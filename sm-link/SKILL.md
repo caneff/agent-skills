@@ -85,7 +85,7 @@ that repo's own `AGENTS.md` rule, not this skill's.
 
 Check `entered: 0` and a ring that is not full. In
 **sudokumaker-custom-constraints**, `just check` gates both across every shipped
-`PUZZLE_LINK*.txt`, and `docs/share-checklist.md` carries the criteria a gate
+`PUZZLE_LINK*.txt`, and `sudokumaker-custom-constraints/docs/share-checklist.md` carries the criteria a gate
 cannot test. A non-given cell must never hold a solution digit or a hidden
 clue — that ships a board with the answer typed in. Do not fill the whole
 ring either; most outside-clue cells stay blank. Verify with a decode that
