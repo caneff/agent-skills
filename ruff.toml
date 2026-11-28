@@ -1,0 +1,5 @@
+# The select sudokumaker-custom-constraints gates its Python with.
+line-length = 88
+
+[lint]
+select = ["F", "I", "B", "UP", "SIM", "C4", "PIE", "PERF", "RET", "PTH", "RUF"]
