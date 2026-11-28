@@ -13,7 +13,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-
 ROOT = Path(os.environ.get("PATH_REFERENCES_ROOT", Path(__file__).resolve().parent.parent)).resolve()
 
 # Reuse the section-reference check's fence and code-span readers: one reading
