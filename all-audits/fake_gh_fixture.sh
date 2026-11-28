@@ -15,13 +15,15 @@
 # FAKE_GH_ISSUE_LIST_EXIT=<n>       issue list exits n, printing nothing
 # FAKE_GH_ISSUE_URL=<url>           issue create prints it
 # FAKE_GH_BODIES=<file>             issue create / issue comment append
-#                                   "=== <argv> ===" then the --body-file's
-#                                   text, so a test reads bodies in call order
+#                                   "=== <argv> ===" then the body text (from
+#                                   --body-file or --body), so a test reads
+#                                   bodies in call order
 # FAKE_GH_COMMENT_EXIT=<n>          issue comment exits n, posting nothing
 # FAKE_GH_EXIT=<n>                  every call exits n, printing nothing
 # FAKE_GH_STDERR=<text>             with FAKE_GH_EXIT, the text goes to stderr
 set -euo pipefail
-[ -z "${FAKE_GH_LOG:-}" ] || printf '%s\t%s\n' "$PWD" "$*" >>"$FAKE_GH_LOG"
+# One line per call: a `--body` argument carries newlines, flattened here.
+[ -z "${FAKE_GH_LOG:-}" ] || { argv="$*"; printf '%s\t%s\n' "$PWD" "${argv//$'\n'/ }" >>"$FAKE_GH_LOG"; }
 [ -z "${FAKE_GH_EXIT:-}" ] || { [ -z "${FAKE_GH_STDERR:-}" ] || echo "$FAKE_GH_STDERR" >&2; exit "$FAKE_GH_EXIT"; }
 
 # keyed <pairs> <key> <default>: the value <pairs> gives <key>, else <default>.
@@ -57,11 +59,13 @@ case "$1 ${2:-}" in
       exit "$FAKE_GH_COMMENT_EXIT"
     fi
     if [ -n "${FAKE_GH_BODIES:-}" ]; then
-      args=("$@"); body=""
+      args=("$@"); body=""; text=""; head=()
       for i in "${!args[@]}"; do
         [ "${args[$i]}" != "--body-file" ] || body="${args[$((i+1))]}"
+        if [ "${args[$i]}" = "--body" ]; then text="${args[$((i+1))]}"; head+=("--body" "<text>")
+        elif [ "$i" = 0 ] || [ "${args[$((i-1))]}" != "--body" ]; then head+=("${args[$i]}"); fi
       done
-      { printf '=== %s ===\n' "$*"; cat "$body"; printf '\n'; } >>"$FAKE_GH_BODIES"
+      { printf '=== %s ===\n' "${head[*]}"; if [ -n "$body" ]; then cat "$body"; else printf '%s' "$text"; fi; printf '\n'; } >>"$FAKE_GH_BODIES"
     fi
     echo "${FAKE_GH_ISSUE_URL:-https://github.com/caneff/fake/issues/1}" ;;
   *) echo "fake gh: unhandled call: $*" >&2; exit 64 ;;

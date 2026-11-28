@@ -7,8 +7,11 @@ printed nothing, or printed something that is not the shape asked for) raises `T
 never an empty answer, since an empty queue and an unreadable one are different facts. Issues are
 GitHub REST objects."""
 import datetime
+import importlib
 import json
+import os
 import re
+import sys
 from urllib.parse import quote
 
 import shellcmd
@@ -18,6 +21,104 @@ CLAIMED_LABEL = "in-progress"
 
 class TrackerError(Exception):
     """The tracker could not answer; str() says why in one line."""
+
+
+class BlockedByEdgeError(Exception):
+    """The ticket was filed (`url`) but a native blocked-by edge was not added: `failed` maps each
+    blocker as written (`#7`, `owner/repo#3`) to why. The ticket stays. Deliberately not a
+    `TrackerError`: a caller that files and catches `TrackerError` as "not filed" would drop the URL
+    and file a duplicate on its next run."""
+
+    def __init__(self, url, failed):
+        self.url, self.failed = url, failed
+        super().__init__(f"{url} filed, but the blocked-by edge failed for "
+                         + "; ".join(f"{b}: {why}" for b, why in failed.items()))
+
+
+NONE_BLOCKERS = "- None \u2014 can start immediately."
+
+
+def _blocker_ref(blocker, repo=None):
+    """A blocker as written in a body: `#7` for a number or a blocker in `repo`, else `owner/repo#3`."""
+    if isinstance(blocker, int) and not isinstance(blocker, bool):
+        return f"#{blocker}"
+    ref = blocker.strip() if isinstance(blocker, str) else ""
+    if re.fullmatch(r"#?\d+", ref):
+        return "#" + ref.lstrip("#")
+    if re.fullmatch(r"[\w.-]+/[\w.-]+#\d+", ref):
+        slug, number = ref.split("#")
+        return f"#{number}" if slug == repo else ref
+    raise TrackerError(f"blocker {blocker!r} is neither a number nor owner/repo#number")
+
+
+def _blocker_refs(blockers, repo=None):
+    """`blockers` (a list) as `_blocker_ref` writes them; a bare string is refused, not split."""
+    if isinstance(blockers, (str, bytes)):
+        raise TrackerError("blockers must be a list of numbers or owner/repo#number")
+    return [_blocker_ref(b, repo) for b in blockers]
+
+
+def _declares_blocked_by(body):
+    """Whether `body` already states its blockers, or states them more than once, as the frontier
+    reader (`implement-spec/frontier.py`) reads it: a second declaration reads as unresolved too."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = os.path.join(here, "..", "implement-spec")
+    if path not in sys.path:
+        sys.path.insert(0, path)
+    return importlib.import_module("frontier").blocked_by_section(body) is not None
+
+
+def with_blocked_by(body, blockers=(), repo=None):
+    """`body` ending in a `## Blocked by` section, `/file-ticket`'s contract: one bare `- #N` per
+    blocker in `repo`, `- owner/repo#N` per cross-repo one, or `- None \u2014 can start
+    immediately.` The section is last. A body that already declares one is returned unchanged, and
+    a call that also passes `blockers` is refused: the body and the edges could then disagree.
+    The result is read back by the frontier reader, and a section it cannot read (appended inside
+    a code fence the body never closed) is refused, never filed as "no blockers"."""
+    refs = _blocker_refs(blockers, repo)
+    if _declares_blocked_by(body):
+        if refs:
+            raise TrackerError("the body already declares a `Blocked by`: pass blockers or declare "
+                               "them in the body, not both")
+        return body
+    items = "\n".join(f"- {r}" for r in refs) or NONE_BLOCKERS
+    filed = body.rstrip("\n") + "\n\n## Blocked by\n\n" + items + "\n"
+    if not _declares_blocked_by(filed):
+        raise TrackerError("the appended `Blocked by` section is not readable (the body ends inside "
+                           "an unclosed code fence?); nothing filed")
+    return filed
+
+
+def _edge_target(ref):
+    """What `gh issue edit --add-blocked-by` takes for `ref`: the number, or the URL cross-repo."""
+    if ref.startswith("#"):
+        return ref[1:]
+    slug, number = ref.split("#")
+    return f"https://github.com/{slug}/issues/{number}"
+
+
+def _add_edges(url, refs, add_one):
+    """Call `add_one(number, ref)` per blocker ref of the issue at `url`; every failure is
+    collected and raised together as a `BlockedByEdgeError`."""
+    match = re.search(r"/issues/(\d+)\s*$", url.splitlines()[-1])
+    failed = {}
+    for ref in refs:
+        try:
+            if not match:
+                raise TrackerError(f"no issue number in {url!r}")
+            add_one(int(match.group(1)), ref)
+        except TrackerError as exc:
+            failed[ref] = str(exc)
+    if failed:
+        raise BlockedByEdgeError(url, failed)
+
+
+def _read_text(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except OSError as exc:
+        raise TrackerError(f"cannot read {path}: {exc}") from None
 
 
 def labels(issue):
@@ -181,22 +282,25 @@ class GhTracker:
             raise TrackerError(f"run {run_id}: gh printed no log")
         return text.strip()
 
-    def _create(self, title, labels, body_args):
-        args = ["issue", "create", "--repo", self.repo, "--title", title, *body_args]
+    def create_issue(self, title, body, labels, blockers=()):
+        """File an issue and return its URL. The body ends with a `## Blocked by` section
+        (`with_blocked_by`), and each of `blockers` gets a native edge once the issue exists; an
+        edge that fails raises `BlockedByEdgeError` and the issue stays."""
+        refs = _blocker_refs(blockers, self.repo)
+        body = with_blocked_by(body, refs, self.repo)
+        args = ["issue", "create", "--repo", self.repo, "--title", title, "--body", body]
         for label in labels:
             args += ["--label", label]
         url = self._run(args).strip()
         if not url:
             raise TrackerError("gh issue create printed no URL")
+        _add_edges(url, refs, lambda number, ref: self._run(
+            ["issue", "edit", str(number), "--repo", self.repo, "--add-blocked-by", _edge_target(ref)]))
         return url
 
-    def create_issue(self, title, body, labels):
-        """File an issue and return its URL."""
-        return self._create(title, labels, ["--body", body])
-
-    def create_issue_from_file(self, title, body_file, labels):
-        """`create_issue` with the body read by gh from `body_file`; returns the URL."""
-        return self._create(title, labels, ["--body-file", body_file])
+    def create_issue_from_file(self, title, body_file, labels, blockers=()):
+        """`create_issue` with the body read from `body_file`; returns the URL."""
+        return self.create_issue(title, _read_text(body_file), labels, blockers)
 
     def comment_from_file(self, number, body_file):
         """`comment` with the body read by gh from `body_file`."""
@@ -334,6 +438,7 @@ class MemoryTracker:
         self._identity = identity
         self._workflows = list(workflows)
         self._labels_defined = set(labels_defined)
+        self.edges = []  # (issue number, blocker as written) per native blocked-by edge added
         self.comments = []
         self.merges = []
 
@@ -405,12 +510,15 @@ class MemoryTracker:
             raise TrackerError(f"run {run_id}: gh printed no log")
         return self._logs[run_id]
 
-    def create_issue(self, title, body, labels):
+    def create_issue(self, title, body, labels, blockers=()):
         self._check("create_issue")
+        refs = _blocker_refs(blockers, self.repo)
         number = max(self._issues, default=0) + 1
-        self._issues[number] = {"number": number, "title": title, "body": body, "state": "open",
-                                "labels": [{"name": x} for x in labels]}
-        return f"https://github.com/{self.repo}/issues/{number}"
+        self._issues[number] = {"number": number, "title": title, "body": with_blocked_by(body, refs, self.repo),
+                                "state": "open", "labels": [{"name": x} for x in labels]}
+        url = f"https://github.com/{self.repo}/issues/{number}"
+        _add_edges(url, refs, lambda n, ref: (self._check("add_blocked_by", ref), self.edges.append((n, ref))))
+        return url
 
     def viewer_login(self):
         self._check("viewer_login")
@@ -437,18 +545,11 @@ class MemoryTracker:
         if posted:
             posted[-1]["body"] = body
 
-    def create_issue_from_file(self, title, body_file, labels):
-        return self.create_issue(title, self._read(body_file), labels)
+    def create_issue_from_file(self, title, body_file, labels, blockers=()):
+        return self.create_issue(title, _read_text(body_file), labels, blockers)
 
     def comment_from_file(self, number, body_file):
-        self.comment(number, self._read(body_file))
-
-    def _read(self, path):
-        try:
-            with open(path, encoding="utf-8") as f:
-                return f.read()
-        except OSError as exc:
-            raise TrackerError(f"cannot read {path}: {exc}") from None
+        self.comment(number, _read_text(body_file))
 
     def relabel(self, number, add, remove, unassign=None):
         self._check("relabel", number)

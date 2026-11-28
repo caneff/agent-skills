@@ -12,13 +12,12 @@
 Three sources, in order: the tracker's native dependencies where it has them
 (`issue_dependencies_summary.blocked_by`, open blockers only, the live gate),
 then the `## Blocked by` section grammar in the ticket body, then nothing —
-and nothing is **unresolved**, never unblocked. Reads only.
+and nothing is **unblocked**, as if the section said `None` (Chris's ruling
+2026-11-28, #2060). A declaration this reader cannot resolve (declared twice,
+unreadable, naming a ticket whose state cannot be read) stays **unresolved**.
+Reads only.
 
-Silence is the whole point. On one earlier spec run eight of twenty-one
-`ready-for-agent` tickets carried no `## Blocked by` section at all, and
-reading a missing section as "unblocked" dispatches a worker onto a ticket
-whose prerequisite is still open — the cost is a whole build. The grammar
-this parses, and what each answer means, are specified in
+Why silence is safe to read as None, and the grammar this parses, are in
 `references/frontier.md`.
 """
 import functools
@@ -369,8 +368,8 @@ def classify(issues, state_of, parent_of, landed_of=None, native_blockers_of=Non
             return ("blocked" if native else "unblocked"), True
         section = blocked_by_section(issue.get("body"))
         if section is None:
-            entry["why"] = "no native dependencies and no `Blocked by` of any form"
-            return "unresolved", False
+            entry["why"] = "no native dependencies and no `Blocked by` of any form, read as None"
+            return "unblocked", False
         if section is AMBIGUOUS:
             entry["why"] = ("the ticket's `Blocked by` is declared more than "
                             "once, so which one is its own is ambiguous")
@@ -428,9 +427,7 @@ def classify(issues, state_of, parent_of, landed_of=None, native_blockers_of=Non
             try:
                 parent = parent_of(issue)
             except tracker_mod.TrackerError as exc:
-                # A silent ticket keeps its own reason: that one a human fixes.
-                own = f"{entry['why']}; " if name == "unresolved" else ""
-                entry["why"] = f"{own}its parent could not be read ({exc})"
+                entry["why"] = f"its parent could not be read ({exc})"
                 name = "unresolved"
             else:
                 if parent and SPEC_LABEL in tracker_mod.labels(parent):

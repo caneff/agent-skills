@@ -86,11 +86,13 @@ def test_blocker_since_closed_is_unblocked():
     assert classify(blocked_body(), {890: "closed"}) == "unblocked"
 
 
-def test_prose_reference_without_the_section_is_unresolved():
+def test_prose_reference_without_the_section_reads_as_none_not_as_its_prose():
     # Only the section answers. The same body without it carries `#906` in
-    # its prose and still reads as silence, which is why the skill cannot
-    # leave the section to the filer's judgement.
-    assert classify(BODY, {906: "open"}) == "unresolved"
+    # its prose, which the reader does not parse: it reads as silence, and
+    # silence is `unblocked` (#2060), which is why the skill cannot leave the
+    # section to the filer's judgement: a real blocker named only in prose
+    # dispatches early.
+    assert classify(BODY, {906: "open"}) == "unblocked"
 
 
 def test_blockquoted_evidence_heading_does_not_speak_for_the_ticket():
