@@ -30,6 +30,7 @@ import shutil
 import subprocess
 import sys
 import threading
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "harness"))
@@ -250,9 +251,9 @@ def audit_prompt(name, repo, manifest_path=None):
     ignore_file = os.path.join(repo, ".audit-ignore.md")
     ignore_block = ""
     if os.path.isfile(ignore_file):
-        ignore_block = "\nThe repo has already reviewed and rejected these findings — do not raise them again:\n" + open(
-            ignore_file, encoding="utf-8"
-        ).read()
+        ignore_block = "\nThe repo has already reviewed and rejected these findings — do not raise them again:\n" + Path(
+            ignore_file
+        ).read_text(encoding="utf-8")
     override = (
         f"Audit the ENTIRE repository at {repo} — every source file, not a git diff or recent-changes review. "
         "Override any branch-diff or hot-spot default the skill has. Exclude vendored, generated, and dependency "
@@ -310,7 +311,7 @@ def read_manifest(manifests_dir, name):
     if not os.path.isfile(path):
         return None
     try:
-        data = json.loads(open(path, encoding="utf-8").read())
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
         return None
     if not data.get("report_path"):
@@ -735,7 +736,7 @@ def execute(repo, plan, run, jobs):
     else:
         print(f"== smoke test: {smoke} ==")
         failed = [smoke] if one(smoke) else []
-        log_text = open(os.path.join(run.logs, f"{smoke}.log"), encoding="utf-8", errors="replace").read()
+        log_text = Path(os.path.join(run.logs, f"{smoke}.log")).read_text(encoding="utf-8", errors="replace")
         if re.search(r"cannot be used with Skill tool|disable-model-invocation", log_text, re.IGNORECASE):
             print(f"ABORT: -p slash invocation was rejected by the guard. See {run.logs}/{smoke}.log", file=sys.stderr)
             sys.exit(1)
@@ -779,7 +780,7 @@ def scan_mutation(collection):
     notest_json = os.path.join(collection, "mutation-no-tests.json")
     if os.path.exists(notest_json):
         try:
-            d = json.load(open(notest_json, encoding="utf-8"))
+            d = json.loads(Path(notest_json).read_text(encoding="utf-8"))
             if "error" in d:
                 notest_error = d["error"]
             else:
@@ -854,7 +855,7 @@ def collect(run, repo, plan, base=None, key=None, reuse_synthesis=False, index_l
     synthesis_path = os.path.join(collection, SYNTHESIS_FILE)
     if reuse_synthesis:  # `load`: the stored synthesis as it was, no new `claude` call
         if os.path.isfile(synthesis_path):
-            synthesis = open(synthesis_path, encoding="utf-8").read()
+            synthesis = Path(synthesis_path).read_text(encoding="utf-8")
     elif os.environ.get("AUDITS_NO_SYNTH", "0") != "1" and report_files:
         print("== synthesis pass ==")
         prompt = (
@@ -959,7 +960,7 @@ class Outcome:
 
 def log_tail(path):
     try:
-        text = open(path, encoding="utf-8", errors="replace").read()
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return "(no log)"
     return "\n".join(text.splitlines()[-15:]) or "(empty log)"
@@ -1012,7 +1013,7 @@ def record_model(result, sweep_id, sha, clean, stored, has_ignore_file, open_rec
         elif has_ignore_file:
             unreported.append(name)
     synthesis_path = os.path.join(run.collection, SYNTHESIS_FILE)
-    synthesis = open(synthesis_path, encoding="utf-8").read() if os.path.isfile(synthesis_path) else ""
+    synthesis = Path(synthesis_path).read_text(encoding="utf-8") if os.path.isfile(synthesis_path) else ""
     return audit_record.RecordModel(
         sweep_id=sweep_id, timestamp=now_iso(), sha=sha, clean=clean, stored_path=stored,
         ran=list(plan.to_run), skipped=dict(plan.skip_sha), failed=failed, findings=findings, no_log=no_log,
@@ -1390,7 +1391,7 @@ def load_mode(issue, repo_name):
     if not os.path.isdir(collection):
         sys.exit(f"all-audits load: audit record #{issue}: stored collection missing at {collection}")
     state_path = os.path.join(stored, SWEEP_STATE_FILE)
-    state = json.load(open(state_path, encoding="utf-8")) if os.path.isfile(state_path) else {}
+    state = json.loads(Path(state_path).read_text(encoding="utf-8")) if os.path.isfile(state_path) else {}
     notes = {**state.get("skip_note", {}), **{n: f"FAILED: {why}" for n, why in state.get("failed", {}).items()}}
     run = RunDir.create(stored)
     slug = record_repo(stored, rec)

@@ -10,6 +10,7 @@ function and imports this module via a short path hook (see
 import json
 import os
 import sys
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "common"))
 import shellcmd
@@ -149,13 +150,13 @@ def run_cli(argv, parse, nargs=1, usage=None):
     given), calls `parse(*contents)`, and prints one JSON line per row.
     """
     if nargs == 1:
-        text = sys.stdin.read() if len(argv) < 2 else open(argv[1], encoding="utf-8").read()
+        text = sys.stdin.read() if len(argv) < 2 else Path(argv[1]).read_text(encoding="utf-8")
         args = (text,)
     else:
         if len(argv) < 1 + nargs:
             print(usage or f"usage: audit.py <{nargs} args>", file=sys.stderr)
             sys.exit(1)
-        args = tuple(open(a, encoding="utf-8").read() for a in argv[1 : 1 + nargs])
+        args = tuple(Path(a).read_text(encoding="utf-8") for a in argv[1 : 1 + nargs])
     for row in parse(*args):
         print(json.dumps(row))
 

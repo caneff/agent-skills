@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(__file__))
 import audit
@@ -15,8 +16,8 @@ TS_FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures", "ts_sample_pro
 
 
 def _load_fixture():
-    radon_json = json.load(open(os.path.join(FIXTURES, "radon.json"), encoding="utf-8"))
-    coverage_json = json.load(open(os.path.join(FIXTURES, "coverage.json"), encoding="utf-8"))
+    radon_json = json.loads(Path(os.path.join(FIXTURES, "radon.json")).read_text(encoding="utf-8"))
+    coverage_json = json.loads(Path(os.path.join(FIXTURES, "coverage.json")).read_text(encoding="utf-8"))
     return radon_json, coverage_json
 
 
@@ -27,7 +28,7 @@ def _parse_answer_key(path):
     import re
 
     rows = {}
-    for line in open(path, encoding="utf-8"):
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
         if not line.startswith("| `"):
             continue
         cells = [c.strip() for c in line.strip().strip("|").split("|")]

@@ -552,7 +552,7 @@ def test_a_write_that_dies_before_it_finishes_leaves_the_old_run_intact(cache, m
     root = cache
     runfile.start("run-1", slots=2, root=root, repo=REPO)
     runfile.clump("run-1", [901], "/w/a", "agent-a", root=root)
-    before = open(runfile.path("run-1", root=root)).read()
+    before = Path(runfile.path("run-1", root=root)).read_text()
 
     def power_cut(*a, **k):
         raise OSError("power cut")
@@ -562,7 +562,7 @@ def test_a_write_that_dies_before_it_finishes_leaves_the_old_run_intact(cache, m
         runfile.land("run-1", 901, SHA_A, root=root)
     monkeypatch.undo()
 
-    assert open(runfile.path("run-1", root=root)).read() == before
+    assert Path(runfile.path("run-1", root=root)).read_text() == before
     assert runs_in(root) == ["run-1.json"], os.listdir(root)
     assert not [n for n in os.listdir(root) if n.endswith(".tmp")], os.listdir(root)
 

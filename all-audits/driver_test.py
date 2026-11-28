@@ -253,7 +253,7 @@ def test_no_test_modules_section(tmp_path):
                   "killed_count": 8, "survived_count": 2, "no_coverage_count": 3},
     }
     Path(os.path.join(d, "findings.jsonl")).write_text(json.dumps(row) + "\n")
-    open(os.path.join(tmp, "collection", "mutation-no-tests.json"), "w").write(
+    Path(os.path.join(tmp, "collection", "mutation-no-tests.json")).write_text(
         json.dumps({"no_tests": ["widget.py", "gadget.py"], "total": 6})
     )
 
@@ -600,7 +600,7 @@ def test_crashed_no_tests_probe_renders_could_not_determine_not_zero(tmp_path):
     Path(os.path.join(d, "findings.jsonl")).write_text(json.dumps(row) + "\n")
     # The crash shape driver.mutation_mode writes instead of a silent
     # {"no_tests": [], "total": 0}.
-    open(os.path.join(tmp, "collection", "mutation-no-tests.json"), "w").write(
+    Path(os.path.join(tmp, "collection", "mutation-no-tests.json")).write_text(
         json.dumps({"error": "no-tests probe crashed or returned unparseable output"})
     )
 
@@ -763,7 +763,7 @@ def test_collect_copies_both_report_kinds_and_returns_the_index(tmp_path):
     Path(os.path.join(ran, "report.html")).write_text("<html>dead-code</html>")
     manifest = driver.manifest_path_for(run.manifests, "dead-code")
     os.makedirs(os.path.dirname(manifest))
-    json.dump({"report_path": os.path.join(ran, "report.html"), "count": 1, "headline": "h"}, open(manifest, "w"))
+    Path(manifest).write_text(json.dumps({"report_path": os.path.join(ran, "report.html"), "count": 1, "headline": "h"}))
 
     cached = os.path.join(srcdir, "cached")
     os.makedirs(cached)
@@ -795,7 +795,7 @@ def _collect_one_report(tmp_path, report_html):
     Path(os.path.join(ran, "report.html")).write_text(report_html)
     manifest = driver.manifest_path_for(run.manifests, "dead-code")
     os.makedirs(os.path.dirname(manifest))
-    json.dump({"report_path": os.path.join(ran, "report.html"), "count": 1, "headline": "h"}, open(manifest, "w"))
+    Path(manifest).write_text(json.dumps({"report_path": os.path.join(ran, "report.html"), "count": 1, "headline": "h"}))
     index = driver.collect(run, "/some/repo", driver.Plan(to_run=["dead-code"]), base=os.path.join(tmp, "cache"))
     assert os.path.isfile(os.path.join(run.collection, "dead-code", "report.html")), "still collected"
     return open(index).read()
@@ -1007,7 +1007,7 @@ def test_report_headings_reads_the_first_html_of_the_audit_folder(tmp_path):
     Path(os.path.join(collection, "dead-code", "notes.txt")).write_text("<h1>not html</h1>")
     assert driver._report_headings(collection, "dead-code") == []
     Path(os.path.join(collection, "dead-code", "b.html")).write_text("<h1>Second</h1>")
-    open(os.path.join(collection, "dead-code", "a.html"), "w").write(
+    Path(os.path.join(collection, "dead-code", "a.html")).write_text(
         "<h1> Dead  code </h1><p>body</p><h2></h2><h3>Kept <em>here</em></h3><h4>Too deep</h4>")
     assert driver._report_headings(collection, "dead-code") == ["Dead code", "Kept here"]
 
@@ -1582,7 +1582,7 @@ def test_record_one_issue_with_the_mapped_label_holding_every_finding_of_every_a
     tmp = str(tmp_path)
     (a,), env = _multi_fixture(tmp, ["alpha"])
     os.makedirs(os.path.join(a, "docs", "agents"))
-    open(os.path.join(a, "docs", "agents", "triage-labels.md"), "w").write(
+    Path(os.path.join(a, "docs", "agents", "triage-labels.md")).write_text(
         "| Label in mattpocock/skills | Label in our tracker | Meaning |\n| --- | --- | --- |\n"
         "| `needs-triage` | `to-look-at` | x |\n| `needs-info` | `info` | y |\n")
     _git_out(a, "add", ".")
@@ -1801,8 +1801,8 @@ def test_record_carries_the_synthesis_as_is_and_a_malformed_finding_line_is_kept
 def _stored(tmp, repo_name, sweep, issue):
     d = os.path.join(tmp, "data", "all-audits", repo_name, sweep)
     os.makedirs(os.path.join(d, "collection"))
-    json.dump({"issue": issue, "url": f"https://github.com/caneff/{repo_name}/issues/{issue}", "repo": repo_name},
-              open(os.path.join(d, "audit-record.json"), "w"))
+    Path(os.path.join(d, "audit-record.json")).write_text(
+        json.dumps({"issue": issue, "url": f"https://github.com/caneff/{repo_name}/issues/{issue}", "repo": repo_name}))
     os.utime(d, (0, 0))  # far older than 3 days: age must not decide
     return d
 
@@ -2081,7 +2081,7 @@ def test_load_rebuilds_a_working_index_from_the_issue_number_alone(tmp_path):
     r = _load(env, "42")
     assert r.returncode == 0, r.stdout + r.stderr
     assert f"index: {index}" in r.stdout, r.stdout
-    page = open(index, encoding="utf-8").read()
+    page = Path(index).read_text(encoding="utf-8")
     assert "dead-code" in page, page[:500]
 
 
@@ -2207,7 +2207,7 @@ def test_load_keeps_the_sweeps_failure_notes_and_its_synthesis_and_runs_no_claud
     r = _load(load_env, "42")
     assert r.returncode == 0, r.stdout + r.stderr
     assert not os.path.exists(env["FAKE_CLAUDE_STARTS"]), "load started a claude"
-    page = open(os.path.join(stored, "collection", "index.html"), encoding="utf-8").read()
+    page = Path(os.path.join(stored, "collection", "index.html")).read_text(encoding="utf-8")
     assert "FAILED: " in page and "the stored synthesis" in page, page[:800]
     assert f"checkout: {a}" in r.stdout and "repo: caneff/alpha" in r.stdout, r.stdout
 
@@ -2400,14 +2400,14 @@ def test_multi_index_rebuilds_the_page_byte_identically_and_runs_no_claude(tmp_p
                **_record_env(tmp, [_finding(1)], FAKE_GH_OWNER_FOR="beta=someoneelse"))
     (page_dir,) = _multi_page_dirs(tmp)
     page = os.path.join(page_dir, "index.html")
-    before = open(page, "rb").read()
+    before = Path(page).read_bytes()
     assert list(_page_rows(before.decode())) == ["alpha", "beta", "gamma"], r.stdout
     os.remove(page)
     starts = Path(env["FAKE_CLAUDE_STARTS"]).read_text()
     rebuilt = _multi_index(env, os.path.basename(page_dir))
     assert rebuilt.returncode == 0, rebuilt.stdout + rebuilt.stderr
     assert f"index: {page}" in rebuilt.stdout
-    assert open(page, "rb").read() == before
+    assert Path(page).read_bytes() == before
     assert Path(env["FAKE_CLAUDE_STARTS"]).read_text() == starts
 
 
@@ -2460,8 +2460,8 @@ def test_a_multi_page_folder_is_never_read_as_a_stored_sweep(tmp_path):
     d = _old_multi_page(tmp, "20200102-000000")
     _stored(tmp, "beta", "20200102-000000", 2)
     # A record file under multi/ would be pruned as a closed sweep if it were read as one.
-    json.dump({"issue": 1, "url": "https://github.com/caneff/multi/issues/1"},
-              open(os.path.join(d, "audit-record.json"), "w"))
+    Path(os.path.join(d, "audit-record.json")).write_text(
+        json.dumps({"issue": 1, "url": "https://github.com/caneff/multi/issues/1"}))
     r = _single(a, env, FAKE_GH_ISSUE_STATES="1=CLOSED,2=OPEN")
     assert r.returncode == 0, r.stdout + r.stderr
     assert os.path.isdir(d)

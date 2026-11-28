@@ -16,6 +16,7 @@ import os
 import re
 import shutil
 import sys
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
 
@@ -60,7 +61,7 @@ def triage_label(checkout):
     docs/agents/triage-labels.md mapping, else the role's own name."""
     path = os.path.join(checkout, "docs", "agents", "triage-labels.md")
     if os.path.isfile(path):
-        for line in open(path, encoding="utf-8", errors="replace"):
+        for line in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
             cells = [c.strip().strip("`") for c in line.strip().strip("|").split("|")]
             if len(cells) >= 2 and cells[0] == TRIAGE_ROLE and cells[1]:
                 return cells[1]
@@ -98,7 +99,7 @@ def stored_records(name=None):
         if not os.path.isfile(path):
             continue
         try:
-            rec = json.load(open(path, encoding="utf-8"))
+            rec = json.loads(Path(path).read_text(encoding="utf-8"))
             rec["issue"], rec["url"] = int(rec["issue"]), str(rec["url"])
         except (OSError, ValueError, KeyError, TypeError):
             rec = None
@@ -173,7 +174,7 @@ def latest_record_url(name):
     record history, which outlives the stored sweeps closing deletes."""
     path = record_history(name)
     urls = []
-    for line in open(path, encoding="utf-8").read().splitlines() if os.path.isfile(path) else []:
+    for line in Path(path).read_text(encoding="utf-8").splitlines() if os.path.isfile(path) else []:
         try:
             urls.append(str(json.loads(line)["url"]))
         except (ValueError, KeyError, TypeError):

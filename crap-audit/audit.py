@@ -21,6 +21,7 @@ real prose) is a later skill, not this file.
 import json
 import os
 import sys
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness"))
 import auditlib
@@ -290,7 +291,7 @@ def main(argv):
         if len(argv) < 3:
             print("usage: audit.py --ts <crap_typescript.json>", file=sys.stderr)
             sys.exit(1)
-        report_json = json.load(open(argv[2], encoding="utf-8"))
+        report_json = json.loads(Path(argv[2]).read_text(encoding="utf-8"))
         print(json.dumps(score(normalize_ts(report_json))))
         return
     auditlib.run_cli(

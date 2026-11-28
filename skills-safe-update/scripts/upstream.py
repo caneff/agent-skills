@@ -194,18 +194,18 @@ def sync_extras(extras_path):
         if r.returncode != 0:
             out.append(f"  {name}: tarball fetch failed, skipped")
             continue
-        tf = tarfile.open(fileobj=io.BytesIO(r.stdout), mode="r:gz")
-        prefix = tf.getmembers()[0].name.split("/")[0]
-        want = f"{prefix}/{path}".rstrip("/") + "/"
-        if os.path.isdir(name):
-            shutil.rmtree(name)  # reversible: caller's git buffer holds the old version
-        for mem in tf.getmembers():
-            if not mem.isfile() or not mem.name.startswith(want) or ".." in mem.name:
-                continue
-            dest = os.path.join(name, mem.name[len(want):])
-            os.makedirs(os.path.dirname(dest), exist_ok=True)
-            with open(dest, "wb") as f:
-                f.write(tf.extractfile(mem).read())
+        with tarfile.open(fileobj=io.BytesIO(r.stdout), mode="r:gz") as tf:
+            prefix = tf.getmembers()[0].name.split("/")[0]
+            want = f"{prefix}/{path}".rstrip("/") + "/"
+            if os.path.isdir(name):
+                shutil.rmtree(name)  # reversible: caller's git buffer holds the old version
+            for mem in tf.getmembers():
+                if not mem.isfile() or not mem.name.startswith(want) or ".." in mem.name:
+                    continue
+                dest = os.path.join(name, mem.name[len(want):])
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                with open(dest, "wb") as f:
+                    f.write(tf.extractfile(mem).read())
         e["treeSha"] = up
         out.append(f"  {name}: synced from {repo}@{t['head'][:9]}")
     with open(extras_path, "w") as f:

@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -117,7 +118,7 @@ def test_an_unreadable_directory_stops_pass_one_rather_than_being_skipped(tmp_pa
 def test_the_validate_cli_names_a_corrupt_line_and_exits_1(tmp_path):
     import subprocess
     log = tmp_path / "findings.jsonl"
-    log.write_text(open(FINDINGS, encoding="utf-8").read() + "not json\n", encoding="utf-8")
+    log.write_text(Path(FINDINGS).read_text(encoding="utf-8") + "not json\n", encoding="utf-8")
     r = subprocess.run([sys.executable, os.path.join(HERE, "audit.py"), "validate", str(log)],
                        capture_output=True, text=True)
     assert r.returncode == 1 and "corrupt line 4: not json" in r.stdout, r.stdout

@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 import pytest
 
@@ -61,7 +62,7 @@ def test_page_contains_commit_subjects_and_hashes(repo, tmp_path):
     out = str(tmp_path / "landed.html")
     rc = generate.main(["--roots", repo, "--out", out, "100"])
     assert rc == 0
-    page = open(out, encoding="utf-8").read()
+    page = Path(out).read_text(encoding="utf-8")
     assert "first commit" in page
     assert "second commit" in page
     short_hash = subprocess.run(
@@ -89,7 +90,7 @@ def test_page_has_one_h2_per_day(tmp_path, monkeypatch):
     _git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
     out = str(tmp_path / "landed.html")
     generate.main(["--roots", repo, "--out", out, "100"])
-    page = open(out, encoding="utf-8").read()
+    page = Path(out).read_text(encoding="utf-8")
     assert page.count('<h2 class="day"') == 2  # three commits, two days
 
 
@@ -98,7 +99,7 @@ def test_page_links_the_shell_assets_and_writes_them_beside_it(repo, tmp_path):
     so the generator delivers those files next to the page it wrote."""
     out = str(tmp_path / "landed.html")
     generate.main(["--roots", repo, "--out", out, "100"])
-    page = open(out, encoding="utf-8").read()
+    page = Path(out).read_text(encoding="utf-8")
     assert '<link rel="stylesheet" href="assets/base/base.css">' in page
     assert (tmp_path / "assets" / "base" / "base.css").is_file()
     assert (tmp_path / "assets" / "components" / "callout" / "callout.css").is_file()
