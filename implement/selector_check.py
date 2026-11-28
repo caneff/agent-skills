@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""`selector_check.py command|list|comment`: the repo's per-change command,
-and the selector evidence a merge leaves on its PR.
+"""`selector_check.py command|list|comment|seam-section|extra-ran`:
+the repo's per-change command, and the evidence a merge leaves on its PR.
 
 `command --root <dir>` prints the command every per-change run uses: the
 `**Narrowed**` command of `<dir>/AGENTS.md` § End-to-end seam when one is
@@ -24,6 +24,22 @@ revs: exit 0 printing `same`, 1 printing `differs`, 2 with the reason on
 stderr when either rev cannot be read or has no section. The merge's seam-rerun skip reads it, so an edit
 elsewhere in `AGENTS.md` no longer forces a rerun, and an unreadable side
 keeps the rerun (class 1).
+
+`extra-ran --head <sha> --command <cmd> [--root <dir> --rev <rev>]` (#2066) reads a "PR up" report or PR
+body on stdin and answers whether it vouches for one extra run (#1898) at that
+head. The worker writes one line per extra run, exactly
+
+    Extra run at: <40-char sha> | <command> | <k> pass, <f> fail
+
+Exit 0 printing `<k> pass, <f> fail` when a line names `<cmd>` whole at
+`<sha>` with `<k>` above zero and `<f>` zero, and no other line for that
+command at that sha says otherwise. Exit 1 with the reason on stderr for
+anything else: no line, a sha that is not a full one, another sha, no pass
+count, a failure. Given `--root` and `--rev`, it also exits 1 when the seam
+section of `AGENTS.md` at `<rev>` has a block naming `<cmd>` that says the run
+is never skipped (`never_skipped`): a repo that wants an unconditional rerun
+says so there, and the skip honours it. Only a vouched run may be skipped at
+the merge; every other answer keeps the rerun (class 1).
 
 When that run is the narrowed command, the merge records what it selected
 (#1593): `list` runs the narrowed command with `--list` before the run, and
@@ -249,6 +265,10 @@ def seam_section(text):
 # runs only ...", "a lib edit reruns ...". That wording is the grammar (#1975):
 # a command named in backticks with no such word is prose to the comparison.
 _RUN_WORD = re.compile(r"\b(?:re)?(?:run|runs|running)\b|\bexecut(?:e|es|ing)\b", re.IGNORECASE)
+# "never skips it", "is never skipped": a repo's rule that an extra run is
+# rerun whatever the worker's report says (#2066). It is gate text although it
+# says nothing "runs": editing it changes what the merge must do.
+_NEVER_SKIP = re.compile(r"\b(?:never|not|no)\s+(?:be\s+)?skip(?:s|ped|ping)?\b", re.IGNORECASE)
 _ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
 
 
@@ -293,9 +313,16 @@ def gate_text(section):
             kept.append(f"{pair[0]}: {command_of(pair[1])}")
         elif pair and pair[0] in ("blind to", "deploy", "owed marker"):
             continue
-        elif fenced or _RUN_WORD.search(block):
+        elif fenced or _RUN_WORD.search(block) or _NEVER_SKIP.search(block):
             kept.append(block)
     return "\n".join(kept)
+
+
+def never_skipped(section, command):
+    """Whether a block of the seam `section` names `command` in backticks and
+    says it is never skipped."""
+    return any(not fenced and f"`{command}`" in block and _NEVER_SKIP.search(block)
+               for fenced, block in gate_blocks(section))
 
 
 def seam_section_same(root, base_rev, head_rev):
@@ -315,6 +342,34 @@ def seam_section_same(root, base_rev, head_rev):
             return None, f"AGENTS.md has no `## End-to-end seam` section at {rev}"
         sections.append(gate_text(section))
     return sections[0] == sections[1], None
+
+
+# The worker's report line for an extra run (#2066): sha, command, counts.
+_EXTRA_RUN = re.compile(r"^Extra run at: (\S+) \| (.+) \| (.+?)\s*$", re.MULTILINE)
+_COUNTS = re.compile(r"^(\d+) pass, (\d+) fail$")
+
+
+def extra_run_vouched(text, head, command):
+    """`(counts, None)` when `text` vouches for `command` at `head`, else
+    `(None, why)`. Every line for that command at that sha must be green: one
+    red line among green ones is a failure, never a pass."""
+    named = [(sha, counts) for sha, cmd, counts in _EXTRA_RUN.findall(text or "") if cmd == command]
+    if not named:
+        return None, f"no `Extra run at:` line names `{command}`"
+    if not all(re.fullmatch(r"[0-9a-f]{40}", sha) for sha, _ in named):
+        return None, f"`{command}` is named with a sha that is not a full 40-character one"
+    here = [counts for sha, counts in named if sha == head]
+    if not here:
+        return None, f"`{command}` is named, but not at {head}"
+    for counts in here:
+        match = _COUNTS.match(counts)
+        if not match:
+            return None, f"`{command}` has no pass count: {counts!r}"
+        if int(match.group(2)):
+            return None, f"`{command}` reports a failure: {counts}"
+        if not int(match.group(1)):
+            return None, f"`{command}` reports no pass: {counts}"
+    return here[0], None
 
 
 def failing_suites(log_path):
@@ -376,6 +431,11 @@ def main(argv=None):
     cmd = sub.add_parser("command")
     lst = sub.add_parser("list")
     cmt = sub.add_parser("comment")
+    xr = sub.add_parser("extra-ran")
+    xr.add_argument("--head", required=True)
+    xr.add_argument("--command", required=True)
+    xr.add_argument("--root", help="with --rev: refuse when the seam section says the run is never skipped")
+    xr.add_argument("--rev")
     sec = sub.add_parser("seam-section")
     sec.add_argument("--root", required=True)
     sec.add_argument("--base-rev", required=True)
@@ -389,6 +449,22 @@ def main(argv=None):
     cmt.add_argument("--pr")
     cmt.add_argument("--repo")
     args = parser.parse_args(argv)
+    if args.cmd == "extra-ran":
+        if bool(args.root) != bool(args.rev):
+            parser.error("--root and --rev go together")
+        counts, why = extra_run_vouched(sys.stdin.read(), args.head, args.command)
+        if not why and args.root:
+            text, why = agents_text(args.root, args.rev)
+            section = None if why else seam_section(text)
+            if not why and section is None:
+                why = f"AGENTS.md has no `## End-to-end seam` section at {args.rev}"
+            if not why and never_skipped(section, args.command):
+                why = f"the seam section says `{args.command}` is never skipped"
+        if why:
+            print(f"selector_check.py extra-ran: {why}", file=sys.stderr)
+            return 1
+        print(counts)
+        return 0
     if args.cmd == "seam-section":
         same, why = seam_section_same(args.root, args.base_rev, args.head_rev)
         if why:
