@@ -426,6 +426,31 @@ RUN_CWD="$solo" run "push: -C relative to the leading cd is judged there, blocke
   "cd $tmp && git -C fork push upstream master" "swaroopg92/penpa-edit"
 RUN_FORBID="cannot tell where to" RUN_CWD="$fork" run "push: -C relative to the leading cd, owned, allowed" 0 \
   "cd $tmp && git -C solo push origin main"
+# A leading cd followed by a chain of plain commands (#1978): the push is still
+# judged in the cd's checkout, `~` stands for $HOME, and every refusal holds.
+mkdir -p "$HOME/src"
+ln -s "$solo" "$HOME/src/solo"
+ln -s "$fork" "$HOME/src/fork"
+RUN_FORBID="cannot tell where to" RUN_CWD="$fork" run "push: a leading cd then add, commit, push is allowed (#1978)" 0 \
+  "cd $solo && git add -A && git commit -m x && git push origin main"
+RUN_FORBID="cannot tell where to" RUN_CWD="$fork" run "push: a leading cd then reads, fetch, push is allowed (#1978)" 0 \
+  "cd $solo && cat .git/HEAD | tail -1 && git fetch origin && git push origin main"
+RUN_CWD="$solo" run "push: a chain after a leading cd into a non-owned checkout is blocked as foreign (#1978)" 2 \
+  "cd $fork && git status && git push upstream master" "swaroopg92/penpa-edit"
+RUN_FORBID="cannot tell where to" RUN_CWD="$fork" run "push: a leading cd ~/path is allowed (#1978)" 0 \
+  "cd ~/src/solo && git push origin main"
+RUN_CWD="$solo" run "push: a quoted leading cd ~/path is refused (#1978)" 2 \
+  "cd \"~/src/solo\" && git push origin main" "cannot tell where to"
+RUN_CWD="$solo" run "push: a leading cd ~/path into a non-owned checkout is blocked as foreign (#1978)" 2 \
+  "cd ~/src/fork && git push upstream master" "swaroopg92/penpa-edit"
+RUN_CWD="$solo" run "push: cd ~user is refused (#1978)" 2 \
+  "cd ~root/x && git push origin main" "cannot tell where to"
+RUN_CWD="$solo" run "push: a chain with a subshell after the leading cd is refused (#1978)" 2 \
+  "cd $solo && (cd $fork && git push origin master)" "a cd or pushd"
+RUN_CWD="$solo" run "push: a chain with pushd after the leading cd is refused (#1978)" 2 \
+  "cd $solo && pushd $fork && git push origin master" "a cd or pushd"
+RUN_CWD="$solo" run "push: a relative cd then a chain is refused (#1978)" 2 \
+  "cd ../fork && git add -A && git commit -m x && git push origin master" "cannot tell where to"
 RUN_CWD="$fork" run "push: -o's value is not read as the remote" 2 \
   "git push -o ci.skip upstream master" "swaroopg92/penpa-edit"
 RUN_CWD="$fork" run "push: -o's value is skipped on an owned remote too" 0 \

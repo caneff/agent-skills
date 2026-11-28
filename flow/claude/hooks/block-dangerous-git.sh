@@ -96,7 +96,9 @@ split_segments() {
 cd_re='(^|[;&|(`[:space:]])(cd|pushd)([[:space:]]|$)'
 # A literal leading `cd <absolute path> &&` (#1900): the path bare, or in one
 # pair of quotes, with no expansion in it. Groups 2-4 are the path, 5 the rest.
-lead_cd_re='^[[:space:]]*cd[[:space:]]+("(/[^"$`\\]*)"|'"'"'(/[^'"'"'$`\\]*)'"'"'|(/[^[:space:]"'"'"'$`\\;&|()]*))[[:space:]]*&&(.*)$'
+# An unquoted path may start `~/` (or be `~`), which `git_target` expands to
+# $HOME as bash does (#1978); a quoted `~` is text to bash, so it stays refused.
+lead_cd_re='^[[:space:]]*cd[[:space:]]+("(/[^"$`\\]*)"|'"'"'(/[^'"'"'$`\\]*)'"'"'|(~?/[^[:space:]"'"'"'$`\\;&|()]*|~))[[:space:]]*&&(.*)$'
 # A `git push`, global options before the verb included (`-C <dir>`,
 # `-c <key=value>`, `--no-pager`).
 push_re='(^|[;&|(`[:space:]])git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+push([[:space:]]|$)'
@@ -152,6 +154,12 @@ git_target() {
   if [[ "$SCAN" =~ $lead_cd_re ]]; then
     lead=${BASH_REMATCH[2]}${BASH_REMATCH[3]}${BASH_REMATCH[4]}
     rest=${BASH_REMATCH[5]}
+    case "$lead" in
+      '~' | '~/'*)
+        TARGET_WHY="a leading cd ~ with no absolute \$HOME"
+        case "$HOME" in /*) ;; *) return 1 ;; esac
+        lead=${HOME%/}${lead#\~} ;;
+    esac
     TARGET_WHY="a '..' in the leading cd path"
     case "/$lead/" in */../*) return 1 ;; esac
     TARGET_WHY="a cd or pushd in the command"
