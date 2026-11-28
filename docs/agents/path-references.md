@@ -9,7 +9,7 @@ and reuses its reading of fences and code spans.
 ## What is checked
 
 - **A backticked path**: a code span with a `/`, no whitespace, and a last
-  segment with a file extension (`docs/agents/x.md`) or a trailing slash
+  segment with a file extension (`docs/agents/path-references.md`) or a trailing slash
   (`docs/agents/`). A trailing `:<line>`, `:<a>-<b>` or `#<anchor>` is
   dropped before the lookup. It resolves against the source file's directory,
   then the repo root, to a tracked file or a directory holding one.
@@ -19,7 +19,7 @@ and reuses its reading of fences and code spans.
   names a tracked entry beside the source file or at the root. A path whose
   first segment names nothing here (`logs/`, `base/base.css`) is another
   repo's, a runtime directory or an example, and is not read. A dead file
-  inside a real directory (`docs/gone.md`) fails.
+  inside a real directory (a missing file in a real `docs/`) fails.
 
 ## What is not checked
 
