@@ -9,10 +9,11 @@ and reuses its reading of fences and code spans.
 ## What is checked
 
 - **A backticked path**: a code span with a `/`, no whitespace, and a last
-  segment with a file extension (`docs/agents/path-references.md`) or a trailing slash
-  (`docs/agents/`). A trailing `:<line>`, `:<a>-<b>` or `#<anchor>` is
-  dropped before the lookup. It resolves against the source file's directory,
-  then the repo root, to a tracked file or a directory holding one.
+  segment with a file extension (`docs/agents/path-references.md`) or a
+  trailing slash (`docs/agents/`). A trailing `:<line>`, `:<a>-<b>` or
+  `#<anchor>` is dropped before the lookup. It resolves against the source
+  file's directory, then the repo root, to a tracked file or a directory
+  holding one.
 - **A relative link**: `[text](target)` outside a code span. The `#fragment`
   is dropped; the target resolves against the source file's directory.
 - **Rooted only.** A backticked path is read only when its first segment
