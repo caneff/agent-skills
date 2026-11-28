@@ -60,10 +60,11 @@ still `dynamic`, not `unsure`, once the entrypoint evidence is concrete.
 
 2. **Pass one — run vulture, parse it.**
    ```sh
+   mkdir -p .scratch/dead-code
    uvx vulture <scope> \
      --exclude "*/node_modules/*,*/.venv/*,*/dist/*,*/vendor/*,*/.git/*,*/build/*,*/worktrees/*" \
-     > /tmp/vulture-out.txt
-   python3 ~/.agents/skills/dead-code/audit.py /tmp/vulture-out.txt
+     > .scratch/dead-code/vulture-out.txt
+   python3 ~/.agents/skills/dead-code/audit.py .scratch/dead-code/vulture-out.txt
    ```
    `audit.py`'s `parse_vulture(text) -> list[dict]` is the tested seam
    (`~/.agents/skills/dead-code/fixtures/` + `answer-key.md` back it, mirroring

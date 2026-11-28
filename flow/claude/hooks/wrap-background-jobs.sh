@@ -15,7 +15,8 @@
 # warning banner on every background job would be noise, and nothing here is a
 # warning.
 #
-# It degrades and does not block, with one exception: a poll loop is denied,
+# It degrades and does not block, with two exceptions: a background
+# `witness-check.sh` call is denied (#1929), and a poll loop is denied,
 # naming pr_settle.py and `gh run watch` (#1705). job-run owns that test, so a
 # bare `job-run -- bash -c '<loop>'` is refused there too. A call it cannot
 # wrap — no command, or `job-run` not on PATH — passes through unchanged *and*
@@ -54,6 +55,17 @@ IFS=$'\t' read -r tool background id <<<"$(field '
 [ "$background" = true ] || exit 0
 
 cmd=$(field '.tool_input.command // ""')
+
+# A background witness-check.sh is denied (#1929): a run whose completion notice
+# never arrives leaves the reviewer waiting on nothing. Checked before the
+# already-wrapped pass-through, since a job-run wrapper does not cure it. A deny
+# carries no `updatedInput`, so the one-producer rule above is untouched.
+case "$cmd" in
+  *witness-check.sh*)
+    jq -nc '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",
+      permissionDecisionReason:"witness-check.sh must run in the foreground, never with run_in_background (#1921): a backgrounded run whose completion notice never arrives leaves the review waiting on nothing. Re-issue the call without run_in_background; the Bash tool timeout is the ceiling."}}'
+    exit 0 ;;
+esac
 
 # Already under job-run: a record exists, so wrapping again would only risk
 # nesting, and warning about a missing record would be a lie. Matched only where

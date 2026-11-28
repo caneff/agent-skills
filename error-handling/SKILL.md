@@ -50,11 +50,12 @@ lists every code that fired, so pass two sees the full mechanical picture.
    them.**
    ```sh
    scope="$(realpath "${ARGUMENTS:-.}")"
-   uvx ruff check --select BLE,TRY,B904,SIM105 --output-format json "$scope" > /tmp/ruff-out.json
+   mkdir -p .scratch/error-handling
+   uvx ruff check --select BLE,TRY,B904,SIM105 --output-format json "$scope" > .scratch/error-handling/ruff-out.json
    uvx bandit -r "$scope" -f json -t B110,B112 -q \
      --exclude "$scope/node_modules,$scope/.venv,$scope/dist,$scope/vendor,$scope/.git,$scope/build,$scope/worktrees" \
-     > /tmp/bandit-out.json
-   python3 ~/.agents/skills/error-handling/audit.py /tmp/ruff-out.json /tmp/bandit-out.json
+     > .scratch/error-handling/bandit-out.json
+   python3 ~/.agents/skills/error-handling/audit.py .scratch/error-handling/ruff-out.json .scratch/error-handling/bandit-out.json
    ```
    Using the same absolute path for both tools matters: ruff's JSON always
    reports absolute `filename`s; bandit's mirrors whatever scope you gave it.

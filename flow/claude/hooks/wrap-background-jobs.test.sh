@@ -273,6 +273,30 @@ got=$(fire withjr "$bare_codex"); body=${got#*|}
 [[ "$(printf '%s' "$body" | jq -r '.hookSpecificOutput.updatedInput.command // ""')" == job-run\ --name\ *"codex-gate-run.py"* ]] \
   && ok "a bare background Codex call is still wrapped" \
   || no "a bare background Codex call is still wrapped" "$body"
+# #1929: a background witness-check.sh call is denied, naming the foreground.
+wc_bg='{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_use_id":"toolu_01AbCdEfGhIjKlMnOp","tool_input":{"command":"bash ~/.agents/skills/multi-axis-code-review/witness-check.sh --id m1 --file a","run_in_background":true}}'
+wc_fg='{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_use_id":"toolu_01AbCdEfGhIjKlMnOp","tool_input":{"command":"bash ~/.agents/skills/multi-axis-code-review/witness-check.sh --id m1 --file a","run_in_background":false}}'
+wc_wrapped='{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_use_id":"toolu_01AbCdEfGhIjKlMnOp","tool_input":{"command":"job-run --name w -- bash witness-check.sh --id m1","run_in_background":true}}'
+got=$(fire withjr "$wc_bg"); rc=${got%%|*}; body=${got#*|}
+[ "$rc" = 0 ] \
+  && [ "$(printf '%s' "$body" | jq -r '.hookSpecificOutput.permissionDecision' 2>/dev/null)" = deny ] \
+  && [[ "$(printf '%s' "$body" | jq -r '.hookSpecificOutput.permissionDecisionReason')" == *foreground* ]] \
+  && [ "$(printf '%s' "$body" | jq -r '.hookSpecificOutput.updatedInput // "none"')" = none ] \
+  && ok "a background witness-check.sh call is denied, naming the foreground" \
+  || no "a background witness-check.sh call is denied, naming the foreground" "rc=$rc $body"
+got=$(fire withjr "$wc_wrapped"); body=${got#*|}
+[ "$(printf '%s' "$body" | jq -r '.hookSpecificOutput.permissionDecision' 2>/dev/null)" = deny ] \
+  && ok "a background witness-check.sh call already under job-run is denied too" \
+  || no "a background witness-check.sh call already under job-run is denied too" "$body"
+got=$(fire withjr "$wc_fg"); rc=${got%%|*}; body=${got#*|}
+[ "$rc" = 0 ] && [ -z "$body" ] \
+  && ok "a foreground witness-check.sh call produces no output" \
+  || no "a foreground witness-check.sh call produces no output" "rc=$rc $body"
+got=$(fire nojr "$wc_bg"); body=${got#*|}
+[ "$(printf '%s' "$body" | jq -r '.hookSpecificOutput.permissionDecision' 2>/dev/null)" = deny ] \
+  && ok "the witness-check.sh deny does not depend on job-run being installed" \
+  || no "the witness-check.sh deny does not depend on job-run being installed" "$body"
+
 # No doc may show the pass launched bare: a Markdown line (any indent) holding a
 # `python3 ... codex-gate-run.py` command must hold `job-run` as well. A line that
 # only names the script (a prose mention) is not a command.
