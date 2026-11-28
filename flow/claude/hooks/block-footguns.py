@@ -661,7 +661,7 @@ def main():
             )
             return 2
         return 0
-    except Exception as e:
+    except Exception as e:  # the guard's own fault is reported, never silent
         print(
             json.dumps(
                 {

@@ -1495,7 +1495,7 @@ def multi_mode(repos, out, only, short, force):
     for i, repo in enumerate(paths):
         try:
             rows[i], bad = _multi_one(repo, base, sweep_id, only, short, force, seen)
-        except Exception as e:
+        except Exception as e:  # reported by name, never swallowed
             rows[i], bad = RepoRow(_path_label(repo), "failed", f"crashed: {e!r}"), True
         failed = failed or bad
         page = _write_page_or_say(sweep_id, rows)
@@ -1925,7 +1925,7 @@ def mutation_mode(repo, modules, out, whole_repo=False):
             modules=modules,
             rank_fn=_prepass_ranker(repo) if use_prepass else None,
         )
-    except Exception as e:
+    except Exception as e:  # named below, never an empty target list
         if modules is None:
             print(f"mutation-target probe failed: {e!r}", file=sys.stderr)
             sys.exit(1)
@@ -2027,7 +2027,7 @@ def _guarded_mutation_module(repo, module, run):
     other modules still run and it is listed under FAILED modules."""
     try:
         return _run_mutation_module(repo, module, run)
-    except Exception as e:
+    except Exception as e:  # reported by name, never swallowed
         reason = f"crashed: {e!r}"
         print(f"[mutation:{module}] FAILED: {reason}")
         return reason

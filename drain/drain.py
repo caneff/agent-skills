@@ -1931,7 +1931,7 @@ def drain(ctx, limit, limit_name):
         DrainError,
     ) as exc:  # a refusal or a tracker failure, said as it is
         stop = str(exc)
-    except Exception as exc:
+    except Exception as exc:  # the summary of what landed must still print
         stop = f"unexpected {type(exc).__name__}: {one_line(exc)}"
     if prog.started:
         say(f"bundle ended: {refs(prog.started)}  stopped: {stop}")

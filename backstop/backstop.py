@@ -118,7 +118,7 @@ try:
     from selector_check import command_of, failing_suites
 
     _IMPORT_ERROR = None
-except Exception as exc:
+except Exception as exc:  # any import failure, reported by main
     _IMPORT_ERROR = exc
 
 WALL_CLOCK_SECONDS = (
@@ -828,7 +828,7 @@ def main(argv=None):
         )
     try:
         return backstop(args)
-    except Exception as exc:
+    except Exception as exc:  # a crash must not exit 1, the red code (class 1)
         why = " ".join(f"backstop.py crashed: {type(exc).__name__}: {exc}".split())[
             :300
         ]
