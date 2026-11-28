@@ -96,7 +96,9 @@ split_segments() {
 cd_re='(^|[;&|(`[:space:]])(cd|pushd)([[:space:]]|$)'
 # A literal leading `cd <absolute path> &&` (#1900): the path bare, or in one
 # pair of quotes, with no expansion in it. Groups 2-4 are the path, 5 the rest.
-lead_cd_re='^[[:space:]]*cd[[:space:]]+("(/[^"$`\\]*)"|'"'"'(/[^'"'"'$`\\]*)'"'"'|(/[^[:space:]"'"'"'$`\\;&|()]*))[[:space:]]*&&(.*)$'
+# An unquoted path may start `~/` (or be `~`), which `git_target` expands to
+# $HOME as bash does (#1978); a quoted `~` is text to bash, so it stays refused.
+lead_cd_re='^[[:space:]]*cd[[:space:]]+("(/[^"$`\\]*)"|'"'"'(/[^'"'"'$`\\]*)'"'"'|(~?/[^[:space:]"'"'"'$`\\;&|()]*|~))[[:space:]]*&&(.*)$'
 # A `git push`, global options before the verb included (`-C <dir>`,
 # `-c <key=value>`, `--no-pager`).
 push_re='(^|[;&|(`[:space:]])git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+push([[:space:]]|$)'
@@ -144,7 +146,8 @@ git_target() {
   TARGET_TOP="" TARGET_LINKED=0
   TARGET_WHY="a cd or pushd in the command"
   # A literal leading `cd <absolute path> &&` (#1900) sets the directory every
-  # later segment runs in; any other cd, a path with an expansion in it, or one
+  # later segment runs in; any other cd, a path with an expansion in it (bar a
+  # leading `~`, expanded to $HOME below), or one
   # with a `..` in it stays refused: realpath resolves `link/..` through the
   # link and bash's cd drops it as text, so the two would name different
   # checkouts.
@@ -152,6 +155,12 @@ git_target() {
   if [[ "$SCAN" =~ $lead_cd_re ]]; then
     lead=${BASH_REMATCH[2]}${BASH_REMATCH[3]}${BASH_REMATCH[4]}
     rest=${BASH_REMATCH[5]}
+    case "$lead" in
+      '~' | '~/'*)
+        TARGET_WHY="a leading cd ~ with no absolute \$HOME"
+        case "$HOME" in /*) ;; *) return 1 ;; esac
+        lead=${HOME%/}${lead#\~}; lead=${lead:-/} ;;
+    esac
     TARGET_WHY="a '..' in the leading cd path"
     case "/$lead/" in */../*) return 1 ;; esac
     TARGET_WHY="a cd or pushd in the command"
@@ -684,7 +693,7 @@ if echo "$SCAN" | grep -qE "$push_re"; then
     case "$rc" in
       0) continue ;;
       2) lookup_blocked "" ;;
-      3) echo "BLOCKED: '$COMMAND' pushes, and this guard cannot tell where to ($PUSH_WHY). Give the push as 'git -C <absolute path> push <remote> <branch>' with a configured remote, and no comment or shell expansion, and no cd but a leading 'cd <absolute path> &&'." >&2 ;;
+      3) echo "BLOCKED: '$COMMAND' pushes, and this guard cannot tell where to ($PUSH_WHY). Give the push as 'git -C <absolute path> push <remote> <branch>' with a configured remote, and no comment or shell expansion, and no cd but a leading 'cd <absolute path> &&' (or 'cd ~/<path> &&')." >&2 ;;
       *) echo "BLOCKED: pushing to a repo you don't own.$(unseen_note) This push goes to $OWNERSHIP_REPO${PUSH_REMOTE:+, through remote '$PUSH_REMOTE'}. Hand the user the exact '! git push -u <remote> <branch>' line and a drafted '! gh pr create ...' line to run in their own shell — the outward-facing step is theirs, not yours." >&2 ;;
     esac
     exit 2
