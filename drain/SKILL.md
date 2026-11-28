@@ -129,18 +129,21 @@ then the summary:
 - **Live layer**: when the target repo declares a live layer above its merge
   seam in its `AGENTS.md` § End-to-end seam (`./e2e.sh` in
   twitch-rules-scroller, #1392), run it yourself once per drain, after the
-  last merge, on merged `main` (in the primary checkout, after `git pull
-  --ff-only`), with the owed live checks: the "Live check after merge" items
-  of the tickets this drain merged. A virtual-monitor run needs no go
-  (twitch-rules-scroller's ruling, 2026-11-09, spec #1131), and `permissions.ask`
-  prompts only on a `--main-monitor` pattern (`flow/claude/settings.json`). So
-  the report ends with an ask for Chris's go only when an owed check needs
-  `--main-monitor`; run that check on his go, never on a guess. File a fix or
-  revert ticket for anything red, and say so before the report closes. An exit
-  75 (§ The seam's exit codes) is not red: the run was refused for a reason the
-  environment causes, such as OBS on air. Say "live layer not run: <its last
-  line>" in the report, file nothing, and do not retry. This run is the batched
-  one for everything the merge-time live gate did not cover: a layer's own
-  merge-time gate (`live-switch-gate.mjs` in twitch-rules-scroller, #1459) runs
-  inside the seam, and its 75 is the PR's `deferred:` note, not this step. A
-  repo with no declared live layer gets no ask: say "no live layer declared".
+  last merge and only when the drain merged something, on merged `main` (in
+  the primary checkout, after `git pull --ff-only`), with the owed live
+  checks: the "Live check after merge" items of the tickets this drain
+  merged. Where the repo's `AGENTS.md` says a virtual-monitor run needs no go
+  (twitch-rules-scroller, ruled 2026-11-09, spec #1131), it needs none. The
+  report then ends with an ask for Chris's go only when an owed check needs
+  `--main-monitor`; run that check on his go, never on a guess. File a fix
+  or revert ticket for anything red, and say so before the report closes.
+  An exit 75 (§ The seam's exit codes) is not red: the run was refused for a
+  reason the environment causes, such as OBS on air. Say "live layer not
+  run: <its last line>" in the report, with each merged ticket's owed live
+  checks listed under it as still owed (nothing else records them), file
+  nothing, and do not retry. A drain that merged nothing says "live layer
+  not run: nothing merged". This run is the batched one: a layer's own
+  merge-time gate (`live-switch-gate.mjs` in twitch-rules-scroller, #1459)
+  runs inside the seam, so its 75 is the PR's `deferred:` note, not this
+  step's. A repo with no declared live layer gets no ask: say "no live
+  layer declared".

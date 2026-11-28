@@ -1,7 +1,7 @@
-"""Tests for `drain/SKILL.md`. Two things a machine reads off it: the
+"""Tests for `drain/SKILL.md`. Three things a machine reads off it: the
 frontmatter that makes it user-typed only (install and skill discovery read
 those keys), and the flags it names, each checked against `drain.py --help`
-so a renamed flag goes red.
+so a renamed flag goes red, and the prose of the report's `Live layer` step.
 """
 import os
 import re
@@ -57,16 +57,14 @@ def live_layer_step():
 
 def test_live_layer_runs_itself_and_asks_only_for_the_main_monitor():
     step = live_layer_step()
-    # twitch-rules-scroller's rulings (2026-11-09, 2026-11-10): a virtual-monitor run needs no go
     assert "run it yourself" in step
-    assert "`--main-monitor`" in step
+    # the ask is conditioned on a --main-monitor check, never blanket
+    assert "ends with an ask for Chris's go only when an owed check needs `--main-monitor`" in step
     assert "needs no go" in step
-    # the old rule, a blanket ask before any run, is gone
-    assert "run nothing yet" not in step
-    assert "once per drain on Chris's go" not in step
 
 
-def test_live_layer_says_what_an_exit_75_means():
+def test_live_layer_exit_75_is_not_red_and_keeps_the_owed_checks():
     step = live_layer_step()
-    assert "75" in step
-    assert "not red" in step
+    assert "An exit 75 (§ The seam's exit codes) is not red" in step
+    assert "still owed" in step
+    assert "nothing merged" in step
