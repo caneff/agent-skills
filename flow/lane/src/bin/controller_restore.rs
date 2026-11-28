@@ -157,7 +157,7 @@ fn orphan_line(pid: &str, record: &WorkerRecord) -> String {
 /// Whether the hook's stdin JSON names a subagent run — a `Task` subagent's
 /// own session start fires the same hook, and it controls nothing of its
 /// own to restore. Checked under both spellings a hook payload might carry
-/// (`agent_id`, and `agentId` as `~/.claude/hooks/worker-stop-alert.sh`
+/// (`agent_id`, and `agentId` as `flow/claude/hooks/worker-stop-alert.sh`
 /// reads it from a transcript payload) — reading only one risked injecting
 /// a parent session's "You control …" lines into every subagent's context
 /// under the other.

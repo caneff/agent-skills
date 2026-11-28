@@ -45,10 +45,9 @@
 
 set -u
 
-# Through the symlink: install.sh links this hook into ~/.claude/hooks/, and a
-# lib looked for beside the link goes missing whenever install.sh has not
-# been re-run since the lib was added, and every stop then logs
-# lib-missing.
+# Through the symlink: settings.json calls this hook by its repo path, and a
+# link to it (older installs made one) must still find the lib beside the
+# target, or every stop logs lib-missing.
 hook_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 log="$HOME/.claude/worker-stop-alerts.log"
 lib_missing() { # <what's wrong> -> logs and exits 0, no lib functions required

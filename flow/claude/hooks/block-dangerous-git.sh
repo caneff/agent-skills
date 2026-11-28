@@ -42,10 +42,9 @@
 INPUT=$(cat)
 COMMAND=$(echo "$INPUT" | jq -r '.tool_input.command')
 
-# The lib resolves beside this file's real location: install.sh links this
-# hook into ~/.claude/hooks, and the lib is not linked there. Without it no
-# pattern below can match, so a missing lib blocks rather than allowing
-# every command unscanned.
+# The lib resolves beside this file's real location: a hook run through a
+# link finds nothing beside the link. Without it no pattern below can match,
+# so a missing lib blocks rather than allowing every command unscanned.
 lib="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/command-scan-lib.sh"
 # shellcheck source=command-scan-lib.sh
 . "$lib" 2>/dev/null || { echo "BLOCKED: $lib is missing, so this guard cannot scan the command." >&2; exit 2; }

@@ -18,19 +18,17 @@ fails=0
 fixture() { # fixture <name> -> sets FLOW and HOME_DIR
   FLOW="$tmp/$1/flow"; HOME_DIR="$tmp/$1/home"
   mkdir -p "$FLOW/claude/hooks" "$HOME_DIR/.claude/hooks"
-  printf 'LINKED_HOOKS=(a.sh a-lib.sh)\nUNREGISTERED_BY_DESIGN=(quiet.sh)\nSOURCED_LIBS=(a-lib.sh)\n' > "$FLOW/hooks-manifest.sh"
+  printf 'EXTERNAL_HOOKS=(ext.sh)\nUNREGISTERED_BY_DESIGN=(quiet.sh)\nSOURCED_LIBS=(a-lib.sh)\n' > "$FLOW/hooks-manifest.sh"
   declare -f repoint_bashrc_line >> "$FLOW/hooks-manifest.sh"
   for h in a.sh a-lib.sh b.sh quiet.sh a.test.sh; do : > "$FLOW/claude/hooks/$h"; done
   mkdir -p "$FLOW/bin"; : > "$FLOW/bin/wsl-interop-repoint.sh"
   printf '# theirs\n%s\n' "$(repoint_bashrc_line "$FLOW/bin/wsl-interop-repoint.sh")" > "$HOME_DIR/.bashrc"
   cat > "$FLOW/claude/settings.json" <<JSON
 {"env":{"BASH_ENV":"$FLOW/bin/wsl-interop-repoint.sh"},"hooks":{"PreToolUse":[{"hooks":[
-  {"type":"command","command":"/x/.claude/hooks/a.sh"},
+  {"type":"command","command":"bash /x/flow/claude/hooks/a.sh"},
   {"type":"command","command":"bash /x/flow/claude/hooks/b.sh","timeout":5}]}]}}
 JSON
   ln -s "$FLOW/claude/settings.json" "$HOME_DIR/.claude/settings.json"
-  ln -s "$FLOW/claude/hooks/a.sh" "$HOME_DIR/.claude/hooks/a.sh"
-  ln -s "$FLOW/claude/hooks/a-lib.sh" "$HOME_DIR/.claude/hooks/a-lib.sh"
 }
 case_() {
   local name=$1 want=$2 needle=$3 out rc
@@ -47,23 +45,20 @@ case_ "settings.json as a plain file fails loudly" 1 "settings.json is a regular
 fixture wrong-link
 rm "$HOME_DIR/.claude/settings.json"; : > "$tmp/other.json"; ln -s "$tmp/other.json" "$HOME_DIR/.claude/settings.json"
 case_ "settings.json linked elsewhere fails" 1 "settings.json"
-fixture missing-hook
-rm "$HOME_DIR/.claude/hooks/a.sh"
-case_ "an installed hook that was never linked fails" 1 "a.sh is not linked"
-fixture missing-lib
-rm "$HOME_DIR/.claude/hooks/a-lib.sh"
-case_ "a missing lib fails" 1 "a-lib.sh is not linked"
-fixture stale-link
-rm "$HOME_DIR/.claude/hooks/a.sh"; ln -s "$tmp/gone" "$HOME_DIR/.claude/hooks/a.sh"
-case_ "a link pointing elsewhere fails" 1 "a.sh"
 fixture unregistered
 : > "$FLOW/claude/hooks/c.sh"
 case_ "a repo hook with no settings entry fails" 1 "c.sh is not registered"
-fixture registered-unlinked
-cat > "$FLOW/claude/settings.json" <<'JSON'
-{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/x/.claude/hooks/b.sh"},{"type":"command","command":"/x/.claude/hooks/a.sh"}]}]}}
+fixture home-link-command
+cat > "$FLOW/claude/settings.json" <<JSON
+{"env":{"BASH_ENV":"$FLOW/bin/wsl-interop-repoint.sh"},"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/x/.claude/hooks/b.sh"},{"type":"command","command":"bash /x/flow/claude/hooks/a.sh"}]}]}}
 JSON
-case_ "a hook registered under ~/.claude/hooks but not in the manifest fails" 1 "b.sh is registered under"
+case_ "a hook called through ~/.claude/hooks, not a repo path, fails" 1 "b.sh is called through ~/.claude/hooks"
+fixture home-link-quoted
+jq '.hooks.PreToolUse[0].hooks += [{"type":"command","command":"bash \u0027/x/.claude/hooks/q.sh\u0027 session"}]' "$FLOW/claude/settings.json" > "$tmp/s.json"; cp "$tmp/s.json" "$FLOW/claude/settings.json"
+case_ "a quoted ~/.claude/hooks path with arguments fails too" 1 "q.sh is called through ~/.claude/hooks"
+fixture external-hook
+jq '.hooks.PreToolUse[0].hooks += [{"type":"command","command":"bash \u0027/x/.claude/hooks/ext.sh\u0027 session"}]' "$FLOW/claude/settings.json" > "$tmp/s.json"; cp "$tmp/s.json" "$FLOW/claude/settings.json"
+case_ "a hook named in EXTERNAL_HOOKS may live under ~/.claude/hooks" 0 ""
 
 fixture stale-exemption
 rm "$FLOW/claude/hooks/quiet.sh"
@@ -73,7 +68,7 @@ fixture libish-hook
 case_ "a library-named hook is not exempt by its name" 1 "new-lib.sh is not registered"
 fixture disabled-suffix
 cat > "$FLOW/claude/settings.json" <<'JSON'
-{"statusLine":{"command":"bash /x/flow/claude/hooks/b.sh"},"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/x/.claude/hooks/a.sh.disabled"}]}]}}
+{"statusLine":{"command":"bash /x/flow/claude/hooks/b.sh"},"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash /x/flow/claude/hooks/a.sh.disabled"}]}]}}
 JSON
 case_ "a path outside hooks, or a suffixed name, is not registration" 1 "a.sh is not registered"
 fixture quiet-ok
@@ -86,7 +81,7 @@ else echo "FAIL: --quiet unhealthy — rc=$rc out: $out"; fails=1; fi
 fixture misplaced-automode
 cat > "$FLOW/claude/settings.json" <<'JSON'
 {"permissions":{"autoMode":{"allow":["$defaults"]}},"hooks":{"PreToolUse":[{"hooks":[
-  {"type":"command","command":"/x/.claude/hooks/a.sh"},
+  {"type":"command","command":"bash /x/flow/claude/hooks/a.sh"},
   {"type":"command","command":"bash /x/flow/claude/hooks/b.sh"}]}]}}
 JSON
 case_ "a misplaced autoMode block fails the install check" 1 "permissions.autoMode"
@@ -123,9 +118,8 @@ repoint_bashrc_line "$here/bin/wsl-interop-repoint.sh" > "$real_home/.bashrc"
 # shellcheck source=hooks-manifest.sh
 . "$here/hooks-manifest.sh"
 ln -s "$here/claude/settings.json" "$real_home/.claude/settings.json"
-for h in "${LINKED_HOOKS[@]}"; do ln -s "$here/claude/hooks/$h" "$real_home/.claude/hooks/$h"; done
 out=$(bash "$check" --home "$real_home" --flow "$here" 2>&1); rc=$?
-if [ "$rc" = 0 ]; then echo "PASS: this repo's hooks are all registered or unregistered by design"
+if [ "$rc" = 0 ]; then echo "PASS: this repo's hooks are all registered by repo path or unregistered by design"
 else echo "FAIL: this repo's flow/ — $out"; fails=1; fi
 
 [ "$fails" = 0 ] && echo "ALL PASS" || { echo "FAILURES"; exit 1; }
