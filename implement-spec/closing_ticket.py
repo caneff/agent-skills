@@ -171,6 +171,19 @@ def _settled(key, root, declared, explored):
     return value
 
 
+def seam_command(seam):
+    """The command a seam value leads with, for the acceptance line.
+
+    The `**Seam**` bullet is the command plus every paragraph after it; the
+    acceptance line quotes only the leading backticked span so a reader can
+    copy it (#2049). A value that does not open with a backtick span has no
+    marked command, so it is returned whole: the old behaviour, not a guess
+    at where a command ends.
+    """
+    match = re.match(r"\s*(`+)(.+?)\1(?!`)", seam, re.S)
+    return match.group(2).strip() if match else seam.strip("` \t\n")
+
+
 def _after_it_passes(spec, one_slice):
     """What becomes of the end-to-end test once the closing check has passed.
 
@@ -311,7 +324,7 @@ def body(root, spec, surfaces=None, seam=None, blind_to=None, *, default,
             ""]
     lines += ["### Acceptance criteria", "",
               "- [ ] One end-to-end test drives the whole spec's acceptance "
-              f"criteria at the seam above, and `{seam}` runs it green "
+              f"criteria at the seam above, and `{seam_command(seam)}` runs it green "
               "before the file goes",
               "- [ ] What the seam is blind to is stated in the test's own "
               "comment and repeated in the evidence comment on the spec, so "

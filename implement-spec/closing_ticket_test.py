@@ -616,3 +616,41 @@ def test_the_one_slice_form_removes_it_in_the_slice_pr(repo):
 def test_the_integration_form_moves_checks_before_the_spec_level_review(repo):
     got = body(repo(), spec=366, surfaces=[])
     assert got.index("### After it passes") < got.index("### The spec-level review"), got
+
+
+LONG_SEAM = """# Fixture repo
+
+## End-to-end seam
+
+- **Seam**: `bash tests/all.sh`
+  (narrowed with `--changed origin/main` on a small diff; the full run
+  covers every suite)
+
+  A second paragraph that explains when the run widens.
+- **Blind to**: the live app
+"""
+
+
+def _acceptance_line(got):
+    return next(ln for ln in got.splitlines() if "runs it green" in ln)
+
+
+def test_the_acceptance_line_carries_only_the_seam_command(repo):
+    # The whole Seam bullet, paragraphs included, was quoted inside one
+    # pair of backticks on the acceptance line (#2049).
+    got = body(repo(agents=LONG_SEAM), spec=9, surfaces=[])
+    line = _acceptance_line(got)
+    assert "`bash tests/all.sh` runs it green" in line, line
+    assert "narrowed" not in line and "second paragraph" not in line, line
+
+
+def test_the_seam_section_keeps_the_full_bullet(repo):
+    got = body(repo(agents=LONG_SEAM), spec=9, surfaces=[])
+    assert "second paragraph that explains when the run widens" in got, got
+
+
+def test_a_seam_with_no_leading_command_span_is_quoted_whole(repo):
+    got = body(repo(agents=DECLARED.replace("`npm run test:e2e` over", "npm run test:e2e over")),
+               spec=9, surfaces=[])
+    assert "`npm run test:e2e over the headless solver bundle` runs it green" \
+        in _acceptance_line(got)
