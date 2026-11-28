@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`selector_check.py command|list|comment`: the repo's per-change command,
+"""`selector_check.py command|list|comment|seam-section|extra-ran`: the repo's per-change command,
 and the selector evidence a merge leaves on its PR.
 
 `command --root <dir>` prints the command every per-change run uses: the
@@ -24,6 +24,18 @@ revs: exit 0 printing `same`, 1 printing `differs`, 2 with the reason on
 stderr when either rev cannot be read or has no section. The merge's seam-rerun skip reads it, so an edit
 elsewhere in `AGENTS.md` no longer forces a rerun, and an unreadable side
 keeps the rerun (class 1).
+
+`extra-ran --head <sha> --command <cmd>` (#2066) reads a "PR up" report or PR
+body on stdin and answers whether it vouches for one extra run (#1898) at that
+head. The worker writes one line per extra run, exactly
+
+    Extra run at: <40-char sha> | <command> | <k> pass, <f> fail
+
+Exit 0 printing `<k> pass, <f> fail` when a line names `<cmd>` whole at
+`<sha>` with `<k>` above zero and `<f>` zero, and no other line for that
+command at that sha says otherwise. Exit 1 with the reason on stderr for
+anything else: no line, another sha, no pass count, a failure. Only a vouched
+run may be skipped at the merge; every other answer keeps the rerun (class 1).
 
 When that run is the narrowed command, the merge records what it selected
 (#1593): `list` runs the narrowed command with `--list` before the run, and
@@ -317,6 +329,33 @@ def seam_section_same(root, base_rev, head_rev):
     return sections[0] == sections[1], None
 
 
+# The worker's report line for an extra run (#2066): sha, command, counts.
+_EXTRA_RUN = re.compile(r"^Extra run at: (\S+) \| (.+) \| (.+?)\s*$", re.MULTILINE)
+_COUNTS = re.compile(r"^(\d+) pass, (\d+) fail$")
+
+
+def extra_run_vouched(text, head, command):
+    """`(counts, None)` when `text` vouches for `command` at `head`, else
+    `(None, why)`. Every line for that command at that sha must be green: one
+    red line among green ones is a failure, never a pass."""
+    named = [(sha, counts) for sha, cmd, counts in _EXTRA_RUN.findall(text or "")
+             if cmd == command and re.fullmatch(r"[0-9a-f]{40}", sha)]
+    if not named:
+        return None, f"no `Extra run at:` line names `{command}`"
+    here = [counts for sha, counts in named if sha == head]
+    if not here:
+        return None, f"`{command}` is named, but not at {head}"
+    for counts in here:
+        match = _COUNTS.match(counts)
+        if not match:
+            return None, f"`{command}` has no pass count: {counts!r}"
+        if int(match.group(2)):
+            return None, f"`{command}` reports a failure: {counts}"
+        if not int(match.group(1)):
+            return None, f"`{command}` reports no pass: {counts}"
+    return here[0], None
+
+
 def failing_suites(log_path):
     """`(suites, None)` in first-seen order, or `([], why)`: the suites a seam
     log names as failed, which the nightly backstop reads (`backstop/`). A
@@ -376,6 +415,9 @@ def main(argv=None):
     cmd = sub.add_parser("command")
     lst = sub.add_parser("list")
     cmt = sub.add_parser("comment")
+    xr = sub.add_parser("extra-ran")
+    xr.add_argument("--head", required=True)
+    xr.add_argument("--command", required=True)
     sec = sub.add_parser("seam-section")
     sec.add_argument("--root", required=True)
     sec.add_argument("--base-rev", required=True)
@@ -389,6 +431,13 @@ def main(argv=None):
     cmt.add_argument("--pr")
     cmt.add_argument("--repo")
     args = parser.parse_args(argv)
+    if args.cmd == "extra-ran":
+        counts, why = extra_run_vouched(sys.stdin.read(), args.head, args.command)
+        if why:
+            print(f"selector_check.py extra-ran: {why}", file=sys.stderr)
+            return 1
+        print(counts)
+        return 0
     if args.cmd == "seam-section":
         same, why = seam_section_same(args.root, args.base_rev, args.head_rev)
         if why:

@@ -554,3 +554,47 @@ def test_owed_markers_are_the_leading_backticked_spans_not_words_quoted_in_the_p
     text = SEAM_HEAD + "- **Owed marker**: `A:`, `B:` — lines `deploy.mjs` prints, carried by `drain`\n"
     deploy, _ = selector_check.deploy_in(text + "- **Deploy**: `make deploy`\n")
     assert deploy.markers == ("A:", "B:", "owed:")
+
+
+# --- #2066: an extra run the worker's report names ---------------------------
+
+HEAD = "a" * 40
+OTHER = "b" * 40
+NPM = "npm run test:tampermonkey"
+
+
+def extra_ran(report, command=NPM, head=HEAD):
+    r = subprocess.run([sys.executable, SCRIPT, "extra-ran", "--head", head, "--command", command],
+                       input=report, capture_output=True, text=True)
+    return r.returncode, r.stdout.strip(), r.stderr.strip()
+
+
+def test_an_extra_run_named_at_the_head_with_passes_and_no_failure_is_covered():
+    report = f"Extra run at: {HEAD} | {NPM} | 19 pass, 0 fail\n"
+    assert extra_ran(report) == (0, "19 pass, 0 fail", "")
+
+
+def test_the_matching_line_is_found_among_other_report_lines_and_other_runs():
+    report = (f"PR up: x\nSeam run at: {HEAD}\nExtra run at: {HEAD} | npm run test:fuzz:smoke | 90 pass, 0 fail\n"
+              f"Extra run at: {HEAD} | {NPM} | 19 pass, 0 fail\n")
+    assert extra_ran(report) == (0, "19 pass, 0 fail", "")
+
+
+@pytest.mark.parametrize("report, why", [
+    ("", "no `Extra run at:` line"),
+    (f"Extra run at: {OTHER} | {NPM} | 19 pass, 0 fail\n", "not at"),
+    (f"Extra run at: {HEAD} | npm run test:fuzz:smoke | 90 pass, 0 fail\n", "no `Extra run at:` line"),
+    (f"Extra run at: {HEAD} | {NPM} | 19 pass, 1 fail\n", "failure"),
+    (f"Extra run at: {HEAD} | {NPM} | 0 pass, 0 fail\n", "no pass"),
+    (f"Extra run at: {HEAD} | {NPM} | all green\n", "no pass count"),
+    (f"Extra run at: {HEAD[:7]} | {NPM} | 19 pass, 0 fail\n", "no `Extra run at:` line"),
+    (f"Extra run at: {HEAD} | {NPM} | 19 pass, 0 fail\nExtra run at: {HEAD} | {NPM} | 19 pass, 2 fail\n", "failure"),
+])
+def test_an_extra_run_the_report_does_not_vouch_for_keeps_the_rerun(report, why):
+    code, out, err = extra_ran(report)
+    assert (code, out) == (1, "") and why in err
+
+
+def test_a_command_is_matched_whole_not_as_a_prefix():
+    report = f"Extra run at: {HEAD} | {NPM}:extra | 19 pass, 0 fail\n"
+    assert extra_ran(report)[0] == 1
