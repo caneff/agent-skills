@@ -4,7 +4,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from audit import parse_coverage  # noqa: E402
+from audit import parse_coverage
 
 INTERROGATE = "---------------- RESULT: FAILED (minimum: 80.0%, actual: 50.0%) ----------------"
 

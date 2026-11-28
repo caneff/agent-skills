@@ -108,15 +108,15 @@ sys.path.insert(0, os.path.join(_HERE, os.pardir, "implement-spec"))
 # too. A neighbour that no longer imports is an inconclusive night, said by
 # `main`.
 try:
-    import scratch_run  # noqa: E402
-    import shellcmd  # noqa: E402
-    from scratch_run import one_line  # noqa: E402
-    import tracker as issue_tracker  # noqa: E402  (#1786)
-    import owners  # noqa: E402  (#2005)
-    from closing_ticket import declaration  # noqa: E402
-    from selector_check import command_of, failing_suites  # noqa: E402
+    import owners
+    import scratch_run
+    import shellcmd
+    import tracker as issue_tracker
+    from closing_ticket import declaration
+    from scratch_run import one_line
+    from selector_check import command_of, failing_suites
     _IMPORT_ERROR = None
-except Exception as exc:  # noqa: BLE001 - any import failure, reported by main
+except Exception as exc:
     _IMPORT_ERROR = exc
 
 WALL_CLOCK_SECONDS = 3 * 60 * 60  # the seam's own bound; the helper's timeout is for its short calls
@@ -236,7 +236,7 @@ def ci_night(ctx, workflow):
                      url)
     try:
         created = datetime.datetime.fromisoformat(latest["createdAt"].replace("Z", "+00:00"))
-        age = datetime.datetime.now(datetime.timezone.utc) - created
+        age = datetime.datetime.now(datetime.UTC) - created
     except (KeyError, AttributeError, ValueError):
         return Night(INCONCLUSIVE, sha, f"the scheduled run {url} carries no readable `createdAt`", url)
     if age > datetime.timedelta(hours=MAX_RUN_HOURS):
@@ -422,7 +422,7 @@ def verdicts(ctx, last, since, failed):
     commits owe no listing."""
     if since.why or not since.merges:
         why = since.why or f"no PR merge landed since the last green sha {last}"
-        return {s: ("unknown", why) for s in failed}
+        return dict.fromkeys(failed, ("unknown", why))
     listings, gaps = {}, []
     for line in since.merges:
         number = _PR.search(line).group(1)
@@ -615,7 +615,7 @@ def main(argv=None):
                                               f"{type(_IMPORT_ERROR).__name__}: {_IMPORT_ERROR}", args.notify)
     try:
         return backstop(args)
-    except Exception as exc:  # noqa: BLE001 - a crash must not exit 1, the red code (class 1)
+    except Exception as exc:
         why = " ".join(f"backstop.py crashed: {type(exc).__name__}: {exc}".split())[:300]
         return report_inconclusive(args.repo, why, args.notify)
 

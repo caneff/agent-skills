@@ -69,12 +69,12 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 # The seam section's reader, imported as `closing_ticket.py` imports its own
 # fence reader: a second copy of the grammar is a second place for its bugs.
 sys.path.insert(0, os.path.join(_HERE, os.pardir, "implement-spec"))
-from closing_ticket import SEAM_HEADING, declaration  # noqa: E402
-from frontier import HEADING, key_line, unfenced  # noqa: E402
+from closing_ticket import SEAM_HEADING, declaration
+from frontier import HEADING, key_line, unfenced
 
 sys.path.insert(0, os.path.join(_HERE, os.pardir, "common"))
-import shellcmd  # noqa: E402
-import tracker as issue_tracker  # noqa: E402  (#1786)
+import shellcmd
+import tracker as issue_tracker
 
 LISTING_SECONDS = 600
 _FAIL = re.compile(r"^FAIL (\S.*?)\s*$")

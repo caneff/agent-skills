@@ -37,7 +37,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
-import shellcmd  # noqa: E402
+import shellcmd
 
 CACHE_DIR = "~/.cache/spec-run"
 # How long a writer waits for the run file's lock before refusing, matching the

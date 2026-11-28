@@ -11,8 +11,9 @@ import subprocess
 import sys
 
 import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
-import fixture_identity  # noqa: E402
+import fixture_identity
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHECK = os.path.join(HERE, "stale_refs.py")

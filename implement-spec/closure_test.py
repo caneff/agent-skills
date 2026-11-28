@@ -8,7 +8,6 @@ Every case is a fixture repo written under pytest's `tmp_path`: a declaration
 in `AGENTS.md` and a few files that include each other. Nothing here runs a
 generator, because nothing in the resolver may.
 """
-import json
 import os
 import shutil
 import subprocess
@@ -19,8 +18,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import closure as C  # noqa: E402
-from run_fixtures import reopen_permissions  # noqa: E402
+import closure as C
+from run_fixtures import reopen_permissions
 
 CLOSURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "closure.py")
 

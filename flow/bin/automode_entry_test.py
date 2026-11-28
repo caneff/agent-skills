@@ -7,14 +7,15 @@ touches the live settings.
 """
 
 import json
-import sys
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../common"))
-import fixture_identity  # noqa: E402
+import fixture_identity
 
 SCRIPT = Path(__file__).with_name("automode-entry")
 ODD = "Odd   spacing\tentry."  # collapses to one space per run of whitespace

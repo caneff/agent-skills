@@ -21,8 +21,8 @@ import re
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness"))
-import auditlib  # noqa: E402
-import findings_log  # noqa: E402
+import auditlib
+import findings_log
 
 INSTRUCTION_NAMES = ("SKILL.md", "AGENTS.md", "CLAUDE.md")
 CODE_SUFFIXES = (".py", ".sh", ".js", ".mjs", ".ts", ".rs")

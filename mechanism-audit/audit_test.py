@@ -7,7 +7,7 @@ import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from audit import candidates, validate  # noqa: E402
+from audit import candidates, validate
 
 SAMPLE = os.path.join(HERE, "fixtures", "sample")
 FINDINGS = os.path.join(HERE, "fixtures", "findings.jsonl")

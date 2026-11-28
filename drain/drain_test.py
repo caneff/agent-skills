@@ -1745,7 +1745,6 @@ def test_a_blocked_ready_for_human_slice_still_holds_its_spec_and_the_spec_is_no
 
 
 def test_a_ready_for_human_slice_that_cannot_be_read_stops_the_drain_not_anchors_the_spec(d):
-    import tracker
     ctx = _barren_ctx([mem_issue(1, ["spec"]), mem_issue(2, ["ready-for-human"], parent=1)],
                       broken={"parent_link:2": "boom"})
     with pytest.raises(d.DrainError, match="ready-for-human slices: .*boom"):

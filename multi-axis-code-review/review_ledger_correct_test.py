@@ -9,7 +9,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "review_ledger.py")
 sys.path.insert(0, HERE)
-import review_ledger  # noqa: E402
+import review_ledger
 
 FALSE_ROW = "skills/130/worker-mutation/1/fixm2"
 

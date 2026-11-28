@@ -569,7 +569,7 @@ def main():
                   f"`{ticks[0][:80]}` -> $({ticks[0][:80]}).", file=sys.stderr)
             return 2
         return 0
-    except Exception as e:  # noqa: BLE001 — the guard's own fault is reported, never silent
+    except Exception as e:
         print(json.dumps({"systemMessage": f"block-footguns.py: guard did not run: {type(e).__name__}: {e}"}))
         return 0
 

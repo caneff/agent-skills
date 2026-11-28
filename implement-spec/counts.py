@@ -21,8 +21,13 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "multi-axis-code-review"))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
-import runfile  # noqa: E402
-from review_cache import CacheDirError, dispositions_path, repo_for_checkout, reviews_root  # noqa: E402
+import runfile
+from review_cache import (
+    CacheDirError,
+    dispositions_path,
+    repo_for_checkout,
+    reviews_root,
+)
 
 
 def default_reviews_dir(checkout):

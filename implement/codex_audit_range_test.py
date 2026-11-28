@@ -8,7 +8,6 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from codex_audit_fixtures import GIT_ENV, GitRepoCase, skip_row
 
 SCRIPT = Path(__file__).resolve().parent / "codex-audit-range.py"

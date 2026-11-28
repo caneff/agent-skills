@@ -44,8 +44,17 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 RESEARCH = ROOT / "docs" / "research"
 sys.path.insert(0, str(RESEARCH))
-from review_ledger_support import (OUT_TWO, SKILLS_PROJ, Env, finding, put, transcript, usage, wt,  # noqa: E402
-                                   write_jsonl)
+from review_ledger_support import (
+    OUT_TWO,
+    SKILLS_PROJ,
+    Env,
+    finding,
+    put,
+    transcript,
+    usage,
+    write_jsonl,
+    wt,
+)
 
 MODEL = "claude-opus-5-5"
 # Dollars per million tokens: input, output, cache write, cache read.

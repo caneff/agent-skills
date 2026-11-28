@@ -14,8 +14,9 @@ import time
 from pathlib import Path
 
 import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../common"))
-import fixture_identity  # noqa: E402
+import fixture_identity
 
 HERE = Path(__file__).resolve().parent
 LINE = HERE / "table-statusline.py"

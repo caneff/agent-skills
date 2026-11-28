@@ -28,26 +28,40 @@ import os
 import re
 import shutil
 import subprocess
-import threading
 import sys
+import threading
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "harness"))
-from audits_data import AUDIT_NAMES, GATED, PYTHON_ONLY, SHORT_SET  # noqa: E402
-import auditlib  # noqa: E402
-import pagelib  # noqa: E402
-import audit_record  # noqa: E402
-import findings_log  # noqa: E402
-import mutation_run  # noqa: E402
-from procs import claude_env, scrubbed_env, run as _run  # noqa: E402
-import shellcmd  # noqa: E402
-import tracker  # noqa: E402  (#1786)
-from stored_sweeps import (  # noqa: E402
-    MULTI_DIR, OWNER, RECORD_FILE, earlier_record, file_audit_record, find_stored_sweep, label_refusal,
-    latest_record_url, prune_closed_sweeps, record_repo, repo_identity, repo_sweep_dirs, resume_unposted,
-    stored_sweeps_base, triage_label, write_json,
+import audit_record
+import auditlib
+import findings_log
+import mutation_run
+import pagelib
+import shellcmd
+import tracker
+from audits_data import AUDIT_NAMES, GATED, PYTHON_ONLY, SHORT_SET
+from mutation_run import parse_utc
+from procs import claude_env, scrubbed_env
+from procs import run as _run
+from stored_sweeps import (
+    MULTI_DIR,
+    OWNER,
+    RECORD_FILE,
+    earlier_record,
+    file_audit_record,
+    find_stored_sweep,
+    label_refusal,
+    latest_record_url,
+    prune_closed_sweeps,
+    record_repo,
+    repo_identity,
+    repo_sweep_dirs,
+    resume_unposted,
+    stored_sweeps_base,
+    triage_label,
+    write_json,
 )
-from mutation_run import parse_utc  # noqa: E402
 
 DEFAULT_THRESHOLD = 10
 DEFAULT_BACKSTOP_DAYS = 30
@@ -147,11 +161,11 @@ def head_sha(repo):
 
 
 def now_iso():
-    return _dt.datetime.now(_dt.timezone.utc).isoformat()
+    return _dt.datetime.now(_dt.UTC).isoformat()
 
 
 def age_days(timestamp):
-    now = _dt.datetime.now(_dt.timezone.utc)
+    now = _dt.datetime.now(_dt.UTC)
     return (now - parse_utc(timestamp)).total_seconds() / 86400.0
 
 
@@ -675,7 +689,7 @@ def plan_sweep(repo, selected, force, base=None, key=None):
     python_only = [n for n in plan.to_run if n in PYTHON_ONLY]
     language = auditlib.not_applicable(repo) if python_only else None  # once per sweep
     if language:
-        plan.not_applicable = {n: language for n in python_only}
+        plan.not_applicable = dict.fromkeys(python_only, language)
     return plan
 
 
@@ -1158,7 +1172,7 @@ def multi_mode(repos, out, only, short, force):
     for i, repo in enumerate(paths):
         try:
             rows[i], bad = _multi_one(repo, base, sweep_id, only, short, force, seen)
-        except Exception as e:  # noqa: BLE001 - reported by name, never swallowed
+        except Exception as e:
             rows[i], bad = RepoRow(_path_label(repo), "failed", f"crashed: {e!r}"), True
         failed = failed or bad
         page = _write_page_or_say(sweep_id, rows)
@@ -1398,7 +1412,7 @@ def recent_pr_repos():
     last `SUGGEST_DAYS` days. Raises RuntimeError on any `gh` failure, and on a
     reply that hit the result limit: an empty or short list must mean "no
     more PRs", never "the search broke" or "the search was cut off"."""
-    since = (_dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(days=SUGGEST_DAYS)).strftime("%Y-%m-%d")
+    since = (_dt.datetime.now(_dt.UTC) - _dt.timedelta(days=SUGGEST_DAYS)).strftime("%Y-%m-%d")
     try:
         rows = tracker.GhTracker().search_prs(since, SEARCH_LIMIT)
     except tracker.TrackerError as e:
@@ -1498,7 +1512,7 @@ def mutation_mode(repo, modules, out, whole_repo=False):
         planned = mutation_run.run(
             repo, load_record(_record_file(repo)), modules=modules,
             rank_fn=_prepass_ranker(repo) if use_prepass else None)
-    except Exception as e:  # noqa: BLE001 - named below, never an empty target list
+    except Exception as e:
         if modules is None:
             print(f"mutation-target probe failed: {e!r}", file=sys.stderr)
             sys.exit(1)
@@ -1573,7 +1587,7 @@ def _guarded_mutation_module(repo, module, run):
     other modules still run and it is listed under FAILED modules."""
     try:
         return _run_mutation_module(repo, module, run)
-    except Exception as e:  # noqa: BLE001 - reported by name, never swallowed
+    except Exception as e:
         reason = f"crashed: {e!r}"
         print(f"[mutation:{module}] FAILED: {reason}")
         return reason

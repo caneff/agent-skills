@@ -45,7 +45,7 @@ import sys
 import tomllib
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness"))
-import auditlib  # noqa: E402
+import auditlib
 
 MOCK_NAMES = {"Mock", "MagicMock", "patch"}
 # ponytail: 3 is the ceiling. Below it, a test with one or two mocked
@@ -552,7 +552,7 @@ SHELL_OK_WORDS = frozenset(
         "dirname", "pwd", "set", "case", "esac", "for", "do", "done", "if", "then", "else", "elif", "fi",
         "while", "read", "local", "return", "exit", "shift", "true", "false", ":", "head", "tail", "wc",
         "sort", "cut", "uniq", "basename", "readlink", "unset", "export", "declare", "!", "{", "}", ";;",
-        "((", "unset",
+        "((",
     }
 )
 

@@ -17,9 +17,9 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import closing_ticket as T  # noqa: E402
-import closure  # noqa: E402
-import frontier  # noqa: E402
+import closing_ticket as T
+import closure
+import frontier
 
 GENERATOR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                          "closing_ticket.py")

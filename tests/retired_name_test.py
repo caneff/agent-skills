@@ -70,8 +70,7 @@ def test_the_word_in_a_tracked_path_is_found(repo):
 
 def test_exempt_paths_pass(repo):
     w = WORD.decode()
-    files = {p: w + "\n" for p in ("docs/research/r.md", "docs/adr/0001.md",
-                                    "docs/agents/friction-log.md")}
+    files = dict.fromkeys(("docs/research/r.md", "docs/adr/0001.md", "docs/agents/friction-log.md"), w + "\n")
     assert offenders(repo(files)) == []
 
 

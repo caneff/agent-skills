@@ -9,9 +9,17 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-
-from review_ledger_support import (SCRIPT, Env, SKILLS_PROJ, build_cost_fixture, finding, transcript, usage,
-                                   write_jsonl, wt)
+from review_ledger_support import (
+    SCRIPT,
+    SKILLS_PROJ,
+    Env,
+    build_cost_fixture,
+    finding,
+    transcript,
+    usage,
+    write_jsonl,
+    wt,
+)
 
 
 class Appender(Env):

@@ -8,7 +8,6 @@ import json
 from pathlib import Path
 
 import pytest
-
 import tally_review_axes as t
 
 SHARED_SIDECAR_FIXTURE = Path(__file__).resolve().parents[2] / "implement" / "fixtures" / "dispositions-sidecar.jsonl"

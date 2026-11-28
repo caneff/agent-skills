@@ -4,16 +4,16 @@ against the real ~/src workspace.
 """
 import os
 import subprocess
-import tempfile
 import sys
+import tempfile
 
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
-import generate  # noqa: E402
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
-import fixture_identity  # noqa: E402
+import generate
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
+import fixture_identity
 
 # A caller's leaked GIT_DIR/GIT_WORK_TREE would redirect every call below at
 # that repo instead of the tmp one; scrub them out of the subprocess env.

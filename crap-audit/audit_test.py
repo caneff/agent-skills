@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-import audit  # noqa: E402
+import audit
 
 FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures", "sample_project")
 TS_FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures", "ts_sample_project")
@@ -225,7 +225,7 @@ def _assert_findings_schema(findings):
     the one home both the Python-path and TS-path tests assert against."""
     for finding in findings:
         for field in ("bucket", "file", "line", "category", "summary", "failure"):
-            assert field in finding and finding[field], finding
+            assert finding.get(field), finding
         assert finding["bucket"] in ("critical", "hotspot")
 
 

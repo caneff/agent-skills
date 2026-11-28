@@ -85,12 +85,13 @@ from pathlib import Path
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "multi-axis-code-review"))
 sys.path.insert(0, os.path.join(HERE, "..", "implement-spec"))
-import review_cache  # noqa: E402
-import review_ledger  # noqa: E402
-import runfile  # noqa: E402
+import review_cache
+import review_ledger
+import runfile
+
 sys.path.insert(0, os.path.join(HERE, "..", "common"))
-import shellcmd  # noqa: E402  (#1782)
-import tracker as issue_tracker  # noqa: E402  (#1786)
+import shellcmd
+import tracker as issue_tracker
 
 AXES = ("standards", "spec", "correctness")
 RATINGS = ("CONFIRMED", "PLAUSIBLE")

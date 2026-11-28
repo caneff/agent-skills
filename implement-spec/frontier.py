@@ -28,7 +28,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
 
-import tracker as tracker_mod  # noqa: E402
+import tracker as tracker_mod
 
 # An ATX heading whose text is exactly "Blocked by", any level, any case —
 # `##` is what `/to-tickets` emits and what the grammar specifies.

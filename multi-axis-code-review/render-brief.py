@@ -46,13 +46,12 @@ round K >= 2 whose earlier round is missing or unreadable and not covered by
 import argparse
 import os
 import re
-import subprocess
 import sys
 from typing import NamedTuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import review_cache  # noqa: E402  (fold_repo and REVIEWS_ROOT: the one cache key)
+import review_cache
 
 AXES = ("standards", "spec", "correctness")
 STANDARDS_FILES = ("CODING_STANDARDS.md", "CONTRIBUTING.md", "AGENTS.md", "GLOSSARY.md")

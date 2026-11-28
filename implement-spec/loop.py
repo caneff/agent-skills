@@ -29,10 +29,10 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
 
-import agents  # noqa: E402
-import closure as closure_mod  # noqa: E402
-import runfile  # noqa: E402
-import shellcmd  # noqa: E402
+import agents
+import closure as closure_mod
+import runfile
+import shellcmd
 
 
 class LoopError(Exception):
@@ -502,7 +502,7 @@ def read_clumps(path, live=False, closure=True):
                 isinstance(n, int) and not isinstance(n, bool) and n > 0
                 for n in tickets):
             raise LoopError(f"{path}: not a clump's ticket list: {tickets!r}")
-        if live and not isinstance(entry.get("workspace"), str) or (
+        if (live and not isinstance(entry.get("workspace"), str)) or (
                 live and not entry.get("workspace", "").strip()):
             raise LoopError(
                 f"{path}: clump #{min(tickets)} names no workspace, and an "

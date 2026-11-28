@@ -105,16 +105,27 @@ import re
 import sys
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "docs" / "research"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
-import shellcmd  # noqa: E402  (#1784)
-from tally_review_axes import (  # noqa: E402
-    ALL_AXES, OUTCOME_DETAIL_FIELD, find_codex_records, find_sidecar_files, load_jsonl)
-from review_cache import CacheDirError, REVIEWS_ROOT, cache_dir_for, fold_repo, repo_for_checkout  # noqa: E402
+import shellcmd
+from review_cache import (
+    REVIEWS_ROOT,
+    CacheDirError,
+    cache_dir_for,
+    fold_repo,
+    repo_for_checkout,
+)
+from tally_review_axes import (
+    ALL_AXES,
+    OUTCOME_DETAIL_FIELD,
+    find_codex_records,
+    find_sidecar_files,
+    load_jsonl,
+)
 
 DEFAULT_LEDGER = REVIEWS_ROOT / "ledger.jsonl"
 
@@ -217,7 +228,7 @@ def _parse_stamp(ts) -> tuple[datetime, str] | None:
         when = datetime.fromisoformat(ts.replace("Z", "+00:00"))
     except ValueError:
         return None
-    return (when if when.tzinfo else when.replace(tzinfo=timezone.utc), ts)
+    return (when if when.tzinfo else when.replace(tzinfo=UTC), ts)
 
 
 def _readable_usage(msg: dict) -> dict | None:
@@ -513,7 +524,7 @@ class Joined(NamedTuple):
     mapping: Mapping | None = None
 
     @classmethod
-    def unknown(cls, reason: str, mapping: Mapping | None = None) -> "Joined":
+    def unknown(cls, reason: str, mapping: Mapping | None = None) -> Joined:
         return cls("unknown", False, {"status": "unknown", "reason": reason}, mapping)
 
 
@@ -680,7 +691,7 @@ def _codex_labels(findings: list[dict]) -> list[list[str]]:
 def _codex_wall(rec: dict) -> dict:
     try:
         lo, hi = (datetime.fromisoformat(rec[k]) for k in ("started", "completed"))
-        lo, hi = (t if t.tzinfo else t.replace(tzinfo=timezone.utc) for t in (lo, hi))
+        lo, hi = (t if t.tzinfo else t.replace(tzinfo=UTC) for t in (lo, hi))
     except (KeyError, TypeError, ValueError):
         return {"status": "unknown", "reason": "record has no parseable started and completed"}
     if hi < lo:
@@ -1464,7 +1475,7 @@ def cmd_append_audit(args) -> int:
     if args.skip_reason is not None:
         if not args.skip_reason.strip() or args.refusal is not None:
             return refuse("--skip-reason is a non-empty reason, alone: an audit not launched has no record")
-        stem = f"codex-audit-skipped-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}"
+        stem = f"codex-audit-skipped-{datetime.now(UTC).strftime('%Y%m%dT%H%M%S%fZ')}"
         row = new_row(f"{repo}/audit/{AUDIT_TYPE}/1/{stem}", repo, [], AUDIT_TYPE, 1, stem, [],
                       {"status": "skipped", "reason": args.skip_reason}, [], cost=not_launched_cost("audit"),
                       origin="append", own_keys={"skip_reason": args.skip_reason, "prs": [], "range": None})

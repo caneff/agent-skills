@@ -15,11 +15,11 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import pr_settle  # noqa: E402
+import pr_settle
 
 sys.path.insert(0, os.path.join(HERE, "..", "common"))
-import tracker  # noqa: E402
-import owners  # noqa: E402
+import owners
+import tracker
 
 SHA = "a" * 40
 

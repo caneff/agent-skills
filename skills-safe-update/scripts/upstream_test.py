@@ -11,9 +11,10 @@ import tarfile
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
-import upstream  # noqa: E402
+import upstream
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../common"))
-import fixture_identity  # noqa: E402
+import fixture_identity
 
 HEAD_ARGS = ("api", "repos/acme/repo/commits/HEAD", "--jq", ".sha+\" \"+.commit.tree.sha")
 TREES_ARGS = ("api", "repos/acme/repo/git/trees/headsha1234?recursive=1")

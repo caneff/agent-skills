@@ -19,7 +19,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
 
-import tracker  # noqa: E402
+import tracker
 
 MULTI_DIR = "multi"  # under stored_sweeps_base(): one folder per sweep id, never a repo's
 OWNER = "caneff"

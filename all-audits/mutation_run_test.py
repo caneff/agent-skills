@@ -1,15 +1,15 @@
 """Tests for `mutation_run`: the mutation record, target ordering, and `run`."""
-import json
 import os
 import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "harness"))
-import mutation_run  # noqa: E402
-import procs  # noqa: E402
+import mutation_run
+import procs
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
-import fixture_identity  # noqa: E402
+import fixture_identity
 
 
 def _git(repo, *args):

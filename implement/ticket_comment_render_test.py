@@ -11,7 +11,6 @@ import json
 import re
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent / "SKILL.md"

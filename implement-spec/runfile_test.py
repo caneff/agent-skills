@@ -16,8 +16,8 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import runfile  # noqa: E402
-from run_fixtures import SHA_A, SHA_B, drop_job, drop_repo_field, reopen_permissions  # noqa: E402
+import runfile
+from run_fixtures import SHA_A, SHA_B, drop_job, drop_repo_field, reopen_permissions
 
 RUNFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runfile.py")
 # A real git checkout for every `start` that is not about the target repo: this

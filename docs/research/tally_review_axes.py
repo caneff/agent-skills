@@ -30,7 +30,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "multi-axis-code-review"))
-from review_cache import REVIEWS_ROOT, fold_repo  # noqa: E402  (the one cache key)
+from review_cache import REVIEWS_ROOT, fold_repo
 
 ALL_AXES = ("standards", "spec", "correctness")
 AXIS_ALTS = "|".join(ALL_AXES)
@@ -286,7 +286,7 @@ def tally_sidecars(root: Path = REVIEWS_ROOT) -> dict:
             # OUTCOME_DETAIL_FIELD is the one place that owns which outcomes
             # exist — a future outcome needs only that one entry, not
             # this seed too.
-            {"raised": 0, "undisposed": 0, **{o: 0 for o in OUTCOME_DETAIL_FIELD}},
+            {"raised": 0, "undisposed": 0, **dict.fromkeys(OUTCOME_DETAIL_FIELD, 0)},
         )
         counts["raised"] += 1
         disposition = dispositions_by_key.get((repo, issue, fid))

@@ -159,15 +159,15 @@ import time
 for _dir in ("implement-spec", "implement", "common"):
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", _dir))
 
-import frontier  # noqa: E402
-import pr_settle  # noqa: E402
-import scratch_run  # noqa: E402
-import selector_check  # noqa: E402
-import shellcmd  # noqa: E402
-import owners  # noqa: E402  (#2005)
-import tracker  # noqa: E402
-from scratch_run import one_line  # noqa: E402
-from selector_check import UNDECLARED  # noqa: E402
+import frontier
+import owners
+import pr_settle
+import scratch_run
+import selector_check
+import shellcmd
+import tracker
+from scratch_run import one_line
+from selector_check import UNDECLARED
 
 READY, HUMAN, CLAIMED = "ready-for-agent", "ready-for-human", frontier.CLAIMED_LABEL
 # What opens the reason `barren_specs` / `human_held_specs` give a spec read_queue passed over.
@@ -1581,7 +1581,7 @@ def drain(ctx, limit, limit_name):
             prog.cause = f"{limit_name} reached"
     except (DrainStop, DrainError) as exc:  # a refusal or a tracker failure, said as it is
         stop = str(exc)
-    except Exception as exc:  # noqa: BLE001 - the summary of what landed must still print
+    except Exception as exc:
         stop = f"unexpected {type(exc).__name__}: {one_line(exc)}"
     if prog.started:
         say(f"bundle ended: {refs(prog.started)}  stopped: {stop}")

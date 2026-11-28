@@ -13,13 +13,17 @@ import time
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import agents  # noqa: E402
-import loop  # noqa: E402
-import runfile  # noqa: E402
-from run_fixtures import SHA_A, drop_job  # noqa: E402
-from run_fixtures import drop_repo_field  # noqa: E402
+import agents
+import loop
+import runfile
+from run_fixtures import (
+    SHA_A,
+    drop_job,
+    drop_repo_field,
+)
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
-import fixture_identity  # noqa: E402
+import fixture_identity
 
 # A real git checkout to record as a run's target when the case is not about it.
 REPO = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))

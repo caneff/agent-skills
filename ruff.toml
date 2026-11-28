@@ -1,5 +1,10 @@
-# The select sudokumaker-custom-constraints gates its Python with.
+# Copied from sudoku-kit's ruff.toml (#2067): the select both sibling repos
+# gate their Python with. Keep `line-length` and `select` in step with theirs.
 line-length = 88
+# Audit and gate fixtures are deliberate bad input (an unused import for
+# dead-code, undefined names for test-audit, a file that does not parse for the
+# pytest runner): linting them would mean breaking the suites that read them.
+extend-exclude = ["fixtures"]
 
 [lint]
 select = ["F", "I", "B", "UP", "SIM", "C4", "PIE", "PERF", "RET", "PTH", "RUF"]

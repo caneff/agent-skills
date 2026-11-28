@@ -4,7 +4,6 @@ HOME is a temp dir, so no default path reaches the real ~/.cache or ~/.claude.""
 import json
 
 import pytest
-
 from review_ledger_support import Env, finding, report_rows, write_jsonl
 
 

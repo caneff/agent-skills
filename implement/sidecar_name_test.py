@@ -15,13 +15,14 @@ import subprocess
 import sys
 
 import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
-import fixture_identity  # noqa: E402
+import fixture_identity
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "implement-spec"))
-import counts  # noqa: E402
-import runfile  # noqa: E402
+import counts
+import runfile
 
 CHECK = os.path.join(HERE, "fix-check.sh")
 IDENT = fixture_identity.env()

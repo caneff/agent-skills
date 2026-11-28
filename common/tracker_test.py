@@ -6,8 +6,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "implement-spec"))
-import frontier  # noqa: E402
-import tracker  # noqa: E402
+import frontier
+import tracker
 
 
 def issue(n, labels=(), **extra):

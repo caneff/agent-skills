@@ -34,15 +34,15 @@ from __future__ import annotations
 import argparse
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "multi-axis-code-review"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
-from shellcmd import CmdError, default_branch, git  # noqa: E402  (#1782)
-from review_ledger import read_ledger  # noqa: E402
-from review_cache import fold_repo  # noqa: E402
+from review_cache import fold_repo
+from review_ledger import read_ledger
+from shellcmd import CmdError, default_branch, git
 
 # `unmeasured`: the gate answered exit 30 (size or usage unread), so the PR may have been large.
 AUDITED_REASONS = ("size", "ceiling", "unmeasured")
@@ -84,7 +84,7 @@ def after_mark(mark: str):
             when = datetime.fromisoformat(mark)
         except ValueError:
             raise ValueError(f"--mark {mark!r} is neither a commit nor an ISO date") from None
-        when = when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+        when = when if when.tzinfo else when.replace(tzinfo=UTC)
         return lambda _sha, date: date > when
 
     def not_ancestor(merge_sha: str, _date) -> bool:

@@ -5,8 +5,8 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
-import fixture_identity  # noqa: E402
-import shellcmd  # noqa: E402
+import fixture_identity
+import shellcmd
 
 
 def sh(*cmd, cwd=None):

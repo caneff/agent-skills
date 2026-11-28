@@ -2,12 +2,10 @@
 import os
 import sys
 
-import pytest
-
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
-import stored_sweeps  # noqa: E402
-import tracker  # noqa: E402
+import stored_sweeps
+import tracker
 
 
 def mem(monkeypatch, **kw):

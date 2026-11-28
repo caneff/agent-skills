@@ -10,8 +10,8 @@ import os
 import re
 import shutil
 import subprocess
-import tempfile
 import sys
+import tempfile
 import time
 
 import pytest
@@ -19,11 +19,12 @@ import pytest
 sys.path.insert(0, os.path.dirname(__file__))
 os.environ.setdefault("AUDITS_NO_OPEN", "1")
 os.environ.setdefault("AUDITS_NO_SYNTH", "1")
-import driver  # noqa: E402
-import mutation_run  # noqa: E402
-import procs  # noqa: E402
+import driver
+import mutation_run
+import procs
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
-import fixture_identity  # noqa: E402
+import fixture_identity
 
 
 @pytest.fixture(autouse=True)

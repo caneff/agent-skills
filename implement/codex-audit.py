@@ -49,7 +49,7 @@ import json
 import re
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
 
@@ -64,10 +64,10 @@ LEDGER_CLI = HERE.parent / "multi-axis-code-review" / "review_ledger.py"
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "multi-axis-code-review"))
 sys.path.insert(0, str(HERE.parent / "common"))
-from shellcmd import CmdError, default_branch, git, origin_slug, scratch_worktree  # noqa: E402  (#1782)
-from tracker import GhTracker, TrackerError  # noqa: E402  (#1786)
-from review_ledger import DEFAULT_LEDGER, parse_codex_out  # noqa: E402
-from review_cache import REVIEWS_ROOT, CacheDirError, repo_for_checkout  # noqa: E402
+from review_cache import REVIEWS_ROOT, CacheDirError, repo_for_checkout
+from review_ledger import DEFAULT_LEDGER, parse_codex_out
+from shellcmd import CmdError, default_branch, git, origin_slug, scratch_worktree
+from tracker import GhTracker, TrackerError
 
 OK, ERROR, EMPTY, REFUSED, UNREADABLE, UNMATCHED = 0, 2, 3, 4, 5, 6
 CAPPED, UNKNOWN = 20, 30
@@ -281,11 +281,11 @@ def cmd_run(args) -> int:
         print(f"audit range {span}: {', '.join(f'PR #{m.pr}' for m in prs)}")
         cache = args.cache or REVIEWS_ROOT / repo
         cache.mkdir(parents=True, exist_ok=True)
-        stem = cache / f"codex-audit-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
+        stem = cache / f"codex-audit-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}"
         body = stem.with_name(stem.name + "-brief.md")
         body.write_text(brief(github_slug(), span, prs))
         out, record = stem.with_suffix(".out"), stem.with_suffix(".json")
-        usage_before, started = usage_percent(), datetime.now(timezone.utc).isoformat()
+        usage_before, started = usage_percent(), datetime.now(UTC).isoformat()
         status = launch(args, span, body, out)
     except (OSError, CmdError) as e:  # a missing `gh`, `jq` or `node`, or a failed git: nothing launched
         return stopped(Stop(ERROR, str(e)), ledger, repo)
@@ -295,7 +295,7 @@ def cmd_run(args) -> int:
     record.write_text(json.dumps({
         "prs": [m.pr for m in prs], "range": str(span), "status": status, "left_out": left_out,
         "launch_sha": span.newest, "body_sha256": hashlib.sha256(body.read_bytes()).hexdigest(),
-        "started": started, "completed": datetime.now(timezone.utc).isoformat(),
+        "started": started, "completed": datetime.now(UTC).isoformat(),
         "usage_before": usage_before, "usage_after": usage_percent(), "dry_run": args.dry_run}) + "\n")
     try:
         append_row(ledger, repo, "--record", str(record))

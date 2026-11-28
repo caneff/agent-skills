@@ -18,8 +18,9 @@ import sys
 import time
 
 import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
-import fixture_identity  # noqa: E402
+import fixture_identity
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "codex-usage-gate.py")
@@ -455,7 +456,7 @@ def test_every_discovered_suite_is_skipped_by_the_size_check(newdir):
     assert mod_tests, suites
     suites = [x for x in suites if not os.path.isdir(os.path.join(repo, x))] + mod_tests
     assert len(suites) > 50, suites
-    got = run_size(newdir, {x: 1 for x in suites})
+    got = run_size(newdir, dict.fromkeys(suites, 1))
     assert got == (40, "under size threshold (0 < 300)\n"), got
 
 

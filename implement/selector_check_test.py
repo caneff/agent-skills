@@ -15,10 +15,12 @@ import subprocess
 import sys
 
 import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
-import fixture_identity  # noqa: E402
+import fixture_identity
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import selector_check  # noqa: E402
+import selector_check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "selector_check.py")

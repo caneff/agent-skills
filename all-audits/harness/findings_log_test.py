@@ -3,7 +3,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-import findings_log  # noqa: E402
+import findings_log
 
 
 def test_write_then_read_round_trips_rows(tmp_path):

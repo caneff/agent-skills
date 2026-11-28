@@ -26,11 +26,11 @@ CHECK = os.path.join(HERE, "fix-check.sh")
 
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "common"))
-import fix_check  # noqa: E402
-import fixture_identity  # noqa: E402
+import fix_check
+import fixture_identity
 
 IDENT = fixture_identity.env()
-import tracker  # noqa: E402
+import tracker
 
 CODEX_OUT = """Findings:
 - [high] First codex finding (a.py:1)

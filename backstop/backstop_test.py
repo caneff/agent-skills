@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BACKSTOP = os.path.join(HERE, "backstop.py")
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, os.pardir, "common"))
-import tracker  # noqa: E402
+import tracker
 
 FAKE_GH = r'''#!/usr/bin/env python3
 import json, os, sys
@@ -589,7 +589,7 @@ def gh_log(*lines):
 
 def ci_run(sb, sha, conclusion, run_id=None, age_hours=2, status="completed", branch="main", workflow="ci.yml"):
     import datetime
-    created = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=age_hours)
+    created = datetime.datetime.now(datetime.UTC) - datetime.timedelta(hours=age_hours)
     runs = sb.gh_state().get("runs", [])
     runs.append(dict(databaseId=run_id or len(runs) + 100, status=status, conclusion=conclusion, headSha=sha,
                      headBranch=branch, workflow=workflow, createdAt=created.strftime("%Y-%m-%dT%H:%M:%SZ"),

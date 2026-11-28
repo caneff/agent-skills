@@ -29,16 +29,15 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import subprocess
 import sys
 import tempfile
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "common"))
-import shellcmd  # noqa: E402  (one way to ask git: common/shellcmd.py, #1781)
+import shellcmd
 
 TICKET = 1413
 REPO = "caneff/agent-skills"
@@ -76,7 +75,7 @@ def iso(s: str) -> datetime:
 
 
 def stamp(t: datetime) -> str:
-    return t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return t.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def transcript(path: Path, start: datetime, end: datetime) -> str | None:
@@ -100,7 +99,7 @@ def transcript(path: Path, start: datetime, end: datetime) -> str | None:
             kept.append(raw)
     # A line appended without a timestamp still moves the mtime, and the
     # original `find -mtime -14` counted that file.
-    mtime = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
+    mtime = datetime.fromtimestamp(path.stat().st_mtime, UTC)
     if start < mtime <= end:
         inside = True
     return "".join(kept) if inside else None
@@ -259,7 +258,7 @@ def main() -> int:
     c.add_argument("--start", type=iso)
     c.add_argument("--projects", type=Path, default=Path.home() / ".claude" / "projects")
     r = sub.add_parser("recount")
-    r.add_argument("--today", type=iso, default=datetime.now(timezone.utc))
+    r.add_argument("--today", type=iso, default=datetime.now(UTC))
     r.add_argument("--root", type=Path, default=ROOT)
     r.add_argument("--projects", type=Path, default=Path.home() / ".claude" / "projects")
     sub.add_parser("install-cron")

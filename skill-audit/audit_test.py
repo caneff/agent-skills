@@ -1,12 +1,12 @@
 """Tests for skill-audit's frontmatter helpers."""
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
-from audit import Skill, add_flag, flip_picked, flip_skill, parse_frontmatter  # noqa: E402
+from audit import Skill, add_flag, flip_picked, flip_skill, parse_frontmatter
 
 SRC = "---\nname: foo\ndescription: bar\n---\nbody\n"
 
@@ -42,8 +42,8 @@ def test_flip_skill_writes_once(tmp_path):
     assert flip_skill(str(path)) is False
 
 
-NOW = datetime(2020, 3, 1, tzinfo=timezone.utc)
-USED = datetime(2020, 1, 1, tzinfo=timezone.utc)
+NOW = datetime(2020, 3, 1, tzinfo=UTC)
+USED = datetime(2020, 1, 1, tzinfo=UTC)
 
 
 @pytest.mark.parametrize("model_invocable,last_used,age,stale", [
@@ -94,7 +94,7 @@ def test_cli_report_lists_stale_model_invocable_skills(env, capsys):
     _make_skill(skills, "old")
     _make_skill(skills, "fresh")
     _make_skill(skills, "manual", slash_only=True)
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     (logs / "a.jsonl").write_text(
         _log_line("old", "2020-01-01T00:00:00Z") + _log_line("old", "2020-01-02T00:00:00Z")
         + _log_line("fresh", now) + _log_line("unknown-skill", now)
@@ -177,7 +177,7 @@ def test_build_rows_orders_never_used_then_oldest_then_slash_only():
     # insertion order is the reverse of the expected order, so a missing sort fails
     model_inv = {"manual": False, "recent": True, "old": True, "never": True}
     paths = {n: f"/{n}" for n in model_inv}
-    last = {"recent": datetime(2020, 2, 28, tzinfo=timezone.utc),
-            "old": datetime(2020, 1, 1, tzinfo=timezone.utc)}
+    last = {"recent": datetime(2020, 2, 28, tzinfo=UTC),
+            "old": datetime(2020, 1, 1, tzinfo=UTC)}
     rows = audit.build_rows(paths, model_inv, last, NOW, 45)
     assert [r.name for r in rows] == ["never", "old", "recent", "manual"]

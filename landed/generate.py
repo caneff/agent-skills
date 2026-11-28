@@ -5,16 +5,20 @@ Usage: generate.py [RANGE]
   RANGE: a count (20), a duration (3d, 2w), or a git rev range (abc..main).
   Default: 7d. Output: ~/.claude/landed.html — one tab per repo with commits.
 """
+import datetime
+import html
 import os
-import html, re, sys, datetime
+import re
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "all-audits", "harness"))
-import pagelib  # noqa: E402
+import pagelib
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
-from shellcmd import CmdError, default_branch, git as _git, origin_slug  # noqa: E402  (#1780)
+from shellcmd import CmdError, default_branch, origin_slug
+from shellcmd import git as _git
 
 # Dracula Theme Soft — the user's VS Code theme. Landed is dark-only by
 # choice (see `.audit-ignore.md`), so it keeps its own palette on top of the
