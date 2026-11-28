@@ -32,8 +32,18 @@ directory:
 
 ```
 export SUDOKU_KIT=~/src/sudoku-kit
-mkdir -p ~/.cache/solve-guide/<slug> && cd ~/.cache/solve-guide/<slug>
+mkdir -p ~/.local/share/solve-guide/<slug> ~/.cache/solve-guide/<slug> && cd ~/.local/share/solve-guide/<slug>
 ```
+
+The work directory is `~/.local/share/solve-guide/<slug>` (under
+`$XDG_DATA_HOME` when that is set), never `~/.cache`: Chris hand-edits the
+guide there (§ 8), and anything that clears the cache would delete his edits.
+It holds the input, `out/`, `guide.json` and the rendered copies. The check
+screenshots below are throwaway and go to `~/.cache/solve-guide/<slug>/`.
+**A guide an earlier version left at `~/.cache/solve-guide/<slug>`** moves
+first, with its edits and renders:
+`mkdir -p ~/.local/share/solve-guide && mv ~/.cache/solve-guide/<slug> ~/.local/share/solve-guide/`.
+`rerender.sh` refuses a directory still under the cache and prints that line.
 
 `K=~/.agents/skills/solve-guide/kit.sh` below. Each command line call names
 the puzzle input and `out` as its output directory; `out/steps.json`, the step
@@ -94,7 +104,7 @@ The command prints `unique:` and `solution fits:`.
   `--time-limit`; nothing is searched until one gives a verdict.
 - Exit 0: `out/render.html` holds the plain render beside the original.
   Screenshot it
-  (`shot-scraper out/render.html -o render-check.png --silent`), open the
+  (`shot-scraper out/render.html -o ~/.cache/solve-guide/<slug>/render-check.png --silent`), open the
   image and compare the two clue by clue: every dot, line, cage and given in
   the original is in the render, and nothing else is. A difference goes back
   into the rules file you wrote, or to Chris when it is the importer's, and
@@ -224,7 +234,7 @@ Its entries cover every step once, in order, as key ideas and fill stretches.
 ## 7. Render
 
 ```
-~/.agents/skills/solve-guide/rerender.sh ~/.cache/solve-guide/<slug> [-- <carried limits>]
+~/.agents/skills/solve-guide/rerender.sh ~/.local/share/solve-guide/<slug> [-- <carried limits>]
 ```
 
 It renders `guide.json` against the record with `--max-steps 0`, so it never
@@ -237,7 +247,7 @@ beside the guide). Exit 2 names what the guide file gets wrong (§ 8 lists
 the refusals); fix it and run again. Exit 5 is § 3's second cause.
 
 The HTML page is the guide. Look at every key idea before handing it over:
-screenshot the copy (`shot-scraper <copy> -o guide-check.png --silent`) and
+screenshot the copy (`shot-scraper <copy> -o ~/.cache/solve-guide/<slug>/guide-check.png --silent`) and
 open the image (`flow/claude/VISUAL-INSPECTION.md` § Judging visual work).
 Then open the copy for Chris in his personal Chrome profile and say which
 key ideas it has:
@@ -258,7 +268,7 @@ goes back to him. Open a printout with `wslview <path>`.
 Chris polishes a guide by hand, or asks for help with it. Start from the
 files already there, never from a new search.
 
-- **The source** is `~/.cache/solve-guide/<slug>/guide.json`, in the format
+- **The source** is `~/.local/share/solve-guide/<slug>/guide.json`, in the format
   `$SUDOKU_KIT/docs/guide-file.md` defines. Edit only that file.
   `out/steps.json` is the step record, and `guide-r<n>.html` and
   `guide-r<n>.pdf` are rendered copies; none of them is edited by hand.
