@@ -122,8 +122,9 @@ jq 'del(.hooks.PreToolUse[0].hooks[1])' "$FLOW/claude/settings.json" > "$tmp/s.j
 case_ "a hook command dropped since HEAD fails, naming it (#2004)" 1 "dropped hook: bash /x/flow/claude/hooks/b.sh"
 git -C "$FLOW" checkout -q -- claude/settings.json
 case_ "the same install passes once the drop is restored" 0 ""
-printf '{nope' > "$FLOW/claude/settings.json"
-case_ "a settings.json that is not JSON next to a committed one is not a clean read" 2 "cannot read"
+printf '{nope' > "$FLOW/claude/settings.json"; git -C "$FLOW/.." commit -q -am broken
+git -C "$FLOW/.." show HEAD~1:flow/claude/settings.json > "$FLOW/claude/settings.json"
+case_ "a HEAD settings.json that is not JSON is reported, not read as no drop" 1 "unreadable: HEAD"
 
 real_home="$tmp/real-home"; mkdir -p "$real_home/.claude/hooks"
 repoint_bashrc_line "$here/bin/wsl-interop-repoint.sh" > "$real_home/.bashrc"

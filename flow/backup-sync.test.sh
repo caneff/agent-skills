@@ -102,7 +102,7 @@ fi
 # hook still exits 0.
 HOOKS2='{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash /x/worker-stop-alert.sh"}]}],"SessionStart":[{"hooks":[{"type":"command","command":"bash /x/other.sh"}]}]}}'
 HOOKS1='{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"bash /x/other.sh"}]}]}}'
-with_hooks() { # with_hooks <dir>: scratch repo whose committed settings.json has two hooks
+with_hooks() { # scratch repo whose committed settings.json has two hooks
   scratch_repo "$1"
   printf '%s\n' "$HOOKS2" > "$1/claude/settings.json"
   git -C "$1" commit -q -am hooks
@@ -135,12 +135,23 @@ else
   echo "FAIL permissions-only change was not committed (rc=$rc)"; fails=1
 fi
 
+# Two documents in one file: jq reads their union, a parser reads an error.
+multi="$tmp/multi"; with_hooks "$multi"
+printf '{"permissions":{}}\n%s\n' "$HOOKS2" > "$multi/claude/settings.json"
+before_sha=$(git -C "$multi" rev-parse HEAD)
+out=$(HOME="$tmp/multi-home" bash "$multi/backup-sync.sh" --commit 2>&1); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(git -C "$multi" rev-parse HEAD)" = "$before_sha" ] \
+   && printf '%s' "$out" | grep -qi 'unreadable'; then
+  echo "PASS --commit refuses a settings.json holding several JSON documents"
+else
+  echo "FAIL multi-document settings.json was committed or unreported (rc=$rc): $out"; fails=1
+fi
+
 for bad in live head; do
   b="$tmp/bad-$bad"; with_hooks "$b"
-  if [ "$bad" = live ]; then
-    printf '{not json\n' > "$b/claude/settings.json"
-  else
-    printf '{not json\n' > "$b/claude/settings.json"; git -C "$b" commit -q -am broken
+  printf '{not json\n' > "$b/claude/settings.json"
+  if [ "$bad" = head ]; then
+    git -C "$b" commit -q -am broken
     printf '%s\n' "$HOOKS1" > "$b/claude/settings.json"
   fi
   before_sha=$(git -C "$b" rev-parse HEAD)

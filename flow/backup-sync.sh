@@ -10,9 +10,9 @@
 # --commit stages the manifest paths plus claude/settings.json (symlinked by
 # install.sh: a harness write lands straight in it, so it still needs committing
 # even though nothing here copies it), and nothing else — it never sweeps an
-# unrelated working-tree edit into its commit, and leaves settings.json out
-# when it drops a hook entry (settings-hook-drops.sh, #2004). Never exits nonzero on a missing
-# live file (a SessionStart hook must not break the session).
+# unrelated working-tree edit into its commit. It leaves settings.json out when
+# that drops a hook entry (settings-hook-drops.sh, #2004). Never exits nonzero
+# on a missing live file (a SessionStart hook must not break the session).
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -47,10 +47,7 @@ if [ "$mode" = --commit ]; then
   # stages it alongside the COPIES manifest even though only the manifest
   # entries were just synced above.
   rels=("${!COPIES[@]}" claude/settings.json)
-  # A settings.json that drops a hook entry the last commit had is left out of
-  # the commit (#2004): a human decides. install-check.sh --quiet re-reports
-  # the drop from the working tree at every session start, since this hook's
-  # own output is discarded. Unreadable counts as a drop, never as clean.
+  # Refuse a settings.json that drops a hook (#2004); unreadable counts too.
   drops=$(bash "$here/settings-hook-drops.sh" "$here" 2>&1) || {
     echo "NOT committed: claude/settings.json (restore it, or commit it by hand)"
     echo "$drops"
