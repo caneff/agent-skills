@@ -135,9 +135,11 @@ fi
 mkdir -p "$tmp/home/.claude/hooks"
 ln -s "$repo/flow/claude/hooks/worker-dirty-stop.sh" "$tmp/home/.claude/hooks/worker-dirty-stop.sh"
 printf 'mine\n' > "$tmp/home/.claude/hooks/herdr-agent-state.sh"
+printf 'mine\n' > "$tmp/home/.claude/hooks/refresh-landed.sh"  # a real file under a retired name
 HOME="$tmp/home" bash "$repo/flow/install.sh" >/dev/null 2>&1
 if [ ! -e "$tmp/home/.claude/hooks/worker-dirty-stop.sh" ] && [ ! -L "$tmp/home/.claude/hooks/worker-dirty-stop.sh" ] \
-   && [ -f "$tmp/home/.claude/hooks/herdr-agent-state.sh" ]; then
+   && [ -f "$tmp/home/.claude/hooks/herdr-agent-state.sh" ] \
+   && [ -f "$tmp/home/.claude/hooks/refresh-landed.sh" ] && [ ! -L "$tmp/home/.claude/hooks/refresh-landed.sh" ]; then
   echo "PASS install.sh removes the old hook links and leaves a real file alone"
 else
   echo "FAIL stale hook link handling: $(ls -la "$tmp/home/.claude/hooks" 2>&1)"; fails=1

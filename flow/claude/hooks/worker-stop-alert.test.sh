@@ -880,7 +880,7 @@ else
   echo "FAIL: lib without worker_alert_deliver — rc $rc, log: $(cat "$log" 2>/dev/null), out: $out"; fails=1
 fi
 
-# The installed layout is a symlink in ~/.claude/hooks/ pointing at this
+# An older install left a symlink in ~/.claude/hooks/ pointing at this
 # directory. The lib is found beside the symlink's target, not beside the
 # symlink: before that, until someone re-ran install.sh, every stop on the
 # box logged lib-missing and a genuinely silent stop went unalerted.

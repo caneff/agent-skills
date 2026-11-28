@@ -54,10 +54,10 @@ git clone <agent-skills>  ~/.agents/skills   # or wherever it lives
 
 `install-check.sh` (run at the end of `install.sh`, and on its own) verifies the
 result: `~/.claude/settings.json` is the link to `claude/settings.json` and
-fails loudly when it is a plain file, every hook command in `settings.json` is a repo path (#1942),
-every repo hook is registered in
-`settings.json` or named in `UNREGISTERED_BY_DESIGN`, and `env.BASH_ENV` and the
-`~/.bashrc` line both source `bin/wsl-interop-repoint.sh` (#1625).
+fails loudly when it is a plain file, every hook command in `settings.json`
+is a repo path (#1942), every repo hook is registered in `settings.json` or
+named in `UNREGISTERED_BY_DESIGN`, and `env.BASH_ENV` and the `~/.bashrc` line
+both source `bin/wsl-interop-repoint.sh` (#1625).
 
 `install.sh` is idempotent and moves any existing real file aside to
 `<file>.pre-flow` before linking, so nothing is overwritten silently. It also
