@@ -24,7 +24,11 @@ const call = async ($: any, on: any, input: Record<string, unknown>, files: Reco
       .filter(k => {
         const slash = k.lastIndexOf('/')
         const kd = k.slice(0, slash)
-        return k.startsWith('/') ? kd === dir : (kd === dir || (!dir.startsWith('/home/test/') && dir.endsWith(`/${kd}`)))
+        // Same rule as fs.read: an absolute key lists only its exact directory;
+        // a project-relative key also lists under any cwd-resolved path, except
+        // inside the fake HOME.
+        if (k.startsWith('/')) return kd === dir
+        return kd === dir || (!dir.startsWith('/home/test/') && dir.endsWith(`/${kd}`))
       })
       .map(k => k.slice(k.lastIndexOf('/') + 1))
     if (names.length === 0) return { deny: `ENOENT ${e.path}` }
@@ -138,8 +142,8 @@ const HOME = '/home/test/.claude'
 const PLUGINS = `${HOME}/plugins/installed_plugins.json`
 const SETTINGS = `${HOME}/settings.json`
 const CODEX = `${HOME}/plugins/cache/codex/1.0`
-const installed = (key = 'codex@openai-codex', path = CODEX) =>
-  JSON.stringify({ version: 2, plugins: { [key]: [{ scope: 'user', installPath: path }] } })
+const installed = () =>
+  JSON.stringify({ version: 2, plugins: { 'codex@openai-codex': [{ scope: 'user', installPath: CODEX }] } })
 const enabled = (key = 'codex@openai-codex', on = true) => JSON.stringify({ enabledPlugins: { [key]: on } })
 const codexFiles = (extra: Record<string, string> = {}) => ({
   [`${CODEX}/agents/codex-rescue.md`]: '---\nname: codex-rescue\nmodel: sonnet\ntools: Bash\n---\nbody',
@@ -160,7 +164,7 @@ test('the same plugin agent type is denied when its plugin is disabled', async (
 })
 
 test('a plugin that is installed but absent from enabledPlugins is denied', async ($, on) => {
-  const { seen } = await call($, on, { subagent_type: 'codex:codex-rescue' }, codexFiles({ [SETTINGS]: '{}' }))
+  const { seen } = await call($, on, { subagent_type: 'codex:codex-rescue' }, codexFiles({ [SETTINGS]: enabled('warp@claude-code-warp') }))
   expect(seen).toBe(undefined)
 })
 
@@ -239,5 +243,20 @@ test('a built-in non-Explore type with no file anywhere is still denied', async 
 
 test('a built-in type named Plan with no file anywhere is still denied', async ($, on) => {
   const { seen } = await call($, on, { subagent_type: 'Plan' }, codexFiles())
+  expect(seen).toBe(undefined)
+})
+
+test('plugin:type never reads the user agents folder', async ($, on) => {
+  const { seen } = await call($, on, { subagent_type: 'codex:codex-rescue' }, codexFiles({
+    [SETTINGS]: enabled('codex@openai-codex', false),
+    [`${AGENTS}/codex-rescue.md`]: '---\nname: codex-rescue\nmodel: opus\n---\nbody',
+  }))
+  expect(seen).toBe(undefined)
+})
+
+test('a file with no name: key is not found by its filename', async ($, on) => {
+  const { seen } = await call($, on, { subagent_type: 'nameless' }, {
+    [`${AGENTS}/nameless.md`]: '---\nmodel: opus\n---\nbody',
+  })
   expect(seen).toBe(undefined)
 })

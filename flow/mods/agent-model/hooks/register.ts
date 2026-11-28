@@ -10,11 +10,11 @@ const setsOwnModel = (text: string): boolean => {
   return fm !== undefined && /^model:[ \t]*(?!["']?inherit\b)\S/m.test(fm)
 }
 
-// The agent's own name: its `name:` key, else (a file with none) its filename.
-const agentName = (text: string, file: string): string => {
+// The agent's own name: its `name:` key. A file with none has no name here.
+const agentName = (text: string): string | undefined => {
   const fm = frontmatter(text)
   const key = fm === undefined ? null : /^name:[ \t]*["']?([^"'\r\n]*?)["']?[ \t]*$/m.exec(fm)
-  return key === null ? file.replace(/\.md$/, '') : key[1]
+  return key === null ? undefined : key[1]
 }
 
 const entryName = (entry: unknown): string | undefined =>
@@ -40,13 +40,13 @@ const findIn = async ($: any, dir: string, name: string): Promise<string | undef
     const file = entryName(entry)
     if (typeof file !== 'string' || !file.endsWith('.md')) continue
     const text = await $.fs.read(`${dir}/${file}`).catch(() => undefined)
-    if (typeof text === 'string' && agentName(text, file) === name) return text
+    if (typeof text === 'string' && agentName(text) === name) return text
   }
   return undefined
 }
 
-// `agents/` directories of the plugins enabled in settings.json, as
-// [plugin, dir] pairs; `only` keeps one plugin. Unreadable or malformed
+// `agents/` directories of the plugins enabled in settings.json; `only`
+// keeps the one plugin of that name. Unreadable or malformed
 // installed_plugins.json or settings.json gives none, so the call is denied.
 const pluginAgentDirs = async ($: any, home: string, only: string | undefined): Promise<string[]> => {
   const installed = await readJson($, `${home}/.claude/plugins/installed_plugins.json`)
@@ -103,7 +103,9 @@ export const register: Register = on => {
     if (e.model !== undefined) return next(e)
 
     if (/^[\w.-]+(:[\w.-]+)?$/.test(type)) {
-      const text = await findDefinition($, type)
+      // A throwing hook is skipped by the engine and the call goes through, so
+      // any failure of the lookup is a deny.
+      const text = await findDefinition($, type).catch(() => undefined)
       if (text !== undefined && setsOwnModel(text)) return next(e)
     }
     return { deny: DENY }
