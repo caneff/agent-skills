@@ -490,14 +490,14 @@ def main() -> None:
             print(json.dumps(tally_sidecars(), indent=2, sort_keys=True))
         except FileNotFoundError as e:
             print(f"error: {e}", file=sys.stderr)
-            raise SystemExit(1)
+            raise SystemExit(1) from e
         return
 
     try:
         reports = find_report_files()
     except FileNotFoundError as e:
         print(f"error: {e}", file=sys.stderr)
-        raise SystemExit(1)
+        raise SystemExit(1) from e
 
     index = build_issue_index(reports)
 
@@ -506,7 +506,7 @@ def main() -> None:
             issue_to_pr = load_issue_to_pr_override(args.issue_to_pr)
         except ValueError as e:
             print(f"error: {e}", file=sys.stderr)
-            raise SystemExit(1)
+            raise SystemExit(1) from e
     else:
         issue_to_pr = build_issue_to_pr_live(index)
     attach_prs(index, issue_to_pr)

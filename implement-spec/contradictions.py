@@ -72,7 +72,7 @@ def _ticket_numbers(tickets):
         try:
             yield int(str(entry).lstrip("#"))
         except (TypeError, ValueError):
-            raise SpecError(f"not a ticket number: {entry!r}")
+            raise SpecError(f"not a ticket number: {entry!r}") from None
 
 
 def _validated(decision, numbers):
@@ -90,7 +90,7 @@ def _validated(decision, numbers):
         try:
             built_by = int(str(built_by).lstrip("#"))
         except (TypeError, ValueError):
-            raise SpecError(f"{decision['id']}: not a ticket number: {built_by!r}")
+            raise SpecError(f"{decision['id']}: not a ticket number: {built_by!r}") from None
         # A defence citing a ticket outside this spec is not a defence: the
         # whole rule is that *this spec* closes the gap before it ships. Fail
         # closed rather than quietly escalate or quietly excuse it.

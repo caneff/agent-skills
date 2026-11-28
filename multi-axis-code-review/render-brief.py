@@ -76,7 +76,7 @@ def read_diff(path):
         with open(path, "rb") as fh:
             lines = fh.read().count(b"\n")
     except OSError as exc:
-        raise BadInput(f"diff capture {path} cannot be read: {exc}")
+        raise BadInput(f"diff capture {path} cannot be read: {exc}") from exc
     if lines == 0:
         raise BadInput(f"diff capture {path} is empty")
     return lines

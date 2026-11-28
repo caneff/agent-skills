@@ -600,8 +600,7 @@ def build_mutation_subindex(collection, repo, mutation_modules, notest_modules, 
         )
         out.append('<div class="vt-table-wrap"><table class="audit-table">\n')
         out.append("<thead><tr><th>Module</th><th>Mutation coverage</th></tr></thead><tbody>\n")
-        for m in notest_modules:
-            out.append(f"<tr><td>{m}</td><td>0% — no tests</td></tr>\n")
+        out.extend(f"<tr><td>{m}</td><td>0% — no tests</td></tr>\n" for m in notest_modules)
         out.append("</tbody></table></div>\n")
     with open(os.path.join(d, "index.html"), "w", encoding="utf-8") as f:
         f.write(pagelib.page(
@@ -745,7 +744,7 @@ def execute(repo, plan, run, jobs):
     if rest:
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(jobs, len(rest))) as ex:
             results = list(ex.map(one, rest))
-        failed += [n for n, reason in zip(rest, results) if reason]
+        failed += [n for n, reason in zip(rest, results, strict=True) if reason]
     return failed
 
 
@@ -1561,7 +1560,7 @@ def mutation_mode(repo, modules, out, whole_repo=False):
         if final_targets:
             with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
                 results = list(pool.map(lambda m: _guarded_mutation_module(repo, m, run), final_targets))
-            failed = [m for m, reason in zip(final_targets, results) if reason]
+            failed = [m for m, reason in zip(final_targets, results, strict=True) if reason]
     finally:
         for d in os.listdir(run.worktrees):
             shellcmd.git(["-C", repo, "worktree", "remove", "--force", os.path.join(run.worktrees, d)], ok=range(256))

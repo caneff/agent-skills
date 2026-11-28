@@ -258,8 +258,7 @@ def render_repo(commits, gh):
     parts = []
     for day, cs in days.items():
         parts.append(f'<h2 class="day" data-day="{day}">{datetime.date.fromisoformat(day).strftime("%A, %B %-d")}</h2>')
-        for c in cs:
-            parts.append(render_commit(c, gh, maxtotal))
+        parts.extend(render_commit(c, gh, maxtotal) for c in cs)
     return "".join(parts)
 
 

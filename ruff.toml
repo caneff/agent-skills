@@ -8,3 +8,7 @@ extend-exclude = ["fixtures"]
 
 [lint]
 select = ["F", "I", "B", "UP", "SIM", "C4", "PIE", "PERF", "RET", "PTH", "RUF"]
+# Typography the code prints or documents on purpose: the minus sign in
+# /landed's diff counts, the en dash in a range, the times sign in the CRAP
+# formula. Swapping them for ASCII would change the output the tests read.
+allowed-confusables = ["−", "–", "×"]

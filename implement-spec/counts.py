@@ -67,10 +67,8 @@ def counts(run, reviews_dir, spec=None):
     `dispositions-<spec>.jsonl`: slices have none, and a slice's sidecar is
     never read. The spec's own, missing, is refused the same way."""
     fixed = moved = carried = 0
-    missing, closed = [], []
-    for entry in run["clumps"]:
-        if entry.get("closed"):
-            closed.append((entry["tickets"][0], entry["closed"]))
+    missing = []
+    closed = [(entry["tickets"][0], entry["closed"]) for entry in run["clumps"] if entry.get("closed")]
     sidecars = [spec] if spec is not None else [
         entry["tickets"][0] for entry in run["clumps"] if entry["landed"]]
     for lowest in sidecars:

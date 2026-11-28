@@ -101,9 +101,9 @@ def _search_errors(searched, bucket):
     errors = []
     for place in searched:
         place = place if isinstance(place, dict) else {}
-        for key in ("where", "result"):
-            if not isinstance(place.get(key), str) or not place[key].strip():
-                errors.append(f"extra.searched entry needs a non-empty {key}: {place!r}")
+        errors.extend(f"extra.searched entry needs a non-empty {key}: {place!r}"
+                      for key in ("where", "result")
+                      if not isinstance(place.get(key), str) or not place[key].strip())
         if not isinstance(place.get("ok"), bool):
             errors.append(f"extra.searched entry needs ok: true or false: {place!r}")
         elif not place["ok"] and bucket == "gap":

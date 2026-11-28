@@ -357,8 +357,7 @@ def _denied_calls(ws: list[Window]) -> list[str]:
     n = len(L)
     for i, w in enumerate(ws[1:], 1):
         for r in sorted(w.samples, key=lambda r: -len(w.samples[r])):
-            for d in w.samples[r]:
-                L.append(f"- W{i} {_day(d.at)} {r}: {d.tool} `{d.detail}`")
+            L.extend(f"- W{i} {_day(d.at)} {r}: {d.tool} `{d.detail}`" for d in w.samples[r])
     return L if len(L) > n else [*L, "- none"]
 
 

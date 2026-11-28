@@ -380,10 +380,7 @@ def ticket_numbers(tickets):
     lowest is the clump's key — the same one its branch is named for."""
     if not tickets:
         raise RunFileError("a clump names at least one ticket")
-    out = []
-    for ticket in tickets:
-        out.append(positive_int(ticket, "ticket number"))
-    return sorted(set(out))
+    return sorted({positive_int(ticket, "ticket number") for ticket in tickets})
 
 
 def job_record(value):
@@ -717,16 +714,12 @@ def render_resume(state):
     lines = [f"run {state['run_id']}  slots {state['slots']}  "
              f"held {state['held']}  free {state['free']}  "
              f"controller {state['controller'] or '-'}"]
-    for entry in state["announce"]:
-        lines.append(f"re-announce  {entry['agent']}  {tickets_of(entry)}  "
-                     f"{entry['workspace']}")
-    for entry in state["vanished"]:
-        lines.append(f"vanished     {entry['agent']}  {tickets_of(entry)}  "
-                     f"{entry['workspace']}")
-    for entry in state["landed"]:
-        lines.append(f"landed       {entry['landed']}  {tickets_of(entry)}")
-    for entry in state["closed"]:
-        lines.append(f"closed       {tickets_of(entry)}  {entry['closed']}")
+    lines.extend(f"re-announce  {entry['agent']}  {tickets_of(entry)}  "
+                 f"{entry['workspace']}" for entry in state["announce"])
+    lines.extend(f"vanished     {entry['agent']}  {tickets_of(entry)}  "
+                 f"{entry['workspace']}" for entry in state["vanished"])
+    lines.extend(f"landed       {entry['landed']}  {tickets_of(entry)}" for entry in state["landed"])
+    lines.extend(f"closed       {tickets_of(entry)}  {entry['closed']}" for entry in state["closed"])
     return "\n".join(lines)
 
 

@@ -256,7 +256,7 @@ def add_edge_cases(cache: Path, tr: Path) -> None:
         write_jsonl(repo_dir / f"dispositions-{n}.jsonl", [{"id": f"{prefix}{fid}", "outcome": "fixed", "sha": "e"}])
 
     def one(project, agent, desc, first, ts, u):
-        transcript(tr, project, agent, desc, first, [(t, f"m{i}", u) for i, (t, u) in enumerate(zip(ts, u))])
+        transcript(tr, project, agent, desc, first, [(t, f"m{i}", u) for i, (t, u) in enumerate(zip(ts, u, strict=True))])
 
     ok = usage(4, 4, 4, 4)
     sidecar(skills, "standards", 407, "findings-standards-407-r2.jsonl", prefix="r2-")

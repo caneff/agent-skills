@@ -105,7 +105,7 @@ def _(mo):
 
 @app.cell
 def _(params_form):
-    params_form
+    params_form  # noqa: B018 - a marimo cell shows its last expression
     return
 
 
@@ -223,7 +223,7 @@ def _(nn):
         nn.Linear(32, 1),
     )
 
-    model
+    model  # noqa: B018 - a marimo cell shows its last expression
     return (model,)
 
 

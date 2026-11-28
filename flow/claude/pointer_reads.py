@@ -149,7 +149,7 @@ def closed_at() -> datetime | None:
         data = json.loads(p.stdout)
         state, when = data["state"], data["closedAt"]
     except (ValueError, KeyError, TypeError) as e:
-        raise Refusal(f"gh returned no readable closedAt for #{TICKET}: {e!r}: {p.stdout[:200]}")
+        raise Refusal(f"gh returned no readable closedAt for #{TICKET}: {e!r}: {p.stdout[:200]}") from e
     if state == "OPEN":
         return None
     if not when:
