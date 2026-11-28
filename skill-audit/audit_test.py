@@ -153,7 +153,7 @@ def test_cli_flip_flips_picked_numbers_and_reports_the_rest(env, capsys):
 
 def test_cli_flip_twice_is_out_of_range(env, capsys):
     import audit
-    skills, logs = env
+    skills, _logs = env
     _make_skill(skills, "only")
     audit.main(["--flip", "1"])
     capsys.readouterr()

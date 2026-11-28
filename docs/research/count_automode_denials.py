@@ -359,7 +359,7 @@ def _denied_calls(ws: list[Window]) -> list[str]:
         for r in sorted(w.samples, key=lambda r: -len(w.samples[r])):
             for d in w.samples[r]:
                 L.append(f"- W{i} {_day(d.at)} {r}: {d.tool} `{d.detail}`")
-    return L if len(L) > n else L + ["- none"]
+    return L if len(L) > n else [*L, "- none"]
 
 
 def render(tr: Transcripts, ws: list[Window], soft_deny: set[str], tz=None) -> str:

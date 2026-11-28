@@ -257,7 +257,7 @@ def render(a):
     checked = check(a)
     with open(os.path.join(HERE, "briefs", f"{a.axis}.md")) as fh:
         brief = fh.read().strip()
-    present = [f for f in STANDARDS_FILES + (DEFECT_CLASSES,) if os.path.exists(os.path.join(a.worktree, f))]
+    present = [f for f in (*STANDARDS_FILES, DEFECT_CLASSES) if os.path.exists(os.path.join(a.worktree, f))]
     rnd = a.round
     parts = [
         f"# {a.axis.capitalize()} review of #{a.ticket} in {a.repo}" + (f" (round {rnd})" if rnd > 1 else ""),

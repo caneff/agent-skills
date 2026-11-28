@@ -193,7 +193,7 @@ def deploy_in(text):
     # the leading run of backticked spans only: later prose may quote other words
     lead = re.match(r"(?:\s*,?\s*`[^`]+`)+", found.get("owed marker", ""))
     declared = re.findall(r"`([^`]+)`", lead.group(0)) if lead else []
-    return Deploy(command, tuple(m.strip() for m in declared if m.strip()) + (DEFAULT_OWED,)), None
+    return Deploy(command, (*(m.strip() for m in declared if m.strip()), DEFAULT_OWED)), None
 
 
 def deploy_of(root, rev=None):

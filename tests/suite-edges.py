@@ -62,7 +62,7 @@ SCANNED = (".py", ".sh", ".rs", ".js", ".mjs", ".cjs", ".ts", ".tsx")
 # Types this finder knows: the scanned sources, prose and data. Anything else
 # (an image, a binary, a file with no extension) cannot be placed, so it runs
 # the full seam.
-KNOWN = SCANNED + (".md", ".toml", ".lock", ".json", ".jsonl", ".txt", ".yml", ".yaml", ".html", ".css", ".svg", ".csv")
+KNOWN = (*SCANNED, ".md", ".toml", ".lock", ".json", ".jsonl", ".txt", ".yml", ".yaml", ".html", ".css", ".svg", ".csv")
 SPAN = 3  # a hint line and the two after it (a call split over lines)
 RUNNER = ("tests/all.sh", "tests/suite-edges.py")
 CREATES = re.compile(r"\bmkdir|makedirs|mktemp")  # a line that makes the directory it names is building a fixture

@@ -105,7 +105,7 @@ def git(cwd: str) -> tuple[str, str, str]:
     branch = g(["symbolic-ref", "--short", "HEAD"]) or g(["rev-parse", "--short", "HEAD"])
     ins = dele = 0
     for line in g(["diff", "HEAD", "--numstat"]).splitlines():
-        a, d, *_ = (line.split("\t") + ["", ""])[:3]
+        a, d, *_ = ([*line.split("\t"), "", ""])[:3]
         ins += int(a) if a.isdigit() else 0
         dele += int(d) if d.isdigit() else 0
     common = g(["rev-parse", "--path-format=absolute", "--git-common-dir"])

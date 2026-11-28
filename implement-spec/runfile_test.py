@@ -724,8 +724,8 @@ def test_a_clump_entry_missing_its_agent_and_sha_is_refused(cache):
 def test_a_clump_entry_of_a_shape_this_module_does_not_know_is_refused(cache, clumps):
     name = "run-2"
     with open(os.path.join(cache, f"{name}.json"), "w") as fh:
-        fh.write('{"run_id": "%s", "slots": 1, "controller": null,'
-                 ' "clumps": %s}' % (name, clumps))
+        fh.write(f'{{"run_id": "{name}", "slots": 1, "controller": null,'
+                 f' "clumps": {clumps}}}')
     with pytest.raises(runfile.RunFileError):
         runfile.load(name, root=cache)
 
@@ -802,7 +802,7 @@ def test_two_concurrent_writers_do_not_lose_an_update(cache, cli):
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
         for n in (901, 902, 903)]
     for proc in procs:
-        out, err = proc.communicate(timeout=60)
+        _out, err = proc.communicate(timeout=60)
         assert proc.returncode == 0, err
 
     got = runfile.load("run-1", root=cache)["clumps"]

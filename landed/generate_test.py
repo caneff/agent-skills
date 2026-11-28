@@ -129,9 +129,9 @@ def test_commit_has_no_author_field():
 
 
 def _commit(**kw):
-    base = dict(full_hash="f" * 40, short_hash="fffffff", date="2026-11-13 10:00",
-                subject="a <subject>", body="", closes=[], agent=False,
-                files=[("x.py", 3, 1)], add=3, rem=1, diff="+new\n-old\n")
+    base = {"full_hash": "f" * 40, "short_hash": "fffffff", "date": "2026-11-13 10:00",
+                "subject": "a <subject>", "body": "", "closes": [], "agent": False,
+                "files": [("x.py", 3, 1)], "add": 3, "rem": 1, "diff": "+new\n-old\n"}
     base.update(kw)
     return generate.Commit(**base)
 

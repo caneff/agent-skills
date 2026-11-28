@@ -22,6 +22,7 @@ reads as a pass; a gate failure or a failing suite is `fail`. Suites that
 writes here. A damaged line is skipped. Report-only: nothing here fails a run.
 """
 import argparse
+import contextlib
 import json
 import os
 import sys
@@ -33,10 +34,9 @@ def load(d):
         with open(path) as f:
             rows = []
             for line in f:
-                try:
+                # a damaged line is skipped, as the writer does
+                with contextlib.suppress(ValueError):
                     rows.append(json.loads(line))
-                except ValueError:
-                    pass  # a damaged line is skipped, as the writer does
             return rows
     except FileNotFoundError:
         return []

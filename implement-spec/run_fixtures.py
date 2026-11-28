@@ -7,6 +7,8 @@ import sys
 import runfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
+import contextlib
+
 import fixture_identity
 
 
@@ -31,10 +33,8 @@ def reopen_permissions(root):
     for dirpath, dirnames, filenames in os.walk(root):
         os.chmod(dirpath, 0o700)
         for name in dirnames + filenames:
-            try:
+            with contextlib.suppress(OSError):
                 os.chmod(os.path.join(dirpath, name), 0o700)
-            except OSError:
-                pass
 
 
 def drop_repo_field(run_id, root):

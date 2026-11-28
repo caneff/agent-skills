@@ -31,7 +31,7 @@ def test_an_appended_row_carries_the_sha256_of_its_sidecar(tmp_path):
 
 
 def test_an_empty_sidecar_is_hashed_too(tmp_path):
-    sidecar, rows = append(tmp_path, "spec", [])
+    _sidecar, rows = append(tmp_path, "spec", [])
     assert rows and rows[0]["sidecar_sha256"] == hashlib.sha256(b"").hexdigest()
 
 

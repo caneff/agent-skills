@@ -52,14 +52,14 @@ def project(tmp_path):
 def _run(project, sources, entry, extra_env=None):
     files = project["tmp"] / "files.txt"
     files.write_text("\n".join(sources) + "\n")
-    env = dict(
-        PATH=os.environ["PATH"],
-        HOME=str(project["tmp"]),
-        CRAP_TOOLS=str(project["tools"]),
-        CRAP_ROOT=str(project["root"]),
-        CRAP_FILES=str(files),
-        CRAP_HITS=str(project["hits"]),
-    )
+    env = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(project["tmp"]),
+        "CRAP_TOOLS": str(project["tools"]),
+        "CRAP_ROOT": str(project["root"]),
+        "CRAP_FILES": str(files),
+        "CRAP_HITS": str(project["hits"]),
+    }
     env.update(extra_env or {})
     return subprocess.run(
         ["node", "--require", HOOK, entry],
@@ -191,8 +191,8 @@ def test_hook_names_a_missing_variable(project, missing):
     (project["root"] / "a.mjs").write_text("console.log('ran')\n")
     files = project["tmp"] / "files.txt"
     files.write_text("a.mjs\n")
-    env = dict(PATH=os.environ["PATH"], HOME=str(project["tmp"]), CRAP_TOOLS=str(project["tools"]),
-               CRAP_ROOT=str(project["root"]), CRAP_FILES=str(files), CRAP_HITS=str(project["hits"]))
+    env = {"PATH": os.environ["PATH"], "HOME": str(project["tmp"]), "CRAP_TOOLS": str(project["tools"]),
+               "CRAP_ROOT": str(project["root"]), "CRAP_FILES": str(files), "CRAP_HITS": str(project["hits"])}
     del env[missing]
     r = subprocess.run(["node", "--require", HOOK, str(project["root"] / "a.mjs")],
                        env=env, capture_output=True, text=True, timeout=60)

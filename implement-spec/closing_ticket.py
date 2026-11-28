@@ -102,7 +102,7 @@ def declaration(text):
             if pair:
                 key, value = pair
                 wrapped, skip_to = _continuation(raw, index, reachable)
-                found[key] = " ".join([value] + wrapped).strip()
+                found[key] = " ".join([value, *wrapped]).strip()
         return found
     return None
 

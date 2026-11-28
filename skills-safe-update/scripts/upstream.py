@@ -29,7 +29,7 @@ from pathlib import Path
 
 
 def _default_gh_runner(*args):
-    return subprocess.run(("gh",) + args, capture_output=True)
+    return subprocess.run(("gh", *args), capture_output=True)
 
 
 # Every `gh api` call in this module goes through this one indirection, so

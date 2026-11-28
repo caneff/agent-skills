@@ -325,7 +325,7 @@ class TestAppendRow:
         with pytest.raises(subprocess.TimeoutExpired):
             proc.wait(timeout=3)  # a finished run here wrote the ledger without the lock
         fcntl.flock(lock, fcntl.LOCK_UN)
-        out, err = proc.communicate(timeout=30)
+        _out, err = proc.communicate(timeout=30)
         assert proc.returncode == 0, err
 
     def test_an_append_waits_for_the_ledger_lock(self, ap, request):

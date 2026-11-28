@@ -592,10 +592,9 @@ def backstop(args):
                 title += f", {always}"
             if not notify(args.notify, title, "; ".join(f"{s}: {c}s against {b}s" for s, c, b in over)):
                 return UNSENT
-        elif words:
-            if not notify(args.notify, f"backstop: {repo} green, {always}",
-                          f"the always-on text is {words[0]} words against a budget of {words[1]}"):
-                return UNSENT
+        elif words and not notify(args.notify, f"backstop: {repo} green, {always}",
+                                  f"the always-on text is {words[0]} words against a budget of {words[1]}"):
+            return UNSENT
         return GREEN
     if result.outcome == RED:
         return report_red(ctx, result, args.notify)

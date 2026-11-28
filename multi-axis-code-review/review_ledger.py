@@ -1294,7 +1294,7 @@ APPEND_TYPES = ("standards", "spec", "correctness", "verification")
 SKIPPABLE_AXES = ("standards", "spec", "correctness")
 # The reviews whose row is kept when its cost cannot be attributed.
 AXIS_TYPES = ("standards", "spec", "correctness")
-REVIEWER_TYPES = APPEND_TYPES + ("over-engineering",)
+REVIEWER_TYPES = (*APPEND_TYPES, "over-engineering")
 MUTATION_OUTCOMES = ("red", "green", "unknown")
 # A mutant killed at its time limit (#1854): the status file says `red (timeout)`; the row's
 # outcome is `red`, and `timeout: true` records why.

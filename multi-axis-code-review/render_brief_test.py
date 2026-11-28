@@ -445,7 +445,7 @@ def test_an_earlier_sidecar_with_a_line_that_has_no_id_is_refused(wt, diff, home
     write_sidecar(d, "findings-spec-1395.jsonl", ["P1"], "spec")
     with open(d / "findings-spec-1395.jsonl", "a") as fh:
         fh.write('{"axis": "spec", "tit\n')
-    code, out, err = render_line(wt, diff, "--round", "2", repo="agent-skills", axis="spec")
+    code, _out, err = render_line(wt, diff, "--round", "2", repo="agent-skills", axis="spec")
     assert code == 2 and "no readable id" in err, (code, err)
 
 
@@ -467,9 +467,9 @@ def _load_module():
 def _args(mod, tmp_path, **over):
     diff = tmp_path / "d.diff"
     diff.write_text("a\n")
-    base = dict(axis="standards", repo="skills", worktree=str(tmp_path), ticket="1", base="b", diff=str(diff),
-                diff_command="c", commit=[], spec=None, no_spec=False, ruling=[], choice=[], claim=[],
-                round=1, first_id=[], workers=1, ceiling=600, test_command=None, capture_stat=None)
+    base = {"axis": "standards", "repo": "skills", "worktree": str(tmp_path), "ticket": "1", "base": "b", "diff": str(diff),
+                "diff_command": "c", "commit": [], "spec": None, "no_spec": False, "ruling": [], "choice": [], "claim": [],
+                "round": 1, "first_id": [], "workers": 1, "ceiling": 600, "test_command": None, "capture_stat": None}
     base.update(over)
     return argparse.Namespace(**base)
 

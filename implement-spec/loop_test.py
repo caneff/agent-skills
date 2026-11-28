@@ -1102,9 +1102,7 @@ def test_a_finished_pane_with_no_pr_up_is_stalled_and_says_read_the_pane():
     since a worker waiting on the controller's answer reads the same. With
     "PR up" on record the sweep prints herdr's own word."""
     calls = []
-    clumps = live_clumps() + [
-        {"tickets": [4], "workspace": "/w/4", "agent": "skills-4",
-         "pr_up": 1161}]
+    clumps = [*live_clumps(), {"tickets": [4], "workspace": "/w/4", "agent": "skills-4", "pr_up": 1161}]
     get = agent_stub({"skills-1": herdr_agent("done"),
                       "skills-2": herdr_agent("done"),
                       "skills-3": herdr_agent("idle"),

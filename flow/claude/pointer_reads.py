@@ -37,6 +37,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "common"))
+import contextlib
+
 import shellcmd
 
 TICKET = 1413
@@ -88,10 +90,8 @@ def transcript(path: Path, start: datetime, end: datetime) -> str | None:
             except (ValueError, AttributeError):
                 ts = None
             if isinstance(ts, str):
-                try:
+                with contextlib.suppress(ValueError):
                     last = iso(ts)
-                except ValueError:
-                    pass
             if last is not None and last > end:
                 break
             if last is not None and last > start:

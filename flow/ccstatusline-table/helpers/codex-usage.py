@@ -28,6 +28,7 @@ gate, which fails closed (exit 30) and skips every Codex pass.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import os
@@ -148,10 +149,8 @@ def _replies(fd: int, deadline: float):
         while b"\n" in buf:
             line, buf = buf.split(b"\n", 1)
             if line.strip():
-                try:
+                with contextlib.suppress(ValueError):
                     yield json.loads(line)
-                except ValueError:
-                    pass
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return
@@ -228,14 +227,10 @@ def fetch_live() -> dict | None:
         limits = result.get("rateLimits") if isinstance(result, dict) else None
         return limits if isinstance(limits, dict) else None
     finally:
-        try:
+        with contextlib.suppress(OSError):
             proc.stdin.close()
-        except OSError:
-            pass
-        try:
+        with contextlib.suppress(OSError):
             proc.kill()
-        except OSError:
-            pass
         proc.wait()
 
 

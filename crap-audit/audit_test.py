@@ -190,7 +190,7 @@ def test_normalize_raises_on_zero_matched_files_when_both_sides_nonempty():
     coverage_json = {"files": {"m.py": {"functions": {"f": {"start_line": 1, "summary": {"percent_covered": 50.0, "percent_branches_covered": 50.0}}}}}}
     try:
         audit.normalize(radon_json, coverage_json)
-        assert False, "expected ValueError on zero matched file keys"
+        raise AssertionError("expected ValueError on zero matched file keys")
     except ValueError:
         pass
 
@@ -215,7 +215,7 @@ def test_normalize_raises_on_partial_basename_collision_between_unmatched_files(
     }
     try:
         audit.normalize(radon_json, coverage_json)
-        assert False, "expected ValueError on partial basename collision"
+        raise AssertionError("expected ValueError on partial basename collision")
     except ValueError:
         pass
 

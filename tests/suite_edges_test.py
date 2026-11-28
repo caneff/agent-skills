@@ -26,7 +26,7 @@ def targets(edges, src):
 
 
 def test_a_comment_a_docstring_and_a_commit_message_name_nothing(tmp_path, monkeypatch):
-    tracked, edges, _ = scan_tree(tmp_path, monkeypatch, {
+    _tracked, edges, _ = scan_tree(tmp_path, monkeypatch, {
         "a/x.txt": "x",
         "b/c.py": '# sys.path "../a/x.txt"\n',
         "b/d.py": '"""sys.path "../a/x.txt" """\nx = 1\n',
@@ -37,7 +37,7 @@ def test_a_comment_a_docstring_and_a_commit_message_name_nothing(tmp_path, monke
 
 
 def test_a_reference_reaches_the_named_file_not_the_directory(tmp_path, monkeypatch):
-    tracked, edges, _ = scan_tree(tmp_path, monkeypatch, {
+    _tracked, edges, _ = scan_tree(tmp_path, monkeypatch, {
         "a/x.txt": "x", "a/y.txt": "y",
         "b/c.py": 'P = os.path.join(HERE, "..", "a", "x.txt")\n',
         "b/d.sh": 'cat "$here/../a/y.txt"\n',

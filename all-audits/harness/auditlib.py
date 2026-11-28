@@ -126,9 +126,7 @@ def is_test_or_fixture(path):
         return True
     if name == "__init__.py" or name.startswith("test_") or name.endswith("_test.py") or ".test." in name:
         return True
-    if not name.endswith((".py", *JS_SUFFIXES)):
-        return True
-    return False
+    return not name.endswith((".py", *JS_SUFFIXES))
 
 
 def finding(bucket, file, line, category, summary, failure="", **extra):

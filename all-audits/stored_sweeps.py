@@ -202,8 +202,7 @@ def open_specs_of(sweep, rec):
         return None, "open-spec lookup failed (gh reply unreadable)"
     if len(issues) >= SPEC_LIST_LIMIT:
         return None, f"open-spec lookup may be incomplete ({SPEC_LIST_LIMIT} open issues listed)"
-    named = re.compile(r"^[\s>*_-]*Sweep run:.*[/\\]%s[/\\]%s(?![\w-])" % (
-        re.escape(os.path.basename(os.path.dirname(sweep))), re.escape(os.path.basename(sweep))), re.M)
+    named = re.compile(rf"^[\s>*_-]*Sweep run:.*[/\\]{re.escape(os.path.basename(os.path.dirname(sweep)))}[/\\]{re.escape(os.path.basename(sweep))}(?![\w-])", re.M)
     return [n for n, body in issues if named.search(body)], None
 
 
@@ -229,7 +228,7 @@ def prune_closed_sweeps(ttl_days):
                 print(f"stored sweep {sweep}: kept (record #{rec['issue']} closed, {why})", file=sys.stderr)
             elif specs:
                 print(f"stored sweep {sweep}: kept (record #{rec['issue']} closed, spec "
-                      f"{', '.join('#%d' % n for n in specs)} still open)", file=sys.stderr)
+                      f"{', '.join(f'#{n}' for n in specs)} still open)", file=sys.stderr)
             else:
                 shutil.rmtree(sweep, ignore_errors=True)
         elif state is None:

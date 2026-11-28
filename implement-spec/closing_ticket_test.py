@@ -492,7 +492,7 @@ def test_a_wrapped_blind_spot_is_read_whole(repo):
     # A list item wrapped onto indented continuation lines was cut at
     # its first line break, and the closing ticket stated a partial blind
     # spot as the whole one.
-    seam, blind_to = T.seam_of(repo(agents=WRAPPED))
+    _seam, blind_to = T.seam_of(repo(agents=WRAPPED))
     assert blind_to == ("the live app — solve time (`just time`), "
                         "how a link renders, and what the share sheet shows"), \
         blind_to

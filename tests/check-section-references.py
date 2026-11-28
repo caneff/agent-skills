@@ -431,7 +431,8 @@ def main() -> int:
                     continue
 
                 ambiguous: list[str] = []
-                for label, steps in readings:
+                # The loop's last reading is used after it: `break` keeps the one that matched.
+                for label, steps in readings:  # noqa: B007
                     candidates, ambiguous = resolve_heading(label, headings[target])
                     if candidates or ambiguous:
                         break

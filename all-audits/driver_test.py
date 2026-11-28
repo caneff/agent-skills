@@ -1025,10 +1025,8 @@ def test_mutation_worktree_is_removed_even_when_the_failure_report_raises(tmp_pa
     # root too, where a chmod would be ignored.
     shutil.rmtree(run.collection)
     open(run.collection, "w").close()
-    try:
+    with contextlib.suppress(OSError):
         driver._run_mutation_module(repo, "solver.py", run)
-    except OSError:
-        pass
     assert os.listdir(run.worktrees) == [], "the worktree must be removed on every exit path"
 
 
@@ -1460,7 +1458,7 @@ def test_multi_sweeps_two_owned_repos_in_turn_from_origin_main(tmp_path):
     Path(os.path.join(a, "wip.py")).write_text("y = 2\n")
     r = _multi([a, b], env, FAKE_GH_BODIES=os.path.join(tmp, "bodies.log"))
     assert r.returncode == 0, r.stdout + r.stderr
-    for name, repo in (("alpha", a), ("beta", b)):
+    for name in ("alpha", "beta"):
         sweeps = os.listdir(os.path.join(tmp, "data", "all-audits", name))
         assert len(sweeps) == 1
         stored = os.path.join(tmp, "data", "all-audits", name, sweeps[0])
@@ -1513,7 +1511,7 @@ def test_multi_sweeps_origin_main_not_a_dirty_or_other_branch_checkout(tmp_path)
     assert r.returncode == 0, r.stdout + r.stderr
     # The audit ran in a worktree outside the clone, at origin/main, which the
     # wip commit is not.
-    prompts = [l for l in Path(env["FAKE_CLAUDE_STARTS"]).read_text().splitlines()]
+    prompts = list(Path(env["FAKE_CLAUDE_STARTS"]).read_text().splitlines())
     wt = prompts[0].split()[1]
     assert wt.endswith("checkout") and os.path.dirname(wt) != a
     body = _bodies(env)
@@ -1849,7 +1847,7 @@ def _prune_with_specs(tmp, monkeypatch, record_state, open_issues=None, **extra)
     """Set up one stored sweep (record #1 of `beta`, in `record_state`) and the
     fake `gh` environment, `issue list` answering `open_issues`. Returns the
     sweep dir; the caller runs `prune_closed_sweeps`."""
-    (a,), env = _multi_fixture(tmp, ["alpha"])
+    (_a,), env = _multi_fixture(tmp, ["alpha"])
     d = _stored(tmp, "beta", "20200101-000000", 1)
     for k, v in {**env, "FAKE_GH_ISSUE_STATES": f"1={record_state}", **extra}.items():
         monkeypatch.setenv(k, v)
@@ -2538,7 +2536,7 @@ def test_fallback_row_of_a_corrupt_sweep_state_is_failed_and_its_marks_unknown(t
 def test_fallback_row_of_a_sweep_whose_record_misses_comments_is_failed(tmp_path):
     tmp = str(tmp_path)
     (a,), env = _multi_fixture(tmp, ["alpha"])
-    rows = [_finding(n, summary="S%03d-" % n + "x" * 400) for n in range(150)]
+    rows = [_finding(n, summary=f"S{n:03d}-" + "x" * 400) for n in range(150)]
     _multi([a], env, **_record_env(tmp, rows, FAKE_GH_COMMENT_EXIT="1"))
     r, page_rows = _rebuild_without_state(tmp, env)
     assert r.returncode == 0, r.stdout + r.stderr

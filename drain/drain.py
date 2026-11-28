@@ -659,7 +659,7 @@ def bundle_of(ctx, anchor, branch, kind):
     and those an open PR closes, each read live, so a closed, human-held or
     unclaimed one is not the bundle's. A spec's are the slices its run holds."""
     if kind == SPEC:
-        return [anchor] + claimed_slices(ctx, anchor)
+        return [anchor, *claimed_slices(ctx, anchor)]
     hint = noted(ctx, anchor)
     if open_pr(ctx, branch):
         view = asked(ctx.tracker.pr_view, branch, "closingIssuesReferences")
@@ -669,7 +669,7 @@ def bundle_of(ctx, anchor, branch, kind):
         view = issue_view(ctx, n, "state,labels")
         if view["state"].lower() == "open" and CLAIMED in labels_of(view) and HUMAN not in labels_of(view):
             held.append(n)
-    return [anchor] + held
+    return [anchor, *held]
 
 
 def agent_name(ctx, lead, kind):
@@ -757,7 +757,7 @@ def choose_bundle(ctx, anchor, others, log):
     for n in (int(x) for x in re.findall(r"\d+", CANDIDATES.sub("", lines[-1]))):
         if n in allowed and n not in picked:
             picked.append(n)
-    return [anchor] + picked[:ctx.bundle_max - 1], None
+    return [anchor, *picked[:ctx.bundle_max - 1]], None
 
 
 def dispatch(ctx, bundle, kind):
@@ -977,11 +977,11 @@ def skip_reason(ctx, head, body, main):
     except shellcmd.CmdError:
         return None
     tool = [sys.executable, SELECTOR_CHECK]
-    same = subprocess.run(tool + ["seam-section", "--root", ctx.root, "--base-rev", main, "--head-rev", head],
+    same = subprocess.run([*tool, "seam-section", "--root", ctx.root, "--base-rev", main, "--head-rev", head],
                           capture_output=True, text=True)
     if same.returncode or same.stdout.strip() != "same":
         return None
-    if subprocess.run(tool + ["command", "--root", ctx.root, "--rev", main], capture_output=True).returncode:
+    if subprocess.run([*tool, "command", "--root", ctx.root, "--rev", main], capture_output=True).returncode:
         return None
     return f"seam rerun skipped: {ctx.default} {main} is in the head {head}, worker's run at {head}"
 

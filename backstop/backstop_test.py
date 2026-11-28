@@ -308,7 +308,7 @@ def test_red_with_a_new_failing_suite_files_again(sb):
     red_night(sb)
     assert sb.run("red").returncode == 1
     assert sb.run("red2").returncode == 1
-    first, second = sb.tickets()
+    _first, second = sb.tickets()
     assert "a/a_test.py" in second["body"] and "b/b.test.sh" in second["body"]
 
 
@@ -556,7 +556,7 @@ def test_a_backstop_night_never_loads_drain(sb):
 def test_direct_commits_do_not_make_a_suite_unknown_and_are_listed(sb):
     """A commit naming no PR is the non-code lane (Gate 2): it ran no
     narrowed command and owes no listing."""
-    green, merges = red_night(sb)
+    _green, merges = red_night(sb)
     direct = sb.commit("friction: a note", {"n.md": "x\n"})
     sb.set(prs={"7": [listed("a/a_test.py")], "8": [listed("a/a_test.py")]})
     assert sb.run("red").returncode == 1
@@ -591,9 +591,9 @@ def ci_run(sb, sha, conclusion, run_id=None, age_hours=2, status="completed", br
     import datetime
     created = datetime.datetime.now(datetime.UTC) - datetime.timedelta(hours=age_hours)
     runs = sb.gh_state().get("runs", [])
-    runs.append(dict(databaseId=run_id or len(runs) + 100, status=status, conclusion=conclusion, headSha=sha,
-                     headBranch=branch, workflow=workflow, createdAt=created.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                     url=f"https://github.com/me/repo/actions/runs/{run_id or len(runs) + 100}"))
+    runs.append({"databaseId": run_id or len(runs) + 100, "status": status, "conclusion": conclusion, "headSha": sha,
+                     "headBranch": branch, "workflow": workflow, "createdAt": created.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                     "url": f"https://github.com/me/repo/actions/runs/{run_id or len(runs) + 100}"})
     sb.set(runs=runs)
     return runs[-1]["databaseId"]
 

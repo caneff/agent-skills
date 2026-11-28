@@ -161,11 +161,9 @@ def test_secondary_governs(newdir):
     pytest.param(lambda: cache(100, resets=time.time() - 60), id="rolled-over window"),
     pytest.param(lambda: cache(True), id="bool percent"),
     # Values json.loads accepts that are not a usage percentage or a reset time.
-    pytest.param(lambda: '{"fetchedAt": %f, "primary": {"usedPercent": NaN, "resetsAt": %f}}'
-                 % (time.time(), time.time() + DAY), id="NaN percent"),
+    pytest.param(lambda: f'{{"fetchedAt": {time.time():f}, "primary": {{"usedPercent": NaN, "resetsAt": {time.time() + DAY:f}}}}}', id="NaN percent"),
     pytest.param(lambda: cache(-5), id="negative percent"),
-    pytest.param(lambda: '{"fetchedAt": %f, "primary": {"usedPercent": 100, "resetsAt": Infinity}}'
-                 % time.time(), id="infinite reset"),
+    pytest.param(lambda: f'{{"fetchedAt": {time.time():f}, "primary": {{"usedPercent": 100, "resetsAt": Infinity}}}}', id="infinite reset"),
     pytest.param(lambda: "[]", id="list cache"),
     pytest.param(lambda: "5", id="scalar cache"),
 ])

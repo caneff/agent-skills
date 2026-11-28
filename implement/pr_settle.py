@@ -187,7 +187,7 @@ def merge(read, gh_merge, head, sleep=time.sleep, now=time.monotonic, poll=POLL_
     was modified" refusal settles again and retries, up to `MERGE_RETRIES`
     times. The merge is bound to `head`: a PR whose head moved is refused."""
     refusal = ""
-    for attempt in range(MERGE_RETRIES + 1):
+    for _attempt in range(MERGE_RETRIES + 1):
         view = settle(read, head=head, sleep=sleep, now=now, poll=poll, ci=ci)
         code, text = gh_merge(head)
         if code == 0:
