@@ -660,8 +660,24 @@ if [ -n "$failed_labels" ]; then
   echo "failed suites: $failed_labels"
   exit 1
 fi
+# The time budget (#2071): a bare full run is judged against
+# tests/time-budget.json at the run's own job count and measured wall time. A
+# narrowed run is never judged. A run at another job count prints the check's
+# NOT JUDGED line and keeps its verdict; an over-budget run, or a check that
+# could not read its inputs, fails the run. A checkout without the checker (a
+# fixture repo copying this script alone) is not judged.
+budget_line=""
+if [ -z "$changed_base" ] && [ -f "$root/tests/check-time-budget.py" ]; then
+  budget_line=$(python3 "$root/tests/check-time-budget.py" --jobs "$jobs" --wall "$(elapsed "$run_start")" 2>&1) || {
+    outcome=fail
+    print_wall
+    echo "tests/all.sh: time budget: $budget_line"
+    exit 1
+  }
+fi
 outcome=pass
 print_wall
+[ -n "$budget_line" ] && echo "time budget: $budget_line"
 
 # A narrowed run says so (defect class 1): `N suites passed` alone reads the
 # same as a full green.
