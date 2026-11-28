@@ -149,10 +149,13 @@ offer the hint loop:
 2. Translate it into a claim as the step record writes one, cells counted from
    0 (`{"cell": [2, 3], "digits": [5]}`, the cell's remaining digits), and the
    constraints it uses, each by its name in `rules.json` (`row 5`,
-   `region 2`, a clue's `id`).
+   `region 2`, a clue's `id`) or as `solve-deductions` prints it (`box 5`,
+   `black dot at r12c12`): copy the names straight from § 5's lines. A
+   printed name that stands for two clues (a corner dot) names both.
 3. Run it as the search job of § 3, adding
    `--hint '<claim JSON>' --named '<name>'` (one `--named` per constraint).
-   Exit 2 naming a constraint: that name is not in `rules.json`; fix it. Exit
+   Exit 2 naming a constraint: that name is neither in `rules.json` nor one
+   `solve-deductions` prints; fix it. Exit
    4: the hint was not proved; report the `witness:` line it prints (a
    filling that keeps the constraints and breaks the claim) and ask again.
    Otherwise the hint is appended as a step and the search goes on from it:
@@ -168,7 +171,9 @@ $K solve-deductions out
 ```
 
 prints the step record grouped into deductions, one line each:
-`D<k> (steps <numbers>): <claims>, from <constraints>.` Read every line. The
+`D<k> (steps <numbers>): <claims>, from <constraints>.` Each cell a claim
+narrows is followed by what it has left: `r2c4 loses 6 (left: 1 2 3 4 5)`.
+Read every line. The
 numbers are the step numbers the guide file's `first`, `last` and `explains`
 use.
 
@@ -192,8 +197,9 @@ Its entries cover every step once, in order, as key ideas and fill stretches.
   `supposition` diagram: the assumed digit, the digits it forces in order,
   and the clash cells. Setup the supposition leans on is its own key idea
   first. Check the chain before you write it: every digit it forces is among
-  that cell's candidates at that point (the guide's grid for the idea, the
-  candidates `solve-deductions` left there), each forced digit follows from
+  that cell's candidates at that point (the guide's grid for the idea; the
+  `(left: …)` list on the deduction line that last narrowed the cell, read
+  as it stands, never added up from removals since the start of the record), each forced digit follows from
   the clue's rule given the digits before it, and the chain stops at the
   first clash, which really breaks the clue or house it names. A chain that
   passes through a digit a clue cannot hold beside its partner is false even
