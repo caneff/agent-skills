@@ -443,9 +443,16 @@ RUN_CWD="$solo" run "push: a quoted leading cd ~/path is refused (#1978)" 2 \
   "cd \"~/src/solo\" && git push origin main" "cannot tell where to"
 RUN_CWD="$solo" run "push: a leading cd ~/path into a non-owned checkout is blocked as foreign (#1978)" 2 \
   "cd ~/src/fork && git push upstream master" "swaroopg92/penpa-edit"
+RUN_FORBID="cannot tell where to" RUN_CWD="$fork" run "push: a leading cd ~/path, add, commit, push in one command is allowed (#1978)" 0 \
+  "cd ~/src/solo && git add -A && git commit -m x && git push origin main"
+HOME=relative/home RUN_CWD="$solo" run "push: a leading cd ~ with a relative HOME is refused (#1978)" 2 \
+  "cd ~/src/solo && git push origin main" "no absolute \$HOME"
+# HOME=/ makes `cd ~` the root, not "no leading cd": judged there, which is no checkout.
+HOME=/ RUN_CWD="$solo" run "push: a bare leading cd ~ with HOME=/ is judged at / (#1978)" 2 \
+  "cd ~ && git push origin main" "the leading cd path that does not resolve"
 RUN_CWD="$solo" run "push: cd ~user is refused (#1978)" 2 \
-  "cd ~root/x && git push origin main" "cannot tell where to"
-RUN_CWD="$solo" run "push: a chain with a subshell after the leading cd is refused (#1978)" 2 \
+  "cd ~root/x && git push origin main" "a cd or pushd in the command"
+RUN_CWD="$solo" run "push: a cd inside a subshell after the leading cd is refused (#1978)" 2 \
   "cd $solo && (cd $fork && git push origin master)" "a cd or pushd"
 RUN_CWD="$solo" run "push: a chain with pushd after the leading cd is refused (#1978)" 2 \
   "cd $solo && pushd $fork && git push origin master" "a cd or pushd"

@@ -146,7 +146,8 @@ git_target() {
   TARGET_TOP="" TARGET_LINKED=0
   TARGET_WHY="a cd or pushd in the command"
   # A literal leading `cd <absolute path> &&` (#1900) sets the directory every
-  # later segment runs in; any other cd, a path with an expansion in it, or one
+  # later segment runs in; any other cd, a path with an expansion in it (bar a
+  # leading `~`, expanded to $HOME below), or one
   # with a `..` in it stays refused: realpath resolves `link/..` through the
   # link and bash's cd drops it as text, so the two would name different
   # checkouts.
@@ -158,7 +159,7 @@ git_target() {
       '~' | '~/'*)
         TARGET_WHY="a leading cd ~ with no absolute \$HOME"
         case "$HOME" in /*) ;; *) return 1 ;; esac
-        lead=${HOME%/}${lead#\~} ;;
+        lead=${HOME%/}${lead#\~}; lead=${lead:-/} ;;
     esac
     TARGET_WHY="a '..' in the leading cd path"
     case "/$lead/" in */../*) return 1 ;; esac
@@ -692,7 +693,7 @@ if echo "$SCAN" | grep -qE "$push_re"; then
     case "$rc" in
       0) continue ;;
       2) lookup_blocked "" ;;
-      3) echo "BLOCKED: '$COMMAND' pushes, and this guard cannot tell where to ($PUSH_WHY). Give the push as 'git -C <absolute path> push <remote> <branch>' with a configured remote, and no comment or shell expansion, and no cd but a leading 'cd <absolute path> &&'." >&2 ;;
+      3) echo "BLOCKED: '$COMMAND' pushes, and this guard cannot tell where to ($PUSH_WHY). Give the push as 'git -C <absolute path> push <remote> <branch>' with a configured remote, and no comment or shell expansion, and no cd but a leading 'cd <absolute path> &&' (or 'cd ~/<path> &&')." >&2 ;;
       *) echo "BLOCKED: pushing to a repo you don't own.$(unseen_note) This push goes to $OWNERSHIP_REPO${PUSH_REMOTE:+, through remote '$PUSH_REMOTE'}. Hand the user the exact '! git push -u <remote> <branch>' line and a drafted '! gh pr create ...' line to run in their own shell — the outward-facing step is theirs, not yours." >&2 ;;
     esac
     exit 2
