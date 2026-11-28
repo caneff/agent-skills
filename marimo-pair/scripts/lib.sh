@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared helpers for marimo-pair's scripts. Source this from a script's own
 # directory: `source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"`.
 # Not executable on its own; no shebang, no `set -euo pipefail` (the sourcing
