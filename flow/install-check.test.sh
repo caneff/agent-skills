@@ -113,6 +113,18 @@ fixture bad-settings
 printf '{nope' > "$FLOW/claude/settings.json"
 case_ "settings.json jq cannot read is not reported as a missing key" 2 "cannot read env.BASH_ENV"
 
+fixture dropped-hook
+# The repo root is the fixture's parent, as in the real tree: the BASH_ENV check
+# derives the primary checkout from `git worktree list`.
+git -C "$FLOW/.." init -q; . "$here/../tests/fixture-identity.sh"; fixture_identity "$FLOW/.." "$tmp" || exit 2
+git -C "$FLOW/.." add -A; git -C "$FLOW/.." commit -q -m base
+jq 'del(.hooks.PreToolUse[0].hooks[1])' "$FLOW/claude/settings.json" > "$tmp/s.json"; cp "$tmp/s.json" "$FLOW/claude/settings.json"
+case_ "a hook command dropped since HEAD fails, naming it (#2004)" 1 "dropped hook: bash /x/flow/claude/hooks/b.sh"
+git -C "$FLOW" checkout -q -- claude/settings.json
+case_ "the same install passes once the drop is restored" 0 ""
+printf '{nope' > "$FLOW/claude/settings.json"
+case_ "a settings.json that is not JSON next to a committed one is not a clean read" 2 "cannot read"
+
 real_home="$tmp/real-home"; mkdir -p "$real_home/.claude/hooks"
 repoint_bashrc_line "$here/bin/wsl-interop-repoint.sh" > "$real_home/.bashrc"
 # shellcheck source=hooks-manifest.sh
