@@ -1148,7 +1148,7 @@ def fold_corrections(rows: list[dict]) -> list[dict]:
     return folded
 
 
-MAX_WALL_SECONDS = 86_400  # one day; the largest real row is 4,739s (#2113)
+MAX_WALL_SECONDS = 86_400  # one day: no review or mutation runs that long (#2113)
 
 
 def bound_wall_clock(rows: list[dict]) -> list[dict]:
@@ -1161,7 +1161,7 @@ def bound_wall_clock(rows: list[dict]) -> list[dict]:
         if isinstance(wall, dict) and wall.get("status") == "known" and isinstance(wall.get("seconds"), (int, float)) \
                 and wall["seconds"] > MAX_WALL_SECONDS:
             why = (f"recorded {wall['seconds']}s, over the {MAX_WALL_SECONDS}s bound: "
-                   "a timestamp written as a duration, not summed")
+                   "likely a timestamp written as a duration; not summed")
             r = {**r, "cost": {**r["cost"], "wall_clock": {"status": "unknown", "reason": why}}}
         bounded.append(r)
     return bounded
