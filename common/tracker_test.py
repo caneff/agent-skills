@@ -165,7 +165,7 @@ def test_gh_adapter_reads_views_runs_logs_comments_and_creates_issues(scripted_g
     calls = scripted_gh()
     assert ["issue", "view", "3", "--repo", "o/r", "--json", "body,comments"] in calls
     assert ["pr", "view", "7", "--repo", "o/r", "--json", "state"] in calls
-    assert ["issue", "create", "--repo", "o/r", "--title", "t", "--body", "b",
+    assert ["issue", "create", "--repo", "o/r", "--title", "t", "--body", "b\n\n" + NONE_SECTION,
             "--label", "bug", "--label", "ready-for-agent"] in calls
     assert any(c[:3] == ["run", "list", "--repo"] and "--event" in c and "schedule" in c for c in calls)
 
@@ -299,15 +299,17 @@ def test_open_issues_carries_the_chosen_fields_and_the_limit():
 def test_create_issue_and_comment_can_read_their_body_from_a_file(tmp_path):
     calls, run = recording({"issue": "https://github.com/o/r/issues/4\n"})
     t = tracker.GhTracker("o/r", run=run)
-    assert t.create_issue_from_file("T", "/b.md", ["l"]) == "https://github.com/o/r/issues/4"
+    (tmp_path / "g.md").write_text("gh body")
+    assert t.create_issue_from_file("T", str(tmp_path / "g.md"), ["l"]) == "https://github.com/o/r/issues/4"
     t.comment_from_file(4, "/c.md")
-    assert calls[0][0] == ["issue", "create", "--repo", "o/r", "--title", "T", "--body-file", "/b.md", "--label", "l"]
+    assert calls[0][0] == ["issue", "create", "--repo", "o/r", "--title", "T", "--body",
+                           "gh body\n\n" + NONE_SECTION, "--label", "l"]
     assert calls[1][0] == ["issue", "comment", "4", "--repo", "o/r", "--body-file", "/c.md"]
     (tmp_path / "b.md").write_text("body")
     (tmp_path / "c.md").write_text("more")
     m = tracker.MemoryTracker([issue(1)])
     assert m.create_issue_from_file("T", str(tmp_path / "b.md"), ["l"]).endswith("/issues/2")
-    assert m.issue(2)["body"] == "body"
+    assert m.issue(2)["body"] == "body\n\n" + NONE_SECTION
     m.comment_from_file(2, str(tmp_path / "c.md"))
     assert m.comments == [(2, "more")]
     with pytest.raises(tracker.TrackerError, match="b.md"):
@@ -330,9 +332,11 @@ def test_repo_identity_refuses_an_owner_or_name_that_is_not_a_string():
             tracker.GhTracker(run=recording({"repo": bad})[1]).repo_identity("/x/r")
 
 
-def test_create_issue_from_file_refuses_a_gh_that_prints_no_url():
+def test_create_issue_from_file_refuses_a_gh_that_prints_no_url(tmp_path):
+    (tmp_path / "b.md").write_text("b")
     with pytest.raises(tracker.TrackerError, match="no URL"):
-        tracker.GhTracker("o/r", run=recording({"issue": "\n"})[1]).create_issue_from_file("T", "/b.md", [])
+        tracker.GhTracker("o/r", run=recording({"issue": "\n"})[1]).create_issue_from_file(
+            "T", str(tmp_path / "b.md"), [])
 
 
 def test_closed_events_refuse_a_page_with_a_malformed_event():
@@ -452,3 +456,96 @@ def test_memory_upsert_comment_replaces_its_note_in_place_and_posts_the_first():
     t.upsert_comment(1, "deferred:", "deferred: b")
     assert t.comments == [(1, "deferred: b"), (1, "other")]
     assert [c["body"] for c in t.issue_view(1, "comments")["comments"]] == ["deferred: b", "other"]
+
+
+# --- every filed ticket ends with a `## Blocked by` section (#2037, `/file-ticket`'s contract) ---
+
+NONE_SECTION = "## Blocked by\n\n- None \u2014 can start immediately.\n"
+FRONTIER_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "implement-spec")
+sys.path.insert(0, FRONTIER_DIR)
+import frontier  # noqa: E402
+
+
+def read_by_frontier(body):
+    """`(references, why)` the frontier reader makes of `body`; a body it cannot read as one
+    declaration raises, so a test cannot pass on silence."""
+    section = frontier.blocked_by_section(body)
+    assert section is not None and section is not frontier.AMBIGUOUS, body
+    return frontier.section_blockers(section)
+
+
+def filed_bodies(tmp_path, monkeypatch, blockers=(), body="what it is\n", by_file=False):
+    """Every call gh would see when `body` is filed through a `GhTracker` of `o/r`."""
+    calls, run = recording({"issue": "https://github.com/o/r/issues/9\n"})
+    t = tracker.GhTracker("o/r", run=run)
+    if by_file:
+        path = tmp_path / "body.md"
+        path.write_text(body, encoding="utf-8")
+        t.create_issue_from_file("t", str(path), ["bug"], blockers=blockers)
+    else:
+        t.create_issue("t", body, ["bug"], blockers=blockers)
+    return [c[0] for c in calls]
+
+
+@pytest.mark.parametrize("by_file", [False, True], ids=["create_issue", "create_issue_from_file"])
+def test_a_filed_body_with_no_blockers_ends_with_none_and_reads_as_resolved(tmp_path, monkeypatch, by_file):
+    calls = filed_bodies(tmp_path, monkeypatch, by_file=by_file)
+    created = next(c for c in calls if c[:2] == ["issue", "create"])
+    body = created[created.index("--body") + 1]
+    assert body == "what it is\n\n" + NONE_SECTION, body
+    assert read_by_frontier(body) == ([], None)
+    assert [c for c in calls if "--add-blocked-by" in c] == []
+
+
+@pytest.mark.parametrize("by_file", [False, True], ids=["create_issue", "create_issue_from_file"])
+def test_filed_blockers_are_listed_and_get_a_native_edge_each(tmp_path, monkeypatch, by_file):
+    calls = filed_bodies(tmp_path, monkeypatch, blockers=[7, "o/other#3"], by_file=by_file)
+    created = next(c for c in calls if c[:2] == ["issue", "create"])
+    body = created[created.index("--body") + 1]
+    assert body.endswith("## Blocked by\n\n- #7\n- o/other#3\n"), body
+    assert read_by_frontier(body)[0] == [7]
+    edges = [c for c in calls if "--add-blocked-by" in c]
+    assert edges == [["issue", "edit", "9", "--repo", "o/r", "--add-blocked-by", "7"],
+                     ["issue", "edit", "9", "--repo", "o/r", "--add-blocked-by",
+                      "https://github.com/o/other/issues/3"]], edges
+    assert calls.index(edges[0]) > calls.index(created), calls
+
+
+def test_a_body_that_declares_blockers_is_not_given_a_second_section(tmp_path, monkeypatch):
+    declared = "intro\n\n## Blocked by\n\n- #4\n"
+    calls = filed_bodies(tmp_path, monkeypatch, body=declared)
+    created = next(c for c in calls if c[:2] == ["issue", "create"])
+    assert created[created.index("--body") + 1] == declared
+
+
+def test_a_body_that_quotes_a_fenced_section_still_gets_its_own(tmp_path, monkeypatch):
+    quoted = "see:\n\n```\n## Blocked by\n\n- #4\n```\n"
+    calls = filed_bodies(tmp_path, monkeypatch, body=quoted)
+    created = next(c for c in calls if c[:2] == ["issue", "create"])
+    assert read_by_frontier(created[created.index("--body") + 1]) == ([], None)
+
+
+def test_a_failed_edge_is_reported_with_the_url_and_the_ticket_stays(monkeypatch):
+    calls = []
+
+    def run(args, **kw):
+        calls.append(list(args))
+        if "--add-blocked-by" in args:
+            raise tracker.TrackerError("gh: HTTP 422")
+        return "https://github.com/o/r/issues/9\n"
+
+    with pytest.raises(tracker.BlockedByEdgeError) as caught:
+        tracker.GhTracker("o/r", run=run).create_issue("t", "b", ["bug"], blockers=[7, 8])
+    assert caught.value.url == "https://github.com/o/r/issues/9"
+    assert caught.value.failed == {"#7": "gh: HTTP 422", "#8": "gh: HTTP 422"}, caught.value.failed
+    assert sum("--add-blocked-by" in c for c in calls) == 2, calls
+
+
+def test_memory_tracker_files_the_same_section_and_records_its_edges():
+    t = tracker.MemoryTracker([], repo="o/r")
+    t.create_issue("a", "text\n", ["ready-for-agent"])
+    t.create_issue("b", "text\n", ["ready-for-agent"], blockers=[1])
+    bodies = {i["number"]: i["body"] for i in t.issues("ready-for-agent")}
+    assert read_by_frontier(bodies[1]) == ([], None)
+    assert read_by_frontier(bodies[2]) == ([1], None)
+    assert t.edges == [(2, "#1")], t.edges

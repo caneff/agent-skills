@@ -51,5 +51,5 @@ def test_file_audit_record_files_the_issue_and_posts_the_rest_as_comments(monkey
     url, error = stored_sweeps.file_audit_record(str(stored), "Audit record: r s", "needs-triage",
                                                  ["first", "second"], {"repo": "caneff/r"})
     assert error is None and url.endswith("/issues/2")
-    assert t.issue(2)["body"] == "first" and t.comments == [(2, "second")]
+    assert t.issue(2)["body"].startswith("first\n") and t.comments == [(2, "second")]
     assert [c["body"] for c in t.issue_view(2, "comments")["comments"]] == ["second"]
