@@ -1,83 +1,32 @@
 """The shellcheck gate (#2068), tested through its seam: `bash tests/all.sh`
 (and `--changed <base>`) in a scratch repo that holds the gate's files and the
-shell under test.
+shell under test (`gate_fixture` builds it).
 
-The scratch repo has no uv project of its own: `CHECK_SHELLCHECK_PROJECT`
-points the checker's `uv run --locked` at this checkout, whose lockfile pins
-shellcheck-py, so no test downloads a tool. Every red asserts shellcheck's own
-message or the checker's, never a bare non-zero exit (defect class 3)."""
+Every red asserts shellcheck's own message or the checker's, never a bare
+non-zero exit (defect class 3)."""
 
-import os
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "common"))
-import fixture_identity
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from gate_fixture import bare_project, commit, make_repo, path_without_uv, rev
+from gate_fixture import seam as gate_seam
 
-GATE_FILES = (
-    "tests/all.sh",
-    "tests/shellcheck.test.sh",
-    "tests/check-shellcheck.py",
-    "all-audits/harness/auditlib.py",
-    "common/shellcmd.py",
-)
+GATE_FILES = ("tests/shellcheck.test.sh", "tests/check-shellcheck.py")
 # SC2066: a double-quoted `for` list runs once. An error-severity finding.
 PLANTED = 'for f in "$a $b"; do echo "$f"; done\n'
 PLANTED_MESSAGE = "SC2066"
 
 
-def git(repo, *args):
-    subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
-
-
-def commit(repo, message):
-    git(repo, "add", "-A")
-    git(repo, *fixture_identity.c_args(), "commit", "-qm", message)
-
-
-def rev(repo):
-    return subprocess.run(
-        ["git", "-C", str(repo), "rev-parse", "HEAD"],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-
-
 @pytest.fixture
 def repo(tmp_path):
-    repo = tmp_path / "repo"
-    for rel in GATE_FILES:
-        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(ROOT / rel, repo / rel)
-    (repo / "clean.sh").write_text("#!/bin/sh\necho ok\n")
-    git(repo, "init", "-q")
-    commit(repo, "base")
-    return repo
+    return make_repo(tmp_path, GATE_FILES, {"clean.sh": "#!/bin/sh\necho ok\n"})
 
 
 def seam(repo, *args, env=None):
-    run_env = {
-        **os.environ,
-        "TESTS_RUN_DIR": "off",
-        "TESTS_JOBS": "1",
-        "CHECK_SHELLCHECK_PROJECT": str(ROOT),
-    }
-    run_env.pop("TESTS_CHANGED_BASE", None)
-    run_env.update(env or {})
-    r = subprocess.run(
-        ["bash", "tests/all.sh", *args],
-        cwd=repo,
-        env=run_env,
-        capture_output=True,
-        text=True,
-    )
-    return r.returncode, r.stdout + r.stderr
+    return gate_seam(repo, "CHECK_SHELLCHECK_PROJECT", *args, env=env)
 
 
 def test_a_planted_error_fails_the_seam_with_shellchecks_message(repo):
@@ -105,12 +54,44 @@ def test_a_shebang_script_with_no_sh_suffix_is_checked(repo):
 
 
 def test_a_warning_does_not_fail_the_gate(repo):
-    # SC2086 (unquoted variable) is a warning-level-or-lower note, not an error.
-    (repo / "warn.sh").write_text("#!/bin/bash\necho $1\n")
+    # SC2034 (a variable assigned and never used) is warning severity: under
+    # `-S warning` this goes red, under the gate's `-S error` it does not.
+    (repo / "warn.sh").write_text("#!/bin/bash\nunused=1\n")
     commit(repo, "a warning")
     code, out = seam(repo)
     assert code == 0, out
     assert "PASS tests/shellcheck.test.sh" in out, out
+
+
+def test_the_environment_cannot_silence_the_gate(repo, tmp_path):
+    (repo / "bad.sh").write_text("#!/bin/bash\n" + PLANTED)
+    (repo / ".shellcheckrc").write_text(f"disable={PLANTED_MESSAGE}\n")
+    commit(repo, "plant, with an rc file disabling it")
+    home = tmp_path / "home"
+    home.mkdir()
+    for rc in (".shellcheckrc", "shellcheckrc"):  # ~ and $XDG_CONFIG_HOME
+        (home / rc).write_text(f"disable={PLANTED_MESSAGE}\n")
+    code, out = seam(
+        repo,
+        env={
+            "SHELLCHECK_OPTS": f"-e {PLANTED_MESSAGE}",
+            "HOME": str(home),
+            "XDG_CONFIG_HOME": str(home),
+        },
+    )
+    assert code != 0, out
+    assert "bad.sh:2:10: error:" in out and PLANTED_MESSAGE in out, out
+
+
+def test_an_unreadable_tracked_file_fails_the_gate_by_name(repo):
+    (repo / "bin").mkdir()
+    (repo / "bin" / "tool").symlink_to("nowhere")
+    commit(repo, "a tracked symlink to nothing")
+    code, out = seam(repo)
+    assert code != 0, out
+    assert (
+        "check-shellcheck: cannot read bin/tool to tell whether it is shell" in out
+    ), out
 
 
 def test_an_excluded_directory_is_not_checked(repo):
@@ -122,50 +103,18 @@ def test_an_excluded_directory_is_not_checked(repo):
 
 
 def test_the_seam_fails_when_the_project_pins_no_shellcheck(repo, tmp_path):
-    bare = tmp_path / "no-shellcheck"
-    bare.mkdir()
-    (bare / "pyproject.toml").write_text(
-        '[project]\nname = "no-shellcheck"\nversion = "0"\nrequires-python = ">=3.12"\n'
-        '[tool.uv]\npackage = false\npython-preference = "only-system"\n'
-    )
-    subprocess.run(
-        ["uv", "lock", "--offline", "--project", str(bare)],
-        check=True,
-        capture_output=True,
-    )
+    bare = bare_project(tmp_path, "no-shellcheck")
     code, out = seam(repo, env={"CHECK_SHELLCHECK_PROJECT": str(bare)})
     assert code != 0, out
     assert "FAIL tests/shellcheck.test.sh" in out, out
-    assert "check-shellcheck: shellcheck did not run" in out, out
+    assert (
+        f"check-shellcheck: shellcheck did not run: {bare}'s locked environment "
+        "has no shellcheck"
+    ) in out, out
 
 
 def test_the_seam_fails_when_uv_is_not_on_path(repo, tmp_path):
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    for tool in (
-        "bash",
-        "git",
-        "python3",
-        "dirname",
-        "mktemp",
-        "rm",
-        "cat",
-        "awk",
-        "cut",
-        "grep",
-        "sort",
-        "head",
-        "tr",
-        "wc",
-        "nproc",
-        "date",
-        "mv",
-        "touch",
-        "sleep",
-        "env",
-    ):
-        (bin_dir / tool).symlink_to(shutil.which(tool))
-    code, out = seam(repo, env={"PATH": str(bin_dir)})
+    code, out = seam(repo, env={"PATH": path_without_uv(tmp_path)})
     assert code != 0, out
     assert "FAIL tests/shellcheck.test.sh" in out, out
     assert "check-shellcheck: uv is not on PATH, so shellcheck did not run" in out, out

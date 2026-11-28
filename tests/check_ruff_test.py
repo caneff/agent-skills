@@ -1,75 +1,36 @@
 """The lint gate (#2067), tested through its seam: `bash tests/all.sh` (and
 `--changed <base>`) in a scratch repo that holds the gate's files, a
-`ruff.toml` of its own and the Python under test.
+`ruff.toml` of its own and the Python under test (`gate_fixture` builds it).
 
-The scratch repo has no uv project of its own: `CHECK_RUFF_PROJECT` points the
-checker's `uv run --locked` at this checkout, whose lockfile pins ruff, so no
-test downloads a tool. Every red asserts ruff's own message or the checker's,
-never a bare non-zero exit (defect class 3)."""
+Every red asserts ruff's own message or the checker's, never a bare non-zero
+exit (defect class 3)."""
 
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "common"))
-import fixture_identity
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from gate_fixture import ROOT, bare_project, commit, make_repo, path_without_uv, rev
+from gate_fixture import seam as gate_seam
 
-GATE_FILES = (
-    "tests/all.sh",
-    "tests/ruff.test.sh",
-    "tests/check-ruff.py",
-    "all-audits/harness/auditlib.py",
-    "common/shellcmd.py",
-)
+GATE_FILES = ("tests/ruff.test.sh", "tests/check-ruff.py")
 # The fixture's own config: pyflakes only, so the gate's copied files pass
 # whatever this repo's select is, and the planted F821 is the one finding.
 RUFF_TOML = '[lint]\nselect = ["F"]\n'
 
 
-def git(repo, *args):
-    subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
-
-
-def commit(repo, message):
-    git(repo, "add", "-A")
-    git(repo, *fixture_identity.c_args(), "commit", "-qm", message)
-
-
 @pytest.fixture
 def repo(tmp_path):
-    repo = tmp_path / "repo"
-    for rel in GATE_FILES:
-        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(ROOT / rel, repo / rel)
-    (repo / "ruff.toml").write_text(RUFF_TOML)
-    (repo / "clean.py").write_text("x = 1\n")
-    git(repo, "init", "-q")
-    commit(repo, "base")
-    return repo
+    return make_repo(
+        tmp_path, GATE_FILES, {"ruff.toml": RUFF_TOML, "clean.py": "x = 1\n"}
+    )
 
 
 def seam(repo, *args, env=None):
-    run_env = {
-        **os.environ,
-        "TESTS_RUN_DIR": "off",
-        "TESTS_JOBS": "1",
-        "CHECK_RUFF_PROJECT": str(ROOT),
-    }
-    run_env.pop("TESTS_CHANGED_BASE", None)
-    run_env.update(env or {})
-    r = subprocess.run(
-        ["bash", "tests/all.sh", *args],
-        cwd=repo,
-        env=run_env,
-        capture_output=True,
-        text=True,
-    )
-    return r.returncode, r.stdout + r.stderr
+    return gate_seam(repo, "CHECK_RUFF_PROJECT", *args, env=env)
 
 
 def test_a_planted_violation_fails_the_seam_with_ruffs_message(repo):
@@ -88,62 +49,37 @@ def test_a_planted_violation_fails_the_seam_with_ruffs_message(repo):
 
 
 def test_the_seam_fails_when_the_project_pins_no_ruff(repo, tmp_path):
-    bare = tmp_path / "no-ruff"
-    bare.mkdir()
-    (bare / "pyproject.toml").write_text(
-        '[project]\nname = "no-ruff"\nversion = "0"\nrequires-python = ">=3.12"\n'
-        '[tool.uv]\npackage = false\npython-preference = "only-system"\n'
-    )
-    subprocess.run(
-        ["uv", "lock", "--offline", "--project", str(bare)],
-        check=True,
-        capture_output=True,
-    )
+    bare = bare_project(tmp_path, "no-ruff")
     code, out = seam(repo, env={"CHECK_RUFF_PROJECT": str(bare)})
     assert code != 0, out
     assert "FAIL tests/ruff.test.sh" in out, out
-    assert "check-ruff: ruff did not run" in out, out
+    assert (
+        f"check-ruff: ruff did not run: {bare}'s locked environment has no ruff" in out
+    ), out
+
+
+def test_the_seam_names_a_lockfile_out_of_step_apart_from_a_missing_ruff(
+    repo, tmp_path
+):
+    stale = bare_project(tmp_path, "stale")
+    pyproject = stale / "pyproject.toml"
+    # A dependency the lockfile does not hold: `uv run --locked` refuses.
+    pyproject.write_text(
+        pyproject.read_text().replace("[tool.uv]", 'dependencies = ["ruff"]\n[tool.uv]')
+    )
+    code, out = seam(repo, env={"CHECK_RUFF_PROJECT": str(stale), "UV_OFFLINE": "1"})
+    assert code != 0, out
+    assert (
+        f"check-ruff: ruff did not run: {stale}'s locked environment failed" in out
+    ), out
+    assert "has no ruff" not in out, out
 
 
 def test_the_seam_fails_when_uv_is_not_on_path(repo, tmp_path):
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    for tool in (
-        "bash",
-        "git",
-        "python3",
-        "dirname",
-        "mktemp",
-        "rm",
-        "cat",
-        "awk",
-        "cut",
-        "grep",
-        "sort",
-        "head",
-        "tr",
-        "wc",
-        "nproc",
-        "date",
-        "mv",
-        "touch",
-        "sleep",
-        "env",
-    ):
-        (bin_dir / tool).symlink_to(shutil.which(tool))
-    code, out = seam(repo, env={"PATH": str(bin_dir)})
+    code, out = seam(repo, env={"PATH": path_without_uv(tmp_path)})
     assert code != 0, out
     assert "FAIL tests/ruff.test.sh" in out, out
     assert "check-ruff: uv is not on PATH, so ruff did not run" in out, out
-
-
-def rev(repo):
-    return subprocess.run(
-        ["git", "-C", str(repo), "rev-parse", "HEAD"],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
 
 
 @pytest.fixture
@@ -184,7 +120,7 @@ def test_a_change_to_the_config_or_the_lockfile_lints_the_whole_repo(
     commit(repo, f"change {path}")
     code, out = seam(repo, "--changed", old_violation)
     assert code != 0, out
-    assert f"check-ruff: {path} changed: linting the whole repo" in out, out
+    assert f"check-ruff: {path} changed: checking the whole repo" in out, out
     assert "old.py:1:7: F821 Undefined name `old_name`" in out, out
 
 
@@ -228,3 +164,24 @@ def test_a_narrowed_run_checks_the_format_of_the_changed_files_only(repo):
     assert "unformatted: File would be reformatted" in out, out
     assert "--> new.py:1:3" in out, out
     assert "old_ugly.py" not in out, out
+
+
+def test_the_success_lines_count_the_files_ruff_read(repo):
+    (repo / "fixtures").mkdir()
+    (repo / "fixtures" / "bad_on_purpose.py").write_text("print(undefined_name)\n")
+    (repo / "ruff.toml").write_text('extend-exclude = ["fixtures"]\n' + RUFF_TOML)
+    (repo / "two.py").write_text("y = 2\n")
+    commit(repo, "an excluded fixture and a second file")
+    # The seam hides a passing suite's output, so the checker runs alone.
+    r = subprocess.run(
+        [sys.executable, "tests/check-ruff.py"],
+        cwd=repo,
+        env={**os.environ, "CHECK_RUFF_PROJECT": str(ROOT)},
+        capture_output=True,
+        text=True,
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    # tests/check-ruff.py, tests/pinned_gate.py, auditlib.py, shellcmd.py,
+    # clean.py and two.py: six read, the excluded fixture not counted.
+    assert "check-ruff: check: 6 files read: All checks passed!" in r.stdout, r.stdout
+    assert "check-ruff: format: 6 files read: 6 files already formatted" in r.stdout
