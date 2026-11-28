@@ -27,21 +27,24 @@ Every command runs through `kit.sh`, which points `uv run` at the sudoku-kit
 checkout `$SUDOKU_KIT` names (default `~/src/sudoku-kit`) and refuses one
 without the guide library. Until sudoku-kit#127 reaches main, export
 `SUDOKU_KIT` as a checkout of `origin/spec-127`. Pick a slug (the Logic
-Masters id, such as `000HUJ`, else the title in kebab case) and work in its
+Masters id, such as `000XYZ`, else the title in kebab case) and work in its
 directory:
 
 ```
 export SUDOKU_KIT=~/src/sudoku-kit
-mkdir -p ~/.local/share/solve-guide/<slug> ~/.cache/solve-guide/<slug> && cd ~/.local/share/solve-guide/<slug>
+mkdir -p ~/.local/share/solve-guide/<slug> ~/.cache/solve-guide/<slug>
+cd ~/.local/share/solve-guide/<slug>
 ```
 
-The work directory is `~/.local/share/solve-guide/<slug>` (under
-`$XDG_DATA_HOME` when that is set), never `~/.cache`: Chris hand-edits the
-guide there (§ 8), and anything that clears the cache would delete his edits.
-It holds the input, `out/`, `guide.json` and the rendered copies. The check
-screenshots below are throwaway and go to `~/.cache/solve-guide/<slug>/`.
+The work directory is `~/.local/share/solve-guide/<slug>`, never `~/.cache`:
+Chris hand-edits the guide there (§ 8), and anything that clears the cache
+would delete his edits. It holds the input, `out/`, `guide.json` and the
+rendered copies. The check screenshots below are throwaway and go to
+`~/.cache/solve-guide/<slug>/`.
+
 **A guide an earlier version left at `~/.cache/solve-guide/<slug>`** moves
-first, with its edits and renders:
+instead of the first `mkdir` above (the `mv` creates the directory, and into
+one that exists it nests), with its edits and renders:
 `mkdir -p ~/.local/share/solve-guide && mv ~/.cache/solve-guide/<slug> ~/.local/share/solve-guide/`.
 `rerender.sh` refuses a directory still under the cache and prints that line.
 
@@ -104,9 +107,10 @@ The command prints `unique:` and `solution fits:`.
   `--time-limit`; nothing is searched until one gives a verdict.
 - Exit 0: `out/render.html` holds the plain render beside the original.
   Screenshot it
-  (`shot-scraper out/render.html -o ~/.cache/solve-guide/<slug>/render-check.png --silent`), open the
-  image and compare the two clue by clue: every dot, line, cage and given in
-  the original is in the render, and nothing else is. A difference goes back
+  (`shot-scraper out/render.html -o ~/.cache/solve-guide/<slug>/render-check.png
+  --silent`), open the image and compare the two clue by clue: every dot,
+  line, cage and given in the original is in the render, and nothing else
+  is. A difference goes back
   into the rules file you wrote, or to Chris when it is the importer's, and
   the checks run again.
 
@@ -199,9 +203,10 @@ Its entries cover every step once, in order, as key ideas and fill stretches.
   first. Check the chain before you write it: every digit it forces is among
   that cell's candidates at that point (the guide's grid for the idea; the
   `(left: …)` list on the deduction line that last narrowed the cell, read
-  as it stands, never added up from removals since the start of the record), each forced digit follows from
-  the clue's rule given the digits before it, and the chain stops at the
-  first clash, which really breaks the clue or house it names. A chain that
+  as it stands, never added up from removals since the start of the
+  record), each forced digit follows from the clue's rule given the digits
+  before it, and the chain stops at the first clash, which really breaks the
+  clue or house it names. A chain that
   passes through a digit a clue cannot hold beside its partner is false even
   when its conclusion is right: rewrite it, never ship it.
 - **A fill stretch is one sentence** for a run of routine steps (singles,
@@ -253,8 +258,9 @@ beside the guide). Exit 2 names what the guide file gets wrong (§ 8 lists
 the refusals); fix it and run again. Exit 5 is § 3's second cause.
 
 The HTML page is the guide. Look at every key idea before handing it over:
-screenshot the copy (`shot-scraper <copy> -o ~/.cache/solve-guide/<slug>/guide-check.png --silent`) and
-open the image (`flow/claude/VISUAL-INSPECTION.md` § Judging visual work).
+screenshot the copy
+(`shot-scraper <copy> -o ~/.cache/solve-guide/<slug>/guide-check.png --silent`)
+and open the image (`flow/claude/VISUAL-INSPECTION.md` § Judging visual work).
 Then open the copy for Chris in his personal Chrome profile and say which
 key ideas it has:
 
@@ -274,8 +280,8 @@ goes back to him. Open a printout with `wslview <path>`.
 Chris polishes a guide by hand, or asks for help with it. Start from the
 files already there, never from a new search.
 
-- **The source** is `~/.local/share/solve-guide/<slug>/guide.json`, in the format
-  `$SUDOKU_KIT/docs/guide-file.md` defines. Edit only that file.
+- **The source** is `~/.local/share/solve-guide/<slug>/guide.json`, in the
+  format `$SUDOKU_KIT/docs/guide-file.md` defines. Edit only that file.
   `out/steps.json` is the step record, and `guide-r<n>.html` and
   `guide-r<n>.pdf` are rendered copies; none of them is edited by hand.
 - **Safe to change:** a `heading`, a key idea's `paragraphs`, a fill's
