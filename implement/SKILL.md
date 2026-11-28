@@ -352,7 +352,8 @@ not target `spec-<p>`. The pre-report gate's clean-tree, ancestor and
 does, the slice runs that and no extra run, and its "PR up" carries no
 `Extra run at:` line. The integration PR is the ordinary change: it carries
 the full gate, extra runs included, once. A section that names no slice scope
-leaves the slice on the ordinary rule above.
+leaves the slice on the ordinary rule above. The merge honours it
+(§ The merge step 3: a slice under a slice scope runs no extra run).
 A branch with no recorded base is an ordinary ticket, and a missing
 dispositions file still fails it.
 
@@ -1028,34 +1029,39 @@ closed.
    <headRefOid>, worker's run at <headRefOid>"`. It is not a `selector:`
    comment, so a skipped PR leaves no listing and the backstop grades its
    suites `unknown`. A visual PR's screenshot still happens.
+
    **An extra run is skipped on the same three conditions** (#2066, Chris
-   2026-11-28) when the report vouches for it: `python3
-   ~/.agents/skills/implement/selector_check.py extra-ran --head <headRefOid>
-   --command "<the extra run's command>"`, fed the "PR up" report on stdin
-   (`drain`: the PR body), exits 0 and prints its counts, which is a
-   `Extra run at: <sha> | <command> | <k> pass, 0 fail` line at the head with
-   `<k>` above zero (§ The PR). The skip comment then names each extra run
-   skipped, after the selector line: `; extra run skipped: <command> (<k> pass,
-   0 fail at <headRefOid>)`. An extra run the report does not name, or names
-   with a failure, at another sha or without a pass count, exits 1 and still
-   runs, so a run nobody did is still caught (#1898); the selector skip
-   stands beside it, and the worktree is made for the unvouched extra runs
-   alone. A repo whose seam
-   section says its extra run is never skipped is honoured: that sentence is
-   gate text, and the controller runs it. Anything else gets
-   the rerun: a moved base, a head past
-   the worker's run, a report without the line, a PR that edits the
-   seam section. A seam section edited on `<default>` after the worker's run
-   reads `differs` for every PR in flight, so the worker merges `<default>`
-   in and reruns once, before "PR up" (§ Review step 3 already merges it);
-   a controller that finds a PR behind such an edit sends that to the worker
-   rather than rerunning itself, so the cost is one run and not two. A slice reads `origin/spec-<p>` for `origin/<default>`, and
-   the integration PR's `Seam run at:` is its spec run's
-   `implement/SKILL.md` § Review step 3 run. The final `git fetch origin` below compares against the sha this check
-   read: a base that moved since is a moved base. `drain` gets no "PR up"
-   report, so it reads the `Seam run at:` line from the PR body instead
-   (§ The PR) and applies the same three checks and comment (#1949); a body
-   without the line keeps the rerun.
+   2026-11-28) when the report vouches for it. Per extra run the diff
+   triggered, run
+   `python3 ~/.agents/skills/implement/selector_check.py extra-ran --head <headRefOid> --command "<its command>" --root . --rev origin/<default>`
+   with the "PR up" report on stdin. Exit 0 prints its counts and the run is
+   skipped; exit 1 names why and the run happens. A run the report does not
+   vouch for is rerun, so a run nobody did is still caught (#1898); a seam
+   section that says the run is never skipped is read by the same command
+   (`--root`, `--rev`), so that sentence is honoured without the controller
+   remembering it. The skip comment names each extra run skipped, after the
+   selector line: `; extra run skipped: <command> (<k> pass, 0 fail at
+   <headRefOid>)`. The selector skip stands beside an unvouched extra run, and
+   the worktree is made for the unvouched runs alone. `drain` runs no extra run
+   today, so the PR body line (§ The PR) is there for a controller that does.
+
+   **A slice under a slice scope runs no extra run here either** (§ Review,
+   the slice paragraph): a PR into `spec-<p>`, when the seam section names a
+   slice scope, owes its extra runs to the integration PR, not to this merge.
+
+   Anything else gets the rerun: a moved base, a head past the worker's run,
+   a report without the line, a PR that edits the seam section. A seam
+   section edited on `<default>` after the worker's run reads `differs` for
+   every PR in flight, so the controller sends the worker to merge `<default>`
+   in and rerun once before "PR up" (§ Review step 3 already merges it), and
+   does not rerun itself: the cost is one run, not two. A slice reads
+   `origin/spec-<p>` for `origin/<default>`, and the integration PR's `Seam
+   run at:` is its spec run's `implement/SKILL.md` § Review step 3 run. The
+   final `git fetch origin` below compares against the sha this check read:
+   a base that moved since is a moved base. `drain` gets no "PR up" report, so
+   it reads the `Seam run at:` line from the PR body instead (§ The PR) and
+   applies the same three checks and comment (#1949); a body without the
+   line keeps the rerun.
 
    **Selector evidence** (#1537, #1593). The `list` and `comment` lines
    record the suites the narrowed command selected as one comment on the PR,
