@@ -60,11 +60,17 @@ cmd=$(field '.tool_input.command // ""')
 # never arrives leaves the reviewer waiting on nothing. Checked before the
 # already-wrapped pass-through, since a job-run wrapper does not cure it. A deny
 # carries no `updatedInput`, so the one-producer rule above is untouched.
+# Only a run is denied: the script at the head of a command, after a separator,
+# or handed to bash/sh. A mention (`rg -n witness-check.sh docs`) is an ordinary job.
+wc_head='(^|[;&|(])[[:space:]]*[^[:space:]]*witness-check\.sh([[:space:]]|$)'
+wc_shell='(^|[[:space:];&|(])(bash|sh)([[:space:]]+-[[:alnum:]-]+)*[[:space:]]+[^[:space:]]*witness-check\.sh([[:space:]]|$)'
 case "$cmd" in
   *witness-check.sh*)
+    if [[ $cmd =~ $wc_head || $cmd =~ $wc_shell ]]; then
     jq -nc '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",
       permissionDecisionReason:"witness-check.sh must run in the foreground, never with run_in_background (#1921): a backgrounded run whose completion notice never arrives leaves the review waiting on nothing. Re-issue the call without run_in_background; the Bash tool timeout is the ceiling."}}'
-    exit 0 ;;
+    exit 0
+    fi ;;
 esac
 
 # Already under job-run: a record exists, so wrapping again would only risk
