@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(__file__))
 import audit
 
@@ -188,11 +190,8 @@ def test_normalize_raises_on_zero_matched_files_when_both_sides_nonempty():
     0%/0% and emit a page of fabricated `critical` findings."""
     radon_json = {"/abs/path/m.py": [{"type": "function", "name": "f", "lineno": 1, "complexity": 2, "closures": []}]}
     coverage_json = {"files": {"m.py": {"functions": {"f": {"start_line": 1, "summary": {"percent_covered": 50.0, "percent_branches_covered": 50.0}}}}}}
-    try:
+    with pytest.raises(ValueError):
         audit.normalize(radon_json, coverage_json)
-        raise AssertionError("expected ValueError on zero matched file keys")
-    except ValueError:
-        pass
 
 
 def test_normalize_raises_on_partial_basename_collision_between_unmatched_files():
@@ -213,11 +212,8 @@ def test_normalize_raises_on_partial_basename_collision_between_unmatched_files(
             "b.py": {"functions": {"g": {"start_line": 1, "summary": {"percent_covered": 100.0, "percent_branches_covered": 100.0}}}},
         }
     }
-    try:
+    with pytest.raises(ValueError):
         audit.normalize(radon_json, coverage_json)
-        raise AssertionError("expected ValueError on partial basename collision")
-    except ValueError:
-        pass
 
 
 

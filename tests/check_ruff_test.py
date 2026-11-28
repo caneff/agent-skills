@@ -10,11 +10,15 @@ never a bare non-zero exit (defect class 3)."""
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "common"))
+import fixture_identity
+
 GATE_FILES = (
     "tests/all.sh",
     "tests/ruff.test.sh",
@@ -34,7 +38,7 @@ def git(repo, *args):
 
 def commit(repo, message):
     git(repo, "add", "-A")
-    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", message)
+    git(repo, *fixture_identity.c_args(), "commit", "-qm", message)
 
 
 @pytest.fixture
