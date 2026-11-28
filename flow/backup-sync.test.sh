@@ -36,6 +36,7 @@ scratch_repo() { # scratch_repo <dir> -> writes a patched backup-sync.sh + fixtu
   sed 's#/mnt/c/Users/\*/AppData/Roaming/Code/User/settings.json#'"$dir"'/fake-vscode/settings.json#' \
     "$here/backup-sync.sh" > "$dir/backup-sync.sh"
   chmod +x "$dir/backup-sync.sh"
+  cp "$here/settings-hook-drops.sh" "$dir/settings-hook-drops.sh"
   git -C "$dir" init -q
   . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../tests/fixture-identity.sh"
   fixture_identity "$dir" "$tmp" || exit 2
@@ -94,6 +95,102 @@ if [ "$after_sha" = "$before_sha" ]; then
   echo "PASS --commit with no changes makes no commit"
 else
   echo "FAIL --commit made an empty commit when nothing changed"; fails=1
+fi
+
+# A commit that drops a hook entry keeps settings.json out (#2004): the other
+# manifest files still commit, the notice names the dropped command, and the
+# hook still exits 0.
+HOOKS2='{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash /x/worker-stop-alert.sh"}]}],"SessionStart":[{"hooks":[{"type":"command","command":"bash /x/other.sh"}]}]}}'
+HOOKS1='{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"bash /x/other.sh"}]}]}}'
+with_hooks() { # scratch repo whose committed settings.json has two hooks
+  scratch_repo "$1"
+  printf '%s\n' "$HOOKS2" > "$1/claude/settings.json"
+  git -C "$1" commit -q -am hooks
+}
+drop="$tmp/drop"; with_hooks "$drop"
+printf '%s\n' "$HOOKS1" > "$drop/claude/settings.json"
+printf '# quill changed\n' > "$drop/claude/output-styles/quill.md"
+before_sha=$(git -C "$drop" rev-parse HEAD)
+out=$(HOME="$tmp/drop-home" bash "$drop/backup-sync.sh" --commit 2>&1); rc=$?
+after_sha=$(git -C "$drop" rev-parse HEAD)
+committed=$(git -C "$drop" show --name-only --format= HEAD)
+if [ "$rc" -eq 0 ] && [ "$after_sha" != "$before_sha" ] \
+   && printf '%s' "$committed" | grep -q 'quill.md' \
+   && ! printf '%s' "$committed" | grep -q 'claude/settings.json' \
+   && [ -n "$(git -C "$drop" status --porcelain -- claude/settings.json)" ] \
+   && printf '%s' "$out" | grep -qF 'bash /x/worker-stop-alert.sh'; then
+  echo "PASS --commit leaves a hook-dropping settings.json uncommitted, commits the rest, names the command"
+else
+  echo "FAIL hook drop not refused as expected (rc=$rc): committed=[$committed] out=[$out]"; fails=1
+fi
+
+perm="$tmp/perm"; with_hooks "$perm"
+printf '%s\n' "${HOOKS2%\}}"',"permissions":{"allow":["Bash(ls)"]}}' > "$perm/claude/settings.json"
+before_sha=$(git -C "$perm" rev-parse HEAD)
+HOME="$tmp/perm-home" bash "$perm/backup-sync.sh" --commit >/dev/null 2>&1; rc=$?
+if [ "$rc" -eq 0 ] && [ "$(git -C "$perm" rev-parse HEAD)" != "$before_sha" ] \
+   && git -C "$perm" show --name-only --format= HEAD | grep -q 'claude/settings.json'; then
+  echo "PASS --commit still commits a permissions-only settings.json change"
+else
+  echo "FAIL permissions-only change was not committed (rc=$rc)"; fails=1
+fi
+
+# Two documents in one file: jq reads their union, a parser reads an error.
+multi="$tmp/multi"; with_hooks "$multi"
+printf '{"permissions":{}}\n%s\n' "$HOOKS2" > "$multi/claude/settings.json"
+before_sha=$(git -C "$multi" rev-parse HEAD)
+out=$(HOME="$tmp/multi-home" bash "$multi/backup-sync.sh" --commit 2>&1); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(git -C "$multi" rev-parse HEAD)" = "$before_sha" ] \
+   && printf '%s' "$out" | grep -qi 'unreadable'; then
+  echo "PASS --commit refuses a settings.json holding several JSON documents"
+else
+  echo "FAIL multi-document settings.json was committed or unreported (rc=$rc): $out"; fails=1
+fi
+
+for bad in live head; do
+  b="$tmp/bad-$bad"; with_hooks "$b"
+  printf '{not json\n' > "$b/claude/settings.json"
+  if [ "$bad" = head ]; then
+    git -C "$b" commit -q -am broken
+    printf '%s\n' "$HOOKS1" > "$b/claude/settings.json"
+  fi
+  before_sha=$(git -C "$b" rev-parse HEAD)
+  out=$(HOME="$tmp/bad-home" bash "$b/backup-sync.sh" --commit 2>&1); rc=$?
+  if [ "$rc" -eq 0 ] && [ "$(git -C "$b" rev-parse HEAD)" = "$before_sha" ] \
+     && [ -n "$(git -C "$b" status --porcelain -- claude/settings.json)" ] \
+     && printf '%s' "$out" | grep -qi 'unreadable'; then
+    echo "PASS --commit refuses settings.json when the $bad side is not JSON"
+  else
+    echo "FAIL unreadable $bad side was committed or unreported (rc=$rc): $out"; fails=1
+  fi
+done
+
+# install-check reads the same drop live each session start, so the notice
+# repeats until the drop is restored or committed by hand.
+ic="$tmp/ic"; with_hooks "$ic"
+printf '%s\n' "$HOOKS1" > "$ic/claude/settings.json"
+out=$(bash "$here/settings-hook-drops.sh" "$ic" 2>&1); rc=$?
+if [ "$rc" -eq 1 ] && printf '%s' "$out" | grep -qF 'bash /x/worker-stop-alert.sh'; then
+  echo "PASS settings-hook-drops.sh reports the dropped command (exit 1)"
+else
+  echo "FAIL settings-hook-drops.sh rc=$rc out=[$out]"; fails=1
+fi
+# git that fails on HEAD's tree is not "nothing dropped": a shim git whose
+# ls-tree fails, everything else real.
+shim="$tmp/shim"; mkdir -p "$shim"; real_git=$(command -v git)
+printf '#!/bin/sh\nfor a in "$@"; do [ "$a" = ls-tree ] && exit 128; done\nexec %s "$@"\n' "$real_git" > "$shim/git"
+chmod +x "$shim/git"
+out=$(PATH="$shim:$PATH" bash "$here/settings-hook-drops.sh" "$ic" 2>&1); rc=$?
+if [ "$rc" -eq 2 ] && printf '%s' "$out" | grep -q 'unreadable'; then
+  echo "PASS settings-hook-drops.sh exits 2 when git cannot read HEAD"
+else
+  echo "FAIL settings-hook-drops.sh with a failing git: rc=$rc out=[$out]"; fails=1
+fi
+git -C "$ic" checkout -q -- claude/settings.json
+if bash "$here/settings-hook-drops.sh" "$ic" >/dev/null 2>&1; then
+  echo "PASS settings-hook-drops.sh is silent once the drop is restored"
+else
+  echo "FAIL settings-hook-drops.sh still reports after restore"; fails=1
 fi
 
 [ "$fails" = 0 ] && echo "ALL PASS" || { echo "FAILURES"; exit 1; }

@@ -55,6 +55,14 @@ bash_env=$(jq -r '.env.BASH_ENV // empty' "$settings") ||
 [ "$bash_env" = "$want_bash_env" ] ||
   problem "$settings has env.BASH_ENV [$bash_env], not $want_bash_env, so a Claude Code Bash call can start on a dead WSL_INTEROP"
 
+# A hook the working settings.json lost since HEAD (#2004); see
+# settings-hook-drops.sh for why this check carries the notice.
+drops=$(bash "$(dirname "${BASH_SOURCE[0]}")/settings-hook-drops.sh" "$flow" 2>&1); rc=$?
+if [ "$rc" != 0 ]; then
+  hint=""; [ "$rc" = 1 ] && hint=" (restore it, or commit the change by hand)"
+  while IFS= read -r line; do problem "$settings: $line$hint"; done <<< "$drops"
+fi
+
 # A misplaced autoMode block or a list missing "$defaults" is silent damage.
 lint_out=$(bash "$(dirname "${BASH_SOURCE[0]}")/settings-lint.sh" "$settings") || {
   while IFS= read -r line; do problem "${line#PROBLEM: }"; done <<< "$lint_out"
