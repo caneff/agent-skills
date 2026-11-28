@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(__file__))
 import audit
@@ -11,7 +12,7 @@ def _tree(root, files):
     for rel in files:
         path = os.path.join(root, rel)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        open(path, "w").write("x = 1\n")
+        Path(path).write_text("x = 1\n")
 
 
 def test_plan_returns_candidates_no_tests_total_and_siblings(tmp_path):

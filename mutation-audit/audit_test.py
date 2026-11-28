@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(__file__))
 from audit import (
@@ -373,7 +374,7 @@ def test_run_js_target_through_stryker():
         code, out, err = _run_cli(["--run", "sample.mjs"], [d], cwd)
         assert code == 0, (code, out, err)
         assert len(out.splitlines()) == 6, out
-        argv = json.load(open(os.path.join(d, "argv.json")))
+        argv = json.loads(Path(os.path.join(d, "argv.json")).read_text())
         assert os.path.realpath(argv[0]) == os.path.realpath(cwd), argv
         args = argv[1:]
         assert args[:5] == ["-y", "-p", "@stryker-mutator/core@10.0.0", "-p", "@stryker-mutator/tap-runner@10.0.0"], args
@@ -418,7 +419,7 @@ def test_run_js_target_through_stryker():
                                   extra_env={"MUTATION_AUDIT_TIMEOUT": "2"})
         assert time.monotonic() - started < 10, "the timed-out run waited on its child"
         assert code == 3 and out == "" and "timed out" in err, (code, out, err)
-        child = int(open(os.path.join(d, "child.pid")).read())
+        child = int(Path(os.path.join(d, "child.pid")).read_text())
         for _ in range(50):
             try:
                 os.kill(child, 0)

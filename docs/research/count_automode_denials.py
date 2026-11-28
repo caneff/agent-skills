@@ -283,7 +283,7 @@ def soft_deny_names(settings: Path) -> set[str]:
     """The rule names in autoMode.soft_deny. Refuses a missing or empty list
     and any rule (other than `$defaults`) without the ` [named` marker the
     name is read before: that rule would otherwise be labelled built-in."""
-    rules = json.load(open(settings)).get("autoMode", {}).get("soft_deny")
+    rules = json.loads(Path(settings).read_text()).get("autoMode", {}).get("soft_deny")
     if not isinstance(rules, list) or not rules:
         raise ValueError(f"{settings}: autoMode.soft_deny is missing or empty")
     names = set()

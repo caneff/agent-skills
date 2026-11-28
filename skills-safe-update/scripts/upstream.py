@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+from pathlib import Path
 
 
 def _default_gh_runner(*args):
@@ -56,7 +57,7 @@ def load_items(lock_path, extras_path):
     """
     items = []
     if lock_path and os.path.exists(lock_path):
-        lock = json.load(open(lock_path)).get("skills", {})
+        lock = json.loads(Path(lock_path).read_text()).get("skills", {})
         for name, e in lock.items():
             m = re.search(r"github\.com[:/]+([^/]+)/([^/.]+)", e.get("sourceUrl", ""))
             skill_dir = re.sub(r"/SKILL\.md$", "", e.get("skillPath", ""))
@@ -66,7 +67,7 @@ def load_items(lock_path, extras_path):
                 "dir": skill_dir, "hash": e.get("skillFolderHash", ""), "tag": "",
             })
     if extras_path and os.path.exists(extras_path):
-        extras = json.load(open(extras_path))
+        extras = json.loads(Path(extras_path).read_text())
         for name, e in extras.items():
             owner, repo = e["repo"].split("/", 1)
             items.append({
@@ -173,7 +174,7 @@ def sync_extras(extras_path):
     """Sync every hand-installed skill in .extra-skills.json from its github
     upstream; rewrites the manifest's treeSha for whatever it updates.
     Returns the report lines (mirrors the old inline script's prints)."""
-    manifest = json.load(open(extras_path))
+    manifest = json.loads(Path(extras_path).read_text())
     cache = {}
     out = []
     for name, e in manifest.items():

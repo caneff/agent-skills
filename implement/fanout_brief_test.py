@@ -7,6 +7,7 @@ Recurring defect classes, class 3).
 import os
 import re
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -81,7 +82,7 @@ def test_a_second_render_for_the_same_ticket_and_worker_does_not_overwrite_the_f
     _, p1 = brief_at(first)
     t2, p2 = brief_at(second)
     assert p1 != p2, (p1, p2)
-    assert "z.py" not in open(p1).read() and "z.py" in t2
+    assert "z.py" not in Path(p1).read_text() and "z.py" in t2
 
 
 def refused(wt, *assigns, **kw):

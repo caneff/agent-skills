@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -602,11 +603,11 @@ def test_show_prints_the_run_without_touching_it(cache, cli):
     cli("start", "--repo", REPO, "run-1", "--slots", "2", "--controller", "ctl")
     cli("clump", "run-1", "--tickets", "901", "--workspace", "/w/a",
         "--agent", "agent-a")
-    before = open(os.path.join(cache, "run-1.json")).read()
+    before = Path(os.path.join(cache, "run-1.json")).read_text()
     got = cli("show", "run-1")
     assert got.returncode == 0, got.stderr
     assert "run run-1" in got.stdout and "agent-a" in got.stdout, got.stdout
-    assert open(os.path.join(cache, "run-1.json")).read() == before
+    assert Path(os.path.join(cache, "run-1.json")).read_text() == before
 
 
 def test_a_refusal_is_one_stderr_line_and_a_nonzero_exit(cli):
@@ -1078,12 +1079,12 @@ def test_run_file_md_usage_block_mirrors_the_runfile_docstring():
                 if ln.lstrip().startswith("python3 implement-spec/runfile.py ")]
     doc = os.path.join(os.path.dirname(RUNFILE), "references", "run-file.md")
     # The first fenced block only: later blocks are worked examples.
-    block = open(doc).read().split("```")[1]
+    block = Path(doc).read_text().split("```")[1]
     assert sorted(usage(block)) == sorted(usage(runfile.__doc__)), (
         usage(block), usage(runfile.__doc__))
     listed = {ln.split()[2] for ln in usage(runfile.__doc__)}
     defined = set(re.findall(r'subs\.add_parser\(\s*"([a-z0-9-]+)"',
-                             open(RUNFILE).read()))
+                             Path(RUNFILE).read_text()))
     assert listed == defined, (listed, defined)
 
 

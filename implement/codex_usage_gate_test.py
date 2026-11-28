@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -232,7 +233,7 @@ def test_percent_names_the_cause_on_stderr_and_keeps_stdout(newdir):
     # A copy of the gate with no helper beside it: the helper load raises FileNotFoundError.
     (d / "implement").mkdir()
     gate = d / "implement" / "codex-usage-gate.py"
-    gate.write_text(open(GATE).read())
+    gate.write_text(Path(GATE).read_text())
     env = {"CODEX_HOME": str(d), "HOME": str(d), "PATH": "/nonexistent"}
     p = subprocess.run([sys.executable, str(gate), "--percent"], env=env, capture_output=True, text=True)
     assert (p.returncode, p.stdout) == (30, "unknown\n"), (p.returncode, p.stdout, p.stderr)
