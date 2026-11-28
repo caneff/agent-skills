@@ -194,3 +194,37 @@ def test_a_full_run_ignores_an_inherited_base(repo, old_violation):
     code, out = seam(repo, env={"TESTS_CHANGED_BASE": old_violation})
     assert code != 0, out
     assert "old.py:1:7: F821 Undefined name `old_name`" in out, out
+
+
+def test_a_planted_formatting_fault_fails_the_seam_with_ruffs_message(repo):
+    (repo / "ugly.py").write_text("x   =   1\n")
+    commit(repo, "plant")
+    code, out = seam(repo)
+    assert code != 0, out
+    assert "FAIL tests/ruff.test.sh" in out, out
+    assert "unformatted: File would be reformatted" in out, out
+    assert "--> ugly.py:1:3" in out, out
+
+    (repo / "ugly.py").write_text("x = 1\n")
+    commit(repo, "fix")
+    code, out = seam(repo)
+    assert code == 0, out
+    assert "PASS tests/ruff.test.sh" in out, out
+
+
+def test_a_narrowed_run_checks_the_format_of_the_changed_files_only(repo):
+    (repo / "old_ugly.py").write_text("x   =   1\n")
+    commit(repo, "a formatting fault already on the base")
+    base = rev(repo)
+    (repo / "new.py").write_text("y = 2\n")
+    commit(repo, "a clean change")
+    code, out = seam(repo, "--changed", base)
+    assert code == 0, out
+
+    (repo / "new.py").write_text("y   =   2\n")
+    commit(repo, "a formatting fault in the change")
+    code, out = seam(repo, "--changed", base)
+    assert code != 0, out
+    assert "unformatted: File would be reformatted" in out, out
+    assert "--> new.py:1:3" in out, out
+    assert "old_ugly.py" not in out, out

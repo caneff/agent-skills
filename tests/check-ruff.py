@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The lint gate (#2067): `ruff check` under the repo's `ruff.toml`, over the
-Python files git tracks, minus the audits' excluded directories
+"""The lint and format gate (#2067, #2070): `ruff check` and `ruff format
+--check` under the repo's `ruff.toml`, over the Python files git tracks, minus the audits' excluded directories
 (`auditlib.tracked_source`) and whatever `ruff.toml` excludes.
 
     check-ruff.py [--changed <base>]
@@ -15,7 +15,7 @@ change to what decides the verdict for every file (the ruff config, the
 pinned version, this checker, the excluded set) lints the whole repo
 instead. A diff with no Python file in it passes, and says so.
 
-Exit 0 when ruff ran and found nothing, 1 otherwise: a violation, a ruff or
+Exit 0 when ruff ran both and found nothing, 1 otherwise: a violation, a ruff or
 uv that could not run, a diff git could not produce. A check that did not
 run is never a pass (defect class 1)."""
 
@@ -102,30 +102,36 @@ def main():
         sys.exit("check-ruff: git tracks no Python file here, so ruff checked nothing")
 
     ruff = pinned_ruff(os.environ.get("CHECK_RUFF_PROJECT") or str(HERE.parent))
-    r = subprocess.run(
-        [
-            ruff,
-            "check",
-            "--config",
-            "ruff.toml",
-            "--force-exclude",
-            "--no-cache",
-            "--output-format",
-            "concise",
-            "--",
-            *files,
-        ],
-        capture_output=True,
-        text=True,
-    )
-    out = (r.stdout + r.stderr).rstrip()
-    if r.returncode == 0:
-        print(f"check-ruff: {len(files)} files: {out}")
-        return 0
-    if r.returncode == 1:
-        print(out)
-        return 1
-    sys.exit(f"check-ruff: ruff did not run (exit {r.returncode}):\n{out}")
+    verdict = 0
+    for label, argv in (
+        ("check", ["check", "--output-format", "concise"]),
+        ("format", ["format", "--check"]),
+    ):
+        r = subprocess.run(
+            [
+                ruff,
+                *argv,
+                "--config",
+                "ruff.toml",
+                "--force-exclude",
+                "--no-cache",
+                "--",
+                *files,
+            ],
+            capture_output=True,
+            text=True,
+        )
+        out = (r.stdout + r.stderr).rstrip()
+        if r.returncode == 0:
+            print(f"check-ruff: {label}: {len(files)} files: {out}")
+        elif r.returncode == 1:
+            print(out)
+            verdict = 1
+        else:
+            sys.exit(
+                f"check-ruff: ruff {label} did not run (exit {r.returncode}):\n{out}"
+            )
+    return verdict
 
 
 if __name__ == "__main__":
