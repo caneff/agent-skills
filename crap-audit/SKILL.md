@@ -306,8 +306,8 @@ Istanbul's `coverage-final.json` (`fnMap` for function ranges,
 coverage — Istanbul does not provide this join itself) — worked in full,
 including the exact Vitest/Jest commands and known gaps (arrow-function
 `fnMap` attribution, TS source-map coordinate space, `v8`/`istanbul`
-provider non-equivalence), in `docs/research/crap-ts-tooling.md`
-(`research/crap-ts-tooling` branch, commit `2bb412b`).
+provider non-equivalence), in the note at `git show 2bb412b:docs/research/crap-ts-tooling.md`
+(`research/crap-ts-tooling` branch).
 
 ## Verify against the fixtures
 

@@ -35,19 +35,19 @@ project/
 - **Purpose**: Test individual functions/classes in isolation
 - **Speed**: Fast (<1ms per test)
 - **Dependencies**: None (mocked)
-- **Location**: `tests/unit/`
+- **Location**: `<repo>/tests/unit/`
 
 ### Integration Tests
 - **Purpose**: Test component interactions
 - **Speed**: Medium (10-100ms per test)
 - **Dependencies**: Real databases, APIs (local)
-- **Location**: `tests/integration/`
+- **Location**: `<repo>/tests/integration/`
 
 ### End-to-End Tests
 - **Purpose**: Test complete user workflows
 - **Speed**: Slow (100ms-1s+ per test)
 - **Dependencies**: Full system stack
-- **Location**: `tests/e2e/`
+- **Location**: `<repo>/tests/e2e/`
 
 ## conftest.py for Shared Fixtures
 
