@@ -5,6 +5,8 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "implement-spec"))
+import frontier  # noqa: E402
 import tracker  # noqa: E402
 
 
@@ -461,9 +463,6 @@ def test_memory_upsert_comment_replaces_its_note_in_place_and_posts_the_first():
 # --- every filed ticket ends with a `## Blocked by` section (#2037, `/file-ticket`'s contract) ---
 
 NONE_SECTION = "## Blocked by\n\n- None \u2014 can start immediately.\n"
-FRONTIER_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "implement-spec")
-sys.path.insert(0, FRONTIER_DIR)
-import frontier  # noqa: E402
 
 
 def read_by_frontier(body):
@@ -474,7 +473,7 @@ def read_by_frontier(body):
     return frontier.section_blockers(section)
 
 
-def filed_bodies(tmp_path, monkeypatch, blockers=(), body="what it is\n", by_file=False):
+def filed_bodies(tmp_path, blockers=(), body="what it is\n", by_file=False):
     """Every call gh would see when `body` is filed through a `GhTracker` of `o/r`."""
     calls, run = recording({"issue": "https://github.com/o/r/issues/9\n"})
     t = tracker.GhTracker("o/r", run=run)
@@ -488,8 +487,8 @@ def filed_bodies(tmp_path, monkeypatch, blockers=(), body="what it is\n", by_fil
 
 
 @pytest.mark.parametrize("by_file", [False, True], ids=["create_issue", "create_issue_from_file"])
-def test_a_filed_body_with_no_blockers_ends_with_none_and_reads_as_resolved(tmp_path, monkeypatch, by_file):
-    calls = filed_bodies(tmp_path, monkeypatch, by_file=by_file)
+def test_a_filed_body_with_no_blockers_ends_with_none_and_reads_as_resolved(tmp_path, by_file):
+    calls = filed_bodies(tmp_path, by_file=by_file)
     created = next(c for c in calls if c[:2] == ["issue", "create"])
     body = created[created.index("--body") + 1]
     assert body == "what it is\n\n" + NONE_SECTION, body
@@ -498,8 +497,8 @@ def test_a_filed_body_with_no_blockers_ends_with_none_and_reads_as_resolved(tmp_
 
 
 @pytest.mark.parametrize("by_file", [False, True], ids=["create_issue", "create_issue_from_file"])
-def test_filed_blockers_are_listed_and_get_a_native_edge_each(tmp_path, monkeypatch, by_file):
-    calls = filed_bodies(tmp_path, monkeypatch, blockers=[7, "o/other#3"], by_file=by_file)
+def test_filed_blockers_are_listed_and_get_a_native_edge_each(tmp_path, by_file):
+    calls = filed_bodies(tmp_path, blockers=[7, "o/other#3"], by_file=by_file)
     created = next(c for c in calls if c[:2] == ["issue", "create"])
     body = created[created.index("--body") + 1]
     assert body.endswith("## Blocked by\n\n- #7\n- o/other#3\n"), body
@@ -511,21 +510,21 @@ def test_filed_blockers_are_listed_and_get_a_native_edge_each(tmp_path, monkeypa
     assert calls.index(edges[0]) > calls.index(created), calls
 
 
-def test_a_body_that_declares_blockers_is_not_given_a_second_section(tmp_path, monkeypatch):
+def test_a_body_that_declares_blockers_is_not_given_a_second_section(tmp_path):
     declared = "intro\n\n## Blocked by\n\n- #4\n"
-    calls = filed_bodies(tmp_path, monkeypatch, body=declared)
+    calls = filed_bodies(tmp_path, body=declared)
     created = next(c for c in calls if c[:2] == ["issue", "create"])
     assert created[created.index("--body") + 1] == declared
 
 
-def test_a_body_that_quotes_a_fenced_section_still_gets_its_own(tmp_path, monkeypatch):
+def test_a_body_that_quotes_a_fenced_section_still_gets_its_own(tmp_path):
     quoted = "see:\n\n```\n## Blocked by\n\n- #4\n```\n"
-    calls = filed_bodies(tmp_path, monkeypatch, body=quoted)
+    calls = filed_bodies(tmp_path, body=quoted)
     created = next(c for c in calls if c[:2] == ["issue", "create"])
     assert read_by_frontier(created[created.index("--body") + 1]) == ([], None)
 
 
-def test_a_failed_edge_is_reported_with_the_url_and_the_ticket_stays(monkeypatch):
+def test_a_failed_edge_is_reported_with_the_url_and_the_ticket_stays():
     calls = []
 
     def run(args, **kw):
@@ -539,6 +538,7 @@ def test_a_failed_edge_is_reported_with_the_url_and_the_ticket_stays(monkeypatch
     assert caught.value.url == "https://github.com/o/r/issues/9"
     assert caught.value.failed == {"#7": "gh: HTTP 422", "#8": "gh: HTTP 422"}, caught.value.failed
     assert sum("--add-blocked-by" in c for c in calls) == 2, calls
+    assert not isinstance(caught.value, tracker.TrackerError)  # a caller's "not filed" handler must not eat it
 
 
 def test_memory_tracker_files_the_same_section_and_records_its_edges():
@@ -549,3 +549,43 @@ def test_memory_tracker_files_the_same_section_and_records_its_edges():
     assert read_by_frontier(bodies[1]) == ([], None)
     assert read_by_frontier(bodies[2]) == ([1], None)
     assert t.edges == [(2, "#1")], t.edges
+
+
+def test_a_failed_memory_edge_is_reported_with_the_url():
+    t = tracker.MemoryTracker([], repo="o/r", broken={"add_blocked_by:#1": "HTTP 422"})
+    t.create_issue("a", "x\n", [])
+    with pytest.raises(tracker.BlockedByEdgeError) as caught:
+        t.create_issue("b", "x\n", [], blockers=[1])
+    assert caught.value.url.endswith("/issues/2") and caught.value.failed == {"#1": "HTTP 422"}
+    assert t.edges == []
+
+
+@pytest.mark.parametrize("blockers", [[True], ["nope"], ["o/r"], "12", [None]],
+                         ids=["bool", "word", "no-number", "bare-string", "none"])
+def test_a_malformed_blocker_is_refused_before_anything_is_filed(blockers):
+    calls, run = recording({"issue": "https://github.com/o/r/issues/9\n"})
+    with pytest.raises(tracker.TrackerError, match="blocker"):
+        tracker.GhTracker("o/r", run=run).create_issue("t", "b", [], blockers=blockers)
+    assert calls == []
+
+
+def test_a_blocker_in_this_repo_is_written_bare_however_the_caller_spelled_it():
+    calls, run = recording({"issue": "https://github.com/o/r/issues/9\n"})
+    tracker.GhTracker("o/r", run=run).create_issue("t", "b", [], blockers=["o/r#3"])
+    body = calls[0][0][calls[0][0].index("--body") + 1]
+    assert read_by_frontier(body)[0] == [3] and body.endswith("- #3\n"), body
+    assert calls[1][0][-1] == "3", calls
+
+
+def test_a_body_that_declares_a_section_and_is_passed_blockers_is_refused():
+    calls, run = recording({"issue": "https://github.com/o/r/issues/9\n"})
+    with pytest.raises(tracker.TrackerError, match="already declares"):
+        tracker.GhTracker("o/r", run=run).create_issue("t", "x\n\n## Blocked by\n\n- #4\n", [], blockers=[7])
+    assert calls == []
+
+
+def test_a_section_the_frontier_reader_cannot_read_is_refused_not_filed():
+    calls, run = recording({"issue": "https://github.com/o/r/issues/9\n"})
+    with pytest.raises(tracker.TrackerError, match="not readable"):
+        tracker.GhTracker("o/r", run=run).create_issue("t", "```\nnever closed\n", [], blockers=[7])
+    assert calls == []

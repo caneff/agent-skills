@@ -17,11 +17,7 @@ and nothing is **unblocked**, as if the section said `None` (Chris's ruling
 unreadable, naming a ticket whose state cannot be read) stays **unresolved**.
 Reads only.
 
-Silence was once unresolved (#906: eight of twenty-one tickets in one spec
-run had no section). That risk stays covered elsewhere: spec slices go to the
-`slice` bucket whatever they declare, native dependencies are read before the
-body, and `/to-tickets` and `/file-ticket` always write the section. The
-grammar this parses, and what each answer means, are specified in
+Why silence is safe to read as None, and the grammar this parses, are in
 `references/frontier.md`.
 """
 import functools

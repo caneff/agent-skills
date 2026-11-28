@@ -15,8 +15,9 @@
 # FAKE_GH_ISSUE_LIST_EXIT=<n>       issue list exits n, printing nothing
 # FAKE_GH_ISSUE_URL=<url>           issue create prints it
 # FAKE_GH_BODIES=<file>             issue create / issue comment append
-#                                   "=== <argv> ===" then the --body-file (or --body)'s
-#                                   text, so a test reads bodies in call order
+#                                   "=== <argv> ===" then the body text (from
+#                                   --body-file or --body), so a test reads
+#                                   bodies in call order
 # FAKE_GH_COMMENT_EXIT=<n>          issue comment exits n, posting nothing
 # FAKE_GH_EXIT=<n>                  every call exits n, printing nothing
 # FAKE_GH_STDERR=<text>             with FAKE_GH_EXIT, the text goes to stderr
@@ -61,7 +62,7 @@ case "$1 ${2:-}" in
       args=("$@"); body=""; text=""; head=()
       for i in "${!args[@]}"; do
         [ "${args[$i]}" != "--body-file" ] || body="${args[$((i+1))]}"
-        if [ "${args[$i]}" = "--body" ]; then text="${args[$((i+1))]}"; head+=("--body" "<text>"); i=$((i+1))
+        if [ "${args[$i]}" = "--body" ]; then text="${args[$((i+1))]}"; head+=("--body" "<text>")
         elif [ "$i" = 0 ] || [ "${args[$((i-1))]}" != "--body" ]; then head+=("${args[$i]}"); fi
       done
       { printf '=== %s ===\n' "${head[*]}"; if [ -n "$body" ]; then cat "$body"; else printf '%s' "$text"; fi; printf '\n'; } >>"$FAKE_GH_BODIES"

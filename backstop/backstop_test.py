@@ -733,7 +733,7 @@ def test_a_filed_ticket_carries_the_bug_and_ready_labels_and_its_url_comes_back(
     assert t.issue(1)["body"].startswith("the body\n") and "a/a_test.py" in t.issue(1)["title"]
 
 
-def test_a_filed_red_seam_ticket_reads_as_unblocked_and_keeps_its_marker_before_the_section():
+def test_a_filed_red_seam_ticket_reads_as_unblocked_and_keeps_its_marker_before_the_section(monkeypatch):
     t = tracker.MemoryTracker()
     backstop, ctx = _ctx(t)
     since = backstop.Since(["abc feature (#7)"], [], "")
@@ -744,8 +744,8 @@ def test_a_filed_red_seam_ticket_reads_as_unblocked_and_keeps_its_marker_before_
     assert filed.rstrip().endswith("## Blocked by\n\n- None \u2014 can start immediately."), filed
     assert filed.index("<!-- backstop suites:") < filed.index("## Blocked by"), filed
     assert backstop.open_backstop_tickets(ctx) == {"a/a_test.py": 1}
-    os.environ["FRONTIER_SETTLE_SECONDS"] = "0"
-    sys.path.insert(0, os.path.join(HERE, os.pardir, "implement-spec"))
+    monkeypatch.setenv("FRONTIER_SETTLE_SECONDS", "0")
+    monkeypatch.syspath_prepend(os.path.join(HERE, os.pardir, "implement-spec"))
     import frontier
     got = frontier.frontier("owner/repo", "ready-for-agent", tracker=t)
     assert [e["number"] for e in got["unblocked"]] == [1], got

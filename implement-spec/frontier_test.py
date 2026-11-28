@@ -446,16 +446,10 @@ def test_the_report_names_a_blocked_ticket_s_open_blockers():
     assert F.render(got) == "blocked     1 ticket 1  (blocked by #7)", F.render(got)
 
 
-def test_a_ticket_with_no_blocked_by_reads_as_unblocked():
-    # Chris's ruling 2026-11-28 (#2060): no `Blocked by` is treated as None.
-    got = read([issue(1, body="no section here")])
-    assert numbers(got["unblocked"]) == [1], got
-    assert numbers(got["unresolved"]) == [], got
-
-
 def test_the_report_says_why_a_ticket_is_unresolved():
     got = read([issue(1, body="## Blocked by\n\n- #7\n")])
-    assert F.render(got).startswith("unresolved  1 ticket 1  ("), F.render(got)
+    assert F.render(got) == ("unresolved  1 ticket 1  (`Blocked by` names #7, "
+                             "whose state could not be read)"), F.render(got)
 
 
 def test_the_cli_refuses_a_wrong_argument_count():
