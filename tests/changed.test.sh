@@ -261,8 +261,11 @@ check "a failing suite stops the suites after it from starting" "$([ "$rc" = 1 ]
 # by landing in the same second: a case that read one fixture's `base` in the
 # next one passed on a fast box and failed across a second boundary (#2033).
 tick=1700000000
-two_failing() { # [narrowed]: a and b both fail, t passes; sets $out and $rc. `narrowed` runs `--changed` on this fixture's own base
-  tick=$((tick + 100)); export GIT_AUTHOR_DATE="@$tick +0000" GIT_COMMITTER_DATE="@$tick +0000"
+# `two_failing [narrowed]`: a and b both fail, t passes; sets $out and $rc.
+# `narrowed` runs `--changed` on this fixture's own base.
+two_failing() {
+  tick=$((tick + 100))
+  local -x GIT_AUTHOR_DATE="@$tick +0000" GIT_COMMITTER_DATE="@$tick +0000"
   fresh
   printf '#!/usr/bin/env bash\necho a-output; exit 1\n' >"$shadow/repo/a/a.test.sh"
   printf '#!/usr/bin/env bash\necho b-output; exit 1\n' >"$shadow/repo/b/b.test.sh"
@@ -271,7 +274,6 @@ two_failing() { # [narrowed]: a and b both fail, t passes; sets $out and $rc. `n
   change a/x.txt; change b/y.txt
   local narrow=(); [ "${1:-}" = narrowed ] && narrow=(--changed "$base")
   out=$(cd "$shadow/repo" && TESTS_JOBS=1 bash tests/all.sh "${narrow[@]}" 2>&1); rc=$?
-  unset GIT_AUTHOR_DATE GIT_COMMITTER_DATE
 }
 two_failing
 check "the full seam with two failing suites stops after the first" "$([ "$rc" = 1 ] && has 'FAIL a/a.test.sh' && ! has 'FAIL b/b.test.sh' && ! grep -q b-output <<<"$out"; echo $?)"
