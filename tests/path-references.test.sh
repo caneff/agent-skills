@@ -50,7 +50,7 @@ invalid dead-link 'x.md:1: dead link (docs/gone.md)' x.md 'See [it](docs/gone.md
 invalid dead-link-relative-to-source 'docs/a.md:1: dead link (docs/real.md)' docs/a.md '[it](docs/real.md)'
 
 # One per exclusion: each line names a path that would fail if it were read.
-valid ex-home x.md 'See `~/docs/gone.md` and `/docs/gone.md`.'
+valid ex-home docs/a.md 'See `~/docs/gone.md` and `/docs/gone.md`.'
 valid ex-other-repo x.md 'See `other-repo/docs/gone.md` and `origin/main`.'
 valid ex-glob x.md 'See `docs/*.md`, `docs/gone-?.md`, `docs/{a,b}.md`.'
 valid ex-placeholder x.md 'See `docs/<name>.md` and `<repo>/docs/gone.md`.'
