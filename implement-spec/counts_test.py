@@ -9,9 +9,9 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import runfile  # noqa: E402
-from run_fixtures import SHA_A, SHA_B, commit_in, drop_repo_field, linked_worktree  # noqa: E402
-import counts as counts_mod  # noqa: E402
+import counts as counts_mod
+import runfile
+from run_fixtures import SHA_A, SHA_B, commit_in, drop_repo_field, linked_worktree
 
 # A real git checkout to record as a run's target when the case is not about it.
 REPO = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))

@@ -19,8 +19,8 @@ import email.parser
 import email.policy
 import hashlib
 import json
-import pwd
 import os
+import pwd
 import re
 import shutil
 import subprocess
@@ -531,7 +531,8 @@ def _cdp_handler(cdp):
                     self.wfile.write(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
                                      b"Connection: Upgrade\r\nSec-WebSocket-Accept: " + accept + b"\r\n\r\n")
                     self.wfile.flush()
-                return self._hold()
+                self._hold()
+                return
             self.send_response(200)  # /json/close/<id>
             self.send_header("Content-Length", "0")
             self.end_headers()

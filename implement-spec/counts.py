@@ -21,8 +21,13 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "multi-axis-code-review"))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
-import runfile  # noqa: E402
-from review_cache import CacheDirError, dispositions_path, repo_for_checkout, reviews_root  # noqa: E402
+import runfile
+from review_cache import (
+    CacheDirError,
+    dispositions_path,
+    repo_for_checkout,
+    reviews_root,
+)
 
 
 def default_reviews_dir(checkout):
@@ -62,10 +67,8 @@ def counts(run, reviews_dir, spec=None):
     `dispositions-<spec>.jsonl`: slices have none, and a slice's sidecar is
     never read. The spec's own, missing, is refused the same way."""
     fixed = moved = carried = 0
-    missing, closed = [], []
-    for entry in run["clumps"]:
-        if entry.get("closed"):
-            closed.append((entry["tickets"][0], entry["closed"]))
+    missing = []
+    closed = [(entry["tickets"][0], entry["closed"]) for entry in run["clumps"] if entry.get("closed")]
     sidecars = [spec] if spec is not None else [
         entry["tickets"][0] for entry in run["clumps"] if entry["landed"]]
     for lowest in sidecars:

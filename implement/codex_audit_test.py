@@ -10,7 +10,6 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from codex_audit_fixtures import AuditEnv, skip_row
 
 HERE = Path(__file__).resolve().parent

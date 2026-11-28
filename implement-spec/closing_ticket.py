@@ -29,8 +29,8 @@ import sys
 # of its own to drop it. The import is the same coupling this skill already
 # has — the readers it imports live beside it in `implement-spec`.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from frontier import HEADING, key_line, unfenced, visible  # noqa: E402
-from loop import LoopError, origin_default  # noqa: E402
+from frontier import HEADING, key_line, unfenced, visible
+from loop import LoopError, origin_default
 
 # A list item's marker: a bare `**Key**:` line also matches `key_line`, by
 # its first `*`, but is no list item.
@@ -102,7 +102,7 @@ def declaration(text):
             if pair:
                 key, value = pair
                 wrapped, skip_to = _continuation(raw, index, reachable)
-                found[key] = " ".join([value] + wrapped).strip()
+                found[key] = " ".join([value, *wrapped]).strip()
         return found
     return None
 

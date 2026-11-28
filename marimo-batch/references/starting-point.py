@@ -50,8 +50,9 @@ def _(env_config, is_script_mode, wandb):
 
 @app.cell
 def _(ModelParams, mo, wandb):
-    from wigglystuff import EnvConfig
     import sys
+
+    from wigglystuff import EnvConfig
 
     is_script_mode = mo.app_meta().mode == "script"
 
@@ -104,7 +105,7 @@ def _(mo):
 
 @app.cell
 def _(params_form):
-    params_form
+    params_form  # noqa: B018 - a marimo cell shows its last expression
     return
 
 
@@ -112,7 +113,8 @@ def _(params_form):
 def _():
     import hashlib
     import json
-    from pydantic import computed_field, BaseModel, Field
+
+    from pydantic import BaseModel, Field, computed_field
 
 
     class ModelParams(BaseModel):
@@ -221,7 +223,7 @@ def _(nn):
         nn.Linear(32, 1),
     )
 
-    model
+    model  # noqa: B018 - a marimo cell shows its last expression
     return (model,)
 
 

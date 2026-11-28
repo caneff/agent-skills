@@ -6,8 +6,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "implement-spec"))
-import frontier  # noqa: E402
-import tracker  # noqa: E402
+import frontier
+import tracker
 
 
 def issue(n, labels=(), **extra):
@@ -194,7 +194,7 @@ def test_search_prs_hands_back_the_rows_and_refuses_unreadable_output(scripted_g
     monkeypatch.setenv("FAKE_GH_OUT", '[{"repository": {"nameWithOwner": "a/b"}}]')
     assert tracker.GhTracker().search_prs("2026-01-01", 5) == [{"repository": {"nameWithOwner": "a/b"}}]
     monkeypatch.setenv("FAKE_GH_OUT", "not json")
-    with pytest.raises(tracker.TrackerError, match="JSONDecodeError.*not json"):
+    with pytest.raises(tracker.TrackerError, match=r"JSONDecodeError.*not json"):
         tracker.GhTracker().search_prs("2026-01-01", 5)
 
 
@@ -314,7 +314,7 @@ def test_create_issue_and_comment_can_read_their_body_from_a_file(tmp_path):
     assert m.issue(2)["body"] == "body\n\n" + NONE_SECTION
     m.comment_from_file(2, str(tmp_path / "c.md"))
     assert m.comments == [(2, "more")]
-    with pytest.raises(tracker.TrackerError, match="b.md"):
+    with pytest.raises(tracker.TrackerError, match=r"b\.md"):
         m.create_issue_from_file("T", str(tmp_path / "nope" / "b.md"), [])
 
 

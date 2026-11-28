@@ -8,7 +8,7 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
-import pagelib  # noqa: E402
+import pagelib
 
 
 def test_page_carries_the_head_links_and_the_given_content():

@@ -6,7 +6,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
 
-from shellcmd import GIT_REDIRECT_VARS, scrubbed_env  # noqa: E402,F401  (one definition: common/shellcmd.py)
+from shellcmd import GIT_REDIRECT_VARS, scrubbed_env  # noqa: F401  (one definition: common/shellcmd.py)
 
 
 def claude_env():

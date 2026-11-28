@@ -11,7 +11,10 @@ Two payload shapes exist: SudokuMaker exports are valid JSON with the fields
 under "metadata"; legacy SudokuPad blobs are a JS object literal (unquoted keys,
 `t`/`f` bools) — not strict JSON — so those we string-slice instead of parsing.
 """
-import json, re, sys, urllib.request
+import json
+import re
+import sys
+import urllib.request
 
 
 def puzzle_id(arg):

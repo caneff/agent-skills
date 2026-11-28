@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -26,11 +27,11 @@ CHECK = os.path.join(HERE, "fix-check.sh")
 
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "common"))
-import fix_check  # noqa: E402
-import fixture_identity  # noqa: E402
+import fix_check
+import fixture_identity
 
 IDENT = fixture_identity.env()
-import tracker  # noqa: E402
+import tracker
 
 CODEX_OUT = """Findings:
 - [high] First codex finding (a.py:1)
@@ -149,7 +150,7 @@ class World:
             path = os.path.join(self.reviews,
                                 f"findings-{rtype}-{self.n if ticket is None else ticket}{suffix}.jsonl")
             assert os.path.exists(path), f"write {path} first, or pass digest=None for a hashless row"
-            digest = hashlib.sha256(open(path, "rb").read()).hexdigest()
+            digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
         top = {} if digest is None else {"sidecar_sha256": digest}
         self.ledger_row(rtype, "known", ticket, repo,
                         top={**top, **({} if round is None else {"round": round})})

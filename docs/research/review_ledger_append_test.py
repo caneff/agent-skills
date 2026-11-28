@@ -9,9 +9,17 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-
-from review_ledger_support import (SCRIPT, Env, SKILLS_PROJ, build_cost_fixture, finding, transcript, usage,
-                                   write_jsonl, wt)
+from review_ledger_support import (
+    SCRIPT,
+    SKILLS_PROJ,
+    Env,
+    build_cost_fixture,
+    finding,
+    transcript,
+    usage,
+    write_jsonl,
+    wt,
+)
 
 
 class Appender(Env):
@@ -303,7 +311,8 @@ class TestAppendRow:
 
     def hold_ledger_lock(self, ap, request):
         """Take the ledger's lock the way a writer does; the test's own process is the writer in progress."""
-        lock = open(ap.ledger.with_name(ap.ledger.name + ".lock"), "w")
+        # Held past this function on purpose: the finalizer closes it.
+        lock = open(ap.ledger.with_name(ap.ledger.name + ".lock"), "w")  # noqa: SIM115
         fcntl.flock(lock, fcntl.LOCK_EX)
         request.addfinalizer(lock.close)
         return lock
@@ -316,7 +325,7 @@ class TestAppendRow:
         with pytest.raises(subprocess.TimeoutExpired):
             proc.wait(timeout=3)  # a finished run here wrote the ledger without the lock
         fcntl.flock(lock, fcntl.LOCK_UN)
-        out, err = proc.communicate(timeout=30)
+        _out, err = proc.communicate(timeout=30)
         assert proc.returncode == 0, err
 
     def test_an_append_waits_for_the_ledger_lock(self, ap, request):

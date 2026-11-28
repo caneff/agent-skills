@@ -15,11 +15,11 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import pr_settle  # noqa: E402
+import pr_settle
 
 sys.path.insert(0, os.path.join(HERE, "..", "common"))
-import tracker  # noqa: E402
-import owners  # noqa: E402
+import owners
+import tracker
 
 SHA = "a" * 40
 
@@ -363,7 +363,7 @@ def test_the_ownership_check_passes_an_owner_on_the_owned_list_and_no_other_org(
 
 def test_the_ownership_check_refuses_when_the_owned_list_cannot_be_read(monkeypatch, tmp_path):
     monkeypatch.setattr(owners, "OWNERS_FILE", str(tmp_path / "missing"))
-    with pytest.raises(pr_settle.SettleError, match="owned-owners list .* cannot be read"):
+    with pytest.raises(pr_settle.SettleError, match=r"owned-owners list .* cannot be read"):
         pr_settle.require_own_repo("chinstrap45/r", tracker=tracker.MemoryTracker(viewer="caneff"))
 
 

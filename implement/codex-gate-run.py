@@ -30,8 +30,8 @@ from pathlib import Path
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "multi-axis-code-review"))
 sys.path.insert(0, os.path.join(HERE, "..", "common"))
-import review_cache  # noqa: E402
-import shellcmd  # noqa: E402
+import review_cache
+import shellcmd
 
 
 def head():

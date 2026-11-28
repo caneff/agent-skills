@@ -4,16 +4,17 @@ against the real ~/src workspace.
 """
 import os
 import subprocess
-import tempfile
 import sys
+import tempfile
+from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
-import generate  # noqa: E402
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
-import fixture_identity  # noqa: E402
+import generate
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
+import fixture_identity
 
 # A caller's leaked GIT_DIR/GIT_WORK_TREE would redirect every call below at
 # that repo instead of the tmp one; scrub them out of the subprocess env.
@@ -61,7 +62,7 @@ def test_page_contains_commit_subjects_and_hashes(repo, tmp_path):
     out = str(tmp_path / "landed.html")
     rc = generate.main(["--roots", repo, "--out", out, "100"])
     assert rc == 0
-    page = open(out, encoding="utf-8").read()
+    page = Path(out).read_text(encoding="utf-8")
     assert "first commit" in page
     assert "second commit" in page
     short_hash = subprocess.run(
@@ -89,7 +90,7 @@ def test_page_has_one_h2_per_day(tmp_path, monkeypatch):
     _git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
     out = str(tmp_path / "landed.html")
     generate.main(["--roots", repo, "--out", out, "100"])
-    page = open(out, encoding="utf-8").read()
+    page = Path(out).read_text(encoding="utf-8")
     assert page.count('<h2 class="day"') == 2  # three commits, two days
 
 
@@ -98,7 +99,7 @@ def test_page_links_the_shell_assets_and_writes_them_beside_it(repo, tmp_path):
     so the generator delivers those files next to the page it wrote."""
     out = str(tmp_path / "landed.html")
     generate.main(["--roots", repo, "--out", out, "100"])
-    page = open(out, encoding="utf-8").read()
+    page = Path(out).read_text(encoding="utf-8")
     assert '<link rel="stylesheet" href="assets/base/base.css">' in page
     assert (tmp_path / "assets" / "base" / "base.css").is_file()
     assert (tmp_path / "assets" / "components" / "callout" / "callout.css").is_file()
@@ -128,9 +129,9 @@ def test_commit_has_no_author_field():
 
 
 def _commit(**kw):
-    base = dict(full_hash="f" * 40, short_hash="fffffff", date="2026-11-13 10:00",
-                subject="a <subject>", body="", closes=[], agent=False,
-                files=[("x.py", 3, 1)], add=3, rem=1, diff="+new\n-old\n")
+    base = {"full_hash": "f" * 40, "short_hash": "fffffff", "date": "2026-11-13 10:00",
+                "subject": "a <subject>", "body": "", "closes": [], "agent": False,
+                "files": [("x.py", 3, 1)], "add": 3, "rem": 1, "diff": "+new\n-old\n"}
     base.update(kw)
     return generate.Commit(**base)
 

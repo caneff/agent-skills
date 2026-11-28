@@ -12,12 +12,13 @@ import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import runfile  # noqa: E402
-from run_fixtures import SHA_A, SHA_B, drop_job, drop_repo_field, reopen_permissions  # noqa: E402
+import runfile
+from run_fixtures import SHA_A, SHA_B, drop_job, drop_repo_field, reopen_permissions
 
 RUNFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runfile.py")
 # A real git checkout for every `start` that is not about the target repo: this
@@ -551,7 +552,7 @@ def test_a_write_that_dies_before_it_finishes_leaves_the_old_run_intact(cache, m
     root = cache
     runfile.start("run-1", slots=2, root=root, repo=REPO)
     runfile.clump("run-1", [901], "/w/a", "agent-a", root=root)
-    before = open(runfile.path("run-1", root=root)).read()
+    before = Path(runfile.path("run-1", root=root)).read_text()
 
     def power_cut(*a, **k):
         raise OSError("power cut")
@@ -561,7 +562,7 @@ def test_a_write_that_dies_before_it_finishes_leaves_the_old_run_intact(cache, m
         runfile.land("run-1", 901, SHA_A, root=root)
     monkeypatch.undo()
 
-    assert open(runfile.path("run-1", root=root)).read() == before
+    assert Path(runfile.path("run-1", root=root)).read_text() == before
     assert runs_in(root) == ["run-1.json"], os.listdir(root)
     assert not [n for n in os.listdir(root) if n.endswith(".tmp")], os.listdir(root)
 
@@ -602,11 +603,11 @@ def test_show_prints_the_run_without_touching_it(cache, cli):
     cli("start", "--repo", REPO, "run-1", "--slots", "2", "--controller", "ctl")
     cli("clump", "run-1", "--tickets", "901", "--workspace", "/w/a",
         "--agent", "agent-a")
-    before = open(os.path.join(cache, "run-1.json")).read()
+    before = Path(os.path.join(cache, "run-1.json")).read_text()
     got = cli("show", "run-1")
     assert got.returncode == 0, got.stderr
     assert "run run-1" in got.stdout and "agent-a" in got.stdout, got.stdout
-    assert open(os.path.join(cache, "run-1.json")).read() == before
+    assert Path(os.path.join(cache, "run-1.json")).read_text() == before
 
 
 def test_a_refusal_is_one_stderr_line_and_a_nonzero_exit(cli):
@@ -723,8 +724,8 @@ def test_a_clump_entry_missing_its_agent_and_sha_is_refused(cache):
 def test_a_clump_entry_of_a_shape_this_module_does_not_know_is_refused(cache, clumps):
     name = "run-2"
     with open(os.path.join(cache, f"{name}.json"), "w") as fh:
-        fh.write('{"run_id": "%s", "slots": 1, "controller": null,'
-                 ' "clumps": %s}' % (name, clumps))
+        fh.write(f'{{"run_id": "{name}", "slots": 1, "controller": null,'
+                 f' "clumps": {clumps}}}')
     with pytest.raises(runfile.RunFileError):
         runfile.load(name, root=cache)
 
@@ -801,7 +802,7 @@ def test_two_concurrent_writers_do_not_lose_an_update(cache, cli):
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
         for n in (901, 902, 903)]
     for proc in procs:
-        out, err = proc.communicate(timeout=60)
+        _out, err = proc.communicate(timeout=60)
         assert proc.returncode == 0, err
 
     got = runfile.load("run-1", root=cache)["clumps"]
@@ -1078,12 +1079,12 @@ def test_run_file_md_usage_block_mirrors_the_runfile_docstring():
                 if ln.lstrip().startswith("python3 implement-spec/runfile.py ")]
     doc = os.path.join(os.path.dirname(RUNFILE), "references", "run-file.md")
     # The first fenced block only: later blocks are worked examples.
-    block = open(doc).read().split("```")[1]
+    block = Path(doc).read_text().split("```")[1]
     assert sorted(usage(block)) == sorted(usage(runfile.__doc__)), (
         usage(block), usage(runfile.__doc__))
     listed = {ln.split()[2] for ln in usage(runfile.__doc__)}
     defined = set(re.findall(r'subs\.add_parser\(\s*"([a-z0-9-]+)"',
-                             open(RUNFILE).read()))
+                             Path(RUNFILE).read_text()))
     assert listed == defined, (listed, defined)
 
 

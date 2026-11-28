@@ -13,7 +13,6 @@ import sys
 from itertools import accumulate
 from pathlib import Path
 
-
 ROOT = Path(os.environ.get("SECTION_REFERENCES_ROOT", Path(__file__).resolve().parent.parent)).resolve()
 PATH = re.compile(r"(?<![\w.-])([~\w./-]+\.md)\b")
 # A reference is a section sign, whitespace, then a name that runs to the line
@@ -41,7 +40,7 @@ TRAILING_PUNCTUATION = ".,;:!?)]}"
 NUMBER_WORDS = {
     word: number
     for number, word in enumerate(
-        "one two three four five six seven eight nine ten".split(), 1
+        ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"], 1
     )
 }
 STEP_NUMBER = rf"(\d+|{'|'.join(NUMBER_WORDS)})"
@@ -432,7 +431,8 @@ def main() -> int:
                     continue
 
                 ambiguous: list[str] = []
-                for label, steps in readings:
+                # The loop's last reading is used after it: `break` keeps the one that matched.
+                for label, steps in readings:  # noqa: B007
                     candidates, ambiguous = resolve_heading(label, headings[target])
                     if candidates or ambiguous:
                         break

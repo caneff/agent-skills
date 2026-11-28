@@ -62,7 +62,7 @@ SCANNED = (".py", ".sh", ".rs", ".js", ".mjs", ".cjs", ".ts", ".tsx")
 # Types this finder knows: the scanned sources, prose and data. Anything else
 # (an image, a binary, a file with no extension) cannot be placed, so it runs
 # the full seam.
-KNOWN = SCANNED + (".md", ".toml", ".lock", ".json", ".jsonl", ".txt", ".yml", ".yaml", ".html", ".css", ".svg", ".csv")
+KNOWN = (*SCANNED, ".md", ".toml", ".lock", ".json", ".jsonl", ".txt", ".yml", ".yaml", ".html", ".css", ".svg", ".csv")
 SPAN = 3  # a hint line and the two after it (a call split over lines)
 RUNNER = ("tests/all.sh", "tests/suite-edges.py")
 CREATES = re.compile(r"\bmkdir|makedirs|mktemp")  # a line that makes the directory it names is building a fixture
@@ -167,9 +167,8 @@ def tails(span, top):
     """What follows `top` at each place `span` reaches it: `sub/file.py` for
     `top/sub/file.py` or `"top" / "sub" / "file.py"`, `` for the bare directory."""
     name = re.escape(top)
-    found = []
-    for m in re.finditer(PATH_SEGMENT % (name, name), span):
-        found.append(TAIL.match(span, m.end()).group(0) if span[m.end() - 1] == "/" else "")
+    found = [TAIL.match(span, m.end()).group(0) if span[m.end() - 1] == "/" else ""
+             for m in re.finditer(PATH_SEGMENT % (name, name), span)]
     for m in re.finditer(BUILT_PATH % (name, name, name), span):
         parts, pos = [], m.end()
         while True:
@@ -241,7 +240,7 @@ def scan(files):
             with open(path, encoding="utf-8", errors="replace") as f:
                 text = f.read()
         except OSError as exc:
-            raise ScanError(f"cannot read {path}: {exc}")
+            raise ScanError(f"cannot read {path}: {exc}") from exc
         lines = source_lines(path, text)
         imports = imported_modules(text) if path.endswith(".py") else set()
         if path.endswith(".py") and imports:

@@ -33,8 +33,9 @@ import sys
 from pathlib import Path
 
 import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
-import fixture_identity  # noqa: E402
+import fixture_identity
 
 ROOT = Path(__file__).resolve().parent.parent
 MACR = ROOT / "multi-axis-code-review"
@@ -91,7 +92,7 @@ def test_every_importer_of_the_key_names_one_directory(box):
 
 @pytest.mark.parametrize("script", ["implement/fanout-brief.py", "multi-axis-code-review/render-brief.py"])
 def test_the_brief_renderers_load_without_the_ledger(box, script):
-    tmp, wt, env = box
+    _tmp, wt, env = box
     code = ("import importlib.util; s = importlib.util.spec_from_file_location('m', "
             f"{str(ROOT / script)!r}); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); "
             "print('review_ledger' in sys.modules, 'review_cache' in sys.modules)")
@@ -106,7 +107,7 @@ def test_each_axis_brief_is_byte_identical_to_the_renderer_before_the_split(box,
 
 
 def test_the_report_over_every_row_family_is_byte_identical_to_the_ledger_before_the_refactor(box):
-    tmp, wt, env = box
+    tmp, _wt, env = box
     ledger = LEDGER_GOLDEN / "families.jsonl"
     for args, golden in ((["--format", "md"], "families.md"), (["--format", "json"], "families.json"),
                          (["--prices", LEDGER_GOLDEN / "prices.json", "--split", "none"], "families-priced.md")):

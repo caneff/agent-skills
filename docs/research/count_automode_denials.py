@@ -31,7 +31,7 @@ import re
 import sys
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 UNLABELLED = "(no bracketed reason)"
@@ -54,7 +54,7 @@ class Edit:
 
 
 def _utc(iso: str) -> datetime:
-    return datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(timezone.utc)
+    return datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(UTC)
 
 
 # Author times of the commits that changed what the classifier read from
@@ -283,7 +283,7 @@ def soft_deny_names(settings: Path) -> set[str]:
     """The rule names in autoMode.soft_deny. Refuses a missing or empty list
     and any rule (other than `$defaults`) without the ` [named` marker the
     name is read before: that rule would otherwise be labelled built-in."""
-    rules = json.load(open(settings)).get("autoMode", {}).get("soft_deny")
+    rules = json.loads(Path(settings).read_text()).get("autoMode", {}).get("soft_deny")
     if not isinstance(rules, list) or not rules:
         raise ValueError(f"{settings}: autoMode.soft_deny is missing or empty")
     names = set()
@@ -357,9 +357,8 @@ def _denied_calls(ws: list[Window]) -> list[str]:
     n = len(L)
     for i, w in enumerate(ws[1:], 1):
         for r in sorted(w.samples, key=lambda r: -len(w.samples[r])):
-            for d in w.samples[r]:
-                L.append(f"- W{i} {_day(d.at)} {r}: {d.tool} `{d.detail}`")
-    return L if len(L) > n else L + ["- none"]
+            L.extend(f"- W{i} {_day(d.at)} {r}: {d.tool} `{d.detail}`" for d in w.samples[r])
+    return L if len(L) > n else [*L, "- none"]
 
 
 def render(tr: Transcripts, ws: list[Window], soft_deny: set[str], tz=None) -> str:

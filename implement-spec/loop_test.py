@@ -13,13 +13,17 @@ import time
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import agents  # noqa: E402
-import loop  # noqa: E402
-import runfile  # noqa: E402
-from run_fixtures import SHA_A, drop_job  # noqa: E402
-from run_fixtures import drop_repo_field  # noqa: E402
+import agents
+import loop
+import runfile
+from run_fixtures import (
+    SHA_A,
+    drop_job,
+    drop_repo_field,
+)
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
-import fixture_identity  # noqa: E402
+import fixture_identity
 
 # A real git checkout to record as a run's target when the case is not about it.
 REPO = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -1098,9 +1102,7 @@ def test_a_finished_pane_with_no_pr_up_is_stalled_and_says_read_the_pane():
     since a worker waiting on the controller's answer reads the same. With
     "PR up" on record the sweep prints herdr's own word."""
     calls = []
-    clumps = live_clumps() + [
-        {"tickets": [4], "workspace": "/w/4", "agent": "skills-4",
-         "pr_up": 1161}]
+    clumps = [*live_clumps(), {"tickets": [4], "workspace": "/w/4", "agent": "skills-4", "pr_up": 1161}]
     get = agent_stub({"skills-1": herdr_agent("done"),
                       "skills-2": herdr_agent("done"),
                       "skills-3": herdr_agent("idle"),

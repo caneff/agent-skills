@@ -105,16 +105,29 @@ import re
 import sys
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "docs" / "research"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
-import shellcmd  # noqa: E402  (#1784)
-from tally_review_axes import (  # noqa: E402
-    ALL_AXES, OUTCOME_DETAIL_FIELD, find_codex_records, find_sidecar_files, load_jsonl)
-from review_cache import CacheDirError, REVIEWS_ROOT, cache_dir_for, fold_repo, repo_for_checkout  # noqa: E402
+# review_cache sits beside this file: a load by path (importlib) has no script directory on sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import shellcmd
+from review_cache import (
+    REVIEWS_ROOT,
+    CacheDirError,
+    cache_dir_for,
+    fold_repo,
+    repo_for_checkout,
+)
+from tally_review_axes import (
+    ALL_AXES,
+    OUTCOME_DETAIL_FIELD,
+    find_codex_records,
+    find_sidecar_files,
+    load_jsonl,
+)
 
 DEFAULT_LEDGER = REVIEWS_ROOT / "ledger.jsonl"
 
@@ -217,7 +230,7 @@ def _parse_stamp(ts) -> tuple[datetime, str] | None:
         when = datetime.fromisoformat(ts.replace("Z", "+00:00"))
     except ValueError:
         return None
-    return (when if when.tzinfo else when.replace(tzinfo=timezone.utc), ts)
+    return (when if when.tzinfo else when.replace(tzinfo=UTC), ts)
 
 
 def _readable_usage(msg: dict) -> dict | None:
@@ -371,16 +384,16 @@ def _merge_cost(runs: list[dict]) -> tuple[dict, str | None]:
     """The cost of one review row from the runs attributed to it: tokens and seconds add;
     one unknown run makes that field unknown."""
     cost = {"usage_delta": dict(_NOT_APPLICABLE)}
-    for field in ("tokens", "wall_clock"):
-        bad = [r[field]["reason"] for r in runs if r[field]["status"] != "known"]
+    for cost_field in ("tokens", "wall_clock"):
+        bad = [r[cost_field]["reason"] for r in runs if r[cost_field]["status"] != "known"]
         if bad:
-            cost[field] = {"status": "unknown", "reason": "; ".join(sorted(set(bad)))}
-        elif field == "tokens":
-            cost[field] = {"status": "known", **{k: sum(r[field][k] for r in runs) for k in TOKEN_KINDS}}
+            cost[cost_field] = {"status": "unknown", "reason": "; ".join(sorted(set(bad)))}
+        elif cost_field == "tokens":
+            cost[cost_field] = {"status": "known", **{k: sum(r[cost_field][k] for r in runs) for k in TOKEN_KINDS}}
         else:
-            cost[field] = {"status": "known", "start": min(r[field]["start"] for r in runs),
-                           "end": max(r[field]["end"] for r in runs),
-                           "seconds": round(sum(r[field]["seconds"] for r in runs), 3)}
+            cost[cost_field] = {"status": "known", "start": min(r[cost_field]["start"] for r in runs),
+                           "end": max(r[cost_field]["end"] for r in runs),
+                           "seconds": round(sum(r[cost_field]["seconds"] for r in runs), 3)}
     models = sorted({r["model"] for r in runs if r["model"]})
     return cost, (models[0] if len(models) == 1 else None)
 
@@ -513,7 +526,7 @@ class Joined(NamedTuple):
     mapping: Mapping | None = None
 
     @classmethod
-    def unknown(cls, reason: str, mapping: Mapping | None = None) -> "Joined":
+    def unknown(cls, reason: str, mapping: Mapping | None = None) -> Joined:
         return cls("unknown", False, {"status": "unknown", "reason": reason}, mapping)
 
 
@@ -577,7 +590,7 @@ def mark_overlap(rows: list[dict], matches: list[dict], restatements: list[dict]
     for (repo, ticket), items in sorted(by_ticket.items()):
         parent = list(range(len(items)))
 
-        def find(i):
+        def find(i, parent=parent):
             while parent[i] != i:
                 parent[i] = parent[parent[i]]
                 i = parent[i]
@@ -680,7 +693,7 @@ def _codex_labels(findings: list[dict]) -> list[list[str]]:
 def _codex_wall(rec: dict) -> dict:
     try:
         lo, hi = (datetime.fromisoformat(rec[k]) for k in ("started", "completed"))
-        lo, hi = (t if t.tzinfo else t.replace(tzinfo=timezone.utc) for t in (lo, hi))
+        lo, hi = (t if t.tzinfo else t.replace(tzinfo=UTC) for t in (lo, hi))
     except (KeyError, TypeError, ValueError):
         return {"status": "unknown", "reason": "record has no parseable started and completed"}
     if hi < lo:
@@ -849,7 +862,7 @@ def harvest_codex(repo_dir: Path, repo: str, names: list[str], state: _RepoHarve
             own_keys["refusal"] = fstatus["reason"]
         else:
             groups = _ticket_groups(state.dispositions, ticket)
-            for k, (f, labels) in enumerate(zip(parsed or [], _codex_labels(parsed or [])), 1):
+            for k, (f, labels) in enumerate(zip(parsed or [], _codex_labels(parsed or []), strict=True), 1):
                 joined_outcome = _join_codex_finding(labels, groups, state, credited, phase, stem, row_mappings)
                 findings.append(_finding_entry(f"codex-{phase}-{k}", f["severity"], joined_outcome, f["file"], f["title"]))
             if findings:
@@ -1010,9 +1023,8 @@ def harvest_cache(cache: Path, transcripts: Path | None, missing: str | None = N
                                                      r["run_id"])
             codex_rows.append(r)
         for group, table in sorted(dispositions.items()):
-            for fid in sorted(table):
-                if (group, fid) not in state.joined:
-                    orphans.append(f"{repo_dir} #{group} `{fid}` ({table[fid].get('outcome')})")
+            orphans.extend(f"{repo_dir} #{group} `{fid}` ({table[fid].get('outcome')})"
+                           for fid in sorted(table) if (group, fid) not in state.joined)
     wanted = {t for r in rows for t in r["tickets"]} if only else None
     runs, unattributed, ignored = read_transcripts(transcripts, wanted) if transcripts else ([], [], 0)
     if only:  # a ticket number repeats across repos
@@ -1283,7 +1295,7 @@ APPEND_TYPES = ("standards", "spec", "correctness", "verification")
 SKIPPABLE_AXES = ("standards", "spec", "correctness")
 # The reviews whose row is kept when its cost cannot be attributed.
 AXIS_TYPES = ("standards", "spec", "correctness")
-REVIEWER_TYPES = APPEND_TYPES + ("over-engineering",)
+REVIEWER_TYPES = (*APPEND_TYPES, "over-engineering")
 MUTATION_OUTCOMES = ("red", "green", "unknown")
 # A mutant killed at its time limit (#1854): the status file says `red (timeout)`; the row's
 # outcome is `red`, and `timeout: true` records why.
@@ -1299,10 +1311,10 @@ def _unknown_cost_why(row: dict) -> str | None:
     is never unknown.)"""
     if row["type"] in AXIS_TYPES:
         return None
-    for field in ("tokens", "wall_clock"):
-        c = row["cost"][field]
+    for cost_field in ("tokens", "wall_clock"):
+        c = row["cost"][cost_field]
         if c["status"] == "unknown":
-            return f"cost source missing ({field}): {c['reason']}"
+            return f"cost source missing ({cost_field}): {c['reason']}"
     return None
 
 
@@ -1464,7 +1476,7 @@ def cmd_append_audit(args) -> int:
     if args.skip_reason is not None:
         if not args.skip_reason.strip() or args.refusal is not None:
             return refuse("--skip-reason is a non-empty reason, alone: an audit not launched has no record")
-        stem = f"codex-audit-skipped-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}"
+        stem = f"codex-audit-skipped-{datetime.now(UTC).strftime('%Y%m%dT%H%M%S%fZ')}"
         row = new_row(f"{repo}/audit/{AUDIT_TYPE}/1/{stem}", repo, [], AUDIT_TYPE, 1, stem, [],
                       {"status": "skipped", "reason": args.skip_reason}, [], cost=not_launched_cost("audit"),
                       origin="append", own_keys={"skip_reason": args.skip_reason, "prs": [], "range": None})
@@ -1788,10 +1800,9 @@ def summarise(rows: list[dict], weights: dict, split: str, prices: dict | None =
     notes.append("Reviews before #1270 carry no mutation data: a review run earlier has no mutation rows, "
                  "so a mutation type's counts start at that change and a type with no rows is left out, not shown as zero."
                  + ("" if present & set(MUTATION_TYPES) else " No mutation rows are in this ledger yet."))
-    for t in types:
-        if prices is not None and t["unpriced_rows"]:
-            notes.append(f"{t['type']}: {t['unpriced_rows']} row(s) have tokens but no price for their model; "
-                         "left out of dollars and value per dollar, not counted as free.")
+    notes.extend(f"{t['type']}: {t['unpriced_rows']} row(s) have tokens but no price for their model; "
+                 "left out of dollars and value per dollar, not counted as free."
+                 for t in types if prices is not None and t["unpriced_rows"])
     if prices is None:
         notes.append("No price table: dollars and value per dollar are n/a, not zero (pass --prices).")
     return {"types": types, "notes": notes}
@@ -1889,7 +1900,7 @@ def find_escapes(repo_dir: Path, rows: list[dict], days: int, fix_pattern: str, 
     try:
         repo = repo_for_checkout(repo_dir)
     except CacheDirError as exc:
-        raise EscapeError(str(exc))
+        raise EscapeError(str(exc)) from exc
     try:
         default = shellcmd.default_branch(str(repo_dir))
     except shellcmd.CmdError as exc:

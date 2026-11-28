@@ -3,12 +3,12 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-import audit_record  # noqa: E402
+import audit_record
 
 
 def _model(**kw):
-    base = dict(sweep_id="s", timestamp="t", sha="abc", clean="yes", stored_path="p", ran=["x"], skipped={},
-                failed={}, findings={}, no_log={}, suppressed=0, suppression_unreported=[], headings={}, synthesis="")
+    base = {"sweep_id": "s", "timestamp": "t", "sha": "abc", "clean": "yes", "stored_path": "p", "ran": ["x"], "skipped": {},
+                "failed": {}, "findings": {}, "no_log": {}, "suppressed": 0, "suppression_unreported": [], "headings": {}, "synthesis": ""}
     return audit_record.RecordModel(**{**base, **kw})
 
 

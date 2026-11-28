@@ -43,7 +43,7 @@ import warnings
 from frontier import key_line, section, visible
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
-from shellcmd import scrubbed_env  # noqa: E402
+from shellcmd import scrubbed_env
 
 _CLOSURE_HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+include closure[ \t]*:?[ \t]*$",
                               re.IGNORECASE)

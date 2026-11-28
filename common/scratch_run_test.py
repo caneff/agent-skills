@@ -10,7 +10,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import scratch_run  # noqa: E402
+import scratch_run
 
 NPM = '#!/bin/sh\necho "npm $* in $(pwd)" >> "$NPM_LOG"\ntest -n "$NPM_RED" && exit 1\nmkdir node_modules\n'
 

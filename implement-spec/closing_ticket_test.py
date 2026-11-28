@@ -17,9 +17,9 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import closing_ticket as T  # noqa: E402
-import closure  # noqa: E402
-import frontier  # noqa: E402
+import closing_ticket as T
+import closure
+import frontier
 
 GENERATOR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                          "closing_ticket.py")
@@ -492,7 +492,7 @@ def test_a_wrapped_blind_spot_is_read_whole(repo):
     # A list item wrapped onto indented continuation lines was cut at
     # its first line break, and the closing ticket stated a partial blind
     # spot as the whole one.
-    seam, blind_to = T.seam_of(repo(agents=WRAPPED))
+    _seam, blind_to = T.seam_of(repo(agents=WRAPPED))
     assert blind_to == ("the live app — solve time (`just time`), "
                         "how a link renders, and what the share sheet shows"), \
         blind_to

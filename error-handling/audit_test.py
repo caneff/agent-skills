@@ -6,7 +6,7 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
-from audit import parse_findings  # noqa: E402
+from audit import parse_findings
 
 BLE = "Do not catch blind exception: `Exception`"
 RUFF = json.dumps([

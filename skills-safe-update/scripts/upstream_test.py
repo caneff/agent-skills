@@ -7,13 +7,15 @@ import os
 import subprocess
 import sys
 import tarfile
+from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
-import upstream  # noqa: E402
+import upstream
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../common"))
-import fixture_identity  # noqa: E402
+import fixture_identity
 
 HEAD_ARGS = ("api", "repos/acme/repo/commits/HEAD", "--jq", ".sha+\" \"+.commit.tree.sha")
 TREES_ARGS = ("api", "repos/acme/repo/git/trees/headsha1234?recursive=1")
@@ -254,7 +256,7 @@ def test_status_rows_missing_folder_is_deleted_locally_not_edited(tmp_path, monk
     ]))
     (repo / "fresh").mkdir()   # on disk, not in the base: a fresh install, not a deletion
     (repo / "fresh" / "SKILL.md").write_text("f")
-    lock = _lock(tmp_path, {**json.load(open(lock))["skills"],
+    lock = _lock(tmp_path, {**json.loads(Path(lock).read_text())["skills"],
                             "fresh": _entry(url, "fresh", "h")})
     rows = upstream.status_rows("HEAD", lock, None)
     assert not any(n == "fresh" and st.startswith("DELETED") for st, n in rows)
@@ -297,7 +299,7 @@ def test_sync_extras_replaces_dir_and_rewrites_tree_sha(tmp_path, monkeypatch, g
     assert (tmp_path / "foo" / "sub" / "x.txt").read_bytes() == b"x"
     assert not (tmp_path / "foo" / "stale.txt").exists()
     assert not (tmp_path / "foo" / "other").exists()
-    assert json.load(open(extras))["foo"]["treeSha"] == "foosha"
+    assert json.loads(Path(extras).read_text())["foo"]["treeSha"] == "foosha"
 
 
 def test_sync_extras_skips_up_to_date_silently(tmp_path, monkeypatch, gh_runner):
@@ -333,7 +335,7 @@ def test_sync_extras_failed_tarball_keeps_existing_dir(tmp_path, monkeypatch, gh
     gh_runner(responses)
     assert upstream.sync_extras(extras) == ["  foo: tarball fetch failed, skipped"]
     assert (tmp_path / "foo" / "keep.txt").exists()
-    assert json.load(open(extras))["foo"]["treeSha"] == "old"
+    assert json.loads(Path(extras).read_text())["foo"]["treeSha"] == "old"
 
 
 # --- main ------------------------------------------------------------------

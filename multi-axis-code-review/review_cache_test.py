@@ -5,7 +5,7 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import review_cache as rc  # noqa: E402
+import review_cache as rc
 
 
 def test_a_directory_that_is_no_repo_raises_cache_dir_error(tmp_path):

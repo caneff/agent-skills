@@ -85,12 +85,13 @@ from pathlib import Path
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "multi-axis-code-review"))
 sys.path.insert(0, os.path.join(HERE, "..", "implement-spec"))
-import review_cache  # noqa: E402
-import review_ledger  # noqa: E402
-import runfile  # noqa: E402
+import review_cache
+import review_ledger
+import runfile
+
 sys.path.insert(0, os.path.join(HERE, "..", "common"))
-import shellcmd  # noqa: E402  (#1782)
-import tracker as issue_tracker  # noqa: E402  (#1786)
+import shellcmd
+import tracker as issue_tracker
 
 AXES = ("standards", "spec", "correctness")
 RATINGS = ("CONFIRMED", "PLAUSIBLE")
@@ -149,7 +150,7 @@ def reviews_dir():
     try:
         return str(review_cache.cache_dir_for(Path.cwd()))
     except review_cache.CacheDirError as exc:
-        raise Unanswerable(str(exc))
+        raise Unanswerable(str(exc)) from exc
 
 
 def read_lines(path):
@@ -160,7 +161,7 @@ def read_lines(path):
     except FileNotFoundError:
         return None
     except (OSError, UnicodeDecodeError) as exc:
-        raise Unanswerable(f"{path} is unreadable: {exc}")
+        raise Unanswerable(f"{path} is unreadable: {exc}") from exc
 
 
 def json_object(line):
@@ -184,7 +185,7 @@ def ledger_types(reviews, n):
     except FileNotFoundError:
         return {}, set()
     except ValueError as exc:
-        raise Unanswerable(str(exc))
+        raise Unanswerable(str(exc)) from exc
     mine = [r for r in rows if r.get("repo") == repo and n in (r.get("tickets") or [r.get("ticket")])]
     skipped = {r["type"] for r in mine if r["status"]["fields"]["findings"]["status"] == "skipped"}
     ran = {}
@@ -238,7 +239,7 @@ def axis_rounds(reviews, n, axis):
     try:
         names = os.listdir(reviews)
     except OSError as exc:
-        raise Unanswerable(f"{reviews} is unreadable: {exc}")
+        raise Unanswerable(f"{reviews} is unreadable: {exc}") from exc
     for name in sorted(names):
         stem, ext = os.path.splitext(name)
         if ext not in (".jsonl", ".done"):
@@ -401,8 +402,8 @@ def check(n, branch_name):
     problems, notes = [], []
     ids = axis_findings(reviews, n, branch, rowed, skipped, problems)
     ids += codex_findings(reviews, n, branch, skipped, problems, notes)
-    for fid in sorted({i for i in ids if ids.count(i) > 1}):
-        problems.append(f"{fid} is raised twice across the findings sidecars")
+    problems.extend(f"{fid} is raised twice across the findings sidecars"
+                    for fid in sorted({i for i in ids if ids.count(i) > 1}))
     sidecar = review_cache.dispositions_path(reviews, n)
     lines = []
     if not os.path.exists(sidecar):
@@ -422,9 +423,7 @@ def check(n, branch_name):
             problems.append(f"{obj['id']} is no finding of this ticket's review")
         elif (problem := check_disposition(obj, n, branch)):
             problems.append(problem)
-    for fid in dict.fromkeys(ids):
-        if fid not in disposed:
-            problems.append(f"no disposition for {fid}")
+    problems.extend(f"no disposition for {fid}" for fid in dict.fromkeys(ids) if fid not in disposed)
     return problems, f"{len(set(ids))} findings, each disposed once" + "".join(f"; {x}" for x in notes)
 
 

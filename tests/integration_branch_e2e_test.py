@@ -30,14 +30,15 @@ What a green run does NOT cover (the seam is blind to it):
   `implement-spec/SKILL.md` and `implement/SKILL.md`.
 """
 import json
-import sys
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
-import fixture_identity  # noqa: E402
+import fixture_identity
 
 ROOT = Path(__file__).resolve().parent.parent
 GATE = ROOT / "implement" / "pre-report-gate.sh"

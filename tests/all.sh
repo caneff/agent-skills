@@ -3,7 +3,9 @@
 # files, no per-file special cases: `*.test.sh` runs under bash, `*_test.py`
 # runs as `uv run --locked pytest <file>` (the tools pinned by pyproject.toml
 # and uv.lock), each `Cargo.toml` runs `cargo test`, and each mod folder under
-# `flow/mods/` runs `claude plugin test <folder>`. One
+# `flow/mods/` runs `claude plugin test <folder>`. The lint gate is one such
+# suite, `tests/ruff.test.sh` (#2067), and a narrowed run hands it its base as
+# `TESTS_CHANGED_BASE`. One
 # line per suite. A bare run (the full seam) exits non-zero on the first
 # failure and prints that suite's output; a narrowed run (`--changed`) starts
 # every selected suite, prints the output of each one that fails, closes with
@@ -584,6 +586,11 @@ dispatch() {
 }
 
 stop_and_wait() { touch "$tmp/stop"; wait "${dispatcher:-}" 2>/dev/null; }
+
+# A suite that narrows itself reads the run's base here (#2067: the lint gate,
+# tests/ruff.test.sh, lints only the changed files). A full run unsets it, so a
+# value inherited from an outer narrowed run never narrows a full one.
+if [ -n "$changed_base" ]; then export TESTS_CHANGED_BASE=$changed_base; else unset TESTS_CHANGED_BASE; fi
 
 trap 'stop_and_wait; finish_run; rm -rf "$tmp"' EXIT
 trap 'outcome=incomplete; exit 130' INT TERM

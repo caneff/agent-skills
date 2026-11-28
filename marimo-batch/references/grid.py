@@ -33,9 +33,7 @@ from pathlib import Path
 
 import numpy as np
 from dotenv import load_dotenv
-
 from huggingface_hub import run_uv_job
-
 
 PROJECT_DIR = Path(__file__).resolve().parent
 NOTEBOOK_PATH = PROJECT_DIR / "starting-point.py"

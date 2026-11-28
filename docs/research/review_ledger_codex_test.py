@@ -5,8 +5,14 @@ path reaches the real ~/.cache or ~/.claude."""
 import json
 
 import pytest
-
-from review_ledger_support import OUT_CLEAN, build_codex_cache, put, record, section, write_jsonl
+from review_ledger_support import (
+    OUT_CLEAN,
+    build_codex_cache,
+    put,
+    record,
+    section,
+    write_jsonl,
+)
 
 ONE_HIGH = """Verdict: needs-attention
 

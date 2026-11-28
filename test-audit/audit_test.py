@@ -15,7 +15,7 @@ import tempfile
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
-from audit import (  # noqa: E402
+from audit import (
     EXIT_UNABLE,
     LOST_DUPLICATE,
     LOST_UNCOLLECTED,

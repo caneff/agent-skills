@@ -8,7 +8,6 @@ import json
 from pathlib import Path
 
 import pytest
-
 import tally_review_axes as t
 
 SHARED_SIDECAR_FIXTURE = Path(__file__).resolve().parents[2] / "implement" / "fixtures" / "dispositions-sidecar.jsonl"
@@ -253,7 +252,7 @@ def test_every_line_of_the_shared_sidecar_fixture_parses():
     fixture = SHARED_SIDECAR_FIXTURE
     lines = [ln for ln in fixture.read_text().splitlines() if ln.strip()]
     parsed = [t.parse_disposition_line(ln) for ln in lines]
-    assert None not in parsed, [ln for ln, d in zip(lines, parsed) if d is None]
+    assert None not in parsed, [ln for ln, d in zip(lines, parsed, strict=True) if d is None]
     assert {d.outcome for d in parsed} == {"fixed", "disputed", "moved"}
 
 

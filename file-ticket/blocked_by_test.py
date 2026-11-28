@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SKILL = ROOT / "file-ticket" / "SKILL.md"
 
 sys.path.insert(0, str(ROOT / "implement-spec"))
-import frontier as F  # noqa: E402
+import frontier as F
 
 # The `gh issue create` heredoc in § Create it: the body runs from the quoted
 # `EOF` opener to the terminator on its own line.

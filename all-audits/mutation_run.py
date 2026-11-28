@@ -18,10 +18,10 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
 
-import shellcmd  # noqa: E402
+import shellcmd
 
 MUTATION_KEY = "mutation_modules"
-_EPOCH = _dt.datetime.min.replace(tzinfo=_dt.timezone.utc)
+_EPOCH = _dt.datetime.min.replace(tzinfo=_dt.UTC)
 
 MutationRun = collections.namedtuple("MutationRun", "targets no_tests total")
 
@@ -29,7 +29,7 @@ MutationRun = collections.namedtuple("MutationRun", "targets no_tests total")
 def parse_utc(timestamp):
     """An ISO timestamp as an aware datetime; a naive one is read as UTC."""
     then = _dt.datetime.fromisoformat(timestamp)
-    return then if then.tzinfo else then.replace(tzinfo=_dt.timezone.utc)
+    return then if then.tzinfo else then.replace(tzinfo=_dt.UTC)
 
 
 def recorded_runs(record):

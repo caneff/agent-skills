@@ -6,17 +6,20 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
-import audit  # noqa: E402
+import audit
 
 FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures", "sample_project")
 TS_FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures", "ts_sample_project")
 
 
 def _load_fixture():
-    radon_json = json.load(open(os.path.join(FIXTURES, "radon.json"), encoding="utf-8"))
-    coverage_json = json.load(open(os.path.join(FIXTURES, "coverage.json"), encoding="utf-8"))
+    radon_json = json.loads(Path(os.path.join(FIXTURES, "radon.json")).read_text(encoding="utf-8"))
+    coverage_json = json.loads(Path(os.path.join(FIXTURES, "coverage.json")).read_text(encoding="utf-8"))
     return radon_json, coverage_json
 
 
@@ -27,7 +30,7 @@ def _parse_answer_key(path):
     import re
 
     rows = {}
-    for line in open(path, encoding="utf-8"):
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
         if not line.startswith("| `"):
             continue
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
@@ -187,11 +190,8 @@ def test_normalize_raises_on_zero_matched_files_when_both_sides_nonempty():
     0%/0% and emit a page of fabricated `critical` findings."""
     radon_json = {"/abs/path/m.py": [{"type": "function", "name": "f", "lineno": 1, "complexity": 2, "closures": []}]}
     coverage_json = {"files": {"m.py": {"functions": {"f": {"start_line": 1, "summary": {"percent_covered": 50.0, "percent_branches_covered": 50.0}}}}}}
-    try:
+    with pytest.raises(ValueError):
         audit.normalize(radon_json, coverage_json)
-        assert False, "expected ValueError on zero matched file keys"
-    except ValueError:
-        pass
 
 
 def test_normalize_raises_on_partial_basename_collision_between_unmatched_files():
@@ -212,11 +212,8 @@ def test_normalize_raises_on_partial_basename_collision_between_unmatched_files(
             "b.py": {"functions": {"g": {"start_line": 1, "summary": {"percent_covered": 100.0, "percent_branches_covered": 100.0}}}},
         }
     }
-    try:
+    with pytest.raises(ValueError):
         audit.normalize(radon_json, coverage_json)
-        assert False, "expected ValueError on partial basename collision"
-    except ValueError:
-        pass
 
 
 
@@ -225,7 +222,7 @@ def _assert_findings_schema(findings):
     the one home both the Python-path and TS-path tests assert against."""
     for finding in findings:
         for field in ("bucket", "file", "line", "category", "summary", "failure"):
-            assert field in finding and finding[field], finding
+            assert finding.get(field), finding
         assert finding["bucket"] in ("critical", "hotspot")
 
 

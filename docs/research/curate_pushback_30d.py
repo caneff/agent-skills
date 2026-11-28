@@ -13,7 +13,6 @@ import json
 from collections import Counter
 from pathlib import Path
 
-
 REVIEWED: dict[str, tuple[str, ...]] = {
     "ff011de0-fb70-4216-ae33-24136ed02401.jsonl:27": ("live-instruction",),
     "e9944871-b320-499e-8d58-69c3306179e5.jsonl:157": ("live-instruction", "scope-stop"),

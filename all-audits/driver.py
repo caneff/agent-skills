@@ -28,26 +28,41 @@ import os
 import re
 import shutil
 import subprocess
-import threading
 import sys
+import threading
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "harness"))
-from audits_data import AUDIT_NAMES, GATED, PYTHON_ONLY, SHORT_SET  # noqa: E402
-import auditlib  # noqa: E402
-import pagelib  # noqa: E402
-import audit_record  # noqa: E402
-import findings_log  # noqa: E402
-import mutation_run  # noqa: E402
-from procs import claude_env, scrubbed_env, run as _run  # noqa: E402
-import shellcmd  # noqa: E402
-import tracker  # noqa: E402  (#1786)
-from stored_sweeps import (  # noqa: E402
-    MULTI_DIR, OWNER, RECORD_FILE, earlier_record, file_audit_record, find_stored_sweep, label_refusal,
-    latest_record_url, prune_closed_sweeps, record_repo, repo_identity, repo_sweep_dirs, resume_unposted,
-    stored_sweeps_base, triage_label, write_json,
+import audit_record
+import auditlib
+import findings_log
+import mutation_run
+import pagelib
+import shellcmd
+import tracker
+from audits_data import AUDIT_NAMES, GATED, PYTHON_ONLY, SHORT_SET
+from mutation_run import parse_utc
+from procs import claude_env, scrubbed_env
+from procs import run as _run
+from stored_sweeps import (
+    MULTI_DIR,
+    OWNER,
+    RECORD_FILE,
+    earlier_record,
+    file_audit_record,
+    find_stored_sweep,
+    label_refusal,
+    latest_record_url,
+    prune_closed_sweeps,
+    record_repo,
+    repo_identity,
+    repo_sweep_dirs,
+    resume_unposted,
+    stored_sweeps_base,
+    triage_label,
+    write_json,
 )
-from mutation_run import parse_utc  # noqa: E402
 
 DEFAULT_THRESHOLD = 10
 DEFAULT_BACKSTOP_DAYS = 30
@@ -147,11 +162,11 @@ def head_sha(repo):
 
 
 def now_iso():
-    return _dt.datetime.now(_dt.timezone.utc).isoformat()
+    return _dt.datetime.now(_dt.UTC).isoformat()
 
 
 def age_days(timestamp):
-    now = _dt.datetime.now(_dt.timezone.utc)
+    now = _dt.datetime.now(_dt.UTC)
     return (now - parse_utc(timestamp)).total_seconds() / 86400.0
 
 
@@ -236,9 +251,9 @@ def audit_prompt(name, repo, manifest_path=None):
     ignore_file = os.path.join(repo, ".audit-ignore.md")
     ignore_block = ""
     if os.path.isfile(ignore_file):
-        ignore_block = "\nThe repo has already reviewed and rejected these findings — do not raise them again:\n" + open(
-            ignore_file, encoding="utf-8"
-        ).read()
+        ignore_block = "\nThe repo has already reviewed and rejected these findings — do not raise them again:\n" + Path(
+            ignore_file
+        ).read_text(encoding="utf-8")
     override = (
         f"Audit the ENTIRE repository at {repo} — every source file, not a git diff or recent-changes review. "
         "Override any branch-diff or hot-spot default the skill has. Exclude vendored, generated, and dependency "
@@ -296,7 +311,7 @@ def read_manifest(manifests_dir, name):
     if not os.path.isfile(path):
         return None
     try:
-        data = json.loads(open(path, encoding="utf-8").read())
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
         return None
     if not data.get("report_path"):
@@ -585,8 +600,7 @@ def build_mutation_subindex(collection, repo, mutation_modules, notest_modules, 
         )
         out.append('<div class="vt-table-wrap"><table class="audit-table">\n')
         out.append("<thead><tr><th>Module</th><th>Mutation coverage</th></tr></thead><tbody>\n")
-        for m in notest_modules:
-            out.append(f"<tr><td>{m}</td><td>0% — no tests</td></tr>\n")
+        out.extend(f"<tr><td>{m}</td><td>0% — no tests</td></tr>\n" for m in notest_modules)
         out.append("</tbody></table></div>\n")
     with open(os.path.join(d, "index.html"), "w", encoding="utf-8") as f:
         f.write(pagelib.page(
@@ -675,7 +689,7 @@ def plan_sweep(repo, selected, force, base=None, key=None):
     python_only = [n for n in plan.to_run if n in PYTHON_ONLY]
     language = auditlib.not_applicable(repo) if python_only else None  # once per sweep
     if language:
-        plan.not_applicable = {n: language for n in python_only}
+        plan.not_applicable = dict.fromkeys(python_only, language)
     return plan
 
 
@@ -721,7 +735,7 @@ def execute(repo, plan, run, jobs):
     else:
         print(f"== smoke test: {smoke} ==")
         failed = [smoke] if one(smoke) else []
-        log_text = open(os.path.join(run.logs, f"{smoke}.log"), encoding="utf-8", errors="replace").read()
+        log_text = Path(os.path.join(run.logs, f"{smoke}.log")).read_text(encoding="utf-8", errors="replace")
         if re.search(r"cannot be used with Skill tool|disable-model-invocation", log_text, re.IGNORECASE):
             print(f"ABORT: -p slash invocation was rejected by the guard. See {run.logs}/{smoke}.log", file=sys.stderr)
             sys.exit(1)
@@ -730,7 +744,7 @@ def execute(repo, plan, run, jobs):
     if rest:
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(jobs, len(rest))) as ex:
             results = list(ex.map(one, rest))
-        failed += [n for n, reason in zip(rest, results) if reason]
+        failed += [n for n, reason in zip(rest, results, strict=True) if reason]
     return failed
 
 
@@ -765,7 +779,7 @@ def scan_mutation(collection):
     notest_json = os.path.join(collection, "mutation-no-tests.json")
     if os.path.exists(notest_json):
         try:
-            d = json.load(open(notest_json, encoding="utf-8"))
+            d = json.loads(Path(notest_json).read_text(encoding="utf-8"))
             if "error" in d:
                 notest_error = d["error"]
             else:
@@ -840,7 +854,7 @@ def collect(run, repo, plan, base=None, key=None, reuse_synthesis=False, index_l
     synthesis_path = os.path.join(collection, SYNTHESIS_FILE)
     if reuse_synthesis:  # `load`: the stored synthesis as it was, no new `claude` call
         if os.path.isfile(synthesis_path):
-            synthesis = open(synthesis_path, encoding="utf-8").read()
+            synthesis = Path(synthesis_path).read_text(encoding="utf-8")
     elif os.environ.get("AUDITS_NO_SYNTH", "0") != "1" and report_files:
         print("== synthesis pass ==")
         prompt = (
@@ -945,7 +959,7 @@ class Outcome:
 
 def log_tail(path):
     try:
-        text = open(path, encoding="utf-8", errors="replace").read()
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return "(no log)"
     return "\n".join(text.splitlines()[-15:]) or "(empty log)"
@@ -998,7 +1012,7 @@ def record_model(result, sweep_id, sha, clean, stored, has_ignore_file, open_rec
         elif has_ignore_file:
             unreported.append(name)
     synthesis_path = os.path.join(run.collection, SYNTHESIS_FILE)
-    synthesis = open(synthesis_path, encoding="utf-8").read() if os.path.isfile(synthesis_path) else ""
+    synthesis = Path(synthesis_path).read_text(encoding="utf-8") if os.path.isfile(synthesis_path) else ""
     return audit_record.RecordModel(
         sweep_id=sweep_id, timestamp=now_iso(), sha=sha, clean=clean, stored_path=stored,
         ran=list(plan.to_run), skipped=dict(plan.skip_sha), failed=failed, findings=findings, no_log=no_log,
@@ -1158,7 +1172,7 @@ def multi_mode(repos, out, only, short, force):
     for i, repo in enumerate(paths):
         try:
             rows[i], bad = _multi_one(repo, base, sweep_id, only, short, force, seen)
-        except Exception as e:  # noqa: BLE001 - reported by name, never swallowed
+        except Exception as e:
             rows[i], bad = RepoRow(_path_label(repo), "failed", f"crashed: {e!r}"), True
         failed = failed or bad
         page = _write_page_or_say(sweep_id, rows)
@@ -1376,7 +1390,7 @@ def load_mode(issue, repo_name):
     if not os.path.isdir(collection):
         sys.exit(f"all-audits load: audit record #{issue}: stored collection missing at {collection}")
     state_path = os.path.join(stored, SWEEP_STATE_FILE)
-    state = json.load(open(state_path, encoding="utf-8")) if os.path.isfile(state_path) else {}
+    state = json.loads(Path(state_path).read_text(encoding="utf-8")) if os.path.isfile(state_path) else {}
     notes = {**state.get("skip_note", {}), **{n: f"FAILED: {why}" for n, why in state.get("failed", {}).items()}}
     run = RunDir.create(stored)
     slug = record_repo(stored, rec)
@@ -1398,7 +1412,7 @@ def recent_pr_repos():
     last `SUGGEST_DAYS` days. Raises RuntimeError on any `gh` failure, and on a
     reply that hit the result limit: an empty or short list must mean "no
     more PRs", never "the search broke" or "the search was cut off"."""
-    since = (_dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(days=SUGGEST_DAYS)).strftime("%Y-%m-%d")
+    since = (_dt.datetime.now(_dt.UTC) - _dt.timedelta(days=SUGGEST_DAYS)).strftime("%Y-%m-%d")
     try:
         rows = tracker.GhTracker().search_prs(since, SEARCH_LIMIT)
     except tracker.TrackerError as e:
@@ -1498,7 +1512,7 @@ def mutation_mode(repo, modules, out, whole_repo=False):
         planned = mutation_run.run(
             repo, load_record(_record_file(repo)), modules=modules,
             rank_fn=_prepass_ranker(repo) if use_prepass else None)
-    except Exception as e:  # noqa: BLE001 - named below, never an empty target list
+    except Exception as e:
         if modules is None:
             print(f"mutation-target probe failed: {e!r}", file=sys.stderr)
             sys.exit(1)
@@ -1546,7 +1560,7 @@ def mutation_mode(repo, modules, out, whole_repo=False):
         if final_targets:
             with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
                 results = list(pool.map(lambda m: _guarded_mutation_module(repo, m, run), final_targets))
-            failed = [m for m, reason in zip(final_targets, results) if reason]
+            failed = [m for m, reason in zip(final_targets, results, strict=True) if reason]
     finally:
         for d in os.listdir(run.worktrees):
             shellcmd.git(["-C", repo, "worktree", "remove", "--force", os.path.join(run.worktrees, d)], ok=range(256))
@@ -1573,7 +1587,7 @@ def _guarded_mutation_module(repo, module, run):
     other modules still run and it is listed under FAILED modules."""
     try:
         return _run_mutation_module(repo, module, run)
-    except Exception as e:  # noqa: BLE001 - reported by name, never swallowed
+    except Exception as e:
         reason = f"crashed: {e!r}"
         print(f"[mutation:{module}] FAILED: {reason}")
         return reason

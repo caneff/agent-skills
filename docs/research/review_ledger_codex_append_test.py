@@ -5,7 +5,6 @@ command line; HOME is a temp dir, so no default path reaches the real ~/.cache."
 import json
 
 import pytest
-
 from review_ledger_support import OUT_CLEAN, OUT_REFUSED, OUT_TWO, Env, put
 
 STARTED, COMPLETED = "2026-09-30T09:00:00-04:00", "2026-09-30T09:02:30-04:00"
@@ -90,7 +89,7 @@ class TestUsageChange:
         good = f"10 {W1}"
         cases = [(None, good), (good, None), (None, None), ("unknown", good), (good, "unknown"), ("", good),
                  ("abc", good), ("nan 5", good), (f"-3 {W1}", good), ("10", good), (f"10 {W1} x", good),
-                 (good, f"inf {W1}"), (f"10 nan", good)]
+                 (good, f"inf {W1}"), ("10 nan", good)]
         for n, (before, after) in enumerate(cases):
             px.record(510 + n, before=before, after=after)
             px.ok(510 + n, "gate")

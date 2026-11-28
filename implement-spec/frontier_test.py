@@ -14,10 +14,10 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import frontier as F  # noqa: E402
+import frontier as F
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
-import tracker as T  # noqa: E402
+import tracker as T
 
 FRONTIER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "frontier.py")
 

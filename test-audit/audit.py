@@ -45,7 +45,7 @@ import sys
 import tomllib
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness"))
-import auditlib  # noqa: E402
+import auditlib
 
 MOCK_NAMES = {"Mock", "MagicMock", "patch"}
 # ponytail: 3 is the ceiling. Below it, a test with one or two mocked
@@ -208,7 +208,7 @@ def _patch_decorator_stubs(func):
     apply bottom-up, so the bottom one fills the first parameter."""
     patches = [d for d in reversed(func.decorator_list) if isinstance(d, ast.Call) and _call_name(d) in ("patch", "object")]
     params = [a.arg for a in func.args.args if a.arg not in ("self", "cls")]
-    return {name for name, d in zip(params, patches) if _has_stub_keyword(d)}
+    return {name for name, d in zip(params, patches, strict=False) if _has_stub_keyword(d)}
 
 
 def _stubbed_receivers(func):
@@ -552,7 +552,7 @@ SHELL_OK_WORDS = frozenset(
         "dirname", "pwd", "set", "case", "esac", "for", "do", "done", "if", "then", "else", "elif", "fi",
         "while", "read", "local", "return", "exit", "shift", "true", "false", ":", "head", "tail", "wc",
         "sort", "cut", "uniq", "basename", "readlink", "unset", "export", "declare", "!", "{", "}", ";;",
-        "((", "unset",
+        "((",
     }
 )
 
@@ -674,7 +674,7 @@ def _shell_command_words(source):
         # A quoted string is blanked unless it holds a command substitution. One
         # in command position is the command itself (`"$here/run.sh"`), so it
         # becomes a word no text command matches.
-        def _blank(m):
+        def _blank(m, line=line):
             before = line[: m.start()].rstrip()
             at_command = not before or before.endswith(("|", "&", ";", "(", "{", "then", "do", "else"))
             return "EXECQUOTED" if at_command else '""'
@@ -758,9 +758,10 @@ def scan_file(path):
             findings.append((path, func.lineno, PROSE_SMELL))
         if is_nonstrict_xfail(func, xfail_strict):
             findings.append((path, func.lineno, "non-strict xfail"))
-    for cls in (n for n in ast.walk(tree) if isinstance(n, ast.ClassDef) and not _is_unittest_testcase(n)):
-        if is_nonstrict_xfail(cls, xfail_strict):
-            findings.append((path, cls.lineno, "non-strict xfail"))
+    findings.extend((path, cls.lineno, "non-strict xfail")
+                    for cls in ast.walk(tree)
+                    if isinstance(cls, ast.ClassDef) and not _is_unittest_testcase(cls)
+                    and is_nonstrict_xfail(cls, xfail_strict))
     findings.extend((path, lineno, smell) for lineno, smell in lost_tests(tree))
     findings.extend((path, lineno, PRIVATE_SMELL) for lineno in private_imports(tree))
     return findings

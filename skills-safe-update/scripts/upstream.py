@@ -25,10 +25,11 @@ import shutil
 import subprocess
 import sys
 import tarfile
+from pathlib import Path
 
 
 def _default_gh_runner(*args):
-    return subprocess.run(("gh",) + args, capture_output=True)
+    return subprocess.run(("gh", *args), capture_output=True)
 
 
 # Every `gh api` call in this module goes through this one indirection, so
@@ -56,7 +57,7 @@ def load_items(lock_path, extras_path):
     """
     items = []
     if lock_path and os.path.exists(lock_path):
-        lock = json.load(open(lock_path)).get("skills", {})
+        lock = json.loads(Path(lock_path).read_text()).get("skills", {})
         for name, e in lock.items():
             m = re.search(r"github\.com[:/]+([^/]+)/([^/.]+)", e.get("sourceUrl", ""))
             skill_dir = re.sub(r"/SKILL\.md$", "", e.get("skillPath", ""))
@@ -66,7 +67,7 @@ def load_items(lock_path, extras_path):
                 "dir": skill_dir, "hash": e.get("skillFolderHash", ""), "tag": "",
             })
     if extras_path and os.path.exists(extras_path):
-        extras = json.load(open(extras_path))
+        extras = json.loads(Path(extras_path).read_text())
         for name, e in extras.items():
             owner, repo = e["repo"].split("/", 1)
             items.append({
@@ -173,7 +174,7 @@ def sync_extras(extras_path):
     """Sync every hand-installed skill in .extra-skills.json from its github
     upstream; rewrites the manifest's treeSha for whatever it updates.
     Returns the report lines (mirrors the old inline script's prints)."""
-    manifest = json.load(open(extras_path))
+    manifest = json.loads(Path(extras_path).read_text())
     cache = {}
     out = []
     for name, e in manifest.items():
@@ -193,18 +194,18 @@ def sync_extras(extras_path):
         if r.returncode != 0:
             out.append(f"  {name}: tarball fetch failed, skipped")
             continue
-        tf = tarfile.open(fileobj=io.BytesIO(r.stdout), mode="r:gz")
-        prefix = tf.getmembers()[0].name.split("/")[0]
-        want = f"{prefix}/{path}".rstrip("/") + "/"
-        if os.path.isdir(name):
-            shutil.rmtree(name)  # reversible: caller's git buffer holds the old version
-        for mem in tf.getmembers():
-            if not mem.isfile() or not mem.name.startswith(want) or ".." in mem.name:
-                continue
-            dest = os.path.join(name, mem.name[len(want):])
-            os.makedirs(os.path.dirname(dest), exist_ok=True)
-            with open(dest, "wb") as f:
-                f.write(tf.extractfile(mem).read())
+        with tarfile.open(fileobj=io.BytesIO(r.stdout), mode="r:gz") as tf:
+            prefix = tf.getmembers()[0].name.split("/")[0]
+            want = f"{prefix}/{path}".rstrip("/") + "/"
+            if os.path.isdir(name):
+                shutil.rmtree(name)  # reversible: caller's git buffer holds the old version
+            for mem in tf.getmembers():
+                if not mem.isfile() or not mem.name.startswith(want) or ".." in mem.name:
+                    continue
+                dest = os.path.join(name, mem.name[len(want):])
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                with open(dest, "wb") as f:
+                    f.write(tf.extractfile(mem).read())
         e["treeSha"] = up
         out.append(f"  {name}: synced from {repo}@{t['head'][:9]}")
     with open(extras_path, "w") as f:

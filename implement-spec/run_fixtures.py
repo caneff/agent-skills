@@ -1,12 +1,15 @@
 """Fixtures the run suites share; not a suite itself."""
 import json
-import sys
 import os
 import subprocess
+import sys
 
 import runfile
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
-import fixture_identity  # noqa: E402
+import contextlib
+
+import fixture_identity
 
 
 def _commit_shas():
@@ -30,10 +33,8 @@ def reopen_permissions(root):
     for dirpath, dirnames, filenames in os.walk(root):
         os.chmod(dirpath, 0o700)
         for name in dirnames + filenames:
-            try:
+            with contextlib.suppress(OSError):
                 os.chmod(os.path.join(dirpath, name), 0o700)
-            except OSError:
-                pass
 
 
 def drop_repo_field(run_id, root):

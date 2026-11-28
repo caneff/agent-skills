@@ -4,7 +4,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from audit import parse_jscpd  # noqa: E402
+from audit import parse_jscpd
 
 
 def test_one_duplicate_pair_is_one_consolidate_row():

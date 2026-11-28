@@ -3,7 +3,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from audit import parse_vulture  # noqa: E402
+from audit import parse_vulture
 
 SAMPLE = "\n".join([
     "foo.py:12: unused function 'helper' (60% confidence)",

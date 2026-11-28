@@ -6,14 +6,15 @@ one directory.
 Seam: the real script, run from a checkout (or a linked worktree of one) of a
 throwaway repo, with HOME pointed at a temp dir.
 """
+import os
 import subprocess
 import sys
-import os
 from pathlib import Path
 
 import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
-import fixture_identity  # noqa: E402
+import fixture_identity
 
 SCRIPT = Path(__file__).resolve().parent / "review_ledger.py"
 

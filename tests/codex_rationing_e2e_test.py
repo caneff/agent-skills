@@ -47,7 +47,6 @@ thing: the gate line on a real heavy PR, and `codex-audit.py run --dry-run` agai
 real ledger.
 """
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -56,8 +55,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "implement"))
-from codex_audit_fixtures import AuditEnv  # noqa: E402
-from codex_audit_test import FINDINGS_OUT  # noqa: E402
+from codex_audit_fixtures import AuditEnv
+from codex_audit_test import FINDINGS_OUT
 
 GATE = ROOT / "implement" / "codex-usage-gate.py"
 AUDIT = ROOT / "implement" / "codex-audit.py"

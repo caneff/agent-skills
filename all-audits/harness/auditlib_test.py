@@ -11,7 +11,7 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
-import auditlib  # noqa: E402
+import auditlib
 
 
 def test_finding_failure_defaults_empty():

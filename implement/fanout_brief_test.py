@@ -7,6 +7,7 @@ Recurring defect classes, class 3).
 import os
 import re
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -81,7 +82,7 @@ def test_a_second_render_for_the_same_ticket_and_worker_does_not_overwrite_the_f
     _, p1 = brief_at(first)
     t2, p2 = brief_at(second)
     assert p1 != p2, (p1, p2)
-    assert "z.py" not in open(p1).read() and "z.py" in t2
+    assert "z.py" not in Path(p1).read_text() and "z.py" in t2
 
 
 def refused(wt, *assigns, **kw):
@@ -291,7 +292,7 @@ def test_a_test_command_that_runs_no_tests_is_refused(wt, cmd):
                                  "node --test", "TESTS_JOBS=1 bash tests/all.sh --changed origin/main",
                                  "cd implement && uv run pytest x_test.py", "npx jest", "make ci"])
 def test_a_test_command_that_runs_something_is_accepted(wt, cmd):
-    code, out, err = run(wt, "alpha=a.py", test_command=cmd)
+    code, _out, err = run(wt, "alpha=a.py", test_command=cmd)
     assert code == 0, err
 
 
@@ -325,12 +326,12 @@ def test_python_on_a_pytest_file_with_no_main_runner_is_refused_as_running_no_te
 def test_python_on_a_test_file_with_a_main_runner_is_accepted(wt):
     with open(os.path.join(wt, "x_test.py"), "w") as fh:
         fh.write(PYTEST_FILE + "\nif __name__ == '__main__':\n    test_x()\n")
-    code, out, err = run(wt, "alpha=a.py", test_command="python3 x_test.py")
+    code, _out, err = run(wt, "alpha=a.py", test_command="python3 x_test.py")
     assert code == 0, err
 
 
 def test_python_on_a_file_that_cannot_be_read_is_accepted(wt):
-    code, out, err = run(wt, "alpha=a.py", test_command="python3 missing_test.py")
+    code, _out, err = run(wt, "alpha=a.py", test_command="python3 missing_test.py")
     assert code == 0, err
 
 
@@ -368,21 +369,21 @@ def test_a_root_pytest_file_does_not_refuse_a_cd_into_a_directory_whose_file_has
         fh.write(PYTEST_FILE)
     with open(os.path.join(wt, "sub", "x_test.py"), "w") as fh:
         fh.write(PYTEST_FILE + "\nif __name__ == '__main__':\n    test_x()\n")
-    code, out, err = run(wt, "alpha=a.py", test_command="cd sub && python3 x_test.py")
+    code, _out, err = run(wt, "alpha=a.py", test_command="cd sub && python3 x_test.py")
     assert code == 0, err
 
 
 def test_pytest_on_a_pytest_file_is_accepted(wt):
     with open(os.path.join(wt, "x_test.py"), "w") as fh:
         fh.write(PYTEST_FILE)
-    code, out, err = run(wt, "alpha=a.py", test_command="pytest x_test.py")
+    code, _out, err = run(wt, "alpha=a.py", test_command="pytest x_test.py")
     assert code == 0, err
 
 
 def test_python_on_a_script_that_defines_no_tests_is_accepted(wt):
     with open(os.path.join(wt, "tool.py"), "w") as fh:
         fh.write("print('hi')\n")
-    code, out, err = run(wt, "alpha=a.py", test_command="python3 tool.py")
+    code, _out, err = run(wt, "alpha=a.py", test_command="python3 tool.py")
     assert code == 0, err
 
 

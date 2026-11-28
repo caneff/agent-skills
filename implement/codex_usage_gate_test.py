@@ -16,10 +16,12 @@ import shutil
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
-import fixture_identity  # noqa: E402
+import fixture_identity
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = os.path.join(HERE, "codex-usage-gate.py")
@@ -159,11 +161,9 @@ def test_secondary_governs(newdir):
     pytest.param(lambda: cache(100, resets=time.time() - 60), id="rolled-over window"),
     pytest.param(lambda: cache(True), id="bool percent"),
     # Values json.loads accepts that are not a usage percentage or a reset time.
-    pytest.param(lambda: '{"fetchedAt": %f, "primary": {"usedPercent": NaN, "resetsAt": %f}}'
-                 % (time.time(), time.time() + DAY), id="NaN percent"),
+    pytest.param(lambda: f'{{"fetchedAt": {time.time():f}, "primary": {{"usedPercent": NaN, "resetsAt": {time.time() + DAY:f}}}}}', id="NaN percent"),
     pytest.param(lambda: cache(-5), id="negative percent"),
-    pytest.param(lambda: '{"fetchedAt": %f, "primary": {"usedPercent": 100, "resetsAt": Infinity}}'
-                 % time.time(), id="infinite reset"),
+    pytest.param(lambda: f'{{"fetchedAt": {time.time():f}, "primary": {{"usedPercent": 100, "resetsAt": Infinity}}}}', id="infinite reset"),
     pytest.param(lambda: "[]", id="list cache"),
     pytest.param(lambda: "5", id="scalar cache"),
 ])
@@ -231,7 +231,7 @@ def test_percent_names_the_cause_on_stderr_and_keeps_stdout(newdir):
     # A copy of the gate with no helper beside it: the helper load raises FileNotFoundError.
     (d / "implement").mkdir()
     gate = d / "implement" / "codex-usage-gate.py"
-    gate.write_text(open(GATE).read())
+    gate.write_text(Path(GATE).read_text())
     env = {"CODEX_HOME": str(d), "HOME": str(d), "PATH": "/nonexistent"}
     p = subprocess.run([sys.executable, str(gate), "--percent"], env=env, capture_output=True, text=True)
     assert (p.returncode, p.stdout) == (30, "unknown\n"), (p.returncode, p.stdout, p.stderr)
@@ -455,7 +455,7 @@ def test_every_discovered_suite_is_skipped_by_the_size_check(newdir):
     assert mod_tests, suites
     suites = [x for x in suites if not os.path.isdir(os.path.join(repo, x))] + mod_tests
     assert len(suites) > 50, suites
-    got = run_size(newdir, {x: 1 for x in suites})
+    got = run_size(newdir, dict.fromkeys(suites, 1))
     assert got == (40, "under size threshold (0 < 300)\n"), got
 
 

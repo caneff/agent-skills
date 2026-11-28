@@ -9,10 +9,13 @@ the list is yours to pick from. Re-run with `--flip <nums>` to flip the ones you
 actually call by hand to `disable-model-invocation: true` (keeps /slash, drops
 them from the context window).
 """
-import argparse, re, glob, os, sys
+import argparse
+import glob
+import os
+import re
+import sys
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import UTC, datetime
 
 SKILLS_DIR = os.path.expanduser("~/.agents/skills")
 LOGS = os.path.expanduser("~/.claude/projects/**/*.jsonl")  # recurse: subagent logs nest deeper
@@ -23,8 +26,8 @@ class Skill:
     name: str
     path: str
     model_invocable: bool
-    last_used: Optional[datetime]
-    age_days: Optional[int]
+    last_used: datetime | None
+    age_days: int | None
     stale: bool
 
     @classmethod
@@ -181,7 +184,7 @@ def main(argv=None):
     stale_days, flip_nums = parse_args(sys.argv[1:] if argv is None else argv)
     paths, model_inv = scan_skills(SKILLS_DIR)
     last = last_used_by_skill(LOGS, model_inv)
-    rows = build_rows(paths, model_inv, last, datetime.now(timezone.utc), stale_days)
+    rows = build_rows(paths, model_inv, last, datetime.now(UTC), stale_days)
     # Stale candidates, in the stable sorted order the numbered list references.
     targets = [r for r in rows if r.stale]
     if flip_nums is not None:

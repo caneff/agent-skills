@@ -15,10 +15,12 @@ import subprocess
 import sys
 
 import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
-import fixture_identity  # noqa: E402
+import fixture_identity
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import selector_check  # noqa: E402
+import selector_check
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "selector_check.py")
@@ -99,7 +101,7 @@ def test_the_comment_records_the_listing_and_judges_nothing(w):
     out = verdict(w.comment())
     assert out == ("selector: listed 2 suites from `bash tests/all.sh --changed origin/main --list`\n\n"
                    "```\nalpha/a.test.sh\nbeta/b.test.sh\n```")
-    assert w.posted() == ["issue comment 42 --repo me/repo --body " + out.splitlines()[0]] + out.splitlines()[1:]
+    assert w.posted() == ["issue comment 42 --repo me/repo --body " + out.splitlines()[0], *out.splitlines()[1:]]
     for word in ("clean", "miss", "hit"):
         assert f"selector: {word}" not in out
 

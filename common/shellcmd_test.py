@@ -5,8 +5,8 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
-import fixture_identity  # noqa: E402
-import shellcmd  # noqa: E402
+import fixture_identity
+import shellcmd
 
 
 def sh(*cmd, cwd=None):
@@ -58,26 +58,24 @@ def test_leaked_git_dir_is_scrubbed(repo, tmp_path, monkeypatch):
 
 def test_scratch_worktree_removed_on_exception(repo, tmp_path):
     wt = str(tmp_path / "wt")
-    with pytest.raises(RuntimeError):
-        with shellcmd.scratch_worktree(repo, "origin/main", wt) as p:
-            assert os.path.isdir(p)
-            raise RuntimeError("boom")
+    with pytest.raises(RuntimeError), shellcmd.scratch_worktree(repo, "origin/main", wt) as p:
+        assert os.path.isdir(p)
+        raise RuntimeError("boom")
     assert not os.path.exists(wt)
     assert wt not in shellcmd.git(["-C", repo, "worktree", "list"]).stdout
 
 
 def test_scratch_worktree_bad_rev_raises(repo, tmp_path):
-    with pytest.raises(shellcmd.CmdError):
-        with shellcmd.scratch_worktree(repo, "origin/nope", str(tmp_path / "wt")):
-            pass
+    with pytest.raises(shellcmd.CmdError), shellcmd.scratch_worktree(repo, "origin/nope", str(tmp_path / "wt")):
+        pass
 
 
 def test_scratch_worktree_reports_a_tree_it_could_not_remove(repo, tmp_path):
     # A worktree locked twice survives `remove --force` with exit 128, as an already-gone one exits.
     wt = str(tmp_path / "wt")
-    with pytest.raises(shellcmd.CmdError, match="remove .* by hand"):
-        with shellcmd.scratch_worktree(repo, "origin/main", wt):
-            sh("git", "-C", repo, "worktree", "lock", wt)
+    with pytest.raises(shellcmd.CmdError, match=r"remove .* by hand"), \
+            shellcmd.scratch_worktree(repo, "origin/main", wt):
+        sh("git", "-C", repo, "worktree", "lock", wt)
     assert os.path.isdir(wt)
 
 
@@ -90,10 +88,9 @@ def test_scratch_worktree_already_gone_is_quiet(repo, tmp_path):
 
 def test_scratch_worktree_leftover_does_not_hide_the_body_error(repo, tmp_path, capsys):
     wt = str(tmp_path / "wt")
-    with pytest.raises(RuntimeError, match="boom"):
-        with shellcmd.scratch_worktree(repo, "origin/main", wt):
-            sh("git", "-C", repo, "worktree", "lock", wt)
-            raise RuntimeError("boom")
+    with pytest.raises(RuntimeError, match="boom"), shellcmd.scratch_worktree(repo, "origin/main", wt):
+        sh("git", "-C", repo, "worktree", "lock", wt)
+        raise RuntimeError("boom")
     assert "by hand" in capsys.readouterr().err
 
 

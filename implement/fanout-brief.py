@@ -41,7 +41,7 @@ from typing import NamedTuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "multi-axis-code-review"))
-import review_cache  # noqa: E402  (fold_repo and REVIEWS_ROOT: the one cache key)
+import review_cache
 
 
 class BadInput(Exception):
@@ -209,7 +209,7 @@ def render(a, owners, findings):
     n = len(owners)
     intro = (f"You are one of {n} workers editing one shared worktree in parallel. You own the files below and nothing else."
              if n > 1 else "You are the only worker on this ticket in this worktree. You own the files below and nothing else.")
-    bullets = lambda items, empty: "\n".join(f"- `{i}`" for i in items) or empty  # noqa: E731
+    bullets = lambda items, empty: "\n".join(f"- `{i}`" for i in items) or empty
     caps = (f"## Limits\nAny solve, build or test run uses at most {a.workers} worker{'s' if a.workers != 1 else ''} "
             f"and finishes inside {a.ceiling} seconds of wall clock.")
     mine_findings = findings.get(a.worker, [])

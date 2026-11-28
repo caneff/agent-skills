@@ -47,8 +47,8 @@ import sys
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
-import tracker as issue_tracker  # noqa: E402  (#1786)
-import owners  # noqa: E402  (#2005)
+import owners
+import tracker as issue_tracker
 
 UNKNOWN_SECONDS = 60
 CHECKS_SECONDS = 15 * 60
@@ -187,7 +187,7 @@ def merge(read, gh_merge, head, sleep=time.sleep, now=time.monotonic, poll=POLL_
     was modified" refusal settles again and retries, up to `MERGE_RETRIES`
     times. The merge is bound to `head`: a PR whose head moved is refused."""
     refusal = ""
-    for attempt in range(MERGE_RETRIES + 1):
+    for _attempt in range(MERGE_RETRIES + 1):
         view = settle(read, head=head, sleep=sleep, now=now, poll=poll, ci=ci)
         code, text = gh_merge(head)
         if code == 0:

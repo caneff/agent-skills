@@ -11,7 +11,6 @@ import os
 import subprocess
 
 import pytest
-
 from review_ledger_support import Env
 
 DAY = 86400

@@ -159,15 +159,15 @@ import time
 for _dir in ("implement-spec", "implement", "common"):
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", _dir))
 
-import frontier  # noqa: E402
-import pr_settle  # noqa: E402
-import scratch_run  # noqa: E402
-import selector_check  # noqa: E402
-import shellcmd  # noqa: E402
-import owners  # noqa: E402  (#2005)
-import tracker  # noqa: E402
-from scratch_run import one_line  # noqa: E402
-from selector_check import UNDECLARED  # noqa: E402
+import frontier
+import owners
+import pr_settle
+import scratch_run
+import selector_check
+import shellcmd
+import tracker
+from scratch_run import one_line
+from selector_check import UNDECLARED
 
 READY, HUMAN, CLAIMED = "ready-for-agent", "ready-for-human", frontier.CLAIMED_LABEL
 # What opens the reason `barren_specs` / `human_held_specs` give a spec read_queue passed over.
@@ -659,7 +659,7 @@ def bundle_of(ctx, anchor, branch, kind):
     and those an open PR closes, each read live, so a closed, human-held or
     unclaimed one is not the bundle's. A spec's are the slices its run holds."""
     if kind == SPEC:
-        return [anchor] + claimed_slices(ctx, anchor)
+        return [anchor, *claimed_slices(ctx, anchor)]
     hint = noted(ctx, anchor)
     if open_pr(ctx, branch):
         view = asked(ctx.tracker.pr_view, branch, "closingIssuesReferences")
@@ -669,7 +669,7 @@ def bundle_of(ctx, anchor, branch, kind):
         view = issue_view(ctx, n, "state,labels")
         if view["state"].lower() == "open" and CLAIMED in labels_of(view) and HUMAN not in labels_of(view):
             held.append(n)
-    return [anchor] + held
+    return [anchor, *held]
 
 
 def agent_name(ctx, lead, kind):
@@ -757,7 +757,7 @@ def choose_bundle(ctx, anchor, others, log):
     for n in (int(x) for x in re.findall(r"\d+", CANDIDATES.sub("", lines[-1]))):
         if n in allowed and n not in picked:
             picked.append(n)
-    return [anchor] + picked[:ctx.bundle_max - 1], None
+    return [anchor, *picked[:ctx.bundle_max - 1]], None
 
 
 def dispatch(ctx, bundle, kind):
@@ -977,11 +977,11 @@ def skip_reason(ctx, head, body, main):
     except shellcmd.CmdError:
         return None
     tool = [sys.executable, SELECTOR_CHECK]
-    same = subprocess.run(tool + ["seam-section", "--root", ctx.root, "--base-rev", main, "--head-rev", head],
+    same = subprocess.run([*tool, "seam-section", "--root", ctx.root, "--base-rev", main, "--head-rev", head],
                           capture_output=True, text=True)
     if same.returncode or same.stdout.strip() != "same":
         return None
-    if subprocess.run(tool + ["command", "--root", ctx.root, "--rev", main], capture_output=True).returncode:
+    if subprocess.run([*tool, "command", "--root", ctx.root, "--rev", main], capture_output=True).returncode:
         return None
     return f"seam rerun skipped: {ctx.default} {main} is in the head {head}, worker's run at {head}"
 
@@ -1581,7 +1581,7 @@ def drain(ctx, limit, limit_name):
             prog.cause = f"{limit_name} reached"
     except (DrainStop, DrainError) as exc:  # a refusal or a tracker failure, said as it is
         stop = str(exc)
-    except Exception as exc:  # noqa: BLE001 - the summary of what landed must still print
+    except Exception as exc:
         stop = f"unexpected {type(exc).__name__}: {one_line(exc)}"
     if prog.started:
         say(f"bundle ended: {refs(prog.started)}  stopped: {stop}")

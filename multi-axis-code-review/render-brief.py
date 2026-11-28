@@ -46,13 +46,12 @@ round K >= 2 whose earlier round is missing or unreadable and not covered by
 import argparse
 import os
 import re
-import subprocess
 import sys
 from typing import NamedTuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import review_cache  # noqa: E402  (fold_repo and REVIEWS_ROOT: the one cache key)
+import review_cache
 
 AXES = ("standards", "spec", "correctness")
 STANDARDS_FILES = ("CODING_STANDARDS.md", "CONTRIBUTING.md", "AGENTS.md", "GLOSSARY.md")
@@ -77,7 +76,7 @@ def read_diff(path):
         with open(path, "rb") as fh:
             lines = fh.read().count(b"\n")
     except OSError as exc:
-        raise BadInput(f"diff capture {path} cannot be read: {exc}")
+        raise BadInput(f"diff capture {path} cannot be read: {exc}") from exc
     if lines == 0:
         raise BadInput(f"diff capture {path} is empty")
     return lines
@@ -258,7 +257,7 @@ def render(a):
     checked = check(a)
     with open(os.path.join(HERE, "briefs", f"{a.axis}.md")) as fh:
         brief = fh.read().strip()
-    present = [f for f in STANDARDS_FILES + (DEFECT_CLASSES,) if os.path.exists(os.path.join(a.worktree, f))]
+    present = [f for f in (*STANDARDS_FILES, DEFECT_CLASSES) if os.path.exists(os.path.join(a.worktree, f))]
     rnd = a.round
     parts = [
         f"# {a.axis.capitalize()} review of #{a.ticket} in {a.repo}" + (f" (round {rnd})" if rnd > 1 else ""),

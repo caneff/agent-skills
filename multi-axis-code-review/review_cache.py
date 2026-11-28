@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
-import shellcmd  # noqa: E402  (#1730 P5)
+import shellcmd
 
 
 def reviews_root() -> Path:

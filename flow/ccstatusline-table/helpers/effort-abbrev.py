@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 # Emits abbreviated thinking effort for ccstatusline, wrapped in parens: e.g. "(M)".
 # Source order matches ccstatusline: stdin effort.level -> settings.json effortLevel.
-import json, os, sys
+import json
+import os
+import sys
 
 ABBR = {"low": "L", "medium": "M", "high": "H", "xhigh": "XH", "max": "MAX"}
 

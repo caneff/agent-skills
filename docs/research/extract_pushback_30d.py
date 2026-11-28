@@ -15,7 +15,6 @@ from collections import Counter
 from datetime import datetime, time, timedelta
 from pathlib import Path
 
-
 SEED = 20260912
 PROJECTS = Path.home() / ".claude" / "projects"
 SYSTEM_WRAPPERS = ("<system-reminder>", "<local-command-stdout>")

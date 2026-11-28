@@ -5,7 +5,7 @@ functions under pytest, with `tmp_path` for the transcript trees."""
 import json
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import count_automode_denials as c
 
@@ -21,8 +21,8 @@ REJECT = "The user doesn't want to proceed with this tool use."
 
 
 TEST_EDITS = [
-    c.Edit(datetime(2026, 10, 5, 12, tzinfo=timezone.utc), "first"),
-    c.Edit(datetime(2026, 10, 8, 12, tzinfo=timezone.utc), "second"),
+    c.Edit(datetime(2026, 10, 5, 12, tzinfo=UTC), "first"),
+    c.Edit(datetime(2026, 10, 8, 12, tzinfo=UTC), "second"),
 ]
 
 
@@ -153,8 +153,8 @@ def test_windows_are_one_more_than_edits_and_labelled():
 
 def test_an_event_at_the_edit_instant_belongs_to_the_window_after_it():
     ws = c.windows(TEST_EDITS)
-    at = datetime(2026, 10, 5, 12, tzinfo=timezone.utc)
-    just_before = datetime(2026, 10, 5, 11, 59, 59, tzinfo=timezone.utc)
+    at = datetime(2026, 10, 5, 12, tzinfo=UTC)
+    just_before = datetime(2026, 10, 5, 11, 59, 59, tzinfo=UTC)
     assert c.window_of(at, ws).label == "first"
     assert c.window_of(just_before, ws).label == "baseline"
 
@@ -208,7 +208,7 @@ def test_report_names_reasons_not_in_soft_deny_as_builtin(tmp_path):
           use("b", ts(9), command="y"),
           result("b", ts(9), CLASSIFIER.format(reason="Production Deploy")))
     r = c.read_transcripts(tmp_path)
-    out = c.render(r, c.tally(r, TEST_EDITS), {"Production Deploy"}, tz=timezone.utc)
+    out = c.render(r, c.tally(r, TEST_EDITS), {"Production Deploy"}, tz=UTC)
     assert "| Production Deploy | soft_deny |" in out
     assert "| Self-Modification | built-in |" in out
 
@@ -219,7 +219,7 @@ def test_daily_table_counts_calls_and_denials_per_local_day(tmp_path):
           result("b", ts(4), CLASSIFIER.format(reason="Self-Modification")),
           use("c", ts(6), command="3"))
     r = c.read_transcripts(tmp_path)
-    days = c.daily(r, tz=timezone.utc)
+    days = c.daily(r, tz=UTC)
     assert days["2026-10-04"] == {"calls": 2, "classifier": 1, "hook": 0, "reject": 0, "unavailable": 0}
     assert days["2026-10-06"]["calls"] == 1
 
@@ -228,15 +228,15 @@ def test_unlabelled_reason_is_not_called_builtin(tmp_path):
     text = "denied by the Claude Code auto mode classifier. Reason: free text."
     write(tmp_path / "p" / "a.jsonl", use("a", ts(9), command="x"), result("a", ts(9), text))
     r = c.read_transcripts(tmp_path)
-    out = c.render(r, c.tally(r, TEST_EDITS), set(), tz=timezone.utc)
+    out = c.render(r, c.tally(r, TEST_EDITS), set(), tz=UTC)
     assert f"| {c.UNLABELLED} | — |" in out
 
 
 def test_report_lists_days_inside_coverage_with_no_events(tmp_path):
     write(tmp_path / "p" / "a.jsonl", use("a", ts(3), command="1"), use("b", ts(6), command="2"))
     r = c.read_transcripts(tmp_path)
-    assert c.missing_days(r, tz=timezone.utc) == ["2026-10-04", "2026-10-05"]
-    out = c.render(r, c.tally(r, TEST_EDITS), set(), tz=timezone.utc)
+    assert c.missing_days(r, tz=UTC) == ["2026-10-04", "2026-10-05"]
+    out = c.render(r, c.tally(r, TEST_EDITS), set(), tz=UTC)
     assert "No transcripts for: 10-04, 10-05" in out
 
 

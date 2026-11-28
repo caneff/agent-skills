@@ -42,8 +42,8 @@ DRAIN = ROOT / "drain" / "drain.py"
 GATE = ROOT / "implement" / "codex-usage-gate.py"
 
 sys.path.insert(0, str(SPEC))
-import frontier  # noqa: E402
-import loop  # noqa: E402
+import frontier
+import loop
 
 
 def run(*argv, env=None, cwd=None):

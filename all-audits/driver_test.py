@@ -10,20 +10,22 @@ import os
 import re
 import shutil
 import subprocess
-import tempfile
 import sys
+import tempfile
 import time
+from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
 os.environ.setdefault("AUDITS_NO_OPEN", "1")
 os.environ.setdefault("AUDITS_NO_SYNTH", "1")
-import driver  # noqa: E402
-import mutation_run  # noqa: E402
-import procs  # noqa: E402
+import driver
+import mutation_run
+import procs
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
-import fixture_identity  # noqa: E402
+import fixture_identity
 
 
 @pytest.fixture(autouse=True)
@@ -101,7 +103,7 @@ def test_index_over_an_empty_collection_still_links_to_real_assets(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
 
     index = os.path.join(tmp, "collection", "index.html")
-    text = open(index).read()
+    text = Path(index).read_text()
     assert 'href="assets/base/base.css"' in text
     for linked in ("assets/base/base.css", "assets/base/base.js",
                    "assets/components/callout/callout.css",
@@ -118,7 +120,7 @@ def test_index_over_an_old_run_dir_does_not_prune_it(tmp_path):
     old_run = os.path.join(base, "run-20200101-000000")
     report = os.path.join(old_run, "collection", "dead-code", "report.html")
     os.makedirs(os.path.dirname(report))
-    open(report, "w").write("<html>old report</html>")
+    Path(report).write_text("<html>old report</html>")
     os.utime(old_run, (0, 0))
 
     r = subprocess.run(
@@ -128,7 +130,7 @@ def test_index_over_an_old_run_dir_does_not_prune_it(tmp_path):
     )
     assert r.returncode == 0, r.stdout + r.stderr
     assert os.path.isfile(report), "the run being indexed was pruned"
-    assert "dead-code" in open(os.path.join(old_run, "collection", "index.html")).read()
+    assert "dead-code" in Path(os.path.join(old_run, "collection", "index.html")).read_text()
 
 
 def test_collect_from_manifest_mutation_style(tmp_path):
@@ -181,29 +183,29 @@ def test_mutation_subindex_and_single_main_row(tmp_path):
     for name in ("dead-code", "test-audit"):
         d = os.path.join(tmp, "collection", name)
         os.makedirs(d)
-        open(os.path.join(d, "report.html"), "w").write(f"<html>{name}</html>")
+        Path(os.path.join(d, "report.html")).write_text(f"<html>{name}</html>")
 
     for module, killed, survived, nocov in (("solver.py", 8, 2, 0), ("oracle.py", 5, 1, 2)):
         d = os.path.join(tmp, "collection", module)
         os.makedirs(d)
-        open(os.path.join(d, "report.html"), "w").write("<html>report</html>")
+        Path(os.path.join(d, "report.html")).write_text("<html>report</html>")
         row = {
             "bucket": "rewrite", "file": module, "line": 1, "category": "surviving-mutant",
             "summary": "s", "failure": "",
             "extra": {"mutant": "x", "killed": False, "survived": True,
                       "killed_count": killed, "survived_count": survived, "no_coverage_count": nocov},
         }
-        open(os.path.join(d, "findings.jsonl"), "w").write(json.dumps(row) + "\n")
+        Path(os.path.join(d, "findings.jsonl")).write_text(json.dumps(row) + "\n")
 
     r = _run_driver("index", "--out", tmp)
     assert r.returncode == 0, r.stdout + r.stderr
 
-    index_text = open(os.path.join(tmp, "collection", "index.html")).read()
+    index_text = Path(os.path.join(tmp, "collection", "index.html")).read_text()
     assert index_text.count("<td>mutation</td>") == 1
     assert 'href="mutation/index.html"' in index_text
     assert 'href="solver.py/report.html"' not in index_text
 
-    sub = open(os.path.join(tmp, "collection", "mutation", "index.html")).read()
+    sub = Path(os.path.join(tmp, "collection", "mutation", "index.html")).read_text()
     assert "solver.py" in sub and "oracle.py" in sub
     assert 'href="../solver.py/report.html"' in sub
     assert 'href="../oracle.py/report.html"' in sub
@@ -215,13 +217,13 @@ def test_a_corrupt_mutation_log_line_shows_in_the_module_row_not_as_a_tally(tmp_
     tmp = str(tmp_path)
     d = os.path.join(tmp, "collection", "solver.py")
     os.makedirs(d)
-    open(os.path.join(d, "report.html"), "w").write("<html>x</html>")
+    Path(os.path.join(d, "report.html")).write_text("<html>x</html>")
     row = {"extra": {"killed_count": 8, "survived_count": 2, "no_coverage_count": 0}}
-    open(os.path.join(d, "findings.jsonl"), "w").write("{not json\n" + json.dumps(row) + "\n")
+    Path(os.path.join(d, "findings.jsonl")).write_text("{not json\n" + json.dumps(row) + "\n")
 
     r = _run_driver("index", "--out", tmp)
     assert r.returncode == 0, r.stdout + r.stderr
-    sub = open(os.path.join(tmp, "collection", "mutation", "index.html")).read()
+    sub = Path(os.path.join(tmp, "collection", "mutation", "index.html")).read_text()
     assert "CORRUPT: findings.jsonl line 1" in sub and "8/10" not in sub
 
 
@@ -230,11 +232,11 @@ def test_no_mutation_reports_no_row(tmp_path):
     for name in ("dead-code", "test-audit"):
         d = os.path.join(tmp, "collection", name)
         os.makedirs(d)
-        open(os.path.join(d, "report.html"), "w").write("<html>x</html>")
+        Path(os.path.join(d, "report.html")).write_text("<html>x</html>")
 
     r = _run_driver("index", "--out", tmp)
     assert r.returncode == 0, r.stdout + r.stderr
-    index_text = open(os.path.join(tmp, "collection", "index.html")).read()
+    index_text = Path(os.path.join(tmp, "collection", "index.html")).read_text()
     assert "<td>mutation</td>" not in index_text
     assert not os.path.exists(os.path.join(tmp, "collection", "mutation"))
 
@@ -243,25 +245,25 @@ def test_no_test_modules_section(tmp_path):
     tmp = str(tmp_path)
     d = os.path.join(tmp, "collection", "solver.py")
     os.makedirs(d)
-    open(os.path.join(d, "report.html"), "w").write("<html>x</html>")
+    Path(os.path.join(d, "report.html")).write_text("<html>x</html>")
     row = {
         "bucket": "rewrite", "file": "solver.py", "line": 1, "category": "surviving-mutant",
         "summary": "s", "failure": "",
         "extra": {"mutant": "x", "killed": False, "survived": True,
                   "killed_count": 8, "survived_count": 2, "no_coverage_count": 3},
     }
-    open(os.path.join(d, "findings.jsonl"), "w").write(json.dumps(row) + "\n")
-    open(os.path.join(tmp, "collection", "mutation-no-tests.json"), "w").write(
+    Path(os.path.join(d, "findings.jsonl")).write_text(json.dumps(row) + "\n")
+    Path(os.path.join(tmp, "collection", "mutation-no-tests.json")).write_text(
         json.dumps({"no_tests": ["widget.py", "gadget.py"], "total": 6})
     )
 
     r = _run_driver("index", "--out", tmp)
     assert r.returncode == 0, r.stdout + r.stderr
 
-    index_text = open(os.path.join(tmp, "collection", "index.html")).read()
+    index_text = Path(os.path.join(tmp, "collection", "index.html")).read_text()
     assert "with no tests" in index_text and "2 with no tests" in index_text
 
-    sub = open(os.path.join(tmp, "collection", "mutation", "index.html")).read()
+    sub = Path(os.path.join(tmp, "collection", "mutation", "index.html")).read_text()
     assert "2 of 6 source modules have no tests" in sub
     assert "widget.py" in sub and "gadget.py" in sub
     # solver.py's row: killed/total, weak (survived) and no-coverage counts, in that order
@@ -285,10 +287,10 @@ def test_index_from_manifests_missing_manifest_is_a_failure_row(tmp_path):
     # duplication's fake process printed a stray .html path to its own
     # log (see fake_claude_fixture.sh) and wrote no manifest — a
     # log-grepping collector would wrongly pick that path up.
-    dup_log = open(os.path.join(tmp, "out", "logs", "duplication.log")).read()
+    dup_log = Path(os.path.join(tmp, "out", "logs", "duplication.log")).read_text()
     assert "unrelated-1234" in dup_log, "fixture setup: the stray path must land in duplication's own log"
 
-    index_text = open(os.path.join(tmp, "out", "collection", "index.html")).read()
+    index_text = Path(os.path.join(tmp, "out", "collection", "index.html")).read_text()
     assert "dead-code/report.html" in index_text, "the manifest-backed report must be linked"
     assert "unrelated-1234" not in index_text, "the driver must never pick up a stray path from a log"
     assert "no manifest" in index_text, "duplication (no manifest written) must render as a named failure"
@@ -360,7 +362,7 @@ def test_audit_claude_gets_the_unlimited_bg_wait_ceiling(tmp_path):
     tmp, cache_dir, bin_dir = _mkdirs(tmp_path, "tmp", "cache_dir", "bin_dir")
     r = _sweep_with_fake_claude(tmp, cache_dir, bin_dir, "dead-code")
     assert r.returncode == 0, r.stdout + r.stderr
-    log = open(os.path.join(tmp, "out", "logs", "dead-code.log")).read()
+    log = Path(os.path.join(tmp, "out", "logs", "dead-code.log")).read_text()
     assert "ceiling=0" in log, log
 
 
@@ -424,7 +426,7 @@ def _init_git_repo(path):
     env = driver.scrubbed_env()
     subprocess.run(["git", "-C", path, "init", "-q"], check=True, env=env)
     fixture_identity.configure(path, tempfile.gettempdir(), env=env)
-    open(os.path.join(path, "a.py"), "w").write("x = 1\n")
+    Path(os.path.join(path, "a.py")).write_text("x = 1\n")
     subprocess.run(["git", "-C", path, "add", "."], check=True, env=env)
     subprocess.run(["git", "-C", path, "commit", "-q", "-m", "init"], check=True, env=env)
 
@@ -441,14 +443,14 @@ def test_init_git_repo_ignores_leaked_git_dir(tmp_path):
     subprocess.run(["git", "-C", victim, *fixture_identity.c_args(),
                     "commit", "-q", "--allow-empty", "-m", "victim"], check=True, env=clean_env)
     config_path = os.path.join(victim, ".git", "config")
-    before = open(config_path).read()
+    before = Path(config_path).read_text()
     head_before = subprocess.run(["git", "-C", victim, "rev-parse", "HEAD"], check=True,
                                  capture_output=True, text=True, env=clean_env).stdout
 
     with _leaked_git_env(victim):
         _init_git_repo(target)
 
-    after = open(config_path).read()
+    after = Path(config_path).read_text()
     assert after == before, "a leaked GIT_DIR must not let _init_git_repo touch another repo's config"
     head_after = subprocess.run(["git", "-C", victim, "rev-parse", "HEAD"], check=True,
                                 capture_output=True, text=True, env=clean_env).stdout
@@ -468,7 +470,7 @@ def test_decide_and_head_sha_ignore_leaked_git_dir(tmp_path):
     clean_env = driver.scrubbed_env()
     subprocess.run(["git", "-C", victim, "commit", "-q", "--allow-empty", "-m", "second"],
                    check=True, env=clean_env)
-    open(os.path.join(victim, "untracked.py"), "w").write("x = 2\n")  # victim reads dirty
+    Path(os.path.join(victim, "untracked.py")).write_text("x = 2\n")  # victim reads dirty
     _init_git_repo(repo)
     sha = driver.head_sha(repo)
     report_dir = os.path.join(cache_dir, "report")
@@ -498,7 +500,7 @@ def test_mutation_worktree_add_ignores_leaked_git_dir(tmp_path):
     with _leaked_git_env(victim):
         driver._run_mutation_module(repo, "solver.py", run)  # no env manifest: setup-failure, then cleanup
 
-    report = open(os.path.join(run.collection, "solver.py", "report.html")).read()
+    report = Path(os.path.join(run.collection, "solver.py", "report.html")).read_text()
     assert "git worktree add failed" not in report, \
         "a leaked GIT_DIR must not aim `git worktree add` at another repo"
     assert "no recognized env manifest" in report, report
@@ -570,7 +572,7 @@ def test_legacy_cache_entry_missing_report_dir_forces_run(tmp_path):
 def test_save_record_is_atomic_a_failed_write_keeps_the_prior_record(tmp_path, monkeypatch):
     path = os.path.join(str(tmp_path), "sub", "record.json")
     driver.save_record(path, {"a": 1})
-    assert json.load(open(path)) == {"a": 1}
+    assert json.loads(Path(path).read_text()) == {"a": 1}
 
     def boom(*args, **kwargs):
         raise RuntimeError("interrupted mid-write")
@@ -578,7 +580,7 @@ def test_save_record_is_atomic_a_failed_write_keeps_the_prior_record(tmp_path, m
     monkeypatch.setattr(driver.json, "dump", boom)
     with pytest.raises(RuntimeError):
         driver.save_record(path, {"a": 2})
-    assert json.load(open(path)) == {"a": 1}
+    assert json.loads(Path(path).read_text()) == {"a": 1}
 
 
 def test_crashed_no_tests_probe_renders_could_not_determine_not_zero(tmp_path):
@@ -588,28 +590,28 @@ def test_crashed_no_tests_probe_renders_could_not_determine_not_zero(tmp_path):
     tmp = str(tmp_path)
     d = os.path.join(tmp, "collection", "solver.py")
     os.makedirs(d)
-    open(os.path.join(d, "report.html"), "w").write("<html>x</html>")
+    Path(os.path.join(d, "report.html")).write_text("<html>x</html>")
     row = {
         "bucket": "rewrite", "file": "solver.py", "line": 1, "category": "surviving-mutant",
         "summary": "s", "failure": "",
         "extra": {"mutant": "x", "killed": False, "survived": True,
                   "killed_count": 1, "survived_count": 0, "no_coverage_count": 0},
     }
-    open(os.path.join(d, "findings.jsonl"), "w").write(json.dumps(row) + "\n")
+    Path(os.path.join(d, "findings.jsonl")).write_text(json.dumps(row) + "\n")
     # The crash shape driver.mutation_mode writes instead of a silent
     # {"no_tests": [], "total": 0}.
-    open(os.path.join(tmp, "collection", "mutation-no-tests.json"), "w").write(
+    Path(os.path.join(tmp, "collection", "mutation-no-tests.json")).write_text(
         json.dumps({"error": "no-tests probe crashed or returned unparseable output"})
     )
 
     r = _run_driver("index", "--out", tmp)
     assert r.returncode == 0, r.stdout + r.stderr
 
-    index_text = open(os.path.join(tmp, "collection", "index.html")).read()
+    index_text = Path(os.path.join(tmp, "collection", "index.html")).read_text()
     assert "could not be determined" in index_text
     assert "0 with no tests" not in index_text
 
-    sub = open(os.path.join(tmp, "collection", "mutation", "index.html")).read()
+    sub = Path(os.path.join(tmp, "collection", "mutation", "index.html")).read_text()
     assert "could not be determined" in sub
 
 
@@ -635,7 +637,7 @@ def test_mutation_run_dir_prunes_old_runs_and_makes_worktrees(tmp_path):
     assert "[mutation:solver.py] FAILED: no recognized env manifest" in r.stdout, r.stdout
     # The failure line points at a log; that log exists and says why (#1730 C7).
     log = re.search(r"FAILED: .* — see (\S+)", r.stdout).group(1)
-    assert os.path.isfile(log) and "no recognized env manifest" in open(log).read(), log
+    assert os.path.isfile(log) and "no recognized env manifest" in Path(log).read_text(), log
     assert not os.path.exists(stale), "mutation mode must prune run dirs past the TTL"
 
     runs = [d for d in os.listdir(base) if d.startswith("run-")]
@@ -646,7 +648,7 @@ def test_mutation_run_dir_prunes_old_runs_and_makes_worktrees(tmp_path):
     assert os.listdir(os.path.join(run_dir, "worktrees")) == [], "the worktree must be cleaned up on the setup-failure path"
     # The setup-failure page links ../assets/, so mutation mode delivers
     # the shell's assets into the collection like the sweep does.
-    failure_page = open(os.path.join(run_dir, "collection", "solver.py", "report.html")).read()
+    failure_page = Path(os.path.join(run_dir, "collection", "solver.py", "report.html")).read_text()
     assert '../assets/base/base.css' in failure_page
     assert os.path.isfile(os.path.join(run_dir, "collection", "assets", "base", "base.css"))
 
@@ -679,7 +681,7 @@ def _mutation_with_fake_claude(repo, tmp, out, **extra_env):
 
 def _repo_with_env_manifest(path):
     _init_git_repo(path)
-    open(os.path.join(path, "pyproject.toml"), "w").write("[project]\nname = 'x'\n")
+    Path(os.path.join(path, "pyproject.toml")).write_text("[project]\nname = 'x'\n")
     env = driver.scrubbed_env()
     subprocess.run(["git", "-C", path, "add", "."], check=True, env=env)
     subprocess.run(["git", "-C", path, "commit", "-q", "-m", "env"], check=True, env=env)
@@ -691,7 +693,7 @@ def test_mutation_audit_that_succeeds_prints_done_and_exits_zero(tmp_path):
     r = _mutation_with_fake_claude(repo, tmp, os.path.join(tmp, "out"))
     assert r.returncode == 0, r.stdout + r.stderr
     assert "[mutation:solver.py] done" in r.stdout, r.stdout
-    log = open(os.path.join(tmp, "out", "logs", "mutation-solver.py.log")).read()
+    log = Path(os.path.join(tmp, "out", "logs", "mutation-solver.py.log")).read_text()
     assert "ceiling=0" in log, log  # the mutation audit gets claude_env's wait ceiling too
 
 
@@ -758,14 +760,14 @@ def test_collect_copies_both_report_kinds_and_returns_the_index(tmp_path):
     run = _seed_run_dir(tmp)
     ran = os.path.join(srcdir, "ran")
     os.makedirs(ran)
-    open(os.path.join(ran, "report.html"), "w").write("<html>dead-code</html>")
+    Path(os.path.join(ran, "report.html")).write_text("<html>dead-code</html>")
     manifest = driver.manifest_path_for(run.manifests, "dead-code")
     os.makedirs(os.path.dirname(manifest))
-    json.dump({"report_path": os.path.join(ran, "report.html"), "count": 1, "headline": "h"}, open(manifest, "w"))
+    Path(manifest).write_text(json.dumps({"report_path": os.path.join(ran, "report.html"), "count": 1, "headline": "h"}))
 
     cached = os.path.join(srcdir, "cached")
     os.makedirs(cached)
-    open(os.path.join(cached, "report.html"), "w").write("<html>domain-drift</html>")
+    Path(os.path.join(cached, "report.html")).write_text("<html>domain-drift</html>")
 
     plan = driver.Plan(
         to_run=["dead-code", "duplication"],
@@ -777,7 +779,7 @@ def test_collect_copies_both_report_kinds_and_returns_the_index(tmp_path):
     assert index == os.path.join(run.collection, "index.html")
     assert os.path.isfile(os.path.join(run.collection, "dead-code", "report.html"))
     assert os.path.isfile(os.path.join(run.collection, "domain-drift", "report.html"))
-    text = open(index).read()
+    text = Path(index).read_text()
     assert 'href="dead-code/report.html"' in text
     assert 'href="domain-drift/report.html"' in text
     assert "unchanged since abcd1234" in text
@@ -790,10 +792,10 @@ def _collect_one_report(tmp_path, report_html):
     run = _seed_run_dir(tmp)
     ran = os.path.join(srcdir, "ran")
     os.makedirs(ran)
-    open(os.path.join(ran, "report.html"), "w").write(report_html)
+    Path(os.path.join(ran, "report.html")).write_text(report_html)
     manifest = driver.manifest_path_for(run.manifests, "dead-code")
     os.makedirs(os.path.dirname(manifest))
-    json.dump({"report_path": os.path.join(ran, "report.html"), "count": 1, "headline": "h"}, open(manifest, "w"))
+    Path(manifest).write_text(json.dumps({"report_path": os.path.join(ran, "report.html"), "count": 1, "headline": "h"}))
     index = driver.collect(run, "/some/repo", driver.Plan(to_run=["dead-code"]), base=os.path.join(tmp, "cache"))
     assert os.path.isfile(os.path.join(run.collection, "dead-code", "report.html")), "still collected"
     return open(index).read()
@@ -853,7 +855,7 @@ def test_index_only_rebuild_spawns_nothing_and_needs_no_run_branch(tmp_path):
     tmp, empty_bin = _mkdirs(tmp_path, "tmp", "empty_bin")
     d = os.path.join(tmp, "collection", "dead-code")
     os.makedirs(d)
-    open(os.path.join(d, "report.html"), "w").write("<html>x</html>")
+    Path(os.path.join(d, "report.html")).write_text("<html>x</html>")
 
     r = subprocess.run(
         [sys.executable, os.path.join(os.path.dirname(__file__), "driver.py"), "index", "--out", tmp],
@@ -861,7 +863,7 @@ def test_index_only_rebuild_spawns_nothing_and_needs_no_run_branch(tmp_path):
         env={**os.environ, "PATH": empty_bin, "AUDITS_NO_OPEN": "1", "AUDITS_NO_SYNTH": "1"},
     )
     assert r.returncode == 0, r.stdout + r.stderr
-    assert 'href="dead-code/report.html"' in open(os.path.join(tmp, "collection", "index.html")).read()
+    assert 'href="dead-code/report.html"' in Path(os.path.join(tmp, "collection", "index.html")).read_text()
     assert os.listdir(os.path.join(tmp, "manifests")) == []
     assert os.listdir(os.path.join(tmp, "logs")) == []
 
@@ -1002,10 +1004,10 @@ def test_report_headings_reads_the_first_html_of_the_audit_folder(tmp_path):
     collection = str(tmp_path)
     assert driver._report_headings(collection, "dead-code") == []
     os.makedirs(os.path.join(collection, "dead-code"))
-    open(os.path.join(collection, "dead-code", "notes.txt"), "w").write("<h1>not html</h1>")
+    Path(os.path.join(collection, "dead-code", "notes.txt")).write_text("<h1>not html</h1>")
     assert driver._report_headings(collection, "dead-code") == []
-    open(os.path.join(collection, "dead-code", "b.html"), "w").write("<h1>Second</h1>")
-    open(os.path.join(collection, "dead-code", "a.html"), "w").write(
+    Path(os.path.join(collection, "dead-code", "b.html")).write_text("<h1>Second</h1>")
+    Path(os.path.join(collection, "dead-code", "a.html")).write_text(
         "<h1> Dead  code </h1><p>body</p><h2></h2><h3>Kept <em>here</em></h3><h4>Too deep</h4>")
     assert driver._report_headings(collection, "dead-code") == ["Dead code", "Kept here"]
 
@@ -1023,10 +1025,8 @@ def test_mutation_worktree_is_removed_even_when_the_failure_report_raises(tmp_pa
     # root too, where a chmod would be ignored.
     shutil.rmtree(run.collection)
     open(run.collection, "w").close()
-    try:
+    with contextlib.suppress(OSError):
         driver._run_mutation_module(repo, "solver.py", run)
-    except OSError:
-        pass
     assert os.listdir(run.worktrees) == [], "the worktree must be removed on every exit path"
 
 
@@ -1058,10 +1058,10 @@ def _commit_all(repo, msg):
 
 def _mutation_repo(path, modules):
     _init_git_repo(path)
-    open(os.path.join(path, "pyproject.toml"), "w").write("[project]\nname = 'x'\n")
+    Path(os.path.join(path, "pyproject.toml")).write_text("[project]\nname = 'x'\n")
     for m in modules:
-        open(os.path.join(path, m), "w").write("x = 1\n")
-        open(os.path.join(path, f"test_{m}"), "w").write("def test_x(): pass\n")
+        Path(os.path.join(path, m)).write_text("x = 1\n")
+        Path(os.path.join(path, f"test_{m}")).write_text("def test_x(): pass\n")
     _commit_all(path, "mods")
 
 
@@ -1148,7 +1148,7 @@ def test_changed_module_runs_first_and_max_cuts_after_ordering(tmp_path):
     repo, tmp = _mkdirs(tmp_path, "repo", "tmp")
     _mutation_repo(repo, ["m.py", "n.py", "o.py"])
     before = driver.head_sha(repo)
-    open(os.path.join(repo, "o.py"), "w").write("x = 2\n")
+    Path(os.path.join(repo, "o.py")).write_text("x = 2\n")
     _commit_all(repo, "o changes")
     now = driver.head_sha(repo)
     driver.save_record(driver._record_file(repo, os.path.join(tmp, "all-audits")), {mutation_run.MUTATION_KEY: {
@@ -1204,10 +1204,10 @@ def test_mutation_estimate_reads_a_decimal_timeout_like_audit_py(monkeypatch):
 
 def _repo_with_two_tested_modules(path):
     _init_git_repo(path)
-    open(os.path.join(path, "pyproject.toml"), "w").write("[project]\nname = 'x'\n")
+    Path(os.path.join(path, "pyproject.toml")).write_text("[project]\nname = 'x'\n")
     for stem in ("alpha", "beta"):
-        open(os.path.join(path, f"{stem}.py"), "w").write("def f():\n    return 1\n")
-        open(os.path.join(path, f"{stem}_test.py"), "w").write(f"import {stem}\n\ndef test_f():\n    assert {stem}.f() == 1\n")
+        Path(os.path.join(path, f"{stem}.py")).write_text("def f():\n    return 1\n")
+        Path(os.path.join(path, f"{stem}_test.py")).write_text(f"import {stem}\n\ndef test_f():\n    assert {stem}.f() == 1\n")
     env = driver.scrubbed_env()
     subprocess.run(["git", "-C", path, "add", "."], check=True, env=env)
     subprocess.run(["git", "-C", path, "commit", "-q", "-m", "mods"], check=True, env=env)
@@ -1266,11 +1266,11 @@ def test_mutation_all_lists_an_inconclusive_module_in_the_report_never_as_clean(
     assert _recorded_mutation_modules(repo, tmp) == set(), "an INCONCLUSIVE module measured nothing and is not recorded"
     idx = _run_driver("index", "--out", out)
     assert idx.returncode == 0, idx.stdout + idx.stderr
-    sub = open(os.path.join(out, "collection", "mutation", "index.html")).read()
+    sub = Path(os.path.join(out, "collection", "mutation", "index.html")).read_text()
     for module in ("alpha.py", "beta.py"):
         assert f"<td>{module}</td><td>INCONCLUSIVE: {why}</td><td>—</td><td>—</td>" in sub, sub
     assert "2 of 2 modules INCONCLUSIVE" in sub, sub
-    top = open(os.path.join(out, "collection", "index.html")).read()
+    top = Path(os.path.join(out, "collection", "index.html")).read_text()
     assert "0 modules measured" in top and "2 INCONCLUSIVE" in top, top
 
 
@@ -1279,7 +1279,7 @@ def test_mutation_all_prompt_asks_for_the_findings_log_and_the_inconclusive_key(
     _repo_with_two_tested_modules(repo)
     r = _mutation_all(repo, tmp, os.path.join(tmp, "out"))
     assert r.returncode == 0, r.stdout + r.stderr
-    log = open(os.path.join(tmp, "out", "logs", "mutation-alpha.py.log")).read()
+    log = Path(os.path.join(tmp, "out", "logs", "mutation-alpha.py.log")).read_text()
     assert '"inconclusive" key' in log and "findings.jsonl" in log and "still write the report" in log, log
 
 
@@ -1292,7 +1292,7 @@ def test_mutation_module_prompt_forbids_opening_its_report(tmp_path):
     _repo_with_two_tested_modules(repo)
     r = _mutation_all(repo, tmp, os.path.join(tmp, "out"))
     assert r.returncode == 0, r.stdout + r.stderr
-    log = open(os.path.join(tmp, "out", "logs", "mutation-alpha.py.log")).read()
+    log = Path(os.path.join(tmp, "out", "logs", "mutation-alpha.py.log")).read_text()
     assert driver.NO_OPEN_INSTRUCTION in log, log
 
 
@@ -1328,7 +1328,7 @@ def test_mutation_run_with_no_module_to_mutate_still_opens_the_index(tmp_path):
     page exists and is the one page opened."""
     repo, tmp = _mkdirs(tmp_path, "repo", "tmp")
     _repo_with_env_manifest(repo)
-    open(os.path.join(repo, "solver.py"), "w").write("def f():\n    return 1\n")
+    Path(os.path.join(repo, "solver.py")).write_text("def f():\n    return 1\n")
     env = driver.scrubbed_env()
     subprocess.run(["git", "-C", repo, "add", "."], check=True, env=env)
     subprocess.run(["git", "-C", repo, "commit", "-q", "-m", "solver"], check=True, env=env)
@@ -1346,10 +1346,10 @@ def test_mutation_run_does_not_rebuild_the_top_index_of_a_sweep_in_out(tmp_path)
     out = os.path.join(tmp, "out")
     top = os.path.join(out, "collection", "index.html")
     os.makedirs(os.path.dirname(top))
-    open(top, "w").write("sweep index")
+    Path(top).write_text("sweep index")
     r = _mutation_all(repo, tmp, out)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert open(top).read() == "sweep index"
+    assert Path(top).read_text() == "sweep index"
 
 
 def test_mutation_module_answering_neither_findings_nor_inconclusive_is_a_failure(tmp_path):
@@ -1371,7 +1371,7 @@ def test_mutation_all_stale_inconclusive_from_an_earlier_run_does_not_label_a_fa
     again = _mutation_all(repo, tmp, out, FAKE_CLAUDE_NOOP="1")
     assert again.returncode != 0, again.stdout + again.stderr
     _run_driver("index", "--out", out)
-    sub = open(os.path.join(out, "collection", "mutation", "index.html")).read()
+    sub = Path(os.path.join(out, "collection", "mutation", "index.html")).read_text()
     assert "OLD REASON" not in sub, sub
 
 
@@ -1398,7 +1398,7 @@ def test_parallel_modules_keep_one_log_each_and_a_failed_one_is_listed(tmp_path)
     assert r.returncode != 0, r.stdout + r.stderr
     assert "FAILED modules: alpha.py, beta.py" in r.stderr, r.stderr
     for module in ("alpha.py", "beta.py"):
-        log = open(os.path.join(tmp, "out", "logs", f"mutation-{module}.log")).read()
+        log = Path(os.path.join(tmp, "out", "logs", f"mutation-{module}.log")).read_text()
         assert f"/mutation-audit {module}" in log and f"/mutation-audit {'beta.py' if module == 'alpha.py' else 'alpha.py'}" not in log
     assert _recorded_mutation_modules(repo, tmp) == set()
 
@@ -1455,17 +1455,17 @@ def test_multi_sweeps_two_owned_repos_in_turn_from_origin_main(tmp_path):
     (a, b), env = _multi_fixture(tmp, ["alpha", "beta"])
     # Local clone: dirty tree on a non-main branch must not reach the sweep.
     _git_out(a, "checkout", "-q", "-b", "wip")
-    open(os.path.join(a, "wip.py"), "w").write("y = 2\n")
+    Path(os.path.join(a, "wip.py")).write_text("y = 2\n")
     r = _multi([a, b], env, FAKE_GH_BODIES=os.path.join(tmp, "bodies.log"))
     assert r.returncode == 0, r.stdout + r.stderr
-    for name, repo in (("alpha", a), ("beta", b)):
+    for name in ("alpha", "beta"):
         sweeps = os.listdir(os.path.join(tmp, "data", "all-audits", name))
         assert len(sweeps) == 1
         stored = os.path.join(tmp, "data", "all-audits", name, sweeps[0])
         assert os.path.isfile(os.path.join(stored, "collection", "index.html"))
         assert os.path.isfile(os.path.join(stored, "collection", "dead-code", "report.html"))
         assert f"{name}: swept" in r.stdout
-    paths = [l.split()[1] for l in open(env["FAKE_CLAUDE_STARTS"]).read().splitlines()]
+    paths = [l.split()[1] for l in Path(env["FAKE_CLAUDE_STARTS"]).read_text().splitlines()]
     assert all(p.endswith(os.sep + "checkout") and p not in (a, b) for p in paths), paths
     owners = ["alpha" if os.sep + "alpha-" in p else "beta" for p in paths]
     # Never overlapping: all of alpha's audits start before any of beta's.
@@ -1487,7 +1487,7 @@ def test_multi_refuses_a_repo_not_owned_by_caneff_before_any_claude_starts_for_i
     assert "beta: refused (owner is someoneelse, not caneff)" in r.stdout, r.stdout
     assert "alpha: swept" in r.stdout
     assert not os.path.exists(os.path.join(tmp, "data", "all-audits", "beta"))
-    starts = open(env["FAKE_CLAUDE_STARTS"]).read()
+    starts = Path(env["FAKE_CLAUDE_STARTS"]).read_text()
     assert "beta" not in starts and "alpha" in starts
 
 
@@ -1503,15 +1503,15 @@ def test_multi_sweeps_origin_main_not_a_dirty_or_other_branch_checkout(tmp_path)
     tmp = str(tmp_path)
     (a,), env = _multi_fixture(tmp, ["alpha"])
     _git_out(a, "checkout", "-q", "-b", "wip")
-    open(os.path.join(a, "wip.py"), "w").write("y = 2\n")
+    Path(os.path.join(a, "wip.py")).write_text("y = 2\n")
     _git_out(a, "add", ".")
     _git_out(a, *fixture_identity.c_args(), "commit", "-q", "-m", "wip")
-    open(os.path.join(a, "dirty.py"), "w").write("z = 3\n")
+    Path(os.path.join(a, "dirty.py")).write_text("z = 3\n")
     r = _multi([a], env, FAKE_GH_BODIES=os.path.join(tmp, "bodies.log"))
     assert r.returncode == 0, r.stdout + r.stderr
     # The audit ran in a worktree outside the clone, at origin/main, which the
     # wip commit is not.
-    prompts = [l for l in open(env["FAKE_CLAUDE_STARTS"]).read().splitlines()]
+    prompts = list(Path(env["FAKE_CLAUDE_STARTS"]).read_text().splitlines())
     wt = prompts[0].split()[1]
     assert wt.endswith("checkout") and os.path.dirname(wt) != a
     body = _bodies(env)
@@ -1526,7 +1526,7 @@ def test_multi_short_runs_only_the_short_set_in_each_repo(tmp_path):
     r = subprocess.run(
         [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "driver.py"), "multi", a, b, "--short"],
         capture_output=True, text=True, env=env)
-    starts = [l.split()[0] for l in open(env["FAKE_CLAUDE_STARTS"]).read().splitlines()]
+    starts = [l.split()[0] for l in Path(env["FAKE_CLAUDE_STARTS"]).read_text().splitlines()]
     assert sorted(set(starts)) == sorted("/" + n for n in SHORT_SET), (starts, r.stdout)
     assert len(starts) == 2 * len(SHORT_SET)
 
@@ -1562,7 +1562,7 @@ def _record_env(tmp, rows, **extra):
 
 
 def _gh_calls(env, verb):
-    lines = [l.split("\t", 1)[1] for l in open(env["FAKE_GH_LOG"]).read().splitlines()]
+    lines = [l.split("\t", 1)[1] for l in Path(env["FAKE_GH_LOG"]).read_text().splitlines()]
     return [l for l in lines if l.startswith(verb)]
 
 
@@ -1580,7 +1580,7 @@ def test_record_one_issue_with_the_mapped_label_holding_every_finding_of_every_a
     tmp = str(tmp_path)
     (a,), env = _multi_fixture(tmp, ["alpha"])
     os.makedirs(os.path.join(a, "docs", "agents"))
-    open(os.path.join(a, "docs", "agents", "triage-labels.md"), "w").write(
+    Path(os.path.join(a, "docs", "agents", "triage-labels.md")).write_text(
         "| Label in mattpocock/skills | Label in our tracker | Meaning |\n| --- | --- | --- |\n"
         "| `needs-triage` | `to-look-at` | x |\n| `needs-info` | `info` | y |\n")
     _git_out(a, "add", ".")
@@ -1767,7 +1767,7 @@ def _stored_log(tmp, name, audit):
 def test_record_counts_what_the_ignore_file_suppressed(tmp_path):
     tmp = str(tmp_path)
     (a,), env = _multi_fixture(tmp, ["alpha"])
-    open(os.path.join(a, ".audit-ignore.md"), "w").write("- src/mod1.py: rejected\n")
+    Path(os.path.join(a, ".audit-ignore.md")).write_text("- src/mod1.py: rejected\n")
     _git_out(a, "add", ".audit-ignore.md")
     _git_out(a, *fixture_identity.c_args(), "commit", "-q", "-m", "ignore")
     _git_out(a, "push", "-q", "origin", "main")
@@ -1799,8 +1799,8 @@ def test_record_carries_the_synthesis_as_is_and_a_malformed_finding_line_is_kept
 def _stored(tmp, repo_name, sweep, issue):
     d = os.path.join(tmp, "data", "all-audits", repo_name, sweep)
     os.makedirs(os.path.join(d, "collection"))
-    json.dump({"issue": issue, "url": f"https://github.com/caneff/{repo_name}/issues/{issue}", "repo": repo_name},
-              open(os.path.join(d, "audit-record.json"), "w"))
+    Path(os.path.join(d, "audit-record.json")).write_text(
+        json.dumps({"issue": issue, "url": f"https://github.com/caneff/{repo_name}/issues/{issue}", "repo": repo_name}))
     os.utime(d, (0, 0))  # far older than 3 days: age must not decide
     return d
 
@@ -1847,7 +1847,7 @@ def _prune_with_specs(tmp, monkeypatch, record_state, open_issues=None, **extra)
     """Set up one stored sweep (record #1 of `beta`, in `record_state`) and the
     fake `gh` environment, `issue list` answering `open_issues`. Returns the
     sweep dir; the caller runs `prune_closed_sweeps`."""
-    (a,), env = _multi_fixture(tmp, ["alpha"])
+    (_a,), env = _multi_fixture(tmp, ["alpha"])
     d = _stored(tmp, "beta", "20200101-000000", 1)
     for k, v in {**env, "FAKE_GH_ISSUE_STATES": f"1={record_state}", **extra}.items():
         monkeypatch.setenv(k, v)
@@ -1988,7 +1988,7 @@ def test_suggest_lists_exactly_the_owned_repos_with_a_recent_pr_and_a_local_chec
     r = _suggest(roots, env, FAKE_GH_PRS=_prs("caneff/alpha", "caneff/beta", "caneff/alpha", "other/theirs"))
     assert r.returncode == 0, r.stdout + r.stderr
     assert _suggested(r) == [os.path.join(roots, "alpha"), os.path.join(roots, "beta")]
-    assert "search prs" in open(env["FAKE_GH_LOG"]).read()
+    assert "search prs" in Path(env["FAKE_GH_LOG"]).read_text()
 
 
 def test_suggest_lists_a_repo_with_two_checkouts_once(tmp_path):
@@ -2016,7 +2016,7 @@ def test_a_checkout_whose_origin_git_cannot_read_is_skipped_and_named(tmp_path, 
     roots, _ = _suggest_fixture(tmp, {"alpha": "https://github.com/caneff/alpha.git"})
     broken = os.path.join(roots, "broken")
     os.mkdir(broken)
-    open(os.path.join(broken, ".git"), "w").write("gitdir: /nonexistent/repo\n")
+    Path(os.path.join(broken, ".git")).write_text("gitdir: /nonexistent/repo\n")
     assert driver.local_checkouts([roots]) == {"caneff/alpha": os.path.join(roots, "alpha")}
     assert f"skipped checkout {broken}:" in capsys.readouterr().err
 
@@ -2079,7 +2079,7 @@ def test_load_rebuilds_a_working_index_from_the_issue_number_alone(tmp_path):
     r = _load(env, "42")
     assert r.returncode == 0, r.stdout + r.stderr
     assert f"index: {index}" in r.stdout, r.stdout
-    page = open(index, encoding="utf-8").read()
+    page = Path(index).read_text(encoding="utf-8")
     assert "dead-code" in page, page[:500]
 
 
@@ -2130,7 +2130,7 @@ def test_stored_sweeps_are_keyed_on_the_github_name_and_pruned_in_that_repo(tmp_
     assert "agent-skills: swept" in r.stdout, r.stdout
     assert _stored_sweeps(tmp, "skills") == []
     (first,) = _stored_sweeps(tmp, "agent-skills")
-    rec = json.load(open(os.path.join(first, "audit-record.json")))
+    rec = json.loads(Path(os.path.join(first, "audit-record.json")).read_text())
     assert rec["repo"] == "caneff/agent-skills" and rec["checkout"] == a, rec
     time.sleep(1.1)  # the sweep id is a second-resolution timestamp
     r = _multi([a], env, **_record_env(tmp, [_finding(1)], FAKE_GH_ISSUE_STATE="CLOSED", **named))
@@ -2161,7 +2161,7 @@ def test_multi_reuses_the_staleness_cache_across_sweeps_with_no_out(tmp_path):
     open(os.path.join(tmp, "bodies.log"), "w").close()
     second = _multi([a], env, *only, **_record_env(tmp, [_finding(1)], FAKE_GH_ISSUE_STATE="CLOSED"))
     assert second.returncode == 0, second.stdout + second.stderr
-    starts = open(env["FAKE_CLAUDE_STARTS"]).read().splitlines()
+    starts = Path(env["FAKE_CLAUDE_STARTS"]).read_text().splitlines()
     assert len(starts) == 1, starts
     assert "[domain-drift] skipped (unchanged since" in second.stdout, second.stdout
     assert "alpha: swept -> " in second.stdout and "no audit record" in second.stdout, second.stdout
@@ -2185,10 +2185,10 @@ def test_a_failed_continuation_comment_keeps_every_chunk_and_names_the_unposted_
     assert r.returncode == 1, r.stdout + r.stderr
     assert "is missing continuation comments audit-record-1.md" in r.stdout, r.stdout
     (stored,) = _stored_sweeps(tmp, "alpha")
-    rec = json.load(open(os.path.join(stored, "audit-record.json")))
+    rec = json.loads(Path(os.path.join(stored, "audit-record.json")).read_text())
     chunks = sorted(f for f in os.listdir(stored) if re.fullmatch(r"audit-record-\d+\.md", f))
     assert rec["issue"] == 1 and rec["unposted"] == chunks[1:] and len(chunks) >= 2, (rec, chunks)
-    joined = "".join(open(os.path.join(stored, c)).read() for c in chunks)
+    joined = "".join(Path(os.path.join(stored, c)).read_text() for c in chunks)
     assert all(joined.count(f"S{n:03d}-") == 1 for n in range(150))
 
 
@@ -2199,13 +2199,13 @@ def test_load_keeps_the_sweeps_failure_notes_and_its_synthesis_and_runs_no_claud
                **_record_env(tmp, [_finding(1)], FAKE_GH_ISSUE_URL="https://github.com/caneff/alpha/issues/42"))
     assert r.returncode == 1 and "issues/42" in r.stdout, r.stdout + r.stderr
     (stored,) = _stored_sweeps(tmp, "alpha")
-    open(os.path.join(stored, "collection", driver.SYNTHESIS_FILE), "w").write("the stored synthesis")
+    Path(os.path.join(stored, "collection", driver.SYNTHESIS_FILE)).write_text("the stored synthesis")
     os.remove(env["FAKE_CLAUDE_STARTS"])
     load_env = {k: v for k, v in env.items() if k != "AUDITS_NO_SYNTH"}
     r = _load(load_env, "42")
     assert r.returncode == 0, r.stdout + r.stderr
     assert not os.path.exists(env["FAKE_CLAUDE_STARTS"]), "load started a claude"
-    page = open(os.path.join(stored, "collection", "index.html"), encoding="utf-8").read()
+    page = Path(os.path.join(stored, "collection", "index.html")).read_text(encoding="utf-8")
     assert "FAILED: " in page and "the stored synthesis" in page, page[:800]
     assert f"checkout: {a}" in r.stdout and "repo: caneff/alpha" in r.stdout, r.stdout
 
@@ -2274,7 +2274,7 @@ def test_end_to_end_multi_sweep_record_load_and_prune(tmp_path):
     assert "alpha: swept -> " in r.stdout and f"audit record: {url}" in r.stdout, r.stdout
     assert len(_gh_calls(env, "issue create")) == 1
     assert "unused helper number 1" in _bodies(env)
-    assert "gamma" not in open(env["FAKE_CLAUDE_STARTS"]).read()
+    assert "gamma" not in Path(env["FAKE_CLAUDE_STARTS"]).read_text()
     loaded = _load(env, "42", "alpha")
     assert loaded.returncode == 0 and "index: " in loaded.stdout, loaded.stdout + loaded.stderr
     time.sleep(1.1)
@@ -2293,9 +2293,9 @@ def test_the_next_sweep_posts_the_comments_a_record_was_missing_first(tmp_path):
     assert "alpha: posted the missing comments of https://github.com/caneff/fake/issues/1" in r.stdout, r.stdout
     assert "alpha: triage pending" in r.stdout, r.stdout
     (stored,) = _stored_sweeps(tmp, "alpha")
-    assert json.load(open(os.path.join(stored, "audit-record.json")))["unposted"] == []
+    assert json.loads(Path(os.path.join(stored, "audit-record.json")).read_text())["unposted"] == []
     posted = _bodies(env)
-    first = open(os.path.join(stored, "audit-record-0.md")).read()
+    first = Path(os.path.join(stored, "audit-record-0.md")).read_text()
     assert all((first + posted).count(f"S{n:03d}-") == 1 for n in range(150))
 
 
@@ -2305,7 +2305,7 @@ def test_multi_fetches_so_a_stale_clone_still_sweeps_the_newest_origin_main(tmp_
     other = os.path.join(tmp, "other")
     genv = driver.scrubbed_env()
     subprocess.run(["git", "clone", "-q", os.path.join(tmp, "bare-alpha"), other], check=True, env=genv)
-    open(os.path.join(other, "new.py"), "w").write("n = 1\n")
+    Path(os.path.join(other, "new.py")).write_text("n = 1\n")
     for argv in (["add", "new.py"], [*fixture_identity.c_args(), "commit", "-q", "-m", "n"],
                  ["push", "-q", "origin", "HEAD:main"]):
         subprocess.run(["git", "-C", other, *argv], check=True, env=genv)
@@ -2337,7 +2337,7 @@ def test_multi_page_after_repo_one_of_two_shows_it_swept_and_the_other_not_yet_r
                                          FAKE_GH_ISSUE_URL="https://github.com/caneff/alpha/issues/7"))
     assert r.returncode == 0, r.stdout + r.stderr
     # start-1 is alpha's audit, start-2 beta's: the page as beta began.
-    rows = _page_rows(open(os.path.join(snaps, "start-2.html")).read())
+    rows = _page_rows(Path(os.path.join(snaps, "start-2.html")).read_text())
     assert list(rows) == ["alpha", "beta"], rows
     assert rows["alpha"][0] == "swept" and rows["beta"][0] == "not yet run", rows
     (stored,) = [os.path.join(tmp, "data", "all-audits", "alpha", d)
@@ -2356,7 +2356,7 @@ def test_multi_page_marks_a_failed_audit_beside_the_report_of_one_that_ran(tmp_p
     r = _multi([a], env, "--only", "dead-code,duplication", **_record_env(tmp, [_finding(1)]))
     assert r.returncode == 1, r.stdout + r.stderr  # duplication writes no manifest
     (page_dir,) = _multi_page_dirs(tmp)
-    status, row = _page_rows(open(os.path.join(page_dir, "index.html")).read())["alpha"]
+    status, row = _page_rows(Path(os.path.join(page_dir, "index.html")).read_text())["alpha"]
     assert status == "failed", row
     items = dict(re.findall(r"<li>(?:<a [^>]*>)?([\w-]+)(.*?)</li>", row))
     assert "FAILED: no manifest" in items["duplication"], items
@@ -2398,15 +2398,15 @@ def test_multi_index_rebuilds_the_page_byte_identically_and_runs_no_claude(tmp_p
                **_record_env(tmp, [_finding(1)], FAKE_GH_OWNER_FOR="beta=someoneelse"))
     (page_dir,) = _multi_page_dirs(tmp)
     page = os.path.join(page_dir, "index.html")
-    before = open(page, "rb").read()
+    before = Path(page).read_bytes()
     assert list(_page_rows(before.decode())) == ["alpha", "beta", "gamma"], r.stdout
     os.remove(page)
-    starts = open(env["FAKE_CLAUDE_STARTS"]).read()
+    starts = Path(env["FAKE_CLAUDE_STARTS"]).read_text()
     rebuilt = _multi_index(env, os.path.basename(page_dir))
     assert rebuilt.returncode == 0, rebuilt.stdout + rebuilt.stderr
     assert f"index: {page}" in rebuilt.stdout
-    assert open(page, "rb").read() == before
-    assert open(env["FAKE_CLAUDE_STARTS"]).read() == starts
+    assert Path(page).read_bytes() == before
+    assert Path(env["FAKE_CLAUDE_STARTS"]).read_text() == starts
 
 
 def test_multi_index_without_a_state_file_rebuilds_from_the_stored_sweeps(tmp_path):
@@ -2419,7 +2419,7 @@ def test_multi_index_without_a_state_file_rebuilds_from_the_stored_sweeps(tmp_pa
     shutil.rmtree(page_dir)
     r = _multi_index(env, os.path.basename(page_dir))
     assert r.returncode == 0, r.stdout + r.stderr
-    rows = _page_rows(open(os.path.join(page_dir, "index.html")).read())
+    rows = _page_rows(Path(os.path.join(page_dir, "index.html")).read_text())
     assert list(rows) == ["beta"], rows  # the refused repo left no stored sweep
     assert rows["beta"][0] == "swept" and "https://github.com/caneff/beta/issues/9" in rows["beta"][1]
 
@@ -2436,7 +2436,7 @@ def test_multi_index_with_nothing_stored_or_a_bad_id_exits_nonzero(tmp_path):
 def _old_multi_page(tmp, sweep_id):
     d = os.path.join(tmp, "data", "all-audits", "multi", sweep_id)
     os.makedirs(d)
-    open(os.path.join(d, "index.html"), "w").write("<html></html>")
+    Path(os.path.join(d, "index.html")).write_text("<html></html>")
     os.utime(d, (0, 0))
     return d
 
@@ -2458,12 +2458,12 @@ def test_a_multi_page_folder_is_never_read_as_a_stored_sweep(tmp_path):
     d = _old_multi_page(tmp, "20200102-000000")
     _stored(tmp, "beta", "20200102-000000", 2)
     # A record file under multi/ would be pruned as a closed sweep if it were read as one.
-    json.dump({"issue": 1, "url": "https://github.com/caneff/multi/issues/1"},
-              open(os.path.join(d, "audit-record.json"), "w"))
+    Path(os.path.join(d, "audit-record.json")).write_text(
+        json.dumps({"issue": 1, "url": "https://github.com/caneff/multi/issues/1"}))
     r = _single(a, env, FAKE_GH_ISSUE_STATES="1=CLOSED,2=OPEN")
     assert r.returncode == 0, r.stdout + r.stderr
     assert os.path.isdir(d)
-    assert "issue view 1 " not in open(env["FAKE_GH_LOG"]).read()
+    assert "issue view 1 " not in Path(env["FAKE_GH_LOG"]).read_text()
 
 
 def test_a_repo_named_multi_is_refused_before_any_claude_starts(tmp_path):
@@ -2483,7 +2483,7 @@ def test_multi_page_marks_an_audit_reused_as_unchanged_with_its_sha(tmp_path):
     r = _multi([a], env, *only, **_record_env(tmp, [_finding(1)], FAKE_GH_ISSUE_STATE="CLOSED"))
     assert r.returncode == 0, r.stdout + r.stderr
     _, second = _multi_page_dirs(tmp)
-    _, row = _page_rows(open(os.path.join(second, "index.html")).read())["alpha"]
+    _, row = _page_rows(Path(os.path.join(second, "index.html")).read_text())["alpha"]
     sha = _git_out(a, "rev-parse", "origin/main")[:8]
     assert re.search(rf'>domain-drift</a> <em class="mark-unchanged">unchanged since {sha}</em>', row), row
 
@@ -2505,7 +2505,7 @@ def test_multi_index_refuses_a_corrupt_state_file_never_renders_it_as_no_repos(t
     (page_dir,) = _multi_page_dirs(tmp)
     state = os.path.join(page_dir, "state.json")
     for broken in ('{"sweep_id": "x", "repos": [', '{"repos": [{"label": "alpha", "bogus": 1}]}'):
-        open(state, "w").write(broken)
+        Path(state).write_text(broken)
         r = _multi_index(env, os.path.basename(page_dir))
         assert r.returncode == 1 and state in r.stderr, r.stdout + r.stderr
         assert "index:" not in r.stdout and "Traceback" not in r.stderr, r.stdout + r.stderr
@@ -2525,7 +2525,7 @@ def test_fallback_row_of_a_corrupt_sweep_state_is_failed_and_its_marks_unknown(t
     (a,), env = _multi_fixture(tmp, ["alpha"])
     _multi([a], env, **_record_env(tmp, [_finding(1)]))
     (stored,) = _stored_sweeps(tmp, "alpha")
-    open(os.path.join(stored, "sweep-state.json"), "w").write("{not json")
+    Path(os.path.join(stored, "sweep-state.json")).write_text("{not json")
     r, rows = _rebuild_without_state(tmp, env)
     assert r.returncode == 0, r.stdout + r.stderr
     status, row = rows["alpha"]
@@ -2536,7 +2536,7 @@ def test_fallback_row_of_a_corrupt_sweep_state_is_failed_and_its_marks_unknown(t
 def test_fallback_row_of_a_sweep_whose_record_misses_comments_is_failed(tmp_path):
     tmp = str(tmp_path)
     (a,), env = _multi_fixture(tmp, ["alpha"])
-    rows = [_finding(n, summary="S%03d-" % n + "x" * 400) for n in range(150)]
+    rows = [_finding(n, summary=f"S{n:03d}-" + "x" * 400) for n in range(150)]
     _multi([a], env, **_record_env(tmp, rows, FAKE_GH_COMMENT_EXIT="1"))
     r, page_rows = _rebuild_without_state(tmp, env)
     assert r.returncode == 0, r.stdout + r.stderr
@@ -2597,10 +2597,10 @@ def test_python_only_audits_are_not_applicable_on_a_js_repo(tmp_path):
     assert "/duplication" in started
     assert not any(n in started for n in ("/dead-code", "/type-tightness", "/docstring-coverage")), started
     for name in ("dead-code", "type-tightness", "docstring-coverage"):
-        manifest = json.load(open(os.path.join(tmp, "out", "manifests", name, "manifest.json")))
+        manifest = json.loads(Path(os.path.join(tmp, "out", "manifests", name, "manifest.json")).read_text())
         assert manifest["not_applicable"] == "JavaScript" and manifest["count"] == 0, manifest
         assert manifest["headline"] == "not applicable: JavaScript"
-    index = open(os.path.join(tmp, "out", "collection", "index.html")).read()
+    index = Path(os.path.join(tmp, "out", "collection", "index.html")).read_text()
     assert index.count("NOT APPLICABLE: JavaScript") == 3, index
 
 
@@ -2630,10 +2630,10 @@ def test_not_applicable_survives_an_index_rebuild_and_its_report_finds_its_asset
     out = os.path.join(tmp, "out")
     rebuilt = _run_driver("index", tmp, "--out", out)
     assert rebuilt.returncode == 0, rebuilt.stdout + rebuilt.stderr
-    index = open(os.path.join(out, "collection", "index.html")).read()
+    index = Path(os.path.join(out, "collection", "index.html")).read_text()
     assert "<td>dead-code</td>" in index and "NOT APPLICABLE: JavaScript" in index, index
     report_dir = os.path.join(out, "collection", "dead-code")
-    hrefs = re.findall(r'(?:href|src)="([^"]+)"', open(os.path.join(report_dir, "report.html")).read())
+    hrefs = re.findall(r'(?:href|src)="([^"]+)"', Path(os.path.join(report_dir, "report.html")).read_text())
     assert hrefs and all(os.path.isfile(os.path.join(report_dir, h)) for h in hrefs), hrefs
 
 
@@ -2652,7 +2652,7 @@ def test_a_failed_no_tests_probe_with_given_modules_keeps_its_cause(tmp_path, mo
     out = os.path.join(tmp, "out")
     driver.mutation_mode(repo, ["m.py"], out)
     assert "boom-cause" in capsys.readouterr().err
-    data = json.load(open(os.path.join(out, "collection", "mutation-no-tests.json")))
+    data = json.loads(Path(os.path.join(out, "collection", "mutation-no-tests.json")).read_text())
     assert "boom-cause" in data["error"], data
 
 
@@ -2663,12 +2663,12 @@ def test_a_corrupt_mutation_log_is_not_counted_as_measured_on_the_main_index(tmp
     for module, text in (("solver.py", "{not json\n"), ("oracle.py", "")):
         d = os.path.join(tmp, "collection", module)
         os.makedirs(d)
-        open(os.path.join(d, "report.html"), "w").write("<html>x</html>")
+        Path(os.path.join(d, "report.html")).write_text("<html>x</html>")
         row = {"extra": {"killed_count": 8, "survived_count": 2, "no_coverage_count": 1}}
-        open(os.path.join(d, "findings.jsonl"), "w").write(text + json.dumps(row) + "\n")
+        Path(os.path.join(d, "findings.jsonl")).write_text(text + json.dumps(row) + "\n")
     r = _run_driver("index", "--out", tmp)
     assert r.returncode == 0, r.stdout + r.stderr
-    index = open(os.path.join(tmp, "collection", "index.html")).read()
+    index = Path(os.path.join(tmp, "collection", "index.html")).read_text()
     assert "1 modules measured, 3 total survivors, 1 CORRUPT" in index, index
 
 
@@ -2696,7 +2696,7 @@ def test_mechanism_audit_is_in_the_default_sweep_and_not_the_short_one(tmp_path)
     repo, cache_dir = _mkdirs(tmp_path, "repo", "cache_dir")
     env = driver.scrubbed_env()
     subprocess.run(["git", "-C", repo, "init", "-q"], check=True, env=env)
-    open(os.path.join(repo, "app.js"), "w").write("export const a = 1;\n")
+    Path(os.path.join(repo, "app.js")).write_text("export const a = 1;\n")
     subprocess.run(["git", "-C", repo, "add", "."], check=True, env=env)
     plan = driver.plan_sweep(repo, list(driver.AUDIT_NAMES), force=False, base=cache_dir)
     assert "dead-code" in plan.not_applicable, "setup: this repo has no Python"
@@ -2722,7 +2722,7 @@ def test_a_sweep_runs_mechanism_audit_over_the_seeded_fixture_and_its_findings_v
                                 FAKE_CLAUDE_FINDINGS_FILE=seeded, FAKE_CLAUDE_STARTS=starts)
     assert r.returncode == 0, r.stdout + r.stderr
     assert "[mechanism-audit] done" in r.stdout, r.stdout
-    assert open(starts).read().startswith("/mechanism-audit "), open(starts).read()
+    assert Path(starts).read_text().startswith("/mechanism-audit "), Path(starts).read_text()
 
     logs = [os.path.join(d, f) for d, _, fs in os.walk(os.path.join(repo, "out", "collection"))
             for f in fs if f == "findings.jsonl"]

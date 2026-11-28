@@ -30,7 +30,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "multi-axis-code-review"))
-from review_cache import REVIEWS_ROOT, fold_repo  # noqa: E402  (the one cache key)
+from review_cache import REVIEWS_ROOT, fold_repo
 
 ALL_AXES = ("standards", "spec", "correctness")
 AXIS_ALTS = "|".join(ALL_AXES)
@@ -286,7 +286,7 @@ def tally_sidecars(root: Path = REVIEWS_ROOT) -> dict:
             # OUTCOME_DETAIL_FIELD is the one place that owns which outcomes
             # exist — a future outcome needs only that one entry, not
             # this seed too.
-            {"raised": 0, "undisposed": 0, **{o: 0 for o in OUTCOME_DETAIL_FIELD}},
+            {"raised": 0, "undisposed": 0, **dict.fromkeys(OUTCOME_DETAIL_FIELD, 0)},
         )
         counts["raised"] += 1
         disposition = dispositions_by_key.get((repo, issue, fid))
@@ -490,14 +490,14 @@ def main() -> None:
             print(json.dumps(tally_sidecars(), indent=2, sort_keys=True))
         except FileNotFoundError as e:
             print(f"error: {e}", file=sys.stderr)
-            raise SystemExit(1)
+            raise SystemExit(1) from e
         return
 
     try:
         reports = find_report_files()
     except FileNotFoundError as e:
         print(f"error: {e}", file=sys.stderr)
-        raise SystemExit(1)
+        raise SystemExit(1) from e
 
     index = build_issue_index(reports)
 
@@ -506,7 +506,7 @@ def main() -> None:
             issue_to_pr = load_issue_to_pr_override(args.issue_to_pr)
         except ValueError as e:
             print(f"error: {e}", file=sys.stderr)
-            raise SystemExit(1)
+            raise SystemExit(1) from e
     else:
         issue_to_pr = build_issue_to_pr_live(index)
     attach_prs(index, issue_to_pr)
