@@ -3,7 +3,8 @@
 #
 #     rerender.sh <work-dir> [--pdf] [-- <solve-guide flags>]
 #
-# <work-dir> is the guide's directory, ~/.cache/solve-guide/<slug>: its
+# <work-dir> is the guide's directory, ~/.local/share/solve-guide/<slug>
+# (never under the cache, which is cleared): its
 # guide.json is the source, out/ the step record, and the puzzle input is
 # original.scl.txt (a link import) or else rules.json (an image import). Runs
 # `kit.sh solve-guide <input> out --max-steps 0 --guide guide.json`, so the
@@ -16,13 +17,22 @@
 #
 # Exit codes: the render's own when it fails (2 names what the guide file gets
 # wrong, and nothing is copied); 2 when the directory has no guide.json or no
-# input; print_pdf.py's when the printout fails; else 0.
+# input, or sits under the cache (the message names the mv that moves it);
+# print_pdf.py's when the printout fails; else 0. XDG_CACHE_HOME and
+# XDG_DATA_HOME move the two directories (the test uses them).
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 usage="usage: rerender.sh <work-dir> [--pdf] [-- <solve-guide flags>]"
 [ "$#" -ge 1 ] || { echo "$usage" >&2; exit 2; }
-dir=$(cd "$1" 2>/dev/null && pwd) || { echo "rerender.sh: no directory $1" >&2; exit 2; }
+dir=$(cd "$1" 2>/dev/null && pwd -P) || { echo "rerender.sh: no directory $1" >&2; exit 2; }
 shift
+cache=$(realpath -m "${XDG_CACHE_HOME:-$HOME/.cache}/solve-guide")
+case $dir/ in
+  "$cache"/*)
+    data="${XDG_DATA_HOME:-$HOME/.local/share}/solve-guide"
+    echo "rerender.sh: $dir is under the cache, which clearing deletes with your edits; move it first: mkdir -p $data && mv $dir $data/" >&2
+    exit 2 ;;
+esac
 pdf=0
 if [ "${1:-}" = --pdf ]; then pdf=1; shift; fi
 if [ "${1:-}" = -- ]; then shift; elif [ "$#" -gt 0 ]; then echo "$usage" >&2; exit 2; fi

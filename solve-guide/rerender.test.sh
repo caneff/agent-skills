@@ -91,5 +91,23 @@ if [ "$rc" -ne 2 ] || [[ "$out" != *"original.scl.txt"* ]] || [[ "$out" != *"rul
   echo "FAIL: a work directory without an input was not refused naming both (rc=$rc): $out"; fail=1
 fi
 
-[ "$fail" -eq 0 ] && echo "ok: rerender.sh renders from guide.json to the next guide-r<n>.html, passes refusals through, and prints a PDF on --pdf"
+c="$tmp/cache/solve-guide/000OLD"
+mkdir -p "$c"; echo v1 > "$c/guide.json"; touch "$c/original.scl.txt"
+out=$(XDG_CACHE_HOME="$tmp/cache" XDG_DATA_HOME="$tmp/data" run "$c"); rc=$?
+if [ "$rc" -ne 2 ] || [[ "$out" != *"mv $c $tmp/data/solve-guide/"* ]] || [ -e "$c/guide-r1.html" ]; then
+  echo "FAIL: a work directory under the cache was not refused with the mv to the data directory (rc=$rc): $out"; fail=1
+fi
+ln -s "$tmp/cache/solve-guide" "$tmp/guides"
+for via in "$c" "$tmp/guides/000OLD"; do
+  out=$(XDG_CACHE_HOME="$tmp/cache/" XDG_DATA_HOME="$tmp/data" run "$via"); rc=$?
+  if [ "$rc" -ne 2 ] || [[ "$out" != *"under the cache"* ]]; then
+    echo "FAIL: $via (trailing-slash XDG_CACHE_HOME, or a symlinked path) was not refused as under the cache (rc=$rc): $out"; fail=1
+  fi
+done
+out=$(XDG_CACHE_HOME="$tmp/cache" XDG_DATA_HOME="$tmp/data" run "$w"); rc=$?
+if [ "$rc" -ne 0 ]; then
+  echo "FAIL: a work directory outside the cache was refused (rc=$rc): $out"; fail=1
+fi
+
+[ "$fail" -eq 0 ] && echo "ok: rerender.sh renders from guide.json to the next guide-r<n>.html, passes refusals through, refuses a cache directory, and prints a PDF on --pdf"
 exit "$fail"
