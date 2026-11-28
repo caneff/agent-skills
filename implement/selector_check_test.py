@@ -775,3 +775,144 @@ def test_owed_markers_are_the_leading_backticked_spans_not_words_quoted_in_the_p
     )
     deploy, _ = selector_check.deploy_in(text + "- **Deploy**: `make deploy`\n")
     assert deploy.markers == ("A:", "B:", "owed:")
+
+
+# --- #2066: an extra run the worker's report names ---------------------------
+
+HEAD = "a" * 40
+OTHER = "b" * 40
+NPM = "npm run test:tampermonkey"
+
+
+def extra_ran(report, command=NPM, head=HEAD):
+    r = subprocess.run(
+        [sys.executable, SCRIPT, "extra-ran", "--head", head, "--command", command],
+        input=report,
+        capture_output=True,
+        text=True,
+    )
+    return r.returncode, r.stdout.strip(), r.stderr.strip()
+
+
+def test_an_extra_run_named_at_the_head_with_passes_and_no_failure_is_covered():
+    report = f"Extra run at: {HEAD} | {NPM} | 19 pass, 0 fail\n"
+    assert extra_ran(report) == (0, "19 pass, 0 fail", "")
+
+
+def test_the_matching_line_is_found_among_other_report_lines_and_other_runs():
+    report = (
+        f"PR up: x\nSeam run at: {HEAD}\nExtra run at: {HEAD} | npm run test:fuzz:smoke | 90 pass, 0 fail\n"
+        f"Extra run at: {HEAD} | {NPM} | 19 pass, 0 fail\n"
+    )
+    assert extra_ran(report) == (0, "19 pass, 0 fail", "")
+
+
+@pytest.mark.parametrize(
+    "report, why",
+    [
+        ("", "no `Extra run at:` line"),
+        (f"Extra run at: {OTHER} | {NPM} | 19 pass, 0 fail\n", "not at"),
+        (
+            f"Extra run at: {HEAD} | npm run test:fuzz:smoke | 90 pass, 0 fail\n",
+            "no `Extra run at:` line",
+        ),
+        (f"Extra run at: {HEAD} | {NPM} | 19 pass, 1 fail\n", "failure"),
+        (f"Extra run at: {HEAD} | {NPM} | 0 pass, 0 fail\n", "no pass"),
+        (f"Extra run at: {HEAD} | {NPM} | all green\n", "no pass count"),
+        (
+            f"Extra run at: {HEAD[:7]} | {NPM} | 19 pass, 0 fail\n",
+            "not a full 40-character",
+        ),
+        (f"Extra run at: {HEAD} | {NPM} | 19 pass, 0 fail, 3 error\n", "no pass count"),
+        (
+            f"> Extra run at: {HEAD} | {NPM} | 19 pass, 0 fail\n",
+            "no `Extra run at:` line",
+        ),
+        (
+            f"Extra run at: {HEAD} | {NPM} | 19 pass, 0 fail\nExtra run at: {HEAD} | {NPM} | 19 pass, 2 fail\n",
+            "failure",
+        ),
+    ],
+)
+def test_an_extra_run_the_report_does_not_vouch_for_keeps_the_rerun(report, why):
+    code, out, err = extra_ran(report)
+    assert (code, out) == (1, "") and why in err
+
+
+def test_a_command_is_matched_whole_not_as_a_prefix():
+    report = f"Extra run at: {HEAD} | {NPM}:extra | 19 pass, 0 fail\n"
+    assert extra_ran(report)[0] == 1
+
+
+NEVER = (
+    declared()
+    + f"\nA header change also runs `{NPM}`. The merge skip rule never skips it.\n"
+)
+NEVER_ALONE = declared() + "\nThe merge rule never skips it.\n"
+
+
+def test_a_seam_section_that_never_skips_the_run_keeps_the_rerun_though_the_report_vouches(
+    tmp_path,
+):
+    root, git = init_repo(tmp_path)
+    (root / "AGENTS.md").write_text(NEVER)
+    git("add", ".")
+    git("commit", "-qm", "c")
+    r = subprocess.run(
+        [
+            sys.executable,
+            SCRIPT,
+            "extra-ran",
+            "--head",
+            HEAD,
+            "--command",
+            NPM,
+            "--root",
+            str(root),
+            "--rev",
+            "HEAD",
+        ],
+        input=f"Extra run at: {HEAD} | {NPM} | 19 pass, 0 fail\n",
+        capture_output=True,
+        text=True,
+    )
+    assert r.returncode == 1 and "never skipped" in r.stderr
+
+
+def test_a_seam_section_without_that_sentence_lets_a_vouched_run_skip(tmp_path):
+    root, git = init_repo(tmp_path)
+    (root / "AGENTS.md").write_text(
+        declared() + f"\nA header change also runs `{NPM}`.\n"
+    )
+    git("add", ".")
+    git("commit", "-qm", "c")
+    r = subprocess.run(
+        [
+            sys.executable,
+            SCRIPT,
+            "extra-ran",
+            "--head",
+            HEAD,
+            "--command",
+            NPM,
+            "--root",
+            str(root),
+            "--rev",
+            "HEAD",
+        ],
+        input=f"Extra run at: {HEAD} | {NPM} | 19 pass, 0 fail\n",
+        capture_output=True,
+        text=True,
+    )
+    assert (r.returncode, r.stdout.strip()) == (0, "19 pass, 0 fail")
+
+
+def test_editing_the_never_skip_sentence_reads_differs_though_it_says_nothing_runs(
+    tmp_path,
+):
+    root = two_revs(
+        tmp_path,
+        NEVER_ALONE,
+        NEVER_ALONE.replace("never skips it", "skips it when the report names it"),
+    )
+    assert seam_section_run(root).returncode == 1

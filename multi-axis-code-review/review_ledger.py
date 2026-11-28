@@ -93,6 +93,9 @@ or `unknown`) and the mutation's wall clock, no findings and no tokens (a review
 with its correctness row). A status file holds one of the words `red`, `green`, `unknown` (the witness
 recipe writes them and owns the exit-status mapping); anything else is `unknown`, never red or green. `report` gives a mutation type its red rate
 over the mutations whose outcome is known, and counts the `unknown` ones beside it.
+
+A wall clock over one day (86,400s) is a timestamp written as a duration (#2113): `append --seconds`
+refuses it, and `read_ledger` serves an already-written one as `unknown` with the reason, never summed.
 """
 
 from __future__ import annotations
@@ -1618,10 +1621,41 @@ def fold_corrections(rows: list[dict]) -> list[dict]:
     return folded
 
 
+MAX_WALL_SECONDS = 86_400  # one day: no review or mutation runs that long (#2113)
+
+
+def bound_wall_clock(rows: list[dict]) -> list[dict]:
+    """`rows` with any known wall clock over `MAX_WALL_SECONDS` served as `unknown`, with the
+    reason: a value that large is a timestamp written where a duration belongs (#2113), and a
+    sum over it is wrong. The ledger file is not edited (#1658)."""
+    bounded = []
+    for r in rows:
+        wall = (r.get("cost") or {}).get("wall_clock")
+        if (
+            isinstance(wall, dict)
+            and wall.get("status") == "known"
+            and isinstance(wall.get("seconds"), (int, float))
+            and wall["seconds"] > MAX_WALL_SECONDS
+        ):
+            why = (
+                f"recorded {wall['seconds']}s, over the {MAX_WALL_SECONDS}s bound: "
+                "likely a timestamp written as a duration; not summed"
+            )
+            r = {
+                **r,
+                "cost": {
+                    **r["cost"],
+                    "wall_clock": {"status": "unknown", "reason": why},
+                },
+            }
+        bounded.append(r)
+    return bounded
+
+
 def read_ledger(path: Path) -> list[dict]:
     """The rows every reader of the ledger sees: `read_ledger_raw` with corrections folded in
-    (`fold_corrections`)."""
-    return fold_corrections(read_ledger_raw(path))
+    (`fold_corrections`) and an over-bound wall clock served as unknown (`bound_wall_clock`)."""
+    return bound_wall_clock(fold_corrections(read_ledger_raw(path)))
 
 
 def update_ledger(path: Path, change) -> None:
@@ -1866,6 +1900,11 @@ def cmd_append_mutation(args) -> int:
         if seconds is None:
             raise ValueError(
                 "a mutation row needs --seconds, its wall clock as a finite number of seconds"
+            )
+        if seconds > MAX_WALL_SECONDS:
+            raise ValueError(
+                f"--seconds {args.seconds} is over the {MAX_WALL_SECONDS}s (one day) bound: "
+                "it looks like a timestamp, not a duration; pass the run's elapsed seconds"
             )
         outcome, timed_out = read_status(args.status_file.read_text())
     except (OSError, ValueError) as e:
