@@ -5,9 +5,7 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-python3 tests/check-path-references.py
-
-# repo_with <relative path> <content>: a throwaway git repo holding a
+# check <relative path> <content>: a throwaway git repo holding a
 # `docs/real.md` target, and the one file under test.
 check() {
   local dir path content
@@ -68,5 +66,8 @@ valid ex-untracked-tree x.md 'Build lands in `dist/out.js` and `node_modules/x/y
 
 # A reference INTO an exempt tree still resolves.
 invalid into-research-dead 'x.md:1: dead path `docs/research/gone.md`' x.md 'See `docs/research/gone.md`.'
+
+# The repo itself last, so a fixture assertion is the first thing to fail.
+python3 tests/check-path-references.py
 
 echo "ok"
