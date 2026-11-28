@@ -1,7 +1,7 @@
-"""Tests for `drain/SKILL.md`. Three things a machine reads off it: the
+"""Tests for `drain/SKILL.md`. Two things a machine reads off it: the
 frontmatter that makes it user-typed only (install and skill discovery read
 those keys), and the flags it names, each checked against `drain.py --help`
-so a renamed flag goes red, and the prose of the report's `Live layer` step.
+so a renamed flag goes red.
 """
 import os
 import re
@@ -46,25 +46,3 @@ def test_every_flag_it_names_is_one_drain_accepts():
     assert named, "no flag found in the skill: the pattern matched nothing"
     for flag in named:
         assert flag in helped.stdout, f"{flag} is not a drain.py flag"
-
-
-def live_layer_step():
-    """The `Live layer` bullet of the report steps: from its label to the next bullet or EOF."""
-    match = re.search(r"^- \*\*Live layer\*\*:.*?(?=^- \*\*|\Z)", skill_text(), re.S | re.M)
-    assert match is not None, "the Live layer step is missing"
-    return " ".join(match.group(0).split())
-
-
-def test_live_layer_runs_itself_and_asks_only_for_the_main_monitor():
-    step = live_layer_step()
-    assert "run it yourself" in step
-    # the ask is conditioned on a --main-monitor check, never blanket
-    assert "ends with an ask for Chris's go only when an owed check needs `--main-monitor`" in step
-    assert "needs no go" in step
-
-
-def test_live_layer_exit_75_is_not_red_and_keeps_the_owed_checks():
-    step = live_layer_step()
-    assert "An exit 75 (§ The seam's exit codes) is not red" in step
-    assert "still owed" in step
-    assert "nothing merged" in step

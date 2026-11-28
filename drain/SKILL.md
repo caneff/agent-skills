@@ -127,8 +127,8 @@ then the summary:
   `passed over:` lines carry the same reasons. It is not a stop: an empty
   queue exits 0.
 - **Live layer**: when the target repo declares a live layer above its merge
-  seam in its `AGENTS.md` § End-to-end seam (`./e2e.sh` in
-  twitch-rules-scroller, #1392), run it yourself once per drain, after the
+  seam in its `AGENTS.md` § End-to-end seam, `./e2e.sh` in
+  twitch-rules-scroller (#1392): run it yourself once per drain, after the
   last merge and only when the drain merged something, on merged `main` (in
   the primary checkout, after `git pull --ff-only`), with the owed live
   checks: the "Live check after merge" items of the tickets this drain
