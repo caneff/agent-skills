@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Sourced by install.sh (what to link) and install-check.sh (what must be
 # linked and registered), so the two cannot disagree about the hook set or the
 # ~/.bashrc line.

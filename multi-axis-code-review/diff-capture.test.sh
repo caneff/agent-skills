@@ -13,9 +13,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY G
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 skill="$here/SKILL.md"
 
-for f in "$skill"; do
-  [ -f "$f" ] || { echo "FAIL: missing $f" >&2; exit 1; }
-done
+[ -f "$skill" ] || { echo "FAIL: missing $skill" >&2; exit 1; }
 
 # § 4 scoped to itself: needles this generic must not be satisfied by prose
 # in another step. Runs from the step-4 heading to the next `### `.
