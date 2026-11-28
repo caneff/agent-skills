@@ -175,6 +175,15 @@ if [ "$rc" -eq 1 ] && printf '%s' "$out" | grep -qF 'bash /x/worker-stop-alert.s
 else
   echo "FAIL settings-hook-drops.sh rc=$rc out=[$out]"; fails=1
 fi
+# git that cannot read HEAD (a work tree with no commit) is not "nothing dropped".
+unborn="$tmp/unborn"; mkdir -p "$unborn/claude"; git -C "$unborn" init -q
+printf '%s\n' "$HOOKS1" > "$unborn/claude/settings.json"
+out=$(bash "$here/settings-hook-drops.sh" "$unborn" 2>&1); rc=$?
+if [ "$rc" -eq 2 ] && printf '%s' "$out" | grep -q 'unreadable'; then
+  echo "PASS settings-hook-drops.sh exits 2 when git cannot read HEAD"
+else
+  echo "FAIL settings-hook-drops.sh on an unborn HEAD: rc=$rc out=[$out]"; fails=1
+fi
 git -C "$ic" checkout -q -- claude/settings.json
 if bash "$here/settings-hook-drops.sh" "$ic" >/dev/null 2>&1; then
   echo "PASS settings-hook-drops.sh is silent once the drop is restored"
