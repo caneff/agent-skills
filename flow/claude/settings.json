@@ -146,11 +146,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/home/caneff/.claude/hooks/block-dangerous-git.sh"
+            "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/block-dangerous-git.sh"
           },
           {
             "type": "command",
-            "command": "/home/caneff/.claude/hooks/wrap-background-jobs.sh"
+            "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/wrap-background-jobs.sh"
           },
           {
             "type": "command",
@@ -186,7 +186,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/home/caneff/.claude/hooks/refresh-landed.sh",
+            "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/refresh-landed.sh",
             "statusMessage": "Refreshing landed page"
           }
         ]
@@ -196,7 +196,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/home/caneff/.claude/hooks/worker-send-alert.sh"
+            "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/worker-send-alert.sh"
           }
         ]
       }
@@ -257,12 +257,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/home/caneff/.claude/hooks/worker-stop-alert.sh",
+            "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/worker-stop-alert.sh",
             "timeout": 15
           },
           {
             "type": "command",
-            "command": "/home/caneff/.claude/hooks/worker-dirty-stop.sh",
+            "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/worker-dirty-stop.sh",
             "timeout": 10
           }
         ]

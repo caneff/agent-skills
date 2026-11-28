@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Check that the live ~/.claude matches this repo (#1224): settings.json is the
-# link install.sh makes, every installed hook is linked to its repo file, and
+# link install.sh makes, every settings hook command is a repo path (#1942, not
+# a ~/.claude/hooks link that waits on install.sh), and
 # every repo hook is registered in settings.json or named in
 # hooks-manifest.sh as unregistered by design, and both carriers of the interop
 # repoint are in place (#1625). Prints one line per problem and exits 1 on any;
@@ -41,11 +42,6 @@ else
   problem "$live_settings is missing: run flow/install.sh"
 fi
 
-for h in "${LINKED_HOOKS[@]}"; do
-  linked_to "$home/.claude/hooks/$h" "$flow/claude/hooks/$h" ||
-    problem "$h is not linked: $home/.claude/hooks/$h should link to $flow/claude/hooks/$h (run flow/install.sh)"
-done
-
 # The interop repoint's two carriers (its header says what each reaches). The
 # settings path is checked against the primary checkout, which the live link
 # reads from any worktree; bash says nothing when BASH_ENV names no file.
@@ -84,10 +80,18 @@ for path in "$flow"/claude/hooks/*.sh; do
   if [ -z "$line" ]; then
     in_array "$h" "${UNREGISTERED_BY_DESIGN[@]}" ||
       problem "$h is not registered in $settings and is not listed in UNREGISTERED_BY_DESIGN"
-  elif [[ "$line" == *"/.claude/hooks/$h"* ]] && ! in_array "$h" "${LINKED_HOOKS[@]}"; then
-    problem "$h is registered under ~/.claude/hooks but is not in LINKED_HOOKS, so install.sh never links it"
   fi
 done
+# A hook is called by its repo path (#1942): a command naming a script under a
+# `.claude/hooks/` directory is live only after a manual install.sh link, which
+# is how #1907 broke every Stop. Only EXTERNAL_HOOKS may live there.
+while IFS= read -r c; do
+  [[ "$c" == *"/.claude/hooks/"* ]] || continue
+  h=$(printf '%s' "$c" | grep -oE '/\.claude/hooks/[^[:space:]'"'"'"]+' | head -n1)
+  h=${h##*/}
+  in_array "$h" "${EXTERNAL_HOOKS[@]}" ||
+    problem "$h is called through ~/.claude/hooks in $settings: call it as bash $flow/claude/hooks/$h, so it is live exactly when its entry is"
+done <<< "$commands"
 
 if [ "$problems" = 0 ]; then
   [ -n "$quiet" ] || echo "install check: ok"

@@ -7,8 +7,8 @@
 
 set -u
 
-# Resolve generate.py relative to this hook's real location (it is installed
-# as a symlink into ~/.claude/hooks, so follow the symlink first) rather than
+# Resolve generate.py relative to this hook's real location (a symlink to it
+# still resolves, so follow it first) rather than
 # hard-coding a path: repo_root/landed/generate.py, where repo_root is three
 # levels up from flow/claude/hooks.
 hook_path="$(readlink -f "$0")"

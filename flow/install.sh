@@ -48,8 +48,12 @@ link claude/settings.json       "$HOME/.claude/settings.json"
 link claude/settings.local.json "$HOME/.claude/settings.local.json"
 # shellcheck source=hooks-manifest.sh
 . "$here/hooks-manifest.sh"
-for h in "${LINKED_HOOKS[@]}"; do
-  link "claude/hooks/$h" "$HOME/.claude/hooks/$h"
+# Hooks are not linked: settings.json calls each by its repo path (#1942).
+# Drop the links earlier installs made; a real file under that name is not ours.
+for h in "${RETIRED_HOOK_LINKS[@]}"; do
+  if [ -L "$HOME/.claude/hooks/$h" ]; then
+    rm -f "$HOME/.claude/hooks/$h"
+  fi
 done
 for a in "$here/claude/agents"/*.md; do
   # An empty dir leaves the literal glob, and `link` failing on it would abort
@@ -64,18 +68,6 @@ for r in "$here/claude/rules"/*.md; do
   [ -e "$r" ] || continue
   link "claude/rules/$(basename "$r")" "$HOME/.claude/rules/$(basename "$r")"
 done
-# Renamed from sync-primary-main.sh to refresh-landed.sh: drop the stale
-# symlink so a rename doesn't leave the old name pointing into this repo.
-if [ -L "$HOME/.claude/hooks/sync-primary-main.sh" ]; then
-  rm -f "$HOME/.claude/hooks/sync-primary-main.sh"
-fi
-
-# require-agent-model.sh became the agent-model mod (flow/mods/): drop the
-# stale symlink it leaves behind.
-if [ -L "$HOME/.claude/hooks/require-agent-model.sh" ]; then
-  rm -f "$HOME/.claude/hooks/require-agent-model.sh"
-fi
-
 # The interop repoint (#1625, its header says why): ~/.bashrc is in no repo, so
 # this is its one install path. Written through `>>`, so a linked ~/.bashrc
 # stays linked; the first edit keeps a copy of what it edited.

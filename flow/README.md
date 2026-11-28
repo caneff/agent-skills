@@ -18,7 +18,7 @@ every commit here is a backup.
 | `claude/settings.json` | `~/.claude/settings.json` | Harness config: hooks, permissions |
 | `claude/settings.local.json` | `~/.claude/settings.local.json` | Machine-local overrides |
 | `mods/*` | loaded in place via `CLAUDE_CODE_PLUGIN_DIRS` (`settings.json` `env`) and `--plugin-dir` (`implement-dispatch`) | Claude Code mods (hooks plugins), tested by `tests/all.sh` through `claude plugin test` |
-| `claude/hooks/*` | `~/.claude/hooks/*` | git guardrail, landed-refresh hooks |
+| `claude/hooks/*` | called in place by `settings.json` (no link) | git guardrail, landed-refresh hooks |
 
 `~/.claude/skills` is already this repo, so it isn't duplicated here.
 
@@ -54,8 +54,8 @@ git clone <agent-skills>  ~/.agents/skills   # or wherever it lives
 
 `install-check.sh` (run at the end of `install.sh`, and on its own) verifies the
 result: `~/.claude/settings.json` is the link to `claude/settings.json` and
-fails loudly when it is a plain file, every hook in `hooks-manifest.sh`'s
-`LINKED_HOOKS` is linked to its repo file, every repo hook is registered in
+fails loudly when it is a plain file, every hook command in `settings.json` is a repo path (#1942),
+every repo hook is registered in
 `settings.json` or named in `UNREGISTERED_BY_DESIGN`, and `env.BASH_ENV` and the
 `~/.bashrc` line both source `bin/wsl-interop-repoint.sh` (#1625).
 

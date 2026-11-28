@@ -4,16 +4,21 @@
 
 repoint_bashrc_line() { printf '[ -r "%s" ] && . "%s"  # #1625\n' "$1" "$1"; }
 
-# Hooks linked into ~/.claude/hooks. A lib sits here too: the hook that sources
-# it resolves it beside the link, and a lib not linked made every stop log
-# lib-missing for two days.
-LINKED_HOOKS=(block-dangerous-git.sh refresh-landed.sh
-              wrap-background-jobs.sh worker-stop-alert.sh
-              worker-send-alert.sh worker-alert-lib.sh worker-dirty-stop.sh
-              package.json)
+# Hooks are called by repo path from settings.json (#1942), so a hook is live
+# exactly when its entry is: no link under ~/.claude/hooks waits on install.sh.
+# These are the links earlier installs made there; install.sh removes each one
+# that is still a symlink, and nothing re-creates them.
+RETIRED_HOOK_LINKS=(block-dangerous-git.sh refresh-landed.sh
+                    wrap-background-jobs.sh worker-stop-alert.sh
+                    worker-send-alert.sh worker-alert-lib.sh worker-dirty-stop.sh
+                    package.json sync-primary-main.sh require-agent-model.sh)
 
-# Repo hooks with no settings.json entry on purpose. worker-stop-alert.sh is
-# linked but its Stop entry was removed 2026-10-04 (flow/claude/OPERATIONS.md,
+# Hooks settings.json may call from ~/.claude/hooks: scripts that live outside
+# this repo (herdr writes herdr-agent-state.sh there itself).
+EXTERNAL_HOOKS=(herdr-agent-state.sh)
+
+# Repo hooks with no settings.json entry on purpose. worker-stop-alert.sh's
+# Stop entry was removed 2026-10-04 (flow/claude/OPERATIONS.md,
 # the `Stop` hook paragraph under § Wait); re-adding the entry restores it.
 UNREGISTERED_BY_DESIGN=(worker-stop-alert.sh)
 

@@ -95,11 +95,6 @@ if [ -e "$repo/.git/hooks/pre-push" ] || [ -L "$repo/.git/hooks/pre-push" ]; the
 else
   echo "PASS stale pre-push hook removed"
 fi
-if [ -L "$tmp/home/.claude/hooks/refresh-landed.sh" ]; then
-  echo "PASS live hooks still linked under the scratch HOME"
-else
-  echo "FAIL refresh-landed.sh not linked under the scratch HOME"; fails=1
-fi
 # claude/settings.json is symlinked, not copy-only: a PR that edits the repo
 # file must take effect live without a backup-sync round trip.
 if [ -L "$tmp/home/.claude/settings.json" ] \
@@ -128,36 +123,25 @@ if [ -L "$tmp/home/.local/bin/job-run" ]; then
 else
   echo "FAIL bin/job-run not linked under the scratch HOME"; fails=1
 fi
-if [ -L "$tmp/home/.claude/hooks/wrap-background-jobs.sh" ]; then
-  echo "PASS the background-job hook linked under the scratch HOME"
+# #1942: no hook is linked into ~/.claude/hooks: settings.json calls each by its
+# repo path, so a hook is live exactly when its entry is.
+linked=$(find "$tmp/home/.claude/hooks" -type l 2>/dev/null)
+if [ -z "$linked" ]; then
+  echo "PASS no repo hook is linked under the scratch HOME's ~/.claude/hooks"
 else
-  echo "FAIL claude/hooks/wrap-background-jobs.sh not linked under the scratch HOME"; fails=1
+  echo "FAIL install.sh linked hooks again: $linked"; fails=1
 fi
-if [ -L "$tmp/home/.claude/hooks/worker-stop-alert.sh" ]; then
-  echo "PASS the worker-stop alert hook linked under the scratch HOME"
-else
-  echo "FAIL claude/hooks/worker-stop-alert.sh not linked under the scratch HOME"; fails=1
-fi
-if [ -L "$tmp/home/.claude/hooks/worker-dirty-stop.sh" ]; then
-  echo "PASS the worker dirty-stop hook linked under the scratch HOME"
-else
-  echo "FAIL claude/hooks/worker-dirty-stop.sh not linked under the scratch HOME"; fails=1
-fi
-if [ -L "$tmp/home/.claude/hooks/worker-send-alert.sh" ]; then
-  echo "PASS the worker-send alert hook linked under the scratch HOME"
-else
-  echo "FAIL claude/hooks/worker-send-alert.sh not linked under the scratch HOME"; fails=1
-fi
-# worker-stop-alert.sh sources this file by BASH_SOURCE-relative path, which
-# resolves against the installed symlink's own directory (~/.claude/hooks), not
-# the repo — so it must be linked there too, or the hook silently fails to
-# resolve any controller.
-if [ -L "$tmp/home/.claude/hooks/worker-alert-lib.sh" ]; then
-  echo "PASS the shared worker-alert lib linked under the scratch HOME"
-else
-  echo "FAIL claude/hooks/worker-alert-lib.sh not linked under the scratch HOME"; fails=1
-fi
+# A link an earlier install made is removed; a file install.sh did not make stays.
+mkdir -p "$tmp/home/.claude/hooks"
+ln -s "$repo/flow/claude/hooks/worker-dirty-stop.sh" "$tmp/home/.claude/hooks/worker-dirty-stop.sh"
+printf 'mine\n' > "$tmp/home/.claude/hooks/herdr-agent-state.sh"
 HOME="$tmp/home" bash "$repo/flow/install.sh" >/dev/null 2>&1
+if [ ! -e "$tmp/home/.claude/hooks/worker-dirty-stop.sh" ] && [ ! -L "$tmp/home/.claude/hooks/worker-dirty-stop.sh" ] \
+   && [ -f "$tmp/home/.claude/hooks/herdr-agent-state.sh" ]; then
+  echo "PASS install.sh removes the old hook links and leaves a real file alone"
+else
+  echo "FAIL stale hook link handling: $(ls -la "$tmp/home/.claude/hooks" 2>&1)"; fails=1
+fi
 if [ -L "$tmp/home/.local/bin/job-run" ] && [ ! -e "$tmp/home/.local/bin/job-run.pre-flow" ]; then
   echo "PASS installing twice changes nothing"
 else
@@ -300,7 +284,7 @@ empty="$tmp/empty"
 scratch_repo "$empty"
 rm -f "$empty/flow/claude/agents"/*.md
 if HOME="$empty/home" bash "$empty/flow/install.sh" >/dev/null 2>&1 \
-   && [ -L "$empty/home/.claude/hooks/refresh-landed.sh" ]; then
+   && [ -L "$empty/home/.claude/settings.json" ]; then
   echo "PASS an empty claude/agents dir does not abort the install"
 else
   echo "FAIL an empty claude/agents dir aborted the install"; fails=1
@@ -334,7 +318,7 @@ mkdir -p "$ro_home/.local"
 # a chmod would be ignored and the check would pass vacuously.
 : > "$ro_home/.local/state"
 out=$(HOME="$ro_home" bash "$recorded/flow/install.sh" 2>&1); rc=$?
-if [ "$rc" -eq 0 ] && [ -L "$ro_home/.claude/hooks/refresh-landed.sh" ]; then
+if [ "$rc" -eq 0 ] && [ -L "$ro_home/.claude/settings.json" ]; then
   echo "PASS an unwritable state dir does not fail the install"
 else
   echo "FAIL an unwritable state dir failed the install (rc=$rc): $out"; fails=1
@@ -348,7 +332,7 @@ scratch_repo "$broken"
 printf '#!/usr/bin/env bash\necho "lane-install: boom" >&2\nexit 1\n' > "$broken/flow/lane-install.sh"
 out=$(HOME="$tmp/broken-home" bash "$broken/flow/install.sh" 2>&1); rc=$?
 if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q "boom" \
-   && [ -L "$tmp/broken-home/.claude/hooks/refresh-landed.sh" ] \
+   && [ -L "$tmp/broken-home/.claude/settings.json" ] \
    && [ -L "$tmp/broken-home/.local/bin/job-run" ]; then
   echo "PASS a failing lane-install.sh reports loudly without half-installing the rest"
 else
