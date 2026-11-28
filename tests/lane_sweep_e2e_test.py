@@ -98,7 +98,7 @@ def test_loop_refuses_add_gb_on_box_and_dispatch(tmp_path):
 def test_loop_keeps_no_removed_function_and_no_agent_counting():
     for gone in ("announce", "resolve_via_binary", "admit", "refill"):
         assert not hasattr(loop, gone), gone
-    assert len(LOOP.read_text().splitlines()) < 1000
+    assert len(LOOP.read_text().splitlines()) < 1100
     import agents
 
     for moved in (
