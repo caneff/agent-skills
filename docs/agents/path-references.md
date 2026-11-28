@@ -17,19 +17,28 @@ and reuses its reading of fences and code spans.
 - **A relative link**: `[text](target)` outside a code span. The `#fragment`
   is dropped; the target resolves against the source file's directory.
 - **Rooted only.** A backticked path is read only when its first segment
-  names a tracked entry beside the source file or at the root. A path whose
-  first segment names nothing here (`logs/`, `base/base.css`) is another
-  repo's, a runtime directory or an example, and is not read. A dead file
-  inside a real directory (a missing file in a real `docs/`) fails.
+  names a tracked entry beside the source file or at the root, or a
+  top-level entry the history ever held: the first segment of any path a
+  commit reachable from `HEAD` added (`git log --diff-filter=A`, about 0.07 s
+  a run over 1,800 commits). A path whose first segment names nothing here
+  and never did (`logs/`, `base/base.css`) is another repo's, a runtime
+  directory or an example, and is not read. A dead file inside a real
+  directory (a missing file in a real `docs/`) fails, and so does a path into
+  a deleted top-level directory, such as a retired skill's
+  `<gone-skill>/SKILL.md`. A shallow clone holds less history, so there a
+  path into a directory deleted before its cut-off reads as not rooted.
 
 ## What is not checked
 
-Each exclusion has a test in `tests/path-references.test.sh`.
+Each exclusion has a test in `tests/path-references.test.sh`, paired with a
+twin the exclusion does not cover, which fails on the check's message.
 
 - **Paths under `~`** and absolute paths (`/home/...`): they name a machine,
-  not the repo.
+  not the repo. A leading `/` is never read; `~` is no entry here and never
+  was, so rooted only drops a `~/` path.
 - **Paths in other repos**: write them with the repo's name first
-  (`sudokupad-art/docs/x.md`); the first segment then names nothing here.
+  (`sudokupad-art/docs/x.md`); the first segment then names nothing here,
+  now or in the history.
   `owner/name` and `origin/main` have no extension and no trailing slash, so
   they are not read either.
 - **Glob patterns** (`*`, `?`, `[`, `{`) and **shell expansions** (`$`).

@@ -9,7 +9,7 @@ session's first process search; `CLAUDE.md` no longer points here (#1413).
   a zero-hit result is not evidence of absence — re-run with `-uu` before
   asserting a thing does not exist. `.agents/skills` ignores installed skill
   dirs (its `.gitignore` names them), `twitch-rules-scroller` ignores
-  `e2e-artifacts/`, and `.github/` is dotted everywhere.
+  `e2e-artifacts/`, and `<repo>/.github/` is dotted everywhere.
 - `head`/`tail` are for looking, not measuring — `wc -l`/`grep -c` before
   treating file contents as a premise. Why: a truncated view reads as the
   whole file.

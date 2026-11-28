@@ -4,8 +4,6 @@
 The grammar this enforces is written down in docs/agents/path-references.md.
 """
 
-from __future__ import annotations
-
 import importlib.util
 import os
 import re
@@ -37,8 +35,29 @@ LINK = re.compile(r"(?<!!)\[[^\]\n]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 
 
 def tracked() -> set[str]:
-    output = subprocess.check_output(["git", "ls-files"], cwd=ROOT, text=True)
-    return set(output.splitlines())
+    output = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT, text=True)
+    return {name for name in output.split("\0") if name}
+
+
+def ever_top_level() -> set[str]:
+    """Every top-level entry this repo has or once had: the first segment of
+    each path a commit reachable from HEAD added. A git that cannot read the
+    history raises, so the check fails rather than reading too little."""
+    output = subprocess.check_output(
+        [
+            "git",
+            "log",
+            "--format=",
+            "--name-only",
+            "-z",
+            "--no-renames",
+            "--diff-filter=A",
+            "HEAD",
+        ],
+        cwd=ROOT,
+        text=True,
+    )
+    return {name.strip("\n").split("/", 1)[0] for name in output.split("\0")} - {""}
 
 
 def tracked_markdown(files: set[str]) -> list[str]:
@@ -56,7 +75,7 @@ def path_candidate(span: str) -> str | None:
     is not path-shaped or is out of scope."""
     if "/" not in span or OUT_OF_SCOPE_CHARS.search(span) or "://" in span:
         return None
-    if span.startswith(("~", "/", "-", "./", "../")) or "..." in span:
+    if span.startswith(("/", "-", "./", "../")) or "..." in span:
         return None
     path = LOCATOR.sub("", span.rstrip(".:"))
     # A name without an extension and without a trailing slash is as likely a
@@ -70,14 +89,15 @@ def exists(joined: str, files: set[str]) -> bool:
     return joined in files or any(name.startswith(joined + "/") for name in files)
 
 
-def resolves(source: str, path: str, files: set[str]) -> bool | None:
+def resolves(source: str, path: str, files: set[str], history: set[str]) -> bool | None:
     """Whether the path exists, or None when it is not rooted in this repo:
     its first segment is no tracked entry beside the source or at the root,
-    so it names another repo, a runtime directory or an example."""
+    nor a top-level entry the history ever held, so it names another repo, a
+    runtime directory or an example."""
     rooted = False
     for base in (Path(source).parent, Path(".")):
         first = os.path.normpath(base / path.split("/", 1)[0])
-        if first != "." and exists(first, files):
+        if first != "." and (exists(first, files) or first in history):
             rooted = True
             if exists(os.path.normpath(base / path.rstrip("/")), files):
                 return True
@@ -92,7 +112,7 @@ def link_target(raw: str) -> str | None:
     return raw.split("#", 1)[0] or None
 
 
-def check_file(source: str, files: set[str]) -> list[str]:
+def check_file(source: str, files: set[str], history: set[str]) -> list[str]:
     lines = (ROOT / source).read_text().splitlines()
     prose = _sections.prose_lines(lines)
     problems = []
@@ -101,7 +121,7 @@ def check_file(source: str, files: set[str]) -> list[str]:
             continue
         for start, end in _sections.code_spans(line):
             path = path_candidate(line[start:end])
-            if path and resolves(source, path, files) is False:
+            if path and resolves(source, path, files, history) is False:
                 problems.append(f"{source}:{number}: dead path `{line[start:end]}`")
         # A link written inside a code span is an example, not a link.
         bare = line
@@ -119,8 +139,11 @@ def check_file(source: str, files: set[str]) -> list[str]:
 
 def main() -> int:
     files = tracked()
+    history = ever_top_level()
     problems = [
-        p for source in tracked_markdown(files) for p in check_file(source, files)
+        p
+        for source in tracked_markdown(files)
+        for p in check_file(source, files, history)
     ]
     for problem in problems:
         print(problem, file=sys.stderr)
