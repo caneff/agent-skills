@@ -13,23 +13,27 @@ cd "$(git rev-parse --show-toplevel)"
 root=$PWD
 
 fail() { echo "FAIL: $*"; exit 1; }
+. "$root/tests/fixture-identity.sh"
 
 # <budget_seconds> <tests_jobs> <all.sh args...> -> sets $out, returns the gate's status
 run_case() {
-  local budget=$1 bjobs=$2 scratch rc=99
+  local budget=$1 bjobs=$2 base scratch rc=99
   shift 2
-  scratch=$(mktemp -d) || fail "mktemp"
+  base=$(mktemp -d) || fail "mktemp"
+  scratch=$base/repo
+  mkdir "$scratch" || fail "mkdir"
   if mkdir -p "$scratch/tests" \
     && cp "$root/tests/all.sh" "$root/tests/check-time-budget.py" "$scratch/tests/" \
     && cp "$root/tests/fixtures/time-budget/pass.sh" "$scratch/tests/fixture.test.sh" \
     && printf '{"measured_seconds": 1, "measured_date": "2026-11-28", "box": "fixture", "tests_jobs": %s, "budget_seconds": %s}\n' "$bjobs" "$budget" >"$scratch/tests/time-budget.json" \
     && git -C "$scratch" init -q \
     && git -C "$scratch" add -A \
-    && git -C "$scratch" -c user.email=t@example.com -c user.name=t commit -qm base; then
+    && fixture_identity "$scratch" "$base" \
+    && git -C "$scratch" commit -qm base; then
     out=$(cd "$scratch" && TESTS_RUN_DIR=off TESTS_JOBS=2 bash tests/all.sh "$@" 2>&1)
     rc=$?
   fi
-  rm -rf "$scratch"
+  rm -rf "$base"
   [ "$rc" != 99 ] || fail "could not build the scratch repo"
   return $rc
 }
