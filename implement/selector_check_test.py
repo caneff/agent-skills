@@ -602,7 +602,7 @@ def test_a_command_is_matched_whole_not_as_a_prefix():
     assert extra_ran(report)[0] == 1
 
 
-NEVER = declared() + f"\nA header change also runs `{NPM}`. The merge skip rule never skips it.\n"
+NEVER = declared() + f"\nA header change also runs `{NPM}`.\n\nThe `{NPM}` merge rule never skips it.\n"
 
 
 def test_a_seam_section_that_never_skips_the_run_keeps_the_rerun_though_the_report_vouches(tmp_path):
