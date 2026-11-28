@@ -175,14 +175,16 @@ if [ "$rc" -eq 1 ] && printf '%s' "$out" | grep -qF 'bash /x/worker-stop-alert.s
 else
   echo "FAIL settings-hook-drops.sh rc=$rc out=[$out]"; fails=1
 fi
-# git that cannot read HEAD (a work tree with no commit) is not "nothing dropped".
-unborn="$tmp/unborn"; mkdir -p "$unborn/claude"; git -C "$unborn" init -q
-printf '%s\n' "$HOOKS1" > "$unborn/claude/settings.json"
-out=$(bash "$here/settings-hook-drops.sh" "$unborn" 2>&1); rc=$?
+# git that fails on HEAD's tree is not "nothing dropped": a shim git whose
+# ls-tree fails, everything else real.
+shim="$tmp/shim"; mkdir -p "$shim"; real_git=$(command -v git)
+printf '#!/bin/sh\nfor a in "$@"; do [ "$a" = ls-tree ] && exit 128; done\nexec %s "$@"\n' "$real_git" > "$shim/git"
+chmod +x "$shim/git"
+out=$(PATH="$shim:$PATH" bash "$here/settings-hook-drops.sh" "$ic" 2>&1); rc=$?
 if [ "$rc" -eq 2 ] && printf '%s' "$out" | grep -q 'unreadable'; then
   echo "PASS settings-hook-drops.sh exits 2 when git cannot read HEAD"
 else
-  echo "FAIL settings-hook-drops.sh on an unborn HEAD: rc=$rc out=[$out]"; fails=1
+  echo "FAIL settings-hook-drops.sh with a failing git: rc=$rc out=[$out]"; fails=1
 fi
 git -C "$ic" checkout -q -- claude/settings.json
 if bash "$here/settings-hook-drops.sh" "$ic" >/dev/null 2>&1; then
