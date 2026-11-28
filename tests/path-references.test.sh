@@ -53,6 +53,11 @@ tracked_dist() {
   mkdir "$1/dist" && : >"$1/dist/keep.js"
 }
 
+# A tracked name git quotes in its default output (non-ASCII bytes).
+accented_name() {
+  : >"$1/docs/café.md"
+}
+
 valid() {
   local name=$1
   shift
@@ -85,6 +90,7 @@ excluded() {
 }
 
 valid live-path-and-link x.md 'See `docs/real.md:3` and [it](docs/real.md#top) and `docs/`.'
+setup=accented_name valid quoted-name x.md 'See `docs/café.md` and [it](docs/café.md).'
 valid relative-to-source docs/a.md 'See `real.md` is bare, but `docs/real.md` and [it](real.md).'
 
 invalid dead-path 'x.md:1: dead path `docs/gone.md`' x.md 'See `docs/gone.md`.'
