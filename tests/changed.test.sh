@@ -257,18 +257,27 @@ check "a failing suite stops the suites after it from starting" "$([ "$rc" = 1 ]
 
 # Two failing suites (#1984). The full seam stops at the first; a narrowed run
 # (--changed) starts every selected suite and names every failure.
-two_failing() { # <extra all.sh args...>: a and b both fail, t passes; sets $out and $rc
+# Each call's commits carry their own clock, so two fixtures never share a sha
+# by landing in the same second: a case that read one fixture's `base` in the
+# next one passed on a fast box and failed across a second boundary (#2033).
+tick=1700000000
+# `two_failing [narrowed]`: a and b both fail, t passes; sets $out and $rc.
+# `narrowed` runs `--changed` on this fixture's own base.
+two_failing() {
+  tick=$((tick + 100))
+  local -x GIT_AUTHOR_DATE="@$tick +0000" GIT_COMMITTER_DATE="@$tick +0000"
   fresh
   printf '#!/usr/bin/env bash\necho a-output; exit 1\n' >"$shadow/repo/a/a.test.sh"
   printf '#!/usr/bin/env bash\necho b-output; exit 1\n' >"$shadow/repo/b/b.test.sh"
   git -C "$shadow/repo" add -A; git -C "$shadow/repo" commit -qm failing
   base=$(git -C "$shadow/repo" rev-parse HEAD)
   change a/x.txt; change b/y.txt
-  out=$(cd "$shadow/repo" && TESTS_JOBS=1 bash tests/all.sh "$@" 2>&1); rc=$?
+  local narrow=(); [ "${1:-}" = narrowed ] && narrow=(--changed "$base")
+  out=$(cd "$shadow/repo" && TESTS_JOBS=1 bash tests/all.sh "${narrow[@]}" 2>&1); rc=$?
 }
 two_failing
 check "the full seam with two failing suites stops after the first" "$([ "$rc" = 1 ] && has 'FAIL a/a.test.sh' && ! has 'FAIL b/b.test.sh' && ! grep -q b-output <<<"$out"; echo $?)"
-two_failing --changed "$base"
+two_failing narrowed
 check "a narrowed run with two failing suites exits non-zero" "$([ "$rc" = 1 ]; echo $?)"
 check "...runs both and prints each one's output" "$(grep -q a-output <<<"$out" && grep -q b-output <<<"$out"; echo $?)"
 check "...and closes by naming every failed suite" "$(grep -qx 'failed suites: a/a.test.sh b/b.test.sh' <<<"$out"; echo $?)"
