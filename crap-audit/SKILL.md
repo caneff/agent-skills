@@ -131,10 +131,16 @@ suite isn't watching it at all.
    as real findings. Compare the two key sets yourself when radon's scope
    and the coverage config were not derived from the same path:
    ```sh
-   uvx radon cc -j <scope> \
+   uvx radon@6.0.1 cc -j <scope> \
      --exclude "*/node_modules/*,*/.venv/*,*/dist/*,*/vendor/*,*/.git/*,*/build/*,*/worktrees/*,test_*,*_test.py,*/test_*,*/*_test.py,tests/*,*/tests/*,fixtures/*,*/fixtures/*" \
      > <tmpdir>/radon.json
    ```
+
+   The radon command is exact-pinned to the version `uv.lock` holds: the
+   auto-mode classifier denied the unpinned form as running external code
+   (#1983). A version bump edits that command, the radon allow rule in
+   `flow/claude/settings.json` and its autoMode entry together;
+   `flow/settings-rules.test.sh` fails if they drift.
 
    TypeScript — `@barney-media/crap-typescript`, exact-pinned via `npx`
    (never a bare unpinned `npx crap-typescript`, which floats to whatever

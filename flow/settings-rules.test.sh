@@ -109,6 +109,71 @@ check_hooks_wired() { # check_hooks_wired <settings.json> <hooks dir>
 hooks_dir="$here/claude/hooks"
 check_hooks_wired "$settings" "$hooks_dir"
 
+# Killing OBS or the stream rig waits for Chris's go (twitch-rules-scroller
+# AGENTS.md; #2043). Asserted by behaviour, matched the way the e2e rules
+# above are, and anchored at the start of a subcommand like them (the
+# no-leading-`*` check above covers these rules too).
+kill_check=$(jq -c '.permissions.ask' "$settings" 2>&1 | python3 -c '
+import fnmatch, json, sys
+ask = json.loads(sys.stdin.read())
+patterns = [r[5:-1] for r in ask if r.startswith("Bash(") and r.endswith(")")]
+def matches(cmd):
+    return [p for p in patterns if fnmatch.fnmatchcase(cmd, p)]
+ps = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
+asks = [
+ "taskkill.exe /F /IM obs64.exe", "taskkill /F /IM obs64.exe", "taskkill.exe /F /IM stream-rig.exe",
+ "/mnt/c/Windows/System32/taskkill.exe /F /IM obs64.exe", "cmd.exe /c taskkill /F /IM stream-rig.exe",
+ "powershell.exe -Command \"taskkill /F /IM obs64.exe\"", "bash -c \"taskkill.exe /IM obs64.exe\"",
+ "powershell.exe -Command \"Stop-Process -Name obs64 -Force\"",
+ "powershell.exe -NoProfile -Command \"Get-Process obs64 | Stop-Process\"",
+ "powershell.exe -Command \"Stop-Process -Name stream-rig\"",
+ "powershell.exe -Command \"Get-Process stream-rig | Stop-Process -Force\"",
+ ps + " -Command \"Stop-Process -Name obs64\"", "pwsh -Command \"Stop-Process -Name obs64\"",
+ "sh -c \"powershell.exe -Command Stop-Process -Name stream-rig\"",
+]
+quiet = [
+ "taskkill.exe /F /IM chrome.exe", "grep -n taskkill AGENTS.md; echo obs64", "echo taskkill obs64",
+ "powershell.exe -Command \"Stop-Process -Name chrome\"", "powershell.exe -Command \"Get-Process obs64\"",
+ "ls docs/obs-layout.md", "cat <<\x27X\x27\ntaskkill\nobs64\nX",
+]
+bad = ["should ask: " + c for c in asks if not matches(c)]
+bad += ["must not ask: " + c for c in quiet if matches(c)]
+if bad: print("\n".join(bad)); sys.exit(1)
+' 2>&1; echo "rc=$?")
+if [ "$kill_check" = "rc=0" ]
+then echo "PASS: ask rules cover taskkill and Stop-Process on obs64 and stream-rig, and nothing else"
+else echo "FAIL: OBS/stream-rig kill ask rules:"; echo "$kill_check"; fails=1; fi
+
+# crap-audit's radon is exact-pinned (#1983): the auto-mode classifier denied
+# the unpinned `uvx radon` as running external code. Every `uvx radon` in the
+# skill carries one version, permissions.allow and an autoMode.allow entry name
+# that same pinned command, so a bump of one without the others goes red.
+read -r -d '' radon_py <<'PY'
+import json, re, sys
+settings = json.load(open(sys.argv[1], encoding="utf-8"))
+skill = open(sys.argv[2], encoding="utf-8").read()
+bad = []
+runs = re.findall(r"uvx radon(@[^\s]*)?", skill)
+if not runs:
+    bad.append("crap-audit/SKILL.md has no `uvx radon` command to check")
+bad += ["unpinned or inexact `uvx radon` in crap-audit/SKILL.md: %r" % r
+        for r in runs if not re.fullmatch(r"@\d+(\.\d+)+", r)]
+versions = {r[1:] for r in runs if r}
+if len(versions) > 1:
+    bad.append("crap-audit/SKILL.md pins more than one radon version: %s" % sorted(versions))
+for v in versions:
+    rule = "Bash(uvx radon@%s cc *)" % v
+    if rule not in settings["permissions"]["allow"]:
+        bad.append("permissions.allow has no %s" % rule)
+    if not any("uvx radon@%s" % v in e for e in settings["autoMode"]["allow"]):
+        bad.append("autoMode.allow has no entry naming `uvx radon@%s`" % v)
+if bad: print("\n".join(bad)); sys.exit(1)
+PY
+radon_check=$(python3 -c "$radon_py" "$settings" "$here/../crap-audit/SKILL.md" 2>&1; echo "rc=$?")
+if [ "$radon_check" = "rc=0" ]
+then echo "PASS: crap-audit pins radon exactly and settings.json allows that pinned command"
+else echo "FAIL: radon pin:"; echo "$radon_check"; fails=1; fi
+
 # Witnesses, on copies. A nested run of this file (SETTINGS_RULES_NESTED set,
 # so it skips these) on a doctored settings.json proves the check above is
 # called and goes red on its own message.
