@@ -1,0 +1,8 @@
+{
+  "measured_seconds": 309.3,
+  "measured_date": "2026-11-28",
+  "box": "newdesk (WSL2, 32 cores, shared)",
+  "tests_jobs": 4,
+  "slack": 0.25,
+  "budget_seconds": 386.6
+}
