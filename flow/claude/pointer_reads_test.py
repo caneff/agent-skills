@@ -4,6 +4,7 @@ re-count 14 days after the tracking ticket closes. Every test runs the
 script's command line. `gh` and `crontab` are fakes on PATH, the repo is a
 scratch clone with a bare origin, and the transcripts are synthetic, so
 nothing here reads the real ~/.claude/projects or the real crontab."""
+
 import importlib.util
 import json
 import os
@@ -14,7 +15,9 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../common"))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../common")
+)
 import fixture_identity
 
 SCRIPT = Path(__file__).with_name("pointer_reads.py")
@@ -30,14 +33,28 @@ def line(ts, **fields):
 
 
 def bash(cmd):
-    return {"message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": cmd}}]}}
+    return {
+        "message": {
+            "content": [{"type": "tool_use", "name": "Bash", "input": {"command": cmd}}]
+        }
+    }
 
 
 def read(path):
-    return {"message": {"content": [{"type": "tool_use", "name": "Read", "input": {"file_path": path}}]}}
+    return {
+        "message": {
+            "content": [
+                {"type": "tool_use", "name": "Read", "input": {"file_path": path}}
+            ]
+        }
+    }
 
 
-SKILL = {"message": {"content": "Base directory for this skill: /home/u/.claude/skills/implement"}}
+SKILL = {
+    "message": {
+        "content": "Base directory for this skill: /home/u/.claude/skills/implement"
+    }
+}
 
 
 def epoch(iso):
@@ -51,14 +68,24 @@ def projects(tmp_path):
     root.mkdir()
     p = root / "-home-u-repo"
     p.mkdir()
-    inwin, late, old = "2026-10-01T00:00:00Z", "2026-10-05T00:00:00Z", "2026-09-01T00:00:00Z"
+    inwin, late, old = (
+        "2026-10-01T00:00:00Z",
+        "2026-10-05T00:00:00Z",
+        "2026-09-01T00:00:00Z",
+    )
     # a: merge, read OPERATIONS, no skill -> triggered, uncovered, read.
-    (p / "a.jsonl").write_text(line(inwin, **bash("gh pr merge 5 --repo o/r"))
-                               + line(inwin, **read("/h/.agents/skills/flow/claude/OPERATIONS.md")))
+    (p / "a.jsonl").write_text(
+        line(inwin, **bash("gh pr merge 5 --repo o/r"))
+        + line(inwin, **read("/h/.agents/skills/flow/claude/OPERATIONS.md"))
+    )
     # b: merge under the implement skill, no read -> triggered, covered.
-    (p / "b.jsonl").write_text(line(inwin, **SKILL) + line(inwin, **bash("merge-cleanup x")))
+    (p / "b.jsonl").write_text(
+        line(inwin, **SKILL) + line(inwin, **bash("merge-cleanup x"))
+    )
     # c: a kill, but only after the end -> not triggered.
-    (p / "c.jsonl").write_text(line(inwin, **bash("ls")) + line(late, **bash("pkill foo")))
+    (p / "c.jsonl").write_text(
+        line(inwin, **bash("ls")) + line(late, **bash("pkill foo"))
+    )
     # d: a subagent transcript -> never a session.
     (p / "a" / "subagents").mkdir(parents=True)
     (p / "a" / "subagents" / "d.jsonl").write_text(line(inwin, **bash("gh pr merge 1")))
@@ -74,12 +101,26 @@ def projects(tmp_path):
 
 
 def test_count_tables(projects):
-    out = subprocess.run([sys.executable, str(SCRIPT), "count", "--end", "2026-10-04T12:00:00Z",
-                          "--projects", str(projects)], capture_output=True, text=True)
+    out = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "count",
+            "--end",
+            "2026-10-04T12:00:00Z",
+            "--projects",
+            str(projects),
+        ],
+        capture_output=True,
+        text=True,
+    )
     assert out.returncode == 0, out.stderr
     text = out.stdout
     assert "Sessions in the window: 4" in text
-    assert "| OPERATIONS | `gh pr merge\\|implement-dispatch\\|merge-cleanup` | 2 | 1 |" in text
+    assert (
+        "| OPERATIONS | `gh pr merge\\|implement-dispatch\\|merge-cleanup` | 2 | 1 |"
+        in text
+    )
     assert "| WORKFLOW | `gh issue create\\|gh issue edit` | 1 | 0 |" in text
     assert "| SHELL-SAFETY | `pkill\\|kill -\\|kill [0-9]` | 0 | 0 |" in text
     assert "| OPERATIONS | 2 | 1 | 1 |" in text
@@ -93,19 +134,40 @@ def test_every_covering_skill_is_a_skill_in_the_tree():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     root = SCRIPT.parents[2]
-    missing = [name for _doc, _trigger, skills in module.DOCS for name in skills.split("|")
-               if not (root / name / "SKILL.md").is_file()]
+    missing = [
+        name
+        for _doc, _trigger, skills in module.DOCS
+        for name in skills.split("|")
+        if not (root / name / "SKILL.md").is_file()
+    ]
     assert missing == []
 
 
 def test_a_spec_run_session_counts_as_covered(tmp_path):
     # A spec run's controller merges and dispatches under `implement-spec`,
     # which carries the procedure, so its session is not a bare one.
-    skill = {"message": {"content": "Base directory for this skill: /home/u/.claude/skills/implement-spec"}}
+    skill = {
+        "message": {
+            "content": "Base directory for this skill: /home/u/.claude/skills/implement-spec"
+        }
+    }
     when = "2026-10-01T00:00:00Z"
-    (tmp_path / "run.jsonl").write_text(line(when, **skill) + line(when, **bash("gh pr merge 5 --repo o/r")))
-    out = subprocess.run([sys.executable, str(SCRIPT), "count", "--end", "2026-10-04T12:00:00Z",
-                          "--projects", str(tmp_path)], capture_output=True, text=True)
+    (tmp_path / "run.jsonl").write_text(
+        line(when, **skill) + line(when, **bash("gh pr merge 5 --repo o/r"))
+    )
+    out = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "count",
+            "--end",
+            "2026-10-04T12:00:00Z",
+            "--projects",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+    )
     assert out.returncode == 0, out.stderr
     assert "| OPERATIONS | 1 | 0 | 0 |" in out.stdout, out.stdout
 
@@ -118,7 +180,9 @@ class Recount:
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         self.env = env
         origin = self.tmp / "origin.git"
-        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+        subprocess.run(
+            ["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True
+        )
         seed = self.tmp / "seed"
         subprocess.run(["git", "init", "-q", "-b", "main", str(seed)], check=True)
         fixture_identity.configure(str(seed), str(self.tmp))
@@ -133,11 +197,14 @@ class Recount:
         self.projects = self.tmp / "projects"
         (self.projects / "x").mkdir(parents=True)
         (self.projects / "x" / "s.jsonl").write_text(
-            line("2026-10-10T00:00:00Z", **bash("pkill foo")))
+            line("2026-10-10T00:00:00Z", **bash("pkill foo"))
+        )
         bin_ = self.tmp / "bin"
         bin_.mkdir()
         self.crontab_file = self.tmp / "crontab.txt"
-        self.crontab_file.write_text(f"0 8 * * 1 other-job  # other\n17 9 * * * recount {TAG}\n")
+        self.crontab_file.write_text(
+            f"0 8 * * 1 other-job  # other\n17 9 * * * recount {TAG}\n"
+        )
         (bin_ / "crontab").write_text(
             "#!/usr/bin/env bash\n"
             f'f="{self.crontab_file}"\n'
@@ -146,31 +213,55 @@ class Recount:
             '  [ "$(cat "$m" 2>/dev/null)" = none ] && { echo "no crontab for u" >&2; exit 1; }\n'
             '  [ "$(cat "$m" 2>/dev/null)" = broken ] && { echo "cannot open spool" >&2; exit 1; }\n'
             '  cat "$f"\n'
-            'elif [ "${1:-}" = - ]; then cat > "$f"; else exit 2; fi\n')
+            'elif [ "${1:-}" = - ]; then cat > "$f"; else exit 2; fi\n'
+        )
         self.gh_out = self.tmp / "gh.json"
         (bin_ / "gh").write_text(
             "#!/usr/bin/env bash\n"
             f'[ -f "{self.gh_out}" ] || {{ echo "HTTP 502" >&2; exit 1; }}\n'
-            f'cat "{self.gh_out}"\n')
+            f'cat "{self.gh_out}"\n'
+        )
         for f in bin_.iterdir():
             f.chmod(0o755)
         self.env["PATH"] = f"{bin_}:{os.environ['PATH']}"
 
     def git(self, cwd, *args):
-        return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True,
-                              text=True, env=self.env).stdout
+        return subprocess.run(
+            ["git", "-C", str(cwd), *args],
+            check=True,
+            capture_output=True,
+            text=True,
+            env=self.env,
+        ).stdout
 
     def gh(self, payload):
         self.gh_out.write_text(json.dumps(payload))
 
     def recount(self, today):
-        return subprocess.run([sys.executable, str(SCRIPT), "recount", "--today", today,
-                               "--root", str(self.root), "--projects", str(self.projects)],
-                              capture_output=True, text=True, env=self.env)
+        return subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                "recount",
+                "--today",
+                today,
+                "--root",
+                str(self.root),
+                "--projects",
+                str(self.projects),
+            ],
+            capture_output=True,
+            text=True,
+            env=self.env,
+        )
 
     def origin_note(self):
-        return subprocess.run(["git", "--git-dir", str(self.origin), "show", f"main:{NOTE}"],
-                              capture_output=True, text=True, env=self.env).stdout
+        return subprocess.run(
+            ["git", "--git-dir", str(self.origin), "show", f"main:{NOTE}"],
+            capture_output=True,
+            text=True,
+            env=self.env,
+        ).stdout
 
 
 @pytest.fixture
@@ -220,7 +311,9 @@ def test_a_second_run_after_a_lost_crontab_removal_does_not_append_twice(rc):
     assert TAG not in rc.crontab_file.read_text()
 
 
-@pytest.mark.parametrize("payload", [None, {"state": "CLOSED", "closedAt": None}, "not json"])
+@pytest.mark.parametrize(
+    "payload", [None, {"state": "CLOSED", "closedAt": None}, "not json"]
+)
 def test_unreadable_closed_at_fails_without_appending(rc, payload):
     if payload is None:
         rc.gh_out.unlink(missing_ok=True)
@@ -240,8 +333,12 @@ def test_unreadable_crontab_is_never_rewritten(rc):
     # of `crontab -l` must not install a crontab built from nothing.
     before = rc.crontab_file.read_text()
     (rc.tmp / "crontab-mode").write_text("broken")
-    out = subprocess.run([sys.executable, str(SCRIPT), "install-cron"],
-                         capture_output=True, text=True, env=rc.env)
+    out = subprocess.run(
+        [sys.executable, str(SCRIPT), "install-cron"],
+        capture_output=True,
+        text=True,
+        env=rc.env,
+    )
     assert out.returncode != 0
     assert "cannot open spool" in out.stderr
     rc.gh({"state": "CLOSED", "closedAt": "2026-10-05T12:00:00Z"})
@@ -253,8 +350,12 @@ def test_unreadable_crontab_is_never_rewritten(rc):
 
 def test_install_cron_with_no_crontab_yet(rc):
     (rc.tmp / "crontab-mode").write_text("none")
-    out = subprocess.run([sys.executable, str(SCRIPT), "install-cron"],
-                         capture_output=True, text=True, env=rc.env)
+    out = subprocess.run(
+        [sys.executable, str(SCRIPT), "install-cron"],
+        capture_output=True,
+        text=True,
+        env=rc.env,
+    )
     assert out.returncode == 0, out.stderr
     assert rc.crontab_file.read_text().count(TAG) == 1
 
@@ -287,8 +388,12 @@ def test_a_failed_push_names_git_s_reason(rc):
 def test_install_cron_adds_the_line_once(rc):
     rc.crontab_file.write_text("0 8 * * 1 other-job  # other\n")
     for _ in range(2):
-        out = subprocess.run([sys.executable, str(SCRIPT), "install-cron"],
-                             capture_output=True, text=True, env=rc.env)
+        out = subprocess.run(
+            [sys.executable, str(SCRIPT), "install-cron"],
+            capture_output=True,
+            text=True,
+            env=rc.env,
+        )
         assert out.returncode == 0, out.stderr
     cron = rc.crontab_file.read_text()
     assert cron.count(TAG) == 1
@@ -303,16 +408,25 @@ def test_install_cron_from_a_worktree_names_the_primary_checkout(rc):
     (rc.root / "flow" / "claude").mkdir(parents=True)
     (rc.root / "flow" / "claude" / "pointer_reads.py").write_text(SCRIPT.read_text())
     (rc.root / "common").mkdir()
-    (rc.root / "common" / "shellcmd.py").write_text((SCRIPT.parents[2] / "common" / "shellcmd.py").read_text())
+    (rc.root / "common" / "shellcmd.py").write_text(
+        (SCRIPT.parents[2] / "common" / "shellcmd.py").read_text()
+    )
     rc.git(rc.root, "add", "-A")
     rc.git(rc.root, "commit", "-q", "-m", "script")
     wt = rc.tmp / "wt"
     rc.git(rc.root, "worktree", "add", "-q", str(wt))
     rc.crontab_file.write_text("")
-    out = subprocess.run([sys.executable, str(wt / "flow" / "claude" / "pointer_reads.py"), "install-cron"],
-                         capture_output=True, text=True, env=rc.env)
+    out = subprocess.run(
+        [
+            sys.executable,
+            str(wt / "flow" / "claude" / "pointer_reads.py"),
+            "install-cron",
+        ],
+        capture_output=True,
+        text=True,
+        env=rc.env,
+    )
     assert out.returncode == 0, out.stderr
     cron = rc.crontab_file.read_text()
     assert f" {rc.root.resolve()}/flow/claude/pointer_reads.py recount " in cron
     assert str(wt) not in cron
-

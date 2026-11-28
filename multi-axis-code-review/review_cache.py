@@ -6,6 +6,7 @@ the common `.git` directory (never the worktree's), folded by `fold_repo`. This
 module is the one place that rule is written; the ledger, counts, fix-check,
 codex-audit, the brief renderers and the tally import it from here.
 """
+
 import os
 import re
 import sys
@@ -42,10 +43,14 @@ def fold_repo(repo_dir: str) -> str:
 def repo_for_checkout(cwd: Path | str) -> str:
     """The folded repo name of the checkout at `cwd`: the directory holding the common `.git`. Run
     through `shellcmd`, so a leaked GIT_DIR cannot name another repo's cache."""
-    if not os.path.isdir(cwd):  # git would never start: say so as the one error every caller handles
+    if not os.path.isdir(
+        cwd
+    ):  # git would never start: say so as the one error every caller handles
         raise CacheDirError(f"git cannot name the repo of {cwd}: not a directory")
     try:
-        out = shellcmd.git(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=str(cwd)).stdout
+        out = shellcmd.git(
+            ["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=str(cwd)
+        ).stdout
     except shellcmd.CmdError as e:
         raise CacheDirError(f"git cannot name the repo of {cwd}: {e}") from e
     return fold_repo(os.path.basename(os.path.dirname(out.strip())))

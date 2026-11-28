@@ -9,6 +9,7 @@ the list is yours to pick from. Re-run with `--flip <nums>` to flip the ones you
 actually call by hand to `disable-model-invocation: true` (keeps /slash, drops
 them from the context window).
 """
+
 import argparse
 import glob
 import os
@@ -18,7 +19,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 SKILLS_DIR = os.path.expanduser("~/.agents/skills")
-LOGS = os.path.expanduser("~/.claude/projects/**/*.jsonl")  # recurse: subagent logs nest deeper
+LOGS = os.path.expanduser(
+    "~/.claude/projects/**/*.jsonl"
+)  # recurse: subagent logs nest deeper
 
 
 @dataclass
@@ -92,7 +95,9 @@ def parse_args(argv):
     parser.add_argument("stale_days", nargs="?", type=int, default=45)
     parser.add_argument("--flip")
     args = parser.parse_args(argv)
-    flip_nums = [int(x) for x in args.flip.split(",") if x.strip()] if args.flip else None
+    flip_nums = (
+        [int(x) for x in args.flip.split(",") if x.strip()] if args.flip else None
+    )
     return args.stale_days, flip_nums
 
 
@@ -138,8 +143,16 @@ def last_used_by_skill(logs_glob, known):
 
 def build_rows(paths, model_inv, last, now, stale_days):
     """Skill rows: model-invocable first, then never-used, then oldest."""
-    rows = [Skill.make(n, paths[n], mi, last.get(n), now, stale_days) for n, mi in model_inv.items()]
-    rows.sort(key=lambda r: (r.model_invocable is False, -(r.age_days if r.age_days is not None else 10**6)))
+    rows = [
+        Skill.make(n, paths[n], mi, last.get(n), now, stale_days)
+        for n, mi in model_inv.items()
+    ]
+    rows.sort(
+        key=lambda r: (
+            r.model_invocable is False,
+            -(r.age_days if r.age_days is not None else 10**6),
+        )
+    )
     return rows
 
 
@@ -151,7 +164,9 @@ def flip_picked(targets, flip_nums):
             continue
         skill = targets[n - 1]
         did = flip_skill(skill.path)
-        print(f"  {n}. {skill.name}: {'flipped to slash-only' if did else 'already slash-only'}")
+        print(
+            f"  {n}. {skill.name}: {'flipped to slash-only' if did else 'already slash-only'}"
+        )
     print("\nRe-run without --flip to see the updated report.")
 
 
@@ -161,7 +176,9 @@ def _when(r):
 
 def print_table(rows, stale_days):
     model_ct = sum(1 for r in rows if r.model_invocable)
-    print(f"\nSkills in {SKILLS_DIR}: {len(rows)}  |  model-invocable (cost context): {model_ct}")
+    print(
+        f"\nSkills in {SKILLS_DIR}: {len(rows)}  |  model-invocable (cost context): {model_ct}"
+    )
     print(f"Stale threshold: >{stale_days} days\n")
     print(f"  {'SKILL':<34} {'INVOKE':<11} {'LAST USED':<11} {'AGE':<9}")
     print("  " + "-" * 62)
@@ -172,12 +189,16 @@ def print_table(rows, stale_days):
 
 
 def print_stale_list(targets, stale_days):
-    print(f"\n{len(targets)} model-invocable skill(s) unused >{stale_days}d. "
-          "Unused ≠ useless — pick the ones you call by hand, leave the rest:")
+    print(
+        f"\n{len(targets)} model-invocable skill(s) unused >{stale_days}d. "
+        "Unused ≠ useless — pick the ones you call by hand, leave the rest:"
+    )
     for idx, r in enumerate(targets, 1):
         print(f"  {idx:>2}. {r.name:<34} last used {_when(r)}")
     days_arg = "" if stale_days == 45 else f"{stale_days} "
-    print(f"\nTo flip: uv run --no-project python {os.path.abspath(__file__)} {days_arg}--flip <nums>   e.g. --flip 1,3")
+    print(
+        f"\nTo flip: uv run --no-project python {os.path.abspath(__file__)} {days_arg}--flip <nums>   e.g. --flip 1,3"
+    )
 
 
 def main(argv=None):

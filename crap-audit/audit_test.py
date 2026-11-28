@@ -2,6 +2,7 @@
 
 Plain pytest asserts.
 """
+
 import json
 import os
 import subprocess
@@ -18,8 +19,12 @@ TS_FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures", "ts_sample_pro
 
 
 def _load_fixture():
-    radon_json = json.loads(Path(os.path.join(FIXTURES, "radon.json")).read_text(encoding="utf-8"))
-    coverage_json = json.loads(Path(os.path.join(FIXTURES, "coverage.json")).read_text(encoding="utf-8"))
+    radon_json = json.loads(
+        Path(os.path.join(FIXTURES, "radon.json")).read_text(encoding="utf-8")
+    )
+    coverage_json = json.loads(
+        Path(os.path.join(FIXTURES, "coverage.json")).read_text(encoding="utf-8")
+    )
     return radon_json, coverage_json
 
 
@@ -95,20 +100,42 @@ def _radon_class_fixture():
     """radon `cc -j` as it really emits a class: the method appears flat at
     top level AND under the class's `methods`; a closure appears under its
     function's `closures` in both places."""
-    method = {"type": "method", "name": "handle", "lineno": 10, "complexity": 3,
-              "classname": "C",
-              "closures": [{"type": "function", "name": "inner", "lineno": 12, "complexity": 1}]}
+    method = {
+        "type": "method",
+        "name": "handle",
+        "lineno": 10,
+        "complexity": 3,
+        "classname": "C",
+        "closures": [
+            {"type": "function", "name": "inner", "lineno": 12, "complexity": 1}
+        ],
+    }
     return [
-        {"type": "function", "name": "top", "lineno": 1, "complexity": 2, "closures": []},
+        {
+            "type": "function",
+            "name": "top",
+            "lineno": 1,
+            "complexity": 2,
+            "closures": [],
+        },
         method,
-        {"type": "class", "name": "C", "lineno": 8, "complexity": 4, "methods": [method]},
+        {
+            "type": "class",
+            "name": "C",
+            "lineno": 8,
+            "complexity": 4,
+            "methods": [method],
+        },
     ]
 
 
 def test_flatten_radon_takes_a_class_method_once():
     rows = audit._flatten_radon(_radon_class_fixture())
     assert sorted(rows, key=lambda r: r[1]) == [
-        ("top", 1, 2), ("handle", 10, 3), ("inner", 12, 1)]
+        ("top", 1, 2),
+        ("handle", 10, 3),
+        ("inner", 12, 1),
+    ]
 
 
 def test_normalize_and_score_count_each_class_method_once():
@@ -126,8 +153,15 @@ def test_cli_scored_count_counts_each_class_method_once(tmp_path):
     radon.write_text(json.dumps({"m.py": _radon_class_fixture()}), encoding="utf-8")
     cov.write_text(json.dumps({"files": {"m.py": {"functions": {}}}}), encoding="utf-8")
     out = subprocess.run(
-        [sys.executable, os.path.join(os.path.dirname(__file__), "audit.py"), str(radon), str(cov)],
-        capture_output=True, text=True, check=True,
+        [
+            sys.executable,
+            os.path.join(os.path.dirname(__file__), "audit.py"),
+            str(radon),
+            str(cov),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout
     ranking = json.loads(out)["ranking"]
     assert [(r["name"], r["line"]) for r in ranking].count(("handle", 10)) == 1
@@ -151,11 +185,19 @@ def test_line1_function_does_not_inherit_module_summary():
     real_functions = real_coverage["files"]["sample.py"]["functions"]
     assert real_functions[""]["start_line"] == 1, "module-scope entry is not at line 1"
     assert list(real_functions)[-1] == "", "module-scope entry is not emitted last"
-    assert real_functions["outer"]["start_line"] == 1, "fixture lost its line-1 collision"
+    assert real_functions["outer"]["start_line"] == 1, (
+        "fixture lost its line-1 collision"
+    )
 
     radon_json = {
         "m.py": [
-            {"type": "function", "name": "first", "lineno": 1, "complexity": 4, "closures": []}
+            {
+                "type": "function",
+                "name": "first",
+                "lineno": 1,
+                "complexity": 4,
+                "closures": [],
+            }
         ]
     }
     coverage_json = {
@@ -164,13 +206,19 @@ def test_line1_function_does_not_inherit_module_summary():
                 "functions": {
                     "first": {
                         "start_line": 1,
-                        "summary": {"percent_covered": 0.0, "percent_branches_covered": 0.0},
+                        "summary": {
+                            "percent_covered": 0.0,
+                            "percent_branches_covered": 0.0,
+                        },
                     },
                     # module-scope summary: same start_line, listed after
                     # `first` -- exactly how coverage.py 7.16.0 emits it.
                     "": {
                         "start_line": 1,
-                        "summary": {"percent_covered": 100.0, "percent_branches_covered": 100.0},
+                        "summary": {
+                            "percent_covered": 100.0,
+                            "percent_branches_covered": 100.0,
+                        },
                     },
                 }
             }
@@ -188,8 +236,32 @@ def test_normalize_raises_on_zero_matched_files_when_both_sides_nonempty():
     """A radon-vs-coverage.json file-key mismatch (e.g. absolute vs.
     repo-relative paths) must fail loudly, not silently score every function
     0%/0% and emit a page of fabricated `critical` findings."""
-    radon_json = {"/abs/path/m.py": [{"type": "function", "name": "f", "lineno": 1, "complexity": 2, "closures": []}]}
-    coverage_json = {"files": {"m.py": {"functions": {"f": {"start_line": 1, "summary": {"percent_covered": 50.0, "percent_branches_covered": 50.0}}}}}}
+    radon_json = {
+        "/abs/path/m.py": [
+            {
+                "type": "function",
+                "name": "f",
+                "lineno": 1,
+                "complexity": 2,
+                "closures": [],
+            }
+        ]
+    }
+    coverage_json = {
+        "files": {
+            "m.py": {
+                "functions": {
+                    "f": {
+                        "start_line": 1,
+                        "summary": {
+                            "percent_covered": 50.0,
+                            "percent_branches_covered": 50.0,
+                        },
+                    }
+                }
+            }
+        }
+    }
     with pytest.raises(ValueError):
         audit.normalize(radon_json, coverage_json)
 
@@ -203,18 +275,53 @@ def test_normalize_raises_on_partial_basename_collision_between_unmatched_files(
     test_nested_uncovered_and_branchless_score_per_spec's untested.py,
     whose basename collides with nothing on the coverage side."""
     radon_json = {
-        "a.py": [{"type": "function", "name": "f", "lineno": 1, "complexity": 1, "closures": []}],
-        "/abs/path/b.py": [{"type": "function", "name": "g", "lineno": 1, "complexity": 1, "closures": []}],
+        "a.py": [
+            {
+                "type": "function",
+                "name": "f",
+                "lineno": 1,
+                "complexity": 1,
+                "closures": [],
+            }
+        ],
+        "/abs/path/b.py": [
+            {
+                "type": "function",
+                "name": "g",
+                "lineno": 1,
+                "complexity": 1,
+                "closures": [],
+            }
+        ],
     }
     coverage_json = {
         "files": {
-            "a.py": {"functions": {"f": {"start_line": 1, "summary": {"percent_covered": 100.0, "percent_branches_covered": 100.0}}}},
-            "b.py": {"functions": {"g": {"start_line": 1, "summary": {"percent_covered": 100.0, "percent_branches_covered": 100.0}}}},
+            "a.py": {
+                "functions": {
+                    "f": {
+                        "start_line": 1,
+                        "summary": {
+                            "percent_covered": 100.0,
+                            "percent_branches_covered": 100.0,
+                        },
+                    }
+                }
+            },
+            "b.py": {
+                "functions": {
+                    "g": {
+                        "start_line": 1,
+                        "summary": {
+                            "percent_covered": 100.0,
+                            "percent_branches_covered": 100.0,
+                        },
+                    }
+                }
+            },
         }
     }
     with pytest.raises(ValueError):
         audit.normalize(radon_json, coverage_json)
-
 
 
 def _assert_findings_schema(findings):
@@ -271,7 +378,9 @@ def test_under_floor_is_count_and_sample_not_full_rows():
     assert len(result["under_floor"]["sample"]) > 0
 
     assert len(result["ranking"]) == 5
-    assert len(result["findings"]) + result["under_floor"]["count"] == len(result["ranking"])
+    assert len(result["findings"]) + result["under_floor"]["count"] == len(
+        result["ranking"]
+    )
 
 
 def test_under_floor_sample_caps_at_five_not_the_full_count():
@@ -286,8 +395,14 @@ def test_under_floor_sample_caps_at_five_not_the_full_count():
     version of this test still passed with the cap set to 100000."""
     assert audit.UNDER_FLOOR_SAMPLE == 5
     rows = [
-        {"file": "m.py", "name": f"clean_{i}", "line": i, "complexity": 1,
-         "statement_coverage": 100.0, "branch_coverage": 100.0}
+        {
+            "file": "m.py",
+            "name": f"clean_{i}",
+            "line": i,
+            "complexity": 1,
+            "statement_coverage": 100.0,
+            "branch_coverage": 100.0,
+        }
         for i in range(8)
     ]
     result = audit.score(rows)
@@ -314,12 +429,24 @@ def test_findings_carry_a_recommendation_in_extra():
     by_line = {f["line"]: f for f in result["findings"]}
 
     inner = by_line[2]
-    for field in ("complexity", "statement_coverage", "branch_coverage", "coverage", "crap"):
+    for field in (
+        "complexity",
+        "statement_coverage",
+        "branch_coverage",
+        "coverage",
+        "crap",
+    ):
         assert field in inner["extra"], field
-    assert inner["extra"]["recommendation"] == {"action": "write tests", "projected_crap": 6.0}
+    assert inner["extra"]["recommendation"] == {
+        "action": "write tests",
+        "projected_crap": 6.0,
+    }
 
     uncovered_fn = by_line[17]
-    assert uncovered_fn["extra"]["recommendation"] == {"action": "write tests", "projected_crap": 4.0}
+    assert uncovered_fn["extra"]["recommendation"] == {
+        "action": "write tests",
+        "projected_crap": 4.0,
+    }
 
 
 def test_gate_suggestions_present_and_correct():
@@ -355,7 +482,9 @@ def test_cli_main_prints_whole_score_result():
 
 
 def _load_ts_fixture():
-    return json.load(open(os.path.join(TS_FIXTURES, "crap_typescript.json"), encoding="utf-8"))
+    return json.load(
+        open(os.path.join(TS_FIXTURES, "crap_typescript.json"), encoding="utf-8")
+    )
 
 
 def test_normalize_ts_reproduces_captured_tool_crap_via_unchanged_score():
@@ -369,7 +498,11 @@ def test_normalize_ts_reproduces_captured_tool_crap_via_unchanged_score():
 
     captured_crap = {m["method"]: m["crap"] for m in report["methods"]}
     for name, row in by_name.items():
-        assert round(row["crap"], 6) == round(captured_crap[name], 6), (name, row, captured_crap[name])
+        assert round(row["crap"], 6) == round(captured_crap[name], 6), (
+            name,
+            row,
+            captured_crap[name],
+        )
 
     assert round(by_name["inner"]["crap"], 3) == 24.432
     assert by_name["uncoveredFn"]["crap"] == 20.0
@@ -544,4 +677,12 @@ def test_sample_project_known_findings():
     assert {row["file"] for row in result["findings"]} == {"sample.py"}, result
     assert {row["line"] for row in result["findings"]} == {2, 17}, result
     for row in result["findings"]:
-        assert set(row) == {"bucket", "file", "line", "category", "summary", "failure", "extra"}, row
+        assert set(row) == {
+            "bucket",
+            "file",
+            "line",
+            "category",
+            "summary",
+            "failure",
+            "extra",
+        }, row

@@ -1,4 +1,5 @@
 """effort-abbrev.py: `get_level` source order and the rendered cell (#1753)."""
+
 import importlib.util
 import io
 import json
@@ -54,25 +55,44 @@ def test_get_level_unreadable_settings_is_none(home, monkeypatch):
     assert ea.get_level() is None
 
 
-@pytest.mark.parametrize("level,cell", [
-    ("low", "(L)"), ("medium", "(M)"), ("high", "(H)"), ("xhigh", "(XH)"),
-    ("MAX", "(MAX)"), ("turbo", "(turbo?)"),
-])
+@pytest.mark.parametrize(
+    "level,cell",
+    [
+        ("low", "(L)"),
+        ("medium", "(M)"),
+        ("high", "(H)"),
+        ("xhigh", "(XH)"),
+        ("MAX", "(MAX)"),
+        ("turbo", "(turbo?)"),
+    ],
+)
 def test_cell_as_process(home, level, cell):
-    p = subprocess.run([sys.executable, str(SCRIPT)], input=json.dumps({"effort": {"level": level}}),
-                       capture_output=True, text=True, env={"HOME": str(home), "PATH": "/usr/bin"})
+    p = subprocess.run(
+        [sys.executable, str(SCRIPT)],
+        input=json.dumps({"effort": {"level": level}}),
+        capture_output=True,
+        text=True,
+        env={"HOME": str(home), "PATH": "/usr/bin"},
+    )
     assert p.stdout == cell
 
 
 def test_cell_blank_without_level(home):
-    p = subprocess.run([sys.executable, str(SCRIPT)], input="{}", capture_output=True, text=True,
-                       env={"HOME": str(home), "PATH": "/usr/bin"})
+    p = subprocess.run(
+        [sys.executable, str(SCRIPT)],
+        input="{}",
+        capture_output=True,
+        text=True,
+        env={"HOME": str(home), "PATH": "/usr/bin"},
+    )
     assert p.stdout == ""
 
 
 def test_stdin_parse_does_not_swallow_programming_errors(home, monkeypatch):
     stdin(monkeypatch, "{}")
-    monkeypatch.setattr(ea.json, "load", lambda f: (_ for _ in ()).throw(TypeError("bug")))
+    monkeypatch.setattr(
+        ea.json, "load", lambda f: (_ for _ in ()).throw(TypeError("bug"))
+    )
     with pytest.raises(TypeError):
         ea.get_level()
 

@@ -10,6 +10,7 @@ worker in-process, since a three-hour clock has no command-line witness, and one
 `excerpt` case, since the fake `gh` cannot offer a natively unblocked empty
 ticket.
 """
+
 import contextlib
 import json
 import os
@@ -26,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DRAIN = os.path.join(HERE, "drain.py")
 sys.path.insert(0, HERE)
 
-FAKE_GH = r'''#!/usr/bin/env python3
+FAKE_GH = r"""#!/usr/bin/env python3
 import json, os, re, sys
 path = os.environ["FAKE_STATE"]
 state = json.load(open(path))
@@ -163,7 +164,7 @@ elif args[:2] == ["pr", "merge"]:
     save()
 else:
     sys.stderr.write("fake gh: unhandled %r\n" % args); sys.exit(2)
-'''
+"""
 
 # The bundle chooser: one `claude -p` turn. Answers `drain bundle:` with the
 # anchor and the tickets in TAKE. Knobs: CHOOSER_FAIL (exit 1), CHOOSER_SAY (the
@@ -322,7 +323,10 @@ def read(path):
         return f.read()
 
 
-SPEC = {"labels": ["ready-for-agent", "spec"], "body": "the spec\n## Blocked by\n\n- None\n"}
+SPEC = {
+    "labels": ["ready-for-agent", "spec"],
+    "body": "the spec\n## Blocked by\n\n- None\n",
+}
 
 
 class Sandbox:
@@ -333,13 +337,26 @@ class Sandbox:
         t = str(tmp_path)
         self.home = os.path.join(t, "home")
         os.mkdir(self.home)
-        write(os.path.join(self.home, ".gitconfig"), "[user]\n\tname = t\n\temail = t@example.test\n")
-        self.env = {**os.environ, "HOME": self.home, "GIT_CONFIG_GLOBAL": os.path.join(self.home, ".gitconfig"),
-                    "GIT_CONFIG_NOSYSTEM": "1", "XDG_CONFIG_HOME": os.path.join(self.home, "xdg")}
+        write(
+            os.path.join(self.home, ".gitconfig"),
+            "[user]\n\tname = t\n\temail = t@example.test\n",
+        )
+        self.env = {
+            **os.environ,
+            "HOME": self.home,
+            "GIT_CONFIG_GLOBAL": os.path.join(self.home, ".gitconfig"),
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "XDG_CONFIG_HOME": os.path.join(self.home, "xdg"),
+        }
         self.bin = os.path.join(t, "bin")
         os.mkdir(self.bin)
-        for name, body in (("gh", FAKE_GH), ("claude", STUB_CLAUDE), ("merge-cleanup", STUB_CLEANUP),
-                           ("herdr", STUB_HERDR), ("implement-dispatch", STUB_DISPATCH)):
+        for name, body in (
+            ("gh", FAKE_GH),
+            ("claude", STUB_CLAUDE),
+            ("merge-cleanup", STUB_CLEANUP),
+            ("herdr", STUB_HERDR),
+            ("implement-dispatch", STUB_DISPATCH),
+        ):
             write(os.path.join(self.bin, name), body, 0o755)
         self.origin = os.path.join(t, "origin.git")
         self.repo = os.path.join(t, "repo")
@@ -377,14 +394,22 @@ class Sandbox:
         self.git(self.repo, "push", "-q", "origin", "main")
 
     def git(self, cwd, *args):
-        return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True,
-                              env=self.env).stdout.strip()
+        return subprocess.run(
+            ["git", *args],
+            cwd=cwd,
+            check=True,
+            capture_output=True,
+            text=True,
+            env=self.env,
+        ).stdout.strip()
 
     def set_origin(self, slug, serves=None):
         """origin reads as github.com/<slug> but fetches from the bare repo: its URL is a path
         ending `github.com/<slug>.git`, a symlink to the bare repo. (`git remote get-url`, which the
         shared helper reads, applies `insteadOf`, so a rewrite would hide the slug.)"""
-        link = os.path.join(os.path.dirname(self.origin), "hosts", "github.com", f"{slug}.git")
+        link = os.path.join(
+            os.path.dirname(self.origin), "hosts", "github.com", f"{slug}.git"
+        )
         os.makedirs(os.path.dirname(link), exist_ok=True)
         if os.path.lexists(link):
             os.remove(link)
@@ -392,9 +417,24 @@ class Sandbox:
         self.git(self.repo, "remote", "set-url", "origin", link)
 
     def write_state(self, issues, prs=None, comments=None, login="me"):
-        full = {str(n): {"title": f"ticket {n}", "state": "open", "body": "## Blocked by\n\n- None\n",
-                         "labels": ["ready-for-agent"], **i} for n, i in issues.items()}
-        self.save({"login": login, "issues": full, "prs": prs or {}, "comments": comments or []})
+        full = {
+            str(n): {
+                "title": f"ticket {n}",
+                "state": "open",
+                "body": "## Blocked by\n\n- None\n",
+                "labels": ["ready-for-agent"],
+                **i,
+            }
+            for n, i in issues.items()
+        }
+        self.save(
+            {
+                "login": login,
+                "issues": full,
+                "prs": prs or {},
+                "comments": comments or [],
+            }
+        )
 
     def save(self, st):
         write(self.state_path, json.dumps(st))
@@ -403,33 +443,66 @@ class Sandbox:
         return json.loads(read(self.state_path))
 
     def drain_env(self, env=None):
-        return {**self.env, "PATH": self.bin + os.pathsep + os.environ["PATH"], "FAKE_STATE": self.state_path,
-                "DISPATCH_LOG": self.dispatch_log, "CLEANUP_LOG": self.cleanup_log, "HERDR_LOG": self.herdr_log,
-                "SEAM_LOG": self.seam_log, "CHOOSER_LOG": self.chooser_log,
-                "DRAIN_POLL_SECONDS": "0.05", "DRAIN_FRONTIER_RETRY_SECONDS": "0.05", "FRONTIER_SETTLE_SECONDS": "0.05", "DRAIN_IDLE_GRACE_SECONDS": "0.3", "DRAIN_SPEC_WALL_CLOCK_SECONDS": "20",
-                "DRAIN_LOG_DIR": os.path.join(self.tmp, "logs"), **(env or {})}
+        return {
+            **self.env,
+            "PATH": self.bin + os.pathsep + os.environ["PATH"],
+            "FAKE_STATE": self.state_path,
+            "DISPATCH_LOG": self.dispatch_log,
+            "CLEANUP_LOG": self.cleanup_log,
+            "HERDR_LOG": self.herdr_log,
+            "SEAM_LOG": self.seam_log,
+            "CHOOSER_LOG": self.chooser_log,
+            "DRAIN_POLL_SECONDS": "0.05",
+            "DRAIN_FRONTIER_RETRY_SECONDS": "0.05",
+            "FRONTIER_SETTLE_SECONDS": "0.05",
+            "DRAIN_IDLE_GRACE_SECONDS": "0.3",
+            "DRAIN_SPEC_WALL_CLOCK_SECONDS": "20",
+            "DRAIN_LOG_DIR": os.path.join(self.tmp, "logs"),
+            **(env or {}),
+        }
 
     def drain(self, *argv, env=None):
-        return subprocess.run([sys.executable, DRAIN, "--repo", self.repo, *argv],
-                              capture_output=True, text=True, env=self.drain_env(env))
+        return subprocess.run(
+            [sys.executable, DRAIN, "--repo", self.repo, *argv],
+            capture_output=True,
+            text=True,
+            env=self.drain_env(env),
+        )
 
     def drain_live(self, *argv, env=None):
         """Start drain and hand back the process, its stdout a pipe to read while it runs."""
-        return subprocess.Popen([sys.executable, DRAIN, "--repo", self.repo, *argv], stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, text=True, env=self.drain_env(env))
+        return subprocess.Popen(
+            [sys.executable, DRAIN, "--repo", self.repo, *argv],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=self.drain_env(env),
+        )
 
     def ended_lines(self, result):
         return [x for x in result.stdout.splitlines() if x.startswith("bundle ended:")]
 
     def dispatch_runs(self):
         """The `implement-dispatch` calls, one per bundle started."""
-        return [json.loads(line) for line in read(self.dispatch_log).splitlines()] if os.path.exists(self.dispatch_log) else []
+        return (
+            [json.loads(line) for line in read(self.dispatch_log).splitlines()]
+            if os.path.exists(self.dispatch_log)
+            else []
+        )
 
     def chooser_runs(self):
-        return [json.loads(line) for line in read(self.chooser_log).splitlines()] if os.path.exists(self.chooser_log) else []
+        return (
+            [json.loads(line) for line in read(self.chooser_log).splitlines()]
+            if os.path.exists(self.chooser_log)
+            else []
+        )
 
     def herdr_calls(self):
-        return [json.loads(line) for line in read(self.herdr_log).splitlines()] if os.path.exists(self.herdr_log) else []
+        return (
+            [json.loads(line) for line in read(self.herdr_log).splitlines()]
+            if os.path.exists(self.herdr_log)
+            else []
+        )
 
     def worktree(self, n):
         return os.path.join(self.repo, ".claude", "worktrees", f"implement-{n}")
@@ -438,34 +511,48 @@ class Sandbox:
         return self.state()["issues"][str(n)]["labels"]
 
     def handed_comment(self, n):
-        return [b for i, b in self.state()["comments"] if i == str(n) and "could not land" in b]
+        return [
+            b
+            for i, b in self.state()["comments"]
+            if i == str(n) and "could not land" in b
+        ]
 
     def spec_state(self, slices=(2, 3), extra=None):
         """A spec parent in the `spec` bucket is a bundle in its own right:
         drain starts it with `implement-dispatch --spec` and merges the
         integration PR its run reports. The stub dispatch claims `SPEC_SLICES`
         as the spec run would and its PR closes them with the spec."""
-        self.write_state({1: SPEC, **{n: {"parent": 1} for n in slices}, **(extra or {})})
-
+        self.write_state(
+            {1: SPEC, **{n: {"parent": 1} for n in slices}, **(extra or {})}
+        )
 
     def seam_runs(self):
-        return [x.rstrip() for x in read(self.seam_log).splitlines()] if os.path.exists(self.seam_log) else []
+        return (
+            [x.rstrip() for x in read(self.seam_log).splitlines()]
+            if os.path.exists(self.seam_log)
+            else []
+        )
 
     def lockfile_repo(self, lock=True, where=""):
         """A main with `package-lock.json` (or not) in the `where` directory,
         and an `npm` stub on PATH whose `ci` makes `node_modules` in its cwd and
         logs the call; the seam command logs `seam` only when
         `<where>/node_modules` is there."""
-        write(os.path.join(self.bin, "npm"),
-              '#!/bin/sh\necho "npm $*" >> "$SEAM_LOG"\ntest "$NPM_RED" = 1 && exit 1\n'
-              'test "$1" = ci && mkdir node_modules\n', 0o755)
+        write(
+            os.path.join(self.bin, "npm"),
+            '#!/bin/sh\necho "npm $*" >> "$SEAM_LOG"\ntest "$NPM_RED" = 1 && exit 1\n'
+            'test "$1" = ci && mkdir node_modules\n',
+            0o755,
+        )
         if lock:
             os.makedirs(os.path.join(self.repo, where), exist_ok=True)
             write(os.path.join(self.repo, where, "package-lock.json"), "{}\n")
             self.git(self.repo, "add", ".")
             self.git(self.repo, "commit", "-qm", "lockfile")
             self.git(self.repo, "push", "-q", "origin", "main")
-        self.set_seam(f'test -d {os.path.join(where, "node_modules")} && echo seam >> "$SEAM_LOG"')
+        self.set_seam(
+            f'test -d {os.path.join(where, "node_modules")} && echo seam >> "$SEAM_LOG"'
+        )
 
 
 @pytest.fixture
@@ -481,7 +568,10 @@ def test_once_builds_checks_merges_and_cleans_up(sb):
     assert [m[0] for m in st["merged"]] == [[1]]
     assert sb.labels(2) == ["ready-for-agent"]
     assert "implement-1" in read(sb.cleanup_log)
-    assert "merged:\n  #1  https://example.test/pull/101  m" + st["merged"][0][1] in r.stdout
+    assert (
+        "merged:\n  #1  https://example.test/pull/101  m" + st["merged"][0][1]
+        in r.stdout
+    )
 
 
 def test_the_chooser_is_run_in_auto_permission_mode(sb):
@@ -490,10 +580,18 @@ def test_the_chooser_is_run_in_auto_permission_mode(sb):
     assert sb.chooser_runs()[0]["argv"][2:] == ["--permission-mode", "auto"]
 
 
-def test_the_build_is_dispatched_under_the_drain_controller_and_its_agent_is_looked_up_by_name(sb):
+def test_the_build_is_dispatched_under_the_drain_controller_and_its_agent_is_looked_up_by_name(
+    sb,
+):
     sb.write_state({1: {}, 2: {}})
     sb.drain("--once")
-    assert sb.dispatch_runs()[0]["argv"] == ["--repo", sb.repo, "--controller", "drain", "1"]
+    assert sb.dispatch_runs()[0]["argv"] == [
+        "--repo",
+        sb.repo,
+        "--controller",
+        "drain",
+        "1",
+    ]
     assert ["agent", "get", "repo-1"] in sb.herdr_calls()
 
 
@@ -512,19 +610,30 @@ def test_the_agents_bundle_is_one_pr_and_the_rest_stay_ready(sb):
 
 def test_the_chooser_prompt_carries_each_candidates_body_and_comments_capped(sb):
     long_body = "needle " + "x" * 2000 + " TAILMARK\n## Blocked by\n\n- None\n"
-    sb.write_state({1: {}, 2: {"body": "Fix the parser\nin   two lines\n## Blocked by\n\n- None\n"}, 3: {"body": long_body}},
-                     comments=[["2", "later: also handle tabs"]])
+    sb.write_state(
+        {
+            1: {},
+            2: {"body": "Fix the parser\nin   two lines\n## Blocked by\n\n- None\n"},
+            3: {"body": long_body},
+        },
+        comments=[["2", "later: also handle tabs"]],
+    )
     r = sb.drain("--once")
     assert r.returncode == 0, r.stderr
     prompt = sb.chooser_runs()[0]["prompt"]
-    assert "- #2 ticket 2: Fix the parser in two lines ## Blocked by - None later: also handle tabs" in prompt
+    assert (
+        "- #2 ticket 2: Fix the parser in two lines ## Blocked by - None later: also handle tabs"
+        in prompt
+    )
     assert "needle" in prompt
     assert "TAILMARK" not in prompt
     assert len(prompt) < 1500
 
 
 def test_the_choose_log_holds_the_prompt_the_chooser_judged_from_even_when_it_fails(sb):
-    sb.write_state({1: {}, 2: {"body": "distinctive-excerpt\n## Blocked by\n\n- None\n"}})
+    sb.write_state(
+        {1: {}, 2: {"body": "distinctive-excerpt\n## Blocked by\n\n- None\n"}}
+    )
     sb.drain("--once", env={"CHOOSER_FAIL": "1"})
     log = read(os.path.join(sb.tmp, "logs", "me__repo-implement-1-choose.log"))
     assert "- #2 ticket 2: distinctive-excerpt" in log
@@ -541,11 +650,14 @@ def test_the_chooser_prompt_calls_a_drain_a_drain_not_a_run(sb):
 def test_the_nudge_calls_a_drain_a_drain_not_a_run(sb):
     mod = _drain_mod()
     for pr_up, kind in ((True, mod.TICKET), (False, mod.TICKET), (False, mod.SPEC)):
-        assert mod.nudge_text("why.", pr_up, kind).startswith("Unattended drain, no controller: ")
+        assert mod.nudge_text("why.", pr_up, kind).startswith(
+            "Unattended drain, no controller: "
+        )
 
 
 def _drain_mod():
     import importlib.util
+
     spec = importlib.util.spec_from_file_location("drain_under_test", DRAIN)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -557,7 +669,12 @@ def test_the_consecutive_failure_stop_fires_at_the_counters_limit_and_names_the_
     ctx = type("Ctx", (), {"log_dir": "/logs"})()
     assert mod.consecutive_failure_stop(ctx, mod.MAX_CONSECUTIVE_FAILURES - 1) is None
     stop = mod.consecutive_failure_stop(ctx, mod.MAX_CONSECUTIVE_FAILURES)
-    assert stop.startswith(f"{mod.MAX_CONSECUTIVE_FAILURES} bundles in a row went to Chris") and "/logs" in stop
+    assert (
+        stop.startswith(
+            f"{mod.MAX_CONSECUTIVE_FAILURES} bundles in a row went to Chris"
+        )
+        and "/logs" in stop
+    )
 
 
 def test_record_bundle_files_results_resets_failures_and_hands_a_failed_bundle_to_chris():
@@ -573,7 +690,9 @@ def test_record_bundle_files_results_resets_failures_and_hands_a_failed_bundle_t
     assert (prog.merged, prog.done, prog.failures, prog.started) == ([ok], 1, 0, [])
     assert mod.record_bundle(ctx, prog, 5, mod.TICKET, None, "red seam") is None
     assert (prog.handed, prog.done, prog.failures) == ([([5, 6], "red seam")], 3, 1)
-    assert "in a row went to Chris" in mod.record_bundle(ctx, prog, 7, mod.TICKET, None, "red seam")
+    assert "in a row went to Chris" in mod.record_bundle(
+        ctx, prog, 7, mod.TICKET, None, "red seam"
+    )
 
 
 def test_a_failed_hand_off_still_prints_the_bundle_ended_line_for_the_stopped_bundle():
@@ -584,13 +703,27 @@ def test_a_failed_hand_off_still_prints_the_bundle_ended_line_for_the_stopped_bu
 
     def refuse(ctx, anchor, reason, kind):
         raise mod.DrainError("gh issue edit failed: HTTP 502")
+
     mod.hand_to_chris = refuse
-    ctx = type("Ctx", (), {"log_dir": "/logs", "repo": "o/r", "root": "/nowhere", "default": "main",
-                           "bundle_max": 8, "want": None})()
+    ctx = type(
+        "Ctx",
+        (),
+        {
+            "log_dir": "/logs",
+            "repo": "o/r",
+            "root": "/nowhere",
+            "default": "main",
+            "bundle_max": 8,
+            "want": None,
+        },
+    )()
     mod.survey = lambda ctx, retry=True: ([], [], [], [], [])
     mod.read_frontier = lambda ctx, retry=True: ([], [], [], [])
     mod.resumable = lambda ctx, ended: (1, mod.TICKET) if not ended else None
-    mod.work = lambda ctx, anchor, others, resumed, started, kind: (started.append(1), (None, "red seam"))[1]
+    mod.work = lambda ctx, anchor, others, resumed, started, kind: (
+        started.append(1),
+        (None, "red seam"),
+    )[1]
     result = mod.drain(ctx, 5, "--max 5")
     assert result.stop == "gh issue edit failed: HTTP 502"
     assert "bundle ended: #1  stopped: gh issue edit failed: HTTP 502" in said
@@ -610,16 +743,27 @@ def test_a_candidate_with_no_body_and_no_comments_is_listed_as_empty_not_blank(s
     # A ticket unblocked by native dependencies alone can have an empty body; the
     # fake gh's frontier needs a `Blocked by` body to offer one, so call excerpt directly.
     import importlib.util
+
     spec = importlib.util.spec_from_file_location("drain_under_test", DRAIN)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     import tracker
-    ctx = type("Ctx", (), {"repo": "o/r", "tracker": tracker.MemoryTracker([mem_issue(2, ["ready-for-agent"])])})()
+
+    ctx = type(
+        "Ctx",
+        (),
+        {
+            "repo": "o/r",
+            "tracker": tracker.MemoryTracker([mem_issue(2, ["ready-for-agent"])]),
+        },
+    )()
     assert mod.excerpt(ctx, 2) == "(empty body, no comments)"
 
 
 def test_a_candidate_whose_body_cannot_be_read_is_listed_as_unread(sb):
-    sb.write_state({1: {}, 2: {}, 3: {"body": "readable body\n## Blocked by\n\n- None\n"}})
+    sb.write_state(
+        {1: {}, 2: {}, 3: {"body": "readable body\n## Blocked by\n\n- None\n"}}
+    )
     r = sb.drain("--once", env={"FAIL_VIEW": "2"})
     assert r.returncode == 0, r.stderr
     prompt = sb.chooser_runs()[0]["prompt"]
@@ -628,7 +772,10 @@ def test_a_candidate_whose_body_cannot_be_read_is_listed_as_unread(sb):
 
 
 def test_a_chooser_that_fails_or_says_nothing_usable_bundles_the_anchor_alone(sb):
-    for env in ({"CHOOSER_FAIL": "1", "TAKE": "2"}, {"CHOOSER_SAY": "no idea", "TAKE": "2"}):
+    for env in (
+        {"CHOOSER_FAIL": "1", "TAKE": "2"},
+        {"CHOOSER_SAY": "no idea", "TAKE": "2"},
+    ):
         sb.write_state({1: {}, 2: {}})
         sb.drain("--once", env=env)
         assert sb.dispatch_runs()[-1]["tickets"] == ["1"], env
@@ -647,20 +794,31 @@ def test_a_chooser_pick_that_was_not_offered_or_is_below_the_anchor_is_dropped(s
 
 def test_a_chooser_past_its_wall_clock_bundles_the_anchor_alone_and_says_why(sb):
     sb.write_state({1: {}, 2: {}})
-    r = sb.drain("--once", env={"CHOOSER_SLEEP": "1", "TAKE": "2", "DRAIN_CHOOSER_SECONDS": "1"})
+    r = sb.drain(
+        "--once", env={"CHOOSER_SLEEP": "1", "TAKE": "2", "DRAIN_CHOOSER_SECONDS": "1"}
+    )
     assert r.returncode == 0, r.stderr + r.stdout
     assert sb.dispatch_runs()[0]["tickets"] == ["1"]
-    assert any("drain chooser: #1 alone: " in b and "wall clock" in b
-                        for i, b in sb.state()["comments"] if i == "1"), sb.state()["comments"]
+    assert any(
+        "drain chooser: #1 alone: " in b and "wall clock" in b
+        for i, b in sb.state()["comments"]
+        if i == "1"
+    ), sb.state()["comments"]
 
 
 def test_a_chooser_that_fails_leaves_a_comment_saying_so(sb):
     sb.write_state({1: {}, 2: {}})
     sb.drain("--once", env={"CHOOSER_FAIL": "1", "TAKE": "2"})
-    notes = [b for i, b in sb.state()["comments"] if i == "1" and b.startswith("drain chooser:")]
+    notes = [
+        b
+        for i, b in sb.state()["comments"]
+        if i == "1" and b.startswith("drain chooser:")
+    ]
     assert len(notes) == 1
     assert "the chooser exited 1" in notes[0]
-    assert [b for i, b in sb.state()["comments"] if b.startswith("drain bundle:")] == ["drain bundle: 1 (of 1 candidates)"], "the chooser note's digits must never read as bundle members"
+    assert [b for i, b in sb.state()["comments"] if b.startswith("drain bundle:")] == [
+        "drain bundle: 1 (of 1 candidates)"
+    ], "the chooser note's digits must never read as bundle members"
 
 
 def test_the_choosers_bundle_is_cut_to_bundle_max(sb):
@@ -674,7 +832,12 @@ def test_the_choosers_bundle_is_cut_to_bundle_max(sb):
 def test_a_pr_over_bundle_max_is_a_failed_build(sb):
     # The bundle comments name three tickets, one more than the cap, and the PR closes all three.
     sb.write_state({1: {}, 2: {}, 3: {}})
-    sb.drain("--once", "--bundle-max", "2", env={"TAKE": "2", "EXTRA_CLOSE": "3", "NOTE_EXTRA": "drain bundle: 1 3"})
+    sb.drain(
+        "--once",
+        "--bundle-max",
+        "2",
+        env={"TAKE": "2", "EXTRA_CLOSE": "3", "NOTE_EXTRA": "drain bundle: 1 3"},
+    )
     assert "merged" not in sb.state()
     assert "over --bundle-max 2" in sb.handed_comment(1)[0]
 
@@ -729,7 +892,9 @@ def test_a_pr_that_is_not_clean_is_a_failed_build(sb):
 
 def test_an_unknown_pr_is_waited_on_until_clean(sb):
     sb.write_state({1: {}})
-    sb.drain("--once", env={"STATUS_SEQ": "UNKNOWN UNKNOWN CLEAN", "PR_SETTLE_POLL": "0"})
+    sb.drain(
+        "--once", env={"STATUS_SEQ": "UNKNOWN UNKNOWN CLEAN", "PR_SETTLE_POLL": "0"}
+    )
     assert [m[0] for m in sb.state()["merged"]] == [[1]]
 
 
@@ -746,14 +911,18 @@ def test_a_base_branch_modified_refusal_is_retried(sb):
     assert [m[0] for m in sb.state()["merged"]] == [[1]]
 
 
-@pytest.mark.parametrize("env", [{"STATUS": "DIRTY"}, {"STATUS": "UNSTABLE", "CHECK_CONCLUSION": "FAILURE"}])
+@pytest.mark.parametrize(
+    "env", [{"STATUS": "DIRTY"}, {"STATUS": "UNSTABLE", "CHECK_CONCLUSION": "FAILURE"}]
+)
 def test_a_pr_the_wait_refuses_never_reaches_the_seam(sb, env):
     # `verify_pr`'s own settle, not the merge's: the seam is a full test run,
     # so a conflict or a failed check is refused before it, not after.
     marker = os.path.join(str(sb.tmp), "seam-ran")
     sb.write_state({1: {}})
     sb.set_seam(f"touch {marker}")
-    sb.drain("--once", env=dict(env, RESET_TO_OLD="1"))  # main moved past the PR's base, so a seam would run
+    sb.drain(
+        "--once", env=dict(env, RESET_TO_OLD="1")
+    )  # main moved past the PR's base, so a seam would run
     assert not os.path.exists(marker)
     assert "merged" not in sb.state()
 
@@ -771,15 +940,23 @@ def defer_seam(sb, *lines):
     `lines`, printing `obs: <line>` last and exiting 75, then passes; every other tree passes."""
     left = os.path.join(sb.tmp, "defers-left")
     write(left, "".join(x + "\n" for x in lines))
-    sb.set_seam(f'if test -e work-1.txt && test -s {left}; then echo starting; '
-                f'echo "obs: $(head -n 1 {left})"; sed -i 1d {left}; exit 75; fi')
+    sb.set_seam(
+        f"if test -e work-1.txt && test -s {left}; then echo starting; "
+        f'echo "obs: $(head -n 1 {left})"; sed -i 1d {left}; exit 75; fi'
+    )
 
 
 def deferred_notes(sb, pr=101):
-    return [b for p, b in sb.state().get("pr_comments", []) if p == str(pr) and b.startswith("deferred:")]
+    return [
+        b
+        for p, b in sb.state().get("pr_comments", [])
+        if p == str(pr) and b.startswith("deferred:")
+    ]
 
 
-def test_a_deferred_seam_leaves_the_pr_open_and_the_drain_merges_it_after_the_next_bundle(sb):
+def test_a_deferred_seam_leaves_the_pr_open_and_the_drain_merges_it_after_the_next_bundle(
+    sb,
+):
     sb.write_state({1: {}, 2: {}, 3: {}})
     defer_seam(sb, "streaming", "recording")
     r = sb.drain("--max", "9")
@@ -790,13 +967,19 @@ def test_a_deferred_seam_leaves_the_pr_open_and_the_drain_merges_it_after_the_ne
     assert sb.handed_comment(1) == [] and "ready-for-human" not in sb.labels(1)
     assert not [c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]]
     assert deferred_notes(sb) == ["deferred: obs: recording"]
-    assert "\ndeferred:\n" not in r.stdout  # merged since: the summary lists no deferred PR
-    assert sb.ended_lines(r)[:3] == ["bundle ended: #1  deferred: obs: streaming",
-                                     f"bundle ended: #2  merged  https://example.test/pull/102  m{sb.state()['merged'][0][1]}",
-                                     "bundle ended: #1  deferred: obs: recording"]
+    assert (
+        "\ndeferred:\n" not in r.stdout
+    )  # merged since: the summary lists no deferred PR
+    assert sb.ended_lines(r)[:3] == [
+        "bundle ended: #1  deferred: obs: streaming",
+        f"bundle ended: #2  merged  https://example.test/pull/102  m{sb.state()['merged'][0][1]}",
+        "bundle ended: #1  deferred: obs: recording",
+    ]
 
 
-def test_a_drain_left_with_only_a_deferred_pr_ends_naming_it_and_the_next_drain_merges_it(sb):
+def test_a_drain_left_with_only_a_deferred_pr_ends_naming_it_and_the_next_drain_merges_it(
+    sb,
+):
     sb.write_state({1: {}})
     defer_seam(sb, "streaming")
     r = sb.drain()
@@ -818,7 +1001,9 @@ def test_a_deferral_counts_toward_no_limit_so_the_rest_of_the_queue_is_still_wor
     assert "ended: --max 2 reached" in r.stdout
 
 
-def test_a_seam_that_defers_saying_nothing_is_noted_as_such_not_with_drains_own_lines(sb):
+def test_a_seam_that_defers_saying_nothing_is_noted_as_such_not_with_drains_own_lines(
+    sb,
+):
     sb.write_state({1: {}})
     sb.set_seam("test -e work-1.txt && exit 75; true")
     sb.drain("--once")
@@ -841,7 +1026,9 @@ def test_a_deferred_note_that_cannot_be_posted_still_defers_and_says_so(sb):
     r = sb.drain("--once", env={"PR_COMMENT_FAIL": "1"})
     assert sb.handed_comment(1) == [] and "merged" not in sb.state()
     [line] = sb.ended_lines(r)
-    assert line.startswith("bundle ended: #1  deferred: obs: streaming (note not posted: ")
+    assert line.startswith(
+        "bundle ended: #1  deferred: obs: streaming (note not posted: "
+    )
     assert line.endswith("fake gh: pr comment refused)")
 
 
@@ -859,8 +1046,14 @@ def test_the_seam_runs_on_the_pr_merged_into_current_main(sb):
 
 
 def test_blocked_and_claimed_and_human_tickets_are_skipped(sb):
-    sb.write_state({1: {"body": "## Blocked by\n\n- #2\n"}, 2: {"labels": ["in-progress"]},
-                      3: {"labels": ["ready-for-agent", "ready-for-human"]}, 4: {}})
+    sb.write_state(
+        {
+            1: {"body": "## Blocked by\n\n- #2\n"},
+            2: {"labels": ["in-progress"]},
+            3: {"labels": ["ready-for-agent", "ready-for-human"]},
+            4: {},
+        }
+    )
     sb.drain("--max", "5")
     assert [c["n"] for c in sb.dispatch_runs()] == ["4"]
 
@@ -883,7 +1076,10 @@ def test_a_merge_cleanup_failure_is_a_note_not_a_rebuild(sb):
 
 def test_a_punctuated_chooser_answer_is_parsed_into_every_ticket(sb):
     sb.write_state({1: {}, 2: {}, 3: {}})
-    sb.drain("--once", env={"CHOOSER_SAY": "drain bundle: 1, 2,\nand 3.\ndrain bundle: 1, 2, 3."})
+    sb.drain(
+        "--once",
+        env={"CHOOSER_SAY": "drain bundle: 1, 2,\nand 3.\ndrain bundle: 1, 2, 3."},
+    )
     assert sb.dispatch_runs()[0]["tickets"] == ["1", "2", "3"]
 
 
@@ -918,7 +1114,9 @@ def test_a_candidate_count_is_never_read_as_a_ticket(sb):
 def test_a_bundle_comment_left_by_an_earlier_drain_touches_nothing(sb):
     # Ticket 5 is another worker's live ticket; the old note naming it
     # predates this drain's claim of ticket 1, so a failed bundle leaves it be.
-    sb.write_state({1: {}, 5: {"labels": ["in-progress"]}}, comments=[["1", "drain bundle: 5"]])
+    sb.write_state(
+        {1: {}, 5: {"labels": ["in-progress"]}}, comments=[["1", "drain bundle: 5"]]
+    )
     sb.drain("--once", env={"FAIL_TICKETS": "1"})
     assert "ready-for-human" in sb.labels(1)
     assert sb.labels(5) == ["in-progress"]
@@ -938,9 +1136,14 @@ def test_a_dispatch_refusal_stops_the_drain_and_leaves_the_ticket_ready(sb):
     sb.write_state({1: {}, 2: {}})
     r = sb.drain(env={"DISPATCH_REFUSE": "1"})
     assert r.returncode == 1
-    assert "stopped: implement-dispatch refused: implement-dispatch: no herdr server is running" in r.stdout
+    assert (
+        "stopped: implement-dispatch refused: implement-dispatch: no herdr server is running"
+        in r.stdout
+    )
     assert sb.labels(1) == ["ready-for-agent"]
-    assert len(sb.dispatch_runs()) == 1, "a refusal is the environment's: no second ticket is tried"
+    assert len(sb.dispatch_runs()) == 1, (
+        "a refusal is the environment's: no second ticket is tried"
+    )
 
 
 def test_the_bundle_is_announced_while_its_worker_is_still_building(sb):
@@ -952,7 +1155,9 @@ def test_the_bundle_is_announced_while_its_worker_is_still_building(sb):
         ready, _, _ = select.select([proc.stdout], [], [], 20)
         assert ready, "no line from drain while its worker was still working"
         line = proc.stdout.readline()
-        assert "merged" not in sb.state(), "the bundle merged while its worker was held working"
+        assert "merged" not in sb.state(), (
+            "the bundle merged while its worker was held working"
+        )
     finally:
         os.remove(hold)
         _out, _ = proc.communicate(timeout=60)
@@ -989,11 +1194,15 @@ def test_a_bundle_cut_short_by_a_stop_gets_a_stopped_end_line(sb):
     assert "stopped" in ended[0]
 
 
-def test_a_bundle_whose_dispatch_failed_after_the_claim_is_still_announced_before_it_ends(sb):
+def test_a_bundle_whose_dispatch_failed_after_the_claim_is_still_announced_before_it_ends(
+    sb,
+):
     sb.write_state({1: {"title": "first"}, 2: {"title": "second"}})
     r = sb.drain("--once", env={"TAKE": "2", "DISPATCH_FAIL_AFTER_CLAIM": "1"})
     lines = [x for x in r.stdout.splitlines() if x.startswith("bundle ")]
-    assert [x.split(":")[0] for x in lines] == ["bundle started", "bundle ended"], r.stdout
+    assert [x.split(":")[0] for x in lines] == ["bundle started", "bundle ended"], (
+        r.stdout
+    )
     assert "#1 first" in lines[0]
     assert "#2 second" in lines[0]
 
@@ -1024,7 +1233,9 @@ def test_a_worker_that_is_gone_with_no_pr_is_a_failed_build(sb):
     sb.write_state({1: {}})
     sb.drain("--once", env={"FAIL_TICKETS": "1", "HERDR_GONE": "1"})
     assert "the worker repo-1 is gone" in sb.handed_comment(1)[0]
-    assert not any(c[:2] == ["agent", "prompt"] for c in sb.herdr_calls()), "nothing to prompt"
+    assert not any(c[:2] == ["agent", "prompt"] for c in sb.herdr_calls()), (
+        "nothing to prompt"
+    )
 
 
 def test_a_herdr_that_cannot_be_asked_stops_the_drain(sb):
@@ -1052,9 +1263,14 @@ def test_a_light_tier_worker_that_landed_on_main_with_no_pr_is_a_merge(sb):
 
 
 def test_a_rerun_with_a_gone_worker_and_no_pr_hands_the_ticket_over(sb):
-    sb.write_state({1: {"labels": ["in-progress"]}, 2: {}}, comments=[["1", "drain anchor: implement-1"]])
+    sb.write_state(
+        {1: {"labels": ["in-progress"]}, 2: {}},
+        comments=[["1", "drain anchor: implement-1"]],
+    )
     sb.drain("--once", env={"HERDR_GONE": "1"})
-    assert sb.dispatch_runs() == [], "a resumed ticket is waited on, never dispatched twice"
+    assert sb.dispatch_runs() == [], (
+        "a resumed ticket is waited on, never dispatched twice"
+    )
     assert "ready-for-human" in sb.labels(1)
 
 
@@ -1069,8 +1285,10 @@ def test_a_merged_ticket_the_open_list_still_carries_is_not_resumed(sb):
 
 
 def test_a_closed_ticket_the_open_list_carries_is_not_resumed_by_a_fresh_run(sb):
-    sb.write_state({1: {"state": "closed", "labels": ["in-progress"]}, 2: {}},
-                     comments=[["1", "drain anchor: implement-1"]])
+    sb.write_state(
+        {1: {"state": "closed", "labels": ["in-progress"]}, 2: {}},
+        comments=[["1", "drain anchor: implement-1"]],
+    )
     r = sb.drain("--once", env={"STALE_LISTING": "1"})
     assert r.returncode == 0, r.stderr
     assert [c["n"] for c in sb.dispatch_runs()] == ["2"], r.stdout
@@ -1078,7 +1296,9 @@ def test_a_closed_ticket_the_open_list_carries_is_not_resumed_by_a_fresh_run(sb)
 
 
 def test_an_open_ticket_the_list_carries_after_losing_in_progress_is_not_resumed(sb):
-    sb.write_state({1: {"labels": []}, 2: {}}, comments=[["1", "drain anchor: implement-1"]])
+    sb.write_state(
+        {1: {"labels": []}, 2: {}}, comments=[["1", "drain anchor: implement-1"]]
+    )
     r = sb.drain("--once", env={"STALE_LABELS": "1"})
     assert r.returncode == 0, r.stderr
     assert [c["n"] for c in sb.dispatch_runs()] == ["2"], r.stdout
@@ -1093,7 +1313,9 @@ def test_an_anchor_this_run_ended_is_not_resumed_even_when_its_reread_is_stale(s
 
 
 def test_a_rerun_checks_an_open_pr_without_rebuilding(sb):
-    sb.write_state({1: {"labels": ["in-progress"]}}, comments=[["1", "drain anchor: implement-1"]])
+    sb.write_state(
+        {1: {"labels": ["in-progress"]}}, comments=[["1", "drain anchor: implement-1"]]
+    )
     wt = sb.worktree(1)
     sb.git(sb.repo, "worktree", "add", "-q", "-b", "implement-1", wt, "origin/main")
     write(os.path.join(wt, "w.txt"), "w\n")
@@ -1101,8 +1323,14 @@ def test_a_rerun_checks_an_open_pr_without_rebuilding(sb):
     sb.git(wt, "commit", "-qm", "worker commit")
     sb.git(wt, "push", "-q", "origin", "HEAD:implement-1")
     st = sb.state()
-    st["prs"]["implement-1"] = {"number": 101, "url": "https://example.test/pull/101", "closes": [1],
-                                "head": sb.git(wt, "rev-parse", "HEAD"), "draft": False, "status": "CLEAN"}
+    st["prs"]["implement-1"] = {
+        "number": 101,
+        "url": "https://example.test/pull/101",
+        "closes": [1],
+        "head": sb.git(wt, "rev-parse", "HEAD"),
+        "draft": False,
+        "status": "CLEAN",
+    }
     sb.save(st)
     r = sb.drain("--once")
     assert r.returncode == 0, r.stderr
@@ -1114,16 +1342,39 @@ def test_a_live_workers_ticket_is_not_adopted(sb):
     # In-progress with a worktree, but no drain anchor comment: a worker
     # `implement-dispatch` started. drain leaves it and takes ticket 2.
     sb.write_state({1: {"labels": ["in-progress"]}, 2: {}})
-    sb.git(sb.repo, "worktree", "add", "-q", "-b", "implement-1", sb.worktree(1), "origin/main")
+    sb.git(
+        sb.repo,
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "implement-1",
+        sb.worktree(1),
+        "origin/main",
+    )
     sb.drain("--once")
     assert [c["n"] for c in sb.dispatch_runs()] == ["2"]
     assert sb.labels(1) == ["in-progress"]
 
 
 def test_a_ticket_drain_handed_to_chris_is_not_adopted_when_it_is_readied_again(sb):
-    sb.write_state({1: {"labels": ["in-progress"]}},
-                     comments=[["1", "drain anchor: implement-1"], ["1", "drain could not land this ticket (x)"]])
-    sb.git(sb.repo, "worktree", "add", "-q", "-b", "implement-1", sb.worktree(1), "origin/main")
+    sb.write_state(
+        {1: {"labels": ["in-progress"]}},
+        comments=[
+            ["1", "drain anchor: implement-1"],
+            ["1", "drain could not land this ticket (x)"],
+        ],
+    )
+    sb.git(
+        sb.repo,
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "implement-1",
+        sb.worktree(1),
+        "origin/main",
+    )
     sb.drain("--once")
     assert sb.dispatch_runs() == []
     assert sb.labels(1) == ["in-progress"]
@@ -1155,21 +1406,27 @@ def test_a_ticket_another_worker_holds_is_not_touched_by_a_merge(sb):
 
 def test_the_lock_and_agent_names_match_implement_dispatch(sb, tmp_path, monkeypatch):
     # drain cannot import the Rust it mirrors; this pins what it copies.
-    source = read(os.path.join(HERE, "..", "flow", "lane", "src", "bin", "implement_dispatch.rs"))
+    source = read(
+        os.path.join(HERE, "..", "flow", "lane", "src", "bin", "implement_dispatch.rs")
+    )
     sys.path.insert(0, HERE)
     import drain
+
     # The lock drain takes is the path implement_dispatch.rs formats, not a
     # name only the test knows: run drain's own lock under a scratch HOME and
     # compare the file it creates with the Rust format string.
     assert "{}/.implement-dispatch-claim-{}.lock" in source
     assert "slug.replace('/', \"__\")" in source
     import types
+
     home = tmp_path / "lock-home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     with drain.claim_lock(types.SimpleNamespace(repo="owner/name")):
         pass
-    assert os.path.exists(os.path.join(home, ".implement-dispatch-claim-owner__name.lock"))
+    assert os.path.exists(
+        os.path.join(home, ".implement-dispatch-claim-owner__name.lock")
+    )
     # The worker's herdr agent name drain looks for is the one the Rust formats.
     assert "(32usize).saturating_sub(suffix.len())" in source
     assert 'Mode::Plain => format!("-{n}")' in source
@@ -1177,7 +1434,7 @@ def test_the_lock_and_agent_names_match_implement_dispatch(sb, tmp_path, monkeyp
     long_root = "r" * 40
     ctx = types.SimpleNamespace(root=os.path.join("/x", long_root))
     name = drain.agent_name(ctx, 7, drain.TICKET)
-    assert name == long_root[:32 - len("-7")] + "-7" and len(name) == 32
+    assert name == long_root[: 32 - len("-7")] + "-7" and len(name) == 32
 
 
 def test_refuses_a_repo_the_user_does_not_own(sb):
@@ -1208,21 +1465,31 @@ def test_refuses_any_repo_when_the_owned_list_cannot_be_read(sb):
     """A lost `common/owned-owners.txt` refuses even the login's own repo (#2005)."""
     sb.write_state({1: {}})
     missing = os.path.join(sb.tmp, "missing-list")
-    code = ("import runpy, sys\n"
-            f"sys.path.insert(0, {os.path.join(HERE, os.pardir, 'common')!r})\n"
-            f"import owners; owners.OWNERS_FILE = {missing!r}\n"
-            f"sys.argv = [{DRAIN!r}, '--repo', {sb.repo!r}, '--once']\n"
-            f"runpy.run_path({DRAIN!r}, run_name='__main__')\n")
-    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=sb.drain_env())
+    code = (
+        "import runpy, sys\n"
+        f"sys.path.insert(0, {os.path.join(HERE, os.pardir, 'common')!r})\n"
+        f"import owners; owners.OWNERS_FILE = {missing!r}\n"
+        f"sys.argv = [{DRAIN!r}, '--repo', {sb.repo!r}, '--once']\n"
+        f"runpy.run_path({DRAIN!r}, run_name='__main__')\n"
+    )
+    r = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, env=sb.drain_env()
+    )
     assert r.returncode == 1, (r.stdout, r.stderr)
     assert sb.dispatch_runs() == []
-    assert "owned-owners list" in r.stderr and "missing-list" in r.stderr and "Traceback" not in r.stderr, r.stderr
+    assert (
+        "owned-owners list" in r.stderr
+        and "missing-list" in r.stderr
+        and "Traceback" not in r.stderr
+    ), r.stderr
 
 
 def test_each_merge_runs_the_per_change_command_and_no_run_follows_the_last_bundle(sb):
     sb.write_state({1: {}, 2: {}})
     sb.set_seam('echo run >> "$SEAM_LOG"')
-    r = sb.drain("--max", "2")  # main never moves past either PR: the merge still runs it
+    r = sb.drain(
+        "--max", "2"
+    )  # main never moves past either PR: the merge still runs it
     assert [m[0] for m in sb.state()["merged"]] == [[1], [2]], r.stdout
     assert sb.seam_runs() == ["run", "run"], r.stdout
     logs = os.listdir(os.path.join(sb.tmp, "logs"))
@@ -1260,7 +1527,9 @@ def test_a_pr_that_edits_its_own_seam_section_is_gated_by_mains(sb):
 
 def test_land_testcmd_is_not_what_a_merge_runs(sb):
     sb.write_state({1: {}})
-    sb.git(sb.repo, "config", "land.testcmd", "false")  # the fixture's AGENTS.md declares `true`
+    sb.git(
+        sb.repo, "config", "land.testcmd", "false"
+    )  # the fixture's AGENTS.md declares `true`
     sb.drain("--once")
     assert [m[0] for m in sb.state()["merged"]] == [[1]]
 
@@ -1288,7 +1557,9 @@ def test_every_tracked_lockfile_gets_its_own_install(sb):
     sb.git(sb.repo, "add", ".")
     sb.git(sb.repo, "commit", "-qm", "root lockfile")
     sb.git(sb.repo, "push", "-q", "origin", "main")
-    sb.set_seam('test -d node_modules && test -d test-audit/node_modules && echo seam >> "$SEAM_LOG"')
+    sb.set_seam(
+        'test -d node_modules && test -d test-audit/node_modules && echo seam >> "$SEAM_LOG"'
+    )
     r = sb.drain("--once", env={"RESET_TO_OLD": "1"})
     assert sb.seam_runs() == ["npm ci", "npm ci", "seam"], r.stdout
 
@@ -1309,14 +1580,20 @@ def test_a_failed_install_is_a_failed_build_and_the_seam_never_runs(sb):
     assert "merged" not in sb.state()
     assert "`npm ci` failed" in sb.handed_comment(1)[0]
     runs = sb.seam_runs()  # a ticket gets two tries
-    assert (runs and set(runs) == {"npm ci"}), runs
+    assert runs and set(runs) == {"npm ci"}, runs
 
 
 def test_an_npm_that_cannot_start_is_a_failed_build_not_a_crash(sb):
     sb.write_state({1: {}})
     sb.lockfile_repo()
     os.remove(os.path.join(sb.bin, "npm"))
-    sb.drain("--once", env={"RESET_TO_OLD": "1", "PATH": sb.bin + os.pathsep + "/usr/bin" + os.pathsep + "/bin"})
+    sb.drain(
+        "--once",
+        env={
+            "RESET_TO_OLD": "1",
+            "PATH": sb.bin + os.pathsep + "/usr/bin" + os.pathsep + "/bin",
+        },
+    )
     assert "merged" not in sb.state()
     assert "`npm ci` could not start" in sb.handed_comment(1)[0]
 
@@ -1327,10 +1604,18 @@ def gate_repo(sb, listed, declared=True):
     when `declared`. With `--list` the stub prints `listed` and logs its
     arguments to `$SEAM_LOG`; otherwise it fails the suite `SEAM_RED` names."""
     os.makedirs(os.path.join(sb.repo, "tests"), exist_ok=True)
-    write(os.path.join(sb.repo, "tests", "all.sh"),
-          '#!/bin/sh\ncase " $* " in *" --list "*) echo "$*" >> "$SEAM_LOG"; printf "%s\\n" ' + " ".join(listed) + '; exit 0;; esac\n'
-          'test -z "$SEAM_RED" && exit 0\necho "FAIL $SEAM_RED"; exit 1\n', 0o755)
-    sb.set_seam("bash tests/all.sh", narrowed="bash tests/all.sh --changed origin/main" if declared else None)
+    write(
+        os.path.join(sb.repo, "tests", "all.sh"),
+        '#!/bin/sh\ncase " $* " in *" --list "*) echo "$*" >> "$SEAM_LOG"; printf "%s\\n" '
+        + " ".join(listed)
+        + "; exit 0;; esac\n"
+        'test -z "$SEAM_RED" && exit 0\necho "FAIL $SEAM_RED"; exit 1\n',
+        0o755,
+    )
+    sb.set_seam(
+        "bash tests/all.sh",
+        narrowed="bash tests/all.sh --changed origin/main" if declared else None,
+    )
 
 
 def test_no_merge_means_no_run(sb):
@@ -1349,7 +1634,9 @@ def test_anchor_starts_the_bundle_from_that_ticket_and_only_the_first(sb):
 
 
 def test_anchor_that_is_not_ready_or_is_blocked_is_refused_before_any_work(sb):
-    sb.write_state({1: {}, 2: {"labels": ["in-progress"]}, 3: {"body": "## Blocked by\n\n- #1\n"}})
+    sb.write_state(
+        {1: {}, 2: {"labels": ["in-progress"]}, 3: {"body": "## Blocked by\n\n- #1\n"}}
+    )
     for n in ("2", "3", "9"):
         r = sb.drain("--anchor", n)
         assert r.returncode == 1, n
@@ -1378,7 +1665,9 @@ def test_a_ready_slice_is_never_the_anchor_and_never_joins_a_bundle(sb):
     assert "--anchor #3 is not an open, ready, unblocked ticket" in r.stdout
 
 
-def test_a_failed_check_prompts_the_worker_with_the_reason_and_waits_for_it_to_start_working(sb):
+def test_a_failed_check_prompts_the_worker_with_the_reason_and_waits_for_it_to_start_working(
+    sb,
+):
     sb.write_state({1: {}})
     sb.drain("--once", env={"DRAFT_TICKETS": "1"})
     prompts = [c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]]
@@ -1408,12 +1697,26 @@ def test_a_bundle_handed_to_chris_closes_its_workers_pane(sb):
     assert ["pane", "close", "w9:p1"] in sb.herdr_calls()
 
 
-def test_a_ticket_whose_workspace_is_kept_is_not_picked_and_an_anchor_naming_it_is_refused(sb):
+def test_a_ticket_whose_workspace_is_kept_is_not_picked_and_an_anchor_naming_it_is_refused(
+    sb,
+):
     sb.write_state({1: {}, 2: {}})
-    sb.git(sb.repo, "worktree", "add", "-q", "-b", "implement-1", sb.worktree(1), "origin/main")
+    sb.git(
+        sb.repo,
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "implement-1",
+        sb.worktree(1),
+        "origin/main",
+    )
     r = sb.drain("--anchor", "1")
     assert r.returncode == 1
-    assert "--anchor #1 is not an open, ready, unblocked ticket without a kept workspace" in r.stdout
+    assert (
+        "--anchor #1 is not an open, ready, unblocked ticket without a kept workspace"
+        in r.stdout
+    )
     assert sb.dispatch_runs() == []
     sb.drain("--once")
     assert [c["n"] for c in sb.dispatch_runs()] == ["2"]
@@ -1430,7 +1733,9 @@ def test_a_dispatch_that_fails_after_the_claim_is_this_bundles_failed_build(sb):
     sb.write_state({1: {}, 2: {}})
     r = sb.drain("--once", env={"DISPATCH_FAIL_AFTER_CLAIM": "1", "HERDR_GONE": "1"})
     assert "stopped" not in r.stdout
-    assert len(sb.dispatch_runs()) == 1, "a failure after the claim is not retried by dispatching again"
+    assert len(sb.dispatch_runs()) == 1, (
+        "a failure after the claim is not retried by dispatching again"
+    )
     assert "ready-for-human" in sb.labels(1)
     assert sb.handed_comment(1)[0].count("Last failure") == 1
 
@@ -1532,10 +1837,14 @@ def test_a_run_that_reaches_max_names_the_limit_and_the_tickets_left(sb):
 
 
 def test_every_ready_ticket_drain_passed_over_is_named_with_its_reason(sb):
-    sb.write_state({1: {"body": "## Blocked by\n\n- #2\n"},
-                    2: {"labels": ["ready-for-agent", "in-progress"]},
-                    3: {"labels": ["ready-for-agent", "ready-for-human"]},
-                    4: {"labels": ["ready-for-agent", "needs-info"]}})
+    sb.write_state(
+        {
+            1: {"body": "## Blocked by\n\n- #2\n"},
+            2: {"labels": ["ready-for-agent", "in-progress"]},
+            3: {"labels": ["ready-for-agent", "ready-for-human"]},
+            4: {"labels": ["ready-for-agent", "needs-info"]},
+        }
+    )
     r = sb.drain()
     assert r.returncode == 0, r.stderr
     lines = r.stdout.splitlines()
@@ -1562,7 +1871,9 @@ def test_a_run_that_stops_ends_with_a_line_saying_it_stopped(sb):
     assert r.stdout.splitlines()[-1] == "ended: stopped"
 
 
-def test_a_ticket_closed_by_hand_whose_commit_on_main_says_closes_is_landed_not_moot(sb):
+def test_a_ticket_closed_by_hand_whose_commit_on_main_says_closes_is_landed_not_moot(
+    sb,
+):
     sb.write_state({1: {}})
     r = sb.drain("--once", env={"LIGHT": "1", "HAND": "1"})
     assert r.returncode == 0, r.stderr
@@ -1580,7 +1891,9 @@ def test_a_closing_commit_that_is_not_on_main_is_not_called_landed(sb):
     assert "(landed on main" not in r.stdout
 
 
-def test_a_closing_commit_git_cannot_find_says_it_could_not_be_checked_not_that_it_is_off_main(sb):
+def test_a_closing_commit_git_cannot_find_says_it_could_not_be_checked_not_that_it_is_off_main(
+    sb,
+):
     sb.write_state({1: {}})
     r = sb.drain("--once", env={"LIGHT": "1", "BOGUS": "1"})
     assert r.returncode == 0, r.stderr
@@ -1610,9 +1923,24 @@ def test_a_limit_exit_lists_what_is_ready_now_not_what_was_ready_at_the_last_rea
     assert "ready, not started" not in r.stdout
 
 
-def test_a_resumed_anchor_under_once_still_reads_the_queue_to_say_what_it_passed_over(sb):
-    sb.write_state({1: {"labels": ["in-progress"]}, 2: {}}, comments=[["1", "drain anchor: implement-1"]])
-    sb.git(sb.repo, "worktree", "add", "-q", "--no-track", "-b", "implement-1", sb.worktree(1), "origin/main")
+def test_a_resumed_anchor_under_once_still_reads_the_queue_to_say_what_it_passed_over(
+    sb,
+):
+    sb.write_state(
+        {1: {"labels": ["in-progress"]}, 2: {}},
+        comments=[["1", "drain anchor: implement-1"]],
+    )
+    sb.git(
+        sb.repo,
+        "worktree",
+        "add",
+        "-q",
+        "--no-track",
+        "-b",
+        "implement-1",
+        sb.worktree(1),
+        "origin/main",
+    )
     r = sb.drain("--once", env={"HERDR_GONE": "1"})
     assert "not read" not in r.stdout
     assert "passed over: #2 ready, not started (--once reached)" in r.stdout
@@ -1628,6 +1956,7 @@ def test_an_anchor_refusal_does_not_claim_the_queue_was_never_read(sb):
 
 def test_a_non_empty_queue_never_waits_out_the_retry(sb):
     import time
+
     sb.write_state({1: {}})
     started = time.monotonic()
     r = sb.drain("--once", env={"DRAIN_FRONTIER_RETRY_SECONDS": "60"})
@@ -1639,7 +1968,9 @@ def test_a_queue_of_one_spec_and_its_slices_is_dispatched_as_a_spec_run_and_merg
     sb.spec_state()
     r = sb.drain("--once", env={"SPEC_SLICES": "2 3"})
     assert r.returncode == 0, r.stderr
-    assert [c["argv"] for c in sb.dispatch_runs()] == [["--repo", sb.repo, "--controller", "drain", "--spec", "1"]]
+    assert [c["argv"] for c in sb.dispatch_runs()] == [
+        ["--repo", sb.repo, "--controller", "drain", "--spec", "1"]
+    ]
     assert sb.chooser_runs() == [], "a spec's slices are its own bundle: no chooser"
     st = sb.state()
     assert [i["state"] for i in st["issues"].values()] == ["closed"] * 3
@@ -1689,17 +2020,31 @@ def test_a_stranded_slice_is_named_even_when_another_ticket_is_started(sb):
 
 
 def test_a_blocked_spec_is_not_dispatched(sb):
-    sb.write_state({1: {**SPEC, "body": "## Blocked by\n\n- #9\n"}, 2: {"parent": 1}, 9: {"labels": []}})
+    sb.write_state(
+        {
+            1: {**SPEC, "body": "## Blocked by\n\n- #9\n"},
+            2: {"parent": 1},
+            9: {"labels": []},
+        }
+    )
     r = sb.drain()
     assert "nothing to drain" in r.stdout
     assert sb.dispatch_runs() == []
 
 
 def test_a_spec_whose_only_slice_is_blocked_is_passed_over_not_anchored(sb):
-    sb.write_state({1: SPEC, 2: {"parent": 1, "body": "## Blocked by\n\n- #9\n"}, 9: {"labels": []}})
+    sb.write_state(
+        {
+            1: SPEC,
+            2: {"parent": 1, "body": "## Blocked by\n\n- #9\n"},
+            9: {"labels": []},
+        }
+    )
     r = sb.drain()
     assert sb.dispatch_runs() == []
-    assert "passed over: #1 spec with no dispatchable slice: #2 blocked by #9" in r.stdout
+    assert (
+        "passed over: #1 spec with no dispatchable slice: #2 blocked by #9" in r.stdout
+    )
     assert "drain anchor: spec-1" not in [b for _, b in sb.state()["comments"]]
 
 
@@ -1707,25 +2052,46 @@ def test_a_spec_with_no_slice_at_all_is_passed_over_and_the_drain_goes_on(sb):
     sb.write_state({1: SPEC, 3: {}})
     r = sb.drain("--once")
     assert r.returncode == 0, r.stderr
-    assert "passed over: #1 spec with no dispatchable slice (it has no ready slice)" in r.stdout
-    assert [c["argv"][-1] for c in sb.dispatch_runs()] == ["3"], "the ticket behind it still runs"
+    assert (
+        "passed over: #1 spec with no dispatchable slice (it has no ready slice)"
+        in r.stdout
+    )
+    assert [c["argv"][-1] for c in sb.dispatch_runs()] == ["3"], (
+        "the ticket behind it still runs"
+    )
 
 
 def test_a_spec_with_one_unblocked_slice_beside_a_blocked_one_is_anchored(sb):
-    sb.write_state({1: SPEC, 2: {"parent": 1}, 3: {"parent": 1, "body": "## Blocked by\n\n- #9\n"}, 9: {"labels": []}})
+    sb.write_state(
+        {
+            1: SPEC,
+            2: {"parent": 1},
+            3: {"parent": 1, "body": "## Blocked by\n\n- #9\n"},
+            9: {"labels": []},
+        }
+    )
     sb.drain("--once")
-    assert [c["argv"] for c in sb.dispatch_runs()] == [["--repo", sb.repo, "--controller", "drain", "--spec", "1"]]
+    assert [c["argv"] for c in sb.dispatch_runs()] == [
+        ["--repo", sb.repo, "--controller", "drain", "--spec", "1"]
+    ]
 
 
-HUMAN_SLICE = {"parent": 1, "labels": ["ready-for-human"]}  # no ready-for-agent: the shape to-tickets gives it
+HUMAN_SLICE = {
+    "parent": 1,
+    "labels": ["ready-for-human"],
+}  # no ready-for-agent: the shape to-tickets gives it
 
 
-def test_a_spec_with_a_ready_for_human_slice_is_passed_over_not_anchored_and_the_drain_goes_on(sb):
+def test_a_spec_with_a_ready_for_human_slice_is_passed_over_not_anchored_and_the_drain_goes_on(
+    sb,
+):
     sb.write_state({1: SPEC, 2: {"parent": 1}, 3: HUMAN_SLICE, 4: {}})
     r = sb.drain("--once")
     assert r.returncode == 0, r.stderr
     assert "passed over: #1 slice #3 is ready-for-human" in r.stdout.splitlines()
-    assert [c["argv"][-1] for c in sb.dispatch_runs()] == ["4"], "the ticket behind it still runs"
+    assert [c["argv"][-1] for c in sb.dispatch_runs()] == ["4"], (
+        "the ticket behind it still runs"
+    )
     assert "drain anchor: spec-1" not in [b for _, b in sb.state()["comments"]]
 
 
@@ -1736,17 +2102,29 @@ def test_a_spec_names_every_ready_for_human_slice(sb):
     assert sb.dispatch_runs() == []
 
 
-def test_a_blocked_ready_for_human_slice_still_holds_its_spec_and_the_spec_is_not_waiting(sb):
-    sb.write_state({1: SPEC, 2: {"parent": 1}, 3: {**HUMAN_SLICE, "body": "## Blocked by\n\n- #2\n"}})
+def test_a_blocked_ready_for_human_slice_still_holds_its_spec_and_the_spec_is_not_waiting(
+    sb,
+):
+    sb.write_state(
+        {
+            1: SPEC,
+            2: {"parent": 1},
+            3: {**HUMAN_SLICE, "body": "## Blocked by\n\n- #2\n"},
+        }
+    )
     r = sb.drain()
     assert "passed over: #1 slice #3 is ready-for-human" in r.stdout.splitlines()
     assert "waiting:" not in r.stdout
     assert sb.dispatch_runs() == []
 
 
-def test_a_ready_for_human_slice_that_cannot_be_read_stops_the_drain_not_anchors_the_spec(d):
-    ctx = _barren_ctx([mem_issue(1, ["spec"]), mem_issue(2, ["ready-for-human"], parent=1)],
-                      broken={"parent_link:2": "boom"})
+def test_a_ready_for_human_slice_that_cannot_be_read_stops_the_drain_not_anchors_the_spec(
+    d,
+):
+    ctx = _barren_ctx(
+        [mem_issue(1, ["spec"]), mem_issue(2, ["ready-for-human"], parent=1)],
+        broken={"parent_link:2": "boom"},
+    )
     with pytest.raises(d.DrainError, match=r"ready-for-human slices: .*boom"):
         d.human_held_specs(ctx, {1})
 
@@ -1754,7 +2132,9 @@ def test_a_ready_for_human_slice_that_cannot_be_read_stops_the_drain_not_anchors
 def test_anchor_naming_a_spec_with_a_ready_for_human_slice_is_refused(sb):
     sb.write_state({1: SPEC, 2: HUMAN_SLICE})
     r = sb.drain("--anchor", "1", "--once")
-    assert "--anchor #1 is passed over: slice #2 is ready-for-human" in (r.stdout + r.stderr)
+    assert "--anchor #1 is passed over: slice #2 is ready-for-human" in (
+        r.stdout + r.stderr
+    )
     assert sb.dispatch_runs() == []
 
 
@@ -1779,10 +2159,16 @@ def test_a_spec_pr_that_does_not_close_the_spec_is_a_failed_build(sb):
     assert "does not close the anchor #1" in sb.handed_comment(1)[0]
 
 
-def test_a_spec_run_that_fails_hands_the_spec_and_its_claimed_slices_over_and_closes_every_pane(sb):
+def test_a_spec_run_that_fails_hands_the_spec_and_its_claimed_slices_over_and_closes_every_pane(
+    sb,
+):
     # Ticket 8 is another run's claim; 9's parent line names another repo, so its parent cannot be read.
-    sb.spec_state(extra={8: {"labels": ["in-progress"]},
-                           9: {"labels": ["in-progress"], "body": "Part of other/repo#12\n"}})
+    sb.spec_state(
+        extra={
+            8: {"labels": ["in-progress"]},
+            9: {"labels": ["in-progress"], "body": "Part of other/repo#12\n"},
+        }
+    )
     sb.drain("--once", env={"SPEC_SLICES": "2 3", "FAIL_TICKETS": "1"})
     for n in (8, 9):
         assert sb.labels(n) == ["in-progress"], "not this spec's: left alone"
@@ -1797,7 +2183,9 @@ def test_a_spec_run_that_fails_hands_the_spec_and_its_claimed_slices_over_and_cl
     assert ["agent", "get", "repo-3"] in sb.herdr_calls()
 
 
-def test_a_one_slice_spec_whose_run_lands_it_without_an_integration_pr_is_reported_landed(sb):
+def test_a_one_slice_spec_whose_run_lands_it_without_an_integration_pr_is_reported_landed(
+    sb,
+):
     sb.spec_state(slices=(2,))
     r = sb.drain("--once", env={"SPEC_SLICES": "2", "LIGHT": "1"})
     assert r.returncode == 0, r.stderr
@@ -1806,7 +2194,11 @@ def test_a_one_slice_spec_whose_run_lands_it_without_an_integration_pr_is_report
 
 
 def test_an_anchor_note_that_names_another_ticket_or_is_malformed_is_not_resumed(sb):
-    for note in ("drain anchor: spec-2", "drain anchor: implement-1 extra", "drain anchor: whatever"):
+    for note in (
+        "drain anchor: spec-2",
+        "drain anchor: implement-1 extra",
+        "drain anchor: whatever",
+    ):
         sb.write_state({1: {"labels": ["in-progress"]}}, comments=[["1", note]])
         sb.drain("--once", env={"HERDR_GONE": "1"})
         assert sb.dispatch_runs() == [], note
@@ -1821,9 +2213,13 @@ def test_a_spec_whose_workspace_is_kept_is_not_picked_again(sb):
 
 
 def test_a_rerun_resumes_a_spec_it_started_and_never_dispatches_it_twice(sb):
-    sb.write_state({1: {**SPEC, "labels": ["spec", "in-progress"]},
-                      2: {"parent": 1, "labels": ["in-progress"]}},
-                     comments=[["1", "drain anchor: spec-1"]])
+    sb.write_state(
+        {
+            1: {**SPEC, "labels": ["spec", "in-progress"]},
+            2: {"parent": 1, "labels": ["in-progress"]},
+        },
+        comments=[["1", "drain anchor: spec-1"]],
+    )
     sb.drain("--once", env={"HERDR_GONE": "1"})
     assert sb.dispatch_runs() == []
     assert "the worker repo-spec-1 is gone" in sb.handed_comment(1)[0]
@@ -1855,6 +2251,7 @@ def d(monkeypatch, tmp_path):
     """The drain module with every wait knob shortened for one test; monkeypatch restores them.
     `JOBS_DIR` is an empty directory, so no test reads this machine's live `job-run` jobs."""
     import drain
+
     monkeypatch.setattr(drain, "POLL_SECONDS", 0.05)
     empty = tmp_path / "no-jobs"
     empty.mkdir()
@@ -1865,7 +2262,16 @@ def d(monkeypatch, tmp_path):
 @pytest.fixture
 def ctx():
     import tracker
-    return type("Ctx", (), {"repo": "o/r", "root": "/x/repo", "tracker": tracker.MemoryTracker([mem_issue(1, [])])})()
+
+    return type(
+        "Ctx",
+        (),
+        {
+            "repo": "o/r",
+            "root": "/x/repo",
+            "tracker": tracker.MemoryTracker([mem_issue(1, [])]),
+        },
+    )()
 
 
 def test_a_worker_that_never_goes_idle_fails_at_the_wall_clock(d, monkeypatch):
@@ -1889,7 +2295,9 @@ class SteppedClock:
         self.tick += 1
 
 
-def test_a_spec_run_idle_while_its_slice_workers_work_is_not_a_failed_build(d, ctx, monkeypatch):
+def test_a_spec_run_idle_while_its_slice_workers_work_is_not_a_failed_build(
+    d, ctx, monkeypatch
+):
     # A stepped clock: one tick per poll, so no real time decides the outcome. Slices work for
     # ticks 0-5, the grace (3) starts at tick 6 and would end at 9, the PR appears at tick 8.
     # With no slice-work reset the grace would have ended at tick 3.
@@ -1898,16 +2306,23 @@ def test_a_spec_run_idle_while_its_slice_workers_work_is_not_a_failed_build(d, c
     monkeypatch.setattr(d, "IDLE_GRACE_SECONDS", 3)
     monkeypatch.setattr(d, "agent_status", lambda name: "idle")
     monkeypatch.setattr(d, "slices_working", lambda ctx, spec: clock.tick < 6)
-    monkeypatch.setattr(d, "open_pr", lambda ctx, branch: {"number": 1} if clock.tick >= 8 else None)
+    monkeypatch.setattr(
+        d, "open_pr", lambda ctx, branch: {"number": 1} if clock.tick >= 8 else None
+    )
     assert d.wait_for_worker(ctx, "spec-1", "repo-spec-1", [1], spec=1) == "pr"
 
 
-@pytest.mark.parametrize("statuses, expected", [
-    ({"repo-2": "idle", "repo-3": "working"}, True),
-    ({"repo-2": "idle", "repo-3": "blocked"}, False),
-    ({"repo-2": "done", "repo-3": None}, False),
-])
-def test_a_slice_worker_counts_as_working_only_while_it_is_working(d, ctx, monkeypatch, statuses, expected):
+@pytest.mark.parametrize(
+    "statuses, expected",
+    [
+        ({"repo-2": "idle", "repo-3": "working"}, True),
+        ({"repo-2": "idle", "repo-3": "blocked"}, False),
+        ({"repo-2": "done", "repo-3": None}, False),
+    ],
+)
+def test_a_slice_worker_counts_as_working_only_while_it_is_working(
+    d, ctx, monkeypatch, statuses, expected
+):
     monkeypatch.setattr(d, "claimed_slices", lambda ctx, spec: [2, 3])
     monkeypatch.setattr(d, "agent_status", statuses.get)
     assert d.slices_working(ctx, 1) is expected, statuses
@@ -1954,16 +2369,26 @@ def test_a_live_job_in_the_workspace_or_below_it_is_found(d, jobs, tmp_path, sub
         assert d.live_job(str(ws)) == "sweep-725"
 
 
-@pytest.mark.parametrize("case", ["ended", "other-dir", "sibling-prefix", "dead-pid", "no-pid", "not-a-wrapper"])
+@pytest.mark.parametrize(
+    "case",
+    ["ended", "other-dir", "sibling-prefix", "dead-pid", "no-pid", "not-a-wrapper"],
+)
 def test_a_job_that_is_not_live_in_the_workspace_is_not_found(d, jobs, tmp_path, case):
     ws = tmp_path / "ws"
     ws.mkdir()
-    cwd = {"other-dir": tmp_path / "other", "sibling-prefix": tmp_path / "ws0"}.get(case, ws)
+    cwd = {"other-dir": tmp_path / "other", "sibling-prefix": tmp_path / "ws0"}.get(
+        case, ws
+    )
     with wrapper(cwd, name="sleep" if case == "not-a-wrapper" else "job-run") as pid:
         if case == "no-pid":
             (jobs / "j").mkdir()
         else:
-            _job(jobs, "j", 2 ** 22 + 12345 if case == "dead-pid" else pid, ended=case == "ended")
+            _job(
+                jobs,
+                "j",
+                2**22 + 12345 if case == "dead-pid" else pid,
+                ended=case == "ended",
+            )
         assert d.live_job(str(ws)) is None, case
 
 
@@ -1988,7 +2413,9 @@ def test_a_blocked_worker_is_not_held_by_a_live_job(d, ctx, monkeypatch):
     assert "is blocked with no PR" in str(caught.value)
 
 
-def test_an_idle_worker_with_a_live_job_is_not_done_until_the_job_ends(d, ctx, monkeypatch):
+def test_an_idle_worker_with_a_live_job_is_not_done_until_the_job_ends(
+    d, ctx, monkeypatch
+):
     # Idle from tick 0, grace 3: with the job alive until tick 6 the grace starts at tick 6, and
     # the PR appears at tick 8. Without the job check the wait fails at tick 3.
     clock = SteppedClock()
@@ -1996,7 +2423,9 @@ def test_an_idle_worker_with_a_live_job_is_not_done_until_the_job_ends(d, ctx, m
     monkeypatch.setattr(d, "IDLE_GRACE_SECONDS", 3)
     monkeypatch.setattr(d, "agent_status", lambda name: "idle")
     monkeypatch.setattr(d, "live_job", lambda ws: "sweep-1" if clock.tick < 6 else None)
-    monkeypatch.setattr(d, "open_pr", lambda ctx, branch: {"number": 1} if clock.tick >= 8 else None)
+    monkeypatch.setattr(
+        d, "open_pr", lambda ctx, branch: {"number": 1} if clock.tick >= 8 else None
+    )
     assert d.wait_for_worker(ctx, "implement-1", "repo-1", [1]) == "pr"
 
 
@@ -2010,12 +2439,16 @@ def test_a_live_job_does_not_outlast_the_wall_clock(d, ctx, monkeypatch):
     assert "passed the 0.3s wall clock" in str(caught.value)
 
 
-def test_the_same_idle_wait_with_no_slice_working_fails_at_the_grace(d, ctx, monkeypatch):
+def test_the_same_idle_wait_with_no_slice_working_fails_at_the_grace(
+    d, ctx, monkeypatch
+):
     monkeypatch.setattr(d, "IDLE_GRACE_SECONDS", 0.2)
     monkeypatch.setattr(d, "agent_status", lambda name: "idle")
     monkeypatch.setattr(d, "slices_working", lambda ctx, spec: False)
     monkeypatch.setattr(d, "open_pr", lambda ctx, branch: None)
-    monkeypatch.setattr(d, "run_group", lambda *a, **k: (0, ""))  # the one resume prompt
+    monkeypatch.setattr(
+        d, "run_group", lambda *a, **k: (0, "")
+    )  # the one resume prompt
     monkeypatch.setattr(d, "say", lambda text: None)
     with pytest.raises(d.DrainError) as caught:
         d.wait_for_worker(ctx, "spec-1", "repo-spec-1", [1], spec=1)
@@ -2046,11 +2479,27 @@ class ResumeRig:
         monkeypatch.setattr(d, "slices_working", lambda ctx, spec: False)
         monkeypatch.setattr(d, "live_job", lambda ws: None)
         monkeypatch.setattr(d, "say", self.said.append)
-        monkeypatch.setattr(d, "run_group", lambda cmd, cwd, timeout, preexec=None: (self.prompts.append(cmd), (0, ""))[1])
-        monkeypatch.setattr(d, "open_pr", lambda ctx, branch: {"number": 1} if pr_at is not None and self.clock.tick >= pr_at else None)
+        monkeypatch.setattr(
+            d,
+            "run_group",
+            lambda cmd, cwd, timeout, preexec=None: (self.prompts.append(cmd), (0, ""))[
+                1
+            ],
+        )
+        monkeypatch.setattr(
+            d,
+            "open_pr",
+            lambda ctx, branch: (
+                {"number": 1}
+                if pr_at is not None and self.clock.tick >= pr_at
+                else None
+            ),
+        )
 
 
-def test_an_idle_spec_run_with_no_pr_gets_one_resume_prompt_and_a_progress_line(d, ctx, monkeypatch):
+def test_an_idle_spec_run_with_no_pr_gets_one_resume_prompt_and_a_progress_line(
+    d, ctx, monkeypatch
+):
     rig = ResumeRig(d, ctx, monkeypatch, pr_at=5)
     assert d.wait_for_worker(ctx, "spec-1", "repo-spec-1", [1], spec=1) == "pr"
     assert len(rig.prompts) == 1
@@ -2059,13 +2508,17 @@ def test_an_idle_spec_run_with_no_pr_gets_one_resume_prompt_and_a_progress_line(
     assert [t for t in rig.said if t.startswith("resumed: repo-spec-1")], rig.said
 
 
-def test_a_spec_run_idle_again_after_the_resume_is_handed_over_naming_the_resume(d, ctx, monkeypatch):
+def test_a_spec_run_idle_again_after_the_resume_is_handed_over_naming_the_resume(
+    d, ctx, monkeypatch
+):
     rig = ResumeRig(d, ctx, monkeypatch)
     with pytest.raises(d.DrainError) as caught:
         d.wait_for_worker(ctx, "spec-1", "repo-spec-1", [1], spec=1)
     assert len(rig.prompts) == 1, "exactly one resume, however long it stays idle"
     assert "drain's one resume prompt did not help" in str(caught.value)
-    assert rig.clock.tick >= 6, "the grace restarted after the resume: two full graces, not one"
+    assert rig.clock.tick >= 6, (
+        "the grace restarted after the resume: two full graces, not one"
+    )
 
 
 def test_a_non_spec_worker_is_never_resumed(d, ctx, monkeypatch):
@@ -2097,8 +2550,13 @@ def test_work_hands_a_spec_over_after_the_resume_without_a_second_try(d, monkeyp
 
     def wait(ctx, branch, agent, tickets, spec=None, resumed=None):
         calls.append(spec)
-        raise d.IdleAfterResume("the worker repo-spec-1 is idle with no PR, and drain's one resume prompt did not help")
-    ctx = type("Ctx", (), {"repo": "o/r", "root": "/x", "log_dir": "/l", "tracker": None})()
+        raise d.IdleAfterResume(
+            "the worker repo-spec-1 is idle with no PR, and drain's one resume prompt did not help"
+        )
+
+    ctx = type(
+        "Ctx", (), {"repo": "o/r", "root": "/x", "log_dir": "/l", "tracker": None}
+    )()
     monkeypatch.setattr(d, "wait_for_worker", wait)
     monkeypatch.setattr(d, "dispatch", lambda ctx, bundle, kind: None)
     monkeypatch.setattr(d, "announce", lambda *a: None)
@@ -2110,9 +2568,18 @@ def test_work_hands_a_spec_over_after_the_resume_without_a_second_try(d, monkeyp
     assert calls == [1], "one wait, no nudge: the resume was the second try"
 
 
-def test_a_failed_resume_prompt_is_the_one_resume_across_a_bundles_waits(d, ctx, monkeypatch):
+def test_a_failed_resume_prompt_is_the_one_resume_across_a_bundles_waits(
+    d, ctx, monkeypatch
+):
     rig = ResumeRig(d, ctx, monkeypatch)
-    monkeypatch.setattr(d, "run_group", lambda cmd, cwd, timeout, preexec=None: (rig.prompts.append(cmd), (1, "no start"))[1])
+    monkeypatch.setattr(
+        d,
+        "run_group",
+        lambda cmd, cwd, timeout, preexec=None: (
+            rig.prompts.append(cmd),
+            (1, "no start"),
+        )[1],
+    )
     shared = set()
     for _ in range(2):  # work()'s two attempts: the second wait must not resume again
         with pytest.raises(d.DrainError):
@@ -2130,38 +2597,74 @@ def test_resume_of_a_gone_worker_is_a_worker_gone_not_a_prompt(d, ctx, monkeypat
 
 def _barren_ctx(issues, broken=None):
     import tracker
-    return type("Ctx", (), {"repo": "o/r", "tracker": tracker.MemoryTracker(issues, broken=broken)})()
+
+    return type(
+        "Ctx",
+        (),
+        {"repo": "o/r", "tracker": tracker.MemoryTracker(issues, broken=broken)},
+    )()
 
 
-def test_a_barren_spec_names_each_blocked_slice_with_its_blockers_and_its_own_wording(d):
-    issues = [mem_issue(1, ["spec"]), mem_issue(2, [], parent=1, blockers=[7]), mem_issue(3, [], parent=1)]
+def test_a_barren_spec_names_each_blocked_slice_with_its_blockers_and_its_own_wording(
+    d,
+):
+    issues = [
+        mem_issue(1, ["spec"]),
+        mem_issue(2, [], parent=1, blockers=[7]),
+        mem_issue(3, [], parent=1),
+    ]
     ctx = _barren_ctx(issues)
     by_number = {i["number"]: i for i in issues}
-    buckets = {"slice": [], "blocked": [{"number": 2, "blockers": [], "why": "native dependencies"}],
-               "unresolved": [{"number": 3, "blockers": [], "why": "no Blocked by"}]}
+    buckets = {
+        "slice": [],
+        "blocked": [{"number": 2, "blockers": [], "why": "native dependencies"}],
+        "unresolved": [{"number": 3, "blockers": [], "why": "no Blocked by"}],
+    }
     why = d.barren_specs(ctx, by_number, buckets, {1})
-    assert why == {1: "spec with no dispatchable slice: #2 blocked by #7; #3 blocker state unresolved: no Blocked by"}
+    assert why == {
+        1: "spec with no dispatchable slice: #2 blocked by #7; #3 blocker state unresolved: no Blocked by"
+    }
 
 
-def test_a_barren_spec_whose_slice_parents_cannot_be_read_does_not_claim_it_has_no_slice(d):
+def test_a_barren_spec_whose_slice_parents_cannot_be_read_does_not_claim_it_has_no_slice(
+    d,
+):
     issues = [mem_issue(1, ["spec"]), mem_issue(2, [], parent=1)]
     ctx = _barren_ctx(issues, broken={"parent_link:2": "boom"})
-    buckets = {"slice": [], "blocked": [{"number": 2, "blockers": [3], "why": ""}], "unresolved": []}
+    buckets = {
+        "slice": [],
+        "blocked": [{"number": 2, "blockers": [3], "why": ""}],
+        "unresolved": [],
+    }
     why = d.barren_specs(ctx, {i["number"]: i for i in issues}, buckets, {1})
-    assert "could not be read" in why[1] and "#2" in why[1] and "has no ready slice" not in why[1]
+    assert (
+        "could not be read" in why[1]
+        and "#2" in why[1]
+        and "has no ready slice" not in why[1]
+    )
 
 
 def test_anchor_naming_a_barren_spec_is_refused_with_the_pass_over_reason(sb):
-    sb.write_state({1: SPEC, 2: {"parent": 1, "body": "## Blocked by\n\n- #9\n"}, 9: {"labels": []}})
+    sb.write_state(
+        {
+            1: SPEC,
+            2: {"parent": 1, "body": "## Blocked by\n\n- #9\n"},
+            9: {"labels": []},
+        }
+    )
     r = sb.drain("--anchor", "1", "--once")
-    assert "--anchor #1 is passed over: spec with no dispatchable slice" in (r.stdout + r.stderr)
+    assert "--anchor #1 is passed over: spec with no dispatchable slice" in (
+        r.stdout + r.stderr
+    )
     assert sb.dispatch_runs() == []
 
 
 def test_run_group_kills_what_a_command_started(d, tmp_path):
     pidfile = str(tmp_path / "pid")
     with pytest.raises(d.DrainError):
-        d.run_group(["sh", "-c", f"sleep 30 & echo $! > {pidfile}; sleep 30"], str(tmp_path), 1)
+        d.run_group(
+            ["sh", "-c", f"sleep 30 & echo $! > {pidfile}; sleep 30"], str(tmp_path), 1
+        )
     pid = int(read(pidfile))
     for _ in range(30):
         try:
@@ -2182,7 +2685,9 @@ def pr_comments(sb):
 def test_a_green_seam_leaves_its_listing_on_the_pr_and_the_merge_lands(sb):
     sb.write_state({1: {}})
     gate_repo(sb, ["alpha/a.test.sh"])
-    r = sb.drain("--once")  # main has not moved past the PR: a repo that declares a narrowed line still gets its run
+    r = sb.drain(
+        "--once"
+    )  # main has not moved past the PR: a repo that declares a narrowed line still gets its run
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
     assert pr_comments(sb) == [LISTED]
 
@@ -2226,7 +2731,7 @@ def test_a_comment_that_cannot_be_posted_does_not_stop_a_green_merge(sb):
 
 def test_a_seam_command_with_a_trailing_semicolon_and_a_comment_runs_as_declared(sb):
     sb.write_state({1: {}})
-    sb.set_seam("echo ran >> \"$SEAM_LOG\"; # the repo's own seam")
+    sb.set_seam('echo ran >> "$SEAM_LOG"; # the repo\'s own seam')
     sb.drain("--once")
     assert [m[0] for m in sb.state()["merged"]] == [[1]]
     assert sb.seam_runs() == ["ran"]
@@ -2236,29 +2741,54 @@ def test_a_relative_log_dir_still_gives_the_seam_its_selector_listing(sb):
     # The seam runs in a scratch tree, so a selector path left relative to drain's cwd would miss.
     sb.write_state({1: {}})
     gate_repo(sb, ["alpha/a.test.sh"])
-    r = subprocess.run([sys.executable, DRAIN, "--repo", sb.repo, "--once"], capture_output=True, text=True,
-                       cwd=sb.tmp, env=sb.drain_env({"DRAIN_LOG_DIR": "rel-logs"}))
+    r = subprocess.run(
+        [sys.executable, DRAIN, "--repo", sb.repo, "--once"],
+        capture_output=True,
+        text=True,
+        cwd=sb.tmp,
+        env=sb.drain_env({"DRAIN_LOG_DIR": "rel-logs"}),
+    )
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
     assert pr_comments(sb) == [LISTED]
 
 
 # --- The in-memory tracker -------------------------------------------------
 
+
 def mem_issue(n, labels, body="", parent=None, **extra):
-    return {"number": n, "title": f"t{n}", "state": "open", "body": body, "assignees": [], "comments": [],
-            "labels": [{"name": x} for x in labels], **({"parent": parent} if parent else {}), **extra}
+    return {
+        "number": n,
+        "title": f"t{n}",
+        "state": "open",
+        "body": body,
+        "assignees": [],
+        "comments": [],
+        "labels": [{"name": x} for x in labels],
+        **({"parent": parent} if parent else {}),
+        **extra,
+    }
 
 
-def test_resumable_and_claimed_slices_each_read_the_claimed_queue_once(d, ctx, monkeypatch):
+def test_resumable_and_claimed_slices_each_read_the_claimed_queue_once(
+    d, ctx, monkeypatch
+):
     """`resumable` and `claimed_slices` share `claimed_issues`, one tracker read per call. They
     run at different moments of a pass (the pick, then every look at a spec run whose slices are
     claimed after dispatch), so each must read live: one read shared across them would be stale."""
     import tracker
-    mem = tracker.MemoryTracker([mem_issue(1, ["spec", "in-progress"]), mem_issue(2, ["in-progress"], parent=1),
-                                 mem_issue(3, ["in-progress", "ready-for-human"], parent=1),
-                                 mem_issue(4, ["in-progress"], pull_request={"url": "u"})])
+
+    mem = tracker.MemoryTracker(
+        [
+            mem_issue(1, ["spec", "in-progress"]),
+            mem_issue(2, ["in-progress"], parent=1),
+            mem_issue(3, ["in-progress", "ready-for-human"], parent=1),
+            mem_issue(4, ["in-progress"], pull_request={"url": "u"}),
+        ]
+    )
     reads = []
-    monkeypatch.setattr(mem, "claimed", lambda real=mem.claimed: reads.append(1) or real())
+    monkeypatch.setattr(
+        mem, "claimed", lambda real=mem.claimed: reads.append(1) or real()
+    )
     ctx.tracker = mem
     assert d.claimed_slices(ctx, 1) == [2]
     assert len(reads) == 1
@@ -2269,45 +2799,82 @@ def test_resumable_and_claimed_slices_each_read_the_claimed_queue_once(d, ctx, m
 
 def test_read_queue_runs_on_the_in_memory_tracker_and_lists_it_once(d, ctx):
     import tracker
-    mem = tracker.MemoryTracker([mem_issue(5, ["ready-for-agent"], body="## Blocked by\n\nNone\n"),
-                                 mem_issue(6, ["ready-for-agent", "ready-for-human"], body="## Blocked by\n\nNone\n"),
-                                 mem_issue(7, ["ready-for-agent", "in-progress"])])
+
+    mem = tracker.MemoryTracker(
+        [
+            mem_issue(5, ["ready-for-agent"], body="## Blocked by\n\nNone\n"),
+            mem_issue(
+                6,
+                ["ready-for-agent", "ready-for-human"],
+                body="## Blocked by\n\nNone\n",
+            ),
+            mem_issue(7, ["ready-for-agent", "in-progress"]),
+        ]
+    )
     listed = []
     real = mem.issues
-    ctx.tracker = type("Spy", (), {"__getattr__": lambda self, name: getattr(mem, name),
-                                   "issues": lambda self, label: listed.append(label) or real(label)})()
+    ctx.tracker = type(
+        "Spy",
+        (),
+        {
+            "__getattr__": lambda self, name: getattr(mem, name),
+            "issues": lambda self, label: listed.append(label) or real(label),
+        },
+    )()
     queue, waiting, stranded, passed = d.read_queue(ctx)
     assert queue == [(5, "t5", d.TICKET)] and waiting == [] and stranded == []
-    assert dict(passed)[6] == "ready-for-human" and dict(passed)[7].startswith("claimed")
-    assert listed == ["ready-for-agent"], "the frontier classifies drain's own listing, not a second read"
+    assert dict(passed)[6] == "ready-for-human" and dict(passed)[7].startswith(
+        "claimed"
+    )
+    assert listed == ["ready-for-agent"], (
+        "the frontier classifies drain's own listing, not a second read"
+    )
     assert "issues" not in vars(mem), "the tracker itself is never patched"
 
 
 def test_a_tracker_that_cannot_answer_is_a_drain_error(d, ctx):
     import tracker
+
     ctx.tracker = tracker.MemoryTracker(broken={"claimed": "gh down"})
     with pytest.raises(d.DrainError, match="gh down"):
         d.claimed_issues(ctx)
 
 
-def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(sb, d, monkeypatch):
+def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(
+    sb, d, monkeypatch
+):
     """#1785's named seam: `drain --once` (the loop `main` runs, given its `Ctx`) on the in-memory
     tracker. Git, herdr, merge-cleanup and the seam are the sandbox's real repo and stubs; every
     tracker question goes to `MemoryTracker`, and a `gh` that is run at all fails the test."""
     import tracker
+
     for key, value in sb.drain_env().items():
         monkeypatch.setenv(key, value)
     gh_log = os.path.join(sb.tmp, "gh-called.log")
-    write(os.path.join(sb.bin, "gh"), f'#!/bin/sh\necho "$@" >> {gh_log}\nexit 1\n', 0o755)
+    write(
+        os.path.join(sb.bin, "gh"), f'#!/bin/sh\necho "$@" >> {gh_log}\nexit 1\n', 0o755
+    )
     monkeypatch.setattr(d, "IDLE_GRACE_SECONDS", 0.3)
     branch = "implement-1"
-    view = {"number": 101, "url": "https://example.test/pull/101", "isDraft": False, "state": "OPEN",
-            "mergeStateStatus": "CLEAN", "statusCheckRollup": [], "closingIssuesReferences": [{"number": 1}]}
-    mem = tracker.MemoryTracker([mem_issue(1, ["ready-for-agent"], body="## Blocked by\n\nNone\n")],
-                                prs=[{"number": 101, "url": view["url"], "head": branch}],
-                                pr_views={branch: view, 101: view}, repo="me/repo")
+    view = {
+        "number": 101,
+        "url": "https://example.test/pull/101",
+        "isDraft": False,
+        "state": "OPEN",
+        "mergeStateStatus": "CLEAN",
+        "statusCheckRollup": [],
+        "closingIssuesReferences": [{"number": 1}],
+    }
+    mem = tracker.MemoryTracker(
+        [mem_issue(1, ["ready-for-agent"], body="## Blocked by\n\nNone\n")],
+        prs=[{"number": 101, "url": view["url"], "head": branch}],
+        pr_views={branch: view, 101: view},
+        repo="me/repo",
+    )
 
-    def dispatch(ctx, bundle, kind):  # implement-dispatch and its worker: claim, build, push, PR
+    def dispatch(
+        ctx, bundle, kind
+    ):  # implement-dispatch and its worker: claim, build, push, PR
         assert (bundle, kind) == ([1], d.TICKET)
         mem.issue(1)["labels"] = [{"name": "in-progress"}]
         wt = d.workspace_path(ctx, 1, kind)
@@ -2318,18 +2885,34 @@ def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(sb, d, mo
         sb.git(wt, "push", "-q", "origin", f"HEAD:{branch}")
         head = sb.git(wt, "rev-parse", "HEAD")
         view.update(headRefOid=head, mergeCommit={"oid": "m" + head})
+
     monkeypatch.setattr(d, "dispatch", dispatch)
 
-    ctx = d.Ctx(sb.repo, "me/repo", "origin/main", os.path.join(sb.tmp, "logs"), d.BUNDLE_MAX, None, mem)
+    ctx = d.Ctx(
+        sb.repo,
+        "me/repo",
+        "origin/main",
+        os.path.join(sb.tmp, "logs"),
+        d.BUNDLE_MAX,
+        None,
+        mem,
+    )
     os.makedirs(ctx.log_dir)
     result = d.drain(ctx, 1, "--once")
 
     assert result.stop is None and result.ended == "--once reached", result
-    assert [(m["tickets"], m["via"], m["sha"]) for m in result.merged] == [([1], view["url"], "m" + view["headRefOid"])]
+    assert [(m["tickets"], m["via"], m["sha"]) for m in result.merged] == [
+        ([1], view["url"], "m" + view["headRefOid"])
+    ]
     assert mem.merges == [(101, view["headRefOid"])]
-    assert [body for n, body in mem.comments if n == 1] == ["drain anchor: implement-1", "drain bundle: 1 (of 0 candidates)"]
+    assert [body for n, body in mem.comments if n == 1] == [
+        "drain anchor: implement-1",
+        "drain bundle: 1 (of 0 candidates)",
+    ]
     assert result.passed == []  # #1 left the ready listing when it was claimed
-    assert os.path.exists(os.path.join(ctx.log_dir, f"{branch}-seam.log")), "the per-change command ran"
+    assert os.path.exists(os.path.join(ctx.log_dir, f"{branch}-seam.log")), (
+        "the per-change command ran"
+    )
     assert branch in read(sb.cleanup_log)
     assert not os.path.exists(gh_log), read(gh_log)
 
@@ -2337,7 +2920,10 @@ def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(sb, d, mo
 def test_noted_reads_back_comments_posted_to_the_in_memory_tracker(d, ctx):
     """`MemoryTracker.comment` lands on the issue, so `noted` round-trips without gh (#1879)."""
     import tracker
-    ctx.tracker = tracker.MemoryTracker([mem_issue(5, ["in-progress"]), mem_issue(6, [])])
+
+    ctx.tracker = tracker.MemoryTracker(
+        [mem_issue(5, ["in-progress"]), mem_issue(6, [])]
+    )
     ctx.tracker.comment(5, f"{d.ANCHOR_NOTE} implement-5")
     ctx.tracker.comment(5, f"{d.BUNDLE_NOTE} 5 6 (of 9 candidates)")
     assert d.noted(ctx, 5) == {6}
@@ -2345,6 +2931,7 @@ def test_noted_reads_back_comments_posted_to_the_in_memory_tracker(d, ctx):
 
 def test_resumable_finds_an_anchor_posted_to_the_in_memory_tracker(d, ctx):
     import tracker
+
     ctx.tracker = tracker.MemoryTracker([mem_issue(5, ["in-progress"])])
     assert d.resumable(ctx, set()) is None
     ctx.tracker.comment(5, f"{d.ANCHOR_NOTE} implement-5")
@@ -2353,11 +2940,23 @@ def test_resumable_finds_an_anchor_posted_to_the_in_memory_tracker(d, ctx):
 
 def test_relabel_and_closing_commit_run_on_the_in_memory_tracker(d, ctx):
     import tracker
-    ctx.tracker = tracker.MemoryTracker([
-        mem_issue(5, ["in-progress"], assignees=[{"login": "me"}],
-                  events=[{"event": "closed", "commit_id": "abc"}]), mem_issue(6, [], events=[])])
+
+    ctx.tracker = tracker.MemoryTracker(
+        [
+            mem_issue(
+                5,
+                ["in-progress"],
+                assignees=[{"login": "me"}],
+                events=[{"event": "closed", "commit_id": "abc"}],
+            ),
+            mem_issue(6, [], events=[]),
+        ]
+    )
     d.relabel(ctx, 5, "ready-for-agent")
-    assert tracker.labels(ctx.tracker.issue(5)) == {"ready-for-agent"} and ctx.tracker.issue(5)["assignees"] == []
+    assert (
+        tracker.labels(ctx.tracker.issue(5)) == {"ready-for-agent"}
+        and ctx.tracker.issue(5)["assignees"] == []
+    )
     assert d.closing_commit(ctx, 5) == "abc"
     with pytest.raises(d.DrainError, match="no closed event"):
         d.closing_commit(ctx, 6)
@@ -2366,6 +2965,7 @@ def test_relabel_and_closing_commit_run_on_the_in_memory_tracker(d, ctx):
 def test_stop_worker_swallows_a_pane_close_that_fails(d, monkeypatch):
     """A pane already gone makes `herdr pane close` exit non-zero: `stop_worker` is best effort."""
     import shellcmd
+
     monkeypatch.setattr(d, "agent_info", lambda name: {"pane_id": "p9"})
     seen = []
 
@@ -2393,28 +2993,43 @@ def mover(sb):
 
 
 def move_main(path):
-    for args in (["commit", "-q", "--allow-empty", "-m", "moved"], ["push", "-q", "origin", "HEAD:main"]):
+    for args in (
+        ["commit", "-q", "--allow-empty", "-m", "moved"],
+        ["push", "-q", "origin", "HEAD:main"],
+    ):
         subprocess.run(["git", "-C", path, *args], check=True, capture_output=True)
 
 
-def test_a_head_the_worker_ran_on_with_main_in_it_skips_the_rerun_and_says_so_on_the_pr(sb):
+def test_a_head_the_worker_ran_on_with_main_in_it_skips_the_rerun_and_says_so_on_the_pr(
+    sb,
+):
     sb.write_state({1: {}})
     sb.set_seam('echo run >> "$SEAM_LOG"')
     r = sb.drain("--once", env={"SEAM_AT": AT_HEAD})
     st = sb.state()
     assert [m[0] for m in st["merged"]] == [[1]], r.stdout
     assert sb.seam_runs() == []
-    head, main = st["prs"]["implement-1"]["head"], sb.git(sb.repo, "rev-parse", "origin/main")
-    assert pr_comments(sb) == [f"{SKIPPED}: origin/main {main} is in the head {head}, "
-                               f"worker's run at {head}"]
+    head, main = (
+        st["prs"]["implement-1"]["head"],
+        sb.git(sb.repo, "rev-parse", "origin/main"),
+    )
+    assert pr_comments(sb) == [
+        f"{SKIPPED}: origin/main {main} is in the head {head}, worker's run at {head}"
+    ]
 
 
-@pytest.mark.parametrize("env", [
-    {"SEAM_AT": "Seam run at: " + "0" * 40},  # the worker's run was on another sha
-    {"SEAM_AT": AT_HEAD + "\nSeam run at: " + "0" * 40},  # two lines that disagree
-    {"SEAM_AT": AT_HEAD, "PR_AGENTS": '## End-to-end seam\n\n- **Seam**: `echo pr >> "$SEAM_LOG"`\n'},
-    {},  # a body with no line
-])
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"SEAM_AT": "Seam run at: " + "0" * 40},  # the worker's run was on another sha
+        {"SEAM_AT": AT_HEAD + "\nSeam run at: " + "0" * 40},  # two lines that disagree
+        {
+            "SEAM_AT": AT_HEAD,
+            "PR_AGENTS": '## End-to-end seam\n\n- **Seam**: `echo pr >> "$SEAM_LOG"`\n',
+        },
+        {},  # a body with no line
+    ],
+)
 def test_anything_short_of_all_three_checks_reruns(sb, env):
     sb.write_state({1: {}})
     sb.set_seam('echo run >> "$SEAM_LOG"')
@@ -2424,7 +3039,9 @@ def test_anything_short_of_all_three_checks_reruns(sb, env):
     assert not [b for b in pr_comments(sb) if b.startswith(SKIPPED)]
 
 
-def test_a_main_moved_since_drains_last_look_reruns_though_the_seam_section_is_the_same(sb):
+def test_a_main_moved_since_drains_last_look_reruns_though_the_seam_section_is_the_same(
+    sb,
+):
     # Another clone moves main, touching no AGENTS.md: only the ancestor
     # check, read after drain's own fetch, sees it.
     other = mover(sb)
@@ -2440,7 +3057,10 @@ def test_a_main_moved_since_drains_last_look_reruns_though_the_seam_section_is_t
 
 def test_a_seam_section_that_declares_no_command_merges_nothing_even_with_the_line(sb):
     sb.write_state({1: {}})
-    write(os.path.join(sb.repo, "AGENTS.md"), "## End-to-end seam\n\n- **Blind to**: the live editor\n")
+    write(
+        os.path.join(sb.repo, "AGENTS.md"),
+        "## End-to-end seam\n\n- **Blind to**: the live editor\n",
+    )
     sb.git(sb.repo, "commit", "-qam", "no command")
     sb.git(sb.repo, "push", "-q", "origin", "main")
     sb.drain("--once", env={"SEAM_AT": AT_HEAD})
@@ -2455,15 +3075,19 @@ def test_main_moving_after_a_skip_is_checked_again_before_the_merge(sb):
     sb.git(other, "pull", "-q", "origin", "main")
     r = sb.drain("--once", env={"SEAM_AT": AT_HEAD, "MOVE_ON_COMMENT": other})
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
-    assert sb.seam_runs() == ["run"]  # main moved off the head: the second check runs it
+    assert sb.seam_runs() == [
+        "run"
+    ]  # main moved off the head: the second check runs it
 
 
 def test_main_moving_during_a_rerun_is_checked_again_before_the_merge(sb):
     other = mover(sb)
     sb.write_state({1: {}})
     flag = os.path.join(sb.tmp, "moved-once")
-    sb.set_seam(f'echo run >> "$SEAM_LOG"; test -e {flag} || {{ touch {flag}; '
-                f'git -C {other} commit -q --allow-empty -m moved && git -C {other} push -q origin HEAD:main; }}')
+    sb.set_seam(
+        f'echo run >> "$SEAM_LOG"; test -e {flag} || {{ touch {flag}; '
+        f"git -C {other} commit -q --allow-empty -m moved && git -C {other} push -q origin HEAD:main; }}"
+    )
     sb.git(other, "pull", "-q", "origin", "main")
     r = sb.drain("--once")
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
@@ -2478,14 +3102,21 @@ def test_a_skip_comment_that_cannot_be_posted_reruns_rather_than_merge_unrecorde
     assert sb.seam_runs() == ["run"]
 
 
-@pytest.mark.parametrize("asked, runs", [(None, "4"), ("32", "4"), ("2", "2"), ("x", "4")])
+@pytest.mark.parametrize(
+    "asked, runs", [(None, "4"), ("32", "4"), ("2", "2"), ("x", "4")]
+)
 def test_a_rerun_gets_tests_jobs_capped_and_never_raised(sb, asked, runs):
     sb.write_state({1: {}})
     sb.set_seam('echo "jobs=$TESTS_JOBS" >> "$SEAM_LOG"')
     env = {k: v for k, v in sb.drain_env().items() if k != "TESTS_JOBS"}
     if asked:
         env["TESTS_JOBS"] = asked
-    subprocess.run([sys.executable, DRAIN, "--repo", sb.repo, "--once"], capture_output=True, text=True, env=env)
+    subprocess.run(
+        [sys.executable, DRAIN, "--repo", sb.repo, "--once"],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
     assert sb.seam_runs() == [f"jobs={runs}"]
 
 
@@ -2496,16 +3127,25 @@ def test_drains_cap_is_the_one_tests_all_sh_gives_a_linked_worktree():
 
 
 def test_an_unresolved_ticket_is_named_before_the_first_bundle_starts(sb):
-    sb.write_state({1: {"body": "## Blocked by\n\nthe database work, probably\n"}, 2: {},
-                    3: {"labels": ["ready-for-agent", "in-progress"]}})
+    sb.write_state(
+        {
+            1: {"body": "## Blocked by\n\nthe database work, probably\n"},
+            2: {},
+            3: {"labels": ["ready-for-agent", "in-progress"]},
+        }
+    )
     r = sb.drain()
     assert r.returncode == 0, r.stderr
     lines = r.stdout.splitlines()
     pre = [x for x in lines if x.startswith("unresolved at start:")]
-    reason = next(x for x in lines if x.startswith("passed over: #1 ")).split("passed over: #1 ", 1)[1]
+    reason = next(x for x in lines if x.startswith("passed over: #1 ")).split(
+        "passed over: #1 ", 1
+    )[1]
     assert pre == [f"unresolved at start: #1 ticket 1  {reason}"], r.stdout
     assert reason.startswith("blocker state unresolved:")
-    assert lines.index(pre[0]) < next(i for i, x in enumerate(lines) if x.startswith("bundle started:"))
+    assert lines.index(pre[0]) < next(
+        i for i, x in enumerate(lines) if x.startswith("bundle started:")
+    )
     assert len(sb.dispatch_runs()) == 1
 
 
@@ -2518,17 +3158,42 @@ def test_a_run_with_no_unresolved_ticket_prints_no_preflight_line(sb):
 
 
 def test_the_preflight_is_said_before_a_resumed_bundle(sb):
-    sb.write_state({1: {"labels": ["in-progress"]}, 2: {"body": "## Blocked by\n\nthe database work, probably\n"}, 3: {}},
-                   comments=[["1", "drain anchor: implement-1"]])
-    sb.git(sb.repo, "worktree", "add", "-q", "--no-track", "-b", "implement-1", sb.worktree(1), "origin/main")
+    sb.write_state(
+        {
+            1: {"labels": ["in-progress"]},
+            2: {"body": "## Blocked by\n\nthe database work, probably\n"},
+            3: {},
+        },
+        comments=[["1", "drain anchor: implement-1"]],
+    )
+    sb.git(
+        sb.repo,
+        "worktree",
+        "add",
+        "-q",
+        "--no-track",
+        "-b",
+        "implement-1",
+        sb.worktree(1),
+        "origin/main",
+    )
     r = sb.drain("--once", env={"HERDR_GONE": "1"})
     lines = r.stdout.splitlines()
-    pre = next(i for i, x in enumerate(lines) if x.startswith("unresolved at start: #2"))
+    pre = next(
+        i for i, x in enumerate(lines) if x.startswith("unresolved at start: #2")
+    )
     assert pre < next(i for i, x in enumerate(lines) if x.startswith("bundle started:"))
 
 
 def test_the_preflight_is_said_when_anchor_is_refused(sb):
-    sb.write_state({1: SPEC, 2: {"parent": 1, "body": "## Blocked by\n\n- #9\n"}, 3: {"body": "## Blocked by\n\nthe database work, probably\n"}, 9: {"labels": []}})
+    sb.write_state(
+        {
+            1: SPEC,
+            2: {"parent": 1, "body": "## Blocked by\n\n- #9\n"},
+            3: {"body": "## Blocked by\n\nthe database work, probably\n"},
+            9: {"labels": []},
+        }
+    )
     r = sb.drain("--anchor", "1")
     assert "--anchor #1 is passed over" in (r.stdout + r.stderr)
     assert "unresolved at start: #3 ticket 3" in r.stdout
@@ -2546,8 +3211,10 @@ def set_deploy(sb, deploy_line, owed_line=""):
     sb.git(sb.repo, "push", "-q", "origin", "main")
 
 
-DEPLOY = ('- **Deploy**: `echo "$PWD {before} $(git rev-parse HEAD)" >> "$DEPLOY_LOG"; echo "building"; '
-          'echo "owed: look at the rig"; echo "Still owed, by eye: the badge"`')
+DEPLOY = (
+    '- **Deploy**: `echo "$PWD {before} $(git rev-parse HEAD)" >> "$DEPLOY_LOG"; echo "building"; '
+    'echo "owed: look at the rig"; echo "Still owed, by eye: the badge"`'
+)
 
 
 def merging_main(sb):
@@ -2557,36 +3224,55 @@ def merging_main(sb):
     return {"MOVE_MAIN_ON_MERGE": other}
 
 
-def test_a_declared_deploy_runs_once_per_merge_from_the_primary_checkout_with_before_filled_in(sb):
+def test_a_declared_deploy_runs_once_per_merge_from_the_primary_checkout_with_before_filled_in(
+    sb,
+):
     sb.write_state({1: {}, 2: {}})
     set_deploy(sb, DEPLOY)
     start = sb.git(sb.repo, "rev-parse", "origin/main")
     log = os.path.join(sb.tmp, "deploy.log")
     r = sb.drain("--max", "2", env={"DEPLOY_LOG": log, **merging_main(sb)})
     assert [m[0] for m in sb.state()["merged"]] == [[1], [2]], r.stdout
-    (path1, before1, head1), (path2, before2, head2) = (x.split() for x in read(log).splitlines())
+    (path1, before1, head1), (path2, before2, head2) = (
+        x.split() for x in read(log).splitlines()
+    )
     assert path1 == path2 == os.path.realpath(sb.repo)
     # each deploy gets main as it stood just before its own merge, and runs on the fast-forwarded checkout
-    assert before1 == start and head1 != before1 and before2 == head1 and head2 != before2
-    assert "deploy #1: `" in r.stdout and "-> exit 0" in r.stdout and "deploy output: building" in r.stdout
+    assert (
+        before1 == start and head1 != before1 and before2 == head1 and head2 != before2
+    )
+    assert (
+        "deploy #1: `" in r.stdout
+        and "-> exit 0" in r.stdout
+        and "deploy output: building" in r.stdout
+    )
 
 
-def test_a_failing_deploy_stops_the_run_with_a_stopped_line_and_no_next_bundle_starts(sb):
+def test_a_failing_deploy_stops_the_run_with_a_stopped_line_and_no_next_bundle_starts(
+    sb,
+):
     sb.write_state({1: {}, 2: {}})
     set_deploy(sb, "- **Deploy**: `echo deploying; exit 3`")
     r = sb.drain("--max", "2")
     assert [m[0] for m in sb.state()["merged"]] == [[1]]  # the merge stays merged
     assert [c["n"] for c in sb.dispatch_runs()] == ["1"]
-    assert "stopped: deploy exited 3 after merging https://example.test/pull/101 (#1)" in r.stdout
+    assert (
+        "stopped: deploy exited 3 after merging https://example.test/pull/101 (#1)"
+        in r.stdout
+    )
     assert "ended: stopped" in r.stdout and "deploy output: deploying" in r.stdout
 
 
-def test_a_deploy_past_the_wall_clock_stops_the_run_and_says_it_timed_out_not_that_it_never_ran(sb):
+def test_a_deploy_past_the_wall_clock_stops_the_run_and_says_it_timed_out_not_that_it_never_ran(
+    sb,
+):
     sb.write_state({1: {}, 2: {}})
     set_deploy(sb, "- **Deploy**: `sleep 30`")
     r = sb.drain("--max", "2", env={"DRAIN_DEPLOY_SECONDS": "1"})
     assert [c["n"] for c in sb.dispatch_runs()] == ["1"]
-    assert "no exit status  (timed out after 1 s" in r.stdout and "not run" not in r.stdout
+    assert (
+        "no exit status  (timed out after 1 s" in r.stdout and "not run" not in r.stdout
+    )
     assert "stopped: deploy timed out after 1 s" in r.stdout
 
 
@@ -2596,16 +3282,28 @@ def test_a_primary_checkout_off_the_default_branch_is_not_deployed_from(sb):
     sb.git(sb.repo, "checkout", "-q", "-b", "side")
     r = sb.drain("--max", "2", env={"DEPLOY_LOG": os.path.join(sb.tmp, "d.log")})
     assert not os.path.exists(os.path.join(sb.tmp, "d.log"))
-    assert "stopped: deploy the primary checkout is not on main, so it was not fast-forwarded" in r.stdout
+    assert (
+        "stopped: deploy the primary checkout is not on main, so it was not fast-forwarded"
+        in r.stdout
+    )
 
 
-def test_owed_lines_of_the_deploy_output_are_carried_under_their_ticket_by_declared_and_default_marker(sb):
+def test_owed_lines_of_the_deploy_output_are_carried_under_their_ticket_by_declared_and_default_marker(
+    sb,
+):
     sb.write_state({1: {}})
     set_deploy(sb, DEPLOY, "- **Owed marker**: `Still owed, by eye:`\n")
     r = sb.drain("--once", env={"DEPLOY_LOG": os.path.join(sb.tmp, "d.log")})
     lines = r.stdout.splitlines()
-    at = next(i for i, x in enumerate(lines) if x.startswith("  #1  https://example.test/pull/101"))
-    assert lines[at + 1:at + 3] == ["    deploy: owed: look at the rig", "    deploy: Still owed, by eye: the badge"]
+    at = next(
+        i
+        for i, x in enumerate(lines)
+        if x.startswith("  #1  https://example.test/pull/101")
+    )
+    assert lines[at + 1 : at + 3] == [
+        "    deploy: owed: look at the rig",
+        "    deploy: Still owed, by eye: the badge",
+    ]
 
 
 def test_a_repo_with_no_deploy_line_runs_no_deploy_and_prints_no_deploy_line(sb):
@@ -2621,4 +3319,7 @@ def test_a_deploy_line_that_names_no_command_stops_the_run_never_reads_as_no_dep
     set_deploy(sb, "- **Deploy**: **")
     r = sb.drain("--max", "2")
     assert [c["n"] for c in sb.dispatch_runs()] == ["1"]
-    assert "stopped: deploy the deploy declaration cannot be read: the `Deploy` line names no command" in r.stdout
+    assert (
+        "stopped: deploy the deploy declaration cannot be read: the `Deploy` line names no command"
+        in r.stdout
+    )

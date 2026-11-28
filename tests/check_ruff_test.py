@@ -31,7 +31,6 @@ GATE_FILES = (
 RUFF_TOML = '[lint]\nselect = ["F"]\n'
 
 
-
 def git(repo, *args):
     subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
 
@@ -55,10 +54,21 @@ def repo(tmp_path):
 
 
 def seam(repo, *args, env=None):
-    run_env = {**os.environ, "TESTS_RUN_DIR": "off", "TESTS_JOBS": "1", "CHECK_RUFF_PROJECT": str(ROOT)}
+    run_env = {
+        **os.environ,
+        "TESTS_RUN_DIR": "off",
+        "TESTS_JOBS": "1",
+        "CHECK_RUFF_PROJECT": str(ROOT),
+    }
     run_env.pop("TESTS_CHANGED_BASE", None)
     run_env.update(env or {})
-    r = subprocess.run(["bash", "tests/all.sh", *args], cwd=repo, env=run_env, capture_output=True, text=True)
+    r = subprocess.run(
+        ["bash", "tests/all.sh", *args],
+        cwd=repo,
+        env=run_env,
+        capture_output=True,
+        text=True,
+    )
     return r.returncode, r.stdout + r.stderr
 
 
@@ -82,8 +92,13 @@ def test_the_seam_fails_when_the_project_pins_no_ruff(repo, tmp_path):
     bare.mkdir()
     (bare / "pyproject.toml").write_text(
         '[project]\nname = "no-ruff"\nversion = "0"\nrequires-python = ">=3.12"\n'
-        "[tool.uv]\npackage = false\npython-preference = \"only-system\"\n")
-    subprocess.run(["uv", "lock", "--offline", "--project", str(bare)], check=True, capture_output=True)
+        '[tool.uv]\npackage = false\npython-preference = "only-system"\n'
+    )
+    subprocess.run(
+        ["uv", "lock", "--offline", "--project", str(bare)],
+        check=True,
+        capture_output=True,
+    )
     code, out = seam(repo, env={"CHECK_RUFF_PROJECT": str(bare)})
     assert code != 0, out
     assert "FAIL tests/ruff.test.sh" in out, out
@@ -93,8 +108,28 @@ def test_the_seam_fails_when_the_project_pins_no_ruff(repo, tmp_path):
 def test_the_seam_fails_when_uv_is_not_on_path(repo, tmp_path):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    for tool in ("bash", "git", "python3", "dirname", "mktemp", "rm", "cat", "awk", "cut", "grep", "sort", "head",
-                 "tr", "wc", "nproc", "date", "mv", "touch", "sleep", "env"):
+    for tool in (
+        "bash",
+        "git",
+        "python3",
+        "dirname",
+        "mktemp",
+        "rm",
+        "cat",
+        "awk",
+        "cut",
+        "grep",
+        "sort",
+        "head",
+        "tr",
+        "wc",
+        "nproc",
+        "date",
+        "mv",
+        "touch",
+        "sleep",
+        "env",
+    ):
         (bin_dir / tool).symlink_to(shutil.which(tool))
     code, out = seam(repo, env={"PATH": str(bin_dir)})
     assert code != 0, out
@@ -103,8 +138,12 @@ def test_the_seam_fails_when_uv_is_not_on_path(repo, tmp_path):
 
 
 def rev(repo):
-    return subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True,
-                          text=True).stdout.strip()
+    return subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
 
 
 @pytest.fixture
@@ -131,11 +170,16 @@ def test_a_narrowed_run_lints_the_changed_files_only(repo, old_violation):
     assert "old_name" not in out, out
 
 
-@pytest.mark.parametrize("path, text", [
-    ("ruff.toml", RUFF_TOML + "# reworded\n"),
-    ("uv.lock", "version = 2\n"),
-])
-def test_a_change_to_the_config_or_the_lockfile_lints_the_whole_repo(repo, old_violation, path, text):
+@pytest.mark.parametrize(
+    "path, text",
+    [
+        ("ruff.toml", RUFF_TOML + "# reworded\n"),
+        ("uv.lock", "version = 2\n"),
+    ],
+)
+def test_a_change_to_the_config_or_the_lockfile_lints_the_whole_repo(
+    repo, old_violation, path, text
+):
     (repo / path).write_text(text)
     commit(repo, f"change {path}")
     code, out = seam(repo, "--changed", old_violation)

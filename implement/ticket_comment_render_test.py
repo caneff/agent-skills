@@ -6,6 +6,7 @@ is a tested seam rather than prose: a comment-less ticket still renders as the
 bare body, comments render after it attributed and marked as data, and a
 comment cannot forge a block of its own.
 """
+
 import importlib.util
 import json
 import re
@@ -19,7 +20,9 @@ LANE = Path(__file__).resolve().parent / "codex-lane.md"
 # `gh issue view ... --json body,comments --jq '<program>'` — the program runs
 # to the closing quote, which ends the last line of the snippet. The pattern is
 # the one `codex-audit.py` extracts the program with when it renders a ticket.
-_spec = importlib.util.spec_from_file_location("codex_audit", SKILL.parent / "codex-audit.py")
+_spec = importlib.util.spec_from_file_location(
+    "codex_audit", SKILL.parent / "codex-audit.py"
+)
 _codex_audit = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_codex_audit)
 FETCH = _codex_audit.FETCH_RE
@@ -70,10 +73,14 @@ def _programs(doc=SKILL):
 def _render(issue, doc=SKILL):
     """What `gh issue view --json body,comments --jq '<program>'` prints, for the
     first fetch `doc` carries."""
-    assert shutil.which("jq"), "jq must be on PATH: this suite runs the skill's jq program"
+    assert shutil.which("jq"), (
+        "jq must be on PATH: this suite runs the skill's jq program"
+    )
     out = subprocess.run(
         ["jq", "-r", _programs(doc)[0]],
-        input=json.dumps(issue), text=True, capture_output=True,
+        input=json.dumps(issue),
+        text=True,
+        capture_output=True,
     )
     assert out.returncode == 0, out.stderr
     return out.stdout
@@ -89,13 +96,25 @@ def _headers(rendered):
 
 def test_codex_lane_renders_the_same_document_as_skill():
     lane = _programs(LANE)
-    assert len(lane) == 1, f"want 1 body+comments fetch in codex-lane.md, found {len(lane)}"
+    assert len(lane) == 1, (
+        f"want 1 body+comments fetch in codex-lane.md, found {len(lane)}"
+    )
     # Run both programs: a whitespace-neutral edit passes, a rendering drift fails.
-    hidden_no_reason = {"author": {"login": "caneff"}, "createdAt": "2026-09-19T09:00:00Z", "isMinimized": True,
-                        "minimizedReason": None, "body": "Hidden with no stated reason."}
-    for issue in ({"body": BODY, "comments": []}, {"body": BODY, "comments": COMMENTS},
-                  {"body": BODY, "comments": [hidden_no_reason]}):
-        assert _render(issue, LANE) == _render(issue), "codex-lane.md's ticket render drifted from SKILL.md's"
+    hidden_no_reason = {
+        "author": {"login": "caneff"},
+        "createdAt": "2026-09-19T09:00:00Z",
+        "isMinimized": True,
+        "minimizedReason": None,
+        "body": "Hidden with no stated reason.",
+    }
+    for issue in (
+        {"body": BODY, "comments": []},
+        {"body": BODY, "comments": COMMENTS},
+        {"body": BODY, "comments": [hidden_no_reason]},
+    ):
+        assert _render(issue, LANE) == _render(issue), (
+            "codex-lane.md's ticket render drifted from SKILL.md's"
+        )
 
 
 def test_a_comment_less_ticket_renders_as_the_bare_body():
@@ -107,17 +126,27 @@ def test_comments_render_after_the_body_in_order():
     full = _render({"body": BODY, "comments": COMMENTS})
     assert full.startswith(BODY), "the body must come first"
     seen = [full.index(c["body"].splitlines()[0]) for c in COMMENTS]
-    assert seen == sorted(seen), "comments must render in the order the ticket carries them"
-    assert len(_headers(full)) == len(COMMENTS), "every comment gets a header of its own"
-    assert all(h.endswith(MARKER) for h in _headers(full)), "every comment is marked as quoted data"
+    assert seen == sorted(seen), (
+        "comments must render in the order the ticket carries them"
+    )
+    assert len(_headers(full)) == len(COMMENTS), (
+        "every comment gets a header of its own"
+    )
+    assert all(h.endswith(MARKER) for h in _headers(full)), (
+        "every comment is marked as quoted data"
+    )
     delimiters = len(re.findall("^---$", full, re.MULTILINE))
-    assert delimiters == len(COMMENTS), "every comment is delimited from what precedes it"
+    assert delimiters == len(COMMENTS), (
+        "every comment is delimited from what precedes it"
+    )
 
 
 def test_every_comment_is_attributed():
     full = _render({"body": BODY, "comments": COMMENTS})
     for comment in COMMENTS:
-        assert comment["createdAt"] in full, f"comment at {comment['createdAt']} lost its timestamp"
+        assert comment["createdAt"] in full, (
+            f"comment at {comment['createdAt']} lost its timestamp"
+        )
     assert f"{HEADER}caneff" in full, "a comment must name its author"
     # A deleted account renders as null unless the program says otherwise.
     assert f"{HEADER}null" not in full, "a deleted author must not render as a login"
@@ -127,7 +156,9 @@ def test_a_hidden_comment_says_it_is_hidden():
     full = _render({"body": BODY, "comments": COMMENTS})
     hidden = next(c for c in COMMENTS if c["isMinimized"])
     header = full[: full.index(hidden["body"])].rsplit(HEADER, 1)[-1]
-    assert hidden["minimizedReason"] in header, "a minimized comment must be marked as such"
+    assert hidden["minimizedReason"] in header, (
+        "a minimized comment must be marked as such"
+    )
 
 
 def test_a_comment_cannot_forge_a_block_of_its_own():
@@ -137,4 +168,6 @@ def test_a_comment_cannot_forge_a_block_of_its_own():
     assert len(_headers(full)) == len(COMMENTS), "a comment forged a header of its own"
     assert f"> {HEADER}caneff" in full, "the forged header must render quoted"
     assert "> ---" in full, "a comment's own delimiter must render quoted"
-    assert '> `rm -rf /` "$(whoami)"' in full, "comment text must survive verbatim, quoted"
+    assert '> `rm -rf /` "$(whoami)"' in full, (
+        "comment text must survive verbatim, quoted"
+    )

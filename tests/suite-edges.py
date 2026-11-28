@@ -41,6 +41,7 @@ its reverse closure: its own directory and the directories of the files that
 (transitively) reach it. The rule over-matches by design: an extra edge only
 widens the run, a missing one is the miss this exists to close.
 """
+
 import ast
 import io
 import re
@@ -57,16 +58,36 @@ PATH_SEGMENT = r"(?:(?:^|[\s\"'(=,:])|\.\./|(?:root|ROOT|here|HERE|[})])/)%s(?:/
 BUILT_PATH = r"(?:(?:[\"']\.\.[\"']|pardir)\s*,\s*[\"']%s[\"']|/\s*[\"']%s[\"']|[\"']%s[\"']\s*/)"
 # Further quoted components of a built path: `/ "sub" / "f.py"`, `, "sub", "f.py"`.
 BUILT_MORE = re.compile(r"\s*[,/]\s*[\"']([^\"']*)[\"']")
-HINT = re.compile(r"sys\.path|pardir|\.\.|\bparent\b|__file__|include_str|importlib|\bsource\b|^\s*\.\s|ROOT|\broot\b")
+HINT = re.compile(
+    r"sys\.path|pardir|\.\.|\bparent\b|__file__|include_str|importlib|\bsource\b|^\s*\.\s|ROOT|\broot\b"
+)
 SCANNED = (".py", ".sh", ".rs", ".js", ".mjs", ".cjs", ".ts", ".tsx")
 # Types this finder knows: the scanned sources, prose and data. Anything else
 # (an image, a binary, a file with no extension) cannot be placed, so it runs
 # the full seam.
-KNOWN = (*SCANNED, ".md", ".toml", ".lock", ".json", ".jsonl", ".txt", ".yml", ".yaml", ".html", ".css", ".svg", ".csv")
+KNOWN = (
+    *SCANNED,
+    ".md",
+    ".toml",
+    ".lock",
+    ".json",
+    ".jsonl",
+    ".txt",
+    ".yml",
+    ".yaml",
+    ".html",
+    ".css",
+    ".svg",
+    ".csv",
+)
 SPAN = 3  # a hint line and the two after it (a call split over lines)
 RUNNER = ("tests/all.sh", "tests/suite-edges.py")
-CREATES = re.compile(r"\bmkdir|makedirs|mktemp")  # a line that makes the directory it names is building a fixture
-COMMIT_LINE = re.compile(r"\bcommit\b.*\s[\"']?-\w*m\b")  # a `git commit -m` line: its message is prose
+CREATES = re.compile(
+    r"\bmkdir|makedirs|mktemp"
+)  # a line that makes the directory it names is building a fixture
+COMMIT_LINE = re.compile(
+    r"\bcommit\b.*\s[\"']?-\w*m\b"
+)  # a `git commit -m` line: its message is prose
 WORD = re.compile(r"[\w.\-]+\.[A-Za-z]\w*")  # a file name as it is written in source
 TAIL = re.compile(r"[^\s\"'`),;:(<>|&]*")
 VARIABLE = re.compile(r"[$*{%?]")
@@ -77,11 +98,14 @@ class ScanError(Exception):
 
 
 def tracked():
-    out = subprocess.run(["git", "ls-files", "-z"], capture_output=True, check=True).stdout
+    out = subprocess.run(
+        ["git", "ls-files", "-z"], capture_output=True, check=True
+    ).stdout
     return [p for p in out.decode().split("\0") if p]
 
 
 # ---- source with comments, docstrings and commit messages removed ----------
+
 
 def _strip_line_comment(line, markers):
     """Cut a `#` or `//` comment that is not inside a quoted string."""
@@ -120,7 +144,11 @@ def _python_lines(text):
         pass  # a file that will not tokenise keeps its comments: more edges, never fewer
     try:
         for node in ast.walk(ast.parse(text)):
-            if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            if (
+                isinstance(node, ast.Expr)
+                and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, str)
+            ):
                 for n in range(node.lineno - 1, node.end_lineno):
                     lines[n] = ""
     except SyntaxError:
@@ -158,17 +186,23 @@ def source_lines(path, text):
 
 # ---- what a reaching line names ---------------------------------------------
 
+
 def reaches(span, top):
     name = re.escape(top)
-    return bool(re.search(PATH_SEGMENT % (name, name), span) or re.search(BUILT_PATH % (name, name, name), span))
+    return bool(
+        re.search(PATH_SEGMENT % (name, name), span)
+        or re.search(BUILT_PATH % (name, name, name), span)
+    )
 
 
 def tails(span, top):
     """What follows `top` at each place `span` reaches it: `sub/file.py` for
     `top/sub/file.py` or `"top" / "sub" / "file.py"`, `` for the bare directory."""
     name = re.escape(top)
-    found = [TAIL.match(span, m.end()).group(0) if span[m.end() - 1] == "/" else ""
-             for m in re.finditer(PATH_SEGMENT % (name, name), span)]
+    found = [
+        TAIL.match(span, m.end()).group(0) if span[m.end() - 1] == "/" else ""
+        for m in re.finditer(PATH_SEGMENT % (name, name), span)
+    ]
     for m in re.finditer(BUILT_PATH % (name, name, name), span):
         parts, pos = [], m.end()
         while True:
@@ -206,9 +240,17 @@ def imported_modules(text):
             names.update(a.name.split(".")[0] for a in n.names)
         elif isinstance(n, ast.ImportFrom) and n.level == 0 and n.module:
             names.add(n.module.split(".")[0])
-        elif isinstance(n, ast.Call) and n.args and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str):
+        elif (
+            isinstance(n, ast.Call)
+            and n.args
+            and isinstance(n.args[0], ast.Constant)
+            and isinstance(n.args[0].value, str)
+        ):
             f = n.func
-            if (f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", "")) in ("import_module", "__import__"):
+            if (f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", "")) in (
+                "import_module",
+                "__import__",
+            ):
                 names.add(n.args[0].value.split(".")[0])
     return names
 
@@ -261,20 +303,33 @@ def scan(files):
             if not HINT.search(line):
                 continue
             builds = CREATES.search(line)
-            span = "\n".join(lines[i:i + SPAN])
+            span = "\n".join(lines[i : i + SPAN])
             for top in tops - {home}:
-                if top not in span or not reaches(span, top):  # the substring test is the cheap half
+                if top not in span or not reaches(
+                    span, top
+                ):  # the substring test is the cheap half
                     continue
                 reach_dirs.setdefault(path, set()).add(top)
                 for tail in tails(span, top):
-                    if builds and not tail:  # `root / "tests").mkdir(...)` builds a fixture, it loads nothing
+                    if (
+                        builds and not tail
+                    ):  # `root / "tests").mkdir(...)` builds a fixture, it loads nothing
                         continue
                     targets = resolve(top, tail, by_top)
                     if imports and "sys.path" in span:
                         # A directory put on sys.path is reached through what the
                         # file imports from it, not through every file in it.
-                        mods = [f for f in targets if f.endswith(".py") and f.rsplit("/", 1)[1][:-3] in imports]
-                        mods += [f for f in targets if f.endswith("/__init__.py") and f.split("/")[-2] in imports]
+                        mods = [
+                            f
+                            for f in targets
+                            if f.endswith(".py") and f.rsplit("/", 1)[1][:-3] in imports
+                        ]
+                        mods += [
+                            f
+                            for f in targets
+                            if f.endswith("/__init__.py")
+                            and f.split("/")[-2] in imports
+                        ]
                         targets = mods or targets
                     for t in targets:
                         add(path, t, f"{path}:{i + 1}: {line.strip()[:100]}")
@@ -282,6 +337,7 @@ def scan(files):
 
 
 # ---- selection --------------------------------------------------------------
+
 
 def closure(changed, edges, reach_dirs, deleted):
     """The changed files plus every file that transitively reaches one. A
@@ -314,9 +370,19 @@ def select(paths, suite_dirs, files, edges, reach_dirs):
     for p in paths:
         top = p.split("/", 1)[0]
         if p in RUNNER:
-            return "full", [], [f"{p} itself changed (the runner and the edge finder pick every other selection)"]
+            return (
+                "full",
+                [],
+                [
+                    f"{p} itself changed (the runner and the edge finder pick every other selection)"
+                ],
+            )
         if "/" not in p:
-            return "full", [], [f"{p} is at the repo root, which no directory of suites owns"]
+            return (
+                "full",
+                [],
+                [f"{p} is at the repo root, which no directory of suites owns"],
+            )
         if not p.endswith(KNOWN):
             return "full", [], [f"{p} is a file type the selector does not know"]
         if top not in suite_dirs:
@@ -332,12 +398,16 @@ def select(paths, suite_dirs, files, edges, reach_dirs):
     if not paths:
         return "dirs", [], notes
     kept = closure(live, edges, reach_dirs, deleted)
-    dirs = sorted({f.split("/", 1)[0] for f in kept if "/" in f} & set(suite_dirs) | direct)
+    dirs = sorted(
+        {f.split("/", 1)[0] for f in kept if "/" in f} & set(suite_dirs) | direct
+    )
     if prose_only:
         return "prose", dirs, notes
     widened = sorted(set(dirs) - direct)
     if widened:
-        notes.append(f"cross-directory edges widen {' '.join(sorted(direct)) or 'nothing'} to: {' '.join(dirs)}")
+        notes.append(
+            f"cross-directory edges widen {' '.join(sorted(direct)) or 'nothing'} to: {' '.join(dirs)}"
+        )
     return "dirs", dirs, notes
 
 
@@ -358,9 +428,14 @@ def main(argv):
             suite_dirs = set(argv[2].split())
             files = tracked()
             edges, reach_dirs = scan(files)
-            verdict, dirs, notes = select(read_paths(sys.stdin.read()), suite_dirs, files, edges, reach_dirs)
+            verdict, dirs, notes = select(
+                read_paths(sys.stdin.read()), suite_dirs, files, edges, reach_dirs
+            )
             for note in notes:
-                print(("full suite: " if verdict == "full" else "") + note, file=sys.stderr)
+                print(
+                    ("full suite: " if verdict == "full" else "") + note,
+                    file=sys.stderr,
+                )
             print(f"{verdict}\t{' '.join(dirs)}")
             return 0
     except (ScanError, subprocess.CalledProcessError, OSError) as exc:

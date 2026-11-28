@@ -1,4 +1,5 @@
 """Tests for mechanism-audit's candidate pass and findings validation."""
+
 import json
 import os
 import sys
@@ -30,19 +31,24 @@ def test_a_heading_with_no_trigger_word_is_not_a_candidate():
 def test_a_repo_without_instruction_files_is_read_on_its_comments(tmp_path):
     (tmp_path / "a.py").write_text(
         'x = 1\n# falls back to the cache if absent\n"""Doc.\n\nRefuses a bad id.\n"""\ny = 2  # plain note\n',
-        encoding="utf-8")
+        encoding="utf-8",
+    )
     got = {(c["file"], c["line"]) for c in candidates(str(tmp_path))}
     assert got == {("a.py", 2), ("a.py", 5)}
 
 
 def test_a_trigger_word_in_plain_code_is_not_a_candidate(tmp_path):
-    (tmp_path / "a.py").write_text('otherwise = "every thing must go"\n', encoding="utf-8")
+    (tmp_path / "a.py").write_text(
+        'otherwise = "every thing must go"\n', encoding="utf-8"
+    )
     assert candidates(str(tmp_path)) == []
 
 
 def test_a_worktree_copy_of_the_repo_is_not_read_twice(tmp_path):
     (tmp_path / "worktrees" / "w").mkdir(parents=True)
-    (tmp_path / "worktrees" / "w" / "AGENTS.md").write_text("Never skip this.\n", encoding="utf-8")
+    (tmp_path / "worktrees" / "w" / "AGENTS.md").write_text(
+        "Never skip this.\n", encoding="utf-8"
+    )
     assert candidates(str(tmp_path)) == []
 
 
@@ -50,25 +56,36 @@ def test_the_seeded_findings_are_valid():
     assert validate(_rows()) == []
 
 
-@pytest.mark.parametrize("mutate, message", [
-    (lambda r: r["extra"].pop("searched"), "searched"),
-    (lambda r: r["extra"].update(searched=[]), "searched"),
-    (lambda r: r["extra"].update(searched=[{"where": "rg x", "result": "", "ok": True}] * 2), "result"),
-    (lambda r: r["extra"].update(searched=[{"result": "none", "ok": True}] * 2), "where"),
-    (lambda r: r.pop("extra"), "searched"),
-    (lambda r: r.update(category="vibes"), "category"),
-    (lambda r: r.update(line="3"), "line"),
-    (lambda r: r.update(line=True), "line"),
-    (lambda r: r.update(file="/abs/AGENTS.md"), "file"),
-    (lambda r: r.update(failure=""), "failure"),
-    (lambda r: r.pop("bucket"), "bucket"),
-    (lambda r: r.update(bucket="Gap"), "bucket"),
-    (lambda r: r.update(bucket="carried"), "bucket"),
-    (lambda r: r.update(category="has-mechanism"), "bucket"),
-    (lambda r: r["extra"]["searched"][0].pop("ok"), "ok"),
-    (lambda r: r["extra"]["searched"][0].update(ok=False), "failed"),
-    (lambda r: r["extra"].update(searched=r["extra"]["searched"][:1]), "two"),
-])
+@pytest.mark.parametrize(
+    "mutate, message",
+    [
+        (lambda r: r["extra"].pop("searched"), "searched"),
+        (lambda r: r["extra"].update(searched=[]), "searched"),
+        (
+            lambda r: r["extra"].update(
+                searched=[{"where": "rg x", "result": "", "ok": True}] * 2
+            ),
+            "result",
+        ),
+        (
+            lambda r: r["extra"].update(searched=[{"result": "none", "ok": True}] * 2),
+            "where",
+        ),
+        (lambda r: r.pop("extra"), "searched"),
+        (lambda r: r.update(category="vibes"), "category"),
+        (lambda r: r.update(line="3"), "line"),
+        (lambda r: r.update(line=True), "line"),
+        (lambda r: r.update(file="/abs/AGENTS.md"), "file"),
+        (lambda r: r.update(failure=""), "failure"),
+        (lambda r: r.pop("bucket"), "bucket"),
+        (lambda r: r.update(bucket="Gap"), "bucket"),
+        (lambda r: r.update(bucket="carried"), "bucket"),
+        (lambda r: r.update(category="has-mechanism"), "bucket"),
+        (lambda r: r["extra"]["searched"][0].pop("ok"), "ok"),
+        (lambda r: r["extra"]["searched"][0].update(ok=False), "failed"),
+        (lambda r: r["extra"].update(searched=r["extra"]["searched"][:1]), "two"),
+    ],
+)
 def test_a_gap_finding_missing_its_evidence_is_rejected(mutate, message):
     row = _rows()[0]
     mutate(row)
@@ -78,8 +95,12 @@ def test_a_gap_finding_missing_its_evidence_is_rejected(mutate, message):
 
 def test_a_dot_claude_instruction_file_is_read(tmp_path):
     (tmp_path / ".claude").mkdir()
-    (tmp_path / ".claude" / "CLAUDE.md").write_text("Never skip this.\n", encoding="utf-8")
-    assert [(c["file"], c["line"]) for c in candidates(str(tmp_path))] == [(".claude/CLAUDE.md", 1)]
+    (tmp_path / ".claude" / "CLAUDE.md").write_text(
+        "Never skip this.\n", encoding="utf-8"
+    )
+    assert [(c["file"], c["line"]) for c in candidates(str(tmp_path))] == [
+        (".claude/CLAUDE.md", 1)
+    ]
 
 
 def test_flow_claude_docs_are_instruction_files_only_on_a_path_boundary(tmp_path):
@@ -90,8 +111,12 @@ def test_flow_claude_docs_are_instruction_files_only_on_a_path_boundary(tmp_path
 
 
 def test_single_quote_docstrings_and_block_comments_are_read(tmp_path):
-    (tmp_path / "a.py").write_text("\'\'\'Doc.\nRefuses a bad id.\n\'\'\'\n", encoding="utf-8")
-    (tmp_path / "b.js").write_text("/* header\n * Falls back to the cache.\n */\n", encoding="utf-8")
+    (tmp_path / "a.py").write_text(
+        "'''Doc.\nRefuses a bad id.\n'''\n", encoding="utf-8"
+    )
+    (tmp_path / "b.js").write_text(
+        "/* header\n * Falls back to the cache.\n */\n", encoding="utf-8"
+    )
     got = {(c["file"], c["line"]) for c in candidates(str(tmp_path))}
     assert got == {("a.py", 2), ("b.js", 2)}
 
@@ -117,22 +142,37 @@ def test_an_unreadable_directory_stops_pass_one_rather_than_being_skipped(tmp_pa
 
 def test_the_validate_cli_names_a_corrupt_line_and_exits_1(tmp_path):
     import subprocess
+
     log = tmp_path / "findings.jsonl"
-    log.write_text(Path(FINDINGS).read_text(encoding="utf-8") + "not json\n", encoding="utf-8")
-    r = subprocess.run([sys.executable, os.path.join(HERE, "audit.py"), "validate", str(log)],
-                       capture_output=True, text=True)
+    log.write_text(
+        Path(FINDINGS).read_text(encoding="utf-8") + "not json\n", encoding="utf-8"
+    )
+    r = subprocess.run(
+        [sys.executable, os.path.join(HERE, "audit.py"), "validate", str(log)],
+        capture_output=True,
+        text=True,
+    )
     assert r.returncode == 1 and "corrupt line 4: not json" in r.stdout, r.stdout
-    ok = subprocess.run([sys.executable, os.path.join(HERE, "audit.py"), "validate", FINDINGS],
-                        capture_output=True, text=True)
+    ok = subprocess.run(
+        [sys.executable, os.path.join(HERE, "audit.py"), "validate", FINDINGS],
+        capture_output=True,
+        text=True,
+    )
     assert (ok.returncode, ok.stdout) == (0, "")
 
 
 def test_the_validate_cli_rejects_an_invalid_row(tmp_path):
     import subprocess
+
     row = _rows()[0]
     row["extra"].pop("searched")
     log = tmp_path / "findings.jsonl"
     log.write_text(json.dumps(row) + "\n", encoding="utf-8")
-    r = subprocess.run([sys.executable, os.path.join(HERE, "audit.py"), "validate", str(log)],
-                       capture_output=True, text=True)
-    assert r.returncode == 1 and "row 1" in r.stdout and "searched" in r.stdout, r.stdout
+    r = subprocess.run(
+        [sys.executable, os.path.join(HERE, "audit.py"), "validate", str(log)],
+        capture_output=True,
+        text=True,
+    )
+    assert r.returncode == 1 and "row 1" in r.stdout and "searched" in r.stdout, (
+        r.stdout
+    )

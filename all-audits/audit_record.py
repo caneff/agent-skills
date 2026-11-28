@@ -6,6 +6,7 @@ this module only formats and splits.
 chunk is at most GitHub's 65,536-character limit, a finding is never cut in two
 unless it alone exceeds a chunk, and the chunks in order hold every finding once.
 """
+
 import dataclasses
 import html.parser
 import json
@@ -14,7 +15,11 @@ LIMIT = 65536
 _PREFIX_ROOM = 120  # the "(continued)" line a comment starts with
 
 # Summarised by their report headings: these three write no findings.jsonl.
-STRUCTURAL = ("ponytail-audit", "thermo-nuclear-code-quality-review", "improve-codebase-architecture")
+STRUCTURAL = (
+    "ponytail-audit",
+    "thermo-nuclear-code-quality-review",
+    "improve-codebase-architecture",
+)
 
 
 @dataclasses.dataclass
@@ -23,15 +28,16 @@ class RecordModel:
     turns into one issue body and its continuation comments. Plain data; the
     fields say what each holds.
     """
+
     sweep_id: str
     timestamp: str
     sha: str
-    clean: str                  # "yes" or "no (...)"
+    clean: str  # "yes" or "no (...)"
     stored_path: str
-    ran: list                   # audits the sweep ran this time, in order
+    ran: list  # audits the sweep ran this time, in order
     # audit -> the earlier sha its cached report was made at
     skipped: dict
-    failed: dict                # audit -> error tail
+    failed: dict  # audit -> error tail
     # audit -> list of parsed rows (dict) or raw lines (str)
     findings: dict
     # audit -> manifest summary, for an audit that wrote no findings.jsonl
@@ -39,7 +45,7 @@ class RecordModel:
     suppressed: int
     # audits that ran but gave no suppressed count, when an ignore file exists
     suppression_unreported: list
-    headings: dict              # structural audit -> report headings
+    headings: dict  # structural audit -> report headings
     synthesis: str
     # url of an earlier record still open when this sweep was forced
     open_record: str = ""
@@ -114,40 +120,69 @@ def _blocks(model):
         "# Audit record\n\n"
         f"- Sweep: {model.sweep_id}\n- Time: {model.timestamp}\n- Audited commit: {model.sha}\n"
         f"- Worktree clean: {model.clean}\n- Stored sweep: {model.stored_path}",
-        "## Audits\n\n"
-        f"Audits run: {', '.join(model.ran) or 'none'}",
+        f"## Audits\n\nAudits run: {', '.join(model.ran) or 'none'}",
     ]
     if model.open_record:
         out[0] += f"\n- Earlier open audit record: {model.open_record}"
     if model.skipped:
-        out.append("## Skipped as unchanged\n\nTheir findings are not copied in: they were recorded when the earlier report was made.\n\n"
-                   + "\n".join(f"- {n}: unchanged since {sha}" for n, sha in model.skipped.items())
-                   + (f"\n\nEarlier audit record: {model.earlier_record}" if model.earlier_record else ""))
+        out.append(
+            "## Skipped as unchanged\n\nTheir findings are not copied in: they were recorded when the earlier report was made.\n\n"
+            + "\n".join(
+                f"- {n}: unchanged since {sha}" for n, sha in model.skipped.items()
+            )
+            + (
+                f"\n\nEarlier audit record: {model.earlier_record}"
+                if model.earlier_record
+                else ""
+            )
+        )
     if model.failed:
-        out.append("## Failed audits\n\n" + "\n\n".join(
-            f"### {n} failed\n\n```\n{tail}\n```" for n, tail in model.failed.items()))
-    note = f" (no count from: {', '.join(model.suppression_unreported)})" if model.suppression_unreported else ""
+        out.append(
+            "## Failed audits\n\n"
+            + "\n\n".join(
+                f"### {n} failed\n\n```\n{tail}\n```"
+                for n, tail in model.failed.items()
+            )
+        )
+    note = (
+        f" (no count from: {', '.join(model.suppression_unreported)})"
+        if model.suppression_unreported
+        else ""
+    )
     out.append(f"Suppressed by .audit-ignore.md: {model.suppressed}{note}")
     out.append(f"## Findings ({finding_count(model)})")
     if model.no_log:
-        out.append("Audits with no findings.jsonl:\n\n" + "\n".join(
-            f"- {n}: manifest count {info.get('count', '?')}, {info.get('headline', 'no headline')}"
-            for n, info in model.no_log.items()))
+        out.append(
+            "Audits with no findings.jsonl:\n\n"
+            + "\n".join(
+                f"- {n}: manifest count {info.get('count', '?')}, {info.get('headline', 'no headline')}"
+                for n, info in model.no_log.items()
+            )
+        )
     for name, rows in model.findings.items():
         out.append(f"### {name}\n")
         out.extend(render_finding(r) for r in rows)
     if model.headings:
-        out.append("## Structural audits\n\n" + "\n\n".join(
-            f"### {n} (report headings)\n\n" + "\n".join(f"- {h}" for h in heads)
-            for n, heads in model.headings.items()))
-    out.append("## Synthesis\n\n" + (model.synthesis or "none: the synthesis pass wrote nothing"))
+        out.append(
+            "## Structural audits\n\n"
+            + "\n\n".join(
+                f"### {n} (report headings)\n\n" + "\n".join(f"- {h}" for h in heads)
+                for n, heads in model.headings.items()
+            )
+        )
+    out.append(
+        "## Synthesis\n\n"
+        + (model.synthesis or "none: the synthesis pass wrote nothing")
+    )
     return out
 
 
 def _pack(blocks, budget):
     chunks, cur = [], ""
     for block in blocks:
-        while len(block) > budget:  # one block alone past a chunk: cut it, never drop it
+        while (
+            len(block) > budget
+        ):  # one block alone past a chunk: cut it, never drop it
             if cur:
                 chunks.append(cur)
                 cur = ""
@@ -166,4 +201,7 @@ def build(model):
     """[body, comment, comment, ...], each within LIMIT."""
     chunks = _pack(_blocks(model), LIMIT - _PREFIX_ROOM)
     total = len(chunks)
-    return [chunks[0]] + [f"Audit record, continued (part {i + 1} of {total}).\n\n{c}" for i, c in enumerate(chunks[1:], 1)]
+    return [chunks[0]] + [
+        f"Audit record, continued (part {i + 1} of {total}).\n\n{c}"
+        for i, c in enumerate(chunks[1:], 1)
+    ]

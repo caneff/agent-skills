@@ -6,6 +6,7 @@ includes files outside this repo) and fails when an import cannot be read or a
 pointer line names a path that does not exist. Each case runs the checker's command line and reads its exit status
 and output; the real-tree case is the gate itself, the rest are fixtures
 that prove each failure is caught by its own assertion."""
+
 import os
 import re
 import subprocess
@@ -26,7 +27,10 @@ def run(claude_md: Path, root: Path = ROOT, home: str | None = None):
         env["HOME"] = home
     p = subprocess.run(
         [sys.executable, str(CHECKER), "--root", str(root), str(claude_md)],
-        capture_output=True, text=True, env=env)
+        capture_output=True,
+        text=True,
+        env=env,
+    )
     return p.returncode, p.stdout + p.stderr
 
 
@@ -87,22 +91,27 @@ def test_missing_import_fails(fx):
 
 def test_dead_pointer_fails(fx):
     code, out = fx.check(
-        "- Before you land work: read `~/.agents/skills/flow/claude/NOPE.md`.\n")
+        "- Before you land work: read `~/.agents/skills/flow/claude/NOPE.md`.\n"
+    )
     assert code != 0, out
-    assert "names a path that does not exist: ~/.agents/skills/flow/claude/NOPE.md" in out
+    assert (
+        "names a path that does not exist: ~/.agents/skills/flow/claude/NOPE.md" in out
+    )
 
 
 def test_live_pointer_maps_into_the_checkout(fx):
     # ~/.agents/skills/ is this repo: a pointer resolves into the checkout
     # under test, so a doc a branch adds is found before it merges.
     code, out = fx.check(
-        "- Before you land work: read `~/.agents/skills/flow/claude/WORKFLOW.md`.\n")
+        "- Before you land work: read `~/.agents/skills/flow/claude/WORKFLOW.md`.\n"
+    )
     assert code == 0, out
 
 
 def test_wrapped_pointer_is_read_as_one_line(fx):
     code, out = fx.check(
-        "- Before you land work:\n  read `~/.agents/skills/flow/claude/WORKFLOW.md`.\n")
+        "- Before you land work:\n  read `~/.agents/skills/flow/claude/WORKFLOW.md`.\n"
+    )
     assert code == 0, out
 
 
@@ -124,7 +133,8 @@ def test_over_budget_with_a_dead_pointer_still_fails_on_the_pointer(fx):
     budget = BUDGET
     code, out = fx.check(
         " ".join(["word"] * (budget + 1))
-        + "\n- Before you land work: read `~/.agents/skills/flow/claude/NOPE.md`.\n")
+        + "\n- Before you land work: read `~/.agents/skills/flow/claude/NOPE.md`.\n"
+    )
     assert code != 0, out
     assert "names a path that does not exist" in out
     assert "over its budget of" in out
@@ -133,9 +143,15 @@ def test_over_budget_with_a_dead_pointer_still_fails_on_the_pointer(fx):
 def test_summary_prints_one_line_and_never_a_fail_line(fx):
     # tests/all.sh prints this line on every run; a FAIL line at column 0 in its
     # output would read as a failed suite to the nightly backstop.
-    f = fx.write("alpha\n- Before you land work: read `~/.agents/skills/flow/claude/NOPE.md`.\n@~/mem/Gone.md\n")
-    p = subprocess.run([sys.executable, str(CHECKER), "--root", str(fx.root), "--summary", str(f)],
-                       capture_output=True, text=True, env={**os.environ, "HOME": str(fx.home)})
+    f = fx.write(
+        "alpha\n- Before you land work: read `~/.agents/skills/flow/claude/NOPE.md`.\n@~/mem/Gone.md\n"
+    )
+    p = subprocess.run(
+        [sys.executable, str(CHECKER), "--root", str(fx.root), "--summary", str(f)],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "HOME": str(fx.home)},
+    )
     assert p.returncode == 0, p.stdout + p.stderr
     lines = p.stdout.splitlines()
     assert len(lines) == 1 and lines[0].startswith("always-on: total "), p.stdout
@@ -144,7 +160,14 @@ def test_summary_prints_one_line_and_never_a_fail_line(fx):
 
 def test_summary_exits_zero_over_budget(fx):
     f = fx.write(" ".join(["word"] * (BUDGET + 1)) + "\n")
-    p = subprocess.run([sys.executable, str(CHECKER), "--root", str(fx.root), "--summary", str(f)],
-                       capture_output=True, text=True, env={**os.environ, "HOME": str(fx.home)})
+    p = subprocess.run(
+        [sys.executable, str(CHECKER), "--root", str(fx.root), "--summary", str(f)],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "HOME": str(fx.home)},
+    )
     assert p.returncode == 0, p.stdout + p.stderr
-    assert p.stdout.strip() == f"always-on: total {BUDGET + 1} words, over its budget of {BUDGET}"
+    assert (
+        p.stdout.strip()
+        == f"always-on: total {BUDGET + 1} words, over its budget of {BUDGET}"
+    )

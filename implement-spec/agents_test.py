@@ -2,6 +2,7 @@
 session-file counts behind them, and `_proc_start`'s read of a fake `/proc`.
 The `loop.py box` CLI that reads them is tested in `loop_test.py`.
 """
+
 import json
 import os
 import sys
@@ -18,11 +19,11 @@ def tmp(tmp_path):
     return str(tmp_path)
 
 
-
-
 def test_box_check_allows_a_dispatch_with_room_on_the_box():
     assert agents.box_check(processes=12, committed_gb=6) == {
-        "ok": True, "refusals": []}
+        "ok": True,
+        "refusals": [],
+    }
 
 
 def test_box_check_refuses_when_one_more_process_breaks_the_cap():
@@ -52,8 +53,9 @@ def test_a_live_worker_keeps_its_fan_out_headroom_against_the_cap():
     assert agents.box_check(12, 0, live=2)["ok"] is True
     got = agents.box_check(12, 0, live=3)
     assert got["ok"] is False
-    assert any("12 of review fan-out headroom for 3 live" in r
-               for r in got["refusals"]), got
+    assert any(
+        "12 of review fan-out headroom for 3 live" in r for r in got["refusals"]
+    ), got
 
 
 def test_agent_processes_are_counted_by_command_name_not_arguments():
@@ -64,8 +66,9 @@ def test_agent_processes_are_counted_by_command_name_not_arguments():
 # The last: a healthy listing with no claude in it. The controller is one,
 # so zero means the name did not match, and reading it as zero agents
 # would switch the cap off.
-@pytest.mark.parametrize("failed", [(1, ""), (0, ""), (1, "bash\nclaude\n"),
-                                    (0, "bash\nnode\n" * 95)])
+@pytest.mark.parametrize(
+    "failed", [(1, ""), (0, ""), (1, "bash\nclaude\n"), (0, "bash\nnode\n" * 95)]
+)
 def test_an_unmeasurable_box_is_a_refusal_not_zero_agents(failed):
     with pytest.raises(agents.AgentError) as exc:
         agents.count_agent_processes(lambda cmd: failed)
@@ -74,10 +77,20 @@ def test_an_unmeasurable_box_is_a_refusal_not_zero_agents(failed):
 
 def herdr_listing(*agents):
     """A `herdr agent list` answer: one entry per (session_id, status)."""
-    return json.dumps({"result": {"agents": [
-        {"name": f"a{i}", "agent_status": status,
-         "agent_session": {"value": sid}}
-        for i, (sid, status) in enumerate(agents)]}})
+    return json.dumps(
+        {
+            "result": {
+                "agents": [
+                    {
+                        "name": f"a{i}",
+                        "agent_status": status,
+                        "agent_session": {"value": sid},
+                    }
+                    for i, (sid, status) in enumerate(agents)
+                ]
+            }
+        }
+    )
 
 
 def pid_comm_listing(*pids, comm="claude", others=(("9", "bash"),)):
@@ -103,7 +116,8 @@ def test_working_herdr_agents_counts_working_panes_plus_unlisted_pids():
     herdr = lambda cmd: (0, listing)
     sessions = sessions_map({"sid-A": 100, "sid-B": 101})
     working, unlisted = agents.count_working_herdr_agents(
-        ps=ps, herdr=herdr, sessions=sessions)
+        ps=ps, herdr=herdr, sessions=sessions
+    )
     assert (working, unlisted) == (1, 1), (working, unlisted)
 
 
@@ -116,7 +130,8 @@ def test_an_unresolvable_listed_pane_fails_closed_as_working():
     herdr = lambda cmd: (0, listing)
     sessions = sessions_map({"sid-A": 100})
     working, unlisted = agents.count_working_herdr_agents(
-        ps=ps, herdr=herdr, sessions=sessions)
+        ps=ps, herdr=herdr, sessions=sessions
+    )
     assert (working, unlisted) == (2, 2), (working, unlisted)
 
 
@@ -126,7 +141,8 @@ def test_a_matched_but_all_idle_listing_is_trusted_at_zero_working():
     herdr = lambda cmd: (0, listing)
     sessions = sessions_map({"sid-A": 100, "sid-B": 101})
     working, unlisted = agents.count_working_herdr_agents(
-        ps=ps, herdr=herdr, sessions=sessions)
+        ps=ps, herdr=herdr, sessions=sessions
+    )
     assert (working, unlisted) == (0, 0), (working, unlisted)
 
 
@@ -135,15 +151,15 @@ def test_a_resolved_pane_with_no_or_unknown_status_counts_as_working():
     # "idle" nor "done" — only those two exclude a pane, so both count.
     panes = [
         {"name": "a0", "agent_session": {"value": "sid-A"}},
-        {"name": "a1", "agent_status": "wedged",
-         "agent_session": {"value": "sid-B"}},
+        {"name": "a1", "agent_status": "wedged", "agent_session": {"value": "sid-B"}},
     ]
     listing = json.dumps({"result": {"agents": panes}})
     ps = lambda cmd: (0, pid_comm_listing(100, 101))
     herdr = lambda cmd: (0, listing)
     sessions = sessions_map({"sid-A": 100, "sid-B": 101})
     working, unlisted = agents.count_working_herdr_agents(
-        ps=ps, herdr=herdr, sessions=sessions)
+        ps=ps, herdr=herdr, sessions=sessions
+    )
     assert (working, unlisted) == (2, 0), (working, unlisted)
 
 
@@ -165,7 +181,8 @@ def test_a_stale_session_record_does_not_swallow_a_live_unlisted_pid(tmp):
     ps = lambda cmd: (0, pid_comm_listing(100, 101))
     herdr = lambda cmd: (0, listing)
     working, unlisted = agents.count_working_herdr_agents(
-        ps=ps, herdr=herdr, sessions=sessions)
+        ps=ps, herdr=herdr, sessions=sessions
+    )
     # pid 100 is no longer silently absorbed by sid-A's stale match —
     # it counts, via unlisted; sid-A's own pane fails closed as
     # working too, since it could not be resolved to any pid at all.
@@ -175,25 +192,34 @@ def test_a_stale_session_record_does_not_swallow_a_live_unlisted_pid(tmp):
 
 # Empty, and non-empty-but-unresolvable, are the same failure: herdr's
 # registry reads as broken, not the box as idle.
-@pytest.mark.parametrize("listing", [herdr_listing(),
-                                     herdr_listing(("sid-Z", "working"))])
+@pytest.mark.parametrize(
+    "listing", [herdr_listing(), herdr_listing(("sid-Z", "working"))]
+)
 def test_a_herdr_listing_that_matches_none_of_the_boxs_pids_is_a_refusal(listing):
     ps = lambda cmd: (0, pid_comm_listing(100, 101))
     with pytest.raises(agents.AgentError) as exc:
         agents.count_working_herdr_agents(
-            ps=ps, herdr=lambda cmd: (0, listing), sessions=sessions_map({}))
+            ps=ps, herdr=lambda cmd: (0, listing), sessions=sessions_map({})
+        )
     assert "claude pid" in str(exc.value) or "none" in str(exc.value)
 
 
-@pytest.mark.parametrize("failed", [
-    (1, ""), (0, "not json"), (0, json.dumps({"result": {}})),
-    (0, json.dumps({"error": {"code": "some_error"}})),
-    (0, json.dumps({"result": {"agents": "nope"}}))])
+@pytest.mark.parametrize(
+    "failed",
+    [
+        (1, ""),
+        (0, "not json"),
+        (0, json.dumps({"result": {}})),
+        (0, json.dumps({"error": {"code": "some_error"}})),
+        (0, json.dumps({"result": {"agents": "nope"}})),
+    ],
+)
 def test_an_unreadable_herdr_listing_is_a_refusal_not_zero_agents(failed):
     ps = lambda cmd: (0, pid_comm_listing(100))
     with pytest.raises(agents.AgentError) as exc:
         agents.count_working_herdr_agents(
-            ps=ps, herdr=lambda cmd: failed, sessions=sessions_map({}))
+            ps=ps, herdr=lambda cmd: failed, sessions=sessions_map({})
+        )
     assert "herdr agent list" in str(exc.value)
 
 
@@ -202,7 +228,8 @@ def test_working_herdr_agents_refuses_when_ps_pid_listing_cannot_be_taken(failed
     herdr = lambda cmd: (0, herdr_listing())
     with pytest.raises(agents.AgentError) as exc:
         agents.count_working_herdr_agents(
-            ps=lambda cmd: failed, herdr=herdr, sessions=sessions_map({}))
+            ps=lambda cmd: failed, herdr=herdr, sessions=sessions_map({})
+        )
     assert "pid" in str(exc.value)
 
 
@@ -241,20 +268,25 @@ def idle_box_listing(agents):
 def dual_ps(pid_out, comm_out):
     """A `ps` stand-in for `agent_count`'s two call shapes: `pid,comm` for
     the herdr path, bare `comm=` for the process-count fallback."""
+
     def ps(cmd):
         return (0, pid_out) if "pid,comm" in cmd else (0, comm_out)
+
     return ps
 
 
 def test_agent_count_prefers_herdrs_working_plus_unlisted_over_ps_alone():
     class Args:
         processes = None
+
     listing = herdr_listing(("sid-A", "working"), ("sid-B", "idle"))
-    ps = dual_ps(pid_comm_listing(100, 101, 102),
-                "claude\nclaude\nclaude\nbash\n")
+    ps = dual_ps(pid_comm_listing(100, 101, 102), "claude\nclaude\nclaude\nbash\n")
     count, counter, working, unlisted = agents.agent_count(
-        Args, herdr=lambda cmd: (0, listing), ps=ps,
-        sessions=sessions_map({"sid-A": 100, "sid-B": 101}))
+        Args,
+        herdr=lambda cmd: (0, listing),
+        ps=ps,
+        sessions=sessions_map({"sid-A": 100, "sid-B": 101}),
+    )
     assert (count, working, unlisted) == (2, 1, 1)
     assert agents.box_check(count, 0, counter=counter)["ok"] is True
     assert "herdr" in counter and "working" in counter
@@ -263,16 +295,19 @@ def test_agent_count_prefers_herdrs_working_plus_unlisted_over_ps_alone():
 def test_agent_count_falls_back_to_the_process_count_when_herdr_cannot_answer():
     class Args:
         processes = None
+
     idle = idle_box_listing(19)
     count, counter, working, unlisted = agents.agent_count(
-        Args, herdr=lambda cmd: (1, "herdr: connection refused"),
-        ps=lambda cmd: (0, idle))
+        Args,
+        herdr=lambda cmd: (1, "herdr: connection refused"),
+        ps=lambda cmd: (0, idle),
+    )
     assert count == 19
     assert (working, unlisted) == (None, None)
     assert agents.box_check(count, 0, counter=counter)["ok"] is True
     count, counter, working, unlisted = agents.agent_count(
-        Args, herdr=lambda cmd: (1, ""),
-        ps=lambda cmd: (0, idle_box_listing(28)))
+        Args, herdr=lambda cmd: (1, ""), ps=lambda cmd: (0, idle_box_listing(28))
+    )
     refused = agents.box_check(count, 0, counter=counter)
     assert refused["ok"] is False
     assert "28 agent processes" in refused["refusals"][0], refused
@@ -296,8 +331,8 @@ def test_render_peak_omits_the_split_when_not_given():
 def test_a_processes_override_of_zero_is_used_not_measured():
     class Args:
         processes = 0
-    got = agents.agent_count(Args, herdr=lambda cmd: (1, ""),
-                           ps=lambda cmd: (1, ""))
+
+    got = agents.agent_count(Args, herdr=lambda cmd: (1, ""), ps=lambda cmd: (1, ""))
     assert got == (0, "passed by --processes", None, None), got
 
 
@@ -347,17 +382,22 @@ def test_session_pids_validates_records_against_a_fake_proc(tmp_path):
     fake_proc(str(proc), 100, "claude", start="111")
     fake_proc(str(proc), 101, "claude", start="999")
     for pid, sid in ((100, "sid-A"), (101, "sid-B"), (102, "sid-C")):
-        (reg / f"{pid}.json").write_text(json.dumps(
-            {"pid": pid, "sessionId": sid, "procStart": "111"}))
+        (reg / f"{pid}.json").write_text(
+            json.dumps({"pid": pid, "sessionId": sid, "procStart": "111"})
+        )
     got = agents._session_pids(
-        str(reg), proc_start=lambda pid: agents._proc_start(pid, str(proc)))
+        str(reg), proc_start=lambda pid: agents._proc_start(pid, str(proc))
+    )
     assert got == {"sid-A": 100}
 
 
-@pytest.mark.parametrize("answer", [
-    '{"result":{"agent":{"agent_status":"working"}}}',
-    '{"result":{"agent":"claude","agent_status":"working"}}',  # the flat shape
-])
+@pytest.mark.parametrize(
+    "answer",
+    [
+        '{"result":{"agent":{"agent_status":"working"}}}',
+        '{"result":{"agent":"claude","agent_status":"working"}}',  # the flat shape
+    ],
+)
 def test_herdr_get_reads_both_answer_shapes_as_working(tmp_path, monkeypatch, answer):
     herdr = tmp_path / "herdr"
     herdr.write_text(f"#!/bin/sh\necho '{answer}'\n")

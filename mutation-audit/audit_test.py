@@ -3,6 +3,7 @@
 One pytest function per behaviour, so a failure names the behaviour that broke.
 These were `audit.py`'s `_selfcheck` checks.
 """
+
 import contextlib
 import io
 import json
@@ -85,7 +86,9 @@ def test_candidate_selection():
     assert candidates == ["pkg/gadget.py", "pkg/widget.py"], candidates
 
     assert suggest_candidates([]) == []
-    assert suggest_candidates(["only.py"]) == []  # no sibling test -> no candidates, not an error
+    assert (
+        suggest_candidates(["only.py"]) == []
+    )  # no sibling test -> no candidates, not an error
 
     # no_test_modules is the strict inverse of suggest_candidates' sibling
     # filter: the same worthy-module set, kept only when NO sibling test
@@ -100,16 +103,31 @@ def test_candidate_selection():
 
 
 def test_src_tests_layout():
-    paths = ["src/kit/cpsat.py", "tests/test_cpsat.py",
-             "src/kit/sub/deep.py", "tests/kit/sub/test_deep.py",
-             "src/kit/flatsuffix.py", "tests/flatsuffix_test.py",
-             "src/kit/mirsuffix.py", "tests/kit/mirsuffix_test.py",
-             "nosrc/sub/inner.py", "tests/nosrc/sub/test_inner.py",
-             "src/kit/lone.py",
-             "src/kit/__init__.py", "tests/test_other.py",
-             "flat/mod.py", "tests/test_mod.py"]
-    assert suggest_candidates(paths) == ["flat/mod.py", "nosrc/sub/inner.py", "src/kit/cpsat.py", "src/kit/flatsuffix.py",
-                                         "src/kit/mirsuffix.py", "src/kit/sub/deep.py"], suggest_candidates(paths)
+    paths = [
+        "src/kit/cpsat.py",
+        "tests/test_cpsat.py",
+        "src/kit/sub/deep.py",
+        "tests/kit/sub/test_deep.py",
+        "src/kit/flatsuffix.py",
+        "tests/flatsuffix_test.py",
+        "src/kit/mirsuffix.py",
+        "tests/kit/mirsuffix_test.py",
+        "nosrc/sub/inner.py",
+        "tests/nosrc/sub/test_inner.py",
+        "src/kit/lone.py",
+        "src/kit/__init__.py",
+        "tests/test_other.py",
+        "flat/mod.py",
+        "tests/test_mod.py",
+    ]
+    assert suggest_candidates(paths) == [
+        "flat/mod.py",
+        "nosrc/sub/inner.py",
+        "src/kit/cpsat.py",
+        "src/kit/flatsuffix.py",
+        "src/kit/mirsuffix.py",
+        "src/kit/sub/deep.py",
+    ], suggest_candidates(paths)
     assert no_test_modules(paths) == ["src/kit/lone.py"], no_test_modules(paths)
 
 
@@ -121,12 +139,16 @@ def test_cli_path():
         for i in range(pair_count):
             with open(os.path.join(pkg_dir, f"mod_{i}.py"), "w", encoding="utf-8") as f:
                 f.write("# module\n")
-            with open(os.path.join(pkg_dir, f"test_mod_{i}.py"), "w", encoding="utf-8") as f:
+            with open(
+                os.path.join(pkg_dir, f"test_mod_{i}.py"), "w", encoding="utf-8"
+            ) as f:
                 f.write("# test\n")
         # Two worthy modules with no sibling test — the no-test case.
         lonely_count = 2
         for i in range(lonely_count):
-            with open(os.path.join(pkg_dir, f"lonely_{i}.py"), "w", encoding="utf-8") as f:
+            with open(
+                os.path.join(pkg_dir, f"lonely_{i}.py"), "w", encoding="utf-8"
+            ) as f:
                 f.write("# module, no test\n")
 
         buf = io.StringIO()
@@ -151,8 +173,13 @@ def _run_cli(argv, path_dirs, cwd=None, extra_env=None):
     # PATH is exactly `path_dirs`: the interpreter is run by absolute path, and
     # the stub uses only shell builtins, so a real uvx cannot leak in.
     env = dict(os.environ, PATH=os.pathsep.join(path_dirs), **(extra_env or {}))
-    r = subprocess.run([sys.executable, AUDIT_PY, *argv],
-                       capture_output=True, text=True, env=env, cwd=cwd)
+    r = subprocess.run(
+        [sys.executable, AUDIT_PY, *argv],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=cwd,
+    )
     return r.returncode, r.stdout, r.stderr
 
 
@@ -161,14 +188,20 @@ def _stub_uvx(dirpath, run_exit, results_text, results_exit=0, hang=False):
     model exits 99, so a changed command line cannot pass as "mutmut reported
     nothing"."""
     stub = os.path.join(dirpath, "uvx")
-    body = "while :; do read -t 1 _ 2>/dev/null; done" if hang else f'echo "stub run output"; exit {run_exit}'
+    body = (
+        "while :; do read -t 1 _ 2>/dev/null; done"
+        if hang
+        else f'echo "stub run output"; exit {run_exit}'
+    )
     with open(stub, "w", encoding="utf-8") as f:
-        f.write("#!/bin/sh\n"
-                'case "$*" in\n'
-                f"  *\"mutmut run\"*) {body};;\n"
-                f"  *\"mutmut results --all true\"*) printf '%s\\n' '{results_text}'; exit {results_exit};;\n"
-                "  *) echo \"stub uvx: unmodelled call: $*\" >&2; exit 99;;\n"
-                "esac\n")
+        f.write(
+            "#!/bin/sh\n"
+            'case "$*" in\n'
+            f'  *"mutmut run"*) {body};;\n'
+            f"  *\"mutmut results --all true\"*) printf '%s\\n' '{results_text}'; exit {results_exit};;\n"
+            '  *) echo "stub uvx: unmodelled call: $*" >&2; exit 99;;\n'
+            "esac\n"
+        )
     os.chmod(stub, 0o755)
 
 
@@ -213,8 +246,9 @@ def test_run_inconclusive_on_each_broken_mutmut_output():
         assert "mutmut results failed" in err, err
         # A hung mutmut is bounded, and says so.
         _stub_uvx(d, 0, "", hang=True)
-        code, out, err = _run_cli(["--run", "sample.py"], [d], cwd,
-                                  extra_env={"MUTATION_AUDIT_TIMEOUT": "2"})
+        code, out, err = _run_cli(
+            ["--run", "sample.py"], [d], cwd, extra_env={"MUTATION_AUDIT_TIMEOUT": "2"}
+        )
         assert code == 3 and out == "", (code, out, err)
         assert "timed out" in err, err
 
@@ -230,10 +264,16 @@ def test_unmodelled_status_is_inconclusive():
                 f.write(line + "\n")
             code, out, err = _run_cli([path], [], cwd)
             assert code == 3 and out == "", (status, code, out, err)
-            assert "INCONCLUSIVE" in err and status in err and "sample.x_clamp__mutmut_1" in err, err
+            assert (
+                "INCONCLUSIVE" in err
+                and status in err
+                and "sample.x_clamp__mutmut_1" in err
+            ), err
     # Mixed with killed mutants it is still inconclusive: the unknown one is unaccounted for.
     try:
-        parse_mutmut_results("    sample.x_a__mutmut_1: killed\n    sample.x_a__mutmut_2: timeout")
+        parse_mutmut_results(
+            "    sample.x_a__mutmut_1: killed\n    sample.x_a__mutmut_2: timeout"
+        )
     except Inconclusive:
         pass
     else:
@@ -247,7 +287,9 @@ def test_run_reports_findings_when_mutmut_present():
         code, out, err = _run_cli(["--run", "sample.py"], [d], cwd)
         assert code == 0, (code, out, err)
         rows = [json.loads(line) for line in out.splitlines()]
-        assert [r["extra"]["mutant"] for r in rows] == ["sample.x_clamp__mutmut_1"], rows
+        assert [r["extra"]["mutant"] for r in rows] == ["sample.x_clamp__mutmut_1"], (
+            rows
+        )
         # An all-killed run is a real clean run: exit 0, no rows, no INCONCLUSIVE.
         _stub_uvx(d, 0, "    sample.x_is_adult__mutmut_1: killed")
         code, out, err = _run_cli(["--run", "sample.py"], [d], cwd)
@@ -278,16 +320,34 @@ def test_stryker_parsing():
         assert r["category"] == "surviving-mutant", r
         assert r["failure"] == "", r
         assert r["extra"]["killed"] is False, r
-        assert (r["extra"]["killed_count"], r["extra"]["survived_count"],
-                r["extra"]["no_coverage_count"]) == (10, 4, 2), r["extra"]
+        assert (
+            r["extra"]["killed_count"],
+            r["extra"]["survived_count"],
+            r["extra"]["no_coverage_count"],
+        ) == (10, 4, 2), r["extra"]
     assert [r["extra"]["survived"] for r in rows] == [True] * 4 + [False] * 2
 
 
 def _stryker_report(*statuses):
-    mutants = [{"id": str(i), "mutatorName": "M", "status": s,
-                "location": {"start": {"line": i + 1, "column": 1}, "end": {"line": i + 1, "column": 2}}}
-               for i, s in enumerate(statuses)]
-    return json.dumps({"files": {"m.mjs": {"language": "javascript", "mutants": mutants, "source": ""}}})
+    mutants = [
+        {
+            "id": str(i),
+            "mutatorName": "M",
+            "status": s,
+            "location": {
+                "start": {"line": i + 1, "column": 1},
+                "end": {"line": i + 1, "column": 2},
+            },
+        }
+        for i, s in enumerate(statuses)
+    ]
+    return json.dumps(
+        {
+            "files": {
+                "m.mjs": {"language": "javascript", "mutants": mutants, "source": ""}
+            }
+        }
+    )
 
 
 def test_stryker_timeout_counts_killed_and_unjudged_statuses_stop():
@@ -298,7 +358,9 @@ def test_stryker_timeout_counts_killed_and_unjudged_statuses_stop():
     rows = parse_stryker_report(_stryker_report("Timeout", "Killed", "Survived"))
     assert len(rows) == 1 and rows[0]["extra"]["killed_count"] == 2, rows
     # Stryker's own score leaves CompileError and Ignored out of the tally.
-    assert parse_stryker_report(_stryker_report("Killed", "CompileError", "Ignored")) == []
+    assert (
+        parse_stryker_report(_stryker_report("Killed", "CompileError", "Ignored")) == []
+    )
     for status in ("RuntimeError", "Pending", "Mystery"):
         try:
             parse_stryker_report(_stryker_report("Killed", status))
@@ -307,7 +369,13 @@ def test_stryker_timeout_counts_killed_and_unjudged_statuses_stop():
         else:
             raise AssertionError(f"{status} mutant was accepted")
     # Nothing judged is not a clean run: no mutant, or only unjudged ones.
-    for bad in ("", "not json", "{}", _stryker_report(), _stryker_report("Ignored", "CompileError")):
+    for bad in (
+        "",
+        "not json",
+        "{}",
+        _stryker_report(),
+        _stryker_report("Ignored", "CompileError"),
+    ):
         try:
             parse_stryker_report(bad)
         except Inconclusive:
@@ -317,26 +385,47 @@ def test_stryker_timeout_counts_killed_and_unjudged_statuses_stop():
 
 
 def test_js_candidate_selection():
-    paths = ["x.mjs", "x.test.mjs", "lone.mjs", "sub/y.js", "sub/y.test.js",
-             "fixtures/z.mjs", "fixtures/z.test.mjs", "node_modules/q/q.mjs", "node_modules/q/q.test.mjs",
-             "pkg/w.py", "pkg/test_w.py"]
-    assert suggest_candidates(paths) == ["pkg/w.py", "sub/y.js", "x.mjs"], suggest_candidates(paths)
+    paths = [
+        "x.mjs",
+        "x.test.mjs",
+        "lone.mjs",
+        "sub/y.js",
+        "sub/y.test.js",
+        "fixtures/z.mjs",
+        "fixtures/z.test.mjs",
+        "node_modules/q/q.mjs",
+        "node_modules/q/q.test.mjs",
+        "pkg/w.py",
+        "pkg/test_w.py",
+    ]
+    assert suggest_candidates(paths) == ["pkg/w.py", "sub/y.js", "x.mjs"], (
+        suggest_candidates(paths)
+    )
     assert no_test_modules(paths) == ["lone.mjs"], no_test_modules(paths)
     with tempfile.TemporaryDirectory() as root:
-        for name in ("x.mjs", "x.test.mjs", ".stryker-tmp/x.mjs", ".stryker-tmp/x.test.mjs"):
+        for name in (
+            "x.mjs",
+            "x.test.mjs",
+            ".stryker-tmp/x.mjs",
+            ".stryker-tmp/x.test.mjs",
+        ):
             os.makedirs(os.path.dirname(os.path.join(root, name)), exist_ok=True)
             open(os.path.join(root, name), "w").close()
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             main(["audit.py", "--suggest", root])
-        assert [json.loads(l)["candidate"] for l in buf.getvalue().splitlines()] == ["x.mjs"], buf.getvalue()
+        assert [json.loads(l)["candidate"] for l in buf.getvalue().splitlines()] == [
+            "x.mjs"
+        ], buf.getvalue()
         # The no-test stat counts JS modules in the same universe.
         for name in ("lone.mjs", "x.test.mjs"):
             open(os.path.join(root, name), "w").close()
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             main(["audit.py", "--no-tests", root])
-        assert json.loads(buf.getvalue()) == {"no_tests": ["lone.mjs"], "total": 2}, buf.getvalue()
+        assert json.loads(buf.getvalue()) == {"no_tests": ["lone.mjs"], "total": 2}, (
+            buf.getvalue()
+        )
 
 
 def _stub_npx(dirpath, report_text, exit_code=0, hang=False):
@@ -347,17 +436,25 @@ def _stub_npx(dirpath, report_text, exit_code=0, hang=False):
     Stryker that outlives `npx`; its pid goes to `child.pid`."""
     stub = os.path.join(dirpath, "npx")
     with open(stub, "w", encoding="utf-8") as f:
-        f.write(f"#!{sys.executable}\n"
-                "import json, os, sys\n"
-                f"open({os.path.join(dirpath, 'argv.json')!r}, 'w').write(json.dumps([os.getcwd()] + sys.argv[1:]))\n"
-                "conf = [a for a in sys.argv if a.endswith('.json')]\n"
-                + (f"import subprocess, time\n"
-                   f"open({os.path.join(dirpath, 'child.pid')!r}, 'w').write(str(subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(20)']).pid))\n"
-                   "time.sleep(60)\n" if hang else "") +
-                "if conf and " + ("False" if report_text is None else "True") + ":\n"
-                "    out = json.load(open(conf[0]))['jsonReporter']['fileName']\n"
-                f"    open(out, 'w').write({report_text!r})\n"
-                f"sys.exit({exit_code})\n")
+        f.write(
+            f"#!{sys.executable}\n"
+            "import json, os, sys\n"
+            f"open({os.path.join(dirpath, 'argv.json')!r}, 'w').write(json.dumps([os.getcwd()] + sys.argv[1:]))\n"
+            "conf = [a for a in sys.argv if a.endswith('.json')]\n"
+            + (
+                f"import subprocess, time\n"
+                f"open({os.path.join(dirpath, 'child.pid')!r}, 'w').write(str(subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(20)']).pid))\n"
+                "time.sleep(60)\n"
+                if hang
+                else ""
+            )
+            + "if conf and "
+            + ("False" if report_text is None else "True")
+            + ":\n"
+            "    out = json.load(open(conf[0]))['jsonReporter']['fileName']\n"
+            f"    open(out, 'w').write({report_text!r})\n"
+            f"sys.exit({exit_code})\n"
+        )
     os.chmod(stub, 0o755)
 
 
@@ -377,18 +474,40 @@ def test_run_js_target_through_stryker():
         argv = json.loads(Path(os.path.join(d, "argv.json")).read_text())
         assert os.path.realpath(argv[0]) == os.path.realpath(cwd), argv
         args = argv[1:]
-        assert args[:5] == ["-y", "-p", "@stryker-mutator/core@10.0.0", "-p", "@stryker-mutator/tap-runner@10.0.0"], args
+        assert args[:5] == [
+            "-y",
+            "-p",
+            "@stryker-mutator/core@10.0.0",
+            "-p",
+            "@stryker-mutator/tap-runner@10.0.0",
+        ], args
         assert args[5:7] == ["stryker", "run"], args
         tail = args[8:]
-        assert tail == ["--testRunner", "tap", "--coverageAnalysis", "perTest",
-                        "--mutate", "sample.mjs", "--testFiles", "sample.test.mjs",
-                        "--reporters", "clear-text,json"], tail
-        assert sorted(os.listdir(cwd)) == ["sample.mjs", "sample.test.mjs"], os.listdir(cwd)
+        assert tail == [
+            "--testRunner",
+            "tap",
+            "--coverageAnalysis",
+            "perTest",
+            "--mutate",
+            "sample.mjs",
+            "--testFiles",
+            "sample.test.mjs",
+            "--reporters",
+            "clear-text,json",
+        ], tail
+        assert sorted(os.listdir(cwd)) == ["sample.mjs", "sample.test.mjs"], os.listdir(
+            cwd
+        )
 
         # No sibling test file: nothing to run against.
         os.remove(os.path.join(cwd, "sample.test.mjs"))
         code, out, err = _run_cli(["--run", "sample.mjs"], [d], cwd)
-        assert code == 3 and out == "" and "INCONCLUSIVE" in err and "no sibling test file" in err, (code, out, err)
+        assert (
+            code == 3
+            and out == ""
+            and "INCONCLUSIVE" in err
+            and "no sibling test file" in err
+        ), (code, out, err)
         open(os.path.join(cwd, "sample.test.mjs"), "w").close()
 
         # Stryker fails, or writes no report.
@@ -397,10 +516,18 @@ def test_run_js_target_through_stryker():
         assert code == 3 and out == "" and "stryker run failed" in err, (code, out, err)
         _stub_npx(d, None)
         code, out, err = _run_cli(["--run", "sample.mjs"], [d], cwd)
-        assert code == 3 and out == "" and "wrote no JSON report" in err, (code, out, err)
+        assert code == 3 and out == "" and "wrote no JSON report" in err, (
+            code,
+            out,
+            err,
+        )
         _stub_npx(d, "")
         code, out, err = _run_cli(["--run", "sample.mjs"], [d], cwd)
-        assert code == 3 and out == "" and "not a Stryker JSON report" in err, (code, out, err)
+        assert code == 3 and out == "" and "not a Stryker JSON report" in err, (
+            code,
+            out,
+            err,
+        )
         # A parseable report with nothing judged is not a clean run either.
         _stub_npx(d, _stryker_report("Ignored", "CompileError"))
         code, out, err = _run_cli(["--run", "sample.mjs"], [d], cwd)
@@ -415,8 +542,9 @@ def test_run_js_target_through_stryker():
         # output pipe open, so the run would not return until it exits (20 s).
         _stub_npx(d, report, hang=True)
         started = time.monotonic()
-        code, out, err = _run_cli(["--run", "sample.mjs"], [d], cwd,
-                                  extra_env={"MUTATION_AUDIT_TIMEOUT": "2"})
+        code, out, err = _run_cli(
+            ["--run", "sample.mjs"], [d], cwd, extra_env={"MUTATION_AUDIT_TIMEOUT": "2"}
+        )
         assert time.monotonic() - started < 10, "the timed-out run waited on its child"
         assert code == 3 and out == "" and "timed out" in err, (code, out, err)
         child = int(Path(os.path.join(d, "child.pid")).read_text())

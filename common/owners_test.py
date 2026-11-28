@@ -10,10 +10,12 @@ import owners
 @pytest.fixture
 def listed(monkeypatch, tmp_path):
     """Point the reader at a list holding `text`."""
+
     def use(text):
         f = tmp_path / "list"
         f.write_bytes(text.encode())
         monkeypatch.setattr(owners, "OWNERS_FILE", str(f))
+
     return use
 
 

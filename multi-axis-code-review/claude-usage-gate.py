@@ -23,7 +23,10 @@ import sys
 import time
 from pathlib import Path
 
-HELPER = Path(__file__).resolve().parent.parent / "flow/ccstatusline-table/helpers/claude-usage.py"
+HELPER = (
+    Path(__file__).resolve().parent.parent
+    / "flow/ccstatusline-table/helpers/claude-usage.py"
+)
 BLOCK_PERCENT = 95
 
 PROCEED, CAPPED, UNKNOWN = 0, 20, 30

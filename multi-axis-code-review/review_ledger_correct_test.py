@@ -1,6 +1,7 @@
 """`review_ledger.py correct`: an append-only correction of a mutation row's outcome.
 Seams: the command line over a throwaway ledger, then every reader (`report`, `escapes` input
 via `read_ledger`) over the same ledger. HOME is a temp dir."""
+
 import json
 import os
 import subprocess
@@ -16,15 +17,36 @@ FALSE_ROW = "skills/130/worker-mutation/1/fixm2"
 
 def run(tmp_path, *args):
     env = dict(os.environ, HOME=str(tmp_path / "home"))
-    return subprocess.run([sys.executable, SCRIPT, *map(str, args)], capture_output=True, text=True, env=env)
+    return subprocess.run(
+        [sys.executable, SCRIPT, *map(str, args)],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
 
 
 def append_mutation(tmp_path, ledger, mutation_id, outcome, seconds, ticket=130):
     """A mutation row the only way `append` takes one: from a status file."""
     status = tmp_path / f"status-{mutation_id}"
     status.write_text(outcome + "\n")
-    return run(tmp_path, "append", "--repo", "skills", "--ticket", ticket, "--type", "worker-mutation",
-               "--mutation-id", mutation_id, "--status-file", status, "--seconds", seconds, "--ledger", ledger)
+    return run(
+        tmp_path,
+        "append",
+        "--repo",
+        "skills",
+        "--ticket",
+        ticket,
+        "--type",
+        "worker-mutation",
+        "--mutation-id",
+        mutation_id,
+        "--status-file",
+        status,
+        "--seconds",
+        seconds,
+        "--ledger",
+        ledger,
+    )
 
 
 def ledger_with_false_red(tmp_path):
@@ -34,9 +56,30 @@ def ledger_with_false_red(tmp_path):
     return ledger
 
 
-def correct(tmp_path, ledger, outcome="green", row=FALSE_ROW, reason="helper passed red unconditionally", ticket=130):
-    return run(tmp_path, "correct", "--repo", "skills", "--ticket", ticket, "--row", row,
-               "--outcome", outcome, "--reason", reason, "--ledger", ledger)
+def correct(
+    tmp_path,
+    ledger,
+    outcome="green",
+    row=FALSE_ROW,
+    reason="helper passed red unconditionally",
+    ticket=130,
+):
+    return run(
+        tmp_path,
+        "correct",
+        "--repo",
+        "skills",
+        "--ticket",
+        ticket,
+        "--row",
+        row,
+        "--outcome",
+        outcome,
+        "--reason",
+        reason,
+        "--ledger",
+        ledger,
+    )
 
 
 def report(tmp_path, ledger):
@@ -45,7 +88,9 @@ def report(tmp_path, ledger):
     return {t["type"]: t for t in json.loads(r.stdout)["types"]}["worker-mutation"]
 
 
-def test_correction_supersedes_the_row_in_report_and_leaves_the_original_line_untouched(tmp_path):
+def test_correction_supersedes_the_row_in_report_and_leaves_the_original_line_untouched(
+    tmp_path,
+):
     ledger = ledger_with_false_red(tmp_path)
     before = ledger.read_text()
     assert report(tmp_path, ledger)["red_rate"] == 1.0
@@ -57,7 +102,9 @@ def test_correction_supersedes_the_row_in_report_and_leaves_the_original_line_un
     assert report(tmp_path, ledger)["red_rate"] == 0.0
 
 
-def test_read_ledger_serves_the_corrected_outcome_and_hides_the_correction_row(tmp_path):
+def test_read_ledger_serves_the_corrected_outcome_and_hides_the_correction_row(
+    tmp_path,
+):
     ledger = ledger_with_false_red(tmp_path)
     assert correct(tmp_path, ledger, "green").returncode == 0
     rows = review_ledger.read_ledger(ledger)
@@ -77,7 +124,10 @@ def test_a_later_append_or_harvest_write_keeps_the_correction_row(tmp_path):
     r = append_mutation(tmp_path, ledger, "other", "red", 1)
     assert r.returncode == 0, r.stderr
     assert len(ledger.read_text().splitlines()) == 3
-    assert sorted(r["outcome"] for r in review_ledger.read_ledger(ledger)) == ["green", "red"]
+    assert sorted(r["outcome"] for r in review_ledger.read_ledger(ledger)) == [
+        "green",
+        "red",
+    ]
 
 
 def test_refuses_a_row_that_is_not_in_the_ledger_and_writes_nothing(tmp_path):
@@ -91,15 +141,41 @@ def test_refuses_a_row_that_is_not_in_the_ledger_and_writes_nothing(tmp_path):
 def test_refuses_a_row_of_another_ticket_or_repo(tmp_path):
     ledger = ledger_with_false_red(tmp_path)
     assert correct(tmp_path, ledger, ticket=131).returncode == 2
-    r = run(tmp_path, "correct", "--repo", "other", "--ticket", 130, "--row", FALSE_ROW, "--outcome", "green",
-            "--reason", "x", "--ledger", ledger)
+    r = run(
+        tmp_path,
+        "correct",
+        "--repo",
+        "other",
+        "--ticket",
+        130,
+        "--row",
+        FALSE_ROW,
+        "--outcome",
+        "green",
+        "--reason",
+        "x",
+        "--ledger",
+        ledger,
+    )
     assert r.returncode == 2
 
 
 def test_refuses_a_row_that_is_not_a_mutation_row(tmp_path):
     ledger = tmp_path / "ledger.jsonl"
-    r = run(tmp_path, "append", "--repo", "skills", "--ticket", 7, "--type", "codex-gate", "--skip-reason", "size",
-            "--ledger", ledger)
+    r = run(
+        tmp_path,
+        "append",
+        "--repo",
+        "skills",
+        "--ticket",
+        7,
+        "--type",
+        "codex-gate",
+        "--skip-reason",
+        "size",
+        "--ledger",
+        ledger,
+    )
     assert r.returncode == 0, r.stderr
     row_id = json.loads(ledger.read_text().splitlines()[0])["row_id"]
     before = ledger.read_text()
@@ -117,8 +193,13 @@ def test_refuses_an_empty_reason_and_a_bad_outcome(tmp_path):
 
 def test_a_correction_naming_a_missing_row_fails_the_reader_loud(tmp_path):
     ledger = ledger_with_false_red(tmp_path)
-    orphan = {"row_id": "skills/130/correction/1/x", "type": "correction", "corrects": "skills/130/gone",
-              "outcome": "green", "reason": "r"}
+    orphan = {
+        "row_id": "skills/130/correction/1/x",
+        "type": "correction",
+        "corrects": "skills/130/gone",
+        "outcome": "green",
+        "reason": "r",
+    }
     with open(ledger, "a") as fh:
         fh.write(json.dumps(orphan) + "\n")
     try:
@@ -131,8 +212,12 @@ def test_a_correction_naming_a_missing_row_fails_the_reader_loud(tmp_path):
 
 def test_a_hand_built_row_with_no_row_id_still_reads(tmp_path):
     ledger = tmp_path / "ledger.jsonl"
-    ledger.write_text(json.dumps({"repo": "skills", "ticket": 1, "type": "spec"}) + "\n")
-    assert review_ledger.read_ledger(ledger) == [{"repo": "skills", "ticket": 1, "type": "spec"}]
+    ledger.write_text(
+        json.dumps({"repo": "skills", "ticket": 1, "type": "spec"}) + "\n"
+    )
+    assert review_ledger.read_ledger(ledger) == [
+        {"repo": "skills", "ticket": 1, "type": "spec"}
+    ]
 
 
 def test_a_mutation_re_run_under_the_same_id_is_not_read_as_corrected(tmp_path):
@@ -150,12 +235,19 @@ def test_the_eleventh_correction_wins_over_the_second_whatever_the_file_order(tm
     ledger = ledger_with_false_red(tmp_path)
     outcomes = ["green", "red", "unknown"]
     for k in range(11):
-        assert correct(tmp_path, ledger, outcomes[k % 3], reason=f"round {k}").returncode == 0
+        assert (
+            correct(tmp_path, ledger, outcomes[k % 3], reason=f"round {k}").returncode
+            == 0
+        )
     lines = ledger.read_text().splitlines()
     assert len(lines) == 12  # no correction overwrote another
-    ids = [json.loads(x)["row_id"][len(FALSE_ROW):] for x in lines]
-    assert ids.index("/correction/10") < ids.index("/correction/2")  # text order: 10 sorts before 2
-    assert [r["outcome"] for r in review_ledger.read_ledger(ledger)] == [outcomes[10 % 3]]
+    ids = [json.loads(x)["row_id"][len(FALSE_ROW) :] for x in lines]
+    assert ids.index("/correction/10") < ids.index(
+        "/correction/2"
+    )  # text order: 10 sorts before 2
+    assert [r["outcome"] for r in review_ledger.read_ledger(ledger)] == [
+        outcomes[10 % 3]
+    ]
 
 
 def write_rows(ledger, *rows):
@@ -164,11 +256,22 @@ def write_rows(ledger, *rows):
             fh.write(json.dumps(row) + "\n")
 
 
-def test_a_correction_of_a_row_that_is_not_a_mutation_row_fails_the_reader_loud(tmp_path):
+def test_a_correction_of_a_row_that_is_not_a_mutation_row_fails_the_reader_loud(
+    tmp_path,
+):
     ledger = tmp_path / "ledger.jsonl"
-    write_rows(ledger, {"row_id": "skills/1/spec/1/x", "type": "spec"},
-               {"row_id": "c1", "type": "correction", "corrects": "skills/1/spec/1/x", "outcome": "green",
-                "reason": "r", "target_sha256": "x"})
+    write_rows(
+        ledger,
+        {"row_id": "skills/1/spec/1/x", "type": "spec"},
+        {
+            "row_id": "c1",
+            "type": "correction",
+            "corrects": "skills/1/spec/1/x",
+            "outcome": "green",
+            "reason": "r",
+            "target_sha256": "x",
+        },
+    )
     try:
         review_ledger.read_ledger(ledger)
     except ValueError as e:
@@ -180,8 +283,17 @@ def test_a_correction_of_a_row_that_is_not_a_mutation_row_fails_the_reader_loud(
 def test_a_correction_with_an_outcome_no_mutation_has_fails_the_reader_loud(tmp_path):
     ledger = ledger_with_false_red(tmp_path)
     target = review_ledger.read_ledger_raw(ledger)[0]
-    write_rows(ledger, {"row_id": "c1", "type": "correction", "corrects": FALSE_ROW, "outcome": "fixed",
-                        "reason": "r", "target_sha256": review_ledger.row_digest(target)})
+    write_rows(
+        ledger,
+        {
+            "row_id": "c1",
+            "type": "correction",
+            "corrects": FALSE_ROW,
+            "outcome": "fixed",
+            "reason": "r",
+            "target_sha256": review_ledger.row_digest(target),
+        },
+    )
     try:
         review_ledger.read_ledger(ledger)
     except ValueError as e:
@@ -196,20 +308,67 @@ def test_harvest_keeps_the_correction_row(tmp_path):
     cache, transcripts = tmp_path / "cache", tmp_path / "tr"
     (cache / "skills").mkdir(parents=True)
     transcripts.mkdir()
-    (cache / "skills" / "findings-standards-9.jsonl").write_text(json.dumps(
-        {"id": "S1", "axis": "standards", "severity": "hard", "file": "a.py", "title": "t"}) + "\n")
-    r = run(tmp_path, "harvest", "--cache", cache, "--transcripts", transcripts, "--ledger", ledger,
-            "--review-file", tmp_path / "review.md")
+    (cache / "skills" / "findings-standards-9.jsonl").write_text(
+        json.dumps(
+            {
+                "id": "S1",
+                "axis": "standards",
+                "severity": "hard",
+                "file": "a.py",
+                "title": "t",
+            }
+        )
+        + "\n"
+    )
+    r = run(
+        tmp_path,
+        "harvest",
+        "--cache",
+        cache,
+        "--transcripts",
+        transcripts,
+        "--ledger",
+        ledger,
+        "--review-file",
+        tmp_path / "review.md",
+    )
     assert r.returncode == 0, r.stderr
     raw = review_ledger.read_ledger_raw(ledger)
-    assert sorted(r["type"] for r in raw) == ["correction", "standards", "worker-mutation"]  # harvest ran
-    assert [r["outcome"] for r in review_ledger.read_ledger(ledger) if r["type"] == "worker-mutation"] == ["green"]
+    assert sorted(r["type"] for r in raw) == [
+        "correction",
+        "standards",
+        "worker-mutation",
+    ]  # harvest ran
+    assert [
+        r["outcome"]
+        for r in review_ledger.read_ledger(ledger)
+        if r["type"] == "worker-mutation"
+    ] == ["green"]
 
 
 def test_append_refuses_a_hand_written_outcome_on_a_mutation_row(tmp_path):
     """#1969: a mutation row's outcome comes from a status file, never from the caller's word."""
     ledger = tmp_path / "ledger.jsonl"
-    r = run(tmp_path, "append", "--repo", "skills", "--ticket", 130, "--type", "worker-mutation",
-            "--mutation-id", "fixm2", "--outcome", "red", "--seconds", 5, "--ledger", ledger)
-    assert r.returncode == 2 and "unrecognized arguments: --outcome" in r.stderr, (r.returncode, r.stderr)
+    r = run(
+        tmp_path,
+        "append",
+        "--repo",
+        "skills",
+        "--ticket",
+        130,
+        "--type",
+        "worker-mutation",
+        "--mutation-id",
+        "fixm2",
+        "--outcome",
+        "red",
+        "--seconds",
+        5,
+        "--ledger",
+        ledger,
+    )
+    assert r.returncode == 2 and "unrecognized arguments: --outcome" in r.stderr, (
+        r.returncode,
+        r.stderr,
+    )
     assert not ledger.exists()

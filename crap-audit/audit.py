@@ -18,12 +18,15 @@ counts as 0% covered on both axes.
 suggests the two gate values. The judgment pass (bucket beyond score-band,
 real prose) is a later skill, not this file.
 """
+
 import json
 import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness"))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness")
+)
 import auditlib
 
 FLOOR = 15
@@ -114,8 +117,14 @@ def normalize(radon_json, coverage_json):
     # radon's, one coverage's), not a genuinely untested one, and every
     # function in it would silently read as 0% covered.
     unmatched_radon = set(radon_json) - set(files)
-    unmatched_coverage_basenames = {os.path.basename(f) for f in set(files) - set(radon_json)}
-    collided = {f for f in unmatched_radon if os.path.basename(f) in unmatched_coverage_basenames}
+    unmatched_coverage_basenames = {
+        os.path.basename(f) for f in set(files) - set(radon_json)
+    }
+    collided = {
+        f
+        for f in unmatched_radon
+        if os.path.basename(f) in unmatched_coverage_basenames
+    }
     if collided:
         raise ValueError(
             f"radon file(s) {sorted(collided)} share a basename with an "
@@ -235,8 +244,12 @@ def score(rows, floor=FLOOR):
         ranking.append(
             {
                 **row,
-                "statement_coverage": row["statement_coverage"] if axis in ("both", "stmt") else None,
-                "branch_coverage": row["branch_coverage"] if axis in ("both", "branch") else None,
+                "statement_coverage": row["statement_coverage"]
+                if axis in ("both", "stmt")
+                else None,
+                "branch_coverage": row["branch_coverage"]
+                if axis in ("both", "branch")
+                else None,
                 "coverage": coverage,
                 "crap": crap,
             }
@@ -273,7 +286,10 @@ def score(rows, floor=FLOOR):
 
     return {
         "findings": findings,
-        "under_floor": {"count": len(under_floor), "sample": under_floor[:UNDER_FLOOR_SAMPLE]},
+        "under_floor": {
+            "count": len(under_floor),
+            "sample": under_floor[:UNDER_FLOOR_SAMPLE],
+        },
         "gates": gates,
         "ranking": ranking,
     }

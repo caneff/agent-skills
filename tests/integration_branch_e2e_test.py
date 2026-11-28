@@ -29,6 +29,7 @@ What a green run does NOT cover (the seam is blind to it):
 - whether a spec run, a slice worker or the fix worker follows the prose in
   `implement-spec/SKILL.md` and `implement/SKILL.md`.
 """
+
 import json
 import os
 import subprocess
@@ -37,7 +38,9 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common")
+)
 import fixture_identity
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -61,13 +64,21 @@ class SpecLife:
         home, fakebin = os.path.join(self.tmp, "home"), os.path.join(self.tmp, "bin")
         os.makedirs(fakebin)
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        self.env = {**env, **IDENT, "HOME": home, "PATH": fakebin + os.pathsep + env["PATH"]}
-        self.prs = os.path.join(self.tmp, "prs")  # the open slice PRs `gh pr list` answers with
+        self.env = {
+            **env,
+            **IDENT,
+            "HOME": home,
+            "PATH": fakebin + os.pathsep + env["PATH"],
+        }
+        self.prs = os.path.join(
+            self.tmp, "prs"
+        )  # the open slice PRs `gh pr list` answers with
         Path(self.prs).write_text("[]")
         Path(fakebin, "gh").write_text(
-            '#!/usr/bin/env bash\n'
+            "#!/usr/bin/env bash\n"
             f'if [ "$1 $2" = "pr list" ]; then cat {self.prs}; exit 0; fi\n'
-            'echo "fake gh: unexpected $*" >&2; exit 1\n')
+            'echo "fake gh: unexpected $*" >&2; exit 1\n'
+        )
         os.chmod(os.path.join(fakebin, "gh"), 0o755)
         origin = os.path.join(self.tmp, "origin.git")
         # fix-check asks GitHub through the slug of `origin`: origin is named as the GitHub repo `o/r`,
@@ -76,23 +87,44 @@ class SpecLife:
         self.git(self.tmp, "init", "-q", "--bare", "-b", "main", origin)
         self.primary = os.path.join(self.tmp, "repo")
         self.git(self.tmp, "clone", "-q", origin, self.primary)
-        self.git(self.primary, "remote", "set-url", "origin", "https://github.com/o/r.git")
+        self.git(
+            self.primary, "remote", "set-url", "origin", "https://github.com/o/r.git"
+        )
         Path(self.primary, "AGENTS.md").write_text(AGENTS)
         self.commit(self.primary, "base")
         self.git(self.primary, "push", "-q", "origin", "main")
         self.git(self.primary, "remote", "set-head", "origin", "main")
         self.reviews = os.path.join(home, ".cache", "agent-reviews", "repo")
         os.makedirs(self.reviews)
-        self.transcripts = os.path.join(home, ".claude", "projects")  # empty: no cost attributable
+        self.transcripts = os.path.join(
+            home, ".claude", "projects"
+        )  # empty: no cost attributable
         os.makedirs(self.transcripts)
         # The Codex pass skipped by the size gate, on record, for the spec's review.
-        code, out = self.run_tool(self.primary, "python3", LEDGER, "append", "--repo", "repo",
-                                  "--ticket", "3", "--type", "codex-gate", "--skip-reason", "size")
+        code, out = self.run_tool(
+            self.primary,
+            "python3",
+            LEDGER,
+            "append",
+            "--repo",
+            "repo",
+            "--ticket",
+            "3",
+            "--type",
+            "codex-gate",
+            "--skip-reason",
+            "size",
+        )
         assert code == 0, out
 
     def git(self, cwd, *args):
-        done = subprocess.run(["git", "-c", self.insteadof, *args], cwd=cwd, env=self.env,
-                              capture_output=True, text=True)
+        done = subprocess.run(
+            ["git", "-c", self.insteadof, *args],
+            cwd=cwd,
+            env=self.env,
+            capture_output=True,
+            text=True,
+        )
         assert done.returncode == 0, (args, done.stderr)
         return done.stdout.strip()
 
@@ -104,7 +136,9 @@ class SpecLife:
 
     def open_prs(self, *prs):
         """The open slice PRs `gh pr list` answers with, each a `(number, base)`."""
-        Path(self.prs).write_text(json.dumps([{"number": n, "url": "u", "baseRefName": b} for n, b in prs]))
+        Path(self.prs).write_text(
+            json.dumps([{"number": n, "url": "u", "baseRefName": b} for n, b in prs])
+        )
 
     def run_tool(self, cwd, *cmd, reaches_origin=False):
         """Run `cmd`; `reaches_origin` lets its own git calls fetch and push to the bare clone, which
@@ -112,8 +146,15 @@ class SpecLife:
         env = self.env
         if reaches_origin:
             key, value = self.insteadof.split("=", 1)
-            env = {**env, "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": key, "GIT_CONFIG_VALUE_0": value}
-        done = subprocess.run([str(c) for c in cmd], cwd=cwd, env=env, capture_output=True, text=True)
+            env = {
+                **env,
+                "GIT_CONFIG_COUNT": "1",
+                "GIT_CONFIG_KEY_0": key,
+                "GIT_CONFIG_VALUE_0": value,
+            }
+        done = subprocess.run(
+            [str(c) for c in cmd], cwd=cwd, env=env, capture_output=True, text=True
+        )
         return done.returncode, done.stdout + done.stderr
 
 
@@ -127,11 +168,22 @@ def test_a_spec_lands_through_its_integration_branch(life):
     life.git(life.primary, "push", "-q", "origin", "main:spec-3")
     spec_ws = os.path.join(life.tmp, "spec-3")
     life.git(life.primary, "fetch", "-q", "origin")
-    life.git(life.primary, "worktree", "add", "-q", "-b", "spec-3", spec_ws, "origin/spec-3")
+    life.git(
+        life.primary, "worktree", "add", "-q", "-b", "spec-3", spec_ws, "origin/spec-3"
+    )
 
     # A slice of #3: branched from origin/spec-3, its base recorded.
     slice_ws = os.path.join(life.tmp, "implement-4")
-    life.git(life.primary, "worktree", "add", "-q", "-b", "implement-4", slice_ws, "origin/spec-3")
+    life.git(
+        life.primary,
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "implement-4",
+        slice_ws,
+        "origin/spec-3",
+    )
     life.git(life.primary, "config", "branch.implement-4.base", "spec-3")
     life.commit(slice_ws, "slice-4", "slice 4\n\nCloses #4")
     code, out = life.run_tool(slice_ws, "bash", GATE, "HEAD")
@@ -153,8 +205,15 @@ def test_a_spec_lands_through_its_integration_branch(life):
     life.git(life.primary, "push", "-q", "origin", "main")
 
     # The closing check is the integration PR's.
-    code, section = life.run_tool(life.primary, "python3", CLOSING, life.primary, "3",
-                                  "--surface", "the integration PR on GitHub")
+    code, section = life.run_tool(
+        life.primary,
+        "python3",
+        CLOSING,
+        life.primary,
+        "3",
+        "--surface",
+        "the integration PR on GitHub",
+    )
     assert code == 0, section
     assert "base `main`, head `spec-3`" in section
     assert "`origin/main...spec-3`" in section
@@ -165,7 +224,9 @@ def test_a_spec_lands_through_its_integration_branch(life):
     block = section.split("### The spec-level review", 1)[1].split("```\n", 2)[1]
     code, out = life.run_tool(spec_ws, "bash", "-c", block, reaches_origin=True)
     assert code == 0, out
-    assert life.git(spec_ws, "rev-parse", "HEAD") == life.git(spec_ws, "rev-parse", "origin/spec-3")
+    assert life.git(spec_ws, "rev-parse", "HEAD") == life.git(
+        spec_ws, "rev-parse", "origin/spec-3"
+    )
     reviewed = life.git(spec_ws, "log", "--format=%s", "origin/main...spec-3")
     assert "slice 4" in reviewed
     life.git(spec_ws, "merge-base", "--is-ancestor", "origin/main", "spec-3")
@@ -173,13 +234,35 @@ def test_a_spec_lands_through_its_integration_branch(life):
     # One review keyed on #3, one fix round on spec-3.
     for axis in ("standards", "spec", "correctness"):
         Path(life.reviews, f"findings-{axis}-3.jsonl").write_text(
-            json.dumps({"id": "P1", "axis": "spec", "severity": "hard", "file": "f", "title": "t"}) + "\n"
-            if axis == "spec" else "")
+            json.dumps(
+                {
+                    "id": "P1",
+                    "axis": "spec",
+                    "severity": "hard",
+                    "file": "f",
+                    "title": "t",
+                }
+            )
+            + "\n"
+            if axis == "spec"
+            else ""
+        )
         Path(life.reviews, f"findings-{axis}-3.done").write_text("")
         # A real wave appends its ledger row per axis; the gate refuses a sidecar without one.
-        code, out = life.run_tool(life.primary, "python3", LEDGER, "append", "--repo", "repo",
-                                  "--ticket", "3", "--type", axis,
-                                  "--transcripts", life.transcripts)
+        code, out = life.run_tool(
+            life.primary,
+            "python3",
+            LEDGER,
+            "append",
+            "--repo",
+            "repo",
+            "--ticket",
+            "3",
+            "--type",
+            axis,
+            "--transcripts",
+            life.transcripts,
+        )
         assert code == 0, out
     Path(life.reviews, "dispositions-3.jsonl").write_text("")
     code, out = life.run_tool(spec_ws, "bash", GATE, "HEAD")
@@ -187,7 +270,8 @@ def test_a_spec_lands_through_its_integration_branch(life):
     assert "no disposition for P1" in out
     fix = life.commit(spec_ws, "fix-p1")
     Path(life.reviews, "dispositions-3.jsonl").write_text(
-        json.dumps({"id": "P1", "outcome": "fixed", "sha": fix}) + "\n")
+        json.dumps({"id": "P1", "outcome": "fixed", "sha": fix}) + "\n"
+    )
     code, out = life.run_tool(spec_ws, "bash", GATE, "HEAD")
     assert code == 0, out
     assert "1 findings, each disposed once" in out
@@ -197,4 +281,3 @@ def test_a_spec_lands_through_its_integration_branch(life):
     code, out = life.run_tool(life.primary, "bash", FIX_CHECK, "3", "origin/spec-3")
     assert code == 0, out
     assert "1 findings, each disposed once" in out
-

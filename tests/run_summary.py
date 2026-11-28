@@ -21,6 +21,7 @@ reads as a pass; a gate failure or a failing suite is `fail`. Suites that
 `tests/all.sh` starts get a scratch `TESTS_RUN_DIR`, so a nested run never
 writes here. A damaged line is skipped. Report-only: nothing here fails a run.
 """
+
 import argparse
 import contextlib
 import json
@@ -55,7 +56,9 @@ def report(d, top):
             if s["verdict"] == "fail":
                 failed[s["label"]] = failed.get(s["label"], 0) + 1
     incomplete = sum(r["status"] == "incomplete" for r in runs)
-    print(f"{len(runs)} runs, {incomplete} incomplete, {sum(r['status'] == 'fail' for r in runs)} failed")
+    print(
+        f"{len(runs)} runs, {incomplete} incomplete, {sum(r['status'] == 'fail' for r in runs)} failed"
+    )
     print("slowest suites (worst wall over the kept runs):")
     for label, w in sorted(worst.items(), key=lambda kv: -kv[1])[:top]:
         print(f"  {w:8.1f}s  {label}")
@@ -71,7 +74,11 @@ def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = p.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("report")
-    r.add_argument("--dir", default=os.environ.get("TESTS_RUN_DIR") or os.path.expanduser("~/.cache/test-runs"))
+    r.add_argument(
+        "--dir",
+        default=os.environ.get("TESTS_RUN_DIR")
+        or os.path.expanduser("~/.cache/test-runs"),
+    )
     r.add_argument("--top", type=int, default=10)
     a = p.parse_args()
     return report(a.dir, a.top)

@@ -21,6 +21,7 @@ exits 0, for `tests/all.sh` to print on every run; it prints no `FAIL` line, so
 the nightly backstop never reads it as a failed suite. A count that could not
 read an import says `incomplete` on that line.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -42,14 +43,16 @@ POINTER = re.compile(r"Before you [^:]+: read `")
 
 def resolve(path: str, root: Path, base: Path) -> Path:
     if path.startswith(SKILLS_PREFIX):
-        return root / path[len(SKILLS_PREFIX):]
+        return root / path[len(SKILLS_PREFIX) :]
     if path.startswith("~/"):
         return Path(os.environ["HOME"]) / path[2:]
     p = Path(path)
     return p if p.is_absolute() else base / p
 
 
-def count(file: Path, label: str, root: Path, depth: int, rows: list, errors: list) -> None:
+def count(
+    file: Path, label: str, root: Path, depth: int, rows: list, errors: list
+) -> None:
     text = file.read_text()
     rows.append((label, len(text.split())))
     if depth >= MAX_IMPORT_DEPTH:
@@ -78,10 +81,14 @@ def check_pointers(file: Path, root: Path, errors: list) -> None:
     for n, line in logical_lines(file.read_text()):
         for path in CODE_PATH.findall(line):
             if not resolve(path, root, file.parent).exists():
-                errors.append(f"{file.name}:{n}: names a path that does not exist: {path}")
+                errors.append(
+                    f"{file.name}:{n}: names a path that does not exist: {path}"
+                )
             if path.endswith(".md") and not POINTER.search(line):
-                errors.append(f"{file.name}:{n}: pointer line names no action "
-                              f"(want \"Before you <action>: read `{path}`\")")
+                errors.append(
+                    f"{file.name}:{n}: pointer line names no action "
+                    f'(want "Before you <action>: read `{path}`")'
+                )
 
 
 def main() -> int:
@@ -96,16 +103,25 @@ def main() -> int:
     count(claude_md, "CLAUDE.md", args.root, 0, rows, errors)
     total = sum(w for _, w in rows)
     if args.summary:
-        print(f"always-on: total {total} words" + (f", incomplete: {errors[0]}" if errors else "")
-              + (f", over its budget of {BUDGET}" if total > BUDGET else ""))
+        print(
+            f"always-on: total {total} words"
+            + (f", incomplete: {errors[0]}" if errors else "")
+            + (f", over its budget of {BUDGET}" if total > BUDGET else "")
+        )
         return 0
     check_pointers(claude_md, args.root, errors)
     for label, words in rows:
         print(f"  {words:5d}  {label}")
     for e in errors:
         print(f"FAIL {e}")
-    print(f"always-on: total {total} words, "
-          + (f"over its budget of {BUDGET}" if total > BUDGET else f"within budget {BUDGET}"))
+    print(
+        f"always-on: total {total} words, "
+        + (
+            f"over its budget of {BUDGET}"
+            if total > BUDGET
+            else f"within budget {BUDGET}"
+        )
+    )
     return 1 if errors else 0
 
 

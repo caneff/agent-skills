@@ -9,6 +9,7 @@ and fails on one that does not parse to a mapping with a non-empty string
 `name` and `description`; a duplicate key fails too, as in npm `yaml`. The
 other cases feed `problems` fixtures, so each failure is caught by its own
 assertion."""
+
 import subprocess
 from pathlib import Path
 
@@ -27,7 +28,9 @@ def _no_dup(loader, node, deep=False):
     for k, _ in node.value:
         key = loader.construct_object(k, deep=True)
         if key in seen:
-            raise yaml.YAMLError(f"duplicate key {key!r} (npm yaml rejects it, PyYAML keeps the last)")
+            raise yaml.YAMLError(
+                f"duplicate key {key!r} (npm yaml rejects it, PyYAML keeps the last)"
+            )
         seen.add(key)
     return yaml.SafeLoader.construct_mapping(loader, node, deep)
 
@@ -47,22 +50,32 @@ def problems(text: str) -> list[str]:
         return [f"frontmatter is not valid YAML: {str(e)!r}"]
     if not isinstance(data, dict):
         return ["frontmatter is not a mapping"]
-    return [f"frontmatter `{k}` is not a non-empty string"
-            for k in ("name", "description")
-            if not isinstance(data.get(k), str) or not data[k].strip()]
+    return [
+        f"frontmatter `{k}` is not a non-empty string"
+        for k in ("name", "description")
+        if not isinstance(data.get(k), str) or not data[k].strip()
+    ]
 
 
 def tracked_skill_files() -> list[str]:
-    out = subprocess.run(["git", "ls-files", "-z", "--", "SKILL.md", "*/SKILL.md"],
-                         cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    out = subprocess.run(
+        ["git", "ls-files", "-z", "--", "SKILL.md", "*/SKILL.md"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
     return [f for f in out.split("\0") if f]
 
 
 def test_every_tracked_skill_md_parses_as_strict_yaml():
     files = tracked_skill_files()
     assert files, "no tracked SKILL.md found, so nothing was parsed"
-    bad = [f"{f}: {p}" for f in files
-           for p in problems((ROOT / f).read_text(encoding="utf-8"))]
+    bad = [
+        f"{f}: {p}"
+        for f in files
+        for p in problems((ROOT / f).read_text(encoding="utf-8"))
+    ]
     assert not bad, "\n".join(bad)
 
 
@@ -73,15 +86,21 @@ def test_sound_frontmatter_has_no_problems():
     assert problems(GOOD) == []
 
 
-@pytest.mark.parametrize("text, needle", [
-    ("---\nname: x\ndescription: Does a thing: well\n---\n", "not valid YAML"),
-    ("---\nname: x\nname: y\ndescription: d\n---\n", "duplicate key 'name'"),
-    ("no frontmatter\n", "no ---/--- frontmatter block"),
-    ("---\n- a\n- b\n---\n", "not a mapping"),
-    ("---\nname: x\n---\n", "`description` is not a non-empty string"),
-    ("---\nname: 12\ndescription: d\n---\n", "`name` is not a non-empty string"),
-    ("---\nname: x\ndescription: '  '\n---\n", "`description` is not a non-empty string"),
-    ("---\nname: ''\ndescription: d\n---\n", "`name` is not a non-empty string"),
-])
+@pytest.mark.parametrize(
+    "text, needle",
+    [
+        ("---\nname: x\ndescription: Does a thing: well\n---\n", "not valid YAML"),
+        ("---\nname: x\nname: y\ndescription: d\n---\n", "duplicate key 'name'"),
+        ("no frontmatter\n", "no ---/--- frontmatter block"),
+        ("---\n- a\n- b\n---\n", "not a mapping"),
+        ("---\nname: x\n---\n", "`description` is not a non-empty string"),
+        ("---\nname: 12\ndescription: d\n---\n", "`name` is not a non-empty string"),
+        (
+            "---\nname: x\ndescription: '  '\n---\n",
+            "`description` is not a non-empty string",
+        ),
+        ("---\nname: ''\ndescription: d\n---\n", "`name` is not a non-empty string"),
+    ],
+)
 def test_each_malformed_frontmatter_is_reported(text, needle):
     assert any(needle in p for p in problems(text)), problems(text)

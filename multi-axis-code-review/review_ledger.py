@@ -94,6 +94,7 @@ with its correctness row). A status file holds one of the words `red`, `green`, 
 recipe writes them and owns the exit-status mapping); anything else is `unknown`, never red or green. `report` gives a mutation type its red rate
 over the mutations whose outcome is known, and counts the `unknown` ones beside it.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -133,14 +134,27 @@ DEFAULT_LEDGER = REVIEWS_ROOT / "ledger.jsonl"
 
 DEFAULT_TRANSCRIPTS = Path.home() / ".claude" / "projects"
 TOKEN_KINDS = ("input", "output", "cache_write", "cache_read")
-_USAGE_FIELDS = {"input": "input_tokens", "output": "output_tokens",
-                 "cache_write": "cache_creation_input_tokens", "cache_read": "cache_read_input_tokens"}
+_USAGE_FIELDS = {
+    "input": "input_tokens",
+    "output": "output_tokens",
+    "cache_write": "cache_creation_input_tokens",
+    "cache_read": "cache_read_input_tokens",
+}
 
 # Report order. Mutation rows come from `append` only.
 REVIEW_TYPES = (
-    "standards", "spec", "correctness", "over-engineering", "verification",
-    "witness-mutation", "call-site-mutation", "codex-gate", "codex-second",
-    "codex-third", "codex-audit", "worker-mutation",
+    "standards",
+    "spec",
+    "correctness",
+    "over-engineering",
+    "verification",
+    "witness-mutation",
+    "call-site-mutation",
+    "codex-gate",
+    "codex-second",
+    "codex-third",
+    "codex-audit",
+    "worker-mutation",
 )
 MUTATION_TYPES = ("witness-mutation", "call-site-mutation", "worker-mutation")
 CODEX_TYPES = ("codex-gate", "codex-second", "codex-third")
@@ -155,6 +169,7 @@ def is_codex(row_type) -> bool:
     of the family, so a new Codex type is never a Claude reviewer in one place and Codex in another."""
     return str(row_type).startswith("codex-")
 
+
 DEFAULT_WEIGHTS = {"hard": 3, "judgement": 1, "high": 3, "medium": 2, "low": 1}
 VALUE_OUTCOMES = ("fixed", "filed", "moved")
 # Drifted label -> canonical outcome, plus whether it flags a partial fix.
@@ -162,7 +177,14 @@ PARTIAL_LABELS = {"partial": "fixed", "fixed-partial": "fixed"}
 NOT_FIXED_LABELS = ("not-fixed", "not_fixed")
 # A not-fixed row is a dispute when its own words say the finding was wrong,
 # and a leftover when they say the fix did not land; no words at all is unknown.
-DISPUTE_MARKERS = ("dispute", "false positive", "unreachable", "not a bug", "by design", "wontfix")
+DISPUTE_MARKERS = (
+    "dispute",
+    "false positive",
+    "unreachable",
+    "not a bug",
+    "by design",
+    "wontfix",
+)
 
 # Two findings on one ticket are the same finding when their files are equal
 # and the word sets of their normalised titles overlap at least this much.
@@ -173,35 +195,54 @@ TITLE_MATCH_JACCARD = 0.5
 # multi-ticket clump (`975-983`) and a round suffix (`-r2`, `-round1`). A name
 # matching neither is listed, never dropped.
 _FINDINGS_NAME_RE = re.compile(
-    rf"^findings-({'|'.join(ALL_AXES)}|verify|verification)-(\d+(?:-\d+)*?)(?:-(?:r|round)(\d+))?\.jsonl$")
+    rf"^findings-({'|'.join(ALL_AXES)}|verify|verification)-(\d+(?:-\d+)*?)(?:-(?:r|round)(\d+))?\.jsonl$"
+)
 _DISPOSITIONS_NAME_RE = re.compile(r"^dispositions-(\d+(?:-\d+)*)\.jsonl$")
 _OE_ID_RE = re.compile(r"^(?:r\d+-)?OE\d")
 _ROUND_ID_RE = re.compile(r"^r(\d+)-")
 
-_NOT_APPLICABLE = {"status": "not-applicable", "reason": "Codex only; this is a Claude reviewer"}
-_INSIDE_STANDARDS = {"status": "inside-standards",
-                     "reason": "over-engineering is written by the standards run; its cost is in that row"}
+_NOT_APPLICABLE = {
+    "status": "not-applicable",
+    "reason": "Codex only; this is a Claude reviewer",
+}
+_INSIDE_STANDARDS = {
+    "status": "inside-standards",
+    "reason": "over-engineering is written by the standards run; its cost is in that row",
+}
 
 
-_CODEX_TOKENS = {"status": "not-applicable", "reason": "Codex is costed in wall clock and usage share"}
+_CODEX_TOKENS = {
+    "status": "not-applicable",
+    "reason": "Codex is costed in wall clock and usage share",
+}
 
 
 def not_launched_cost(what: str) -> dict:
     """The cost of a Codex run that never started: zero wall clock and a known zero usage change."""
-    return {"tokens": dict(_CODEX_TOKENS), "wall_clock": {"status": "known", "seconds": 0},
-            "usage_delta": {"status": "known", "delta": 0, "reason": f"the {what} was not launched"}}
+    return {
+        "tokens": dict(_CODEX_TOKENS),
+        "wall_clock": {"status": "known", "seconds": 0},
+        "usage_delta": {
+            "status": "known",
+            "delta": 0,
+            "reason": f"the {what} was not launched",
+        },
+    }
 
 
 def unknown_cost(reason: str) -> dict:
-    return {"tokens": {"status": "unknown", "reason": reason},
-            "wall_clock": {"status": "unknown", "reason": reason},
-            "usage_delta": dict(_NOT_APPLICABLE)}
+    return {
+        "tokens": {"status": "unknown", "reason": reason},
+        "wall_clock": {"status": "unknown", "reason": reason},
+        "usage_delta": dict(_NOT_APPLICABLE),
+    }
 
 
 # A subagent transcript lives at <projects>/<project>/<session>/subagents/agent-<id>.{jsonl,meta.json}, and
 # <project> is the working directory with "/" and "/." both written "-" and "--".
 _PROJECT_RE = re.compile(
-    r"^-home-[^-]+(?:-src-(?P<src>.+?)|--agents-(?P<agents>.+?))(?:--claude-worktrees-(?:implement-(?P<n>\d+)|(?P<other>.+)))?$")
+    r"^-home-[^-]+(?:-src-(?P<src>.+?)|--agents-(?P<agents>.+?))(?:--claude-worktrees-(?:implement-(?P<n>\d+)|(?P<other>.+)))?$"
+)
 
 
 def _axis_of(text: str) -> str | None:
@@ -214,7 +255,9 @@ def _axis_of(text: str) -> str | None:
 
 
 def _first_text(obj: dict) -> str | None:
-    content = obj["message"].get("content") if isinstance(obj.get("message"), dict) else None
+    content = (
+        obj["message"].get("content") if isinstance(obj.get("message"), dict) else None
+    )
     if isinstance(content, str):
         return content
     if isinstance(content, list):
@@ -237,29 +280,52 @@ def _readable_usage(msg: dict) -> dict | None:
     """The usage block of an assistant message when every token kind in it is an int and input and
     output are present, else None."""
     u = msg.get("usage")
-    if isinstance(u, dict) and all(isinstance(u.get(_USAGE_FIELDS[k], 0), int) for k in TOKEN_KINDS) \
-            and all(_USAGE_FIELDS[k] in u for k in ("input", "output")):
+    if (
+        isinstance(u, dict)
+        and all(isinstance(u.get(_USAGE_FIELDS[k], 0), int) for k in TOKEN_KINDS)
+        and all(_USAGE_FIELDS[k] in u for k in ("input", "output"))
+    ):
         return u
     return None
 
 
 def _transcript_tokens(per_id: dict[str, dict], lost: int, no_usage: int) -> dict:
     why = ([f"{lost} unreadable line(s) in the transcript"] if lost else []) + (
-        [f"{no_usage} assistant message(s) with no readable usage"] if no_usage and per_id else [])
+        [f"{no_usage} assistant message(s) with no readable usage"]
+        if no_usage and per_id
+        else []
+    )
     if not per_id and not lost:
         why = ["transcript has no usage block"]
     if why:
         return {"status": "unknown", "reason": "; ".join(why)}
-    return {"status": "known", **{k: sum(m[k] for m in per_id.values()) for k in TOKEN_KINDS}}
+    return {
+        "status": "known",
+        **{k: sum(m[k] for m in per_id.values()) for k in TOKEN_KINDS},
+    }
 
 
-def _transcript_wall(stamps: list[tuple[datetime, str]], lost: int, bad_stamps: int) -> dict:
+def _transcript_wall(
+    stamps: list[tuple[datetime, str]], lost: int, bad_stamps: int
+) -> dict:
     if lost or bad_stamps or not stamps:
-        return {"status": "unknown", "reason": (
-            f"{lost} unreadable line(s) in the transcript" if lost else
-            f"{bad_stamps} timestamp(s) do not parse" if bad_stamps else "transcript has no readable timestamp")}
+        return {
+            "status": "unknown",
+            "reason": (
+                f"{lost} unreadable line(s) in the transcript"
+                if lost
+                else f"{bad_stamps} timestamp(s) do not parse"
+                if bad_stamps
+                else "transcript has no readable timestamp"
+            ),
+        }
     lo, hi = min(stamps), max(stamps)
-    return {"status": "known", "start": lo[1], "end": hi[1], "seconds": round((hi[0] - lo[0]).total_seconds(), 3)}
+    return {
+        "status": "known",
+        "start": lo[1],
+        "end": hi[1],
+        "seconds": round((hi[0] - lo[0]).total_seconds(), 3),
+    }
 
 
 def read_transcript(path: Path) -> dict:
@@ -297,12 +363,17 @@ def read_transcript(path: Path) -> dict:
         if u is None:
             no_usage += 1
             continue
-        mine = per_id.setdefault(str(msg.get("id") or f"line{n}"), dict.fromkeys(TOKEN_KINDS, 0))
+        mine = per_id.setdefault(
+            str(msg.get("id") or f"line{n}"), dict.fromkeys(TOKEN_KINDS, 0)
+        )
         for k in TOKEN_KINDS:
             mine[k] = max(mine[k], u.get(_USAGE_FIELDS[k], 0))
-    return {"first": first, "model": models.most_common(1)[0][0] if models else None,
-            "tokens": _transcript_tokens(per_id, lost, no_usage),
-            "wall_clock": _transcript_wall(stamps, lost, bad_stamps)}
+    return {
+        "first": first,
+        "model": models.most_common(1)[0][0] if models else None,
+        "tokens": _transcript_tokens(per_id, lost, no_usage),
+        "wall_clock": _transcript_wall(stamps, lost, bad_stamps),
+    }
 
 
 def attribute(meta: dict, project: str, first: str | None) -> tuple[dict | None, str]:
@@ -311,8 +382,10 @@ def attribute(meta: dict, project: str, first: str | None) -> tuple[dict | None,
     if not pm:
         return None, f"project directory {project!r} names no known repo"
     if pm.group("other"):
-        return None, ("worktree is not implement-N: its repo cannot be told from the directory it sits under, "
-                      "which may hold a checkout of another repo")
+        return None, (
+            "worktree is not implement-N: its repo cannot be told from the directory it sits under, "
+            "which may hold a checkout of another repo"
+        )
     repo = fold_repo(pm.group("src") or pm.group("agents"))
     desc, head = str(meta.get("description") or ""), (first or "")
     ticket = int(pm.group("n")) if pm.group("n") else None
@@ -321,10 +394,17 @@ def attribute(meta: dict, project: str, first: str | None) -> tuple[dict | None,
     if ticket is None and (m := re.search(r"worktrees/implement-(\d+)", head)):
         ticket = int(m.group(1))
     if ticket is None:
-        return None, "no ticket in the project directory, the description or the first message"
+        return (
+            None,
+            "no ticket in the project directory, the description or the first message",
+        )
     by_desc = _axis_of(desc)
     header = re.search(r"axis:\s*\**\s*([a-z ]+)", head[:300].lower())
-    by_head = _axis_of(header.group(1)) if header else (_axis_of(head[:200]) if not by_desc else None)
+    by_head = (
+        _axis_of(header.group(1))
+        if header
+        else (_axis_of(head[:200]) if not by_desc else None)
+    )
     if by_desc and by_head and by_desc != by_head:
         return None, f"description says {by_desc} but the first message says {by_head}"
     axis = by_desc or by_head
@@ -332,12 +412,22 @@ def attribute(meta: dict, project: str, first: str | None) -> tuple[dict | None,
         return None, "no review axis in the description or the first message"
     if axis != "verification" and "worktrees/review-" in head[:800]:
         return None, "spec-level review of a review worktree, not of this ticket's PR"
-    rm = re.search(r"round[ -]?(\d+)", desc.lower()) or re.search(r"id prefix:\s*r(\d+)-", head.lower()) \
+    rm = (
+        re.search(r"round[ -]?(\d+)", desc.lower())
+        or re.search(r"id prefix:\s*r(\d+)-", head.lower())
         or re.search(r"round[ -]?(\d+)", head[:120].lower())
-    return {"repo": repo, "ticket": ticket, "type": axis, "round": int(rm.group(1)) if rm else 1}, ""
+    )
+    return {
+        "repo": repo,
+        "ticket": ticket,
+        "type": axis,
+        "round": int(rm.group(1)) if rm else 1,
+    }, ""
 
 
-def read_transcripts(root: Path, tickets: set[int] | None = None) -> tuple[list[dict], list[str], int]:
+def read_transcripts(
+    root: Path, tickets: set[int] | None = None
+) -> tuple[list[dict], list[str], int]:
     """(attributed runs, unattributed with reasons, count of other agent types ignored).
     `tickets` keeps only runs of those tickets, and skips a worktree project directory
     named for another ticket without reading its transcripts."""
@@ -358,7 +448,12 @@ def read_transcripts(root: Path, tickets: set[int] | None = None) -> tuple[list[
             ignored += 1
             continue
         pm = _PROJECT_RE.match(project)
-        if tickets is not None and pm and pm.group("n") and int(pm.group("n")) not in tickets:
+        if (
+            tickets is not None
+            and pm
+            and pm.group("n")
+            and int(pm.group("n")) not in tickets
+        ):
             continue
         path = meta_path.with_name(agent + ".jsonl")
         if not path.exists():
@@ -375,8 +470,16 @@ def read_transcripts(root: Path, tickets: set[int] | None = None) -> tuple[list[
             continue
         if tickets is not None and key["ticket"] not in tickets:
             continue
-        runs.append({**key, "agent": agent, "source": f"{project}/{agent}.jsonl", "model": read["model"],
-                     "tokens": read["tokens"], "wall_clock": read["wall_clock"]})
+        runs.append(
+            {
+                **key,
+                "agent": agent,
+                "source": f"{project}/{agent}.jsonl",
+                "model": read["model"],
+                "tokens": read["tokens"],
+                "wall_clock": read["wall_clock"],
+            }
+        )
     return runs, unattributed, ignored
 
 
@@ -385,15 +488,26 @@ def _merge_cost(runs: list[dict]) -> tuple[dict, str | None]:
     one unknown run makes that field unknown."""
     cost = {"usage_delta": dict(_NOT_APPLICABLE)}
     for cost_field in ("tokens", "wall_clock"):
-        bad = [r[cost_field]["reason"] for r in runs if r[cost_field]["status"] != "known"]
+        bad = [
+            r[cost_field]["reason"] for r in runs if r[cost_field]["status"] != "known"
+        ]
         if bad:
-            cost[cost_field] = {"status": "unknown", "reason": "; ".join(sorted(set(bad)))}
+            cost[cost_field] = {
+                "status": "unknown",
+                "reason": "; ".join(sorted(set(bad))),
+            }
         elif cost_field == "tokens":
-            cost[cost_field] = {"status": "known", **{k: sum(r[cost_field][k] for r in runs) for k in TOKEN_KINDS}}
+            cost[cost_field] = {
+                "status": "known",
+                **{k: sum(r[cost_field][k] for r in runs) for k in TOKEN_KINDS},
+            }
         else:
-            cost[cost_field] = {"status": "known", "start": min(r[cost_field]["start"] for r in runs),
-                           "end": max(r[cost_field]["end"] for r in runs),
-                           "seconds": round(sum(r[cost_field]["seconds"] for r in runs), 3)}
+            cost[cost_field] = {
+                "status": "known",
+                "start": min(r[cost_field]["start"] for r in runs),
+                "end": max(r[cost_field]["end"] for r in runs),
+                "seconds": round(sum(r[cost_field]["seconds"] for r in runs), 3),
+            }
     models = sorted({r["model"] for r in runs if r["model"]})
     return cost, (models[0] if len(models) == 1 else None)
 
@@ -410,25 +524,65 @@ def _norm_repo(name: str) -> str:
     return re.sub(r"[_.]", "-", name)
 
 
-def new_row(row_id, repo, tickets, row_type, rnd, run_id, findings, findings_status, sources, *,
-            model=None, cost=None, mappings=(), origin="harvest", own_keys=None) -> dict:
+def new_row(
+    row_id,
+    repo,
+    tickets,
+    row_type,
+    rnd,
+    run_id,
+    findings,
+    findings_status,
+    sources,
+    *,
+    model=None,
+    cost=None,
+    mappings=(),
+    origin="harvest",
+    own_keys=None,
+) -> dict:
     """A ledger row: the one place its shape is written. `own_keys` holds the keys only one kind
     of row carries (a mutation row's `mutation_id` and `outcome`)."""
     return {
-        "row_id": row_id, "origin": origin, "repo": repo, "pr": None, "ticket": tickets[0] if tickets else None,
-        "tickets": tickets, "type": row_type, "round": rnd, "run_id": run_id, "model": model,
-        "findings": findings, "cost": cost,
+        "row_id": row_id,
+        "origin": origin,
+        "repo": repo,
+        "pr": None,
+        "ticket": tickets[0] if tickets else None,
+        "tickets": tickets,
+        "type": row_type,
+        "round": rnd,
+        "run_id": run_id,
+        "model": model,
+        "findings": findings,
+        "cost": cost,
         "status": {
-            "fields": {"pr": {"status": "unknown", "reason": "not in the sidecars or the transcripts"},
-                       "model": {"status": "known"} if model else
-                       {"status": "unknown", "reason": "not in the sidecars or the transcripts"},
-                       "findings": findings_status},
-            "sources": sources, "mappings": [{"from": m.source, "to": m.to} for m in mappings]},
-        **(own_keys or {})}
+            "fields": {
+                "pr": {
+                    "status": "unknown",
+                    "reason": "not in the sidecars or the transcripts",
+                },
+                "model": {"status": "known"}
+                if model
+                else {
+                    "status": "unknown",
+                    "reason": "not in the sidecars or the transcripts",
+                },
+                "findings": findings_status,
+            },
+            "sources": sources,
+            "mappings": [{"from": m.source, "to": m.to} for m in mappings],
+        },
+        **(own_keys or {}),
+    }
 
 
-def attach_costs(rows: list[dict], runs: list[dict], missing: str | None,
-                 held: dict[str, str] | None = None) -> tuple[list[dict], dict]:
+def attach_costs(
+    rows: list[dict],
+    runs: list[dict],
+    missing: str | None,
+    held: dict[str, str] | None = None,
+) -> tuple[list[dict], dict]:
     """Fill each row's cost from its transcripts; returns (rows for runs no sidecar row holds,
     {"multi": the rows that sum more than one transcript, "shared": the transcripts behind a shared key}). A verification run whose round differs from
     its sidecar's joins that row when the ticket has exactly one verification row. Two sidecar
@@ -460,8 +614,10 @@ def attach_costs(rows: list[dict], runs: list[dict], missing: str | None,
             key = f"({run['repo']}, #{run['ticket']}, {run['type']}, round {run['round']})"
             shared_runs.setdefault(key, []).append(run["source"])
             for h in hits:
-                shared[h["row_id"]] = (f"{len(hits)} sidecar rows share ({run['repo']}, #{run['ticket']}, "
-                                       f"{run['type']}, round {run['round']}); a transcript cannot be split between them")
+                shared[h["row_id"]] = (
+                    f"{len(hits)} sidecar rows share ({run['repo']}, #{run['ticket']}, "
+                    f"{run['type']}, round {run['round']}); a transcript cannot be split between them"
+                )
         elif hits:
             joined.setdefault(hits[0]["row_id"], []).append(run)
         else:
@@ -470,8 +626,11 @@ def attach_costs(rows: list[dict], runs: list[dict], missing: str | None,
     for r in rows:
         runs_here = joined.get(r["row_id"], [])
         if r["type"] == "over-engineering":
-            r["cost"] = {"tokens": dict(_INSIDE_STANDARDS), "wall_clock": dict(_INSIDE_STANDARDS),
-                         "usage_delta": dict(_NOT_APPLICABLE)}
+            r["cost"] = {
+                "tokens": dict(_INSIDE_STANDARDS),
+                "wall_clock": dict(_INSIDE_STANDARDS),
+                "usage_delta": dict(_NOT_APPLICABLE),
+            }
         elif r["row_id"] in shared:
             r["cost"] = unknown_cost(shared[r["row_id"]])
         elif runs_here:
@@ -486,12 +645,28 @@ def attach_costs(rows: list[dict], runs: list[dict], missing: str | None,
     new_rows = []
     for run in unjoined:
         cost, model = _merge_cost([run])
-        new_rows.append(new_row(
-            f"{run['repo']}/{run['ticket']}/{run['type']}/{run['round']}/{run['agent']}", run["repo"],
-            [run["ticket"]], run["type"], run["round"], run["agent"], [],
-            {"status": "unknown", "reason": "no findings sidecar for this run: nothing found, or nothing written"},
-            [run["source"]], model=model, cost=cost))
-    return new_rows, {"multi": multi, "shared": [f"{k}: {', '.join(v)}" for k, v in sorted(shared_runs.items())]}
+        new_rows.append(
+            new_row(
+                f"{run['repo']}/{run['ticket']}/{run['type']}/{run['round']}/{run['agent']}",
+                run["repo"],
+                [run["ticket"]],
+                run["type"],
+                run["round"],
+                run["agent"],
+                [],
+                {
+                    "status": "unknown",
+                    "reason": "no findings sidecar for this run: nothing found, or nothing written",
+                },
+                [run["source"]],
+                model=model,
+                cost=cost,
+            )
+        )
+    return new_rows, {
+        "multi": multi,
+        "shared": [f"{k}: {', '.join(v)}" for k, v in sorted(shared_runs.items())],
+    }
 
 
 def _dict_line(raw: str):
@@ -505,7 +680,9 @@ def _dict_line(raw: str):
 def _read_sidecar(path: Path, skipped: list) -> tuple[list[dict], int]:
     """(dict lines, number of unreadable lines); the loss is recorded in `skipped`."""
     rows = load_jsonl(path, _dict_line)
-    nonblank = sum(1 for line in path.read_text(errors="replace").splitlines() if line.strip())
+    nonblank = sum(
+        1 for line in path.read_text(errors="replace").splitlines() if line.strip()
+    )
     lost = nonblank - len(rows)
     if lost:
         skipped.append(f"{path.parent.name}/{path.name}: {lost} unreadable line(s)")
@@ -514,12 +691,14 @@ def _read_sidecar(path: Path, skipped: list) -> tuple[list[dict], int]:
 
 class Mapping(NamedTuple):
     """A label the harvest rewrote: what it read and what it took it for."""
+
     source: str
     to: str
 
 
 class Joined(NamedTuple):
     """One finding's joined outcome, with the mapping that produced it, if any."""
+
     outcome: str
     partial: bool
     status: dict
@@ -534,15 +713,25 @@ def normalise_outcome(disp: dict) -> Joined:
     """The joined outcome of one dispositions line."""
     label = disp.get("outcome")
     if not isinstance(label, str):
-        return Joined.unknown(f"unmapped outcome {label!r}", Mapping(repr(label), "unknown"))
+        return Joined.unknown(
+            f"unmapped outcome {label!r}", Mapping(repr(label), "unknown")
+        )
     if label in OUTCOME_DETAIL_FIELD:
         return Joined(label, False, {"status": "known"})
     if label in PARTIAL_LABELS:
-        return Joined(PARTIAL_LABELS[label], True, {"status": "known"}, Mapping(label, "fixed+partial"))
+        return Joined(
+            PARTIAL_LABELS[label],
+            True,
+            {"status": "known"},
+            Mapping(label, "fixed+partial"),
+        )
     if label in NOT_FIXED_LABELS:
         words = " ".join(str(disp.get(k) or "") for k in ("reason", "text")).lower()
         if not words.strip():
-            return Joined.unknown(f"{label!r} carries no reason or text to read", Mapping(label, "unknown"))
+            return Joined.unknown(
+                f"{label!r} carries no reason or text to read",
+                Mapping(label, "unknown"),
+            )
         to = "disputed" if any(m in words for m in DISPUTE_MARKERS) else "leftover"
         return Joined(to, False, {"status": "known"}, Mapping(label, to))
     return Joined.unknown(f"unmapped outcome {label!r}", Mapping(label, "unknown"))
@@ -566,17 +755,26 @@ def titles_match(a: dict, b: dict) -> bool:
 def _reviewer(row_type: str) -> str:
     """The reviewer that wrote a row: OE findings come from the standards run, and the
     Codex phases are one reviewer, so a second pass re-raising a gate finding shares nothing."""
-    return "standards" if row_type == "over-engineering" else "codex" if is_codex(row_type) else row_type
+    return (
+        "standards"
+        if row_type == "over-engineering"
+        else "codex"
+        if is_codex(row_type)
+        else row_type
+    )
 
 
 class MatchSide(NamedTuple):
     """One finding of an overlap match, with the review type that raised it."""
+
     type: str
     id: str
     title: str
 
 
-def mark_overlap(rows: list[dict], matches: list[dict], restatements: list[dict]) -> None:
+def mark_overlap(
+    rows: list[dict], matches: list[dict], restatements: list[dict]
+) -> None:
     """Set overlap/k on every finding; append each cross-reviewer match to `matches`. Findings
     group by (repo, ticket), because harvested rows carry no PR number. The verification pass is
     not a reviewer here: it never shares a round-1 finding's credit. A verification finding that
@@ -600,11 +798,17 @@ def mark_overlap(rows: list[dict], matches: list[dict], restatements: list[dict]
         for i in range(len(items)):
             for j in range(i + 1, len(items)):
                 (ri, fi), (rj, fj) = items[i], items[j]
-                if _reviewer(ri["type"]) == _reviewer(rj["type"]) or not titles_match(fi, fj):
+                if _reviewer(ri["type"]) == _reviewer(rj["type"]) or not titles_match(
+                    fi, fj
+                ):
                     continue
-                pair = {"repo": repo, "ticket": ticket, "file": fi["file"],
-                        "a": MatchSide(ri["type"], fi["id"], fi["title"]),
-                        "b": MatchSide(rj["type"], fj["id"], fj["title"])}
+                pair = {
+                    "repo": repo,
+                    "ticket": ticket,
+                    "file": fi["file"],
+                    "a": MatchSide(ri["type"], fi["id"], fi["title"]),
+                    "b": MatchSide(rj["type"], fj["id"], fj["title"]),
+                }
                 if "verification" in (ri["type"], rj["type"]):
                     restated.add(i if ri["type"] == "verification" else j)
                     restatements.append(pair)
@@ -643,7 +847,12 @@ def _name_tickets(name: str) -> list[int]:
 
 # A Codex pass record is `codex-adversarial-<n>-<phase>.json`; `gate-retry` is a gate run repeated
 # after a refusal or a stale head. Any other phase (`early`, retired in #1015) has no review type.
-_CODEX_PHASES = {"gate": "gate", "second": "second", "third": "third", "gate-retry": "gate"}
+_CODEX_PHASES = {
+    "gate": "gate",
+    "second": "second",
+    "third": "third",
+    "gate-retry": "gate",
+}
 _CODEX_FINDING_RE = re.compile(r"^- \[(\w+)\] (.+)$")
 _CODEX_FILE_RE = re.compile(r"^(.*?) \(([^()\s]+?)(?::\d[\d,\-\u2013]*)?\)$")
 
@@ -653,13 +862,18 @@ def parse_codex_out(text: str) -> tuple[list[dict] | None, str]:
     `Findings:`. `[]` only when the output says `No material findings`; anything the parser
     cannot read is (None, why), never an empty list."""
     lines = text.splitlines()
-    start = next((i for i, line in enumerate(lines) if line.strip() == "Findings:"), None)
+    start = next(
+        (i for i, line in enumerate(lines) if line.strip() == "Findings:"), None
+    )
     if start is None:
         if any(line.startswith("No material findings") for line in lines):
             return [], ""
-        return None, "no Findings section and no 'No material findings' line in the .out"
+        return (
+            None,
+            "no Findings section and no 'No material findings' line in the .out",
+        )
     found, bad = [], 0
-    for line in lines[start + 1:]:
+    for line in lines[start + 1 :]:
         if line.strip() == "Next steps:":
             break
         if not line.startswith("- "):
@@ -674,8 +888,11 @@ def parse_codex_out(text: str) -> tuple[list[dict] | None, str]:
             title, file = fm.group(1), fm.group(2)
         found.append({"severity": m.group(1), "file": file, "title": title})
     if bad or not found:
-        return None, (f"{bad} finding line(s) in the .out do not read as '- [severity] title'" if bad
-                      else "the Findings section holds no '- [severity] title' line")
+        return None, (
+            f"{bad} finding line(s) in the .out do not read as '- [severity] title'"
+            if bad
+            else "the Findings section holds no '- [severity] title' line"
+        )
     return found, ""
 
 
@@ -695,28 +912,49 @@ def _codex_wall(rec: dict) -> dict:
         lo, hi = (datetime.fromisoformat(rec[k]) for k in ("started", "completed"))
         lo, hi = (t if t.tzinfo else t.replace(tzinfo=UTC) for t in (lo, hi))
     except (KeyError, TypeError, ValueError):
-        return {"status": "unknown", "reason": "record has no parseable started and completed"}
+        return {
+            "status": "unknown",
+            "reason": "record has no parseable started and completed",
+        }
     if hi < lo:
         return {"status": "unknown", "reason": "record completed before it started"}
-    return {"status": "known", "start": rec["started"], "end": rec["completed"],
-            "seconds": round((hi - lo).total_seconds(), 3)}
+    return {
+        "status": "known",
+        "start": rec["started"],
+        "end": rec["completed"],
+        "seconds": round((hi - lo).total_seconds(), 3),
+    }
 
 
-def _codex_run_status(status: object, out: str | None) -> tuple[list[dict] | None, dict]:
+def _codex_run_status(
+    status: object, out: str | None
+) -> tuple[list[dict] | None, dict]:
     """(the findings, or None; the findings status) of one Codex run, from its record's exit
     `status` and its `.out` text (None when there is none). A status that is not an int is unknown
     whether it finished; a non-zero one is a refusal: no findings, never a pass that found nothing."""
     if not isinstance(status, int) or isinstance(status, bool):
-        return None, {"status": "refused", "reason": "the record has no status, or one that is not an integer: whether the run finished is unknown"}
+        return None, {
+            "status": "refused",
+            "reason": "the record has no status, or one that is not an integer: whether the run finished is unknown",
+        }
     if status != 0:
         err = re.search(r"Codex error: (.*)", out or "")
-        detail = err.group(1).strip()[:200] if err else (
-            "no .out beside the record" if out is None else "no error line in the .out")
+        detail = (
+            err.group(1).strip()[:200]
+            if err
+            else (
+                "no .out beside the record"
+                if out is None
+                else "no error line in the .out"
+            )
+        )
         return None, {"status": "refused", "reason": f"exit status {status}: {detail}"}
     if out is None:
         return None, {"status": "unknown", "reason": "record has no .out beside it"}
     parsed, why = parse_codex_out(out)
-    return parsed, {"status": "unknown", "reason": why} if parsed is None else {"status": "known"}
+    return parsed, {"status": "unknown", "reason": why} if parsed is None else {
+        "status": "known"
+    }
 
 
 def _ticket_groups(dispositions: dict[str, dict], ticket: int) -> list[str]:
@@ -727,6 +965,7 @@ def _ticket_groups(dispositions: dict[str, dict], ticket: int) -> list[str]:
 @dataclass
 class HarvestFacts:
     """What a harvest lists in the review file beside its rows; every harvester adds to one."""
+
     mappings: Counter = field(default_factory=Counter)
     unmapped: Counter = field(default_factory=Counter)
     skipped: list = field(default_factory=list)
@@ -744,6 +983,7 @@ class _RepoHarvest:
     """One cache directory's harvest state, shared by its findings files and its Codex records:
     the dispositions read in pass 1, the (group, id) pairs a finding has joined, the finding ids
     already harvested, and the review-file facts every harvester adds to."""
+
     dispositions: dict[str, dict[str, dict]]
     facts: HarvestFacts
     joined: set[tuple[str, str]] = field(default_factory=set)
@@ -759,25 +999,43 @@ def _split_outcome(fid: str, table: dict[str, dict]) -> Joined:
     halves = [(h, table.get(h)) for h in (fid + "a", fid + "b")]
     missing = [h for h, d in halves if d is None]
     if missing:
-        return Joined.unknown(f"{missing[0]} is missing: a split disposition needs both halves")
+        return Joined.unknown(
+            f"{missing[0]} is missing: a split disposition needs both halves"
+        )
     (a_id, a), (b_id, b) = ((h, normalise_outcome(d)) for h, d in halves)
     unread = [(h, j) for h, j in ((a_id, a), (b_id, b)) if j.outcome == "unknown"]
     if unread:
         why = "; ".join(f"{h}: {j.status['reason']}" for h, j in unread)
-        return Joined.unknown(f"a split half is unreadable ({why})", unread[0][1].mapping)
+        return Joined.unknown(
+            f"a split half is unreadable ({why})", unread[0][1].mapping
+        )
     if a.outcome == b.outcome:
         joined = Joined(a.outcome, a.partial or b.partial, {"status": "known"})
     elif valued := [j for j in (a, b) if j.outcome in VALUE_OUTCOMES]:
         joined = Joined(valued[0].outcome, True, {"status": "known"})
     else:
-        return Joined.unknown(f"{a_id} and {b_id} are {a.outcome} and {b.outcome}: no one outcome")
-    return joined._replace(mapping=Mapping("codex split <id>a + <id>b",
-                                           joined.outcome + ("+partial" if joined.partial else "")))
+        return Joined.unknown(
+            f"{a_id} and {b_id} are {a.outcome} and {b.outcome}: no one outcome"
+        )
+    return joined._replace(
+        mapping=Mapping(
+            "codex split <id>a + <id>b",
+            joined.outcome + ("+partial" if joined.partial else ""),
+        )
+    )
 
 
 def _finding_entry(fid, severity, joined: Joined, file, title) -> dict:
-    return {"id": fid, "severity": severity, "severity_status": {"status": "known"}, "outcome": joined.outcome,
-            "outcome_status": joined.status, "partial": joined.partial, "file": file, "title": title}
+    return {
+        "id": fid,
+        "severity": severity,
+        "severity_status": {"status": "known"},
+        "outcome": joined.outcome,
+        "outcome_status": joined.status,
+        "partial": joined.partial,
+        "file": file,
+        "title": title,
+    }
 
 
 def _read_codex_record(path: Path, ticket: int, phase: str) -> dict | None:
@@ -787,14 +1045,26 @@ def _read_codex_record(path: Path, ticket: int, phase: str) -> dict | None:
         rec = json.loads(path.read_text())
     except (ValueError, OSError):
         return None
-    if isinstance(rec, dict) and isinstance(rec.get("status"), int) and not isinstance(rec["status"], bool) \
-            and rec.get("ticket") == ticket and rec.get("phase") == phase:
+    if (
+        isinstance(rec, dict)
+        and isinstance(rec.get("status"), int)
+        and not isinstance(rec["status"], bool)
+        and rec.get("ticket") == ticket
+        and rec.get("phase") == phase
+    ):
         return rec
     return None
 
 
-def _join_codex_finding(labels: tuple, groups: list[str], state: _RepoHarvest, credited: dict[tuple, str],
-                        phase: str, stem: str, row_mappings: list[Mapping]) -> Joined:
+def _join_codex_finding(
+    labels: tuple,
+    groups: list[str],
+    state: _RepoHarvest,
+    credited: dict[tuple, str],
+    phase: str,
+    stem: str,
+    row_mappings: list[Mapping],
+) -> Joined:
     """The outcome one Codex finding takes from the dispositions: a whole `codex-<phase>-<label>` id
     or its two halves, credited to this record alone. No line, two labels naming it, or a line
     another finding already took is `unknown`."""
@@ -805,27 +1075,41 @@ def _join_codex_finding(labels: tuple, groups: list[str], state: _RepoHarvest, c
         for g in groups:
             if fid in state.dispositions[g]:
                 hits.append((label, g, (fid,)))
-            elif fid + "a" in state.dispositions[g] or fid + "b" in state.dispositions[g]:
+            elif (
+                fid + "a" in state.dispositions[g] or fid + "b" in state.dispositions[g]
+            ):
                 hits.append((label, g, (fid + "a", fid + "b")))
     if not hits:
-        return Joined.unknown(f"no dispositions line codex-{phase}-{labels[0]} or -{labels[1]}")
+        return Joined.unknown(
+            f"no dispositions line codex-{phase}-{labels[0]} or -{labels[1]}"
+        )
     if len(hits) > 1:
-        return Joined.unknown(f"labels {' and '.join(h[0] for h in hits)} both name this finding")
+        return Joined.unknown(
+            f"labels {' and '.join(h[0] for h in hits)} both name this finding"
+        )
     label, g, ids = hits[0]
     taken = [i for i in ids if (g, i) in credited]
     if taken:
         return Joined.unknown(f"{taken[0]} already credits {credited[(g, taken[0])]}")
     credited.update({(g, i): stem for i in ids})
     state.joined.update((g, i) for i in ids)
-    outcome = (normalise_outcome(state.dispositions[g][ids[0]]) if len(ids) == 1
-               else _split_outcome(f"codex-{phase}-{label}", state.dispositions[g]))
+    outcome = (
+        normalise_outcome(state.dispositions[g][ids[0]])
+        if len(ids) == 1
+        else _split_outcome(f"codex-{phase}-{label}", state.dispositions[g])
+    )
     if not label.isdigit():
-        state.facts.tally(Mapping(f"codex label {label[0]}<k>", "k-th finding of that severity"), row_mappings)
+        state.facts.tally(
+            Mapping(f"codex label {label[0]}<k>", "k-th finding of that severity"),
+            row_mappings,
+        )
     state.facts.tally(outcome.mapping, row_mappings)
     return outcome
 
 
-def harvest_codex(repo_dir: Path, repo: str, names: list[str], state: _RepoHarvest) -> list[dict]:
+def harvest_codex(
+    repo_dir: Path, repo: str, names: list[str], state: _RepoHarvest
+) -> list[dict]:
     """One row per `codex-adversarial-<n>-<phase>.json` in a repo's cache directory. Findings
     come from the `.out`, outcomes from `codex-<phase>-<label>` lines of the ticket's own
     dispositions sidecar, or from its two halves `<id>a` and `<id>b` (`_split_outcome`); the PR
@@ -842,15 +1126,21 @@ def harvest_codex(repo_dir: Path, repo: str, names: list[str], state: _RepoHarve
         where = f"{repo_dir.name}/{name}"
         rec = _read_codex_record(repo_dir / name, int(m.group(1)), m.group(2))
         if rec is None:
-            state.facts.skipped.append(f"{where}: record is unreadable or disagrees with its file name")
+            state.facts.skipped.append(
+                f"{where}: record is unreadable or disagrees with its file name"
+            )
             continue
         phase = _CODEX_PHASES.get(rec["phase"])
         if phase is None:
-            state.facts.unharvested.append(f"{where} (phase {rec['phase']!r} has no review type)")
+            state.facts.unharvested.append(
+                f"{where} (phase {rec['phase']!r} has no review type)"
+            )
             continue
         row_mappings: list[Mapping] = []
         if rec["phase"] != phase:
-            state.facts.tally(Mapping(f"phase {rec['phase']}", f"codex-{phase}"), row_mappings)
+            state.facts.tally(
+                Mapping(f"phase {rec['phase']}", f"codex-{phase}"), row_mappings
+            )
         ticket, stem = rec["ticket"], name.removesuffix(".json")
         out_path = repo_dir / (stem + ".out")
         out = out_path.read_text(errors="replace") if out_path.exists() else None
@@ -862,22 +1152,57 @@ def harvest_codex(repo_dir: Path, repo: str, names: list[str], state: _RepoHarve
             own_keys["refusal"] = fstatus["reason"]
         else:
             groups = _ticket_groups(state.dispositions, ticket)
-            for k, (f, labels) in enumerate(zip(parsed or [], _codex_labels(parsed or []), strict=True), 1):
-                joined_outcome = _join_codex_finding(labels, groups, state, credited, phase, stem, row_mappings)
-                findings.append(_finding_entry(f"codex-{phase}-{k}", f["severity"], joined_outcome, f["file"], f["title"]))
+            for k, (f, labels) in enumerate(
+                zip(parsed or [], _codex_labels(parsed or []), strict=True), 1
+            ):
+                joined_outcome = _join_codex_finding(
+                    labels, groups, state, credited, phase, stem, row_mappings
+                )
+                findings.append(
+                    _finding_entry(
+                        f"codex-{phase}-{k}",
+                        f["severity"],
+                        joined_outcome,
+                        f["file"],
+                        f["title"],
+                    )
+                )
             if findings:
                 sources += [f"{repo_dir.name}/dispositions-{g}.jsonl" for g in groups]
-        rows.append(new_row(
-            f"{repo}/{ticket}/codex-{phase}/1/{stem}", repo, [ticket], f"codex-{phase}", 1, stem, findings, fstatus,
-            sources, cost={"tokens": dict(_CODEX_TOKENS),
-                           "wall_clock": _codex_wall(rec),
-                           "usage_delta": _usage_delta(rec.get("usage_before"), rec.get("usage_after"))},
-            mappings=row_mappings, own_keys=own_keys))
+        rows.append(
+            new_row(
+                f"{repo}/{ticket}/codex-{phase}/1/{stem}",
+                repo,
+                [ticket],
+                f"codex-{phase}",
+                1,
+                stem,
+                findings,
+                fstatus,
+                sources,
+                cost={
+                    "tokens": dict(_CODEX_TOKENS),
+                    "wall_clock": _codex_wall(rec),
+                    "usage_delta": _usage_delta(
+                        rec.get("usage_before"), rec.get("usage_after")
+                    ),
+                },
+                mappings=row_mappings,
+                own_keys=own_keys,
+            )
+        )
     return rows
 
 
-def _claim_row_id(seen: set[str], repo_dir: str, repo: str, ticket, row_type: str, rnd: int,
-                  run_id: str) -> tuple[str, str]:
+def _claim_row_id(
+    seen: set[str],
+    repo_dir: str,
+    repo: str,
+    ticket,
+    row_type: str,
+    rnd: int,
+    run_id: str,
+) -> tuple[str, str]:
     """(row id, run id) of a new row, claimed in `seen`. Two cache directories the alias fold
     puts on one repo can name one run alike: the later one's run id carries its directory."""
     row_id = f"{repo}/{ticket}/{row_type}/{rnd}/{run_id}"
@@ -893,16 +1218,28 @@ def _select_pairs(cache: Path, only: tuple[str, int] | None) -> list[tuple[str, 
     pairs = find_sidecar_files(cache)  # FileNotFoundError when the cache is missing
     codex_pairs = find_codex_records(cache)
     if only:
-        codex_pairs = [(d, n) for d, n in codex_pairs if fold_repo(d) == fold_repo(only[0])
-                       and re.fullmatch(rf"codex-adversarial-{only[1]}-.+\.json", n)]
+        codex_pairs = [
+            (d, n)
+            for d, n in codex_pairs
+            if fold_repo(d) == fold_repo(only[0])
+            and re.fullmatch(rf"codex-adversarial-{only[1]}-.+\.json", n)
+        ]
     if not pairs and not codex_pairs:
-        raise ValueError(f"no findings or dispositions sidecars or Codex records under {cache}")
+        raise ValueError(
+            f"no findings or dispositions sidecars or Codex records under {cache}"
+        )
     if only:  # a cache directory name is literal; only a transcript's project directory loses `_` and `.`
-        pairs = [(d, n) for d, n in pairs if fold_repo(d) == fold_repo(only[0]) and only[1] in _name_tickets(n)]
+        pairs = [
+            (d, n)
+            for d, n in pairs
+            if fold_repo(d) == fold_repo(only[0]) and only[1] in _name_tickets(n)
+        ]
     return pairs + codex_pairs
 
 
-def _read_dispositions(cache: Path, repo_dir: str, names: list[str], facts: HarvestFacts) -> dict[str, dict[str, dict]]:
+def _read_dispositions(
+    cache: Path, repo_dir: str, names: list[str], facts: HarvestFacts
+) -> dict[str, dict[str, dict]]:
     """Pass 1: each `dispositions-<group>.jsonl` of one cache directory, as {group: {id: line}}."""
     dispositions: dict[str, dict[str, dict]] = {}
     for name in sorted(names):
@@ -915,9 +1252,13 @@ def _read_dispositions(cache: Path, repo_dir: str, names: list[str], facts: Harv
         table: dict[str, dict] = {}
         for d in _read_sidecar(cache / repo_dir / name, facts.skipped)[0]:
             if not isinstance(d.get("id"), str):
-                facts.skipped.append(f"{repo_dir}/{name}: disposition without a string id")
+                facts.skipped.append(
+                    f"{repo_dir}/{name}: disposition without a string id"
+                )
             elif d["id"] in table:
-                facts.skipped.append(f"{repo_dir}/{name}: duplicate disposition id {d['id']} (the later line wins)")
+                facts.skipped.append(
+                    f"{repo_dir}/{name}: duplicate disposition id {d['id']} (the later line wins)"
+                )
                 table[d["id"]] = d
             else:
                 table[d["id"]] = d
@@ -927,20 +1268,37 @@ def _read_dispositions(cache: Path, repo_dir: str, names: list[str], facts: Harv
 
 def _findings_file_status(raw_findings: list, lost: int) -> dict:
     if lost:
-        return {"status": "unknown", "reason": f"{lost} unreadable line(s) in the sidecar"}
+        return {
+            "status": "unknown",
+            "reason": f"{lost} unreadable line(s) in the sidecar",
+        }
     if not raw_findings:
-        return {"status": "unknown", "reason": "sidecar is empty: nothing found, or nothing written"}
+        return {
+            "status": "unknown",
+            "reason": "sidecar is empty: nothing found, or nothing written",
+        }
     return {"status": "known"}
 
 
-def _harvest_findings_file(cache: Path, repo_dir: str, repo: str, name: str, parsed: tuple,
-                           state: _RepoHarvest, seen_ids: set[str]) -> list[dict]:
+def _harvest_findings_file(
+    cache: Path,
+    repo_dir: str,
+    repo: str,
+    name: str,
+    parsed: tuple,
+    state: _RepoHarvest,
+    seen_ids: set[str],
+) -> list[dict]:
     """Pass 2: the rows of one `findings-*` sidecar, one per (type, round) its finding ids name,
     each finding joined to its disposition."""
     axis, group, name_round = parsed
     tickets = [int(t) for t in group.split("-")]
     # A mapping the file name carries is every row's of this file, and counted once.
-    file_mappings = [Mapping("verify", "verification (axis in filename)")] if axis == "verify" else []
+    file_mappings = (
+        [Mapping("verify", "verification (axis in filename)")]
+        if axis == "verify"
+        else []
+    )
     state.facts.mappings.update(file_mappings)
     base = "verification" if axis in ("verify", "verification") else axis
     path = cache / repo_dir / name
@@ -949,15 +1307,26 @@ def _harvest_findings_file(cache: Path, repo_dir: str, repo: str, name: str, par
     file_dispositions = state.dispositions.get(group)
     row_mappings: dict[tuple[str, int], list] = {}
     for raw in raw_findings:
-        if not all(isinstance(raw.get(k), str) and raw[k] for k in ("id", "severity", "file", "title")):
-            state.facts.skipped.append(f"{repo_dir}/{name}: finding without id/severity/file/title")
+        if not all(
+            isinstance(raw.get(k), str) and raw[k]
+            for k in ("id", "severity", "file", "title")
+        ):
+            state.facts.skipped.append(
+                f"{repo_dir}/{name}: finding without id/severity/file/title"
+            )
             lost += 1
             continue
         if (group, raw["id"]) in state.seen_finding_ids:
-            state.facts.skipped.append(f"{repo_dir}/{name}: duplicate finding id {raw['id']} for ticket {group} "
-                                 "(both kept; they join the same disposition)")
+            state.facts.skipped.append(
+                f"{repo_dir}/{name}: duplicate finding id {raw['id']} for ticket {group} "
+                "(both kept; they join the same disposition)"
+            )
         state.seen_finding_ids.add((group, raw["id"]))
-        row_type = "over-engineering" if base == "standards" and _OE_ID_RE.match(raw["id"]) else base
+        row_type = (
+            "over-engineering"
+            if base == "standards" and _OE_ID_RE.match(raw["id"])
+            else base
+        )
         rm = _ROUND_ID_RE.match(raw["id"])
         key = (row_type, int(rm.group(1)) if rm else name_round)
         if file_dispositions is None:
@@ -968,8 +1337,11 @@ def _harvest_findings_file(cache: Path, repo_dir: str, repo: str, name: str, par
             state.joined.add((group, raw["id"]))
             joined_outcome = normalise_outcome(file_dispositions[raw["id"]])
         state.facts.tally(joined_outcome.mapping, row_mappings.setdefault(key, []))
-        by_type.setdefault(key, []).append(_finding_entry(
-            raw["id"], raw["severity"], joined_outcome, raw["file"], raw["title"]))
+        by_type.setdefault(key, []).append(
+            _finding_entry(
+                raw["id"], raw["severity"], joined_outcome, raw["file"], raw["title"]
+            )
+        )
     # A file named for round 1 whose every id says round 2 holds no round-1 run.
     base_key = (base, name_round)
     other_rounds = [row_key[1] for row_key in by_type if row_key != base_key]
@@ -978,18 +1350,36 @@ def _harvest_findings_file(cache: Path, repo_dir: str, repo: str, name: str, par
     findings_status = _findings_file_status(raw_findings, lost)
     rows = []
     for (row_type, rnd), findings in by_type.items():
-        row_id, run_id = _claim_row_id(seen_ids, repo_dir, repo, tickets[0], row_type, rnd, path.stem)
+        row_id, run_id = _claim_row_id(
+            seen_ids, repo_dir, repo, tickets[0], row_type, rnd, path.stem
+        )
         sources = [f"{repo_dir}/{name}"]
         if file_dispositions is not None:
             sources.append(f"{repo_dir}/dispositions-{group}.jsonl")
-        rows.append(new_row(
-            row_id, repo, tickets, row_type, rnd, run_id, findings, findings_status, sources,
-            mappings=file_mappings + row_mappings.get((row_type, rnd), [])))
+        rows.append(
+            new_row(
+                row_id,
+                repo,
+                tickets,
+                row_type,
+                rnd,
+                run_id,
+                findings,
+                findings_status,
+                sources,
+                mappings=file_mappings + row_mappings.get((row_type, rnd), []),
+            )
+        )
     return rows
 
 
-def harvest_cache(cache: Path, transcripts: Path | None, missing: str | None = None,
-                  only: tuple[str, int] | None = None, held: dict[str, str] | None = None) -> tuple[list[dict], dict]:
+def harvest_cache(
+    cache: Path,
+    transcripts: Path | None,
+    missing: str | None = None,
+    only: tuple[str, int] | None = None,
+    held: dict[str, str] | None = None,
+) -> tuple[list[dict], dict]:
     """(rows, review-file facts) for a whole cache tree. `transcripts` is the tree the
     Claude reviewers' cost is read from; None means there is none, for the reason `missing`.
     `only` is (repo, ticket): harvest just that ticket's sidecars and transcripts, which is
@@ -1002,7 +1392,9 @@ def harvest_cache(cache: Path, transcripts: Path | None, missing: str | None = N
     for repo_dir, name in pairs:
         by_repo.setdefault(repo_dir, []).append(name)
     rows: list[dict] = []
-    codex_rows: list[dict] = []  # costed from their own records, so kept out of the transcript join
+    codex_rows: list[
+        dict
+    ] = []  # costed from their own records, so kept out of the transcript join
     seen_ids: set[str] = set()
     facts = HarvestFacts()
     orphans: list[str] = []
@@ -1017,68 +1409,124 @@ def harvest_cache(cache: Path, transcripts: Path | None, missing: str | None = N
             if parsed is None:
                 facts.unharvested.append(f"{repo_dir}/{name}")
                 continue
-            rows += _harvest_findings_file(cache, repo_dir, repo, name, parsed, state, seen_ids)
+            rows += _harvest_findings_file(
+                cache, repo_dir, repo, name, parsed, state, seen_ids
+            )
         for r in harvest_codex(cache / repo_dir, repo, by_repo[repo_dir], state):
-            r["row_id"], r["run_id"] = _claim_row_id(seen_ids, repo_dir, repo, r["ticket"], r["type"], r["round"],
-                                                     r["run_id"])
+            r["row_id"], r["run_id"] = _claim_row_id(
+                seen_ids,
+                repo_dir,
+                repo,
+                r["ticket"],
+                r["type"],
+                r["round"],
+                r["run_id"],
+            )
             codex_rows.append(r)
         for group, table in sorted(dispositions.items()):
-            orphans.extend(f"{repo_dir} #{group} `{fid}` ({table[fid].get('outcome')})"
-                           for fid in sorted(table) if (group, fid) not in state.joined)
+            orphans.extend(
+                f"{repo_dir} #{group} `{fid}` ({table[fid].get('outcome')})"
+                for fid in sorted(table)
+                if (group, fid) not in state.joined
+            )
     wanted = {t for r in rows for t in r["tickets"]} if only else None
-    runs, unattributed, ignored = read_transcripts(transcripts, wanted) if transcripts else ([], [], 0)
+    runs, unattributed, ignored = (
+        read_transcripts(transcripts, wanted) if transcripts else ([], [], 0)
+    )
     if only:  # a ticket number repeats across repos
-        runs = [r for r in runs if _norm_repo(fold_repo(r["repo"])) == _norm_repo(fold_repo(only[0]))]
+        runs = [
+            r
+            for r in runs
+            if _norm_repo(fold_repo(r["repo"])) == _norm_repo(fold_repo(only[0]))
+        ]
     new_rows, listed = attach_costs(rows, runs, missing, held)
     rows += new_rows + codex_rows
     rows.sort(key=lambda r: r["row_id"])
     matches: list[dict] = []
     restatements: list[dict] = []
     mark_overlap(rows, matches, restatements)
-    return rows, {**listed, "restatements": restatements, "unattributed": sorted(unattributed), "ignored": ignored,
-                  "mappings": facts.mappings, "unmapped": facts.unmapped, "matches": matches,
-                  "orphans": sorted(set(orphans)), "skipped": sorted(set(facts.skipped)),
-                  "unharvested": sorted(facts.unharvested)}
+    return rows, {
+        **listed,
+        "restatements": restatements,
+        "unattributed": sorted(unattributed),
+        "ignored": ignored,
+        "mappings": facts.mappings,
+        "unmapped": facts.unmapped,
+        "matches": matches,
+        "orphans": sorted(set(orphans)),
+        "skipped": sorted(set(facts.skipped)),
+        "unharvested": sorted(facts.unharvested),
+    }
 
 
 def review_file_text(facts: dict) -> str:
     def table(counter):
-        return "\n".join(f"- `{k.source}` -> {k.to}: {n}" for k, n in sorted(counter.items())) or "- none"
+        return (
+            "\n".join(
+                f"- `{k.source}` -> {k.to}: {n}" for k, n in sorted(counter.items())
+            )
+            or "- none"
+        )
 
     def bullets(items):
         return "\n".join(f"- {i}" for i in items) or "- none"
 
     def match_lines(found):
-        return "\n".join(
-            f"- {m['repo']} #{m['ticket']} `{m['file']}`: {m['a'].type} {m['a'].id} \"{m['a'].title}\""
-            f" = {m['b'].type} {m['b'].id} \"{m['b'].title}\""
-            for m in sorted(found, key=lambda m: (m["repo"], m["ticket"], m["a"], m["b"]))) or "- none"
+        return (
+            "\n".join(
+                f'- {m["repo"]} #{m["ticket"]} `{m["file"]}`: {m["a"].type} {m["a"].id} "{m["a"].title}"'
+                f' = {m["b"].type} {m["b"].id} "{m["b"].title}"'
+                for m in sorted(
+                    found, key=lambda m: (m["repo"], m["ticket"], m["a"], m["b"])
+                )
+            )
+            or "- none"
+        )
 
     matches = match_lines(facts["matches"])
-    return "\n".join([
-        "# Review ledger harvest: review file", "",
-        "## Label mappings applied", table(facts["mappings"]), "",
-        "## Unmapped values", table(facts["unmapped"]), "",
-        f"## Overlap matches ({len(facts['matches'])})",
-        f"Rule: same file, and the word sets of the two normalised titles overlap by at least "
-        f"{TITLE_MATCH_JACCARD} (Jaccard); matches chain transitively; findings group by ticket.",
-        matches, "",
-        f"## Verification restatements ({len(facts['restatements'])})",
-        "A verification finding matching another reviewer's finding (same rule) is a restatement: it earns no "
-        "credit and leaves that finding unique (ruling 8).",
-        match_lines(facts["restatements"]), "",
-        "## Dispositions with no finding", bullets(facts["orphans"]), "",
-        "## Sidecars not harvested (file name off the harvested patterns)", bullets(facts["unharvested"]), "",
-        "## Skipped lines and duplicates", bullets(facts["skipped"]), "",
-        "## Rows with more than one transcript",
-        "Summed. Two or more can be a retried reviewer, or a transcript joined to the wrong row.",
-        bullets(facts["multi"]), "",
-        "## Transcripts behind a key several sidecar rows share",
-        "Not summed into any row: which sidecar row a transcript belongs to cannot be told.",
-        bullets(facts["shared"]), "",
-        "## Transcripts not attributed",
-        f"{facts['ignored']} transcript(s) of other agent types were out of scope and are not listed.",
-        bullets(facts["unattributed"]), ""])
+    return "\n".join(
+        [
+            "# Review ledger harvest: review file",
+            "",
+            "## Label mappings applied",
+            table(facts["mappings"]),
+            "",
+            "## Unmapped values",
+            table(facts["unmapped"]),
+            "",
+            f"## Overlap matches ({len(facts['matches'])})",
+            f"Rule: same file, and the word sets of the two normalised titles overlap by at least "
+            f"{TITLE_MATCH_JACCARD} (Jaccard); matches chain transitively; findings group by ticket.",
+            matches,
+            "",
+            f"## Verification restatements ({len(facts['restatements'])})",
+            "A verification finding matching another reviewer's finding (same rule) is a restatement: it earns no "
+            "credit and leaves that finding unique (ruling 8).",
+            match_lines(facts["restatements"]),
+            "",
+            "## Dispositions with no finding",
+            bullets(facts["orphans"]),
+            "",
+            "## Sidecars not harvested (file name off the harvested patterns)",
+            bullets(facts["unharvested"]),
+            "",
+            "## Skipped lines and duplicates",
+            bullets(facts["skipped"]),
+            "",
+            "## Rows with more than one transcript",
+            "Summed. Two or more can be a retried reviewer, or a transcript joined to the wrong row.",
+            bullets(facts["multi"]),
+            "",
+            "## Transcripts behind a key several sidecar rows share",
+            "Not summed into any row: which sidecar row a transcript belongs to cannot be told.",
+            bullets(facts["shared"]),
+            "",
+            "## Transcripts not attributed",
+            f"{facts['ignored']} transcript(s) of other agent types were out of scope and are not listed.",
+            bullets(facts["unattributed"]),
+            "",
+        ]
+    )
 
 
 CORRECTION_TYPE = "correction"
@@ -1113,7 +1561,9 @@ def check_correctable(target: dict | None, row_id: str) -> None:
     if target is None:
         raise ValueError(f"no row {row_id} in the ledger")
     if target.get("type") not in MUTATION_TYPES:
-        raise ValueError(f"{row_id} is a {target.get('type')} row; only a mutation row's outcome is corrected")
+        raise ValueError(
+            f"{row_id} is a {target.get('type')} row; only a mutation row's outcome is corrected"
+        )
 
 
 def fold_corrections(rows: list[dict]) -> list[dict]:
@@ -1137,11 +1587,15 @@ def fold_corrections(rows: list[dict]) -> list[dict]:
         except ValueError as e:
             raise ValueError(f"correction {c.get('row_id')}: {e}") from None
         if c.get("outcome") not in MUTATION_OUTCOMES:
-            raise ValueError(f"correction {c.get('row_id')} has outcome {c.get('outcome')!r}, "
-                             f"not one of {', '.join(MUTATION_OUTCOMES)}")
+            raise ValueError(
+                f"correction {c.get('row_id')} has outcome {c.get('outcome')!r}, "
+                f"not one of {', '.join(MUTATION_OUTCOMES)}"
+            )
         if c.get("target_sha256") != row_digest(held[c["corrects"]]):
             stale.setdefault(c["corrects"], []).append(c["row_id"])
-        elif c["corrects"] not in latest or c.get("seq", 0) >= latest[c["corrects"]].get("seq", 0):
+        elif c["corrects"] not in latest or c.get("seq", 0) >= latest[
+            c["corrects"]
+        ].get("seq", 0):
             latest[c["corrects"]] = c
     folded = []
     for r in rows:
@@ -1149,8 +1603,15 @@ def fold_corrections(rows: list[dict]) -> list[dict]:
             continue
         won = latest.get(r.get("row_id"))
         if won:
-            r = {**r, "outcome": won["outcome"],
-                 "corrected": {"from": r.get("outcome"), "by": won["row_id"], "reason": won.get("reason")}}
+            r = {
+                **r,
+                "outcome": won["outcome"],
+                "corrected": {
+                    "from": r.get("outcome"),
+                    "by": won["row_id"],
+                    "reason": won.get("reason"),
+                },
+            }
         if r.get("row_id") in stale:
             r = {**r, "stale_corrections": stale[r["row_id"]]}
         folded.append(r)
@@ -1174,7 +1635,9 @@ def update_ledger(path: Path, change) -> None:
         rows = {r["row_id"]: r for r in read_ledger_raw(path)} if path.exists() else {}
         change(rows)
         tmp = path.with_name(path.name + f".{os.getpid()}.tmp")
-        tmp.write_text("".join(json.dumps(rows[k], sort_keys=True) + "\n" for k in sorted(rows)))
+        tmp.write_text(
+            "".join(json.dumps(rows[k], sort_keys=True) + "\n" for k in sorted(rows))
+        )
         os.replace(tmp, path)
 
 
@@ -1182,9 +1645,16 @@ def rescore(ledger: dict, ticket: tuple, matches: list | None = None) -> None:
     """Re-split overlap credit across every reviewer row of one (repo, ticket) in the ledger,
     appending each cross-reviewer match to `matches`. Only rows of reviewer types, Codex
     included: a mutation row is not ours to re-score."""
-    mark_overlap([r for r in ledger.values() if (r.get("repo"), r.get("ticket")) == ticket
-                  and (r.get("type") in REVIEWER_TYPES or is_codex(r.get("type")))],
-                 [] if matches is None else matches, [])
+    mark_overlap(
+        [
+            r
+            for r in ledger.values()
+            if (r.get("repo"), r.get("ticket")) == ticket
+            and (r.get("type") in REVIEWER_TYPES or is_codex(r.get("type")))
+        ],
+        [] if matches is None else matches,
+        [],
+    )
 
 
 def _known(field) -> bool:
@@ -1198,29 +1668,61 @@ def _keep_known(old: dict, new: dict) -> dict:
     ones win. `old`'s findings, or a finding's outcome with the label mappings, fill in what `new`
     reads as unknown."""
     complete = set(old["status"]["sources"]) <= set(new["status"]["sources"])
-    status = {**new["status"], "fields": dict(new["status"]["fields"]),
-              "sources": list(dict.fromkeys(new["status"]["sources"] + old["status"]["sources"]))}
+    status = {
+        **new["status"],
+        "fields": dict(new["status"]["fields"]),
+        "sources": list(
+            dict.fromkeys(new["status"]["sources"] + old["status"]["sources"])
+        ),
+    }
     if _known(_findings_field(old)) and not _known(_findings_field(new)):
         # The findings source itself is gone (a Codex `.out` pruned before its record): keep them whole.
         findings = old["findings"]
-        status["fields"]["findings"], status["mappings"] = _findings_field(old), old["status"]["mappings"]
+        status["fields"]["findings"], status["mappings"] = (
+            _findings_field(old),
+            old["status"]["mappings"],
+        )
     else:
-        known_outcomes = {f["id"]: f for f in old.get("findings", []) if f.get("outcome") != "unknown"}
-        findings = [{**f, **{k: known_outcomes[f["id"]][k] for k in ("outcome", "outcome_status", "partial")}}
-                    if f["outcome"] == "unknown" and f["id"] in known_outcomes else f for f in new["findings"]]
+        known_outcomes = {
+            f["id"]: f for f in old.get("findings", []) if f.get("outcome") != "unknown"
+        }
+        findings = [
+            {
+                **f,
+                **{
+                    k: known_outcomes[f["id"]][k]
+                    for k in ("outcome", "outcome_status", "partial")
+                },
+            }
+            if f["outcome"] == "unknown" and f["id"] in known_outcomes
+            else f
+            for f in new["findings"]
+        ]
         if findings != new["findings"]:
             # One dispositions sidecar serves the whole ticket, so a restored outcome means the rebuild
             # joined none and mapped no label: the labels mapped are the ones `old` recorded.
             status["mappings"] = old["status"]["mappings"]
     # A rebuild can read fewer transcripts than append summed, or one from a round whose sidecar is gone.
-    kept_cost = {k: v for k, v in (old.get("cost") or {}).items()
-                 if _known(v) and not (complete and _known(new["cost"].get(k)))}
-    row = {**new, "origin": "append", "status": status, "findings": findings, "cost": {**new["cost"], **kept_cost}}
+    kept_cost = {
+        k: v
+        for k, v in (old.get("cost") or {}).items()
+        if _known(v) and not (complete and _known(new["cost"].get(k)))
+    }
+    row = {
+        **new,
+        "origin": "append",
+        "status": status,
+        "findings": findings,
+        "cost": {**new["cost"], **kept_cost},
+    }
     # The hash dates the row to the sidecar `append` read; a rebuild must not re-date it to a rewritten one.
     if old.get("sidecar_sha256"):
         row["sidecar_sha256"] = old["sidecar_sha256"]
     if old.get("model") and not (complete and new.get("model")):
-        row["model"], status["fields"]["model"] = old["model"], old["status"]["fields"]["model"]
+        row["model"], status["fields"]["model"] = (
+            old["model"],
+            old["status"]["fields"]["model"],
+        )
     return row
 
 
@@ -1241,7 +1743,11 @@ def merge_harvest(ledger: dict, rows: list[dict]) -> tuple[int, list[dict]]:
         else:
             ledger[r["row_id"]], written = r, written + 1
     # A ticket's harvested findings were scored without its appended rows the harvest could not rebuild.
-    for ticket in {(r.get("repo"), r.get("ticket")) for r in ledger.values() if r.get("origin") == "append"}:
+    for ticket in {
+        (r.get("repo"), r.get("ticket"))
+        for r in ledger.values()
+        if r.get("origin") == "append"
+    }:
         rescore(ledger, ticket, matches)
     return written, matches
 
@@ -1257,7 +1763,10 @@ def cmd_harvest(args) -> int:
         if transcripts is None:
             transcripts = DEFAULT_TRANSCRIPTS
             if not transcripts.is_dir():
-                transcripts, missing = None, f"transcripts tree not found: {DEFAULT_TRANSCRIPTS}"
+                transcripts, missing = (
+                    None,
+                    f"transcripts tree not found: {DEFAULT_TRANSCRIPTS}",
+                )
         elif not transcripts.is_dir():
             raise FileNotFoundError(f"transcripts tree not found: {transcripts}")
         merged = []
@@ -1265,8 +1774,12 @@ def cmd_harvest(args) -> int:
         def harvest_into(ledger: dict) -> None:
             # Under the ledger's lock, so no append lands between reading what is held and the merge.
             # A transcript an appended row holds is counted there, whichever row it would join here.
-            held = {s: r["row_id"] for r in ledger.values() if r.get("origin") == "append"
-                    for s in r.get("status", {}).get("sources", [])}
+            held = {
+                s: r["row_id"]
+                for r in ledger.values()
+                if r.get("origin") == "append"
+                for s in r.get("status", {}).get("sources", [])
+            }
             rows, facts = harvest_cache(args.cache, transcripts, missing, held=held)
             merged.append((facts, *merge_harvest(ledger, rows)))
 
@@ -1282,10 +1795,12 @@ def cmd_harvest(args) -> int:
         return 2
     review = args.review_file or args.ledger.with_suffix(".review.md")
     review.write_text(review_file_text(facts))
-    print(f"harvested {written} rows into {args.ledger}; {sum(facts['unmapped'].values())} unmapped values, "
-          f"{len(facts['matches'])} overlap matches, {len(facts['unharvested'])} sidecars not harvested, "
-          f"{len(facts['skipped'])} skipped lines or duplicates, "
-          f"{len(facts['unattributed'])} transcripts not attributed, listed in {review}")
+    print(
+        f"harvested {written} rows into {args.ledger}; {sum(facts['unmapped'].values())} unmapped values, "
+        f"{len(facts['matches'])} overlap matches, {len(facts['unharvested'])} sidecars not harvested, "
+        f"{len(facts['skipped'])} skipped lines or duplicates, "
+        f"{len(facts['unattributed'])} transcripts not attributed, listed in {review}"
+    )
     return 0
 
 
@@ -1340,12 +1855,18 @@ def cmd_append_mutation(args) -> int:
     cache or transcript to read."""
     try:
         if not args.mutation_id or not _MUTATION_ID_RE.fullmatch(args.mutation_id):
-            raise ValueError("a mutation row needs --mutation-id made of letters, digits, . - _")
+            raise ValueError(
+                "a mutation row needs --mutation-id made of letters, digits, . - _"
+            )
         if args.status_file is None:
-            raise ValueError("a mutation row needs --status-file, the witness check's status file for the id")
+            raise ValueError(
+                "a mutation row needs --status-file, the witness check's status file for the id"
+            )
         seconds = _finite_nonneg(args.seconds)
         if seconds is None:
-            raise ValueError("a mutation row needs --seconds, its wall clock as a finite number of seconds")
+            raise ValueError(
+                "a mutation row needs --seconds, its wall clock as a finite number of seconds"
+            )
         outcome, timed_out = read_status(args.status_file.read_text())
     except (OSError, ValueError) as e:
         print(f"review_ledger append: {e}", file=sys.stderr)
@@ -1353,13 +1874,30 @@ def cmd_append_mutation(args) -> int:
     seconds = int(seconds) if seconds == int(seconds) else seconds
     repo = fold_repo(args.repo)
     row_id = f"{repo}/{args.ticket}/{args.type}/{args.round}/{args.mutation_id}"
-    row = new_row(row_id, repo, [args.ticket], args.type, args.round,
-                  args.mutation_id, [], {"status": "not-applicable", "reason": "a mutation row holds no findings"},
-                  [], cost={"tokens": {"status": "not-applicable",
-                                       "reason": "a mutation's tokens stay with the correctness reviewer, or with the worker for worker-mutation"},
-                            "wall_clock": {"status": "known", "seconds": seconds}},
-                  origin="append", own_keys={"mutation_id": args.mutation_id, "outcome": outcome,
-                            **({"timeout": True} if timed_out else {})})
+    row = new_row(
+        row_id,
+        repo,
+        [args.ticket],
+        args.type,
+        args.round,
+        args.mutation_id,
+        [],
+        {"status": "not-applicable", "reason": "a mutation row holds no findings"},
+        [],
+        cost={
+            "tokens": {
+                "status": "not-applicable",
+                "reason": "a mutation's tokens stay with the correctness reviewer, or with the worker for worker-mutation",
+            },
+            "wall_clock": {"status": "known", "seconds": seconds},
+        },
+        origin="append",
+        own_keys={
+            "mutation_id": args.mutation_id,
+            "outcome": outcome,
+            **({"timeout": True} if timed_out else {}),
+        },
+    )
     try:
         update_ledger(args.ledger, lambda ledger: ledger.update({row_id: row}))
     except ValueError as e:
@@ -1397,17 +1935,36 @@ def _usage_delta(before_text, after_text) -> dict:
     names no window and is compared by percent alone."""
     (before, bwhy), (after, awhy) = _parse_usage(before_text), _parse_usage(after_text)
     if before is None or after is None:
-        return {"status": "unknown", "reason": "; ".join(
-            f"{name} reading {why}" for name, why in (("before", bwhy), ("after", awhy)) if why)}
+        return {
+            "status": "unknown",
+            "reason": "; ".join(
+                f"{name} reading {why}"
+                for name, why in (("before", bwhy), ("after", awhy))
+                if why
+            ),
+        }
     # A reading at 0% names no started window, so its `resetsAt` moves with the clock (#1552): it is
     # no evidence of a different window, and the pass's cost is what the after-reading shows.
     if before[0] > 0 and before[1] != after[1]:
-        return {"status": "unknown", "before": before[0], "after": after[0],
-                "reason": "the readings name different windows: the worst window changed or reset during the pass"}
+        return {
+            "status": "unknown",
+            "before": before[0],
+            "after": after[0],
+            "reason": "the readings name different windows: the worst window changed or reset during the pass",
+        }
     if after[0] < before[0]:
-        return {"status": "unknown", "before": before[0], "after": after[0],
-                "reason": f"usage fell from {before[0]:g} to {after[0]:g} within one window"}
-    return {"status": "known", "before": before[0], "after": after[0], "delta": round(after[0] - before[0], 4)}
+        return {
+            "status": "unknown",
+            "before": before[0],
+            "after": after[0],
+            "reason": f"usage fell from {before[0]:g} to {after[0]:g} within one window",
+        }
+    return {
+        "status": "known",
+        "before": before[0],
+        "after": after[0],
+        "delta": round(after[0] - before[0], 4),
+    }
 
 
 def cmd_append_codex(args) -> int:
@@ -1417,29 +1974,59 @@ def cmd_append_codex(args) -> int:
     (raced, stale): it cost usage but its findings describe a diff the PR no longer has."""
     phase, repo = args.type.removeprefix("codex-"), fold_repo(args.repo)
     if args.skip_reason is not None:
-        if not args.skip_reason.strip() or args.refusal is not None or args.cache is not None:
-            print("review_ledger append: --skip-reason is a non-empty reason, alone: a pass not launched has "
-                  "no record to read", file=sys.stderr)
+        if (
+            not args.skip_reason.strip()
+            or args.refusal is not None
+            or args.cache is not None
+        ):
+            print(
+                "review_ledger append: --skip-reason is a non-empty reason, alone: a pass not launched has "
+                "no record to read",
+                file=sys.stderr,
+            )
             return 2
         stem = f"codex-skipped-{args.ticket}-{phase}"
-        mine = [new_row(f"{repo}/{args.ticket}/{args.type}/1/{stem}", repo, [args.ticket], args.type, 1, stem, [],
-                        {"status": "skipped", "reason": args.skip_reason}, [],
-                        cost=not_launched_cost("pass"),
-                        own_keys={"skip_reason": args.skip_reason})]
+        mine = [
+            new_row(
+                f"{repo}/{args.ticket}/{args.type}/1/{stem}",
+                repo,
+                [args.ticket],
+                args.type,
+                1,
+                stem,
+                [],
+                {"status": "skipped", "reason": args.skip_reason},
+                [],
+                cost=not_launched_cost("pass"),
+                own_keys={"skip_reason": args.skip_reason},
+            )
+        ]
     else:
         try:
-            rows, _ = harvest_cache(args.cache or REVIEWS_ROOT, None, only=(args.repo, args.ticket))
+            rows, _ = harvest_cache(
+                args.cache or REVIEWS_ROOT, None, only=(args.repo, args.ticket)
+            )
         except (FileNotFoundError, ValueError) as e:
             print(f"review_ledger append: {e}", file=sys.stderr)
             return 2
-        mine = [r for r in rows if r["type"] == args.type and r["run_id"].endswith(f"codex-adversarial-{args.ticket}-{phase}")]
+        mine = [
+            r
+            for r in rows
+            if r["type"] == args.type
+            and r["run_id"].endswith(f"codex-adversarial-{args.ticket}-{phase}")
+        ]
         if len(mine) != 1:
-            print(f"review_ledger append: {len(mine)} Codex record(s) for {args.type} of {args.repo} #{args.ticket} "
-                  f"under {args.cache or REVIEWS_ROOT}: expected exactly one", file=sys.stderr)
+            print(
+                f"review_ledger append: {len(mine)} Codex record(s) for {args.type} of {args.repo} #{args.ticket} "
+                f"under {args.cache or REVIEWS_ROOT}: expected exactly one",
+                file=sys.stderr,
+            )
             return 2
         if args.refusal is not None:
             if not args.refusal.strip():
-                print("review_ledger append: --refusal needs the reason", file=sys.stderr)
+                print(
+                    "review_ledger append: --refusal needs the reason", file=sys.stderr
+                )
                 return 2
             row = mine[0]
             row["findings"] = []
@@ -1453,59 +2040,127 @@ def cmd_append_axis_skip(args) -> int:
     escape measure can attribute a later bug to the missing review. It reads no cache and costs
     nothing: the run never started."""
     if not args.skip_reason.strip() or args.cache is not None or args.round != 1:
-        print("review_ledger append: --skip-reason is a non-empty reason, alone, round 1: an axis not run "
-              "has no sidecar to read", file=sys.stderr)
+        print(
+            "review_ledger append: --skip-reason is a non-empty reason, alone, round 1: an axis not run "
+            "has no sidecar to read",
+            file=sys.stderr,
+        )
         return 2
     repo = fold_repo(args.repo)
     stem = f"axis-skipped-{args.ticket}-{args.type}"
-    row = new_row(f"{repo}/{args.ticket}/{args.type}/1/{stem}", repo, [args.ticket], args.type, 1, stem, [],
-                  {"status": "skipped", "reason": args.skip_reason}, [],
-                  cost=not_launched_cost("review"), own_keys={"skip_reason": args.skip_reason})
+    row = new_row(
+        f"{repo}/{args.ticket}/{args.type}/1/{stem}",
+        repo,
+        [args.ticket],
+        args.type,
+        1,
+        stem,
+        [],
+        {"status": "skipped", "reason": args.skip_reason},
+        [],
+        cost=not_launched_cost("review"),
+        own_keys={"skip_reason": args.skip_reason},
+    )
     return _write_appended(args, [row])
 
 
 def cmd_append_audit(args) -> int:
     """Write the row of the weekly Codex audit that just ran, or of one not launched. It covers many
     PRs and no one ticket, so it carries `prs` and `range` from its record in place of a ticket."""
+
     def refuse(why: str) -> int:
         print(f"review_ledger append: {AUDIT_TYPE}: {why}", file=sys.stderr)
         return 2
+
     if (args.record is None) == (args.skip_reason is None):
         return refuse("give exactly one of --record and --skip-reason")
     repo = fold_repo(args.repo)
     if args.skip_reason is not None:
         if not args.skip_reason.strip() or args.refusal is not None:
-            return refuse("--skip-reason is a non-empty reason, alone: an audit not launched has no record")
+            return refuse(
+                "--skip-reason is a non-empty reason, alone: an audit not launched has no record"
+            )
         stem = f"codex-audit-skipped-{datetime.now(UTC).strftime('%Y%m%dT%H%M%S%fZ')}"
-        row = new_row(f"{repo}/audit/{AUDIT_TYPE}/1/{stem}", repo, [], AUDIT_TYPE, 1, stem, [],
-                      {"status": "skipped", "reason": args.skip_reason}, [], cost=not_launched_cost("audit"),
-                      origin="append", own_keys={"skip_reason": args.skip_reason, "prs": [], "range": None})
+        row = new_row(
+            f"{repo}/audit/{AUDIT_TYPE}/1/{stem}",
+            repo,
+            [],
+            AUDIT_TYPE,
+            1,
+            stem,
+            [],
+            {"status": "skipped", "reason": args.skip_reason},
+            [],
+            cost=not_launched_cost("audit"),
+            origin="append",
+            own_keys={"skip_reason": args.skip_reason, "prs": [], "range": None},
+        )
     else:
         try:
             rec = json.loads(args.record.read_text())
         except (OSError, ValueError) as e:
             return refuse(f"record {args.record}: {e}")
-        if not isinstance(rec, dict) or not isinstance(rec.get("prs"), list) \
-                or not all(isinstance(n, int) for n in rec["prs"]) or not isinstance(rec.get("range"), str):
-            return refuse(f"record {args.record} needs `prs`, a list of PR numbers, and `range`, a string")
+        if (
+            not isinstance(rec, dict)
+            or not isinstance(rec.get("prs"), list)
+            or not all(isinstance(n, int) for n in rec["prs"])
+            or not isinstance(rec.get("range"), str)
+        ):
+            return refuse(
+                f"record {args.record} needs `prs`, a list of PR numbers, and `range`, a string"
+            )
         findings = []
         out = args.record.with_suffix(".out")
-        parsed, fstatus = _codex_run_status(rec.get("status"), out.read_text(errors="replace") if out.is_file() else None)
+        parsed, fstatus = _codex_run_status(
+            rec.get("status"),
+            out.read_text(errors="replace") if out.is_file() else None,
+        )
         if fstatus["status"] != "refused" and args.refusal is not None:
             if not args.refusal.strip():
                 return refuse("--refusal needs the reason")
             parsed, fstatus = None, {"status": "refused", "reason": args.refusal}
-        unconfirmed = Joined.unknown("the controller confirms an audit finding by reading the code; not joined here")
+        unconfirmed = Joined.unknown(
+            "the controller confirms an audit finding by reading the code; not joined here"
+        )
         for k, f in enumerate(parsed or [], 1):
-            findings.append({**_finding_entry(f"{AUDIT_TYPE}-{k}", f["severity"], unconfirmed, f["file"], f["title"]),
-                             "overlap": "unique", "k": 1})
+            findings.append(
+                {
+                    **_finding_entry(
+                        f"{AUDIT_TYPE}-{k}",
+                        f["severity"],
+                        unconfirmed,
+                        f["file"],
+                        f["title"],
+                    ),
+                    "overlap": "unique",
+                    "k": 1,
+                }
+            )
         stem = args.record.stem
-        row = new_row(f"{repo}/audit/{AUDIT_TYPE}/1/{stem}", repo, [], AUDIT_TYPE, 1, stem, findings, fstatus,
-                      [str(args.record)],
-                      cost={"tokens": dict(_CODEX_TOKENS), "wall_clock": _codex_wall(rec),
-                            "usage_delta": _usage_delta(rec.get("usage_before"), rec.get("usage_after"))},
-                      origin="append", own_keys={"prs": rec["prs"], "range": rec["range"],
-                                              **({"refusal": args.refusal} if args.refusal else {})})
+        row = new_row(
+            f"{repo}/audit/{AUDIT_TYPE}/1/{stem}",
+            repo,
+            [],
+            AUDIT_TYPE,
+            1,
+            stem,
+            findings,
+            fstatus,
+            [str(args.record)],
+            cost={
+                "tokens": dict(_CODEX_TOKENS),
+                "wall_clock": _codex_wall(rec),
+                "usage_delta": _usage_delta(
+                    rec.get("usage_before"), rec.get("usage_after")
+                ),
+            },
+            origin="append",
+            own_keys={
+                "prs": rec["prs"],
+                "range": rec["range"],
+                **({"refusal": args.refusal} if args.refusal else {}),
+            },
+        )
     try:
         update_ledger(args.ledger, lambda ledger: ledger.update({row["row_id"]: row}))
     except ValueError as e:
@@ -1535,7 +2190,9 @@ def _write_appended(args, mine: list[dict], refresh: list[dict] = ()) -> int:
     except ValueError as e:
         print(f"review_ledger append: {e}", file=sys.stderr)
         return 2
-    print(f"appended {len(mine)} row(s) to {args.ledger}: {', '.join(r['row_id'] for r in mine)}")
+    print(
+        f"appended {len(mine)} row(s) to {args.ledger}: {', '.join(r['row_id'] for r in mine)}"
+    )
     return 0
 
 
@@ -1550,7 +2207,10 @@ def _harvest_for_append(args) -> list[dict]:
 
 def _findings_source(row: dict) -> str | None:
     """The findings sidecar a row was harvested from, None when it has none."""
-    return next((x for x in row["status"]["sources"] if Path(x).name.startswith("findings-")), None)
+    return next(
+        (x for x in row["status"]["sources"] if Path(x).name.startswith("findings-")),
+        None,
+    )
 
 
 def _stamp_appended_rows(cache: Path, mine: list[dict]) -> str | None:
@@ -1558,7 +2218,7 @@ def _stamp_appended_rows(cache: Path, mine: list[dict]) -> str | None:
     row to the sidecar it was appended for (#1555), so a later dispatch's gate can tell this wave's
     row from an earlier one's. None when every row is stamped."""
     for r in mine:
-        if (why := _unknown_cost_why(r)):
+        if why := _unknown_cost_why(r):
             return f"{r['row_id']}: {why}"
         source = _findings_source(r)
         if source:
@@ -1579,8 +2239,11 @@ def cmd_append(args) -> int:
     own `append --type verification` refilled them; the type is still accepted, for that
     history.)"""
     if args.type in RETIRED_CODEX_TYPES:
-        print(f"review_ledger append: {args.type} is retired ({RETIRED_CODEX_TYPES[args.type]}); "
-              f"no such pass should have run, so append no row for it", file=sys.stderr)
+        print(
+            f"review_ledger append: {args.type} is retired ({RETIRED_CODEX_TYPES[args.type]}); "
+            f"no such pass should have run, so append no row for it",
+            file=sys.stderr,
+        )
         return 2
     family = append_family(args.type)
     if family == "audit":
@@ -1600,14 +2263,23 @@ def cmd_append(args) -> int:
     want = {args.type} | ({"over-engineering"} if args.type == "standards" else set())
     mine = [r for r in rows if r["type"] in want and r["round"] == args.round]
     if not any(r["type"] == args.type and _findings_source(r) for r in mine):
-        print(f"review_ledger append: no findings sidecar for {args.type} round {args.round} of "
-              f"{args.repo} #{args.ticket} under {args.cache}", file=sys.stderr)
+        print(
+            f"review_ledger append: no findings sidecar for {args.type} round {args.round} of "
+            f"{args.repo} #{args.ticket} under {args.cache}",
+            file=sys.stderr,
+        )
         return 2
-    if (failed := _stamp_appended_rows(args.cache, mine)):
+    if failed := _stamp_appended_rows(args.cache, mine):
         print(f"review_ledger append: {failed}", file=sys.stderr)
         return 2
-    refresh = [r for r in rows if args.type == "verification" and r["round"] == args.round
-               and r["type"] in REVIEWER_TYPES and r["type"] != "verification"]
+    refresh = [
+        r
+        for r in rows
+        if args.type == "verification"
+        and r["round"] == args.round
+        and r["type"] in REVIEWER_TYPES
+        and r["type"] != "verification"
+    ]
     return _write_appended(args, mine, refresh)
 
 
@@ -1616,7 +2288,10 @@ def cmd_correct(args) -> int:
     or deleted: the false row stays, and `read_ledger` serves the correction in its place. The
     named row must exist, belong to `--repo` and `--ticket`, and be a mutation row."""
     if not args.reason.strip():
-        print("review_ledger correct: --reason must say why the row was wrong", file=sys.stderr)
+        print(
+            "review_ledger correct: --reason must say why the row was wrong",
+            file=sys.stderr,
+        )
         return 2
     repo = fold_repo(args.repo)
     made: list[str] = []
@@ -1625,15 +2300,32 @@ def cmd_correct(args) -> int:
         target = ledger.get(args.row)
         check_correctable(target, args.row)
         if target.get("repo") != repo or target.get("ticket") != args.ticket:
-            raise ValueError(f"{args.row} belongs to {target.get('repo')} #{target.get('ticket')}, "
-                             f"not {repo} #{args.ticket}")
-        seq = 1 + max((r.get("seq", 0) for r in ledger.values()
-                       if r.get("type") == CORRECTION_TYPE and r.get("corrects") == args.row), default=0)
+            raise ValueError(
+                f"{args.row} belongs to {target.get('repo')} #{target.get('ticket')}, "
+                f"not {repo} #{args.ticket}"
+            )
+        seq = 1 + max(
+            (
+                r.get("seq", 0)
+                for r in ledger.values()
+                if r.get("type") == CORRECTION_TYPE and r.get("corrects") == args.row
+            ),
+            default=0,
+        )
         row_id = f"{args.row}/correction/{seq}"
-        ledger[row_id] = {"row_id": row_id, "origin": "append", "type": CORRECTION_TYPE, "repo": repo,
-                          "ticket": args.ticket, "tickets": [args.ticket], "corrects": args.row, "seq": seq,
-                          "outcome": args.outcome, "reason": args.reason.strip(),
-                          "target_sha256": row_digest(target)}
+        ledger[row_id] = {
+            "row_id": row_id,
+            "origin": "append",
+            "type": CORRECTION_TYPE,
+            "repo": repo,
+            "ticket": args.ticket,
+            "tickets": [args.ticket],
+            "corrects": args.row,
+            "seq": seq,
+            "outcome": args.outcome,
+            "reason": args.reason.strip(),
+            "target_sha256": row_digest(target),
+        }
         made.append(row_id)
 
     try:
@@ -1666,8 +2358,11 @@ def _row_dollars(row: dict, prices: dict | None) -> float | None:
     None when the tokens are unknown or the model has no price."""
     tokens = row["cost"].get("tokens", {})
     price = (prices or {}).get(row.get("model"))
-    if tokens.get("status") != "known" or not isinstance(price, dict) \
-            or not all(isinstance(price.get(k), (int, float)) for k in TOKEN_KINDS):
+    if (
+        tokens.get("status") != "known"
+        or not isinstance(price, dict)
+        or not all(isinstance(price.get(k), (int, float)) for k in TOKEN_KINDS)
+    ):
         return None
     return sum(tokens[k] * price[k] for k in TOKEN_KINDS) / 1_000_000
 
@@ -1690,33 +2385,68 @@ def _findings_state(row: dict) -> str:
 # reports. A family's builder returns only the columns that apply to it; `summarise` lays them over
 # these defaults, so a column is absent from its builder, never computed and then nulled.
 _TYPE_DEFAULTS = {
-    "type": None, "rows": None, "findings": None, "value": None, "unique_share": None,
-    "leftover_rate": None, "dispute_rate": None, "unknown_outcomes": None, "unweighted": None,
-    "unknown_finding_rows": 0, "skipped_rows": None, "usage_percent": None, "unknown_usage_rows": None,
-    "audited_prs": None, "refused_rows": 0, "clean_rows": None, "unknown_cost_rows": 0,
-    "red_rate": None, "unknown_mutations": None, "cost_note": None, "tokens": None,
-    "wall_clock_seconds": None, "dollars": None, "unpriced_rows": 0, "value_per_dollar": None}
+    "type": None,
+    "rows": None,
+    "findings": None,
+    "value": None,
+    "unique_share": None,
+    "leftover_rate": None,
+    "dispute_rate": None,
+    "unknown_outcomes": None,
+    "unweighted": None,
+    "unknown_finding_rows": 0,
+    "skipped_rows": None,
+    "usage_percent": None,
+    "unknown_usage_rows": None,
+    "audited_prs": None,
+    "refused_rows": 0,
+    "clean_rows": None,
+    "unknown_cost_rows": 0,
+    "red_rate": None,
+    "unknown_mutations": None,
+    "cost_note": None,
+    "tokens": None,
+    "wall_clock_seconds": None,
+    "dollars": None,
+    "unpriced_rows": 0,
+    "value_per_dollar": None,
+}
 
 
 def _review_columns(mine: list[dict], per_row: list) -> dict:
     """Every type that holds findings: their count, value, shares and rates."""
     findings = [f for r in mine for f in r["findings"]]
-    value, unweighted = sum(v for _, v, _, _ in per_row), sum(u for _, _, u, _ in per_row)
+    value, unweighted = (
+        sum(v for _, v, _, _ in per_row),
+        sum(u for _, _, u, _ in per_row),
+    )
     known = [f for f in findings if f["outcome"] != "unknown"]
-    rate = lambda outcome: (sum(f["outcome"] == outcome for f in known) / len(known)) if known else None
+    rate = lambda outcome: (
+        (sum(f["outcome"] == outcome for f in known) / len(known)) if known else None
+    )
     return {
-        "findings": len(findings), "value": round(value, 4),
-        "unique_share": (sum(f["overlap"] == "unique" for f in findings) / len(findings)) if findings else None,
-        "leftover_rate": rate("leftover"), "dispute_rate": rate("disputed"),
-        "unknown_outcomes": len(findings) - len(known), "unweighted": unweighted}
+        "findings": len(findings),
+        "value": round(value, 4),
+        "unique_share": (
+            sum(f["overlap"] == "unique" for f in findings) / len(findings)
+        )
+        if findings
+        else None,
+        "leftover_rate": rate("leftover"),
+        "dispute_rate": rate("disputed"),
+        "unknown_outcomes": len(findings) - len(known),
+        "unweighted": unweighted,
+    }
 
 
 def _mutation_columns(mine: list[dict]) -> dict:
     # The red rate leaves the `unknown` outcomes out, like the finding rates; they are counted beside it.
     outcomes = Counter(r.get("outcome") for r in mine)
     known_outcomes = outcomes["red"] + outcomes["green"]
-    return {"red_rate": outcomes["red"] / known_outcomes if known_outcomes else None,
-            "unknown_mutations": len(mine) - known_outcomes}
+    return {
+        "red_rate": outcomes["red"] / known_outcomes if known_outcomes else None,
+        "unknown_mutations": len(mine) - known_outcomes,
+    }
 
 
 def _codex_columns(mine: list[dict]) -> dict:
@@ -1730,13 +2460,22 @@ def _codex_columns(mine: list[dict]) -> dict:
         # A refused Codex pass (usage limit, failed run) found nothing because it reviewed nothing:
         # counted in `refused_rows`, never here, which holds only Codex passes that read the diff and
         # found no finding; a Claude row's empty sidecar is `unknown`, so that column is n/a for them.
-        "clean_rows": sum(_findings_state(r) == "known" and not r["findings"] for r in mine)}
+        "clean_rows": sum(
+            _findings_state(r) == "known" and not r["findings"] for r in mine
+        ),
+    }
 
 
 def _cost_columns(t: str, mine: list[dict], per_row: list, oe_value: dict) -> dict:
     costs = [r["cost"] for r in mine]
-    token_rows = [c["tokens"] for c in costs if c.get("tokens", {}).get("status") == "known"]
-    wall_rows = [c["wall_clock"] for c in costs if c.get("wall_clock", {}).get("status") == "known"]
+    token_rows = [
+        c["tokens"] for c in costs if c.get("tokens", {}).get("status") == "known"
+    ]
+    wall_rows = [
+        c["wall_clock"]
+        for c in costs
+        if c.get("wall_clock", {}).get("status") == "known"
+    ]
     priced = [(r, v, d) for r, v, _, d in per_row if d is not None]
     # Value per dollar divides only the value of rows whose cost and findings are both
     # known by those rows' dollars: an unknown row is left out, never counted as free.
@@ -1744,29 +2483,51 @@ def _cost_columns(t: str, mine: list[dict], per_row: list, oe_value: dict) -> di
     for r, v, d in priced:
         if _findings_state(r) == "known":
             # Over-engineering cost is inside its standards row's dollars, so its value joins the numerator.
-            oe = oe_value.pop((r["repo"], r["ticket"], r["round"]), 0.0) if t == "standards" else 0.0
+            oe = (
+                oe_value.pop((r["repo"], r["ticket"], r["round"]), 0.0)
+                if t == "standards"
+                else 0.0
+            )
             rated.append((v + oe, d))
     rated_dollars = sum(d for _, d in rated)
     return {
         "unknown_cost_rows": sum(
-            any(c.get(f, {}).get("status") not in ("known", "not-applicable") for f in ("tokens", "wall_clock"))
-            for c in costs),
-        "tokens": {k: sum(c[k] for c in token_rows) for k in TOKEN_KINDS} if token_rows else None,
-        "wall_clock_seconds": sum(c["seconds"] for c in wall_rows) if wall_rows else None,
+            any(
+                c.get(f, {}).get("status") not in ("known", "not-applicable")
+                for f in ("tokens", "wall_clock")
+            )
+            for c in costs
+        ),
+        "tokens": {k: sum(c[k] for c in token_rows) for k in TOKEN_KINDS}
+        if token_rows
+        else None,
+        "wall_clock_seconds": sum(c["seconds"] for c in wall_rows)
+        if wall_rows
+        else None,
         "dollars": round(sum(d for _, _, d in priced), 4) if priced else None,
         "unpriced_rows": sum(
-            1 for r, _, _, d in per_row if r["cost"].get("tokens", {}).get("status") == "known" and d is None),
-        "value_per_dollar": round(sum(v for v, _ in rated) / rated_dollars, 4) if rated_dollars else None}
+            1
+            for r, _, _, d in per_row
+            if r["cost"].get("tokens", {}).get("status") == "known" and d is None
+        ),
+        "value_per_dollar": round(sum(v for v, _ in rated) / rated_dollars, 4)
+        if rated_dollars
+        else None,
+    }
 
 
 def _type_columns(t: str, mine: list[dict], per_row: list, oe_value: dict) -> dict:
     """One type's report row: the columns of its family laid over the defaults."""
     skipped = sum(_findings_state(r) == "skipped" for r in mine)
     cols = {
-        "type": t, "rows": len(mine),
+        "type": t,
+        "rows": len(mine),
         "unknown_finding_rows": sum(
-            _findings_state(r) not in ("known", "not-applicable", "refused", "skipped") for r in mine),
-        "refused_rows": sum(_findings_state(r) == "refused" for r in mine)}
+            _findings_state(r) not in ("known", "not-applicable", "refused", "skipped")
+            for r in mine
+        ),
+        "refused_rows": sum(_findings_state(r) == "refused" for r in mine),
+    }
     if skipped or is_codex(t):
         cols["skipped_rows"] = skipped
     if t in MUTATION_TYPES:
@@ -1784,7 +2545,9 @@ def _type_columns(t: str, mine: list[dict], per_row: list, oe_value: dict) -> di
     return {**_TYPE_DEFAULTS, **cols}
 
 
-def summarise(rows: list[dict], weights: dict, split: str, prices: dict | None = None) -> dict:
+def summarise(
+    rows: list[dict], weights: dict, split: str, prices: dict | None = None
+) -> dict:
     types = []
     oe_value: dict[tuple, float] = {}
     for r in rows:
@@ -1792,19 +2555,35 @@ def summarise(rows: list[dict], weights: dict, split: str, prices: dict | None =
             key = (r["repo"], r["ticket"], r["round"])
             oe_value[key] = oe_value.get(key, 0.0) + _row_value(r, weights, split)[0]
     present = {r["type"] for r in rows}
-    for t in [*(t for t in REVIEW_TYPES if t in present), *sorted(present - set(REVIEW_TYPES))]:
+    for t in [
+        *(t for t in REVIEW_TYPES if t in present),
+        *sorted(present - set(REVIEW_TYPES)),
+    ]:
         mine = [r for r in rows if r["type"] == t]
-        per_row = [(r, *_row_value(r, weights, split), _row_dollars(r, prices)) for r in mine]
+        per_row = [
+            (r, *_row_value(r, weights, split), _row_dollars(r, prices)) for r in mine
+        ]
         types.append(_type_columns(t, mine, per_row, oe_value))
     notes = []
-    notes.append("Reviews before #1270 carry no mutation data: a review run earlier has no mutation rows, "
-                 "so a mutation type's counts start at that change and a type with no rows is left out, not shown as zero."
-                 + ("" if present & set(MUTATION_TYPES) else " No mutation rows are in this ledger yet."))
-    notes.extend(f"{t['type']}: {t['unpriced_rows']} row(s) have tokens but no price for their model; "
-                 "left out of dollars and value per dollar, not counted as free."
-                 for t in types if prices is not None and t["unpriced_rows"])
+    notes.append(
+        "Reviews before #1270 carry no mutation data: a review run earlier has no mutation rows, "
+        "so a mutation type's counts start at that change and a type with no rows is left out, not shown as zero."
+        + (
+            ""
+            if present & set(MUTATION_TYPES)
+            else " No mutation rows are in this ledger yet."
+        )
+    )
+    notes.extend(
+        f"{t['type']}: {t['unpriced_rows']} row(s) have tokens but no price for their model; "
+        "left out of dollars and value per dollar, not counted as free."
+        for t in types
+        if prices is not None and t["unpriced_rows"]
+    )
     if prices is None:
-        notes.append("No price table: dollars and value per dollar are n/a, not zero (pass --prices).")
+        notes.append(
+            "No price table: dollars and value per dollar are n/a, not zero (pass --prices)."
+        )
     return {"types": types, "notes": notes}
 
 
@@ -1821,7 +2600,9 @@ def _cost_cells(t: dict) -> list[str]:
     if t["cost_note"]:
         return [t["cost_note"]] * 3 + ["n/a"]
     tokens = "n/a" if t["tokens"] is None else f"{sum(t['tokens'].values()):,}"
-    wall = "n/a" if t["wall_clock_seconds"] is None else f"{t['wall_clock_seconds']:.0f}s"
+    wall = (
+        "n/a" if t["wall_clock_seconds"] is None else f"{t['wall_clock_seconds']:.0f}s"
+    )
     dollars = "n/a" if t["dollars"] is None else f"${t['dollars']:.2f}"
     vpd = "n/a" if t["value_per_dollar"] is None else f"{t['value_per_dollar']:.4f}"
     return [tokens, wall, dollars, vpd]
@@ -1859,7 +2640,9 @@ def _old_ranges(repo_dir: Path, fix: str) -> dict[str, list[tuple[int, int]]]:
     names = _git(repo_dir, "diff", "--name-only", "-z", "--no-renames", f"{fix}^", fix)
     out: dict[str, list[tuple[int, int]]] = {}
     for path in filter(None, names.split("\0")):
-        patch = _git(repo_dir, "diff", "-U0", "--no-renames", f"{fix}^", fix, "--", path)
+        patch = _git(
+            repo_dir, "diff", "-U0", "--no-renames", f"{fix}^", fix, "--", path
+        )
         hunks = [m for line in patch.splitlines() if (m := _HUNK_RE.match(line))]
         # A binary file's patch has no hunk, so its bytes are never read as text (#1979).
         if not hunks or not _exists(repo_dir, f"{fix}^", path):
@@ -1868,27 +2651,41 @@ def _old_ranges(repo_dir: Path, fix: str) -> dict[str, list[tuple[int, int]]]:
         if not parent_lines:
             continue
         for m in hunks:
-            first, count = int(m.group(1)), int(m.group(2) if m.group(2) is not None else 1)
-            span = (first, first + count - 1) if count else (max(min(first, parent_lines), 1),
-                                                             min(first + 1, parent_lines))
+            first, count = (
+                int(m.group(1)),
+                int(m.group(2) if m.group(2) is not None else 1),
+            )
+            span = (
+                (first, first + count - 1)
+                if count
+                else (max(min(first, parent_lines), 1), min(first + 1, parent_lines))
+            )
             out.setdefault(path, []).append(span)
     return out
 
 
 def _exists(repo_dir: Path, rev: str, path: str) -> bool:
     try:
-        done = shellcmd.git(["-C", str(repo_dir), "cat-file", "-e", f"{rev}:{path}"], ok=(0, 1, 128))
-    except shellcmd.CmdError as exc:  # git absent or timed out: the history cannot answer
+        done = shellcmd.git(
+            ["-C", str(repo_dir), "cat-file", "-e", f"{rev}:{path}"], ok=(0, 1, 128)
+        )
+    except (
+        shellcmd.CmdError
+    ) as exc:  # git absent or timed out: the history cannot answer
         raise EscapeError(str(exc)) from None
     return done.returncode == 0
 
 
 def _origins(repo_dir: Path, fix: str, path: str, first: int, last: int) -> set[str]:
-    blame = _git(repo_dir, "blame", "--porcelain", "-L", f"{first},{last}", f"{fix}^", "--", path)
+    blame = _git(
+        repo_dir, "blame", "--porcelain", "-L", f"{first},{last}", f"{fix}^", "--", path
+    )
     return {m.group(1) for line in blame.splitlines() if (m := _BLAME_RE.match(line))}
 
 
-def find_escapes(repo_dir: Path, rows: list[dict], days: int, fix_pattern: str, fetch: bool = True) -> dict:
+def find_escapes(
+    repo_dir: Path, rows: list[dict], days: int, fix_pattern: str, fetch: bool = True
+) -> dict:
     """Escapes of the reviewed PRs the ledger's rows name, read from `repo_dir`'s default branch.
     A landing is the oldest commit whose body says `Closes #<n>` (or Fixes, Resolves) or whose
     subject carries `(#<n>)`; a reviewed ticket with none is listed in `not_landed`, never counted
@@ -1914,65 +2711,112 @@ def find_escapes(repo_dir: Path, rows: list[dict], days: int, fix_pattern: str, 
             reviewed.add(ticket)
             if _findings_state(r) == "skipped":
                 reason = r.get("skip_reason")
-                skipped.setdefault(ticket, set()).add(f"{r['type']}:{reason if reason in _SKIP_REASONS else 'other'}")
+                skipped.setdefault(ticket, set()).add(
+                    f"{r['type']}:{reason if reason in _SKIP_REASONS else 'other'}"
+                )
     pattern = re.compile(fix_pattern)
     landings, not_landed = {}, []
     for ticket in sorted(reviewed):
-        found = _git(repo_dir, "log", default, "--extended-regexp", "--regexp-ignore-case",
-                     f"--grep=(closes|fixes|resolves) #{ticket}([^0-9]|$)", f"--grep=\\(#{ticket}\\)",
-                     "--format=%H%x09%ct").splitlines()
+        found = _git(
+            repo_dir,
+            "log",
+            default,
+            "--extended-regexp",
+            "--regexp-ignore-case",
+            f"--grep=(closes|fixes|resolves) #{ticket}([^0-9]|$)",
+            f"--grep=\\(#{ticket}\\)",
+            "--format=%H%x09%ct",
+        ).splitlines()
         if not found:
             not_landed.append(ticket)
             continue
-        sha, ts = found[-1].split("\t")  # the oldest: a squash lands once, a later mention is a follow-up
+        sha, ts = found[-1].split(
+            "\t"
+        )  # the oldest: a squash lands once, a later mention is a follow-up
         landings[ticket] = (sha, int(ts))
     escapes = []
     for ticket, (landing, landed_at) in landings.items():
-        for line in _git(repo_dir, "log", f"{landing}..{default}", "--no-merges", "--reverse",
-                         "--format=%H%x09%ct%x09%s").splitlines():
+        for line in _git(
+            repo_dir,
+            "log",
+            f"{landing}..{default}",
+            "--no-merges",
+            "--reverse",
+            "--format=%H%x09%ct%x09%s",
+        ).splitlines():
             fix, ts, subject = line.split("\t", 2)
-            if int(ts) - landed_at > days * 86400 or not pattern.search(subject) or subject.startswith("Sweep:"):
+            if (
+                int(ts) - landed_at > days * 86400
+                or not pattern.search(subject)
+                or subject.startswith("Sweep:")
+            ):
                 continue
             ranges = _old_ranges(repo_dir, fix)
-            files = sorted(f for f, spans in ranges.items()
-                           if any(landing in _origins(repo_dir, fix, f, a, b) for a, b in spans))
+            files = sorted(
+                f
+                for f, spans in ranges.items()
+                if any(landing in _origins(repo_dir, fix, f, a, b) for a, b in spans)
+            )
             if files:
-                escapes.append({"ticket": ticket, "landing": landing, "fix": fix, "subject": subject,
-                                "days": (int(ts) - landed_at) // 86400, "files": files,
-                                "skipped": sorted(skipped.get(ticket, ()))})
+                escapes.append(
+                    {
+                        "ticket": ticket,
+                        "landing": landing,
+                        "fix": fix,
+                        "subject": subject,
+                        "days": (int(ts) - landed_at) // 86400,
+                        "files": files,
+                        "skipped": sorted(skipped.get(ticket, ())),
+                    }
+                )
     components: dict[str, dict[str, int]] = {}
     for ticket, names in skipped.items():
         for name in names:
             row = components.setdefault(name, {"prs": 0, "escapes": 0})
             row["prs"] += ticket in landings
             row["escapes"] += sum(e["ticket"] == ticket for e in escapes)
-    return {"repo": repo, "days": days, "reviewed": len(reviewed), "landed": len(landings),
-            "not_landed": not_landed, "escapes": escapes, "by_component": dict(sorted(components.items()))}
+    return {
+        "repo": repo,
+        "days": days,
+        "reviewed": len(reviewed),
+        "landed": len(landings),
+        "not_landed": not_landed,
+        "escapes": escapes,
+        "by_component": dict(sorted(components.items())),
+    }
 
 
 def cmd_escapes(args) -> int:
     try:
         rows = read_ledger(args.ledger)
-        result = find_escapes(args.repo_dir, rows, args.days, args.fix_pattern, not args.no_fetch)
+        result = find_escapes(
+            args.repo_dir, rows, args.days, args.fix_pattern, not args.no_fetch
+        )
     except (FileNotFoundError, ValueError, EscapeError, re.error) as e:
         print(f"review_ledger escapes: {e}", file=sys.stderr)
         return 2
     if args.format == "json":
         print(json.dumps(result, indent=2))
         return 0
-    print(f"{len(result['escapes'])} escape(s) across {result['landed']} landed reviewed PR(s) of "
-          f"{result['repo']}, fixes within {result['days']} days (fix subject matching {args.fix_pattern!r}).")
+    print(
+        f"{len(result['escapes'])} escape(s) across {result['landed']} landed reviewed PR(s) of "
+        f"{result['repo']}, fixes within {result['days']} days (fix subject matching {args.fix_pattern!r})."
+    )
     if result["not_landed"]:
-        print("Reviewed, never landed on the default branch (no escape can be counted): "
-              + ", ".join(f"#{n}" for n in result["not_landed"]))
+        print(
+            "Reviewed, never landed on the default branch (no escape can be counted): "
+            + ", ".join(f"#{n}" for n in result["not_landed"])
+        )
     print()
     print("| skipped component | PRs | escapes |\n|---|---|---|")
     for name, c in result["by_component"].items():
         print(f"| {name} | {c['prs']} | {c['escapes']} |")
     print()
     for e in result["escapes"]:
-        print(f"- #{e['ticket']}: {e['fix'][:12]} {e['subject']} ({e['days']}d, {', '.join(e['files'])})"
-              + (f" — skipped: {', '.join(e['skipped'])}" if e["skipped"] else ""))
+        print(
+            f"- #{e['ticket']}: {e['fix'][:12]} {e['subject']} ({e['days']}d, {', '.join(e['files'])})"
+            + (f" — skipped: {', '.join(e['skipped'])}" if e["skipped"] else "")
+        )
     return 0
 
 
@@ -1981,7 +2825,9 @@ def cmd_report(args) -> int:
         rows = read_ledger(args.ledger)
         prices = json.loads(args.prices.read_text()) if args.prices else None
         if prices is not None and not isinstance(prices, dict):
-            raise ValueError(f"{args.prices}: a price table is a JSON object of model -> prices")
+            raise ValueError(
+                f"{args.prices}: a price table is a JSON object of model -> prices"
+            )
     except (FileNotFoundError, ValueError) as e:
         print(f"review_ledger: {e}", file=sys.stderr)
         return 2
@@ -1990,17 +2836,23 @@ def cmd_report(args) -> int:
     if args.format == "json":
         print(json.dumps(result, indent=2))
         return 0
-    print("| type | rows | findings | value | unique share | leftover rate | dispute rate "
-          "| unknown outcomes | unweighted | unknown-findings rows | unknown-cost rows "
-          "| refused | skipped | clean passes | audited PRs | usage % | unknown usage | tokens | wall clock | dollars | value per dollar | red rate | unknown mutations |")
-    print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    print(
+        "| type | rows | findings | value | unique share | leftover rate | dispute rate "
+        "| unknown outcomes | unweighted | unknown-findings rows | unknown-cost rows "
+        "| refused | skipped | clean passes | audited PRs | usage % | unknown usage | tokens | wall clock | dollars | value per dollar | red rate | unknown mutations |"
+    )
+    print(
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"
+    )
     for t in result["types"]:
-        print(f"| {t['type']} | {t['rows']} | {_cell(t['findings'])} | {_cell(t['value'], '.2f')} | {_pct(t['unique_share'])} "
-              f"| {_pct(t['leftover_rate'])} | {_pct(t['dispute_rate'])} | {_cell(t['unknown_outcomes'])} "
-              f"| {_cell(t['unweighted'])} | {t['unknown_finding_rows']} | {t['unknown_cost_rows']} "
-              f"| {t['refused_rows']} | {_cell(t['skipped_rows'])} | {_cell(t['clean_rows'])} | {_cell(t['audited_prs'])} "
-              f"| {_cell(t['usage_percent'], 'g')} | {_cell(t['unknown_usage_rows'])} "
-              f"| {' | '.join(_cost_cells(t))} | {_pct(t['red_rate'])} | {_cell(t['unknown_mutations'])} |")
+        print(
+            f"| {t['type']} | {t['rows']} | {_cell(t['findings'])} | {_cell(t['value'], '.2f')} | {_pct(t['unique_share'])} "
+            f"| {_pct(t['leftover_rate'])} | {_pct(t['dispute_rate'])} | {_cell(t['unknown_outcomes'])} "
+            f"| {_cell(t['unweighted'])} | {t['unknown_finding_rows']} | {t['unknown_cost_rows']} "
+            f"| {t['refused_rows']} | {_cell(t['skipped_rows'])} | {_cell(t['clean_rows'])} | {_cell(t['audited_prs'])} "
+            f"| {_cell(t['usage_percent'], 'g')} | {_cell(t['unknown_usage_rows'])} "
+            f"| {' | '.join(_cost_cells(t))} | {_pct(t['red_rate'])} | {_cell(t['unknown_mutations'])} |"
+        )
     print()
     for note in result["notes"]:
         print(note)
@@ -2009,7 +2861,11 @@ def cmd_report(args) -> int:
 
 def cmd_cache_dir(args) -> int:
     try:
-        print(REVIEWS_ROOT / fold_repo(args.repo) if args.repo else cache_dir_for(Path.cwd()))
+        print(
+            REVIEWS_ROOT / fold_repo(args.repo)
+            if args.repo
+            else cache_dir_for(Path.cwd())
+        )
     except CacheDirError as e:
         print(f"review_ledger cache-dir: {e}", file=sys.stderr)
         return 2
@@ -2030,17 +2886,37 @@ def append_family(row_type: str) -> str:
 # Each `append` flag, and the families that take it beside --repo, --type and --ledger. A type's
 # parser holds only its family's flags, so argparse refuses any other by name.
 _APPEND_ARGS = {
-    "--ticket": ({"type": int, "required": True}, ("axis", "verification", "mutation", "codex")),
+    "--ticket": (
+        {"type": int, "required": True},
+        ("axis", "verification", "mutation", "codex"),
+    ),
     "--round": ({"type": int, "default": 1}, ("axis", "verification", "mutation")),
-    "--cache": ({"type": Path, "help": f"default {REVIEWS_ROOT}"}, ("axis", "verification", "codex")),
-    "--transcripts": ({"type": Path, "help": f"default {DEFAULT_TRANSCRIPTS}"}, ("axis", "verification")),
+    "--cache": (
+        {"type": Path, "help": f"default {REVIEWS_ROOT}"},
+        ("axis", "verification", "codex"),
+    ),
+    "--transcripts": (
+        {"type": Path, "help": f"default {DEFAULT_TRANSCRIPTS}"},
+        ("axis", "verification"),
+    ),
     "--mutation-id": ({"help": "the id the mutation is reported by"}, ("mutation",)),
-    "--status-file": ({"type": Path, "help": "the witness check's status file for the id"}, ("mutation",)),
+    "--status-file": (
+        {"type": Path, "help": "the witness check's status file for the id"},
+        ("mutation",),
+    ),
     "--seconds": ({"type": float, "help": "the mutation's wall clock"}, ("mutation",)),
-    "--refusal": ({"help": "the run was refused (raced, stale), and why; its usage still counts"},
-                  ("codex", "audit")),
-    "--skip-reason": ({"help": "the run was not launched, and why; nothing is read"}, ("axis", "codex", "audit")),
-    "--record": ({"type": Path, "help": "the audit run's record; its .out sits beside it"}, ("audit",)),
+    "--refusal": (
+        {"help": "the run was refused (raced, stale), and why; its usage still counts"},
+        ("codex", "audit"),
+    ),
+    "--skip-reason": (
+        {"help": "the run was not launched, and why; nothing is read"},
+        ("axis", "codex", "audit"),
+    ),
+    "--record": (
+        {"type": Path, "help": "the audit run's record; its .out sits beside it"},
+        ("audit",),
+    ),
 }
 APPEND_CHOICES = APPEND_TYPES + MUTATION_TYPES + CODEX_TYPES + (AUDIT_TYPE,)
 
@@ -2053,7 +2929,9 @@ def parse_append(argv: list[str]) -> argparse.Namespace:
     row_type = pre.parse_known_args(argv)[0].type
     family = append_family(row_type)
     p = argparse.ArgumentParser(prog=f"review_ledger.py append --type {row_type}")
-    p.add_argument("--repo", required=True, help="the review cache's repo directory name")
+    p.add_argument(
+        "--repo", required=True, help="the review cache's repo directory name"
+    )
     p.add_argument("--type", choices=APPEND_CHOICES, required=True)
     p.add_argument("--ledger", type=Path, default=DEFAULT_LEDGER)
     for flag, (kwargs, families) in _APPEND_ARGS.items():
@@ -2075,34 +2953,69 @@ def main(argv=None) -> int:
     h.add_argument("--ledger", type=Path, default=DEFAULT_LEDGER)
     h.add_argument("--review-file", type=Path)
     h.set_defaults(func=cmd_harvest)
-    c = sub.add_parser("cache-dir", help="print this repo's review cache directory, folded by fold_repo (#1527)")
-    c.add_argument("--repo", help="a repo name to fold, for a caller with no checkout; default: the repo of the "
-                   "current directory")
+    c = sub.add_parser(
+        "cache-dir",
+        help="print this repo's review cache directory, folded by fold_repo (#1527)",
+    )
+    c.add_argument(
+        "--repo",
+        help="a repo name to fold, for a caller with no checkout; default: the repo of the "
+        "current directory",
+    )
     c.set_defaults(func=cmd_cache_dir)
     # Read by `parse_append`, never here: listed so the usage names it.
-    sub.add_parser("append", help="`append --type T --help` lists the flags type T takes")
-    e = sub.add_parser("escapes", help="bugs fixed on the default branch within days of a reviewed PR landing, "
-                       "on lines it wrote, by skipped review component (#1401)")
-    e.add_argument("--repo-dir", type=Path, required=True, help="a checkout of the reviewed repo")
+    sub.add_parser(
+        "append", help="`append --type T --help` lists the flags type T takes"
+    )
+    e = sub.add_parser(
+        "escapes",
+        help="bugs fixed on the default branch within days of a reviewed PR landing, "
+        "on lines it wrote, by skipped review component (#1401)",
+    )
+    e.add_argument(
+        "--repo-dir", type=Path, required=True, help="a checkout of the reviewed repo"
+    )
     e.add_argument("--ledger", type=Path, default=DEFAULT_LEDGER)
     e.add_argument("--days", type=int, default=ESCAPE_DAYS)
-    e.add_argument("--fix-pattern", default=FIX_PATTERN, help="regex a fix commit's subject must match")
-    e.add_argument("--no-fetch", action="store_true", help="read origin as it stands, without `git fetch origin`")
+    e.add_argument(
+        "--fix-pattern",
+        default=FIX_PATTERN,
+        help="regex a fix commit's subject must match",
+    )
+    e.add_argument(
+        "--no-fetch",
+        action="store_true",
+        help="read origin as it stands, without `git fetch origin`",
+    )
     e.add_argument("--format", choices=("md", "json"), default="md")
     e.set_defaults(func=cmd_escapes)
-    k = sub.add_parser("correct", help="append a row superseding one mutation row's outcome; nothing is rewritten (#1658)")
+    k = sub.add_parser(
+        "correct",
+        help="append a row superseding one mutation row's outcome; nothing is rewritten (#1658)",
+    )
     k.add_argument("--repo", required=True)
     k.add_argument("--ticket", type=int, required=True)
-    k.add_argument("--row", required=True, help="the row_id of the mutation row that is wrong")
-    k.add_argument("--outcome", choices=MUTATION_OUTCOMES, required=True, help="what it should read")
+    k.add_argument(
+        "--row", required=True, help="the row_id of the mutation row that is wrong"
+    )
+    k.add_argument(
+        "--outcome",
+        choices=MUTATION_OUTCOMES,
+        required=True,
+        help="what it should read",
+    )
     k.add_argument("--reason", required=True, help="why the row was wrong")
     k.add_argument("--ledger", type=Path, default=DEFAULT_LEDGER)
     k.set_defaults(func=cmd_correct)
     r = sub.add_parser("report")
     r.add_argument("--ledger", type=Path, default=DEFAULT_LEDGER)
     r.add_argument("--weights", type=Path)
-    r.add_argument("--prices", type=Path, help="JSON: model -> {input, output, cache_write, cache_read} "
-                   "dollars per million tokens")
+    r.add_argument(
+        "--prices",
+        type=Path,
+        help="JSON: model -> {input, output, cache_write, cache_read} "
+        "dollars per million tokens",
+    )
     r.add_argument("--split", choices=("1/k", "none"), default="1/k")
     r.add_argument("--format", choices=("md", "json"), default="md")
     r.set_defaults(func=cmd_report)

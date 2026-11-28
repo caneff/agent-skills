@@ -7,18 +7,31 @@ six-key findings-schema row. Each audit's `audit.py` keeps only its own parse
 function and imports this module via a short path hook (see
 `dead-code/audit.py` for the pattern).
 """
+
 import json
 import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "common"))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "common")
+)
 import shellcmd
 
 # The one definition of the excluded-directory set. `write_json_mirror`
 # below regenerates the JSON copy `test-audit/audit.mjs` reads.
 EXCLUDED_DIRS = frozenset(
-    {"node_modules", "dist", "build", ".venv", "venv", "vendor", "worktrees", "mutants", ".git"}
+    {
+        "node_modules",
+        "dist",
+        "build",
+        ".venv",
+        "venv",
+        "vendor",
+        "worktrees",
+        "mutants",
+        ".git",
+    }
 )
 
 
@@ -36,10 +49,14 @@ def walk_source(root, suffix=".py", skip=None):
     below, for a caller that wants only "real" source modules)."""
     paths = []
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in EXCLUDED_DIRS and not d.startswith(".")]
+        dirnames[:] = [
+            d for d in dirnames if d not in EXCLUDED_DIRS and not d.startswith(".")
+        ]
         for filename in filenames:
             if filename.endswith(suffix):
-                rel = os.path.relpath(os.path.join(dirpath, filename), root).replace(os.sep, "/")
+                rel = os.path.relpath(os.path.join(dirpath, filename), root).replace(
+                    os.sep, "/"
+                )
                 if skip is None or not skip(rel):
                     paths.append(rel)
     return sorted(paths)
@@ -94,7 +111,10 @@ def not_applicable(root):
     files = tracked_source(root)
     if any(f.endswith(".py") for f in files):
         return None
-    counts = {lang: sum(f.endswith(suffixes) for f in files) for lang, suffixes in OTHER_LANGUAGES.items()}
+    counts = {
+        lang: sum(f.endswith(suffixes) for f in files)
+        for lang, suffixes in OTHER_LANGUAGES.items()
+    }
     language, count = max(counts.items(), key=lambda kv: kv[1])
     return language if count else None
 
@@ -124,7 +144,12 @@ def is_test_or_fixture(path):
         return True
     if "fixtures" in dirs or "conftest" in name:
         return True
-    if name == "__init__.py" or name.startswith("test_") or name.endswith("_test.py") or ".test." in name:
+    if (
+        name == "__init__.py"
+        or name.startswith("test_")
+        or name.endswith("_test.py")
+        or ".test." in name
+    ):
         return True
     return not name.endswith((".py", *JS_SUFFIXES))
 
@@ -135,7 +160,14 @@ def finding(bucket, file, line, category, summary, failure="", **extra):
     `failure` defaults to "" — pass-one parsers name what the tool found, not
     the concrete failure a reader would hit; that's the judgment pass's job.
     """
-    row = {"bucket": bucket, "file": file, "line": line, "category": category, "summary": summary, "failure": failure}
+    row = {
+        "bucket": bucket,
+        "file": file,
+        "line": line,
+        "category": category,
+        "summary": summary,
+        "failure": failure,
+    }
     if extra:
         row["extra"] = extra
     return row
@@ -148,7 +180,11 @@ def run_cli(argv, parse, nargs=1, usage=None):
     given), calls `parse(*contents)`, and prints one JSON line per row.
     """
     if nargs == 1:
-        text = sys.stdin.read() if len(argv) < 2 else Path(argv[1]).read_text(encoding="utf-8")
+        text = (
+            sys.stdin.read()
+            if len(argv) < 2
+            else Path(argv[1]).read_text(encoding="utf-8")
+        )
         args = (text,)
     else:
         if len(argv) < 1 + nargs:
@@ -173,7 +209,10 @@ def main(argv):
         return
     if argv[1:2] == ["--applicable"] and len(argv) == 3:
         sys.exit(applicable_cli(argv[2]))
-    print("usage: auditlib.py --write-json-mirror <path> | --applicable <repo>", file=sys.stderr)
+    print(
+        "usage: auditlib.py --write-json-mirror <path> | --applicable <repo>",
+        file=sys.stderr,
+    )
     sys.exit(1)
 
 

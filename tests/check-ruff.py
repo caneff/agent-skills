@@ -30,12 +30,21 @@ sys.path.insert(0, str(HERE.parent / "all-audits" / "harness"))
 import auditlib
 
 # A change to any of these changes the verdict for every file, not only its own.
-WIDENING = ("ruff.toml", "pyproject.toml", "uv.lock", "tests/check-ruff.py", "all-audits/harness/auditlib.py")
+WIDENING = (
+    "ruff.toml",
+    "pyproject.toml",
+    "uv.lock",
+    "tests/check-ruff.py",
+    "all-audits/harness/auditlib.py",
+)
 
 
 def changed_paths(base):
-    r = subprocess.run(["git", "diff", "--name-only", "-z", "--no-renames", f"{base}...HEAD"],
-                       capture_output=True, text=True)
+    r = subprocess.run(
+        ["git", "diff", "--name-only", "-z", "--no-renames", f"{base}...HEAD"],
+        capture_output=True,
+        text=True,
+    )
     if r.returncode != 0:
         sys.exit(f"check-ruff: cannot diff {base}...HEAD: {r.stderr.strip()}")
     return [p for p in r.stdout.split("\0") if p]
@@ -46,14 +55,27 @@ def pinned_ruff(project):
     own interpreter, because `uv run ruff` falls back to any ruff on PATH when
     the project has none, and that one is unpinned."""
     try:
-        r = subprocess.run(["uv", "run", "--locked", "--project", project, "python", "-c",
-                            "from ruff.__main__ import find_ruff_bin; print(find_ruff_bin())"],
-                           capture_output=True, text=True)
+        r = subprocess.run(
+            [
+                "uv",
+                "run",
+                "--locked",
+                "--project",
+                project,
+                "python",
+                "-c",
+                "from ruff.__main__ import find_ruff_bin; print(find_ruff_bin())",
+            ],
+            capture_output=True,
+            text=True,
+        )
     except FileNotFoundError:
         sys.exit("check-ruff: uv is not on PATH, so ruff did not run")
     if r.returncode != 0:
-        sys.exit(f"check-ruff: ruff did not run: {project}'s locked environment has no ruff:\n"
-                 f"{(r.stdout + r.stderr).strip()}")
+        sys.exit(
+            f"check-ruff: ruff did not run: {project}'s locked environment has no ruff:\n"
+            f"{(r.stdout + r.stderr).strip()}"
+        )
     return r.stdout.strip()
 
 
@@ -72,14 +94,30 @@ def main():
             touched = set(changed)
             files = [p for p in files if p in touched]
             if not files:
-                print(f"check-ruff: no tracked Python file changed since {args.changed}: nothing to lint")
+                print(
+                    f"check-ruff: no tracked Python file changed since {args.changed}: nothing to lint"
+                )
                 return 0
     if not files:
         sys.exit("check-ruff: git tracks no Python file here, so ruff checked nothing")
 
     ruff = pinned_ruff(os.environ.get("CHECK_RUFF_PROJECT") or str(HERE.parent))
-    r = subprocess.run([ruff, "check", "--config", "ruff.toml", "--force-exclude", "--no-cache",
-                        "--output-format", "concise", "--", *files], capture_output=True, text=True)
+    r = subprocess.run(
+        [
+            ruff,
+            "check",
+            "--config",
+            "ruff.toml",
+            "--force-exclude",
+            "--no-cache",
+            "--output-format",
+            "concise",
+            "--",
+            *files,
+        ],
+        capture_output=True,
+        text=True,
+    )
     out = (r.stdout + r.stderr).rstrip()
     if r.returncode == 0:
         print(f"check-ruff: {len(files)} files: {out}")

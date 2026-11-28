@@ -43,6 +43,7 @@ a directory, an unknown axis, a claim with no finding id, a round below 1, a
 round K >= 2 whose earlier round is missing or unreadable and not covered by
 `--first-id`.
 """
+
 import argparse
 import os
 import re
@@ -118,9 +119,11 @@ def next_ids(directory, axis, ticket, rnd, first_id):
     stated = {s: k for s, k in first_id.items() if s in SERIES[axis]}
     open_series = [s for s in SERIES[axis] if s not in first_id]
     if unread and open_series:
-        raise BadInput(f"round {rnd} continues earlier rounds' ids in {directory}, and {'; '.join(unread)}; "
-                       f"pass --first-id for {', '.join(open_series)} (e.g. "
-                       f"{' '.join(f'--first-id {s}<n>' for s in open_series)})")
+        raise BadInput(
+            f"round {rnd} continues earlier rounds' ids in {directory}, and {'; '.join(unread)}; "
+            f"pass --first-id for {', '.join(open_series)} (e.g. "
+            f"{' '.join(f'--first-id {s}<n>' for s in open_series)})"
+        )
     return {s: stated.get(s, top.get(s, 0) + 1) for s in SERIES[axis]}
 
 
@@ -130,6 +133,7 @@ def bullets(items, empty):
 
 class Checked(NamedTuple):
     """What `check` found out and `render` needs: the diff's line count and a later round's first ids."""
+
     lines: int
     ids: dict | None
 
@@ -139,8 +143,10 @@ def parse_first_ids(a):
     for spec in a.first_id:
         m = re.fullmatch(r"([A-Z]+)([1-9]\d*)", spec)
         if not m or m.group(1) not in SERIES[a.axis] or a.round == 1:
-            raise BadInput(f"--first-id {spec!r} is not <series><ordinal> of the {a.axis} axis "
-                           f"({', '.join(SERIES[a.axis])}) in a round of 2 or more")
+            raise BadInput(
+                f"--first-id {spec!r} is not <series><ordinal> of the {a.axis} axis "
+                f"({', '.join(SERIES[a.axis])}) in a round of 2 or more"
+            )
         first_id[m.group(1)] = int(m.group(2))
     return first_id
 
@@ -158,18 +164,28 @@ def check(a):
     if a.axis != "standards" and not (a.spec or a.no_spec):
         raise BadInput(f"the {a.axis} axis needs --spec <path or pointer> or --no-spec")
     lines = read_diff(a.diff)
-    ids = next_ids(review_cache.REVIEWS_ROOT / a.repo, a.axis, a.ticket, a.round, first_id) if a.round > 1 else None
+    ids = (
+        next_ids(
+            review_cache.REVIEWS_ROOT / a.repo, a.axis, a.ticket, a.round, first_id
+        )
+        if a.round > 1
+        else None
+    )
     return Checked(lines, ids)
 
 
 def defect_classes_text(present):
     if DEFECT_CLASSES in present:
-        return (f"`{DEFECT_CLASSES}` exists in this worktree: read it by name — the three shapes this "
-                "repo keeps shipping, with every instance.")
+        return (
+            f"`{DEFECT_CLASSES}` exists in this worktree: read it by name — the three shapes this "
+            "repo keeps shipping, with every instance."
+        )
     with open(os.path.join(HERE, "briefs", "defect-shapes.md")) as fh:
         shapes = fh.read().split("\n")
-    return (f"`{DEFECT_CLASSES}` does not exist in this worktree. Check these three shapes:\n"
-            + "\n".join(f"{n}. {s}" for n, s in enumerate(filter(None, shapes), 1)))
+    return (
+        f"`{DEFECT_CLASSES}` does not exist in this worktree. Check these three shapes:\n"
+        + "\n".join(f"{n}. {s}" for n, s in enumerate(filter(None, shapes), 1))
+    )
 
 
 def inputs_section(a, lines):
@@ -196,26 +212,36 @@ def output_section(a, ids):
     id_lines = []
     if ids:
         first = ", ".join(f"{s}{k}" for s, k in ids.items())
-        id_lines = [f"- This is round {rnd}. Finding ids continue the earlier rounds' on this "
-                    f"ticket: number yours from {first} (each series from its own number), "
-                    "never restart at 1."]
-    return "\n".join([
-        f"- Full report: `{out_dir}/review-{axis}-{n}{suffix}.md`",
-        f"- Findings sidecar: `{out_dir}/{sidecar_name(axis, n, rnd)}`, one line per finding: `{SIDECAR[axis]}`. "
-        "Empty file when you found nothing.",
-        *id_lines,
-        f"- Then the empty completion marker `{out_dir}/{sidecar_name(axis, n, rnd, 'done')}`, last, once the sidecar is complete.",
-        f"- Then `python3 ~/.agents/skills/multi-axis-code-review/review_ledger.py append --repo {a.repo} "
-        f"--ticket {n} --type {axis}" + (f" --round {rnd}" if rnd > 1 else "") + "`."])
+        id_lines = [
+            f"- This is round {rnd}. Finding ids continue the earlier rounds' on this "
+            f"ticket: number yours from {first} (each series from its own number), "
+            "never restart at 1."
+        ]
+    return "\n".join(
+        [
+            f"- Full report: `{out_dir}/review-{axis}-{n}{suffix}.md`",
+            f"- Findings sidecar: `{out_dir}/{sidecar_name(axis, n, rnd)}`, one line per finding: `{SIDECAR[axis]}`. "
+            "Empty file when you found nothing.",
+            *id_lines,
+            f"- Then the empty completion marker `{out_dir}/{sidecar_name(axis, n, rnd, 'done')}`, last, once the sidecar is complete.",
+            f"- Then `python3 ~/.agents/skills/multi-axis-code-review/review_ledger.py append --repo {a.repo} "
+            f"--ticket {n} --type {axis}"
+            + (f" --round {rnd}" if rnd > 1 else "")
+            + "`.",
+        ]
+    )
 
 
 def limits_section(a):
-    return "\n".join([
-        "- You do your own reading and running and spawn no nested subagent: a nested agent reports to the "
-        "top-level session, not to you, and its work is lost. A task too large for one agent is reported as such and stopped.",
-        f"- Any solve, build or test run uses at most {a.workers} worker{'s' if a.workers != 1 else ''} and "
-        f"finishes inside {a.ceiling} seconds of wall clock."]
-        + (correctness_limits(a) if a.axis == "correctness" else []))
+    return "\n".join(
+        [
+            "- You do your own reading and running and spawn no nested subagent: a nested agent reports to the "
+            "top-level session, not to you, and its work is lost. A task too large for one agent is reported as such and stopped.",
+            f"- Any solve, build or test run uses at most {a.workers} worker{'s' if a.workers != 1 else ''} and "
+            f"finishes inside {a.ceiling} seconds of wall clock.",
+        ]
+        + (correctness_limits(a) if a.axis == "correctness" else [])
+    )
 
 
 AXIS_COUNT = len(AXES)
@@ -230,25 +256,31 @@ def correctness_limits(a):
         "and the script still lowers it when the box is busy. One call is one mutation; no other runner may be used.",
         "- Time the unmutated run of the test files your mutants target and pass it as "
         "`--baseline-seconds <s>`: each mutant is killed at 3x that (60 s at least; 240 s with no baseline) and reads "
-        "`red (timeout)`, so a hung mutant cannot stall the review."]
+        "`red (timeout)`, so a hung mutant cannot stall the review.",
+    ]
     lines.append(
         "- Before mutating, run only the test files your planned mutants target, unmutated, to confirm they "
         "start green; never the whole narrowed or full suite. The worker's seam run comes after this review "
-        "(#1928), so no seam result exists to lean on and none is needed.")
+        "(#1928), so no seam result exists to lean on and none is needed."
+    )
     return lines
 
 
 def optional_sections(a):
     parts = []
     if a.choice:
-        parts += ["## Worker's own choices — flag if you disagree (not settled)",
-                  "The worker made these itself; nobody ruled on them. Flag any you disagree with and judge them like any other code.",
-                  bullets(a.choice, "")]
+        parts += [
+            "## Worker's own choices — flag if you disagree (not settled)",
+            "The worker made these itself; nobody ruled on them. Flag any you disagree with and judge them like any other code.",
+            bullets(a.choice, ""),
+        ]
     if a.claim:
-        parts += ["## Claims to check (the worker's account, not a result)",
-                  "Verify each against the code and re-run any check yourself; the verdict is yours, "
-                  "and nothing here is settled.",
-                  bullets(a.claim, "")]
+        parts += [
+            "## Claims to check (the worker's account, not a result)",
+            "Verify each against the code and re-run any check yourself; the verdict is yours, "
+            "and nothing here is settled.",
+            bullets(a.claim, ""),
+        ]
     return parts
 
 
@@ -257,10 +289,15 @@ def render(a):
     checked = check(a)
     with open(os.path.join(HERE, "briefs", f"{a.axis}.md")) as fh:
         brief = fh.read().strip()
-    present = [f for f in (*STANDARDS_FILES, DEFECT_CLASSES) if os.path.exists(os.path.join(a.worktree, f))]
+    present = [
+        f
+        for f in (*STANDARDS_FILES, DEFECT_CLASSES)
+        if os.path.exists(os.path.join(a.worktree, f))
+    ]
     rnd = a.round
     parts = [
-        f"# {a.axis.capitalize()} review of #{a.ticket} in {a.repo}" + (f" (round {rnd})" if rnd > 1 else ""),
+        f"# {a.axis.capitalize()} review of #{a.ticket} in {a.repo}"
+        + (f" (round {rnd})" if rnd > 1 else ""),
         f"You review this one axis only: {a.axis}. Another reviewer holds each other axis.",
         "## Inputs",
         inputs_section(a, checked.lines),
@@ -286,7 +323,9 @@ def write_brief(text, repo, ticket, axis, rnd=1):
     """Write `text` to a ticket-numbered file of `repo`'s (folded) review cache directory that no
     earlier wave holds, and return its path (`-2`, `-3` when the name is taken)."""
     # SKILL.md allows a branch name for `--ticket`; `write_cache_file` keeps a `/` in it from naming a directory.
-    return review_cache.write_cache_file(repo, f"brief-{ticket}-{axis}" + (f"-r{rnd}" if rnd > 1 else ""), text)
+    return review_cache.write_cache_file(
+        repo, f"brief-{ticket}-{axis}" + (f"-r{rnd}" if rnd > 1 else ""), text
+    )
 
 
 def main(argv):
@@ -311,7 +350,9 @@ def main(argv):
     p.add_argument("--test-command")
     p.add_argument("--capture-stat")
     a = p.parse_args(argv)
-    a.repo = review_cache.fold_repo(a.repo)  # once: every path and the ledger line below read it folded
+    a.repo = review_cache.fold_repo(
+        a.repo
+    )  # once: every path and the ledger line below read it folded
     try:
         path = write_brief(render(a), a.repo, a.ticket, a.axis, a.round)
     except BadInput as exc:
@@ -319,7 +360,9 @@ def main(argv):
         return 2
     # `review_ledger.attribute` reads "round K" from the first 120 characters of this line.
     lead = f"Round {a.round}: " if a.round > 1 else ""
-    print(f"{lead}Read {path} and carry out the {a.axis} review of #{a.ticket} it describes: that file is your whole brief.")
+    print(
+        f"{lead}Read {path} and carry out the {a.axis} review of #{a.ticket} it describes: that file is your whole brief."
+    )
     return 0
 
 

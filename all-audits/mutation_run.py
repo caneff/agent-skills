@@ -10,13 +10,16 @@ The module list and the sibling-test rule come from `mutation-audit/audit.py`'s
 public `plan(repo)`, loaded by path because its directory name is not an
 import name.
 """
+
 import collections
 import datetime as _dt
 import importlib.util
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
+)
 
 import shellcmd
 
@@ -61,7 +64,13 @@ def changed(repo, runs, siblings):
             out.add(module)
             continue
         paths = [module, *siblings.get(module, ())]
-        if shellcmd.git(["-C", repo, "diff", "--quiet", f"{sha}..HEAD", "--", *paths], ok=(0, 1, 128)).returncode != 0:
+        if (
+            shellcmd.git(
+                ["-C", repo, "diff", "--quiet", f"{sha}..HEAD", "--", *paths],
+                ok=(0, 1, 128),
+            ).returncode
+            != 0
+        ):
             out.add(module)
     return out
 
@@ -102,14 +111,24 @@ def parse_rank(stdout, candidates):
     """The prepass's printed lines kept only when they name a candidate, each
     once, in printed order. A line outside the list is dropped."""
     allowed = set(candidates)
-    return list(dict.fromkeys(
-        line for line in map(str.strip, stdout.splitlines()) if line in allowed))
+    return list(
+        dict.fromkeys(
+            line for line in map(str.strip, stdout.splitlines()) if line in allowed
+        )
+    )
 
 
 def _audit_plan(repo):
     """`mutation-audit/audit.py`'s public `plan(repo)`."""
     spec = importlib.util.spec_from_file_location(
-        "mutation_audit_plan", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "mutation-audit", "audit.py"))
+        "mutation_audit_plan",
+        os.path.join(
+            os.path.dirname(os.path.abspath(__file__)),
+            "..",
+            "mutation-audit",
+            "audit.py",
+        ),
+    )
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod.plan(repo)
@@ -132,5 +151,7 @@ def run(repo, record, *, rank_fn=None, modules=None):
     candidates = planned["candidates"]
     rank = rank_fn(candidates) if rank_fn and candidates else []
     runs = recorded_runs(record)
-    targets = order_targets(candidates, rank, runs, changed(repo, runs, planned["siblings"]))
+    targets = order_targets(
+        candidates, rank, runs, changed(repo, runs, planned["siblings"])
+    )
     return MutationRun(targets, planned["no_tests"], planned["total"])

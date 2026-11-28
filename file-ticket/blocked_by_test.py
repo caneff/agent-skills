@@ -12,6 +12,7 @@ decision by hand.
 
 This file asserts the template actually parses.
 """
+
 import re
 import sys
 from pathlib import Path
@@ -26,9 +27,11 @@ import frontier as F
 # `EOF` opener to the terminator on its own line.
 TEMPLATE = re.compile(r"--body \"\$\(cat <<'EOF'\n(?P<body>.*?)\nEOF\n", re.DOTALL)
 
-BODY = ("The label mapping and the tracker doc name different defaults, so a "
-        "filer picks one by eye. `docs/agents/triage-labels.md`, grep "
-        "`needs-triage`.\n\nFiled from a review of PR #906.")
+BODY = (
+    "The label mapping and the tracker doc name different defaults, so a "
+    "filer picks one by eye. `docs/agents/triage-labels.md`, grep "
+    "`needs-triage`.\n\nFiled from a review of PR #906."
+)
 
 
 def template():
@@ -51,8 +54,13 @@ def classify(body, states=None, deps=None):
     ticket the reader ranks at all — a failed check is one line here, the
     way `frontier.py` gives a failed read one line."""
     states = states or {}
-    issue = {"number": 42, "title": "a filed finding", "body": body,
-             "assignees": [], "labels": [{"name": "ready-for-agent"}]}
+    issue = {
+        "number": 42,
+        "title": "a filed finding",
+        "body": body,
+        "assignees": [],
+        "labels": [{"name": "ready-for-agent"}],
+    }
     if deps:
         issue["issue_dependencies_summary"] = deps
     buckets = F.classify([issue], lambda n: states.get(n), lambda ticket: None)
@@ -98,8 +106,9 @@ def test_prose_reference_without_the_section_reads_as_none_not_as_its_prose():
 def test_blockquoted_evidence_heading_does_not_speak_for_the_ticket():
     # A quoted scrap of another ticket, `> ` per line, so the appended
     # section still answers.
-    quoted = filed(BODY + "\n\nThe ticket it came from says:\n\n"
-                   "> ## Blocked by\n>\n> - #906")
+    quoted = filed(
+        BODY + "\n\nThe ticket it came from says:\n\n> ## Blocked by\n>\n> - #906"
+    )
     assert classify(quoted, {906: "open"}) == "unblocked"
 
 
@@ -109,8 +118,7 @@ def test_bare_evidence_heading_overrides_the_section():
     # heading beats the section below it. Asserted as "not the section's
     # own verdict" rather than a bucket, since #922 changes which wrong
     # answer it is.
-    bare = filed(BODY + "\n\nThe ticket it came from says:\n\n"
-                 "## Blocked by\n\n- #906")
+    bare = filed(BODY + "\n\nThe ticket it came from says:\n\n## Blocked by\n\n- #906")
     assert classify(bare, {906: "open"}) != "unblocked"
 
 

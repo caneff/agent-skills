@@ -3,6 +3,7 @@ printer that leaves no PDF, and a git that cannot answer, are caught.
 
 Blind to: the page's layout, and whether the skill's prose calls the script.
 """
+
 import os
 import subprocess
 import sys
@@ -62,11 +63,18 @@ def run_with(path_dir, *args, env=None):
     env = {**os.environ, **(env or {})}
     if path_dir:
         env["PATH"] = f"{path_dir}:{env['PATH']}"
-    return subprocess.run([sys.executable, str(SCRIPT), *map(str, args)],
-                          capture_output=True, text=True, env=env, timeout=120)
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), *map(str, args)],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=120,
+    )
 
 
-NOT_A_PDF = 'while [ "$#" -gt 0 ]; do [ "$1" = -o ] && echo "<html>" > "$2"; shift; done\n'
+NOT_A_PDF = (
+    'while [ "$#" -gt 0 ]; do [ "$1" = -o ] && echo "<html>" > "$2"; shift; done\n'
+)
 
 
 def test_a_printer_that_leaves_no_pdf_fails_and_publishes_nothing(tmp_path):
@@ -78,8 +86,11 @@ def test_a_printer_that_leaves_no_pdf_fails_and_publishes_nothing(tmp_path):
 
 
 def test_a_git_that_fails_for_another_reason_refuses_rather_than_printing(tmp_path):
-    git = fake_tool(tmp_path, "git",
-                    'echo "fatal: detected dubious ownership in repository" >&2\nexit 128\n')
+    git = fake_tool(
+        tmp_path,
+        "git",
+        'echo "fatal: detected dubious ownership in repository" >&2\nexit 128\n',
+    )
     out = tmp_path / "out" / "guide.pdf"
     r = run_with(git, page(tmp_path), out)
     assert r.returncode == 2
@@ -91,7 +102,9 @@ def test_git_environment_variables_do_not_hide_the_repo(tmp_path):
     repo = tmp_path / "repo"
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     out = repo / "guide.pdf"
-    r = run_with(None, page(tmp_path), out, env={"GIT_DIR": str(tmp_path / "nonexistent")})
+    r = run_with(
+        None, page(tmp_path), out, env={"GIT_DIR": str(tmp_path / "nonexistent")}
+    )
     assert r.returncode == 2
     assert "inside the git work tree" in r.stderr
     assert not out.exists()
