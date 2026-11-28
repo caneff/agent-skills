@@ -654,3 +654,17 @@ def test_a_seam_with_no_leading_command_span_is_quoted_whole(repo):
                spec=9, surfaces=[])
     assert "`npm run test:e2e over the headless solver bundle` runs it green" \
         in _acceptance_line(got)
+
+
+def test_a_seam_opening_with_prose_quotes_its_first_command_span(repo):
+    # The reader the backstop runs the seam with takes the first span anywhere.
+    got = body(repo(agents=LONG_SEAM.replace(
+        "`bash tests/all.sh`", "Run `just test` over the bundle")),
+        spec=9, surfaces=[])
+    assert "`just test` runs it green" in _acceptance_line(got)
+
+
+def test_a_seam_whose_command_span_is_blank_is_refused(repo):
+    with pytest.raises(T.SeamError, match="command is empty"):
+        body(repo(agents=LONG_SEAM.replace("`bash tests/all.sh`", "` `")),
+             spec=9, surfaces=[])

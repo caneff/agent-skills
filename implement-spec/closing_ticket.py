@@ -172,16 +172,21 @@ def _settled(key, root, declared, explored):
 
 
 def seam_command(seam):
-    """The command a seam value leads with, for the acceptance line.
+    """The command the acceptance line quotes: the one `selector_check.py`'s
+    `command_of` reads off the same value (#2049), so the ticket and the
+    backstop name one command. The `**Seam**` bullet is the command plus every
+    paragraph after it, and quoting all of it left a line nobody could copy.
 
-    The `**Seam**` bullet is the command plus every paragraph after it; the
-    acceptance line quotes only the leading backticked span so a reader can
-    copy it (#2049). A value that does not open with a backtick span has no
-    marked command, so it is returned whole: the old behaviour, not a guess
-    at where a command ends.
+    Imported inside the function: `selector_check` imports this module at its
+    top, so a module-level import here would be circular.
     """
-    match = re.match(r"\s*(`+)(.+?)\1(?!`)", seam, re.S)
-    return match.group(2).strip() if match else seam.strip("` \t\n")
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                    os.pardir, "implement"))
+    from selector_check import command_of
+    command = command_of(seam)
+    if command is None:
+        raise SeamError(f"**Seam** reads {seam!r}, whose command is empty")
+    return command
 
 
 def _after_it_passes(spec, one_slice):
@@ -324,8 +329,8 @@ def body(root, spec, surfaces=None, seam=None, blind_to=None, *, default,
             ""]
     lines += ["### Acceptance criteria", "",
               "- [ ] One end-to-end test drives the whole spec's acceptance "
-              f"criteria at the seam above, and `{seam_command(seam)}` runs it green "
-              "before the file goes",
+              f"criteria at the seam above, and `{seam_command(seam)}` runs "
+              "it green before the file goes",
               "- [ ] What the seam is blind to is stated in the test's own "
               "comment and repeated in the evidence comment on the spec, so "
               "the next reader knows what a green run does not cover"]
