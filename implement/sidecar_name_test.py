@@ -9,6 +9,7 @@ Seam: the sidecar is written where `counts.default_reviews_dir` and
 `review_cache.dispositions_path` say, then the script is run from a linked
 worktree of a throwaway repo and must find it.
 """
+
 import json
 import os
 import subprocess
@@ -16,7 +17,9 @@ import sys
 
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common")
+)
 import fixture_identity
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -47,12 +50,14 @@ def ticket(tmp_path, monkeypatch):
     origin = str(tmp_path / "origin.git")
     primary = str(tmp_path / "skills-repo")
     work = str(tmp_path / "wt")
-    for cmd, cwd in ((["git", "init", "-q", "--bare", "-b", "main", origin], tmp_path),
-                     (["git", "clone", "-q", origin, primary], tmp_path),
-                     (["git", "commit", "-q", "--allow-empty", "-m", "x"], primary),
-                     (["git", "push", "-q", "origin", "main"], primary),
-                     (["git", "remote", "set-head", "origin", "main"], primary),
-                     (["git", "worktree", "add", "-q", "-b", "implement-5", work], primary)):
+    for cmd, cwd in (
+        (["git", "init", "-q", "--bare", "-b", "main", origin], tmp_path),
+        (["git", "clone", "-q", origin, primary], tmp_path),
+        (["git", "commit", "-q", "--allow-empty", "-m", "x"], primary),
+        (["git", "push", "-q", "origin", "main"], primary),
+        (["git", "remote", "set-head", "origin", "main"], primary),
+        (["git", "worktree", "add", "-q", "-b", "implement-5", work], primary),
+    ):
         code, out = run(cmd, cwd, env)
         assert code == 0, (cmd, out)
 
@@ -79,4 +84,5 @@ def test_the_merge_check_reads_the_sidecar_dispositions_path_names(ticket):
         fh.write(json.dumps({"id": "S1", "outcome": "disputed", "reason": "no"}) + "\n")
     code, out = run(["bash", CHECK, "5"], work, env)
     assert code == 1 and "S1 is no finding" in out, (
-        f"fix-check.sh did not read {sidecar}: {code} {out}")
+        f"fix-check.sh did not read {sidecar}: {code} {out}"
+    )

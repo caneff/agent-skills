@@ -7,33 +7,42 @@
 
 Usage: uv run derive.py "#9580ff"   (prints JSON to stdout)
 """
+
 import json
 import sys
 
 
-def _clamp(x): return max(0, min(255, round(x)))
+def _clamp(x):
+    return max(0, min(255, round(x)))
 
 
 def _rgb(hex_str):
     h = hex_str.lstrip("#")
-    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+    return tuple(int(h[i : i + 2], 16) for i in (0, 2, 4))
 
 
-def _hex(rgb): return "#{:02x}{:02x}{:02x}".format(*(_clamp(c) for c in rgb))
+def _hex(rgb):
+    return "#{:02x}{:02x}{:02x}".format(*(_clamp(c) for c in rgb))
 
 
 def _mix(rgb, target, t):
     return tuple(c + (target[i] - c) * t for i, c in enumerate(rgb))
 
 
-def lighten(rgb, t): return _mix(rgb, (255, 255, 255), t)
-def darken(rgb, t): return _mix(rgb, (0, 0, 0), t)
+def lighten(rgb, t):
+    return _mix(rgb, (255, 255, 255), t)
+
+
+def darken(rgb, t):
+    return _mix(rgb, (0, 0, 0), t)
 
 
 def readable_fg(rgb):
     # WCAG relative luminance; dark ink on light bg, light ink on dark bg.
     r, g, b = (c / 255 for c in rgb)
-    lin = [((v + 0.055) / 1.055) ** 2.4 if v > 0.03928 else v / 12.92 for v in (r, g, b)]
+    lin = [
+        ((v + 0.055) / 1.055) ** 2.4 if v > 0.03928 else v / 12.92 for v in (r, g, b)
+    ]
     lum = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
     return "#15141b" if lum > 0.35 else "#f8f8f2"
 
@@ -46,7 +55,7 @@ def build(base_hex):
     hover_h = _hex(darken(base, 0.15))
     fg = readable_fg(base)
     fg_activity = readable_fg(activity)
-    fg99 = fg + "99"                         # inactive = 60% alpha
+    fg99 = fg + "99"  # inactive = 60% alpha
     return {
         "peacock.color": base_h,
         "peacock.remoteColor": base_h,
@@ -80,7 +89,9 @@ def _demo():
     out = build("#9580ff")
     assert out["peacock.remoteColor"] == "#9580ff", "remoteColor must mirror base"
     dark = build("#22212c")
-    assert dark["workbench.colorCustomizations"]["statusBar.foreground"] == "#f8f8f2", "light ink on dark base"
+    assert dark["workbench.colorCustomizations"]["statusBar.foreground"] == "#f8f8f2", (
+        "light ink on dark base"
+    )
     assert _hex(lighten((0, 0, 0), 0.5)) == "#808080"
     print("ok")
 

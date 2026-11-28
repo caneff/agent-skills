@@ -4,6 +4,7 @@ issue objects in, five buckets (`unblocked`, `blocked`, `unresolved`,
 `spec`, `slice`) out. No network: every case is a ticket fixture, which is
 the point of the seam.
 """
+
 import json
 import os
 import re
@@ -16,14 +17,25 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import frontier as F
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
+)
 import tracker as T
 
 FRONTIER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "frontier.py")
 
 
-def issue(number, *, title=None, body="", assignees=(), labels=("ready-for-agent",),
-          blocked_by=None, total_blocked_by=None, pull_request=False):
+def issue(
+    number,
+    *,
+    title=None,
+    body="",
+    assignees=(),
+    labels=("ready-for-agent",),
+    blocked_by=None,
+    total_blocked_by=None,
+    pull_request=False,
+):
     """One GitHub REST issue object, trimmed to the fields the reader reads.
 
     `blocked_by` / `total_blocked_by` are the native dependency counts;
@@ -41,7 +53,8 @@ def issue(number, *, title=None, body="", assignees=(), labels=("ready-for-agent
     if blocked_by is not None or total_blocked_by is not None:
         out["issue_dependencies_summary"] = {
             "blocked_by": blocked_by or 0,
-            "total_blocked_by": total_blocked_by if total_blocked_by is not None
+            "total_blocked_by": total_blocked_by
+            if total_blocked_by is not None
             else (blocked_by or 0),
         }
     if pull_request:
@@ -71,13 +84,20 @@ def read(issues, states=None, parents=None, landed=None, native=None, asked=None
             broken[f"parent_link:{number}"] = str(answer)
         elif answer is not None:
             stored[answer["number"]] = answer
-            stored[number] = {"number": number, "state": "open", "labels": [], "parent": answer["number"]}
+            stored[number] = {
+                "number": number,
+                "state": "open",
+                "labels": [],
+                "parent": answer["number"],
+            }
     for number, answer in (native or {}).items():
         if isinstance(answer, Exception):
             broken[f"native_blockers:{number}"] = str(answer)
         else:
-            stored[number] = {**stored.get(number, {"number": number, "state": "open", "labels": []}),
-                              "blockers": answer}
+            stored[number] = {
+                **stored.get(number, {"number": number, "state": "open", "labels": []}),
+                "blockers": answer,
+            }
     merged = {}
     for branch, answer in (landed or {}).items():
         if isinstance(answer, Exception):
@@ -86,7 +106,9 @@ def read(issues, states=None, parents=None, landed=None, native=None, asked=None
             merged[branch] = ["".join(f"Closes #{n}\n" for n in answer)]
 
     class Listed(T.MemoryTracker):
-        def issues(self, label):  # these tests are of classification, not of the label query
+        def issues(
+            self, label
+        ):  # these tests are of classification, not of the label query
             return issues
 
         def merged_bodies(self, base):
@@ -94,8 +116,11 @@ def read(issues, states=None, parents=None, landed=None, native=None, asked=None
                 asked.append(base)
             return super().merged_bodies(base)
 
-    return F.frontier("owner/repo", "ready-for-agent",
-                      tracker=Listed(list(stored.values()), merged=merged, broken=broken))
+    return F.frontier(
+        "owner/repo",
+        "ready-for-agent",
+        tracker=Listed(list(stored.values()), merged=merged, broken=broken),
+    )
 
 
 def as_stdout(run):
@@ -111,6 +136,7 @@ def gh_tracker(run):
 def gh_frontier(issues, run=None, state="closed", landed=None):
     """`frontier` over the gh adapter with `run` for its api calls, the listing and blocker state
     fixed: the parent and landed lookups are what these tests exercise."""
+
     class Fake(T.GhTracker):
         def issues(self, label):
             return issues
@@ -121,7 +147,11 @@ def gh_frontier(issues, run=None, state="closed", landed=None):
         def merged_bodies(self, base):
             return landed(base) if landed else []
 
-    return F.frontier("owner/repo", "ready-for-agent", tracker=Fake("owner/repo", run=run and as_stdout(run)))
+    return F.frontier(
+        "owner/repo",
+        "ready-for-agent",
+        tracker=Fake("owner/repo", run=run and as_stdout(run)),
+    )
 
 
 def numbers(bucket):
@@ -131,7 +161,14 @@ def numbers(bucket):
 # Every bucket empty: what a ticket that is off the frontier altogether
 # leaves behind. Spelled out rather than derived, so a bucket added without
 # a thought about the off-the-frontier cases fails here.
-EMPTY = {"unblocked": [], "blocked": [], "unresolved": [], "spec": [], "slice": [], "stranded": []}
+EMPTY = {
+    "unblocked": [],
+    "blocked": [],
+    "unresolved": [],
+    "spec": [],
+    "slice": [],
+    "stranded": [],
+}
 
 
 def unresolved_count(monkeypatch, issues, dropped, states=None):
@@ -164,8 +201,9 @@ def test_native_dependencies_all_closed_read_as_unblocked():
 def test_native_dependencies_beat_a_stale_blocked_by_section():
     # The section is prose someone typed; the tracker's edges are live.
     body = "## Blocked by\n\n- #7\n"
-    got = read([issue(1, body=body, blocked_by=0, total_blocked_by=1)],
-               states={7: "open"})
+    got = read(
+        [issue(1, body=body, blocked_by=0, total_blocked_by=1)], states={7: "open"}
+    )
     assert numbers(got["unblocked"]) == [1], got
 
 
@@ -173,23 +211,29 @@ def test_no_native_edges_declared_falls_through_to_the_section():
     # total_blocked_by 0 is "this tracker holds no edges for this ticket",
     # not "this ticket is unblocked" — a real repo looks exactly like this.
     # The section is read, and a blocker it names still gates the ticket.
-    got = read([issue(1, blocked_by=0, total_blocked_by=0,
-                      body="## Blocked by\n\n- #7\n")], states={7: "open"})
+    got = read(
+        [issue(1, blocked_by=0, total_blocked_by=0, body="## Blocked by\n\n- #7\n")],
+        states={7: "open"},
+    )
     assert numbers(got["blocked"]) == [1], got
 
 
 def test_section_naming_an_open_ticket_reads_as_blocked():
     # A blocked entry names the blockers still open, the way the native
     # `blocked_by` count does — the closed one no longer gates anything.
-    got = read([issue(1, body="## Blocked by\n\n- #7\n- #8\n")],
-               states={7: "closed", 8: "open"})
+    got = read(
+        [issue(1, body="## Blocked by\n\n- #7\n- #8\n")],
+        states={7: "closed", 8: "open"},
+    )
     assert numbers(got["blocked"]) == [1], got
     assert got["blocked"][0]["blockers"] == [8], got
 
 
 def test_section_naming_only_closed_tickets_reads_as_unblocked():
-    got = read([issue(1, body="## Blocked by\n\n- #7\n- #8\n")],
-               states={7: "closed", 8: "closed"})
+    got = read(
+        [issue(1, body="## Blocked by\n\n- #7\n- #8\n")],
+        states={7: "closed", 8: "closed"},
+    )
     assert numbers(got["unblocked"]) == [1], got
 
 
@@ -199,8 +243,10 @@ def test_section_stating_none_reads_as_unblocked():
 
 
 def test_section_ends_at_the_next_heading():
-    body = ("## Blocked by\n\nNone — can start immediately.\n\n"
-            "## Seams under test\n\n- the frontier, blocked by #7\n")
+    body = (
+        "## Blocked by\n\nNone — can start immediately.\n\n"
+        "## Seams under test\n\n- the frontier, blocked by #7\n"
+    )
     got = read([issue(1, body=body)], states={7: "open"})
     assert numbers(got["unblocked"]) == [1], got
 
@@ -213,8 +259,9 @@ def test_heading_match_ignores_case_and_level():
 def test_a_reference_to_another_repo_is_not_a_bare_reference():
     # `owner/repo#7` is outside the grammar: the reader must not read its
     # tail as a local `#7`, and prose it cannot read is unresolved.
-    got = read([issue(1, body="## Blocked by\n\n- caneff/other#7\n")],
-               states={7: "closed"})
+    got = read(
+        [issue(1, body="## Blocked by\n\n- caneff/other#7\n")], states={7: "closed"}
+    )
     assert numbers(got["unresolved"]) == [1], got
 
 
@@ -241,20 +288,28 @@ def test_a_section_of_unreadable_prose_is_unresolved():
 
 
 def test_every_unresolved_entry_says_why():
-    got = read([issue(1, body="## Blocked by\n\n- #7\n"), issue(2, body="## Blocked by\n\n")])
+    got = read(
+        [issue(1, body="## Blocked by\n\n- #7\n"), issue(2, body="## Blocked by\n\n")]
+    )
     assert numbers(got["unresolved"]) == [1, 2], got
     assert all(entry["why"] for entry in got["unresolved"]), got
 
 
 def test_an_assigned_ticket_is_off_the_frontier():
-    got = read([issue(1, assignees=("caneff",),
-                      body="## Blocked by\n\nNone.\n")])
+    got = read([issue(1, assignees=("caneff",), body="## Blocked by\n\nNone.\n")])
     assert got == EMPTY, got
 
 
 def test_an_in_progress_ticket_is_off_the_frontier():
-    got = read([issue(1, labels=("ready-for-agent", "in-progress"),
-                      body="## Blocked by\n\nNone.\n")])
+    got = read(
+        [
+            issue(
+                1,
+                labels=("ready-for-agent", "in-progress"),
+                body="## Blocked by\n\nNone.\n",
+            )
+        ]
+    )
     assert got == EMPTY, got
 
 
@@ -268,8 +323,9 @@ def test_a_spec_parent_lands_in_its_own_bucket():
     # A spec parent is dispatchable work in a different mode, so it is not a
     # drop; and it needs no human to determine anything, so it is not
     # `unresolved`. Both available answers would be a lie about what it is.
-    got = read([issue(1, labels=("ready-for-agent", "spec"),
-                      body="No declaration at all.\n")])
+    got = read(
+        [issue(1, labels=("ready-for-agent", "spec"), body="No declaration at all.\n")]
+    )
     assert numbers(got["spec"]) == [1], got
     assert numbers(got["unblocked"]) == [], got
     assert numbers(got["blocked"]) == [], got
@@ -280,8 +336,13 @@ def test_a_spec_entry_names_the_route_that_dispatches_it():
     # The point of the bucket: a controller reading the frontier can act on
     # the entry without opening another document. An entry that says "this
     # is a spec" and nothing else has only moved the problem.
-    got = read([issue(885, labels=("ready-for-agent", "spec"),
-                      body="No declaration at all.\n")])
+    got = read(
+        [
+            issue(
+                885, labels=("ready-for-agent", "spec"), body="No declaration at all.\n"
+            )
+        ]
+    )
     why = got["spec"][0]["why"]
     assert "implement-dispatch --spec 885 --slots" in why, why
 
@@ -297,15 +358,19 @@ def test_a_spec_parent_with_a_native_open_blocker_is_blocked():
 
 
 def test_a_spec_parent_whose_body_names_an_open_blocker_is_blocked():
-    got = read([issue(1, labels=("ready-for-agent", "spec"),
-                      body="## Blocked by\n\n- #7\n")], states={7: "open"})
+    got = read(
+        [issue(1, labels=("ready-for-agent", "spec"), body="## Blocked by\n\n- #7\n")],
+        states={7: "open"},
+    )
     assert numbers(got["blocked"]) == [1], got
     assert numbers(got["spec"]) == [], got
 
 
 def test_a_spec_parent_whose_blockers_are_all_closed_is_dispatchable():
-    got = read([issue(1, labels=("ready-for-agent", "spec"),
-                      body="## Blocked by\n\n- #7\n")], states={7: "closed"})
+    got = read(
+        [issue(1, labels=("ready-for-agent", "spec"), body="## Blocked by\n\n- #7\n")],
+        states={7: "closed"},
+    )
     assert numbers(got["spec"]) == [1], got
     assert numbers(got["unblocked"]) == [], got
 
@@ -315,8 +380,10 @@ def test_a_spec_parent_whose_blockers_cannot_be_read_is_unresolved():
     # whether one is open is unknown — and an unknown prerequisite is not a
     # met one. Silence is the case that goes to `spec`; a declaration that
     # cannot be read is not silence.
-    got = read([issue(1, labels=("ready-for-agent", "spec"),
-                      body="## Blocked by\n\n- #7\n")], states={})
+    got = read(
+        [issue(1, labels=("ready-for-agent", "spec"), body="## Blocked by\n\n- #7\n")],
+        states={},
+    )
     assert numbers(got["unresolved"]) == [1], got
     assert numbers(got["spec"]) == [], got
 
@@ -324,8 +391,15 @@ def test_a_spec_parent_whose_blockers_cannot_be_read_is_unresolved():
 def test_a_claimed_spec_parent_is_off_the_frontier_like_any_other():
     # A claim outranks the bucket: someone already has it, so there is no
     # route left to offer a controller.
-    got = read([issue(1, labels=("ready-for-agent", "spec", "in-progress"),
-                      body="No declaration at all.\n")])
+    got = read(
+        [
+            issue(
+                1,
+                labels=("ready-for-agent", "spec", "in-progress"),
+                body="No declaration at all.\n",
+            )
+        ]
+    )
     assert got == EMPTY, got
 
 
@@ -337,8 +411,7 @@ def test_a_spec_parent_moves_out_of_unresolved_rather_than_vanishing():
     # The integration branch reads the label off the issue, so no swap is
     # involved here and this is the shipped behaviour end to end.
     queue = [
-        issue(1, labels=("ready-for-agent", "spec"),
-              body="No declaration at all.\n"),
+        issue(1, labels=("ready-for-agent", "spec"), body="No declaration at all.\n"),
         issue(2, body="## Blocked by\n\n"),
         issue(3, body="## Blocked by\n\nNone.\n"),
     ]
@@ -350,9 +423,18 @@ def test_a_spec_parent_moves_out_of_unresolved_rather_than_vanishing():
 
 def test_the_rendered_report_names_the_spec_route():
     # The reader's printed form is what a controller actually reads.
-    line = F.render(read([issue(885, title="Spec: the lane",
-                                labels=("ready-for-agent", "spec"),
-                                body="No declaration at all.\n")]))
+    line = F.render(
+        read(
+            [
+                issue(
+                    885,
+                    title="Spec: the lane",
+                    labels=("ready-for-agent", "spec"),
+                    body="No declaration at all.\n",
+                )
+            ]
+        )
+    )
     assert line.startswith("spec        885 Spec: the lane  ("), line
     assert "implement-dispatch --spec 885 --slots <k>" in line, line
 
@@ -361,8 +443,15 @@ def test_a_needs_info_ticket_is_off_the_frontier():
     # `implement-dispatch` refuses a needs-info ticket outright: it waits on
     # grilling, not on another ticket. It is off the frontier by its own
     # nature, the way a claimed ticket is — not by a blocking relationship.
-    got = read([issue(1, labels=("ready-for-agent", "needs-info"),
-                      body="## Blocked by\n\nNone.\n")])
+    got = read(
+        [
+            issue(
+                1,
+                labels=("ready-for-agent", "needs-info"),
+                body="## Blocked by\n\nNone.\n",
+            )
+        ]
+    )
     assert got == EMPTY, got
 
 
@@ -372,8 +461,15 @@ def test_a_needs_info_ticket_with_no_blocked_by_is_dropped_not_unresolved():
     # ticket's blocking state; that is not the question a needs-info ticket
     # is waiting on, and padding the bucket with it trains a controller to
     # skim the one bucket that exists to be read.
-    got = read([issue(1, labels=("ready-for-agent", "needs-info"),
-                      body="Some body with no declaration at all.\n")])
+    got = read(
+        [
+            issue(
+                1,
+                labels=("ready-for-agent", "needs-info"),
+                body="Some body with no declaration at all.\n",
+            )
+        ]
+    )
     assert got == EMPTY, got
 
 
@@ -383,19 +479,23 @@ def test_dropping_a_label_lowers_unresolved_by_the_tickets_it_takes(monkeypatch)
     # tickets carrying the label, a claimed one, a well-formed child, and a
     # silent one that carries nothing.
     queue = [
-        issue(1, labels=("ready-for-agent", "needs-info"),
-              body="## Blocked by\n\n"),
-        issue(2, labels=("ready-for-agent", "needs-info"),
-              body="## Blocked by\n\n"),
-        issue(3, labels=("ready-for-agent", "in-progress"),
-              body="No declaration at all.\n"),
+        issue(1, labels=("ready-for-agent", "needs-info"), body="## Blocked by\n\n"),
+        issue(2, labels=("ready-for-agent", "needs-info"), body="## Blocked by\n\n"),
+        issue(
+            3,
+            labels=("ready-for-agent", "in-progress"),
+            body="No declaration at all.\n",
+        ),
         issue(4, body="## Blocked by\n\n- #7\n"),
         issue(5, body="## Blocked by\n\n"),
     ]
     states = {7: "open"}
     # #3 is claimed and #4 is blocked, so neither is ever unresolved.
     assert unresolved_count(monkeypatch, queue, dropped=(), states=states) == 3, queue
-    assert unresolved_count(monkeypatch, queue, dropped=("needs-info",), states=states) == 1, queue
+    assert (
+        unresolved_count(monkeypatch, queue, dropped=("needs-info",), states=states)
+        == 1
+    ), queue
     monkeypatch.undo()
     # Bound to what ships, not only to the mechanism: reading with no swap
     # at all has to agree with naming the label by hand. Without this line
@@ -407,15 +507,24 @@ def test_dropping_a_label_lowers_unresolved_by_the_tickets_it_takes(monkeypatch)
 def test_a_ticket_without_a_non_dispatchable_label_is_still_classified():
     # The filter takes only what it names: an ordinary ticket beside a
     # dropped one is unaffected.
-    got = read([issue(1, labels=("ready-for-agent", "needs-info"),
-                      body="## Blocked by\n\nNone.\n"),
-                issue(2, body="## Blocked by\n\nNone.\n")])
+    got = read(
+        [
+            issue(
+                1,
+                labels=("ready-for-agent", "needs-info"),
+                body="## Blocked by\n\nNone.\n",
+            ),
+            issue(2, body="## Blocked by\n\nNone.\n"),
+        ]
+    )
     assert numbers(got["unblocked"]) == [2], got
 
 
 def test_buckets_are_ordered_by_number():
-    issues = [issue(9, body="## Blocked by\n\nNone.\n"),
-              issue(3, body="## Blocked by\n\nNone.\n")]
+    issues = [
+        issue(9, body="## Blocked by\n\nNone.\n"),
+        issue(3, body="## Blocked by\n\nNone.\n"),
+    ]
     got = read(issues)
     assert numbers(got["unblocked"]) == [3, 9], got
 
@@ -427,8 +536,11 @@ def test_each_blocker_state_is_read_once_per_number():
         calls.append(number)
         return "closed"
 
-    issues = [issue(1, body="## Blocked by\n\n- #7\n"),
-              issue(2, body="## Blocked by\n\n- #7\n")]
+    issues = [
+        issue(1, body="## Blocked by\n\n- #7\n"),
+        issue(2, body="## Blocked by\n\n- #7\n"),
+    ]
+
     class Counting(T.MemoryTracker):
         def issues(self, label):
             return issues
@@ -448,13 +560,15 @@ def test_the_report_names_a_blocked_ticket_s_open_blockers():
 
 def test_the_report_says_why_a_ticket_is_unresolved():
     got = read([issue(1, body="## Blocked by\n\n- #7\n")])
-    assert F.render(got) == ("unresolved  1 ticket 1  (`Blocked by` names #7, "
-                             "whose state could not be read)"), F.render(got)
+    assert F.render(got) == (
+        "unresolved  1 ticket 1  (`Blocked by` names #7, whose state could not be read)"
+    ), F.render(got)
 
 
 def test_the_cli_refuses_a_wrong_argument_count():
-    r = subprocess.run([sys.executable, FRONTIER, "owner/repo"],
-                       capture_output=True, text=True)
+    r = subprocess.run(
+        [sys.executable, FRONTIER, "owner/repo"], capture_output=True, text=True
+    )
     assert r.returncode == 2, r.stdout + r.stderr
     assert "usage: frontier.py <owner/repo> <label>" in r.stderr, r.stderr
 
@@ -485,9 +599,12 @@ def test_a_missing_gh_leaves_a_blocker_state_unread(tmp_path, monkeypatch):
 
 
 def test_the_cli_reports_a_failed_gh_call_on_one_line():
-    r = subprocess.run([sys.executable, FRONTIER, "owner/repo", "l"],
-                       capture_output=True, text=True,
-                       env={**os.environ, "PATH": "/nonexistent"})
+    r = subprocess.run(
+        [sys.executable, FRONTIER, "owner/repo", "l"],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PATH": "/nonexistent"},
+    )
     assert r.returncode == 1, r.stdout + r.stderr
     assert r.stderr.count("\n") == 1, r.stderr
     assert "frontier.py: " in r.stderr, r.stderr
@@ -531,8 +648,9 @@ def test_an_inline_line_beside_a_section_is_two_declarations():
 
 
 def test_prose_mentioning_a_blocker_mid_sentence_is_not_a_declaration():
-    got = read([issue(1, body="This one is blocked by #7, we think.\n")],
-               states={7: "open"})
+    got = read(
+        [issue(1, body="This one is blocked by #7, we think.\n")], states={7: "open"}
+    )
     assert numbers(got["unblocked"]) == [1], got
 
 
@@ -606,8 +724,11 @@ def test_the_paginated_fetch_asks_gh_to_slurp_the_pages():
     assert "--slurp" in calls[0], calls
 
 
-@pytest.mark.parametrize("answer", [{"message": "Not Found"}, [{"number": 1}]],
-                         ids=["error-object", "flat-list"])
+@pytest.mark.parametrize(
+    "answer",
+    [{"message": "Not Found"}, [{"number": 1}]],
+    ids=["error-object", "flat-list"],
+)
 def test_an_answer_that_is_not_pages_of_issues_is_an_error(answer):
     with pytest.raises(T.TrackerError) as excinfo:
         gh_tracker(lambda args: answer).issues("l")
@@ -619,27 +740,31 @@ def test_an_answer_that_is_not_pages_of_issues_is_an_error(answer):
 # repo's own grammar doc does. One inner fence line, deliberately an odd
 # count: with an even count the heading lands back inside the fence and a
 # broken reader looks correct.
-LONG_FENCE = "\n".join([
-    "````",
-    "quoted template, showing a fence:",
-    "```",
-    "## Blocked by",
-    "",
-    "- #7",
-    "````",
-    "",
-])
+LONG_FENCE = "\n".join(
+    [
+        "````",
+        "quoted template, showing a fence:",
+        "```",
+        "## Blocked by",
+        "",
+        "- #7",
+        "````",
+        "",
+    ]
+)
 
-LONG_TILDE_FENCE = "\n".join([
-    "~~~~",
-    "quoted template, showing a fence:",
-    "~~~",
-    "## Blocked by",
-    "",
-    "- #7",
-    "~~~~",
-    "",
-])
+LONG_TILDE_FENCE = "\n".join(
+    [
+        "~~~~",
+        "quoted template, showing a fence:",
+        "~~~",
+        "## Blocked by",
+        "",
+        "- #7",
+        "~~~~",
+        "",
+    ]
+)
 
 
 def test_a_shorter_fence_inside_a_longer_one_does_not_close_it():
@@ -730,8 +855,9 @@ def test_an_ambiguous_spec_parent_stays_unresolved():
     assert "more than once" in got["unresolved"][0]["why"], got
 
 
-@pytest.mark.parametrize("quoted", ["    Blocked by: #7", "\tBlocked by: #7"],
-                         ids=["four-spaces", "tab"])
+@pytest.mark.parametrize(
+    "quoted", ["    Blocked by: #7", "\tBlocked by: #7"], ids=["four-spaces", "tab"]
+)
 def test_an_indented_inline_line_is_a_quotation_not_a_declaration(quoted):
     # Four spaces or a tab is an indented code block. Beside a real inline
     # line it must not make the body ambiguous.
@@ -786,8 +912,10 @@ def test_an_indented_closer_does_not_end_an_unindented_fence_early():
     # inside a real, unindented fence is quoted content, not the closer,
     # so the fence stays open through it and the quoted `## Blocked by`
     # inside stays quoted.
-    body = ("```\nquoted example:\n    ```\n\n## Blocked by\n\nNone.\n```\n\n"
-            "## Blocked by\n\n- #7\n")
+    body = (
+        "```\nquoted example:\n    ```\n\n## Blocked by\n\nNone.\n```\n\n"
+        "## Blocked by\n\n- #7\n"
+    )
     got = read([issue(1, body=body)], states={7: "open"})
     assert numbers(got["blocked"]) == [1], got
 
@@ -819,7 +947,10 @@ def test_a_slice_entry_names_its_parent_and_the_handoff():
 
 
 def test_a_slice_under_a_parent_without_spec_is_ordinary():
-    got = read([issue(491, body=NO_BLOCKERS)], parents={491: spec_parent(483, labels=("ready-for-agent",))})
+    got = read(
+        [issue(491, body=NO_BLOCKERS)],
+        parents={491: spec_parent(483, labels=("ready-for-agent",))},
+    )
     assert numbers(got["unblocked"]) == [491], got
     assert numbers(got["slice"]) == [], got
 
@@ -831,7 +962,9 @@ def test_a_ticket_with_no_parent_is_ordinary():
 
 def test_a_blocked_slice_stays_blocked():
     # Same ordering as a spec parent: only `slice` carries a verb to copy.
-    got = read([issue(491, body=NO_BLOCKERS, blocked_by=1)], parents={491: spec_parent()})
+    got = read(
+        [issue(491, body=NO_BLOCKERS, blocked_by=1)], parents={491: spec_parent()}
+    )
     assert numbers(got["blocked"]) == [491], got
     assert numbers(got["slice"]) == [], got
 
@@ -847,8 +980,9 @@ def test_a_silent_slice_is_a_slice_not_unresolved():
 def test_an_unreadable_parent_is_unresolved_not_unblocked():
     # An absent answer is not "no parent": the ticket would dispatch as
     # ordinary work under a spec nobody could see.
-    got = read([issue(491, body=NO_BLOCKERS)],
-               parents={491: T.TrackerError("gh: HTTP 502")})
+    got = read(
+        [issue(491, body=NO_BLOCKERS)], parents={491: T.TrackerError("gh: HTTP 502")}
+    )
     assert numbers(got["unresolved"]) == [491], got
     assert numbers(got["unblocked"]) == [], got
     assert "parent" in got["unresolved"][0]["why"], got
@@ -862,13 +996,20 @@ def test_a_silent_ticket_whose_parent_cannot_be_read_is_unresolved_for_the_paren
 
 
 def test_a_claimed_slice_is_off_the_frontier():
-    got = read([issue(491, body=NO_BLOCKERS, assignees=("caneff",))], parents={491: spec_parent()})
+    got = read(
+        [issue(491, body=NO_BLOCKERS, assignees=("caneff",))],
+        parents={491: spec_parent()},
+    )
     assert got == EMPTY, got
 
 
 def test_the_rendered_report_names_the_slice_handoff():
-    line = F.render(read([issue(491, body=NO_BLOCKERS, title="Slice one")],
-                         parents={491: spec_parent(483)})).splitlines()[0]
+    line = F.render(
+        read(
+            [issue(491, body=NO_BLOCKERS, title="Slice one")],
+            parents={491: spec_parent(483)},
+        )
+    ).splitlines()[0]
     assert line.startswith("slice       491 Slice one  ("), line
     assert "--spec 483" in line, line
 
@@ -876,8 +1017,10 @@ def test_the_rendered_report_names_the_slice_handoff():
 def test_the_parent_is_read_for_the_ticket_not_a_spec_parent():
     # A spec parent is already its own bucket; its own parent is not asked.
     # Were it read, this answer would make ticket 1 a slice.
-    got = read([issue(1, labels=("ready-for-agent", "spec"), body=NO_BLOCKERS)],
-               parents={1: spec_parent(483)})
+    got = read(
+        [issue(1, labels=("ready-for-agent", "spec"), body=NO_BLOCKERS)],
+        parents={1: spec_parent(483)},
+    )
     assert numbers(got["spec"]) == [1], got
     assert got["slice"] == [], got
 
@@ -885,6 +1028,7 @@ def test_the_parent_is_read_for_the_ticket_not_a_spec_parent():
 def gh_answers(table):
     """A `gh_json` stand-in: `table` maps the api path to an answer or an
     exception to raise."""
+
     def run(args):
         if args[-1] not in table:
             raise AssertionError(f"unexpected gh call: {args[-1]}")
@@ -892,6 +1036,7 @@ def gh_answers(table):
         if isinstance(answer, Exception):
             raise answer
         return answer
+
     return run
 
 
@@ -902,26 +1047,38 @@ def test_fetch_parent_reads_the_sub_issue_parent_endpoint():
 
 
 def test_fetch_parent_falls_back_to_a_part_of_line_on_a_404():
-    run = gh_answers({
-        "repos/owner/repo/issues/491/parent": T.TrackerError("gh: Not Found (HTTP 404)"),
-        "repos/owner/repo/issues/483": spec_parent(483),
-    })
+    run = gh_answers(
+        {
+            "repos/owner/repo/issues/491/parent": T.TrackerError(
+                "gh: Not Found (HTTP 404)"
+            ),
+            "repos/owner/repo/issues/483": spec_parent(483),
+        }
+    )
     got = F.fetch_parent(gh_tracker(run), issue(491, body="Part of #483\n\nBody."))
     assert got["number"] == 483, got
 
 
 def test_fetch_parent_with_no_parent_anywhere_is_none():
-    run = gh_answers({
-        "repos/owner/repo/issues/491/parent": T.TrackerError("gh: Not Found (HTTP 404)"),
-    })
+    run = gh_answers(
+        {
+            "repos/owner/repo/issues/491/parent": T.TrackerError(
+                "gh: Not Found (HTTP 404)"
+            ),
+        }
+    )
     assert F.fetch_parent(gh_tracker(run), issue(491, body="plain")) is None
 
 
 def test_fetch_parent_does_not_read_a_failed_call_as_no_parent():
     # The fallback's target is answerable, so a 502 read as a 404 returns a
     # parent and trips the assertion below instead of a missing-key error.
-    run = gh_answers({"repos/owner/repo/issues/491/parent": T.TrackerError("gh: HTTP 502"),
-                      "repos/owner/repo/issues/483": spec_parent(483)})
+    run = gh_answers(
+        {
+            "repos/owner/repo/issues/491/parent": T.TrackerError("gh: HTTP 502"),
+            "repos/owner/repo/issues/483": spec_parent(483),
+        }
+    )
     with pytest.raises(T.TrackerError) as excinfo:
         F.fetch_parent(gh_tracker(run), issue(491, body="Part of #483"))
     assert "502" in str(excinfo.value), excinfo.value
@@ -931,7 +1088,8 @@ def test_a_failure_naming_404_in_its_url_is_not_a_missing_parent():
     # gh's own message for a dropped connection carries the request URL, so a
     # ticket 1404 matched a bare "404" and was read as having no parent.
     url_failure = T.TrackerError(
-        'gh: Get "https://api.github.com/repos/o/r/issues/1404/parent": connection refused')
+        'gh: Get "https://api.github.com/repos/o/r/issues/1404/parent": connection refused'
+    )
     run = gh_answers({"repos/owner/repo/issues/1404/parent": url_failure})
     with pytest.raises(T.TrackerError) as excinfo:
         F.fetch_parent(gh_tracker(run), issue(1404, body="plain"))
@@ -947,17 +1105,23 @@ def test_an_empty_parent_answer_is_not_a_missing_parent():
 
 
 def test_a_slice_with_an_unreadable_declaration_stays_unresolved():
-    got = read([issue(491, body="Blocked by: the database work, probably")],
-               parents={491: spec_parent()})
+    got = read(
+        [issue(491, body="Blocked by: the database work, probably")],
+        parents={491: spec_parent()},
+    )
     assert numbers(got["unresolved"]) == [491], got
     assert numbers(got["slice"]) == [], got
 
 
 def _parent_run():
-    return gh_answers({
-        "repos/owner/repo/issues/491/parent": T.TrackerError("gh: Not Found (HTTP 404)"),
-        "repos/owner/repo/issues/483": spec_parent(483),
-    })
+    return gh_answers(
+        {
+            "repos/owner/repo/issues/491/parent": T.TrackerError(
+                "gh: Not Found (HTTP 404)"
+            ),
+            "repos/owner/repo/issues/483": spec_parent(483),
+        }
+    )
 
 
 def test_a_parent_named_by_two_slices_is_read_once():
@@ -966,22 +1130,29 @@ def test_a_parent_named_by_two_slices_is_read_once():
     asked = []
     table = {"repos/owner/repo/issues/483": spec_parent(483)}
     for n in (491, 492):
-        table[f"repos/owner/repo/issues/{n}/parent"] = T.TrackerError("gh: Not Found (HTTP 404)")
+        table[f"repos/owner/repo/issues/{n}/parent"] = T.TrackerError(
+            "gh: Not Found (HTTP 404)"
+        )
     answer = gh_answers(table)
 
     def run(args):
         asked.append(args[-1])
         return answer(args)
 
-    got = gh_frontier([issue(n, body=NO_BLOCKERS + "\n\nPart of #483\n") for n in (491, 492)],
-                      run=run, state=None)
+    got = gh_frontier(
+        [issue(n, body=NO_BLOCKERS + "\n\nPart of #483\n") for n in (491, 492)],
+        run=run,
+        state=None,
+    )
     assert numbers(got["slice"]) == [491, 492], got
     assert asked.count("repos/owner/repo/issues/483") == 1, asked
 
 
 def test_fetch_parent_reads_the_link_form_to_tickets_writes():
-    body = ("## Parent\n\nPart of [Spec: the thing](https://github.com/owner/repo/issues/483).\n\n"
-            "## TL;DR\n\nSomething.\n")
+    body = (
+        "## Parent\n\nPart of [Spec: the thing](https://github.com/owner/repo/issues/483).\n\n"
+        "## TL;DR\n\nSomething.\n"
+    )
     got = F.fetch_parent(gh_tracker(_parent_run()), issue(491, body=body))
     assert got["number"] == 483, got
 
@@ -993,7 +1164,9 @@ def test_fetch_parent_reads_a_bare_reference_under_the_parent_heading():
 
 
 def test_fetch_parent_reads_a_part_of_link_line_outside_a_parent_heading():
-    body = "Part of [Spec: the thing](https://github.com/owner/repo/issues/483)\n\nBody.\n"
+    body = (
+        "Part of [Spec: the thing](https://github.com/owner/repo/issues/483)\n\nBody.\n"
+    )
     got = F.fetch_parent(gh_tracker(_parent_run()), issue(491, body=body))
     assert got["number"] == 483, got
 
@@ -1037,7 +1210,10 @@ def test_a_parent_section_saying_none_is_no_parent():
 
 
 def test_a_slice_whose_parent_section_is_unreadable_is_unresolved():
-    body = NO_BLOCKERS + "\n## Parent\n\nPart of [Spec](https://github.com/other/place/issues/12).\n"
+    body = (
+        NO_BLOCKERS
+        + "\n## Parent\n\nPart of [Spec](https://github.com/other/place/issues/12).\n"
+    )
     got = gh_frontier([issue(491, body=body)], run=_parent_run())
     assert numbers(got["unresolved"]) == [491], got
     assert numbers(got["unblocked"]) == [], got
@@ -1076,16 +1252,22 @@ def test_a_prose_line_starting_part_of_is_no_parent():
 
 
 def test_a_slice_whose_part_of_line_links_another_repo_is_unresolved():
-    body = NO_BLOCKERS + "\n\nPart of [Spec](https://github.com/other/place/issues/12).\n"
+    body = (
+        NO_BLOCKERS + "\n\nPart of [Spec](https://github.com/other/place/issues/12).\n"
+    )
     got = gh_frontier([issue(491, body=body)], run=_parent_run())
     assert numbers(got["unresolved"]) == [491], got
     assert numbers(got["unblocked"]) == [], got
 
 
 def test_a_fenced_part_of_line_is_not_a_parent_reference():
-    run = gh_answers({
-        "repos/owner/repo/issues/491/parent": T.TrackerError("gh: Not Found (HTTP 404)"),
-    })
+    run = gh_answers(
+        {
+            "repos/owner/repo/issues/491/parent": T.TrackerError(
+                "gh: Not Found (HTTP 404)"
+            ),
+        }
+    )
     body = "```\nPart of #483\n```\n"
     assert F.fetch_parent(gh_tracker(run), issue(491, body=body)) is None
 
@@ -1095,21 +1277,30 @@ SPEC_483 = {"spec-483": {1}}
 
 
 def test_a_section_blocker_landed_on_its_integration_branch_is_met():
-    got = read([issue(2, body=SECTION_ON_1)], states={1: "open"},
-               landed=SPEC_483, parents={2: spec_parent(483)})
+    got = read(
+        [issue(2, body=SECTION_ON_1)],
+        states={1: "open"},
+        landed=SPEC_483,
+        parents={2: spec_parent(483)},
+    )
     assert numbers(got["slice"]) == [2], got
     assert got["blocked"] == [], got
 
 
 def test_an_open_blocker_not_landed_still_blocks():
-    got = read([issue(2, body=SECTION_ON_1)], states={1: "open"},
-               parents={2: spec_parent(483)})
+    got = read(
+        [issue(2, body=SECTION_ON_1)], states={1: "open"}, parents={2: spec_parent(483)}
+    )
     assert numbers(got["blocked"]) == [2], got
 
 
 def test_a_landing_on_another_specs_branch_does_not_free_the_ticket():
-    got = read([issue(2, body=SECTION_ON_1)], states={1: "open"},
-               landed={"spec-999": {1}}, parents={2: spec_parent(483)})
+    got = read(
+        [issue(2, body=SECTION_ON_1)],
+        states={1: "open"},
+        landed={"spec-999": {1}},
+        parents={2: spec_parent(483)},
+    )
     assert numbers(got["blocked"]) == [2], got
 
 
@@ -1119,28 +1310,43 @@ def test_a_ticket_with_no_spec_parent_is_not_freed_by_a_landing():
 
 
 def test_one_landed_blocker_does_not_free_a_ticket_with_another_open_one():
-    got = read([issue(3, body="## Blocked by\n\n- #1\n- #2\n")],
-               states={1: "open", 2: "open"}, landed=SPEC_483,
-               parents={3: spec_parent(483)})
+    got = read(
+        [issue(3, body="## Blocked by\n\n- #1\n- #2\n")],
+        states={1: "open", 2: "open"},
+        landed=SPEC_483,
+        parents={3: spec_parent(483)},
+    )
     assert numbers(got["blocked"]) == [3], got
     assert got["blocked"][0]["blockers"] == [2], got
 
 
 def test_native_open_blocker_landed_on_its_integration_branch_is_met():
-    got = read([issue(2, blocked_by=1, total_blocked_by=1)], landed=SPEC_483,
-               native={2: [1]}, parents={2: spec_parent(483)})
+    got = read(
+        [issue(2, blocked_by=1, total_blocked_by=1)],
+        landed=SPEC_483,
+        native={2: [1]},
+        parents={2: spec_parent(483)},
+    )
     assert numbers(got["slice"]) == [2], got
 
 
 def test_native_blockers_not_all_landed_still_block():
-    got = read([issue(3, blocked_by=2, total_blocked_by=2)], landed=SPEC_483,
-               native={3: [1, 2]}, parents={3: spec_parent(483)})
+    got = read(
+        [issue(3, blocked_by=2, total_blocked_by=2)],
+        landed=SPEC_483,
+        native={3: [1, 2]},
+        parents={3: spec_parent(483)},
+    )
     assert numbers(got["blocked"]) == [3], got
 
 
 def test_native_blockers_that_cannot_be_listed_stay_blocked():
-    got = read([issue(2, blocked_by=1, total_blocked_by=1)], landed=SPEC_483,
-               native={2: T.TrackerError("boom")}, parents={2: spec_parent(483)})
+    got = read(
+        [issue(2, blocked_by=1, total_blocked_by=1)],
+        landed=SPEC_483,
+        native={2: T.TrackerError("boom")},
+        parents={2: spec_parent(483)},
+    )
     assert numbers(got["blocked"]) == [2], got
     assert "could not be read: boom" in got["blocked"][0]["why"], got
 
@@ -1148,8 +1354,12 @@ def test_native_blockers_that_cannot_be_listed_stay_blocked():
 def test_an_empty_native_list_against_an_open_count_blocks_and_says_so():
     # #1976: three runs read landed slices as blocked and the entry said only
     # "native dependencies", so the cause could not be read off it afterwards.
-    got = read([issue(2, blocked_by=1, total_blocked_by=1)], landed=SPEC_483,
-               native={2: []}, parents={2: spec_parent(483)})
+    got = read(
+        [issue(2, blocked_by=1, total_blocked_by=1)],
+        landed=SPEC_483,
+        native={2: []},
+        parents={2: spec_parent(483)},
+    )
     assert numbers(got["blocked"]) == [2], got
     assert "listed none" in got["blocked"][0]["why"], got
 
@@ -1161,18 +1371,30 @@ def test_spec_809_slices_whose_blockers_all_landed_are_not_blocked():
     # replay did not reproduce the three misreads (#1976); this pins the correct
     # reading of these edges, not a reproduction of the bug.
     spec = {"spec-809": {814, 815, 816, 817, 818}}
-    edges = {815: [814], 816: [814], 817: [814], 818: [814], 819: [814, 815, 816, 817, 818]}
-    issues = [issue(n, blocked_by=len(e), total_blocked_by=len(e)) for n, e in edges.items()]
-    got = read(issues, landed=spec, native=edges,
-               parents={n: spec_parent(809) for n in edges})
+    edges = {
+        815: [814],
+        816: [814],
+        817: [814],
+        818: [814],
+        819: [814, 815, 816, 817, 818],
+    }
+    issues = [
+        issue(n, blocked_by=len(e), total_blocked_by=len(e)) for n, e in edges.items()
+    ]
+    got = read(
+        issues, landed=spec, native=edges, parents={n: spec_parent(809) for n in edges}
+    )
     assert numbers(got["slice"]) == [815, 816, 817, 818, 819], got
     assert got["blocked"] == [], got
 
 
 def test_a_failed_landing_lookup_keeps_the_ticket_blocked_and_says_so():
-    got = read([issue(2, body=SECTION_ON_1)], states={1: "open"},
-               landed={"spec-483": T.TrackerError("gh down")},
-               parents={2: spec_parent(483)})
+    got = read(
+        [issue(2, body=SECTION_ON_1)],
+        states={1: "open"},
+        landed={"spec-483": T.TrackerError("gh down")},
+        parents={2: spec_parent(483)},
+    )
     assert numbers(got["blocked"]) == [2], got
     assert "landing lookup failed: gh down" in got["blocked"][0]["why"], got
 
@@ -1180,8 +1402,7 @@ def test_a_failed_landing_lookup_keeps_the_ticket_blocked_and_says_so():
 def test_landed_is_not_asked_about_a_closed_blocker():
     asked = []
     issues = [issue(2, body=SECTION_ON_1)]
-    got = read(issues, states={1: "closed"}, parents={2: spec_parent(483)},
-               asked=asked)
+    got = read(issues, states={1: "closed"}, parents={2: spec_parent(483)}, asked=asked)
     assert asked == [], asked
     assert numbers(got["slice"]) == [2], got
 
@@ -1189,8 +1410,12 @@ def test_landed_is_not_asked_about_a_closed_blocker():
 def test_an_integration_branch_is_asked_once_however_many_tickets_need_it():
     asked = []
     issues = [issue(2, body=SECTION_ON_1), issue(3, body=SECTION_ON_1)]
-    read(issues, states={1: "open"}, parents={2: spec_parent(483), 3: spec_parent(483)},
-         asked=asked)
+    read(
+        issues,
+        states={1: "open"},
+        parents={2: spec_parent(483), 3: spec_parent(483)},
+        asked=asked,
+    )
     assert asked == ["spec-483"], asked
 
 
@@ -1204,23 +1429,30 @@ def test_fetch_landed_reads_the_closes_lines_of_merged_prs_into_the_branch():
     def run(args):
         seen.append(args)
         return [{"body": "**Closes #1**\n\nCloses #4\nCloses #5\n"}]
+
     assert F.fetch_landed(gh_tracker(run), "spec-483") == {4, 5}
     assert "spec-483" in seen[0] and "merged" in seen[0], seen
 
 
 def test_fetch_landed_reads_a_clumps_non_lowest_ticket():
-    got = F.fetch_landed(gh_tracker(merged_prs("Closes #7\nCloses #8\n", "Closes #9")), "spec-483")
+    got = F.fetch_landed(
+        gh_tracker(merged_prs("Closes #7\nCloses #8\n", "Closes #9")), "spec-483"
+    )
     assert got == {7, 8, 9}, got
 
 
 def test_fetch_landed_ignores_a_mention_that_is_not_a_closes_line():
-    got = F.fetch_landed(gh_tracker(merged_prs("Part of #3, closes #4 in prose", "`Closes #6`")), "spec-483")
+    got = F.fetch_landed(
+        gh_tracker(merged_prs("Part of #3, closes #4 in prose", "`Closes #6`")),
+        "spec-483",
+    )
     assert got == set(), got
 
 
 def test_fetch_landed_lets_a_failed_lookup_raise():
     def run(args):
         raise T.TrackerError("gh down")
+
     with pytest.raises(T.TrackerError):
         F.fetch_landed(gh_tracker(run), "spec-483")
 
@@ -1231,19 +1463,25 @@ def test_fetch_landed_refuses_an_answer_that_is_not_a_list():
 
 
 def blocker(number, state="open", repo="owner/repo"):
-    return {"number": number, "state": state,
-            "repository_url": f"https://api.github.com/repos/{repo}"}
+    return {
+        "number": number,
+        "state": state,
+        "repository_url": f"https://api.github.com/repos/{repo}",
+    }
 
 
 def native_run(*pages):
     def run(args):
         assert "--paginate" in args and "--slurp" in args, args
         return list(pages)
+
     return run
 
 
 def test_fetch_native_blockers_lists_only_open_blocker_numbers():
-    got = gh_tracker(native_run([blocker(1), blocker(5, "closed")])).native_blockers(issue(2))
+    got = gh_tracker(native_run([blocker(1), blocker(5, "closed")])).native_blockers(
+        issue(2)
+    )
     assert got == [1], got
 
 
@@ -1254,13 +1492,16 @@ def test_fetch_native_blockers_reads_every_page():
 
 def test_fetch_native_blockers_refuses_a_blocker_in_another_repo():
     with pytest.raises(T.TrackerError):
-        gh_tracker(native_run([blocker(1, repo="other/repo")])).native_blockers(issue(2))
+        gh_tracker(native_run([blocker(1, repo="other/repo")])).native_blockers(
+            issue(2)
+        )
 
 
 @pytest.mark.parametrize(
     "bad",
     [[{"state": "open"}], ["nope"], [{"number": "1", "state": "open"}]],
-    ids=["no-number", "not-a-dict", "string-number"])
+    ids=["no-number", "not-a-dict", "string-number"],
+)
 def test_fetch_native_blockers_refuses_a_malformed_entry(bad):
     with pytest.raises(T.TrackerError):
         gh_tracker(native_run(bad)).native_blockers(issue(2))
@@ -1319,8 +1560,9 @@ def test_a_blocked_slice_of_a_closed_spec_stays_blocked():
 
 
 def test_the_rendered_report_names_a_stranded_slice():
-    line = F.render(read([issue(491, body=NO_BLOCKERS, title="S")],
-                         parents={491: foreign_spec()})).splitlines()[0]
+    line = F.render(
+        read([issue(491, body=NO_BLOCKERS, title="S")], parents={491: foreign_spec()})
+    ).splitlines()[0]
     assert line.startswith("stranded    491 S  ("), line
 
 
@@ -1338,20 +1580,25 @@ def test_heading_rule_allows_three_spaces_and_refuses_four():
 
 def test_section_reads_to_next_heading():
     body = "## A\n\none\ntwo\n\n  ## B\n\nthree\n"
-    assert F.section(body, re.compile(r"^ {0,3}#{1,6}[ \t]+a[ \t]*$", re.I)) == "one\ntwo"
+    assert (
+        F.section(body, re.compile(r"^ {0,3}#{1,6}[ \t]+a[ \t]*$", re.I)) == "one\ntwo"
+    )
     assert F.section(body, re.compile(r"^ {0,3}#{1,6}[ \t]+nope$", re.I)) is None
 
 
 def test_three_readers_agree_on_an_indented_heading():
     import closing_ticket as T
     import closure as C
+
     code = " \t"  # a space then a tab: column four, and `visible()` keeps it
-    body = (f"{code}## Include closure\n- decoy\n\n"
-            f"{code}## End-to-end seam\n- **Seam**: `decoy`\n\n"
-            f"## Blocked by\n\n- #7\n{code}# ends nothing\nmore\n\n"
-            f"## Include closure\n\n- None\n{code}# ends nothing\nmore\n\n"
-            f"## End-to-end seam\n\n- **Seam**: `make`\n{code}# wrapped\n"
-            "- **Blind to**: x\n")
+    body = (
+        f"{code}## Include closure\n- decoy\n\n"
+        f"{code}## End-to-end seam\n- **Seam**: `decoy`\n\n"
+        f"## Blocked by\n\n- #7\n{code}# ends nothing\nmore\n\n"
+        f"## Include closure\n\n- None\n{code}# ends nothing\nmore\n\n"
+        f"## End-to-end seam\n\n- **Seam**: `make`\n{code}# wrapped\n"
+        "- **Blind to**: x\n"
+    )
     assert F.visible([f"{code}# x"]) == [(0, f"{code}# x")]
     assert F.blocked_by_section(body) == f"- #7\n{code}# ends nothing\nmore"
     assert C.declaration_section(body) == f"- None\n{code}# ends nothing\nmore"
@@ -1411,14 +1658,20 @@ def test_a_re_read_that_names_no_state_fails_the_frontier():
 def test_a_ticket_the_first_listing_drops_is_still_bucketed():
     # #1897: slice #1149 vanished from every bucket on the read right after
     # a label edit, then listed seconds later.
-    got = F.frontier("owner/repo", "ready-for-agent",
-                     tracker=Flaky([ticket(1), ticket(2)], [[2], [1, 2]]))
+    got = F.frontier(
+        "owner/repo",
+        "ready-for-agent",
+        tracker=Flaky([ticket(1), ticket(2)], [[2], [1, 2]]),
+    )
     assert numbers(got["unblocked"]) == [1, 2], got
 
 
 def test_a_ticket_only_the_second_listing_drops_is_kept_while_still_open_and_labelled():
-    got = F.frontier("owner/repo", "ready-for-agent",
-                     tracker=Flaky([ticket(1), ticket(2)], [[1, 2], [2]]))
+    got = F.frontier(
+        "owner/repo",
+        "ready-for-agent",
+        tracker=Flaky([ticket(1), ticket(2)], [[1, 2], [2]]),
+    )
     assert numbers(got["unblocked"]) == [1, 2], got
 
 
@@ -1443,7 +1696,13 @@ def _settle_seconds(env_value):
     if env_value is not None:
         env["FRONTIER_SETTLE_SECONDS"] = env_value
     code = f"import sys; sys.path.insert(0, {os.path.dirname(F.__file__)!r}); import frontier; print(frontier.SETTLE_SECONDS)"
-    return subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True).stdout.strip()
+    return subprocess.run(
+        [sys.executable, "-c", code],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
 
 
 def test_the_pause_between_the_two_listings_is_three_seconds_unless_the_environment_names_another():

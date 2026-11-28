@@ -10,7 +10,9 @@ import shellcmd
 
 
 def sh(*cmd, cwd=None):
-    subprocess.run(cmd, cwd=cwd, check=True, capture_output=True, env=shellcmd.scrubbed_env())
+    subprocess.run(
+        cmd, cwd=cwd, check=True, capture_output=True, env=shellcmd.scrubbed_env()
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -26,13 +28,27 @@ def repo(tmp_path):
     origin, work = str(tmp_path / "origin.git"), str(tmp_path / "work")
     sh("git", "init", "-q", "--bare", "-b", "main", origin)
     sh("git", "clone", "-q", origin, work)
-    sh("git", *fixture_identity.c_args(), "commit", "-q", "--allow-empty", "-m", "c", cwd=work)
+    sh(
+        "git",
+        *fixture_identity.c_args(),
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "c",
+        cwd=work,
+    )
     sh("git", "push", "-q", "origin", "HEAD:main", cwd=work)
     return work
 
 
 def test_git_ok_contract(repo):
-    assert shellcmd.git(["rev-parse", "--verify", "--quiet", "nope"], ok=(0, 1), cwd=repo).returncode == 1
+    assert (
+        shellcmd.git(
+            ["rev-parse", "--verify", "--quiet", "nope"], ok=(0, 1), cwd=repo
+        ).returncode
+        == 1
+    )
     with pytest.raises(shellcmd.CmdError, match="rev-parse"):
         shellcmd.git(["rev-parse", "--verify", "--quiet", "nope"], cwd=repo)
 
@@ -58,7 +74,10 @@ def test_leaked_git_dir_is_scrubbed(repo, tmp_path, monkeypatch):
 
 def test_scratch_worktree_removed_on_exception(repo, tmp_path):
     wt = str(tmp_path / "wt")
-    with pytest.raises(RuntimeError), shellcmd.scratch_worktree(repo, "origin/main", wt) as p:
+    with (
+        pytest.raises(RuntimeError),
+        shellcmd.scratch_worktree(repo, "origin/main", wt) as p,
+    ):
         assert os.path.isdir(p)
         raise RuntimeError("boom")
     assert not os.path.exists(wt)
@@ -66,15 +85,20 @@ def test_scratch_worktree_removed_on_exception(repo, tmp_path):
 
 
 def test_scratch_worktree_bad_rev_raises(repo, tmp_path):
-    with pytest.raises(shellcmd.CmdError), shellcmd.scratch_worktree(repo, "origin/nope", str(tmp_path / "wt")):
+    with (
+        pytest.raises(shellcmd.CmdError),
+        shellcmd.scratch_worktree(repo, "origin/nope", str(tmp_path / "wt")),
+    ):
         pass
 
 
 def test_scratch_worktree_reports_a_tree_it_could_not_remove(repo, tmp_path):
     # A worktree locked twice survives `remove --force` with exit 128, as an already-gone one exits.
     wt = str(tmp_path / "wt")
-    with pytest.raises(shellcmd.CmdError, match=r"remove .* by hand"), \
-            shellcmd.scratch_worktree(repo, "origin/main", wt):
+    with (
+        pytest.raises(shellcmd.CmdError, match=r"remove .* by hand"),
+        shellcmd.scratch_worktree(repo, "origin/main", wt),
+    ):
         sh("git", "-C", repo, "worktree", "lock", wt)
     assert os.path.isdir(wt)
 
@@ -88,7 +112,10 @@ def test_scratch_worktree_already_gone_is_quiet(repo, tmp_path):
 
 def test_scratch_worktree_leftover_does_not_hide_the_body_error(repo, tmp_path, capsys):
     wt = str(tmp_path / "wt")
-    with pytest.raises(RuntimeError, match="boom"), shellcmd.scratch_worktree(repo, "origin/main", wt):
+    with (
+        pytest.raises(RuntimeError, match="boom"),
+        shellcmd.scratch_worktree(repo, "origin/main", wt),
+    ):
         sh("git", "-C", repo, "worktree", "lock", wt)
         raise RuntimeError("boom")
     assert "by hand" in capsys.readouterr().err
@@ -108,12 +135,15 @@ def test_default_branch_names_no_remedy_for_another_failure(tmp_path):
     assert "set-head" not in str(e.value) and "not a git repository" in str(e.value)
 
 
-@pytest.mark.parametrize("url,slug", [
-    ("https://github.com/caneff/agent-skills.git", "caneff/agent-skills"),
-    ("git@github.com:caneff/a.b.git", "caneff/a.b"),
-    ("https://github.com/caneff/a.b", "caneff/a.b"),
-    ("https://example.com/x/y.git", None),
-])
+@pytest.mark.parametrize(
+    "url,slug",
+    [
+        ("https://github.com/caneff/agent-skills.git", "caneff/agent-skills"),
+        ("git@github.com:caneff/a.b.git", "caneff/a.b"),
+        ("https://github.com/caneff/a.b", "caneff/a.b"),
+        ("https://example.com/x/y.git", None),
+    ],
+)
 def test_origin_slug(repo, url, slug):
     sh("git", "remote", "set-url", "origin", url, cwd=repo)
     assert shellcmd.origin_slug(repo) == slug
@@ -132,11 +162,21 @@ def fake_herdr(tmp_path, monkeypatch, script):
 
 
 def test_herdr_agent(tmp_path, monkeypatch):
-    fake_herdr(tmp_path, monkeypatch, """echo '{"result":{"agent":{"agent_status":"idle"}}}'""")
+    fake_herdr(
+        tmp_path, monkeypatch, """echo '{"result":{"agent":{"agent_status":"idle"}}}'"""
+    )
     assert shellcmd.herdr_agent("w") == {"agent_status": "idle"}
-    fake_herdr(tmp_path, monkeypatch, """echo '{"result":{"agent":"claude","agent_status":"working"}}'""")
+    fake_herdr(
+        tmp_path,
+        monkeypatch,
+        """echo '{"result":{"agent":"claude","agent_status":"working"}}'""",
+    )
     assert shellcmd.herdr_agent("w") == {"agent": "claude", "agent_status": "working"}
-    fake_herdr(tmp_path, monkeypatch, """echo '{"error":{"code":"agent_not_found"}}' >&2; exit 1""")
+    fake_herdr(
+        tmp_path,
+        monkeypatch,
+        """echo '{"error":{"code":"agent_not_found"}}' >&2; exit 1""",
+    )
     assert shellcmd.herdr_agent("w") is None
     fake_herdr(tmp_path, monkeypatch, "echo down >&2; exit 1")
     with pytest.raises(shellcmd.CmdError, match="down"):
@@ -146,7 +186,9 @@ def test_herdr_agent(tmp_path, monkeypatch):
         shellcmd.herdr_agent("w", timeout=0.2)
 
 
-def test_herdr_runs_a_public_call_with_an_exit_contract_and_timeout(tmp_path, monkeypatch):
+def test_herdr_runs_a_public_call_with_an_exit_contract_and_timeout(
+    tmp_path, monkeypatch
+):
     fake_herdr(tmp_path, monkeypatch, 'echo "$@"')
     assert shellcmd.herdr(["pane", "close", "p1"]).stdout.strip() == "pane close p1"
     fake_herdr(tmp_path, monkeypatch, "echo down >&2; exit 3")

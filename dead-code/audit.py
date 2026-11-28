@@ -12,14 +12,19 @@ parsed — vulture's other line shape (`unreachable code after 'return' (100%
 confidence)`, no quoted name) isn't in the stable-format contract and is out
 of scope here.
 """
+
 import os
 import re
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness"))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness")
+)
 import auditlib
 
-_VULTURE_LINE_RE = re.compile(r"^(?P<file>.+):(?P<line>\d+): unused (?P<kind>[\w ]+) '(?P<name>[^']+)' \((?P<confidence>\d+)% confidence\)$")
+_VULTURE_LINE_RE = re.compile(
+    r"^(?P<file>.+):(?P<line>\d+): unused (?P<kind>[\w ]+) '(?P<name>[^']+)' \((?P<confidence>\d+)% confidence\)$"
+)
 
 
 def parse_vulture(text):

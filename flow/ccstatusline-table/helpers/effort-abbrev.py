@@ -7,6 +7,7 @@ import sys
 
 ABBR = {"low": "L", "medium": "M", "high": "H", "xhigh": "XH", "max": "MAX"}
 
+
 def get_level():
     try:
         data = json.load(sys.stdin)
@@ -22,10 +23,12 @@ def get_level():
     except (OSError, ValueError, AttributeError):
         return None
 
+
 def main():
     lvl = (get_level() or "").lower()
     if lvl:
         sys.stdout.write("(" + ABBR.get(lvl, lvl + "?") + ")")
+
 
 if __name__ == "__main__":
     main()

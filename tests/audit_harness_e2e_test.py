@@ -22,6 +22,7 @@ What a green run does NOT cover (the seam is blind to it):
 - a real sweep against GitHub and `claude`: the driver is driven here only up
   to argument parsing, so nothing below spawns an audit.
 """
+
 import importlib.util
 import json
 import os
@@ -31,11 +32,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 AUDIT_SCRIPTS = [
-    "crap-audit/audit.py", "dead-code/audit.py", "docstring-coverage/audit.py",
-    "duplication/audit.py", "error-handling/audit.py", "mechanism-audit/audit.py",
+    "crap-audit/audit.py",
+    "dead-code/audit.py",
+    "docstring-coverage/audit.py",
+    "duplication/audit.py",
+    "error-handling/audit.py",
+    "mechanism-audit/audit.py",
     "mutation-audit/audit.py",
-    "skill-audit/audit.py", "test-audit/audit.py",
-    "all-audits/harness/auditlib.py", "create-lmd-page/extract_puzzle.py",
+    "skill-audit/audit.py",
+    "test-audit/audit.py",
+    "all-audits/harness/auditlib.py",
+    "create-lmd-page/extract_puzzle.py",
 ]
 
 
@@ -44,8 +51,9 @@ def _git_env():
 
 
 def _run(args, cwd=ROOT):
-    return subprocess.run(args, cwd=cwd, capture_output=True, text=True,
-                          env=_git_env(), timeout=120)
+    return subprocess.run(
+        args, cwd=cwd, capture_output=True, text=True, env=_git_env(), timeout=120
+    )
 
 
 def _load(rel):
@@ -62,8 +70,10 @@ def test_every_audit_self_check_is_a_test_the_seam_selects():
     for rel in AUDIT_SCRIPTS:
         source = (ROOT / rel).read_text(encoding="utf-8")
         assert "--selfcheck" not in source and "def _selfcheck" not in source, rel
-        tests = sorted(p.relative_to(ROOT).as_posix()
-                       for p in (ROOT / rel).parent.glob("*_test.py"))
+        tests = sorted(
+            p.relative_to(ROOT).as_posix()
+            for p in (ROOT / rel).parent.glob("*_test.py")
+        )
         assert tests, f"{rel} has no *_test.py beside it"
         assert suites & set(tests), f"tests/all.sh --list selects none of {tests}"
 
@@ -95,31 +105,66 @@ def test_a_repo_with_no_tracked_python_is_not_applicable(tmp_path):
     (repo / "stray.py").write_text("x = 1\n", encoding="utf-8")
     assert _run(["git", "init", "-q"], cwd=repo).returncode == 0
     assert _run(["git", "add", "app.js"], cwd=repo).returncode == 0
-    check = [sys.executable, str(ROOT / "all-audits/harness/auditlib.py"),
-             "--applicable", str(repo)]
+    check = [
+        sys.executable,
+        str(ROOT / "all-audits/harness/auditlib.py"),
+        "--applicable",
+        str(repo),
+    ]
     verdict = _run(check)
-    assert (verdict.returncode, verdict.stdout.strip()) == (3, "not applicable: JavaScript")
+    assert (verdict.returncode, verdict.stdout.strip()) == (
+        3,
+        "not applicable: JavaScript",
+    )
     assert _run(["git", "add", "stray.py"], cwd=repo).returncode == 0
     tracked = _run(check)
     assert (tracked.returncode, tracked.stdout.strip()) == (0, "applicable")
 
 
 def test_crap_audit_scores_a_class_method_once(tmp_path):
-    method = {"type": "method", "name": "handle", "lineno": 10, "complexity": 3,
-              "classname": "C", "closures": []}
-    radon = [{"type": "function", "name": "top", "lineno": 1, "complexity": 2,
-              "closures": []},
-             method,
-             {"type": "class", "name": "C", "lineno": 8, "complexity": 4,
-              "methods": [method]}]
+    method = {
+        "type": "method",
+        "name": "handle",
+        "lineno": 10,
+        "complexity": 3,
+        "classname": "C",
+        "closures": [],
+    }
+    radon = [
+        {
+            "type": "function",
+            "name": "top",
+            "lineno": 1,
+            "complexity": 2,
+            "closures": [],
+        },
+        method,
+        {
+            "type": "class",
+            "name": "C",
+            "lineno": 8,
+            "complexity": 4,
+            "methods": [method],
+        },
+    ]
     (tmp_path / "radon.json").write_text(json.dumps({"m.py": radon}), encoding="utf-8")
     (tmp_path / "coverage.json").write_text(
-        json.dumps({"files": {"m.py": {"functions": {}}}}), encoding="utf-8")
-    out = _run([sys.executable, str(ROOT / "crap-audit/audit.py"),
-                str(tmp_path / "radon.json"), str(tmp_path / "coverage.json")])
+        json.dumps({"files": {"m.py": {"functions": {}}}}), encoding="utf-8"
+    )
+    out = _run(
+        [
+            sys.executable,
+            str(ROOT / "crap-audit/audit.py"),
+            str(tmp_path / "radon.json"),
+            str(tmp_path / "coverage.json"),
+        ]
+    )
     assert out.returncode == 0, out.stderr
     ranking = json.loads(out.stdout)["ranking"]
-    assert sorted((r["name"], r["line"]) for r in ranking) == [("handle", 10), ("top", 1)]
+    assert sorted((r["name"], r["line"]) for r in ranking) == [
+        ("handle", 10),
+        ("top", 1),
+    ]
 
 
 def test_mutation_audit_plan_is_the_one_planning_interface(tmp_path):

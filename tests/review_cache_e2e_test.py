@@ -27,6 +27,7 @@ not show the refactored functions are under complexity 30 (no complexity tool ru
 that a reviewer reading a brief behaves as before, or that output stays identical for a row
 shape or brief flag the fixtures do not carry.
 """
+
 import os
 import subprocess
 import sys
@@ -34,68 +35,132 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common")
+)
 import fixture_identity
 
 ROOT = Path(__file__).resolve().parent.parent
 MACR = ROOT / "multi-axis-code-review"
 GOLDEN = Path(__file__).resolve().parent / "review_cache_e2e_golden"
 LEDGER_GOLDEN = ROOT / "docs" / "research" / "review_ledger_golden"
-FLAGS = ["--base", "origin/main", "--diff-command", "git diff origin/main...HEAD", "--commit", "abc1234 a commit",
-         "--spec", "#9", "--ruling", "a ruling", "--choice", "a choice", "--claim", "R1: a claim",
-         "--test-command", "bash tests/all.sh", "--capture-stat", "captured: 1 file"]
+FLAGS = [
+    "--base",
+    "origin/main",
+    "--diff-command",
+    "git diff origin/main...HEAD",
+    "--commit",
+    "abc1234 a commit",
+    "--spec",
+    "#9",
+    "--ruling",
+    "a ruling",
+    "--choice",
+    "a choice",
+    "--claim",
+    "R1: a claim",
+    "--test-command",
+    "bash tests/all.sh",
+    "--capture-stat",
+    "captured: 1 file",
+]
 
 
 @pytest.fixture
 def box(tmp_path):
-    env = {"HOME": str(tmp_path / "home"), "PATH": "/usr/bin:/bin",
-           **fixture_identity.env()}
+    env = {
+        "HOME": str(tmp_path / "home"),
+        "PATH": "/usr/bin:/bin",
+        **fixture_identity.env(),
+    }
     (tmp_path / "home").mkdir()
     repo, wt = tmp_path / "agent-skills", tmp_path / "wt"
-    for args in (["init", "-q", str(repo)], ["-C", str(repo), "commit", "-q", "--allow-empty", "-m", "x"],
-                 ["-C", str(repo), "worktree", "add", "-q", "-b", "implement-9", str(wt)]):
+    for args in (
+        ["init", "-q", str(repo)],
+        ["-C", str(repo), "commit", "-q", "--allow-empty", "-m", "x"],
+        ["-C", str(repo), "worktree", "add", "-q", "-b", "implement-9", str(wt)],
+    ):
         subprocess.run(["git", *args], env=env, check=True, capture_output=True)
     (tmp_path / "d.patch").write_text("diff --git a/x b/x\n+y\n")
     return tmp_path, wt, env
 
 
 def run(cwd, env, *argv):
-    done = subprocess.run([sys.executable, *map(str, argv)], cwd=cwd, env=env, capture_output=True, text=True)
+    done = subprocess.run(
+        [sys.executable, *map(str, argv)],
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
     assert done.returncode == 0, (argv, done.stderr)
     return done.stdout.strip()
 
 
 def python(cwd, env, code):
-    return run(cwd, env, "-c", f"import sys; sys.path[:0] = {[str(ROOT / d) for d in ('implement', 'implement-spec', 'multi-axis-code-review')]}\n{code}")
+    return run(
+        cwd,
+        env,
+        "-c",
+        f"import sys; sys.path[:0] = {[str(ROOT / d) for d in ('implement', 'implement-spec', 'multi-axis-code-review')]}\n{code}",
+    )
 
 
 def render(tmp, wt, env, axis):
-    return run(wt, env, MACR / "render-brief.py", "--axis", axis, "--repo", "agent-skills", "--worktree", wt,
-               "--ticket", "9", "--diff", tmp / "d.patch", *FLAGS)
+    return run(
+        wt,
+        env,
+        MACR / "render-brief.py",
+        "--axis",
+        axis,
+        "--repo",
+        "agent-skills",
+        "--worktree",
+        wt,
+        "--ticket",
+        "9",
+        "--diff",
+        tmp / "d.patch",
+        *FLAGS,
+    )
 
 
 def test_every_importer_of_the_key_names_one_directory(box):
     tmp, wt, env = box
     want = str(tmp / "home" / ".cache" / "agent-reviews" / "skills")
-    load_codex_audit = ("import importlib.util; s = importlib.util.spec_from_file_location('ca', "
-                        f"{str(ROOT / 'implement' / 'codex-audit.py')!r}); m = importlib.util.module_from_spec(s); "
-                        "s.loader.exec_module(m)")
+    load_codex_audit = (
+        "import importlib.util; s = importlib.util.spec_from_file_location('ca', "
+        f"{str(ROOT / 'implement' / 'codex-audit.py')!r}); m = importlib.util.module_from_spec(s); "
+        "s.loader.exec_module(m)"
+    )
     got = {
         "cache-dir": run(wt, env, MACR / "review_ledger.py", "cache-dir"),
-        "counts": python(wt, env, "import counts, runfile; print(counts.default_reviews_dir(runfile.checkout_top('.')))"),
-        "fix-check": python(wt, env, "import fix_check; print(fix_check.reviews_dir())"),
-        "codex-audit": python(wt, env, f"{load_codex_audit}; print(m.REVIEWS_ROOT / m.repo_name())"),
+        "counts": python(
+            wt,
+            env,
+            "import counts, runfile; print(counts.default_reviews_dir(runfile.checkout_top('.')))",
+        ),
+        "fix-check": python(
+            wt, env, "import fix_check; print(fix_check.reviews_dir())"
+        ),
+        "codex-audit": python(
+            wt, env, f"{load_codex_audit}; print(m.REVIEWS_ROOT / m.repo_name())"
+        ),
         "render-brief": os.path.dirname(render(tmp, wt, env, "standards").split()[1]),
     }
     assert got == dict.fromkeys(got, want)
 
 
-@pytest.mark.parametrize("script", ["implement/fanout-brief.py", "multi-axis-code-review/render-brief.py"])
+@pytest.mark.parametrize(
+    "script", ["implement/fanout-brief.py", "multi-axis-code-review/render-brief.py"]
+)
 def test_the_brief_renderers_load_without_the_ledger(box, script):
     _tmp, wt, env = box
-    code = ("import importlib.util; s = importlib.util.spec_from_file_location('m', "
-            f"{str(ROOT / script)!r}); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); "
-            "print('review_ledger' in sys.modules, 'review_cache' in sys.modules)")
+    code = (
+        "import importlib.util; s = importlib.util.spec_from_file_location('m', "
+        f"{str(ROOT / script)!r}); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); "
+        "print('review_ledger' in sys.modules, 'review_cache' in sys.modules)"
+    )
     assert python(wt, env, code) == "False True"
 
 
@@ -103,13 +168,26 @@ def test_the_brief_renderers_load_without_the_ledger(box, script):
 def test_each_axis_brief_is_byte_identical_to_the_renderer_before_the_split(box, axis):
     tmp, wt, env = box
     written = Path(render(tmp, wt, env, axis).split()[1])
-    assert written.read_text().replace(str(tmp), "<TMP>") == (GOLDEN / f"brief-9-{axis}.md").read_text()
+    assert (
+        written.read_text().replace(str(tmp), "<TMP>")
+        == (GOLDEN / f"brief-9-{axis}.md").read_text()
+    )
 
 
-def test_the_report_over_every_row_family_is_byte_identical_to_the_ledger_before_the_refactor(box):
+def test_the_report_over_every_row_family_is_byte_identical_to_the_ledger_before_the_refactor(
+    box,
+):
     tmp, _wt, env = box
     ledger = LEDGER_GOLDEN / "families.jsonl"
-    for args, golden in ((["--format", "md"], "families.md"), (["--format", "json"], "families.json"),
-                         (["--prices", LEDGER_GOLDEN / "prices.json", "--split", "none"], "families-priced.md")):
-        out = run(tmp, env, MACR / "review_ledger.py", "report", "--ledger", ledger, *args)
+    for args, golden in (
+        (["--format", "md"], "families.md"),
+        (["--format", "json"], "families.json"),
+        (
+            ["--prices", LEDGER_GOLDEN / "prices.json", "--split", "none"],
+            "families-priced.md",
+        ),
+    ):
+        out = run(
+            tmp, env, MACR / "review_ledger.py", "report", "--ledger", ledger, *args
+        )
         assert out + "\n" == (LEDGER_GOLDEN / golden).read_text(), golden

@@ -2,6 +2,7 @@
 (denial kinds, the tool_use join, dedup across files, bad lines), edit-window
 assignment, rates, and the soft_deny names read from settings. Plain test_*
 functions under pytest, with `tmp_path` for the transcript trees."""
+
 import json
 import subprocess
 import sys
@@ -31,89 +32,144 @@ def ts(day, hour=12):
 
 
 def use(tid, when, name="Bash", **inp):
-    return {"type": "assistant", "timestamp": when,
-            "message": {"content": [
-                {"type": "tool_use", "id": tid, "name": name, "input": inp}]}}
+    return {
+        "type": "assistant",
+        "timestamp": when,
+        "message": {
+            "content": [{"type": "tool_use", "id": tid, "name": name, "input": inp}]
+        },
+    }
 
 
 def result(tid, when, text, error=True, as_list=False):
     body = [{"type": "text", "text": text}] if as_list else text
-    return {"type": "user", "timestamp": when,
-            "message": {"content": [{"type": "tool_result", "tool_use_id": tid,
-                                     "is_error": error, "content": body}]}}
+    return {
+        "type": "user",
+        "timestamp": when,
+        "message": {
+            "content": [
+                {
+                    "type": "tool_result",
+                    "tool_use_id": tid,
+                    "is_error": error,
+                    "content": body,
+                }
+            ]
+        },
+    }
 
 
 def write(path, *lines):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(l if isinstance(l, str) else json.dumps(l)
-                              for l in lines) + "\n")
+    path.write_text(
+        "\n".join(l if isinstance(l, str) else json.dumps(l) for l in lines) + "\n"
+    )
 
 
 def test_classifier_denial_carries_reason_and_joined_tool_input(tmp_path):
-    write(tmp_path / "p" / "a.jsonl",
-          use("t1", ts(3), command="git status --porcelain | wc -l"),
-          result("t1", ts(3), CLASSIFIER.format(reason="Irreversible Local Destruction")))
+    write(
+        tmp_path / "p" / "a.jsonl",
+        use("t1", ts(3), command="git status --porcelain | wc -l"),
+        result("t1", ts(3), CLASSIFIER.format(reason="Irreversible Local Destruction")),
+    )
     r = c.read_transcripts(tmp_path)
     [d] = r.denials
-    assert (d.kind, d.reason, d.tool) == ("classifier", "Irreversible Local Destruction", "Bash")
+    assert (d.kind, d.reason, d.tool) == (
+        "classifier",
+        "Irreversible Local Destruction",
+        "Bash",
+    )
     assert d.detail == "git status --porcelain | wc -l"
     assert len(r.calls) == 1
 
 
 def test_list_shaped_result_content_is_read(tmp_path):
-    write(tmp_path / "p" / "a.jsonl",
-          use("t1", ts(3), command="x"),
-          result("t1", ts(3), CLASSIFIER.format(reason="Production Deploy"), as_list=True))
-    assert [d.reason for d in c.read_transcripts(tmp_path).denials] == ["Production Deploy"]
+    write(
+        tmp_path / "p" / "a.jsonl",
+        use("t1", ts(3), command="x"),
+        result(
+            "t1", ts(3), CLASSIFIER.format(reason="Production Deploy"), as_list=True
+        ),
+    )
+    assert [d.reason for d in c.read_transcripts(tmp_path).denials] == [
+        "Production Deploy"
+    ]
 
 
 def test_hook_block_records_the_hook_script_name(tmp_path):
-    write(tmp_path / "p" / "a.jsonl", use("t1", ts(3), command="git reset --hard"),
-          result("t1", ts(3), HOOK))
+    write(
+        tmp_path / "p" / "a.jsonl",
+        use("t1", ts(3), command="git reset --hard"),
+        result("t1", ts(3), HOOK),
+    )
     [d] = c.read_transcripts(tmp_path).denials
     assert (d.kind, d.reason) == ("hook", "block-dangerous-git.sh")
 
 
 def test_a_classifier_outage_is_not_a_denial(tmp_path):
-    text = ("The server-side auto mode classifier gave no verdict (timed out), "
-            "so auto mode cannot determine the safety of Bash.")
-    write(tmp_path / "p" / "a.jsonl", use("t1", ts(3), command="x"), result("t1", ts(3), text))
+    text = (
+        "The server-side auto mode classifier gave no verdict (timed out), "
+        "so auto mode cannot determine the safety of Bash."
+    )
+    write(
+        tmp_path / "p" / "a.jsonl",
+        use("t1", ts(3), command="x"),
+        result("t1", ts(3), text),
+    )
     [d] = c.read_transcripts(tmp_path).denials
     assert (d.kind, d.reason) == ("unavailable", "timed out")
-    [w] = [w for w in c.tally(c.read_transcripts(tmp_path), TEST_EDITS) if w.label == "baseline"]
+    [w] = [
+        w
+        for w in c.tally(c.read_transcripts(tmp_path), TEST_EDITS)
+        if w.label == "baseline"
+    ]
     assert (w.classifier, w.unavailable) == (0, 1)
 
 
 def test_user_reject_is_its_own_kind(tmp_path):
-    write(tmp_path / "p" / "a.jsonl", use("t1", ts(3), command="x"),
-          result("t1", ts(3), REJECT))
+    write(
+        tmp_path / "p" / "a.jsonl",
+        use("t1", ts(3), command="x"),
+        result("t1", ts(3), REJECT),
+    )
     assert [d.kind for d in c.read_transcripts(tmp_path).denials] == ["reject"]
 
 
 def test_classifier_denial_without_a_bracketed_reason_is_unlabelled(tmp_path):
     text = "denied by the Claude Code auto mode classifier. Reason: free text here."
-    write(tmp_path / "p" / "a.jsonl", use("t1", ts(3), command="x"), result("t1", ts(3), text))
+    write(
+        tmp_path / "p" / "a.jsonl",
+        use("t1", ts(3), command="x"),
+        result("t1", ts(3), text),
+    )
     [d] = c.read_transcripts(tmp_path).denials
     assert d.reason == c.UNLABELLED
 
 
 def test_ordinary_tool_errors_are_not_denials(tmp_path):
-    write(tmp_path / "p" / "a.jsonl", use("t1", ts(3), command="false"),
-          result("t1", ts(3), "exit code 1"))
+    write(
+        tmp_path / "p" / "a.jsonl",
+        use("t1", ts(3), command="false"),
+        result("t1", ts(3), "exit code 1"),
+    )
     r = c.read_transcripts(tmp_path)
     assert r.denials == [] and len(r.calls) == 1
 
 
 def test_a_denial_whose_tool_use_is_missing_is_still_counted(tmp_path):
-    write(tmp_path / "p" / "a.jsonl",
-          result("gone", ts(3), CLASSIFIER.format(reason="Self-Modification")))
+    write(
+        tmp_path / "p" / "a.jsonl",
+        result("gone", ts(3), CLASSIFIER.format(reason="Self-Modification")),
+    )
     [d] = c.read_transcripts(tmp_path).denials
     assert (d.tool, d.detail) == ("?", "")
 
 
 def test_the_same_tool_use_in_two_files_counts_once(tmp_path):
-    lines = [use("t1", ts(3), command="x"),
-             result("t1", ts(3), CLASSIFIER.format(reason="Self-Modification"))]
+    lines = [
+        use("t1", ts(3), command="x"),
+        result("t1", ts(3), CLASSIFIER.format(reason="Self-Modification")),
+    ]
     write(tmp_path / "p" / "a.jsonl", *lines)
     write(tmp_path / "p" / "b.jsonl", *lines)
     r = c.read_transcripts(tmp_path)
@@ -122,7 +178,10 @@ def test_the_same_tool_use_in_two_files_counts_once(tmp_path):
 
 
 def test_subagent_transcripts_are_read(tmp_path):
-    write(tmp_path / "p" / "s" / "subagents" / "agent-x.jsonl", use("t1", ts(3), command="x"))
+    write(
+        tmp_path / "p" / "s" / "subagents" / "agent-x.jsonl",
+        use("t1", ts(3), command="x"),
+    )
     assert len(c.read_transcripts(tmp_path).calls) == 1
 
 
@@ -141,7 +200,11 @@ def test_a_line_with_no_timestamp_is_counted_as_undated(tmp_path):
 
 
 def test_coverage_reports_first_and_last_event(tmp_path):
-    write(tmp_path / "p" / "a.jsonl", use("t1", ts(3), command="x"), use("t2", ts(9), command="y"))
+    write(
+        tmp_path / "p" / "a.jsonl",
+        use("t1", ts(3), command="x"),
+        use("t2", ts(9), command="y"),
+    )
     r = c.read_transcripts(tmp_path)
     assert (r.first.day, r.last.day) == (3, 9)
 
@@ -160,12 +223,15 @@ def test_an_event_at_the_edit_instant_belongs_to_the_window_after_it():
 
 
 def test_tally_buckets_calls_and_denials_per_window_and_rate(tmp_path):
-    write(tmp_path / "p" / "a.jsonl",
-          use("a", ts(4), command="1"), use("b", ts(4), command="2"),
-          result("b", ts(4), CLASSIFIER.format(reason="Self-Modification")),
-          use("c", ts(6), command="3"),
-          result("c", ts(6), CLASSIFIER.format(reason="Self-Modification")),
-          use("d", ts(9), command="4"))
+    write(
+        tmp_path / "p" / "a.jsonl",
+        use("a", ts(4), command="1"),
+        use("b", ts(4), command="2"),
+        result("b", ts(4), CLASSIFIER.format(reason="Self-Modification")),
+        use("c", ts(6), command="3"),
+        result("c", ts(6), CLASSIFIER.format(reason="Self-Modification")),
+        use("d", ts(9), command="4"),
+    )
     t = c.tally(c.read_transcripts(tmp_path), TEST_EDITS)
     rows = {w.label: w for w in t}
     assert (rows["baseline"].calls, rows["baseline"].classifier) == (2, 1)
@@ -183,11 +249,19 @@ def test_a_window_with_no_calls_has_no_rate_not_a_zero(tmp_path):
 
 def test_soft_deny_names_are_the_text_before_the_named_marker(tmp_path):
     settings = tmp_path / "settings.json"
-    settings.write_text(json.dumps({"autoMode": {"soft_deny": [
-        "Git Destructive [named+specifics — **must name:** the target]: A force-push",
-        "Production Deploy [named+specifics — **must name:** x]: Deploying",
-        "$defaults",
-    ]}}))
+    settings.write_text(
+        json.dumps(
+            {
+                "autoMode": {
+                    "soft_deny": [
+                        "Git Destructive [named+specifics — **must name:** the target]: A force-push",
+                        "Production Deploy [named+specifics — **must name:** x]: Deploying",
+                        "$defaults",
+                    ]
+                }
+            }
+        )
+    )
     assert c.soft_deny_names(settings) == {"Git Destructive", "Production Deploy"}
 
 
@@ -203,10 +277,13 @@ def test_soft_deny_names_refuses_a_settings_file_with_no_soft_deny(tmp_path):
 
 
 def test_report_names_reasons_not_in_soft_deny_as_builtin(tmp_path):
-    write(tmp_path / "p" / "a.jsonl", use("a", ts(9), command="x"),
-          result("a", ts(9), CLASSIFIER.format(reason="Self-Modification")),
-          use("b", ts(9), command="y"),
-          result("b", ts(9), CLASSIFIER.format(reason="Production Deploy")))
+    write(
+        tmp_path / "p" / "a.jsonl",
+        use("a", ts(9), command="x"),
+        result("a", ts(9), CLASSIFIER.format(reason="Self-Modification")),
+        use("b", ts(9), command="y"),
+        result("b", ts(9), CLASSIFIER.format(reason="Production Deploy")),
+    )
     r = c.read_transcripts(tmp_path)
     out = c.render(r, c.tally(r, TEST_EDITS), {"Production Deploy"}, tz=UTC)
     assert "| Production Deploy | soft_deny |" in out
@@ -214,26 +291,43 @@ def test_report_names_reasons_not_in_soft_deny_as_builtin(tmp_path):
 
 
 def test_daily_table_counts_calls_and_denials_per_local_day(tmp_path):
-    write(tmp_path / "p" / "a.jsonl",
-          use("a", ts(4), command="1"), use("b", ts(4), command="2"),
-          result("b", ts(4), CLASSIFIER.format(reason="Self-Modification")),
-          use("c", ts(6), command="3"))
+    write(
+        tmp_path / "p" / "a.jsonl",
+        use("a", ts(4), command="1"),
+        use("b", ts(4), command="2"),
+        result("b", ts(4), CLASSIFIER.format(reason="Self-Modification")),
+        use("c", ts(6), command="3"),
+    )
     r = c.read_transcripts(tmp_path)
     days = c.daily(r, tz=UTC)
-    assert days["2026-10-04"] == {"calls": 2, "classifier": 1, "hook": 0, "reject": 0, "unavailable": 0}
+    assert days["2026-10-04"] == {
+        "calls": 2,
+        "classifier": 1,
+        "hook": 0,
+        "reject": 0,
+        "unavailable": 0,
+    }
     assert days["2026-10-06"]["calls"] == 1
 
 
 def test_unlabelled_reason_is_not_called_builtin(tmp_path):
     text = "denied by the Claude Code auto mode classifier. Reason: free text."
-    write(tmp_path / "p" / "a.jsonl", use("a", ts(9), command="x"), result("a", ts(9), text))
+    write(
+        tmp_path / "p" / "a.jsonl",
+        use("a", ts(9), command="x"),
+        result("a", ts(9), text),
+    )
     r = c.read_transcripts(tmp_path)
     out = c.render(r, c.tally(r, TEST_EDITS), set(), tz=UTC)
     assert f"| {c.UNLABELLED} | — |" in out
 
 
 def test_report_lists_days_inside_coverage_with_no_events(tmp_path):
-    write(tmp_path / "p" / "a.jsonl", use("a", ts(3), command="1"), use("b", ts(6), command="2"))
+    write(
+        tmp_path / "p" / "a.jsonl",
+        use("a", ts(3), command="1"),
+        use("b", ts(6), command="2"),
+    )
     r = c.read_transcripts(tmp_path)
     assert c.missing_days(r, tz=UTC) == ["2026-10-04", "2026-10-05"]
     out = c.render(r, c.tally(r, TEST_EDITS), set(), tz=UTC)
@@ -245,23 +339,40 @@ def test_blocks_with_no_id_are_each_counted_not_merged(tmp_path):
         line = use("x", when, command="x")
         del line["message"]["content"][0]["id"]
         return line
+
     write(tmp_path / "p" / "a.jsonl", bare(ts(3)), bare(ts(4)))
     r = c.read_transcripts(tmp_path)
     assert len(r.calls) == 2 and r.duplicates == 0
 
 
 def test_a_tmp_probe_hook_is_reported_apart_not_counted_as_a_block(tmp_path):
-    text = ("PreToolUse:Bash hook error: [bash /tmp/claude-1000/probe/deny.sh]: "
-            "probe: denied by a parallel hook")
-    write(tmp_path / "p" / "a.jsonl", use("t1", ts(3), command="x"), result("t1", ts(3), text))
+    text = (
+        "PreToolUse:Bash hook error: [bash /tmp/claude-1000/probe/deny.sh]: "
+        "probe: denied by a parallel hook"
+    )
+    write(
+        tmp_path / "p" / "a.jsonl",
+        use("t1", ts(3), command="x"),
+        result("t1", ts(3), text),
+    )
     r = c.read_transcripts(tmp_path)
     assert r.denials == [] and r.probe_hooks == 1
 
 
 def test_soft_deny_rule_without_the_named_marker_is_refused(tmp_path):
     settings = tmp_path / "settings.json"
-    settings.write_text(json.dumps({"autoMode": {"soft_deny": [
-        "$defaults", "Production Deploy: Deploying to production"]}}))
+    settings.write_text(
+        json.dumps(
+            {
+                "autoMode": {
+                    "soft_deny": [
+                        "$defaults",
+                        "Production Deploy: Deploying to production",
+                    ]
+                }
+            }
+        )
+    )
     try:
         c.soft_deny_names(settings)
     except ValueError as e:
@@ -270,22 +381,38 @@ def test_soft_deny_rule_without_the_named_marker_is_refused(tmp_path):
         raise AssertionError("a rule with no marker must not read as built-in")
 
 
-SETTINGS = {"autoMode": {"soft_deny": [
-    "Production Deploy [named+specifics — **must name:** x]: Deploying"]}}
+SETTINGS = {
+    "autoMode": {
+        "soft_deny": [
+            "Production Deploy [named+specifics — **must name:** x]: Deploying"
+        ]
+    }
+}
 
 
 def run_main(tmp_path, *args, settings=SETTINGS):
     path = tmp_path / "settings.json"
     path.write_text(json.dumps(settings))
     return subprocess.run(
-        [sys.executable, str(__import__("pathlib").Path(c.__file__)), "--settings", str(path), *args],
-        capture_output=True, text=True)
+        [
+            sys.executable,
+            str(__import__("pathlib").Path(c.__file__)),
+            "--settings",
+            str(path),
+            *args,
+        ],
+        capture_output=True,
+        text=True,
+    )
 
 
 def test_main_marks_soft_deny_reasons_from_the_settings_file(tmp_path):
     root = tmp_path / "t"
-    write(root / "p" / "a.jsonl", use("a", ts(9), command="x"),
-          result("a", ts(9), CLASSIFIER.format(reason="Production Deploy")))
+    write(
+        root / "p" / "a.jsonl",
+        use("a", ts(9), command="x"),
+        result("a", ts(9), CLASSIFIER.format(reason="Production Deploy")),
+    )
     r = run_main(tmp_path, "--root", str(root))
     assert r.returncode == 0, r.stderr
     assert "| Production Deploy | soft_deny |" in r.stdout

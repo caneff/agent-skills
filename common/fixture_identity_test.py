@@ -14,7 +14,9 @@ def _init(path):
 
 
 def _config(repo, key):
-    return subprocess.run(["git", "-C", repo, "config", "--local", key], capture_output=True, text=True).stdout.strip()
+    return subprocess.run(
+        ["git", "-C", repo, "config", "--local", key], capture_output=True, text=True
+    ).stdout.strip()
 
 
 def test_configure_writes_the_fixture_identity_inside_the_root(tmp_path):
@@ -54,13 +56,37 @@ def test_env_carries_one_identity_for_author_and_committer():
 
 def test_env_takes_a_named_identity():
     env = fixture_identity.env("Ada", "ada@example.invalid")
-    assert env["GIT_COMMITTER_NAME"] == "Ada" and env["GIT_AUTHOR_EMAIL"] == "ada@example.invalid"
+    assert (
+        env["GIT_COMMITTER_NAME"] == "Ada"
+        and env["GIT_AUTHOR_EMAIL"] == "ada@example.invalid"
+    )
 
 
 def test_c_args_commit_under_the_fixture_identity(tmp_path):
     repo = _init(tmp_path / "repo")
-    subprocess.run(["git", "-C", repo, *fixture_identity.c_args(), "commit", "-q", "--allow-empty", "-m", "x"],
-                   check=True, capture_output=True, env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull,
-                                                         "GIT_CONFIG_SYSTEM": os.devnull})
-    out = subprocess.run(["git", "-C", repo, "log", "-1", "--format=%an <%ae>"], capture_output=True, text=True).stdout
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            repo,
+            *fixture_identity.c_args(),
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "x",
+        ],
+        check=True,
+        capture_output=True,
+        env={
+            **os.environ,
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_SYSTEM": os.devnull,
+        },
+    )
+    out = subprocess.run(
+        ["git", "-C", repo, "log", "-1", "--format=%an <%ae>"],
+        capture_output=True,
+        text=True,
+    ).stdout
     assert out.strip() == "t <t@example.invalid>"

@@ -13,7 +13,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(os.environ.get("PATH_REFERENCES_ROOT", Path(__file__).resolve().parent.parent)).resolve()
+ROOT = Path(
+    os.environ.get("PATH_REFERENCES_ROOT", Path(__file__).resolve().parent.parent)
+).resolve()
 
 # Reuse the section-reference check's fence and code-span readers: one reading
 # of what is prose and what is code, not two.
@@ -83,7 +85,9 @@ def resolves(source: str, path: str, files: set[str]) -> bool | None:
 
 
 def link_target(raw: str) -> str | None:
-    if re.match(r"^([A-Za-z][A-Za-z0-9+.-]*:|#|/|~)", raw) or OUT_OF_SCOPE_CHARS.search(raw):
+    if re.match(r"^([A-Za-z][A-Za-z0-9+.-]*:|#|/|~)", raw) or OUT_OF_SCOPE_CHARS.search(
+        raw
+    ):
         return None
     return raw.split("#", 1)[0] or None
 
@@ -115,7 +119,9 @@ def check_file(source: str, files: set[str]) -> list[str]:
 
 def main() -> int:
     files = tracked()
-    problems = [p for source in tracked_markdown(files) for p in check_file(source, files)]
+    problems = [
+        p for source in tracked_markdown(files) for p in check_file(source, files)
+    ]
     for problem in problems:
         print(problem, file=sys.stderr)
     return 1 if problems else 0

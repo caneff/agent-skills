@@ -57,6 +57,7 @@ file is gone. A suite is a whole line: the runner labels a suite with its
 command (`node examples/z.test.mjs`), so the listing is read one suite per
 line.
 """
+
 import argparse
 import collections
 import json
@@ -139,11 +140,17 @@ def agents_text(root, rev=None):
             with open(os.path.join(root, "AGENTS.md")) as f:
                 return f.read(), None
         except OSError as exc:
-            return None, f"no AGENTS.md could be read at {root} ({' '.join(str(exc).split())[:100]})"
+            return (
+                None,
+                f"no AGENTS.md could be read at {root} ({' '.join(str(exc).split())[:100]})",
+            )
     try:
         return shellcmd.git(["-C", root, "show", f"{rev}:./AGENTS.md"]).stdout, None
     except shellcmd.CmdError as exc:
-        return None, f"no AGENTS.md could be read at {rev} ({' '.join(str(exc).split())[:150]})"
+        return (
+            None,
+            f"no AGENTS.md could be read at {rev} ({' '.join(str(exc).split())[:150]})",
+        )
 
 
 def per_change(root, rev=None, base=None):
@@ -158,8 +165,15 @@ def per_change(root, rev=None, base=None):
     for key, name in (("narrowed", "Narrowed"), ("seam", "Seam")):
         if key in found:
             command = command_of(found[key])
-            return (against(command, base), None) if command else (None, f"the `{name}` line names no command")
-    return None, "AGENTS.md § End-to-end seam declares neither a `Narrowed` nor a `Seam` line"
+            return (
+                (against(command, base), None)
+                if command
+                else (None, f"the `{name}` line names no command")
+            )
+    return (
+        None,
+        "AGENTS.md § End-to-end seam declares neither a `Narrowed` nor a `Seam` line",
+    )
 
 
 def read_narrowed(root, rev=None, base=None):
@@ -193,7 +207,9 @@ def deploy_in(text):
     # the leading run of backticked spans only: later prose may quote other words
     lead = re.match(r"(?:\s*,?\s*`[^`]+`)+", found.get("owed marker", ""))
     declared = re.findall(r"`([^`]+)`", lead.group(0)) if lead else []
-    return Deploy(command, (*(m.strip() for m in declared if m.strip()), DEFAULT_OWED)), None
+    return Deploy(
+        command, (*(m.strip() for m in declared if m.strip()), DEFAULT_OWED)
+    ), None
 
 
 def deploy_of(root, rev=None):
@@ -213,16 +229,28 @@ def record_listing(root, state_path, rev=None, base=None):
     narrowed = read_narrowed(root, rev, base)
     if narrowed is None:
         return False
-    state = {"command": narrowed.command, "status": None, "listing": [], "error": narrowed.error}
+    state = {
+        "command": narrowed.command,
+        "status": None,
+        "listing": [],
+        "error": narrowed.error,
+    }
     if narrowed.command:
         state["command"] += " --list"
         try:
-            out = subprocess.run(["sh", "-c", state["command"]], cwd=root, capture_output=True, text=True,
-                                 timeout=LISTING_SECONDS)
+            out = subprocess.run(
+                ["sh", "-c", state["command"]],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                timeout=LISTING_SECONDS,
+            )
             state["status"] = out.returncode
             state["listing"] = [x.strip() for x in out.stdout.splitlines() if x.strip()]
         except (OSError, subprocess.TimeoutExpired) as exc:
-            state["error"] = f"the listing command could not run ({' '.join(str(exc).split())[:150]})"
+            state["error"] = (
+                f"the listing command could not run ({' '.join(str(exc).split())[:150]})"
+            )
     with open(state_path, "w") as f:
         json.dump(state, f)
     return True
@@ -248,7 +276,9 @@ def seam_section(text):
 # A scope or extra-run sentence says that something runs: "a puzzle update
 # runs only ...", "a lib edit reruns ...". That wording is the grammar (#1975):
 # a command named in backticks with no such word is prose to the comparison.
-_RUN_WORD = re.compile(r"\b(?:re)?(?:run|runs|running)\b|\bexecut(?:e|es|ing)\b", re.IGNORECASE)
+_RUN_WORD = re.compile(
+    r"\b(?:re)?(?:run|runs|running)\b|\bexecut(?:e|es|ing)\b", re.IGNORECASE
+)
 _ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
 
 
@@ -327,7 +357,10 @@ def failing_suites(log_path):
         with open(log_path, errors="replace") as f:
             found = [m.group(1) for m in (_FAIL.match(x) for x in f) if m]
     except OSError as exc:
-        return [], f"the seam's log could not be read ({' '.join(str(exc).split())[:100]})"
+        return (
+            [],
+            f"the seam's log could not be read ({' '.join(str(exc).split())[:100]})",
+        )
     if not found:
         return [], "the seam's log has no `FAIL <suite>` line"
     return list(dict.fromkeys(found)), None
@@ -335,6 +368,7 @@ def failing_suites(log_path):
 
 def record(state_path):
     """The comment for one merge: the listing the narrowed run selected."""
+
     def unchecked(why):
         return f"selector: not checked: {why}"
 
@@ -344,7 +378,9 @@ def record(state_path):
     except FileNotFoundError:
         return unchecked("no listing record (the narrowed listing step did not run)")
     except (OSError, ValueError) as exc:
-        return unchecked(f"the listing record could not be read ({' '.join(str(exc).split())[:100]})")
+        return unchecked(
+            f"the listing record could not be read ({' '.join(str(exc).split())[:100]})"
+        )
     try:
         listing = list(state["listing"])
     except (KeyError, TypeError):
@@ -356,7 +392,11 @@ def record(state_path):
     if not listing:
         return unchecked(f"`{state.get('command')}` printed nothing")
     noun = "suite" if len(listing) == 1 else "suites"
-    return f"selector: listed {len(listing)} {noun} from `{state['command']}`\n\n```\n" + "\n".join(listing) + "\n```"
+    return (
+        f"selector: listed {len(listing)} {noun} from `{state['command']}`\n\n```\n"
+        + "\n".join(listing)
+        + "\n```"
+    )
 
 
 def post(pr, repo, body, tracker=None):
@@ -381,9 +421,15 @@ def main(argv=None):
     sec.add_argument("--base-rev", required=True)
     sec.add_argument("--head-rev", required=True)
     for p in (cmd, lst, cmt):
-        p.add_argument("--base", help="the ref the narrowed command diffs against, in place of the declared one")
+        p.add_argument(
+            "--base",
+            help="the ref the narrowed command diffs against, in place of the declared one",
+        )
         p.add_argument("--root", required=True)
-        p.add_argument("--rev", help="read AGENTS.md as committed at this rev, not the working tree")
+        p.add_argument(
+            "--rev",
+            help="read AGENTS.md as committed at this rev, not the working tree",
+        )
     for p in (lst, cmt):
         p.add_argument("--state", required=True)
     cmt.add_argument("--pr")
@@ -403,8 +449,11 @@ def main(argv=None):
             return 1
         print(command)
         if unnarrowable(command, args.base):
-            print(f"selector_check.py command: --base {args.base} had no effect: no `--changed <ref>` in "
-                  f"`{command}`, so this run does not diff against it", file=sys.stderr)
+            print(
+                f"selector_check.py command: --base {args.base} had no effect: no `--changed <ref>` in "
+                f"`{command}`, so this run does not diff against it",
+                file=sys.stderr,
+            )
         return 0
     if args.cmd == "list":
         return 0 if record_listing(args.root, args.state, args.rev, args.base) else 3

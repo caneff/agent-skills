@@ -2,6 +2,7 @@
 `review_ledger.py append --skip-reason` writes it, the fabricated-repo helpers, and `AuditEnv`, the whole
 `codex-audit.py` test environment, so the skip-row shape lives in one test
 place. Not a suite: `tests/all.sh` discovers only `*_test.py`."""
+
 import json
 import os
 import subprocess
@@ -9,22 +10,34 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common")
+)
 import fixture_identity
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "codex-audit.py"
 
-GIT_ENV = {**fixture_identity.env(),
-           "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+GIT_ENV = {
+    **fixture_identity.env(),
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_SYSTEM": os.devnull,
+}
 
 
 def skip_row(ticket, reason, repo="skills", phase="gate"):
     """A ledger row as `review_ledger.py append --skip-reason` writes it (the fields the scripts read)."""
-    return {"row_id": f"{repo}/{ticket}/codex-{phase}/1/codex-skipped-{ticket}-{phase}", "origin": "append",
-            "repo": repo, "ticket": ticket, "tickets": [ticket], "type": f"codex-{phase}", "findings": [],
-            "skip_reason": reason,
-            "status": {"fields": {"findings": {"status": "skipped", "reason": reason}}}}
+    return {
+        "row_id": f"{repo}/{ticket}/codex-{phase}/1/codex-skipped-{ticket}-{phase}",
+        "origin": "append",
+        "repo": repo,
+        "ticket": ticket,
+        "tickets": [ticket],
+        "type": f"codex-{phase}",
+        "findings": [],
+        "skip_reason": reason,
+        "status": {"fields": {"findings": {"status": "skipped", "reason": reason}}},
+    }
 
 
 class GitRepoCase:
@@ -32,9 +45,18 @@ class GitRepoCase:
     identity), `self.repo` (a checkout) and `self.ledger` (its ledger file)."""
 
     def git(self, *args, date=None):
-        env = {**self.env, **({"GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date} if date else {})}
-        return subprocess.run(["git", *args], cwd=self.repo, env=env, check=True,
-                              capture_output=True, text=True).stdout.strip()
+        env = {
+            **self.env,
+            **({"GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date} if date else {}),
+        }
+        return subprocess.run(
+            ["git", *args],
+            cwd=self.repo,
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
 
     def write_ledger(self, rows):
         self.ledger.write_text("".join(json.dumps(r) + "\n" for r in rows))
@@ -73,11 +95,18 @@ TRIAL_HEAD = """# Codex adversarial-review trial (#812)
 | #814 | #816 | 1 | 2 | 1 | a row |
 """
 
+
 def usage_cache(pct):
     now = time.time()
-    return {"fetchedAt": now,
-            "primary": {"usedPercent": pct, "windowDurationMins": 10080, "resetsAt": now + 3 * 86400},
-            "secondary": None}
+    return {
+        "fetchedAt": now,
+        "primary": {
+            "usedPercent": pct,
+            "windowDurationMins": 10080,
+            "resetsAt": now + 3 * 86400,
+        },
+        "secondary": None,
+    }
 
 
 class AuditEnv(GitRepoCase):
@@ -94,14 +123,22 @@ class AuditEnv(GitRepoCase):
         self.tmp = tmp
         self.bin = self.tmp / "bin"
         self.bin.mkdir()
-        for name, text in (("gh", FAKE_GH.format(py=sys.executable)), ("codex", FAKE_CODEX)):
+        for name, text in (
+            ("gh", FAKE_GH.format(py=sys.executable)),
+            ("codex", FAKE_CODEX),
+        ):
             (self.bin / name).write_text(text)
             (self.bin / name).chmod(0o755)
         self.codex_home = self.tmp / "codex-home"
         self.codex_home.mkdir()
         self.issues = {}
-        self.env = {**os.environ, **GIT_ENV, "HOME": str(self.tmp), "CODEX_HOME": str(self.codex_home),
-                    "PATH": f"{self.bin}:{os.environ['PATH']}"}
+        self.env = {
+            **os.environ,
+            **GIT_ENV,
+            "HOME": str(self.tmp),
+            "CODEX_HOME": str(self.codex_home),
+            "PATH": f"{self.bin}:{os.environ['PATH']}",
+        }
         self.repo = self.tmp / "skills"
         self.repo.mkdir()
         self.git("init", "-q", "-b", "main")
@@ -116,8 +153,13 @@ class AuditEnv(GitRepoCase):
 
     def merge(self, pr, ticket, path, date):
         """A squash merge as GitHub writes it, touching `path`; its ticket is readable through `gh`."""
-        self.issues[str(ticket)] = {"body": f"Ticket {ticket} asks for {path}.", "comments": []}
-        return self.commit(f"Work for {ticket} (#{pr})\n\nCloses #{ticket}\n", date, path)
+        self.issues[str(ticket)] = {
+            "body": f"Ticket {ticket} asks for {path}.",
+            "comments": [],
+        }
+        return self.commit(
+            f"Work for {ticket} (#{pr})\n\nCloses #{ticket}\n", date, path
+        )
 
     def set_mark(self, line):
         self.trial.write_text(TRIAL_HEAD.format(marks=line))
@@ -131,18 +173,45 @@ class AuditEnv(GitRepoCase):
         (d / "codex-reviews-off").write_text("")
 
     def rows(self, kind="codex-audit"):
-        return [r for r in map(json.loads, self.ledger.read_text().splitlines()) if r.get("type") == kind]
+        return [
+            r
+            for r in map(json.loads, self.ledger.read_text().splitlines())
+            if r.get("type") == kind
+        ]
 
     def run_audit(self, *extra):
         env = {**self.env, "FAKE_ISSUES": json.dumps(self.issues)}
-        return subprocess.run([sys.executable, SCRIPT, "run", "--base", "main", "--ledger", self.ledger,
-                               "--cache", self.cache, "--trial", self.trial, "--dry-run", *extra],
-                              cwd=self.repo, env=env, capture_output=True, text=True)
+        return subprocess.run(
+            [
+                sys.executable,
+                SCRIPT,
+                "run",
+                "--base",
+                "main",
+                "--ledger",
+                self.ledger,
+                "--cache",
+                self.cache,
+                "--trial",
+                self.trial,
+                "--dry-run",
+                *extra,
+            ],
+            cwd=self.repo,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
 
     def record(self):
         [path] = self.cache.glob("codex-audit-*.json")
         return json.loads(path.read_text())
 
     def mark(self, *extra):
-        return subprocess.run([sys.executable, SCRIPT, "mark", "--trial", self.trial, *extra],
-                              cwd=self.repo, env=self.env, capture_output=True, text=True)
+        return subprocess.run(
+            [sys.executable, SCRIPT, "mark", "--trial", self.trial, *extra],
+            cwd=self.repo,
+            env=self.env,
+            capture_output=True,
+            text=True,
+        )

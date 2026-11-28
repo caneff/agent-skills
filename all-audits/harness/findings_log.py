@@ -5,6 +5,7 @@ every line that is not one (not JSON, or JSON that is not an object) as
 `(line number, text)`, so a caller reports a corrupt line and never drops it.
 `tally` is the mutation counts a mutation-audit module's log carries.
 """
+
 import collections
 import json
 

@@ -12,6 +12,7 @@ Callers own escaping: `kicker`, `h1`, `lede` and `body` are inserted as HTML
 so a caller can put markup in a heading. Escape untrusted text with
 `html.escape` before passing it.
 """
+
 import html
 import json
 import os
@@ -21,7 +22,9 @@ import subprocess
 import sys
 
 VISUAL_TEACH_ASSETS = os.path.normpath(
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "visual-teach", "assets")
+    os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "..", "..", "visual-teach", "assets"
+    )
 )
 
 
@@ -34,7 +37,7 @@ def page(title, kicker, h1, lede, body, *, prefix="", extra_css=""):
     An empty `kicker`, `h1` or `lede` renders no element at all.
     """
     head = [
-        "<!doctype html>\n<html lang=\"en\">\n<head>\n",
+        '<!doctype html>\n<html lang="en">\n<head>\n',
         '<meta charset="utf-8">\n',
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n',
         f"<title>{html.escape(title)}</title>\n",
@@ -60,7 +63,9 @@ def copy_assets(dest, components=("callout",)):
     with no reports still gets its own assets this way, rather than hoisting
     a sibling report's copy."""
     assets = os.path.join(dest, "assets")
-    _replace_tree(os.path.join(VISUAL_TEACH_ASSETS, "base"), os.path.join(assets, "base"))
+    _replace_tree(
+        os.path.join(VISUAL_TEACH_ASSETS, "base"), os.path.join(assets, "base")
+    )
     for name in components:
         _replace_tree(
             os.path.join(VISUAL_TEACH_ASSETS, "components", name),
@@ -109,20 +114,29 @@ def check_mermaid(report_path, *, timeout=20):
     if any(c in path for c in "#?%"):
         raise RuntimeError(f"cannot render a path holding '#', '?' or '%': {path}")
     try:
-        proc = subprocess.run(["shot-scraper", "javascript", path, js],
-                              capture_output=True, text=True, timeout=timeout + 60)
+        proc = subprocess.run(
+            ["shot-scraper", "javascript", path, js],
+            capture_output=True,
+            text=True,
+            timeout=timeout + 60,
+        )
     except FileNotFoundError as e:
         raise RuntimeError("shot-scraper is not installed") from e
     if proc.returncode != 0:
-        raise RuntimeError(f"shot-scraper failed ({proc.returncode}): {proc.stderr.strip()}")
+        raise RuntimeError(
+            f"shot-scraper failed ({proc.returncode}): {proc.stderr.strip()}"
+        )
     try:
         result = json.loads(proc.stdout)
     except ValueError:
         result = None
-    if (not isinstance(result, dict) or set(result) != {"total", "failed"}
-            or not isinstance(result["total"], int)
-            or not isinstance(result["failed"], list)
-            or not all(isinstance(i, int) for i in result["failed"])):
+    if (
+        not isinstance(result, dict)
+        or set(result) != {"total", "failed"}
+        or not isinstance(result["total"], int)
+        or not isinstance(result["failed"], list)
+        or not all(isinstance(i, int) for i in result["failed"])
+    ):
         raise RuntimeError(f"unreadable shot-scraper answer: {proc.stdout[:200]!r}")
     return result
 
@@ -139,7 +153,9 @@ def main(argv):
         print(f"check-mermaid could not run: {e}", file=sys.stderr)
         return 2
     for i in result["failed"]:
-        print(f"block {i + 1} of {result['total']}: Mermaid syntax error or not rendered")
+        print(
+            f"block {i + 1} of {result['total']}: Mermaid syntax error or not rendered"
+        )
     if result["failed"]:
         return 1
     if result["total"] == 0:

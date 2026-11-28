@@ -1,0 +1,9 @@
+# Commits `git blame` skips. Enable once per clone:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# GitHub reads this file by name with no setup.
+
+# Reformat of all Python with `ruff format` (#2070).
+# PLACEHOLDER: this is the sha of the reformat commit on the slice branch.
+# Squash merges leave no sha behind, so the spec-2010 controller replaces this
+# entry with the landed sha when the spec lands on main.
+44a26c15d522b1115e0847c28636cbcd72c478ed

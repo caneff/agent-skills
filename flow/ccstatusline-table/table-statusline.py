@@ -32,6 +32,7 @@ def paint(text: str, hex_: str) -> str:
     r, g, b = (int(hex_[i : i + 2], 16) for i in (0, 2, 4))
     return f"\x1b[38;2;{r};{g};{b}m{text}\x1b[0m"
 
+
 CFG = Path(__file__).resolve().parent / "helpers"
 
 
@@ -90,19 +91,26 @@ def git(cwd: str) -> tuple[str, str, str]:
     worktree; its parent is that main root. Falls back to ``--show-toplevel``
     (the blind-test toast's convention). All blank if cwd is not a git repo.
     """
+
     def g(args: list[str]) -> str:
         try:
-            return subprocess.run(
-                ["git", "-C", cwd, *args],
-                capture_output=True,
-                timeout=1.0,
-            ).stdout.decode("utf-8", "replace").strip()
+            return (
+                subprocess.run(
+                    ["git", "-C", cwd, *args],
+                    capture_output=True,
+                    timeout=1.0,
+                )
+                .stdout.decode("utf-8", "replace")
+                .strip()
+            )
         except (OSError, subprocess.SubprocessError):
             return ""
 
     if not g(["rev-parse", "--git-dir"]):
         return "", "", ""
-    branch = g(["symbolic-ref", "--short", "HEAD"]) or g(["rev-parse", "--short", "HEAD"])
+    branch = g(["symbolic-ref", "--short", "HEAD"]) or g(
+        ["rev-parse", "--short", "HEAD"]
+    )
     ins = dele = 0
     for line in g(["diff", "HEAD", "--numstat"]).splitlines():
         a, d, *_ = ([*line.split("\t"), "", ""])[:3]
@@ -175,7 +183,9 @@ def table(rows: list[list[tuple[str, str]]], frame: str) -> str:
     mid = paint("├" + "┼".join(seg) + "┤", frame)
     bot = paint("╰" + "┴".join(seg) + "╯", frame)
     body = [
-        bar + bar.join(f" {paint(pad(t, w[c]), col)} " for c, (t, col) in enumerate(r)) + bar
+        bar
+        + bar.join(f" {paint(pad(t, w[c]), col)} " for c, (t, col) in enumerate(r))
+        + bar
         for r in rows
     ]
     lines = [top]
@@ -188,13 +198,17 @@ def table(rows: list[list[tuple[str, str]]], frame: str) -> str:
 def write_usage_cache(data: object) -> None:
     """Keep the `rate_limits` block for `multi-axis-code-review/claude-usage-gate.py`."""
     try:
-        spec = importlib.util.spec_from_file_location("claude_usage", CFG / "claude-usage.py")
+        spec = importlib.util.spec_from_file_location(
+            "claude_usage", CFG / "claude-usage.py"
+        )
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         mod.write_cache(data, time.time())
     except (OSError, ImportError, SyntaxError) as e:
         # claude-usage-gate reads this cache; a failure here leaves it stale.
-        print(f"table-statusline: claude-usage cache not written: {e!r}", file=sys.stderr)
+        print(
+            f"table-statusline: claude-usage cache not written: {e!r}", file=sys.stderr
+        )
 
 
 def main() -> None:

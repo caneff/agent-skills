@@ -73,11 +73,7 @@ def format_value(value: object) -> str:
 
 
 def build_run_name(params: dict[str, str]) -> str:
-    return (
-        f"e{params['epochs']}"
-        f"-bs{params['batch_size']}"
-        f"-lr{params['learning_rate']}"
-    )
+    return f"e{params['epochs']}-bs{params['batch_size']}-lr{params['learning_rate']}"
 
 
 def sample_runs(count: int, rng: random.Random) -> list[dict[str, str]]:
@@ -131,7 +127,9 @@ def load_secrets() -> dict[str, str]:
     return secrets
 
 
-def launch_run(index: int, total: int, params: dict[str, str], secrets: dict[str, str]) -> None:
+def launch_run(
+    index: int, total: int, params: dict[str, str], secrets: dict[str, str]
+) -> None:
     print_run(index, total, params)
     job = run_uv_job(
         str(NOTEBOOK_PATH),

@@ -5,6 +5,7 @@ docstring defines the exit statuses.
 Seam: the script's command line — stdout line and exit status — against a
 cache file under a temporary `$HOME`.
 """
+
 import json
 import os
 import subprocess
@@ -19,7 +20,10 @@ HOUR = 3600
 
 
 def win(pct, resets=None):
-    return {"used_percentage": pct, "resets_at": resets if resets is not None else time.time() + 2 * HOUR}
+    return {
+        "used_percentage": pct,
+        "resets_at": resets if resets is not None else time.time() + 2 * HOUR,
+    }
 
 
 def cache(five=None, seven=None, age=0):
@@ -37,8 +41,12 @@ def run(home, content):
         path = home / ".cache/agent-skills/claude-usage.json"
         path.parent.mkdir(parents=True)
         path.write_text(content if isinstance(content, str) else json.dumps(content))
-    p = subprocess.run([sys.executable, GATE], env={"HOME": str(home), "PATH": "/nonexistent"},
-                       capture_output=True, text=True)
+    p = subprocess.run(
+        [sys.executable, GATE],
+        env={"HOME": str(home), "PATH": "/nonexistent"},
+        capture_output=True,
+        text=True,
+    )
     return p.returncode, p.stdout
 
 
@@ -56,21 +64,45 @@ def cases():
         ("under the ceiling", cache(win(40), win(50)), 0, "50%"),
         ("zero is a reading, not an absence", cache(win(0), win(0)), 0, ""),
         ("one window alone", cache(five=win(10)), 0, ""),
-        ("worst window blocks, reset named", cache(win(10), win(96, resets)), 20, when(resets)),
+        (
+            "worst window blocks, reset named",
+            cache(win(10), win(96, resets)),
+            20,
+            when(resets),
+        ),
         ("exactly at the ceiling blocks", cache(win(95)), 20, ""),
         ("missing cache", None, 30, ""),
         ("stale cache", cache(win(10), age=11 * 60), 30, ""),
         ("fresh enough", cache(win(10), age=9 * 60), 0, ""),
         ("not json", "{oops", 30, ""),
         ("no windows at all", cache(), 30, ""),
-        ("malformed window voids the reading", cache(win(10), {"used_percentage": "x", "resets_at": 1}), 30, ""),
+        (
+            "malformed window voids the reading",
+            cache(win(10), {"used_percentage": "x", "resets_at": 1}),
+            30,
+            "",
+        ),
         ("percentage out of range", cache(win(120)), 30, ""),
-        ("a window that has reset is not a reading", cache(win(99, time.time() - 5)), 30, ""),
+        (
+            "a window that has reset is not a reading",
+            cache(win(99, time.time() - 5)),
+            30,
+            "",
+        ),
         ("future-dated stamp", cache(win(10), age=-HOUR), 30, "future"),
         ("crash is exit 30, not 1", cache(win(10, 1e300)), 30, ""),
-        ("block names when it lifts: the later reset of the blocking windows",
-         cache(win(99, soon), win(96, later)), 20, when(later)),
-        ("only a blocking window's reset counts", cache(win(99, soon), win(10, later)), 20, when(soon)),
+        (
+            "block names when it lifts: the later reset of the blocking windows",
+            cache(win(99, soon), win(96, later)),
+            20,
+            when(later),
+        ),
+        (
+            "only a blocking window's reset counts",
+            cache(win(99, soon), win(10, later)),
+            20,
+            when(soon),
+        ),
         ("cause: missing", None, 30, "no cache file"),
         ("cause: stale", cache(win(10), age=11 * 60), 30, "older than"),
         ("cause: reset window", cache(win(99, time.time() - 5)), 30, "already reset"),

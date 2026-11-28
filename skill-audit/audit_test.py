@@ -1,4 +1,5 @@
 """Tests for skill-audit's frontmatter helpers."""
+
 import os
 import sys
 from datetime import UTC, datetime
@@ -12,14 +13,20 @@ SRC = "---\nname: foo\ndescription: bar\n---\nbody\n"
 
 
 def test_parse_frontmatter_keeps_later_colons():
-    fm = parse_frontmatter("---\nname: grill\ndescription: Use when they say: stop.\n---\nbody\n")
+    fm = parse_frontmatter(
+        "---\nname: grill\ndescription: Use when they say: stop.\n---\nbody\n"
+    )
     assert fm == {"name": "grill", "description": "Use when they say: stop."}
 
 
 def test_add_flag_inserts_after_the_opening_fence_once():
     out, changed = add_flag(SRC)
     assert changed
-    assert out.index("disable-model-invocation: true") < out.index("name: foo") < out.index("description")
+    assert (
+        out.index("disable-model-invocation: true")
+        < out.index("name: foo")
+        < out.index("description")
+    )
     assert out.count("disable-model-invocation") == 1
 
 
@@ -46,12 +53,15 @@ NOW = datetime(2020, 3, 1, tzinfo=UTC)
 USED = datetime(2020, 1, 1, tzinfo=UTC)
 
 
-@pytest.mark.parametrize("model_invocable,last_used,age,stale", [
-    (True, USED, 60, True),     # older than the 45-day threshold
-    (False, USED, 60, False),   # not model-invocable: never stale
-    (True, None, None, True),   # never used
-    (True, NOW, 0, False),      # used today
-])
+@pytest.mark.parametrize(
+    "model_invocable,last_used,age,stale",
+    [
+        (True, USED, 60, True),  # older than the 45-day threshold
+        (False, USED, 60, False),  # not model-invocable: never stale
+        (True, None, None, True),  # never used
+        (True, NOW, 0, False),  # used today
+    ],
+)
 def test_skill_make_staleness(model_invocable, last_used, age, stale):
     skill = Skill.make("s", "/x", model_invocable, last_used, NOW, 45)
     assert (skill.age_days, skill.stale) == (age, stale)
@@ -78,6 +88,7 @@ def _log_line(skill, ts):
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     import audit
+
     skills = tmp_path / "skills"
     skills.mkdir()
     logs = tmp_path / "logs"
@@ -89,6 +100,7 @@ def env(tmp_path, monkeypatch):
 
 def test_cli_report_lists_stale_model_invocable_skills(env, capsys):
     import audit
+
     skills, logs = env
     _make_skill(skills, "never-used")
     _make_skill(skills, "old")
@@ -96,18 +108,21 @@ def test_cli_report_lists_stale_model_invocable_skills(env, capsys):
     _make_skill(skills, "manual", slash_only=True)
     now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     (logs / "a.jsonl").write_text(
-        _log_line("old", "2020-01-01T00:00:00Z") + _log_line("old", "2020-01-02T00:00:00Z")
-        + _log_line("fresh", now) + _log_line("unknown-skill", now)
+        _log_line("old", "2020-01-01T00:00:00Z")
+        + _log_line("old", "2020-01-02T00:00:00Z")
+        + _log_line("fresh", now)
+        + _log_line("unknown-skill", now)
         + "no skill here\n"
-        + '{"skill":"fresh"}\n'              # no timestamp: ignored
+        + '{"skill":"fresh"}\n'  # no timestamp: ignored
         + _log_line("manual", "not-a-date"),  # bad timestamp: ignored
-        encoding="utf-8")
+        encoding="utf-8",
+    )
     assert audit.main([]) == 0
     out = capsys.readouterr().out
     assert "Skills in" in out and ": 4  |  model-invocable (cost context): 3" in out
     assert "Stale threshold: >45 days" in out
     assert "2 model-invocable skill(s) unused >45d" in out
-    assert "last used 2020-01-02" in out          # latest timestamp wins
+    assert "last used 2020-01-02" in out  # latest timestamp wins
     assert "last used NEVER" in out
     assert "fresh" in out.split("2 model-invocable")[0]
     assert "fresh" not in out.split("2 model-invocable")[1].split("To flip")[0]
@@ -122,6 +137,7 @@ def test_cli_report_lists_stale_model_invocable_skills(env, capsys):
 
 def test_cli_custom_stale_days_shows_in_flip_hint(env, capsys):
     import audit
+
     skills, _ = env
     _make_skill(skills, "x")
     audit.main(["10"])
@@ -131,6 +147,7 @@ def test_cli_custom_stale_days_shows_in_flip_hint(env, capsys):
 
 def test_cli_uses_directory_name_without_frontmatter_name(env, capsys):
     import audit
+
     skills, _ = env
     _make_skill(skills, "dirname", frontmatter_name=False)
     audit.main([])
@@ -139,6 +156,7 @@ def test_cli_uses_directory_name_without_frontmatter_name(env, capsys):
 
 def test_cli_flip_flips_picked_numbers_and_reports_the_rest(env, capsys):
     import audit
+
     skills, _ = env
     a = _make_skill(skills, "a")
     b = _make_skill(skills, "b")
@@ -146,13 +164,16 @@ def test_cli_flip_flips_picked_numbers_and_reports_the_rest(env, capsys):
     out = capsys.readouterr().out
     assert "9: out of range (1–2) — skipped" in out
     assert "1. a: flipped to slash-only" in out or "1. b: flipped to slash-only" in out
-    flipped = [p for p in (a, b) if "disable-model-invocation" in p.read_text(encoding="utf-8")]
+    flipped = [
+        p for p in (a, b) if "disable-model-invocation" in p.read_text(encoding="utf-8")
+    ]
     assert len(flipped) == 1
     assert "Re-run without --flip to see the updated report." in out
 
 
 def test_cli_flip_twice_is_out_of_range(env, capsys):
     import audit
+
     skills, _logs = env
     _make_skill(skills, "only")
     audit.main(["--flip", "1"])
@@ -174,10 +195,13 @@ def test_flip_picked_says_already_slash_only_for_a_flagged_skill(tmp_path, capsy
 
 def test_build_rows_orders_never_used_then_oldest_then_slash_only():
     import audit
+
     # insertion order is the reverse of the expected order, so a missing sort fails
     model_inv = {"manual": False, "recent": True, "old": True, "never": True}
     paths = {n: f"/{n}" for n in model_inv}
-    last = {"recent": datetime(2020, 2, 28, tzinfo=UTC),
-            "old": datetime(2020, 1, 1, tzinfo=UTC)}
+    last = {
+        "recent": datetime(2020, 2, 28, tzinfo=UTC),
+        "old": datetime(2020, 1, 1, tzinfo=UTC),
+    }
     rows = audit.build_rows(paths, model_inv, last, NOW, 45)
     assert [r.name for r in rows] == ["never", "old", "recent", "manual"]

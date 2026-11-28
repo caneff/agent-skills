@@ -5,6 +5,7 @@ path's re-announce step against a stub agent list.
 The `cache` fixture points `SPEC_RUN_CACHE_DIR` at a per-test directory, which
 keeps every case off the real `~/.cache/spec-run`.
 """
+
 import fcntl
 import json
 import os
@@ -24,7 +25,9 @@ RUNFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runfile.py")
 # A real git checkout for every `start` that is not about the target repo: this
 # repo's own primary checkout, which `runfile.start` resolves the same way
 # (this suite may run from a linked worktree).
-REPO = runfile.checkout_top(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+REPO = runfile.checkout_top(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+)
 
 
 @pytest.fixture
@@ -44,19 +47,25 @@ def cache(tmp_path, monkeypatch):
 def cli(cache):
     def run(*args):
         return subprocess.run(
-            [sys.executable, RUNFILE, *args], capture_output=True, text=True,
-            env={**os.environ, "SPEC_RUN_CACHE_DIR": cache})
+            [sys.executable, RUNFILE, *args],
+            capture_output=True,
+            text=True,
+            env={**os.environ, "SPEC_RUN_CACHE_DIR": cache},
+        )
+
     return run
 
 
 @pytest.fixture
 def git_checkout(tmp_path):
     """Factory: `git_checkout(name)` is a fresh `git init` directory."""
+
     def make(name):
         path = tmp_path / "checkouts" / name
         path.mkdir(parents=True)
         subprocess.run(["git", "init", "-q", str(path)], check=True)
         return os.path.realpath(path)
+
     return make
 
 
@@ -74,6 +83,7 @@ def three_clumps(cache):
 def hand_edit_clump(cache):
     """Rewrite one clump of run `run-1` in place, as a controller's hand
     edit of the file would."""
+
     def edit(index, **fields):
         target = runfile.path("run-1", cache)
         with open(target) as fh:
@@ -84,6 +94,7 @@ def hand_edit_clump(cache):
                 del run["clumps"][index][key]
         with open(target, "w") as fh:
             json.dump(run, fh)
+
     return edit
 
 
@@ -93,6 +104,7 @@ def sidecar_file(tmp_path):
         path_ = tmp_path / "dispositions-901.jsonl"
         path_.write_text("".join(line + "\n" for line in lines))
         return str(path_)
+
     return make
 
 
@@ -128,7 +140,9 @@ def test_cli_start_without_slots_records_five_and_a_named_value_wins(cache, cli)
     assert cli("start", "--repo", REPO, "run-3", "--slots", "0").returncode != 0
 
 
-def test_start_records_the_absolute_top_level_of_the_target_checkout(cache, git_checkout):
+def test_start_records_the_absolute_top_level_of_the_target_checkout(
+    cache, git_checkout
+):
     target = git_checkout("target")
     sub = os.path.join(target, "deep")
     os.makedirs(sub)
@@ -158,7 +172,9 @@ def test_start_refuses_a_repo_that_is_not_a_git_checkout(cache, cli, tmp_path):
     assert not os.path.exists(runfile.path("run-2", cache))
 
 
-def test_checkout_top_ignores_git_environment_that_repoints_git(git_checkout, monkeypatch):
+def test_checkout_top_ignores_git_environment_that_repoints_git(
+    git_checkout, monkeypatch
+):
     # A GIT_WORK_TREE inherited from a hook or a parent shell makes raw
     # `git -C <target> rev-parse --show-toplevel` answer with the other repo.
     target = git_checkout("target")
@@ -243,8 +259,9 @@ def test_loading_a_run_that_was_never_started_names_the_path(cache):
 
 def test_a_clump_records_its_tickets_workspace_and_herdr_agent_name(cache):
     runfile.start("run-1", slots=2, root=cache, repo=REPO)
-    runfile.clump("run-1", [902, 901], "/w/implement-901", "implement-901-42",
-                  root=cache)
+    runfile.clump(
+        "run-1", [902, 901], "/w/implement-901", "implement-901-42", root=cache
+    )
     got = runfile.load("run-1", root=cache)["clumps"]
     assert len(got) == 1, got
     assert got[0]["tickets"] == [901, 902], got
@@ -332,7 +349,9 @@ def test_a_landing_sha_that_is_no_commit_in_the_target_repo_is_refused(cache):
     assert runfile.load("run-1", root=cache)["clumps"][0]["landed"] == SHA_A
 
 
-def test_a_target_repo_git_cannot_read_is_not_reported_as_a_bad_sha(cache, git_checkout):
+def test_a_target_repo_git_cannot_read_is_not_reported_as_a_bad_sha(
+    cache, git_checkout
+):
     # #1979 S1/C3: a moved or deleted checkout must not read as a typo'd sha.
     target = git_checkout("gone")
     runfile.start("run-1", slots=2, root=cache, repo=target)
@@ -347,15 +366,28 @@ def test_a_target_repo_git_cannot_read_is_not_reported_as_a_bad_sha(cache, git_c
 def test_a_landing_sha_that_names_a_tree_not_a_commit_is_refused(cache):
     runfile.start("run-1", slots=2, root=cache, repo=REPO)
     runfile.clump("run-1", [901], "/w/a", "agent-a", root=cache)
-    tree = subprocess.run(["git", "-C", REPO, "rev-parse", f"{SHA_A}^{{tree}}"],
-                          capture_output=True, text=True, check=True).stdout.strip()
+    tree = subprocess.run(
+        ["git", "-C", REPO, "rev-parse", f"{SHA_A}^{{tree}}"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
     with pytest.raises(runfile.RunFileError):
         runfile.land("run-1", 901, tree, root=cache)
 
 
 def test_the_cli_refuses_a_landing_sha_that_is_no_commit(cache, cli):
     cli("start", "--repo", REPO, "run-1")
-    cli("clump", "run-1", "--tickets", "901", "--workspace", "/w/a", "--agent", "agent-a")
+    cli(
+        "clump",
+        "run-1",
+        "--tickets",
+        "901",
+        "--workspace",
+        "/w/a",
+        "--agent",
+        "agent-a",
+    )
     got = cli("land", "run-1", "--clump", "901", "--sha", "7c4a36c" + "0" * 33)
     assert got.returncode != 0 and "7c4a36c" in got.stderr, got
     assert runfile.load("run-1", root=cache)["clumps"][0]["landed"] is None
@@ -371,8 +403,7 @@ def test_re_registering_a_landed_clump_keeps_its_sha(cache):
 
 def test_resume_splits_live_from_vanished_workers_and_from_landings(three_clumps):
     root = three_clumps
-    got = runfile.resume("run-1", ["agent-a", "someone-elses-agent"],
-                         root=root)
+    got = runfile.resume("run-1", ["agent-a", "someone-elses-agent"], root=root)
     assert [c["agent"] for c in got["announce"]] == ["agent-a"], got
     assert [c["agent"] for c in got["vanished"]] == ["agent-b"], got
     assert [c["tickets"] for c in got["landed"]] == [[905]], got
@@ -409,8 +440,7 @@ def test_a_closed_clump_is_reported_closed_and_frees_its_slot(three_clumps):
     # A closed clump (found already fixed on main, or a nested spec run)
     # landed no PR here and has no worker to re-announce to.
     root = three_clumps
-    runfile.close("run-1", 903, "duplicate of #1202, already fixed on main",
-                  root=root)
+    runfile.close("run-1", 903, "duplicate of #1202, already fixed on main", root=root)
     got = runfile.resume("run-1", ["agent-a", "agent-b"], root=root)
     assert [c["agent"] for c in got["announce"]] == ["agent-a"], got
     assert got["vanished"] == [], got
@@ -418,8 +448,9 @@ def test_a_closed_clump_is_reported_closed_and_frees_its_slot(three_clumps):
     assert [c["tickets"] for c in got["landed"]] == [[905]], got
     assert got["free"] == 2, got
     shown = runfile.render_resume(got)
-    assert ("closed       #903  duplicate of #1202, already fixed on main"
-            in shown), shown
+    assert "closed       #903  duplicate of #1202, already fixed on main" in shown, (
+        shown
+    )
 
 
 def test_a_closed_clump_reads_closed_in_show_and_survives_a_reload(three_clumps):
@@ -433,6 +464,7 @@ def test_a_closed_clump_reads_closed_in_show_and_survives_a_reload(three_clumps)
 
 # Landed and closed are two different facts about one clump; recording
 # both would make the sweep both count its sidecar and skip it.
+
 
 def test_closing_a_landed_clump_is_refused(three_clumps):
     root = three_clumps
@@ -472,7 +504,9 @@ def test_re_registering_a_closed_clump_reopens_it(three_clumps):
     assert got["closed"] == [], got
 
 
-def test_closing_again_with_the_same_reason_is_a_no_op_and_another_is_refused(three_clumps):
+def test_closing_again_with_the_same_reason_is_a_no_op_and_another_is_refused(
+    three_clumps,
+):
     root = three_clumps
     runfile.close("run-1", 903, "dup", root=root)
     runfile.close("run-1", 903, "dup", root=root)
@@ -483,7 +517,8 @@ def test_closing_again_with_the_same_reason_is_a_no_op_and_another_is_refused(th
 
 
 def test_a_run_file_with_a_clump_both_landed_and_closed_is_refused_on_load(
-        three_clumps, hand_edit_clump):
+    three_clumps, hand_edit_clump
+):
     # The burn-skills-2026-09-30 shape: a clump landed at main's tip, then
     # marked closed by hand. Read as either, one reader is wrong.
     root = three_clumps
@@ -495,7 +530,8 @@ def test_a_run_file_with_a_clump_both_landed_and_closed_is_refused_on_load(
 
 @pytest.mark.parametrize("bad", ["", True, "x\ry"])
 def test_a_run_file_with_a_blank_close_reason_is_refused_on_load(
-        three_clumps, hand_edit_clump, bad):
+    three_clumps, hand_edit_clump, bad
+):
     # `""` read as no close would put a finished clump back in flight.
     root = three_clumps
     hand_edit_clump(1, closed=bad)
@@ -505,7 +541,8 @@ def test_a_run_file_with_a_blank_close_reason_is_refused_on_load(
 
 
 def test_a_run_file_written_before_closes_existed_loads_with_none_closed(
-        cache, hand_edit_clump):
+    cache, hand_edit_clump
+):
     # No landing in this run: a landed clump would trip the both-landed-and-
     # closed refusal before the fill-in this test is about could be read.
     root = cache
@@ -519,8 +556,7 @@ def test_a_run_file_written_before_closes_existed_loads_with_none_closed(
 
 
 def test_close_from_the_cli_is_what_resume_reads_back(three_clumps, cli):
-    got = cli("close", "run-1", "--clump", "903", "--reason",
-              "nested spec run")
+    got = cli("close", "run-1", "--clump", "903", "--reason", "nested spec run")
     assert got.returncode == 0, got.stderr
     back = cli("resume", "run-1", "--live", "agent-a,agent-b")
     assert back.returncode == 0, back.stderr
@@ -528,12 +564,13 @@ def test_close_from_the_cli_is_what_resume_reads_back(three_clumps, cli):
     assert "agent-b" not in back.stdout, back.stdout
 
 
-def test_resume_writes_the_controllers_current_agent_name_into_the_run_file(three_clumps):
+def test_resume_writes_the_controllers_current_agent_name_into_the_run_file(
+    three_clumps,
+):
     # The restart that renamed the controller is the whole reason this file
     # exists: every live worker's brief carries the dead name.
     root = three_clumps
-    got = runfile.resume("run-1", ["agent-a"], controller="run-ctl-f3",
-                         root=root)
+    got = runfile.resume("run-1", ["agent-a"], controller="run-ctl-f3", root=root)
     assert got["controller"] == "run-ctl-f3", got
     assert runfile.load("run-1", root=root)["controller"] == "run-ctl-f3"
 
@@ -545,7 +582,9 @@ def test_resume_without_a_new_name_leaves_the_recorded_controller_alone(three_cl
     assert runfile.load("run-1", root=root)["controller"] == "run-ctl-1a"
 
 
-def test_a_write_that_dies_before_it_finishes_leaves_the_old_run_intact(cache, monkeypatch):
+def test_a_write_that_dies_before_it_finishes_leaves_the_old_run_intact(
+    cache, monkeypatch
+):
     # The premise of the whole file: the machine can go down mid-run. A
     # half-written run file is worse than a stale one — it reads as a run
     # with no clumps.
@@ -570,17 +609,48 @@ def test_a_write_that_dies_before_it_finishes_leaves_the_old_run_intact(cache, m
 def test_a_run_killed_mid_flight_is_recovered_by_a_second_process(cli):
     # The round trip across process boundaries: nothing of the run survives
     # in memory, only the file.
-    assert cli("start", "--repo", REPO, "run-1", "--slots", "3",
-               "--controller", "run-ctl-1a").returncode == 0
-    assert cli("clump", "run-1", "--tickets", "901,902",
-               "--workspace", "/w/a", "--agent", "agent-a").returncode == 0
-    assert cli("clump", "run-1", "--tickets", "905",
-               "--workspace", "/w/c", "--agent", "agent-c").returncode == 0
-    assert cli("land", "run-1", "--clump", "905",
-               "--sha", SHA_A).returncode == 0
+    assert (
+        cli(
+            "start",
+            "--repo",
+            REPO,
+            "run-1",
+            "--slots",
+            "3",
+            "--controller",
+            "run-ctl-1a",
+        ).returncode
+        == 0
+    )
+    assert (
+        cli(
+            "clump",
+            "run-1",
+            "--tickets",
+            "901,902",
+            "--workspace",
+            "/w/a",
+            "--agent",
+            "agent-a",
+        ).returncode
+        == 0
+    )
+    assert (
+        cli(
+            "clump",
+            "run-1",
+            "--tickets",
+            "905",
+            "--workspace",
+            "/w/c",
+            "--agent",
+            "agent-c",
+        ).returncode
+        == 0
+    )
+    assert cli("land", "run-1", "--clump", "905", "--sha", SHA_A).returncode == 0
 
-    got = cli("resume", "run-1", "--live", "agent-a",
-              "--controller", "run-ctl-f3")
+    got = cli("resume", "run-1", "--live", "agent-a", "--controller", "run-ctl-f3")
     assert got.returncode == 0, got.stderr
     out = got.stdout
     assert "slots 3" in out and "free 2" in out, out
@@ -592,8 +662,16 @@ def test_a_run_killed_mid_flight_is_recovered_by_a_second_process(cli):
 
 def test_the_cli_reports_a_vanished_worker_by_its_herdr_agent_name(cli):
     cli("start", "--repo", REPO, "run-1", "--slots", "2")
-    cli("clump", "run-1", "--tickets", "903", "--workspace", "/w/b",
-        "--agent", "agent-b")
+    cli(
+        "clump",
+        "run-1",
+        "--tickets",
+        "903",
+        "--workspace",
+        "/w/b",
+        "--agent",
+        "agent-b",
+    )
     got = cli("resume", "run-1", "--live", "agent-a")
     assert "vanished" in got.stdout and "agent-b" in got.stdout, got.stdout
     assert "re-announce" not in got.stdout, got.stdout
@@ -601,8 +679,16 @@ def test_the_cli_reports_a_vanished_worker_by_its_herdr_agent_name(cli):
 
 def test_show_prints_the_run_without_touching_it(cache, cli):
     cli("start", "--repo", REPO, "run-1", "--slots", "2", "--controller", "ctl")
-    cli("clump", "run-1", "--tickets", "901", "--workspace", "/w/a",
-        "--agent", "agent-a")
+    cli(
+        "clump",
+        "run-1",
+        "--tickets",
+        "901",
+        "--workspace",
+        "/w/a",
+        "--agent",
+        "agent-a",
+    )
     before = Path(os.path.join(cache, "run-1.json")).read_text()
     got = cli("show", "run-1")
     assert got.returncode == 0, got.stderr
@@ -656,7 +742,7 @@ def test_a_file_that_is_not_a_run_is_refused_rather_than_half_read(cache):
     assert "clumps" in str(exc.value), exc.value
 
 
-@pytest.mark.parametrize("content", ['["not a run at all"]', '7', '"run-4"'])
+@pytest.mark.parametrize("content", ['["not a run at all"]', "7", '"run-4"'])
 def test_a_json_value_that_is_not_a_run_object_is_refused(cache, content):
     with open(os.path.join(cache, "run-2.json"), "w") as fh:
         fh.write(content)
@@ -665,9 +751,10 @@ def test_a_json_value_that_is_not_a_run_object_is_refused(cache, content):
     assert "not a run" in str(exc.value) or "missing" in str(exc.value), exc.value
 
 
-@pytest.mark.parametrize("workspace, agent", [
-    ("", "agent-a"), ("/w/a", ""), ("/w/a", None), (None, "agent-a"),
-    ("/w/a", "  ")])
+@pytest.mark.parametrize(
+    "workspace, agent",
+    [("", "agent-a"), ("/w/a", ""), ("/w/a", None), (None, "agent-a"), ("/w/a", "  ")],
+)
 def test_a_clump_with_no_workspace_or_no_agent_name_is_refused(cache, workspace, agent):
     # An agent name is the only way to reach that worker after a restart, and
     # a workspace path is the only way to read what it did. Blank is not an
@@ -684,7 +771,9 @@ def test_a_cache_dir_under_a_file_is_a_refusal_not_a_traceback(cache):
     with open(os.path.join(cache, "afile"), "w") as fh:
         fh.write("not a directory")
     with pytest.raises(runfile.RunFileError) as exc:
-        runfile.start("run-1", slots=1, root=os.path.join(cache, "afile", "sub"), repo=REPO)
+        runfile.start(
+            "run-1", slots=1, root=os.path.join(cache, "afile", "sub"), repo=REPO
+        )
     assert "run-1.json" in str(exc.value), exc.value
 
 
@@ -709,8 +798,10 @@ def test_a_cache_dir_that_cannot_be_read_still_records_the_write(cache):
 
 
 def test_a_clump_entry_missing_its_agent_and_sha_is_refused(cache):
-    bad = ('{"run_id": "run-1", "slots": 2, "controller": null,'
-           ' "clumps": [{"tickets": [901]}]}')
+    bad = (
+        '{"run_id": "run-1", "slots": 2, "controller": null,'
+        ' "clumps": [{"tickets": [901]}]}'
+    )
     with open(os.path.join(cache, "run-1.json"), "w") as fh:
         fh.write(bad)
     with pytest.raises(runfile.RunFileError) as exc:
@@ -718,14 +809,23 @@ def test_a_clump_entry_missing_its_agent_and_sha_is_refused(cache):
     assert "clump" in str(exc.value), exc.value
 
 
-@pytest.mark.parametrize("clumps", [
-    '{"a": 1}', '[[901]]', '7', 'null',
-    '[{"tickets": [], "workspace": "/w", "agent": "a", "landed": null}]'])
+@pytest.mark.parametrize(
+    "clumps",
+    [
+        '{"a": 1}',
+        "[[901]]",
+        "7",
+        "null",
+        '[{"tickets": [], "workspace": "/w", "agent": "a", "landed": null}]',
+    ],
+)
 def test_a_clump_entry_of_a_shape_this_module_does_not_know_is_refused(cache, clumps):
     name = "run-2"
     with open(os.path.join(cache, f"{name}.json"), "w") as fh:
-        fh.write(f'{{"run_id": "{name}", "slots": 1, "controller": null,'
-                 f' "clumps": {clumps}}}')
+        fh.write(
+            f'{{"run_id": "{name}", "slots": 1, "controller": null,'
+            f' "clumps": {clumps}}}'
+        )
     with pytest.raises(runfile.RunFileError):
         runfile.load(name, root=cache)
 
@@ -749,14 +849,16 @@ def test_re_registering_a_clump_may_not_drop_a_ticket_from_it(cache):
 # `+901`; `str.isdigit()` is true for `²` (which `int()` then rejects) and for
 # `٩` (which `int()` accepts as 9) — one is a traceback, the other is a
 # ticket the brief never named.
-@pytest.mark.parametrize("bad", ["9_01", "+901", "901.0", " ", "-901", "0x385",
-                                 "²", "٩" + "01"])
+@pytest.mark.parametrize(
+    "bad", ["9_01", "+901", "901.0", " ", "-901", "0x385", "²", "٩" + "01"]
+)
 def test_the_cli_refuses_a_ticket_list_python_would_read_creatively(cache, cli, bad):
     # A run file that says #901 when the brief said `9_01` is a wrong answer,
     # not a lenient one.
     cli("start", "--repo", REPO, "run-1", "--slots", "2")
-    got = cli("clump", "run-1", "--tickets", bad,
-              "--workspace", "/w/a", "--agent", "agent-a")
+    got = cli(
+        "clump", "run-1", "--tickets", bad, "--workspace", "/w/a", "--agent", "agent-a"
+    )
     assert got.returncode == 1, (bad, got.stdout, got.stderr)
     assert "Traceback" not in got.stderr, got.stderr
     assert runfile.load("run-1", root=cache)["clumps"] == []
@@ -770,18 +872,24 @@ def test_the_cli_expands_a_tilde_in_the_cache_dir_override(tmp_path):
     home.mkdir(parents=True)
     got = subprocess.run(
         [sys.executable, RUNFILE, "start", "--repo", REPO, "run-1", "--slots", "1"],
-        capture_output=True, text=True,
+        capture_output=True,
+        text=True,
         env={**os.environ, "HOME": str(home), "SPEC_RUN_CACHE_DIR": "~/cachedir"},
-        cwd=root)
+        cwd=root,
+    )
     assert got.returncode == 0, got.stderr
-    assert os.path.isfile(os.path.join(home, "cachedir", "run-1.json")), \
-        sorted(os.listdir(root))
+    assert os.path.isfile(os.path.join(home, "cachedir", "run-1.json")), sorted(
+        os.listdir(root)
+    )
     assert "~" not in os.listdir(root), os.listdir(root)
 
 
 def test_a_run_file_that_resume_cannot_arithmetic_on_never_reaches_resume(cache):
-    write_run(cache, "run-1", {"run_id": "run-1", "slots": "2",
-                                "controller": None, "clumps": []})
+    write_run(
+        cache,
+        "run-1",
+        {"run_id": "run-1", "slots": "2", "controller": None, "clumps": []},
+    )
     with pytest.raises(runfile.RunFileError) as exc:
         runfile.resume("run-1", [], root=cache)
     assert "slot budget" in str(exc.value), exc.value
@@ -794,13 +902,32 @@ def test_two_concurrent_writers_do_not_lose_an_update(cache, cli):
     # rather than pass on how two processes happen to interleave (the same
     # device flow/lane's two_concurrent_dispatches test uses).
     cli("start", "--repo", REPO, "run-1", "--slots", "4")
-    env = {**os.environ, "SPEC_RUN_CACHE_DIR": cache,
-           "SPEC_RUN_RUNFILE_DELAY_MS": "400"}
-    procs = [subprocess.Popen(
-        [sys.executable, RUNFILE, "clump", "run-1", "--tickets", str(n),
-         "--workspace", f"/w/{n}", "--agent", f"agent-{n}"],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
-        for n in (901, 902, 903)]
+    env = {
+        **os.environ,
+        "SPEC_RUN_CACHE_DIR": cache,
+        "SPEC_RUN_RUNFILE_DELAY_MS": "400",
+    }
+    procs = [
+        subprocess.Popen(
+            [
+                sys.executable,
+                RUNFILE,
+                "clump",
+                "run-1",
+                "--tickets",
+                str(n),
+                "--workspace",
+                f"/w/{n}",
+                "--agent",
+                f"agent-{n}",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=env,
+        )
+        for n in (901, 902, 903)
+    ]
     for proc in procs:
         _out, err = proc.communicate(timeout=60)
         assert proc.returncode == 0, err
@@ -818,11 +945,27 @@ def test_a_lock_someone_else_holds_times_out_as_a_refusal(cache, cli):
         # Bounded: a waiter that never gives up would otherwise hang the suite
         # instead of failing it, which is how this guard regresses unseen.
         got = subprocess.run(
-            [sys.executable, RUNFILE, "clump", "run-1", "--tickets", "901",
-             "--workspace", "/w/a", "--agent", "agent-a"],
-            capture_output=True, text=True, timeout=20,
-            env={**os.environ, "SPEC_RUN_CACHE_DIR": cache,
-                 "SPEC_RUN_RUNFILE_LOCK_TIMEOUT": "1"})
+            [
+                sys.executable,
+                RUNFILE,
+                "clump",
+                "run-1",
+                "--tickets",
+                "901",
+                "--workspace",
+                "/w/a",
+                "--agent",
+                "agent-a",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            env={
+                **os.environ,
+                "SPEC_RUN_CACHE_DIR": cache,
+                "SPEC_RUN_RUNFILE_LOCK_TIMEOUT": "1",
+            },
+        )
     except subprocess.TimeoutExpired:
         pytest.fail("the writer never gave up waiting for the lock")
     finally:
@@ -834,25 +977,44 @@ def test_a_lock_someone_else_holds_times_out_as_a_refusal(cache, cli):
     assert runfile.load("run-1", root=cache)["clumps"] == []
 
 
-@pytest.mark.parametrize("name, value", [
-    ("SPEC_RUN_RUNFILE_LOCK_TIMEOUT", "30s"),
-    ("SPEC_RUN_RUNFILE_LOCK_TIMEOUT", "inf"),
-    ("SPEC_RUN_RUNFILE_LOCK_TIMEOUT", "nan"),
-    ("SPEC_RUN_RUNFILE_LOCK_TIMEOUT", "-5"),
-    ("SPEC_RUN_RUNFILE_DELAY_MS", "abc"),
-    ("SPEC_RUN_RUNFILE_DELAY_MS", "-1"),
-    ("SPEC_RUN_RUNFILE_DELAY_MS", "nan")])
-def test_a_malformed_environment_value_is_a_refusal_not_a_traceback(cache, cli, name, value):
+@pytest.mark.parametrize(
+    "name, value",
+    [
+        ("SPEC_RUN_RUNFILE_LOCK_TIMEOUT", "30s"),
+        ("SPEC_RUN_RUNFILE_LOCK_TIMEOUT", "inf"),
+        ("SPEC_RUN_RUNFILE_LOCK_TIMEOUT", "nan"),
+        ("SPEC_RUN_RUNFILE_LOCK_TIMEOUT", "-5"),
+        ("SPEC_RUN_RUNFILE_DELAY_MS", "abc"),
+        ("SPEC_RUN_RUNFILE_DELAY_MS", "-1"),
+        ("SPEC_RUN_RUNFILE_DELAY_MS", "nan"),
+    ],
+)
+def test_a_malformed_environment_value_is_a_refusal_not_a_traceback(
+    cache, cli, name, value
+):
     # Malformed persisted state must not escape the clean-refusal path; an
     # unguarded `float()` on an inherited env value is the same contract with
     # a new surface. A bad value inherited from a parent shell must not turn
     # a restart recovery into a stack trace.
     cli("start", "--repo", REPO, "run-1", "--slots", "2")
     got = subprocess.run(
-        [sys.executable, RUNFILE, "clump", "run-1", "--tickets", "901",
-         "--workspace", "/w/a", "--agent", "agent-a"],
-        capture_output=True, text=True, timeout=30,
-        env={**os.environ, "SPEC_RUN_CACHE_DIR": cache, name: value})
+        [
+            sys.executable,
+            RUNFILE,
+            "clump",
+            "run-1",
+            "--tickets",
+            "901",
+            "--workspace",
+            "/w/a",
+            "--agent",
+            "agent-a",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        env={**os.environ, "SPEC_RUN_CACHE_DIR": cache, name: value},
+    )
     assert got.returncode == 1, (name, value, got.stdout, got.stderr)
     assert "Traceback" not in got.stderr, got.stderr
     assert len(got.stderr.strip().splitlines()) == 1, got.stderr
@@ -865,10 +1027,16 @@ def test_an_empty_environment_value_reads_as_unset(cache):
     # these has a documented default to fall back to.
     got = subprocess.run(
         [sys.executable, RUNFILE, "start", "--repo", REPO, "run-1", "--slots", "1"],
-        capture_output=True, text=True, timeout=30,
-        env={**os.environ, "SPEC_RUN_CACHE_DIR": cache,
-             "SPEC_RUN_RUNFILE_LOCK_TIMEOUT": "",
-             "SPEC_RUN_RUNFILE_DELAY_MS": ""})
+        capture_output=True,
+        text=True,
+        timeout=30,
+        env={
+            **os.environ,
+            "SPEC_RUN_CACHE_DIR": cache,
+            "SPEC_RUN_RUNFILE_LOCK_TIMEOUT": "",
+            "SPEC_RUN_RUNFILE_DELAY_MS": "",
+        },
+    )
     assert got.returncode == 0, got.stderr
     assert runfile.load("run-1", root=cache)["slots"] == 1
 
@@ -902,7 +1070,9 @@ def test_a_declared_job_survives_a_restart(cache):
     assert run["clumps"][0]["job"] == {"state": "running", "cores": 8}, run
     runfile.job("r-job2", 351, "done", root=cache)
     assert runfile.load("r-job2", cache)["clumps"][0]["job"] == {
-        "state": "done", "cores": 0}
+        "state": "done",
+        "cores": 0,
+    }
 
 
 def test_a_worker_that_launched_no_job_is_recorded_as_having_said_so(cache):
@@ -910,12 +1080,15 @@ def test_a_worker_that_launched_no_job_is_recorded_as_having_said_so(cache):
     runfile.clump("r-job3", [351], "/w/351", "sm-351", cache)
     runfile.job("r-job3", 351, "none", root=cache)
     assert runfile.load("r-job3", cache)["clumps"][0]["job"] == {
-        "state": "none", "cores": 0}
+        "state": "none",
+        "cores": 0,
+    }
 
 
-@pytest.mark.parametrize("state, cores", [
-    ("running", 0), ("running", "8"), ("spinning", 1), ("running", True),
-    ("none", 4)])
+@pytest.mark.parametrize(
+    "state, cores",
+    [("running", 0), ("running", "8"), ("spinning", 1), ("running", True), ("none", 4)],
+)
 def test_a_job_record_that_is_not_one_is_refused(cache, state, cores):
     runfile.start("r-job4", 3, "dc", cache, repo=REPO)
     runfile.clump("r-job4", [351], "/w/351", "sm-351", cache)
@@ -944,8 +1117,19 @@ def test_a_run_file_written_before_jobs_existed_still_reads(cache):
 
 def test_the_cli_records_a_job_and_shows_it(cli):
     assert cli("start", "--repo", REPO, "r-job5", "--slots", "2").returncode == 0
-    assert cli("clump", "r-job5", "--tickets", "351", "--workspace",
-               "/w/351", "--agent", "sm-351").returncode == 0
+    assert (
+        cli(
+            "clump",
+            "r-job5",
+            "--tickets",
+            "351",
+            "--workspace",
+            "/w/351",
+            "--agent",
+            "sm-351",
+        ).returncode
+        == 0
+    )
     got = cli("job", "r-job5", "--clump", "351", "--cores", "8")
     assert got.returncode == 0, got
     assert "8 cores" in got.stdout, got.stdout
@@ -976,12 +1160,15 @@ def test_a_recorded_pr_up_survives_a_restart_and_a_re_register(cache):
 
 def test_a_redispatch_to_a_new_agent_clears_pr_up_so_a_done_pane_is_stalled(cache):
     import loop
+
     runfile.start("r-pr9", 3, "dc", cache, repo=REPO)
     runfile.clump("r-pr9", [1095], "/w/1095", "skills-1095", cache)
     runfile.pr_up("r-pr9", 1095, 1160, cache)
     run = runfile.clump("r-pr9", [1095], "/w/1095", "skills-1095-b", cache)
-    state = loop.sweep(run["clumps"], lambda agent, timeout: {
-        "result": {"agent": {"agent_status": "done"}}})
+    state = loop.sweep(
+        run["clumps"],
+        lambda agent, timeout: {"result": {"agent": {"agent_status": "done"}}},
+    )
     assert state["workers"][0]["verdict"] == "stalled", state
 
 
@@ -1030,8 +1217,19 @@ def test_a_run_file_holding_a_pr_up_that_is_not_a_pr_number_is_refused(cache, ba
 
 def test_the_cli_records_pr_up_and_shows_it(cli):
     assert cli("start", "--repo", REPO, "r-pr5", "--slots", "2").returncode == 0
-    assert cli("clump", "r-pr5", "--tickets", "1095", "--workspace",
-               "/w/1095", "--agent", "skills-1095").returncode == 0
+    assert (
+        cli(
+            "clump",
+            "r-pr5",
+            "--tickets",
+            "1095",
+            "--workspace",
+            "/w/1095",
+            "--agent",
+            "skills-1095",
+        ).returncode
+        == 0
+    )
     assert "no PR up" in cli("show", "r-pr5").stdout
     got = cli("pr-up", "r-pr5", "--clump", "1095", "--pr", "1160")
     assert got.returncode == 0, got
@@ -1043,27 +1241,49 @@ def test_a_cleared_pr_up_makes_a_done_pane_stalled_again(cache, cli):
     the PR stays open through a fix round: a worker that then stops mid-fix
     must read `stalled`, not `done`."""
     import loop
+
     assert cli("start", "--repo", REPO, "r-pr7", "--slots", "2").returncode == 0
-    assert cli("clump", "r-pr7", "--tickets", "1095", "--workspace",
-               "/w/1095", "--agent", "skills-1095").returncode == 0
-    assert cli("pr-up", "r-pr7", "--clump", "1095", "--pr",
-               "1160").returncode == 0
+    assert (
+        cli(
+            "clump",
+            "r-pr7",
+            "--tickets",
+            "1095",
+            "--workspace",
+            "/w/1095",
+            "--agent",
+            "skills-1095",
+        ).returncode
+        == 0
+    )
+    assert cli("pr-up", "r-pr7", "--clump", "1095", "--pr", "1160").returncode == 0
     cleared = cli("pr-up", "r-pr7", "--clump", "1095", "--clear")
     assert cleared.returncode == 0, cleared
     assert "no PR up" in cleared.stdout, cleared.stdout
     clumps = runfile.load("r-pr7", cache)["clumps"]
     assert clumps[0]["pr_up"] is None, clumps
-    state = loop.sweep(clumps, lambda agent, timeout: {
-        "result": {"agent": {"agent_status": "done"}}})
+    state = loop.sweep(
+        clumps, lambda agent, timeout: {"result": {"agent": {"agent_status": "done"}}}
+    )
     assert state["workers"][0]["verdict"] == "stalled", state
 
 
 def test_pr_up_takes_a_pr_or_clear_but_not_both_and_not_neither(cache, cli):
     assert cli("start", "--repo", REPO, "r-pr8", "--slots", "2").returncode == 0
-    assert cli("clump", "r-pr8", "--tickets", "1095", "--workspace",
-               "/w/1095", "--agent", "skills-1095").returncode == 0
-    both = cli("pr-up", "r-pr8", "--clump", "1095", "--pr", "1160",
-               "--clear")
+    assert (
+        cli(
+            "clump",
+            "r-pr8",
+            "--tickets",
+            "1095",
+            "--workspace",
+            "/w/1095",
+            "--agent",
+            "skills-1095",
+        ).returncode
+        == 0
+    )
+    both = cli("pr-up", "r-pr8", "--clump", "1095", "--pr", "1160", "--clear")
     assert both.returncode != 0 and "not allowed with" in both.stderr, both
     neither = cli("pr-up", "r-pr8", "--clump", "1095")
     assert neither.returncode != 0 and "required" in neither.stderr, neither
@@ -1074,17 +1294,25 @@ def test_run_file_md_usage_block_mirrors_the_runfile_docstring():
     """run-file.md's usage block is runfile.py's docstring usage: a
     subcommand in one and not the other is drift. Both must also list every
     subcommand the parser defines."""
+
     def usage(text):
-        return [" ".join(ln.split()) for ln in text.splitlines()
-                if ln.lstrip().startswith("python3 implement-spec/runfile.py ")]
+        return [
+            " ".join(ln.split())
+            for ln in text.splitlines()
+            if ln.lstrip().startswith("python3 implement-spec/runfile.py ")
+        ]
+
     doc = os.path.join(os.path.dirname(RUNFILE), "references", "run-file.md")
     # The first fenced block only: later blocks are worked examples.
     block = Path(doc).read_text().split("```")[1]
     assert sorted(usage(block)) == sorted(usage(runfile.__doc__)), (
-        usage(block), usage(runfile.__doc__))
+        usage(block),
+        usage(runfile.__doc__),
+    )
     listed = {ln.split()[2] for ln in usage(runfile.__doc__)}
-    defined = set(re.findall(r'subs\.add_parser\(\s*"([a-z0-9-]+)"',
-                             Path(RUNFILE).read_text()))
+    defined = set(
+        re.findall(r'subs\.add_parser\(\s*"([a-z0-9-]+)"', Path(RUNFILE).read_text())
+    )
     assert listed == defined, (listed, defined)
 
 
@@ -1092,29 +1320,43 @@ def test_read_dispositions_reads_the_three_outcomes(sidecar_file):
     sidecar = sidecar_file(
         '{"id": "S1", "outcome": "fixed", "sha": "abc1234"}',
         '{"id": "P1", "outcome": "moved", "ticket": 12}',
-        '{"id": "C1", "outcome": "disputed", "reason": "r"}')
+        '{"id": "C1", "outcome": "disputed", "reason": "r"}',
+    )
     got = [obj["outcome"] for _, obj in runfile.read_dispositions(sidecar)]
     assert got == ["fixed", "moved", "disputed"], got
 
 
-@pytest.mark.parametrize("outcome", ["leftover", "filed", "handed-back",
-                                     "mystery", None])
+@pytest.mark.parametrize(
+    "outcome", ["leftover", "filed", "handed-back", "mystery", None]
+)
 def test_read_dispositions_refuses_a_removed_or_unknown_outcome_by_file_and_line(
-        sidecar_file, outcome):
+    sidecar_file, outcome
+):
     # `leftover`, `filed` and `handed-back` are gone; a reader that skipped
     # them would count low and exit clean.
-    sidecar = sidecar_file('{"id": "S1", "outcome": "fixed", "sha": "a"}',
-                           json.dumps({"id": "S2", "outcome": outcome}))
+    sidecar = sidecar_file(
+        '{"id": "S1", "outcome": "fixed", "sha": "a"}',
+        json.dumps({"id": "S2", "outcome": outcome}),
+    )
     with pytest.raises(runfile.RunFileError) as exc:
         runfile.read_dispositions(sidecar)
-    assert f"{sidecar}:2" in str(exc.value) and repr(outcome) in str(exc.value), exc.value
+    assert f"{sidecar}:2" in str(exc.value) and repr(outcome) in str(exc.value), (
+        exc.value
+    )
 
 
-@pytest.mark.parametrize("bad", ['{"id": "S1", "outcome": "fi', "[1, 2]",
-                                 '{"outcome": "fixed"}',
-                                 '{"id": 5, "outcome": "fixed"}'])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        '{"id": "S1", "outcome": "fi',
+        "[1, 2]",
+        '{"outcome": "fixed"}',
+        '{"id": 5, "outcome": "fixed"}',
+    ],
+)
 def test_read_dispositions_refuses_a_line_that_is_not_a_json_object_or_has_no_id(
-        sidecar_file, bad):
+    sidecar_file, bad
+):
     sidecar = sidecar_file(bad)
     with pytest.raises(runfile.RunFileError) as exc:
         runfile.read_dispositions(sidecar)
@@ -1122,10 +1364,13 @@ def test_read_dispositions_refuses_a_line_that_is_not_a_json_object_or_has_no_id
 
 
 def test_read_dispositions_refuses_a_second_line_with_the_same_id_naming_both_lines(
-        sidecar_file):
-    sidecar = sidecar_file('{"id": "S1", "outcome": "fixed", "sha": "a"}',
-                           '{"id": "P1", "outcome": "disputed", "reason": "r"}',
-                           '{"id": "S1", "outcome": "moved", "ticket": 3}')
+    sidecar_file,
+):
+    sidecar = sidecar_file(
+        '{"id": "S1", "outcome": "fixed", "sha": "a"}',
+        '{"id": "P1", "outcome": "disputed", "reason": "r"}',
+        '{"id": "S1", "outcome": "moved", "ticket": 3}',
+    )
     with pytest.raises(runfile.RunFileError) as exc:
         runfile.read_dispositions(sidecar)
     assert f"{sidecar}:3" in str(exc.value) and "line 1" in str(exc.value), exc.value

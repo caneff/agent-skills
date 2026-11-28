@@ -15,6 +15,7 @@ wherever the spec put a user-visible surface the seam cannot reach.
 
 The declaration grammar and the evidence: `references/closing-ticket.md`.
 """
+
 import argparse
 import os
 import re
@@ -35,8 +36,9 @@ from loop import LoopError, origin_default
 # A list item's marker: a bare `**Key**:` line also matches `key_line`, by
 # its first `*`, but is no list item.
 _LIST_ITEM = re.compile(r"^[ \t]*[-*+][ \t]+")
-SEAM_HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+end-to-end seam[ \t]*:?[ \t]*$",
-                           re.IGNORECASE)
+SEAM_HEADING = re.compile(
+    r"^ {0,3}#{1,6}[ \t]+end-to-end seam[ \t]*:?[ \t]*$", re.IGNORECASE
+)
 
 
 class SeamError(Exception):
@@ -71,8 +73,12 @@ def _continuation(raw, start, reachable):
             if loose:
                 continue
             break
-        if (index not in reachable or _indent(line) <= depth
-                or HEADING.match(line) or key_line(line)):
+        if (
+            index not in reachable
+            or _indent(line) <= depth
+            or HEADING.match(line)
+            or key_line(line)
+        ):
             break
         wrapped.append(line.strip())
         end = index + 1
@@ -93,7 +99,7 @@ def declaration(text):
             continue
         found = {}
         skip_to = 0
-        for index, rest in lines[pos + 1:]:
+        for index, rest in lines[pos + 1 :]:
             if HEADING.match(rest):
                 break
             if index < skip_to:
@@ -139,13 +145,15 @@ def seam_of(root, seam=None, blind_to=None):
         raise SeamError(
             f"{root} declares no `## End-to-end seam` section and the "
             "exploration pass supplied no seam: the closing check has "
-            "nothing to name")
+            "nothing to name"
+        )
     if not blind_to:
         raise SeamError(
             f"{root}: the seam is named but `**Blind to**` is not. The seam "
             "that existed on #781 had diverged from the live editor inside "
             "that same spec; a seam with no stated blind spot sends the "
-            "worker at it anyway")
+            "worker at it anyway"
+        )
     return seam, blind_to
 
 
@@ -161,13 +169,16 @@ def _settled(key, root, declared, explored):
             f"{declared!r} and the exploration pass supplied {explored!r}. "
             "The declaration is authoritative, so this is not a value to "
             "pick between: either the pass is stale, or the declaration is "
-            "wrong and the repo's own file is where that gets fixed")
+            "wrong and the repo's own file is where that gets fixed"
+        )
     value = declared or explored
     # `key_line` reads `- **Seam**:**` as the value `**`; a value of
     # nothing but emphasis markers names nothing.
     if value and not re.sub(r"[\s*_]", "", value):
-        raise SeamError(f"{root}: {key} reads {value!r}, which is only "
-                        "emphasis markers and names nothing")
+        raise SeamError(
+            f"{root}: {key} reads {value!r}, which is only "
+            "emphasis markers and names nothing"
+        )
     return value
 
 
@@ -180,9 +191,14 @@ def seam_command(seam):
     Imported inside the function: `selector_check` imports this module at its
     top, so a module-level import here would be circular.
     """
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                    os.pardir, "implement"))
+    sys.path.insert(
+        0,
+        os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), os.pardir, "implement"
+        ),
+    )
     from selector_check import command_of
+
     command = command_of(seam)
     if command is None:
         raise SeamError(f"**Seam** reads {seam!r}, whose command is empty")
@@ -199,19 +215,24 @@ def _after_it_passes(spec, one_slice):
     their own cleanup tickets.
     """
     if one_slice:
-        where = ("this slice's PR, before it goes up, so its review wave "
-                 "reads the result")
+        where = (
+            "this slice's PR, before it goes up, so its review wave reads the result"
+        )
     else:
-        where = (f"`spec-{spec}`, before the spec-level review below, so "
-                 "that review reads the moved tests and the integration PR "
-                 "carries the result")
+        where = (
+            f"`spec-{spec}`, before the spec-level review below, so "
+            "that review reads the moved tests and the integration PR "
+            "carries the result"
+        )
     return [
-        "### After it passes", "",
+        "### After it passes",
+        "",
         "The end-to-end test runs once for this closing check; the file "
         "this spec added for it does not stay as a spec-numbered file. "
-        "In order:", "",
+        "In order:",
+        "",
         f"1. Run it green, then post the command and its result line as a "
-        f"comment on spec #{spec}, with the \"Blind to\" line above. That "
+        f'comment on spec #{spec}, with the "Blind to" line above. That '
         "comment is the evidence; do it before the file is removed or "
         "converted.",
         "2. Sort each check in it, and each step inside a file that mixes "
@@ -230,11 +251,21 @@ def _after_it_passes(spec, one_slice):
         f"4. Do all of this in {where}.",
         f"5. Confirm none is left: `git ls-files | grep -E "
         f"'spec[-_]?{spec}([^0-9]|$)'` prints no test file of this spec.",
-        ""]
+        "",
+    ]
 
 
-def body(root, spec, surfaces=None, seam=None, blind_to=None, *, default,
-         one_slice=False, keep_spec_open=False):
+def body(
+    root,
+    spec,
+    surfaces=None,
+    seam=None,
+    blind_to=None,
+    *,
+    default,
+    one_slice=False,
+    keep_spec_open=False,
+):
     """The closing check for one spec: the seam it drives, what that seam
     cannot see, and the spec-level review.
 
@@ -263,56 +294,82 @@ def body(root, spec, surfaces=None, seam=None, blind_to=None, *, default,
         raise SeamError(
             "the closing check must answer whether the spec has a "
             "user-visible surface the seam cannot reach — pass the surfaces, "
-            "or an empty list to say there are none")
+            "or an empty list to say there are none"
+        )
     seam, blind_to = seam_of(root, seam, blind_to)
     surfaces = [s.strip() for s in surfaces if s and s.strip()]
     branch = f"spec-{spec}"
     # The slices merged into origin/spec-<n> on GitHub; the spec run's own
     # spec-<n> takes them in first, or the review reads none of them.
-    merge_in = (f"git fetch origin && git merge --ff-only origin/{branch} "
-                f"&& git merge --no-edit origin/{default} && git push origin "
-                f"{branch}")
+    merge_in = (
+        f"git fetch origin && git merge --ff-only origin/{branch} "
+        f"&& git merge --no-edit origin/{default} && git push origin "
+        f"{branch}"
+    )
 
-    keep_open = (f"The spec stays open after it lands, so there is no "
-                 f"`Closes #{spec}` line in the PR body or any commit.")
+    keep_open = (
+        f"The spec stays open after it lands, so there is no "
+        f"`Closes #{spec}` line in the PR body or any commit."
+    )
     if one_slice:
-        closing = (keep_open + " The slice's own `Closes` line stays."
-                   if keep_spec_open else
-                   f"Add a bare `Closes #{spec}` line to the PR body and to "
-                   "the last commit: the spec closes when this slice merges.")
-        lines = ["## Closing check", "",
-                 f"This is the only slice of spec #{spec}: its PR also carries "
-                 "one end-to-end test at this repo's seam, and its own review "
-                 f"wave is the spec's review. {closing}", ""]
+        closing = (
+            keep_open + " The slice's own `Closes` line stays."
+            if keep_spec_open
+            else f"Add a bare `Closes #{spec}` line to the PR body and to "
+            "the last commit: the spec closes when this slice merges."
+        )
+        lines = [
+            "## Closing check",
+            "",
+            f"This is the only slice of spec #{spec}: its PR also carries "
+            "one end-to-end test at this repo's seam, and its own review "
+            f"wave is the spec's review. {closing}",
+            "",
+        ]
     else:
-        closing = (f"{keep_open}" if keep_spec_open
-                   else f"It also carries a bare `Closes #{spec}`.")
-        lines = ["## Closing check", "",
-                 f"The closing check of spec #{spec}, run on its integration "
-                 f"PR: base `{default}`, head `{branch}`, opened once every "
-                 f"slice has landed on `{branch}`. Its body carries a bare "
-                 f"`Closes #<slice>` line for every slice of the spec. "
-                 f"{closing}", ""]
-    lines += ["### The seam", "",
-              f"- **Seam**: {seam}",
-              f"- **Blind to**: {blind_to}",
-              ""]
+        closing = (
+            f"{keep_open}"
+            if keep_spec_open
+            else f"It also carries a bare `Closes #{spec}`."
+        )
+        lines = [
+            "## Closing check",
+            "",
+            f"The closing check of spec #{spec}, run on its integration "
+            f"PR: base `{default}`, head `{branch}`, opened once every "
+            f"slice has landed on `{branch}`. Its body carries a bare "
+            f"`Closes #<slice>` line for every slice of the spec. "
+            f"{closing}",
+            "",
+        ]
+    lines += [
+        "### The seam",
+        "",
+        f"- **Seam**: {seam}",
+        f"- **Blind to**: {blind_to}",
+        "",
+    ]
     if surfaces:
-        lines += ["The spec touches a user-visible surface this seam cannot "
-                  "reach:", ""]
+        lines += ["The spec touches a user-visible surface this seam cannot reach:", ""]
         lines += [f"- {s}" for s in surfaces]
         lines.append("")
     lines += _after_it_passes(spec, one_slice)
     if not one_slice:
         lines += [
             f"The end-to-end check is that seam run on `{branch}` merged with "
-            f"current `origin/{default}`.", "",
-            "### The spec-level review", "",
+            f"current `origin/{default}`.",
+            "",
+            "### The spec-level review",
+            "",
             f"In the workspace on `{branch}`, take in the slices landed on "
             f"`origin/{branch}`, then merge `origin/{default}` in, and do "
             "both again before the integration PR goes up — a merge, never a "
-            "rebase, which would rewrite the shas the dispositions name:", "",
-            "```", merge_in, "```", "",
+            "rebase, which would rewrite the shas the dispositions name:",
+            "",
+            "```",
+            merge_in,
+            "```",
+            "",
             f"Then one wave over `origin/{default}...{branch}` from a "
             f"workspace on `{branch}`: `/multi-axis-code-review "
             f"origin/{default}`'s three axes and one Codex pass behind "
@@ -326,24 +383,34 @@ def body(root, spec, surfaces=None, seam=None, blind_to=None, *, default,
             "merged in again, the repo's per-change command; the nightly "
             "backstop is the only full run. "
             f"`fix-check.sh {spec} origin/{branch}` then exits 0.",
-            ""]
-    lines += ["### Acceptance criteria", "",
-              "- [ ] One end-to-end test drives the whole spec's acceptance "
-              f"criteria at the seam above, and `{seam_command(seam)}` runs "
-              "it green before the file goes",
-              "- [ ] What the seam is blind to is stated in the test's own "
-              "comment and repeated in the evidence comment on the spec, so "
-              "the next reader knows what a green run does not cover"]
+            "",
+        ]
+    lines += [
+        "### Acceptance criteria",
+        "",
+        "- [ ] One end-to-end test drives the whole spec's acceptance "
+        f"criteria at the seam above, and `{seam_command(seam)}` runs "
+        "it green before the file goes",
+        "- [ ] What the seam is blind to is stated in the test's own "
+        "comment and repeated in the evidence comment on the spec, so "
+        "the next reader knows what a green run does not cover",
+    ]
     if not one_slice:
-        lines.append(f"- [ ] The spec-level review run over "
-                     f"`origin/{default}...{branch}`, every finding disposed "
-                     f"of, and `fix-check.sh {spec} origin/{branch}` exits 0")
-    lines.append("- [ ] The passing run is recorded on the spec, and this "
-                 "spec's closing test is not left as a spec-numbered test "
-                 "file")
+        lines.append(
+            f"- [ ] The spec-level review run over "
+            f"`origin/{default}...{branch}`, every finding disposed "
+            f"of, and `fix-check.sh {spec} origin/{branch}` exits 0"
+        )
+    lines.append(
+        "- [ ] The passing run is recorded on the spec, and this "
+        "spec's closing test is not left as a spec-numbered test "
+        "file"
+    )
     for surface in surfaces:
-        lines.append(f"- [ ] One open of the real thing: {surface} — checked "
-                     "in the shipping surface, not in the seam")
+        lines.append(
+            f"- [ ] One open of the real thing: {surface} — checked "
+            "in the shipping surface, not in the seam"
+        )
     return "\n".join(lines) + "\n"
 
 
@@ -354,32 +421,47 @@ def default_branch(root):
         ref = origin_default(root)
     except LoopError:
         return None
-    return ref[len("origin/"):] if ref.startswith("origin/") else None
+    return ref[len("origin/") :] if ref.startswith("origin/") else None
 
 
 def main(argv):
     parser = argparse.ArgumentParser(
         prog="closing_ticket.py",
         description="The closing check section of a spec's integration PR, "
-                    "or of the slice of a one-slice spec.")
-    parser.add_argument("root", help="the repo root whose AGENTS.md declares "
-                                     "the end-to-end seam")
+        "or of the slice of a one-slice spec.",
+    )
+    parser.add_argument(
+        "root", help="the repo root whose AGENTS.md declares the end-to-end seam"
+    )
     parser.add_argument("spec", type=int, help="the spec's issue number")
-    parser.add_argument("--one-slice", action="store_true",
-                        help="the spec has one slice and no integration "
-                             "branch: a section for that slice's body")
-    parser.add_argument("--default",
-                        help="the default branch; read off the root's "
-                             "origin/HEAD when omitted")
+    parser.add_argument(
+        "--one-slice",
+        action="store_true",
+        help="the spec has one slice and no integration "
+        "branch: a section for that slice's body",
+    )
+    parser.add_argument(
+        "--default",
+        help="the default branch; read off the root's origin/HEAD when omitted",
+    )
     surfaces = parser.add_mutually_exclusive_group(required=True)
-    surfaces.add_argument("--surface", action="append", default=[],
-                          help="a user-visible surface the seam cannot reach; "
-                               "repeatable")
-    surfaces.add_argument("--no-surface", action="store_true",
-                          help="the seam reaches every surface this spec touches")
-    parser.add_argument("--keep-spec-open", action="store_true",
-                        help="the spec stays open after it lands: forbid "
-                             "`Closes #<spec>` instead of demanding it")
+    surfaces.add_argument(
+        "--surface",
+        action="append",
+        default=[],
+        help="a user-visible surface the seam cannot reach; repeatable",
+    )
+    surfaces.add_argument(
+        "--no-surface",
+        action="store_true",
+        help="the seam reaches every surface this spec touches",
+    )
+    parser.add_argument(
+        "--keep-spec-open",
+        action="store_true",
+        help="the spec stays open after it lands: forbid "
+        "`Closes #<spec>` instead of demanding it",
+    )
     parser.add_argument("--seam", help="the seam, where the repo declares none")
     parser.add_argument("--blind-to", help="what that seam cannot see")
     args = parser.parse_args(argv[1:])
@@ -390,12 +472,22 @@ def main(argv):
         if not default and not args.one_slice:
             # Never assumed to be `main`: a section naming the wrong range
             # sends the review at the wrong diff.
-            raise SeamError(f"{args.root} has no readable origin/HEAD: pass "
-                            "--default <branch>")
-        print(body(args.root, args.spec, args.surface, args.seam,
-                   args.blind_to, default=default, one_slice=args.one_slice,
-                   keep_spec_open=args.keep_spec_open),
-              end="")
+            raise SeamError(
+                f"{args.root} has no readable origin/HEAD: pass --default <branch>"
+            )
+        print(
+            body(
+                args.root,
+                args.spec,
+                args.surface,
+                args.seam,
+                args.blind_to,
+                default=default,
+                one_slice=args.one_slice,
+                keep_spec_open=args.keep_spec_open,
+            ),
+            end="",
+        )
     except SeamError as exc:
         print(f"closing_ticket.py: {exc}", file=sys.stderr)
         return 1

@@ -22,6 +22,7 @@ and not ignored — so the repo must be a git repository.
 
 The grammar, the two modes and what each answers: `references/closure.md`.
 """
+
 import ast
 import collections
 import json
@@ -42,11 +43,14 @@ import warnings
 # quoted-template bug.
 from frontier import key_line, section, visible
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
+)
 from shellcmd import scrubbed_env
 
-_CLOSURE_HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+include closure[ \t]*:?[ \t]*$",
-                              re.IGNORECASE)
+_CLOSURE_HEADING = re.compile(
+    r"^ {0,3}#{1,6}[ \t]+include closure[ \t]*:?[ \t]*$", re.IGNORECASE
+)
 # `- **Directive**: `#include <path>`` — the key line grammar is
 # `frontier.key_line`, shared with `implement-spec/closing_ticket.py`.
 # "None", however it is dressed, as a *statement*: `None`, `- None`,
@@ -83,8 +87,7 @@ class ClosureError(Exception):
 # naming where a path sits in the repo's include line — `#include <path>` — or
 # `None` when the repo states it has no include graph at all. `generator` is
 # the command that regenerates, reported and never run.
-Declaration = collections.namedtuple(
-    "Declaration", "directive generator relative_to")
+Declaration = collections.namedtuple("Declaration", "directive generator relative_to")
 Declaration.__new__.__defaults__ = (None, None, "file")
 
 
@@ -114,9 +117,11 @@ def parse_declaration(text):
         if _NONE.match(section):
             return Declaration()
         return None
-    return Declaration(directive=directive,
-                       generator=fields.get("generator"),
-                       relative_to=fields.get("paths") or "file")
+    return Declaration(
+        directive=directive,
+        generator=fields.get("generator"),
+        relative_to=fields.get("paths") or "file",
+    )
 
 
 def declaration(root):
@@ -178,6 +183,7 @@ def _path_value(node, rel, env):
     `os.path.dirname/abspath/realpath/normpath/join`, `str`, `Path`,
     `.resolve()`, `.parent`, `.parents[n]` and the `/` operator. Anything
     else is unresolved, and an unresolved insert adds no edge."""
+
     def val(n):
         return _path_value(n, rel, env)
 
@@ -185,35 +191,59 @@ def _path_value(node, rel, env):
         return node.value if isinstance(node.value, str) else None
     if isinstance(node, ast.Name):
         return rel if node.id == "__file__" else env.get(node.id)
-    if isinstance(node, ast.Attribute) and ast.unparse(node) in ("os.pardir", "os.path.pardir"):
+    if isinstance(node, ast.Attribute) and ast.unparse(node) in (
+        "os.pardir",
+        "os.path.pardir",
+    ):
         return ".."
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
         left, right = val(node.left), val(node.right)
-        return None if left is None or right is None \
+        return (
+            None
+            if left is None or right is None
             else posixpath.normpath(posixpath.join(left, right))
+        )
     if isinstance(node, ast.Attribute) and node.attr == "parent":
         inner = val(node.value)
         return None if inner is None else posixpath.dirname(inner)
-    if (isinstance(node, ast.Subscript) and isinstance(node.value, ast.Attribute)
-            and node.value.attr == "parents"
-            and isinstance(node.slice, ast.Constant)
-            and isinstance(node.slice.value, int) and node.slice.value >= 0):
+    if (
+        isinstance(node, ast.Subscript)
+        and isinstance(node.value, ast.Attribute)
+        and node.value.attr == "parents"
+        and isinstance(node.slice, ast.Constant)
+        and isinstance(node.slice.value, int)
+        and node.slice.value >= 0
+    ):
         inner = val(node.value.value)
         if inner is None:
             return None
         for _ in range(node.slice.value + 1):
             inner = posixpath.dirname(inner)
         return inner
-    if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "resolve" and not node.args):
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "resolve"
+        and not node.args
+    ):
         return val(node.func.value)
     if isinstance(node, ast.Call) and not node.keywords:
         func = ast.unparse(node.func)
         args = [val(a) for a in node.args]
         if None in args or (not args and func != "os.path.join"):
             return None
-        if func in ("os.path.abspath", "os.path.realpath", "os.path.normpath",
-                    "str", "Path", "pathlib.Path") and len(args) == 1:
+        if (
+            func
+            in (
+                "os.path.abspath",
+                "os.path.realpath",
+                "os.path.normpath",
+                "str",
+                "Path",
+                "pathlib.Path",
+            )
+            and len(args) == 1
+        ):
             return posixpath.normpath(args[0])
         if func == "os.path.dirname" and len(args) == 1:
             return posixpath.dirname(args[0])
@@ -238,15 +268,21 @@ def path_bases(rel, text):
         return []
     env = {}
     for node in tree.body:
-        if (isinstance(node, ast.Assign) and len(node.targets) == 1
-                and isinstance(node.targets[0], ast.Name)):
+        if (
+            isinstance(node, ast.Assign)
+            and len(node.targets) == 1
+            and isinstance(node.targets[0], ast.Name)
+        ):
             value = _path_value(node.value, rel, env)
             if value is not None:
                 env[node.targets[0].id] = value
     bases = []
     for node in ast.walk(tree):
-        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                and ast.unparse(node.func) in ("sys.path.insert", "sys.path.append")):
+        if not (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and ast.unparse(node.func) in ("sys.path.insert", "sys.path.append")
+        ):
             continue
         arg = None
         if node.func.attr == "insert" and len(node.args) == 2:
@@ -268,7 +304,8 @@ def directive_pattern(directive):
     asked to write a regex into a doc for agents."""
     if PATH_SLOT not in directive:
         raise ClosureError(
-            f"the declared directive `{directive}` has no `{PATH_SLOT}` in it")
+            f"the declared directive `{directive}` has no `{PATH_SLOT}` in it"
+        )
     head, _, tail = directive.partition(PATH_SLOT)
     # A path runs to the next literal the template names, or to whitespace
     # when the template ends at the path.
@@ -312,10 +349,20 @@ def git_listing(root):
     # node_modules/, which it warns about and the check below refuses.
     try:
         listed = subprocess.run(
-            ["git", "-C", root, "ls-files", "--cached", "--others",
-             "--exclude-standard", "-z",
-             *(f"--exclude={d}/" for d in sorted(SKIP_DIRS))],
-            capture_output=True, env=env)
+            [
+                "git",
+                "-C",
+                root,
+                "ls-files",
+                "--cached",
+                "--others",
+                "--exclude-standard",
+                "-z",
+                *(f"--exclude={d}/" for d in sorted(SKIP_DIRS)),
+            ],
+            capture_output=True,
+            env=env,
+        )
     except OSError as exc:
         raise ClosureError(f"cannot read {root}: {exc}") from exc
     # Exit status decides; stderr is only the message. Git writes to stderr on
@@ -323,8 +370,9 @@ def git_listing(root):
     # is an unreadable directory: git skips it and exits zero, and its files
     # would silently drop out of the closure.
     if listed.returncode or b"could not open directory" in listed.stderr:
-        raise ClosureError(f"cannot read {root}: git ls-files: "
-                           f"{os.fsdecode(listed.stderr).strip()}")
+        raise ClosureError(
+            f"cannot read {root}: git ls-files: {os.fsdecode(listed.stderr).strip()}"
+        )
     return {os.fsdecode(p) for p in listed.stdout.split(b"\0") if p}
 
 
@@ -336,6 +384,7 @@ def repo_files(root):
     A directory that cannot be read raises rather than vanishing: a dropped
     directory is a dropped includer, and a closure short of one file clumps
     two workers apart that belong together."""
+
     def refuse(error):
         raise ClosureError(f"cannot read {getattr(error, 'filename', root)}: {error}")
 
@@ -352,9 +401,12 @@ def repo_files(root):
     out = []
     for dirpath, dirnames, filenames in os.walk(root, onerror=refuse):
         dirnames[:] = sorted(
-            d for d in dirnames if d not in SKIP_DIRS
-            and os.path.relpath(os.path.join(dirpath, d), root).replace(
-                os.sep, "/") in directories)
+            d
+            for d in dirnames
+            if d not in SKIP_DIRS
+            and os.path.relpath(os.path.join(dirpath, d), root).replace(os.sep, "/")
+            in directories
+        )
         for name in sorted(filenames):
             full = os.path.join(dirpath, name)
             rel = os.path.relpath(full, root).replace(os.sep, "/")
@@ -384,7 +436,8 @@ def read_text(path, limit=SCAN_LIMIT):
     if len(raw) > limit:
         raise ClosureError(
             f"{path} is larger than the {limit}-byte scan limit; "
-            "a partial scan would report a closure it did not resolve")
+            "a partial scan would report a closure it did not resolve"
+        )
     if b"\0" in raw:
         return None
     return raw.decode("utf-8", errors="ignore")
@@ -441,15 +494,18 @@ def include_edges(root, decl, limit=SCAN_LIMIT):
                 raise
             inserted = path_bases(rel, text)
         else:
-            references = [m.group(1).strip()
-                          for line in scanned_lines(rel, text)
-                          for m in pattern.finditer(line)]
+            references = [
+                m.group(1).strip()
+                for line in scanned_lines(rel, text)
+                for m in pattern.finditer(line)
+            ]
         for reference in references:
             targets = [resolve_reference(rel, reference, decl.relative_to)]
             if python:
                 # Also the directories this file puts on `sys.path` (#1981).
-                targets += [posixpath.normpath(posixpath.join(b, reference))
-                            for b in inserted]
+                targets += [
+                    posixpath.normpath(posixpath.join(b, reference)) for b in inserted
+                ]
             for target in targets:
                 # A Python name with no tracked file is stdlib or third-party.
                 if python and target not in tracked:
@@ -501,17 +557,23 @@ def resolve_closure(root, files, decl=None, edges=None):
 # "conservative" needs to know whether the repo said nothing — a gap someone
 # should close — or said None, which is the truth about that repo.
 ANNOUNCEMENTS = {
-    "closure": ("clumping: include closure, from AGENTS.md "
-                "(directive `{directive}`, generator `{generator}`); each "
-                "candidate is its own clump"),
-    "no-include-graph": ("clumping: include closure, from AGENTS.md "
-                         "(declared None: this repo has no include graph, so "
-                         "each candidate closes over its own files); each "
-                         "candidate is its own clump"),
-    "subtree": ("clumping: no closure \u2014 AGENTS.md declares no include "
-                "closure, so the hold reads only the files each candidate "
-                "names, and the files under a directory a candidate names; each "
-                "candidate is its own clump"),
+    "closure": (
+        "clumping: include closure, from AGENTS.md "
+        "(directive `{directive}`, generator `{generator}`); each "
+        "candidate is its own clump"
+    ),
+    "no-include-graph": (
+        "clumping: include closure, from AGENTS.md "
+        "(declared None: this repo has no include graph, so "
+        "each candidate closes over its own files); each "
+        "candidate is its own clump"
+    ),
+    "subtree": (
+        "clumping: no closure \u2014 AGENTS.md declares no include "
+        "closure, so the hold reads only the files each candidate "
+        "names, and the files under a directory a candidate names; each "
+        "candidate is its own clump"
+    ),
 }
 
 
@@ -529,7 +591,8 @@ def announcement(decl):
     state must not need editing in two places to be announced."""
     return ANNOUNCEMENTS[mode(decl)].format(
         directive=decl.directive if decl else None,
-        generator=(decl.generator if decl else None) or "none declared")
+        generator=(decl.generator if decl else None) or "none declared",
+    )
 
 
 def clumps(root, candidates, decl=None):
@@ -551,8 +614,7 @@ def clumps(root, candidates, decl=None):
     """
     decl = decl if decl is not None else declaration(root)
     how = mode(decl)
-    named = {c["number"]: {canonical(root, f) for f in c["files"]}
-             for c in candidates}
+    named = {c["number"]: {canonical(root, f) for f in c["files"]} for c in candidates}
     closures = {}
     if how != "subtree":
         edges = include_edges(root, decl) if decl.directive else {}
@@ -569,8 +631,11 @@ def clumps(root, candidates, decl=None):
             out["closure"] = sorted(closures[number])
         return out
 
-    return {"mode": how, "announcement": announcement(decl),
-            "clumps": [clump(n) for n in sorted(named)]}
+    return {
+        "mode": how,
+        "announcement": announcement(decl),
+        "clumps": [clump(n) for n in sorted(named)],
+    }
 
 
 # What counts as a tracked source file for the closure cap (#1981); the same
@@ -583,8 +648,7 @@ def source_total(repo):
     """How many tracked source files `repo` holds, or `None` when git cannot
     list them (`closure.repo_files`'s refusal)."""
     try:
-        return sum(f.endswith(SOURCE_SUFFIXES)
-                   for f in repo_files(repo))
+        return sum(f.endswith(SOURCE_SUFFIXES) for f in repo_files(repo))
     except ClosureError:
         return None
 
@@ -600,15 +664,20 @@ def cap_closures(clumps, total):
     for clump in clumps:
         wide = clump.get("closure")
         # Source files against source files: the total counts only those.
-        covered = (sum(f.endswith(SOURCE_SUFFIXES) for f in wide)
-                   if isinstance(wide, list) else 0)
+        covered = (
+            sum(f.endswith(SOURCE_SUFFIXES) for f in wide)
+            if isinstance(wide, list)
+            else 0
+        )
         if covered * CLOSURE_CAP <= total:
             out.append(clump)
             continue
-        label = f"#{min(clump["tickets"])}: closure of {covered} source files exceeds 1/{CLOSURE_CAP} of {total} source files"
+        label = f"#{min(clump['tickets'])}: closure of {covered} source files exceeds 1/{CLOSURE_CAP} of {total} source files"
         if not clump.get("files"):
             out.append(clump)
-            notes.append(f"closure cap not applied to {label}, and it names no files of its own")
+            notes.append(
+                f"closure cap not applied to {label}, and it names no files of its own"
+            )
             continue
         out.append({k: v for k, v in clump.items() if k != "closure"})
         notes.append(f"closure cap applied to {label}; held on its own files only")
@@ -620,8 +689,7 @@ def render(clumping):
     for clump in clumping["clumps"]:
         tickets = ", ".join(f"#{n}" for n in clump["tickets"])
         paths = clump.get("closure")
-        what = ("in the closure" if paths is not None
-                else "named, no closure resolved")
+        what = "in the closure" if paths is not None else "named, no closure resolved"
         paths = clump["files"] if paths is None else paths
         noun = "file" if len(paths) == 1 else "files"
         lines.append(f"clump {tickets}  ({len(paths)} {noun} {what})")
@@ -652,9 +720,10 @@ def main(argv):
         return 2
     argv = [a for a in argv if a != "--json"]
     if len(argv) < 3:
-        print("usage: closure.py [--json] <repo-root> "
-              "<n>=<path>[,<path>]...",
-              file=sys.stderr)
+        print(
+            "usage: closure.py [--json] <repo-root> <n>=<path>[,<path>]...",
+            file=sys.stderr,
+        )
         return 2
     try:
         candidates = [parse_candidate(spec) for spec in argv[2:]]

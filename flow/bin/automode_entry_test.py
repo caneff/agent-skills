@@ -14,7 +14,9 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../common"))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../common")
+)
 import fixture_identity
 
 SCRIPT = Path(__file__).with_name("automode-entry")
@@ -38,7 +40,11 @@ def clean_env(**extra):
 
 def git(cwd, *args):
     return subprocess.run(
-        ["git", "-C", str(cwd), *args], capture_output=True, text=True, check=True, env=clean_env()
+        ["git", "-C", str(cwd), *args],
+        capture_output=True,
+        text=True,
+        check=True,
+        env=clean_env(),
     ).stdout.strip()
 
 
@@ -50,8 +56,16 @@ class Rig:
         self.remote = tmp / "remote.git"
         self.settings = self.repo / "flow" / "claude" / "settings.json"
         self.link = self.home / ".claude" / "settings.json"
-        subprocess.run(["git", "init", "-q", "--bare", str(self.remote)], check=True, env=clean_env())
-        subprocess.run(["git", "init", "-q", "-b", "main", str(self.repo)], check=True, env=clean_env())
+        subprocess.run(
+            ["git", "init", "-q", "--bare", str(self.remote)],
+            check=True,
+            env=clean_env(),
+        )
+        subprocess.run(
+            ["git", "init", "-q", "-b", "main", str(self.repo)],
+            check=True,
+            env=clean_env(),
+        )
         fixture_identity.configure(str(self.repo), str(tmp))
         git(self.repo, "remote", "add", "origin", str(self.remote))
         self.settings.parent.mkdir(parents=True)
@@ -61,7 +75,9 @@ class Rig:
         git(self.repo, "push", "-q", "-u", "origin", "main")
         self.link.parent.mkdir(parents=True)
         self.worktree = None
-        if via_worktree:  # the live link may point into a linked worktree of the primary checkout
+        if (
+            via_worktree
+        ):  # the live link may point into a linked worktree of the primary checkout
             self.worktree = tmp / "wt"
             git(self.repo, "worktree", "add", "-q", "-b", "wt", str(self.worktree))
             self.settings = self.worktree / "flow" / "claude" / "settings.json"
@@ -90,20 +106,29 @@ class Rig:
     path = None
 
     def env(self):
-        return clean_env(HOME=str(self.home), **({"PATH": self.path} if self.path else {}))
+        return clean_env(
+            HOME=str(self.home), **({"PATH": self.path} if self.path else {})
+        )
 
     def run(self, *args, stdin=None):
         if isinstance(stdin, str):
             stdin = stdin.encode()
         return subprocess.run(
-            [str(SCRIPT), *args], env=self.env(), input=stdin or b"", capture_output=True,
+            [str(SCRIPT), *args],
+            env=self.env(),
+            input=stdin or b"",
+            capture_output=True,
             cwd=self.tmp,
         )
 
     def effective(self):
         out = subprocess.run(
-            ["claude", "auto-mode", "config"], env=clean_env(HOME=str(self.home)),
-            capture_output=True, text=True, check=True, cwd=self.tmp,
+            ["claude", "auto-mode", "config"],
+            env=clean_env(HOME=str(self.home)),
+            capture_output=True,
+            text=True,
+            check=True,
+            cwd=self.tmp,
         ).stdout
         return {e for v in json.loads(out).values() for e in v}
 
@@ -131,13 +156,18 @@ def test_add_appends_shows_rule_and_commits_and_pushes(rig):
     assert "Gamma entry." in rig.effective()
     assert "in claude auto-mode config" in out(r)
     assert rig.commits() == 2
-    assert git(rig.repo, "show", "--name-only", "--format=", "HEAD") == "flow/claude/settings.json"
+    assert (
+        git(rig.repo, "show", "--name-only", "--format=", "HEAD")
+        == "flow/claude/settings.json"
+    )
     assert git(rig.repo, "rev-parse", "HEAD") == git(rig.remote, "rev-parse", "main")
     assert rig.data()["permissions"] == BASE["permissions"]
 
 
 def test_add_reads_text_from_stdin_and_file(rig, tmp_path):
-    assert rig.run("add", "soft_deny", "-", stdin="Line one\nline two.\n").returncode == 0
+    assert (
+        rig.run("add", "soft_deny", "-", stdin="Line one\nline two.\n").returncode == 0
+    )
     f = tmp_path / "entry.txt"
     f.write_text("From a file.\n")
     assert rig.run("add", "environment", f"@{f}").returncode == 0
@@ -167,7 +197,9 @@ def test_add_refusals_leave_file_and_history_alone(rig, args, stdin):
 def test_add_refuses_an_argument_that_is_not_utf8(rig):
     before = rig.settings.read_bytes()
     r = subprocess.run(
-        [str(SCRIPT).encode(), b"add", b"allow", b"bad \xff arg"], env=rig.env(), capture_output=True
+        [str(SCRIPT).encode(), b"add", b"allow", b"bad \xff arg"],
+        env=rig.env(),
+        capture_output=True,
     )
     assert r.returncode != 0 and "refused" in out(r)
     assert rig.settings.read_bytes() == before
@@ -194,7 +226,9 @@ def test_apply_diffs_per_entry_writes_in_place_and_commits(rig):
     rig.run("open")
     text = rig.doc().read_text()
     text = text.replace("Alpha entry.", "Gamma entry.").replace("Beta entry.\n\n", "")
-    text = text.replace("# environment", "Soft two.\n\n# environment")  # lands in soft_deny
+    text = text.replace(
+        "# environment", "Soft two.\n\n# environment"
+    )  # lands in soft_deny
     rig.doc().write_text(text)
     r = rig.run("apply")
     assert r.returncode == 0, out(r)
@@ -255,7 +289,9 @@ def test_apply_without_open_is_refused(rig):
 def test_a_settings_entry_that_cannot_be_encoded_is_refused_untouched(rig):
     # A lone-surrogate JSON escape loads fine but cannot be written as UTF-8: the
     # write must fail before the file is opened, not after it is truncated.
-    rig.commit_settings(json.dumps({"autoMode": {"allow": ["$defaults", "bad \ud800 entry"]}}))
+    rig.commit_settings(
+        json.dumps({"autoMode": {"allow": ["$defaults", "bad \ud800 entry"]}})
+    )
     before = rig.settings.read_bytes()
     r = rig.run("add", "allow", "fine entry")
     assert r.returncode != 0 and "refused" in out(r)
@@ -273,8 +309,11 @@ def test_open_puts_the_document_in_the_primary_checkout_not_the_worktree(tmp_pat
 
 def test_apply_moving_an_entry_between_sections_commits(rig):
     rig.run("open")
-    text = rig.doc().read_text().replace("Soft one.\n\n", "").replace(
-        "# soft_deny", "Soft one.\n\n# soft_deny"
+    text = (
+        rig.doc()
+        .read_text()
+        .replace("Soft one.\n\n", "")
+        .replace("# soft_deny", "Soft one.\n\n# soft_deny")
     )
     rig.doc().write_text(text)  # Soft one. now sits under # allow
     r = rig.run("apply")
@@ -288,7 +327,9 @@ def test_apply_moving_an_entry_between_sections_commits(rig):
 def test_apply_reorder_within_a_section_commits(rig):
     rig.run("open")
     rig.doc().write_text(
-        rig.doc().read_text().replace("Alpha entry.\n\nBeta entry.", "Beta entry.\n\nAlpha entry.")
+        rig.doc()
+        .read_text()
+        .replace("Alpha entry.\n\nBeta entry.", "Beta entry.\n\nAlpha entry.")
     )
     r = rig.run("apply")
     assert r.returncode == 0, out(r)
@@ -303,7 +344,9 @@ def test_readback_that_disagrees_leaves_the_change_written_but_uncommitted(rig):
     assert "not committed" in out(r)
     assert "Gamma entry." in rig.data()["autoMode"]["allow"]
     assert rig.commits() == 1
-    again = rig.run("add", "allow", "Delta entry.")  # the dirty file blocks a second edit
+    again = rig.run(
+        "add", "allow", "Delta entry."
+    )  # the dirty file blocks a second edit
     assert again.returncode != 0 and "uncommitted" in out(again)
     assert "Delta entry." not in rig.data()["autoMode"]["allow"]
 

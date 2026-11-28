@@ -65,7 +65,10 @@ def is_plumbing(text: str) -> bool:
 
 def has_all_caps(text: str) -> bool:
     letters = [char for char in text if char.isalpha()]
-    return len(letters) >= 6 and sum(char.isupper() for char in letters) / len(letters) >= 0.72
+    return (
+        len(letters) >= 6
+        and sum(char.isupper() for char in letters) / len(letters) >= 0.72
+    )
 
 
 def tokens(text: str) -> set[str]:
@@ -124,7 +127,9 @@ def session_events(path: Path) -> list[dict[str, object]]:
                             "session_file": str(path),
                             "session_mtime": datetime.fromtimestamp(
                                 path.stat().st_mtime
-                            ).astimezone().isoformat(),
+                            )
+                            .astimezone()
+                            .isoformat(),
                             "transcript_line": line_number,
                             "user_message": text,
                             "assistant_before": previous_assistant,
@@ -144,7 +149,9 @@ def main() -> None:
     if now.tzinfo is None:
         now = now.astimezone()
     local_today = now.date()
-    start = datetime.combine(local_today - timedelta(days=29), time.min, tzinfo=now.tzinfo)
+    start = datetime.combine(
+        local_today - timedelta(days=29), time.min, tzinfo=now.tzinfo
+    )
     end = now
     sessions = [
         path
@@ -153,9 +160,14 @@ def main() -> None:
     ]
     sessions.sort()
     sampled = len(sessions) > 600
-    selected = sorted(random.Random(SEED).sample(sessions, 600)) if sampled else sessions
+    selected = (
+        sorted(random.Random(SEED).sample(sessions, 600)) if sampled else sessions
+    )
     events = [event for path in selected for event in session_events(path)]
-    mtimes = [datetime.fromtimestamp(path.stat().st_mtime, tz=now.tzinfo).isoformat() for path in selected]
+    mtimes = [
+        datetime.fromtimestamp(path.stat().st_mtime, tz=now.tzinfo).isoformat()
+        for path in selected
+    ]
     result = {
         "method": {
             "window_start": start.isoformat(),
@@ -168,7 +180,11 @@ def main() -> None:
             "selected_mtime_max": max(mtimes, default=None),
             "candidate_event_count": len(events),
             "candidate_session_count": len({event["session_file"] for event in events}),
-            "candidate_reason_counts": dict(Counter(reason for event in events for reason in event["candidate_reasons"])),
+            "candidate_reason_counts": dict(
+                Counter(
+                    reason for event in events for reason in event["candidate_reasons"]
+                )
+            ),
         },
         "events": events,
     }

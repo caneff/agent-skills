@@ -8,6 +8,7 @@ Every case is a fixture repo written under pytest's `tmp_path`: a declaration
 in `AGENTS.md` and a few files that include each other. Nothing here runs a
 generator, because nothing in the resolver may.
 """
+
 import os
 import shutil
 import subprocess
@@ -34,8 +35,9 @@ DECLARED = """# Fixture repo
 
 def git(root, *args):
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    return subprocess.run(["git", "-C", str(root), *args], check=True,
-                          capture_output=True, env=env)
+    return subprocess.run(
+        ["git", "-C", str(root), *args], check=True, capture_output=True, env=env
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -50,6 +52,7 @@ def restore_permissions(tmp_path_factory):
 def repo(tmp_path_factory):
     """Factory: a fixture repo on disk, `{path: text}` plus an `AGENTS.md`, or
     no `AGENTS.md` at all when `agents` is None. Returns its root as a str."""
+
     def make(files, agents=DECLARED):
         root = str(tmp_path_factory.mktemp("repo"))
         git(root, "init", "-q")
@@ -73,8 +76,10 @@ def test_the_declaration_is_read_from_agents_md(repo):
 
 @pytest.mark.parametrize("space", [" ", ""], ids=["space", "no-space"])
 def test_a_colon_inside_the_emphasis_is_not_part_of_the_value(space):
-    text = (f"## Include closure\n\n- **Directive:**{space}`#include <path>`\n"
-            f"- **Generator:**{space}`make examples`\n")
+    text = (
+        f"## Include closure\n\n- **Directive:**{space}`#include <path>`\n"
+        f"- **Generator:**{space}`make examples`\n"
+    )
     got = C.parse_declaration(text)
     assert got.directive == "#include <path>", got
     assert got.generator == "make examples", got
@@ -97,9 +102,11 @@ SHARED = {
 def test_the_closure_is_every_file_that_includes_the_target(repo):
     root = repo(SHARED)
     got = C.resolve_closure(root, ["examples/_shared/line-kind.js"])
-    assert got == {"examples/_shared/line-kind.js",
-                   "examples/skyscraper/component.js",
-                   "examples/thermo/component.js"}, got
+    assert got == {
+        "examples/_shared/line-kind.js",
+        "examples/skyscraper/component.js",
+        "examples/thermo/component.js",
+    }, got
 
 
 def test_a_transitive_includer_is_not_in_the_closure(repo):
@@ -122,13 +129,17 @@ def test_the_closure_does_not_follow_forward_includes(repo):
     # regenerate the snippet, nor the snippet's other includers.
     root = repo(SHARED)
     got = C.resolve_closure(root, ["examples/skyscraper/component.js"])
-    assert got == {"examples/skyscraper/component.js",
-                   "examples/outside/component.js"}, got
+    assert got == {
+        "examples/skyscraper/component.js",
+        "examples/outside/component.js",
+    }, got
 
 
 def test_a_declared_none_closes_each_candidate_over_its_own_files(repo):
-    root = repo({"a/one.md": "#include ../b/two.md\n", "b/two.md": "x\n"},
-                agents="## Include closure\n\nNone \u2014 nothing here is generated.\n")
+    root = repo(
+        {"a/one.md": "#include ../b/two.md\n", "b/two.md": "x\n"},
+        agents="## Include closure\n\nNone \u2014 nothing here is generated.\n",
+    )
     got = C.resolve_closure(root, ["b/two.md"])
     assert got == {"b/two.md"}, got
 
@@ -141,12 +152,16 @@ def test_a_repo_that_declares_nothing_cannot_resolve_a_closure(repo):
 
 
 def test_a_directive_may_name_a_path_between_literals(repo):
-    root = repo({"page.html": '{% include "parts/head.html" %}\n',
-                 "parts/head.html": "<head>\n"},
-                agents='## Include closure\n\n'
-                       '- **Directive**: `{% include "<path>" %}`\n'
-                       '- **Paths**: repo-root\n'
-                       '- **Generator**: `make site`\n')
+    root = repo(
+        {
+            "page.html": '{% include "parts/head.html" %}\n',
+            "parts/head.html": "<head>\n",
+        },
+        agents="## Include closure\n\n"
+        '- **Directive**: `{% include "<path>" %}`\n'
+        "- **Paths**: repo-root\n"
+        "- **Generator**: `make site`\n",
+    )
     got = C.resolve_closure(root, ["parts/head.html"])
     assert got == {"parts/head.html", "page.html"}, got
 
@@ -166,15 +181,25 @@ def test_two_candidates_sharing_an_include_are_two_clumps(repo):
     # differ, so they are two clumps, and `loop.py dispatch`'s hold keeps
     # them apart.
     root = repo(SHARED)
-    got = C.clumps(root, [candidate(451, "examples/_shared/line-kind.js"),
-                          candidate(455, "examples/skyscraper/component.js")])
+    got = C.clumps(
+        root,
+        [
+            candidate(451, "examples/_shared/line-kind.js"),
+            candidate(455, "examples/skyscraper/component.js"),
+        ],
+    )
     assert numbers(got) == [[451], [455]], got
 
 
 def test_a_candidate_colliding_with_nothing_clumps_alone(repo):
     root = repo(SHARED)
-    got = C.clumps(root, [candidate(451, "examples/_shared/line-kind.js"),
-                          candidate(501, "docs/notes.md")])
+    got = C.clumps(
+        root,
+        [
+            candidate(451, "examples/_shared/line-kind.js"),
+            candidate(501, "docs/notes.md"),
+        ],
+    )
     assert numbers(got) == [[451], [501]], got
 
 
@@ -187,8 +212,9 @@ HUB = {"hub.md": "x\n", **{f"c{n}/own.md": "x\n" for n in range(1, 6)}}
 
 def test_one_hub_file_gives_five_candidates_five_clumps(repo):
     root = repo(HUB, agents=NONE_DECLARED)
-    got = C.clumps(root, [candidate(n, "hub.md", f"c{n}/own.md")
-                          for n in range(5, 0, -1)])
+    got = C.clumps(
+        root, [candidate(n, "hub.md", f"c{n}/own.md") for n in range(5, 0, -1)]
+    )
     assert numbers(got) == [[1], [2], [3], [4], [5]], got
     assert "families" not in got, got
 
@@ -197,8 +223,11 @@ def test_identical_closures_are_still_one_clump_each_in_every_mode(repo):
     shared = repo(SHARED)
     none = repo(HUB, agents=NONE_DECLARED)
     silent = repo({"hub.md": "x\n"}, agents=None)
-    for root, file in ((shared, "examples/_shared/line-kind.js"),
-                       (none, "hub.md"), (silent, "hub.md")):
+    for root, file in (
+        (shared, "examples/_shared/line-kind.js"),
+        (none, "hub.md"),
+        (silent, "hub.md"),
+    ):
         got = C.clumps(root, [candidate(n, file) for n in (7, 3)])
         assert numbers(got) == [[3], [7]], (root, got)
 
@@ -206,8 +235,11 @@ def test_identical_closures_are_still_one_clump_each_in_every_mode(repo):
 def closure_json(root, *specs):
     """`closure.py --json`, written where `loop.py dispatch --candidates`
     would read it."""
-    out = subprocess.run([sys.executable, CLOSURE, "--json", root, *specs],
-                         capture_output=True, text=True)
+    out = subprocess.run(
+        [sys.executable, CLOSURE, "--json", root, *specs],
+        capture_output=True,
+        text=True,
+    )
     assert out.returncode == 0, out
     path = os.path.join(root, "candidates.json")
     with open(path, "w") as fh:
@@ -217,6 +249,7 @@ def closure_json(root, *specs):
 
 def test_the_json_output_round_trips_through_read_clumps(repo):
     import loop
+
     root = repo(HUB, agents=NONE_DECLARED)
     specs = [f"{n}=hub.md,c{n}/own.md" for n in (1, 2)] + ["3=c3/own.md"]
     path, out = closure_json(root, *specs)
@@ -234,12 +267,13 @@ def test_a_live_clump_holds_those_sharing_its_files_and_another_dispatches(repo)
     # share the hub with it, and #4 shares nothing. Were `closure.py` to stop
     # emitting the files, nothing would be held and #2 and #3 would dispatch.
     import loop
+
     root = repo(HUB, agents=NONE_DECLARED)
-    path, _ = closure_json(root, *[f"{n}=hub.md,c{n}/own.md" for n in (1, 2, 3)],
-                           "4=c4/own.md")
+    path, _ = closure_json(
+        root, *[f"{n}=hub.md,c{n}/own.md" for n in (1, 2, 3)], "4=c4/own.md"
+    )
     listed = loop.read_clumps(path)
-    live = [dict(c, workspace="/w/implement-1") for c in listed
-            if c["tickets"] == [1]]
+    live = [dict(c, workspace="/w/implement-1") for c in listed if c["tickets"] == [1]]
     rest = [c for c in listed if c["tickets"] != [1]]
     state = loop.frontier(rest, live)
     assert [c["tickets"] for c in state["dispatchable"]] == [[4]], state
@@ -254,12 +288,17 @@ def test_the_hold_reads_a_closure_the_named_files_do_not_show(repo):
     # the `closure` key, so this goes red if `closure.py --json` stops
     # carrying it to `loop.py`.
     import loop
+
     root = repo(SHARED)
-    path, _ = closure_json(root, "451=examples/_shared/line-kind.js",
-                           "455=examples/skyscraper/component.js")
+    path, _ = closure_json(
+        root,
+        "451=examples/_shared/line-kind.js",
+        "455=examples/skyscraper/component.js",
+    )
     listed = loop.read_clumps(path)
-    live = [dict(c, workspace="/w/implement-451") for c in listed
-            if c["tickets"] == [451]]
+    live = [
+        dict(c, workspace="/w/implement-451") for c in listed if c["tickets"] == [451]
+    ]
     rest = [c for c in listed if c["tickets"] != [451]]
     state = loop.frontier(rest, live)
     assert state["dispatchable"] == [], state
@@ -267,10 +306,17 @@ def test_the_hold_reads_a_closure_the_named_files_do_not_show(repo):
 
 
 def test_a_repo_declaring_nothing_keeps_each_candidate_its_own_clump(repo):
-    root = repo({"a/one.js": "x\n", "a/two.js": "x\n", "b/three.js": "x\n"},
-                agents=None)
-    got = C.clumps(root, [candidate(1, "a/one.js"), candidate(2, "a/two.js"),
-                          candidate(3, "b/three.js")])
+    root = repo(
+        {"a/one.js": "x\n", "a/two.js": "x\n", "b/three.js": "x\n"}, agents=None
+    )
+    got = C.clumps(
+        root,
+        [
+            candidate(1, "a/one.js"),
+            candidate(2, "a/two.js"),
+            candidate(3, "b/three.js"),
+        ],
+    )
     assert got["mode"] == "subtree", got
     assert numbers(got) == [[1], [2], [3]], got
 
@@ -279,7 +325,9 @@ def test_one_each_is_no_longer_an_option(repo):
     root = repo({"a/one.js": "x\n"}, agents=None)
     out = subprocess.run(
         [sys.executable, CLOSURE, "--json", "--one-each", root, "1=a/one.js"],
-        capture_output=True, text=True)
+        capture_output=True,
+        text=True,
+    )
     assert out.returncode == 2, out
     assert "unknown option --one-each" in out.stderr, out.stderr
     assert out.stdout == "", out.stdout
@@ -292,7 +340,8 @@ def test_the_fallback_is_announced_in_stated_words(repo):
         "clumping: no closure \u2014 AGENTS.md declares no include closure, so "
         "the hold reads only the files each candidate names, and the "
         "files under a directory a candidate names; each candidate is its own "
-        "clump"), got
+        "clump"
+    ), got
 
 
 def test_a_declared_grammar_is_announced_with_its_directive_and_generator(repo):
@@ -302,20 +351,24 @@ def test_a_declared_grammar_is_announced_with_its_directive_and_generator(repo):
     assert got["announcement"] == (
         "clumping: include closure, from AGENTS.md "
         "(directive `#include <path>`, generator `make examples`); each "
-        "candidate is its own clump"), got
+        "candidate is its own clump"
+    ), got
 
 
 def test_a_declared_none_is_announced_as_its_own_third_answer(repo):
     # Silence and a stated None both clump each candidate on its own files
     # here; the report must still tell them apart, because silence is a gap
     # someone should close and None is the truth about the repo.
-    root = repo(SHARED, agents="## Include closure\n\nNone \u2014 nothing is generated.\n")
+    root = repo(
+        SHARED, agents="## Include closure\n\nNone \u2014 nothing is generated.\n"
+    )
     got = C.clumps(root, [candidate(1, "docs/notes.md")])
     assert got["mode"] == "no-include-graph", got
     assert got["announcement"] == (
         "clumping: include closure, from AGENTS.md (declared None: this repo "
         "has no include graph, so each candidate closes over its own files); "
-        "each candidate is its own clump"), got
+        "each candidate is its own clump"
+    ), got
 
 
 def test_the_whole_queue_is_resolved_against_one_repo_scan(repo, monkeypatch):
@@ -337,8 +390,11 @@ def test_no_code_path_runs_the_declared_generator(repo):
     got = C.resolve_closure(root, ["examples/_shared/line-kind.js"])
     assert "examples/skyscraper/component.js" in got, got
     C.clumps(root, [candidate(451, "examples/_shared/line-kind.js")])
-    subprocess.run([sys.executable, CLOSURE, root, "1=examples/_shared/line-kind.js"],
-                   capture_output=True, check=True)
+    subprocess.run(
+        [sys.executable, CLOSURE, root, "1=examples/_shared/line-kind.js"],
+        capture_output=True,
+        check=True,
+    )
     assert not os.path.exists(marker), "the declared generator ran"
 
 
@@ -346,8 +402,10 @@ def test_a_fenced_declaration_is_quoted_never_declared(repo):
     # The fence rule, reused rather than reimplemented: a doc that shows the
     # grammar inside a fence has declared nothing, and this repo's own
     # references/closure.md quotes exactly such a block.
-    agents = ("# Fixture\n\n```\n## Include closure\n\n"
-              "- **Directive**: `#include <path>`\n```\n")
+    agents = (
+        "# Fixture\n\n```\n## Include closure\n\n"
+        "- **Directive**: `#include <path>`\n```\n"
+    )
     root = repo(SHARED, agents=agents)
     got = C.clumps(root, [candidate(1, "docs/notes.md")])
     assert got["mode"] == "subtree", got
@@ -359,16 +417,19 @@ def test_an_indented_quotation_is_not_a_declaration():
     # no longer hidden by an (incorrect) fence match. `declaration_section`
     # reads raw `unfenced()` with no `_QUOTED` filter of its own, so without
     # this it reads the quoted example as this doc's real declaration.
-    text = ("## Include closure\n\n- a doc quotes another repo's block:\n\n"
-            "    ```\n"
-            "    - **Directive**: `#include <path>`\n"
-            "    - **Generator**: `make x`\n"
-            "    ```\n")
+    text = (
+        "## Include closure\n\n- a doc quotes another repo's block:\n\n"
+        "    ```\n"
+        "    - **Directive**: `#include <path>`\n"
+        "    - **Generator**: `make x`\n"
+        "    ```\n"
+    )
     assert C.parse_declaration(text) is None, C.parse_declaration(text)
 
 
-@pytest.mark.parametrize("section", ["", "we generate some things, probably\n"],
-                         ids=["empty", "prose"])
+@pytest.mark.parametrize(
+    "section", ["", "we generate some things, probably\n"], ids=["empty", "prose"]
+)
 def test_a_section_that_states_nothing_readable_is_silence(repo, section):
     # An empty section, or prose naming no directive and not saying None,
     # has declared nothing — and silence is the no-declaration fallback.
@@ -380,11 +441,17 @@ def test_a_section_that_states_nothing_readable_is_silence(repo, section):
 def test_the_command_line_prints_the_mode_and_the_clumps(repo):
     root = repo(SHARED)
     out = subprocess.run(
-        [sys.executable, CLOSURE, root,
-         "451=examples/_shared/line-kind.js",
-         "455=examples/skyscraper/component.js",
-         "501=docs/notes.md"],
-        capture_output=True, text=True)
+        [
+            sys.executable,
+            CLOSURE,
+            root,
+            "451=examples/_shared/line-kind.js",
+            "455=examples/skyscraper/component.js",
+            "501=docs/notes.md",
+        ],
+        capture_output=True,
+        text=True,
+    )
     assert out.returncode == 0, out
     assert "directive `#include <path>`" in out.stdout, out.stdout
     assert "clump #451  (" in out.stdout, out.stdout
@@ -398,8 +465,11 @@ def test_the_command_line_says_when_no_closure_was_resolved(repo):
     # the tickets named, and the line says so rather than calling them a
     # closure.
     root = repo({"a/one.js": "x\n", "b/two.js": "x\n"}, agents=None)
-    out = subprocess.run([sys.executable, CLOSURE, root, "1=a/one.js", "2=b/two.js"],
-                         capture_output=True, text=True)
+    out = subprocess.run(
+        [sys.executable, CLOSURE, root, "1=a/one.js", "2=b/two.js"],
+        capture_output=True,
+        text=True,
+    )
     assert out.returncode == 0, out
     assert "clumping: no closure" in out.stdout, out.stdout
     assert "named, no closure resolved" in out.stdout, out.stdout
@@ -408,8 +478,11 @@ def test_the_command_line_says_when_no_closure_was_resolved(repo):
 
 def test_a_malformed_candidate_is_one_stderr_line_not_a_traceback(repo):
     root = repo(SHARED)
-    out = subprocess.run([sys.executable, CLOSURE, root, "not-a-candidate"],
-                         capture_output=True, text=True)
+    out = subprocess.run(
+        [sys.executable, CLOSURE, root, "not-a-candidate"],
+        capture_output=True,
+        text=True,
+    )
     assert out.returncode == 1, out
     assert out.stderr.startswith("closure.py: "), out.stderr
     assert "Traceback" not in out.stderr, out.stderr
@@ -425,9 +498,13 @@ def test_a_dot_slash_spelling_is_the_bare_file(repo):
 
 def test_an_absolute_candidate_path_is_the_file_it_names(repo):
     root = repo(SHARED)
-    got = C.clumps(root, [
-        candidate(451, os.path.join(root, "examples/_shared/line-kind.js")),
-        candidate(455, "examples/skyscraper/component.js")])
+    got = C.clumps(
+        root,
+        [
+            candidate(451, os.path.join(root, "examples/_shared/line-kind.js")),
+            candidate(455, "examples/skyscraper/component.js"),
+        ],
+    )
     assert numbers(got) == [[451], [455]], got
 
 
@@ -442,8 +519,12 @@ def test_a_fenced_directive_in_a_doc_is_an_example_not_an_edge(repo):
     # `references/closure.md` shows the repo's include line; so will any doc
     # explaining the grammar. A quoted example must not join that doc to the
     # snippet's closure.
-    root = repo({"_shared/line-kind.js": "x\n",
-                 "docs/guide.md": "example:\n\n```\n#include ../_shared/line-kind.js\n```\n"})
+    root = repo(
+        {
+            "_shared/line-kind.js": "x\n",
+            "docs/guide.md": "example:\n\n```\n#include ../_shared/line-kind.js\n```\n",
+        }
+    )
     got = C.resolve_closure(root, ["_shared/line-kind.js"])
     assert got == {"_shared/line-kind.js"}, got
 
@@ -452,8 +533,12 @@ def test_a_triple_backtick_in_source_does_not_hide_the_directives_after_it(repo)
     # The other direction, and the expensive one: a ``` line in a source file
     # means nothing in particular, and reading it as a fence would drop a real
     # includer out of the closure.
-    root = repo({"_shared/line-kind.js": "x\n",
-                 "comp.js": "const doc = `\n```\n`;\n#include _shared/line-kind.js\n"})
+    root = repo(
+        {
+            "_shared/line-kind.js": "x\n",
+            "comp.js": "const doc = `\n```\n`;\n#include _shared/line-kind.js\n",
+        }
+    )
     got = C.resolve_closure(root, ["_shared/line-kind.js"])
     assert "comp.js" in got, got
 
@@ -463,8 +548,12 @@ def test_an_indented_directive_in_a_doc_is_an_example_not_an_edge(repo):
     # `declaration_section` now applies, and the same doc explaining the
     # grammar is exactly as likely to show the include line indented as
     # fenced.
-    root = repo({"_shared/line-kind.js": "x\n",
-                 "docs/guide.md": "example:\n\n    #include ../_shared/line-kind.js\n"})
+    root = repo(
+        {
+            "_shared/line-kind.js": "x\n",
+            "docs/guide.md": "example:\n\n    #include ../_shared/line-kind.js\n",
+        }
+    )
     got = C.resolve_closure(root, ["_shared/line-kind.js"])
     assert got == {"_shared/line-kind.js"}, got
 
@@ -489,8 +578,12 @@ def test_a_binary_file_is_not_scanned_for_directives(repo):
 
 
 def test_a_skipped_directory_holds_no_edges(repo):
-    root = repo({"_shared/line-kind.js": "x\n",
-                 "node_modules/dep/comp.js": "#include ../../_shared/line-kind.js\n"})
+    root = repo(
+        {
+            "_shared/line-kind.js": "x\n",
+            "node_modules/dep/comp.js": "#include ../../_shared/line-kind.js\n",
+        }
+    )
     os.chmod(os.path.join(root, "node_modules"), 0o000)
     got = C.resolve_closure(root, ["_shared/line-kind.js"])
     assert got == {"_shared/line-kind.js"}, got
@@ -500,9 +593,11 @@ def test_none_must_be_a_statement_not_the_first_word_of_prose(repo):
     # "None of the docs are generated, but examples/ are" declares nothing
     # this grammar can read; reading it as a stated None clumps every
     # candidate alone and puts two workers in the same files.
-    root = repo(SHARED,
-                agents="## Include closure\n\n"
-                       "None of the docs are generated, but examples/ are.\n")
+    root = repo(
+        SHARED,
+        agents="## Include closure\n\n"
+        "None of the docs are generated, but examples/ are.\n",
+    )
     got = C.clumps(root, [candidate(1, "docs/notes.md")])
     assert got["mode"] == "subtree", got
 
@@ -511,31 +606,42 @@ def test_repo_root_paths_are_read_from_the_root_not_the_includer(repo):
     # The two readings must disagree for this to witness anything, so the
     # includer sits in a subdirectory: file-relative would look for
     # `pages/parts/head.html`, which does not exist.
-    root = repo({"pages/index.html": '{% include "parts/head.html" %}\n',
-                 "parts/head.html": "<head>\n"},
-                agents='## Include closure\n\n'
-                       '- **Directive**: `{% include "<path>" %}`\n'
-                       '- **Paths**: repo-root\n'
-                       '- **Generator**: `make site`\n')
+    root = repo(
+        {
+            "pages/index.html": '{% include "parts/head.html" %}\n',
+            "parts/head.html": "<head>\n",
+        },
+        agents="## Include closure\n\n"
+        '- **Directive**: `{% include "<path>" %}`\n'
+        "- **Paths**: repo-root\n"
+        "- **Generator**: `make site`\n",
+    )
     got = C.resolve_closure(root, ["parts/head.html"])
     assert got == {"parts/head.html", "pages/index.html"}, got
 
 
 def test_a_directive_whose_literals_are_regex_metacharacters_is_matched_literally(repo):
-    root = repo({"comp.js": "{{ include(shared/line-kind.js) }}\n",
-                 "shared/line-kind.js": "x\n"},
-                agents="## Include closure\n\n"
-                       "- **Directive**: `{{ include(<path>) }}`\n"
-                       "- **Paths**: repo-root\n"
-                       "- **Generator**: `make examples`\n")
+    root = repo(
+        {
+            "comp.js": "{{ include(shared/line-kind.js) }}\n",
+            "shared/line-kind.js": "x\n",
+        },
+        agents="## Include closure\n\n"
+        "- **Directive**: `{{ include(<path>) }}`\n"
+        "- **Paths**: repo-root\n"
+        "- **Generator**: `make examples`\n",
+    )
     got = C.resolve_closure(root, ["shared/line-kind.js"])
     assert got == {"shared/line-kind.js", "comp.js"}, got
 
 
 def test_a_directive_with_no_path_slot_is_refused_by_name(repo):
-    root = repo(SHARED, agents="## Include closure\n\n"
-                               "- **Directive**: `#include`\n"
-                               "- **Generator**: `make examples`\n")
+    root = repo(
+        SHARED,
+        agents="## Include closure\n\n"
+        "- **Directive**: `#include`\n"
+        "- **Generator**: `make examples`\n",
+    )
     with pytest.raises(C.ClosureError) as exc:
         C.clumps(root, [candidate(1, "docs/notes.md")])
     assert "<path>" in str(exc.value), exc.value
@@ -565,8 +671,12 @@ def test_a_directive_past_the_old_megabyte_cutoff_is_still_an_edge(repo):
     # enormous line, so where a truncation lands has nothing to do with the
     # content. A missed edge is two workers in the same files.
     filler = "// pad\n" * 200_000  # ~1.4 MB, past the old cutoff
-    root = repo({"_shared/line-kind.js": "x\n",
-                 "bundle.js": filler + "#include _shared/line-kind.js\n"})
+    root = repo(
+        {
+            "_shared/line-kind.js": "x\n",
+            "bundle.js": filler + "#include _shared/line-kind.js\n",
+        }
+    )
     got = C.resolve_closure(root, ["_shared/line-kind.js"])
     assert "bundle.js" in got, sorted(got)
 
@@ -583,15 +693,22 @@ def test_a_file_past_the_scan_limit_fails_the_resolve(repo):
 
 
 def test_gitignored_oversized_files_do_not_break_the_resolve(repo):
-    root = repo({**SHARED, ".gitignore": ".scratch/\n",
-                 ".scratch/copycat-rsl/b14-solutions.txt": ""})
+    root = repo(
+        {
+            **SHARED,
+            ".gitignore": ".scratch/\n",
+            ".scratch/copycat-rsl/b14-solutions.txt": "",
+        }
+    )
     huge = os.path.join(root, ".scratch/copycat-rsl/b14-solutions.txt")
     with open(huge, "wb") as fh:
         fh.truncate(C.SCAN_LIMIT + 1)
     got = C.resolve_closure(root, ["examples/_shared/line-kind.js"])
-    assert got == {"examples/_shared/line-kind.js",
-                   "examples/skyscraper/component.js",
-                   "examples/thermo/component.js"}, got
+    assert got == {
+        "examples/_shared/line-kind.js",
+        "examples/skyscraper/component.js",
+        "examples/thermo/component.js",
+    }, got
 
     os.unlink(os.path.join(root, ".gitignore"))
     with pytest.raises(C.ClosureError) as exc:
@@ -602,19 +719,26 @@ def test_gitignored_oversized_files_do_not_break_the_resolve(repo):
 
 
 def test_tracked_and_untracked_includers_survive_ignore_rules(repo):
-    root = repo({"shared.js": "x\n", ".gitignore": ".scratch/\n",
-                 ".scratch/tracked\ncomponent.js": "#include ../shared.js\n",
-                 ".scratch/ignored.js": "#include ../shared.js\n",
-                 "untracked café.js": "#include shared.js\n"})
+    root = repo(
+        {
+            "shared.js": "x\n",
+            ".gitignore": ".scratch/\n",
+            ".scratch/tracked\ncomponent.js": "#include ../shared.js\n",
+            ".scratch/ignored.js": "#include ../shared.js\n",
+            "untracked café.js": "#include shared.js\n",
+        }
+    )
     git(root, "add", "-f", "shared.js", ".scratch/tracked\ncomponent.js")
     got = C.resolve_closure(root, ["shared.js"])
-    assert got == {"shared.js", ".scratch/tracked\ncomponent.js",
-                   "untracked café.js"}, got
+    assert got == {
+        "shared.js",
+        ".scratch/tracked\ncomponent.js",
+        "untracked café.js",
+    }, got
 
 
 def test_a_tracked_file_matching_ignore_rules_still_has_a_scan_limit(repo):
-    root = repo({"shared.js": "x\n", ".gitignore": "huge.js\n",
-                 "huge.js": "y" * 5000})
+    root = repo({"shared.js": "x\n", ".gitignore": "huge.js\n", "huge.js": "y" * 5000})
     git(root, "add", "-f", "huge.js")
     with pytest.raises(C.ClosureError) as exc:
         C.include_edges(root, C.declaration(root), limit=1000)
@@ -635,6 +759,7 @@ def test_a_failed_git_listing_is_not_an_empty_closure(repo):
 def fake_git_on_path(tmp_path_factory):
     """Factory: a directory holding a `git` that runs `script`, and nothing
     else."""
+
     def make(script):
         bin_dir = tmp_path_factory.mktemp("fake-git")
         path = bin_dir / "git"
@@ -653,8 +778,9 @@ def test_a_missing_git_is_not_an_empty_closure(repo, monkeypatch):
     assert "cannot read" in str(exc.value), exc.value
 
 
-def test_a_git_that_fails_silently_is_not_an_empty_closure(repo, fake_git_on_path,
-                                                           monkeypatch):
+def test_a_git_that_fails_silently_is_not_an_empty_closure(
+    repo, fake_git_on_path, monkeypatch
+):
     # Exit status alone: no stderr for the other clause to catch.
     root = repo(SHARED)
     monkeypatch.setenv("PATH", fake_git_on_path("exit 1"))
@@ -664,13 +790,16 @@ def test_a_git_that_fails_silently_is_not_an_empty_closure(repo, fake_git_on_pat
 
 
 def test_a_git_that_warns_on_stderr_but_exits_zero_still_lists_its_files(
-        repo, fake_git_on_path, monkeypatch):
+    repo, fake_git_on_path, monkeypatch
+):
     # A config warning is stderr on a good run; the exit status decides. The
     # fake warns, then runs the real git with the flags it was given.
     root = repo(SHARED)
     real = shutil.which("git")
-    monkeypatch.setenv("PATH", fake_git_on_path(
-        f"echo 'warning: noisy config' >&2\nexec {real} \"$@\""))
+    monkeypatch.setenv(
+        "PATH",
+        fake_git_on_path(f"echo 'warning: noisy config' >&2\nexec {real} \"$@\""),
+    )
     got = C.resolve_closure(root, ["examples/_shared/line-kind.js"])
     assert "examples/skyscraper/component.js" in got, got
 
@@ -678,8 +807,12 @@ def test_a_git_that_warns_on_stderr_but_exits_zero_still_lists_its_files(
 def test_the_scan_pins_git_to_the_c_locale(repo, fake_git_on_path, monkeypatch):
     # The unreadable-directory guard matches git's English warning text.
     root = repo(SHARED)
-    monkeypatch.setenv("PATH", fake_git_on_path(
-        '[ "$LC_ALL" = C ] || exit 1\nexec ' + shutil.which("git") + ' "$@"'))
+    monkeypatch.setenv(
+        "PATH",
+        fake_git_on_path(
+            '[ "$LC_ALL" = C ] || exit 1\nexec ' + shutil.which("git") + ' "$@"'
+        ),
+    )
     # A refusal here (the fake exited 1) raises and fails the test.
     got = C.resolve_closure(root, ["examples/_shared/line-kind.js"])
     assert "examples/skyscraper/component.js" in got, got
@@ -695,8 +828,9 @@ def test_a_callers_git_environment_does_not_redirect_the_scan(repo, monkeypatch)
     assert "examples/skyscraper/component.js" in got, got
 
 
-def test_a_callers_git_config_environment_still_reaches_the_scan_1254(repo, tmp_path,
-                                                                      monkeypatch):
+def test_a_callers_git_config_environment_still_reaches_the_scan_1254(
+    repo, tmp_path, monkeypatch
+):
     # GIT_CONFIG_* repoints nothing, and stripping it drops settings the
     # scan needs (a `safe.directory` passed this way). An excludesFile
     # passed the same way shows it arrived.
@@ -711,8 +845,7 @@ def test_a_callers_git_config_environment_still_reaches_the_scan_1254(repo, tmp_
 
 
 def test_an_unreadable_gitignored_directory_does_not_break_the_resolve(repo):
-    root = repo({**SHARED, ".gitignore": ".scratch/\n",
-                 ".scratch/notes.txt": "x\n"})
+    root = repo({**SHARED, ".gitignore": ".scratch/\n", ".scratch/notes.txt": "x\n"})
     os.chmod(os.path.join(root, ".scratch"), 0o000)
     got = C.resolve_closure(root, ["examples/_shared/line-kind.js"])
     assert "examples/skyscraper/component.js" in got, got
@@ -740,8 +873,10 @@ def test_a_file_that_cannot_be_opened_is_not_a_file_with_no_includes(repo):
     assert "cannot read" in str(exc.value), exc.value
 
 
-PY_ROOT = ("## Include closure\n\n- **Directive**: `python imports`\n"
-           "- **Paths**: repo-root\n- **Generator**: `none`\n")
+PY_ROOT = (
+    "## Include closure\n\n- **Directive**: `python imports`\n"
+    "- **Paths**: repo-root\n- **Generator**: `none`\n"
+)
 PY_FILE = PY_ROOT.replace("repo-root", "relative to the including file")
 
 
@@ -755,49 +890,67 @@ def py_closure(repo):
 
 def test_the_directive_is_matched_whatever_its_case_and_spacing(repo):
     text = "## Include closure\n- **Directive**: `Python   Imports`\n"
-    got = C.resolve_closure(repo({"codec.py": "x\n", "a.py": "import codec\n"},
-                                 agents=text), ["codec.py"])
+    got = C.resolve_closure(
+        repo({"codec.py": "x\n", "a.py": "import codec\n"}, agents=text), ["codec.py"]
+    )
     assert got == {"codec.py", "a.py"}, got
 
 
 def test_each_import_form_is_an_edge_to_the_module_file(py_closure):
-    forms = {"a.py": "import codec\n",
-             "b.py": "import codec as c\n",
-             "c.py": "import os, codec\n",
-             "d.py": "from codec import encode\n",
-             "e.py": "def f():\n    import codec\n"}
+    forms = {
+        "a.py": "import codec\n",
+        "b.py": "import codec as c\n",
+        "c.py": "import os, codec\n",
+        "d.py": "from codec import encode\n",
+        "e.py": "def f():\n    import codec\n",
+    }
     got = py_closure({"codec.py": "x = 1\n", **forms, "none.py": "import os\n"})
     assert got == {"codec.py", *forms}, got
 
 
 def test_a_dotted_import_follows_the_path_and_a_package_is_init(py_closure):
-    files = {"pkg/__init__.py": "", "pkg/sub.py": "x = 1\n",
-             "a.py": "import pkg.sub\n", "b.py": "from pkg import thing\n",
-             "c.py": "from pkg.sub import y\n"}
+    files = {
+        "pkg/__init__.py": "",
+        "pkg/sub.py": "x = 1\n",
+        "a.py": "import pkg.sub\n",
+        "b.py": "from pkg import thing\n",
+        "c.py": "from pkg.sub import y\n",
+    }
     assert py_closure(files, "pkg/sub.py") == {"pkg/sub.py", "a.py", "c.py"}
     assert py_closure(files, "pkg/__init__.py") == {"pkg/__init__.py", "b.py"}
 
 
 def test_a_from_import_of_a_submodule_is_an_edge_to_that_file(py_closure):
-    files = {"pkg/__init__.py": "", "pkg/sub.py": "x = 1\n",
-             "a.py": "from pkg import sub\n"}
+    files = {
+        "pkg/__init__.py": "",
+        "pkg/sub.py": "x = 1\n",
+        "a.py": "from pkg import sub\n",
+    }
     assert py_closure(files, "pkg/sub.py") == {"pkg/sub.py", "a.py"}
 
 
 def test_a_name_with_no_tracked_file_drops_out(py_closure):
-    got = py_closure({"codec.py": "x\n", "a.py": "import json, numpy\nimport os.path\n"})
+    got = py_closure(
+        {"codec.py": "x\n", "a.py": "import json, numpy\nimport os.path\n"}
+    )
     assert got == {"codec.py"}, got
 
 
 def test_a_relative_import_is_out_of_scope(py_closure):
-    got = py_closure({"codec.py": "x\n", "a.py": "from . import codec\n",
-                      "b.py": "from .codec import x\n"})
+    got = py_closure(
+        {
+            "codec.py": "x\n",
+            "a.py": "from . import codec\n",
+            "b.py": "from .codec import x\n",
+        }
+    )
     assert got == {"codec.py"}, got
 
 
 def test_a_valid_file_with_a_parse_warning_is_read_without_noise(repo):
-    root = repo({"codec.py": "x\n", "a.py": 'import codec\ns = "\\d"\n'},
-                agents=PY_ROOT)
+    root = repo(
+        {"codec.py": "x\n", "a.py": 'import codec\ns = "\\d"\n'}, agents=PY_ROOT
+    )
     with warnings.catch_warnings(record=True) as seen:
         warnings.simplefilter("error")
         got = C.resolve_closure(root, ["codec.py"])
@@ -805,8 +958,7 @@ def test_a_valid_file_with_a_parse_warning_is_read_without_noise(repo):
 
 
 def test_a_python_file_that_is_not_text_fails_the_resolve_by_name(repo):
-    root = repo({"codec.py": "x\n", "nul.py": "import codec\0\n"},
-                agents=PY_ROOT)
+    root = repo({"codec.py": "x\n", "nul.py": "import codec\0\n"}, agents=PY_ROOT)
     with pytest.raises(C.ClosureError) as exc:
         C.resolve_closure(root, ["codec.py"])
     assert "nul.py" in str(exc.value), exc.value
@@ -843,50 +995,70 @@ def test_a_python_file_that_does_not_parse_fails_the_resolve_by_name(repo):
 
 
 def test_python_imports_give_each_clump_the_importers_of_its_target(repo):
-    files = {"codec.py": "x\n", "toolkit.py": "y\n",
-             "one.py": "import codec\n", "two.py": "from toolkit import y\n"}
-    got = C.clumps(repo(files, agents=PY_ROOT),
-                   [candidate(1, "codec.py"), candidate(2, "toolkit.py")])
+    files = {
+        "codec.py": "x\n",
+        "toolkit.py": "y\n",
+        "one.py": "import codec\n",
+        "two.py": "from toolkit import y\n",
+    }
+    got = C.clumps(
+        repo(files, agents=PY_ROOT),
+        [candidate(1, "codec.py"), candidate(2, "toolkit.py")],
+    )
     assert [c["closure"] for c in got["clumps"]] == [
-        ["codec.py", "one.py"], ["toolkit.py", "two.py"]], got
+        ["codec.py", "one.py"],
+        ["toolkit.py", "two.py"],
+    ], got
 
 
 # `sys.path` inserts (#1981): a skill's script puts a sibling directory on the
 # path and imports a helper from it, so the module name resolves against that
 # directory and against neither the repo root nor the importing file's own.
-AGENT_SKILLS = ("## Include closure\n\n- **Directive**: `python imports`\n"
-                "- **Paths**: relative to the including file\n")
+AGENT_SKILLS = (
+    "## Include closure\n\n- **Directive**: `python imports`\n"
+    "- **Paths**: relative to the including file\n"
+)
 SKILLS_SHAPED = {
     "common/helper.py": "X = 1\n",
     "other/unrelated.py": "Y = 1\n",
     "implement/tool.py": (
         "import os, sys\n"
         "sys.path.insert(0, os.path.join(os.path.dirname("
-        "os.path.abspath(__file__)), \"..\", \"common\"))\n"
-        "import helper\n"),
+        'os.path.abspath(__file__)), "..", "common"))\n'
+        "import helper\n"
+    ),
     "implement/tool_test.py": (
         "import sys\nfrom pathlib import Path\n"
         "sys.path.insert(0, str(Path(__file__).resolve().parent.parent"
-        " / \"common\"))\nimport helper\n"),
+        ' / "common"))\nimport helper\n'
+    ),
     "implement/third.py": (
         "import os, sys\nHERE = os.path.dirname(os.path.abspath(__file__))\n"
-        "sys.path.append(os.path.join(HERE, \"..\", \"common\"))\n"
-        "from helper import X\n"),
+        'sys.path.append(os.path.join(HERE, "..", "common"))\n'
+        "from helper import X\n"
+    ),
     "implement/bare.py": "import helper\n",
 }
 
 
 def test_a_helper_imported_through_a_sys_path_insert_is_in_the_closure(py_closure):
     got = py_closure(SKILLS_SHAPED, "common/helper.py", agents=AGENT_SKILLS)
-    assert got == {"common/helper.py", "implement/tool.py",
-                   "implement/tool_test.py", "implement/third.py"}, got
+    assert got == {
+        "common/helper.py",
+        "implement/tool.py",
+        "implement/tool_test.py",
+        "implement/third.py",
+    }, got
 
 
 def test_an_unparsable_file_under_a_fixtures_directory_is_skipped(py_closure):
     # tests/fixtures/ holds deliberately broken files (#1981); their imports
     # reach no real code, so they must not fail every resolve.
-    files = {"codec.py": "x\n", "a.py": "import codec\n",
-             "tests/fixtures/x/broken.py": "def f(:\n    pass\n"}
+    files = {
+        "codec.py": "x\n",
+        "a.py": "import codec\n",
+        "tests/fixtures/x/broken.py": "def f(:\n    pass\n",
+    }
     assert py_closure(files) == {"codec.py", "a.py"}
 
 
@@ -897,25 +1069,41 @@ def test_an_unparsable_file_elsewhere_still_fails_the_resolve(py_closure):
 
 
 def test_an_os_pardir_insert_is_read_as_the_parent(py_closure):
-    files = {"common/helper.py": "X = 1\n",
-             "implement/tool.py": ("import os, sys\nsys.path.insert(0, os.path.join("
-                                   "os.path.dirname(__file__), os.pardir, \"common\"))\n"
-                                   "import helper\n")}
-    assert py_closure(files, "common/helper.py", agents=AGENT_SKILLS) \
-        == {"common/helper.py", "implement/tool.py"}
+    files = {
+        "common/helper.py": "X = 1\n",
+        "implement/tool.py": (
+            "import os, sys\nsys.path.insert(0, os.path.join("
+            'os.path.dirname(__file__), os.pardir, "common"))\n'
+            "import helper\n"
+        ),
+    }
+    assert py_closure(files, "common/helper.py", agents=AGENT_SKILLS) == {
+        "common/helper.py",
+        "implement/tool.py",
+    }
 
 
 def test_a_parents_index_insert_is_read(py_closure):
-    files = {"common/helper.py": "X = 1\n",
-             "a/b/tool.py": ("import sys\nfrom pathlib import Path\n"
-                             "sys.path.insert(0, str(Path(__file__).resolve()"
-                             ".parents[2] / \"common\"))\nimport helper\n")}
-    assert py_closure(files, "common/helper.py", agents=AGENT_SKILLS) \
-        == {"common/helper.py", "a/b/tool.py"}
+    files = {
+        "common/helper.py": "X = 1\n",
+        "a/b/tool.py": (
+            "import sys\nfrom pathlib import Path\n"
+            "sys.path.insert(0, str(Path(__file__).resolve()"
+            '.parents[2] / "common"))\nimport helper\n'
+        ),
+    }
+    assert py_closure(files, "common/helper.py", agents=AGENT_SKILLS) == {
+        "common/helper.py",
+        "a/b/tool.py",
+    }
 
 
 def test_a_parsable_fixture_keeps_its_edges(py_closure):
-    files = {"tests/fixtures/x/sample.py": "X = 1\n",
-             "tests/fixtures/x/test_sample.py": "import sample\n"}
-    assert py_closure(files, "tests/fixtures/x/sample.py", agents=AGENT_SKILLS) \
-        == {"tests/fixtures/x/sample.py", "tests/fixtures/x/test_sample.py"}
+    files = {
+        "tests/fixtures/x/sample.py": "X = 1\n",
+        "tests/fixtures/x/test_sample.py": "import sample\n",
+    }
+    assert py_closure(files, "tests/fixtures/x/sample.py", agents=AGENT_SKILLS) == {
+        "tests/fixtures/x/sample.py",
+        "tests/fixtures/x/test_sample.py",
+    }

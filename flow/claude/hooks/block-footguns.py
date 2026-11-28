@@ -42,6 +42,7 @@ guard that crashed quietly would read as a command with nothing wrong in it.
 It does not block on its own fault, since none of these shapes is a loss that
 justifies refusing every Bash call.
 """
+
 import json
 import os
 import re
@@ -50,8 +51,26 @@ import sys
 # ---- shell tokenizer: words and operators, quotes and comments understood ----
 
 # Longest first, so `<<<` is not read as `<<` then `<`.
-OPERATORS = ("<<<", "<<-", "&&", "||", "|&", ";;", "<<", ">>", ">&", "&>", "<&",
-             "|", ";", "&", "(", ")", "<", ">")
+OPERATORS = (
+    "<<<",
+    "<<-",
+    "&&",
+    "||",
+    "|&",
+    ";;",
+    "<<",
+    ">>",
+    ">&",
+    "&>",
+    "<&",
+    "|",
+    ";",
+    "&",
+    "(",
+    ")",
+    "<",
+    ">",
+)
 SEPARATORS = {"&&", "||", "|&", "|", ";", ";;", "&", "(", ")", "\n"}
 PIPES = {"|", "|&"}
 STDIN_OPS = {"<", "<<", "<<-", "<<<", "<&"}
@@ -126,7 +145,7 @@ def tokenize(s, nested, ticks=None):
         elif c == "'":
             j = s.find("'", i + 1)
             j = n if j < 0 else j
-            cur = (cur or "") + s[i + 1:j]
+            cur = (cur or "") + s[i + 1 : j]
             i = j + 1
             continue
         elif c == '"':
@@ -134,7 +153,7 @@ def tokenize(s, nested, ticks=None):
             while j < n and s[j] != '"':
                 if s[j] == "\\" and j + 1 < n:
                     j += 1
-                elif s[j] == "$" and s[j + 1:j + 2] == "(":
+                elif s[j] == "$" and s[j + 1 : j + 2] == "(":
                     # A `$(...)` body is a script of its own, where quotes count
                     # again: `"$(printf 'a `x` b')"` holds no substitution.
                     end = close_paren(s, j + 2)
@@ -144,15 +163,15 @@ def tokenize(s, nested, ticks=None):
                         buf += s[j]
                         j += 1
                         continue
-                    nested.append(s[j + 2:end])
+                    nested.append(s[j + 2 : end])
                     buf += "$x"
                     j = end + 1
                     continue
                 elif s[j] == "`" and ticks is not None:
                     end = s.find("`", j + 1)
                     end = n if end < 0 else end
-                    ticks.append(s[j + 1:end])
-                    buf += s[j:end + 1]
+                    ticks.append(s[j + 1 : end])
+                    buf += s[j : end + 1]
                     j = end + 1
                     continue
                 buf += s[j]
@@ -160,7 +179,7 @@ def tokenize(s, nested, ticks=None):
             cur = (cur or "") + buf
             i = j + 1
             continue
-        elif c == "`" or (c == "$" and s[i + 1:i + 2] == "("):
+        elif c == "`" or (c == "$" and s[i + 1 : i + 2] == "("):
             start = i + (1 if c == "`" else 2)
             if c == "`":
                 end = s.find("`", start)
@@ -220,22 +239,71 @@ def commands(tokens):
 
 # ---- guard 1: bare rg ----
 
-PREFIX = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "sudo",
-          "time", "env", "nohup", "exec", "command"}
+PREFIX = {
+    "if",
+    "then",
+    "else",
+    "elif",
+    "do",
+    "while",
+    "until",
+    "!",
+    "{",
+    "sudo",
+    "time",
+    "env",
+    "nohup",
+    "exec",
+    "command",
+}
 # rg flags that take a value as their own word (the short ones, and the long
 # ones given without `=`).
 SHORT_VALUE = set("efgtTmACBjEMrd")
-LONG_VALUE = {"--regexp", "--file", "--glob", "--iglob", "--type", "--type-not",
-              "--type-add", "--max-count", "--after-context", "--before-context",
-              "--context", "--threads", "--replace", "--max-columns",
-              "--max-depth", "--maxdepth", "--max-filesize", "--encoding",
-              "--colors", "--sort", "--sortr", "--engine", "--ignore-file",
-              "--pre", "--pre-glob", "--path-separator", "--context-separator",
-              "--dfa-size-limit", "--regex-size-limit", "--field-match-separator",
-              "--field-context-separator", "--hyperlink-format"}
+LONG_VALUE = {
+    "--regexp",
+    "--file",
+    "--glob",
+    "--iglob",
+    "--type",
+    "--type-not",
+    "--type-add",
+    "--max-count",
+    "--after-context",
+    "--before-context",
+    "--context",
+    "--threads",
+    "--replace",
+    "--max-columns",
+    "--max-depth",
+    "--maxdepth",
+    "--max-filesize",
+    "--encoding",
+    "--colors",
+    "--sort",
+    "--sortr",
+    "--engine",
+    "--ignore-file",
+    "--pre",
+    "--pre-glob",
+    "--path-separator",
+    "--context-separator",
+    "--dfa-size-limit",
+    "--regex-size-limit",
+    "--field-match-separator",
+    "--field-context-separator",
+    "--hyperlink-format",
+}
 PATTERN_FLAGS = {"--regexp", "--file"}
-NO_SEARCH = {"--files", "--type-list", "--help", "-h", "--version", "-V",
-             "--pcre2-version", "--generate"}
+NO_SEARCH = {
+    "--files",
+    "--type-list",
+    "--help",
+    "-h",
+    "--version",
+    "-V",
+    "--pcre2-version",
+    "--generate",
+}
 
 
 # Wrappers that run the next command with their own options before it.
@@ -293,7 +361,12 @@ def scan_commands(scan, depth=0, ticks=None):
     for cmd in commands(tokenize(scan, nested, ticks)):
         yield cmd
         words = strip_prefix(cmd[0])
-        if depth < 5 and words and os.path.basename(words[0]) in SHELLS and "-c" in words[1:-1]:
+        if (
+            depth < 5
+            and words
+            and os.path.basename(words[0]) in SHELLS
+            and "-c" in words[1:-1]
+        ):
             nested.append(words[words.index("-c", 1) + 1])
     if depth < 5:
         for body in nested:
@@ -338,7 +411,10 @@ def runs_python(scan):
 OPEN_ARG = r"(?P<arg>[^,()]*(?:\([^()]*\)[^,()]*)*?)"
 OPEN_CALL = re.compile(r"\bopen\(\s*" + OPEN_ARG + r"\s*[,)]")
 WRITE_OPEN = re.compile(
-    r"""\bopen\(\s*""" + OPEN_ARG + r"""\s*,\s*(?:mode\s*=\s*)?['"](?P<mode>[^'"]*)['"]""")
+    r"""\bopen\(\s*"""
+    + OPEN_ARG
+    + r"""\s*,\s*(?:mode\s*=\s*)?['"](?P<mode>[^'"]*)['"]"""
+)
 MODE_LITERAL = re.compile(r"""['"]([rwaxbt+U]+)['"]""")
 
 
@@ -368,7 +444,7 @@ def statement_tail(text, start):
     line_start = text.rfind("\n", 0, start) + 1
     indent = len(text[line_start:]) - len(text[line_start:].lstrip(" \t"))
     body = [head]
-    for line in text[i + 1:].split("\n"):
+    for line in text[i + 1 :].split("\n"):
         if line.strip() and len(line) - len(line.lstrip(" \t")) <= indent:
             break
         body.append(line)
@@ -391,7 +467,7 @@ def reads_after_truncate(command):
             if norm(r.group("arg")) != arg:
                 continue
             call_end = tail.find(")", r.start())
-            call = tail[r.start():call_end + 1 if call_end >= 0 else None]
+            call = tail[r.start() : call_end + 1 if call_end >= 0 else None]
             mode = MODE_LITERAL.search(call)
             if mode and re.search(r"[wax]", mode.group(1)):
                 continue
@@ -419,7 +495,7 @@ def strip_heredocs(command, expanded=None):
         out.append(line)
         for m in HEREDOC.finditer(line):
             # An arithmetic `((` still open before the `<<` makes it a shift.
-            before = line[:m.start()] + m.group(1)
+            before = line[: m.start()] + m.group(1)
             if "((" in before and "))" not in before.rsplit("((", 1)[1]:
                 continue
             delim, quoted = m.group(3), bool(m.group(2))
@@ -438,7 +514,7 @@ def is_settings_link(word):
     home = os.path.expanduser("~")
     for form in HOME_FORMS:
         if word.startswith(form):
-            word = home + "/" + word[len(form):]
+            word = home + "/" + word[len(form) :]
             break
     return os.path.normpath(word) == os.path.join(home, ".claude", "settings.json")
 
@@ -476,7 +552,7 @@ def destinations(args):
         elif a.startswith("--target-directory="):
             target = a.split("=", 1)[1]
         elif a.startswith("-") and not a.startswith("--") and "t" in a[1:]:
-            rest = a[a.index("t", 1) + 1:]
+            rest = a[a.index("t", 1) + 1 :]
             if rest:
                 target = rest
             else:
@@ -507,14 +583,18 @@ def replaces_settings_link(scan):
             hit = any(is_settings_link(d) for d in destinations(args))
         elif name == "cp":
             hit = "--remove-destination" in args and any(
-                is_settings_link(d) for d in destinations(args))
+                is_settings_link(d) for d in destinations(args)
+            )
         elif name == "sed":
-            hit = (any(in_place_flag(a, "efl") for a in args)
-                   and "--follow-symlinks" not in args
-                   and any(is_settings_link(a) for a in args))
+            hit = (
+                any(in_place_flag(a, "efl") for a in args)
+                and "--follow-symlinks" not in args
+                and any(is_settings_link(a) for a in args)
+            )
         elif name == "perl":
-            hit = (any(in_place_flag(a, "eEMmIxdDF") for a in args)
-                   and any(is_settings_link(a) for a in args))
+            hit = any(in_place_flag(a, "eEMmIxdDF") for a in args) and any(
+                is_settings_link(a) for a in args
+            )
         else:
             hit = False
         if hit:
@@ -523,6 +603,7 @@ def replaces_settings_link(scan):
 
 
 # ---- main ----
+
 
 def main():
     try:
@@ -538,39 +619,56 @@ def main():
         # so it scans the raw command, but only when a Python command runs.
         path = reads_after_truncate(command) if runs_python(scan) else None
         if path is not None:
-            print(f"BLOCKED: '{command[:200]}' opens {path} for writing and reads it "
-                  "in the same statement. The write-mode open truncates the file "
-                  "before the read runs, so the file ends up empty. Read into a "
-                  "variable first, then write: `s = open(p).read()` then "
-                  "`open(p, 'w').write(f(s))`.", file=sys.stderr)
+            print(
+                f"BLOCKED: '{command[:200]}' opens {path} for writing and reads it "
+                "in the same statement. The write-mode open truncates the file "
+                "before the read runs, so the file ends up empty. Read into a "
+                "variable first, then write: `s = open(p).read()` then "
+                "`open(p, 'w').write(f(s))`.",
+                file=sys.stderr,
+            )
             return 2
         if bare_rg(scan):
-            print(f"BLOCKED: '{command[:200]}' runs rg with no path. The harness's "
-                  "stdin is neither a tty nor /dev/null, so rg reads stdin and the "
-                  "call hangs until its timeout. Pass a path (`rg <pattern> .`) or "
-                  "use `git grep <pattern>`.", file=sys.stderr)
+            print(
+                f"BLOCKED: '{command[:200]}' runs rg with no path. The harness's "
+                "stdin is neither a tty nor /dev/null, so rg reads stdin and the "
+                "call hangs until its timeout. Pass a path (`rg <pattern> .`) or "
+                "use `git grep <pattern>`.",
+                file=sys.stderr,
+            )
             return 2
         if replaces_settings_link(scan):
-            print(f"BLOCKED: '{command[:200]}' replaces ~/.claude/settings.json, "
-                  "which is meant to be a symlink to "
-                  "~/.agents/skills/flow/claude/settings.json: a plain file put "
-                  "there detaches the live config from the repo. Edit it in place "
-                  "instead: the Edit tool on the file, `cp` or a redirect "
-                  "(both write through the link), or `sed -i --follow-symlinks`.",
-                  file=sys.stderr)
+            print(
+                f"BLOCKED: '{command[:200]}' replaces ~/.claude/settings.json, "
+                "which is meant to be a symlink to "
+                "~/.agents/skills/flow/claude/settings.json: a plain file put "
+                "there detaches the live config from the repo. Edit it in place "
+                "instead: the Edit tool on the file, `cp` or a redirect "
+                "(both write through the link), or `sed -i --follow-symlinks`.",
+                file=sys.stderr,
+            )
             return 2
         ticks = backtick_bodies(scan) if "`" in scan else []
         ticks += re.findall(r"(?<!\\)`([^`]*)`", "\n".join(expanded))
         if ticks:
-            print(f"BLOCKED: '{command[:200]}' uses a backtick command substitution. "
-                  "Claude Code's built-in safety check cannot parse it and refuses "
-                  "the whole call as a possible dangerous rm, even when nothing is "
-                  "removed. Write each `cmd` as $(cmd), for example "
-                  f"`{ticks[0][:80]}` -> $({ticks[0][:80]}).", file=sys.stderr)
+            print(
+                f"BLOCKED: '{command[:200]}' uses a backtick command substitution. "
+                "Claude Code's built-in safety check cannot parse it and refuses "
+                "the whole call as a possible dangerous rm, even when nothing is "
+                "removed. Write each `cmd` as $(cmd), for example "
+                f"`{ticks[0][:80]}` -> $({ticks[0][:80]}).",
+                file=sys.stderr,
+            )
             return 2
         return 0
     except Exception as e:
-        print(json.dumps({"systemMessage": f"block-footguns.py: guard did not run: {type(e).__name__}: {e}"}))
+        print(
+            json.dumps(
+                {
+                    "systemMessage": f"block-footguns.py: guard did not run: {type(e).__name__}: {e}"
+                }
+            )
+        )
         return 0
 
 

@@ -32,6 +32,7 @@ report, which depends on the findings given, is built here.
 Exit 0 and the dispatch line on stdout; 2 on a bad input, with nothing written
 and nothing on stdout.
 """
+
 import argparse
 import os
 import posixpath
@@ -63,17 +64,26 @@ def parse_assignments(specs):
         if not sep or not name:
             raise BadInput(f"--assign {spec!r} is not <worker>=<file>[,<file>...]")
         if ":" in name:
-            raise BadInput(f"worker name {name!r} holds ':', which --finding reads as the worker/id separator")
+            raise BadInput(
+                f"worker name {name!r} holds ':', which --finding reads as the worker/id separator"
+            )
         if name in owners:
             raise BadInput(f"worker {name} is assigned twice")
-        files = list(dict.fromkeys(posixpath.normpath(f.strip()) for f in rest.split(",") if f.strip()))
+        files = list(
+            dict.fromkeys(
+                posixpath.normpath(f.strip()) for f in rest.split(",") if f.strip()
+            )
+        )
         if not files:
             raise BadInput(f"worker {name} owns no files")
         for other, theirs in owners.items():
             for f in files:
                 for g in theirs:
                     if overlaps(f, g):
-                        raise BadInput(f"{f} is owned by both {other} and {name}" + ("" if f == g else f" (as {g})"))
+                        raise BadInput(
+                            f"{f} is owned by both {other} and {name}"
+                            + ("" if f == g else f" (as {g})")
+                        )
         owners[name] = files
     return owners
 
@@ -93,14 +103,20 @@ def check_sub_ids(fid, worker, seen, parts):
     m = SUB_ID.fullmatch(fid)
     whole = m.group(1) if m else fid
     if m and whole in seen:
-        raise BadInput(f"finding {fid} is a part of {whole}, which is also given: pass the whole id or its parts, not both")
+        raise BadInput(
+            f"finding {fid} is a part of {whole}, which is also given: pass the whole id or its parts, not both"
+        )
     if not m and parts.get(fid):
-        raise BadInput(f"finding {fid} is also given as parts ({', '.join(parts[fid])}): pass the whole id or its parts, not both")
+        raise BadInput(
+            f"finding {fid} is also given as parts ({', '.join(parts[fid])}): pass the whole id or its parts, not both"
+        )
     if m:
         for sibling, owner in parts.setdefault(whole, {}).items():
             if owner == worker:
-                raise BadInput(f"finding parts {sibling} and {fid} of {whole} both go to {worker}: "
-                               "sub-ids are one worker each, so give that worker the whole id")
+                raise BadInput(
+                    f"finding parts {sibling} and {fid} of {whole} both go to {worker}: "
+                    "sub-ids are one worker each, so give that worker the whole id"
+                )
         parts[whole][fid] = worker
 
 
@@ -120,30 +136,54 @@ def parse_findings(flagged, owners):
             if not (sep and colon and worker and fid and text):
                 raise BadInput(f"finding {spec!r} is not <worker>:<id>=<text>")
             if not re.fullmatch(r"[A-Za-z0-9._-]+", fid):
-                raise BadInput(f"finding id {fid!r} may hold only letters, digits, '.', '_' and '-'")
+                raise BadInput(
+                    f"finding id {fid!r} may hold only letters, digits, '.', '_' and '-'"
+                )
             if worker not in owners:
-                raise BadInput(f"finding {fid} is for {worker}, not among the assigned workers ({', '.join(owners)})")
+                raise BadInput(
+                    f"finding {fid} is for {worker}, not among the assigned workers ({', '.join(owners)})"
+                )
             if fid in seen:
                 first, first_ruled = seen[fid]
                 hint = ""
                 if first_ruled != ruled:
                     hint += " — once with --finding and once with --ruled: pass it with one of them, not both"
                 if first != worker:
-                    hint += (f" — to split one finding across workers, mint sub-ids ({fid}a, {fid}b), "
-                             "one per worker, so each id keeps one disposition")
-                raise BadInput(f"finding {fid} is given twice (for {first} and {worker}){hint}")
+                    hint += (
+                        f" — to split one finding across workers, mint sub-ids ({fid}a, {fid}b), "
+                        "one per worker, so each id keeps one disposition"
+                    )
+                raise BadInput(
+                    f"finding {fid} is given twice (for {first} and {worker}){hint}"
+                )
             check_sub_ids(fid, worker, seen, parts)
             seen[fid] = (worker, ruled)
             found[worker].append(Finding(fid, text, ruled))
     if seen:
         for worker, items in found.items():
             if not items:
-                raise BadInput(f"worker {worker} has no finding to fix: every worker in a fix round needs one")
+                raise BadInput(
+                    f"worker {worker} has no finding to fix: every worker in a fix round needs one"
+                )
     return found
 
 
 # A command segment whose first word is one of these runs no test, whatever its arguments say.
-NO_TEST_WORDS = {"true", "false", ":", "echo", "printf", "exit", "test", "[", "ls", "cat", "sleep", "pwd", "cd"}
+NO_TEST_WORDS = {
+    "true",
+    "false",
+    ":",
+    "echo",
+    "printf",
+    "exit",
+    "test",
+    "[",
+    "ls",
+    "cat",
+    "sleep",
+    "pwd",
+    "cd",
+}
 
 
 def is_pytest_only_script(words, cwd):
@@ -171,7 +211,11 @@ def no_test_cause(cmd, worktree):
     or a non-test command (`ruff check`) is beyond it."""
     cwd, script = worktree, None
     for segment in re.split(r"&&|\|\||;|\|", cmd):
-        words = [w for w in segment.split() if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=\S*", w)]
+        words = [
+            w
+            for w in segment.split()
+            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=\S*", w)
+        ]
         if not words:
             continue
         if words[0] == "cd" and len(words) == 2:
@@ -181,15 +225,21 @@ def no_test_cause(cmd, worktree):
         elif words[0] not in NO_TEST_WORDS:
             return None
     if script:
-        return (f"{script} defines pytest tests and has no `__main__` runner, so plain python runs none "
-                "of them (use `python3 -m pytest <file>`)")
+        return (
+            f"{script} defines pytest tests and has no `__main__` runner, so plain python runs none "
+            "of them (use `python3 -m pytest <file>`)"
+        )
     return f"every command in it is a no-op ({', '.join(sorted(NO_TEST_WORDS))})"
 
 
 def finding_bullet(f):
     # Continuation lines are indented so a heading inside the text cannot become a section of the brief.
     body = f.text.replace("\n", "\n  ")
-    return f"- `{f.id}`" + (" (controller's ruling — flag if you disagree)" if f.ruled else "") + f": {body}"
+    return (
+        f"- `{f.id}`"
+        + (" (controller's ruling — flag if you disagree)" if f.ruled else "")
+        + f": {body}"
+    )
 
 
 def render(a, owners, findings):
@@ -201,38 +251,65 @@ def render(a, owners, findings):
     if cause:
         raise BadInput(f"the test command {a.test_command!r} runs no tests: {cause}")
     if a.worker not in owners:
-        raise BadInput(f"--for {a.worker}: not among the assigned workers ({', '.join(owners)})")
+        raise BadInput(
+            f"--for {a.worker}: not among the assigned workers ({', '.join(owners)})"
+        )
     with open(os.path.join(HERE, "briefs", "fanout-worker.md")) as fh:
         skeleton = fh.read().strip()
     mine = owners[a.worker]
     others = [f for w, fs in owners.items() if w != a.worker for f in fs]
     n = len(owners)
-    intro = (f"You are one of {n} workers editing one shared worktree in parallel. You own the files below and nothing else."
-             if n > 1 else "You are the only worker on this ticket in this worktree. You own the files below and nothing else.")
+    intro = (
+        f"You are one of {n} workers editing one shared worktree in parallel. You own the files below and nothing else."
+        if n > 1
+        else "You are the only worker on this ticket in this worktree. You own the files below and nothing else."
+    )
     bullets = lambda items, empty: "\n".join(f"- `{i}`" for i in items) or empty
-    caps = (f"## Limits\nAny solve, build or test run uses at most {a.workers} worker{'s' if a.workers != 1 else ''} "
-            f"and finishes inside {a.ceiling} seconds of wall clock.")
+    caps = (
+        f"## Limits\nAny solve, build or test run uses at most {a.workers} worker{'s' if a.workers != 1 else ''} "
+        f"and finishes inside {a.ceiling} seconds of wall clock."
+    )
     mine_findings = findings.get(a.worker, [])
     task = []
     report = []
     if mine_findings:
-        task = ["## Findings to fix\n" + "\n".join(finding_bullet(f) for f in mine_findings)]
+        task = [
+            "## Findings to fix\n" + "\n".join(finding_bullet(f) for f in mine_findings)
+        ]
         ids = ", ".join(f"`{f.id}`" for f in mine_findings)
-        report = ["## Findings report\nReport per id, one line each, for " + ids + ": `fixed` (the file and what changed) or "
-                  "`disputed: <why>`. Every id gets exactly one line; a finding you did not touch is `disputed`, never omitted. "
-                  "A finding marked as the controller's ruling is carried out, and your disagreement is stated on its line."]
-    return "\n\n".join([
-        f"# Sub-worker `{a.worker}` for #{a.ticket} in {a.repo}",
-        intro,
-        f"- Worktree: {a.worktree}\n- Ticket: #{a.ticket}",
-        "Your files:\n" + bullets(mine, ""),
-        *(["## Off limits (owned by the other workers)\n" + bullets(others, "")] if others else []),
-        *task,
-        f"## Covering test\n`{a.test_command}`",
-        caps,
-        skeleton.replace("{worktree}", a.worktree).replace("{worker}", a.worker),
-        *report,
-    ]) + "\n"
+        report = [
+            "## Findings report\nReport per id, one line each, for "
+            + ids
+            + ": `fixed` (the file and what changed) or "
+            "`disputed: <why>`. Every id gets exactly one line; a finding you did not touch is `disputed`, never omitted. "
+            "A finding marked as the controller's ruling is carried out, and your disagreement is stated on its line."
+        ]
+    return (
+        "\n\n".join(
+            [
+                f"# Sub-worker `{a.worker}` for #{a.ticket} in {a.repo}",
+                intro,
+                f"- Worktree: {a.worktree}\n- Ticket: #{a.ticket}",
+                "Your files:\n" + bullets(mine, ""),
+                *(
+                    [
+                        "## Off limits (owned by the other workers)\n"
+                        + bullets(others, "")
+                    ]
+                    if others
+                    else []
+                ),
+                *task,
+                f"## Covering test\n`{a.test_command}`",
+                caps,
+                skeleton.replace("{worktree}", a.worktree).replace(
+                    "{worker}", a.worker
+                ),
+                *report,
+            ]
+        )
+        + "\n"
+    )
 
 
 def write_brief(text, repo, ticket, worker):
@@ -254,8 +331,11 @@ RULES = """rules (exit 2, nothing written, on any of these):
 
 
 def main(argv):
-    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], epilog=RULES,
-                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__.split("\n\n")[0],
+        epilog=RULES,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     p.add_argument("--repo", required=True)
     p.add_argument("--worktree", required=True)
     p.add_argument("--ticket", required=True)
@@ -275,13 +355,19 @@ def main(argv):
     try:
         owners = parse_assignments(a.assign)
         if a.workers < 1 or a.ceiling < 1:
-            raise BadInput(f"--workers ({a.workers}) and --ceiling ({a.ceiling}) must each be at least 1")
-        text = render(a, owners, parse_findings([(False, a.finding), (True, a.ruled)], owners))
+            raise BadInput(
+                f"--workers ({a.workers}) and --ceiling ({a.ceiling}) must each be at least 1"
+            )
+        text = render(
+            a, owners, parse_findings([(False, a.finding), (True, a.ruled)], owners)
+        )
         path = write_brief(text, a.repo, a.ticket, a.worker)
     except BadInput as exc:
         print(f"fanout-brief: {exc}", file=sys.stderr)
         return 2
-    print(f"Read {path} and carry out the sub-worker task for #{a.ticket} it describes: that file is your whole brief.")
+    print(
+        f"Read {path} and carry out the sub-worker task for #{a.ticket} it describes: that file is your whole brief."
+    )
     return 0
 
 

@@ -1,4 +1,5 @@
 """Tests for `findings_log`: the one reader and writer of a findings.jsonl."""
+
 import os
 import sys
 from pathlib import Path
@@ -9,7 +10,10 @@ import findings_log
 
 def test_write_then_read_round_trips_rows(tmp_path):
     path = str(tmp_path / "findings.jsonl")
-    rows = [{"file": "a.py", "line": 3, "summary": "s"}, {"status": "setup_failure", "reason": "é"}]
+    rows = [
+        {"file": "a.py", "line": 3, "summary": "s"},
+        {"status": "setup_failure", "reason": "é"},
+    ]
     findings_log.write(path, rows)
     log = findings_log.read(path)
     assert log.rows == rows and log.corrupt == []
@@ -31,11 +35,17 @@ def test_a_corrupt_line_is_named_with_its_number_and_text_not_skipped(tmp_path):
 
 
 def test_tally_reads_the_first_counted_row():
-    rows = [{"extra": {}}, {"extra": {"killed_count": 8, "survived_count": 2, "no_coverage_count": 3}},
-            {"extra": {"killed_count": 1, "survived_count": 1, "no_coverage_count": 1}}]
+    rows = [
+        {"extra": {}},
+        {"extra": {"killed_count": 8, "survived_count": 2, "no_coverage_count": 3}},
+        {"extra": {"killed_count": 1, "survived_count": 1, "no_coverage_count": 1}},
+    ]
     assert findings_log.tally(rows) == (8, 13, 2, 3)
 
 
 def test_tally_is_none_when_no_row_carries_all_three_counts():
     assert findings_log.tally([]) is None
-    assert findings_log.tally([{"extra": {"killed_count": 1}}, {"extra": None}, {}]) is None
+    assert (
+        findings_log.tally([{"extra": {"killed_count": 1}}, {"extra": None}, {}])
+        is None
+    )

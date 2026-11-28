@@ -1,4 +1,5 @@
 """Tests for review_cache.py (#1774): the one rule for where a repo's review files live."""
+
 import os
 import sys
 
@@ -29,10 +30,14 @@ def test_reviews_root_reads_home_at_call_time(tmp_path, monkeypatch):
 
 
 def test_dispositions_path_is_keyed_on_the_lowest_ticket():
-    assert rc.dispositions_path("/r/skills", 1774) == "/r/skills/dispositions-1774.jsonl"
+    assert (
+        rc.dispositions_path("/r/skills", 1774) == "/r/skills/dispositions-1774.jsonl"
+    )
 
 
-def test_write_cache_file_never_overwrites_and_sanitises_the_stem(tmp_path, monkeypatch):
+def test_write_cache_file_never_overwrites_and_sanitises_the_stem(
+    tmp_path, monkeypatch
+):
     monkeypatch.setattr(rc, "REVIEWS_ROOT", tmp_path)
     first = rc.write_cache_file("skills", "brief-a/b", "one")
     second = rc.write_cache_file("skills", "brief-a/b", "two")

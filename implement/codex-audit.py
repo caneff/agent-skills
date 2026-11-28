@@ -41,6 +41,7 @@ spending quota. It needs `--ledger` and `--cache` named, so a dry run never writ
 `mark` rewrites this repo's mark line to `--sha` (default date today), refusing a sha that is not a
 commit here or that does not descend from the current mark; a repo with no line gets one.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -76,12 +77,16 @@ EMPTY_REASON = "empty"
 # `implement/SKILL.md`'s ticket read, whose jq program renders a ticket and its comments; the audit
 # runs that program rather than a copy of it.
 FETCH_RE = re.compile(r"--json body,comments --jq '(?P<program>.*?)'\n", re.DOTALL)
-_MARK_RE = re.compile(r"^- (?P<repo>[\w.-]+): (?P<date>\d{4}-\d{2}-\d{2}) (?P<sha>[0-9a-f]{40})$", re.MULTILINE)
+_MARK_RE = re.compile(
+    r"^- (?P<repo>[\w.-]+): (?P<date>\d{4}-\d{2}-\d{2}) (?P<sha>[0-9a-f]{40})$",
+    re.MULTILINE,
+)
 _LEFT_OUT_RE = re.compile(r"ticket #(\d+) \(\S+\) left out")
 
 
 class Merge(NamedTuple):
     """One audited PR: its squash merge on the base, the ticket it closed, why its pass was skipped."""
+
     pr: int
     ticket: int
     reason: str
@@ -90,6 +95,7 @@ class Merge(NamedTuple):
 
 class Span(NamedTuple):
     """The range Codex reviews: the oldest audited merge's parent to the newest audited merge."""
+
     base: str
     newest: str
 
@@ -114,19 +120,37 @@ def repo_name() -> str:
 
 
 def append_row(ledger: Path, repo: str, *args: str) -> None:
-    r = subprocess.run([sys.executable, LEDGER_CLI, "append", "--repo", repo, "--type", "codex-audit",
-                        "--ledger", str(ledger), *args], capture_output=True, text=True)
+    r = subprocess.run(
+        [
+            sys.executable,
+            LEDGER_CLI,
+            "append",
+            "--repo",
+            repo,
+            "--type",
+            "codex-audit",
+            "--ledger",
+            str(ledger),
+            *args,
+        ],
+        capture_output=True,
+        text=True,
+    )
     if r.returncode != 0:
         raise Stop(ERROR, f"ledger append failed: {r.stderr.strip()}")
 
 
 def gate() -> None:
-    r = subprocess.run([sys.executable, GATE, "--audit"], capture_output=True, text=True)
+    r = subprocess.run(
+        [sys.executable, GATE, "--audit"], capture_output=True, text=True
+    )
     line = r.stdout.strip()
     if r.returncode in (CAPPED, UNKNOWN):
         raise Stop(r.returncode, line)
     if r.returncode != OK:
-        raise Stop(ERROR, f"usage gate exited {r.returncode}: {line or r.stderr.strip()}")
+        raise Stop(
+            ERROR, f"usage gate exited {r.returncode}: {line or r.stderr.strip()}"
+        )
 
 
 def read_mark(trial: Path, repo: str) -> str:
@@ -138,32 +162,59 @@ def read_mark(trial: Path, repo: str) -> str:
     shas = [m["sha"] for m in _MARK_RE.finditer(text) if m["repo"] == repo]
     if len(shas) != 1:
         if not shas:
-            raise Stop(ERROR, f"no audit mark for {repo} in {trial}",
-                       hint="write it with `codex-audit.py mark --sha <the newest merge already reviewed>` "
-                            "from this checkout")
+            raise Stop(
+                ERROR,
+                f"no audit mark for {repo} in {trial}",
+                hint="write it with `codex-audit.py mark --sha <the newest merge already reviewed>` "
+                "from this checkout",
+            )
         raise Stop(ERROR, f"{len(shas)} audit marks for {repo} in {trial}, not one")
     return shas[0]
 
 
-def audit_range(ledger: Path, repo: str, mark: str, base: str) -> tuple[Span, list[Merge], list[int]]:
+def audit_range(
+    ledger: Path, repo: str, mark: str, base: str
+) -> tuple[Span, list[Merge], list[int]]:
     """(the range, its merges oldest first, the skipped tickets `codex-audit-range.py` left out)."""
-    r = subprocess.run([sys.executable, RANGE, "--ledger", str(ledger), "--repo", repo, "--mark", mark,
-                        "--base", base], capture_output=True, text=True)
+    r = subprocess.run(
+        [
+            sys.executable,
+            RANGE,
+            "--ledger",
+            str(ledger),
+            "--repo",
+            repo,
+            "--mark",
+            mark,
+            "--base",
+            base,
+        ],
+        capture_output=True,
+        text=True,
+    )
     sys.stderr.write(r.stderr)  # each left-out ticket, with why
     left_out = [int(t) for t in _LEFT_OUT_RE.findall(r.stderr)]
     if r.returncode == EMPTY:
         print(r.stdout.strip())
         if left_out:
-            raise Stop(UNMATCHED, "left out, unaudited: " + ", ".join(f"ticket #{t}" for t in left_out))
+            raise Stop(
+                UNMATCHED,
+                "left out, unaudited: " + ", ".join(f"ticket #{t}" for t in left_out),
+            )
         raise Stop(EMPTY, EMPTY_REASON)
     lines = r.stdout.splitlines()
     if r.returncode != OK or not lines or not lines[0].startswith("range "):
-        raise Stop(ERROR, f"codex-audit-range.py exited {r.returncode}: {r.stderr.strip() or r.stdout.strip()}")
+        raise Stop(
+            ERROR,
+            f"codex-audit-range.py exited {r.returncode}: {r.stderr.strip() or r.stdout.strip()}",
+        )
     prs = []
     for line in lines[1:]:
         m = re.fullmatch(r"PR #(\d+) ticket #(\d+) (\S+) ([0-9a-f]{40})", line)
         if not m:
-            raise Stop(ERROR, f"codex-audit-range.py printed an unreadable line: {line!r}")
+            raise Stop(
+                ERROR, f"codex-audit-range.py printed an unreadable line: {line!r}"
+            )
         prs.append(Merge(int(m[1]), int(m[2]), m[3], m[4]))
     if not prs:
         raise Stop(ERROR, "codex-audit-range.py printed a range and no PR")
@@ -178,7 +229,9 @@ def render_ticket(slug: str, ticket: int, program: str, tracker=None) -> str:
         view = (tracker or GhTracker(slug)).issue_view(ticket, "body,comments")
     except TrackerError as e:
         raise Stop(ERROR, f"gh could not read ticket #{ticket}: {e}") from None
-    j = subprocess.run(["jq", "-r", program], input=json.dumps(view), capture_output=True, text=True)
+    j = subprocess.run(
+        ["jq", "-r", program], input=json.dumps(view), capture_output=True, text=True
+    )
     if j.returncode != 0:
         raise Stop(ERROR, f"jq could not render ticket #{ticket}: {j.stderr.strip()}")
     return j.stdout
@@ -190,17 +243,27 @@ def brief(slug: str, span: Span, prs: list[Merge]) -> str:
     programs = FETCH_RE.findall(SKILL.read_text())
     if not programs:
         raise Stop(ERROR, f"no `--json body,comments --jq` ticket read in {SKILL}")
-    listed = "".join(f"- PR #{m.pr} (ticket #{m.ticket}, skipped for {m.reason}): {m.sha}\n" for m in prs)
-    parts = [f"# Codex audit: merged PRs that skipped their own Codex pass\n\n"
-             f"This is not one PR. It is the range {span} on the default branch, holding these squash "
-             f"merges, each already merged with no Codex pass of its own:\n\n{listed}\n"
-             f"The range also holds merges that had their own pass; judge those only where a listed PR's "
-             f"change meets them. Each listed ticket follows, rendered as its own gate pass would read it.\n"]
-    parts += [f"\n## PR #{m.pr}: ticket #{m.ticket}\n\n{render_ticket(slug, m.ticket, programs[0])}" for m in prs]
-    parts.append("\n## Controller context — written by the controller, not part of the ticket\n\n"
-                 "**Open sibling branches.** None: every PR in this range is merged to the default branch, "
-                 "and nothing in it is split onto an open branch.\n\n"
-                 "**Posture.** The code under review is live in the tree; its posture is what the tree implies.\n")
+    listed = "".join(
+        f"- PR #{m.pr} (ticket #{m.ticket}, skipped for {m.reason}): {m.sha}\n"
+        for m in prs
+    )
+    parts = [
+        f"# Codex audit: merged PRs that skipped their own Codex pass\n\n"
+        f"This is not one PR. It is the range {span} on the default branch, holding these squash "
+        f"merges, each already merged with no Codex pass of its own:\n\n{listed}\n"
+        f"The range also holds merges that had their own pass; judge those only where a listed PR's "
+        f"change meets them. Each listed ticket follows, rendered as its own gate pass would read it.\n"
+    ]
+    parts += [
+        f"\n## PR #{m.pr}: ticket #{m.ticket}\n\n{render_ticket(slug, m.ticket, programs[0])}"
+        for m in prs
+    ]
+    parts.append(
+        "\n## Controller context — written by the controller, not part of the ticket\n\n"
+        "**Open sibling branches.** None: every PR in this range is merged to the default branch, "
+        "and nothing in it is split onto an open branch.\n\n"
+        "**Posture.** The code under review is live in the tree; its posture is what the tree implies.\n"
+    )
     return "".join(parts)
 
 
@@ -213,12 +276,19 @@ def github_slug() -> str:
 
 def usage_percent() -> str:
     """A live usage reading, `<percent> <resetsAt>` or `unknown`, as a pass record holds it."""
-    return subprocess.run([sys.executable, GATE, "--percent"], capture_output=True, text=True).stdout.strip() or "unknown"
+    return (
+        subprocess.run(
+            [sys.executable, GATE, "--percent"], capture_output=True, text=True
+        ).stdout.strip()
+        or "unknown"
+    )
 
 
 def companion() -> Path:
     try:
-        root = json.loads(PLUGINS.read_text())["plugins"]["codex@openai-codex"][0]["installPath"]
+        root = json.loads(PLUGINS.read_text())["plugins"]["codex@openai-codex"][0][
+            "installPath"
+        ]
     except (OSError, ValueError, KeyError, IndexError, TypeError) as e:
         raise Stop(ERROR, f"no codex@openai-codex plugin in {PLUGINS}: {e}") from None
     return Path(root) / "scripts" / "codex-companion.mjs"
@@ -232,14 +302,29 @@ def launch(args, span: Span, body: Path, out: Path) -> int:
     try:
         with scratch_worktree(".", span.newest, str(tree)):
             if script is None:
-                out.write_text(args.simulate_out.read_text() if args.simulate_out else
-                               "No material findings (dry run: Codex was not launched).\n")
+                out.write_text(
+                    args.simulate_out.read_text()
+                    if args.simulate_out
+                    else "No material findings (dry run: Codex was not launched).\n"
+                )
                 status = args.simulate_status or 0
             else:
                 with out.open("w") as f:
-                    status = subprocess.run(["node", str(script), "adversarial-review", "--wait", "--base", span.base,
-                                             "--", body.read_text()], cwd=tree, stdout=f,
-                                            stderr=subprocess.STDOUT).returncode
+                    status = subprocess.run(
+                        [
+                            "node",
+                            str(script),
+                            "adversarial-review",
+                            "--wait",
+                            "--base",
+                            span.base,
+                            "--",
+                            body.read_text(),
+                        ],
+                        cwd=tree,
+                        stdout=f,
+                        stderr=subprocess.STDOUT,
+                    ).returncode
     except CmdError as left:
         if status is None:  # the add failed: nothing launched
             raise
@@ -249,35 +334,58 @@ def launch(args, span: Span, body: Path, out: Path) -> int:
 
 
 def report(findings: list[dict], prs: list[Merge]) -> None:
-    files = {m.pr: set(git(["show", "--name-only", "--format=", m.sha]).stdout.split()) for m in prs}
+    files = {
+        m.pr: set(git(["show", "--name-only", "--format=", m.sha]).stdout.split())
+        for m in prs
+    }
     for k, f in enumerate(findings, 1):
         if not f["file"]:
             where = "names no file"
         else:
-            where = ", ".join(f"PR #{m.pr} ticket #{m.ticket}" for m in prs
-                              if any(p == f["file"] or p.endswith("/" + f["file"]) for p in files[m.pr])) \
+            where = (
+                ", ".join(
+                    f"PR #{m.pr} ticket #{m.ticket}"
+                    for m in prs
+                    if any(
+                        p == f["file"] or p.endswith("/" + f["file"])
+                        for p in files[m.pr]
+                    )
+                )
                 or f"no audited PR touched {f['file']}"
+            )
         print(f"finding {k} [{f['severity']}] {f['title']} ({f['file']}) — {where}")
 
 
 def cmd_run(args) -> int:
     if args.dry_run and (args.ledger is None or args.cache is None):
-        print("codex-audit: --dry-run needs --ledger and --cache named", file=sys.stderr)
+        print(
+            "codex-audit: --dry-run needs --ledger and --cache named", file=sys.stderr
+        )
         return ERROR
-    if not args.dry_run and (args.simulate_status is not None or args.simulate_out is not None):
-        print("codex-audit: --simulate-status and --simulate-out are for --dry-run; without it Codex "
-              "would launch", file=sys.stderr)
+    if not args.dry_run and (
+        args.simulate_status is not None or args.simulate_out is not None
+    ):
+        print(
+            "codex-audit: --simulate-status and --simulate-out are for --dry-run; without it Codex "
+            "would launch",
+            file=sys.stderr,
+        )
         return ERROR
     try:
         repo = repo_name()
     except CmdError as e:
-        print(f"codex-audit: not in a git checkout, so no repo to record under: {e}", file=sys.stderr)
+        print(
+            f"codex-audit: not in a git checkout, so no repo to record under: {e}",
+            file=sys.stderr,
+        )
         return ERROR
     ledger = args.ledger or DEFAULT_LEDGER
     try:
         gate()
         base = args.base or default_branch(".")
-        span, prs, left_out = audit_range(ledger, repo, read_mark(args.trial or TRIAL, repo), base)
+        span, prs, left_out = audit_range(
+            ledger, repo, read_mark(args.trial or TRIAL, repo), base
+        )
         print(f"audit range {span}: {', '.join(f'PR #{m.pr}' for m in prs)}")
         cache = args.cache or REVIEWS_ROOT / repo
         cache.mkdir(parents=True, exist_ok=True)
@@ -287,16 +395,32 @@ def cmd_run(args) -> int:
         out, record = stem.with_suffix(".out"), stem.with_suffix(".json")
         usage_before, started = usage_percent(), datetime.now(UTC).isoformat()
         status = launch(args, span, body, out)
-    except (OSError, CmdError) as e:  # a missing `gh`, `jq` or `node`, or a failed git: nothing launched
+    except (
+        OSError,
+        CmdError,
+    ) as e:  # a missing `gh`, `jq` or `node`, or a failed git: nothing launched
         return stopped(Stop(ERROR, str(e)), ledger, repo)
     except Stop as stop:
         return stopped(stop, ledger, repo)
     # Codex ran: from here a failure is never recorded as an audit not launched.
-    record.write_text(json.dumps({
-        "prs": [m.pr for m in prs], "range": str(span), "status": status, "left_out": left_out,
-        "launch_sha": span.newest, "body_sha256": hashlib.sha256(body.read_bytes()).hexdigest(),
-        "started": started, "completed": datetime.now(UTC).isoformat(),
-        "usage_before": usage_before, "usage_after": usage_percent(), "dry_run": args.dry_run}) + "\n")
+    record.write_text(
+        json.dumps(
+            {
+                "prs": [m.pr for m in prs],
+                "range": str(span),
+                "status": status,
+                "left_out": left_out,
+                "launch_sha": span.newest,
+                "body_sha256": hashlib.sha256(body.read_bytes()).hexdigest(),
+                "started": started,
+                "completed": datetime.now(UTC).isoformat(),
+                "usage_before": usage_before,
+                "usage_after": usage_percent(),
+                "dry_run": args.dry_run,
+            }
+        )
+        + "\n"
+    )
     try:
         append_row(ledger, repo, "--record", str(record))
         if status != 0:
@@ -305,19 +429,27 @@ def cmd_run(args) -> int:
             return REFUSED
         findings, why = parse_codex_out(out.read_text())
         for t in left_out:
-            print(f"left out: ticket #{t}, not in this audit: no single merge commit on {base} closes it")
+            print(
+                f"left out: ticket #{t}, not in this audit: no single merge commit on {base} closes it"
+            )
         if findings is None:
-            print(f"Codex output unreadable as findings ({why}): read it yourself: {out}")
+            print(
+                f"Codex output unreadable as findings ({why}): read it yourself: {out}"
+            )
         elif not findings:
             print(f"no material findings; output {out}")
         else:
             report(findings, prs)
     except (Stop, CmdError) as failed:
-        print(f"codex-audit: {failed}; Codex already ran: its record is {record} and its output {out}",
-              file=sys.stderr)
+        print(
+            f"codex-audit: {failed}; Codex already ran: its record is {record} and its output {out}",
+            file=sys.stderr,
+        )
         return ERROR
-    print(f"next: confirm and file each finding (implement/codex-audit.md), then "
-          f"`codex-audit.py mark --sha {span.newest}`")
+    print(
+        f"next: confirm and file each finding (implement/codex-audit.md), then "
+        f"`codex-audit.py mark --sha {span.newest}`"
+    )
     return OK if findings is not None else UNREADABLE
 
 
@@ -343,21 +475,36 @@ def cmd_mark(args) -> int:
     trial = args.trial or TRIAL
     try:
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", args.date):
-            raise Stop(ERROR, f"--date {args.date!r} is not YYYY-MM-DD, so the next run could not read the mark")
+            raise Stop(
+                ERROR,
+                f"--date {args.date!r} is not YYYY-MM-DD, so the next run could not read the mark",
+            )
         repo = repo_name()
-        r = git(["rev-parse", "--verify", "--quiet", f"{args.sha}^{{commit}}"], ok=(0, 1))
+        r = git(
+            ["rev-parse", "--verify", "--quiet", f"{args.sha}^{{commit}}"], ok=(0, 1)
+        )
         if r.returncode != 0:
             raise Stop(ERROR, f"--sha {args.sha} is not a commit in this checkout")
         sha = r.stdout.strip()
         text = trial.read_text()
         marks = list(_MARK_RE.finditer(text))
         if not marks:
-            raise Stop(ERROR, f"no audit mark lines in {trial}, so nowhere to write one")
+            raise Stop(
+                ERROR, f"no audit mark lines in {trial}, so nowhere to write one"
+            )
         mine = [m for m in marks if m["repo"] == repo]
         if len(mine) > 1:
             raise Stop(ERROR, f"{len(mine)} audit marks for {repo} in {trial}, not one")
-        if mine and git(["merge-base", "--is-ancestor", mine[0]["sha"], sha], ok=(0, 1)).returncode != 0:
-            raise Stop(ERROR, f"{sha} does not descend from the current mark {mine[0]['sha']}")
+        if (
+            mine
+            and git(
+                ["merge-base", "--is-ancestor", mine[0]["sha"], sha], ok=(0, 1)
+            ).returncode
+            != 0
+        ):
+            raise Stop(
+                ERROR, f"{sha} does not descend from the current mark {mine[0]['sha']}"
+            )
     except Stop as stop:
         print(f"codex-audit: {stop.reason}", file=sys.stderr)
         return stop.status
@@ -369,7 +516,11 @@ def cmd_mark(args) -> int:
         return ERROR
     line = f"- {repo}: {args.date} {sha}"
     at = mine[0] if mine else marks[-1]
-    text = text[:at.start()] + line + text[at.end():] if mine else text[:at.end()] + "\n" + line + text[at.end():]
+    text = (
+        text[: at.start()] + line + text[at.end() :]
+        if mine
+        else text[: at.end()] + "\n" + line + text[at.end() :]
+    )
     trial.write_text(text)
     print(line)
     return OK
@@ -379,7 +530,11 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
     run = sub.add_parser("run")
-    run.add_argument("--base", default=None, help="the default branch (default: origin/HEAD, which must be recorded)")
+    run.add_argument(
+        "--base",
+        default=None,
+        help="the default branch (default: origin/HEAD, which must be recorded)",
+    )
     run.add_argument("--ledger", type=Path)
     run.add_argument("--cache", type=Path)
     run.add_argument("--trial", type=Path)

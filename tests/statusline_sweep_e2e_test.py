@@ -22,6 +22,7 @@ What a green run does NOT cover (the seam is blind to it):
 - the wizard at a human's terminal emulator (`wizard/template_tty_test.py`
   drives a pseudo-terminal, which is as close as the seam gets).
 """
+
 import json
 import os
 import shutil
@@ -38,7 +39,11 @@ SELF_TEST_SCRIPTS = {
     "skills-safe-update/scripts/upstream.py": "--selfcheck",
 }
 ESC = "\x1b[38;2;{};{};{}m╭"
-PURPLE, ORANGE, GREEN = ESC.format(189, 147, 249), ESC.format(255, 184, 108), ESC.format(80, 250, 123)
+PURPLE, ORANGE, GREEN = (
+    ESC.format(189, 147, 249),
+    ESC.format(255, 184, 108),
+    ESC.format(80, 250, 123),
+)
 
 
 def _env(tmp_path):
@@ -50,29 +55,47 @@ def _env(tmp_path):
     (stub / "codex").chmod(0o755)
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
-    return {"HOME": str(home), "CODEX_HOME": str(home / ".codex"),
-            "PATH": f"{stub}:{os.environ['PATH']}", "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_CONFIG_GLOBAL": str(tmp_path / "gitconfig")}
+    return {
+        "HOME": str(home),
+        "CODEX_HOME": str(home / ".codex"),
+        "PATH": f"{stub}:{os.environ['PATH']}",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": str(tmp_path / "gitconfig"),
+    }
 
 
 def _statusline(tmp_path, session, script=STATUSLINE / "table-statusline.py"):
-    p = subprocess.run([sys.executable, str(script)], input=json.dumps(session),
-                       env=_env(tmp_path), cwd=tmp_path, capture_output=True,
-                       text=True, timeout=30)
+    p = subprocess.run(
+        [sys.executable, str(script)],
+        input=json.dumps(session),
+        env=_env(tmp_path),
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
     assert p.returncode == 0, p.stderr
     return p
 
 
 def test_self_test_modes_are_gone_and_their_cases_are_selected_suites():
-    listed = subprocess.run(["bash", "tests/all.sh", "--list"], cwd=ROOT,
-                            capture_output=True, text=True, timeout=120,
-                            env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")})
+    listed = subprocess.run(
+        ["bash", "tests/all.sh", "--list"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+    )
     assert listed.returncode == 0, listed.stderr
     suites = set(listed.stdout.split())
     for rel, flag in SELF_TEST_SCRIPTS.items():
         assert flag not in (ROOT / rel).read_text(encoding="utf-8"), rel
-        beside = {p.relative_to(ROOT).as_posix() for p in (ROOT / rel).parent.iterdir()
-                  if p.name.endswith(("_test.py", ".test.sh"))}
+        beside = {
+            p.relative_to(ROOT).as_posix()
+            for p in (ROOT / rel).parent.iterdir()
+            if p.name.endswith(("_test.py", ".test.sh"))
+        }
         assert suites & beside, f"tests/all.sh --list selects no suite beside {rel}"
 
 
@@ -84,9 +107,20 @@ def test_statusline_frames_tell_new_unreadable_and_read_sessions_apart(tmp_path)
     assert unreadable.startswith(ORANGE) and "Ctx ?" in unreadable
 
     t = tmp_path / "t.jsonl"
-    t.write_text(json.dumps({"message": {"usage": {
-        "input_tokens": 500, "cache_read_input_tokens": 20000,
-        "cache_creation_input_tokens": 0}}}) + "\n")
+    t.write_text(
+        json.dumps(
+            {
+                "message": {
+                    "usage": {
+                        "input_tokens": 500,
+                        "cache_read_input_tokens": 20000,
+                        "cache_creation_input_tokens": 0,
+                    }
+                }
+            }
+        )
+        + "\n"
+    )
     read = _statusline(tmp_path, {"transcript_path": str(t)}).stdout
     assert read.startswith(GREEN) and "Ctx 20.5k" in read
 
@@ -100,9 +134,14 @@ def test_statusline_reports_a_helper_it_cannot_load(tmp_path):
 
 
 def test_effort_cell_from_the_session_json(tmp_path):
-    p = subprocess.run([sys.executable, str(STATUSLINE / "helpers/effort-abbrev.py")],
-                       input=json.dumps({"effort": {"level": "xhigh"}}),
-                       env=_env(tmp_path), capture_output=True, text=True, timeout=30)
+    p = subprocess.run(
+        [sys.executable, str(STATUSLINE / "helpers/effort-abbrev.py")],
+        input=json.dumps({"effort": {"level": "xhigh"}}),
+        env=_env(tmp_path),
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
     assert p.stdout == "(XH)"
 
 
@@ -115,8 +154,12 @@ vm.runInNewContext(src, { module: mod, console: { warn() {} } });
 vm.runInNewContext(src, { window: win, console: { warn() {} } });
 console.log(JSON.stringify([Object.keys(mod.exports).sort(), Object.keys(win.vtCode || {}).sort()]));
 """
-    p = subprocess.run(["node", "-e", js, str(ROOT / "visual-teach/assets/components/code/code.js")],
-                       capture_output=True, text=True, timeout=30)
+    p = subprocess.run(
+        ["node", "-e", js, str(ROOT / "visual-teach/assets/components/code/code.js")],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
     assert p.returncode == 0, p.stderr
     node_keys, window_keys = json.loads(p.stdout)
     assert node_keys and node_keys == window_keys
@@ -124,9 +167,23 @@ console.log(JSON.stringify([Object.keys(mod.exports).sort(), Object.keys(win.vtC
 
 def test_wizard_ask_stores_typed_input_secret_or_not(tmp_path):
     lib = tmp_path / "lib.sh"
-    lib.write_text((ROOT / "wizard/template.sh").read_text().split("\n# STAGES", 1)[0] + "\n")
+    lib.write_text(
+        (ROOT / "wizard/template.sh").read_text().split("\n# STAGES", 1)[0] + "\n"
+    )
     for args in (["KEY_VAL", "Prompt:"], ["--secret", "KEY_VAL", "Prompt:"]):
-        p = subprocess.run(["bash", "-c", 'source ./lib.sh; ask "$@"; printf "%s" "$KEY_VAL"', "_", *args],
-                           input="typed\n", cwd=tmp_path, capture_output=True, text=True, timeout=30,
-                           env={"PATH": os.environ["PATH"], "ENV_FILE": str(tmp_path / ".env")})
+        p = subprocess.run(
+            [
+                "bash",
+                "-c",
+                'source ./lib.sh; ask "$@"; printf "%s" "$KEY_VAL"',
+                "_",
+                *args,
+            ],
+            input="typed\n",
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            env={"PATH": os.environ["PATH"], "ENV_FILE": str(tmp_path / ".env")},
+        )
         assert p.stdout.endswith("typed"), (args, p.stdout, p.stderr)

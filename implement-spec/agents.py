@@ -7,13 +7,16 @@ CLI over them.
 
 Why each rule reads the way it does: `references/loop.md`.
 """
+
 import argparse
 import json
 import os
 import subprocess
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
+)
 import shellcmd
 
 
@@ -37,8 +40,7 @@ VM_BUDGET_GB = 24
 
 
 AGENT_COUNTER = "`ps -eo comm=` lines equal to claude"
-HERDR_COUNTER = ("`herdr agent list` working panes plus claude pids no "
-                "pane resolves to")
+HERDR_COUNTER = "`herdr agent list` working panes plus claude pids no pane resolves to"
 UNSTATED_COUNTER = "count supplied by the caller"
 
 
@@ -74,7 +76,8 @@ def count_agent_processes(ps=None):
             "could not count the agent processes on the box (`ps -eo comm=` "
             "failed or listed nothing), and an unmeasured box is not an "
             "empty one: refusing to dispatch — pass --processes <n> with a "
-            "count you took")
+            "count you took"
+        )
     agents = sum(1 for name in names if name == "claude")
     if agents == 0:
         # The controller running this is itself a claude session, so a
@@ -84,7 +87,8 @@ def count_agent_processes(ps=None):
             f"`ps -eo comm=` listed {len(names)} processes and none named "
             "claude, yet this controller is one: the count cannot be "
             "trusted, so refusing to dispatch — pass --processes <n> with a "
-            "count you took")
+            "count you took"
+        )
     return agents
 
 
@@ -108,7 +112,7 @@ def _proc_start(pid, proc_root="/proc"):
     end = text.rfind(")")
     if end == -1:
         return None
-    fields = text[end + 1:].split()
+    fields = text[end + 1 :].split()
     return fields[19] if len(fields) > 19 else None
 
 
@@ -195,7 +199,8 @@ def count_working_herdr_agents(ps=None, herdr=None, sessions=None):
             "could not list claude pids on the box (`ps -eo pid,comm` "
             "failed or listed nothing), and an unmeasured box is not an "
             "empty one: refusing to dispatch — pass --processes <n> with a "
-            "count you took")
+            "count you took"
+        )
     claude_pids = set()
     for line in pid_out.splitlines():
         parts = line.split(None, 1)
@@ -208,12 +213,14 @@ def count_working_herdr_agents(ps=None, herdr=None, sessions=None):
             "`ps -eo pid,comm` listed processes and none named claude, yet "
             "this controller is one: the pid count cannot be trusted, so "
             "refusing to dispatch — pass --processes <n> with a count you "
-            "took")
+            "took"
+        )
 
     status, out = herdr(["herdr", "agent", "list"])
     if status != 0:
         raise AgentError(
-            f"herdr agent list failed: {(out or '').strip() or 'no output'}")
+            f"herdr agent list failed: {(out or '').strip() or 'no output'}"
+        )
     try:
         answer = json.loads(out)
     except (TypeError, ValueError) as exc:
@@ -222,7 +229,8 @@ def count_working_herdr_agents(ps=None, herdr=None, sessions=None):
     agents = result.get("agents") if isinstance(result, dict) else None
     if not isinstance(agents, list):
         raise AgentError(
-            f"herdr agent list answered {answer!r}, no agents list to count")
+            f"herdr agent list answered {answer!r}, no agents list to count"
+        )
 
     sid_to_pid = sessions()
     working = 0
@@ -251,7 +259,8 @@ def count_working_herdr_agents(ps=None, herdr=None, sessions=None):
             f"herdr agent list named {len(agents)} agent(s) but none "
             f"resolved to any of the {len(claude_pids)} claude pid(s) `ps` "
             "shows on the box — herdr's registry reads as broken, not the "
-            "box as idle; pass --processes <n> with a count you took")
+            "box as idle; pass --processes <n> with a count you took"
+        )
 
     return working, len(claude_pids - matched_pids)
 
@@ -263,8 +272,7 @@ def projected_processes(processes, workers, live):
     return reserve, processes + reserve + workers * SLOT_PEAK_PROCESSES
 
 
-def box_check(processes, committed_gb, workers=1,
-              counter=UNSTATED_COUNTER, live=0):
+def box_check(processes, committed_gb, workers=1, counter=UNSTATED_COUNTER, live=0):
     """Whether the box has room for one more worker, and every reason it does
     not.
 
@@ -294,11 +302,13 @@ def box_check(processes, committed_gb, workers=1,
             f"{SLOT_PEAK_PROCESSES} each would pass the cap of "
             f"{PROCESS_CAP}, which "
             "counts agent processes — Claude sessions, subagents included "
-            "— not OS processes")
+            "— not OS processes"
+        )
     if committed_gb > VM_BUDGET_GB:
         refusals.append(
             f"{committed_gb} GB of ulimit -v caps committed is over the "
-            f"~{VM_BUDGET_GB} GB budget")
+            f"~{VM_BUDGET_GB} GB budget"
+        )
     return {"ok": not refusals, "refusals": refusals}
 
 
@@ -309,7 +319,8 @@ def process_count(text):
     if count < 0:
         raise argparse.ArgumentTypeError(
             f"--processes {count} is negative; give the agent processes you "
-            "counted, 0 or more")
+            "counted, 0 or more"
+        )
     return count
 
 
@@ -319,8 +330,8 @@ def live_count(text):
     count = int(text)
     if count < 0:
         raise argparse.ArgumentTypeError(
-            f"--live {count} is negative; give the live workers you "
-            "counted, 0 or more")
+            f"--live {count} is negative; give the live workers you counted, 0 or more"
+        )
     return count
 
 
@@ -343,26 +354,28 @@ def agent_count(args, herdr=None, ps=None, sessions=None):
         return args.processes, "passed by --processes", None, None
     try:
         working, unlisted = count_working_herdr_agents(
-            ps=ps, herdr=herdr, sessions=sessions)
+            ps=ps, herdr=herdr, sessions=sessions
+        )
     except AgentError as exc:
         total = count_agent_processes(ps)
-        return total, (f"herdr could not answer ({exc}); fell back to "
-                       + AGENT_COUNTER), None, None
+        return (
+            total,
+            (f"herdr could not answer ({exc}); fell back to " + AGENT_COUNTER),
+            None,
+            None,
+        )
     return working + unlisted, HERDR_COUNTER, working, unlisted
 
 
-def box_room(processes, committed_gb, want,
-             counter=UNSTATED_COUNTER, live=0):
+def box_room(processes, committed_gb, want, counter=UNSTATED_COUNTER, live=0):
     """How many of `want` workers the box has room for, and the refusals if
     that is none. Fewer than asked is the normal answer on a shared box, and
     holding the extra slots empty is the point."""
     for workers in range(want, 0, -1):
-        verdict = box_check(processes, committed_gb, workers, counter,
-                            live)
+        verdict = box_check(processes, committed_gb, workers, counter, live)
         if verdict["ok"]:
             return workers, []
-    return 0, box_check(processes, committed_gb, 1, counter,
-                        live)["refusals"]
+    return 0, box_check(processes, committed_gb, 1, counter, live)["refusals"]
 
 
 def render_peak(count, live, room, working=None, unlisted=None):
@@ -373,12 +386,17 @@ def render_peak(count, live, room, working=None, unlisted=None):
     count are herdr-listed working panes versus unlisted claude pids (a
     subagent or headless run herdr does not pane-list)."""
     reserve, projected = projected_processes(count, room, live)
-    split = (f" ({working} working, {unlisted} unlisted)"
-            if working is not None and unlisted is not None else "")
-    return (f"peak: {count} agent processes measured{split}, {live} live "
-            f"{'worker' if live == 1 else 'workers'} holding {reserve} of "
-            f"fan-out headroom, cap {PROCESS_CAP} — {room} more at "
-            f"{SLOT_PEAK_PROCESSES} each projects {projected}")
+    split = (
+        f" ({working} working, {unlisted} unlisted)"
+        if working is not None and unlisted is not None
+        else ""
+    )
+    return (
+        f"peak: {count} agent processes measured{split}, {live} live "
+        f"{'worker' if live == 1 else 'workers'} holding {reserve} of "
+        f"fan-out headroom, cap {PROCESS_CAP} — {room} more at "
+        f"{SLOT_PEAK_PROCESSES} each projects {projected}"
+    )
 
 
 def herdr_get(agent, timeout):
@@ -397,8 +415,9 @@ def herdr_get(agent, timeout):
     except shellcmd.CmdError as exc:
         raise AgentError(str(exc)) from None
     if record is None:
-        return {"error": {"code": "agent_not_found",
-                          "message": f"no agent named {agent}"}}
+        return {
+            "error": {"code": "agent_not_found", "message": f"no agent named {agent}"}
+        }
     return {"result": {"agent": record}}
 
 

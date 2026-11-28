@@ -7,6 +7,7 @@ model follows the prose, the `lmd_archive` command itself (sudokupad-art's),
 the rig's stream gate and stream-browser launch, the driver (lmd_driver_test.py), and a
 real render or a real OBS.
 """
+
 import json
 import re
 import subprocess
@@ -30,7 +31,16 @@ def section(name):
 
 
 def test_extractor_outputs_solution_from_a_sudokumaker_blob():
-    blob = json.dumps({"metadata": {"title": "T", "author": "A", "rules": "R", "solution": "123456789"}})
+    blob = json.dumps(
+        {
+            "metadata": {
+                "title": "T",
+                "author": "A",
+                "rules": "R",
+                "solution": "123456789",
+            }
+        }
+    )
     assert extract_puzzle.parse_blob(blob)["solution"] == "123456789"
 
 
@@ -43,12 +53,16 @@ def test_extractor_solution_is_null_without_one():
 
 
 def test_extractor_solution_from_a_legacy_blob():
-    assert extract_puzzle.parse_blob("{t:'T',rules:'R',solution:'4321'}")["solution"] == "4321"
+    assert (
+        extract_puzzle.parse_blob("{t:'T',rules:'R',solution:'4321'}")["solution"]
+        == "4321"
+    )
 
 
 class FakeImage:
     """The slice of a PIL image fit() touches. `thumbnail` shrinks in place keeping the aspect
     ratio, as Pillow's does; `saved` records the size each save wrote, by path."""
+
     LANCZOS = "lanczos"
 
     def __init__(self, size, saved):
@@ -69,7 +83,10 @@ class FakeImage:
 
     def thumbnail(self, box, method):
         scale = min(box[0] / self.width, box[1] / self.height, 1)
-        self.size = (max(1, round(self.width * scale)), max(1, round(self.height * scale)))
+        self.size = (
+            max(1, round(self.width * scale)),
+            max(1, round(self.height * scale)),
+        )
 
     def save(self, path):
         self.saved[str(path)] = self.size
@@ -77,7 +94,9 @@ class FakeImage:
 
 def fake_pil(monkeypatch, size):
     saved = {}
-    image = types.SimpleNamespace(open=lambda png: FakeImage(size, saved), LANCZOS=FakeImage.LANCZOS)
+    image = types.SimpleNamespace(
+        open=lambda png: FakeImage(size, saved), LANCZOS=FakeImage.LANCZOS
+    )
     monkeypatch.setitem(sys.modules, "PIL", types.SimpleNamespace(Image=image))
     return saved
 
@@ -105,40 +124,65 @@ def renderer(monkeypatch):
         calls.shots, calls.grid = shots, grid
         calls.shot(shots[0][1])
 
-    monkeypatch.setitem(sys.modules, "codec", types.SimpleNamespace(load=lambda link: ("puzzle", link),
-                                                                     dump_scl=lambda p: f"scl of {p[1]}"))
-    monkeypatch.setitem(sys.modules, "render_real", types.SimpleNamespace(
-        scl_file=lambda png: Path(png).with_suffix(".scl.txt"), screenshot=screenshot))
-    monkeypatch.setattr(sys, "path", list(sys.path))  # render() prepends ART; keep it from leaking
+    monkeypatch.setitem(
+        sys.modules,
+        "codec",
+        types.SimpleNamespace(
+            load=lambda link: ("puzzle", link), dump_scl=lambda p: f"scl of {p[1]}"
+        ),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "render_real",
+        types.SimpleNamespace(
+            scl_file=lambda png: Path(png).with_suffix(".scl.txt"),
+            screenshot=screenshot,
+        ),
+    )
+    monkeypatch.setattr(
+        sys, "path", list(sys.path)
+    )  # render() prepends ART; keep it from leaking
     return calls
 
 
-@pytest.mark.parametrize("link, grid", [
-    ("https://sudokupad.app/x", True),
-    ("https://sudokupad.app/x?setting-nogrid=true", False),
-    ("https://sudokupad.app/x?setting-nogrid=1", False),
-    ("https://sudokupad.app/x?setting-nogrid=false", True),
-])
-def test_the_grid_follows_the_links_nogrid_setting(renderer, monkeypatch, tmp_path, link, grid):
+@pytest.mark.parametrize(
+    "link, grid",
+    [
+        ("https://sudokupad.app/x", True),
+        ("https://sudokupad.app/x?setting-nogrid=true", False),
+        ("https://sudokupad.app/x?setting-nogrid=1", False),
+        ("https://sudokupad.app/x?setting-nogrid=false", True),
+    ],
+)
+def test_the_grid_follows_the_links_nogrid_setting(
+    renderer, monkeypatch, tmp_path, link, grid
+):
     # Check-In's ?setting-nogrid=true link rendered with SudokuPad's grid over its frame (seen on live LMD).
     monkeypatch.setattr(board_png, "fit", lambda png: (1, 1))
     board_png.render(link, tmp_path / "board.png")
     assert renderer.grid is grid
 
 
-def test_render_draws_the_link_with_its_grid_and_returns_the_fitted_size(renderer, monkeypatch, tmp_path):
+def test_render_draws_the_link_with_its_grid_and_returns_the_fitted_size(
+    renderer, monkeypatch, tmp_path
+):
     monkeypatch.setattr(board_png, "fit", lambda png: (700, 650))
     out = tmp_path / "work" / "board.png"
     assert board_png.render("https://sudokupad.app/x", out) == (700, 650)
-    assert renderer.shots == [(out.with_suffix(".scl.txt"), out)] and renderer.grid is True
+    assert (
+        renderer.shots == [(out.with_suffix(".scl.txt"), out)] and renderer.grid is True
+    )
     assert out.with_suffix(".scl.txt").read_text() == "scl of https://sudokupad.app/x"
     assert out.read_bytes() == b"png"
 
 
-def test_render_deletes_the_png_when_the_renderer_fails_after_writing_it(renderer, tmp_path):
+def test_render_deletes_the_png_when_the_renderer_fails_after_writing_it(
+    renderer, tmp_path
+):
     def half_done(out):
         out.write_bytes(b"partial")
         raise RuntimeError("renderer died")
+
     renderer.shot = half_done
     out = tmp_path / "board.png"
     with pytest.raises(RuntimeError, match="renderer died"):
@@ -147,7 +191,9 @@ def test_render_deletes_the_png_when_the_renderer_fails_after_writing_it(rendere
 
 
 def test_render_deletes_the_png_when_the_fit_fails(renderer, monkeypatch, tmp_path):
-    monkeypatch.setattr(board_png, "fit", lambda png: (_ for _ in ()).throw(OSError("bad png")))
+    monkeypatch.setattr(
+        board_png, "fit", lambda png: (_ for _ in ()).throw(OSError("bad png"))
+    )
     out = tmp_path / "board.png"
     with pytest.raises(OSError, match="bad png"):
         board_png.render("x", out)
@@ -156,7 +202,11 @@ def test_render_deletes_the_png_when_the_fit_fails(renderer, monkeypatch, tmp_pa
 
 def output_command(marker):
     """The one SKILL.md command line containing `marker`, as a shell command."""
-    lines = [l.strip() for l in section("Output").splitlines() if marker in l and l.strip().startswith("cd ")]
+    lines = [
+        l.strip()
+        for l in section("Output").splitlines()
+        if marker in l and l.strip().startswith("cd ")
+    ]
     assert len(lines) == 1, (marker, lines)
     return lines[0]
 
@@ -169,29 +219,52 @@ def run_in(work, command):
 
 def post_with_a_fake_driver(work):
     """The Post command with the driver replaced by one that writes a fresh puzzle."""
-    command, n = re.subn(r"node\.exe .*> driver\.json$", """echo '{"puzzle_id": "999"}' > driver.json""",
-                         output_command("lmd_driver.mjs"))
+    command, n = re.subn(
+        r"node\.exe .*> driver\.json$",
+        """echo '{"puzzle_id": "999"}' > driver.json""",
+        output_command("lmd_driver.mjs"),
+    )
     assert n == 1
     return run_in(work, command)
 
 
 def test_post_refuses_when_driver_json_holds_an_earlier_puzzle(tmp_path):
-    earlier = '{"image_id": "5", "puzzle_id": "12345", "puzzle_url": "u", "html": "h"}\n'
+    earlier = (
+        '{"image_id": "5", "puzzle_id": "12345", "puzzle_url": "u", "html": "h"}\n'
+    )
     (tmp_path / "driver.json").write_text(earlier)
     r = post_with_a_fake_driver(tmp_path)
     assert r.returncode != 0 and "already holds puzzle 12345" in r.stderr, r.stderr
     assert (tmp_path / "driver.json").read_text() == earlier
 
 
-@pytest.mark.parametrize("image_id, image", [("0100XY", "image 0100XY"), (None, "an uploaded image whose id was not read")])
-@pytest.mark.parametrize("submitted, clicked", [(True, ", Create clicked"), (False, "")])
-def test_post_refuses_after_an_earlier_failure_past_the_upload(tmp_path, image_id, image, submitted, clicked):
-    earlier = json.dumps({"failed": "no puzzle id", "uploaded": image_id is None, "image_id": image_id,
-                          "submitted": submitted}) + "\n"
+@pytest.mark.parametrize(
+    "image_id, image",
+    [("0100XY", "image 0100XY"), (None, "an uploaded image whose id was not read")],
+)
+@pytest.mark.parametrize(
+    "submitted, clicked", [(True, ", Create clicked"), (False, "")]
+)
+def test_post_refuses_after_an_earlier_failure_past_the_upload(
+    tmp_path, image_id, image, submitted, clicked
+):
+    earlier = (
+        json.dumps(
+            {
+                "failed": "no puzzle id",
+                "uploaded": image_id is None,
+                "image_id": image_id,
+                "submitted": submitted,
+            }
+        )
+        + "\n"
+    )
     (tmp_path / "driver.json").write_text(earlier)
     r = post_with_a_fake_driver(tmp_path)
     assert r.returncode != 0, r
-    assert f"an earlier run failed with {image} on LMD{clicked}: no puzzle id" in r.stderr, r.stderr
+    assert (
+        f"an earlier run failed with {image} on LMD{clicked}: no puzzle id" in r.stderr
+    ), r.stderr
     assert (tmp_path / "driver.json").read_text() == earlier
 
 
@@ -210,19 +283,27 @@ def check_driver_output(work, text):
 
 
 def test_driver_output_check_passes_a_whole_output_and_prints_the_id(tmp_path):
-    r = check_driver_output(tmp_path, '{"image_id": "5", "puzzle_id": "12345", "puzzle_url": "u", "html": "h"}\n')
+    r = check_driver_output(
+        tmp_path,
+        '{"image_id": "5", "puzzle_id": "12345", "puzzle_url": "u", "html": "h"}\n',
+    )
     assert r.returncode == 0 and r.stdout.strip() == "12345", r
 
 
-@pytest.mark.parametrize("text, missing", [
-    ("", "puzzle_id, puzzle_url, html"),
-    ('{"puzzle_id": "1", "html": "h"}', "puzzle_url"),
-    ('{"puzzle_id": "", "puzzle_url": "u", "html": "h"}', "puzzle_id"),
-    ('{"puzzle_id": "1", "puzzle_url": "u", "html": null}', "html"),
-])
+@pytest.mark.parametrize(
+    "text, missing",
+    [
+        ("", "puzzle_id, puzzle_url, html"),
+        ('{"puzzle_id": "1", "html": "h"}', "puzzle_url"),
+        ('{"puzzle_id": "", "puzzle_url": "u", "html": "h"}', "puzzle_id"),
+        ('{"puzzle_id": "1", "puzzle_url": "u", "html": null}', "html"),
+    ],
+)
 def test_driver_output_check_fails_on_a_missing_or_empty_key(tmp_path, text, missing):
     r = check_driver_output(tmp_path, text)
-    assert r.returncode != 0 and r.stderr.strip() == f"driver.json lacks {missing}", r.stderr
+    assert r.returncode != 0 and r.stderr.strip() == f"driver.json lacks {missing}", (
+        r.stderr
+    )
 
 
 # LMD's base.css caps `p, li` at 35em, so every <p> the template emits must carry max-width: none.
@@ -231,7 +312,9 @@ TEMPLATE = (HERE / "reference" / "template.md").read_text()
 
 
 def test_every_template_p_uncaps_lmds_35em_measure():
-    emitted = re.sub(r"<!--.*?-->", "", TEMPLATE, flags=re.S)  # comments mention <p> in prose
+    emitted = re.sub(
+        r"<!--.*?-->", "", TEMPLATE, flags=re.S
+    )  # comments mention <p> in prose
     tags = re.findall(r"<p\b[^>]*>", emitted)
     assert tags, "template.md emits no <p>; the check below would pass for nothing"
     bare = [t for t in tags if "max-width: none" not in t]
@@ -241,21 +324,34 @@ def test_every_template_p_uncaps_lmds_35em_measure():
 def test_template_ends_with_a_quiet_twitch_signoff_below_the_rules():
     # #1943: one shared skeleton serves both layouts, so one line covers both.
     emitted = re.sub(r"<!--.*?-->", "", TEMPLATE, flags=re.S)
-    m = re.search(r'</aside>.*?(<div[^>]*>\s*<a href="https://www\.twitch\.tv/chinstrap45"([^>]*)>'
-                  r'(.*?)</a>\s*</div>)\s*</section>', emitted, flags=re.S)
-    assert m, "no Twitch sign-off link between the Rules card and the closing </section>"
+    m = re.search(
+        r'</aside>.*?(<div[^>]*>\s*<a href="https://www\.twitch\.tv/chinstrap45"([^>]*)>'
+        r"(.*?)</a>\s*</div>)\s*</section>",
+        emitted,
+        flags=re.S,
+    )
+    assert m, (
+        "no Twitch sign-off link between the Rules card and the closing </section>"
+    )
     style, inner = m.group(2), m.group(3)
     assert "text-decoration: none" in style and "font-weight: normal" in style
-    assert "color: #889" in style, "sign-off text must stay the muted grey, not Play Now's #557"
-    assert re.search(r"font-size: 0\.8em", m.group(1).split("<a", 1)[0]), "sign-off must be smaller than Play Now"
+    assert "color: #889" in style, (
+        "sign-off text must stay the muted grey, not Play Now's #557"
+    )
+    assert re.search(r"font-size: 0\.8em", m.group(1).split("<a", 1)[0]), (
+        "sign-off must be smaller than Play Now"
+    )
     # A CSS-drawn glyph (000W76): LMD strips <svg>, an <img:ID> glyph becomes a second og:image (Discord shows it),
     # and a raw <img src> in the link is stripped together with the link text.
     assert "<svg" not in inner and "<img" not in inner and "#9146FF" in inner
     assert inner.rstrip().endswith("Watch me solve live")
-    assert "twitch.tv" not in re.sub(r"<[^>]*>", "", inner), "the URL must not be visible"
+    assert "twitch.tv" not in re.sub(r"<[^>]*>", "", inner), (
+        "the URL must not be visible"
+    )
 
 
 # ---- § Edit a live page (#1720) ----
+
 
 def test_edit_section_runs_the_stream_gate_before_the_driver():
     edit = " ".join(section("Edit a live page").split())
@@ -269,4 +365,6 @@ def test_edit_section_never_activates_and_reuses_the_one_archive_call():
     edit = " ".join(raw.split())
     assert 'never clicks "Aktivieren"' in edit
     assert "§ Archive's command" in edit and "--lmd <id>" in edit
-    assert not [l for l in raw.splitlines() if "lmd_archive.py" in l]  # the one archive call stays in § Archive
+    assert not [
+        l for l in raw.splitlines() if "lmd_archive.py" in l
+    ]  # the one archive call stays in § Archive

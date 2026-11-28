@@ -34,6 +34,7 @@ that no test reaches the mutant). `killed` is counted and dropped. mutmut's
 remaining statuses (`timeout`, `suspicious`, `skipped`) raise `Inconclusive`:
 ignoring them would read as a clean run.
 """
+
 import json
 import os
 import re
@@ -43,7 +44,9 @@ import subprocess
 import sys
 import tempfile
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness"))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness")
+)
 import auditlib
 
 _RESULT_LINE_RE = re.compile(
@@ -86,17 +89,25 @@ def parse_mutmut_results(text):
             # A test runs the line but doesn't assert hard enough — a covered
             # survivor. Pass two decides rewrite (default) vs cut.
             survived_count += 1
-            bucket, extra = "rewrite", {"mutant": mutant, "killed": False, "survived": True}
+            bucket, extra = (
+                "rewrite",
+                {"mutant": mutant, "killed": False, "survived": True},
+            )
         elif status == "no tests":
             # mutmut's own marker that no test reaches this mutant — a genuine
             # coverage hole, not a weak assertion. The fix is a new test, so
             # this bucket carries no before/after.
             no_coverage_count += 1
-            bucket, extra = "no-coverage", {"mutant": mutant, "killed": False, "survived": False}
+            bucket, extra = (
+                "no-coverage",
+                {"mutant": mutant, "killed": False, "survived": False},
+            )
         else:
             # timeout/suspicious/skipped: neither killed nor a finding, so
             # dropping it would read as a clean run.
-            raise Inconclusive(f"mutant {mutant} has status {status!r}, which this audit does not judge")
+            raise Inconclusive(
+                f"mutant {mutant} has status {status!r}, which this audit does not judge"
+            )
         row = auditlib.finding(
             bucket,
             module.replace(".", "/") + ".py",
@@ -137,7 +148,9 @@ def parse_or_inconclusive(text):
     absent, misconfigured, or crashed before reporting) raises `Inconclusive`
     instead of returning `[]`, which reads as a clean run."""
     if not any(_RESULT_LINE_RE.match(line) for line in text.splitlines()):
-        raise Inconclusive("no mutant lines in mutmut's results; mutmut did not report a run")
+        raise Inconclusive(
+            "no mutant lines in mutmut's results; mutmut did not report a run"
+        )
     return parse_mutmut_results(text)
 
 
@@ -148,14 +161,22 @@ def _run_bounded(args, target):
     direct child (`npx`, `uvx`) would leave the tool it started running and
     writing into the audited checkout."""
     limit = float(os.environ.get("MUTATION_AUDIT_TIMEOUT", "3600"))
-    proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                            stdin=subprocess.DEVNULL, start_new_session=True)
+    proc = subprocess.Popen(
+        args,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        stdin=subprocess.DEVNULL,
+        start_new_session=True,
+    )
     try:
         out, err = proc.communicate(timeout=limit)
     except subprocess.TimeoutExpired:
         os.killpg(proc.pid, signal.SIGKILL)
         proc.communicate()
-        raise Inconclusive(f"`{' '.join(args)}` timed out after {limit:g}s (target {target})") from None
+        raise Inconclusive(
+            f"`{' '.join(args)}` timed out after {limit:g}s (target {target})"
+        ) from None
     return subprocess.CompletedProcess(args, proc.returncode, out, err)
 
 
@@ -170,13 +191,19 @@ def run_mutmut(target):
     3600). Never installs anything. `target` is for the messages only: what
     mutmut mutates is the `source_paths` config SKILL.md step 3 writes."""
     if shutil.which("uvx") is None:
-        raise Inconclusive(f"mutmut unavailable: `uvx` is not on PATH, so nothing was mutated (target {target})")
+        raise Inconclusive(
+            f"mutmut unavailable: `uvx` is not on PATH, so nothing was mutated (target {target})"
+        )
     run = _run_bounded(["uvx", "--with", "pytest", "mutmut", "run"], target)
     if run.returncode != 0:
-        raise Inconclusive(f"mutmut run failed (exit {run.returncode}) (target {target}):\n{_output_tail(run)}")
+        raise Inconclusive(
+            f"mutmut run failed (exit {run.returncode}) (target {target}):\n{_output_tail(run)}"
+        )
     res = _run_bounded(["uvx", "mutmut", "results", "--all", "true"], target)
     if res.returncode != 0:
-        raise Inconclusive(f"mutmut results failed (exit {res.returncode}): {res.stderr.strip()}")
+        raise Inconclusive(
+            f"mutmut results failed (exit {res.returncode}): {res.stderr.strip()}"
+        )
     return res.stdout
 
 
@@ -197,7 +224,9 @@ def parse_stryker_report(text):
         report = json.loads(text)
         files = report["files"]
     except (ValueError, KeyError, TypeError) as e:
-        raise Inconclusive(f"not a Stryker JSON report ({type(e).__name__}: {e})") from None
+        raise Inconclusive(
+            f"not a Stryker JSON report ({type(e).__name__}: {e})"
+        ) from None
     rows = []
     killed_count = survived_count = no_coverage_count = 0
     for path, entry in files.items():
@@ -212,25 +241,50 @@ def parse_stryker_report(text):
             mutant = f"{path}:{line}:{m['mutatorName']}#{m['id']}"
             if status == "Survived":
                 survived_count += 1
-                bucket, extra = "rewrite", {"mutant": mutant, "killed": False, "survived": True}
+                bucket, extra = (
+                    "rewrite",
+                    {"mutant": mutant, "killed": False, "survived": True},
+                )
             elif status == "NoCoverage":
                 no_coverage_count += 1
-                bucket, extra = "no-coverage", {"mutant": mutant, "killed": False, "survived": False}
+                bucket, extra = (
+                    "no-coverage",
+                    {"mutant": mutant, "killed": False, "survived": False},
+                )
             else:
-                raise Inconclusive(f"mutant {mutant} has status {status!r}, which this audit does not judge")
-            rows.append(auditlib.finding(
-                bucket, path, line, "surviving-mutant",
-                f"mutant survives at {path}:{line} ({m['mutatorName']}, {mutant})", **extra))
+                raise Inconclusive(
+                    f"mutant {mutant} has status {status!r}, which this audit does not judge"
+                )
+            rows.append(
+                auditlib.finding(
+                    bucket,
+                    path,
+                    line,
+                    "surviving-mutant",
+                    f"mutant survives at {path}:{line} ({m['mutatorName']}, {mutant})",
+                    **extra,
+                )
+            )
     if killed_count + survived_count + no_coverage_count == 0:
-        raise Inconclusive("Stryker's report holds no judged mutant; it did not mutate the target")
-    rows.sort(key=lambda r: (r["file"], r["line"], int(r["extra"]["mutant"].rsplit("#", 1)[1])))
+        raise Inconclusive(
+            "Stryker's report holds no judged mutant; it did not mutate the target"
+        )
+    rows.sort(
+        key=lambda r: (
+            r["file"],
+            r["line"],
+            int(r["extra"]["mutant"].rsplit("#", 1)[1]),
+        )
+    )
     return _stamp_counts(rows, killed_count, survived_count, no_coverage_count)
 
 
 def js_test_file(target):
     """The sibling test file of a `.mjs`/`.js` target (`_sibling_tests`' rule),
     or `None` when the target is not a worthy module or none exists."""
-    return next((t for t in sorted(_sibling_tests(target) or ()) if os.path.isfile(t)), None)
+    return next(
+        (t for t in sorted(_sibling_tests(target) or ()) if os.path.isfile(t)), None
+    )
 
 
 def run_stryker(target):
@@ -248,27 +302,52 @@ def run_stryker(target):
     from `npx -p`.
     """
     if shutil.which("npx") is None:
-        raise Inconclusive(f"StrykerJS unavailable: `npx` is not on PATH, so nothing was mutated (target {target})")
+        raise Inconclusive(
+            f"StrykerJS unavailable: `npx` is not on PATH, so nothing was mutated (target {target})"
+        )
     test_file = js_test_file(target)
     if test_file is None:
-        raise Inconclusive(f"no sibling test file for {target} (looked for <stem>.test.mjs and <stem>.test.js); nothing to mutate against")
+        raise Inconclusive(
+            f"no sibling test file for {target} (looked for <stem>.test.mjs and <stem>.test.js); nothing to mutate against"
+        )
     with tempfile.TemporaryDirectory() as out:
         report = os.path.join(out, "report.json")
         conf = os.path.join(out, "stryker.conf.json")
         with open(conf, "w", encoding="utf-8") as f:
             json.dump({"jsonReporter": {"fileName": report}}, f)
-        args = ["npx", "-y", "-p", f"@stryker-mutator/core@{STRYKER_VERSION}",
-                "-p", f"@stryker-mutator/tap-runner@{STRYKER_VERSION}", "stryker", "run", conf,
-                "--testRunner", "tap", "--coverageAnalysis", "perTest",
-                "--mutate", target, "--testFiles", test_file, "--reporters", "clear-text,json"]
+        args = [
+            "npx",
+            "-y",
+            "-p",
+            f"@stryker-mutator/core@{STRYKER_VERSION}",
+            "-p",
+            f"@stryker-mutator/tap-runner@{STRYKER_VERSION}",
+            "stryker",
+            "run",
+            conf,
+            "--testRunner",
+            "tap",
+            "--coverageAnalysis",
+            "perTest",
+            "--mutate",
+            target,
+            "--testFiles",
+            test_file,
+            "--reporters",
+            "clear-text,json",
+        ]
         run = _run_bounded(args, target)
         if run.returncode != 0:
-            raise Inconclusive(f"stryker run failed (exit {run.returncode}) (target {target}):\n{_output_tail(run)}")
+            raise Inconclusive(
+                f"stryker run failed (exit {run.returncode}) (target {target}):\n{_output_tail(run)}"
+            )
         try:
             with open(report, encoding="utf-8") as f:
                 return f.read()
         except OSError:
-            raise Inconclusive(f"stryker run wrote no JSON report (target {target})") from None
+            raise Inconclusive(
+                f"stryker run wrote no JSON report (target {target})"
+            ) from None
 
 
 def _sibling_tests(p):
@@ -286,7 +365,10 @@ def _sibling_tests(p):
     dirs, name = parts[:-1], parts[-1]
     stem = name[: name.rindex(".")]
     if name.endswith(auditlib.JS_SUFFIXES):
-        return {"/".join([*dirs, f"{stem}.test.mjs"]), "/".join([*dirs, f"{stem}.test.js"])}
+        return {
+            "/".join([*dirs, f"{stem}.test.mjs"]),
+            "/".join([*dirs, f"{stem}.test.js"]),
+        }
     # A `src/` layout keeps tests in a root `tests/` tree: flat, or mirroring
     # the module's path below `src/` (below the repo root, with no `src/`).
     mirror = dirs[1:] if dirs[:1] == ["src"] else dirs
@@ -332,7 +414,8 @@ def no_test_modules(paths):
     """
     pathset = set(paths)
     return sorted(
-        p for p in paths
+        p
+        for p in paths
         if (siblings := _sibling_tests(p)) is not None and not (siblings & pathset)
     )
 
@@ -363,12 +446,16 @@ def main(argv):
         else:
             # The worthy source modules with no sibling test, plus the worthy-module
             # total, for the repo-wide "N of M source modules have no tests" stat.
-            print(json.dumps({"no_tests": planned["no_tests"], "total": planned["total"]}))
+            print(
+                json.dumps({"no_tests": planned["no_tests"], "total": planned["total"]})
+            )
         return
     try:
         if argv[1:2] == ["--run"]:
             if len(argv) < 3:
-                print("usage: audit.py --run <target-module.py|.mjs|.js>", file=sys.stderr)
+                print(
+                    "usage: audit.py --run <target-module.py|.mjs|.js>", file=sys.stderr
+                )
                 sys.exit(1)
             if argv[2].endswith(auditlib.JS_SUFFIXES):
                 rows = parse_stryker_report(run_stryker(argv[2]))

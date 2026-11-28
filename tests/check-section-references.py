@@ -13,7 +13,9 @@ import sys
 from itertools import accumulate
 from pathlib import Path
 
-ROOT = Path(os.environ.get("SECTION_REFERENCES_ROOT", Path(__file__).resolve().parent.parent)).resolve()
+ROOT = Path(
+    os.environ.get("SECTION_REFERENCES_ROOT", Path(__file__).resolve().parent.parent)
+).resolve()
 PATH = re.compile(r"(?<![\w.-])([~\w./-]+\.md)\b")
 # A reference is a section sign, whitespace, then a name that runs to the line
 # end, another section sign, or a backtick (the close of a code span). A sign
@@ -40,7 +42,8 @@ TRAILING_PUNCTUATION = ".,;:!?)]}"
 NUMBER_WORDS = {
     word: number
     for number, word in enumerate(
-        ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"], 1
+        ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"],
+        1,
     )
 }
 STEP_NUMBER = rf"(\d+|{'|'.join(NUMBER_WORDS)})"
@@ -51,7 +54,9 @@ STEP_LOCATOR = re.compile(
 # A fence closes on its own character, at least as long as the one that
 # opened it, with nothing after it: "~~~" inside a longer backtick fence is text.
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
-LOOSE_STEP_LOCATOR = re.compile(STEP_LOCATOR.pattern.replace("[^.,;:!?)}\\]]+?", ".+?"), re.IGNORECASE)
+LOOSE_STEP_LOCATOR = re.compile(
+    STEP_LOCATOR.pattern.replace("[^.,;:!?)}\\]]+?", ".+?"), re.IGNORECASE
+)
 HEADING_STEP = re.compile(r"^(step\s+\d+)\b", re.IGNORECASE)
 BACKTICK_RUN = re.compile(r"`+")
 # Paragraph boundaries a code span cannot cross (CommonMark, GFM tables).
@@ -192,7 +197,7 @@ def line_code_spans(lines: list[str]) -> list[list[tuple[int, int]]]:
             index += 1
             continue
         end = paragraph_end(lines, index, boundary)
-        starts = [0, *accumulate(len(line) + 1 for line in lines[index:end - 1])]
+        starts = [0, *accumulate(len(line) + 1 for line in lines[index : end - 1])]
         for span_start, span_end in code_spans("\n".join(lines[index:end])):
             for row, line_start in enumerate(starts, index):
                 start = max(span_start, line_start) - line_start
@@ -342,11 +347,19 @@ def resolve_heading(
     same ambiguity by another route and is refused the same way, rather than
     reading "any of them holds the step" — that read is #990's own escape,
     reopened inside this branch."""
-    matches = [(heading, body) for heading, body in candidates if matches_heading(label, heading)]
+    matches = [
+        (heading, body)
+        for heading, body in candidates
+        if matches_heading(label, heading)
+    ]
     if not matches:
         return [], []
     if not label.isdigit():
-        exact = [(heading, body) for heading, body in matches if normalize(heading) == normalize(label)]
+        exact = [
+            (heading, body)
+            for heading, body in matches
+            if normalize(heading) == normalize(label)
+        ]
         if len(exact) == 1:
             return [exact[0][1]], []
         if len(exact) > 1:
@@ -415,7 +428,9 @@ def main() -> int:
                 # (#1005).
                 raw_name = pointer.group(1).strip()
                 cut_at_backtick = line[pointer.end() : pointer.end() + 1] == "`"
-                inside_span = inside_code_span(spans_by_line[number - 1], pointer.start())
+                inside_span = inside_code_span(
+                    spans_by_line[number - 1], pointer.start()
+                )
                 has_step_locator = len(readings) > 1
                 if (
                     cut_at_backtick

@@ -1,4 +1,5 @@
 """Tests for `mutation_run`: the mutation record, target ordering, and `run`."""
+
 import os
 import sys
 import tempfile
@@ -9,7 +10,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "harness"))
 import mutation_run
 import procs
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common")
+)
 import fixture_identity
 
 
@@ -40,30 +43,49 @@ def _rec(sha, date):
 
 def test_order_never_run_then_changed_then_oldest_run():
     cands = ["a.py", "b.py", "c.py", "d.py"]
-    record = {"a.py": _rec("s", "2026-10-01"), "b.py": _rec("s", "2026-09-01"), "c.py": _rec("s", "2026-10-02")}
-    assert mutation_run.order_targets(cands, [], record, {"c.py"}) == ["d.py", "c.py", "b.py", "a.py"]
+    record = {
+        "a.py": _rec("s", "2026-10-01"),
+        "b.py": _rec("s", "2026-09-01"),
+        "c.py": _rec("s", "2026-10-02"),
+    }
+    assert mutation_run.order_targets(cands, [], record, {"c.py"}) == [
+        "d.py",
+        "c.py",
+        "b.py",
+        "a.py",
+    ]
 
 
 def test_order_recency_outranks_prepass_risk_and_nothing_is_dropped():
     record = {"risky.py": _rec("s", "2026-10-11")}
-    assert mutation_run.order_targets(["risky.py", "boring.py"], ["risky.py", "boring.py"], record, set()) == [
-        "boring.py", "risky.py"]
+    assert mutation_run.order_targets(
+        ["risky.py", "boring.py"], ["risky.py", "boring.py"], record, set()
+    ) == ["boring.py", "risky.py"]
 
 
 def test_order_prepass_rank_breaks_ties_inside_each_group():
     cands = ["a.py", "b.py", "c.py", "d.py", "e.py"]
-    record = {"c.py": _rec("s", "2026-09-01"), "d.py": _rec("s", "2026-09-01"), "e.py": _rec("s", "2026-08-01")}
-    assert mutation_run.order_targets(cands, ["b.py", "a.py", "d.py", "c.py"], record, set()) == [
-        "b.py", "a.py", "e.py", "d.py", "c.py"]
+    record = {
+        "c.py": _rec("s", "2026-09-01"),
+        "d.py": _rec("s", "2026-09-01"),
+        "e.py": _rec("s", "2026-08-01"),
+    }
+    assert mutation_run.order_targets(
+        cands, ["b.py", "a.py", "d.py", "c.py"], record, set()
+    ) == ["b.py", "a.py", "e.py", "d.py", "c.py"]
 
 
 def test_order_unranked_follow_ranked_and_a_malformed_entry_counts_as_never_run():
     record = {"b.py": {"sha": "s"}, "c.py": _rec("s", "2026-09-01")}
-    assert mutation_run.order_targets(["a.py", "b.py", "c.py"], ["b.py"], record, set()) == ["b.py", "a.py", "c.py"]
+    assert mutation_run.order_targets(
+        ["a.py", "b.py", "c.py"], ["b.py"], record, set()
+    ) == ["b.py", "a.py", "c.py"]
 
 
 def test_parse_rank_keeps_only_candidates_once_in_printed_order():
-    assert mutation_run.parse_rank("b.py\n  a.py \nfake.py\nb.py\n\n", ["a.py", "b.py", "c.py"]) == ["b.py", "a.py"]
+    assert mutation_run.parse_rank(
+        "b.py\n  a.py \nfake.py\nb.py\n\n", ["a.py", "b.py", "c.py"]
+    ) == ["b.py", "a.py"]
 
 
 def test_stamp_keys_a_dotted_path_as_the_repo_relative_one_and_keeps_other_keys():
@@ -84,8 +106,13 @@ def test_changed_since_recorded_sha_and_unresolvable_sha_reads_as_changed(tmp_pa
     sha = _init_repo(repo, ["a.py", "b.py"])
     Path(os.path.join(repo, "b.py")).write_text("x = 2\n")
     _commit(repo, "b changes")
-    runs = {"a.py": _rec(sha, "d"), "b.py": _rec(sha, "d"), "c.py": _rec("deadbeef", "d"), "d.py": {"date": "d"},
-            "e.py": _rec("", "d")}
+    runs = {
+        "a.py": _rec(sha, "d"),
+        "b.py": _rec(sha, "d"),
+        "c.py": _rec("deadbeef", "d"),
+        "d.py": {"date": "d"},
+        "e.py": _rec("", "d"),
+    }
     assert mutation_run.changed(repo, runs, {}) == {"b.py", "c.py", "d.py", "e.py"}
 
 
@@ -112,7 +139,9 @@ def test_run_orders_the_plans_candidates_by_the_record_and_reports_no_tests(tmp_
     _tests_repo(repo, ["m.py", "n.py", "o.py"])
     Path(os.path.join(repo, "lonely.py")).write_text("x = 1\n")
     sha = _commit(repo, "lonely")
-    record = {mutation_run.MUTATION_KEY: {"m.py": _rec(sha, "2026-10-01T00:00:00+00:00")}}
+    record = {
+        mutation_run.MUTATION_KEY: {"m.py": _rec(sha, "2026-10-01T00:00:00+00:00")}
+    }
     result = mutation_run.run(repo, record)
     assert result.targets == ["n.py", "o.py", "m.py"]  # m.py ran and is unchanged: last
     assert result.no_tests == ["lonely.py"]
@@ -140,12 +169,21 @@ def test_run_with_explicit_modules_keeps_them_as_given(tmp_path):
     assert result.targets == ["n.py", "z.py"]
 
 
-def test_run_passes_the_plans_sibling_tests_on_so_a_changed_test_reorders_its_module(tmp_path):
+def test_run_passes_the_plans_sibling_tests_on_so_a_changed_test_reorders_its_module(
+    tmp_path,
+):
     repo = str(tmp_path / "repo")
     _tests_repo(repo, ["m.py", "n.py"])
     sha = _git(repo, "rev-parse", "HEAD").stdout.strip()
     Path(os.path.join(repo, "test_n.py")).write_text("def test_x(): assert True\n")
     _commit(repo, "n's test changes")
-    record = {mutation_run.MUTATION_KEY: {
-        "m.py": _rec(sha, "2026-10-01T00:00:00+00:00"), "n.py": _rec(sha, "2026-10-01T00:00:00+00:00")}}
-    assert mutation_run.run(repo, record).targets == ["n.py", "m.py"]  # only n's sibling test changed
+    record = {
+        mutation_run.MUTATION_KEY: {
+            "m.py": _rec(sha, "2026-10-01T00:00:00+00:00"),
+            "n.py": _rec(sha, "2026-10-01T00:00:00+00:00"),
+        }
+    }
+    assert mutation_run.run(repo, record).targets == [
+        "n.py",
+        "m.py",
+    ]  # only n's sibling test changed

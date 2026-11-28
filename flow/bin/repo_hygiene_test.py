@@ -14,7 +14,9 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../common"))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../common")
+)
 import fixture_identity
 
 SCRIPT = Path(__file__).with_name("repo-hygiene")
@@ -49,8 +51,13 @@ else:
 
 def git(cwd, *args):
     env = {**os.environ, **fixture_identity.env()}
-    return subprocess.run(["git", "-C", str(cwd), *args], check=True,
-                          capture_output=True, text=True, env=env).stdout
+    return subprocess.run(
+        ["git", "-C", str(cwd), *args],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=env,
+    ).stdout
 
 
 class World:
@@ -65,11 +72,18 @@ class World:
         gh = self.bin / "gh"
         gh.write_text(STUB_GH.replace("PYTHON", sys.executable, 1))
         gh.chmod(0o755)
-        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(self.origin)], check=True)
+        subprocess.run(
+            ["git", "init", "-q", "--bare", "-b", "main", str(self.origin)], check=True
+        )
         subprocess.run(["git", "init", "-q", "-b", "main", str(self.repo)], check=True)
         fixture_identity.configure(str(self.repo), str(tmp))
         git(self.repo, "remote", "add", "origin", "https://github.com/caneff/demo.git")
-        git(self.repo, "config", "url." + str(self.origin) + ".insteadOf", "https://github.com/caneff/demo.git")
+        git(
+            self.repo,
+            "config",
+            "url." + str(self.origin) + ".insteadOf",
+            "https://github.com/caneff/demo.git",
+        )
         (self.repo / "a.txt").write_text("a\n")
         git(self.repo, "add", "a.txt")
         git(self.repo, "commit", "-q", "-m", "init")
@@ -95,10 +109,18 @@ class World:
                 link.symlink_to(shutil.which(t))
         home = self.tmp / "home"
         home.mkdir(exist_ok=True)
-        env = {"HYG_FIX": str(self.fix), "HOME": str(home), "GIT_CONFIG_NOSYSTEM": "1",
-               "PATH": f"{self.bin}:{tools}" if gh else str(tools)}
-        return subprocess.run([sys.executable, str(SCRIPT), "--repo", str(self.repo), *args],
-                              capture_output=True, text=True, env=env)
+        env = {
+            "HYG_FIX": str(self.fix),
+            "HOME": str(home),
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "PATH": f"{self.bin}:{tools}" if gh else str(tools),
+        }
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "--repo", str(self.repo), *args],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
 
 
 @pytest.fixture
@@ -121,15 +143,27 @@ def section(out, name):
 def test_clean_repo_reports_every_check_as_ran_and_exits_zero(world):
     r = world.run()
     assert r.returncode == 0, r.stderr
-    for name in ("worktrees", "branches", "scheduled runs", "unlabelled tickets",
-                 "bot tickets", "ignored folders"):
+    for name in (
+        "worktrees",
+        "branches",
+        "scheduled runs",
+        "unlabelled tickets",
+        "bot tickets",
+        "ignored folders",
+    ):
         assert section(r.stdout, name).strip() == "none", name
 
 
 def test_no_gh_on_path_says_the_gh_checks_did_not_run_never_none(world):
     r = world.run(gh=False)
     assert r.returncode == 3
-    for name in ("worktrees", "branches", "scheduled runs", "unlabelled tickets", "bot tickets"):
+    for name in (
+        "worktrees",
+        "branches",
+        "scheduled runs",
+        "unlabelled tickets",
+        "bot tickets",
+    ):
         body = section(r.stdout, name)
         assert body.startswith("did not run:"), (name, body)
         assert "none" not in body
@@ -137,8 +171,16 @@ def test_no_gh_on_path_says_the_gh_checks_did_not_run_never_none(world):
 
 
 def test_one_failing_gh_call_fails_only_its_own_checks(world):
-    world.gh(run=[{"workflowName": "nightly", "conclusion": "success", "url": "u",
-                   "createdAt": "2026-11-21T00:00:00Z"}])
+    world.gh(
+        run=[
+            {
+                "workflowName": "nightly",
+                "conclusion": "success",
+                "url": "u",
+                "createdAt": "2026-11-21T00:00:00Z",
+            }
+        ]
+    )
     world.fail("run")
     r = world.run()
     assert r.returncode == 3
@@ -155,8 +197,19 @@ def test_failing_pr_list_fails_the_branches_check_not_an_empty_pr_list(world):
 
 
 def test_a_list_as_long_as_the_fetch_limit_is_cut_off_not_complete(world):
-    world.gh(issue=[{"number": n, "title": "t", "labels": [{"name": "x"}], "author": {"login": "c"},
-                     "comments": [], "assignees": []} for n in range(1000)])
+    world.gh(
+        issue=[
+            {
+                "number": n,
+                "title": "t",
+                "labels": [{"name": "x"}],
+                "author": {"login": "c"},
+                "comments": [],
+                "assignees": [],
+            }
+            for n in range(1000)
+        ]
+    )
     body = section(world.run().stdout, "unlabelled tickets")
     assert body.startswith("did not run:") and "cut off" in body
 
@@ -190,11 +243,18 @@ def test_merged_branch_is_listed_with_the_delete_it_would_run(world):
     assert "old-merged" in body
     assert "merged into origin/main" in body
     assert f"! git -C {world.repo} branch -d old-merged" in body
-    assert subprocess.run(["git", "-C", str(world.repo), "rev-parse", "--verify", "old-merged"],
-                          capture_output=True).returncode == 0, "the command must not delete"
+    assert (
+        subprocess.run(
+            ["git", "-C", str(world.repo), "rev-parse", "--verify", "old-merged"],
+            capture_output=True,
+        ).returncode
+        == 0
+    ), "the command must not delete"
 
 
-def test_branch_whose_pr_merged_at_its_tip_is_listed_even_though_git_calls_it_unmerged(world):
+def test_branch_whose_pr_merged_at_its_tip_is_listed_even_though_git_calls_it_unmerged(
+    world,
+):
     git(world.repo, "checkout", "-q", "-b", "squashed")
     (world.repo / "c.txt").write_text("c\n")
     git(world.repo, "add", "c.txt")
@@ -213,39 +273,75 @@ def test_old_unmerged_branch_without_a_pr_is_listed_without_a_delete_line(world)
     (world.repo / "b.txt").write_text("b\n")
     git(world.repo, "add", "b.txt")
     old = "2020-01-01T00:00:00"
-    env = {**os.environ, **fixture_identity.env(), "GIT_AUTHOR_DATE": old, "GIT_COMMITTER_DATE": old}
-    subprocess.run(["git", "-C", str(world.repo), "commit", "-q", "-m", "old"],
-                   check=True, env=env)
+    env = {
+        **os.environ,
+        **fixture_identity.env(),
+        "GIT_AUTHOR_DATE": old,
+        "GIT_COMMITTER_DATE": old,
+    }
+    subprocess.run(
+        ["git", "-C", str(world.repo), "commit", "-q", "-m", "old"], check=True, env=env
+    )
     git(world.repo, "checkout", "-q", "main")
     body = section(world.run().stdout, "branches")
     assert "stale-work" in body and "unmerged" in body
     assert "branch -d stale-work" not in body
-    assert section(world.run("--stale-days", "36500").stdout, "branches").strip() == "none"
+    assert (
+        section(world.run("--stale-days", "36500").stdout, "branches").strip() == "none"
+    )
     world.gh(pr=[{"number": 3, "headRefName": "stale-work"}])
     assert section(world.run().stdout, "branches").strip() == "none"
 
 
 def test_red_scheduled_run_is_listed_only_when_it_is_the_latest_of_its_workflow(world):
-    world.gh(run=[
-        {"workflowName": "nightly", "conclusion": "success",
-         "url": "https://x/2", "createdAt": "2026-11-21T00:00:00Z"},
-        {"workflowName": "nightly", "conclusion": "failure",
-         "url": "https://x/1", "createdAt": "2026-11-20T00:00:00Z"},
-        {"workflowName": "audit", "conclusion": "failure",
-         "url": "https://x/3", "createdAt": "2026-11-22T00:00:00Z"},
-    ])
+    world.gh(
+        run=[
+            {
+                "workflowName": "nightly",
+                "conclusion": "success",
+                "url": "https://x/2",
+                "createdAt": "2026-11-21T00:00:00Z",
+            },
+            {
+                "workflowName": "nightly",
+                "conclusion": "failure",
+                "url": "https://x/1",
+                "createdAt": "2026-11-20T00:00:00Z",
+            },
+            {
+                "workflowName": "audit",
+                "conclusion": "failure",
+                "url": "https://x/3",
+                "createdAt": "2026-11-22T00:00:00Z",
+            },
+        ]
+    )
     body = section(world.run().stdout, "scheduled runs")
     assert "audit" in body and "https://x/3" in body
     assert "nightly" not in body
 
 
 def test_unlabelled_ticket_is_listed(world):
-    world.gh(issue=[
-        {"number": 5, "title": "no label", "labels": [], "author": {"login": "caneff", "is_bot": False},
-         "comments": [], "assignees": []},
-        {"number": 6, "title": "has label", "labels": [{"name": "backlog"}],
-         "author": {"login": "caneff", "is_bot": False}, "comments": [], "assignees": []},
-    ])
+    world.gh(
+        issue=[
+            {
+                "number": 5,
+                "title": "no label",
+                "labels": [],
+                "author": {"login": "caneff", "is_bot": False},
+                "comments": [],
+                "assignees": [],
+            },
+            {
+                "number": 6,
+                "title": "has label",
+                "labels": [{"name": "backlog"}],
+                "author": {"login": "caneff", "is_bot": False},
+                "comments": [],
+                "assignees": [],
+            },
+        ]
+    )
     body = section(world.run().stdout, "unlabelled tickets")
     assert "#5" in body and "no label" in body
     assert "#6" not in body
@@ -254,22 +350,52 @@ def test_unlabelled_ticket_is_listed(world):
 def test_bot_ticket_with_no_comment_and_no_assignee_is_listed(world):
     bot = {"login": "app/sweeper", "is_bot": True}
     lab = [{"name": "needs-triage"}]
-    world.gh(issue=[
-        {"number": 11, "title": "unread", "labels": lab, "author": bot, "comments": [], "assignees": []},
-        {"number": 12, "title": "answered", "labels": lab, "author": bot,
-         "comments": [{"body": "seen"}], "assignees": []},
-        {"number": 13, "title": "taken", "labels": lab, "author": bot,
-         "comments": [], "assignees": [{"login": "caneff"}]},
-    ])
+    world.gh(
+        issue=[
+            {
+                "number": 11,
+                "title": "unread",
+                "labels": lab,
+                "author": bot,
+                "comments": [],
+                "assignees": [],
+            },
+            {
+                "number": 12,
+                "title": "answered",
+                "labels": lab,
+                "author": bot,
+                "comments": [{"body": "seen"}],
+                "assignees": [],
+            },
+            {
+                "number": 13,
+                "title": "taken",
+                "labels": lab,
+                "author": bot,
+                "comments": [],
+                "assignees": [{"login": "caneff"}],
+            },
+        ]
+    )
     body = section(world.run().stdout, "bot tickets")
     assert "#11" in body
     assert "#12" not in body and "#13" not in body
 
 
 def test_login_ending_in_bot_suffix_counts_as_a_bot(world):
-    world.gh(issue=[{"number": 21, "title": "dependabot one", "labels": [{"name": "x"}],
-                     "author": {"login": "dependabot[bot]", "is_bot": False},
-                     "comments": [], "assignees": []}])
+    world.gh(
+        issue=[
+            {
+                "number": 21,
+                "title": "dependabot one",
+                "labels": [{"name": "x"}],
+                "author": {"login": "dependabot[bot]", "is_bot": False},
+                "comments": [],
+                "assignees": [],
+            }
+        ]
+    )
     assert "#21" in section(world.run().stdout, "bot tickets")
 
 
@@ -287,11 +413,21 @@ def test_big_ignored_folder_is_listed_with_size_and_the_rm_it_would_run(world):
     assert section(world.run().stdout, "ignored folders").strip() == "none"
 
 
-def test_ignored_folder_holding_a_worktree_is_listed_without_a_delete_line(world, tmp_path):
+def test_ignored_folder_holding_a_worktree_is_listed_without_a_delete_line(
+    world, tmp_path
+):
     (world.repo / ".gitignore").write_text(".claude/\n")
     git(world.repo, "add", ".gitignore")
     git(world.repo, "commit", "-q", "-m", "ignore")
-    git(world.repo, "worktree", "add", "-q", "-b", "w1", str(world.repo / ".claude" / "wt"))
+    git(
+        world.repo,
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "w1",
+        str(world.repo / ".claude" / "wt"),
+    )
     (world.repo / ".claude" / "wt" / "blob").write_bytes(b"x" * 2_000_000)
     body = section(world.run("--min-ignored-mb", "1").stdout, "ignored folders")
     assert ".claude" in body and "no delete proposed" in body and "rm -r" not in body

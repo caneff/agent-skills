@@ -11,6 +11,7 @@ Two payload shapes exist: SudokuMaker exports are valid JSON with the fields
 under "metadata"; legacy SudokuPad blobs are a JS object literal (unquoted keys,
 `t`/`f` bools) — not strict JSON — so those we string-slice instead of parsing.
 """
+
 import json
 import re
 import sys
@@ -34,15 +35,18 @@ def field(blob, key):
         c = blob[i]
         if c == "\\":
             nxt = blob[i + 1]
-            out.append(esc.get(nxt, nxt)); i += 2; continue
+            out.append(esc.get(nxt, nxt))
+            i += 2
+            continue
         if c == "'":
             break
-        out.append(c); i += 1
+        out.append(c)
+        i += 1
     return "".join(out)
 
 
 def layout_hint(rules_text):
-    """"two" columns unless the Rules card would stand taller than the image.
+    """ "two" columns unless the Rules card would stand taller than the image.
 
     Estimates the card's rendered height (~320px-wide column, ~52 chars/line,
     21px lines, a bold title line per rule) against a ~450px image block. Taller
@@ -65,14 +69,19 @@ def parse_blob(data):
         m = json.loads(data)["metadata"]
         out = {k: m.get(k) for k in ("title", "author", "rules", "solution")}
     except (ValueError, KeyError, TypeError):  # legacy SudokuPad JS-literal blob
-        out = {"title": field(data, "t"), "author": field(data, "author"),
-               "rules": field(data, "rules"), "solution": field(data, "solution")}
+        out = {
+            "title": field(data, "t"),
+            "author": field(data, "author"),
+            "rules": field(data, "rules"),
+            "solution": field(data, "solution"),
+        }
     out["solution"] = out["solution"] or None
     return out
 
 
 def main():
     import lzstring
+
     if len(sys.argv) != 2:
         sys.exit("usage: extract_puzzle.py <sudokupad-url-or-id>")
     pid = puzzle_id(sys.argv[1])
