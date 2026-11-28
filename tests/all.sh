@@ -665,9 +665,14 @@ fi
 # narrowed run is never judged. A run at another job count prints the check's
 # NOT JUDGED line and keeps its verdict; an over-budget run, or a check that
 # could not read its inputs, fails the run. A checkout without the checker (a
-# fixture repo copying this script alone) is not judged.
+# fixture repo copying this script alone) is not judged, and its line says so:
+# a silent skip would read as a judged green (defect class 1).
 budget_line=""
-if [ -z "$changed_base" ] && [ -f "$root/tests/check-time-budget.py" ]; then
+if [ -n "$changed_base" ]; then
+  :
+elif [ ! -f "$root/tests/check-time-budget.py" ]; then
+  budget_line="NOT JUDGED: this checkout has no tests/check-time-budget.py"
+else
   budget_line=$(python3 "$root/tests/check-time-budget.py" --jobs "$jobs" --wall "$(elapsed "$run_start")" 2>&1) || {
     outcome=fail
     print_wall

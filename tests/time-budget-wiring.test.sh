@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The time budget is judged by a real run of tests/all.sh (#2071): a bare full
 # run over the budget fails on the check's own message, one under it passes, a
-# run at another job count is not judged, and a narrowed run is never judged.
+# run at another job count is not judged, a checkout without the checker says
+# it was not judged, and a narrowed run is never judged.
 #
 # Each case builds a throwaway repo holding the working tree's tests/all.sh,
 # tests/check-time-budget.py, a budget file of the case's choosing and one
@@ -15,15 +16,17 @@ root=$PWD
 fail() { echo "FAIL: $*"; exit 1; }
 . "$root/tests/fixture-identity.sh"
 
-# <budget_seconds> <tests_jobs> <all.sh args...> -> sets $out, returns the gate's status
+# <budget_seconds> <tests_jobs> <all.sh args...> -> sets $out, returns the
+# gate's status. With no_checker=1 set, the scratch repo lacks the checker.
 run_case() {
-  local budget=$1 bjobs=$2 base scratch rc=99
+  local budget=$1 bjobs=$2 base scratch rc=99 checker=$root/tests/check-time-budget.py
   shift 2
+  [ "${no_checker:-}" = 1 ] && checker=
   base=$(mktemp -d) || fail "mktemp"
   scratch=$base/repo
   mkdir "$scratch" || fail "mkdir"
   if mkdir -p "$scratch/tests" \
-    && cp "$root/tests/all.sh" "$root/tests/check-time-budget.py" "$scratch/tests/" \
+    && cp "$root/tests/all.sh" ${checker:+"$checker"} "$scratch/tests/" \
     && cp "$root/tests/fixtures/time-budget/pass.sh" "$scratch/tests/fixture.test.sh" \
     && printf '{"measured_seconds": 1, "measured_date": "2026-11-28", "box": "fixture", "tests_jobs": %s, "budget_seconds": %s}\n' "$bjobs" "$budget" >"$scratch/tests/time-budget.json" \
     && git -C "$scratch" init -q \
@@ -52,6 +55,12 @@ printf '%s\n' "$out" | grep -q 'within budget' || fail "under budget: no 'within
 run_case 0.001 32; rc=$?
 [ "$rc" = 0 ] || fail "other job count: exit $rc, not 0"$'\n'"$out"
 printf '%s\n' "$out" | grep -q 'NOT JUDGED' || fail "other job count: no NOT JUDGED line"$'\n'"$out"
+
+# No checker in the checkout: not judged, verdict unchanged, and it says why.
+no_checker=1 run_case 0.001 2; rc=$?
+[ "$rc" = 0 ] || fail "no checker: exit $rc, not 0"$'\n'"$out"
+printf '%s\n' "$out" | grep -q 'time budget: NOT JUDGED: this checkout has no tests/check-time-budget.py' \
+  || fail "no checker: no NOT JUDGED line naming the missing checker"$'\n'"$out"
 
 # A narrowed run is never judged, even over budget at the matching count.
 run_case 0.001 2 --changed HEAD; rc=$?

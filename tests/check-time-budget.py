@@ -2,15 +2,12 @@
 """The time budget (#2071): a full seam run fails when it takes more than the
 budget in `tests/time-budget.json`, the time measured on this box plus 25%.
 
-    check-time-budget.py --jobs <k> (--wall <seconds> | --latest-run <dir>)
-                         [--budget-file <path>]
+    check-time-budget.py --jobs <k> --wall <seconds> [--budget-file <path>]
 
-`--wall` is the timing to judge. `--latest-run` reads it from the newest
-`full` run record with status `pass` in `<dir>/runs.jsonl`
-(`tests/run_summary.py` states the record). `--jobs` is the `TESTS_JOBS` the
-run used: wall time depends on it, so the budget is applied only to a run at
-the job count it was measured at. A run at another count is not judged, and the
-line says so (exit 0, `NOT JUDGED`).
+`--wall` is the timing to judge. `--jobs` is the `TESTS_JOBS` the run used:
+wall time depends on it, so the budget is applied only to a run at the job
+count it was measured at. A run at another count is not judged, and the line
+says so (exit 0, `NOT JUDGED`).
 
 Exit 0: within budget, or not judged for the reason printed. Exit 1: over
 budget, or a timing, the budget file or the job count that could not be read.
@@ -54,29 +51,6 @@ def load_budget(path):
     return data
 
 
-def latest_wall(run_dir):
-    path = Path(run_dir) / "runs.jsonl"
-    try:
-        lines = path.read_text().splitlines()
-    except OSError as e:
-        raise Unreadable(f"run records {path} unreadable: {e}") from e
-    wall = None
-    for line in lines:
-        try:
-            r = json.loads(line)
-        except ValueError:
-            continue  # a damaged line is skipped, as the writer does
-        if (
-            isinstance(r, dict)
-            and r.get("mode") == "full"
-            and r.get("status") == "pass"
-        ):
-            wall = r.get("wall_total")
-    if wall is None:
-        raise Unreadable(f"no full passing run record in {path}")
-    return wall
-
-
 def judge(budget, wall, jobs):
     """Return (exit_code, message)."""
     wall = number(wall, "timing")
@@ -98,18 +72,15 @@ def judge(budget, wall, jobs):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--jobs", required=True)
-    g = p.add_mutually_exclusive_group(required=True)
-    g.add_argument("--wall")
-    g.add_argument("--latest-run")
+    p.add_argument("--wall", required=True)
     p.add_argument("--budget-file", default=str(DEFAULT_BUDGET))
     a = p.parse_args(argv)
     try:
         budget = load_budget(a.budget_file)
-        raw = a.wall if a.wall is not None else latest_wall(a.latest_run)
         try:
-            wall = float(raw)
+            wall = float(a.wall)
             jobs = float(a.jobs)
-        except (TypeError, ValueError) as e:
+        except ValueError as e:
             raise Unreadable(f"timing or --jobs not a number: {e}") from e
         code, msg = judge(budget, wall, jobs)
     except Unreadable as e:

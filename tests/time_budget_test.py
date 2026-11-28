@@ -68,38 +68,6 @@ def test_bad_budget_file_fails(tmp_path):
     assert r.returncode == 1 and "lacks: box" in r.stderr
 
 
-def rec(mode, status, wall):
-    return json.dumps({"mode": mode, "status": status, "wall_total": wall})
-
-
-def test_latest_run_reads_newest_full_pass(tmp_path):
-    d = tmp_path / "runs"
-    d.mkdir()
-    (d / "runs.jsonl").write_text(
-        "\n".join(
-            [
-                rec("full", "pass", 10),
-                "damaged{",
-                rec("full", "pass", 130),
-                rec("full", "fail", 10),
-                rec("narrowed", "pass", 10),
-            ]
-        )
-    )
-    r = run(tmp_path, "--jobs", "4", "--latest-run", str(d))
-    assert r.returncode == 1 and "OVER BUDGET: 130.0s" in r.stderr
-
-
-def test_latest_run_without_full_pass_fails(tmp_path):
-    d = tmp_path / "runs"
-    d.mkdir()
-    (d / "runs.jsonl").write_text(rec("full", "incomplete", 5))
-    r = run(tmp_path, "--jobs", "4", "--latest-run", str(d))
-    assert r.returncode == 1 and "no full passing run record" in r.stderr
-    r = run(tmp_path, "--jobs", "4", "--latest-run", str(tmp_path / "missing"))
-    assert r.returncode == 1 and "UNREADABLE" in r.stderr
-
-
 def test_committed_budget_file_is_readable_and_is_measured_plus_25_percent():
     b = json.loads((HERE / "time-budget.json").read_text())
     assert abs(b["budget_seconds"] - b["measured_seconds"] * 1.25) < 0.1
