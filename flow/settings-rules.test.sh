@@ -26,12 +26,13 @@ lacks() { # lacks <list: allow|ask> <rule>
 # does not split compound commands on `&&`, `;`, `|` or newlines as the
 # harness does first, so a sample is one already-split subcommand (the heredoc
 # is one command).
-e2e_check=$(jq -c '.permissions.ask' "$settings" 2>&1 | python3 -c '
-import fnmatch, json, sys
+matcher_py='import fnmatch, json, sys
 ask = json.loads(sys.stdin.read())
 patterns = [r[5:-1] for r in ask if r.startswith("Bash(") and r.endswith(")")]
 def matches(cmd):
     return [p for p in patterns if fnmatch.fnmatchcase(cmd, p)]
+'
+e2e_check=$(jq -c '.permissions.ask' "$settings" 2>&1 | python3 -c "$matcher_py"'
 tw = "/home/caneff/src/twitch-rules-scroller"
 wt = tw + "/.claude/worktrees/implement-9/e2e.sh"
 wt2 = "/home/caneff/src/.claude/worktrees/twitch-rules-scroller/implement-9/e2e.sh"
@@ -113,54 +114,67 @@ check_hooks_wired "$settings" "$hooks_dir"
 # AGENTS.md; #2043). Asserted by behaviour, matched the way the e2e rules
 # above are, and anchored at the start of a subcommand like them (the
 # no-leading-`*` check above covers these rules too).
-kill_check=$(jq -c '.permissions.ask' "$settings" 2>&1 | python3 -c '
-import fnmatch, json, sys
-ask = json.loads(sys.stdin.read())
-patterns = [r[5:-1] for r in ask if r.startswith("Bash(") and r.endswith(")")]
-def matches(cmd):
-    return [p for p in patterns if fnmatch.fnmatchcase(cmd, p)]
+kill_check=$(jq -c '.permissions.ask' "$settings" 2>&1 | python3 -c "$matcher_py"'
 ps = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
-asks = [
- "taskkill.exe /F /IM obs64.exe", "taskkill /F /IM obs64.exe", "taskkill.exe /F /IM stream-rig.exe",
- "/mnt/c/Windows/System32/taskkill.exe /F /IM obs64.exe", "cmd.exe /c taskkill /F /IM stream-rig.exe",
- "powershell.exe -Command \"taskkill /F /IM obs64.exe\"", "bash -c \"taskkill.exe /IM obs64.exe\"",
- "powershell.exe -Command \"Stop-Process -Name obs64 -Force\"",
- "powershell.exe -NoProfile -Command \"Get-Process obs64 | Stop-Process\"",
- "powershell.exe -Command \"Stop-Process -Name stream-rig\"",
- "powershell.exe -Command \"Get-Process stream-rig | Stop-Process -Force\"",
- ps + " -Command \"Stop-Process -Name obs64\"", "pwsh -Command \"Stop-Process -Name obs64\"",
- "sh -c \"powershell.exe -Command Stop-Process -Name stream-rig\"",
-]
-quiet = [
- "taskkill.exe /F /IM chrome.exe", "grep -n taskkill AGENTS.md; echo obs64", "echo taskkill obs64",
- "powershell.exe -Command \"Stop-Process -Name chrome\"", "powershell.exe -Command \"Get-Process obs64\"",
- "ls docs/obs-layout.md", "cat <<\x27X\x27\ntaskkill\nobs64\nX",
-]
+cmd = "/mnt/c/Windows/System32/cmd.exe"
+# Every launcher form, as (text before the process name, text after it): the
+# samples are built from this one table, so a rule with no sample is caught.
+kill_heads = [("taskkill.exe /F /IM ", ""), ("taskkill /F /IM ", ""),
+ ("/mnt/c/Windows/System32/taskkill.exe /F /IM ", ""), ("cmd.exe /c taskkill /F /IM ", ""),
+ (cmd + " /c taskkill /IM ", ""), ("powershell.exe -Command \"taskkill /F /IM ", "\""),
+ (ps + " -Command \"taskkill /F /IM ", "\""), ("pwsh -Command \"taskkill /F /IM ", "\""),
+ ("bash -c \"taskkill.exe /IM ", "\""), ("bash -lc \"taskkill.exe /IM ", "\""), ("sh -c \"taskkill.exe /IM ", "\"")]
+stop_heads = ["powershell.exe -Command ", "powershell.exe -NoProfile -Command ", ps + " -Command ",
+ "pwsh -Command ", "cmd.exe /c powershell -Command ", cmd + " /c powershell -Command ",
+ "bash -c \"powershell.exe -Command ", "bash -lc \"powershell.exe -Command ", "sh -c \"powershell.exe -Command "]
+asks, quiet = [], []
+for name, ex in (("obs64", "obs64.exe"), ("stream-rig", "stream-rig.exe")):
+    asks += [h + ex + t for h, t in kill_heads]
+    asks += [h + "\"Stop-Process -Name " + name + " -Force\"" for h in stop_heads]
+    asks += [h + "\"Get-Process " + name + " | Stop-Process\"" for h in stop_heads]
+quiet += [h + "chrome.exe" + t for h, t in kill_heads]
+quiet += [h + "\"Stop-Process -Name chrome\"" for h in stop_heads]
+quiet += [h + "\"Get-Process obs64\"" for h in stop_heads]
+quiet += ["grep -n taskkill AGENTS.md; echo obs64", "echo taskkill obs64", "ls docs/obs-layout.md",
+ "cat <<\x27X\x27\ntaskkill\nobs64\nX"]
 bad = ["should ask: " + c for c in asks if not matches(c)]
-bad += ["must not ask: " + c for c in quiet if matches(c)]
+bad += ["must not ask: " + c.replace("\n", " ") for c in quiet if matches(c)]
+hit = {p for c in asks for p in matches(c)}
+bad += ["rule has no sample: " + p for p in patterns
+        if ("taskkill" in p or "Stop-Process" in p) and p not in hit]
 if bad: print("\n".join(bad)); sys.exit(1)
 ' 2>&1; echo "rc=$?")
 if [ "$kill_check" = "rc=0" ]
-then echo "PASS: ask rules cover taskkill and Stop-Process on obs64 and stream-rig, and nothing else"
+then echo "PASS: every taskkill and Stop-Process ask rule has a sample, each launcher form asks for obs64 and stream-rig, and chrome does not"
 else echo "FAIL: OBS/stream-rig kill ask rules:"; echo "$kill_check"; fails=1; fi
 
 # crap-audit's radon is exact-pinned (#1983): the auto-mode classifier denied
 # the unpinned `uvx radon` as running external code. Every `uvx radon` in the
-# skill carries one version, permissions.allow and an autoMode.allow entry name
-# that same pinned command, so a bump of one without the others goes red.
+# skill carries one version, the one uv.lock holds, and permissions.allow and an
+# autoMode.allow entry name that same pinned command, so a bump of one without
+# the others goes red.
 read -r -d '' radon_py <<'PY'
-import json, re, sys
+import glob, json, os, re, sys
 settings = json.load(open(sys.argv[1], encoding="utf-8"))
-skill = open(sys.argv[2], encoding="utf-8").read()
+root = sys.argv[2]
 bad = []
-runs = re.findall(r"uvx radon(@[^\s]*)?", skill)
+runs = []
+for f in sorted(glob.glob(os.path.join(root, "*", "SKILL.md"))):
+    for r in re.findall(r"uvx radon(@[^\s]*)?", open(f, encoding="utf-8").read()):
+        runs.append(r)
+        if not re.fullmatch(r"@\d+(\.\d+)+", r):
+            bad.append("unpinned or inexact `uvx radon` in %s: %r" % (os.path.relpath(f, root), r))
 if not runs:
-    bad.append("crap-audit/SKILL.md has no `uvx radon` command to check")
-bad += ["unpinned or inexact `uvx radon` in crap-audit/SKILL.md: %r" % r
-        for r in runs if not re.fullmatch(r"@\d+(\.\d+)+", r)]
+    bad.append("no SKILL.md runs `uvx radon`; nothing to check")
 versions = {r[1:] for r in runs if r}
 if len(versions) > 1:
-    bad.append("crap-audit/SKILL.md pins more than one radon version: %s" % sorted(versions))
+    bad.append("SKILL.md files pin more than one radon version: %s" % sorted(versions))
+lock = re.search(r'name = "radon"\nversion = "([^"]+)"', open(os.path.join(root, "uv.lock"), encoding="utf-8").read())
+if not lock:
+    bad.append("uv.lock has no radon entry")
+for v in versions:
+    if lock and lock.group(1) != v:
+        bad.append("uvx radon@%s but uv.lock holds radon %s" % (v, lock.group(1)))
 for v in versions:
     rule = "Bash(uvx radon@%s cc *)" % v
     if rule not in settings["permissions"]["allow"]:
@@ -169,7 +183,7 @@ for v in versions:
         bad.append("autoMode.allow has no entry naming `uvx radon@%s`" % v)
 if bad: print("\n".join(bad)); sys.exit(1)
 PY
-radon_check=$(python3 -c "$radon_py" "$settings" "$here/../crap-audit/SKILL.md" 2>&1; echo "rc=$?")
+radon_check=$(python3 -c "$radon_py" "$settings" "$here/.." 2>&1; echo "rc=$?")
 if [ "$radon_check" = "rc=0" ]
 then echo "PASS: crap-audit pins radon exactly and settings.json allows that pinned command"
 else echo "FAIL: radon pin:"; echo "$radon_check"; fails=1; fi
