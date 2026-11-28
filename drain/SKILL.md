@@ -127,12 +127,20 @@ then the summary:
   `passed over:` lines carry the same reasons. It is not a stop: an empty
   queue exits 0.
 - **Live layer**: when the target repo declares a live layer above its merge
-  seam in its `AGENTS.md` § End-to-end seam, a command run once per drain on
-  Chris's go (`./e2e.sh` in twitch-rules-scroller, #1392), end the report with the ask
-  and run nothing yet: it takes Chris's screen, and its `permissions.ask` rules
-  make a start without his go a prompt. On his go, run it once on merged
-  `main` (in the primary checkout, after `git pull --ff-only`) with the owed
-  live checks: the "Live check after merge" items of the tickets this drain
-  merged. File a fix or revert ticket for anything red, and say so before the
-  report closes. A repo with no declared live layer gets no ask: say "no live
-  layer declared".
+  seam in its `AGENTS.md` § End-to-end seam (`./e2e.sh` in
+  twitch-rules-scroller, #1392), run it yourself once per drain, after the
+  last merge, on merged `main` (in the primary checkout, after `git pull
+  --ff-only`), with the owed live checks: the "Live check after merge" items
+  of the tickets this drain merged. A virtual-monitor run needs no go
+  (twitch-rules-scroller's ruling, 2026-11-09, spec #1131), and `permissions.ask`
+  prompts only on a `--main-monitor` pattern (`flow/claude/settings.json`). So
+  the report ends with an ask for Chris's go only when an owed check needs
+  `--main-monitor`; run that check on his go, never on a guess. File a fix or
+  revert ticket for anything red, and say so before the report closes. An exit
+  75 (§ The seam's exit codes) is not red: the run was refused for a reason the
+  environment causes, such as OBS on air. Say "live layer not run: <its last
+  line>" in the report, file nothing, and do not retry. This run is the batched
+  one for everything the merge-time live gate did not cover: a layer's own
+  merge-time gate (`live-switch-gate.mjs` in twitch-rules-scroller, #1459) runs
+  inside the seam, and its 75 is the PR's `deferred:` note, not this step. A
+  repo with no declared live layer gets no ask: say "no live layer declared".
