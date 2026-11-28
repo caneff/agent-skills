@@ -116,8 +116,8 @@ pane <repo-short>-<anchor>` when a bundle's worker exists, `bundle ended: #<n>
 ... merged <pr> <sha>` or `... handed to Chris: <reason>` or `... deferred:
 <line>` or `... stopped: <reason>` when it ends, then the summary. Before
 the first bundle, one
-`unresolved at start: #<n> <title>  <why>` per ready ticket with no
-readable `Blocked by`, worded as its `passed over:` line; the run goes on
+`unresolved at start: #<n> <title>  <why>` per ready ticket whose
+`Blocked by` cannot be read (a ticket with none at all reads as unblocked), worded as its `passed over:` line; the run goes on
 without it. A ticket the worker closed with no
 PR is recorded as what closed it, from its `closed` event: `(landed on main,
 no PR)` with that commit's sha, or with the sha of the main commit whose

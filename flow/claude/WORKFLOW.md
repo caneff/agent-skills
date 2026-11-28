@@ -107,8 +107,10 @@ ticket labelled `needs-info` goes through `/grill-with-docs` before
 
 An agent files a ticket through `/file-ticket`, never a bare `gh issue
 create`. Why: the skill writes the `## Blocked by` section the frontier
-reader (`implement-spec/frontier.py`) parses; a body without one is
-`unresolved`, never dispatched until someone resolves it by hand.
+reader (`implement-spec/frontier.py`) parses. A body without one reads as
+`unblocked`, as if it said `None` (#2060), so a ticket that has a blocker and
+omits the section is dispatched early; one whose section is declared twice or
+unreadable is `unresolved`, never dispatched until someone resolves it by hand.
 
 ## Before filing a ticket
 

@@ -172,8 +172,10 @@ def test_native_dependencies_beat_a_stale_blocked_by_section():
 def test_no_native_edges_declared_falls_through_to_the_section():
     # total_blocked_by 0 is "this tracker holds no edges for this ticket",
     # not "this ticket is unblocked" — a real repo looks exactly like this.
-    got = read([issue(1, blocked_by=0, total_blocked_by=0)])
-    assert numbers(got["unresolved"]) == [1], got
+    # The section is read, and a blocker it names still gates the ticket.
+    got = read([issue(1, blocked_by=0, total_blocked_by=0,
+                      body="## Blocked by\n\n- #7\n")], states={7: "open"})
+    assert numbers(got["blocked"]) == [1], got
 
 
 def test_section_naming_an_open_ticket_reads_as_blocked():
@@ -221,10 +223,10 @@ def test_a_blocker_whose_state_cannot_be_read_is_unresolved():
     assert numbers(got["unresolved"]) == [1], got
 
 
-def test_a_ticket_with_no_section_at_all_is_unresolved():
+def test_a_ticket_with_no_section_at_all_is_unblocked():
     got = read([issue(1, body="## TL;DR\n\nSomething.\n")])
-    assert numbers(got["unresolved"]) == [1], got
-    assert numbers(got["unblocked"]) == [], got
+    assert numbers(got["unblocked"]) == [1], got
+    assert numbers(got["unresolved"]) == [], got
     assert numbers(got["blocked"]) == [], got
 
 
@@ -239,7 +241,7 @@ def test_a_section_of_unreadable_prose_is_unresolved():
 
 
 def test_every_unresolved_entry_says_why():
-    got = read([issue(1, body="nothing here"), issue(2, body="## Blocked by\n\n")])
+    got = read([issue(1, body="## Blocked by\n\n- #7\n"), issue(2, body="## Blocked by\n\n")])
     assert numbers(got["unresolved"]) == [1, 2], got
     assert all(entry["why"] for entry in got["unresolved"]), got
 
@@ -337,7 +339,7 @@ def test_a_spec_parent_moves_out_of_unresolved_rather_than_vanishing():
     queue = [
         issue(1, labels=("ready-for-agent", "spec"),
               body="No declaration at all.\n"),
-        issue(2, body="No declaration at all.\n"),
+        issue(2, body="## Blocked by\n\n"),
         issue(3, body="## Blocked by\n\nNone.\n"),
     ]
     got = read(queue)
@@ -382,13 +384,13 @@ def test_dropping_a_label_lowers_unresolved_by_the_tickets_it_takes(monkeypatch)
     # silent one that carries nothing.
     queue = [
         issue(1, labels=("ready-for-agent", "needs-info"),
-              body="No declaration at all.\n"),
+              body="## Blocked by\n\n"),
         issue(2, labels=("ready-for-agent", "needs-info"),
-              body="No declaration at all.\n"),
+              body="## Blocked by\n\n"),
         issue(3, labels=("ready-for-agent", "in-progress"),
               body="No declaration at all.\n"),
         issue(4, body="## Blocked by\n\n- #7\n"),
-        issue(5, body="No declaration at all.\n"),
+        issue(5, body="## Blocked by\n\n"),
     ]
     states = {7: "open"}
     # #3 is claimed and #4 is blocked, so neither is ever unresolved.
@@ -444,11 +446,16 @@ def test_the_report_names_a_blocked_ticket_s_open_blockers():
     assert F.render(got) == "blocked     1 ticket 1  (blocked by #7)", F.render(got)
 
 
-def test_the_report_says_why_a_ticket_is_unresolved():
+def test_a_ticket_with_no_blocked_by_reads_as_unblocked():
+    # Chris's ruling 2026-11-28 (#2060): no `Blocked by` is treated as None.
     got = read([issue(1, body="no section here")])
-    line = F.render(got)
-    assert line.startswith("unresolved  1 ticket 1  (no native dependencies "
-                           "and no `Blocked by` of any form)"), line
+    assert numbers(got["unblocked"]) == [1], got
+    assert numbers(got["unresolved"]) == [], got
+
+
+def test_the_report_says_why_a_ticket_is_unresolved():
+    got = read([issue(1, body="## Blocked by\n\n- #7\n")])
+    assert F.render(got).startswith("unresolved  1 ticket 1  ("), F.render(got)
 
 
 def test_the_cli_refuses_a_wrong_argument_count():
@@ -532,7 +539,7 @@ def test_an_inline_line_beside_a_section_is_two_declarations():
 def test_prose_mentioning_a_blocker_mid_sentence_is_not_a_declaration():
     got = read([issue(1, body="This one is blocked by #7, we think.\n")],
                states={7: "open"})
-    assert numbers(got["unresolved"]) == [1], got
+    assert numbers(got["unblocked"]) == [1], got
 
 
 def test_an_empty_inline_line_is_unresolved():
@@ -545,7 +552,7 @@ FENCED_TEMPLATE = """The ticket template we emit:
 ```
 ## Blocked by
 
-None — can start immediately.
+- #7
 ```
 
 ## TL;DR
@@ -559,16 +566,16 @@ def test_a_fenced_section_is_a_quoted_example_not_a_declaration():
     # ticket quoting the grammar carries one too. Reading it as a real
     # declaration is the false-ready dispatch this whole reader exists to
     # stop.
-    got = read([issue(1, body=FENCED_TEMPLATE)])
-    assert numbers(got["unresolved"]) == [1], got
+    got = read([issue(1, body=FENCED_TEMPLATE)], states={7: "open"})
+    assert numbers(got["unblocked"]) == [1], got
 
 
 def test_a_fenced_inline_example_is_not_a_declaration():
     # In the preamble, where a real inline declaration would count, and
     # tilde-fenced rather than backtick-fenced.
-    body = "~~~\nBlocked by: None\n~~~\n\n## TL;DR\n\nSomething.\n"
-    got = read([issue(1, body=body)])
-    assert numbers(got["unresolved"]) == [1], got
+    body = "~~~\nBlocked by: #7\n~~~\n\n## TL;DR\n\nSomething.\n"
+    got = read([issue(1, body=body)], states={7: "open"})
+    assert numbers(got["unblocked"]) == [1], got
 
 
 def test_a_real_section_after_a_fenced_example_is_still_read():
@@ -582,9 +589,9 @@ def test_a_real_section_after_a_fenced_example_is_still_read():
 def test_an_inline_line_counts_only_in_the_preamble():
     # The grammar puts the inline form at the top of the body. Below a
     # heading it is prose about blockers, not the ticket's declaration.
-    body = "## TL;DR\n\nSomething.\n\nBlocked by: None — can start immediately.\n"
-    got = read([issue(1, body=body)])
-    assert numbers(got["unresolved"]) == [1], got
+    body = "## TL;DR\n\nSomething.\n\nBlocked by: #7\n"
+    got = read([issue(1, body=body)], states={7: "open"})
+    assert numbers(got["unblocked"]) == [1], got
 
 
 def test_a_preamble_inline_line_still_declares():
@@ -624,7 +631,7 @@ LONG_FENCE = "\n".join([
     "```",
     "## Blocked by",
     "",
-    "None — can start immediately",
+    "- #7",
     "````",
     "",
 ])
@@ -635,37 +642,37 @@ LONG_TILDE_FENCE = "\n".join([
     "~~~",
     "## Blocked by",
     "",
-    "None — can start immediately",
+    "- #7",
     "~~~~",
     "",
 ])
 
 
 def test_a_shorter_fence_inside_a_longer_one_does_not_close_it():
-    got = read([issue(1, body=LONG_FENCE)])
-    assert numbers(got["unresolved"]) == [1], got
+    got = read([issue(1, body=LONG_FENCE)], states={7: "open"})
+    assert numbers(got["unblocked"]) == [1], got
 
 
 def test_the_fence_length_rule_is_not_backtick_specific():
-    got = read([issue(1, body=LONG_TILDE_FENCE)])
-    assert numbers(got["unresolved"]) == [1], got
+    got = read([issue(1, body=LONG_TILDE_FENCE)], states={7: "open"})
+    assert numbers(got["unblocked"]) == [1], got
 
 
 def test_a_fence_closes_only_on_its_own_character():
     # A `~~~` line inside a backtick fence is content. If it were read as a
     # closer, everything after it — the whole quoted template — would come
     # back as this ticket's own declaration.
-    body = "```\nquoted template:\n~~~\n\n## Blocked by\n\nNone.\n"
-    got = read([issue(1, body=body)])
-    assert numbers(got["unresolved"]) == [1], got
+    body = "```\nquoted template:\n~~~\n\n## Blocked by\n\n- #7\n"
+    got = read([issue(1, body=body)], states={7: "open"})
+    assert numbers(got["unblocked"]) == [1], got
 
 
 def test_a_closing_fence_may_not_carry_an_info_string():
     # CommonMark: an opener may be ```python, a closer may not. Reading one
     # as a closer hands the rest of the quotation back as live document.
-    body = "```\nquoted example:\n```python\n\n## Blocked by\n\nNone.\n```\n"
-    got = read([issue(1, body=body)])
-    assert numbers(got["unresolved"]) == [1], got
+    body = "```\nquoted example:\n```python\n\n## Blocked by\n\n- #7\n```\n"
+    got = read([issue(1, body=body)], states={7: "open"})
+    assert numbers(got["unblocked"]) == [1], got
 
 
 def test_a_longer_run_closes_a_shorter_fence():
@@ -853,12 +860,11 @@ def test_an_unreadable_parent_is_unresolved_not_unblocked():
     assert "parent" in got["unresolved"][0]["why"], got
 
 
-def test_a_silent_ticket_whose_parent_cannot_be_read_keeps_its_own_reason():
-    # Silence is what a human must fix; the failed parent read is said beside it.
+def test_a_silent_ticket_whose_parent_cannot_be_read_is_unresolved_for_the_parent():
     got = read([issue(491, body="")], parents={491: T.TrackerError("gh: HTTP 502")})
     why = got["unresolved"][0]["why"]
-    assert "no `Blocked by` of any form" in why, why
     assert "its parent could not be read (gh: HTTP 502)" in why, why
+    assert "of any form" not in why, why
 
 
 def test_a_claimed_slice_is_off_the_frontier():

@@ -9,17 +9,18 @@ buckets, not two.
 ```
 unblocked   901 The closure resolver
 blocked     903 The dispatch loop  (blocked by #901)
-unresolved  907 Liveness  (no native dependencies and no `## Blocked by` section)
+unresolved  907 Liveness  (`Blocked by` names #912, whose state could not be read)
 spec        885 Spec: the lane rebuilt  (a spec parent: dispatch with `implement-dispatch --spec 885 --slots <k>`)
 slice       891 Slice one  (a slice of spec #885: hand off with `implement-dispatch --spec 885 --slots <k>`, never as its own ticket)
 stranded    895 Slice two  (a slice of spec #880, which is closed or its state unread: reopen the spec or remove the slice's `## Parent` line and sub-issue link)
 ```
 
 **A bucket is a claim about what an entry is**, so an entry that fits no
-existing bucket gets a bucket rather than the nearest wrong one. Silence is
-`unresolved` for the same reason: it is the honest answer, not the
-convenient one. That is the rule behind the fourth bucket below, and the
-reason not to collapse it back into `unresolved` for tidiness.
+existing bucket gets a bucket rather than the nearest wrong one. That is the
+rule behind the fourth bucket below, and the reason not to collapse it back
+into `unresolved` for tidiness. A ticket with no `Blocked by` of any form is
+not in `unresolved`: Chris ruled on 2026-11-28 (#2060) that it reads as
+`unblocked`, as if the section said `None — can start immediately.`
 
 **The queue is listed twice** (#1897): a listing read right after a label edit
 (a `merge-cleanup` clearing a claim) dropped a clear slice from every bucket,
@@ -142,16 +143,18 @@ once.
 relationship as prose. The reader parses the grammar below and nothing else.
 
 **3. Nothing at all** — no native edges and no section. That ticket is
-**unresolved**: not blocked, and emphatically not unblocked. It is reported
-as unresolved and **never dispatched** on the assumption that silence means
-clear. Reading a missing section as unblocked is the expensive failure — it
-puts a worker on a ticket whose prerequisite is still open, and the cost is a
-whole build. A controller resolves an unresolved ticket once, by hand, before
-the wave: read it, then either add native edges or write the section.
+**unblocked**, as if the section said `None` (Chris, 2026-11-28, #2060: "no
+blocked by should just be treated as None"). Its entry's `why` says so. A
+declaration the reader cannot resolve is a different case and stays
+`unresolved`: a section declared twice, an empty or unreadable one, or one
+naming a ticket whose state cannot be read.
 
-Evidence: on `sudokumaker-custom-constraints` (#781) the repo had no native
-links, the edges lived in `## Blocked by` sections, and **8 of 21**
-`ready-for-agent` tickets had no such section at all.
+History: silence was once `unresolved` (#906), because on
+`sudokumaker-custom-constraints` (#781) **8 of 21** `ready-for-agent`
+tickets had no section. The risk stays covered without it: spec slices go to
+the `slice` bucket whatever they declare, native dependencies are read before
+the body, and `/to-tickets`, `/file-ticket` and the tracker's `create_issue`
+always write the section.
 
 **A blocker landed on an integration branch is met** (#1466). A slice merged
 into its spec's `spec-<p>` integration branch stays open until the integration

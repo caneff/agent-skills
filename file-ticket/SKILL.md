@@ -54,10 +54,10 @@ guess and do not create an issue until the target is confirmed.
   ticket this skill files — one bare `#NNN` per blocking issue **in the
   repo you are filing into**, one per list item, or the literal `None —
   can start immediately.` when nothing blocks it. Never omit it, and
-  never leave it to the filer's judgement: a ticket carrying neither
-  native dependency edges nor that section reads as **unresolved** to
-  the frontier reader — neither blocked nor unblocked, and never
-  dispatched — so a controller resolves it by hand before any wave. You
+  never leave it to the filer's judgement: the frontier reader reads a
+  ticket with neither native dependency edges nor that section as
+  **unblocked** (#2060), so an omitted section on a ticket that does have
+  a blocker dispatches it before its prerequisite lands. You
   are usually filing a finding raised inside a known piece of work, so
   the blocker is known here: it is the ticket whose build raised this
   finding, whenever that build has to land before this one can start.
