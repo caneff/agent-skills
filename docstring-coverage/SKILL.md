@@ -55,12 +55,13 @@ the same number on every row, not per-symbol.
    them.**
    ```sh
    scope="$(realpath "${ARGUMENTS:-.}")"
-   uvx ruff check --select D100,D101,D102,D103,D104,D105,D106,D107 --output-format json "$scope" > /tmp/ruff-out.json
+   mkdir -p .scratch/docstring-coverage
+   uvx ruff check --select D100,D101,D102,D103,D104,D105,D106,D107 --output-format json "$scope" > .scratch/docstring-coverage/ruff-out.json
    uvx interrogate -v "$scope" \
      -e "$scope/node_modules" -e "$scope/.venv" -e "$scope/dist" -e "$scope/vendor" \
      -e "$scope/.git" -e "$scope/build" -e "$scope/worktrees" \
-     > /tmp/interrogate-out.txt
-   python3 ~/.agents/skills/docstring-coverage/audit.py /tmp/ruff-out.json /tmp/interrogate-out.txt
+     > .scratch/docstring-coverage/interrogate-out.txt
+   python3 ~/.agents/skills/docstring-coverage/audit.py .scratch/docstring-coverage/ruff-out.json .scratch/docstring-coverage/interrogate-out.txt
    ```
    Only the D1xx "missing docstring" codes are selected — not the D2xx/D4xx
    style-convention codes (blank-line placement, summary formatting). Those

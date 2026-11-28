@@ -45,10 +45,11 @@ carries jscpd's token count for a `token-clone` row; omit `extra` for
 
 2. **Pass one — run jscpd, parse it.**
    ```sh
-   npx --yes jscpd --reporters json --output /tmp/jscpd-out --min-tokens 20 -s \
+   mkdir -p .scratch/duplication
+   npx --yes jscpd --reporters json --output .scratch/duplication/jscpd-out --min-tokens 20 -s \
      --ignore "**/node_modules/**,**/.venv/**,**/dist/**,**/vendor/**,**/.git/**,**/build/**,**/worktrees/**" \
      <scope>
-   python3 ~/.agents/skills/duplication/audit.py /tmp/jscpd-out/jscpd-report.json
+   python3 ~/.agents/skills/duplication/audit.py .scratch/duplication/jscpd-out/jscpd-report.json
    ```
    `-s` silences jscpd's progress/promo footer so it doesn't share stdout
    with the JSON report. `--min-tokens 20` lowers jscpd's default floor

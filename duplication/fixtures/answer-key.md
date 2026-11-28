@@ -1,6 +1,6 @@
 # Answer key
 
-`npx --yes jscpd --reporters json --output /tmp/jscpd-out --min-tokens 20
+`npx --yes jscpd --reporters json --output .scratch/duplication/jscpd-out --min-tokens 20
 duplication/fixtures` reports one clone pair between `sample_a.py`'s
 `validate_order` and `sample_b.py`'s `validate_shipment` — a copy-pasted
 validation block. This is the mechanical, pass-one hit; `parse_jscpd` must

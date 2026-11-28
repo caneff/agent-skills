@@ -1,0 +1,5 @@
+{
+  "name": "tmp-redirect",
+  "version": "0.1.0",
+  "description": "Denies a Bash redirect, tee or -o/--output whose target is under /tmp but not under /tmp/claude-*/."
+}

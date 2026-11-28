@@ -321,11 +321,15 @@ defines them.
   if it adds to a deliverable, fold it in and grep the deliverable for it
   before reporting done. Why: a message read after the run is a run done
   twice.
-- Scripts, logs and outputs of long runs go in a git-ignored scratch
-  directory inside the worktree or the repo's research directory — never
-  `/tmp` or the session scratchpad, which a WSL restart wipes. Parallel
-  workers each get their own filename there. Why: a name unique only inside
-  one session scratchpad is not unique. (Retires when #1234's hook lands.)
+- Scratch has one convention: what must survive (a run's scripts, logs,
+  outputs, intermediate files) goes in the repo's git-ignored
+  `.scratch/<run-or-task>/`; a durable cache in `~/.cache/<tool>/`; the
+  session scratchpad (`/tmp/claude-<uid>/`) only for a throwaway that need not
+  survive a WSL restart. Never anywhere else under `/tmp`: the `tmp-redirect`
+  mod (`flow/mods/tmp-redirect/`) denies a Bash `>`, `>>`, `tee` or
+  `-o`/`--output` target there, and names `.scratch/`. Parallel workers each
+  get their own filename. Why: a name unique only inside one session
+  scratchpad is not unique, and `/tmp` is wiped on restart.
 - A long unattended fetch or search writes each result to disk as it lands
   and skips what is already there on restart. Why: a crash then costs one
   item rather than the run.
