@@ -75,3 +75,75 @@ def test_cli_exits_nonzero_on_unknown_extension(tmp_path):
     p.write_text("x\n")
     r = subprocess.run([sys.executable, os.path.join(HERE, "audit.py"), "--file", str(p)], capture_output=True)
     assert r.returncode == 2
+
+
+# --- JavaScript: the pinned TypeScript compiler in check-JS mode (#2075) ---
+
+JS_TYPED = os.path.join(FIX, "js-typed")
+JS_UNTYPED = os.path.join(FIX, "js-untyped")
+
+
+def _tsc():
+    tsc = os.path.join(os.path.dirname(HERE), "node_modules", ".bin", "tsc")
+    if not os.path.exists(tsc):
+        subprocess.run(["npm", "ci", "--silent", "--ignore-scripts"], cwd=os.path.dirname(HERE), check=True)
+    return tsc
+
+
+def _key(root):
+    with open(os.path.join(root, "answer-key.json"), encoding="utf-8") as f:
+        return sorted(tuple(x) for x in json.load(f)["mechanical"])
+
+
+def _got(rows):
+    out = []
+    for r in rows:
+        name = r["summary"].split("'")[1] if r["category"] == "implicit-any" else None
+        out.append((r["file"], r["line"], r["category"]) + ((name,) if name else ()))
+    return sorted(out)
+
+
+def test_real_compiler_on_the_typed_fixture_matches_the_answer_key():
+    """Explicit `any` from the JSDoc, implicit-any from the real compiler,
+    exported functions only: `internal` is implicit-any too and is not a row."""
+    assert _got(audit.scan_js(JS_TYPED, tsc_bin=_tsc())) == _key(JS_TYPED)
+
+
+def test_a_repo_with_no_jsdoc_types_gets_one_summary_finding():
+    rows = audit.scan_js(JS_UNTYPED, tsc_bin=_tsc())
+    assert _got(rows) == _key(JS_UNTYPED)
+    assert rows[0]["extra"]["parameters"] == 3  # a, b and name: what the one row stands for
+
+
+def test_a_missing_tool_fails_the_audit_rather_than_returning_no_findings(tmp_path):
+    with pytest.raises(audit.TscFailed, match="npm ci"):
+        audit.scan_js(JS_TYPED, tsc_bin=str(tmp_path / "no-such-tsc"))
+
+
+def test_a_crashing_tool_fails_the_audit_rather_than_returning_no_findings(tmp_path):
+    broken = tmp_path / "tsc"
+    broken.write_text("#!/bin/sh\necho 'boom' >&2\nexit 3\n")
+    broken.chmod(0o755)
+    with pytest.raises(audit.TscFailed, match="boom"):
+        audit.scan_js(JS_TYPED, tsc_bin=str(broken))
+
+
+def test_a_failure_exit_with_no_report_is_a_failed_audit(tmp_path):
+    """exit 1 is tsc's "I reported errors"; with no error line it reported nothing."""
+    liar = tmp_path / "tsc"
+    liar.write_text("#!/bin/sh\nexit 1\n")
+    liar.chmod(0o755)
+    with pytest.raises(audit.TscFailed):
+        audit.scan_js(JS_TYPED, tsc_bin=str(liar))
+
+
+def test_cli_exits_non_zero_when_the_tool_fails(tmp_path):
+    r = subprocess.run([sys.executable, os.path.join(HERE, "audit.py"), "--js", JS_TYPED],
+                       capture_output=True, text=True, env={**os.environ, "TSC_BIN": str(tmp_path / "missing")})
+    assert r.returncode != 0 and r.stdout == "", r.stdout + r.stderr
+
+
+def test_a_scope_with_no_javascript_has_no_findings(tmp_path):
+    """No JS files means tsc is never needed: nothing to fail on."""
+    (tmp_path / "a.py").write_text("x = 1\n")
+    assert audit.scan_js(str(tmp_path), tsc_bin="x") == []

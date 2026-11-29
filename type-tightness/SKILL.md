@@ -144,8 +144,8 @@ value = external_api.fetch()  # type: ignore[no-any-return]  # boundary — SDK 
 
 ## Run
 
-0. **Python only.** First run
-   `python3 ~/.agents/skills/all-audits/harness/auditlib.py --applicable <scope>`
+0. **Python and JavaScript only.** First run
+   `python3 ~/.agents/skills/all-audits/harness/auditlib.py --applicable <scope> --languages Python,JavaScript`
    and follow ~/.agents/skills/all-audits/SKILL.md § Not applicable: exit 3
    means this audit stops there and reports `not applicable: <language>`;
    exit 0, go on.
@@ -153,8 +153,8 @@ value = external_api.fetch()  # type: ignore[no-any-return]  # boundary — SDK 
 1. **Scope.** Audit `$ARGUMENTS` if given; with no argument, scope defaults
    per `~/.agents/skills/all-audits/SKILL.md`'s Scope section. Skip vendored, generated, and dependency trees
    (`node_modules`, `dist`, `.venv`, build output, lockfiles) and any
-   `worktrees/` tree. Python only — this audit has nothing to say about a
-   non-Python file.
+   `worktrees/` tree. The Python steps below read Python files; JavaScript
+   has its own pass (step 3c).
 
 2. **Run the gate and subtract.** `uvx ruff check --select ANN
    --output-format json <scope>` plus the repo's type-checker (`ty`/mypy/
@@ -170,6 +170,24 @@ value = external_api.fetch()  # type: ignore[no-any-return]  # boundary — SDK 
    them. The repo's `.audit-ignore.md`, when present, reaches this audit in the
    driver's prompt: drop any row that file already rejects, and count it in the
    manifest's `suppressed`, like any other finding.
+
+3c. **JavaScript.** When the scope holds JavaScript, run
+   `python3 ~/.agents/skills/type-tightness/audit.py --js <scope>`. It runs the
+   tsc that the skills repo's `package.json` and `package-lock.json` pin (run
+   `npm ci` there once, never `npx`) in check-JS mode with no emit and a
+   throwaway config outside the swept repo, which gains no file. Rows, all
+   `unsure` until judged: `explicit-any` (an `any` in a JSDoc `{type}`; the
+   compiler accepts it, so the script reads the JSDoc) and `implicit-any` (a
+   parameter of an exported function the compiler reports, `noImplicitAny`;
+   methods of an exported class are not seen). A repo with no JSDoc type at all
+   gets one `no-jsdoc-types` summary row (`tighten`) in place of the
+   per-parameter rows. `@ts-ignore` and `@ts-expect-error` with no reason are
+   step 3b's rows, not repeated here. **A non-zero exit is a failed audit:**
+   tsc missing or crashed prints the cause and no rows, and the audit reports
+   failed, never "no findings". Judge each `explicit-any` and `implicit-any`
+   row by the one test: name the type, as `loose-any` / `tighten` with
+   `extra.suggested_type`, or drop it. Answer key:
+   `fixtures/js-typed/answer-key.md`.
 
 4. **Triage every remaining candidate** — not a sample — into loose-any /
    unexplained-ignore / fake-boundary / keep, reading the surrounding code
