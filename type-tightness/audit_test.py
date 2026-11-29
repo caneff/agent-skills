@@ -1,6 +1,7 @@
 """Tests for type-tightness's suppression scan, against the fixture answer key."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tokenize
@@ -84,10 +85,9 @@ JS_UNTYPED = os.path.join(FIX, "js-untyped")
 
 
 def _tsc():
-    tsc = os.path.join(os.path.dirname(HERE), "node_modules", ".bin", "tsc")
-    if not os.path.exists(tsc):
-        subprocess.run(["npm", "ci", "--silent", "--ignore-scripts"], cwd=os.path.dirname(HERE), check=True)
-    return tsc
+    repo = os.path.dirname(HERE)
+    subprocess.run(["bash", os.path.join(repo, "all-audits", "harness", "node-bootstrap.sh")], check=True)
+    return os.path.join(repo, "node_modules", ".bin", "tsc")
 
 
 def _key(root):
@@ -116,7 +116,7 @@ def test_a_repo_with_no_jsdoc_types_gets_one_summary_finding():
 
 
 def test_a_missing_tool_fails_the_audit_rather_than_returning_no_findings(tmp_path):
-    with pytest.raises(audit.TscFailed, match="npm ci"):
+    with pytest.raises(audit.TscFailed, match="could not start"):
         audit.scan_js(JS_TYPED, tsc_bin=str(tmp_path / "no-such-tsc"))
 
 
@@ -147,3 +147,85 @@ def test_a_scope_with_no_javascript_has_no_findings(tmp_path):
     """No JS files means tsc is never needed: nothing to fail on."""
     (tmp_path / "a.py").write_text("x = 1\n")
     assert audit.scan_js(str(tmp_path), tsc_bin="x") == []
+
+
+def _flagged(text, lang):
+    return sorted((r["line"], r["extra"]["suppression"]) for r in audit.scan_text(text, lang, "t"))
+
+
+@pytest.mark.parametrize("line", [
+    "x = f()  # type: ignore[attr-defined]  # noqa: E501",
+    "import os  # noqa: F401  # type: ignore[import]",
+])
+def test_a_second_directive_on_one_comment_is_not_the_first_ones_reason(line):
+    assert len(_flagged(line + "\n", "py")) == 2
+
+
+def test_a_reason_after_two_directives_covers_both():
+    assert _flagged("x = f()  # type: ignore[attr-defined]  # noqa: E501  # the URL is one token\n", "py") == []
+
+
+@pytest.mark.parametrize("text", [
+    '@pytest.mark.skip(\n    reason="needs a box"\n)\ndef test_a():\n    pass\n',
+    '@unittest.skipIf(sys.platform == "win32", "posix only")\ndef test_a():\n    pass\n',
+    'def test_a():\n    pytest.xfail("known upstream bug")\n',
+    '@pytest.mark.skipif(\n    WIN,\n    reason=WHY,\n)\ndef test_a():\n    pass\n',
+])
+def test_a_marker_with_its_reason_in_the_call_is_not_a_finding(text):
+    assert _flagged(text, "py") == []
+
+
+@pytest.mark.parametrize("text", [
+    "@pytest.mark.skip\ndef test_a():\n    pass\n",
+    '@unittest.skipIf(sys.platform == "win32")\ndef test_a():\n    pass\n',
+    '@pytest.mark.xfail(reason="")\ndef test_a():\n    pass\n',
+])
+def test_a_marker_with_no_reason_is_a_finding(text):
+    assert _flagged(text, "py") == [(1, "skip/xfail")]
+
+
+def test_a_js_skip_whose_name_holds_a_url_is_still_unexplained():
+    assert _flagged('it.skip("loads http://x", () => {});\n', "js") == [(1, "skip")]
+    assert _flagged('it.skip("loads http://x", () => {}); // flaky on CI, #12\n', "js") == []
+
+
+def test_a_directive_inside_a_js_string_is_not_a_suppression():
+    assert _flagged('const s = "// eslint-disable-line";\n', "js") == []
+
+
+def test_a_scope_reached_through_a_symlink_keeps_its_implicit_any_rows(tmp_path):
+    shutil.copytree(JS_UNTYPED, tmp_path / "real")
+    (tmp_path / "link").symlink_to(tmp_path / "real")
+    real = audit.scan_js(str(tmp_path / "real"), tsc_bin=_tsc())
+    linked = audit.scan_js(str(tmp_path / "link"), tsc_bin=_tsc())
+    assert _got(linked) == _got(real) == _key(JS_UNTYPED)
+
+
+def test_functions_exported_away_from_their_declaration_are_exported(tmp_path):
+    (tmp_path / "a.mjs").write_text(
+        "/** @param {number} n */\nexport function typed(n) { return n; }\n"
+        "function listed(a) { return a; }\nconst renamed = (b) => b;\nfunction dflt(c) { return c; }\n"
+        "function hidden(d) { return d; }\nexport { listed, renamed as other };\nexport default dflt;\n"
+    )
+    (tmp_path / "b.cjs").write_text("function viaCjs(e) { return e; }\nmodule.exports = { viaCjs };\n")
+    names = sorted(r["summary"].split("'")[1] for r in audit.scan_js(str(tmp_path), tsc_bin=_tsc())
+                   if r["category"] == "implicit-any")
+    assert names == ["a", "b", "c", "e"]
+
+
+def test_the_repo_cli_scans_each_tracked_language(tmp_path):
+    """`audit.py <repo>`, the command SKILL.md step 3b runs: each file is
+    scanned in its own language, so a `.sh` and a `.js` file give their rows."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "a.py").write_text("import os  # noqa: F401\n")
+    (repo / "b.sh").write_text("#!/bin/bash\n# shellcheck disable=SC2086\necho $1\n")
+    (repo / "c.js").write_text("// eslint-disable-next-line no-console\nconsole.log(1);\n")
+    (repo / "d.bats").write_text("@test \"x\" {\n  skip\n}\n")
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+    r = subprocess.run([sys.executable, os.path.join(HERE, "audit.py"), str(repo)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    got = sorted((row["file"], row["line"], row["extra"]["suppression"]) for row in map(json.loads, r.stdout.splitlines()))
+    assert got == [("a.py", 1, "noqa"), ("b.sh", 2, "shellcheck disable"),
+                   ("c.js", 1, "eslint-disable"), ("d.bats", 2, "skip")]

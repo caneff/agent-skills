@@ -1,28 +1,19 @@
 #!/usr/bin/env python3
-"""Pass one of type-tightness's suppression rule: find every switched-off
-check and say whether it states a reason and names a rule code.
+"""type-tightness's mechanical passes: every suppression (`audit.py <repo>`,
+`--file <path>`) and JavaScript's loose types through the pinned tsc
+(`--js <repo>`). The rule each pass applies, and what the judgment pass does
+with the rows, is SKILL.md's (§ Triage into buckets & categories, § Run).
 
-One rule for `# type: ignore`, `# pyright: ignore`, `# ty: ignore`, `# noqa`,
-`# shellcheck disable=`, `eslint-disable*`, `@ts-ignore`, `@ts-expect-error`
-and test `skip`/`xfail` markers: a reason on the same line or the line above,
-or it is a finding (`suppression-no-reason`). A suppression that can name a
-rule code and names none is a separate, higher finding
-(`suppression-no-code`, `extra.severity: "high"`). `@ts-ignore`,
-`@ts-expect-error`, `# mypy: ignore-errors` and the test markers take no code
-in their syntax, so only the reason rule applies to them.
-
-`scan_text` is pure (text and language in, rows out). `scan_repo` reads the
-files git tracks. It never judges whether a reason is a good one: a present
-reason is a present reason (SKILL.md § The one test). The repo's
-`.audit-ignore.md` reaches the audit through the driver's prompt, so the
-SKILL.md's judgment pass drops the findings it covers; this file reads no
-ignore file.
+`scan_text` is pure (text and language in, rows out). It never judges whether
+a reason is a good one: a present reason is a present reason. This file reads
+no ignore file; the repo's `.audit-ignore.md` reaches the audit through the
+driver's prompt.
 """
+import ast
 import io
 import json
 import os
 import re
-import subprocess
 import sys
 import tempfile
 import tokenize
@@ -30,10 +21,11 @@ import tokenize
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness"))
 import auditlib  # noqa: E402
 
+_L = auditlib.LANGUAGES
 _SUFFIX_LANG = {
-    ".py": "py",
-    ".sh": "sh", ".bash": "sh", ".bats": "sh",
-    **{s: "js" for s in (".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".mts", ".cts")},
+    **{x: "py" for x in _L["Python"]},
+    **{x: "sh" for x in _L["Shell"]},
+    **{x: "js" for x in _L["JavaScript"] + _L["TypeScript"]},
 }
 
 _CODES = r"[A-Za-z][A-Za-z0-9_-]*\d[A-Za-z0-9_-]*"
@@ -53,21 +45,32 @@ _JS_COMMENT = [
     ("@ts-expect-error", re.compile(r"@ts-expect-error\b(?P<rest>.*)"), False),
 ]
 _PY_MARKER = re.compile(
-    r"(?:pytest\.mark\.(?:skip|skipif|xfail)|unittest\.(?:skip|skipIf|skipUnless|expectedFailure)"
-    r"|pytest\.(?:skip|xfail))\b(?P<args>.*)"
+    r"(?P<name>pytest\.mark\.(?:skipif|skip|xfail)|unittest\.(?:skipIf|skipUnless|skip|expectedFailure)"
+    r"|pytest\.(?:skip|xfail))\b"
 )
-_JS_MARKER = re.compile(r"(?:\b(?:it|test|describe)\.skip\(|\b(?:xit|xtest|xdescribe)\()(?P<args>.*)")
+# Markers whose reason may be the first positional argument, and those whose
+# reason is the second (the first is the condition).
+_PY_REASON_ARG = {"pytest.skip": 0, "pytest.xfail": 0, "unittest.skip": 0, "pytest.mark.skip": 0,
+                  "unittest.skipIf": 1, "unittest.skipUnless": 1}
+_JS_MARKER = re.compile(r"(?:\b(?:it|test|describe)\.skip\(|\b(?:xit|xtest|xdescribe)\()")
 _BATS_SKIP = re.compile(r"^\s*skip\b(?P<args>.*)")
 _COMMENT_LINE = re.compile(r"^\s*(?:#|//|/\*|\*)")
-_ANY_DIRECTIVE = re.compile(
-    r"noqa|type:\s*ignore|pyright:\s*ignore|ty:\s*ignore|mypy:\s*ignore|shellcheck\s+disable|"
-    r"eslint-disable|@ts-ignore|@ts-expect-error",
-    re.I,
-)
+_DIRECTIVES = [rx for _, rx, _ in _PY_COMMENT + _SH_COMMENT + _JS_COMMENT]
 
 
 def _has_text(s):
     return bool(re.sub(r"[\s#/*\-:.,;]+", "", s.replace("*/", "")))
+
+
+def _is_directive(s):
+    return any(rx.search(s) for rx in _DIRECTIVES)
+
+
+def _reason(rest):
+    """True when `rest`, the comment text after a directive, holds prose that
+    is not itself another directive: `# type: ignore[x]  # noqa: E501` gives
+    neither directive a reason."""
+    return any(_has_text(seg) and not _is_directive("#" + seg) for seg in re.split(r"#|//", rest))
 
 
 def _comment_above(lines, i):
@@ -75,17 +78,34 @@ def _comment_above(lines, i):
     if i == 0:
         return False
     prev = lines[i - 1]
-    return not prev.startswith("#!") and bool(_COMMENT_LINE.match(prev)) and not _ANY_DIRECTIVE.search(prev) and _has_text(prev)
+    return not prev.startswith("#!") and bool(_COMMENT_LINE.match(prev)) and not _is_directive(prev) and _has_text(prev)
 
 
 def _py_comments(text):
-    """line -> (column, comment text), by tokenize so a `# noqa` inside a
-    string literal is not a comment. A file tokenize rejects raises."""
-    out = {}
-    for tok in tokenize.generate_tokens(io.StringIO(text).readline):
-        if tok.type == tokenize.COMMENT:
-            out[tok.start[0]] = tok.string
-    return out
+    """line -> comment text, by tokenize so a `# noqa` inside a string literal
+    is not a comment. A file tokenize rejects raises."""
+    return {tok.start[0]: tok.string for tok in tokenize.generate_tokens(io.StringIO(text).readline)
+            if tok.type == tokenize.COMMENT}
+
+
+def _js_comment_start(line):
+    """The index where `line`'s `//` or `/*` comment starts, outside any
+    string or template literal, else None."""
+    quote = None
+    i = 0
+    while i < len(line):
+        c = line[i]
+        if quote:
+            if c == "\\":
+                i += 1
+            elif c == quote:
+                quote = None
+        elif c in "'\"`":
+            quote = c
+        elif line.startswith(("//", "/*"), i):
+            return i
+        i += 1
+    return None
 
 
 def _row(file, line, name, has_code_slot, has_code, has_reason):
@@ -105,59 +125,99 @@ def _row(file, line, name, has_code_slot, has_code, has_reason):
     )
 
 
+def _marker_call(lines, i, col):
+    """The marker call starting at `lines[i][col]`, through its closing
+    parenthesis even when a formatter wrapped it, else the marker alone."""
+    text, j = lines[i][col:], i
+    while text.count("(") > text.count(")") and j + 1 < len(lines) and j - i < 20:
+        j += 1
+        text += "\n" + lines[j]
+    depth = 0
+    for k, c in enumerate(text):
+        depth += {"(": 1, ")": -1}.get(c, 0)
+        if c == ")" and depth == 0:
+            return text[:k + 1]
+    return text.split("(", 1)[0]
+
+
+def _marker_reason(name, call):
+    """True when the marker call states a reason: a `reason=`/`msg=` keyword,
+    or the positional argument `_PY_REASON_ARG` names, holding a non-empty
+    string or a name (a reason kept in a variable is still a reason)."""
+    try:
+        node = ast.parse(call.strip(), mode="eval").body
+    except SyntaxError:
+        return False
+    if not isinstance(node, ast.Call):
+        return False
+
+    def stated(v):
+        return not isinstance(v, ast.Constant) or (isinstance(v.value, str) and bool(v.value.strip()))
+
+    if any(kw.arg in ("reason", "msg") and stated(kw.value) for kw in node.keywords):
+        return True
+    pos = _PY_REASON_ARG.get(name)
+    return pos is not None and len(node.args) > pos and stated(node.args[pos])
+
+
+def _scan_py(lines, comments, file):
+    for i, line in enumerate(lines):
+        n, above = i + 1, _comment_above(lines, i)
+        comment = comments.get(n)
+        for name, rx, takes_code in _PY_COMMENT:
+            m = rx.search(comment) if comment else None
+            if m:
+                codes = (m.groupdict().get("codes") or "").strip()
+                yield _row(file, n, name, takes_code, bool(codes), _reason(m["rest"]) or above)
+        code_part = line if comment is None else line[: line.index(comment)]
+        m = _PY_MARKER.search(code_part)
+        if m and not code_part.lstrip().startswith("#"):
+            call = _marker_call(lines, i, m.start())
+            reason = _marker_reason(m["name"], call) or _reason(comment or "") or above
+            yield _row(file, n, "skip/xfail", False, False, reason)
+
+
+def _scan_sh(lines, file, bats):
+    for i, line in enumerate(lines):
+        n, above = i + 1, _comment_above(lines, i)
+        for name, rx, takes_code in _SH_COMMENT:
+            m = rx.search(line)
+            if m:
+                yield _row(file, n, name, takes_code, bool(m["codes"]), _reason(m["rest"]) or above)
+        m = _BATS_SKIP.match(line) if bats else None
+        if m:
+            yield _row(file, n, "skip", False, False, _has_text(m["args"]) or above)
+
+
+def _scan_js(lines, file):
+    for i, line in enumerate(lines):
+        n, above = i + 1, _comment_above(lines, i)
+        start = _js_comment_start(line)
+        continuation = line.lstrip().startswith("*")
+        for name, rx, takes_code in _JS_COMMENT:
+            m = rx.search(line)
+            if not m or not (continuation or (start is not None and start < m.start())):
+                continue
+            if name == "eslint-disable":
+                left, _, why = m["body"].replace("*/", "").partition(" -- ")
+                yield _row(file, n, name, True, bool(left.strip()), _has_text(why) or above)
+            else:
+                yield _row(file, n, name, False, False, _reason(m["rest"]) or above)
+        if _JS_MARKER.search(line[:start] if start is not None else line):
+            trailing = line[start:] if start is not None else ""
+            yield _row(file, n, "skip", False, False, _reason(trailing) or above)
+
+
 def scan_text(text, lang, file="<text>", bats=False):
     """Rows for every suppression in `text`, a `lang` ("py", "sh" or "js")
     source. Pure: no filesystem."""
     lines = text.splitlines()
-    comments = _py_comments(text) if lang == "py" else {}
-    rows = []
-    for i, line in enumerate(lines):
-        n = i + 1
-        above = _comment_above(lines, i)
-        if lang == "py":
-            comment = comments.get(n)
-            for name, rx, takes_code in _PY_COMMENT:
-                m = rx.search(comment) if comment else None
-                if m:
-                    codes = (m.groupdict().get("codes") or "").strip()
-                    rows.append(_row(file, n, name, takes_code, bool(codes), _has_text(m["rest"]) or above))
-            code_part = line if comment is None else line[: line.index(comment)]
-            m = _PY_MARKER.search(code_part)
-            if m and not code_part.lstrip().startswith("#"):
-                args = m["args"]
-                kw = re.search(r"reason\s*=\s*[rbfu]?(['\"])(?=.)", args)
-                positional = re.match(r"\s*\(\s*[rbfu]?(['\"])(?=.)", args) and m[0].startswith(
-                    ("pytest.skip", "unittest.skip(")
-                )
-                reason = bool(kw or positional) or _has_text(comment or "") or above
-                rows.append(_row(file, n, "skip/xfail", False, False, reason))
-        elif lang == "sh":
-            for name, rx, takes_code in _SH_COMMENT:
-                m = rx.search(line)
-                if m:
-                    rows.append(_row(file, n, name, takes_code, bool(m["codes"]), _has_text(m["rest"]) or above))
-            if bats:
-                m = _BATS_SKIP.match(line)
-                if m:
-                    rows.append(_row(file, n, "skip", False, False, _has_text(m["args"]) or above))
-        else:
-            for name, rx, takes_code in _JS_COMMENT:
-                m = rx.search(line)
-                if not m:
-                    continue
-                before = line[: m.start()]
-                if not ("//" in before or "/*" in before or before.lstrip().startswith("*")):
-                    continue
-                if name == "eslint-disable":
-                    body = m["body"].replace("*/", "")
-                    left, _, why = body.partition(" -- ")
-                    rows.append(_row(file, n, name, True, bool(left.strip()), _has_text(why) or above))
-                else:
-                    rows.append(_row(file, n, name, False, False, _has_text(m["rest"]) or above))
-            m = _JS_MARKER.search(line)
-            if m:
-                trailing = line[line.index("//"):] if "//" in line else ""
-                rows.append(_row(file, n, "skip", False, False, _has_text(trailing) or above))
+    if lang == "py":
+        rows = _scan_py(lines, _py_comments(text), file)
+    elif lang == "sh":
+        rows = _scan_sh(lines, file, bats)
+    else:
+        rows = _scan_js(lines, file)
     return [r for r in rows if r]
 
 
@@ -180,18 +240,19 @@ class TscFailed(RuntimeError):
     that did not run says nothing about the code (defect class 1)."""
 
 
-_JS_SUFFIXES = (".js", ".mjs", ".cjs", ".jsx")
+_JS_SUFFIXES = _L["JavaScript"]
 _TSC_LINE = re.compile(r"^(?P<file>.+)\((?P<line>\d+),\d+\): error TS(?P<code>\d+): (?P<msg>.*)$")
 _IMPLICIT = re.compile(r"^(?:Parameter|Binding element) '(?P<name>[^']+)' implicitly has an 'any' type")
 _JSDOC_TAG = re.compile(r"@(?:param|returns?|type|typedef|template|satisfies|callback|property|prop|this)\s*\{")
 _JSDOC_BLOCK = re.compile(r"/\*\*.*?\*/", re.S)
 _FUNC_HEAD = re.compile(r"\bfunction\b|=>|=\s*(?:async\s*)?\(")
 _EXPORTED = re.compile(r"\s*(?:export\b|(?:module\.)?exports\b)")
-
-
-def default_tsc_bin():
-    """`TSC_BIN` when set, else the tsc the repo's lockfile installs."""
-    return os.environ.get("TSC_BIN") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "node_modules", ".bin", "tsc")
+_IDENT = r"[A-Za-z_$][\w$]*"
+_HEAD_NAME = re.compile(rf"\bfunction\s*\*?\s*(?P<f>{_IDENT})|\b(?:const|let|var)\s+(?P<v>{_IDENT})\s*=")
+_EXPORT_LIST = re.compile(r"\bexport\s*\{(?P<items>[^}]*)\}")
+_EXPORT_DEFAULT = re.compile(rf"\bexport\s+default\s+(?P<name>{_IDENT})\s*;?\s*$", re.M)
+_CJS_OBJECT = re.compile(r"\bmodule\.exports\s*=\s*\{(?P<items>[^}]*)\}")
+_CJS_NAME = re.compile(rf"\b(?:module\.)?exports(?:\.{_IDENT})?\s*=\s*(?P<name>{_IDENT})\s*;?\s*$", re.M)
 
 
 def _braced(text, start):
@@ -220,33 +281,55 @@ def explicit_any_rows(text, file):
     return rows
 
 
-def _exported(lines, line):
+def _exported_names(text):
+    """Names a module exports apart from on their own declaration line:
+    `export { a, b as c }`, `export default f`, `module.exports = { a, b: c }`
+    and `module.exports = f` / `exports.x = f`. Each gives the local name."""
+    names = set()
+    for m in _EXPORT_LIST.finditer(text):
+        names |= {item.split(" as ")[0].strip() for item in m["items"].split(",")}
+    for m in _CJS_OBJECT.finditer(text):
+        names |= {item.split(":")[-1].strip() for item in m["items"].split(",")}
+    names |= {m["name"] for rx in (_EXPORT_DEFAULT, _CJS_NAME) for m in rx.finditer(text)}
+    return names - {""}
+
+
+def _exported(lines, line, names):
     """True when the function whose parameter sits on 1-based `line` is
     exported: its head line, the nearest at or above that reads `function`,
-    `=>` or `= (`, starts with `export` or `exports`. Methods of an exported
-    class are not seen."""
-    for j in range(line - 1, max(line - 12, -1), -1):
+    `=>` or `= (`, starts with `export` or `exports`, or declares a name in
+    `names` (`_exported_names`). Methods of an exported class are not seen."""
+    for j in range(line - 1, max(line - 40, -1), -1):
         if _FUNC_HEAD.search(lines[j]):
-            return bool(_EXPORTED.match(lines[j]))
+            if _EXPORTED.match(lines[j]):
+                return True
+            m = _HEAD_NAME.search(lines[j])
+            return bool(m) and (m["f"] or m["v"]) in names
     return False
 
 
-def parse_tsc(output, texts):
+def parse_tsc(output, texts, root="."):
     """Rows for the implicit-any parameters of exported functions in tsc's
-    `--pretty false` output; `texts` maps file -> source. Pure. Other
-    diagnostics are not this audit's. Output with no diagnostic line at all
+    `--pretty false` output; `texts` maps `root`-relative file -> source, and
+    tsc's paths, relative to the directory it ran in, are resolved against
+    `root` (real paths both, so a scope reached through a symlink matches).
+    Pure but for that path resolution. Other diagnostics, and files outside
+    `texts`, are not this audit's. Output with no diagnostic line at all
     raises `TscFailed`: tsc exits 1 only after reporting something."""
     parsed = [m for m in map(_TSC_LINE.match, output.splitlines()) if m]
     if not parsed:
         raise TscFailed(f"tsc exited 1 with no diagnostic line: {output[:200]!r}")
-    rows = []
+    rows, names = [], {}
     for m in parsed:
         implicit = _IMPLICIT.match(m["msg"])
-        if m["code"] in ("7006", "7031") and implicit and m["file"] in texts:
+        file = os.path.relpath(os.path.realpath(os.path.join(root, m["file"])), os.path.realpath(root)).replace(os.sep, "/")
+        if m["code"] in ("7006", "7031") and implicit and file in texts:
             line = int(m["line"])
-            if _exported(texts[m["file"]].splitlines(), line):
+            if file not in names:
+                names[file] = _exported_names(texts[file])
+            if _exported(texts[file].splitlines(), line, names[file]):
                 rows.append(auditlib.finding(
-                    "unsure", m["file"], line, "implicit-any",
+                    "unsure", file, line, "implicit-any",
                     f"exported function parameter '{implicit['name']}' is implicitly `any`",
                 ))
     return rows
@@ -257,6 +340,7 @@ def scan_js(root, tsc_bin=None):
     any on exported functions (the pinned tsc, check-JS, no emit, a throwaway
     config outside the repo), or one `no-jsdoc-types` summary when no JSDoc
     type exists anywhere. Raises `TscFailed` when tsc is missing or broken."""
+    root = os.path.realpath(root)
     texts = {}
     for rel in auditlib.tracked_source(root):
         if rel.endswith(_JS_SUFFIXES) and "fixtures" not in rel.split("/")[:-1]:
@@ -264,7 +348,7 @@ def scan_js(root, tsc_bin=None):
                 texts[rel] = f.read()
     if not texts:
         return []
-    tsc_bin = tsc_bin or default_tsc_bin()
+    tsc_bin = tsc_bin or auditlib.node_tool("tsc", "TSC_BIN")
     config = {
         "compilerOptions": {
             "allowJs": True, "checkJs": True, "noEmit": True, "noImplicitAny": True, "skipLibCheck": True,
@@ -277,13 +361,10 @@ def scan_js(root, tsc_bin=None):
         cfg = os.path.join(tmp, "tsconfig.json")
         with open(cfg, "w", encoding="utf-8") as f:
             json.dump(config, f)
-        try:
-            done = subprocess.run([tsc_bin, "-p", cfg], cwd=root, capture_output=True, text=True, check=False)
-        except OSError as exc:
-            raise TscFailed(f"tsc is not installed ({exc}); run `npm ci` in the skills repo root") from None
+        done = auditlib.run_node_tool(tsc_bin, ["-p", cfg], root, TscFailed)
     if done.returncode not in (0, 1):
         raise TscFailed(f"tsc exited {done.returncode}: {(done.stderr or done.stdout).strip()[:500]}")
-    implicit = parse_tsc(done.stdout, texts) if done.returncode == 1 else []
+    implicit = parse_tsc(done.stdout, texts, root) if done.returncode == 1 else []
     if not any(_JSDOC_TAG.search(b.group()) for t in texts.values() for b in _JSDOC_BLOCK.finditer(t)):
         if not implicit:
             return []

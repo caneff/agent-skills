@@ -86,26 +86,47 @@ def parse_knip(text):
     return rows
 
 
-def default_knip_bin():
-    """`KNIP_BIN` when set, else the knip the repo's lockfile installs."""
-    return os.environ.get("KNIP_BIN") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "node_modules", ".bin", "knip")
+def _package_root(scope):
+    """The nearest directory at or above `scope` holding a `package.json`,
+    stopping at the git work tree's top (or the filesystem root outside git).
+    knip reads its project from there and refuses a directory with none."""
+    scope = os.path.realpath(scope)
+    top = subprocess.run(["git", "-C", scope, "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False)
+    stop = os.path.realpath(top.stdout.strip()) if top.returncode == 0 else os.path.abspath(os.sep)
+    d = scope
+    while True:
+        if os.path.isfile(os.path.join(d, "package.json")):
+            return d
+        if d == stop or os.path.dirname(d) == d:
+            raise KnipFailed(
+                f"knip needs a package.json at or above {scope} (up to {stop}) and there is none; "
+                "this audit's JavaScript pass cannot run on this repo"
+            )
+        d = os.path.dirname(d)
 
 
 def run_knip(root, knip_bin=None):
-    """Run the installed knip over `root` and return its parsed rows.
+    """Run the pinned knip over `root` and return its parsed rows.
 
-    knip exits 1 when it has findings, so 0 and 1 both carry a report; any
-    other exit, or a tool that is not installed, raises `KnipFailed`. Nothing
-    is downloaded: the tool is the one package-lock.json pins.
+    knip runs from the nearest `package.json` at or above `root` (it refuses a
+    directory with none); rows outside `root` are dropped and the rest are
+    made `root`-relative. knip exits 1 when it has findings, so 0 and 1 both
+    carry a report; any other exit, a tool that cannot start, or no
+    `package.json` raises `KnipFailed`. Nothing is downloaded: the tool is
+    the one package-lock.json pins.
     """
-    knip_bin = knip_bin or default_knip_bin()
-    try:
-        done = subprocess.run([knip_bin, "--reporter", "json"], cwd=root, capture_output=True, text=True, check=False)
-    except OSError as exc:
-        raise KnipFailed(f"knip is not installed ({exc}); run `npm ci` in the skills repo root") from None
+    knip_bin = knip_bin or auditlib.node_tool("knip", "KNIP_BIN")
+    scope = os.path.realpath(root)
+    project = _package_root(scope)
+    done = auditlib.run_node_tool(knip_bin, ["--reporter", "json"], project, KnipFailed)
     if done.returncode not in (0, 1):
         raise KnipFailed(f"knip exited {done.returncode}: {done.stderr.strip()[:500]}")
-    return parse_knip(done.stdout)
+    rows = []
+    for row in parse_knip(done.stdout):
+        rel = os.path.relpath(os.path.join(project, row["file"]), scope).replace(os.sep, "/")
+        if not rel.startswith("../"):
+            rows.append({**row, "file": rel})
+    return rows
 
 
 def main(argv):

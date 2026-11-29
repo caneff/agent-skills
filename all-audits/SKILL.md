@@ -43,7 +43,7 @@ instead, with no separate log file:
 - `error-handling` — swallowed errors against the repo's fail-loud rule.
 - `docstring-coverage` — undocumented public API on a `py.typed` surface.
 - `domain-drift` — code vocabulary that drifts from the project's domain terms.
-- `type-tightness` — loose `Any` (and JS `any` in JSDoc), unexplained `# type: ignore`, fake boundaries.
+- `type-tightness` — loose `Any` (and JS `any` in JSDoc), fake boundaries, and any suppression with no reason.
 - `crap-audit` — per-function CRAP score (complexity² × uncovered fraction³ + complexity), real risk hotspots.
 - `mechanism-audit` — stated rules with no mechanism behind them, and mechanisms nothing reaches.
 
@@ -104,21 +104,23 @@ them. Opt-in per repo — see [`harness/IGNORE-FILE.md`](harness/IGNORE-FILE.md)
 
 ## Not applicable
 
-Each audit lists the languages it can judge (`languages` in `audits_data.py`,
-empty for an audit that reads any). `docstring-coverage` lists Python
-alone; `dead-code` and `type-tightness` list Python and JavaScript. On a repo with none of an audit's
-languages, "nothing found" is also what the audit not running produces, so a clean
+Each audit lists the languages it can judge (`languages` in
+`audits_data.py`, empty for an audit that reads any). `docstring-coverage`
+lists Python alone, `dead-code` Python and JavaScript, `type-tightness`
+Python, JavaScript and Shell. On a repo with none of an audit's languages,
+"nothing found" is also what the audit not running produces, so a clean
 report there would be a false pass (#1751). The rule, stated once here:
 
 - **The check.**
   `python3 ~/.agents/skills/all-audits/harness/auditlib.py --applicable <scope>`
   (with `--languages A,B` for an audit that lists more than Python, as
-  `dead-code` and `type-tightness` do) prints `applicable` and exits 0, or prints `not applicable: <language>` and
-  exits 3. It counts the files git tracks under `<scope>` (minus vendored and
-  excluded trees), so an untracked stray `.py` or a report folder's `.js`
-  assets never change the answer; a folder outside any git repo is walked
-  instead. A repo with no recognised source at all is `applicable`: with no
-  language to name, the audit runs as before.
+  `dead-code` and `type-tightness` do) prints `applicable` and exits 0, or
+  prints `not applicable: <language>` and exits 3. It counts the files git
+  tracks under `<scope>` (minus vendored and excluded trees), so an untracked
+  stray `.py` or a report folder's `.js` assets never change the answer; a
+  folder outside any git repo is walked instead. A repo with no recognised
+  source at all is `applicable`: with no language to name, the audit runs as
+  before.
 - **Run on its own** (step 0 of each of the three skills): on exit 3 the audit
   stops there. Write no findings log, and report `not applicable: <language>`
   as the headline with a manifest `"not_applicable": "<language>"` (count 0).

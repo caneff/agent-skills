@@ -33,7 +33,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "harness"))
-from audits_data import AUDIT_NAMES, GATED, LANGUAGES, SHORT_SET  # noqa: E402
+from audits_data import AUDIT_LANGUAGES, AUDIT_NAMES, GATED, SHORT_SET  # noqa: E402
 import auditlib  # noqa: E402
 import pagelib  # noqa: E402
 import audit_record  # noqa: E402
@@ -657,7 +657,7 @@ class Plan:
 
 def plan_sweep(repo, selected, force, base=None, key=None):
     """Ask the staleness cache which of `selected` still needs a run, and
-    which of those read only Python on a repo that has none."""
+    which of those list languages (`audits_data`) the repo holds none of."""
     base = base or cache_base()
     plan = Plan()
     for name in selected:
@@ -674,12 +674,12 @@ def plan_sweep(repo, selected, force, base=None, key=None):
         plan.to_run.append(name)
     verdicts = {}  # one answer per distinct language list, once per sweep
     for n in plan.to_run:
-        if n in LANGUAGES:
-            key = tuple(LANGUAGES[n])
-            if key not in verdicts:
-                verdicts[key] = auditlib.not_applicable(repo, key)
-            if verdicts[key]:
-                plan.not_applicable[n] = verdicts[key]
+        if n in AUDIT_LANGUAGES:
+            languages = tuple(AUDIT_LANGUAGES[n])
+            if languages not in verdicts:
+                verdicts[languages] = auditlib.not_applicable(repo, languages)
+            if verdicts[languages]:
+                plan.not_applicable[n] = verdicts[languages]
     return plan
 
 

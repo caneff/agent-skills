@@ -17,12 +17,12 @@ AUDITS = [
     {"name": "error-handling", "gated": False, "short": False, "ground_truth": [], "languages": []},
     {"name": "docstring-coverage", "gated": False, "short": False, "ground_truth": [], "languages": ["Python"]},
     {"name": "domain-drift", "gated": True, "short": False, "ground_truth": ["GLOSSARY.md", "docs/adr/"], "languages": []},
-    {"name": "type-tightness", "gated": True, "short": False, "ground_truth": [], "languages": ["Python", "JavaScript"]},
+    {"name": "type-tightness", "gated": True, "short": False, "ground_truth": [], "languages": ["Python", "JavaScript", "Shell"]},
     {"name": "crap-audit", "gated": False, "short": False, "ground_truth": [], "languages": []},
     {"name": "mechanism-audit", "gated": False, "short": False, "ground_truth": [], "languages": []},
 ]
 
 AUDIT_NAMES = [a["name"] for a in AUDITS]
 SHORT_SET = [a["name"] for a in AUDITS if a["short"]]
-LANGUAGES = {a["name"]: a["languages"] for a in AUDITS if a["languages"]}
+AUDIT_LANGUAGES = {a["name"]: a["languages"] for a in AUDITS if a["languages"]}
 GATED = {a["name"]: a["ground_truth"] for a in AUDITS if a["gated"]}

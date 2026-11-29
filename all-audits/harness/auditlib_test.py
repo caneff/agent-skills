@@ -128,7 +128,7 @@ def test_applicable_cli_takes_the_audits_language_list(tmp_path):
 
 
 def test_applicable_cli_exits_3_naming_the_language(tmp_path):
-    """The one step-0 command of the Python-only audits."""
+    """The one step-0 command of the audits that list their languages."""
     _git_repo(tmp_path, "index.js")
     r = _applicable_cli(tmp_path)
     assert (r.returncode, r.stdout.strip()) == (3, "not applicable: JavaScript"), r.stdout + r.stderr
@@ -141,7 +141,27 @@ def test_applicable_cli_exits_0_with_python_source(tmp_path):
 
 
 def test_run_cli_takes_applicable_as_a_file_argument(tmp_path):
-    """Only the Python-only audits answer "not applicable", through
+    """Only the audits that list their languages answer "not applicable", through
     auditlib.py's own main; run_cli serves every parser, JS-capable ones too."""
     with pytest.raises(FileNotFoundError):
         auditlib.run_cli(["audit.py", "--applicable", str(tmp_path / "nowhere")], lambda text: [], nargs=2)
+
+
+class _Failed(RuntimeError):
+    pass
+
+
+def test_the_lockfile_tool_missing_names_npm_ci(tmp_path, monkeypatch):
+    monkeypatch.setattr(auditlib, "SKILLS_ROOT", str(tmp_path))
+    monkeypatch.delenv("SOME_BIN", raising=False)
+    path = auditlib.node_tool("knip", "SOME_BIN")
+    assert path == str(tmp_path / "node_modules" / ".bin" / "knip")
+    with pytest.raises(_Failed, match=r"knip is not installed .*run `npm ci`"):
+        auditlib.run_node_tool(path, [], str(tmp_path), _Failed)
+
+
+def test_an_override_that_cannot_start_names_the_os_error_and_not_npm_ci(tmp_path, monkeypatch):
+    monkeypatch.setenv("SOME_BIN", str(tmp_path / "elsewhere"))
+    with pytest.raises(_Failed, match="could not start: .*No such file") as exc:
+        auditlib.run_node_tool(auditlib.node_tool("knip", "SOME_BIN"), [], str(tmp_path), _Failed)
+    assert "npm ci" not in str(exc.value)

@@ -9,6 +9,7 @@ function and imports this module via a short path hook (see
 """
 import json
 import os
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "common"))
@@ -54,8 +55,34 @@ LANGUAGES = {
     "Go": (".go",),
     "Java": (".java",),
     "Ruby": (".rb",),
-    "Shell": (".sh",),
+    "Shell": (".sh", ".bash", ".bats"),
 }
+
+# The skills repo root, where `package.json` and `package-lock.json` pin the
+# JavaScript tools the audits run (`npm ci` there installs them).
+SKILLS_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+
+
+def node_tool(name, env_var):
+    """The path of the pinned JavaScript tool `name`: `$env_var` when set,
+    else the one the skills repo's lockfile installs under `node_modules/.bin`."""
+    return os.environ.get(env_var) or os.path.join(SKILLS_ROOT, "node_modules", ".bin", name)
+
+
+def run_node_tool(path, args, cwd, error):
+    """Run the pinned tool at `path` with `args` in `cwd` and return the
+    completed process. A tool that cannot start raises `error` naming the
+    cause found: the lockfile's own tool absent is "not installed" with the
+    `npm ci` that installs it; any other path (an override, a broken binary)
+    is named with the OS error, since `npm ci` would not fix it. Nothing is
+    downloaded here."""
+    try:
+        return subprocess.run([path, *args], cwd=cwd, capture_output=True, text=True, check=False)
+    except OSError as exc:
+        name = os.path.basename(path)
+        if path == os.path.join(SKILLS_ROOT, "node_modules", ".bin", name) and not os.path.exists(path):
+            raise error(f"{name} is not installed at {path}; run `npm ci` in {SKILLS_ROOT}") from None
+        raise error(f"{name} at {path} could not start: {exc}") from None
 
 
 def _kept(rel):

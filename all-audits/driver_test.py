@@ -2586,7 +2586,7 @@ def _js_repo_sweep(tmp_path, only, **extra_env):
     return tmp, r, open(starts).read()
 
 
-def test_python_only_audits_are_not_applicable_on_a_js_repo(tmp_path):
+def test_an_audit_of_none_of_a_repos_languages_is_not_applicable(tmp_path):
     """#1751: docstring-coverage reads only Python (dead-code and type-tightness
     read JavaScript too, #2074, #2075). On a repo of `.js` files the sweep never
     starts it: it gets a manifest saying "not applicable: JavaScript", and the
@@ -2702,6 +2702,14 @@ def test_mechanism_audit_is_in_the_default_sweep_and_not_the_short_one(tmp_path)
     assert "docstring-coverage" in plan.not_applicable, "setup: this repo has no Python"
     assert not {"dead-code", "type-tightness"} & set(plan.not_applicable), "both read JavaScript (#2074, #2075)"
     assert "mechanism-audit" in plan.to_run
+
+    py_repo, = _mkdirs(tmp_path, "py_repo")
+    subprocess.run(["git", "init", "-q", py_repo], check=True, env=env)
+    open(os.path.join(py_repo, "app.py"), "w").write("A = 1\n")
+    subprocess.run(["git", "-C", py_repo, "add", "."], check=True, env=env)
+    py_plan = driver.plan_sweep(py_repo, list(driver.AUDIT_NAMES), force=True, base=cache_dir)
+    assert py_plan.not_applicable == {}, "a Python repo is in every listed audit's languages"
+    assert {"dead-code", "type-tightness", "docstring-coverage"} <= set(py_plan.to_run)
     assert "mechanism-audit" not in plan.not_applicable
 
 

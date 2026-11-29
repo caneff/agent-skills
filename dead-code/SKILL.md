@@ -5,13 +5,13 @@ disable-model-invocation: true
 argument-hint: "[path]"
 ---
 
-Run vulture over the target (and knip over a JavaScript one), then sort each hit into truly-dead vs
-reached-by-a-mechanism-vulture-can't-see. Vulture's static analysis only sees
-direct calls in the code it reads — it cannot see a `console_scripts`
-entrypoint, a pytest fixture injected by parameter name, a plugin registered
-by decorator, or any other name-based dynamic dispatch. Reporting every
-vulture hit as dead would tell you to delete load-bearing code; the judgment
-pass here is what makes the report safe to act on.
+Run vulture over the target (and knip over a JavaScript one), then sort each
+hit into truly-dead vs reached-by-a-mechanism-vulture-can't-see. Vulture's
+static analysis only sees direct calls in the code it reads — it cannot see a
+`console_scripts` entrypoint, a pytest fixture injected by parameter name, a
+plugin registered by decorator, or any other name-based dynamic dispatch.
+Reporting every vulture hit as dead would tell you to delete load-bearing
+code; the judgment pass here is what makes the report safe to act on.
 
 **Two passes.** `audit.py` in this skill's directory is pass one — mechanical:
 run vulture, parse its stable text-output format into findings rows. It never
@@ -84,7 +84,10 @@ still `dynamic`, not `unsure`, once the entrypoint evidence is concrete.
    `unused-type`, every one `unsure`. **A non-zero exit is a failed audit:**
    knip missing or crashed prints the cause and no rows, and the audit
    reports failed, never "no findings". knip's dependency findings are the
-   `dependencies` audit's (#2012) and are not emitted.
+   `dependencies` audit's (#2012) and are not emitted. knip reads its project
+   from the nearest `package.json` at or above the scope, and only rows inside
+   the scope are kept; a repo with no `package.json` at all cannot run this
+   pass, and the audit reports that failure with its cause.
 
 3. **Pass two — judge every row.** For each row, read the flagged symbol
    in context: its definition, its decorators, whether it's named or shaped
