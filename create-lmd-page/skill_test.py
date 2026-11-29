@@ -7,7 +7,7 @@ Runs nothing from ~/src/sudokupad-render, ~/src/sudokupad-art or
 `lmd_archive` command itself (sudokupad-art's), the rig's stream gate and
 stream-browser launch, the driver (lmd_driver_test.py), and a real render or a
 real OBS.
-
+"""
 import json
 import re
 import subprocess
