@@ -116,7 +116,7 @@ def test_real_shellcheck_reproduces_the_answer_key():
 @pytest.mark.parametrize(
     "body",
     [
-        "exit 2",  # shellcheck could not run
+        "echo '{\"comments\":[]}'; exit 2",  # could not run, yet printed a clean-looking answer
         "echo 'not json'; exit 1",  # findings promised, none readable
         "echo '{}'; exit 0",  # output without the comments key
     ],
