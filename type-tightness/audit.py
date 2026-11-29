@@ -22,7 +22,9 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import tokenize
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness"))
@@ -173,7 +175,138 @@ def scan_repo(root):
     return rows
 
 
+class TscFailed(RuntimeError):
+    """tsc did not produce a report. Never an empty findings list: a compiler
+    that did not run says nothing about the code (defect class 1)."""
+
+
+_JS_SUFFIXES = (".js", ".mjs", ".cjs", ".jsx")
+_TSC_LINE = re.compile(r"^(?P<file>.+)\((?P<line>\d+),\d+\): error TS(?P<code>\d+): (?P<msg>.*)$")
+_IMPLICIT = re.compile(r"^(?:Parameter|Binding element) '(?P<name>[^']+)' implicitly has an 'any' type")
+_JSDOC_TAG = re.compile(r"@(?:param|returns?|type|typedef|template|satisfies|callback|property|prop|this)\s*\{")
+_JSDOC_BLOCK = re.compile(r"/\*\*.*?\*/", re.S)
+_FUNC_HEAD = re.compile(r"\bfunction\b|=>|=\s*(?:async\s*)?\(")
+_EXPORTED = re.compile(r"\s*(?:export\b|(?:module\.)?exports\b)")
+
+
+def default_tsc_bin():
+    """`TSC_BIN` when set, else the tsc the repo's lockfile installs."""
+    return os.environ.get("TSC_BIN") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "node_modules", ".bin", "tsc")
+
+
+def _braced(text, start):
+    """The text of the balanced `{...}` opening at `text[start]`, else None."""
+    depth = 0
+    for i in range(start, len(text)):
+        depth += {"{": 1, "}": -1}.get(text[i], 0)
+        if depth == 0:
+            return text[start + 1:i]
+    return None
+
+
+def explicit_any_rows(text, file):
+    """One row per JSDoc tag whose `{type}` names `any`. The compiler accepts
+    these, so no tool reports them: this reads the JSDoc blocks."""
+    rows = []
+    for block in _JSDOC_BLOCK.finditer(text):
+        for tag in _JSDOC_TAG.finditer(block.group()):
+            at = block.start() + tag.end() - 1
+            body = _braced(text, at)
+            if body is not None and re.search(r"\bany\b", body):
+                line = text.count("\n", 0, at) + 1
+                rows.append(auditlib.finding(
+                    "unsure", file, line, "explicit-any", f"JSDoc type {{{body.strip()}}} names `any`",
+                ))
+    return rows
+
+
+def _exported(lines, line):
+    """True when the function whose parameter sits on 1-based `line` is
+    exported: its head line, the nearest at or above that reads `function`,
+    `=>` or `= (`, starts with `export` or `exports`. Methods of an exported
+    class are not seen."""
+    for j in range(line - 1, max(line - 12, -1), -1):
+        if _FUNC_HEAD.search(lines[j]):
+            return bool(_EXPORTED.match(lines[j]))
+    return False
+
+
+def parse_tsc(output, texts):
+    """Rows for the implicit-any parameters of exported functions in tsc's
+    `--pretty false` output; `texts` maps file -> source. Pure. Other
+    diagnostics are not this audit's. Output with no diagnostic line at all
+    raises `TscFailed`: tsc exits 1 only after reporting something."""
+    parsed = [m for m in map(_TSC_LINE.match, output.splitlines()) if m]
+    if not parsed:
+        raise TscFailed(f"tsc exited 1 with no diagnostic line: {output[:200]!r}")
+    rows = []
+    for m in parsed:
+        implicit = _IMPLICIT.match(m["msg"])
+        if m["code"] in ("7006", "7031") and implicit and m["file"] in texts:
+            line = int(m["line"])
+            if _exported(texts[m["file"]].splitlines(), line):
+                rows.append(auditlib.finding(
+                    "unsure", m["file"], line, "implicit-any",
+                    f"exported function parameter '{implicit['name']}' is implicitly `any`",
+                ))
+    return rows
+
+
+def scan_js(root, tsc_bin=None):
+    """Rows for the JavaScript under `root`: explicit `any` in JSDoc, implicit
+    any on exported functions (the pinned tsc, check-JS, no emit, a throwaway
+    config outside the repo), or one `no-jsdoc-types` summary when no JSDoc
+    type exists anywhere. Raises `TscFailed` when tsc is missing or broken."""
+    texts = {}
+    for rel in auditlib.tracked_source(root):
+        if rel.endswith(_JS_SUFFIXES) and "fixtures" not in rel.split("/")[:-1]:
+            with open(os.path.join(root, rel), encoding="utf-8") as f:
+                texts[rel] = f.read()
+    if not texts:
+        return []
+    tsc_bin = tsc_bin or default_tsc_bin()
+    config = {
+        "compilerOptions": {
+            "allowJs": True, "checkJs": True, "noEmit": True, "noImplicitAny": True, "skipLibCheck": True,
+            "target": "esnext", "module": "esnext", "moduleResolution": "bundler", "jsx": "preserve",
+            "pretty": False, "types": [],
+        },
+        "files": [os.path.abspath(os.path.join(root, rel)) for rel in texts],
+    }
+    with tempfile.TemporaryDirectory() as tmp:
+        cfg = os.path.join(tmp, "tsconfig.json")
+        with open(cfg, "w", encoding="utf-8") as f:
+            json.dump(config, f)
+        try:
+            done = subprocess.run([tsc_bin, "-p", cfg], cwd=root, capture_output=True, text=True, check=False)
+        except OSError as exc:
+            raise TscFailed(f"tsc is not installed ({exc}); run `npm ci` in the skills repo root") from None
+    if done.returncode not in (0, 1):
+        raise TscFailed(f"tsc exited {done.returncode}: {(done.stderr or done.stdout).strip()[:500]}")
+    implicit = parse_tsc(done.stdout, texts) if done.returncode == 1 else []
+    if not any(_JSDOC_TAG.search(b.group()) for t in texts.values() for b in _JSDOC_BLOCK.finditer(t)):
+        if not implicit:
+            return []
+        return [auditlib.finding(
+            "tighten", ".", 1, "no-jsdoc-types",
+            f"no JSDoc types anywhere: {len(implicit)} exported function parameters are implicitly `any`",
+            "no JSDoc type exists in the JavaScript, so a caller passing the wrong argument gets no error from the checker",
+            parameters=len(implicit),
+        )]
+    rows = [r for rel, t in texts.items() for r in explicit_any_rows(t, rel)]
+    return rows + implicit
+
+
 def main(argv):
+    if len(argv) == 3 and argv[1] == "--js":
+        try:
+            rows = scan_js(argv[2])
+        except TscFailed as exc:
+            print(f"type-tightness: {exc}", file=sys.stderr)
+            return 2
+        for row in rows:
+            print(json.dumps(row))
+        return 0
     if len(argv) == 3 and argv[1] == "--file":
         path = argv[2]
         lang = _SUFFIX_LANG.get(os.path.splitext(path)[1])
@@ -184,7 +317,7 @@ def main(argv):
     elif len(argv) == 2:
         rows = scan_repo(argv[1])
     else:
-        print("usage: audit.py <repo> | audit.py --file <path>", file=sys.stderr)
+        print("usage: audit.py <repo> | audit.py --file <path> | audit.py --js <repo>", file=sys.stderr)
         return 2
     for row in rows:
         print(json.dumps(row))
