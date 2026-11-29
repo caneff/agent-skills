@@ -15,20 +15,27 @@ absence (the audit's own defect class 1).
 CLI: `audit.py candidates <root>` prints one JSON row per candidate;
 `audit.py validate <findings.jsonl>` prints each error and exits 1 on any.
 """
+
 import json
 import os
 import re
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness"))
-import auditlib  # noqa: E402
-import findings_log  # noqa: E402
+sys.path.insert(
+    0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness")
+)
+import auditlib
+import findings_log
 
 INSTRUCTION_NAMES = ("SKILL.md", "AGENTS.md", "CLAUDE.md")
 CODE_SUFFIXES = (".py", ".sh", ".js", ".mjs", ".ts", ".rs")
 TRIGGER = re.compile(
-    r"\botherwise\b|\bfalls? back\b|\bif absent\b|\brefuses?\b|\bevery\b.*\bmust\b", re.I)
-IMPERATIVE = re.compile(TRIGGER.pattern + r"|\bmust\b|\bnever\b|\balways\b|\bevery\b", re.I)
+    r"\botherwise\b|\bfalls? back\b|\bif absent\b|\brefuses?\b|\bevery\b.*\bmust\b",
+    re.I,
+)
+IMPERATIVE = re.compile(
+    TRIGGER.pattern + r"|\bmust\b|\bnever\b|\balways\b|\bevery\b", re.I
+)
 
 BUCKET_OF = {"no-mechanism": "gap", "never-reached": "gap", "has-mechanism": "carried"}
 MIN_GAP_SEARCHES = 2
@@ -36,7 +43,8 @@ MIN_GAP_SEARCHES = 2
 
 def _is_instruction_file(rel):
     return os.path.basename(rel) in INSTRUCTION_NAMES or (
-        rel.endswith(".md") and "/flow/claude/" in "/" + rel)
+        rel.endswith(".md") and "/flow/claude/" in "/" + rel
+    )
 
 
 def _comment_lines(lines):
@@ -71,18 +79,25 @@ def candidates(root):
     """Rows `{file, line, text, trigger}` for every rule-stating line under
     `root`, in path then line order. An unreadable directory raises: a pass
     that skipped it would report a smaller tree as the whole one."""
+
     def fail(error):
         raise error
 
     rows = []
     for dirpath, dirnames, filenames in os.walk(root, onerror=fail):
-        dirnames[:] = sorted(d for d in dirnames if d not in auditlib.EXCLUDED_DIRS
-                             and (d == ".claude" or not d.startswith(".")))
+        dirnames[:] = sorted(
+            d
+            for d in dirnames
+            if d not in auditlib.EXCLUDED_DIRS
+            and (d == ".claude" or not d.startswith("."))
+        )
         for name in sorted(filenames):
             path = os.path.join(dirpath, name)
             rel = os.path.relpath(path, root).replace(os.sep, "/")
             instruction = _is_instruction_file(rel)
-            if not os.path.isfile(path) or (not instruction and not name.endswith(CODE_SUFFIXES)):
+            if not os.path.isfile(path) or (
+                not instruction and not name.endswith(CODE_SUFFIXES)
+            ):
                 continue
             with open(path, encoding="utf-8", errors="replace") as f:
                 lines = f.read().splitlines()
@@ -91,7 +106,14 @@ def candidates(root):
             for number, text in found:
                 hit = pattern.search(text)
                 if hit:
-                    rows.append({"file": rel, "line": number, "text": text.strip(), "trigger": hit.group(0)})
+                    rows.append(
+                        {
+                            "file": rel,
+                            "line": number,
+                            "text": text.strip(),
+                            "trigger": hit.group(0),
+                        }
+                    )
     return rows
 
 
@@ -101,15 +123,21 @@ def _search_errors(searched, bucket):
     errors = []
     for place in searched:
         place = place if isinstance(place, dict) else {}
-        for key in ("where", "result"):
-            if not isinstance(place.get(key), str) or not place[key].strip():
-                errors.append(f"extra.searched entry needs a non-empty {key}: {place!r}")
+        errors.extend(
+            f"extra.searched entry needs a non-empty {key}: {place!r}"
+            for key in ("where", "result")
+            if not isinstance(place.get(key), str) or not place[key].strip()
+        )
         if not isinstance(place.get("ok"), bool):
             errors.append(f"extra.searched entry needs ok: true or false: {place!r}")
         elif not place["ok"] and bucket == "gap":
-            errors.append(f"a search that failed is not an absence, so this is not a gap: {place!r}")
+            errors.append(
+                f"a search that failed is not an absence, so this is not a gap: {place!r}"
+            )
     if bucket == "gap" and len(searched) < MIN_GAP_SEARCHES:
-        errors.append(f"a gap lists at least two places searched (the repo, then the harness), got {len(searched)}")
+        errors.append(
+            f"a gap lists at least two places searched (the repo, then the harness), got {len(searched)}"
+        )
     return errors
 
 
@@ -122,7 +150,9 @@ def validate(rows):
         if category not in BUCKET_OF:
             problems.append(f"category must be one of {', '.join(BUCKET_OF)}")
         elif row.get("bucket") != BUCKET_OF[category]:
-            problems.append(f"bucket must be {BUCKET_OF[category]!r} for category {category!r}, got {row.get('bucket')!r}")
+            problems.append(
+                f"bucket must be {BUCKET_OF[category]!r} for category {category!r}, got {row.get('bucket')!r}"
+            )
         file = row.get("file")
         if not isinstance(file, str) or not file or os.path.isabs(file):
             problems.append("file must be a repo-relative path")
@@ -150,7 +180,9 @@ def main(argv):
         for error in errors:
             print(error)
         return 1 if errors else 0
-    print("usage: audit.py candidates <root> | validate <findings.jsonl>", file=sys.stderr)
+    print(
+        "usage: audit.py candidates <root> | validate <findings.jsonl>", file=sys.stderr
+    )
     return 2
 
 

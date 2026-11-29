@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Sourced, never run: the capture functions of multi-axis-code-review/SKILL.md § 4.
 # They live here, not in SKILL.md, because of #1693; the reason is stated in
 # tests/skill-md-no-positional.test.sh.

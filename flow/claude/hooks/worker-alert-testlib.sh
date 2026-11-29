@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared fixtures for the worker-alert hook tests (#1946). Sourced, not run.
 # A fake controller inbox: a listening Unix socket that writes every
 # connection's bytes, read to EOF, to <dir>/frames/<seq>.

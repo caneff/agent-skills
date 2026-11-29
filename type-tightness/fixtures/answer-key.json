@@ -1,0 +1,22 @@
+{
+  "suppressions.py": [
+    [3, "suppression-no-code"],
+    [4, "suppression-no-reason"],
+    [6, "suppression-no-code"],
+    [7, "suppression-no-code"],
+    [8, "suppression-no-reason"],
+    [12, "suppression-no-reason"],
+    [16, "suppression-no-reason"],
+    [32, "suppression-no-reason"]
+  ],
+  "suppressions.sh": [
+    [2, "suppression-no-reason"]
+  ],
+  "suppressions.js": [
+    [1, "suppression-no-code"],
+    [2, "suppression-no-reason"],
+    [6, "suppression-no-reason"],
+    [10, "suppression-no-reason"],
+    [13, "suppression-no-reason"]
+  ]
+}

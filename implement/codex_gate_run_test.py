@@ -5,6 +5,7 @@ Seam: the command line, against a fake plugin tree under a temporary `$HOME`
 `node`), a fake usage gate named by `CODEX_USAGE_GATE`, and a real git repo.
 Asserts on the `.out` and `.json` files the run leaves in the review cache.
 """
+
 import json
 import os
 import shutil
@@ -12,8 +13,11 @@ import subprocess
 import sys
 
 import pytest
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
-import fixture_identity  # noqa: E402
+
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common")
+)
+import fixture_identity
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "codex-gate-run.py")
@@ -40,8 +44,9 @@ def env(tmp_path):
     (plugin / "scripts").mkdir(parents=True)
     (plugin / "scripts" / "codex-companion.mjs").write_text("")
     (home / ".claude" / "plugins").mkdir(parents=True)
-    (home / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps(
-        {"plugins": {"codex@openai-codex": [{"installPath": str(plugin)}]}}))
+    (home / ".claude" / "plugins" / "installed_plugins.json").write_text(
+        json.dumps({"plugins": {"codex@openai-codex": [{"installPath": str(plugin)}]}})
+    )
     bindir = tmp_path / "bin"
     bindir.mkdir()
     node = bindir / "node"
@@ -52,23 +57,43 @@ def env(tmp_path):
     usage.chmod(0o755)
     repo = tmp_path / "repo"
     repo.mkdir()
-    g = lambda *a: subprocess.run(["git", *a], cwd=repo, check=True, capture_output=True)
+    g = lambda *a: subprocess.run(
+        ["git", *a], cwd=repo, check=True, capture_output=True
+    )
     g("init", "-q")
     fixture_identity.configure(str(repo), str(tmp_path))
     g("commit", "--allow-empty", "-qm", "init")
     body = tmp_path / "body.md"
     body.write_text('ticket "quoted" $(not run) `x` two  words')
-    e = {**os.environ, "HOME": str(home), "PATH": f"{bindir}:{os.environ['PATH']}",
-         "CODEX_USAGE_GATE": str(usage), "FAKE_USAGE_FILE": str(tmp_path / "n")}
+    e = {
+        **os.environ,
+        "HOME": str(home),
+        "PATH": f"{bindir}:{os.environ['PATH']}",
+        "CODEX_USAGE_GATE": str(usage),
+        "FAKE_USAGE_FILE": str(tmp_path / "n"),
+    }
     e.pop("FAKE_COMMIT", None)
     e.pop("FAKE_STATUS", None)
     return e, repo, body, home
 
 
 def run(env, repo, body, **over):
-    return subprocess.run([sys.executable, SCRIPT, "--ticket", "7", "--body-file", str(body),
-                           "--base", "HEAD"],
-                          cwd=repo, env={**env, **over}, capture_output=True, text=True)
+    return subprocess.run(
+        [
+            sys.executable,
+            SCRIPT,
+            "--ticket",
+            "7",
+            "--body-file",
+            str(body),
+            "--base",
+            "HEAD",
+        ],
+        cwd=repo,
+        env={**env, **over},
+        capture_output=True,
+        text=True,
+    )
 
 
 def cache(home):
@@ -82,11 +107,18 @@ def test_clean_run_writes_out_and_record(env):
     assert r.returncode == 0, r.stderr
     out, rec = cache(home)
     text = out.read_text()
-    assert text.startswith("arg:") and "\narg:adversarial-review\narg:--wait\narg:--base\narg:HEAD\narg:--\n" in text
-    assert text.endswith('arg:ticket "quoted" $(not run) `x` two  words\n')  # one literal arg
+    assert (
+        text.startswith("arg:")
+        and "\narg:adversarial-review\narg:--wait\narg:--base\narg:HEAD\narg:--\n"
+        in text
+    )
+    assert text.endswith(
+        'arg:ticket "quoted" $(not run) `x` two  words\n'
+    )  # one literal arg
     j = json.loads(rec.read_text())
-    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True,
-                         text=True).stdout.strip()
+    sha = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True
+    ).stdout.strip()
     assert (j["ticket"], j["phase"], j["status"]) == (7, "gate", 0)
     assert j["launch_sha"] == j["completion_sha"] == sha
     assert j["usage_before"] == "10.0 1790000000"
@@ -112,7 +144,9 @@ def test_commit_during_run_shows_in_shas(env):
 
 def test_missing_plugin_entry_fails_and_writes_no_record(env):
     e, repo, body, home = env
-    (home / ".claude" / "plugins" / "installed_plugins.json").write_text('{"plugins": {}}')
+    (home / ".claude" / "plugins" / "installed_plugins.json").write_text(
+        '{"plugins": {}}'
+    )
     r = run(e, repo, body)
     assert r.returncode != 0
     assert "cannot start: no codex@openai-codex entry" in r.stderr

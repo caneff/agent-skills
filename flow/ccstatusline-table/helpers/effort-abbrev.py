@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 # Emits abbreviated thinking effort for ccstatusline, wrapped in parens: e.g. "(M)".
 # Source order matches ccstatusline: stdin effort.level -> settings.json effortLevel.
-import json, os, sys
+import json
+import os
+import sys
 
 ABBR = {"low": "L", "medium": "M", "high": "H", "xhigh": "XH", "max": "MAX"}
+
 
 def get_level():
     try:
@@ -20,10 +23,12 @@ def get_level():
     except (OSError, ValueError, AttributeError):
         return None
 
+
 def main():
     lvl = (get_level() or "").lower()
     if lvl:
         sys.stdout.write("(" + ABBR.get(lvl, lvl + "?") + ")")
+
 
 if __name__ == "__main__":
     main()

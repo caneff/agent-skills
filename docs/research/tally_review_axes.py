@@ -19,6 +19,7 @@ Usage:
     python3 tally_review_axes.py > inventory.json                  # live gh lookup
     python3 tally_review_axes.py --issue-to-pr map.json > inv.json # offline replay
 """
+
 from __future__ import annotations
 
 import argparse
@@ -29,8 +30,10 @@ import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "multi-axis-code-review"))
-from review_cache import REVIEWS_ROOT, fold_repo  # noqa: E402  (the one cache key)
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent.parent.parent / "multi-axis-code-review")
+)
+from review_cache import REVIEWS_ROOT, fold_repo
 
 ALL_AXES = ("standards", "spec", "correctness")
 AXIS_ALTS = "|".join(ALL_AXES)
@@ -55,7 +58,9 @@ _AXIS_VERIFY_RE = re.compile(
     rf"^review-((?:{AXIS_ALTS})(?:-(?:{AXIS_ALTS}))*)-(\d+)-verify\.md$"
 )
 
-_CLOSES_RE = re.compile(r"\b(?:closes?|fixe[sd]?|resolve[sd]?)\s*:?\s*#(\d+)", re.IGNORECASE)
+_CLOSES_RE = re.compile(
+    r"\b(?:closes?|fixe[sd]?|resolve[sd]?)\s*:?\s*#(\d+)", re.IGNORECASE
+)
 _BRANCH_ISSUE_RE = re.compile(r"(?:implement|issue)-(\d+)\b")
 
 # findings-<axis>-<n>.jsonl — one round-1 axis's sidecar.
@@ -71,8 +76,12 @@ _VALID_SEVERITIES = {"hard", "judgement"}
 # moved onto). `filed`, `handed-back` and `leftover` are the legacy
 # outcomes, still read so their sidecars tally.
 OUTCOME_DETAIL_FIELD = {
-    "fixed": "sha", "disputed": "reason", "moved": "ticket", "filed": "ticket",
-    "handed-back": "command", "leftover": "text",
+    "fixed": "sha",
+    "disputed": "reason",
+    "moved": "ticket",
+    "filed": "ticket",
+    "handed-back": "command",
+    "leftover": "text",
 }
 # outcome -> the JSON type its detail field must actually be. `filed`'s
 # `ticket` is written unquoted (`"ticket": <n>`) per implement/SKILL.md, so
@@ -82,7 +91,12 @@ OUTCOME_DETAIL_FIELD = {
 # finding — `str(detail)` on a list or dict "worked" and hid the malformed
 # line as if it had parsed cleanly.
 _OUTCOME_DETAIL_TYPE = {
-    "fixed": str, "disputed": str, "moved": int, "filed": int, "handed-back": str, "leftover": str,
+    "fixed": str,
+    "disputed": str,
+    "moved": int,
+    "filed": int,
+    "handed-back": str,
+    "leftover": str,
 }
 
 
@@ -158,8 +172,11 @@ def parse_finding_line(raw: str) -> Finding | None:
     if not isinstance(obj, dict):
         return None
     fid, axis, severity, file_, title = (
-        obj.get("id"), obj.get("axis"), obj.get("severity"),
-        obj.get("file"), obj.get("title"),
+        obj.get("id"),
+        obj.get("axis"),
+        obj.get("severity"),
+        obj.get("file"),
+        obj.get("title"),
     )
     if not all(isinstance(v, str) and v for v in (fid, axis, severity, file_, title)):
         return None
@@ -184,8 +201,9 @@ def parse_disposition_line(raw: str) -> Disposition | None:
     # leftover's severity is the reviewer's own word, and Codex and correctness
     # findings carry `PLAUSIBLE`, `medium` and `low`.
     if outcome == "leftover" and not all(
-            isinstance(obj.get(key), str) and obj[key]
-            for key in ("file", "title", "severity")):
+        isinstance(obj.get(key), str) and obj[key]
+        for key in ("file", "title", "severity")
+    ):
         return None
     detail = obj.get(OUTCOME_DETAIL_FIELD[outcome])
     expected = _OUTCOME_DETAIL_TYPE[outcome]
@@ -276,7 +294,9 @@ def tally_sidecars(root: Path = REVIEWS_ROOT) -> dict:
             continue
         issue = parse_disposition_sidecar_filename(fname)
         if issue is not None:
-            for disposition in load_jsonl(root / repo_dir / fname, parse_disposition_line):
+            for disposition in load_jsonl(
+                root / repo_dir / fname, parse_disposition_line
+            ):
                 dispositions_by_key[(repo, issue, disposition.id)] = disposition
 
     table: dict[tuple[str, str], dict[str, int]] = {}
@@ -286,7 +306,7 @@ def tally_sidecars(root: Path = REVIEWS_ROOT) -> dict:
             # OUTCOME_DETAIL_FIELD is the one place that owns which outcomes
             # exist — a future outcome needs only that one entry, not
             # this seed too.
-            {"raised": 0, "undisposed": 0, **{o: 0 for o in OUTCOME_DETAIL_FIELD}},
+            {"raised": 0, "undisposed": 0, **dict.fromkeys(OUTCOME_DETAIL_FIELD, 0)},
         )
         counts["raised"] += 1
         disposition = dispositions_by_key.get((repo, issue, fid))
@@ -296,7 +316,7 @@ def tally_sidecars(root: Path = REVIEWS_ROOT) -> dict:
             counts[disposition.outcome] += 1
 
     resolved_keys = {(repo, issue, fid) for (repo, issue, fid) in findings_by_key}
-    for (repo, issue, fid) in dispositions_by_key:
+    for repo, issue, fid in dispositions_by_key:
         # A sweep PR's worker writes `<file> <id>` leftovers for the sweep's
         # own items (implement/SKILL.md § Review); no finding raised them.
         if " " in fid:
@@ -308,10 +328,7 @@ def tally_sidecars(root: Path = REVIEWS_ROOT) -> dict:
                 file=sys.stderr,
             )
 
-    return {
-        f"{repo}/{axis}": counts
-        for (repo, axis), counts in sorted(table.items())
-    }
+    return {f"{repo}/{axis}": counts for (repo, axis), counts in sorted(table.items())}
 
 
 def _walk_cache_layout(root: Path, patterns: tuple[str, ...]) -> list[tuple[str, str]]:
@@ -431,10 +448,21 @@ def fetch_merged_prs(gh_repo: str) -> list[dict]:
     match_issue_to_prs (the actual matching logic) can be."""
     out = subprocess.run(
         [
-            "gh", "pr", "list", "--repo", gh_repo, "--state", "merged",
-            "--json", "number,body,title,headRefName", "--limit", "300",
+            "gh",
+            "pr",
+            "list",
+            "--repo",
+            gh_repo,
+            "--state",
+            "merged",
+            "--json",
+            "number,body,title,headRefName",
+            "--limit",
+            "300",
         ],
-        capture_output=True, text=True, check=True,
+        capture_output=True,
+        text=True,
+        check=True,
     )
     return json.loads(out.stdout)
 
@@ -474,14 +502,14 @@ def main() -> None:
         type=Path,
         default=None,
         help="offline replay: a pre-built {repo: {issue: [pr_numbers]}} JSON file, "
-             "instead of calling `gh` live",
+        "instead of calling `gh` live",
     )
     parser.add_argument(
         "--sidecars",
         action="store_true",
         help="tally findings-*.jsonl/dispositions-*.jsonl sidecars (#855) into a "
-             "per-repo, per-axis raised/fixed/disputed/filed/handed-back/leftover/undisposed table, "
-             "instead of the round1/verify/PR join",
+        "per-repo, per-axis raised/fixed/disputed/filed/handed-back/leftover/undisposed table, "
+        "instead of the round1/verify/PR join",
     )
     args = parser.parse_args()
 
@@ -490,14 +518,14 @@ def main() -> None:
             print(json.dumps(tally_sidecars(), indent=2, sort_keys=True))
         except FileNotFoundError as e:
             print(f"error: {e}", file=sys.stderr)
-            raise SystemExit(1)
+            raise SystemExit(1) from e
         return
 
     try:
         reports = find_report_files()
     except FileNotFoundError as e:
         print(f"error: {e}", file=sys.stderr)
-        raise SystemExit(1)
+        raise SystemExit(1) from e
 
     index = build_issue_index(reports)
 
@@ -506,7 +534,7 @@ def main() -> None:
             issue_to_pr = load_issue_to_pr_override(args.issue_to_pr)
         except ValueError as e:
             print(f"error: {e}", file=sys.stderr)
-            raise SystemExit(1)
+            raise SystemExit(1) from e
     else:
         issue_to_pr = build_issue_to_pr_live(index)
     attach_prs(index, issue_to_pr)

@@ -13,26 +13,43 @@ import json
 from collections import Counter
 from pathlib import Path
 
-
 REVIEWED: dict[str, tuple[str, ...]] = {
     "ff011de0-fb70-4216-ae33-24136ed02401.jsonl:27": ("live-instruction",),
-    "e9944871-b320-499e-8d58-69c3306179e5.jsonl:157": ("live-instruction", "scope-stop"),
+    "e9944871-b320-499e-8d58-69c3306179e5.jsonl:157": (
+        "live-instruction",
+        "scope-stop",
+    ),
     "ce931843-8ee7-4296-b47f-73328c097830.jsonl:2607": ("live-instruction",),
-    "ce931843-8ee7-4296-b47f-73328c097830.jsonl:2896": ("live-instruction", "long-run-constraints"),
-    "ce931843-8ee7-4296-b47f-73328c097830.jsonl:3845": ("live-instruction", "scope-stop"),
+    "ce931843-8ee7-4296-b47f-73328c097830.jsonl:2896": (
+        "live-instruction",
+        "long-run-constraints",
+    ),
+    "ce931843-8ee7-4296-b47f-73328c097830.jsonl:3845": (
+        "live-instruction",
+        "scope-stop",
+    ),
     "ce931843-8ee7-4296-b47f-73328c097830.jsonl:8361": ("live-instruction",),
     "5009bdf9-fce1-48e3-81cd-363f62ca50b7.jsonl:343": ("live-instruction",),
     "86dbf8f0-6eae-4190-a3c2-232cd9b05002.jsonl:238": ("live-instruction", "workflow"),
     "f828b568-b668-4dc2-b590-290ec94a8dbc.jsonl:341": ("live-instruction",),
-    "179b4aab-8be8-4769-a8e8-b6d509348d7c.jsonl:730": ("live-instruction", "visual-target"),
+    "179b4aab-8be8-4769-a8e8-b6d509348d7c.jsonl:730": (
+        "live-instruction",
+        "visual-target",
+    ),
     "179b4aab-8be8-4769-a8e8-b6d509348d7c.jsonl:888": ("live-instruction",),
     "179b4aab-8be8-4769-a8e8-b6d509348d7c.jsonl:999": ("live-instruction",),
     "b55b4d31-d70d-4b2a-9292-0fb83ef6b28e.jsonl:505": ("live-instruction",),
-    "f2459af0-12dc-44de-9694-cbd90c84e6ae.jsonl:245": ("live-instruction", "explanation-repair"),
+    "f2459af0-12dc-44de-9694-cbd90c84e6ae.jsonl:245": (
+        "live-instruction",
+        "explanation-repair",
+    ),
     "f2459af0-12dc-44de-9694-cbd90c84e6ae.jsonl:351": ("explanation-repair",),
     "f2459af0-12dc-44de-9694-cbd90c84e6ae.jsonl:530": ("explanation-repair",),
     "f2459af0-12dc-44de-9694-cbd90c84e6ae.jsonl:2937": ("explanation-repair",),
-    "f2459af0-12dc-44de-9694-cbd90c84e6ae.jsonl:3064": ("live-instruction", "explanation-repair"),
+    "f2459af0-12dc-44de-9694-cbd90c84e6ae.jsonl:3064": (
+        "live-instruction",
+        "explanation-repair",
+    ),
     "d4beb51d-7635-4f2b-a8bf-08614db5a3e2.jsonl:942": ("explanation-repair",),
     "ce931843-8ee7-4296-b47f-73328c097830.jsonl:6245": ("explanation-repair",),
     "8c0d9fac-dfdd-44e2-9cd6-aa1ab104db36.jsonl:1417": ("scope-stop",),
@@ -44,9 +61,18 @@ REVIEWED: dict[str, tuple[str, ...]] = {
     "5c72e2b6-51f8-4651-a171-8be319b418ae.jsonl:452": ("workflow",),
     "33eab49e-7832-4af6-96a0-8a0eb46c7540.jsonl:328": ("workflow",),
     "91b07b79-ab0e-438f-ad9a-d7d283166ccc.jsonl:119": ("unverified-state",),
-    "ce931843-8ee7-4296-b47f-73328c097830.jsonl:5234": ("unverified-state", "long-run-constraints"),
-    "ce931843-8ee7-4296-b47f-73328c097830.jsonl:5326": ("unverified-state", "long-run-constraints"),
-    "ce931843-8ee7-4296-b47f-73328c097830.jsonl:5334": ("unverified-state", "long-run-constraints"),
+    "ce931843-8ee7-4296-b47f-73328c097830.jsonl:5234": (
+        "unverified-state",
+        "long-run-constraints",
+    ),
+    "ce931843-8ee7-4296-b47f-73328c097830.jsonl:5326": (
+        "unverified-state",
+        "long-run-constraints",
+    ),
+    "ce931843-8ee7-4296-b47f-73328c097830.jsonl:5334": (
+        "unverified-state",
+        "long-run-constraints",
+    ),
     "ce931843-8ee7-4296-b47f-73328c097830.jsonl:5585": ("unverified-state",),
     "ce931843-8ee7-4296-b47f-73328c097830.jsonl:5809": ("unverified-state",),
     "ce931843-8ee7-4296-b47f-73328c097830.jsonl:5942": ("long-run-constraints",),
@@ -84,7 +110,9 @@ def main() -> None:
         "method": source["method"],
         "reviewed_event_count": len(accepted),
         "reviewed_session_count": len({event["session_file"] for event in accepted}),
-        "mode_event_counts": dict(Counter(mode for event in accepted for mode in event["modes"])),
+        "mode_event_counts": dict(
+            Counter(mode for event in accepted for mode in event["modes"])
+        ),
         "events": accepted,
     }
     (here / "2026-09-12-pushback-evidence-30d-reviewed.json").write_text(

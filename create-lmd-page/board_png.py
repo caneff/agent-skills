@@ -7,6 +7,7 @@ Loads the puzzle (a short id, any link), saves its scl beside <out.png>, has sud
 `render_real.js` draw it (with SudokuPad's grid unless the link sets `setting-nogrid`), then shrinks
 the PNG in place when either side is over 800 px. A smaller board is left alone. Any failure exits non-zero with the error and leaves no PNG.
 """
+
 import sys
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -17,6 +18,7 @@ LIMIT = 800
 def fit(png):
     """Shrink `png` in place, keeping its aspect ratio, until both sides are <= LIMIT. Returns (w, h)."""
     from PIL import Image
+
     with Image.open(png) as im:
         im.load()
         if im.width <= LIMIT and im.height <= LIMIT:
@@ -36,6 +38,7 @@ def keeps_grid(link):
 
 def render(link, out):
     from sudokupad_render import codec, render_real
+
     out = Path(out)
     scl = render_real.scl_file(out)
     scl.parent.mkdir(parents=True, exist_ok=True)

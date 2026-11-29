@@ -11,6 +11,7 @@ newline stripped. `apply` replaces only when <old> occurs exactly once and exits
 a witness never runs on a mutation that did not land. An empty <old> occurs everywhere, so both
 commands exit 2 on it.
 """
+
 import os
 import sys
 
@@ -26,7 +27,9 @@ def occurrences(text: bytes, old: bytes) -> int:
 
 def main(argv: list[str]) -> int:
     mode, args = (argv[1], argv[2:]) if len(argv) > 1 else ("", [])
-    if (mode, len(args)) not in (("count", 1), ("apply", 3)) or not os.fsencode(args[-2 if mode == "apply" else 0]):
+    if (mode, len(args)) not in (("count", 1), ("apply", 3)) or not os.fsencode(
+        args[-2 if mode == "apply" else 0]
+    ):
         print(__doc__, file=sys.stderr)  # a wrong shape, or an empty <old>
         return 2
     if mode == "count":
@@ -37,7 +40,10 @@ def main(argv: list[str]) -> int:
         text = f.read()
     n = occurrences(text, old)
     if n != 1:
-        print(f"witness_replace: <old> occurs {n} times in {path}, not once", file=sys.stderr)
+        print(
+            f"witness_replace: <old> occurs {n} times in {path}, not once",
+            file=sys.stderr,
+        )
         return 1
     with open(path, "wb") as f:
         f.write(text.replace(old, new, 1))

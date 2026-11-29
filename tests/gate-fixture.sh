@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Sourced by the suites that run tests/all.sh over one fixture suite.
 # run_gate_fixture <fixtures dir under tests/fixtures> <fixture name>: builds a
 # throwaway repo holding the working tree's tests/all.sh (not HEAD's, so an

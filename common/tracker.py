@@ -6,6 +6,7 @@ drives the real seam without faking a binary. A `gh` that cannot answer (it fail
 printed nothing, or printed something that is not the shape asked for) raises `TrackerError`:
 never an empty answer, since an empty queue and an unreadable one are different facts. Issues are
 GitHub REST objects."""
+
 import datetime
 import importlib
 import json
@@ -31,8 +32,10 @@ class BlockedByEdgeError(Exception):
 
     def __init__(self, url, failed):
         self.url, self.failed = url, failed
-        super().__init__(f"{url} filed, but the blocked-by edge failed for "
-                         + "; ".join(f"{b}: {why}" for b, why in failed.items()))
+        super().__init__(
+            f"{url} filed, but the blocked-by edge failed for "
+            + "; ".join(f"{b}: {why}" for b, why in failed.items())
+        )
 
 
 NONE_BLOCKERS = "- None \u2014 can start immediately."
@@ -78,14 +81,18 @@ def with_blocked_by(body, blockers=(), repo=None):
     refs = _blocker_refs(blockers, repo)
     if _declares_blocked_by(body):
         if refs:
-            raise TrackerError("the body already declares a `Blocked by`: pass blockers or declare "
-                               "them in the body, not both")
+            raise TrackerError(
+                "the body already declares a `Blocked by`: pass blockers or declare "
+                "them in the body, not both"
+            )
         return body
     items = "\n".join(f"- {r}" for r in refs) or NONE_BLOCKERS
     filed = body.rstrip("\n") + "\n\n## Blocked by\n\n" + items + "\n"
     if not _declares_blocked_by(filed):
-        raise TrackerError("the appended `Blocked by` section is not readable (the body ends inside "
-                           "an unclosed code fence?); nothing filed")
+        raise TrackerError(
+            "the appended `Blocked by` section is not readable (the body ends inside "
+            "an unclosed code fence?); nothing filed"
+        )
     return filed
 
 
@@ -125,8 +132,12 @@ def labels(issue):
     """The set of label names on a REST or `gh issue view` issue. An issue that does not carry a
     list of named labels raises: a missing field is not an issue with no labels."""
     listed = issue.get("labels") if isinstance(issue, dict) else None
-    if not isinstance(listed, list) or not all(isinstance(x, dict) and "name" in x for x in listed):
-        raise TrackerError(f"issue #{issue.get('number') if isinstance(issue, dict) else '?'} does not say its labels")
+    if not isinstance(listed, list) or not all(
+        isinstance(x, dict) and "name" in x for x in listed
+    ):
+        raise TrackerError(
+            f"issue #{issue.get('number') if isinstance(issue, dict) else '?'} does not say its labels"
+        )
     return {x["name"] for x in listed}
 
 
@@ -144,8 +155,10 @@ def _parsed(args, out):
     try:
         return json.loads(out or "null")
     except ValueError as exc:
-        raise TrackerError(f"gh {' '.join(args)}: unreadable JSON ({type(exc).__name__}: {exc}); "
-                           f"stdout began: {out[:200]!r}") from None
+        raise TrackerError(
+            f"gh {' '.join(args)}: unreadable JSON ({type(exc).__name__}: {exc}); "
+            f"stdout began: {out[:200]!r}"
+        ) from None
 
 
 def gh_json(args):
@@ -180,7 +193,12 @@ class GhTracker:
         """Every open issue with `label` (pull requests included), from the REST endpoint: the
         GraphQL one `gh issue list` uses carries no `issue_dependencies_summary`. The label is
         percent-encoded, since a raw `#` is a fragment marker gh drops, answering a broader queue."""
-        return self._pages(self._path(f"issues?state=open&per_page=100&labels={quote(label, safe='')}"), "issues")
+        return self._pages(
+            self._path(
+                f"issues?state=open&per_page=100&labels={quote(label, safe='')}"
+            ),
+            "issues",
+        )
 
     def claimed(self):
         """Every open issue carrying the in-progress label: the one claimed-queue read."""
@@ -197,7 +215,9 @@ class GhTracker:
         """`"open"`, `"closed"`, or None when it cannot be read: a number that names nothing here is
         not a closed blocker, and neither is a failed lookup."""
         try:
-            return (self._json(["api", self._path(f"issues/{int(number)}")]) or {}).get("state")
+            return (self._json(["api", self._path(f"issues/{int(number)}")]) or {}).get(
+                "state"
+            )
         except TrackerError:
             return None
 
@@ -205,7 +225,9 @@ class GhTracker:
         """The issue `ticket` is a sub-issue of, or None on the endpoint's 404 (no link). Any other
         failure raises: a call that did not answer is not "no parent"."""
         try:
-            answer = self._json(["api", self._path(f"issues/{int(ticket['number'])}/parent")])
+            answer = self._json(
+                ["api", self._path(f"issues/{int(ticket['number'])}/parent")]
+            )
         except TrackerError as exc:
             # gh's own status marker, not a bare "404": a failed call's message can carry a URL.
             if "(HTTP 404)" in str(exc):
@@ -219,35 +241,72 @@ class GhTracker:
         """The numbers of `ticket`'s open native blockers, every page. A blocker outside this repo
         or a malformed entry raises: its number could collide with a local one."""
         out = []
-        for b in self._pages(self._path(f"issues/{int(ticket['number'])}/dependencies/blocked_by?per_page=100"), "issues"):
+        for b in self._pages(
+            self._path(
+                f"issues/{int(ticket['number'])}/dependencies/blocked_by?per_page=100"
+            ),
+            "issues",
+        ):
             if not isinstance(b, dict) or not isinstance(b.get("number"), int):
                 raise TrackerError("a native blocker came back malformed")
             if not str(b.get("repository_url") or "").endswith(f"/repos/{self.repo}"):
-                raise TrackerError(f"native blocker #{b['number']} is outside {self.repo}")
+                raise TrackerError(
+                    f"native blocker #{b['number']} is outside {self.repo}"
+                )
             if b.get("state") == "open":
                 out.append(b["number"])
         return out
 
     def merged_bodies(self, base):
         """The bodies of the PRs merged into `base`."""
-        prs = self._json(["pr", "list", "--repo", self.repo, "--base", base, "--state", "merged",
-                         "--json", "body", "--limit", "200"])
+        prs = self._json(
+            [
+                "pr",
+                "list",
+                "--repo",
+                self.repo,
+                "--base",
+                base,
+                "--state",
+                "merged",
+                "--json",
+                "body",
+                "--limit",
+                "200",
+            ]
+        )
         if not isinstance(prs, list):
             raise TrackerError("the merged-PR list was not a list")
         return [pr.get("body") or "" for pr in prs if isinstance(pr, dict)]
 
     def open_prs(self, head):
         """`[{number, url, baseRefName}]` for the open PRs from branch `head`."""
-        prs = self._json(["pr", "list", "--repo", self.repo, "--head", head, "--state", "open",
-                         "--json", "number,url,baseRefName"])
+        prs = self._json(
+            [
+                "pr",
+                "list",
+                "--repo",
+                self.repo,
+                "--head",
+                head,
+                "--state",
+                "open",
+                "--json",
+                "number,url,baseRefName",
+            ]
+        )
         if not isinstance(prs, list):
             raise TrackerError("the open-PR list was not a list")
         return prs
 
     def _view(self, kind, number, fields):
-        answer = self._json([kind, "view", str(number), "--repo", self.repo, "--json", fields])
+        answer = self._json(
+            [kind, "view", str(number), "--repo", self.repo, "--json", fields]
+        )
         if not isinstance(answer, dict):
-            raise TrackerError(f"gh {kind} view {number}: answered with something other than an object")
+            raise TrackerError(
+                f"gh {kind} view {number}: answered with something other than an object"
+            )
         return answer
 
     def issue_view(self, number, fields):
@@ -262,22 +321,41 @@ class GhTracker:
     def pr_comments(self, pr):
         """The bodies of PR `pr`'s comments, oldest first; a comment with no body reads as ''."""
         comments = self._view("pr", pr, "comments").get("comments")
-        if not isinstance(comments, list) or not all(isinstance(c, dict) for c in comments):
+        if not isinstance(comments, list) or not all(
+            isinstance(c, dict) for c in comments
+        ):
             raise TrackerError(f"PR #{pr}: gh answered with no list of comments")
         return [c.get("body") or "" for c in comments]
 
     def runs(self, workflow, branch, event="schedule", limit=1):
         """The newest `limit` runs of `workflow` on `branch` for `event`, as gh's run objects."""
-        runs = self._json(["run", "list", "--repo", self.repo, "--workflow", workflow, "--event", event,
-                          "--branch", branch, "--limit", str(limit),
-                          "--json", "databaseId,status,conclusion,headSha,createdAt,url"])
+        runs = self._json(
+            [
+                "run",
+                "list",
+                "--repo",
+                self.repo,
+                "--workflow",
+                workflow,
+                "--event",
+                event,
+                "--branch",
+                branch,
+                "--limit",
+                str(limit),
+                "--json",
+                "databaseId,status,conclusion,headSha,createdAt,url",
+            ]
+        )
         if not isinstance(runs, list):
             raise TrackerError("the run list was not a list")
         return runs
 
     def run_failed_log(self, run_id):
         """The failed steps' log of run `run_id`. An empty log raises: nothing to read is not a log."""
-        text = self._run(["run", "view", str(run_id), "--repo", self.repo, "--log-failed"])
+        text = self._run(
+            ["run", "view", str(run_id), "--repo", self.repo, "--log-failed"]
+        )
         if not text.strip():
             raise TrackerError(f"run {run_id}: gh printed no log")
         return text.strip()
@@ -288,14 +366,36 @@ class GhTracker:
         edge that fails raises `BlockedByEdgeError` and the issue stays."""
         refs = _blocker_refs(blockers, self.repo)
         body = with_blocked_by(body, refs, self.repo)
-        args = ["issue", "create", "--repo", self.repo, "--title", title, "--body", body]
+        args = [
+            "issue",
+            "create",
+            "--repo",
+            self.repo,
+            "--title",
+            title,
+            "--body",
+            body,
+        ]
         for label in labels:
             args += ["--label", label]
         url = self._run(args).strip()
         if not url:
             raise TrackerError("gh issue create printed no URL")
-        _add_edges(url, refs, lambda number, ref: self._run(
-            ["issue", "edit", str(number), "--repo", self.repo, "--add-blocked-by", _edge_target(ref)]))
+        _add_edges(
+            url,
+            refs,
+            lambda number, ref: self._run(
+                [
+                    "issue",
+                    "edit",
+                    str(number),
+                    "--repo",
+                    self.repo,
+                    "--add-blocked-by",
+                    _edge_target(ref),
+                ]
+            ),
+        )
         return url
 
     def create_issue_from_file(self, title, body_file, labels, blockers=()):
@@ -304,7 +404,17 @@ class GhTracker:
 
     def comment_from_file(self, number, body_file):
         """`comment` with the body read by gh from `body_file`."""
-        self._run(["issue", "comment", str(number), "--repo", self.repo, "--body-file", body_file])
+        self._run(
+            [
+                "issue",
+                "comment",
+                str(number),
+                "--repo",
+                self.repo,
+                "--body-file",
+                body_file,
+            ]
+        )
 
     def relabel(self, number, add, remove, unassign=None):
         """Add the labels `add`, remove the labels `remove` and, when `unassign` names a login
@@ -329,36 +439,77 @@ class GhTracker:
         """`(owner login, name)` of the GitHub repo the checkout `checkout` is a clone of. A reply
         that does not name both raises."""
         try:
-            reply = _parsed(["repo", "view"], self._run(["repo", "view", "--json", "owner,name"], cwd=checkout))
+            reply = _parsed(
+                ["repo", "view"],
+                self._run(["repo", "view", "--json", "owner,name"], cwd=checkout),
+            )
             owner, name = reply["owner"]["login"], reply["name"]
         except (KeyError, TypeError):
-            raise TrackerError("gh repo view: the reply does not name an owner and a repo") from None
+            raise TrackerError(
+                "gh repo view: the reply does not name an owner and a repo"
+            ) from None
         if not isinstance(owner, str) or not isinstance(name, str):
-            raise TrackerError("gh repo view: the reply does not name an owner and a repo")
+            raise TrackerError(
+                "gh repo view: the reply does not name an owner and a repo"
+            )
         return owner, name
 
     def label_names(self):
         """The set of the repo's label names (up to 1000)."""
-        rows = self._json(["label", "list", "--repo", self.repo, "--limit", "1000", "--json", "name"])
-        if not isinstance(rows, list) or not all(isinstance(r, dict) and "name" in r for r in rows):
-            raise TrackerError("gh label list answered with something other than named labels")
+        rows = self._json(
+            ["label", "list", "--repo", self.repo, "--limit", "1000", "--json", "name"]
+        )
+        if not isinstance(rows, list) or not all(
+            isinstance(r, dict) and "name" in r for r in rows
+        ):
+            raise TrackerError(
+                "gh label list answered with something other than named labels"
+            )
         return {r["name"] for r in rows}
 
     def open_issues(self, fields, limit):
         """The open issues as `gh issue list --json <fields>` prints them, at most `limit`."""
-        rows = self._json(["issue", "list", "--repo", self.repo, "--state", "open", "--limit", str(limit),
-                           "--json", fields])
+        rows = self._json(
+            [
+                "issue",
+                "list",
+                "--repo",
+                self.repo,
+                "--state",
+                "open",
+                "--limit",
+                str(limit),
+                "--json",
+                fields,
+            ]
+        )
         if not isinstance(rows, list):
-            raise TrackerError("gh issue list answered with something other than a list")
+            raise TrackerError(
+                "gh issue list answered with something other than a list"
+            )
         return rows
 
     def search_prs(self, since, limit):
         """The `repository` of up to `limit` PRs the viewer authored since `since` (`YYYY-MM-DD`),
         across every repo; the caller owns the cut-off check, since `limit` is gh's own cap."""
-        rows = self._json(["search", "prs", "--author", "@me", "--created", f">={since}",
-                          "--json", "repository", "--limit", str(limit)])
+        rows = self._json(
+            [
+                "search",
+                "prs",
+                "--author",
+                "@me",
+                "--created",
+                f">={since}",
+                "--json",
+                "repository",
+                "--limit",
+                str(limit),
+            ]
+        )
         if not isinstance(rows, list):
-            raise TrackerError("gh search prs answered with something other than a list")
+            raise TrackerError(
+                "gh search prs answered with something other than a list"
+            )
         return rows
 
     def workflow_texts(self):
@@ -371,15 +522,33 @@ class GhTracker:
             # gh's own status ends the message; the command before it names the repo, whose name may hold "404".
             if not re.search(r"\(HTTP 404\)\s*$", str(exc)):
                 raise
-            self._json(["api", f"repos/{quote(self.repo, safe='/')}"])  # a 404 for the whole repo raises here
+            self._json(
+                ["api", f"repos/{quote(self.repo, safe='/')}"]
+            )  # a 404 for the whole repo raises here
             return []
-        if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
+        if not isinstance(entries, list) or not all(
+            isinstance(e, dict) for e in entries
+        ):
             raise TrackerError("the workflow directory listing was not a list of files")
-        files = [e for e in entries if e.get("type") == "file" and str(e.get("name", "")).endswith((".yml", ".yaml"))]
+        files = [
+            e
+            for e in entries
+            if e.get("type") == "file"
+            and str(e.get("name", "")).endswith((".yml", ".yaml"))
+        ]
         if not all(isinstance(e.get("path"), str) for e in files):
             raise TrackerError("a workflow directory entry named no path")
-        return [self._run(["api", "-H", "Accept: application/vnd.github.raw", self._path(f"contents/{quote(e['path'])}")])
-                for e in files]
+        return [
+            self._run(
+                [
+                    "api",
+                    "-H",
+                    "Accept: application/vnd.github.raw",
+                    self._path(f"contents/{quote(e['path'])}"),
+                ]
+            )
+            for e in files
+        ]
 
     def viewer_login(self):
         """The login `gh` is authenticated as."""
@@ -390,25 +559,58 @@ class GhTracker:
 
     def comment(self, number, body):
         """Comment on issue or PR `number`."""
-        self._run(["issue", "comment", str(number), "--repo", self.repo, "--body", body])
+        self._run(
+            ["issue", "comment", str(number), "--repo", self.repo, "--body", body]
+        )
 
     def upsert_comment(self, number, prefix, body):
         """One note kept current: edit the viewer's own latest comment on issue or PR `number`
         that starts with `prefix` to read `body`, else post `body` as a new comment."""
         login = self.viewer_login()
         comments = self._pages(self._path(f"issues/{int(number)}/comments"), "comments")
-        if not all(isinstance(c, dict) and isinstance(c.get("id"), int) and isinstance(c.get("body"), str)
-                   and isinstance(c.get("user"), (dict, type(None))) for c in comments):
-            raise TrackerError(f"#{number}: a comment came back without an id, a body or a user")
-        mine = [c for c in comments if (c["user"] or {}).get("login") == login and c["body"].startswith(prefix)]
+        if not all(
+            isinstance(c, dict)
+            and isinstance(c.get("id"), int)
+            and isinstance(c.get("body"), str)
+            and isinstance(c.get("user"), (dict, type(None)))
+            for c in comments
+        ):
+            raise TrackerError(
+                f"#{number}: a comment came back without an id, a body or a user"
+            )
+        mine = [
+            c
+            for c in comments
+            if (c["user"] or {}).get("login") == login and c["body"].startswith(prefix)
+        ]
         if not mine:
             self.comment(number, body)
             return
-        self._run(["api", "-X", "PATCH", self._path(f"issues/comments/{mine[-1]['id']}"), "-f", f"body={body}"])
+        self._run(
+            [
+                "api",
+                "-X",
+                "PATCH",
+                self._path(f"issues/comments/{mine[-1]['id']}"),
+                "-f",
+                f"body={body}",
+            ]
+        )
 
     def merge(self, pr, head):
         """Squash-merge `pr`, only if its head is still `head`."""
-        self._run(["pr", "merge", str(pr), "--repo", self.repo, "--squash", "--match-head-commit", head])
+        self._run(
+            [
+                "pr",
+                "merge",
+                str(pr),
+                "--repo",
+                self.repo,
+                "--squash",
+                "--match-head-commit",
+                head,
+            ]
+        )
 
 
 class MemoryTracker:
@@ -423,8 +625,22 @@ class MemoryTracker:
     `events` (its timeline). `identity` is the `(owner, name)` every checkout answers, `workflows` the text of
     each workflow file, and `labels_defined` the repo's label names."""
 
-    def __init__(self, issues=(), prs=(), viewer="me", merged=None, broken=None, repo="owner/repo",
-                 pr_views=None, pr_comments=None, runs=(), logs=None, identity=None, labels_defined=(), workflows=()):
+    def __init__(
+        self,
+        issues=(),
+        prs=(),
+        viewer="me",
+        merged=None,
+        broken=None,
+        repo="owner/repo",
+        pr_views=None,
+        pr_comments=None,
+        runs=(),
+        logs=None,
+        identity=None,
+        labels_defined=(),
+        workflows=(),
+    ):
         self.repo = repo
         self._issues = {i["number"]: i for i in issues}
         self._prs = list(prs)
@@ -449,7 +665,11 @@ class MemoryTracker:
 
     def issues(self, label):
         self._check("issues")
-        return [i for i in self._issues.values() if i["state"] == "open" and label in labels(i)]
+        return [
+            i
+            for i in self._issues.values()
+            if i["state"] == "open" and label in labels(i)
+        ]
 
     def claimed(self):
         self._check("claimed")
@@ -479,8 +699,11 @@ class MemoryTracker:
 
     def open_prs(self, head):
         self._check("open_prs")
-        return [{"number": p["number"], "url": p["url"], "baseRefName": p.get("base")}
-                for p in self._prs if p.get("head") == head]
+        return [
+            {"number": p["number"], "url": p["url"], "baseRefName": p.get("base")}
+            for p in self._prs
+            if p.get("head") == head
+        ]
 
     def issue_view(self, number, fields):
         self._check("issue_view", number)
@@ -514,10 +737,22 @@ class MemoryTracker:
         self._check("create_issue")
         refs = _blocker_refs(blockers, self.repo)
         number = max(self._issues, default=0) + 1
-        self._issues[number] = {"number": number, "title": title, "body": with_blocked_by(body, refs, self.repo),
-                                "state": "open", "labels": [{"name": x} for x in labels]}
+        self._issues[number] = {
+            "number": number,
+            "title": title,
+            "body": with_blocked_by(body, refs, self.repo),
+            "state": "open",
+            "labels": [{"name": x} for x in labels],
+        }
         url = f"https://github.com/{self.repo}/issues/{number}"
-        _add_edges(url, refs, lambda n, ref: (self._check("add_blocked_by", ref), self.edges.append((n, ref))))
+        _add_edges(
+            url,
+            refs,
+            lambda n, ref: (
+                self._check("add_blocked_by", ref),
+                self.edges.append((n, ref)),
+            ),
+        )
         return url
 
     def viewer_login(self):
@@ -530,18 +765,34 @@ class MemoryTracker:
         if number in self._issues:
             posted = self._issues[number].setdefault("comments", [])
             # One second apart, so a reader that sorts by time keeps the posting order.
-            stamp = (datetime.datetime(2000, 1, 1) + datetime.timedelta(seconds=len(posted))).isoformat()
-            posted.append({"author": {"login": self._viewer}, "body": body, "createdAt": stamp + "Z",
-                           "isMinimized": False})
+            stamp = (
+                datetime.datetime(2000, 1, 1) + datetime.timedelta(seconds=len(posted))
+            ).isoformat()
+            posted.append(
+                {
+                    "author": {"login": self._viewer},
+                    "body": body,
+                    "createdAt": stamp + "Z",
+                    "isMinimized": False,
+                }
+            )
 
     def upsert_comment(self, number, prefix, body):
         self._check("upsert_comment", number)
-        at = [k for k, (n, b) in enumerate(self.comments) if n == number and b.startswith(prefix)]
+        at = [
+            k
+            for k, (n, b) in enumerate(self.comments)
+            if n == number and b.startswith(prefix)
+        ]
         if not at:
             self.comment(number, body)
             return
         self.comments[at[-1]] = (number, body)
-        posted = [c for c in self._issues.get(number, {}).get("comments", []) if c["body"].startswith(prefix)]
+        posted = [
+            c
+            for c in self._issues.get(number, {}).get("comments", [])
+            if c["body"].startswith(prefix)
+        ]
         if posted:
             posted[-1]["body"] = body
 
@@ -557,16 +808,24 @@ class MemoryTracker:
             raise TrackerError(f"issue #{number}: Not Found (HTTP 404)")
         i = self._issues[number]
         kept = [x for x in i["labels"] if x["name"] not in set(remove)]
-        i["labels"] = kept + [{"name": a} for a in add if a not in {x["name"] for x in kept}]
+        i["labels"] = kept + [
+            {"name": a} for a in add if a not in {x["name"] for x in kept}
+        ]
         if unassign:
             login = self._viewer if unassign == "@me" else unassign
-            i["assignees"] = [a for a in i.get("assignees", []) if a.get("login") != login]
+            i["assignees"] = [
+                a for a in i.get("assignees", []) if a.get("login") != login
+            ]
 
     def closed_events(self, number):
         self._check("closed_events", number)
         if number not in self._issues:
             raise TrackerError(f"issue #{number}: Not Found (HTTP 404)")
-        return [e for e in self._issues[number].get("events", []) if e.get("event") == "closed"]
+        return [
+            e
+            for e in self._issues[number].get("events", [])
+            if e.get("event") == "closed"
+        ]
 
     def repo_identity(self, checkout):
         self._check("repo_identity")
@@ -585,7 +844,11 @@ class MemoryTracker:
     def open_issues(self, fields, limit):
         self._check("open_issues")
         names = fields.split(",")
-        return [{f: i.get(f) for f in names} for i in self._issues.values() if i["state"] == "open"][:limit]
+        return [
+            {f: i.get(f) for f in names}
+            for i in self._issues.values()
+            if i["state"] == "open"
+        ][:limit]
 
     def merge(self, pr, head):
         self._check("merge")

@@ -3,6 +3,7 @@
 The excluded-dirs drift check had never run before this file: `auditlib.py`
 carried no `audit.py` name, so `tests/all.sh` never found its `--selfcheck`.
 """
+
 import json
 import os
 import subprocess
@@ -11,7 +12,7 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
-import auditlib  # noqa: E402
+import auditlib
 
 
 def test_finding_failure_defaults_empty():
@@ -35,7 +36,8 @@ def test_excluded_dirs_json_mirror_is_not_stale():
     with open(mirror, encoding="utf-8") as f:
         assert set(json.load(f)) == auditlib.EXCLUDED_DIRS, (
             "excluded-dirs.json is stale: re-run "
-            "`python3 auditlib.py --write-json-mirror excluded-dirs.json`")
+            "`python3 auditlib.py --write-json-mirror excluded-dirs.json`"
+        )
 
 
 def test_run_cli_has_no_selfcheck_flag(tmp_path, capsys):
@@ -67,6 +69,18 @@ def test_not_applicable_names_the_language_found(tmp_path):
     assert auditlib.not_applicable(str(tmp_path)) == "JavaScript"
 
 
+def test_not_applicable_judges_against_the_languages_given(tmp_path):
+    """An audit's language list decides: a JS repo is applicable to a JS-covering
+    audit, and a Python-only repo is not applicable to a JS-only one."""
+    _git_repo(tmp_path, "a.js")
+    assert auditlib.not_applicable(str(tmp_path), ["Python", "JavaScript"]) is None
+    assert auditlib.not_applicable(str(tmp_path), ["Python"]) == "JavaScript"
+    py = tmp_path / "py"
+    py.mkdir()
+    _git_repo(py, "a.py")
+    assert auditlib.not_applicable(str(py), ["JavaScript"]) == "Python"
+
+
 def test_not_applicable_is_none_with_python_source(tmp_path):
     _git_repo(tmp_path, "a.js", "b.py")
     assert auditlib.not_applicable(str(tmp_path)) is None
@@ -78,7 +92,9 @@ def test_not_applicable_ignores_vendored_python_and_unknown_languages(tmp_path):
     empty = tmp_path / "empty"
     empty.mkdir()
     _git_repo(empty, "notes.txt")
-    assert auditlib.not_applicable(str(empty)) is None, "no recognised language: nothing to call not applicable"
+    assert auditlib.not_applicable(str(empty)) is None, (
+        "no recognised language: nothing to call not applicable"
+    )
 
 
 def test_not_applicable_reads_tracked_files_only(tmp_path):
@@ -101,16 +117,38 @@ def test_not_applicable_walks_a_folder_outside_git(tmp_path):
     assert auditlib.not_applicable(str(tmp_path)) == "JavaScript"
 
 
-def _applicable_cli(path):
-    return subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "auditlib.py"), "--applicable", str(path)],
-                          capture_output=True, text=True)
+def _applicable_cli(path, *extra):
+    return subprocess.run(
+        [
+            sys.executable,
+            os.path.join(os.path.dirname(__file__), "auditlib.py"),
+            "--applicable",
+            str(path),
+            *extra,
+        ],
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_applicable_cli_takes_the_audits_language_list(tmp_path):
+    """dead-code reads Python and JavaScript: a JS-only repo is applicable to it."""
+    _git_repo(tmp_path, "index.js")
+    r = _applicable_cli(tmp_path, "--languages", "Python,JavaScript")
+    assert (r.returncode, r.stdout.strip()) == (0, "applicable"), r.stdout + r.stderr
+    r = _applicable_cli(tmp_path, "--languages", "Python")
+    assert (r.returncode, r.stdout.strip()) == (3, "not applicable: JavaScript"), (
+        r.stdout + r.stderr
+    )
 
 
 def test_applicable_cli_exits_3_naming_the_language(tmp_path):
-    """The one step-0 command of the Python-only audits."""
+    """The one step-0 command of the audits that list their languages."""
     _git_repo(tmp_path, "index.js")
     r = _applicable_cli(tmp_path)
-    assert (r.returncode, r.stdout.strip()) == (3, "not applicable: JavaScript"), r.stdout + r.stderr
+    assert (r.returncode, r.stdout.strip()) == (3, "not applicable: JavaScript"), (
+        r.stdout + r.stderr
+    )
 
 
 def test_applicable_cli_exits_0_with_python_source(tmp_path):
@@ -120,7 +158,45 @@ def test_applicable_cli_exits_0_with_python_source(tmp_path):
 
 
 def test_run_cli_takes_applicable_as_a_file_argument(tmp_path):
-    """Only the Python-only audits answer "not applicable", through
+    """Only the audits that list their languages answer "not applicable", through
     auditlib.py's own main; run_cli serves every parser, JS-capable ones too."""
     with pytest.raises(FileNotFoundError):
-        auditlib.run_cli(["audit.py", "--applicable", str(tmp_path / "nowhere")], lambda text: [], nargs=2)
+        auditlib.run_cli(
+            ["audit.py", "--applicable", str(tmp_path / "nowhere")],
+            lambda text: [],
+            nargs=2,
+        )
+
+
+class _Failed(RuntimeError):
+    pass
+
+
+def test_the_lockfile_tool_missing_names_npm_ci(tmp_path, monkeypatch):
+    monkeypatch.setattr(auditlib, "SKILLS_ROOT", str(tmp_path))
+    monkeypatch.delenv("SOME_BIN", raising=False)
+    path = auditlib.node_tool("knip", "SOME_BIN")
+    assert path == str(tmp_path / "node_modules" / ".bin" / "knip")
+    with pytest.raises(_Failed, match=r"knip is not installed .*run `npm ci`"):
+        auditlib.run_node_tool(path, [], str(tmp_path), _Failed)
+
+
+def test_an_override_that_cannot_start_names_the_os_error_and_not_npm_ci(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("SOME_BIN", str(tmp_path / "elsewhere"))
+    with pytest.raises(_Failed, match=r"could not start: .*No such file") as exc:
+        auditlib.run_node_tool(
+            auditlib.node_tool("knip", "SOME_BIN"), [], str(tmp_path), _Failed
+        )
+    assert "npm ci" not in str(exc.value)
+
+
+def test_an_extensionless_shell_script_counts_as_shell(tmp_path):
+    """A repo of shebang scripts and JavaScript is applicable to an audit
+    that lists Shell, and a JS-only repo is not."""
+    _git_repo(tmp_path, "app.js")
+    assert auditlib.not_applicable(str(tmp_path), ["Python", "Shell"]) == "JavaScript"
+    (tmp_path / "deploy").write_text("#!/usr/bin/env bash\nset -e\n")
+    subprocess.run(["git", "-C", str(tmp_path), "add", "deploy"], check=True)
+    assert auditlib.not_applicable(str(tmp_path), ["Python", "Shell"]) is None

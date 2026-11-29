@@ -1,6 +1,7 @@
 """Tests for `implement-spec/counts.py`, the closing report's fixed and moved counts.
 Two seams: `counts` over a fixture run file and sidecar directory, and the CLI.
 """
+
 import json
 import os
 import subprocess
@@ -9,9 +10,9 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import runfile  # noqa: E402
-from run_fixtures import SHA_A, SHA_B, commit_in, drop_repo_field, linked_worktree  # noqa: E402
-import counts as counts_mod  # noqa: E402
+import counts as counts_mod
+import runfile
+from run_fixtures import SHA_A, SHA_B, commit_in, drop_repo_field, linked_worktree
 
 # A real git checkout to record as a run's target when the case is not about it.
 REPO = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -50,6 +51,7 @@ def git_repo():
         os.makedirs(path)
         subprocess.run(["git", "init", "-q", path], check=True)
         return path
+
     return make
 
 
@@ -59,6 +61,7 @@ def landed_run(root):
         runfile.start(run_id, slots=1, root=root, repo=repo)
         runfile.clump(run_id, [901], "/w/a", "agent-a", root=root)
         runfile.land(run_id, 901, SHA_A if repo == REPO else commit_in(repo), root=root)
+
     return make
 
 
@@ -66,8 +69,13 @@ def cli(root, *args, cwd=None, home=None, extra_env=None):
     env = dict(os.environ, SPEC_RUN_CACHE_DIR=root, **(extra_env or {}))
     if home:
         env["HOME"] = home
-    return subprocess.run([sys.executable, COUNTS, *args], env=env, cwd=cwd,
-                          capture_output=True, text=True)
+    return subprocess.run(
+        [sys.executable, COUNTS, *args],
+        env=env,
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+    )
 
 
 def write_sidecar(reviews_dir, lowest, lines):
@@ -84,14 +92,22 @@ def test_counts_sums_fixed_and_moved_across_landed_clumps(root, reviews):
     runfile.clump("run-c", [905], "/w/b", "agent-b", root=root)
     runfile.land("run-c", 901, SHA_A, root=root)
     runfile.land("run-c", 905, SHA_B, root=root)
-    write_sidecar(reviews, 901, [
-        {"id": "S1", "outcome": "fixed", "sha": "aaa"},
-        {"id": "S2", "outcome": "fixed", "sha": "bbb"},
-        {"id": "S4", "outcome": "disputed", "reason": "why"},
-    ])
-    write_sidecar(reviews, 905, [
-        {"id": "P1", "outcome": "moved", "ticket": 1234},
-    ])
+    write_sidecar(
+        reviews,
+        901,
+        [
+            {"id": "S1", "outcome": "fixed", "sha": "aaa"},
+            {"id": "S2", "outcome": "fixed", "sha": "bbb"},
+            {"id": "S4", "outcome": "disputed", "reason": "why"},
+        ],
+    )
+    write_sidecar(
+        reviews,
+        905,
+        [
+            {"id": "P1", "outcome": "moved", "ticket": 1234},
+        ],
+    )
     run = runfile.load("run-c", root=root)
     got = counts_mod.counts(run, reviews)
     assert got == {"fixed": 2, "moved": 1, "carried": 0, "closed": []}, got
@@ -110,23 +126,38 @@ def test_counts_ignores_an_unlanded_clumps_sidecar(root, reviews):
     assert got == {"fixed": 1, "moved": 0, "carried": 0, "closed": []}, got
 
 
-def test_a_pre_1401_sidecar_still_counts_filed_as_moved_and_names_the_leftovers_nothing_sweeps(root, reviews):
+def test_a_pre_1401_sidecar_still_counts_filed_as_moved_and_names_the_leftovers_nothing_sweeps(
+    root, reviews
+):
     runfile.start("run-l", slots=1, root=root, repo=REPO)
     runfile.clump("run-l", [901], "/w/a", "agent-a", root=root)
     runfile.land("run-l", 901, SHA_A, root=root)
-    write_sidecar(reviews, 901, [
-        {"id": "S1", "outcome": "fixed", "sha": "a"},
-        {"id": "S2", "outcome": "filed", "ticket": 5},
-        {"id": "S3", "outcome": "leftover", "file": "f", "title": "t", "severity": "hard", "text": "x"},
-        {"id": "S4", "outcome": "handed-back", "command": "gh issue create"},
-    ])
+    write_sidecar(
+        reviews,
+        901,
+        [
+            {"id": "S1", "outcome": "fixed", "sha": "a"},
+            {"id": "S2", "outcome": "filed", "ticket": 5},
+            {
+                "id": "S3",
+                "outcome": "leftover",
+                "file": "f",
+                "title": "t",
+                "severity": "hard",
+                "text": "x",
+            },
+            {"id": "S4", "outcome": "handed-back", "command": "gh issue create"},
+        ],
+    )
     got = cli(root, "run-l", "--reviews-dir", reviews)
     assert got.returncode == 0, got.stderr
     assert "fixed: 1  moved: 1" in got.stdout, got.stdout
     assert "swept by nothing: 2" in got.stdout, got.stdout
 
 
-def test_counts_refuses_a_landed_clump_with_no_sidecar_rather_than_read_zero(root, reviews):
+def test_counts_refuses_a_landed_clump_with_no_sidecar_rather_than_read_zero(
+    root, reviews
+):
     runfile.start("run-e", slots=1, root=root, repo=REPO)
     runfile.clump("run-e", [901], "/w/a", "agent-a", root=root)
     runfile.land("run-e", 901, SHA_A, root=root)
@@ -150,8 +181,10 @@ def test_counts_names_a_closed_clump_as_skipped_rather_than_refusing_it(root, re
     got = cli(root, "run-g", "--reviews-dir", reviews)
     assert got.returncode == 0, got.stderr
     assert "fixed: 1" in got.stdout, got.stdout
-    assert ("skipped, closed without a landing: #1236 (duplicate of #1202), "
-            "#1262 (nested spec run)") in got.stdout, got.stdout
+    assert (
+        "skipped, closed without a landing: #1236 (duplicate of #1202), "
+        "#1262 (nested spec run)"
+    ) in got.stdout, got.stdout
 
 
 def test_spec_counts_read_the_specs_one_sidecar_and_need_none_per_slice(root, reviews):
@@ -162,11 +195,15 @@ def test_spec_counts_read_the_specs_one_sidecar_and_need_none_per_slice(root, re
     runfile.clump("run-s", [902], "/w/b", "agent-b", root=root)
     runfile.land("run-s", 901, SHA_A, root=root)
     runfile.land("run-s", 902, SHA_B, root=root)
-    write_sidecar(reviews, 500, [
-        {"id": "S1", "outcome": "fixed", "sha": "a"},
-        {"id": "C1", "outcome": "moved", "ticket": 5},
-        {"id": "P1", "outcome": "disputed", "reason": "x"},
-    ])
+    write_sidecar(
+        reviews,
+        500,
+        [
+            {"id": "S1", "outcome": "fixed", "sha": "a"},
+            {"id": "C1", "outcome": "moved", "ticket": 5},
+            {"id": "P1", "outcome": "disputed", "reason": "x"},
+        ],
+    )
     got = cli(root, "run-s", "--reviews-dir", reviews, "--spec", "500")
     assert got.returncode == 0, got.stderr
     assert "fixed: 1  moved: 1" in got.stdout, got.stdout
@@ -194,10 +231,13 @@ def test_spec_counts_do_not_double_count_a_slices_stray_sidecar(root, reviews):
     assert "fixed: 0  moved: 0" in got.stdout, got.stdout
 
 
-@pytest.mark.parametrize("bad", ['{"id": "S1", "outcome": "fi', '[1, 2]',
-                                 '{"id": "S1", "outcome": "mystery"}'])
+@pytest.mark.parametrize(
+    "bad",
+    ['{"id": "S1", "outcome": "fi', "[1, 2]", '{"id": "S1", "outcome": "mystery"}'],
+)
 def test_counts_refuses_a_malformed_sidecar_line_rather_than_count_low(
-        root, reviews, landed_run, bad):
+    root, reviews, landed_run, bad
+):
     # `runfile.read_dispositions` refuses these lines; a reader that skipped them
     # would report a low count with a clean exit (a clean exit on a wrong
     # answer).
@@ -213,7 +253,8 @@ def test_counts_refuses_a_malformed_sidecar_line_rather_than_count_low(
 
 @pytest.mark.parametrize("which", ["primary", "linked"])
 def test_cli_counts_accepts_the_primary_checkout_of_a_run_started_in_a_worktree_1254(
-        root, home, git_repo, which):
+    root, home, git_repo, which
+):
     # `start --repo <linked worktree>` and `counts --repo <primary>` name
     # one target and read one sidecar directory.
     target = git_repo(home, "target-repo")
@@ -223,15 +264,17 @@ def test_cli_counts_accepts_the_primary_checkout_of_a_run_started_in_a_worktree_
     runfile.land("run-x", 901, commit_in(linked), root=root)
     d = os.path.join(home, ".cache", "agent-reviews", "target-repo")
     os.makedirs(d)
-    write_sidecar(d, 901, [{"id": "S1", "outcome": "moved", "sha": "a",
-                            "ticket": 5}])
-    got = cli(root, "run-x", "--repo", {"primary": target, "linked": linked}[which],
-              home=home)
+    write_sidecar(d, 901, [{"id": "S1", "outcome": "moved", "sha": "a", "ticket": 5}])
+    got = cli(
+        root, "run-x", "--repo", {"primary": target, "linked": linked}[which], home=home
+    )
     assert got.returncode == 0, (which, got)
     assert "moved: 1" in got.stdout, got.stdout
 
 
-def test_cli_counts_keys_the_cache_on_the_common_git_dir_not_the_checkout_name_1254(root, home):
+def test_cli_counts_keys_the_cache_on_the_common_git_dir_not_the_checkout_name_1254(
+    root, home
+):
     # multi-axis-code-review keys its directory on the dirname of
     # `--git-common-dir`; a `--separate-git-dir` checkout is the layout where
     # that and the checkout's own name differ.
@@ -239,21 +282,23 @@ def test_cli_counts_keys_the_cache_on_the_common_git_dir_not_the_checkout_name_1
     gitdir = os.path.join(home, "gitdirs", "sep.git")
     os.makedirs(os.path.dirname(gitdir))
     os.makedirs(work)
-    subprocess.run(["git", "init", "-q", "--separate-git-dir", gitdir, work],
-                   check=True)
+    subprocess.run(
+        ["git", "init", "-q", "--separate-git-dir", gitdir, work], check=True
+    )
     runfile.start("run-x", slots=1, root=root, repo=work)
     runfile.clump("run-x", [901], "/w/a", "agent-a", root=root)
     runfile.land("run-x", 901, commit_in(work), root=root)
     d = os.path.join(home, ".cache", "agent-reviews", "gitdirs")
     os.makedirs(d)
-    write_sidecar(d, 901, [{"id": "S1", "outcome": "moved", "sha": "a",
-                            "ticket": 5}])
+    write_sidecar(d, 901, [{"id": "S1", "outcome": "moved", "sha": "a", "ticket": 5}])
     got = cli(root, "run-x", "--repo", work, home=home)
     assert got.returncode == 0, got
     assert "moved: 1" in got.stdout, got.stdout
 
 
-def test_cli_counts_reads_the_target_repos_sidecars_from_another_cwd(root, home, git_repo):
+def test_cli_counts_reads_the_target_repos_sidecars_from_another_cwd(
+    root, home, git_repo
+):
     # The controller runs from one primary checkout and addresses another
     # with `--repo`: the sidecar directory is the target's, not the cwd's
     # — and a same-named sidecar under the cwd repo must not be read.
@@ -265,8 +310,9 @@ def test_cli_counts_reads_the_target_repos_sidecars_from_another_cwd(root, home,
     for name, outcome in (("target-repo", "moved"), ("other-repo", "fixed")):
         d = os.path.join(home, ".cache", "agent-reviews", name)
         os.makedirs(d)
-        write_sidecar(d, 901, [{"id": "S1", "outcome": outcome, "sha": "a",
-                                "ticket": 5}])
+        write_sidecar(
+            d, 901, [{"id": "S1", "outcome": outcome, "sha": "a", "ticket": 5}]
+        )
     got = cli(root, "run-x", "--repo", target, cwd=other, home=home)
     assert got.returncode == 0, got
     assert "moved: 1" in got.stdout, got.stdout
@@ -286,13 +332,14 @@ def test_cli_counts_refuses_a_repo_that_is_not_a_git_checkout(root, home):
     # A path git cannot resolve must not read as some other repo's cache
     # directory.
     runfile.start("run-z", slots=1, root=root, repo=REPO)
-    got = cli(root, "run-z", "--repo", os.path.join(home, "nope"),
-              home=home)
+    got = cli(root, "run-z", "--repo", os.path.join(home, "nope"), home=home)
     assert got.returncode == 1 and "not a git checkout" in got.stderr, got
     assert "Traceback" not in got.stderr, got.stderr
 
 
-def test_cli_counts_refuses_a_repo_other_than_the_runs_target_1190(root, home, git_repo, landed_run):
+def test_cli_counts_refuses_a_repo_other_than_the_runs_target_1190(
+    root, home, git_repo, landed_run
+):
     # The other checkout has a sidecar of its own waiting to be misread; the
     # run's recorded target decides, so it is refused before any is read.
     target = git_repo(home, "target-repo")
@@ -310,7 +357,8 @@ def test_cli_counts_refuses_a_repo_other_than_the_runs_target_1190(root, home, g
 
 @pytest.mark.parametrize("spelling", ["root", "subdir", "slash"])
 def test_cli_counts_accepts_the_recorded_checkout_from_a_subdirectory_1190(
-        root, home, git_repo, landed_run, spelling):
+    root, home, git_repo, landed_run, spelling
+):
     target = git_repo(home, "target-repo")
     sub = os.path.join(target, "deep")
     os.makedirs(sub)
@@ -324,7 +372,9 @@ def test_cli_counts_accepts_the_recorded_checkout_from_a_subdirectory_1190(
     assert "moved: 1" in got.stdout, got.stdout
 
 
-def test_cli_counts_refuses_a_run_file_that_names_no_target_repo_1190(root, home, git_repo, landed_run):
+def test_cli_counts_refuses_a_run_file_that_names_no_target_repo_1190(
+    root, home, git_repo, landed_run
+):
     target = git_repo(home, "target-repo")
     landed_run("run-l", target)
     drop_repo_field("run-l", root)
@@ -351,8 +401,14 @@ def test_cli_counts_ignores_a_git_dir_in_the_environment(root, home, git_repo):
     d = os.path.join(home, ".cache", "agent-reviews", "target-repo")
     os.makedirs(d)
     write_sidecar(d, 901, [{"id": "S1", "outcome": "moved", "ticket": 5}])
-    got = cli(root, "run-g", "--repo", target, home=home,
-              extra_env={"GIT_DIR": os.path.join(other, ".git")})
+    got = cli(
+        root,
+        "run-g",
+        "--repo",
+        target,
+        home=home,
+        extra_env={"GIT_DIR": os.path.join(other, ".git")},
+    )
     assert got.returncode == 0, got
     assert "moved: 1" in got.stdout, got.stdout
 
@@ -364,13 +420,17 @@ def test_cli_counts_refuses_both_repo_and_reviews_dir(root):
     assert "not allowed with" in got.stderr, got.stderr
 
 
-def test_cli_counts_reads_the_folded_cache_directory_for_a_repo_named_agent_skills_1527(root, home):
+def test_cli_counts_reads_the_folded_cache_directory_for_a_repo_named_agent_skills_1527(
+    root, home
+):
     # `review_ledger.py cache-dir` folds `agent-skills` onto `skills`: workers write there.
     work = os.path.join(home, "the-checkout")
     gitdir = os.path.join(home, "agent-skills", "sep.git")
     os.makedirs(os.path.dirname(gitdir))
     os.makedirs(work)
-    subprocess.run(["git", "init", "-q", "--separate-git-dir", gitdir, work], check=True)
+    subprocess.run(
+        ["git", "init", "-q", "--separate-git-dir", gitdir, work], check=True
+    )
     runfile.start("run-x", slots=1, root=root, repo=work)
     runfile.clump("run-x", [901], "/w/a", "agent-a", root=root)
     runfile.land("run-x", 901, commit_in(work), root=root)

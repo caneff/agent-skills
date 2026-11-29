@@ -16,6 +16,7 @@ the smoke test (a positive integer, default 4; anything else exits 2 before
 any audit starts). `MUTATION_JOBS` does the same for the modules of a
 `mutation` sweep (default 4).
 """
+
 import argparse
 import collections
 import concurrent.futures
@@ -28,27 +29,42 @@ import os
 import re
 import shutil
 import subprocess
-import threading
 import sys
+import threading
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "harness"))
-from audits_data import AUDIT_NAMES, GATED, PYTHON_ONLY, SHORT_SET  # noqa: E402
-import auditlib  # noqa: E402
-import pagelib  # noqa: E402
-import audit_record  # noqa: E402
-import findings_log  # noqa: E402
-import mutation_run  # noqa: E402
-from procs import claude_env, scrubbed_env, run as _run  # noqa: E402
-import shellcmd  # noqa: E402
-import sweep_numbers  # noqa: E402  (#2081)
-import tracker  # noqa: E402  (#1786)
-from stored_sweeps import (  # noqa: E402
-    MULTI_DIR, OWNER, RECORD_FILE, earlier_record, file_audit_record, find_stored_sweep, label_refusal,
-    latest_record_url, prune_closed_sweeps, record_repo, repo_identity, repo_sweep_dirs, resume_unposted,
-    stored_sweeps_base, triage_label, write_json,
+import audit_record
+import auditlib
+import findings_log
+import mutation_run
+import pagelib
+import shellcmd
+import sweep_numbers
+import tracker
+from audits_data import AUDIT_LANGUAGES, AUDIT_NAMES, GATED, SHORT_SET
+from mutation_run import parse_utc
+from procs import claude_env, scrubbed_env
+from procs import run as _run
+from stored_sweeps import (
+    MULTI_DIR,
+    OWNER,
+    RECORD_FILE,
+    earlier_record,
+    file_audit_record,
+    find_stored_sweep,
+    label_refusal,
+    latest_record_url,
+    prune_closed_sweeps,
+    record_repo,
+    repo_identity,
+    repo_sweep_dirs,
+    resume_unposted,
+    stored_sweeps_base,
+    triage_label,
+    write_json,
 )
-from mutation_run import parse_utc  # noqa: E402
 
 DEFAULT_THRESHOLD = 10
 DEFAULT_BACKSTOP_DAYS = 30
@@ -80,18 +96,26 @@ def should_run(audit, cache_record, git_state):
 
     backstop = audit.get("backstop_days", DEFAULT_BACKSTOP_DAYS)
     if cache_record["age_days"] > backstop:
-        return True, f"last run older than backstop ({cache_record['age_days']:g}d > {backstop}d)"
+        return (
+            True,
+            f"last run older than backstop ({cache_record['age_days']:g}d > {backstop}d)",
+        )
 
     threshold = audit.get("threshold", DEFAULT_THRESHOLD)
     changed = len(git_state["changed_files"])
     if changed >= threshold:
         return True, f"{changed} files changed >= threshold {threshold}"
 
-    return False, f"unchanged: {changed} files < threshold {threshold}, clean, within backstop"
+    return (
+        False,
+        f"unchanged: {changed} files < threshold {threshold}, clean, within backstop",
+    )
 
 
 def cache_base():
-    return os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "all-audits")
+    return os.path.join(
+        os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "all-audits"
+    )
 
 
 def repo_key(repo_path):
@@ -133,7 +157,9 @@ def git_state(repo, last_sha):
     dirty = status.returncode != 0 or bool(status.stdout.strip())
     changed = []
     if last_sha:
-        result = shellcmd.git(["-C", repo, "diff", "--name-only", f"{last_sha}..HEAD"], ok=range(256))
+        result = shellcmd.git(
+            ["-C", repo, "diff", "--name-only", f"{last_sha}..HEAD"], ok=range(256)
+        )
         if result.returncode != 0:
             # A SHA `git diff` can't resolve (never a real commit, or pruned)
             # proves nothing about staleness — force dirty so should_run can
@@ -148,11 +174,11 @@ def head_sha(repo):
 
 
 def now_iso():
-    return _dt.datetime.now(_dt.timezone.utc).isoformat()
+    return _dt.datetime.now(_dt.UTC).isoformat()
 
 
 def age_days(timestamp):
-    now = _dt.datetime.now(_dt.timezone.utc)
+    now = _dt.datetime.now(_dt.UTC)
     return (now - parse_utc(timestamp)).total_seconds() / 86400.0
 
 
@@ -164,8 +190,15 @@ class CacheDecision:
     report_dir: str = None
 
 
-def decide(repo, name, ground_truth, threshold=DEFAULT_THRESHOLD, backstop=DEFAULT_BACKSTOP_DAYS, base=None,
-           key=None):
+def decide(
+    repo,
+    name,
+    ground_truth,
+    threshold=DEFAULT_THRESHOLD,
+    backstop=DEFAULT_BACKSTOP_DAYS,
+    base=None,
+    key=None,
+):
     """The cache decision as a structured result. `key` names the record when
     `repo` is a throwaway checkout; git still reads `repo`."""
     record = load_record(_record_file(key or repo, base))
@@ -173,17 +206,26 @@ def decide(repo, name, ground_truth, threshold=DEFAULT_THRESHOLD, backstop=DEFAU
     cache_record = None
     if entry and {"last_sha", "timestamp", "report_dir"} <= entry.keys():
         try:
-            cache_record = {"last_sha": entry["last_sha"], "age_days": age_days(entry["timestamp"])}
+            cache_record = {
+                "last_sha": entry["last_sha"],
+                "age_days": age_days(entry["timestamp"]),
+            }
         except ValueError:
             entry = None
     else:
         entry = None  # a legacy/incomplete entry is "no cached run", never a KeyError
     state = git_state(repo, entry["last_sha"] if entry else None)
-    cfg = {"ground_truth": ground_truth, "threshold": threshold, "backstop_days": backstop}
+    cfg = {
+        "ground_truth": ground_truth,
+        "threshold": threshold,
+        "backstop_days": backstop,
+    }
     run, reason = should_run(cfg, cache_record, state)
     if run:
         return CacheDecision(run=True, reason=reason)
-    return CacheDecision(run=False, reason=reason, sha=entry["last_sha"], report_dir=entry["report_dir"])
+    return CacheDecision(
+        run=False, reason=reason, sha=entry["last_sha"], report_dir=entry["report_dir"]
+    )
 
 
 def update_cache(repo, name, report_dir, base=None, key=None):
@@ -237,9 +279,10 @@ def audit_prompt(name, repo, manifest_path=None):
     ignore_file = os.path.join(repo, ".audit-ignore.md")
     ignore_block = ""
     if os.path.isfile(ignore_file):
-        ignore_block = "\nThe repo has already reviewed and rejected these findings — do not raise them again:\n" + open(
-            ignore_file, encoding="utf-8"
-        ).read()
+        ignore_block = (
+            "\nThe repo has already reviewed and rejected these findings — do not raise them again:\n"
+            + Path(ignore_file).read_text(encoding="utf-8")
+        )
     override = (
         f"Audit the ENTIRE repository at {repo} — every source file, not a git diff or recent-changes review. "
         "Override any branch-diff or hot-spot default the skill has. Exclude vendored, generated, and dependency "
@@ -248,8 +291,10 @@ def audit_prompt(name, repo, manifest_path=None):
     )
     manifest_block = manifest_instruction(manifest_path) if manifest_path else ""
     if manifest_path and ignore_block:
-        manifest_block += (' Also put "suppressed" in the manifest: the number of findings you left out '
-                           "because the rejected list below already covers them.")
+        manifest_block += (
+            ' Also put "suppressed" in the manifest: the number of findings you left out '
+            "because the rejected list below already covers them."
+        )
     return f"/{name} {repo}\n{override}{manifest_block}{ignore_block}\n"
 
 
@@ -273,16 +318,20 @@ def write_setup_failure_report(collection_dir, module, reason):
     d = os.path.join(collection_dir, module_slug(module))
     os.makedirs(d, exist_ok=True)
     with open(os.path.join(d, "report.html"), "w", encoding="utf-8") as f:
-        f.write(pagelib.page(
-            title="mutation-audit setup failure",
-            kicker="Mutation sweep",
-            h1="mutation-audit setup failure",
-            lede=f"Module: {html.escape(module)}",
-            body=f'<div class="vt-callout bad">{html.escape(reason)}</div>\n',
-            prefix="../",
-        ))
-    findings_log.write(os.path.join(d, "findings.jsonl"),
-                       [{"status": "setup_failure", "module": module, "reason": reason}])
+        f.write(
+            pagelib.page(
+                title="mutation-audit setup failure",
+                kicker="Mutation sweep",
+                h1="mutation-audit setup failure",
+                lede=f"Module: {html.escape(module)}",
+                body=f'<div class="vt-callout bad">{html.escape(reason)}</div>\n',
+                prefix="../",
+            )
+        )
+    findings_log.write(
+        os.path.join(d, "findings.jsonl"),
+        [{"status": "setup_failure", "module": module, "reason": reason}],
+    )
 
 
 def manifest_path_for(manifests_dir, name):
@@ -297,7 +346,7 @@ def read_manifest(manifests_dir, name):
     if not os.path.isfile(path):
         return None
     try:
-        data = json.loads(open(path, encoding="utf-8").read())
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
         return None
     if not data.get("report_path"):
@@ -344,7 +393,11 @@ def diagram_check_note(report_path):
             if "vt-mermaid" not in f.read():
                 return ""
         result = pagelib.check_mermaid(report_path)
-    except (RuntimeError, OSError, subprocess.SubprocessError) as e:  # SubprocessError: a hung renderer's TimeoutExpired
+    except (
+        RuntimeError,
+        OSError,
+        subprocess.SubprocessError,
+    ) as e:  # SubprocessError: a hung renderer's TimeoutExpired
         return f"diagram check could not run: {e}"
     if not result["failed"]:
         return ""
@@ -354,7 +407,7 @@ def diagram_check_note(report_path):
 
 INCONCLUSIVE_INSTRUCTION = (
     "\nAlways write findings.jsonl beside the report, empty when no mutant survived. "
-    'If `audit.py --run` exited 3 with `INCONCLUSIVE: <why>`, still write the report (one line '
+    "If `audit.py --run` exited 3 with `INCONCLUSIVE: <why>`, still write the report (one line "
     'naming the module and `<why>`) and the manifest, and add an "inconclusive" key to the '
     "manifest holding that line's `<why>`; write no finding rows."
 )
@@ -381,7 +434,9 @@ def mutation_answer_failure(manifests_dir, name):
     data = read_manifest(manifests_dir, name)
     if "inconclusive" in data:
         return None
-    if not os.path.isfile(os.path.join(os.path.dirname(data["report_path"]), "findings.jsonl")):
+    if not os.path.isfile(
+        os.path.join(os.path.dirname(data["report_path"]), "findings.jsonl")
+    ):
         return "manifest has no `inconclusive` key and the report has no findings.jsonl"
     return None
 
@@ -426,15 +481,30 @@ def write_not_applicable(name, language, manifest):
     os.makedirs(report_dir, exist_ok=True)
     report = os.path.join(report_dir, "report.html")
     with open(report, "w", encoding="utf-8") as f:
-        f.write(pagelib.page(title=f"{name}: not applicable", kicker=name,
-                             h1=f"NOT APPLICABLE: {html.escape(language)}",
-                             lede=f"{name} reads Python source and this repo has none; it did not run.", body="",
-                             prefix="../"))  # collected as collection/<name>/report.html, assets one up
-    with open(os.path.join(report_dir, NOT_APPLICABLE_FILE), "w", encoding="utf-8") as f:
+        f.write(
+            pagelib.page(
+                title=f"{name}: not applicable",
+                kicker=name,
+                h1=f"NOT APPLICABLE: {html.escape(language)}",
+                lede=f"{name} reads Python source and this repo has none; it did not run.",
+                body="",
+                prefix="../",
+            )
+        )  # collected as collection/<name>/report.html, assets one up
+    with open(
+        os.path.join(report_dir, NOT_APPLICABLE_FILE), "w", encoding="utf-8"
+    ) as f:
         f.write(language)
     with open(manifest, "w", encoding="utf-8") as f:
-        json.dump({"report_path": report, "count": 0, "headline": f"not applicable: {language}",
-                   "not_applicable": language}, f)
+        json.dump(
+            {
+                "report_path": report,
+                "count": 0,
+                "headline": f"not applicable: {language}",
+                "not_applicable": language,
+            },
+            f,
+        )
 
 
 def collected_not_applicable(collection, name):
@@ -464,7 +534,13 @@ def run_one(name, repo, outlogs, manifests_dir, not_applicable=None):
         print(f"[{name}] not applicable: {not_applicable}")
         return None
     with open(log_path, "w", encoding="utf-8") as log:
-        r = subprocess.run(["claude", *CLAUDE_FLAGS, audit_prompt(name, repo, manifest)], stdout=log, stderr=subprocess.STDOUT, check=False, env=claude_env())
+        r = subprocess.run(
+            ["claude", *CLAUDE_FLAGS, audit_prompt(name, repo, manifest)],
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            check=False,
+            env=claude_env(),
+        )
     reason = audit_failure(r.returncode, lambda: manifest_failure(manifests_dir, name))
     if reason:
         report_failure(name, reason, log_path)
@@ -490,41 +566,68 @@ class IndexModel:
     report_link: dict
     skip_note: dict
     synthesis: str = ""
-    numbers: list = dataclasses.field(default_factory=list)  # sweep_numbers.rows: (label, value, change or None)
+    numbers: list = dataclasses.field(
+        default_factory=list
+    )  # sweep_numbers.rows: (label, value, change or None)
     mutation_modules: list = dataclasses.field(default_factory=list)
     mutation_survivors_sum: int = 0
     mutation_inconclusive: int = 0
     mutation_corrupt: int = 0
     notest_count: int = 0
     notest_error: str = None
-    diagram_note: dict = dataclasses.field(default_factory=dict)  # audit -> diagram-check status
+    diagram_note: dict = dataclasses.field(
+        default_factory=dict
+    )  # audit -> diagram-check status
 
 
 def _numbers_table(rows):
     """The sweep numbers (#2081). The change column exists only when an earlier stored
     sweep of the repo does."""
     with_change = rows[0][2] is not None
-    head = "<th>Number</th><th>This sweep</th>" + ("<th>Change since the last sweep</th>" if with_change else "")
+    head = "<th>Number</th><th>This sweep</th>" + (
+        "<th>Change since the last sweep</th>" if with_change else ""
+    )
     body = "".join(
         f"<tr><td>{html.escape(label)}</td><td>{html.escape(value)}</td>"
-        + (f"<td>{html.escape(change)}</td>" if with_change else "") + "</tr>\n"
-        for label, value, change in rows)
-    return (f'<h2>Sweep numbers</h2><div class="vt-table-wrap"><table class="audit-table">\n'
-            f"<thead><tr>{head}</tr></thead><tbody>\n{body}</tbody></table></div>\n")
+        + (f"<td>{html.escape(change)}</td>" if with_change else "")
+        + "</tr>\n"
+        for label, value, change in rows
+    )
+    return (
+        f'<h2>Sweep numbers</h2><div class="vt-table-wrap"><table class="audit-table">\n'
+        f"<thead><tr>{head}</tr></thead><tbody>\n{body}</tbody></table></div>\n"
+    )
 
 
 def build_index(model):
     out = ['<h2>Reports</h2><div class="vt-table-wrap"><table class="audit-table">\n']
-    out.append("<thead><tr><th>Audit</th><th>Report</th><th>Status</th></tr></thead><tbody>\n")
+    out.append(
+        "<thead><tr><th>Audit</th><th>Report</th><th>Status</th></tr></thead><tbody>\n"
+    )
     for name in AUDIT_NAMES:
         link = model.report_link.get(name, "")
-        note = " ".join(n for n in (model.skip_note.get(name, ""), html.escape(model.diagram_note.get(name, ""))) if n)
+        note = " ".join(
+            n
+            for n in (
+                model.skip_note.get(name, ""),
+                html.escape(model.diagram_note.get(name, "")),
+            )
+            if n
+        )
         if link:
-            out.append(f'<tr><td>{name}</td><td><a href="{link}">open report</a></td><td>{note}</td></tr>\n')
+            out.append(
+                f'<tr><td>{name}</td><td><a href="{link}">open report</a></td><td>{note}</td></tr>\n'
+            )
         else:
-            out.append(f'<tr><td>{name}</td><td style="color:var(--vt-muted)">no report</td><td>{note}</td></tr>\n')
+            out.append(
+                f'<tr><td>{name}</td><td style="color:var(--vt-muted)">no report</td><td>{note}</td></tr>\n'
+            )
     if model.mutation_modules or model.notest_count > 0 or model.notest_error:
-        measured = len(model.mutation_modules) - model.mutation_inconclusive - model.mutation_corrupt
+        measured = (
+            len(model.mutation_modules)
+            - model.mutation_inconclusive
+            - model.mutation_corrupt
+        )
         verdict = f"{measured} modules measured, {model.mutation_survivors_sum} total survivors"
         if model.mutation_inconclusive:
             verdict += f", {model.mutation_inconclusive} INCONCLUSIVE (not measured)"
@@ -534,19 +637,23 @@ def build_index(model):
             verdict += " · no-tests count could not be determined"
         elif model.notest_count > 0:
             verdict += f" · {model.notest_count} with no tests"
-        out.append(f'<tr><td>mutation</td><td><a href="mutation/index.html">open report</a></td><td>{verdict}</td></tr>\n')
+        out.append(
+            f'<tr><td>mutation</td><td><a href="mutation/index.html">open report</a></td><td>{verdict}</td></tr>\n'
+        )
     out.append("</tbody></table></div>\n")
     if model.numbers:
         out.append(_numbers_table(model.numbers))
     with open(os.path.join(model.collection, "index.html"), "w", encoding="utf-8") as f:
-        f.write(pagelib.page(
-            title="All-audits index",
-            kicker="All-audits sweep",
-            h1=f'{html.escape(model.repo)} <span style="color:var(--vt-muted)">· {len(AUDIT_NAMES)}-audit sweep</span>',
-            lede=html.escape(model.synthesis) if model.synthesis else "",
-            body="".join(out),
-            extra_css=_INDEX_CSS,
-        ))
+        f.write(
+            pagelib.page(
+                title="All-audits index",
+                kicker="All-audits sweep",
+                h1=f'{html.escape(model.repo)} <span style="color:var(--vt-muted)">· {len(AUDIT_NAMES)}-audit sweep</span>',
+                lede=html.escape(model.synthesis) if model.synthesis else "",
+                body="".join(out),
+                extra_css=_INDEX_CSS,
+            )
+        )
 
 
 def inconclusive_reason(collection, base):
@@ -558,7 +665,9 @@ def inconclusive_reason(collection, base):
         return f.read().strip() or "no reason recorded"
 
 
-def build_mutation_subindex(collection, repo, mutation_modules, notest_modules, notest_total, notest_error=None):
+def build_mutation_subindex(
+    collection, repo, mutation_modules, notest_modules, notest_total, notest_error=None
+):
     d = os.path.join(collection, "mutation")
     os.makedirs(d, exist_ok=True)
     out = []
@@ -571,8 +680,12 @@ def build_mutation_subindex(collection, repo, mutation_modules, notest_modules, 
         lede = ""
     inconclusive = []
     if mutation_modules:
-        out.append('<h2>Modules</h2><div class="vt-table-wrap"><table class="audit-table">\n')
-        out.append("<thead><tr><th>Module</th><th>Killed/total</th><th>Weak-assertion</th><th>No-coverage</th><th>Report</th></tr></thead><tbody>\n")
+        out.append(
+            '<h2>Modules</h2><div class="vt-table-wrap"><table class="audit-table">\n'
+        )
+        out.append(
+            "<thead><tr><th>Module</th><th>Killed/total</th><th>Weak-assertion</th><th>No-coverage</th><th>Report</th></tr></thead><tbody>\n"
+        )
         for base in mutation_modules:
             tally_row, corrupt = _mutation_tally(collection, base)
             why = inconclusive_reason(collection, base)
@@ -581,7 +694,9 @@ def build_mutation_subindex(collection, repo, mutation_modules, notest_modules, 
                 tally = f"INCONCLUSIVE: {html.escape(why)}"
                 weak = nocov = "—"
             elif corrupt:
-                tally = f"CORRUPT: findings.jsonl line {corrupt[0][0]} is not a JSON object"
+                tally = (
+                    f"CORRUPT: findings.jsonl line {corrupt[0][0]} is not a JSON object"
+                )
                 weak = nocov = "—"
             elif tally_row:
                 k, t, s, n = tally_row
@@ -589,11 +704,20 @@ def build_mutation_subindex(collection, repo, mutation_modules, notest_modules, 
             else:
                 tally = weak = nocov = "—"
             report = os.path.join(collection, base, "report.html")
-            link = f'<a href="../{base}/report.html">open report</a>' if os.path.isfile(report) else '<span style="color:var(--vt-muted)">no report</span>'
-            out.append(f"<tr><td>{base}</td><td>{tally}</td><td>{weak}</td><td>{nocov}</td><td>{link}</td></tr>\n")
+            link = (
+                f'<a href="../{base}/report.html">open report</a>'
+                if os.path.isfile(report)
+                else '<span style="color:var(--vt-muted)">no report</span>'
+            )
+            out.append(
+                f"<tr><td>{base}</td><td>{tally}</td><td>{weak}</td><td>{nocov}</td><td>{link}</td></tr>\n"
+            )
         out.append("</tbody></table></div>\n")
     if inconclusive:
-        lede = f"{len(inconclusive)} of {len(mutation_modules)} modules INCONCLUSIVE: not measured, not counted as killed or clean. " + lede
+        lede = (
+            f"{len(inconclusive)} of {len(mutation_modules)} modules INCONCLUSIVE: not measured, not counted as killed or clean. "
+            + lede
+        )
     if notest_count > 0:
         out.append("<h2>No tests</h2>\n")
         out.append(
@@ -601,20 +725,25 @@ def build_mutation_subindex(collection, repo, mutation_modules, notest_modules, 
             "0% mutation coverage, the worst case. No mutant can be caught here until a test exists.</div>\n"
         )
         out.append('<div class="vt-table-wrap"><table class="audit-table">\n')
-        out.append("<thead><tr><th>Module</th><th>Mutation coverage</th></tr></thead><tbody>\n")
-        for m in notest_modules:
-            out.append(f"<tr><td>{m}</td><td>0% — no tests</td></tr>\n")
+        out.append(
+            "<thead><tr><th>Module</th><th>Mutation coverage</th></tr></thead><tbody>\n"
+        )
+        out.extend(
+            f"<tr><td>{m}</td><td>0% — no tests</td></tr>\n" for m in notest_modules
+        )
         out.append("</tbody></table></div>\n")
     with open(os.path.join(d, "index.html"), "w", encoding="utf-8") as f:
-        f.write(pagelib.page(
-            title="Mutation sub-index",
-            kicker="Mutation sweep",
-            h1=f'{html.escape(repo)} <span style="color:var(--vt-muted)">· {len(mutation_modules)} mutation modules</span>',
-            lede=lede,
-            body="".join(out),
-            prefix="../",
-            extra_css=_INDEX_CSS,
-        ))
+        f.write(
+            pagelib.page(
+                title="Mutation sub-index",
+                kicker="Mutation sweep",
+                h1=f'{html.escape(repo)} <span style="color:var(--vt-muted)">· {len(mutation_modules)} mutation modules</span>',
+                lede=lede,
+                body="".join(out),
+                prefix="../",
+                extra_css=_INDEX_CSS,
+            )
+        )
 
 
 RUN_TTL_DAYS = 3
@@ -637,13 +766,24 @@ class RunDir:
     def create(cls, out, worktrees=False):
         base = cache_base()
         os.makedirs(base, exist_ok=True)
-        root = os.path.abspath(out) if out else os.path.join(base, "run-" + _dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
+        root = (
+            os.path.abspath(out)
+            if out
+            else os.path.join(
+                base, "run-" + _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+            )
+        )
         # Prune only after `--out` is resolved, and never the run being asked
         # for: `index --out <old run>` must index it, not delete it.
         cutoff = _dt.datetime.now().timestamp() - RUN_TTL_DAYS * 86400
         for entry in os.listdir(base):
             p = os.path.join(base, entry)
-            if entry.startswith(("run-", "multi-")) and os.path.isdir(p) and p != root and os.path.getmtime(p) < cutoff:
+            if (
+                entry.startswith(("run-", "multi-"))
+                and os.path.isdir(p)
+                and p != root
+                and os.path.getmtime(p) < cutoff
+            ):
                 shutil.rmtree(p, ignore_errors=True)
         run = cls(
             root=root,
@@ -669,12 +809,14 @@ class Plan:
     reused: dict = dataclasses.field(default_factory=dict)
     skip_note: dict = dataclasses.field(default_factory=dict)
     skip_sha: dict = dataclasses.field(default_factory=dict)
-    not_applicable: dict = dataclasses.field(default_factory=dict)  # {audit: language} (#1751)
+    not_applicable: dict = dataclasses.field(
+        default_factory=dict
+    )  # {audit: language} (#1751)
 
 
 def plan_sweep(repo, selected, force, base=None, key=None):
     """Ask the staleness cache which of `selected` still needs a run, and
-    which of those read only Python on a repo that has none."""
+    which of those list languages (`audits_data`) the repo holds none of."""
     base = base or cache_base()
     plan = Plan()
     for name in selected:
@@ -685,14 +827,22 @@ def plan_sweep(repo, selected, force, base=None, key=None):
                     plan.reused[name] = d.report_dir
                     plan.skip_note[name] = f"unchanged since {d.sha[:8]}"
                     plan.skip_sha[name] = d.sha
-                    print(f"[{name}] skipped (unchanged since {d.sha[:8]}), reusing cached report")
+                    print(
+                        f"[{name}] skipped (unchanged since {d.sha[:8]}), reusing cached report"
+                    )
                     continue
-                print(f"[{name}] cache says skip but cached report is gone — running fresh")
+                print(
+                    f"[{name}] cache says skip but cached report is gone — running fresh"
+                )
         plan.to_run.append(name)
-    python_only = [n for n in plan.to_run if n in PYTHON_ONLY]
-    language = auditlib.not_applicable(repo) if python_only else None  # once per sweep
-    if language:
-        plan.not_applicable = {n: language for n in python_only}
+    verdicts = {}  # one answer per distinct language list, once per sweep
+    for n in plan.to_run:
+        if n in AUDIT_LANGUAGES:
+            languages = tuple(AUDIT_LANGUAGES[n])
+            if languages not in verdicts:
+                verdicts[languages] = auditlib.not_applicable(repo, languages)
+            if verdicts[languages]:
+                plan.not_applicable[n] = verdicts[languages]
     return plan
 
 
@@ -728,7 +878,9 @@ def execute(repo, plan, run, jobs):
         return []
 
     def one(name):
-        return run_one(name, repo, run.logs, run.manifests, plan.not_applicable.get(name))
+        return run_one(
+            name, repo, run.logs, run.manifests, plan.not_applicable.get(name)
+        )
 
     # The smoke audit must spawn `claude`, or it proves nothing about the guard (#1751).
     smoke = next((n for n in plan.to_run if n not in plan.not_applicable), None)
@@ -738,21 +890,38 @@ def execute(repo, plan, run, jobs):
     else:
         print(f"== smoke test: {smoke} ==")
         failed = [smoke] if one(smoke) else []
-        log_text = open(os.path.join(run.logs, f"{smoke}.log"), encoding="utf-8", errors="replace").read()
-        if re.search(r"cannot be used with Skill tool|disable-model-invocation", log_text, re.IGNORECASE):
-            print(f"ABORT: -p slash invocation was rejected by the guard. See {run.logs}/{smoke}.log", file=sys.stderr)
+        log_text = Path(os.path.join(run.logs, f"{smoke}.log")).read_text(
+            encoding="utf-8", errors="replace"
+        )
+        if re.search(
+            r"cannot be used with Skill tool|disable-model-invocation",
+            log_text,
+            re.IGNORECASE,
+        ):
+            print(
+                f"ABORT: -p slash invocation was rejected by the guard. See {run.logs}/{smoke}.log",
+                file=sys.stderr,
+            )
             sys.exit(1)
-        print("smoke test passed; fanning out the rest\n" if not failed else f"smoke audit {smoke} failed (not the guard); fanning out the rest anyway\n")
+        print(
+            "smoke test passed; fanning out the rest\n"
+            if not failed
+            else f"smoke audit {smoke} failed (not the guard); fanning out the rest anyway\n"
+        )
     rest = [n for n in plan.to_run if n != smoke]
     if rest:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=min(jobs, len(rest))) as ex:
+        with concurrent.futures.ThreadPoolExecutor(
+            max_workers=min(jobs, len(rest))
+        ) as ex:
             results = list(ex.map(one, rest))
-        failed += [n for n, reason in zip(rest, results) if reason]
+        failed += [n for n, reason in zip(rest, results, strict=True) if reason]
     return failed
 
 
 MutationScan = collections.namedtuple(
-    "MutationScan", "modules survivors_sum inconclusive corrupt notest_modules notest_total notest_error")
+    "MutationScan",
+    "modules survivors_sum inconclusive corrupt notest_modules notest_total notest_error",
+)
 
 
 def scan_mutation(collection):
@@ -763,16 +932,22 @@ def scan_mutation(collection):
         d = os.path.join(collection, entry)
         if not os.path.isdir(d) or entry in AUDIT_NAMES:
             continue
-        if os.path.isfile(os.path.join(d, "findings.jsonl")) or os.path.isfile(inconclusive_path(collection, entry)):
+        if os.path.isfile(os.path.join(d, "findings.jsonl")) or os.path.isfile(
+            inconclusive_path(collection, entry)
+        ):
             mutation_modules.append(entry)
 
     survivors_sum, corrupt = 0, 0
-    inconclusive = sum(1 for b in mutation_modules if inconclusive_reason(collection, b) is not None)
+    inconclusive = sum(
+        1 for b in mutation_modules if inconclusive_reason(collection, b) is not None
+    )
     for base_name in mutation_modules:
         if inconclusive_reason(collection, base_name) is not None:
             continue
         tally, bad_lines = _mutation_tally(collection, base_name)
-        if bad_lines:  # the sub-index shows it CORRUPT: not measured, its survivors not counted
+        if (
+            bad_lines
+        ):  # the sub-index shows it CORRUPT: not measured, its survivors not counted
             corrupt += 1
         elif tally:
             _, _, s, n = tally
@@ -782,7 +957,7 @@ def scan_mutation(collection):
     notest_json = os.path.join(collection, "mutation-no-tests.json")
     if os.path.exists(notest_json):
         try:
-            d = json.load(open(notest_json, encoding="utf-8"))
+            d = json.loads(Path(notest_json).read_text(encoding="utf-8"))
             if "error" in d:
                 notest_error = d["error"]
             else:
@@ -790,12 +965,27 @@ def scan_mutation(collection):
                 notest_modules = d.get("no_tests", [])
         except (json.JSONDecodeError, OSError):
             notest_error = "no-tests probe wrote unparseable output"
-    return MutationScan(mutation_modules, survivors_sum, inconclusive, corrupt, notest_modules, notest_total, notest_error)
+    return MutationScan(
+        mutation_modules,
+        survivors_sum,
+        inconclusive,
+        corrupt,
+        notest_modules,
+        notest_total,
+        notest_error,
+    )
 
 
 def render_mutation_subindex(collection, repo, mut):
     if mut.modules or mut.notest_modules or mut.notest_error:
-        build_mutation_subindex(collection, repo, mut.modules, mut.notest_modules, mut.notest_total, mut.notest_error)
+        build_mutation_subindex(
+            collection,
+            repo,
+            mut.modules,
+            mut.notest_modules,
+            mut.notest_total,
+            mut.notest_error,
+        )
 
 
 SYNTHESIS_FILE = "synthesis.txt"
@@ -807,13 +997,28 @@ def report_links(collection):
     links = {}
     for name in AUDIT_NAMES:
         d = os.path.join(collection, name)
-        htmls = sorted(f for f in os.listdir(d) if f.endswith(".html")) if os.path.isdir(d) else []
+        htmls = (
+            sorted(f for f in os.listdir(d) if f.endswith(".html"))
+            if os.path.isdir(d)
+            else []
+        )
         links[name] = f"{name}/{htmls[0]}" if htmls else ""
     return links
 
 
-def collect(run, repo, plan, base=None, key=None, reuse_synthesis=False, index_label="index", failed=(),
-            stored_name=None, sweep_id=None, recompute_numbers=True):
+def collect(
+    run,
+    repo,
+    plan,
+    base=None,
+    key=None,
+    reuse_synthesis=False,
+    index_label="index",
+    failed=(),
+    stored_name=None,
+    sweep_id=None,
+    recompute_numbers=True,
+):
     """Assemble the collection from what is on disk and render the index.
 
     Reports arrive two ways — through the manifest each audit that ran wrote,
@@ -838,7 +1043,9 @@ def collect(run, repo, plan, base=None, key=None, reuse_synthesis=False, index_l
     for name in plan.to_run:
         reason = collect_from_manifest(run.manifests, name, collection, name)
         if reason == "no manifest":
-            manifest_note[name] = f"no manifest — see {os.path.join(run.logs, name + '.log')}"
+            manifest_note[name] = (
+                f"no manifest — see {os.path.join(run.logs, name + '.log')}"
+            )
             continue
         if reason:
             manifest_note[name] = reason
@@ -851,20 +1058,29 @@ def collect(run, repo, plan, base=None, key=None, reuse_synthesis=False, index_l
             update_cache(repo, name, os.path.join(stable, name), base=base, key=key)
 
     # Read from the collection, not the plan, so `index --out` and `load` show it too.
-    na_note = {n: f"NOT APPLICABLE: {lang}" for n in AUDIT_NAMES
-               if (lang := collected_not_applicable(collection, n))}
+    na_note = {
+        n: f"NOT APPLICABLE: {lang}"
+        for n in AUDIT_NAMES
+        if (lang := collected_not_applicable(collection, n))
+    }
     report_link = report_links(collection)
     mut = scan_mutation(collection)
 
-    diagram_note = {n: note for n in AUDIT_NAMES
-                    if report_link[n] and (note := diagram_check_note(os.path.join(collection, report_link[n])))}
+    diagram_note = {
+        n: note
+        for n in AUDIT_NAMES
+        if report_link[n]
+        and (note := diagram_check_note(os.path.join(collection, report_link[n])))
+    }
 
-    report_files = [os.path.join(collection, report_link[n]) for n in AUDIT_NAMES if report_link[n]]
+    report_files = [
+        os.path.join(collection, report_link[n]) for n in AUDIT_NAMES if report_link[n]
+    ]
     synthesis = ""
     synthesis_path = os.path.join(collection, SYNTHESIS_FILE)
     if reuse_synthesis:  # `load`: the stored synthesis as it was, no new `claude` call
         if os.path.isfile(synthesis_path):
-            synthesis = open(synthesis_path, encoding="utf-8").read()
+            synthesis = Path(synthesis_path).read_text(encoding="utf-8")
     elif os.environ.get("AUDITS_NO_SYNTH", "0") != "1" and report_files:
         print("== synthesis pass ==")
         prompt = (
@@ -878,26 +1094,36 @@ def collect(run, repo, plan, base=None, key=None, reuse_synthesis=False, index_l
             with open(synthesis_path, "w", encoding="utf-8") as f:
                 f.write(synthesis)
 
-    numbers = sweep_numbers_of(run, repo, collection, plan, set(manifest_note) | set(failed), stored_name,
-                               sweep_id, recompute_numbers)
+    numbers = sweep_numbers_of(
+        run,
+        repo,
+        collection,
+        plan,
+        set(manifest_note) | set(failed),
+        stored_name,
+        sweep_id,
+        recompute_numbers,
+    )
 
     pagelib.copy_assets(collection, components=INDEX_COMPONENTS)
 
-    build_index(IndexModel(
-        collection=collection,
-        repo=repo,
-        report_link=report_link,
-        skip_note={**plan.skip_note, **na_note, **manifest_note},
-        synthesis=synthesis,
-        diagram_note=diagram_note,
-        mutation_modules=mut.modules,
-        mutation_survivors_sum=mut.survivors_sum,
-        mutation_inconclusive=mut.inconclusive,
-        mutation_corrupt=mut.corrupt,
-        notest_count=len(mut.notest_modules),
-        notest_error=mut.notest_error,
-        numbers=sweep_numbers.rows(numbers) if numbers else [],
-    ))
+    build_index(
+        IndexModel(
+            collection=collection,
+            repo=repo,
+            report_link=report_link,
+            skip_note={**plan.skip_note, **na_note, **manifest_note},
+            synthesis=synthesis,
+            diagram_note=diagram_note,
+            mutation_modules=mut.modules,
+            mutation_survivors_sum=mut.survivors_sum,
+            mutation_inconclusive=mut.inconclusive,
+            mutation_corrupt=mut.corrupt,
+            notest_count=len(mut.notest_modules),
+            notest_error=mut.notest_error,
+            numbers=sweep_numbers.rows(numbers) if numbers else [],
+        )
+    )
     render_mutation_subindex(collection, repo, mut)
 
     index_path = os.path.join(collection, "index.html")
@@ -907,7 +1133,9 @@ def collect(run, repo, plan, base=None, key=None, reuse_synthesis=False, index_l
     return index_path
 
 
-def sweep_numbers_of(run, checkout, collection, plan, not_ran, stored_name, sweep_id, recompute):
+def sweep_numbers_of(
+    run, checkout, collection, plan, not_ran, stored_name, sweep_id, recompute
+):
     """The sweep-numbers document (#2081), written into `collection`; None when `recompute` is
     off and the collection holds none (a sweep from before they were recorded)."""
     if not recompute:
@@ -915,7 +1143,10 @@ def sweep_numbers_of(run, checkout, collection, plan, not_ran, stored_name, swee
         return doc
     ran = {n for n in plan.to_run if n not in not_ran}
     doc = sweep_numbers.document(
-        sweep_numbers.gather(checkout, collection, run.manifests, ran), stored_name, sweep_id)
+        sweep_numbers.gather(checkout, collection, run.manifests, ran),
+        stored_name,
+        sweep_id,
+    )
     sweep_numbers.write(collection, doc)
     return doc
 
@@ -923,9 +1154,18 @@ def sweep_numbers_of(run, checkout, collection, plan, not_ran, stored_name, swee
 def open_index(index_path):
     if os.environ.get("AUDITS_NO_OPEN", "0") == "1":
         return
-    opener = "xdg-open" if sys.platform.startswith("linux") else ("open" if sys.platform == "darwin" else None)
+    opener = (
+        "xdg-open"
+        if sys.platform.startswith("linux")
+        else ("open" if sys.platform == "darwin" else None)
+    )
     if opener:
-        subprocess.run([opener, index_path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        subprocess.run(
+            [opener, index_path],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
 
 
 def _announce(run, repo):
@@ -942,7 +1182,17 @@ class SweepResult:
     failed: list
 
 
-def run_sweep(repo, out, only, short, force, key=None, standalone=True, stored_name=None, sweep_id=None):
+def run_sweep(
+    repo,
+    out,
+    only,
+    short,
+    force,
+    key=None,
+    standalone=True,
+    stored_name=None,
+    sweep_id=None,
+):
     """Plan, execute and collect one sweep. Standalone, it prints its index as
     `index:` and opens it; one repo of a `multi` pass prints `repo index:`
     and opens nothing, since the pass's own page is its `index:`. Returns
@@ -954,8 +1204,16 @@ def run_sweep(repo, out, only, short, force, key=None, standalone=True, stored_n
     _announce(run, repo)
     plan = plan_sweep(repo, selected, force, key=key)
     failed = execute(repo, plan, run, jobs)
-    index = collect(run, repo, plan, key=key, index_label="index" if standalone else "repo index", failed=failed,
-                    stored_name=stored_name, sweep_id=sweep_id)
+    index = collect(
+        run,
+        repo,
+        plan,
+        key=key,
+        index_label="index" if standalone else "repo index",
+        failed=failed,
+        stored_name=stored_name,
+        sweep_id=sweep_id,
+    )
     if standalone:
         open_index(index)
     return SweepResult(run, plan, failed)
@@ -979,7 +1237,7 @@ def rebuild_index(repo, out):
 
 @dataclasses.dataclass
 class Outcome:
-    status: str          # "swept", "failed" or "refused"
+    status: str  # "swept", "failed" or "refused"
     reason: str = ""
     stored: str = ""
     issue_url: str = ""
@@ -987,7 +1245,7 @@ class Outcome:
 
 def log_tail(path):
     try:
-        text = open(path, encoding="utf-8", errors="replace").read()
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return "(no log)"
     return "\n".join(text.splitlines()[-15:]) or "(empty log)"
@@ -1012,19 +1270,29 @@ def _mutation_tally(collection, module):
 
 def _report_headings(collection, name):
     d = os.path.join(collection, name)
-    htmls = sorted(f for f in os.listdir(d) if f.endswith(".html")) if os.path.isdir(d) else []
+    htmls = (
+        sorted(f for f in os.listdir(d) if f.endswith(".html"))
+        if os.path.isdir(d)
+        else []
+    )
     if not htmls:
         return []
-    return audit_record.report_headings(open(os.path.join(d, htmls[0]), encoding="utf-8", errors="replace").read())
+    return audit_record.report_headings(
+        open(os.path.join(d, htmls[0]), encoding="utf-8", errors="replace").read()
+    )
 
 
-def record_model(result, sweep_id, sha, clean, stored, has_ignore_file, open_record="", earlier=""):
+def record_model(
+    result, sweep_id, sha, clean, stored, has_ignore_file, open_record="", earlier=""
+):
     """What the sweep left on disk, as the audit record's inputs. An audit that
     failed contributes a failure and no findings; one reused from the cache
     contributes its earlier sha and no findings."""
     run, plan = result.run, result.plan
-    failed = {n: f"{manifest_failure(run.manifests, n) or 'nonzero exit'}\n{log_tail(os.path.join(run.logs, n + '.log'))}"
-              for n in result.failed}
+    failed = {
+        n: f"{manifest_failure(run.manifests, n) or 'nonzero exit'}\n{log_tail(os.path.join(run.logs, n + '.log'))}"
+        for n in result.failed
+    }
     findings, no_log, headings, suppressed, unreported = {}, {}, {}, 0, []
     for name in (n for n in AUDIT_NAMES if n in plan.to_run and n not in failed):
         manifest = read_manifest(run.manifests, name) or {}
@@ -1032,7 +1300,10 @@ def record_model(result, sweep_id, sha, clean, stored, has_ignore_file, open_rec
         if os.path.isfile(log):
             findings[name] = _log_rows(log)
         else:
-            no_log[name] = {"count": manifest.get("count"), "headline": manifest.get("headline")}
+            no_log[name] = {
+                "count": manifest.get("count"),
+                "headline": manifest.get("headline"),
+            }
         if name in audit_record.STRUCTURAL:
             headings[name] = _report_headings(run.collection, name)
         if isinstance(manifest.get("suppressed"), int):
@@ -1040,12 +1311,30 @@ def record_model(result, sweep_id, sha, clean, stored, has_ignore_file, open_rec
         elif has_ignore_file:
             unreported.append(name)
     synthesis_path = os.path.join(run.collection, SYNTHESIS_FILE)
-    synthesis = open(synthesis_path, encoding="utf-8").read() if os.path.isfile(synthesis_path) else ""
+    synthesis = (
+        Path(synthesis_path).read_text(encoding="utf-8")
+        if os.path.isfile(synthesis_path)
+        else ""
+    )
     return audit_record.RecordModel(
-        sweep_id=sweep_id, timestamp=now_iso(), sha=sha, clean=clean, stored_path=stored,
-        ran=list(plan.to_run), skipped=dict(plan.skip_sha), failed=failed, findings=findings, no_log=no_log,
-        suppressed=suppressed, suppression_unreported=unreported, headings=headings, synthesis=synthesis,
-        open_record=open_record, earlier_record=earlier, numbers=_record_numbers(run.collection))
+        sweep_id=sweep_id,
+        timestamp=now_iso(),
+        sha=sha,
+        clean=clean,
+        stored_path=stored,
+        ran=list(plan.to_run),
+        skipped=dict(plan.skip_sha),
+        failed=failed,
+        findings=findings,
+        no_log=no_log,
+        suppressed=suppressed,
+        suppression_unreported=unreported,
+        headings=headings,
+        synthesis=synthesis,
+        open_record=open_record,
+        earlier_record=earlier,
+        numbers=_record_numbers(run.collection),
+    )
 
 
 def _record_numbers(collection):
@@ -1056,17 +1345,36 @@ def _record_numbers(collection):
 def aborted_model(sweep_id, sha, clean, stored, reason, logs, open_record=""):
     """The record of a sweep that stopped before collecting (a guard, a crash):
     a failure, never a clean repo."""
-    tails = [f"{f}:\n{log_tail(os.path.join(logs, f))}" for f in sorted(os.listdir(logs))] if os.path.isdir(logs) else []
+    tails = (
+        [f"{f}:\n{log_tail(os.path.join(logs, f))}" for f in sorted(os.listdir(logs))]
+        if os.path.isdir(logs)
+        else []
+    )
     return audit_record.RecordModel(
-        sweep_id=sweep_id, timestamp=now_iso(), sha=sha, clean=clean, stored_path=stored,
-        ran=[], skipped={}, failed={"the sweep": "\n\n".join([reason, *tails])}, findings={}, no_log={},
-        suppressed=0, suppression_unreported=[], headings={}, synthesis="", open_record=open_record)
+        sweep_id=sweep_id,
+        timestamp=now_iso(),
+        sha=sha,
+        clean=clean,
+        stored_path=stored,
+        ran=[],
+        skipped={},
+        failed={"the sweep": "\n\n".join([reason, *tails])},
+        findings={},
+        no_log={},
+        suppressed=0,
+        suppression_unreported=[],
+        headings={},
+        synthesis="",
+        open_record=open_record,
+    )
 
 
 SWEEP_STATE_FILE = "sweep-state.json"
 
 
-def _sweep_origin_main(repo, slug, run_root, sweep_id, only, short, force, open_record=""):
+def _sweep_origin_main(
+    repo, slug, run_root, sweep_id, only, short, force, open_record=""
+):
     """Sweep a fresh worktree of `repo`'s origin/main, store the result, and
     file the audit record. Returns an Outcome."""
     name = slug.split("/", 1)[1]
@@ -1080,14 +1388,27 @@ def _sweep_origin_main(repo, slug, run_root, sweep_id, only, short, force, open_
     try:
         with shellcmd.scratch_worktree(repo, "origin/main", wt):
             added = True
-            return _sweep_checkout(repo, slug, name, wt, run_root, sweep_id, only, short, force, open_record)
+            return _sweep_checkout(
+                repo,
+                slug,
+                name,
+                wt,
+                run_root,
+                sweep_id,
+                only,
+                short,
+                force,
+                open_record,
+            )
     except shellcmd.CmdError as e:
         if added:  # the body or the cleanup failed, not the add
             raise
         return Outcome("failed", f"git worktree add origin/main failed: {e}")
 
 
-def _sweep_checkout(repo, slug, name, wt, run_root, sweep_id, only, short, force, open_record):
+def _sweep_checkout(
+    repo, slug, name, wt, run_root, sweep_id, only, short, force, open_record
+):
     """The body of `_sweep_origin_main` once its worktree `wt` exists."""
     label = triage_label(wt)
     refusal = label_refusal(slug, label)  # before any audit starts
@@ -1096,8 +1417,17 @@ def _sweep_checkout(repo, slug, name, wt, run_root, sweep_id, only, short, force
     earlier = latest_record_url(name)  # before this sweep stores its own
     result, failure = None, None
     try:
-        result = run_sweep(wt, os.path.join(run_root, "run"), only, short, force, key="github:" + slug,
-                           standalone=False, stored_name=name, sweep_id=sweep_id)
+        result = run_sweep(
+            wt,
+            os.path.join(run_root, "run"),
+            only,
+            short,
+            force,
+            key="github:" + slug,
+            standalone=False,
+            stored_name=name,
+            sweep_id=sweep_id,
+        )
     except SystemExit as e:
         if e.code not in (0, None):
             failure = f"sweep stopped before collecting: {e.code if isinstance(e.code, str) else f'exit {e.code}'}"
@@ -1106,31 +1436,62 @@ def _sweep_checkout(repo, slug, name, wt, run_root, sweep_id, only, short, force
     os.makedirs(stored, exist_ok=True)
     for sub in ("collection", "logs"):
         if os.path.isdir(os.path.join(run, sub)):
-            shutil.copytree(os.path.join(run, sub), os.path.join(stored, sub), dirs_exist_ok=True)
+            shutil.copytree(
+                os.path.join(run, sub), os.path.join(stored, sub), dirs_exist_ok=True
+            )
     sha = head_sha(wt)
     dirty = shellcmd.git(["-C", wt, "status", "--porcelain"]).stdout.splitlines()
     clean = "yes" if not dirty else f"no ({len(dirty)} changed paths)"
     if result is None:
-        model = aborted_model(sweep_id, sha, clean, stored, failure or "sweep stopped before collecting",
-                              os.path.join(stored, "logs"), open_record)
+        model = aborted_model(
+            sweep_id,
+            sha,
+            clean,
+            stored,
+            failure or "sweep stopped before collecting",
+            os.path.join(stored, "logs"),
+            open_record,
+        )
         outcome = Outcome("failed", model.failed["the sweep"].splitlines()[0], stored)
     else:
-        model = record_model(result, sweep_id, sha, clean, stored,
-                             os.path.isfile(os.path.join(wt, ".audit-ignore.md")), open_record, earlier)
-        write_json(os.path.join(stored, SWEEP_STATE_FILE),
-                    {"skip_note": result.plan.skip_note,
-                     "failed": {n: t.splitlines()[0] for n, t in model.failed.items()}})
+        model = record_model(
+            result,
+            sweep_id,
+            sha,
+            clean,
+            stored,
+            os.path.isfile(os.path.join(wt, ".audit-ignore.md")),
+            open_record,
+            earlier,
+        )
+        write_json(
+            os.path.join(stored, SWEEP_STATE_FILE),
+            {
+                "skip_note": result.plan.skip_note,
+                "failed": {n: t.splitlines()[0] for n, t in model.failed.items()},
+            },
+        )
         outcome = Outcome("failed" if result.failed else "swept", stored=stored)
         if result.failed:
-            outcome.reason = f"{len(result.failed)} audit(s) failed: {', '.join(result.failed)}"
+            outcome.reason = (
+                f"{len(result.failed)} audit(s) failed: {', '.join(result.failed)}"
+            )
     if not audit_record.worth_filing(model):
         return outcome  # stored with no record: `prune_closed_sweeps` drops it after RUN_TTL_DAYS
     meta = {"repo": slug, "checkout": repo}
-    url, error = file_audit_record(stored, f"Audit record: {name} {sweep_id}", label,
-                                   audit_record.build(model), meta)
+    url, error = file_audit_record(
+        stored,
+        f"Audit record: {name} {sweep_id}",
+        label,
+        audit_record.build(model),
+        meta,
+    )
     outcome.issue_url = url
     if error:
-        outcome.status, outcome.reason = "failed", "; ".join(x for x in (outcome.reason, error) if x)
+        outcome.status, outcome.reason = (
+            "failed",
+            "; ".join(x for x in (outcome.reason, error) if x),
+        )
     return outcome
 
 
@@ -1148,9 +1509,15 @@ class RepoRow:
     def summary_line(self):
         if self.status == "swept":
             return f"{self.label}: swept -> {self.stored}" + (
-                f"; audit record: {self.issue_url}" if self.issue_url
-                else "; no audit record (no findings, no failures)")
-        link = f"; audit record: {self.issue_url}" if self.status == "failed" and self.issue_url else ""
+                f"; audit record: {self.issue_url}"
+                if self.issue_url
+                else "; no audit record (no findings, no failures)"
+            )
+        link = (
+            f"; audit record: {self.issue_url}"
+            if self.status == "failed" and self.issue_url
+            else ""
+        )
         return f"{self.label}: {self.status} ({self.reason}){link}"
 
 
@@ -1168,10 +1535,18 @@ def _multi_one(repo, base, sweep_id, only, short, force, seen):
     label = slug.split("/", 1)[1] if slug else _path_label(repo)
     if refusal:
         return RepoRow(label, "refused", refusal), False
-    if label == MULTI_DIR:  # its stored sweeps would land in the multi-repo index folder
-        return RepoRow(label, "refused", f"a repo named `{MULTI_DIR}` collides with the multi-repo index folder"), False
+    if (
+        label == MULTI_DIR
+    ):  # its stored sweeps would land in the multi-repo index folder
+        return RepoRow(
+            label,
+            "refused",
+            f"a repo named `{MULTI_DIR}` collides with the multi-repo index folder",
+        ), False
     if slug in seen:
-        return RepoRow(label, "skipped", f"{repo} is {slug} again, already swept from {seen[slug]}"), False
+        return RepoRow(
+            label, "skipped", f"{repo} is {slug} again, already swept from {seen[slug]}"
+        ), False
     seen[slug] = repo
     why = resume_unposted(label)
     if why:
@@ -1180,11 +1555,24 @@ def _multi_one(repo, base, sweep_id, only, short, force, seen):
     if why:
         return RepoRow(label, "refused", why), False
     if open_record and not force:
-        return RepoRow(label, "triage pending", open_record, issue_url=open_record), False
-    o = _sweep_origin_main(repo, slug, os.path.join(base, repo_key(repo)), sweep_id, only, short, force, open_record)
+        return RepoRow(
+            label, "triage pending", open_record, issue_url=open_record
+        ), False
+    o = _sweep_origin_main(
+        repo,
+        slug,
+        os.path.join(base, repo_key(repo)),
+        sweep_id,
+        only,
+        short,
+        force,
+        open_record,
+    )
     if o.status == "refused":
         return RepoRow(label, "refused", o.reason), False
-    return RepoRow(label, o.status, o.reason, o.stored, o.issue_url), o.status == "failed"
+    return RepoRow(
+        label, o.status, o.reason, o.stored, o.issue_url
+    ), o.status == "failed"
 
 
 def multi_mode(repos, out, only, short, force):
@@ -1195,7 +1583,9 @@ def multi_mode(repos, out, only, short, force):
     sweep_jobs()  # a bad SWEEP_JOBS stops the run before any repo is touched
     prune_closed_sweeps(RUN_TTL_DAYS)
     sweep_id = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-    base = os.path.abspath(out) if out else os.path.join(cache_base(), "multi-" + sweep_id)
+    base = (
+        os.path.abspath(out) if out else os.path.join(cache_base(), "multi-" + sweep_id)
+    )
     paths = [os.path.abspath(p) for p in repos]
     rows = [RepoRow(_path_label(p), NOT_YET_RUN) for p in paths]
     page, failed = _write_page_or_say(sweep_id, rows), False
@@ -1205,7 +1595,7 @@ def multi_mode(repos, out, only, short, force):
     for i, repo in enumerate(paths):
         try:
             rows[i], bad = _multi_one(repo, base, sweep_id, only, short, force, seen)
-        except Exception as e:  # noqa: BLE001 - reported by name, never swallowed
+        except Exception as e:  # reported by name, never swallowed
             rows[i], bad = RepoRow(_path_label(repo), "failed", f"crashed: {e!r}"), True
         failed = failed or bad
         page = _write_page_or_say(sweep_id, rows)
@@ -1257,8 +1647,10 @@ def multi_page_dir(sweep_id):
 def write_multi_page(sweep_id, rows):
     """Record the pass's rows in its `state.json`, then render the page from
     it: the live pass and `multi-index` render through the same read."""
-    save_record(os.path.join(multi_page_dir(sweep_id), MULTI_STATE_FILE),
-                {"sweep_id": sweep_id, "repos": [dataclasses.asdict(r) for r in rows]})
+    save_record(
+        os.path.join(multi_page_dir(sweep_id), MULTI_STATE_FILE),
+        {"sweep_id": sweep_id, "repos": [dataclasses.asdict(r) for r in rows]},
+    )
     return render_multi_page(sweep_id)
 
 
@@ -1271,7 +1663,9 @@ def state_rows(state_path):
     try:
         return [RepoRow(**r) for r in data["repos"]]
     except (KeyError, TypeError) as e:
-        raise MultiIndexError(f"{state_path} unreadable (not a list of repo rows: {e!r})") from e
+        raise MultiIndexError(
+            f"{state_path} unreadable (not a list of repo rows: {e!r})"
+        ) from e
 
 
 def sweep_marks(stored):
@@ -1292,13 +1686,21 @@ def stored_record(stored):
     an unreadable record file."""
     path = os.path.join(stored, RECORD_FILE)
     if not os.path.isfile(path):
-        return "", ("audit record not filed" if os.path.isfile(os.path.join(stored, "audit-record-0.md")) else None)
+        return "", (
+            "audit record not filed"
+            if os.path.isfile(os.path.join(stored, "audit-record-0.md"))
+            else None
+        )
     rec, why = read_json(path)
     if why or not isinstance(rec, dict):
         return "", f"{RECORD_FILE} unreadable"
     url = str(rec.get("url", ""))
     unposted = rec.get("unposted") or []
-    return url, (f"audit record {url} misses comments {', '.join(map(str, unposted))}" if unposted else None)
+    return url, (
+        f"audit record {url} misses comments {', '.join(map(str, unposted))}"
+        if unposted
+        else None
+    )
 
 
 def rows_from_stored_sweeps(sweep_id):
@@ -1310,10 +1712,19 @@ def rows_from_stored_sweeps(sweep_id):
     for stored in repo_sweep_dirs(sweep_id=sweep_id):
         failed, _, marks_why = sweep_marks(stored)
         url, record_why = stored_record(stored)
-        audits_why = f"{len(failed)} audit(s) failed: {', '.join(failed)}" if failed else None
+        audits_why = (
+            f"{len(failed)} audit(s) failed: {', '.join(failed)}" if failed else None
+        )
         problems = [p for p in (marks_why, audits_why, record_why) if p]
-        rows.append(RepoRow(os.path.basename(os.path.dirname(stored)), "failed" if problems else "swept",
-                            "; ".join(problems), stored, url))
+        rows.append(
+            RepoRow(
+                os.path.basename(os.path.dirname(stored)),
+                "failed" if problems else "swept",
+                "; ".join(problems),
+                stored,
+                url,
+            )
+        )
     return rows
 
 
@@ -1334,27 +1745,51 @@ def _row_reports(stored, page_dir):
     for name in AUDIT_NAMES:
         if not (links[name] or name in failed or name in skipped):
             continue
-        item = (_link(os.path.relpath(os.path.join(collection, links[name]), page_dir), name)
-                if links[name] else html.escape(name))
+        item = (
+            _link(
+                os.path.relpath(os.path.join(collection, links[name]), page_dir), name
+            )
+            if links[name]
+            else html.escape(name)
+        )
         if name in failed:
             item += f' <strong class="mark-failed">FAILED: {html.escape(str(failed[name]))}</strong>'
         if name in skipped:
-            item += f' <em class="mark-unchanged">{html.escape(str(skipped[name]))}</em>'
+            item += (
+                f' <em class="mark-unchanged">{html.escape(str(skipped[name]))}</em>'
+            )
         items.append(f"<li>{item}</li>")
-    note = f"<p>{_MUTED.format('marks unknown: ' + html.escape(why))}</p>" if why else ""
-    return note + (f'<ul>{"".join(items)}</ul>' if items else _MUTED.format("no reports"))
+    note = (
+        f"<p>{_MUTED.format('marks unknown: ' + html.escape(why))}</p>" if why else ""
+    )
+    return note + (
+        f"<ul>{''.join(items)}</ul>" if items else _MUTED.format("no reports")
+    )
 
 
 def _multi_row(row, page_dir):
-    status = html.escape(row.status) + (f" ({html.escape(row.reason)})" if row.reason else "")
+    status = html.escape(row.status) + (
+        f" ({html.escape(row.reason)})" if row.reason else ""
+    )
     index = os.path.join(row.stored, "collection", "index.html") if row.stored else ""
-    sweep = (_link(os.path.relpath(index, page_dir), "sweep index") if index and os.path.isfile(index)
-             else _MUTED.format("no stored sweep"))
-    record = _link(row.issue_url, row.issue_url) if row.issue_url else _MUTED.format("no audit record")
-    reports = _row_reports(row.stored, page_dir) if index and os.path.isfile(index) else ""
-    return (f'<tr data-repo="{html.escape(row.label)}" data-status="{html.escape(row.status)}">'
-            f"<td>{html.escape(row.label)}</td><td>{status}</td><td>{sweep}</td><td>{record}</td>"
-            f"<td>{reports}</td></tr>\n")
+    sweep = (
+        _link(os.path.relpath(index, page_dir), "sweep index")
+        if index and os.path.isfile(index)
+        else _MUTED.format("no stored sweep")
+    )
+    record = (
+        _link(row.issue_url, row.issue_url)
+        if row.issue_url
+        else _MUTED.format("no audit record")
+    )
+    reports = (
+        _row_reports(row.stored, page_dir) if index and os.path.isfile(index) else ""
+    )
+    return (
+        f'<tr data-repo="{html.escape(row.label)}" data-status="{html.escape(row.status)}">'
+        f"<td>{html.escape(row.label)}</td><td>{status}</td><td>{sweep}</td><td>{record}</td>"
+        f"<td>{reports}</td></tr>\n"
+    )
 
 
 def render_multi_page(sweep_id):
@@ -1370,28 +1805,39 @@ def render_multi_page(sweep_id):
     else:
         rows = rows_from_stored_sweeps(sweep_id)
         if not rows:
-            raise MultiIndexError(f"no state at {state_path} and no stored sweep at "
-                                  f"{os.path.join(stored_sweeps_base(), '*', sweep_id)}")
-        note = ('<div class="vt-callout warn">This pass recorded no state.json, so these rows come from its '
-                "stored sweeps alone: a repo it refused, skipped or found triage pending is not listed, "
-                "and the order is by name, not the order given.</div>\n")
+            raise MultiIndexError(
+                f"no state at {state_path} and no stored sweep at "
+                f"{os.path.join(stored_sweeps_base(), '*', sweep_id)}"
+            )
+        note = (
+            '<div class="vt-callout warn">This pass recorded no state.json, so these rows come from its '
+            "stored sweeps alone: a repo it refused, skipped or found triage pending is not listed, "
+            "and the order is by name, not the order given.</div>\n"
+        )
     counts = collections.Counter(r.status for r in rows)
     lede = ", ".join(f"{counts[s]} {s}" for s in REPO_STATUSES if counts[s])
-    body = [note, '<h2>Repos</h2><div class="vt-table-wrap"><table class="audit-table">\n',
-            "<thead><tr><th>Repo</th><th>Status</th><th>Sweep</th><th>Audit record</th><th>Reports</th></tr>"
-            "</thead><tbody>\n", *(_multi_row(r, page_dir) for r in rows), "</tbody></table></div>\n"]
+    body = [
+        note,
+        '<h2>Repos</h2><div class="vt-table-wrap"><table class="audit-table">\n',
+        "<thead><tr><th>Repo</th><th>Status</th><th>Sweep</th><th>Audit record</th><th>Reports</th></tr>"
+        "</thead><tbody>\n",
+        *(_multi_row(r, page_dir) for r in rows),
+        "</tbody></table></div>\n",
+    ]
     os.makedirs(page_dir, exist_ok=True)
     pagelib.copy_assets(page_dir, components=INDEX_COMPONENTS)
     path = os.path.join(page_dir, "index.html")
     with open(path, "w", encoding="utf-8") as f:
-        f.write(pagelib.page(
-            title=f"All-audits multi-repo index {sweep_id}",
-            kicker="All-audits multi-repo sweep",
-            h1=f'{html.escape(sweep_id)} <span style="color:var(--vt-muted)">· {len(rows)} repos</span>',
-            lede=html.escape(lede),
-            body="".join(body),
-            extra_css=_INDEX_CSS,
-        ))
+        f.write(
+            pagelib.page(
+                title=f"All-audits multi-repo index {sweep_id}",
+                kicker="All-audits multi-repo sweep",
+                h1=f'{html.escape(sweep_id)} <span style="color:var(--vt-muted)">· {len(rows)} repos</span>',
+                lede=html.escape(lede),
+                body="".join(body),
+                extra_css=_INDEX_CSS,
+            )
+        )
     return path
 
 
@@ -1400,7 +1846,9 @@ def multi_index_mode(sweep_id):
     or stored sweeps; no `claude` runs. Prints `index:`; exits 1 naming the
     file or paths at fault when it cannot."""
     if not SWEEP_ID.fullmatch(sweep_id):
-        sys.exit(f"all-audits multi-index: {sweep_id!r} is not a sweep id (YYYYMMDD-HHMMSS)")
+        sys.exit(
+            f"all-audits multi-index: {sweep_id!r} is not a sweep id (YYYYMMDD-HHMMSS)"
+        )
     try:
         page = render_multi_page(sweep_id)
     except MultiIndexError as e:
@@ -1415,26 +1863,47 @@ def load_mode(issue, repo_name):
     its stored synthesis; no `claude` runs. Prints `stored:`, `checkout:` and
     `index:`; exits 1 naming the issue and the path when the sweep or its
     collection is missing."""
-    found, why = find_stored_sweep(issue, os.path.basename((repo_name or "").rstrip("/")) or None)
+    found, why = find_stored_sweep(
+        issue, os.path.basename((repo_name or "").rstrip("/")) or None
+    )
     if why:
         sys.exit(f"all-audits load: {why}")
     stored, rec = found
     collection = os.path.join(stored, "collection")
     if not os.path.isdir(collection):
-        sys.exit(f"all-audits load: audit record #{issue}: stored collection missing at {collection}")
+        sys.exit(
+            f"all-audits load: audit record #{issue}: stored collection missing at {collection}"
+        )
     state_path = os.path.join(stored, SWEEP_STATE_FILE)
-    state = json.load(open(state_path, encoding="utf-8")) if os.path.isfile(state_path) else {}
-    notes = {**state.get("skip_note", {}), **{n: f"FAILED: {why}" for n, why in state.get("failed", {}).items()}}
+    state = (
+        json.loads(Path(state_path).read_text(encoding="utf-8"))
+        if os.path.isfile(state_path)
+        else {}
+    )
+    notes = {
+        **state.get("skip_note", {}),
+        **{n: f"FAILED: {why}" for n, why in state.get("failed", {}).items()},
+    }
     run = RunDir.create(stored)
     slug = record_repo(stored, rec)
     print(f"stored: {stored}")
     print(f"repo: {slug}")
     print(f"checkout: {rec.get('checkout', '(not recorded)')}")
-    open_index(collect(run, slug, Plan(skip_note=notes), reuse_synthesis=True, recompute_numbers=False))
+    open_index(
+        collect(
+            run,
+            slug,
+            Plan(skip_note=notes),
+            reuse_synthesis=True,
+            recompute_numbers=False,
+        )
+    )
 
 
 SUGGEST_DAYS = 14
-DEFAULT_ROOTS = "~/src,~/.agents"  # agent-skills lives at ~/.agents/skills, as `landed` scans it
+DEFAULT_ROOTS = (
+    "~/src,~/.agents"  # agent-skills lives at ~/.agents/skills, as `landed` scans it
+)
 
 
 SEARCH_LIMIT = 1000  # `gh search` returns at most 1000 results
@@ -1445,7 +1914,9 @@ def recent_pr_repos():
     last `SUGGEST_DAYS` days. Raises RuntimeError on any `gh` failure, and on a
     reply that hit the result limit: an empty or short list must mean "no
     more PRs", never "the search broke" or "the search was cut off"."""
-    since = (_dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(days=SUGGEST_DAYS)).strftime("%Y-%m-%d")
+    since = (_dt.datetime.now(_dt.UTC) - _dt.timedelta(days=SUGGEST_DAYS)).strftime(
+        "%Y-%m-%d"
+    )
     try:
         rows = tracker.GhTracker().search_prs(since, SEARCH_LIMIT)
     except tracker.TrackerError as e:
@@ -1453,9 +1924,13 @@ def recent_pr_repos():
     try:
         names = {pr["repository"]["nameWithOwner"] for pr in rows}
     except (KeyError, TypeError) as e:
-        raise RuntimeError(f"gh search prs reply unreadable ({type(e).__name__}: {e})") from e
+        raise RuntimeError(
+            f"gh search prs reply unreadable ({type(e).__name__}: {e})"
+        ) from e
     if len(rows) >= SEARCH_LIMIT:
-        raise RuntimeError(f"gh search prs returned {len(rows)} PRs, its limit: the list may be cut off")
+        raise RuntimeError(
+            f"gh search prs returned {len(rows)} PRs, its limit: the list may be cut off"
+        )
     return sorted(n for n in names if n.startswith(OWNER + "/"))
 
 
@@ -1517,21 +1992,31 @@ def mutation_cost_estimate(n, jobs=1, timeout_s=None):
         timeout_s = float(os.environ.get("MUTATION_AUDIT_TIMEOUT", "3600"))
     rounds = -(-n // jobs)
     hours = rounds * 2 * timeout_s / 3600
-    return (f"mutation-all: {n} module{'s' if n != 1 else ''} to mutate, {jobs} at a time; "
-            f"up to {hours:g}h worst case (2 x {timeout_s:g}s per module), plus one `claude` run per module")
+    return (
+        f"mutation-all: {n} module{'s' if n != 1 else ''} to mutate, {jobs} at a time; "
+        f"up to {hours:g}h worst case (2 x {timeout_s:g}s per module), plus one `claude` run per module"
+    )
 
 
 def _prepass_ranker(repo):
     """The `rank_fn` of `mutation_run.run`: the model prepass's order of the
     candidates, which only breaks ties. A failed prepass is named and gives no
     ranking, so the order is recency alone."""
+
     def rank(candidates):
-        result = _run(["claude", *CLAUDE_FLAGS, mutation_prepass_prompt(repo, candidates)], env=claude_env())
+        result = _run(
+            ["claude", *CLAUDE_FLAGS, mutation_prepass_prompt(repo, candidates)],
+            env=claude_env(),
+        )
         ranked = mutation_run.parse_rank(result.stdout, candidates)
         if result.returncode != 0 or not ranked:
-            print(f"mutation prepass gave no ranking (exit {result.returncode}); "
-                  "ordering by recency alone", file=sys.stderr)
+            print(
+                f"mutation prepass gave no ranking (exit {result.returncode}); "
+                "ordering by recency alone",
+                file=sys.stderr,
+            )
         return ranked
+
     return rank
 
 
@@ -1543,9 +2028,12 @@ def mutation_mode(repo, modules, out, whole_repo=False):
     use_prepass = not whole_repo and os.environ.get("AUDITS_NO_SYNTH", "0") != "1"
     try:
         planned = mutation_run.run(
-            repo, load_record(_record_file(repo)), modules=modules,
-            rank_fn=_prepass_ranker(repo) if use_prepass else None)
-    except Exception as e:  # noqa: BLE001 - named below, never an empty target list
+            repo,
+            load_record(_record_file(repo)),
+            modules=modules,
+            rank_fn=_prepass_ranker(repo) if use_prepass else None,
+        )
+    except Exception as e:  # named below, never an empty target list
         if modules is None:
             print(f"mutation-target probe failed: {e!r}", file=sys.stderr)
             sys.exit(1)
@@ -1556,7 +2044,11 @@ def mutation_mode(repo, modules, out, whole_repo=False):
     final_targets = list(modules) if planned is None else planned.targets
     skipped = 0
     if modules is None:
-        max_n = len(final_targets) if whole_repo else int(os.environ.get("MUTATION_MAX", "10"))
+        max_n = (
+            len(final_targets)
+            if whole_repo
+            else int(os.environ.get("MUTATION_MAX", "10"))
+        )
         skipped = max(0, len(final_targets) - max_n)
         final_targets = final_targets[:max_n]
 
@@ -1568,7 +2060,9 @@ def mutation_mode(repo, modules, out, whole_repo=False):
 
     run = RunDir.create(out, worktrees=True)
     collection = run.collection
-    pagelib.copy_assets(collection, components=INDEX_COMPONENTS)  # setup-failure pages link ../assets/
+    pagelib.copy_assets(
+        collection, components=INDEX_COMPONENTS
+    )  # setup-failure pages link ../assets/
     print(f"run dir: {run.root}")
     print(f"collecting under: {collection}\n")
 
@@ -1576,14 +2070,19 @@ def mutation_mode(repo, modules, out, whole_repo=False):
     # A planning failure is a real "don't know", never a silent zero — the
     # index must render this as could-not-determine, not as a repo with zero
     # testless modules.
-    data = ({"error": probe_error} if planned is None
-            else {"no_tests": planned.no_tests, "total": planned.total})
+    data = (
+        {"error": probe_error}
+        if planned is None
+        else {"no_tests": planned.no_tests, "total": planned.total}
+    )
     with open(notest_json, "w", encoding="utf-8") as f:
         json.dump(data, f)
     notest_paths = set(data.get("no_tests", []))
     if notest_paths:
         final_targets = [t for t in final_targets if t not in notest_paths]
-        print(f"no-test modules (0% coverage, reported not mutated): {len(notest_paths)}")
+        print(
+            f"no-test modules (0% coverage, reported not mutated): {len(notest_paths)}"
+        )
 
     if whole_repo:
         print(mutation_cost_estimate(len(final_targets), jobs))
@@ -1592,11 +2091,27 @@ def mutation_mode(repo, modules, out, whole_repo=False):
     try:
         if final_targets:
             with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
-                results = list(pool.map(lambda m: _guarded_mutation_module(repo, m, run), final_targets))
-            failed = [m for m, reason in zip(final_targets, results) if reason]
+                results = list(
+                    pool.map(
+                        lambda m: _guarded_mutation_module(repo, m, run), final_targets
+                    )
+                )
+            failed = [
+                m for m, reason in zip(final_targets, results, strict=True) if reason
+            ]
     finally:
         for d in os.listdir(run.worktrees):
-            shellcmd.git(["-C", repo, "worktree", "remove", "--force", os.path.join(run.worktrees, d)], ok=range(256))
+            shellcmd.git(
+                [
+                    "-C",
+                    repo,
+                    "worktree",
+                    "remove",
+                    "--force",
+                    os.path.join(run.worktrees, d),
+                ],
+                ok=range(256),
+            )
         shellcmd.git(["-C", repo, "worktree", "prune"], ok=range(256))
 
     print(f"\ncollection: {collection}")
@@ -1620,7 +2135,7 @@ def _guarded_mutation_module(repo, module, run):
     other modules still run and it is listed under FAILED modules."""
     try:
         return _run_mutation_module(repo, module, run)
-    except Exception as e:  # noqa: BLE001 - reported by name, never swallowed
+    except Exception as e:  # reported by name, never swallowed
         reason = f"crashed: {e!r}"
         print(f"[mutation:{module}] FAILED: {reason}")
         return reason
@@ -1649,25 +2164,51 @@ def _run_mutation_module(repo, module, run):
         # sweep of `worktrees/` as the backstop for a crash mid-`add`.
         with shellcmd.scratch_worktree(repo, "HEAD", wt):
             added = True
-            if not (os.path.isfile(os.path.join(wt, "uv.lock")) or os.path.isfile(os.path.join(wt, "pyproject.toml"))):
+            if not (
+                os.path.isfile(os.path.join(wt, "uv.lock"))
+                or os.path.isfile(os.path.join(wt, "pyproject.toml"))
+            ):
                 reason = "no recognized env manifest (uv.lock/pyproject.toml); env resolution heuristic ceiling"
-                with open(log, "w", encoding="utf-8") as f:  # report_failure points at it
+                with open(
+                    log, "w", encoding="utf-8"
+                ) as f:  # report_failure points at it
                     f.write(f"{reason}\n")
             else:
                 print(f"[mutation:{module}] resolving env (uv sync)")
                 with open(log, "w", encoding="utf-8") as f:
-                    r = subprocess.run(["uv", "sync"], cwd=wt, stdout=f, stderr=subprocess.STDOUT, env=scrubbed_env())
+                    r = subprocess.run(
+                        ["uv", "sync"],
+                        cwd=wt,
+                        stdout=f,
+                        stderr=subprocess.STDOUT,
+                        env=scrubbed_env(),
+                    )
                 if r.returncode != 0:
                     reason = "uv sync failed"
                 else:
                     print(f"[mutation:{module}] running /mutation-audit {module}")
-                    prompt = (f"/mutation-audit {module}\n{NO_OPEN_INSTRUCTION}"
-                              f"{manifest_instruction(manifest)}{INCONCLUSIVE_INSTRUCTION}")
+                    prompt = (
+                        f"/mutation-audit {module}\n{NO_OPEN_INSTRUCTION}"
+                        f"{manifest_instruction(manifest)}{INCONCLUSIVE_INSTRUCTION}"
+                    )
                     with open(log, "a", encoding="utf-8") as f:
-                        r = subprocess.run(["claude", *CLAUDE_FLAGS, prompt], cwd=wt, stdout=f, stderr=subprocess.STDOUT, check=False, env=claude_env())
+                        r = subprocess.run(
+                            ["claude", *CLAUDE_FLAGS, prompt],
+                            cwd=wt,
+                            stdout=f,
+                            stderr=subprocess.STDOUT,
+                            check=False,
+                            env=claude_env(),
+                        )
                     reason = audit_failure(
-                        r.returncode, lambda: (mutation_answer_failure(run.manifests, slug)
-                                               or collect_from_manifest(run.manifests, slug, collection, slug)))
+                        r.returncode,
+                        lambda: (
+                            mutation_answer_failure(run.manifests, slug)
+                            or collect_from_manifest(
+                                run.manifests, slug, collection, slug
+                            )
+                        ),
+                    )
                     if not reason:
                         record_inconclusive(run.manifests, slug, collection)
     except shellcmd.CmdError as e:
@@ -1686,7 +2227,10 @@ def _run_mutation_module(repo, module, run):
             record_mutation(repo, module)
     # An INCONCLUSIVE run measured nothing: not recorded, so the recency order
     # offers it again.
-    print(f"[mutation:{module}] done" + (f" — INCONCLUSIVE: {why}" if why is not None else ""))
+    print(
+        f"[mutation:{module}] done"
+        + (f" — INCONCLUSIVE: {why}" if why is not None else "")
+    )
     return None
 
 
@@ -1706,74 +2250,150 @@ def _modules(value):
 
 def _sweep_flags(p):
     """The flags a sweep takes, shared by `sweep` and `multi`."""
-    p.add_argument("--out", metavar="DIR", help="write into DIR, accumulating (no wipe)")
+    p.add_argument(
+        "--out", metavar="DIR", help="write into DIR, accumulating (no wipe)"
+    )
     p.add_argument("--only", metavar="A,B", type=_split, help="run just these audits")
-    p.add_argument("--short", action="store_true", help="run only the short set (see audits_data.py)")
+    p.add_argument(
+        "--short",
+        action="store_true",
+        help="run only the short set (see audits_data.py)",
+    )
 
 
 def _parser():
     p = argparse.ArgumentParser(
-        prog="driver.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+        prog="driver.py",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     modes = p.add_subparsers(dest="mode", metavar="MODE", required=True)
 
-    m = modes.add_parser("sweep", help="sweep one repo", description="Sweep one repo: plan, execute, collect.")
-    m.add_argument("repo", nargs="?", default=os.getcwd(), help="repo to audit (default: the current directory)")
+    m = modes.add_parser(
+        "sweep",
+        help="sweep one repo",
+        description="Sweep one repo: plan, execute, collect.",
+    )
+    m.add_argument(
+        "repo",
+        nargs="?",
+        default=os.getcwd(),
+        help="repo to audit (default: the current directory)",
+    )
     _sweep_flags(m)
-    m.add_argument("--force", action="store_true", help="bypass the staleness cache, run everything")
+    m.add_argument(
+        "--force",
+        action="store_true",
+        help="bypass the staleness cache, run everything",
+    )
     m.set_defaults(run=lambda a: sweep(a.repo, a.out, a.only, a.short, a.force))
 
-    m = modes.add_parser("index", help="rebuild the index over a finished collection",
-                         description="Rebuild the index only, over --out DIR's reports; runs no claude.")
-    m.add_argument("repo", nargs="?", default=os.getcwd(), help="the repo the reports are of (default: the current directory)")
-    m.add_argument("--out", metavar="DIR", required=True, help="the dir whose reports to index")
+    m = modes.add_parser(
+        "index",
+        help="rebuild the index over a finished collection",
+        description="Rebuild the index only, over --out DIR's reports; runs no claude.",
+    )
+    m.add_argument(
+        "repo",
+        nargs="?",
+        default=os.getcwd(),
+        help="the repo the reports are of (default: the current directory)",
+    )
+    m.add_argument(
+        "--out", metavar="DIR", required=True, help="the dir whose reports to index"
+    )
     m.set_defaults(run=lambda a: rebuild_index(a.repo, a.out))
 
-    m = modes.add_parser("multi", help="sweep each owned repo from a fresh worktree of its origin/main",
-                         description="Sweep each owned repo in turn from a fresh worktree of its origin/main, "
-                                     "storing each sweep under ~/.local/share/all-audits/ (#1679), and the "
-                                     "multi-repo index linking them under ~/.local/share/all-audits/multi/<sweep-id>/ "
-                                     "(#1721; SKILL.md § Multi-repo).")
+    m = modes.add_parser(
+        "multi",
+        help="sweep each owned repo from a fresh worktree of its origin/main",
+        description="Sweep each owned repo in turn from a fresh worktree of its origin/main, "
+        "storing each sweep under ~/.local/share/all-audits/ (#1679), and the "
+        "multi-repo index linking them under ~/.local/share/all-audits/multi/<sweep-id>/ "
+        "(#1721; SKILL.md § Multi-repo).",
+    )
     m.add_argument("repos", nargs="+", metavar="REPO", help="the repos to sweep")
     _sweep_flags(m)
-    m.add_argument("--force", action="store_true",
-                   help="bypass the staleness cache, run everything, and sweep a repo whose earlier audit record "
-                        "is still open (the new record links the open one) (#1681)")
+    m.add_argument(
+        "--force",
+        action="store_true",
+        help="bypass the staleness cache, run everything, and sweep a repo whose earlier audit record "
+        "is still open (the new record links the open one) (#1681)",
+    )
     m.set_defaults(run=lambda a: multi_mode(a.repos, a.out, a.only, a.short, a.force))
 
-    m = modes.add_parser("multi-index", help="rebuild a multi pass's page",
-                         description="Rebuild a multi pass's page from its recorded state (or, for a pass that "
-                                     "recorded none, from the stored sweeps carrying SWEEP_ID) and print its "
-                                     "index; runs no claude (#1721).")
-    m.add_argument("sweep_id", metavar="SWEEP_ID", help="the pass's sweep id, YYYYMMDD-HHMMSS")
+    m = modes.add_parser(
+        "multi-index",
+        help="rebuild a multi pass's page",
+        description="Rebuild a multi pass's page from its recorded state (or, for a pass that "
+        "recorded none, from the stored sweeps carrying SWEEP_ID) and print its "
+        "index; runs no claude (#1721).",
+    )
+    m.add_argument(
+        "sweep_id", metavar="SWEEP_ID", help="the pass's sweep id, YYYYMMDD-HHMMSS"
+    )
     m.set_defaults(run=lambda a: multi_index_mode(a.sweep_id))
 
-    m = modes.add_parser("load", help="rebuild a stored sweep for triage",
-                         description="Rebuild the stored sweep of audit record ISSUE and print its index, for "
-                                     "/all-audits triage; runs no claude (#1684).")
-    m.add_argument("issue", type=int, metavar="ISSUE", help="the audit record's issue number")
-    m.add_argument("repo_name", nargs="?", metavar="REPO",
-                   help="the repo name, to pick between repos sharing the number")
+    m = modes.add_parser(
+        "load",
+        help="rebuild a stored sweep for triage",
+        description="Rebuild the stored sweep of audit record ISSUE and print its index, for "
+        "/all-audits triage; runs no claude (#1684).",
+    )
+    m.add_argument(
+        "issue", type=int, metavar="ISSUE", help="the audit record's issue number"
+    )
+    m.add_argument(
+        "repo_name",
+        nargs="?",
+        metavar="REPO",
+        help="the repo name, to pick between repos sharing the number",
+    )
     m.set_defaults(run=lambda a: load_mode(a.issue, a.repo_name))
 
-    m = modes.add_parser("suggest", help="print the owned repos worth sweeping",
-                         description="Print the owned repos with a PR in the last 14 days and a local checkout, "
-                                     "one path each, for multi (#1683).")
-    m.add_argument("--roots", metavar="DIR,DIR", type=_split, default=_split(DEFAULT_ROOTS),
-                   help="the directories holding local checkouts (default ~/src,~/.agents)")
+    m = modes.add_parser(
+        "suggest",
+        help="print the owned repos worth sweeping",
+        description="Print the owned repos with a PR in the last 14 days and a local checkout, "
+        "one path each, for multi (#1683).",
+    )
+    m.add_argument(
+        "--roots",
+        metavar="DIR,DIR",
+        type=_split,
+        default=_split(DEFAULT_ROOTS),
+        help="the directories holding local checkouts (default ~/src,~/.agents)",
+    )
     m.set_defaults(run=lambda a: suggest_mode(a.roots))
 
-    m = modes.add_parser("mutation", help="mutation-audit modules, one fresh git worktree each",
-                         description="Run mutation-audit on each module, one fresh git worktree at a time. With "
-                                     "neither --modules nor --all, a prepass picks the modules.")
-    m.add_argument("repo", nargs="?", default=os.getcwd(), help="repo to audit (default: the current directory)")
-    m.add_argument("--out", metavar="DIR", help="write into DIR, accumulating (no wipe)")
+    m = modes.add_parser(
+        "mutation",
+        help="mutation-audit modules, one fresh git worktree each",
+        description="Run mutation-audit on each module, one fresh git worktree at a time. With "
+        "neither --modules nor --all, a prepass picks the modules.",
+    )
+    m.add_argument(
+        "repo",
+        nargs="?",
+        default=os.getcwd(),
+        help="repo to audit (default: the current directory)",
+    )
+    m.add_argument(
+        "--out", metavar="DIR", help="write into DIR, accumulating (no wipe)"
+    )
     which = m.add_mutually_exclusive_group()
-    which.add_argument("--modules", metavar="A.PY,B.PY", type=_modules, help="the modules to mutate")
-    which.add_argument("--all", action="store_true",
-                       help="every module the suggest list names, no MUTATION_MAX cap "
-                            "(prints the module count and a cost estimate first)")
-    m.set_defaults(run=lambda a: mutation_mode(a.repo, a.modules, a.out, whole_repo=a.all))
+    which.add_argument(
+        "--modules", metavar="A.PY,B.PY", type=_modules, help="the modules to mutate"
+    )
+    which.add_argument(
+        "--all",
+        action="store_true",
+        help="every module the suggest list names, no MUTATION_MAX cap "
+        "(prints the module count and a cost estimate first)",
+    )
+    m.set_defaults(
+        run=lambda a: mutation_mode(a.repo, a.modules, a.out, whole_repo=a.all)
+    )
     return p
 
 

@@ -2,23 +2,33 @@
 couple of commits and checks the rendered page, not by running the CLI
 against the real ~/src workspace.
 """
+
 import os
 import subprocess
-import tempfile
 import sys
+import tempfile
+from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
-import generate  # noqa: E402
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
-import fixture_identity  # noqa: E402
+import generate
 
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common")
+)
+import fixture_identity
 
 # A caller's leaked GIT_DIR/GIT_WORK_TREE would redirect every call below at
 # that repo instead of the tmp one; scrub them out of the subprocess env.
-_GIT_ENV_LEAKS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
-                  "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES")
+_GIT_ENV_LEAKS = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+)
 
 
 def _git(repo, *args):
@@ -43,7 +53,9 @@ def repo(tmp_path):
     with open(os.path.join(repo, "a.txt"), "a") as f:
         f.write("world\n")
     _git(repo, "add", "a.txt")
-    _git(repo, "commit", "-q", "-m", "second commit\n\nCloses #5\nCo-Authored-By: Claude")
+    _git(
+        repo, "commit", "-q", "-m", "second commit\n\nCloses #5\nCo-Authored-By: Claude"
+    )
     # A dotted GitHub slug, and an origin/HEAD that records the default branch.
     _git(repo, "remote", "add", "origin", "https://github.com/o/my.repo.git")
     _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
@@ -61,12 +73,14 @@ def test_page_contains_commit_subjects_and_hashes(repo, tmp_path):
     out = str(tmp_path / "landed.html")
     rc = generate.main(["--roots", repo, "--out", out, "100"])
     assert rc == 0
-    page = open(out, encoding="utf-8").read()
+    page = Path(out).read_text(encoding="utf-8")
     assert "first commit" in page
     assert "second commit" in page
     short_hash = subprocess.run(
         ["git", "-C", repo, "log", "-1", "--format=%h"],
-        capture_output=True, text=True, check=True,
+        capture_output=True,
+        text=True,
+        check=True,
         env={k: v for k, v in os.environ.items() if k not in _GIT_ENV_LEAKS},
     ).stdout.strip()
     assert short_hash in page
@@ -76,8 +90,13 @@ def test_page_has_one_h2_per_day(tmp_path, monkeypatch):
     # Author dates are pinned, so a run across local midnight cannot move a commit
     # onto another day: two commits on one day, a third a day later.
     repo = _init_repo(str(tmp_path / "dated"))
-    for i, when in enumerate(["2026-03-10T10:00:00+0000", "2026-03-10T14:00:00+0000",
-                              "2026-03-11T10:00:00+0000"]):
+    for i, when in enumerate(
+        [
+            "2026-03-10T10:00:00+0000",
+            "2026-03-10T14:00:00+0000",
+            "2026-03-11T10:00:00+0000",
+        ]
+    ):
         with open(os.path.join(repo, "a.txt"), "a") as f:
             f.write(f"{i}\n")
         _git(repo, "add", "a.txt")
@@ -89,7 +108,7 @@ def test_page_has_one_h2_per_day(tmp_path, monkeypatch):
     _git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
     out = str(tmp_path / "landed.html")
     generate.main(["--roots", repo, "--out", out, "100"])
-    page = open(out, encoding="utf-8").read()
+    page = Path(out).read_text(encoding="utf-8")
     assert page.count('<h2 class="day"') == 2  # three commits, two days
 
 
@@ -98,7 +117,7 @@ def test_page_links_the_shell_assets_and_writes_them_beside_it(repo, tmp_path):
     so the generator delivers those files next to the page it wrote."""
     out = str(tmp_path / "landed.html")
     generate.main(["--roots", repo, "--out", out, "100"])
-    page = open(out, encoding="utf-8").read()
+    page = Path(out).read_text(encoding="utf-8")
     assert '<link rel="stylesheet" href="assets/base/base.css">' in page
     assert (tmp_path / "assets" / "base" / "base.css").is_file()
     assert (tmp_path / "assets" / "components" / "callout" / "callout.css").is_file()
@@ -128,9 +147,19 @@ def test_commit_has_no_author_field():
 
 
 def _commit(**kw):
-    base = dict(full_hash="f" * 40, short_hash="fffffff", date="2026-11-13 10:00",
-                subject="a <subject>", body="", closes=[], agent=False,
-                files=[("x.py", 3, 1)], add=3, rem=1, diff="+new\n-old\n")
+    base = {
+        "full_hash": "f" * 40,
+        "short_hash": "fffffff",
+        "date": "2026-11-13 10:00",
+        "subject": "a <subject>",
+        "body": "",
+        "closes": [],
+        "agent": False,
+        "files": [("x.py", 3, 1)],
+        "add": 3,
+        "rem": 1,
+        "diff": "+new\n-old\n",
+    }
     base.update(kw)
     return generate.Commit(**base)
 

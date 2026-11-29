@@ -17,6 +17,7 @@ does this, **differently**" escalates.
 The grammar, the three verdicts and the evidence:
 `references/exploration.md`.
 """
+
 import collections
 import json
 import sys
@@ -55,8 +56,14 @@ def check(decisions, tickets):
         try:
             out.append(_verdict(_validated(decision, numbers)))
         except SpecError as exc:
-            out.append(Result(_label(decision), "error", False,
-                              f"{_label(decision)} EXPLORATION ERROR: {exc}"))
+            out.append(
+                Result(
+                    _label(decision),
+                    "error",
+                    False,
+                    f"{_label(decision)} EXPLORATION ERROR: {exc}",
+                )
+            )
     return out
 
 
@@ -72,7 +79,7 @@ def _ticket_numbers(tickets):
         try:
             yield int(str(entry).lstrip("#"))
         except (TypeError, ValueError):
-            raise SpecError(f"not a ticket number: {entry!r}")
+            raise SpecError(f"not a ticket number: {entry!r}") from None
 
 
 def _validated(decision, numbers):
@@ -84,20 +91,24 @@ def _validated(decision, numbers):
     if decision["found"] not in FOUND:
         raise SpecError(
             f"{decision['id']}: found is {decision['found']!r}, "
-            f"not one of {', '.join(FOUND)}")
+            f"not one of {', '.join(FOUND)}"
+        )
     built_by = decision.get("built_by")
     if built_by is not None:
         try:
             built_by = int(str(built_by).lstrip("#"))
         except (TypeError, ValueError):
-            raise SpecError(f"{decision['id']}: not a ticket number: {built_by!r}")
+            raise SpecError(
+                f"{decision['id']}: not a ticket number: {built_by!r}"
+            ) from None
         # A defence citing a ticket outside this spec is not a defence: the
         # whole rule is that *this spec* closes the gap before it ships. Fail
         # closed rather than quietly escalate or quietly excuse it.
         if built_by not in numbers:
             raise SpecError(
                 f"{decision['id']}: built_by names #{built_by}, "
-                "which is not a ticket of this spec")
+                "which is not a ticket of this spec"
+            )
     return {**decision, "built_by": built_by}
 
 
@@ -109,19 +120,27 @@ def _verdict(decision):
     if found == "differs":
         # The one verdict that reaches Chris. The code does this, and it does
         # it another way than the spec decided.
-        return Result(name, "contradicted", True,
-                      f"{name} CONTRADICTED: {what}{trailer}")
+        return Result(
+            name, "contradicted", True, f"{name} CONTRADICTED: {what}{trailer}"
+        )
     if found == "matches":
-        return Result(name, "consistent", False,
-                      f"{name} consistent: {what}")
+        return Result(name, "consistent", False, f"{name} consistent: {what}")
     if built_by is not None:
-        return Result(name, "not-yet-built", False,
-                      f"{name} not yet built, #{built_by} builds it: {what}{trailer}")
+        return Result(
+            name,
+            "not-yet-built",
+            False,
+            f"{name} not yet built, #{built_by} builds it: {what}{trailer}",
+        )
     # Absent, and no slice of this spec builds it. Not drift — the code has
     # never heard of this decision — so it stays a summary line and the
     # controller reads it as a slicing gap, not as a ruling to make.
-    return Result(name, "unbuilt", False,
-                  f"{name} unbuilt, no ticket of this spec builds it: {what}{trailer}")
+    return Result(
+        name,
+        "unbuilt",
+        False,
+        f"{name} unbuilt, no ticket of this spec builds it: {what}{trailer}",
+    )
 
 
 def errors(results):
@@ -140,8 +159,10 @@ def render(results):
     tally = f"{len(results)} decisions checked, {escalating} {noun} for Chris"
     broken = len(errors(results))
     if broken:
-        tally += (f", {broken} exploration error"
-                  f"{'' if broken == 1 else 's'} to fix and re-run")
+        tally += (
+            f", {broken} exploration error"
+            f"{'' if broken == 1 else 's'} to fix and re-run"
+        )
     lines.append(tally)
     return "\n".join(lines)
 
@@ -155,8 +176,7 @@ def main(argv):
             payload = json.load(fh)
         if not isinstance(payload, dict):
             raise SpecError("the exploration file is not a JSON object")
-        results = check(payload.get("decisions") or [],
-                        payload.get("tickets") or [])
+        results = check(payload.get("decisions") or [], payload.get("tickets") or [])
         print(render(results))
     except (OSError, ValueError, SpecError) as exc:
         # A malformed file, or a malformed ticket list — the list every

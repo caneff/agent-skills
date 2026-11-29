@@ -16,6 +16,7 @@ Subcommands: `status` (skills-status.sh's report), `prelock` (safe-update.sh's
 pre-update hash dump), `sync-extras` (safe-update.sh's hand-installed-skill
 sync). Tests: `upstream_test.py`.
 """
+
 import argparse
 import io
 import json
@@ -25,10 +26,11 @@ import shutil
 import subprocess
 import sys
 import tarfile
+from pathlib import Path
 
 
 def _default_gh_runner(*args):
-    return subprocess.run(("gh",) + args, capture_output=True)
+    return subprocess.run(("gh", *args), capture_output=True)
 
 
 # Every `gh api` call in this module goes through this one indirection, so
@@ -56,23 +58,35 @@ def load_items(lock_path, extras_path):
     """
     items = []
     if lock_path and os.path.exists(lock_path):
-        lock = json.load(open(lock_path)).get("skills", {})
+        lock = json.loads(Path(lock_path).read_text()).get("skills", {})
         for name, e in lock.items():
             m = re.search(r"github\.com[:/]+([^/]+)/([^/.]+)", e.get("sourceUrl", ""))
             skill_dir = re.sub(r"/SKILL\.md$", "", e.get("skillPath", ""))
             owner, repo = m.groups() if m else (None, None)
-            items.append({
-                "name": name, "owner": owner, "repo": repo,
-                "dir": skill_dir, "hash": e.get("skillFolderHash", ""), "tag": "",
-            })
+            items.append(
+                {
+                    "name": name,
+                    "owner": owner,
+                    "repo": repo,
+                    "dir": skill_dir,
+                    "hash": e.get("skillFolderHash", ""),
+                    "tag": "",
+                }
+            )
     if extras_path and os.path.exists(extras_path):
-        extras = json.load(open(extras_path))
+        extras = json.loads(Path(extras_path).read_text())
         for name, e in extras.items():
             owner, repo = e["repo"].split("/", 1)
-            items.append({
-                "name": name, "owner": owner, "repo": repo,
-                "dir": e.get("path", ""), "hash": e.get("treeSha", ""), "tag": " [extra]",
-            })
+            items.append(
+                {
+                    "name": name,
+                    "owner": owner,
+                    "repo": repo,
+                    "dir": e.get("path", ""),
+                    "hash": e.get("treeSha", ""),
+                    "tag": " [extra]",
+                }
+            )
     return items
 
 
@@ -83,7 +97,9 @@ def prelock_lines(lock_path, extras_path):
 
 def commit_head(owner, repo):
     """Return (head sha, root tree sha) for a repo's default branch, or None."""
-    r = gh("api", f"repos/{owner}/{repo}/commits/HEAD", "--jq", ".sha+\" \"+.commit.tree.sha")
+    r = gh(
+        "api", f"repos/{owner}/{repo}/commits/HEAD", "--jq", '.sha+" "+.commit.tree.sha'
+    )
     if r.returncode != 0:
         return None
     head, root_tree = r.stdout.decode().split()
@@ -135,7 +151,9 @@ def status_rows(base, lock_path, extras_path):
     cache = {}
     rows = []
     for it in items:
-        r = subprocess.run(["git", "rev-parse", f"{base}:{it['name']}"], capture_output=True, text=True)
+        r = subprocess.run(
+            ["git", "rev-parse", f"{base}:{it['name']}"], capture_output=True, text=True
+        )
         local = r.stdout.strip() if r.returncode == 0 else "MISSING"
         if local == "MISSING" and not os.path.lexists(it["name"]):
             # Gone from the tree and from the disk: its own state, never
@@ -173,7 +191,7 @@ def sync_extras(extras_path):
     """Sync every hand-installed skill in .extra-skills.json from its github
     upstream; rewrites the manifest's treeSha for whatever it updates.
     Returns the report lines (mirrors the old inline script's prints)."""
-    manifest = json.load(open(extras_path))
+    manifest = json.loads(Path(extras_path).read_text())
     cache = {}
     out = []
     for name, e in manifest.items():
@@ -193,18 +211,24 @@ def sync_extras(extras_path):
         if r.returncode != 0:
             out.append(f"  {name}: tarball fetch failed, skipped")
             continue
-        tf = tarfile.open(fileobj=io.BytesIO(r.stdout), mode="r:gz")
-        prefix = tf.getmembers()[0].name.split("/")[0]
-        want = f"{prefix}/{path}".rstrip("/") + "/"
-        if os.path.isdir(name):
-            shutil.rmtree(name)  # reversible: caller's git buffer holds the old version
-        for mem in tf.getmembers():
-            if not mem.isfile() or not mem.name.startswith(want) or ".." in mem.name:
-                continue
-            dest = os.path.join(name, mem.name[len(want):])
-            os.makedirs(os.path.dirname(dest), exist_ok=True)
-            with open(dest, "wb") as f:
-                f.write(tf.extractfile(mem).read())
+        with tarfile.open(fileobj=io.BytesIO(r.stdout), mode="r:gz") as tf:
+            prefix = tf.getmembers()[0].name.split("/")[0]
+            want = f"{prefix}/{path}".rstrip("/") + "/"
+            if os.path.isdir(name):
+                shutil.rmtree(
+                    name
+                )  # reversible: caller's git buffer holds the old version
+            for mem in tf.getmembers():
+                if (
+                    not mem.isfile()
+                    or not mem.name.startswith(want)
+                    or ".." in mem.name
+                ):
+                    continue
+                dest = os.path.join(name, mem.name[len(want) :])
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                with open(dest, "wb") as f:
+                    f.write(tf.extractfile(mem).read())
         e["treeSha"] = up
         out.append(f"  {name}: synced from {repo}@{t['head'][:9]}")
     with open(extras_path, "w") as f:
@@ -218,7 +242,9 @@ def build_parser():
     sub = p.add_subparsers(dest="cmd")
 
     sp = sub.add_parser("status", help="print skills-status.sh's report")
-    sp.add_argument("--base", required=True, help="git rev/tree to read local skill hashes from")
+    sp.add_argument(
+        "--base", required=True, help="git rev/tree to read local skill hashes from"
+    )
     sp.add_argument("--lock", required=True, help="path to .skill-lock.json")
     sp.add_argument("--extras", default=".extra-skills.json")
 
@@ -226,7 +252,9 @@ def build_parser():
     sp.add_argument("--lock", required=True)
     sp.add_argument("--extras", default=".extra-skills.json")
 
-    sp = sub.add_parser("sync-extras", help="sync hand-installed skills from their upstreams")
+    sp = sub.add_parser(
+        "sync-extras", help="sync hand-installed skills from their upstreams"
+    )
     sp.add_argument("--extras", required=True)
 
     return p

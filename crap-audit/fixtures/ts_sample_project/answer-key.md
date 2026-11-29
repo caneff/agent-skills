@@ -24,7 +24,8 @@ something that can't be the minimum, `normalize_ts` fills the non-dominant
 axis with `100.0` — reusing `score()` unchanged still reproduces the
 package's own `crap` value exactly (see table below). The ESLint-`complexity`
 + Istanbul-spatial-join fallback documented in
-`docs/research/crap-ts-tooling.md` (also referenced from `SKILL.md`) stays a
+`git show 2bb412b:docs/research/crap-ts-tooling.md` (also referenced from
+`SKILL.md`) stays a
 real fallback for when the package itself can't run (unsupported test
 runner, parse failure) — not exercised here since the primary path checks
 out.

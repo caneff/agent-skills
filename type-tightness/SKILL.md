@@ -59,15 +59,14 @@ everything the grep found.
 
 ## Grep candidates
 
-Grep does not judge — it only narrows where to look. Two patterns:
+Grep does not judge — it only narrows where to look. One pattern:
 
 - **`Any` usages** — `\bAny\b` in annotations, `TypeVar` bounds, `cast(Any,
   ...)`, `dict[str, Any]`, etc. Import sites (`from typing import Any`) are
   not usages; skip them.
-- **Ignore comments**, every dialect: `# type: ignore` / `# type:
-  ignore[code]` (mypy/ty), `# pyright: ignore` / `# pyright: ignore[code]`,
-  `# mypy: ignore`, `# ty: ignore` / `# ty: ignore[code]`, and the
-  file-level `# mypy: ignore-errors`.
+
+Ignore comments are not grepped: every suppression, in every dialect, is
+`audit.py`'s (step 3b).
 
 ## Triage into buckets & categories
 
@@ -87,14 +86,25 @@ built and used — and sort into:
   elsewhere in the file). Name the precise type same as `loose-any`. A
   genuine boundary — truly dynamic, shape unknown at write time — is not a
   finding; that's the rare `keep`.
-- **`justify`** / `unexplained-ignore` — a suppression with no reason. A bare
-  `# type: ignore` or `# pyright: ignore[reportGeneralTypeIssues]` with
-  nothing after it is unexplained; `# type: ignore  # upstream stub is wrong
-  until v2` is not, regardless of how thin the reason reads. `failure` says
-  what's missing; `extra.severity` carries `blanket` (bare `# type: ignore`,
-  no error code) or `narrowed` (`# type: ignore[assignment]` — scoped to one
-  or more specific error codes). A blanket ignore is worse: it swallows every
-  future error on that line, not just the one it was written for.
+- **`justify`** / `suppression-no-reason` and `suppression-no-code` — the one
+  suppression rule, for every language and every form: `# type: ignore`,
+  `# pyright: ignore`, `# ty: ignore`, `# noqa`, `# shellcheck disable=`,
+  `eslint-disable*`, `@ts-ignore`, `@ts-expect-error`, and test `skip` or
+  `xfail` markers. A reason on the same line or the line above, or it is a
+  finding (`suppression-no-reason`, `extra.severity: "normal"`). A suppression
+  whose syntax takes a rule code and names none (`# noqa`, bare `# type:
+  ignore`, `/* eslint-disable */`) is a separate, higher finding
+  (`suppression-no-code`, `extra.severity: "high"`), reported once per line
+  even when the reason is missing too. `@ts-ignore`, `@ts-expect-error`,
+  `# mypy: ignore-errors` and the test markers take no code, so only the reason
+  rule applies. A present reason is enough, however thin; this audit does not
+  grade it. A second directive on the same comment is not a reason (`# type:
+  ignore[x]  # noqa: E501` is two findings). A missing code is the higher
+  finding because it swallows every future error on that line, not just the
+  one it was written for. `python3 ~/.agents/skills/type-tightness/audit.py
+  <scope>` finds them all mechanically (one JSON row each, `bucket: justify`);
+  copy its rows into the log, and it exits non-zero rather than print nothing
+  when it cannot read the repo. Answer key: `fixtures/answer-key.md`.
 - **`keep`** — surfaced as context only, never a finding driver: a genuine
   boundary `Any` or a suppression that already carries a reason. Do not add
   `keep` rows to `findings.jsonl` — they're not findings. Mention the count
@@ -117,8 +127,8 @@ value = external_api.fetch()  # type: ignore[no-any-return]  # boundary — SDK 
    `dict[str, str]` per every call site. **loose-any**, `tighten`,
    `suggested_type: "dict[str, str]"`.
 2. Not a separate finding — same function, already covered by (1)'s fix.
-3. `# type: ignore` with nothing after it — **unexplained-ignore**,
-   `justify`, `severity: "blanket"` (no error code either).
+3. `# type: ignore` with nothing after it — **suppression-no-code**,
+   `justify`, `severity: "high"` (no error code, and no reason either).
 4. Has a reason ("boundary — SDK is untyped") and a scoped code — check
    whether the boundary claim actually holds. If `external_api`'s SDK ships
    no stubs and its response shape genuinely varies, this is a real
@@ -128,8 +138,8 @@ value = external_api.fetch()  # type: ignore[no-any-return]  # boundary — SDK 
 
 ## Run
 
-0. **Python only.** First run
-   `python3 ~/.agents/skills/all-audits/harness/auditlib.py --applicable <scope>`
+0. **Python, JavaScript and shell only.** First run
+   `python3 ~/.agents/skills/all-audits/harness/auditlib.py --applicable <scope> --languages Python,JavaScript,Shell`
    and follow ~/.agents/skills/all-audits/SKILL.md § Not applicable: exit 3
    means this audit stops there and reports `not applicable: <language>`;
    exit 0, go on.
@@ -137,8 +147,8 @@ value = external_api.fetch()  # type: ignore[no-any-return]  # boundary — SDK 
 1. **Scope.** Audit `$ARGUMENTS` if given; with no argument, scope defaults
    per `~/.agents/skills/all-audits/SKILL.md`'s Scope section. Skip vendored, generated, and dependency trees
    (`node_modules`, `dist`, `.venv`, build output, lockfiles) and any
-   `worktrees/` tree. Python only — this audit has nothing to say about a
-   non-Python file.
+   `worktrees/` tree. The Python steps below read Python files; JavaScript
+   has its own pass (step 3c).
 
 2. **Run the gate and subtract.** `uvx ruff check --select ANN
    --output-format json <scope>` plus the repo's type-checker (`ty`/mypy/
@@ -147,10 +157,36 @@ value = external_api.fetch()  # type: ignore[no-any-return]  # boundary — SDK 
    either tool flags. Any grep candidate on one of those lines is dropped
    before triage — it is the gate's finding, not this audit's.
 
-3. **Grep candidates**, both patterns above, over the surviving scope.
+3. **Grep candidates**, the pattern above, over the surviving scope.
+
+3b. **Suppressions.** Run `audit.py` (above) over the scope. Its rows are
+   findings as they stand; the grep and gate subtraction above do not apply to
+   them. Files under a `fixtures/` directory are skipped: a fixture plants
+   suppressions on purpose. The repo's `.audit-ignore.md`, when present,
+   reaches this audit in the driver's prompt: drop any row that file already
+   rejects, and count it in the manifest's `suppressed`, like any other
+   finding.
+
+3c. **JavaScript.** When the scope holds JavaScript, run
+   `python3 ~/.agents/skills/type-tightness/audit.py --js <scope>`. It runs the
+   tsc that the skills repo's `package.json` and `package-lock.json` pin (run
+   `npm ci` there once, never `npx`) in check-JS mode with no emit and a
+   throwaway config outside the swept repo, which gains no file. Rows, all
+   `unsure` until judged: `explicit-any` (an `any` in a JSDoc `{type}`; the
+   compiler accepts it, so the script reads the JSDoc) and `implicit-any` (a
+   parameter of an exported function the compiler reports, `noImplicitAny`;
+   methods of an exported class are not seen). A repo with no JSDoc type at all
+   gets one `no-jsdoc-types` summary row (`tighten`) in place of the
+   per-parameter rows. `fixtures/` directories are skipped, as in step 3b. `@ts-ignore` and `@ts-expect-error` with no reason are
+   step 3b's rows, not repeated here. **A non-zero exit is a failed audit:**
+   tsc missing or crashed prints the cause and no rows, and the audit reports
+   failed, never "no findings". Judge each `explicit-any` and `implicit-any`
+   row by the one test: name the type, as `loose-any` / `tighten` with
+   `extra.suggested_type`, or drop it. Answer key:
+   `fixtures/js-typed/answer-key.md`.
 
 4. **Triage every remaining candidate** — not a sample — into loose-any /
-   unexplained-ignore / fake-boundary / keep, reading the surrounding code
+   fake-boundary / keep, reading the surrounding code
    each time. Apply the one test before recording anything: named type or
    missing reason, or it doesn't go in the log.
 
@@ -166,11 +202,12 @@ value = external_api.fetch()  # type: ignore[no-any-return]  # boundary — SDK 
 - **Log** — one JSONL line per `tighten`/`justify` finding, the six required
   fields plus `extra`: `file`/`line` of the `Any` or ignore comment,
   `summary` (one line, what's loose), `bucket` (`tighten` / `justify`),
-  `category` (`loose-any` / `unexplained-ignore` / `fake-boundary`), and
+  `category` (`loose-any` / `fake-boundary` / `suppression-no-reason` /
+  `suppression-no-code` / `no-jsdoc-types`), and
   `failure` naming the concrete cost ("caller passes a `list[int]` here and
   gets no error until it hits the missing `.items()` three functions away").
   `extra.suggested_type` on `tighten` findings from `loose-any`/`fake-
-  boundary`; `extra.severity` (`blanket`/`narrowed`) on `justify` findings.
+  boundary`; `extra.severity` (`normal`/`high`) on `justify` findings.
 - **Summary** — the verdict, the `N findings · T tighten · J justify · K
   kept` metabar (`kept` from the count only, no rows), findings grouped by
   bucket then category with counts, and a `vt-callout` naming the highest-

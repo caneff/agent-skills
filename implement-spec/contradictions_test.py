@@ -6,6 +6,7 @@ implements differently, and a decision the code does not mention. What each
 of the three does — escalate to Chris, or land as a summary line — is what
 these assert.
 """
+
 import json
 import os
 import subprocess
@@ -15,10 +16,9 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import contradictions as C  # noqa: E402
+import contradictions as C
 
-CHECKER = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                       "contradictions.py")
+CHECKER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "contradictions.py")
 
 # The fixture spec: 366 is the slice under exploration, 367 the prefactor
 # that builds what 366's decision assumes, 368 an unrelated slice. Shaped
@@ -74,8 +74,7 @@ def test_a_decision_the_code_does_not_mention_does_not_escalate():
 
 
 def test_exactly_one_of_the_three_escalates():
-    got = C.check([BUILT_BY_A_SLICE, IMPLEMENTED_DIFFERENTLY, NOT_IN_THE_CODE],
-                  TICKETS)
+    got = C.check([BUILT_BY_A_SLICE, IMPLEMENTED_DIFFERENTLY, NOT_IN_THE_CODE], TICKETS)
     assert [r.id for r in got if r.escalates] == ["D2"], got
 
 
@@ -87,8 +86,9 @@ def test_not_yet_built_is_a_summary_line_naming_the_ticket_that_builds_it():
 
 
 def test_the_summary_counts_what_the_controller_must_carry_to_chris():
-    out = C.render(C.check([BUILT_BY_A_SLICE, IMPLEMENTED_DIFFERENTLY,
-                            NOT_IN_THE_CODE], TICKETS))
+    out = C.render(
+        C.check([BUILT_BY_A_SLICE, IMPLEMENTED_DIFFERENTLY, NOT_IN_THE_CODE], TICKETS)
+    )
     assert out.endswith("3 decisions checked, 1 contradiction for Chris"), out
     # Escalations last: the summary's other lines precede the one that is a
     # ruling to make.
@@ -133,23 +133,28 @@ def test_the_summary_counts_the_errors_beside_the_contradictions():
 def run_checker(tmp_path, payload):
     path = tmp_path / "exploration.json"
     path.write_text(json.dumps(payload))
-    return subprocess.run([sys.executable, CHECKER, str(path)],
-                          capture_output=True, text=True)
+    return subprocess.run(
+        [sys.executable, CHECKER, str(path)], capture_output=True, text=True
+    )
 
 
 def test_the_cli_reads_an_exploration_file_and_prints_the_summary(tmp_path):
-    out = run_checker(tmp_path, {"tickets": TICKETS,
-                                 "decisions": [BUILT_BY_A_SLICE,
-                                               IMPLEMENTED_DIFFERENTLY,
-                                               NOT_IN_THE_CODE]})
+    out = run_checker(
+        tmp_path,
+        {
+            "tickets": TICKETS,
+            "decisions": [BUILT_BY_A_SLICE, IMPLEMENTED_DIFFERENTLY, NOT_IN_THE_CODE],
+        },
+    )
     assert out.returncode == 0, out.stderr
     assert "1 contradiction for Chris" in out.stdout, out.stdout
 
 
 def test_the_cli_fails_loud_on_a_malformed_exploration_file(tmp_path):
-    out = run_checker(tmp_path, {"tickets": TICKETS,
-                                 "decisions": [{"id": "D9"},
-                                               IMPLEMENTED_DIFFERENTLY]})
+    out = run_checker(
+        tmp_path,
+        {"tickets": TICKETS, "decisions": [{"id": "D9"}, IMPLEMENTED_DIFFERENTLY]},
+    )
     assert out.returncode == 1, out.stdout
     assert "is missing" in out.stderr and "D9" in out.stderr, out.stderr
 

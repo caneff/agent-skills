@@ -17,6 +17,7 @@ What a green run does NOT cover (the seam is blind to it):
 - the slash-command menu in a fresh Claude Code session, and the skill symlink
   and cache on this machine, which the retirement's landing changed.
 """
+
 import json
 import os
 import subprocess
@@ -28,8 +29,11 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 SPEC_DIR = ROOT / "implement-spec"
 RETIRED = "burn" + "down"
-GIT_ENV = {**{k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
-           "HOME": "/nonexistent", "GIT_CONFIG_NOSYSTEM": "1"}
+GIT_ENV = {
+    **{k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+    "HOME": "/nonexistent",
+    "GIT_CONFIG_NOSYSTEM": "1",
+}
 
 
 def tool(name, *args, home=None, env=None):
@@ -37,8 +41,13 @@ def tool(name, *args, home=None, env=None):
     full.update(env or {})
     if home:
         full["HOME"] = str(home)
-    return subprocess.run([sys.executable, str(SPEC_DIR / name), *args], env=full,
-                          text=True, capture_output=True, check=False)
+    return subprocess.run(
+        [sys.executable, str(SPEC_DIR / name), *args],
+        env=full,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
 
 
 @pytest.fixture
@@ -68,14 +77,23 @@ def test_the_renamed_variable_moves_the_cache(tmp_path, repo):
     home = tmp_path / "home"
     home.mkdir()
     runs = tmp_path / "runs"
-    got = tool("runfile.py", "start", "spec-9-t", "--repo", str(repo), home=home,
-               env={"SPEC_RUN_CACHE_DIR": str(runs)})
+    got = tool(
+        "runfile.py",
+        "start",
+        "spec-9-t",
+        "--repo",
+        str(repo),
+        home=home,
+        env={"SPEC_RUN_CACHE_DIR": str(runs)},
+    )
     assert got.returncode == 0, got.stdout + got.stderr
     assert (runs / "spec-9-t.json").is_file()
     assert not (home / ".cache/spec-run").exists()
 
 
-@pytest.mark.parametrize("agents", ["### Include closure\n\nNone.\n", "# Nothing declared\n"])
+@pytest.mark.parametrize(
+    "agents", ["### Include closure\n\nNone.\n", "# Nothing declared\n"]
+)
 def test_identical_closures_stay_two_clumps_in_every_mode(repo, agents):
     (repo / "AGENTS.md").write_text(agents)
     got = tool("closure.py", "--json", str(repo), "1=a/one.py", "2=a/one.py")
@@ -92,27 +110,69 @@ def test_the_grouping_flag_is_gone(repo):
 def test_dispatch_holds_the_clump_a_live_workspace_overlaps(tmp_path, repo):
     home = tmp_path / "home"
     home.mkdir()
-    assert tool("runfile.py", "start", "spec-9-t", "--slots", "2", "--repo", str(repo),
-                home=home).returncode == 0
+    assert (
+        tool(
+            "runfile.py",
+            "start",
+            "spec-9-t",
+            "--slots",
+            "2",
+            "--repo",
+            str(repo),
+            home=home,
+        ).returncode
+        == 0
+    )
     live = tool("closure.py", "--json", str(repo), "1=a/one.py")
     clear = tool("closure.py", "--json", str(repo), "2=a/one.py", "3=b/two.py")
-    in_flight = [{**json.loads(live.stdout)[0], "workspace": str(repo),
-                  "agent": "w-1"}]
-    assert tool("runfile.py", "clump", "spec-9-t", "--tickets", "1", "--workspace",
-                str(repo), "--agent", "w-1", home=home).returncode == 0
+    in_flight = [{**json.loads(live.stdout)[0], "workspace": str(repo), "agent": "w-1"}]
+    assert (
+        tool(
+            "runfile.py",
+            "clump",
+            "spec-9-t",
+            "--tickets",
+            "1",
+            "--workspace",
+            str(repo),
+            "--agent",
+            "w-1",
+            home=home,
+        ).returncode
+        == 0
+    )
     candidates, inflight = tmp_path / "c.json", tmp_path / "i.json"
     candidates.write_text(clear.stdout)
     inflight.write_text(json.dumps(in_flight))
-    got = tool("loop.py", "dispatch", "--candidates", str(candidates), "--in-flight",
-               str(inflight), "--run", "spec-9-t", "--free", "1", "--processes", "1",
-               "--committed-gb", "0", "--no-workspace-diff", home=home)
+    got = tool(
+        "loop.py",
+        "dispatch",
+        "--candidates",
+        str(candidates),
+        "--in-flight",
+        str(inflight),
+        "--run",
+        "spec-9-t",
+        "--free",
+        "1",
+        "--processes",
+        "1",
+        "--committed-gb",
+        "0",
+        "--no-workspace-diff",
+        home=home,
+    )
     assert got.returncode == 0, got.stdout + got.stderr
     assert "dispatch  #3" in got.stdout, got.stdout
     assert "held      #2" in got.stdout, got.stdout
 
 
 def test_drain_runs_off_the_moved_frontier():
-    got = subprocess.run([sys.executable, str(ROOT / "drain/drain.py"), "--help"],
-                         text=True, capture_output=True, check=False)
+    got = subprocess.run(
+        [sys.executable, str(ROOT / "drain/drain.py"), "--help"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
     assert got.returncode == 0, got.stdout + got.stderr
     assert (SPEC_DIR / "frontier.py").is_file()

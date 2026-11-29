@@ -4,16 +4,18 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import owners  # noqa: E402
+import owners
 
 
 @pytest.fixture
 def listed(monkeypatch, tmp_path):
     """Point the reader at a list holding `text`."""
+
     def use(text):
         f = tmp_path / "list"
         f.write_bytes(text.encode())
         monkeypatch.setattr(owners, "OWNERS_FILE", str(f))
+
     return use
 
 

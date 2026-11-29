@@ -27,7 +27,6 @@ from __future__ import annotations
 import json
 import math
 import os
-import time
 from pathlib import Path
 
 WINDOWS = ("five_hour", "seven_day")
@@ -46,7 +45,11 @@ def valid_window(win: object) -> tuple[float, float] | None:
         return None
     pct, resets = win.get("used_percentage"), win.get("resets_at")
     for v in (pct, resets):
-        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        if (
+            isinstance(v, bool)
+            or not isinstance(v, (int, float))
+            or not math.isfinite(v)
+        ):
             return None
     if not 0 <= pct <= 100:
         return None

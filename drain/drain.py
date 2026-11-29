@@ -142,6 +142,7 @@ and its worker or open PR is waited on and checked rather than rebuilt. Only
 repos whose origin owner is the `gh` login or on the owned-owners list
 (`common/owners.py`, #2005).
 """
+
 import argparse
 import collections
 import contextlib
@@ -157,22 +158,28 @@ import sys
 import time
 
 for _dir in ("implement-spec", "implement", "common"):
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", _dir))
+    sys.path.insert(
+        0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", _dir)
+    )
 
-import frontier  # noqa: E402
-import pr_settle  # noqa: E402
-import scratch_run  # noqa: E402
-import selector_check  # noqa: E402
-import shellcmd  # noqa: E402
-import owners  # noqa: E402  (#2005)
-import tracker  # noqa: E402
-from scratch_run import one_line  # noqa: E402
-from selector_check import UNDECLARED  # noqa: E402
+import frontier
+import owners
+import pr_settle
+import scratch_run
+import selector_check
+import shellcmd
+import tracker
+from scratch_run import one_line
+from selector_check import UNDECLARED
 
 READY, HUMAN, CLAIMED = "ready-for-agent", "ready-for-human", frontier.CLAIMED_LABEL
 # What opens the reason `barren_specs` / `human_held_specs` give a spec read_queue passed over.
 HELD_SPEC_REASONS = ("spec with no dispatchable slice", "slice #", "slices #")
-ANCHOR_NOTE, BUNDLE_NOTE, HANDED_NOTE = "drain anchor:", "drain bundle:", "drain could not land"
+ANCHOR_NOTE, BUNDLE_NOTE, HANDED_NOTE = (
+    "drain anchor:",
+    "drain bundle:",
+    "drain could not land",
+)
 CHOOSER_NOTE = "drain chooser:"  # never `BUNDLE_NOTE`: its digits would read as tickets
 # The count a `drain bundle:` note ends with, which is not a ticket.
 # `count_note` writes it and `CANDIDATES` strips it: change the two together.
@@ -181,6 +188,8 @@ CANDIDATES = re.compile(r"\(of \d+ candidates\)")
 
 def count_note(k):
     return f"(of {k} candidates)"
+
+
 BUNDLE_MAX = 8
 MAX_CONSECUTIVE_FAILURES = 2
 
@@ -189,9 +198,11 @@ def consecutive_failure_stop(ctx, failures):
     """The stop reason once `failures` bundles in a row went to Chris, else `None`."""
     if failures < MAX_CONSECUTIVE_FAILURES:
         return None
-    return (f"{failures} bundles in a row went to Chris; the environment is the likelier "
-            f"cause (auth, quota, herdr, implement-dispatch). Check `herdr agent list` and the "
-            f"logs in {ctx.log_dir}.")
+    return (
+        f"{failures} bundles in a row went to Chris; the environment is the likelier "
+        f"cause (auth, quota, herdr, implement-dispatch). Check `herdr agent list` and the "
+        f"logs in {ctx.log_dir}."
+    )
 
 
 # The caps, stated here and nowhere else: the equivalent of `ulimit -v 32G`
@@ -203,7 +214,9 @@ def consecutive_failure_stop(ctx, failures):
 MEMORY_CAP_BYTES = 32 << 30
 WALL_CLOCK_SECONDS = 3 * 60 * 60
 # A spec run builds every slice and reviews the whole, so its clock is longer.
-SPEC_WALL_CLOCK_SECONDS = float(os.environ.get("DRAIN_SPEC_WALL_CLOCK_SECONDS", 12 * 60 * 60))
+SPEC_WALL_CLOCK_SECONDS = float(
+    os.environ.get("DRAIN_SPEC_WALL_CLOCK_SECONDS", 12 * 60 * 60)
+)
 # Never a permission-skipping flag: the bundle chooser runs in the mode the
 # harness already trusts for unattended work. (A worker's own mode is
 # `implement-dispatch`'s.)
@@ -360,19 +373,33 @@ def read_queue(ctx):
     listing = asked(ctx.tracker.issues, READY)
     issues = {i["number"]: i for i in listing}
     try:
-        buckets = frontier.frontier(ctx.repo, READY, tracker=Listed(ctx.tracker, listing))
+        buckets = frontier.frontier(
+            ctx.repo, READY, tracker=Listed(ctx.tracker, listing)
+        )
     except tracker.TrackerError as exc:
         raise DrainError(f"frontier: {exc}") from exc
-    queue = [(t["number"], t["title"], kind) for kind, bucket in ((TICKET, "unblocked"), (SPEC, "spec"))
-             for t in buckets[bucket]]
-    queue = sorted((t for t in queue if HUMAN not in labels_of(issues[t[0]])), key=lambda t: t[0])
+    queue = [
+        (t["number"], t["title"], kind)
+        for kind, bucket in ((TICKET, "unblocked"), (SPEC, "spec"))
+        for t in buckets[bucket]
+    ]
+    queue = sorted(
+        (t for t in queue if HUMAN not in labels_of(issues[t[0]])), key=lambda t: t[0]
+    )
     specs = {n for n, _, k in queue if k == SPEC}
     barren = human_held_specs(ctx, specs)
     barren.update(barren_specs(ctx, issues, buckets, specs - set(barren)))
     queue = [t for t in queue if t[0] not in barren]
-    waiting = {t["spec"] for t in buckets["slice"]} - {t[0] for t in queue} - set(barren)
+    waiting = (
+        {t["spec"] for t in buckets["slice"]} - {t[0] for t in queue} - set(barren)
+    )
     stranded = [(t["number"], t["why"]) for t in buckets["stranded"]]
-    return queue, sorted(waiting), stranded, sorted(passed_over(issues, buckets) + list(barren.items()))
+    return (
+        queue,
+        sorted(waiting),
+        stranded,
+        sorted(passed_over(issues, buckets) + list(barren.items())),
+    )
 
 
 def barren_specs(ctx, issues, buckets, specs):
@@ -385,7 +412,11 @@ def barren_specs(ctx, issues, buckets, specs):
     barren = [n for n in sorted(specs) if n not in ready]
     if not barren:
         return {}
-    blocked = {t["number"]: (name, t) for name in ("blocked", "unresolved") for t in buckets[name]}
+    blocked = {
+        t["number"]: (name, t)
+        for name in ("blocked", "unresolved")
+        for t in buckets[name]
+    }
     held, unread = {n: [] for n in barren}, []
     for n, (name, entry) in blocked.items():
         try:
@@ -397,13 +428,21 @@ def barren_specs(ctx, issues, buckets, specs):
             held[parent["number"]].append((n, name, entry))
     why = {}
     for spec in barren:
-        named = "; ".join(f"#{n} " + held_reason(name, e, native_blockers(ctx, issues[n]) if name == "blocked" else ())
-                          for n, name, e in held[spec])
+        named = "; ".join(
+            f"#{n} "
+            + held_reason(
+                name, e, native_blockers(ctx, issues[n]) if name == "blocked" else ()
+            )
+            for n, name, e in held[spec]
+        )
         if named:
             why[spec] = f"spec with no dispatchable slice: {named}"
         elif unread:
-            why[spec] = ("spec with no dispatchable slice found (the parent of " + refs(unread)
-                         + " could not be read, so its blocked slices are not named)")
+            why[spec] = (
+                "spec with no dispatchable slice found (the parent of "
+                + refs(unread)
+                + " could not be read, so its blocked slices are not named)"
+            )
         else:
             why[spec] = "spec with no dispatchable slice (it has no ready slice)"
     return why
@@ -422,14 +461,23 @@ def human_held_specs(ctx, specs):
     held = collections.defaultdict(list)
     try:
         for issue in ctx.tracker.issues(HUMAN):
-            parent = None if issue.get("pull_request") else frontier.fetch_parent(ctx.tracker, issue)
+            parent = (
+                None
+                if issue.get("pull_request")
+                else frontier.fetch_parent(ctx.tracker, issue)
+            )
             if parent and parent["number"] in specs:
                 held[parent["number"]].append(issue["number"])
     except tracker.TrackerError as exc:
         raise DrainError(f"{HUMAN} slices: {exc}") from exc
-    return {spec: (f"slice #{ns[0]} is {HUMAN}" if len(ns) == 1 else
-                   f"slices {', '.join(f'#{n}' for n in ns)} are {HUMAN}")
-            for spec, ns in ((spec, sorted(ns)) for spec, ns in held.items())}
+    return {
+        spec: (
+            f"slice #{ns[0]} is {HUMAN}"
+            if len(ns) == 1
+            else f"slices {', '.join(f'#{n}' for n in ns)} are {HUMAN}"
+        )
+        for spec, ns in ((spec, sorted(ns)) for spec, ns in held.items())
+    }
 
 
 def native_blockers(ctx, issue):
@@ -481,7 +529,9 @@ def passed_over(issues, buckets):
     placed = {t["number"] for bucket in buckets.values() for t in bucket}
     for n, issue in issues.items():
         labels = labels_of(issue)
-        if issue.get("pull_request") or (n in placed and n not in why and HUMAN not in labels):
+        if issue.get("pull_request") or (
+            n in placed and n not in why and HUMAN not in labels
+        ):
             continue
         if HUMAN in labels:
             why[n] = HUMAN
@@ -529,7 +579,9 @@ def put_first(queue, want):
     exactly when it is there."""
     chosen = [t for t in queue if t[0] == want]
     if not chosen:
-        raise DrainError(f"--anchor #{want} is not an open, ready, unblocked ticket without a kept workspace")
+        raise DrainError(
+            f"--anchor #{want} is not an open, ready, unblocked ticket without a kept workspace"
+        )
     return chosen + [t for t in queue if t[0] != want]
 
 
@@ -537,7 +589,9 @@ def put_first(queue, want):
 def claim_lock(ctx):
     """The lock `implement-dispatch` holds around its own claims, so a spec
     run dispatching at the same moment cannot claim the same ticket."""
-    path = os.path.expanduser("~/.implement-dispatch-claim-" + ctx.repo.replace("/", "__") + ".lock")
+    path = os.path.expanduser(
+        "~/.implement-dispatch-claim-" + ctx.repo.replace("/", "__") + ".lock"
+    )
     with open(path, "a") as lock:
         for _ in range(30):
             try:
@@ -558,7 +612,11 @@ def anchor_kind(note, n):
     that is not exactly what `note_anchor` writes: an unreadable note is never
     resumed as a ticket by default."""
     m = _ANCHOR_NOTE.fullmatch(note.strip())
-    return {"implement": TICKET, "spec": SPEC}[m.group(1)] if m and int(m.group(2)) == n else None
+    return (
+        {"implement": TICKET, "spec": SPEC}[m.group(1)]
+        if m and int(m.group(2)) == n
+        else None
+    )
 
 
 def note_anchor(ctx, anchor, kind):
@@ -570,7 +628,11 @@ def note_anchor(ctx, anchor, kind):
     other order leaves an in-progress ticket no rerun resumes."""
     with claim_lock(ctx):
         view = issue_view(ctx, anchor, "state,labels")
-        if view["state"].lower() != "open" or READY not in labels_of(view) or CLAIMED in labels_of(view):
+        if (
+            view["state"].lower() != "open"
+            or READY not in labels_of(view)
+            or CLAIMED in labels_of(view)
+        ):
             return False
         asked(ctx.tracker.comment, anchor, f"{ANCHOR_NOTE} {branch_of(anchor, kind)}")
     return True
@@ -580,8 +642,10 @@ def claimed_issues(ctx):
     """The open in-progress tickets, lowest first, with pull requests and human-held tickets
     dropped: the one claimed-queue read `resumable` and `claimed_slices` share."""
     claimed = asked(ctx.tracker.claimed)
-    return sorted((i for i in claimed if not i.get("pull_request") and HUMAN not in labels_of(i)),
-                  key=lambda i: i["number"])
+    return sorted(
+        (i for i in claimed if not i.get("pull_request") and HUMAN not in labels_of(i)),
+        key=lambda i: i["number"],
+    )
 
 
 def resumable(ctx, ended):
@@ -598,8 +662,16 @@ def resumable(ctx, ended):
         view = issue_view(ctx, issue["number"], "state,labels,comments")
         if view["state"].lower() != "open" or CLAIMED not in labels_of(view):
             continue
-        marks = [c["body"] for c in view["comments"] if c["body"].startswith((ANCHOR_NOTE, HANDED_NOTE))]
-        kind = anchor_kind(marks[-1], issue["number"]) if marks and marks[-1].startswith(ANCHOR_NOTE) else None
+        marks = [
+            c["body"]
+            for c in view["comments"]
+            if c["body"].startswith((ANCHOR_NOTE, HANDED_NOTE))
+        ]
+        kind = (
+            anchor_kind(marks[-1], issue["number"])
+            if marks and marks[-1].startswith(ANCHOR_NOTE)
+            else None
+        )
         if kind:
             return issue["number"], kind
     return None
@@ -611,9 +683,16 @@ def noted(ctx, anchor):
     note that wraps lines or ends in punctuation still parses; the
     `(of <k> candidates)` count is cut first, since it is not a ticket."""
     comments = issue_view(ctx, anchor, "comments")["comments"]
-    start = max((i for i, c in enumerate(comments) if c["body"].startswith(ANCHOR_NOTE)), default=-1)
-    return {int(x) for c in comments[start + 1:] if c["body"].strip().startswith(BUNDLE_NOTE)
-            for x in re.findall(r"\d+", CANDIDATES.sub("", c["body"]))} - {anchor}
+    start = max(
+        (i for i, c in enumerate(comments) if c["body"].startswith(ANCHOR_NOTE)),
+        default=-1,
+    )
+    return {
+        int(x)
+        for c in comments[start + 1 :]
+        if c["body"].strip().startswith(BUNDLE_NOTE)
+        for x in re.findall(r"\d+", CANDIDATES.sub("", c["body"]))
+    } - {anchor}
 
 
 _PARENTS = {}  # (repo, number) -> parent number or None; a ticket's parent does not change mid-drain
@@ -659,7 +738,7 @@ def bundle_of(ctx, anchor, branch, kind):
     and those an open PR closes, each read live, so a closed, human-held or
     unclaimed one is not the bundle's. A spec's are the slices its run holds."""
     if kind == SPEC:
-        return [anchor] + claimed_slices(ctx, anchor)
+        return [anchor, *claimed_slices(ctx, anchor)]
     hint = noted(ctx, anchor)
     if open_pr(ctx, branch):
         view = asked(ctx.tracker.pr_view, branch, "closingIssuesReferences")
@@ -667,9 +746,13 @@ def bundle_of(ctx, anchor, branch, kind):
     held = []
     for n in sorted(hint):
         view = issue_view(ctx, n, "state,labels")
-        if view["state"].lower() == "open" and CLAIMED in labels_of(view) and HUMAN not in labels_of(view):
+        if (
+            view["state"].lower() == "open"
+            and CLAIMED in labels_of(view)
+            and HUMAN not in labels_of(view)
+        ):
             held.append(n)
-    return [anchor] + held
+    return [anchor, *held]
 
 
 def agent_name(ctx, lead, kind):
@@ -677,7 +760,7 @@ def agent_name(ctx, lead, kind):
     directory name cut to fit 32 characters with `-<lead>` (`-spec-<lead>` for a
     spec run), as that command does (`implement_dispatch.rs`)."""
     suffix = f"-spec-{lead}" if kind == SPEC else f"-{lead}"
-    return os.path.basename(ctx.root)[:32 - len(suffix)] + suffix
+    return os.path.basename(ctx.root)[: 32 - len(suffix)] + suffix
 
 
 def agent_info(name):
@@ -699,7 +782,9 @@ def stop_worker(name):
     """Close the worker's pane, so a bundle handed to Chris does not keep working
     beside the next one. The workspace stays for inspection; the session's
     transcript stays with claude. Best effort: a worker already gone is fine."""
-    with contextlib.suppress(DrainStop, DrainError, KeyError, OSError, shellcmd.CmdError):
+    with contextlib.suppress(
+        DrainStop, DrainError, KeyError, OSError, shellcmd.CmdError
+    ):
         info = agent_info(name)
         if info:
             shellcmd.herdr(["pane", "close", info["pane_id"]], timeout=HERDR_SECONDS)
@@ -721,13 +806,17 @@ def excerpt(ctx, n):
 
 def chooser_prompt(anchor, others, bundle_max):
     """`others` is `(number, title, excerpt)` per candidate."""
-    listing = "\n".join(f"- #{n} {title}: {text}" for n, title, text in others) or "- (none)"
-    return (f"Bundle choice for an unattended drain. #{anchor} is the anchor ticket to build next. Other unblocked "
-            f"ready tickets, each with the start of its body and comments:\n{listing}\n"
-            f"Open any that look related to #{anchor} in full (`gh issue view <n>`, body and comments) and pick those "
-            f"you would naturally fix in the same PR, at most {bundle_max - 1} of them. Change nothing. "
-            f"Your last line is exactly `{BUNDLE_NOTE} <numbers, the anchor first>`, with no other numbers; "
-            f"`{BUNDLE_NOTE} {anchor}` when none belong.")
+    listing = (
+        "\n".join(f"- #{n} {title}: {text}" for n, title, text in others) or "- (none)"
+    )
+    return (
+        f"Bundle choice for an unattended drain. #{anchor} is the anchor ticket to build next. Other unblocked "
+        f"ready tickets, each with the start of its body and comments:\n{listing}\n"
+        f"Open any that look related to #{anchor} in full (`gh issue view <n>`, body and comments) and pick those "
+        f"you would naturally fix in the same PR, at most {bundle_max - 1} of them. Change nothing. "
+        f"Your last line is exactly `{BUNDLE_NOTE} <numbers, the anchor first>`, with no other numbers; "
+        f"`{BUNDLE_NOTE} {anchor}` when none belong."
+    )
 
 
 def choose_bundle(ctx, anchor, others, log):
@@ -739,25 +828,35 @@ def choose_bundle(ctx, anchor, others, log):
     never a reason not to build, and the reason is left on the ticket."""
     if not others:
         return [anchor], None
-    prompt = chooser_prompt(anchor, [(n, t, excerpt(ctx, n)) for n, t in others], ctx.bundle_max)
-    with open(log, "w") as out:  # the prompt first, so a chooser that fails still leaves what it was given
+    prompt = chooser_prompt(
+        anchor, [(n, t, excerpt(ctx, n)) for n, t in others], ctx.bundle_max
+    )
+    with (
+        open(log, "w") as out
+    ):  # the prompt first, so a chooser that fails still leaves what it was given
         out.write(prompt + "\n\n--- chooser output ---\n")
     try:
-        code, text = run_group(["claude", "-p", prompt, "--permission-mode", PERMISSION_MODE], ctx.root, CHOOSER_SECONDS,
-                               preexec=_cap_session)
+        code, text = run_group(
+            ["claude", "-p", prompt, "--permission-mode", PERMISSION_MODE],
+            ctx.root,
+            CHOOSER_SECONDS,
+            preexec=_cap_session,
+        )
     except DrainError as exc:
         return [anchor], one_line(exc, 120)
     with open(log, "a") as out:
         out.write(text)
     lines = [x for x in text.splitlines() if x.strip().startswith(BUNDLE_NOTE)]
     if code or not lines:
-        return [anchor], f"the chooser exited {code} and gave no `{BUNDLE_NOTE}` line (log {log})"
+        return [
+            anchor
+        ], f"the chooser exited {code} and gave no `{BUNDLE_NOTE}` line (log {log})"
     allowed = {n for n, _ in others}
     picked = []
     for n in (int(x) for x in re.findall(r"\d+", CANDIDATES.sub("", lines[-1]))):
         if n in allowed and n not in picked:
             picked.append(n)
-    return [anchor] + picked[:ctx.bundle_max - 1], None
+    return [anchor, *picked[: ctx.bundle_max - 1]], None
 
 
 def dispatch(ctx, bundle, kind):
@@ -772,8 +871,11 @@ def dispatch(ctx, bundle, kind):
         which = ["--spec", str(bundle[0])]
     else:  # a clump is several numbers and says so
         which = (["--clump"] if len(bundle) > 1 else []) + [str(n) for n in bundle]
-    out = subprocess.run(["implement-dispatch", "--repo", ctx.root, "--controller", CONTROLLER, *which],
-                         capture_output=True, text=True)
+    out = subprocess.run(
+        ["implement-dispatch", "--repo", ctx.root, "--controller", CONTROLLER, *which],
+        capture_output=True,
+        text=True,
+    )
     if out.returncode:
         reason = "implement-dispatch failed: " + one_line(out.stderr or out.stdout, 250)
         view = issue_view(ctx, bundle[0], "labels")
@@ -838,7 +940,9 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
     A ticket's worker is never resumed."""
     limit = SPEC_WALL_CLOCK_SECONDS if spec else WALL_CLOCK_SECONDS
     deadline, stalled_since, errors = time.monotonic() + limit, None, 0
-    resumed = set() if resumed is None else resumed  # the agents resumed so far, shared by a bundle's waits
+    resumed = (
+        set() if resumed is None else resumed
+    )  # the agents resumed so far, shared by a bundle's waits
     while True:
         try:
             status = agent_status(agent)
@@ -846,11 +950,20 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
             if status is None or status in IDLE:
                 if open_pr(ctx, branch):
                     outcome = "pr"
-                elif all(issue_view(ctx, n, "state")["state"].lower() == "closed" for n in bundle):
+                elif all(
+                    issue_view(ctx, n, "state")["state"].lower() == "closed"
+                    for n in bundle
+                ):
                     outcome = "closed"
                 elif status is None:
-                    raise WorkerGone(f"the worker {agent} is gone and the build has no PR")
-            if not outcome and status is not None and (status in IDLE or status in STALLED):
+                    raise WorkerGone(
+                        f"the worker {agent} is gone and the build has no PR"
+                    )
+            if (
+                not outcome
+                and status is not None
+                and (status in IDLE or status in STALLED)
+            ):
                 if spec:
                     busy = slices_working(ctx, spec)
                 if status in IDLE and not busy:
@@ -869,12 +982,16 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
                 stalled_since = stalled_since or time.monotonic()
                 if time.monotonic() - stalled_since >= IDLE_GRACE_SECONDS:
                     if spec and status in IDLE and agent not in resumed:
-                        resumed.add(agent)  # before the prompt: one that failed was still the one
+                        resumed.add(
+                            agent
+                        )  # before the prompt: one that failed was still the one
                         stalled_since = None
                         resume(ctx, agent)
                     elif agent in resumed:
-                        raise IdleAfterResume(f"the worker {agent} is {status} with no PR, and drain's one "
-                                              "resume prompt did not help")
+                        raise IdleAfterResume(
+                            f"the worker {agent} is {status} with no PR, and drain's one "
+                            "resume prompt did not help"
+                        )
                     else:
                         raise DrainError(f"the worker {agent} is {status} with no PR")
             else:
@@ -895,7 +1012,9 @@ def run_in_scratch_tree(ctx, cmd, log, head, main):
     `DEFER_EXIT` is a `Deferred` carrying the log's last line; any other
     failure there is a `DrainError`."""
     try:
-        scratch_run.run_in_scratch_tree(ctx.root, main, cmd, log, WALL_CLOCK_SECONDS, head=head)
+        scratch_run.run_in_scratch_tree(
+            ctx.root, main, cmd, log, WALL_CLOCK_SECONDS, head=head
+        )
     except scratch_run.ScratchError as exc:
         if exc.code == DEFER_EXIT:
             raise Deferred(last_line(log)) from None
@@ -912,11 +1031,17 @@ def last_line(log):
     except OSError as exc:
         return f"the seam exited {DEFER_EXIT}; its log could not be read ({one_line(exc, 150)})"
     start = max((i for i, x in enumerate(lines) if x.startswith(RUNNING)), default=-1)
-    said = [x for x in lines[start + 1:] if x.strip()]
-    return one_line(said[-1], 200) if said else f"the seam exited {DEFER_EXIT} with no output"
+    said = [x for x in lines[start + 1 :] if x.strip()]
+    return (
+        one_line(said[-1], 200)
+        if said
+        else f"the seam exited {DEFER_EXIT} with no output"
+    )
 
 
-SELECTOR_CHECK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "implement", "selector_check.py")
+SELECTOR_CHECK = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "implement", "selector_check.py"
+)
 # What the run writes to its log before the per-change command, so a failure
 # names the command that ran, not the shell around it.
 RUNNING = "per-change command: "
@@ -972,16 +1097,32 @@ def skip_reason(ctx, head, body, main):
     if worker_ran_on(body) != head:
         return None
     try:
-        if shellcmd.git(["merge-base", "--is-ancestor", main, head], cwd=ctx.root, ok=(0, 1)).returncode:
+        if shellcmd.git(
+            ["merge-base", "--is-ancestor", main, head], cwd=ctx.root, ok=(0, 1)
+        ).returncode:
             return None
     except shellcmd.CmdError:
         return None
     tool = [sys.executable, SELECTOR_CHECK]
-    same = subprocess.run(tool + ["seam-section", "--root", ctx.root, "--base-rev", main, "--head-rev", head],
-                          capture_output=True, text=True)
+    same = subprocess.run(
+        [
+            *tool,
+            "seam-section",
+            "--root",
+            ctx.root,
+            "--base-rev",
+            main,
+            "--head-rev",
+            head,
+        ],
+        capture_output=True,
+        text=True,
+    )
     if same.returncode or same.stdout.strip() != "same":
         return None
-    if subprocess.run(tool + ["command", "--root", ctx.root, "--rev", main], capture_output=True).returncode:
+    if subprocess.run(
+        [*tool, "command", "--root", ctx.root, "--rev", main], capture_output=True
+    ).returncode:
         return None
     return f"seam rerun skipped: {ctx.default} {main} is in the head {head}, worker's run at {head}"
 
@@ -1004,21 +1145,31 @@ def seam(ctx, head, log, pr, body):
             return main
         except tracker.TrackerError:
             pass
-    log = os.path.abspath(log)  # the commands run in the scratch tree, not in drain's cwd
+    log = os.path.abspath(
+        log
+    )  # the commands run in the scratch tree, not in drain's cwd
     with contextlib.suppress(FileNotFoundError):
-        os.remove(log)  # a conflict writes no log, and an earlier drain's must not answer for it
+        os.remove(
+            log
+        )  # a conflict writes no log, and an earlier drain's must not answer for it
     state = shlex.quote(os.path.splitext(log)[0] + "-selector.json")
-    tool = f"{shlex.quote(sys.executable)} {shlex.quote(os.path.normpath(SELECTOR_CHECK))}"
+    tool = (
+        f"{shlex.quote(sys.executable)} {shlex.quote(os.path.normpath(SELECTOR_CHECK))}"
+    )
     base = f"--root . --rev {shlex.quote(main)}"
-    cmd = (f"export TESTS_JOBS={seam_jobs()}; cmd=$({tool} command {base}) || exit 1; "
-           f"if {tool} list {base} --state {state}; then "
-           f"{tool} comment {base} --state {state} --pr {pr} --repo {shlex.quote(ctx.repo)}; fi; "
-           f"printf '{RUNNING}%s\\n' \"$cmd\"; "
-           'sh -c "$cmd"')
+    cmd = (
+        f"export TESTS_JOBS={seam_jobs()}; cmd=$({tool} command {base}) || exit 1; "
+        f"if {tool} list {base} --state {state}; then "
+        f"{tool} comment {base} --state {state} --pr {pr} --repo {shlex.quote(ctx.repo)}; fi; "
+        f"printf '{RUNNING}%s\\n' \"$cmd\"; "
+        'sh -c "$cmd"'
+    )
     try:
         run_in_scratch_tree(ctx, cmd, log, head, main)
     except DrainError as exc:
-        raise DrainError(f"seam {seam_failure(log) or exc} on the PR merged into main") from exc
+        raise DrainError(
+            f"seam {seam_failure(log) or exc} on the PR merged into main"
+        ) from exc
     return main
 
 
@@ -1033,8 +1184,8 @@ def seam_failure(log):
         return None
     for line in lines:
         if line.startswith(UNDECLARED):
-            return "the repo declares no per-change command: " + line[len(UNDECLARED):]
-    ran = [x[len(RUNNING):] for x in lines if x.startswith(RUNNING)]
+            return "the repo declares no per-change command: " + line[len(UNDECLARED) :]
+    ran = [x[len(RUNNING) :] for x in lines if x.startswith(RUNNING)]
     return f"`{ran[-1]}` failed (output in {log})" if ran else None
 
 
@@ -1048,9 +1199,15 @@ def verify_pr(ctx, branch, anchor, kind):
     refused on UNKNOWN or a check still running (`pr_settle.py` has the
     limits), then its closures and the seam."""
     try:
-        view = pr_settle.settle(pr_settle.gh_reader(branch, ctx.repo, "number,url,closingIssuesReferences,body",
-                                                    tracker=ctx.tracker),
-                                ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker))
+        view = pr_settle.settle(
+            pr_settle.gh_reader(
+                branch,
+                ctx.repo,
+                "number,url,closingIssuesReferences,body",
+                tracker=ctx.tracker,
+            ),
+            ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker),
+        )
     except pr_settle.SettleError as exc:
         url = (exc.view or {}).get("url")
         raise DrainError(f"{url} {exc}" if url else str(exc)) from exc
@@ -1058,17 +1215,27 @@ def verify_pr(ctx, branch, anchor, kind):
     if anchor not in closed:
         raise DrainError(f"{view['url']} does not close the anchor #{anchor}")
     if kind == SPEC:  # the spec and its slices are one bundle, whatever their number
-        foreign = [n for n in sorted(closed - {anchor}) if not is_slice_of(ctx, n, anchor)]
+        foreign = [
+            n for n in sorted(closed - {anchor}) if not is_slice_of(ctx, n, anchor)
+        ]
         if foreign:
-            raise DrainError(f"{view['url']} closes " + ", ".join(f"#{n}" for n in foreign)
-                             + f" which is not a slice of spec #{anchor}")
+            raise DrainError(
+                f"{view['url']} closes "
+                + ", ".join(f"#{n}" for n in foreign)
+                + f" which is not a slice of spec #{anchor}"
+            )
     else:
         unrecorded = closed - {anchor} - noted(ctx, anchor)
         if unrecorded:
-            raise DrainError(f"{view['url']} closes " + ", ".join(f"#{n}" for n in sorted(unrecorded))
-                             + f" which no {BUNDLE_NOTE} comment on #{anchor} names")
+            raise DrainError(
+                f"{view['url']} closes "
+                + ", ".join(f"#{n}" for n in sorted(unrecorded))
+                + f" which no {BUNDLE_NOTE} comment on #{anchor} names"
+            )
         if len(closed) > ctx.bundle_max:
-            raise DrainError(f"{view['url']} closes {len(closed)} tickets, over --bundle-max {ctx.bundle_max}")
+            raise DrainError(
+                f"{view['url']} closes {len(closed)} tickets, over --bundle-max {ctx.bundle_max}"
+            )
     view["closes"] = sorted(closed)
     check_merge(ctx, branch, view)
     return view
@@ -1083,25 +1250,35 @@ def check_merge(ctx, branch, view):
     log = os.path.join(ctx.log_dir, f"{branch}-seam.log")
     for _ in range(BASE_CHECKS):
         try:
-            checked = seam(ctx, view["headRefOid"], log, view["number"], view.get("body"))
+            checked = seam(
+                ctx, view["headRefOid"], log, view["number"], view.get("body")
+            )
         except Deferred as exc:
             exc.view = view
             raise
         git(["fetch", "-q", "origin"], cwd=ctx.root)
         if git(["rev-parse", ctx.default], cwd=ctx.root) == checked:
             return
-    raise DrainError(f"{ctx.default} moved under each of {BASE_CHECKS} merge checks of {view['url']}")
+    raise DrainError(
+        f"{ctx.default} moved under each of {BASE_CHECKS} merge checks of {view['url']}"
+    )
 
 
 def cleanup_notes(ctx, branch):
     """`merge-cleanup`, closing the worker's pane and removing its workspace; a
     failure is a note, never a reason to build again."""
     try:
-        cleanup = subprocess.run(["merge-cleanup", "--repo", ctx.root, branch], capture_output=True, text=True)
+        cleanup = subprocess.run(
+            ["merge-cleanup", "--repo", ctx.root, branch],
+            capture_output=True,
+            text=True,
+        )
     except OSError as exc:
         return [f"merge-cleanup: {exc}"]
     if cleanup.returncode:
-        return ["merge-cleanup failed: " + one_line(cleanup.stderr or cleanup.stdout, 150)]
+        return [
+            "merge-cleanup failed: " + one_line(cleanup.stderr or cleanup.stdout, 150)
+        ]
     return []
 
 
@@ -1131,9 +1308,14 @@ def closes_commit(ctx, n):
     closed the ticket either. Raises `DrainError` when git cannot say."""
     pattern = rf"\b(closes|fixes|resolves) #{n}([^0-9]|$)"
     try:
-        found = git(["log", "-n1", "--format=%H", "-i", "-E", f"--grep={pattern}", ctx.default], cwd=ctx.root)
+        found = git(
+            ["log", "-n1", "--format=%H", "-i", "-E", f"--grep={pattern}", ctx.default],
+            cwd=ctx.root,
+        )
     except DrainError as exc:
-        raise DrainError(f"git log on {ctx.default} failed: {one_line(exc, 100)}") from None
+        raise DrainError(
+            f"git log on {ctx.default} failed: {one_line(exc, 100)}"
+        ) from None
     return found or None
 
 
@@ -1153,12 +1335,21 @@ def close_outcome(ctx, n):
             return f"closed, no PR (landing not verified: {one_line(exc, 100)})", None
         return (LANDED_LABEL, commit) if commit else (MOOT_LABEL, None)
     try:
-        on_main = shellcmd.git(["merge-base", "--is-ancestor", commit, ctx.default], cwd=ctx.root, ok=(0, 1))
+        on_main = shellcmd.git(
+            ["merge-base", "--is-ancestor", commit, ctx.default],
+            cwd=ctx.root,
+            ok=(0, 1),
+        )
     except shellcmd.CmdError as exc:
-        return (f"closed, no PR (landing not verified: could not check closing commit {commit[:8]}: "
-                f"{one_line(exc, 80)})"), None
+        return (
+            f"closed, no PR (landing not verified: could not check closing commit {commit[:8]}: "
+            f"{one_line(exc, 80)})"
+        ), None
     if on_main.returncode == 1:
-        return f"closed, no PR (landing not verified: closing commit {commit[:8]} is not on {ctx.default})", None
+        return (
+            f"closed, no PR (landing not verified: closing commit {commit[:8]} is not on {ctx.default})",
+            None,
+        )
     return LANDED_LABEL, commit
 
 
@@ -1176,11 +1367,20 @@ def finish_closed(ctx, branch, tickets):
     groups = {}
     for n in sorted(tickets):
         groups.setdefault(close_outcome(ctx, n), []).append(n)
+
     def outcome_of(label, sha):
         return MERGED if sha else CLOSED if label == MOOT_LABEL else UNVERIFIED
 
-    results = [{"tickets": ts, "via": label, "sha": sha or "", "note": "", "outcome": outcome_of(label, sha)}
-               for (label, sha), ts in groups.items()]
+    results = [
+        {
+            "tickets": ts,
+            "via": label,
+            "sha": sha or "",
+            "note": "",
+            "outcome": outcome_of(label, sha),
+        }
+        for (label, sha), ts in groups.items()
+    ]
     results[0]["note"] = "; ".join(notes)
     return results
 
@@ -1191,7 +1391,9 @@ def finish(ctx, anchor, branch, view, kind):
     fails is a note on a merged PR, never a reason to build again."""
     notes, sha = [], view["headRefOid"]
     try:
-        sha = asked(ctx.tracker.pr_view, view["number"], "mergeCommit")["mergeCommit"]["oid"]
+        sha = asked(ctx.tracker.pr_view, view["number"], "mergeCommit")["mergeCommit"][
+            "oid"
+        ]
     except (DrainError, KeyError, TypeError) as exc:
         notes.append(f"squash sha unread, head shown: {one_line(exc, 100)}")
     notes += cleanup_notes(ctx, branch)
@@ -1200,8 +1402,16 @@ def finish(ctx, anchor, branch, view, kind):
             relabel(ctx, n, READY)
     except DrainError as exc:
         notes.append("releasing unclosed tickets failed: " + one_line(exc, 150))
-    return [{"tickets": view["closes"], "via": view["url"], "sha": sha, "note": "; ".join(notes), "outcome": MERGED,
-             "deploy": deploy_after_merge(ctx, view["before"])}]
+    return [
+        {
+            "tickets": view["closes"],
+            "via": view["url"],
+            "sha": sha,
+            "note": "; ".join(notes),
+            "outcome": MERGED,
+            "deploy": deploy_after_merge(ctx, view["before"]),
+        }
+    ]
 
 
 # How long a deploy may run, and how many of its last output lines the progress
@@ -1231,8 +1441,15 @@ def deploy_after_merge(ctx, before):
     is read from main after the merge, as the seam's command is read from
     current main; a failed fetch reads the last fetched main, and only a repo
     that declares a deploy is stopped by it."""
+
     def failed(why, command="", status=None):
-        return {"command": command, "status": status, "tail": [], "owed": [], "why": why}
+        return {
+            "command": command,
+            "status": status,
+            "tail": [],
+            "owed": [],
+            "why": why,
+        }
 
     fetched = None
     try:
@@ -1249,24 +1466,42 @@ def deploy_after_merge(ctx, before):
     local = ctx.default.split("/", 1)[-1]  # `ctx.default` is `origin/<branch>`
     try:
         if git(["branch", "--show-current"], cwd=ctx.root) != local:
-            return failed(f"the primary checkout is not on {local}, so it was not fast-forwarded", deploy.command)
+            return failed(
+                f"the primary checkout is not on {local}, so it was not fast-forwarded",
+                deploy.command,
+            )
         git(["merge", "--ff-only", "-q", ctx.default], cwd=ctx.root)
     except DrainError as exc:
-        return failed(f"could not fast-forward the primary checkout: {one_line(exc, 150)}", deploy.command)
+        return failed(
+            f"could not fast-forward the primary checkout: {one_line(exc, 150)}",
+            deploy.command,
+        )
     if before is None:
-        return failed("main's sha before the merge was unread, so `{before}` has no value", deploy.command)
+        return failed(
+            "main's sha before the merge was unread, so `{before}` has no value",
+            deploy.command,
+        )
     command = deploy.command.replace("{before}", before)
     try:
-        status, text = scratch_run.run_group(["sh", "-c", command], ctx.root, DEPLOY_SECONDS)
+        status, text = scratch_run.run_group(
+            ["sh", "-c", command], ctx.root, DEPLOY_SECONDS
+        )
     except scratch_run.ScratchError:
-        return failed(f"timed out after {DEPLOY_SECONDS:g} s (its process group was killed, its output dropped)", command)
+        return failed(
+            f"timed out after {DEPLOY_SECONDS:g} s (its process group was killed, its output dropped)",
+            command,
+        )
     except OSError as exc:
         return failed(f"could not start: {one_line(exc, 100)}", command)
     lines = text.splitlines()
     markers = tuple(m.lower() for m in deploy.markers)
-    return {"command": command, "status": status, "tail": lines[-DEPLOY_TAIL:],
-            "owed": [x.strip() for x in lines if x.strip().lower().startswith(markers)],
-            "why": f"exited {status}" if status else ""}
+    return {
+        "command": command,
+        "status": status,
+        "tail": lines[-DEPLOY_TAIL:],
+        "owed": [x.strip() for x in lines if x.strip().lower().startswith(markers)],
+        "why": f"exited {status}" if status else "",
+    }
 
 
 def say_deploy(result):
@@ -1275,33 +1510,53 @@ def say_deploy(result):
     deploy = result.get("deploy")
     if not deploy:
         return None
-    outcome = "no exit status" if deploy["status"] is None else f"exit {deploy['status']}"
-    say(f"deploy {refs(result['tickets'])}: `{deploy['command']}` -> {outcome}" + (f"  ({deploy['why']})" if deploy["why"] else ""))
+    outcome = (
+        "no exit status" if deploy["status"] is None else f"exit {deploy['status']}"
+    )
+    say(
+        f"deploy {refs(result['tickets'])}: `{deploy['command']}` -> {outcome}"
+        + (f"  ({deploy['why']})" if deploy["why"] else "")
+    )
     for line in deploy["tail"]:
         say(f"deploy output: {line}")
-    return f"deploy {deploy['why']} after merging {result['via']} ({refs(result['tickets'])})" if deploy["why"] else None
+    return (
+        f"deploy {deploy['why']} after merging {result['via']} ({refs(result['tickets'])})"
+        if deploy["why"]
+        else None
+    )
 
 
 def resume(ctx, agent):
     """Prompt an idle spec run once to continue or say what blocks it, and say so (#1710)."""
     prompt_agent(ctx, agent, RESUME_TEXT)
-    say(f"resumed: {agent} was idle with no integration PR; sent it one prompt and restarted the idle grace")
+    say(
+        f"resumed: {agent} was idle with no integration PR; sent it one prompt and restarted the idle grace"
+    )
 
 
-RESUME_TEXT = ("Unattended drain, no controller: you are idle with no integration PR. Continue /implement-spec "
-               "for this spec now, or report what blocks you and stop. Send no messages.")
+RESUME_TEXT = (
+    "Unattended drain, no controller: you are idle with no integration PR. Continue /implement-spec "
+    "for this spec now, or report what blocks you and stop. Send no messages."
+)
 
 
 def nudge_text(reason, pr_up, kind):
     head = "Unattended drain, no controller: "
     if pr_up:
-        return (head + f"the PR is up but drain's check of it failed: {reason} Fix that, push to the PR branch, "
-                "and send no messages.")
+        return (
+            head
+            + f"the PR is up but drain's check of it failed: {reason} Fix that, push to the PR branch, "
+            "and send no messages."
+        )
     if kind == SPEC:
-        return head + (f"the PR is not up yet ({reason}). Finish /implement-spec for this spec now, the slices, "
-                       "the spec-level review and the integration PR, and send no messages.")
-    return head + (f"the PR is not up yet ({reason}). Finish /implement for this ticket now, the build, the "
-                   "review wave and the PR, and send no messages.")
+        return head + (
+            f"the PR is not up yet ({reason}). Finish /implement-spec for this spec now, the slices, "
+            "the spec-level review and the integration PR, and send no messages."
+        )
+    return head + (
+        f"the PR is not up yet ({reason}). Finish /implement for this ticket now, the build, the "
+        "review wave and the PR, and send no messages."
+    )
 
 
 def nudge(ctx, agent, branch, reason, kind):
@@ -1314,9 +1569,24 @@ def prompt_agent(ctx, agent, text):
     """Send `text` to `agent` through herdr and wait for it to start working or block."""
     if agent_status(agent) is None:
         raise WorkerGone(f"the worker {agent} is gone; nothing to prompt")
-    code, out = run_group(["herdr", "agent", "prompt", agent, text,
-                           "--wait", "--until", "working", "--until", "blocked", "--timeout", "30000"],
-                          ctx.root, 60)
+    code, out = run_group(
+        [
+            "herdr",
+            "agent",
+            "prompt",
+            agent,
+            text,
+            "--wait",
+            "--until",
+            "working",
+            "--until",
+            "blocked",
+            "--timeout",
+            "30000",
+        ],
+        ctx.root,
+        60,
+    )
     if code:
         raise DrainError(f"herdr agent prompt {agent} failed: {one_line(out, 150)}")
 
@@ -1337,8 +1607,11 @@ def title_of(ctx, n):
 def announce(ctx, anchor, tickets, kind):
     """The `bundle started:` line: every ticket with its title and the worker's
     herdr pane, said the moment the bundle's worker exists."""
-    say("bundle started: " + "; ".join(f"#{n} {title_of(ctx, n)}" for n in tickets)
-        + f"  pane {agent_name(ctx, anchor, kind)}")
+    say(
+        "bundle started: "
+        + "; ".join(f"#{n} {title_of(ctx, n)}" for n in tickets)
+        + f"  pane {agent_name(ctx, anchor, kind)}"
+    )
 
 
 def work(ctx, anchor, others, resumed, started, kind):
@@ -1347,7 +1620,12 @@ def work(ctx, anchor, others, resumed, started, kind):
     Attempt 1 starts the worker (a resumed bundle finds it or its PR already
     there); attempt 2 prompts the same worker with the first failure's reason,
     since its workspace exists and a second dispatch would refuse it."""
-    branch, agent, reason, bundle = branch_of(anchor, kind), agent_name(ctx, anchor, kind), "", [anchor]
+    branch, agent, reason, bundle = (
+        branch_of(anchor, kind),
+        agent_name(ctx, anchor, kind),
+        "",
+        [anchor],
+    )
     resumed_agents = set()
     # The worker's branch and agent are named for the lowest ticket in the
     # bundle, so every ticket bundled with the anchor is a higher number.
@@ -1358,24 +1636,53 @@ def work(ctx, anchor, others, resumed, started, kind):
                 nudge(ctx, agent, branch, reason, kind)
             elif not resumed:
                 if kind == TICKET:  # a spec's slices are its bundle: nothing to choose
-                    bundle, why = choose_bundle(ctx, anchor, others, os.path.join(ctx.log_dir, f"{repo_slug(ctx)}-{branch}-choose.log"))
+                    bundle, why = choose_bundle(
+                        ctx,
+                        anchor,
+                        others,
+                        os.path.join(
+                            ctx.log_dir, f"{repo_slug(ctx)}-{branch}-choose.log"
+                        ),
+                    )
                     if why:
-                        asked(ctx.tracker.comment, anchor, f"{CHOOSER_NOTE} #{anchor} alone: {why}")
-                    asked(ctx.tracker.comment, anchor, f"{BUNDLE_NOTE} {' '.join(str(n) for n in bundle)} {count_note(len(others))}")
+                        asked(
+                            ctx.tracker.comment,
+                            anchor,
+                            f"{CHOOSER_NOTE} #{anchor} alone: {why}",
+                        )
+                    asked(
+                        ctx.tracker.comment,
+                        anchor,
+                        f"{BUNDLE_NOTE} {' '.join(str(n) for n in bundle)} {count_note(len(others))}",
+                    )
                 dispatch(ctx, bundle, kind)
             tickets = [anchor] + (sorted(noted(ctx, anchor)) if kind == TICKET else [])
             if attempt == 1:
                 announce(ctx, anchor, tickets, kind)
                 started[:] = tickets
-            if wait_for_worker(ctx, branch, agent, tickets, spec=anchor if kind == SPEC else None,
-                               resumed=resumed_agents) == "closed":
+            if (
+                wait_for_worker(
+                    ctx,
+                    branch,
+                    agent,
+                    tickets,
+                    spec=anchor if kind == SPEC else None,
+                    resumed=resumed_agents,
+                )
+                == "closed"
+            ):
                 return finish_closed(ctx, branch, tickets), None
             view = verify_pr(ctx, branch, anchor, kind)
-            view["before"] = main_sha(ctx)  # `{before}` of the deploy (#1726), read as the seam's check last left it
+            view["before"] = main_sha(
+                ctx
+            )  # `{before}` of the deploy (#1726), read as the seam's check last left it
             try:
-                pr_settle.merge(pr_settle.gh_reader(view["number"], ctx.repo, tracker=ctx.tracker),
-                                pr_settle.gh_merger(view["number"], ctx.repo, tracker=ctx.tracker), view["headRefOid"],
-                                ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker))
+                pr_settle.merge(
+                    pr_settle.gh_reader(view["number"], ctx.repo, tracker=ctx.tracker),
+                    pr_settle.gh_merger(view["number"], ctx.repo, tracker=ctx.tracker),
+                    view["headRefOid"],
+                    ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker),
+                )
             except pr_settle.SettleError as exc:
                 raise DrainError(f"{view['url']} {exc}") from exc
         except Deferred as exc:
@@ -1399,28 +1706,44 @@ def defer(ctx, tickets, exc):
     the result, never a reason to fail the build."""
     view, note = exc.view, ""
     try:
-        ctx.tracker.upsert_comment(view["number"], DEFERRED_NOTE, f"{DEFERRED_NOTE} {exc.line}")
+        ctx.tracker.upsert_comment(
+            view["number"], DEFERRED_NOTE, f"{DEFERRED_NOTE} {exc.line}"
+        )
     except tracker.TrackerError as err:
         note = f"note not posted: {one_line(err, 150)}"
-    return {"tickets": tickets, "via": view["url"], "line": exc.line, "note": note, "outcome": DEFERRED}
+    return {
+        "tickets": tickets,
+        "via": view["url"],
+        "line": exc.line,
+        "note": note,
+        "outcome": DEFERRED,
+    }
 
 
 def hand_to_chris(ctx, anchor, reason, kind):
     branch = branch_of(anchor, kind)
     stop_worker(agent_name(ctx, anchor, kind))
     bundle = bundle_of(ctx, anchor, branch, kind)
-    if kind == SPEC:  # the spec run's slice workers would otherwise keep working with nobody to merge them
+    if (
+        kind == SPEC
+    ):  # the spec run's slice workers would otherwise keep working with nobody to merge them
         for n in bundle[1:]:
             stop_worker(agent_name(ctx, n, TICKET))
     for n in bundle:
         relabel(ctx, n, HUMAN)
-        asked(ctx.tracker.comment, n, f"{HANDED_NOTE} this ticket (bundle {refs(bundle)}) after two attempts. "
-           f"Last failure: {reason} The worktree {branch} is kept for inspection and its worker's "
-           "pane is closed; drain skips this ticket until that worktree is removed.")
+        asked(
+            ctx.tracker.comment,
+            n,
+            f"{HANDED_NOTE} this ticket (bundle {refs(bundle)}) after two attempts. "
+            f"Last failure: {reason} The worktree {branch} is kept for inspection and its worker's "
+            "pane is closed; drain skips this ticket until that worktree is removed.",
+        )
     return bundle
 
 
-Result = collections.namedtuple("Result", "merged closed handed deferred stop ended passed unread")
+Result = collections.namedtuple(
+    "Result", "merged closed handed deferred stop ended passed unread"
+)
 
 
 def survey(ctx, retry=True):
@@ -1430,7 +1753,13 @@ def survey(ctx, retry=True):
     queue, waiting, stranded, passed = read_frontier(ctx, retry)
     candidates = anchors(ctx, queue)
     kept = sorted({t[0] for t in queue} - {t[0] for t in candidates})
-    return queue, waiting, stranded, candidates, passed + [(n, "workspace kept") for n in kept]
+    return (
+        queue,
+        waiting,
+        stranded,
+        candidates,
+        passed + [(n, "workspace kept") for n in kept],
+    )
 
 
 def say_unresolved(ctx, prog, passed):
@@ -1460,8 +1789,10 @@ def preflight_for_resume(ctx, prog):
 
 def say_waiting(waiting):
     for spec in waiting:
-        say(f"waiting: ready slices of spec #{spec}, which drain cannot start (it is not "
-            "ready-for-agent, is claimed, or is blocked)")
+        say(
+            f"waiting: ready slices of spec #{spec}, which drain cannot start (it is not "
+            "ready-for-agent, is claimed, or is blocked)"
+        )
 
 
 class Progress:
@@ -1480,7 +1811,10 @@ class Progress:
         # the anchors this drain has taken up: added before `work()`, so none is taken twice, bar a
         # deferred one `record_bundle` releases after another bundle has ended
         self.ended = set()
-        self.cause, self.seen = None, None  # the cause the drain ended on, and the last queue read `(queue, waiting, passed)`
+        self.cause, self.seen = (
+            None,
+            None,
+        )  # the cause the drain ended on, and the last queue read `(queue, waiting, passed)`
 
 
 def next_anchor(ctx, prog):
@@ -1508,7 +1842,9 @@ def next_anchor(ctx, prog):
             return None
         if prog.want:
             if not any(t[0] == prog.want for t in candidates):
-                raise DrainStop(f"--anchor #{prog.want} left the ready queue before drain reached it")
+                raise DrainStop(
+                    f"--anchor #{prog.want} left the ready queue before drain reached it"
+                )
             candidates, prog.want = put_first(candidates, prog.want), None
         anchor, _, kind = candidates[0]
         others = [(n, title) for n, title, k in queue if k == TICKET and n != anchor]
@@ -1524,8 +1860,10 @@ def record_bundle(ctx, prog, anchor, kind, results, reason):
     deferred PR to be tried again."""
     if results and results[0]["outcome"] == DEFERRED:
         result = results[0]
-        say(f"bundle ended: {refs(result['tickets'])}  deferred: {result['line']}"
-            + (f" ({result['note']})" if result["note"] else ""))
+        say(
+            f"bundle ended: {refs(result['tickets'])}  deferred: {result['line']}"
+            + (f" ({result['note']})" if result["note"] else "")
+        )
         prog.started.clear()
         prog.deferred[anchor] = result
         return None
@@ -1534,12 +1872,17 @@ def record_bundle(ctx, prog, anchor, kind, results, reason):
     if results:
         for result in results:
             if result["outcome"] == MERGED:
-                say(f"bundle ended: {refs(result['tickets'])}  merged  {result['via']}  {result['sha']}")
+                say(
+                    f"bundle ended: {refs(result['tickets'])}  merged  {result['via']}  {result['sha']}"
+                )
             else:
                 say(f"bundle ended: {refs(result['tickets'])}  {result['via']}")
             (prog.merged if result["outcome"] == MERGED else prog.closed).append(result)
         prog.started.clear()
-        prog.done, prog.failures = prog.done + sum(len(r["tickets"]) for r in results), 0
+        prog.done, prog.failures = (
+            prog.done + sum(len(r["tickets"]) for r in results),
+            0,
+        )
         # A failed deploy stops the run after the merges already made (#1726).
         stops = [say_deploy(result) for result in results]
         return next((stop for stop in stops if stop), None)
@@ -1564,8 +1907,12 @@ def drain(ctx, limit, limit_name):
             queue, waiting, _, candidates, passed = survey(ctx)
             prog.seen = (queue, waiting, passed)
             say_unresolved(ctx, prog, passed)
-            if not any(t[0] == prog.want for t in candidates) and dict(passed).get(prog.want, "").startswith(HELD_SPEC_REASONS):
-                raise DrainError(f"--anchor #{prog.want} is passed over: {dict(passed)[prog.want]}")
+            if not any(t[0] == prog.want for t in candidates) and dict(passed).get(
+                prog.want, ""
+            ).startswith(HELD_SPEC_REASONS):
+                raise DrainError(
+                    f"--anchor #{prog.want} is passed over: {dict(passed)[prog.want]}"
+                )
             put_first(candidates, prog.want)
         while prog.done < limit:
             pick = next_anchor(ctx, prog)
@@ -1579,16 +1926,26 @@ def drain(ctx, limit, limit_name):
                 break
         else:
             prog.cause = f"{limit_name} reached"
-    except (DrainStop, DrainError) as exc:  # a refusal or a tracker failure, said as it is
+    except (
+        DrainStop,
+        DrainError,
+    ) as exc:  # a refusal or a tracker failure, said as it is
         stop = str(exc)
-    except Exception as exc:  # noqa: BLE001 - the summary of what landed must still print
+    except Exception as exc:  # the summary of what landed must still print
         stop = f"unexpected {type(exc).__name__}: {one_line(exc)}"
     if prog.started:
         say(f"bundle ended: {refs(prog.started)}  stopped: {stop}")
     if stop:
         prog.cause = "stopped"
-    return Result(prog.merged, prog.closed, prog.handed, list(prog.deferred.values()), stop, prog.cause,
-               *passed_at_exit(ctx, prog))
+    return Result(
+        prog.merged,
+        prog.closed,
+        prog.handed,
+        list(prog.deferred.values()),
+        stop,
+        prog.cause,
+        *passed_at_exit(ctx, prog),
+    )
 
 
 def passed_at_exit(ctx, prog):
@@ -1598,24 +1955,37 @@ def passed_at_exit(ctx, prog):
     drain, whose environment may be failing, keeps its last read. Ready tickets
     this drain never started carry the cause as their reason."""
     cause, seen = prog.cause, prog.seen
-    worked = set(prog.ended) | {n for r in prog.merged + prog.closed for n in r["tickets"]} | {n for b, _ in prog.handed for n in b}
+    worked = (
+        set(prog.ended)
+        | {n for r in prog.merged + prog.closed for n in r["tickets"]}
+        | {n for b, _ in prog.handed for n in b}
+    )
     fresh = cause != "stopped" and (seen is None or cause.endswith("reached"))
     unread = None
     if fresh:
         try:
             queue, waiting, _, _, passed = survey(ctx, retry=False)
         except DrainError as exc:
-            seen, unread = None, f"not read (the queue could not be listed at exit: {one_line(exc, 150)})"
+            seen, unread = (
+                None,
+                f"not read (the queue could not be listed at exit: {one_line(exc, 150)})",
+            )
         else:
             seen = (queue, waiting, passed)
     if seen is not None:  # specs the loop's own break did not already name
         say_waiting(seen[1])
     if seen is None:
-        return None, unread or "not read (the drain stopped before the queue was listed)"
+        return (
+            None,
+            unread or "not read (the drain stopped before the queue was listed)",
+        )
     queue, _, passed = seen
     listed = {n for n, _ in passed}
-    return passed + [(n, f"ready, not started ({cause})") for n, _, _ in queue
-                     if n not in worked and n not in listed], None
+    return passed + [
+        (n, f"ready, not started ({cause})")
+        for n, _, _ in queue
+        if n not in worked and n not in listed
+    ], None
 
 
 def summary(result):
@@ -1626,18 +1996,34 @@ def summary(result):
     if result.merged:
         lines.append("merged:")
         for m in result.merged:
-            lines.append(f"  {refs(m['tickets'])}  {m['via']}  {m['sha']}" + (f"  ({m['note']})" if m["note"] else ""))
-            lines += [f"    deploy: {x}" for x in (m.get("deploy") or {}).get("owed", [])]
+            lines.append(
+                f"  {refs(m['tickets'])}  {m['via']}  {m['sha']}"
+                + (f"  ({m['note']})" if m["note"] else "")
+            )
+            lines += [
+                f"    deploy: {x}" for x in (m.get("deploy") or {}).get("owed", [])
+            ]
     if result.closed:
-        lines += ["closed, no PR:"] + [f"  {refs(m['tickets'])}  {m['via']}"
-                                        + (f"  ({m['note']})" if m["note"] else "") for m in result.closed]
+        lines += ["closed, no PR:"] + [
+            f"  {refs(m['tickets'])}  {m['via']}"
+            + (f"  ({m['note']})" if m["note"] else "")
+            for m in result.closed
+        ]
     if result.handed:
         lines += ["handed to Chris:"] + [f"  {refs(b)}  {r}" for b, r in result.handed]
     if result.deferred:
-        lines += ["deferred:"] + [f"  {refs(d['tickets'])}  {d['via']}  {d['line']}" for d in result.deferred]
+        lines += ["deferred:"] + [
+            f"  {refs(d['tickets'])}  {d['via']}  {d['line']}" for d in result.deferred
+        ]
     if result.stop:
         lines.append(f"stopped: {result.stop}")
-    if not (result.merged or result.closed or result.handed or result.deferred or result.stop):
+    if not (
+        result.merged
+        or result.closed
+        or result.handed
+        or result.deferred
+        or result.stop
+    ):
         lines.append("nothing to drain")
     if result.passed is None:
         lines.append(f"passed over: {result.unread}")
@@ -1654,19 +2040,29 @@ def positive(text):
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(description="work the ready-for-agent queue, one bundle at a time")
+    parser = argparse.ArgumentParser(
+        description="work the ready-for-agent queue, one bundle at a time"
+    )
     parser.add_argument("--repo", default=".", help="the repo's primary checkout")
     parser.add_argument("--once", action="store_true", help="one bundle, then stop")
-    parser.add_argument("--max", type=positive, default=None, help="stop after this many tickets")
+    parser.add_argument(
+        "--max", type=positive, default=None, help="stop after this many tickets"
+    )
     parser.add_argument("--bundle-max", type=positive, default=BUNDLE_MAX)
-    parser.add_argument("--anchor", type=positive, default=None,
-                        help="start the first bundle from this ticket, not the oldest ready one")
+    parser.add_argument(
+        "--anchor",
+        type=positive,
+        default=None,
+        help="start the first bundle from this ticket, not the oldest ready one",
+    )
     args = parser.parse_args(argv)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
         # The primary checkout, even when --repo is a linked worktree: workers,
         # their herdr agent names and `merge-cleanup` are all keyed on it.
-        common = git(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=args.repo)
+        common = git(
+            ["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=args.repo
+        )
         root = os.path.dirname(common)
         repo = origin_slug(root)
         issues = tracker.GhTracker(repo)
@@ -1674,19 +2070,29 @@ def main(argv):
         try:
             owned = owners.is_owned(repo.split("/")[0], login)
         except owners.OwnersError as exc:
-            raise DrainError(f"{repo}: {exc}; drain only runs on the caller's own repos") from exc
+            raise DrainError(
+                f"{repo}: {exc}; drain only runs on the caller's own repos"
+            ) from exc
         if not owned:
-            raise DrainError(f"{repo} is not owned by {login} nor on the owned-owners list; "
-                             "drain only runs on the caller's own repos")
+            raise DrainError(
+                f"{repo} is not owned by {login} nor on the owned-owners list; "
+                "drain only runs on the caller's own repos"
+            )
         default = shellcmd.default_branch(root)
-        log_dir = os.environ.get("DRAIN_LOG_DIR") or os.path.expanduser("~/.cache/drain")
+        log_dir = os.environ.get("DRAIN_LOG_DIR") or os.path.expanduser(
+            "~/.cache/drain"
+        )
         os.makedirs(log_dir, exist_ok=True)
     except (DrainError, shellcmd.CmdError) as exc:
         print(f"drain.py: {exc}", file=sys.stderr)
         return 1
     limit = 1 if args.once else (args.max or sys.maxsize)
     limit_name = "--once" if args.once else f"--max {args.max}"
-    run_ = drain(Ctx(root, repo, default, log_dir, args.bundle_max, args.anchor, issues), limit, limit_name)
+    run_ = drain(
+        Ctx(root, repo, default, log_dir, args.bundle_max, args.anchor, issues),
+        limit,
+        limit_name,
+    )
     say(summary(run_))
     return 1 if run_.stop else 0
 

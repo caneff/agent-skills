@@ -37,6 +37,7 @@ different framework: different assertion API, different discovery) — not a
 general classifier. jest, go test, and other non-Python runners are
 out-of-scope follow-ups per the parent spec (#275).
 """
+
 import ast
 import configparser
 import os
@@ -44,8 +45,10 @@ import re
 import sys
 import tomllib
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness"))
-import auditlib  # noqa: E402
+sys.path.insert(
+    0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness")
+)
+import auditlib
 
 MOCK_NAMES = {"Mock", "MagicMock", "patch"}
 # ponytail: 3 is the ceiling. Below it, a test with one or two mocked
@@ -88,10 +91,14 @@ def _test_functions(tree):
     as pytest. This is the framework-detection line: filename + test_ name
     alone can't tell pytest from unittest, but the base class can."""
     unittest_ranges = [
-        (n.lineno, n.end_lineno) for n in ast.walk(tree) if isinstance(n, ast.ClassDef) and _is_unittest_testcase(n)
+        (n.lineno, n.end_lineno)
+        for n in ast.walk(tree)
+        if isinstance(n, ast.ClassDef) and _is_unittest_testcase(n)
     ]
     for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_"):
+        if isinstance(
+            node, (ast.FunctionDef, ast.AsyncFunctionDef)
+        ) and node.name.startswith("test_"):
             if any(start <= node.lineno <= end for start, end in unittest_ranges):
                 continue
             yield node
@@ -101,7 +108,11 @@ def _is_trivial_assert(node):
     test = node.test
     if isinstance(test, ast.Constant) and test.value is True:
         return True
-    if isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], ast.IsNot):
+    if (
+        isinstance(test, ast.Compare)
+        and len(test.ops) == 1
+        and isinstance(test.ops[0], ast.IsNot)
+    ):
         comp = test.comparators[0]
         if isinstance(comp, ast.Constant) and comp.value is None:
             return True
@@ -178,7 +189,9 @@ def _interaction_check(node):
     name = _bare_name(node)
     if name and name.startswith("assert_called"):
         func = node.func
-        return True, ast.unparse(func.value) if isinstance(func, ast.Attribute) else None
+        return True, ast.unparse(func.value) if isinstance(
+            func, ast.Attribute
+        ) else None
     return False, None
 
 
@@ -188,7 +201,11 @@ def is_interaction_only(func):
     for n in ast.walk(func):
         if isinstance(n, ast.Assert):
             checks.append(_interaction_check(n)[0])
-        elif isinstance(n, ast.Expr) and isinstance(n.value, ast.Call) and _interaction_check(n.value)[0]:
+        elif (
+            isinstance(n, ast.Expr)
+            and isinstance(n.value, ast.Call)
+            and _interaction_check(n.value)[0]
+        ):
             checks.append(True)
     if not checks:
         return False
@@ -200,15 +217,23 @@ STUB_KEYWORDS = frozenset({"return_value", "side_effect"})
 
 
 def _has_stub_keyword(call):
-    return isinstance(call, ast.Call) and any(kw.arg in STUB_KEYWORDS for kw in call.keywords)
+    return isinstance(call, ast.Call) and any(
+        kw.arg in STUB_KEYWORDS for kw in call.keywords
+    )
 
 
 def _patch_decorator_stubs(func):
     """Names of the parameters `@patch(..., return_value=...)` stubs. Decorators
     apply bottom-up, so the bottom one fills the first parameter."""
-    patches = [d for d in reversed(func.decorator_list) if isinstance(d, ast.Call) and _call_name(d) in ("patch", "object")]
+    patches = [
+        d
+        for d in reversed(func.decorator_list)
+        if isinstance(d, ast.Call) and _call_name(d) in ("patch", "object")
+    ]
     params = [a.arg for a in func.args.args if a.arg not in ("self", "cls")]
-    return {name for name, d in zip(params, patches) if _has_stub_keyword(d)}
+    return {
+        name for name, d in zip(params, patches, strict=False) if _has_stub_keyword(d)
+    }
 
 
 def _stubbed_receivers(func):
@@ -225,7 +250,11 @@ def _stubbed_receivers(func):
                 elif _has_stub_keyword(n.value):
                     stubbed.add(ast.unparse(target))
         elif isinstance(n, (ast.With, ast.AsyncWith)):
-            stubbed.update(ast.unparse(i.optional_vars) for i in n.items if i.optional_vars and _has_stub_keyword(i.context_expr))
+            stubbed.update(
+                ast.unparse(i.optional_vars)
+                for i in n.items
+                if i.optional_vars and _has_stub_keyword(i.context_expr)
+            )
     return stubbed
 
 
@@ -266,14 +295,17 @@ def private_imports(tree):
     return [
         n.lineno
         for n in ast.walk(tree)
-        if isinstance(n, ast.ImportFrom) and any(_is_private_name(a.name) for a in n.names)
+        if isinstance(n, ast.ImportFrom)
+        and any(_is_private_name(a.name) for a in n.names)
     ]
 
 
 # Wrappers that pass their argument's contents through, so the iterable of
 # `for i, x in enumerate(result)` is `result`. `range` and `len` are absent on
 # purpose: they build numbers from nothing the code under test returned.
-_PASS_THROUGH = frozenset({"enumerate", "zip", "sorted", "reversed", "list", "tuple", "set", "iter"})
+_PASS_THROUGH = frozenset(
+    {"enumerate", "zip", "sorted", "reversed", "list", "tuple", "set", "iter"}
+)
 _VIEW_METHODS = frozenset({"items", "values", "keys"})
 
 
@@ -317,15 +349,24 @@ def has_vacuous_loop_assertion(func):
     from_call = {
         t.id
         for n in ast.walk(func)
-        if isinstance(n, ast.Assign) and any(isinstance(c, ast.Call) and _is_output_call(c) for c in ast.walk(n.value))
+        if isinstance(n, ast.Assign)
+        and any(
+            isinstance(c, ast.Call) and _is_output_call(c) for c in ast.walk(n.value)
+        )
         for t in n.targets
         if isinstance(t, ast.Name)
     }
     inside = set()
     for loop in ast.walk(func):
-        if isinstance(loop, (ast.For, ast.AsyncFor)) and _is_output_iterable(loop.iter, from_call):
+        if isinstance(loop, (ast.For, ast.AsyncFor)) and _is_output_iterable(
+            loop.iter, from_call
+        ):
             inside.update(id(n) for stmt in loop.body for n in ast.walk(stmt))
-    mechs = [m for m in _assertion_mechanisms(func) if not (isinstance(m, ast.Assert) and _is_trivial_assert(m))]
+    mechs = [
+        m
+        for m in _assertion_mechanisms(func)
+        if not (isinstance(m, ast.Assert) and _is_trivial_assert(m))
+    ]
     return bool(mechs) and all(id(m) in inside for m in mechs)
 
 
@@ -334,7 +375,11 @@ def is_empty_or_skipped(func):
     body = [
         n
         for n in func.body
-        if not (isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant) and isinstance(n.value.value, str))
+        if not (
+            isinstance(n, ast.Expr)
+            and isinstance(n.value, ast.Constant)
+            and isinstance(n.value.value, str)
+        )
     ]
     if len(body) == 1 and isinstance(body[0], ast.Pass):
         return True
@@ -344,7 +389,9 @@ def is_empty_or_skipped(func):
         if attr != "skip":
             continue
         if isinstance(dec, ast.Call):
-            has_reason = bool(dec.args) or any(kw.arg == "reason" for kw in dec.keywords)
+            has_reason = bool(dec.args) or any(
+                kw.arg == "reason" for kw in dec.keywords
+            )
             if not has_reason:
                 return True
         else:
@@ -382,7 +429,9 @@ def _expected_exception(call):
     """The exception argument of a `raises(...)` call, positional or by keyword."""
     if call.args:
         return call.args[0]
-    return next((kw.value for kw in call.keywords if kw.arg == "expected_exception"), None)
+    return next(
+        (kw.value for kw in call.keywords if kw.arg == "expected_exception"), None
+    )
 
 
 def has_broad_raises(func):
@@ -404,7 +453,10 @@ def is_nonstrict_xfail(func, xfail_strict):
     wins over it. A non-literal `strict=` is unknown, so it is not flagged."""
     for dec in func.decorator_list:
         target = dec.func if isinstance(dec, ast.Call) else dec
-        if _name_of(target) != "xfail" or _name_of(getattr(target, "value", None)) != "mark":
+        if (
+            _name_of(target) != "xfail"
+            or _name_of(getattr(target, "value", None)) != "mark"
+        ):
             continue
         kws = dec.keywords if isinstance(dec, ast.Call) else []
         strict_kw = next((kw for kw in kws if kw.arg == "strict"), None)
@@ -430,13 +482,19 @@ def lost_tests(tree):
     for body in [tree.body] + [c.body for c in all_classes]:
         by_name = {}
         for stmt in body:
-            if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)) and stmt.name.startswith("test_"):
+            if isinstance(
+                stmt, (ast.FunctionDef, ast.AsyncFunctionDef)
+            ) and stmt.name.startswith("test_"):
                 by_name.setdefault(stmt.name, []).append(stmt.lineno)
         for linenos in by_name.values():
             for lineno in linenos[:-1]:
                 yield lineno, LOST_DUPLICATE
     for cls in classes:
-        funcs = [n for n in cls.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+        funcs = [
+            n
+            for n in cls.body
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+        ]
         if (
             cls.name.startswith("Test")
             and any(f.name == "__init__" for f in funcs)
@@ -452,7 +510,9 @@ _TRUE_WORDS = frozenset({"1", "true", "yes", "on"})
 
 
 def _truthy(value):
-    return value is True or (isinstance(value, str) and value.strip().lower() in _TRUE_WORDS)
+    return value is True or (
+        isinstance(value, str) and value.strip().lower() in _TRUE_WORDS
+    )
 
 
 def _strictness(options):
@@ -476,7 +536,15 @@ def _pytest_options(directory):
     `directory`, in pytest's own precedence order, or None when no file there
     does. A file that matches but cannot be read yields `{}`: unreadable is not
     strict, so its xfail markers are flagged rather than waved through."""
-    for name in ("pytest.toml", ".pytest.toml", "pytest.ini", ".pytest.ini", "pyproject.toml", "tox.ini", "setup.cfg"):
+    for name in (
+        "pytest.toml",
+        ".pytest.toml",
+        "pytest.ini",
+        ".pytest.ini",
+        "pyproject.toml",
+        "tox.ini",
+        "setup.cfg",
+    ):
         path = os.path.join(directory, name)
         if not os.path.isfile(path):
             continue
@@ -494,7 +562,9 @@ def _pytest_options(directory):
             elif name in ("pytest.ini", ".pytest.ini"):
                 options = _read_ini(path, "pytest") or {}
             else:
-                options = _read_ini(path, "pytest" if name == "tox.ini" else "tool:pytest")
+                options = _read_ini(
+                    path, "pytest" if name == "tox.ini" else "tool:pytest"
+                )
                 if options is None:
                     continue
         except (OSError, ValueError, TypeError, AttributeError, configparser.Error):
@@ -529,30 +599,95 @@ PROSE_FILE = re.compile(r"\.md\b")
 # prose assertion. The set is file reads and string handling only; anything
 # else (a subprocess, an imported function) keeps the test out of the category
 # and leaves it to the judgment pass.
-PROSE_OK_BUILTINS = frozenset({"Path", "open", "str", "len", "sorted", "set", "list", "any", "all"})
+PROSE_OK_BUILTINS = frozenset(
+    {"Path", "open", "str", "len", "sorted", "set", "list", "any", "all"}
+)
 # Methods on any receiver: file reads and string handling.
 PROSE_OK_METHODS = frozenset(
     {
-        "read", "read_text", "read_bytes", "lower", "upper",
-        "strip", "lstrip", "rstrip", "split", "splitlines", "replace", "startswith", "endswith", "find",
-        "index", "count", "decode", "group",
+        "read",
+        "read_text",
+        "read_bytes",
+        "lower",
+        "upper",
+        "strip",
+        "lstrip",
+        "rstrip",
+        "split",
+        "splitlines",
+        "replace",
+        "startswith",
+        "endswith",
+        "find",
+        "index",
+        "count",
+        "decode",
+        "group",
     }
 )
 # Methods whose names are generic enough to belong to code under test, so they
 # count only on the stdlib module that owns them.
 PROSE_OK_MODULE_METHODS = {
-    "re": frozenset({"search", "match", "fullmatch", "findall", "sub", "compile", "escape"}),
+    "re": frozenset(
+        {"search", "match", "fullmatch", "findall", "sub", "compile", "escape"}
+    ),
     "path": frozenset({"join", "dirname", "abspath", "exists"}),
 }
 # Shell commands that only read or reshape text: the shell counterpart of the
 # PROSE_OK_* sets above.
 SHELL_OK_WORDS = frozenset(
     {
-        "grep", "egrep", "fgrep", "sed", "tr", "cat", "awk", "test", "[", "[[", "echo", "printf", "cd",
-        "dirname", "pwd", "set", "case", "esac", "for", "do", "done", "if", "then", "else", "elif", "fi",
-        "while", "read", "local", "return", "exit", "shift", "true", "false", ":", "head", "tail", "wc",
-        "sort", "cut", "uniq", "basename", "readlink", "unset", "export", "declare", "!", "{", "}", ";;",
-        "((", "unset",
+        "grep",
+        "egrep",
+        "fgrep",
+        "sed",
+        "tr",
+        "cat",
+        "awk",
+        "test",
+        "[",
+        "[[",
+        "echo",
+        "printf",
+        "cd",
+        "dirname",
+        "pwd",
+        "set",
+        "case",
+        "esac",
+        "for",
+        "do",
+        "done",
+        "if",
+        "then",
+        "else",
+        "elif",
+        "fi",
+        "while",
+        "read",
+        "local",
+        "return",
+        "exit",
+        "shift",
+        "true",
+        "false",
+        ":",
+        "head",
+        "tail",
+        "wc",
+        "sort",
+        "cut",
+        "uniq",
+        "basename",
+        "readlink",
+        "unset",
+        "export",
+        "declare",
+        "!",
+        "{",
+        "}",
+        ";;",
+        "((",
     }
 )
 
@@ -576,10 +711,16 @@ def _is_prose_call(call, helpers=frozenset()):
     if isinstance(f, ast.Attribute):
         if f.attr in PROSE_OK_METHODS:
             return True
-        if f.attr == "join" and isinstance(f.value, ast.Constant) and isinstance(f.value.value, str):
+        if (
+            f.attr == "join"
+            and isinstance(f.value, ast.Constant)
+            and isinstance(f.value.value, str)
+        ):
             return True
         # Path operations, only on a path built in place: `Path(x).resolve()`.
-        if f.attr in {"resolve", "exists", "is_file", "joinpath"} and isinstance(f.value, (ast.Call, ast.BinOp)):
+        if f.attr in {"resolve", "exists", "is_file", "joinpath"} and isinstance(
+            f.value, (ast.Call, ast.BinOp)
+        ):
             return True
         owner = _name_of(f.value)
         return f.attr in PROSE_OK_MODULE_METHODS.get(owner, ())
@@ -592,7 +733,9 @@ def _prose_names(tree):
     for node in tree.body:
         if isinstance(node, ast.Assign):
             consts = [
-                n.value for n in ast.walk(node.value) if isinstance(n, ast.Constant) and isinstance(n.value, str)
+                n.value
+                for n in ast.walk(node.value)
+                if isinstance(n, ast.Constant) and isinstance(n.value, str)
             ]
             if any(PROSE_FILE.search(c) for c in consts):
                 names.update(t.id for t in node.targets if isinstance(t, ast.Name))
@@ -614,7 +757,12 @@ def _touches_prose(func, prose_names, touching):
     for n in ast.walk(func):
         if isinstance(n, ast.Name) and (n.id in prose_names or n.id in touching):
             return True
-        if reads and isinstance(n, ast.Constant) and isinstance(n.value, str) and PROSE_FILE.search(n.value):
+        if (
+            reads
+            and isinstance(n, ast.Constant)
+            and isinstance(n.value, str)
+            and PROSE_FILE.search(n.value)
+        ):
             return True
     return False
 
@@ -628,34 +776,47 @@ def prose_helpers(tree, prose_names):
     funcs = {
         n.name: n
         for n in tree.body
-        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and not n.name.startswith("test_")
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and not n.name.startswith("test_")
     }
     pure, touching = set(), set()
     grew = True
     while grew:
         grew = False
         for name, fn in funcs.items():
-            if name not in pure and all(_is_prose_call(c, pure) for c in ast.walk(fn) if isinstance(c, ast.Call)):
+            if name not in pure and all(
+                _is_prose_call(c, pure) for c in ast.walk(fn) if isinstance(c, ast.Call)
+            ):
                 pure.add(name)
                 grew = True
-            if name in pure and name not in touching and _touches_prose(fn, prose_names, touching):
+            if (
+                name in pure
+                and name not in touching
+                and _touches_prose(fn, prose_names, touching)
+            ):
                 touching.add(name)
                 grew = True
     return pure, touching
 
 
-def is_prose_assertion(func, prose_names=frozenset(), helpers=(frozenset(), frozenset())):
+def is_prose_assertion(
+    func, prose_names=frozenset(), helpers=(frozenset(), frozenset())
+):
     """6. prose-assertion (Python) — every assertion is a containment check,
     the test reads a prose file (itself, or through a helper of the same
     module that only reads and handles text), and it calls nothing but file
     reads, string handling and such helpers."""
     mechs = _assertion_mechanisms(func)
-    if not mechs or not all(isinstance(m, ast.Assert) and _is_containment_assert(m) for m in mechs):
+    if not mechs or not all(
+        isinstance(m, ast.Assert) and _is_containment_assert(m) for m in mechs
+    ):
         return False
     pure, touching = helpers
     if not _touches_prose(func, prose_names, touching):
         return False
-    return all(_is_prose_call(n, pure) for n in ast.walk(func) if isinstance(n, ast.Call))
+    return all(
+        _is_prose_call(n, pure) for n in ast.walk(func) if isinstance(n, ast.Call)
+    )
 
 
 def _shell_command_words(source):
@@ -671,12 +832,15 @@ def _shell_command_words(source):
         # A `${...}` holding a command substitution is code, so it stays.
         line = re.sub(r"\$\{[^}$`]*\}", "", line)
         line = re.sub(r"'[^']*'", "''", line)
+
         # A quoted string is blanked unless it holds a command substitution. One
         # in command position is the command itself (`"$here/run.sh"`), so it
         # becomes a word no text command matches.
-        def _blank(m):
+        def _blank(m, line=line):
             before = line[: m.start()].rstrip()
-            at_command = not before or before.endswith(("|", "&", ";", "(", "{", "then", "do", "else"))
+            at_command = not before or before.endswith(
+                ("|", "&", ";", "(", "{", "then", "do", "else")
+            )
             return "EXECQUOTED" if at_command else '""'
 
         line = re.sub(r'"((?:[^"\\$`]|\\.|\$(?!\())*)"', _blank, line)
@@ -700,7 +864,9 @@ def is_shell_prose_test(source):
     code = "\n".join(l for l in source.splitlines() if not l.strip().startswith("#"))
     if not PROSE_FILE.search(code):
         return False
-    defined = set(re.findall(r"^\s*(?:function\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(\)", source, re.M))
+    defined = set(
+        re.findall(r"^\s*(?:function\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(\)", source, re.M)
+    )
     for word in _shell_command_words(source):
         if word not in SHELL_OK_WORDS and word not in defined:
             return False
@@ -758,9 +924,13 @@ def scan_file(path):
             findings.append((path, func.lineno, PROSE_SMELL))
         if is_nonstrict_xfail(func, xfail_strict):
             findings.append((path, func.lineno, "non-strict xfail"))
-    for cls in (n for n in ast.walk(tree) if isinstance(n, ast.ClassDef) and not _is_unittest_testcase(n)):
-        if is_nonstrict_xfail(cls, xfail_strict):
-            findings.append((path, cls.lineno, "non-strict xfail"))
+    findings.extend(
+        (path, cls.lineno, "non-strict xfail")
+        for cls in ast.walk(tree)
+        if isinstance(cls, ast.ClassDef)
+        and not _is_unittest_testcase(cls)
+        and is_nonstrict_xfail(cls, xfail_strict)
+    )
     findings.extend((path, lineno, smell) for lineno, smell in lost_tests(tree))
     findings.extend((path, lineno, PRIVATE_SMELL) for lineno in private_imports(tree))
     return findings
@@ -780,16 +950,24 @@ def scan_path(root):
         paths = [root]
     else:
         paths = [os.path.join(root, rel) for rel in auditlib.walk_source(root)]
-        paths += [os.path.join(root, rel) for rel in auditlib.walk_source(root, suffix=".test.sh")]
+        paths += [
+            os.path.join(root, rel)
+            for rel in auditlib.walk_source(root, suffix=".test.sh")
+        ]
     findings = []
     for path in paths:
-        findings.extend(scan_shell_file(path) if path.endswith(".test.sh") else scan_file(path))
+        findings.extend(
+            scan_shell_file(path) if path.endswith(".test.sh") else scan_file(path)
+        )
     return findings
 
 
 # The smells a build gates on, each with the label its fixtures-suppression
 # count is reported under. SKILL.md § Gate mode says why these two and no other.
-GATE_SMELLS = {"assertion-free test": "assertion-free", LOST_DUPLICATE: "duplicate-name"}
+GATE_SMELLS = {
+    "assertion-free test": "assertion-free",
+    LOST_DUPLICATE: "duplicate-name",
+}
 
 # Exit status contract: 0 clean, 1 hollow tests found, 2 unable to check. Only
 # gate mode ever returns 1 -- a report never fails a build -- but 0 and 2 mean
@@ -843,16 +1021,26 @@ PROSE_GATE_ADVICE = (
 def prose_tests(path):
     """`(scanned, [(lineno, test name)])` for one test file: whether it was
     read and parsed as a test file at all, and its prose-assertion tests."""
-    with open(path, encoding="utf-8", errors="replace") as f:  # unreadable raises: the gate fails, never skips
+    with open(
+        path, encoding="utf-8", errors="replace"
+    ) as f:  # unreadable raises: the gate fails, never skips
         source = f.read()
     if path.endswith(".test.sh"):
-        return True, ([(1, os.path.basename(path))] if is_shell_prose_test(source) else [])
-    tree = ast.parse(source, filename=path)  # a file that cannot parse raises: the gate fails, never passes
+        return True, (
+            [(1, os.path.basename(path))] if is_shell_prose_test(source) else []
+        )
+    tree = ast.parse(
+        source, filename=path
+    )  # a file that cannot parse raises: the gate fails, never passes
     if not _is_pytest_file(path, tree):
         return False, []
     prose_names = _prose_names(tree)
     helpers = prose_helpers(tree, prose_names)
-    return True, [(f.lineno, f.name) for f in _test_functions(tree) if is_prose_assertion(f, prose_names, helpers)]
+    return True, [
+        (f.lineno, f.name)
+        for f in _test_functions(tree)
+        if is_prose_assertion(f, prose_names, helpers)
+    ]
 
 
 def prose_gate(root):
@@ -860,7 +1048,9 @@ def prose_gate(root):
     outside `fixtures/` and `PROSE_BASELINE`, and how many test files were
     read. Zero files read is the caller's failure, not a clean tree."""
     paths = [os.path.join(root, rel) for rel in auditlib.walk_source(root)]
-    paths += [os.path.join(root, rel) for rel in auditlib.walk_source(root, suffix=".test.sh")]
+    paths += [
+        os.path.join(root, rel) for rel in auditlib.walk_source(root, suffix=".test.sh")
+    ]
     findings, scanned, flagged = [], 0, set()
     for path in paths:
         rel = os.path.relpath(path, root).replace(os.sep, "/")
@@ -869,10 +1059,17 @@ def prose_gate(root):
         read, found = prose_tests(path)
         scanned += read
         flagged.update((rel, name) for _, name in found)
-        findings.extend((rel, lineno, name) for lineno, name in found if (rel, name) not in PROSE_BASELINE)
+        findings.extend(
+            (rel, lineno, name)
+            for lineno, name in found
+            if (rel, name) not in PROSE_BASELINE
+        )
     # A baseline entry whose test is gone or is no longer a prose assertion is
     # stale, and left in it would excuse a future test of the same name.
-    findings.extend((rel, 1, f"{name} (stale PROSE_BASELINE entry: delete it)") for rel, name in sorted(PROSE_BASELINE - flagged))
+    findings.extend(
+        (rel, 1, f"{name} (stale PROSE_BASELINE entry: delete it)")
+        for rel, name in sorted(PROSE_BASELINE - flagged)
+    )
     return findings, scanned
 
 
@@ -880,17 +1077,26 @@ def run_prose_gate(root):
     try:
         findings, scanned = prose_gate(root)
     except Exception as exc:  # a detector that crashed has not found the tree clean
-        print(f"test-audit: the prose-assertion gate crashed ({type(exc).__name__}: {exc}); nothing was checked.", file=sys.stderr)
+        print(
+            f"test-audit: the prose-assertion gate crashed ({type(exc).__name__}: {exc}); nothing was checked.",
+            file=sys.stderr,
+        )
         return EXIT_UNABLE
     if scanned == 0:
-        print(f"test-audit: the prose-assertion gate read no test file under {root}; nothing was checked.", file=sys.stderr)
+        print(
+            f"test-audit: the prose-assertion gate read no test file under {root}; nothing was checked.",
+            file=sys.stderr,
+        )
         return EXIT_UNABLE
     for rel, lineno, name in findings:
         print(f"{rel}:{lineno}: {name}: prose-assertion")
     if findings:
         print(PROSE_GATE_ADVICE, file=sys.stderr)
         return 1
-    print(f"test-audit: prose-assertion gate read {scanned} test files, none flagged.", file=sys.stderr)
+    print(
+        f"test-audit: prose-assertion gate read {scanned} test files, none flagged.",
+        file=sys.stderr,
+    )
     return 0
 
 
@@ -904,7 +1110,9 @@ def main(argv):
     # tree -- so a typo in a repo's wiring would make its gate permanently
     # green.
     if not os.path.exists(root):
-        print(f"test-audit: no such path: {root} -- nothing was scanned.", file=sys.stderr)
+        print(
+            f"test-audit: no such path: {root} -- nothing was scanned.", file=sys.stderr
+        )
         return EXIT_UNABLE
     # The same lie by a different errno: a root that exists but cannot be read
     # walks to zero files, which is indistinguishable from a clean tree. Only
@@ -914,7 +1122,9 @@ def main(argv):
     # walk yields nothing.
     needed = os.R_OK | os.X_OK if os.path.isdir(root) else os.R_OK
     if not os.access(root, needed):
-        print(f"test-audit: cannot read {root} -- nothing was scanned.", file=sys.stderr)
+        print(
+            f"test-audit: cannot read {root} -- nothing was scanned.", file=sys.stderr
+        )
         return EXIT_UNABLE
     if prose_mode:
         return run_prose_gate(root)
@@ -923,7 +1133,10 @@ def main(argv):
         for path, lineno, smell in findings:
             print(f"{path}:{lineno}: {smell}")
         for label, count in suppressed.items():
-            print(f"test-audit: {count} {label} finding(s) suppressed under fixtures/.", file=sys.stderr)
+            print(
+                f"test-audit: {count} {label} finding(s) suppressed under fixtures/.",
+                file=sys.stderr,
+            )
         if findings:
             print(
                 f"test-audit: {len(findings)} test(s) that cannot fail -- a test that cannot fail proves nothing.",

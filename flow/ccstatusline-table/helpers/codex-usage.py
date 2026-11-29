@@ -28,6 +28,7 @@ gate, which fails closed (exit 30) and skips every Codex pass.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import os
@@ -67,8 +68,10 @@ def valid_window(limit: object) -> tuple[float, float] | None:
     if not isinstance(limit, dict):
         return None
     pct, resets = limit.get("usedPercent"), limit.get("resetsAt")
-    if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)
-           for v in (pct, resets)):
+    if any(
+        isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)
+        for v in (pct, resets)
+    ):
         return None
     if pct < 0:
         return None
@@ -148,10 +151,8 @@ def _replies(fd: int, deadline: float):
         while b"\n" in buf:
             line, buf = buf.split(b"\n", 1)
             if line.strip():
-                try:
+                with contextlib.suppress(ValueError):
                     yield json.loads(line)
-                except ValueError:
-                    pass
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return
@@ -214,11 +215,18 @@ def fetch_live() -> dict | None:
             return None
         if until(1) is None:
             return None
-        if not _send(proc.stdin, {"jsonrpc": "2.0", "method": "initialized", "params": {}}):
+        if not _send(
+            proc.stdin, {"jsonrpc": "2.0", "method": "initialized", "params": {}}
+        ):
             return None
         if not _send(
             proc.stdin,
-            {"jsonrpc": "2.0", "id": 2, "method": "account/rateLimits/read", "params": {}},
+            {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "account/rateLimits/read",
+                "params": {},
+            },
         ):
             return None
         reply = until(2)
@@ -228,14 +236,10 @@ def fetch_live() -> dict | None:
         limits = result.get("rateLimits") if isinstance(result, dict) else None
         return limits if isinstance(limits, dict) else None
     finally:
-        try:
+        with contextlib.suppress(OSError):
             proc.stdin.close()
-        except OSError:
-            pass
-        try:
+        with contextlib.suppress(OSError):
             proc.kill()
-        except OSError:
-            pass
         proc.wait()
 
 

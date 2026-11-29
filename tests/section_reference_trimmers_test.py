@@ -1,4 +1,5 @@
 """Pins the label trimmers of check-section-references.py: which run, in what order."""
+
 import importlib.util
 import re
 from pathlib import Path
@@ -29,7 +30,7 @@ def test_a_trimmer_added_to_prose_trimmers_runs(checker, monkeypatch):
     monkeypatch.setattr(
         checker,
         "PROSE_TRIMMERS",
-        checker.PROSE_TRIMMERS + (("footnote", lambda v: v.split(" [^", 1)[0]),),
+        (*checker.PROSE_TRIMMERS, ("footnote", lambda v: v.split(" [^", 1)[0])),
     )
     match = re.search(checker.SECTION, "See § Alpha [^1] for details")
     assert ("Alpha", []) in checker.reference_targets(match)

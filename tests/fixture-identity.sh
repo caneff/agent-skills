@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Sourced by every suite that writes a commit identity into a fixture repo.
 # fixture_identity <repo> <root>: set user.email/user.name in <repo> only when
 # <repo>'s toplevel sits under <root> (the caller's own mktemp dir); else

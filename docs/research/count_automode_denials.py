@@ -23,6 +23,7 @@ Usage:
 `--edit` adds an edit to `EDITS`. Coverage (first and last event, bad lines)
 is part of the output: a window outside it is not measured.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -31,12 +32,14 @@ import re
 import sys
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 UNLABELLED = "(no bracketed reason)"
 DEFAULT_ROOT = Path.home() / ".claude" / "projects"
-DEFAULT_SETTINGS = Path(__file__).resolve().parents[2] / "flow" / "claude" / "settings.json"
+DEFAULT_SETTINGS = (
+    Path(__file__).resolve().parents[2] / "flow" / "claude" / "settings.json"
+)
 
 _REASON_RE = re.compile(r"Reason: \[([^\]]+)\]")
 _HOOK_RE = re.compile(r"PreToolUse:\S* hook error: \[([^\]]+)\]")
@@ -54,7 +57,7 @@ class Edit:
 
 
 def _utc(iso: str) -> datetime:
-    return datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(timezone.utc)
+    return datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(UTC)
 
 
 # Author times of the commits that changed what the classifier read from
@@ -67,10 +70,16 @@ def _utc(iso: str) -> datetime:
 # a resolve-controller allow, the `uv run:*` widening and an ask list), which
 # make W1 a mixed state, and 77beeed (10-09, the DISPLAY env var).
 EDITS = [
-    Edit(_utc("2026-10-04T15:14:37-04:00"), "10-04 batch: reversibility line, ILD, LMD, soft_deny trim"),
+    Edit(
+        _utc("2026-10-04T15:14:37-04:00"),
+        "10-04 batch: reversibility line, ILD, LMD, soft_deny trim",
+    ),
     Edit(_utc("2026-10-06T11:01:32-04:00"), "10-06 read-only git allow"),
     Edit(_utc("2026-10-09T10:58:15-04:00"), "10-09 twitch rig entry"),
-    Edit(_utc("2026-10-09T13:04:30-04:00"), "10-09 git commit allow, wider self-modification"),
+    Edit(
+        _utc("2026-10-09T13:04:30-04:00"),
+        "10-09 git commit allow, wider self-modification",
+    ),
     Edit(_utc("2026-10-11T13:08:21-04:00"), "10-11 ledger rewrite, run-output reads"),
 ]
 
@@ -127,7 +136,9 @@ def _classify(text: str):
         if not m:
             return "hook", "(unnamed hook)"
         hook = m.group(1).split()[-1]
-        return "hook", PROBE_PREFIX + hook if hook.startswith("/tmp/") else Path(hook).name
+        return "hook", PROBE_PREFIX + hook if hook.startswith("/tmp/") else Path(
+            hook
+        ).name
     if _REJECT in text:
         return "reject", "user"
     return None
@@ -158,8 +169,12 @@ def read_transcripts(root: Path) -> Transcripts:
                 content = msg.get("content") if isinstance(msg, dict) else None
                 if not isinstance(content, list):
                     continue
-                blocks = [b for b in content if isinstance(b, dict)
-                          and b.get("type") in ("tool_use", "tool_result")]
+                blocks = [
+                    b
+                    for b in content
+                    if isinstance(b, dict)
+                    and b.get("type") in ("tool_use", "tool_result")
+                ]
                 if not blocks:
                     continue
                 try:
@@ -259,7 +274,9 @@ def daily(tr: Transcripts, tz=None) -> dict[str, dict[str, int]]:
     for at in tr.calls:
         days.setdefault(at.astimezone(tz).strftime("%Y-%m-%d"), Counter())["calls"] += 1
     for d in tr.denials:
-        days.setdefault(d.at.astimezone(tz).strftime("%Y-%m-%d"), Counter())[d.kind] += 1
+        days.setdefault(d.at.astimezone(tz).strftime("%Y-%m-%d"), Counter())[
+            d.kind
+        ] += 1
     keys = ("calls", "classifier", "hook", "reject", "unavailable")
     return {k: {f: days[k][f] for f in keys} for k in sorted(days)}
 
@@ -283,7 +300,7 @@ def soft_deny_names(settings: Path) -> set[str]:
     """The rule names in autoMode.soft_deny. Refuses a missing or empty list
     and any rule (other than `$defaults`) without the ` [named` marker the
     name is read before: that rule would otherwise be labelled built-in."""
-    rules = json.load(open(settings)).get("autoMode", {}).get("soft_deny")
+    rules = json.loads(Path(settings).read_text()).get("autoMode", {}).get("soft_deny")
     if not isinstance(rules, list) or not rules:
         raise ValueError(f"{settings}: autoMode.soft_deny is missing or empty")
     names = set()
@@ -291,7 +308,9 @@ def soft_deny_names(settings: Path) -> set[str]:
         if r == "$defaults":
             continue
         if not isinstance(r, str) or " [named" not in r:
-            raise ValueError(f"{settings}: soft_deny rule has no ' [named' marker: {str(r)[:60]!r}")
+            raise ValueError(
+                f"{settings}: soft_deny rule has no ' [named' marker: {str(r)[:60]!r}"
+            )
         names.add(r.split(" [named", 1)[0].strip())
     if not names:
         raise ValueError(f"{settings}: autoMode.soft_deny names no rule")
@@ -309,31 +328,40 @@ def _coverage(tr: Transcripts, tz=None) -> list[str]:
         f"- {tr.files} transcript files, {len(tr.calls)} tool calls, "
         f"{len(tr.denials)} denials, {tr.duplicates} duplicate ids dropped.",
         f"- First event {_day(tr.first, tz)}, last {_day(tr.last, tz)}.",
-        "- No transcripts for: " + (", ".join(g[5:] for g in gaps) or "no day") +
-        " (a gap on disk, not zero denials).",
+        "- No transcripts for: "
+        + (", ".join(g[5:] for g in gaps) or "no day")
+        + " (a gap on disk, not zero denials).",
         f"- {tr.bad_lines} unparseable lines, {tr.undated} undated tool blocks "
         f"and {tr.probe_hooks} hook errors from /tmp probe hooks were not counted.\n",
     ]
 
 
 def _windows_table(ws: list[Window], tz=None) -> list[str]:
-    L = ["## Windows\n",
-         "| W | Window | From | To | Calls | Classifier | /1k | No verdict | Hook | Reject |",
-         "|---|---|---|---|---|---|---|---|---|---|"]
+    L = [
+        "## Windows\n",
+        "| W | Window | From | To | Calls | Classifier | /1k | No verdict | Hook | Reject |",
+        "|---|---|---|---|---|---|---|---|---|---|",
+    ]
     for i, w in enumerate(ws):
         rate = "n/a" if w.per_1k is None else f"{w.per_1k}"
-        L.append(f"| W{i} | {w.label} | {_day(w.start, tz)} | {_day(w.end, tz)} | {w.calls} | "
-                 f"{w.classifier} | {rate} | {w.unavailable} | {w.hook} | {w.reject} |")
+        L.append(
+            f"| W{i} | {w.label} | {_day(w.start, tz)} | {_day(w.end, tz)} | {w.calls} | "
+            f"{w.classifier} | {rate} | {w.unavailable} | {w.hook} | {w.reject} |"
+        )
     return L
 
 
 def _counter_table(title: str, ws: list[Window], attr: str, source=None) -> list[str]:
-    names = sorted({k for w in ws for k in getattr(w, attr)},
-                   key=lambda k: -sum(getattr(w, attr)[k] for w in ws))
+    names = sorted(
+        {k for w in ws for k in getattr(w, attr)},
+        key=lambda k: -sum(getattr(w, attr)[k] for w in ws),
+    )
     head = "| Reason | Source |" if source else "| Hook |"
-    L = [f"\n## {title}\n",
-         head + " " + " | ".join(f"W{i}" for i in range(len(ws))) + " |",
-         "|---|" + ("---|" if source else "") + "---|" * len(ws)]
+    L = [
+        f"\n## {title}\n",
+        head + " " + " | ".join(f"W{i}" for i in range(len(ws))) + " |",
+        "|---|" + ("---|" if source else "") + "---|" * len(ws),
+    ]
     for k in names:
         cells = " | ".join(str(getattr(w, attr)[k]) for w in ws)
         L.append(f"| {k} | " + (f"{source(k)} | " if source else "") + cells + " |")
@@ -341,14 +369,18 @@ def _counter_table(title: str, ws: list[Window], attr: str, source=None) -> list
 
 
 def _daily_table(tr: Transcripts, tz=None) -> list[str]:
-    L = ["\n## Per day\n",
-         "| Day | Calls | Classifier | /1k | No verdict | Hook | Reject |",
-         "|---|---|---|---|---|---|---|"]
+    L = [
+        "\n## Per day\n",
+        "| Day | Calls | Classifier | /1k | No verdict | Hook | Reject |",
+        "|---|---|---|---|---|---|---|",
+    ]
     for day, v in daily(tr, tz).items():
         rate = rate_per_1k(v["classifier"], v["calls"])
-        L.append(f"| {day} | {v['calls']} | {v['classifier']} | "
-                 f"{'n/a' if rate is None else rate} | {v['unavailable']} | "
-                 f"{v['hook']} | {v['reject']} |")
+        L.append(
+            f"| {day} | {v['calls']} | {v['classifier']} | "
+            f"{'n/a' if rate is None else rate} | {v['unavailable']} | "
+            f"{v['hook']} | {v['reject']} |"
+        )
     return L
 
 
@@ -357,34 +389,56 @@ def _denied_calls(ws: list[Window]) -> list[str]:
     n = len(L)
     for i, w in enumerate(ws[1:], 1):
         for r in sorted(w.samples, key=lambda r: -len(w.samples[r])):
-            for d in w.samples[r]:
-                L.append(f"- W{i} {_day(d.at)} {r}: {d.tool} `{d.detail}`")
-    return L if len(L) > n else L + ["- none"]
+            L.extend(
+                f"- W{i} {_day(d.at)} {r}: {d.tool} `{d.detail}`" for d in w.samples[r]
+            )
+    return L if len(L) > n else [*L, "- none"]
 
 
 def render(tr: Transcripts, ws: list[Window], soft_deny: set[str], tz=None) -> str:
     def source(r: str) -> str:
         return "—" if r == UNLABELLED else "soft_deny" if r in soft_deny else "built-in"
-    L = (_coverage(tr, tz) + _windows_table(ws, tz)
-         + _counter_table("Classifier reasons per window", ws, "reasons", source)
-         + _counter_table("Hook blocks per window", ws, "hooks")
-         + _daily_table(tr, tz) + _denied_calls(ws))
+
+    L = (
+        _coverage(tr, tz)
+        + _windows_table(ws, tz)
+        + _counter_table("Classifier reasons per window", ws, "reasons", source)
+        + _counter_table("Hook blocks per window", ws, "hooks")
+        + _daily_table(tr, tz)
+        + _denied_calls(ws)
+    )
     return "\n".join(L) + "\n"
 
 
 def as_json(tr: Transcripts, ws: list[Window]) -> dict:
     return {
-        "coverage": {"files": tr.files, "calls": len(tr.calls), "denials": len(tr.denials),
-                     "duplicates": tr.duplicates, "bad_lines": tr.bad_lines,
-                     "undated": tr.undated, "probe_hooks": tr.probe_hooks,
-                     "first": tr.first and tr.first.isoformat(),
-                     "last": tr.last and tr.last.isoformat(),
-                     "days_without_transcripts": missing_days(tr)},
-        "windows": [{"label": w.label, "start": w.start and w.start.isoformat(),
-                     "end": w.end and w.end.isoformat(), "calls": w.calls,
-                     "classifier": w.classifier, "unavailable": w.unavailable,
-                     "hook": w.hook, "reject": w.reject,
-                     "reasons": dict(w.reasons), "hooks": dict(w.hooks)} for w in ws],
+        "coverage": {
+            "files": tr.files,
+            "calls": len(tr.calls),
+            "denials": len(tr.denials),
+            "duplicates": tr.duplicates,
+            "bad_lines": tr.bad_lines,
+            "undated": tr.undated,
+            "probe_hooks": tr.probe_hooks,
+            "first": tr.first and tr.first.isoformat(),
+            "last": tr.last and tr.last.isoformat(),
+            "days_without_transcripts": missing_days(tr),
+        },
+        "windows": [
+            {
+                "label": w.label,
+                "start": w.start and w.start.isoformat(),
+                "end": w.end and w.end.isoformat(),
+                "calls": w.calls,
+                "classifier": w.classifier,
+                "unavailable": w.unavailable,
+                "hook": w.hook,
+                "reject": w.reject,
+                "reasons": dict(w.reasons),
+                "hooks": dict(w.hooks),
+            }
+            for w in ws
+        ],
     }
 
 

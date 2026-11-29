@@ -1,17 +1,17 @@
 ---
 name: dead-code
-description: Find code nobody calls — dead functions, classes, unreachable branches, stray imports — and sort real dead code from code that only looks unused.
+description: Find code nobody calls — dead functions, classes, unreachable branches, stray imports, and in JavaScript unused files and exports — and sort real dead code from code that only looks unused.
 disable-model-invocation: true
 argument-hint: "[path]"
 ---
 
-Run vulture over the target, then sort each hit into truly-dead vs
-reached-by-a-mechanism-vulture-can't-see. Vulture's static analysis only sees
-direct calls in the code it reads — it cannot see a `console_scripts`
-entrypoint, a pytest fixture injected by parameter name, a plugin registered
-by decorator, or any other name-based dynamic dispatch. Reporting every
-vulture hit as dead would tell you to delete load-bearing code; the judgment
-pass here is what makes the report safe to act on.
+Run vulture over the target (and knip over a JavaScript one), then sort each
+hit into truly-dead vs reached-by-a-mechanism-vulture-can't-see. Vulture's
+static analysis only sees direct calls in the code it reads — it cannot see a
+`console_scripts` entrypoint, a pytest fixture injected by parameter name, a
+plugin registered by decorator, or any other name-based dynamic dispatch.
+Reporting every vulture hit as dead would tell you to delete load-bearing
+code; the judgment pass here is what makes the report safe to act on.
 
 **Two passes.** `audit.py` in this skill's directory is pass one — mechanical:
 run vulture, parse its stable text-output format into findings rows. It never
@@ -47,8 +47,8 @@ still `dynamic`, not `unsure`, once the entrypoint evidence is concrete.
 
 ## Run
 
-0. **Python only.** First run
-   `python3 ~/.agents/skills/all-audits/harness/auditlib.py --applicable <scope>`
+0. **Python and JavaScript only.** First run
+   `python3 ~/.agents/skills/all-audits/harness/auditlib.py --applicable <scope> --languages Python,JavaScript`
    and follow ~/.agents/skills/all-audits/SKILL.md § Not applicable: exit 3
    means this audit stops there and reports `not applicable: <language>`;
    exit 0, go on.
@@ -73,13 +73,34 @@ still `dynamic`, not `unsure`, once the entrypoint evidence is concrete.
    one JSON row per hit. This is a candidate list, not a verdict — every row
    still needs the judgment pass.
 
+   **JavaScript.** When the scope holds JavaScript, pass one is knip, the
+   tool `package.json` and `package-lock.json` at the skills repo root pin
+   (`knip` and `typescript`; run `npm ci` there once — never `npx`, which
+   downloads at run time):
+   ```sh
+   python3 ~/.agents/skills/dead-code/audit.py --knip <scope> > .scratch/dead-code/knip-rows.jsonl
+   ```
+   It prints the same JSON rows, `unused-file`, `unused-export` or
+   `unused-type`, every one `unsure`. **A non-zero exit is a failed audit:**
+   knip missing or crashed prints the cause and no rows, and the audit
+   reports failed, never "no findings". knip's dependency findings are the
+   `dependencies` audit's (#2012) and are not emitted. knip reads its project
+   from the nearest `package.json` at or above the scope, and only rows inside
+   the scope are kept; a repo with no `package.json` at all cannot run this
+   pass, and the audit reports that failure with its cause.
+
 3. **Pass two — judge every row.** For each row, read the flagged symbol
    in context: its definition, its decorators, whether it's named or shaped
    like an entrypoint, whether the module it lives in is a plugin/handler
    registry. Reassign `bucket` per the rules above, and rewrite `summary` /
    `failure` to say *why* — "reached via `@app.route` decorator registration
    at line N" for a `dynamic`, "no caller, no decorator, no entrypoint shape"
-   for a `dead`.
+   for a `dead`. For JavaScript, the mechanisms knip cannot see: a userscript
+   metadata entry point (`// ==UserScript==` header, `@require`, `@resource`),
+   a file loaded by a `<script src>` tag in an HTML file, a name reached by
+   string (`window[name]`, `obj["handler_" + kind]`, `import(path)` built at
+   run time) — those are `dynamic`; an unused file or export with none of
+   them is `dead`.
 
 4. **Write the findings log and render the summary — the default
    deliverable.** See
@@ -99,6 +120,11 @@ still `dynamic`, not `unsure`, once the entrypoint evidence is concrete.
      delete.
 
 ## Verify against the fixture
+
+JavaScript: `fixtures/js/` holds a dead export (`lib.js:deadExport`), a dead
+file (`orphan.js`) and a file reached only by a `<script>` tag (`page.js`).
+`fixtures/js/answer-key.md` has knip's captured output and the verdicts;
+`audit_test.py` runs the real knip over it and checks the mechanical rows.
 
 `~/.agents/skills/dead-code/fixtures/sample.py` carries four dead symbols (an unused import,
 an uncalled function, an uncalled class, and its uncalled method) and two

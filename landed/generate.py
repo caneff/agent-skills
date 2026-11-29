@@ -5,16 +5,28 @@ Usage: generate.py [RANGE]
   RANGE: a count (20), a duration (3d, 2w), or a git rev range (abc..main).
   Default: 7d. Output: ~/.claude/landed.html — one tab per repo with commits.
 """
+
+import datetime
+import html
 import os
-import html, re, sys, datetime
+import re
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "all-audits", "harness"))
-import pagelib  # noqa: E402
+sys.path.insert(
+    0,
+    os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "..", "all-audits", "harness"
+    ),
+)
+import pagelib
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
-from shellcmd import CmdError, default_branch, git as _git, origin_slug  # noqa: E402  (#1780)
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
+)
+from shellcmd import CmdError, default_branch, origin_slug
+from shellcmd import git as _git
 
 # Dracula Theme Soft — the user's VS Code theme. Landed is dark-only by
 # choice (see `.audit-ignore.md`), so it keeps its own palette on top of the
@@ -164,8 +176,14 @@ def github_base(repo):
 
 def collect(repo, range_arg):
     branch = default_branch(str(repo))
-    raw = git(repo, "log", *log_args(range_arg), "--date=format:%Y-%m-%d %H:%M",
-              "--pretty=format:%x1e%H%x1f%h%x1f%ad%x1f%s%x1f%b", branch)
+    raw = git(
+        repo,
+        "log",
+        *log_args(range_arg),
+        "--date=format:%Y-%m-%d %H:%M",
+        "--pretty=format:%x1e%H%x1f%h%x1f%ad%x1f%s%x1f%b",
+        branch,
+    )
     commits = []
     for rec in raw.split("\x1e"):
         if not rec.strip():
@@ -177,14 +195,24 @@ def collect(repo, range_arg):
             if len(m) == 3:
                 a = 0 if m[0] == "-" else int(m[0])
                 r = 0 if m[1] == "-" else int(m[1])
-                add += a; rem += r; files.append((m[2], a, r))
-        commits.append(Commit(
-            full_hash=H, short_hash=h, date=ad, subject=s,
-            body=re.sub(r"(Closes #\d+|Co-Authored-By:.*)", "", b).strip(),
-            closes=sorted(set(re.findall(r"Closes #(\d+)", b))),
-            agent="Co-Authored-By: Claude" in b,
-            files=files, add=add, rem=rem,
-            diff=git(repo, "show", "--format=", H) if add + rem <= 400 else None))
+                add += a
+                rem += r
+                files.append((m[2], a, r))
+        commits.append(
+            Commit(
+                full_hash=H,
+                short_hash=h,
+                date=ad,
+                subject=s,
+                body=re.sub(r"(Closes #\d+|Co-Authored-By:.*)", "", b).strip(),
+                closes=sorted(set(re.findall(r"Closes #(\d+)", b))),
+                agent="Co-Authored-By: Claude" in b,
+                files=files,
+                add=add,
+                rem=rem,
+                diff=git(repo, "show", "--format=", H) if add + rem <= 400 else None,
+            )
+        )
     return commits
 
 
@@ -221,26 +249,35 @@ def render_commit(c, gh, maxtotal):
     w = max(2, round(56 * (c.add + c.rem) / maxtotal))
     aw = round(w * c.add / (c.add + c.rem)) if c.add + c.rem else 0
     hash_ = link(gh, f"/commit/{c.full_hash}", c.short_hash, "hash")
-    badge = '<span class="badge">agent-built</span>' if c.agent else ''
+    badge = '<span class="badge">agent-built</span>' if c.agent else ""
     closes = " ".join(link(gh, f"/issues/{n}", f"#{n}", "issue") for n in c.closes)
     flist = "".join(
         f'<tr><td class="fp">{esc(f)}</td><td class="fa">+{a}</td><td class="fr">−{r}</td></tr>'
-        for f, a, r in c.files)
+        for f, a, r in c.files
+    )
     if c.diff:
-        dsec = (f'<details class="dwrap"><summary>diff · +{c.add} −{c.rem}</summary>'
-                f'<pre class="diff">{diff_html(c.diff)}</pre></details>')
+        dsec = (
+            f'<details class="dwrap"><summary>diff · +{c.add} −{c.rem}</summary>'
+            f'<pre class="diff">{diff_html(c.diff)}</pre></details>'
+        )
     else:
         read_link = link(gh, f"/commit/{c.full_hash}", "read it on GitHub")
-        where = f' — {read_link}' if gh else ''
+        where = f" — {read_link}" if gh else ""
         dsec = f'<p class="skip">Diff skipped for size ({c.add + c.rem} changed lines){where}.</p>'
-    bodyp = (f'<p class="cbody">{esc(c.body).replace(chr(10)+chr(10), "</p><p class=cbody>").replace(chr(10), " ")}</p>'
-             if c.body else '')
-    preview = (f'<span class="preview">{esc(c.body)}</span>' if c.body
-               else '<span class="preview nobody">(no description)</span>')
+    bodyp = (
+        f'<p class="cbody">{esc(c.body).replace(chr(10) + chr(10), "</p><p class=cbody>").replace(chr(10), " ")}</p>'
+        if c.body
+        else ""
+    )
+    preview = (
+        f'<span class="preview">{esc(c.body)}</span>'
+        if c.body
+        else '<span class="preview nobody">(no description)</span>'
+    )
     return f'''<details class="commit" data-dt="{c.date}" data-day="{c.date[:10]}"><summary>
 <span class="lhs"><span class="subj">{esc(c.subject)}</span>
 <span class="meta">{hash_} <span class="when">{c.date}</span>{badge}{closes}
-<span class="bar"><i class="ba" style="width:{aw}px"></i><i class="br" style="width:{w-aw}px"></i></span>
+<span class="bar"><i class="ba" style="width:{aw}px"></i><i class="br" style="width:{w - aw}px"></i></span>
 <span class="counts">+{c.add} −{c.rem}</span></span></span>
 {preview}</summary>
 {bodyp}<table class="files">{flist}</table>{dsec}</details>'''
@@ -253,9 +290,10 @@ def render_repo(commits, gh):
         days.setdefault(c.date[:10], []).append(c)
     parts = []
     for day, cs in days.items():
-        parts.append(f'<h2 class="day" data-day="{day}">{datetime.date.fromisoformat(day).strftime("%A, %B %-d")}</h2>')
-        for c in cs:
-            parts.append(render_commit(c, gh, maxtotal))
+        parts.append(
+            f'<h2 class="day" data-day="{day}">{datetime.date.fromisoformat(day).strftime("%A, %B %-d")}</h2>'
+        )
+        parts.extend(render_commit(c, gh, maxtotal) for c in cs)
     return "".join(parts)
 
 
@@ -281,29 +319,41 @@ def main(argv=None):
         name = repo.name
         try:
             commits = collect(repo, range_arg)
-        except CmdError as e:  # shown, never read as an empty repo or another branch's commits
-            tabs.append(f'<button class="tab zero" data-pane="{name}">{name} <span class="tn">!</span></button>')
-            panes.append(f'<section class="pane" id="pane-{name}" hidden>'
-                         f'<p class="sub"><b>{esc(name)}: cannot list what landed.</b> {esc(str(e))}</p></section>')
+        except (
+            CmdError
+        ) as e:  # shown, never read as an empty repo or another branch's commits
+            tabs.append(
+                f'<button class="tab zero" data-pane="{name}">{name} <span class="tn">!</span></button>'
+            )
+            panes.append(
+                f'<section class="pane" id="pane-{name}" hidden>'
+                f'<p class="sub"><b>{esc(name)}: cannot list what landed.</b> {esc(str(e))}</p></section>'
+            )
             continue
         if not commits:
             continue
         nagent = sum(1 for c in commits if c.agent)
-        tabs.append(f'<button class="tab" data-pane="{name}">{name} '
-                    f'<span class="tn">{len(commits)}</span></button>')
-        panes.append(f'<section class="pane" id="pane-{name}" hidden>'
-                     f'<p class="sub">{len(commits)} commits, <b>{nagent} agent-built</b> · '
-                     f'+{sum(c.add for c in commits)} −{sum(c.rem for c in commits)} lines</p>'
-                     f'{render_repo(commits, github_base(repo))}</section>')
+        tabs.append(
+            f'<button class="tab" data-pane="{name}">{name} '
+            f'<span class="tn">{len(commits)}</span></button>'
+        )
+        panes.append(
+            f'<section class="pane" id="pane-{name}" hidden>'
+            f'<p class="sub">{len(commits)} commits, <b>{nagent} agent-built</b> · '
+            f"+{sum(c.add for c in commits)} −{sum(c.rem for c in commits)} lines</p>"
+            f"{render_repo(commits, github_base(repo))}</section>"
+        )
     if not tabs:
-        print(f"no commits in range '{range_arg}' in any workspace repo; page not written")
+        print(
+            f"no commits in range '{range_arg}' in any workspace repo; page not written"
+        )
         return 1
-    body = f'''<p class="range">range: {esc(range_arg)} · generated {datetime.datetime.now():%Y-%m-%d %H:%M} ·
+    body = f"""<p class="range">range: {esc(range_arg)} · generated {datetime.datetime.now():%Y-%m-%d %H:%M} ·
 show last <span class="ages"><button class="age" data-days="1">24h</button><button
 class="age" data-days="2">2d</button><button class="age" data-days="3">3d</button><button
 class="age" data-days="0">all</button></span></p>
 <nav class="tabs">{"".join(tabs)}</nav>
-{"".join(panes)}'''
+{"".join(panes)}"""
     body += SCRIPT
     page = pagelib.page(
         title="Landed",

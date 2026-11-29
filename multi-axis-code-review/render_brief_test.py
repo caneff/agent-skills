@@ -4,28 +4,56 @@ it is about, so a render that fails for another reason (a missing input, a
 bad path) does not pass for the one under test (`AGENTS.md` § Recurring
 defect classes, class 3).
 """
+
 import argparse
 import importlib.util
 import json
 import os
 import re
 import subprocess
-import sys
+from pathlib import Path
 
 import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RENDER = os.path.join(HERE, "render-brief.py")
-SHAPES = ("an absent or malformed answer read as a benign one",
-          "a stated fallback with no mechanism behind it",
-          "a test that passes for a reason other than the one it claims")
-def render_line(worktree, diff, *extra, axis="standards", explicit_spec=False, repo="skills"):
+SHAPES = (
+    "an absent or malformed answer read as a benign one",
+    "a stated fallback with no mechanism behind it",
+    "a test that passes for a reason other than the one it claims",
+)
+
+
+def render_line(
+    worktree, diff, *extra, axis="standards", explicit_spec=False, repo="skills"
+):
     """Run the CLI: (exit code, stdout, stderr). On success stdout is the one dispatch line."""
-    args = ["python3", RENDER, "--axis", axis, "--repo", repo, "--worktree", worktree,
-            "--ticket", "1395", "--base", "origin/main", "--diff", diff,
-            "--diff-command", "git -C WT diff origin/main...HEAD", "--commit", "abc1234 first commit",
-            *extra]
-    if axis != "standards" and not {"--spec", "--no-spec"} & set(extra) and not explicit_spec:
+    args = [
+        "python3",
+        RENDER,
+        "--axis",
+        axis,
+        "--repo",
+        repo,
+        "--worktree",
+        worktree,
+        "--ticket",
+        "1395",
+        "--base",
+        "origin/main",
+        "--diff",
+        diff,
+        "--diff-command",
+        "git -C WT diff origin/main...HEAD",
+        "--commit",
+        "abc1234 first commit",
+        *extra,
+    ]
+    if (
+        axis != "standards"
+        and not {"--spec", "--no-spec"} & set(extra)
+        and not explicit_spec
+    ):
         args.append("--no-spec")
     done = subprocess.run(args, capture_output=True, text=True)
     return done.returncode, done.stdout, done.stderr
@@ -55,7 +83,9 @@ def home(tmp_path, monkeypatch):
 
 def section(out, heading):
     """The body of a `## heading` section, or None when there is no such heading."""
-    m = re.search(rf"^## {re.escape(heading)}[^\n]*\n(.*?)(?=^## |\Z)", out, re.M | re.S)
+    m = re.search(
+        rf"^## {re.escape(heading)}[^\n]*\n(.*?)(?=^## |\Z)", out, re.M | re.S
+    )
     return m.group(1) if m else None
 
 
@@ -91,7 +121,9 @@ def test_the_report_filename_is_pinned_once_for_this_axis_and_ticket(wt, diff):
 
 def test_the_sidecar_and_marker_names_are_pinned(wt, diff):
     _, out, _ = render(wt, diff)
-    assert "findings-standards-1395.jsonl" in out and "findings-standards-1395.done" in out, out
+    assert (
+        "findings-standards-1395.jsonl" in out and "findings-standards-1395.done" in out
+    ), out
 
 
 # Standards sources are listed from the worktree with ls, not asserted.
@@ -106,45 +138,78 @@ def test_a_standards_file_absent_from_the_worktree_is_not_listed(wt, diff):
 
 
 def test_the_domain_glossary_present_in_the_worktree_is_listed_as_glossary(wt, diff):
-    open(os.path.join(wt, "GLOSSARY.md"), "w").write("x\n")
+    Path(os.path.join(wt, "GLOSSARY.md")).write_text("x\n")
     _, out, _ = render(wt, diff)
     assert "GLOSSARY.md" in (section(out, "Standards sources") or ""), out
 
 
-def test_defect_classes_absent_the_three_shapes_are_inline_and_the_file_is_not_named(wt, diff):
+def test_defect_classes_absent_the_three_shapes_are_inline_and_the_file_is_not_named(
+    wt, diff
+):
     _, out, _ = render(wt, diff)
-    src, dc = section(out, "Standards sources") or "", section(out, "Defect classes") or ""
+    src, dc = (
+        section(out, "Standards sources") or "",
+        section(out, "Defect classes") or "",
+    )
     assert all(s in dc for s in SHAPES) and "defect-classes.md" not in src, dc
 
 
 def test_defect_classes_present_is_listed_as_a_source_and_read_by_name(wt, diff):
-    open(os.path.join(wt, "docs", "agents", "defect-classes.md"), "w").write("x\n")
+    Path(os.path.join(wt, "docs", "agents", "defect-classes.md")).write_text("x\n")
     _, out, _ = render(wt, diff)
-    src, dc = section(out, "Standards sources") or "", section(out, "Defect classes") or ""
-    assert "docs/agents/defect-classes.md" in src and "docs/agents/defect-classes.md" in dc, (src, dc)
+    src, dc = (
+        section(out, "Standards sources") or "",
+        section(out, "Defect classes") or "",
+    )
+    assert (
+        "docs/agents/defect-classes.md" in src and "docs/agents/defect-classes.md" in dc
+    ), (src, dc)
     assert not any(s in dc for s in SHAPES), dc
 
 
 # Rulings, the worker's choices and claims stay in their own sections.
 @pytest.fixture
 def judged(wt, diff):
-    _, out, _ = render(wt, diff, "--ruling", "RULED-X by Chris", "--choice", "CHOSE-Y by worker",
-                       "--claim", "S1: CLAIM-Z the worker says it fixed this")
+    _, out, _ = render(
+        wt,
+        diff,
+        "--ruling",
+        "RULED-X by Chris",
+        "--choice",
+        "CHOSE-Y by worker",
+        "--claim",
+        "S1: CLAIM-Z the worker says it fixed this",
+    )
     return out
 
 
 def test_a_ruling_is_printed_under_settled_decisions_only(judged):
-    assert "RULED-X" in (section(judged, "Settled decisions") or "") and judged.count("RULED-X") == 1, judged
+    assert (
+        "RULED-X" in (section(judged, "Settled decisions") or "")
+        and judged.count("RULED-X") == 1
+    ), judged
 
 
 def test_a_workers_choice_is_never_settled_own_section_flagged(judged):
-    settled, own = section(judged, "Settled decisions") or "", section(judged, "Worker's own choices") or ""
-    assert "CHOSE-Y" in own and "flag" in own.lower() and "CHOSE-Y" not in settled, judged
+    settled, own = (
+        section(judged, "Settled decisions") or "",
+        section(judged, "Worker's own choices") or "",
+    )
+    assert "CHOSE-Y" in own and "flag" in own.lower() and "CHOSE-Y" not in settled, (
+        judged
+    )
 
 
 def test_a_claim_is_printed_under_the_claims_heading_only_as_a_claim_to_check(judged):
-    settled, claims = section(judged, "Settled decisions") or "", section(judged, "Claims to check") or ""
-    assert "CLAIM-Z" in claims and judged.count("CLAIM-Z") == 1 and "claim" in claims.lower()
+    settled, claims = (
+        section(judged, "Settled decisions") or "",
+        section(judged, "Claims to check") or "",
+    )
+    assert (
+        "CLAIM-Z" in claims
+        and judged.count("CLAIM-Z") == 1
+        and "claim" in claims.lower()
+    )
     assert "CLAIM-Z" not in settled, judged
 
 
@@ -155,7 +220,9 @@ def test_no_claims_no_claims_heading(wt, diff):
 
 def test_no_rulings_the_list_says_none_rather_than_vanishing(wt, diff):
     _, out, _ = render(wt, diff)
-    assert "settled decisions: none" in (section(out, "Settled decisions") or "").lower(), out
+    assert (
+        "settled decisions: none" in (section(out, "Settled decisions") or "").lower()
+    ), out
 
 
 OUTCOME_WORD = r"\b(fixed|moved|disputed)\b"
@@ -165,9 +232,17 @@ def test_the_renderer_never_emits_an_outcome_of_its_own(wt, diff):
     """Scoped to the generated sections: given a ruling, a choice and a claim
     that carry no outcome word, each section is rendered and none of them
     assigns an outcome; no section is an `outcome` field."""
-    _, out, _ = render(wt, diff, "--ruling", "keep the old name",
-                       "--choice", "split the helper",
-                       "--claim", "S1: the suite ran", axis="correctness")
+    _, out, _ = render(
+        wt,
+        diff,
+        "--ruling",
+        "keep the old name",
+        "--choice",
+        "split the helper",
+        "--claim",
+        "S1: the suite ran",
+        axis="correctness",
+    )
     assert '"outcome"' not in out, out
     for heading in ("Settled decisions", "Worker's own choices", "Claims to check"):
         body = section(out, heading)
@@ -255,7 +330,9 @@ def test_the_captures_stat_line_is_printed_under_inputs(wt, diff):
 # The worker cap binds the witness check, which has its own concurrency.
 # #1855: only the correctness axis runs tests, so it gets the whole review's budget, one
 # worker per axis times three axes, and says why. The other two axes run nothing of the kind.
-def test_the_correctness_prompt_gives_the_witness_check_the_whole_review_budget(wt, diff):
+def test_the_correctness_prompt_gives_the_witness_check_the_whole_review_budget(
+    wt, diff
+):
     _, out, _ = render(wt, diff, "--workers", "2", axis="correctness")
     assert "--slots 6" in out, out
     assert "--slots 2" not in out, out
@@ -279,9 +356,15 @@ def test_the_correctness_prompt_asks_for_the_unmutated_time_as_the_baseline(wt, 
 
 
 # #1928: the review wave runs before the seam, so the targeted-files line is unconditional.
-def test_the_correctness_brief_always_limits_its_test_run_to_the_mutants_target_files(wt, diff):
+def test_the_correctness_brief_always_limits_its_test_run_to_the_mutants_target_files(
+    wt, diff
+):
     code, out, _ = render(wt, diff, axis="correctness")
-    assert code == 0 and "run only the test files your planned mutants target" in out and "never the whole narrowed or full suite" in out, (code, out)
+    assert (
+        code == 0
+        and "run only the test files your planned mutants target" in out
+        and "never the whole narrowed or full suite" in out
+    ), (code, out)
 
 
 def test_the_witness_slots_line_says_it_overrides_the_worker_count(wt, diff):
@@ -295,15 +378,23 @@ def test_the_other_axes_carry_no_targeted_files_instruction(wt, diff, axis):
     assert code == 0 and "your planned mutants target" not in out, (code, out)
 
 
-@pytest.mark.parametrize("axis,needle", [("standards", "Over-engineering"), ("spec", "scope creep"),
-                                         ("correctness", "witness-check.sh")])
+@pytest.mark.parametrize(
+    "axis,needle",
+    [
+        ("standards", "Over-engineering"),
+        ("spec", "scope creep"),
+        ("correctness", "witness-check.sh"),
+    ],
+)
 def test_each_axis_brief_is_included(wt, diff, axis, needle):
     _, out, _ = render(wt, diff, axis=axis)
     assert needle in (section(out, "Brief") or ""), out
 
 
 # One ticket-numbered path, one dispatch line, never an overwritten brief.
-def test_a_render_writes_the_brief_to_a_ticket_numbered_path_and_prints_one_line_naming_it(wt, diff, home):
+def test_a_render_writes_the_brief_to_a_ticket_numbered_path_and_prints_one_line_naming_it(
+    wt, diff, home
+):
     code, line, err = render_line(wt, diff)
     path = home / "skills" / "brief-1395-standards.md"
     assert code == 0, err
@@ -313,7 +404,9 @@ def test_a_render_writes_the_brief_to_a_ticket_numbered_path_and_prints_one_line
 
 def test_the_line_is_a_pointer_not_the_briefs_text(wt, diff):
     _, line, _ = render_line(wt, diff)
-    assert "Settled decisions" not in line and "## " not in line and len(line) < 400, line
+    assert "Settled decisions" not in line and "## " not in line and len(line) < 400, (
+        line
+    )
 
 
 def test_a_second_wave_of_the_same_ticket_and_axis_writes_its_own_file(wt, diff, home):
@@ -330,12 +423,18 @@ def test_a_second_wave_of_the_same_ticket_and_axis_writes_its_own_file(wt, diff,
 def test_another_axis_of_the_same_ticket_takes_no_suffix(wt, diff, home):
     render_line(wt, diff)
     code, line, err = render_line(wt, diff, axis="spec")
-    assert code == 0 and str(home / "skills" / "brief-1395-spec.md") in line, (line, err)
+    assert code == 0 and str(home / "skills" / "brief-1395-spec.md") in line, (
+        line,
+        err,
+    )
 
 
 def test_a_repo_typed_as_agent_skills_lands_in_the_skills_directory(wt, diff, home):
     code, line, err = render_line(wt, diff, repo="agent-skills")
-    assert code == 0 and str(home / "skills" / "brief-1395-standards.md") in line, (line, err)
+    assert code == 0 and str(home / "skills" / "brief-1395-standards.md") in line, (
+        line,
+        err,
+    )
     assert not (home / "agent-skills").exists()
 
 
@@ -348,8 +447,24 @@ def test_a_bad_input_writes_no_brief_and_prints_no_line(wt, tmp_path, home):
 
 
 def test_a_branch_name_given_as_the_ticket_cannot_name_a_directory(wt, diff, home):
-    args = ["python3", RENDER, "--axis", "standards", "--repo", "skills", "--worktree", wt,
-            "--ticket", "feature/x", "--base", "origin/main", "--diff", diff, "--diff-command", "d"]
+    args = [
+        "python3",
+        RENDER,
+        "--axis",
+        "standards",
+        "--repo",
+        "skills",
+        "--worktree",
+        wt,
+        "--ticket",
+        "feature/x",
+        "--base",
+        "origin/main",
+        "--diff",
+        diff,
+        "--diff-command",
+        "d",
+    ]
     done = subprocess.run(args, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     assert (home / "skills" / "brief-feature-x-standards.md").is_file()
@@ -366,21 +481,41 @@ def write_sidecar(directory, name, ids, axis="standards"):
     open(directory / name.replace(".jsonl", ".done"), "w").close()
     with open(directory / name, "w") as fh:
         for i in ids:
-            fh.write(json.dumps({"id": i, "axis": axis, "severity": "hard", "file": "f", "title": "t"}) + "\n")
+            fh.write(
+                json.dumps(
+                    {
+                        "id": i,
+                        "axis": axis,
+                        "severity": "hard",
+                        "file": "f",
+                        "title": "t",
+                    }
+                )
+                + "\n"
+            )
 
 
 def test_round_one_names_are_unchanged_and_carry_no_round_flag(wt, diff):
     _, out, _ = render(wt, diff, "--round", "1", repo="agent-skills")
-    assert "review-standards-1395.md" in out and "-r1" not in out and "--round" not in out, out
+    assert (
+        "review-standards-1395.md" in out and "-r1" not in out and "--round" not in out
+    ), out
 
 
 def test_round_two_pins_the_r2_report_sidecar_and_marker(wt, diff, home):
     write_sidecar(cache_dir(home), "findings-standards-1395.jsonl", ["S1", "S2"])
     code, out, err = render(wt, diff, "--round", "2", repo="agent-skills")
     assert code == 0, err
-    for name in ("review-standards-1395-r2.md", "findings-standards-1395-r2.jsonl", "findings-standards-1395-r2.done"):
+    for name in (
+        "review-standards-1395-r2.md",
+        "findings-standards-1395-r2.jsonl",
+        "findings-standards-1395-r2.done",
+    ):
         assert out.count(name) == 1, (name, out)
-    assert "review-standards-1395.md" not in out and "findings-standards-1395.jsonl" not in out, out
+    assert (
+        "review-standards-1395.md" not in out
+        and "findings-standards-1395.jsonl" not in out
+    ), out
 
 
 def test_round_two_ledger_append_line_carries_the_round(wt, diff, home):
@@ -389,11 +524,19 @@ def test_round_two_ledger_append_line_carries_the_round(wt, diff, home):
     assert "--type standards --round 2" in out, out
 
 
-def test_round_two_ids_continue_from_the_first_rounds_last_id_per_series(wt, diff, home):
-    write_sidecar(cache_dir(home), "findings-standards-1395.jsonl", ["S1", "S2", "S11", "OE1"])
+def test_round_two_ids_continue_from_the_first_rounds_last_id_per_series(
+    wt, diff, home
+):
+    write_sidecar(
+        cache_dir(home), "findings-standards-1395.jsonl", ["S1", "S2", "S11", "OE1"]
+    )
     _, out, _ = render(wt, diff, "--round", "2", repo="agent-skills")
     section_out = section(out, "Output") or ""
-    assert "S12" in section_out and "OE2" in section_out and "restart" in section_out.lower(), section_out
+    assert (
+        "S12" in section_out
+        and "OE2" in section_out
+        and "restart" in section_out.lower()
+    ), section_out
 
 
 def test_round_three_continues_past_the_second_rounds_ids(wt, diff, home):
@@ -404,19 +547,38 @@ def test_round_three_continues_past_the_second_rounds_ids(wt, diff, home):
     assert "P8" in (section(out, "Output") or ""), out
 
 
-def test_round_two_with_no_earlier_sidecar_is_refused_and_writes_nothing(wt, diff, home):
+def test_round_two_with_no_earlier_sidecar_is_refused_and_writes_nothing(
+    wt, diff, home
+):
     code, out, err = render_line(wt, diff, "--round", "2", repo="agent-skills")
-    assert code == 2 and out == "" and "findings-standards-1395.jsonl cannot be read" in err, (code, out, err)
-    assert not (home / "skills").exists() or not list((home / "skills").glob("brief-*")), err
+    assert (
+        code == 2
+        and out == ""
+        and "findings-standards-1395.jsonl cannot be read" in err
+    ), (code, out, err)
+    assert not (home / "skills").exists() or not list(
+        (home / "skills").glob("brief-*")
+    ), err
 
 
 def test_first_id_states_the_number_when_the_earlier_sidecar_is_gone(wt, diff):
-    _, out, _ = render(wt, diff, "--round", "2", "--first-id", "S12", "--first-id", "OE3",
-                       repo="agent-skills")
+    _, out, _ = render(
+        wt,
+        diff,
+        "--round",
+        "2",
+        "--first-id",
+        "S12",
+        "--first-id",
+        "OE3",
+        repo="agent-skills",
+    )
     assert "S12" in (section(out, "Output") or "") and "OE3" in out, out
 
 
-def test_the_dispatch_line_names_the_round_early_for_transcript_attribution(wt, diff, home):
+def test_the_dispatch_line_names_the_round_early_for_transcript_attribution(
+    wt, diff, home
+):
     write_sidecar(cache_dir(home), "findings-standards-1395.jsonl", ["S1"])
     _, line, _ = render_line(wt, diff, "--round", "2", repo="agent-skills")
     assert "round 2" in line[:120].lower() and "-r2.md" in line, line
@@ -427,9 +589,17 @@ def test_a_round_below_one_is_refused(wt, diff):
     assert code == 2 and "at least 1" in err, err
 
 
-def test_first_id_leaving_a_series_out_is_refused_when_the_earlier_sidecar_is_gone(wt, diff):
-    code, out, err = render_line(wt, diff, "--round", "2", "--first-id", "S12", repo="agent-skills")
-    assert code == 2 and out == "" and "OE" in err and "--first-id" in err, (code, out, err)
+def test_first_id_leaving_a_series_out_is_refused_when_the_earlier_sidecar_is_gone(
+    wt, diff
+):
+    code, out, err = render_line(
+        wt, diff, "--round", "2", "--first-id", "S12", repo="agent-skills"
+    )
+    assert code == 2 and out == "" and "OE" in err and "--first-id" in err, (
+        code,
+        out,
+        err,
+    )
 
 
 def test_an_empty_round_two_sidecar_does_not_reset_round_three_to_one(wt, diff, home):
@@ -445,7 +615,9 @@ def test_an_earlier_sidecar_with_a_line_that_has_no_id_is_refused(wt, diff, home
     write_sidecar(d, "findings-spec-1395.jsonl", ["P1"], "spec")
     with open(d / "findings-spec-1395.jsonl", "a") as fh:
         fh.write('{"axis": "spec", "tit\n')
-    code, out, err = render_line(wt, diff, "--round", "2", repo="agent-skills", axis="spec")
+    code, _out, err = render_line(
+        wt, diff, "--round", "2", repo="agent-skills", axis="spec"
+    )
     assert code == 2 and "no readable id" in err, (code, err)
 
 
@@ -453,7 +625,9 @@ def test_an_earlier_sidecar_without_its_marker_is_refused(wt, diff, home):
     d = cache_dir(home)
     write_sidecar(d, "findings-spec-1395.jsonl", ["P1"], "spec")
     (d / "findings-spec-1395.done").unlink()
-    code, _, err = render_line(wt, diff, "--round", "2", repo="agent-skills", axis="spec")
+    code, _, err = render_line(
+        wt, diff, "--round", "2", repo="agent-skills", axis="spec"
+    )
     assert code == 2 and "findings-spec-1395.done is missing" in err, (code, err)
 
 
@@ -467,9 +641,27 @@ def _load_module():
 def _args(mod, tmp_path, **over):
     diff = tmp_path / "d.diff"
     diff.write_text("a\n")
-    base = dict(axis="standards", repo="skills", worktree=str(tmp_path), ticket="1", base="b", diff=str(diff),
-                diff_command="c", commit=[], spec=None, no_spec=False, ruling=[], choice=[], claim=[],
-                round=1, first_id=[], workers=1, ceiling=600, test_command=None, capture_stat=None)
+    base = {
+        "axis": "standards",
+        "repo": "skills",
+        "worktree": str(tmp_path),
+        "ticket": "1",
+        "base": "b",
+        "diff": str(diff),
+        "diff_command": "c",
+        "commit": [],
+        "spec": None,
+        "no_spec": False,
+        "ruling": [],
+        "choice": [],
+        "claim": [],
+        "round": 1,
+        "first_id": [],
+        "workers": 1,
+        "ceiling": 600,
+        "test_command": None,
+        "capture_stat": None,
+    }
     base.update(over)
     return argparse.Namespace(**base)
 

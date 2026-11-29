@@ -16,8 +16,10 @@ import os
 import re
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness"))
-import auditlib  # noqa: E402
+sys.path.insert(
+    0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness")
+)
+import auditlib
 
 _CATEGORY = {
     "D100": "missing-module-docstring",
@@ -67,7 +69,9 @@ def parse_coverage(ruff_json, interrogate_text):
 
 def main(argv):
     auditlib.run_cli(
-        argv, parse_coverage, nargs=2,
+        argv,
+        parse_coverage,
+        nargs=2,
         usage="usage: audit.py <ruff.json> <interrogate.txt>",
     )
 
