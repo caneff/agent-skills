@@ -9,6 +9,8 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "common"))
+import fixture_identity
 from audit import (
     IndexFailed,
     _references,
@@ -212,15 +214,13 @@ def test_ordinary_keys_in_lockfiles_manifests_and_test_files_are_not_checked(pat
 def test_a_submodule_and_a_directory_symlink_are_skipped_not_a_failure(tmp_path):
     sub = tmp_path / "sub"
     sub.mkdir()
-    for cmd in (
-        ["init", "-q"],
-        ["config", "user.email", "a@b"],
-        ["config", "user.name", "n"],
-    ):
-        subprocess.run(["git", "-C", str(sub), *cmd], check=True)
+    subprocess.run(["git", "-C", str(sub), "init", "-q"], check=True)
     (sub / "f.txt").write_text("x\n")
     subprocess.run(["git", "-C", str(sub), "add", "f.txt"], check=True)
-    subprocess.run(["git", "-C", str(sub), "commit", "-qm", "i"], check=True)
+    subprocess.run(
+        ["git", "-C", str(sub), *fixture_identity.c_args(), "commit", "-qm", "i"],
+        check=True,
+    )
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "a.py").write_text("x\n")
