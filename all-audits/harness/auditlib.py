@@ -10,6 +10,7 @@ function and imports this module via a short path hook (see
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -76,6 +77,24 @@ LANGUAGES = {
     "Shell": (".sh", ".bash", ".bats"),
 }
 
+# A shell shebang (`#!/bin/sh`, `#!/usr/bin/env bash`, dash, ksh): an
+# extensionless script is shell by its first line.
+SHELL_SHEBANG = re.compile(
+    rb"#!\s*(?:/\S*/env\s+(?:-S\s+)?|/\S*/)(?:ba|da|k)?sh(?:\s|$)"
+)
+
+
+def is_shell_script(path):
+    """True when `path` is a regular file whose first line is a shell shebang.
+    Anything else that is not a readable regular file (a submodule's
+    directory, a tracked file missing from the tree, a broken link) is False;
+    a regular file that cannot be read raises `OSError`."""
+    if not os.path.isfile(path):
+        return False
+    with open(path, "rb") as f:
+        return bool(SHELL_SHEBANG.match(f.readline(200)))
+
+
 # The skills repo root, where `package.json` and `package-lock.json` pin the
 # JavaScript tools the audits run (`npm ci` there installs them).
 SKILLS_ROOT = os.path.abspath(
@@ -140,7 +159,8 @@ def tracked_source(root):
 def not_applicable(root, languages=("Python",)):
     """The language an audit names when `root` holds no source in any of
     `languages` but does hold another recognised language's, else None.
-    Decided from `tracked_source`.
+    Decided from `tracked_source`: each file's suffix, and for a file with
+    no known suffix a shell shebang (`is_shell_script`).
 
     An audit that reads only `languages` finds nothing on such a repo, and
     "nothing found" reads as a clean pass (defect class 1). None also covers
@@ -150,10 +170,17 @@ def not_applicable(root, languages=("Python",)):
     if not languages:
         return None
     files = tracked_source(root)
+    known = tuple(s for suffixes in LANGUAGES.values() for s in suffixes)
+    scripts = [
+        f
+        for f in files
+        if not f.endswith(known) and is_shell_script(os.path.join(root, f))
+    ]
     counts = {
         lang: sum(f.endswith(suffixes) for f in files)
         for lang, suffixes in LANGUAGES.items()
     }
+    counts["Shell"] += len(scripts)
     if any(counts[lang] for lang in languages):
         return None
     language, count = max(

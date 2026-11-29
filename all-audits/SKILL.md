@@ -104,12 +104,13 @@ them. Opt-in per repo — see [`harness/IGNORE-FILE.md`](harness/IGNORE-FILE.md)
 
 ## Not applicable
 
-Each audit lists the languages it can judge (`languages` in
-`audits_data.py`, empty for an audit that reads any). `docstring-coverage`
-lists Python alone, `dead-code` Python and JavaScript, `error-handling`
-Python and Shell, `type-tightness` Python, JavaScript and Shell. On a repo with none of an audit's languages,
-"nothing found" is also what the audit not running produces, so a clean
-report there would be a false pass (#1751). The rule, stated once here:
+Each audit lists the languages it can judge (`languages` in `audits_data.py`,
+empty for an audit that reads any). `docstring-coverage` lists Python alone,
+`dead-code` Python and JavaScript, `error-handling` Python and Shell,
+`type-tightness` Python, JavaScript and Shell. On a repo with none of an
+audit's languages, "nothing found" is also what the audit not running
+produces, so a clean report there would be a false pass (#1751). The rule,
+stated once here:
 
 - **The check.**
   `python3 ~/.agents/skills/all-audits/harness/auditlib.py --applicable <scope>`
@@ -121,10 +122,10 @@ report there would be a false pass (#1751). The rule, stated once here:
   folder outside any git repo is walked instead. A repo with no recognised
   source at all is `applicable`: with no language to name, the audit runs as
   before.
-- **Run on its own** (step 0 of each of the three skills): on exit 3 the audit
-  stops there. Write no findings log, and report `not applicable: <language>`
-  as the headline with a manifest `"not_applicable": "<language>"` (count 0).
-  On exit 0, go on.
+- **Run on its own** (step 0 of each skill that lists its languages): on exit
+  3 the audit stops there. Write no findings log, and report `not applicable:
+  <language>` as the headline with a manifest `"not_applicable": "<language>"`
+  (count 0). On exit 0, go on.
 - **In a sweep.** `plan_sweep` asks once per sweep and `run_one` starts no
   `claude` process for the audits it rules out: it writes that manifest, a
   one-line report and a `not-applicable.txt` beside the report naming the

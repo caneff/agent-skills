@@ -1,6 +1,8 @@
 """What the pinned-tool seam gates share (`tests/check-ruff.py`,
 `tests/check-shellcheck.py`): the files a run checks, narrowed to a diff, and
-the tool binary the project's lockfile pins.
+the tool binary the project's lockfile pins. `error-handling/shell_audit.py`
+also reads the pinned shellcheck through `pinned`, and turns its exit into
+its own failed-audit error.
 
 Every refusal exits through `sys.exit` with the gate's own prefix and the
 cause it found. A check that did not run is never a pass (defect class 1)."""

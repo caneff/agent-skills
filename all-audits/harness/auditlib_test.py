@@ -190,3 +190,13 @@ def test_an_override_that_cannot_start_names_the_os_error_and_not_npm_ci(
             auditlib.node_tool("knip", "SOME_BIN"), [], str(tmp_path), _Failed
         )
     assert "npm ci" not in str(exc.value)
+
+
+def test_an_extensionless_shell_script_counts_as_shell(tmp_path):
+    """A repo of shebang scripts and JavaScript is applicable to an audit
+    that lists Shell, and a JS-only repo is not."""
+    _git_repo(tmp_path, "app.js")
+    assert auditlib.not_applicable(str(tmp_path), ["Python", "Shell"]) == "JavaScript"
+    (tmp_path / "deploy").write_text("#!/usr/bin/env bash\nset -e\n")
+    subprocess.run(["git", "-C", str(tmp_path), "add", "deploy"], check=True)
+    assert auditlib.not_applicable(str(tmp_path), ["Python", "Shell"]) is None
