@@ -1,0 +1,5 @@
+{
+  "mechanical": [
+    [".", 1, "no-jsdoc-types"]
+  ]
+}

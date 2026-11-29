@@ -1,0 +1,6 @@
+{
+  "name": "dead-code-js-fixture",
+  "private": true,
+  "type": "module",
+  "main": "index.js"
+}

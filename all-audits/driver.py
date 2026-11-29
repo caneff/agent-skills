@@ -42,7 +42,7 @@ import mutation_run
 import pagelib
 import shellcmd
 import tracker
-from audits_data import AUDIT_NAMES, GATED, PYTHON_ONLY, SHORT_SET
+from audits_data import AUDIT_LANGUAGES, AUDIT_NAMES, GATED, SHORT_SET
 from mutation_run import parse_utc
 from procs import claude_env, scrubbed_env
 from procs import run as _run
@@ -791,7 +791,7 @@ class Plan:
 
 def plan_sweep(repo, selected, force, base=None, key=None):
     """Ask the staleness cache which of `selected` still needs a run, and
-    which of those read only Python on a repo that has none."""
+    which of those list languages (`audits_data`) the repo holds none of."""
     base = base or cache_base()
     plan = Plan()
     for name in selected:
@@ -810,10 +810,14 @@ def plan_sweep(repo, selected, force, base=None, key=None):
                     f"[{name}] cache says skip but cached report is gone — running fresh"
                 )
         plan.to_run.append(name)
-    python_only = [n for n in plan.to_run if n in PYTHON_ONLY]
-    language = auditlib.not_applicable(repo) if python_only else None  # once per sweep
-    if language:
-        plan.not_applicable = dict.fromkeys(python_only, language)
+    verdicts = {}  # one answer per distinct language list, once per sweep
+    for n in plan.to_run:
+        if n in AUDIT_LANGUAGES:
+            languages = tuple(AUDIT_LANGUAGES[n])
+            if languages not in verdicts:
+                verdicts[languages] = auditlib.not_applicable(repo, languages)
+            if verdicts[languages]:
+                plan.not_applicable[n] = verdicts[languages]
     return plan
 
 

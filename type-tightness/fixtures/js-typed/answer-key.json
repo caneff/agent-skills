@@ -1,0 +1,11 @@
+{
+  "mechanical": [
+    ["typed.js", 1, "explicit-any"],
+    ["typed.js", 8, "explicit-any"],
+    ["typed.js", 14, "explicit-any"],
+    ["typed.js", 17, "implicit-any", "a"],
+    ["typed.js", 17, "implicit-any", "b"],
+    ["typed.js", 21, "implicit-any", "x"],
+    ["typed.js", 23, "implicit-any", "z"]
+  ]
+}

@@ -3665,50 +3665,42 @@ def _js_repo_sweep(tmp_path, only, **extra_env):
     return tmp, r, open(starts).read()
 
 
-def test_python_only_audits_are_not_applicable_on_a_js_repo(tmp_path):
-    """#1751: dead-code, type-tightness and docstring-coverage read only Python.
-    On a repo of `.js` files the sweep never starts them: each gets a manifest
-    saying "not applicable: JavaScript", and the index shows that apart from a
-    clean pass. The fake `claude` writes nothing for these audits, so a run
-    that did start one would fail with "no manifest"."""
-    tmp, r, started = _js_repo_sweep(
-        tmp_path, "dead-code,type-tightness,docstring-coverage,duplication"
-    )
-    assert (
-        "[type-tightness] FAILED" not in r.stdout
-        and "[dead-code] FAILED" not in r.stdout
-    ), r.stdout
+def test_an_audit_of_none_of_a_repos_languages_is_not_applicable(tmp_path):
+    """#1751: docstring-coverage reads only Python (dead-code and type-tightness
+    read JavaScript too, #2074, #2075). On a repo of `.js` files the sweep never
+    starts it: it gets a manifest saying "not applicable: JavaScript", and the
+    index shows that apart from a clean pass. The fake `claude` writes nothing
+    for it, so a run that did start it would fail with "no manifest"."""
+    tmp, r, started = _js_repo_sweep(tmp_path, "docstring-coverage,duplication")
+    assert "[docstring-coverage] FAILED" not in r.stdout, r.stdout
     assert "/duplication" in started
-    assert not any(
-        n in started for n in ("/dead-code", "/type-tightness", "/docstring-coverage")
-    ), started
-    for name in ("dead-code", "type-tightness", "docstring-coverage"):
-        manifest = json.loads(
-            Path(
-                os.path.join(tmp, "out", "manifests", name, "manifest.json")
-            ).read_text()
-        )
-        assert manifest["not_applicable"] == "JavaScript" and manifest["count"] == 0, (
-            manifest
-        )
-        assert manifest["headline"] == "not applicable: JavaScript"
+    assert "/docstring-coverage" not in started, started
+    manifest = json.loads(
+        Path(
+            os.path.join(tmp, "out", "manifests", "docstring-coverage", "manifest.json")
+        ).read_text()
+    )
+    assert manifest["not_applicable"] == "JavaScript" and manifest["count"] == 0, (
+        manifest
+    )
+    assert manifest["headline"] == "not applicable: JavaScript"
     index = Path(os.path.join(tmp, "out", "collection", "index.html")).read_text()
-    assert index.count("NOT APPLICABLE: JavaScript") == 3, index
+    assert index.count("NOT APPLICABLE: JavaScript") == 1, index
 
 
 def test_the_smoke_audit_is_the_first_that_starts_claude(tmp_path):
     """The smoke test proves the `-p` guard lets an audit through, so it must
-    be an audit that starts `claude`: dead-code comes first but is not
+    be an audit that starts `claude`: docstring-coverage comes first but is not
     applicable here, so duplication is the smoke audit."""
     _, r, _ = _js_repo_sweep(
-        tmp_path, "dead-code,duplication"
+        tmp_path, "docstring-coverage,duplication"
     )  # the fake duplication fails: no manifest
     assert "== smoke test: duplication ==" in r.stdout, r.stdout
 
 
 def test_a_sweep_where_no_audit_starts_claude_claims_no_smoke_test(tmp_path):
     """Nothing started, so nothing proved the guard: no "smoke test passed"."""
-    _, r, started = _js_repo_sweep(tmp_path, "dead-code")
+    _, r, started = _js_repo_sweep(tmp_path, "docstring-coverage")
     assert r.returncode == 0, r.stdout + r.stderr
     assert started == "", started
     assert "smoke test passed" not in r.stdout and "== smoke test:" not in r.stdout, (
@@ -3723,16 +3715,16 @@ def test_not_applicable_survives_an_index_rebuild_and_its_report_finds_its_asset
     """The status lives in the collection, so `index --out` (and `load`, which
     collects the same way) still shows it rather than an empty Status that
     reads as a clean pass; the collected report links the collection's assets."""
-    tmp, r, _ = _js_repo_sweep(tmp_path, "dead-code")
+    tmp, r, _ = _js_repo_sweep(tmp_path, "docstring-coverage")
     assert r.returncode == 0, r.stdout + r.stderr
     out = os.path.join(tmp, "out")
     rebuilt = _run_driver("index", tmp, "--out", out)
     assert rebuilt.returncode == 0, rebuilt.stdout + rebuilt.stderr
     index = Path(os.path.join(out, "collection", "index.html")).read_text()
-    assert "<td>dead-code</td>" in index and "NOT APPLICABLE: JavaScript" in index, (
-        index
-    )
-    report_dir = os.path.join(out, "collection", "dead-code")
+    assert (
+        "<td>docstring-coverage</td>" in index and "NOT APPLICABLE: JavaScript" in index
+    ), index
+    report_dir = os.path.join(out, "collection", "docstring-coverage")
     hrefs = re.findall(
         r'(?:href|src)="([^"]+)"',
         Path(os.path.join(report_dir, "report.html")).read_text(),
@@ -3807,11 +3799,8 @@ def test_mechanism_audit_is_in_the_default_sweep_and_not_the_short_one(tmp_path)
     from audits_data import AUDITS, SHORT_SET
 
     entry = next(a for a in AUDITS if a["name"] == "mechanism-audit")
-    assert (entry["gated"], entry["short"], entry["python_only"]) == (
-        False,
-        False,
-        False,
-    )
+    assert (entry["gated"], entry["short"], entry["languages"]) == (False, False, [])
+    assert not any("python_only" in a for a in AUDITS)
     assert "mechanism-audit" not in SHORT_SET
 
     repo, cache_dir = _mkdirs(tmp_path, "repo", "cache_dir")
@@ -3822,8 +3811,26 @@ def test_mechanism_audit_is_in_the_default_sweep_and_not_the_short_one(tmp_path)
     plan = driver.plan_sweep(
         repo, list(driver.AUDIT_NAMES), force=False, base=cache_dir
     )
-    assert "dead-code" in plan.not_applicable, "setup: this repo has no Python"
+    assert "docstring-coverage" in plan.not_applicable, "setup: this repo has no Python"
+    assert not {"dead-code", "type-tightness"} & set(plan.not_applicable), (
+        "both read JavaScript (#2074, #2075)"
+    )
     assert "mechanism-audit" in plan.to_run
+    assert plan.not_applicable.get("error-handling") == "JavaScript", (
+        "error-handling reads Python and shell (#2073)"
+    )
+
+    (py_repo,) = _mkdirs(tmp_path, "py_repo")
+    subprocess.run(["git", "init", "-q", py_repo], check=True, env=env)
+    Path(os.path.join(py_repo, "app.py")).write_text("A = 1\n")
+    subprocess.run(["git", "-C", py_repo, "add", "."], check=True, env=env)
+    py_plan = driver.plan_sweep(
+        py_repo, list(driver.AUDIT_NAMES), force=True, base=cache_dir
+    )
+    assert py_plan.not_applicable == {}, (
+        "a Python repo is in every listed audit's languages"
+    )
+    assert {"dead-code", "type-tightness", "docstring-coverage"} <= set(py_plan.to_run)
     assert "mechanism-audit" not in plan.not_applicable
 
 

@@ -1,0 +1,12 @@
+{
+  "mechanical": [
+    ["lib.js", "unused-export", "deadExport"],
+    ["orphan.js", "unused-file", "orphan.js"],
+    ["page.js", "unused-file", "page.js"]
+  ],
+  "verdict": {
+    "lib.js:deadExport": "dead",
+    "orphan.js": "dead",
+    "page.js": "dynamic"
+  }
+}
