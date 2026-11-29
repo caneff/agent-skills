@@ -168,16 +168,6 @@ Only stop to ask if the repo state contradicts them (e.g. no GitHub remote).
 
 **Done when:** `docs/agents/*` exist and AGENTS.md has an `## Agent skills` block.
 
-## 11. Peacock window color (optional)
-
-Give the repo its own VS Code window color so it's distinct at a glance. Ask
-once — "Want a Peacock window color? (pick / skip)". If yes, invoke
-`setup-peacock-color` (shows the picker, writes `.vscode/settings.json` with
-`peacock.remoteColor` for WSL). Purely cosmetic — skip without ceremony if the
-user declines.
-
-**Done when:** user picked a color (settings.json written) or declined.
-
 ## Notes
 
 - **ty is beta.** Its `[tool.ty]` surface drifts — the snippet was verified but
