@@ -1,9 +1,9 @@
 """Render a SudokuPad link's board to a PNG that fits inside 800x800 (the LMD image box).
 
-Usage (Pillow and the renderer's deps come from the sudokupad-art project):
-    uv run --project ~/src/sudokupad-art python ~/.agents/skills/create-lmd-page/board_png.py "<sudokupad-link>" <out.png>
+Usage (the renderer comes from the sudokupad-render project; it does not depend on Pillow, so `--with pillow`):
+    uv run --project ~/src/sudokupad-render --with pillow python ~/.agents/skills/create-lmd-page/board_png.py "<sudokupad-link>" <out.png>
 
-Loads the puzzle (a short id, any link), saves its scl beside <out.png>, has sudokupad-art's
+Loads the puzzle (a short id, any link), saves its scl beside <out.png>, has sudokupad-render's
 `render_real.js` draw it (with SudokuPad's grid unless the link sets `setting-nogrid`), then shrinks
 the PNG in place when either side is over 800 px. A smaller board is left alone. Any failure exits non-zero with the error and leaves no PNG.
 """
@@ -12,7 +12,6 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 LIMIT = 800
-ART = Path.home() / "src" / "sudokupad-art"
 
 
 def fit(png):
@@ -36,9 +35,7 @@ def keeps_grid(link):
 
 
 def render(link, out):
-    sys.path.insert(0, str(ART))
-    import codec
-    import render_real
+    from sudokupad_render import codec, render_real
     out = Path(out)
     scl = render_real.scl_file(out)
     scl.parent.mkdir(parents=True, exist_ok=True)

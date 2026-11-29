@@ -66,7 +66,7 @@ sections below say what to do on each.
   link. Then run the checks without searching:
 
   ```
-  uv run --project ~/src/sudokupad-art python ~/.agents/skills/create-lmd-page/board_png.py "$(cat link.txt)" original.png
+  uv run --project ~/src/sudokupad-render --with pillow python ~/.agents/skills/create-lmd-page/board_png.py "$(cat link.txt)" original.png
   $K solve-guide original.scl.txt out --max-steps 0 --image original.png
   ```
 
