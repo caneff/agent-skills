@@ -3,8 +3,8 @@
     "js/knip-output.json": "captured: knip 6.49.0 --reporter json, run in fixtures/js",
     "js/npm-audit.json": "captured: npm 11.15.0 audit --json, run in fixtures/js against its package-lock.json on 2026-11-29",
     "js/npm-outdated.json": "captured: npm outdated --json, run in fixtures/js",
-    "py/deptry-output.json": "NOT captured: written to deptry's documented --json-output shape; deptry is not pinned or installed yet (denied by the auto-mode classifier). Replace with a capture once the dev-group pin lands.",
-    "py/pip-audit-output.json": "NOT captured: written to pip-audit's documented -f json shape; same reason."
+    "py/deptry-output.json": "captured: deptry 0.25.1 . --json-output, run in fixtures/py on 2026-11-29",
+    "py/pip-audit-output.json": "captured: pip-audit 2.10.1 -f json --no-deps --disable-pip -r <fixtures/py's pins: requests==2.19.0, pyyaml==6.0.2> on 2026-11-29; `pip-audit .` could not build its venv on this box (no ensurepip)"
   },
   "mechanical": {
     "knip": [
