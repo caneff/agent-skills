@@ -59,3 +59,28 @@ Running `python3 error-handling/audit.py` over the captured JSON produces:
 
 Tally: 3 mechanical rows (parser, all `bucket: fix` by default), pass-two
 verdict: 1 `fix` (row 1), 2 `justified` (rows 2-3, same silence).
+
+## Shell
+
+`fixtures/sample.sh`, run through `shell_audit.py` (repo root as `<root>`, the
+file tracked). shellcheck is the pinned `shellcheck-py`, recorded from the real
+tool:
+
+```sh
+shellcheck --norc -S style -f json1 error-handling/fixtures/sample.sh
+```
+
+It reports one comment: `SC2086` (info) at line 19 (`ls $1`, unquoted). It
+reports nothing on lines 6, 11 or 15, which is why the silence scan exists.
+
+The scan's rows, all `bucket: fix` from the parser:
+
+| Line | Category | Pass-two bucket | Reason |
+|------|----------|-----------------|--------|
+| 1 | `no-set-e` | **`fix`** | No `set -e`; the header comment says so, and a comment is not a reason the script runs without it. |
+| 6 | `or-true` (+ `devnull-stderr`) | **`fix`** | `cp ... 2>/dev/null \|\| true`: a failed copy vanishes and the script carries on. |
+| 11 | `or-true` (+ `devnull-stderr`) | **`justified`** | `rm -f ... \|\| true` with a comment naming why: best-effort cleanup, never fatal. |
+| 15 | `no-pipefail` | **`fix`** | `grep \| sort` with no `pipefail`: a failing `grep` is masked by `sort`'s exit. |
+| 19 | `shellcheck` SC2086 | **`fix`** | Unquoted `$1`; not a silence, but shellcheck's finding stands. |
+
+Tally: 5 mechanical rows, 1 `justified`.
