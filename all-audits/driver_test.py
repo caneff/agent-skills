@@ -4049,7 +4049,7 @@ def test_an_only_sweep_never_times_the_seam(tmp_path):
     seam = json.loads(Path(collection, "sweep-numbers.json").read_text())["numbers"][
         "seam_seconds"
     ]
-    assert "--only or --short" in seam["missing"], seam
+    assert isinstance(seam, dict) and "--only or --short" in seam["missing"], seam
     assert not os.path.exists(mark)
 
 
