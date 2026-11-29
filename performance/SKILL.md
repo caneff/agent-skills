@@ -66,8 +66,8 @@ r`) and non-Python source are not read.
    ```
    `capped-run.sh` refuses to run uncapped when `systemd-run` is missing: report
    the audit failed, never fall back to an uncapped run. A suite that exits
-   non-zero is a failed audit, not a timing. The run is a parallel job: declare
-   it per `implement/SKILL.md` § Control when a worker runs this.
+   non-zero is a failed audit, not a timing. A run past one core is a parallel job:
+   declare it per `implement/SKILL.md` § Control.
 
 4. **Pass one.**
    ```sh
