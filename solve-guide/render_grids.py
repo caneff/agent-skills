@@ -17,10 +17,12 @@ cell, line point and overlay centre moves by the regions' top-left corner. An
 arrow line (one with `headLength`, in cells) gets its head from
 `cosmetics.add_line`; overlays are SudokuPad's own fields and go in as they are.
 
-Exit codes: 0 drawn; 1 a render failed (the message names the output and the
-renderer's reason, and that PNG is not written); 2 an id is not in grids.json.
+Exit codes: 0 drawn; 1 a render failed (the message names the output, or every
+id of the launch when the renderer names none, and the renderer's reason; that
+PNG is not written); 2 an id is not in grids.json.
 """
 
+import copy
 import json
 import re
 import sys
@@ -54,7 +56,7 @@ def _point(point, top, left):
 def grid_puzzle(puzzle, request):
     """(puzzle with the request's cosmetics, actions), both moved onto the sheet."""
     top, left = corner(puzzle)
-    puzzle = json.loads(json.dumps(puzzle))
+    puzzle = copy.deepcopy(puzzle)
     for line in request["cosmetics"]["lines"]:
         head = {"head_length": line["headLength"]} if "headLength" in line else {}
         cosmetics.add_line(
@@ -90,7 +92,8 @@ def main(argv):
     try:
         screenshot(shots, grid=True)
     except RenderError as e:
-        print(f"render_grids.py: {e.png}: {e}", file=sys.stderr)
+        where = e.png or f"the launch drawing {' '.join(ids)}"
+        print(f"render_grids.py: {where}: {e}", file=sys.stderr)
         return 1
     return 0
 

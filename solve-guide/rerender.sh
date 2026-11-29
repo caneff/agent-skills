@@ -7,24 +7,30 @@
 # (never under the cache, which is cleared): its
 # guide.json is the source, out/ the step record, and the puzzle input is
 # original.scl.txt (a link import) or else rules.json (an image import). Runs
-# `kit.sh solve-guide <input> out --max-steps 0 --guide guide.json`, so the
+# `kit.sh solve-guide <input> out --max-steps 0 --guide guide.json --grids
+# grids`, so the
 # record is redrawn and never searched, then copies out/guide.html to the next
 # free guide-r<n>.html beside it, counting earlier rounds' .html and .pdf
-# files, and prints that path. The grids' pictures live in grids/: on
-# solve-guide's exit 6 (a grid with no PNG) each missing id is drawn by
-# render_grids.py under the sudokupad-render checkout $SUDOKUPAD_RENDER names
-# (default ~/src/sudokupad-render), from original.scl.txt, and solve-guide
-# runs once more. An edit that changes no grid draws nothing. --pdf also prints it to
-# guide-r<n>.pdf through print_pdf.py and prints that path. Flags after `--`
+# files, and prints that path. --pdf also prints the copy to guide-r<n>.pdf
+# through print_pdf.py and prints that path.
+#
+# The grids' pictures live in grids/. On solve-guide's exit 6 (a grid with no
+# PNG) each missing id is drawn by render_grids.py under the sudokupad-render
+# checkout $SUDOKUPAD_RENDER names (default ~/src/sudokupad-render), from
+# original.scl.txt, and solve-guide runs once more. An edit that changes no
+# grid draws nothing. grids/drawn-by holds a hash of render_grids.py and
+# original.scl.txt; when either changes, the pictures drawn under the old pair
+# are removed first, so every grid is drawn again. Flags after `--`
 # go to solve-guide as they are: the --time-limit or --proof-limit the record
 # was built under, or --image.
 #
 # Exit codes: the render's own when it fails (2 names what the guide file gets
 # wrong, and nothing is copied); 2 when the directory has no guide.json or no
 # input, or sits under the cache (the message names the mv that moves it), or
-# grids are missing on an image import (no original.scl.txt) or with no
-# sudokupad-render checkout; render_grids.py's when a drawing fails; 6 when
-# grids are still missing after drawing them;
+# grids are missing on an image import (no original.scl.txt), with no
+# sudokupad-render checkout, or with no ids in solve-guide's listing;
+# render_grids.py's when a drawing fails; 6 when grids are still missing after
+# drawing them;
 # print_pdf.py's when the printout fails; else 0. XDG_CACHE_HOME and
 # XDG_DATA_HOME move the two directories (the test uses them).
 set -u
@@ -51,9 +57,18 @@ else echo "rerender.sh: $dir has neither original.scl.txt nor rules.json" >&2; e
 fi
 
 render=${SUDOKUPAD_RENDER:-$HOME/src/sudokupad-render}
+if [ "$input" = original.scl.txt ]; then
+  drawn_by=$(cat "$here/render_grids.py" "$dir/original.scl.txt" | sha256sum | cut -c1-16)
+  if [ "$(cat "$dir/grids/drawn-by" 2>/dev/null)" != "$drawn_by" ]; then
+    rm -f "$dir"/grids/*.png
+    mkdir -p "$dir/grids" && echo "$drawn_by" > "$dir/grids/drawn-by"
+  fi
+fi
 guide() {
-  # stdout is captured for the missing-ids listing and shown on stderr, since
-  # this script's own stdout is the page path.
+  # Runs solve-guide and sets the global `missing` to the ids its exit-6
+  # listing names, one per line (empty otherwise). Its stdout is captured for
+  # that listing and shown on stderr, since this script's stdout is the page
+  # path.
   local log rc
   log=$(cd "$dir" && "$here/kit.sh" solve-guide "$input" out --max-steps 0 --guide guide.json --grids grids "$@")
   rc=$?
@@ -69,6 +84,10 @@ if [ "$rc" -eq 6 ]; then
   fi
   if [ ! -d "$render" ]; then
     echo "rerender.sh: no sudokupad-render checkout at $render: set SUDOKUPAD_RENDER to one" >&2
+    exit 2
+  fi
+  if [ -z "$missing" ]; then
+    echo "rerender.sh: solve-guide exited 6 but its 'missing grid images:' listing named no ids" >&2
     exit 2
   fi
   # shellcheck disable=SC2086  # one argument per id

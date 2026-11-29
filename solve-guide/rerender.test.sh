@@ -233,12 +233,34 @@ fi
 
 sed -i 's/"cccc"/"dddd"/' "$g/requests.json"
 out=$(FAKE_RENDER_FAIL=1 run "$g"); rc=$?
-if [ "$rc" -eq 0 ] || [[ "$out" != *"dddd.png"* ]] || [[ "$out" != *"action vl:x rejected"* ]] || [ -e "$g/guide-r4.html" ]; then
+if [ "$rc" -ne 1 ] || [[ "$out" != *"dddd.png"* ]] || [[ "$out" != *"action vl:x rejected"* ]] || [ -e "$g/guide-r4.html" ]; then
   echo "FAIL: a failed render did not stop naming the grid and the action, or a page was copied (rc=$rc): $out"; fail=1
 fi
 out=$(FAKE_RENDER_NOTHING=1 run "$g"); rc=$?
 if [ "$rc" -ne 6 ] || [[ "$out" != *"still missing"* ]] || [ -e "$g/guide-r4.html" ]; then
   echo "FAIL: grids still missing after the render did not exit 6, or a page was copied (rc=$rc): $out"; fail=1
+fi
+
+out=$(cd "$g" && PYTHONPATH="$render/src" FAKE_RENDER_LOG="$log" python3 "$here/render_grids.py" original.scl.txt grids zzzz 2>&1); rc=$?
+if [ "$rc" -ne 2 ] || [[ "$out" != *zzzz* ]]; then
+  echo "FAIL: render_grids.py did not refuse an id grids.json lacks (rc=$rc): $out"; fail=1
+fi
+
+printf 'scl{"regions": [[[0, 0]]], "cells": []}' > "$g/original.scl.txt"
+before=$(launches)
+out=$(run "$g"); rc=$?
+drawn=$(tail -n 1 "$log" | python3 -c 'import json, sys; print(" ".join(s[1].rsplit("/", 1)[1] for s in json.load(sys.stdin)["shots"]))')
+if [ "$rc" -ne 0 ] || [ "$(launches)" -ne $((before + 1)) ] || [ "$drawn" != "aaaa.png dddd.png" ]; then
+  echo "FAIL: a changed original.scl.txt did not draw every grid again (rc=$rc, drawn=$drawn): $out"; fail=1
+fi
+
+e6="$tmp/unlisted"
+mkdir -p "$e6/bin"; echo v1 > "$e6/guide.json"; cp "$g/original.scl.txt" "$e6/"
+printf '#!/bin/sh\necho "missing grid images:"\nexit 6\n' > "$e6/bin/solve-guide"; chmod +x "$e6/bin/solve-guide"
+before=$(launches)
+out=$(PATH="$e6/bin:$tmp/bin:$PATH" SUDOKU_KIT="$kit" SUDOKUPAD_RENDER="$render" PYTHONPATH="$render/src" FAKE_RENDER_LOG="$log" bash "$here/rerender.sh" "$e6" 2>&1); rc=$?
+if [ "$rc" -ne 2 ] || [[ "$out" != *"named no ids"* ]] || [ "$(launches)" -ne "$before" ]; then
+  echo "FAIL: an exit 6 listing no ids was not refused before drawing (rc=$rc): $out"; fail=1
 fi
 
 m="$tmp/image-grids"
@@ -249,6 +271,7 @@ if [ "$rc" -ne 2 ] || [[ "$out" != *"original.scl.txt"* ]] || [ "$(launches)" -n
   echo "FAIL: an image import's missing grids were not refused naming original.scl.txt (rc=$rc): $out"; fail=1
 fi
 
+sed -i 's/"dddd"/"eeee"/' "$g/requests.json"
 out=$(PATH="$tmp/bin:$PATH" SUDOKU_KIT="$kit" SUDOKUPAD_RENDER="$tmp/no-render" FAKE_RENDER_LOG="$log" bash "$here/rerender.sh" "$g" 2>&1); rc=$?
 if [ "$rc" -ne 2 ] || [[ "$out" != *"$tmp/no-render"* ]] || [[ "$out" != *SUDOKUPAD_RENDER* ]]; then
   echo "FAIL: a missing sudokupad-render checkout was not refused naming SUDOKUPAD_RENDER (rc=$rc): $out"; fail=1
