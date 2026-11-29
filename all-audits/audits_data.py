@@ -104,6 +104,13 @@ AUDITS = [
         "ground_truth": [],
         "languages": [],
     },
+    {
+        "name": "dependencies",
+        "gated": False,
+        "short": False,
+        "ground_truth": [],
+        "languages": ["Python", "JavaScript"],
+    },
 ]
 
 AUDIT_NAMES = [a["name"] for a in AUDITS]
