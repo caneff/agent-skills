@@ -96,6 +96,5 @@ dependency. `fixtures/js/` is a JavaScript project with one unused
 (`left-pad`), one undeclared (`chalk`) and one vulnerable (`lodash`)
 dependency; its `knip-output.json`, `npm-audit.json` and `npm-outdated.json`
 are captured output. `fixtures/py/` is the same shape for Python; its two
-output files are **written to the tools' documented format, not captured**,
-and the key says so. `audit_test.py` runs the parsers over them and covers the
+output files are captured too, and the key says how. `audit_test.py` runs the parsers over them and covers the
 failed-tool path.

@@ -13,8 +13,8 @@ doing one job. A tool that is missing, exits abnormally or prints something
 that is not its report raises `ToolFailed`: never an empty list, because a
 tool that did not run says nothing about the dependencies (defect class 1).
 
-ponytail: `deptry` and `pip-audit` are found on PATH, not pinned by this repo
-yet (the dev-group pin awaits Chris); `knip` is the lockfile's own.
+ponytail: `deptry` and `pip-audit` are pinned in this repo's dev group and
+found on PATH; `knip` is the lockfile's own.
 """
 
 import importlib.util
