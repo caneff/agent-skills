@@ -75,13 +75,19 @@ def grid_puzzle(puzzle, request):
 
 def main(argv):
     if len(argv) < 3:
-        print("usage: render_grids.py <puzzle.scl.txt> <grids dir> <id>...", file=sys.stderr)
+        print(
+            "usage: render_grids.py <puzzle.scl.txt> <grids dir> <id>...",
+            file=sys.stderr,
+        )
         return 2
     source, grids, ids = argv[0], Path(argv[1]), argv[2:]
     requests = {r["id"]: r for r in json.loads((grids / "grids.json").read_text())}
     unknown = [i for i in ids if i not in requests]
     if unknown:
-        print(f"render_grids.py: not in {grids / 'grids.json'}: {', '.join(unknown)}", file=sys.stderr)
+        print(
+            f"render_grids.py: not in {grids / 'grids.json'}: {', '.join(unknown)}",
+            file=sys.stderr,
+        )
         return 2
     puzzle = codec.load(source)
     shots = []
