@@ -1,0 +1,4 @@
+[
+  {"tool": "pre-tool-hook", "file": "hooks/pre-tool.sh", "command": "hooks/pre-tool.sh"},
+  {"tool": "statusline", "file": "statusline.sh", "command": "statusline.sh"}
+]

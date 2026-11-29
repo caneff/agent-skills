@@ -1,0 +1,4 @@
+{
+  "script": "just time",
+  "metrics": {"page_load": 1.2, "solve": 0.8, "gone": 0.5}
+}

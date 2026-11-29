@@ -17,6 +17,16 @@ call inside a loop, a loop-invariant parse, a loop over the same collection
 inside a loop over it (or one that the outer loop grows). Every such row is
 `basis: "read, not timed"`.
 
+**Tool latency** and **shipped runtime** run under `--time`, never from a
+recording: `time_command` takes the clock and the runner as arguments (a test
+stubs both), repeats a command, and `tool_rows` reports median and worst per
+tool. `runtime_rows` reads the repo's `perf-baseline.json` and runs the timing
+script it names; a finding is a measured number against the baseline's. A
+shipping repo with no such file or script gets one `no-timing-script` finding
+and nothing else from the lens. A lens that measured nothing emits no finding,
+and a command that fails raises `DurationsFailed`. Both lenses refuse above
+`MAX_LOAD` before timing anything.
+
 Every row is `bucket: unsure`; the judgment pass (SKILL.md) assigns the
 bucket. An input that cannot be read raises `DurationsFailed`, never an empty
 list (defect class 1).
@@ -26,6 +36,9 @@ import ast
 import json
 import os
 import re
+import shlex
+import statistics
+import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
@@ -435,7 +448,187 @@ def _flag(argv, name, cast=float, default=None):
         raise SystemExit(f"performance: {name} needs a value") from None
 
 
+SHIPPING_REPOS = {
+    "sudokupad-scripts",
+    "penpa-edit",
+    "twitch-rules-scroller",
+    "sudokumaker-custom-constraints",
+}
+BASELINE_FILE = "perf-baseline.json"
+RUNS = 5
+
+
+def time_command(command, runs, clock, run):
+    """`runs` wall-clock seconds of `run(command)`, each measured by `clock`.
+    A non-zero exit is a failed audit, not a timing."""
+    seconds = []
+    for _ in range(runs):
+        start = clock()
+        code = run(command)
+        end = clock()
+        if code != 0:
+            raise DurationsFailed(f"`{command}` exited with exit {code}, not timed")
+        seconds.append(end - start)
+    return seconds
+
+
+def tool_rows(tools, runs, clock, run, load, max_load=MAX_LOAD):
+    """One `tool-latency` row per tool in `tools` (`{tool, file, command}`), with
+    the median and worst of `runs` timed runs. No runs, no row."""
+    if not isinstance(tools, list) or not all(
+        isinstance(t, dict)
+        and all(isinstance(t.get(k), str) and t[k] for k in ("tool", "file", "command"))
+        for t in tools
+    ):
+        raise DurationsFailed("tool spec is not a list of {tool, file, command}")
+    rows = []
+    for t in tools:
+        seconds = time_command(t["command"], runs, clock, run)
+        if not seconds:
+            continue
+        median, worst = statistics.median(seconds), max(seconds)
+        rows.append(
+            auditlib.finding(
+                "unsure",
+                t["file"],
+                1,
+                "tool-latency",
+                f"{t['tool']}: median {median:g} s, worst {worst:g} s over {len(seconds)} runs",
+                tool=t["tool"],
+                runs=len(seconds),
+                median=round(median, 4),
+                worst=round(worst, 4),
+                load_1min=load,
+                max_load=float(max_load),
+            )
+        )
+    return rows
+
+
+def run_timing_script_in(root):
+    """A runner for `runtime_rows`: run the script's argv in `root`, read the
+    `{metric: seconds}` JSON it prints. Anything else is a failed audit."""
+
+    def run(argv):
+        try:
+            proc = subprocess.run(
+                argv, cwd=root, capture_output=True, text=True, timeout=600
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise DurationsFailed(f"timing script {argv} did not run: {exc}") from None
+        if proc.returncode != 0:
+            raise DurationsFailed(f"timing script {argv} exited {proc.returncode}")
+        try:
+            measured = json.loads(proc.stdout)
+        except ValueError:
+            raise DurationsFailed(
+                f"timing script {argv} did not print a JSON object"
+            ) from None
+        if not isinstance(measured, dict):
+            raise DurationsFailed(f"timing script {argv} did not print a JSON object")
+        return measured
+
+    return run
+
+
+def runtime_rows(root, repo, run, load=None, max_load=MAX_LOAD):
+    """The shipped-runtime lens for repo `repo`: `[]` when it ships nothing; one
+    `no-timing-script` row when the baseline file or its script is missing;
+    else a `shipped-runtime` row per metric both baselined and measured now."""
+    if repo not in SHIPPING_REPOS:
+        return []
+    path = os.path.join(root, BASELINE_FILE)
+    try:
+        with open(path, encoding="utf-8") as f:
+            baseline = json.load(f)
+    except FileNotFoundError:
+        baseline = None
+    except (OSError, ValueError) as exc:
+        raise DurationsFailed(f"{BASELINE_FILE} could not be read: {exc}") from None
+    script = baseline.get("script") if isinstance(baseline, dict) else None
+    if not isinstance(script, str) or not script.strip():
+        return [
+            auditlib.finding(
+                "unsure",
+                BASELINE_FILE,
+                1,
+                "no-timing-script",
+                f"{repo} has no timing script: no `{BASELINE_FILE}` naming one",
+            )
+        ]
+    metrics = baseline.get("metrics")
+    if not isinstance(metrics, dict) or not all(
+        _is_number(v) and v > 0 for v in metrics.values()
+    ):
+        raise DurationsFailed(f"{BASELINE_FILE} `metrics` is not {{name: seconds > 0}}")
+    measured = run(shlex.split(script))
+    rows = []
+    for name, base in metrics.items():
+        now = measured.get(name)
+        if not _is_number(now) or now < 0:
+            continue
+        ratio = round(now / base, 3)
+        rows.append(
+            auditlib.finding(
+                "unsure",
+                BASELINE_FILE,
+                1,
+                "shipped-runtime",
+                f"{name}: {now:g} s against a baseline of {base:g} s ({ratio:g}x)",
+                metric=name,
+                baseline=base,
+                seconds=now,
+                ratio=ratio,
+                load_1min=load,
+                max_load=float(max_load),
+            )
+        )
+    return rows
+
+
+def time_main(argv):
+    """`--time <repo> [--tools <spec.json>] [--runs N] [--repo-name X]`: the
+    tool-latency and shipped-runtime lenses, load-checked before any timing."""
+    max_load = _flag(argv, "--max-load", default=MAX_LOAD)
+    load = os.getloadavg()[0]
+    try:
+        check_load(load, max_load)
+    except LoadTooHigh as exc:
+        print(f"performance: refused: {exc}", file=sys.stderr)
+        sys.exit(3)
+    root = os.path.realpath(argv[2])
+    repo = _flag(argv, "--repo-name", str, os.path.basename(root))
+    try:
+        rows = []
+        if "--tools" in argv:
+            with open(_flag(argv, "--tools", str), encoding="utf-8") as f:
+                tools = json.load(f)
+            rows += tool_rows(
+                tools,
+                _flag(argv, "--runs", int, RUNS),
+                time.perf_counter,
+                lambda cmd: (
+                    subprocess.run(
+                        shlex.split(cmd), cwd=root, capture_output=True
+                    ).returncode
+                ),
+                load,
+                max_load,
+            )
+        rows += runtime_rows(root, repo, run_timing_script_in(root), load, max_load)
+    except (DurationsFailed, OSError, ValueError) as exc:
+        print(f"performance: {exc}", file=sys.stderr)
+        sys.exit(2)
+    if not rows:
+        print("performance: time: nothing measured", file=sys.stderr)
+    for row in rows:
+        print(json.dumps(row))
+
+
 def main(argv):
+    if argv[1:2] == ["--time"] and len(argv) >= 3:
+        time_main(argv)
+        return
     max_load = _flag(argv, "--max-load", default=MAX_LOAD)
     if argv[1:2] == ["--check-load"]:
         load = os.getloadavg()[0]
@@ -449,7 +642,8 @@ def main(argv):
     if argv[1:2] != ["--run"] or len(argv) < 5:
         print(
             "usage: audit.py --check-load | audit.py --run <repo> "
-            "(--durations <json> | --junit <xml> [--load <1min>])",
+            "(--durations <json> | --junit <xml> [--load <1min>]) | "
+            "audit.py --time <repo> [--tools <json>] [--runs N] [--repo-name X]",
             file=sys.stderr,
         )
         sys.exit(1)

@@ -5,9 +5,12 @@ disable-model-invocation: true
 argument-hint: "[path]"
 ---
 
-Two lenses, kept apart in the report because they carry different evidence.
-**Test cost** is measured: a recorded run's seconds per test. **Code patterns**
-are read, never timed: each row says `read, not timed`.
+Four lenses, kept apart in the report because they carry different evidence.
+**Test cost** is measured: a recorded run's seconds per test. **Tool latency**
+is measured: the repo's hooks, statusline and narrowed seam, repeated.
+**Shipped runtime** is measured: the repo's own timing script against its stored
+baseline. **Code patterns** are read, never timed: each row says
+`read, not timed`.
 
 **Two passes.** `audit.py` in this skill's directory is pass one, mechanical:
 it reads a durations recording and the source and prints findings rows, every
@@ -28,6 +31,15 @@ Not in the short set.
   test covers, or `null` when the recording has no per-test coverage map (then
   the judgment pass reads the test and says what it alone catches).
 - `slow-suite` — a test file whose measured tests sum over 5 s.
+- `tool-latency` — one tool (a hook, the statusline, the narrowed seam), timed
+  over repeated runs. `extra.median`, `extra.worst`, `extra.runs`, and the load.
+- `shipped-runtime` — one metric of the repo's timing script against its
+  baseline. `extra.seconds`, `extra.baseline`, `extra.ratio`, and the load.
+- `no-timing-script` — a repo that ships a page or script (sudokupad-scripts,
+  penpa-edit, twitch-rules-scroller, sudokumaker-custom-constraints) and holds no
+  `perf-baseline.json` naming a script. One row, and nothing else from the
+  shipped-runtime lens. The timing script itself is a ticket in that repo, never
+  this audit's work.
 - `spawn-in-loop`, `network-in-loop` — a process start or network call inside a
   loop.
 - `repeated-parse` — a parse of loop-invariant input inside a loop.
@@ -85,7 +97,36 @@ r`) and non-Python source are not read.
    test was measured at all. Every `slow-test` row carries `load_1min` and
    `max_load`: the load it ran under goes in the report.
 
-5. **Pass two — judge every row.**
+5. **Tool latency and shipped runtime.** Skip when the repo has no hooks,
+   statusline or seam command and is not one of the four shipping repos. Build
+   the tool spec in `.scratch/performance/tools.json`, a list of
+   `{"tool": <name>, "file": <path>, "command": <what runs it>}`: each hook the
+   repo registers, its statusline, and the command
+   `python3 ~/.agents/skills/implement/selector_check.py command --root .` prints
+   (the narrowed seam). A hook command must exit 0 on the input you give it. Then:
+   ```sh
+   python3 ~/.agents/skills/performance/audit.py --time <repo> \
+     --tools .scratch/performance/tools.json --runs 5 > .scratch/performance/time-rows.jsonl
+   ```
+   The load rule of step 2 applies again: `--time` reads the load itself and exits
+   3 above the limit, printing no rows. Exit 2 is a failed audit (a tool that
+   exits non-zero, a timing script that prints no `{metric: seconds}` JSON object,
+   an unreadable baseline), never "no findings". A seam run past one core is a
+   parallel job: declare it per `implement/SKILL.md` § Control. The runtime lens
+   reads `perf-baseline.json` at the repo root:
+   `{"script": "just time", "metrics": {"<name>": <baseline seconds>}}`. The
+   script prints `{"<name>": <seconds>}` on stdout; a metric the run did not
+   print gets no row. Drop `--tools` to run the runtime lens alone; the repo's
+   name (override with `--repo-name`) says whether it applies.
+
+6. **Pass two — judge every row.**
+   - **`tool-latency`, `shipped-runtime`.** The number is the evidence. A hook
+     on every tool call with a median over about 0.3 s, or a runtime metric well
+     above its baseline (ratio over 1.25): `fix`, naming the cause if the tool
+     shows one. A slow seam is `keep` when its suites are all needed. At or under
+     the baseline: `keep`. Never invent a seconds figure the row lacks.
+   - **`no-timing-script`.** `unsure`: say the repo needs a timing script and
+     baseline, filed as a ticket in that repo.
    - **`slow-test`.** Read the test. A sole cover of something that matters
      with a cheap fix (a fixture rebuilt per test, a real sleep, a real network
      call a stub would replace): `fix`. A slow test that covers nothing only it
@@ -96,11 +137,11 @@ r`) and non-Python source are not read.
      Unbounded input or a hot path: `fix`. Say "read, not timed" in `failure`;
      never state seconds for a pattern row.
 
-6. **Write the findings log and render the summary** per
+7. **Write the findings log and render the summary** per
    `~/.agents/skills/all-audits/harness/AUDIT-RUN.md`. Every row obeys the
    swept repo's `.audit-ignore.md` (`all-audits/harness/IGNORE-FILE.md`). The
    audit reports and changes no file. Metabar: `N flagged · F fix · U unsure`;
-   test cost and code patterns as two sections, the load shown at the top of
+   test cost, tool latency, shipped runtime and code patterns as sections, the load shown at the top of
    the first; a callout for the slowest sole-cover tests.
 
 ## Verify against the fixture
@@ -108,5 +149,8 @@ r`) and non-Python source are not read.
 `fixtures/repo/` is a small repo, `fixtures/durations.json` a recorded run and
 `fixtures/answer-key.json` the key: the slow tests in rank order with what each
 alone covers, the suite sum, the test that has no measurement and so no row, and
-the five pattern rows with their lines. `audit_test.py` runs the pass over them
-with a stubbed clock and a stubbed load; nothing in it times anything.
+the five pattern rows with their lines, the `tool_latency` rows (median and
+worst) for `fixtures/tools.json` and the `shipped_runtime` rows against
+`fixtures/baseline/perf-baseline.json`. `audit_test.py` runs the pass over them
+with a stubbed clock, a stubbed runner and a stubbed load; nothing in it times
+anything.
