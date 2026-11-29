@@ -155,3 +155,29 @@ def test_cli_exits_non_zero_with_no_stdout_when_a_tool_is_missing(tmp_path):
     )
     assert r.returncode == 2 and r.stdout == "", r.stdout + r.stderr
     assert "deptry" in r.stderr
+
+
+@pytest.mark.parametrize(
+    "parse, wrong_container",
+    [
+        (parse_deptry, "{}"),
+        (parse_pip_outdated, "{}"),
+        (parse_knip, "[]"),
+        (parse_npm_audit, "[]"),
+        (parse_pip_audit, "[]"),
+        (parse_npm_outdated, "[]"),
+    ],
+)
+def test_an_empty_container_of_the_wrong_kind_is_not_an_empty_report(
+    parse, wrong_container
+):
+    with pytest.raises(ToolFailed):
+        parse(wrong_container)
+
+
+@pytest.mark.parametrize(
+    "parse, text",
+    [(parse_deptry, "[]"), (parse_pip_outdated, "[]"), (parse_npm_outdated, "{}")],
+)
+def test_a_report_with_nothing_in_it_is_an_empty_list(parse, text):
+    assert parse(text) == []
