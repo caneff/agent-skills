@@ -1,0 +1,10 @@
+{
+  "name": "agent-skills-tools",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Not a package: pins the JavaScript tools the audits run (dead-code's knip), locked by package-lock.json.",
+  "devDependencies": {
+    "knip": "6.49.0",
+    "typescript": "7.0.2"
+  }
+}
