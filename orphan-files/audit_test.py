@@ -11,6 +11,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(__file__))
 from audit import (
     IndexFailed,
+    _references,
     env_rows,
     orphan_rows,
     read_tracked,
@@ -55,6 +56,9 @@ def test_a_referenced_script_is_not_reported_and_names_who_reached_it():
         ".github/workflows/ci.yml": "- run: python scripts/used.py\n",
     }
     assert orphan_rows(files) == []
+    assert _references("scripts/used.py", files) == [
+        {"file": ".github/workflows/ci.yml", "kind": "workflow"}
+    ]
 
 
 def test_an_unreferenced_script_is_reported_with_its_class():
@@ -160,6 +164,91 @@ def test_a_config_key_named_only_where_it_is_set_is_reported():
 
 def test_a_lockfile_is_not_a_config_source():
     assert env_rows({"package-lock.json": '{"ABC_DEF": 1}\n'}) == []
+
+
+@pytest.mark.parametrize(
+    "path, text",
+    [
+        ("conf/app.yaml", "retry_limit: 3\nlegacy-timeout: 1\n"),
+        ("conf/app.json", '{"retry_limit": 3, "legacy-timeout": 1}\n'),
+        ("conf/app.toml", "retry_limit = 3\nlegacy-timeout = 1\n"),
+    ],
+)
+def test_an_ordinary_config_key_nothing_mentions_is_reported(path, text):
+    rows = env_rows({path: text})
+    assert sorted(r["extra"]["subject"] for r in rows) == [
+        "legacy-timeout",
+        "retry_limit",
+    ]
+    assert {r["category"] for r in rows} == {"config-set-never-read"}
+
+
+def test_an_ordinary_config_key_read_elsewhere_is_not_reported():
+    files = {"conf/app.yaml": "retry_limit: 3\n", "a.py": "cfg['retry_limit']\n"}
+    assert env_rows(files) == []
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "package.json",
+        "pyproject.toml",
+        "uv.lock",
+        "yarn.lock",
+        ".github/ci.yml",
+        "tests/conf.yaml",
+        "x/fixtures/conf.json",
+        "tsconfig.json",
+    ],
+)
+def test_ordinary_keys_in_lockfiles_manifests_and_test_files_are_not_checked(path):
+    text = {".json": '{"retry_limit": 1}\n', ".toml": "retry_limit = 1\n"}.get(
+        os.path.splitext(path)[1], "retry_limit: 1\n"
+    )
+    assert env_rows({path: text}) == []
+    assert len(env_rows({"conf/ok" + os.path.splitext(path)[1]: text})) <= 1
+
+
+def test_a_submodule_and_a_directory_symlink_are_skipped_not_a_failure(tmp_path):
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    for cmd in (
+        ["init", "-q"],
+        ["config", "user.email", "a@b"],
+        ["config", "user.name", "n"],
+    ):
+        subprocess.run(["git", "-C", str(sub), *cmd], check=True)
+    (sub / "f.txt").write_text("x\n")
+    subprocess.run(["git", "-C", str(sub), "add", "f.txt"], check=True)
+    subprocess.run(["git", "-C", str(sub), "commit", "-qm", "i"], check=True)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "a.py").write_text("x\n")
+    (repo / "real").mkdir()
+    (repo / "real" / "b.py").write_text("y\n")
+    os.symlink("real", repo / "link")
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            f"160000,{subprocess.check_output(['git', '-C', str(sub), 'rev-parse', 'HEAD'], text=True).strip()},subm",
+        ],
+        check=True,
+    )
+    (repo / "subm").mkdir()
+    subprocess.run(
+        ["git", "-C", str(repo), "add", "-A", "-f", "a.py", "real", "link"], check=True
+    )
+    listed = subprocess.check_output(
+        ["git", "-C", str(repo), "ls-files", "-s"], text=True
+    )
+    assert "160000" in listed and "120000" in listed
+    assert set(read_tracked(str(repo))) == {"a.py", "real/b.py"}
 
 
 def test_an_untracked_or_missing_repo_fails_rather_than_returning_no_findings(tmp_path):

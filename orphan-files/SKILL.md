@@ -33,7 +33,11 @@ dependencies are `dependencies`'; this audit reports neither.
   says whether every read has a fallback. Platform variables (`HOME`, `PATH`,
   `GITHUB_*`, `XDG_*`) are not reported.
 - `config-set-never-read` — a config file (`.env*`, YAML, JSON, TOML) sets
-  an `UPPER_SNAKE` key and no other line in the repo mentions it.
+  an `UPPER_SNAKE` key and no other line in the repo mentions it. Ordinary
+  keys (4+ characters) are checked too, in tracked YAML, JSON and TOML files
+  only; lockfiles, toolchain manifests (`package.json`, `pyproject.toml`),
+  dot-directory files, tests and fixtures are skipped, because a tool reads
+  their keys by schema.
 
 ## Run
 

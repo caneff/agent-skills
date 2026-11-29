@@ -108,6 +108,12 @@ AMBIENT = frozenset(
 AMBIENT_PREFIXES = ("XDG_", "GITHUB_", "RUNNER_", "LC_", "CLAUDE_", "GH_")
 CONFIG_SUFFIXES = (".yml", ".yaml", ".json", ".toml", ".ini", ".cfg")
 LOCKFILES = ("package-lock.json", "yarn.lock", "pnpm-lock.yaml", "uv.lock")
+# Structured config whose ordinary (non-UPPER) keys are checked for readers.
+KEYED_SUFFIXES = (".yml", ".yaml", ".json", ".toml")
+# Manifests whose keys a package manager or toolchain reads by schema.
+SCHEMA_FILES = frozenset(
+    {"package.json", "pyproject.toml", "cargo.toml", "composer.json", "deno.json"}
+)
 MAX_BYTES = 1_000_000
 
 
@@ -116,10 +122,20 @@ def read_tracked(root):
     A binary or oversized file is skipped (it names nothing); a tracked path
     that cannot be read, or git failing, raises `IndexFailed`."""
     try:
-        out = shellcmd.git(["-C", root, "ls-files", "-z"]).stdout
+        out = shellcmd.git(["-C", root, "ls-files", "-s", "-z"]).stdout
     except shellcmd.CmdError as exc:
         raise IndexFailed(f"git ls-files in {root} failed: {exc}") from None
-    paths = sorted(p for p in out.split("\0") if p and not _excluded(p))
+    paths = []
+    for entry in out.split("\0"):
+        meta, _, p = entry.partition("\t")
+        if not p or _excluded(p):
+            continue
+        # A submodule (mode 160000) or a symlink to a directory holds no text
+        # of this repo's to read; skipping it must not fail the index.
+        if meta.startswith("160000") or os.path.isdir(os.path.join(root, p)):
+            continue
+        paths.append(p)
+    paths.sort()
     if not paths:
         raise IndexFailed(f"no tracked files in {root}")
     files = {}
@@ -261,6 +277,13 @@ _CODE_SETS = [
 ]
 _ENV_DICT_KEY = re.compile(rf"{_QUOTED}\s*:")
 _SHELL_SET = re.compile(rf"(?:^|[\s;&|(])(?:export\s+|declare\s+-x\s+)?({_NAME})=")
+_KEY = r"[A-Za-z_][\w-]{3,}"
+_KEYED_SET = {
+    ".json": re.compile(rf'"({_KEY})"\s*:'),
+    ".toml": re.compile(rf"^\s*({_KEY})\s*="),
+    ".yaml": re.compile(rf"^\s*(?:-\s+)?({_KEY})\s*:(?:\s|$)"),
+}
+_KEYED_SET[".yml"] = _KEYED_SET[".yaml"]
 _CONFIG_SET = re.compile(
     rf"(?:^|[{{,])\s*(?:export\s+)?['\"]?({_NAME[:-1]}{{2,}})['\"]?\s*[:=]"
 )
@@ -279,6 +302,23 @@ def _is_config(path):
     if name.endswith(LOCKFILES):
         return False
     return name.startswith(".env") or name.endswith(CONFIG_SUFFIXES)
+
+
+def _keyed_config(path):
+    """True for a YAML/JSON/TOML file whose ordinary keys are checked: not a
+    lockfile, a toolchain manifest, a dot-directory file (CI and tool config
+    read by schema), a test or a fixture."""
+    parts = path.split("/")
+    name = parts[-1]
+    return (
+        name.endswith(KEYED_SUFFIXES)
+        and not name.endswith(LOCKFILES)
+        and name.lower() not in SCHEMA_FILES
+        and not name.startswith("tsconfig")
+        and not any(p.startswith(".") for p in parts)
+        and not (FIXTURE_DIRS & set(parts[:-1]))
+        and not _is_test(path)
+    )
 
 
 def _scan(files):
@@ -315,6 +355,13 @@ def _scan(files):
                 for m in _CONFIG_SET.finditer(line):
                     sets.add(m.group(1))
                     config_sets.setdefault(m.group(1), []).append((path, lineno))
+        if _keyed_config(path):
+            pattern = _KEYED_SET[os.path.splitext(name)[1]]
+            for lineno, line in enumerate(text.splitlines(), 1):
+                for m in pattern.finditer(line):
+                    key = m.group(1)
+                    if not re.fullmatch(_NAME, key):  # UPPER keys: handled above
+                        config_sets.setdefault(key, []).append((path, lineno))
     return reads, sets, config_sets
 
 
@@ -339,7 +386,7 @@ def env_rows(files):
         )
     if config_sets:
         token = re.compile(
-            r"(?<![\w])(" + "|".join(map(re.escape, config_sets)) + r")(?![\w])"
+            r"(?<![\w-])(" + "|".join(map(re.escape, config_sets)) + r")(?![\w-])"
         )
         mentions = dict.fromkeys(config_sets, 0)
         for path, text in files.items():

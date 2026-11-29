@@ -11,3 +11,7 @@ def database_url():
 
 def region():
     return os.environ.get("REGION", "us-east-1")
+
+
+def retries(settings):
+    return settings["retry_limit"]
