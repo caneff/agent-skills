@@ -1,24 +1,117 @@
 {
-  "provenance": "Expected output of `audit.py --run fixtures/repo --durations fixtures/durations.json` with the clock at 1000100 and a load of 2.5. Recorded by hand: the durations file is a recording, nothing in it was timed.",
+  "provenance": "Expected output of `audit.py --run fixtures/repo --durations fixtures/durations.json` with the clock at 1000100 and a load of 2.5. Recorded by hand: the durations file is a recording, nothing in it was timed. The `tool_latency` and `shipped_runtime` keys are the expected output of `audit.py --time` with a stubbed clock and runner over `fixtures/tools.json` and `fixtures/baseline/`.",
   "slow_tests": [
-    ["tests/test_app.py::test_crawl_all", 42.0, ["app/crawl.py:fetch_all", "app/crawl.py:run_each"]],
-    ["tests/test_app.py::test_pairs", 9.5, ["app/crawl.py:grow"]],
-    ["tests/test_app.py::test_pairs_again", 3.0, []]
+    [
+      "tests/test_app.py::test_crawl_all",
+      42.0,
+      [
+        "app/crawl.py:fetch_all",
+        "app/crawl.py:run_each"
+      ]
+    ],
+    [
+      "tests/test_app.py::test_pairs",
+      9.5,
+      [
+        "app/crawl.py:grow"
+      ]
+    ],
+    [
+      "tests/test_app.py::test_pairs_again",
+      3.0,
+      []
+    ]
   ],
-  "slow_suites": [["tests/test_app.py", 54.52]],
+  "slow_suites": [
+    [
+      "tests/test_app.py",
+      54.52
+    ]
+  ],
   "not_reported": {
     "tests/test_app.py::test_fast": "under the 1 s floor",
     "tests/test_app.py::test_unmeasured": "no measurement in this run, so no finding"
   },
   "patterns": [
-    ["app/crawl.py", 9, "network-in-loop"],
-    ["app/crawl.py", 15, "spawn-in-loop"],
-    ["app/crawl.py", 22, "repeated-parse"],
-    ["app/crawl.py", 30, "quadratic-loop"],
-    ["app/crawl.py", 39, "quadratic-loop"]
+    [
+      "app/crawl.py",
+      9,
+      "network-in-loop"
+    ],
+    [
+      "app/crawl.py",
+      15,
+      "spawn-in-loop"
+    ],
+    [
+      "app/crawl.py",
+      22,
+      "repeated-parse"
+    ],
+    [
+      "app/crawl.py",
+      30,
+      "quadratic-loop"
+    ],
+    [
+      "app/crawl.py",
+      39,
+      "quadratic-loop"
+    ]
   ],
   "verdict": {
     "test_crawl_all": "fix: the only test for the crawler and 42 s of it is network in a loop",
     "test_pairs_again": "keep or cut: covers nothing the slower test_pairs does not, 3 s"
+  },
+  "tool_latency": {
+    "runs": 3,
+    "stub_seconds": {
+      "pre-tool-hook": [
+        0.2,
+        0.5,
+        0.3
+      ],
+      "statusline": [
+        0.1,
+        0.1,
+        0.4
+      ]
+    },
+    "rows": [
+      [
+        "pre-tool-hook",
+        0.3,
+        0.5
+      ],
+      [
+        "statusline",
+        0.1,
+        0.4
+      ]
+    ]
+  },
+  "shipped_runtime": {
+    "stub_measured": {
+      "page_load": 1.8,
+      "solve": 0.8
+    },
+    "rows": [
+      [
+        "page_load",
+        1.2,
+        1.8,
+        1.5
+      ],
+      [
+        "solve",
+        0.8,
+        0.8,
+        1.0
+      ]
+    ],
+    "not_reported": {
+      "gone": "in the baseline, not measured in this run, so no finding"
+    },
+    "no_timing_script": "a baseline file that is missing or names no script gives the one finding and nothing else from this lens"
   }
 }

@@ -202,3 +202,139 @@ def test_a_while_loop_that_rebinds_the_parsed_name_is_not_a_repeated_parse(tmp_p
         "        json.loads(line)\n"
     )
     assert pattern_rows(str(tmp_path)) == []
+
+
+# --- tool latency and shipped runtime (#2080): stubbed clock and runner ---
+
+from audit import (
+    runtime_rows,
+    time_command,
+    time_main,
+    tool_rows,
+)
+
+TOOLS = os.path.join(FIX, "tools.json")
+
+
+def _tool_spec():
+    with open(TOOLS, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _stub_clock(durations):
+    """A clock whose k-th (start, end) pair is `durations[k]` apart."""
+    ticks = []
+    for d in durations:
+        ticks += [0.0, d]
+    it = iter(ticks)
+    return lambda: next(it)
+
+
+def test_repeated_stubbed_timings_report_median_and_worst():
+    secs = _key()["tool_latency"]["stub_seconds"]
+    spec = _tool_spec()
+    calls = iter([d for t in spec for d in secs[t["tool"]]])
+    clock = _stub_clock([next(calls) for _ in range(6)])
+    rows = tool_rows(spec, runs=3, clock=clock, run=lambda cmd: 0, load=2.5)
+    assert [
+        (r["extra"]["tool"], r["extra"]["median"], r["extra"]["worst"]) for r in rows
+    ] == [tuple(x) for x in _key()["tool_latency"]["rows"]]
+    assert {r["category"] for r in rows} == {"tool-latency"}
+    assert all(r["extra"]["runs"] == 3 and r["extra"]["load_1min"] == 2.5 for r in rows)
+
+
+def test_a_tool_that_exits_non_zero_fails_the_audit_never_a_timing():
+    with pytest.raises(DurationsFailed, match="exit 2"):
+        time_command("x", 3, _stub_clock([1, 1, 1]), lambda cmd: 2)
+
+
+def test_a_lens_with_no_measurement_emits_no_finding(tmp_path):
+    assert tool_rows([], runs=3, clock=_stub_clock([]), run=lambda c: 0, load=1) == []
+    assert (
+        tool_rows(_tool_spec(), runs=0, clock=_stub_clock([]), run=lambda c: 0, load=1)
+        == []
+    )
+    base = tmp_path / "perf-baseline.json"
+    base.write_text(json.dumps({"script": "just time", "metrics": {"a": 1.0}}))
+    assert runtime_rows(str(tmp_path), "penpa-edit", lambda argv: {}) == []
+
+
+def test_a_malformed_tool_spec_fails_never_reads_as_empty():
+    with pytest.raises(DurationsFailed):
+        tool_rows(
+            [{"tool": "x"}], runs=3, clock=_stub_clock([]), run=lambda c: 0, load=1
+        )
+    with pytest.raises(DurationsFailed):
+        tool_rows({"tool": "x"}, runs=3, clock=_stub_clock([]), run=lambda c: 0, load=1)
+
+
+def test_a_missing_baseline_emits_the_one_no_timing_script_finding(tmp_path):
+    rows = runtime_rows(str(tmp_path), "sudokupad-scripts", lambda argv: {"a": 1.0})
+    assert [r["category"] for r in rows] == ["no-timing-script"]
+    assert rows[0]["bucket"] == "unsure"
+
+
+def test_a_baseline_naming_no_script_is_the_same_one_finding(tmp_path):
+    (tmp_path / "perf-baseline.json").write_text(json.dumps({"metrics": {"a": 1.0}}))
+    rows = runtime_rows(str(tmp_path), "penpa-edit", lambda argv: {"a": 1.0})
+    assert [r["category"] for r in rows] == ["no-timing-script"]
+
+
+def test_a_repo_that_ships_nothing_gets_no_runtime_lens(tmp_path):
+    assert runtime_rows(str(tmp_path), "agent-skills", lambda argv: {"a": 1.0}) == []
+
+
+def test_shipped_runtime_findings_are_numbers_against_the_baseline(tmp_path):
+    shutil.copy(os.path.join(FIX, "baseline", "perf-baseline.json"), tmp_path)
+    seen = []
+
+    def run(argv):
+        seen.append(argv)
+        return _key()["shipped_runtime"]["stub_measured"]
+
+    rows = runtime_rows(str(tmp_path), "penpa-edit", run, load=2.5)
+    assert seen == [["just", "time"]]
+    assert [
+        (
+            r["extra"]["metric"],
+            r["extra"]["baseline"],
+            r["extra"]["seconds"],
+            r["extra"]["ratio"],
+        )
+        for r in rows
+    ] == [tuple(x) for x in _key()["shipped_runtime"]["rows"]]
+    assert {r["category"] for r in rows} == {"shipped-runtime"}
+    assert not any(r["extra"]["metric"] == "gone" for r in rows)
+
+
+def test_a_timing_script_that_prints_garbage_fails_the_audit(tmp_path):
+    import audit
+
+    (tmp_path / "perf-baseline.json").write_text(
+        json.dumps({"script": "true", "metrics": {"a": 1.0}})
+    )
+    with pytest.raises(DurationsFailed):
+        runtime_rows(
+            str(tmp_path), "penpa-edit", audit.run_timing_script_in(str(tmp_path))
+        )
+
+
+def test_time_mode_refuses_above_the_limit_before_timing_anything(
+    tmp_path, monkeypatch, capsys
+):
+    import audit
+
+    monkeypatch.setattr(audit.os, "getloadavg", lambda: (30.0, 0.0, 0.0))
+    with pytest.raises(SystemExit) as exc:
+        time_main(["audit.py", "--time", str(tmp_path), "--tools", TOOLS])
+    out = capsys.readouterr()
+    assert exc.value.code == 3 and out.out == "" and "refused" in out.err
+
+
+def test_time_mode_prints_rows_for_the_runtime_lens(tmp_path, monkeypatch, capsys):
+    import audit
+
+    monkeypatch.setattr(audit.os, "getloadavg", lambda: (2.5, 0.0, 0.0))
+    time_main(["audit.py", "--time", str(tmp_path), "--repo-name", "penpa-edit"])
+    rows = [json.loads(x) for x in capsys.readouterr().out.splitlines()]
+    assert [r["category"] for r in rows] == ["no-timing-script"]
