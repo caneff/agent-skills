@@ -2,10 +2,11 @@
 driver, the template's `<p>` measure, and the scripts it calls (extractor `solution`,
 board_png with Pillow and the renderer faked).
 
-Runs nothing from ~/src/sudokupad-art or ~/src/twitch-rules-scroller. Blind to: whether a
-model follows the prose, the `lmd_archive` command itself (sudokupad-art's),
-the rig's stream gate and stream-browser launch, the driver (lmd_driver_test.py), and a
-real render or a real OBS.
+Runs nothing from ~/src/sudokupad-render, ~/src/sudokupad-art or
+~/src/twitch-rules-scroller. Blind to: whether a model follows the prose, the
+`lmd_archive` command itself (sudokupad-art's), the rig's stream gate and
+stream-browser launch, the driver (lmd_driver_test.py), and a real render or a
+real OBS.
 """
 
 import json
@@ -117,31 +118,24 @@ def test_fit_leaves_a_board_inside_800_alone(monkeypatch, size):
 
 @pytest.fixture
 def renderer(monkeypatch):
-    """sudokupad-art's codec and render_real, faked; `shot` is what screenshot() does."""
+    """sudokupad-render's codec and render_real, faked; `shot` is what screenshot() does."""
     calls = types.SimpleNamespace(shots=None, shot=lambda out: out.write_bytes(b"png"))
 
     def screenshot(shots, grid):
         calls.shots, calls.grid = shots, grid
         calls.shot(shots[0][1])
 
-    monkeypatch.setitem(
-        sys.modules,
-        "codec",
-        types.SimpleNamespace(
-            load=lambda link: ("puzzle", link), dump_scl=lambda p: f"scl of {p[1]}"
-        ),
+    codec = types.SimpleNamespace(
+        load=lambda link: ("puzzle", link), dump_scl=lambda p: f"scl of {p[1]}"
+    )
+    render_real = types.SimpleNamespace(
+        scl_file=lambda png: Path(png).with_suffix(".scl.txt"), screenshot=screenshot
     )
     monkeypatch.setitem(
         sys.modules,
-        "render_real",
-        types.SimpleNamespace(
-            scl_file=lambda png: Path(png).with_suffix(".scl.txt"),
-            screenshot=screenshot,
-        ),
+        "sudokupad_render",
+        types.SimpleNamespace(codec=codec, render_real=render_real),
     )
-    monkeypatch.setattr(
-        sys, "path", list(sys.path)
-    )  # render() prepends ART; keep it from leaking
     return calls
 
 

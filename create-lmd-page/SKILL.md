@@ -100,10 +100,10 @@ Work in `~/lmd-pages/work/<slug>/`; `<slug>` comes from the puzzle/rule name, e.
    420 (two-column) or 600 (one-column), whatever the file's size:
 
    ```
-   uv run --project ~/src/sudokupad-art python ~/.agents/skills/create-lmd-page/board_png.py "<sudokupad-link>" ~/lmd-pages/work/<slug>/board.png
+   uv run --project ~/src/sudokupad-render --with pillow python ~/.agents/skills/create-lmd-page/board_png.py "<sudokupad-link>" ~/lmd-pages/work/<slug>/board.png
    ```
 
-   It runs sudokupad-art's `render_real.js` on the puzzle and shrinks the PNG when a side
+   It runs sudokupad-render's `render_real.js` on the puzzle and shrinks the PNG when a side
    is over 800 px. A non-zero exit is a failure, and it leaves no PNG.
 3. **Stream gate.** Before any driver call, run the rig's own check and stop on a
    non-zero exit, showing its stderr as it stands:

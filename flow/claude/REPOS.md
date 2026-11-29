@@ -11,6 +11,7 @@ quiet (`docs/research/2026-11-16-home-repo-pattern.md`).
 - penpa-edit: `~/src/penpa-edit`. Fork of `swaroopg92/penpa-edit` (puzzle editor), standalone: never PR upstream.
 - twitch-rules-scroller: `~/src/twitch-rules-scroller`. Stream rig: rules scroller, OBS glue, `stream-rig.exe`.
 - sudokupad-art: `~/src/sudokupad-art`. Puzzle builds, one directory per puzzle with frozen versions.
+- sudokupad-render: `~/src/sudokupad-render`. SudokuPad's offline renderer as a library: draws a puzzle from the HAR-replayed app; the SCL codec lives here.
 - sudoku-kit: `~/src/sudoku-kit`. Shared CP-SAT helpers, SudokuMaker link codec, uniqueness check.
 - sudokumaker-custom-constraints: `~/src/sudokumaker-custom-constraints`. SudokuMaker custom constraints in JS, tested in Node.
 - grid-hunts: `~/src/grid-hunts`. One-off CP-SAT grid finders for puzzle rules.
