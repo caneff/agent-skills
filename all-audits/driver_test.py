@@ -81,6 +81,18 @@ def _run_driver(*args):
     )
 
 
+def _index_repo(out):
+    """A fixture repo for `index`, beside `out`: the mode's default repo is
+    the cwd, this checkout, which a recomputing mutant would read whole."""
+    repo = os.path.abspath(out).rstrip("/") + "-repo"
+    os.makedirs(repo, exist_ok=True)
+    return repo
+
+
+def _run_index(out):
+    return _run_driver("index", _index_repo(out), "--out", out)
+
+
 def _mkdirs(base, *names):
     """Create `names` as directories under `base` and return their paths."""
     paths = [str(base / name) for name in names]
@@ -97,11 +109,11 @@ def test_index_rerun_replaces_assets_without_nesting(tmp_path):
     ) as f:
         f.write("body{}")
 
-    r = _run_driver("index", "--out", tmp)
+    r = _run_index(tmp)
     assert r.returncode == 0, r.stdout + r.stderr
     assert os.path.isfile(os.path.join(tmp, "collection", "assets", "base", "base.css"))
 
-    r = _run_driver("index", "--out", tmp)
+    r = _run_index(tmp)
     assert r.returncode == 0, r.stdout + r.stderr
     assert os.path.isfile(os.path.join(tmp, "collection", "assets", "base", "base.css"))
     assert not os.path.isdir(os.path.join(tmp, "collection", "assets", "assets")), (
@@ -116,7 +128,7 @@ def test_index_over_an_empty_collection_still_links_to_real_assets(tmp_path):
     tmp = str(tmp_path)
     os.makedirs(os.path.join(tmp, "collection"))
 
-    r = _run_driver("index", "--out", tmp)
+    r = _run_index(tmp)
     assert r.returncode == 0, r.stdout + r.stderr
 
     index = os.path.join(tmp, "collection", "index.html")
@@ -148,6 +160,7 @@ def test_index_over_an_old_run_dir_does_not_prune_it(tmp_path):
             sys.executable,
             os.path.join(os.path.dirname(__file__), "driver.py"),
             "index",
+            _index_repo(old_run),
             "--out",
             old_run,
         ],
@@ -254,7 +267,7 @@ def test_mutation_subindex_and_single_main_row(tmp_path):
         }
         Path(os.path.join(d, "findings.jsonl")).write_text(json.dumps(row) + "\n")
 
-    r = _run_driver("index", "--out", tmp)
+    r = _run_index(tmp)
     assert r.returncode == 0, r.stdout + r.stderr
 
     index_text = Path(os.path.join(tmp, "collection", "index.html")).read_text()
@@ -280,7 +293,7 @@ def test_a_corrupt_mutation_log_line_shows_in_the_module_row_not_as_a_tally(tmp_
         "{not json\n" + json.dumps(row) + "\n"
     )
 
-    r = _run_driver("index", "--out", tmp)
+    r = _run_index(tmp)
     assert r.returncode == 0, r.stdout + r.stderr
     sub = Path(os.path.join(tmp, "collection", "mutation", "index.html")).read_text()
     assert "CORRUPT: findings.jsonl line 1" in sub and "8/10" not in sub
@@ -293,7 +306,7 @@ def test_no_mutation_reports_no_row(tmp_path):
         os.makedirs(d)
         Path(os.path.join(d, "report.html")).write_text("<html>x</html>")
 
-    r = _run_driver("index", "--out", tmp)
+    r = _run_index(tmp)
     assert r.returncode == 0, r.stdout + r.stderr
     index_text = Path(os.path.join(tmp, "collection", "index.html")).read_text()
     assert "<td>mutation</td>" not in index_text
@@ -326,7 +339,7 @@ def test_no_test_modules_section(tmp_path):
         json.dumps({"no_tests": ["widget.py", "gadget.py"], "total": 6})
     )
 
-    r = _run_driver("index", "--out", tmp)
+    r = _run_index(tmp)
     assert r.returncode == 0, r.stdout + r.stderr
 
     index_text = Path(os.path.join(tmp, "collection", "index.html")).read_text()
@@ -811,7 +824,7 @@ def test_crashed_no_tests_probe_renders_could_not_determine_not_zero(tmp_path):
         json.dumps({"error": "no-tests probe crashed or returned unparseable output"})
     )
 
-    r = _run_driver("index", "--out", tmp)
+    r = _run_index(tmp)
     assert r.returncode == 0, r.stdout + r.stderr
 
     index_text = Path(os.path.join(tmp, "collection", "index.html")).read_text()
@@ -1179,6 +1192,7 @@ def test_index_only_rebuild_spawns_nothing_and_needs_no_run_branch(tmp_path):
             sys.executable,
             os.path.join(os.path.dirname(__file__), "driver.py"),
             "index",
+            _index_repo(tmp),
             "--out",
             tmp,
         ],
@@ -1815,7 +1829,7 @@ def test_mutation_all_lists_an_inconclusive_module_in_the_report_never_as_clean(
     assert _recorded_mutation_modules(repo, tmp) == set(), (
         "an INCONCLUSIVE module measured nothing and is not recorded"
     )
-    idx = _run_driver("index", "--out", out)
+    idx = _run_index(out)
     assert idx.returncode == 0, idx.stdout + idx.stderr
     sub = Path(os.path.join(out, "collection", "mutation", "index.html")).read_text()
     for module in ("alpha.py", "beta.py"):
@@ -1945,7 +1959,7 @@ def test_mutation_all_stale_inconclusive_from_an_earlier_run_does_not_label_a_fa
     )
     again = _mutation_all(repo, tmp, out, FAKE_CLAUDE_NOOP="1")
     assert again.returncode != 0, again.stdout + again.stderr
-    _run_driver("index", "--out", out)
+    _run_index(out)
     sub = Path(os.path.join(out, "collection", "mutation", "index.html")).read_text()
     assert "OLD REASON" not in sub, sub
 
@@ -3773,7 +3787,7 @@ def test_a_corrupt_mutation_log_is_not_counted_as_measured_on_the_main_index(tmp
         Path(os.path.join(d, "findings.jsonl")).write_text(
             text + json.dumps(row) + "\n"
         )
-    r = _run_driver("index", "--out", tmp)
+    r = _run_index(tmp)
     assert r.returncode == 0, r.stdout + r.stderr
     index = Path(os.path.join(tmp, "collection", "index.html")).read_text()
     assert "1 modules measured, 3 total survivors, 1 CORRUPT" in index, index
@@ -3892,7 +3906,8 @@ def _push_file(repo, name, text):
 
 
 def _numbers_sweep(a, env, tmp, clone, returncode=0):
-    """One sweep of `a` with the fake duplication and crap-audit; returns its stored collection."""
+    """One sweep of `a` with the fake duplication and crap-audit; returns
+    its stored collection."""
     crap = _findings_file(
         tmp,
         [
@@ -3955,6 +3970,89 @@ def test_a_number_whose_audit_did_not_run_is_shown_missing_not_zero(tmp_path):
     ]["missing"]
 
 
+STORED_NUMBERS = {
+    "numbers": {
+        "lines": {"Python": 12345},
+        "tests": 777,
+        "seam_seconds": 9.5,
+        "seam_load": 1.5,
+        "clone_percent": 3.0,
+        "worst_crap": [],
+    },
+    "previous": None,
+}
+
+
+def _store_numbers(collection):
+    path = os.path.join(collection, "sweep-numbers.json")
+    Path(path).write_text(json.dumps(STORED_NUMBERS))
+    return path
+
+
+def _shows_the_stored_numbers(page):
+    return (
+        "<td>Tests</td><td>777</td>" in page
+        and "<td>Tracked lines, Python</td><td>12345</td>" in page
+    )
+
+
+def test_load_shows_the_stored_numbers_and_recomputes_none(tmp_path):
+    """C11: `load` reads the stored sweep's `sweep-numbers.json`; a recompute
+    would read the record's `owner/name`, no checkout, and show missing."""
+    tmp = str(tmp_path)
+    env = _swept_with_record(tmp)
+    stored_dir = os.path.join(tmp, "data", "all-audits", "alpha")
+    collection = os.path.join(stored_dir, os.listdir(stored_dir)[0], "collection")
+    path = _store_numbers(collection)
+    r = _load(env, "42")
+    assert r.returncode == 0, r.stdout + r.stderr
+    page = Path(collection, "index.html").read_text(encoding="utf-8")
+    assert _shows_the_stored_numbers(page), page
+    assert json.loads(Path(path).read_text()) == STORED_NUMBERS
+
+
+def test_index_shows_the_stored_numbers_and_runs_no_seam(tmp_path):
+    """C12: `index` over a fixture repo whose seam would leave a mark and
+    whose files would count differently: the stored numbers are shown as
+    they were, unchanged on disk, and the seam never runs."""
+    out = str(tmp_path / "out")
+    os.makedirs(os.path.join(out, "collection"))
+    path = _store_numbers(os.path.join(out, "collection"))
+    repo = _index_repo(out)
+    Path(repo, "AGENTS.md").write_text(
+        "## End-to-end seam\n\n- **Seam**: `touch seam-ran`\n"
+    )
+    Path(repo, "a_test.py").write_text("def test_a():\n    pass\n")
+    subprocess.run(["git", "init", "-q", repo], check=True, env=driver.scrubbed_env())
+    subprocess.run(
+        ["git", "-C", repo, "add", "."], check=True, env=driver.scrubbed_env()
+    )
+    r = _run_index(out)
+    assert r.returncode == 0, r.stdout + r.stderr
+    page = Path(out, "collection", "index.html").read_text(encoding="utf-8")
+    assert _shows_the_stored_numbers(page), page
+    assert json.loads(Path(path).read_text()) == STORED_NUMBERS
+    assert not os.path.exists(os.path.join(repo, "seam-ran"))
+
+
+def test_an_only_sweep_never_times_the_seam(tmp_path):
+    """S7: the full seam is timed only on a default sweep; `--only` shows it
+    missing with that reason, and the declared seam never starts."""
+    tmp = str(tmp_path)
+    (a,), env = _multi_fixture(tmp, ["alpha"])
+    mark = os.path.join(tmp, "seam-ran")
+    _push_file(a, "AGENTS.md", f"## End-to-end seam\n\n- **Seam**: `touch {mark}`\n")
+    r = _multi([a], env, "--force")
+    assert r.returncode == 0, r.stdout + r.stderr
+    base = os.path.join(tmp, "data", "all-audits", "alpha")
+    collection = os.path.join(base, sorted(os.listdir(base))[-1], "collection")
+    seam = json.loads(Path(collection, "sweep-numbers.json").read_text())["numbers"][
+        "seam_seconds"
+    ]
+    assert "--only or --short" in seam["missing"], seam
+    assert not os.path.exists(mark)
+
+
 def test_the_audit_record_carries_the_numbers_with_the_change(tmp_path):
     tmp = str(tmp_path)
     (a,), env = _multi_fixture(tmp, ["alpha"])
@@ -3998,3 +4096,5 @@ def test_the_skill_states_the_size_of_the_audits_data_and_performance_is_long():
     assert f"## The set — {word} skills" in skill
     assert f"{word} audit skills in parallel" in skill
     assert "performance" not in SHORT_SET
+    perf = next(a for a in AUDITS if a["name"] == "performance")
+    assert perf["languages"] == [], "performance reads any language (#2012 P1a)"

@@ -96,7 +96,12 @@ the ten worst CRAP scores (`crap-audit`'s findings log). `sweep_numbers.py` owns
 them. They are stored as `collection/sweep-numbers.json`, shown on the sweep index
 and filed in the audit record, each against the last stored sweep of that repo (no
 change column on a repo's first sweep). A number whose source did not run is shown
-as missing, never 0. Report only; nothing is gated on them.
+as missing, never 0. A test count that met a kind of test file it cannot count
+(`*.test.sh`) is shown as partial, naming the kinds. The full seam is timed only
+on a default sweep, never with `--only` or `--short`, and not when the 1-minute
+load is above `performance/audit.py`'s `MAX_LOAD`; the load it ran under is shown
+beside the seconds. `index` and `load` show the stored numbers and recompute
+none. Report only; nothing is gated on them.
 
 **Staleness cache.** The two expensive LLM passes — `domain-drift` and
 `type-tightness` — are gated: while the repo is materially unchanged since their

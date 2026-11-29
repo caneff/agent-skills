@@ -24,7 +24,8 @@
 # FAKE_CLAUDE_SNAPSHOT=<dir>: every start copies each multi-repo index under
 # $XDG_DATA_HOME/all-audits/multi/ to <dir>/start-<k>.html, k counting starts
 # from 1, so a test reads the page as it stood when that audit began.
-# domain-drift, mechanism-audit, dependencies, orphan-files and performance write the same report and manifest as dead-code.
+# domain-drift, mechanism-audit, dependencies, orphan-files and performance
+# write the same report and manifest as dead-code.
 # Any other audit (e.g. "duplication" in the same test run) writes nothing,
 # simulating a crashed/silent process so the driver must render a missing
 # manifest as a named failure, never as a silent skip.
@@ -92,7 +93,8 @@ case "$prompt" in
     printf '{"report_path": "%s/report.html", "count": 0, "headline": "none", "numbers": {"clone_percent": %s}}\n' "$dir" "$FAKE_CLAUDE_CLONE_PERCENT" >"$manifest"
     ;;
   /crap-audit\ *)
-    # FAKE_CLAUDE_FINDINGS_FILE=<file>: crap-audit copies it to its findings.jsonl.
+    # FAKE_CLAUDE_FINDINGS_FILE=<file>: crap-audit copies it to its
+    # findings.jsonl.
     [ -n "${FAKE_CLAUDE_FINDINGS_FILE:-}" ] || { echo "see /tmp/unrelated-1234/other.html for context"; exit 0; }
     dir="$(dirname "$manifest")/report"
     mkdir -p "$dir"

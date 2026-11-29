@@ -51,7 +51,8 @@ class RecordModel:
     open_record: str = ""
     # url of the newest earlier record, where skipped audits' findings went
     earlier_record: str = ""
-    # sweep_numbers.rows: (label, value, change or None); empty when none were gathered
+    # sweep_numbers.rows: (label, value, change or None); empty when none
+    # were gathered
     numbers: list = dataclasses.field(default_factory=list)
 
 
@@ -117,7 +118,8 @@ def render_finding(row):
 
 
 def _numbers_block(rows):
-    """The sweep numbers (#2081) as a table, its change column only when an earlier sweep exists."""
+    """The sweep numbers (#2081) as a table, its change column only when an
+    earlier sweep exists."""
     with_change = rows[0][2] is not None
     cell = lambda text: str(text).replace("|", "\\|").replace("\n", " ")
     lines = [

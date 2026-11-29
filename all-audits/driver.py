@@ -581,8 +581,8 @@ class IndexModel:
 
 
 def _numbers_table(rows):
-    """The sweep numbers (#2081). The change column exists only when an earlier stored
-    sweep of the repo does."""
+    """The sweep numbers (#2081). The change column exists only when an
+    earlier stored sweep of the repo does."""
     with_change = rows[0][2] is not None
     head = "<th>Number</th><th>This sweep</th>" + (
         "<th>Change since the last sweep</th>" if with_change else ""
@@ -1018,6 +1018,7 @@ def collect(
     stored_name=None,
     sweep_id=None,
     recompute_numbers=True,
+    time_seam=False,
 ):
     """Assemble the collection from what is on disk and render the index.
 
@@ -1027,11 +1028,13 @@ def collect(
     over an existing collection, which is why it never touches the run
     branch: an empty `Plan` collects a finished folder just as well.
 
-    The sweep's numbers (#2081) are gathered here, from the checkout `repo`, the
-    collection and the manifests, unless `recompute_numbers` is False (`index`,
-    `load`): then the collection's own `sweep-numbers.json` is shown as it was.
-    `failed` is the audits that failed; `stored_name` and `sweep_id` name the
-    repo's stored sweeps the change is read against, none for a standalone sweep.
+    The sweep's numbers (#2081) are gathered here, from the checkout `repo`,
+    the collection and the manifests, unless `recompute_numbers` is False
+    (`index`, `load`): then the collection's own `sweep-numbers.json` is
+    shown as it was. The full seam is timed only with `time_seam`, a default
+    full sweep. `failed` is the audits that failed; `stored_name` and
+    `sweep_id` name the repo's stored sweeps the change is read against, none
+    for a standalone sweep.
     """
     base = base or cache_base()
     collection = run.collection
@@ -1103,6 +1106,7 @@ def collect(
         stored_name,
         sweep_id,
         recompute_numbers,
+        time_seam,
     )
 
     pagelib.copy_assets(collection, components=INDEX_COMPONENTS)
@@ -1134,16 +1138,25 @@ def collect(
 
 
 def sweep_numbers_of(
-    run, checkout, collection, plan, not_ran, stored_name, sweep_id, recompute
+    run,
+    checkout,
+    collection,
+    plan,
+    not_ran,
+    stored_name,
+    sweep_id,
+    recompute,
+    time_seam,
 ):
-    """The sweep-numbers document (#2081), written into `collection`; None when `recompute` is
-    off and the collection holds none (a sweep from before they were recorded)."""
+    """The sweep-numbers document (#2081), written into `collection`; None
+    when `recompute` is off and the collection holds none (a sweep from
+    before they were recorded)."""
     if not recompute:
         doc, _ = sweep_numbers.read_numbers(collection)
         return doc
     ran = {n for n in plan.to_run if n not in not_ran}
     doc = sweep_numbers.document(
-        sweep_numbers.gather(checkout, collection, run.manifests, ran),
+        sweep_numbers.gather(checkout, collection, run.manifests, ran, time_seam),
         stored_name,
         sweep_id,
     )
@@ -1213,6 +1226,7 @@ def run_sweep(
         failed=failed,
         stored_name=stored_name,
         sweep_id=sweep_id,
+        time_seam=only is None and not short,
     )
     if standalone:
         open_index(index)

@@ -123,7 +123,7 @@ AUDITS = [
         "gated": False,
         "short": False,
         "ground_truth": [],
-        "languages": ["Python"],
+        "languages": [],
     },
 ]
 

@@ -175,9 +175,7 @@ def declared_seam(checkout):
     """The command the `**Seam**` line of AGENTS.md § End-to-end seam names,
     or None."""
     try:
-        text = Path(checkout, "AGENTS.md").read_text(
-            encoding="utf-8", errors="replace"
-        )
+        text = Path(checkout, "AGENTS.md").read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
     seam = (declaration(text) or {}).get("seam")
@@ -209,7 +207,9 @@ def seam_seconds(
     out or went red (a failing run's time is not the seam's). The load is
     None when it was never read."""
     if not timed:
-        return missing("timed only on a default full sweep, not --only or --short"), None
+        return missing(
+            "timed only on a default full sweep, not --only or --short"
+        ), None
     cmd = declared_seam(checkout)
     if cmd is None:
         return missing("the repo declares no seam"), None
@@ -366,7 +366,9 @@ def _value_text(value, unit=""):
 
 def _tests_text(value):
     if is_partial(value):
-        return f"{value['partial']} (partial; not counted: {_kinds(value['uncounted'])})"
+        return (
+            f"{value['partial']} (partial; not counted: {_kinds(value['uncounted'])})"
+        )
     return _value_text(value)
 
 
@@ -458,7 +460,11 @@ def rows(doc):
             )
     tests = nums["tests"]
     out.append(
-        ("Tests", _tests_text(tests), change(lambda p: _tests_change(tests, p["tests"])))
+        (
+            "Tests",
+            _tests_text(tests),
+            change(lambda p: _tests_change(tests, p["tests"])),
+        )
     )
     seam, load = nums["seam_seconds"], nums.get("seam_load")
     seam_text = _value_text(seam, " s")

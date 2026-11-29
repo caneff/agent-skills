@@ -1,5 +1,5 @@
-"""sweep_numbers.py (#2081): each number from a fixture checkout with a stubbed clock, and a
-missing source is missing, never 0."""
+"""sweep_numbers.py (#2081): each number from a fixture checkout with a
+stubbed clock and load, and a missing source is missing, never 0."""
 
 import json
 import os
@@ -9,6 +9,8 @@ from pathlib import Path
 import pytest
 import stored_sweeps
 import sweep_numbers as sn
+
+auditlib = sn.auditlib  # on the path sweep_numbers sets
 
 
 def _checkout(path, files):
@@ -32,8 +34,7 @@ def test_lines_by_language_and_test_count(tmp_path):
             "web.test.js": "it('a', () => {})\ntest('b', () => {})\n",
         },
     )
-    tracked, why = sn._tracked(repo)
-    assert why is None
+    tracked = auditlib.tracked_source(repo)
     assert sn.lines_by_language(repo, tracked) == {
         "Python": 7,
         "Shell": 1,
@@ -44,28 +45,112 @@ def test_lines_by_language_and_test_count(tmp_path):
 
 def test_no_recognised_test_file_is_missing_not_zero(tmp_path):
     repo = _checkout(tmp_path / "r", {"a.py": "x = 1\n"})
-    tracked, _ = sn._tracked(repo)
+    tracked = auditlib.tracked_source(repo)
     assert sn.is_missing(sn.count_tests(repo, tracked))
 
 
+def test_go_bats_and_rust_tests_are_counted(tmp_path):
+    repo = _checkout(
+        tmp_path / "r",
+        {
+            "x_test.go": "func TestA(t *testing.T) {}\nfunc helper() {}\n",
+            "t.bats": "@test 'a' {\n}\n@test 'b' {\n}\n",
+            "src/lib.rs": "#[test]\nfn a() {}\n#[tokio::test]\nasync fn b() {}\n",
+        },
+    )
+    assert sn.count_tests(repo, auditlib.tracked_source(repo)) == 5
+
+
+def test_a_test_file_of_a_kind_not_counted_makes_the_count_partial(tmp_path):
+    """P8: this repo's `tests/*.test.sh` are suites its runner selects; a
+    count that skipped them is never shown as the full count."""
+    repo = _checkout(
+        tmp_path / "r",
+        {
+            "a_test.py": "def test_one():\n    pass\n",
+            "tests/x.test.sh": "echo ok\n",
+            "tests/y.test.sh": "echo ok\n",
+            "tests/all.sh": "echo runner\n",
+        },
+    )
+    got = sn.count_tests(repo, auditlib.tracked_source(repo))
+    assert got == {"partial": 1, "uncounted": {"*.test.sh": 2}}
+    (row,) = [
+        v
+        for l, v, _ in sn.rows({"numbers": _nums(tests=got), "previous": None})
+        if l == "Tests"
+    ]
+    assert row == "1 (partial; not counted: 2 *.test.sh)"
+
+
+def test_only_test_files_of_kinds_not_counted_is_missing_naming_them(tmp_path):
+    repo = _checkout(tmp_path / "r", {"tests/x.test.sh": "echo\n"})
+    got = sn.count_tests(repo, auditlib.tracked_source(repo))
+    assert sn.is_missing(got) and "1 *.test.sh" in got["missing"], got
+
+
+SEAM = "## End-to-end seam\n\n- **Seam**: `bash tests/all.sh`\n"
+
+
 def test_seam_seconds_comes_from_the_stubbed_clock_and_the_declared_command(tmp_path):
-    repo = _checkout(tmp_path / "r", {"AGENTS.md": "- **Seam**: `bash tests/all.sh`\n"})
+    repo = _checkout(tmp_path / "r", {"AGENTS.md": SEAM})
     ticks, ran = iter([100.0, 142.34]), []
     got = sn.seam_seconds(
         repo,
         run=lambda cmd, cwd, t: ran.append((cmd, cwd)) or 0,
         clock=lambda: next(ticks),
+        load=lambda: 3.25,
     )
-    assert got == 42.3 and ran == [("bash tests/all.sh", repo)]
+    assert got == (42.3, 3.25) and ran == [("bash tests/all.sh", repo)]
+
+
+@pytest.mark.parametrize(
+    "agents,want",
+    [
+        ("## End-to-end seam\n- **Seam:** `make all`\n", "make all"),
+        ("## Other\n- **Seam**: `make all`\n", None),
+        ("## End-to-end seam\n```\n- **Seam**: `make all`\n```\n", None),
+    ],
+)
+def test_the_seam_is_read_from_its_section_by_the_shared_reader(tmp_path, agents, want):
+    repo = _checkout(tmp_path / "r", {"AGENTS.md": agents})
+    assert sn.declared_seam(repo) == want
+
+
+def test_the_seam_is_not_timed_on_an_only_or_short_sweep(tmp_path):
+    ran = []
+    got, load = sn.seam_seconds(
+        _checkout(tmp_path / "r", {"AGENTS.md": SEAM}),
+        timed=False,
+        run=lambda *a: ran.append(a) or 0,
+        load=lambda: 1.0,
+    )
+    assert ran == [] and load is None and "--only or --short" in got["missing"]
+
+
+def test_the_seam_is_not_timed_above_performances_load_limit(tmp_path):
+    ran = []
+    got, load = sn.seam_seconds(
+        _checkout(tmp_path / "r", {"AGENTS.md": SEAM}),
+        run=lambda *a: ran.append(a) or 0,
+        clock=lambda: 0.0,
+        load=lambda: sn.performance.MAX_LOAD + 1,
+    )
+    assert ran == [] and load is None
+    assert sn.is_missing(got) and "above the limit" in got["missing"], got
 
 
 @pytest.mark.parametrize(
     "files,run,why",
     [
         ({"a.py": "x\n"}, lambda *a: 0, "declares no seam"),
-        ({"AGENTS.md": "- **Seam**: `make`\n"}, lambda *a: 2, "exited 2"),
         (
-            {"AGENTS.md": "- **Seam**: `make`\n"},
+            {"AGENTS.md": "## End-to-end seam\n- **Seam**: `make`\n"},
+            lambda *a: 2,
+            "exited 2",
+        ),
+        (
+            {"AGENTS.md": "## End-to-end seam\n- **Seam**: `make`\n"},
             lambda *a: (_ for _ in ()).throw(subprocess.TimeoutExpired("make", 1)),
             "passed",
         ),
@@ -74,17 +159,19 @@ def test_seam_seconds_comes_from_the_stubbed_clock_and_the_declared_command(tmp_
 def test_seam_seconds_missing_when_none_declared_red_or_timed_out(
     tmp_path, files, run, why
 ):
-    got = sn.seam_seconds(_checkout(tmp_path / "r", files), run=run, clock=lambda: 0.0)
+    got, _ = sn.seam_seconds(
+        _checkout(tmp_path / "r", files), run=run, clock=lambda: 0.0, load=lambda: 0.0
+    )
     assert sn.is_missing(got) and why in got["missing"], got
 
 
 def test_seam_switched_off_by_the_environment_is_missing(tmp_path, monkeypatch):
     monkeypatch.setenv(sn.NO_SEAM_ENV, "1")
-    got = sn.seam_seconds(
-        _checkout(tmp_path / "r", {"AGENTS.md": "- **Seam**: `make`\n"}),
+    got, _ = sn.seam_seconds(
+        _checkout(tmp_path / "r", {"AGENTS.md": SEAM}),
         run=lambda *a: 0,
     )
-    assert sn.is_missing(got)
+    assert sn.is_missing(got) and sn.NO_SEAM_ENV in got["missing"]
 
 
 def _manifest(manifests, body):
@@ -201,6 +288,30 @@ def test_rows_show_each_change_against_the_previous_sweep():
     assert got["Full-seam seconds"] == ("5 s", "-2.5 s")
     assert got["Clone percentage"] == ("2%", "no change")
     assert got["Ten worst CRAP scores"][1] == "worst score +10"
+
+
+def test_the_seam_row_shows_the_load_it_ran_under():
+    (row,) = [
+        v
+        for l, v, _ in sn.rows({"numbers": _nums(seam_load=2.5), "previous": None})
+        if l == "Full-seam seconds"
+    ]
+    assert row == "5 s (1-minute load 2.5)"
+
+
+def test_a_partial_test_count_compares_only_with_a_partial_one():
+    part = lambda n: {"partial": n, "uncounted": {"*.test.sh": 3}}
+
+    def change(now, before):
+        doc = {
+            "numbers": _nums(tests=now),
+            "previous": {"sweep": "s", "numbers": _nums(tests=before)},
+        }
+        return {l: c for l, _, c in sn.rows(doc)}["Tests"]
+
+    assert change(part(5), part(3)) == "+2"
+    assert change(part(5), 3) == "not comparable: a partial count now"
+    assert change(5, part(3)) == "not comparable: a partial count in the last sweep"
 
 
 def test_a_missing_side_is_never_a_change():
