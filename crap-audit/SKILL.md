@@ -73,7 +73,7 @@ suite isn't watching it at all.
      from npm), or instructions in `AGENTS.md`/`CONTRIBUTING.md`. Falls back
      to:
      ```sh
-     uv run coverage run --branch -m pytest
+     uv run coverage run --branch -m pytest --junitxml=.scratch/crap-audit/junit.xml
      uv run coverage json -o coverage.json
      ```
      If the repo already tracks a `.coveragerc`/`[tool.coverage]` config,
