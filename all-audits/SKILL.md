@@ -106,8 +106,8 @@ them. Opt-in per repo — see [`harness/IGNORE-FILE.md`](harness/IGNORE-FILE.md)
 
 Each audit lists the languages it can judge (`languages` in
 `audits_data.py`, empty for an audit that reads any). `docstring-coverage`
-lists Python alone, `dead-code` Python and JavaScript, `type-tightness`
-Python, JavaScript and Shell. On a repo with none of an audit's languages,
+lists Python alone, `dead-code` Python and JavaScript, `error-handling`
+Python and Shell, `type-tightness` Python, JavaScript and Shell. On a repo with none of an audit's languages,
 "nothing found" is also what the audit not running produces, so a clean
 report there would be a false pass (#1751). The rule, stated once here:
 

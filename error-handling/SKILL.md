@@ -1,6 +1,6 @@
 ---
 name: error-handling
-description: "Find swallowed errors — bare excepts, `except Exception: pass`, silent drops — and sort a justified silence from an unjustified one, enforcing the repo's fail-loud rule where a plain linter stops short."
+description: "Find swallowed errors — bare excepts, `except Exception: pass`, `|| true`, silent drops, in Python and shell — and sort a justified silence from an unjustified one, enforcing the repo's fail-loud rule where a plain linter stops short."
 disable-model-invocation: true
 argument-hint: "[path]"
 ---
@@ -10,6 +10,10 @@ deliberate and correct, or is an error going missing with nobody the wiser?
 A plain linter flags `except Exception: pass` the same way whether it's a
 documented, narrow, best-effort suppression or a lazy catch-all hiding a real
 bug — the judgment pass here is what tells them apart.
+
+**Languages: Python and shell.** The Python recipe is below; shell has its
+own mechanical pass (§ Shell). The judgment pass is the same question for
+both, and the repo's fail-loud rule is the standard.
 
 **Two passes.** `audit.py` in this skill's directory is pass one —
 mechanical: run ruff and bandit, parse their JSON output into findings rows.
@@ -96,9 +100,43 @@ lists every code that fired, so pass two sees the full mechanical picture.
      No per-hit cards. Call out the `justified` finds in a `vt-callout` — the
      ones a naive tool-only read would have wrongly told the user to fix.
 
+## Shell
+
+`shell_audit.py <root>` in this skill's directory is pass one for shell: it
+prints one findings row per line of JSON for every tracked shell file (a
+`.sh`/`.bash`/`.bats` suffix or a shell shebang). Two sources, merged per
+file and line:
+
+- **shellcheck** at every severity (`-S style`), the pinned `shellcheck-py`
+  from the skills lockfile, never a binary on PATH. `category: shellcheck`,
+  `extra.codes: ["SC2086"]`.
+- **A silence scan** for what shellcheck does not flag: `or-true` (`|| true`,
+  `|| :`), `devnull-stderr` (`2>/dev/null`), `no-set-e` (no `set -e`,
+  `set -o errexit` or `#!/bin/sh -e`; one row at line 1), `no-pipefail` (a
+  pipeline in a script with no `pipefail`). When several fire on one line the
+  priority is `or-true` > `devnull-stderr` > `no-pipefail`; `extra.codes`
+  lists them all.
+
+A shellcheck that is missing or fails makes the whole script exit non-zero
+with a message and no rows: **a non-zero exit is a failed audit, never "no
+findings"** — report it as failed and stop. It reads lines, not a shell
+grammar, so a heredoc body or a `case` pattern `a|b)` can raise a row; judge
+it and mark it `justified`.
+
+Judgment pass, same buckets: `justified` is a silence with a comment naming
+why the failure is expected and safe (`rm -f "$tmp" 2>/dev/null || true #
+best-effort cleanup`); `fix` is a silence with no reason (a `cp ... || true`
+whose failure leaves the script running on a missing file); `no-set-e` and
+`no-pipefail` are `fix` unless the script says why it runs without them
+(a sourced library, a script that checks `$?` itself). Pass `$ARGUMENTS` as
+`<root>`. Every row obeys the swept repo's `.audit-ignore.md`
+(`all-audits/harness/IGNORE-FILE.md`); the audit reports and changes no file.
+
 ## Verify against the fixture
 
 `~/.agents/skills/error-handling/fixtures/answer-key.md` is the fixture's spec — the captured
 ruff + bandit output, the parser's mechanical rows, and the pass-two verdict
 for each. Running this skill over `~/.agents/skills/error-handling/fixtures/` must reproduce
-it exactly.
+it exactly; the shell fixture is `fixtures/sample.sh`, its key the
+`## Shell` section of `answer-key.md`, and `shell_audit_test.py` checks the
+key against the real pinned shellcheck.
