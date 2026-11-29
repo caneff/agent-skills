@@ -12,8 +12,10 @@ parsed — vulture's other line shape (`unreachable code after 'return' (100%
 confidence)`, no quoted name) isn't in the stable-format contract and is out
 of scope here.
 """
+import json
 import os
 import re
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness"))
@@ -51,7 +53,71 @@ def parse_vulture(text):
     return rows
 
 
+class KnipFailed(RuntimeError):
+    """knip did not produce its report. Never an empty findings list: a tool
+    that did not run says nothing about the code (defect class 1)."""
+
+
+# knip's JSON report groups each file's issues under these keys. Dependency
+# keys (dependencies, unlisted, binaries, ...) are the `dependencies` audit's.
+_KNIP_KINDS = (("exports", "export"), ("types", "type"))
+
+
+def parse_knip(text):
+    """Parse knip's `--reporter json` output into findings rows.
+
+    Pure, like `parse_vulture`: `bucket` is "unsure", the judgment pass
+    decides. An unused file is one row at line 1; an unused export or type is
+    one row at its line. Text that is not knip's report raises `KnipFailed`.
+    """
+    try:
+        issues = json.loads(text)["issues"]
+        if not isinstance(issues, list):
+            raise TypeError("issues is not a list")
+    except (ValueError, KeyError, TypeError) as exc:
+        raise KnipFailed(f"knip output is not its JSON report ({exc}): {text[:200]!r}") from None
+    rows = []
+    for issue in issues:
+        for item in issue.get("files", []):
+            rows.append(auditlib.finding("unsure", issue["file"], 1, "unused-file", f"unused file '{item['name']}'"))
+        for key, kind in _KNIP_KINDS:
+            for item in issue.get(key, []):
+                rows.append(auditlib.finding("unsure", issue["file"], item["line"], f"unused-{kind}", f"unused {kind} '{item['name']}'"))
+    return rows
+
+
+def default_knip_bin():
+    """`KNIP_BIN` when set, else the knip the repo's lockfile installs."""
+    return os.environ.get("KNIP_BIN") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "node_modules", ".bin", "knip")
+
+
+def run_knip(root, knip_bin=None):
+    """Run the installed knip over `root` and return its parsed rows.
+
+    knip exits 1 when it has findings, so 0 and 1 both carry a report; any
+    other exit, or a tool that is not installed, raises `KnipFailed`. Nothing
+    is downloaded: the tool is the one package-lock.json pins.
+    """
+    knip_bin = knip_bin or default_knip_bin()
+    try:
+        done = subprocess.run([knip_bin, "--reporter", "json"], cwd=root, capture_output=True, text=True, check=False)
+    except OSError as exc:
+        raise KnipFailed(f"knip is not installed ({exc}); run `npm ci` in the skills repo root") from None
+    if done.returncode not in (0, 1):
+        raise KnipFailed(f"knip exited {done.returncode}: {done.stderr.strip()[:500]}")
+    return parse_knip(done.stdout)
+
+
 def main(argv):
+    if argv[1:2] == ["--knip"] and len(argv) == 3:
+        try:
+            rows = run_knip(argv[2])
+        except KnipFailed as exc:
+            print(f"dead-code: {exc}", file=sys.stderr)
+            sys.exit(2)
+        for row in rows:
+            print(json.dumps(row))
+        return
     auditlib.run_cli(argv, parse_vulture)
 
 

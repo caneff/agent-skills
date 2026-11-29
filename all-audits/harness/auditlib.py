@@ -102,12 +102,12 @@ def not_applicable(root, languages=("Python",)):
     return language if count else None
 
 
-def applicable_cli(root):
-    """The `auditlib.py --applicable <repo>` answer, the one step 0 of every
-    Python-only audit (all-audits/SKILL.md § Not applicable): print
-    `applicable` and return 0, or print `not applicable: <language>` and
-    return 3."""
-    language = not_applicable(root)
+def applicable_cli(root, languages=("Python",)):
+    """The `auditlib.py --applicable <repo> [--languages A,B]` answer, the one
+    step 0 of every language-limited audit (all-audits/SKILL.md § Not
+    applicable): print `applicable` and return 0, or print
+    `not applicable: <language>` and return 3. `languages` defaults to Python."""
+    language = not_applicable(root, languages)
     print(f"not applicable: {language}" if language else "applicable")
     return 3 if language else 0
 
@@ -178,7 +178,9 @@ def main(argv):
         return
     if argv[1:2] == ["--applicable"] and len(argv) == 3:
         sys.exit(applicable_cli(argv[2]))
-    print("usage: auditlib.py --write-json-mirror <path> | --applicable <repo>", file=sys.stderr)
+    if argv[1:2] == ["--applicable"] and len(argv) == 5 and argv[3] == "--languages":
+        sys.exit(applicable_cli(argv[2], tuple(argv[4].split(","))))
+    print("usage: auditlib.py --write-json-mirror <path> | --applicable <repo> [--languages A,B]", file=sys.stderr)
     sys.exit(1)
 
 

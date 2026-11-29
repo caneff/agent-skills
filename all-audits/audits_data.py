@@ -12,7 +12,7 @@ AUDITS = [
     {"name": "thermo-nuclear-code-quality-review", "gated": False, "short": True, "ground_truth": [], "languages": []},
     {"name": "improve-codebase-architecture", "gated": False, "short": True, "ground_truth": [], "languages": []},
     {"name": "audit-instructions", "gated": False, "short": False, "ground_truth": [], "languages": []},
-    {"name": "dead-code", "gated": False, "short": False, "ground_truth": [], "languages": ["Python"]},
+    {"name": "dead-code", "gated": False, "short": False, "ground_truth": [], "languages": ["Python", "JavaScript"]},
     {"name": "duplication", "gated": False, "short": False, "ground_truth": [], "languages": []},
     {"name": "error-handling", "gated": False, "short": False, "ground_truth": [], "languages": []},
     {"name": "docstring-coverage", "gated": False, "short": False, "ground_truth": [], "languages": ["Python"]},

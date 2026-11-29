@@ -38,7 +38,7 @@ instead, with no separate log file:
 - `thermo-nuclear-code-quality-review` — abstraction quality, giant files, spaghetti growth.
 - `improve-codebase-architecture` — shallow modules and deepening opportunities.
 - `audit-instructions` — instruction files (`CLAUDE.md`, `SKILL.md`) against Anthropic's current guidance.
-- `dead-code` — functions, classes, imports nobody calls.
+- `dead-code` — functions, classes, imports (and JS files, exports) nobody calls.
 - `duplication` — one behavior with two homes, token clones and same-data-two-ways.
 - `error-handling` — swallowed errors against the repo's fail-loud rule.
 - `docstring-coverage` — undocumented public API on a `py.typed` surface.
@@ -105,14 +105,16 @@ them. Opt-in per repo — see [`harness/IGNORE-FILE.md`](harness/IGNORE-FILE.md)
 ## Not applicable
 
 Each audit lists the languages it can judge (`languages` in `audits_data.py`,
-empty for an audit that reads any). `dead-code`, `type-tightness` and
-`docstring-coverage` list Python alone. On a repo with none of an audit's
+empty for an audit that reads any). `type-tightness` and
+`docstring-coverage` list Python alone; `dead-code` lists Python and
+JavaScript. On a repo with none of an audit's
 languages, "nothing found" is also what the audit not running produces, so a clean
 report there would be a false pass (#1751). The rule, stated once here:
 
 - **The check.**
   `python3 ~/.agents/skills/all-audits/harness/auditlib.py --applicable <scope>`
-  prints `applicable` and exits 0, or prints `not applicable: <language>` and
+  (with `--languages A,B` for an audit that lists more than Python, as
+  `dead-code` does) prints `applicable` and exits 0, or prints `not applicable: <language>` and
   exits 3. It counts the files git tracks under `<scope>` (minus vendored and
   excluded trees), so an untracked stray `.py` or a report folder's `.js`
   assets never change the answer; a folder outside any git repo is walked

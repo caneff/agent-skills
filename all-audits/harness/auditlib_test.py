@@ -113,9 +113,18 @@ def test_not_applicable_walks_a_folder_outside_git(tmp_path):
     assert auditlib.not_applicable(str(tmp_path)) == "JavaScript"
 
 
-def _applicable_cli(path):
-    return subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "auditlib.py"), "--applicable", str(path)],
+def _applicable_cli(path, *extra):
+    return subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "auditlib.py"), "--applicable", str(path), *extra],
                           capture_output=True, text=True)
+
+
+def test_applicable_cli_takes_the_audits_language_list(tmp_path):
+    """dead-code reads Python and JavaScript: a JS-only repo is applicable to it."""
+    _git_repo(tmp_path, "index.js")
+    r = _applicable_cli(tmp_path, "--languages", "Python,JavaScript")
+    assert (r.returncode, r.stdout.strip()) == (0, "applicable"), r.stdout + r.stderr
+    r = _applicable_cli(tmp_path, "--languages", "Python")
+    assert (r.returncode, r.stdout.strip()) == (3, "not applicable: JavaScript"), r.stdout + r.stderr
 
 
 def test_applicable_cli_exits_3_naming_the_language(tmp_path):
