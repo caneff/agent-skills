@@ -191,3 +191,14 @@ def test_check_load_exits_3_above_the_limit(monkeypatch, capsys):
     with pytest.raises(SystemExit) as exc:
         audit.main(["audit.py", "--check-load"])
     assert exc.value.code == 3
+
+
+def test_a_while_loop_that_rebinds_the_parsed_name_is_not_a_repeated_parse(tmp_path):
+    (tmp_path / "m.py").write_text(
+        "import json\n"
+        "def f(buf):\n"
+        "    while b'\\n' in buf:\n"
+        "        line, buf = buf.split(b'\\n', 1)\n"
+        "        json.loads(line)\n"
+    )
+    assert pattern_rows(str(tmp_path)) == []

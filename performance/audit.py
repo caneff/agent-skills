@@ -287,7 +287,14 @@ def _loops(tree):
         if isinstance(node, (ast.For, ast.AsyncFor)):
             yield node, _names(node.target), node.body + node.orelse
         elif isinstance(node, ast.While):
-            yield node, set(), node.body + node.orelse
+            # No loop target: whatever the body rebinds is what changes per pass.
+            body = node.body + node.orelse
+            stored = {
+                n.id
+                for n in _inside(body)
+                if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)
+            }
+            yield node, stored, body
         elif isinstance(node, COMPS):
             targets = set().union(*(_names(g.target) for g in node.generators))
             parts = [node.elt] if hasattr(node, "elt") else [node.key, node.value]
