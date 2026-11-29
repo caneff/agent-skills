@@ -14,7 +14,7 @@ typed.js(27,19): error TS7006: Parameter 'q' implicitly has an 'any' type.
 
 | File:line | Row | Why |
 |---|---|---|
-| typed.js:1, 8, 13 | `explicit-any` | JSDoc `@param {any}`, `@returns {any}`, `@type {any}`: the compiler accepts these, so the JSDoc scan finds them |
+| typed.js:1, 8, 14 | `explicit-any` | JSDoc `@param {any}`, `@returns {any}`, `@type {any}`: the compiler accepts these, so the JSDoc scan finds them |
 | typed.js:17 (`a`, `b`) | `implicit-any` | exported function, no JSDoc |
 | typed.js:21 (`x`) | `implicit-any` | exported arrow function |
 | typed.js:23 (`z`) | `implicit-any` | `export default function` |
