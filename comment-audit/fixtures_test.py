@@ -4,17 +4,26 @@ The audit is prompt-only, so the key is the grader: each row must name a real
 comment line and follow the citation rule (a citation that carries a why is a
 salvage, a whole delete only when only the number remains).
 """
+
 import re
 from pathlib import Path
 
 import pytest
 
 FIXTURES = Path(__file__).parent / "fixtures"
-CUT = {"restatement", "banner", "historical", "citation", "inferable-why",
-       "filler", "commented-out-code", "stale"}
+CUT = {
+    "restatement",
+    "banner",
+    "historical",
+    "citation",
+    "inferable-why",
+    "filler",
+    "commented-out-code",
+    "stale",
+}
 KEEP = {"why", "warning", "workaround", "domain-rule", "api-contract"}
 GONE = "— gone —"
-MARKERS = ('#', '//', '"""')
+MARKERS = ("#", "//", '"""')
 
 
 def _rows():
@@ -57,8 +66,9 @@ def test_row_vocabulary(name, lineno, bucket, category, after):
     assert bool(after) == (bucket == "cut")
 
 
-@pytest.mark.parametrize("name,lineno,bucket,category,after",
-                         [r for r in ROWS if r[3] == "citation"])
+@pytest.mark.parametrize(
+    "name,lineno,bucket,category,after", [r for r in ROWS if r[3] == "citation"]
+)
 def test_citation_salvage_iff_a_why_remains(name, lineno, bucket, category, after):
     carries_why = len(_bare(_comment(name, lineno))) > 0
     assert (after != GONE) == carries_why
@@ -74,6 +84,8 @@ def test_three_mis_cuts_are_keyed():
     # mis-cut to its own key row: line, bucket and (for the docstring) its salvage.
     by_row = {(n, ln): (b, c, a) for n, ln, b, c, a in ROWS}
     assert by_row[("sample.py", 1)][:2] == ("cut", "citation")
-    assert by_row[("sample.py", 1)][2] != GONE, "the docstring is a salvage, not a whole delete"
+    assert by_row[("sample.py", 1)][2] != GONE, (
+        "the docstring is a salvage, not a whole delete"
+    )
     assert by_row[("test_sample.py", 5)][:2] == ("keep", "why")
     assert by_row[("sample.rs", 1)][:2] == ("keep", "api-contract")

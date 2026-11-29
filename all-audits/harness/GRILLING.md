@@ -8,8 +8,8 @@ produced, without being asked and without the user naming one to start.
 
 Before the offer below, and so before the first DROP is written, look for
 rejections kept anywhere in the audited repo other than `.audit-ignore.md` —
-a `docs/audit-ignores.md`, an `audit-ignore` section in another file. The
-driver reads only the one path in `IGNORE-FILE.md` § Location, so an entry
+a `<repo>/docs/audit-ignores.md`, an `audit-ignore` section in another file.
+The driver reads only the one path in `IGNORE-FILE.md` § Location, so an entry
 anywhere else never reaches an audit's prompt and its finding comes back in
 this sweep as fresh. If you find one, ask the user about it now, in the same
 message as the offer, with a recommendation, whichever mode follows. Until

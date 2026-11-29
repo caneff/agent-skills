@@ -76,6 +76,7 @@ Exit 0 and one line when every finding is disposed; 1 and one line per
 problem; 2 on usage or an environment that cannot answer (git, `gh`, an
 unreadable file).
 """
+
 import json
 import os
 import re
@@ -85,12 +86,13 @@ from pathlib import Path
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "multi-axis-code-review"))
 sys.path.insert(0, os.path.join(HERE, "..", "implement-spec"))
-import review_cache  # noqa: E402
-import review_ledger  # noqa: E402
-import runfile  # noqa: E402
+import review_cache
+import review_ledger
+import runfile
+
 sys.path.insert(0, os.path.join(HERE, "..", "common"))
-import shellcmd  # noqa: E402  (#1782)
-import tracker as issue_tracker  # noqa: E402  (#1786)
+import shellcmd
+import tracker as issue_tracker
 
 AXES = ("standards", "spec", "correctness")
 RATINGS = ("CONFIRMED", "PLAUSIBLE")
@@ -128,7 +130,9 @@ def tracker():
     except shellcmd.CmdError as e:
         raise Unanswerable(f"origin could not be read: {e}") from None
     if slug is None:
-        raise Unanswerable("origin is not a github.com remote, so GitHub cannot be asked")
+        raise Unanswerable(
+            "origin is not a github.com remote, so GitHub cannot be asked"
+        )
     return issue_tracker.GhTracker(slug)
 
 
@@ -149,18 +153,22 @@ def reviews_dir():
     try:
         return str(review_cache.cache_dir_for(Path.cwd()))
     except review_cache.CacheDirError as exc:
-        raise Unanswerable(str(exc))
+        raise Unanswerable(str(exc)) from exc
 
 
 def read_lines(path):
     """The non-blank lines of a file, or None when it is absent."""
     try:
         with open(path) as fh:
-            return [(n, line) for n, line in enumerate(fh.read().splitlines(), 1) if line.strip()]
+            return [
+                (n, line)
+                for n, line in enumerate(fh.read().splitlines(), 1)
+                if line.strip()
+            ]
     except FileNotFoundError:
         return None
     except (OSError, UnicodeDecodeError) as exc:
-        raise Unanswerable(f"{path} is unreadable: {exc}")
+        raise Unanswerable(f"{path} is unreadable: {exc}") from exc
 
 
 def json_object(line):
@@ -184,9 +192,17 @@ def ledger_types(reviews, n):
     except FileNotFoundError:
         return {}, set()
     except ValueError as exc:
-        raise Unanswerable(str(exc))
-    mine = [r for r in rows if r.get("repo") == repo and n in (r.get("tickets") or [r.get("ticket")])]
-    skipped = {r["type"] for r in mine if r["status"]["fields"]["findings"]["status"] == "skipped"}
+        raise Unanswerable(str(exc)) from exc
+    mine = [
+        r
+        for r in rows
+        if r.get("repo") == repo and n in (r.get("tickets") or [r.get("ticket")])
+    ]
+    skipped = {
+        r["type"]
+        for r in mine
+        if r["status"]["fields"]["findings"]["status"] == "skipped"
+    }
     ran = {}
     for r in mine:
         rnd = r.get("round", 1)  # a row from before the field is round 1
@@ -218,15 +234,19 @@ class Branch:
         except shellcmd.CmdError as e:
             raise Unanswerable(str(e)) from None
         self.commits = set(git("rev-list", f"{self.base}..{name}").split())
-        stamps = [int(t) for t in git("log", f"{self.base}..{name}", "--format=%at").split()]
+        stamps = [
+            int(t) for t in git("log", f"{self.base}..{name}", "--format=%at").split()
+        ]
         self.started = min(stamps) if stamps else None
 
     def fresh(self, path):
         """None when `path` was written after the branch began; else the problem."""
         if self.started is None or os.path.getmtime(path) >= self.started:
             return None
-        return (f"{os.path.basename(path)} is older than the first commit of {self.name} — a leftover of "
-                "an earlier dispatch of this ticket, not this review")
+        return (
+            f"{os.path.basename(path)} is older than the first commit of {self.name} — a leftover of "
+            "an earlier dispatch of this ticket, not this review"
+        )
 
 
 def axis_rounds(reviews, n, axis):
@@ -238,7 +258,7 @@ def axis_rounds(reviews, n, axis):
     try:
         names = os.listdir(reviews)
     except OSError as exc:
-        raise Unanswerable(f"{reviews} is unreadable: {exc}")
+        raise Unanswerable(f"{reviews} is unreadable: {exc}") from exc
     for name in sorted(names):
         stem, ext = os.path.splitext(name)
         if ext not in (".jsonl", ".done"):
@@ -256,7 +276,9 @@ def axis_findings(reviews, n, branch, rowed, skipped, problems):
     for axis in AXES:
         for rnd, stems in axis_rounds(reviews, n, axis).items():
             for stem in stems:
-                ids += round_findings(reviews, n, branch, axis, rnd, stem, rowed, skipped, problems)
+                ids += round_findings(
+                    reviews, n, branch, axis, rnd, stem, rowed, skipped, problems
+                )
     return ids
 
 
@@ -270,27 +292,39 @@ def round_findings(reviews, n, branch, axis, rnd, stem, rowed, skipped, problems
         return []
     if lines is None and rnd > 1:
         if os.path.exists(os.path.join(reviews, marker)):
-            problems.append(f"{marker} has no sidecar {name} — round {rnd} of the {axis} review left a "
-                            "marker and no findings")
+            problems.append(
+                f"{marker} has no sidecar {name} — round {rnd} of the {axis} review left a "
+                "marker and no findings"
+            )
         return []
     if lines is None:
-        problems.append(f"{name} is missing — that reviewer never ran, and the ledger "
-                        "records no skip for it")
+        problems.append(
+            f"{name} is missing — that reviewer never ran, and the ledger "
+            "records no skip for it"
+        )
         return []
-    append = (f"review_ledger.py append --repo {os.path.basename(reviews)} --ticket {n} "
-              f"--type {axis}" + (f" --round {rnd}" if rnd > 1 else ""))
+    append = (
+        f"review_ledger.py append --repo {os.path.basename(reviews)} --ticket {n} "
+        f"--type {axis}" + (f" --round {rnd}" if rnd > 1 else "")
+    )
     digests = rowed.get((axis, rnd))
     if digests is None:
-        problems.append(f"no ledger row for the {axis} review of #{n}{f' round {rnd}' if rnd > 1 else ''} "
-                        f"under repo {os.path.basename(reviews)}, though {name} exists — a skip row is "
-                        f"not one: {append}")
+        problems.append(
+            f"no ledger row for the {axis} review of #{n}{f' round {rnd}' if rnd > 1 else ''} "
+            f"under repo {os.path.basename(reviews)}, though {name} exists — a skip row is "
+            f"not one: {append}"
+        )
     elif review_ledger.sidecar_digest(path) not in digests:
-        problems.append(f"the ledger carries no row for this wave's {name}: no {axis} row of #{n} holds "
-                        "its sha256 — the row is an earlier dispatch's or predates the field, or the "
-                        f"sidecar changed after its append; re-append: {append}")
+        problems.append(
+            f"the ledger carries no row for this wave's {name}: no {axis} row of #{n} holds "
+            "its sha256 — the row is an earlier dispatch's or predates the field, or the "
+            f"sidecar changed after its append; re-append: {append}"
+        )
     if not os.path.exists(os.path.join(reviews, marker)):
-        problems.append(f"{name} has no completion marker {marker} — a reviewer that crashed or "
-                        "was cut off leaves an empty or truncated sidecar too")
+        problems.append(
+            f"{name} has no completion marker {marker} — a reviewer that crashed or "
+            "was cut off leaves an empty or truncated sidecar too"
+        )
         return []
     ids = []
     for fresh in (branch.fresh(path), branch.fresh(os.path.join(reviews, marker))):
@@ -301,10 +335,14 @@ def round_findings(reviews, n, branch, axis, rnd, stem, rowed, skipped, problems
         if obj is None or not isinstance(obj.get("id"), str) or not obj["id"].strip():
             problems.append(f"{name}:{num} is not a finding line with an id")
         elif axis == "correctness" and "rating" not in obj:
-            problems.append(f"{name}:{num} has no rating, which a correctness finding carries in its "
-                            "sidecar (#1230)")
+            problems.append(
+                f"{name}:{num} has no rating, which a correctness finding carries in its "
+                "sidecar (#1230)"
+            )
         elif axis == "correctness" and obj["rating"] not in RATINGS:
-            problems.append(f"{name}:{num} rating {obj['rating']!r} is not CONFIRMED or PLAUSIBLE")
+            problems.append(
+                f"{name}:{num} rating {obj['rating']!r} is not CONFIRMED or PLAUSIBLE"
+            )
         else:
             ids.append(obj["id"])
     return ids
@@ -315,8 +353,10 @@ def codex_findings(reviews, n, branch, skipped, problems, notes):
     out_name = f"codex-adversarial-{n}-gate.out"
     if not os.path.exists(record):
         if "codex-gate" not in skipped:
-            problems.append(f"{os.path.basename(record)} is missing and the ledger has no codex-gate "
-                            "row saying why the pass did not run (size gate, usage, kill switch)")
+            problems.append(
+                f"{os.path.basename(record)} is missing and the ledger has no codex-gate "
+                "row saying why the pass did not run (size gate, usage, kill switch)"
+            )
         return []
     try:
         with open(record) as fh:
@@ -325,11 +365,15 @@ def codex_findings(reviews, n, branch, skipped, problems, notes):
         problems.append(f"{os.path.basename(record)} is unreadable: {exc}")
         return []
     if not isinstance(rec, dict) or rec.get("status") != 0:
-        notes.append(f"codex pass refused (status {rec.get('status') if isinstance(rec, dict) else '?'}), "
-                     "its findings are not required")
+        notes.append(
+            f"codex pass refused (status {rec.get('status') if isinstance(rec, dict) else '?'}), "
+            "its findings are not required"
+        )
         return []
     if rec.get("launch_sha") != rec.get("completion_sha"):
-        notes.append("codex pass refused (the branch moved while it read), its findings are not required")
+        notes.append(
+            "codex pass refused (the branch moved while it read), its findings are not required"
+        )
         return []
     try:
         with open(os.path.join(reviews, out_name)) as fh:
@@ -363,10 +407,14 @@ def check_disposition(obj, n, branch):
         sha = str(obj.get("sha", ""))
         resolved = None
         if SHA.match(sha):
-            resolved = git("rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}", ok=(0, 1))
+            resolved = git(
+                "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}", ok=(0, 1)
+            )
         if resolved not in branch.commits:
-            return (f"{fid}: fixed sha {sha or '(none)'} is not a hex commit on {branch.name} past "
-                    f"{branch.base}")
+            return (
+                f"{fid}: fixed sha {sha or '(none)'} is not a hex commit on {branch.name} past "
+                f"{branch.base}"
+            )
     if outcome == "moved":
         ticket = obj.get("ticket")
         if not isinstance(ticket, int) or isinstance(ticket, bool):
@@ -380,36 +428,62 @@ def check_disposition(obj, n, branch):
 
 
 def check(n, branch_name):
-    if (spec := slice_base(n)):
+    if spec := slice_base(n):
         git("rev-parse", "--verify", f"{branch_name}^{{commit}}")
-        if git("rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{spec}", ok=(0, 1)) is None:
-            return [f"branch.implement-{n}.base names {spec}, but origin/{spec} does not exist — a key "
-                    "left from an ended spec or set by hand is no slice; fetch, or remove the key"], ""
-        summary = (f"{branch_name} is a slice of {spec}, no review wave: the spec is reviewed once on "
-                   f"{spec} (branch.implement-{n}.base)")
+        if (
+            git(
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                f"refs/remotes/origin/{spec}",
+                ok=(0, 1),
+            )
+            is None
+        ):
+            return [
+                f"branch.implement-{n}.base names {spec}, but origin/{spec} does not exist — a key "
+                "left from an ended spec or set by hand is no slice; fetch, or remove the key"
+            ], ""
+        summary = (
+            f"{branch_name} is a slice of {spec}, no review wave: the spec is reviewed once on "
+            f"{spec} (branch.implement-{n}.base)"
+        )
         prs = slice_prs(n)
-        wrong = [f"PR #{number} from implement-{n} targets {base}, not {spec}: it would land there "
-                 f"unreviewed — gh pr edit {number} --base {spec}" for number, base in prs if base != spec]
+        wrong = [
+            f"PR #{number} from implement-{n} targets {base}, not {spec}: it would land there "
+            f"unreviewed — gh pr edit {number} --base {spec}"
+            for number, base in prs
+            if base != spec
+        ]
         if wrong:
             return wrong, ""
         if not prs:
-            return [], f"{summary}; no open PR from implement-{n} yet, its base is checked at the merge"
-        return [], f"{summary}; " + ", ".join(f"PR #{number} into {base}" for number, base in prs)
+            return (
+                [],
+                f"{summary}; no open PR from implement-{n} yet, its base is checked at the merge",
+            )
+        return [], f"{summary}; " + ", ".join(
+            f"PR #{number} into {base}" for number, base in prs
+        )
     reviews = reviews_dir()
     branch = Branch(branch_name)
     rowed, skipped = ledger_types(reviews, n)
     problems, notes = [], []
     ids = axis_findings(reviews, n, branch, rowed, skipped, problems)
     ids += codex_findings(reviews, n, branch, skipped, problems, notes)
-    for fid in sorted({i for i in ids if ids.count(i) > 1}):
-        problems.append(f"{fid} is raised twice across the findings sidecars")
+    problems.extend(
+        f"{fid} is raised twice across the findings sidecars"
+        for fid in sorted({i for i in ids if ids.count(i) > 1})
+    )
     sidecar = review_cache.dispositions_path(reviews, n)
     lines = []
     if not os.path.exists(sidecar):
-        problems.append(f"{os.path.basename(sidecar)} is missing — the worker writes it, "
-                        "empty when every reviewer found nothing")
+        problems.append(
+            f"{os.path.basename(sidecar)} is missing — the worker writes it, "
+            "empty when every reviewer found nothing"
+        )
     else:
-        if (fresh := branch.fresh(sidecar)):
+        if fresh := branch.fresh(sidecar):
             problems.append(fresh)
         try:
             lines = runfile.read_dispositions(sidecar)
@@ -420,17 +494,22 @@ def check(n, branch_name):
     for _, obj in lines:
         if obj["id"] not in ids:
             problems.append(f"{obj['id']} is no finding of this ticket's review")
-        elif (problem := check_disposition(obj, n, branch)):
+        elif problem := check_disposition(obj, n, branch):
             problems.append(problem)
-    for fid in dict.fromkeys(ids):
-        if fid not in disposed:
-            problems.append(f"no disposition for {fid}")
-    return problems, f"{len(set(ids))} findings, each disposed once" + "".join(f"; {x}" for x in notes)
+    problems.extend(
+        f"no disposition for {fid}" for fid in dict.fromkeys(ids) if fid not in disposed
+    )
+    return problems, f"{len(set(ids))} findings, each disposed once" + "".join(
+        f"; {x}" for x in notes
+    )
 
 
 def main(argv):
     if not argv or not argv[0].isdigit() or len(argv) > 2:
-        print("usage: fix-check.sh <ticket number> [<branch, default implement-<ticket>>]", file=sys.stderr)
+        print(
+            "usage: fix-check.sh <ticket number> [<branch, default implement-<ticket>>]",
+            file=sys.stderr,
+        )
         return 2
     n = int(argv[0])
     try:

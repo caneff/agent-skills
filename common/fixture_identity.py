@@ -6,6 +6,7 @@ its own `GIT_AUTHOR_*` set, has put `t <t@t>` on a real worker's commit.
 `env` and `c_args` hand out the same identity for the env and `-c` forms.
 `tests/fixture-identity-sites.test.sh` fails any other writer.
 """
+
 import os
 import subprocess
 
@@ -15,8 +16,12 @@ EMAIL = "t@example.invalid"
 
 def env(name=NAME, email=EMAIL):
     """The four GIT_AUTHOR_*/GIT_COMMITTER_* variables for one identity."""
-    return {"GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": email,
-            "GIT_COMMITTER_NAME": name, "GIT_COMMITTER_EMAIL": email}
+    return {
+        "GIT_AUTHOR_NAME": name,
+        "GIT_AUTHOR_EMAIL": email,
+        "GIT_COMMITTER_NAME": name,
+        "GIT_COMMITTER_EMAIL": email,
+    }
 
 
 def c_args():

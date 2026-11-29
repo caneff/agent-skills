@@ -6,9 +6,12 @@ It fails closed: an empty owner is never owned, and a list that cannot be read
 raises `OwnersError` for every owner, the login's included, as the ticket
 rules ("an unreadable list or a `gh` error means not owned"), rather than
 reading as an empty list."""
+
 import os
 
-OWNERS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "owned-owners.txt")
+OWNERS_FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "owned-owners.txt"
+)
 
 
 class OwnersError(Exception):
@@ -23,8 +26,14 @@ def owned_owners():
         with open(OWNERS_FILE, encoding="utf-8") as f:
             lines = f.read().splitlines()
     except (OSError, UnicodeDecodeError) as exc:
-        raise OwnersError(f"the owned-owners list {OWNERS_FILE} cannot be read ({exc})") from exc
-    return {name for name in (line.split("#", 1)[0].strip().lower() for line in lines) if name}
+        raise OwnersError(
+            f"the owned-owners list {OWNERS_FILE} cannot be read ({exc})"
+        ) from exc
+    return {
+        name
+        for name in (line.split("#", 1)[0].strip().lower() for line in lines)
+        if name
+    }
 
 
 def is_owned(owner, login):

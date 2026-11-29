@@ -6,21 +6,30 @@ one directory.
 Seam: the real script, run from a checkout (or a linked worktree of one) of a
 throwaway repo, with HOME pointed at a temp dir.
 """
+
+import os
 import subprocess
 import sys
-import os
 from pathlib import Path
 
 import pytest
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
-import fixture_identity  # noqa: E402
+
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common")
+)
+import fixture_identity
 
 SCRIPT = Path(__file__).resolve().parent / "review_ledger.py"
 
 
 def run(cwd, home, *args):
-    done = subprocess.run(["python3", str(SCRIPT), "cache-dir", *args], cwd=cwd,
-                          env={"HOME": str(home), "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
+    done = subprocess.run(
+        ["python3", str(SCRIPT), "cache-dir", *args],
+        cwd=cwd,
+        env={"HOME": str(home), "PATH": "/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+    )
     return done.returncode, done.stdout.strip(), done.stderr
 
 
@@ -31,9 +40,13 @@ def init(parent, name):
     return repo
 
 
-@pytest.mark.parametrize("name, key", [("skills", "skills"), ("agent-skills", "skills"),
-                                       ("sudoku-kit", "sudoku-kit")])
-def test_the_directory_is_the_folded_repo_name_under_the_review_cache(tmp_path, name, key):
+@pytest.mark.parametrize(
+    "name, key",
+    [("skills", "skills"), ("agent-skills", "skills"), ("sudoku-kit", "sudoku-kit")],
+)
+def test_the_directory_is_the_folded_repo_name_under_the_review_cache(
+    tmp_path, name, key
+):
     home = tmp_path / "home"
     code, out, err = run(init(tmp_path, name), home)
     assert (code, out) == (0, str(home / ".cache" / "agent-reviews" / key)), err
@@ -41,12 +54,30 @@ def test_the_directory_is_the_folded_repo_name_under_the_review_cache(tmp_path, 
 
 def test_a_linked_worktree_keys_on_the_repo_not_the_worktree(tmp_path):
     repo = init(tmp_path, "agent-skills")
-    subprocess.run(["git", "-C", str(repo), *fixture_identity.c_args(),
-                    "commit", "-q", "--allow-empty", "-m", "base"], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            *fixture_identity.c_args(),
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "base",
+        ],
+        check=True,
+    )
     wt = tmp_path / "implement-9"
-    subprocess.run(["git", "-C", str(repo), "worktree", "add", "-q", "-b", "implement-9", str(wt)], check=True)
+    subprocess.run(
+        ["git", "-C", str(repo), "worktree", "add", "-q", "-b", "implement-9", str(wt)],
+        check=True,
+    )
     code, out, err = run(wt, tmp_path / "home")
-    assert (code, out) == (0, str(tmp_path / "home" / ".cache" / "agent-reviews" / "skills")), err
+    assert (code, out) == (
+        0,
+        str(tmp_path / "home" / ".cache" / "agent-reviews" / "skills"),
+    ), err
 
 
 def test_a_name_given_with_no_checkout_is_folded_the_same_way(tmp_path):

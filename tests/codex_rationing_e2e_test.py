@@ -46,8 +46,8 @@ The rest is the closing ticket's two opens of the real
 thing: the gate line on a real heavy PR, and `codex-audit.py run --dry-run` against a copy of the
 real ledger.
 """
+
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -56,8 +56,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "implement"))
-from codex_audit_fixtures import AuditEnv  # noqa: E402
-from codex_audit_test import FINDINGS_OUT  # noqa: E402
+from codex_audit_fixtures import AuditEnv
+from codex_audit_test import FINDINGS_OUT
 
 GATE = ROOT / "implement" / "codex-usage-gate.py"
 AUDIT = ROOT / "implement" / "codex-audit.py"
@@ -74,8 +74,11 @@ class Week(AuditEnv):
         """Open PR `pr` for `ticket` on its own branch with `files` ({path: line count}), run the merge
         gate on it from there as § The merge step 3 does, then squash-merge it onto main.
         Returns (gate exit, gate line, merge sha)."""
-        self.issues[str(ticket)] = {"body": f"Ticket {ticket}.", "comments": [],
-                                    "labels": [{"name": n} for n in labels]}
+        self.issues[str(ticket)] = {
+            "body": f"Ticket {ticket}.",
+            "comments": [],
+            "labels": [{"name": n} for n in labels],
+        }
         self.git("checkout", "-q", "-b", f"pr-{pr}", "main")
         for path, n in files.items():
             (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
@@ -85,20 +88,35 @@ class Week(AuditEnv):
         gate = self.run_cli(GATE, "--base", "main", "--tickets", str(ticket))
         self.git("checkout", "-q", "main")
         self.git("merge", "-q", "--squash", f"pr-{pr}")
-        self.git("commit", "-q", "-m", f"Work for {ticket} (#{pr})\n\nCloses #{ticket}\n", date=WEEK.format(day))
+        self.git(
+            "commit",
+            "-q",
+            "-m",
+            f"Work for {ticket} (#{pr})\n\nCloses #{ticket}\n",
+            date=WEEK.format(day),
+        )
         self.git("branch", "-q", "-D", f"pr-{pr}")
         return gate.returncode, gate.stdout.strip(), self.git("rev-parse", "HEAD")
 
     def run_cli(self, script, *args):
         env = {**self.env, "FAKE_ISSUES": json.dumps(self.issues)}
-        return subprocess.run([sys.executable, script, *map(str, args)], cwd=self.repo, env=env,
-                              capture_output=True, text=True)
+        return subprocess.run(
+            [sys.executable, script, *map(str, args)],
+            cwd=self.repo,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
 
     def append(self, *args):
-        return self.run_cli(LEDGER_CLI, "append", "--repo", "skills", "--ledger", self.ledger, *args)
+        return self.run_cli(
+            LEDGER_CLI, "append", "--repo", "skills", "--ledger", self.ledger, *args
+        )
 
     def skip(self, ticket, reason):
-        r = self.append("--ticket", ticket, "--type", "codex-gate", "--skip-reason", reason)
+        r = self.append(
+            "--ticket", ticket, "--type", "codex-gate", "--skip-reason", reason
+        )
         assert r.returncode == 0, r.stderr
 
 
@@ -109,8 +127,11 @@ def week(tmp_path):
 
 def test_a_week_of_rationed_gates_then_the_audit_of_what_they_skipped(week):
     w = week
-    status, line, _ = w.pr(101, 11, {"lib/a.py": 120, "lib/a_test.py": 200, "tests/t.sh": 200,
-                                     "docs/a.md": 200})
+    status, line, _ = w.pr(
+        101,
+        11,
+        {"lib/a.py": 120, "lib/a_test.py": 200, "tests/t.sh": 200, "docs/a.md": 200},
+    )
     assert (status, line) == (40, "under size threshold (120 < 300)")
     w.skip(11, "size")
 
@@ -153,33 +174,78 @@ def test_a_week_of_rationed_gates_then_the_audit_of_what_they_skipped(week):
     # three PRs that skipped their gate.
     out = w.tmp / "findings.out"
     out.write_text(FINDINGS_OUT.replace("(a:3-9)", "(lib/c.py:3-9)"))
-    r = w.run_cli(AUDIT, "run", "--base", "main", "--ledger", w.ledger, "--cache", w.cache,
-                     "--trial", w.trial, "--dry-run", "--simulate-out", out)
+    r = w.run_cli(
+        AUDIT,
+        "run",
+        "--base",
+        "main",
+        "--ledger",
+        w.ledger,
+        "--cache",
+        w.cache,
+        "--trial",
+        w.trial,
+        "--dry-run",
+        "--simulate-out",
+        out,
+    )
     assert r.returncode == 0, r.stdout + r.stderr
     assert f"audit range {w.root}..{m104}: PR #101, PR #103, PR #104\n" in r.stdout
     assert "PR #102" not in r.stdout
-    assert ("finding 1 [high] The gate reads an absent answer as a pass (lib/c.py) — "
-            "PR #103 ticket #13") in r.stdout
-    assert (f"next: confirm and file each finding (implement/codex-audit.md), then "
-            f"`codex-audit.py mark --sha {m104}`") in r.stdout
+    assert (
+        "finding 1 [high] The gate reads an absent answer as a pass (lib/c.py) — "
+        "PR #103 ticket #13"
+    ) in r.stdout
+    assert (
+        f"next: confirm and file each finding (implement/codex-audit.md), then "
+        f"`codex-audit.py mark --sha {m104}`"
+    ) in r.stdout
     [audit] = w.rows("codex-audit")
     assert audit["prs"] == [101, 103, 104]
     assert audit["range"] == f"{w.root}..{m104}"
     brief = next(w.cache.glob("codex-audit-*-brief.md")).read_text()
-    for pr, ticket, reason in ((101, 11, "size"), (103, 13, "ceiling"), (104, 14, "ceiling")):
+    for pr, ticket, reason in (
+        (101, 11, "size"),
+        (103, 13, "ceiling"),
+        (104, 14, "ceiling"),
+    ):
         assert f"- PR #{pr} (ticket #{ticket}, skipped for {reason})" in brief
 
-    r = w.run_cli(AUDIT, "mark", "--sha", m104, "--date", "2026-09-25", "--trial", w.trial)
+    r = w.run_cli(
+        AUDIT, "mark", "--sha", m104, "--date", "2026-09-25", "--trial", w.trial
+    )
     assert r.returncode == 0, r.stderr
     assert f"- skills: 2026-09-25 {m104}" in w.trial.read_text()
-    r = w.run_cli(AUDIT, "run", "--base", "main", "--ledger", w.ledger, "--cache", w.cache,
-                     "--trial", w.trial, "--dry-run")
+    r = w.run_cli(
+        AUDIT,
+        "run",
+        "--base",
+        "main",
+        "--ledger",
+        w.ledger,
+        "--cache",
+        w.cache,
+        "--trial",
+        w.trial,
+        "--dry-run",
+    )
     assert r.returncode == 3, r.stdout + r.stderr
     assert "nothing to audit" in r.stdout
     assert [a["skip_reason"] for a in w.rows("codex-audit")[1:]] == ["empty"]
     w.set_usage(100)
-    r = w.run_cli(AUDIT, "run", "--base", "main", "--ledger", w.ledger, "--cache", w.cache,
-                     "--trial", w.trial, "--dry-run")
+    r = w.run_cli(
+        AUDIT,
+        "run",
+        "--base",
+        "main",
+        "--ledger",
+        w.ledger,
+        "--cache",
+        w.cache,
+        "--trial",
+        w.trial,
+        "--dry-run",
+    )
     assert r.returncode == 20, r.stdout + r.stderr
     assert "codex usage 100% — capped" in r.stdout
     assert "codex usage 100% — capped" in w.rows("codex-audit")[2]["skip_reason"]
@@ -187,6 +253,12 @@ def test_a_week_of_rationed_gates_then_the_audit_of_what_they_skipped(week):
     r = w.run_cli(LEDGER_CLI, "report", "--ledger", w.ledger, "--format", "json")
     assert r.returncode == 0, r.stderr
     by_type = {t["type"]: t for t in json.loads(r.stdout)["types"]}
-    assert (by_type["codex-gate"]["rows"], by_type["codex-gate"]["skipped_rows"]) == (3, 3)
-    assert (by_type["codex-audit"]["rows"], by_type["codex-audit"]["skipped_rows"],
-            by_type["codex-audit"]["audited_prs"]) == (3, 2, 3)
+    assert (by_type["codex-gate"]["rows"], by_type["codex-gate"]["skipped_rows"]) == (
+        3,
+        3,
+    )
+    assert (
+        by_type["codex-audit"]["rows"],
+        by_type["codex-audit"]["skipped_rows"],
+        by_type["codex-audit"]["audited_prs"],
+    ) == (3, 2, 3)

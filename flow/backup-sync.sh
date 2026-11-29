@@ -28,7 +28,8 @@ declare -A COPIES=(
 mode=${1:-}
 for rel in "${!COPIES[@]}"; do
   repo="$here/$rel"
-  # shellcheck disable=SC2086 -- the value is a deliberate glob
+  # The value is a deliberate glob.
+  # shellcheck disable=SC2086
   live=$(ls ${COPIES[$rel]} 2>/dev/null | head -1)
   [ -n "$live" ] || { echo "skip $rel: no live file" >&2; continue; }
   if [ "$mode" = --restore ]; then

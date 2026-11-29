@@ -1,12 +1,18 @@
 """Fixtures the run suites share; not a suite itself."""
+
 import json
-import sys
 import os
 import subprocess
+import sys
 
 import runfile
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common"))
-import fixture_identity  # noqa: E402
+
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common")
+)
+import contextlib
+
+import fixture_identity
 
 
 def _commit_shas():
@@ -14,8 +20,12 @@ def _commit_shas():
     commit there (#1979). A one-commit clone has only one, and says so."""
     here = os.path.dirname(os.path.abspath(__file__))
     top = runfile.checkout_top(here)
-    out = subprocess.run(["git", "-C", top, "rev-list", "--max-count=2", "HEAD"],
-                         capture_output=True, text=True, check=True).stdout.split()
+    out = subprocess.run(
+        ["git", "-C", top, "rev-list", "--max-count=2", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
     if len(out) < 2:
         raise RuntimeError(f"{top} has one commit; these suites need two")
     return out[0], out[1]
@@ -30,10 +40,8 @@ def reopen_permissions(root):
     for dirpath, dirnames, filenames in os.walk(root):
         os.chmod(dirpath, 0o700)
         for name in dirnames + filenames:
-            try:
+            with contextlib.suppress(OSError):
                 os.chmod(os.path.join(dirpath, name), 0o700)
-            except OSError:
-                pass
 
 
 def drop_repo_field(run_id, root):
@@ -65,11 +73,15 @@ def linked_worktree(primary, name):
     """A linked worktree of the git checkout `primary`, a sibling directory
     called `name` (an empty commit gives the checkout a HEAD to branch from)."""
     ident = fixture_identity.env()
-    subprocess.run(["git", "-C", primary, "commit", "-q", "--allow-empty",
-                    "-m", "x"], check=True, env={**os.environ, **ident})
+    subprocess.run(
+        ["git", "-C", primary, "commit", "-q", "--allow-empty", "-m", "x"],
+        check=True,
+        env={**os.environ, **ident},
+    )
     path = os.path.join(os.path.dirname(primary), name)
-    subprocess.run(["git", "-C", primary, "worktree", "add", "-q", "--detach",
-                    path], check=True)
+    subprocess.run(
+        ["git", "-C", primary, "worktree", "add", "-q", "--detach", path], check=True
+    )
     return os.path.realpath(path)
 
 
@@ -79,7 +91,14 @@ def commit_in(repo):
     here = runfile.checkout_top(os.path.dirname(os.path.abspath(__file__)))
     if runfile.checkout_top(repo) == here:
         raise ValueError(f"commit_in would commit into the real checkout {here}")
-    subprocess.run(["git", "-C", repo, "commit", "-q", "--allow-empty", "-m", "x"],
-                   check=True, env={**os.environ, **fixture_identity.env()})
-    return subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True,
-                          text=True, check=True).stdout.strip()
+    subprocess.run(
+        ["git", "-C", repo, "commit", "-q", "--allow-empty", "-m", "x"],
+        check=True,
+        env={**os.environ, **fixture_identity.env()},
+    )
+    return subprocess.run(
+        ["git", "-C", repo, "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()

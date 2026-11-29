@@ -1,0 +1,18 @@
+# Copied from sudoku-kit's ruff.toml (#2067): the select both sibling repos
+# gate their Python with. Keep `line-length` and `select` in step with theirs.
+line-length = 88
+# Audit and gate fixtures are deliberate bad input (an unused import for
+# dead-code, undefined names for test-audit, a file that does not parse for the
+# pytest runner): linting them would mean breaking the suites that read them.
+extend-exclude = ["fixtures"]
+
+[lint]
+select = ["F", "I", "B", "UP", "SIM", "C4", "PIE", "PERF", "RET", "PTH", "RUF"]
+# PTH (os.path -> pathlib) is off until its migration lands, by Chris's ruling
+# on #2067: one ticket per top-level directory, #2090-#2111, then #2112
+# deletes this line and the config is the siblings' again.
+extend-ignore = ["PTH"]
+# Typography the code prints or documents on purpose: the minus sign in
+# /landed's diff counts, the en dash in a range, the times sign in the CRAP
+# formula. Swapping them for ASCII would change the output the tests read.
+allowed-confusables = ["−", "–", "×"]

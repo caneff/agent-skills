@@ -18,8 +18,10 @@ import json
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness"))
-import auditlib  # noqa: E402
+sys.path.insert(
+    0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness")
+)
+import auditlib
 
 _CATEGORY = {
     "BLE001": "bare-except",
@@ -94,7 +96,9 @@ def parse_findings(ruff_json, bandit_json):
 
 def main(argv):
     auditlib.run_cli(
-        argv, parse_findings, nargs=2,
+        argv,
+        parse_findings,
+        nargs=2,
         usage="usage: audit.py <ruff.json> <bandit.json>",
     )
 

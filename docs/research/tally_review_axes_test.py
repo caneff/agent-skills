@@ -4,14 +4,19 @@ issue<->PR matcher), and the mechanical guards (missing cache dir,
 malformed override file, round-1 axis conflicts) — the scaffolding
 around the LLM classification pass, plain test_* functions under
 pytest, with `tmp_path` for the cache trees."""
+
 import json
 from pathlib import Path
 
 import pytest
-
 import tally_review_axes as t
 
-SHARED_SIDECAR_FIXTURE = Path(__file__).resolve().parents[2] / "implement" / "fixtures" / "dispositions-sidecar.jsonl"
+SHARED_SIDECAR_FIXTURE = (
+    Path(__file__).resolve().parents[2]
+    / "implement"
+    / "fixtures"
+    / "dispositions-sidecar.jsonl"
+)
 
 
 def test_parses_plain_round1_report():
@@ -62,7 +67,10 @@ def test_rejects_an_unparseable_filename():
 def test_folds_agent_skills_and_skills_into_one_repo():
     assert t.fold_repo("skills") == "skills"
     assert t.fold_repo("agent-skills") == "skills"
-    assert t.fold_repo("sudokumaker-custom-constraints") == "sudokumaker-custom-constraints"
+    assert (
+        t.fold_repo("sudokumaker-custom-constraints")
+        == "sudokumaker-custom-constraints"
+    )
     assert t.fold_repo("twitch-rules-scroller") == "twitch-rules-scroller"
 
 
@@ -120,7 +128,14 @@ def test_join_leaves_pr_none_when_unmatched():
 
 
 def test_match_issue_to_prs_uses_a_closes_keyword():
-    prs = [{"number": 769, "title": "x", "body": "Closes #736\n\nstuff", "headRefName": "fix-cleanup"}]
+    prs = [
+        {
+            "number": 769,
+            "title": "x",
+            "body": "Closes #736\n\nstuff",
+            "headRefName": "fix-cleanup",
+        }
+    ]
     matched = t.match_issue_to_prs(prs, {736})
     assert matched == {736: [769]}
 
@@ -130,13 +145,22 @@ def test_match_issue_to_prs_falls_back_to_branch_name():
     # nearly every PR in this dataset even when the body said "Closes #N",
     # so the real matcher has to fall back to the implement-<n>/issue-<n>
     # branch-name convention this lane uses.
-    prs = [{"number": 795, "title": "no numeral here", "body": "no keyword either", "headRefName": "implement-790"}]
+    prs = [
+        {
+            "number": 795,
+            "title": "no numeral here",
+            "body": "no keyword either",
+            "headRefName": "implement-790",
+        }
+    ]
     matched = t.match_issue_to_prs(prs, {790})
     assert matched == {790: [795]}
 
 
 def test_match_issue_to_prs_ignores_unrelated_prs():
-    prs = [{"number": 1, "title": "unrelated", "body": "", "headRefName": "implement-999"}]
+    prs = [
+        {"number": 1, "title": "unrelated", "body": "", "headRefName": "implement-999"}
+    ]
     matched = t.match_issue_to_prs(prs, {736})
     assert matched == {}
 
@@ -190,8 +214,14 @@ def test_load_issue_to_pr_override_raises_a_clear_error_on_malformed_json(tmp_pa
 
 
 def test_parses_a_findings_sidecar_filename():
-    assert t.parse_finding_sidecar_filename("findings-standards-855.jsonl") == ("standards", 855)
-    assert t.parse_finding_sidecar_filename("findings-correctness-1.jsonl") == ("correctness", 1)
+    assert t.parse_finding_sidecar_filename("findings-standards-855.jsonl") == (
+        "standards",
+        855,
+    )
+    assert t.parse_finding_sidecar_filename("findings-correctness-1.jsonl") == (
+        "correctness",
+        1,
+    )
     assert t.parse_finding_sidecar_filename("review-standards-855.md") is None
     assert t.parse_finding_sidecar_filename("dispositions-855.jsonl") is None
 
@@ -202,11 +232,24 @@ def test_parses_a_dispositions_sidecar_filename():
 
 
 def test_parses_a_valid_finding_line():
-    f = t.parse_finding_line(json.dumps({
-        "id": "S1", "axis": "standards", "severity": "hard",
-        "file": "foo.py", "title": "mysterious name",
-    }))
-    assert f == t.Finding(id="S1", axis="standards", severity="hard", file="foo.py", title="mysterious name")
+    f = t.parse_finding_line(
+        json.dumps(
+            {
+                "id": "S1",
+                "axis": "standards",
+                "severity": "hard",
+                "file": "foo.py",
+                "title": "mysterious name",
+            }
+        )
+    )
+    assert f == t.Finding(
+        id="S1",
+        axis="standards",
+        severity="hard",
+        file="foo.py",
+        title="mysterious name",
+    )
 
 
 def test_finding_line_rejects_malformed_json_without_raising():
@@ -216,34 +259,55 @@ def test_finding_line_rejects_malformed_json_without_raising():
 
 
 def test_finding_line_rejects_an_invalid_severity():
-    bad = json.dumps({"id": "S1", "axis": "standards", "severity": "critical",
-                       "file": "foo.py", "title": "x"})
+    bad = json.dumps(
+        {
+            "id": "S1",
+            "axis": "standards",
+            "severity": "critical",
+            "file": "foo.py",
+            "title": "x",
+        }
+    )
     assert t.parse_finding_line(bad) is None
 
 
 def test_finding_line_rejects_a_missing_field():
-    bad = json.dumps({"id": "S1", "axis": "standards", "severity": "hard", "file": "foo.py"})
+    bad = json.dumps(
+        {"id": "S1", "axis": "standards", "severity": "hard", "file": "foo.py"}
+    )
     assert t.parse_finding_line(bad) is None
 
 
 def test_parses_a_valid_fixed_disposition_line():
-    d = t.parse_disposition_line(json.dumps({"id": "S1", "outcome": "fixed", "sha": "abc123"}))
+    d = t.parse_disposition_line(
+        json.dumps({"id": "S1", "outcome": "fixed", "sha": "abc123"})
+    )
     assert d == t.Disposition(id="S1", outcome="fixed", detail="abc123")
 
 
 def test_parses_a_valid_disputed_disposition_line():
-    d = t.parse_disposition_line(json.dumps({"id": "S2", "outcome": "disputed", "reason": "not a real issue"}))
+    d = t.parse_disposition_line(
+        json.dumps({"id": "S2", "outcome": "disputed", "reason": "not a real issue"})
+    )
     assert d == t.Disposition(id="S2", outcome="disputed", detail="not a real issue")
 
 
 def test_parses_a_valid_filed_disposition_line():
-    d = t.parse_disposition_line(json.dumps({"id": "S3", "outcome": "filed", "ticket": 900}))
+    d = t.parse_disposition_line(
+        json.dumps({"id": "S3", "outcome": "filed", "ticket": 900})
+    )
     assert d == t.Disposition(id="S3", outcome="filed", detail="900")
 
 
 def test_parses_a_valid_handed_back_disposition_line():
-    d = t.parse_disposition_line(json.dumps({"id": "S4", "outcome": "handed-back", "command": "gh issue create ..."}))
-    assert d == t.Disposition(id="S4", outcome="handed-back", detail="gh issue create ...")
+    d = t.parse_disposition_line(
+        json.dumps(
+            {"id": "S4", "outcome": "handed-back", "command": "gh issue create ..."}
+        )
+    )
+    assert d == t.Disposition(
+        id="S4", outcome="handed-back", detail="gh issue create ..."
+    )
 
 
 def test_every_line_of_the_shared_sidecar_fixture_parses():
@@ -253,51 +317,97 @@ def test_every_line_of_the_shared_sidecar_fixture_parses():
     fixture = SHARED_SIDECAR_FIXTURE
     lines = [ln for ln in fixture.read_text().splitlines() if ln.strip()]
     parsed = [t.parse_disposition_line(ln) for ln in lines]
-    assert None not in parsed, [ln for ln, d in zip(lines, parsed) if d is None]
+    assert None not in parsed, [
+        ln for ln, d in zip(lines, parsed, strict=True) if d is None
+    ]
     assert {d.outcome for d in parsed} == {"fixed", "disputed", "moved"}
 
 
 def test_parses_a_moved_disposition_line_and_refuses_one_with_no_ticket_number():
     # `moved` names the open ticket the finding was added to, an int like
     # `filed`'s.
-    d = t.parse_disposition_line(json.dumps({"id": "C1", "outcome": "moved", "ticket": 1234}))
+    d = t.parse_disposition_line(
+        json.dumps({"id": "C1", "outcome": "moved", "ticket": 1234})
+    )
     assert d == t.Disposition(id="C1", outcome="moved", detail="1234")
     for bad in ("1234", None, [1]):
-        assert t.parse_disposition_line(json.dumps({"id": "C1", "outcome": "moved", "ticket": bad})) is None
+        assert (
+            t.parse_disposition_line(
+                json.dumps({"id": "C1", "outcome": "moved", "ticket": bad})
+            )
+            is None
+        )
 
 
 def test_parses_a_valid_leftover_disposition_line():
-    d = t.parse_disposition_line(json.dumps({
-        "id": "S3", "outcome": "leftover", "file": "a.py", "title": "x",
-        "severity": "judgement", "text": "rename it",
-    }))
+    d = t.parse_disposition_line(
+        json.dumps(
+            {
+                "id": "S3",
+                "outcome": "leftover",
+                "file": "a.py",
+                "title": "x",
+                "severity": "judgement",
+                "text": "rename it",
+            }
+        )
+    )
     assert d == t.Disposition(id="S3", outcome="leftover", detail="rename it")
 
 
 def test_disposition_line_rejects_a_leftover_without_text():
-    bad = json.dumps({"id": "S3", "outcome": "leftover", "file": "a.py", "title": "x", "severity": "hard"})
+    bad = json.dumps(
+        {
+            "id": "S3",
+            "outcome": "leftover",
+            "file": "a.py",
+            "title": "x",
+            "severity": "hard",
+        }
+    )
     assert t.parse_disposition_line(bad) is None
 
 
 def test_disposition_line_rejects_a_leftover_missing_file_title_or_severity():
-    full = {"id": "S3", "outcome": "leftover", "file": "a.py", "title": "x",
-            "severity": "hard", "text": "rename it"}
+    full = {
+        "id": "S3",
+        "outcome": "leftover",
+        "file": "a.py",
+        "title": "x",
+        "severity": "hard",
+        "text": "rename it",
+    }
     for key in ("file", "title", "severity"):
         bad = {k: v for k, v in full.items() if k != key}
         assert t.parse_disposition_line(json.dumps(bad)) is None, key
         for wrong in ("", 7, None):
-            assert t.parse_disposition_line(json.dumps({**full, key: wrong})) is None, (key, wrong)
+            assert t.parse_disposition_line(json.dumps({**full, key: wrong})) is None, (
+                key,
+                wrong,
+            )
 
 
 def test_tally_sidecars_counts_the_shared_fixture_with_no_undisposed(tmp_path):
     fixture = SHARED_SIDECAR_FIXTURE
-    ids = [json.loads(ln)["id"] for ln in fixture.read_text().splitlines() if ln.strip()]
+    ids = [
+        json.loads(ln)["id"] for ln in fixture.read_text().splitlines() if ln.strip()
+    ]
     root = tmp_path
     (root / "skills").mkdir()
-    (root / "skills" / "findings-standards-855.jsonl").write_text("\n".join(
-        json.dumps({"id": i, "axis": "standards", "severity": "hard", "file": "a.py", "title": "x"})
-        for i in ids
-    ))
+    (root / "skills" / "findings-standards-855.jsonl").write_text(
+        "\n".join(
+            json.dumps(
+                {
+                    "id": i,
+                    "axis": "standards",
+                    "severity": "hard",
+                    "file": "a.py",
+                    "title": "x",
+                }
+            )
+            for i in ids
+        )
+    )
     (root / "skills" / "dispositions-855.jsonl").write_text(fixture.read_text())
     row = t.tally_sidecars(root)["skills/standards"]
     assert row["undisposed"] == 0 and row["moved"] == 1 and row["raised"] == len(ids)
@@ -318,7 +428,6 @@ def test_disposition_line_rejects_a_number_command():
     assert t.parse_disposition_line(bad) is None
 
 
-
 def test_disposition_line_rejects_a_string_ticket():
     # implement/SKILL.md writes `"ticket": <n>` unquoted; a quoted ticket
     # number is not the shape the producer writes, so it's rejected rather
@@ -334,7 +443,15 @@ def test_tally_sidecars_rejects_a_malformed_handed_back_command_as_undisposed(tm
     root = tmp_path
     (root / "skills").mkdir()
     (root / "skills" / "findings-standards-1.jsonl").write_text(
-        json.dumps({"id": "S1", "axis": "standards", "severity": "hard", "file": "a.py", "title": "x"})
+        json.dumps(
+            {
+                "id": "S1",
+                "axis": "standards",
+                "severity": "hard",
+                "file": "a.py",
+                "title": "x",
+            }
+        )
     )
     (root / "skills" / "dispositions-1.jsonl").write_text(
         json.dumps({"id": "S1", "outcome": "handed-back", "command": []})
@@ -372,19 +489,57 @@ def test_find_sidecar_files_finds_both_kinds_and_skips_scratch(tmp_path):
 def test_tally_sidecars_rolls_findings_and_dispositions_into_a_table(tmp_path):
     root = tmp_path
     (root / "skills").mkdir()
-    (root / "skills" / "findings-standards-855.jsonl").write_text("\n".join([
-        json.dumps({"id": "S1", "axis": "standards", "severity": "hard", "file": "a.py", "title": "x"}),
-        json.dumps({"id": "S2", "axis": "standards", "severity": "judgement", "file": "b.py", "title": "y"}),
-        json.dumps({"id": "S3", "axis": "standards", "severity": "judgement", "file": "c.py", "title": "z"}),
-    ]))
-    (root / "skills" / "dispositions-855.jsonl").write_text("\n".join([
-        json.dumps({"id": "S1", "outcome": "fixed", "sha": "abc123"}),
-        json.dumps({"id": "S2", "outcome": "disputed", "reason": "no"}),
-    ]))
+    (root / "skills" / "findings-standards-855.jsonl").write_text(
+        "\n".join(
+            [
+                json.dumps(
+                    {
+                        "id": "S1",
+                        "axis": "standards",
+                        "severity": "hard",
+                        "file": "a.py",
+                        "title": "x",
+                    }
+                ),
+                json.dumps(
+                    {
+                        "id": "S2",
+                        "axis": "standards",
+                        "severity": "judgement",
+                        "file": "b.py",
+                        "title": "y",
+                    }
+                ),
+                json.dumps(
+                    {
+                        "id": "S3",
+                        "axis": "standards",
+                        "severity": "judgement",
+                        "file": "c.py",
+                        "title": "z",
+                    }
+                ),
+            ]
+        )
+    )
+    (root / "skills" / "dispositions-855.jsonl").write_text(
+        "\n".join(
+            [
+                json.dumps({"id": "S1", "outcome": "fixed", "sha": "abc123"}),
+                json.dumps({"id": "S2", "outcome": "disputed", "reason": "no"}),
+            ]
+        )
+    )
     table = t.tally_sidecars(root)
     assert table["skills/standards"] == {
-        "raised": 3, "fixed": 1, "disputed": 1, "moved": 0, "filed": 0, "undisposed": 1,
-        "handed-back": 0, "leftover": 0,
+        "raised": 3,
+        "fixed": 1,
+        "disputed": 1,
+        "moved": 0,
+        "filed": 0,
+        "undisposed": 1,
+        "handed-back": 0,
+        "leftover": 0,
     }
 
 
@@ -394,15 +549,31 @@ def test_tally_sidecars_rolls_a_handed_back_disposition_into_the_table(tmp_path)
     root = tmp_path
     (root / "skills").mkdir()
     (root / "skills" / "findings-standards-855.jsonl").write_text(
-        json.dumps({"id": "S1", "axis": "standards", "severity": "hard", "file": "a.py", "title": "x"})
+        json.dumps(
+            {
+                "id": "S1",
+                "axis": "standards",
+                "severity": "hard",
+                "file": "a.py",
+                "title": "x",
+            }
+        )
     )
     (root / "skills" / "dispositions-855.jsonl").write_text(
-        json.dumps({"id": "S1", "outcome": "handed-back", "command": "gh issue create ..."})
+        json.dumps(
+            {"id": "S1", "outcome": "handed-back", "command": "gh issue create ..."}
+        )
     )
     table = t.tally_sidecars(root)
     assert table["skills/standards"] == {
-        "raised": 1, "fixed": 0, "disputed": 0, "moved": 0, "filed": 0, "undisposed": 0,
-        "handed-back": 1, "leftover": 0,
+        "raised": 1,
+        "fixed": 0,
+        "disputed": 0,
+        "moved": 0,
+        "filed": 0,
+        "undisposed": 0,
+        "handed-back": 1,
+        "leftover": 0,
     }
 
 
@@ -414,7 +585,15 @@ def test_tally_sidecars_keys_a_disposition_to_its_own_repo_and_issue(tmp_path):
     (root / "skills").mkdir()
     (root / "other").mkdir()
     (root / "skills" / "findings-standards-1.jsonl").write_text(
-        json.dumps({"id": "S1", "axis": "standards", "severity": "hard", "file": "a.py", "title": "x"})
+        json.dumps(
+            {
+                "id": "S1",
+                "axis": "standards",
+                "severity": "hard",
+                "file": "a.py",
+                "title": "x",
+            }
+        )
     )
     (root / "other" / "dispositions-1.jsonl").write_text(
         json.dumps({"id": "S1", "outcome": "fixed", "sha": "abc"})
@@ -434,11 +613,31 @@ def test_tally_sidecars_survives_one_malformed_line_in_a_real_file(tmp_path):
     # through the line-parser functions.
     root = tmp_path
     (root / "skills").mkdir()
-    (root / "skills" / "findings-standards-1.jsonl").write_text("\n".join([
-        json.dumps({"id": "S1", "axis": "standards", "severity": "hard", "file": "a.py", "title": "x"}),
-        "{not valid json, a truncated write",
-        json.dumps({"id": "S2", "axis": "standards", "severity": "judgement", "file": "b.py", "title": "y"}),
-    ]))
+    (root / "skills" / "findings-standards-1.jsonl").write_text(
+        "\n".join(
+            [
+                json.dumps(
+                    {
+                        "id": "S1",
+                        "axis": "standards",
+                        "severity": "hard",
+                        "file": "a.py",
+                        "title": "x",
+                    }
+                ),
+                "{not valid json, a truncated write",
+                json.dumps(
+                    {
+                        "id": "S2",
+                        "axis": "standards",
+                        "severity": "judgement",
+                        "file": "b.py",
+                        "title": "y",
+                    }
+                ),
+            ]
+        )
+    )
     table = t.tally_sidecars(root)
     assert table["skills/standards"]["raised"] == 2
 
@@ -449,9 +648,19 @@ def test_tally_sidecars_skips_one_undecodable_file_without_losing_the_rest(tmp_p
     # file, not the entire tally and every other repo/axis's numbers.
     root = tmp_path
     (root / "skills").mkdir()
-    (root / "skills" / "findings-standards-1.jsonl").write_bytes(b"\xff\xfe" + b"garbage")
+    (root / "skills" / "findings-standards-1.jsonl").write_bytes(
+        b"\xff\xfe" + b"garbage"
+    )
     (root / "skills" / "findings-correctness-2.jsonl").write_text(
-        json.dumps({"id": "C1", "axis": "correctness", "severity": "hard", "file": "a.py", "title": "x"})
+        json.dumps(
+            {
+                "id": "C1",
+                "axis": "correctness",
+                "severity": "hard",
+                "file": "a.py",
+                "title": "x",
+            }
+        )
     )
     table = t.tally_sidecars(root)
     assert table["skills/correctness"]["raised"] == 1
@@ -464,10 +673,30 @@ def test_tally_sidecars_raises_on_a_duplicate_finding_id_in_one_file(tmp_path):
     # signal that anything was lost.
     root = tmp_path
     (root / "skills").mkdir()
-    (root / "skills" / "findings-standards-1.jsonl").write_text("\n".join([
-        json.dumps({"id": "S1", "axis": "standards", "severity": "hard", "file": "a.py", "title": "x"}),
-        json.dumps({"id": "S1", "axis": "standards", "severity": "judgement", "file": "b.py", "title": "y"}),
-    ]))
+    (root / "skills" / "findings-standards-1.jsonl").write_text(
+        "\n".join(
+            [
+                json.dumps(
+                    {
+                        "id": "S1",
+                        "axis": "standards",
+                        "severity": "hard",
+                        "file": "a.py",
+                        "title": "x",
+                    }
+                ),
+                json.dumps(
+                    {
+                        "id": "S1",
+                        "axis": "standards",
+                        "severity": "judgement",
+                        "file": "b.py",
+                        "title": "y",
+                    }
+                ),
+            ]
+        )
+    )
     with pytest.raises(ValueError) as e:
         t.tally_sidecars(root)
     assert "S1" in str(e.value)
@@ -481,10 +710,26 @@ def test_tally_sidecars_raises_on_a_duplicate_id_across_the_repo_alias_fold(tmp_
     (root / "skills").mkdir()
     (root / "agent-skills").mkdir()
     (root / "skills" / "findings-standards-1.jsonl").write_text(
-        json.dumps({"id": "S1", "axis": "standards", "severity": "hard", "file": "a.py", "title": "x"})
+        json.dumps(
+            {
+                "id": "S1",
+                "axis": "standards",
+                "severity": "hard",
+                "file": "a.py",
+                "title": "x",
+            }
+        )
     )
     (root / "agent-skills" / "findings-standards-1.jsonl").write_text(
-        json.dumps({"id": "S1", "axis": "standards", "severity": "hard", "file": "a.py", "title": "x"})
+        json.dumps(
+            {
+                "id": "S1",
+                "axis": "standards",
+                "severity": "hard",
+                "file": "a.py",
+                "title": "x",
+            }
+        )
     )
     with pytest.raises(ValueError) as e:
         t.tally_sidecars(root)
@@ -499,7 +744,15 @@ def test_tally_sidecars_uses_the_filename_axis_over_a_mismatched_line_axis(tmp_p
     root = tmp_path
     (root / "skills").mkdir()
     (root / "skills" / "findings-standards-1.jsonl").write_text(
-        json.dumps({"id": "S1", "axis": "spec", "severity": "hard", "file": "a.py", "title": "x"})
+        json.dumps(
+            {
+                "id": "S1",
+                "axis": "spec",
+                "severity": "hard",
+                "file": "a.py",
+                "title": "x",
+            }
+        )
     )
     table = t.tally_sidecars(root)
     assert table["skills/standards"]["raised"] == 1
@@ -513,7 +766,15 @@ def test_tally_sidecars_warns_on_an_orphan_disposition(tmp_path, capsys):
     root = tmp_path
     (root / "skills").mkdir()
     (root / "skills" / "findings-standards-1.jsonl").write_text(
-        json.dumps({"id": "S1", "axis": "standards", "severity": "hard", "file": "a.py", "title": "x"})
+        json.dumps(
+            {
+                "id": "S1",
+                "axis": "standards",
+                "severity": "hard",
+                "file": "a.py",
+                "title": "x",
+            }
+        )
     )
     (root / "skills" / "dispositions-1.jsonl").write_text(
         json.dumps({"id": "S9", "outcome": "fixed", "sha": "abc"})
@@ -524,15 +785,25 @@ def test_tally_sidecars_warns_on_an_orphan_disposition(tmp_path, capsys):
     assert "orphan" in err
 
 
-def test_tally_sidecars_does_not_warn_on_a_worker_written_sweep_leftover(tmp_path, capsys):
+def test_tally_sidecars_does_not_warn_on_a_worker_written_sweep_leftover(
+    tmp_path, capsys
+):
     # A sweep item's leftover line is keyed `<file> <id>` and no
     # reviewer raised it, so it is not an orphan.
     root = tmp_path
     (root / "skills").mkdir()
     (root / "skills" / "findings-standards-1.jsonl").write_text("")
     (root / "skills" / "dispositions-1.jsonl").write_text(
-        json.dumps({"id": "a/one.md P9", "outcome": "leftover", "file": "a/one.md",
-                    "title": "t", "severity": "hard", "text": "x"})
+        json.dumps(
+            {
+                "id": "a/one.md P9",
+                "outcome": "leftover",
+                "file": "a/one.md",
+                "title": "t",
+                "severity": "hard",
+                "text": "x",
+            }
+        )
     )
     t.tally_sidecars(root)
     err = capsys.readouterr().err
@@ -547,17 +818,39 @@ def test_tally_sidecars_counts_an_over_engineering_cut_as_a_standards_finding(tm
     root = tmp_path
     (root / "skills").mkdir()
     (root / "skills" / "findings-standards-1021.jsonl").write_text(
-        json.dumps({"id": "OE1", "axis": "standards", "severity": "judgement",
-                    "file": "a.py", "title": "yagni: one-caller layer"})
+        json.dumps(
+            {
+                "id": "OE1",
+                "axis": "standards",
+                "severity": "judgement",
+                "file": "a.py",
+                "title": "yagni: one-caller layer",
+            }
+        )
     )
     (root / "skills" / "dispositions-1021.jsonl").write_text(
-        json.dumps({"id": "OE1", "outcome": "leftover", "file": "a.py",
-                    "title": "yagni: one-caller layer", "severity": "judgement",
-                    "text": "inline it until a second caller exists"})
+        json.dumps(
+            {
+                "id": "OE1",
+                "outcome": "leftover",
+                "file": "a.py",
+                "title": "yagni: one-caller layer",
+                "severity": "judgement",
+                "text": "inline it until a second caller exists",
+            }
+        )
     )
     row = t.tally_sidecars(root)["skills/standards"]
-    assert row == {"raised": 1, "undisposed": 0, "fixed": 0, "disputed": 0,
-                   "moved": 0, "filed": 0, "handed-back": 0, "leftover": 1}
+    assert row == {
+        "raised": 1,
+        "undisposed": 0,
+        "fixed": 0,
+        "disputed": 0,
+        "moved": 0,
+        "filed": 0,
+        "handed-back": 0,
+        "leftover": 1,
+    }
 
 
 def test_tally_sidecars_counts_a_fixed_and_a_disputed_oe_id(tmp_path):
@@ -566,22 +859,60 @@ def test_tally_sidecars_counts_a_fixed_and_a_disputed_oe_id(tmp_path):
     # of outcome, but each is its own line here.
     root = tmp_path
     (root / "skills").mkdir()
-    (root / "skills" / "findings-standards-1021.jsonl").write_text("\n".join((
-        json.dumps({"id": "OE1", "axis": "standards", "severity": "judgement",
-                    "file": "a.py", "title": "yagni: one-caller layer"}),
-        json.dumps({"id": "OE2", "axis": "standards", "severity": "judgement",
-                    "file": "b.py", "title": "delete: dead branch"}),
-    )))
-    (root / "skills" / "dispositions-1021.jsonl").write_text("\n".join((
-        json.dumps({"id": "OE1", "outcome": "fixed", "sha": "abc1234"}),
-        json.dumps({"id": "OE2", "outcome": "disputed", "reason": "a documented standard endorses it"}),
-    )))
+    (root / "skills" / "findings-standards-1021.jsonl").write_text(
+        "\n".join(
+            (
+                json.dumps(
+                    {
+                        "id": "OE1",
+                        "axis": "standards",
+                        "severity": "judgement",
+                        "file": "a.py",
+                        "title": "yagni: one-caller layer",
+                    }
+                ),
+                json.dumps(
+                    {
+                        "id": "OE2",
+                        "axis": "standards",
+                        "severity": "judgement",
+                        "file": "b.py",
+                        "title": "delete: dead branch",
+                    }
+                ),
+            )
+        )
+    )
+    (root / "skills" / "dispositions-1021.jsonl").write_text(
+        "\n".join(
+            (
+                json.dumps({"id": "OE1", "outcome": "fixed", "sha": "abc1234"}),
+                json.dumps(
+                    {
+                        "id": "OE2",
+                        "outcome": "disputed",
+                        "reason": "a documented standard endorses it",
+                    }
+                ),
+            )
+        )
+    )
     row = t.tally_sidecars(root)["skills/standards"]
-    assert row == {"raised": 2, "undisposed": 0, "fixed": 1, "disputed": 1,
-                   "moved": 0, "filed": 0, "handed-back": 0, "leftover": 0}
+    assert row == {
+        "raised": 2,
+        "undisposed": 0,
+        "fixed": 1,
+        "disputed": 1,
+        "moved": 0,
+        "filed": 0,
+        "handed-back": 0,
+        "leftover": 0,
+    }
 
 
-def test_build_issue_to_pr_live_asks_gh_once_per_known_repo_and_skips_an_unmapped_one(monkeypatch):
+def test_build_issue_to_pr_live_asks_gh_once_per_known_repo_and_skips_an_unmapped_one(
+    monkeypatch,
+):
     asked = []
 
     def fake_fetch(gh_repo):
@@ -595,7 +926,9 @@ def test_build_issue_to_pr_live_asks_gh_once_per_known_repo_and_skips_an_unmappe
     assert asked == ["o/skills"]
 
 
-def test_main_sidecars_prints_the_table_and_a_missing_cache_exits_1(monkeypatch, capsys):
+def test_main_sidecars_prints_the_table_and_a_missing_cache_exits_1(
+    monkeypatch, capsys
+):
     monkeypatch.setattr(t.sys, "argv", ["tally", "--sidecars"])
 
     def missing():
@@ -606,18 +939,24 @@ def test_main_sidecars_prints_the_table_and_a_missing_cache_exits_1(monkeypatch,
         t.main()
     assert exc.value.code == 1
     assert "reviews cache not found: /x" in capsys.readouterr().err
-    monkeypatch.setattr(t, "tally_sidecars", lambda: {"skills/standards": {"raised": 1}})
+    monkeypatch.setattr(
+        t, "tally_sidecars", lambda: {"skills/standards": {"raised": 1}}
+    )
     t.main()
     assert json.loads(capsys.readouterr().out) == {"skills/standards": {"raised": 1}}
 
 
-def test_main_joins_reports_to_the_issue_to_pr_override_and_prints_the_index(tmp_path, monkeypatch, capsys):
+def test_main_joins_reports_to_the_issue_to_pr_override_and_prints_the_index(
+    tmp_path, monkeypatch, capsys
+):
     root = tmp_path / "cache"
     (root / "skills").mkdir(parents=True)
     (root / "skills" / "review-standards-42.md").write_text("x")
     override = tmp_path / "map.json"
     override.write_text(json.dumps({"skills": {"42": [99]}}))
-    monkeypatch.setattr(t, "find_report_files", lambda: t._walk_cache_layout(root, ("*.md",)))
+    monkeypatch.setattr(
+        t, "find_report_files", lambda: t._walk_cache_layout(root, ("*.md",))
+    )
     monkeypatch.setattr(t.sys, "argv", ["tally", "--issue-to-pr", str(override)])
     t.main()
     printed = json.loads(capsys.readouterr().out)

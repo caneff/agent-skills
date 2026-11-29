@@ -19,6 +19,7 @@ crash never leaves a stale one. A missing plugin entry or an unreadable body
 file exits 1, names which, and writes no record: nothing ran.
 `$CODEX_USAGE_GATE` names another usage-gate script, for tests.
 """
+
 import argparse
 import json
 import os
@@ -30,8 +31,8 @@ from pathlib import Path
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "multi-axis-code-review"))
 sys.path.insert(0, os.path.join(HERE, "..", "common"))
-import review_cache  # noqa: E402
-import shellcmd  # noqa: E402
+import review_cache
+import shellcmd
 
 
 def head():
@@ -40,7 +41,9 @@ def head():
 
 def usage(gate):
     """`<percent> <resetsAt>`, or `unknown` when the gate cannot read it."""
-    r = subprocess.run([sys.executable, gate, "--percent"], capture_output=True, text=True)
+    r = subprocess.run(
+        [sys.executable, gate, "--percent"], capture_output=True, text=True
+    )
     line = r.stdout.strip()
     return line if r.returncode == 0 and line else "unknown"
 
@@ -70,8 +73,9 @@ def main():
     ap.add_argument("--base", required=True)
     a = ap.parse_args()
 
-    started_with = start_error(os.path.expanduser("~/.claude/plugins/installed_plugins.json"),
-                               a.body_file)
+    started_with = start_error(
+        os.path.expanduser("~/.claude/plugins/installed_plugins.json"), a.body_file
+    )
     if isinstance(started_with, str):
         print(f"codex-gate-run: cannot start: {started_with}", file=sys.stderr)
         return 1
@@ -82,16 +86,28 @@ def main():
     out = d / f"codex-adversarial-{a.ticket}-gate.out"
     record = d / f"codex-adversarial-{a.ticket}-gate.json"
     record.unlink(missing_ok=True)
-    gate = os.environ.get("CODEX_USAGE_GATE") or os.path.join(HERE, "codex-usage-gate.py")
+    gate = os.environ.get("CODEX_USAGE_GATE") or os.path.join(
+        HERE, "codex-usage-gate.py"
+    )
 
     before = usage(gate)
     launch, started = head(), now()
     with open(out, "w") as o:
         try:
             status = subprocess.run(
-                ["node", os.path.join(root, "scripts", "codex-companion.mjs"),
-                 "adversarial-review", "--wait", "--base", a.base, "--", body],
-                stdout=o, stderr=subprocess.STDOUT).returncode
+                [
+                    "node",
+                    os.path.join(root, "scripts", "codex-companion.mjs"),
+                    "adversarial-review",
+                    "--wait",
+                    "--base",
+                    a.base,
+                    "--",
+                    body,
+                ],
+                stdout=o,
+                stderr=subprocess.STDOUT,
+            ).returncode
         except OSError as e:
             status = 127
             print(f"codex-gate-run: node did not start: {e!r}", file=o)
@@ -100,11 +116,22 @@ def main():
         completion = head()
     except shellcmd.CmdError:
         completion = "unknown"
-    record.write_text(json.dumps({
-        "ticket": a.ticket, "phase": "gate", "status": status,
-        "launch_sha": launch, "completion_sha": completion,
-        "started": started, "completed": now(),
-        "usage_before": before, "usage_after": after}) + "\n")
+    record.write_text(
+        json.dumps(
+            {
+                "ticket": a.ticket,
+                "phase": "gate",
+                "status": status,
+                "launch_sha": launch,
+                "completion_sha": completion,
+                "started": started,
+                "completed": now(),
+                "usage_before": before,
+                "usage_after": after,
+            }
+        )
+        + "\n"
+    )
     return 0
 
 

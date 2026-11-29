@@ -6,6 +6,7 @@ detached scratch worktree of a revision (`shellcmd.scratch_worktree`) with every
 `package-lock.json` installed before the command. Every failure raises `ScratchError`; callers wrap
 it in their own exception type at their edge. The directory belongs to no skill, so backstop uses
 this without importing drain (#1779)."""
+
 import contextlib
 import os
 import shlex
@@ -45,8 +46,16 @@ def run_group(cmd, cwd, timeout, out=None, preexec=None):
     scrubbed. With `out` (an open file) the output goes there and `output` is ''. Past `timeout`
     seconds the whole group is killed and `ScratchError` raised; a command that cannot start raises
     `OSError`."""
-    proc = subprocess.Popen(cmd, cwd=cwd, stdout=out or subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                            env=shellcmd.scrubbed_env(), start_new_session=True, preexec_fn=preexec)
+    proc = subprocess.Popen(
+        cmd,
+        cwd=cwd,
+        stdout=out or subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        env=shellcmd.scrubbed_env(),
+        start_new_session=True,
+        preexec_fn=preexec,
+    )
     try:
         text, _ = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -84,16 +93,32 @@ def run_in_scratch_tree(root, rev, cmd, log, timeout, head=None):
     try:
         with shellcmd.scratch_worktree(root, rev, scratch):
             if head:
-                merged = shellcmd.git(["merge", "--no-edit", head], cwd=scratch, ok=range(256))
+                merged = shellcmd.git(
+                    ["merge", "--no-edit", head], cwd=scratch, ok=range(256)
+                )
                 if merged.returncode:
-                    raise ScratchError(f"merging {head} into {rev} failed: "
-                                       + one_line(merged.stderr or merged.stdout, 200))
+                    raise ScratchError(
+                        f"merging {head} into {rev} failed: "
+                        + one_line(merged.stderr or merged.stdout, 200)
+                    )
             with open(log, "w") as out:
-                listed = shellcmd.git(["ls-files", "-z", "--", "package-lock.json", "*/package-lock.json"],
-                                      cwd=scratch).stdout
+                listed = shellcmd.git(
+                    [
+                        "ls-files",
+                        "-z",
+                        "--",
+                        "package-lock.json",
+                        "*/package-lock.json",
+                    ],
+                    cwd=scratch,
+                ).stdout
                 for lock in sorted(x for x in listed.split("\0") if x):
                     try:
-                        install_node_deps(os.path.join(scratch, os.path.dirname(lock)), timeout, out=out)
+                        install_node_deps(
+                            os.path.join(scratch, os.path.dirname(lock)),
+                            timeout,
+                            out=out,
+                        )
                     except ScratchError as exc:
                         raise ScratchError(f"{exc} (output in {log})") from None
                 code, _ = run_group(["sh", "-c", cmd], scratch, timeout, out=out)
@@ -113,7 +138,10 @@ def _install_cli(directory, timeout, tail=20):
     lines and the command to re-run when it did not, so a failed install is never read as a bare
     worktree. A directory that does not exist is a failure, never "no lockfile"."""
     if not os.path.isdir(directory):
-        print(f"cannot install Node dependencies: {directory!r} is not a directory", file=sys.stderr)
+        print(
+            f"cannot install Node dependencies: {directory!r} is not a directory",
+            file=sys.stderr,
+        )
         return 1
     with tempfile.TemporaryFile(mode="w+") as out:
         try:
@@ -121,7 +149,10 @@ def _install_cli(directory, timeout, tail=20):
         except ScratchError as exc:
             out.seek(0)
             last = "".join(out.readlines()[-tail:])
-            print(f"{exc} in {directory}\n{last}re-run: cd {shlex.quote(directory)} && npm ci", file=sys.stderr)
+            print(
+                f"{exc} in {directory}\n{last}re-run: cd {shlex.quote(directory)} && npm ci",
+                file=sys.stderr,
+            )
             return 1
     return 0
 

@@ -15,14 +15,27 @@ no sidecar, so the counts are read from the spec's one
 `dispositions-<n>.jsonl`, which `implement-spec/SKILL.md` keys on the spec
 number, and no per-slice sidecar is read or required.
 """
+
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "multi-axis-code-review"))
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
-import runfile  # noqa: E402
-from review_cache import CacheDirError, dispositions_path, repo_for_checkout, reviews_root  # noqa: E402
+sys.path.insert(
+    0,
+    os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "..", "multi-axis-code-review"
+    ),
+)
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
+)
+import runfile
+from review_cache import (
+    CacheDirError,
+    dispositions_path,
+    repo_for_checkout,
+    reviews_root,
+)
 
 
 def default_reviews_dir(checkout):
@@ -62,12 +75,17 @@ def counts(run, reviews_dir, spec=None):
     `dispositions-<spec>.jsonl`: slices have none, and a slice's sidecar is
     never read. The spec's own, missing, is refused the same way."""
     fixed = moved = carried = 0
-    missing, closed = [], []
-    for entry in run["clumps"]:
-        if entry.get("closed"):
-            closed.append((entry["tickets"][0], entry["closed"]))
-    sidecars = [spec] if spec is not None else [
-        entry["tickets"][0] for entry in run["clumps"] if entry["landed"]]
+    missing = []
+    closed = [
+        (entry["tickets"][0], entry["closed"])
+        for entry in run["clumps"]
+        if entry.get("closed")
+    ]
+    sidecars = (
+        [spec]
+        if spec is not None
+        else [entry["tickets"][0] for entry in run["clumps"] if entry["landed"]]
+    )
     for lowest in sidecars:
         path = dispositions_path(reviews_dir, lowest)
         if not os.path.exists(path):
@@ -84,21 +102,25 @@ def counts(run, reviews_dir, spec=None):
     if missing:
         who = ", ".join(f"#{n}" for n in missing)
         raise runfile.RunFileError(
-            (f"spec #{spec} has" if spec is not None
-             else f"landed clump(s) {who} have") +
-            " no dispositions sidecar under " + reviews_dir +
-            " — counts refused rather than read as zero")
+            (f"spec #{spec} has" if spec is not None else f"landed clump(s) {who} have")
+            + " no dispositions sidecar under "
+            + reviews_dir
+            + " — counts refused rather than read as zero"
+        )
     return {"fixed": fixed, "moved": moved, "carried": carried, "closed": closed}
 
 
 def render_counts(c):
     line = f"fixed: {c['fixed']}  moved: {c['moved']}"
     if c["carried"]:
-        line += (f"\npre-#1401 leftover or handed-back, swept by nothing: {c['carried']} "
-                 "(the run file's leftovers list still holds the leftover ones)")
+        line += (
+            f"\npre-#1401 leftover or handed-back, swept by nothing: {c['carried']} "
+            "(the run file's leftovers list still holds the leftover ones)"
+        )
     if c["closed"]:
         line += "\nskipped, closed without a landing: " + ", ".join(
-            f"#{n} ({reason})" for n, reason in c["closed"])
+            f"#{n} ({reason})" for n, reason in c["closed"]
+        )
     return line
 
 
@@ -106,17 +128,24 @@ def main(argv):
     import argparse
 
     parser = argparse.ArgumentParser(
-        prog="counts.py", description="A run's closing-report counts")
+        prog="counts.py", description="A run's closing-report counts"
+    )
     parser.add_argument("run_id")
-    parser.add_argument("--spec", type=int,
-                        help="a spec run: read the spec's one sidecar, "
-                             "dispositions-<spec>.jsonl, and none per slice")
+    parser.add_argument(
+        "--spec",
+        type=int,
+        help="a spec run: read the spec's one sidecar, "
+        "dispositions-<spec>.jsonl, and none per slice",
+    )
     where = parser.add_mutually_exclusive_group()
-    where.add_argument("--repo",
-                       help="the target repo's primary checkout; its name keys "
-                            "~/.cache/agent-reviews/<repo>")
-    where.add_argument("--reviews-dir",
-                       help="the sidecar directory itself, instead of --repo")
+    where.add_argument(
+        "--repo",
+        help="the target repo's primary checkout; its name keys "
+        "~/.cache/agent-reviews/<repo>",
+    )
+    where.add_argument(
+        "--reviews-dir", help="the sidecar directory itself, instead of --repo"
+    )
 
     args = parser.parse_args(argv[1:])
 
@@ -143,19 +172,26 @@ def main(argv):
             print(f"counts.py: --repo {args.repo}: {exc}", file=sys.stderr)
             return 1
         if top != recorded:
-            print(f"counts.py: --repo {args.repo} is {top}, but run "
-                  f"{args.run_id} targets {recorded}", file=sys.stderr)
+            print(
+                f"counts.py: --repo {args.repo} is {top}, but run "
+                f"{args.run_id} targets {recorded}",
+                file=sys.stderr,
+            )
             return 1
         try:
             reviews_dir = default_reviews_dir(top)
         except (CacheDirError, OSError) as exc:
-            print(f"counts.py: --repo {args.repo} is not a git checkout: {exc}",
-                  file=sys.stderr)
+            print(
+                f"counts.py: --repo {args.repo} is not a git checkout: {exc}",
+                file=sys.stderr,
+            )
             return 1
     else:
-        print("counts.py: needs --repo <primary checkout> (or "
-              "--reviews-dir): the cwd's repo is not the run's target",
-              file=sys.stderr)
+        print(
+            "counts.py: needs --repo <primary checkout> (or "
+            "--reviews-dir): the cwd's repo is not the run's target",
+            file=sys.stderr,
+        )
         return 1
     try:
         c = counts(run, reviews_dir, args.spec)

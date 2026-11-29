@@ -3,7 +3,10 @@
 # files, no per-file special cases: `*.test.sh` runs under bash, `*_test.py`
 # runs as `uv run --locked pytest <file>` (the tools pinned by pyproject.toml
 # and uv.lock), each `Cargo.toml` runs `cargo test`, and each mod folder under
-# `flow/mods/` runs `claude plugin test <folder>`. One
+# `flow/mods/` runs `claude plugin test <folder>`. The lint gate is one such
+# suite, `tests/ruff.test.sh` (#2067), and the shell gate is another,
+# `tests/shellcheck.test.sh` (#2068); a narrowed run hands each its base as
+# `TESTS_CHANGED_BASE`. One
 # line per suite. A bare run (the full seam) exits non-zero on the first
 # failure and prints that suite's output; a narrowed run (`--changed`) starts
 # every selected suite, prints the output of each one that fails, closes with
@@ -44,7 +47,11 @@
 # seconds, slowest first, and a total, and appends one record per run to
 # `$TESTS_RUN_DIR/runs.jsonl` (default `~/.cache/test-runs`, `off` disables;
 # fields, the reader and the retention: `tests/run_summary.py`). A run killed
-# part-way leaves its record `incomplete`. Report-only: no wall time fails a run.
+# part-way leaves its record `incomplete`. One wall time can fail a run: a bare
+# full run's total, judged against `tests/time-budget.json` (#2071), and only
+# when the box's 1-minute load is under that file's threshold at the run's
+# start and end. The load is read from `/proc/loadavg`, or from the file
+# `TESTS_LOADAVG` names (a test pins a quiet or a loaded box with it).
 # This is the merge gate (the command AGENTS.md's `## End-to-end seam` names),
 # not a push hook — see #633.
 # -f: suite commands are word-split out of the tab-separated list, so keep
@@ -200,7 +207,11 @@ fi
 run_keep=${TESTS_RUN_KEEP:-50}
 case $run_keep in ''|*[!0-9]*|0) echo "tests/all.sh: TESTS_RUN_KEEP must be a positive integer, got '$run_keep'" >&2; exit 2 ;; esac
 run_id="$$-$(date +%s)"
+# The box's 1-minute load, `-` when it cannot be read; the time budget treats
+# `-` as unreadable, never as a quiet box.
+load1() { local l; l=$(cut -d' ' -f1 "${TESTS_LOADAVG:-/proc/loadavg}" 2>/dev/null); echo "${l:--}"; }
 run_start=$EPOCHREALTIME
+load_start=$(load1)
 outcome=fail   # until the run reaches its dispatch; every gate exit before that is a failure
 record_started=0 selected_count=0
 export TESTS_RUN_DIR="$tmp/nested-runs"  # suites this run starts never write to the real cache
@@ -251,7 +262,7 @@ PY
 write_record() { # <status>
   [ "$run_dir" = off ] && return 0
   python3 -c "$run_writer" x "$run_dir" "$run_keep" "$run_id" "$1" "$tmp/results.tsv" "$selected_count" \
-    "$([ -n "$changed_base" ] && echo 1 || echo 0)" "$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo -)" "$(elapsed "$run_start")" \
+    "$([ -n "$changed_base" ] && echo 1 || echo 0)" "$(load1)" "$(elapsed "$run_start")" \
     || echo "tests/all.sh: could not write the run record under $run_dir" >&2
 }
 begin_record() { record_started=1; write_record incomplete; }
@@ -585,6 +596,11 @@ dispatch() {
 
 stop_and_wait() { touch "$tmp/stop"; wait "${dispatcher:-}" 2>/dev/null; }
 
+# A suite that narrows itself reads the run's base here (#2067: the lint gate,
+# tests/ruff.test.sh, lints only the changed files). A full run unsets it, so a
+# value inherited from an outer narrowed run never narrows a full one.
+if [ -n "$changed_base" ]; then export TESTS_CHANGED_BASE=$changed_base; else unset TESTS_CHANGED_BASE; fi
+
 trap 'stop_and_wait; finish_run; rm -rf "$tmp"' EXIT
 trap 'outcome=incomplete; exit 130' INT TERM
 outcome=incomplete
@@ -652,8 +668,31 @@ if [ -n "$failed_labels" ]; then
   echo "failed suites: $failed_labels"
   exit 1
 fi
+# The time budget (#2071): a bare full run is judged against
+# tests/time-budget.json at the run's own job count, measured wall time and the
+# box's load at its start and end. A narrowed run is never judged. A run at
+# another job count, or on a box loaded at or over the file's threshold,
+# prints the check's NOT JUDGED line and keeps its verdict; an over-budget run,
+# or a check that could not read its inputs (the load included), fails the run. A checkout without the checker (a
+# fixture repo copying this script alone) is not judged, and its line says so:
+# a silent skip would read as a judged green (defect class 1).
+budget_line=""
+if [ -n "$changed_base" ]; then
+  :
+elif [ ! -f "$root/tests/check-time-budget.py" ]; then
+  budget_line="NOT JUDGED: this checkout has no tests/check-time-budget.py"
+else
+  budget_line=$(python3 "$root/tests/check-time-budget.py" --jobs "$jobs" --wall "$(elapsed "$run_start")" \
+    --load-start "$load_start" --load-end "$(load1)" 2>&1) || {
+    outcome=fail
+    print_wall
+    echo "tests/all.sh: time budget: $budget_line"
+    exit 1
+  }
+fi
 outcome=pass
 print_wall
+[ -n "$budget_line" ] && echo "time budget: $budget_line"
 
 # A narrowed run says so (defect class 1): `N suites passed` alone reads the
 # same as a full green.

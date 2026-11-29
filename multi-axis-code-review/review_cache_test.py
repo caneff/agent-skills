@@ -1,11 +1,12 @@
 """Tests for review_cache.py (#1774): the one rule for where a repo's review files live."""
+
 import os
 import sys
 
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import review_cache as rc  # noqa: E402
+import review_cache as rc
 
 
 def test_a_directory_that_is_no_repo_raises_cache_dir_error(tmp_path):
@@ -29,10 +30,14 @@ def test_reviews_root_reads_home_at_call_time(tmp_path, monkeypatch):
 
 
 def test_dispositions_path_is_keyed_on_the_lowest_ticket():
-    assert rc.dispositions_path("/r/skills", 1774) == "/r/skills/dispositions-1774.jsonl"
+    assert (
+        rc.dispositions_path("/r/skills", 1774) == "/r/skills/dispositions-1774.jsonl"
+    )
 
 
-def test_write_cache_file_never_overwrites_and_sanitises_the_stem(tmp_path, monkeypatch):
+def test_write_cache_file_never_overwrites_and_sanitises_the_stem(
+    tmp_path, monkeypatch
+):
     monkeypatch.setattr(rc, "REVIEWS_ROOT", tmp_path)
     first = rc.write_cache_file("skills", "brief-a/b", "one")
     second = rc.write_cache_file("skills", "brief-a/b", "two")

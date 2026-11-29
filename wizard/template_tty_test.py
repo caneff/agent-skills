@@ -5,6 +5,7 @@ what is typed, a plain prompt echoes it (#1731, C7).
 types into a pty after the prompt is up, so the terminal's own echo is what
 the assertions read. It still cannot see a human's terminal emulator.
 """
+
 import os
 import pty
 import select
@@ -46,10 +47,19 @@ def type_answer(tmp_path, *ask_args, wait_for_echo_off):
     script = 'source ./lib.sh; ask "$@"; printf "%s" "$KEY_VAL" >out'
     master, slave = pty.openpty()
     proc = subprocess.Popen(
-        ["bash", "-c", script, "_", *ask_args], cwd=tmp_path,
-        stdin=slave, stdout=slave, stderr=slave, close_fds=True,
-        env={"PATH": os.environ["PATH"], "HOME": str(tmp_path),
-             "ENV_FILE": str(tmp_path / ".env"), "TERM": "dumb"})
+        ["bash", "-c", script, "_", *ask_args],
+        cwd=tmp_path,
+        stdin=slave,
+        stdout=slave,
+        stderr=slave,
+        close_fds=True,
+        env={
+            "PATH": os.environ["PATH"],
+            "HOME": str(tmp_path),
+            "ENV_FILE": str(tmp_path / ".env"),
+            "TERM": "dumb",
+        },
+    )
     os.close(slave)
     try:
         deadline = time.monotonic() + 5
@@ -66,14 +76,14 @@ def type_answer(tmp_path, *ask_args, wait_for_echo_off):
 
 
 def test_secret_ask_does_not_echo(tmp_path):
-    shown, stored = type_answer(tmp_path, "--secret", "KEY_VAL", "Prompt:",
-                                wait_for_echo_off=True)
+    shown, stored = type_answer(
+        tmp_path, "--secret", "KEY_VAL", "Prompt:", wait_for_echo_off=True
+    )
     assert stored == "hush"
     assert "hush" not in shown
 
 
 def test_plain_ask_echoes(tmp_path):
-    shown, stored = type_answer(tmp_path, "KEY_VAL", "Prompt:",
-                                wait_for_echo_off=False)
+    shown, stored = type_answer(tmp_path, "KEY_VAL", "Prompt:", wait_for_echo_off=False)
     assert stored == "hush"
     assert "hush" in shown

@@ -1,6 +1,7 @@
 """`review_ledger.py append --seconds` refuses a duration over one day (#2113), and every reader
 serves an already-written row over that bound as wall clock `unknown`, never summed. Seams: the
 command line over a throwaway ledger, then `report` and `read_ledger` over the same ledger."""
+
 import json
 import os
 import subprocess
@@ -9,21 +10,42 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "review_ledger.py")
 sys.path.insert(0, HERE)
-import review_ledger  # noqa: E402
+import review_ledger
 
 UNIX_TIME = 1791145213  # the value two real rows held: "now minus 0"
 
 
 def run(tmp_path, *args):
     env = dict(os.environ, HOME=str(tmp_path / "home"))
-    return subprocess.run([sys.executable, SCRIPT, *map(str, args)], capture_output=True, text=True, env=env)
+    return subprocess.run(
+        [sys.executable, SCRIPT, *map(str, args)],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
 
 
 def append(tmp_path, ledger, mutation_id, seconds):
     status = tmp_path / f"status-{mutation_id}"
     status.write_text("red\n")
-    return run(tmp_path, "append", "--repo", "skills", "--ticket", 1413, "--type", "worker-mutation",
-               "--mutation-id", mutation_id, "--status-file", status, "--seconds", seconds, "--ledger", ledger)
+    return run(
+        tmp_path,
+        "append",
+        "--repo",
+        "skills",
+        "--ticket",
+        1413,
+        "--type",
+        "worker-mutation",
+        "--mutation-id",
+        mutation_id,
+        "--status-file",
+        status,
+        "--seconds",
+        seconds,
+        "--ledger",
+        ledger,
+    )
 
 
 def ledger_with_timestamp_row(tmp_path):
@@ -53,14 +75,18 @@ def test_append_accepts_exactly_one_day(tmp_path):
 
 def test_read_ledger_serves_an_over_bound_row_as_unknown_with_the_reason(tmp_path):
     ledger = ledger_with_timestamp_row(tmp_path)
-    by_id = {r["row_id"].rsplit("/", 1)[1]: r for r in review_ledger.read_ledger(ledger)}
+    by_id = {
+        r["row_id"].rsplit("/", 1)[1]: r for r in review_ledger.read_ledger(ledger)
+    }
     assert by_id["ok"]["cost"]["wall_clock"] == {"status": "known", "seconds": 2}
     wall = by_id["bad"]["cost"]["wall_clock"]
     assert wall["status"] == "unknown"
     assert "86400" in wall["reason"] and str(UNIX_TIME) in wall["reason"]
 
 
-def test_report_excludes_the_over_bound_row_from_the_total_and_counts_it_unknown(tmp_path):
+def test_report_excludes_the_over_bound_row_from_the_total_and_counts_it_unknown(
+    tmp_path,
+):
     ledger = ledger_with_timestamp_row(tmp_path)
     r = run(tmp_path, "report", "--ledger", ledger, "--format", "json")
     assert r.returncode == 0, r.stderr

@@ -3,6 +3,7 @@
 `layout_hint` and `main` had no coverage; `main` runs here with the network and
 `lzstring` stubbed.
 """
+
 import json
 import os
 import sys
@@ -11,13 +12,16 @@ import types
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
-import extract_puzzle  # noqa: E402
+import extract_puzzle
 
 
-@pytest.mark.parametrize("blob,expected", [
-    ("t:'it\\'s here',x:'y'", "it's here"),  # escaped quote mid-value
-    ("t:'plain',x:'y'", "plain"),            # stops at the closing quote
-])
+@pytest.mark.parametrize(
+    "blob,expected",
+    [
+        ("t:'it\\'s here',x:'y'", "it's here"),  # escaped quote mid-value
+        ("t:'plain',x:'y'", "plain"),  # stops at the closing quote
+    ],
+)
 def test_field_reads_single_quoted_value(blob, expected):
     assert extract_puzzle.field(blob, "t") == expected
 
@@ -26,7 +30,9 @@ def test_field_missing_key_is_none():
     assert extract_puzzle.field("t:'x'", "author") is None
 
 
-SHORT = "Normal sudoku rules apply.\n\nHit Counts: short clue.\n\nHit Lines: short clue."
+SHORT = (
+    "Normal sudoku rules apply.\n\nHit Counts: short clue.\n\nHit Lines: short clue."
+)
 LONG = "\n\n".join(f"Rule {i}: " + "word " * 60 for i in range(5))
 
 
@@ -63,14 +69,27 @@ def _run_main(monkeypatch, capsys, decompressed, arg="https://sudokupad.app/abc"
 
 
 def test_main_prints_fields_and_layout(monkeypatch, capsys):
-    blob = json.dumps({"metadata": {"title": "T", "author": "A", "rules": SHORT, "solution": ""}})
+    blob = json.dumps(
+        {"metadata": {"title": "T", "author": "A", "rules": SHORT, "solution": ""}}
+    )
     out, seen = _run_main(monkeypatch, capsys, blob)
     assert seen["url"] == "https://sudokupad.app/api/puzzle/abc"
-    assert out == {"title": "T", "author": "A", "rules": SHORT, "solution": None, "layout": "two"}
+    assert out == {
+        "title": "T",
+        "author": "A",
+        "rules": SHORT,
+        "solution": None,
+        "layout": "two",
+    }
 
 
 def test_main_reads_a_legacy_blob(monkeypatch, capsys):
-    out, _ = _run_main(monkeypatch, capsys, "{t:'T',author:'A',rules:'Rule: x',solution:'123'}", arg="abc")
+    out, _ = _run_main(
+        monkeypatch,
+        capsys,
+        "{t:'T',author:'A',rules:'Rule: x',solution:'123'}",
+        arg="abc",
+    )
     assert (out["title"], out["solution"]) == ("T", "123")
 
 

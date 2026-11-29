@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared helpers for the two worker alert hooks: the `/implement`
 # brief-capture regex, the `~/.claude/sessions/*.json` registry loop with its
 # `/proc/<pid>/stat` field-22 liveness check, `logline()`'s format, and the

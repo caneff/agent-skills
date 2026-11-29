@@ -3,6 +3,7 @@
 The excluded-dirs drift check had never run before this file: `auditlib.py`
 carried no `audit.py` name, so `tests/all.sh` never found its `--selfcheck`.
 """
+
 import json
 import os
 import subprocess
@@ -11,7 +12,7 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
-import auditlib  # noqa: E402
+import auditlib
 
 
 def test_finding_failure_defaults_empty():
@@ -35,7 +36,8 @@ def test_excluded_dirs_json_mirror_is_not_stale():
     with open(mirror, encoding="utf-8") as f:
         assert set(json.load(f)) == auditlib.EXCLUDED_DIRS, (
             "excluded-dirs.json is stale: re-run "
-            "`python3 auditlib.py --write-json-mirror excluded-dirs.json`")
+            "`python3 auditlib.py --write-json-mirror excluded-dirs.json`"
+        )
 
 
 def test_run_cli_has_no_selfcheck_flag(tmp_path, capsys):
@@ -78,7 +80,9 @@ def test_not_applicable_ignores_vendored_python_and_unknown_languages(tmp_path):
     empty = tmp_path / "empty"
     empty.mkdir()
     _git_repo(empty, "notes.txt")
-    assert auditlib.not_applicable(str(empty)) is None, "no recognised language: nothing to call not applicable"
+    assert auditlib.not_applicable(str(empty)) is None, (
+        "no recognised language: nothing to call not applicable"
+    )
 
 
 def test_not_applicable_reads_tracked_files_only(tmp_path):
@@ -102,15 +106,25 @@ def test_not_applicable_walks_a_folder_outside_git(tmp_path):
 
 
 def _applicable_cli(path):
-    return subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "auditlib.py"), "--applicable", str(path)],
-                          capture_output=True, text=True)
+    return subprocess.run(
+        [
+            sys.executable,
+            os.path.join(os.path.dirname(__file__), "auditlib.py"),
+            "--applicable",
+            str(path),
+        ],
+        capture_output=True,
+        text=True,
+    )
 
 
 def test_applicable_cli_exits_3_naming_the_language(tmp_path):
     """The one step-0 command of the Python-only audits."""
     _git_repo(tmp_path, "index.js")
     r = _applicable_cli(tmp_path)
-    assert (r.returncode, r.stdout.strip()) == (3, "not applicable: JavaScript"), r.stdout + r.stderr
+    assert (r.returncode, r.stdout.strip()) == (3, "not applicable: JavaScript"), (
+        r.stdout + r.stderr
+    )
 
 
 def test_applicable_cli_exits_0_with_python_source(tmp_path):
@@ -123,4 +137,8 @@ def test_run_cli_takes_applicable_as_a_file_argument(tmp_path):
     """Only the Python-only audits answer "not applicable", through
     auditlib.py's own main; run_cli serves every parser, JS-capable ones too."""
     with pytest.raises(FileNotFoundError):
-        auditlib.run_cli(["audit.py", "--applicable", str(tmp_path / "nowhere")], lambda text: [], nargs=2)
+        auditlib.run_cli(
+            ["audit.py", "--applicable", str(tmp_path / "nowhere")],
+            lambda text: [],
+            nargs=2,
+        )

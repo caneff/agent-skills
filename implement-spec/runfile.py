@@ -26,6 +26,7 @@ Why one file per run, why `~/.cache`, why the herdr agent name and why each
 write replaces the file in one step: `references/run-file.md`, which is where
 those reasons live rather than being restated here.
 """
+
 import contextlib
 import fcntl
 import json
@@ -36,8 +37,10 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
-import shellcmd  # noqa: E402
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
+)
+import shellcmd
 
 CACHE_DIR = "~/.cache/spec-run"
 # How long a writer waits for the run file's lock before refusing, matching the
@@ -97,14 +100,18 @@ def checkout_top(where):
     if not isinstance(where, str) or not where.strip():
         raise RunFileError("no checkout named: the path is blank")
     try:
-        done = shellcmd.git(["-C", os.path.expanduser(where), "worktree", "list",
-                             "--porcelain"], timeout=30)
+        done = shellcmd.git(
+            ["-C", os.path.expanduser(where), "worktree", "list", "--porcelain"],
+            timeout=30,
+        )
     except shellcmd.CmdError as exc:
         raise RunFileError(f"{where} is not a git checkout: {exc}") from None
     first = done.stdout.split("\n", 1)[0]
     if not first.startswith("worktree "):
-        raise RunFileError(f"{where} is not a git checkout: git worktree list named no worktree")
-    return os.path.realpath(first[len("worktree "):])
+        raise RunFileError(
+            f"{where} is not a git checkout: git worktree list named no worktree"
+        )
+    return os.path.realpath(first[len("worktree ") :])
 
 
 def target_repo(run):
@@ -116,7 +123,8 @@ def target_repo(run):
     if run.get("repo") is None:
         raise RunFileError(
             f"run {run['run_id']} names no target repo — it was started "
-            "before `runfile.py start --repo`; start a new run")
+            "before `runfile.py start --repo`; start a new run"
+        )
     return run["repo"]
 
 
@@ -205,7 +213,8 @@ def locked(run_id, root=None):
                 if time.monotonic() >= deadline:
                     raise RunFileError(
                         f"timed out after {timeout:g}s waiting for the lock "
-                        f"{lock_path} — another writer is holding it") from None
+                        f"{lock_path} — another writer is holding it"
+                    ) from None
                 time.sleep(0.05)
         # Only ever set by a test, to hold this critical section open past
         # another writer's read: nothing else can witness the lock rather than
@@ -284,22 +293,22 @@ def load(run_id, root=None):
         raise RunFileError(f"{target} is missing {', '.join(missing)}")
     if not isinstance(run["clumps"], list):
         raise RunFileError(
-            f"{target} holds clumps as {type(run['clumps']).__name__}, "
-            "not a list")
+            f"{target} holds clumps as {type(run['clumps']).__name__}, not a list"
+        )
     # Every field, not just the keys: a resumed controller meeting a run file
     # the code no longer recognises needs a diagnostic, and a `slots` that is
     # a string reaches arithmetic in `reconcile` two calls later.
     try:
         if run["run_id"] != run_id:
             raise RunFileError(
-                f"{target} says it is run {run['run_id']!r}, not {run_id!r}")
+                f"{target} says it is run {run['run_id']!r}, not {run_id!r}"
+            )
         slot_budget(run["slots"])
         if run["controller"] is not None:
             named(run["controller"], "herdr agent name")
         for entry in run["clumps"]:
             if not isinstance(entry, dict):
-                raise RunFileError(
-                    f"holds a clump as {type(entry).__name__}")
+                raise RunFileError(f"holds a clump as {type(entry).__name__}")
             absent = [key for key in _CLUMP_KEYS if key not in entry]
             if absent:
                 raise RunFileError(f"has a clump missing {', '.join(absent)}")
@@ -322,13 +331,14 @@ def load(run_id, root=None):
             entry["closed"] = None if closed is None else close_reason(closed)
             if entry["landed"] is not None and closed is not None:
                 raise RunFileError(
-                    f"has clump #{entry['tickets'][0]} both landed and closed")
+                    f"has clump #{entry['tickets'][0]} both landed and closed"
+                )
         # Filled in with `None` the same way; `target_repo` refuses it.
         repo = run.get("repo")
-        if repo is not None and (not isinstance(repo, str)
-                                 or not os.path.isabs(repo)):
+        if repo is not None and (not isinstance(repo, str) or not os.path.isabs(repo)):
             raise RunFileError(
-                f"holds a target repo that is not an absolute path: {repo!r}")
+                f"holds a target repo that is not an absolute path: {repo!r}"
+            )
         run["repo"] = repo
     except RunFileError as exc:
         raise RunFileError(f"{target}: {exc}") from None
@@ -344,7 +354,8 @@ def start(run_id, slots=DEFAULT_SLOTS, controller=None, root=None, repo=None):
     if repo is None:
         raise RunFileError(
             "start needs --repo <checkout>: the run's target repo, which "
-            "dispatch and the closing counts are checked against")
+            "dispatch and the closing counts are checked against"
+        )
     repo = checkout_top(repo)
     if controller is not None:
         controller = named(controller, "herdr agent name")
@@ -353,9 +364,15 @@ def start(run_id, slots=DEFAULT_SLOTS, controller=None, root=None, repo=None):
         if os.path.exists(target):
             raise RunFileError(
                 f"run {run_id} already has a file at {target} — resume reads "
-                "it, and a second start would wipe it")
-        run = {"run_id": run_id, "slots": slots, "controller": controller,
-               "repo": repo, "clumps": []}
+                "it, and a second start would wipe it"
+            )
+        run = {
+            "run_id": run_id,
+            "slots": slots,
+            "controller": controller,
+            "repo": repo,
+            "clumps": [],
+        }
         save(run, root)
     return run
 
@@ -380,10 +397,7 @@ def ticket_numbers(tickets):
     lowest is the clump's key — the same one its branch is named for."""
     if not tickets:
         raise RunFileError("a clump names at least one ticket")
-    out = []
-    for ticket in tickets:
-        out.append(positive_int(ticket, "ticket number"))
-    return sorted(set(out))
+    return sorted({positive_int(ticket, "ticket number") for ticket in tickets})
 
 
 def job_record(value):
@@ -397,14 +411,16 @@ def job_record(value):
     state, cores = value.get("state"), value.get("cores", 0)
     if state not in _JOB_STATES:
         raise RunFileError(
-            f"not a job state: {state!r} — one of {', '.join(_JOB_STATES)}")
+            f"not a job state: {state!r} — one of {', '.join(_JOB_STATES)}"
+        )
     if isinstance(cores, bool) or not isinstance(cores, int) or cores < 0:
         raise RunFileError(f"not a core count: {cores!r}")
     if state == "running" and cores < 1:
         raise RunFileError("a running job names at least one core")
     if state != "running" and cores:
         raise RunFileError(
-            f"a {state} job holds no cores, so it names none, not {cores}")
+            f"a {state} job holds no cores, so it names none, not {cores}"
+        )
     return {"state": state, "cores": cores}
 
 
@@ -425,8 +441,7 @@ def read_dispositions(sidecar_path, legacy=False):
         with open(sidecar_path) as fh:
             raw_lines = fh.readlines()
     except OSError as exc:
-        raise RunFileError(
-            f"could not read {sidecar_path}: {exc.strerror}") from exc
+        raise RunFileError(f"could not read {sidecar_path}: {exc.strerror}") from exc
     out = []
     seen = {}
     for n, raw in enumerate(raw_lines, start=1):
@@ -437,23 +452,27 @@ def read_dispositions(sidecar_path, legacy=False):
             obj = json.loads(raw)
         except ValueError as exc:
             raise RunFileError(
-                f"{sidecar_path}:{n} is not readable JSON: {exc}") from exc
+                f"{sidecar_path}:{n} is not readable JSON: {exc}"
+            ) from exc
         outcome = obj.get("outcome") if isinstance(obj, dict) else None
         allowed = SIDECAR_OUTCOMES + (LEGACY_OUTCOMES if legacy else ())
         if outcome not in allowed:
             raise RunFileError(
                 f"{sidecar_path}:{n} is not a dispositions sidecar line — "
                 f"its outcome is {outcome!r}, not one of "
-                f"{', '.join(allowed)}")
+                f"{', '.join(allowed)}"
+            )
         fid = obj.get("id")
         if not isinstance(fid, str) or not fid.strip():
             raise RunFileError(
                 f"{sidecar_path}:{n} carries no finding id, or one that is "
-                f"not a string: {fid!r}")
+                f"not a string: {fid!r}"
+            )
         if fid in seen:
             raise RunFileError(
                 f"{sidecar_path}:{n} repeats finding id {fid!r} from "
-                f"line {seen[fid]} — one line per finding")
+                f"line {seen[fid]} — one line per finding"
+            )
         seen[fid] = n
         out.append((n, obj))
     return out
@@ -518,33 +537,38 @@ def clump(run_id, tickets, workspace, agent, root=None):
     agent = named(agent, "herdr agent name")
     with locked(run_id, root):
         run = load(run_id, root)
-        same = next(
-            (c for c in run["clumps"] if c["tickets"][0] == tickets[0]), None)
+        same = next((c for c in run["clumps"] if c["tickets"][0] == tickets[0]), None)
         for other in run["clumps"]:
             shared = sorted(set(other["tickets"]) & set(tickets))
             if other is not same and shared:
                 raise RunFileError(
                     f"ticket(s) {', '.join(f'#{n}' for n in shared)} are "
-                    f"already in clump #{other['tickets'][0]}")
+                    f"already in clump #{other['tickets'][0]}"
+                )
         if same:
             dropped = sorted(set(same["tickets"]) - set(tickets))
             if dropped:
                 raise RunFileError(
                     f"clump #{tickets[0]} already holds "
                     f"{', '.join(f'#{n}' for n in dropped)} — re-registering "
-                    "may grow a clump, never drop a ticket out of the run")
-        entry = {"tickets": tickets, "workspace": workspace, "agent": agent,
-                 "landed": same["landed"] if same else None,
-                 # A closed clump registered again is dispatched again.
-                 "closed": None,
-                 # A re-registration keeps a declared job.
-                 "job": same["job"] if same else NEW_CLUMP_JOB,
-                 # A new agent has sent no "PR up" of its own.
-                 "pr_up": same["pr_up"] if same and same["agent"] == agent
-                 else None}
+                    "may grow a clump, never drop a ticket out of the run"
+                )
+        entry = {
+            "tickets": tickets,
+            "workspace": workspace,
+            "agent": agent,
+            "landed": same["landed"] if same else None,
+            # A closed clump registered again is dispatched again.
+            "closed": None,
+            # A re-registration keeps a declared job.
+            "job": same["job"] if same else NEW_CLUMP_JOB,
+            # A new agent has sent no "PR up" of its own.
+            "pr_up": same["pr_up"] if same and same["agent"] == agent else None,
+        }
         run["clumps"] = sorted(
             [c for c in run["clumps"] if c is not same] + [entry],
-            key=lambda c: c["tickets"][0])
+            key=lambda c: c["tickets"][0],
+        )
         save(run, root)
     return run
 
@@ -561,14 +585,18 @@ def _require_commit(repo, sha):
     sha. A repo git cannot read is its own refusal, never "not a commit"."""
     try:
         shellcmd.git(["-C", repo, "rev-parse", "--git-dir"], timeout=30)
-        done = shellcmd.git(["-C", repo, "cat-file", "-e", f"{sha}^{{commit}}"],
-                            ok=(0, 1, 128), timeout=30)
+        done = shellcmd.git(
+            ["-C", repo, "cat-file", "-e", f"{sha}^{{commit}}"],
+            ok=(0, 1, 128),
+            timeout=30,
+        )
     except shellcmd.CmdError as exc:
         raise RunFileError(f"cannot check {sha} in {repo}: {exc}") from None
     if done.returncode != 0:
         raise RunFileError(
             f"{sha} is not a commit in {repo} (a real squash sha the "
-            "checkout has not fetched yet is also refused: fetch, then retry)")
+            "checkout has not fetched yet is also refused: fetch, then retry)"
+        )
 
 
 def land(run_id, lowest, sha, root=None):
@@ -582,12 +610,11 @@ def land(run_id, lowest, sha, root=None):
         if entry["landed"] != sha:
             _require_commit(target_repo(run), sha)
         if entry["landed"] not in (None, sha):
-            raise RunFileError(
-                f"clump #{lowest} already landed at {entry['landed']}")
+            raise RunFileError(f"clump #{lowest} already landed at {entry['landed']}")
         if entry["closed"] is not None:
             raise RunFileError(
-                f"clump #{lowest} is closed without a landing "
-                f"({entry['closed']})")
+                f"clump #{lowest} is closed without a landing ({entry['closed']})"
+            )
         entry["landed"] = sha
         save(run, root)
         return run
@@ -597,8 +624,12 @@ def close_reason(reason):
     """Why a clump closed with no landing: one non-blank line with no line
     break (a CommonMark line ends at LF or a lone CR), since `render_resume`
     prints it on one line."""
-    if (not isinstance(reason, str) or not reason.strip()
-            or "\n" in reason or "\r" in reason):
+    if (
+        not isinstance(reason, str)
+        or not reason.strip()
+        or "\n" in reason
+        or "\r" in reason
+    ):
         raise RunFileError(f"not a close reason: {reason!r}")
     return reason
 
@@ -614,11 +645,9 @@ def close(run_id, lowest, reason, root=None):
         run = load(run_id, root)
         entry = clump_entry(run, lowest)
         if entry["landed"] is not None:
-            raise RunFileError(
-                f"clump #{lowest} already landed at {entry['landed']}")
+            raise RunFileError(f"clump #{lowest} already landed at {entry['landed']}")
         if entry["closed"] not in (None, reason):
-            raise RunFileError(
-                f"clump #{lowest} is already closed: {entry['closed']}")
+            raise RunFileError(f"clump #{lowest} is already closed: {entry['closed']}")
         entry["closed"] = reason
         save(run, root)
         return run
@@ -653,11 +682,17 @@ def reconcile(run, live_agents):
     # anyone has reconciled it puts a second worker in the same files. Only a
     # landing or a close frees a slot for certain.
     held = len(announce) + len(vanished)
-    return {"run_id": run["run_id"], "slots": run["slots"],
-            "controller": run["controller"],
-            "free": max(0, run["slots"] - held), "held": held,
-            "announce": announce, "vanished": vanished, "landed": landed,
-            "closed": closed}
+    return {
+        "run_id": run["run_id"],
+        "slots": run["slots"],
+        "controller": run["controller"],
+        "free": max(0, run["slots"] - held),
+        "held": held,
+        "announce": announce,
+        "vanished": vanished,
+        "landed": landed,
+        "closed": closed,
+    }
 
 
 def resume(run_id, live_agents, controller=None, root=None):
@@ -677,17 +712,25 @@ def resume(run_id, live_agents, controller=None, root=None):
 def render(run):
     """The run as the controller reads it back: one header line, one line per
     clump, landings marked with their sha and closes with their reason."""
-    lines = [f"run {run['run_id']}  slots {run['slots']}  "
-             f"controller {run['controller'] or '-'}  "
-             f"repo {run.get('repo') or 'none recorded'}"]
+    lines = [
+        f"run {run['run_id']}  slots {run['slots']}  "
+        f"controller {run['controller'] or '-'}  "
+        f"repo {run.get('repo') or 'none recorded'}"
+    ]
     for entry in run["clumps"]:
-        state = (f"landed {entry['landed']}" if entry["landed"]
-                 else f"closed: {entry['closed']}" if entry["closed"]
-                 else "in flight")
-        lines.append(f"clump #{entry['tickets'][0]}  {tickets_of(entry)}  "
-                     f"{entry['agent']}  {entry['workspace']}  {state}  "
-                     f"{render_job(entry.get('job'))}  "
-                     f"{render_pr_up(entry.get('pr_up'))}")
+        state = (
+            f"landed {entry['landed']}"
+            if entry["landed"]
+            else f"closed: {entry['closed']}"
+            if entry["closed"]
+            else "in flight"
+        )
+        lines.append(
+            f"clump #{entry['tickets'][0]}  {tickets_of(entry)}  "
+            f"{entry['agent']}  {entry['workspace']}  {state}  "
+            f"{render_job(entry.get('job'))}  "
+            f"{render_pr_up(entry.get('pr_up'))}"
+        )
     return "\n".join(lines)
 
 
@@ -698,8 +741,7 @@ def render_job(record):
         return "job: not declared"
     if record["state"] == "running":
         return f"job: {record['cores']} cores"
-    return ("job: no parallel job" if record["state"] == "none"
-            else "job: done")
+    return "job: no parallel job" if record["state"] == "none" else "job: done"
 
 
 def render_pr_up(pr):
@@ -714,19 +756,27 @@ def render_resume(state):
     """What resume owes the controller: the slot budget it recovered, the live
     workers to re-announce itself to, the vanished ones to reconcile by hand,
     the landings already banked, and the clumps closed with no landing."""
-    lines = [f"run {state['run_id']}  slots {state['slots']}  "
-             f"held {state['held']}  free {state['free']}  "
-             f"controller {state['controller'] or '-'}"]
-    for entry in state["announce"]:
-        lines.append(f"re-announce  {entry['agent']}  {tickets_of(entry)}  "
-                     f"{entry['workspace']}")
-    for entry in state["vanished"]:
-        lines.append(f"vanished     {entry['agent']}  {tickets_of(entry)}  "
-                     f"{entry['workspace']}")
-    for entry in state["landed"]:
-        lines.append(f"landed       {entry['landed']}  {tickets_of(entry)}")
-    for entry in state["closed"]:
-        lines.append(f"closed       {tickets_of(entry)}  {entry['closed']}")
+    lines = [
+        f"run {state['run_id']}  slots {state['slots']}  "
+        f"held {state['held']}  free {state['free']}  "
+        f"controller {state['controller'] or '-'}"
+    ]
+    lines.extend(
+        f"re-announce  {entry['agent']}  {tickets_of(entry)}  {entry['workspace']}"
+        for entry in state["announce"]
+    )
+    lines.extend(
+        f"vanished     {entry['agent']}  {tickets_of(entry)}  {entry['workspace']}"
+        for entry in state["vanished"]
+    )
+    lines.extend(
+        f"landed       {entry['landed']}  {tickets_of(entry)}"
+        for entry in state["landed"]
+    )
+    lines.extend(
+        f"closed       {tickets_of(entry)}  {entry['closed']}"
+        for entry in state["closed"]
+    )
     return "\n".join(lines)
 
 
@@ -745,70 +795,93 @@ def main(argv):
 
     parser = argparse.ArgumentParser(
         prog="runfile.py",
-        description="One run's state at ~/.cache/spec-run/<run-id>.json")
+        description="One run's state at ~/.cache/spec-run/<run-id>.json",
+    )
     subs = parser.add_subparsers(dest="command", required=True)
 
     new = subs.add_parser("start", help="create the run file")
     new.add_argument("run_id")
-    new.add_argument("--slots", type=int, default=DEFAULT_SLOTS,
-                     help=f"slot budget, a positive integer (default {DEFAULT_SLOTS})")
+    new.add_argument(
+        "--slots",
+        type=int,
+        default=DEFAULT_SLOTS,
+        help=f"slot budget, a positive integer (default {DEFAULT_SLOTS})",
+    )
     new.add_argument("--controller", help="the controller's herdr agent name")
-    new.add_argument("--repo", required=True,
-                     help="the target repo's checkout; the absolute path of its "
-                          "primary checkout is recorded")
+    new.add_argument(
+        "--repo",
+        required=True,
+        help="the target repo's checkout; the absolute path of its "
+        "primary checkout is recorded",
+    )
 
     reg = subs.add_parser("clump", help="register or re-register a clump")
     reg.add_argument("run_id")
     reg.add_argument("--tickets", required=True, help="e.g. 901,902")
     reg.add_argument("--workspace", required=True)
-    reg.add_argument("--agent", required=True,
-                     help="the worker's herdr agent name, not its session name")
+    reg.add_argument(
+        "--agent",
+        required=True,
+        help="the worker's herdr agent name, not its session name",
+    )
 
     done = subs.add_parser("land", help="record a clump's squash sha")
     done.add_argument("run_id")
-    done.add_argument("--clump", type=int, required=True,
-                      help="the clump's lowest ticket")
+    done.add_argument(
+        "--clump", type=int, required=True, help="the clump's lowest ticket"
+    )
     done.add_argument("--sha", required=True)
 
     shut = subs.add_parser(
-        "close", help="record a clump that closed with no landing of its own")
+        "close", help="record a clump that closed with no landing of its own"
+    )
     shut.add_argument("run_id")
-    shut.add_argument("--clump", type=int, required=True,
-                      help="the clump's lowest ticket")
-    shut.add_argument("--reason", required=True,
-                      help="why, on one line: e.g. already fixed on main as "
-                           "#1202")
+    shut.add_argument(
+        "--clump", type=int, required=True, help="the clump's lowest ticket"
+    )
+    shut.add_argument(
+        "--reason",
+        required=True,
+        help="why, on one line: e.g. already fixed on main as #1202",
+    )
 
     work = subs.add_parser("job", help="record a clump's parallel-job state")
     work.add_argument("run_id")
-    work.add_argument("--clump", type=int, required=True,
-                      help="the clump's lowest ticket")
+    work.add_argument(
+        "--clump", type=int, required=True, help="the clump's lowest ticket"
+    )
     size = work.add_mutually_exclusive_group(required=True)
-    size.add_argument("--cores", type=int,
-                      help="cores of the job this worker has out")
-    size.add_argument("--none", action="store_true",
-                      help="the worker declared it launched no parallel job")
-    size.add_argument("--done", action="store_true",
-                      help="the worker reports its job finished")
+    size.add_argument("--cores", type=int, help="cores of the job this worker has out")
+    size.add_argument(
+        "--none",
+        action="store_true",
+        help="the worker declared it launched no parallel job",
+    )
+    size.add_argument(
+        "--done", action="store_true", help="the worker reports its job finished"
+    )
 
-    up = subs.add_parser("pr-up",
-                         help="record the PR a worker reported \"PR up\" on")
+    up = subs.add_parser("pr-up", help='record the PR a worker reported "PR up" on')
     up.add_argument("run_id")
-    up.add_argument("--clump", type=int, required=True,
-                    help="the clump's lowest ticket")
+    up.add_argument(
+        "--clump", type=int, required=True, help="the clump's lowest ticket"
+    )
     which = up.add_mutually_exclusive_group(required=True)
     which.add_argument("--pr", type=int)
-    which.add_argument("--clear", action="store_true",
-                       help="the controller handed findings back; the next "
-                            "\"PR up\" records it again")
+    which.add_argument(
+        "--clear",
+        action="store_true",
+        help='the controller handed findings back; the next "PR up" records it again',
+    )
 
     out = subs.add_parser("show", help="print the run file")
     out.add_argument("run_id")
 
     back = subs.add_parser("resume", help="reconcile against the live agents")
     back.add_argument("run_id")
-    back.add_argument("--live", default="",
-                      help="comma-separated herdr agent names that are alive")
+    back.add_argument(
+        "--live", default="", help="comma-separated herdr agent names that are alive"
+    )
     back.add_argument("--controller", help="the controller's current name")
 
     args = parser.parse_args(argv[1:])
@@ -817,28 +890,37 @@ def main(argv):
     root = env_root()
     try:
         if args.command == "start":
-            print(render(start(args.run_id, args.slots, args.controller, root,
-                               args.repo)))
+            print(
+                render(start(args.run_id, args.slots, args.controller, root, args.repo))
+            )
         elif args.command == "clump":
-            print(render(clump(args.run_id, parse_tickets(args.tickets),
-                               args.workspace, args.agent, root)))
+            print(
+                render(
+                    clump(
+                        args.run_id,
+                        parse_tickets(args.tickets),
+                        args.workspace,
+                        args.agent,
+                        root,
+                    )
+                )
+            )
         elif args.command == "land":
             print(render(land(args.run_id, args.clump, args.sha, root)))
         elif args.command == "close":
             print(render(close(args.run_id, args.clump, args.reason, root)))
         elif args.command == "job":
-            state = ("running" if args.cores is not None
-                     else "none" if args.none else "done")
-            print(render(job(args.run_id, args.clump, state,
-                             args.cores or 0, root)))
+            state = (
+                "running" if args.cores is not None else "none" if args.none else "done"
+            )
+            print(render(job(args.run_id, args.clump, state, args.cores or 0, root)))
         elif args.command == "pr-up":
             print(render(pr_up(args.run_id, args.clump, args.pr, root)))
         elif args.command == "show":
             print(render(load(args.run_id, root)))
         elif args.command == "resume":
             live = args.live.replace(",", " ").split()
-            print(render_resume(resume(args.run_id, live, args.controller,
-                                       root)))
+            print(render_resume(resume(args.run_id, live, args.controller, root)))
     except RunFileError as exc:
         print(f"runfile.py: {exc}", file=sys.stderr)
         return 1

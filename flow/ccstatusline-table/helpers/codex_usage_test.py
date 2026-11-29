@@ -3,6 +3,7 @@
 Replaces the old `--selftest` mode (#1753). The cache path is redirected to a
 temp dir per test; a fresh cache must never spawn `codex`.
 """
+
 import importlib.util
 import io
 import os
@@ -32,7 +33,10 @@ def cache(tmp_path, monkeypatch):
 
 
 def test_cell_primary_only():
-    lim = {"primary": {"usedPercent": 12.9, "resetsAt": NOW + 6 * 86400 + 3600}, "secondary": None}
+    lim = {
+        "primary": {"usedPercent": 12.9, "resetsAt": NOW + 6 * 86400 + 3600},
+        "secondary": None,
+    }
     assert cu.cell(lim, NOW) == "12% 6d"
 
 
@@ -40,19 +44,24 @@ def test_cell_both_windows():
     assert cu.cell(BOTH, NOW) == "94% 2d · 6% 3h"
 
 
-@pytest.mark.parametrize("limits", [
-    {"primary": {"usedPercent": 80.0, "resetsAt": NOW - 1}},  # reset already passed
-    None,
-    {},
-    {"primary": {"usedPercent": 5.0}},
-])
+@pytest.mark.parametrize(
+    "limits",
+    [
+        {"primary": {"usedPercent": 80.0, "resetsAt": NOW - 1}},  # reset already passed
+        None,
+        {},
+        {"primary": {"usedPercent": 5.0}},
+    ],
+)
 def test_cell_blank_when_no_live_window(limits):
     assert cu.cell(limits, NOW) == ""
 
 
 @pytest.mark.parametrize("bad", [True, float("nan"), float("inf"), -1.0])
 def test_cell_rejects_non_window_percentages(bad):
-    assert cu.cell({"primary": {"usedPercent": bad, "resetsAt": NOW + 86400}}, NOW) == ""
+    assert (
+        cu.cell({"primary": {"usedPercent": bad, "resetsAt": NOW + 86400}}, NOW) == ""
+    )
 
 
 def test_cell_rejects_boolean_reset():
@@ -73,7 +82,11 @@ def test_countdown():
 
 def test_cell_real_app_server_shape():
     real = {
-        "primary": {"usedPercent": 0.0, "windowDurationMins": 10080, "resetsAt": NOW + 86400},
+        "primary": {
+            "usedPercent": 0.0,
+            "windowDurationMins": 10080,
+            "resetsAt": NOW + 86400,
+        },
         "secondary": None,
     }
     assert cu.cell(real, NOW) == "0% 1d"
@@ -102,7 +115,10 @@ def test_replies_keeps_reply_after_unsolicited_line():
     finally:
         os.close(r)
         os.close(w)
-    assert got == [{"method": "notify", "params": {}}, {"id": 9, "result": {"ok": True}}]
+    assert got == [
+        {"method": "notify", "params": {}},
+        {"id": 9, "result": {"ok": True}},
+    ]
 
 
 def _run_main(monkeypatch):
@@ -124,8 +140,10 @@ def test_fresh_cache_never_spawns_codex(cache, tmp_path, monkeypatch):
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{fake.parent}:{os.environ['PATH']}")
     now = time.time()
-    live = {"primary": {"usedPercent": 94.0, "resetsAt": now + 2 * 86400 + 60},
-            "secondary": {"usedPercent": 6.0, "resetsAt": now + 3 * 3600 + 60}}
+    live = {
+        "primary": {"usedPercent": 94.0, "resetsAt": now + 2 * 86400 + 60},
+        "secondary": {"usedPercent": 6.0, "resetsAt": now + 3 * 3600 + 60},
+    }
     cu.write_cache(live, now)
     assert _run_main(monkeypatch) == "94% 2d · 6% 3h"
     assert not sentinel.exists(), "fresh cache spawned codex"
@@ -137,7 +155,10 @@ def test_stale_cache_and_failed_refresh_prints_nothing(cache, monkeypatch):
 
 
 def test_stale_cache_refreshes_and_writes(cache, monkeypatch):
-    live = {"primary": {"usedPercent": 3.0, "resetsAt": time.time() + 3 * 3600 + 60}, "secondary": None}
+    live = {
+        "primary": {"usedPercent": 3.0, "resetsAt": time.time() + 3 * 3600 + 60},
+        "secondary": None,
+    }
     monkeypatch.setattr(cu, "fetch_live", lambda: live)
     assert _run_main(monkeypatch) == "3% 3h"
     assert cu.read_cache(time.time()) is not None
