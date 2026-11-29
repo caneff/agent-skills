@@ -61,7 +61,7 @@ dependencies are `dependencies`'; this audit reports neither.
      entry, a console-script entry in `pyproject.toml`, a glob or directory
      walk that reads the file's folder (`glob(`, `readdir`, a test that
      parametrizes over every file in `fixtures/`), a path built at run time,
-     and a tool that finds it by name (`conftest.py`, `.github/`,
+     and a tool that finds it by name (`conftest.py`, a workflow folder,
      `index.html`). Found: `reached`, naming it. A fixture whose test the git
      log shows deleted, a script no workflow or doc runs, a doc about a design
      the repo dropped: `orphan`. A fixture only an `answer-key` names counts as
