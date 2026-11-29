@@ -55,8 +55,8 @@ import xml.etree.ElementTree as ET
 sys.path.insert(
     0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness")
 )
-import auditlib  # noqa: E402
-import shellcmd  # noqa: E402  (auditlib puts common/ on the path)
+import auditlib
+import shellcmd  # auditlib puts common/ on the path
 
 # The one home of the load ceiling: flow/claude/MACHINE-LOAD.md's limit.
 MAX_LOAD = 24.0
@@ -224,7 +224,10 @@ def _ranges(lines):
 
 def _numbits_lines(numbits):
     return [
-        i * 8 + bit for i, byte in enumerate(numbits) for bit in range(8) if byte >> bit & 1
+        i * 8 + bit
+        for i, byte in enumerate(numbits)
+        for bit in range(8)
+        if byte >> bit & 1
     ]
 
 
@@ -239,21 +242,27 @@ def context_sole_covers(db_path, root, tests):
     try:
         con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
         try:
-            contexts = {i: c for i, c in con.execute("select id, context from context")}
+            contexts = dict(con.execute("select id, context from context"))
             files = dict(con.execute("select id, path from file"))
-            arcs = con.execute("select file_id, context_id, fromno, tono from arc").fetchall()
-            bits = con.execute("select file_id, context_id, numbits from line_bits").fetchall()
+            arcs = con.execute(
+                "select file_id, context_id, fromno, tono from arc"
+            ).fetchall()
+            bits = con.execute(
+                "select file_id, context_id, numbits from line_bits"
+            ).fetchall()
         finally:
             con.close()
     except sqlite3.Error as exc:
-        raise DurationsFailed(f"coverage data {db_path} could not be read: {exc}") from None
+        raise DurationsFailed(
+            f"coverage data {db_path} could not be read: {exc}"
+        ) from None
     named = {i: c for i, c in contexts.items() if c}
     if not named:
         why = (
             f"{db_path} holds no per-test coverage context: the run did not set "
             "`dynamic_context = test_function`"
         )
-        return {t: None for t in every}, {t: why for t in every}
+        return dict.fromkeys(every), dict.fromkeys(every, why)
     ran = collections.defaultdict(set)  # (context id, file) -> lines
     for file_id, ctx, fromno, tono in arcs:
         ran[ctx, file_id].update(n for n in (fromno, tono) if n > 0)
@@ -279,7 +288,9 @@ def context_sole_covers(db_path, root, tests):
             )
             continue
         units = []
-        for (ctx, file_id), lines in sorted(ran.items(), key=lambda kv: files[kv[0][1]]):
+        for (ctx, file_id), lines in sorted(
+            ran.items(), key=lambda kv: files[kv[0][1]]
+        ):
             if ctx != hits[0]:
                 continue
             only = [n for n in lines if owners[file_id, n] == 1]
@@ -300,9 +311,7 @@ def cost_rows(tests, root=None, load=None, sole=None, sole_why=None):
     if sole is None:
         sole, sole_why = _sole_covers(tests)
     sole_why = sole_why or {}
-    measured = [
-        t for t in tests if _is_number(t.get("seconds")) and t["seconds"] >= 0
-    ]
+    measured = [t for t in tests if _is_number(t.get("seconds")) and t["seconds"] >= 0]
     if not measured:
         raise DurationsFailed("no test in the recording has a measured time")
     measured.sort(key=lambda t: -t["seconds"])
@@ -313,7 +322,9 @@ def cost_rows(tests, root=None, load=None, sole=None, sole_why=None):
             break
         file = t.get("file", "")
         covers = sole.get(t["test"])
-        summary = f"{t['test']} took {t['seconds']:g} s (rank {rank} of {len(measured)})"
+        summary = (
+            f"{t['test']} took {t['seconds']:g} s (rank {rank} of {len(measured)})"
+        )
         extra = {}
         if covers is None:
             extra["sole_covers_why"] = sole_why.get(t["test"], "no coverage map")
@@ -556,7 +567,11 @@ def pattern_rows(root):
     read."""
     tracked = auditlib.tracked_source(root)
     if not any(rel.endswith(".py") for rel in tracked):
-        return [lens_not_run("code patterns", "no Python source; the lens reads Python only")]
+        return [
+            lens_not_run(
+                "code patterns", "no Python source; the lens reads Python only"
+            )
+        ]
     rows = []
     for rel in tracked:
         if not rel.endswith(".py") or auditlib.is_test_or_fixture(rel):
@@ -599,8 +614,16 @@ def _write_stamp(out, stamp):
     os.replace(tmp, os.path.join(out, STAMP))  # a waiter never reads half a stamp
 
 
-def record(out, command, sweep=None, contexts=None, why=None, clock=time.time,
-           loadavg=os.getloadavg, run=subprocess.call):
+def record(
+    out,
+    command,
+    sweep=None,
+    contexts=None,
+    why=None,
+    clock=time.time,
+    loadavg=os.getloadavg,
+    run=subprocess.call,
+):
     """Run the suite `command` and stamp `out/run.json` around it: the sweep,
     start and end times, the larger of the load before and after, the exit
     code, and the `junit.xml` and coverage data it wrote. With no command,
@@ -611,7 +634,9 @@ def record(out, command, sweep=None, contexts=None, why=None, clock=time.time,
             os.remove(os.path.join(out, stale))
     stamp = {"sweep": sweep, "started_at": clock()}
     if not command:
-        stamp.update(finished_at=clock(), load_1min=None, exit_code=0, junit=None, why=why)
+        stamp.update(
+            finished_at=clock(), load_1min=None, exit_code=0, junit=None, why=why
+        )
         _write_stamp(out, stamp)
         return 0
     before = loadavg()[0]
@@ -624,7 +649,9 @@ def record(out, command, sweep=None, contexts=None, why=None, clock=time.time,
         exit_code=code,
         junit=JUNIT if wrote else None,
         why=None if wrote else f"the suite run wrote no {junit}",
-        contexts=os.path.abspath(contexts) if contexts and os.path.isfile(contexts) else None,
+        contexts=os.path.abspath(contexts)
+        if contexts and os.path.isfile(contexts)
+        else None,
         contexts_why=(
             None
             if contexts and os.path.isfile(contexts)
@@ -658,8 +685,9 @@ def await_stamp(out, sweep, wait, clock=time.monotonic, sleep=time.sleep):
         sleep(min(POLL_SECONDS, left))
 
 
-def read_recording(out, root, sweep, wait, now, load, clock=time.monotonic,
-                   sleep=time.sleep):
+def read_recording(
+    out, root, sweep, wait, now, load, clock=time.monotonic, sleep=time.sleep
+):
     """Test-cost rows from the recording directory `out`, or the one
     `lens-not-run` row saying why there is no timing."""
     stamp = await_stamp(out, sweep, wait, clock, sleep)
@@ -697,7 +725,9 @@ def read_recording(out, root, sweep, wait, now, load, clock=time.monotonic,
     else:
         why = stamp.get("contexts_why") or "the suite run recorded no per-test coverage"
         sole, why = {t["test"]: None for t in tests}, {t["test"]: why for t in tests}
-    return run_audit(root, recording, now, load, fresh=sweep is None, sole=sole, sole_why=why)
+    return run_audit(
+        root, recording, now, load, fresh=sweep is None, sole=sole, sole_why=why
+    )
 
 
 # --- tool latency and shipped runtime ---
@@ -853,7 +883,8 @@ def runtime_rows(root, repo, run, load=None):
 class _Parser(argparse.ArgumentParser):
     def error(self, message):
         self.print_usage(sys.stderr)
-        sys.exit(f"audit.py: {message}")  # exit 1: a usage error
+        print(f"audit.py: {message}", file=sys.stderr)
+        sys.exit(1)  # a usage error
 
 
 def _positive_int(text):
@@ -869,14 +900,28 @@ def _parser():
     mode.add_argument("--check-load", action="store_true", help="refuse above MAX_LOAD")
     mode.add_argument("--run", metavar="REPO", help="test cost and code patterns")
     mode.add_argument("--time", metavar="REPO", help="tool latency and shipped runtime")
-    mode.add_argument("--record", metavar="DIR", help="run a suite and stamp DIR/run.json")
+    mode.add_argument(
+        "--record", metavar="DIR", help="run a suite and stamp DIR/run.json"
+    )
     src = p.add_mutually_exclusive_group()
     src.add_argument("--durations", metavar="JSON", help="a durations recording")
-    src.add_argument("--recording", metavar="DIR", help="a directory `--record` stamped")
-    src.add_argument("--no-recording", metavar="WHY", help="no recording exists: say why")
-    p.add_argument("--sweep", metavar="MANIFEST", help="this audit's sweep manifest path")
-    p.add_argument("--wait", type=float, default=0.0, help="seconds to wait for --recording")
-    p.add_argument("--contexts", metavar="DATA", help="coverage data --record's suite writes")
+    src.add_argument(
+        "--recording", metavar="DIR", help="a directory `--record` stamped"
+    )
+    src.add_argument(
+        "--no-recording", metavar="WHY", help="no recording exists: say why"
+    )
+    p.add_argument(
+        "--sweep", metavar="MANIFEST", help="this audit's sweep manifest path"
+    )
+    p.add_argument(
+        "--wait",
+        type=float,
+        help=f"seconds to wait for --recording (default {WAIT_SECONDS} with --sweep, else 0)",
+    )
+    p.add_argument(
+        "--contexts", metavar="DATA", help="coverage data --record's suite writes"
+    )
     p.add_argument("--why", help="--record with no command: why there is no recording")
     p.add_argument("--tools", metavar="JSON", help="the tool spec for --time")
     p.add_argument("--runs", type=_positive_int, default=RUNS)
@@ -940,9 +985,10 @@ def run_main(args, p):
             with open(args.durations, encoding="utf-8") as f:
                 rows = run_audit(root, json.load(f), now, load)
         elif args.recording:
-            rows = read_recording(args.recording, root, sweep, args.wait, now, load)
+            wait = args.wait if args.wait is not None else WAIT_SECONDS if sweep else 0
+            rows = read_recording(args.recording, root, sweep, wait, now, load)
         elif args.no_recording:
-            rows = [lens_not_run("test cost", args.no_recording)] + pattern_rows(root)
+            rows = [lens_not_run("test cost", args.no_recording), *pattern_rows(root)]
         else:
             p.error("--run needs --durations, --recording or --no-recording")
     except LoadTooHigh as exc:
@@ -952,7 +998,8 @@ def run_main(args, p):
         print(f"performance: {exc}", file=sys.stderr)
         sys.exit(2)
     if not any(r["category"] == "slow-test" for r in rows) and not any(
-        r["category"] == "lens-not-run" and r["extra"]["lens"] == "test cost" for r in rows
+        r["category"] == "lens-not-run" and r["extra"]["lens"] == "test cost"
+        for r in rows
     ):
         print("performance: test cost: measured, none over the floor", file=sys.stderr)
     _print(rows)

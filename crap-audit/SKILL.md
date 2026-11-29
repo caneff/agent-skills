@@ -73,13 +73,35 @@ suite isn't watching it at all.
      from npm), or instructions in `AGENTS.md`/`CONTRIBUTING.md`. Falls back
      to:
      ```sh
-     uv run coverage run --branch -m pytest --junitxml=.scratch/crap-audit/junit.xml
-     uv run coverage json -o coverage.json
+     mkdir -p .scratch/crap-audit
+     python3 ~/.agents/skills/performance/audit.py \
+       --record .scratch/crap-audit [--sweep <manifest path>] \
+       --contexts .coverage -- \
+       uv run coverage run --rcfile=.scratch/crap-audit/coveragerc \
+       -m pytest --junitxml=.scratch/crap-audit/junit.xml
+     uv run coverage json --rcfile=.scratch/crap-audit/coveragerc -o coverage.json
      ```
+     `.scratch/crap-audit/coveragerc` is `[run]` with `branch = True`,
+     `dynamic_context = test_function` and the step 1 exclusions as `omit`.
      If the repo already tracks a `.coveragerc`/`[tool.coverage]` config,
-     respect its `omit`/`source` settings instead of overriding them — don't
-     fight a repo's own exclusion list, add the audit's own exclusions
-     (fixtures/vendored/generated) on top of it if missing.
+     drop `--rcfile` and respect its `omit`/`source` settings instead of
+     overriding them — don't fight a repo's own exclusion list, add the
+     audit's own exclusions (fixtures/vendored/generated) on top of it if
+     missing.
+
+     `--record` wraps whichever test command runs (the fallback or the
+     repo's own, which must then write `.scratch/crap-audit/junit.xml`): it
+     passes the suite's exit code through and stamps
+     `.scratch/crap-audit/run.json` with the load the suite ran under, its
+     start and end, and the coverage data. That stamp is `performance`'s
+     recording: inside an all-audits sweep, pass your manifest path as
+     `--sweep`, and `performance` reads this run instead of starting a second
+     suite. A sweep run that writes no JUnit file (the TypeScript path below)
+     still stamps why, so `performance` does not wait for one:
+     ```sh
+     python3 ~/.agents/skills/performance/audit.py --record .scratch/crap-audit \
+       --sweep <manifest path> --why "crap-typescript drives the run: no JUnit file"
+     ```
    - **TypeScript:** don't discover a bespoke test command — the
      `crap-typescript` CLI (see step 4) drives the test run itself, via its
      own `--test-runner auto|vitest|jest` detection. Only check that the

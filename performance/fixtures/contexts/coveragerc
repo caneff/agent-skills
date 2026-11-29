@@ -1,0 +1,8 @@
+# coverage.sqlite and junit.xml were captured in this directory by:
+#   uvx --from coverage==7.15.3 --with pytest coverage run --rcfile=coveragerc -m pytest --junitxml=junit.xml
+# then .coverage renamed coverage.sqlite and the junit hostname blanked.
+[run]
+branch = True
+dynamic_context = test_function
+relative_files = True
+omit = check_*.py
