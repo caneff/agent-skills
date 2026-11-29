@@ -3976,3 +3976,25 @@ def test_the_audit_record_carries_the_numbers_with_the_change(tmp_path):
     assert "| Number | This sweep | Change since the last sweep |" in section
     assert "| Tracked lines, Python | " in section and "| +1 |" in section
     assert "Clone percentage | 4% | no change |" in section
+
+
+def test_the_skill_states_the_size_of_the_audits_data_and_performance_is_long():
+    """all-audits/SKILL.md names the set's size in words, in its description
+    and its `## The set` heading; adding an audit to the data without that
+    count leaves the skill describing a smaller set. `performance` runs suites
+    and repeated timings, so it stays out of the short set (#2012)."""
+    from audits_data import AUDITS, SHORT_SET
+
+    words = {
+        15: "fifteen",
+        16: "sixteen",
+        17: "seventeen",
+        18: "eighteen",
+        19: "nineteen",
+        20: "twenty",
+    }
+    word = words[len(AUDITS)]
+    skill = Path(os.path.dirname(os.path.abspath(__file__)), "SKILL.md").read_text()
+    assert f"## The set — {word} skills" in skill
+    assert f"{word} audit skills in parallel" in skill
+    assert "performance" not in SHORT_SET
