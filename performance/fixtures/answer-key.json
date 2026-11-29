@@ -1,0 +1,24 @@
+{
+  "provenance": "Expected output of `audit.py --run fixtures/repo --durations fixtures/durations.json` with the clock at 1000100 and a load of 2.5. Recorded by hand: the durations file is a recording, nothing in it was timed.",
+  "slow_tests": [
+    ["tests/test_app.py::test_crawl_all", 42.0, ["app/crawl.py:fetch_all", "app/crawl.py:run_each"]],
+    ["tests/test_app.py::test_pairs", 9.5, ["app/crawl.py:grow"]],
+    ["tests/test_app.py::test_pairs_again", 3.0, []]
+  ],
+  "slow_suites": [["tests/test_app.py", 54.52]],
+  "not_reported": {
+    "tests/test_app.py::test_fast": "under the 1 s floor",
+    "tests/test_app.py::test_unmeasured": "no measurement in this run, so no finding"
+  },
+  "patterns": [
+    ["app/crawl.py", 9, "network-in-loop"],
+    ["app/crawl.py", 15, "spawn-in-loop"],
+    ["app/crawl.py", 22, "repeated-parse"],
+    ["app/crawl.py", 30, "quadratic-loop"],
+    ["app/crawl.py", 39, "quadratic-loop"]
+  ],
+  "verdict": {
+    "test_crawl_all": "fix: the only test for the crawler and 42 s of it is network in a loop",
+    "test_pairs_again": "keep or cut: covers nothing the slower test_pairs does not, 3 s"
+  }
+}

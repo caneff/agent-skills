@@ -1,0 +1,15 @@
+{
+  "measured_at": 1000000,
+  "load_1min": 2.5,
+  "tests": [
+    {"test": "tests/test_app.py::test_fast", "file": "tests/test_app.py", "seconds": 0.02, "covers": []},
+    {"test": "tests/test_app.py::test_crawl_all", "file": "tests/test_app.py", "seconds": 42.0,
+     "covers": ["app/crawl.py:fetch_all", "app/crawl.py:run_each"]},
+    {"test": "tests/test_app.py::test_pairs", "file": "tests/test_app.py", "seconds": 9.5,
+     "covers": ["app/crawl.py:pairs", "app/crawl.py:grow"]},
+    {"test": "tests/test_app.py::test_pairs_again", "file": "tests/test_app.py", "seconds": 3.0,
+     "covers": ["app/crawl.py:pairs"]},
+    {"test": "tests/test_app.py::test_unmeasured", "file": "tests/test_app.py", "seconds": null,
+     "covers": ["app/crawl.py:lookup"]}
+  ]
+}
