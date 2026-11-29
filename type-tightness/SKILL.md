@@ -95,6 +95,22 @@ built and used — and sort into:
   no error code) or `narrowed` (`# type: ignore[assignment]` — scoped to one
   or more specific error codes). A blanket ignore is worse: it swallows every
   future error on that line, not just the one it was written for.
+- **`justify`** / `suppression-no-reason` and `suppression-no-code` — the one
+  suppression rule, for every language and every form: `# type: ignore`,
+  `# pyright: ignore`, `# ty: ignore`, `# noqa`, `# shellcheck disable=`,
+  `eslint-disable*`, `@ts-ignore`, `@ts-expect-error`, and test `skip` or
+  `xfail` markers. A reason on the same line or the line above, or it is a
+  finding (`suppression-no-reason`, `extra.severity: "normal"`). A suppression
+  whose syntax takes a rule code and names none (`# noqa`, bare `# type:
+  ignore`, `/* eslint-disable */`) is a separate, higher finding
+  (`suppression-no-code`, `extra.severity: "high"`), reported once per line
+  even when the reason is missing too. `@ts-ignore`, `@ts-expect-error`,
+  `# mypy: ignore-errors` and the test markers take no code, so only the reason
+  rule applies. A present reason is enough, however thin; this audit does not
+  grade it. `python3 ~/.agents/skills/type-tightness/audit.py <scope>` finds
+  them all mechanically (one JSON row each, `bucket: justify`); copy its rows
+  into the log, and it exits non-zero rather than print nothing when it cannot
+  read the repo. Answer key: `fixtures/answer-key.md`.
 - **`keep`** — surfaced as context only, never a finding driver: a genuine
   boundary `Any` or a suppression that already carries a reason. Do not add
   `keep` rows to `findings.jsonl` — they're not findings. Mention the count
@@ -148,6 +164,12 @@ value = external_api.fetch()  # type: ignore[no-any-return]  # boundary — SDK 
    before triage — it is the gate's finding, not this audit's.
 
 3. **Grep candidates**, both patterns above, over the surviving scope.
+
+3b. **Suppressions.** Run `audit.py` (above) over the scope. Its rows are
+   findings as they stand; the grep and gate subtraction above do not apply to
+   them. The repo's `.audit-ignore.md`, when present, reaches this audit in the
+   driver's prompt: drop any row that file already rejects, and count it in the
+   manifest's `suppressed`, like any other finding.
 
 4. **Triage every remaining candidate** — not a sample — into loose-any /
    unexplained-ignore / fake-boundary / keep, reading the surrounding code
