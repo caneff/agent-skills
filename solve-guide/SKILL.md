@@ -63,7 +63,8 @@ sections below say what to do on each.
   picture of it, the original the checks compare against, and saves the
   puzzle's encoded string beside it as `original.scl.txt`. That file is the
   input: the command line reads a `.txt` file as an encoded string, never a
-  link. Then run the checks without searching:
+  link. SudokuPad also draws every grid of the guide from it (§ 7). Then run
+  the checks without searching:
 
   ```
   uv run --project ~/src/sudokupad-render --with pillow python ~/.agents/skills/create-lmd-page/board_png.py "$(cat link.txt)" original.png
@@ -86,7 +87,9 @@ sections below say what to do on each.
   $K solve-guide rules.json out --max-steps 0 --image <image path>
   ```
 
-  The input from here on is `rules.json`.
+  The input from here on is `rules.json`. It has no `original.scl.txt`, so
+  SudokuPad cannot draw its grids: the checks and the search run, and § 7's
+  render refuses (exit 2) until the guide has a SudokuPad puzzle to draw on.
 
 A rule that no key of `clue_rules.RULES` expresses cannot be checked or
 searched: stop and tell Chris which rule, so the library can gain it. A
@@ -94,7 +97,7 @@ searched: stop and tell Chris which rule, so the library can gain it. A
 
 `--image` belongs to the import checks only: it puts the original beside the
 render the checks compare. The search and the render run without it, so the
-guide opens on the library's clean starting grid. Pass `--image` to them only
+guide opens on SudokuPad's starting grid. Pass `--image` to them only
 when Chris asks for the original beside the guide.
 
 ## 2. Checks
@@ -186,10 +189,25 @@ use.
 Write `guide.json` in the format `$SUDOKU_KIT/docs/guide-file.md` defines.
 Its entries cover every step once, in order, as key ideas and fill stretches.
 
+**What the page draws.** Each key idea shows two SudokuPad grids, before and
+after its move. Before is the state ahead of the idea's first step, with the
+cells the move uses shaded; after is that state less what its explained steps
+and its early removals remove, with the cells it changed shaded. Grids show
+placed digits and the candidates left in the cells the move uses or changes;
+nothing is struck out. Routine steps appear as a change in no grid: their
+effect first shows in the next idea's before grid, and the words list them.
+A supposition gets its own grid on a row under the two.
+
 - **A key idea is one move a solver would name.** It ends in a placed digit or
   a narrowed set, its `heading` names the move, and its explanation runs about
-  three short sentences. Use `explains` to draw only the steps the move is
+  three short sentences. Use `explains` to name only the steps the move is
   about when its run also holds routine ones.
+- **The run rule: a key idea starts at its move.** Its `first` is its first
+  explained step. Routine steps before the move go in a fill entry ahead of
+  it, whose sentence says what they achieved; after the move they may stay
+  in the idea's run, listed under it as "Also in this stretch". A key idea
+  that opens with an unexplained step is refused (exit 2, naming the entry
+  and step): split those steps into a fill before it.
 - **What is not a key idea.** A move that uses one clue, or only singles,
   goes in a fill. A key idea that an earlier one already covers is dropped:
   its steps fold into a fill, or into that earlier idea's run. Aim for about
@@ -233,8 +251,8 @@ Its entries cover every step once, in order, as key ideas and fill stretches.
 - **Words ahead of the record go in `early_removals`.** When a key idea's
   words rule out a digit the record has not removed by the end of that
   idea's steps, list it in the entry's `early_removals`
-  (`{"cell": "r7c8", "digits": [9]}`), so its grid strikes the digit and
-  every later grid starts without it. Write no label for it. Exit 2 naming
+  (`{"cell": "r7c8", "digits": [9]}`), so its after grid is without the
+  digit, shading its cell, and every later grid starts without it. Write no label for it. Exit 2 naming
   a digit already gone means the record removed it first: drop the entry.
   Exit 2 naming the cell's solution digit means the words are wrong: fix
   them.
@@ -251,11 +269,26 @@ Its entries cover every step once, in order, as key ideas and fill stretches.
 It renders `guide.json` against the record with `--max-steps 0`, so it never
 searches and a stuck record keeps its stuck point, then copies the page to
 the next free `guide-r<n>.html` in the work directory and prints that path.
+
+**SudokuPad draws the grids.** The command line writes one request per grid
+to `grids/grids.json` and builds the page only once `grids/<id>.png` exists
+for each; otherwise it exits 6 naming the missing ids. `rerender.sh` then
+draws exactly those through sudokupad-render's state mode (the checkout
+`$SUDOKUPAD_RENDER` names, default `~/src/sudokupad-render`, replaying
+SudokuPad from its HAR): `original.scl.txt` plus the request's arrows, circles
+and labels, saved as `grids/<id>.scl.txt`, with the request's digits, marks
+and colours entered. Then it runs the command line again. A grid's id hashes
+what it draws, so an edit to the words draws nothing and a changed step draws
+only the grids it changed. A render failure names the grid and the action
+SudokuPad refused; exit 6 after drawing means grids are still missing, so
+report it rather than run again.
 A fresh name each round matters: a reused one serves Chris the last round
 from cache. Flags after `--` go to `solve-guide` as they are (the limits the
 record was built under, or `--image` when Chris asks for the original
 beside the guide). Exit 2 names what the guide file gets wrong (§ 8 lists
-the refusals); fix it and run again. Exit 5 is § 3's second cause.
+the refusals); fix it and run again. Exit 2 also refuses an image import
+(no `original.scl.txt`) and a missing sudokupad-render checkout. Exit 5 is
+§ 3's second cause.
 
 The HTML page is the guide. Look at every key idea before handing it over:
 screenshot the copy
@@ -282,16 +315,21 @@ files already there, never from a new search.
 
 - **The source** is `~/.local/share/solve-guide/<slug>/guide.json`, in the
   format `$SUDOKU_KIT/docs/guide-file.md` defines. Edit only that file.
-  `out/steps.json` is the step record, and `guide-r<n>.html` and
-  `guide-r<n>.pdf` are rendered copies; none of them is edited by hand.
+  `out/steps.json` is the step record, `grids/` holds SudokuPad's pictures,
+  and `guide-r<n>.html` and `guide-r<n>.pdf` are rendered copies; none of
+  them is edited by hand.
 - **Safe to change:** a `heading`, a key idea's `paragraphs`, a fill's
   `sentence`, which key idea carries `break_in`, and its `marks`. An entry's
   `first` and `last` may move, and entries may merge or split, as long as
-  the entries still cover every step once, in order.
+  the entries still cover every step once, in order, and each key idea still
+  starts at its first explained step (§ 6's run rule). Words alone redraw no
+  grid; a changed mark, step or early removal redraws only the grids it
+  touches.
 - **Checked by the library** (exit 2, naming the entry, cell and digit; the
   Refusals section of `$SUDOKU_KIT/docs/guide-file.md` has the full list): a
   skipped, repeated or reordered step; more than one break-in; an `explains`
-  step outside its entry's run; a supposition digit that is not a candidate
+  step outside its entry's run; a key idea whose first step is not one it
+  explains; a supposition digit that is not a candidate
   there; an early removal that is no longer a candidate or is the cell's
   solution digit; a missing field, an unknown field, or one of the wrong
   kind.
