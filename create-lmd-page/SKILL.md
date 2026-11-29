@@ -217,7 +217,7 @@ Layout — pick by the `layout` field (see the two variants under Template):
 ## Archive
 
 Back the puzzle up once, with its LMD id from the driver, after Chris has activated it
-(the user's rulings: sudokupad-art `docs/research/2026-09-30-lmd-archive-facts.md`,
+(the user's rulings: `sudokupad-art/docs/research/2026-09-30-lmd-archive-facts.md`,
 rulings 13 and 18, and #1662's A1, which waits for activation). `<slug>` is the page
 file's name without `.html`; `<sudokupad-link>` is the link exactly as the page uses it,
 any `?setting-...` query included; `<id>` is `puzzle_id` from `driver.json`.

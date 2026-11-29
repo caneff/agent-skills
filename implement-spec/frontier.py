@@ -20,20 +20,22 @@ Reads only.
 Why silence is safe to read as None, and the grammar this parses, are in
 `references/frontier.md`.
 """
+
 import functools
 import os
 import re
 import sys
 import time
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
+)
 
-import tracker as tracker_mod  # noqa: E402
+import tracker as tracker_mod
 
 # An ATX heading whose text is exactly "Blocked by", any level, any case —
 # `##` is what `/to-tickets` emits and what the grammar specifies.
-_HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+blocked by[ \t]*:?[ \t]*$",
-                      re.IGNORECASE)
+_HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+blocked by[ \t]*:?[ \t]*$", re.IGNORECASE)
 # The one heading rule every ticket reader uses: CommonMark's ATX heading,
 # up to three spaces before the `#`. `closing_ticket` imports it and
 # `closure` reads through `section`, rather than either carrying its own.
@@ -45,8 +47,10 @@ HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+\S")
 # these and prose that merely says "blocked by #7" mid-sentence is not a
 # declaration. All three allow at most three spaces of indent: four or more
 # is an indented code block in CommonMark, a quotation and not a declaration.
-_INLINE = re.compile(r"^ {0,3}(?![ \t])[*_]{0,2}[ \t]*blocked by[ \t]*:?[ \t]*[*_]{0,2}[ \t]*:?[ \t]*(.*)$",
-                     re.IGNORECASE)
+_INLINE = re.compile(
+    r"^ {0,3}(?![ \t])[*_]{0,2}[ \t]*blocked by[ \t]*:?[ \t]*[*_]{0,2}[ \t]*:?[ \t]*(.*)$",
+    re.IGNORECASE,
+)
 # A bare `#NNN`. The lookbehind keeps `owner/repo#7` and `abc#7` out: a
 # cross-repo reference is outside the grammar, and reading its tail as a
 # local number would gate a ticket on an unrelated issue.
@@ -110,7 +114,9 @@ _LINK = re.compile(r"\[[^\]]*\]\([^)]*\)|https?://\S+")  # text and URL: not a b
 _ISSUE_LINK = r"https://github\.com/{repo}/issues/(\d+)\b"
 # Any repo's issue, as a URL or `owner/repo#<n>`: on a `Part of` line that
 # names none in this repo, it is a declaration this reader cannot resolve.
-_ANY_ISSUE = re.compile(r"https://github\.com/[^/\s]+/[^/\s]+/issues/\d+|[\w.-]+/[\w.-]+#\d+")
+_ANY_ISSUE = re.compile(
+    r"https://github\.com/[^/\s]+/[^/\s]+/issues/\d+|[\w.-]+/[\w.-]+#\d+"
+)
 
 
 def unfenced(lines):
@@ -158,7 +164,8 @@ _KEY = re.compile(
     r"^[ \t]*[-*+][ \t]*(?:"
     r"[*_]{1,2}(?P<inside>[A-Za-z][A-Za-z -]*?)[ \t]*:[*_]{1,2}"
     r"|[*_]{0,2}(?P<outside>[A-Za-z][A-Za-z -]*?)[*_]{0,2}[ \t]*:"
-    r")[ \t]*(?P<value>.*?)[ \t]*$")
+    r")[ \t]*(?P<value>.*?)[ \t]*$"
+)
 
 
 def key_line(line):
@@ -181,7 +188,7 @@ def sections(lines, heading_re):
         if not heading_re.match(line):
             continue
         body = []
-        for _, rest in lines[pos + 1:]:
+        for _, rest in lines[pos + 1 :]:
             if HEADING.match(rest):
                 break
             body.append(rest)
@@ -272,17 +279,23 @@ def _stranded_reason(parent, repo):
     `repo`, only the state is checked."""
     where = str(parent.get("repository_url") or "")
     if repo and not where:
-        return (f"a slice of spec #{parent['number']}, whose repo could not be "
-                "read: no dispatch verb is safe to copy")
+        return (
+            f"a slice of spec #{parent['number']}, whose repo could not be "
+            "read: no dispatch verb is safe to copy"
+        )
     if repo and not where.lower().endswith(f"/repos/{repo}".lower()):
         other = where.split("/repos/", 1)[-1]
-        return (f"a slice of spec {other}#{parent['number']}, which is in another "
-                "repo: remove the slice's `## Parent` line and sub-issue link, "
-                "or run the spec there")
+        return (
+            f"a slice of spec {other}#{parent['number']}, which is in another "
+            "repo: remove the slice's `## Parent` line and sub-issue link, "
+            "or run the spec there"
+        )
     if parent.get("state") != "open":
-        return (f"a slice of spec #{parent['number']}, which is closed or its "
-                "state unread: reopen the spec or remove the slice's "
-                "`## Parent` line and sub-issue link")
+        return (
+            f"a slice of spec #{parent['number']}, which is closed or its "
+            "state unread: reopen the spec or remove the slice's "
+            "`## Parent` line and sub-issue link"
+        )
     return ""
 
 
@@ -297,8 +310,9 @@ def _is_clear(name, stated):
 BUCKETS = ("unblocked", "blocked", "unresolved", "spec", "slice", "stranded")
 
 
-def classify(issues, state_of, parent_of, landed_of=None, native_blockers_of=None,
-             repo=None):
+def classify(
+    issues, state_of, parent_of, landed_of=None, native_blockers_of=None, repo=None
+):
     """`{unblocked, blocked, unresolved, spec, slice, stranded}` over
     GitHub issue objects. `state_of(number) -> "open" | "closed" | None` reads a blocker's
     state; `None` means it could not be read, which is unresolved rather than
@@ -344,8 +358,9 @@ def classify(issues, state_of, parent_of, landed_of=None, native_blockers_of=Non
         except tracker_mod.TrackerError as exc:
             return None, f" (the native blocker list could not be read: {exc})"
         if not listed:
-            return None, (" (the summary counts an open blocker but the "
-                          "blocker list listed none)")
+            return None, (
+                " (the summary counts an open blocker but the blocker list listed none)"
+            )
         return [n for n in listed if n not in landed], ""
 
     def rank(issue, entry):
@@ -368,11 +383,15 @@ def classify(issues, state_of, parent_of, landed_of=None, native_blockers_of=Non
             return ("blocked" if native else "unblocked"), True
         section = blocked_by_section(issue.get("body"))
         if section is None:
-            entry["why"] = "no native dependencies and no `Blocked by` of any form, read as None"
+            entry["why"] = (
+                "no native dependencies and no `Blocked by` of any form, read as None"
+            )
             return "unblocked", False
         if section is AMBIGUOUS:
-            entry["why"] = ("the ticket's `Blocked by` is declared more than "
-                            "once, so which one is its own is ambiguous")
+            entry["why"] = (
+                "the ticket's `Blocked by` is declared more than "
+                "once, so which one is its own is ambiguous"
+            )
             return "unresolved", True
         references, why = section_blockers(section)
         if references is None:
@@ -382,9 +401,11 @@ def classify(issues, state_of, parent_of, landed_of=None, native_blockers_of=Non
         states = [(n, state_of(n)) for n in references]
         unreadable = [n for n, state in states if state is None]
         if unreadable:
-            entry["why"] = ("`Blocked by` names "
-                            + ", ".join(f"#{n}" for n in unreadable)
-                            + ", whose state could not be read")
+            entry["why"] = (
+                "`Blocked by` names "
+                + ", ".join(f"#{n}" for n in unreadable)
+                + ", whose state could not be read"
+            )
             return "unresolved", True
         open_blockers = [n for n, state in states if state == "open"]
         failed = ""
@@ -399,11 +420,18 @@ def classify(issues, state_of, parent_of, landed_of=None, native_blockers_of=Non
         return "unblocked", True
 
     for issue in sorted(issues, key=lambda i: i.get("number") or 0):
-        if (issue.get("pull_request") or _is_claimed(issue)
-                or _is_non_dispatchable(issue)):
+        if (
+            issue.get("pull_request")
+            or _is_claimed(issue)
+            or _is_non_dispatchable(issue)
+        ):
             continue
-        entry = {"number": issue.get("number"), "title": issue.get("title"),
-                 "blockers": [], "why": ""}
+        entry = {
+            "number": issue.get("number"),
+            "title": issue.get("title"),
+            "blockers": [],
+            "why": "",
+        }
         name, stated = rank(issue, entry)
         if SPEC_LABEL in tracker_mod.labels(issue) and _is_clear(name, stated):
             # The prerequisites are checked *first*, so `blocked` outranks
@@ -416,8 +444,7 @@ def classify(issues, state_of, parent_of, landed_of=None, native_blockers_of=Non
             # prerequisite this reader could not resolve is not silence,
             # and an unknown prerequisite is not a met one.
             entry["blockers"] = []
-            entry["why"] = ("a spec parent: dispatch with "
-                            + _handoff(entry["number"]))
+            entry["why"] = "a spec parent: dispatch with " + _handoff(entry["number"])
             name = "spec"
         elif _is_clear(name, stated):
             # Same ordering as above: a blocked slice stays `blocked`, since
@@ -437,7 +464,8 @@ def classify(issues, state_of, parent_of, landed_of=None, native_blockers_of=Non
                     entry["why"] = stranded or (
                         f"a slice of spec #{parent['number']}: hand off with "
                         + _handoff(parent["number"])
-                        + ", never as its own ticket")
+                        + ", never as its own ticket"
+                    )
                     name = "stranded" if stranded else "slice"
         buckets[name].append(entry)
     return buckets
@@ -452,8 +480,11 @@ def fetch_landed(tracker, integration_branch):
     once per ticket. GitHub's own closing references stay empty for a PR
     into a non-default branch, so the body is the record. Raises
     `TrackerError` when the list cannot be read."""
-    return {int(n) for body in tracker.merged_bodies(integration_branch)
-            for n in _CLOSES.findall(body)}
+    return {
+        int(n)
+        for body in tracker.merged_bodies(integration_branch)
+        for n in _CLOSES.findall(body)
+    }
 
 
 def fetch_parent(tracker, ticket, issue_of=None):
@@ -510,10 +541,14 @@ def _parent_number(body, repo):
                 return int(ref.group(1))
             unread += line.strip() + " "
     if unread is not None and not _NONE.match(unread):
-        raise tracker_mod.TrackerError(f"`## Parent` names no issue in {repo}"
-                            + (f": {unread.strip()[:80]}" if unread.strip() else ""))
+        raise tracker_mod.TrackerError(
+            f"`## Parent` names no issue in {repo}"
+            + (f": {unread.strip()[:80]}" if unread.strip() else "")
+        )
     if foreign is not None:
-        raise tracker_mod.TrackerError(f"`Part of` names no issue in {repo}: {foreign[:80]}")
+        raise tracker_mod.TrackerError(
+            f"`Part of` names no issue in {repo}: {foreign[:80]}"
+        )
     return None
 
 
@@ -544,7 +579,8 @@ def settled_listing(tracker, label):
         state = now.get("state")
         if state not in ("open", "closed"):
             raise tracker_mod.TrackerError(
-                f"issue #{issue['number']}: re-read answered state {state!r}")
+                f"issue #{issue['number']}: re-read answered state {state!r}"
+            )
         if state == "open" and label in tracker_mod.labels(now):
             kept.append(now)
     return sorted(kept, key=lambda i: i["number"])
@@ -559,10 +595,17 @@ def frontier(repo, label, tracker=None):
     tracker = tracker or tracker_mod.GhTracker(repo)
     state_of = functools.cache(tracker.state)
     issue_of = functools.cache(tracker.issue)  # a failed read raises and is not kept
-    landed = functools.cache(lambda integration_branch: fetch_landed(tracker, integration_branch))
-    return classify(settled_listing(tracker, label), state_of,
-                    lambda ticket: fetch_parent(tracker, ticket, issue_of),
-                    landed, tracker.native_blockers, repo=repo)
+    landed = functools.cache(
+        lambda integration_branch: fetch_landed(tracker, integration_branch)
+    )
+    return classify(
+        settled_listing(tracker, label),
+        state_of,
+        lambda ticket: fetch_parent(tracker, ticket, issue_of),
+        landed,
+        tracker.native_blockers,
+        repo=repo,
+    )
 
 
 def render(buckets):
@@ -572,8 +615,11 @@ def render(buckets):
             note = ""
             if name == "blocked":
                 if entry["blockers"]:
-                    note = "  (blocked by " + ", ".join(
-                        f"#{n}" for n in entry["blockers"]) + ")"
+                    note = (
+                        "  (blocked by "
+                        + ", ".join(f"#{n}" for n in entry["blockers"])
+                        + ")"
+                    )
             elif name != "unblocked":
                 note = f"  ({entry['why']})"
             lines.append(f"{name:<11} {entry['number']} {entry['title']}{note}")

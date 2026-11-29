@@ -22,13 +22,16 @@ Exit 0 with no hit, 1 with any, 2 when git cannot answer or the tree has
 uncommitted changes: a check that could not read the diff it was meant to
 read has not found the tree clean.
 """
+
 import argparse
 import os
 import re
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
-import shellcmd  # noqa: E402  (#1782)
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
+)
+import shellcmd
 
 
 class GitError(Exception):
@@ -47,13 +50,28 @@ def git(repo, *args, ok=(0,)):
 # Top-level definitions, column 0 only: an indented def is a method or a
 # nested helper, whose name is not the file's to export. Keyed by extension
 # because a `def` inside a Markdown code block is prose, not a definition.
-PY = [r"(?:async\s+)?def\s+(\w+)", r"class\s+(\w+)", r"([A-Z][A-Z0-9_]*)\s*(?::[^=]*)?=(?!=)"]
+PY = [
+    r"(?:async\s+)?def\s+(\w+)",
+    r"class\s+(\w+)",
+    r"([A-Z][A-Z0-9_]*)\s*(?::[^=]*)?=(?!=)",
+]
 SH = [r"(?:function\s+)?([A-Za-z_][\w-]*)\s*\(\)", r"function\s+([A-Za-z_][\w-]*)"]
-JS = [r"(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var)\s+([A-Za-z_$][\w$]*)"]
-RS = [r"(?:pub(?:\([^)]*\))?\s+)?(?:fn|struct|enum|trait|const|static|type|mod)\s+(\w+)"]
-DEFINITIONS = {ext: [re.compile(p) for p in pats] for exts, pats in (
-    ((".py",), PY), ((".sh", ".bash"), SH),
-    ((".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx"), JS), ((".rs",), RS)) for ext in exts}
+JS = [
+    r"(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var)\s+([A-Za-z_$][\w$]*)"
+]
+RS = [
+    r"(?:pub(?:\([^)]*\))?\s+)?(?:fn|struct|enum|trait|const|static|type|mod)\s+(\w+)"
+]
+DEFINITIONS = {
+    ext: [re.compile(p) for p in pats]
+    for exts, pats in (
+        ((".py",), PY),
+        ((".sh", ".bash"), SH),
+        ((".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx"), JS),
+        ((".rs",), RS),
+    )
+    for ext in exts
+}
 # A shorter name is an ordinary word (`run`, `get`), and a removed one would
 # flag every sentence that uses it.
 MIN_NAME = 4
@@ -63,8 +81,13 @@ def is_test(path):
     """A test file's top-level names are its own helpers: nothing imports
     them, so another file using the same word is not a stale reference."""
     base = os.path.basename(path)
-    return (base.startswith("test_") or "_test." in base or ".test." in base
-            or path.startswith("tests/") or "/tests/" in path)
+    return (
+        base.startswith("test_")
+        or "_test." in base
+        or ".test." in base
+        or path.startswith("tests/")
+        or "/tests/" in path
+    )
 
 
 def defined(path, text):
@@ -91,18 +114,27 @@ def read_diff(repo, base):
     top-level names its removed lines define outside test files."""
     # Prefixes pinned so a user's diff.noprefix cannot strip the `a/` and
     # `b/` the headers are parsed by.
-    out = git(repo, "diff", "-U0", "--no-color", "--no-ext-diff", "-M",
-              "--src-prefix=a/", "--dst-prefix=b/", f"{base}...HEAD").stdout
+    out = git(
+        repo,
+        "diff",
+        "-U0",
+        "--no-color",
+        "--no-ext-diff",
+        "-M",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        f"{base}...HEAD",
+    ).stdout
     gone, removed = {}, {}
     old = ""
     header = False  # a removed `-- comment` line inside a hunk is not a file header
     for line in out.splitlines():
         if line.startswith("diff --git "):
             header, old = True, ""
-            pair = line[len("diff --git "):]
+            pair = line[len("diff --git ") :]
             # A deletion names one path twice, `a/<p> b/<p>`: the halves are
             # equal, so the split is exact however many spaces <p> holds.
-            old = pair[2:2 + (len(pair) - 5) // 2]
+            old = pair[2 : 2 + (len(pair) - 5) // 2]
         elif line.startswith("@@"):
             header = False
         elif not header:
@@ -110,14 +142,14 @@ def read_diff(repo, base):
                 for name in defined(old, line[1:]):
                     removed.setdefault(name, old)
         elif line.startswith("rename from "):
-            old = line[len("rename from "):]
+            old = line[len("rename from ") :]
         elif line.startswith("rename to "):
-            gone[old] = f"renamed to {line[len('rename to '):]}"
+            gone[old] = f"renamed to {line[len('rename to ') :]}"
         elif line.startswith("deleted file mode"):
             gone[old] = "deleted"
         elif line.startswith("--- a/"):
             # Git ends a header path holding a space with a tab.
-            old = line[len("--- a/"):].rstrip("\t")
+            old = line[len("--- a/") :].rstrip("\t")
     return gone, {n: p for n, p in removed.items() if len(n) >= MIN_NAME}
 
 
@@ -130,7 +162,11 @@ def whole(spelling, before, lead=""):
 
 # A path stands alone when no name character or `/` precedes it (`gate.sh`
 # is not `tools/gate.sh`); a basename may sit under any directory.
-PATH_BEFORE, BASENAME_BEFORE, NAME_BEFORE = "A-Za-z0-9_./-", "A-Za-z0-9_.-", "A-Za-z0-9_$-"
+PATH_BEFORE, BASENAME_BEFORE, NAME_BEFORE = (
+    "A-Za-z0-9_./-",
+    "A-Za-z0-9_.-",
+    "A-Za-z0-9_$-",
+)
 
 
 def hits(repo, pattern):
@@ -153,9 +189,13 @@ def main(argv=None):
         base = args.base or default_base(root)
         dirty = git(root, "status", "--porcelain", "--untracked-files=no").stdout
         if dirty:
-            raise GitError("tracked files have uncommitted changes; the diff reads HEAD, "
-                           "so commit first:\n" + dirty.rstrip())
-        tracked = {os.path.basename(p) for p in git(root, "ls-files").stdout.splitlines()}
+            raise GitError(
+                "tracked files have uncommitted changes; the diff reads HEAD, "
+                "so commit first:\n" + dirty.rstrip()
+            )
+        tracked = {
+            os.path.basename(p) for p in git(root, "ls-files").stdout.splitlines()
+        }
         gone, removed = read_diff(root, base)
         found = 0
         for old, why in sorted(gone.items()):

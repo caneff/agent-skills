@@ -6,6 +6,7 @@ The name is built from two halves so this file does not carry it. The scan
 reads file contents and paths, case-insensitively, over `git ls-files`.
 Exempt: the dated records (`docs/research`, `docs/adr`, the friction log).
 """
+
 import os
 import subprocess
 
@@ -17,14 +18,22 @@ EXEMPT_DIRS = ("docs/research/", "docs/adr/")
 EXEMPT_FILES = ("docs/agents/friction-log.md",)
 # A leaked GIT_DIR would point these at the caller's index; a home of ours keeps
 # a global excludes file from deciding what `add -A` tracks.
-GIT_ENV = {**{k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
-           "HOME": "/nonexistent", "GIT_CONFIG_NOSYSTEM": "1"}
+GIT_ENV = {
+    **{k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+    "HOME": "/nonexistent",
+    "GIT_CONFIG_NOSYSTEM": "1",
+}
 
 
 def offenders(root):
     """Tracked paths under `root` that carry the word in name or content and are not exempt."""
-    listed = subprocess.run(["git", "ls-files", "-z"], cwd=root, check=True,
-                            env=GIT_ENV, capture_output=True).stdout.split(b"\0")
+    listed = subprocess.run(
+        ["git", "ls-files", "-z"],
+        cwd=root,
+        check=True,
+        env=GIT_ENV,
+        capture_output=True,
+    ).stdout.split(b"\0")
     found = []
     for raw in filter(None, listed):
         path = os.fsdecode(raw)
@@ -55,11 +64,14 @@ def repo(tmp_path):
             p.write_text(text)
         subprocess.run(["git", "add", "-A"], cwd=tmp_path, env=GIT_ENV, check=True)
         return str(tmp_path)
+
     return make
 
 
 def test_the_word_in_a_live_file_is_found_in_any_case(repo):
-    root = repo({"a/SKILL.md": "see " + WORD.decode().title() + "\n", "b.md": "clean\n"})
+    root = repo(
+        {"a/SKILL.md": "see " + WORD.decode().title() + "\n", "b.md": "clean\n"}
+    )
     assert offenders(root) == ["a/SKILL.md"]
 
 
@@ -70,8 +82,10 @@ def test_the_word_in_a_tracked_path_is_found(repo):
 
 def test_exempt_paths_pass(repo):
     w = WORD.decode()
-    files = {p: w + "\n" for p in ("docs/research/r.md", "docs/adr/0001.md",
-                                    "docs/agents/friction-log.md")}
+    files = dict.fromkeys(
+        ("docs/research/r.md", "docs/adr/0001.md", "docs/agents/friction-log.md"),
+        w + "\n",
+    )
     assert offenders(repo(files)) == []
 
 

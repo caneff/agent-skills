@@ -1,0 +1,84 @@
+"""What the pinned-tool seam gates share (`tests/check-ruff.py`,
+`tests/check-shellcheck.py`): the files a run checks, narrowed to a diff, and
+the tool binary the project's lockfile pins.
+
+Every refusal exits through `sys.exit` with the gate's own prefix and the
+cause it found. A check that did not run is never a pass (defect class 1)."""
+
+import subprocess
+import sys
+from pathlib import Path
+
+
+def changed_paths(prefix, base):
+    """The paths the diff `<base>...HEAD` touches."""
+    r = subprocess.run(
+        ["git", "diff", "--name-only", "-z", "--no-renames", f"{base}...HEAD"],
+        capture_output=True,
+        text=True,
+    )
+    if r.returncode != 0:
+        sys.exit(f"{prefix}: cannot diff {base}...HEAD: {r.stderr.strip()}")
+    return [p for p in r.stdout.split("\0") if p]
+
+
+def scope(prefix, tracked, base, widening, kind, keep):
+    """The files to check: those of `tracked` that `keep` accepts. With `base`
+    set, only those the diff touches, unless it touches a path in `widening`.
+    An empty list means a narrowed run had nothing to check, and says so; git
+    tracking no such file at all exits."""
+    files = list(tracked)
+    if base:
+        changed = changed_paths(prefix, base)
+        widened = sorted(set(changed) & set(widening))
+        if widened:
+            print(f"{prefix}: {', '.join(widened)} changed: checking the whole repo")
+        else:
+            touched = set(changed)
+            files = [p for p in files if p in touched]
+            files = [p for p in files if keep(p)]
+            if not files:
+                print(
+                    f"{prefix}: no tracked {kind} file changed since {base}: "
+                    "nothing to check"
+                )
+            return files
+    files = [p for p in files if keep(p)]
+    if not files:
+        sys.exit(f"{prefix}: git tracks no {kind} file here, so nothing was checked")
+    return files
+
+
+def pinned(prefix, tool, project):
+    """The `tool` binary the project's lockfile installs: in the scripts
+    directory of the project's own locked environment, never one on PATH
+    (`uv run <tool>` falls back to PATH when the project has none)."""
+    try:
+        r = subprocess.run(
+            [
+                "uv",
+                "run",
+                "--locked",
+                "--project",
+                project,
+                "python",
+                "-c",
+                "import sysconfig; print(sysconfig.get_path('scripts'))",
+            ],
+            capture_output=True,
+            text=True,
+        )
+    except FileNotFoundError:
+        sys.exit(f"{prefix}: uv is not on PATH, so {tool} did not run")
+    if r.returncode != 0:
+        sys.exit(
+            f"{prefix}: {tool} did not run: {project}'s locked environment "
+            f"failed:\n{(r.stdout + r.stderr).strip()}"
+        )
+    binary = Path(r.stdout.strip()) / tool
+    if not binary.is_file():
+        sys.exit(
+            f"{prefix}: {tool} did not run: {project}'s locked environment "
+            f"has no {tool}"
+        )
+    return str(binary)

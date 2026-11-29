@@ -3,6 +3,7 @@ usage gate through the ledger row, and the audit mark it reads and moves. Every
 test drives the command line against a fabricated repo, ledger, usage cache,
 trial doc and `gh`, with `--dry-run` in place of the Codex launch, so nothing
 reaches the real ~/.cache, the real kill switch, GitHub or the Codex quota."""
+
 import hashlib
 import os
 import subprocess
@@ -10,7 +11,6 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from codex_audit_fixtures import AuditEnv, skip_row
 
 HERE = Path(__file__).resolve().parent
@@ -53,7 +53,9 @@ def test_the_kill_switch_stops_the_run_and_records_a_skip_row(case):
     assert "codex reviews off" in r.stdout
     [row] = case.rows()
     assert "codex reviews off" in row["skip_reason"]
-    assert not list(case.cache.glob("codex-audit-*.json")), "a stopped audit has no record"
+    assert not list(case.cache.glob("codex-audit-*.json")), (
+        "a stopped audit has no record"
+    )
 
 
 def test_an_unknown_usage_reading_stops_the_run_and_records_a_skip_row(case):
@@ -84,7 +86,9 @@ def test_nothing_skipped_since_the_mark_stops_the_run_and_records_a_skip_row(cas
 def test_only_left_out_tickets_stop_as_unmatched_never_as_empty(case):
     case.write_ledger([skip_row(11, "size")])
     case.merge(101, 11, "a", "2026-09-26T12:00:00+00:00")
-    case.merge(102, 11, "b", "2026-09-27T12:00:00+00:00")  # two merges close #11: undated
+    case.merge(
+        102, 11, "b", "2026-09-27T12:00:00+00:00"
+    )  # two merges close #11: undated
     r = case.run_audit()
     assert r.returncode == 6, r.stdout + r.stderr
     [row] = case.rows()
@@ -122,18 +126,35 @@ def test_a_clean_run_records_the_range_and_its_prs_and_says_no_findings(dry):
 
 def test_the_launch_worktree_is_removed_after_a_run(dry):
     assert dry.run_audit().returncode == 0
-    assert "codex-audit-" not in dry.git("worktree", "list"), "the launch worktree is removed"
+    assert "codex-audit-" not in dry.git("worktree", "list"), (
+        "the launch worktree is removed"
+    )
     assert not list(dry.cache.glob("*-tree")), "the launch worktree is removed"
 
 
 def test_the_brief_renders_every_audited_ticket_then_the_controller_appendix(dry):
-    dry.issues["14"]["comments"] = [{"author": {"login": "caneff"}, "createdAt": "2026-09-28T00:00:00Z",
-                                     "isMinimized": False, "body": "Also cover d."}]
+    dry.issues["14"]["comments"] = [
+        {
+            "author": {"login": "caneff"},
+            "createdAt": "2026-09-28T00:00:00Z",
+            "isMinimized": False,
+            "body": "Also cover d.",
+        }
+    ]
     assert dry.run_audit().returncode == 0
     [brief] = dry.cache.glob("codex-audit-*-brief.md")
     text = brief.read_text()
-    order = [text.index(s) for s in ("Ticket 11 asks for a.", "Ticket 14 asks for c.", "> Also cover d.",
-                                     "## Controller context", "**Open sibling branches.**", "**Posture.**")]
+    order = [
+        text.index(s)
+        for s in (
+            "Ticket 11 asks for a.",
+            "Ticket 14 asks for c.",
+            "> Also cover d.",
+            "## Controller context",
+            "**Open sibling branches.**",
+            "**Posture.**",
+        )
+    ]
     assert order == sorted(order), text
     assert "Ticket 12" not in text, "a PR that had its gate pass is not briefed"
     assert dry.record()["body_sha256"] == hashlib.sha256(brief.read_bytes()).hexdigest()
@@ -145,8 +166,14 @@ def test_findings_print_with_the_audited_prs_that_touched_their_file(dry):
     r = dry.run_audit("--simulate-out", out)
     assert r.returncode == 0, r.stderr
     lines = r.stdout.splitlines()
-    assert "finding 1 [high] The gate reads an absent answer as a pass (a) — PR #101 ticket #11" in lines
-    assert "finding 2 [medium] A helper nobody calls (g) — no audited PR touched g" in lines
+    assert (
+        "finding 1 [high] The gate reads an absent answer as a pass (a) — PR #101 ticket #11"
+        in lines
+    )
+    assert (
+        "finding 2 [medium] A helper nobody calls (g) — no audited PR touched g"
+        in lines
+    )
     assert "finding 3 [low] A finding that names no file () — names no file" in lines
     [row] = dry.rows()
     assert len(row["findings"]) == 3
@@ -168,7 +195,9 @@ def test_output_that_reads_as_no_findings_section_stops_unreadable(dry):
     r = dry.run_audit("--simulate-out", out)
     assert r.returncode == 5, r.stdout
     assert "read it yourself" in r.stdout
-    assert f"codex-audit.py mark --sha {dry.ceiling}" in r.stdout, "its findings are filed too"
+    assert f"codex-audit.py mark --sha {dry.ceiling}" in r.stdout, (
+        "its findings are filed too"
+    )
     [row] = dry.rows()
     assert row["status"]["fields"]["findings"]["status"] == "unknown"
 
@@ -177,13 +206,17 @@ def test_a_ticket_gh_cannot_read_stops_before_the_launch(dry):
     del dry.issues["14"]
     r = dry.run_audit()
     assert r.returncode == 2, r.stdout
-    assert not list(dry.cache.glob("codex-audit-*.json")), "nothing launched, so no record"
+    assert not list(dry.cache.glob("codex-audit-*.json")), (
+        "nothing launched, so no record"
+    )
     [row] = dry.rows()
     assert "ticket #14" in row["skip_reason"]
 
 
 def test_a_ticket_no_single_merge_closes_is_printed_as_left_out(dry):
-    dry.write_ledger([skip_row(11, "size"), skip_row(14, "ceiling"), skip_row(99, "size")])
+    dry.write_ledger(
+        [skip_row(11, "size"), skip_row(14, "ceiling"), skip_row(99, "size")]
+    )
     r = dry.run_audit()
     assert r.returncode == 0, r.stderr
     assert "left out: ticket #99, not in this audit" in r.stdout
@@ -192,8 +225,12 @@ def test_a_ticket_no_single_merge_closes_is_printed_as_left_out(dry):
 
 def test_a_missing_tool_stops_with_a_row_not_a_traceback(dry):
     for tool in ("git", "python3"):  # everything else, `jq` included, is off PATH
-        os.symlink(subprocess.run(["which", tool], capture_output=True, text=True).stdout.strip(),
-                   dry.bin / tool)
+        os.symlink(
+            subprocess.run(
+                ["which", tool], capture_output=True, text=True
+            ).stdout.strip(),
+            dry.bin / tool,
+        )
     dry.env["PATH"] = str(dry.bin)
     r = dry.run_audit()
     assert r.returncode == 2, r.stdout + r.stderr
@@ -203,17 +240,38 @@ def test_a_missing_tool_stops_with_a_row_not_a_traceback(dry):
 
 
 def test_simulate_flags_without_dry_run_refuse_rather_than_launch(dry):
-    r = subprocess.run([sys.executable, SCRIPT, "run", "--ledger", dry.ledger, "--cache", dry.cache,
-                        "--trial", dry.trial, "--simulate-status", "0"],
-                       cwd=dry.repo, env=dry.env, capture_output=True, text=True)
+    r = subprocess.run(
+        [
+            sys.executable,
+            SCRIPT,
+            "run",
+            "--ledger",
+            dry.ledger,
+            "--cache",
+            dry.cache,
+            "--trial",
+            dry.trial,
+            "--simulate-status",
+            "0",
+        ],
+        cwd=dry.repo,
+        env=dry.env,
+        capture_output=True,
+        text=True,
+    )
     assert r.returncode == 2
     assert "are for --dry-run" in r.stderr
     assert dry.rows() == [], "refused before the gate: nothing ran, nothing recorded"
 
 
 def test_a_dry_run_refuses_to_default_to_the_real_ledger(dry):
-    r = subprocess.run([sys.executable, SCRIPT, "run", "--dry-run", "--cache", dry.cache],
-                       cwd=dry.repo, env=dry.env, capture_output=True, text=True)
+    r = subprocess.run(
+        [sys.executable, SCRIPT, "run", "--dry-run", "--cache", dry.cache],
+        cwd=dry.repo,
+        env=dry.env,
+        capture_output=True,
+        text=True,
+    )
     assert r.returncode == 2
     assert "--dry-run needs --ledger and --cache" in r.stderr
 
@@ -249,7 +307,9 @@ def test_mark_refuses_a_sha_that_does_not_descend_from_the_current_mark(case):
 
 
 def test_mark_refuses_a_sha_that_is_not_a_commit_here(case):
-    case.set_mark("- sudokupad-art: 2026-09-01 " + "0" * 40)  # no skills line, so no descent check
+    case.set_mark(
+        "- sudokupad-art: 2026-09-01 " + "0" * 40
+    )  # no skills line, so no descent check
     r = case.mark("--sha", "f" * 40)
     assert r.returncode == 2
     assert "is not a commit in this checkout" in r.stderr
@@ -282,8 +342,10 @@ def test_mark_adds_a_line_for_a_repo_never_audited(case):
 
 # -- the ticket read, over the issue module's in-memory adapter (#1786) --------
 
+
 def _codex_audit_module():
     import importlib.util
+
     sys.path.insert(0, str(HERE.parent / "common"))
     spec = importlib.util.spec_from_file_location("codex_audit_under_test", SCRIPT)
     mod = importlib.util.module_from_spec(spec)
@@ -294,13 +356,27 @@ def _codex_audit_module():
 def test_render_ticket_feeds_the_trackers_body_and_comments_to_the_program():
     mod = _codex_audit_module()
     import tracker
-    t = tracker.MemoryTracker([{"number": 9, "state": "open", "labels": [], "body": "the body",
-                                "comments": [{"body": "later"}]}])
-    assert mod.render_ticket("o/r", 9, '.body, (.comments[] | "+" + .body)', tracker=t) == "the body\n+later\n"
+
+    t = tracker.MemoryTracker(
+        [
+            {
+                "number": 9,
+                "state": "open",
+                "labels": [],
+                "body": "the body",
+                "comments": [{"body": "later"}],
+            }
+        ]
+    )
+    assert (
+        mod.render_ticket("o/r", 9, '.body, (.comments[] | "+" + .body)', tracker=t)
+        == "the body\n+later\n"
+    )
 
 
 def test_render_ticket_stops_when_the_tracker_cannot_read_the_ticket():
     mod = _codex_audit_module()
     import tracker
+
     with pytest.raises(mod.Stop, match="gh could not read ticket #9"):
         mod.render_ticket("o/r", 9, ".body", tracker=tracker.MemoryTracker())

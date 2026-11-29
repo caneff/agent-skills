@@ -2,6 +2,7 @@
 shared harvest fixture are frozen in `review_ledger_golden/`; the ablation reads them, so a
 refactor of the ledger must leave them byte-identical. A failure here means the output changed:
 decide whether the change is wanted before touching the golden."""
+
 from pathlib import Path
 
 from review_ledger_support import build_cache
@@ -28,9 +29,14 @@ def test_every_row_family_reports_byte_identical_to_the_pre_refactor_ledger(env)
     written by the ledger at 84c70295, before #1774's first refactor, and never by the code
     under test."""
     ledger = GOLDEN / "families.jsonl"
-    for args, golden in ((["--format", "md"], "families.md"),
-                         (["--format", "json"], "families.json"),
-                         (["--prices", str(GOLDEN / "prices.json"), "--split", "none"], "families-priced.md")):
+    for args, golden in (
+        (["--format", "md"], "families.md"),
+        (["--format", "json"], "families.json"),
+        (
+            ["--prices", str(GOLDEN / "prices.json"), "--split", "none"],
+            "families-priced.md",
+        ),
+    ):
         done = env.run("report", "--ledger", ledger, *args)
         assert done.returncode == 0, done.stderr
         assert done.stdout == (GOLDEN / golden).read_text(), golden

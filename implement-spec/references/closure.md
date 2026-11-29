@@ -57,7 +57,7 @@ repo's convention.
   as text. `importlib.util.spec_from_file_location`
   loads are not read. A `sys.path.insert(i, X)` or `sys.path.append(X)` in the
   file adds `X`'s directory as a further base (#1981), so `import helper`
-  reaches `common/helper.py` after an insert of `common/`. `X` is read
+  reaches `<dir>/helper.py` after an insert of `<dir>/`. `X` is read
   statically: string constants, `__file__`, names bound once at module level
   (`HERE = ...`), `os.path.dirname/abspath/realpath/normpath/join`, `str`,
   `Path`, `.resolve()`, `.parent`, `.parents[n]` and `/`. Any other form

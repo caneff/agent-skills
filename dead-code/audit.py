@@ -12,16 +12,21 @@ parsed — vulture's other line shape (`unreachable code after 'return' (100%
 confidence)`, no quoted name) isn't in the stable-format contract and is out
 of scope here.
 """
+
 import json
 import os
 import re
 import subprocess
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness"))
-import auditlib  # noqa: E402
+sys.path.insert(
+    0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness")
+)
+import auditlib
 
-_VULTURE_LINE_RE = re.compile(r"^(?P<file>.+):(?P<line>\d+): unused (?P<kind>[\w ]+) '(?P<name>[^']+)' \((?P<confidence>\d+)% confidence\)$")
+_VULTURE_LINE_RE = re.compile(
+    r"^(?P<file>.+):(?P<line>\d+): unused (?P<kind>[\w ]+) '(?P<name>[^']+)' \((?P<confidence>\d+)% confidence\)$"
+)
 
 
 def parse_vulture(text):
@@ -75,14 +80,32 @@ def parse_knip(text):
         if not isinstance(issues, list):
             raise TypeError("issues is not a list")
     except (ValueError, KeyError, TypeError) as exc:
-        raise KnipFailed(f"knip output is not its JSON report ({exc}): {text[:200]!r}") from None
+        raise KnipFailed(
+            f"knip output is not its JSON report ({exc}): {text[:200]!r}"
+        ) from None
     rows = []
     for issue in issues:
-        for item in issue.get("files", []):
-            rows.append(auditlib.finding("unsure", issue["file"], 1, "unused-file", f"unused file '{item['name']}'"))
-        for key, kind in _KNIP_KINDS:
-            for item in issue.get(key, []):
-                rows.append(auditlib.finding("unsure", issue["file"], item["line"], f"unused-{kind}", f"unused {kind} '{item['name']}'"))
+        rows.extend(
+            auditlib.finding(
+                "unsure",
+                issue["file"],
+                1,
+                "unused-file",
+                f"unused file '{item['name']}'",
+            )
+            for item in issue.get("files", [])
+        )
+        rows.extend(
+            auditlib.finding(
+                "unsure",
+                issue["file"],
+                item["line"],
+                f"unused-{kind}",
+                f"unused {kind} '{item['name']}'",
+            )
+            for key, kind in _KNIP_KINDS
+            for item in issue.get(key, [])
+        )
     return rows
 
 
@@ -91,8 +114,17 @@ def _package_root(scope):
     stopping at the git work tree's top (or the filesystem root outside git).
     knip reads its project from there and refuses a directory with none."""
     scope = os.path.realpath(scope)
-    top = subprocess.run(["git", "-C", scope, "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False)
-    stop = os.path.realpath(top.stdout.strip()) if top.returncode == 0 else os.path.abspath(os.sep)
+    top = subprocess.run(
+        ["git", "-C", scope, "rev-parse", "--show-toplevel"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    stop = (
+        os.path.realpath(top.stdout.strip())
+        if top.returncode == 0
+        else os.path.abspath(os.sep)
+    )
     d = scope
     while True:
         if os.path.isfile(os.path.join(d, "package.json")):
@@ -123,7 +155,9 @@ def run_knip(root, knip_bin=None):
         raise KnipFailed(f"knip exited {done.returncode}: {done.stderr.strip()[:500]}")
     rows = []
     for row in parse_knip(done.stdout):
-        rel = os.path.relpath(os.path.join(project, row["file"]), scope).replace(os.sep, "/")
+        rel = os.path.relpath(os.path.join(project, row["file"]), scope).replace(
+            os.sep, "/"
+        )
         if not rel.startswith("../"):
             rows.append({**row, "file": rel})
     return rows

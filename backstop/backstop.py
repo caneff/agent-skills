@@ -22,6 +22,12 @@ throwaway worktree. Either way the night is one of three outcomes:
                    night prints them too, without a second notice. The same
                    holds for the always-on word count `tests/all.sh` prints
                    (`always-on: total <n> words, over its budget of <b>`, #2016)
+                   and for a time budget the seam did not judge
+                   (`time budget: NOT JUDGED: <why>`, #2071): the night counts
+                   the nights in a row it was not judged, under `$BACKSTOP_DIR`
+                   in `time-budget-unjudged-<owner>__<name>`, and names that
+                   count. A judged night resets it; a seam that prints no
+                   `time budget:` line leaves it as it was
     red            the seam exited non-zero and named its failing suites with
                    `FAIL <suite>` lines
     inconclusive   anything else: the repo's origin, its owner or its
@@ -88,6 +94,7 @@ Exit 0 green, 1 red, 2 inconclusive, 3 when a red or inconclusive night's
 ticket or notification, or a green night's over-budget notification, could not
 be sent.
 """
+
 import argparse
 import collections
 import datetime
@@ -108,18 +115,21 @@ sys.path.insert(0, os.path.join(_HERE, os.pardir, "implement-spec"))
 # too. A neighbour that no longer imports is an inconclusive night, said by
 # `main`.
 try:
-    import scratch_run  # noqa: E402
-    import shellcmd  # noqa: E402
-    from scratch_run import one_line  # noqa: E402
-    import tracker as issue_tracker  # noqa: E402  (#1786)
-    import owners  # noqa: E402  (#2005)
-    from closing_ticket import declaration  # noqa: E402
-    from selector_check import command_of, failing_suites  # noqa: E402
+    import owners
+    import scratch_run
+    import shellcmd
+    import tracker as issue_tracker
+    from closing_ticket import declaration
+    from scratch_run import one_line
+    from selector_check import command_of, failing_suites
+
     _IMPORT_ERROR = None
-except Exception as exc:  # noqa: BLE001 - any import failure, reported by main
+except Exception as exc:  # any import failure, reported by main
     _IMPORT_ERROR = exc
 
-WALL_CLOCK_SECONDS = 3 * 60 * 60  # the seam's own bound; the helper's timeout is for its short calls
+WALL_CLOCK_SECONDS = (
+    3 * 60 * 60
+)  # the seam's own bound; the helper's timeout is for its short calls
 Ctx = collections.namedtuple("Ctx", "root repo default log_dir tracker")
 NOTIFY_SEND = os.path.join(_HERE, os.pardir, "flow", "bin", "notify-send")
 GREEN, RED, INCONCLUSIVE, UNSENT = 0, 1, 2, 3
@@ -130,7 +140,9 @@ SEAM_BEGINS = "backstop: the seam output begins here"
 
 # `sha` is the commit the full run read, `detail` the failing suites on red,
 # else the reason, `ref` where the log is, `run` a CI run's id.
-Night = collections.namedtuple("Night", "outcome sha detail ref run", defaults=(None, None, None, None))
+Night = collections.namedtuple(
+    "Night", "outcome sha detail ref run", defaults=(None, None, None, None)
+)
 
 
 class BackstopError(Exception):
@@ -180,7 +192,9 @@ def seam_command(root, tip):
     try:
         text = git(["show", f"{tip}:AGENTS.md"], cwd=root)
     except BackstopError as exc:
-        raise BackstopError(f"no AGENTS.md at {tip[:12]}: {one_line(exc, 150)}") from exc
+        raise BackstopError(
+            f"no AGENTS.md at {tip[:12]}: {one_line(exc, 150)}"
+        ) from exc
     found = declaration(text)
     if found is None:
         raise BackstopError("AGENTS.md has no `## End-to-end seam` section")
@@ -226,46 +240,91 @@ def ci_night(ctx, workflow):
     try:
         runs = asked(ctx.tracker.runs, workflow, branch)
     except BackstopError as exc:
-        return Night(INCONCLUSIVE, None, f"the scheduled run could not be read: {one_line(exc, 200)}")
+        return Night(
+            INCONCLUSIVE,
+            None,
+            f"the scheduled run could not be read: {one_line(exc, 200)}",
+        )
     if not runs:
         return Night(INCONCLUSIVE, None, f"no scheduled run of {workflow} on {branch}")
     latest = runs[0]
-    sha, url, run_id = latest.get("headSha"), latest.get("url"), latest.get("databaseId")
+    sha, url, run_id = (
+        latest.get("headSha"),
+        latest.get("url"),
+        latest.get("databaseId"),
+    )
     if latest.get("status") != "completed":
-        return Night(INCONCLUSIVE, sha, f"the latest scheduled run {url} is `{latest.get('status')}`, not completed",
-                     url)
+        return Night(
+            INCONCLUSIVE,
+            sha,
+            f"the latest scheduled run {url} is `{latest.get('status')}`, not completed",
+            url,
+        )
     try:
-        created = datetime.datetime.fromisoformat(latest["createdAt"].replace("Z", "+00:00"))
-        age = datetime.datetime.now(datetime.timezone.utc) - created
+        created = datetime.datetime.fromisoformat(
+            latest["createdAt"].replace("Z", "+00:00")
+        )
+        age = datetime.datetime.now(datetime.UTC) - created
     except (KeyError, AttributeError, ValueError):
-        return Night(INCONCLUSIVE, sha, f"the scheduled run {url} carries no readable `createdAt`", url)
+        return Night(
+            INCONCLUSIVE,
+            sha,
+            f"the scheduled run {url} carries no readable `createdAt`",
+            url,
+        )
     if age > datetime.timedelta(hours=MAX_RUN_HOURS):
-        return Night(INCONCLUSIVE, sha, f"the latest scheduled run {url} is from {latest['createdAt']}, "
-                                        f"over {MAX_RUN_HOURS} hours ago", url)
+        return Night(
+            INCONCLUSIVE,
+            sha,
+            f"the latest scheduled run {url} is from {latest['createdAt']}, "
+            f"over {MAX_RUN_HOURS} hours ago",
+            url,
+        )
     try:
         git(["merge-base", "--is-ancestor", str(sha), ctx.default], cwd=ctx.root)
     except BackstopError:
-        return Night(INCONCLUSIVE, None, f"the scheduled run {url} read {sha}, which is not on {ctx.default}", url)
+        return Night(
+            INCONCLUSIVE,
+            None,
+            f"the scheduled run {url} read {sha}, which is not on {ctx.default}",
+            url,
+        )
     conclusion = latest.get("conclusion")
     if conclusion == "success":
         return Night(GREEN, sha, None, url)
     if conclusion != "failure":
-        return Night(INCONCLUSIVE, sha, f"the scheduled run {url} concluded `{conclusion}`", url)
+        return Night(
+            INCONCLUSIVE, sha, f"the scheduled run {url} concluded `{conclusion}`", url
+        )
     if str(run_id) in reported_runs(ctx):
-        return Night(INCONCLUSIVE, sha, f"the latest scheduled run {url} failed and was already reported on an "
-                                        "earlier night; no newer run has completed", url)
+        return Night(
+            INCONCLUSIVE,
+            sha,
+            f"the latest scheduled run {url} failed and was already reported on an "
+            "earlier night; no newer run has completed",
+            url,
+        )
     try:
         text = asked(ctx.tracker.run_failed_log, run_id)
     except BackstopError as exc:
-        return Night(INCONCLUSIVE, sha, f"the scheduled run {url} failed, but its failed log could not be read: "
-                                        f"{one_line(exc, 150)}", url)
+        return Night(
+            INCONCLUSIVE,
+            sha,
+            f"the scheduled run {url} failed, but its failed log could not be read: "
+            f"{one_line(exc, 150)}",
+            url,
+        )
     log = seam_log(ctx)
     with open(log, "w") as f:
         f.writelines(_GH_LOG_PREFIX.sub("", x) + "\n" for x in text.splitlines())
     failed, _ = failing_suites(log)
     if not failed:
-        return Night(INCONCLUSIVE, sha, f"the scheduled run {url} failed, but its log names no `FAIL <suite>` line",
-                     url)
+        return Night(
+            INCONCLUSIVE,
+            sha,
+            f"the scheduled run {url} failed, but its log names no `FAIL <suite>` line",
+            url,
+        )
     return Night(RED, sha, failed, url, run_id)
 
 
@@ -283,7 +342,9 @@ def seam_printed(log):
 
 # `tests/all.sh` marks a suite that passed over its CPU budget on its PASS
 # line; that line is the whole interface.
-_OVER_BUDGET = re.compile(r"^PASS (\S.*?) \(([0-9.]+)s cpu, over its ([0-9.]+)s budget\)$")
+_OVER_BUDGET = re.compile(
+    r"^PASS (\S.*?) \(([0-9.]+)s cpu, over its ([0-9.]+)s budget\)$"
+)
 
 
 def over_budget(log):
@@ -292,14 +353,18 @@ def over_budget(log):
     held back by it."""
     try:
         with open(log, errors="replace") as f:
-            return [m.groups() for m in map(_OVER_BUDGET.match, f.read().splitlines()) if m]
+            return [
+                m.groups() for m in map(_OVER_BUDGET.match, f.read().splitlines()) if m
+            ]
     except OSError:
         return []
 
 
 # `tests/all.sh` prints the always-on word count on every run (#2016); an
 # overrun is read from that line.
-_ALWAYS_ON = re.compile(r"^always-on: total (\d+) words(?:, incomplete: .*)?, over its budget of (\d+)$")
+_ALWAYS_ON = re.compile(
+    r"^always-on: total (\d+) words(?:, incomplete: .*)?, over its budget of (\d+)$"
+)
 
 
 def always_on_overrun(log):
@@ -321,16 +386,68 @@ def always_on_uncounted(log):
     count: a count that was never taken is not one under budget."""
     try:
         with open(log, errors="replace") as f:
-            return any(l.startswith("always-on: not counted") for l in f.read().splitlines())
+            return any(
+                l.startswith("always-on: not counted") for l in f.read().splitlines()
+            )
     except OSError:
         return False
+
+
+# `tests/all.sh` prints its time-budget verdict on a full run that passed
+# (#2071); a loaded box is not judged (Chris's ruling on #2071).
+_TIME_BUDGET = re.compile(r"^time budget: (.*)$")
+
+
+def time_budget_line(log):
+    """The verdict on the seam's `time budget:` line in `log`, or None when
+    there is none or the log cannot be read: a repo whose seam has no budget
+    prints none, so a missing line counts nothing."""
+    try:
+        with open(log, errors="replace") as f:
+            for m in map(_TIME_BUDGET.match, f.read().splitlines()):
+                if m:
+                    return m.group(1)
+    except OSError:
+        pass
+    return None
+
+
+def unjudged_path(ctx):
+    return os.path.join(ctx.log_dir, f"time-budget-unjudged-{repo_slug(ctx)}")
+
+
+def count_unjudged(ctx, verdict):
+    """The nights in a row, this one included, the time budget was not judged:
+    0 after a judged night, which resets the count. A record that cannot be
+    read restarts the count at this night and says so on stderr."""
+    path = unjudged_path(ctx)
+    if not verdict.startswith("NOT JUDGED"):
+        count = 0
+    else:
+        try:
+            with open(path) as f:
+                count = int(f.read().strip()) + 1
+        except FileNotFoundError:
+            count = 1
+        except (OSError, ValueError) as exc:
+            print(
+                f"backstop.py: {path} unreadable, the not-judged count restarts: "
+                f"{one_line(exc, 200)}",
+                file=sys.stderr,
+            )
+            count = 1
+    with open(path, "w") as f:
+        f.write(f"{count}\n")
+    return count
 
 
 def local_night(ctx, tip, jobs):
     try:
         cmd = seam_command(ctx.root, tip)
     except BackstopError as exc:
-        return Night(INCONCLUSIVE, tip, f"the seam could not start: {one_line(exc, 200)}")
+        return Night(
+            INCONCLUSIVE, tip, f"the seam could not start: {one_line(exc, 200)}"
+        )
     log = seam_log(ctx)
     ref = f"`{log}` on the machine the backstop ran on"
     os.environ["TESTS_JOBS"] = str(jobs)
@@ -343,14 +460,26 @@ def local_night(ctx, tip, jobs):
     failed, _ = failing_suites(log)
     if exited == 0:
         if failed:
-            return Night(INCONCLUSIVE, tip, f"`{cmd}` exited 0 but its log names failing suites "
-                                            f"({', '.join(failed)})", ref)
+            return Night(
+                INCONCLUSIVE,
+                tip,
+                f"`{cmd}` exited 0 but its log names failing suites "
+                f"({', '.join(failed)})",
+                ref,
+            )
         if not seam_printed(log):
-            return Night(INCONCLUSIVE, tip, f"`{cmd}` exited 0 and printed nothing", ref)
+            return Night(
+                INCONCLUSIVE, tip, f"`{cmd}` exited 0 and printed nothing", ref
+            )
         return Night(GREEN, tip, None, ref)
     if failed:
         return Night(RED, tip, failed, ref)
-    return Night(INCONCLUSIVE, tip, f"{exited}, and its log ({log}) names no `FAIL <suite>` line", ref)
+    return Night(
+        INCONCLUSIVE,
+        tip,
+        f"{exited}, and its log ({log}) names no `FAIL <suite>` line",
+        ref,
+    )
 
 
 def night(ctx, jobs, workflow):
@@ -358,7 +487,11 @@ def night(ctx, jobs, workflow):
         git(["fetch", "-q", "origin"], cwd=ctx.root)
         tip = git(["rev-parse", ctx.default], cwd=ctx.root)
     except BackstopError as exc:
-        return Night(INCONCLUSIVE, None, f"the tip of {ctx.default} could not be read: {one_line(exc, 200)}")
+        return Night(
+            INCONCLUSIVE,
+            None,
+            f"the tip of {ctx.default} could not be read: {one_line(exc, 200)}",
+        )
     if workflow:
         return ci_night(ctx, workflow)
     return local_night(ctx, tip, jobs)
@@ -394,13 +527,24 @@ Since = collections.namedtuple("Since", "merges direct why")
 
 def commits_since(ctx, last, tip):
     if not last:
-        return Since([], [], "no green run on record, so the merges since one cannot be listed")
+        return Since(
+            [], [], "no green run on record, so the merges since one cannot be listed"
+        )
     try:
-        listed = git(["log", "--first-parent", "--reverse", "--format=%H %s", f"{last}..{tip}"], cwd=ctx.root)
+        listed = git(
+            ["log", "--first-parent", "--reverse", "--format=%H %s", f"{last}..{tip}"],
+            cwd=ctx.root,
+        )
     except BackstopError as exc:
-        return Since([], [], f"the merges since {last} could not be listed: {one_line(exc, 150)}")
+        return Since(
+            [], [], f"the merges since {last} could not be listed: {one_line(exc, 150)}"
+        )
     lines = listed.splitlines()
-    return Since([x for x in lines if _PR.search(x)], [x for x in lines if not _PR.search(x)], None)
+    return Since(
+        [x for x in lines if _PR.search(x)],
+        [x for x in lines if not _PR.search(x)],
+        None,
+    )
 
 
 def pr_listing(ctx, number):
@@ -422,7 +566,7 @@ def verdicts(ctx, last, since, failed):
     commits owe no listing."""
     if since.why or not since.merges:
         why = since.why or f"no PR merge landed since the last green sha {last}"
-        return {s: ("unknown", why) for s in failed}
+        return dict.fromkeys(failed, ("unknown", why))
     listings, gaps = {}, []
     for line in since.merges:
         number = _PR.search(line).group(1)
@@ -437,7 +581,9 @@ def verdicts(ctx, last, since, failed):
         if hits:
             out[suite] = ("hit", f"selected by {', '.join(hits)}")
         elif gaps:
-            readable = f" (none of {', '.join(listings)} selected it)" if listings else ""
+            readable = (
+                f" (none of {', '.join(listings)} selected it)" if listings else ""
+            )
             out[suite] = ("unknown", "; ".join(gaps) + readable)
         else:
             out[suite] = ("miss", f"selected by none of {', '.join(listings)}")
@@ -449,32 +595,69 @@ def record_verdicts(ctx, tip, judged, suites):
     path = verdicts_path(ctx)
     with open(path, "a") as f:
         for s in suites:
-            f.write(json.dumps({"sha": tip, "suite": s, "verdict": judged[s][0],
-                                "date": datetime.date.today().isoformat()}) + "\n")
+            f.write(
+                json.dumps(
+                    {
+                        "sha": tip,
+                        "suite": s,
+                        "verdict": judged[s][0],
+                        "date": datetime.date.today().isoformat(),
+                    }
+                )
+                + "\n"
+            )
     with open(path) as f:
         return sum(json.loads(x).get("verdict") == "miss" for x in f if x.strip())
 
 
 def ticket_body(ctx, tip, last, failed, judged, ref, since):
-    lines = [f"The nightly backstop read the full seam of `{ctx.repo}` on `{ctx.default}` at {tip} and it went red.",
-             "", "## Failing suites", "",
-             "Each with its selector verdict: `hit` when a merge below selected it, `miss` when every merge has a "
-             "listing and none did, `unknown` when a merge's listing is missing.", ""]
+    lines = [
+        f"The nightly backstop read the full seam of `{ctx.repo}` on `{ctx.default}` at {tip} and it went red.",
+        "",
+        "## Failing suites",
+        "",
+        "Each with its selector verdict: `hit` when a merge below selected it, `miss` when every merge has a "
+        "listing and none did, `unknown` when a merge's listing is missing.",
+        "",
+    ]
     lines += [f"- `{s}`: {judged[s][0]}, {judged[s][1]}" for s in failed]
-    lines += ["", f"## Merges since the last green sha ({last or 'none on record'})", ""]
-    lines += [f"- {x}" for x in since.merges] or [f"- ({since.why or 'none that names a PR'})"]
+    lines += [
+        "",
+        f"## Merges since the last green sha ({last or 'none on record'})",
+        "",
+    ]
+    lines += [f"- {x}" for x in since.merges] or [
+        f"- ({since.why or 'none that names a PR'})"
+    ]
     if since.direct:
-        lines += ["", "## Direct commits since the last green sha", "",
-                  "Commits naming no PR: the non-code lane, which runs no narrowed command and owes no listing.", ""]
+        lines += [
+            "",
+            "## Direct commits since the last green sha",
+            "",
+            "Commits naming no PR: the non-code lane, which runs no narrowed command and owes no listing.",
+            "",
+        ]
         lines += [f"- {x}" for x in since.direct]
-    lines += ["", "## Log", "", f"{ref}.", "", f"<!-- backstop suites: {json.dumps(failed)} -->", ""]
+    lines += [
+        "",
+        "## Log",
+        "",
+        f"{ref}.",
+        "",
+        f"<!-- backstop suites: {json.dumps(failed)} -->",
+        "",
+    ]
     return "\n".join(lines)
 
 
 def file_ticket(ctx, tip, failed, body):
     """The new ticket's URL."""
-    title = f"backstop: full seam red on {ctx.default.split('/')[-1]}: {', '.join(failed)}"
-    return asked(ctx.tracker.create_issue, one_line(title, 200), body, ["bug", "ready-for-agent"])
+    title = (
+        f"backstop: full seam red on {ctx.default.split('/')[-1]}: {', '.join(failed)}"
+    )
+    return asked(
+        ctx.tracker.create_issue, one_line(title, 200), body, ["bug", "ready-for-agent"]
+    )
 
 
 def notify(cmd, title, body):
@@ -483,11 +666,18 @@ def notify(cmd, title, body):
     is still notified."""
     try:
         out = subprocess.run([cmd, title, body], capture_output=True, text=True)
-        why = None if out.returncode == 0 else (out.stderr or out.stdout or f"exit {out.returncode}")
+        why = (
+            None
+            if out.returncode == 0
+            else (out.stderr or out.stdout or f"exit {out.returncode}")
+        )
     except OSError as exc:
         why = exc
     if why:
-        print(f"backstop.py: notification not sent: {' '.join(str(why).split())[:200]}", file=sys.stderr)
+        print(
+            f"backstop.py: notification not sent: {' '.join(str(why).split())[:200]}",
+            file=sys.stderr,
+        )
     return not why
 
 
@@ -506,18 +696,29 @@ def report_red(ctx, red, notifier):
         if new:
             since = commits_since(ctx, last, tip)
             judged = verdicts(ctx, last, since, failed)
-            url = file_ticket(ctx, tip, failed, ticket_body(ctx, tip, last, failed, judged, red.ref, since))
+            url = file_ticket(
+                ctx,
+                tip,
+                failed,
+                ticket_body(ctx, tip, last, failed, judged, red.ref, since),
+            )
             body = f"{', '.join(failed)} failing at {tip[:12]}; filed {url}"
             try:
                 misses = record_verdicts(ctx, tip, judged, new)
             except (OSError, ValueError) as exc:
-                print(f"backstop.py: selector verdicts not recorded: {one_line(exc, 200)}", file=sys.stderr)
+                print(
+                    f"backstop.py: selector verdicts not recorded: {one_line(exc, 200)}",
+                    file=sys.stderr,
+                )
                 body += "; selector verdicts not recorded"
             else:
                 body += f"; {misses} selector {'miss' if misses == 1 else 'misses'} on record"
         else:
             held = sorted({named[s] for s in failed})
-            body = f"still red: {', '.join(failed)} at {tip[:12]}, open in " + ", ".join(f"#{n}" for n in held)
+            body = (
+                f"still red: {', '.join(failed)} at {tip[:12]}, open in "
+                + ", ".join(f"#{n}" for n in held)
+            )
     except (BackstopError, ValueError, OSError) as exc:
         body = f"{', '.join(failed)} failing at {tip[:12]}; no ticket filed: {one_line(exc, 200)}"
         print(f"backstop.py: {body}", file=sys.stderr)
@@ -528,7 +729,10 @@ def report_red(ctx, red, notifier):
             with open(reported_runs_path(ctx), "a") as f:
                 f.write(f"{red.run}\n")
         except OSError as exc:
-            print(f"backstop.py: run {red.run} not recorded as reported: {one_line(exc, 200)}", file=sys.stderr)
+            print(
+                f"backstop.py: run {red.run} not recorded as reported: {one_line(exc, 200)}",
+                file=sys.stderr,
+            )
             body += f"; run {red.run} not recorded as reported"
     print(f"backstop: {body}")
     return RED if notify(notifier, title, body) else UNSENT
@@ -537,7 +741,11 @@ def report_red(ctx, red, notifier):
 def report_inconclusive(repo, why, notifier):
     """Notify a night that is neither green nor red; the exit code."""
     print(f"backstop.py: {repo} inconclusive: {why}", file=sys.stderr)
-    return INCONCLUSIVE if notify(notifier, f"backstop: {repo} inconclusive", why) else UNSENT
+    return (
+        INCONCLUSIVE
+        if notify(notifier, f"backstop: {repo} inconclusive", why)
+        else UNSENT
+    )
 
 
 def backstop(args):
@@ -546,77 +754,147 @@ def backstop(args):
     try:
         repo = shellcmd.origin_slug(root)
     except shellcmd.CmdError as exc:
-        return report_inconclusive(args.repo, f"its origin could not be read: {one_line(exc, 200)}", args.notify)
+        return report_inconclusive(
+            args.repo,
+            f"its origin could not be read: {one_line(exc, 200)}",
+            args.notify,
+        )
     if repo is None:
-        return report_inconclusive(args.repo, "its origin is not a github.com repo", args.notify)
+        return report_inconclusive(
+            args.repo, "its origin is not a github.com repo", args.notify
+        )
     try:
         login = asked(issue_tracker.GhTracker(repo).viewer_login)
     except BackstopError as exc:
-        return report_inconclusive(repo, f"the `gh` login could not be read: {one_line(exc, 200)}", args.notify)
+        return report_inconclusive(
+            repo, f"the `gh` login could not be read: {one_line(exc, 200)}", args.notify
+        )
     try:
         owned = owners.is_owned(repo.split("/")[0], login)
     except owners.OwnersError as exc:
-        return report_inconclusive(repo, f"ownership could not be read: {one_line(exc, 200)}", args.notify)
+        return report_inconclusive(
+            repo, f"ownership could not be read: {one_line(exc, 200)}", args.notify
+        )
     if not owned:
-        return report_inconclusive(repo, f"{repo} is not owned by {login} nor on the owned-owners list; the backstop "
-                                         "files tickets only on the caller's own repos", args.notify)
+        return report_inconclusive(
+            repo,
+            f"{repo} is not owned by {login} nor on the owned-owners list; the backstop "
+            "files tickets only on the caller's own repos",
+            args.notify,
+        )
     try:
         default = shellcmd.default_branch(root)
     except shellcmd.CmdError as exc:
-        return report_inconclusive(repo, f"origin/HEAD is not set, so the default branch is unknown: "
-                                         f"{one_line(exc, 300)}", args.notify)
-    state_dir = os.environ.get("BACKSTOP_DIR") or os.path.expanduser("~/.cache/backstop")
+        return report_inconclusive(
+            repo,
+            f"origin/HEAD is not set, so the default branch is unknown: "
+            f"{one_line(exc, 300)}",
+            args.notify,
+        )
+    state_dir = os.environ.get("BACKSTOP_DIR") or os.path.expanduser(
+        "~/.cache/backstop"
+    )
     os.makedirs(state_dir, exist_ok=True)
     ctx = Ctx(root, repo, default, state_dir, issue_tracker.GhTracker(repo))
     result = night(ctx, args.jobs, args.workflow)
     # A CI night has no local log of its own (the one on disk is an earlier
     # failed run's), so it names none. A red night's seam stopped at its first
     # failure, so it names the overruns of the suites that ran before it.
-    over = [] if args.workflow or result.outcome not in (GREEN, RED) else over_budget(seam_log(ctx))
+    over = (
+        []
+        if args.workflow or result.outcome not in (GREEN, RED)
+        else over_budget(seam_log(ctx))
+    )
     for suite, cpu, budget in over:
-        print(f"backstop: over CPU budget: {suite}: {cpu}s cpu over its {budget}s budget")
-    words = None if args.workflow or result.outcome not in (GREEN, RED) else always_on_overrun(seam_log(ctx))
+        print(
+            f"backstop: over CPU budget: {suite}: {cpu}s cpu over its {budget}s budget"
+        )
+    words = (
+        None
+        if args.workflow or result.outcome not in (GREEN, RED)
+        else always_on_overrun(seam_log(ctx))
+    )
     always = f"always-on {words[0]} words over its {words[1]} budget" if words else ""
     if words:
         print(f"backstop: always-on over budget: {words[0]} words against {words[1]}")
-    elif not args.workflow and result.outcome in (GREEN, RED) and always_on_uncounted(seam_log(ctx)):
-        print("backstop: always-on word count was not taken (the checker failed to run)")
+    elif (
+        not args.workflow
+        and result.outcome in (GREEN, RED)
+        and always_on_uncounted(seam_log(ctx))
+    ):
+        print(
+            "backstop: always-on word count was not taken (the checker failed to run)"
+        )
     if result.outcome == GREEN:
         with open(last_green_path(ctx), "w") as f:
             f.write(result.sha + "\n")
         print(f"backstop: {repo} green at {result.sha}")
+        # One notice per green night, naming every reported number at once.
+        heads, bodies = [], []
         if over:
-            title = f"backstop: {repo} green, {len(over)} {'suite' if len(over) == 1 else 'suites'} over " \
-                    f"{'its' if len(over) == 1 else 'their'} CPU budget"
-            if words:
-                title += f", {always}"
-            if not notify(args.notify, title, "; ".join(f"{s}: {c}s against {b}s" for s, c, b in over)):
-                return UNSENT
-        elif words:
-            if not notify(args.notify, f"backstop: {repo} green, {always}",
-                          f"the always-on text is {words[0]} words against a budget of {words[1]}"):
-                return UNSENT
+            heads.append(
+                f"{len(over)} {'suite' if len(over) == 1 else 'suites'} over "
+                f"{'its' if len(over) == 1 else 'their'} CPU budget"
+            )
+            bodies.append("; ".join(f"{s}: {c}s against {b}s" for s, c, b in over))
+        if words:
+            heads.append(always)
+            bodies.append(
+                f"the always-on text is {words[0]} words against a budget of {words[1]}"
+            )
+        verdict = None if args.workflow else time_budget_line(seam_log(ctx))
+        if verdict is not None:
+            unjudged = count_unjudged(ctx, verdict)
+            if unjudged:
+                nights = f"{unjudged} {'night' if unjudged == 1 else 'nights'} in a row"
+                why = verdict.removeprefix("NOT JUDGED: ")
+                print(f"backstop: time budget not judged, {nights}: {why}")
+                heads.append(f"time budget not judged {nights}")
+                bodies.append(f"the time budget was not judged: {why}")
+        if heads and not notify(
+            args.notify,
+            f"backstop: {repo} green, {', '.join(heads)}",
+            "; ".join(bodies),
+        ):
+            return UNSENT
         return GREEN
     if result.outcome == RED:
         return report_red(ctx, result, args.notify)
-    return report_inconclusive(repo, f"{result.detail} (at {result.sha or 'no tip read'})", args.notify)
+    return report_inconclusive(
+        repo, f"{result.detail} (at {result.sha or 'no tip read'})", args.notify
+    )
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--repo", required=True, help="the repo's checkout")
-    parser.add_argument("--jobs", type=positive, required=True, help="the seam's job count (TESTS_JOBS)")
-    parser.add_argument("--workflow", help="the file name of the workflow that runs the full gate on a daily "
-                                           "schedule; without it the seam runs here")
-    parser.add_argument("--notify", default=NOTIFY_SEND, help="the notifier, called as <cmd> <title> <body>")
+    parser.add_argument(
+        "--jobs", type=positive, required=True, help="the seam's job count (TESTS_JOBS)"
+    )
+    parser.add_argument(
+        "--workflow",
+        help="the file name of the workflow that runs the full gate on a daily "
+        "schedule; without it the seam runs here",
+    )
+    parser.add_argument(
+        "--notify",
+        default=NOTIFY_SEND,
+        help="the notifier, called as <cmd> <title> <body>",
+    )
     args = parser.parse_args(argv)
     if _IMPORT_ERROR is not None:
-        return report_inconclusive(args.repo, f"backstop.py could not import its neighbours: "
-                                              f"{type(_IMPORT_ERROR).__name__}: {_IMPORT_ERROR}", args.notify)
+        return report_inconclusive(
+            args.repo,
+            f"backstop.py could not import its neighbours: "
+            f"{type(_IMPORT_ERROR).__name__}: {_IMPORT_ERROR}",
+            args.notify,
+        )
     try:
         return backstop(args)
-    except Exception as exc:  # noqa: BLE001 - a crash must not exit 1, the red code (class 1)
-        why = " ".join(f"backstop.py crashed: {type(exc).__name__}: {exc}".split())[:300]
+    except Exception as exc:  # a crash must not exit 1, the red code (class 1)
+        why = " ".join(f"backstop.py crashed: {type(exc).__name__}: {exc}".split())[
+            :300
+        ]
         return report_inconclusive(args.repo, why, args.notify)
 
 

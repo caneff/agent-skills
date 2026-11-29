@@ -7,7 +7,6 @@ import json
 import re
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -15,7 +14,7 @@ def read_package_file(path: Path) -> str:
     try:
         return path.read_text(encoding="utf-8")
     except OSError as error:
-        raise SystemExit(f"Cannot read {path.relative_to(ROOT)}: {error}")
+        raise SystemExit(f"Cannot read {path.relative_to(ROOT)}: {error}") from error
 
 
 SKILL_PATH = ROOT / "SKILL.md"
@@ -25,13 +24,13 @@ CHANGELOG = read_package_file(ROOT / "CHANGELOG.md")
 try:
     PLUGIN = json.loads(read_package_file(ROOT / ".claude-plugin" / "plugin.json"))
 except json.JSONDecodeError as error:
-    raise SystemExit(f"Fix the JSON in .claude-plugin/plugin.json: {error}")
+    raise SystemExit(f"Fix the JSON in .claude-plugin/plugin.json: {error}") from error
 try:
     CURSOR_PLUGIN = json.loads(
         read_package_file(ROOT / ".cursor-plugin" / "plugin.json")
     )
 except json.JSONDecodeError as error:
-    raise SystemExit(f"Fix the JSON in .cursor-plugin/plugin.json: {error}")
+    raise SystemExit(f"Fix the JSON in .cursor-plugin/plugin.json: {error}") from error
 
 
 def require_match(match: re.Match[str] | None, message: str) -> re.Match[str]:
@@ -59,7 +58,9 @@ for unsupported_field in ("version:", "compatibility:", "allowed-tools:"):
         raise SystemExit(f"Remove unsupported YAML field: {unsupported_field[:-1]}")
 
 skill_version = require_match(
-    re.search(r'(?m)^\s+version:\s*["\']?([0-9]+\.[0-9]+\.[0-9]+)["\']?\s*$', yaml_metadata),
+    re.search(
+        r'(?m)^\s+version:\s*["\']?([0-9]+\.[0-9]+\.[0-9]+)["\']?\s*$', yaml_metadata
+    ),
     "Add metadata.version to SKILL.md as a three-part version",
 ).group(1)
 changelog_version = require_match(
@@ -92,9 +93,13 @@ skill_description = " ".join(
     require_match(
         re.search(r"(?m)^description: \|\n((?:  .*\n)+)", yaml_metadata + "\n"),
         "Write the SKILL.md description as an indented block",
-    ).group(1).split()
+    )
+    .group(1)
+    .split()
 )
-MARKETPLACE = json.loads(read_package_file(ROOT / ".claude-plugin" / "marketplace.json"))
+MARKETPLACE = json.loads(
+    read_package_file(ROOT / ".claude-plugin" / "marketplace.json")
+)
 package_descriptions = {
     str(PLUGIN.get("description", "")),
     str(CURSOR_PLUGIN.get("description", "")),
@@ -115,7 +120,9 @@ skill_patterns = numbered_patterns(
 pattern_numbers = list(skill_patterns)
 pattern_count = len(pattern_numbers)
 if pattern_count == 0 or pattern_numbers != list(range(1, pattern_count + 1)):
-    raise SystemExit(f"Number SKILL.md patterns from 1 upward without gaps: {pattern_numbers}")
+    raise SystemExit(
+        f"Number SKILL.md patterns from 1 upward without gaps: {pattern_numbers}"
+    )
 
 readme_patterns = numbered_patterns(
     re.findall(r"(?m)^\| ([0-9]+) \| \*\*(.+?)\*\*", README), "the README tables"
@@ -130,7 +137,9 @@ renamed = [
     if readme_patterns[number] != name
 ]
 if renamed:
-    raise SystemExit("Match the README pattern names to SKILL.md: " + "; ".join(renamed))
+    raise SystemExit(
+        "Match the README pattern names to SKILL.md: " + "; ".join(renamed)
+    )
 if f"## The {pattern_count} patterns" not in README:
     raise SystemExit(f"Title the README pattern section 'The {pattern_count} patterns'")
 

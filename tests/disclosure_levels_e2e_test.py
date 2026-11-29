@@ -23,6 +23,7 @@ What a green run does NOT cover (the seam is blind to it):
   flow/claude/rules/), which install.test.sh checks under a scratch HOME
   only: a fourth open of the real thing.
 """
+
 import json
 import os
 import re
@@ -50,11 +51,16 @@ def teach_commands():
 
 # hook -> (precursor command, a sentence from the section it must show)
 TEACH_CASES = {
-    "teach-process-kill.sh": ("ps -eo pid,args", "A kill gets its own Bash call and nothing else."),
+    "teach-process-kill.sh": (
+        "ps -eo pid,args",
+        "A kill gets its own Bash call and nothing else.",
+    ),
     "teach-visual.sh": ("zed docs/x.md:3", "never print a path and ask me to open it"),
     "teach-merge.sh": ("gh pr view 5 --repo caneff/agent-skills", "names its repo"),
-    "teach-filing.sh": ('gh issue create --repo caneff/agent-skills --title "teach-lib: x" --body y',
-                        "instead of a new issue"),
+    "teach-filing.sh": (
+        'gh issue create --repo caneff/agent-skills --title "teach-lib: x" --body y',
+        "instead of a new issue",
+    ),
 }
 
 
@@ -65,13 +71,26 @@ def hook_env(tmp_path):
     # teach-filing searches open issues; answer "none" without the network.
     (stub / "gh").write_text("#!/usr/bin/env bash\necho '[]'\n")
     (stub / "gh").chmod(0o755)
-    return dict(os.environ, XDG_CACHE_HOME=str(tmp_path / "cache"), PATH=f"{stub}:{os.environ['PATH']}")
+    return dict(
+        os.environ,
+        XDG_CACHE_HOME=str(tmp_path / "cache"),
+        PATH=f"{stub}:{os.environ['PATH']}",
+    )
 
 
 def fire(env, command_line, session, cmd):
-    payload = json.dumps({"session_id": session, "cwd": str(ROOT), "hook_event_name": "PreToolUse",
-                          "tool_name": "Bash", "tool_input": {"command": cmd}})
-    p = subprocess.run(command_line, shell=True, input=payload, capture_output=True, text=True, env=env)
+    payload = json.dumps(
+        {
+            "session_id": session,
+            "cwd": str(ROOT),
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Bash",
+            "tool_input": {"command": cmd},
+        }
+    )
+    p = subprocess.run(
+        command_line, shell=True, input=payload, capture_output=True, text=True, env=env
+    )
     assert p.returncode == 0, p.stderr
     if not p.stdout.strip():
         return ""
@@ -79,7 +98,9 @@ def fire(env, command_line, session, cmd):
 
 
 def test_every_teaching_hook_is_wired():
-    assert set(teach_commands()) == set(TEACH_CASES), "settings.json teaching hooks changed"
+    assert set(teach_commands()) == set(TEACH_CASES), (
+        "settings.json teaching hooks changed"
+    )
 
 
 @pytest.mark.parametrize("hook", sorted(TEACH_CASES))
@@ -97,7 +118,12 @@ def test_a_teaching_hook_teaches_once(hook, hook_env):
 
 
 WANT_RULE_PATHS = {
-    "instruction-files.md": {"**/CLAUDE.md", "**/AGENTS.md", "**/RULES.md", "**/CODING_STANDARDS.md"},
+    "instruction-files.md": {
+        "**/CLAUDE.md",
+        "**/AGENTS.md",
+        "**/RULES.md",
+        "**/CODING_STANDARDS.md",
+    },
     "skill-files.md": {"**/SKILL.md"},
     "research-notes.md": {"**/docs/research/**"},
 }
@@ -112,9 +138,19 @@ def test_each_rule_is_scoped_to_its_files():
 
 
 def test_recount_count_prints_both_tables(tmp_path):
-    p = subprocess.run([sys.executable, str(CLAUDE / "pointer_reads.py"), "count",
-                        "--end", "2026-10-04T00:00:00Z", "--projects", str(tmp_path)],
-                       capture_output=True, text=True)
+    p = subprocess.run(
+        [
+            sys.executable,
+            str(CLAUDE / "pointer_reads.py"),
+            "count",
+            "--end",
+            "2026-10-04T00:00:00Z",
+            "--projects",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+    )
     assert p.returncode == 0, p.stderr
     assert "Sessions in the window: 0." in p.stdout
     assert p.stdout.count("| SHELL-SAFETY |") == 2

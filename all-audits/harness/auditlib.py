@@ -7,18 +7,32 @@ six-key findings-schema row. Each audit's `audit.py` keeps only its own parse
 function and imports this module via a short path hook (see
 `dead-code/audit.py` for the pattern).
 """
+
 import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "common"))
-import shellcmd  # noqa: E402
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "common")
+)
+import shellcmd
 
 # The one definition of the excluded-directory set. `write_json_mirror`
 # below regenerates the JSON copy `test-audit/audit.mjs` reads.
 EXCLUDED_DIRS = frozenset(
-    {"node_modules", "dist", "build", ".venv", "venv", "vendor", "worktrees", "mutants", ".git"}
+    {
+        "node_modules",
+        "dist",
+        "build",
+        ".venv",
+        "venv",
+        "vendor",
+        "worktrees",
+        "mutants",
+        ".git",
+    }
 )
 
 
@@ -36,10 +50,14 @@ def walk_source(root, suffix=".py", skip=None):
     below, for a caller that wants only "real" source modules)."""
     paths = []
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in EXCLUDED_DIRS and not d.startswith(".")]
+        dirnames[:] = [
+            d for d in dirnames if d not in EXCLUDED_DIRS and not d.startswith(".")
+        ]
         for filename in filenames:
             if filename.endswith(suffix):
-                rel = os.path.relpath(os.path.join(dirpath, filename), root).replace(os.sep, "/")
+                rel = os.path.relpath(os.path.join(dirpath, filename), root).replace(
+                    os.sep, "/"
+                )
                 if skip is None or not skip(rel):
                     paths.append(rel)
     return sorted(paths)
@@ -60,13 +78,17 @@ LANGUAGES = {
 
 # The skills repo root, where `package.json` and `package-lock.json` pin the
 # JavaScript tools the audits run (`npm ci` there installs them).
-SKILLS_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+SKILLS_ROOT = os.path.abspath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+)
 
 
 def node_tool(name, env_var):
     """The path of the pinned JavaScript tool `name`: `$env_var` when set,
     else the one the skills repo's lockfile installs under `node_modules/.bin`."""
-    return os.environ.get(env_var) or os.path.join(SKILLS_ROOT, "node_modules", ".bin", name)
+    return os.environ.get(env_var) or os.path.join(
+        SKILLS_ROOT, "node_modules", ".bin", name
+    )
 
 
 def run_node_tool(path, args, cwd, error):
@@ -77,11 +99,17 @@ def run_node_tool(path, args, cwd, error):
     is named with the OS error, since `npm ci` would not fix it. Nothing is
     downloaded here."""
     try:
-        return subprocess.run([path, *args], cwd=cwd, capture_output=True, text=True, check=False)
+        return subprocess.run(
+            [path, *args], cwd=cwd, capture_output=True, text=True, check=False
+        )
     except OSError as exc:
         name = os.path.basename(path)
-        if path == os.path.join(SKILLS_ROOT, "node_modules", ".bin", name) and not os.path.exists(path):
-            raise error(f"{name} is not installed at {path}; run `npm ci` in {SKILLS_ROOT}") from None
+        if path == os.path.join(
+            SKILLS_ROOT, "node_modules", ".bin", name
+        ) and not os.path.exists(path):
+            raise error(
+                f"{name} is not installed at {path}; run `npm ci` in {SKILLS_ROOT}"
+            ) from None
         raise error(f"{name} at {path} could not start: {exc}") from None
 
 
@@ -122,10 +150,17 @@ def not_applicable(root, languages=("Python",)):
     if not languages:
         return None
     files = tracked_source(root)
-    counts = {lang: sum(f.endswith(suffixes) for f in files) for lang, suffixes in LANGUAGES.items()}
+    counts = {
+        lang: sum(f.endswith(suffixes) for f in files)
+        for lang, suffixes in LANGUAGES.items()
+    }
     if any(counts[lang] for lang in languages):
         return None
-    language, count = max(((l, c) for l, c in counts.items() if l not in languages), key=lambda kv: kv[1], default=(None, 0))
+    language, count = max(
+        ((l, c) for l, c in counts.items() if l not in languages),
+        key=lambda kv: kv[1],
+        default=(None, 0),
+    )
     return language if count else None
 
 
@@ -154,11 +189,14 @@ def is_test_or_fixture(path):
         return True
     if "fixtures" in dirs or "conftest" in name:
         return True
-    if name == "__init__.py" or name.startswith("test_") or name.endswith("_test.py") or ".test." in name:
+    if (
+        name == "__init__.py"
+        or name.startswith("test_")
+        or name.endswith("_test.py")
+        or ".test." in name
+    ):
         return True
-    if not name.endswith((".py", *JS_SUFFIXES)):
-        return True
-    return False
+    return not name.endswith((".py", *JS_SUFFIXES))
 
 
 def finding(bucket, file, line, category, summary, failure="", **extra):
@@ -167,7 +205,14 @@ def finding(bucket, file, line, category, summary, failure="", **extra):
     `failure` defaults to "" — pass-one parsers name what the tool found, not
     the concrete failure a reader would hit; that's the judgment pass's job.
     """
-    row = {"bucket": bucket, "file": file, "line": line, "category": category, "summary": summary, "failure": failure}
+    row = {
+        "bucket": bucket,
+        "file": file,
+        "line": line,
+        "category": category,
+        "summary": summary,
+        "failure": failure,
+    }
     if extra:
         row["extra"] = extra
     return row
@@ -180,13 +225,17 @@ def run_cli(argv, parse, nargs=1, usage=None):
     given), calls `parse(*contents)`, and prints one JSON line per row.
     """
     if nargs == 1:
-        text = sys.stdin.read() if len(argv) < 2 else open(argv[1], encoding="utf-8").read()
+        text = (
+            sys.stdin.read()
+            if len(argv) < 2
+            else Path(argv[1]).read_text(encoding="utf-8")
+        )
         args = (text,)
     else:
         if len(argv) < 1 + nargs:
             print(usage or f"usage: audit.py <{nargs} args>", file=sys.stderr)
             sys.exit(1)
-        args = tuple(open(a, encoding="utf-8").read() for a in argv[1 : 1 + nargs])
+        args = tuple(Path(a).read_text(encoding="utf-8") for a in argv[1 : 1 + nargs])
     for row in parse(*args):
         print(json.dumps(row))
 
@@ -207,7 +256,10 @@ def main(argv):
         sys.exit(applicable_cli(argv[2]))
     if argv[1:2] == ["--applicable"] and len(argv) == 5 and argv[3] == "--languages":
         sys.exit(applicable_cli(argv[2], tuple(argv[4].split(","))))
-    print("usage: auditlib.py --write-json-mirror <path> | --applicable <repo> [--languages A,B]", file=sys.stderr)
+    print(
+        "usage: auditlib.py --write-json-mirror <path> | --applicable <repo> [--languages A,B]",
+        file=sys.stderr,
+    )
     sys.exit(1)
 
 

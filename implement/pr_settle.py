@@ -40,15 +40,18 @@ It does not wait for a failed check, a draft, a closed or merged PR, or any
 state but the three above (`BEHIND`, `DIRTY`, ...): nothing waited on resolves
 those, even with a check running.
 """
+
 import argparse
 import os
 import re
 import sys
 import time
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
-import tracker as issue_tracker  # noqa: E402  (#1786)
-import owners  # noqa: E402  (#2005)
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
+)
+import owners
+import tracker as issue_tracker
 
 UNKNOWN_SECONDS = 60
 CHECKS_SECONDS = 15 * 60
@@ -78,13 +81,20 @@ def classify(rollup):
     that completed badly, read from a `statusCheckRollup`."""
     pending, failed = [], []
     for check in rollup:
-        if check.get("__typename") == "StatusContext" or ("state" in check and "status" not in check):
-            name, state = check.get("context") or check.get("name") or "?", check.get("state")
+        if check.get("__typename") == "StatusContext" or (
+            "state" in check and "status" not in check
+        ):
+            name, state = (
+                check.get("context") or check.get("name") or "?",
+                check.get("state"),
+            )
             if state in FAILING_CONTEXT:
                 failed.append(name)
             elif state in PENDING_CONTEXT:
                 pending.append(name)
-            elif state != "SUCCESS":  # a state this table has never seen is a failure, as for a CheckRun
+            elif (
+                state != "SUCCESS"
+            ):  # a state this table has never seen is a failure, as for a CheckRun
                 failed.append(name)
             continue
         name = check.get("name") or "?"
@@ -129,7 +139,9 @@ def line(view):
     return f"draft={str(bool(view['isDraft'])).lower()} state={view['mergeStateStatus']} head={view['headRefOid']}"
 
 
-def settle(read, head=None, sleep=time.sleep, now=time.monotonic, poll=POLL_SECONDS, *, ci):
+def settle(
+    read, head=None, sleep=time.sleep, now=time.monotonic, poll=POLL_SECONDS, *, ci
+):
     """Re-read `read()` (a `gh pr view` as a dict) until the PR is CLEAN and
     return that view, or raise `SettleError` on a limit or a refusal. With
     `head`, a PR whose head is another sha is refused too. `ci()` says whether
@@ -144,6 +156,7 @@ def settle(read, head=None, sleep=time.sleep, now=time.monotonic, poll=POLL_SECO
         if not asked:
             asked.append(ci())
         return asked[0]
+
     while True:
         view = read()
         missing = [k for k in FIELDS.split(",") if k not in view]
@@ -156,7 +169,9 @@ def settle(read, head=None, sleep=time.sleep, now=time.monotonic, poll=POLL_SECO
             raise SettleError("is still a draft", view)
         pending, failed = classify(view["statusCheckRollup"])
         if failed:
-            raise SettleError(f"has a failed check: {', '.join(failed)} (state {state})", view)
+            raise SettleError(
+                f"has a failed check: {', '.join(failed)} (state {state})", view
+            )
         if head and view["headRefOid"] != head:
             raise SettleError(f"head moved from {head} to {view['headRefOid']}", view)
         if state == "CLEAN":
@@ -168,26 +183,38 @@ def settle(read, head=None, sleep=time.sleep, now=time.monotonic, poll=POLL_SECO
         if pending and state != "UNKNOWN":
             quiet_since = t
             if t - start >= CHECKS_SECONDS:
-                raise SettleError(f"is {state} with {', '.join(pending)} still running after "
-                                  f"{CHECKS_SECONDS} s, not {'settled' if state == 'CLEAN' else 'CLEAN'}", view)
+                raise SettleError(
+                    f"is {state} with {', '.join(pending)} still running after "
+                    f"{CHECKS_SECONDS} s, not {'settled' if state == 'CLEAN' else 'CLEAN'}",
+                    view,
+                )
         elif state == "UNKNOWN" or not view["statusCheckRollup"]:
             if t - quiet_since >= UNKNOWN_SECONDS:
-                if state == "CLEAN":  # only reached when the repo has, or may have, a pull_request workflow
-                    raise SettleError(f"is CLEAN but no check registered on head {view['headRefOid']} after "
-                                      f"{UNKNOWN_SECONDS} s; the repo's workflows run on pull_request, "
-                                      "or could not be read", view)
-                raise SettleError(f"is {state} after {UNKNOWN_SECONDS} s, not CLEAN", view)
+                if (
+                    state == "CLEAN"
+                ):  # only reached when the repo has, or may have, a pull_request workflow
+                    raise SettleError(
+                        f"is CLEAN but no check registered on head {view['headRefOid']} after "
+                        f"{UNKNOWN_SECONDS} s; the repo's workflows run on pull_request, "
+                        "or could not be read",
+                        view,
+                    )
+                raise SettleError(
+                    f"is {state} after {UNKNOWN_SECONDS} s, not CLEAN", view
+                )
         else:  # every check is in and passed, and the state is still not CLEAN: waiting changes nothing
             raise SettleError(f"is {state}, not CLEAN", view)
         sleep(poll)
 
 
-def merge(read, gh_merge, head, sleep=time.sleep, now=time.monotonic, poll=POLL_SECONDS, *, ci):
+def merge(
+    read, gh_merge, head, sleep=time.sleep, now=time.monotonic, poll=POLL_SECONDS, *, ci
+):
     """Settle, then `gh_merge(head)` -> `(exit code, output)`; a "Base branch
     was modified" refusal settles again and retries, up to `MERGE_RETRIES`
     times. The merge is bound to `head`: a PR whose head moved is refused."""
     refusal = ""
-    for attempt in range(MERGE_RETRIES + 1):
+    for _attempt in range(MERGE_RETRIES + 1):
         view = settle(read, head=head, sleep=sleep, now=now, poll=poll, ci=ci)
         code, text = gh_merge(head)
         if code == 0:
@@ -211,6 +238,7 @@ def gh_reader(pr, repo, extra="", tracker=None):
             return tracker.pr_view(pr, fields)
         except issue_tracker.TrackerError as exc:
             raise SettleError(f"gh pr view failed: {exc}") from exc
+
     return read
 
 
@@ -226,6 +254,7 @@ def gh_merger(pr, repo, tracker=None):
         except issue_tracker.TrackerError as exc:
             return 1, str(exc)
         return 0, ""
+
     return do
 
 
@@ -239,43 +268,61 @@ def require_own_repo(repo, tracker=None):
     try:
         login = (tracker or issue_tracker.GhTracker(repo)).viewer_login()
     except issue_tracker.TrackerError as exc:
-        raise SettleError(f"refusing to merge: could not read the gh login ({exc})") from exc
+        raise SettleError(
+            f"refusing to merge: could not read the gh login ({exc})"
+        ) from exc
     owner = repo.split("/")[0] if repo.count("/") == 1 else ""
     try:
         owned = owners.is_owned(owner, login)
     except owners.OwnersError as exc:
         raise SettleError(f"refusing to merge {repo}: {exc}") from exc
     if not owned:
-        raise SettleError(f"refusing to merge {repo}: owner {owner or '?'} is not the gh login {login} "
-                          "nor on the owned-owners list; that merge is the owner's to run")
+        raise SettleError(
+            f"refusing to merge {repo}: owner {owner or '?'} is not the gh login {login} "
+            "nor on the owned-owners list; that merge is the owner's to run"
+        )
 
 
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("pr")
     ap.add_argument("--repo", required=True)
-    ap.add_argument("--head", help="the sha the PR must still have (required with --merge)")
+    ap.add_argument(
+        "--head", help="the sha the PR must still have (required with --merge)"
+    )
     ap.add_argument("--merge", action="store_true", help="squash-merge once CLEAN")
     args = ap.parse_args(argv)
     if args.merge and not args.pr.isdigit():
-        ap.error("--merge takes the PR's number: a URL or branch names its own repo, past the ownership check")
+        ap.error(
+            "--merge takes the PR's number: a URL or branch names its own repo, past the ownership check"
+        )
     if args.merge and not args.head:
-        ap.error("--merge needs --head <sha>: the merge is bound to the head the seam ran on")
+        ap.error(
+            "--merge needs --head <sha>: the merge is bound to the head the seam ran on"
+        )
     read = gh_reader(args.pr, args.repo)
     gh = issue_tracker.GhTracker(args.repo)
 
     def ci():
         return runs_on_pull_request(gh)
+
     last = {}
 
     def tracked():
         last.clear()
         last.update(read())
         return last
+
     try:
         if args.merge:
             require_own_repo(args.repo)
-            view = merge(tracked, gh_merger(args.pr, args.repo), args.head, poll=POLL_SECONDS, ci=ci)
+            view = merge(
+                tracked,
+                gh_merger(args.pr, args.repo),
+                args.head,
+                poll=POLL_SECONDS,
+                ci=ci,
+            )
         else:
             view = settle(tracked, head=args.head, poll=POLL_SECONDS, ci=ci)
     except SettleError as exc:

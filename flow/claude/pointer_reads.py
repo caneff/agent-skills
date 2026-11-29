@@ -25,20 +25,22 @@ yet". `install-cron` adds that crontab line once.
 
 Pure grep: no model call.
 """
+
 from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import subprocess
 import sys
 import tempfile
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "common"))
-import shellcmd  # noqa: E402  (one way to ask git: common/shellcmd.py, #1781)
+import contextlib
+
+import shellcmd
 
 TICKET = 1413
 REPO = "caneff/agent-skills"
@@ -51,12 +53,16 @@ ROOT = Path(__file__).resolve().parents[2]
 def cron_line() -> str:
     # The primary checkout, never this file's own worktree, which merge-cleanup
     # deletes. Absolute paths throughout: cron runs with PATH=/usr/bin:/bin.
-    common = shellcmd.git(["-C", str(ROOT), "rev-parse", "--path-format=absolute",
-                           "--git-common-dir"]).stdout
+    common = shellcmd.git(
+        ["-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"]
+    ).stdout
     primary = Path(common.strip()).parent
-    return (f"17 9 * * * PATH={Path.home()}/.local/bin:/usr/bin:/bin python3 "
-            f"{primary}/flow/claude/pointer_reads.py recount "
-            f">> {Path.home()}/.cache/pointer-reads-recount.log 2>&1  {CRON_TAG}")
+    return (
+        f"17 9 * * * PATH={Path.home()}/.local/bin:/usr/bin:/bin python3 "
+        f"{primary}/flow/claude/pointer_reads.py recount "
+        f">> {Path.home()}/.cache/pointer-reads-recount.log 2>&1  {CRON_TAG}"
+    )
+
 
 # (doc, trigger regex, skills that already carry the procedure): the
 # 2026-10-04 note's rows, in its order, less a skill since retired.
@@ -64,8 +70,11 @@ def cron_line() -> str:
 # boundary.
 DOCS = [
     ("OPERATIONS", "gh pr merge|implement-dispatch|merge-cleanup", "implement"),
-    ("WORKFLOW", "gh issue create|gh issue edit",
-     "implement|file-ticket|to-tickets|to-spec|wayfinder|grilling"),
+    (
+        "WORKFLOW",
+        "gh issue create|gh issue edit",
+        "implement|file-ticket|to-tickets|to-spec|wayfinder|grilling",
+    ),
     ("VISUAL-INSPECTION", "shot-scraper|zed ", "computer-use|visual-teach|prototype"),
     ("SHELL-SAFETY", "pkill|kill -|kill [0-9]", "diagnosing-bugs"),
 ]
@@ -76,7 +85,7 @@ def iso(s: str) -> datetime:
 
 
 def stamp(t: datetime) -> str:
-    return t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return t.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def transcript(path: Path, start: datetime, end: datetime) -> str | None:
@@ -89,10 +98,8 @@ def transcript(path: Path, start: datetime, end: datetime) -> str | None:
             except (ValueError, AttributeError):
                 ts = None
             if isinstance(ts, str):
-                try:
+                with contextlib.suppress(ValueError):
                     last = iso(ts)
-                except ValueError:
-                    pass
             if last is not None and last > end:
                 break
             if last is not None and last > start:
@@ -100,7 +107,7 @@ def transcript(path: Path, start: datetime, end: datetime) -> str | None:
             kept.append(raw)
     # A line appended without a timestamp still moves the mtime, and the
     # original `find -mtime -14` counted that file.
-    mtime = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
+    mtime = datetime.fromtimestamp(path.stat().st_mtime, UTC)
     if start < mtime <= end:
         inside = True
     return "".join(kept) if inside else None
@@ -120,8 +127,10 @@ def sessions(projects: Path, start: datetime, end: datetime) -> list[str]:
 def tables(projects: Path, start: datetime, end: datetime) -> str:
     texts = sessions(projects, start, end)
     raw = ["| Doc | Trigger regex | Triggered | Read |", "|---|---|---|---|"]
-    covered = ["| Doc | Triggered | Not covered by a skill | Of those, read the doc |",
-               "|---|---|---|---|"]
+    covered = [
+        "| Doc | Triggered | Not covered by a skill | Of those, read the doc |",
+        "|---|---|---|---|",
+    ]
     for doc, trigger, skills in DOCS:
         trig = re.compile(r'"command":"[^"]*(' + trigger + ")")
         read = re.compile(r'"(file_path|command)":"[^"]*flow/claude/' + doc + r"\.md")
@@ -131,9 +140,19 @@ def tables(projects: Path, start: datetime, end: datetime) -> str:
         n_read = sum(1 for t in hit if read.search(t))
         cell = trigger.replace("|", "\\|")  # a bare | would end the table cell
         raw.append(f"| {doc} | `{cell}` | {len(hit)} | {n_read} |")
-        covered.append(f"| {doc} | {len(hit)} | {len(bare)} | {sum(1 for t in bare if read.search(t))} |")
-    return "\n".join([f"Window: {stamp(start)} to {stamp(end)}. Sessions in the window: {len(texts)}.",
-                      "", *raw, "", *covered, ""])
+        covered.append(
+            f"| {doc} | {len(hit)} | {len(bare)} | {sum(1 for t in bare if read.search(t))} |"
+        )
+    return "\n".join(
+        [
+            f"Window: {stamp(start)} to {stamp(end)}. Sessions in the window: {len(texts)}.",
+            "",
+            *raw,
+            "",
+            *covered,
+            "",
+        ]
+    )
 
 
 class Refusal(RuntimeError):
@@ -142,15 +161,29 @@ class Refusal(RuntimeError):
 
 def closed_at() -> datetime | None:
     """The tracking ticket's closedAt; None while it is open. Raises on anything unreadable."""
-    p = subprocess.run(["gh", "issue", "view", str(TICKET), "--repo", REPO, "--json", "state,closedAt"],
-                       capture_output=True, text=True)
+    p = subprocess.run(
+        [
+            "gh",
+            "issue",
+            "view",
+            str(TICKET),
+            "--repo",
+            REPO,
+            "--json",
+            "state,closedAt",
+        ],
+        capture_output=True,
+        text=True,
+    )
     if p.returncode != 0:
         raise Refusal(f"gh could not read closedAt for #{TICKET}: {p.stderr.strip()}")
     try:
         data = json.loads(p.stdout)
         state, when = data["state"], data["closedAt"]
     except (ValueError, KeyError, TypeError) as e:
-        raise Refusal(f"gh returned no readable closedAt for #{TICKET}: {e!r}: {p.stdout[:200]}")
+        raise Refusal(
+            f"gh returned no readable closedAt for #{TICKET}: {e!r}: {p.stdout[:200]}"
+        ) from e
     if state == "OPEN":
         return None
     if not when:
@@ -205,12 +238,16 @@ def recount_or_raise(today: datetime, root: Path, projects: Path) -> int:
     # Fourteen days with no transcript on this box means the count could not
     # see them (a moved or pruned projects dir), never that nothing ran.
     if not sessions(projects, closed, end):
-        raise Refusal(f"no transcripts under {projects} between {stamp(closed)} and {stamp(end)}")
+        raise Refusal(
+            f"no transcripts under {projects} between {stamp(closed)} and {stamp(end)}"
+        )
     heading = f"## Re-count {end:%Y-%m-%d}"
-    body = (f"\n{heading}: 14 days after #{TICKET} closed\n\n"
-            f"Same space and regexes as above, over the 14 days after #{TICKET} closed at "
-            f"{stamp(closed)}; written by `flow/claude/pointer_reads.py recount` from cron.\n\n"
-            + tables(projects, closed, end))
+    body = (
+        f"\n{heading}: 14 days after #{TICKET} closed\n\n"
+        f"Same space and regexes as above, over the 14 days after #{TICKET} closed at "
+        f"{stamp(closed)}; written by `flow/claude/pointer_reads.py recount` from cron.\n\n"
+        + tables(projects, closed, end)
+    )
     git("fetch", "-q", "origin", "main", cwd=root)
     with tempfile.TemporaryDirectory(prefix="pointer-reads-") as tmp:
         tree = Path(tmp) / "tree"
@@ -229,8 +266,15 @@ def push_note(tree: Path, heading: str, body: str) -> None:
     if heading not in note.read_text():
         with open(note, "a") as f:
             f.write(body)
-        git("commit", "-q", "-m", f"research: pointer-doc re-count 14 days after #{TICKET}",
-            "--", NOTE, cwd=tree)
+        git(
+            "commit",
+            "-q",
+            "-m",
+            f"research: pointer-doc re-count 14 days after #{TICKET}",
+            "--",
+            NOTE,
+            cwd=tree,
+        )
         git("push", "-q", "origin", "HEAD:main", cwd=tree)
         print(f"appended {heading} to {NOTE} and pushed")
 
@@ -257,11 +301,15 @@ def main() -> int:
     c = sub.add_parser("count")
     c.add_argument("--end", type=iso, required=True)
     c.add_argument("--start", type=iso)
-    c.add_argument("--projects", type=Path, default=Path.home() / ".claude" / "projects")
+    c.add_argument(
+        "--projects", type=Path, default=Path.home() / ".claude" / "projects"
+    )
     r = sub.add_parser("recount")
-    r.add_argument("--today", type=iso, default=datetime.now(timezone.utc))
+    r.add_argument("--today", type=iso, default=datetime.now(UTC))
     r.add_argument("--root", type=Path, default=ROOT)
-    r.add_argument("--projects", type=Path, default=Path.home() / ".claude" / "projects")
+    r.add_argument(
+        "--projects", type=Path, default=Path.home() / ".claude" / "projects"
+    )
     sub.add_parser("install-cron")
     a = ap.parse_args()
     if a.cmd == "count":

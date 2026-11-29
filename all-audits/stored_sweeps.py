@@ -9,6 +9,7 @@ record is closed. The sweep driver calls it; it never spawns `claude`.
 Every `gh` call goes through `common/tracker.py` (#1730, #1879), so each is
 bounded by a timeout and a failed call raises rather than reading as an answer.
 """
+
 import datetime as _dt
 import glob
 import json
@@ -16,12 +17,17 @@ import os
 import re
 import shutil
 import sys
+from pathlib import Path
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
+)
 
-import tracker  # noqa: E402
+import tracker
 
-MULTI_DIR = "multi"  # under stored_sweeps_base(): one folder per sweep id, never a repo's
+MULTI_DIR = (
+    "multi"  # under stored_sweeps_base(): one folder per sweep id, never a repo's
+)
 OWNER = "caneff"
 
 
@@ -33,7 +39,10 @@ def new_tracker(slug=None):
 
 def stored_sweeps_base():
     """Where finished sweeps live: outside the run-folder cache the driver prunes."""
-    return os.path.join(os.environ.get("XDG_DATA_HOME", os.path.expanduser("~/.local/share")), "all-audits")
+    return os.path.join(
+        os.environ.get("XDG_DATA_HOME", os.path.expanduser("~/.local/share")),
+        "all-audits",
+    )
 
 
 def repo_identity(repo):
@@ -60,7 +69,9 @@ def triage_label(checkout):
     docs/agents/triage-labels.md mapping, else the role's own name."""
     path = os.path.join(checkout, "docs", "agents", "triage-labels.md")
     if os.path.isfile(path):
-        for line in open(path, encoding="utf-8", errors="replace"):
+        for line in (
+            Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
+        ):
             cells = [c.strip().strip("`") for c in line.strip().strip("|").split("|")]
             if len(cells) >= 2 and cells[0] == TRIAGE_ROLE and cells[1]:
                 return cells[1]
@@ -85,8 +96,11 @@ def repo_sweep_dirs(name="*", sweep_id="*"):
     """Every repo's stored sweep folder, sorted, `name` and `sweep_id` as glob
     patterns. The multi-repo index folder (`MULTI_DIR`, #1721) holds no repo's
     sweeps and is never one."""
-    return [d for d in sorted(glob.glob(os.path.join(stored_sweeps_base(), name, sweep_id)))
-            if os.path.isdir(d) and os.path.basename(os.path.dirname(d)) != MULTI_DIR]
+    return [
+        d
+        for d in sorted(glob.glob(os.path.join(stored_sweeps_base(), name, sweep_id)))
+        if os.path.isdir(d) and os.path.basename(os.path.dirname(d)) != MULTI_DIR
+    ]
 
 
 def stored_records(name=None):
@@ -98,7 +112,7 @@ def stored_records(name=None):
         if not os.path.isfile(path):
             continue
         try:
-            rec = json.load(open(path, encoding="utf-8"))
+            rec = json.loads(Path(path).read_text(encoding="utf-8"))
             rec["issue"], rec["url"] = int(rec["issue"]), str(rec["url"])
         except (OSError, ValueError, KeyError, TypeError):
             rec = None
@@ -109,7 +123,9 @@ def record_repo(sweep, rec):
     """The GitHub repo a record was filed in. A record written before it held
     `owner/name` falls back to its directory's name."""
     slug = str(rec.get("repo", ""))
-    return slug if "/" in slug else f"{OWNER}/{os.path.basename(os.path.dirname(sweep))}"
+    return (
+        slug if "/" in slug else f"{OWNER}/{os.path.basename(os.path.dirname(sweep))}"
+    )
 
 
 def issue_state(number, slug):
@@ -134,7 +150,10 @@ def earlier_record(name):
         return "", None
     sweep, rec = records[-1]
     if rec is None:
-        return None, f"earlier record check failed ({os.path.join(sweep, RECORD_FILE)} unreadable)"
+        return (
+            None,
+            f"earlier record check failed ({os.path.join(sweep, RECORD_FILE)} unreadable)",
+        )
     state, why = issue_state(rec["issue"], record_repo(sweep, rec))
     if state is None:
         return None, f"earlier record check failed (issue #{rec['issue']}: {why})"
@@ -158,7 +177,8 @@ def resume_unposted(name):
     while rec["unposted"]:
         try:
             new_tracker(record_repo(sweep, rec)).comment_from_file(
-                rec["issue"], os.path.join(sweep, rec["unposted"][0]))
+                rec["issue"], os.path.join(sweep, rec["unposted"][0])
+            )
         except tracker.TrackerError as e:
             return f"audit record {rec['url']} still misses comments {', '.join(rec['unposted'])} ({e})"
         rec["unposted"].pop(0)
@@ -173,7 +193,11 @@ def latest_record_url(name):
     record history, which outlives the stored sweeps closing deletes."""
     path = record_history(name)
     urls = []
-    for line in open(path, encoding="utf-8").read().splitlines() if os.path.isfile(path) else []:
+    for line in (
+        Path(path).read_text(encoding="utf-8").splitlines()
+        if os.path.isfile(path)
+        else []
+    ):
         try:
             urls.append(str(json.loads(line)["url"]))
         except (ValueError, KeyError, TypeError):
@@ -192,7 +216,9 @@ def open_specs_of(sweep, rec):
     comment. A listing that fails, is not a list of bodies, or fills the
     limit (so may hide an open spec) is a refusal, never "none open"."""
     try:
-        listed = new_tracker(record_repo(sweep, rec)).open_issues("number,body", SPEC_LIST_LIMIT)
+        listed = new_tracker(record_repo(sweep, rec)).open_issues(
+            "number,body", SPEC_LIST_LIMIT
+        )
     except tracker.TrackerError as e:
         return None, f"open-spec lookup failed ({e})"
     try:
@@ -200,9 +226,14 @@ def open_specs_of(sweep, rec):
     except (ValueError, KeyError, TypeError):
         return None, "open-spec lookup failed (gh reply unreadable)"
     if len(issues) >= SPEC_LIST_LIMIT:
-        return None, f"open-spec lookup may be incomplete ({SPEC_LIST_LIMIT} open issues listed)"
-    named = re.compile(r"^[\s>*_-]*Sweep run:.*[/\\]%s[/\\]%s(?![\w-])" % (
-        re.escape(os.path.basename(os.path.dirname(sweep))), re.escape(os.path.basename(sweep))), re.M)
+        return (
+            None,
+            f"open-spec lookup may be incomplete ({SPEC_LIST_LIMIT} open issues listed)",
+        )
+    named = re.compile(
+        rf"^[\s>*_-]*Sweep run:.*[/\\]{re.escape(os.path.basename(os.path.dirname(sweep)))}[/\\]{re.escape(os.path.basename(sweep))}(?![\w-])",
+        re.M,
+    )
     return [n for n, body in issues if named.search(body)], None
 
 
@@ -219,31 +250,54 @@ def prune_closed_sweeps(ttl_days):
     it to link."""
     for sweep, rec in stored_records():
         if rec is None:
-            print(f"stored sweep {sweep}: kept ({RECORD_FILE} unreadable)", file=sys.stderr)
+            print(
+                f"stored sweep {sweep}: kept ({RECORD_FILE} unreadable)",
+                file=sys.stderr,
+            )
             continue
         state, why = issue_state(rec["issue"], record_repo(sweep, rec))
         if state == "CLOSED":
             specs, why = open_specs_of(sweep, rec)
             if specs is None:
-                print(f"stored sweep {sweep}: kept (record #{rec['issue']} closed, {why})", file=sys.stderr)
+                print(
+                    f"stored sweep {sweep}: kept (record #{rec['issue']} closed, {why})",
+                    file=sys.stderr,
+                )
             elif specs:
-                print(f"stored sweep {sweep}: kept (record #{rec['issue']} closed, spec "
-                      f"{', '.join('#%d' % n for n in specs)} still open)", file=sys.stderr)
+                print(
+                    f"stored sweep {sweep}: kept (record #{rec['issue']} closed, spec "
+                    f"{', '.join(f'#{n}' for n in specs)} still open)",
+                    file=sys.stderr,
+                )
             else:
                 shutil.rmtree(sweep, ignore_errors=True)
         elif state is None:
-            print(f"stored sweep {sweep}: kept (record #{rec['issue']}: {why})", file=sys.stderr)
+            print(
+                f"stored sweep {sweep}: kept (record #{rec['issue']}: {why})",
+                file=sys.stderr,
+            )
     cutoff = _dt.datetime.now().timestamp() - ttl_days * 86400
     for sweep in repo_sweep_dirs():
-        if not os.path.exists(os.path.join(sweep, RECORD_FILE)) and os.path.getmtime(sweep) < cutoff:
-            print(f"stored sweep {sweep}: deleted (no audit record, older than {ttl_days} days)",
-                  file=sys.stderr)
+        if (
+            not os.path.exists(os.path.join(sweep, RECORD_FILE))
+            and os.path.getmtime(sweep) < cutoff
+        ):
+            print(
+                f"stored sweep {sweep}: deleted (no audit record, older than {ttl_days} days)",
+                file=sys.stderr,
+            )
             shutil.rmtree(sweep, ignore_errors=True)
     for page_dir in glob.glob(os.path.join(stored_sweeps_base(), MULTI_DIR, "*")):
-        if (os.path.isdir(page_dir) and os.path.getmtime(page_dir) < cutoff
-                and not repo_sweep_dirs(sweep_id=os.path.basename(page_dir))):
-            print(f"multi-repo index {page_dir}: deleted (no stored sweep left to link, older than "
-                  f"{ttl_days} days)", file=sys.stderr)
+        if (
+            os.path.isdir(page_dir)
+            and os.path.getmtime(page_dir) < cutoff
+            and not repo_sweep_dirs(sweep_id=os.path.basename(page_dir))
+        ):
+            print(
+                f"multi-repo index {page_dir}: deleted (no stored sweep left to link, older than "
+                f"{ttl_days} days)",
+                file=sys.stderr,
+            )
             shutil.rmtree(page_dir, ignore_errors=True)
 
 
@@ -269,9 +323,17 @@ def file_audit_record(stored, title, label, chunks, meta):
         return "", f"audit record not filed ({e}); its text is in {stored}"
     match = re.search(r"/issues/(\d+)", out)
     if not match:
-        return "", f"audit record not filed (gh printed no issue URL: {out.strip()!r}); its text is in {stored}"
+        return (
+            "",
+            f"audit record not filed (gh printed no issue URL: {out.strip()!r}); its text is in {stored}",
+        )
     url, number = out.strip().splitlines()[-1], match.group(1)
-    meta = {**meta, "issue": int(number), "url": url, "unposted": [os.path.basename(p) for p in paths[1:]]}
+    meta = {
+        **meta,
+        "issue": int(number),
+        "url": url,
+        "unposted": [os.path.basename(p) for p in paths[1:]],
+    }
     record_path = os.path.join(stored, RECORD_FILE)
     write_json(record_path, meta)
     history = record_history(os.path.basename(os.path.dirname(stored)))
@@ -282,8 +344,10 @@ def file_audit_record(stored, title, label, chunks, meta):
         try:
             gh.comment_from_file(int(number), path)
         except tracker.TrackerError as e:
-            return url, (f"audit record {url} is missing continuation comments {', '.join(meta['unposted'])} "
-                         f"({e}); their text is in {stored}")
+            return url, (
+                f"audit record {url} is missing continuation comments {', '.join(meta['unposted'])} "
+                f"({e}); their text is in {stored}"
+            )
         meta["unposted"].pop(0)
         write_json(record_path, meta)
     return url, None
@@ -297,12 +361,20 @@ def find_stored_sweep(issue, repo_name=None):
     found = []
     for sweep, rec in stored_records(repo_name):
         if rec is None:
-            return None, f"stored record {os.path.join(sweep, RECORD_FILE)} is unreadable"
+            return (
+                None,
+                f"stored record {os.path.join(sweep, RECORD_FILE)} is unreadable",
+            )
         if rec["issue"] == issue:
             found.append((sweep, rec))
     if not found:
-        return None, f"no stored sweep for audit record #{issue}: expected {pattern} with \"issue\": {issue}"
+        return (
+            None,
+            f'no stored sweep for audit record #{issue}: expected {pattern} with "issue": {issue}',
+        )
     if len(found) > 1:
-        return None, (f"audit record #{issue} matches {len(found)} stored sweeps "
-                      f"({', '.join(s for s, _ in found)}): name the repo after the issue number")
+        return None, (
+            f"audit record #{issue} matches {len(found)} stored sweeps "
+            f"({', '.join(s for s, _ in found)}): name the repo after the issue number"
+        )
     return found[0], None

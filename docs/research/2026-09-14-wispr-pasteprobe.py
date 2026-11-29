@@ -5,6 +5,7 @@ protocol and bracketed paste turned on (as herdr and Claude Code do).
 Every chunk is appended to pasteprobe.log as it arrives. Ctrl+C quits, in
 either its legacy byte or its Kitty encoding.
 """
+
 import os
 import select
 import sys
@@ -38,8 +39,14 @@ def main():
             out.write(f"\x1b[?2004h\x1b[>{flags}u\x1b[?u")
             out.flush()
             reply = read_chunk(fd, 1.0)
-            kitty = "active" if reply.startswith(b"\x1b[?") and reply.endswith(b"u") else "not active"
-            log.write(f"--- {time.strftime('%H:%M:%S')} flags {flags} kitty: {kitty} (reply {reply!r})\n")
+            kitty = (
+                "active"
+                if reply.startswith(b"\x1b[?") and reply.endswith(b"u")
+                else "not active"
+            )
+            log.write(
+                f"--- {time.strftime('%H:%M:%S')} flags {flags} kitty: {kitty} (reply {reply!r})\n"
+            )
             log.flush()
             out.write(f"Kitty keyboard protocol: {kitty}\r\n")
             out.write("Dictate one short phrase with Wispr now. Ctrl+C quits.\r\n\r\n")

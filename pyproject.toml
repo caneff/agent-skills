@@ -11,6 +11,8 @@ dev = [
     "pytest-mock",
     "pyyaml>=6.0.4",
     "radon>=6.0.1",
+    "ruff>=0.17.6",
+    "shellcheck-py>=0.11.0.1",
 ]
 
 [tool.uv]

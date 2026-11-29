@@ -4,6 +4,7 @@ Seam: the script's command line (session JSON on stdin, a temp transcript,
 a temp git repo, a temp `$HOME`); the rendered table is the observable.
 Replaces the old `--selftest` mode (#1753).
 """
+
 import importlib.util
 import json
 import os
@@ -14,8 +15,11 @@ import time
 from pathlib import Path
 
 import pytest
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../common"))
-import fixture_identity  # noqa: E402
+
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../common")
+)
+import fixture_identity
 
 HERE = Path(__file__).resolve().parent
 LINE = HERE / "table-statusline.py"
@@ -51,6 +55,7 @@ def isolated_git(tmp_path, monkeypatch):
 
 # --- pure helpers (the old --selftest cases) --------------------------------
 
+
 def test_dwidth_counts_emoji_as_two():
     assert ts.dwidth("🏰 idle") == 7
     assert ts.dwidth("abc") == 3
@@ -63,7 +68,9 @@ def test_dwidth_zero_width_marks():
 
 
 def test_table_rows_have_equal_visible_width():
-    out = ts.table([[("a", ts.FG), ("bb", ts.FG)], [("ccc", ts.FG), ("d", ts.FG)]], ts.GREEN)
+    out = ts.table(
+        [[("a", ts.FG), ("bb", ts.FG)], [("ccc", ts.FG), ("d", ts.FG)]], ts.GREEN
+    )
     lines = out.splitlines()
     assert {ts.dwidth(plain(line)) for line in lines} == {ts.dwidth(plain(lines[0]))}
     assert "╭" in lines[0] and "┬" in lines[0]
@@ -91,26 +98,45 @@ def test_frame_color(tokens, color):
 
 
 def test_parse_usage_fields():
-    assert ts.parse_usage_fields("42%\t2d3h30m\t12%\t3h10m") == ("42%", "2d3h30m", "12%", "3h10m")
+    assert ts.parse_usage_fields("42%\t2d3h30m\t12%\t3h10m") == (
+        "42%",
+        "2d3h30m",
+        "12%",
+        "3h10m",
+    )
     assert ts.parse_usage_fields("\t\t12%\t3h10m") == ("", "", "12%", "3h10m")
     assert ts.parse_usage_fields("") == ("", "", "", "")
 
 
 # --- context_tokens ---------------------------------------------------------
 
+
 def _usage_line(i, c, w):
-    return json.dumps({"message": {"usage": {
-        "input_tokens": i, "cache_read_input_tokens": c, "cache_creation_input_tokens": w}}})
+    return json.dumps(
+        {
+            "message": {
+                "usage": {
+                    "input_tokens": i,
+                    "cache_read_input_tokens": c,
+                    "cache_creation_input_tokens": w,
+                }
+            }
+        }
+    )
 
 
 def test_context_tokens_takes_latest_usage(tmp_path):
     t = tmp_path / "t.jsonl"
-    t.write_text("\n".join([
-        _usage_line(1, 2, 3),
-        "not json",
-        json.dumps({"message": {}}),
-        _usage_line(100, 2000, 30000),
-    ]))
+    t.write_text(
+        "\n".join(
+            [
+                _usage_line(1, 2, 3),
+                "not json",
+                json.dumps({"message": {}}),
+                _usage_line(100, 2000, 30000),
+            ]
+        )
+    )
     assert ts.context_tokens(str(t)) == 32100
 
 
@@ -133,7 +159,11 @@ def test_context_tokens_unreadable_transcript_is_none(tmp_path):
 
 def test_context_tokens_skips_torn_and_odd_lines(tmp_path):
     t = tmp_path / "t.jsonl"
-    t.write_text("\n".join(['{"message": {"usa', "[1]", '{"message": "x"}', _usage_line(5, 0, 0)]))
+    t.write_text(
+        "\n".join(
+            ['{"message": {"usa', "[1]", '{"message": "x"}', _usage_line(5, 0, 0)]
+        )
+    )
     assert ts.context_tokens(str(t)) == 5
 
 
@@ -162,10 +192,12 @@ def test_frame_color_unreadable_is_not_the_new_session_color():
 
 # --- git --------------------------------------------------------------------
 
+
 def _git(cwd, *args):
     subprocess.run(
         ["git", "-C", str(cwd), *fixture_identity.c_args(), *args],
-        check=True, capture_output=True,
+        check=True,
+        capture_output=True,
     )
 
 
@@ -218,7 +250,9 @@ def test_git_missing_binary_is_blank(monkeypatch, tmp_path):
 
 def test_git_non_utf8_output_is_decoded_leniently(repo):
     _git(repo, "config", "core.quotePath", "false")
-    (repo / "caf\xe9.txt".encode("latin-1").decode("utf-8", "surrogateescape")).write_text("x\n")
+    (
+        repo / "caf\xe9.txt".encode("latin-1").decode("utf-8", "surrogateescape")
+    ).write_text("x\n")
     _git(repo, "add", ".")
     _, changes, _ = ts.git(str(repo))
     assert changes == "+1,-0"
@@ -231,6 +265,7 @@ def test_git_does_not_swallow_programming_errors(monkeypatch, tmp_path):
 
 
 # --- main, as a process -----------------------------------------------------
+
 
 @pytest.fixture
 def env(tmp_path):
@@ -254,8 +289,14 @@ def env(tmp_path):
 
 def render_raw(env, stdin_text, cwd):
     """The script as a process: its painted stdout, once it exited 0."""
-    p = subprocess.run([sys.executable, str(LINE)], input=stdin_text, env=env,
-                       capture_output=True, text=True, cwd=cwd)
+    p = subprocess.run(
+        [sys.executable, str(LINE)],
+        input=stdin_text,
+        env=env,
+        capture_output=True,
+        text=True,
+        cwd=cwd,
+    )
     assert p.returncode == 0, p.stderr
     return p.stdout
 
@@ -276,11 +317,20 @@ def test_main_renders_cells(env, repo, tmp_path):
         "effort": {"level": "medium"},
         "rate_limits": {
             "five_hour": {"used_percentage": 12.9, "resets_at": now + 3 * 3600 + 630},
-            "seven_day": {"used_percentage": 42.1, "resets_at": now + 2 * 86400 + 3 * 3600 + 1830},
+            "seven_day": {
+                "used_percentage": 42.1,
+                "resets_at": now + 2 * 86400 + 3 * 3600 + 1830,
+            },
         },
     }
     out = render(env, session, repo)
-    assert cells(out) == ["O 4.8 (M)", "proj", "Ctx 42.5k", "42% 2d · 12% 3h", "⎇ main +1,-0"]
+    assert cells(out) == [
+        "O 4.8 (M)",
+        "proj",
+        "Ctx 42.5k",
+        "42% 2d · 12% 3h",
+        "⎇ main +1,-0",
+    ]
     assert out.splitlines()[0].startswith("╭") and out.splitlines()[-1].startswith("╰")
 
 
@@ -291,8 +341,12 @@ def test_main_usage_cell_absent_without_rate_limits(env, repo):
 
 
 def test_main_usage_cell_single_window(env, repo):
-    session = {"cwd": str(repo), "rate_limits": {
-        "five_hour": {"used_percentage": 7, "resets_at": time.time() + 90 * 60}}}
+    session = {
+        "cwd": str(repo),
+        "rate_limits": {
+            "five_hour": {"used_percentage": 7, "resets_at": time.time() + 90 * 60}
+        },
+    }
     out = render(env, session, repo)
     assert "7% 1h" in out
 
@@ -300,7 +354,9 @@ def test_main_usage_cell_single_window(env, repo):
 def test_main_frame_color_follows_context(env, repo, tmp_path):
     t = tmp_path / "t.jsonl"
     t.write_text(_usage_line(190_000, 0, 0) + "\n")
-    out = render_raw(env, json.dumps({"cwd": str(repo), "transcript_path": str(t)}), repo)
+    out = render_raw(
+        env, json.dumps({"cwd": str(repo), "transcript_path": str(t)}), repo
+    )
     assert out.startswith(frame_top(ts.RED))
 
 
@@ -318,11 +374,15 @@ def test_main_codex_cell_from_fresh_cache(env, repo):
     cache = Path(env["CODEX_HOME"])
     cache.mkdir()
     now = time.time()
-    (cache / "usage-cache.json").write_text(json.dumps({
-        "fetchedAt": now,
-        "primary": {"usedPercent": 12.0, "resetsAt": now + 3 * 86400 + 60},
-        "secondary": None,
-    }))
+    (cache / "usage-cache.json").write_text(
+        json.dumps(
+            {
+                "fetchedAt": now,
+                "primary": {"usedPercent": 12.0, "resetsAt": now + 3 * 86400 + 60},
+                "secondary": None,
+            }
+        )
+    )
     out = render(env, {"cwd": str(repo)}, repo)
     assert "Cdx 12% 3d" in out
 
@@ -331,11 +391,14 @@ def test_main_graft_line_when_wired(env, repo):
     helper = repo / ".claude" / "helpers"
     helper.mkdir(parents=True)
     (helper / "graft-statusline.cjs").write_text("console.log('graft 12 nodes')\n")
-    out = render(env, {"workspace": {"current_dir": str(repo), "project_dir": str(repo)}}, repo)
+    out = render(
+        env, {"workspace": {"current_dir": str(repo), "project_dir": str(repo)}}, repo
+    )
     assert out.splitlines()[-1] == "graft 12 nodes"
 
 
 # --- main, in-process (so coverage sees `main` and its nested cells) --------
+
 
 def run_main(monkeypatch, capsys, env, session, raw=None):
     import io
@@ -356,7 +419,9 @@ def test_main_in_process_full_row(monkeypatch, capsys, env, repo, tmp_path):
         "model": {"display_name": "Sonnet 5.5"},
         "workspace": {"current_dir": str(repo)},
         "transcript_path": str(t),
-        "rate_limits": {"seven_day": {"used_percentage": 50, "resets_at": now + 86400 + 1830}},
+        "rate_limits": {
+            "seven_day": {"used_percentage": 50, "resets_at": now + 86400 + 1830}
+        },
     }
     out = run_main(monkeypatch, capsys, env, session)
     assert cells(out) == ["S 5.5", "proj", "Ctx 20.5k", "50% 1d", "⎇ main +0,-0"]

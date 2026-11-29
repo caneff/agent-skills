@@ -1,4 +1,5 @@
 """Tests for dead-code's vulture parser."""
+
 import json
 import os
 import subprocess
@@ -7,21 +8,25 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(__file__))
-from audit import KnipFailed, parse_knip, parse_vulture, run_knip  # noqa: E402
+from audit import KnipFailed, parse_knip, parse_vulture, run_knip
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 JS_FIXTURE = os.path.join(HERE, "fixtures", "js")
 
-SAMPLE = "\n".join([
-    "foo.py:12: unused function 'helper' (60% confidence)",
-    "bar.py:3: unused import 'os' (90% confidence)",
-])
+SAMPLE = "\n".join(
+    [
+        "foo.py:12: unused function 'helper' (60% confidence)",
+        "bar.py:3: unused import 'os' (90% confidence)",
+    ]
+)
 
 
 def test_parse_vulture_rows():
     rows = parse_vulture(SAMPLE)
-    assert [(r["file"], r["line"], r["category"], r["extra"]["confidence"]) for r in rows] == [
+    assert [
+        (r["file"], r["line"], r["category"], r["extra"]["confidence"]) for r in rows
+    ] == [
         ("foo.py", 12, "unused-function", 60),
         ("bar.py", 3, "unused-import", 90),
     ]
@@ -30,21 +35,35 @@ def test_parse_vulture_rows():
 
 
 def test_parse_vulture_skips_lines_outside_the_contract():
-    assert parse_vulture("foo.py:1: unreachable code after 'return' (100% confidence)\n") == []
-
+    assert (
+        parse_vulture("foo.py:1: unreachable code after 'return' (100% confidence)\n")
+        == []
+    )
 
 
 def _knip_json(**issue):
-    base = {"file": "a.js", "files": [], "exports": [], "types": [], "dependencies": [], "unlisted": []}
+    base = {
+        "file": "a.js",
+        "files": [],
+        "exports": [],
+        "types": [],
+        "dependencies": [],
+        "unlisted": [],
+    }
     return json.dumps({"issues": [{**base, **issue}]})
 
 
 def test_parse_knip_rows_for_files_exports_and_types():
-    text = _knip_json(files=[{"name": "a.js"}], exports=[{"name": "dead", "line": 5, "col": 1, "pos": 9}],
-                      types=[{"name": "T", "line": 7, "col": 1, "pos": 3}])
+    text = _knip_json(
+        files=[{"name": "a.js"}],
+        exports=[{"name": "dead", "line": 5, "col": 1, "pos": 9}],
+        types=[{"name": "T", "line": 7, "col": 1, "pos": 3}],
+    )
     rows = parse_knip(text)
     assert [(r["file"], r["line"], r["category"]) for r in rows] == [
-        ("a.js", 1, "unused-file"), ("a.js", 5, "unused-export"), ("a.js", 7, "unused-type"),
+        ("a.js", 1, "unused-file"),
+        ("a.js", 5, "unused-export"),
+        ("a.js", 7, "unused-type"),
     ]
     assert all(r["bucket"] == "unsure" and r["failure"] == "" for r in rows)
     assert "dead" in rows[1]["summary"]
@@ -55,7 +74,9 @@ def test_parse_knip_leaves_dependency_findings_to_the_dependencies_audit():
     assert parse_knip(text) == []
 
 
-@pytest.mark.parametrize("text", ["", "not json", "[]", '{"files": []}', '{"issues": "x"}'])
+@pytest.mark.parametrize(
+    "text", ["", "not json", "[]", '{"files": []}', '{"issues": "x"}']
+)
 def test_parse_knip_refuses_output_that_is_not_the_report(text):
     """An answer that is not knip's report must not read as "no findings"."""
     with pytest.raises(KnipFailed):
@@ -78,13 +99,20 @@ def test_run_knip_with_a_failing_tool_fails_rather_than_returning_no_findings(tm
 
 
 def test_cli_exits_non_zero_when_the_tool_fails(tmp_path):
-    r = subprocess.run([sys.executable, os.path.join(HERE, "audit.py"), "--knip", str(tmp_path)],
-                       capture_output=True, text=True, env={**os.environ, "KNIP_BIN": str(tmp_path / "missing")})
+    r = subprocess.run(
+        [sys.executable, os.path.join(HERE, "audit.py"), "--knip", str(tmp_path)],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "KNIP_BIN": str(tmp_path / "missing")},
+    )
     assert r.returncode != 0 and r.stdout == "", r.stdout + r.stderr
 
 
 def _installed_knip():
-    subprocess.run(["bash", os.path.join(REPO, "all-audits", "harness", "node-bootstrap.sh")], check=True)
+    subprocess.run(
+        ["bash", os.path.join(REPO, "all-audits", "harness", "node-bootstrap.sh")],
+        check=True,
+    )
     return os.path.join(REPO, "node_modules", ".bin", "knip")
 
 
@@ -93,30 +121,43 @@ def _fake_knip(tmp_path, report):
     records the directory it ran in."""
     knip = tmp_path / "fake-knip"
     (tmp_path / "report.json").write_text(json.dumps(report))
-    knip.write_text(f"#!/bin/sh\npwd > '{tmp_path}/ran-in'\ncat '{tmp_path}/report.json'\nexit 1\n")
+    knip.write_text(
+        f"#!/bin/sh\npwd > '{tmp_path}/ran-in'\ncat '{tmp_path}/report.json'\nexit 1\n"
+    )
     knip.chmod(0o755)
     return str(knip)
 
 
-def test_a_scope_with_no_package_json_of_its_own_runs_knip_from_the_nearest_and_keeps_only_its_rows(tmp_path):
+def test_a_scope_with_no_package_json_of_its_own_runs_knip_from_the_nearest_and_keeps_only_its_rows(
+    tmp_path,
+):
     repo = tmp_path / "repo"
     (repo / "src").mkdir(parents=True)
     (repo / "package.json").write_text("{}")
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     base = {"files": [], "exports": [], "types": []}
-    knip = _fake_knip(tmp_path, {"issues": [
-        {**base, "file": "src/a.js", "exports": [{"name": "dead", "line": 3}]},
-        {**base, "file": "other/b.js", "files": [{"name": "other/b.js"}]},
-    ]})
+    knip = _fake_knip(
+        tmp_path,
+        {
+            "issues": [
+                {**base, "file": "src/a.js", "exports": [{"name": "dead", "line": 3}]},
+                {**base, "file": "other/b.js", "files": [{"name": "other/b.js"}]},
+            ]
+        },
+    )
     rows = run_knip(str(repo / "src"), knip_bin=knip)
-    assert [(r["file"], r["line"], r["category"]) for r in rows] == [("a.js", 3, "unused-export")]
+    assert [(r["file"], r["line"], r["category"]) for r in rows] == [
+        ("a.js", 3, "unused-export")
+    ]
     assert (tmp_path / "ran-in").read_text().strip() == str(repo.resolve())
 
 
-def test_a_repo_with_no_package_json_fails_naming_it_rather_than_returning_no_findings(tmp_path):
+def test_a_repo_with_no_package_json_fails_naming_it_rather_than_returning_no_findings(
+    tmp_path,
+):
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     (tmp_path / "a.js").write_text("export const a = 1;\n")
-    with pytest.raises(KnipFailed, match="needs a package.json"):
+    with pytest.raises(KnipFailed, match=r"needs a package\.json"):
         run_knip(str(tmp_path), knip_bin=_fake_knip(tmp_path, {"issues": []}))
 
 

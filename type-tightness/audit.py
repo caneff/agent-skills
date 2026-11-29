@@ -9,6 +9,7 @@ a reason is a good one: a present reason is a present reason. This file reads
 no ignore file; the repo's `.audit-ignore.md` reaches the audit through the
 driver's prompt.
 """
+
 import ast
 import io
 import json
@@ -17,30 +18,58 @@ import re
 import sys
 import tempfile
 import tokenize
+from pathlib import Path
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness"))
-import auditlib  # noqa: E402
+sys.path.insert(
+    0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness")
+)
+import auditlib
 
 _L = auditlib.LANGUAGES
 _SUFFIX_LANG = {
-    **{x: "py" for x in _L["Python"]},
-    **{x: "sh" for x in _L["Shell"]},
-    **{x: "js" for x in _L["JavaScript"] + _L["TypeScript"]},
+    **dict.fromkeys(_L["Python"], "py"),
+    **dict.fromkeys(_L["Shell"], "sh"),
+    **dict.fromkeys(_L["JavaScript"] + _L["TypeScript"], "js"),
 }
 
 _CODES = r"[A-Za-z][A-Za-z0-9_-]*\d[A-Za-z0-9_-]*"
 # (name, regex, takes_code). A regex's `codes` group is the code list (None or
 # blank when absent); `rest` is the text after the directive.
 _PY_COMMENT = [
-    ("noqa", re.compile(rf"#\s*noqa\b(?::\s*(?P<codes>{_CODES}(?:[\s,]+{_CODES})*))?(?P<rest>.*)", re.I), True),
-    ("type: ignore", re.compile(r"#\s*(?:type|pyright|ty):\s*ignore\b(?:\[(?P<codes>[^\]]*)\])?(?P<rest>.*)"), True),
-    ("mypy: ignore-errors", re.compile(r"#\s*mypy:\s*ignore-errors\b(?P<rest>.*)"), False),
+    (
+        "noqa",
+        re.compile(
+            rf"#\s*noqa\b(?::\s*(?P<codes>{_CODES}(?:[\s,]+{_CODES})*))?(?P<rest>.*)",
+            re.I,
+        ),
+        True,
+    ),
+    (
+        "type: ignore",
+        re.compile(
+            r"#\s*(?:type|pyright|ty):\s*ignore\b(?:\[(?P<codes>[^\]]*)\])?(?P<rest>.*)"
+        ),
+        True,
+    ),
+    (
+        "mypy: ignore-errors",
+        re.compile(r"#\s*mypy:\s*ignore-errors\b(?P<rest>.*)"),
+        False,
+    ),
 ]
 _SH_COMMENT = [
-    ("shellcheck disable", re.compile(r"#\s*shellcheck\s+disable=(?P<codes>[\w,-]*)(?P<rest>.*)"), True),
+    (
+        "shellcheck disable",
+        re.compile(r"#\s*shellcheck\s+disable=(?P<codes>[\w,-]*)(?P<rest>.*)"),
+        True,
+    ),
 ]
 _JS_COMMENT = [
-    ("eslint-disable", re.compile(r"eslint-disable(?:-next-line|-line)?\b(?P<body>.*)"), True),
+    (
+        "eslint-disable",
+        re.compile(r"eslint-disable(?:-next-line|-line)?\b(?P<body>.*)"),
+        True,
+    ),
     ("@ts-ignore", re.compile(r"@ts-ignore\b(?P<rest>.*)"), False),
     ("@ts-expect-error", re.compile(r"@ts-expect-error\b(?P<rest>.*)"), False),
 ]
@@ -50,9 +79,17 @@ _PY_MARKER = re.compile(
 )
 # Markers whose reason may be the first positional argument, and those whose
 # reason is the second (the first is the condition).
-_PY_REASON_ARG = {"pytest.skip": 0, "pytest.xfail": 0, "unittest.skip": 0, "pytest.mark.skip": 0,
-                  "unittest.skipIf": 1, "unittest.skipUnless": 1}
-_JS_MARKER = re.compile(r"(?:\b(?:it|test|describe)\.skip\(|\b(?:xit|xtest|xdescribe)\()")
+_PY_REASON_ARG = {
+    "pytest.skip": 0,
+    "pytest.xfail": 0,
+    "unittest.skip": 0,
+    "pytest.mark.skip": 0,
+    "unittest.skipIf": 1,
+    "unittest.skipUnless": 1,
+}
+_JS_MARKER = re.compile(
+    r"(?:\b(?:it|test|describe)\.skip\(|\b(?:xit|xtest|xdescribe)\()"
+)
 _BATS_SKIP = re.compile(r"^\s*skip\b(?P<args>.*)")
 _COMMENT_LINE = re.compile(r"^\s*(?:#|//|/\*|\*)")
 _DIRECTIVES = [rx for _, rx, _ in _PY_COMMENT + _SH_COMMENT + _JS_COMMENT]
@@ -70,7 +107,10 @@ def _reason(rest):
     """True when `rest`, the comment text after a directive, holds prose that
     is not itself another directive: `# type: ignore[x]  # noqa: E501` gives
     neither directive a reason."""
-    return any(_has_text(seg) and not _is_directive("#" + seg) for seg in re.split(r"#|//", rest))
+    return any(
+        _has_text(seg) and not _is_directive("#" + seg)
+        for seg in re.split(r"#|//", rest)
+    )
 
 
 def _comment_above(lines, i):
@@ -78,14 +118,22 @@ def _comment_above(lines, i):
     if i == 0:
         return False
     prev = lines[i - 1]
-    return not prev.startswith("#!") and bool(_COMMENT_LINE.match(prev)) and not _is_directive(prev) and _has_text(prev)
+    return (
+        not prev.startswith("#!")
+        and bool(_COMMENT_LINE.match(prev))
+        and not _is_directive(prev)
+        and _has_text(prev)
+    )
 
 
 def _py_comments(text):
     """line -> comment text, by tokenize so a `# noqa` inside a string literal
     is not a comment. A file tokenize rejects raises."""
-    return {tok.start[0]: tok.string for tok in tokenize.generate_tokens(io.StringIO(text).readline)
-            if tok.type == tokenize.COMMENT}
+    return {
+        tok.start[0]: tok.string
+        for tok in tokenize.generate_tokens(io.StringIO(text).readline)
+        if tok.type == tokenize.COMMENT
+    }
 
 
 def _js_comment_start(line):
@@ -118,10 +166,16 @@ def _row(file, line, name, has_code_slot, has_code, has_reason):
     else:
         return None
     return auditlib.finding(
-        "justify", file, line, category,
+        "justify",
+        file,
+        line,
+        category,
         f"{name} at {file}:{line} {gap}",
         f"`{name}` switches a check off and {gap}, so a deliberate silence cannot be told from a forgotten one",
-        suppression=name, severity=severity, has_reason=has_reason, has_code=has_code,
+        suppression=name,
+        severity=severity,
+        has_reason=has_reason,
+        has_code=has_code,
     )
 
 
@@ -136,7 +190,7 @@ def _marker_call(lines, i, col):
     for k, c in enumerate(text):
         depth += {"(": 1, ")": -1}.get(c, 0)
         if c == ")" and depth == 0:
-            return text[:k + 1]
+            return text[: k + 1]
     return text.split("(", 1)[0]
 
 
@@ -152,7 +206,9 @@ def _marker_reason(name, call):
         return False
 
     def stated(v):
-        return not isinstance(v, ast.Constant) or (isinstance(v.value, str) and bool(v.value.strip()))
+        return not isinstance(v, ast.Constant) or (
+            isinstance(v.value, str) and bool(v.value.strip())
+        )
 
     if any(kw.arg in ("reason", "msg") and stated(kw.value) for kw in node.keywords):
         return True
@@ -168,7 +224,9 @@ def _scan_py(lines, comments, file):
             m = rx.search(comment) if comment else None
             if m:
                 codes = (m.groupdict().get("codes") or "").strip()
-                yield _row(file, n, name, takes_code, bool(codes), _reason(m["rest"]) or above)
+                yield _row(
+                    file, n, name, takes_code, bool(codes), _reason(m["rest"]) or above
+                )
         code_part = line if comment is None else line[: line.index(comment)]
         m = _PY_MARKER.search(code_part)
         if m and not code_part.lstrip().startswith("#"):
@@ -183,7 +241,14 @@ def _scan_sh(lines, file, bats):
         for name, rx, takes_code in _SH_COMMENT:
             m = rx.search(line)
             if m:
-                yield _row(file, n, name, takes_code, bool(m["codes"]), _reason(m["rest"]) or above)
+                yield _row(
+                    file,
+                    n,
+                    name,
+                    takes_code,
+                    bool(m["codes"]),
+                    _reason(m["rest"]) or above,
+                )
         m = _BATS_SKIP.match(line) if bats else None
         if m:
             yield _row(file, n, "skip", False, False, _has_text(m["args"]) or above)
@@ -194,13 +259,15 @@ def _scan_js(lines, file):
         n, above = i + 1, _comment_above(lines, i)
         start = _js_comment_start(line)
         continuation = line.lstrip().startswith("*")
-        for name, rx, takes_code in _JS_COMMENT:
+        for name, rx, _ in _JS_COMMENT:
             m = rx.search(line)
             if not m or not (continuation or (start is not None and start < m.start())):
                 continue
             if name == "eslint-disable":
                 left, _, why = m["body"].replace("*/", "").partition(" -- ")
-                yield _row(file, n, name, True, bool(left.strip()), _has_text(why) or above)
+                yield _row(
+                    file, n, name, True, bool(left.strip()), _has_text(why) or above
+                )
             else:
                 yield _row(file, n, name, False, False, _reason(m["rest"]) or above)
         if _JS_MARKER.search(line[:start] if start is not None else line):
@@ -241,18 +308,28 @@ class TscFailed(RuntimeError):
 
 
 _JS_SUFFIXES = _L["JavaScript"]
-_TSC_LINE = re.compile(r"^(?P<file>.+)\((?P<line>\d+),\d+\): error TS(?P<code>\d+): (?P<msg>.*)$")
-_IMPLICIT = re.compile(r"^(?:Parameter|Binding element) '(?P<name>[^']+)' implicitly has an 'any' type")
-_JSDOC_TAG = re.compile(r"@(?:param|returns?|type|typedef|template|satisfies|callback|property|prop|this)\s*\{")
+_TSC_LINE = re.compile(
+    r"^(?P<file>.+)\((?P<line>\d+),\d+\): error TS(?P<code>\d+): (?P<msg>.*)$"
+)
+_IMPLICIT = re.compile(
+    r"^(?:Parameter|Binding element) '(?P<name>[^']+)' implicitly has an 'any' type"
+)
+_JSDOC_TAG = re.compile(
+    r"@(?:param|returns?|type|typedef|template|satisfies|callback|property|prop|this)\s*\{"
+)
 _JSDOC_BLOCK = re.compile(r"/\*\*.*?\*/", re.S)
 _FUNC_HEAD = re.compile(r"\bfunction\b|=>|=\s*(?:async\s*)?\(")
 _EXPORTED = re.compile(r"\s*(?:export\b|(?:module\.)?exports\b)")
 _IDENT = r"[A-Za-z_$][\w$]*"
-_HEAD_NAME = re.compile(rf"\bfunction\s*\*?\s*(?P<f>{_IDENT})|\b(?:const|let|var)\s+(?P<v>{_IDENT})\s*=")
+_HEAD_NAME = re.compile(
+    rf"\bfunction\s*\*?\s*(?P<f>{_IDENT})|\b(?:const|let|var)\s+(?P<v>{_IDENT})\s*="
+)
 _EXPORT_LIST = re.compile(r"\bexport\s*\{(?P<items>[^}]*)\}")
 _EXPORT_DEFAULT = re.compile(rf"\bexport\s+default\s+(?P<name>{_IDENT})\s*;?\s*$", re.M)
 _CJS_OBJECT = re.compile(r"\bmodule\.exports\s*=\s*\{(?P<items>[^}]*)\}")
-_CJS_NAME = re.compile(rf"\b(?:module\.)?exports(?:\.{_IDENT})?\s*=\s*(?P<name>{_IDENT})\s*;?\s*$", re.M)
+_CJS_NAME = re.compile(
+    rf"\b(?:module\.)?exports(?:\.{_IDENT})?\s*=\s*(?P<name>{_IDENT})\s*;?\s*$", re.M
+)
 
 
 def _braced(text, start):
@@ -261,7 +338,7 @@ def _braced(text, start):
     for i in range(start, len(text)):
         depth += {"{": 1, "}": -1}.get(text[i], 0)
         if depth == 0:
-            return text[start + 1:i]
+            return text[start + 1 : i]
     return None
 
 
@@ -275,9 +352,15 @@ def explicit_any_rows(text, file):
             body = _braced(text, at)
             if body is not None and re.search(r"\bany\b", body):
                 line = text.count("\n", 0, at) + 1
-                rows.append(auditlib.finding(
-                    "unsure", file, line, "explicit-any", f"JSDoc type {{{body.strip()}}} names `any`",
-                ))
+                rows.append(
+                    auditlib.finding(
+                        "unsure",
+                        file,
+                        line,
+                        "explicit-any",
+                        f"JSDoc type {{{body.strip()}}} names `any`",
+                    )
+                )
     return rows
 
 
@@ -290,7 +373,9 @@ def _exported_names(text):
         names |= {item.split(" as ")[0].strip() for item in m["items"].split(",")}
     for m in _CJS_OBJECT.finditer(text):
         names |= {item.split(":")[-1].strip() for item in m["items"].split(",")}
-    names |= {m["name"] for rx in (_EXPORT_DEFAULT, _CJS_NAME) for m in rx.finditer(text)}
+    names |= {
+        m["name"] for rx in (_EXPORT_DEFAULT, _CJS_NAME) for m in rx.finditer(text)
+    }
     return names - {""}
 
 
@@ -322,16 +407,23 @@ def parse_tsc(output, texts, root="."):
     rows, names = [], {}
     for m in parsed:
         implicit = _IMPLICIT.match(m["msg"])
-        file = os.path.relpath(os.path.realpath(os.path.join(root, m["file"])), os.path.realpath(root)).replace(os.sep, "/")
+        file = os.path.relpath(
+            os.path.realpath(os.path.join(root, m["file"])), os.path.realpath(root)
+        ).replace(os.sep, "/")
         if m["code"] in ("7006", "7031") and implicit and file in texts:
             line = int(m["line"])
             if file not in names:
                 names[file] = _exported_names(texts[file])
             if _exported(texts[file].splitlines(), line, names[file]):
-                rows.append(auditlib.finding(
-                    "unsure", file, line, "implicit-any",
-                    f"exported function parameter '{implicit['name']}' is implicitly `any`",
-                ))
+                rows.append(
+                    auditlib.finding(
+                        "unsure",
+                        file,
+                        line,
+                        "implicit-any",
+                        f"exported function parameter '{implicit['name']}' is implicitly `any`",
+                    )
+                )
     return rows
 
 
@@ -351,9 +443,17 @@ def scan_js(root, tsc_bin=None):
     tsc_bin = tsc_bin or auditlib.node_tool("tsc", "TSC_BIN")
     config = {
         "compilerOptions": {
-            "allowJs": True, "checkJs": True, "noEmit": True, "noImplicitAny": True, "skipLibCheck": True,
-            "target": "esnext", "module": "esnext", "moduleResolution": "bundler", "jsx": "preserve",
-            "pretty": False, "types": [],
+            "allowJs": True,
+            "checkJs": True,
+            "noEmit": True,
+            "noImplicitAny": True,
+            "skipLibCheck": True,
+            "target": "esnext",
+            "module": "esnext",
+            "moduleResolution": "bundler",
+            "jsx": "preserve",
+            "pretty": False,
+            "types": [],
         },
         "files": [os.path.abspath(os.path.join(root, rel)) for rel in texts],
     }
@@ -363,17 +463,28 @@ def scan_js(root, tsc_bin=None):
             json.dump(config, f)
         done = auditlib.run_node_tool(tsc_bin, ["-p", cfg], root, TscFailed)
     if done.returncode not in (0, 1):
-        raise TscFailed(f"tsc exited {done.returncode}: {(done.stderr or done.stdout).strip()[:500]}")
+        raise TscFailed(
+            f"tsc exited {done.returncode}: {(done.stderr or done.stdout).strip()[:500]}"
+        )
     implicit = parse_tsc(done.stdout, texts, root) if done.returncode == 1 else []
-    if not any(_JSDOC_TAG.search(b.group()) for t in texts.values() for b in _JSDOC_BLOCK.finditer(t)):
+    if not any(
+        _JSDOC_TAG.search(b.group())
+        for t in texts.values()
+        for b in _JSDOC_BLOCK.finditer(t)
+    ):
         if not implicit:
             return []
-        return [auditlib.finding(
-            "tighten", ".", 1, "no-jsdoc-types",
-            f"no JSDoc types anywhere: {len(implicit)} exported function parameters are implicitly `any`",
-            "no JSDoc type exists in the JavaScript, so a caller passing the wrong argument gets no error from the checker",
-            parameters=len(implicit),
-        )]
+        return [
+            auditlib.finding(
+                "tighten",
+                ".",
+                1,
+                "no-jsdoc-types",
+                f"no JSDoc types anywhere: {len(implicit)} exported function parameters are implicitly `any`",
+                "no JSDoc type exists in the JavaScript, so a caller passing the wrong argument gets no error from the checker",
+                parameters=len(implicit),
+            )
+        ]
     rows = [r for rel, t in texts.items() for r in explicit_any_rows(t, rel)]
     return rows + implicit
 
@@ -394,11 +505,19 @@ def main(argv):
         if lang is None:
             print(f"audit.py: no suppression syntax known for {path}", file=sys.stderr)
             return 2
-        rows = scan_text(open(path, encoding="utf-8").read(), lang, os.path.basename(path), bats=path.endswith(".bats"))
+        rows = scan_text(
+            Path(path).read_text(encoding="utf-8"),
+            lang,
+            os.path.basename(path),
+            bats=path.endswith(".bats"),
+        )
     elif len(argv) == 2:
         rows = scan_repo(argv[1])
     else:
-        print("usage: audit.py <repo> | audit.py --file <path> | audit.py --js <repo>", file=sys.stderr)
+        print(
+            "usage: audit.py <repo> | audit.py --file <path> | audit.py --js <repo>",
+            file=sys.stderr,
+        )
         return 2
     for row in rows:
         print(json.dumps(row))

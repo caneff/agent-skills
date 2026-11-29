@@ -67,7 +67,10 @@ from pathlib import Path
 # The helper's 1.3s RPC_TIMEOUT is tuned to a statusline tick; a loaded box
 # answers in 0.6-1.2s, and a spurious timeout here skips a pass (exit 30).
 REFRESH_TIMEOUT = 5.0
-HELPER = Path(__file__).resolve().parent.parent / "flow/ccstatusline-table/helpers/codex-usage.py"
+HELPER = (
+    Path(__file__).resolve().parent.parent
+    / "flow/ccstatusline-table/helpers/codex-usage.py"
+)
 
 # A PR pass runs only on this much churn (basis
 # docs/research/2026-10-03-codex-yield-by-pr-size.md), unless FORCE_LABEL forces it.
@@ -168,7 +171,9 @@ def churn(base: str) -> int:
     workspace — and raises SizeCheckError."""
     out = run_cmd(["git", "diff", "--numstat", "-z", f"{base}...HEAD"])
     if not out:
-        raise SizeCheckError(f"{base}...HEAD changes no files — run from the PR's workspace")
+        raise SizeCheckError(
+            f"{base}...HEAD changes no files — run from the PR's workspace"
+        )
     total = 0
     fields = out.split("\0")
     i = 0
@@ -191,12 +196,17 @@ def forced(tickets: list[str]) -> bool:
     return False
 
 
-def check(base: str | None = None, tickets: list[str] = (), audit: bool = False) -> tuple[int, str]:
+def check(
+    base: str | None = None, tickets: list[str] = (), audit: bool = False
+) -> tuple[int, str]:
     """`base` and the clump's `tickets` mark a PR's gate pass; without `base`, no size check.
     `audit` lifts the reserve ceiling to the cap."""
     switch = kill_switch()
     if switch.exists():
-        return CAPPED, f"codex reviews off by Chris's ruling ({switch}) — remove the file to re-enable"
+        return (
+            CAPPED,
+            f"codex reviews off by Chris's ruling ({switch}) — remove the file to re-enable",
+        )
     why = None
     if base is not None:
         try:
@@ -207,22 +217,38 @@ def check(base: str | None = None, tickets: list[str] = (), audit: bool = False)
                 why = f"{FORCE_LABEL} label forced it, churn {lines} < {SIZE_THRESHOLD}"
             else:
                 return SMALL, f"under size threshold ({lines} < {SIZE_THRESHOLD})"
-        except (SizeCheckError, OSError, ValueError, KeyError, TypeError) as exc:  # a missing tool, unreadable output
+        except (
+            SizeCheckError,
+            OSError,
+            ValueError,
+            KeyError,
+            TypeError,
+        ) as exc:  # a missing tool, unreadable output
             return UNKNOWN, f"size check failed: {exc}"
     worst = reading()
     if worst is None:
-        return UNKNOWN, "codex usage unknown: no fresh, readable usage cache and the live fetch failed"
+        return (
+            UNKNOWN,
+            "codex usage unknown: no fresh, readable usage cache and the live fetch failed",
+        )
     pct, resets = worst
     when = time.strftime("%Y-%m-%d %H:%M", time.localtime(resets))
     if pct >= RESERVE_PERCENT and not audit:
         # The cap included: the audit reads `ceiling` skips only, so a PR gated at 100% must read as one.
-        return CAPPED, f"usage {pct:g}% at or above reserve ceiling {RESERVE_PERCENT}%, resets {when}"
+        return (
+            CAPPED,
+            f"usage {pct:g}% at or above reserve ceiling {RESERVE_PERCENT}%, resets {when}",
+        )
     if pct >= 100:
         return CAPPED, f"codex usage {pct:g}% — capped, resets {when}"
-    return PROCEED, f"codex usage {pct:g}% — ok, resets {when}" + (f"; {why}" if why else "")
+    return PROCEED, f"codex usage {pct:g}% — ok, resets {when}" + (
+        f"; {why}" if why else ""
+    )
 
 
-USAGE = "usage: codex-usage-gate.py [--percent | --audit | --base <ref> --tickets <n>...]"
+USAGE = (
+    "usage: codex-usage-gate.py [--percent | --audit | --base <ref> --tickets <n>...]"
+)
 # The flag sets one invocation may carry: no flags is the Codex lane's launch check.
 MODES = (set(), {"percent"}, {"audit"}, {"base", "tickets"})
 

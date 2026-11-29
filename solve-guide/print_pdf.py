@@ -17,6 +17,7 @@ Exit codes: 0 printed; 1 shot-scraper ran but left no PDF; 2 refused (the
 page is missing, the destination is inside a git work tree or git could not
 say, or shot-scraper is not on PATH).
 """
+
 import os
 import shutil
 import subprocess
@@ -41,14 +42,19 @@ def work_tree(path):
     while not probe.exists():
         probe = probe.parent
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    r = subprocess.run(["git", "-C", str(probe), "rev-parse", "--show-toplevel"],
-                       capture_output=True, text=True, env=env)
+    r = subprocess.run(
+        ["git", "-C", str(probe), "rev-parse", "--show-toplevel"],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
     if r.returncode == 0:
         return r.stdout.strip()
     if "not a git repository" in r.stderr:
         return None
-    raise Refused(f"git could not say whether {probe} is in a work tree: "
-                  f"{r.stderr.strip()}")
+    raise Refused(
+        f"git could not say whether {probe} is in a work tree: {r.stderr.strip()}"
+    )
 
 
 def print_pdf(html, out):
@@ -57,23 +63,42 @@ def print_pdf(html, out):
         raise Refused(f"no page at {html}")
     tree = work_tree(out.parent)
     if tree:
-        raise Refused(f"{out} is inside the git work tree {tree}: a solve "
-                      "guide is never committed; name a destination outside "
-                      "every repo")
+        raise Refused(
+            f"{out} is inside the git work tree {tree}: a solve "
+            "guide is never committed; name a destination outside "
+            "every repo"
+        )
     binary = shutil.which("shot-scraper")
     if binary is None:
-        raise Refused("shot-scraper is not on PATH: "
-                      "`uv tool install shot-scraper && shot-scraper install`")
+        raise Refused(
+            "shot-scraper is not on PATH: "
+            "`uv tool install shot-scraper && shot-scraper install`"
+        )
     out.parent.mkdir(parents=True, exist_ok=True)
     part = out.with_name(f".{out.name}.partial")
     part.unlink(missing_ok=True)
-    r = subprocess.run([binary, "pdf", str(html), "-o", str(part),
-                        "--format", "a4", "--print-background", "--silent"],
-                       capture_output=True, text=True, timeout=120)
+    r = subprocess.run(
+        [
+            binary,
+            "pdf",
+            str(html),
+            "-o",
+            str(part),
+            "--format",
+            "a4",
+            "--print-background",
+            "--silent",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
     if not part.is_file() or not part.read_bytes().startswith(b"%PDF-"):
         part.unlink(missing_ok=True)
-        raise Failed(f"shot-scraper exited {r.returncode} and left no PDF: "
-                     f"{r.stderr.strip()[-400:]}")
+        raise Failed(
+            f"shot-scraper exited {r.returncode} and left no PDF: "
+            f"{r.stderr.strip()[-400:]}"
+        )
     part.replace(out)
     return out
 

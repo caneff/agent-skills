@@ -7,12 +7,15 @@ extracts one findings row per duplicate pair; it never judges consolidate vs
 keep — that's the judgment pass (SKILL.md) reading these rows and
 re-bucketing them.
 """
+
 import json
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness"))
-import auditlib  # noqa: E402
+sys.path.insert(
+    0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness")
+)
+import auditlib
 
 
 def parse_jscpd(json_str):

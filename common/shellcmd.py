@@ -5,6 +5,7 @@ outright is never read as the answer an exit 1 can be), a timeout, and an enviro
 git-redirecting variables removed (#625): a leaked `GIT_DIR` would otherwise point every `git -C`
 call at another repo. The directory belongs to no skill; callers wrap `CmdError` in their own
 exception type at their edge."""
+
 import contextlib
 import json
 import os
@@ -13,12 +14,18 @@ import subprocess
 import sys
 import threading
 
-TIMEOUT = 120  # seconds; every call is bounded, a hung tool is an error and never a wait
+TIMEOUT = (
+    120  # seconds; every call is bounded, a hung tool is an error and never a wait
+)
 
 # Git reads these ahead of any `-C` or path argument (#625).
 GIT_REDIRECT_VARS = (
-    "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
-    "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
 )
 
 
@@ -34,8 +41,15 @@ def scrubbed_env():
 def _run(cmd, ok, cwd, timeout):
     try:
         # errors="replace": non-UTF-8 output still counts lines (#1979).
-        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace",
-                           cwd=cwd, env=scrubbed_env(), timeout=timeout)
+        r = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            cwd=cwd,
+            env=scrubbed_env(),
+            timeout=timeout,
+        )
     except subprocess.TimeoutExpired:
         raise CmdError(f"{' '.join(cmd)}: timed out after {timeout}s") from None
     except OSError as e:
@@ -78,12 +92,19 @@ def herdr_agent(name, timeout=TIMEOUT):
         # `agent` is absent or the agent kind (`"claude"`), and the result is the record.
         record = result.get("agent")
         return record if isinstance(record, dict) else result
-    if isinstance(body, dict) and (body.get("error") or {}).get("code") == "agent_not_found":
+    if (
+        isinstance(body, dict)
+        and (body.get("error") or {}).get("code") == "agent_not_found"
+    ):
         return None
-    raise CmdError(f"{' '.join(cmd)}: {(r.stderr or r.stdout).strip()[:150] or f'exit {r.returncode}'}")
+    raise CmdError(
+        f"{' '.join(cmd)}: {(r.stderr or r.stdout).strip()[:150] or f'exit {r.returncode}'}"
+    )
 
 
-_WORKTREE_LOCK = threading.Lock()  # `git worktree add` and `prune` are not safe to run at once
+_WORKTREE_LOCK = (
+    threading.Lock()
+)  # `git worktree add` and `prune` are not safe to run at once
 
 
 @contextlib.contextmanager
@@ -104,8 +125,10 @@ def scratch_worktree(repo, rev, path):
             r = git(["-C", repo, "worktree", "remove", "--force", path], ok=(0, 128))
             git(["-C", repo, "worktree", "prune"], ok=(0, 128))
         if os.path.lexists(path):
-            left = (f"git worktree remove --force {path}: {r.stderr.strip() or f'exit {r.returncode}'}; "
-                    f"remove {path} by hand")
+            left = (
+                f"git worktree remove --force {path}: {r.stderr.strip() or f'exit {r.returncode}'}; "
+                f"remove {path} by hand"
+            )
             if not body_raised:
                 raise CmdError(left)
             # Printed, since a note on the body's exception would not show in its str().
@@ -115,10 +138,17 @@ def scratch_worktree(repo, rev, path):
 def default_branch(repo):
     """`origin/<default>` as `repo` records it. Refuses, never guesses `main`, when `origin/HEAD`
     is unset, naming the `git remote set-head` that records it."""
-    r = git(["-C", repo, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], ok=(0, 1))
-    if r.returncode == 1:  # `--quiet` makes exit 1 mean exactly "not set"; any other failure raised above
-        raise CmdError(f"{repo} has no `origin/HEAD`, so no recorded default branch, and it will not be "
-                       "assumed to be `main`: record it with `git remote set-head origin -a`")
+    r = git(
+        ["-C", repo, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"],
+        ok=(0, 1),
+    )
+    if (
+        r.returncode == 1
+    ):  # `--quiet` makes exit 1 mean exactly "not set"; any other failure raised above
+        raise CmdError(
+            f"{repo} has no `origin/HEAD`, so no recorded default branch, and it will not be "
+            "assumed to be `main`: record it with `git remote set-head origin -a`"
+        )
     return r.stdout.strip()
 
 
