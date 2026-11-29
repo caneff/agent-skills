@@ -4098,3 +4098,12 @@ def test_the_skill_states_the_size_of_the_audits_data_and_performance_is_long():
     assert "performance" not in SHORT_SET
     perf = next(a for a in AUDITS if a["name"] == "performance")
     assert perf["languages"] == [], "performance reads any language (#2012 P1a)"
+
+
+def test_a_sweep_writes_the_audits_it_starts_for_an_audit_that_waits(tmp_path):
+    """performance waits on crap-audit's suite run only when the sweep starts
+    crap-audit: `<run>/plan.json` names the audits started (#2012)."""
+    tmp, cache_dir, bin_dir = _mkdirs(tmp_path, "tmp", "cache_dir", "bin_dir")
+    r = _sweep_with_fake_claude(tmp, cache_dir, bin_dir, "duplication,performance")
+    plan = json.loads(Path(tmp, "out", driver.PLAN_FILE).read_text())
+    assert sorted(plan["spawned"]) == ["duplication", "performance"], (plan, r.stdout)

@@ -718,3 +718,32 @@ def test_a_recording_naming_coverage_contexts_puts_them_on_the_rows(tmp_path):
         for r in rows
         if r["category"] == "slow-test"
     ] == [("check_calc.py::test_scale", ["calc.py:6-9"])]
+
+
+def test_a_sweep_whose_plan_leaves_out_crap_audit_waits_for_nothing(tmp_path, repo):
+    sweep = tmp_path / "run-2"
+    sweep.mkdir()
+    (sweep / "plan.json").write_text(json.dumps({"spawned": ["performance"]}))
+    rows = read_recording(
+        str(tmp_path / "rec"), repo, str(sweep), 540, NOW, 1.0, sleep=_never_sleep
+    )
+    cost = [r for r in rows if r["extra"].get("lens") == "test cost"]
+    assert [r["category"] for r in cost] == ["lens-not-run"]
+    assert "crap-audit is not in this sweep" in cost[0]["summary"]
+    assert any(r["extra"].get("basis") == "read, not timed" for r in rows), rows
+
+
+def test_a_sweep_with_no_recording_still_reports_its_code_patterns(tmp_path, repo):
+    ticks = iter([0, 0, 10, 10])
+    rows = read_recording(
+        str(tmp_path / "rec"),
+        repo,
+        SWEEP,
+        10,
+        NOW,
+        1.0,
+        clock=lambda: next(ticks),
+        sleep=lambda s: None,
+    )
+    assert "no recording of this sweep" in rows[0]["summary"]
+    assert any(r["extra"].get("basis") == "read, not timed" for r in rows), rows

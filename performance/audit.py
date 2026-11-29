@@ -601,6 +601,20 @@ def run_audit(root, recording, now, load, fresh=True, sole=None, sole_why=None):
 # --- the recording directory: `--record` writes it, `--recording` reads it ---
 
 
+RECORDER = "crap-audit"  # the audit whose suite run the test-cost lens reads
+
+
+def sweep_spawns(sweep):
+    """The audits the sweep in directory `sweep` starts, from the driver's
+    `plan.json`. A sweep with no readable plan is read as starting every
+    audit, so the lens waits rather than giving up on a run that may come."""
+    try:
+        with open(os.path.join(sweep, "plan.json"), encoding="utf-8") as f:
+            return set(json.load(f)["spawned"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return {RECORDER}
+
+
 def sweep_id(manifest):
     """The sweep an audit runs in: the run directory its manifest path
     (`<run>/manifests/<audit>/manifest.json`) sits three levels under."""
@@ -690,6 +704,13 @@ def read_recording(
 ):
     """Test-cost rows from the recording directory `out`, or the one
     `lens-not-run` row saying why there is no timing."""
+    if sweep is not None and RECORDER not in sweep_spawns(sweep):
+        return [
+            lens_not_run(
+                "test cost", f"{RECORDER} is not in this sweep: no suite run to read"
+            ),
+            *pattern_rows(root),
+        ]
     stamp = await_stamp(out, sweep, wait, clock, sleep)
     if stamp is None:
         if sweep is None:
@@ -698,14 +719,18 @@ def read_recording(
             lens_not_run(
                 "test cost",
                 f"no recording of this sweep appeared in {out} within {wait:g} s",
-            )
+            ),
+            *pattern_rows(root),
         ]
     if stamp.get("exit_code") != 0:
         raise DurationsFailed(
             f"the recorded suite exited {stamp.get('exit_code')}: a failed run is not a timing"
         )
     if not stamp.get("junit"):
-        return [lens_not_run("test cost", stamp.get("why") or "no junit recorded")]
+        return [
+            lens_not_run("test cost", stamp.get("why") or "no junit recorded"),
+            *pattern_rows(root),
+        ]
     started = stamp.get("started_at")
     junit = os.path.join(out, stamp["junit"])
     try:

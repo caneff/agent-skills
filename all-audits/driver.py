@@ -67,6 +67,7 @@ from stored_sweeps import (
 )
 
 DEFAULT_THRESHOLD = 10
+PLAN_FILE = "plan.json"  # <run>/plan.json: the audits a sweep starts
 DEFAULT_BACKSTOP_DAYS = 30
 CLAUDE_FLAGS = ["-p", "--dangerously-skip-permissions"]
 
@@ -876,6 +877,13 @@ def execute(repo, plan, run, jobs):
     """
     if not plan.to_run:
         return []
+    # Which audits this sweep starts, for an audit that waits on another's
+    # output: performance reads crap-audit's suite run, and must not wait
+    # for one that was never started (#2012).
+    write_json(
+        os.path.join(run.root, PLAN_FILE),
+        {"spawned": [n for n in plan.to_run if n not in plan.not_applicable]},
+    )
 
     def one(name):
         return run_one(
