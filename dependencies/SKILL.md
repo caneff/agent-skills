@@ -42,20 +42,27 @@ is the judgment pass's alone; no tool reports it).
    mkdir -p .scratch/dependencies
    python3 ~/.agents/skills/dependencies/audit.py --run <repo> > .scratch/dependencies/rows.jsonl
    ```
-   It runs, for a repo with `pyproject.toml` or `requirements.txt`, `deptry`
-   (unused, undeclared) and `pip-audit` (advisories); for one with
-   `package.json`, `knip` (unused, undeclared) and `npm audit` (advisories),
-   plus `npm outdated` (a package more than one major behind). `knip` is the
-   tool the skills repo's `package-lock.json` pins (`npm ci` there once).
-   `deptry` and `pip-audit` are found on `PATH` and are never downloaded by the
-   audit; the dev-group pin is open (#2078).
+   For a repo with `pyproject.toml` or `requirements.txt` it runs `deptry`
+   (unused, undeclared); `pip-audit -r <pins> --no-deps --disable-pip`
+   (advisories) over the pinned set, which is `uv export` of `uv.lock`, else
+   `requirements.txt`, so no venv is built; and `uv pip list --outdated` over
+   the repo's `.venv` (a package more than one major behind). For one with
+   `package.json` it runs `knip` (unused, undeclared), `npm audit`
+   (advisories) and `npm outdated` (more than one major behind). `knip` is
+   the tool the skills repo's `package-lock.json` pins (`npm ci` there once).
+   `deptry` and `pip-audit` are pinned in this repo's dev group, found on
+   `PATH`, and never downloaded by the audit.
 
    **A non-zero exit is a failed audit, never "no findings".** A missing tool,
    a tool that crashes, output that is not the tool's report, and a repo with
    no manifest each print the cause naming the tool and print no rows: report
-   the audit failed with that cause and stop. Python's outdated check is not
-   in `--run`: when wanted, capture `uv pip list --outdated --format json` and
-   parse it with `audit.py pip-outdated <file>` (same failure rule).
+   the audit failed with that cause and stop. So does a Python repo with
+   neither `uv.lock` nor `requirements.txt` (no pinned set to audit), and an
+   outdated check that cannot reach the index. A Python repo with no `.venv`
+   (a sweep's fresh checkout has none) keeps its other rows and gets one row
+   saying its major-version lag was not checked; an `npm outdated` entry for
+   a git or unregistered dependency is a row saying its gap is not checked.
+   Neither is a failure, and neither is "none behind".
 
    `knip`'s unused-file, export and type findings are `dead-code`'s; this audit
    reads only its dependency half.
@@ -95,6 +102,7 @@ output must give, with where each output came from, and the verdict per
 dependency. `fixtures/js/` is a JavaScript project with one unused
 (`left-pad`), one undeclared (`chalk`) and one vulnerable (`lodash`)
 dependency; its `knip-output.json`, `npm-audit.json` and `npm-outdated.json`
-are captured output. `fixtures/py/` is the same shape for Python; its two
-output files are captured too, and the key says how. `audit_test.py` runs the parsers over them and covers the
-failed-tool path.
+are captured output. `fixtures/py/` is the same shape for Python; its
+output files are captured too, and the key says how. `audit_test.py` runs
+the parsers over them, runs `--run`'s Python pass on fake tools that print
+them, and covers the failed-tool path.

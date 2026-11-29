@@ -2,6 +2,7 @@
 
 import json
 import os
+import subprocess
 import sys
 
 import pytest
@@ -44,12 +45,41 @@ def _want(tool):
         ("npm-audit", parse_npm_audit, "js/npm-audit.json"),
         ("deptry", parse_deptry, "py/deptry-output.json"),
         ("pip-audit", parse_pip_audit, "py/pip-audit-output.json"),
+        ("npm-outdated", parse_npm_outdated, "js/npm-outdated.json"),
+        ("pip-outdated", parse_pip_outdated, "py/pip-outdated.json"),
     ],
 )
 def test_recorded_output_matches_the_answer_key(tool, parse, recorded):
     rows = parse(_read(recorded))
     assert _key(rows) == _want(tool)
     assert all(r["bucket"] == "unsure" and r["failure"] == "" for r in rows)
+
+
+def test_recorded_npm_outdated_entries_are_measured_not_skipped():
+    """The key's empty list holds because both recorded gaps are under two
+    majors: widen lodash's and the same recording yields its row."""
+    report = json.loads(_read("js/npm-outdated.json"))
+    report["lodash"]["latest"] = "6.0.0"
+    (row,) = parse_npm_outdated(json.dumps(report))
+    assert row["summary"] == (
+        "dependency 'lodash' is 2 major versions behind: 4.17.15 -> 6.0.0"
+    )
+
+
+def test_a_git_or_unregistered_npm_entry_is_a_row_not_a_failed_audit():
+    """npm 6 printed `latest: git` for a git dependency; an unregistered one
+    has no `latest`. npm 11.15.0 omits both (tried on 2026-11-29), so these
+    entries are npm 6's shape added to the recorded report."""
+    report = json.loads(_read("js/npm-outdated.json"))
+    report["left-pad"] = {"current": "1.1.0", "wanted": "git", "latest": "git"}
+    report["private-pkg"] = {"current": "1.0.0", "wanted": "1.0.0"}
+    rows = parse_npm_outdated(json.dumps(report))
+    assert sorted(r["summary"] for r in rows) == [
+        "dependency 'left-pad' has no registry version to compare "
+        "(1.1.0 -> git): its major gap is not checked",
+        "dependency 'private-pkg' has no registry version to compare "
+        "(1.0.0 -> None): its major gap is not checked",
+    ]
 
 
 def test_an_advisory_row_says_reachability_is_not_determined():
@@ -136,6 +166,117 @@ def test_a_repo_with_python_deps_and_no_tools_fails_the_audit_with_no_rows(tmp_p
         run_audit(str(tmp_path), path=str(tmp_path / "empty"))
 
 
+def _fake(bindir, name, body):
+    tool = bindir / name
+    tool.write_text("#!/bin/sh\n" + body)
+    tool.chmod(0o755)
+
+
+def _python_repo(tmp_path, *manifests):
+    """A repo holding `manifests` and a `.venv`, and a PATH of fake tools that
+    print the recorded output and log their arguments to `calls`."""
+    repo = tmp_path / "repo"
+    (repo / ".venv").mkdir(parents=True)
+    for name in manifests:
+        (repo / name).write_text("")
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    log = tmp_path / "calls"
+    deptry = os.path.join(FIX, "py", "deptry-output.json")
+    _fake(
+        bindir,
+        "deptry",
+        f'echo "deptry $*" >> {log}\ncp {deptry} "$3"\nexit 1\n',
+    )
+    _fake(
+        bindir,
+        "pip-audit",
+        f'echo "pip-audit $*" >> {log}\n'
+        f"cat {os.path.join(FIX, 'py', 'pip-audit-output.json')}\nexit 1\n",
+    )
+    _fake(
+        bindir,
+        "uv",
+        f'echo "uv $*" >> {log}\n'
+        'if [ "$1" = export ]; then eval "out=\\${$#}"; '
+        f'cp {os.path.join(FIX, "py", "uv-export.txt")} "$out"; exit 0; fi\n'
+        f"cat {os.path.join(FIX, 'py', 'pip-outdated.json')}\n",
+    )
+    return repo, str(bindir), log
+
+
+def _rows_by_tool(rows):
+    return sorted((r["category"], r["summary"].split("'")[1]) for r in rows)
+
+
+_PY_ROWS = sorted(
+    [
+        ("unused-dependency", "pyyaml"),
+        ("undeclared-dependency", "numpy"),
+        ("vulnerable-dependency", "requests"),
+        ("outdated-dependency", "chardet"),
+    ]
+)
+
+
+def test_a_uv_lock_repo_audits_its_exported_pins_without_a_venv_build(tmp_path):
+    repo, bindir, log = _python_repo(tmp_path, "pyproject.toml", "uv.lock")
+    rows = run_audit(str(repo), path=bindir)
+    assert _rows_by_tool(rows) == _PY_ROWS
+    calls = log.read_text().splitlines()
+    (export,) = [c for c in calls if c.startswith("uv export")]
+    exported = export.split()[-1]
+    (audit,) = [c for c in calls if c.startswith("pip-audit")]
+    assert audit.startswith(f"pip-audit -r {exported} --no-deps --disable-pip ")
+    assert (
+        f"uv pip list --outdated --no-offline --format json --python {repo}/.venv"
+        in calls
+    )
+
+
+def test_a_requirements_txt_only_repo_audits_that_file(tmp_path):
+    repo, bindir, log = _python_repo(tmp_path, "requirements.txt")
+    rows = run_audit(str(repo), path=bindir)
+    assert _rows_by_tool(rows) == _PY_ROWS
+    assert {
+        r["file"]
+        for r in rows
+        if r["category"] in ("vulnerable-dependency", "outdated-dependency")
+    } == {"requirements.txt"}
+    calls = log.read_text().splitlines()
+    assert not [c for c in calls if c.startswith("uv export")]
+    (audit,) = [c for c in calls if c.startswith("pip-audit")]
+    assert audit.startswith(
+        f"pip-audit -r {repo}/requirements.txt --no-deps --disable-pip "
+    )
+
+
+def test_a_repo_with_no_lock_or_requirements_fails_naming_both(tmp_path):
+    repo, bindir, _ = _python_repo(tmp_path, "pyproject.toml")
+    with pytest.raises(ToolFailed, match=r"needs a uv\.lock or requirements\.txt"):
+        run_audit(str(repo), path=bindir)
+
+
+def test_a_repo_with_no_venv_keeps_its_rows_and_says_outdated_was_not_checked(
+    tmp_path,
+):
+    repo, bindir, _ = _python_repo(tmp_path, "requirements.txt")
+    (repo / ".venv").rmdir()
+    rows = run_audit(str(repo), path=bindir)
+    not_checked = [
+        r for r in rows if "not checked for major-version lag" in r["summary"]
+    ]
+    assert len(not_checked) == 1, rows
+    assert any(r["category"] == "unused-dependency" for r in rows), rows
+
+
+def test_deptry_writing_no_json_output_fails_rather_than_no_findings(tmp_path):
+    repo, bindir, _ = _python_repo(tmp_path, "requirements.txt")
+    _fake(tmp_path / "bin", "deptry", "exit 0\n")
+    with pytest.raises(ToolFailed, match="deptry wrote no --json-output file"):
+        run_audit(str(repo), path=bindir)
+
+
 def test_a_repo_with_no_manifest_fails_rather_than_returning_no_findings(tmp_path):
     with pytest.raises(
         ToolFailed, match=r"no pyproject\.toml, requirements\.txt or package\.json"
@@ -144,8 +285,6 @@ def test_a_repo_with_no_manifest_fails_rather_than_returning_no_findings(tmp_pat
 
 
 def test_cli_exits_non_zero_with_no_stdout_when_a_tool_is_missing(tmp_path):
-    import subprocess
-
     (tmp_path / "pyproject.toml").write_text("[project]\nname='x'\n")
     r = subprocess.run(
         [sys.executable, os.path.join(HERE, "audit.py"), "--run", str(tmp_path)],

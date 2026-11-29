@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Pass one of dependencies: tool output in, findings rows out.
 
-Python: `deptry` (unused, undeclared) and `pip-audit` (advisories). JavaScript:
-`knip` (unused, undeclared; its code half is `dead-code`'s) and `npm audit`
-(advisories). Both ecosystems: a dependency more than one major version behind
-(`npm outdated --json`, `pip list --outdated --format json`).
+Python: `deptry` (unused, undeclared) and `pip-audit` (advisories, over the
+locked or pinned set: `uv export` of `uv.lock`, else `requirements.txt`).
+JavaScript: `knip` (unused, undeclared; its code half is `dead-code`'s) and
+`npm audit` (advisories). Both ecosystems: a dependency more than one major
+version behind (`npm outdated --json`; `uv pip list --outdated --format json`
+over the project's `.venv`).
 
 Every parser is pure: a tool's captured stdout in, `auditlib.finding` rows out,
 every row `bucket: unsure`. The judgment pass (SKILL.md) assigns the bucket,
@@ -17,7 +19,6 @@ ponytail: `deptry` and `pip-audit` are pinned in this repo's dev group and
 found on PATH; `knip` is the lockfile's own.
 """
 
-import importlib.util
 import json
 import os
 import shutil
@@ -178,6 +179,15 @@ def _major(version):
     return int(version.lstrip("v").split(".")[0])
 
 
+def _registry_major(version):
+    """`version`'s major, or None when it is no registry version: npm prints
+    `git` (or nothing) for a dependency the registry does not hold."""
+    try:
+        return _major(version)
+    except (AttributeError, ValueError):
+        return None
+
+
 def _outdated_row(manifest, name, have, latest):
     return _row(
         manifest,
@@ -191,19 +201,41 @@ def _outdated_row(manifest, name, have, latest):
 
 def parse_npm_outdated(text, manifest="package.json"):
     """`npm outdated --json`: a package more than one major behind. `current`
-    is absent before `npm install`; `wanted` stands in for it."""
+    is absent before `npm install`; `wanted` stands in for it. A git or
+    unregistered dependency (`latest` is `git` or absent) has no gap to
+    measure: it gets a row saying so, never a failed audit."""
+    rows = []
     try:
-        return [
-            _outdated_row(manifest, name, have, info["latest"])
-            for name, info in _load(text, "npm outdated", dict).items()
-            if _major(info["latest"])
-            - _major(have := info.get("current") or info["wanted"])
-            > 1
-        ]
-    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        report = _load(text, "npm outdated", dict)
+        if "error" in report:
+            raise KeyError("error")
+        for name, info in report.items():
+            if not isinstance(info, dict):
+                raise TypeError(f"{name}: {info!r}")
+            if not ("current" in info or "wanted" in info):
+                raise KeyError(f"{name}: no current or wanted")
+            have = info.get("current") or info.get("wanted")
+            latest = info.get("latest")
+            new, old = _registry_major(latest), _registry_major(have)
+            if new is None or old is None:
+                rows.append(
+                    _row(
+                        manifest,
+                        1,
+                        "outdated-dependency",
+                        f"dependency '{name}' has no registry version to compare "
+                        f"({have} -> {latest}): its major gap is not checked",
+                        have=have,
+                        latest=latest,
+                    )
+                )
+            elif new - old > 1:
+                rows.append(_outdated_row(manifest, name, have, latest))
+    except (KeyError, TypeError, AttributeError) as exc:
         raise ToolFailed(
             f"npm outdated output is not its JSON report ({exc!r})"
         ) from None
+    return rows
 
 
 def parse_pip_outdated(text, manifest="pyproject.toml"):
@@ -235,6 +267,11 @@ def run_tool(name, args, cwd, ok, path=None):
         )
     except OSError as exc:
         raise ToolFailed(f"{name} at {found} could not start: {exc}") from None
+    return _stdout(name, done, ok)
+
+
+def _stdout(name, done, ok):
+    """`done`'s stdout when it exited in `ok`, else `ToolFailed` naming `name`."""
     if done.returncode not in ok:
         raise ToolFailed(
             f"{name} exited {done.returncode}: {done.stderr.strip()[:500]}"
@@ -242,20 +279,46 @@ def run_tool(name, args, cwd, ok, path=None):
     return done.stdout
 
 
-def _knip_package_root(root):
-    spec = importlib.util.spec_from_file_location(
-        "dead_code_audit",
-        os.path.join(os.path.dirname(__file__), "..", "dead-code", "audit.py"),
+def _pinned_set(root, tmp, path):
+    """The requirements file pip-audit reads: `uv.lock` exported to `tmp`,
+    else the repo's `requirements.txt`. Auditing the declared set needs no
+    venv; a repo with neither has no pinned set to audit, and fails."""
+    if os.path.isfile(os.path.join(root, "uv.lock")):
+        out = os.path.join(tmp, "requirements.txt")
+        run_tool(
+            "uv",
+            [
+                "export",
+                "--frozen",
+                "--no-hashes",
+                "--no-emit-project",
+                "--no-emit-workspace",
+                "--quiet",
+                "-o",
+                out,
+            ],
+            root,
+            ok=(0,),
+            path=path,
+        )
+        if not os.path.isfile(out):
+            raise ToolFailed("uv export wrote no requirements file")
+        return out
+    req = os.path.join(root, "requirements.txt")
+    if os.path.isfile(req):
+        return req
+    raise ToolFailed(
+        f"pip-audit needs a uv.lock or requirements.txt in {root} to audit the "
+        "pinned set; there is neither"
     )
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    try:
-        return mod._package_root(root)
-    except mod.KnipFailed as exc:
-        raise ToolFailed(str(exc)) from None
 
 
 def _run_python(root, path):
+    manifest = (
+        "pyproject.toml"
+        if os.path.isfile(os.path.join(root, "pyproject.toml"))
+        else "requirements.txt"
+    )
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, "deptry.json")
         run_tool("deptry", [".", "--json-output", out], root, ok=(0, 1), path=path)
@@ -263,30 +326,75 @@ def _run_python(root, path):
             raise ToolFailed("deptry wrote no --json-output file")
         with open(out, encoding="utf-8") as f:
             rows = parse_deptry(f.read())
-    rows += parse_pip_audit(
-        run_tool(
-            "pip-audit",
-            ["-f", "json", "--progress-spinner", "off", "."],
-            root,
-            ok=(0, 1),
-            path=path,
+        rows += parse_pip_audit(
+            run_tool(
+                "pip-audit",
+                [
+                    "-r",
+                    _pinned_set(root, tmp, path),
+                    "--no-deps",
+                    "--disable-pip",
+                    "-f",
+                    "json",
+                    "--progress-spinner",
+                    "off",
+                ],
+                root,
+                ok=(0, 1),
+                path=path,
+            ),
+            manifest,
         )
+    venv = os.path.join(root, ".venv")
+    if not os.path.isdir(venv):
+        # A sweep's fresh checkout has no .venv. The outdated check lists the
+        # installed set, so it says it did not run instead of failing the
+        # deptry and pip-audit rows already in hand.
+        rows.append(
+            _row(
+                manifest,
+                1,
+                "outdated-dependency",
+                "dependencies 'Python' not checked for major-version lag: "
+                "no .venv to list (run `uv sync` and rerun to check)",
+            )
+        )
+        return rows
+    # --no-offline: offline (UV_OFFLINE) uv lists nothing outdated and exits
+    # 0, which would read as "none behind"; unreachable, it exits 2.
+    rows += parse_pip_outdated(
+        run_tool(
+            "uv",
+            [
+                "pip",
+                "list",
+                "--outdated",
+                "--no-offline",
+                "--format",
+                "json",
+                "--python",
+                venv,
+            ],
+            root,
+            ok=(0,),
+            path=path,
+        ),
+        manifest,
     )
     return rows
 
 
 def _run_js(root, path):
-    project = _knip_package_root(root)
+    """`root` holds the package.json (`run_audit` checked), so every tool
+    runs there."""
     knip = auditlib.node_tool("knip", "KNIP_BIN")
-    done = auditlib.run_node_tool(knip, ["--reporter", "json"], project, ToolFailed)
-    if done.returncode not in (0, 1):
-        raise ToolFailed(f"knip exited {done.returncode}: {done.stderr.strip()[:500]}")
-    rows = parse_knip(done.stdout)
+    done = auditlib.run_node_tool(knip, ["--reporter", "json"], root, ToolFailed)
+    rows = parse_knip(_stdout("knip", done, (0, 1)))
     rows += parse_npm_audit(
-        run_tool("npm", ["audit", "--json"], project, ok=(0, 1), path=path)
+        run_tool("npm", ["audit", "--json"], root, ok=(0, 1), path=path)
     )
     rows += parse_npm_outdated(
-        run_tool("npm", ["outdated", "--json"], project, ok=(0, 1), path=path)
+        run_tool("npm", ["outdated", "--json"], root, ok=(0, 1), path=path)
     )
     return rows
 
@@ -313,29 +421,12 @@ def run_audit(root, path=None):
     return rows
 
 
-_PARSERS = {
-    "knip": parse_knip,
-    "deptry": parse_deptry,
-    "pip-audit": parse_pip_audit,
-    "npm-audit": parse_npm_audit,
-    "npm-outdated": parse_npm_outdated,
-    "pip-outdated": parse_pip_outdated,
-}
-
-
 def main(argv):
+    if argv[1:2] != ["--run"] or len(argv) != 3:
+        print("usage: audit.py --run <repo>", file=sys.stderr)
+        sys.exit(1)
     try:
-        if argv[1:2] == ["--run"] and len(argv) == 3:
-            rows = run_audit(os.path.realpath(argv[2]))
-        elif len(argv) == 3 and argv[1] in _PARSERS:
-            with open(argv[2], encoding="utf-8") as f:
-                rows = _PARSERS[argv[1]](f.read())
-        else:
-            print(
-                "usage: audit.py --run <repo> | <knip|deptry|pip-audit|npm-audit|npm-outdated|pip-outdated> <captured-output-file>",
-                file=sys.stderr,
-            )
-            sys.exit(1)
+        rows = run_audit(os.path.realpath(argv[2]))
     except ToolFailed as exc:
         print(f"dependencies: {exc}", file=sys.stderr)
         sys.exit(2)
