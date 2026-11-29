@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import sys
+import tokenize
 
 import pytest
 
