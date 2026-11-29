@@ -41,6 +41,7 @@ import findings_log  # noqa: E402
 import mutation_run  # noqa: E402
 from procs import claude_env, scrubbed_env, run as _run  # noqa: E402
 import shellcmd  # noqa: E402
+import sweep_numbers  # noqa: E402  (#2081)
 import tracker  # noqa: E402  (#1786)
 from stored_sweeps import (  # noqa: E402
     MULTI_DIR, OWNER, RECORD_FILE, earlier_record, file_audit_record, find_stored_sweep, label_refusal,
@@ -489,6 +490,7 @@ class IndexModel:
     report_link: dict
     skip_note: dict
     synthesis: str = ""
+    numbers: list = dataclasses.field(default_factory=list)  # sweep_numbers.rows: (label, value, change or None)
     mutation_modules: list = dataclasses.field(default_factory=list)
     mutation_survivors_sum: int = 0
     mutation_inconclusive: int = 0
@@ -496,6 +498,19 @@ class IndexModel:
     notest_count: int = 0
     notest_error: str = None
     diagram_note: dict = dataclasses.field(default_factory=dict)  # audit -> diagram-check status
+
+
+def _numbers_table(rows):
+    """The sweep numbers (#2081). The change column exists only when an earlier stored
+    sweep of the repo does."""
+    with_change = rows[0][2] is not None
+    head = "<th>Number</th><th>This sweep</th>" + ("<th>Change since the last sweep</th>" if with_change else "")
+    body = "".join(
+        f"<tr><td>{html.escape(label)}</td><td>{html.escape(value)}</td>"
+        + (f"<td>{html.escape(change)}</td>" if with_change else "") + "</tr>\n"
+        for label, value, change in rows)
+    return (f'<h2>Sweep numbers</h2><div class="vt-table-wrap"><table class="audit-table">\n'
+            f"<thead><tr>{head}</tr></thead><tbody>\n{body}</tbody></table></div>\n")
 
 
 def build_index(model):
@@ -521,6 +536,8 @@ def build_index(model):
             verdict += f" · {model.notest_count} with no tests"
         out.append(f'<tr><td>mutation</td><td><a href="mutation/index.html">open report</a></td><td>{verdict}</td></tr>\n')
     out.append("</tbody></table></div>\n")
+    if model.numbers:
+        out.append(_numbers_table(model.numbers))
     with open(os.path.join(model.collection, "index.html"), "w", encoding="utf-8") as f:
         f.write(pagelib.page(
             title="All-audits index",
@@ -795,7 +812,8 @@ def report_links(collection):
     return links
 
 
-def collect(run, repo, plan, base=None, key=None, reuse_synthesis=False, index_label="index"):
+def collect(run, repo, plan, base=None, key=None, reuse_synthesis=False, index_label="index", failed=(),
+            stored_name=None, sweep_id=None, recompute_numbers=True):
     """Assemble the collection from what is on disk and render the index.
 
     Reports arrive two ways — through the manifest each audit that ran wrote,
@@ -803,6 +821,12 @@ def collect(run, repo, plan, base=None, key=None, reuse_synthesis=False, index_l
     that reads either. Returns the index path. The `index` mode calls it directly
     over an existing collection, which is why it never touches the run
     branch: an empty `Plan` collects a finished folder just as well.
+
+    The sweep's numbers (#2081) are gathered here, from the checkout `repo`, the
+    collection and the manifests, unless `recompute_numbers` is False (`index`,
+    `load`): then the collection's own `sweep-numbers.json` is shown as it was.
+    `failed` is the audits that failed; `stored_name` and `sweep_id` name the
+    repo's stored sweeps the change is read against, none for a standalone sweep.
     """
     base = base or cache_base()
     collection = run.collection
@@ -854,6 +878,9 @@ def collect(run, repo, plan, base=None, key=None, reuse_synthesis=False, index_l
             with open(synthesis_path, "w", encoding="utf-8") as f:
                 f.write(synthesis)
 
+    numbers = sweep_numbers_of(run, repo, collection, plan, set(manifest_note) | set(failed), stored_name,
+                               sweep_id, recompute_numbers)
+
     pagelib.copy_assets(collection, components=INDEX_COMPONENTS)
 
     build_index(IndexModel(
@@ -869,6 +896,7 @@ def collect(run, repo, plan, base=None, key=None, reuse_synthesis=False, index_l
         mutation_corrupt=mut.corrupt,
         notest_count=len(mut.notest_modules),
         notest_error=mut.notest_error,
+        numbers=sweep_numbers.rows(numbers) if numbers else [],
     ))
     render_mutation_subindex(collection, repo, mut)
 
@@ -877,6 +905,19 @@ def collect(run, repo, plan, base=None, key=None, reuse_synthesis=False, index_l
     print(f"{index_label}: {index_path}")
     print(f"logs: {run.logs}")
     return index_path
+
+
+def sweep_numbers_of(run, checkout, collection, plan, not_ran, stored_name, sweep_id, recompute):
+    """The sweep-numbers document (#2081), written into `collection`; None when `recompute` is
+    off and the collection holds none (a sweep from before they were recorded)."""
+    if not recompute:
+        doc, _ = sweep_numbers.read_numbers(collection)
+        return doc
+    ran = {n for n in plan.to_run if n not in not_ran}
+    doc = sweep_numbers.document(
+        sweep_numbers.gather(checkout, collection, run.manifests, ran), stored_name, sweep_id)
+    sweep_numbers.write(collection, doc)
+    return doc
 
 
 def open_index(index_path):
@@ -901,7 +942,7 @@ class SweepResult:
     failed: list
 
 
-def run_sweep(repo, out, only, short, force, key=None, standalone=True):
+def run_sweep(repo, out, only, short, force, key=None, standalone=True, stored_name=None, sweep_id=None):
     """Plan, execute and collect one sweep. Standalone, it prints its index as
     `index:` and opens it; one repo of a `multi` pass prints `repo index:`
     and opens nothing, since the pass's own page is its `index:`. Returns
@@ -913,7 +954,8 @@ def run_sweep(repo, out, only, short, force, key=None, standalone=True):
     _announce(run, repo)
     plan = plan_sweep(repo, selected, force, key=key)
     failed = execute(repo, plan, run, jobs)
-    index = collect(run, repo, plan, key=key, index_label="index" if standalone else "repo index")
+    index = collect(run, repo, plan, key=key, index_label="index" if standalone else "repo index", failed=failed,
+                    stored_name=stored_name, sweep_id=sweep_id)
     if standalone:
         open_index(index)
     return SweepResult(run, plan, failed)
@@ -932,7 +974,7 @@ def rebuild_index(repo, out):
     repo = os.path.abspath(repo)
     run = RunDir.create(out)
     _announce(run, repo)
-    open_index(collect(run, repo, Plan()))
+    open_index(collect(run, repo, Plan(), recompute_numbers=False))
 
 
 @dataclasses.dataclass
@@ -1003,7 +1045,12 @@ def record_model(result, sweep_id, sha, clean, stored, has_ignore_file, open_rec
         sweep_id=sweep_id, timestamp=now_iso(), sha=sha, clean=clean, stored_path=stored,
         ran=list(plan.to_run), skipped=dict(plan.skip_sha), failed=failed, findings=findings, no_log=no_log,
         suppressed=suppressed, suppression_unreported=unreported, headings=headings, synthesis=synthesis,
-        open_record=open_record, earlier_record=earlier)
+        open_record=open_record, earlier_record=earlier, numbers=_record_numbers(run.collection))
+
+
+def _record_numbers(collection):
+    doc, _ = sweep_numbers.read_numbers(collection)
+    return sweep_numbers.rows(doc) if doc else []
 
 
 def aborted_model(sweep_id, sha, clean, stored, reason, logs, open_record=""):
@@ -1050,7 +1097,7 @@ def _sweep_checkout(repo, slug, name, wt, run_root, sweep_id, only, short, force
     result, failure = None, None
     try:
         result = run_sweep(wt, os.path.join(run_root, "run"), only, short, force, key="github:" + slug,
-                           standalone=False)
+                           standalone=False, stored_name=name, sweep_id=sweep_id)
     except SystemExit as e:
         if e.code not in (0, None):
             failure = f"sweep stopped before collecting: {e.code if isinstance(e.code, str) else f'exit {e.code}'}"
@@ -1383,7 +1430,7 @@ def load_mode(issue, repo_name):
     print(f"stored: {stored}")
     print(f"repo: {slug}")
     print(f"checkout: {rec.get('checkout', '(not recorded)')}")
-    open_index(collect(run, slug, Plan(skip_note=notes), reuse_synthesis=True))
+    open_index(collect(run, slug, Plan(skip_note=notes), reuse_synthesis=True, recompute_numbers=False))
 
 
 SUGGEST_DAYS = 14

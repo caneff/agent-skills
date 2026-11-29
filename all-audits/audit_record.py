@@ -45,6 +45,8 @@ class RecordModel:
     open_record: str = ""
     # url of the newest earlier record, where skipped audits' findings went
     earlier_record: str = ""
+    # sweep_numbers.rows: (label, value, change or None); empty when none were gathered
+    numbers: list = dataclasses.field(default_factory=list)
 
 
 def finding_count(model):
@@ -108,6 +110,17 @@ def render_finding(row):
     return "\n".join(lines)
 
 
+def _numbers_block(rows):
+    """The sweep numbers (#2081) as a table, its change column only when an earlier sweep exists."""
+    with_change = rows[0][2] is not None
+    cell = lambda text: str(text).replace("|", "\\|").replace("\n", " ")  # noqa: E731
+    lines = ["| Number | This sweep |" + (" Change since the last sweep |" if with_change else ""),
+             "| --- | --- |" + (" --- |" if with_change else "")]
+    lines += [f"| {cell(label)} | {cell(value)} |" + (f" {cell(change)} |" if with_change else "")
+              for label, value, change in rows]
+    return "## Sweep numbers\n\n" + "\n".join(lines)
+
+
 def _blocks(model):
     """The body as blocks the packer keeps whole unless one alone exceeds a chunk."""
     out = [
@@ -128,6 +141,8 @@ def _blocks(model):
             f"### {n} failed\n\n```\n{tail}\n```" for n, tail in model.failed.items()))
     note = f" (no count from: {', '.join(model.suppression_unreported)})" if model.suppression_unreported else ""
     out.append(f"Suppressed by .audit-ignore.md: {model.suppressed}{note}")
+    if model.numbers:
+        out.append(_numbers_block(model.numbers))
     out.append(f"## Findings ({finding_count(model)})")
     if model.no_log:
         out.append("Audits with no findings.jsonl:\n\n" + "\n".join(
