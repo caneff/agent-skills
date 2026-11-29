@@ -3,7 +3,9 @@ records, and how each changed since the last stored sweep of the repo.
 
 Report only: nothing is gated on them. A number whose source did not run is
 `{"missing": why}`, never 0, and a change is never computed from a missing
-side (`AGENTS.md` § Recurring defect classes, class 1).
+side (`AGENTS.md` § Recurring defect classes, class 1). A test count that
+skipped a kind of test file it cannot read is `{"partial": n, "uncounted":
+{kind: files}}`, never shown as the full count.
 
 `gather` reads one swept checkout and its collection; `document` adds the
 last stored sweep's numbers; `rows` is the one rendering both the sweep index
@@ -11,6 +13,7 @@ and the audit record print. The document is stored as `sweep-numbers.json`
 in the collection, so it travels into the stored sweep.
 """
 
+import importlib.util
 import json
 import os
 import re
@@ -19,11 +22,30 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "harness"))
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _HERE)
+sys.path.insert(0, os.path.join(_HERE, "harness"))
+# The `## End-to-end seam` reader, imported as `selector_check.py` imports
+# it: a second copy of the grammar is a second place for its bugs.
+sys.path.insert(0, os.path.join(_HERE, os.pardir, "implement"))
+import auditlib
 import findings_log
 import stored_sweeps
 from procs import scrubbed_env
+from selector_check import command_of, declaration
+
+
+def _performance_audit():
+    """`performance/audit.py`, the one home of the load limit a timing is
+    refused above. Loaded by path: every audit's module is `audit.py`."""
+    path = os.path.join(_HERE, os.pardir, "performance", "audit.py")
+    spec = importlib.util.spec_from_file_location("performance_audit", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+performance = _performance_audit()
 
 FILE = "sweep-numbers.json"
 SEAM_TIMEOUT_S = 3600
@@ -48,11 +70,25 @@ LANGUAGES = {
     ".yml": "YAML",
     ".yaml": "YAML",
 }
-_PY_TEST_FILE = re.compile(r"(^|/)(test_[^/]*|[^/]*_test)\.py$")
-_JS_TEST_FILE = re.compile(r"\.(test|spec)\.(js|cjs|mjs|ts|tsx)$")
-_PY_TEST = re.compile(r"^\s*(async\s+)?def test_", re.M)
-_JS_TEST = re.compile(r"^\s*(it|test)(\.\w+)?\s*\(", re.M)
-_SEAM_LINE = re.compile(r"\*\*Seam\*\*:\s*`([^`]+)`")
+# The test files this counts, and what one test in each looks like. A `.rs`
+# file counts its `#[test]` functions, wherever cargo keeps them.
+_COUNTED = (
+    (
+        re.compile(r"(^|/)(test_[^/]*|[^/]*_test)\.py$"),
+        re.compile(r"^\s*(async\s+)?def test_", re.M),
+    ),
+    (
+        re.compile(r"\.(test|spec)\.(js|cjs|mjs|ts|tsx)$"),
+        re.compile(r"^\s*(it|test)(\.\w+)?\s*\(", re.M),
+    ),
+    (re.compile(r"_test\.go$"), re.compile(r"^func Test\w*\(", re.M)),
+    (re.compile(r"\.bats$"), re.compile(r"^@test\s", re.M)),
+    (re.compile(r"\.rs$"), re.compile(r"^\s*#\[(\w+::)*test\]", re.M)),
+)
+# Any other source file named like a test (`*.test.sh`, `test_*.rb`): a kind
+# a runner selects that this cannot count, so the count is partial.
+_TEST_NAME = re.compile(r"(^test_.*|[._](test|spec)s?\.[^.]+)$")
+_SOURCE = tuple(s for suffixes in auditlib.LANGUAGES.values() for s in suffixes)
 
 
 def missing(why):
@@ -63,23 +99,13 @@ def is_missing(value):
     return isinstance(value, dict) and "missing" in value
 
 
-def _tracked(checkout):
-    """(paths, None) of the checkout's tracked files, or (None, why)."""
-    try:
-        out = subprocess.run(
-            ["git", "-C", checkout, "ls-files", "-z"],
-            capture_output=True,
-            check=True,
-            timeout=60,
-            env=scrubbed_env(),
-        ).stdout
-    except (OSError, subprocess.SubprocessError) as e:
-        return None, f"git ls-files failed ({e})"
-    return [p for p in out.decode("utf-8", "replace").split("\0") if p], None
+def is_partial(value):
+    return isinstance(value, dict) and "partial" in value
 
 
 def _text(checkout, path):
-    """The file's text, or None for a file that is binary, unreadable or not a regular file."""
+    """The file's text, or None for a file that is binary, unreadable or not
+    a regular file."""
     full = os.path.join(checkout, path)
     if not os.path.isfile(full) or os.path.islink(full):
         return None
@@ -91,7 +117,8 @@ def _text(checkout, path):
 
 
 def lines_by_language(checkout, tracked):
-    """{language: lines} over the tracked files, `Other` for an extension not listed."""
+    """{language: lines} over the tracked files, `Other` for an extension not
+    listed."""
     counts = {}
     for path in tracked:
         text = _text(checkout, path)
@@ -102,31 +129,59 @@ def lines_by_language(checkout, tracked):
     return counts
 
 
+def _uncounted_kind(path):
+    """`test_*.rb` or `*.test.sh` for a source file named like a test of a
+    kind `_COUNTED` does not read, else None."""
+    name = path.rsplit("/", 1)[-1]
+    match = _TEST_NAME.search(name)
+    if not match or not name.endswith(_SOURCE):
+        return None
+    if name.startswith("test_"):
+        return "test_*" + os.path.splitext(name)[1]
+    return "*" + match.group(0)
+
+
 def count_tests(checkout, tracked):
-    """Python `def test_` functions in test files plus JS/TS `it(`/`test(` calls in
-    `*.test.*`/`*.spec.*` files. A repo with no test file this recognises is
-    missing, not 0: the runner may be one this does not read."""
-    files = [p for p in tracked if _PY_TEST_FILE.search(p) or _JS_TEST_FILE.search(p)]
-    if not files:
-        return missing(
-            "no test file of a recognised kind (Python test_*/*_test.py, JS *.test.*/*.spec.*)"
-        )
-    total = 0
-    for path in files:
-        text = _text(checkout, path)
-        if text is None:
+    """The tests in the test files `_COUNTED` reads. A tracked file named
+    like a test of any other kind makes the count partial; a repo with no
+    test this counts is missing, not 0: the runner may be one this does not
+    read."""
+    total, seen, uncounted = 0, False, {}
+    for path in tracked:
+        pattern = next((t for f, t in _COUNTED if f.search(path)), None)
+        if pattern is None:
+            kind = _uncounted_kind(path)
+            if kind:
+                uncounted[kind] = uncounted.get(kind, 0) + 1
             continue
-        total += len((_PY_TEST if path.endswith(".py") else _JS_TEST).findall(text))
-    return total
+        text = _text(checkout, path)
+        found = len(pattern.findall(text)) if text is not None else 0
+        total += found
+        seen = seen or bool(found) or not path.endswith(".rs")
+    if not seen:
+        return missing(
+            "no test file of a counted kind (Python test_*/*_test.py, JS/TS "
+            "*.test.*/*.spec.*, Go *_test.go, *.bats, Rust #[test])"
+            + (f"; not counted: {_kinds(uncounted)}" if uncounted else "")
+        )
+    return {"partial": total, "uncounted": uncounted} if uncounted else total
+
+
+def _kinds(uncounted):
+    return ", ".join(f"{n} {kind}" for kind, n in sorted(uncounted.items()))
 
 
 def declared_seam(checkout):
-    """The command AGENTS.md's `**Seam**:` line names, or None."""
-    path = os.path.join(checkout, "AGENTS.md")
-    if not os.path.isfile(path):
+    """The command the `**Seam**` line of AGENTS.md § End-to-end seam names,
+    or None."""
+    try:
+        text = Path(checkout, "AGENTS.md").read_text(
+            encoding="utf-8", errors="replace"
+        )
+    except OSError:
         return None
-    match = _SEAM_LINE.search(Path(path).read_text(encoding="utf-8", errors="replace"))
-    return match.group(1) if match else None
+    seam = (declaration(text) or {}).get("seam")
+    return command_of(seam) if seam else None
 
 
 def _run_shell(cmd, cwd, timeout):
@@ -140,29 +195,48 @@ def _run_shell(cmd, cwd, timeout):
     ).returncode
 
 
-def seam_seconds(checkout, run=_run_shell, clock=time.monotonic):
-    """Seconds the repo's declared full seam takes, or missing: no seam declared, switched
-    off, timed out, or a red run (a failing run's time is not the seam's)."""
+def _load_1min():
+    return os.getloadavg()[0]
+
+
+def seam_seconds(
+    checkout, timed=True, run=_run_shell, clock=time.monotonic, load=_load_1min
+):
+    """`(seconds, load)`: the seconds the repo's declared full seam takes
+    and the 1-minute load it ran under. The seconds are missing when the
+    sweep is not a full default one (`timed` off), no seam is declared, it
+    is switched off, the load is above performance's limit, or the run timed
+    out or went red (a failing run's time is not the seam's). The load is
+    None when it was never read."""
+    if not timed:
+        return missing("timed only on a default full sweep, not --only or --short"), None
     cmd = declared_seam(checkout)
     if cmd is None:
-        return missing("the repo declares no seam")
+        return missing("the repo declares no seam"), None
     if os.environ.get(NO_SEAM_ENV) == "1":
-        return missing(f"{NO_SEAM_ENV}=1")
+        return missing(f"{NO_SEAM_ENV}=1"), None
+    try:
+        under = performance.check_load(load())
+    except OSError as e:
+        return missing(f"the 1-minute load could not be read ({e})"), None
+    except performance.LoadTooHigh as e:
+        return missing(f"not timed: {e}"), None
     start = clock()
     try:
         code = run(cmd, checkout, SEAM_TIMEOUT_S)
     except subprocess.TimeoutExpired:
-        return missing(f"the seam `{cmd}` passed {SEAM_TIMEOUT_S} s")
+        return missing(f"the seam `{cmd}` passed {SEAM_TIMEOUT_S} s"), under
     except OSError as e:
-        return missing(f"the seam `{cmd}` did not start ({e})")
+        return missing(f"the seam `{cmd}` did not start ({e})"), under
     elapsed = clock() - start
-    return (
-        round(elapsed, 1) if code == 0 else missing(f"the seam `{cmd}` exited {code}")
-    )
+    if code != 0:
+        return missing(f"the seam `{cmd}` exited {code}"), under
+    return round(elapsed, 1), under
 
 
 def clone_percent(manifests_dir, ran):
-    """The percentage `duplication` put in its manifest's `numbers.clone_percent`."""
+    """The percentage `duplication` put in its manifest's
+    `numbers.clone_percent`."""
     if "duplication" not in ran:
         return missing("duplication did not run this sweep")
     path = os.path.join(manifests_dir, "duplication", "manifest.json")
@@ -179,8 +253,9 @@ def clone_percent(manifests_dir, ran):
 
 def worst_crap(collection, ran):
     """The ten highest CRAP scores in crap-audit's findings log, as
-    `[{"name", "file", "line", "crap"}]` (an empty list: nothing scored at or above
-    the audit's floor). A row without a numeric `extra.crap` makes the whole number missing."""
+    `[{"name", "file", "line", "crap"}]` (an empty list: nothing scored at or
+    above the audit's floor). A row without a numeric `extra.crap` makes the
+    whole number missing."""
     if "crap-audit" not in ran:
         return missing("crap-audit did not run this sweep")
     path = os.path.join(collection, "crap-audit", "findings.jsonl")
@@ -192,8 +267,9 @@ def worst_crap(collection, ran):
     for row in log.rows:
         crap = (row.get("extra") or {}).get("crap")
         if isinstance(crap, bool) or not isinstance(crap, (int, float)):
+            where = f"{row.get('file', '?')}:{row.get('line', '?')}"
             return missing(
-                f"a crap-audit finding row carries no numeric extra.crap ({row.get('file', '?')}:{row.get('line', '?')})"
+                f"a crap-audit finding row carries no numeric extra.crap ({where})"
             )
         name = (
             str(row.get("summary", "")).split(" scores CRAP", 1)[0]
@@ -215,29 +291,30 @@ def worst_crap(collection, ran):
     return scored[:CRAP_TOP]
 
 
-def gather(
-    checkout, collection, manifests_dir, ran, run_seam=_run_shell, clock=time.monotonic
-):
-    """The numbers of one sweep. `ran` is the audits that ran this sweep and did not fail."""
-    tracked, why = _tracked(checkout)
-    if why:
-        lines = tests = missing(why)
+def gather(checkout, collection, manifests_dir, ran, time_seam):
+    """The numbers of one sweep. `ran` is the audits that ran this sweep and
+    did not fail; `time_seam` is True only on a default full sweep."""
+    try:
+        tracked = auditlib.tracked_source(checkout)
+    except RuntimeError as e:
+        lines = tests = missing(str(e))
     else:
-        lines, tests = (
-            lines_by_language(checkout, tracked),
-            count_tests(checkout, tracked),
-        )
+        lines = lines_by_language(checkout, tracked)
+        tests = count_tests(checkout, tracked)
+    seconds, load = seam_seconds(checkout, time_seam)
     return {
         "lines": lines,
         "tests": tests,
-        "seam_seconds": seam_seconds(checkout, run_seam, clock),
+        "seam_seconds": seconds,
+        "seam_load": load,
         "clone_percent": clone_percent(manifests_dir, ran),
         "worst_crap": worst_crap(collection, ran),
     }
 
 
 def read_numbers(sweep_collection):
-    """(document, None) from a stored collection's numbers file, or (None, why)."""
+    """(document, None) from a stored collection's numbers file, or (None,
+    why)."""
     path = os.path.join(sweep_collection, FILE)
     try:
         doc = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -250,9 +327,9 @@ def read_numbers(sweep_collection):
 
 
 def previous_of(name, sweep_id):
-    """What the last stored sweep of repo `name` before `sweep_id` left: None when there is
-    none (no change column), else `{"sweep", "numbers"}` or `{"sweep", "why"}` when that
-    sweep recorded none to read."""
+    """What the last stored sweep of repo `name` before `sweep_id` left: None
+    when there is none (no change column), else `{"sweep", "numbers"}` or
+    `{"sweep", "why"}` when that sweep recorded none to read."""
     earlier = [
         d for d in stored_sweeps.repo_sweep_dirs(name) if os.path.basename(d) < sweep_id
     ]
@@ -267,8 +344,8 @@ def previous_of(name, sweep_id):
 
 
 def document(numbers, name=None, sweep_id=None):
-    """The stored document: `numbers` and the earlier sweep's (None for a sweep whose repo
-    name and id are unknown, as a standalone sweep's)."""
+    """The stored document: `numbers` and the earlier sweep's (None for a
+    sweep whose repo name and id are unknown, as a standalone sweep's)."""
     return {
         "numbers": numbers,
         "previous": previous_of(name, sweep_id) if name and sweep_id else None,
@@ -281,6 +358,16 @@ def write(collection, doc):
 
 def _num(value, unit):
     return f"{value:g}{unit}" if isinstance(value, float) else f"{value}{unit}"
+
+
+def _value_text(value, unit=""):
+    return f"missing: {value['missing']}" if is_missing(value) else _num(value, unit)
+
+
+def _tests_text(value):
+    if is_partial(value):
+        return f"{value['partial']} (partial; not counted: {_kinds(value['uncounted'])})"
+    return _value_text(value)
 
 
 def _change(now, before, unit=""):
@@ -296,22 +383,31 @@ def _change(now, before, unit=""):
     return "no change" if delta == 0 else f"{delta:+g}{unit}"
 
 
+def _tests_change(now, before):
+    """A partial count compares only with a partial one: against a full count
+    the difference is the kinds counted, not the tests."""
+    if is_missing(now) or before is None or is_missing(before):
+        return _change(now, before)
+    if is_partial(now) != is_partial(before):
+        side = "now" if is_partial(now) else "in the last sweep"
+        return f"not comparable: a partial count {side}"
+    if is_partial(now):
+        return _change(now["partial"], before["partial"])
+    return _change(now, before)
+
+
 def rows(doc):
-    """[(label, value text, change text or None)]: one row per number (one per language for
-    lines). The change is None for every row when there is no earlier stored sweep."""
+    """[(label, value text, change text or None)]: one row per number (one
+    per language for lines). The change is None for every row when there is
+    no earlier stored sweep."""
     nums, prev = doc["numbers"], doc.get("previous")
-    if prev is None:
 
-        def change(_fn):
+    def change(fn):
+        if prev is None:
             return None
-    elif "numbers" not in prev:
-
-        def change(_fn):
+        if "numbers" not in prev:
             return f"not comparable: {prev['why']}"
-    else:
-
-        def change(fn):
-            return fn(prev["numbers"])
+        return fn(prev["numbers"])
 
     out = []
     if is_missing(nums["lines"]):
@@ -360,22 +456,29 @@ def rows(doc):
                     ),
                 )
             )
-    for label, key, unit in (
-        ("Tests", "tests", ""),
-        ("Full-seam seconds", "seam_seconds", " s"),
-        ("Clone percentage", "clone_percent", "%"),
-    ):
-        now = nums[key]
-        text = f"missing: {now['missing']}" if is_missing(now) else _num(now, unit)
-        out.append(
-            (
-                label,
-                text,
-                change(
-                    lambda p, now=now, key=key, unit=unit: _change(now, p[key], unit)
-                ),
-            )
+    tests = nums["tests"]
+    out.append(
+        ("Tests", _tests_text(tests), change(lambda p: _tests_change(tests, p["tests"])))
+    )
+    seam, load = nums["seam_seconds"], nums.get("seam_load")
+    seam_text = _value_text(seam, " s")
+    if load is not None and not is_missing(seam):
+        seam_text += f" (1-minute load {load:.1f})"
+    out.append(
+        (
+            "Full-seam seconds",
+            seam_text,
+            change(lambda p: _change(seam, p["seam_seconds"], " s")),
         )
+    )
+    clone = nums["clone_percent"]
+    out.append(
+        (
+            "Clone percentage",
+            _value_text(clone, "%"),
+            change(lambda p: _change(clone, p["clone_percent"], "%")),
+        )
+    )
     worst = nums["worst_crap"]
     if is_missing(worst):
         out.append(
