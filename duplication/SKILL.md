@@ -99,7 +99,9 @@ carries jscpd's token count for a `token-clone` row; omit `extra` for
    `report.html`, opening, and the final print) — every judged row from
    both passes goes in the log. This audit touches no code — consolidating
    a duplicate is a separate, opt-in step the user asks for by name. This
-   skill's own bucket names and metabar:
+   skill's own bucket names and metabar. In a sweep, the manifest also carries
+   `"numbers": {"clone_percent": <statistics.total.percentage from
+   jscpd-report.json>}`; when jscpd did not run, leave `numbers` out:
 
    - **Log** — one JSONL line per clone pair or semantic-duplicate pair.
      `bucket` is `consolidate` / `keep` / `unsure`. `category` is

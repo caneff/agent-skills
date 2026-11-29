@@ -2731,3 +2731,70 @@ def test_a_sweep_runs_mechanism_audit_over_the_seeded_fixture_and_its_findings_v
     assert log.corrupt == [] and len(log.rows) == 3
     assert audit.validate(log.rows) == []
     assert sorted(r["category"] for r in log.rows) == ["has-mechanism", "never-reached", "no-mechanism"]
+
+
+# --- sweep numbers (#2081) -----------------------------------------------------
+
+
+def _push_file(repo, name, text):
+    open(os.path.join(repo, name), "w").write(text)
+    _git_out(repo, "add", ".")
+    _git_out(repo, *fixture_identity.c_args(), "commit", "-q", "-m", f"add {name}")
+    _git_out(repo, "push", "-q", "origin", "main")
+
+
+def _numbers_sweep(a, env, tmp, clone, returncode=0):
+    """One sweep of `a` with the fake duplication and crap-audit; returns its stored collection."""
+    crap = _findings_file(tmp, [{"file": "m.py", "line": 1, "summary": "fn scores CRAP 31.0", "extra": {"crap": 31.0}}], "crap.jsonl")
+    extra = {"SWEEP_NO_SEAM": "1", "FAKE_CLAUDE_FINDINGS_FILE": crap}
+    if clone is not None:
+        extra["FAKE_CLAUDE_CLONE_PERCENT"] = clone
+    r = _multi([a], env, "--only", "duplication,crap-audit", "--force", **extra)  # the first sweep filed a record, still open
+    assert r.returncode == returncode, r.stdout + r.stderr
+    base = os.path.join(tmp, "data", "all-audits", "alpha")
+    return os.path.join(base, sorted(os.listdir(base))[-1], "collection")
+
+
+def test_two_sweeps_the_second_index_shows_each_change_and_the_first_shows_none(tmp_path):
+    tmp = str(tmp_path)
+    (a,), env = _multi_fixture(tmp, ["alpha"])
+    _push_file(a, "mod.py", "x = 1\n")
+    first = open(os.path.join(_numbers_sweep(a, env, tmp, "4"), "index.html")).read()
+    assert "Sweep numbers" in first and "Tracked lines, Python" in first
+    assert "Change since the last sweep" not in first
+    time.sleep(1.1)  # the sweep id is the second it started in
+    _push_file(a, "more.py", "y = 2\nz = 3\n")
+    second = open(os.path.join(_numbers_sweep(a, env, tmp, "6"), "index.html")).read()
+    assert "Change since the last sweep" in second
+    row = lambda label: re.search(r"<tr><td>%s</td><td>[^<]*</td><td>([^<]*)</td>" % re.escape(label), second).group(1)
+    assert row("Tracked lines, Python") == "+2"
+    assert row("Clone percentage") == "+2%"
+    assert row("Ten worst CRAP scores") == "worst score no change"
+    assert row("Full-seam seconds").startswith("not comparable")
+
+
+def test_a_number_whose_audit_did_not_run_is_shown_missing_not_zero(tmp_path):
+    tmp = str(tmp_path)
+    (a,), env = _multi_fixture(tmp, ["alpha"])
+    collection = _numbers_sweep(a, env, tmp, None, returncode=1)  # duplication writes no manifest: a failed audit
+    page = open(os.path.join(collection, "index.html")).read()
+    assert re.search(r"<td>Clone percentage</td><td>missing: duplication did not run this sweep</td>", page), page
+    assert "<td>Clone percentage</td><td>0" not in page
+    assert json.load(open(os.path.join(collection, "sweep-numbers.json")))["numbers"]["clone_percent"]["missing"]
+
+
+def test_the_audit_record_carries_the_numbers_with_the_change(tmp_path):
+    tmp = str(tmp_path)
+    (a,), env = _multi_fixture(tmp, ["alpha"])
+    _numbers_sweep(a, env, tmp, "4")
+    time.sleep(1.1)
+    _push_file(a, "more.py", "y = 2\n")
+    rows = [_finding(1)]
+    r = _multi([a], env, "--only", "dead-code,duplication", "--force", **_record_env(tmp, rows, SWEEP_NO_SEAM="1",
+              FAKE_CLAUDE_CLONE_PERCENT="4"))
+    assert r.returncode == 0, r.stdout + r.stderr
+    body = _bodies(env)
+    section = body.split("## Sweep numbers", 1)[1].split("\n## ", 1)[0]
+    assert "| Number | This sweep | Change since the last sweep |" in section
+    assert "| Tracked lines, Python | " in section and "| +1 |" in section
+    assert "Clone percentage | 4% | no change |" in section

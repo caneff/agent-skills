@@ -86,6 +86,15 @@ spawns the audits (the only step that does), and `collect` assembles the
 collection and renders the index — the `index` mode calls `collect` alone.
 `audits_data.py` holds the audit set — adding an audit is one entry there.
 
+**Sweep numbers (#2081).** `collect` also gathers tracked lines by language, test
+count, full-seam seconds (the repo's `**Seam**` command, timed; `SWEEP_NO_SEAM=1`
+skips it), clone percentage (`duplication`'s manifest `numbers.clone_percent`) and
+the ten worst CRAP scores (`crap-audit`'s findings log). `sweep_numbers.py` owns
+them. They are stored as `collection/sweep-numbers.json`, shown on the sweep index
+and filed in the audit record, each against the last stored sweep of that repo (no
+change column on a repo's first sweep). A number whose source did not run is shown
+as missing, never 0. Report only; nothing is gated on them.
+
 **Staleness cache.** The two expensive LLM passes — `domain-drift` and
 `type-tightness` — are gated: while the repo is materially unchanged since their
 last run, they are skipped and their cached report is reused in the index, marked

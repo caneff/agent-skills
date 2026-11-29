@@ -56,3 +56,8 @@ process's stdout for a path. A run outside a sweep (invoked directly as
 nothing to hand it to. A sweep audit that crashes or times out with no
 manifest renders as a named failure row in the index, never a silent
 "no report" that could be mistaken for a clean pass.
+
+An audit whose figure the sweep records adds a `numbers` object to the
+manifest: `duplication` writes `"numbers": {"clone_percent": <jscpd's
+`statistics.total.percentage`, a number>}`. A sweep that finds no such key
+shows the number as missing, never 0 (`all-audits/sweep_numbers.py`).
