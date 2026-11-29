@@ -2690,7 +2690,8 @@ def test_mechanism_audit_is_in_the_default_sweep_and_not_the_short_one(tmp_path)
     a repo with no Python too; `--short` leaves it out (#1364)."""
     from audits_data import AUDITS, SHORT_SET
     entry = next(a for a in AUDITS if a["name"] == "mechanism-audit")
-    assert (entry["gated"], entry["short"], entry["python_only"]) == (False, False, False)
+    assert (entry["gated"], entry["short"], entry["languages"]) == (False, False, [])
+    assert not any("python_only" in a for a in AUDITS)
     assert "mechanism-audit" not in SHORT_SET
 
     repo, cache_dir = _mkdirs(tmp_path, "repo", "cache_dir")
