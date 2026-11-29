@@ -3,5 +3,6 @@
   "measured_date": "2026-11-28",
   "box": "newdesk (WSL2, 32 cores, shared)",
   "tests_jobs": 4,
-  "budget_seconds": 386.6
+  "budget_seconds": 386.6,
+  "load_threshold": 8
 }

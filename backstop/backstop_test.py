@@ -75,6 +75,9 @@ case "$FAKE_SEAM" in
     echo "PASS c/c_test.py (120.4s cpu, over its 100s budget)"; echo "3 suites passed" ;;
   uncounted) echo "always-on: not counted (the checker failed to run)"; echo "PASS a/a_test.py (1.0s cpu)"; echo "1 suites passed" ;;
   alwayson_comma) echo "always-on: total 1203 words, incomplete: import not found: ~/n/R.md,, over its budget of 1100"; echo "1 suites passed" ;;
+  unjudged) echo "PASS a/a_test.py (1.0s cpu)"; echo "time budget: NOT JUDGED: load 12.3 at start (loads 12.3 and 9; judged only under 8; 401.0s not compared with 386.6s)"; echo "1 suites passed" ;;
+  judged) echo "PASS a/a_test.py (1.0s cpu)"; echo "time budget: within budget: 300.0s <= 386.6s"; echo "1 suites passed" ;;
+  unjudged_alwayson) echo "always-on: total 1109 words, over its budget of 1100"; echo "time budget: NOT JUDGED: load 9 at end (loads 2 and 9; judged only under 8; 1.0s not compared with 2.0s)"; echo "1 suites passed" ;;
   alwayson) echo "always-on: total 1109 words, over its budget of 1100"; echo "PASS a/a_test.py (1.0s cpu)"; echo "1 suites passed" ;;
   red) echo "PASS a/a_test.py"; echo "FAIL b/b.test.sh"; echo "boom"; exit 1 ;;
   red2) echo "FAIL a/a_test.py"; echo "FAIL b/b.test.sh"; exit 1 ;;
@@ -267,6 +270,48 @@ def test_green_night_reports_an_always_on_word_overrun(sb):
         "backstop: me/repo green, always-on 1109 words over its 1100 budget|"
     ), note
     assert sb.tickets() == []
+
+
+def test_green_night_counts_the_nights_in_a_row_the_time_budget_was_not_judged(sb):
+    """Chris's ruling on #2071: a loaded box is not judged, and the nightly
+    report counts those nights so a check that never judges is visible."""
+    tip = sb.git(sb.repo, "rev-parse", "HEAD")
+    for night in (1, 2):
+        out = sb.run("unjudged")
+        assert out.returncode == 0, out.stderr
+        assert sb.last_green() == tip
+        assert (
+            f"backstop: time budget not judged, {night} "
+            f"{'night' if night == 1 else 'nights'} in a row: load 12.3 at start"
+        ) in out.stdout, out.stdout
+    notes = sb.notes()
+    assert [n.split("|")[0] for n in notes] == [
+        "backstop: me/repo green, time budget not judged 1 night in a row",
+        "backstop: me/repo green, time budget not judged 2 nights in a row",
+    ], notes
+    assert "load 12.3 at start" in notes[1]
+    assert sb.tickets() == []
+
+
+def test_a_judged_night_resets_the_count_and_a_night_without_the_line_keeps_it(sb):
+    assert sb.run("unjudged").returncode == 0
+    out = sb.run("green")  # a seam that prints no time-budget line
+    assert out.returncode == 0 and "time budget" not in out.stdout, out.stdout
+    assert "2 nights in a row" in sb.run("unjudged").stdout
+    out = sb.run("judged")
+    assert out.returncode == 0 and "time budget" not in out.stdout, out.stdout
+    assert len(sb.notes()) == 2
+    assert "not judged, 1 night in a row" in sb.run("unjudged").stdout
+
+
+def test_an_unjudged_night_and_an_always_on_overrun_share_one_notice(sb):
+    out = sb.run("unjudged_alwayson")
+    assert out.returncode == 0, out.stderr
+    [note] = sb.notes()
+    assert note.startswith(
+        "backstop: me/repo green, always-on 1109 words over its 1100 budget, "
+        "time budget not judged 1 night in a row|"
+    ), note
 
 
 def test_green_night_names_an_always_on_count_that_was_not_taken(sb):

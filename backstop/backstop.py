@@ -22,6 +22,12 @@ throwaway worktree. Either way the night is one of three outcomes:
                    night prints them too, without a second notice. The same
                    holds for the always-on word count `tests/all.sh` prints
                    (`always-on: total <n> words, over its budget of <b>`, #2016)
+                   and for a time budget the seam did not judge
+                   (`time budget: NOT JUDGED: <why>`, #2071): the night counts
+                   the nights in a row it was not judged, under `$BACKSTOP_DIR`
+                   in `time-budget-unjudged-<owner>__<name>`, and names that
+                   count. A judged night resets it; a seam that prints no
+                   `time budget:` line leaves it as it was
     red            the seam exited non-zero and named its failing suites with
                    `FAIL <suite>` lines
     inconclusive   anything else: the repo's origin, its owner or its
@@ -385,6 +391,54 @@ def always_on_uncounted(log):
             )
     except OSError:
         return False
+
+
+# `tests/all.sh` prints its time-budget verdict on a full run that passed
+# (#2071); a loaded box is not judged (Chris's ruling on #2071).
+_TIME_BUDGET = re.compile(r"^time budget: (.*)$")
+
+
+def time_budget_line(log):
+    """The verdict on the seam's `time budget:` line in `log`, or None when
+    there is none or the log cannot be read: a repo whose seam has no budget
+    prints none, so a missing line counts nothing."""
+    try:
+        with open(log, errors="replace") as f:
+            for m in map(_TIME_BUDGET.match, f.read().splitlines()):
+                if m:
+                    return m.group(1)
+    except OSError:
+        pass
+    return None
+
+
+def unjudged_path(ctx):
+    return os.path.join(ctx.log_dir, f"time-budget-unjudged-{repo_slug(ctx)}")
+
+
+def count_unjudged(ctx, verdict):
+    """The nights in a row, this one included, the time budget was not judged:
+    0 after a judged night, which resets the count. A record that cannot be
+    read restarts the count at this night and says so on stderr."""
+    path = unjudged_path(ctx)
+    if not verdict.startswith("NOT JUDGED"):
+        count = 0
+    else:
+        try:
+            with open(path) as f:
+                count = int(f.read().strip()) + 1
+        except FileNotFoundError:
+            count = 1
+        except (OSError, ValueError) as exc:
+            print(
+                f"backstop.py: {path} unreadable, the not-judged count restarts: "
+                f"{one_line(exc, 200)}",
+                file=sys.stderr,
+            )
+            count = 1
+    with open(path, "w") as f:
+        f.write(f"{count}\n")
+    return count
 
 
 def local_night(ctx, tip, jobs):
@@ -775,23 +829,32 @@ def backstop(args):
         with open(last_green_path(ctx), "w") as f:
             f.write(result.sha + "\n")
         print(f"backstop: {repo} green at {result.sha}")
+        # One notice per green night, naming every reported number at once.
+        heads, bodies = [], []
         if over:
-            title = (
-                f"backstop: {repo} green, {len(over)} {'suite' if len(over) == 1 else 'suites'} over "
+            heads.append(
+                f"{len(over)} {'suite' if len(over) == 1 else 'suites'} over "
                 f"{'its' if len(over) == 1 else 'their'} CPU budget"
             )
-            if words:
-                title += f", {always}"
-            if not notify(
-                args.notify,
-                title,
-                "; ".join(f"{s}: {c}s against {b}s" for s, c, b in over),
-            ):
-                return UNSENT
-        elif words and not notify(
+            bodies.append("; ".join(f"{s}: {c}s against {b}s" for s, c, b in over))
+        if words:
+            heads.append(always)
+            bodies.append(
+                f"the always-on text is {words[0]} words against a budget of {words[1]}"
+            )
+        verdict = None if args.workflow else time_budget_line(seam_log(ctx))
+        if verdict is not None:
+            unjudged = count_unjudged(ctx, verdict)
+            if unjudged:
+                nights = f"{unjudged} {'night' if unjudged == 1 else 'nights'} in a row"
+                why = verdict.removeprefix("NOT JUDGED: ")
+                print(f"backstop: time budget not judged, {nights}: {why}")
+                heads.append(f"time budget not judged {nights}")
+                bodies.append(f"the time budget was not judged: {why}")
+        if heads and not notify(
             args.notify,
-            f"backstop: {repo} green, {always}",
-            f"the always-on text is {words[0]} words against a budget of {words[1]}",
+            f"backstop: {repo} green, {', '.join(heads)}",
+            "; ".join(bodies),
         ):
             return UNSENT
         return GREEN
