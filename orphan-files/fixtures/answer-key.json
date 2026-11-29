@@ -1,0 +1,28 @@
+{
+  "provenance": "Expected output of `audit.py --run` over fixtures/repo, a copy of it made a git repo. The verdicts are the judgment pass's expected buckets.",
+  "mechanical": [
+    ["docs/old-notes.md", "unreferenced-file", "docs/old-notes.md"],
+    ["scripts/stale.py", "unreferenced-file", "scripts/stale.py"],
+    ["tests/fixtures/old_case.json", "unreferenced-file", "tests/fixtures/old_case.json"],
+    ["app/main.py", "env-read-never-set", "DATABASE_URL"],
+    [".env.example", "config-set-never-read", "LEGACY_FLAG"],
+    ["config/settings.yaml", "config-set-never-read", "legacy_timeout"]
+  ],
+  "referenced": {
+    "scripts/used.py": "named by .github/workflows/ci.yml",
+    "docs/guide.md": "linked from README.md",
+    "tests/fixtures/live_case.json": "opened by tests/app_cases.py",
+    "app/main.py": "imported by tests/app_cases.py",
+    "API_URL": "read in app/main.py, set in .env.example and by tests/app_cases.py",
+    "retry_limit": "set in config/settings.yaml, read in app/main.py",
+    "REGION": "read in app/main.py with a default, set by tests/app_cases.py"
+  },
+  "verdict": {
+    "docs/old-notes.md": "orphan",
+    "scripts/stale.py": "orphan",
+    "tests/fixtures/old_case.json": "orphan: the test that read it was deleted",
+    "DATABASE_URL": "unsure: read with no default and set nowhere in the repo; a deployment may set it",
+    "LEGACY_FLAG": "orphan: set in .env.example, read nowhere",
+    "legacy_timeout": "orphan: set in config/settings.yaml, read nowhere"
+  }
+}

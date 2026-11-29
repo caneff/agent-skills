@@ -1,0 +1,39 @@
+{
+  "provenance": {
+    "js/knip-output.json": "captured: knip 6.49.0 --reporter json, run in fixtures/js",
+    "js/npm-audit.json": "captured: npm 11.15.0 audit --json, run in fixtures/js against its package-lock.json on 2026-11-29",
+    "js/npm-outdated.json": "captured: npm outdated --json, run in fixtures/js (no node_modules, so `wanted` stands in for `current`)",
+    "py/deptry-output.json": "captured: deptry 0.25.1 . --json-output, run in fixtures/py on 2026-11-29",
+    "py/pip-audit-output.json": "captured: pip-audit 2.10.1 -f json --no-deps --disable-pip -r <fixtures/py's pins: requests==2.19.0, pyyaml==6.0.2> on 2026-11-29; `pip-audit .` could not build its venv on this box (no ensurepip)",
+    "py/uv-export.txt": "captured: uv 0.11.14 export --frozen --no-hashes --no-emit-project --no-emit-workspace, from the uv.lock `uv lock` made for fixtures/py's pyproject.toml on 2026-11-29",
+    "py/pip-outdated.json": "captured: uv 0.11.14 pip list --outdated --format json, over a .venv holding py/uv-export.txt's pins on 2026-11-29"
+  },
+  "mechanical": {
+    "knip": [
+      ["package.json", "unused-dependency", "left-pad"],
+      ["index.js", "undeclared-dependency", "chalk"]
+    ],
+    "npm-audit": [
+      ["package.json", "vulnerable-dependency", "lodash"]
+    ],
+    "npm-outdated": [],
+    "deptry": [
+      ["pyproject.toml", "unused-dependency", "pyyaml"],
+      ["src/app.py", "undeclared-dependency", "numpy"]
+    ],
+    "pip-audit": [
+      ["pyproject.toml", "vulnerable-dependency", "requests"]
+    ],
+    "pip-outdated": [
+      ["pyproject.toml", "outdated-dependency", "chardet"]
+    ]
+  },
+  "verdict": {
+    "left-pad": "unused",
+    "chalk": "undeclared",
+    "lodash": "vulnerable; index.js calls only _.uniq, the advisories name other functions, so not determined for the package",
+    "pyyaml": "unused",
+    "numpy": "undeclared",
+    "requests": "vulnerable; reachable: src/app.py:5 calls requests.get, which follows the redirect the advisory names"
+  }
+}

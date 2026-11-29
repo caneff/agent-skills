@@ -1,0 +1,12 @@
+{
+  "left-pad": {
+    "wanted": "1.3.0",
+    "latest": "1.3.0",
+    "dependent": "js"
+  },
+  "lodash": {
+    "wanted": "4.17.15",
+    "latest": "4.18.1",
+    "dependent": "js"
+  }
+}

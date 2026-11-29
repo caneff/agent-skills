@@ -104,6 +104,27 @@ AUDITS = [
         "ground_truth": [],
         "languages": [],
     },
+    {
+        "name": "dependencies",
+        "gated": False,
+        "short": False,
+        "ground_truth": [],
+        "languages": ["Python", "JavaScript"],
+    },
+    {
+        "name": "orphan-files",
+        "gated": False,
+        "short": False,
+        "ground_truth": [],
+        "languages": [],
+    },
+    {
+        "name": "performance",
+        "gated": False,
+        "short": False,
+        "ground_truth": [],
+        "languages": [],
+    },
 ]
 
 AUDIT_NAMES = [a["name"] for a in AUDITS]

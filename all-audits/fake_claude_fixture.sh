@@ -24,7 +24,8 @@
 # FAKE_CLAUDE_SNAPSHOT=<dir>: every start copies each multi-repo index under
 # $XDG_DATA_HOME/all-audits/multi/ to <dir>/start-<k>.html, k counting starts
 # from 1, so a test reads the page as it stood when that audit began.
-# domain-drift and mechanism-audit write the same report and manifest as dead-code.
+# domain-drift, mechanism-audit, dependencies, orphan-files and performance
+# write the same report and manifest as dead-code.
 # Any other audit (e.g. "duplication" in the same test run) writes nothing,
 # simulating a crashed/silent process so the driver must render a missing
 # manifest as a named failure, never as a silent skip.
@@ -70,7 +71,7 @@ manifest="$(printf '%s' "$prompt" | grep -oP 'write a manifest to \K\S+' || true
 echo "prompt=$prompt"
 
 case "$prompt" in
-  /dead-code\ *|/domain-drift\ *|/mechanism-audit\ *)
+  /dead-code\ *|/domain-drift\ *|/mechanism-audit\ *|/dependencies\ *|/orphan-files\ *|/performance\ *)
     dir="$(dirname "$manifest")/report"
     mkdir -p "$dir"
     [ -n "${FAKE_CLAUDE_MISSING_REPORT:-}" ] || echo '<html><body>dead-code report</body></html>' >"$dir/report.html"
@@ -80,6 +81,26 @@ case "$prompt" in
     printf '{"report_path": "%s/report.html", "count": 1, "headline": "one finding"%s}\n' "$dir" "$sup" >"$manifest"
     # A nonzero exit even with a manifest on disk, when a test asks.
     exit "${FAKE_CLAUDE_EXIT_DEAD_CODE:-0}"
+    ;;
+  /duplication\ *)
+    # FAKE_CLAUDE_CLONE_PERCENT=<n>: a duplication report whose manifest carries
+    # numbers.clone_percent. Without it, the silent-process case below.
+    [ -n "${FAKE_CLAUDE_CLONE_PERCENT:-}" ] || { echo "see /tmp/unrelated-1234/other.html for context"; exit 0; }
+    dir="$(dirname "$manifest")/report"
+    mkdir -p "$dir"
+    echo '<html><body>duplication report</body></html>' >"$dir/report.html"
+    : >"$dir/findings.jsonl"
+    printf '{"report_path": "%s/report.html", "count": 0, "headline": "none", "numbers": {"clone_percent": %s}}\n' "$dir" "$FAKE_CLAUDE_CLONE_PERCENT" >"$manifest"
+    ;;
+  /crap-audit\ *)
+    # FAKE_CLAUDE_FINDINGS_FILE=<file>: crap-audit copies it to its
+    # findings.jsonl.
+    [ -n "${FAKE_CLAUDE_FINDINGS_FILE:-}" ] || { echo "see /tmp/unrelated-1234/other.html for context"; exit 0; }
+    dir="$(dirname "$manifest")/report"
+    mkdir -p "$dir"
+    echo '<html><body>crap report</body></html>' >"$dir/report.html"
+    cp "$FAKE_CLAUDE_FINDINGS_FILE" "$dir/findings.jsonl"
+    printf '{"report_path": "%s/report.html", "count": 1, "headline": "crap"}\n' "$dir" >"$manifest"
     ;;
   /mutation-audit\ *)
     # Mutation mode's audit, run inside its worktree: the same report and

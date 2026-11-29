@@ -1,0 +1,2 @@
+retry_limit: 3
+legacy_timeout: 30
