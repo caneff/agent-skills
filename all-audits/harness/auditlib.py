@@ -44,9 +44,10 @@ def walk_source(root, suffix=".py", skip=None):
     return sorted(paths)
 
 
-# Source suffixes the Python-only audits (dead-code, type-tightness,
-# docstring-coverage) name when a repo has none of their own language.
-OTHER_LANGUAGES = {
+# Source suffixes per language: what an audit's `languages` list (audits_data)
+# names, and what `not_applicable` reports when a repo has none of them.
+LANGUAGES = {
+    "Python": (".py",),
     "JavaScript": (".js", ".mjs", ".cjs", ".jsx"),
     "TypeScript": (".ts", ".tsx", ".mts", ".cts"),
     "Rust": (".rs",),
@@ -81,20 +82,23 @@ def tracked_source(root):
     return sorted(rel for rel in out.split("\0") if rel and _kept(rel))
 
 
-def not_applicable(root):
-    """The language a Python-only audit names when `root` holds no Python
-    source but does hold another recognised language's, else None. Decided
-    from `tracked_source`.
+def not_applicable(root, languages=("Python",)):
+    """The language an audit names when `root` holds no source in any of
+    `languages` but does hold another recognised language's, else None.
+    Decided from `tracked_source`.
 
-    An audit that only reads Python finds nothing on such a repo, and "nothing
-    found" reads as a clean pass (defect class 1). None also covers a repo
-    with no recognised source at all: with no language to name, the audit runs
-    as before rather than being waved off."""
-    files = tracked_source(root)
-    if any(f.endswith(".py") for f in files):
+    An audit that reads only `languages` finds nothing on such a repo, and
+    "nothing found" reads as a clean pass (defect class 1). None also covers
+    a repo with no recognised source at all: with no language to name, the
+    audit runs as before rather than being waved off. An empty `languages`
+    is an audit that reads any language: never not applicable."""
+    if not languages:
         return None
-    counts = {lang: sum(f.endswith(suffixes) for f in files) for lang, suffixes in OTHER_LANGUAGES.items()}
-    language, count = max(counts.items(), key=lambda kv: kv[1])
+    files = tracked_source(root)
+    counts = {lang: sum(f.endswith(suffixes) for f in files) for lang, suffixes in LANGUAGES.items()}
+    if any(counts[lang] for lang in languages):
+        return None
+    language, count = max(((l, c) for l, c in counts.items() if l not in languages), key=lambda kv: kv[1], default=(None, 0))
     return language if count else None
 
 

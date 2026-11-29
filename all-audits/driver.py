@@ -33,7 +33,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "harness"))
-from audits_data import AUDIT_NAMES, GATED, PYTHON_ONLY, SHORT_SET  # noqa: E402
+from audits_data import AUDIT_NAMES, GATED, LANGUAGES, SHORT_SET  # noqa: E402
 import auditlib  # noqa: E402
 import pagelib  # noqa: E402
 import audit_record  # noqa: E402
@@ -672,10 +672,14 @@ def plan_sweep(repo, selected, force, base=None, key=None):
                     continue
                 print(f"[{name}] cache says skip but cached report is gone — running fresh")
         plan.to_run.append(name)
-    python_only = [n for n in plan.to_run if n in PYTHON_ONLY]
-    language = auditlib.not_applicable(repo) if python_only else None  # once per sweep
-    if language:
-        plan.not_applicable = {n: language for n in python_only}
+    verdicts = {}  # one answer per distinct language list, once per sweep
+    for n in plan.to_run:
+        if n in LANGUAGES:
+            key = tuple(LANGUAGES[n])
+            if key not in verdicts:
+                verdicts[key] = auditlib.not_applicable(repo, key)
+            if verdicts[key]:
+                plan.not_applicable[n] = verdicts[key]
     return plan
 
 

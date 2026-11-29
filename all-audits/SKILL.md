@@ -104,9 +104,10 @@ them. Opt-in per repo — see [`harness/IGNORE-FILE.md`](harness/IGNORE-FILE.md)
 
 ## Not applicable
 
-`dead-code`, `type-tightness` and `docstring-coverage` read only Python (the
-`python_only` entries of `audits_data.py`). On a repo with no Python source,
-"nothing found" is also what the audit not running produces, so a clean
+Each audit lists the languages it can judge (`languages` in `audits_data.py`,
+empty for an audit that reads any). `dead-code`, `type-tightness` and
+`docstring-coverage` list Python alone. On a repo with none of an audit's
+languages, "nothing found" is also what the audit not running produces, so a clean
 report there would be a false pass (#1751). The rule, stated once here:
 
 - **The check.**

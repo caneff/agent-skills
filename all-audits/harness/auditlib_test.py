@@ -67,6 +67,18 @@ def test_not_applicable_names_the_language_found(tmp_path):
     assert auditlib.not_applicable(str(tmp_path)) == "JavaScript"
 
 
+def test_not_applicable_judges_against_the_languages_given(tmp_path):
+    """An audit's language list decides: a JS repo is applicable to a JS-covering
+    audit, and a Python-only repo is not applicable to a JS-only one."""
+    _git_repo(tmp_path, "a.js")
+    assert auditlib.not_applicable(str(tmp_path), ["Python", "JavaScript"]) is None
+    assert auditlib.not_applicable(str(tmp_path), ["Python"]) == "JavaScript"
+    py = tmp_path / "py"
+    py.mkdir()
+    _git_repo(py, "a.py")
+    assert auditlib.not_applicable(str(py), ["JavaScript"]) == "Python"
+
+
 def test_not_applicable_is_none_with_python_source(tmp_path):
     _git_repo(tmp_path, "a.js", "b.py")
     assert auditlib.not_applicable(str(tmp_path)) is None
