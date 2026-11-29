@@ -11,3 +11,5 @@
 - A snapshot on 2026-11-29, with no outage under way, was normal: 301 TCP connections (iCUE held 80 of them, 130 were Bound) and 83 UDP endpoints. Whatever exhausts the ports is a burst, so a single snapshot cannot name it.
 
 **Not established.** No log names the process that exhausts the ports. Plausible candidates, all unconfirmed: a burst of DNS-tunnel lookups from many parallel WSL sessions, or iCUE, Plex or Google Drive on the Windows side. Finding it needs per-process port counts logged during an event.
+
+**Logger running (Chris's go, 2026-11-29).** The scheduled task `PortLog` starts at logon. It runs `C:\Users\canef\portlog\portlog.ps1` hidden, through `conhost --headless`. Once a minute it appends a line to `C:\Users\canef\portlog\portlog.txt` with the TCP and UDP totals and the top five owning processes for each. The first line was written at 2026-11-29T13:45:04Z: tcp=295, udp=85. At the next Tcpip 4231 or 4266 event, read the log lines around that event's time to name the burster. To remove the logger, run `Unregister-ScheduledTask -TaskName PortLog -Confirm:$false`, then stop the `powershell.exe` process running `portlog.ps1`.
