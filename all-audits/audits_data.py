@@ -17,7 +17,7 @@ AUDITS = [
     {"name": "error-handling", "gated": False, "short": False, "ground_truth": [], "languages": []},
     {"name": "docstring-coverage", "gated": False, "short": False, "ground_truth": [], "languages": ["Python"]},
     {"name": "domain-drift", "gated": True, "short": False, "ground_truth": ["GLOSSARY.md", "docs/adr/"], "languages": []},
-    {"name": "type-tightness", "gated": True, "short": False, "ground_truth": [], "languages": ["Python"]},
+    {"name": "type-tightness", "gated": True, "short": False, "ground_truth": [], "languages": ["Python", "JavaScript"]},
     {"name": "crap-audit", "gated": False, "short": False, "ground_truth": [], "languages": []},
     {"name": "mechanism-audit", "gated": False, "short": False, "ground_truth": [], "languages": []},
 ]
