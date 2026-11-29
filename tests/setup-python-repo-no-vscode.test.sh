@@ -11,9 +11,10 @@ files=("$root/setup-python-repo/SKILL.md" "$root/setup-python-repo/templates/git
 for f in "${files[@]}"; do
   [ -s "$f" ] || { echo "FAIL: $f missing or empty"; exit 1; }
 done
-if hits=$(grep -n -i 'peacock\|vscode' "${files[@]}"); then
-  echo "FAIL: setup-python-repo still mentions peacock/vscode:"
-  echo "$hits"
-  exit 1
-fi
+hits=$(grep -n -i 'peacock\|vscode' "${files[@]}"); rc=$?
+case $rc in
+  1) ;;  # no match: the only clean answer
+  0) echo "FAIL: setup-python-repo still mentions peacock/vscode:"; echo "$hits"; exit 1 ;;
+  *) echo "FAIL: grep exited $rc, not a clean no-match"; exit 1 ;;
+esac
 echo "ok: setup-python-repo has no peacock/vscode lines"
