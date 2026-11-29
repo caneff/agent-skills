@@ -1,11 +1,11 @@
 ---
 name: all-audits
-description: Run every repo audit at once — fifteen audit skills in parallel, one HTML index linking each report, then grill through them one at a time and land the sweep as one spec per area.
+description: Run every repo audit at once — sixteen audit skills in parallel, one HTML index linking each report, then grill through them one at a time and land the sweep as one spec per area.
 disable-model-invocation: true
 argument-hint: "[path] | multi [paths…] | triage <issue>"
 ---
 
-Run the whole audit set over one repo in a single sweep. Fifteen audit skills fan
+Run the whole audit set over one repo in a single sweep. Sixteen audit skills fan
 out in parallel, each as its own process; each writes a self-contained report;
 the reports collect under one folder behind an `index.html` that links them. The
 sweep runs to completion on its own: past the index, it grills every report
@@ -24,7 +24,7 @@ opened.
 Whole-repo by default, and the branch-scope exception — see
 [`harness/AUDIT-RUN.md`](harness/AUDIT-RUN.md#scope).
 
-## The set — fifteen skills
+## The set — sixteen skills
 
 Each audits the whole repo. Most write a `findings.jsonl` + grouped-summary
 `report.html` pair (see `harness/findings-schema.md`); the three structural
@@ -47,6 +47,7 @@ instead, with no separate log file:
 - `crap-audit` — per-function CRAP score (complexity² × uncovered fraction³ + complexity), real risk hotspots.
 - `mechanism-audit` — stated rules with no mechanism behind them, and mechanisms nothing reaches.
 - `dependencies` — dependencies unused, undeclared, more than one major version behind, or with a known advisory; two doing one job.
+- `orphan-files` — scripts, fixtures, data files and docs nothing names; environment variables read and set nowhere, config keys set and read nowhere.
 
 `skill-audit` is **not** in the set — it scans the global skills directory, not
 this repo. `mutation-audit` is **not** in the set either — it is opt-in and
