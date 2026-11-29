@@ -1,0 +1,18 @@
+{
+  "dependencies": [
+    {
+      "name": "requests",
+      "version": "2.19.0",
+      "vulns": [
+        {
+          "id": "PYSEC-2018-28",
+          "fix_versions": ["2.20.0"],
+          "aliases": ["CVE-2018-18074", "GHSA-x84v-xcm2-53pg"],
+          "description": "The Requests package sends an HTTP Authorization header to an http URI upon receiving a same-hostname https-to-http redirect."
+        }
+      ]
+    },
+    {"name": "pyyaml", "version": "6.0.2", "vulns": []}
+  ],
+  "fixes": []
+}

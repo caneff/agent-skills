@@ -1,0 +1,33 @@
+{
+  "provenance": {
+    "js/knip-output.json": "captured: knip 6.49.0 --reporter json, run in fixtures/js",
+    "js/npm-audit.json": "captured: npm 11.15.0 audit --json, run in fixtures/js against its package-lock.json on 2026-11-29",
+    "js/npm-outdated.json": "captured: npm outdated --json, run in fixtures/js",
+    "py/deptry-output.json": "NOT captured: written to deptry's documented --json-output shape; deptry is not pinned or installed yet (denied by the auto-mode classifier). Replace with a capture once the dev-group pin lands.",
+    "py/pip-audit-output.json": "NOT captured: written to pip-audit's documented -f json shape; same reason."
+  },
+  "mechanical": {
+    "knip": [
+      ["package.json", "unused-dependency", "left-pad"],
+      ["index.js", "undeclared-dependency", "chalk"]
+    ],
+    "npm-audit": [
+      ["package.json", "vulnerable-dependency", "lodash"]
+    ],
+    "deptry": [
+      ["pyproject.toml", "unused-dependency", "pyyaml"],
+      ["src/app.py", "undeclared-dependency", "numpy"]
+    ],
+    "pip-audit": [
+      ["pyproject.toml", "vulnerable-dependency", "requests"]
+    ]
+  },
+  "verdict": {
+    "left-pad": "unused",
+    "chalk": "undeclared",
+    "lodash": "vulnerable; index.js calls only _.uniq, the advisories name other functions, so not determined for the package",
+    "pyyaml": "unused",
+    "numpy": "undeclared",
+    "requests": "vulnerable; reachable: src/app.py:5 calls requests.get, which follows the redirect the advisory names"
+  }
+}
