@@ -195,9 +195,16 @@ grid, nothing struck out, and routine steps in the words only, never as a
 change in a grid. Read it before you write the entries.
 
 - **A key idea is one move a solver would name.** It ends in a placed digit or
-  a narrowed set, its `heading` names the move, and its explanation runs about
-  three short sentences. Use `explains` to name only the steps the move is
-  about when its run also holds routine ones.
+  a narrowed set, and its `heading` names the move. Use `explains` to name
+  only the steps the move is about when its run also holds routine ones.
+- **A key idea's words lead with the conclusion** and give only the reason a
+  solver could not see at a glance: the one non-obvious fact ("r7c8 is
+  bigger than r6c8: they share a column"). Skip the links every solver knows
+  (digits in a box do not repeat; a cell on a thermometer is at least the one
+  before it). That is usually one or two sentences, never a paragraph per
+  link: "Box 6's 9, 8 and 7 each have one place: only one cell is valid for
+  the 9, which leaves one for the 8, then the 7". A paragraph is for a
+  supposition chain only.
 - **A key idea starts at its move** (`explains` in `guide-file.md`): put
   the routine steps before the move in a fill entry ahead of it, whose
   sentence says what they achieved. A key idea that opens with an
