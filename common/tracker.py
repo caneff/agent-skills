@@ -10,9 +10,9 @@ GitHub REST objects."""
 import datetime
 import importlib
 import json
-import os
 import re
 import sys
+from pathlib import Path
 from urllib.parse import quote
 
 import shellcmd
@@ -64,8 +64,7 @@ def _blocker_refs(blockers, repo=None):
 def _declares_blocked_by(body):
     """Whether `body` already states its blockers, or states them more than once, as the frontier
     reader (`implement-spec/frontier.py`) reads it: a second declaration reads as unresolved too."""
-    here = os.path.dirname(os.path.abspath(__file__))
-    path = os.path.join(here, "..", "implement-spec")
+    path = str(Path(__file__).resolve().parent / ".." / "implement-spec")
     if path not in sys.path:
         sys.path.insert(0, path)
     return importlib.import_module("frontier").blocked_by_section(body) is not None
@@ -122,8 +121,7 @@ def _add_edges(url, refs, add_one):
 
 def _read_text(path):
     try:
-        with open(path, encoding="utf-8") as f:
-            return f.read()
+        return Path(path).read_text(encoding="utf-8")
     except OSError as exc:
         raise TrackerError(f"cannot read {path}: {exc}") from None
 

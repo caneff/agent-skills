@@ -15,6 +15,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 import shellcmd
 
@@ -72,7 +73,7 @@ def install_node_deps(directory, timeout, out=None):
     run (#1445, #1502) and the lane's worktree creation (#1624) share. A failed or unstartable
     install raises `ScratchError`; a directory with no lockfile is left alone. With `out` (an open
     file) npm's output goes there."""
-    if not os.path.isfile(os.path.join(directory, "package-lock.json")):
+    if not (Path(directory) / "package-lock.json").is_file():
         return
     try:
         code, _ = run_group(["npm", "ci"], directory, timeout, out=out)
@@ -101,7 +102,7 @@ def run_in_scratch_tree(root, rev, cmd, log, timeout, head=None):
                         f"merging {head} into {rev} failed: "
                         + one_line(merged.stderr or merged.stdout, 200)
                     )
-            with open(log, "w") as out:
+            with Path(log).open("w") as out:
                 listed = shellcmd.git(
                     [
                         "ls-files",
@@ -115,7 +116,7 @@ def run_in_scratch_tree(root, rev, cmd, log, timeout, head=None):
                 for lock in sorted(x for x in listed.split("\0") if x):
                     try:
                         install_node_deps(
-                            os.path.join(scratch, os.path.dirname(lock)),
+                            str(Path(scratch) / Path(lock).parent),
                             timeout,
                             out=out,
                         )
@@ -137,7 +138,7 @@ def _install_cli(directory, timeout, tail=20):
     0 and silent when the install ran or the tree has no lockfile; exit 1 with npm's last `tail`
     lines and the command to re-run when it did not, so a failed install is never read as a bare
     worktree. A directory that does not exist is a failure, never "no lockfile"."""
-    if not os.path.isdir(directory):
+    if not Path(directory).is_dir():
         print(
             f"cannot install Node dependencies: {directory!r} is not a directory",
             file=sys.stderr,
