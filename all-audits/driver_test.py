@@ -916,7 +916,7 @@ def _mutation_with_fake_claude(repo, tmp, out, **extra_env):
     """Mutation mode over `solver.py` with the fake `claude` and a `uv` that
     succeeds, so the module reaches its audit. `tmp` holds both the cache and
     the fake binaries."""
-    here = str(Path(__file__).absolute().parent)
+    str(Path(__file__).absolute().parent)
     return subprocess.run(
         [
             sys.executable,
@@ -1526,7 +1526,7 @@ def _mutation_repo(path, modules):
 
 def _mutation_no_modules(repo, tmp, **extra_env):
     """`mutation` with neither `--modules` nor `--all` over a repo, fake claude and uv on PATH."""
-    here = str(Path(__file__).absolute().parent)
+    str(Path(__file__).absolute().parent)
     return subprocess.run(
         [
             sys.executable,
@@ -1731,7 +1731,7 @@ def _repo_with_two_tested_modules(path):
 
 
 def _mutation_all(repo, tmp, out, *flags, **extra_env):
-    here = str(Path(__file__).absolute().parent)
+    str(Path(__file__).absolute().parent)
     return subprocess.run(
         [
             sys.executable,
