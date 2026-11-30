@@ -191,6 +191,37 @@ def not_applicable(root, languages=("Python",)):
     return language if count else None
 
 
+def repo_not_applicable(repo, allowed):
+    """Why an audit planned only for the repos named in `allowed` does not apply
+    to `repo`, else None. The name is the `name` of the origin's `owner/name`;
+    a repo with no github.com origin has no name to match, so it is not
+    applicable either, never planned on a guess (#2082)."""
+    try:
+        slug = shellcmd.origin_slug(repo)
+    except shellcmd.CmdError:
+        slug = None
+    name = slug.split("/")[-1] if slug else None
+    if name in allowed:
+        return None
+    return f"repo {name or '(no github origin)'} is not one of {', '.join(allowed)}"
+
+
+def repo_applicable_cli(audit, repo):
+    """The `auditlib.py --repo-applicable <audit> <repo>` answer, step 1 of an
+    audit that lists `repos` in `audits_data.py`: print `applicable` and return
+    0, or print `not applicable: <why>` and return 3. An audit with no `repos`
+    list is an error (return 1), never `applicable`."""
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+    from audits_data import AUDIT_REPOS
+
+    if audit not in AUDIT_REPOS:
+        print(f"{audit} lists no repos in audits_data.py", file=sys.stderr)
+        return 1
+    why = repo_not_applicable(repo, AUDIT_REPOS[audit])
+    print(f"not applicable: {why}" if why else "applicable")
+    return 3 if why else 0
+
+
 def applicable_cli(root, languages=("Python",)):
     """The `auditlib.py --applicable <repo> [--languages A,B]` answer, the one
     step 0 of every language-limited audit (all-audits/SKILL.md § Not
@@ -283,8 +314,11 @@ def main(argv):
         sys.exit(applicable_cli(argv[2]))
     if argv[1:2] == ["--applicable"] and len(argv) == 5 and argv[3] == "--languages":
         sys.exit(applicable_cli(argv[2], tuple(argv[4].split(","))))
+    if argv[1:2] == ["--repo-applicable"] and len(argv) == 4:
+        sys.exit(repo_applicable_cli(argv[2], argv[3]))
     print(
-        "usage: auditlib.py --write-json-mirror <path> | --applicable <repo> [--languages A,B]",
+        "usage: auditlib.py --write-json-mirror <path> | --applicable <repo> [--languages A,B]"
+        " | --repo-applicable <audit> <repo>",
         file=sys.stderr,
     )
     sys.exit(1)
