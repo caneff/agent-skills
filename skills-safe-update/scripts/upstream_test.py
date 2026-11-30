@@ -12,12 +12,10 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, str(Path(__file__).parent))
 import upstream
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../common")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "common"))
 import fixture_identity
 
 HEAD_ARGS = ("api", "repos/acme/repo/commits/HEAD", "--jq", '.sha+" "+.commit.tree.sha')
@@ -219,8 +217,8 @@ def _git_repo(path, skills):
 
     git("init", "-q")
     for name, content in skills.items():
-        os.makedirs(os.path.join(path, name), exist_ok=True)
-        with open(os.path.join(path, name, "SKILL.md"), "w") as f:
+        (Path(path) / name).mkdir(parents=True, exist_ok=True)
+        with (Path(path) / name / "SKILL.md").open("w") as f:
             f.write(content)
     git("add", "-A")
     git("commit", "-q", "-m", "x")
