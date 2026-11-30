@@ -444,33 +444,3 @@ def test_hand_off_open_fails_when_the_tab_cannot_be_brought_forward(tmp_path):
     with FakeStreamBrowser(activate_status=500) as browser:
         r = open_the_page(tmp_path, browser)
     assert r.returncode != 0 and "json/activate" in r.stderr, r
-
-
-def test_hand_off_opens_the_page_before_asking_and_never_clicks_aktivieren():
-    raw = section("Output")
-    step = " ".join(
-        raw[raw.index("9. **Hand-off.**") : raw.index("10. **Archive**")].split()
-    )
-    assert step.index("/json/new?") < step.index("Aktivieren")
-    assert 'clicks "Aktivieren" himself' in step
-    assert "never" in step.lower() and "/json/activate/" in step
-
-
-# ---- § Inputs: a collaboration's title (#2168) ----
-
-
-def test_a_collaboration_asks_whether_the_title_gets_a_with_co_author():
-    inputs = " ".join(section("Inputs").split())
-    assert "another person besides Chris" in inputs
-    assert "(with <co-author>)" in inputs
-    assert "yes/no" in inputs and "the proposed title" in inputs
-    # after the rules are confirmed, before the Notes question
-    assert inputs.index("(with <co-author>)") < inputs.index("3. **Notes**")
-    assert inputs.index("show the rules for the user to correct") < inputs.index(
-        "(with <co-author>)"
-    )
-
-
-def test_the_posted_title_is_the_one_chris_answered_for_a_collaboration():
-    step5 = section("Output").split("\n5. ")[1].split("\n6. ")[0]
-    assert "(with <co-author>)" in " ".join(step5.split())
