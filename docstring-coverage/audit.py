@@ -12,12 +12,12 @@ reading these rows and re-bucketing them.
 """
 
 import json
-import os
 import re
 import sys
+from pathlib import Path
 
 sys.path.insert(
-    0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness")
+    0, str(Path(__file__).resolve().parent.parent / "all-audits" / "harness")
 )
 import auditlib
 

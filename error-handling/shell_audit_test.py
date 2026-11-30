@@ -1,7 +1,6 @@
 """Tests for error-handling's shell pass: shellcheck rows + the silence scan."""
 
 import json
-import os
 import stat
 import subprocess
 import sys
@@ -9,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import shell_audit
 
-FIXTURE = os.path.join(os.path.dirname(__file__), "fixtures", "sample.sh")
+FIXTURE = str(Path(__file__).resolve().parent / "fixtures" / "sample.sh")
 REL = "error-handling/fixtures/sample.sh"
 # Captured from the pinned shellcheck: `shellcheck --norc -S style -f json1`
 # over fixtures/sample.sh (fixtures/answer-key.md § Shell).
@@ -109,7 +108,7 @@ def test_real_shellcheck_reproduces_the_answer_key(monkeypatch):
     monkeypatch.delenv("ERROR_HANDLING_SHELLCHECK", raising=False)
     binary = shell_audit.pinned_shellcheck()
     rows = shell_audit.run_shellcheck(
-        binary, [REL], os.path.join(os.path.dirname(__file__), "..")
+        binary, [REL], str(Path(__file__).resolve().parent.parent)
     )
     assert key(rows) == [(19, "shellcheck")]
 

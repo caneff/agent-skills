@@ -17,9 +17,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "all-audits", "harness"))
-sys.path.insert(0, os.path.join(HERE, "..", "tests"))
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "all-audits" / "harness"))
+sys.path.insert(0, str(HERE.parent / "tests"))
 import auditlib
 import pinned_gate
 
@@ -192,11 +192,11 @@ def shell_files(root):
     found = []
     for rel in auditlib.tracked_source(root):
         if rel.endswith(suffixes):
-            if os.path.isfile(os.path.join(root, rel)):
+            if Path(root, rel).is_file():
                 found.append(rel)
             continue
         try:
-            if auditlib.is_shell_script(os.path.join(root, rel)):
+            if auditlib.is_shell_script(Path(root, rel)):
                 found.append(rel)
         except OSError as exc:
             raise AuditFailed(
@@ -223,7 +223,7 @@ def main(argv):
     if len(argv) != 2:
         sys.exit("usage: shell_audit.py <root>")
     try:
-        rows = audit(os.path.abspath(argv[1]))
+        rows = audit(str(Path(argv[1]).resolve()))
     except AuditFailed as exc:
         sys.exit(f"{PREFIX}: shell pass failed: {exc}")
     for row in rows:

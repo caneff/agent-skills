@@ -18,9 +18,10 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 sys.path.insert(
-    0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness")
+    0, str(Path(__file__).resolve().parent.parent / "all-audits" / "harness")
 )
 import auditlib
 
@@ -113,28 +114,28 @@ def _package_root(scope):
     """The nearest directory at or above `scope` holding a `package.json`,
     stopping at the git work tree's top (or the filesystem root outside git).
     knip reads its project from there and refuses a directory with none."""
-    scope = os.path.realpath(scope)
+    scope = Path(scope).resolve()
     top = subprocess.run(
-        ["git", "-C", scope, "rev-parse", "--show-toplevel"],
+        ["git", "-C", str(scope), "rev-parse", "--show-toplevel"],
         capture_output=True,
         text=True,
         check=False,
     )
     stop = (
-        os.path.realpath(top.stdout.strip())
+        Path(top.stdout.strip()).resolve()
         if top.returncode == 0
-        else os.path.abspath(os.sep)
+        else Path(os.sep).resolve()
     )
     d = scope
     while True:
-        if os.path.isfile(os.path.join(d, "package.json")):
+        if (d / "package.json").is_file():
             return d
-        if d == stop or os.path.dirname(d) == d:
+        if d == stop or d.parent == d:
             raise KnipFailed(
                 f"knip needs a package.json at or above {scope} (up to {stop}) and there is none; "
                 "this audit's JavaScript pass cannot run on this repo"
             )
-        d = os.path.dirname(d)
+        d = d.parent
 
 
 def run_knip(root, knip_bin=None):
@@ -148,16 +149,14 @@ def run_knip(root, knip_bin=None):
     the one package-lock.json pins.
     """
     knip_bin = knip_bin or auditlib.node_tool("knip", "KNIP_BIN")
-    scope = os.path.realpath(root)
+    scope = Path(root).resolve()
     project = _package_root(scope)
     done = auditlib.run_node_tool(knip_bin, ["--reporter", "json"], project, KnipFailed)
     if done.returncode not in (0, 1):
         raise KnipFailed(f"knip exited {done.returncode}: {done.stderr.strip()[:500]}")
     rows = []
     for row in parse_knip(done.stdout):
-        rel = os.path.relpath(os.path.join(project, row["file"]), scope).replace(
-            os.sep, "/"
-        )
+        rel = os.path.relpath(project / row["file"], scope).replace(os.sep, "/")
         if not rel.startswith("../"):
             rows.append({**row, "file": rel})
     return rows

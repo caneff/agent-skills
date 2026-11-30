@@ -1,12 +1,12 @@
 """Tests for error-handling's ruff+bandit merge."""
 
 import json
-import os
 import sys
+from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from audit import parse_findings
 
 BLE = "Do not catch blind exception: `Exception`"
