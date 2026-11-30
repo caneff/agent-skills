@@ -1004,9 +1004,13 @@ closed.
    with how to switch each, gets the shot in every declared theme, each
    judged on its own; a surface that reads in light can vanish in dark
    (penpa-edit #496's grey coordinate labels on a canvas that stays white).
-   The status line names the themes shot (`themes shot: light, dark`). A repo
-   that declares none gets one shot, as before, and the status line names no
-   theme. A regression (a
+   Switch the way the repo says, and confirm each image is in its theme
+   before naming it (a key set after the page loaded can leave a second
+   light shot). The status line names the themes shot (`themes shot: light,
+   dark`). A declared theme with no stated switch, or one whose shot fails,
+   is `theme not shot: <theme>: <why>` in the status line and handed to
+   Chris before the merge, never dropped silently. A repo that declares no
+   theme gets one shot and says `themes: none declared`. A regression (a
    blank or solid icon, a misplaced control, a control that differs from its
    siblings) blocks the merge and goes to the worker with the image's path.
    A page the controller cannot load even so, because it needs a login, is
