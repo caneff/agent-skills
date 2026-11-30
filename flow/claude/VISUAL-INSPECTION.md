@@ -67,10 +67,14 @@ a step your own hands can do.
   filename** (never overwrite the one I already opened), decode it before
   opening (`python3 -c "from PIL import Image; Image.open('<f>').verify()"`,
   or `file <f>` naming the image type), and open it **once**, with one named
-  opener: `wslview <f>`, after `ls <f>` confirms it exists. Why: a
-  sheet opened mid-write shows truncated, a reused filename serves the
-  previous round from cache, and `wslview` on a missing path opens Explorer
-  instead (#1231). In a design loop, every reply that
+  opener: `zed <f>`, after `ls <f>` confirms it exists. It opens as a tab
+  in the Zed window I already have, so a design loop does not stack up one
+  window per image (Chris, 2026-11-30, over `wslview`, which opened a new
+  Photos window each time). Keep the file outside `.claude/worktrees`, where
+  a Zed tab never reloads (above). Why: a sheet opened mid-write shows
+  truncated, a reused filename serves the previous round from cache, and an
+  opener on a missing path shows nothing useful (`wslview` opened Explorer,
+  #1231). In a design loop, every reply that
   changes the picture opens the new render without being asked — the whole
   frame, beside the target at the same scale. Why: I can only rule on the
   image.
