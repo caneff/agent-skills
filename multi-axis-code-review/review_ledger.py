@@ -6,6 +6,7 @@
                              [--round K] [--cache DIR] [--transcripts DIR] [--ledger PATH]
     review_ledger.py append  --repo R --ticket N --type witness-mutation|call-site-mutation|worker-mutation
                              --mutation-id ID --seconds S --status-file PATH
+                             [--mutated-file F --old-sha256 H] [--output-file PATH] [--tokens I,O,CW,CR]
                              [--round K] [--ledger PATH]
     review_ledger.py append  --repo R --ticket N --type codex-gate|codex-second
                              [--skip-reason WHY | --refusal WHY] [--cache DIR] [--ledger PATH]
@@ -14,6 +15,8 @@
     review_ledger.py append  --repo R --ticket N --type standards|spec|correctness --skip-reason WHY [--ledger PATH]
     review_ledger.py correct --repo R --ticket N --row ROW_ID --outcome red|green|unknown --reason WHY
                              [--ledger PATH]
+    review_ledger.py disposition --repo R --ticket N --row ROW_ID --disposition strengthened|rewrote|accepted
+                             --reason WHY [--sha FIX_SHA] [--ledger PATH]
     review_ledger.py escapes --repo-dir CHECKOUT [--ledger PATH] [--days 14] [--fix-pattern RE] [--no-fetch]
                              [--format md|json]
     review_ledger.py cache-dir [--repo NAME]
@@ -1579,7 +1582,11 @@ def fold_corrections(rows: list[dict]) -> list[dict]:
     since the new run's outcome is the newer fact. A correction whose target is absent, is not a
     mutation row or carries an outcome no mutation has raises ValueError, never reads as nothing:
     the false row would then stand unnoticed."""
-    held = {r.get("row_id"): r for r in rows if r.get("type") != CORRECTION_TYPE}
+    held = {
+        r.get("row_id"): r
+        for r in rows
+        if r.get("type") not in (CORRECTION_TYPE, DISPOSITION_TYPE)
+    }
     latest: dict[str, dict] = {}
     stale: dict[str, list[str]] = {}
     for c in rows:
@@ -1600,10 +1607,27 @@ def fold_corrections(rows: list[dict]) -> list[dict]:
             c["corrects"]
         ].get("seq", 0):
             latest[c["corrects"]] = c
+    disposed: dict[str, dict] = {}
+    for d in rows:
+        if d.get("type") == DISPOSITION_TYPE and (
+            d["disposes"] not in disposed
+            or d.get("seq", 0) >= disposed[d["disposes"]].get("seq", 0)
+        ):
+            disposed[d["disposes"]] = d
     folded = []
     for r in rows:
-        if r.get("type") == CORRECTION_TYPE:
+        if r.get("type") in (CORRECTION_TYPE, DISPOSITION_TYPE):
             continue
+        if d := disposed.get(r.get("row_id")):
+            r = {
+                **r,
+                "disposition": {
+                    "status": "known",
+                    "disposition": d["disposition"],
+                    "reason": d["reason"],
+                    "sha": d.get("sha"),
+                },
+            }
         won = latest.get(r.get("row_id"))
         if won:
             r = {
@@ -1655,7 +1679,10 @@ def bound_wall_clock(rows: list[dict]) -> list[dict]:
 def read_ledger(path: Path) -> list[dict]:
     """The rows every reader of the ledger sees: `read_ledger_raw` with corrections folded in
     (`fold_corrections`) and an over-bound wall clock served as unknown (`bound_wall_clock`)."""
-    return bound_wall_clock(fold_corrections(read_ledger_raw(path)))
+    return [
+        with_mutation_fields(r)
+        for r in bound_wall_clock(fold_corrections(read_ledger_raw(path)))
+    ]
 
 
 def update_ledger(path: Path, change) -> None:
@@ -1850,6 +1877,78 @@ MUTATION_OUTCOMES = ("red", "green", "unknown")
 # outcome is `red`, and `timeout: true` records why.
 TIMEOUT_WORD = "red (timeout)"
 _MUTATION_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+# What a worker does with a green of its own mutation (#2114), and the row type that records it.
+DISPOSITION_TYPE = "worker-disposition"
+DISPOSITIONS = ("strengthened", "rewrote", "accepted")
+_PREDATES = "row written before #2114 recorded this"
+# A red whose output says the module never loaded (defect class 3): not the assertion.
+_LOAD_FAILURE_RE = re.compile(
+    r"ERROR collecting|ModuleNotFoundError|ImportError|SyntaxError|ERR_MODULE_NOT_FOUND|Cannot find (?:module|package)"
+)
+# One pattern per runner whose failing-test line the repo's suites print; the first match wins.
+_FAILING_TEST_RES = (
+    re.compile(r"^FAILED (\S+)", re.M),  # pytest
+    re.compile(r"^not ok \d+ - (.+)$", re.M),  # TAP
+    re.compile(r"^\s*[\u2716\u2718] (.+?)(?: \(\d.*)?$", re.M),  # node:test
+    re.compile(r"^--- FAIL: (\S+)", re.M),  # go test
+    re.compile(r"^test (\S+) \.\.\. FAILED$", re.M),  # cargo
+)
+
+
+def _unknown_field(reason: str) -> dict:
+    return {"status": "unknown", "reason": reason}
+
+
+def failing_test_of(output: str | None) -> dict:
+    """The failing test a red mutation's captured output names, as a status record: its `name`,
+    or `unknown` with the reason. A red from a module that failed to load is told apart from an
+    assertion by its reason, so it never reads as a test that caught the mutation."""
+    if output is None:
+        return _unknown_field("no --output-file was given")
+    for pat in _FAILING_TEST_RES:
+        if m := pat.search(output):
+            return {"status": "known", "name": m.group(1).strip()}
+    if _LOAD_FAILURE_RE.search(output):
+        return _unknown_field("import or collection error in the output, not an assertion")
+    return _unknown_field("the output names no failing test")
+
+
+def _tokens_arg(text: str | None, row_type: str) -> dict:
+    """A mutation row's token cost. Only a worker's mutation pass has its own (the others stay
+    with the correctness reviewer); a worker row given none is `unknown`, never zero."""
+    if row_type != "worker-mutation":
+        return {
+            "status": "not-applicable",
+            "reason": "a mutation's tokens stay with the correctness reviewer, or with the worker for worker-mutation",
+        }
+    if text is None:
+        return _unknown_field("no --tokens reading was given for the worker's mutation pass")
+    parts = text.split(",")
+    if len(parts) != len(TOKEN_KINDS) or not all(p.strip().isdigit() for p in parts):
+        raise ValueError(
+            f"--tokens takes {','.join(TOKEN_KINDS)} as {len(TOKEN_KINDS)} whole numbers, got {text!r}"
+        )
+    return {"status": "known", **{k: int(p) for k, p in zip(TOKEN_KINDS, parts)}}
+
+
+def with_mutation_fields(row: dict) -> dict:
+    """A mutation row with the #2114 fields present: one written before them reads each as
+    `unknown`, never empty or zero. A worker green with no disposition recorded reads `unknown`."""
+    if row.get("type") not in MUTATION_TYPES:
+        return row
+    row = dict(row)
+    predates = "target" not in row
+    for f in ("target", "failing_test", "disposition"):
+        row.setdefault(f, _unknown_field(_PREDATES))
+    if predates and row["type"] == "worker-mutation":
+        row["cost"] = {**row.get("cost", {}), "tokens": _unknown_field(_PREDATES)}
+    if (
+        row["type"] == "worker-mutation"
+        and row.get("outcome") == "green"
+        and row["disposition"].get("status") == "not-applicable"
+    ):
+        row["disposition"] = _unknown_field("no disposition recorded for this green")
+    return row
 
 
 def _unknown_cost_why(row: dict) -> str | None:
@@ -1907,6 +2006,16 @@ def cmd_append_mutation(args) -> int:
                 "it looks like a timestamp, not a duration; pass the run's elapsed seconds"
             )
         outcome, timed_out = read_status(args.status_file.read_text())
+        if (args.mutated_file is None) != (args.old_sha256 is None):
+            raise ValueError("--mutated-file and --old-sha256 go together")
+        if args.old_sha256 is not None and not re.fullmatch(r"[0-9a-f]{64}", args.old_sha256):
+            raise ValueError("--old-sha256 is the 64 hex digits of the --old text's sha256")
+        output = (
+            args.output_file.read_text(errors="replace")
+            if args.output_file is not None
+            else None
+        )
+        tokens = _tokens_arg(args.tokens, args.type)
     except (OSError, ValueError) as e:
         print(f"review_ledger append: {e}", file=sys.stderr)
         return 2
@@ -1924,16 +2033,30 @@ def cmd_append_mutation(args) -> int:
         {"status": "not-applicable", "reason": "a mutation row holds no findings"},
         [],
         cost={
-            "tokens": {
-                "status": "not-applicable",
-                "reason": "a mutation's tokens stay with the correctness reviewer, or with the worker for worker-mutation",
-            },
+            "tokens": tokens,
             "wall_clock": {"status": "known", "seconds": seconds},
         },
         origin="append",
         own_keys={
             "mutation_id": args.mutation_id,
             "outcome": outcome,
+            "target": (
+                {"status": "known", "file": args.mutated_file, "old_sha256": args.old_sha256}
+                if args.mutated_file is not None
+                else _unknown_field("the mutation was given as a patch, or no target was passed")
+            ),
+            "failing_test": (
+                failing_test_of(output)
+                if outcome == "red"
+                else {"status": "not-applicable", "reason": "only a red names a failing test"}
+                if outcome == "green"
+                else _unknown_field("the mutation's outcome is unknown")
+            ),
+            "disposition": (
+                _unknown_field("no disposition recorded for this green")
+                if args.type == "worker-mutation" and outcome == "green"
+                else {"status": "not-applicable", "reason": "only a worker's green is disposed"}
+            ),
             **({"timeout": True} if timed_out else {}),
         },
     )
@@ -2378,6 +2501,72 @@ def cmd_correct(args) -> int:
     return 0
 
 
+def cmd_disposition(args) -> int:
+    """Append a `worker-disposition` row: what the worker did with one green of its own mutation
+    (strengthened the test, rewrote it, or accepted the green) and why, with the fixing commit's
+    sha for the first two. Nothing is rewritten; `read_ledger` serves it on the row. The row must
+    be a worker-mutation row of `--repo` and `--ticket` whose outcome is green."""
+    reason = args.reason.strip()
+    if not reason:
+        print("review_ledger disposition: --reason must say why", file=sys.stderr)
+        return 2
+    if args.disposition != "accepted" and not (args.sha or "").strip():
+        print(
+            f"review_ledger disposition: {args.disposition} needs --sha, the commit that fixed the test",
+            file=sys.stderr,
+        )
+        return 2
+    repo = fold_repo(args.repo)
+    made: list[str] = []
+
+    def add(ledger: dict) -> None:
+        target = ledger.get(args.row)
+        if target is None:
+            raise ValueError(f"no row {args.row} in the ledger")
+        if target.get("type") != "worker-mutation" or target.get("outcome") != "green":
+            raise ValueError(
+                f"{args.row} is not a green worker-mutation row; only a worker's green is disposed"
+            )
+        if target.get("repo") != repo or target.get("ticket") != args.ticket:
+            raise ValueError(
+                f"{args.row} belongs to {target.get('repo')} #{target.get('ticket')}, "
+                f"not {repo} #{args.ticket}"
+            )
+        seq = 1 + max(
+            (
+                r.get("seq", 0)
+                for r in ledger.values()
+                if r.get("type") == DISPOSITION_TYPE and r.get("disposes") == args.row
+            ),
+            default=0,
+        )
+        row_id = f"{args.row}/disposition/{seq}"
+        ledger[row_id] = {
+            "row_id": row_id,
+            "origin": "append",
+            "type": DISPOSITION_TYPE,
+            "repo": repo,
+            "ticket": args.ticket,
+            "tickets": [args.ticket],
+            "disposes": args.row,
+            "seq": seq,
+            "disposition": args.disposition,
+            "reason": reason,
+            "sha": (args.sha or "").strip() or None,
+        }
+        made.append(row_id)
+
+    try:
+        if not args.ledger.exists():
+            raise ValueError(f"no ledger at {args.ledger}")
+        update_ledger(args.ledger, add)
+    except ValueError as e:
+        print(f"review_ledger disposition: {e}", file=sys.stderr)
+        return 2
+    print(f"appended 1 row to {args.ledger}: {made[0]} ({args.row} -> {args.disposition})")
+    return 0
+
+
 def _row_value(row: dict, weights: dict, split: str) -> tuple[float, int]:
     """(weighted value, findings whose severity has no weight) of one row."""
     value, unweighted = 0.0, 0
@@ -2584,6 +2773,57 @@ def _type_columns(t: str, mine: list[dict], per_row: list, oe_value: dict) -> di
     return {**_TYPE_DEFAULTS, **cols}
 
 
+def worker_join(rows: list[dict]) -> dict:
+    """Reviewer greens (witness and call-site mutations) joined to the worker's reds by target,
+    (file, sha256 of `--old`): a reviewer green at a target the worker already showed red is the
+    one a worker mutation did not prevent. A green with no known target is counted apart, never
+    joined by guess."""
+    worker_red = {
+        (r["target"]["file"], r["target"]["old_sha256"])
+        for r in rows
+        if r["type"] == "worker-mutation"
+        and r.get("outcome") == "red"
+        and r["target"]["status"] == "known"
+    }
+    at_red = elsewhere = untargeted = 0
+    for r in rows:
+        if r["type"] not in ("witness-mutation", "call-site-mutation") or r.get("outcome") != "green":
+            continue
+        t = r["target"]
+        if t["status"] != "known":
+            untargeted += 1
+        elif (t["file"], t["old_sha256"]) in worker_red:
+            at_red += 1
+        else:
+            elsewhere += 1
+    return {
+        "worker_red_targets": len(worker_red),
+        "reviewer_greens_at_worker_red": at_red,
+        "reviewer_greens_elsewhere": elsewhere,
+        "reviewer_greens_untargeted": untargeted,
+    }
+
+
+def rounds_split(rows: list[dict]) -> dict:
+    """Review rounds per ticket (the highest round of its axis rows that ran), split by whether
+    the ticket has any worker-mutation row. A mean over no tickets is None, not zero."""
+    rounds: dict[tuple, int] = {}
+    for r in rows:
+        if r["type"] in AXIS_TYPES and _findings_state(r) != "skipped":
+            k = (r["repo"], r["ticket"])
+            rounds[k] = max(rounds.get(k, 0), r["round"])
+    worked = {(r["repo"], r["ticket"]) for r in rows if r["type"] == "worker-mutation"}
+
+    def side(keys) -> dict:
+        n, total = len(keys), sum(rounds[k] for k in keys)
+        return {"tickets": n, "rounds": total, "mean": total / n if n else None}
+
+    return {
+        "with_worker_mutations": side([k for k in rounds if k in worked]),
+        "without_worker_mutations": side([k for k in rounds if k not in worked]),
+    }
+
+
 def summarise(
     rows: list[dict], weights: dict, split: str, prices: dict | None = None
 ) -> dict:
@@ -2623,7 +2863,12 @@ def summarise(
         notes.append(
             "No price table: dollars and value per dollar are n/a, not zero (pass --prices)."
         )
-    return {"types": types, "notes": notes}
+    return {
+        "types": types,
+        "notes": notes,
+        "worker_join": worker_join(rows),
+        "rounds_split": rounds_split(rows),
+    }
 
 
 def _cell(x, spec=""):
@@ -2893,6 +3138,20 @@ def cmd_report(args) -> int:
             f"| {' | '.join(_cost_cells(t))} | {_pct(t['red_rate'])} | {_cell(t['unknown_mutations'])} |"
         )
     print()
+    j, sp = result["worker_join"], result["rounds_split"]
+    print(
+        f"worker-red targets: {j['worker_red_targets']}; reviewer greens at a worker-red target: "
+        f"{j['reviewer_greens_at_worker_red']}, at another target: {j['reviewer_greens_elsewhere']}, "
+        f"with no recorded target (rows before #2114 included): {j['reviewer_greens_untargeted']}"
+    )
+    for label, key in (("with", "with_worker_mutations"), ("without", "without_worker_mutations")):
+        side = sp[key]
+        mean = "n/a" if side["mean"] is None else f"{side['mean']:.2f}"
+        print(
+            f"review rounds per ticket {label} worker mutations: {mean} "
+            f"({side['rounds']} rounds over {side['tickets']} tickets)"
+        )
+    print()
     for note in result["notes"]:
         print(note)
     return 0
@@ -2944,6 +3203,19 @@ _APPEND_ARGS = {
         ("mutation",),
     ),
     "--seconds": ({"type": float, "help": "the mutation's wall clock"}, ("mutation",)),
+    "--mutated-file": ({"help": "the file the mutation changed"}, ("mutation",)),
+    "--old-sha256": (
+        {"help": "sha256 of the --old text, so a reviewer's green at the same target joins"},
+        ("mutation",),
+    ),
+    "--output-file": (
+        {"type": Path, "help": "the covering command's captured output; a red's failing test is read from it"},
+        ("mutation",),
+    ),
+    "--tokens": (
+        {"help": f"a worker's mutation-pass tokens: {','.join(TOKEN_KINDS)}"},
+        ("mutation",),
+    ),
     "--refusal": (
         {"help": "the run was refused (raced, stale), and why; its usage still counts"},
         ("codex", "audit"),
@@ -3046,6 +3318,18 @@ def main(argv=None) -> int:
     k.add_argument("--reason", required=True, help="why the row was wrong")
     k.add_argument("--ledger", type=Path, default=DEFAULT_LEDGER)
     k.set_defaults(func=cmd_correct)
+    d = sub.add_parser(
+        "disposition",
+        help="record what the worker did with one green of its own mutation (#2114)",
+    )
+    d.add_argument("--repo", required=True)
+    d.add_argument("--ticket", type=int, required=True)
+    d.add_argument("--row", required=True, help="the row_id of the worker-mutation green")
+    d.add_argument("--disposition", choices=DISPOSITIONS, required=True)
+    d.add_argument("--reason", required=True)
+    d.add_argument("--sha", help="the commit that fixed the test (strengthened, rewrote)")
+    d.add_argument("--ledger", type=Path, default=DEFAULT_LEDGER)
+    d.set_defaults(func=cmd_disposition)
     r = sub.add_parser("report")
     r.add_argument("--ledger", type=Path, default=DEFAULT_LEDGER)
     r.add_argument("--weights", type=Path)

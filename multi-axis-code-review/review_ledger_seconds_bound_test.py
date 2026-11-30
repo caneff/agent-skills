@@ -44,6 +44,8 @@ def append(tmp_path, ledger, mutation_id, seconds):
         status,
         "--seconds",
         seconds,
+        "--tokens",  # a worker row with no token reading is unknown cost too (#2114)
+        "1,1,1,1",
         "--ledger",
         ledger,
     )

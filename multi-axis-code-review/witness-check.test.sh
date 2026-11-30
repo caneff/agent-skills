@@ -189,6 +189,15 @@ for want in "k2|call-site-mutation red" "k3|worker-mutation red"; do
   check "mutation ${want%%|*}'s ledger row is '$(row_field "$wl" "${want%%|*}" type outcome)', wanted '${want#*|}'" \
     [ "$(row_field "$wl" "${want%%|*}" type outcome)" = "${want#*|}" ]
 done
+# #2114: the row names the mutated file, the sha256 of --old, and the red's failing test.
+want_sha="$(printf '%s' 'assert 1 == 1' | sha256sum | cut -d' ' -f1)"
+check "k3's row target is '$(row_field "$wl" k3 target.file target.old_sha256)', wanted 'm1.py $want_sha'" \
+  [ "$(row_field "$wl" k3 target.file target.old_sha256)" = "m1.py $want_sha" ]
+run "$repo" --id k4 "${break_m1[@]}" --test 'echo "FAILED tests/t.py::test_x - boom"; exit 1' --worker --tokens 1,2,3,4 "${KA[@]}" >/dev/null || true
+check "k4's failing test is '$(row_field "$wl" k4 failing_test.name)', wanted 'tests/t.py::test_x'" \
+  [ "$(row_field "$wl" k4 failing_test.name)" = "tests/t.py::test_x" ]
+check "k4's worker tokens are '$(row_field "$wl" k4 cost.tokens.output)', wanted 2" \
+  [ "$(row_field "$wl" k4 cost.tokens.output)" = "2" ]
 # A refused append is reported, not skipped: exit 4 and a line saying so.
 corrupt="$scratch/corrupt.jsonl"; printf 'not json\n' >"$corrupt"
 rc=0; out="$(run "$repo" --id ra "${break_m1[@]}" --test 'echo x; exit 1' --repo skills --ticket 1 --ledger "$corrupt")" || rc=$?

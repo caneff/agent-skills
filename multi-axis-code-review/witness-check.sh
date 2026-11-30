@@ -9,7 +9,7 @@
 #                    (--file <path> --old <string> --new <string> | --patch <file>)
 #                    (--repo <repo> --ticket <n> [--round <k>] [--ledger <path>] | --no-ledger)
 #                    [--slots <k>] [--baseline-seconds <s> | --timeout <s>]
-#                    [--with-working-tree] [--call-site | --worker]
+#                    [--with-working-tree] [--call-site | --worker [--tokens <in,out,cache_write,cache_read>]]
 #
 # `--file` is a path inside the reviewed tree (relative, tracked at HEAD); `--old` is replaced by
 # `--new` once, literally: bytes only, no regex, no escapes, no shell, no newline stripped. `--old`
@@ -28,6 +28,10 @@
 # `--call-site` types the ledger row call-site-mutation instead of witness-mutation, and `--worker`
 # worker-mutation (a worker's own mutations, implement/SKILL.md § Build); not both. The outcome of every row is
 # this script's own, from the covering command's exit status, never a hand `--outcome` (#1969).
+# Each row also records the mutated file and the sha256 of `--old` (a `--patch` has neither: its
+# target reads unknown), so a reviewer's green at a target the worker already showed red joins,
+# and the covering output, from which the row names a red's failing test (#2114). `--worker
+# --tokens` records the worker's token cost for its mutation pass; without it that reads unknown.
 #
 # Before the mutation lands, the witness gets the setup a fresh worktree lacks
 # (#1219): PYTHONDONTWRITEBYTECODE=1 and no `__pycache__` (why: at the export
@@ -84,7 +88,7 @@ usage() { sed -n '/^#   witness-check.sh/,/^#$/p' "${BASH_SOURCE[0]}" | sed '$d;
 die() { echo "witness check: $*" >&2; exit 2; }
 kind=witness-mutation
 worktree="" id="" file="" old="" new="" patch="" test_cmd="" have_old=0 have_new=0 with_wt=0 worker=0 call_site=0
-no_ledger=0 repo_name="" max_slots="" limit="" baseline=""
+no_ledger=0 repo_name="" max_slots="" limit="" baseline="" tokens=""
 ledger_args=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -105,6 +109,7 @@ while [ $# -gt 0 ]; do
       if [ "$1" = --timeout ]; then limit="$2"; else baseline="$2"; fi; shift 2 ;;
     --no-ledger) no_ledger=1; shift ;;
     --worker) worker=1; shift ;;
+    --tokens) [ $# -ge 2 ] || usage; tokens="$2"; shift 2 ;;
     --call-site) call_site=1; shift ;;
     --with-working-tree) with_wt=1; shift ;;
     *) echo "witness check: unknown argument '$1'" >&2; usage ;;
@@ -112,6 +117,7 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$worktree" ] || die "--worktree is required"
 [ "$worker" -eq 0 ] || [ "$call_site" -eq 0 ] || die "--worker and --call-site: not both, a row has one type"
+[ -z "$tokens" ] || [ "$worker" -eq 1 ] || die "--tokens is for --worker rows only: the other mutations' tokens stay with the reviewer"
 [ "$worker" -eq 0 ] || kind=worker-mutation
 [ "$call_site" -eq 0 ] || kind=call-site-mutation
 [ -n "$id" ] || die "--id is required"
@@ -419,8 +425,15 @@ fi
 append_ok=1
 if [ "$no_ledger" -eq 0 ]; then
   printf '%s\n' "$outcome" >"$root/outcome"
+  target_args=()
+  if [ -z "$patch" ]; then
+    target_args=( --mutated-file "$file" --old-sha256 "$(printf '%s' "$old" | sha256sum | cut -d' ' -f1)" )
+  fi
+  [ -z "$tokens" ] || target_args+=( --tokens "$tokens" )
+  [ ! -f "$out" ] || target_args+=( --output-file "$out" )
   python3 "$here/review_ledger.py" append "${ledger_args[@]}" --type "$kind" \
-    --mutation-id "$id" --status-file "$root/outcome" --seconds "$seconds" || append_ok=0
+    --mutation-id "$id" --status-file "$root/outcome" --seconds "$seconds" \
+    "${target_args[@]}" || append_ok=0
 fi
 cleanup || exit 3
 trap - EXIT INT TERM
