@@ -76,6 +76,7 @@ line.
 
 import argparse
 import collections
+import fnmatch
 import json
 import os
 import re
@@ -221,10 +222,8 @@ def deploy_in(text):
     if not command:
         return None, "the `Deploy` line names no command"
     # the leading run of backticked spans only: later prose may quote other words
-    lead = re.match(r"(?:\s*,?\s*`[^`]+`)+", found.get("owed marker", ""))
-    declared = re.findall(r"`([^`]+)`", lead.group(0)) if lead else []
     return Deploy(
-        command, (*(m.strip() for m in declared if m.strip()), DEFAULT_OWED)
+        command, (*leading_spans(found.get("owed marker", "")), DEFAULT_OWED)
     ), None
 
 
@@ -233,6 +232,61 @@ def deploy_of(root, rev=None):
     `(None, why)`, never "no deploy"."""
     text, why = agents_text(root, rev)
     return (None, why) if why else deploy_in(text)
+
+
+# `command` is the declared screenshot command (its `{out}` the directory it writes
+# the images to), `paths` the globs a changed file matches to make a PR visual.
+Visual = collections.namedtuple("Visual", "command paths")
+_LEADING_SPANS = re.compile(r"(?:\s*,?\s*`[^`]+`)+")
+
+
+def leading_spans(value):
+    """The backticked spans a value starts with, in order (prose after them is
+    ignored); `()` when it starts with none."""
+    lead = _LEADING_SPANS.match(value)
+    return (
+        tuple(x.strip() for x in re.findall(r"`([^`]+)`", lead.group(0)) if x.strip())
+        if lead
+        else ()
+    )
+
+
+def visual_in(text):
+    """`(Visual, None)`, `(None, None)` when no `Visual` line is declared, or
+    `(None, why)` when the section or the declaration cannot be read, never "no
+    visual check" (class 1, #2087). The grammar is
+    `implement-spec/references/closing-ticket.md`'s."""
+    found = declaration(text)
+    if found is None:
+        return None, "AGENTS.md has no `## End-to-end seam` section"
+    if "visual" not in found:
+        if "visual paths" in found:
+            return None, "a `Visual paths` line with no `Visual` line"
+        return None, None
+    command = command_of(found["visual"])
+    if not command:
+        return None, "the `Visual` line names no command"
+    if "{out}" not in command:
+        return None, "the `Visual` command does not name `{out}`"
+    if "visual paths" not in found:
+        return None, "the `Visual` line has no `Visual paths` line"
+    paths = leading_spans(found["visual paths"])
+    if not paths:
+        return None, "the `Visual paths` line names no path"
+    return Visual(command, paths), None
+
+
+def visual_of(root, rev=None):
+    """`visual_in` for `root/AGENTS.md` (at `rev`); an unreadable file is
+    `(None, why)`, never "no visual check"."""
+    text, why = agents_text(root, rev)
+    return (None, why) if why else visual_in(text)
+
+
+def visual_touches(visual, changed):
+    """Whether a file of `changed` matches a `visual.paths` glob (`fnmatch`, so
+    `*` crosses `/`)."""
+    return any(fnmatch.fnmatchcase(f, g) for f in changed for g in visual.paths)
 
 
 def record_listing(root, state_path, rev=None, base=None):
@@ -343,7 +397,13 @@ def gate_text(section):
         pair = None if fenced else key_line(block)
         if pair and pair[0] in ("seam", "narrowed"):
             kept.append(f"{pair[0]}: {command_of(pair[1])}")
-        elif pair and pair[0] in ("blind to", "deploy", "owed marker"):
+        elif pair and pair[0] in (
+            "blind to",
+            "deploy",
+            "owed marker",
+            "visual",
+            "visual paths",
+        ):
             continue
         elif fenced or _RUN_WORD.search(block) or _NEVER_SKIP.search(block):
             kept.append(block)
