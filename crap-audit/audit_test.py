@@ -4,27 +4,22 @@ Plain pytest asserts.
 """
 
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, str(Path(__file__).parent))
 import audit
 
-FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures", "sample_project")
-TS_FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures", "ts_sample_project")
+FIXTURES = Path(__file__).parent / "fixtures" / "sample_project"
+TS_FIXTURES = Path(__file__).parent / "fixtures" / "ts_sample_project"
 
 
 def _load_fixture():
-    radon_json = json.loads(
-        Path(os.path.join(FIXTURES, "radon.json")).read_text(encoding="utf-8")
-    )
-    coverage_json = json.loads(
-        Path(os.path.join(FIXTURES, "coverage.json")).read_text(encoding="utf-8")
-    )
+    radon_json = json.loads((FIXTURES / "radon.json").read_text(encoding="utf-8"))
+    coverage_json = json.loads((FIXTURES / "coverage.json").read_text(encoding="utf-8"))
     return radon_json, coverage_json
 
 
@@ -59,7 +54,7 @@ def test_matches_answer_key_md_table():
     by_name = {r["name"]: r for r in result["ranking"]}
     findings_by_line = {f["line"]: f for f in result["findings"]}
 
-    key = _parse_answer_key(os.path.join(FIXTURES, "answer-key.md"))
+    key = _parse_answer_key(FIXTURES / "answer-key.md")
     assert key, "answer-key.md table did not parse to any rows"
 
     ranked_names = [r["name"] for r in result["ranking"]]
@@ -155,7 +150,7 @@ def test_cli_scored_count_counts_each_class_method_once(tmp_path):
     out = subprocess.run(
         [
             sys.executable,
-            os.path.join(os.path.dirname(__file__), "audit.py"),
+            Path(__file__).parent / "audit.py",
             str(radon),
             str(cov),
         ],
@@ -466,9 +461,9 @@ def test_cli_main_prints_whole_score_result():
     out = subprocess.run(
         [
             sys.executable,
-            os.path.join(os.path.dirname(__file__), "audit.py"),
-            os.path.join(FIXTURES, "radon.json"),
-            os.path.join(FIXTURES, "coverage.json"),
+            Path(__file__).parent / "audit.py",
+            FIXTURES / "radon.json",
+            FIXTURES / "coverage.json",
         ],
         capture_output=True,
         text=True,
@@ -482,9 +477,8 @@ def test_cli_main_prints_whole_score_result():
 
 
 def _load_ts_fixture():
-    return json.load(
-        open(os.path.join(TS_FIXTURES, "crap_typescript.json"), encoding="utf-8")
-    )
+    with (TS_FIXTURES / "crap_typescript.json").open(encoding="utf-8") as f:
+        return json.load(f)
 
 
 def test_normalize_ts_reproduces_captured_tool_crap_via_unchanged_score():
@@ -655,9 +649,9 @@ def test_cli_main_ts_mode_prints_whole_score_result():
     out = subprocess.run(
         [
             sys.executable,
-            os.path.join(os.path.dirname(__file__), "audit.py"),
+            Path(__file__).parent / "audit.py",
             "--ts",
-            os.path.join(TS_FIXTURES, "crap_typescript.json"),
+            TS_FIXTURES / "crap_typescript.json",
         ],
         capture_output=True,
         text=True,
