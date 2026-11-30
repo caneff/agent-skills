@@ -10,10 +10,11 @@ import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agents
 import loop
 import runfile
@@ -23,13 +24,11 @@ from run_fixtures import (
     drop_repo_field,
 )
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import fixture_identity
 
 # A real git checkout to record as a run's target when the case is not about it.
-REPO = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+REPO = os.path.realpath(str(Path(__file__).resolve().parent / ".."))
 
 
 @pytest.fixture
@@ -287,9 +286,9 @@ def test_a_live_workspace_naming_a_directory_holds_a_clump_under_it():
 
 
 def test_the_cli_dispatches_two_clumps_sharing_only_a_directory(tmp):
-    cand = os.path.join(tmp, "candidates.json")
-    live = os.path.join(tmp, "live.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    with Path(cand).open("w") as fh:
         json.dump(
             [
                 {"tickets": [10], "files": ["d/a.py"]},
@@ -297,7 +296,7 @@ def test_the_cli_dispatches_two_clumps_sharing_only_a_directory(tmp):
             ],
             fh,
         )
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump([], fh)
     got = loop_py(
         "dispatch",
@@ -370,9 +369,9 @@ def test_a_wide_clump_held_by_a_live_workspace_stays_off_the_frontier():
 
 
 def test_the_cli_dispatch_names_the_widest_clump_first(tmp):
-    cand = os.path.join(tmp, "candidates.json")
-    live = os.path.join(tmp, "live.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    with Path(cand).open("w") as fh:
         json.dump(
             [
                 {"tickets": [10], "closure": ["a.js"]},
@@ -381,7 +380,7 @@ def test_the_cli_dispatch_names_the_widest_clump_first(tmp):
             ],
             fh,
         )
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump([], fh)
     got = loop_py(
         "dispatch",
@@ -407,11 +406,11 @@ def test_each_pick_prints_its_implement_dispatch_command_carrying_the_run(tmp):
     # given. It also carries the run's recorded target checkout, not the
     # cwd's: `implement-dispatch` resolves issue numbers against a
     # checkout, and the cwd may be another repo.
-    target = os.path.realpath(os.path.join(tmp, "target"))
-    os.makedirs(target)
+    target = os.path.realpath(str(Path(tmp, "target")))
+    Path(target).mkdir(parents=True)
     subprocess.run(["git", "init", "-q", target], check=True)
     cand, live, env = run_file_dispatch(tmp, ("none",), repo=target)
-    with open(cand, "w") as fh:
+    with Path(cand).open("w") as fh:
         json.dump([{"tickets": [500, 502], "closure": ["fresh.py"]}], fh)
     got = loop_py(
         "dispatch",
@@ -437,8 +436,8 @@ def test_each_pick_prints_its_implement_dispatch_command_carrying_the_run(tmp):
 
 
 def test_the_printed_command_shell_quotes_a_target_path_with_a_space_1190(tmp):
-    target = os.path.realpath(os.path.join(tmp, "a repo"))
-    os.makedirs(target)
+    target = os.path.realpath(str(Path(tmp, "a repo")))
+    Path(target).mkdir(parents=True)
     subprocess.run(["git", "init", "-q", target], check=True)
     cand, live, env = run_file_dispatch(tmp, ("none",), repo=target)
     got = loop_py(
@@ -487,11 +486,11 @@ def test_dispatch_refuses_a_run_file_that_names_no_target_repo_1190(tmp):
 
 
 def test_the_cli_names_a_same_tick_collision_as_a_held_line(tmp):
-    cand = os.path.join(tmp, "candidates.json")
-    live = os.path.join(tmp, "live.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    with Path(cand).open("w") as fh:
         json.dump(candidates_781(), fh)
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump([], fh)
     got = loop_py(
         "dispatch",
@@ -561,11 +560,11 @@ def test_a_landing_that_touched_no_hub_does_not():
 
 
 def test_the_cli_dispatch_charges_live_workers_at_their_peak(tmp):
-    cand = os.path.join(tmp, "candidates.json")
-    live = os.path.join(tmp, "live.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    with Path(cand).open("w") as fh:
         json.dump(candidates_781(), fh)
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump(parked_455(), fh)
     # 1 live worker, 16 measured: 16 + 4 + 5 = 25 fits.
     ok = loop_py(
@@ -608,8 +607,8 @@ def test_an_idle_boxs_os_process_count_is_not_the_cap_reading(tmp, empty_live):
     # A WSL box idles at ~190 OS processes. The cap counts agent processes,
     # so the CLI must dispatch when the agent count is small, and the
     # refusal must name what it counted.
-    cand = os.path.join(tmp, "candidates.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    with Path(cand).open("w") as fh:
         json.dump(candidates_781(), fh)
     idle = loop_py(
         "dispatch",
@@ -662,11 +661,11 @@ def test_the_cli_accepts_a_processes_override_of_zero():
 
 
 def test_the_cli_dispatch_refuses_when_ps_cannot_be_run(tmp, empty_live):
-    cand = os.path.join(tmp, "candidates.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    with Path(cand).open("w") as fh:
         json.dump(candidates_781(), fh)
-    nobin = os.path.join(tmp, "empty-path")
-    os.mkdir(nobin)
+    nobin = str(Path(tmp, "empty-path"))
+    Path(nobin).mkdir()
     got = loop_py(
         "dispatch",
         "--in-flight",
@@ -707,7 +706,7 @@ def assert_refused_without_traceback(got):
     assert "--processes" in got.stderr, got.stderr
 
 
-LOOP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "loop.py")
+LOOP = str(Path(__file__).resolve().parent / "loop.py")
 
 
 @pytest.fixture
@@ -752,7 +751,7 @@ def fixture_run(cache, in_flight_path):
     import runfile
 
     runfile.start("fixture", 5, None, root=cache, repo=REPO)
-    with open(in_flight_path) as fh:
+    with Path(in_flight_path).open() as fh:
         clumps = json.load(fh)
     for entry in clumps:
         try:
@@ -813,14 +812,14 @@ def test_the_cli_box_refuses_an_absent_or_negative_live_count(extra, said):
 
 
 def test_a_landed_clump_is_not_a_live_worker_for_the_peak_charge(tmp):
-    cand = os.path.join(tmp, "candidates.json")
-    live = os.path.join(tmp, "live.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    with Path(cand).open("w") as fh:
         json.dump(candidates_781(), fh)
     clumps = parked_455()
     for c in clumps:
         c["landed"] = "abc1234"
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump(clumps, fh)
     got = loop_py(
         "dispatch",
@@ -839,11 +838,11 @@ def test_a_landed_clump_is_not_a_live_worker_for_the_peak_charge(tmp):
 
 
 def test_the_cli_dispatch_prints_the_picks_and_what_holds_the_rest(tmp):
-    cand = os.path.join(tmp, "candidates.json")
-    live = os.path.join(tmp, "live.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    with Path(cand).open("w") as fh:
         json.dump(candidates_781(), fh)
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump(parked_455(), fh)
     got = loop_py(
         "dispatch",
@@ -865,8 +864,8 @@ def test_the_cli_dispatch_prints_the_picks_and_what_holds_the_rest(tmp):
 
 
 def test_the_cli_hub_says_whether_a_landing_moved_the_queues_closures(tmp):
-    cand = os.path.join(tmp, "candidates.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    with Path(cand).open("w") as fh:
         json.dump(candidates_781(), fh)
     hub = loop_py("hub", "--candidates", cand, "--landed", HOT)
     assert hub.returncode == 0, hub.stderr
@@ -938,8 +937,8 @@ def test_the_frontier_itself_refuses_a_clump_with_no_files():
 def test_a_malformed_clump_file_is_one_line_and_not_a_traceback(
     tmp, empty_live, content
 ):
-    bad = os.path.join(tmp, "candidates.json")
-    with open(bad, "w") as fh:
+    bad = str(Path(tmp, "candidates.json"))
+    with Path(bad).open("w") as fh:
         fh.write(content)
     got = loop_py(
         "dispatch",
@@ -961,8 +960,8 @@ def test_a_malformed_clump_file_is_one_line_and_not_a_traceback(
 
 
 def test_the_cli_dispatch_refuses_when_the_box_has_no_room(tmp, empty_live):
-    cand = os.path.join(tmp, "candidates.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    with Path(cand).open("w") as fh:
         json.dump(candidates_781(), fh)
     got = loop_py(
         "dispatch",
@@ -985,11 +984,11 @@ def test_the_cli_dispatch_refuses_when_the_box_has_no_room(tmp, empty_live):
 def test_the_cli_refuses_a_seat_in_a_worktree_it_makes_itself(tmp):
     # Deterministic, unlike reading whichever seat the suite happens to run
     # in: a repo with a linked worktree, built here, refused there.
-    primary = os.path.join(tmp, "primary")
-    linked = os.path.join(tmp, "linked")
+    primary = str(Path(tmp, "primary"))
+    linked = str(Path(tmp, "linked"))
     git = ["git", *fixture_identity.c_args()]
     subprocess.run(["git", "init", "-q", primary], check=True, timeout=60)
-    open(os.path.join(primary, "f"), "w").close()
+    Path(primary, "f").open("w").close()
     subprocess.run([*git, "-C", primary, "add", "f"], check=True, timeout=60)
     subprocess.run(
         [*git, "-C", primary, "commit", "-q", "-m", "one"], check=True, timeout=60
@@ -1010,11 +1009,11 @@ def test_the_cli_refuses_a_seat_in_a_worktree_it_makes_itself(tmp):
 
 
 def test_the_cli_accepts_a_seat_in_a_spec_worktree_it_makes_itself(tmp):
-    primary = os.path.join(tmp, "primary")
-    linked = os.path.join(tmp, "linked")
+    primary = str(Path(tmp, "primary"))
+    linked = str(Path(tmp, "linked"))
     git = ["git", *fixture_identity.c_args()]
     subprocess.run(["git", "init", "-q", primary], check=True, timeout=60)
-    open(os.path.join(primary, "f"), "w").close()
+    Path(primary, "f").open("w").close()
     subprocess.run([*git, "-C", primary, "add", "f"], check=True, timeout=60)
     subprocess.run(
         [*git, "-C", primary, "commit", "-q", "-m", "one"], check=True, timeout=60
@@ -1037,11 +1036,11 @@ def test_the_cli_accepts_a_seat_in_a_spec_worktree_it_makes_itself(tmp):
 def test_an_in_flight_entry_with_no_workspace_is_one_line_not_a_traceback(tmp):
     # The other flag's hand-built file: `frontier` indexes `workspace` on
     # every live entry, so the reader has to require it there.
-    cand = os.path.join(tmp, "candidates.json")
-    live = os.path.join(tmp, "live.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    with Path(cand).open("w") as fh:
         json.dump(candidates_781(), fh)
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump([{"tickets": [455], "closure": [HOT]}], fh)
     got = loop_py(
         "dispatch",
@@ -1063,8 +1062,8 @@ def test_an_in_flight_entry_with_no_workspace_is_one_line_not_a_traceback(tmp):
 
 
 def test_the_cli_dispatch_takes_only_what_the_box_has_room_for(tmp, empty_live):
-    cand = os.path.join(tmp, "candidates.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    with Path(cand).open("w") as fh:
         json.dump(
             [
                 {"tickets": [452], "closure": ["a.js"]},
@@ -1103,9 +1102,9 @@ def test_a_closure_that_is_not_a_list_of_paths_is_refused(closure):
 
 @pytest.mark.parametrize("closure", ["shared.py", {"a": 1}, ["shared.py", 7]])
 def test_a_malformed_closure_reaches_the_cli_as_one_line(tmp, closure):
-    cand = os.path.join(tmp, "candidates.json")
-    live = os.path.join(tmp, "live.json")
-    with open(live, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    with Path(live).open("w") as fh:
         json.dump(
             [
                 {
@@ -1117,7 +1116,7 @@ def test_a_malformed_closure_reaches_the_cli_as_one_line(tmp, closure):
             ],
             fh,
         )
-    with open(cand, "w") as fh:
+    with Path(cand).open("w") as fh:
         json.dump([{"tickets": [1], "closure": closure}], fh)
     got = loop_py(
         "dispatch",
@@ -1556,11 +1555,11 @@ def dispatch_files(tmp, job, candidate_closure="fresh.py"):
     """The two files `loop.py dispatch` reads: one fresh candidate, and the
     live clumps as the run file holds them — each with its worker's job
     state, and its closure re-resolved at dispatch."""
-    cand = os.path.join(tmp, "candidates.json")
-    live = os.path.join(tmp, "live.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    with Path(cand).open("w") as fh:
         json.dump([{"tickets": [500], "closure": [candidate_closure]}], fh)
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump(in_flight_clumps(job=job, other=NO_JOB), fh)
     return cand, live
 
@@ -1589,13 +1588,13 @@ def test_the_cli_dispatch_treats_a_landed_clumps_null_job_as_a_freed_slot(tmp):
     # A run file sets `landed` without ever clearing `job`; charging that
     # entry's absent job record before filtering it out refuses the whole
     # tick with "live with no job record".
-    cand = os.path.join(tmp, "candidates.json")
-    live = os.path.join(tmp, "live.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    with Path(cand).open("w") as fh:
         json.dump([{"tickets": [500], "closure": ["fresh.py"]}], fh)
     clumps = in_flight_clumps(job=None, other=NO_JOB)
     clumps[0]["landed"] = "a1b2c3d"
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump(clumps, fh)
     got = loop_py(
         "dispatch",
@@ -1620,13 +1619,13 @@ def test_the_cli_dispatch_frontier_ignores_a_landed_clumps_own_closure(tmp):
     # be fed the same `unsettled` collection core_room and the peak count
     # use, or a candidate sharing a file with the landed clump's closure
     # reads as blocked by a workspace that no longer exists.
-    cand = os.path.join(tmp, "candidates.json")
-    live = os.path.join(tmp, "live.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    with Path(cand).open("w") as fh:
         json.dump([{"tickets": [500], "closure": ["verify.py"]}], fh)
     clumps = in_flight_clumps(job=None, other=NO_JOB)
     clumps[0]["landed"] = "a1b2c3d"
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump(clumps, fh)
     got = loop_py(
         "dispatch",
@@ -1651,17 +1650,17 @@ def test_the_cli_dispatch_reads_a_clump_closed_in_the_run_file_as_not_live(tmp):
     # spec run) is still listed in --in-flight, with no job on record and
     # a closure the candidate shares. The run file's `closed` is what
     # frees its slot and its files — nothing in --in-flight says so.
-    cache = os.path.join(tmp, "cache")
+    cache = str(Path(tmp, "cache"))
     runfile.start("run-close", 5, None, root=cache, repo=REPO)
     runfile.clump("run-close", [351], "/w/351", "sm-351", root=cache)
     runfile.clump("run-close", [412], "/w/412", "sm-412", root=cache)
     runfile.job("run-close", 412, "none", root=cache)
     runfile.close("run-close", 351, "nested spec run", root=cache)
-    cand = os.path.join(tmp, "candidates.json")
-    live = os.path.join(tmp, "live.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    with Path(cand).open("w") as fh:
         json.dump([{"tickets": [500], "closure": ["verify.py"]}], fh)
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump(in_flight_clumps(), fh)
     got = loop_py(
         "dispatch",
@@ -1689,15 +1688,15 @@ def test_the_cli_dispatch_skips_a_candidate_the_run_file_records_as_landed(
 ):
     # The candidates file is the frozen set and the run file is the
     # progress, so a landed or closed clump is not offered again.
-    cache = os.path.join(tmp, "cache")
+    cache = str(Path(tmp, "cache"))
     runfile.start("run-skip", 5, None, root=cache, repo=REPO)
     runfile.clump("run-skip", [1258], "/w/1258", "a-1258", root=cache)
     runfile.clump("run-skip", [1293, 1294], "/w/1293", "a-1293", root=cache)
     runfile.clump("run-skip", [1278], "/w/1278", "a-1278", root=cache)
     runfile.land("run-skip", 1258, SHA_A, root=cache)
     runfile.close("run-skip", 1293, "already fixed on main", root=cache)
-    cand = os.path.join(tmp, "candidates.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    with Path(cand).open("w") as fh:
         json.dump(
             [
                 {"tickets": [1258], "closure": ["a.py"]},
@@ -1848,15 +1847,15 @@ esac
 
 
 def test_the_cli_sweep_probes_each_live_slot_once_through_herdr(tmp):
-    bindir = os.path.join(tmp, "bin")
-    os.mkdir(bindir)
-    stub = os.path.join(bindir, "herdr")
-    with open(stub, "w") as fh:
+    bindir = str(Path(tmp, "bin"))
+    Path(bindir).mkdir()
+    stub = str(Path(bindir, "herdr"))
+    with Path(stub).open("w") as fh:
         fh.write(HERDR_STUB)
-    os.chmod(stub, 0o755)
-    workers = os.path.join(tmp, "workers.json")
-    calls = os.path.join(tmp, "calls")
-    with open(workers, "w") as fh:
+    Path(stub).chmod(0o755)
+    workers = str(Path(tmp, "workers.json"))
+    calls = str(Path(tmp, "calls"))
+    with Path(workers).open("w") as fh:
         json.dump(
             [
                 {"tickets": [1], "workspace": "/w/1", "agent": "skills-1"},
@@ -1889,7 +1888,7 @@ def test_the_cli_sweep_probes_each_live_slot_once_through_herdr(tmp):
     assert "idle      #2" in got.stdout, got.stdout
     assert "vanished  #3" in got.stdout, got.stdout
     assert "#4" not in got.stdout, got.stdout
-    with open(calls) as fh:
+    with Path(calls).open() as fh:
         assert fh.read().split() == ["skills-1", "skills-2", "skills-3"], (
             "the sweep probes each live slot exactly once"
         )
@@ -1898,19 +1897,19 @@ def test_the_cli_sweep_probes_each_live_slot_once_through_herdr(tmp):
 def test_the_cli_sweep_reads_the_run_file_itself_given_a_run_id(tmp):
     # `--run` loads the run file through runfile.load(), so the controller
     # no longer extracts `.clumps` by hand.
-    bindir = os.path.join(tmp, "bin")
-    os.mkdir(bindir)
-    stub = os.path.join(bindir, "herdr")
-    with open(stub, "w") as fh:
+    bindir = str(Path(tmp, "bin"))
+    Path(bindir).mkdir()
+    stub = str(Path(bindir, "herdr"))
+    with Path(stub).open("w") as fh:
         fh.write(HERDR_STUB)
-    os.chmod(stub, 0o755)
-    cache = os.path.join(tmp, "cache")
+    Path(stub).chmod(0o755)
+    cache = str(Path(tmp, "cache"))
     runfile.start("run-sweep-run-fixture", slots=2, root=cache, repo=REPO)
     runfile.clump("run-sweep-run-fixture", [1], "/w/1", "skills-1", root=cache)
     runfile.clump("run-sweep-run-fixture", [3], "/w/3", "skills-3", root=cache)
     runfile.clump("run-sweep-run-fixture", [4], "/w/4", "skills-4", root=cache)
     runfile.land("run-sweep-run-fixture", 4, SHA_A, root=cache)
-    calls = os.path.join(tmp, "calls")
+    calls = str(Path(tmp, "calls"))
     env = dict(
         os.environ,
         PATH=bindir + os.pathsep + os.environ["PATH"],
@@ -1927,7 +1926,7 @@ def test_the_cli_sweep_reads_the_run_file_itself_given_a_run_id(tmp):
     assert got.returncode == 0, got
     assert "working   #1" in got.stdout, got.stdout
     assert "vanished  #3" in got.stdout, got.stdout
-    with open(calls) as fh:
+    with Path(calls).open() as fh:
         assert fh.read().split() == ["skills-1", "skills-3"], (
             "a landed clump is not probed"
         )
@@ -1956,10 +1955,10 @@ def test_a_clump_with_no_agent_name_is_one_verdict_not_a_dead_sweep():
 
 
 def test_the_cli_sweep_refuses_a_box_with_no_herdr_rather_than_reporting_death(tmp):
-    bindir = os.path.join(tmp, "bin")
-    os.mkdir(bindir)
-    workers = os.path.join(tmp, "workers.json")
-    with open(workers, "w") as fh:
+    bindir = str(Path(tmp, "bin"))
+    Path(bindir).mkdir()
+    workers = str(Path(tmp, "workers.json"))
+    with Path(workers).open("w") as fh:
         json.dump([{"tickets": [1], "workspace": "/w/1", "agent": "skills-1"}], fh)
     # PATH holds one empty directory: herdr cannot be found at all.
     env = dict(os.environ, PATH=bindir)
@@ -1980,8 +1979,8 @@ def test_the_cli_sweep_refuses_a_box_with_no_herdr_rather_than_reporting_death(t
     ['{"tickets": [1]}', '[{"tickets": []}]', '[{"tickets": ["1"]}]', "not json"],
 )
 def test_the_cli_sweep_refuses_a_workers_file_it_cannot_read(tmp, content):
-    workers = os.path.join(tmp, "workers.json")
-    with open(workers, "w") as fh:
+    workers = str(Path(tmp, "workers.json"))
+    with Path(workers).open("w") as fh:
         fh.write(content)
     got = loop_py("sweep", "--workers", workers)
     assert got.returncode == 1, got
@@ -2016,8 +2015,8 @@ def test_the_cli_dispatch_measures_before_it_says_a_declared_job_holds_the_slot(
     # A "nothing to dispatch" early return must not run before the
     # measurement, or a broken `ps` hides behind a healthy exit 0.
     cand, live = dispatch_files(tmp, {"state": "running", "cores": 8})
-    nobin = os.path.join(tmp, "empty-path")
-    os.mkdir(nobin)
+    nobin = str(Path(tmp, "empty-path"))
+    Path(nobin).mkdir()
     got = loop_py(
         "dispatch",
         "--candidates",
@@ -2045,12 +2044,12 @@ def test_a_probe_that_never_answers_is_given_up_on(tmp, monkeypatch):
     """The sweep is bounded on the wall clock too, because a controller
     waiting on a hung herdr is inside a tool call, where no worker can
     reach it."""
-    bindir = os.path.join(tmp, "bin")
-    os.mkdir(bindir)
-    stub = os.path.join(bindir, "herdr")
-    with open(stub, "w") as fh:
+    bindir = str(Path(tmp, "bin"))
+    Path(bindir).mkdir()
+    stub = str(Path(bindir, "herdr"))
+    with Path(stub).open("w") as fh:
         fh.write(SLOW_HERDR)
-    os.chmod(stub, 0o755)
+    Path(stub).chmod(0o755)
     monkeypatch.setenv("PATH", bindir, prepend=os.pathsep)
     started = time.monotonic()
     state = loop.sweep(
@@ -2118,14 +2117,14 @@ def test_a_probe_is_given_only_the_budget_that_is_left():
 
 
 def test_the_cli_sweep_of_several_hung_panes_returns_within_one_deadline(tmp):
-    bindir = os.path.join(tmp, "bin")
-    os.mkdir(bindir)
-    stub = os.path.join(bindir, "herdr")
-    with open(stub, "w") as fh:
+    bindir = str(Path(tmp, "bin"))
+    Path(bindir).mkdir()
+    stub = str(Path(bindir, "herdr"))
+    with Path(stub).open("w") as fh:
         fh.write(SLOW_HERDR)
-    os.chmod(stub, 0o755)
-    workers = os.path.join(tmp, "workers.json")
-    with open(workers, "w") as fh:
+    Path(stub).chmod(0o755)
+    workers = str(Path(tmp, "workers.json"))
+    with Path(workers).open("w") as fh:
         json.dump(
             [
                 {"tickets": [n], "workspace": f"/w/{n}", "agent": f"skills-{n}"}
@@ -2154,8 +2153,8 @@ def test_the_cli_sweep_of_several_hung_panes_returns_within_one_deadline(tmp):
 
 def test_dispatch_without_an_in_flight_snapshot_is_refused(tmp):
     # An omitted snapshot must not read as "no worker is live".
-    cand = os.path.join(tmp, "candidates.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    with Path(cand).open("w") as fh:
         json.dump(candidates_781(), fh)
     got = subprocess.run(
         [
@@ -2188,8 +2187,8 @@ def run_file_dispatch(tmp, recorded, repo=REPO, legacy=False):
     field."""
     import runfile
 
-    cache = os.path.join(tmp, "cache")
-    os.makedirs(cache)
+    cache = str(Path(tmp, "cache"))
+    Path(cache).mkdir(parents=True)
     runfile.start("run-t", 5, None, root=cache, repo=repo)
     if legacy:
         drop_repo_field("run-t", cache)
@@ -2200,14 +2199,14 @@ def run_file_dispatch(tmp, recorded, repo=REPO, legacy=False):
         runfile.job("run-t", 351, *recorded, root=cache)
     else:
         drop_job("run-t", cache, 351)
-    cand = os.path.join(tmp, "candidates.json")
-    live = os.path.join(tmp, "live.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    with Path(cand).open("w") as fh:
         json.dump([{"tickets": [500], "closure": ["fresh.py"]}], fh)
     clumps = in_flight_clumps()
     for clump in clumps:
         del clump["job"]
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump(clumps, fh)
     return cand, live, {"SPEC_RUN_CACHE_DIR": cache}
 
@@ -2263,7 +2262,7 @@ def test_dispatch_does_not_wait_for_pr_up_on_a_freshly_registered_clump_1311(tmp
     cand, live, env = run_file_dispatch(tmp, ("none",))
     cache = env["SPEC_RUN_CACHE_DIR"]
     runfile.clump("run-t", [777], "/w/777", "sm-777", root=cache)
-    with open(live) as fh:
+    with Path(live).open() as fh:
         clumps = json.load(fh)
     clumps.append(
         {
@@ -2273,7 +2272,7 @@ def test_dispatch_does_not_wait_for_pr_up_on_a_freshly_registered_clump_1311(tmp
             "closure": ["x.py"],
         }
     )
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump(clumps, fh)
     got = loop_py(
         "dispatch",
@@ -2350,7 +2349,7 @@ def test_dispatch_names_runfile_clump_for_an_unregistered_clump_1126(tmp):
 
     cand, live, env = run_file_dispatch(tmp, ("none",))
     cache = env["SPEC_RUN_CACHE_DIR"]
-    with open(live) as fh:
+    with Path(live).open() as fh:
         clumps = json.load(fh)
     clumps.append(
         {
@@ -2360,7 +2359,7 @@ def test_dispatch_names_runfile_clump_for_an_unregistered_clump_1126(tmp):
             "closure": ["x.py"],
         }
     )
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump(clumps, fh)
     got = loop_py(
         "dispatch",
@@ -2385,7 +2384,7 @@ def test_dispatch_names_runfile_clump_for_an_unregistered_clump_1126(tmp):
     runfile.clump("run-t", [888], "/w/888", "sm-888", root=cache)
     drop_job("run-t", cache, 888)
     clumps[-1]["tickets"] = [888]
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump(clumps, fh)
     got = loop_py(
         "dispatch",
@@ -2413,10 +2412,10 @@ def test_dispatch_names_the_overlap_when_an_unregistered_key_shares_tickets(tmp)
     # --tickets 300,351` refuses on "already in clump #351", so the refusal
     # names the overlap instead of prescribing it.
     cand, live, env = run_file_dispatch(tmp, ("none",))
-    with open(live) as fh:
+    with Path(live).open() as fh:
         clumps = json.load(fh)
     clumps[0]["tickets"] = [300, 351]
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump(clumps, fh)
     got = loop_py(
         "dispatch",
@@ -2444,10 +2443,10 @@ def test_dispatch_refuses_when_only_the_in_flight_file_carries_the_job_1107(tmp)
     # The refusal must come from the run file's silence: an in-flight `job`
     # that would charge cleanly is ignored once --run is given.
     cand, live, env = run_file_dispatch(tmp, None)
-    with open(live) as fh:
+    with Path(live).open() as fh:
         clumps = json.load(fh)
     clumps[0]["job"] = NO_JOB
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump(clumps, fh)
     got = loop_py(
         "dispatch",
@@ -2474,16 +2473,16 @@ def test_dispatch_matches_a_multi_ticket_clump_by_its_lowest_ticket_1107(tmp):
     # clump is found by min(tickets) whatever order its tickets are listed.
     import runfile
 
-    cache = os.path.join(tmp, "cache")
-    os.makedirs(cache)
+    cache = str(Path(tmp, "cache"))
+    Path(cache).mkdir(parents=True)
     runfile.start("run-t", 5, None, root=cache, repo=REPO)
     runfile.clump("run-t", [351, 360], "/w/351", "sm-351", root=cache)
     runfile.job("run-t", 351, "running", 8, root=cache)
-    cand = os.path.join(tmp, "candidates.json")
-    live = os.path.join(tmp, "live.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    with Path(cand).open("w") as fh:
         json.dump([{"tickets": [500], "closure": ["fresh.py"]}], fh)
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump(
             [
                 {
@@ -2517,8 +2516,8 @@ def test_dispatch_matches_a_multi_ticket_clump_by_its_lowest_ticket_1107(tmp):
 
 
 def test_dispatch_requires_a_run_id_1107(tmp, empty_live):
-    cand = os.path.join(tmp, "candidates.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    with Path(cand).open("w") as fh:
         json.dump([{"tickets": [500], "closure": ["fresh.py"]}], fh)
     got = subprocess.run(
         [
@@ -2549,10 +2548,10 @@ def test_a_job_field_in_the_in_flight_file_is_never_charged_1107(tmp):
     # The in-flight file claims an 8-core job; the run file records none.
     # Only the run file's record is charged, so the slot is free.
     cand, live, env = run_file_dispatch(tmp, ("done",))
-    with open(live) as fh:
+    with Path(live).open() as fh:
         clumps = json.load(fh)
     clumps[0]["job"] = {"state": "running", "cores": 8}
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump(clumps, fh)
     got = loop_py(
         "dispatch",
@@ -2644,12 +2643,12 @@ def run_in(cwd, *cmd):
 def make_workspace(tmp, changed, default="main"):
     """A real clone whose branch adds each of `changed`, one commit apiece,
     past its origin's `default` branch."""
-    origin = os.path.join(tmp, "origin.git")
-    work = os.path.join(tmp, "work")
+    origin = str(Path(tmp, "origin.git"))
+    work = str(Path(tmp, "work"))
     run_in(tmp, "git", "init", "-q", "--bare", "-b", default, origin)
     run_in(tmp, "git", "clone", "-q", origin, work)
     fixture_identity.configure(work, tmp)
-    with open(os.path.join(work, "a.txt"), "w") as fh:
+    with Path(work, "a.txt").open("w") as fh:
         fh.write("a")
     run_in(work, "git", "add", "a.txt")
     run_in(work, "git", "commit", "-qm", "a")
@@ -2657,7 +2656,7 @@ def make_workspace(tmp, changed, default="main"):
     run_in(work, "git", "remote", "set-head", "origin", default)
     run_in(work, "git", "checkout", "-q", "-b", "implement-1")
     for name in changed:
-        with open(os.path.join(work, name), "w") as fh:
+        with Path(work, name).open("w") as fh:
             fh.write("b")
         run_in(work, "git", "add", name)
         run_in(work, "git", "commit", "-qm", f"add {name}")
@@ -2670,7 +2669,7 @@ def test_workspace_diff_lists_files_changed_against_the_origin_default(tmp):
     work = make_workspace(tmp, ["b.txt", "c.txt"], default="trunk")
     assert sorted(loop.workspace_diff(work)) == ["b.txt", "c.txt"]
     with pytest.raises(loop.LoopError):
-        loop.workspace_diff(os.path.join(tmp, "missing"))
+        loop.workspace_diff(str(Path(tmp, "missing")))
 
 
 def make_slice_workspace(tmp, own, landed):
@@ -2680,7 +2679,7 @@ def make_slice_workspace(tmp, own, landed):
     work = make_workspace(tmp, [])
     run_in(work, "git", "checkout", "-q", "-b", "spec-9", "origin/main")
     for name in landed:
-        with open(os.path.join(work, name), "w") as fh:
+        with Path(work, name).open("w") as fh:
             fh.write("s")
         run_in(work, "git", "add", name)
         run_in(work, "git", "commit", "-qm", f"landed {name}")
@@ -2689,7 +2688,7 @@ def make_slice_workspace(tmp, own, landed):
     run_in(work, "git", "reset", "-q", "--hard", "origin/spec-9")
     run_in(work, "git", "config", "branch.implement-1.base", "spec-9")
     for name in own:
-        with open(os.path.join(work, name), "w") as fh:
+        with Path(work, name).open("w") as fh:
             fh.write("b")
         run_in(work, "git", "add", name)
         run_in(work, "git", "commit", "-qm", f"add {name}")
@@ -2714,7 +2713,7 @@ def test_workspace_diff_of_a_slice_that_merged_an_advanced_integration_branch_14
     # the other slice's file is still not its own.
     work = make_slice_workspace(tmp, own=["own.txt"], landed=[])
     run_in(work, "git", "checkout", "-q", "spec-9")
-    with open(os.path.join(work, "later.txt"), "w") as fh:
+    with Path(work, "later.txt").open("w") as fh:
         fh.write("s")
     run_in(work, "git", "add", "later.txt")
     run_in(work, "git", "commit", "-qm", "later slice")
@@ -2744,12 +2743,12 @@ def test_workspace_diff_includes_uncommitted_and_untracked_edits_1254(tmp):
     # A worker that has not committed yet has still reached its files; the
     # committed history alone reads it as touching nothing.
     work = make_workspace(tmp, ["b.txt"])
-    with open(os.path.join(work, "a.txt"), "w") as fh:
+    with Path(work, "a.txt").open("w") as fh:
         fh.write("edited, unstaged")
-    with open(os.path.join(work, "staged.txt"), "w") as fh:
+    with Path(work, "staged.txt").open("w") as fh:
         fh.write("s")
     run_in(work, "git", "add", "staged.txt")
-    with open(os.path.join(work, "untracked.txt"), "w") as fh:
+    with Path(work, "untracked.txt").open("w") as fh:
         fh.write("u")
     assert sorted(loop.workspace_diff(work)) == [
         "a.txt",
@@ -2777,19 +2776,19 @@ def test_workspace_diff_refuses_a_directory_that_is_not_its_own_checkout(tmp):
     # A workspace path with its `.git` gone resolves to the checkout around
     # it and would read as a branch that changed nothing.
     work = make_workspace(tmp, ["b.txt"])
-    inner = os.path.join(work, "gone")
-    os.mkdir(inner)
+    inner = str(Path(work, "gone"))
+    Path(inner).mkdir()
     with pytest.raises(loop.LoopError) as exc:
         loop.workspace_diff(inner)
     assert "not a checkout root" in str(exc.value)
 
 
 def test_the_cli_dispatch_says_when_it_skipped_the_workspace_diff(tmp):
-    cand = os.path.join(tmp, "candidates.json")
-    live = os.path.join(tmp, "live.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    with Path(cand).open("w") as fh:
         json.dump([{"tickets": [10], "closure": ["a.js"]}], fh)
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump([], fh)
     args = (
         "dispatch",
@@ -2813,11 +2812,11 @@ def test_the_cli_dispatch_says_when_it_skipped_the_workspace_diff(tmp):
 
 def test_the_cli_dispatch_holds_a_candidate_on_a_file_only_the_diff_reaches(tmp):
     work = make_workspace(tmp, ["b.txt"])
-    cand = os.path.join(tmp, "candidates.json")
-    live = os.path.join(tmp, "live.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    with Path(cand).open("w") as fh:
         json.dump([{"tickets": [442], "closure": ["b.txt"]}], fh)
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump(
             [
                 {
@@ -2846,7 +2845,7 @@ def test_the_cli_dispatch_holds_a_candidate_on_a_file_only_the_diff_reaches(tmp)
     assert got.returncode == 0, got.stderr
     assert "dispatch  #442" not in got.stdout, got.stdout
     assert "b.txt" in got.stdout, got.stdout
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump(
             [
                 {
@@ -2904,14 +2903,14 @@ def test_each_subcommand_parses_to_its_own_handler_1769():
 def test_cmd_dispatch_runs_alone_without_the_parser_1769(tmp, monkeypatch, capsys):
     import argparse
 
-    cand = os.path.join(tmp, "candidates.json")
-    live = os.path.join(tmp, "live.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    with Path(cand).open("w") as fh:
         json.dump([{"tickets": [20], "closure": ["b.js"]}], fh)
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump([], fh)
-    cache = os.path.join(tmp, "cache")
-    os.mkdir(cache)
+    cache = str(Path(tmp, "cache"))
+    Path(cache).mkdir()
     monkeypatch.setenv("SPEC_RUN_CACHE_DIR", cache)
     run_id = fixture_run(cache, live)
     args = argparse.Namespace(
@@ -2948,9 +2947,9 @@ def test_origin_default_reads_the_repo_it_is_given_and_never_assumes_main(tmp):
 def test_a_leaked_git_dir_does_not_repoint_the_loops_git(tmp, monkeypatch):
     work = make_workspace(tmp, [], default="trunk")
     want = run_in(work, "git", "branch", "--show-current").strip()
-    other = os.path.join(tmp, "other")
+    other = str(Path(tmp, "other"))
     run_in(tmp, "git", "init", "-q", "-b", "elsewhere", other)
-    monkeypatch.setenv("GIT_DIR", os.path.join(other, ".git"))
+    monkeypatch.setenv("GIT_DIR", str(Path(other, ".git")))
     assert want != "elsewhere"
     assert loop.git(["branch", "--show-current"], cwd=work).strip() == want
 
@@ -2975,13 +2974,13 @@ def test_cap_closures_keeps_a_closure_at_a_quarter_exactly():
 
 
 def cap_dispatch(tmp, live_closure):
-    cand = os.path.join(tmp, "candidates.json")
-    live = os.path.join(tmp, "live.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    with Path(cand).open("w") as fh:
         json.dump(
             [{"tickets": [500], "files": ["shared.py"], "closure": ["shared.py"]}], fh
         )
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump(
             [
                 {
@@ -3026,9 +3025,9 @@ def test_a_live_closure_under_the_cap_holds_as_before(tmp):
 
 
 def test_a_candidate_closure_over_the_cap_holds_only_its_own_files(tmp):
-    cand = os.path.join(tmp, "candidates.json")
-    live = os.path.join(tmp, "live.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    with Path(cand).open("w") as fh:
         json.dump(
             [
                 {
@@ -3039,7 +3038,7 @@ def test_a_candidate_closure_over_the_cap_holds_only_its_own_files(tmp):
             ],
             fh,
         )
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump(
             [
                 {
@@ -3076,7 +3075,7 @@ def test_a_closure_of_non_source_files_is_not_capped():
 
 
 def test_source_total_is_none_for_a_directory_git_cannot_list(tmp):
-    assert loop.closure_mod.source_total(os.path.join(tmp, "missing")) is None
+    assert loop.closure_mod.source_total(str(Path(tmp, "missing"))) is None
 
 
 def test_dispatch_says_so_when_the_source_files_cannot_be_counted(
@@ -3084,14 +3083,14 @@ def test_dispatch_says_so_when_the_source_files_cannot_be_counted(
 ):
     import argparse
 
-    cand = os.path.join(tmp, "candidates.json")
-    live = os.path.join(tmp, "live.json")
-    with open(cand, "w") as fh:
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    with Path(cand).open("w") as fh:
         json.dump([{"tickets": [20], "closure": ["b.js"]}], fh)
-    with open(live, "w") as fh:
+    with Path(live).open("w") as fh:
         json.dump([], fh)
-    cache = os.path.join(tmp, "cache")
-    os.mkdir(cache)
+    cache = str(Path(tmp, "cache"))
+    Path(cache).mkdir()
     monkeypatch.setenv("SPEC_RUN_CACHE_DIR", cache)
     monkeypatch.setattr(loop.closure_mod, "source_total", lambda repo: None)
     args = argparse.Namespace(

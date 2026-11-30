@@ -14,15 +14,16 @@ import shutil
 import subprocess
 import sys
 import warnings
+from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import closure as C
 from run_fixtures import reopen_permissions
 
-CLOSURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "closure.py")
+CLOSURE = str(Path(__file__).resolve().parent / "closure.py")
 
 DECLARED = """# Fixture repo
 
@@ -59,9 +60,9 @@ def repo(tmp_path_factory):
         if agents is not None:
             files = {**files, "AGENTS.md": agents}
         for path, text in files.items():
-            full = os.path.join(root, path)
-            os.makedirs(os.path.dirname(full), exist_ok=True)
-            with open(full, "w") as fh:
+            full = str(Path(root, path))
+            Path(str(Path(full).parent)).mkdir(parents=True, exist_ok=True)
+            with Path(full).open("w") as fh:
                 fh.write(text)
         return root
 
@@ -241,8 +242,8 @@ def closure_json(root, *specs):
         text=True,
     )
     assert out.returncode == 0, out
-    path = os.path.join(root, "candidates.json")
-    with open(path, "w") as fh:
+    path = str(Path(root, "candidates.json"))
+    with Path(path).open("w") as fh:
         fh.write(out.stdout)
     return path, out
 
@@ -384,8 +385,8 @@ def test_the_whole_queue_is_resolved_against_one_repo_scan(repo, monkeypatch):
 
 def test_no_code_path_runs_the_declared_generator(repo):
     root = repo(SHARED)
-    marker = os.path.join(root, "generator-ran")
-    with open(os.path.join(root, "AGENTS.md"), "w") as fh:
+    marker = str(Path(root, "generator-ran"))
+    with Path(root, "AGENTS.md").open("w") as fh:
         fh.write(DECLARED.replace("make examples", f"touch {marker}"))
     got = C.resolve_closure(root, ["examples/_shared/line-kind.js"])
     assert "examples/skyscraper/component.js" in got, got
@@ -395,7 +396,7 @@ def test_no_code_path_runs_the_declared_generator(repo):
         capture_output=True,
         check=True,
     )
-    assert not os.path.exists(marker), "the declared generator ran"
+    assert not Path(marker).exists(), "the declared generator ran"
 
 
 def test_a_fenced_declaration_is_quoted_never_declared(repo):
@@ -501,7 +502,7 @@ def test_an_absolute_candidate_path_is_the_file_it_names(repo):
     got = C.clumps(
         root,
         [
-            candidate(451, os.path.join(root, "examples/_shared/line-kind.js")),
+            candidate(451, str(Path(root, "examples/_shared/line-kind.js"))),
             candidate(455, "examples/skyscraper/component.js"),
         ],
     )
@@ -560,7 +561,7 @@ def test_an_indented_directive_in_a_doc_is_an_example_not_an_edge(repo):
 
 def test_a_directory_that_cannot_be_read_is_refused_not_skipped(repo):
     root = repo(SHARED)
-    os.chmod(os.path.join(root, "examples/skyscraper"), 0o000)
+    Path(root, "examples/skyscraper").chmod(0o000)
     with pytest.raises(C.ClosureError) as exc:
         C.resolve_closure(root, ["examples/_shared/line-kind.js"])
     assert "cannot read" in str(exc.value), exc.value
@@ -568,7 +569,7 @@ def test_a_directory_that_cannot_be_read_is_refused_not_skipped(repo):
 
 def test_a_binary_file_is_not_scanned_for_directives(repo):
     root = repo({"_shared/line-kind.js": "x\n"})
-    with open(os.path.join(root, "build.bin"), "wb") as fh:
+    with Path(root, "build.bin").open("wb") as fh:
         # The directive is spelled exactly as a text file would spell it,
         # so the only thing keeping this file out of the closure is the
         # binary skip itself.
@@ -584,7 +585,7 @@ def test_a_skipped_directory_holds_no_edges(repo):
             "node_modules/dep/comp.js": "#include ../../_shared/line-kind.js\n",
         }
     )
-    os.chmod(os.path.join(root, "node_modules"), 0o000)
+    Path(root, "node_modules").chmod(0o000)
     got = C.resolve_closure(root, ["_shared/line-kind.js"])
     assert got == {"_shared/line-kind.js"}, got
 
@@ -700,8 +701,8 @@ def test_gitignored_oversized_files_do_not_break_the_resolve(repo):
             ".scratch/copycat-rsl/b14-solutions.txt": "",
         }
     )
-    huge = os.path.join(root, ".scratch/copycat-rsl/b14-solutions.txt")
-    with open(huge, "wb") as fh:
+    huge = str(Path(root, ".scratch/copycat-rsl/b14-solutions.txt"))
+    with Path(huge).open("wb") as fh:
         fh.truncate(C.SCAN_LIMIT + 1)
     got = C.resolve_closure(root, ["examples/_shared/line-kind.js"])
     assert got == {
@@ -710,7 +711,7 @@ def test_gitignored_oversized_files_do_not_break_the_resolve(repo):
         "examples/thermo/component.js",
     }, got
 
-    os.unlink(os.path.join(root, ".gitignore"))
+    Path(root, ".gitignore").unlink()
     with pytest.raises(C.ClosureError) as exc:
         C.resolve_closure(root, ["examples/_shared/line-kind.js"])
     refused = str(exc.value)
@@ -748,7 +749,7 @@ def test_a_tracked_file_matching_ignore_rules_still_has_a_scan_limit(repo):
 
 def test_a_failed_git_listing_is_not_an_empty_closure(repo):
     root = repo(SHARED)
-    with open(os.path.join(root, ".git/index"), "w") as fh:
+    with Path(root, ".git/index").open("w") as fh:
         fh.write("broken index\n")
     with pytest.raises(C.ClosureError) as exc:
         C.resolve_closure(root, ["examples/_shared/line-kind.js"])
@@ -822,7 +823,7 @@ def test_a_callers_git_environment_does_not_redirect_the_scan(repo, monkeypatch)
     # A hook or rebase exports GIT_DIR for its own repo; the scan is of `root`.
     other = repo({"unrelated.js": "x\n"})
     root = repo(SHARED)
-    monkeypatch.setenv("GIT_DIR", os.path.join(other, ".git"))
+    monkeypatch.setenv("GIT_DIR", str(Path(other, ".git")))
     monkeypatch.setenv("GIT_WORK_TREE", other)
     got = C.resolve_closure(root, ["examples/_shared/line-kind.js"])
     assert "examples/skyscraper/component.js" in got, got
@@ -846,7 +847,7 @@ def test_a_callers_git_config_environment_still_reaches_the_scan_1254(
 
 def test_an_unreadable_gitignored_directory_does_not_break_the_resolve(repo):
     root = repo({**SHARED, ".gitignore": ".scratch/\n", ".scratch/notes.txt": "x\n"})
-    os.chmod(os.path.join(root, ".scratch"), 0o000)
+    Path(root, ".scratch").chmod(0o000)
     got = C.resolve_closure(root, ["examples/_shared/line-kind.js"])
     assert "examples/skyscraper/component.js" in got, got
 
@@ -857,7 +858,7 @@ def test_an_unreadable_skipped_directory_does_not_break_the_resolve_1254(repo):
     # ignored directory. A SKIP_DIRS directory no .gitignore names is opened
     # unless the --exclude arguments keep git out of it.
     root = repo({**SHARED, "node_modules/pkg/index.js": "x\n"})
-    os.chmod(os.path.join(root, "node_modules"), 0o000)
+    Path(root, "node_modules").chmod(0o000)
     got = C.resolve_closure(root, ["examples/_shared/line-kind.js"])
     assert "examples/skyscraper/component.js" in got, got
 
@@ -867,7 +868,7 @@ def test_a_file_that_cannot_be_opened_is_not_a_file_with_no_includes(repo):
     # could not be opened is "I cannot tell" — the same posture the module
     # already takes for a directory it cannot list.
     root = repo(SHARED)
-    os.chmod(os.path.join(root, "examples/skyscraper/component.js"), 0o000)
+    Path(root, "examples/skyscraper/component.js").chmod(0o000)
     with pytest.raises(C.ClosureError) as exc:
         C.resolve_closure(root, ["examples/_shared/line-kind.js"])
     assert "cannot read" in str(exc.value), exc.value

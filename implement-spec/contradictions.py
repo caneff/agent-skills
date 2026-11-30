@@ -21,6 +21,7 @@ The grammar, the three verdicts and the evidence:
 import collections
 import json
 import sys
+from pathlib import Path
 
 # One decision's verdict. `escalates` is the only bit the controller acts on;
 # `line` is what the exploration summary carries either way.
@@ -172,7 +173,7 @@ def main(argv):
         print("usage: contradictions.py <exploration.json>", file=sys.stderr)
         return 2
     try:
-        with open(argv[1]) as fh:
+        with Path(argv[1]).open() as fh:
             payload = json.load(fh)
         if not isinstance(payload, dict):
             raise SpecError("the exploration file is not a JSON object")

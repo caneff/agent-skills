@@ -13,18 +13,17 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import closing_ticket as T
 import closure
 import frontier
 
-GENERATOR = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "closing_ticket.py"
-)
+GENERATOR = str(Path(__file__).resolve().parent / "closing_ticket.py")
 
 DECLARED = """# Fixture repo
 
@@ -208,7 +207,7 @@ def test_the_cli_refuses_when_the_default_branch_cannot_be_read(repo):
     # repo: the ceiling stops git's discovery at the fixture's parent.
     root = repo()
     env = clean_env()
-    env["GIT_CEILING_DIRECTORIES"] = os.path.dirname(root)
+    env["GIT_CEILING_DIRECTORIES"] = str(Path(root).parent)
     out = subprocess.run(
         [sys.executable, GENERATOR, root, "366", "--no-surface"],
         capture_output=True,
@@ -468,14 +467,14 @@ def test_a_root_that_is_not_a_directory_is_not_a_missing_declaration(repo):
     # A typo'd root reported as "this repo declares no seam" sends the
     # operator to edit an `AGENTS.md` that was never the problem.
     with pytest.raises(T.SeamError) as exc:
-        body(os.path.join(repo(), "no-such-dir"), spec=366, surfaces=[])
+        body(str(Path(repo(), "no-such-dir")), spec=366, surfaces=[])
     assert "not a directory" in str(exc.value), exc.value
     assert "declares no" not in str(exc.value), exc.value
 
 
 def test_an_agents_file_that_is_not_utf8_is_reported_not_raised(repo):
     root = repo(agents=None)
-    with open(os.path.join(root, "AGENTS.md"), "wb") as fh:
+    with Path(root, "AGENTS.md").open("wb") as fh:
         fh.write("## End-to-end seam\n\n- **Seam**: caf\xe9 e2e\n".encode("latin-1"))
     # Decoded leniently rather than crashed on: the run this generates a
     # ticket in is unattended, and a five-frame traceback from `<frozen

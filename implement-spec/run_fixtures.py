@@ -4,12 +4,11 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import runfile
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import contextlib
 
 import fixture_identity
@@ -18,7 +17,7 @@ import fixture_identity
 def _commit_shas():
     """Two distinct commits of this repo: `land` refuses a sha that is no
     commit there (#1979). A one-commit clone has only one, and says so."""
-    here = os.path.dirname(os.path.abspath(__file__))
+    here = str(Path(__file__).resolve().parent)
     top = runfile.checkout_top(here)
     out = subprocess.run(
         ["git", "-C", top, "rev-list", "--max-count=2", "HEAD"],
@@ -38,19 +37,19 @@ def reopen_permissions(root):
     """Give every entry under `root` (and `root` itself) owner access again, so
     pytest can remove a tree a test took permissions away from."""
     for dirpath, dirnames, filenames in os.walk(root):
-        os.chmod(dirpath, 0o700)
+        Path(dirpath).chmod(0o700)
         for name in dirnames + filenames:
             with contextlib.suppress(OSError):
-                os.chmod(os.path.join(dirpath, name), 0o700)
+                (Path(dirpath) / name).chmod(0o700)
 
 
 def drop_repo_field(run_id, root):
     """Rewrite a run file as one written before the `repo` field existed."""
     target = runfile.path(run_id, root)
-    with open(target) as fh:
+    with Path(target).open() as fh:
         run = json.load(fh)
     del run["repo"]
-    with open(target, "w") as fh:
+    with Path(target).open("w") as fh:
         json.dump(run, fh)
 
 
@@ -59,13 +58,13 @@ def drop_job(run_id, root, lowest):
     `job` key, which reads as no record at all (a fresh registration records
     `none`)."""
     target = runfile.path(run_id, root)
-    with open(target) as fh:
+    with Path(target).open() as fh:
         run = json.load(fh)
     matched = [e for e in run["clumps"] if min(e["tickets"]) == lowest]
     if not matched:
         raise KeyError(f"no clump #{lowest} in run {run_id}")
     del matched[0]["job"]
-    with open(target, "w") as fh:
+    with Path(target).open("w") as fh:
         json.dump(run, fh)
 
 
@@ -78,7 +77,7 @@ def linked_worktree(primary, name):
         check=True,
         env={**os.environ, **ident},
     )
-    path = os.path.join(os.path.dirname(primary), name)
+    path = str(Path(primary).parent / name)
     subprocess.run(
         ["git", "-C", primary, "worktree", "add", "-q", "--detach", path], check=True
     )
@@ -88,7 +87,7 @@ def linked_worktree(primary, name):
 def commit_in(repo):
     """An empty commit in the fixture checkout `repo`, and its sha: a `land`
     target (#1979). Refused on the checkout the suites run from."""
-    here = runfile.checkout_top(os.path.dirname(os.path.abspath(__file__)))
+    here = runfile.checkout_top(str(Path(__file__).resolve().parent))
     if runfile.checkout_top(repo) == here:
         raise ValueError(f"commit_in would commit into the real checkout {here}")
     subprocess.run(

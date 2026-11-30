@@ -8,17 +8,17 @@ these assert.
 """
 
 import json
-import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import contradictions as C
 
-CHECKER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "contradictions.py")
+CHECKER = str(Path(__file__).resolve().parent / "contradictions.py")
 
 # The fixture spec: 366 is the slice under exploration, 367 the prefactor
 # that builds what 366's decision assumes, 368 an unrelated slice. Shaped

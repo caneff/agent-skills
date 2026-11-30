@@ -6,10 +6,11 @@ The `loop.py box` CLI that reads them is tested in `loop_test.py`.
 import json
 import os
 import sys
+from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agents
 
 
@@ -171,9 +172,9 @@ def test_a_stale_session_record_does_not_swallow_a_live_unlisted_pid(tmp):
     # resolved anyway, pid 100 landed in matched_pids, dropped out of
     # unlisted, and sid-A's idle status added nothing — the live process
     # at pid 100 went uncounted entirely.
-    with open(os.path.join(tmp, "100.json"), "w") as fh:
+    with Path(tmp, "100.json").open("w") as fh:
         json.dump({"pid": 100, "sessionId": "sid-A", "procStart": "111"}, fh)
-    with open(os.path.join(tmp, "101.json"), "w") as fh:
+    with Path(tmp, "101.json").open("w") as fh:
         json.dump({"pid": 101, "sessionId": "sid-B", "procStart": "222"}, fh)
     proc_start = lambda pid: "222" if pid == 101 else "999"
     sessions = lambda: agents._session_pids(tmp, proc_start=proc_start)
@@ -234,12 +235,12 @@ def test_working_herdr_agents_refuses_when_ps_pid_listing_cannot_be_taken(failed
 
 
 def test_session_pids_reads_the_registry_directory_given(tmp):
-    with open(os.path.join(tmp, "100.json"), "w") as fh:
+    with Path(tmp, "100.json").open("w") as fh:
         json.dump({"pid": 100, "sessionId": "sid-A", "procStart": "111"}, fh)
     # Not a session file; skipped rather than raising.
-    with open(os.path.join(tmp, "not-json.json"), "w") as fh:
+    with Path(tmp, "not-json.json").open("w") as fh:
         fh.write("{not json")
-    with open(os.path.join(tmp, "ignored.txt"), "w") as fh:
+    with Path(tmp, "ignored.txt").open("w") as fh:
         fh.write("100")
     proc_start = lambda pid: "111" if pid == 100 else None
     assert agents._session_pids(tmp, proc_start=proc_start) == {"sid-A": 100}
@@ -249,7 +250,7 @@ def test_session_pids_drops_a_record_whose_procstart_no_longer_matches(tmp):
     # pid 100 is alive, but `/proc`'s own start-time fingerprint no longer
     # matches the registry record's — a WSL restart or an ordinary pid
     # reuse left a stale record behind, now naming a different process.
-    with open(os.path.join(tmp, "100.json"), "w") as fh:
+    with Path(tmp, "100.json").open("w") as fh:
         json.dump({"pid": 100, "sessionId": "sid-A", "procStart": "111"}, fh)
     proc_start = lambda pid: "999"
     assert agents._session_pids(tmp, proc_start=proc_start) == {}
@@ -347,9 +348,9 @@ def test_box_check_weighs_every_worker_a_dispatch_would_start():
 def fake_proc(root, pid, comm, start="4242"):
     """A `/proc/<pid>/stat` under `root`: pid, `(comm)`, then fields 3-22,
     field 22 being `start`."""
-    os.makedirs(os.path.join(root, str(pid)))
+    Path(root, str(pid)).mkdir(parents=True)
     rest = ["S"] + [str(n) for n in range(4, 22)] + [start, "99", "100"]
-    with open(os.path.join(root, str(pid), "stat"), "w") as fh:
+    with Path(root, str(pid), "stat").open("w") as fh:
         fh.write(f"{pid} ({comm}) " + " ".join(rest) + "\n")
 
 
@@ -367,8 +368,8 @@ def test_proc_start_is_none_for_a_gone_process(tmp):
 
 @pytest.mark.parametrize("text", ["100 claude S 4 5\n", "100 (claude) S 4 5\n"])
 def test_proc_start_is_none_for_a_stat_it_cannot_read(tmp, text):
-    os.makedirs(os.path.join(tmp, "100"))
-    with open(os.path.join(tmp, "100", "stat"), "w") as fh:
+    Path(tmp, "100").mkdir(parents=True)
+    with Path(tmp, "100", "stat").open("w") as fh:
         fh.write(text)
     assert agents._proc_start(100, proc_root=tmp) is None
 

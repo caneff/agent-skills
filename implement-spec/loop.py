@@ -26,11 +26,10 @@ import shlex
 import shutil
 import sys
 import time
+from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 
 import agents
 import closure as closure_mod
@@ -536,7 +535,7 @@ def read_clumps(path, live=False, closure=True):
     not a stack.
     """
     try:
-        with open(path) as fh:
+        with Path(path).open() as fh:
             clumps = json.load(fh)
     except (OSError, ValueError) as exc:
         raise LoopError(f"could not read {path}: {exc}") from exc

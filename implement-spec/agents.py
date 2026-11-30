@@ -10,13 +10,11 @@ Why each rule reads the way it does: `references/loop.md`.
 
 import argparse
 import json
-import os
 import subprocess
 import sys
+from pathlib import Path
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import shellcmd
 
 
@@ -105,7 +103,7 @@ def _proc_start(pid, proc_root="/proc"):
     touching this file at all.
     """
     try:
-        with open(f"{proc_root}/{pid}/stat") as fh:
+        with Path(f"{proc_root}/{pid}/stat").open() as fh:
             text = fh.read()
     except OSError:
         return None
@@ -137,19 +135,19 @@ def _session_pids(sessions_dir=None, proc_start=None):
     count. `proc_start` takes a pid and returns field 22 or `None`
     (default `_proc_start`, reading `/proc` directly).
     """
-    sessions_dir = sessions_dir or os.path.expanduser("~/.claude/sessions")
+    sessions_dir = sessions_dir or str(Path("~/.claude/sessions").expanduser())
     if proc_start is None:
         proc_start = _proc_start
     mapping = {}
     try:
-        names = os.listdir(sessions_dir)
+        names = [p.name for p in Path(sessions_dir).iterdir()]
     except OSError:
         return mapping
     for name in names:
         if not name.endswith(".json"):
             continue
         try:
-            with open(os.path.join(sessions_dir, name)) as fh:
+            with (Path(sessions_dir) / name).open() as fh:
                 data = json.load(fh)
         except (OSError, ValueError):
             continue
