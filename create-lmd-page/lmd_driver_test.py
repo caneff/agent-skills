@@ -30,7 +30,6 @@ import threading
 import time
 import urllib.parse
 import urllib.request
-from glob import glob
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -345,20 +344,15 @@ def _chromium():
     HOME, so the lookup does not turn on what the shell exports."""
     cache = Path(pwd.getpwuid(os.getuid()).pw_dir) / ".cache" / "ms-playwright"
     found = sorted(
-        glob(
-            str(
-                cache
-                / "chromium_headless_shell-*"
-                / "chrome-headless-shell-linux64"
-                / "chrome-headless-shell"
-            )
+        cache.glob(
+            "chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell"
         )
     )
     if not found:
         pytest.fail(
             f"no headless Chromium under {cache}: install Playwright's chromium_headless_shell"
         )
-    return found[-1]
+    return str(found[-1])
 
 
 @pytest.fixture(scope="module")
