@@ -10,16 +10,15 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import fixture_identity
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-CHECK = os.path.join(HERE, "stale_refs.py")
+HERE = Path(__file__).resolve().parent
+CHECK = str(HERE / "stale_refs.py")
 
 
 @pytest.fixture(autouse=True)
@@ -45,10 +44,9 @@ def git(root, *args):
 
 def write(root, files):
     for path, text in files.items():
-        full = os.path.join(root, path)
-        os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w") as fh:
-            fh.write(text)
+        full = Path(root) / path
+        full.parent.mkdir(parents=True, exist_ok=True)
+        full.write_text(text)
 
 
 @pytest.fixture
@@ -57,7 +55,7 @@ def repo(tmp_path):
 
     def make(files):
         root = str(tmp_path / "fixture")
-        os.mkdir(root)
+        Path(root).mkdir()
         git(root, "init", "-q", "-b", "main")
         fixture_identity.configure(root, str(tmp_path))
         write(root, files)
@@ -88,12 +86,11 @@ def failing_git(tmp_path, monkeypatch):
     def make(subcommand):
         shim = tmp_path / "shim"
         shim.mkdir()
-        with open(shim / "git", "w") as fh:
-            fh.write(
-                f'#!/bin/sh\nfor a; do [ "$a" = {subcommand} ] && {{ echo "shim: {subcommand} fails" >&2; exit 128; }}; done\n'
-                f'exec {shutil.which("git")} "$@"\n'
-            )
-        os.chmod(shim / "git", 0o755)
+        (shim / "git").write_text(
+            f'#!/bin/sh\nfor a; do [ "$a" = {subcommand} ] && {{ echo "shim: {subcommand} fails" >&2; exit 128; }}; done\n'
+            f'exec {shutil.which("git")} "$@"\n'
+        )
+        (shim / "git").chmod(0o755)
         return {**os.environ, "PATH": f"{shim}:{os.environ['PATH']}"}
 
     return make
@@ -285,7 +282,7 @@ def test_run_from_a_subdirectory_searches_the_whole_tree(repo):
     write(root, {"src/lib.py": "\n"})
     commit(root)
     assert_result(
-        run(os.path.join(root, "src")),
+        run(str(Path(root) / "src")),
         1,
         present=[
             "docs/a.md:1: src/old.sh (deleted)",
@@ -297,7 +294,7 @@ def test_run_from_a_subdirectory_searches_the_whole_tree(repo):
 def test_file_moved_into_a_directory_with_references_updated_is_clean(repo):
     root = repo({"gate.sh": "echo\n", "README.md": "Run gate.sh.\n"})
     git(root, "mv", "gate.sh", "tools-gate.sh")
-    os.makedirs(os.path.join(root, "tools"))
+    (Path(root) / "tools").mkdir(parents=True)
     git(root, "mv", "tools-gate.sh", "tools/gate.sh")
     write(root, {"README.md": "Run tools/gate.sh.\n"})
     commit(root)

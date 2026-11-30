@@ -21,15 +21,13 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import fixture_identity
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-GATE = os.path.join(HERE, "codex-usage-gate.py")
+HERE = Path(__file__).resolve().parent
+GATE = str(HERE / "codex-usage-gate.py")
 DAY = 86400
-SWITCH_REL = os.path.join(".config", "agent-skills", "codex-reviews-off")
+SWITCH_REL = Path(".config") / "agent-skills" / "codex-reviews-off"
 GIT = shutil.which("git")
 
 FAKE_CODEX = """#!{py}
@@ -363,7 +361,7 @@ def test_switch_reads_no_usage(newdir):
         p.returncode,
         p.stdout,
     )
-    assert not os.path.exists(os.path.join(env["HOME"], "codex-called")), (
+    assert not (Path(env["HOME"]) / "codex-called").exists(), (
         "the switch still read usage"
     )
 
@@ -376,9 +374,9 @@ def test_switch_reads_no_usage(newdir):
 
 def write_lines(root, rel, count):
     """`count` lines at `rel`, or `count` itself when it is bytes (a binary file)."""
-    path = os.path.join(root, rel)
-    os.makedirs(os.path.dirname(path) or root, exist_ok=True)
-    with open(path, "wb") as f:
+    path = Path(root) / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("wb") as f:
         f.write(
             count
             if isinstance(count, bytes)
@@ -403,21 +401,21 @@ def fake_repo(
     switch. With `stale` the cache is an hour old, so any usage read runs the fake `codex`, which
     leaves `<HOME>/codex-called` behind."""
     d = str(newdir())
-    repo = os.path.join(d, "repo")
-    os.mkdir(repo)
-    bindir = os.path.join(d, "bin")
-    os.mkdir(bindir)
-    os.symlink(GIT, os.path.join(bindir, "git"))
-    with open(os.path.join(bindir, "gh"), "w") as f:
+    repo = str(Path(d) / "repo")
+    Path(repo).mkdir()
+    bindir = str(Path(d) / "bin")
+    Path(bindir).mkdir()
+    (Path(bindir) / "git").symlink_to(GIT)
+    with (Path(bindir) / "gh").open("w") as f:
         f.write(FAKE_GH.format(py=sys.executable))
-    os.chmod(os.path.join(bindir, "gh"), 0o755)
-    with open(os.path.join(d, "fake_codex.py"), "w") as f:
+    (Path(bindir) / "gh").chmod(0o755)
+    with (Path(d) / "fake_codex.py").open("w") as f:
         f.write(FAKE_CODEX.format(py=sys.executable))
-    with open(os.path.join(bindir, "codex"), "w") as f:
+    with (Path(bindir) / "codex").open("w") as f:
         f.write(
             f'#!/bin/sh\n: >"{d}/codex-called"\nexec {sys.executable} "{d}/fake_codex.py"\n'
         )
-    os.chmod(os.path.join(bindir, "codex"), 0o755)
+    (Path(bindir) / "codex").chmod(0o755)
     genv = {"HOME": d, "PATH": bindir, **fixture_identity.env()}
 
     def g(*a):
@@ -437,11 +435,11 @@ def fake_repo(
         write_lines(repo, rel, count)
     g("add", "-A")
     g("commit", "-q", "--allow-empty", "-m", "pr")
-    with open(os.path.join(d, "usage-cache.json"), "w") as f:
+    with (Path(d) / "usage-cache.json").open("w") as f:
         json.dump(cache(pct, fetched=time.time() - 3600 if stale else None), f)
     if switch:
-        os.makedirs(os.path.join(d, ".config", "agent-skills"))
-        open(os.path.join(d, SWITCH_REL), "w").close()
+        (Path(d) / ".config" / "agent-skills").mkdir(parents=True)
+        (Path(d) / SWITCH_REL).open("w").close()
     return repo, dict(genv, CODEX_HOME=d, FAKE_LABELS=json.dumps(labels or {}))
 
 
@@ -576,7 +574,7 @@ def test_binary_file_counts_zero(newdir):
 # gate's patterns cannot drift from the discovery rules unnoticed. Cargo manifests are not tests.
 def test_every_discovered_suite_is_skipped_by_the_size_check(newdir):
     suites = subprocess.run(
-        ["bash", os.path.join(HERE, "..", "tests", "all.sh"), "--list"],
+        ["bash", str(HERE.parent / "tests" / "all.sh"), "--list"],
         cwd=HERE,
         capture_output=True,
         text=True,
@@ -584,17 +582,17 @@ def test_every_discovered_suite_is_skipped_by_the_size_check(newdir):
     ).stdout.split("\n")
     suites = [x for x in suites if x and not x.endswith("Cargo.toml")]
     # A mod folder (`flow/mods/<name>`) is one suite label for the `*.test.ts` files inside it.
-    repo = os.path.join(HERE, "..")
+    repo = HERE.parent
     mod_tests = [
-        os.path.relpath(os.path.join(d, f), repo)
+        str((Path(d) / f).relative_to(repo))
         for x in suites
-        if os.path.isdir(os.path.join(repo, x))
-        for d, _, files in os.walk(os.path.join(repo, x))
+        if (Path(repo) / x).is_dir()
+        for d, _, files in os.walk(Path(repo) / x)
         for f in files
         if f.endswith(".test.ts")
     ]
     assert mod_tests, suites
-    suites = [x for x in suites if not os.path.isdir(os.path.join(repo, x))] + mod_tests
+    suites = [x for x in suites if not (Path(repo) / x).is_dir()] + mod_tests
     assert len(suites) > 50, suites
     got = run_size(newdir, dict.fromkeys(suites, 1))
     assert got == (40, "under size threshold (0 < 300)\n"), got
@@ -630,7 +628,7 @@ def test_size_skip_answers_before_any_usage_read(
         capture_output=True,
         text=True,
     )
-    called = os.path.exists(os.path.join(env["HOME"], "codex-called"))
+    called = (Path(env["HOME"]) / "codex-called").exists()
     assert (p.returncode, called) == (want_status, want_called), (
         labels,
         p.returncode,
@@ -713,7 +711,7 @@ def test_empty_diff_is_the_wrong_checkout(newdir):
 # A missing `gh` is a size check that failed too, never `codex usage unknown` for a read that never ran.
 def test_missing_gh_is_a_failed_size_check(newdir):
     cwd, env = fake_repo(newdir, {"a.py": 5})
-    os.remove(os.path.join(env["HOME"], "bin", "gh"))
+    (Path(env["HOME"]) / "bin" / "gh").unlink()
     p = subprocess.run(
         [sys.executable, GATE, "--base", "main", "--tickets", "1"],
         cwd=cwd,

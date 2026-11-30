@@ -16,19 +16,15 @@ no sidecar, so the counts are read from the spec's one
 number, and no per-slice sidecar is read or required.
 """
 
-import os
 import sys
+from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(
     0,
-    os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "..", "multi-axis-code-review"
-    ),
+    str(Path(__file__).resolve().parent.parent / "multi-axis-code-review"),
 )
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import runfile
 from review_cache import (
     CacheDirError,
@@ -46,7 +42,7 @@ def default_reviews_dir(checkout):
     checkout's own name is not the key. `checkout` is `runfile.checkout_top`'s
     answer, so it is already a checkout of the repo the run targets."""
     # `reviews_root()`, not `REVIEWS_ROOT`: home is read at call time.
-    return os.path.join(reviews_root(), repo_for_checkout(checkout))
+    return str(Path(reviews_root()) / repo_for_checkout(checkout))
 
 
 def counts(run, reviews_dir, spec=None):
@@ -88,7 +84,7 @@ def counts(run, reviews_dir, spec=None):
     )
     for lowest in sidecars:
         path = dispositions_path(reviews_dir, lowest)
-        if not os.path.exists(path):
+        if not Path(path).exists():
             missing.append(lowest)
             continue
         for _, obj in runfile.read_dispositions(path, legacy=True):
@@ -160,7 +156,7 @@ def main(argv):
     # primary checkout than the run's target, and a wrong cwd reads
     # another repo's sidecars or reports every landed clump missing.
     if args.reviews_dir:
-        reviews_dir = os.path.expanduser(args.reviews_dir)
+        reviews_dir = str(Path(args.reviews_dir).expanduser())
     elif args.repo:
         # The run's recorded target is what `--repo` must name: a wrong
         # checkout reads another repo's sidecars. Tops are compared, so

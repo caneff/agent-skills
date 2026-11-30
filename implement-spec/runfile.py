@@ -35,11 +35,10 @@ import os
 import re
 import sys
 import time
+from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import shellcmd
 
 CACHE_DIR = "~/.cache/spec-run"
@@ -101,7 +100,7 @@ def checkout_top(where):
         raise RunFileError("no checkout named: the path is blank")
     try:
         done = shellcmd.git(
-            ["-C", os.path.expanduser(where), "worktree", "list", "--porcelain"],
+            ["-C", str(Path(where).expanduser()), "worktree", "list", "--porcelain"],
             timeout=30,
         )
     except shellcmd.CmdError as exc:
@@ -111,7 +110,7 @@ def checkout_top(where):
         raise RunFileError(
             f"{where} is not a git checkout: git worktree list named no worktree"
         )
-    return os.path.realpath(first[len("worktree ") :])
+    return str(Path(first[len("worktree ") :]).resolve())
 
 
 def target_repo(run):
@@ -171,7 +170,7 @@ def checked_run_id(run_id):
 
 
 def cache_root(root=None):
-    return root or os.path.expanduser(CACHE_DIR)
+    return root or str(Path(CACHE_DIR).expanduser())
 
 
 def env_root():
@@ -179,11 +178,11 @@ def env_root():
     None for the default. Every run CLI resolves the environment here
     once and hands the result to in-process calls as `root`."""
     override = os.environ.get("SPEC_RUN_CACHE_DIR")
-    return os.path.expanduser(override) if override else None
+    return str(Path(override).expanduser()) if override else None
 
 
 def path(run_id, root=None):
-    return os.path.join(cache_root(root), f"{checked_run_id(run_id)}.json")
+    return str(Path(cache_root(root)) / f"{checked_run_id(run_id)}.json")
 
 
 @contextlib.contextmanager
@@ -199,7 +198,7 @@ def locked(run_id, root=None):
     lock_path = path(run_id, root) + ".lock"
     timeout = env_number("SPEC_RUN_RUNFILE_LOCK_TIMEOUT", LOCK_TIMEOUT)
     try:
-        os.makedirs(os.path.dirname(lock_path), exist_ok=True)
+        Path(lock_path).parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
     except OSError as exc:
         raise RunFileError(f"could not open the lock {lock_path}: {exc}") from exc
@@ -237,21 +236,21 @@ def save(run, root=None):
     flushed to disk, and moved over it with `os.replace`. A reader sees the
     old file or the new one, never a torn one."""
     target = path(run["run_id"], root)
-    directory = os.path.dirname(target)
+    directory = Path(target).parent
     tmp = f"{target}.tmp.{os.getpid()}"
     try:
-        os.makedirs(directory, exist_ok=True)
-        with open(tmp, "w") as fh:
+        directory.mkdir(parents=True, exist_ok=True)
+        with Path(tmp).open("w") as fh:
             json.dump(run, fh, indent=2, sort_keys=True)
             fh.write("\n")
             fh.flush()
             os.fsync(fh.fileno())
-        os.replace(tmp, target)
+        Path(tmp).replace(target)
     except OSError as exc:
         raise RunFileError(f"could not write {target}: {exc}") from exc
     finally:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
+        if Path(tmp).exists():
+            Path(tmp).unlink()
     fsync_dir(directory)
 
 
@@ -280,7 +279,7 @@ def load(run_id, root=None):
     read as an empty run."""
     target = path(run_id, root)
     try:
-        with open(target) as fh:
+        with Path(target).open() as fh:
             run = json.load(fh)
     except OSError as exc:
         raise RunFileError(f"no run file at {target}: {exc.strerror}") from exc
@@ -335,7 +334,9 @@ def load(run_id, root=None):
                 )
         # Filled in with `None` the same way; `target_repo` refuses it.
         repo = run.get("repo")
-        if repo is not None and (not isinstance(repo, str) or not os.path.isabs(repo)):
+        if repo is not None and (
+            not isinstance(repo, str) or not Path(repo).is_absolute()
+        ):
             raise RunFileError(
                 f"holds a target repo that is not an absolute path: {repo!r}"
             )
@@ -361,7 +362,7 @@ def start(run_id, slots=DEFAULT_SLOTS, controller=None, root=None, repo=None):
         controller = named(controller, "herdr agent name")
     target = path(run_id, root)
     with locked(run_id, root):
-        if os.path.exists(target):
+        if Path(target).exists():
             raise RunFileError(
                 f"run {run_id} already has a file at {target} — resume reads "
                 "it, and a second start would wipe it"
@@ -438,7 +439,7 @@ def read_dispositions(sidecar_path, legacy=False):
     `references/run-file.md` § Dispositions and counts. `legacy` also accepts
     `LEGACY_OUTCOMES`, for `counts.py`."""
     try:
-        with open(sidecar_path) as fh:
+        with Path(sidecar_path).open() as fh:
             raw_lines = fh.readlines()
     except OSError as exc:
         raise RunFileError(f"could not read {sidecar_path}: {exc.strerror}") from exc

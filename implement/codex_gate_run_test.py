@@ -11,16 +11,15 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import fixture_identity
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SCRIPT = os.path.join(HERE, "codex-gate-run.py")
+HERE = Path(__file__).resolve().parent
+SCRIPT = HERE / "codex-gate-run.py"
 
 FAKE_NODE = """#!/bin/sh
 # argv: <companion> adversarial-review --wait --base <ref> -- <focus text>, one line per arg

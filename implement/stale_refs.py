@@ -24,13 +24,11 @@ read has not found the tree clean.
 """
 
 import argparse
-import os
 import re
 import sys
+from pathlib import Path
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import shellcmd
 
 
@@ -80,7 +78,7 @@ MIN_NAME = 4
 def is_test(path):
     """A test file's top-level names are its own helpers: nothing imports
     them, so another file using the same word is not a stale reference."""
-    base = os.path.basename(path)
+    base = Path(path).name
     return (
         base.startswith("test_")
         or "_test." in base
@@ -93,7 +91,7 @@ def is_test(path):
 def defined(path, text):
     """Names `text`, one line of `path`, defines at top level."""
     names = set()
-    for pattern in DEFINITIONS.get(os.path.splitext(path)[1], ()):
+    for pattern in DEFINITIONS.get(Path(path).suffix, ()):
         match = pattern.match(text)
         if match:
             names.add(match.group(1))
@@ -193,16 +191,14 @@ def main(argv=None):
                 "tracked files have uncommitted changes; the diff reads HEAD, "
                 "so commit first:\n" + dirty.rstrip()
             )
-        tracked = {
-            os.path.basename(p) for p in git(root, "ls-files").stdout.splitlines()
-        }
+        tracked = {Path(p).name for p in git(root, "ls-files").stdout.splitlines()}
         gone, removed = read_diff(root, base)
         found = 0
         for old, why in sorted(gone.items()):
             reported = set()
             searches = [(old, whole(old, PATH_BEFORE, lead=r"(\./)?"))]
-            name = os.path.basename(old)
-            if name != old and os.path.splitext(name)[1] and name not in tracked:
+            name = Path(old).name
+            if name != old and Path(name).suffix and name not in tracked:
                 searches.append((name, whole(name, BASENAME_BEFORE)))
             for spelling, pattern in searches:
                 for path, line, _ in hits(root, pattern):

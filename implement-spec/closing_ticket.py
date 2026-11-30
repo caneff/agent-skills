@@ -17,9 +17,9 @@ The declaration grammar and the evidence: `references/closing-ticket.md`.
 """
 
 import argparse
-import os
 import re
 import sys
+from pathlib import Path
 
 # The fence reader, imported rather than reimplemented: a fenced region is
 # an example, never a declaration, and a second copy of that rule is a second
@@ -29,7 +29,7 @@ import sys
 # indented quotation is quoted material too, and this reader has no filter
 # of its own to drop it. The import is the same coupling this skill already
 # has — the readers it imports live beside it in `implement-spec`.
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from frontier import HEADING, key_line, unfenced, visible
 from loop import LoopError, origin_default
 
@@ -126,7 +126,7 @@ def seam_of(root, seam=None, blind_to=None):
     is only emphasis markers (`- **Seam**:**` reads as the value `**`),
     which names nothing.
     """
-    if not os.path.isdir(root):
+    if not root or not Path(root).is_dir():
         # Distinct from a repo that declares nothing: a typo'd root reported
         # as a policy gap sends the reader to edit an `AGENTS.md` that was
         # never the problem.
@@ -135,7 +135,7 @@ def seam_of(root, seam=None, blind_to=None):
         # Leniently decoded rather than crashed on: this generates a ticket
         # inside an unattended run, and a traceback out of `<frozen codecs>`
         # reads as a broken tool rather than as a repo with an odd byte.
-        with open(os.path.join(root, "AGENTS.md"), errors="replace") as fh:
+        with (Path(root) / "AGENTS.md").open(errors="replace") as fh:
             found = declaration(fh.read()) or {}
     except OSError:
         found = {}
@@ -165,7 +165,7 @@ def _settled(key, root, declared, explored):
     explored = (explored or "").strip()
     if declared and explored and declared != explored:
         raise SeamError(
-            f"{key}: {os.path.join(root, 'AGENTS.md')} declares "
+            f"{key}: {Path(root) / 'AGENTS.md'} declares "
             f"{declared!r} and the exploration pass supplied {explored!r}. "
             "The declaration is authoritative, so this is not a value to "
             "pick between: either the pass is stale, or the declaration is "
@@ -193,9 +193,7 @@ def seam_command(seam):
     """
     sys.path.insert(
         0,
-        os.path.join(
-            os.path.dirname(os.path.abspath(__file__)), os.pardir, "implement"
-        ),
+        str(Path(__file__).resolve().parent.parent / "implement"),
     )
     from selector_check import command_of
 

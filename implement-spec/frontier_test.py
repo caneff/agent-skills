@@ -10,19 +10,18 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import frontier as F
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import tracker as T
 
-FRONTIER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "frontier.py")
+FRONTIER = str(Path(__file__).resolve().parent / "frontier.py")
 
 
 def issue(
@@ -1695,7 +1694,7 @@ def _settle_seconds(env_value):
     env = {k: v for k, v in os.environ.items() if k != "FRONTIER_SETTLE_SECONDS"}
     if env_value is not None:
         env["FRONTIER_SETTLE_SECONDS"] = env_value
-    code = f"import sys; sys.path.insert(0, {os.path.dirname(F.__file__)!r}); import frontier; print(frontier.SETTLE_SECONDS)"
+    code = f"import sys; sys.path.insert(0, {str(Path(F.__file__).parent)!r}); import frontier; print(frontier.SETTLE_SECONDS)"
     return subprocess.run(
         [sys.executable, "-c", code],
         env=env,

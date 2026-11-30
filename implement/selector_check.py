@@ -78,19 +78,19 @@ import argparse
 import collections
 import fnmatch
 import json
-import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
-_HERE = os.path.dirname(os.path.abspath(__file__))
+_HERE = Path(__file__).resolve().parent
 # The seam section's reader, imported as `closing_ticket.py` imports its own
 # fence reader: a second copy of the grammar is a second place for its bugs.
-sys.path.insert(0, os.path.join(_HERE, os.pardir, "implement-spec"))
+sys.path.insert(0, str(_HERE.parent / "implement-spec"))
 from closing_ticket import SEAM_HEADING, declaration
 from frontier import HEADING, key_line, unfenced
 
-sys.path.insert(0, os.path.join(_HERE, os.pardir, "common"))
+sys.path.insert(0, str(_HERE.parent / "common"))
 import shellcmd
 import tracker as issue_tracker
 
@@ -154,8 +154,7 @@ def agents_text(root, rev=None):
     `(None, why)`."""
     if rev is None:
         try:
-            with open(os.path.join(root, "AGENTS.md")) as f:
-                return f.read(), None
+            return (Path(root) / "AGENTS.md").read_text(), None
         except OSError as exc:
             return (
                 None,
@@ -294,8 +293,8 @@ def record_listing(root, state_path, rev=None, base=None):
     declares no narrowed line: nothing is written. Any state an earlier run
     left is removed first, so a run that dies before writing is read as
     "no listing record", never as the previous merge's listing."""
-    if os.path.exists(state_path):
-        os.remove(state_path)
+    if Path(state_path).is_file():
+        Path(state_path).unlink()
     narrowed = read_narrowed(root, rev, base)
     if narrowed is None:
         return False
@@ -321,7 +320,7 @@ def record_listing(root, state_path, rev=None, base=None):
             state["error"] = (
                 f"the listing command could not run ({' '.join(str(exc).split())[:150]})"
             )
-    with open(state_path, "w") as f:
+    with Path(state_path).open("w") as f:
         json.dump(state, f)
     return True
 
@@ -480,7 +479,7 @@ def failing_suites(log_path):
     that reprints a child's failure indents it, and names the rest of the
     line, since a suite is labelled with its whole command."""
     try:
-        with open(log_path, errors="replace") as f:
+        with Path(log_path).open(errors="replace") as f:
             found = [m.group(1) for m in (_FAIL.match(x) for x in f) if m]
     except OSError as exc:
         return (
@@ -499,7 +498,7 @@ def record(state_path):
         return f"selector: not checked: {why}"
 
     try:
-        with open(state_path) as f:
+        with Path(state_path).open() as f:
             state = json.load(f)
     except FileNotFoundError:
         return unchecked("no listing record (the narrowed listing step did not run)")

@@ -32,6 +32,7 @@ import re
 import subprocess
 import sys
 import warnings
+from pathlib import Path
 
 # The fence rule is the frontier reader's, bug-for-bug: a declaration inside
 # ``` or ~~~ is quoted material, and a fence closes CommonMark's way. Both
@@ -43,9 +44,7 @@ import warnings
 # quoted-template bug.
 from frontier import key_line, section, visible
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 from shellcmd import scrubbed_env
 
 _CLOSURE_HEADING = re.compile(
@@ -128,7 +127,7 @@ def declaration(root):
     """`Declaration` for a repo on disk, or `None` when its `AGENTS.md` is
     missing or declares nothing."""
     try:
-        with open(f"{root}/AGENTS.md") as fh:
+        with (Path(root) / "AGENTS.md").open() as fh:
             return parse_declaration(fh.read())
     except OSError:
         return None
@@ -404,12 +403,10 @@ def repo_files(root):
             d
             for d in dirnames
             if d not in SKIP_DIRS
-            and os.path.relpath(os.path.join(dirpath, d), root).replace(os.sep, "/")
-            in directories
+            and Path(dirpath, d).relative_to(root).as_posix() in directories
         )
         for name in sorted(filenames):
-            full = os.path.join(dirpath, name)
-            rel = os.path.relpath(full, root).replace(os.sep, "/")
+            rel = Path(dirpath, name).relative_to(root).as_posix()
             if rel in files:
                 out.append(rel)
     return out
@@ -429,7 +426,7 @@ def read_text(path, limit=SCAN_LIMIT):
     cost an earlier spec run paid. A file past `limit` therefore fails the
     resolve rather than being read in part and reported whole."""
     try:
-        with open(path, "rb") as fh:
+        with Path(path).open("rb") as fh:
             raw = fh.read(limit + 1)
     except OSError as exc:
         raise ClosureError(f"cannot read {path}: {exc}") from exc
@@ -476,7 +473,7 @@ def include_edges(root, decl, limit=SCAN_LIMIT):
     for rel in files:
         if python and not rel.endswith(".py"):
             continue
-        text = read_text(os.path.join(root, rel), limit)
+        text = read_text(str(Path(root) / rel), limit)
         if text is None:
             if python:
                 # A `.py` that does not read as text has imports nobody can

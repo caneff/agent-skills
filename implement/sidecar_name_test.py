@@ -14,20 +14,19 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import fixture_identity
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "implement-spec"))
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "implement-spec"))
 import counts
 import runfile
 
-CHECK = os.path.join(HERE, "fix-check.sh")
+CHECK = str(HERE / "fix-check.sh")
 IDENT = fixture_identity.env()
 
 
@@ -64,10 +63,10 @@ def ticket(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", home)
     reviews = counts.default_reviews_dir(runfile.checkout_top(work))
     assert reviews.startswith(home), reviews
-    os.makedirs(reviews)
+    Path(reviews).mkdir(parents=True)
     for axis in ("standards", "spec", "correctness"):
-        open(os.path.join(reviews, f"findings-{axis}-5.jsonl"), "w").close()
-        open(os.path.join(reviews, f"findings-{axis}-5.done"), "w").close()
+        (Path(reviews) / f"findings-{axis}-5.jsonl").write_text("")
+        (Path(reviews) / f"findings-{axis}-5.done").write_text("")
     return work, env, reviews
 
 
@@ -80,8 +79,9 @@ def test_no_sidecar_is_refused_naming_the_file(ticket):
 def test_the_merge_check_reads_the_sidecar_dispositions_path_names(ticket):
     work, env, reviews = ticket
     sidecar = counts.dispositions_path(reviews, 5)
-    with open(sidecar, "w") as fh:
-        fh.write(json.dumps({"id": "S1", "outcome": "disputed", "reason": "no"}) + "\n")
+    Path(sidecar).write_text(
+        json.dumps({"id": "S1", "outcome": "disputed", "reason": "no"}) + "\n"
+    )
     code, out = run(["bash", CHECK, "5"], work, env)
     assert code == 1 and "S1 is no finding" in out, (
         f"fix-check.sh did not read {sidecar}: {code} {out}"

@@ -17,17 +17,15 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import runfile
 from run_fixtures import SHA_A, SHA_B, drop_job, drop_repo_field, reopen_permissions
 
-RUNFILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runfile.py")
+RUNFILE = str(Path(__file__).resolve().parent / "runfile.py")
 # A real git checkout for every `start` that is not about the target repo: this
 # repo's own primary checkout, which `runfile.start` resolves the same way
 # (this suite may run from a linked worktree).
-REPO = runfile.checkout_top(
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-)
+REPO = runfile.checkout_top(str(Path(__file__).resolve().parent / ".."))
 
 
 @pytest.fixture
@@ -86,13 +84,13 @@ def hand_edit_clump(cache):
 
     def edit(index, **fields):
         target = runfile.path("run-1", cache)
-        with open(target) as fh:
+        with Path(target).open() as fh:
             run = json.load(fh)
         run["clumps"][index].update(fields)
         for key, value in fields.items():
             if value is ...:
                 del run["clumps"][index][key]
-        with open(target, "w") as fh:
+        with Path(target).open("w") as fh:
             json.dump(run, fh)
 
     return edit
@@ -108,14 +106,19 @@ def sidecar_file(tmp_path):
     return make
 
 
+def names_in(directory):
+    """The entry names in a directory, in no particular order."""
+    return [p.name for p in Path(directory).iterdir()]
+
+
 def runs_in(root):
     """The run files in a cache dir. A `<run-id>.json.lock` is the advisory
     lock, not a run."""
-    return sorted(n for n in os.listdir(root) if n.endswith(".json"))
+    return sorted(n for n in names_in(root) if n.endswith(".json"))
 
 
 def write_run(root, run_id, run):
-    with open(os.path.join(root, f"{run_id}.json"), "w") as fh:
+    with Path(root, f"{run_id}.json").open("w") as fh:
         json.dump(run, fh)
 
 
@@ -144,8 +147,8 @@ def test_start_records_the_absolute_top_level_of_the_target_checkout(
     cache, git_checkout
 ):
     target = git_checkout("target")
-    sub = os.path.join(target, "deep")
-    os.makedirs(sub)
+    sub = str(Path(target, "deep"))
+    Path(sub).mkdir(parents=True)
     runfile.start("run-1", slots=1, root=cache, repo=sub + "/")
     assert runfile.load("run-1", root=cache)["repo"] == target
 
@@ -154,10 +157,10 @@ def test_start_without_a_repo_is_refused_naming_the_flag(cache, cli):
     with pytest.raises(runfile.RunFileError) as exc:
         runfile.start("run-1", slots=1, root=cache)
     assert "--repo" in str(exc.value), exc.value
-    assert not os.path.exists(runfile.path("run-1", cache))
+    assert not Path(runfile.path("run-1", cache)).exists()
     got = cli("start", "run-1")
     assert got.returncode == 2 and "--repo" in got.stderr, got
-    assert not os.path.exists(runfile.path("run-1", cache))
+    assert not Path(runfile.path("run-1", cache)).exists()
 
 
 def test_start_refuses_a_repo_that_is_not_a_git_checkout(cache, cli, tmp_path):
@@ -169,7 +172,7 @@ def test_start_refuses_a_repo_that_is_not_a_git_checkout(cache, cli, tmp_path):
     got = cli("start", "run-2", "--repo", str(plain / "nope"))
     assert got.returncode == 1 and "not a git checkout" in got.stderr, got
     assert "Traceback" not in got.stderr, got.stderr
-    assert not os.path.exists(runfile.path("run-2", cache))
+    assert not Path(runfile.path("run-2", cache)).exists()
 
 
 def test_checkout_top_ignores_git_environment_that_repoints_git(
@@ -195,7 +198,7 @@ def test_start_refuses_a_blank_repo_instead_of_recording_the_cwds_repo(cache, bl
 def test_cli_start_refuses_a_blank_repo(cache, cli):
     got = cli("start", "run-2", "--repo", "")
     assert got.returncode == 1 and "blank" in got.stderr, got
-    assert not os.path.exists(runfile.path("run-2", cache))
+    assert not Path(runfile.path("run-2", cache)).exists()
 
 
 def test_show_prints_the_recorded_target_repo_and_says_when_there_is_none(cache, cli):
@@ -219,10 +222,10 @@ def test_a_run_file_written_before_the_repo_field_loads_and_names_no_target(cach
 def test_load_refuses_a_repo_field_that_is_not_a_path(cache, bad):
     runfile.start("run-1", slots=1, root=cache, repo=REPO)
     target = runfile.path("run-1", cache)
-    with open(target) as fh:
+    with Path(target).open() as fh:
         run = json.load(fh)
     run["repo"] = bad
-    with open(target, "w") as fh:
+    with Path(target).open("w") as fh:
         json.dump(run, fh)
     with pytest.raises(runfile.RunFileError) as exc:
         runfile.load("run-1", root=cache)
@@ -231,7 +234,7 @@ def test_load_refuses_a_repo_field_that_is_not_a_path(cache, bad):
 
 def test_the_file_lands_at_run_id_dot_json_under_the_cache_dir(cache):
     runfile.start("run-1", slots=1, root=cache, repo=REPO)
-    assert os.path.isfile(os.path.join(cache, "run-1.json")), os.listdir(cache)
+    assert Path(cache, "run-1.json").is_file(), names_in(cache)
 
 
 def test_start_refuses_a_run_id_that_already_has_a_file(cache):
@@ -248,7 +251,7 @@ def test_start_refuses_a_run_id_that_already_has_a_file(cache):
 def test_a_run_id_that_would_leave_the_cache_dir_is_refused(cache, bad):
     with pytest.raises(runfile.RunFileError):
         runfile.start(bad, slots=1, root=cache, repo=REPO)
-    assert os.listdir(cache) == [], os.listdir(cache)
+    assert names_in(cache) == [], names_in(cache)
 
 
 def test_loading_a_run_that_was_never_started_names_the_path(cache):
@@ -602,8 +605,8 @@ def test_a_write_that_dies_before_it_finishes_leaves_the_old_run_intact(
     monkeypatch.undo()
 
     assert Path(runfile.path("run-1", root=root)).read_text() == before
-    assert runs_in(root) == ["run-1.json"], os.listdir(root)
-    assert not [n for n in os.listdir(root) if n.endswith(".tmp")], os.listdir(root)
+    assert runs_in(root) == ["run-1.json"], names_in(root)
+    assert not [n for n in names_in(root) if ".tmp" in n], names_in(root)
 
 
 def test_a_run_killed_mid_flight_is_recovered_by_a_second_process(cli):
@@ -689,11 +692,11 @@ def test_show_prints_the_run_without_touching_it(cache, cli):
         "--agent",
         "agent-a",
     )
-    before = Path(os.path.join(cache, "run-1.json")).read_text()
+    before = Path(cache, "run-1.json").read_text()
     got = cli("show", "run-1")
     assert got.returncode == 0, got.stderr
     assert "run run-1" in got.stdout and "agent-a" in got.stdout, got.stdout
-    assert Path(os.path.join(cache, "run-1.json")).read_text() == before
+    assert Path(cache, "run-1.json").read_text() == before
 
 
 def test_a_refusal_is_one_stderr_line_and_a_nonzero_exit(cli):
@@ -710,7 +713,7 @@ def test_the_default_home_is_the_cache_dir_that_survives_a_wsl_restart(monkeypat
     # restart wipes — the event the run file exists for.
     monkeypatch.delenv("SPEC_RUN_CACHE_DIR", raising=False)
     got = runfile.path("run-1", root=None)
-    assert got == os.path.expanduser("~/.cache/spec-run/run-1.json"), got
+    assert got == str(Path("~/.cache/spec-run/run-1.json").expanduser()), got
 
 
 def test_a_trailing_newline_does_not_sneak_through_a_run_id_or_a_sha(cache):
@@ -722,20 +725,20 @@ def test_a_trailing_newline_does_not_sneak_through_a_run_id_or_a_sha(cache):
     runfile.clump("run-1", [901], "/w/a", "agent-a", root=cache)
     with pytest.raises(runfile.RunFileError):
         runfile.land("run-1", 901, "abc1234\n", root=cache)
-    assert runs_in(cache) == ["run-1.json"], os.listdir(cache)
+    assert runs_in(cache) == ["run-1.json"], names_in(cache)
 
 
 @pytest.mark.parametrize("bad", [0, -1, "3", 1.5, None, True])
 def test_a_slot_budget_that_is_not_a_positive_count_is_refused(cache, bad):
     with pytest.raises(runfile.RunFileError):
         runfile.start("run-1", slots=bad, root=cache, repo=REPO)
-    assert runs_in(cache) == [], os.listdir(cache)
+    assert runs_in(cache) == [], names_in(cache)
 
 
 def test_a_file_that_is_not_a_run_is_refused_rather_than_half_read(cache):
     # The file outlives the code that wrote it, so a shape this module does
     # not recognise has to say so, not KeyError three calls later.
-    with open(os.path.join(cache, "run-1.json"), "w") as fh:
+    with Path(cache, "run-1.json").open("w") as fh:
         fh.write('{"run_id": "run-1", "slots": 2}')
     with pytest.raises(runfile.RunFileError) as exc:
         runfile.load("run-1", root=cache)
@@ -744,7 +747,7 @@ def test_a_file_that_is_not_a_run_is_refused_rather_than_half_read(cache):
 
 @pytest.mark.parametrize("content", ['["not a run at all"]', "7", '"run-4"'])
 def test_a_json_value_that_is_not_a_run_object_is_refused(cache, content):
-    with open(os.path.join(cache, "run-2.json"), "w") as fh:
+    with Path(cache, "run-2.json").open("w") as fh:
         fh.write(content)
     with pytest.raises(runfile.RunFileError) as exc:
         runfile.load("run-2", root=cache)
@@ -768,32 +771,32 @@ def test_a_clump_with_no_workspace_or_no_agent_name_is_refused(cache, workspace,
 def test_a_cache_dir_under_a_file_is_a_refusal_not_a_traceback(cache):
     # After a restart `$HOME` can be full, read-only, or hold a file where the
     # cache dir belongs. A resumed controller needs the reason, not a stack.
-    with open(os.path.join(cache, "afile"), "w") as fh:
+    with Path(cache, "afile").open("w") as fh:
         fh.write("not a directory")
     with pytest.raises(runfile.RunFileError) as exc:
         runfile.start(
-            "run-1", slots=1, root=os.path.join(cache, "afile", "sub"), repo=REPO
+            "run-1", slots=1, root=str(Path(cache, "afile", "sub")), repo=REPO
         )
     assert "run-1.json" in str(exc.value), exc.value
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory modes")
 def test_a_cache_dir_under_a_read_only_parent_is_a_refusal(cache):
-    closed = os.path.join(cache, "closed")
-    os.mkdir(closed, 0o500)
+    closed = str(Path(cache, "closed"))
+    Path(closed).mkdir(0o500)
     with pytest.raises(runfile.RunFileError):
-        runfile.start("run-1", slots=1, root=os.path.join(closed, "sub"), repo=REPO)
+        runfile.start("run-1", slots=1, root=str(Path(closed, "sub")), repo=REPO)
 
 
 def test_a_cache_dir_that_cannot_be_read_still_records_the_write(cache):
     # Mode 0300: writable and searchable, not readable. The write lands, so
     # reporting it as failed would leave the state on disk and the caller
     # told otherwise — and the retry then refuses with "already has a file".
-    os.chmod(cache, 0o300)
+    Path(cache).chmod(0o300)
     try:
         runfile.start("run-1", slots=2, root=cache, repo=REPO)
     finally:
-        os.chmod(cache, 0o700)
+        Path(cache).chmod(0o700)
     assert runfile.load("run-1", root=cache)["slots"] == 2
 
 
@@ -802,7 +805,7 @@ def test_a_clump_entry_missing_its_agent_and_sha_is_refused(cache):
         '{"run_id": "run-1", "slots": 2, "controller": null,'
         ' "clumps": [{"tickets": [901]}]}'
     )
-    with open(os.path.join(cache, "run-1.json"), "w") as fh:
+    with Path(cache, "run-1.json").open("w") as fh:
         fh.write(bad)
     with pytest.raises(runfile.RunFileError) as exc:
         runfile.load("run-1", root=cache)
@@ -821,7 +824,7 @@ def test_a_clump_entry_missing_its_agent_and_sha_is_refused(cache):
 )
 def test_a_clump_entry_of_a_shape_this_module_does_not_know_is_refused(cache, clumps):
     name = "run-2"
-    with open(os.path.join(cache, f"{name}.json"), "w") as fh:
+    with Path(cache, f"{name}.json").open("w") as fh:
         fh.write(
             f'{{"run_id": "{name}", "slots": 1, "controller": null,'
             f' "clumps": {clumps}}}'
@@ -878,10 +881,8 @@ def test_the_cli_expands_a_tilde_in_the_cache_dir_override(tmp_path):
         cwd=root,
     )
     assert got.returncode == 0, got.stderr
-    assert os.path.isfile(os.path.join(home, "cachedir", "run-1.json")), sorted(
-        os.listdir(root)
-    )
-    assert "~" not in os.listdir(root), os.listdir(root)
+    assert Path(home, "cachedir", "run-1.json").is_file(), sorted(names_in(root))
+    assert "~" not in names_in(root), names_in(root)
 
 
 def test_a_run_file_that_resume_cannot_arithmetic_on_never_reaches_resume(cache):
@@ -1192,10 +1193,10 @@ def test_a_run_file_written_before_pr_up_existed_still_reads(cache):
     runfile.start("r-pr4", 2, "dc", cache, repo=REPO)
     runfile.clump("r-pr4", [401], "/w/401", "sm-401", cache)
     target = runfile.path("r-pr4", cache)
-    with open(target) as fh:
+    with Path(target).open() as fh:
         raw = json.load(fh)
     del raw["clumps"][0]["pr_up"]
-    with open(target, "w") as fh:
+    with Path(target).open("w") as fh:
         json.dump(raw, fh)
     assert runfile.load("r-pr4", cache)["clumps"][0]["pr_up"] is None
 
@@ -1205,10 +1206,10 @@ def test_a_run_file_holding_a_pr_up_that_is_not_a_pr_number_is_refused(cache, ba
     runfile.start("r-pr6", 2, "dc", cache, repo=REPO)
     runfile.clump("r-pr6", [401], "/w/401", "sm-401", cache)
     target = runfile.path("r-pr6", cache)
-    with open(target) as fh:
+    with Path(target).open() as fh:
         raw = json.load(fh)
     raw["clumps"][0]["pr_up"] = bad
-    with open(target, "w") as fh:
+    with Path(target).open("w") as fh:
         json.dump(raw, fh)
     with pytest.raises(runfile.RunFileError) as exc:
         runfile.load("r-pr6", cache)
@@ -1302,7 +1303,7 @@ def test_run_file_md_usage_block_mirrors_the_runfile_docstring():
             if ln.lstrip().startswith("python3 implement-spec/runfile.py ")
         ]
 
-    doc = os.path.join(os.path.dirname(RUNFILE), "references", "run-file.md")
+    doc = str(Path(RUNFILE).parent / "references" / "run-file.md")
     # The first fenced block only: later blocks are worked examples.
     block = Path(doc).read_text().split("```")[1]
     assert sorted(usage(block)) == sorted(usage(runfile.__doc__)), (

@@ -78,19 +78,18 @@ unreadable file).
 """
 
 import json
-import os
 import re
 import sys
 from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "multi-axis-code-review"))
-sys.path.insert(0, os.path.join(HERE, "..", "implement-spec"))
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "multi-axis-code-review"))
+sys.path.insert(0, str(HERE.parent / "implement-spec"))
 import review_cache
 import review_ledger
 import runfile
 
-sys.path.insert(0, os.path.join(HERE, "..", "common"))
+sys.path.insert(0, str(HERE.parent / "common"))
 import shellcmd
 import tracker as issue_tracker
 
@@ -159,12 +158,11 @@ def reviews_dir():
 def read_lines(path):
     """The non-blank lines of a file, or None when it is absent."""
     try:
-        with open(path) as fh:
-            return [
-                (n, line)
-                for n, line in enumerate(fh.read().splitlines(), 1)
-                if line.strip()
-            ]
+        return [
+            (n, line)
+            for n, line in enumerate(Path(path).read_text().splitlines(), 1)
+            if line.strip()
+        ]
     except FileNotFoundError:
         return None
     except (OSError, UnicodeDecodeError) as exc:
@@ -186,7 +184,7 @@ def ledger_types(reviews, n):
     `round` is round 1, one with a malformed `round` counts for none);
     `skipped` is the types it records as not run, which excuses round 1
     only. A skip row is no evidence a review ran."""
-    repo = review_cache.fold_repo(os.path.basename(reviews))
+    repo = review_cache.fold_repo(Path(reviews).name)
     try:
         rows = review_ledger.read_ledger(review_ledger.DEFAULT_LEDGER)
     except FileNotFoundError:
@@ -241,10 +239,10 @@ class Branch:
 
     def fresh(self, path):
         """None when `path` was written after the branch began; else the problem."""
-        if self.started is None or os.path.getmtime(path) >= self.started:
+        if self.started is None or Path(path).stat().st_mtime >= self.started:
             return None
         return (
-            f"{os.path.basename(path)} is older than the first commit of {self.name} — a leftover of "
+            f"{Path(path).name} is older than the first commit of {self.name} — a leftover of "
             "an earlier dispatch of this ticket, not this review"
         )
 
@@ -256,11 +254,11 @@ def axis_rounds(reviews, n, axis):
     spelled two ways (`-r2` and `-round2`) lists both, so neither is left unread."""
     rounds = {1: [f"findings-{axis}-{n}"]}
     try:
-        names = os.listdir(reviews)
+        names = [p.name for p in Path(reviews).iterdir()]
     except OSError as exc:
         raise Unanswerable(f"{reviews} is unreadable: {exc}") from exc
     for name in sorted(names):
-        stem, ext = os.path.splitext(name)
+        stem, ext = Path(name).stem, Path(name).suffix
         if ext not in (".jsonl", ".done"):
             continue
         parsed = review_ledger.findings_name(stem + ".jsonl")
@@ -286,12 +284,12 @@ def round_findings(reviews, n, branch, axis, rnd, stem, rowed, skipped, problems
     """The finding ids of one round of one axis, its problems appended. Round 1 of a skipped axis
     needs no sidecar; a later round is never excused by that skip row."""
     name, marker = f"{stem}.jsonl", f"{stem}.done"
-    path = os.path.join(reviews, name)
+    path = str(Path(reviews) / name)
     lines = read_lines(path)
     if lines is None and rnd == 1 and axis in skipped:
         return []
     if lines is None and rnd > 1:
-        if os.path.exists(os.path.join(reviews, marker)):
+        if (Path(reviews) / marker).exists():
             problems.append(
                 f"{marker} has no sidecar {name} — round {rnd} of the {axis} review left a "
                 "marker and no findings"
@@ -304,14 +302,14 @@ def round_findings(reviews, n, branch, axis, rnd, stem, rowed, skipped, problems
         )
         return []
     append = (
-        f"review_ledger.py append --repo {os.path.basename(reviews)} --ticket {n} "
+        f"review_ledger.py append --repo {Path(reviews).name} --ticket {n} "
         f"--type {axis}" + (f" --round {rnd}" if rnd > 1 else "")
     )
     digests = rowed.get((axis, rnd))
     if digests is None:
         problems.append(
             f"no ledger row for the {axis} review of #{n}{f' round {rnd}' if rnd > 1 else ''} "
-            f"under repo {os.path.basename(reviews)}, though {name} exists — a skip row is "
+            f"under repo {Path(reviews).name}, though {name} exists — a skip row is "
             f"not one: {append}"
         )
     elif review_ledger.sidecar_digest(path) not in digests:
@@ -320,14 +318,14 @@ def round_findings(reviews, n, branch, axis, rnd, stem, rowed, skipped, problems
             "its sha256 — the row is an earlier dispatch's or predates the field, or the "
             f"sidecar changed after its append; re-append: {append}"
         )
-    if not os.path.exists(os.path.join(reviews, marker)):
+    if not (Path(reviews) / marker).exists():
         problems.append(
             f"{name} has no completion marker {marker} — a reviewer that crashed or "
             "was cut off leaves an empty or truncated sidecar too"
         )
         return []
     ids = []
-    for fresh in (branch.fresh(path), branch.fresh(os.path.join(reviews, marker))):
+    for fresh in (branch.fresh(path), branch.fresh(Path(reviews) / marker)):
         if fresh:
             problems.append(fresh)
     for num, line in lines:
@@ -349,20 +347,20 @@ def round_findings(reviews, n, branch, axis, rnd, stem, rowed, skipped, problems
 
 
 def codex_findings(reviews, n, branch, skipped, problems, notes):
-    record = os.path.join(reviews, f"codex-adversarial-{n}-gate.json")
+    record = str(Path(reviews) / f"codex-adversarial-{n}-gate.json")
     out_name = f"codex-adversarial-{n}-gate.out"
-    if not os.path.exists(record):
+    if not Path(record).exists():
         if "codex-gate" not in skipped:
             problems.append(
-                f"{os.path.basename(record)} is missing and the ledger has no codex-gate "
+                f"{Path(record).name} is missing and the ledger has no codex-gate "
                 "row saying why the pass did not run (size gate, usage, kill switch)"
             )
         return []
     try:
-        with open(record) as fh:
+        with Path(record).open() as fh:
             rec = json.load(fh)
     except (OSError, ValueError) as exc:
-        problems.append(f"{os.path.basename(record)} is unreadable: {exc}")
+        problems.append(f"{Path(record).name} is unreadable: {exc}")
         return []
     if not isinstance(rec, dict) or rec.get("status") != 0:
         notes.append(
@@ -376,12 +374,13 @@ def codex_findings(reviews, n, branch, skipped, problems, notes):
         )
         return []
     try:
-        with open(os.path.join(reviews, out_name)) as fh:
-            found, why = review_ledger.parse_codex_out(fh.read())
+        found, why = review_ledger.parse_codex_out(
+            (Path(reviews) / out_name).read_text()
+        )
     except (OSError, UnicodeDecodeError) as exc:
         problems.append(f"{out_name} is unreadable: {exc}")
         return []
-    for fresh in (branch.fresh(record), branch.fresh(os.path.join(reviews, out_name))):
+    for fresh in (branch.fresh(record), branch.fresh(str(Path(reviews) / out_name))):
         if fresh:
             problems.append(fresh)
     if found is None:
@@ -477,9 +476,9 @@ def check(n, branch_name):
     )
     sidecar = review_cache.dispositions_path(reviews, n)
     lines = []
-    if not os.path.exists(sidecar):
+    if not Path(sidecar).exists():
         problems.append(
-            f"{os.path.basename(sidecar)} is missing — the worker writes it, "
+            f"{Path(sidecar).name} is missing — the worker writes it, "
             "empty when every reviewer found nothing"
         )
     else:
