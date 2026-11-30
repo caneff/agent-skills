@@ -64,7 +64,11 @@ def fork_owned_patterns(gitattributes_text):
     patterns = []
     for line in gitattributes_text.splitlines():
         parts = line.split()
-        if len(parts) >= 2 and not parts[0].startswith("#") and "merge=ours" in parts[1:]:
+        if (
+            len(parts) >= 2
+            and not parts[0].startswith("#")
+            and "merge=ours" in parts[1:]
+        ):
             patterns.append(parts[0])
     return patterns
 
@@ -104,9 +108,13 @@ def _row_problems(row, fork_owned):
         return ["extra must be an object carrying the lens"]
     lens = extra.get("lens")
     if lens not in READ_ONLY_LENSES + (DRIVEN,):
-        problems.append(f"lens {lens!r} is not one of {', '.join(READ_ONLY_LENSES + (DRIVEN,))}")
+        problems.append(
+            f"lens {lens!r} is not one of {', '.join(READ_ONLY_LENSES + (DRIVEN,))}"
+        )
     if row.get("bucket") not in BUCKETS:
-        problems.append(f"bucket {row.get('bucket')!r} is not one of {', '.join(sorted(BUCKETS))}")
+        problems.append(
+            f"bucket {row.get('bucket')!r} is not one of {', '.join(sorted(BUCKETS))}"
+        )
     for key in ("file", "category", "summary", "failure"):
         if not isinstance(row.get(key), str) or not row[key]:
             problems.append(f"{key} is required, a non-empty string")
@@ -117,10 +125,14 @@ def _row_problems(row, fork_owned):
             problems.append("a driven finding's bucket is observed")
         for key in ("did", "saw"):
             if not extra.get(key):
-                problems.append(f"a driven finding names what it did and saw: {key} is missing")
+                problems.append(
+                    f"a driven finding names what it did and saw: {key} is missing"
+                )
     else:
         if row.get("bucket") == "observed":
-            problems.append("only the driven lens observes; a read finding is verified or suspected")
+            problems.append(
+                "only the driven lens observes; a read finding is verified or suspected"
+            )
         evidence = extra.get("evidence")
         if not isinstance(evidence, list) or not evidence:
             problems.append("evidence is a list of path:line, one per side")
@@ -135,10 +147,16 @@ def _row_problems(row, fork_owned):
         if not extra.get("change"):
             problems.append("change (the proposed change) is required")
     if fork_owned is not None and isinstance(row.get("file"), str):
-        paths = [row["file"]] + [e.rsplit(":", 1)[0] for e in extra.get("evidence") or [] if isinstance(e, str)]
+        paths = [row["file"]] + [
+            e.rsplit(":", 1)[0]
+            for e in extra.get("evidence") or []
+            if isinstance(e, str)
+        ]
         for p in paths:
             if not is_fork_owned(p, fork_owned):
-                problems.append(f"{p} is not fork-owned (no merge=ours pattern matches)")
+                problems.append(
+                    f"{p} is not fork-owned (no merge=ours pattern matches)"
+                )
                 break
     return problems
 

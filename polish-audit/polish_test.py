@@ -1,6 +1,6 @@
 """polish-audit's scripted parts: the lens plan, the fork-owned path rule, and
-the findings check (#2083). The lens briefs are prose; their test is that each
-exists and carries the rules every brief must keep."""
+the findings check (#2083). The lens briefs are prose, and a test that greps prose
+proves nothing (#1414), so none is written for them."""
 
 import json
 import os
@@ -60,12 +60,16 @@ def test_a_repo_with_a_sibling_entry_runs_all_four_read_only_lenses():
 def test_a_repo_with_no_sibling_entry_skips_the_siblings_lens_with_a_reason():
     plan = dict(polish.lens_plan("twitch-rules-scroller"))
     assert "twitch-rules-scroller" in plan["siblings"]
-    assert plan["users-read"] is None and plan["tooling"] is None and plan["docs"] is None
+    assert (
+        plan["users-read"] is None and plan["tooling"] is None and plan["docs"] is None
+    )
 
 
 def test_penpa_siblings_exclude_the_upstream_grid_type_classes():
     entry = polish.SIBLINGS["penpa-edit"]
-    assert any("file-upstream-triage" in g or ".github/scripts" in g for g in entry["include"])
+    assert any(
+        "file-upstream-triage" in g or ".github/scripts" in g for g in entry["include"]
+    )
     assert "docs/js/class_*.js" in entry["exclude"]
 
 
@@ -124,7 +128,12 @@ def test_a_suspected_finding_may_cite_one_side(tmp_path):
 def test_a_driven_finding_is_observed_and_carries_what_was_done_and_seen(tmp_path):
     row = _row(
         bucket="observed",
-        extra={"lens": "driven", "evidence": [], "did": "clicked Undo", "saw": "no change"},
+        extra={
+            "lens": "driven",
+            "evidence": [],
+            "did": "clicked Undo",
+            "saw": "no change",
+        },
     )
     assert polish.check_findings(_write(tmp_path, [row])) == []
     row["extra"].pop("saw")
@@ -147,40 +156,27 @@ def test_an_empty_file_is_clean_and_a_missing_one_is_not(tmp_path):
 
 def test_fork_owned_scope_flags_a_finding_outside_it(tmp_path):
     patterns = ["docs/ui/**"]
-    inside = _row(file="docs/ui/desk.js", extra={"evidence": ["docs/ui/desk.js:1", "docs/ui/keys.js:2"]})
-    outside = _row(file="docs/js/class_p.js", extra={"evidence": ["docs/js/class_p.js:1", "docs/ui/keys.js:2"]})
+    inside = _row(
+        file="docs/ui/desk.js",
+        extra={"evidence": ["docs/ui/desk.js:1", "docs/ui/keys.js:2"]},
+    )
+    outside = _row(
+        file="docs/js/class_p.js",
+        extra={"evidence": ["docs/js/class_p.js:1", "docs/ui/keys.js:2"]},
+    )
     path = _write(tmp_path, [inside, outside])
     problems = polish.check_findings(path, fork_owned=patterns)
-    assert len(problems) == 1 and "line 2" in problems[0] and "fork-owned" in problems[0]
-
-
-def test_the_shared_rules_keep_the_protocol_rules():
-    text = open(os.path.join(HERE, "lens-rules.md"), encoding="utf-8").read()
-    text = " ".join(text.split())
-    for rule in (
-        "Edit nothing",
-        "No live suite",
-        "ignore-file entry",
-        "Name the adjacent open issue",
-        "path:line",
-        "verified by reading both sides",
-        "suspected",
-        "not covered",
-    ):
-        assert rule in text, rule
-
-
-@pytest.mark.parametrize("lens", polish.READ_ONLY_LENSES)
-def test_each_lens_brief_points_at_the_shared_rules_and_names_its_lens(lens):
-    text = open(os.path.join(HERE, f"lens-{lens}.md"), encoding="utf-8").read()
-    flat = " ".join(text.split())
-    assert "lens-rules.md" in flat and f"`extra.lens` is `{lens}`" in flat
+    assert (
+        len(problems) == 1 and "line 2" in problems[0] and "fork-owned" in problems[0]
+    )
 
 
 def test_the_cli_checks_a_file_and_exits_1_on_a_problem(tmp_path):
     good = _write(tmp_path, [_row()])
     run = lambda *a: subprocess.run(
-        [sys.executable, os.path.join(HERE, "polish.py"), *a], capture_output=True, text=True
+        [sys.executable, os.path.join(HERE, "polish.py"), *a],
+        capture_output=True,
+        text=True,
     )
     assert run("check", good).returncode == 0
     bad = _write(tmp_path, [_row(bucket="cut")])
