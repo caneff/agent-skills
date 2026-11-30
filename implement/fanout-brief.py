@@ -34,14 +34,14 @@ and nothing on stdout.
 """
 
 import argparse
-import os
 import posixpath
 import re
 import sys
+from pathlib import Path
 from typing import NamedTuple
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(os.path.dirname(HERE), "multi-axis-code-review"))
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "multi-axis-code-review"))
 import review_cache
 
 
@@ -195,8 +195,7 @@ def is_pytest_only_script(words, cwd):
     if len(words) < 2 or not words[1].endswith(".py"):
         return False
     try:
-        with open(os.path.join(cwd, words[1])) as fh:
-            source = fh.read()
+        source = (Path(cwd) / words[1]).read_text()
     except (OSError, UnicodeDecodeError):
         return False
     defines_tests = re.search(r"^(def test_|class Test)", source, re.M)
@@ -219,7 +218,7 @@ def no_test_cause(cmd, worktree):
         if not words:
             continue
         if words[0] == "cd" and len(words) == 2:
-            cwd = os.path.join(cwd, words[1])
+            cwd = Path(cwd) / words[1]
         elif is_pytest_only_script(words, cwd):
             script = words[1]
         elif words[0] not in NO_TEST_WORDS:
@@ -243,7 +242,7 @@ def finding_bullet(f):
 
 
 def render(a, owners, findings):
-    if not os.path.isdir(a.worktree):
+    if not Path(a.worktree).is_dir():
         raise BadInput(f"worktree {a.worktree} is not a directory")
     if not a.test_command.strip():
         raise BadInput("the test command is empty")
@@ -254,8 +253,7 @@ def render(a, owners, findings):
         raise BadInput(
             f"--for {a.worker}: not among the assigned workers ({', '.join(owners)})"
         )
-    with open(os.path.join(HERE, "briefs", "fanout-worker.md")) as fh:
-        skeleton = fh.read().strip()
+    skeleton = (HERE / "briefs" / "fanout-worker.md").read_text().strip()
     mine = owners[a.worker]
     others = [f for w, fs in owners.items() if w != a.worker for f in fs]
     n = len(owners)
@@ -348,7 +346,7 @@ def main(argv):
     p.add_argument("--ceiling", type=int, default=600)
     a = p.parse_args(argv)
     a.repo = review_cache.fold_repo(a.repo)
-    a.worktree = os.path.abspath(a.worktree)
+    a.worktree = str(Path(a.worktree).resolve())
     if not re.fullmatch(r"[A-Za-z0-9._-]+", a.repo):
         print(f"fanout-brief: repo {a.repo!r} is not a plain name", file=sys.stderr)
         return 2

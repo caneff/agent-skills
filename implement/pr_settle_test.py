@@ -10,15 +10,16 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
 
 import pr_settle
 
-sys.path.insert(0, os.path.join(HERE, "..", "common"))
+sys.path.insert(0, str(HERE.parent / "common"))
 import owners
 import tracker
 
@@ -536,7 +537,7 @@ def cli(tmp_path):
         r = subprocess.run(
             [
                 sys.executable,
-                os.path.join(HERE, "pr_settle.py"),
+                str(HERE / "pr_settle.py"),
                 pr,
                 "--repo",
                 repo,

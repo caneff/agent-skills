@@ -28,9 +28,9 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "multi-axis-code-review"))
-sys.path.insert(0, os.path.join(HERE, "..", "common"))
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "multi-axis-code-review"))
+sys.path.insert(0, str(HERE.parent / "common"))
 import review_cache
 import shellcmd
 
@@ -55,12 +55,12 @@ def now():
 def start_error(plugins, body_file):
     """The cause that keeps the run from starting, or `(root, body)` when none does."""
     try:
-        with open(plugins) as f:
+        with Path(plugins).open() as f:
             root = json.load(f)["plugins"]["codex@openai-codex"][0]["installPath"]
     except (OSError, KeyError, IndexError, ValueError) as e:
         return f"no codex@openai-codex entry readable in {plugins}: {e!r}"
     try:
-        with open(body_file) as f:
+        with Path(body_file).open() as f:
             return root, f.read()
     except OSError as e:
         return f"body file unreadable: {e!r}"
@@ -74,7 +74,7 @@ def main():
     a = ap.parse_args()
 
     started_with = start_error(
-        os.path.expanduser("~/.claude/plugins/installed_plugins.json"), a.body_file
+        Path("~/.claude/plugins/installed_plugins.json").expanduser(), a.body_file
     )
     if isinstance(started_with, str):
         print(f"codex-gate-run: cannot start: {started_with}", file=sys.stderr)
@@ -86,18 +86,16 @@ def main():
     out = d / f"codex-adversarial-{a.ticket}-gate.out"
     record = d / f"codex-adversarial-{a.ticket}-gate.json"
     record.unlink(missing_ok=True)
-    gate = os.environ.get("CODEX_USAGE_GATE") or os.path.join(
-        HERE, "codex-usage-gate.py"
-    )
+    gate = os.environ.get("CODEX_USAGE_GATE") or HERE / "codex-usage-gate.py"
 
     before = usage(gate)
     launch, started = head(), now()
-    with open(out, "w") as o:
+    with out.open("w") as o:
         try:
             status = subprocess.run(
                 [
                     "node",
-                    os.path.join(root, "scripts", "codex-companion.mjs"),
+                    str(Path(root) / "scripts" / "codex-companion.mjs"),
                     "adversarial-review",
                     "--wait",
                     "--base",

@@ -14,19 +14,18 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import fixture_identity
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
 import selector_check
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SCRIPT = os.path.join(HERE, "selector_check.py")
+SCRIPT = str(HERE / "selector_check.py")
 
 FAKE_GH = """#!/bin/sh
 [ -n "$GH_FAIL" ] && { echo "gh exploded" >&2; exit 1; }
@@ -57,27 +56,27 @@ class World:
         listing_exit=0,
     ):
         self.tmp = str(tmp_path)
-        self.root = os.path.join(self.tmp, "repo")
-        os.makedirs(os.path.join(self.root, "tests"))
-        with open(os.path.join(self.root, "AGENTS.md"), "w") as f:
+        self.root = str(Path(self.tmp) / "repo")
+        (Path(self.root) / "tests").mkdir(parents=True)
+        with (Path(self.root) / "AGENTS.md").open("w") as f:
             f.write(declared(narrowed))
         # The runner's `--list` prints `LISTING` (a file) and exits `LISTING_EXIT`; the run itself is unused here.
         self.write(
             "tests/all.sh",
             '#!/bin/sh\ncase "$*" in *--list*) cat "$LISTING"; exit "${LISTING_EXIT:-0}";; esac\nexit 9\n',
         )
-        os.chmod(os.path.join(self.root, "tests", "all.sh"), 0o755)
-        self.listing_file = os.path.join(self.tmp, "listing.txt")
-        with open(self.listing_file, "w") as f:
+        (Path(self.root) / "tests" / "all.sh").chmod(0o755)
+        self.listing_file = str(Path(self.tmp) / "listing.txt")
+        with Path(self.listing_file).open("w") as f:
             f.write(listing)
-        self.bin = os.path.join(self.tmp, "bin")
-        os.mkdir(self.bin)
-        gh = os.path.join(self.bin, "gh")
-        with open(gh, "w") as f:
+        self.bin = str(Path(self.tmp) / "bin")
+        Path(self.bin).mkdir()
+        gh = str(Path(self.bin) / "gh")
+        with Path(gh).open("w") as f:
             f.write(FAKE_GH)
-        os.chmod(gh, 0o755)
-        self.gh_log = os.path.join(self.tmp, "gh.log")
-        self.state = os.path.join(self.tmp, "state.json")
+        Path(gh).chmod(0o755)
+        self.gh_log = str(Path(self.tmp) / "gh.log")
+        self.state = str(Path(self.tmp) / "state.json")
         self.env = {
             **os.environ,
             "PATH": self.bin + os.pathsep + os.environ["PATH"],
@@ -87,7 +86,7 @@ class World:
         }
 
     def write(self, rel, text):
-        with open(os.path.join(self.root, rel), "w") as f:
+        with (Path(self.root) / rel).open("w") as f:
             f.write(text)
 
     def script(self, *args, env=None):
@@ -111,9 +110,9 @@ class World:
         return self.script(*args, env=env)
 
     def posted(self):
-        if not os.path.exists(self.gh_log):
+        if not Path(self.gh_log).exists():
             return []
-        with open(self.gh_log) as f:
+        with Path(self.gh_log).open() as f:
             return f.read().splitlines()
 
 
@@ -169,7 +168,7 @@ def test_a_listing_that_failed_or_is_empty_is_not_checked_never_an_empty_selecti
 
 def test_a_listing_command_that_is_missing_is_not_checked(tmp_path):
     w = World(tmp_path)
-    os.remove(os.path.join(w.root, "tests", "all.sh"))
+    (Path(w.root) / "tests" / "all.sh").unlink()
     w.list()
     out = verdict(w.comment())
     assert out.startswith("selector: not checked: ")
@@ -187,7 +186,7 @@ def test_a_repo_with_no_narrowed_line_gets_no_listing_and_no_comment(tmp_path):
     w = World(tmp_path, narrowed=False)
     r = w.list()
     assert r.returncode == 3
-    assert not os.path.exists(w.state)
+    assert not Path(w.state).exists()
     r = w.comment()
     assert r.returncode == 0 and r.stdout == ""
     assert w.posted() == []
@@ -240,7 +239,7 @@ def test_suites_are_whole_lines_so_a_multi_word_command_is_one_suite(tmp_path):
 
 
 def test_a_state_file_that_is_not_json_is_unreadable_not_a_step_that_never_ran(w):
-    with open(w.state, "w") as f:
+    with Path(w.state).open("w") as f:
         f.write("{not json")
     out = verdict(w.comment())
     assert out.startswith("selector: not checked: the listing record could not be read")
@@ -248,7 +247,7 @@ def test_a_state_file_that_is_not_json_is_unreadable_not_a_step_that_never_ran(w
 
 
 def test_list_removes_the_state_an_earlier_run_left_before_it_runs_anything(w):
-    with open(w.state, "w") as f:
+    with Path(w.state).open("w") as f:
         json.dump(
             {"command": "x", "status": 0, "listing": ["zeta/z.test.sh"], "error": None},
             f,
@@ -264,10 +263,10 @@ def test_a_repo_with_no_line_leaves_no_state_even_when_an_earlier_run_wrote_one(
     tmp_path,
 ):
     w = World(tmp_path, narrowed=False)
-    with open(w.state, "w") as f:
+    with Path(w.state).open("w") as f:
         f.write("{}")
     assert w.list().returncode == 3
-    assert not os.path.exists(w.state)
+    assert not Path(w.state).exists()
 
 
 def resolve(tmp_path, agents):
@@ -419,14 +418,14 @@ def test_list_and_comment_at_a_rev_record_the_command_the_rev_declares(tmp_path)
 
 
 def test_the_resolvers_refusal_prefix_is_the_one_drain_reads(tmp_path):
-    sys.path.insert(0, HERE)
+    sys.path.insert(0, str(HERE))
     from selector_check import UNDECLARED
 
     assert resolve(tmp_path, None).stderr.startswith(UNDECLARED)
 
 
 def test_failing_suites_reads_whole_unindented_fail_lines_once_each(tmp_path):
-    sys.path.insert(0, HERE)
+    sys.path.insert(0, str(HERE))
     from selector_check import failing_suites
 
     log = tmp_path / "seam.log"
@@ -445,8 +444,8 @@ def test_failing_suites_reads_whole_unindented_fail_lines_once_each(tmp_path):
 
 
 def test_post_comments_through_the_tracker_and_says_why_it_could_not():
-    sys.path.insert(0, os.path.join(HERE, "..", "common"))
-    sys.path.insert(0, HERE)
+    sys.path.insert(0, str(HERE.parent / "common"))
+    sys.path.insert(0, str(HERE))
     import selector_check
     import tracker
 

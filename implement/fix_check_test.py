@@ -23,11 +23,11 @@ from pathlib import Path
 
 import pytest
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-CHECK = os.path.join(HERE, "fix-check.sh")
+HERE = Path(__file__).resolve().parent
+CHECK = str(HERE / "fix-check.sh")
 
-sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(HERE, "..", "common"))
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "common"))
 import fix_check
 import fixture_identity
 
@@ -57,9 +57,9 @@ class World:
     ):
         self.n = ticket
         self.tmp = str(tmp)
-        self.home = os.path.join(self.tmp, "home")
-        self.bin = os.path.join(self.tmp, "bin")
-        os.makedirs(self.bin)
+        self.home = str(Path(self.tmp) / "home")
+        self.bin = str(Path(self.tmp) / "bin")
+        Path(self.bin).mkdir(parents=True)
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         self.env = {
             **env,
@@ -71,12 +71,12 @@ class World:
             author_date is not None
         ):  # commits are authored then; a rebase still stamps its committer date now
             self.env["GIT_AUTHOR_DATE"] = f"{int(author_date)} +0000"
-        origin = os.path.join(self.tmp, "origin.git")
+        origin = str(Path(self.tmp) / "origin.git")
         # fix-check asks GitHub through the slug of `origin`, so origin is named as the GitHub repo
         # `o/r`, and this world's own git calls reach the bare clone by an `insteadOf` fix-check never sees.
         self.insteadof = f"url.{origin}.insteadOf=https://github.com/o/r.git"
         self.git(self.tmp, "init", "-q", "--bare", "-b", "main", origin)
-        self.primary = os.path.join(self.tmp, checkout)
+        self.primary = str(Path(self.tmp) / checkout)
         self.git(self.tmp, "clone", "-q", origin, self.primary)
         self.git(
             self.primary, "remote", "set-url", "origin", "https://github.com/o/r.git"
@@ -84,7 +84,7 @@ class World:
         self.commit(self.primary, "base")
         self.git(self.primary, "push", "-q", "origin", "main")
         self.git(self.primary, "remote", "set-head", "origin", "main")
-        self.work = os.path.join(self.tmp, "wt")
+        self.work = str(Path(self.tmp) / "wt")
         self.git(self.primary, "worktree", "add", "-q", "-b", branch, self.work)
         self.base_sha = self.git(self.primary, "rev-parse", "HEAD")
         self.fix_sha = self.commit(self.work, "fix")
@@ -93,8 +93,8 @@ class World:
         self.key = (
             "skills" if checkout == "agent-skills" else checkout
         )  # the ledger's fold_repo
-        self.reviews = os.path.join(self.home, ".cache", "agent-reviews", self.key)
-        os.makedirs(self.reviews)
+        self.reviews = str(Path(self.home) / ".cache" / "agent-reviews" / self.key)
+        Path(self.reviews).mkdir(parents=True)
         self.tickets = {}
         self.prs = []
         self.write_gh()
@@ -112,7 +112,7 @@ class World:
         return done.stdout.strip()
 
     def commit(self, cwd, name, message=None):
-        with open(os.path.join(cwd, name), "w") as fh:
+        with (Path(cwd) / name).open("w") as fh:
             fh.write(name)
         self.git(cwd, "add", name)
         self.git(cwd, "commit", "-q", "-m", message or name)
@@ -134,15 +134,15 @@ class World:
             if self.prs is None
             else f"echo '{listed}'; exit 0"
         )
-        with open(os.path.join(self.bin, "gh"), "w") as fh:
+        with (Path(self.bin) / "gh").open("w") as fh:
             fh.write(
                 f'#!/usr/bin/env bash\nif [ "$1 $2" = "pr list" ]; then {prs}; fi\n'
                 f'case "$2" in\n{table}\n*) echo "no such issue" >&2; exit 1;;\nesac\n'
             )
-        os.chmod(os.path.join(self.bin, "gh"), 0o755)
+        (Path(self.bin) / "gh").chmod(0o755)
 
     def put(self, name, text):
-        with open(os.path.join(self.reviews, name), "w") as fh:
+        with (Path(self.reviews) / name).open("w") as fh:
             fh.write(text)
 
     def findings(self, ledger=True, **by_axis):
@@ -185,8 +185,8 @@ class World:
             "status": {"fields": {"findings": {"status": status, **fields}}},
             **top,
         }
-        path = os.path.join(self.home, ".cache", "agent-reviews", "ledger.jsonl")
-        with open(path, "a") as fh:
+        path = str(Path(self.home) / ".cache" / "agent-reviews" / "ledger.jsonl")
+        with Path(path).open("a") as fh:
             fh.write(json.dumps(row) + "\n")
 
     def ledger_skip(self, rtype, ticket=None):
@@ -204,11 +204,11 @@ class World:
         if digest == "on-disk":
             if suffix is None:
                 suffix = f"-r{round}" if round and round > 1 else ""
-            path = os.path.join(
-                self.reviews,
-                f"findings-{rtype}-{self.n if ticket is None else ticket}{suffix}.jsonl",
+            path = str(
+                Path(self.reviews)
+                / f"findings-{rtype}-{self.n if ticket is None else ticket}{suffix}.jsonl"
             )
-            assert os.path.exists(path), (
+            assert Path(path).exists(), (
                 f"write {path} first, or pass digest=None for a hashless row"
             )
             digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
@@ -297,7 +297,7 @@ def assert_fix_check(world, want_code, needle, cwd=None, *args):
 def age(world, names, seconds_ago):
     old = time.time() - seconds_ago
     for name in names:
-        os.utime(os.path.join(world.reviews, name), (old, old))
+        os.utime(Path(world.reviews) / name, (old, old))
 
 
 @pytest.fixture
@@ -336,8 +336,8 @@ def rebased(make_world):
     w = make_world(author_date=time.time() - 3600)
     w.findings(standards=["S1"])
     written = time.time() - 1800  # after the commits were authored, before the rebase
-    for name in os.listdir(w.reviews):
-        os.utime(os.path.join(w.reviews, name), (written, written))
+    for name in [p.name for p in Path(w.reviews).iterdir()]:
+        os.utime(Path(w.reviews) / name, (written, written))
     w.commit(w.primary, "moved-on")
     w.git(w.primary, "push", "-q", "origin", "main")
     w.git(w.work, "fetch", "-q", "origin")
@@ -348,9 +348,7 @@ def rebased(make_world):
     )
     new_fix = w.git(w.work, "log", "origin/main..HEAD", "--format=%H", "--grep=^fix$")
     w.dispositions(fixed("S1", new_fix))
-    os.utime(
-        os.path.join(w.reviews, "dispositions-5.jsonl"), (written + 60, written + 60)
-    )
+    os.utime(Path(w.reviews) / "dispositions-5.jsonl", (written + 60, written + 60))
     return w
 
 
@@ -434,13 +432,13 @@ def test_a_recorded_base_git_cannot_read_is_the_environments_exit_2_never_an_ord
     slice_world,
 ):
     real_git = shutil.which("git", path=os.environ["PATH"])
-    with open(os.path.join(slice_world.bin, "git"), "w") as fh:
+    with (Path(slice_world.bin) / "git").open("w") as fh:
         fh.write(
             "#!/usr/bin/env bash\n"
             'if [ "$1 $2" = "config --get" ]; then echo "bad config line 9" >&2; exit 3; fi\n'
             f'exec {real_git} "$@"\n'
         )
-    os.chmod(os.path.join(slice_world.bin, "git"), 0o755)
+    (Path(slice_world.bin) / "git").chmod(0o755)
     assert_fix_check(slice_world, 2, "bad config line 9")
 
 
@@ -757,13 +755,13 @@ def test_three_empty_sidecars_with_their_markers_need_no_dispositions(clean):
 
 
 def test_an_empty_sidecar_without_its_marker_is_a_reviewer_that_may_have_crashed(clean):
-    os.remove(os.path.join(clean.reviews, "findings-spec-5.done"))
+    (Path(clean.reviews) / "findings-spec-5.done").unlink()
     assert_fix_check(clean, 1, "findings-spec-5.jsonl has no completion marker")
 
 
 def test_a_non_empty_sidecar_without_its_marker_may_be_truncated_refused_too(world):
     world.findings(spec=["P1"])
-    os.remove(os.path.join(world.reviews, "findings-spec-5.done"))
+    (Path(world.reviews) / "findings-spec-5.done").unlink()
     world.dispositions(disputed("P1"))
     assert_fix_check(world, 1, "findings-spec-5.jsonl has no completion marker")
 
@@ -789,7 +787,7 @@ def test_a_malformed_sidecar_line_is_not_skipped(clean):
 @pytest.fixture
 def no_standards(clean):
     for name in ("findings-standards-5.jsonl", "findings-standards-5.done"):
-        os.remove(os.path.join(clean.reviews, name))
+        (Path(clean.reviews) / name).unlink()
     return clean
 
 
@@ -921,8 +919,8 @@ def test_a_skip_row_needs_no_hash_and_no_sidecar(make_world):
     w.ledger_ran("standards")
     w.ledger_ran("correctness")
     w.ledger_skip("spec")
-    os.remove(os.path.join(w.reviews, f"findings-spec-{w.n}.jsonl"))
-    os.remove(os.path.join(w.reviews, f"findings-spec-{w.n}.done"))
+    (Path(w.reviews) / f"findings-spec-{w.n}.jsonl").unlink()
+    (Path(w.reviews) / f"findings-spec-{w.n}.done").unlink()
     w.dispositions()
     assert_fix_check(w, 0, "0 findings")
 
@@ -990,8 +988,8 @@ def test_a_mutation_correction_row_in_the_ledger_is_no_row_for_a_review(clean):
 def test_no_codex_record_and_no_ledger_row_saying_why_the_pass_neither_ran_nor_was_skipped_on_record(
     clean,
 ):
-    ledger = os.path.join(clean.home, ".cache", "agent-reviews", "ledger.jsonl")
-    os.rename(ledger, ledger + ".off")
+    ledger = str(Path(clean.home) / ".cache" / "agent-reviews" / "ledger.jsonl")
+    Path(ledger).rename(ledger + ".off")
     assert_fix_check(clean, 1, "no codex-gate row")
 
 
@@ -1111,8 +1109,8 @@ def test_a_disposed_rowed_and_marked_round_one_plus_round_two_passes(world):
 
 def test_a_skipped_round_one_excuses_round_one_and_not_a_round_two_that_ran(world):
     world.findings(standards=["S1"], spec=[], correctness=[])
-    os.remove(os.path.join(world.reviews, "findings-spec-5.jsonl"))
-    os.remove(os.path.join(world.reviews, "findings-spec-5.done"))
+    (Path(world.reviews) / "findings-spec-5.jsonl").unlink()
+    (Path(world.reviews) / "findings-spec-5.done").unlink()
     world.ledger_skip("spec")
     world.round_two("spec", ["P1"])
     world.dispositions(fixed("S1", world.fix_sha), disputed("P1"))
@@ -1121,8 +1119,8 @@ def test_a_skipped_round_one_excuses_round_one_and_not_a_round_two_that_ran(worl
 
 def test_a_skipped_round_one_leaves_a_round_two_with_no_row_refused(world):
     world.findings()
-    os.remove(os.path.join(world.reviews, "findings-spec-5.jsonl"))
-    os.remove(os.path.join(world.reviews, "findings-spec-5.done"))
+    (Path(world.reviews) / "findings-spec-5.jsonl").unlink()
+    (Path(world.reviews) / "findings-spec-5.done").unlink()
     world.ledger_skip("spec")
     world.round_two("spec", [], ledger=False)
     world.dispositions()

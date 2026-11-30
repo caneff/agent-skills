@@ -46,10 +46,9 @@ import os
 import re
 import sys
 import time
+from pathlib import Path
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import owners
 import tracker as issue_tracker
 

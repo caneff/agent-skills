@@ -5,7 +5,6 @@ trial doc and `gh`, with `--dry-run` in place of the Codex launch, so nothing
 reaches the real ~/.cache, the real kill switch, GitHub or the Codex quota."""
 
 import hashlib
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -225,11 +224,10 @@ def test_a_ticket_no_single_merge_closes_is_printed_as_left_out(dry):
 
 def test_a_missing_tool_stops_with_a_row_not_a_traceback(dry):
     for tool in ("git", "python3"):  # everything else, `jq` included, is off PATH
-        os.symlink(
+        (dry.bin / tool).symlink_to(
             subprocess.run(
                 ["which", tool], capture_output=True, text=True
-            ).stdout.strip(),
-            dry.bin / tool,
+            ).stdout.strip()
         )
     dry.env["PATH"] = str(dry.bin)
     r = dry.run_audit()

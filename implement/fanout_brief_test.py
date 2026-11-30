@@ -5,15 +5,14 @@ for another reason does not pass for the one under test (`AGENTS.md` §
 Recurring defect classes, class 3).
 """
 
-import os
 import re
 import subprocess
 from pathlib import Path
 
 import pytest
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-RENDER = os.path.join(HERE, "fanout-brief.py")
+HERE = Path(__file__).resolve().parent
+RENDER = str(HERE / "fanout-brief.py")
 TEST_COMMAND = "python3 -m pytest implement/foo_test.py"
 
 
@@ -63,8 +62,7 @@ def run(
 def brief_at(line):
     path = re.search(r"(/\S+\.md)", line)
     assert path, f"the dispatch line names no brief path: {line!r}"
-    with open(path.group(1)) as fh:
-        return fh.read(), path.group(1)
+    return Path(path.group(1)).read_text(), path.group(1)
 
 
 def test_a_brief_lists_own_files_marks_others_off_limits_and_carries_test_and_mutation_rule(
@@ -432,15 +430,15 @@ PYTEST_FILE = "def test_x():\n    assert True\n"
 
 
 def test_python_on_a_pytest_file_with_no_main_runner_is_refused_as_running_no_tests(wt):
-    with open(os.path.join(wt, "x_test.py"), "w") as fh:
-        fh.write(PYTEST_FILE)
+    (Path(wt) / "x_test.py").write_text(PYTEST_FILE)
     err = refused(wt, "alpha=a.py", test_command="python3 x_test.py")
     assert "runs no tests" in err and "python3 x_test.py" in err, err
 
 
 def test_python_on_a_test_file_with_a_main_runner_is_accepted(wt):
-    with open(os.path.join(wt, "x_test.py"), "w") as fh:
-        fh.write(PYTEST_FILE + "\nif __name__ == '__main__':\n    test_x()\n")
+    (Path(wt) / "x_test.py").write_text(
+        PYTEST_FILE + "\nif __name__ == '__main__':\n    test_x()\n"
+    )
     code, _out, err = run(wt, "alpha=a.py", test_command="python3 x_test.py")
     assert code == 0, err
 
@@ -487,9 +485,8 @@ def test_two_parts_of_one_finding_for_one_worker_are_refused(wt):
 
 
 def test_python_on_a_test_file_after_a_cd_reads_the_file_in_that_directory(wt):
-    os.mkdir(os.path.join(wt, "sub"))
-    with open(os.path.join(wt, "sub", "x_test.py"), "w") as fh:
-        fh.write(PYTEST_FILE)
+    (Path(wt) / "sub").mkdir()
+    (Path(wt) / "sub" / "x_test.py").write_text(PYTEST_FILE)
     err = refused(wt, "alpha=a.py", test_command="cd sub && python3 x_test.py")
     assert "runs no tests" in err, err
 
@@ -497,39 +494,37 @@ def test_python_on_a_test_file_after_a_cd_reads_the_file_in_that_directory(wt):
 def test_a_root_pytest_file_does_not_refuse_a_cd_into_a_directory_whose_file_has_a_runner(
     wt,
 ):
-    os.mkdir(os.path.join(wt, "sub"))
-    with open(os.path.join(wt, "x_test.py"), "w") as fh:
-        fh.write(PYTEST_FILE)
-    with open(os.path.join(wt, "sub", "x_test.py"), "w") as fh:
-        fh.write(PYTEST_FILE + "\nif __name__ == '__main__':\n    test_x()\n")
+    (Path(wt) / "sub").mkdir()
+    (Path(wt) / "x_test.py").write_text(PYTEST_FILE)
+    (Path(wt) / "sub" / "x_test.py").write_text(
+        PYTEST_FILE + "\nif __name__ == '__main__':\n    test_x()\n"
+    )
     code, _out, err = run(wt, "alpha=a.py", test_command="cd sub && python3 x_test.py")
     assert code == 0, err
 
 
 def test_pytest_on_a_pytest_file_is_accepted(wt):
-    with open(os.path.join(wt, "x_test.py"), "w") as fh:
-        fh.write(PYTEST_FILE)
+    (Path(wt) / "x_test.py").write_text(PYTEST_FILE)
     code, _out, err = run(wt, "alpha=a.py", test_command="pytest x_test.py")
     assert code == 0, err
 
 
 def test_python_on_a_script_that_defines_no_tests_is_accepted(wt):
-    with open(os.path.join(wt, "tool.py"), "w") as fh:
-        fh.write("print('hi')\n")
+    (Path(wt) / "tool.py").write_text("print('hi')\n")
     code, _out, err = run(wt, "alpha=a.py", test_command="python3 tool.py")
     assert code == 0, err
 
 
 def test_python_on_a_file_with_only_a_test_class_is_refused(wt):
-    with open(os.path.join(wt, "x_test.py"), "w") as fh:
-        fh.write("class TestX:\n    def test_a(self):\n        pass\n")
+    (Path(wt) / "x_test.py").write_text(
+        "class TestX:\n    def test_a(self):\n        pass\n"
+    )
     err = refused(wt, "alpha=a.py", test_command="python3 x_test.py")
     assert "runs no tests" in err, err
 
 
 def test_the_refusal_names_the_cause_it_found(wt):
-    with open(os.path.join(wt, "x_test.py"), "w") as fh:
-        fh.write(PYTEST_FILE)
+    (Path(wt) / "x_test.py").write_text(PYTEST_FILE)
     py = refused(wt, "alpha=a.py", test_command="python3 x_test.py")
     assert "x_test.py" in py and "-m pytest" in py and "no-op" not in py, py
     noop = refused(wt, "alpha=a.py", test_command="echo ok")
