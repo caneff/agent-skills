@@ -4,15 +4,16 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from audit import KnipFailed, parse_knip, parse_vulture, run_knip
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(HERE)
-JS_FIXTURE = os.path.join(HERE, "fixtures", "js")
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent
+JS_FIXTURE = HERE / "fixtures" / "js"
 
 SAMPLE = "\n".join(
     [
@@ -100,7 +101,7 @@ def test_run_knip_with_a_failing_tool_fails_rather_than_returning_no_findings(tm
 
 def test_cli_exits_non_zero_when_the_tool_fails(tmp_path):
     r = subprocess.run(
-        [sys.executable, os.path.join(HERE, "audit.py"), "--knip", str(tmp_path)],
+        [sys.executable, str(HERE / "audit.py"), "--knip", str(tmp_path)],
         capture_output=True,
         text=True,
         env={**os.environ, "KNIP_BIN": str(tmp_path / "missing")},
@@ -110,10 +111,10 @@ def test_cli_exits_non_zero_when_the_tool_fails(tmp_path):
 
 def _installed_knip():
     subprocess.run(
-        ["bash", os.path.join(REPO, "all-audits", "harness", "node-bootstrap.sh")],
+        ["bash", str(REPO / "all-audits" / "harness" / "node-bootstrap.sh")],
         check=True,
     )
-    return os.path.join(REPO, "node_modules", ".bin", "knip")
+    return str(REPO / "node_modules" / ".bin" / "knip")
 
 
 def _fake_knip(tmp_path, report):
@@ -161,6 +162,17 @@ def test_a_repo_with_no_package_json_fails_naming_it_rather_than_returning_no_fi
         run_knip(str(tmp_path), knip_bin=_fake_knip(tmp_path, {"issues": []}))
 
 
+def test_the_search_stops_at_the_git_top_level_even_with_a_package_json_above_it(
+    tmp_path,
+):
+    (tmp_path / "package.json").write_text("{}")
+    repo = tmp_path / "repo"
+    (repo / "src").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    with pytest.raises(KnipFailed, match=r"needs a package\.json"):
+        run_knip(str(repo / "src"), knip_bin=_fake_knip(tmp_path, {"issues": []}))
+
+
 def test_real_knip_on_the_js_fixture_matches_the_answer_key():
     """The answer key's raw block is knip's captured output; the table's
     expected rows are what the mechanical pass must reproduce from the real
@@ -168,6 +180,8 @@ def test_real_knip_on_the_js_fixture_matches_the_answer_key():
     to rescue, not this pass's)."""
     rows = run_knip(JS_FIXTURE, knip_bin=_installed_knip())
     got = sorted((r["file"], r["category"], r["summary"].split("'")[1]) for r in rows)
-    with open(os.path.join(JS_FIXTURE, "answer-key.json"), encoding="utf-8") as f:
-        want = sorted(tuple(x) for x in json.load(f)["mechanical"])
+    answer_key = json.loads(
+        (JS_FIXTURE / "answer-key.json").read_text(encoding="utf-8")
+    )
+    want = sorted(tuple(x) for x in answer_key["mechanical"])
     assert got == want
