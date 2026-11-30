@@ -58,11 +58,27 @@ def test_a_repo_with_a_sibling_entry_runs_all_four_read_only_lenses():
 
 
 def test_a_repo_with_no_sibling_entry_skips_the_siblings_lens_with_a_reason():
-    plan = dict(polish.lens_plan("twitch-rules-scroller"))
-    assert "twitch-rules-scroller" in plan["siblings"]
+    plan = dict(polish.lens_plan("not-a-polish-repo"))
+    assert "not-a-polish-repo" in plan["siblings"]
     assert (
         plan["users-read"] is None and plan["tooling"] is None and plan["docs"] is None
     )
+
+
+@pytest.mark.parametrize(
+    "repo",
+    [
+        "sudokupad-scripts",
+        "penpa-edit",
+        "twitch-rules-scroller",
+        "sudokumaker-custom-constraints",
+    ],
+)
+def test_each_of_the_four_repos_has_a_sibling_entry_naming_its_reading(repo):
+    entry = polish.SIBLINGS[repo]
+    assert dict(polish.lens_plan(repo))["siblings"] is None
+    assert entry["include"] and entry["what"]
+    assert entry["read"], f"{repo}: the sibling set must say what was read"
 
 
 def test_penpa_siblings_exclude_the_upstream_grid_type_classes():
