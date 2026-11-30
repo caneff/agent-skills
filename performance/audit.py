@@ -53,9 +53,7 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-sys.path.insert(
-    0, str(Path(__file__).parent / ".." / "all-audits" / "harness")
-)
+sys.path.insert(0, str(Path(__file__).parent / ".." / "all-audits" / "harness"))
 import auditlib
 import shellcmd  # auditlib puts common/ on the path
 
@@ -664,7 +662,7 @@ def record(
         exit_code=code,
         junit=JUNIT if wrote else None,
         why=None if wrote else f"the suite run wrote no {junit}",
-        contexts=str(Path(contexts).resolve())
+        contexts=str(Path(contexts).absolute())
         if contexts and Path(contexts).is_file()
         else None,
         contexts_why=(
