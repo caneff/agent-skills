@@ -179,6 +179,8 @@ env = os.environ
 if "visual judge" in prompt:  # the merge's visual check (#2087): one verdict per pair
     with open(env["JUDGE_LOG"], "a") as f:
         f.write(json.dumps({"prompt": prompt, "argv": sys.argv[1:]}) + "\n")
+    if env.get("JUDGE_SLEEP"):
+        time.sleep(30)
     if env.get("JUDGE_FAIL"):
         sys.exit(1)
     names = re.findall(r"^- (\S+): base ", prompt, re.M)
@@ -3524,3 +3526,71 @@ def test_verdicts_that_cannot_be_recorded_on_the_pr_are_a_hand_off_never_an_unre
     sb.drain("--once", env=visual_env(sb, PR_COMMENT_FAIL="1"))
     assert "merged" not in sb.state()
     assert "the verdicts could not be recorded on the PR" in sb.handed_comment(1)[0]
+
+
+def test_a_judge_past_its_wall_clock_is_a_hand_off(sb):
+    sb.write_state({1: {}})
+    set_visual(sb)
+    sb.drain("--once", env=visual_env(sb, JUDGE_SLEEP="1", DRAIN_CHOOSER_SECONDS="0.5"))
+    assert "merged" not in sb.state()
+    assert "the judge did not answer" in sb.handed_comment(1)[0]
+
+
+def test_a_judge_that_answers_a_pair_twice_is_held_on_the_worse_answer(sb):
+    sb.write_state({1: {}})
+    set_visual(sb)
+    say = (
+        "verdict board-light.png: pass\nverdict board-dark.png: pass\n"
+        "verdict board-dark.png: regression: gone in dark"
+    )
+    sb.drain("--once", env=visual_env(sb, JUDGE_SAY=say))
+    assert "merged" not in sb.state()
+    assert "board-dark.png: regression: gone in dark" in sb.handed_comment(1)[0]
+
+
+def test_a_hold_reason_keeps_the_image_directories_however_long_the_judges_lines_are(
+    sb,
+):
+    sb.write_state({1: {}})
+    set_visual(sb)
+    say = "\n".join(
+        f"verdict {n}: regression: {'x' * 900}"
+        for n in ("board-light.png", "board-dark.png")
+    )
+    sb.drain("--once", env=visual_env(sb, JUDGE_SAY=say))
+    reason = sb.handed_comment(1)[0]
+    base = os.path.join(sb.tmp, "logs", "visual", "implement-1", "base")
+    assert base in reason and "(the PR)" in reason
+
+
+def test_a_visual_hold_is_not_called_two_attempts(sb):
+    sb.write_state({1: {}})
+    set_visual(sb)
+    sb.drain(
+        "--once", env=visual_env(sb, JUDGE_SAY="verdict board-light.png: unsure: x")
+    )
+    assert "after two attempts" not in sb.handed_comment(1)[0]
+
+
+def test_a_judge_that_cannot_start_is_a_hand_off_never_a_nudge_or_a_crash(sb):
+    sb.write_state({1: {}})
+    set_visual(sb)
+    os.remove(os.path.join(sb.bin, "claude"))  # one ticket: the chooser is never asked
+    r = sb.drain("--once", env=visual_env(sb))
+    assert "merged" not in sb.state() and "unexpected" not in r.stderr
+    assert "ready-for-human" in sb.labels(1)
+    assert not [c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]]
+
+
+def test_a_closed_ticket_that_cannot_be_read_is_a_hand_off_not_a_judge_without_it(sb):
+    sb.write_state({1: {}})
+    set_visual(sb)
+    sb.drain("--once", env=visual_env(sb, FAIL_VIEW="1"))
+    assert "merged" not in sb.state() and not judge_runs(sb)
+
+
+def test_a_relative_log_dir_still_keeps_the_images_the_scratch_tree_wrote(sb):
+    sb.write_state({1: {}})
+    set_visual(sb)
+    r = sb.drain("--once", env=visual_env(sb, DRAIN_LOG_DIR="rel-logs"))
+    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout

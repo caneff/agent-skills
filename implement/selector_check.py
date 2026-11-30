@@ -222,10 +222,8 @@ def deploy_in(text):
     if not command:
         return None, "the `Deploy` line names no command"
     # the leading run of backticked spans only: later prose may quote other words
-    lead = re.match(r"(?:\s*,?\s*`[^`]+`)+", found.get("owed marker", ""))
-    declared = re.findall(r"`([^`]+)`", lead.group(0)) if lead else []
     return Deploy(
-        command, (*(m.strip() for m in declared if m.strip()), DEFAULT_OWED)
+        command, (*leading_spans(found.get("owed marker", "")), DEFAULT_OWED)
     ), None
 
 
@@ -242,14 +240,22 @@ Visual = collections.namedtuple("Visual", "command paths")
 _LEADING_SPANS = re.compile(r"(?:\s*,?\s*`[^`]+`)+")
 
 
+def leading_spans(value):
+    """The backticked spans a value starts with, in order (prose after them is
+    ignored); `()` when it starts with none."""
+    lead = _LEADING_SPANS.match(value)
+    return (
+        tuple(x.strip() for x in re.findall(r"`([^`]+)`", lead.group(0)) if x.strip())
+        if lead
+        else ()
+    )
+
+
 def visual_in(text):
     """`(Visual, None)`, `(None, None)` when no `Visual` line is declared, or
     `(None, why)` when the section or the declaration cannot be read, never "no
-    visual check" (class 1, #2087). `- **Visual**: `<command>`` names the
-    screenshot command, which must name `{out}`; `- **Visual paths**: `<glob>`,
-    ...` (the leading backticked spans, prose after them ignored) names the files
-    whose change makes a PR visual. A path line with no command line, or a
-    command with no paths, is a refusal. Neither line is gate text."""
+    visual check" (class 1, #2087). The grammar is
+    `implement-spec/references/closing-ticket.md`'s."""
     found = declaration(text)
     if found is None:
         return None, "AGENTS.md has no `## End-to-end seam` section"
@@ -261,18 +267,10 @@ def visual_in(text):
     if not command:
         return None, "the `Visual` line names no command"
     if "{out}" not in command:
-        return (
-            None,
-            "the `Visual` command does not name `{out}`, the directory it writes images to",
-        )
+        return None, "the `Visual` command does not name `{out}`"
     if "visual paths" not in found:
         return None, "the `Visual` line has no `Visual paths` line"
-    lead = _LEADING_SPANS.match(found["visual paths"])
-    paths = (
-        tuple(g.strip() for g in re.findall(r"`([^`]+)`", lead.group(0)) if g.strip())
-        if lead
-        else ()
-    )
+    paths = leading_spans(found["visual paths"])
     if not paths:
         return None, "the `Visual paths` line names no path"
     return Visual(command, paths), None
@@ -285,10 +283,10 @@ def visual_of(root, rev=None):
     return (None, why) if why else visual_in(text)
 
 
-def visual_touched(visual, changed):
-    """The files of `changed` a `visual.paths` glob matches (`fnmatch`, so `*`
-    crosses `/`), in order."""
-    return [f for f in changed if any(fnmatch.fnmatchcase(f, g) for g in visual.paths)]
+def visual_touches(visual, changed):
+    """Whether a file of `changed` matches a `visual.paths` glob (`fnmatch`, so
+    `*` crosses `/`)."""
+    return any(fnmatch.fnmatchcase(f, g) for f in changed for g in visual.paths)
 
 
 def record_listing(root, state_path, rev=None, base=None):

@@ -1,13 +1,15 @@
-"""The pure parts of drain's visual check before a merge (#2087): which images pair up, what
-the judge is asked, and how its answer is read. `drain.py` runs the screenshots and the judge
-and owns every side effect; this file reads and writes nothing.
+"""The pure parts of drain's visual check before a merge (#2087): which
+images pair up, what the judge is asked, and how its answer is read.
+`drain.py` runs the screenshots and the judge and owns every side effect;
+this file reads and writes only what its callers hand it.
 
-A **pair** is one surface rendered on current main (`base`) and on the PR merged into it
-(`head`), the same file name in each side's output directory. The judge answers one line per
-pair, `verdict <name>: pass`, `verdict <name>: regression: <what>` or `verdict <name>:
-unsure: <why>`. Only `pass` lets the PR merge: a pair the judge left unanswered, answered
-unreadably or twice with different words is `unsure`, never a `pass` (class 1), and a
-surface only one side rendered is `unsure` without asking the judge.
+A **pair** is one surface rendered on current main (`base`) and on the PR
+merged into it (`head`), the same file name in each side's output
+directory. The judge answers one line per pair, `verdict <name>: <word>`
+(`judge_prompt` states the words). Only `pass` lets the PR merge: a pair the
+judge left unanswered or answered unreadably is `unsure`, one answered
+twice takes the worse answer, and a surface only one side rendered is
+`unsure` without asking the judge (class 1: never a benign default).
 """
 
 import collections
@@ -18,6 +20,8 @@ PASS, REGRESSION, UNSURE = "pass", "regression", "unsure"
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".gif")
 # Characters of the PR's "What changed" the judge's prompt carries.
 WHAT_CHANGED_CHARS = 1500
+# The longest reason kept from a judge's verdict line.
+WHY_CHARS = 200
 # `verdict <name>: <word>...`: the name is everything up to the first colon.
 VERDICT_LINE = re.compile(
     r"^[ \t]*verdict[ \t]+(\S+?):[ \t]*(.*?)[ \t]*$", re.MULTILINE
@@ -99,7 +103,8 @@ def read_verdict(text):
         return Verdict(PASS, "")
     for kind in (REGRESSION, UNSURE):
         if lowered == kind or lowered.startswith(kind + ":"):
-            return Verdict(kind, word[len(kind) :].lstrip(": ") or "no reason given")
+            why = word[len(kind) :].lstrip(": ") or "no reason given"
+            return Verdict(kind, why[:WHY_CHARS])
     return Verdict(UNSURE, f"the verdict was unreadable: {word[:80] or '(empty)'}")
 
 

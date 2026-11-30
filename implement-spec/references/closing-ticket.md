@@ -47,15 +47,18 @@ eye:``, any number of backticked line starts leading the value (prose after them
 pick the deploy's output lines carried into `drain`'s end report (matched at the start of a line, case ignored; as with every key, a second line of the same key replaces the first, so list several markers on one line). A repo with no
 `Deploy` line runs no deploy. A `Deploy` line that names no command, or a section
 that cannot be read, is a refusal and stops the drain, never "no deploy".
-Two more optional keys serve `drain`'s visual check before a merge (#2087), and are not gate
-text either: `- **Visual**: `node shots.mjs --out {out}``, the screenshot command (first backtick
-span; it must name `{out}`, the directory it writes images to, one file per surface and theme,
-the same names on every run), and `- **Visual paths**: `solve.html`, `css/*.css``, the globs
-(leading backticked spans, `fnmatch`, so `*` crosses `/`) a PR's changed files match to make it
-visual. `drain` runs the command on current main and on the PR merged into it and has a headless
-judge compare each pair. A `Visual` line with no `Visual paths` line, or the reverse, one that
-names no command or no `{out}`, is a refusal that hands the PR to Chris, never "no visual check".
-A repo with no `Visual` line has no visual check, and drain's report says so.
+Two more optional keys serve `drain`'s visual check before a merge (#2087)
+and are not gate text either. `- **Visual**: `node shots.mjs --out {out}``
+is the screenshot command (first backtick span); it must name `{out}`, the
+directory it writes images to, one file per surface and theme, with the same
+names on every run. `- **Visual paths**: `solve.html`, `css/*.css`` lists
+the globs (the leading backticked spans; `fnmatch`, so `*` crosses `/`) that
+make a PR visual when its diff matches one. `drain` runs the command on
+current main and on the PR merged into it and has a headless judge compare
+each pair. A `Visual` line with no `Visual paths` line, or the reverse, or one
+that names no command or no `{out}`, is a refusal that hands the PR to Chris,
+never "no visual check". A repo with no `Visual` line has none, and drain's
+report says so.
 A repo that declares nothing is not a repo with no seam: the exploration pass supplies both halves instead (`--seam`,
 `--blind-to`), and a spec run that can supply neither has found something
 worth telling the controller before it writes the closing check at all.

@@ -986,13 +986,16 @@ def test_visual_lines_are_not_gate_text():
 
 
 @pytest.mark.parametrize(
-    "changed, touched",
+    "changed, touches",
     [
-        (["solve.html", "README"], ["solve.html"]),
-        (["css/a.css", "css/sub/b.css"], ["css/a.css", "css/sub/b.css"]),
-        (["README", "docs/x.md"], []),
+        (["solve.html", "README"], True),
+        (["README", "css/sub/b.css"], True),
+        (["README", "docs/x.md"], False),
+        ([], False),
     ],
 )
-def test_visual_paths_pick_the_changed_files_a_declared_glob_matches(changed, touched):
+def test_visual_paths_say_whether_a_changed_file_matches_a_declared_glob(
+    changed, touches
+):
     visual, _ = selector_check.visual_in(SEAM_HEAD + VISUAL)
-    assert selector_check.visual_touched(visual, changed) == touched
+    assert selector_check.visual_touches(visual, changed) is touches

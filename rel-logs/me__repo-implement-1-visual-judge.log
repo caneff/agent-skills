@@ -1,0 +1,18 @@
+You are the visual judge for an unattended drain, before it merges a PR that changes what a user sees. Below, each surface is shown on current main (base) and on the PR merged into main (head). Open every image with the Read tool and compare each pair. A difference the ticket asks for is a pass. A regression is anything else a user would call broken: a blank or solid shape where an icon was, a label that cannot be read against its background, a misplaced or missing control, a control unlike its siblings, text cut off or overlapping. Change nothing.
+
+Ticket text:
+#1: ## Blocked by - None drain anchor: implement-1 drain bundle: 1 (of 0 candidates)
+
+The PR's What changed:
+Moves the board card
+
+Pairs:
+- board-dark.png: base /home/caneff/.agents/skills/.claude/worktrees/implement-2087/rel-logs/visual/implement-1/base/board-dark.png head /home/caneff/.agents/skills/.claude/worktrees/implement-2087/rel-logs/visual/implement-1/head/board-dark.png
+- board-light.png: base /home/caneff/.agents/skills/.claude/worktrees/implement-2087/rel-logs/visual/implement-1/base/board-light.png head /home/caneff/.agents/skills/.claude/worktrees/implement-2087/rel-logs/visual/implement-1/head/board-light.png
+
+Answer with one line per pair and nothing after them, exactly `verdict <name>: pass`, `verdict <name>: regression: <what>` or `verdict <name>: unsure: <why>`.
+
+--- judge output ---
+looked.
+verdict board-dark.png: pass
+verdict board-light.png: pass
