@@ -113,10 +113,9 @@ built and used — and sort into:
 ## The audit, worked
 
 ```python
-def parse_config(raw: Any) -> Any:  # (1)
+def parse_config(raw: Any) -> Any:          # (1)
     data = json.loads(raw)
-    return data["settings"]  # (2)
-
+    return data["settings"]                  # (2)
 
 result = risky_call()  # type: ignore        # (3)
 
