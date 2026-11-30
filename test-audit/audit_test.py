@@ -276,6 +276,15 @@ def test_scan_path_flags_prose_tests_by_language():
         shutil.rmtree(tmp)
 
 
+def test_scan_path_keeps_a_leading_dot_slash_in_the_printed_path(tmp_path, monkeypatch):
+    """a `./`-rooted scan prints `./test_x.py`, not `test_x.py`: findings echo
+    the root exactly as the caller spelled it (`Path` would drop the `./`)."""
+    (tmp_path / "test_x.py").write_text("def test_x():\n    pass\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    paths = {p for p, _, _ in scan_path(".")}
+    assert paths == {"./test_x.py"}, paths
+
+
 def test_scan_path_prunes_dot_dirs():
     """scan_path walks via auditlib.walk_source, so .tox is pruned like every
     other audit."""
