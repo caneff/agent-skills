@@ -20,7 +20,6 @@ sys.path.insert(
 )
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import shellcmd
-from audits_data import AUDIT_REPOS
 
 # The one definition of the excluded-directory set. `write_json_mirror`
 # below regenerates the JSON copy `test-audit/audit.mjs` reads.
@@ -214,7 +213,11 @@ def repo_applicable_cli(audit, repo):
     """The `auditlib.py --repo-applicable <audit> <repo>` answer, step 1 of an
     audit that lists `repos` in `audits_data.py`: print `applicable` and return
     0, or print `not applicable: <why>` and return 3. An audit with no `repos`
-    list is an error (return 1), never `applicable`."""
+    list is an error (return 1), never `applicable`. `audits_data` is imported
+    here, not at module level: audit fixtures copy this file alone, and only
+    this command needs the audit set."""
+    from audits_data import AUDIT_REPOS
+
     if audit not in AUDIT_REPOS:
         print(f"{audit} lists no repos in audits_data.py", file=sys.stderr)
         return 1

@@ -16,8 +16,8 @@ what they claim. It touches no code and fixes nothing.
    resolved, and a path that does not exist stops the run rather than reading
    as the current directory:
    ```sh
-   set -- $ARGUMENTS; [ "${1:-}" = driven ] && shift
-   repo=$(realpath -e "${1:-.}") || { echo "polish-audit: no such path: $1" >&2; exit 2; }
+   path=.; for a in $ARGUMENTS; do [ "$a" = driven ] || path=$a; done
+   repo=$(realpath -e "$path") || { echo "polish-audit: no such path: $path" >&2; exit 2; }
    python3 ~/.agents/skills/all-audits/harness/auditlib.py --repo-applicable polish-audit "$repo"
    ```
    It prints `applicable` and exits 0, or prints `not applicable: <why>` and
