@@ -103,13 +103,14 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
-_HERE = os.path.dirname(os.path.abspath(__file__))
+_HERE = Path(__file__).resolve().parent
 # One line per directory, each spelled out, so `tests/suite-edges.py` sees the
 # edge and a change there runs this directory's suites.
-sys.path.insert(0, os.path.join(_HERE, os.pardir, "common"))
-sys.path.insert(0, os.path.join(_HERE, os.pardir, "implement"))
-sys.path.insert(0, os.path.join(_HERE, os.pardir, "implement-spec"))
+sys.path.insert(0, str(_HERE.parent / "common"))
+sys.path.insert(0, str(_HERE.parent / "implement"))
+sys.path.insert(0, str(_HERE.parent / "implement-spec"))
 # The git and gh calls, the scratch-tree run, the origin slug and the default
 # branch come from the shared helpers; the seam section's grammar has one copy
 # too. A neighbour that no longer imports is an inconclusive night, said by
@@ -131,7 +132,7 @@ WALL_CLOCK_SECONDS = (
     3 * 60 * 60
 )  # the seam's own bound; the helper's timeout is for its short calls
 Ctx = collections.namedtuple("Ctx", "root repo default log_dir tracker")
-NOTIFY_SEND = os.path.join(_HERE, os.pardir, "flow", "bin", "notify-send")
+NOTIFY_SEND = str(_HERE.parent / "flow" / "bin" / "notify-send")
 GREEN, RED, INCONCLUSIVE, UNSENT = 0, 1, 2, 3
 MAX_RUN_HOURS = 26
 # Echoed before the seam in its worktree: what follows it in the log is the
@@ -207,24 +208,24 @@ def seam_command(root, tip):
 
 
 def seam_log(ctx):
-    return os.path.join(ctx.log_dir, f"full-seam-{repo_slug(ctx)}.log")
+    return Path(ctx.log_dir) / f"full-seam-{repo_slug(ctx)}.log"
 
 
 def last_green_path(ctx):
-    return os.path.join(ctx.log_dir, f"last-green-{repo_slug(ctx)}")
+    return Path(ctx.log_dir) / f"last-green-{repo_slug(ctx)}"
 
 
 def reported_runs_path(ctx):
-    return os.path.join(ctx.log_dir, f"reported-runs-{repo_slug(ctx)}")
+    return Path(ctx.log_dir) / f"reported-runs-{repo_slug(ctx)}"
 
 
 def verdicts_path(ctx):
-    return os.path.join(ctx.log_dir, f"selector-verdicts-{repo_slug(ctx)}.jsonl")
+    return Path(ctx.log_dir) / f"selector-verdicts-{repo_slug(ctx)}.jsonl"
 
 
 def reported_runs(ctx):
     try:
-        with open(reported_runs_path(ctx)) as f:
+        with reported_runs_path(ctx).open() as f:
             return {x.strip() for x in f if x.strip()}
     except FileNotFoundError:
         return set()
@@ -315,7 +316,7 @@ def ci_night(ctx, workflow):
             url,
         )
     log = seam_log(ctx)
-    with open(log, "w") as f:
+    with Path(log).open("w") as f:
         f.writelines(_GH_LOG_PREFIX.sub("", x) + "\n" for x in text.splitlines())
     failed, _ = failing_suites(log)
     if not failed:
@@ -332,7 +333,7 @@ def seam_printed(log):
     """Whether the seam itself wrote anything to `log`, after `SEAM_BEGINS`.
     No marker (the seam never started) is nothing printed."""
     try:
-        with open(log, errors="replace") as f:
+        with Path(log).open(errors="replace") as f:
             text = f.read()
     except OSError:
         return False
@@ -352,7 +353,7 @@ def over_budget(log):
     their CPU budget. An unreadable log names none: a green night is not
     held back by it."""
     try:
-        with open(log, errors="replace") as f:
+        with Path(log).open(errors="replace") as f:
             return [
                 m.groups() for m in map(_OVER_BUDGET.match, f.read().splitlines()) if m
             ]
@@ -372,7 +373,7 @@ def always_on_overrun(log):
     is over its budget, else None. An unreadable log or a missing line names
     none: the count is a report, never a reason to hold a night back."""
     try:
-        with open(log, errors="replace") as f:
+        with Path(log).open(errors="replace") as f:
             for m in map(_ALWAYS_ON.match, f.read().splitlines()):
                 if m:
                     return m.groups()
@@ -385,7 +386,7 @@ def always_on_uncounted(log):
     """Whether the seam's log says `tests/all.sh` could not take the always-on
     count: a count that was never taken is not one under budget."""
     try:
-        with open(log, errors="replace") as f:
+        with Path(log).open(errors="replace") as f:
             return any(
                 l.startswith("always-on: not counted") for l in f.read().splitlines()
             )
@@ -403,7 +404,7 @@ def time_budget_line(log):
     there is none or the log cannot be read: a repo whose seam has no budget
     prints none, so a missing line counts nothing."""
     try:
-        with open(log, errors="replace") as f:
+        with Path(log).open(errors="replace") as f:
             for m in map(_TIME_BUDGET.match, f.read().splitlines()):
                 if m:
                     return m.group(1)
@@ -413,7 +414,7 @@ def time_budget_line(log):
 
 
 def unjudged_path(ctx):
-    return os.path.join(ctx.log_dir, f"time-budget-unjudged-{repo_slug(ctx)}")
+    return Path(ctx.log_dir) / f"time-budget-unjudged-{repo_slug(ctx)}"
 
 
 def count_unjudged(ctx, verdict):
@@ -425,7 +426,7 @@ def count_unjudged(ctx, verdict):
         count = 0
     else:
         try:
-            with open(path) as f:
+            with Path(path).open() as f:
                 count = int(f.read().strip()) + 1
         except FileNotFoundError:
             count = 1
@@ -436,7 +437,7 @@ def count_unjudged(ctx, verdict):
                 file=sys.stderr,
             )
             count = 1
-    with open(path, "w") as f:
+    with Path(path).open("w") as f:
         f.write(f"{count}\n")
     return count
 
@@ -593,7 +594,7 @@ def verdicts(ctx, last, since, failed):
 def record_verdicts(ctx, tip, judged, suites):
     """Append the filed suites' verdicts; the running `miss` count."""
     path = verdicts_path(ctx)
-    with open(path, "a") as f:
+    with Path(path).open("a") as f:
         for s in suites:
             f.write(
                 json.dumps(
@@ -606,7 +607,7 @@ def record_verdicts(ctx, tip, judged, suites):
                 )
                 + "\n"
             )
-    with open(path) as f:
+    with Path(path).open() as f:
         return sum(json.loads(x).get("verdict") == "miss" for x in f if x.strip())
 
 
@@ -685,7 +686,7 @@ def report_red(ctx, red, notifier):
     """File or name the ticket for a red `Night`, notify; the exit code."""
     tip, failed = red.sha, red.detail
     try:
-        with open(last_green_path(ctx)) as f:
+        with last_green_path(ctx).open() as f:
             last = f.read().strip() or None
     except OSError:
         last = None
@@ -726,7 +727,7 @@ def report_red(ctx, red, notifier):
         return UNSENT
     if red.run is not None:
         try:
-            with open(reported_runs_path(ctx), "a") as f:
+            with reported_runs_path(ctx).open("a") as f:
                 f.write(f"{red.run}\n")
         except OSError as exc:
             print(
@@ -750,7 +751,7 @@ def report_inconclusive(repo, why, notifier):
 
 def backstop(args):
     """One night for `args.repo`; the exit code."""
-    root = os.path.abspath(args.repo)
+    root = str(Path(args.repo).resolve())
     try:
         repo = shellcmd.origin_slug(root)
     except shellcmd.CmdError as exc:
@@ -791,10 +792,10 @@ def backstop(args):
             f"{one_line(exc, 300)}",
             args.notify,
         )
-    state_dir = os.environ.get("BACKSTOP_DIR") or os.path.expanduser(
-        "~/.cache/backstop"
+    state_dir = os.environ.get("BACKSTOP_DIR") or str(
+        Path("~/.cache/backstop").expanduser()
     )
-    os.makedirs(state_dir, exist_ok=True)
+    Path(state_dir).mkdir(parents=True, exist_ok=True)
     ctx = Ctx(root, repo, default, state_dir, issue_tracker.GhTracker(repo))
     result = night(ctx, args.jobs, args.workflow)
     # A CI night has no local log of its own (the one on disk is an earlier
@@ -826,7 +827,7 @@ def backstop(args):
             "backstop: always-on word count was not taken (the checker failed to run)"
         )
     if result.outcome == GREEN:
-        with open(last_green_path(ctx), "w") as f:
+        with last_green_path(ctx).open("w") as f:
             f.write(result.sha + "\n")
         print(f"backstop: {repo} green at {result.sha}")
         # One notice per green night, naming every reported number at once.
