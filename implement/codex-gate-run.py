@@ -86,7 +86,7 @@ def main():
     out = d / f"codex-adversarial-{a.ticket}-gate.out"
     record = d / f"codex-adversarial-{a.ticket}-gate.json"
     record.unlink(missing_ok=True)
-    gate = os.environ.get("CODEX_USAGE_GATE") or HERE / "codex-usage-gate.py"
+    gate = os.environ.get("CODEX_USAGE_GATE") or str(HERE / "codex-usage-gate.py")
 
     before = usage(gate)
     launch, started = head(), now()

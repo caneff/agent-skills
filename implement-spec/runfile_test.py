@@ -606,7 +606,7 @@ def test_a_write_that_dies_before_it_finishes_leaves_the_old_run_intact(
 
     assert Path(runfile.path("run-1", root=root)).read_text() == before
     assert runs_in(root) == ["run-1.json"], names_in(root)
-    assert not [n for n in names_in(root) if n.endswith(".tmp")], names_in(root)
+    assert not [n for n in names_in(root) if ".tmp" in n], names_in(root)
 
 
 def test_a_run_killed_mid_flight_is_recovered_by_a_second_process(cli):
@@ -692,11 +692,11 @@ def test_show_prints_the_run_without_touching_it(cache, cli):
         "--agent",
         "agent-a",
     )
-    before = Path(str(Path(cache, "run-1.json"))).read_text()
+    before = Path(cache, "run-1.json").read_text()
     got = cli("show", "run-1")
     assert got.returncode == 0, got.stderr
     assert "run run-1" in got.stdout and "agent-a" in got.stdout, got.stdout
-    assert Path(str(Path(cache, "run-1.json"))).read_text() == before
+    assert Path(cache, "run-1.json").read_text() == before
 
 
 def test_a_refusal_is_one_stderr_line_and_a_nonzero_exit(cli):

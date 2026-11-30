@@ -126,7 +126,7 @@ def seam_of(root, seam=None, blind_to=None):
     is only emphasis markers (`- **Seam**:**` reads as the value `**`),
     which names nothing.
     """
-    if not Path(root).is_dir():
+    if not root or not Path(root).is_dir():
         # Distinct from a repo that declares nothing: a typo'd root reported
         # as a policy gap sends the reader to edit an `AGENTS.md` that was
         # never the problem.

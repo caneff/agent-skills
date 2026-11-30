@@ -325,7 +325,7 @@ def round_findings(reviews, n, branch, axis, rnd, stem, rowed, skipped, problems
         )
         return []
     ids = []
-    for fresh in (branch.fresh(path), branch.fresh(str(Path(reviews) / marker))):
+    for fresh in (branch.fresh(path), branch.fresh(Path(reviews) / marker)):
         if fresh:
             problems.append(fresh)
     for num, line in lines:

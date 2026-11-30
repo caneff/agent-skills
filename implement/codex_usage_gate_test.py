@@ -584,7 +584,7 @@ def test_every_discovered_suite_is_skipped_by_the_size_check(newdir):
     # A mod folder (`flow/mods/<name>`) is one suite label for the `*.test.ts` files inside it.
     repo = HERE.parent
     mod_tests = [
-        os.path.relpath(Path(d) / f, repo)
+        str((Path(d) / f).relative_to(repo))
         for x in suites
         if (Path(repo) / x).is_dir()
         for d, _, files in os.walk(Path(repo) / x)

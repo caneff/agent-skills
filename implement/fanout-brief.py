@@ -218,7 +218,7 @@ def no_test_cause(cmd, worktree):
         if not words:
             continue
         if words[0] == "cd" and len(words) == 2:
-            cwd = Path(cwd) / words[1]
+            cwd = str(Path(cwd) / words[1])
         elif is_pytest_only_script(words, cwd):
             script = words[1]
         elif words[0] not in NO_TEST_WORDS:
@@ -346,7 +346,7 @@ def main(argv):
     p.add_argument("--ceiling", type=int, default=600)
     a = p.parse_args(argv)
     a.repo = review_cache.fold_repo(a.repo)
-    a.worktree = str(Path(a.worktree).resolve())
+    a.worktree = str(Path(a.worktree).absolute())
     if not re.fullmatch(r"[A-Za-z0-9._-]+", a.repo):
         print(f"fanout-brief: repo {a.repo!r} is not a plain name", file=sys.stderr)
         return 2

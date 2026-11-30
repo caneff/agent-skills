@@ -16,7 +16,7 @@ import runfile
 from run_fixtures import SHA_A, SHA_B, commit_in, drop_repo_field, linked_worktree
 
 # A real git checkout to record as a run's target when the case is not about it.
-REPO = os.path.realpath(str(Path(__file__).resolve().parent / ".."))
+REPO = str(Path(__file__).resolve().parent.parent)
 
 COUNTS = str(Path(__file__).resolve().parent / "counts.py")
 
@@ -281,7 +281,7 @@ def test_cli_counts_keys_the_cache_on_the_common_git_dir_not_the_checkout_name_1
     # that and the checkout's own name differ.
     work = str(Path(home, "the-checkout"))
     gitdir = str(Path(home, "gitdirs", "sep.git"))
-    Path(str(Path(gitdir).parent)).mkdir(parents=True)
+    Path(gitdir).parent.mkdir(parents=True)
     Path(work).mkdir(parents=True)
     subprocess.run(
         ["git", "init", "-q", "--separate-git-dir", gitdir, work], check=True
@@ -427,7 +427,7 @@ def test_cli_counts_reads_the_folded_cache_directory_for_a_repo_named_agent_skil
     # `review_ledger.py cache-dir` folds `agent-skills` onto `skills`: workers write there.
     work = str(Path(home, "the-checkout"))
     gitdir = str(Path(home, "agent-skills", "sep.git"))
-    Path(str(Path(gitdir).parent)).mkdir(parents=True)
+    Path(gitdir).parent.mkdir(parents=True)
     Path(work).mkdir(parents=True)
     subprocess.run(
         ["git", "init", "-q", "--separate-git-dir", gitdir, work], check=True

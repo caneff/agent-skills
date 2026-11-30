@@ -116,6 +116,16 @@ class World:
             return f.read().splitlines()
 
 
+def test_a_blank_state_path_is_not_a_state_file_to_remove(tmp_path, monkeypatch):
+    # `Path("")` is `.`: an unset `--state` must not reach `unlink` on the
+    # current directory, and the repo with no narrowed line still exits 3.
+    monkeypatch.chdir(tmp_path)
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "AGENTS.md").write_text("# nothing declared\n")
+    assert selector_check.record_listing(str(root), "") is False
+
+
 @pytest.fixture
 def w(tmp_path):
     return World(tmp_path)

@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import fixture_identity
 
 # A real git checkout to record as a run's target when the case is not about it.
-REPO = os.path.realpath(str(Path(__file__).resolve().parent / ".."))
+REPO = str(Path(__file__).resolve().parent.parent)
 
 
 @pytest.fixture
@@ -406,7 +406,7 @@ def test_each_pick_prints_its_implement_dispatch_command_carrying_the_run(tmp):
     # given. It also carries the run's recorded target checkout, not the
     # cwd's: `implement-dispatch` resolves issue numbers against a
     # checkout, and the cwd may be another repo.
-    target = os.path.realpath(str(Path(tmp, "target")))
+    target = str(Path(tmp, "target").resolve())
     Path(target).mkdir(parents=True)
     subprocess.run(["git", "init", "-q", target], check=True)
     cand, live, env = run_file_dispatch(tmp, ("none",), repo=target)
@@ -436,7 +436,7 @@ def test_each_pick_prints_its_implement_dispatch_command_carrying_the_run(tmp):
 
 
 def test_the_printed_command_shell_quotes_a_target_path_with_a_space_1190(tmp):
-    target = os.path.realpath(str(Path(tmp, "a repo")))
+    target = str(Path(tmp, "a repo").resolve())
     Path(target).mkdir(parents=True)
     subprocess.run(["git", "init", "-q", target], check=True)
     cand, live, env = run_file_dispatch(tmp, ("none",), repo=target)

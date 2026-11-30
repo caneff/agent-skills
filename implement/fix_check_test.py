@@ -336,8 +336,8 @@ def rebased(make_world):
     w = make_world(author_date=time.time() - 3600)
     w.findings(standards=["S1"])
     written = time.time() - 1800  # after the commits were authored, before the rebase
-    for name in [p.name for p in Path(w.reviews).iterdir()]:
-        os.utime(Path(w.reviews) / name, (written, written))
+    for sidecar in Path(w.reviews).iterdir():
+        os.utime(sidecar, (written, written))
     w.commit(w.primary, "moved-on")
     w.git(w.primary, "push", "-q", "origin", "main")
     w.git(w.work, "fetch", "-q", "origin")

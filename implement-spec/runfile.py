@@ -236,10 +236,10 @@ def save(run, root=None):
     flushed to disk, and moved over it with `os.replace`. A reader sees the
     old file or the new one, never a torn one."""
     target = path(run["run_id"], root)
-    directory = str(Path(target).parent)
+    directory = Path(target).parent
     tmp = f"{target}.tmp.{os.getpid()}"
     try:
-        Path(directory).mkdir(parents=True, exist_ok=True)
+        directory.mkdir(parents=True, exist_ok=True)
         with Path(tmp).open("w") as fh:
             json.dump(run, fh, indent=2, sort_keys=True)
             fh.write("\n")

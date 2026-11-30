@@ -293,7 +293,7 @@ def record_listing(root, state_path, rev=None, base=None):
     declares no narrowed line: nothing is written. Any state an earlier run
     left is removed first, so a run that dies before writing is read as
     "no listing record", never as the previous merge's listing."""
-    if Path(state_path).exists():
+    if Path(state_path).is_file():
         Path(state_path).unlink()
     narrowed = read_narrowed(root, rev, base)
     if narrowed is None:

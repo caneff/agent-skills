@@ -103,7 +103,7 @@ def _proc_start(pid, proc_root="/proc"):
     touching this file at all.
     """
     try:
-        with Path(f"{proc_root}/{pid}/stat").open() as fh:
+        with Path(proc_root) / str(pid) / "stat".open() as fh:
             text = fh.read()
     except OSError:
         return None

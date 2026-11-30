@@ -61,7 +61,7 @@ def repo(tmp_path_factory):
             files = {**files, "AGENTS.md": agents}
         for path, text in files.items():
             full = str(Path(root, path))
-            Path(str(Path(full).parent)).mkdir(parents=True, exist_ok=True)
+            Path(full).parent.mkdir(parents=True, exist_ok=True)
             with Path(full).open("w") as fh:
                 fh.write(text)
         return root

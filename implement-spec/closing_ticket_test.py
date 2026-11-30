@@ -472,6 +472,15 @@ def test_a_root_that_is_not_a_directory_is_not_a_missing_declaration(repo):
     assert "declares no" not in str(exc.value), exc.value
 
 
+def test_a_blank_root_is_not_the_current_directory(repo, monkeypatch):
+    # An unset `$ROOT` reaches here as "": `Path("")` is `.`, so without the
+    # guard the check would read whatever repo the caller happens to sit in.
+    monkeypatch.chdir(repo())
+    with pytest.raises(T.SeamError) as exc:
+        body("", spec=366, surfaces=[])
+    assert "not a directory" in str(exc.value), exc.value
+
+
 def test_an_agents_file_that_is_not_utf8_is_reported_not_raised(repo):
     root = repo(agents=None)
     with Path(root, "AGENTS.md").open("wb") as fh:
