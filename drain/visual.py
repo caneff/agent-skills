@@ -15,6 +15,7 @@ twice takes the worse answer, and a surface only one side rendered is
 import collections
 import os
 import re
+from pathlib import Path
 
 PASS, REGRESSION, UNSURE = "pass", "regression", "unsure"
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".gif")
@@ -38,7 +39,7 @@ Verdict = collections.namedtuple("Verdict", "kind why")
 def images_in(directory):
     """The image files under `directory`, as paths relative to it, sorted."""
     return sorted(
-        os.path.relpath(os.path.join(root, name), directory)
+        os.path.relpath(Path(root, name), directory)
         for root, _, files in os.walk(directory)
         for name in files
         if name.lower().endswith(IMAGE_SUFFIXES)
@@ -51,8 +52,8 @@ def pair_up(base_dir, head_dir):
     return [
         Pair(
             name,
-            os.path.join(base_dir, name) if name in base else None,
-            os.path.join(head_dir, name) if name in head else None,
+            str(Path(base_dir, name)) if name in base else None,
+            str(Path(head_dir, name)) if name in head else None,
         )
         for name in sorted(base | head)
     ]

@@ -178,11 +178,10 @@ import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 for _dir in ("drain", "implement-spec", "implement", "common"):
-    sys.path.insert(
-        0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", _dir)
-    )
+    sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / _dir))
 
 import frontier
 import owners
@@ -268,7 +267,9 @@ FRONTIER_RETRY_SECONDS = float(os.environ.get("DRAIN_FRONTIER_RETRY_SECONDS", 45
 # an unattended drain with no message. Test hook, not an option.
 HERDR_SECONDS = float(os.environ.get("DRAIN_HERDR_SECONDS", 30))
 # Where `job-run` keeps one directory per run; a test points it elsewhere.
-JOBS_DIR = os.environ.get("DRAIN_JOBS_DIR", os.path.expanduser("~/.cache/agent-jobs"))
+JOBS_DIR = os.environ.get(
+    "DRAIN_JOBS_DIR", str(Path("~/.cache/agent-jobs").expanduser())
+)
 IDLE = ("idle", "done")
 # `blocked` is a permission or question dialog nobody here can answer.
 STALLED = ("blocked",)
@@ -431,7 +432,7 @@ def read_queue(ctx):
         queue,
         sorted(waiting),
         stranded,
-        sorted(passed_over(issues, buckets) + list(barren.items())),
+        sorted(passed_over(ctx, issues, buckets) + list(barren.items())),
     )
 
 
@@ -552,13 +553,16 @@ def held_reason(bucket, entry, native=()):
     return f"blocked: {entry['why']}"
 
 
-def passed_over(issues, buckets):
+def passed_over(ctx, issues, buckets):
     """`[(number, why)]` for each open ready ticket that is not in the queue and
     not a slice (its spec run builds it, or `waiting:` / `stranded:` name it)."""
     why = {}
     for name in ("blocked", "unresolved"):
         for t in buckets[name]:
-            why[t["number"]] = held_reason(name, t)
+            # only an entry with no listed blocker is held by a native dependency
+            unlisted = name == "blocked" and not t["blockers"]
+            native = native_blockers(ctx, issues[t["number"]]) if unlisted else ()
+            why[t["number"]] = held_reason(name, t, native)
     placed = {t["number"] for bucket in buckets.values() for t in bucket}
     for n, issue in issues.items():
         labels = labels_of(issue)
@@ -591,7 +595,7 @@ def branch_of(n, kind):
 
 
 def workspace_of(ctx, branch):
-    return os.path.join(ctx.root, ".claude", "worktrees", branch)
+    return str(Path(ctx.root, ".claude", "worktrees", branch))
 
 
 def workspace_path(ctx, n, kind):
@@ -603,7 +607,7 @@ def anchors(ctx, queue):
     workspace. A ticket drain handed to Chris keeps its workspace, and
     `implement-dispatch` refuses to start where one exists, so a re-readied one
     would stop every later drain at it."""
-    return [t for t in queue if not os.path.isdir(workspace_path(ctx, t[0], t[2]))]
+    return [t for t in queue if not Path(workspace_path(ctx, t[0], t[2])).is_dir()]
 
 
 def put_first(queue, want):
@@ -622,10 +626,10 @@ def put_first(queue, want):
 def claim_lock(ctx):
     """The lock `implement-dispatch` holds around its own claims, so a spec
     run dispatching at the same moment cannot claim the same ticket."""
-    path = os.path.expanduser(
+    path = Path(
         "~/.implement-dispatch-claim-" + ctx.repo.replace("/", "__") + ".lock"
-    )
-    with open(path, "a") as lock:
+    ).expanduser()
+    with path.open("a") as lock:
         for _ in range(30):
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -793,7 +797,7 @@ def agent_name(ctx, lead, kind):
     directory name cut to fit 32 characters with `-<lead>` (`-spec-<lead>` for a
     spec run), as that command does (`implement_dispatch.rs`)."""
     suffix = f"-spec-{lead}" if kind == SPEC else f"-{lead}"
-    return os.path.basename(ctx.root)[: 32 - len(suffix)] + suffix
+    return Path(ctx.root).name[: 32 - len(suffix)] + suffix
 
 
 def agent_info(name):
@@ -868,7 +872,7 @@ def ask_claude(ctx, prompt, log):
         CHOOSER_SECONDS,
         preexec=_cap_session,
     )
-    with open(log, "a") as out:
+    with Path(log).open("a") as out:
         out.write(text)
     return code, text
 
@@ -886,7 +890,7 @@ def choose_bundle(ctx, anchor, others, log):
         anchor, [(n, t, excerpt(ctx, n)) for n, t in others], ctx.bundle_max
     )
     with (
-        open(log, "w") as out
+        Path(log).open("w") as out
     ):  # the prompt first, so a chooser that fails still leaves what it was given
         out.write(prompt + "\n\n--- chooser output ---\n")
     try:
@@ -950,20 +954,20 @@ def live_job(workspace):
     directory for days, and its pid may be reused) or a cwd we may not read is not live."""
     root = os.path.realpath(workspace)
     try:
-        names = sorted(os.listdir(JOBS_DIR))
+        names = sorted(p.name for p in Path(JOBS_DIR).iterdir())
     except OSError:
         return None
     for name in names:
-        run = os.path.join(JOBS_DIR, name)
-        if os.path.exists(os.path.join(run, "exit")):
+        run = Path(JOBS_DIR, name)
+        if (run / "exit").exists():
             continue
         try:
-            with open(os.path.join(run, "pid")) as f:
+            with (run / "pid").open() as f:
                 pid = int(f.read().strip())
-            with open(f"/proc/{pid}/cmdline", "rb") as f:
+            with Path(f"/proc/{pid}/cmdline").open("rb") as f:
                 if b"job-run" not in f.read():
                     continue
-            cwd = os.path.realpath(os.readlink(f"/proc/{pid}/cwd"))
+            cwd = os.path.realpath(Path(f"/proc/{pid}/cwd").readlink())
         except (OSError, ValueError):
             continue
         if cwd == root or cwd.startswith(root + os.sep):
@@ -1073,7 +1077,7 @@ def last_line(log):
     after its `RUNNING` line), cut to one short line; what stands for it when
     the command printed nothing, or when the log cannot be read."""
     try:
-        with open(log, errors="replace") as f:
+        with Path(log).open(errors="replace") as f:
             lines = f.read().splitlines()
     except OSError as exc:
         return f"the seam exited {DEFER_EXIT}; its log could not be read ({one_line(exc, 150)})"
@@ -1086,8 +1090,8 @@ def last_line(log):
     )
 
 
-SELECTOR_CHECK = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "..", "implement", "selector_check.py"
+SELECTOR_CHECK = str(
+    Path(__file__).absolute().parent / ".." / "implement" / "selector_check.py"
 )
 # What the run writes to its log before the per-change command, so a failure
 # names the command that ran, not the shell around it.
@@ -1192,14 +1196,12 @@ def seam(ctx, head, log, pr, body):
             return main
         except tracker.TrackerError:
             pass
-    log = os.path.abspath(
-        log
-    )  # the commands run in the scratch tree, not in drain's cwd
+    # the commands run in the scratch tree, not in drain's cwd
+    log = str(Path(log).absolute())
     with contextlib.suppress(FileNotFoundError):
-        os.remove(
-            log
-        )  # a conflict writes no log, and an earlier drain's must not answer for it
-    state = shlex.quote(os.path.splitext(log)[0] + "-selector.json")
+        # a conflict writes no log, and an earlier drain's must not answer for it
+        Path(log).unlink()
+    state = shlex.quote(str(Path(log).with_suffix("")) + "-selector.json")
     tool = (
         f"{shlex.quote(sys.executable)} {shlex.quote(os.path.normpath(SELECTOR_CHECK))}"
     )
@@ -1225,7 +1227,7 @@ def seam_failure(log):
     per-change command that ran, or `None` when neither got that far (a
     conflict, an install), whose own error then stands."""
     try:
-        with open(log, errors="replace") as f:
+        with Path(log).open(errors="replace") as f:
             lines = f.read().splitlines()
     except OSError:
         return None
@@ -1295,7 +1297,7 @@ def check_merge(ctx, branch, view):
     base: a check of an older main is no check of the tree the merge
     lands. Main moving under `BASE_CHECKS` checks in a row is a
     `DrainError`."""
-    log = os.path.join(ctx.log_dir, f"{branch}-seam.log")
+    log = str(Path(ctx.log_dir, f"{branch}-seam.log"))
     for _ in range(BASE_CHECKS):
         try:
             checked = seam(
@@ -1317,9 +1319,8 @@ def run_shots(ctx, command, rev, head, out, log):
     merged in when given), its images going to the empty directory `out`. A failed run is a
     `VisualHold`, whatever its exit status: a `DEFER_EXIT` here defers nothing."""
     shutil.rmtree(out, ignore_errors=True)
-    os.makedirs(
-        out
-    )  # `out` is absolute: the command runs in a scratch tree that is then deleted
+    # `out` is absolute: the command runs in a scratch tree that is then deleted
+    Path(out).mkdir(parents=True)
     try:
         scratch_run.run_in_scratch_tree(
             ctx.root,
@@ -1338,7 +1339,7 @@ def run_shots(ctx, command, rev, head, out, log):
 def run_judge(ctx, prompt, log):
     """The visual judge's answer, its prompt and output kept in `log`. A judge
     that fails or times out is a `VisualHold`."""
-    with open(log, "w") as out:
+    with Path(log).open("w") as out:
         out.write(prompt + "\n\n--- judge output ---\n")
     try:
         code, text = ask_claude(ctx, prompt, log)
@@ -1369,11 +1370,9 @@ def visual_check(ctx, branch, view):
         if not selector_check.visual_touches(declared, changed):
             say(f"visual {tickets}: no visual path touched")
             return
-        out = os.path.abspath(os.path.join(ctx.log_dir, "visual", branch))
-        base_dir, head_dir = os.path.join(out, "base"), os.path.join(out, "head")
-        log = os.path.abspath(
-            os.path.join(ctx.log_dir, f"{repo_slug(ctx)}-{branch}-visual")
-        )
+        out = str(Path(ctx.log_dir, "visual", branch).absolute())
+        base_dir, head_dir = str(Path(out, "base")), str(Path(out, "head"))
+        log = str(Path(ctx.log_dir, f"{repo_slug(ctx)}-{branch}-visual").absolute())
         run_shots(ctx, declared.command, main, None, base_dir, log + "-base.log")
         run_shots(ctx, declared.command, main, head, head_dir, log + "-head.log")
         pairs = visual.pair_up(base_dir, head_dir)
@@ -1796,9 +1795,7 @@ def work(ctx, anchor, others, resumed, started, kind):
                         ctx,
                         anchor,
                         others,
-                        os.path.join(
-                            ctx.log_dir, f"{repo_slug(ctx)}-{branch}-choose.log"
-                        ),
+                        str(Path(ctx.log_dir, f"{repo_slug(ctx)}-{branch}-choose.log")),
                     )
                     if why:
                         asked(
@@ -2223,7 +2220,7 @@ def main(argv):
         common = git(
             ["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=args.repo
         )
-        root = os.path.dirname(common)
+        root = str(Path(common).parent)
         repo = origin_slug(root)
         issues = tracker.GhTracker(repo)
         login = asked(issues.viewer_login)
@@ -2239,10 +2236,10 @@ def main(argv):
                 "drain only runs on the caller's own repos"
             )
         default = shellcmd.default_branch(root)
-        log_dir = os.environ.get("DRAIN_LOG_DIR") or os.path.expanduser(
-            "~/.cache/drain"
+        log_dir = os.environ.get("DRAIN_LOG_DIR") or str(
+            Path("~/.cache/drain").expanduser()
         )
-        os.makedirs(log_dir, exist_ok=True)
+        Path(log_dir).mkdir(parents=True, exist_ok=True)
     except (DrainError, shellcmd.CmdError) as exc:
         print(f"drain.py: {exc}", file=sys.stderr)
         return 1

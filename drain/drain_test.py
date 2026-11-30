@@ -21,11 +21,12 @@ import shutil
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-DRAIN = os.path.join(HERE, "drain.py")
+HERE = str(Path(__file__).absolute().parent)
+DRAIN = str(Path(HERE, "drain.py"))
 sys.path.insert(0, HERE)
 
 FAKE_GH = r"""#!/usr/bin/env python3
@@ -326,13 +327,13 @@ echo "$@" >> "$CLEANUP_LOG"
 
 
 def write(path, text, mode=0o644):
-    with open(path, "w") as f:
+    with Path(path).open("w") as f:
         f.write(text)
-    os.chmod(path, mode)
+    Path(path).chmod(mode)
 
 
 def read(path):
-    with open(path) as f:
+    with Path(path).open() as f:
         return f.read()
 
 
@@ -348,21 +349,21 @@ class Sandbox:
     def __init__(self, tmp_path):
         self.tmp = tmp_path
         t = str(tmp_path)
-        self.home = os.path.join(t, "home")
-        os.mkdir(self.home)
+        self.home = str(Path(t, "home"))
+        Path(self.home).mkdir()
         write(
-            os.path.join(self.home, ".gitconfig"),
+            str(Path(self.home, ".gitconfig")),
             "[user]\n\tname = t\n\temail = t@example.test\n",
         )
         self.env = {
             **os.environ,
             "HOME": self.home,
-            "GIT_CONFIG_GLOBAL": os.path.join(self.home, ".gitconfig"),
+            "GIT_CONFIG_GLOBAL": str(Path(self.home, ".gitconfig")),
             "GIT_CONFIG_NOSYSTEM": "1",
-            "XDG_CONFIG_HOME": os.path.join(self.home, "xdg"),
+            "XDG_CONFIG_HOME": str(Path(self.home, "xdg")),
         }
-        self.bin = os.path.join(t, "bin")
-        os.mkdir(self.bin)
+        self.bin = str(Path(t, "bin"))
+        Path(self.bin).mkdir()
         for name, body in (
             ("gh", FAKE_GH),
             ("claude", STUB_CLAUDE),
@@ -370,28 +371,28 @@ class Sandbox:
             ("herdr", STUB_HERDR),
             ("implement-dispatch", STUB_DISPATCH),
         ):
-            write(os.path.join(self.bin, name), body, 0o755)
-        self.origin = os.path.join(t, "origin.git")
-        self.repo = os.path.join(t, "repo")
+            write(Path(self.bin, name), body, 0o755)
+        self.origin = str(Path(t, "origin.git"))
+        self.repo = str(Path(t, "repo"))
         self.git(t, "init", "-q", "--bare", "-b", "main", self.origin)
         self.git(t, "clone", "-q", self.origin, self.repo)
         self.git(self.repo, "checkout", "-q", "-b", "main")
-        write(os.path.join(self.repo, "README"), "x\n")
+        write(Path(self.repo, "README"), "x\n")
         self.git(self.repo, "add", ".")
         self.git(self.repo, "commit", "-qm", "init")
-        write(os.path.join(self.repo, "marker"), "m\n")
+        write(Path(self.repo, "marker"), "m\n")
         self.git(self.repo, "add", ".")
         self.git(self.repo, "commit", "-qm", "marker")
         self.git(self.repo, "push", "-q", "origin", "main")
         self.git(self.repo, "remote", "set-head", "origin", "main")
         self.set_origin("me/repo")
         self.set_seam("true")
-        self.state_path = os.path.join(t, "state.json")
-        self.dispatch_log = os.path.join(t, "claude.log")
-        self.cleanup_log = os.path.join(t, "cleanup.log")
-        self.herdr_log = os.path.join(t, "herdr.log")
-        self.seam_log = os.path.join(t, "seam.log")
-        self.chooser_log = os.path.join(t, "chooser.log")
+        self.state_path = str(Path(t, "state.json"))
+        self.dispatch_log = str(Path(t, "claude.log"))
+        self.cleanup_log = str(Path(t, "cleanup.log"))
+        self.herdr_log = str(Path(t, "herdr.log"))
+        self.seam_log = str(Path(t, "seam.log"))
+        self.chooser_log = str(Path(t, "chooser.log"))
         self.write_state({})
 
     def set_seam(self, seam, narrowed=None):
@@ -401,7 +402,7 @@ class Sandbox:
         text = f"## End-to-end seam\n\n- **Seam**: `{seam}`\n- **Blind to**: the live editor\n"
         if narrowed:
             text += f"- **Narrowed**: `{narrowed}`\n"
-        write(os.path.join(self.repo, "AGENTS.md"), text)
+        write(Path(self.repo, "AGENTS.md"), text)
         self.git(self.repo, "add", ".")
         self.git(self.repo, "commit", "-q", "--allow-empty", "-m", "seam")
         self.git(self.repo, "push", "-q", "origin", "main")
@@ -420,14 +421,12 @@ class Sandbox:
         """origin reads as github.com/<slug> but fetches from the bare repo: its URL is a path
         ending `github.com/<slug>.git`, a symlink to the bare repo. (`git remote get-url`, which the
         shared helper reads, applies `insteadOf`, so a rewrite would hide the slug.)"""
-        link = os.path.join(
-            os.path.dirname(self.origin), "hosts", "github.com", f"{slug}.git"
-        )
-        os.makedirs(os.path.dirname(link), exist_ok=True)
+        link = Path(self.origin).parent / "hosts" / "github.com" / f"{slug}.git"
+        link.parent.mkdir(parents=True, exist_ok=True)
         if os.path.lexists(link):
-            os.remove(link)
-        os.symlink(serves or self.origin, link)
-        self.git(self.repo, "remote", "set-url", "origin", link)
+            link.unlink()
+        link.symlink_to(serves or self.origin)
+        self.git(self.repo, "remote", "set-url", "origin", str(link))
 
     def write_state(self, issues, prs=None, comments=None, login="me"):
         full = {
@@ -465,13 +464,13 @@ class Sandbox:
             "HERDR_LOG": self.herdr_log,
             "SEAM_LOG": self.seam_log,
             "CHOOSER_LOG": self.chooser_log,
-            "JUDGE_LOG": os.path.join(self.tmp, "judge.log"),
+            "JUDGE_LOG": str(Path(self.tmp, "judge.log")),
             "DRAIN_POLL_SECONDS": "0.05",
             "DRAIN_FRONTIER_RETRY_SECONDS": "0.05",
             "FRONTIER_SETTLE_SECONDS": "0.05",
             "DRAIN_IDLE_GRACE_SECONDS": "0.3",
             "DRAIN_SPEC_WALL_CLOCK_SECONDS": "20",
-            "DRAIN_LOG_DIR": os.path.join(self.tmp, "logs"),
+            "DRAIN_LOG_DIR": str(Path(self.tmp, "logs")),
             **(env or {}),
         }
 
@@ -500,26 +499,26 @@ class Sandbox:
         """The `implement-dispatch` calls, one per bundle started."""
         return (
             [json.loads(line) for line in read(self.dispatch_log).splitlines()]
-            if os.path.exists(self.dispatch_log)
+            if Path(self.dispatch_log).exists()
             else []
         )
 
     def chooser_runs(self):
         return (
             [json.loads(line) for line in read(self.chooser_log).splitlines()]
-            if os.path.exists(self.chooser_log)
+            if Path(self.chooser_log).exists()
             else []
         )
 
     def herdr_calls(self):
         return (
             [json.loads(line) for line in read(self.herdr_log).splitlines()]
-            if os.path.exists(self.herdr_log)
+            if Path(self.herdr_log).exists()
             else []
         )
 
     def worktree(self, n):
-        return os.path.join(self.repo, ".claude", "worktrees", f"implement-{n}")
+        return str(Path(self.repo, ".claude", "worktrees", f"implement-{n}"))
 
     def labels(self, n):
         return self.state()["issues"][str(n)]["labels"]
@@ -543,7 +542,7 @@ class Sandbox:
     def seam_runs(self):
         return (
             [x.rstrip() for x in read(self.seam_log).splitlines()]
-            if os.path.exists(self.seam_log)
+            if Path(self.seam_log).exists()
             else []
         )
 
@@ -553,19 +552,19 @@ class Sandbox:
         logs the call; the seam command logs `seam` only when
         `<where>/node_modules` is there."""
         write(
-            os.path.join(self.bin, "npm"),
+            str(Path(self.bin, "npm")),
             '#!/bin/sh\necho "npm $*" >> "$SEAM_LOG"\ntest "$NPM_RED" = 1 && exit 1\n'
             'test "$1" = ci && mkdir node_modules\n',
             0o755,
         )
         if lock:
-            os.makedirs(os.path.join(self.repo, where), exist_ok=True)
-            write(os.path.join(self.repo, where, "package-lock.json"), "{}\n")
+            Path(self.repo, where).mkdir(parents=True, exist_ok=True)
+            write(Path(self.repo, where, "package-lock.json"), "{}\n")
             self.git(self.repo, "add", ".")
             self.git(self.repo, "commit", "-qm", "lockfile")
             self.git(self.repo, "push", "-q", "origin", "main")
         self.set_seam(
-            f'test -d {os.path.join(where, "node_modules")} && echo seam >> "$SEAM_LOG"'
+            f'test -d {Path(where, "node_modules")!s} && echo seam >> "$SEAM_LOG"'
         )
 
 
@@ -649,7 +648,7 @@ def test_the_choose_log_holds_the_prompt_the_chooser_judged_from_even_when_it_fa
         {1: {}, 2: {"body": "distinctive-excerpt\n## Blocked by\n\n- None\n"}}
     )
     sb.drain("--once", env={"CHOOSER_FAIL": "1"})
-    log = read(os.path.join(sb.tmp, "logs", "me__repo-implement-1-choose.log"))
+    log = read(Path(sb.tmp, "logs", "me__repo-implement-1-choose.log"))
     assert "- #2 ticket 2: distinctive-excerpt" in log
 
 
@@ -794,7 +793,7 @@ def test_a_chooser_that_fails_or_says_nothing_usable_bundles_the_anchor_alone(sb
         sb.drain("--once", env=env)
         assert sb.dispatch_runs()[-1]["tickets"] == ["1"], env
         assert sb.labels(2) == ["ready-for-agent"], env
-        os.remove(sb.dispatch_log)
+        Path(sb.dispatch_log).unlink()
         sb.git(sb.repo, "worktree", "remove", "--force", sb.worktree(1))
         sb.git(sb.repo, "branch", "-D", "implement-1")
 
@@ -931,13 +930,13 @@ def test_a_base_branch_modified_refusal_is_retried(sb):
 def test_a_pr_the_wait_refuses_never_reaches_the_seam(sb, env):
     # `verify_pr`'s own settle, not the merge's: the seam is a full test run,
     # so a conflict or a failed check is refused before it, not after.
-    marker = os.path.join(str(sb.tmp), "seam-ran")
+    marker = str(Path(sb.tmp, "seam-ran"))
     sb.write_state({1: {}})
     sb.set_seam(f"touch {marker}")
     sb.drain(
         "--once", env=dict(env, RESET_TO_OLD="1")
     )  # main moved past the PR's base, so a seam would run
-    assert not os.path.exists(marker)
+    assert not Path(marker).exists()
     assert "merged" not in sb.state()
 
 
@@ -952,7 +951,7 @@ def test_a_red_seam_is_a_failed_build(sb):
 def defer_seam(sb, *lines):
     """A seam that defers the PR of ticket 1 (the tree holds `work-1.txt`) once per line of
     `lines`, printing `obs: <line>` last and exiting 75, then passes; every other tree passes."""
-    left = os.path.join(sb.tmp, "defers-left")
+    left = str(Path(sb.tmp, "defers-left"))
     write(left, "".join(x + "\n" for x in lines))
     sb.set_seam(
         f"if test -e work-1.txt && test -s {left}; then echo starting; "
@@ -1051,7 +1050,7 @@ def test_the_seam_runs_on_the_pr_merged_into_current_main(sb):
     # main, `work-1.txt` from the PR, so only the merge holds both.
     sb.write_state({1: {}})
     sb.set_seam("test -e tip && test -e work-1.txt")
-    write(os.path.join(sb.repo, "tip"), "t\n")
+    write(Path(sb.repo, "tip"), "t\n")
     sb.git(sb.repo, "add", ".")
     sb.git(sb.repo, "commit", "-qm", "tip")
     sb.git(sb.repo, "push", "-q", "origin", "main")
@@ -1162,7 +1161,7 @@ def test_a_dispatch_refusal_stops_the_drain_and_leaves_the_ticket_ready(sb):
 
 def test_the_bundle_is_announced_while_its_worker_is_still_building(sb):
     sb.write_state({1: {"title": "first"}, 2: {"title": "second"}})
-    hold = os.path.join(sb.tmp, "hold")
+    hold = str(Path(sb.tmp, "hold"))
     write(hold, "")
     proc = sb.drain_live("--once", env={"TAKE": "2", "HERDR_HOLD_FILE": hold})
     try:
@@ -1173,7 +1172,7 @@ def test_the_bundle_is_announced_while_its_worker_is_still_building(sb):
             "the bundle merged while its worker was held working"
         )
     finally:
-        os.remove(hold)
+        Path(hold).unlink()
         _out, _ = proc.communicate(timeout=60)
     for part in ("#1 first", "#2 second", "repo-1"):
         assert part in line
@@ -1332,7 +1331,7 @@ def test_a_rerun_checks_an_open_pr_without_rebuilding(sb):
     )
     wt = sb.worktree(1)
     sb.git(sb.repo, "worktree", "add", "-q", "-b", "implement-1", wt, "origin/main")
-    write(os.path.join(wt, "w.txt"), "w\n")
+    write(Path(wt, "w.txt"), "w\n")
     sb.git(wt, "add", ".")
     sb.git(wt, "commit", "-qm", "worker commit")
     sb.git(wt, "push", "-q", "origin", "HEAD:implement-1")
@@ -1421,7 +1420,7 @@ def test_a_ticket_another_worker_holds_is_not_touched_by_a_merge(sb):
 def test_the_lock_and_agent_names_match_implement_dispatch(sb, tmp_path, monkeypatch):
     # drain cannot import the Rust it mirrors; this pins what it copies.
     source = read(
-        os.path.join(HERE, "..", "flow", "lane", "src", "bin", "implement_dispatch.rs")
+        str(Path(HERE, "..", "flow", "lane", "src", "bin", "implement_dispatch.rs"))
     )
     sys.path.insert(0, HERE)
     import drain
@@ -1438,15 +1437,13 @@ def test_the_lock_and_agent_names_match_implement_dispatch(sb, tmp_path, monkeyp
     monkeypatch.setenv("HOME", str(home))
     with drain.claim_lock(types.SimpleNamespace(repo="owner/name")):
         pass
-    assert os.path.exists(
-        os.path.join(home, ".implement-dispatch-claim-owner__name.lock")
-    )
+    assert Path(home, ".implement-dispatch-claim-owner__name.lock").exists()
     # The worker's herdr agent name drain looks for is the one the Rust formats.
     assert "(32usize).saturating_sub(suffix.len())" in source
     assert 'Mode::Plain => format!("-{n}")' in source
     # ...and drain's own cut, called on a checkout name past 32 characters.
     long_root = "r" * 40
-    ctx = types.SimpleNamespace(root=os.path.join("/x", long_root))
+    ctx = types.SimpleNamespace(root=str(Path("/x", long_root)))
     name = drain.agent_name(ctx, 7, drain.TICKET)
     assert name == long_root[: 32 - len("-7")] + "-7" and len(name) == 32
 
@@ -1478,10 +1475,10 @@ def test_the_login_owns_its_repo_whatever_the_case_of_the_origin(sb):
 def test_refuses_any_repo_when_the_owned_list_cannot_be_read(sb):
     """A lost `common/owned-owners.txt` refuses even the login's own repo (#2005)."""
     sb.write_state({1: {}})
-    missing = os.path.join(sb.tmp, "missing-list")
+    missing = str(Path(sb.tmp, "missing-list"))
     code = (
         "import runpy, sys\n"
-        f"sys.path.insert(0, {os.path.join(HERE, os.pardir, 'common')!r})\n"
+        f"sys.path.insert(0, {str(Path(HERE, os.pardir, 'common'))!r})\n"
         f"import owners; owners.OWNERS_FILE = {missing!r}\n"
         f"sys.argv = [{DRAIN!r}, '--repo', {sb.repo!r}, '--once']\n"
         f"runpy.run_path({DRAIN!r}, run_name='__main__')\n"
@@ -1506,7 +1503,7 @@ def test_each_merge_runs_the_per_change_command_and_no_run_follows_the_last_bund
     )  # main never moves past either PR: the merge still runs it
     assert [m[0] for m in sb.state()["merged"]] == [[1], [2]], r.stdout
     assert sb.seam_runs() == ["run", "run"], r.stdout
-    logs = os.listdir(os.path.join(sb.tmp, "logs"))
+    logs = [p.name for p in Path(sb.tmp, "logs").iterdir()]
     assert not [x for x in logs if x.startswith(("last-green-", "full-suite-"))], logs
 
 
@@ -1520,7 +1517,7 @@ def test_a_declared_narrowed_command_is_listed_then_run_in_place_of_the_seam(sb)
 
 def test_a_repo_that_declares_no_per_change_command_merges_nothing_and_says_why(sb):
     sb.write_state({1: {}})
-    write(os.path.join(sb.repo, "AGENTS.md"), "# Agents\n\nNo seam here.\n")
+    write(Path(sb.repo, "AGENTS.md"), "# Agents\n\nNo seam here.\n")
     sb.git(sb.repo, "add", ".")
     sb.git(sb.repo, "commit", "-qm", "no seam")
     sb.git(sb.repo, "push", "-q", "origin", "main")
@@ -1567,7 +1564,7 @@ def test_a_nested_lockfile_gets_its_dependencies_installed_in_its_own_directory(
 def test_every_tracked_lockfile_gets_its_own_install(sb):
     sb.write_state({1: {}})
     sb.lockfile_repo(where="test-audit")
-    write(os.path.join(sb.repo, "package-lock.json"), "{}\n")
+    write(Path(sb.repo, "package-lock.json"), "{}\n")
     sb.git(sb.repo, "add", ".")
     sb.git(sb.repo, "commit", "-qm", "root lockfile")
     sb.git(sb.repo, "push", "-q", "origin", "main")
@@ -1600,7 +1597,7 @@ def test_a_failed_install_is_a_failed_build_and_the_seam_never_runs(sb):
 def test_an_npm_that_cannot_start_is_a_failed_build_not_a_crash(sb):
     sb.write_state({1: {}})
     sb.lockfile_repo()
-    os.remove(os.path.join(sb.bin, "npm"))
+    Path(sb.bin, "npm").unlink()
     sb.drain(
         "--once",
         env={
@@ -1617,9 +1614,9 @@ def gate_repo(sb, listed, declared=True):
     the `Seam`, with the narrowed `--changed origin/main` form as `Narrowed`
     when `declared`. With `--list` the stub prints `listed` and logs its
     arguments to `$SEAM_LOG`; otherwise it fails the suite `SEAM_RED` names."""
-    os.makedirs(os.path.join(sb.repo, "tests"), exist_ok=True)
+    Path(sb.repo, "tests").mkdir(parents=True, exist_ok=True)
     write(
-        os.path.join(sb.repo, "tests", "all.sh"),
+        str(Path(sb.repo, "tests", "all.sh")),
         '#!/bin/sh\ncase " $* " in *" --list "*) echo "$*" >> "$SEAM_LOG"; printf "%s\\n" '
         + " ".join(listed)
         + "; exit 0;; esac\n"
@@ -1756,7 +1753,7 @@ def test_a_dispatch_that_fails_after_the_claim_is_this_bundles_failed_build(sb):
 
 def test_a_drain_run_from_a_linked_worktree_names_the_primary_checkout(sb):
     sb.write_state({1: {}})
-    linked = os.path.join(sb.tmp, "linked")
+    linked = str(Path(sb.tmp, "linked"))
     sb.git(sb.repo, "worktree", "add", "-q", "--detach", linked, "origin/main")
     r = sb.drain("--once", "--repo", linked)
     assert r.returncode == 0, r.stdout + r.stderr
@@ -1872,7 +1869,7 @@ def test_every_ready_ticket_drain_passed_over_is_named_with_its_reason(sb):
 
 def test_a_ready_ticket_with_a_kept_workspace_is_named_as_passed_over(sb):
     sb.write_state({1: {}})
-    os.makedirs(sb.worktree(1))
+    Path(sb.worktree(1)).mkdir(parents=True)
     r = sb.drain()
     assert "passed over: #1 workspace kept" in r.stdout
 
@@ -2221,7 +2218,7 @@ def test_an_anchor_note_that_names_another_ticket_or_is_malformed_is_not_resumed
 
 def test_a_spec_whose_workspace_is_kept_is_not_picked_again(sb):
     sb.spec_state()
-    os.makedirs(sb.repo + "/.claude/worktrees/spec-1")
+    Path(sb.repo, ".claude", "worktrees", "spec-1").mkdir(parents=True)
     r = sb.drain()
     assert "nothing to drain" in r.stdout
 
@@ -2640,6 +2637,19 @@ def test_a_barren_spec_names_each_blocked_slice_with_its_blockers_and_its_own_wo
     }
 
 
+def test_a_passed_over_blocked_entry_with_no_listed_blockers_names_its_native_blockers(
+    d,
+):
+    issues = [mem_issue(1, [], blockers=[7]), mem_issue(7, [])]
+    ctx = _barren_ctx(issues)
+    buckets = {
+        "blocked": [{"number": 1, "blockers": [], "why": "native dependencies"}],
+        "unresolved": [],
+    }
+    why = dict(d.passed_over(ctx, {i["number"]: i for i in issues}, buckets))
+    assert why[1] == "blocked by #7"
+
+
 def test_a_barren_spec_whose_slice_parents_cannot_be_read_does_not_claim_it_has_no_slice(
     d,
 ):
@@ -2864,10 +2874,8 @@ def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(
 
     for key, value in sb.drain_env().items():
         monkeypatch.setenv(key, value)
-    gh_log = os.path.join(sb.tmp, "gh-called.log")
-    write(
-        os.path.join(sb.bin, "gh"), f'#!/bin/sh\necho "$@" >> {gh_log}\nexit 1\n', 0o755
-    )
+    gh_log = str(Path(sb.tmp, "gh-called.log"))
+    write(Path(sb.bin, "gh"), f'#!/bin/sh\necho "$@" >> {gh_log}\nexit 1\n', 0o755)
     monkeypatch.setattr(d, "IDLE_GRACE_SECONDS", 0.3)
     branch = "implement-1"
     view = {
@@ -2893,7 +2901,7 @@ def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(
         mem.issue(1)["labels"] = [{"name": "in-progress"}]
         wt = d.workspace_path(ctx, 1, kind)
         sb.git(sb.repo, "worktree", "add", "-q", "-b", branch, wt, "origin/main")
-        write(os.path.join(wt, "work-1.txt"), "built\n")
+        write(Path(wt, "work-1.txt"), "built\n")
         sb.git(wt, "add", ".")
         sb.git(wt, "commit", "-qm", "build 1")
         sb.git(wt, "push", "-q", "origin", f"HEAD:{branch}")
@@ -2906,12 +2914,12 @@ def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(
         sb.repo,
         "me/repo",
         "origin/main",
-        os.path.join(sb.tmp, "logs"),
+        str(Path(sb.tmp, "logs")),
         d.BUNDLE_MAX,
         None,
         mem,
     )
-    os.makedirs(ctx.log_dir)
+    Path(ctx.log_dir).mkdir(parents=True)
     result = d.drain(ctx, 1, "--once")
 
     assert result.stop is None and result.ended == "--once reached", result
@@ -2924,11 +2932,11 @@ def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(
         "drain bundle: 1 (of 0 candidates)",
     ]
     assert result.passed == []  # #1 left the ready listing when it was claimed
-    assert os.path.exists(os.path.join(ctx.log_dir, f"{branch}-seam.log")), (
+    assert Path(ctx.log_dir, f"{branch}-seam.log").exists(), (
         "the per-change command ran"
     )
     assert branch in read(sb.cleanup_log)
-    assert not os.path.exists(gh_log), read(gh_log)
+    assert not Path(gh_log).exists(), read(gh_log)
 
 
 def test_noted_reads_back_comments_posted_to_the_in_memory_tracker(d, ctx):
@@ -3001,7 +3009,7 @@ SKIPPED = "seam rerun skipped"
 def mover(sb):
     """A second clone of origin on main, the way another merge moves main
     without drain's own checkout seeing it before its fetch."""
-    path = os.path.join(sb.tmp, "mover")
+    path = str(Path(sb.tmp, "mover"))
     sb.git(sb.tmp, "clone", "-q", "-b", "main", sb.origin, path)
     return path
 
@@ -3072,7 +3080,7 @@ def test_a_main_moved_since_drains_last_look_reruns_though_the_seam_section_is_t
 def test_a_seam_section_that_declares_no_command_merges_nothing_even_with_the_line(sb):
     sb.write_state({1: {}})
     write(
-        os.path.join(sb.repo, "AGENTS.md"),
+        str(Path(sb.repo, "AGENTS.md")),
         "## End-to-end seam\n\n- **Blind to**: the live editor\n",
     )
     sb.git(sb.repo, "commit", "-qam", "no command")
@@ -3097,7 +3105,7 @@ def test_main_moving_after_a_skip_is_checked_again_before_the_merge(sb):
 def test_main_moving_during_a_rerun_is_checked_again_before_the_merge(sb):
     other = mover(sb)
     sb.write_state({1: {}})
-    flag = os.path.join(sb.tmp, "moved-once")
+    flag = str(Path(sb.tmp, "moved-once"))
     sb.set_seam(
         f'echo run >> "$SEAM_LOG"; test -e {flag} || {{ touch {flag}; '
         f"git -C {other} commit -q --allow-empty -m moved && git -C {other} push -q origin HEAD:main; }}"
@@ -3136,7 +3144,7 @@ def test_a_rerun_gets_tests_jobs_capped_and_never_raised(sb, asked, runs):
 
 def test_drains_cap_is_the_one_tests_all_sh_gives_a_linked_worktree():
     mod = _drain_mod()
-    with open(os.path.join(HERE, "..", "tests", "all.sh")) as f:
+    with Path(HERE, "..", "tests", "all.sh").open() as f:
         assert f"\nlinked_cap={mod.SEAM_JOBS}\n" in f.read()
 
 
@@ -3218,8 +3226,8 @@ def set_deploy(sb, deploy_line, owed_line=""):
     """Commit to main an `AGENTS.md` whose § End-to-end seam also carries the given
     `Deploy` (and `Owed marker`) lines, beside the fixture's `Seam`."""
     sb.set_seam("true")
-    text = read(os.path.join(sb.repo, "AGENTS.md")) + deploy_line + "\n" + owed_line
-    write(os.path.join(sb.repo, "AGENTS.md"), text)
+    text = read(Path(sb.repo, "AGENTS.md")) + deploy_line + "\n" + owed_line
+    write(Path(sb.repo, "AGENTS.md"), text)
     sb.git(sb.repo, "add", ".")
     sb.git(sb.repo, "commit", "-qm", "deploy")
     sb.git(sb.repo, "push", "-q", "origin", "main")
@@ -3233,7 +3241,7 @@ DEPLOY = (
 
 def merging_main(sb):
     """`MOVE_MAIN_ON_MERGE` for a clone of origin that lands a commit there at each merge."""
-    other = os.path.join(sb.tmp, "other")
+    other = str(Path(sb.tmp, "other"))
     sb.git(sb.tmp, "clone", "-q", sb.origin, other)
     return {"MOVE_MAIN_ON_MERGE": other}
 
@@ -3244,7 +3252,7 @@ def test_a_declared_deploy_runs_once_per_merge_from_the_primary_checkout_with_be
     sb.write_state({1: {}, 2: {}})
     set_deploy(sb, DEPLOY)
     start = sb.git(sb.repo, "rev-parse", "origin/main")
-    log = os.path.join(sb.tmp, "deploy.log")
+    log = str(Path(sb.tmp, "deploy.log"))
     r = sb.drain("--max", "2", env={"DEPLOY_LOG": log, **merging_main(sb)})
     assert [m[0] for m in sb.state()["merged"]] == [[1], [2]], r.stdout
     (path1, before1, head1), (path2, before2, head2) = (
@@ -3294,8 +3302,8 @@ def test_a_primary_checkout_off_the_default_branch_is_not_deployed_from(sb):
     sb.write_state({1: {}, 2: {}})
     set_deploy(sb, DEPLOY)
     sb.git(sb.repo, "checkout", "-q", "-b", "side")
-    r = sb.drain("--max", "2", env={"DEPLOY_LOG": os.path.join(sb.tmp, "d.log")})
-    assert not os.path.exists(os.path.join(sb.tmp, "d.log"))
+    r = sb.drain("--max", "2", env={"DEPLOY_LOG": str(Path(sb.tmp, "d.log"))})
+    assert not Path(sb.tmp, "d.log").exists()
     assert (
         "stopped: deploy the primary checkout is not on main, so it was not fast-forwarded"
         in r.stdout
@@ -3307,7 +3315,7 @@ def test_owed_lines_of_the_deploy_output_are_carried_under_their_ticket_by_decla
 ):
     sb.write_state({1: {}})
     set_deploy(sb, DEPLOY, "- **Owed marker**: `Still owed, by eye:`\n")
-    r = sb.drain("--once", env={"DEPLOY_LOG": os.path.join(sb.tmp, "d.log")})
+    r = sb.drain("--once", env={"DEPLOY_LOG": str(Path(sb.tmp, "d.log"))})
     lines = r.stdout.splitlines()
     at = next(
         i
@@ -3322,9 +3330,9 @@ def test_owed_lines_of_the_deploy_output_are_carried_under_their_ticket_by_decla
 
 def test_a_repo_with_no_deploy_line_runs_no_deploy_and_prints_no_deploy_line(sb):
     sb.write_state({1: {}})
-    r = sb.drain("--once", env={"DEPLOY_LOG": os.path.join(sb.tmp, "d.log")})
+    r = sb.drain("--once", env={"DEPLOY_LOG": str(Path(sb.tmp, "d.log"))})
     assert [m[0] for m in sb.state()["merged"]] == [[1]]
-    assert not os.path.exists(os.path.join(sb.tmp, "d.log"))
+    assert not Path(sb.tmp, "d.log").exists()
     assert "deploy" not in r.stdout
 
 
@@ -3349,27 +3357,27 @@ VISUAL_CMD = (
 def set_visual(sb, command=VISUAL_CMD, paths="`work-*.txt`"):
     """Commit to main an `AGENTS.md` whose seam section declares a `Visual` command and its paths."""
     sb.set_seam("true")
-    text = read(os.path.join(sb.repo, "AGENTS.md"))
+    text = read(Path(sb.repo, "AGENTS.md"))
     if command:
         text += f"- **Visual**: `{command}`\n"
     if paths:
         text += f"- **Visual paths**: {paths} (a user sees these)\n"
-    write(os.path.join(sb.repo, "AGENTS.md"), text)
+    write(Path(sb.repo, "AGENTS.md"), text)
     sb.git(sb.repo, "add", ".")
     sb.git(sb.repo, "commit", "-qm", "visual")
     sb.git(sb.repo, "push", "-q", "origin", "main")
 
 
 def judge_runs(sb):
-    path = os.path.join(sb.tmp, "judge.log")
+    path = str(Path(sb.tmp, "judge.log"))
     return (
-        [json.loads(x) for x in read(path).splitlines()] if os.path.exists(path) else []
+        [json.loads(x) for x in read(path).splitlines()] if Path(path).exists() else []
     )
 
 
 def visual_env(sb, **extra):
     return {
-        "VISUAL_LOG": os.path.join(sb.tmp, "visual.log"),
+        "VISUAL_LOG": str(Path(sb.tmp, "visual.log")),
         "SEAM_AT": "## What changed\nMoves the board card",
         **extra,
     }
@@ -3382,9 +3390,7 @@ def test_a_visual_pr_whose_every_pair_passes_is_judged_with_both_sides_and_merge
     set_visual(sb)
     r = sb.drain("--once", env=visual_env(sb))
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
-    assert (
-        read(os.path.join(sb.tmp, "visual.log")).split() == ["shot"] * 2
-    )  # base, then head
+    assert read(Path(sb.tmp, "visual.log")).split() == ["shot"] * 2  # base, then head
     (run,) = judge_runs(sb)
     assert run["argv"][2:] == ["--permission-mode", "auto"]
     prompt = run["prompt"]
@@ -3422,9 +3428,9 @@ def test_a_single_regression_or_unsure_pair_hands_the_pr_to_chris_with_the_image
     (pair,) = re.findall(
         r"^- board-dark.png: base (\S+) head (\S+)$", judge_runs(sb)[0]["prompt"], re.M
     )
-    assert os.path.dirname(pair[0]) in reason and os.path.dirname(pair[1]) in reason
-    assert os.path.exists(pair[0]) and os.path.exists(
-        pair[1]
+    assert str(Path(pair[0]).parent) in reason and str(Path(pair[1]).parent) in reason
+    assert (
+        Path(pair[0]).exists() and Path(pair[1]).exists()
     )  # the images outlive the run
     # nothing goes back to the worker: no nudge, one dispatch, and the PR is still open
     assert not [c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]]
@@ -3437,7 +3443,7 @@ def test_a_pr_touching_no_visual_path_merges_without_a_shot_or_a_judge_and_says_
     set_visual(sb, paths="`images/*.css`")
     r = sb.drain("--once", env=visual_env(sb))
     assert [m[0] for m in sb.state()["merged"]] == [[1]]
-    assert not judge_runs(sb) and not os.path.exists(os.path.join(sb.tmp, "visual.log"))
+    assert not judge_runs(sb) and not Path(sb.tmp, "visual.log").exists()
     assert "visual #1: no visual path touched" in r.stdout
 
 
@@ -3559,7 +3565,7 @@ def test_a_hold_reason_keeps_the_image_directories_however_long_the_judges_lines
     )
     sb.drain("--once", env=visual_env(sb, JUDGE_SAY=say))
     reason = sb.handed_comment(1)[0]
-    base = os.path.join(sb.tmp, "logs", "visual", "implement-1", "base")
+    base = str(Path(sb.tmp, "logs", "visual", "implement-1", "base"))
     assert base in reason and "(the PR)" in reason
 
 
@@ -3575,7 +3581,7 @@ def test_a_visual_hold_is_not_called_two_attempts(sb):
 def test_a_judge_that_cannot_start_is_a_hand_off_never_a_nudge_or_a_crash(sb):
     sb.write_state({1: {}})
     set_visual(sb)
-    os.remove(os.path.join(sb.bin, "claude"))  # one ticket: the chooser is never asked
+    Path(sb.bin, "claude").unlink()  # one ticket: the chooser is never asked
     # a PATH of the stubs and the system's own, so no real `claude` answers in its place
     path = os.pathsep.join([sb.bin, "/usr/bin", "/bin"])
     r = sb.drain("--once", env=visual_env(sb, PATH=path))

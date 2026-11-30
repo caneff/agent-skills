@@ -1,9 +1,9 @@
 """Tests for `visual.py`: the parts of the visual check that read text and name files."""
 
-import os
 import sys
+from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(Path(__file__).absolute().parent))
 import visual
 
 
@@ -48,7 +48,7 @@ def test_pairs_name_every_image_either_side_holds(tmp_path):
         ("base", ["a.png", "only-base.png"]),
         ("head", ["a.png", "only-head.PNG"]),
     ):
-        os.makedirs(tmp_path / side)
+        (tmp_path / side).mkdir(parents=True)
         for n in names:
             (tmp_path / side / n).write_text("x")
         (tmp_path / side / "notes.txt").write_text("not an image")

@@ -4,20 +4,20 @@ those keys), and the flags it names, each checked against `drain.py --help`
 so a renamed flag goes red.
 """
 
-import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SKILL = os.path.join(HERE, "SKILL.md")
-DRAIN = os.path.join(HERE, "drain.py")
+HERE = str(Path(__file__).absolute().parent)
+SKILL = str(Path(HERE, "SKILL.md"))
+DRAIN = str(Path(HERE, "drain.py"))
 
 
 def skill_text():
-    with open(SKILL) as handle:
+    with Path(SKILL).open() as handle:
         return handle.read()
 
 
