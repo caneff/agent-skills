@@ -916,3 +916,83 @@ def test_editing_the_never_skip_sentence_reads_differs_though_it_says_nothing_ru
         NEVER_ALONE.replace("never skips it", "skips it when the report names it"),
     )
     assert seam_section_run(root).returncode == 1
+
+
+# --- `visual_in` (#2087): the optional visual-check lines drain reads ---
+VISUAL = (
+    "- **Visual**: `node shots.mjs --out {out}`\n"
+    "- **Visual paths**: `solve.html`, `css/*.css` (what a user sees)\n"
+)
+
+
+def test_a_visual_line_is_read_with_its_command_and_its_paths():
+    visual, why = selector_check.visual_in(SEAM_HEAD + VISUAL)
+    assert why is None
+    assert visual.command == "node shots.mjs --out {out}"
+    assert visual.paths == ("solve.html", "css/*.css")
+
+
+def test_no_visual_line_is_no_visual_check_and_no_reason():
+    assert selector_check.visual_in(SEAM_HEAD) == (None, None)
+
+
+def test_a_visual_line_in_a_fence_is_an_example_not_a_declaration():
+    text = SEAM_HEAD + "\n```\n" + VISUAL + "```\n"
+    assert selector_check.visual_in(text) == (None, None)
+
+
+@pytest.mark.parametrize(
+    "text, why",
+    [
+        ("# Notes\n\nno section\n", "no `## End-to-end seam` section"),
+        (SEAM_HEAD + "- **Visual**: **\n", "`Visual` line names no command"),
+        (
+            SEAM_HEAD + "- **Visual paths**: `a.css`\n",
+            "`Visual paths` line with no `Visual` line",
+        ),
+        (
+            SEAM_HEAD + "- **Visual**: `node shots.mjs --out {out}`\n",
+            "no `Visual paths` line",
+        ),
+        (
+            SEAM_HEAD + "- **Visual**: `node shots.mjs`\n- **Visual paths**: `a.css`\n",
+            "does not name `{out}`",
+        ),
+        (
+            SEAM_HEAD
+            + "- **Visual**: `node shots.mjs --out {out}`\n- **Visual paths**: none\n",
+            "`Visual paths` line names no path",
+        ),
+    ],
+)
+def test_a_visual_declaration_that_cannot_be_read_names_why_and_is_never_no_check(
+    text, why
+):
+    visual, found = selector_check.visual_in(text)
+    assert visual is None and why in found
+
+
+def test_an_unreadable_agents_file_is_a_visual_reason(tmp_path):
+    visual, why = selector_check.visual_of(str(tmp_path))
+    assert visual is None and "no AGENTS.md could be read" in why
+
+
+def test_visual_lines_are_not_gate_text():
+    plain = selector_check.gate_text(selector_check.seam_section(SEAM_HEAD))
+    declared = SEAM_HEAD + VISUAL.replace(
+        "(what a user sees)", "(it runs on every page)"
+    )
+    assert selector_check.gate_text(selector_check.seam_section(declared)) == plain
+
+
+@pytest.mark.parametrize(
+    "changed, touched",
+    [
+        (["solve.html", "README"], ["solve.html"]),
+        (["css/a.css", "css/sub/b.css"], ["css/a.css", "css/sub/b.css"]),
+        (["README", "docs/x.md"], []),
+    ],
+)
+def test_visual_paths_pick_the_changed_files_a_declared_glob_matches(changed, touched):
+    visual, _ = selector_check.visual_in(SEAM_HEAD + VISUAL)
+    assert selector_check.visual_touched(visual, changed) == touched

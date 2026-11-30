@@ -87,6 +87,27 @@ nor `--once`. After each later bundle that ends any other way, every deferred
 PR is resumed and checked again; one still deferred when the drain ends is
 listed under `deferred:` in the summary, and the next drain resumes it as it
 resumes any anchored ticket.
+A repo that declares a `- **Visual**: `<command>`` line and a `- **Visual paths**: `<glob>`, ...`
+line in that section (#2087) gets a visual check after the seam is green and before the merge, on
+a PR whose diff touches a path matching a glob (`implement/selector_check.py` `visual_in` is the
+grammar; both are read from current main, never the PR's tree). The command names `{out}`, the
+directory it writes images to. `drain` runs it on current main and on the PR merged into it, each
+in a scratch worktree, and pairs the images by file name: a repo's command renders each surface in
+every theme it declares, so a pair is one surface in one theme. One headless `claude -p` call (the
+chooser's mechanism and mode, `visual.py` the prompt and the reading) gets each pair's two paths,
+the closed tickets' text and the PR's "What changed", and answers one line per pair: `verdict
+<name>: pass`, `regression: <what>` or `unsure: <why>`. Every pair `pass` merges. Anything else
+hands the PR to Chris at once, with no retry and nothing sent to the worker: the `handed to
+Chris:` reason carries the judge's lines and the directories holding the base and head images
+(`<log dir>/visual/<branch>/`). A pair the judge left unanswered or answered unreadably, a surface
+only one side rendered, a command that failed or wrote no image, a judge that failed, timed out or
+exited non-zero, a declaration that cannot be read and verdicts that cannot be posted are all
+handed over the same way, never merged. The verdicts go on the PR as one `visual check:` comment
+and into the progress file as `visual #<n>: <name>: <verdict>; ...`. A repo with no `Visual` line,
+or a PR touching no visual path, merges as before and says `visual #<n>: no visual check
+declared` or `no visual path touched`. Main is not re-read after the check, so a merge that lands
+on a main that moved since was judged against the older one. `implement/SKILL.md` § The merge's
+Visual PRs is the interactive lanes' version, which a controller judges by eye.
 After each merge, before the next bundle starts, a repo that declares a
 `- **Deploy**: `<command>`` line in that section (#1726; `{before}` is
 current main's sha just before the merge) has the primary checkout
@@ -152,6 +173,7 @@ import os
 import re
 import resource
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -169,6 +191,7 @@ import scratch_run
 import selector_check
 import shellcmd
 import tracker
+import visual
 from scratch_run import one_line
 from selector_check import UNDECLARED
 
@@ -270,6 +293,11 @@ class Deferred(Exception):
     def __init__(self, line, view=None):
         super().__init__(line)
         self.line, self.view = line, view
+
+
+class VisualHold(DrainError):
+    """The visual check (#2087) would not let the PR merge: handed to Chris with its reason,
+    never sent back to the worker, which cannot judge a screenshot either."""
 
 
 class DrainStop(Exception):
@@ -790,7 +818,7 @@ def stop_worker(name):
             shellcmd.herdr(["pane", "close", info["pane_id"]], timeout=HERDR_SECONDS)
 
 
-def excerpt(ctx, n):
+def excerpt(ctx, n, limit=EXCERPT_CHARS):
     """A candidate's body and comments, read live and cut to `EXCERPT_CHARS`, so
     the chooser judges from text and the log shows what it judged from. A ticket
     that cannot be read says so: a blank excerpt would read as an empty ticket.
@@ -801,7 +829,7 @@ def excerpt(ctx, n):
     except DrainError as exc:
         return f"(body not read: {one_line(exc, 80)})"
     text = " ".join([view["body"] or "", *(c["body"] or "" for c in view["comments"])])
-    return one_line(text, EXCERPT_CHARS) or "(empty body, no comments)"
+    return one_line(text, limit) or "(empty body, no comments)"
 
 
 def chooser_prompt(anchor, others, bundle_max):
@@ -1238,6 +1266,7 @@ def verify_pr(ctx, branch, anchor, kind):
             )
     view["closes"] = sorted(closed)
     check_merge(ctx, branch, view)
+    visual_check(ctx, branch, view)
     return view
 
 
@@ -1262,6 +1291,124 @@ def check_merge(ctx, branch, view):
     raise DrainError(
         f"{ctx.default} moved under each of {BASE_CHECKS} merge checks of {view['url']}"
     )
+
+
+def run_shots(ctx, command, rev, head, out, log):
+    """The `Visual` command with `{out}` filled in, in a scratch tree of `rev` (with `head`
+    merged in when given), its images going to the empty directory `out`. A failed run is a
+    `VisualHold`, whatever its exit status: a `DEFER_EXIT` here defers nothing."""
+    shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(out)
+    try:
+        scratch_run.run_in_scratch_tree(
+            ctx.root,
+            rev,
+            command.replace("{out}", shlex.quote(out)),
+            log,
+            WALL_CLOCK_SECONDS,
+            head=head,
+        )
+    except scratch_run.ScratchError as exc:
+        raise VisualHold(
+            f"the screenshot command failed on the {'PR merged into main' if head else 'base'}: {one_line(exc, 200)}"
+        ) from exc
+
+
+def run_judge(ctx, prompt, log):
+    """The visual judge's answer: one headless `claude -p` turn as the chooser's, its prompt and
+    output kept in `log`. A judge that fails or times out is a `VisualHold`."""
+    with open(log, "w") as out:
+        out.write(prompt + "\n\n--- judge output ---\n")
+    try:
+        code, text = run_group(
+            ["claude", "-p", prompt, "--permission-mode", PERMISSION_MODE],
+            ctx.root,
+            CHOOSER_SECONDS,
+            preexec=_cap_session,
+        )
+    except DrainError as exc:
+        raise VisualHold(f"the judge did not answer: {one_line(exc, 150)}") from exc
+    with open(log, "a") as out:
+        out.write(text)
+    if code:
+        raise VisualHold(f"the judge exited {code} (log {log})")
+    return text
+
+
+def visual_check(ctx, branch, view):
+    """The merge's visual step (#2087), after the seam and before the merge. A repo whose
+    `AGENTS.md` (on current main, not the PR's) declares no `Visual` line, or a PR whose diff
+    touches none of its `Visual paths`, passes with a progress line saying which. Otherwise the
+    `Visual` command runs on main and on the PR merged into it, one image directory each under
+    `<log dir>/visual/<branch>/`, and one headless judge call answers a verdict per pair
+    (`visual.py`). The verdicts go on the PR as one `visual check:` comment and into the
+    progress file; anything but `pass` on every pair, and anything that fails, is a `VisualHold`
+    that hands the PR to Chris with the image directories (`implement/SKILL.md` § The merge,
+    Visual PRs, is the interactive lane's version of this step)."""
+    try:
+        _visual_check(ctx, branch, view)
+    except VisualHold:
+        raise
+    except DrainError as exc:
+        raise VisualHold(str(exc)) from exc
+
+
+def _visual_check(ctx, branch, view):
+    tickets, head = refs(view["closes"]), view["headRefOid"]
+    git(["fetch", "-q", "origin"], cwd=ctx.root)
+    main = git(["rev-parse", ctx.default], cwd=ctx.root)
+    declared, why = selector_check.visual_of(ctx.root, main)
+    if why:
+        raise VisualHold(f"the visual declaration cannot be read: {why}")
+    if declared is None:
+        say(f"visual {tickets}: no visual check declared")
+        return
+    changed = git(
+        ["diff", "--name-only", f"{main}...{head}"], cwd=ctx.root
+    ).splitlines()
+    touched = selector_check.visual_touched(declared, changed)
+    if not touched:
+        say(f"visual {tickets}: no visual path touched")
+        return
+    out = os.path.join(ctx.log_dir, "visual", branch)
+    base_dir, head_dir = os.path.join(out, "base"), os.path.join(out, "head")
+    log = os.path.join(ctx.log_dir, f"{repo_slug(ctx)}-{branch}-visual")
+    run_shots(ctx, declared.command, main, None, base_dir, log + "-base.log")
+    run_shots(ctx, declared.command, main, head, head_dir, log + "-head.log")
+    pairs = visual.pair_up(base_dir, head_dir)
+    if not pairs:
+        raise VisualHold(f"the screenshot command wrote no image (looked in {out})")
+    said = {p.name: visual.one_sided(p) for p in pairs}
+    both = [p for p in pairs if not said[p.name]]
+    if both:
+        prompt = visual.judge_prompt(
+            both,
+            "\n".join(f"#{n}: {excerpt(ctx, n, 1500)}" for n in view["closes"]),
+            visual.what_changed(view.get("body")),
+        )
+        said.update(visual.verdicts(both, run_judge(ctx, prompt, log + "-judge.log")))
+    lines = [visual.line(p.name, said[p.name]) for p in pairs]
+    say(f"visual {tickets}: " + "; ".join(lines))
+    try:
+        ctx.tracker.comment(
+            view["number"],
+            "visual check: "
+            + "; ".join(lines)
+            + f"\nimages: {base_dir} and {head_dir}",
+        )
+    except tracker.TrackerError as exc:
+        raise VisualHold(
+            f"the verdicts could not be recorded on the PR: {one_line(exc, 150)}"
+        ) from exc
+    held = [
+        x for p, x in zip(pairs, lines, strict=True) if said[p.name].kind != visual.PASS
+    ]
+    if held:
+        raise VisualHold(
+            f"visual check: {len(held)} of {len(pairs)} pairs not a pass: "
+            + "; ".join(held)
+            + f"; images in {base_dir} (main) and {head_dir} (the PR)"
+        )
 
 
 def cleanup_notes(ctx, branch):
@@ -1688,11 +1835,13 @@ def work(ctx, anchor, others, resumed, started, kind):
         except Deferred as exc:
             return [defer(ctx, tickets, exc)], None
         except DrainError as exc:
-            reason = one_line(exc)
+            reason = one_line(exc, 1500 if isinstance(exc, VisualHold) else 300)
             if not started:  # a failure before the announce (a dispatch that failed after the claim): the bundle was still worked
                 announce(ctx, anchor, bundle, kind)
                 started[:] = bundle
-            if isinstance(exc, IdleAfterResume):  # the resume was the second try
+            if isinstance(
+                exc, (IdleAfterResume, VisualHold)
+            ):  # the resume was the second try; a screenshot is nothing the worker can fix
                 return None, reason
         else:
             return finish(ctx, anchor, branch, view, kind), None

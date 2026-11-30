@@ -76,6 +76,7 @@ line.
 
 import argparse
 import collections
+import fnmatch
 import json
 import os
 import re
@@ -235,6 +236,61 @@ def deploy_of(root, rev=None):
     return (None, why) if why else deploy_in(text)
 
 
+# `command` is the declared screenshot command (its `{out}` the directory it writes
+# the images to), `paths` the globs a changed file matches to make a PR visual.
+Visual = collections.namedtuple("Visual", "command paths")
+_LEADING_SPANS = re.compile(r"(?:\s*,?\s*`[^`]+`)+")
+
+
+def visual_in(text):
+    """`(Visual, None)`, `(None, None)` when no `Visual` line is declared, or
+    `(None, why)` when the section or the declaration cannot be read, never "no
+    visual check" (class 1, #2087). `- **Visual**: `<command>`` names the
+    screenshot command, which must name `{out}`; `- **Visual paths**: `<glob>`,
+    ...` (the leading backticked spans, prose after them ignored) names the files
+    whose change makes a PR visual. A path line with no command line, or a
+    command with no paths, is a refusal. Neither line is gate text."""
+    found = declaration(text)
+    if found is None:
+        return None, "AGENTS.md has no `## End-to-end seam` section"
+    if "visual" not in found:
+        if "visual paths" in found:
+            return None, "a `Visual paths` line with no `Visual` line"
+        return None, None
+    command = command_of(found["visual"])
+    if not command:
+        return None, "the `Visual` line names no command"
+    if "{out}" not in command:
+        return (
+            None,
+            "the `Visual` command does not name `{out}`, the directory it writes images to",
+        )
+    if "visual paths" not in found:
+        return None, "the `Visual` line has no `Visual paths` line"
+    lead = _LEADING_SPANS.match(found["visual paths"])
+    paths = (
+        tuple(g.strip() for g in re.findall(r"`([^`]+)`", lead.group(0)) if g.strip())
+        if lead
+        else ()
+    )
+    if not paths:
+        return None, "the `Visual paths` line names no path"
+    return Visual(command, paths), None
+
+
+def visual_of(root, rev=None):
+    """`visual_in` for `root/AGENTS.md` (at `rev`); an unreadable file is
+    `(None, why)`, never "no visual check"."""
+    text, why = agents_text(root, rev)
+    return (None, why) if why else visual_in(text)
+
+
+def visual_touched(visual, changed):
+    """The files of `changed` a `visual.paths` glob matches (`fnmatch`, so `*`
+    crosses `/`), in order."""
+    return [f for f in changed if any(fnmatch.fnmatchcase(f, g) for g in visual.paths)]
+
+
 def record_listing(root, state_path, rev=None, base=None):
     """Run the listing and write the state file. Returns False when the repo
     declares no narrowed line: nothing is written. Any state an earlier run
@@ -343,7 +399,13 @@ def gate_text(section):
         pair = None if fenced else key_line(block)
         if pair and pair[0] in ("seam", "narrowed"):
             kept.append(f"{pair[0]}: {command_of(pair[1])}")
-        elif pair and pair[0] in ("blind to", "deploy", "owed marker"):
+        elif pair and pair[0] in (
+            "blind to",
+            "deploy",
+            "owed marker",
+            "visual",
+            "visual paths",
+        ):
             continue
         elif fenced or _RUN_WORD.search(block) or _NEVER_SKIP.search(block):
             kept.append(block)
