@@ -1,10 +1,11 @@
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, str(Path(__file__).parent))
 import fixture_identity
 import shellcmd
 
@@ -66,7 +67,7 @@ def test_git_missing_binary_and_timeout(monkeypatch, tmp_path):
 def test_leaked_git_dir_is_scrubbed(repo, tmp_path, monkeypatch):
     other = str(tmp_path / "other")
     sh("git", "init", "-q", other)
-    monkeypatch.setenv("GIT_DIR", os.path.join(other, ".git"))
+    monkeypatch.setenv("GIT_DIR", str(Path(other) / ".git"))
     assert "GIT_DIR" not in shellcmd.scrubbed_env()
     top = shellcmd.git(["-C", repo, "rev-parse", "--show-toplevel"]).stdout.strip()
     assert os.path.realpath(top) == os.path.realpath(repo)
@@ -78,9 +79,9 @@ def test_scratch_worktree_removed_on_exception(repo, tmp_path):
         pytest.raises(RuntimeError),
         shellcmd.scratch_worktree(repo, "origin/main", wt) as p,
     ):
-        assert os.path.isdir(p)
+        assert Path(p).is_dir()
         raise RuntimeError("boom")
-    assert not os.path.exists(wt)
+    assert not Path(wt).exists()
     assert wt not in shellcmd.git(["-C", repo, "worktree", "list"]).stdout
 
 
@@ -100,14 +101,14 @@ def test_scratch_worktree_reports_a_tree_it_could_not_remove(repo, tmp_path):
         shellcmd.scratch_worktree(repo, "origin/main", wt),
     ):
         sh("git", "-C", repo, "worktree", "lock", wt)
-    assert os.path.isdir(wt)
+    assert Path(wt).is_dir()
 
 
 def test_scratch_worktree_already_gone_is_quiet(repo, tmp_path):
     wt = str(tmp_path / "wt")
     with shellcmd.scratch_worktree(repo, "origin/main", wt):
         sh("git", "-C", repo, "worktree", "remove", "--force", wt)
-    assert not os.path.exists(wt)
+    assert not Path(wt).exists()
 
 
 def test_scratch_worktree_leftover_does_not_hide_the_body_error(repo, tmp_path, capsys):

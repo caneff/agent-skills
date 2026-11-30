@@ -6,10 +6,11 @@ import shutil
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import scratch_run
 
@@ -17,15 +18,14 @@ NPM = '#!/bin/sh\necho "npm $* in $(pwd)" >> "$NPM_LOG"\ntest -n "$NPM_RED" && e
 
 
 def write(path, text, mode=0o644):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
-        f.write(text)
-    os.chmod(path, mode)
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    path.chmod(mode)
 
 
 def read(path):
-    with open(path) as f:
-        return f.read()
+    return Path(path).read_text()
 
 
 @pytest.fixture
@@ -66,7 +66,7 @@ def git(cwd, *args):
 
 def commit(root, files, message):
     for name, text in files.items():
-        write(os.path.join(root, name), text)
+        write(Path(root) / name, text)
     git(root, "add", ".")
     git(root, "commit", "-qm", message)
     return git(root, "rev-parse", "HEAD")
@@ -98,7 +98,7 @@ def test_the_command_runs_at_the_revision_and_its_worktree_is_gone_after(
 def test_a_leaked_git_dir_does_not_point_the_run_at_another_repo(
     repo, tmp_path, monkeypatch
 ):
-    monkeypatch.setenv("GIT_DIR", os.path.join(repo, ".git"))
+    monkeypatch.setenv("GIT_DIR", str(Path(repo) / ".git"))
     log = str(tmp_path / "run.log")
     scratch_run.run_in_scratch_tree(repo, "HEAD~1", "git log -1 --format=%s", log, 30)
     assert read(log) == "a\n", (
@@ -146,7 +146,7 @@ def test_a_conflicting_head_raises_before_anything_runs(repo, tmp_path):
         scratch_run.ScratchError, match=f"merging {side} into main failed"
     ):
         scratch_run.run_in_scratch_tree(repo, "main", "touch ran", log, 30, head=side)
-    assert not os.path.exists(log)
+    assert not Path(log).exists()
     assert worktrees(repo) == [f"worktree {repo}"]
 
 
@@ -161,7 +161,7 @@ def test_every_tracked_lockfile_is_installed_in_its_own_directory_first(repo, tm
         "locks",
     )
     write(
-        os.path.join(repo, "loose", "package-lock.json"), "{}\n"
+        Path(repo) / "loose" / "package-lock.json", "{}\n"
     )  # untracked: never installed
     log = str(tmp_path / "run.log")
     scratch_run.run_in_scratch_tree(
@@ -194,7 +194,7 @@ def test_an_npm_that_cannot_start_is_a_scratch_error_not_an_oserror(
     commit(repo, {"package-lock.json": "{}\n"}, "lock")
     lone = tmp_path / "lone"  # a PATH with git on it and no npm anywhere
     lone.mkdir()
-    os.symlink(shutil.which("git"), str(lone / "git"))
+    (lone / "git").symlink_to(shutil.which("git"))
     monkeypatch.setenv("PATH", str(lone))
     with pytest.raises(scratch_run.ScratchError, match=r"`npm ci` could not start"):
         scratch_run.run_in_scratch_tree(
@@ -246,13 +246,13 @@ def test_install_node_deps_installs_where_a_lockfile_sits_and_says_so(
 ):
     write(str(tmp_path / "wt" / "package-lock.json"), "{}\n")
     scratch_run.install_node_deps(str(tmp_path / "wt"), 30)
-    assert os.path.isdir(tmp_path / "wt" / "node_modules")
+    assert (tmp_path / "wt" / "node_modules").is_dir()
 
 
 def test_install_node_deps_without_a_lockfile_runs_no_npm(npm_stub, tmp_path):
     (tmp_path / "wt").mkdir()
     scratch_run.install_node_deps(str(tmp_path / "wt"), 30)
-    assert not os.path.exists(tmp_path / "npm.log"), (
+    assert not (tmp_path / "npm.log").exists(), (
         "npm was started in a tree with no lockfile"
     )
 
@@ -286,7 +286,7 @@ def test_the_install_cli_is_silent_and_green_with_no_lockfile(npm_stub, tmp_path
         text=True,
     )
     assert (r.returncode, r.stdout, r.stderr) == (0, "", "")
-    assert not os.path.exists(tmp_path / "npm.log")
+    assert not (tmp_path / "npm.log").exists()
 
 
 def test_the_install_cli_refuses_a_directory_that_is_not_there(npm_stub, tmp_path):
@@ -312,3 +312,17 @@ def test_the_rerun_line_quotes_a_path_with_a_space(npm_stub, tmp_path, monkeypat
     assert (
         r.returncode == 1 and f"re-run: cd '{tmp_path / 'a b'}' && npm ci" in r.stderr
     ), r.stderr
+
+
+def test_the_install_cli_refuses_an_empty_directory(npm_stub, tmp_path):
+    # Path("") is the current directory, so an unset worktree variable must not read as one.
+    r = subprocess.run(
+        [sys.executable, scratch_run.__file__, "install", "", "30"],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+    )
+    assert r.returncode == 1 and "is not a directory" in r.stderr, (
+        r.returncode,
+        r.stderr,
+    )

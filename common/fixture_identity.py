@@ -9,6 +9,7 @@ its own `GIT_AUTHOR_*` set, has put `t <t@t>` on a real worker's commit.
 
 import os
 import subprocess
+from pathlib import Path
 
 NAME = "t"
 EMAIL = "t@example.invalid"
@@ -44,7 +45,7 @@ def configure(repo, root, env=None):
     scrubbed one, when GIT_DIR may have leaked). Raises ValueError, writing
     nothing.
     """
-    if not root or not os.path.isdir(root):
+    if not root or not Path(root).is_dir():
         raise ValueError(f"fixture root {root!r} does not resolve to a directory")
     real = _real(repo, env)
     top, base = os.path.realpath(real) if real else "", os.path.realpath(root)
