@@ -15,13 +15,14 @@ so a caller can put markup in a heading. Escape untrusted text with
 
 import html
 import json
+import os
 import pathlib
 import shutil
 import subprocess
 import sys
 
-VISUAL_TEACH_ASSETS = str(
-    pathlib.Path(__file__).absolute().parents[2] / "visual-teach" / "assets"
+VISUAL_TEACH_ASSETS = os.path.normpath(
+    pathlib.Path(__file__).absolute().parent / ".." / ".." / "visual-teach" / "assets"
 )
 
 

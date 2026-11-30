@@ -89,7 +89,11 @@ def is_shell_script(path):
     Anything else that is not a readable regular file (a submodule's
     directory, a tracked file missing from the tree, a broken link) is False;
     a regular file that cannot be read raises `OSError`."""
-    if not Path(path).is_file():
+    try:
+        is_file = Path(path).is_file()
+    except OSError:  # os.path.isfile answered False on EACCES; Path raises
+        return False
+    if not is_file:
         return False
     with Path(path).open("rb") as f:
         return bool(SHELL_SHEBANG.match(f.readline(200)))
@@ -97,7 +101,7 @@ def is_shell_script(path):
 
 # The skills repo root, where `package.json` and `package-lock.json` pin the
 # JavaScript tools the audits run (`npm ci` there installs them).
-SKILLS_ROOT = str(_HERE.parents[1])
+SKILLS_ROOT = os.path.normpath(_HERE / ".." / "..")
 
 
 def node_tool(name, env_var):

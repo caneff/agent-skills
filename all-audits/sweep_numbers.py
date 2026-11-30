@@ -107,7 +107,10 @@ def _text(checkout, path):
     """The file's text, or None for a file that is binary, unreadable or not
     a regular file."""
     full = Path(checkout, path)
-    if not full.is_file() or full.is_symlink():
+    try:  # os.path answered False on EACCES; Path raises
+        if not full.is_file() or full.is_symlink():
+            return None
+    except OSError:
         return None
     try:
         data = full.read_bytes()

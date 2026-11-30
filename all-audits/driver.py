@@ -121,12 +121,35 @@ def should_run(audit, cache_record, git_state):
 
 
 def cache_base():
-    return str(
-        Path(
-            os.environ.get("XDG_CACHE_HOME", str(Path("~/.cache").expanduser())),
-            "all-audits",
-        )
-    )
+    # `expanduser` only when the variable is unset: it raises with no HOME,
+    # which a set XDG_CACHE_HOME makes irrelevant.
+    xdg = os.environ.get("XDG_CACHE_HOME")
+    root = Path(xdg) if xdg is not None else Path("~/.cache").expanduser()
+    return str(root / "all-audits")
+
+
+def _abspath(p):
+    """Absolute and normalised, symlinks left as given: `resolve()` would
+    follow them and change the path the user passed."""
+    return os.path.normpath(Path(p).absolute())
+
+
+def _probe(check, path):
+    """`check(Path(path))` (`Path.exists`, `.is_dir`, `.is_file`), False when
+    the path cannot be examined: like `os.path.exists`, an unsearchable
+    directory is "not there", where pathlib raises PermissionError."""
+    try:
+        return check(Path(path))
+    except OSError:
+        return False
+
+
+def _html_files(d):
+    """The `.html` names directly in directory `d`, sorted; none when `d` is
+    not a directory."""
+    if not _probe(Path.is_dir, d):
+        return []
+    return sorted(c.name for c in Path(d).iterdir() if c.name.endswith(".html"))
 
 
 def repo_key(repo_path):
@@ -139,7 +162,7 @@ def repo_key(repo_path):
 def load_record(path):
     """An unreadable or corrupt record is "no cached run", never a crash that
     stops the sweep: the audit simply runs."""
-    if not Path(path).exists():
+    if not _probe(Path.exists, path):
         return {}
     try:
         with Path(path).open(encoding="utf-8") as f:
@@ -328,9 +351,9 @@ INDEX_COMPONENTS = ("callout", "table")
 
 
 def write_setup_failure_report(collection_dir, module, reason):
-    d = str(Path(collection_dir, module_slug(module)))
-    Path(d).mkdir(parents=True, exist_ok=True)
-    with Path(d, "report.html").open("w", encoding="utf-8") as f:
+    d = Path(collection_dir, module_slug(module))
+    d.mkdir(parents=True, exist_ok=True)
+    with (d / "report.html").open("w", encoding="utf-8") as f:
         f.write(
             pagelib.page(
                 title="mutation-audit setup failure",
@@ -342,7 +365,7 @@ def write_setup_failure_report(collection_dir, module, reason):
             )
         )
     findings_log.write(
-        str(Path(d, "findings.jsonl")),
+        str(d / "findings.jsonl"),
         [{"status": "setup_failure", "module": module, "reason": reason}],
     )
 
@@ -491,10 +514,10 @@ def write_not_applicable(name, reason, manifest):
     audit's `repos`) and no findings log, so no reader takes it
     for an audit that found nothing; `NOT_APPLICABLE_FILE` beside the report
     carries the reason into the collection, where every index reads it."""
-    report_dir = str(Path(manifest).parent / "report")
-    Path(report_dir).mkdir(parents=True, exist_ok=True)
-    report = str(Path(report_dir, "report.html"))
-    with Path(report).open("w", encoding="utf-8") as f:
+    report_dir = Path(manifest).parent / "report"
+    report_dir.mkdir(parents=True, exist_ok=True)
+    report = report_dir / "report.html"
+    with report.open("w", encoding="utf-8") as f:
         f.write(
             pagelib.page(
                 title=f"{name}: not applicable",
@@ -505,12 +528,12 @@ def write_not_applicable(name, reason, manifest):
                 prefix="../",
             )
         )  # collected as collection/<name>/report.html, assets one up
-    with Path(report_dir, NOT_APPLICABLE_FILE).open("w", encoding="utf-8") as f:
+    with (report_dir / NOT_APPLICABLE_FILE).open("w", encoding="utf-8") as f:
         f.write(reason)
     with Path(manifest).open("w", encoding="utf-8") as f:
         json.dump(
             {
-                "report_path": report,
+                "report_path": str(report),
                 "count": 0,
                 "headline": f"not applicable: {reason}",
                 "not_applicable": reason,
@@ -779,7 +802,7 @@ class RunDir:
         base = cache_base()
         Path(base).mkdir(parents=True, exist_ok=True)
         root = (
-            os.path.normpath(Path(out).absolute())
+            _abspath(out)
             if out
             else str(Path(base, "run-" + _dt.datetime.now().strftime("%Y%m%d-%H%M%S")))
         )
@@ -787,14 +810,13 @@ class RunDir:
         # for: `index --out <old run>` must index it, not delete it.
         cutoff = _dt.datetime.now().timestamp() - RUN_TTL_DAYS * 86400
         for child in list(Path(base).iterdir()):
-            entry, p = child.name, str(child)
             if (
-                entry.startswith(("run-", "multi-"))
-                and Path(p).is_dir()
-                and p != root
-                and Path(p).stat().st_mtime < cutoff
+                child.name.startswith(("run-", "multi-"))
+                and child.is_dir()
+                and str(child) != root
+                and child.stat().st_mtime < cutoff
             ):
-                shutil.rmtree(p, ignore_errors=True)
+                shutil.rmtree(child, ignore_errors=True)
         run = cls(
             root=root,
             logs=str(Path(root, "logs")),
@@ -950,7 +972,7 @@ def scan_mutation(collection):
     """What mutation mode left in a collection: its module dirs, their tally and
     the no-tests probe's answer. `collect` and `mutation_mode` both read it."""
     mutation_modules = []
-    for entry in sorted([child.name for child in Path(collection).iterdir()]):
+    for entry in sorted(c.name for c in Path(collection).iterdir()):
         d = str(Path(collection, entry))
         if not Path(d).is_dir() or entry in AUDIT_NAMES:
             continue
@@ -1019,16 +1041,7 @@ def report_links(collection):
     `.html` in each audit's folder."""
     links = {}
     for name in AUDIT_NAMES:
-        d = str(Path(collection, name))
-        htmls = (
-            sorted(
-                f
-                for f in [child.name for child in Path(d).iterdir()]
-                if f.endswith(".html")
-            )
-            if Path(d).is_dir()
-            else []
-        )
+        htmls = _html_files(Path(collection, name))
         links[name] = f"{name}/{htmls[0]}" if htmls else ""
     return links
 
@@ -1235,7 +1248,7 @@ def run_sweep(
     `index:` and opens it; one repo of a `multi` pass prints `repo index:`
     and opens nothing, since the pass's own page is its `index:`. Returns
     what happened: the audit record is built from it."""
-    repo = os.path.normpath(Path(repo).absolute())
+    repo = _abspath(repo)
     selected = only if only is not None else (SHORT_SET if short else list(AUDIT_NAMES))
     jobs = sweep_jobs()  # before the run dir exists, as mutation_mode does
     run = RunDir.create(out)
@@ -1268,7 +1281,7 @@ def sweep(repo, out, only, short, force):
 
 def rebuild_index(repo, out):
     """`index --out DIR`: collect over a finished collection, nothing else."""
-    repo = os.path.normpath(Path(repo).absolute())
+    repo = _abspath(repo)
     run = RunDir.create(out)
     _announce(run, repo)
     open_index(collect(run, repo, Plan(), recompute_numbers=False))
@@ -1308,20 +1321,12 @@ def _mutation_tally(collection, module):
 
 
 def _report_headings(collection, name):
-    d = str(Path(collection, name))
-    htmls = (
-        sorted(
-            f
-            for f in [child.name for child in Path(d).iterdir()]
-            if f.endswith(".html")
-        )
-        if Path(d).is_dir()
-        else []
-    )
+    d = Path(collection, name)
+    htmls = _html_files(d)
     if not htmls:
         return []
     return audit_record.report_headings(
-        Path(d, htmls[0]).open(encoding="utf-8", errors="replace").read()
+        (d / htmls[0]).open(encoding="utf-8", errors="replace").read()
     )
 
 
@@ -1391,8 +1396,9 @@ def aborted_model(sweep_id, sha, clean, stored, reason, logs, open_record=""):
     tails = (
         [
             f"{f}:\n{log_tail(str(Path(logs, f)))}"
-            for f in sorted([child.name for child in Path(logs).iterdir()])
+            for f in sorted(c.name for c in Path(logs).iterdir())
         ]
+        # `Path("")` is `.`: an empty `logs` must stay False, never the cwd.
         if logs and Path(logs).is_dir()
         else []
     )
@@ -1629,12 +1635,8 @@ def multi_mode(repos, out, only, short, force):
     sweep_jobs()  # a bad SWEEP_JOBS stops the run before any repo is touched
     prune_closed_sweeps(RUN_TTL_DAYS)
     sweep_id = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-    base = (
-        os.path.normpath(Path(out).absolute())
-        if out
-        else str(Path(cache_base(), "multi-" + sweep_id))
-    )
-    paths = [os.path.normpath(Path(p).absolute()) for p in repos]
+    base = _abspath(out) if out else str(Path(cache_base(), "multi-" + sweep_id))
+    paths = [_abspath(p) for p in repos]
     rows = [RepoRow(_path_label(p), NOT_YET_RUN) for p in paths]
     page, failed = _write_page_or_say(sweep_id, rows), False
     if page:
@@ -1987,14 +1989,14 @@ def local_checkouts(roots):
     path: either serves, since the sweep comes from `origin`."""
     found = {}
     for root in roots:
-        root = os.path.normpath(Path(root).expanduser().absolute())
+        root = _abspath(Path(root).expanduser())
         for entry in (
-            sorted([child.name for child in Path(root).iterdir()])
-            if Path(root).is_dir()
+            sorted(c.name for c in Path(root).iterdir())
+            if _probe(Path.is_dir, root)
             else []
         ):
             path = str(Path(root, entry))
-            if not Path(path, ".git").exists():
+            if not _probe(Path.exists, Path(path, ".git")):
                 continue
             try:
                 slug = shellcmd.origin_slug(path)
@@ -2005,7 +2007,7 @@ def local_checkouts(roots):
                 print(f"skipped checkout {path}: {e}", file=sys.stderr)
                 continue
             if slug:
-                key = (not Path(path, ".git").is_dir(), len(path), path)
+                key = (not _probe(Path.is_dir, Path(path, ".git")), len(path), path)
                 found.setdefault(slug, []).append((key, path))
     return {slug: min(c)[1] for slug, c in found.items()}
 
@@ -2073,7 +2075,7 @@ def _prepass_ranker(repo):
 def mutation_mode(repo, modules, out, whole_repo=False):
     """`whole_repo`: every candidate, no `MUTATION_MAX` cut and no model
     prepass, so the order is the recency order alone."""
-    repo = os.path.normpath(Path(repo).absolute())
+    repo = _abspath(repo)
 
     use_prepass = not whole_repo and os.environ.get("AUDITS_NO_SYNTH", "0") != "1"
     try:

@@ -36,12 +36,12 @@ def new_tracker(slug=None):
 
 def stored_sweeps_base():
     """Where finished sweeps live: outside the run-folder cache the driver prunes."""
-    return str(
-        Path(
-            os.environ.get("XDG_DATA_HOME", str(Path("~/.local/share").expanduser())),
-            "all-audits",
-        )
-    )
+    data_home = os.environ.get("XDG_DATA_HOME")
+    if (
+        data_home is None
+    ):  # expand only here: no HOME must not break a set XDG_DATA_HOME
+        data_home = str(Path("~/.local/share").expanduser())
+    return str(Path(data_home, "all-audits"))
 
 
 def repo_identity(repo):
@@ -50,7 +50,11 @@ def repo_identity(repo):
     directory, keys the stored sweeps, so two checkouts of one repo share
     them. Anything `gh` cannot answer is a refusal, never a pass."""
     # `not repo`: Path("") is ".", a directory; os.path.isdir("") is False.
-    if not repo or not Path(repo).is_dir():
+    try:
+        is_dir = bool(repo) and Path(repo).is_dir()
+    except OSError:  # os.path.isdir answered False on EACCES; Path raises
+        is_dir = False
+    if not is_dir:
         return None, "no such directory"
     try:
         owner, name = new_tracker().repo_identity(repo)
@@ -90,6 +94,12 @@ def label_refusal(slug, label):
 RECORD_FILE = "audit-record.json"
 
 
+def _hidden_by_glob(entry, pattern):
+    """True for a dot-name that `pattern` does not itself start with a dot for:
+    glob.glob never matched one with a wildcard, but Path.glob does."""
+    return entry.startswith(".") and not pattern.startswith(".")
+
+
 def repo_sweep_dirs(name="*", sweep_id="*"):
     """Every repo's stored sweep folder, sorted, `name` and `sweep_id` as glob
     patterns. The multi-repo index folder (`MULTI_DIR`, #1721) holds no repo's
@@ -97,10 +107,7 @@ def repo_sweep_dirs(name="*", sweep_id="*"):
     found = []
     for d in Path(stored_sweeps_base()).glob(f"{name}/{sweep_id}"):
         repo_dir = d.parent.name
-        # glob.glob never matched a dot-name with a wildcard; Path.glob does.
-        if repo_dir.startswith(".") and not name.startswith("."):
-            continue
-        if d.name.startswith(".") and not sweep_id.startswith("."):
+        if _hidden_by_glob(repo_dir, name) or _hidden_by_glob(d.name, sweep_id):
             continue
         if d.is_dir() and repo_dir != MULTI_DIR:
             found.append(str(d))
@@ -286,7 +293,7 @@ def prune_closed_sweeps(ttl_days):
             )
             shutil.rmtree(sweep, ignore_errors=True)
     for page_dir in Path(stored_sweeps_base(), MULTI_DIR).glob("*"):
-        if page_dir.name.startswith("."):  # glob.glob skipped dot-names
+        if _hidden_by_glob(page_dir.name, "*"):
             continue
         if (
             page_dir.is_dir()
