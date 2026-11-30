@@ -7,8 +7,7 @@ argument-hint: "[path] | driven [path]"
 
 Audit a shipped product for polish: what a person using it reads and sees,
 whether sibling parts do one job one way, and whether tooling and docs match
-what they claim. It touches no code and fixes nothing. The driven lens lands
-in its own ticket under spec #1968.
+what they claim. It touches no code and fixes nothing.
 
 ## Run
 
@@ -32,7 +31,10 @@ in its own ticket under spec #1968.
      name, as `mutation-audit` is: it runs only when the argument is the word
      `driven` (`/polish-audit driven [path]`), and never in a sweep. A sweep's
      prompt says so, and the driver starts no run of it. Without `driven`, do
-     not start the product, open a browser or drive any page.
+     not start the product, open a browser or drive any page. With it, run
+     [`lens-driven.md`](lens-driven.md) alone: it drives the repo's own live
+     layer at 1366x768 and reports only what it observed, or stops for a repo
+     that cannot be driven unattended.
 
 3. **Read-only lenses.** Four, one agent each, run in parallel. Each reads its
    brief in this skill's directory, and every brief points at

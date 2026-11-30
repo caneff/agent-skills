@@ -144,6 +144,7 @@ def test_a_suspected_finding_may_cite_one_side(tmp_path):
 def test_a_driven_finding_is_observed_and_carries_what_was_done_and_seen(tmp_path):
     row = _row(
         bucket="observed",
+        category="dead-control",
         extra={
             "lens": "driven",
             "evidence": [],
@@ -154,6 +155,16 @@ def test_a_driven_finding_is_observed_and_carries_what_was_done_and_seen(tmp_pat
     assert polish.check_findings(_write(tmp_path, [row])) == []
     row["extra"].pop("saw")
     assert "saw" in polish.check_findings(_write(tmp_path, [row]))[0]
+
+
+def test_a_driven_finding_outside_the_driven_categories_is_named(tmp_path):
+    row = _row(
+        bucket="observed",
+        category="text-vs-code",
+        extra={"lens": "driven", "did": "clicked", "saw": "nothing"},
+    )
+    problems = polish.check_findings(_write(tmp_path, [row]))
+    assert len(problems) == 1 and "driven category" in problems[0], problems
 
 
 def test_an_unparseable_line_is_a_problem_never_skipped(tmp_path):
