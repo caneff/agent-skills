@@ -30,7 +30,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "all-audits"))
-import driver  # noqa: E402
+import driver
 
 AUDITLIB = os.path.join(ROOT, "all-audits", "harness", "auditlib.py")
 POLISH = os.path.join(ROOT, "polish-audit", "polish.py")
@@ -53,7 +53,9 @@ def _repo(tmp_path, remote):
     with open(os.path.join(path, "app.js"), "w") as f:
         f.write("x\n")
     _git("-C", path, "add", "app.js")
-    _git("-C", path, "remote", "add", "origin", f"https://github.com/caneff/{remote}.git")
+    _git(
+        "-C", path, "remote", "add", "origin", f"https://github.com/caneff/{remote}.git"
+    )
     return path
 
 
