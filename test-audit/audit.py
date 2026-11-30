@@ -579,7 +579,7 @@ def xfail_strict_for(path):
     the file to the first config that configures pytest, stopping at a repo
     boundary (a directory holding `.git`), as pytest's rootdir search would
     settle on the project's own file. No config is not strict."""
-    directory = Path(path).resolve().parent
+    directory = Path(path).absolute().parent
     strict = False
     while True:
         options = _pytest_options(directory)
@@ -1109,7 +1109,7 @@ def main(argv):
     # directory finds nothing, and "nothing" is indistinguishable from a clean
     # tree -- so a typo in a repo's wiring would make its gate permanently
     # green.
-    if not Path(root).exists():
+    if not root or not Path(root).exists():
         print(
             f"test-audit: no such path: {root} -- nothing was scanned.", file=sys.stderr
         )

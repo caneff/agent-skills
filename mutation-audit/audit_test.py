@@ -221,7 +221,7 @@ def test_inconclusive_when_mutmut_cannot_run():
     # A results file with no mutant lines at all is inconclusive, not clean.
     with tempfile.TemporaryDirectory() as cwd:
         empty_results = str(Path(cwd) / "r.txt")
-        Path(empty_results).open("w").close()
+        Path(empty_results).touch()
         code, out, err = _run_cli([empty_results], [], cwd)
         assert code == 3, (code, out, err)
         assert "INCONCLUSIVE" in err, err
@@ -406,7 +406,7 @@ def test_js_candidate_selection():
             ".stryker-tmp/x.test.mjs",
         ):
             (Path(root) / name).parent.mkdir(parents=True, exist_ok=True)
-            (Path(root) / name).open("w").close()
+            (Path(root) / name).touch()
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             main(["audit.py", "--suggest", root])
@@ -415,7 +415,7 @@ def test_js_candidate_selection():
         ], buf.getvalue()
         # The no-test stat counts JS modules in the same universe.
         for name in ("lone.mjs", "x.test.mjs"):
-            (Path(root) / name).open("w").close()
+            (Path(root) / name).touch()
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             main(["audit.py", "--no-tests", root])
@@ -463,7 +463,7 @@ def test_run_js_target_through_stryker():
     with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as cwd:
         _stub_npx(d, report)
         for name in ("sample.mjs", "sample.test.mjs"):
-            (Path(cwd) / name).open("w").close()
+            (Path(cwd) / name).touch()
         code, out, err = _run_cli(["--run", "sample.mjs"], [d], cwd)
         assert code == 0, (code, out, err)
         assert len(out.splitlines()) == 6, out
@@ -503,7 +503,7 @@ def test_run_js_target_through_stryker():
             and "INCONCLUSIVE" in err
             and "no sibling test file" in err
         ), (code, out, err)
-        (Path(cwd) / "sample.test.mjs").open("w").close()
+        (Path(cwd) / "sample.test.mjs").touch()
 
         # Stryker fails, or writes no report.
         _stub_npx(d, report, exit_code=1)
@@ -554,7 +554,7 @@ def test_run_js_target_through_stryker():
             raise AssertionError("the timed-out run left its child process running")
 
     with tempfile.TemporaryDirectory() as empty, tempfile.TemporaryDirectory() as cwd:
-        (Path(cwd) / "sample.mjs").open("w").close()
-        (Path(cwd) / "sample.test.mjs").open("w").close()
+        (Path(cwd) / "sample.mjs").touch()
+        (Path(cwd) / "sample.test.mjs").touch()
         code, out, err = _run_cli(["--run", "sample.mjs"], [empty], cwd)
         assert code == 3 and out == "" and "npx" in err, (code, out, err)

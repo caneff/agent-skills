@@ -153,7 +153,7 @@ def parse_first_ids(a):
 
 def check(a):
     """Validate every input; raise BadInput on the first bad one, write nothing."""
-    if not Path(a.worktree).is_dir():
+    if not a.worktree or not Path(a.worktree).is_dir():
         raise BadInput(f"worktree {a.worktree} is not a directory")
     if a.round < 1:
         raise BadInput(f"round {a.round}: a round is at least 1")

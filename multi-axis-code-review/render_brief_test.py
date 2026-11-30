@@ -278,6 +278,12 @@ def test_the_spec_sidecar_schema_carries_no_rating(wt, diff):
     assert '"rating"' not in out, out
 
 
+def test_an_empty_worktree_is_refused_not_read_as_the_cwd(diff):
+    """`Path("")` is the cwd: an unset `$WT` must not render against it."""
+    code, out, err = render_line("", diff)
+    assert code == 2 and "is not a directory" in err, (code, out, err)
+
+
 def test_a_missing_diff_capture_is_refused_by_name(wt, tmp_path):
     code, out, err = render(wt, str(tmp_path / "nope.patch"))
     assert code == 2 and "nope.patch" in err and not out, err
@@ -477,7 +483,7 @@ def cache_dir(home, repo="skills"):
 
 
 def write_sidecar(directory, name, ids, axis="standards"):
-    (directory / name.replace(".jsonl", ".done")).open("w").close()
+    (directory / name.replace(".jsonl", ".done")).touch()
     with (directory / name).open("w") as fh:
         for i in ids:
             fh.write(

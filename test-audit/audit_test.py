@@ -280,9 +280,12 @@ def test_scan_path_keeps_a_leading_dot_slash_in_the_printed_path(tmp_path, monke
     """a `./`-rooted scan prints `./test_x.py`, not `test_x.py`: findings echo
     the root exactly as the caller spelled it (`Path` would drop the `./`)."""
     (tmp_path / "test_x.py").write_text("def test_x():\n    pass\n", encoding="utf-8")
+    (tmp_path / "prose.test.sh").write_text(
+        "grep -q 'a sentence' SKILL.md\n", encoding="utf-8"
+    )
     monkeypatch.chdir(tmp_path)
     paths = {p for p, _, _ in scan_path(".")}
-    assert paths == {"./test_x.py"}, paths
+    assert paths == {"./test_x.py", "./prose.test.sh"}, paths
 
 
 def test_scan_path_prunes_dot_dirs():
@@ -442,6 +445,20 @@ def test_is_nonstrict_xfail_class_mark_covers_every_method():
         ast.parse("@pytest.mark.xfail(strict=True)\nclass TestA:\n    pass\n").body[0],
         False,
     )
+
+
+def test_xfail_strict_for_searches_from_a_symlinked_file_s_own_project(tmp_path):
+    """the config search starts where the file is linked, not at its target"""
+    own = tmp_path / "own"
+    (own / ".git").mkdir(parents=True)
+    other = tmp_path / "other"
+    (other / ".git").mkdir(parents=True)
+    (other / "pytest.ini").write_text("[pytest]\nxfail_strict = true\n")
+    target = other / "test_x.py"
+    target.write_text("")
+    link = own / "test_x.py"
+    link.symlink_to(target)
+    assert xfail_strict_for(link) is False
 
 
 def test_xfail_strict_for_reads_the_nearest_pytest_config():
@@ -661,6 +678,9 @@ def test_gate_fails_assertion_free_never_a_fixture_and_refuses_a_missing_root():
         assert code == EXIT_UNABLE, (code, err)
         assert "no such path" in err, err
         assert _quiet_main(["audit.py", missing]) == EXIT_UNABLE
+        # An empty root is no path either: `Path("")` is the cwd, which exists.
+        code, err = _main_stderr(["audit.py", "--gate", ""])
+        assert code == EXIT_UNABLE and "no such path" in err, (code, err)
     finally:
         shutil.rmtree(tmp)
 
