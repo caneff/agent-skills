@@ -5,11 +5,11 @@ append` over a throwaway cache, transcripts directory and ledger.
 
 import hashlib
 import json
-import os
 import subprocess
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-LEDGER = os.path.join(HERE, "review_ledger.py")
+HERE = Path(__file__).resolve().parent
+LEDGER = HERE / "review_ledger.py"
 
 
 def append(tmp_path, axis, ids):

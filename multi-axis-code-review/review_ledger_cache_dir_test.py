@@ -7,16 +7,13 @@ Seam: the real script, run from a checkout (or a linked worktree of one) of a
 throwaway repo, with HOME pointed at a temp dir.
 """
 
-import os
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent / "../common"))
 import fixture_identity
 
 SCRIPT = Path(__file__).resolve().parent / "review_ledger.py"

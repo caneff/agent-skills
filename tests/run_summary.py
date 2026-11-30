@@ -27,12 +27,13 @@ import contextlib
 import json
 import os
 import sys
+from pathlib import Path
 
 
 def load(d):
-    path = os.path.join(d, "runs.jsonl")
+    path = Path(d, "runs.jsonl")
     try:
-        with open(path) as f:
+        with path.open() as f:
             rows = []
             for line in f:
                 # a damaged line is skipped, as the writer does
@@ -77,7 +78,7 @@ def main():
     r.add_argument(
         "--dir",
         default=os.environ.get("TESTS_RUN_DIR")
-        or os.path.expanduser("~/.cache/test-runs"),
+        or str(Path("~/.cache/test-runs").expanduser()),
     )
     r.add_argument("--top", type=int, default=10)
     a = p.parse_args()

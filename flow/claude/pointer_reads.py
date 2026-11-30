@@ -91,7 +91,7 @@ def stamp(t: datetime) -> str:
 def transcript(path: Path, start: datetime, end: datetime) -> str | None:
     """The text of `path` up to `end`, or None when it is not in the window."""
     kept, last, inside = [], None, False
-    with open(path, errors="replace") as f:
+    with path.open(errors="replace") as f:
         for raw in f:
             try:
                 ts = json.loads(raw).get("timestamp")
@@ -264,7 +264,7 @@ def recount_or_raise(today: datetime, root: Path, projects: Path) -> int:
 def push_note(tree: Path, heading: str, body: str) -> None:
     note = tree / NOTE
     if heading not in note.read_text():
-        with open(note, "a") as f:
+        with note.open("a") as f:
             f.write(body)
         git(
             "commit",

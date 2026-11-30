@@ -44,10 +44,9 @@ import os
 import re
 import sys
 import tomllib
+from pathlib import Path
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness")
-)
+sys.path.insert(0, str(Path(__file__).parent / ".." / "all-audits" / "harness"))
 import auditlib
 
 MOCK_NAMES = {"Mock", "MagicMock", "patch"}
@@ -526,7 +525,7 @@ def _read_ini(path, section):
     parser = configparser.RawConfigParser()
     # read_file, not read: `read` skips a file it cannot open without a word,
     # which would let a parent directory's config decide in its place.
-    with open(path, encoding="utf-8") as f:
+    with Path(path).open(encoding="utf-8") as f:
         parser.read_file(f)
     return dict(parser[section]) if parser.has_section(section) else None
 
@@ -545,12 +544,12 @@ def _pytest_options(directory):
         "tox.ini",
         "setup.cfg",
     ):
-        path = os.path.join(directory, name)
-        if not os.path.isfile(path):
+        path = directory / name
+        if not path.is_file():
             continue
         try:
             if name.endswith(".toml"):
-                with open(path, "rb") as f:
+                with path.open("rb") as f:
                     data = tomllib.load(f)
                 if name == "pyproject.toml":
                     table = data.get("tool", {}).get("pytest")
@@ -580,15 +579,15 @@ def xfail_strict_for(path):
     the file to the first config that configures pytest, stopping at a repo
     boundary (a directory holding `.git`), as pytest's rootdir search would
     settle on the project's own file. No config is not strict."""
-    directory = os.path.dirname(os.path.abspath(path))
+    directory = Path(path).absolute().parent
     strict = False
     while True:
         options = _pytest_options(directory)
         if options is not None:
             strict = _strictness(options)
             break
-        parent = os.path.dirname(directory)
-        if os.path.exists(os.path.join(directory, ".git")) or parent == directory:
+        parent = directory.parent
+        if (directory / ".git").exists() or parent == directory:
             break
         directory = parent
     return strict
@@ -891,7 +890,7 @@ PROSE_SMELL = "prose-assertion"
 
 
 def _is_pytest_file(path, tree):
-    base = os.path.basename(path)
+    base = Path(path).name
     if not (base.startswith("test_") or base.endswith("_test.py")):
         return False
     return any(True for _ in _test_functions(tree))
@@ -899,7 +898,7 @@ def _is_pytest_file(path, tree):
 
 def scan_file(path):
     try:
-        with open(path, encoding="utf-8", errors="replace") as f:
+        with Path(path).open(encoding="utf-8", errors="replace") as f:
             source = f.read()
     except OSError:
         # A file we cannot read is skipped, mirroring audit.mjs's scanFile.
@@ -938,21 +937,26 @@ def scan_file(path):
 
 def scan_shell_file(path):
     try:
-        with open(path, encoding="utf-8", errors="replace") as f:
+        with Path(path).open(encoding="utf-8", errors="replace") as f:
             source = f.read()
     except OSError:
         return []
     return [(path, 1, PROSE_SMELL)] if is_shell_prose_test(source) else []
 
 
+def _join(root, rel):
+    """`root/rel` as a string, spelled as `os.path.join` did: `Path` would drop
+    a leading `./` from `root`, and the findings print the path verbatim."""
+    return rel if not root else root + ("" if root.endswith("/") else "/") + rel
+
+
 def scan_path(root):
-    if os.path.isfile(root):
+    if Path(root).is_file():
         paths = [root]
     else:
-        paths = [os.path.join(root, rel) for rel in auditlib.walk_source(root)]
+        paths = [_join(root, rel) for rel in auditlib.walk_source(root)]
         paths += [
-            os.path.join(root, rel)
-            for rel in auditlib.walk_source(root, suffix=".test.sh")
+            _join(root, rel) for rel in auditlib.walk_source(root, suffix=".test.sh")
         ]
     findings = []
     for path in paths:
@@ -1021,14 +1025,12 @@ PROSE_GATE_ADVICE = (
 def prose_tests(path):
     """`(scanned, [(lineno, test name)])` for one test file: whether it was
     read and parsed as a test file at all, and its prose-assertion tests."""
-    with open(
-        path, encoding="utf-8", errors="replace"
+    with Path(path).open(
+        encoding="utf-8", errors="replace"
     ) as f:  # unreadable raises: the gate fails, never skips
         source = f.read()
     if path.endswith(".test.sh"):
-        return True, (
-            [(1, os.path.basename(path))] if is_shell_prose_test(source) else []
-        )
+        return True, ([(1, Path(path).name)] if is_shell_prose_test(source) else [])
     tree = ast.parse(
         source, filename=path
     )  # a file that cannot parse raises: the gate fails, never passes
@@ -1047,10 +1049,8 @@ def prose_gate(root):
     """`(findings, scanned)`: `(path, lineno, name)` per prose-assertion test
     outside `fixtures/` and `PROSE_BASELINE`, and how many test files were
     read. Zero files read is the caller's failure, not a clean tree."""
-    paths = [os.path.join(root, rel) for rel in auditlib.walk_source(root)]
-    paths += [
-        os.path.join(root, rel) for rel in auditlib.walk_source(root, suffix=".test.sh")
-    ]
+    paths = [_join(root, rel) for rel in auditlib.walk_source(root)]
+    paths += [_join(root, rel) for rel in auditlib.walk_source(root, suffix=".test.sh")]
     findings, scanned, flagged = [], 0, set()
     for path in paths:
         rel = os.path.relpath(path, root).replace(os.sep, "/")
@@ -1109,7 +1109,7 @@ def main(argv):
     # directory finds nothing, and "nothing" is indistinguishable from a clean
     # tree -- so a typo in a repo's wiring would make its gate permanently
     # green.
-    if not os.path.exists(root):
+    if not root or not Path(root).exists():
         print(
             f"test-audit: no such path: {root} -- nothing was scanned.", file=sys.stderr
         )
@@ -1120,7 +1120,7 @@ def main(argv):
     # still swallowed by `os.walk`. A directory needs X_OK as well: R_OK
     # alone lists it, but opening the files inside it still fails, so the
     # walk yields nothing.
-    needed = os.R_OK | os.X_OK if os.path.isdir(root) else os.R_OK
+    needed = os.R_OK | os.X_OK if Path(root).is_dir() else os.R_OK
     if not os.access(root, needed):
         print(
             f"test-audit: cannot read {root} -- nothing was scanned.", file=sys.stderr

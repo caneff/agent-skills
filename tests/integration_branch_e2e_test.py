@@ -38,9 +38,7 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent / "../common"))
 import fixture_identity
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -61,8 +59,8 @@ AGENTS = """# Fixture
 class SpecLife:
     def __init__(self, tmp):
         self.tmp = str(tmp)
-        home, fakebin = os.path.join(self.tmp, "home"), os.path.join(self.tmp, "bin")
-        os.makedirs(fakebin)
+        home, fakebin = str(Path(self.tmp, "home")), str(Path(self.tmp, "bin"))
+        Path(fakebin).mkdir(parents=True)
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         self.env = {
             **env,
@@ -70,8 +68,8 @@ class SpecLife:
             "HOME": home,
             "PATH": fakebin + os.pathsep + env["PATH"],
         }
-        self.prs = os.path.join(
-            self.tmp, "prs"
+        self.prs = str(
+            Path(self.tmp, "prs")
         )  # the open slice PRs `gh pr list` answers with
         Path(self.prs).write_text("[]")
         Path(fakebin, "gh").write_text(
@@ -79,13 +77,13 @@ class SpecLife:
             f'if [ "$1 $2" = "pr list" ]; then cat {self.prs}; exit 0; fi\n'
             'echo "fake gh: unexpected $*" >&2; exit 1\n'
         )
-        os.chmod(os.path.join(fakebin, "gh"), 0o755)
-        origin = os.path.join(self.tmp, "origin.git")
+        Path(fakebin, "gh").chmod(0o755)
+        origin = str(Path(self.tmp, "origin.git"))
         # fix-check asks GitHub through the slug of `origin`: origin is named as the GitHub repo `o/r`,
         # and this world's own git calls reach the bare clone by an `insteadOf` fix-check never sees.
         self.insteadof = f"url.{origin}.insteadOf=https://github.com/o/r.git"
         self.git(self.tmp, "init", "-q", "--bare", "-b", "main", origin)
-        self.primary = os.path.join(self.tmp, "repo")
+        self.primary = str(Path(self.tmp, "repo"))
         self.git(self.tmp, "clone", "-q", origin, self.primary)
         self.git(
             self.primary, "remote", "set-url", "origin", "https://github.com/o/r.git"
@@ -94,12 +92,12 @@ class SpecLife:
         self.commit(self.primary, "base")
         self.git(self.primary, "push", "-q", "origin", "main")
         self.git(self.primary, "remote", "set-head", "origin", "main")
-        self.reviews = os.path.join(home, ".cache", "agent-reviews", "repo")
-        os.makedirs(self.reviews)
-        self.transcripts = os.path.join(
-            home, ".claude", "projects"
+        self.reviews = str(Path(home, ".cache", "agent-reviews", "repo"))
+        Path(self.reviews).mkdir(parents=True)
+        self.transcripts = str(
+            Path(home, ".claude", "projects")
         )  # empty: no cost attributable
-        os.makedirs(self.transcripts)
+        Path(self.transcripts).mkdir(parents=True)
         # The Codex pass skipped by the size gate, on record, for the spec's review.
         code, out = self.run_tool(
             self.primary,
@@ -166,14 +164,14 @@ def life(tmp_path):
 def test_a_spec_lands_through_its_integration_branch(life):
     # The spec run's integration branch and workspace, as `implement-dispatch --spec 3` leaves them.
     life.git(life.primary, "push", "-q", "origin", "main:spec-3")
-    spec_ws = os.path.join(life.tmp, "spec-3")
+    spec_ws = str(Path(life.tmp, "spec-3"))
     life.git(life.primary, "fetch", "-q", "origin")
     life.git(
         life.primary, "worktree", "add", "-q", "-b", "spec-3", spec_ws, "origin/spec-3"
     )
 
     # A slice of #3: branched from origin/spec-3, its base recorded.
-    slice_ws = os.path.join(life.tmp, "implement-4")
+    slice_ws = str(Path(life.tmp, "implement-4"))
     life.git(
         life.primary,
         "worktree",
@@ -189,7 +187,7 @@ def test_a_spec_lands_through_its_integration_branch(life):
     code, out = life.run_tool(slice_ws, "bash", GATE, "HEAD")
     assert code == 0, out
     assert "slice of spec-3, no review wave" in out
-    assert not os.listdir(life.reviews), "a slice wrote review files"
+    assert not list(Path(life.reviews).iterdir()), "a slice wrote review files"
     life.open_prs((40, "main"))
     code, out = life.run_tool(slice_ws, "bash", FIX_CHECK, "4")
     assert code == 1, out

@@ -47,6 +47,7 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 
 # ---- shell tokenizer: words and operators, quotes and comments understood ----
 
@@ -317,7 +318,7 @@ def strip_prefix(words):
         w = words[0]
         if w in PREFIX or re.match(r"[A-Za-z_][A-Za-z0-9_]*=", w):
             words = words[1:]
-        elif os.path.basename(w) in WRAPPERS:
+        elif Path(w).name in WRAPPERS:
             words = words[1:]
             while words and WRAPPER_ARG.match(words[0]):
                 words = words[1:]
@@ -364,7 +365,7 @@ def scan_commands(scan, depth=0, ticks=None):
         if (
             depth < 5
             and words
-            and os.path.basename(words[0]) in SHELLS
+            and Path(words[0]).name in SHELLS
             and "-c" in words[1:-1]
         ):
             nested.append(words[words.index("-c", 1) + 1])
@@ -378,7 +379,7 @@ def bare_rg(scan):
         return False
     for words, piped, stdin in scan_commands(scan):
         words = strip_prefix(words)
-        if not words or os.path.basename(words[0]) != "rg":
+        if not words or Path(words[0]).name != "rg":
             continue
         if piped or stdin:
             continue
@@ -401,7 +402,7 @@ def runs_python(scan):
     commit message or an issue body that quotes the shape runs nothing."""
     for words, _, _ in scan_commands(scan):
         words = strip_prefix(words)
-        if any(re.fullmatch(r"python[0-9.]*", os.path.basename(w)) for w in words[:3]):
+        if any(re.fullmatch(r"python[0-9.]*", Path(w).name) for w in words[:3]):
             return True
     return False
 
@@ -511,12 +512,12 @@ HOME_FORMS = ("~/", "$HOME/", "${HOME}/")
 def is_settings_link(word):
     """True when `word` spells ~/.claude/settings.json (text only: realpath
     would resolve the link, and the real file is the allowed target)."""
-    home = os.path.expanduser("~")
+    home = str(Path("~").expanduser())
     for form in HOME_FORMS:
         if word.startswith(form):
             word = home + "/" + word[len(form) :]
             break
-    return os.path.normpath(word) == os.path.join(home, ".claude", "settings.json")
+    return os.path.normpath(word) == str(Path(home) / ".claude" / "settings.json")
 
 
 def in_place_flag(arg, value_flags):
@@ -563,11 +564,11 @@ def destinations(args):
         else:
             ops.append(a)
     if target is not None:
-        return [target.rstrip("/") + "/" + os.path.basename(o) for o in ops]
+        return [target.rstrip("/") + "/" + Path(o).name for o in ops]
     if len(ops) < 2:
         return []  # a lone operand is a source (`ln -s x` links in the cwd)
     last = ops[-1]
-    return [last] + [last.rstrip("/") + "/" + os.path.basename(o) for o in ops[:-1]]
+    return [last] + [last.rstrip("/") + "/" + Path(o).name for o in ops[:-1]]
 
 
 def replaces_settings_link(scan):
@@ -578,7 +579,7 @@ def replaces_settings_link(scan):
         words = strip_prefix(words)
         if not words:
             continue
-        name, args = os.path.basename(words[0]), words[1:]
+        name, args = Path(words[0]).name, words[1:]
         if name in ("mv", "install", "ln"):
             hit = any(is_settings_link(d) for d in destinations(args))
         elif name == "cp":

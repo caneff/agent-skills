@@ -43,10 +43,9 @@ import signal
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness")
-)
+sys.path.insert(0, str(Path(__file__).parent / ".." / "all-audits" / "harness"))
 import auditlib
 
 _RESULT_LINE_RE = re.compile(
@@ -283,7 +282,7 @@ def js_test_file(target):
     """The sibling test file of a `.mjs`/`.js` target (`_sibling_tests`' rule),
     or `None` when the target is not a worthy module or none exists."""
     return next(
-        (t for t in sorted(_sibling_tests(target) or ()) if os.path.isfile(t)), None
+        (t for t in sorted(_sibling_tests(target) or ()) if Path(t).is_file()), None
     )
 
 
@@ -311,9 +310,9 @@ def run_stryker(target):
             f"no sibling test file for {target} (looked for <stem>.test.mjs and <stem>.test.js); nothing to mutate against"
         )
     with tempfile.TemporaryDirectory() as out:
-        report = os.path.join(out, "report.json")
-        conf = os.path.join(out, "stryker.conf.json")
-        with open(conf, "w", encoding="utf-8") as f:
+        report = str(Path(out) / "report.json")
+        conf = str(Path(out) / "stryker.conf.json")
+        with Path(conf).open("w", encoding="utf-8") as f:
             json.dump({"jsonReporter": {"fileName": report}}, f)
         args = [
             "npx",
@@ -342,7 +341,7 @@ def run_stryker(target):
                 f"stryker run failed (exit {run.returncode}) (target {target}):\n{_output_tail(run)}"
             )
         try:
-            with open(report, encoding="utf-8") as f:
+            with Path(report).open(encoding="utf-8") as f:
                 return f.read()
         except OSError:
             raise Inconclusive(

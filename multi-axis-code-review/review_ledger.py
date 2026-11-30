@@ -1664,7 +1664,7 @@ def update_ledger(path: Path, change) -> None:
     reviewers finish together and a harvest can overlap them; two plain read-modify-writes lose a row.
     A ledger that is not valid JSON raises ValueError and is left as found."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path.with_name(path.name + ".lock"), "w") as lock:
+    with path.with_name(path.name + ".lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         rows = {r["row_id"]: r for r in read_ledger_raw(path)} if path.exists() else {}
         change(rows)
@@ -1672,7 +1672,7 @@ def update_ledger(path: Path, change) -> None:
         tmp.write_text(
             "".join(json.dumps(rows[k], sort_keys=True) + "\n" for k in sorted(rows))
         )
-        os.replace(tmp, path)
+        tmp.replace(path)
 
 
 def rescore(ledger: dict, ticket: tuple, matches: list | None = None) -> None:

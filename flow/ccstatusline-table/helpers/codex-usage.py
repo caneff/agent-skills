@@ -120,7 +120,7 @@ def write_cache(limits: dict, now: float) -> None:
         CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
         tmp = CACHE_PATH.with_suffix(f".{os.getpid()}.tmp")
         tmp.write_text(json.dumps(payload))
-        os.replace(tmp, CACHE_PATH)
+        tmp.replace(CACHE_PATH)
     except OSError:
         pass
 

@@ -9,10 +9,11 @@ Exempt: the dated records (`docs/research`, `docs/adr`, the friction log).
 
 import os
 import subprocess
+from pathlib import Path
 
 import pytest
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = str(Path(__file__).resolve().parent.parent)
 WORD = b"burn" + b"down"
 EXEMPT_DIRS = ("docs/research/", "docs/adr/")
 EXEMPT_FILES = ("docs/agents/friction-log.md",)
@@ -39,11 +40,11 @@ def offenders(root):
         path = os.fsdecode(raw)
         if path in EXEMPT_FILES or path.startswith(EXEMPT_DIRS):
             continue
-        full = os.path.join(root, path)
+        full = Path(root, path)
         if WORD in raw.lower():
             found.append(path)
-        elif os.path.isfile(full) and not os.path.islink(full):
-            with open(full, "rb") as fh:
+        elif full.is_file() and not full.is_symlink():
+            with full.open("rb") as fh:
                 if WORD in fh.read().lower():
                     found.append(path)
     return found

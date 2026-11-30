@@ -28,16 +28,13 @@ that a reviewer reading a brief behaves as before, or that output stays identica
 shape or brief flag the fixtures do not carry.
 """
 
-import os
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent / "../common"))
 import fixture_identity
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -146,7 +143,7 @@ def test_every_importer_of_the_key_names_one_directory(box):
         "codex-audit": python(
             wt, env, f"{load_codex_audit}; print(m.REVIEWS_ROOT / m.repo_name())"
         ),
-        "render-brief": os.path.dirname(render(tmp, wt, env, "standards").split()[1]),
+        "render-brief": str(Path(render(tmp, wt, env, "standards").split()[1]).parent),
     }
     assert got == dict.fromkeys(got, want)
 

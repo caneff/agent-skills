@@ -14,13 +14,13 @@ replay that skipped a PR has not measured it.
 """
 
 import argparse
-import os
 import re
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = str(Path(__file__).resolve().parent.parent)
 
 
 def git(*args):
@@ -48,7 +48,7 @@ def selection(paths):
         run = subprocess.run(
             [
                 "bash",
-                os.path.join(ROOT, "tests", "all.sh"),
+                str(Path(ROOT, "tests", "all.sh")),
                 "--list",
                 "--files",
                 f.name,
@@ -71,7 +71,7 @@ def main(argv):
     args = ap.parse_args(argv)
     total = len(
         subprocess.run(
-            ["bash", os.path.join(ROOT, "tests", "all.sh"), "--list"],
+            ["bash", str(Path(ROOT, "tests", "all.sh")), "--list"],
             capture_output=True,
             text=True,
             cwd=ROOT,

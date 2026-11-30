@@ -95,7 +95,7 @@ def resolves(source: str, path: str, files: set[str], history: set[str]) -> bool
     nor a top-level entry the history ever held, so it names another repo, a
     runtime directory or an example."""
     rooted = False
-    for base in (Path(source).parent, Path(".")):
+    for base in (Path(source).parent, Path()):
         first = os.path.normpath(base / path.split("/", 1)[0])
         if first != "." and (exists(first, files) or first in history):
             rooted = True

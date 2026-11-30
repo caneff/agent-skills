@@ -44,9 +44,7 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent / "../common"))
 import fixture_identity
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -365,7 +363,7 @@ except RuntimeError:
     pass""",
     )
     listed = git(world["good"], "worktree", "list", "--porcelain")
-    assert scratch not in listed and not os.path.exists(scratch)
+    assert scratch not in listed and not Path(scratch).exists()
 
 
 def test_herdr_answers_are_kept_apart_and_a_hung_herdr_is_an_error(world):

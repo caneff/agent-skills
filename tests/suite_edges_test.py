@@ -3,12 +3,12 @@ which file it reaches, and what each changed path selects. The shell-side
 fail-closed cases (no answer, no verdict) are in changed.test.sh."""
 
 import importlib.util
-import os
+from pathlib import Path
 
 import pytest
 
 _spec = importlib.util.spec_from_file_location(
-    "suite_edges", os.path.join(os.path.dirname(__file__), "suite-edges.py")
+    "suite_edges", str(Path(__file__).parent / "suite-edges.py")
 )
 se = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(se)

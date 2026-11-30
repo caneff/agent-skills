@@ -12,10 +12,11 @@ import os
 import shutil
 import sys
 import tempfile
+from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, str(Path(__file__).parent))
 from audit import (
     EXIT_UNABLE,
     LOST_DUPLICATE,
@@ -255,18 +256,18 @@ def test_scan_path_flags_prose_tests_by_language():
     shell test, and a test that runs code"""
     tmp = tempfile.mkdtemp()
     try:
-        with open(os.path.join(tmp, "test_prose.py"), "w", encoding="utf-8") as f:
+        with Path(tmp, "test_prose.py").open("w", encoding="utf-8") as f:
             f.write(
                 "from pathlib import Path\nSKILL = Path('SKILL.md')\n\n"
                 "def test_prose():\n    assert 'a sentence' in SKILL.read_text()\n\n"
                 "def test_code():\n    assert render(SKILL) == 3\n"
             )
-        with open(os.path.join(tmp, "prose.test.sh"), "w", encoding="utf-8") as f:
+        with Path(tmp, "prose.test.sh").open("w", encoding="utf-8") as f:
             f.write("grep -q 'a sentence' SKILL.md\n")
-        with open(os.path.join(tmp, "code.test.sh"), "w", encoding="utf-8") as f:
+        with Path(tmp, "code.test.sh").open("w", encoding="utf-8") as f:
             f.write("grep -q 'a sentence' SKILL.md\nbash ./run.sh\n")
         found = sorted(
-            (os.path.basename(p), line)
+            (Path(p).name, line)
             for p, line, smell in scan_path(tmp)
             if smell == PROSE_SMELL
         )
@@ -275,13 +276,25 @@ def test_scan_path_flags_prose_tests_by_language():
         shutil.rmtree(tmp)
 
 
+def test_scan_path_keeps_a_leading_dot_slash_in_the_printed_path(tmp_path, monkeypatch):
+    """a `./`-rooted scan prints `./test_x.py`, not `test_x.py`: findings echo
+    the root exactly as the caller spelled it (`Path` would drop the `./`)."""
+    (tmp_path / "test_x.py").write_text("def test_x():\n    pass\n", encoding="utf-8")
+    (tmp_path / "prose.test.sh").write_text(
+        "grep -q 'a sentence' SKILL.md\n", encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    paths = {p for p, _, _ in scan_path(".")}
+    assert paths == {"./test_x.py", "./prose.test.sh"}, paths
+
+
 def test_scan_path_prunes_dot_dirs():
     """scan_path walks via auditlib.walk_source, so .tox is pruned like every
     other audit."""
     tmp = tempfile.mkdtemp()
     try:
-        os.makedirs(os.path.join(tmp, ".tox"))
-        with open(os.path.join(tmp, ".tox", "test_x.py"), "w", encoding="utf-8") as f:
+        Path(tmp, ".tox").mkdir(parents=True)
+        with Path(tmp, ".tox", "test_x.py").open("w", encoding="utf-8") as f:
             f.write("def test_x():\n    pass\n")
         assert scan_path(tmp) == [], scan_path(tmp)
     finally:
@@ -434,19 +447,33 @@ def test_is_nonstrict_xfail_class_mark_covers_every_method():
     )
 
 
+def test_xfail_strict_for_searches_from_a_symlinked_file_s_own_project(tmp_path):
+    """the config search starts where the file is linked, not at its target"""
+    own = tmp_path / "own"
+    (own / ".git").mkdir(parents=True)
+    other = tmp_path / "other"
+    (other / ".git").mkdir(parents=True)
+    (other / "pytest.ini").write_text("[pytest]\nxfail_strict = true\n")
+    target = other / "test_x.py"
+    target.write_text("")
+    link = own / "test_x.py"
+    link.symlink_to(target)
+    assert xfail_strict_for(link) is False
+
+
 def test_xfail_strict_for_reads_the_nearest_pytest_config():
     """the ini decides when the marker is silent"""
     tmp = tempfile.mkdtemp()
     try:
 
         def _ini_case(name, files):
-            case = os.path.join(tmp, name)
-            os.makedirs(os.path.join(case, ".git"))
-            os.makedirs(os.path.join(case, "pkg"))
+            case = Path(tmp, name)
+            Path(case, ".git").mkdir(parents=True)
+            Path(case, "pkg").mkdir(parents=True)
             for fname, text in files.items():
-                with open(os.path.join(case, fname), "w", encoding="utf-8") as f:
+                with Path(case, fname).open("w", encoding="utf-8") as f:
                     f.write(text)
-            return xfail_strict_for(os.path.join(case, "pkg", "test_x.py"))
+            return xfail_strict_for(Path(case, "pkg", "test_x.py"))
 
         assert _ini_case("none", {}) is False
         assert (
@@ -520,26 +547,26 @@ def test_xfail_strict_for_reads_the_nearest_pytest_config():
             is False
         )
         # an unreadable config stops the walk: the strict file above it must not decide
-        case = os.path.join(tmp, "broken-sub")
-        os.makedirs(os.path.join(case, ".git"))
-        os.makedirs(os.path.join(case, "sub"))
-        with open(os.path.join(case, "tox.ini"), "w", encoding="utf-8") as f:
+        case = Path(tmp, "broken-sub")
+        Path(case, ".git").mkdir(parents=True)
+        Path(case, "sub").mkdir(parents=True)
+        with Path(case, "tox.ini").open("w", encoding="utf-8") as f:
             f.write("[pytest]\nxfail_strict = true\n")
-        with open(os.path.join(case, "sub", "setup.cfg"), "w", encoding="utf-8") as f:
+        with Path(case, "sub", "setup.cfg").open("w", encoding="utf-8") as f:
             f.write("[tool:pytest]\n")
-        assert xfail_strict_for(os.path.join(case, "sub", "test_x.py")) is False
+        assert xfail_strict_for(Path(case, "sub", "test_x.py")) is False
         if os.geteuid() != 0:
-            os.chmod(os.path.join(case, "sub", "setup.cfg"), 0o000)
+            Path(case, "sub", "setup.cfg").chmod(0o000)
             try:
-                assert xfail_strict_for(os.path.join(case, "sub", "test_x.py")) is False
+                assert xfail_strict_for(Path(case, "sub", "test_x.py")) is False
             finally:
-                os.chmod(os.path.join(case, "sub", "setup.cfg"), 0o644)
+                Path(case, "sub", "setup.cfg").chmod(0o644)
         # the walk stops at the repo root: a strict config above it is not this project's
-        outer = os.path.join(tmp, "outer")
-        os.makedirs(os.path.join(outer, "repo", ".git"))
-        with open(os.path.join(outer, "pytest.ini"), "w", encoding="utf-8") as f:
+        outer = Path(tmp, "outer")
+        Path(outer, "repo", ".git").mkdir(parents=True)
+        with Path(outer, "pytest.ini").open("w", encoding="utf-8") as f:
             f.write("[pytest]\nxfail_strict = true\n")
-        assert xfail_strict_for(os.path.join(outer, "repo", "test_x.py")) is False
+        assert xfail_strict_for(Path(outer, "repo", "test_x.py")) is False
     finally:
         shutil.rmtree(tmp)
 
@@ -548,8 +575,8 @@ def test_scan_path_wires_in_the_exact_match_smells():
     """the four are wired into scanning, the xfail one reading the ini beside it"""
     tmp = tempfile.mkdtemp()
     try:
-        os.makedirs(os.path.join(tmp, ".git"))
-        with open(os.path.join(tmp, "test_exact.py"), "w", encoding="utf-8") as f:
+        Path(tmp, ".git").mkdir(parents=True)
+        with Path(tmp, "test_exact.py").open("w", encoding="utf-8") as f:
             f.write(
                 "import pytest\n"
                 "@pytest.mark.xfail\n"
@@ -566,7 +593,7 @@ def test_scan_path_wires_in_the_exact_match_smells():
             (7, LOST_DUPLICATE),
             (11, LOST_UNCOLLECTED),
         ], found
-        with open(os.path.join(tmp, "pytest.ini"), "w", encoding="utf-8") as f:
+        with Path(tmp, "pytest.ini").open("w", encoding="utf-8") as f:
             f.write("[pytest]\nxfail_strict = true\n")
         assert "non-strict xfail" not in [smell for _, _, smell in scan_path(tmp)]
     finally:
@@ -578,13 +605,11 @@ def test_gate_counts_fixture_duplicates_and_keeps_the_rest_report_only():
     # exact-match smells stay report-only. Its own fixtures exemption and count.
     tmp = tempfile.mkdtemp()
     try:
-        os.makedirs(os.path.join(tmp, "fixtures"))
+        Path(tmp, "fixtures").mkdir(parents=True)
         dup = "def test_x():\n    assert 1\ndef test_x():\n    assert 2\n"
-        with open(
-            os.path.join(tmp, "fixtures", "test_specimen.py"), "w", encoding="utf-8"
-        ) as f:
+        with Path(tmp, "fixtures", "test_specimen.py").open("w", encoding="utf-8") as f:
             f.write(dup)
-        with open(os.path.join(tmp, "test_report_only.py"), "w", encoding="utf-8") as f:
+        with Path(tmp, "test_report_only.py").open("w", encoding="utf-8") as f:
             f.write(
                 "import pytest\n"
                 "@pytest.mark.xfail\n"
@@ -597,10 +622,10 @@ def test_gate_counts_fixture_duplicates_and_keeps_the_rest_report_only():
         code, err = _main_stderr(["audit.py", "--gate", tmp])
         assert code == 0, (code, err)
         assert "1 duplicate-name finding(s) suppressed under fixtures/" in err, err
-        with open(os.path.join(tmp, "test_dup.py"), "w", encoding="utf-8") as f:
+        with Path(tmp, "test_dup.py").open("w", encoding="utf-8") as f:
             f.write(dup)
         findings, _ = gate(tmp)
-        assert [(os.path.basename(p), line, smell) for p, line, smell in findings] == [
+        assert [(Path(p).name, line, smell) for p, line, smell in findings] == [
             ("test_dup.py", 1, LOST_DUPLICATE)
         ], findings
         assert _quiet_main(["audit.py", "--gate", tmp]) == 1
@@ -612,12 +637,10 @@ def test_gate_fails_assertion_free_never_a_fixture_and_refuses_a_missing_root():
     # gate mode: assertion-free only (the duplicate-name case is below), and never a fixture.
     tmp = tempfile.mkdtemp()
     try:
-        os.makedirs(os.path.join(tmp, "fixtures"))
-        with open(
-            os.path.join(tmp, "fixtures", "test_specimen.py"), "w", encoding="utf-8"
-        ) as f:
+        Path(tmp, "fixtures").mkdir(parents=True)
+        with Path(tmp, "fixtures", "test_specimen.py").open("w", encoding="utf-8") as f:
             f.write("def test_x():\n    compute()\n")
-        with open(os.path.join(tmp, "test_taut.py"), "w", encoding="utf-8") as f:
+        with Path(tmp, "test_taut.py").open("w", encoding="utf-8") as f:
             f.write("def test_x():\n    x = compute()\n    assert x == x\n")
         # a deliberate specimen and a report-only smell: neither fails a build
         assert gate(tmp)[0] == [], gate(tmp)
@@ -633,14 +656,14 @@ def test_gate_fails_assertion_free_never_a_fixture_and_refuses_a_missing_root():
         assert code == 0, (code, err)
         assert "1 assertion-free finding(s) suppressed under fixtures/" in err, err
 
-        with open(os.path.join(tmp, "test_hollow.py"), "w", encoding="utf-8") as f:
+        with Path(tmp, "test_hollow.py").open("w", encoding="utf-8") as f:
             f.write("def test_x():\n    compute()\n")
         gated, suppressed = gate(tmp)
         assert len(gated) == 1, gated
         assert gated[0][0].endswith("test_hollow.py"), gated
         assert suppressed == {"assertion-free": 1}, suppressed
         assert _quiet_main(["audit.py", "--gate", tmp]) == 1
-        os.remove(os.path.join(tmp, "test_hollow.py"))
+        Path(tmp, "test_hollow.py").unlink()
         assert _quiet_main(["audit.py", "--gate", tmp]) == 0
 
         # A root that does not exist was not checked, so the gate must not
@@ -650,11 +673,14 @@ def test_gate_fails_assertion_free_never_a_fixture_and_refuses_a_missing_root():
         # `os.access` also rejects a missing path, so a status-only assertion
         # would leave the existence branch passing with its constraint
         # stripped.
-        missing = os.path.join(tmp, "no-such-dir")
+        missing = str(Path(tmp, "no-such-dir"))
         code, err = _main_stderr(["audit.py", "--gate", missing])
         assert code == EXIT_UNABLE, (code, err)
         assert "no such path" in err, err
         assert _quiet_main(["audit.py", missing]) == EXIT_UNABLE
+        # An empty root is no path either: `Path("")` is the cwd, which exists.
+        code, err = _main_stderr(["audit.py", "--gate", ""])
+        assert code == EXIT_UNABLE and "no such path" in err, (code, err)
     finally:
         shutil.rmtree(tmp)
 
@@ -670,20 +696,18 @@ def test_gate_refuses_an_unreadable_root_and_skips_an_unreadable_file():
     if os.geteuid() != 0:
         denied = tempfile.mkdtemp()
         try:
-            with open(
-                os.path.join(denied, "test_hollow.py"), "w", encoding="utf-8"
-            ) as f:
+            with Path(denied, "test_hollow.py").open("w", encoding="utf-8") as f:
                 f.write("def test_x():\n    compute()\n")
             # Readable but not listable, then not readable at all: both leave
             # the walk with nothing, so both must refuse rather than report clean.
             for mode in (0o444, 0o000):
-                os.chmod(denied, mode)
+                Path(denied).chmod(mode)
                 code, err = _main_stderr(["audit.py", "--gate", denied])
-                os.chmod(denied, 0o755)
+                Path(denied).chmod(0o755)
                 assert code == EXIT_UNABLE, (oct(mode), code, err)
                 assert "cannot read" in err, err
         finally:
-            os.chmod(denied, 0o755)
+            Path(denied).chmod(0o755)
             shutil.rmtree(denied)
 
         # An unreadable *file* under a readable root is skipped, not raised.
@@ -693,13 +717,13 @@ def test_gate_refuses_an_unreadable_root_and_skips_an_unreadable_file():
         # the file unexamined -- that wider hole is the documented follow-up.
         locked = tempfile.mkdtemp()
         try:
-            path = os.path.join(locked, "test_locked.py")
-            with open(path, "w", encoding="utf-8") as f:
+            path = Path(locked, "test_locked.py")
+            with path.open("w", encoding="utf-8") as f:
                 f.write("def test_x():\n    compute()\n")
-            os.chmod(path, 0o000)
+            Path(path).chmod(0o000)
             assert _quiet_main(["audit.py", "--gate", locked]) == 0
         finally:
-            os.chmod(path, 0o644)
+            Path(path).chmod(0o644)
             shutil.rmtree(locked)
 
 
@@ -931,13 +955,13 @@ def test_prose_gate_that_cannot_read_one_file_is_unable_not_clean(
             "d/bad_test.py": "def test_b():\n    assert 2 == 2\n",
         },
     )
-    os.chmod(tmp_path / "d" / "bad_test.py", 0)
+    (tmp_path / "d" / "bad_test.py").chmod(0)
     try:
         if os.access(tmp_path / "d" / "bad_test.py", os.R_OK):
             pytest.skip("running as a user that reads mode-000 files")
         assert main(["audit.py", "--prose-gate", root]) == EXIT_UNABLE
     finally:
-        os.chmod(tmp_path / "d" / "bad_test.py", 0o644)
+        (tmp_path / "d" / "bad_test.py").chmod(0o644)
 
 
 def test_the_seam_wiring_fails_on_a_prose_test(tmp_path):
@@ -945,8 +969,8 @@ def test_the_seam_wiring_fails_on_a_prose_test(tmp_path):
     (a wrapper that swallowed the gate's status would pass the real tree and every fixture test above)."""
     import subprocess
 
-    here = os.path.dirname(os.path.abspath(__file__))
-    repo = os.path.dirname(here)
+    here = Path(__file__).resolve().parent
+    repo = here.parent
     for rel in (
         "test-audit/audit.py",
         "test-audit/prose-gate.test.sh",
@@ -955,7 +979,7 @@ def test_the_seam_wiring_fails_on_a_prose_test(tmp_path):
     ):
         dest = tmp_path / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(os.path.join(repo, rel), dest)
+        shutil.copy(Path(repo, rel), dest)
     (tmp_path / "d").mkdir()
     (tmp_path / "d" / "x_test.py").write_text(PROSE_TEST)
     env = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null"}
