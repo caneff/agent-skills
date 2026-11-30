@@ -3848,8 +3848,8 @@ def test_a_sweep_runs_mechanism_audit_over_the_seeded_fixture_and_its_findings_v
     ).read_text()
 
     logs = [
-        os.path.join(d, f)
-        for d, _, fs in os.walk(os.path.join(repo, "out", "collection"))
+        str(Path(d, f))
+        for d, _, fs in os.walk(str(Path(repo, "out", "collection")))
         for f in fs
         if f == "findings.jsonl"
     ]
@@ -3896,8 +3896,8 @@ def _numbers_sweep(a, env, tmp, clone, returncode=0):
         [a], env, "--only", "duplication,crap-audit", "--force", **extra
     )  # the first sweep filed a record, still open
     assert r.returncode == returncode, r.stdout + r.stderr
-    base = os.path.join(tmp, "data", "all-audits", "alpha")
-    return os.path.join(base, sorted(os.listdir(base))[-1], "collection")
+    base = str(Path(tmp, "data", "all-audits", "alpha"))
+    return str(Path(base, sorted([p.name for p in Path(base).iterdir()])[-1], "collection"))
 
 
 def test_two_sweeps_the_second_index_shows_each_change_and_the_first_shows_none(
@@ -3953,7 +3953,7 @@ STORED_NUMBERS = {
 
 
 def _store_numbers(collection):
-    path = os.path.join(collection, "sweep-numbers.json")
+    path = str(Path(collection, "sweep-numbers.json"))
     Path(path).write_text(json.dumps(STORED_NUMBERS))
     return path
 
@@ -3970,8 +3970,8 @@ def test_load_shows_the_stored_numbers_and_recomputes_none(tmp_path):
     would read the record's `owner/name`, no checkout, and show missing."""
     tmp = str(tmp_path)
     env = _swept_with_record(tmp)
-    stored_dir = os.path.join(tmp, "data", "all-audits", "alpha")
-    collection = os.path.join(stored_dir, os.listdir(stored_dir)[0], "collection")
+    stored_dir = str(Path(tmp, "data", "all-audits", "alpha"))
+    collection = str(Path(stored_dir, [p.name for p in Path(stored_dir).iterdir()][0], "collection"))
     path = _store_numbers(collection)
     r = _load(env, "42")
     assert r.returncode == 0, r.stdout + r.stderr
@@ -3985,8 +3985,8 @@ def test_index_shows_the_stored_numbers_and_runs_no_seam(tmp_path):
     whose files would count differently: the stored numbers are shown as
     they were, unchanged on disk, and the seam never runs."""
     out = str(tmp_path / "out")
-    os.makedirs(os.path.join(out, "collection"))
-    path = _store_numbers(os.path.join(out, "collection"))
+    Path(out, "collection").mkdir(parents=True)
+    path = _store_numbers(str(Path(out, "collection")))
     repo = _index_repo(out)
     Path(repo, "AGENTS.md").write_text(
         "## End-to-end seam\n\n- **Seam**: `touch seam-ran`\n"
@@ -4001,7 +4001,7 @@ def test_index_shows_the_stored_numbers_and_runs_no_seam(tmp_path):
     page = Path(out, "collection", "index.html").read_text(encoding="utf-8")
     assert _shows_the_stored_numbers(page), page
     assert json.loads(Path(path).read_text()) == STORED_NUMBERS
-    assert not os.path.exists(os.path.join(repo, "seam-ran"))
+    assert not Path(repo, "seam-ran").exists()
 
 
 def test_an_only_sweep_never_times_the_seam(tmp_path):
@@ -4009,17 +4009,17 @@ def test_an_only_sweep_never_times_the_seam(tmp_path):
     missing with that reason, and the declared seam never starts."""
     tmp = str(tmp_path)
     (a,), env = _multi_fixture(tmp, ["alpha"])
-    mark = os.path.join(tmp, "seam-ran")
+    mark = str(Path(tmp, "seam-ran"))
     _push_file(a, "AGENTS.md", f"## End-to-end seam\n\n- **Seam**: `touch {mark}`\n")
     r = _multi([a], env, "--force")
     assert r.returncode == 0, r.stdout + r.stderr
-    base = os.path.join(tmp, "data", "all-audits", "alpha")
-    collection = os.path.join(base, sorted(os.listdir(base))[-1], "collection")
+    base = str(Path(tmp, "data", "all-audits", "alpha"))
+    collection = str(Path(base, sorted([p.name for p in Path(base).iterdir()])[-1], "collection"))
     seam = json.loads(Path(collection, "sweep-numbers.json").read_text())["numbers"][
         "seam_seconds"
     ]
     assert isinstance(seam, dict) and "--only or --short" in seam["missing"], seam
-    assert not os.path.exists(mark)
+    assert not Path(mark).exists()
 
 
 def test_the_audit_record_carries_the_numbers_with_the_change(tmp_path):
