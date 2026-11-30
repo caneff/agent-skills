@@ -32,11 +32,18 @@ before asking the next. Skip any input the user already supplied. Order:
 1. **SudokuPad link** — e.g. `https://sudokupad.app/abc123`. It *also supplies the
    ruleset*: run the extractor (below) and show the rules for the user to correct.
    When the extractor's `title` is `null` (or it failed), ask for the **title** next,
-   in one message of its own, before the notes.
-2. **Notes** (optional) — intro/flavor text shown at the *top* of the page, above the
+   in one message of its own, before the collaboration question and the notes.
+2. **Collaboration title** — only when the extractor's `author` names another person
+   besides Chris (his LMD account is `ChinStrap`). Ask a yes/no, after the rules are
+   confirmed and before Notes: "Append "(with <co-author>)" to the title?", showing the
+   proposed title (e.g. `King of the Fill (with Dorlir)`). Name each other author, and
+   when there are several, list them all in the one parenthesis. His answer decides the
+   `title` in `values.json`: the proposed title on yes, the extractor's `title` as it
+   stands on no. Skip it when the author is Chris alone, or `null`.
+3. **Notes** (optional) — intro/flavor text shown at the *top* of the page, above the
    image, with no header. If not given, omit the intro block entirely.
-3. **Solution code description** — what the code is, e.g. "row 5, left to right".
-4. **Difficulty** — 1 to 5 (default 3).
+4. **Solution code description** — what the code is, e.g. "row 5, left to right".
+5. **Difficulty** — 1 to 5 (default 3).
 
 There is no image id to ask for: the driver reads it from LMD.
 
@@ -83,7 +90,8 @@ confirm or change (tag list and field names: the research note's *Labels* and *F
 tags*):
 
 - **Labels** — the fixed checkboxes `label_<n>` (62 of them, e.g. `3` Puzzle variant,
-  `131` Latin Square). Send the numbers.
+  `131` Latin Square). Send the numbers. **Never propose label `25` (Online solving
+  tool)**: the driver refuses it.
 - **Free tags** — the `freetags` text, suggestions from the research note's list
   (e.g. `Sudoku`, `Killer (Variant)`).
 - **Sudoku_JaNein** — "Is your puzzle in essence a Sudoku (this includes variants)?"
@@ -141,7 +149,8 @@ Work in `~/lmd-pages/work/<slug>/`; `<slug>` comes from the puzzle/rule name, e.
    is a failure.
 5. **Write the driver values** to `~/lmd-pages/work/<slug>/values.json`, from what the
    user confirmed, with the keys and types the header of `lmd_driver.mjs` lists. `title`
-   is the extractor's, or the one Chris gave; `codedescr_en` is the description the user
+   is the extractor's, the one Chris gave, or the collaboration title he accepted
+   (Inputs, "(with <co-author>)"); `codedescr_en` is the description the user
    gave.
 6. **Post.** Run the driver through Windows `node.exe`, against the stream browser on
    9334. It uploads the image, fills the template's image id, fills the English-only form
@@ -174,11 +183,21 @@ Work in `~/lmd-pages/work/<slug>/`; `<slug>` comes from the puzzle/rule name, e.
    ```
 8. **Write the page file.** Write `html` from `driver.json` to `~/lmd-pages/<slug>.html`
    and load it onto the clipboard: `clip.exe < FILE` (WSL). State the file path.
-9. **Hand-off.** Give Chris `puzzle_url` from `driver.json`, the puzzle page link, bare on
-   its own line. Say the puzzle is saved inactive; he reviews the page and clicks
-   "Aktivieren" himself. Ask him to say once he has clicked "Aktivieren". Wait for that
-   answer: the archive reads the page without logging in, and LMD shows an inactive
-   puzzle to nobody but its author.
+9. **Hand-off.** First open the posted page for Chris in the stream browser, the one
+   browser logged in to LMD and so the only one that sees an inactive puzzle. The command
+   opens `puzzle_url` from `driver.json` in a new tab (`PUT /json/new?<url>`) and brings
+   that tab to the front (`/json/activate/<id>`). A non-zero exit is a failure; the report
+   then still names `puzzle_url` and says the puzzle is saved inactive:
+
+   ```
+   cd ~/lmd-pages/work/<slug> && node.exe -e "const b='http://127.0.0.1:9334';(async()=>{const n=await fetch(b+'/json/new?'+process.argv[1],{method:'PUT'});if(!n.ok){console.error('json/new: '+n.status);process.exit(1)}const t=await n.json();const a=await fetch(b+'/json/activate/'+t.id);if(!a.ok){console.error('json/activate: '+a.status);process.exit(1)}})()" "$(python3 -c 'import json; print(json.load(open("driver.json"))["puzzle_url"])')"
+   ```
+
+   Then give Chris `puzzle_url`, the puzzle page link, bare on its own line. Say the
+   puzzle is saved inactive and open in the stream browser; he reviews the page and clicks
+   "Aktivieren" himself, and the skill never clicks it. Ask him to say once he has clicked
+   "Aktivieren". Wait for that answer: the archive reads the page without logging in, and
+   LMD shows an inactive puzzle to nobody but its author.
 10. **Archive** (§ Archive), with the puzzle id from `driver.json`, once Chris says he has
    clicked "Aktivieren". Never ask him for the id.
 

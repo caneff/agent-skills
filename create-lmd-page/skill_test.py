@@ -13,7 +13,9 @@ import json
 import re
 import subprocess
 import sys
+import threading
 import types
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
@@ -273,7 +275,7 @@ def test_post_runs_the_driver_with_no_earlier_output(tmp_path, earlier):
 
 def check_driver_output(work, text):
     (work / "driver.json").write_text(text)
-    return run_in(work, output_command('"puzzle_url"'))
+    return run_in(work, output_command("miss=["))
 
 
 def test_driver_output_check_passes_a_whole_output_and_prints_the_id(tmp_path):
@@ -362,3 +364,101 @@ def test_edit_section_never_activates_and_reuses_the_one_archive_call():
     assert not [
         l for l in raw.splitlines() if "lmd_archive.py" in l
     ]  # the one archive call stays in § Archive
+
+
+# ---- § Output step 9: open the posted page for Chris (#2167) ----
+
+
+class FakeStreamBrowser:
+    """A DevTools endpoint as Chrome serves it: `/json/new` answers a PUT only (a GET is 405), and
+    `/json/activate/<id>` a GET. Every request is recorded as (method, path)."""
+
+    def __init__(self, activate_status=200):
+        self.requests = []
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def _answer(self, status, body):
+                outer.requests.append((self.command, self.path))
+                self.send_response(status)
+                self.end_headers()
+                self.wfile.write(body.encode())
+
+            def do_PUT(self):
+                if self.path.startswith("/json/new?"):
+                    self._answer(200, json.dumps({"id": "TAB1"}))
+                else:
+                    self._answer(404, "")
+
+            def do_GET(self):
+                if self.path == "/json/activate/TAB1":
+                    self._answer(activate_status, "Target activated")
+                else:
+                    self._answer(405, "")
+
+        self.server = HTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.server.server_address[1]
+
+    def __enter__(self):
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        return self
+
+    def __exit__(self, *exc):
+        self.server.shutdown()
+
+
+def open_the_page(work, browser, url="http://lmd.test/zeigen.php?id=000WB3"):
+    """The hand-off's open command with WSL `node` for Windows `node.exe`, and the fake's port for 9334."""
+    (work / "driver.json").write_text(json.dumps({"puzzle_url": url}))
+    command = output_command("/json/new?").replace("node.exe", "node")
+    assert "127.0.0.1:9334" in command
+    return run_in(work, command.replace("127.0.0.1:9334", f"127.0.0.1:{browser.port}"))
+
+
+def test_hand_off_opens_the_page_in_a_new_tab_and_brings_it_to_the_front(tmp_path):
+    url = "http://lmd.test/zeigen.php?id=000WB3"
+    with FakeStreamBrowser() as browser:
+        r = open_the_page(tmp_path, browser, url)
+    assert r.returncode == 0, r.stderr
+    assert browser.requests == [
+        ("PUT", f"/json/new?{url}"),
+        ("GET", "/json/activate/TAB1"),
+    ]
+
+
+def test_hand_off_open_fails_when_the_tab_cannot_be_brought_forward(tmp_path):
+    with FakeStreamBrowser(activate_status=500) as browser:
+        r = open_the_page(tmp_path, browser)
+    assert r.returncode != 0 and "json/activate" in r.stderr, r
+
+
+def test_hand_off_opens_the_page_before_asking_and_never_activates():
+    raw = section("Output")
+    step = " ".join(
+        raw[raw.index("9. **Hand-off.**") : raw.index("10. **Archive**")].split()
+    )
+    assert step.index("/json/new?") < step.index("Aktivieren")
+    assert 'clicks "Aktivieren" himself' in step
+    assert "never" in step.lower() and "/json/activate/" in step
+
+
+# ---- § Inputs: a collaboration's title (#2168) ----
+
+
+def test_a_collaboration_asks_whether_the_title_gets_a_with_co_author():
+    inputs = " ".join(section("Inputs").split())
+    assert "another person besides Chris" in inputs
+    assert "(with <co-author>)" in inputs
+    assert "yes/no" in inputs and "the proposed title" in inputs
+    # after the rules are confirmed, before anything is posted
+    assert inputs.index("show the rules for the user to correct") < inputs.index(
+        "(with <co-author>)"
+    )
+
+
+def test_the_posted_title_is_the_one_chris_answered_for_a_collaboration():
+    step5 = section("Output").split("\n5. ")[1].split("\n6. ")[0]
+    assert "(with <co-author>)" in " ".join(step5.split())

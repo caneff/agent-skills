@@ -178,7 +178,7 @@ VALUES = {
     "code": "123456789",
     "difficulty": 4,
     "sudoku": "Ja",
-    "labels": [3, 25],
+    "labels": [3, 4],
     "freetags": "Killer (Variant), Arrows (Variant)",
     "codedescr_en": "Row 5, left to right.",
 }
@@ -473,8 +473,8 @@ def test_submit_fills_english_fields_only_with_the_values_given(
         "Ja",
     )
     assert sorted(k for k in submit if k.startswith("label_")) == [
-        "label_25",
         "label_3",
+        "label_4",
     ]
     assert one["freetags"] == "Killer (Variant), Arrows (Variant)"
     assert one["einstellen"] == "Create"
@@ -689,6 +689,12 @@ def test_an_alert_on_the_page_is_dismissed_and_is_a_refusal(endpoint, lmd, tmp_p
             PNG,
             "values.difficulty must be 1-5, got 6",
         ),
+        (
+            {**VALUES, "labels": [3, 25]},
+            TEMPLATE,
+            PNG,
+            "label 25 (Online solving tool) is never used",
+        ),
         *[
             (
                 {k: v for k, v in VALUES.items() if k != key},
@@ -704,6 +710,7 @@ def test_an_alert_on_the_page_is_dismissed_and_is_a_refusal(endpoint, lmd, tmp_p
         "no-placeholder",
         "difficulty-0",
         "difficulty-6",
+        "label-25",
         "no-sudoku",
         "no-labels",
         "no-freetags",
@@ -925,7 +932,7 @@ def test_edit_changes_the_optional_fields_it_is_given(endpoint, lmd, tmp_path):
         "title": "New Title",
         "code": "987",
         "difficulty": 5,
-        "labels": [3, 25],
+        "labels": [3, 4],
         "freetags": "Killer (Variant)",
         "codedescr_en": "Column 1.",
     }
@@ -940,8 +947,8 @@ def test_edit_changes_the_optional_fields_it_is_given(endpoint, lmd, tmp_path):
         one["codedescr_en"],
     ) == ("New Title", "987", "5", "Killer (Variant)", "Column 1.")
     assert sorted(k for k in submit if k.startswith("label_")) == [
-        "label_25",
         "label_3",
+        "label_4",
     ]
 
 
@@ -1100,6 +1107,7 @@ def test_edit_whose_upload_yields_no_id_reports_the_upload_and_changes_nothing(
         ({"code": "a_b"}, "would strip"),
         ({"title": " "}, "values.title"),
         ({"comment": " "}, "values.comment"),
+        ({"labels": [3, 25]}, "label 25 (Online solving tool) is never used"),
     ],
 )
 def test_edit_refuses_bad_or_create_only_values_before_any_request(

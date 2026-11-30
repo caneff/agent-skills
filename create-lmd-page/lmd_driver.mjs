@@ -89,6 +89,7 @@ function checkValue(v, k) {
       break;
     case "labels":
       if (!Array.isArray(v.labels) || !v.labels.every(Number.isInteger)) fail("values.labels must be a list of label numbers");
+      if (v.labels.includes(25)) fail("label 25 (Online solving tool) is never used; drop it from values.labels");
       break;
   }
 }
