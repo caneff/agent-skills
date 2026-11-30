@@ -3593,7 +3593,10 @@ def test_a_closed_ticket_that_cannot_be_read_is_a_hand_off_not_a_judge_without_i
     assert "merged" not in sb.state() and not judge_runs(sb)
 
 
-def test_a_relative_log_dir_still_keeps_the_images_the_scratch_tree_wrote(sb):
+def test_a_relative_log_dir_still_keeps_the_images_the_scratch_tree_wrote(
+    sb, monkeypatch
+):
+    monkeypatch.chdir(sb.tmp)  # drain's cwd, where a relative log dir lands
     sb.write_state({1: {}})
     set_visual(sb)
     r = sb.drain("--once", env=visual_env(sb, DRAIN_LOG_DIR="rel-logs"))
