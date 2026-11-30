@@ -22,13 +22,14 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 
 sys.path.insert(
-    0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness")
+    0, str(Path(__file__).resolve().parent.parent / "all-audits" / "harness")
 )
 import auditlib
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "common"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import shellcmd
 
 
@@ -132,7 +133,7 @@ def read_tracked(root):
             continue
         # A submodule (mode 160000) or a symlink to a directory holds no text
         # of this repo's to read; skipping it must not fail the index.
-        if meta.startswith("160000") or os.path.isdir(os.path.join(root, p)):
+        if meta.startswith("160000") or (Path(root) / p).is_dir():
             continue
         paths.append(p)
     paths.sort()
@@ -140,12 +141,11 @@ def read_tracked(root):
         raise IndexFailed(f"no tracked files in {root}")
     files = {}
     for rel in paths:
-        full = os.path.join(root, rel)
+        full = Path(root) / rel
         try:
-            if os.path.getsize(full) > MAX_BYTES:
+            if full.stat().st_size > MAX_BYTES:
                 continue
-            with open(full, encoding="utf-8") as f:
-                files[rel] = f.read()
+            files[rel] = full.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
         except OSError as exc:
@@ -356,7 +356,7 @@ def _scan(files):
                     sets.add(m.group(1))
                     config_sets.setdefault(m.group(1), []).append((path, lineno))
         if _keyed_config(path):
-            pattern = _KEYED_SET[os.path.splitext(name)[1]]
+            pattern = _KEYED_SET[Path(name).suffix]
             for lineno, line in enumerate(text.splitlines(), 1):
                 for m in pattern.finditer(line):
                     key = m.group(1)

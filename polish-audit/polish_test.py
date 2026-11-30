@@ -3,14 +3,14 @@ the findings check (#2083). The lens briefs are prose, and a test that greps pro
 proves nothing (#1414), so none is written for them."""
 
 import json
-import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
 import polish
 
 GITATTRIBUTES = """\
@@ -247,7 +247,7 @@ def test_a_driven_finding_cites_one_screenshot_path(tmp_path):
 
 def _cli(*a):
     return subprocess.run(
-        [sys.executable, os.path.join(HERE, "polish.py"), *a],
+        [sys.executable, str(HERE / "polish.py"), *a],
         capture_output=True,
         text=True,
     )

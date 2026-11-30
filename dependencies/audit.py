@@ -25,9 +25,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 sys.path.insert(
-    0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness")
+    0, str(Path(__file__).resolve().parent.parent / "all-audits" / "harness")
 )
 import auditlib
 
@@ -283,8 +284,8 @@ def _pinned_set(root, tmp, path):
     """The requirements file pip-audit reads: `uv.lock` exported to `tmp`,
     else the repo's `requirements.txt`. Auditing the declared set needs no
     venv; a repo with neither has no pinned set to audit, and fails."""
-    if os.path.isfile(os.path.join(root, "uv.lock")):
-        out = os.path.join(tmp, "requirements.txt")
+    if (Path(root) / "uv.lock").is_file():
+        out = Path(tmp) / "requirements.txt"
         run_tool(
             "uv",
             [
@@ -295,18 +296,18 @@ def _pinned_set(root, tmp, path):
                 "--no-emit-workspace",
                 "--quiet",
                 "-o",
-                out,
+                str(out),
             ],
             root,
             ok=(0,),
             path=path,
         )
-        if not os.path.isfile(out):
+        if not out.is_file():
             raise ToolFailed("uv export wrote no requirements file")
-        return out
-    req = os.path.join(root, "requirements.txt")
-    if os.path.isfile(req):
-        return req
+        return str(out)
+    req = Path(root) / "requirements.txt"
+    if req.is_file():
+        return str(req)
     raise ToolFailed(
         f"pip-audit needs a uv.lock or requirements.txt in {root} to audit the "
         "pinned set; there is neither"
@@ -316,16 +317,15 @@ def _pinned_set(root, tmp, path):
 def _run_python(root, path):
     manifest = (
         "pyproject.toml"
-        if os.path.isfile(os.path.join(root, "pyproject.toml"))
+        if (Path(root) / "pyproject.toml").is_file()
         else "requirements.txt"
     )
     with tempfile.TemporaryDirectory() as tmp:
-        out = os.path.join(tmp, "deptry.json")
-        run_tool("deptry", [".", "--json-output", out], root, ok=(0, 1), path=path)
-        if not os.path.isfile(out):
+        out = Path(tmp) / "deptry.json"
+        run_tool("deptry", [".", "--json-output", str(out)], root, ok=(0, 1), path=path)
+        if not out.is_file():
             raise ToolFailed("deptry wrote no --json-output file")
-        with open(out, encoding="utf-8") as f:
-            rows = parse_deptry(f.read())
+        rows = parse_deptry(out.read_text(encoding="utf-8"))
         rows += parse_pip_audit(
             run_tool(
                 "pip-audit",
@@ -345,8 +345,8 @@ def _run_python(root, path):
             ),
             manifest,
         )
-    venv = os.path.join(root, ".venv")
-    if not os.path.isdir(venv):
+    venv = Path(root) / ".venv"
+    if not venv.is_dir():
         # A sweep's fresh checkout has no .venv. The outdated check lists the
         # installed set, so it says it did not run instead of failing the
         # deptry and pip-audit rows already in hand.
@@ -373,7 +373,7 @@ def _run_python(root, path):
                 "--format",
                 "json",
                 "--python",
-                venv,
+                str(venv),
             ],
             root,
             ok=(0,),
@@ -404,11 +404,8 @@ def run_audit(root, path=None):
     `pyproject.toml` or `requirements.txt`, JavaScript when it holds a
     `package.json`. Any tool failing fails the whole run; a repo that declares
     neither fails too, since "no dependencies audited" is not "none found"."""
-    py = any(
-        os.path.isfile(os.path.join(root, f))
-        for f in ("pyproject.toml", "requirements.txt")
-    )
-    js = os.path.isfile(os.path.join(root, "package.json"))
+    py = any((Path(root) / f).is_file() for f in ("pyproject.toml", "requirements.txt"))
+    js = (Path(root) / "package.json").is_file()
     if not (py or js):
         raise ToolFailed(
             f"no pyproject.toml, requirements.txt or package.json in {root}"

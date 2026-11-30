@@ -4,10 +4,11 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, str(Path(__file__).parent))
 from audit import (
     ToolFailed,
     parse_deptry,
@@ -20,13 +21,12 @@ from audit import (
     run_tool,
 )
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-FIX = os.path.join(HERE, "fixtures")
+HERE = Path(__file__).resolve().parent
+FIX = HERE / "fixtures"
 
 
 def _read(rel):
-    with open(os.path.join(FIX, rel), encoding="utf-8") as f:
-        return f.read()
+    return (FIX / rel).read_text(encoding="utf-8")
 
 
 def _key(rows):
@@ -34,8 +34,8 @@ def _key(rows):
 
 
 def _want(tool):
-    with open(os.path.join(FIX, "answer-key.json"), encoding="utf-8") as f:
-        return sorted(tuple(x) for x in json.load(f)["mechanical"][tool])
+    key = json.loads((FIX / "answer-key.json").read_text(encoding="utf-8"))
+    return sorted(tuple(x) for x in key["mechanical"][tool])
 
 
 @pytest.mark.parametrize(
@@ -182,7 +182,7 @@ def _python_repo(tmp_path, *manifests):
     bindir = tmp_path / "bin"
     bindir.mkdir()
     log = tmp_path / "calls"
-    deptry = os.path.join(FIX, "py", "deptry-output.json")
+    deptry = FIX / "py" / "deptry-output.json"
     _fake(
         bindir,
         "deptry",
@@ -192,15 +192,15 @@ def _python_repo(tmp_path, *manifests):
         bindir,
         "pip-audit",
         f'echo "pip-audit $*" >> {log}\n'
-        f"cat {os.path.join(FIX, 'py', 'pip-audit-output.json')}\nexit 1\n",
+        f"cat {FIX / 'py' / 'pip-audit-output.json'}\nexit 1\n",
     )
     _fake(
         bindir,
         "uv",
         f'echo "uv $*" >> {log}\n'
         'if [ "$1" = export ]; then eval "out=\\${$#}"; '
-        f'cp {os.path.join(FIX, "py", "uv-export.txt")} "$out"; exit 0; fi\n'
-        f"cat {os.path.join(FIX, 'py', 'pip-outdated.json')}\n",
+        f'cp {FIX / "py" / "uv-export.txt"} "$out"; exit 0; fi\n'
+        f"cat {FIX / 'py' / 'pip-outdated.json'}\n",
     )
     return repo, str(bindir), log
 
@@ -287,7 +287,7 @@ def test_a_repo_with_no_manifest_fails_rather_than_returning_no_findings(tmp_pat
 def test_cli_exits_non_zero_with_no_stdout_when_a_tool_is_missing(tmp_path):
     (tmp_path / "pyproject.toml").write_text("[project]\nname='x'\n")
     r = subprocess.run(
-        [sys.executable, os.path.join(HERE, "audit.py"), "--run", str(tmp_path)],
+        [sys.executable, str(HERE / "audit.py"), "--run", str(tmp_path)],
         capture_output=True,
         text=True,
         env={**os.environ, "PATH": str(tmp_path / "empty")},

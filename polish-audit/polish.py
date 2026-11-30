@@ -13,10 +13,10 @@ this file and are prose: nothing here runs a lens.
 """
 
 import json
-import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 READ_ONLY_LENSES = ("users-read", "siblings", "tooling", "docs")
 DRIVEN = "driven"
@@ -138,12 +138,12 @@ class ForkRootError(Exception):
 def fork_root(root):
     """`root` checked as a fork checkout whose `.gitattributes` sets `merge=ours`
     on at least one pattern; raises ForkRootError naming what is missing."""
-    path = os.path.join(root, ".gitattributes")
-    if not os.path.isfile(path):
+    path = Path(root) / ".gitattributes"
+    if not path.is_file():
         raise ForkRootError(
             f"{root} has no .gitattributes: --root is for a fork repo (penpa-edit)"
         )
-    with open(path, encoding="utf-8") as f:
+    with path.open(encoding="utf-8") as f:
         if not fork_owned_patterns(f.read()):
             raise ForkRootError(f"{path} marks no path merge=ours")
     return root
@@ -245,7 +245,7 @@ def check_findings(path, root=None):
     checkout from `fork_root`, also holds every read-only row's paths to the
     paths it marks `merge=ours`."""
     problems = []
-    with open(path, encoding="utf-8") as f:
+    with Path(path).open(encoding="utf-8") as f:
         for number, line in enumerate(f.read().splitlines(), 1):
             if not line.strip():
                 continue
@@ -269,7 +269,7 @@ def main(argv):
             print(f"{lens}: {'skipped: ' + skip if skip else 'run'}")
         return 0
     if len(argv) == 3 and argv[1] == "fork-paths":
-        with open(os.path.join(argv[2], ".gitattributes"), encoding="utf-8") as f:
+        with (Path(argv[2]) / ".gitattributes").open(encoding="utf-8") as f:
             print("\n".join(fork_owned_patterns(f.read())))
         return 0
     if argv[1:2] == ["check"] and (

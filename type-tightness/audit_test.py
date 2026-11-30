@@ -10,18 +10,19 @@ from pathlib import Path
 
 import pytest
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
 import audit
 
-FIX = os.path.join(HERE, "fixtures")
-KEY = json.loads(Path(FIX, "answer-key.json").read_text(encoding="utf-8"))
+FIX = HERE / "fixtures"
+KEY = json.loads((FIX / "answer-key.json").read_text(encoding="utf-8"))
 LANG = {".py": "py", ".sh": "sh", ".js": "js"}
 
 
 def _scan(name):
-    with open(os.path.join(FIX, name), encoding="utf-8") as f:
-        return audit.scan_text(f.read(), LANG[os.path.splitext(name)[1]], name)
+    return audit.scan_text(
+        (FIX / name).read_text(encoding="utf-8"), LANG[Path(name).suffix], name
+    )
 
 
 @pytest.mark.parametrize("name", sorted(KEY))
@@ -78,7 +79,7 @@ def test_cli_exits_nonzero_on_unknown_extension(tmp_path):
     p = tmp_path / "x.rb"
     p.write_text("x\n")
     r = subprocess.run(
-        [sys.executable, os.path.join(HERE, "audit.py"), "--file", str(p)],
+        [sys.executable, str(HERE / "audit.py"), "--file", str(p)],
         capture_output=True,
     )
     assert r.returncode == 2
@@ -86,21 +87,21 @@ def test_cli_exits_nonzero_on_unknown_extension(tmp_path):
 
 # --- JavaScript: the pinned TypeScript compiler in check-JS mode (#2075) ---
 
-JS_TYPED = os.path.join(FIX, "js-typed")
-JS_UNTYPED = os.path.join(FIX, "js-untyped")
+JS_TYPED = FIX / "js-typed"
+JS_UNTYPED = FIX / "js-untyped"
 
 
 def _tsc():
-    repo = os.path.dirname(HERE)
+    repo = HERE.parent
     subprocess.run(
-        ["bash", os.path.join(repo, "all-audits", "harness", "node-bootstrap.sh")],
+        ["bash", str(repo / "all-audits" / "harness" / "node-bootstrap.sh")],
         check=True,
     )
-    return os.path.join(repo, "node_modules", ".bin", "tsc")
+    return str(repo / "node_modules" / ".bin" / "tsc")
 
 
 def _key(root):
-    with open(os.path.join(root, "answer-key.json"), encoding="utf-8") as f:
+    with (Path(root) / "answer-key.json").open(encoding="utf-8") as f:
         return sorted(tuple(x) for x in json.load(f)["mechanical"])
 
 
@@ -150,7 +151,7 @@ def test_a_failure_exit_with_no_report_is_a_failed_audit(tmp_path):
 
 def test_cli_exits_non_zero_when_the_tool_fails(tmp_path):
     r = subprocess.run(
-        [sys.executable, os.path.join(HERE, "audit.py"), "--js", JS_TYPED],
+        [sys.executable, str(HERE / "audit.py"), "--js", str(JS_TYPED)],
         capture_output=True,
         text=True,
         env={**os.environ, "TSC_BIN": str(tmp_path / "missing")},
@@ -267,7 +268,7 @@ def test_the_repo_cli_scans_each_tracked_language(tmp_path):
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
     r = subprocess.run(
-        [sys.executable, os.path.join(HERE, "audit.py"), str(repo)],
+        [sys.executable, str(HERE / "audit.py"), str(repo)],
         capture_output=True,
         text=True,
     )

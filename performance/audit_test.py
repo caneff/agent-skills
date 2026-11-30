@@ -7,10 +7,11 @@ import json
 import os
 import shutil
 import sys
+from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, str(Path(__file__).parent))
 from audit import (
     DurationsFailed,
     LoadTooHigh,
@@ -20,25 +21,25 @@ from audit import (
     run_audit,
 )
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-FIX = os.path.join(HERE, "fixtures")
+HERE = Path(__file__).resolve().parent
+FIX = HERE / "fixtures"
 NOW = 1_000_100
 
 
 def _durations():
-    with open(os.path.join(FIX, "durations.json"), encoding="utf-8") as f:
+    with (FIX / "durations.json").open(encoding="utf-8") as f:
         return json.load(f)
 
 
 def _key():
-    with open(os.path.join(FIX, "answer-key.json"), encoding="utf-8") as f:
+    with (FIX / "answer-key.json").open(encoding="utf-8") as f:
         return json.load(f)
 
 
 @pytest.fixture
 def repo(tmp_path):
     dest = tmp_path / "repo"
-    shutil.copytree(os.path.join(FIX, "repo"), dest)
+    shutil.copytree(FIX / "repo", dest)
     return str(dest)
 
 
@@ -203,7 +204,7 @@ def test_cli_refuses_above_the_limit_with_exit_3_and_no_rows(repo, monkeypatch, 
                 "--run",
                 repo,
                 "--durations",
-                os.path.join(FIX, "durations.json"),
+                str(FIX / "durations.json"),
             ]
         )
     out = capsys.readouterr()
@@ -215,9 +216,7 @@ def test_cli_prints_the_rows_under_the_limit(repo, monkeypatch, capsys):
 
     monkeypatch.setattr(audit.time, "time", lambda: NOW)
     monkeypatch.setattr(audit.os, "getloadavg", lambda: (2.5, 2.0, 1.0))
-    audit.main(
-        ["audit.py", "--run", repo, "--durations", os.path.join(FIX, "durations.json")]
-    )
+    audit.main(["audit.py", "--run", repo, "--durations", str(FIX / "durations.json")])
     rows = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert {r["category"] for r in rows} >= {"slow-test", "slow-suite", "spawn-in-loop"}
 
@@ -251,11 +250,11 @@ from audit import (
     tool_rows,
 )
 
-TOOLS = os.path.join(FIX, "tools.json")
+TOOLS = FIX / "tools.json"
 
 
 def _tool_spec():
-    with open(TOOLS, encoding="utf-8") as f:
+    with TOOLS.open(encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -305,7 +304,7 @@ def test_time_mode_refuses_zero_runs_with_a_usage_error(tmp_path, capsys):
 
     with pytest.raises(SystemExit) as exc:
         audit.main(
-            ["audit.py", "--time", str(tmp_path), "--tools", TOOLS, "--runs", "0"]
+            ["audit.py", "--time", str(tmp_path), "--tools", str(TOOLS), "--runs", "0"]
         )
     assert exc.value.code != 0 and "positive" in capsys.readouterr().err
 
@@ -346,7 +345,7 @@ def test_a_repo_that_ships_nothing_gets_no_runtime_lens(tmp_path):
 
 
 def test_shipped_runtime_findings_are_numbers_against_the_baseline(tmp_path):
-    shutil.copy(os.path.join(FIX, "baseline", "perf-baseline.json"), tmp_path)
+    shutil.copy(FIX / "baseline" / "perf-baseline.json", tmp_path)
     seen = []
 
     def run(argv):
@@ -387,7 +386,7 @@ def test_time_mode_refuses_above_the_limit_before_timing_anything(
 
     monkeypatch.setattr(audit.os, "getloadavg", lambda: (30.0, 0.0, 0.0))
     with pytest.raises(SystemExit) as exc:
-        audit.main(["audit.py", "--time", str(tmp_path), "--tools", TOOLS])
+        audit.main(["audit.py", "--time", str(tmp_path), "--tools", str(TOOLS)])
     out = capsys.readouterr()
     assert exc.value.code == 3 and out.out == "" and "refused" in out.err
 
@@ -458,7 +457,7 @@ from audit import (
     parse_junit as _parse_junit,
 )
 
-CTX = os.path.join(FIX, "contexts")
+CTX = FIX / "contexts"
 SWEEP = "/runs/run-1"
 JUNIT_XML = (
     '<testsuites><testsuite><testcase classname="tests.test_app" name="test_crawl_all" '
@@ -666,8 +665,8 @@ def test_nothing_measured_fails_where_a_fast_suite_passes(
 
 
 def test_coverage_contexts_name_what_each_test_alone_ran():
-    tests = _parse_junit(os.path.join(CTX, "junit.xml"), {"check_calc.py"})
-    sole, why = context_sole_covers(os.path.join(CTX, "coverage.sqlite"), CTX, tests)
+    tests = _parse_junit(CTX / "junit.xml", {"check_calc.py"})
+    sole, why = context_sole_covers(str(CTX / "coverage.sqlite"), str(CTX), tests)
     assert sole == {
         "check_calc.py::test_add": [],
         "check_calc.py::test_scale": ["calc.py:6-9"],
@@ -691,13 +690,13 @@ def test_coverage_data_with_no_test_context_leaves_sole_cover_not_determined(tmp
     import sqlite3
 
     db = tmp_path / "cov.sqlite"
-    shutil.copy(os.path.join(CTX, "coverage.sqlite"), db)
+    shutil.copy(CTX / "coverage.sqlite", db)
     con = sqlite3.connect(db)
     con.execute("delete from context where context != ''")
     con.commit()
     con.close()
-    tests = _parse_junit(os.path.join(CTX, "junit.xml"), {"check_calc.py"})
-    sole, why = context_sole_covers(str(db), CTX, tests)
+    tests = _parse_junit(CTX / "junit.xml", {"check_calc.py"})
+    sole, why = context_sole_covers(str(db), str(CTX), tests)
     assert set(sole.values()) == {None}
     assert all("dynamic_context = test_function" in w for w in why.values())
 
