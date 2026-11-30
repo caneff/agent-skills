@@ -16,10 +16,9 @@ import datetime as _dt
 import importlib.util
 import os
 import sys
+from pathlib import Path
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
-)
+sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / "common"))
 
 import shellcmd
 
@@ -122,12 +121,7 @@ def _audit_plan(repo):
     """`mutation-audit/audit.py`'s public `plan(repo)`."""
     spec = importlib.util.spec_from_file_location(
         "mutation_audit_plan",
-        os.path.join(
-            os.path.dirname(os.path.abspath(__file__)),
-            "..",
-            "mutation-audit",
-            "audit.py",
-        ),
+        Path(__file__).absolute().parent / ".." / "mutation-audit" / "audit.py",
     )
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)

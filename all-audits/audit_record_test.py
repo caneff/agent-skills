@@ -1,9 +1,9 @@
 """Tests for `audit_record`: the HTML heading parser and the rendered findings."""
 
-import os
 import sys
+from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, str(Path(__file__).parent))
 import audit_record
 
 

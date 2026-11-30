@@ -11,7 +11,6 @@ bounded by a timeout and a failed call raises rather than reading as an answer.
 """
 
 import datetime as _dt
-import glob
 import json
 import os
 import re
@@ -19,9 +18,7 @@ import shutil
 import sys
 from pathlib import Path
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
-)
+sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / "common"))
 
 import tracker
 
@@ -39,10 +36,12 @@ def new_tracker(slug=None):
 
 def stored_sweeps_base():
     """Where finished sweeps live: outside the run-folder cache the driver prunes."""
-    return os.path.join(
-        os.environ.get("XDG_DATA_HOME", os.path.expanduser("~/.local/share")),
-        "all-audits",
-    )
+    data_home = os.environ.get("XDG_DATA_HOME")
+    if (
+        data_home is None
+    ):  # expand only here: no HOME must not break a set XDG_DATA_HOME
+        data_home = str(Path("~/.local/share").expanduser())
+    return str(Path(data_home, "all-audits"))
 
 
 def repo_identity(repo):
@@ -50,7 +49,12 @@ def repo_identity(repo):
     else (None, why it is refused). The GitHub name, never the checkout's
     directory, keys the stored sweeps, so two checkouts of one repo share
     them. Anything `gh` cannot answer is a refusal, never a pass."""
-    if not os.path.isdir(repo):
+    # `not repo`: Path("") is ".", a directory; os.path.isdir("") is False.
+    try:
+        is_dir = bool(repo) and Path(repo).is_dir()
+    except OSError:  # os.path.isdir answered False on EACCES; Path raises
+        is_dir = False
+    if not is_dir:
         return None, "no such directory"
     try:
         owner, name = new_tracker().repo_identity(repo)
@@ -67,11 +71,9 @@ TRIAGE_ROLE = "needs-triage"
 def triage_label(checkout):
     """The repo's label string for the `needs-triage` role: its
     docs/agents/triage-labels.md mapping, else the role's own name."""
-    path = os.path.join(checkout, "docs", "agents", "triage-labels.md")
-    if os.path.isfile(path):
-        for line in (
-            Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
-        ):
+    path = Path(checkout, "docs", "agents", "triage-labels.md")
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
             cells = [c.strip().strip("`") for c in line.strip().strip("|").split("|")]
             if len(cells) >= 2 and cells[0] == TRIAGE_ROLE and cells[1]:
                 return cells[1]
@@ -92,15 +94,24 @@ def label_refusal(slug, label):
 RECORD_FILE = "audit-record.json"
 
 
+def _hidden_by_glob(entry, pattern):
+    """True for a dot-name that `pattern` does not itself start with a dot for:
+    glob.glob never matched one with a wildcard, but Path.glob does."""
+    return entry.startswith(".") and not pattern.startswith(".")
+
+
 def repo_sweep_dirs(name="*", sweep_id="*"):
     """Every repo's stored sweep folder, sorted, `name` and `sweep_id` as glob
     patterns. The multi-repo index folder (`MULTI_DIR`, #1721) holds no repo's
     sweeps and is never one."""
-    return [
-        d
-        for d in sorted(glob.glob(os.path.join(stored_sweeps_base(), name, sweep_id)))
-        if os.path.isdir(d) and os.path.basename(os.path.dirname(d)) != MULTI_DIR
-    ]
+    found = []
+    for d in Path(stored_sweeps_base()).glob(f"{name}/{sweep_id}"):
+        repo_dir = d.parent.name
+        if _hidden_by_glob(repo_dir, name) or _hidden_by_glob(d.name, sweep_id):
+            continue
+        if d.is_dir() and repo_dir != MULTI_DIR:
+            found.append(str(d))
+    return sorted(found)
 
 
 def stored_records(name=None):
@@ -108,11 +119,11 @@ def stored_records(name=None):
     (sweep dir, record) with `issue` an int, or (sweep dir, None) when the
     record cannot be read. `name` keeps one repo's."""
     for sweep in repo_sweep_dirs(name or "*"):
-        path = os.path.join(sweep, RECORD_FILE)
-        if not os.path.isfile(path):
+        path = Path(sweep, RECORD_FILE)
+        if not path.is_file():
             continue
         try:
-            rec = json.loads(Path(path).read_text(encoding="utf-8"))
+            rec = json.loads(path.read_text(encoding="utf-8"))
             rec["issue"], rec["url"] = int(rec["issue"]), str(rec["url"])
         except (OSError, ValueError, KeyError, TypeError):
             rec = None
@@ -123,9 +134,7 @@ def record_repo(sweep, rec):
     """The GitHub repo a record was filed in. A record written before it held
     `owner/name` falls back to its directory's name."""
     slug = str(rec.get("repo", ""))
-    return (
-        slug if "/" in slug else f"{OWNER}/{os.path.basename(os.path.dirname(sweep))}"
-    )
+    return slug if "/" in slug else f"{OWNER}/{Path(sweep).parent.name}"
 
 
 def issue_state(number, slug):
@@ -152,7 +161,7 @@ def earlier_record(name):
     if rec is None:
         return (
             None,
-            f"earlier record check failed ({os.path.join(sweep, RECORD_FILE)} unreadable)",
+            f"earlier record check failed ({Path(sweep, RECORD_FILE)} unreadable)",
         )
     state, why = issue_state(rec["issue"], record_repo(sweep, rec))
     if state is None:
@@ -163,7 +172,7 @@ def earlier_record(name):
 def record_history(name):
     """Every audit record filed for `name`, one JSON line each. A dot-directory,
     so no `<repo>/<sweep-id>` glob ever reads it as a repo or a sweep."""
-    return os.path.join(stored_sweeps_base(), ".records", name + ".jsonl")
+    return str(Path(stored_sweeps_base(), ".records", name + ".jsonl"))
 
 
 def resume_unposted(name):
@@ -177,12 +186,12 @@ def resume_unposted(name):
     while rec["unposted"]:
         try:
             new_tracker(record_repo(sweep, rec)).comment_from_file(
-                rec["issue"], os.path.join(sweep, rec["unposted"][0])
+                rec["issue"], str(Path(sweep, rec["unposted"][0]))
             )
         except tracker.TrackerError as e:
             return f"audit record {rec['url']} still misses comments {', '.join(rec['unposted'])} ({e})"
         rec["unposted"].pop(0)
-        write_json(os.path.join(sweep, RECORD_FILE), rec)
+        write_json(str(Path(sweep, RECORD_FILE)), rec)
     print(f"{name}: posted the missing comments of {rec['url']}")
     return None
 
@@ -191,13 +200,9 @@ def latest_record_url(name):
     """The newest audit record ever filed for `name`, open or closed, or "":
     where a skipped-as-unchanged audit's findings went. Read from the repo's
     record history, which outlives the stored sweeps closing deletes."""
-    path = record_history(name)
+    path = Path(record_history(name))
     urls = []
-    for line in (
-        Path(path).read_text(encoding="utf-8").splitlines()
-        if os.path.isfile(path)
-        else []
-    ):
+    for line in path.read_text(encoding="utf-8").splitlines() if path.is_file() else []:
         try:
             urls.append(str(json.loads(line)["url"]))
         except (ValueError, KeyError, TypeError):
@@ -231,7 +236,7 @@ def open_specs_of(sweep, rec):
             f"open-spec lookup may be incomplete ({SPEC_LIST_LIMIT} open issues listed)",
         )
     named = re.compile(
-        rf"^[\s>*_-]*Sweep run:.*[/\\]{re.escape(os.path.basename(os.path.dirname(sweep)))}[/\\]{re.escape(os.path.basename(sweep))}(?![\w-])",
+        rf"^[\s>*_-]*Sweep run:.*[/\\]{re.escape(Path(sweep).parent.name)}[/\\]{re.escape(Path(sweep).name)}(?![\w-])",
         re.M,
     )
     return [n for n, body in issues if named.search(body)], None
@@ -279,19 +284,21 @@ def prune_closed_sweeps(ttl_days):
     cutoff = _dt.datetime.now().timestamp() - ttl_days * 86400
     for sweep in repo_sweep_dirs():
         if (
-            not os.path.exists(os.path.join(sweep, RECORD_FILE))
-            and os.path.getmtime(sweep) < cutoff
+            not Path(sweep, RECORD_FILE).exists()
+            and Path(sweep).stat().st_mtime < cutoff
         ):
             print(
                 f"stored sweep {sweep}: deleted (no audit record, older than {ttl_days} days)",
                 file=sys.stderr,
             )
             shutil.rmtree(sweep, ignore_errors=True)
-    for page_dir in glob.glob(os.path.join(stored_sweeps_base(), MULTI_DIR, "*")):
+    for page_dir in Path(stored_sweeps_base(), MULTI_DIR).glob("*"):
+        if _hidden_by_glob(page_dir.name, "*"):
+            continue
         if (
-            os.path.isdir(page_dir)
-            and os.path.getmtime(page_dir) < cutoff
-            and not repo_sweep_dirs(sweep_id=os.path.basename(page_dir))
+            page_dir.is_dir()
+            and page_dir.stat().st_mtime < cutoff
+            and not repo_sweep_dirs(sweep_id=page_dir.name)
         ):
             print(
                 f"multi-repo index {page_dir}: deleted (no stored sweep left to link, older than "
@@ -302,7 +309,7 @@ def prune_closed_sweeps(ttl_days):
 
 
 def write_json(path, data):
-    with open(path, "w", encoding="utf-8") as f:
+    with Path(path).open("w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
 
 
@@ -313,8 +320,8 @@ def file_audit_record(stored, title, label, chunks, meta):
     part-way loses nothing. Returns (url, None) or (url_or_"", why it failed)."""
     paths = []
     for i, text in enumerate(chunks):
-        paths.append(os.path.join(stored, f"audit-record-{i}.md"))
-        with open(paths[-1], "w", encoding="utf-8") as f:
+        paths.append(str(Path(stored, f"audit-record-{i}.md")))
+        with Path(paths[-1]).open("w", encoding="utf-8") as f:
             f.write(text)
     gh = new_tracker(meta["repo"])
     try:
@@ -332,14 +339,14 @@ def file_audit_record(stored, title, label, chunks, meta):
         **meta,
         "issue": int(number),
         "url": url,
-        "unposted": [os.path.basename(p) for p in paths[1:]],
+        "unposted": [Path(p).name for p in paths[1:]],
     }
-    record_path = os.path.join(stored, RECORD_FILE)
+    record_path = str(Path(stored, RECORD_FILE))
     write_json(record_path, meta)
-    history = record_history(os.path.basename(os.path.dirname(stored)))
-    os.makedirs(os.path.dirname(history), exist_ok=True)
-    with open(history, "a", encoding="utf-8") as f:
-        f.write(json.dumps({"sweep": os.path.basename(stored), "url": url}) + "\n")
+    history = Path(record_history(Path(stored).parent.name))
+    history.parent.mkdir(parents=True, exist_ok=True)
+    with history.open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"sweep": Path(stored).name, "url": url}) + "\n")
     for path in paths[1:]:
         try:
             gh.comment_from_file(int(number), path)
@@ -357,13 +364,13 @@ def find_stored_sweep(issue, repo_name=None):
     """(stored sweep dir, record) for the sweep whose audit record is issue
     `issue`, else (None, why). Never a guess: no match, two matches (the same
     number in two repos) and an unreadable record are each a refusal."""
-    pattern = os.path.join(stored_sweeps_base(), repo_name or "*", "*", RECORD_FILE)
+    pattern = str(Path(stored_sweeps_base(), repo_name or "*", "*", RECORD_FILE))
     found = []
     for sweep, rec in stored_records(repo_name):
         if rec is None:
             return (
                 None,
-                f"stored record {os.path.join(sweep, RECORD_FILE)} is unreadable",
+                f"stored record {Path(sweep, RECORD_FILE)} is unreadable",
             )
         if rec["issue"] == issue:
             found.append((sweep, rec))

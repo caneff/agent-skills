@@ -2,7 +2,6 @@
 stubbed clock and load, and a missing source is missing, never 0."""
 
 import json
-import os
 import subprocess
 from pathlib import Path
 
@@ -14,11 +13,11 @@ auditlib = sn.auditlib  # on the path sweep_numbers sets
 
 
 def _checkout(path, files):
-    os.makedirs(path, exist_ok=True)
+    Path(path).mkdir(parents=True, exist_ok=True)
     for name, text in files.items():
-        full = os.path.join(path, name)
-        os.makedirs(os.path.dirname(full), exist_ok=True)
-        Path(full).write_text(text)
+        full = Path(path, name)
+        full.parent.mkdir(parents=True, exist_ok=True)
+        full.write_text(text)
     subprocess.run(["git", "-C", path, "init", "-q"], check=True)
     subprocess.run(["git", "-C", path, "add", "-A"], check=True)
     return str(path)
@@ -175,7 +174,7 @@ def test_seam_switched_off_by_the_environment_is_missing(tmp_path, monkeypatch):
 
 
 def _manifest(manifests, body):
-    os.makedirs(os.path.join(manifests, "duplication"))
+    Path(manifests, "duplication").mkdir(parents=True)
     Path(manifests, "duplication", "manifest.json").write_text(json.dumps(body))
 
 
@@ -205,8 +204,8 @@ def test_clone_percent_missing_when_the_audit_did_not_run_even_with_a_manifest_o
 
 
 def _crap_log(collection, rows):
-    os.makedirs(os.path.join(collection, "crap-audit"))
-    with open(os.path.join(collection, "crap-audit", "findings.jsonl"), "w") as f:
+    Path(collection, "crap-audit").mkdir(parents=True)
+    with Path(collection, "crap-audit", "findings.jsonl").open("w") as f:
         for r in rows:
             f.write((r if isinstance(r, str) else json.dumps(r)) + "\n")
 
@@ -244,7 +243,7 @@ def test_worst_crap_empty_log_is_an_empty_list_but_no_log_or_bad_row_is_missing(
     a, b, c = (str(tmp_path / n) for n in "abc")
     _crap_log(a, [])
     assert sn.worst_crap(a, {"crap-audit"}) == []
-    os.makedirs(b)
+    Path(b).mkdir(parents=True)
     assert sn.is_missing(sn.worst_crap(b, {"crap-audit"}))
     _crap_log(c, [{"file": "x.py", "line": 1, "summary": "no score"}])
     assert sn.is_missing(sn.worst_crap(c, {"crap-audit"}))
@@ -341,18 +340,18 @@ def test_a_previous_sweep_with_no_numbers_says_so_in_every_row():
 
 def test_previous_of_reads_the_newest_earlier_stored_sweep_only(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
-    base = os.path.join(stored_sweeps.stored_sweeps_base(), "alpha")
+    base = Path(stored_sweeps.stored_sweeps_base(), "alpha")
     for sweep, tests in (
         ("20260101-000000", 1),
         ("20260102-000000", 2),
         ("20260103-000000", 9),
     ):
-        os.makedirs(os.path.join(base, sweep, "collection"))
+        (base / sweep / "collection").mkdir(parents=True)
         sn.write(
-            os.path.join(base, sweep, "collection"),
+            base / sweep / "collection",
             {"numbers": _nums(tests=tests), "previous": None},
         )
     assert sn.previous_of("alpha", "20260102-000000")["numbers"]["tests"] == 1
     assert sn.previous_of("alpha", "20260101-000000") is None
-    os.remove(os.path.join(base, "20260103-000000", "collection", sn.FILE))
+    (base / "20260103-000000" / "collection" / sn.FILE).unlink()
     assert "why" in sn.previous_of("alpha", "20260104-000000")

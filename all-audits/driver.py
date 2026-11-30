@@ -33,8 +33,8 @@ import sys
 import threading
 from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(__file__))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "harness"))
+sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(Path(__file__).parent / "harness"))
 import audit_record
 import auditlib
 import findings_log
@@ -121,14 +121,40 @@ def should_run(audit, cache_record, git_state):
 
 
 def cache_base():
-    return os.path.join(
-        os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "all-audits"
-    )
+    # `expanduser` only when the variable is unset: it raises with no HOME,
+    # which a set XDG_CACHE_HOME makes irrelevant.
+    xdg = os.environ.get("XDG_CACHE_HOME")
+    root = Path(xdg) if xdg is not None else Path("~/.cache").expanduser()
+    return str(root / "all-audits")
+
+
+def _abspath(p):
+    """Absolute and normalised, symlinks left as given: `resolve()` would
+    follow them and change the path the user passed."""
+    return os.path.normpath(Path(p).absolute())
+
+
+def _probe(check, path):
+    """`check(Path(path))` (`Path.exists`, `.is_dir`, `.is_file`), False when
+    the path cannot be examined: like `os.path.exists`, an unsearchable
+    directory is "not there", where pathlib raises PermissionError."""
+    try:
+        return check(Path(path))
+    except OSError:
+        return False
+
+
+def _html_files(d):
+    """The `.html` names directly in directory `d`, sorted; none when `d` is
+    not a directory."""
+    if not _probe(Path.is_dir, d):
+        return []
+    return sorted(c.name for c in Path(d).iterdir() if c.name.endswith(".html"))
 
 
 def repo_key(repo_path):
     digest = hashlib.sha1(repo_path.encode("utf-8")).hexdigest()[:8]
-    base = os.path.basename(repo_path.rstrip("/")) or "repo"
+    base = Path(repo_path.rstrip("/")).name or "repo"
     safe = "".join(c if c.isalnum() or c in "-_" else "-" for c in base)
     return f"{safe}-{digest}"
 
@@ -136,10 +162,10 @@ def repo_key(repo_path):
 def load_record(path):
     """An unreadable or corrupt record is "no cached run", never a crash that
     stops the sweep: the audit simply runs."""
-    if not os.path.exists(path):
+    if not _probe(Path.exists, path):
         return {}
     try:
-        with open(path, encoding="utf-8") as f:
+        with Path(path).open(encoding="utf-8") as f:
             return json.load(f)
     except (json.JSONDecodeError, OSError):
         return {}
@@ -148,15 +174,15 @@ def load_record(path):
 def save_record(path, record):
     """Write-then-rename so an interrupted run can never leave a truncated
     record for the next `load_record` to trip over."""
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
     tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    with Path(tmp).open("w", encoding="utf-8") as f:
         json.dump(record, f, indent=2)
-    os.replace(tmp, path)
+    Path(tmp).replace(path)
 
 
 def _record_file(repo, base=None):
-    return os.path.join(base or cache_base(), repo_key(repo) + ".json")
+    return str(Path(base or cache_base(), repo_key(repo) + ".json"))
 
 
 def git_state(repo, last_sha):
@@ -257,7 +283,7 @@ def record_mutation(repo, module, base=None):
 
 
 def replace_dir(src, dest):
-    if os.path.exists(dest):
+    if Path(dest).exists():
         shutil.rmtree(dest)
     shutil.copytree(src, dest)
 
@@ -284,9 +310,9 @@ NO_OPEN_INSTRUCTION = (
 
 
 def audit_prompt(name, repo, manifest_path=None):
-    ignore_file = os.path.join(repo, ".audit-ignore.md")
+    ignore_file = str(Path(repo, ".audit-ignore.md"))
     ignore_block = ""
-    if os.path.isfile(ignore_file):
+    if Path(ignore_file).is_file():
         ignore_block = (
             "\nThe repo has already reviewed and rejected these findings — do not raise them again:\n"
             + Path(ignore_file).read_text(encoding="utf-8")
@@ -325,9 +351,9 @@ INDEX_COMPONENTS = ("callout", "table")
 
 
 def write_setup_failure_report(collection_dir, module, reason):
-    d = os.path.join(collection_dir, module_slug(module))
-    os.makedirs(d, exist_ok=True)
-    with open(os.path.join(d, "report.html"), "w", encoding="utf-8") as f:
+    d = Path(collection_dir, module_slug(module))
+    d.mkdir(parents=True, exist_ok=True)
+    with (d / "report.html").open("w", encoding="utf-8") as f:
         f.write(
             pagelib.page(
                 title="mutation-audit setup failure",
@@ -339,13 +365,13 @@ def write_setup_failure_report(collection_dir, module, reason):
             )
         )
     findings_log.write(
-        os.path.join(d, "findings.jsonl"),
+        str(d / "findings.jsonl"),
         [{"status": "setup_failure", "module": module, "reason": reason}],
     )
 
 
 def manifest_path_for(manifests_dir, name):
-    return os.path.join(manifests_dir, name, "manifest.json")
+    return str(Path(manifests_dir, name, "manifest.json"))
 
 
 def read_manifest(manifests_dir, name):
@@ -353,7 +379,7 @@ def read_manifest(manifests_dir, name):
     None when it never wrote one (the driver reads this, never a transcript; a
     missing manifest is a named failure, not a silent skip)."""
     path = manifest_path_for(manifests_dir, name)
-    if not os.path.isfile(path):
+    if not Path(path).is_file():
         return None
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -373,7 +399,7 @@ def manifest_failure(manifests_dir, name):
     if manifest is None:
         return "no manifest"
     report = manifest["report_path"]
-    if not os.path.isfile(report):
+    if not Path(report).is_file():
         return f"manifest names a missing report: {report}"
     return None
 
@@ -387,7 +413,7 @@ def collect_from_manifest(manifests_dir, name, collection_dir, dest_name):
     if reason:
         return reason
     report = read_manifest(manifests_dir, name)["report_path"]
-    replace_dir(os.path.dirname(report), os.path.join(collection_dir, dest_name))
+    replace_dir(str(Path(report).parent), str(Path(collection_dir, dest_name)))
     return None
 
 
@@ -399,7 +425,7 @@ def diagram_check_note(report_path):
     could not run) is shown as such, never as a pass. A page that never says
     `vt-mermaid` has no block to render, so no browser is started for it."""
     try:
-        with open(report_path, encoding="utf-8", errors="replace") as f:
+        with Path(report_path).open(encoding="utf-8", errors="replace") as f:
             if "vt-mermaid" not in f.read():
                 return ""
         result = pagelib.check_mermaid(report_path)
@@ -424,13 +450,13 @@ INCONCLUSIVE_INSTRUCTION = (
 
 
 def inconclusive_path(collection_dir, dest_name):
-    return os.path.join(collection_dir, dest_name, "inconclusive.txt")
+    return str(Path(collection_dir, dest_name, "inconclusive.txt"))
 
 
 def clear_inconclusive(collection_dir, dest_name):
     path = inconclusive_path(collection_dir, dest_name)
-    if os.path.exists(path):
-        os.remove(path)
+    if Path(path).exists():
+        Path(path).unlink()
 
 
 def mutation_answer_failure(manifests_dir, name):
@@ -444,9 +470,7 @@ def mutation_answer_failure(manifests_dir, name):
     data = read_manifest(manifests_dir, name)
     if "inconclusive" in data:
         return None
-    if not os.path.isfile(
-        os.path.join(os.path.dirname(data["report_path"]), "findings.jsonl")
-    ):
+    if not (Path(data["report_path"]).parent / "findings.jsonl").is_file():
         return "manifest has no `inconclusive` key and the report has no findings.jsonl"
     return None
 
@@ -457,15 +481,17 @@ def record_inconclusive(manifests_dir, name, collection_dir):
     that measured nothing is listed as such, never as clean."""
     data = read_manifest(manifests_dir, name)
     if "inconclusive" in data:
-        with open(inconclusive_path(collection_dir, name), "w", encoding="utf-8") as f:
+        with Path(inconclusive_path(collection_dir, name)).open(
+            "w", encoding="utf-8"
+        ) as f:
             f.write(str(data["inconclusive"] or "no reason recorded"))
 
 
 def clear_manifest(manifest):
     """`--out` accumulates: an earlier sweep's manifest would otherwise prove
     this sweep succeeded."""
-    if os.path.exists(manifest):
-        os.remove(manifest)
+    if Path(manifest).exists():
+        Path(manifest).unlink()
 
 
 def audit_failure(returncode, manifest_check):
@@ -488,10 +514,10 @@ def write_not_applicable(name, reason, manifest):
     audit's `repos`) and no findings log, so no reader takes it
     for an audit that found nothing; `NOT_APPLICABLE_FILE` beside the report
     carries the reason into the collection, where every index reads it."""
-    report_dir = os.path.join(os.path.dirname(manifest), "report")
-    os.makedirs(report_dir, exist_ok=True)
-    report = os.path.join(report_dir, "report.html")
-    with open(report, "w", encoding="utf-8") as f:
+    report_dir = Path(manifest).parent / "report"
+    report_dir.mkdir(parents=True, exist_ok=True)
+    report = report_dir / "report.html"
+    with report.open("w", encoding="utf-8") as f:
         f.write(
             pagelib.page(
                 title=f"{name}: not applicable",
@@ -502,14 +528,12 @@ def write_not_applicable(name, reason, manifest):
                 prefix="../",
             )
         )  # collected as collection/<name>/report.html, assets one up
-    with open(
-        os.path.join(report_dir, NOT_APPLICABLE_FILE), "w", encoding="utf-8"
-    ) as f:
+    with (report_dir / NOT_APPLICABLE_FILE).open("w", encoding="utf-8") as f:
         f.write(reason)
-    with open(manifest, "w", encoding="utf-8") as f:
+    with Path(manifest).open("w", encoding="utf-8") as f:
         json.dump(
             {
-                "report_path": report,
+                "report_path": str(report),
                 "count": 0,
                 "headline": f"not applicable: {reason}",
                 "not_applicable": reason,
@@ -521,10 +545,10 @@ def write_not_applicable(name, reason, manifest):
 def collected_not_applicable(collection, name):
     """The language `name`'s collected report was ruled not applicable for,
     or None when it ran (or has no report)."""
-    path = os.path.join(collection, name, NOT_APPLICABLE_FILE)
-    if not os.path.isfile(path):
+    path = str(Path(collection, name, NOT_APPLICABLE_FILE))
+    if not Path(path).is_file():
         return None
-    with open(path, encoding="utf-8") as f:
+    with Path(path).open(encoding="utf-8") as f:
         return f.read().strip() or "unknown language"
 
 
@@ -534,17 +558,17 @@ def run_one(name, repo, outlogs, manifests_dir, not_applicable=None):
     report; `done` prints only on success. With `not_applicable` (a
     language, from the plan) no `claude` starts."""
     print(f"[{name}] starting")
-    log_path = os.path.join(outlogs, f"{name}.log")
+    log_path = str(Path(outlogs, f"{name}.log"))
     manifest = manifest_path_for(manifests_dir, name)
-    os.makedirs(os.path.dirname(manifest), exist_ok=True)
+    Path(manifest).parent.mkdir(parents=True, exist_ok=True)
     clear_manifest(manifest)
     if not_applicable:
         write_not_applicable(name, not_applicable, manifest)
-        with open(log_path, "w", encoding="utf-8") as log:
+        with Path(log_path).open("w", encoding="utf-8") as log:
             log.write(f"not applicable: {not_applicable}\n")
         print(f"[{name}] not applicable: {not_applicable}")
         return None
-    with open(log_path, "w", encoding="utf-8") as log:
+    with Path(log_path).open("w", encoding="utf-8") as log:
         r = subprocess.run(
             ["claude", *CLAUDE_FLAGS, audit_prompt(name, repo, manifest)],
             stdout=log,
@@ -654,7 +678,7 @@ def build_index(model):
     out.append("</tbody></table></div>\n")
     if model.numbers:
         out.append(_numbers_table(model.numbers))
-    with open(os.path.join(model.collection, "index.html"), "w", encoding="utf-8") as f:
+    with Path(model.collection, "index.html").open("w", encoding="utf-8") as f:
         f.write(
             pagelib.page(
                 title="All-audits index",
@@ -670,17 +694,17 @@ def build_index(model):
 def inconclusive_reason(collection, base):
     """Why module `base` measured nothing, or None when it was measured."""
     path = inconclusive_path(collection, base)
-    if not os.path.isfile(path):
+    if not Path(path).is_file():
         return None
-    with open(path, encoding="utf-8") as f:
+    with Path(path).open(encoding="utf-8") as f:
         return f.read().strip() or "no reason recorded"
 
 
 def build_mutation_subindex(
     collection, repo, mutation_modules, notest_modules, notest_total, notest_error=None
 ):
-    d = os.path.join(collection, "mutation")
-    os.makedirs(d, exist_ok=True)
+    d = str(Path(collection, "mutation"))
+    Path(d).mkdir(parents=True, exist_ok=True)
     out = []
     notest_count = len(notest_modules)
     if notest_error:
@@ -714,10 +738,10 @@ def build_mutation_subindex(
                 tally, weak, nocov = f"{k}/{t}", str(s), str(n)
             else:
                 tally = weak = nocov = "—"
-            report = os.path.join(collection, base, "report.html")
+            report = str(Path(collection, base, "report.html"))
             link = (
                 f'<a href="../{base}/report.html">open report</a>'
-                if os.path.isfile(report)
+                if Path(report).is_file()
                 else '<span style="color:var(--vt-muted)">no report</span>'
             )
             out.append(
@@ -743,7 +767,7 @@ def build_mutation_subindex(
             f"<tr><td>{m}</td><td>0% — no tests</td></tr>\n" for m in notest_modules
         )
         out.append("</tbody></table></div>\n")
-    with open(os.path.join(d, "index.html"), "w", encoding="utf-8") as f:
+    with Path(d, "index.html").open("w", encoding="utf-8") as f:
         f.write(
             pagelib.page(
                 title="Mutation sub-index",
@@ -776,36 +800,33 @@ class RunDir:
     @classmethod
     def create(cls, out, worktrees=False):
         base = cache_base()
-        os.makedirs(base, exist_ok=True)
+        Path(base).mkdir(parents=True, exist_ok=True)
         root = (
-            os.path.abspath(out)
+            _abspath(out)
             if out
-            else os.path.join(
-                base, "run-" + _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-            )
+            else str(Path(base, "run-" + _dt.datetime.now().strftime("%Y%m%d-%H%M%S")))
         )
         # Prune only after `--out` is resolved, and never the run being asked
         # for: `index --out <old run>` must index it, not delete it.
         cutoff = _dt.datetime.now().timestamp() - RUN_TTL_DAYS * 86400
-        for entry in os.listdir(base):
-            p = os.path.join(base, entry)
+        for child in list(Path(base).iterdir()):
             if (
-                entry.startswith(("run-", "multi-"))
-                and os.path.isdir(p)
-                and p != root
-                and os.path.getmtime(p) < cutoff
+                child.name.startswith(("run-", "multi-"))
+                and child.is_dir()
+                and str(child) != root
+                and child.stat().st_mtime < cutoff
             ):
-                shutil.rmtree(p, ignore_errors=True)
+                shutil.rmtree(child, ignore_errors=True)
         run = cls(
             root=root,
-            logs=os.path.join(root, "logs"),
-            collection=os.path.join(root, "collection"),
-            manifests=os.path.join(root, "manifests"),
-            worktrees=os.path.join(root, "worktrees") if worktrees else "",
+            logs=str(Path(root, "logs")),
+            collection=str(Path(root, "collection")),
+            manifests=str(Path(root, "manifests")),
+            worktrees=str(Path(root, "worktrees")) if worktrees else "",
         )
         for d in (run.root, run.logs, run.collection, run.manifests, run.worktrees):
             if d:
-                os.makedirs(d, exist_ok=True)
+                Path(d).mkdir(parents=True, exist_ok=True)
         os.environ["TMPDIR"] = run.root
         return run
 
@@ -834,7 +855,7 @@ def plan_sweep(repo, selected, force, base=None, key=None):
         if name in GATED and not force:
             d = decide(repo, name, GATED[name], base=base, key=key)
             if not d.run:
-                if d.report_dir and os.path.isdir(d.report_dir):
+                if d.report_dir and Path(d.report_dir).is_dir():
                     plan.reused[name] = d.report_dir
                     plan.skip_note[name] = f"unchanged since {d.sha[:8]}"
                     plan.skip_sha[name] = d.sha
@@ -896,7 +917,7 @@ def execute(repo, plan, run, jobs):
     # output: performance reads crap-audit's suite run, and must not wait
     # for one that was never started (#2012).
     write_json(
-        os.path.join(run.root, PLAN_FILE),
+        str(Path(run.root, PLAN_FILE)),
         {"spawned": [n for n in plan.to_run if n not in plan.not_applicable]},
     )
 
@@ -913,7 +934,7 @@ def execute(repo, plan, run, jobs):
     else:
         print(f"== smoke test: {smoke} ==")
         failed = [smoke] if one(smoke) else []
-        log_text = Path(os.path.join(run.logs, f"{smoke}.log")).read_text(
+        log_text = Path(run.logs, f"{smoke}.log").read_text(
             encoding="utf-8", errors="replace"
         )
         if re.search(
@@ -951,12 +972,13 @@ def scan_mutation(collection):
     """What mutation mode left in a collection: its module dirs, their tally and
     the no-tests probe's answer. `collect` and `mutation_mode` both read it."""
     mutation_modules = []
-    for entry in sorted(os.listdir(collection)):
-        d = os.path.join(collection, entry)
-        if not os.path.isdir(d) or entry in AUDIT_NAMES:
+    for entry in sorted(c.name for c in Path(collection).iterdir()):
+        d = str(Path(collection, entry))
+        if not Path(d).is_dir() or entry in AUDIT_NAMES:
             continue
-        if os.path.isfile(os.path.join(d, "findings.jsonl")) or os.path.isfile(
-            inconclusive_path(collection, entry)
+        if (
+            Path(d, "findings.jsonl").is_file()
+            or Path(inconclusive_path(collection, entry)).is_file()
         ):
             mutation_modules.append(entry)
 
@@ -977,8 +999,8 @@ def scan_mutation(collection):
             survivors_sum += s + n
 
     notest_modules, notest_total, notest_error = [], 0, None
-    notest_json = os.path.join(collection, "mutation-no-tests.json")
-    if os.path.exists(notest_json):
+    notest_json = str(Path(collection, "mutation-no-tests.json"))
+    if Path(notest_json).exists():
         try:
             d = json.loads(Path(notest_json).read_text(encoding="utf-8"))
             if "error" in d:
@@ -1019,12 +1041,7 @@ def report_links(collection):
     `.html` in each audit's folder."""
     links = {}
     for name in AUDIT_NAMES:
-        d = os.path.join(collection, name)
-        htmls = (
-            sorted(f for f in os.listdir(d) if f.endswith(".html"))
-            if os.path.isdir(d)
-            else []
-        )
+        htmls = _html_files(Path(collection, name))
         links[name] = f"{name}/{htmls[0]}" if htmls else ""
     return links
 
@@ -1062,16 +1079,14 @@ def collect(
     base = base or cache_base()
     collection = run.collection
     for name, cached in plan.reused.items():
-        replace_dir(cached, os.path.join(collection, name))
+        replace_dir(cached, str(Path(collection, name)))
 
-    stable = os.path.join(base, repo_key(key or repo), "reports")
+    stable = str(Path(base, repo_key(key or repo), "reports"))
     manifest_note = {}
     for name in plan.to_run:
         reason = collect_from_manifest(run.manifests, name, collection, name)
         if reason == "no manifest":
-            manifest_note[name] = (
-                f"no manifest — see {os.path.join(run.logs, name + '.log')}"
-            )
+            manifest_note[name] = f"no manifest — see {Path(run.logs, name + '.log')}"
             continue
         if reason:
             manifest_note[name] = reason
@@ -1079,9 +1094,9 @@ def collect(
         if collected_not_applicable(collection, name):  # never cached as a clean result
             continue
         if name in GATED:
-            os.makedirs(stable, exist_ok=True)
-            replace_dir(os.path.join(collection, name), os.path.join(stable, name))
-            update_cache(repo, name, os.path.join(stable, name), base=base, key=key)
+            Path(stable).mkdir(parents=True, exist_ok=True)
+            replace_dir(str(Path(collection, name)), str(Path(stable, name)))
+            update_cache(repo, name, str(Path(stable, name)), base=base, key=key)
 
     # Read from the collection, not the plan, so `index --out` and `load` show it too.
     na_note = {
@@ -1096,16 +1111,16 @@ def collect(
         n: note
         for n in AUDIT_NAMES
         if report_link[n]
-        and (note := diagram_check_note(os.path.join(collection, report_link[n])))
+        and (note := diagram_check_note(str(Path(collection, report_link[n]))))
     }
 
     report_files = [
-        os.path.join(collection, report_link[n]) for n in AUDIT_NAMES if report_link[n]
+        str(Path(collection, report_link[n])) for n in AUDIT_NAMES if report_link[n]
     ]
     synthesis = ""
-    synthesis_path = os.path.join(collection, SYNTHESIS_FILE)
+    synthesis_path = str(Path(collection, SYNTHESIS_FILE))
     if reuse_synthesis:  # `load`: the stored synthesis as it was, no new `claude` call
-        if os.path.isfile(synthesis_path):
+        if Path(synthesis_path).is_file():
             synthesis = Path(synthesis_path).read_text(encoding="utf-8")
     elif os.environ.get("AUDITS_NO_SYNTH", "0") != "1" and report_files:
         print("== synthesis pass ==")
@@ -1117,7 +1132,7 @@ def collect(
         result = _run(["claude", *CLAUDE_FLAGS, prompt], env=claude_env())
         synthesis = result.stdout.strip()
         if synthesis:  # the audit record carries it as-is
-            with open(synthesis_path, "w", encoding="utf-8") as f:
+            with Path(synthesis_path).open("w", encoding="utf-8") as f:
                 f.write(synthesis)
 
     numbers = sweep_numbers_of(
@@ -1153,7 +1168,7 @@ def collect(
     )
     render_mutation_subindex(collection, repo, mut)
 
-    index_path = os.path.join(collection, "index.html")
+    index_path = str(Path(collection, "index.html"))
     print()
     print(f"{index_label}: {index_path}")
     print(f"logs: {run.logs}")
@@ -1233,7 +1248,7 @@ def run_sweep(
     `index:` and opens it; one repo of a `multi` pass prints `repo index:`
     and opens nothing, since the pass's own page is its `index:`. Returns
     what happened: the audit record is built from it."""
-    repo = os.path.abspath(repo)
+    repo = _abspath(repo)
     selected = only if only is not None else (SHORT_SET if short else list(AUDIT_NAMES))
     jobs = sweep_jobs()  # before the run dir exists, as mutation_mode does
     run = RunDir.create(out)
@@ -1266,7 +1281,7 @@ def sweep(repo, out, only, short, force):
 
 def rebuild_index(repo, out):
     """`index --out DIR`: collect over a finished collection, nothing else."""
-    repo = os.path.abspath(repo)
+    repo = _abspath(repo)
     run = RunDir.create(out)
     _announce(run, repo)
     open_index(collect(run, repo, Plan(), recompute_numbers=False))
@@ -1298,24 +1313,20 @@ def _log_rows(path):
 def _mutation_tally(collection, module):
     """(tally, corrupt) for a mutation module's log: `findings_log.tally` of
     its rows, or None, and its corrupt lines. No log is no tally and no corrupt."""
-    path = os.path.join(collection, module, "findings.jsonl")
-    if not os.path.isfile(path):
+    path = str(Path(collection, module, "findings.jsonl"))
+    if not Path(path).is_file():
         return None, []
     log = findings_log.read(path)
     return findings_log.tally(log.rows), log.corrupt
 
 
 def _report_headings(collection, name):
-    d = os.path.join(collection, name)
-    htmls = (
-        sorted(f for f in os.listdir(d) if f.endswith(".html"))
-        if os.path.isdir(d)
-        else []
-    )
+    d = Path(collection, name)
+    htmls = _html_files(d)
     if not htmls:
         return []
     return audit_record.report_headings(
-        open(os.path.join(d, htmls[0]), encoding="utf-8", errors="replace").read()
+        (d / htmls[0]).open(encoding="utf-8", errors="replace").read()
     )
 
 
@@ -1327,14 +1338,14 @@ def record_model(
     contributes its earlier sha and no findings."""
     run, plan = result.run, result.plan
     failed = {
-        n: f"{manifest_failure(run.manifests, n) or 'nonzero exit'}\n{log_tail(os.path.join(run.logs, n + '.log'))}"
+        n: f"{manifest_failure(run.manifests, n) or 'nonzero exit'}\n{log_tail(str(Path(run.logs, n + '.log')))}"
         for n in result.failed
     }
     findings, no_log, headings, suppressed, unreported = {}, {}, {}, 0, []
     for name in (n for n in AUDIT_NAMES if n in plan.to_run and n not in failed):
         manifest = read_manifest(run.manifests, name) or {}
-        log = os.path.join(run.collection, name, "findings.jsonl")
-        if os.path.isfile(log):
+        log = str(Path(run.collection, name, "findings.jsonl"))
+        if Path(log).is_file():
             findings[name] = _log_rows(log)
         else:
             no_log[name] = {
@@ -1347,10 +1358,10 @@ def record_model(
             suppressed += manifest["suppressed"]
         elif has_ignore_file:
             unreported.append(name)
-    synthesis_path = os.path.join(run.collection, SYNTHESIS_FILE)
+    synthesis_path = str(Path(run.collection, SYNTHESIS_FILE))
     synthesis = (
         Path(synthesis_path).read_text(encoding="utf-8")
-        if os.path.isfile(synthesis_path)
+        if Path(synthesis_path).is_file()
         else ""
     )
     return audit_record.RecordModel(
@@ -1383,8 +1394,12 @@ def aborted_model(sweep_id, sha, clean, stored, reason, logs, open_record=""):
     """The record of a sweep that stopped before collecting (a guard, a crash):
     a failure, never a clean repo."""
     tails = (
-        [f"{f}:\n{log_tail(os.path.join(logs, f))}" for f in sorted(os.listdir(logs))]
-        if os.path.isdir(logs)
+        [
+            f"{f}:\n{log_tail(str(Path(logs, f)))}"
+            for f in sorted(c.name for c in Path(logs).iterdir())
+        ]
+        # `Path("")` is `.`: an empty `logs` must stay False, never the cwd.
+        if logs and Path(logs).is_dir()
         else []
     )
     return audit_record.RecordModel(
@@ -1419,8 +1434,8 @@ def _sweep_origin_main(
         shellcmd.git(["-C", repo, "fetch", "origin"])
     except shellcmd.CmdError as e:
         return Outcome("failed", f"git fetch failed: {e}")
-    wt = os.path.join(run_root, "checkout")
-    os.makedirs(run_root, exist_ok=True)
+    wt = str(Path(run_root, "checkout"))
+    Path(run_root).mkdir(parents=True, exist_ok=True)
     added = False
     try:
         with shellcmd.scratch_worktree(repo, "origin/main", wt):
@@ -1456,7 +1471,7 @@ def _sweep_checkout(
     try:
         result = run_sweep(
             wt,
-            os.path.join(run_root, "run"),
+            str(Path(run_root, "run")),
             only,
             short,
             force,
@@ -1468,13 +1483,13 @@ def _sweep_checkout(
     except SystemExit as e:
         if e.code not in (0, None):
             failure = f"sweep stopped before collecting: {e.code if isinstance(e.code, str) else f'exit {e.code}'}"
-    stored = os.path.join(stored_sweeps_base(), name, sweep_id)
-    run = os.path.join(run_root, "run")
-    os.makedirs(stored, exist_ok=True)
+    stored = str(Path(stored_sweeps_base(), name, sweep_id))
+    run = str(Path(run_root, "run"))
+    Path(stored).mkdir(parents=True, exist_ok=True)
     for sub in ("collection", "logs"):
-        if os.path.isdir(os.path.join(run, sub)):
+        if Path(run, sub).is_dir():
             shutil.copytree(
-                os.path.join(run, sub), os.path.join(stored, sub), dirs_exist_ok=True
+                str(Path(run, sub)), str(Path(stored, sub)), dirs_exist_ok=True
             )
     sha = head_sha(wt)
     dirty = shellcmd.git(["-C", wt, "status", "--porcelain"]).stdout.splitlines()
@@ -1486,7 +1501,7 @@ def _sweep_checkout(
             clean,
             stored,
             failure or "sweep stopped before collecting",
-            os.path.join(stored, "logs"),
+            str(Path(stored, "logs")),
             open_record,
         )
         outcome = Outcome("failed", model.failed["the sweep"].splitlines()[0], stored)
@@ -1497,12 +1512,12 @@ def _sweep_checkout(
             sha,
             clean,
             stored,
-            os.path.isfile(os.path.join(wt, ".audit-ignore.md")),
+            Path(wt, ".audit-ignore.md").is_file(),
             open_record,
             earlier,
         )
         write_json(
-            os.path.join(stored, SWEEP_STATE_FILE),
+            str(Path(stored, SWEEP_STATE_FILE)),
             {
                 "skip_note": result.plan.skip_note,
                 "failed": {n: t.splitlines()[0] for n, t in model.failed.items()},
@@ -1563,7 +1578,7 @@ REPO_STATUSES = ("swept", "failed", "refused", "triage pending", "skipped", NOT_
 
 
 def _path_label(repo):
-    return os.path.basename(repo.rstrip("/")) or repo
+    return Path(repo.rstrip("/")).name or repo
 
 
 def _multi_one(repo, base, sweep_id, only, short, force, seen):
@@ -1598,7 +1613,7 @@ def _multi_one(repo, base, sweep_id, only, short, force, seen):
     o = _sweep_origin_main(
         repo,
         slug,
-        os.path.join(base, repo_key(repo)),
+        str(Path(base, repo_key(repo))),
         sweep_id,
         only,
         short,
@@ -1620,10 +1635,8 @@ def multi_mode(repos, out, only, short, force):
     sweep_jobs()  # a bad SWEEP_JOBS stops the run before any repo is touched
     prune_closed_sweeps(RUN_TTL_DAYS)
     sweep_id = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-    base = (
-        os.path.abspath(out) if out else os.path.join(cache_base(), "multi-" + sweep_id)
-    )
-    paths = [os.path.abspath(p) for p in repos]
+    base = _abspath(out) if out else str(Path(cache_base(), "multi-" + sweep_id))
+    paths = [_abspath(p) for p in repos]
     rows = [RepoRow(_path_label(p), NOT_YET_RUN) for p in paths]
     page, failed = _write_page_or_say(sweep_id, rows), False
     if page:
@@ -1671,21 +1684,21 @@ def read_json(path):
     """(data, None), or (None, why) for a file that cannot be read or is not
     JSON. Never `{}` for a broken file, which would read as a clean one."""
     try:
-        with open(path, encoding="utf-8") as f:
+        with Path(path).open(encoding="utf-8") as f:
             return json.load(f), None
     except (OSError, ValueError) as e:
         return None, f"{path} unreadable ({e})"
 
 
 def multi_page_dir(sweep_id):
-    return os.path.join(stored_sweeps_base(), MULTI_DIR, sweep_id)
+    return str(Path(stored_sweeps_base(), MULTI_DIR, sweep_id))
 
 
 def write_multi_page(sweep_id, rows):
     """Record the pass's rows in its `state.json`, then render the page from
     it: the live pass and `multi-index` render through the same read."""
     save_record(
-        os.path.join(multi_page_dir(sweep_id), MULTI_STATE_FILE),
+        str(Path(multi_page_dir(sweep_id), MULTI_STATE_FILE)),
         {"sweep_id": sweep_id, "repos": [dataclasses.asdict(r) for r in rows]},
     )
     return render_multi_page(sweep_id)
@@ -1708,8 +1721,8 @@ def state_rows(state_path):
 def sweep_marks(stored):
     """(failed, skip_note, why) from a stored sweep's sweep-state.json; `why`
     names a file missing or unreadable, whose marks are then unknown."""
-    path = os.path.join(stored, SWEEP_STATE_FILE)
-    if not os.path.isfile(path):
+    path = str(Path(stored, SWEEP_STATE_FILE))
+    if not Path(path).is_file():
         return {}, {}, "sweep stopped before collecting"
     data, why = read_json(path)
     if why or not isinstance(data, dict):
@@ -1721,11 +1734,11 @@ def stored_record(stored):
     """(issue url or "", why the record is incomplete or None) for a stored
     sweep: never filed although its text was written, missing comments, or
     an unreadable record file."""
-    path = os.path.join(stored, RECORD_FILE)
-    if not os.path.isfile(path):
+    path = str(Path(stored, RECORD_FILE))
+    if not Path(path).is_file():
         return "", (
             "audit record not filed"
-            if os.path.isfile(os.path.join(stored, "audit-record-0.md"))
+            if Path(stored, "audit-record-0.md").is_file()
             else None
         )
     rec, why = read_json(path)
@@ -1755,7 +1768,7 @@ def rows_from_stored_sweeps(sweep_id):
         problems = [p for p in (marks_why, audits_why, record_why) if p]
         rows.append(
             RepoRow(
-                os.path.basename(os.path.dirname(stored)),
+                Path(stored).parent.name,
                 "failed" if problems else "swept",
                 "; ".join(problems),
                 stored,
@@ -1775,7 +1788,7 @@ _MUTED = '<span style="color:var(--vt-muted)">{}</span>'
 def _row_reports(stored, page_dir):
     """The reports cell: a link per audit report, each failed or unchanged
     audit marked with the note its stored sweep recorded."""
-    collection = os.path.join(stored, "collection")
+    collection = str(Path(stored, "collection"))
     failed, skipped, why = sweep_marks(stored)
     links = report_links(collection)
     items = []
@@ -1783,9 +1796,7 @@ def _row_reports(stored, page_dir):
         if not (links[name] or name in failed or name in skipped):
             continue
         item = (
-            _link(
-                os.path.relpath(os.path.join(collection, links[name]), page_dir), name
-            )
+            _link(os.path.relpath(str(Path(collection, links[name])), page_dir), name)
             if links[name]
             else html.escape(name)
         )
@@ -1808,10 +1819,10 @@ def _multi_row(row, page_dir):
     status = html.escape(row.status) + (
         f" ({html.escape(row.reason)})" if row.reason else ""
     )
-    index = os.path.join(row.stored, "collection", "index.html") if row.stored else ""
+    index = str(Path(row.stored, "collection", "index.html")) if row.stored else ""
     sweep = (
         _link(os.path.relpath(index, page_dir), "sweep index")
-        if index and os.path.isfile(index)
+        if index and Path(index).is_file()
         else _MUTED.format("no stored sweep")
     )
     record = (
@@ -1820,7 +1831,7 @@ def _multi_row(row, page_dir):
         else _MUTED.format("no audit record")
     )
     reports = (
-        _row_reports(row.stored, page_dir) if index and os.path.isfile(index) else ""
+        _row_reports(row.stored, page_dir) if index and Path(index).is_file() else ""
     )
     return (
         f'<tr data-repo="{html.escape(row.label)}" data-status="{html.escape(row.status)}">'
@@ -1835,16 +1846,16 @@ def render_multi_page(sweep_id):
     MultiIndexError for an unreadable `state.json`, or when neither exists.
     Reads only the disk, so the same state renders the same bytes."""
     page_dir = multi_page_dir(sweep_id)
-    state_path = os.path.join(page_dir, MULTI_STATE_FILE)
+    state_path = str(Path(page_dir, MULTI_STATE_FILE))
     note = ""
-    if os.path.isfile(state_path):
+    if Path(state_path).is_file():
         rows = state_rows(state_path)
     else:
         rows = rows_from_stored_sweeps(sweep_id)
         if not rows:
             raise MultiIndexError(
                 f"no state at {state_path} and no stored sweep at "
-                f"{os.path.join(stored_sweeps_base(), '*', sweep_id)}"
+                f"{Path(stored_sweeps_base(), '*', sweep_id)}"
             )
         note = (
             '<div class="vt-callout warn">This pass recorded no state.json, so these rows come from its '
@@ -1861,10 +1872,10 @@ def render_multi_page(sweep_id):
         *(_multi_row(r, page_dir) for r in rows),
         "</tbody></table></div>\n",
     ]
-    os.makedirs(page_dir, exist_ok=True)
+    Path(page_dir).mkdir(parents=True, exist_ok=True)
     pagelib.copy_assets(page_dir, components=INDEX_COMPONENTS)
-    path = os.path.join(page_dir, "index.html")
-    with open(path, "w", encoding="utf-8") as f:
+    path = str(Path(page_dir, "index.html"))
+    with Path(path).open("w", encoding="utf-8") as f:
         f.write(
             pagelib.page(
                 title=f"All-audits multi-repo index {sweep_id}",
@@ -1901,20 +1912,20 @@ def load_mode(issue, repo_name):
     `index:`; exits 1 naming the issue and the path when the sweep or its
     collection is missing."""
     found, why = find_stored_sweep(
-        issue, os.path.basename((repo_name or "").rstrip("/")) or None
+        issue, Path((repo_name or "").rstrip("/")).name or None
     )
     if why:
         sys.exit(f"all-audits load: {why}")
     stored, rec = found
-    collection = os.path.join(stored, "collection")
-    if not os.path.isdir(collection):
+    collection = str(Path(stored, "collection"))
+    if not Path(collection).is_dir():
         sys.exit(
             f"all-audits load: audit record #{issue}: stored collection missing at {collection}"
         )
-    state_path = os.path.join(stored, SWEEP_STATE_FILE)
+    state_path = str(Path(stored, SWEEP_STATE_FILE))
     state = (
         json.loads(Path(state_path).read_text(encoding="utf-8"))
-        if os.path.isfile(state_path)
+        if Path(state_path).is_file()
         else {}
     )
     notes = {
@@ -1978,10 +1989,14 @@ def local_checkouts(roots):
     path: either serves, since the sweep comes from `origin`."""
     found = {}
     for root in roots:
-        root = os.path.abspath(os.path.expanduser(root))
-        for entry in sorted(os.listdir(root)) if os.path.isdir(root) else []:
-            path = os.path.join(root, entry)
-            if not os.path.exists(os.path.join(path, ".git")):
+        root = _abspath(Path(root).expanduser())
+        for entry in (
+            sorted(c.name for c in Path(root).iterdir())
+            if _probe(Path.is_dir, root)
+            else []
+        ):
+            path = str(Path(root, entry))
+            if not _probe(Path.exists, Path(path, ".git")):
                 continue
             try:
                 slug = shellcmd.origin_slug(path)
@@ -1992,7 +2007,7 @@ def local_checkouts(roots):
                 print(f"skipped checkout {path}: {e}", file=sys.stderr)
                 continue
             if slug:
-                key = (not os.path.isdir(os.path.join(path, ".git")), len(path), path)
+                key = (not _probe(Path.is_dir, Path(path, ".git")), len(path), path)
                 found.setdefault(slug, []).append((key, path))
     return {slug: min(c)[1] for slug, c in found.items()}
 
@@ -2060,7 +2075,7 @@ def _prepass_ranker(repo):
 def mutation_mode(repo, modules, out, whole_repo=False):
     """`whole_repo`: every candidate, no `MUTATION_MAX` cut and no model
     prepass, so the order is the recency order alone."""
-    repo = os.path.abspath(repo)
+    repo = _abspath(repo)
 
     use_prepass = not whole_repo and os.environ.get("AUDITS_NO_SYNTH", "0") != "1"
     try:
@@ -2103,7 +2118,7 @@ def mutation_mode(repo, modules, out, whole_repo=False):
     print(f"run dir: {run.root}")
     print(f"collecting under: {collection}\n")
 
-    notest_json = os.path.join(collection, "mutation-no-tests.json")
+    notest_json = str(Path(collection, "mutation-no-tests.json"))
     # A planning failure is a real "don't know", never a silent zero — the
     # index must render this as could-not-determine, not as a repo with zero
     # testless modules.
@@ -2112,7 +2127,7 @@ def mutation_mode(repo, modules, out, whole_repo=False):
         if planned is None
         else {"no_tests": planned.no_tests, "total": planned.total}
     )
-    with open(notest_json, "w", encoding="utf-8") as f:
+    with Path(notest_json).open("w", encoding="utf-8") as f:
         json.dump(data, f)
     notest_paths = set(data.get("no_tests", []))
     if notest_paths:
@@ -2137,7 +2152,7 @@ def mutation_mode(repo, modules, out, whole_repo=False):
                 m for m, reason in zip(final_targets, results, strict=True) if reason
             ]
     finally:
-        for d in os.listdir(run.worktrees):
+        for d in [child.name for child in Path(run.worktrees).iterdir()]:
             shellcmd.git(
                 [
                     "-C",
@@ -2145,7 +2160,7 @@ def mutation_mode(repo, modules, out, whole_repo=False):
                     "worktree",
                     "remove",
                     "--force",
-                    os.path.join(run.worktrees, d),
+                    str(Path(run.worktrees, d)),
                 ],
                 ok=range(256),
             )
@@ -2155,8 +2170,8 @@ def mutation_mode(repo, modules, out, whole_repo=False):
     # Only the mutation page: `collect` would rebuild the top index and rerun
     # the synthesis pass over a sweep already sitting in `--out`.
     render_mutation_subindex(collection, repo, scan_mutation(collection))
-    sub_index = os.path.join(collection, "mutation", "index.html")
-    if os.path.isfile(sub_index):
+    sub_index = str(Path(collection, "mutation", "index.html"))
+    if Path(sub_index).is_file():
         print(f"index: {sub_index}")
         open_index(sub_index)
     if failed:
@@ -2184,10 +2199,10 @@ def _run_mutation_module(repo, module, run):
     manifest, the sweep's `run_one` rule; `done` prints only on success."""
     slug = module_slug(module)
     collection = run.collection
-    wt = os.path.join(run.worktrees, slug)
-    log = os.path.join(run.logs, f"mutation-{slug}.log")
+    wt = str(Path(run.worktrees, slug))
+    log = str(Path(run.logs, f"mutation-{slug}.log"))
     manifest = manifest_path_for(run.manifests, slug)
-    os.makedirs(os.path.dirname(manifest), exist_ok=True)
+    Path(manifest).parent.mkdir(parents=True, exist_ok=True)
     clear_manifest(manifest)
     # `--out` accumulates: an earlier run's INCONCLUSIVE must not label this one.
     clear_inconclusive(collection, slug)
@@ -2202,17 +2217,16 @@ def _run_mutation_module(repo, module, run):
         with shellcmd.scratch_worktree(repo, "HEAD", wt):
             added = True
             if not (
-                os.path.isfile(os.path.join(wt, "uv.lock"))
-                or os.path.isfile(os.path.join(wt, "pyproject.toml"))
+                Path(wt, "uv.lock").is_file() or Path(wt, "pyproject.toml").is_file()
             ):
                 reason = "no recognized env manifest (uv.lock/pyproject.toml); env resolution heuristic ceiling"
-                with open(
-                    log, "w", encoding="utf-8"
+                with Path(log).open(
+                    "w", encoding="utf-8"
                 ) as f:  # report_failure points at it
                     f.write(f"{reason}\n")
             else:
                 print(f"[mutation:{module}] resolving env (uv sync)")
-                with open(log, "w", encoding="utf-8") as f:
+                with Path(log).open("w", encoding="utf-8") as f:
                     r = subprocess.run(
                         ["uv", "sync"],
                         cwd=wt,
@@ -2228,7 +2242,7 @@ def _run_mutation_module(repo, module, run):
                         f"/mutation-audit {module}\n{NO_OPEN_INSTRUCTION}"
                         f"{manifest_instruction(manifest)}{INCONCLUSIVE_INSTRUCTION}"
                     )
-                    with open(log, "a", encoding="utf-8") as f:
+                    with Path(log).open("a", encoding="utf-8") as f:
                         r = subprocess.run(
                             ["claude", *CLAUDE_FLAGS, prompt],
                             cwd=wt,
@@ -2251,7 +2265,7 @@ def _run_mutation_module(repo, module, run):
     except shellcmd.CmdError as e:
         if added:  # the body or the cleanup failed, not the add
             raise
-        with open(log, "w", encoding="utf-8") as f:
+        with Path(log).open("w", encoding="utf-8") as f:
             f.write(f"{e}\n")
         reason = "git worktree add failed"
     if reason:
@@ -2314,7 +2328,7 @@ def _parser():
     m.add_argument(
         "repo",
         nargs="?",
-        default=os.getcwd(),
+        default=str(Path.cwd()),
         help="repo to audit (default: the current directory)",
     )
     _sweep_flags(m)
@@ -2333,7 +2347,7 @@ def _parser():
     m.add_argument(
         "repo",
         nargs="?",
-        default=os.getcwd(),
+        default=str(Path.cwd()),
         help="the repo the reports are of (default: the current directory)",
     )
     m.add_argument(
@@ -2412,7 +2426,7 @@ def _parser():
     m.add_argument(
         "repo",
         nargs="?",
-        default=os.getcwd(),
+        default=str(Path.cwd()),
         help="repo to audit (default: the current directory)",
     )
     m.add_argument(

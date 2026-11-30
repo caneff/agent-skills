@@ -22,9 +22,7 @@ import subprocess
 import sys
 
 VISUAL_TEACH_ASSETS = os.path.normpath(
-    os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "..", "..", "visual-teach", "assets"
-    )
+    pathlib.Path(__file__).absolute().parent / ".." / ".." / "visual-teach" / "assets"
 )
 
 
@@ -62,22 +60,21 @@ def copy_assets(dest, components=("callout",)):
     there. `dest` is the folder holding the page — an index over a collection
     with no reports still gets its own assets this way, rather than hoisting
     a sibling report's copy."""
-    assets = os.path.join(dest, "assets")
-    _replace_tree(
-        os.path.join(VISUAL_TEACH_ASSETS, "base"), os.path.join(assets, "base")
-    )
+    assets = pathlib.Path(dest, "assets")
+    _replace_tree(pathlib.Path(VISUAL_TEACH_ASSETS, "base"), assets / "base")
     for name in components:
         _replace_tree(
-            os.path.join(VISUAL_TEACH_ASSETS, "components", name),
-            os.path.join(assets, "components", name),
+            pathlib.Path(VISUAL_TEACH_ASSETS, "components", name),
+            assets / "components" / name,
         )
-    return assets
+    return str(assets)
 
 
 def _replace_tree(src, dest):
-    if os.path.isdir(dest):
+    dest = pathlib.Path(dest)
+    if dest.is_dir():
         shutil.rmtree(dest)
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(src, dest)
 
 
@@ -105,7 +102,7 @@ def check_mermaid(report_path, *, timeout=20):
     `shot-scraper` is missing or answers something unreadable: a check that
     could not run is not a clean report.
     """
-    if not os.path.isfile(report_path):
+    if not pathlib.Path(report_path).is_file():
         raise RuntimeError(f"no such report: {report_path}")
     js = _MERMAID_JS % (timeout * 1000)
     path = str(pathlib.Path(report_path).resolve())
