@@ -11,11 +11,12 @@ import os
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-LINE = os.path.join(HERE, "table-statusline.py")
+HERE = Path(__file__).resolve().parent
+LINE = HERE / "table-statusline.py"
 NO_BLOCK = {"model": {"display_name": "Opus 4.8"}}
 
 

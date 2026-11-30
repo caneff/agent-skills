@@ -48,6 +48,7 @@ import re
 import subprocess
 import sys
 import tokenize
+from pathlib import Path
 
 # A directory is reached as a path segment (`X/`, or `../X"` ending a path) or as
 # a quoted word that is a component of a path built in code (`"..", "X"`,
@@ -279,7 +280,7 @@ def scan(files):
             continue
         home = path.split("/", 1)[0] if "/" in path else ""
         try:
-            with open(path, encoding="utf-8", errors="replace") as f:
+            with Path(path).open(encoding="utf-8", errors="replace") as f:
                 text = f.read()
         except OSError as exc:
             raise ScanError(f"cannot read {path}: {exc}") from exc

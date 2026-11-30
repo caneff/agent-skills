@@ -89,7 +89,7 @@ def write_cache(session: object, now: float) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(f".{os.getpid()}.tmp")
         tmp.write_text(json.dumps({"fetched": now, "rate_limits": limits}))
-        os.replace(tmp, path)
+        tmp.replace(path)
     except Exception:
         pass
 

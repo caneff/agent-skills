@@ -5,12 +5,12 @@ under `tests/all.sh --changed`: `tests/suite-edges.py` has to see each edge in
 run, whichever side of the edge changed.
 """
 
-import os
 import subprocess
+from pathlib import Path
 
 import pytest
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = str(Path(__file__).resolve().parent.parent)
 
 
 def suite_dirs():
@@ -43,7 +43,7 @@ def test_a_change_to_a_file_the_backstop_imports_selects_the_backstop(touched):
     out = subprocess.run(
         [
             "python3",
-            os.path.join(ROOT, "tests", "suite-edges.py"),
+            str(Path(ROOT, "tests", "suite-edges.py")),
             "--select",
             "--suite-dirs",
             suite_dirs(),

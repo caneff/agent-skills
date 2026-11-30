@@ -7,15 +7,15 @@ cache file under a temporary `$HOME`.
 """
 
 import json
-import os
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-GATE = os.path.join(HERE, "claude-usage-gate.py")
+HERE = Path(__file__).resolve().parent
+GATE = HERE / "claude-usage-gate.py"
 HOUR = 3600
 
 

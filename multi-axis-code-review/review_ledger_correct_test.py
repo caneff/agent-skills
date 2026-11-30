@@ -6,10 +6,11 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SCRIPT = os.path.join(HERE, "review_ledger.py")
-sys.path.insert(0, HERE)
+HERE = Path(__file__).resolve().parent
+SCRIPT = HERE / "review_ledger.py"
+sys.path.insert(0, str(HERE))
 import review_ledger
 
 FALSE_ROW = "skills/130/worker-mutation/1/fixm2"
@@ -200,7 +201,7 @@ def test_a_correction_naming_a_missing_row_fails_the_reader_loud(tmp_path):
         "outcome": "green",
         "reason": "r",
     }
-    with open(ledger, "a") as fh:
+    with Path(ledger).open("a") as fh:
         fh.write(json.dumps(orphan) + "\n")
     try:
         review_ledger.read_ledger(ledger)
@@ -251,7 +252,7 @@ def test_the_eleventh_correction_wins_over_the_second_whatever_the_file_order(tm
 
 
 def write_rows(ledger, *rows):
-    with open(ledger, "a") as fh:
+    with Path(ledger).open("a") as fh:
         for row in rows:
             fh.write(json.dumps(row) + "\n")
 

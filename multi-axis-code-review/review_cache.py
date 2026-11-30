@@ -43,9 +43,8 @@ def fold_repo(repo_dir: str) -> str:
 def repo_for_checkout(cwd: Path | str) -> str:
     """The folded repo name of the checkout at `cwd`: the directory holding the common `.git`. Run
     through `shellcmd`, so a leaked GIT_DIR cannot name another repo's cache."""
-    if not os.path.isdir(
-        cwd
-    ):  # git would never start: say so as the one error every caller handles
+    # git would never start: say so as the one error every caller handles
+    if not Path(cwd).is_dir():
         raise CacheDirError(f"git cannot name the repo of {cwd}: not a directory")
     try:
         out = shellcmd.git(
@@ -53,7 +52,7 @@ def repo_for_checkout(cwd: Path | str) -> str:
         ).stdout
     except shellcmd.CmdError as e:
         raise CacheDirError(f"git cannot name the repo of {cwd}: {e}") from e
-    return fold_repo(os.path.basename(os.path.dirname(out.strip())))
+    return fold_repo(Path(out.strip()).parent.name)
 
 
 def cache_dir_for(cwd: Path | str) -> Path:
@@ -63,7 +62,7 @@ def cache_dir_for(cwd: Path | str) -> Path:
 
 def dispositions_path(reviews_dir: Path | str, lowest) -> str:
     """The dispositions sidecar of clump `<lowest>` under `reviews_dir`."""
-    return os.path.join(reviews_dir, f"dispositions-{lowest}.jsonl")
+    return str(Path(reviews_dir) / f"dispositions-{lowest}.jsonl")
 
 
 def write_cache_file(repo: str, stem: str, text: str) -> Path:

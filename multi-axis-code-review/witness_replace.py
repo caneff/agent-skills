@@ -14,6 +14,7 @@ commands exit 2 on it.
 
 import os
 import sys
+from pathlib import Path
 
 
 def occurrences(text: bytes, old: bytes) -> int:
@@ -36,8 +37,7 @@ def main(argv: list[str]) -> int:
         print(occurrences(sys.stdin.buffer.read(), os.fsencode(args[0])))
         return 0
     path, old, new = args[0], os.fsencode(args[1]), os.fsencode(args[2])
-    with open(path, "rb") as f:
-        text = f.read()
+    text = Path(path).read_bytes()
     n = occurrences(text, old)
     if n != 1:
         print(
@@ -45,8 +45,7 @@ def main(argv: list[str]) -> int:
             file=sys.stderr,
         )
         return 1
-    with open(path, "wb") as f:
-        f.write(text.replace(old, new, 1))
+    Path(path).write_bytes(text.replace(old, new, 1))
     return 0
 
 

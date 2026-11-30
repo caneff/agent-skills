@@ -8,15 +8,14 @@ defect classes, class 3).
 import argparse
 import importlib.util
 import json
-import os
 import re
 import subprocess
 from pathlib import Path
 
 import pytest
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-RENDER = os.path.join(HERE, "render-brief.py")
+HERE = Path(__file__).resolve().parent
+RENDER = HERE / "render-brief.py"
 SHAPES = (
     "an absent or malformed answer read as a benign one",
     "a stated fallback with no mechanism behind it",
@@ -70,7 +69,7 @@ def render(worktree, diff, *extra, **kwargs):
 def brief_at(line):
     path = re.search(r"(/\S+\.md)", line)
     assert path, f"the dispatch line names no brief path: {line!r}"
-    with open(path.group(1)) as fh:
+    with Path(path.group(1)).open() as fh:
         return fh.read()
 
 
@@ -138,7 +137,7 @@ def test_a_standards_file_absent_from_the_worktree_is_not_listed(wt, diff):
 
 
 def test_the_domain_glossary_present_in_the_worktree_is_listed_as_glossary(wt, diff):
-    Path(os.path.join(wt, "GLOSSARY.md")).write_text("x\n")
+    (Path(wt) / "GLOSSARY.md").write_text("x\n")
     _, out, _ = render(wt, diff)
     assert "GLOSSARY.md" in (section(out, "Standards sources") or ""), out
 
@@ -155,7 +154,7 @@ def test_defect_classes_absent_the_three_shapes_are_inline_and_the_file_is_not_n
 
 
 def test_defect_classes_present_is_listed_as_a_source_and_read_by_name(wt, diff):
-    Path(os.path.join(wt, "docs", "agents", "defect-classes.md")).write_text("x\n")
+    (Path(wt) / "docs" / "agents" / "defect-classes.md").write_text("x\n")
     _, out, _ = render(wt, diff)
     src, dc = (
         section(out, "Standards sources") or "",
@@ -478,8 +477,8 @@ def cache_dir(home, repo="skills"):
 
 
 def write_sidecar(directory, name, ids, axis="standards"):
-    open(directory / name.replace(".jsonl", ".done"), "w").close()
-    with open(directory / name, "w") as fh:
+    (directory / name.replace(".jsonl", ".done")).open("w").close()
+    with (directory / name).open("w") as fh:
         for i in ids:
             fh.write(
                 json.dumps(
@@ -613,7 +612,7 @@ def test_an_empty_round_two_sidecar_does_not_reset_round_three_to_one(wt, diff, 
 def test_an_earlier_sidecar_with_a_line_that_has_no_id_is_refused(wt, diff, home):
     d = cache_dir(home)
     write_sidecar(d, "findings-spec-1395.jsonl", ["P1"], "spec")
-    with open(d / "findings-spec-1395.jsonl", "a") as fh:
+    with (d / "findings-spec-1395.jsonl").open("a") as fh:
         fh.write('{"axis": "spec", "tit\n')
     code, _out, err = render_line(
         wt, diff, "--round", "2", repo="agent-skills", axis="spec"

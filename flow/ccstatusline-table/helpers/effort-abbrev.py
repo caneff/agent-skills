@@ -2,8 +2,8 @@
 # Emits abbreviated thinking effort for ccstatusline, wrapped in parens: e.g. "(M)".
 # Source order matches ccstatusline: stdin effort.level -> settings.json effortLevel.
 import json
-import os
 import sys
+from pathlib import Path
 
 ABBR = {"low": "L", "medium": "M", "high": "H", "xhigh": "XH", "max": "MAX"}
 
@@ -17,8 +17,8 @@ def get_level():
     if lvl:
         return lvl
     try:
-        p = os.path.expanduser("~/.claude/settings.json")
-        with open(p) as f:
+        p = Path("~/.claude/settings.json").expanduser()
+        with p.open() as f:
             return json.load(f).get("effortLevel")
     except (OSError, ValueError, AttributeError):
         return None

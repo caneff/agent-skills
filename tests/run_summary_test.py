@@ -1,16 +1,16 @@
 """#1958: the reader over the run records tests/all.sh keeps."""
 
 import json
-import os
 import subprocess
 import sys
+from pathlib import Path
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-READER = os.path.join(ROOT, "tests", "run_summary.py")
+ROOT = str(Path(__file__).resolve().parent.parent)
+READER = str(Path(ROOT, "tests", "run_summary.py"))
 
 
 def write(d, runs):
-    with open(os.path.join(d, "runs.jsonl"), "w") as f:
+    with Path(d, "runs.jsonl").open("w") as f:
         for r in runs:
             f.write(json.dumps(r) + "\n")
 
@@ -82,7 +82,7 @@ def test_no_records_says_so_and_fails(tmp_path):
 
 def test_a_damaged_line_and_an_unmeasured_wall_do_not_stop_the_report(tmp_path):
     write(tmp_path, [rec("pass", [("a", "pass", None), ("b", "pass", 3.0)])])
-    with open(tmp_path / "runs.jsonl", "a") as f:
+    with (tmp_path / "runs.jsonl").open("a") as f:
         f.write("{not json\n")
     r = report(tmp_path)
     assert r.returncode == 0, r.stderr

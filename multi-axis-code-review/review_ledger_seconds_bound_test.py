@@ -6,10 +6,11 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SCRIPT = os.path.join(HERE, "review_ledger.py")
-sys.path.insert(0, HERE)
+HERE = Path(__file__).resolve().parent
+SCRIPT = HERE / "review_ledger.py"
+sys.path.insert(0, str(HERE))
 import review_ledger
 
 UNIX_TIME = 1791145213  # the value two real rows held: "now minus 0"

@@ -55,7 +55,7 @@ def is_shell(path):
     if path.endswith(".sh"):
         return True
     try:
-        with open(path, "rb") as f:
+        with Path(path).open("rb") as f:
             first = f.readline(200)
     except OSError as e:
         sys.exit(f"{PREFIX}: cannot read {path} to tell whether it is shell: {e}")

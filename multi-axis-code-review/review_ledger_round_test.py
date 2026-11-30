@@ -4,15 +4,15 @@ over a throwaway cache, transcripts directory and ledger.
 """
 
 import json
-import os
 import subprocess
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-LEDGER = os.path.join(HERE, "review_ledger.py")
+HERE = Path(__file__).resolve().parent
+LEDGER = HERE / "review_ledger.py"
 
 
 def write(path, ids):
-    with open(path, "w") as fh:
+    with Path(path).open("w") as fh:
         for i in ids:
             fh.write(
                 json.dumps(

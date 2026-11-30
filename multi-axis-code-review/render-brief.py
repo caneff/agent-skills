@@ -45,13 +45,13 @@ round K >= 2 whose earlier round is missing or unreadable and not covered by
 """
 
 import argparse
-import os
 import re
 import sys
+from pathlib import Path
 from typing import NamedTuple
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
 import review_cache
 
 AXES = ("standards", "spec", "correctness")
@@ -74,7 +74,7 @@ class BadInput(Exception):
 
 def read_diff(path):
     try:
-        with open(path, "rb") as fh:
+        with Path(path).open("rb") as fh:
             lines = fh.read().count(b"\n")
     except OSError as exc:
         raise BadInput(f"diff capture {path} cannot be read: {exc}") from exc
@@ -153,7 +153,7 @@ def parse_first_ids(a):
 
 def check(a):
     """Validate every input; raise BadInput on the first bad one, write nothing."""
-    if not os.path.isdir(a.worktree):
+    if not Path(a.worktree).is_dir():
         raise BadInput(f"worktree {a.worktree} is not a directory")
     if a.round < 1:
         raise BadInput(f"round {a.round}: a round is at least 1")
@@ -180,7 +180,7 @@ def defect_classes_text(present):
             f"`{DEFECT_CLASSES}` exists in this worktree: read it by name — the three shapes this "
             "repo keeps shipping, with every instance."
         )
-    with open(os.path.join(HERE, "briefs", "defect-shapes.md")) as fh:
+    with (HERE / "briefs" / "defect-shapes.md").open() as fh:
         shapes = fh.read().split("\n")
     return (
         f"`{DEFECT_CLASSES}` does not exist in this worktree. Check these three shapes:\n"
@@ -287,12 +287,10 @@ def optional_sections(a):
 def render(a):
     """The whole brief text for `a`: `check` first, so a bad input writes nothing."""
     checked = check(a)
-    with open(os.path.join(HERE, "briefs", f"{a.axis}.md")) as fh:
+    with (HERE / "briefs" / f"{a.axis}.md").open() as fh:
         brief = fh.read().strip()
     present = [
-        f
-        for f in (*STANDARDS_FILES, DEFECT_CLASSES)
-        if os.path.exists(os.path.join(a.worktree, f))
+        f for f in (*STANDARDS_FILES, DEFECT_CLASSES) if (Path(a.worktree) / f).exists()
     ]
     rnd = a.round
     parts = [
