@@ -43,7 +43,14 @@ import pagelib
 import shellcmd
 import sweep_numbers
 import tracker
-from audits_data import AUDIT_LANGUAGES, AUDIT_NAMES, GATED, SHORT_SET
+from audits_data import (
+    AUDIT_LANGUAGES,
+    AUDIT_NAMES,
+    AUDIT_REPOS,
+    GATED,
+    SHORT_SET,
+    SWEEP_SCOPE,
+)
 from mutation_run import parse_utc
 from procs import claude_env, scrubbed_env
 from procs import run as _run
@@ -290,6 +297,8 @@ def audit_prompt(name, repo, manifest_path=None):
         "trees (node_modules, .venv, dist, vendor, build output, lockfiles), any .git/ tree, and any worktrees/ "
         "tree — audit only the project's own tracked source. " + NO_OPEN_INSTRUCTION
     )
+    if name in SWEEP_SCOPE:
+        override += " " + SWEEP_SCOPE[name]
     manifest_block = manifest_instruction(manifest_path) if manifest_path else ""
     if manifest_path and ignore_block:
         manifest_block += (
@@ -472,12 +481,13 @@ def report_failure(label, reason, log_path):
 NOT_APPLICABLE_FILE = "not-applicable.txt"
 
 
-def write_not_applicable(name, language, manifest):
+def write_not_applicable(name, reason, manifest):
     """Write the manifest and one-line report of an audit that does not apply
     here (all-audits/SKILL.md, Not applicable). The manifest carries
-    `not_applicable` (the language) and no findings log, so no reader takes it
+    `not_applicable` (why: the language found, or the repo outside the
+    audit's `repos`) and no findings log, so no reader takes it
     for an audit that found nothing; `NOT_APPLICABLE_FILE` beside the report
-    carries the language into the collection, where every index reads it."""
+    carries the reason into the collection, where every index reads it."""
     report_dir = os.path.join(os.path.dirname(manifest), "report")
     os.makedirs(report_dir, exist_ok=True)
     report = os.path.join(report_dir, "report.html")
@@ -486,8 +496,8 @@ def write_not_applicable(name, language, manifest):
             pagelib.page(
                 title=f"{name}: not applicable",
                 kicker=name,
-                h1=f"NOT APPLICABLE: {html.escape(language)}",
-                lede=f"{name} reads Python source and this repo has none; it did not run.",
+                h1=f"NOT APPLICABLE: {html.escape(reason)}",
+                lede=f"{name} does not apply to this repo ({html.escape(reason)}); it did not run.",
                 body="",
                 prefix="../",
             )
@@ -495,14 +505,14 @@ def write_not_applicable(name, language, manifest):
     with open(
         os.path.join(report_dir, NOT_APPLICABLE_FILE), "w", encoding="utf-8"
     ) as f:
-        f.write(language)
+        f.write(reason)
     with open(manifest, "w", encoding="utf-8") as f:
         json.dump(
             {
                 "report_path": report,
                 "count": 0,
-                "headline": f"not applicable: {language}",
-                "not_applicable": language,
+                "headline": f"not applicable: {reason}",
+                "not_applicable": reason,
             },
             f,
         )
@@ -836,6 +846,11 @@ def plan_sweep(repo, selected, force, base=None, key=None):
                     f"[{name}] cache says skip but cached report is gone — running fresh"
                 )
         plan.to_run.append(name)
+    for n in plan.to_run:
+        if n in AUDIT_REPOS and (
+            why := auditlib.repo_not_applicable(repo, AUDIT_REPOS[n])
+        ):
+            plan.not_applicable[n] = why
     verdicts = {}  # one answer per distinct language list, once per sweep
     for n in plan.to_run:
         if n in AUDIT_LANGUAGES:

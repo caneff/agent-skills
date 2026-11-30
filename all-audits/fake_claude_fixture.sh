@@ -16,6 +16,7 @@
 # (the mutation prepass) print that ranking.
 # FAKE_CLAUDE_STARTS=<file>: every start appends its prompt's first line
 # ("/<name> <repo>") to <file>, so a test reads the order audits started in.
+# FAKE_CLAUDE_PROMPTS=<file>: every start appends its whole prompt to <file>.
 # FAKE_CLAUDE_FINDINGS_FILE=<file>: dead-code copies it to findings.jsonl
 # beside its report.
 # FAKE_CLAUDE_SUPPRESSED=<n>: dead-code's manifest carries "suppressed": <n>.
@@ -33,6 +34,8 @@ set -euo pipefail
 prompt="${*: -1}"
 
 [ -z "${FAKE_CLAUDE_STARTS:-}" ] || printf '%s\n' "$(printf '%s' "$prompt" | head -1)" >>"$FAKE_CLAUDE_STARTS"
+
+[ -z "${FAKE_CLAUDE_PROMPTS:-}" ] || printf '%s\n' "$prompt" >>"$FAKE_CLAUDE_PROMPTS"
 
 if [ -n "${FAKE_CLAUDE_SNAPSHOT:-}" ]; then
   mkdir -p "$FAKE_CLAUDE_SNAPSHOT"
