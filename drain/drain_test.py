@@ -564,7 +564,7 @@ class Sandbox:
             self.git(self.repo, "commit", "-qm", "lockfile")
             self.git(self.repo, "push", "-q", "origin", "main")
         self.set_seam(
-            f'test -d {str(Path(where, "node_modules"))} && echo seam >> "$SEAM_LOG"'
+            f'test -d {Path(where, "node_modules")!s} && echo seam >> "$SEAM_LOG"'
         )
 
 
