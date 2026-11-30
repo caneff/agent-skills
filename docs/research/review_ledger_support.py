@@ -570,8 +570,8 @@ def add_edge_cases(cache: Path, tr: Path) -> None:
         ["2026-09-20T10:00:00Z"],
         [ok],
     )
-    with open(
-        tr / wt(SKILLS_PROJ, 409) / "s1" / "subagents" / "agent-torn.jsonl", "a"
+    with (tr / wt(SKILLS_PROJ, 409) / "s1" / "subagents" / "agent-torn.jsonl").open(
+        "a"
     ) as f:
         f.write('{"type": "assistant", "timest')
     sidecar(skills, "standards", 410)

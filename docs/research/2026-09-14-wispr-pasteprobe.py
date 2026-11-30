@@ -12,8 +12,9 @@ import sys
 import termios
 import time
 import tty
+from pathlib import Path
 
-LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pasteprobe.log")
+LOG = Path(__file__).resolve().parent / "pasteprobe.log"
 QUIT = (b"\x03", b"\x1b[99;5u")
 
 
@@ -31,7 +32,7 @@ def main():
     fd = sys.stdin.fileno()
     saved = termios.tcgetattr(fd)
     out = sys.stdout
-    with open(LOG, "a") as log:
+    with LOG.open("a") as log:
         try:
             tty.setraw(fd)
             # herdr v0.9.0 default: 1|2|4; 31 only when a pane asks to report all keys.

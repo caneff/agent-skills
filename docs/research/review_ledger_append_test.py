@@ -546,7 +546,7 @@ class TestAppendRow:
     def hold_ledger_lock(self, ap, request):
         """Take the ledger's lock the way a writer does; the test's own process is the writer in progress."""
         # Held past this function on purpose: the finalizer closes it.
-        lock = open(ap.ledger.with_name(ap.ledger.name + ".lock"), "w")  # noqa: SIM115
+        lock = ap.ledger.with_name(ap.ledger.name + ".lock").open("w")
         fcntl.flock(lock, fcntl.LOCK_EX)
         request.addfinalizer(lock.close)
         return lock

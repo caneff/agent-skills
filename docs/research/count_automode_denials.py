@@ -156,7 +156,7 @@ def read_transcripts(root: Path) -> Transcripts:
 
     for path in sorted(Path(root).rglob("*.jsonl")):
         out.files += 1
-        with open(path, errors="replace") as fh:
+        with path.open(errors="replace") as fh:
             for line in fh:
                 if not line.strip():
                     continue
