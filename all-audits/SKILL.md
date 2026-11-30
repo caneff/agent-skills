@@ -1,6 +1,6 @@
 ---
 name: all-audits
-description: Run every repo audit at once — seventeen audit skills in parallel, one HTML index linking each report, then grill through them one at a time and land the sweep as one spec per area.
+description: Run every repo audit at once — eighteen audit skills in parallel, one HTML index linking each report, then grill through them one at a time and land the sweep as one spec per area.
 disable-model-invocation: true
 argument-hint: "[path] | multi [paths…] | triage <issue>"
 ---
@@ -24,7 +24,7 @@ opened.
 Whole-repo by default, and the branch-scope exception — see
 [`harness/AUDIT-RUN.md`](harness/AUDIT-RUN.md#scope).
 
-## The set — seventeen skills
+## The set — eighteen skills
 
 Each audits the whole repo. Most write a `findings.jsonl` + grouped-summary
 `report.html` pair (see `harness/findings-schema.md`); the three structural

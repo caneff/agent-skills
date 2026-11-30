@@ -4167,15 +4167,17 @@ def test_a_sweep_starts_polish_audit_on_a_named_repo_only(tmp_path):
     ):
         repo = _origin_repo(tmp_path, dirname, remote)
         starts = str(tmp_path / f"starts-{dirname}")
-        open(starts, "w").close()
+        Path(starts).write_text("")
         r = _sweep_with_fake_claude(
             repo, cache_dir, bin_dir, "polish-audit", FAKE_CLAUDE_STARTS=starts
         )
-        assert ("/polish-audit" in open(starts).read()) is starts_polish, r.stdout
+        assert ("/polish-audit" in Path(starts).read_text()) is starts_polish, r.stdout
         if not starts_polish:
             assert "[polish-audit] not applicable" in r.stdout, r.stdout
             manifest = json.loads(
-                Path(repo, "out", "manifests", "polish-audit", "manifest.json").read_text()
+                Path(
+                    repo, "out", "manifests", "polish-audit", "manifest.json"
+                ).read_text()
             )
             assert manifest["not_applicable"].startswith("repo agent-skills"), manifest
 
@@ -4190,11 +4192,11 @@ def test_a_default_sweep_never_invokes_the_driven_lens(tmp_path):
     (cache_dir, bin_dir) = _mkdirs(tmp_path, "cache_dir", "bin_dir")
     repo = _origin_repo(tmp_path, "named", "penpa-edit")
     prompts = str(tmp_path / "prompts")
-    open(prompts, "w").close()
+    Path(prompts).write_text("")
     _sweep_with_fake_claude(
         repo, cache_dir, bin_dir, "polish-audit", FAKE_CLAUDE_PROMPTS=prompts
     )
-    prompt = open(prompts).read()
+    prompt = Path(prompts).read_text()
     assert prompt.startswith(f"/polish-audit {repo}\n"), prompt
     assert "never runs in a sweep: do not run it" in prompt, prompt
     assert "/polish-audit driven" not in prompt, prompt
@@ -4203,7 +4205,9 @@ def test_a_default_sweep_never_invokes_the_driven_lens(tmp_path):
 def test_the_repo_check_cli_answers_by_exit_code(tmp_path):
     """The skill's step 1: `auditlib.py --repo-applicable` exits 0 on a named
     repo, 3 on another, and 1 for an audit that lists no repos."""
-    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "harness", "auditlib.py")
+    script = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "harness", "auditlib.py"
+    )
     named = _origin_repo(tmp_path, "named", "penpa-edit")
     other = _origin_repo(tmp_path, "other", "agent-skills")
 
@@ -4214,7 +4218,12 @@ def test_the_repo_check_cli_answers_by_exit_code(tmp_path):
             text=True,
         )
 
-    assert (run("polish-audit", named).returncode, run("polish-audit", named).stdout) == (0, "applicable\n")
+    assert (
+        run("polish-audit", named).returncode,
+        run("polish-audit", named).stdout,
+    ) == (0, "applicable\n")
     r = run("polish-audit", other)
-    assert r.returncode == 3 and r.stdout.startswith("not applicable: repo agent-skills"), r
+    assert r.returncode == 3 and r.stdout.startswith(
+        "not applicable: repo agent-skills"
+    ), r
     assert run("dead-code", named).returncode == 1
