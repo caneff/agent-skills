@@ -10,11 +10,12 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).parent))
+HERE = Path(__file__).parent
+sys.path.insert(0, str(HERE))
 import audit
 
-FIXTURES = Path(__file__).parent / "fixtures" / "sample_project"
-TS_FIXTURES = Path(__file__).parent / "fixtures" / "ts_sample_project"
+FIXTURES = HERE / "fixtures" / "sample_project"
+TS_FIXTURES = HERE / "fixtures" / "ts_sample_project"
 
 
 def _load_fixture():
@@ -150,7 +151,7 @@ def test_cli_scored_count_counts_each_class_method_once(tmp_path):
     out = subprocess.run(
         [
             sys.executable,
-            Path(__file__).parent / "audit.py",
+            HERE / "audit.py",
             str(radon),
             str(cov),
         ],
@@ -319,6 +320,39 @@ def test_normalize_raises_on_partial_basename_collision_between_unmatched_files(
         audit.normalize(radon_json, coverage_json)
 
 
+def test_normalize_raises_on_collision_when_coverage_key_is_the_full_path():
+    """The mirror of the partial-collision test: radon spells the file bare
+    and coverage.json spells it as an absolute path, so the basename reduction
+    must run on the coverage side too or the file silently scores 0%."""
+
+    def one_function(name):
+        return {
+            "type": "function",
+            "name": name,
+            "lineno": 1,
+            "complexity": 1,
+            "closures": [],
+        }
+
+    def covered(name):
+        return {
+            "functions": {
+                name: {
+                    "start_line": 1,
+                    "summary": {
+                        "percent_covered": 100.0,
+                        "percent_branches_covered": 100.0,
+                    },
+                }
+            }
+        }
+
+    radon_json = {"a.py": [one_function("f")], "b.py": [one_function("g")]}
+    coverage_json = {"files": {"a.py": covered("f"), "/abs/path/b.py": covered("g")}}
+    with pytest.raises(ValueError):
+        audit.normalize(radon_json, coverage_json)
+
+
 def _assert_findings_schema(findings):
     """The six required findings-schema fields, non-empty, on every row —
     the one home both the Python-path and TS-path tests assert against."""
@@ -461,7 +495,7 @@ def test_cli_main_prints_whole_score_result():
     out = subprocess.run(
         [
             sys.executable,
-            Path(__file__).parent / "audit.py",
+            HERE / "audit.py",
             FIXTURES / "radon.json",
             FIXTURES / "coverage.json",
         ],
@@ -649,7 +683,7 @@ def test_cli_main_ts_mode_prints_whole_score_result():
     out = subprocess.run(
         [
             sys.executable,
-            Path(__file__).parent / "audit.py",
+            HERE / "audit.py",
             "--ts",
             TS_FIXTURES / "crap_typescript.json",
         ],
