@@ -11,18 +11,22 @@ what they claim. It touches no code and fixes nothing.
 
 ## Run
 
-1. **Repo gate.** Run this first, before any lens:
+1. **Repo gate.** Run this first, before any lens. A leading `driven` is the
+   lens choice (step 2), not the path, so it is taken off before the path is
+   resolved, and a path that does not exist stops the run rather than reading
+   as the current directory:
    ```sh
-   python3 ~/.agents/skills/all-audits/harness/auditlib.py --repo-applicable polish-audit "$(realpath "${ARGUMENTS:-.}")"
+   set -- $ARGUMENTS; [ "${1:-}" = driven ] && shift
+   repo=$(realpath -e "${1:-.}") || { echo "polish-audit: no such path: $1" >&2; exit 2; }
+   python3 ~/.agents/skills/all-audits/harness/auditlib.py --repo-applicable polish-audit "$repo"
    ```
    It prints `applicable` and exits 0, or prints `not applicable: <why>` and
    exits 3. On exit 3, stop there: write no findings log, report `not
    applicable: <why>` as the headline with a manifest `"not_applicable":
    "<why>"` (count 0), and say why: this audit judges what a person sees and
-   uses, and only sudokupad-scripts, penpa-edit, twitch-rules-scroller and
-   sudokumaker-custom-constraints ship such a product. The list is the `repos`
-   field of `polish-audit` in `~/.agents/skills/all-audits/audits_data.py`,
-   the same one the driver's plan reads.
+   uses, and only the repos in the `repos` field of `polish-audit` in
+   `~/.agents/skills/all-audits/audits_data.py` ship such a product. That
+   field is the one list; the driver's plan reads it too.
 
 2. **Pick the lenses.**
    - **Read-only lenses** read the tree and touch nothing. They run in the
@@ -49,15 +53,13 @@ what they claim. It touches no code and fixes nothing.
    - [`lens-tooling.md`](lens-tooling.md): tooling and test layout.
    - [`lens-docs.md`](lens-docs.md): docs.
 
-   **penpa-edit** limits every lens to the paths its `.gitattributes` marks
-   `merge=ours` (`polish.py fork-paths <repo>`); the upstream grid-type classes
-   are never read.
+   On penpa-edit every lens keeps `lens-rules.md` rule 10, the fork-owned
+   paths.
 
 4. **Controller checks.** Before relaying a lens's report, spot-check its main
    claims with a grep or a read, and correct a finding an in-flight branch
-   already fixes (a lens reads the default branch). A doc line that
-   contradicts shipped code goes to Chris as a decision, never as a finding to
-   fix either way.
+   already fixes (a lens reads the default branch). A `doc-contradicts-code`
+   row (`lens-rules.md` rule 8) goes to Chris as a decision.
 
 5. **Write the deliverable** per
    [`all-audits/harness/AUDIT-RUN.md`](../all-audits/harness/AUDIT-RUN.md):
@@ -66,9 +68,12 @@ what they claim. It touches no code and fixes nothing.
    `suspected` are the actionable ones (the driven lens adds `observed`).
    Check the log before rendering:
    ```sh
-   python3 ~/.agents/skills/polish-audit/polish.py check findings.jsonl [--root <repo>]
+   python3 ~/.agents/skills/polish-audit/polish.py check findings.jsonl
    ```
-   Exit 1 names each bad row; fix it, never drop it. The grilling that follows
-   sends a rejection to the swept repo's `.audit-ignore.md`
-   ([`IGNORE-FILE.md`](../all-audits/harness/IGNORE-FILE.md)); penpa-edit has
-   none yet, and its first sweep creates it.
+   On penpa-edit add `--root <penpa-edit checkout>`: that is what holds the
+   read-only rows to the fork-owned paths, and the check skips it without the
+   flag. Exit 1 names each bad row; fix it, never drop it. Exit 2 is a bad
+   call (a misspelt flag, a root with no `merge=ours` line). The grilling that
+   follows sends a rejection to the swept repo's `.audit-ignore.md`
+   ([`IGNORE-FILE.md`](../all-audits/harness/IGNORE-FILE.md)), creating the
+   file in a repo that has none.

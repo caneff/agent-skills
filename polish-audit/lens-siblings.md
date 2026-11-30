@@ -7,7 +7,7 @@ The sibling units are listed per repo in `SIBLINGS` in `polish.py`; run
 `python3 ~/.agents/skills/polish-audit/polish.py lenses <repo-name>`. A repo
 with no entry has this lens skipped: report the skip with the printed reason
 and write no finding. On penpa-edit the include globs are cut to the
-`merge=ours` paths, and the `exclude` globs (the upstream grid-type classes)
+fork-owned paths (`lens-rules.md` rule 10), and the `exclude` globs (the upstream grid-type classes)
 are never read. An entry's `read` says what was read to decide its set; a
 set that looks wrong is a finding on the entry, reported to the controller.
 

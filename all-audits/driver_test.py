@@ -4141,7 +4141,8 @@ def _origin_repo(tmp_path, dirname, remote_name):
 def test_polish_audit_is_planned_on_a_named_repo_and_not_applicable_elsewhere(tmp_path):
     """#2082: a repo whose origin is one of `polish-audit`'s `repos` plans it;
     any other reports it not applicable with the repo's name, and a checkout
-    with no github origin is never planned on a guess. The checkout's own
+    with no origin is never planned on a guess, and says git could not read
+    one rather than naming a cause nobody checked. The checkout's own
     directory name is not what matches (a sweep runs in a scratch worktree)."""
     (cache_dir,) = _mkdirs(tmp_path, "cache_dir")
     for name in POLISH_REPOS:
@@ -4154,7 +4155,7 @@ def test_polish_audit_is_planned_on_a_named_repo_and_not_applicable_elsewhere(tm
     (bare,) = _mkdirs(tmp_path, "penpa-edit")
     _git_init_tracking(bare, "app.js")
     plan = driver.plan_sweep(bare, ["polish-audit"], force=True, base=cache_dir)
-    assert "no github origin" in plan.not_applicable["polish-audit"], plan
+    assert "could not read" in plan.not_applicable["polish-audit"], plan
 
 
 def test_a_sweep_starts_polish_audit_on_a_named_repo_only(tmp_path):
@@ -4218,12 +4219,11 @@ def test_the_repo_check_cli_answers_by_exit_code(tmp_path):
             text=True,
         )
 
-    assert (
-        run("polish-audit", named).returncode,
-        run("polish-audit", named).stdout,
-    ) == (0, "applicable\n")
+    r = run("polish-audit", named)
+    assert (r.returncode, r.stdout) == (0, "applicable\n"), r
     r = run("polish-audit", other)
     assert r.returncode == 3 and r.stdout.startswith(
         "not applicable: repo agent-skills"
     ), r
-    assert run("dead-code", named).returncode == 1
+    r = run("dead-code", named)
+    assert r.returncode == 1 and "dead-code lists no repos" in r.stderr, r

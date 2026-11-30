@@ -27,7 +27,9 @@ it ran"). Each lens brief points here; do not restate them there.
    did not read, and why. The report's "not covered" line is that text.
 10. **Fork-owned repos.** On penpa-edit read only the paths `.gitattributes`
     marks `merge=ours` (`python3 ~/.agents/skills/polish-audit/polish.py
-    fork-paths <repo>`). A finding outside them fails the findings check.
+    fork-paths <repo>`). This is the one home of that limit. A finding
+    outside them fails the findings check when it is run with `--root
+    <penpa-edit checkout>`, which the check on penpa-edit always is.
 
 ## Output
 
@@ -46,5 +48,5 @@ One JSON object per finding in `findings.jsonl`, the shape
 Rank findings by what a user meets soonest. Check the file before reporting:
 
 ```sh
-python3 ~/.agents/skills/polish-audit/polish.py check findings.jsonl [--root <repo>]
+python3 ~/.agents/skills/polish-audit/polish.py check findings.jsonl   # add --root <checkout> on penpa-edit (rule 10)
 ```

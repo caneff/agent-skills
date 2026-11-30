@@ -60,10 +60,12 @@ One category slug each:
   line").
 - `extra.saw`: the exact result: the console line verbatim, the measured time,
   the two boxes, or "no DOM or state change".
-- `extra.evidence`: a screenshot path under the run's output folder, when the
-  finding is visual; a console line is `saw` itself.
-- `file` and `line`: the source of the control, when a grep finds it; else the
-  entry file and line 1.
+- `extra.evidence`: one screenshot path (a string) under the run's output
+  folder, when the finding is visual; a console line is `saw` itself.
+- `file` and `line`: the shipped file the product loads for the control (the
+  userscript, or the page's entry file) and line 1. The lens reads no code, so
+  it never searches the source for a finer line; the findings schema requires
+  both fields, and this is what fills them.
 
 Never infer. "Probably dead" and "might overlap" are not findings; a control
 whose effect the harness could not observe goes in the "not covered" line.

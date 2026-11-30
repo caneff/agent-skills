@@ -18,7 +18,9 @@ from pathlib import Path
 sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "common")
 )
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import shellcmd
+from audits_data import AUDIT_REPOS
 
 # The one definition of the excluded-directory set. `write_json_mirror`
 # below regenerates the JSON copy `test-audit/audit.mjs` reads.
@@ -195,11 +197,13 @@ def repo_not_applicable(repo, allowed):
     """Why an audit planned only for the repos named in `allowed` does not apply
     to `repo`, else None. The name is the `name` of the origin's `owner/name`;
     a repo with no github.com origin has no name to match, so it is not
-    applicable either, never planned on a guess (#2082)."""
+    applicable either, never planned on a guess (#2082). A git that cannot read
+    the origin at all (no origin, not a checkout) says so, never "no github
+    origin", which names a cause nobody checked."""
     try:
         slug = shellcmd.origin_slug(repo)
-    except shellcmd.CmdError:
-        slug = None
+    except shellcmd.CmdError as e:
+        return f"git could not read {repo}'s origin ({e}); planned on {', '.join(allowed)} only"
     name = slug.split("/")[-1] if slug else None
     if name in allowed:
         return None
@@ -211,9 +215,6 @@ def repo_applicable_cli(audit, repo):
     audit that lists `repos` in `audits_data.py`: print `applicable` and return
     0, or print `not applicable: <why>` and return 3. An audit with no `repos`
     list is an error (return 1), never `applicable`."""
-    sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-    from audits_data import AUDIT_REPOS
-
     if audit not in AUDIT_REPOS:
         print(f"{audit} lists no repos in audits_data.py", file=sys.stderr)
         return 1

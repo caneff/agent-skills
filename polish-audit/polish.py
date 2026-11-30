@@ -5,14 +5,17 @@ paths a fork-owned repo limits them to, and the findings check.
     polish.py fork-paths <repo-root>
     polish.py check <findings.jsonl> [--root <repo-root>]
 
-`check` exits 1 and prints one line per problem; `--root` also limits findings
-to the repo's `merge=ours` paths. The lens briefs are `lens-<lens>.md` beside
+`check` exits 1 and prints one line per problem; `--root <fork>` (penpa-edit)
+also limits the read-only lenses' findings to the paths git gives
+`merge=ours` there, and exits 2 on a root with no `merge=ours` line. Any other
+argument list exits 2. The lens briefs are `lens-<lens>.md` beside
 this file and are prose: nothing here runs a lens.
 """
 
 import json
 import os
 import re
+import subprocess
 import sys
 
 READ_ONLY_LENSES = ("users-read", "siblings", "tooling", "docs")
@@ -104,13 +107,12 @@ SIBLINGS = {
 def lens_plan(repo):
     """[(lens, skip reason or None)] for the four read-only lenses on `repo`,
     a repo name. Only the siblings lens can be skipped."""
-    plan = []
-    for lens in READ_ONLY_LENSES:
-        skip = None
-        if lens == "siblings" and repo not in SIBLINGS:
-            skip = f"no sibling list for {repo} in polish-audit/polish.py"
-        plan.append((lens, skip))
-    return plan
+    skip = (
+        None
+        if repo in SIBLINGS
+        else f"no sibling list for {repo} in polish-audit/polish.py"
+    )
+    return [(lens, skip if lens == "siblings" else None) for lens in READ_ONLY_LENSES]
 
 
 def fork_owned_patterns(gitattributes_text):
@@ -127,35 +129,45 @@ def fork_owned_patterns(gitattributes_text):
     return patterns
 
 
-def _regex(pattern):
-    anchored = pattern.startswith("/") or "/" in pattern.rstrip("/")
-    body = pattern.lstrip("/")
-    out = ""
-    i = 0
-    while i < len(body):
-        if body.startswith("**", i):
-            out += ".*"
-            i += 2
-        elif body[i] == "*":
-            out += "[^/]*"
-            i += 1
-        elif body[i] == "?":
-            out += "[^/]"
-            i += 1
-        else:
-            out += re.escape(body[i])
-            i += 1
-    return re.compile(("" if anchored else r"(?:.*/)?") + out + "$")
+class ForkRootError(Exception):
+    """`--root` names no fork: no git checkout there, or no `merge=ours` line in
+    its `.gitattributes`. Every row would read as outside the fork, so the check
+    refuses instead of flagging them all."""
 
 
-def is_fork_owned(path, patterns):
-    """Whether `path` (repo-relative) matches any `merge=ours` pattern, by
-    gitattributes rules: a slash anchors the pattern to the root, none matches
-    the name at any depth, `*` stops at `/`, `**` does not."""
-    return any(_regex(p).match(path) for p in patterns)
+def fork_root(root):
+    """`root` checked as a fork checkout whose `.gitattributes` sets `merge=ours`
+    on at least one pattern; raises ForkRootError naming what is missing."""
+    path = os.path.join(root, ".gitattributes")
+    if not os.path.isfile(path):
+        raise ForkRootError(
+            f"{root} has no .gitattributes: --root is for a fork repo (penpa-edit)"
+        )
+    with open(path, encoding="utf-8") as f:
+        if not fork_owned_patterns(f.read()):
+            raise ForkRootError(f"{path} marks no path merge=ours")
+    return root
 
 
-def _row_problems(row, fork_owned):
+def not_fork_owned(paths, root):
+    """The paths among `paths` (repo-relative) that git does not give
+    `merge=ours` in the checkout at `root`, read with `git check-attr`, so the
+    pattern rules are git's own."""
+    if not paths:
+        return []
+    out = subprocess.run(
+        ["git", "-C", root, "check-attr", "-z", "merge", "--", *paths],
+        capture_output=True,
+        text=True,
+    )
+    if out.returncode != 0:
+        raise ForkRootError(f"git check-attr failed in {root}: {out.stderr.strip()}")
+    fields = out.stdout.rstrip("\0").split("\0")
+    values = dict(zip(fields[0::3], fields[2::3], strict=True))
+    return [p for p in paths if values.get(p) != "ours"]
+
+
+def _row_problems(row, root):
     problems = []
     extra = row.get("extra")
     if not isinstance(extra, dict):
@@ -187,46 +199,51 @@ def _row_problems(row, fork_owned):
             for key in ("did", "saw")
             if not extra.get(key)
         )
+        shot = extra.get("evidence")
+        if shot is not None and not isinstance(shot, str):
+            problems.append("a driven finding's evidence is one screenshot path")
+        # A driven finding cites the running product, not the tree: it reads no
+        # code, so the fork-owned scope (a limit on what a lens reads) is not
+        # asked of it.
+        return problems
+    if row.get("bucket") == "observed":
+        problems.append(
+            "only the driven lens observes; a read finding is verified or suspected"
+        )
+    evidence = extra.get("evidence")
+    if not isinstance(evidence, list) or not evidence:
+        problems.append("evidence is a list of path:line, one per side")
+        evidence = []
     else:
-        if row.get("bucket") == "observed":
-            problems.append(
-                "only the driven lens observes; a read finding is verified or suspected"
-            )
-        evidence = extra.get("evidence")
-        if not isinstance(evidence, list) or not evidence:
-            problems.append("evidence is a list of path:line, one per side")
-        else:
-            problems.extend(
-                f"evidence {item!r} is not path:line"
-                for item in evidence
-                if not isinstance(item, str) or not _EVIDENCE.match(item)
-            )
-            if row.get("bucket") == "verified" and len(evidence) < 2:
-                problems.append("a verified finding cites two sides of evidence")
-        if extra.get("size") not in SIZES:
-            problems.append(f"size {extra.get('size')!r} is not one of S, M, L")
-        if not extra.get("change"):
-            problems.append("change (the proposed change) is required")
-    if fork_owned is not None and isinstance(row.get("file"), str):
+        problems.extend(
+            f"evidence {item!r} is not path:line"
+            for item in evidence
+            if not isinstance(item, str) or not _EVIDENCE.match(item)
+        )
+        if row.get("bucket") == "verified" and len(evidence) < 2:
+            problems.append("a verified finding cites two sides of evidence")
+    if extra.get("size") not in SIZES:
+        problems.append(f"size {extra.get('size')!r} is not one of S, M, L")
+    if not extra.get("change"):
+        problems.append("change (the proposed change) is required")
+    if root is not None and isinstance(row.get("file"), str):
         paths = [row["file"]] + [
-            e.rsplit(":", 1)[0]
-            for e in extra.get("evidence") or []
-            if isinstance(e, str)
+            e.rsplit(":", 1)[0] for e in evidence if isinstance(e, str)
         ]
-        for p in paths:
-            if not is_fork_owned(p, fork_owned):
-                problems.append(
-                    f"{p} is not fork-owned (no merge=ours pattern matches)"
-                )
-                break
+        outside = not_fork_owned(paths, root)
+        if outside:
+            problems.append(
+                f"{outside[0]} is not fork-owned (git gives it no merge=ours)"
+            )
     return problems
 
 
-def check_findings(path, fork_owned=None):
+def check_findings(path, root=None):
     """Problems in the findings file at `path`, as `line N: <what>` strings;
     [] means every row parses under the schema. An unparseable line is a
-    problem, never skipped. A missing file raises OSError. `fork_owned`, a
-    pattern list, also holds every row's paths to those patterns."""
+    problem, never skipped. A missing file raises OSError. `root`, a fork
+    checkout from `fork_root`, also holds every read-only row's paths to the
+    paths it marks `merge=ours`."""
     problems = []
     with open(path, encoding="utf-8") as f:
         for number, line in enumerate(f.read().splitlines(), 1):
@@ -239,12 +256,15 @@ def check_findings(path, fork_owned=None):
             if not isinstance(row, dict):
                 problems.append(f"line {number}: not a JSON object")
                 continue
-            problems += [f"line {number}: {p}" for p in _row_problems(row, fork_owned)]
+            problems += [f"line {number}: {p}" for p in _row_problems(row, root)]
     return problems
 
 
 def main(argv):
-    if len(argv) >= 3 and argv[1] == "lenses":
+    if len(argv) == 3 and argv[1] == "lenses":
+        if "/" in argv[2] or argv[2] in (".", ".."):
+            print(f"lenses takes a repo name, not a path: {argv[2]}", file=sys.stderr)
+            return 2
         for lens, skip in lens_plan(argv[2]):
             print(f"{lens}: {'skipped: ' + skip if skip else 'run'}")
         return 0
@@ -252,12 +272,15 @@ def main(argv):
         with open(os.path.join(argv[2], ".gitattributes"), encoding="utf-8") as f:
             print("\n".join(fork_owned_patterns(f.read())))
         return 0
-    if len(argv) in (3, 5) and argv[1] == "check":
-        owned = None
-        if len(argv) == 5 and argv[3] == "--root":
-            with open(os.path.join(argv[4], ".gitattributes"), encoding="utf-8") as f:
-                owned = fork_owned_patterns(f.read())
-        problems = check_findings(argv[2], owned)
+    if argv[1:2] == ["check"] and (
+        len(argv) == 3 or (len(argv) == 5 and argv[3] == "--root")
+    ):
+        try:
+            root = fork_root(argv[4]) if len(argv) == 5 else None
+            problems = check_findings(argv[2], root)
+        except ForkRootError as e:
+            print(f"polish.py check: {e}", file=sys.stderr)
+            return 2
         print("\n".join(problems) if problems else "ok")
         return 1 if problems else 0
     print(__doc__, file=sys.stderr)

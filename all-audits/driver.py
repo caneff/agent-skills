@@ -481,12 +481,13 @@ def report_failure(label, reason, log_path):
 NOT_APPLICABLE_FILE = "not-applicable.txt"
 
 
-def write_not_applicable(name, language, manifest):
+def write_not_applicable(name, reason, manifest):
     """Write the manifest and one-line report of an audit that does not apply
     here (all-audits/SKILL.md, Not applicable). The manifest carries
-    `not_applicable` (the language) and no findings log, so no reader takes it
+    `not_applicable` (why: the language found, or the repo outside the
+    audit's `repos`) and no findings log, so no reader takes it
     for an audit that found nothing; `NOT_APPLICABLE_FILE` beside the report
-    carries the language into the collection, where every index reads it."""
+    carries the reason into the collection, where every index reads it."""
     report_dir = os.path.join(os.path.dirname(manifest), "report")
     os.makedirs(report_dir, exist_ok=True)
     report = os.path.join(report_dir, "report.html")
@@ -495,8 +496,8 @@ def write_not_applicable(name, language, manifest):
             pagelib.page(
                 title=f"{name}: not applicable",
                 kicker=name,
-                h1=f"NOT APPLICABLE: {html.escape(language)}",
-                lede=f"{name} does not apply to this repo ({html.escape(language)}); it did not run.",
+                h1=f"NOT APPLICABLE: {html.escape(reason)}",
+                lede=f"{name} does not apply to this repo ({html.escape(reason)}); it did not run.",
                 body="",
                 prefix="../",
             )
@@ -504,14 +505,14 @@ def write_not_applicable(name, language, manifest):
     with open(
         os.path.join(report_dir, NOT_APPLICABLE_FILE), "w", encoding="utf-8"
     ) as f:
-        f.write(language)
+        f.write(reason)
     with open(manifest, "w", encoding="utf-8") as f:
         json.dump(
             {
                 "report_path": report,
                 "count": 0,
-                "headline": f"not applicable: {language}",
-                "not_applicable": language,
+                "headline": f"not applicable: {reason}",
+                "not_applicable": reason,
             },
             f,
         )
