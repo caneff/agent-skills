@@ -92,7 +92,7 @@ def candidates(root):
         )
         for name in sorted(filenames):
             path = Path(dirpath) / name
-            rel = os.path.relpath(path, root).replace(os.sep, "/")
+            rel = path.relative_to(root).as_posix()
             instruction = _is_instruction_file(rel)
             if not path.is_file() or (
                 not instruction and not name.endswith(CODE_SUFFIXES)
