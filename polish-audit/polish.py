@@ -20,6 +20,16 @@ DRIVEN = "driven"
 ALL_LENSES = (*READ_ONLY_LENSES, DRIVEN)
 BUCKETS = {"verified", "suspected", "observed"}
 SIZES = {"S", "M", "L"}
+# The driven lens's closed category set (lens-driven.md); the report groups on it.
+DRIVEN_CATEGORIES = {
+    "dead-control",
+    "overlap",
+    "off-viewport",
+    "console-error",
+    "slow-response",
+    "keyboard-unreachable",
+    "focus-trap",
+}
 _EVIDENCE = re.compile(r".+:\d+$")
 
 # The siblings lens compares units of one repo; this is the one home of which
@@ -124,6 +134,11 @@ def _row_problems(row, fork_owned):
     if lens == DRIVEN:
         if row.get("bucket") != "observed":
             problems.append("a driven finding's bucket is observed")
+        if row.get("category") not in DRIVEN_CATEGORIES:
+            problems.append(
+                f"category {row.get('category')!r} is not a driven category "
+                f"({', '.join(sorted(DRIVEN_CATEGORIES))})"
+            )
         problems.extend(
             f"a driven finding names what it did and saw: {key} is missing"
             for key in ("did", "saw")
