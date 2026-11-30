@@ -11,17 +11,22 @@ them from the context window).
 """
 
 import argparse
-import glob
-import os
 import re
 import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 
-SKILLS_DIR = os.path.expanduser("~/.agents/skills")
-LOGS = os.path.expanduser(
-    "~/.claude/projects/**/*.jsonl"
-)  # recurse: subagent logs nest deeper
+SKILLS_DIR = str(Path("~/.agents/skills").expanduser())
+LOGS_DIR = Path("~/.claude/projects").expanduser()
+LOGS_PATTERN = "**/*.jsonl"  # recurse: subagent logs nest deeper
+
+
+def _visible_glob(base, pattern):
+    """`glob.glob`'s rule on `Path.glob`: a dot-named file or directory is skipped."""
+    for found in Path(base).glob(pattern):
+        if not any(part.startswith(".") for part in found.relative_to(base).parts):
+            yield found
 
 
 @dataclass
@@ -77,11 +82,10 @@ def add_flag(text):
 
 
 def flip_skill(path):
-    with open(path, encoding="utf-8") as f:
-        new, changed = add_flag(f.read())
+    path = Path(path)
+    new, changed = add_flag(path.read_text(encoding="utf-8"))
     if changed:
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(new)
+        path.write_text(new, encoding="utf-8")
     return changed
 
 
@@ -104,12 +108,12 @@ def parse_args(argv):
 def scan_skills(skills_dir):
     """Return (paths, model_invocable) dicts keyed by skill name."""
     paths, model_inv = {}, {}
-    for sk in glob.glob(f"{skills_dir}/*/SKILL.md"):
-        with open(sk, encoding="utf-8", errors="replace") as f:
+    for sk in _visible_glob(skills_dir, "*/SKILL.md"):
+        with sk.open(encoding="utf-8", errors="replace") as f:
             fm = parse_frontmatter(f.read())
-        name = fm.get("name") or os.path.basename(os.path.dirname(sk))
+        name = fm.get("name") or sk.parent.name
         model_inv[name] = fm.get("disable-model-invocation", "").lower() != "true"
-        paths[name] = sk
+        paths[name] = str(sk)
     return paths, model_inv
 
 
@@ -129,11 +133,11 @@ def parse_log_line(line, known):
             yield name, ts
 
 
-def last_used_by_skill(logs_glob, known):
+def last_used_by_skill(logs_dir, known):
     """Map each known skill name to its newest timestamp across the logs."""
     last = {}
-    for log in glob.glob(logs_glob, recursive=True):
-        with open(log, encoding="utf-8", errors="replace") as f:
+    for log in _visible_glob(logs_dir, LOGS_PATTERN):
+        with log.open(encoding="utf-8", errors="replace") as f:
             for line in f:
                 for name, ts in parse_log_line(line, known):
                     if name not in last or ts > last[name]:
@@ -197,14 +201,14 @@ def print_stale_list(targets, stale_days):
         print(f"  {idx:>2}. {r.name:<34} last used {_when(r)}")
     days_arg = "" if stale_days == 45 else f"{stale_days} "
     print(
-        f"\nTo flip: uv run --no-project python {os.path.abspath(__file__)} {days_arg}--flip <nums>   e.g. --flip 1,3"
+        f"\nTo flip: uv run --no-project python {Path(__file__).resolve()} {days_arg}--flip <nums>   e.g. --flip 1,3"
     )
 
 
 def main(argv=None):
     stale_days, flip_nums = parse_args(sys.argv[1:] if argv is None else argv)
     paths, model_inv = scan_skills(SKILLS_DIR)
-    last = last_used_by_skill(LOGS, model_inv)
+    last = last_used_by_skill(LOGS_DIR, model_inv)
     rows = build_rows(paths, model_inv, last, datetime.now(UTC), stale_days)
     # Stale candidates, in the stable sorted order the numbered list references.
     targets = [r for r in rows if r.stale]

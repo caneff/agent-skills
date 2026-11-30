@@ -11,6 +11,7 @@ import select
 import sys
 import termios
 import tty
+from pathlib import Path
 
 COMBOS = [
     "Enter",
@@ -32,7 +33,7 @@ COMBOS = [
     "Ctrl+Left",
     "Alt+Left",
 ]
-LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "keyprobe.log")
+LOG = Path(__file__).resolve().parent / "keyprobe.log"
 
 
 def read_chunk(fd, first_timeout=None):
@@ -94,7 +95,7 @@ def main():
     lines += [f"  {' = '.join(v)}" for v in collisions] or ["  none"]
     text = "\n".join(lines) + "\n"
     print("\n" + text)
-    with open(LOG, "a") as f:
+    with LOG.open("a") as f:
         f.write(text + "---\n")
     print(f"Logged to {LOG}")
 

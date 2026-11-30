@@ -57,7 +57,7 @@ def load_items(lock_path, extras_path):
     Lock items come first, then extras, each tagged " [extra]".
     """
     items = []
-    if lock_path and os.path.exists(lock_path):
+    if lock_path and Path(lock_path).exists():
         lock = json.loads(Path(lock_path).read_text()).get("skills", {})
         for name, e in lock.items():
             m = re.search(r"github\.com[:/]+([^/]+)/([^/.]+)", e.get("sourceUrl", ""))
@@ -73,7 +73,7 @@ def load_items(lock_path, extras_path):
                     "tag": "",
                 }
             )
-    if extras_path and os.path.exists(extras_path):
+    if extras_path and Path(extras_path).exists():
         extras = json.loads(Path(extras_path).read_text())
         for name, e in extras.items():
             owner, repo = e["repo"].split("/", 1)
@@ -214,7 +214,7 @@ def sync_extras(extras_path):
         with tarfile.open(fileobj=io.BytesIO(r.stdout), mode="r:gz") as tf:
             prefix = tf.getmembers()[0].name.split("/")[0]
             want = f"{prefix}/{path}".rstrip("/") + "/"
-            if os.path.isdir(name):
+            if Path(name).is_dir():
                 shutil.rmtree(
                     name
                 )  # reversible: caller's git buffer holds the old version
@@ -225,13 +225,13 @@ def sync_extras(extras_path):
                     or ".." in mem.name
                 ):
                     continue
-                dest = os.path.join(name, mem.name[len(want) :])
-                os.makedirs(os.path.dirname(dest), exist_ok=True)
-                with open(dest, "wb") as f:
+                dest = Path(name) / mem.name[len(want) :]
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with dest.open("wb") as f:
                     f.write(tf.extractfile(mem).read())
         e["treeSha"] = up
         out.append(f"  {name}: synced from {repo}@{t['head'][:9]}")
-    with open(extras_path, "w") as f:
+    with Path(extras_path).open("w") as f:
         json.dump(manifest, f, indent=2)
         f.write("\n")
     return out

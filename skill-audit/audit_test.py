@@ -1,12 +1,12 @@
 """Tests for skill-audit's frontmatter helpers."""
 
-import os
 import sys
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, str(Path(__file__).parent))
 from audit import Skill, add_flag, flip_picked, flip_skill, parse_frontmatter
 
 SRC = "---\nname: foo\ndescription: bar\n---\nbody\n"
@@ -94,7 +94,7 @@ def env(tmp_path, monkeypatch):
     logs = tmp_path / "logs"
     logs.mkdir()
     monkeypatch.setattr(audit, "SKILLS_DIR", str(skills))
-    monkeypatch.setattr(audit, "LOGS", str(logs / "**" / "*.jsonl"))
+    monkeypatch.setattr(audit, "LOGS_DIR", logs)
     return skills, logs
 
 
@@ -205,3 +205,25 @@ def test_build_rows_orders_never_used_then_oldest_then_slash_only():
     }
     rows = audit.build_rows(paths, model_inv, last, NOW, 45)
     assert [r.name for r in rows] == ["never", "old", "recent", "manual"]
+
+
+def test_scan_reads_nested_logs_and_skips_dot_named_paths(env):
+    """The pass keeps `glob.glob`'s reading rules: subagent logs nest, dot-named
+    directories hold no skill and no log."""
+    import audit
+
+    skills, logs = env
+    _make_skill(skills, "real")
+    _make_skill(skills, ".hidden")
+    paths, _ = audit.scan_skills(str(skills))
+    assert set(paths) == {"real"}
+    (logs / "proj" / "sub").mkdir(parents=True)
+    (logs / "proj" / "sub" / "a.jsonl").write_text(
+        _log_line("real", "2026-01-01T00:00:00Z"), encoding="utf-8"
+    )
+    (logs / ".dot").mkdir()
+    (logs / ".dot" / "b.jsonl").write_text(
+        _log_line("real", "2027-01-01T00:00:00Z"), encoding="utf-8"
+    )
+    last = audit.last_used_by_skill(logs, {"real"})
+    assert last["real"].year == 2026

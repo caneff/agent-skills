@@ -20,10 +20,9 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness")
-)
+sys.path.insert(0, str(Path(__file__).parent.parent / "all-audits" / "harness"))
 import auditlib
 import findings_log
 
@@ -42,7 +41,7 @@ MIN_GAP_SEARCHES = 2
 
 
 def _is_instruction_file(rel):
-    return os.path.basename(rel) in INSTRUCTION_NAMES or (
+    return Path(rel).name in INSTRUCTION_NAMES or (
         rel.endswith(".md") and "/flow/claude/" in "/" + rel
     )
 
@@ -92,14 +91,14 @@ def candidates(root):
             and (d == ".claude" or not d.startswith("."))
         )
         for name in sorted(filenames):
-            path = os.path.join(dirpath, name)
-            rel = os.path.relpath(path, root).replace(os.sep, "/")
+            path = Path(dirpath) / name
+            rel = path.relative_to(root).as_posix()
             instruction = _is_instruction_file(rel)
-            if not os.path.isfile(path) or (
+            if not path.is_file() or (
                 not instruction and not name.endswith(CODE_SUFFIXES)
             ):
                 continue
-            with open(path, encoding="utf-8", errors="replace") as f:
+            with path.open(encoding="utf-8", errors="replace") as f:
                 lines = f.read().splitlines()
             found = enumerate(lines, 1) if instruction else _comment_lines(lines)
             pattern = IMPERATIVE if instruction else TRIGGER
@@ -154,7 +153,7 @@ def validate(rows):
                 f"bucket must be {BUCKET_OF[category]!r} for category {category!r}, got {row.get('bucket')!r}"
             )
         file = row.get("file")
-        if not isinstance(file, str) or not file or os.path.isabs(file):
+        if not isinstance(file, str) or not file or Path(file).is_absolute():
             problems.append("file must be a repo-relative path")
         if not isinstance(row.get("line"), int) or isinstance(row.get("line"), bool):
             problems.append("line must be an integer")

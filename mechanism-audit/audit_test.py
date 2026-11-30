@@ -7,16 +7,16 @@ from pathlib import Path
 
 import pytest
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
 from audit import candidates, validate
 
-SAMPLE = os.path.join(HERE, "fixtures", "sample")
-FINDINGS = os.path.join(HERE, "fixtures", "findings.jsonl")
+SAMPLE = HERE / "fixtures" / "sample"
+FINDINGS = HERE / "fixtures" / "findings.jsonl"
 
 
 def _rows():
-    return [json.loads(line) for line in open(FINDINGS, encoding="utf-8")]
+    return [json.loads(line) for line in FINDINGS.open(encoding="utf-8")]
 
 
 def test_the_three_seeded_rules_are_candidates_with_their_lines():
@@ -123,7 +123,7 @@ def test_single_quote_docstrings_and_block_comments_are_read(tmp_path):
 
 def test_a_dangling_symlink_does_not_abort_pass_one(tmp_path):
     (tmp_path / "AGENTS.md").write_text("Never skip this.\n", encoding="utf-8")
-    os.symlink(str(tmp_path / "gone.md"), str(tmp_path / "SKILL.md"))
+    (tmp_path / "SKILL.md").symlink_to(tmp_path / "gone.md")
     assert [c["file"] for c in candidates(str(tmp_path))] == ["AGENTS.md"]
 
 
@@ -148,13 +148,13 @@ def test_the_validate_cli_names_a_corrupt_line_and_exits_1(tmp_path):
         Path(FINDINGS).read_text(encoding="utf-8") + "not json\n", encoding="utf-8"
     )
     r = subprocess.run(
-        [sys.executable, os.path.join(HERE, "audit.py"), "validate", str(log)],
+        [sys.executable, str(HERE / "audit.py"), "validate", str(log)],
         capture_output=True,
         text=True,
     )
     assert r.returncode == 1 and "corrupt line 4: not json" in r.stdout, r.stdout
     ok = subprocess.run(
-        [sys.executable, os.path.join(HERE, "audit.py"), "validate", FINDINGS],
+        [sys.executable, str(HERE / "audit.py"), "validate", str(FINDINGS)],
         capture_output=True,
         text=True,
     )
@@ -169,7 +169,7 @@ def test_the_validate_cli_rejects_an_invalid_row(tmp_path):
     log = tmp_path / "findings.jsonl"
     log.write_text(json.dumps(row) + "\n", encoding="utf-8")
     r = subprocess.run(
-        [sys.executable, os.path.join(HERE, "audit.py"), "validate", str(log)],
+        [sys.executable, str(HERE / "audit.py"), "validate", str(log)],
         capture_output=True,
         text=True,
     )
