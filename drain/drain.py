@@ -431,7 +431,7 @@ def read_queue(ctx):
         queue,
         sorted(waiting),
         stranded,
-        sorted(passed_over(issues, buckets) + list(barren.items())),
+        sorted(passed_over(ctx, issues, buckets) + list(barren.items())),
     )
 
 
@@ -552,13 +552,14 @@ def held_reason(bucket, entry, native=()):
     return f"blocked: {entry['why']}"
 
 
-def passed_over(issues, buckets):
+def passed_over(ctx, issues, buckets):
     """`[(number, why)]` for each open ready ticket that is not in the queue and
     not a slice (its spec run builds it, or `waiting:` / `stranded:` name it)."""
     why = {}
     for name in ("blocked", "unresolved"):
         for t in buckets[name]:
-            why[t["number"]] = held_reason(name, t)
+            native = native_blockers(ctx, issues[t["number"]]) if name == "blocked" else ()
+            why[t["number"]] = held_reason(name, t, native)
     placed = {t["number"] for bucket in buckets.values() for t in bucket}
     for n, issue in issues.items():
         labels = labels_of(issue)

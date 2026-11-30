@@ -2640,6 +2640,19 @@ def test_a_barren_spec_names_each_blocked_slice_with_its_blockers_and_its_own_wo
     }
 
 
+def test_a_passed_over_blocked_entry_with_no_listed_blockers_names_its_native_blockers(
+    d,
+):
+    issues = [mem_issue(1, [], blockers=[7]), mem_issue(7, [])]
+    ctx = _barren_ctx(issues)
+    buckets = {
+        "blocked": [{"number": 1, "blockers": [], "why": "native dependencies"}],
+        "unresolved": [],
+    }
+    why = dict(d.passed_over(ctx, {i["number"]: i for i in issues}, buckets))
+    assert why[1] == "blocked by #7"
+
+
 def test_a_barren_spec_whose_slice_parents_cannot_be_read_does_not_claim_it_has_no_slice(
     d,
 ):
