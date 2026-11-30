@@ -20,7 +20,9 @@ import tempfile
 import tokenize
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent / ".." / "all-audits" / "harness"))
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent.parent / "all-audits" / "harness")
+)
 import auditlib
 
 _L = auditlib.LANGUAGES
@@ -456,7 +458,9 @@ def scan_js(root, tsc_bin=None):
             "pretty": False,
             "types": [],
         },
-        "files": [str((Path(root) / rel).absolute()) for rel in texts],
+        "files": [
+            str(Path(os.path.normpath(Path(root) / rel)).absolute()) for rel in texts
+        ],
     }
     with tempfile.TemporaryDirectory() as tmp:
         cfg = Path(tmp) / "tsconfig.json"

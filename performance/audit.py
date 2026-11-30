@@ -53,7 +53,9 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent / ".." / "all-audits" / "harness"))
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent.parent / "all-audits" / "harness")
+)
 import auditlib
 import shellcmd  # auditlib puts common/ on the path
 
@@ -656,18 +658,19 @@ def record(
     code = run(command)
     junit = Path(out) / JUNIT
     wrote = junit.is_file()
+    has_contexts = bool(contexts) and Path(contexts).is_file()
     stamp.update(
         finished_at=clock(),
         load_1min=max(before, loadavg()[0]),
         exit_code=code,
         junit=JUNIT if wrote else None,
         why=None if wrote else f"the suite run wrote no {junit}",
-        contexts=str(Path(contexts).absolute())
-        if contexts and Path(contexts).is_file()
+        contexts=str(Path(os.path.normpath(contexts)).absolute())
+        if has_contexts
         else None,
         contexts_why=(
             None
-            if contexts and Path(contexts).is_file()
+            if has_contexts
             else f"the suite run wrote no coverage data at {contexts}"
             if contexts
             else "the suite run recorded no per-test coverage"
@@ -731,9 +734,10 @@ def read_recording(
             *pattern_rows(root),
         ]
     started = stamp.get("started_at")
-    junit = str(Path(out) / stamp["junit"])
+    junit_path = Path(out) / stamp["junit"]
+    junit = str(junit_path)
     try:
-        written = Path(junit).stat().st_mtime
+        written = junit_path.stat().st_mtime
     except OSError as exc:
         raise DurationsFailed(f"{junit} could not be read: {exc}") from None
     if not _is_number(started) or written < started - 1:

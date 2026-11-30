@@ -27,7 +27,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent / ".." / "all-audits" / "harness"))
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent.parent / "all-audits" / "harness")
+)
 import auditlib
 
 REACHABILITY = "not determined"

@@ -24,10 +24,12 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent / ".." / "all-audits" / "harness"))
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent.parent / "all-audits" / "harness")
+)
 import auditlib
 
-sys.path.insert(0, str(Path(__file__).parent / ".." / "common"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import shellcmd
 
 

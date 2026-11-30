@@ -20,8 +20,8 @@ from audit import (
     run_audit,
 )
 
-HERE = str(Path(__file__).resolve().parent)
-FIX = str(Path(HERE) / "fixtures")
+HERE = Path(__file__).resolve().parent
+FIX = HERE / "fixtures"
 
 
 def _git_repo(path):
@@ -33,7 +33,7 @@ def _git_repo(path):
 @pytest.fixture
 def fixture_repo(tmp_path):
     dest = tmp_path / "repo"
-    shutil.copytree(Path(FIX) / "repo", dest)
+    shutil.copytree(FIX / "repo", dest)
     return _git_repo(dest)
 
 
@@ -42,7 +42,7 @@ def _key(rows):
 
 
 def _answer_key():
-    return json.loads((Path(FIX) / "answer-key.json").read_text(encoding="utf-8"))
+    return json.loads((FIX / "answer-key.json").read_text(encoding="utf-8"))
 
 
 def test_fixture_repo_matches_the_answer_key(fixture_repo):
@@ -278,7 +278,7 @@ def test_a_binary_file_is_skipped_not_a_failure(tmp_path):
 
 def test_cli_prints_rows_and_exits_zero(fixture_repo):
     r = subprocess.run(
-        [sys.executable, str(Path(HERE) / "audit.py"), "--run", fixture_repo],
+        [sys.executable, str(HERE / "audit.py"), "--run", fixture_repo],
         capture_output=True,
         text=True,
     )
@@ -288,7 +288,7 @@ def test_cli_prints_rows_and_exits_zero(fixture_repo):
 
 def test_cli_exits_non_zero_with_no_stdout_when_the_index_fails(tmp_path):
     r = subprocess.run(
-        [sys.executable, str(Path(HERE) / "audit.py"), "--run", str(tmp_path)],
+        [sys.executable, str(HERE / "audit.py"), "--run", str(tmp_path)],
         capture_output=True,
         text=True,
     )
