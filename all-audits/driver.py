@@ -850,8 +850,6 @@ def plan_sweep(repo, selected, force, base=None, key=None):
             plan.not_applicable[n] = why
     verdicts = {}  # one answer per distinct language list, once per sweep
     for n in plan.to_run:
-        if n in plan.not_applicable:
-            continue
         if n in AUDIT_LANGUAGES:
             languages = tuple(AUDIT_LANGUAGES[n])
             if languages not in verdicts:
