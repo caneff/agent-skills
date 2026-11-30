@@ -8,6 +8,7 @@ every line that is not one (not JSON, or JSON that is not an object) as
 
 import collections
 import json
+from pathlib import Path
 
 Log = collections.namedtuple("Log", "rows corrupt")
 
@@ -19,7 +20,7 @@ def read(path):
     corrupt lines as `(line number, text)`. Blank lines are neither. A missing
     file raises `OSError`: no log is not an empty one."""
     rows, corrupt = [], []
-    with open(path, encoding="utf-8", errors="replace") as f:
+    with Path(path).open(encoding="utf-8", errors="replace") as f:
         for number, line in enumerate(f.read().splitlines(), 1):
             if not line.strip():
                 continue
@@ -37,7 +38,7 @@ def read(path):
 def write(path, rows):
     """Write `rows` (dicts) to `path`, one JSON object per line; no rows is an
     empty file, which a reader takes as a log with no findings."""
-    with open(path, "w", encoding="utf-8") as f:
+    with Path(path).open("w", encoding="utf-8") as f:
         for row in rows:
             f.write(json.dumps(row) + "\n")
 

@@ -1,18 +1,15 @@
 """Tests for `mutation_run`: the mutation record, target ordering, and `run`."""
 
-import os
 import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(__file__))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "harness"))
+sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(Path(__file__).parent / "harness"))
 import mutation_run
 import procs
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common")
-)
+sys.path.insert(0, str(Path(__file__).absolute().parent / "../common"))
 import fixture_identity
 
 
@@ -23,11 +20,11 @@ def _git(repo, *args):
 
 
 def _init_repo(path, files):
-    os.makedirs(path, exist_ok=True)
+    Path(path).mkdir(parents=True, exist_ok=True)
     _git(path, "init", "-q")
     fixture_identity.configure(path, tempfile.gettempdir())
     for rel in files:
-        Path(os.path.join(path, rel)).write_text("x = 1\n")
+        Path(path, rel).write_text("x = 1\n")
     return _commit(path, "init")
 
 
@@ -104,7 +101,7 @@ def test_recorded_runs_of_a_missing_or_non_dict_value_is_empty():
 def test_changed_since_recorded_sha_and_unresolvable_sha_reads_as_changed(tmp_path):
     repo = str(tmp_path / "repo")
     sha = _init_repo(repo, ["a.py", "b.py"])
-    Path(os.path.join(repo, "b.py")).write_text("x = 2\n")
+    Path(repo, "b.py").write_text("x = 2\n")
     _commit(repo, "b changes")
     runs = {
         "a.py": _rec(sha, "d"),
@@ -119,7 +116,7 @@ def test_changed_since_recorded_sha_and_unresolvable_sha_reads_as_changed(tmp_pa
 def test_a_changed_sibling_test_counts_as_the_module_changed(tmp_path):
     repo = str(tmp_path / "repo")
     sha = _init_repo(repo, ["m.py", "test_m.py", "n.py", "test_n.py"])
-    Path(os.path.join(repo, "test_m.py")).write_text("x = 2\n")
+    Path(repo, "test_m.py").write_text("x = 2\n")
     _commit(repo, "weaken m's test")
     runs = {"m.py": _rec(sha, "d"), "n.py": _rec(sha, "d")}
     siblings = {"m.py": ["test_m.py"], "n.py": ["test_n.py"]}
@@ -129,15 +126,15 @@ def test_a_changed_sibling_test_counts_as_the_module_changed(tmp_path):
 def _tests_repo(path, modules):
     _init_repo(path, [])
     for m in modules:
-        Path(os.path.join(path, m)).write_text("x = 1\n")
-        Path(os.path.join(path, f"test_{m}")).write_text("def test_x(): pass\n")
+        Path(path, m).write_text("x = 1\n")
+        Path(path, f"test_{m}").write_text("def test_x(): pass\n")
     _commit(path, "mods")
 
 
 def test_run_orders_the_plans_candidates_by_the_record_and_reports_no_tests(tmp_path):
     repo = str(tmp_path / "repo")
     _tests_repo(repo, ["m.py", "n.py", "o.py"])
-    Path(os.path.join(repo, "lonely.py")).write_text("x = 1\n")
+    Path(repo, "lonely.py").write_text("x = 1\n")
     sha = _commit(repo, "lonely")
     record = {
         mutation_run.MUTATION_KEY: {"m.py": _rec(sha, "2026-10-01T00:00:00+00:00")}
@@ -175,7 +172,7 @@ def test_run_passes_the_plans_sibling_tests_on_so_a_changed_test_reorders_its_mo
     repo = str(tmp_path / "repo")
     _tests_repo(repo, ["m.py", "n.py"])
     sha = _git(repo, "rev-parse", "HEAD").stdout.strip()
-    Path(os.path.join(repo, "test_n.py")).write_text("def test_x(): assert True\n")
+    Path(repo, "test_n.py").write_text("def test_x(): assert True\n")
     _commit(repo, "n's test changes")
     record = {
         mutation_run.MUTATION_KEY: {

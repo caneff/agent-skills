@@ -22,12 +22,12 @@ import sys
 import time
 from pathlib import Path
 
-_HERE = os.path.dirname(os.path.abspath(__file__))
+_HERE = str(Path(__file__).absolute().parent)
 sys.path.insert(0, _HERE)
-sys.path.insert(0, os.path.join(_HERE, "harness"))
+sys.path.insert(0, str(Path(_HERE, "harness")))
 # The `## End-to-end seam` reader, imported as `selector_check.py` imports
 # it: a second copy of the grammar is a second place for its bugs.
-sys.path.insert(0, os.path.join(_HERE, os.pardir, "implement"))
+sys.path.insert(0, str(Path(_HERE, os.pardir, "implement")))
 import auditlib
 import findings_log
 import stored_sweeps
@@ -38,7 +38,7 @@ from selector_check import command_of, declaration
 def _performance_audit():
     """`performance/audit.py`, the one home of the load limit a timing is
     refused above. Loaded by path: every audit's module is `audit.py`."""
-    path = os.path.join(_HERE, os.pardir, "performance", "audit.py")
+    path = Path(_HERE, os.pardir, "performance", "audit.py")
     spec = importlib.util.spec_from_file_location("performance_audit", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -106,11 +106,11 @@ def is_partial(value):
 def _text(checkout, path):
     """The file's text, or None for a file that is binary, unreadable or not
     a regular file."""
-    full = os.path.join(checkout, path)
-    if not os.path.isfile(full) or os.path.islink(full):
+    full = Path(checkout, path)
+    if not full.is_file() or full.is_symlink():
         return None
     try:
-        data = Path(full).read_bytes()
+        data = full.read_bytes()
     except OSError:
         return None
     return None if b"\0" in data else data.decode("utf-8", "replace")
@@ -124,7 +124,7 @@ def lines_by_language(checkout, tracked):
         text = _text(checkout, path)
         if text is None:
             continue
-        lang = LANGUAGES.get(os.path.splitext(path)[1].lower(), "Other")
+        lang = LANGUAGES.get(Path(path).suffix.lower(), "Other")
         counts[lang] = counts.get(lang, 0) + len(text.splitlines())
     return counts
 
@@ -137,7 +137,7 @@ def _uncounted_kind(path):
     if not match or not name.endswith(_SOURCE):
         return None
     if name.startswith("test_"):
-        return "test_*" + os.path.splitext(name)[1]
+        return "test_*" + Path(name).suffix
     return "*" + match.group(0)
 
 
@@ -239,11 +239,9 @@ def clone_percent(manifests_dir, ran):
     `numbers.clone_percent`."""
     if "duplication" not in ran:
         return missing("duplication did not run this sweep")
-    path = os.path.join(manifests_dir, "duplication", "manifest.json")
+    path = Path(manifests_dir, "duplication", "manifest.json")
     try:
-        value = json.loads(Path(path).read_text(encoding="utf-8"))["numbers"][
-            "clone_percent"
-        ]
+        value = json.loads(path.read_text(encoding="utf-8"))["numbers"]["clone_percent"]
     except (OSError, ValueError, KeyError, TypeError):
         return missing("duplication's manifest carries no numbers.clone_percent")
     if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -258,7 +256,7 @@ def worst_crap(collection, ran):
     whole number missing."""
     if "crap-audit" not in ran:
         return missing("crap-audit did not run this sweep")
-    path = os.path.join(collection, "crap-audit", "findings.jsonl")
+    path = str(Path(collection, "crap-audit", "findings.jsonl"))
     try:
         log = findings_log.read(path)
     except OSError:
@@ -315,9 +313,9 @@ def gather(checkout, collection, manifests_dir, ran, time_seam):
 def read_numbers(sweep_collection):
     """(document, None) from a stored collection's numbers file, or (None,
     why)."""
-    path = os.path.join(sweep_collection, FILE)
+    path = Path(sweep_collection, FILE)
     try:
-        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+        doc = json.loads(path.read_text(encoding="utf-8"))
         doc["numbers"]["tests"]
     except OSError:
         return None, "no sweep-numbers.json (a sweep from before they were recorded)"
@@ -331,14 +329,14 @@ def previous_of(name, sweep_id):
     when there is none (no change column), else `{"sweep", "numbers"}` or
     `{"sweep", "why"}` when that sweep recorded none to read."""
     earlier = [
-        d for d in stored_sweeps.repo_sweep_dirs(name) if os.path.basename(d) < sweep_id
+        d for d in stored_sweeps.repo_sweep_dirs(name) if Path(d).name < sweep_id
     ]
     if not earlier:
         return None
     last = earlier[-1]
-    doc, why = read_numbers(os.path.join(last, "collection"))
+    doc, why = read_numbers(str(Path(last, "collection")))
     return {
-        "sweep": os.path.basename(last),
+        "sweep": Path(last).name,
         **({"numbers": doc["numbers"]} if doc else {"why": why}),
     }
 
@@ -353,7 +351,7 @@ def document(numbers, name=None, sweep_id=None):
 
 
 def write(collection, doc):
-    stored_sweeps.write_json(os.path.join(collection, FILE), doc)
+    stored_sweeps.write_json(str(Path(collection, FILE)), doc)
 
 
 def _num(value, unit):

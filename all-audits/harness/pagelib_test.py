@@ -1,14 +1,14 @@
 """Tests for the shared page shell. Two seams: the document `page()`
 returns, and the assets `copy_assets()` puts on disk in a tmp dir."""
 
-import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, str(Path(__file__).parent))
 import pagelib
 
 
@@ -77,10 +77,10 @@ def _report(tmp_path, blocks, *, with_bridge=True):
     scripts = ""
     if with_bridge:
         shutil.copy(
-            os.path.join(pagelib.VISUAL_TEACH_ASSETS, "mermaid.js"), tmp_path / "assets"
+            Path(pagelib.VISUAL_TEACH_ASSETS, "mermaid.js"), tmp_path / "assets"
         )
         shutil.copy(
-            os.path.join(pagelib.VISUAL_TEACH_ASSETS, "mermaid.min.js"),
+            Path(pagelib.VISUAL_TEACH_ASSETS, "mermaid.min.js"),
             tmp_path / "assets",
         )
         scripts = '<script src="assets/mermaid.js"></script>\n'

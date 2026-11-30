@@ -5,13 +5,13 @@ carried no `audit.py` name, so `tests/all.sh` never found its `--selfcheck`.
 """
 
 import json
-import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, str(Path(__file__).parent))
 import auditlib
 
 
@@ -32,8 +32,8 @@ def test_walk_source_prunes_excluded_dirs(tmp_path):
 
 
 def test_excluded_dirs_json_mirror_is_not_stale():
-    mirror = os.path.join(os.path.dirname(__file__), "excluded-dirs.json")
-    with open(mirror, encoding="utf-8") as f:
+    mirror = Path(__file__).parent / "excluded-dirs.json"
+    with mirror.open(encoding="utf-8") as f:
         assert set(json.load(f)) == auditlib.EXCLUDED_DIRS, (
             "excluded-dirs.json is stale: re-run "
             "`python3 auditlib.py --write-json-mirror excluded-dirs.json`"
@@ -121,7 +121,7 @@ def _applicable_cli(path, *extra):
     return subprocess.run(
         [
             sys.executable,
-            os.path.join(os.path.dirname(__file__), "auditlib.py"),
+            str(Path(__file__).parent / "auditlib.py"),
             "--applicable",
             str(path),
             *extra,

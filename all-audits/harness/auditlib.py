@@ -15,10 +15,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "common")
-)
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+_HERE = Path(__file__).absolute().parent
+sys.path.insert(0, str(_HERE / ".." / ".." / "common"))
+sys.path.insert(0, str(_HERE / ".."))
 import shellcmd
 
 # The one definition of the excluded-directory set. `write_json_mirror`
@@ -57,7 +56,7 @@ def walk_source(root, suffix=".py", skip=None):
         ]
         for filename in filenames:
             if filename.endswith(suffix):
-                rel = os.path.relpath(os.path.join(dirpath, filename), root).replace(
+                rel = os.path.relpath(Path(dirpath, filename), root).replace(
                     os.sep, "/"
                 )
                 if skip is None or not skip(rel):
@@ -90,24 +89,22 @@ def is_shell_script(path):
     Anything else that is not a readable regular file (a submodule's
     directory, a tracked file missing from the tree, a broken link) is False;
     a regular file that cannot be read raises `OSError`."""
-    if not os.path.isfile(path):
+    if not Path(path).is_file():
         return False
-    with open(path, "rb") as f:
+    with Path(path).open("rb") as f:
         return bool(SHELL_SHEBANG.match(f.readline(200)))
 
 
 # The skills repo root, where `package.json` and `package-lock.json` pin the
 # JavaScript tools the audits run (`npm ci` there installs them).
-SKILLS_ROOT = os.path.abspath(
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-)
+SKILLS_ROOT = str(_HERE.parents[1])
 
 
 def node_tool(name, env_var):
     """The path of the pinned JavaScript tool `name`: `$env_var` when set,
     else the one the skills repo's lockfile installs under `node_modules/.bin`."""
-    return os.environ.get(env_var) or os.path.join(
-        SKILLS_ROOT, "node_modules", ".bin", name
+    return os.environ.get(env_var) or str(
+        Path(SKILLS_ROOT, "node_modules", ".bin", name)
     )
 
 
@@ -123,10 +120,11 @@ def run_node_tool(path, args, cwd, error):
             [path, *args], cwd=cwd, capture_output=True, text=True, check=False
         )
     except OSError as exc:
-        name = os.path.basename(path)
-        if path == os.path.join(
-            SKILLS_ROOT, "node_modules", ".bin", name
-        ) and not os.path.exists(path):
+        name = Path(path).name
+        if (
+            path == str(Path(SKILLS_ROOT, "node_modules", ".bin", name))
+            and not Path(path).exists()
+        ):
             raise error(
                 f"{name} is not installed at {path}; run `npm ci` in {SKILLS_ROOT}"
             ) from None
@@ -173,9 +171,7 @@ def not_applicable(root, languages=("Python",)):
     files = tracked_source(root)
     known = tuple(s for suffixes in LANGUAGES.values() for s in suffixes)
     scripts = [
-        f
-        for f in files
-        if not f.endswith(known) and is_shell_script(os.path.join(root, f))
+        f for f in files if not f.endswith(known) and is_shell_script(Path(root, f))
     ]
     counts = {
         lang: sum(f.endswith(suffixes) for f in files)
@@ -305,7 +301,7 @@ def run_cli(argv, parse, nargs=1, usage=None):
 def write_json_mirror(path):
     """Write `EXCLUDED_DIRS` as a sorted JSON array — the mirror the
     `test-audit/audit.mjs` JS twin reads instead of keeping its own copy."""
-    with open(path, "w", encoding="utf-8") as f:
+    with Path(path).open("w", encoding="utf-8") as f:
         json.dump(sorted(EXCLUDED_DIRS), f, indent=2)
         f.write("\n")
 

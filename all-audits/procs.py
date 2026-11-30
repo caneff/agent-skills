@@ -1,13 +1,11 @@
 """How the sweep driver and its modules start a child process: never with
 a leaked git-redirecting variable in its environment."""
 
-import os
 import subprocess
 import sys
+from pathlib import Path
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
-)
+sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / "common"))
 
 from shellcmd import GIT_REDIRECT_VARS, scrubbed_env  # noqa: F401  (one definition: common/shellcmd.py)
 

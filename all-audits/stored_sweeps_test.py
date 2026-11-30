@@ -1,12 +1,10 @@
 """`stored_sweeps`' tracker calls, run against `MemoryTracker` instead of a fake `gh` (#1879)."""
 
-import os
 import sys
+from pathlib import Path
 
-sys.path.insert(0, os.path.dirname(__file__))
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
-)
+sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / "common"))
 import stored_sweeps
 import tracker
 
@@ -42,7 +40,7 @@ def test_open_specs_of_names_the_open_issues_that_carry_the_sweep_line(
     monkeypatch, tmp_path
 ):
     sweep = str(tmp_path / "repo" / "sweep-1")
-    body = f"Sweep run: /x/{os.path.basename(os.path.dirname(sweep))}/sweep-1\n"
+    body = f"Sweep run: /x/{Path(sweep).parent.name}/sweep-1\n"
     mem(
         monkeypatch,
         issues=[
