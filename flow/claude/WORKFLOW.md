@@ -92,6 +92,13 @@ design.
   `git log -p`, revert if wrong.
 - **The one `SKILL.md` edit that auto-ships**: `flow/claude/rules/skill-files.md`,
   which loads when a session opens a `SKILL.md`.
+- **One-off lane** (Chris, 2026-11-30): a repo's `AGENTS.md` may declare a
+  folder of one-off work, such as sudokupad-art's `puzzles/<name>/`, together
+  with the checks that work must pass. A diff confined to one such folder
+  auto-ships on `main` once those checks pass, even though it holds code.
+  A diff that also touches anything outside the folder takes the code lane.
+  Why: a one-off build is judged by eye, so a PR and a review wave cost more
+  than a revert.
 
 ## Issue state
 
