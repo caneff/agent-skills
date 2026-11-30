@@ -179,7 +179,7 @@ import subprocess
 import sys
 import time
 
-for _dir in ("implement-spec", "implement", "common"):
+for _dir in ("drain", "implement-spec", "implement", "common"):
     sys.path.insert(
         0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", _dir)
     )
