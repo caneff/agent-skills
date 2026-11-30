@@ -411,7 +411,7 @@ class FakeStreamBrowser:
 
 
 def open_the_page(work, browser, url="http://lmd.test/zeigen.php?id=000WB3"):
-    """The hand-off's open command with WSL `node` for Windows `node.exe`, and the fake's port for 9334."""
+    """The hand-off's open command, WSL `node` for Windows `node.exe`, the fake's port for 9334."""
     (work / "driver.json").write_text(json.dumps({"puzzle_url": url}))
     command = output_command("/json/new?").replace("node.exe", "node")
     assert "127.0.0.1:9334" in command
@@ -429,13 +429,24 @@ def test_hand_off_opens_the_page_in_a_new_tab_and_brings_it_to_the_front(tmp_pat
     ]
 
 
+def test_hand_off_open_fails_without_a_puzzle_url_and_sends_nothing(tmp_path):
+    with FakeStreamBrowser() as browser:
+        (tmp_path / "driver.json").write_text("{}")
+        command = output_command("/json/new?").replace("node.exe", "node")
+        r = run_in(
+            tmp_path, command.replace("127.0.0.1:9334", f"127.0.0.1:{browser.port}")
+        )
+    assert r.returncode != 0 and "KeyError" in r.stderr, r
+    assert browser.requests == []
+
+
 def test_hand_off_open_fails_when_the_tab_cannot_be_brought_forward(tmp_path):
     with FakeStreamBrowser(activate_status=500) as browser:
         r = open_the_page(tmp_path, browser)
     assert r.returncode != 0 and "json/activate" in r.stderr, r
 
 
-def test_hand_off_opens_the_page_before_asking_and_never_activates():
+def test_hand_off_opens_the_page_before_asking_and_never_clicks_aktivieren():
     raw = section("Output")
     step = " ".join(
         raw[raw.index("9. **Hand-off.**") : raw.index("10. **Archive**")].split()
@@ -453,7 +464,8 @@ def test_a_collaboration_asks_whether_the_title_gets_a_with_co_author():
     assert "another person besides Chris" in inputs
     assert "(with <co-author>)" in inputs
     assert "yes/no" in inputs and "the proposed title" in inputs
-    # after the rules are confirmed, before anything is posted
+    # after the rules are confirmed, before the Notes question
+    assert inputs.index("(with <co-author>)") < inputs.index("3. **Notes**")
     assert inputs.index("show the rules for the user to correct") < inputs.index(
         "(with <co-author>)"
     )

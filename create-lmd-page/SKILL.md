@@ -36,9 +36,10 @@ before asking the next. Skip any input the user already supplied. Order:
 2. **Collaboration title** — only when the extractor's `author` names another person
    besides Chris (his LMD account is `ChinStrap`). Ask a yes/no, after the rules are
    confirmed and before Notes: "Append "(with <co-author>)" to the title?", showing the
-   proposed title (e.g. `King of the Fill (with Dorlir)`). Name each other author, and
-   when there are several, list them all in the one parenthesis. His answer decides the
-   `title` in `values.json`: the proposed title on yes, the extractor's `title` as it
+   proposed title: the title in hand (the extractor's, or the one Chris gave) with
+   the suffix appended (e.g. `King of the Fill (with Dorlir)`). Name each other author,
+   and when there are several, list them all in the one parenthesis. His answer decides
+   the `title` in `values.json`: the proposed title on yes, the title in hand as it
    stands on no. Skip it when the author is Chris alone, or `null`.
 3. **Notes** (optional) — intro/flavor text shown at the *top* of the page, above the
    image, with no header. If not given, omit the intro block entirely.
@@ -190,7 +191,7 @@ Work in `~/lmd-pages/work/<slug>/`; `<slug>` comes from the puzzle/rule name, e.
    then still names `puzzle_url` and says the puzzle is saved inactive:
 
    ```
-   cd ~/lmd-pages/work/<slug> && node.exe -e "const b='http://127.0.0.1:9334';(async()=>{const n=await fetch(b+'/json/new?'+process.argv[1],{method:'PUT'});if(!n.ok){console.error('json/new: '+n.status);process.exit(1)}const t=await n.json();const a=await fetch(b+'/json/activate/'+t.id);if(!a.ok){console.error('json/activate: '+a.status);process.exit(1)}})()" "$(python3 -c 'import json; print(json.load(open("driver.json"))["puzzle_url"])')"
+   cd ~/lmd-pages/work/<slug> && u=$(python3 -c 'import json; print(json.load(open("driver.json"))["puzzle_url"])') && node.exe -e "const b='http://127.0.0.1:9334';(async()=>{const n=await fetch(b+'/json/new?'+process.argv[1],{method:'PUT'});if(!n.ok){console.error('json/new: '+n.status);process.exit(1)}const t=await n.json();const a=await fetch(b+'/json/activate/'+t.id);if(!a.ok){console.error('json/activate: '+a.status);process.exit(1)}})()" "$u"
    ```
 
    Then give Chris `puzzle_url`, the puzzle page link, bare on its own line. Say the
