@@ -124,7 +124,7 @@ def _package_root(scope):
     stop = (
         Path(top.stdout.strip()).resolve()
         if top.returncode == 0
-        else Path(os.sep).resolve()
+        else Path(scope.anchor)
     )
     d = scope
     while True:

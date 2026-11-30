@@ -162,6 +162,17 @@ def test_a_repo_with_no_package_json_fails_naming_it_rather_than_returning_no_fi
         run_knip(str(tmp_path), knip_bin=_fake_knip(tmp_path, {"issues": []}))
 
 
+def test_the_search_stops_at_the_git_top_level_even_with_a_package_json_above_it(
+    tmp_path,
+):
+    (tmp_path / "package.json").write_text("{}")
+    repo = tmp_path / "repo"
+    (repo / "src").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    with pytest.raises(KnipFailed, match=r"needs a package\.json"):
+        run_knip(str(repo / "src"), knip_bin=_fake_knip(tmp_path, {"issues": []}))
+
+
 def test_real_knip_on_the_js_fixture_matches_the_answer_key():
     """The answer key's raw block is knip's captured output; the table's
     expected rows are what the mechanical pass must reproduce from the real

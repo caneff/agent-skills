@@ -8,10 +8,11 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
 import shell_audit
 
-FIXTURE = str(Path(__file__).resolve().parent / "fixtures" / "sample.sh")
+FIXTURE = HERE / "fixtures" / "sample.sh"
 REL = "error-handling/fixtures/sample.sh"
 # Captured from the pinned shellcheck: `shellcheck --norc -S style -f json1`
 # over fixtures/sample.sh (fixtures/answer-key.md § Shell).
@@ -42,7 +43,7 @@ def test_shellcheck_json_becomes_rows():
 
 
 def test_silence_scan_matches_the_answer_key():
-    text = Path(FIXTURE).read_text(encoding="utf-8")
+    text = FIXTURE.read_text(encoding="utf-8")
     rows = shell_audit.scan_silences(REL, text)
     assert key(rows) == [
         (1, "no-set-e"),
@@ -107,9 +108,7 @@ def fake_tool(tmp_path, body):
 def test_real_shellcheck_reproduces_the_answer_key(monkeypatch):
     monkeypatch.delenv("ERROR_HANDLING_SHELLCHECK", raising=False)
     binary = shell_audit.pinned_shellcheck()
-    rows = shell_audit.run_shellcheck(
-        binary, [REL], str(Path(__file__).resolve().parent.parent)
-    )
+    rows = shell_audit.run_shellcheck(binary, [REL], str(HERE.parent))
     assert key(rows) == [(19, "shellcheck")]
 
 
@@ -161,7 +160,7 @@ def test_the_whole_pass_over_the_fixture_matches_the_answer_key(tmp_path, monkey
     § Shell)."""
     monkeypatch.delenv("ERROR_HANDLING_SHELLCHECK", raising=False)
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    (tmp_path / "sample.sh").write_text(Path(FIXTURE).read_text(encoding="utf-8"))
+    (tmp_path / "sample.sh").write_text(FIXTURE.read_text(encoding="utf-8"))
     subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
     rows = shell_audit.audit(str(tmp_path))
     assert [(r["file"], r["line"], r["category"]) for r in rows] == [
@@ -228,3 +227,17 @@ def test_exit_2_says_some_files_could_not_be_processed(tmp_path):
         shell_audit.run_shellcheck(
             fake_tool(tmp_path, "echo boom >&2; exit 2"), [REL], str(tmp_path)
         )
+
+
+def test_a_shell_path_that_cannot_be_read_fails_the_audit_naming_it(tmp_path):
+    root = tracked_repo(tmp_path)
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    (locked / "x.sh").write_text("echo hi\n")
+    subprocess.run(["git", "-C", root, "add", "locked/x.sh"], check=True)
+    locked.chmod(0)
+    try:
+        with pytest.raises(shell_audit.AuditFailed, match=r"locked/x\.sh"):
+            shell_audit.shell_files(root)
+    finally:
+        locked.chmod(0o755)

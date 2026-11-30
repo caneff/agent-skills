@@ -191,12 +191,12 @@ def shell_files(root):
     suffixes = auditlib.LANGUAGES["Shell"]
     found = []
     for rel in auditlib.tracked_source(root):
-        if rel.endswith(suffixes):
-            if Path(root, rel).is_file():
-                found.append(rel)
-            continue
         try:
-            if auditlib.is_shell_script(Path(root, rel)):
+            if rel.endswith(suffixes):
+                is_shell = Path(root, rel).is_file()
+            else:
+                is_shell = auditlib.is_shell_script(Path(root, rel))
+            if is_shell:
                 found.append(rel)
         except OSError as exc:
             raise AuditFailed(
