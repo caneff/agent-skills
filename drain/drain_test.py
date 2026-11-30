@@ -3579,6 +3579,8 @@ def test_a_judge_that_cannot_start_is_a_hand_off_never_a_nudge_or_a_crash(sb):
     r = sb.drain("--once", env=visual_env(sb))
     assert "merged" not in sb.state() and "unexpected" not in r.stderr
     assert "ready-for-human" in sb.labels(1)
+    assert "claude" in sb.handed_comment(1)[0], r.stdout + r.stderr
+    assert r.returncode == 0, r.stderr
     assert not [c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]]
 
 
