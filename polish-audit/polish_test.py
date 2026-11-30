@@ -85,6 +85,7 @@ def test_fork_owned_patterns_are_the_merge_ours_lines():
         ("docs/AGENTS.md", False),
         ("docs/ui/desk.js", True),
         ("docs/ui/deep/x.js", True),
+        ("vendor/docs/ui/desk.js", False),
         ("docs/js/recorder.js", True),
         ("docs/js/class_p.js", False),
         (".github/scripts/file-issue-once.sh", True),
