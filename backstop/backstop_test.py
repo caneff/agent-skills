@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 HERE = Path(__file__).resolve().parent
-# A `str`: the generated wrapper scripts spell it with `!r`, and a `Path`'s repr is not source.
+# A `str`: the wrapper scripts spell it with `!r`; a `Path`'s repr is not source.
 BACKSTOP = str(HERE / "backstop.py")
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "common"))
@@ -114,8 +114,7 @@ class Sandbox:
     """A repo, a bare origin, the fakes on PATH and an isolated HOME."""
 
     def __init__(self, tmp_path):
-        t = tmp_path
-        self.tmp = t
+        t = self.tmp = tmp_path
         self.home = t / "home"
         self.home.mkdir()
         write(
@@ -933,7 +932,7 @@ def test_ci_run_list_that_fails_is_inconclusive(ci):
 def _ctx(tracker):
     import backstop
 
-    return backstop, backstop.Ctx("/x", "o/r", "origin/main", "/x", tracker)
+    return backstop, backstop.Ctx("/x", "o/r", "origin/main", Path("/x"), tracker)
 
 
 def _bug(n, body, **extra):
