@@ -23,17 +23,18 @@ SIZES = {"S", "M", "L"}
 _EVIDENCE = re.compile(r".+:\d+$")
 
 # The siblings lens compares units of one repo; this is the one home of which
-# units. A repo with no entry has the lens skipped. The twitch-rules-scroller
-# and sudokumaker-custom-constraints sets are found by reading each repo when
-# its ticket is built, so neither has an entry yet.
+# units. A repo with no entry has the lens skipped. `read` names what was read
+# to decide each set, so a later reader can tell a read set from a guessed one.
 SIBLINGS = {
     "sudokupad-scripts": {
         "what": "the userscripts",
+        "read": "#1968's 2026-11-21 polish run, which profiled the repo's userscripts as siblings",
         "include": ["*.user.js"],
         "exclude": [],
     },
     "penpa-edit": {
         "what": "the solve-UI modules and the CI issue-filing scripts, both fork-owned",
+        "read": "#1968's 2026-11-23 read of penpa-edit's .gitattributes merge=ours paths and the four .github/scripts filers",
         "include": [
             "docs/ui/**",
             "docs/js/*.js",
@@ -44,6 +45,48 @@ SIBLINGS = {
         ],
         # Upstream grid-type classes: restructuring them fights every upstream merge.
         "exclude": ["docs/js/class_*.js"],
+    },
+    "twitch-rules-scroller": {
+        "what": "the shipped userscripts and the OBS browser-source pages",
+        "read": (
+            "2026-11-30: git ls-files; both *.user.js headers and bodies "
+            "(sudokupad-sync 3697 lines, khinsider-media 79); the four *.stub.user.js "
+            "wrappers; caption-page.mjs and chat-page.mjs, which both open "
+            "reconnecting-stream.mjs; the head of output.html; AGENTS.md "
+            "(the userscript deploy rule)"
+        ),
+        # The stubs are siblings of each other (one header shape each); the
+        # page modules are siblings of the html they drive.
+        "include": [
+            "*.user.js",
+            "caption.html",
+            "chat.html",
+            "control.html",
+            "index.html",
+            "output.html",
+            "caption-page.mjs",
+            "chat-page.mjs",
+        ],
+        "exclude": ["*.e2e.stub.user.js"],
+    },
+    "sudokumaker-custom-constraints": {
+        "what": "the examples: one directory each under examples/, all held to one layout",
+        "read": (
+            "2026-11-30: git ls-files examples/ (13 example dirs plus _shared); "
+            "docs/example-layout.md (required files and the example.toml manifest "
+            "that check_layout.py reads); the file lists of house-gac and "
+            "numbered-rooms; AGENTS.md"
+        ),
+        # _shared is the shared-code folder the lens reads for its shape, not a
+        # sibling; .golden holds frozen floors and PUZZLE_LINK*/gen_* hold
+        # generated boards, none of which is hand-written to compare.
+        "include": ["examples/*/*"],
+        "exclude": [
+            "examples/_shared/**",
+            "examples/*/.golden/**",
+            "examples/*/PUZZLE_LINK*",
+            "examples/*/gen_*.json",
+        ],
     },
 }
 
