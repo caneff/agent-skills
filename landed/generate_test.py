@@ -11,12 +11,10 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, str(Path(__file__).parent))
 import generate
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../common")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import fixture_identity
 
 # A caller's leaked GIT_DIR/GIT_WORK_TREE would redirect every call below at
@@ -37,7 +35,7 @@ def _git(repo, *args):
 
 
 def _init_repo(repo):
-    os.makedirs(repo)
+    Path(repo).mkdir(parents=True)
     _git(repo, "init", "-q", "-b", "main")
     fixture_identity.configure(repo, tempfile.gettempdir())
     return repo
@@ -46,11 +44,11 @@ def _init_repo(repo):
 @pytest.fixture
 def repo(tmp_path):
     repo = _init_repo(str(tmp_path / "myrepo"))
-    with open(os.path.join(repo, "a.txt"), "w") as f:
+    with (Path(repo) / "a.txt").open("w") as f:
         f.write("hello\n")
     _git(repo, "add", "a.txt")
     _git(repo, "commit", "-q", "-m", "first commit")
-    with open(os.path.join(repo, "a.txt"), "a") as f:
+    with (Path(repo) / "a.txt").open("a") as f:
         f.write("world\n")
     _git(repo, "add", "a.txt")
     _git(
@@ -66,7 +64,7 @@ def repo(tmp_path):
 def _page(repo, tmp_path, rng="100"):
     out = str(tmp_path / "landed.html")
     generate.main(["--roots", repo, "--out", out, rng])
-    return open(out, encoding="utf-8").read()
+    return Path(out).read_text(encoding="utf-8")
 
 
 def test_page_contains_commit_subjects_and_hashes(repo, tmp_path):
@@ -97,7 +95,7 @@ def test_page_has_one_h2_per_day(tmp_path, monkeypatch):
             "2026-03-11T10:00:00+0000",
         ]
     ):
-        with open(os.path.join(repo, "a.txt"), "a") as f:
+        with (Path(repo) / "a.txt").open("a") as f:
             f.write(f"{i}\n")
         _git(repo, "add", "a.txt")
         monkeypatch.setenv("GIT_AUTHOR_DATE", when)
@@ -127,7 +125,7 @@ def test_no_commits_in_range_writes_nothing_and_returns_1(repo, tmp_path):
     out = str(tmp_path / "landed.html")
     rc = generate.main(["--roots", repo, "--out", out, "HEAD..HEAD"])
     assert rc == 1
-    assert not os.path.exists(out)
+    assert not Path(out).exists()
 
 
 def test_unset_origin_head_is_shown_as_such_not_guessed(repo, tmp_path):

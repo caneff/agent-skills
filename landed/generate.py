@@ -8,23 +8,16 @@ Usage: generate.py [RANGE]
 
 import datetime
 import html
-import os
 import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-sys.path.insert(
-    0,
-    os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "..", "all-audits", "harness"
-    ),
-)
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "all-audits" / "harness"))
 import pagelib
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common")
-)
+sys.path.insert(0, str(REPO / "common"))
 from shellcmd import CmdError, default_branch, origin_slug
 from shellcmd import git as _git
 
