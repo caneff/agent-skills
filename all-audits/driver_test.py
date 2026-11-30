@@ -25,9 +25,7 @@ import driver
 import mutation_run
 import procs
 
-sys.path.insert(
-    0, str(Path(str(Path(str(Path(__file__).absolute())).parent), "../common"))
-)
+sys.path.insert(0, str(Path(Path(__file__).absolute().parent, "../common")))
 import fixture_identity
 
 
@@ -74,7 +72,7 @@ def _stub_every_entry(monkeypatch, handler):
 
 def _run_driver(*args):
     return subprocess.run(
-        [sys.executable, str(Path(str(Path(__file__).parent), "driver.py")), *args],
+        [sys.executable, str(Path(Path(__file__).parent, "driver.py")), *args],
         capture_output=True,
         text=True,
         env={**os.environ, "AUDITS_NO_OPEN": "1", "AUDITS_NO_SYNTH": "1"},
@@ -104,7 +102,9 @@ def _mkdirs(base, *names):
 def test_index_rerun_replaces_assets_without_nesting(tmp_path):
     tmp = str(tmp_path)
     Path(tmp, "collection", "dead-code", "assets", "base").mkdir(parents=True)
-    with Path(tmp, "collection", "dead-code", "assets", "base", "base.css").open("w") as f:
+    with Path(tmp, "collection", "dead-code", "assets", "base", "base.css").open(
+        "w"
+    ) as f:
         f.write("body{}")
 
     r = _run_index(tmp)
@@ -149,14 +149,14 @@ def test_index_over_an_old_run_dir_does_not_prune_it(tmp_path):
     base = str(Path(cache_dir, "all-audits"))
     old_run = str(Path(base, "run-20200101-000000"))
     report = str(Path(old_run, "collection", "dead-code", "report.html"))
-    Path(str(Path(report).parent)).mkdir(parents=True)
+    Path(report).parent.mkdir(parents=True)
     Path(report).write_text("<html>old report</html>")
     os.utime(old_run, (0, 0))
 
     r = subprocess.run(
         [
             sys.executable,
-            str(Path(str(Path(__file__).parent), "driver.py")),
+            str(Path(Path(__file__).parent, "driver.py")),
             "index",
             _index_repo(old_run),
             "--out",
@@ -173,10 +173,7 @@ def test_index_over_an_old_run_dir_does_not_prune_it(tmp_path):
     )
     assert r.returncode == 0, r.stdout + r.stderr
     assert Path(report).is_file(), "the run being indexed was pruned"
-    assert (
-        "dead-code"
-        in Path(old_run, "collection", "index.html").read_text()
-    )
+    assert "dead-code" in Path(old_run, "collection", "index.html").read_text()
 
 
 def test_collect_from_manifest_mutation_style(tmp_path):
@@ -189,7 +186,7 @@ def test_collect_from_manifest_mutation_style(tmp_path):
     with Path(report).open("w") as f:
         f.write("<html>module report</html>")
     manifest = driver.manifest_path_for(manifests_dir, "solver_py")
-    Path(str(Path(manifest).parent)).mkdir(parents=True, exist_ok=True)
+    Path(manifest).parent.mkdir(parents=True, exist_ok=True)
     with Path(manifest).open("w") as f:
         json.dump({"report_path": report, "count": 1, "headline": "one finding"}, f)
 
@@ -208,7 +205,7 @@ def test_collect_from_manifest_no_manifest_or_missing_report(tmp_path):
     )
 
     manifest = driver.manifest_path_for(manifests_dir, "ghost")
-    Path(str(Path(manifest).parent)).mkdir(parents=True, exist_ok=True)
+    Path(manifest).parent.mkdir(parents=True, exist_ok=True)
     with Path(manifest).open("w") as f:
         json.dump(
             {"report_path": "/no/such/report.html", "count": 0, "headline": "x"}, f
@@ -287,9 +284,7 @@ def test_a_corrupt_mutation_log_line_shows_in_the_module_row_not_as_a_tally(tmp_
     Path(d).mkdir(parents=True)
     Path(d, "report.html").write_text("<html>x</html>")
     row = {"extra": {"killed_count": 8, "survived_count": 2, "no_coverage_count": 0}}
-    Path(d, "findings.jsonl").write_text(
-        "{not json\n" + json.dumps(row) + "\n"
-    )
+    Path(d, "findings.jsonl").write_text("{not json\n" + json.dumps(row) + "\n")
 
     r = _run_index(tmp)
     assert r.returncode == 0, r.stdout + r.stderr
@@ -389,7 +384,7 @@ def test_index_from_manifests_missing_manifest_is_a_failure_row(tmp_path):
 
 
 def _sweep_with_fake_claude(tmp, cache_dir, bin_dir, only, extra_args=(), **extra_env):
-    here = str(Path(str(Path(__file__).absolute())).parent)
+    here = str(Path(__file__).absolute().parent)
     for name, fixture in (
         ("claude", "fake_claude_fixture.sh"),
         ("gh", "fake_gh_fixture.sh"),
@@ -543,7 +538,9 @@ def test_stale_manifest_from_an_earlier_run_does_not_count_as_success(tmp_path):
     )  # out/ later holds untracked .js assets, which must not make the repo read as JavaScript
     first = _sweep_with_fake_claude(tmp, cache_dir, bin_dir, "dead-code")
     assert first.returncode == 0, first.stdout + first.stderr
-    assert Path(tmp, "out", "manifests", "dead-code", "manifest.json").is_file(), "fixture setup: run 1 leaves a manifest"
+    assert Path(tmp, "out", "manifests", "dead-code", "manifest.json").is_file(), (
+        "fixture setup: run 1 leaves a manifest"
+    )
     again = _sweep_with_fake_claude(
         tmp,
         cache_dir,
@@ -657,9 +654,7 @@ def test_decide_and_head_sha_ignore_leaked_git_dir(tmp_path):
         check=True,
         env=clean_env,
     )
-    Path(victim, "untracked.py").write_text(
-        "x = 2\n"
-    )  # victim reads dirty
+    Path(victim, "untracked.py").write_text("x = 2\n")  # victim reads dirty
     _init_git_repo(repo)
     sha = driver.head_sha(repo)
     report_dir = str(Path(cache_dir, "report"))
@@ -698,7 +693,9 @@ def test_mutation_worktree_add_ignores_leaked_git_dir(tmp_path):
         "a leaked GIT_DIR must not aim `git worktree add` at another repo"
     )
     assert "no recognized env manifest" in report, report
-    assert [p.name for p in Path(run.worktrees).iterdir()] == [], "the worktree must still be cleaned up"
+    assert [p.name for p in Path(run.worktrees).iterdir()] == [], (
+        "the worktree must still be cleaned up"
+    )
 
 
 def test_cache_decision_bad_sha_forces_run(tmp_path):
@@ -746,7 +743,7 @@ def test_corrupt_cache_record_forces_run(tmp_path):
     repo, cache_dir = _mkdirs(tmp_path, "repo", "cache_dir")
     _init_git_repo(repo)
     record_path = driver._record_file(repo, cache_dir)
-    Path(str(Path(record_path).parent)).mkdir(parents=True, exist_ok=True)
+    Path(record_path).parent.mkdir(parents=True, exist_ok=True)
     with Path(record_path).open("w") as f:
         f.write('{"domain-drift": {"last_s')  # truncated mid-write
     d = driver.decide(repo, "domain-drift", ["GLOSSARY.md"], base=cache_dir)
@@ -776,7 +773,7 @@ def test_legacy_cache_entry_missing_report_dir_forces_run(tmp_path):
 def test_save_record_is_atomic_a_failed_write_keeps_the_prior_record(
     tmp_path, monkeypatch
 ):
-    path = str(Path(str(tmp_path), "sub", "record.json"))
+    path = str(Path(tmp_path, "sub", "record.json"))
     driver.save_record(path, {"a": 1})
     assert json.loads(Path(path).read_text()) == {"a": 1}
 
@@ -846,7 +843,7 @@ def test_mutation_run_dir_prunes_old_runs_and_makes_worktrees(tmp_path):
     r = subprocess.run(
         [
             sys.executable,
-            str(Path(str(Path(__file__).parent), "driver.py")),
+            str(Path(Path(__file__).parent, "driver.py")),
             "mutation",
             repo,
             "--modules",
@@ -891,7 +888,7 @@ def test_mutation_run_dir_prunes_old_runs_and_makes_worktrees(tmp_path):
 def _fake_tools_env(tmp, **extra_env):
     """An env whose PATH has the fake `claude` and a succeeding `uv`; `tmp`
     holds both the cache and the fake binaries."""
-    here = str(Path(str(Path(__file__).absolute())).parent)
+    here = str(Path(__file__).absolute().parent)
     if not os.path.lexists(str(Path(tmp, "claude"))):
         Path(tmp, "claude").symlink_to(str(Path(here, "fake_claude_fixture.sh")))
         with Path(tmp, "uv").open("w") as f:
@@ -917,7 +914,7 @@ def _mutation_with_fake_claude(repo, tmp, out, **extra_env):
     """Mutation mode over `solver.py` with the fake `claude` and a `uv` that
     succeeds, so the module reaches its audit. `tmp` holds both the cache and
     the fake binaries."""
-    here = str(Path(str(Path(__file__).absolute())).parent)
+    here = str(Path(__file__).absolute().parent)
     return subprocess.run(
         [
             sys.executable,
@@ -1030,7 +1027,7 @@ def test_collect_copies_both_report_kinds_and_returns_the_index(tmp_path):
     Path(ran).mkdir(parents=True)
     Path(ran, "report.html").write_text("<html>dead-code</html>")
     manifest = driver.manifest_path_for(run.manifests, "dead-code")
-    Path(str(Path(manifest).parent)).mkdir(parents=True)
+    Path(manifest).parent.mkdir(parents=True)
     Path(manifest).write_text(
         json.dumps(
             {
@@ -1072,7 +1069,7 @@ def _collect_one_report(tmp_path, report_html):
     Path(ran).mkdir(parents=True)
     Path(ran, "report.html").write_text(report_html)
     manifest = driver.manifest_path_for(run.manifests, "dead-code")
-    Path(str(Path(manifest).parent)).mkdir(parents=True)
+    Path(manifest).parent.mkdir(parents=True)
     Path(manifest).write_text(
         json.dumps(
             {
@@ -1088,9 +1085,7 @@ def _collect_one_report(tmp_path, report_html):
         driver.Plan(to_run=["dead-code"]),
         base=str(Path(tmp, "cache")),
     )
-    assert Path(run.collection, "dead-code", "report.html").is_file(), (
-        "still collected"
-    )
+    assert Path(run.collection, "dead-code", "report.html").is_file(), "still collected"
     return Path(index).open().read()
 
 
@@ -1180,7 +1175,7 @@ def test_index_only_rebuild_spawns_nothing_and_needs_no_run_branch(tmp_path):
     r = subprocess.run(
         [
             sys.executable,
-            str(Path(str(Path(__file__).parent), "driver.py")),
+            str(Path(Path(__file__).parent, "driver.py")),
             "index",
             _index_repo(tmp),
             "--out",
@@ -1458,9 +1453,7 @@ def test_report_headings_reads_the_first_html_of_the_audit_folder(tmp_path):
     collection = str(tmp_path)
     assert driver._report_headings(collection, "dead-code") == []
     Path(collection, "dead-code").mkdir(parents=True)
-    Path(collection, "dead-code", "notes.txt").write_text(
-        "<h1>not html</h1>"
-    )
+    Path(collection, "dead-code", "notes.txt").write_text("<h1>not html</h1>")
     assert driver._report_headings(collection, "dead-code") == []
     Path(collection, "dead-code", "b.html").write_text("<h1>Second</h1>")
     Path(collection, "dead-code", "a.html").write_text(
@@ -1531,7 +1524,7 @@ def _mutation_repo(path, modules):
 
 def _mutation_no_modules(repo, tmp, **extra_env):
     """`mutation` with neither `--modules` nor `--all` over a repo, fake claude and uv on PATH."""
-    here = str(Path(str(Path(__file__).absolute())).parent)
+    here = str(Path(__file__).absolute().parent)
     return subprocess.run(
         [
             sys.executable,
@@ -1548,9 +1541,7 @@ def _mutation_no_modules(repo, tmp, **extra_env):
 
 
 def _cache_record(repo, tmp):
-    return driver.load_record(
-        driver._record_file(repo, str(Path(tmp, "all-audits")))
-    )
+    return driver.load_record(driver._record_file(repo, str(Path(tmp, "all-audits"))))
 
 
 def test_mutation_without_a_value_runs_the_mechanical_list_unranked_and_records(
@@ -1606,7 +1597,7 @@ def test_explicit_mutation_run_records_too(tmp_path):
     again = subprocess.run(
         [
             sys.executable,
-            str(Path(str(Path(str(Path(__file__).absolute())).parent), "driver.py")),
+            str(Path(Path(__file__).absolute().parent, "driver.py")),
             "mutation",
             repo,
             "--modules",
@@ -1738,7 +1729,7 @@ def _repo_with_two_tested_modules(path):
 
 
 def _mutation_all(repo, tmp, out, *flags, **extra_env):
-    here = str(Path(str(Path(__file__).absolute())).parent)
+    here = str(Path(__file__).absolute().parent)
     return subprocess.run(
         [
             sys.executable,
@@ -1912,7 +1903,7 @@ def test_mutation_run_does_not_rebuild_the_top_index_of_a_sweep_in_out(tmp_path)
     _repo_with_two_tested_modules(repo)
     out = str(Path(tmp, "out"))
     top = str(Path(out, "collection", "index.html"))
-    Path(str(Path(top).parent)).mkdir(parents=True)
+    Path(top).parent.mkdir(parents=True)
     Path(top).write_text("sweep index")
     r = _mutation_all(repo, tmp, out)
     assert r.returncode == 0, r.stdout + r.stderr
@@ -1926,9 +1917,7 @@ def test_mutation_module_answering_neither_findings_nor_inconclusive_is_a_failur
     a failure line, never a clean module that went unrecorded."""
     repo, tmp = _mkdirs(tmp_path, "repo", "tmp")
     _repo_with_two_tested_modules(repo)
-    r = _mutation_all(
-        repo, tmp, str(Path(tmp, "out")), FAKE_CLAUDE_NO_FINDINGS_LOG="1"
-    )
+    r = _mutation_all(repo, tmp, str(Path(tmp, "out")), FAKE_CLAUDE_NO_FINDINGS_LOG="1")
     assert r.returncode != 0, r.stdout + r.stderr
     assert (
         "FAILED: manifest has no `inconclusive` key and the report has no findings.jsonl"
@@ -2015,7 +2004,7 @@ def test_mutation_jobs_must_be_a_positive_integer(tmp_path):
 def _multi_fixture(tmp, names):
     """Local clones named `names`, each with a bare `origin` holding `main`;
     returns (repo paths, env with the fake claude and fake gh on PATH)."""
-    here = str(Path(str(Path(__file__).absolute())).parent)
+    here = str(Path(__file__).absolute().parent)
     bindir = str(Path(tmp, "bin"))
     Path(bindir).mkdir(parents=True)
     Path(bindir, "claude").symlink_to(str(Path(here, "fake_claude_fixture.sh")))
@@ -2061,7 +2050,7 @@ def _multi(repos, env, *args, **extra_env):
     return subprocess.run(
         [
             sys.executable,
-            str(Path(str(Path(str(Path(__file__).absolute())).parent), "driver.py")),
+            str(Path(Path(__file__).absolute().parent, "driver.py")),
             "multi",
             *repos,
             "--only",
@@ -2170,7 +2159,7 @@ def test_multi_short_runs_only_the_short_set_in_each_repo(tmp_path):
     r = subprocess.run(
         [
             sys.executable,
-            str(Path(str(Path(str(Path(__file__).absolute())).parent), "driver.py")),
+            str(Path(Path(__file__).absolute().parent, "driver.py")),
             "multi",
             a,
             b,
@@ -2237,7 +2226,7 @@ def _gh_calls(env, verb):
 
 
 def _bodies(env):
-    path = str(Path(str(Path(env["FAKE_GH_LOG"]).parent), "bodies.log"))
+    path = str(Path(Path(env["FAKE_GH_LOG"]).parent, "bodies.log"))
     return Path(path).open().read() if Path(path).exists() else ""
 
 
@@ -2349,8 +2338,12 @@ def test_record_not_filed_for_a_repo_with_no_findings_and_no_failure(tmp_path):
     assert _gh_calls(env, "issue create") == []
     assert "alpha: swept" in r.stdout and "issues/" not in r.stdout
     stored = str(Path(tmp, "data", "all-audits", "alpha"))
-    assert Path(stored, [p.name for p in Path(stored).iterdir()][0], "collection", "index.html").is_file()
-    assert not Path(stored, [p.name for p in Path(stored).iterdir()][0], "audit-record.json").exists()
+    assert Path(
+        stored, next(p.name for p in Path(stored).iterdir()), "collection", "index.html"
+    ).is_file()
+    assert not Path(
+        stored, next(p.name for p in Path(stored).iterdir()), "audit-record.json"
+    ).exists()
 
 
 def test_record_past_the_limit_continues_in_ordered_comments_holding_every_finding_once(
@@ -2389,7 +2382,9 @@ def test_repo_without_its_triage_label_is_refused_before_any_claude_starts(tmp_p
     assert not Path(env["FAKE_CLAUDE_STARTS"]).exists()
     assert _gh_calls(env, "label create") == []
     # Only the pass's own page (#1721) is stored: no sweep of either repo.
-    assert sorted([p.name for p in Path(tmp, "data", "all-audits").iterdir()]) == ["multi"]
+    assert sorted([p.name for p in Path(tmp, "data", "all-audits").iterdir()]) == [
+        "multi"
+    ]
 
 
 def test_stored_sweep_records_the_issue_number(tmp_path):
@@ -2418,7 +2413,9 @@ def _first_sweep_then(tmp, env, repo, url):
     r = _multi([repo], env, **_record_env(tmp, [_finding(1)], FAKE_GH_ISSUE_URL=url))
     assert r.returncode == 0, r.stdout + r.stderr
     base = str(Path(tmp, "data", "all-audits", Path(repo).name))
-    Path(base, [p.name for p in Path(base).iterdir()][0]).rename(str(Path(base, "20200101-000000")))  # an earlier day's sweep
+    Path(base, next(p.name for p in Path(base).iterdir())).rename(
+        str(Path(base, "20200101-000000"))
+    )  # an earlier day's sweep
     Path(env["FAKE_CLAUDE_STARTS"]).unlink()
     Path(tmp, "bodies.log").unlink()
     Path(env["FAKE_GH_LOG"]).open("w").close()
@@ -2476,9 +2473,7 @@ def test_force_sweeps_a_pending_repo_and_the_new_record_names_the_open_one(tmp_p
         ),
     )
     assert r.returncode == 0, r.stdout + r.stderr
-    assert (
-        Path(env["FAKE_CLAUDE_STARTS"]).exists() and "triage pending" not in r.stdout
-    )
+    assert Path(env["FAKE_CLAUDE_STARTS"]).exists() and "triage pending" not in r.stdout
     assert f"Earlier open audit record: {url}" in _bodies(env), _bodies(env)
 
 
@@ -2497,7 +2492,16 @@ def test_unanswerable_earlier_record_check_refuses_the_repo_and_starts_nothing(
 
 def _stored_log(tmp, name, audit):
     root = str(Path(tmp, "data", "all-audits", name))
-    return Path(root, sorted([p.name for p in Path(root).iterdir()])[-1], "logs", audit + ".log").open().read()
+    return (
+        Path(
+            root,
+            sorted([p.name for p in Path(root).iterdir()])[-1],
+            "logs",
+            audit + ".log",
+        )
+        .open()
+        .read()
+    )
 
 
 def test_record_counts_what_the_ignore_file_suppressed(tmp_path):
@@ -2560,7 +2564,7 @@ def _single(repo, env, **extra):
     return subprocess.run(
         [
             sys.executable,
-            str(Path(str(Path(str(Path(__file__).absolute())).parent), "driver.py")),
+            str(Path(Path(__file__).absolute().parent, "driver.py")),
             "sweep",
             repo,
             "--only",
@@ -2748,7 +2752,7 @@ def test_single_repo_run_folders_past_three_days_are_still_pruned(tmp_path):
 def _suggest_fixture(tmp, clones):
     """`clones` maps a directory name under <tmp>/src to the origin URL it
     carries; returns (roots dir, env with the fake gh on PATH)."""
-    here = str(Path(str(Path(__file__).absolute())).parent)
+    here = str(Path(__file__).absolute().parent)
     bindir, roots = str(Path(tmp, "bin")), str(Path(tmp, "src"))
     Path(bindir).mkdir(parents=True)
     Path(roots).mkdir(parents=True)
@@ -2777,7 +2781,7 @@ def _suggest(roots, env, **extra_env):
     return subprocess.run(
         [
             sys.executable,
-            str(Path(str(Path(str(Path(__file__).absolute())).parent), "driver.py")),
+            str(Path(Path(__file__).absolute().parent, "driver.py")),
             "suggest",
             "--roots",
             roots,
@@ -2903,7 +2907,7 @@ def _load(env, *args):
     return subprocess.run(
         [
             sys.executable,
-            str(Path(str(Path(str(Path(__file__).absolute())).parent), "driver.py")),
+            str(Path(Path(__file__).absolute().parent, "driver.py")),
             "load",
             *args,
         ],
@@ -2917,7 +2921,7 @@ def test_load_rebuilds_a_working_index_from_the_issue_number_alone(tmp_path):
     tmp = str(tmp_path)
     env = _swept_with_record(tmp)
     stored_dir = str(Path(tmp, "data", "all-audits", "alpha"))
-    stored = str(Path(stored_dir, [p.name for p in Path(stored_dir).iterdir()][0]))
+    stored = str(Path(stored_dir, next(p.name for p in Path(stored_dir).iterdir())))
     index = str(Path(stored, "collection", "index.html"))
     Path(index).unlink()  # prove the verb rebuilds it, not that --multi left one
     r = _load(env, "42")
@@ -2944,13 +2948,11 @@ def test_load_with_the_record_but_no_collection_exits_nonzero_naming_the_path(tm
     tmp = str(tmp_path)
     env = _swept_with_record(tmp)
     stored_dir = str(Path(tmp, "data", "all-audits", "alpha"))
-    stored = str(Path(stored_dir, [p.name for p in Path(stored_dir).iterdir()][0]))
+    stored = str(Path(stored_dir, next(p.name for p in Path(stored_dir).iterdir())))
     shutil.rmtree(str(Path(stored, "collection")))
     r = _load(env, "42")
     assert r.returncode != 0
-    assert "#42" in r.stderr and str(Path(stored, "collection")) in r.stderr, (
-        r.stderr
-    )
+    assert "#42" in r.stderr and str(Path(stored, "collection")) in r.stderr, r.stderr
 
 
 def test_load_two_repos_sharing_an_issue_number_needs_the_repo_name(tmp_path):
@@ -3069,7 +3071,9 @@ def test_a_failed_continuation_comment_keeps_every_chunk_and_names_the_unposted_
     (stored,) = _stored_sweeps(tmp, "alpha")
     rec = json.loads(Path(stored, "audit-record.json").read_text())
     chunks = sorted(
-        f for f in [p.name for p in Path(stored).iterdir()] if re.fullmatch(r"audit-record-\d+\.md", f)
+        f
+        for f in [p.name for p in Path(stored).iterdir()]
+        if re.fullmatch(r"audit-record-\d+\.md", f)
     )
     assert rec["issue"] == 1 and rec["unposted"] == chunks[1:] and len(chunks) >= 2, (
         rec,
@@ -3097,17 +3101,13 @@ def test_load_keeps_the_sweeps_failure_notes_and_its_synthesis_and_runs_no_claud
     )
     assert r.returncode == 1 and "issues/42" in r.stdout, r.stdout + r.stderr
     (stored,) = _stored_sweeps(tmp, "alpha")
-    Path(stored, "collection", driver.SYNTHESIS_FILE).write_text(
-        "the stored synthesis"
-    )
+    Path(stored, "collection", driver.SYNTHESIS_FILE).write_text("the stored synthesis")
     Path(env["FAKE_CLAUDE_STARTS"]).unlink()
     load_env = {k: v for k, v in env.items() if k != "AUDITS_NO_SYNTH"}
     r = _load(load_env, "42")
     assert r.returncode == 0, r.stdout + r.stderr
     assert not Path(env["FAKE_CLAUDE_STARTS"]).exists(), "load started a claude"
-    page = Path(stored, "collection", "index.html").read_text(
-        encoding="utf-8"
-    )
+    page = Path(stored, "collection", "index.html").read_text(encoding="utf-8")
     assert "FAILED: " in page and "the stored synthesis" in page, page[:800]
     assert f"checkout: {a}" in r.stdout and "repo: caneff/alpha" in r.stdout, r.stdout
 
@@ -3161,7 +3161,7 @@ def test_suggest_looks_under_dot_agents_by_default(tmp_path):
     r = subprocess.run(
         [
             sys.executable,
-            str(Path(str(Path(str(Path(__file__).absolute())).parent), "driver.py")),
+            str(Path(Path(__file__).absolute().parent, "driver.py")),
             "suggest",
         ],
         capture_output=True,
@@ -3245,12 +3245,7 @@ def test_the_next_sweep_posts_the_comments_a_record_was_missing_first(tmp_path):
     ), r.stdout
     assert "alpha: triage pending" in r.stdout, r.stdout
     (stored,) = _stored_sweeps(tmp, "alpha")
-    assert (
-        json.loads(Path(stored, "audit-record.json").read_text())[
-            "unposted"
-        ]
-        == []
-    )
+    assert json.loads(Path(stored, "audit-record.json").read_text())["unposted"] == []
     posted = _bodies(env)
     first = Path(stored, "audit-record-0.md").read_text()
     assert all((first + posted).count(f"S{n:03d}-") == 1 for n in range(150))
@@ -3349,9 +3344,7 @@ def test_multi_page_marks_a_failed_audit_beside_the_report_of_one_that_ran(tmp_p
     )
     assert r.returncode == 1, r.stdout + r.stderr  # duplication writes no manifest
     (page_dir,) = _multi_page_dirs(tmp)
-    status, row = _page_rows(Path(page_dir, "index.html").read_text())[
-        "alpha"
-    ]
+    status, row = _page_rows(Path(page_dir, "index.html").read_text())["alpha"]
     assert status == "failed", row
     items = dict(re.findall(r"<li>(?:<a [^>]*>)?([\w-]+)(.*?)</li>", row))
     assert "FAILED: no manifest" in items["duplication"], items
@@ -3377,7 +3370,7 @@ def test_a_single_repo_sweep_still_opens_its_own_index(tmp_path):
     r = subprocess.run(
         [
             sys.executable,
-            str(Path(str(Path(str(Path(__file__).absolute())).parent), "driver.py")),
+            str(Path(Path(__file__).absolute().parent, "driver.py")),
             "sweep",
             a,
             "--only",
@@ -3390,16 +3383,14 @@ def test_a_single_repo_sweep_still_opens_its_own_index(tmp_path):
         env={**env, "AUDITS_NO_OPEN": "0"},
     )
     assert r.returncode == 0, r.stdout + r.stderr
-    assert _pages_opened(opened) == [
-        str(Path(tmp, "out", "collection", "index.html"))
-    ]
+    assert _pages_opened(opened) == [str(Path(tmp, "out", "collection", "index.html"))]
 
 
 def _multi_index(env, *args):
     return subprocess.run(
         [
             sys.executable,
-            str(Path(str(Path(str(Path(__file__).absolute())).parent), "driver.py")),
+            str(Path(Path(__file__).absolute().parent, "driver.py")),
             "multi-index",
             *args,
         ],
@@ -3608,7 +3599,9 @@ def test_a_page_that_cannot_be_written_is_named_and_every_repo_is_still_swept(tm
     tmp = str(tmp_path)
     (a, b), env = _multi_fixture(tmp, ["alpha", "beta"])
     Path(tmp, "data", "all-audits").mkdir(parents=True)
-    Path(tmp, "data", "all-audits", "multi").open("w").close()  # a file where the folder goes
+    Path(tmp, "data", "all-audits", "multi").open(
+        "w"
+    ).close()  # a file where the folder goes
     r = _multi([a, b], env, **_record_env(tmp, [_finding(1)]))
     assert r.returncode == 1, r.stdout + r.stderr
     assert "alpha: swept" in r.stdout and "beta: swept" in r.stdout, r.stdout + r.stderr
@@ -3621,7 +3614,7 @@ def test_a_multi_pass_prints_exactly_one_index_line_and_it_is_the_page(tmp_path)
     r = _multi([a, b], env, **_record_env(tmp, [_finding(1)]))
     (page_dir,) = _multi_page_dirs(tmp)
     lines = [l for l in r.stdout.splitlines() if l.startswith("index: ")]
-    assert lines == [f"index: {str(Path(page_dir, 'index.html'))}"], r.stdout
+    assert lines == [f"index: {Path(page_dir, 'index.html')!s}"], r.stdout
 
 
 def _git_init_tracking(path, *files):
@@ -3711,9 +3704,7 @@ def test_not_applicable_survives_an_index_rebuild_and_its_report_finds_its_asset
         r'(?:href|src)="([^"]+)"',
         Path(report_dir, "report.html").read_text(),
     )
-    assert hrefs and all(Path(report_dir, h).is_file() for h in hrefs), (
-        hrefs
-    )
+    assert hrefs and all(Path(report_dir, h).is_file() for h in hrefs), hrefs
 
 
 def test_a_failed_no_tests_probe_with_given_modules_keeps_its_cause(
@@ -3735,9 +3726,7 @@ def test_a_failed_no_tests_probe_with_given_modules_keeps_its_cause(
     out = str(Path(tmp, "out"))
     driver.mutation_mode(repo, ["m.py"], out)
     assert "boom-cause" in capsys.readouterr().err
-    data = json.loads(
-        Path(out, "collection", "mutation-no-tests.json").read_text()
-    )
+    data = json.loads(Path(out, "collection", "mutation-no-tests.json").read_text())
     assert "boom-cause" in data["error"], data
 
 
@@ -3752,9 +3741,7 @@ def test_a_corrupt_mutation_log_is_not_counted_as_measured_on_the_main_index(tmp
         row = {
             "extra": {"killed_count": 8, "survived_count": 2, "no_coverage_count": 1}
         }
-        Path(d, "findings.jsonl").write_text(
-            text + json.dumps(row) + "\n"
-        )
+        Path(d, "findings.jsonl").write_text(text + json.dumps(row) + "\n")
     r = _run_index(tmp)
     assert r.returncode == 0, r.stdout + r.stderr
     index = Path(tmp, "collection", "index.html").read_text()
@@ -3823,7 +3810,7 @@ def test_a_sweep_runs_mechanism_audit_over_the_seeded_fixture_and_its_findings_v
     """The three seeded rules go through the real driver with the fake
     `claude`: the audit starts, its log lands in the collection, and every
     row parses under mechanism-audit's own validation."""
-    here = str(Path(str(Path(__file__).absolute())).parent)
+    here = str(Path(__file__).absolute().parent)
     mech = str(Path(here, "..", "mechanism-audit"))
     audit = _load_module("mechanism_audit_audit", str(Path(mech, "audit.py")))
     findings_log = audit.findings_log
@@ -3897,7 +3884,9 @@ def _numbers_sweep(a, env, tmp, clone, returncode=0):
     )  # the first sweep filed a record, still open
     assert r.returncode == returncode, r.stdout + r.stderr
     base = str(Path(tmp, "data", "all-audits", "alpha"))
-    return str(Path(base, sorted([p.name for p in Path(base).iterdir()])[-1], "collection"))
+    return str(
+        Path(base, sorted([p.name for p in Path(base).iterdir()])[-1], "collection")
+    )
 
 
 def test_two_sweeps_the_second_index_shows_each_change_and_the_first_shows_none(
@@ -3971,7 +3960,9 @@ def test_load_shows_the_stored_numbers_and_recomputes_none(tmp_path):
     tmp = str(tmp_path)
     env = _swept_with_record(tmp)
     stored_dir = str(Path(tmp, "data", "all-audits", "alpha"))
-    collection = str(Path(stored_dir, [p.name for p in Path(stored_dir).iterdir()][0], "collection"))
+    collection = str(
+        Path(stored_dir, next(p.name for p in Path(stored_dir).iterdir()), "collection")
+    )
     path = _store_numbers(collection)
     r = _load(env, "42")
     assert r.returncode == 0, r.stdout + r.stderr
@@ -4014,7 +4005,9 @@ def test_an_only_sweep_never_times_the_seam(tmp_path):
     r = _multi([a], env, "--force")
     assert r.returncode == 0, r.stdout + r.stderr
     base = str(Path(tmp, "data", "all-audits", "alpha"))
-    collection = str(Path(base, sorted([p.name for p in Path(base).iterdir()])[-1], "collection"))
+    collection = str(
+        Path(base, sorted([p.name for p in Path(base).iterdir()])[-1], "collection")
+    )
     seam = json.loads(Path(collection, "sweep-numbers.json").read_text())["numbers"][
         "seam_seconds"
     ]
@@ -4061,7 +4054,7 @@ def test_the_skill_states_the_size_of_the_audits_data_and_performance_is_long():
         20: "twenty",
     }
     word = words[len(AUDITS)]
-    skill = Path(os.path.dirname(os.path.abspath(__file__)), "SKILL.md").read_text()
+    skill = Path(Path(__file__).absolute().parent, "SKILL.md").read_text()
     assert f"## The set — {word} skills" in skill
     assert f"{word} audit skills in parallel" in skill
     assert "performance" not in SHORT_SET
@@ -4174,9 +4167,7 @@ def test_a_default_sweep_never_invokes_the_driven_lens(tmp_path):
 def test_the_repo_check_cli_answers_by_exit_code(tmp_path):
     """The skill's step 1: `auditlib.py --repo-applicable` exits 0 on a named
     repo, 3 on another, and 1 for an audit that lists no repos."""
-    script = os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "harness", "auditlib.py"
-    )
+    script = str(Path(Path(__file__).absolute().parent, "harness", "auditlib.py"))
     named = _origin_repo(tmp_path, "named", "penpa-edit")
     other = _origin_repo(tmp_path, "other", "agent-skills")
 
