@@ -51,9 +51,10 @@ import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 sys.path.insert(
-    0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness")
+    0, str(Path(__file__).parent / ".." / "all-audits" / "harness")
 )
 import auditlib
 import shellcmd  # auditlib puts common/ on the path
@@ -181,7 +182,7 @@ def _def_line(root, file, test):
     """The line of `def <test name>` in `file`, else 1."""
     name = test.rsplit("::", 1)[-1].split("[")[0]
     try:
-        with open(os.path.join(root, file), encoding="utf-8") as f:
+        with (Path(root) / file).open(encoding="utf-8") as f:
             for lineno, line in enumerate(f, 1):
                 if re.match(rf"\s*(?:async\s+)?def\s+{re.escape(name)}\b", line):
                     return lineno
@@ -296,7 +297,7 @@ def context_sole_covers(db_path, root, tests):
             only = [n for n in lines if owners[file_id, n] == 1]
             if only:
                 path = files[file_id]
-                rel = os.path.relpath(path, root) if os.path.isabs(path) else path
+                rel = os.path.relpath(path, root) if Path(path).is_absolute() else path
                 units.append(f"{rel}:{_ranges(only)}")
         sole[t["test"]] = units
     return sole, why
@@ -577,7 +578,7 @@ def pattern_rows(root):
         if not rel.endswith(".py") or auditlib.is_test_or_fixture(rel):
             continue
         try:
-            with open(os.path.join(root, rel), encoding="utf-8") as f:
+            with (Path(root) / rel).open(encoding="utf-8") as f:
                 tree = ast.parse(f.read(), rel)
         except (OSError, SyntaxError, UnicodeDecodeError) as exc:
             raise DurationsFailed(f"{rel} could not be read: {exc}") from None
@@ -609,7 +610,7 @@ def sweep_spawns(sweep):
     `plan.json`. A sweep with no readable plan is read as starting every
     audit, so the lens waits rather than giving up on a run that may come."""
     try:
-        with open(os.path.join(sweep, "plan.json"), encoding="utf-8") as f:
+        with (Path(sweep) / "plan.json").open(encoding="utf-8") as f:
             return set(json.load(f)["spawned"])
     except (OSError, ValueError, KeyError, TypeError):
         return {RECORDER}
@@ -618,14 +619,14 @@ def sweep_spawns(sweep):
 def sweep_id(manifest):
     """The sweep an audit runs in: the run directory its manifest path
     (`<run>/manifests/<audit>/manifest.json`) sits three levels under."""
-    return os.path.realpath(os.path.dirname(os.path.dirname(os.path.dirname(manifest))))
+    return os.path.realpath(Path(manifest).parent.parent.parent)
 
 
 def _write_stamp(out, stamp):
-    tmp = os.path.join(out, STAMP + ".tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
+    tmp = Path(out) / (STAMP + ".tmp")
+    with tmp.open("w", encoding="utf-8") as f:
         json.dump(stamp, f)
-    os.replace(tmp, os.path.join(out, STAMP))  # a waiter never reads half a stamp
+    tmp.replace(Path(out) / STAMP)  # a waiter never reads half a stamp
 
 
 def record(
@@ -642,10 +643,10 @@ def record(
     start and end times, the larger of the load before and after, the exit
     code, and the `junit.xml` and coverage data it wrote. With no command,
     stamp `why` there is no recording. Returns the command's exit code."""
-    os.makedirs(out, exist_ok=True)
+    Path(out).mkdir(parents=True, exist_ok=True)
     for stale in (STAMP, JUNIT):
-        if os.path.exists(os.path.join(out, stale)):
-            os.remove(os.path.join(out, stale))
+        if (Path(out) / stale).exists():
+            (Path(out) / stale).unlink()
     stamp = {"sweep": sweep, "started_at": clock()}
     if not command:
         stamp.update(
@@ -655,20 +656,20 @@ def record(
         return 0
     before = loadavg()[0]
     code = run(command)
-    junit = os.path.join(out, JUNIT)
-    wrote = os.path.isfile(junit)
+    junit = Path(out) / JUNIT
+    wrote = junit.is_file()
     stamp.update(
         finished_at=clock(),
         load_1min=max(before, loadavg()[0]),
         exit_code=code,
         junit=JUNIT if wrote else None,
         why=None if wrote else f"the suite run wrote no {junit}",
-        contexts=os.path.abspath(contexts)
-        if contexts and os.path.isfile(contexts)
+        contexts=str(Path(contexts).resolve())
+        if contexts and Path(contexts).is_file()
         else None,
         contexts_why=(
             None
-            if contexts and os.path.isfile(contexts)
+            if contexts and Path(contexts).is_file()
             else f"the suite run wrote no coverage data at {contexts}"
             if contexts
             else "the suite run recorded no per-test coverage"
@@ -682,10 +683,10 @@ def await_stamp(out, sweep, wait, clock=time.monotonic, sleep=time.sleep):
     """The `run.json` in `out` stamped with `sweep`, waiting up to `wait`
     seconds for it to appear; None when it never does."""
     deadline = clock() + wait
-    path = os.path.join(out, STAMP)
+    path = Path(out) / STAMP
     while True:
         try:
-            with open(path, encoding="utf-8") as f:
+            with path.open(encoding="utf-8") as f:
                 stamp = json.load(f)
         except FileNotFoundError:
             stamp = None
@@ -732,9 +733,9 @@ def read_recording(
             *pattern_rows(root),
         ]
     started = stamp.get("started_at")
-    junit = os.path.join(out, stamp["junit"])
+    junit = str(Path(out) / stamp["junit"])
     try:
-        written = os.path.getmtime(junit)
+        written = Path(junit).stat().st_mtime
     except OSError as exc:
         raise DurationsFailed(f"{junit} could not be read: {exc}") from None
     if not _is_number(started) or written < started - 1:
@@ -765,7 +766,7 @@ def repo_name(root):
         slug = shellcmd.origin_slug(root)
     except shellcmd.CmdError:
         slug = None
-    return slug.split("/", 1)[1] if slug else os.path.basename(root)
+    return slug.split("/", 1)[1] if slug else Path(root).name
 
 
 def time_command(command, runs, clock, run):
@@ -849,9 +850,9 @@ def runtime_rows(root, repo, run, load=None):
     A script that measures none of the baseline's metrics raises."""
     if repo not in SHIPPING_REPOS:
         return []
-    path = os.path.join(root, BASELINE_FILE)
+    path = Path(root) / BASELINE_FILE
     try:
-        with open(path, encoding="utf-8") as f:
+        with path.open(encoding="utf-8") as f:
             baseline = json.load(f)
     except FileNotFoundError:
         baseline = None
@@ -977,7 +978,7 @@ def time_main(args):
     try:
         rows = []
         if args.tools:
-            with open(args.tools, encoding="utf-8") as f:
+            with Path(args.tools).open(encoding="utf-8") as f:
                 tools = json.load(f)
             rows += tool_rows(
                 tools,
@@ -1007,7 +1008,7 @@ def run_main(args, p):
     sweep = sweep_id(args.sweep) if args.sweep else None
     try:
         if args.durations:
-            with open(args.durations, encoding="utf-8") as f:
+            with Path(args.durations).open(encoding="utf-8") as f:
                 rows = run_audit(root, json.load(f), now, load)
         elif args.recording:
             wait = args.wait if args.wait is not None else WAIT_SECONDS if sweep else 0

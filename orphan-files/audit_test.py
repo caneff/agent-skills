@@ -1,15 +1,15 @@
 """Tests for orphan-files' mechanical pass over the fixture repo and its answer key."""
 
 import json
-import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(__file__))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "common"))
+sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(Path(__file__).parent / ".." / "common"))
 import fixture_identity
 from audit import (
     IndexFailed,
@@ -20,8 +20,8 @@ from audit import (
     run_audit,
 )
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-FIX = os.path.join(HERE, "fixtures")
+HERE = str(Path(__file__).resolve().parent)
+FIX = str(Path(HERE) / "fixtures")
 
 
 def _git_repo(path):
@@ -33,7 +33,7 @@ def _git_repo(path):
 @pytest.fixture
 def fixture_repo(tmp_path):
     dest = tmp_path / "repo"
-    shutil.copytree(os.path.join(FIX, "repo"), dest)
+    shutil.copytree(Path(FIX) / "repo", dest)
     return _git_repo(dest)
 
 
@@ -42,8 +42,7 @@ def _key(rows):
 
 
 def _answer_key():
-    with open(os.path.join(FIX, "answer-key.json"), encoding="utf-8") as f:
-        return json.load(f)
+    return json.loads((Path(FIX) / "answer-key.json").read_text(encoding="utf-8"))
 
 
 def test_fixture_repo_matches_the_answer_key(fixture_repo):
@@ -205,10 +204,10 @@ def test_an_ordinary_config_key_read_elsewhere_is_not_reported():
 )
 def test_ordinary_keys_in_lockfiles_manifests_and_test_files_are_not_checked(path):
     text = {".json": '{"retry_limit": 1}\n', ".toml": "retry_limit = 1\n"}.get(
-        os.path.splitext(path)[1], "retry_limit: 1\n"
+        Path(path).suffix, "retry_limit: 1\n"
     )
     assert env_rows({path: text}) == []
-    assert len(env_rows({"conf/ok" + os.path.splitext(path)[1]: text})) <= 1
+    assert len(env_rows({"conf/ok" + Path(path).suffix: text})) <= 1
 
 
 def test_a_submodule_and_a_directory_symlink_are_skipped_not_a_failure(tmp_path):
@@ -226,7 +225,7 @@ def test_a_submodule_and_a_directory_symlink_are_skipped_not_a_failure(tmp_path)
     (repo / "a.py").write_text("x\n")
     (repo / "real").mkdir()
     (repo / "real" / "b.py").write_text("y\n")
-    os.symlink("real", repo / "link")
+    (repo / "link").symlink_to("real")
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     subprocess.run(
         [
@@ -265,7 +264,7 @@ def test_a_repo_with_no_tracked_files_fails(tmp_path):
 def test_a_tracked_file_that_cannot_be_read_fails(tmp_path):
     (tmp_path / "a.py").write_text("x\n")
     _git_repo(tmp_path)
-    os.remove(tmp_path / "a.py")
+    (tmp_path / "a.py").unlink()
     with pytest.raises(IndexFailed, match=r"a\.py"):
         read_tracked(str(tmp_path))
 
@@ -279,7 +278,7 @@ def test_a_binary_file_is_skipped_not_a_failure(tmp_path):
 
 def test_cli_prints_rows_and_exits_zero(fixture_repo):
     r = subprocess.run(
-        [sys.executable, os.path.join(HERE, "audit.py"), "--run", fixture_repo],
+        [sys.executable, str(Path(HERE) / "audit.py"), "--run", fixture_repo],
         capture_output=True,
         text=True,
     )
@@ -289,7 +288,7 @@ def test_cli_prints_rows_and_exits_zero(fixture_repo):
 
 def test_cli_exits_non_zero_with_no_stdout_when_the_index_fails(tmp_path):
     r = subprocess.run(
-        [sys.executable, os.path.join(HERE, "audit.py"), "--run", str(tmp_path)],
+        [sys.executable, str(Path(HERE) / "audit.py"), "--run", str(tmp_path)],
         capture_output=True,
         text=True,
     )

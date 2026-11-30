@@ -20,9 +20,7 @@ import tempfile
 import tokenize
 from pathlib import Path
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness")
-)
+sys.path.insert(0, str(Path(__file__).parent / ".." / "all-audits" / "harness"))
 import auditlib
 
 _L = auditlib.LANGUAGES
@@ -294,11 +292,15 @@ def scan_repo(root):
     empty findings list. `fixtures/` trees are skipped."""
     rows = []
     for rel in auditlib.tracked_source(root):
-        lang = _SUFFIX_LANG.get(os.path.splitext(rel)[1])
+        lang = _SUFFIX_LANG.get(Path(rel).suffix)
         if lang is None or "fixtures" in rel.split("/")[:-1]:
             continue
-        with open(os.path.join(root, rel), encoding="utf-8") as f:
-            rows += scan_text(f.read(), lang, rel, bats=rel.endswith(".bats"))
+        rows += scan_text(
+            (Path(root) / rel).read_text(encoding="utf-8"),
+            lang,
+            rel,
+            bats=rel.endswith(".bats"),
+        )
     return rows
 
 
@@ -408,7 +410,7 @@ def parse_tsc(output, texts, root="."):
     for m in parsed:
         implicit = _IMPLICIT.match(m["msg"])
         file = os.path.relpath(
-            os.path.realpath(os.path.join(root, m["file"])), os.path.realpath(root)
+            os.path.realpath(Path(root) / m["file"]), os.path.realpath(root)
         ).replace(os.sep, "/")
         if m["code"] in ("7006", "7031") and implicit and file in texts:
             line = int(m["line"])
@@ -436,8 +438,7 @@ def scan_js(root, tsc_bin=None):
     texts = {}
     for rel in auditlib.tracked_source(root):
         if rel.endswith(_JS_SUFFIXES) and "fixtures" not in rel.split("/")[:-1]:
-            with open(os.path.join(root, rel), encoding="utf-8") as f:
-                texts[rel] = f.read()
+            texts[rel] = (Path(root) / rel).read_text(encoding="utf-8")
     if not texts:
         return []
     tsc_bin = tsc_bin or auditlib.node_tool("tsc", "TSC_BIN")
@@ -455,13 +456,13 @@ def scan_js(root, tsc_bin=None):
             "pretty": False,
             "types": [],
         },
-        "files": [os.path.abspath(os.path.join(root, rel)) for rel in texts],
+        "files": [str((Path(root) / rel).absolute()) for rel in texts],
     }
     with tempfile.TemporaryDirectory() as tmp:
-        cfg = os.path.join(tmp, "tsconfig.json")
-        with open(cfg, "w", encoding="utf-8") as f:
+        cfg = Path(tmp) / "tsconfig.json"
+        with cfg.open("w", encoding="utf-8") as f:
             json.dump(config, f)
-        done = auditlib.run_node_tool(tsc_bin, ["-p", cfg], root, TscFailed)
+        done = auditlib.run_node_tool(tsc_bin, ["-p", str(cfg)], root, TscFailed)
     if done.returncode not in (0, 1):
         raise TscFailed(
             f"tsc exited {done.returncode}: {(done.stderr or done.stdout).strip()[:500]}"
@@ -501,14 +502,14 @@ def main(argv):
         return 0
     if len(argv) == 3 and argv[1] == "--file":
         path = argv[2]
-        lang = _SUFFIX_LANG.get(os.path.splitext(path)[1])
+        lang = _SUFFIX_LANG.get(Path(path).suffix)
         if lang is None:
             print(f"audit.py: no suppression syntax known for {path}", file=sys.stderr)
             return 2
         rows = scan_text(
             Path(path).read_text(encoding="utf-8"),
             lang,
-            os.path.basename(path),
+            Path(path).name,
             bats=path.endswith(".bats"),
         )
     elif len(argv) == 2:
