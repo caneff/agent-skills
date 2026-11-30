@@ -198,9 +198,10 @@ def test_a_tracked_path_that_is_no_regular_file_is_not_shell(tmp_path):
     """A submodule's directory and a tracked file missing from the tree are
     skipped, not a failed audit."""
     root = tracked_repo(tmp_path)
-    (tmp_path / "gone").write_text("#!/bin/sh\n")
-    subprocess.run(["git", "-C", root, "add", "gone"], check=True)
-    (tmp_path / "gone").unlink()
+    for name in ("gone", "gone.sh"):
+        (tmp_path / name).write_text("#!/bin/sh\n")
+        subprocess.run(["git", "-C", root, "add", name], check=True)
+        (tmp_path / name).unlink()
     (tmp_path / "sub").mkdir()
     subprocess.run(["git", "-C", str(tmp_path / "sub"), "init", "-q"], check=True)
     subprocess.run(
