@@ -17,6 +17,7 @@ import sys
 
 READ_ONLY_LENSES = ("users-read", "siblings", "tooling", "docs")
 DRIVEN = "driven"
+ALL_LENSES = (*READ_ONLY_LENSES, DRIVEN)
 BUCKETS = {"verified", "suspected", "observed"}
 SIZES = {"S", "M", "L"}
 _EVIDENCE = re.compile(r".+:\d+$")
@@ -107,27 +108,27 @@ def _row_problems(row, fork_owned):
     if not isinstance(extra, dict):
         return ["extra must be an object carrying the lens"]
     lens = extra.get("lens")
-    if lens not in READ_ONLY_LENSES + (DRIVEN,):
-        problems.append(
-            f"lens {lens!r} is not one of {', '.join(READ_ONLY_LENSES + (DRIVEN,))}"
-        )
+    if lens not in ALL_LENSES:
+        problems.append(f"lens {lens!r} is not one of {', '.join(ALL_LENSES)}")
     if row.get("bucket") not in BUCKETS:
         problems.append(
             f"bucket {row.get('bucket')!r} is not one of {', '.join(sorted(BUCKETS))}"
         )
-    for key in ("file", "category", "summary", "failure"):
-        if not isinstance(row.get(key), str) or not row[key]:
-            problems.append(f"{key} is required, a non-empty string")
+    problems.extend(
+        f"{key} is required, a non-empty string"
+        for key in ("file", "category", "summary", "failure")
+        if not isinstance(row.get(key), str) or not row[key]
+    )
     if not isinstance(row.get("line"), int) or isinstance(row.get("line"), bool):
         problems.append("line must be an integer")
     if lens == DRIVEN:
         if row.get("bucket") != "observed":
             problems.append("a driven finding's bucket is observed")
-        for key in ("did", "saw"):
-            if not extra.get(key):
-                problems.append(
-                    f"a driven finding names what it did and saw: {key} is missing"
-                )
+        problems.extend(
+            f"a driven finding names what it did and saw: {key} is missing"
+            for key in ("did", "saw")
+            if not extra.get(key)
+        )
     else:
         if row.get("bucket") == "observed":
             problems.append(
@@ -137,9 +138,11 @@ def _row_problems(row, fork_owned):
         if not isinstance(evidence, list) or not evidence:
             problems.append("evidence is a list of path:line, one per side")
         else:
-            for item in evidence:
-                if not isinstance(item, str) or not _EVIDENCE.match(item):
-                    problems.append(f"evidence {item!r} is not path:line")
+            problems.extend(
+                f"evidence {item!r} is not path:line"
+                for item in evidence
+                if not isinstance(item, str) or not _EVIDENCE.match(item)
+            )
             if row.get("bucket") == "verified" and len(evidence) < 2:
                 problems.append("a verified finding cites two sides of evidence")
         if extra.get("size") not in SIZES:
