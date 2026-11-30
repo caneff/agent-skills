@@ -20,13 +20,10 @@ real prose) is a later skill, not this file.
 """
 
 import json
-import os
 import sys
 from pathlib import Path
 
-sys.path.insert(
-    0, os.path.join(os.path.dirname(__file__), "..", "all-audits", "harness")
-)
+sys.path.insert(0, str(Path(__file__).parent.parent / "all-audits" / "harness"))
 import auditlib
 
 FLOOR = 15
@@ -117,13 +114,9 @@ def normalize(radon_json, coverage_json):
     # radon's, one coverage's), not a genuinely untested one, and every
     # function in it would silently read as 0% covered.
     unmatched_radon = set(radon_json) - set(files)
-    unmatched_coverage_basenames = {
-        os.path.basename(f) for f in set(files) - set(radon_json)
-    }
+    unmatched_coverage_basenames = {Path(f).name for f in set(files) - set(radon_json)}
     collided = {
-        f
-        for f in unmatched_radon
-        if os.path.basename(f) in unmatched_coverage_basenames
+        f for f in unmatched_radon if Path(f).name in unmatched_coverage_basenames
     }
     if collided:
         raise ValueError(

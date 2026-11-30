@@ -6,19 +6,19 @@ Babel, when handed `import`/`export` source without `esModules: true`, so the
 tests bind to the option the hook passes, not to Babel being installed.
 """
 
-import glob
 import json
 import os
 import shutil
 import subprocess
 import textwrap
+from pathlib import Path
 
 import pytest
 
-HERE = os.path.dirname(__file__)
-MERGE = os.path.join(HERE, "merge-hits.cjs")
-HOOK = os.path.join(HERE, "node-coverage-hook.cjs")
-CAPPED = os.path.join(HERE, "capped-run.sh")
+HERE = Path(__file__).parent
+MERGE = HERE / "merge-hits.cjs"
+HOOK = HERE / "node-coverage-hook.cjs"
+CAPPED = HERE / "capped-run.sh"
 
 STUB = textwrap.dedent(
     """
@@ -75,7 +75,7 @@ def _run(project, sources, entry, extra_env=None):
 
 
 def _dumps(project):
-    return [json.load(open(p)) for p in glob.glob(str(project["hits"] / "*.json"))]
+    return [json.loads(p.read_text()) for p in project["hits"].glob("*.json")]
 
 
 @needs_node
