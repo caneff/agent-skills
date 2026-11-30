@@ -14,7 +14,7 @@ shipped product, and use that.
 | Repo | Live layer to use |
 | --- | --- |
 | sudokupad-scripts | `live/` helpers or `npm run look` (`live/README.md`); never a hand-rolled page |
-| penpa-edit | `live/*.live.mjs` helpers (`useBrowser`, `settle`) over `docs/solve.html` |
+| penpa-edit | `live/*.live.mjs` helpers (`useBrowser`, `settle`) over the solve page |
 | sudokumaker-custom-constraints | the recorded-app probes (`SM_LIVE=1`, `app-solve.mjs`), in the local session |
 | twitch-rules-scroller | not verified: see below |
 
