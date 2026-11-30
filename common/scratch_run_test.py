@@ -312,3 +312,17 @@ def test_the_rerun_line_quotes_a_path_with_a_space(npm_stub, tmp_path, monkeypat
     assert (
         r.returncode == 1 and f"re-run: cd '{tmp_path / 'a b'}' && npm ci" in r.stderr
     ), r.stderr
+
+
+def test_the_install_cli_refuses_an_empty_directory(npm_stub, tmp_path):
+    # Path("") is the current directory, so an unset worktree variable must not read as one.
+    r = subprocess.run(
+        [sys.executable, scratch_run.__file__, "install", "", "30"],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+    )
+    assert r.returncode == 1 and "is not a directory" in r.stderr, (
+        r.returncode,
+        r.stderr,
+    )

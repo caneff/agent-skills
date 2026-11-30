@@ -850,3 +850,16 @@ def test_a_section_the_frontier_reader_cannot_read_is_refused_not_filed():
             "t", "```\nnever closed\n", [], blockers=[7]
         )
     assert calls == []
+
+
+def test_declares_blocked_by_finds_frontier_without_the_test_having_put_it_on_the_path(
+    monkeypatch,
+):
+    here = Path(tracker.__file__).resolve().parent
+    spec_dir = str((here / ".." / "implement-spec").resolve())
+    monkeypatch.setattr(
+        sys, "path", [p for p in sys.path if str(Path(p).resolve()) != spec_dir]
+    )
+    monkeypatch.delitem(sys.modules, "frontier")
+    assert tracker._declares_blocked_by("## Blocked by\n\n- #1\n")
+    assert not tracker._declares_blocked_by("no section here\n")

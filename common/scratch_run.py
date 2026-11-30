@@ -138,7 +138,7 @@ def _install_cli(directory, timeout, tail=20):
     0 and silent when the install ran or the tree has no lockfile; exit 1 with npm's last `tail`
     lines and the command to re-run when it did not, so a failed install is never read as a bare
     worktree. A directory that does not exist is a failure, never "no lockfile"."""
-    if not Path(directory).is_dir():
+    if not directory or not Path(directory).is_dir():
         print(
             f"cannot install Node dependencies: {directory!r} is not a directory",
             file=sys.stderr,
