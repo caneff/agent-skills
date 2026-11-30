@@ -559,9 +559,9 @@ def passed_over(ctx, issues, buckets):
     why = {}
     for name in ("blocked", "unresolved"):
         for t in buckets[name]:
-            native = (
-                native_blockers(ctx, issues[t["number"]]) if name == "blocked" else ()
-            )
+            # only an entry with no listed blocker is held by a native dependency
+            unlisted = name == "blocked" and not t["blockers"]
+            native = native_blockers(ctx, issues[t["number"]]) if unlisted else ()
             why[t["number"]] = held_reason(name, t, native)
     placed = {t["number"] for bucket in buckets.values() for t in bucket}
     for n, issue in issues.items():
@@ -1196,13 +1196,11 @@ def seam(ctx, head, log, pr, body):
             return main
         except tracker.TrackerError:
             pass
-    log = str(
-        Path(log).absolute()
-    )  # the commands run in the scratch tree, not in drain's cwd
+    # the commands run in the scratch tree, not in drain's cwd
+    log = str(Path(log).absolute())
     with contextlib.suppress(FileNotFoundError):
-        Path(
-            log
-        ).unlink()  # a conflict writes no log, and an earlier drain's must not answer for it
+        # a conflict writes no log, and an earlier drain's must not answer for it
+        Path(log).unlink()
     state = shlex.quote(str(Path(log).with_suffix("")) + "-selector.json")
     tool = (
         f"{shlex.quote(sys.executable)} {shlex.quote(os.path.normpath(SELECTOR_CHECK))}"
@@ -1321,9 +1319,8 @@ def run_shots(ctx, command, rev, head, out, log):
     merged in when given), its images going to the empty directory `out`. A failed run is a
     `VisualHold`, whatever its exit status: a `DEFER_EXIT` here defers nothing."""
     shutil.rmtree(out, ignore_errors=True)
-    Path(out).mkdir(
-        parents=True
-    )  # `out` is absolute: the command runs in a scratch tree that is then deleted
+    # `out` is absolute: the command runs in a scratch tree that is then deleted
+    Path(out).mkdir(parents=True)
     try:
         scratch_run.run_in_scratch_tree(
             ctx.root,

@@ -371,16 +371,16 @@ class Sandbox:
             ("herdr", STUB_HERDR),
             ("implement-dispatch", STUB_DISPATCH),
         ):
-            write(str(Path(self.bin, name)), body, 0o755)
+            write(Path(self.bin, name), body, 0o755)
         self.origin = str(Path(t, "origin.git"))
         self.repo = str(Path(t, "repo"))
         self.git(t, "init", "-q", "--bare", "-b", "main", self.origin)
         self.git(t, "clone", "-q", self.origin, self.repo)
         self.git(self.repo, "checkout", "-q", "-b", "main")
-        write(str(Path(self.repo, "README")), "x\n")
+        write(Path(self.repo, "README"), "x\n")
         self.git(self.repo, "add", ".")
         self.git(self.repo, "commit", "-qm", "init")
-        write(str(Path(self.repo, "marker")), "m\n")
+        write(Path(self.repo, "marker"), "m\n")
         self.git(self.repo, "add", ".")
         self.git(self.repo, "commit", "-qm", "marker")
         self.git(self.repo, "push", "-q", "origin", "main")
@@ -402,7 +402,7 @@ class Sandbox:
         text = f"## End-to-end seam\n\n- **Seam**: `{seam}`\n- **Blind to**: the live editor\n"
         if narrowed:
             text += f"- **Narrowed**: `{narrowed}`\n"
-        write(str(Path(self.repo, "AGENTS.md")), text)
+        write(Path(self.repo, "AGENTS.md"), text)
         self.git(self.repo, "add", ".")
         self.git(self.repo, "commit", "-q", "--allow-empty", "-m", "seam")
         self.git(self.repo, "push", "-q", "origin", "main")
@@ -559,7 +559,7 @@ class Sandbox:
         )
         if lock:
             Path(self.repo, where).mkdir(parents=True, exist_ok=True)
-            write(str(Path(self.repo, where, "package-lock.json")), "{}\n")
+            write(Path(self.repo, where, "package-lock.json"), "{}\n")
             self.git(self.repo, "add", ".")
             self.git(self.repo, "commit", "-qm", "lockfile")
             self.git(self.repo, "push", "-q", "origin", "main")
@@ -648,7 +648,7 @@ def test_the_choose_log_holds_the_prompt_the_chooser_judged_from_even_when_it_fa
         {1: {}, 2: {"body": "distinctive-excerpt\n## Blocked by\n\n- None\n"}}
     )
     sb.drain("--once", env={"CHOOSER_FAIL": "1"})
-    log = read(str(Path(sb.tmp, "logs", "me__repo-implement-1-choose.log")))
+    log = read(Path(sb.tmp, "logs", "me__repo-implement-1-choose.log"))
     assert "- #2 ticket 2: distinctive-excerpt" in log
 
 
@@ -930,7 +930,7 @@ def test_a_base_branch_modified_refusal_is_retried(sb):
 def test_a_pr_the_wait_refuses_never_reaches_the_seam(sb, env):
     # `verify_pr`'s own settle, not the merge's: the seam is a full test run,
     # so a conflict or a failed check is refused before it, not after.
-    marker = str(Path(str(sb.tmp), "seam-ran"))
+    marker = str(Path(sb.tmp, "seam-ran"))
     sb.write_state({1: {}})
     sb.set_seam(f"touch {marker}")
     sb.drain(
@@ -1050,7 +1050,7 @@ def test_the_seam_runs_on_the_pr_merged_into_current_main(sb):
     # main, `work-1.txt` from the PR, so only the merge holds both.
     sb.write_state({1: {}})
     sb.set_seam("test -e tip && test -e work-1.txt")
-    write(str(Path(sb.repo, "tip")), "t\n")
+    write(Path(sb.repo, "tip"), "t\n")
     sb.git(sb.repo, "add", ".")
     sb.git(sb.repo, "commit", "-qm", "tip")
     sb.git(sb.repo, "push", "-q", "origin", "main")
@@ -1331,7 +1331,7 @@ def test_a_rerun_checks_an_open_pr_without_rebuilding(sb):
     )
     wt = sb.worktree(1)
     sb.git(sb.repo, "worktree", "add", "-q", "-b", "implement-1", wt, "origin/main")
-    write(str(Path(wt, "w.txt")), "w\n")
+    write(Path(wt, "w.txt"), "w\n")
     sb.git(wt, "add", ".")
     sb.git(wt, "commit", "-qm", "worker commit")
     sb.git(wt, "push", "-q", "origin", "HEAD:implement-1")
@@ -1517,7 +1517,7 @@ def test_a_declared_narrowed_command_is_listed_then_run_in_place_of_the_seam(sb)
 
 def test_a_repo_that_declares_no_per_change_command_merges_nothing_and_says_why(sb):
     sb.write_state({1: {}})
-    write(str(Path(sb.repo, "AGENTS.md")), "# Agents\n\nNo seam here.\n")
+    write(Path(sb.repo, "AGENTS.md"), "# Agents\n\nNo seam here.\n")
     sb.git(sb.repo, "add", ".")
     sb.git(sb.repo, "commit", "-qm", "no seam")
     sb.git(sb.repo, "push", "-q", "origin", "main")
@@ -1564,7 +1564,7 @@ def test_a_nested_lockfile_gets_its_dependencies_installed_in_its_own_directory(
 def test_every_tracked_lockfile_gets_its_own_install(sb):
     sb.write_state({1: {}})
     sb.lockfile_repo(where="test-audit")
-    write(str(Path(sb.repo, "package-lock.json")), "{}\n")
+    write(Path(sb.repo, "package-lock.json"), "{}\n")
     sb.git(sb.repo, "add", ".")
     sb.git(sb.repo, "commit", "-qm", "root lockfile")
     sb.git(sb.repo, "push", "-q", "origin", "main")
@@ -2218,7 +2218,7 @@ def test_an_anchor_note_that_names_another_ticket_or_is_malformed_is_not_resumed
 
 def test_a_spec_whose_workspace_is_kept_is_not_picked_again(sb):
     sb.spec_state()
-    Path(sb.repo + "/.claude/worktrees/spec-1").mkdir(parents=True)
+    Path(sb.repo, ".claude", "worktrees", "spec-1").mkdir(parents=True)
     r = sb.drain()
     assert "nothing to drain" in r.stdout
 
@@ -2875,7 +2875,7 @@ def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(
     for key, value in sb.drain_env().items():
         monkeypatch.setenv(key, value)
     gh_log = str(Path(sb.tmp, "gh-called.log"))
-    write(str(Path(sb.bin, "gh")), f'#!/bin/sh\necho "$@" >> {gh_log}\nexit 1\n', 0o755)
+    write(Path(sb.bin, "gh"), f'#!/bin/sh\necho "$@" >> {gh_log}\nexit 1\n', 0o755)
     monkeypatch.setattr(d, "IDLE_GRACE_SECONDS", 0.3)
     branch = "implement-1"
     view = {
@@ -2901,7 +2901,7 @@ def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(
         mem.issue(1)["labels"] = [{"name": "in-progress"}]
         wt = d.workspace_path(ctx, 1, kind)
         sb.git(sb.repo, "worktree", "add", "-q", "-b", branch, wt, "origin/main")
-        write(str(Path(wt, "work-1.txt")), "built\n")
+        write(Path(wt, "work-1.txt"), "built\n")
         sb.git(wt, "add", ".")
         sb.git(wt, "commit", "-qm", "build 1")
         sb.git(wt, "push", "-q", "origin", f"HEAD:{branch}")
@@ -3226,8 +3226,8 @@ def set_deploy(sb, deploy_line, owed_line=""):
     """Commit to main an `AGENTS.md` whose § End-to-end seam also carries the given
     `Deploy` (and `Owed marker`) lines, beside the fixture's `Seam`."""
     sb.set_seam("true")
-    text = read(str(Path(sb.repo, "AGENTS.md"))) + deploy_line + "\n" + owed_line
-    write(str(Path(sb.repo, "AGENTS.md")), text)
+    text = read(Path(sb.repo, "AGENTS.md")) + deploy_line + "\n" + owed_line
+    write(Path(sb.repo, "AGENTS.md"), text)
     sb.git(sb.repo, "add", ".")
     sb.git(sb.repo, "commit", "-qm", "deploy")
     sb.git(sb.repo, "push", "-q", "origin", "main")
@@ -3357,12 +3357,12 @@ VISUAL_CMD = (
 def set_visual(sb, command=VISUAL_CMD, paths="`work-*.txt`"):
     """Commit to main an `AGENTS.md` whose seam section declares a `Visual` command and its paths."""
     sb.set_seam("true")
-    text = read(str(Path(sb.repo, "AGENTS.md")))
+    text = read(Path(sb.repo, "AGENTS.md"))
     if command:
         text += f"- **Visual**: `{command}`\n"
     if paths:
         text += f"- **Visual paths**: {paths} (a user sees these)\n"
-    write(str(Path(sb.repo, "AGENTS.md")), text)
+    write(Path(sb.repo, "AGENTS.md"), text)
     sb.git(sb.repo, "add", ".")
     sb.git(sb.repo, "commit", "-qm", "visual")
     sb.git(sb.repo, "push", "-q", "origin", "main")
@@ -3390,9 +3390,7 @@ def test_a_visual_pr_whose_every_pair_passes_is_judged_with_both_sides_and_merge
     set_visual(sb)
     r = sb.drain("--once", env=visual_env(sb))
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
-    assert (
-        read(str(Path(sb.tmp, "visual.log"))).split() == ["shot"] * 2
-    )  # base, then head
+    assert read(Path(sb.tmp, "visual.log")).split() == ["shot"] * 2  # base, then head
     (run,) = judge_runs(sb)
     assert run["argv"][2:] == ["--permission-mode", "auto"]
     prompt = run["prompt"]
