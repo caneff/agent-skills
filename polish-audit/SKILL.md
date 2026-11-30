@@ -5,9 +5,10 @@ disable-model-invocation: true
 argument-hint: "[path] | driven [path]"
 ---
 
-Audit a shipped product for polish. This skill is a skeleton: it carries the
-repo gate and the lens rules, and the lenses themselves land in later tickets
-of spec #1968. It touches no code and fixes nothing.
+Audit a shipped product for polish: what a person using it reads and sees,
+whether sibling parts do one job one way, and whether tooling and docs match
+what they claim. It touches no code and fixes nothing. The driven lens lands
+in its own ticket under spec #1968.
 
 ## Run
 
@@ -33,4 +34,39 @@ of spec #1968. It touches no code and fixes nothing.
      prompt says so, and the driver starts no run of it. Without `driven`, do
      not start the product, open a browser or drive any page.
 
-3. **Lenses.** None yet; each arrives in its own ticket under #1968.
+3. **Read-only lenses.** Four, one agent each, run in parallel. Each reads its
+   brief in this skill's directory, and every brief points at
+   [`lens-rules.md`](lens-rules.md), the one home of the rules they share
+   (edit nothing, run nothing heavy, honour the ignore file, name the adjacent
+   open issue, `path:line` on every side, verified or suspected):
+   - [`lens-users-read.md`](lens-users-read.md): what users read.
+   - [`lens-siblings.md`](lens-siblings.md): sibling units, from `SIBLINGS` in
+     [`polish.py`](polish.py). Run `python3 ~/.agents/skills/polish-audit/polish.py
+     lenses <repo-name>` first: a repo with no sibling entry gets this lens
+     skipped, and the report says the printed reason.
+   - [`lens-tooling.md`](lens-tooling.md): tooling and test layout.
+   - [`lens-docs.md`](lens-docs.md): docs.
+
+   **penpa-edit** limits every lens to the paths its `.gitattributes` marks
+   `merge=ours` (`polish.py fork-paths <repo>`); the upstream grid-type classes
+   are never read.
+
+4. **Controller checks.** Before relaying a lens's report, spot-check its main
+   claims with a grep or a read, and correct a finding an in-flight branch
+   already fixes (a lens reads the default branch). A doc line that
+   contradicts shipped code goes to Chris as a decision, never as a finding to
+   fix either way.
+
+5. **Write the deliverable** per
+   [`all-audits/harness/AUDIT-RUN.md`](../all-audits/harness/AUDIT-RUN.md):
+   `findings.jsonl` and `report.html`, one finding per row with its lens in
+   `extra.lens`, grouped by lens in the report. Buckets: `verified` and
+   `suspected` are the actionable ones (the driven lens adds `observed`).
+   Check the log before rendering:
+   ```sh
+   python3 ~/.agents/skills/polish-audit/polish.py check findings.jsonl [--root <repo>]
+   ```
+   Exit 1 names each bad row; fix it, never drop it. The grilling that follows
+   sends a rejection to the swept repo's `.audit-ignore.md`
+   ([`IGNORE-FILE.md`](../all-audits/harness/IGNORE-FILE.md)); penpa-edit has
+   none yet, and its first sweep creates it.
