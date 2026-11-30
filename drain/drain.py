@@ -1839,9 +1839,8 @@ def work(ctx, anchor, others, resumed, started, kind):
             if not started:  # a failure before the announce (a dispatch that failed after the claim): the bundle was still worked
                 announce(ctx, anchor, bundle, kind)
                 started[:] = bundle
-            if isinstance(
-                exc, (IdleAfterResume, VisualHold)
-            ):  # the resume was the second try; a screenshot is nothing the worker can fix
+            # no second try: the resume was one, and a screenshot is nothing the worker can fix
+            if isinstance(exc, (IdleAfterResume, VisualHold)):
                 return None, reason
         else:
             return finish(ctx, anchor, branch, view, kind), None
