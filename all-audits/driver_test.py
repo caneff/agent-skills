@@ -3841,8 +3841,9 @@ def test_mechanism_audit_is_in_the_default_sweep_and_not_the_short_one(tmp_path)
     py_plan = driver.plan_sweep(
         py_repo, list(driver.AUDIT_NAMES), force=True, base=cache_dir
     )
-    assert py_plan.not_applicable == {}, (
-        "a Python repo is in every listed audit's languages"
+    assert set(py_plan.not_applicable) <= {"polish-audit"}, (
+        "a Python repo is in every listed audit's languages; polish-audit is "
+        "ruled by repo name (#2082), and this fixture has no origin"
     )
     assert {"dead-code", "type-tightness", "docstring-coverage"} <= set(py_plan.to_run)
     assert "mechanism-audit" not in plan.not_applicable
@@ -4107,3 +4108,113 @@ def test_a_sweep_writes_the_audits_it_starts_for_an_audit_that_waits(tmp_path):
     r = _sweep_with_fake_claude(tmp, cache_dir, bin_dir, "duplication,performance")
     plan = json.loads(Path(tmp, "out", driver.PLAN_FILE).read_text())
     assert sorted(plan["spawned"]) == ["duplication", "performance"], (plan, r.stdout)
+
+
+POLISH_REPOS = [
+    "sudokupad-scripts",
+    "penpa-edit",
+    "twitch-rules-scroller",
+    "sudokumaker-custom-constraints",
+]
+
+
+def _origin_repo(tmp_path, dirname, remote_name):
+    """A repo at `dirname` tracking `app.js`, its origin `caneff/<remote_name>`."""
+    (path,) = _mkdirs(tmp_path, dirname)
+    _git_init_tracking(path, "app.js")
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            path,
+            "remote",
+            "add",
+            "origin",
+            f"https://github.com/caneff/{remote_name}.git",
+        ],
+        check=True,
+        env=driver.scrubbed_env(),
+    )
+    return path
+
+
+def test_polish_audit_is_planned_on_a_named_repo_and_not_applicable_elsewhere(tmp_path):
+    """#2082: a repo whose origin is one of `polish-audit`'s `repos` plans it;
+    any other reports it not applicable with the repo's name, and a checkout
+    with no github origin is never planned on a guess. The checkout's own
+    directory name is not what matches (a sweep runs in a scratch worktree)."""
+    (cache_dir,) = _mkdirs(tmp_path, "cache_dir")
+    for name in POLISH_REPOS:
+        repo = _origin_repo(tmp_path, f"wt-{name}", name)
+        plan = driver.plan_sweep(repo, ["polish-audit"], force=True, base=cache_dir)
+        assert plan.to_run == ["polish-audit"] and plan.not_applicable == {}, name
+    other = _origin_repo(tmp_path, "penpa-edit-copy", "agent-skills")
+    plan = driver.plan_sweep(other, ["polish-audit"], force=True, base=cache_dir)
+    assert "agent-skills" in plan.not_applicable["polish-audit"], plan
+    (bare,) = _mkdirs(tmp_path, "penpa-edit")
+    _git_init_tracking(bare, "app.js")
+    plan = driver.plan_sweep(bare, ["polish-audit"], force=True, base=cache_dir)
+    assert "no github origin" in plan.not_applicable["polish-audit"], plan
+
+
+def test_a_sweep_starts_polish_audit_on_a_named_repo_only(tmp_path):
+    """#2082 through the driver and the fake `claude`: the named repo starts
+    `/polish-audit`; the other gets a not-applicable manifest and no start."""
+    (cache_dir, bin_dir) = _mkdirs(tmp_path, "cache_dir", "bin_dir")
+    for dirname, remote, starts_polish in (
+        ("named", "penpa-edit", True),
+        ("other", "agent-skills", False),
+    ):
+        repo = _origin_repo(tmp_path, dirname, remote)
+        starts = str(tmp_path / f"starts-{dirname}")
+        open(starts, "w").close()
+        r = _sweep_with_fake_claude(
+            repo, cache_dir, bin_dir, "polish-audit", FAKE_CLAUDE_STARTS=starts
+        )
+        assert ("/polish-audit" in open(starts).read()) is starts_polish, r.stdout
+        if not starts_polish:
+            assert "[polish-audit] not applicable" in r.stdout, r.stdout
+            manifest = json.loads(
+                Path(repo, "out", "manifests", "polish-audit", "manifest.json").read_text()
+            )
+            assert manifest["not_applicable"].startswith("repo agent-skills"), manifest
+
+
+def test_a_default_sweep_never_invokes_the_driven_lens(tmp_path):
+    """#2082: polish-audit is in the default sweep (not the short set), and its
+    sweep prompt names the read-only lenses only, with no `driven` argument the
+    skill would take as the opt-in."""
+    from audits_data import SHORT_SET
+
+    assert "polish-audit" in driver.AUDIT_NAMES and "polish-audit" not in SHORT_SET
+    (cache_dir, bin_dir) = _mkdirs(tmp_path, "cache_dir", "bin_dir")
+    repo = _origin_repo(tmp_path, "named", "penpa-edit")
+    prompts = str(tmp_path / "prompts")
+    open(prompts, "w").close()
+    _sweep_with_fake_claude(
+        repo, cache_dir, bin_dir, "polish-audit", FAKE_CLAUDE_PROMPTS=prompts
+    )
+    prompt = open(prompts).read()
+    assert prompt.startswith(f"/polish-audit {repo}\n"), prompt
+    assert "never runs in a sweep: do not run it" in prompt, prompt
+    assert "/polish-audit driven" not in prompt, prompt
+
+
+def test_the_repo_check_cli_answers_by_exit_code(tmp_path):
+    """The skill's step 1: `auditlib.py --repo-applicable` exits 0 on a named
+    repo, 3 on another, and 1 for an audit that lists no repos."""
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "harness", "auditlib.py")
+    named = _origin_repo(tmp_path, "named", "penpa-edit")
+    other = _origin_repo(tmp_path, "other", "agent-skills")
+
+    def run(audit, repo):
+        return subprocess.run(
+            [sys.executable, script, "--repo-applicable", audit, repo],
+            capture_output=True,
+            text=True,
+        )
+
+    assert (run("polish-audit", named).returncode, run("polish-audit", named).stdout) == (0, "applicable\n")
+    r = run("polish-audit", other)
+    assert r.returncode == 3 and r.stdout.startswith("not applicable: repo agent-skills"), r
+    assert run("dead-code", named).returncode == 1

@@ -43,7 +43,14 @@ import pagelib
 import shellcmd
 import sweep_numbers
 import tracker
-from audits_data import AUDIT_LANGUAGES, AUDIT_NAMES, GATED, SHORT_SET
+from audits_data import (
+    AUDIT_LANGUAGES,
+    AUDIT_NAMES,
+    AUDIT_REPOS,
+    GATED,
+    SHORT_SET,
+    SWEEP_SCOPE,
+)
 from mutation_run import parse_utc
 from procs import claude_env, scrubbed_env
 from procs import run as _run
@@ -290,6 +297,8 @@ def audit_prompt(name, repo, manifest_path=None):
         "trees (node_modules, .venv, dist, vendor, build output, lockfiles), any .git/ tree, and any worktrees/ "
         "tree — audit only the project's own tracked source. " + NO_OPEN_INSTRUCTION
     )
+    if name in SWEEP_SCOPE:
+        override += " " + SWEEP_SCOPE[name]
     manifest_block = manifest_instruction(manifest_path) if manifest_path else ""
     if manifest_path and ignore_block:
         manifest_block += (
@@ -487,7 +496,7 @@ def write_not_applicable(name, language, manifest):
                 title=f"{name}: not applicable",
                 kicker=name,
                 h1=f"NOT APPLICABLE: {html.escape(language)}",
-                lede=f"{name} reads Python source and this repo has none; it did not run.",
+                lede=f"{name} does not apply to this repo ({html.escape(language)}); it did not run.",
                 body="",
                 prefix="../",
             )
@@ -836,8 +845,13 @@ def plan_sweep(repo, selected, force, base=None, key=None):
                     f"[{name}] cache says skip but cached report is gone — running fresh"
                 )
         plan.to_run.append(name)
+    for n in plan.to_run:
+        if n in AUDIT_REPOS and (why := auditlib.repo_not_applicable(repo, AUDIT_REPOS[n])):
+            plan.not_applicable[n] = why
     verdicts = {}  # one answer per distinct language list, once per sweep
     for n in plan.to_run:
+        if n in plan.not_applicable:
+            continue
         if n in AUDIT_LANGUAGES:
             languages = tuple(AUDIT_LANGUAGES[n])
             if languages not in verdicts:

@@ -49,6 +49,7 @@ instead, with no separate log file:
 - `dependencies` — dependencies unused, undeclared, more than one major version behind, or with a known advisory; two doing one job.
 - `orphan-files` — scripts, fixtures, data files and docs nothing names; environment variables read and set nowhere, config keys set and read nowhere.
 - `performance` — the slowest tests ranked against what only they cover, and code written slowly (a process or network call in a loop, a repeated parse, a quadratic loop).
+- `polish-audit` — what a person sees and uses in a shipped product; planned only on the repos in its `repos` field (sudokupad-scripts, penpa-edit, twitch-rules-scroller, sudokumaker-custom-constraints) and "not applicable" elsewhere. Its read-only lenses run in the sweep; its driven lens (clicks through the product) is opt-in by name, never in a sweep (#2082).
 
 `skill-audit` is **not** in the set — it scans the global skills directory, not
 this repo. `mutation-audit` is **not** in the set either — it is opt-in and
@@ -152,6 +153,15 @@ stated once here:
   clean pass, and the report is never cached as a clean result. The smoke
   test is the first audit that starts `claude`; when none does, there is no
   smoke test and the sweep says so.
+
+An audit may also list `repos` (`polish-audit`, #2082): the repo names
+(`name` of the origin's `owner/name`) it is planned for. Elsewhere `plan_sweep`
+reports it not applicable by the same manifest and index path as above, with
+the repo name as the reason; a checkout with no github.com origin has no name
+and is not applicable. `auditlib.py --repo-applicable <audit> <repo>` is the
+standalone check, same exit codes as `--applicable`. An audit's `sweep_scope`
+line is appended to its sweep prompt, which is how `polish-audit`'s driven lens
+stays out of every sweep.
 
 ## Run
 
