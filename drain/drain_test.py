@@ -3576,7 +3576,9 @@ def test_a_judge_that_cannot_start_is_a_hand_off_never_a_nudge_or_a_crash(sb):
     sb.write_state({1: {}})
     set_visual(sb)
     os.remove(os.path.join(sb.bin, "claude"))  # one ticket: the chooser is never asked
-    r = sb.drain("--once", env=visual_env(sb))
+    # a PATH of the stubs and the system's own, so no real `claude` answers in its place
+    path = os.pathsep.join([sb.bin, "/usr/bin", "/bin"])
+    r = sb.drain("--once", env=visual_env(sb, PATH=path))
     assert "merged" not in sb.state() and "unexpected" not in r.stderr
     assert "ready-for-human" in sb.labels(1)
     assert "claude" in sb.handed_comment(1)[0], r.stdout + r.stderr
