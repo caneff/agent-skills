@@ -127,7 +127,7 @@ def declaration(root):
     """`Declaration` for a repo on disk, or `None` when its `AGENTS.md` is
     missing or declares nothing."""
     try:
-        with Path(root) / "AGENTS.md".open() as fh:
+        with (Path(root) / "AGENTS.md").open() as fh:
             return parse_declaration(fh.read())
     except OSError:
         return None
