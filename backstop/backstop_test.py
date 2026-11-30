@@ -11,13 +11,15 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-BACKSTOP = os.path.join(HERE, "backstop.py")
-sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(HERE, os.pardir, "common"))
+HERE = Path(__file__).resolve().parent
+# A `str`: the wrapper scripts spell it with `!r`; a `Path`'s repr is not source.
+BACKSTOP = str(HERE / "backstop.py")
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "common"))
 import tracker
 
 FAKE_GH = r"""#!/usr/bin/env python3
@@ -95,15 +97,16 @@ AGENTS = (
 
 
 def write(path, text, mode=None):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w") as f:
         f.write(text)
     if mode:
-        os.chmod(path, mode)
+        path.chmod(mode)
 
 
 def read(path):
-    with open(path) as f:
+    with Path(path).open() as f:
         return f.read()
 
 
@@ -111,33 +114,32 @@ class Sandbox:
     """A repo, a bare origin, the fakes on PATH and an isolated HOME."""
 
     def __init__(self, tmp_path):
-        t = str(tmp_path)
-        self.tmp = t
-        self.home = os.path.join(t, "home")
-        os.mkdir(self.home)
+        t = self.tmp = tmp_path
+        self.home = t / "home"
+        self.home.mkdir()
         write(
-            os.path.join(self.home, ".gitconfig"),
+            self.home / ".gitconfig",
             "[user]\n\tname = t\n\temail = t@example.test\n",
         )
         self.env = {
             **os.environ,
-            "HOME": self.home,
-            "GIT_CONFIG_GLOBAL": os.path.join(self.home, ".gitconfig"),
+            "HOME": str(self.home),
+            "GIT_CONFIG_GLOBAL": str(self.home / ".gitconfig"),
             "GIT_CONFIG_NOSYSTEM": "1",
         }
-        self.bin = os.path.join(t, "bin")
-        os.mkdir(self.bin)
-        write(os.path.join(self.bin, "gh"), FAKE_GH, 0o755)
-        self.notify = os.path.join(t, "notify")
+        self.bin = t / "bin"
+        self.bin.mkdir()
+        write(self.bin / "gh", FAKE_GH, 0o755)
+        self.notify = t / "notify"
         write(self.notify, FAKE_NOTIFY, 0o755)
-        self.state_dir = os.path.join(t, "state")
-        self.state_path = os.path.join(t, "gh.json")
-        self.notify_log = os.path.join(t, "notify.log")
-        self.jobs_log = os.path.join(t, "jobs.log")
+        self.state_dir = t / "state"
+        self.state_path = t / "gh.json"
+        self.notify_log = t / "notify.log"
+        self.jobs_log = t / "jobs.log"
         # A path carrying `github.com/me/repo`: the helper's origin_slug reads it as that repo's remote.
-        self.origin = os.path.join(t, "github.com", "me", "repo.git")
-        os.makedirs(os.path.dirname(self.origin))
-        self.repo = os.path.join(t, "repo")
+        self.origin = t / "github.com" / "me" / "repo.git"
+        self.origin.parent.mkdir(parents=True)
+        self.repo = t / "repo"
         self.git(t, "init", "-q", "--bare", "-b", "main", self.origin)
         self.git(t, "clone", "-q", self.origin, self.repo)
         self.git(self.repo, "checkout", "-q", "-b", "main")
@@ -161,7 +163,7 @@ class Sandbox:
     def commit(self, message, files):
         """One commit on main, pushed, as a squash merge lands; its sha."""
         for name, text in files.items():
-            write(os.path.join(self.repo, name), text)
+            write(self.repo / name, text)
         self.git(self.repo, "add", ".")
         self.git(self.repo, "commit", "-qm", message)
         self.git(self.repo, "push", "-q", "origin", "HEAD:main")
@@ -176,15 +178,23 @@ class Sandbox:
     def run(self, seam, jobs="3", extra=None, flags=(), script=BACKSTOP):
         env = {
             **self.env,
-            "PATH": self.bin + os.pathsep + os.environ["PATH"],
-            "FAKE_STATE": self.state_path,
+            "PATH": str(self.bin) + os.pathsep + os.environ["PATH"],
+            "FAKE_STATE": str(self.state_path),
             "FAKE_SEAM": seam,
-            "NOTIFY_LOG": self.notify_log,
-            "JOBS_LOG": self.jobs_log,
-            "BACKSTOP_DIR": self.state_dir,
+            "NOTIFY_LOG": str(self.notify_log),
+            "JOBS_LOG": str(self.jobs_log),
+            "BACKSTOP_DIR": str(self.state_dir),
             **(extra or {}),
         }
-        args = ["python3", script, "--repo", self.repo, "--notify", self.notify, *flags]
+        args = [
+            "python3",
+            str(script),
+            "--repo",
+            str(self.repo),
+            "--notify",
+            str(self.notify),
+            *flags,
+        ]
         if jobs is not None:
             args += ["--jobs", jobs]
         return subprocess.run(
@@ -192,26 +202,18 @@ class Sandbox:
         )
 
     def last_green(self):
-        path = os.path.join(self.state_dir, "last-green-me__repo")
-        return read(path).strip() if os.path.exists(path) else None
+        path = self.state_dir / "last-green-me__repo"
+        return read(path).strip() if path.exists() else None
 
     def notes(self):
-        return (
-            read(self.notify_log).splitlines()
-            if os.path.exists(self.notify_log)
-            else []
-        )
+        return read(self.notify_log).splitlines() if self.notify_log.exists() else []
 
     def tickets(self):
         return self.gh_state()["issues"]
 
     def misses(self):
-        path = os.path.join(self.state_dir, "selector-verdicts-me__repo.jsonl")
-        rows = (
-            [json.loads(x) for x in read(path).splitlines()]
-            if os.path.exists(path)
-            else []
-        )
+        path = self.state_dir / "selector-verdicts-me__repo.jsonl"
+        rows = [json.loads(x) for x in read(path).splitlines()] if path.exists() else []
         return [r["suite"] for r in rows if r["verdict"] == "miss"]
 
     def set(self, **fields):
@@ -330,7 +332,7 @@ def test_always_on_overrun_is_read_past_a_comma_in_the_incomplete_reason(sb):
 
 def test_red_night_prints_the_overruns_of_the_suites_that_ran(sb):
     write(
-        os.path.join(sb.repo, "seam.sh"),
+        sb.repo / "seam.sh",
         FAKE_SEAM.replace(
             "  red)",
             '  red) echo "PASS a/a_test.py (30.1s cpu, over its 25s budget)"; echo "FAIL b/b.test.sh"; exit 1 ;;\n  red_old)',
@@ -345,9 +347,9 @@ def test_red_night_prints_the_overruns_of_the_suites_that_ran(sb):
 
 def test_ci_green_night_does_not_report_an_old_local_seam_log(ci):
     """The local log a failed CI night left is not this night's."""
-    os.makedirs(ci.state_dir, exist_ok=True)
+    ci.state_dir.mkdir(parents=True, exist_ok=True)
     write(
-        os.path.join(ci.state_dir, "full-seam-me__repo.log"),
+        ci.state_dir / "full-seam-me__repo.log",
         "PASS a/a_test.py (30.1s cpu, over its 25s budget)\n",
     )
     ci_run(ci, ci.ci_sha, "success")
@@ -483,9 +485,7 @@ def test_ticket_that_could_not_be_filed_is_notified_and_exits_3(sb):
 
 def test_notifier_that_fails_exits_3(sb):
     red_night(sb)
-    out = sb.run(
-        "red", extra={"NOTIFY_LOG": os.path.join(sb.tmp, "no-such-dir", "log")}
-    )
+    out = sb.run("red", extra={"NOTIFY_LOG": str(sb.tmp / "no-such-dir" / "log")})
     assert out.returncode == 3 and "notification not sent" in out.stderr
     assert len(sb.tickets()) == 1
 
@@ -591,9 +591,7 @@ def test_silent_seam_after_npm_ci_output_is_inconclusive(sb):
     the seam's, so a seam that exits 0 and prints nothing stays inconclusive."""
     assert sb.run("green").returncode == 0
     green = sb.last_green()
-    write(
-        os.path.join(sb.bin, "npm"), "#!/bin/sh\necho 'added 3 packages in 1s'\n", 0o755
-    )
+    write(sb.bin / "npm", "#!/bin/sh\necho 'added 3 packages in 1s'\n", 0o755)
     sb.commit("lock (#9)", {"package-lock.json": "{}\n"})
     assert_inconclusive(sb, sb.run("silent"), green, "printed nothing")
 
@@ -603,9 +601,7 @@ def test_repo_owned_by_someone_else_is_refused_before_anything_runs(sb):
     out = sb.run("red")
     assert out.returncode == 2, out.stderr
     assert sb.tickets() == [] and sb.last_green() is None
-    assert not os.path.exists(sb.jobs_log), (
-        "no seam runs on a repo the caller does not own"
-    )
+    assert not sb.jobs_log.exists(), "no seam runs on a repo the caller does not own"
     (note,) = sb.notes()
     assert "inconclusive" in note and "is not owned by someone-else" in note, note
     assert "seam could not start" not in note, note
@@ -613,31 +609,31 @@ def test_repo_owned_by_someone_else_is_refused_before_anything_runs(sb):
 
 def test_a_repo_whose_owner_is_on_the_owned_list_runs(sb):
     """`chinstrap45` is not the login, but it is on `common/owned-owners.txt` (#2005)."""
-    listed = os.path.join(sb.tmp, "hosts", "github.com", "chinstrap45", "repo.git")
-    os.makedirs(os.path.dirname(listed))
-    os.symlink(sb.origin, listed)
+    listed = sb.tmp / "hosts" / "github.com" / "chinstrap45" / "repo.git"
+    listed.parent.mkdir(parents=True)
+    listed.symlink_to(sb.origin)
     sb.git(sb.repo, "remote", "set-url", "origin", listed)
     sb.set(repo="chinstrap45/repo")
     out = sb.run("green")
     assert out.returncode == 0, (out.stdout, out.stderr, sb.notes())
-    assert os.path.exists(sb.jobs_log), "the seam ran"
+    assert sb.jobs_log.exists(), "the seam ran"
 
 
 def test_an_unreadable_owned_list_is_refused_as_inconclusive(sb):
     """A lost `common/owned-owners.txt` refuses even the login's own repo (#2005)."""
-    wrapper = os.path.join(sb.tmp, "no-list-backstop.py")
+    wrapper = sb.tmp / "no-list-backstop.py"
     write(
         wrapper,
         "import runpy, sys\n"
-        f"sys.path.insert(0, {os.path.join(HERE, os.pardir, 'common')!r})\n"
+        f"sys.path.insert(0, {str(HERE.parent / 'common')!r})\n"
         "import owners\n"
-        f"owners.OWNERS_FILE = {os.path.join(sb.tmp, 'missing-list')!r}\n"
+        f"owners.OWNERS_FILE = {str(sb.tmp / 'missing-list')!r}\n"
         f"sys.argv[0] = {BACKSTOP!r}\n"
         f"runpy.run_path({BACKSTOP!r}, run_name='__main__')\n",
     )
     out = sb.run("green", script=wrapper)
     assert out.returncode == 2, out.stderr
-    assert not os.path.exists(sb.jobs_log), "no seam runs when ownership cannot be read"
+    assert not sb.jobs_log.exists(), "no seam runs when ownership cannot be read"
     (note,) = sb.notes()
     assert (
         "inconclusive" in note
@@ -648,16 +644,14 @@ def test_an_unreadable_owned_list_is_refused_as_inconclusive(sb):
 
 def test_an_origin_that_is_not_on_github_is_refused_before_anything_runs(sb):
     """A remote with no `github.com/<owner>/<name>` in it names no repo to file in or to own."""
-    elsewhere = os.path.join(sb.tmp, "elsewhere", "repo.git")
-    os.makedirs(os.path.dirname(elsewhere))
-    os.symlink(sb.origin, elsewhere)
+    elsewhere = sb.tmp / "elsewhere" / "repo.git"
+    elsewhere.parent.mkdir(parents=True)
+    elsewhere.symlink_to(sb.origin)
     sb.git(sb.repo, "remote", "set-url", "origin", elsewhere)
     out = sb.run("red")
     assert out.returncode == 2, out.stderr
     assert sb.tickets() == [] and sb.last_green() is None
-    assert not os.path.exists(sb.jobs_log), (
-        "no seam runs on a repo with no GitHub origin"
-    )
+    assert not sb.jobs_log.exists(), "no seam runs on a repo with no GitHub origin"
     (note,) = sb.notes()
     assert "inconclusive" in note and "its origin is not a github.com repo" in note, (
         note
@@ -692,11 +686,11 @@ def test_an_unexpected_crash_is_an_inconclusive_night_not_a_red_one(sb):
 
 def test_a_backstop_that_cannot_import_its_neighbours_is_inconclusive(sb):
     """A copy of backstop.py with no drain/ beside it: the import fails."""
-    lone = os.path.join(sb.tmp, "lone", "backstop", "backstop.py")
+    lone = sb.tmp / "lone" / "backstop" / "backstop.py"
     write(lone, read(BACKSTOP))
     out = sb.run("green", script=lone)
     assert out.returncode == 2, out.stderr
-    assert sb.last_green() is None and not os.path.exists(sb.jobs_log)
+    assert sb.last_green() is None and not sb.jobs_log.exists()
     (note,) = sb.notes()
     assert "inconclusive" in note and "could not import" in note, note
 
@@ -704,8 +698,8 @@ def test_a_backstop_that_cannot_import_its_neighbours_is_inconclusive(sb):
 def test_a_backstop_night_never_loads_drain(sb):
     """Run the backstop under a wrapper that reports whether `drain` ended up in `sys.modules`;
     the night goes green and drain was never imported."""
-    seen = os.path.join(sb.tmp, "modules.txt")
-    wrapper = os.path.join(sb.tmp, "wrap.py")
+    seen = sb.tmp / "modules.txt"
+    wrapper = sb.tmp / "wrap.py"
     write(
         wrapper,
         "import runpy, sys\n"
@@ -713,7 +707,7 @@ def test_a_backstop_night_never_loads_drain(sb):
         f"    runpy.run_path({BACKSTOP!r}, run_name='__main__')\n"
         "except SystemExit as e:\n"
         "    code = e.code\n"
-        f"    open({seen!r}, 'w').write('drain' if 'drain' in sys.modules else 'clean')\n"
+        f"    open({str(seen)!r}, 'w').write('drain' if 'drain' in sys.modules else 'clean')\n"
         "    raise\n",
     )
     out = sb.run("green", script=wrapper)
@@ -806,7 +800,7 @@ def test_ci_repo_green_comes_from_its_scheduled_run_and_no_seam_runs(ci):
         "the record is the sha the scheduled run read, not the tip"
     )
     assert later != ci.ci_sha
-    assert not os.path.exists(ci.jobs_log), "no local seam runs for a CI repo"
+    assert not ci.jobs_log.exists(), "no local seam runs for a CI repo"
 
 
 def test_a_scheduled_workflow_without_the_flag_runs_the_seam_locally(ci):
@@ -856,7 +850,7 @@ def test_ci_repo_red_names_the_runs_failed_suites_with_verdicts(ci):
         "the merges are those up to the run's sha, not the tip"
     )
     assert f"actions/runs/{run_id}" in ticket["body"]
-    assert not os.path.exists(ci.jobs_log)
+    assert not ci.jobs_log.exists()
     assert ci.misses() == ["b/b.test.sh"]
 
 
@@ -922,7 +916,7 @@ def test_ci_repo_missing_or_unreadable_scheduled_run_is_inconclusive(ci, setup, 
     out = ci.run("green", flags=GATE)
     assert out.returncode == 2, out.stderr
     assert ci.last_green() is None, "an inconclusive night is never recorded green"
-    assert ci.tickets() == [] and not os.path.exists(ci.jobs_log)
+    assert ci.tickets() == [] and not ci.jobs_log.exists()
     (note,) = ci.notes()
     assert "inconclusive" in note and why in note, note
 
@@ -938,7 +932,7 @@ def test_ci_run_list_that_fails_is_inconclusive(ci):
 def _ctx(tracker):
     import backstop
 
-    return backstop, backstop.Ctx("/x", "o/r", "origin/main", "/x", tracker)
+    return backstop, backstop.Ctx("/x", "o/r", "origin/main", Path("/x"), tracker)
 
 
 def _bug(n, body, **extra):
@@ -1005,7 +999,7 @@ def test_a_filed_red_seam_ticket_reads_as_unblocked_and_keeps_its_marker_before_
     assert filed.index("<!-- backstop suites:") < filed.index("## Blocked by"), filed
     assert backstop.open_backstop_tickets(ctx) == {"a/a_test.py": 1}
     monkeypatch.setenv("FRONTIER_SETTLE_SECONDS", "0")
-    monkeypatch.syspath_prepend(os.path.join(HERE, os.pardir, "implement-spec"))
+    monkeypatch.syspath_prepend(str(HERE.parent / "implement-spec"))
     import frontier
 
     got = frontier.frontier("owner/repo", "ready-for-agent", tracker=t)
