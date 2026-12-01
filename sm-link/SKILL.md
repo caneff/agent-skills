@@ -5,9 +5,16 @@ description: Inspect, edit and hand over SudokuMaker puzzle links (sudokumaker.a
 
 # SudokuMaker links
 
-Two scripts in the **gridfind** checkout do this work. Run them from there.
-Never write a fresh decoder — a hand-rolled lzstring round trip is how the same
-eight scratch scripts get written again.
+One script, `sm_link.py` beside this file, does the inspect, decode and encode
+work on **sudoku-kit**'s codec, which reads both payload formats the app writes
+(`D`, raw deflate, and the older `N`, lz-string) and resolves short links. Run
+it under sudoku-kit's environment (`SM` below is that command). Never write a
+fresh decoder — a hand-rolled lzstring round trip is how the same eight scratch
+scripts get written again.
+
+```
+SM="uv run --directory ~/src/sudoku-kit python ~/.agents/skills/sm-link/sm_link.py"
+```
 
 SudokuMaker only. SudokuPad links (`scl` prefix, a different app) are a
 different format; `sudokupad-art/codec.py` handles those.
@@ -15,15 +22,20 @@ different format; `sudokupad-art/codec.py` handles those.
 ## Inspect a link
 
 ```
-uv run --directory ~/src/gridfind python scripts/inspect_link.py '<link>' ['<link>' ...]
+$SM inspect '<link>' ['<link>' ...]
 ```
 
-Takes links as arguments or on stdin, one per line. A batch costs one startup,
-so pass them all at once. One line per link:
+A link is a full link, a bare payload, a short link
+(`https://sudokumaker.app/p/<id>`, one GET to resolve it) or a file holding
+one. Links come as arguments or on stdin, one per line. A batch costs one
+startup, so pass them all at once. One line per link:
 
 ```
-11x11 · 121 cells · 37 givens · ring: 27/40 · entered: 0 · types {0,1,301,1000,2000} · active: 301x2 · verdict: found
+11x11 · 121 cells · 37 givens · ring: 27/40 · entered: 0 · types {0,1,301,1000,2000}
 ```
+
+A link that fails is named on stderr, the rest still print, and the exit is 1.
+A missing `width` is read as 9, since the app leaves it out of a classic 9x9.
 
 - **ring** — how much of the outer ring is filled. Edge-clue puzzles (Numbered
   Rooms, Skyscraper) keep their outside clues there, so a full ring means every
@@ -31,17 +43,18 @@ so pass them all at once. One line per link:
 - **entered** — non-given cells holding a value or a pencil mark. **Anything
   above 0 means a shared link opens with work already done**, unless the ring
   holds the clues on purpose.
-- **verdict** — gridfind's own solve result, not a share check.
+- **types** — the constraint type ids present. There is no solve verdict: nothing here runs a solver.
 
 ## Edit a link
 
 ```
-uv run --directory ~/src/gridfind python scripts/link_file.py decode '<link>' board.json
-uv run --directory ~/src/gridfind python scripts/link_file.py encode board.json link.txt
+$SM decode '<link>' board.json
+$SM encode board.json link.txt
 ```
 
-`decode` also accepts a file holding a link. Either path may be `-` for stdin
-or stdout.
+`decode` also accepts a file holding a link or a short link. Either path may be
+`-` for stdin or stdout. `encode` writes an `N` link and refuses one that does
+not decode back to the document.
 
 The round trip preserves the **document**, not the link text: a link the app
 wrote and a link written here can compress differently and still open the same
@@ -105,7 +118,7 @@ Two exceptions:
 SudokuMaker lives at sudokumaker.app — sudokumaker.com is a parked domain. For
 wire-format questions, read the app's `main-*.js` bundle (live fetch, or the
 HAR under `examples/_shared` in **sudokumaker-custom-constraints**), and check
-**gridfind**'s `docs/research/` for the recorded method before re-deriving it.
+**sudoku-kit**'s `link_codec.py` docstring before re-deriving it.
 
 ## Stripping a board for timing
 
