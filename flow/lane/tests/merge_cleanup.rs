@@ -3649,3 +3649,47 @@ fn a_scratch_refusal_does_not_offer_the_discardable_line() {
     let run = c.mc(Tools::Full, &["--repo", s(&r2), "caneff/open-one", "--force"], &[]);
     assert!(!run.ok && !run.stderr.contains("**Discardable**:"), "{}", run.text());
 }
+
+/// `gh pr update-branch` merges the base into the PR's remote branch, so the
+/// merged PR's head is a commit the local branch has never seen. `moved`
+/// pushes `extra` commits onto origin's copy of `b` from a second clone and
+/// records the new origin head as merged PR 7 into main.
+fn move_remote_head(c: &support::cleanup::Cleanup, repo: &std::path::Path, b: &str) {
+    let other = c.root().join("updater");
+    let (o, origin) = (s(&other), c.root().join("r1.origin.git"));
+    c.git_ok(&["clone", "-q", s(&origin), o]);
+    c.git_ok(&["-C", o, "checkout", "-q", b]);
+    std::fs::write(other.join("g"), "from update-branch\n").unwrap();
+    c.git_ok(&["-C", o, "add", "g"]);
+    c.git_ok(&["-C", o, "-c", "user.name=u", "-c", "user.email=u@example.invalid", "commit", "-qm", "update branch"]);
+    c.git_ok(&["-C", o, "push", "-q", "origin", b]);
+    let head = c.rev(&other, "HEAD");
+    std::fs::write(c.pr_heads().join(b.replace('/', "__")), format!("7 {head} main")).unwrap();
+    assert_ne!(c.rev(repo, b), head);
+}
+
+#[test]
+fn a_local_tip_that_is_an_ancestor_of_the_merged_prs_head_counts_as_merged() {
+    let c = Cleanup::new();
+    let r = c.mkfixture("r1");
+    move_remote_head(&c, &r, "caneff/open-one");
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/open-one"], &[]);
+    assert!(run.ok && !run.has("--force"), "{}", run.text());
+    assert!(!c.has_branch(&r, "caneff/open-one"));
+    assert!(!c.has_branch(&c.root().join("r1.origin.git"), "caneff/open-one"), "remote branch survived");
+}
+
+#[test]
+fn a_local_tip_with_a_commit_the_merged_prs_head_lacks_is_still_refused() {
+    let c = Cleanup::new();
+    let r = c.mkfixture("r1");
+    move_remote_head(&c, &r, "caneff/open-one");
+    c.git_ok(&["-C", s(&r), "checkout", "-q", "caneff/open-one"]);
+    std::fs::write(r.join("h"), "local only\n").unwrap();
+    c.git_ok(&["-C", s(&r), "add", "h"]);
+    c.git_ok(&["-C", s(&r), "commit", "-qm", "unpushed"]);
+    c.git_ok(&["-C", s(&r), "checkout", "-q", "main"]);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/open-one"], &[]);
+    assert!(!run.ok && run.has("not merged"), "{}", run.text());
+    assert!(c.has_branch(&r, "caneff/open-one"));
+}

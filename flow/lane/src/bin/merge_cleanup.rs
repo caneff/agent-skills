@@ -117,7 +117,9 @@ directory the walk cannot read is not known to be empty, so it still
 refuses.
 
 Merged means landed on the default branch, by a merged PR whose head is the
-tip or, without gh, the tip being an ancestor of origin/<default>. A slice of
+tip or has the tip as an ancestor (#2140: `gh pr update-branch` moves the
+remote head past the local tip; the fork-point and own-commit rules below
+apply to it) or, without gh, the tip being an ancestor of origin/<default>. A slice of
 a spec — a branch whose recorded base, `git config branch.<branch>.base`, is
 spec-<p> — also counts as merged once it has landed on spec-<p> the same way.
 A PR into any other base is not a landing: a branch with no recorded base
@@ -1058,7 +1060,13 @@ impl Cleanup {
             for line in prs.lines() {
                 let mut f = line.split_whitespace();
                 let (n, h, into) = (f.next().unwrap_or(""), f.next().unwrap_or(""), f.next().unwrap_or(""));
-                if h.is_empty() || h != tip {
+                if h.is_empty() {
+                    continue;
+                }
+                // A PR head the local tip is behind (`gh pr update-branch` moved
+                // the remote) still holds every commit of the tip, so it is the
+                // tip's landing; a tip past or beside it is not.
+                if h != tip && !self.tip_behind_head(path, b, &tip, h) {
                     continue;
                 }
                 let slice = slice_of.as_deref() == Some(into);
@@ -1072,25 +1080,7 @@ impl Cleanup {
             }
         }
         quiet_ok("git", &["-C", path, "fetch", "-q", "origin"]);
-        // A tip still at its fork point has landed nothing: it is an ancestor
-        // of a base that moved on without it. A fork point or tip that
-        // cannot be read is the same answer, never "merged".
-        let tip = quiet_stdout("git", &["-C", path, "rev-parse", "--verify", "-q", &format!("refs/heads/{b}")]).unwrap_or_default();
-        match fork_point(path, b) {
-            Some(fork) if !tip.is_empty() && tip != fork => {}
-            Some(_) if !tip.is_empty() => {
-                eprintln!("merge-cleanup: {b} is still at its fork point, so no ancestor test can show it landed");
-                return None;
-            }
-            _ => {
-                eprintln!("merge-cleanup: no fork point or tip could be read for {b}, so no ancestor test can show it landed");
-                return None;
-            }
-        }
-        // A fast-forward sync moves the tip off the fork point with no commit
-        // of the branch's own.
-        if !has_own_commit(path, b) {
-            eprintln!("merge-cleanup: no commit entry could be read in the reflog of {b}, so no ancestor test can show it landed");
+        if own_work_tip(path, b).is_none() {
             return None;
         }
         let landings = std::iter::once((default, false)).chain(slice_of.map(|s| (s, true)));
@@ -1102,6 +1092,18 @@ impl Cleanup {
             }
         }
         None
+    }
+
+    /// Is the local tip a proper ancestor of a merged PR's head `h` (#2140)?
+    /// Fetches first, since `h` is a commit only origin may hold, and applies
+    /// the same fork-point and own-commit guards as the ancestor fallback: a
+    /// fresh branch is an ancestor of everything.
+    fn tip_behind_head(&self, path: &str, b: &str, tip: &str, h: &str) -> bool {
+        if tip.is_empty() {
+            return false;
+        }
+        quiet_ok("git", &["-C", path, "fetch", "-q", "origin"]);
+        own_work_tip(path, b).is_some() && quiet_ok("git", &["-C", path, "merge-base", "--is-ancestor", tip, h])
     }
 
     /// A branch `is_merged` refused that has nothing to lose: its ticket,
@@ -1612,6 +1614,29 @@ fn pr_closed_tickets(slug: &str, pr: Option<&str>) -> Result<Vec<u64>, String> {
 /// dispatch records. Any other value is a key set by hand, and no slice.
 /// `implement/fix_check.py`'s `SPEC_BASE` reads the same key with the same
 /// shape; a change to one is a change to both.
+/// The branch's tip when it holds work of its own: moved off its fork point
+/// by a commit of its own, never a fast-forward sync. None, with the reason
+/// said, otherwise: no ancestor test can show such a branch landed.
+fn own_work_tip(path: &str, b: &str) -> Option<String> {
+    let tip = quiet_stdout("git", &["-C", path, "rev-parse", "--verify", "-q", &format!("refs/heads/{b}")]).unwrap_or_default();
+    match fork_point(path, b) {
+        Some(fork) if !tip.is_empty() && tip != fork => {}
+        Some(_) if !tip.is_empty() => {
+            eprintln!("merge-cleanup: {b} is still at its fork point, so no ancestor test can show it landed");
+            return None;
+        }
+        _ => {
+            eprintln!("merge-cleanup: no fork point or tip could be read for {b}, so no ancestor test can show it landed");
+            return None;
+        }
+    }
+    if !has_own_commit(path, b) {
+        eprintln!("merge-cleanup: no commit entry could be read in the reflog of {b}, so no ancestor test can show it landed");
+        return None;
+    }
+    Some(tip)
+}
+
 fn recorded_spec_base(path: &str, b: &str) -> Option<String> {
     let base = quiet_stdout("git", &["-C", path, "config", "--get", &format!("branch.{b}.base")])?;
     digits_after("spec-", &base)?;
