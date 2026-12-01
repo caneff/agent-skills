@@ -1167,7 +1167,9 @@ def test_a_dispatch_whose_github_read_failed_is_passed_over_then_tried_again_213
     assert "handed to Chris" not in r.stdout
 
 
-def test_a_ticket_whose_read_keeps_failing_is_tried_once_per_round_and_never_stops_the_drain_2133(sb):
+def test_a_ticket_whose_read_keeps_failing_is_tried_once_per_round_and_never_stops_the_drain_2133(
+    sb,
+):
     sb.write_state({1: {}, 2: {}})
     r = sb.drain(env={"READ_FAIL_TICKETS": "1"})
     assert r.returncode == 0, r.stdout + r.stderr
@@ -2309,7 +2311,10 @@ def test_a_spec_whose_restart_is_refused_stops_the_drain_and_stays_resumable_213
 
 def test_a_spec_whose_pr_look_fails_stops_the_drain_and_is_never_handed_over_2131(sb):
     sb.write_state(
-        {1: {**SPEC, "labels": ["spec", "in-progress"]}, 2: {"parent": 1, "labels": ["in-progress"]}},
+        {
+            1: {**SPEC, "labels": ["spec", "in-progress"]},
+            2: {"parent": 1, "labels": ["in-progress"]},
+        },
         comments=[["1", "drain anchor: spec-1"]],
     )
     keep_spec_workspace(sb)
@@ -2322,10 +2327,19 @@ def test_a_spec_whose_pr_look_fails_stops_the_drain_and_is_never_handed_over_213
 
 
 def test_a_spec_with_an_open_pr_and_no_pane_is_not_restarted_2131(sb):
-    pr = {"number": 101, "url": "https://example.test/pull/101", "head": "0" * 40,
-          "closes": [1, 2], "draft": False, "status": "CLEAN"}
+    pr = {
+        "number": 101,
+        "url": "https://example.test/pull/101",
+        "head": "0" * 40,
+        "closes": [1, 2],
+        "draft": False,
+        "status": "CLEAN",
+    }
     sb.write_state(
-        {1: {**SPEC, "labels": ["spec", "in-progress"]}, 2: {"parent": 1, "labels": ["in-progress"]}},
+        {
+            1: {**SPEC, "labels": ["spec", "in-progress"]},
+            2: {"parent": 1, "labels": ["in-progress"]},
+        },
         prs={"spec-1": pr},
         comments=[["1", "drain anchor: spec-1"]],
     )
@@ -2335,9 +2349,14 @@ def test_a_spec_with_an_open_pr_and_no_pane_is_not_restarted_2131(sb):
     assert "resuming:" not in r.stdout
 
 
-def test_a_restart_whose_github_read_failed_passes_the_spec_over_and_keeps_it_resumable_2133(sb):
+def test_a_restart_whose_github_read_failed_passes_the_spec_over_and_keeps_it_resumable_2133(
+    sb,
+):
     sb.write_state(
-        {1: {**SPEC, "labels": ["spec", "in-progress"]}, 2: {"parent": 1, "labels": ["in-progress"]}},
+        {
+            1: {**SPEC, "labels": ["spec", "in-progress"]},
+            2: {"parent": 1, "labels": ["in-progress"]},
+        },
         comments=[["1", "drain anchor: spec-1"]],
     )
     keep_spec_workspace(sb)

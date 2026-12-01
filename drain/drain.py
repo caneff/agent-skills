@@ -645,7 +645,9 @@ def claim_lock(ctx):
         "~/.implement-dispatch-claim-" + ctx.repo.replace("/", "__") + ".lock"
     ).expanduser()
     with path.open("a") as lock:
-        for _ in range(90):  # past `implement-dispatch`'s own retried reads under its lock (#2133)
+        for _ in range(
+            90
+        ):  # past `implement-dispatch`'s own retried reads under its lock (#2133)
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
@@ -956,7 +958,9 @@ def dispatch(ctx, bundle, kind, resume=False):
         if out.returncode == READ_FAILED_EXIT:
             raise ReadFailed(one_line(out.stderr or out.stdout, 250))
         if resume:
-            raise DrainStop(f"implement-dispatch --resume failed: {one_line(out.stderr or out.stdout, 250)}")
+            raise DrainStop(
+                f"implement-dispatch --resume failed: {one_line(out.stderr or out.stdout, 250)}"
+            )
         view = issue_view(ctx, bundle[0], "labels")
         if CLAIMED in labels_of(view):
             raise DrainError(reason)
@@ -2133,8 +2137,12 @@ def drain(ctx, limit, limit_name):
                 results, reason = work(ctx, anchor, others, resumed, prog.started, kind)
             except ReadFailed as exc:
                 prog.skipped[anchor] = str(exc)
-                prog.ended.discard(anchor)  # never worked: the exit's passed-over list names it
-                say(f"passed over: #{anchor} {exc}  (tried again after the next bundle)")
+                prog.ended.discard(
+                    anchor
+                )  # never worked: the exit's passed-over list names it
+                say(
+                    f"passed over: #{anchor} {exc}  (tried again after the next bundle)"
+                )
                 continue
             prog.skipped.clear()
             stop = record_bundle(ctx, prog, anchor, kind, results, reason)
@@ -2199,7 +2207,12 @@ def passed_at_exit(ctx, prog):
     listed = {n for n, _ in passed}
     skipped = prog.skipped
     return passed + [
-        (n, f"dispatch could not read GitHub for it: {skipped[n]}" if n in skipped else f"ready, not started ({cause})")
+        (
+            n,
+            f"dispatch could not read GitHub for it: {skipped[n]}"
+            if n in skipped
+            else f"ready, not started ({cause})",
+        )
         for n, _, _ in queue
         if n not in worked and n not in listed
     ], None
