@@ -225,8 +225,17 @@ if env.get("DISPATCH_REFUSE"):
     sys.stderr.write("implement-dispatch: no herdr server is running (herdr status)\n"); sys.exit(1)
 branch = ("spec-" if spec else "implement-") + n
 wt = os.path.join(repo, ".claude", "worktrees", branch)
-if os.path.exists(wt):
+resume = "--resume" in argv
+if resume and (not os.path.isdir(wt) or env.get("RESUME_REFUSE")):
+    sys.stderr.write("implement-dispatch: no kept workspace to resume: %s\n" % wt); sys.exit(1)
+if os.path.exists(wt) and not resume:
     sys.stderr.write("implement-dispatch: %s already exists\n" % wt); sys.exit(1)
+if env.get("READ_FAIL_TICKETS") and n in env["READ_FAIL_TICKETS"].split():
+    left = int(env.get("READ_FAIL_TIMES", "99"))
+    seen = open(env["DISPATCH_LOG"]).read().count('"n": "%s"' % n)
+    if seen <= left:  # the first READ_FAIL_TIMES dispatches of this ticket fail their read
+        sys.stderr.write("implement-dispatch: could not read #%s's body to check its blockers: timed out after 15s (after 3 tries)\n" % n)
+        sys.exit(75)
 st = json.load(open(env["FAKE_STATE"]))
 for t in tickets + env.get("EXTRA_CLOSE", "").split():
     issue = st["issues"][t]
@@ -241,7 +250,8 @@ if env.get("LIGHT"):
 if env.get("NOTE_EXTRA"):
     st.setdefault("comments", []).append([n, env["NOTE_EXTRA"]])
 json.dump(st, open(env["FAKE_STATE"], "w"))
-subprocess.run(["git", "worktree", "add", "-q", "--no-track", "-b", branch, wt, "origin/main"], cwd=repo, check=True)
+if not resume:
+    subprocess.run(["git", "worktree", "add", "-q", "--no-track", "-b", branch, wt, "origin/main"], cwd=repo, check=True)
 if env.get("DISPATCH_FAIL_AFTER_CLAIM"):
     sys.stderr.write("herdr agent start failed after the workspace exists\n"); sys.exit(1)
 if env.get("LIGHT"):  # the light tier pushes to main; MOOT tickets are closed by hand, with no commit
@@ -1143,6 +1153,26 @@ def test_two_bundles_in_a_row_handed_over_stop_the_loop(sb):
     assert "stopped: 2 bundles in a row" in r.stdout
     assert sb.labels(3) == ["ready-for-agent"]
     assert sb.labels(4) == ["ready-for-agent"]
+
+
+def test_a_dispatch_whose_github_read_failed_is_passed_over_then_tried_again_2133(sb):
+    sb.write_state({1: {}, 2: {}})
+    r = sb.drain(env={"READ_FAIL_TICKETS": "1", "READ_FAIL_TIMES": "1"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert [c["n"] for c in sb.dispatch_runs()] == ["1", "2", "1"]
+    assert "passed over: #1 implement-dispatch: could not read #1's body" in r.stdout
+    assert "stopped:" not in r.stdout
+    assert "handed to Chris" not in r.stdout
+
+
+def test_a_ticket_whose_read_keeps_failing_is_tried_once_per_round_and_never_stops_the_drain_2133(sb):
+    sb.write_state({1: {}, 2: {}})
+    r = sb.drain(env={"READ_FAIL_TICKETS": "1"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert [c["n"] for c in sb.dispatch_runs()] == ["1", "2", "1"]
+    assert "stopped:" not in r.stdout
+    assert sb.labels(1) == ["ready-for-agent"]
+    assert "#1 dispatch could not read GitHub for it" in r.stdout
 
 
 def test_a_dispatch_refusal_stops_the_drain_and_leaves_the_ticket_ready(sb):
@@ -2223,7 +2253,60 @@ def test_a_spec_whose_workspace_is_kept_is_not_picked_again(sb):
     assert "nothing to drain" in r.stdout
 
 
-def test_a_rerun_resumes_a_spec_it_started_and_never_dispatches_it_twice(sb):
+def keep_spec_workspace(sb, n=1):
+    """The `spec-<n>` workspace a drain that stopped mid-spec leaves: its branch checked out
+    under `.claude/worktrees`, its pane gone (`HERDR_GONE`)."""
+    sb.git(
+        sb.repo,
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        f"spec-{n}",
+        str(Path(sb.repo, ".claude", "worktrees", f"spec-{n}")),
+        "origin/main",
+    )
+
+
+def test_a_rerun_resumes_a_spec_in_its_kept_workspace_and_reaches_its_pr_2131(sb):
+    sb.write_state(
+        {
+            1: {**SPEC, "labels": ["spec", "in-progress"]},
+            2: {"parent": 1, "labels": ["in-progress"]},
+        },
+        comments=[["1", "drain anchor: spec-1"]],
+    )
+    keep_spec_workspace(sb)
+    r = sb.drain("--once", env={"HERDR_GONE": "1", "SPEC_SLICES": "2"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    runs = sb.dispatch_runs()
+    assert [c["n"] for c in runs] == ["1"]
+    assert runs[0]["argv"][-2:] == ["--spec", "1"] or "--resume" in runs[0]["argv"]
+    assert "--resume" in runs[0]["argv"], runs
+    assert "resuming: #1 spec run restarted in its kept workspace" in r.stdout
+    assert sb.handed_comment(1) == [], "a restart is no handoff"
+    assert "handed to Chris" not in r.stdout
+    assert "merged" in r.stdout
+
+
+def test_a_spec_whose_restart_is_refused_stops_the_drain_and_stays_resumable_2131(sb):
+    sb.write_state(
+        {
+            1: {**SPEC, "labels": ["spec", "in-progress"]},
+            2: {"parent": 1, "labels": ["in-progress"]},
+        },
+        comments=[["1", "drain anchor: spec-1"]],
+    )
+    keep_spec_workspace(sb)
+    r = sb.drain("--once", env={"HERDR_GONE": "1", "RESUME_REFUSE": "1"})
+    assert r.returncode == 1
+    assert "stopped: implement-dispatch refused to resume the spec run" in r.stdout
+    assert sb.handed_comment(1) == [], "the environment's failure is no handoff"
+    assert "ready-for-human" not in sb.labels(1)
+    assert sb.labels(1) == ["spec", "in-progress"]
+
+
+def test_a_spec_with_no_kept_workspace_and_no_pane_is_still_handed_over_2131(sb):
     sb.write_state(
         {
             1: {**SPEC, "labels": ["spec", "in-progress"]},

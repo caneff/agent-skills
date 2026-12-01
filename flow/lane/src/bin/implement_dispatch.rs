@@ -267,7 +267,7 @@ the PR-up report is one report for the clump, not one per ticket.";
 /// What a resumed spec run's controller is told beyond `/implement-spec`'s own
 /// text: its run file is kept, and the run is reopened, not started (#2131).
 const RESUME_NOTE: &str = " -- Resumed run: this spec's workspace and run file are kept from a run that was stopped; \
-find its run file under ~/.cache/spec-run (the one whose target is this checkout and whose spec is this one) and reopen it with `runfile.py resume`, \
+find its run file under ~/.cache/spec-run (the one whose target repo is this checkout and whose clumps are this spec's slices) and reopen it with `runfile.py resume`, \
 never `runfile.py start`.";
 
 struct Args {
