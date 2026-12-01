@@ -20,7 +20,7 @@ workspace down, delete the branch local and remote, fast-forward the primary
 checkout. This runs after the merge has already happened, and it refuses any
 branch the tracker does not report as merged unless --force.
 
-  merge-cleanup [--repo <path>] <branch|PR number|PR URL> [--force] [--discard] [--keep-ignored] [--dry-run] [--quiet]
+  merge-cleanup [--repo <path>] <branch|PR number|PR URL> [--force] [--discard] [--keep-e2e-artifacts] [--dry-run] [--quiet]
   merge-cleanup --sweep [--root <dir>] [--yes] [--dry-run]
   merge-cleanup --reap [--repo <path>] [--yes] [--dry-run]
 
@@ -91,15 +91,17 @@ ignores, so a modified or untracked file never counts, nothing at or beneath
 registered worktree found beneath a declared path is removed as one, and its
 uncommitted work refuses. Anything outside the list still refuses.
 
---keep-ignored (single-branch form only) keeps ignored evidence instead of
-refusing over it or discarding it (#2141): each ignored, non-cache file moves
-into the primary checkout at
-e2e-artifacts/<worktree directory>-worktree/<its path in the worktree>, then
-the removal goes on. Modified and untracked files still refuse. It refuses,
-moving nothing, when a destination file already exists, when the ignored files
-sit in a nested worktree, when an ignored directory cannot be read, or when
-anything modified or untracked would refuse the removal anyway.
---dry-run says "would keep" and moves nothing.
+--keep-e2e-artifacts (single-branch form only) keeps a worktree's ignored
+e2e evidence instead of refusing over it or discarding it (#2141): each ignored
+file under e2e-artifacts/ moves into the primary checkout at
+e2e-artifacts/<worktree directory>-worktree/<its path below e2e-artifacts/>,
+after every guard has passed, and the removal goes on. Any other ignored file,
+and every modified or untracked one, refuses as before (--discard still
+discards them; the evidence is kept first). It refuses, moving nothing, when a
+destination file already exists. A failure while moving says how many files
+had moved already. A nested worktree's files are never kept. --dry-run says
+"would keep" and moves nothing; the blockers it lists leave out what would be
+kept.
 
 A branch the merged check refuses is deleted unasked, by the single-branch
 form and by --reap, when its ticket implement-<n> is closed and neither the
@@ -129,8 +131,8 @@ refuses.
 Merged means landed on the default branch, by a merged PR whose head is the
 tip or has the tip as an ancestor (#2140: `gh pr update-branch` moves the
 remote head past the local tip; the fork-point and own-commit rules below
-apply to it) or, without gh, the tip being an ancestor of origin/<default>. A slice of
-a spec — a branch whose recorded base, `git config branch.<branch>.base`, is
+apply to it) or, without gh, the tip being an ancestor of origin/<default>.
+A slice of a spec — a branch whose recorded base, `git config branch.<branch>.base`, is
 spec-<p> — also counts as merged once it has landed on spec-<p> the same way.
 A PR into any other base is not a landing: a branch with no recorded base
 merged only into some spec-* branch is refused.
@@ -203,7 +205,7 @@ struct Args {
     dry: bool,
     force: bool,
     discard: bool,
-    keep_ignored: bool,
+    keep_e2e: bool,
     yes: bool,
     quiet: bool,
 }
@@ -231,7 +233,7 @@ fn parse_args(argv: impl IntoIterator<Item = String>) -> Parsed {
             "--root" => a.root = value(&mut it),
             "--force" => a.force = true,
             "--discard" => a.discard = true,
-            "--keep-ignored" => a.keep_ignored = true,
+            "--keep-e2e-artifacts" => a.keep_e2e = true,
             "--yes" => a.yes = true,
             "--dry-run" => a.dry = true,
             "--quiet" => a.quiet = true,
@@ -289,7 +291,7 @@ struct Cleanup {
     dry: bool,
     force: bool,
     discard: bool,
-    keep_ignored: bool,
+    keep_e2e: bool,
     home: String,
     /// Worktrees this run passed the guard for, dry runs included.
     removal_targets: Vec<String>,
@@ -430,6 +432,9 @@ impl Cleanup {
                     // A landed branch's scratch is discarded, not a blocker.
                     let landed = self.is_merged(repo, b).is_some();
                     files.drop_scratch();
+                    if self.keep_e2e && files.nested.is_empty() {
+                        files.ignored.retain(|f| e2e_rest(f).is_none());
+                    }
                     let (ignored, scratch) = (files.ignored.clone(), if landed { Vec::new() } else { files.scratch.clone() });
                     // Names are shown as the refusal shows them
                     // (`names_shown`). A scratch
@@ -627,7 +632,7 @@ impl Cleanup {
         if landed {
             files.drop_scratch();
         }
-        if self.keep_ignored && !self.keep_ignored_files(wt, primary, &mut files) {
+        if self.keep_e2e && !self.plan_keep(wt, primary, &mut files) {
             return None;
         }
         if files.is_dirty() {
@@ -646,49 +651,60 @@ impl Cleanup {
         Some(files)
     }
 
-    /// `--keep-ignored` (#2141): move the worktree's ignored, non-cache files
-    /// into `<primary>/e2e-artifacts/<worktree dir>-worktree/`, each at its
-    /// own relative path, so the evidence survives without `--discard`. Only
-    /// ignored files move: modified and untracked files are work and still
-    /// refuse. Nothing is overwritten and nothing moves unless every file can:
-    /// a destination that exists, a nested worktree's files and an ignored
-    /// directory the walk could not read all refuse first. A dry run names
-    /// the move and leaves the files, listing them under `kept` so `recheck`
-    /// does not read them as new. False refuses the removal.
-    fn keep_ignored_files(&self, wt: &str, primary: &str, files: &mut WorktreeFiles) -> bool {
-        // Work in the tree refuses the removal whatever is kept, so move
-        // nothing: the guard then names every file, ignored ones included.
-        if files.ignored.is_empty() || !files.modified.is_empty() || !files.untracked.is_empty() {
+    /// `--keep-e2e-artifacts` (#2141), the read half: every ignored file
+    /// under `e2e-artifacts/` leaves `ignored` for `kept`, approved to be moved
+    /// by `keep_files` once the guards have all passed, so nothing moves for a
+    /// removal that is then refused. Everything else ignored stays in `ignored`
+    /// and refuses as before. A nested worktree's files are never kept. False
+    /// refuses: a destination that already exists, or cannot be read, would be
+    /// written over.
+    fn plan_keep(&self, wt: &str, primary: &str, files: &mut WorktreeFiles) -> bool {
+        if !files.nested.is_empty() {
             return true;
         }
-        let refuse = |why: String| {
-            eprintln!("merge-cleanup: refusing to remove {wt} — --keep-ignored: {why}");
-            false
-        };
-        if !files.nested.is_empty() {
-            return refuse("a nested worktree's files cannot be moved; --discard, or move them by hand".into());
+        let (kept, rest): (Vec<String>, Vec<String>) = std::mem::take(&mut files.ignored).into_iter().partition(|f| e2e_rest(f).is_some());
+        files.ignored = rest;
+        let dest = keep_dest(wt, primary);
+        for f in &kept {
+            let to = dest.join(e2e_rest(f).unwrap_or_default());
+            let why = match to.symlink_metadata() {
+                Ok(_) => "already exists",
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(_) => "could not be read",
+            };
+            eprintln!("merge-cleanup: refusing to remove {wt} — --keep-e2e-artifacts: {} {why}; nothing was moved", to.display());
+            return false;
         }
-        if let Some(dir) = files.ignored.iter().find(|f| f.ends_with('/')) {
-            return refuse(format!("{dir} could not be read, so its files cannot be moved"));
+        files.kept = kept;
+        true
+    }
+
+    /// `--keep-e2e-artifacts`, the move half, run after every guard: each
+    /// file in `kept` goes to `<primary>/e2e-artifacts/<worktree dir>-worktree/`
+    /// at its path below `e2e-artifacts/`. Not all-or-nothing: a failure
+    /// partway says how many files had already moved and where, and refuses
+    /// the removal. A dry run names the move and makes it not.
+    fn keep_files(&self, wt: &str, primary: &str, kept: &[String]) -> bool {
+        let dest = keep_dest(wt, primary);
+        if self.dry {
+            safe_println!("would keep {} ignored file(s) from {wt} in {}: {}", kept.len(), dest.display(), first_names(kept));
+            return true;
         }
-        let name = Path::new(wt).file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        let dest = Path::new(primary).join("e2e-artifacts").join(format!("{name}-worktree"));
-        let pairs: Vec<(std::path::PathBuf, std::path::PathBuf)> =
-            files.ignored.iter().map(|f| (Path::new(wt).join(f), dest.join(f))).collect();
-        if let Some((_, to)) = pairs.iter().find(|(_, to)| to.symlink_metadata().is_ok()) {
-            return refuse(format!("{} already exists; nothing was moved", to.display()));
-        }
-        let would = if self.dry { "would keep" } else { "kept" };
-        if !self.dry {
-            for (from, to) in &pairs {
-                let moved = to.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| move_file(from, to));
-                if let Err(e) = moved {
-                    return refuse(format!("could not move {} to {}: {e}", from.display(), to.display()));
-                }
+        for (done, f) in kept.iter().enumerate() {
+            let (from, to) = (Path::new(wt).join(f), dest.join(e2e_rest(f).unwrap_or_default()));
+            let moved = to.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| move_file(&from, &to));
+            if let Err(e) = moved {
+                eprintln!(
+                    "merge-cleanup: refusing to remove {wt} — --keep-e2e-artifacts: could not move {} to {}: {e}; {done} of {} file(s) were already moved into {}",
+                    from.display(),
+                    to.display(),
+                    kept.len(),
+                    dest.display()
+                );
+                return false;
             }
         }
-        safe_println!("{would} {} ignored file(s) from {wt} in {}: {}", files.ignored.len(), dest.display(), first_names(&files.ignored));
-        files.kept.append(&mut files.ignored);
+        safe_println!("kept {} ignored file(s) from {wt} in {}: {}", kept.len(), dest.display(), first_names(kept));
         true
     }
 
@@ -1119,6 +1135,7 @@ impl Cleanup {
                 ],
             )
             .unwrap_or_default();
+            let mut own_work: Option<bool> = None;
             for line in prs.lines() {
                 let mut f = line.split_whitespace();
                 let (n, h, into) = (f.next().unwrap_or(""), f.next().unwrap_or(""), f.next().unwrap_or(""));
@@ -1127,9 +1144,17 @@ impl Cleanup {
                 }
                 // A PR head the local tip is behind (`gh pr update-branch` moved
                 // the remote) still holds every commit of the tip, so it is the
-                // tip's landing; a tip past or beside it is not.
-                if h != tip && !self.tip_behind_head(path, b, &tip, h) {
-                    continue;
+                // tip's landing; a tip past or beside it is not. `h` may be a
+                // commit only origin holds, so fetch first, once; a fresh branch
+                // is an ancestor of everything, so it needs work of its own.
+                if h != tip {
+                    let own = *own_work.get_or_insert_with(|| {
+                        quiet_ok("git", &["-C", path, "fetch", "-q", "origin"]);
+                        !tip.is_empty() && has_own_work(path, b)
+                    });
+                    if !(own && quiet_ok("git", &["-C", path, "merge-base", "--is-ancestor", &tip, h])) {
+                        continue;
+                    }
                 }
                 let slice = slice_of.as_deref() == Some(into);
                 if into == default || slice {
@@ -1142,7 +1167,7 @@ impl Cleanup {
             }
         }
         quiet_ok("git", &["-C", path, "fetch", "-q", "origin"]);
-        if own_work_tip(path, b).is_none() {
+        if !has_own_work(path, b) {
             return None;
         }
         let landings = std::iter::once((default, false)).chain(slice_of.map(|s| (s, true)));
@@ -1154,18 +1179,6 @@ impl Cleanup {
             }
         }
         None
-    }
-
-    /// Is the local tip a proper ancestor of a merged PR's head `h` (#2140)?
-    /// Fetches first, since `h` is a commit only origin may hold, and applies
-    /// the same fork-point and own-commit guards as the ancestor fallback: a
-    /// fresh branch is an ancestor of everything.
-    fn tip_behind_head(&self, path: &str, b: &str, tip: &str, h: &str) -> bool {
-        if tip.is_empty() {
-            return false;
-        }
-        quiet_ok("git", &["-C", path, "fetch", "-q", "origin"]);
-        own_work_tip(path, b).is_some() && quiet_ok("git", &["-C", path, "merge-base", "--is-ancestor", tip, h])
     }
 
     /// A branch `is_merged` refused that has nothing to lose: its ticket,
@@ -1301,6 +1314,9 @@ impl Cleanup {
                 let _ = std::process::Command::new("sh").arg("-c").arg(cmd).status();
             }
             if !self.recheck(&wt, primary, &mut approved, &closed, merged.is_some()) {
+                return false;
+            }
+            if !approved.kept.is_empty() && !self.keep_files(&wt, primary, &approved.kept) {
                 return false;
             }
             let scratch_names = collapse_nested_worktrees(&wt, &approved.scratch);
@@ -1671,43 +1687,63 @@ fn pr_closed_tickets(slug: &str, pr: Option<&str>) -> Result<Vec<u64>, String> {
     Ok(tickets)
 }
 
-/// The spec integration branch `implement-dispatch` recorded `b` as a slice
-/// of: `branch.<b>.base` when it reads `spec-<digits>`, the only base
-/// dispatch records. Any other value is a key set by hand, and no slice.
-/// `implement/fix_check.py`'s `SPEC_BASE` reads the same key with the same
-/// shape; a change to one is a change to both.
-/// The branch's tip when it holds work of its own: moved off its fork point
-/// by a commit of its own, never a fast-forward sync. None, with the reason
-/// said, otherwise: no ancestor test can show such a branch landed.
-fn own_work_tip(path: &str, b: &str) -> Option<String> {
+/// Does the branch hold work of its own: moved off its fork point by a
+/// commit of its own, never a fast-forward sync? False, with the reason said,
+/// otherwise: no ancestor test can show such a branch landed.
+fn has_own_work(path: &str, b: &str) -> bool {
     let tip = quiet_stdout("git", &["-C", path, "rev-parse", "--verify", "-q", &format!("refs/heads/{b}")]).unwrap_or_default();
     match fork_point(path, b) {
         Some(fork) if !tip.is_empty() && tip != fork => {}
         Some(_) if !tip.is_empty() => {
             eprintln!("merge-cleanup: {b} is still at its fork point, so no ancestor test can show it landed");
-            return None;
+            return false;
         }
         _ => {
             eprintln!("merge-cleanup: no fork point or tip could be read for {b}, so no ancestor test can show it landed");
-            return None;
+            return false;
         }
     }
     if !has_own_commit(path, b) {
         eprintln!("merge-cleanup: no commit entry could be read in the reflog of {b}, so no ancestor test can show it landed");
-        return None;
+        return false;
     }
-    Some(tip)
+    true
 }
 
-/// Rename, else copy then remove when the two sit on different filesystems.
+/// Move `from` to `to`, never over a file already there: rename, else copy
+/// then remove (two filesystems). A source that cannot be removed after the
+/// copy takes the copy back out, so the file is never in both places.
 fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
+    if to.symlink_metadata().is_ok() {
+        return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "the destination already exists"));
+    }
     if std::fs::rename(from, to).is_ok() {
         return Ok(());
     }
     std::fs::copy(from, to)?;
-    std::fs::remove_file(from)
+    std::fs::remove_file(from).inspect_err(|_| {
+        let _ = std::fs::remove_file(to);
+    })
 }
 
+/// The ignored path `f` under `e2e-artifacts/`, as `--keep-e2e-artifacts`
+/// moves it: its path below that directory. None for anything else, and for
+/// an ignored directory the walk could not read (a trailing `/`).
+fn e2e_rest(f: &str) -> Option<&str> {
+    f.strip_prefix("e2e-artifacts/").filter(|r| !r.is_empty() && !f.ends_with('/'))
+}
+
+/// Where `--keep-e2e-artifacts` puts the worktree's evidence.
+fn keep_dest(wt: &str, primary: &str) -> std::path::PathBuf {
+    let name = Path::new(wt).file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    Path::new(primary).join("e2e-artifacts").join(format!("{name}-worktree"))
+}
+
+/// The spec integration branch `implement-dispatch` recorded `b` as a slice
+/// of: `branch.<b>.base` when it reads `spec-<digits>`, the only base
+/// dispatch records. Any other value is a key set by hand, and no slice.
+/// `implement/fix_check.py`'s `SPEC_BASE` reads the same key with the same
+/// shape; a change to one is a change to both.
 fn recorded_spec_base(path: &str, b: &str) -> Option<String> {
     let base = quiet_stdout("git", &["-C", path, "config", "--get", &format!("branch.{b}.base")])?;
     digits_after("spec-", &base)?;
@@ -1931,7 +1967,7 @@ fn main() -> ExitCode {
         dry: a.dry,
         force: a.force,
         discard: a.discard,
-        keep_ignored: a.keep_ignored,
+        keep_e2e: a.keep_e2e,
         home: env::var("HOME").unwrap_or_default(),
         removal_targets: Vec::new(),
         removed_worktrees: Vec::new(),
@@ -1952,8 +1988,8 @@ fn main() -> ExitCode {
         if a.discard {
             return die("--discard takes one branch, not --sweep");
         }
-        if a.keep_ignored {
-            return die("--keep-ignored takes one branch, not --sweep");
+        if a.keep_e2e {
+            return die("--keep-e2e-artifacts takes one branch, not --sweep");
         }
         let root = if a.root.is_empty() { format!("{}/src", c.home) } else { a.root.clone() };
         if !Path::new(&root).is_dir() {
@@ -1977,8 +2013,8 @@ fn main() -> ExitCode {
         if a.discard {
             return die("--discard takes one branch, not --reap");
         }
-        if a.keep_ignored {
-            return die("--keep-ignored takes one branch, not --reap");
+        if a.keep_e2e {
+            return die("--keep-e2e-artifacts takes one branch, not --reap");
         }
         if a.force {
             return die("--force takes one branch, not --reap");

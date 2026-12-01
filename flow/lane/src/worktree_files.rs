@@ -32,8 +32,8 @@ pub struct WorktreeFiles {
     /// Ignored entries under `.scratch/` that `drop_scratch` took out of
     /// `ignored`, for the caller to name once the removal has happened.
     pub scratch: Vec<String>,
-    /// Ignored files `--keep-ignored` moved out of `ignored` (or, on a dry
-    /// run, would): approved, so `since` never reports one as new.
+    /// Ignored files `--keep-e2e-artifacts` will move out of the worktree,
+    /// taken out of `ignored`: approved, so `since` never reports one as new.
     pub kept: Vec<String>,
     /// Registered linked worktrees nested anywhere beneath this one, outer
     /// before inner. `git worktree remove --force` on the parent deletes their
@@ -354,13 +354,14 @@ impl WorktreeFiles {
     }
 
     /// The modified, untracked and non-cache ignored entries of `self` that
-    /// `earlier` did not have: what appeared between two reads.
+    /// `earlier` did not have: what appeared between two reads. An ignored
+    /// file `earlier` approved to be kept (`kept`) is one it had.
     pub fn since(&self, earlier: &WorktreeFiles) -> WorktreeFiles {
         let new = |now: &[String], then: &[String]| now.iter().filter(|e| !then.contains(e)).cloned().collect();
         WorktreeFiles {
             modified: new(&self.modified, &earlier.modified),
             untracked: new(&self.untracked, &earlier.untracked),
-            ignored: self.ignored.iter().filter(|e| !earlier.ignored.contains(e) && !earlier.kept.contains(e)).cloned().collect(),
+            ignored: new(&self.ignored, &[&earlier.ignored[..], &earlier.kept[..]].concat()),
             ..WorktreeFiles::default()
         }
     }

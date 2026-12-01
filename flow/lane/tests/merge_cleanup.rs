@@ -827,7 +827,7 @@ fn help_prints_the_header_and_exits_zero() {
     assert!(run.stdout.starts_with("The tail the controller runs after squash-merging a worker's PR"), "{}", run.stdout);
     assert!(run.stdout.contains("  merge-cleanup --sweep [--root <dir>] [--yes] [--dry-run]\n"), "{}", run.stdout);
     assert!(run.stdout.contains("`git branch <branch> refs/deleted/<branch>@<short sha>` restores."), "{}", run.stdout);
-    assert!(run.stdout.contains("  merge-cleanup [--repo <path>] <branch|PR number|PR URL> [--force] [--discard] [--keep-ignored] [--dry-run] [--quiet]\n"), "{}", run.stdout);
+    assert!(run.stdout.contains("  merge-cleanup [--repo <path>] <branch|PR number|PR URL> [--force] [--discard] [--keep-e2e-artifacts] [--dry-run] [--quiet]\n"), "{}", run.stdout);
     assert!(run.stdout.contains("--discard removes it anyway"), "{}", run.stdout);
     assert!(run.stdout.contains(".scratch/ is evidence only until the branch lands"), "{}", run.stdout);
     assert!(run.stdout.contains("printed as cache file(s), distinct\nfrom the ignored file(s) count above"), "{}", run.stdout);
@@ -3651,9 +3651,9 @@ fn a_scratch_refusal_does_not_offer_the_discardable_line() {
 }
 
 /// `gh pr update-branch` merges the base into the PR's remote branch, so the
-/// merged PR's head is a commit the local branch has never seen. `moved`
-/// pushes `extra` commits onto origin's copy of `b` from a second clone and
-/// records the new origin head as merged PR 7 into main.
+/// merged PR's head is a commit the local branch has never seen. This pushes
+/// one commit onto origin's copy of `b` from a second clone and records the
+/// new origin head as merged PR 7 into main.
 fn move_remote_head(c: &support::cleanup::Cleanup, repo: &std::path::Path, b: &str) {
     let other = c.root().join("updater");
     let (o, origin) = (s(&other), c.root().join("r1.origin.git"));
@@ -3694,76 +3694,136 @@ fn a_local_tip_with_a_commit_the_merged_prs_head_lacks_is_still_refused() {
     assert!(c.has_branch(&r, "caneff/open-one"));
 }
 
-fn evidence_workspace(c: &Cleanup, rel: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+fn evidence_workspace(c: &Cleanup, rel: &str) -> (std::path::PathBuf, std::path::PathBuf, std::path::PathBuf) {
     let (r, wt) = lane_workspace(c, rel, "implement-2141");
-    std::fs::write(r.join(".git/info/exclude"), "e2e-artifacts/\n").unwrap();
+    std::fs::write(r.join(".git/info/exclude"), "e2e-artifacts/\nbuild/\n").unwrap();
     std::fs::create_dir_all(wt.join("e2e-artifacts/shots")).unwrap();
     std::fs::write(wt.join("e2e-artifacts/a.png"), "a\n").unwrap();
     std::fs::write(wt.join("e2e-artifacts/shots/b.png"), "b\n").unwrap();
-    (r, wt)
+    let kept = r.join("e2e-artifacts/implement-2141-worktree");
+    (r, wt, kept)
 }
 
+const KEEP: &str = "--keep-e2e-artifacts";
+
 #[test]
-fn keep_ignored_moves_ignored_files_into_the_primary_checkout_and_removes_the_worktree() {
+fn keep_moves_e2e_evidence_into_the_primary_checkout_and_removes_the_worktree() {
     let c = Cleanup::new();
-    let (r, wt) = evidence_workspace(&c, "r41");
-    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", "--keep-ignored"], &[]);
+    let (r, wt, kept) = evidence_workspace(&c, "r41");
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", KEEP], &[]);
     assert!(run.ok, "{}", run.text());
-    let kept = r.join("e2e-artifacts/implement-2141-worktree");
-    assert_eq!(std::fs::read_to_string(kept.join("e2e-artifacts/a.png")).unwrap(), "a\n", "{}", run.text());
-    assert_eq!(std::fs::read_to_string(kept.join("e2e-artifacts/shots/b.png")).unwrap(), "b\n", "{}", run.text());
+    assert_eq!(std::fs::read_to_string(kept.join("a.png")).unwrap(), "a\n", "{}", run.text());
+    assert_eq!(std::fs::read_to_string(kept.join("shots/b.png")).unwrap(), "b\n", "{}", run.text());
     assert!(run.has("kept 2 ignored file(s)"), "{}", run.text());
     assert!(!wt.exists() && !c.has_branch(&r, "caneff/merged-one"), "{}", run.text());
 }
 
 #[test]
-fn without_keep_ignored_the_same_workspace_still_refuses_and_keeps_nothing() {
+fn without_the_flag_the_same_workspace_still_refuses_and_keeps_nothing() {
     let c = Cleanup::new();
-    let (r, wt) = evidence_workspace(&c, "r41b");
+    let (r, wt, _) = evidence_workspace(&c, "r41b");
     let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one"], &[]);
     assert!(!run.ok && run.stderr.contains("2 ignored file(s) would be lost"), "{}", run.text());
     assert!(wt.join("e2e-artifacts/a.png").is_file() && !r.join("e2e-artifacts").exists(), "{}", run.text());
 }
 
 #[test]
-fn a_dry_run_with_keep_ignored_names_the_move_and_changes_nothing() {
+fn a_dry_run_names_the_move_leaves_the_files_and_lists_no_blocker_for_them() {
     let c = Cleanup::new();
-    let (r, wt) = evidence_workspace(&c, "r41c");
-    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", "--keep-ignored", "--dry-run"], &[]);
+    let (r, wt, _) = evidence_workspace(&c, "r41c");
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", KEEP, "--dry-run"], &[]);
     assert!(run.ok && run.has("would keep 2 ignored file(s)"), "{}", run.text());
+    assert_eq!(blocker_lines(&run), vec!["blockers: none".to_string()], "{}", run.text());
     assert!(wt.join("e2e-artifacts/a.png").is_file() && !r.join("e2e-artifacts").exists(), "{}", run.text());
 }
 
 #[test]
-fn keep_ignored_refuses_rather_than_overwrite_a_file_already_kept() {
+fn keep_refuses_rather_than_overwrite_a_file_already_kept() {
     let c = Cleanup::new();
-    let (r, wt) = evidence_workspace(&c, "r41d");
-    let held = r.join("e2e-artifacts/implement-2141-worktree/e2e-artifacts");
-    std::fs::create_dir_all(&held).unwrap();
-    std::fs::write(held.join("a.png"), "older\n").unwrap();
-    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", "--keep-ignored"], &[]);
-    assert!(!run.ok && run.stderr.contains("already exists"), "{}", run.text());
-    assert_eq!(std::fs::read_to_string(held.join("a.png")).unwrap(), "older\n");
+    let (r, wt, kept) = evidence_workspace(&c, "r41d");
+    std::fs::create_dir_all(&kept).unwrap();
+    std::fs::write(kept.join("a.png"), "older\n").unwrap();
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", KEEP], &[]);
+    assert!(!run.ok && run.stderr.contains("already exists; nothing was moved"), "{}", run.text());
+    assert_eq!(std::fs::read_to_string(kept.join("a.png")).unwrap(), "older\n");
     assert!(wt.join("e2e-artifacts/a.png").is_file() && wt.join("e2e-artifacts/shots/b.png").is_file(), "{}", run.text());
 }
 
 #[test]
-fn keep_ignored_does_not_excuse_modified_or_untracked_files() {
+fn keep_moves_nothing_while_an_untracked_file_refuses_the_removal() {
     let c = Cleanup::new();
-    let (r, wt) = evidence_workspace(&c, "r41e");
+    let (r, wt, _) = evidence_workspace(&c, "r41e");
     std::fs::write(wt.join("untracked.txt"), "work\n").unwrap();
-    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", "--keep-ignored"], &[]);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", KEEP], &[]);
     assert!(!run.ok && run.stderr.contains("1 untracked"), "{}", run.text());
     assert!(wt.join("untracked.txt").is_file() && wt.join("e2e-artifacts/a.png").is_file(), "{}", run.text());
-    assert!(!r.join("e2e-artifacts").exists(), "evidence moved out of a worktree that was then kept: {}", run.text());
+    assert!(!r.join("e2e-artifacts").exists(), "evidence moved out of a worktree that was kept: {}", run.text());
 }
 
 #[test]
-fn keep_ignored_takes_one_branch_not_a_sweep_or_a_reap() {
+fn keep_with_discard_keeps_the_evidence_and_discards_the_rest() {
+    let c = Cleanup::new();
+    let (r, wt, kept) = evidence_workspace(&c, "r41g");
+    std::fs::write(wt.join("untracked.txt"), "work\n").unwrap();
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", KEEP, "--discard"], &[]);
+    assert!(run.ok, "{}", run.text());
+    assert!(kept.join("a.png").is_file() && kept.join("shots/b.png").is_file(), "evidence was discarded: {}", run.text());
+    assert!(!wt.exists(), "{}", run.text());
+}
+
+#[test]
+fn keep_leaves_an_ignored_file_outside_e2e_artifacts_refusing() {
+    let c = Cleanup::new();
+    let (r, wt, _) = evidence_workspace(&c, "r41h");
+    std::fs::create_dir_all(wt.join("build")).unwrap();
+    std::fs::write(wt.join("build/out.so"), "x\n").unwrap();
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", KEEP], &[]);
+    assert!(!run.ok && run.stderr.contains("1 ignored file(s) would be lost: build/out.so"), "{}", run.text());
+    assert!(wt.join("build/out.so").is_file() && wt.join("e2e-artifacts/a.png").is_file(), "{}", run.text());
+    assert!(!r.join("e2e-artifacts").exists(), "{}", run.text());
+}
+
+#[test]
+fn keep_moves_nothing_when_a_file_appearing_after_the_guards_refuses_the_removal() {
+    let c = Cleanup::new();
+    let (r, wt, _) = evidence_workspace(&c, "r41i");
+    let late = format!("echo late > '{}'", wt.join("late.txt").display());
+    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "caneff/merged-one", KEEP], &[("MERGE_CLEANUP_AFTER_GUARDS", &late)]);
+    assert!(wt.join("late.txt").is_file(), "the failpoint did not run: {}", run.text());
+    assert!(!run.ok && run.stderr.contains("appeared after the guards passed"), "{}", run.text());
+    assert!(wt.join("e2e-artifacts/a.png").is_file() && !r.join("e2e-artifacts").exists(), "{}", run.text());
+}
+
+#[test]
+fn keep_keeps_a_file_that_appears_at_a_kept_path_after_the_guards() {
+    let c = Cleanup::new();
+    let (r, wt, kept) = evidence_workspace(&c, "r41j");
+    let late = format!("echo late > '{}'", wt.join("e2e-artifacts/a.png").display());
+    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "caneff/merged-one", KEEP], &[("MERGE_CLEANUP_AFTER_GUARDS", &late)]);
+    assert!(run.ok, "{}", run.text());
+    assert_eq!(std::fs::read_to_string(kept.join("a.png")).unwrap(), "late\n", "the late write was lost: {}", run.text());
+}
+
+#[test]
+fn keep_takes_one_branch_not_a_sweep_or_a_reap() {
     let c = Cleanup::new();
     let r = c.mkfixture("r41f");
     for mode in ["--sweep", "--reap"] {
-        let run = c.mc(Tools::Full, &["--repo", s(&r), mode, "--keep-ignored"], &[]);
-        assert!(!run.ok && run.stderr.contains(&format!("--keep-ignored takes one branch, not {mode}")), "{}", run.text());
+        let run = c.mc(Tools::Full, &["--repo", s(&r), mode, KEEP], &[]);
+        assert!(!run.ok && run.stderr.contains(&format!("{KEEP} takes one branch, not {mode}")), "{}", run.text());
     }
+}
+
+#[test]
+fn a_branch_still_at_its_fork_point_is_not_merged_by_a_prs_head_that_contains_it() {
+    // A fresh branch is an ancestor of every commit past it; the ancestor
+    // case of a merged PR's head must not read that as a landing.
+    let c = Cleanup::new();
+    let r = c.mkfixture("r1");
+    c.git_ok(&["-C", s(&r), "branch", "caneff/fresh", "main"]);
+    let head = c.rev(&r, "origin/main");
+    std::fs::write(c.pr_heads().join("caneff__fresh"), format!("7 {head} main")).unwrap();
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/fresh"], &[]);
+    assert!(!run.ok && run.has("not merged"), "{}", run.text());
+    assert!(c.has_branch(&r, "caneff/fresh"));
 }
