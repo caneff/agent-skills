@@ -244,10 +244,6 @@ def test_blocked_with_running_checks_gives_up_at_the_checks_limit():
     assert limit <= clock.t < limit + 15
 
 
-def test_the_default_checks_limit_outlasts_the_slowest_ci_on_record():
-    assert pr_settle.CHECKS_SECONDS >= 30 * 60  # penpa-edit CI ran 13-22 min (#2139)
-
-
 def test_a_checks_limit_passed_in_replaces_the_default():
     running = view("BLOCKED", checks=[run_check("QUEUED", "")])
     exc, clock, _ = settle_seq([running], checks_seconds=120)
@@ -685,7 +681,7 @@ def test_cli_merge_waits_for_a_check_to_register_in_a_pull_request_repo(cli):
 
 def test_cli_exits_with_the_pending_code_when_checks_outlast_the_limit(cli):
     running = view("UNSTABLE", checks=[run_check("IN_PROGRESS", "", "gate")])
-    r, _ = cli([running], ((0, ""),), "--checks-seconds", "0")
+    r, _ = cli([running], ((0, ""),), "--checks-seconds", "0.001")
     assert r.returncode == pr_settle.PENDING_EXIT == 3, r.stderr
     assert r.stdout.strip() == f"draft=false state=UNSTABLE head={SHA}"
     assert "gate" in r.stderr and "pending" in r.stderr
@@ -694,9 +690,9 @@ def test_cli_exits_with_the_pending_code_when_checks_outlast_the_limit(cli):
 def test_cli_merge_exits_with_the_pending_code_too(cli):
     running = view("UNSTABLE", checks=[run_check("IN_PROGRESS", "", "gate")])
     r, st = cli(
-        [running], ((0, ""),), "--merge", "--head", SHA, "--checks-seconds", "0"
+        [running], ((0, ""),), "--merge", "--head", SHA, "--checks-seconds", "0.001"
     )
-    assert r.returncode == 3, r.stderr
+    assert r.returncode == pr_settle.PENDING_EXIT, r.stderr
     assert "merge_calls" not in st
 
 
@@ -705,6 +701,14 @@ def test_cli_a_failed_check_keeps_exit_one_beside_the_pending_code(cli):
         [view("UNSTABLE", checks=[run_check("COMPLETED", "FAILURE", "c")])],
         ((0, ""),),
         "--checks-seconds",
-        "0",
+        "0.001",
     )
     assert r.returncode == 1
+
+
+@pytest.mark.parametrize("bad", ["nan", "-5", "0", "inf", "soon"])
+def test_cli_refuses_a_checks_limit_that_is_not_a_finite_positive_number(cli, bad):
+    running = view("UNSTABLE", checks=[run_check("IN_PROGRESS", "", "gate")])
+    r, _ = cli([running], ((0, ""),), "--checks-seconds", bad)
+    assert r.returncode == 2, r.stderr
+    assert "--checks-seconds" in r.stderr

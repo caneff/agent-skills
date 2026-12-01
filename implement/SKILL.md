@@ -693,11 +693,11 @@ under `Findings:` is a finding, and the k-th is `codex-gate-<k>`, the id
    docstring holds the limits, #1526) and exits non-zero, naming the last
    state, on a failed check, a draft or a limit: that is not a "CLEAN" to
    report, so fix the cause. Exit 3 is the one exception: checks still
-   running when `--checks-seconds` (default 30 min) ran out, none failed.
-   Run the same line again (a longer `--checks-seconds` if CI is known to
-   be slower); never wrap it in a wait loop of your own (#2139). `head` is the sha GitHub computed that
-   reading against, and it is the one the report's "CLEAN observed at" carries
-   (§ The PR) — never `git rev-parse HEAD`, which is your local tip and may be
+   running when `--checks-seconds` ran out, none failed. Run the same line
+   again (a longer `--checks-seconds` if CI is known to be slower); never
+   wrap it in a wait loop of your own (#2139). `head` is the sha GitHub
+   computed that reading against, and it is the one the report's "CLEAN
+   observed at" carries (§ The PR) — never `git rev-parse HEAD`, which is your local tip and may be
    a commit GitHub has not read yet. Then
    `gh pr view <pr> --repo <owner/name> --json closingIssuesReferences`:
    `closingIssuesReferences` must list the ticket this PR was dispatched for
@@ -1114,7 +1114,8 @@ closed.
    It settles the PR to CLEAN again, then runs `gh pr merge --squash
    --match-head-commit <headRefOid>`, retrying GitHub's "Base branch was
    modified" refusal (#1526), and exits non-zero naming the last state on any
-   limit. `--head` is required: the match binds the merge to the
+   limit. Exit 3 (checks still running at `--checks-seconds`) is rerun as it
+   stands, never wrapped in a wait loop of your own (#2139). `--head` is required: the match binds the merge to the
    head the seam ran on (step 2's `headRefOid`), and GitHub refuses it
    atomically if the head moved since. It refuses a repo that is not
    Chris's (`flow/claude/WORKFLOW.md` § Gate 1), as the ownership hook does

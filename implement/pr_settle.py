@@ -5,12 +5,13 @@ PR to read CLEAN, then optionally squash-merge it.
 One wait for both callers, `drain/drain.py` and `implement/SKILL.md` § The
 merge, which used to raise on UNKNOWN and "poll a few seconds" respectively.
 Prints one line, `draft=<bool> state=<mergeStateStatus> head=<sha>` (the last
-view read, on a failure too; none when no view was read), and exits 0 only on a PR that is not a draft, reads CLEAN and
+view read, on a failure too; none when no view was read), and exits 0 only on
+a PR that is not a draft, reads CLEAN and
 (with `--head`) still has that head; with `--merge` it has then been merged.
 Exit 1 is a refusal or the UNKNOWN limit, named on stderr with the last state
 read; exit 3 (`PENDING_EXIT`) is checks still running when `--checks-seconds`
-(default 30 min) ran out, none failed, so the caller waits again rather than
-fixing anything; exit 2 is a usage error. `--merge` refuses a repo that is not the user's
+ran out, none failed, so the caller waits again rather than fixing anything;
+exit 2 is a usage error. `--merge` refuses a repo that is not the user's
 (`require_own_repo`: the `gh` login or an owner on `common/owners.py`'s
 list) and a PR named by anything but its number. The ownership rule's one
 owner is the hook (`block-dangerous-git.sh`, which reads this
@@ -31,7 +32,8 @@ What it waits for:
   `branches:`) registers no check, so that PR fails after 60 s: the ruled
   behaviour, not a bug to route around.
 - `UNSTABLE` or `BLOCKED` with a check still running: until the checks finish,
-  capped at `--checks-seconds` (default 30 minutes; penpa-edit CI runs 13-22). CI on these repos is GitHub Actions, not local:
+  capped at `--checks-seconds` (default `CHECKS_SECONDS`). CI on these repos
+  is GitHub Actions, not local:
   in the 2026-10-08 drain run that handed #755 and #757 over on UNSTABLE, the
   `gate (check)` job ran about 7 minutes (#755: 17:00:33 to 17:07:18) and
   drain read UNSTABLE at 17:01:42, while it was still running. The default
@@ -55,7 +57,7 @@ import owners
 import tracker as issue_tracker
 
 UNKNOWN_SECONDS = 60
-CHECKS_SECONDS = 30 * 60  # penpa-edit CI runs 13-22 min (#2139)
+CHECKS_SECONDS = 30 * 60  # penpa-edit CI runs 13-22 min; the 2026-10-08 gate ran 7
 PENDING_EXIT = 3  # checks still running at the limit: not a refusal, wait again
 MERGE_RETRIES = 3
 POLL_SECONDS = float(os.environ.get("PR_SETTLE_POLL", 5))  # a test sets it to 0
@@ -154,7 +156,7 @@ def settle(
     poll=POLL_SECONDS,
     *,
     ci,
-    checks_seconds=None,
+    checks_seconds=CHECKS_SECONDS,
 ):
     """Re-read `read()` (a `gh pr view` as a dict) until the PR is CLEAN and
     return that view, or raise `SettleError` on a limit or a refusal. With
@@ -164,7 +166,6 @@ def settle(
     so no caller opts out by omission; asked at most once, and only on such a
     read. `checks_seconds` (default `CHECKS_SECONDS`) is how long pending checks
     are waited on; running past it raises `PendingError`."""
-    checks_seconds = CHECKS_SECONDS if checks_seconds is None else checks_seconds
     start = quiet_since = now()
     asked = []
 
@@ -232,7 +233,7 @@ def merge(
     poll=POLL_SECONDS,
     *,
     ci,
-    checks_seconds=None,
+    checks_seconds=CHECKS_SECONDS,
 ):
     """Settle, then `gh_merge(head)` -> `(exit code, output)`; a "Base branch
     was modified" refusal settles again and retries, up to `MERGE_RETRIES`
@@ -315,6 +316,19 @@ def require_own_repo(repo, tracker=None):
         )
 
 
+def positive_seconds(text):
+    """An argparse type: a finite number above zero. `nan` never reads as past
+    the limit and a value at or below zero would read as past it on the first
+    pending read, so either is a usage error (exit 2), never a wait."""
+    try:
+        value = float(text)
+    except ValueError:
+        value = float("nan")
+    if not (0 < value < float("inf")):
+        raise argparse.ArgumentTypeError(f"{text!r} is not a finite number above 0")
+    return value
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("pr")
@@ -325,7 +339,7 @@ def main(argv):
     ap.add_argument("--merge", action="store_true", help="squash-merge once CLEAN")
     ap.add_argument(
         "--checks-seconds",
-        type=float,
+        type=positive_seconds,
         default=CHECKS_SECONDS,
         help=f"how long to wait for running checks (default {CHECKS_SECONDS}); "
         f"past it, exit {PENDING_EXIT}",
