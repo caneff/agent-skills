@@ -22,3 +22,22 @@ quiet (`docs/research/2026-11-16-home-repo-pattern.md`).
 - mediawiki-analytics: `~/src/mediawiki-analytics`. dbt + duckdb analytics for MediaWiki data.
 - drills: `~/src/drills`. Interview practice drills (SQL, analytics engineering, recruiter screens).
 - brain: `~/src/brain`. Earlier vault (daily notes, inbox); second-brain-v2 is current.
+
+## Archived repos
+
+Read-only on GitHub, and still on disk. Before you plan new code for a puzzle
+rule, a SudokuMaker decoder or a verdict check, look here first: a session
+once planned new per-rule CP-SAT code with this repo's layers already written.
+
+- gridfind: `~/src/gridfind`, archived 2026-10-12. Found / broke / unknown
+  verdicts for grid puzzles on CP-SAT (OR-Tools). Still provides:
+  - 28 rule layer modules in `src/gridfind/layers/` (arrow, cage, clone,
+    line, quadruple and the rest), one CP-SAT emitter per rule;
+  - a SudokuMaker link decoder in `src/gridfind/sudokumaker/`;
+  - the verdict and witness code (`verdict.py`, `witness.py`);
+  - a link corpus in `src/gridfind/links/`, found and broke cases per rule.
+
+  Archived because the layer model cannot hold custom hunter rules
+  (`caneff/gridfind#796`, `#798`). Mine it for the rule encodings; do not
+  revive it. The link codec now lives in sudoku-kit and the one-off finders
+  in grid-hunts.
