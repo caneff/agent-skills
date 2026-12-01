@@ -201,8 +201,8 @@ An area closes on its own.
    approved spec as an issue with no `spec` label yet. Publish the approved
    tickets as their spec's children, each labelled `ready-for-agent`, using
    `/to-tickets`'s publish step and its blocking-edge and parent-linking
-   conventions — its own quiz-and-iterate step is skipped, since the breakdown
-   was already approved in step 2. A cross-area blocker edge needs both
+   conventions — its breakdown step is skipped, since the breakdown was
+   already approved in step 2. A cross-area blocker edge needs both
    tickets to exist, so add those edges only after every spec's children are
    filed, and then add the blocker to the dependent ticket's `## Blocked by`
    section too, so the written section and the native edge agree. Only once every child is linked and every edge is in place, label

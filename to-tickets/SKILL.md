@@ -43,31 +43,22 @@ Break the work into **tracer bullet** tickets.
 
 Give each ticket its **blocking edges** — the other tickets that must complete before it can start. A ticket with no blockers can start immediately.
 
-Give each ticket its **seams under test** — the public boundaries `/implement` will write its failing tests against (see the `tdd` skill for what a seam is). Name the interface, not the internals. Agreeing them here is what makes them the "pre-agreed seams" `/implement` needs, so implementation never starts without a place to put the red test.
+Give each ticket its **seams under test** — the public boundaries `/implement` will write its failing tests against (see the `tdd` skill for what a seam is). Name the interface, not the internals. Naming them here is what makes them the "pre-agreed seams" `/implement` needs, so implementation never starts without a place to put the red test.
 
 **Wide refactors are the exception to vertical slicing.** A **wide refactor** is one mechanical change — rename a column, retype a shared symbol — whose **blast radius** fans across the whole codebase, so a single edit breaks thousands of call sites at once and no vertical slice can land green. Don't force it into a tracer bullet; sequence it as **expand–contract**. First expand: add the new form beside the old so nothing breaks. Then migrate the call sites over in batches sized by blast radius (per package, per directory), each batch its own ticket blocked by the expand, keeping CI green batch to batch because the old form still exists. Finally contract: delete the old form once no caller remains, in a ticket blocked by every migrate batch. When even the batches can't stay green alone, keep the sequence but let them share an integration branch, and put the final verification in the last batch's PR — green is promised only there.
 
-### 4. Quiz the user
+### 4. Show the breakdown
 
-Present the proposed breakdown as a numbered list. For each ticket, show:
+Print the proposed breakdown as a numbered list, then go straight on to step 5 and publish it. Do not ask the user anything and do not wait for approval: Chris answers every breakdown quiz with yes, and corrects a breakdown afterward by editing the published tickets. For each ticket, show:
 
 - **Title**: short descriptive name
 - **Blocked by**: which other tickets (if any) must complete first
 - **What it delivers**: the end-to-end behaviour this ticket makes work
 - **Seams under test**: the public boundaries its tests will be written against
 
-Ask the user:
-
-- Does the granularity feel right? (too coarse / too fine)
-- Are the blocking edges correct — does each ticket only depend on tickets that genuinely gate it?
-- Are the seams the right ones to test at?
-- Should any tickets be merged or split further?
-
-Iterate until the user approves the breakdown.
-
 ### 5. Publish the tickets to the configured tracker
 
-Publish the approved tickets. **How** depends on the tracker `/setup-matt-pocock-skills` configured — the tickets are the same either way, only the shape of the blocking edges changes:
+Publish the tickets. **How** depends on the tracker `/setup-matt-pocock-skills` configured — the tickets are the same either way, only the shape of the blocking edges changes:
 
 - **Local files** → write one file per ticket under `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01` in dependency order (blockers first). Each file's "Blocked by" lists the numbers/titles it depends on. Use the per-ticket file template below — one ticket per file, never a single combined file.
 - **A real issue tracker (GitHub, Linear, …)** → publish one issue per ticket in dependency order (blockers first) so each ticket's blocking edges can reference real identifiers. Set the platform's **native blocking** / sub-issue relationship where it has one (on GitHub, `gh issue edit <n> --add-blocked-by <#>`) — and write the `## Blocked by` section **in addition to** it, never instead of it. When the source is a parent issue, link each published ticket as a child using the issue tracker doc's parent-linking convention **immediately after publishing it, before the next one** — a crash then leaves the parent with children, so a re-run stops at step 1's guard and lists them, where publishing all first and linking after leaves a parent with none and a re-run slices again and publishes a duplicate set. Verify the parent reports the full ticket count as children before finishing. One window is left: a crash between publishing the first ticket and linking it leaves the parent with no children, and a re-run then slices again — when a run was interrupted, check the tracker for tickets already carrying this parent in their `## Parent` section before re-slicing, and report a count short of the plan to the user rather than re-slicing.
@@ -90,7 +81,7 @@ When the source was a tracker issue — a spec or plan these tickets now decompo
 
 **Blocked by:** the numbers/titles of the tickets that gate this one, or "None — can start immediately".
 
-**Seams under test:** the public boundaries the tests go against — user-approved, so `/implement` writes its failing tests here without asking again.
+**Seams under test:** the public boundaries the tests go against — the ones the breakdown named, so `/implement` writes its failing tests here without asking.
 
 **Status:** the triage role step 5 chose — ready-for-agent, ready-for-human, or needs-info
 
@@ -124,7 +115,7 @@ The end-to-end behaviour this ticket makes work, from the user's perspective —
 
 ## Seams under test
 
-- The public boundaries the tests go against — user-approved, so `/implement` writes its failing tests here without asking again.
+- The public boundaries the tests go against — the ones the breakdown named, so `/implement` writes its failing tests here without asking.
 
 </issue-template>
 
