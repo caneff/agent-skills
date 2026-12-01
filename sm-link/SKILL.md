@@ -13,7 +13,7 @@ fresh decoder — a hand-rolled lzstring round trip is how the same eight scratc
 scripts get written again.
 
 ```
-SM="uv run --directory ~/src/sudoku-kit python ~/.agents/skills/sm-link/sm_link.py"
+SM="uv run --directory $HOME/src/sudoku-kit python $HOME/.agents/skills/sm-link/sm_link.py"
 ```
 
 SudokuMaker only. SudokuPad links (`scl` prefix, a different app) are a
