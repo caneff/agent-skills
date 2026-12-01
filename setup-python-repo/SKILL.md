@@ -91,8 +91,13 @@ Copy [`templates/pre-commit-config.yaml`](templates/pre-commit-config.yaml) →
 
 ```bash
 uv run pre-commit autoupdate      # refresh hook revs to current
-uv run pre-commit install
 ```
+
+Do **not** run `pre-commit install`: it takes the `pre-commit` and `pre-push`
+hook slots that `implement-dispatch` owns, and dispatch then refuses the repo.
+The first dispatch installs the hooks itself; its wrapper runs
+`.pre-commit-config.yaml` through `pre-commit hook-impl`, so `pre-commit`
+must be on `PATH` (`uv tool install pre-commit`).
 
 Pattern: upstream isolated hooks (ruff, hygiene) + one `local` system hook for
 `ty` (ty needs your venv to resolve imports). **pytest is NOT a hook** — too
