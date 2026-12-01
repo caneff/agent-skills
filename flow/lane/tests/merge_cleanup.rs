@@ -3661,7 +3661,8 @@ fn move_remote_head(c: &support::cleanup::Cleanup, repo: &std::path::Path, b: &s
     c.git_ok(&["-C", o, "checkout", "-q", b]);
     std::fs::write(other.join("g"), "from update-branch\n").unwrap();
     c.git_ok(&["-C", o, "add", "g"]);
-    c.git_ok(&["-C", o, "-c", "user.name=u", "-c", "user.email=u@example.invalid", "commit", "-qm", "update branch"]);
+    support::identity::fixture_identity_via(&support::cleanup::output, &other, c.tmp.path());
+    c.git_ok(&["-C", o, "commit", "-qm", "update branch"]);
     c.git_ok(&["-C", o, "push", "-q", "origin", b]);
     let head = c.rev(&other, "HEAD");
     std::fs::write(c.pr_heads().join(b.replace('/', "__")), format!("7 {head} main")).unwrap();
