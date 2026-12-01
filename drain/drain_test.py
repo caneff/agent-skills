@@ -91,7 +91,8 @@ elif args[0] == "api":
             sys.stderr.write("gh: Not Found (HTTP 404)\n"); sys.exit(1)
         out(dict(number=parent, repository_url="https://api.github.com/repos/" + re.search(r"repos/([^/]+/[^/]+)/issues", url).group(1), state=state["issues"][str(parent)]["state"], labels=names(state["issues"][str(parent)])))
     elif m:
-        out({"state": state["issues"][m.group(1)]["state"]})
+        issue = state["issues"][m.group(1)]
+        out(dict(number=int(m.group(1)), state=issue["state"], title=issue["title"], body=issue["body"], labels=names(issue)))
 elif args[:2] == ["issue", "edit"]:
     issue = state["issues"][args[2]]
     for i, a in enumerate(args):
@@ -127,6 +128,9 @@ elif args[:2] == ["issue", "view"]:
         issue = dict(issue, state="open", labels=issue["labels"] + ["in-progress"])
     out({"state": issue["state"], "labels": names(issue), "title": issue["title"], "body": issue["body"],
          "comments": [dict(body=b) for n, b in state.get("comments", []) if n == args[2]]})
+elif args[:2] == ["pr", "list"] and opt("--base"):
+    # the PRs merged into an integration branch: state["merged_prs"] maps a branch to their bodies
+    out([dict(body=b) for b in state.get("merged_prs", {}).get(opt("--base"), [])])
 elif args[:2] == ["pr", "list"]:
     if os.environ.get("FAIL_PR_LIST"):
         sys.stderr.write("fake gh: pr list failed\n"); sys.exit(1)
@@ -2091,6 +2095,58 @@ def test_a_spec_whose_only_slice_is_blocked_is_passed_over_not_anchored(sb):
         "passed over: #1 spec with no dispatchable slice: #2 blocked by #9" in r.stdout
     )
     assert "drain anchor: spec-1" not in [b for _, b in sb.state()["comments"]]
+
+
+def _cross_spec_state(sb, upstream, landed=True):
+    """Spec #10 has a clear slice #11 and a slice #12 blocked by #21, a slice of spec #20 that is
+    merged into `spec-20` (its PR body says `Closes #21`) and still open (#2166)."""
+    sb.write_state(
+        {
+            10: SPEC,
+            11: {"parent": 10},
+            12: {"parent": 10, "body": "## Blocked by\n\n- #21\n"},
+            20: upstream,
+            21: {"parent": 20, "labels": ["in-progress"]},
+            22: {"parent": 20},
+        }
+    )
+    st = sb.state()
+    st["merged_prs"] = {"spec-20": ["x\n\nCloses #21\n"] if landed else []}
+    sb.save(st)
+
+
+def test_a_spec_waiting_on_another_specs_unlanded_branch_anchors_the_blocking_spec_first_2166(
+    sb,
+):
+    _cross_spec_state(sb, SPEC)
+    sb.drain("--once")
+    assert [c["argv"][-1] for c in sb.dispatch_runs()] == ["20"]
+
+
+def test_a_spec_blocked_by_an_open_slice_that_is_not_landed_anywhere_still_anchors_2166(
+    sb,
+):
+    _cross_spec_state(sb, SPEC, landed=False)
+    sb.drain("--once")
+    assert [c["argv"][-1] for c in sb.dispatch_runs()] == ["10"]
+
+
+def test_a_spec_whose_blocking_spec_cannot_start_is_passed_over_naming_it_2166(sb):
+    _cross_spec_state(sb, {"labels": ["spec"]})
+    r = sb.drain()
+    assert sb.dispatch_runs() == []
+    assert any(
+        l.startswith("passed over: #10 ") and "#20" in l and "spec-20" in l
+        for l in r.stdout.splitlines()
+    ), r.stdout
+    assert "waiting: ready slices of spec #10" not in r.stdout
+
+
+def test_anchor_naming_a_spec_held_by_another_specs_branch_is_refused_2166(sb):
+    _cross_spec_state(sb, {"labels": ["spec"]})
+    r = sb.drain("--anchor", "10", "--once")
+    assert "--anchor #10 is passed over:" in r.stdout + r.stderr
+    assert sb.dispatch_runs() == []
 
 
 def test_a_spec_with_no_slice_at_all_is_passed_over_and_the_drain_goes_on(sb):

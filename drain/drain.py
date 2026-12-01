@@ -439,8 +439,13 @@ def read_queue(ctx):
     barren = human_held_specs(ctx, specs)
     barren.update(barren_specs(ctx, issues, buckets, specs - set(barren)))
     queue = [t for t in queue if t[0] not in barren]
+    queue, held = order_by_upstream_specs(ctx, issues, buckets, queue)
+    barren.update(held)
     waiting = (
-        {t["spec"] for t in buckets["slice"]} - {t[0] for t in queue} - set(barren)
+        {t["spec"] for t in buckets["slice"]}
+        - {t[0] for t in queue}
+        - set(barren)
+        - set(held)
     )
     stranded = [(t["number"], t["why"]) for t in buckets["stranded"]]
     return (
@@ -495,6 +500,85 @@ def barren_specs(ctx, issues, buckets, specs):
         else:
             why[spec] = "spec with no dispatchable slice (it has no ready slice)"
     return why
+
+
+def upstream_specs(ctx, issues, buckets, specs):
+    """`{spec: {upstream spec: [blocked slice]}}` for each of `specs` (clear spec parents) with
+    a blocked slice that waits on a slice of another spec merged into that spec's integration
+    branch and not yet on main (#2166). Such a blocker is open until its spec's PR lands, and
+    only a run of that spec lands it, so anchoring `spec` first would idle with nothing to
+    dispatch. A read that fails raises `TrackerError`: a spec not known to be clear of this must
+    not anchor."""
+    out, parents, landed = {}, {}, {}
+
+    def parent_spec(issue):
+        parent = frontier.fetch_parent(ctx.tracker, issue)
+        return parent["number"] if parent and frontier.SPEC_LABEL in tracker.labels(parent) else None
+
+    for t in buckets["blocked"]:
+        issue = issues[t["number"]]
+        spec = parent_spec(issue)
+        if spec not in specs:
+            continue
+        for b in t["blockers"] or native_blockers(ctx, issue):
+            if b not in parents:
+                parents[b] = parent_spec(ctx.tracker.issue(b))
+            up = parents[b]
+            if up is None or up == spec:
+                continue
+            if up not in landed:
+                landed[up] = frontier.fetch_landed(ctx.tracker, branch_of(up, SPEC))
+            if b in landed[up]:
+                slices = out.setdefault(spec, {}).setdefault(up, [])
+                if t["number"] not in slices:
+                    slices.append(t["number"])
+    return out
+
+
+def order_by_upstream_specs(ctx, issues, buckets, queue):
+    """`(queue, held)`: `queue` with each spec behind the specs its blocked slices wait on
+    (`upstream_specs`), and `{spec: why}` for each spec dropped from it because an upstream spec
+    is not startable (not in the queue, or itself held). A read that fails holds every spec in
+    the queue, never anchors one unchecked."""
+    specs = {n for n, _, k in queue if k == SPEC}
+    try:
+        up = upstream_specs(ctx, issues, buckets, specs)
+    except tracker.TrackerError as exc:
+        return [t for t in queue if t[0] not in specs], {
+            n: f"spec whose slices could not be checked against other specs' branches: {exc}"
+            for n in specs
+        }
+    ok = {}
+
+    def startable(n, trail=()):
+        if n not in ok:
+            ok[n] = n not in trail and all(
+                u in specs and startable(u, (*trail, n)) for u in up.get(n, {})
+            )
+        return ok[n]
+
+    held = {}
+    for n in sorted(specs):
+        if not startable(n):
+            held[n] = "; ".join(
+                f"slices {refs(sl)} wait on spec #{u} (branch {branch_of(u, SPEC)}), merged there "
+                f"and not on main, and spec #{u} cannot be started"
+                for u, sl in sorted(up[n].items())
+                if not (u in specs and startable(u))
+            ) or "waits on a spec that cannot be started"
+    first, seen = [], set()
+
+    def emit(t):
+        if t[0] in seen or t[0] in held:
+            return
+        seen.add(t[0])
+        for u in sorted(up.get(t[0], {})):
+            emit(next(x for x in queue if x[0] == u))
+        first.append(t)
+
+    for t in queue:
+        emit(t)
+    return first, held
 
 
 def human_held_specs(ctx, specs):
