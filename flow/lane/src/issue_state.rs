@@ -3,7 +3,7 @@
 //! labels and assignees, in one shell-out, with one parse, so a change to
 //! the gh contract or the parse lands once.
 
-use crate::runner::{quiet_stdout, quiet_stdout_bounded};
+use crate::runner::{quiet_stdout, quiet_stdout_bounded, stdout_bounded};
 use std::time::Duration;
 
 /// One issue's state, labels and assignees, as `gh issue view` answers it.
@@ -81,6 +81,13 @@ pub fn read_timeout(slug: &str, n: &str, timeout: Duration) -> Result<Option<Iss
 /// read as "empty body" the way a real call failure already is.
 pub fn body_timeout(slug: &str, n: &str, timeout: Duration) -> Result<Option<String>, String> {
     quiet_stdout_bounded("gh", &["issue", "view", n, "--repo", slug, "--json", "body", "-q", ".body"], timeout)
+}
+
+/// `body_timeout` for a caller that must say why a read failed: a non-zero
+/// `gh` and a bound that fired are both an `Err` carrying the reason, never an
+/// empty body.
+pub fn body_checked(slug: &str, n: &str, timeout: Duration) -> Result<String, String> {
+    stdout_bounded("gh", &["issue", "view", n, "--repo", slug, "--json", "body", "-q", ".body"], timeout)
 }
 
 #[cfg(test)]

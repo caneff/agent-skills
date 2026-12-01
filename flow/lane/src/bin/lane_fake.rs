@@ -259,6 +259,17 @@ fn run_gh(args: &[String]) -> ExitCode {
                 eprintln!("body read failed");
                 return ExitCode::FAILURE;
             }
+            // `GH_BODY_FLAKY_<n>=<k>` fails the first k body reads of ticket
+            // n and answers the rest, counted in a file beside the call log.
+            if let Some(k) = env::var(format!("GH_BODY_FLAKY_{n}")).ok().and_then(|v| v.parse::<u32>().ok()) {
+                let counter = format!("{}.flaky-{n}", env::var("CALL_LOG").unwrap_or_default());
+                let seen: u32 = std::fs::read_to_string(&counter).ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0);
+                let _ = std::fs::write(&counter, (seen + 1).to_string());
+                if seen < k {
+                    eprintln!("gh: Post \"https://api.github.com/graphql\": net/http: TLS handshake timeout");
+                    return ExitCode::FAILURE;
+                }
+            }
             let body = env::var(format!("GH_BODY_{n}")).or_else(|_| env::var("GH_BODY")).unwrap_or_default();
             println!("{body}");
             return ExitCode::SUCCESS;

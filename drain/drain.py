@@ -120,6 +120,15 @@ merged. An output line starting with the repo's `- **Owed marker**: `<text>``
 (backticked, any number) or the default `owed:` is carried into the summary
 as `    deploy: <line>` under its merged ticket. A repo with no `Deploy` line runs
 nothing and prints nothing more.
+A drain that stops mid-spec (a failed GitHub call, herdr down, a kill) leaves the spec
+`in-progress` with its `drain anchor:` note and its `spec-<n>` workspace and run file
+kept, and no pane; the next drain takes it up first (#2131). A resumed spec with no
+live pane and no PR is not a gone worker: drain starts a fresh spec-run controller in
+the kept workspace with `implement-dispatch --spec <n> --resume`, whose brief tells the
+run to reopen its run file (`runfile.py resume`), and waits for it as for any run. That
+restart is the one try the resume gets: if it fails to start it stops the drain (the
+bundle stays resumable, and counts toward no handoff), and a restarted run that then
+ends with no PR is handed over as any failed build is.
 A bundle that fails is given one more try by prompting the same worker with
 the reason (waiting for it to start working before it looks again); a second
 failure closes the worker's pane, labels the anchor and every claimed ticket
@@ -308,6 +317,12 @@ class VisualHold(DrainError):
 
 class DrainStop(Exception):
     """The loop cannot go on, and no ticket is at fault."""
+
+
+class ReadFailed(Exception):
+    """`implement-dispatch` refused a bundle because a GitHub read failed (exit
+    `READ_FAILED_EXIT`), which says nothing about the ticket: the bundle is passed
+    over and tried again once another bundle has ended (#2133)."""
 
 
 class WorkerGone(DrainError):
@@ -630,14 +645,16 @@ def claim_lock(ctx):
         "~/.implement-dispatch-claim-" + ctx.repo.replace("/", "__") + ".lock"
     ).expanduser()
     with path.open("a") as lock:
-        for _ in range(30):
+        for _ in range(
+            90
+        ):  # past `implement-dispatch`'s own retried reads under its lock (#2133)
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
             except OSError:
                 time.sleep(1)
         else:
-            raise DrainStop(f"could not get {path} in 30s")
+            raise DrainStop(f"could not get {path} in 90s")
         yield
 
 
@@ -910,16 +927,25 @@ def choose_bundle(ctx, anchor, others, log):
     return [anchor, *picked[: ctx.bundle_max - 1]], None
 
 
-def dispatch(ctx, bundle, kind):
+# `implement-dispatch`'s exit for a refusal whose cause is a failed GitHub read (EX_TEMPFAIL).
+READ_FAILED_EXIT = 75
+
+
+def dispatch(ctx, bundle, kind, resume=False):
     """Start the bundle's worker through `implement-dispatch`, the one dispatch
     path: claim, worktree, herdr pane, brief. A refusal claims and creates
     nothing, so it is the environment's (herdr down, onboarding) and stops the
     drain rather than looping over one ticket. A failure after the claim (herdr
     failing once the workspace exists) leaves the claim and the workspace in
-    place: that is this bundle's failed build, not the environment's."""
+    place: that is this bundle's failed build, not the environment's. A refusal
+    whose cause is a failed GitHub read (exit `READ_FAILED_EXIT`) is `ReadFailed`:
+    the ticket was never judged, so it is passed over, not a stop. With `resume`
+    (a spec run's kept workspace, #2131) any other failure is a `DrainStop`: the spec was
+    claimed by the run being resumed, so the failure is the environment's and
+    the bundle stays resumable."""
     # Several numbers are one clump only when the caller says so (#1701).
     if kind == SPEC:
-        which = ["--spec", str(bundle[0])]
+        which = ["--spec", str(bundle[0])] + (["--resume"] if resume else [])
     else:  # a clump is several numbers and says so
         which = (["--clump"] if len(bundle) > 1 else []) + [str(n) for n in bundle]
     out = subprocess.run(
@@ -929,6 +955,12 @@ def dispatch(ctx, bundle, kind):
     )
     if out.returncode:
         reason = "implement-dispatch failed: " + one_line(out.stderr or out.stdout, 250)
+        if out.returncode == READ_FAILED_EXIT:
+            raise ReadFailed(one_line(out.stderr or out.stdout, 250))
+        if resume:
+            raise DrainStop(
+                f"implement-dispatch --resume failed: {one_line(out.stderr or out.stdout, 250)}"
+            )
         view = issue_view(ctx, bundle[0], "labels")
         if CLAIMED in labels_of(view):
             raise DrainError(reason)
@@ -1769,6 +1801,16 @@ def announce(ctx, anchor, tickets, kind):
     )
 
 
+def no_pane_no_pr(ctx, agent, branch):
+    """Whether a resumed spec run has no pane and no open PR. A look that fails (herdr, `gh`)
+    stops the drain: it is the environment's, and a bundle that cannot be looked at is neither
+    restarted nor handed to Chris (#2131)."""
+    try:
+        return agent_status(agent) is None and not open_pr(ctx, branch)
+    except DrainError as exc:
+        raise DrainStop(str(exc)) from exc
+
+
 def work(ctx, anchor, others, resumed, started, kind):
     """`([result, ...], None)` or `(None, the second failure's one-line reason)`;
     appends the bundle's tickets to `started` once its worker exists.
@@ -1809,6 +1851,15 @@ def work(ctx, anchor, others, resumed, started, kind):
                         f"{BUNDLE_NOTE} {' '.join(str(n) for n in bundle)} {count_note(len(others))}",
                     )
                 dispatch(ctx, bundle, kind)
+            elif (
+                kind == SPEC
+                and attempt == 1
+                and Path(workspace_of(ctx, branch)).is_dir()
+                and no_pane_no_pr(ctx, agent, branch)
+            ):
+                # a stopped drain closed this run's pane and kept its workspace (#2131)
+                say(f"resuming: #{anchor} spec run restarted in its kept workspace")
+                dispatch(ctx, [anchor], kind, resume=True)
             tickets = [anchor] + (sorted(noted(ctx, anchor)) if kind == TICKET else [])
             if attempt == 1:
                 announce(ctx, anchor, tickets, kind)
@@ -1961,6 +2012,10 @@ class Progress:
         # anchor -> its `DEFERRED` result, while its PR waits. Its anchor stays in `ended` until
         # another bundle has been worked, so the deferred PR is tried once per such bundle (#2035).
         self.deferred = {}
+        # anchor -> why `implement-dispatch` could not read GitHub for it: left out of the pick
+        # until another bundle has ended, so a ticket the read failed on is tried again later
+        # in the run, never in a loop (#2133)
+        self.skipped = {}
         self.failures, self.done, self.want = 0, 0, want
         self.preflight = False  # the `unresolved at start:` lines are out
         self.started = []  # the tickets of a bundle whose start line is out and whose end line is not
@@ -1980,7 +2035,7 @@ def next_anchor(ctx, prog):
     anchor comes first; otherwise the queue is read, `--anchor` is put first and
     the head is noted."""
     while True:
-        taken = resumable(ctx, prog.ended)
+        taken = resumable(ctx, prog.ended | set(prog.skipped))
         if taken is not None:
             preflight_for_resume(ctx, prog)
             anchor, kind = taken
@@ -1992,6 +2047,7 @@ def next_anchor(ctx, prog):
             if n not in prog.told:  # every exit names them, once
                 prog.told.add(n)
                 say(f"stranded: #{n}, {why}")
+        candidates = [c for c in candidates if c[0] not in prog.skipped]
         if not candidates:
             say_waiting(waiting)
             prog.cause = "queue empty" if not queue else "no startable ticket"
@@ -2077,7 +2133,18 @@ def drain(ctx, limit, limit_name):
                 break
             anchor, kind, resumed, others = pick
             prog.ended.add(anchor)
-            results, reason = work(ctx, anchor, others, resumed, prog.started, kind)
+            try:
+                results, reason = work(ctx, anchor, others, resumed, prog.started, kind)
+            except ReadFailed as exc:
+                prog.skipped[anchor] = str(exc)
+                prog.ended.discard(
+                    anchor
+                )  # never worked: the exit's passed-over list names it
+                say(
+                    f"passed over: #{anchor} {exc}  (tried again after the next bundle)"
+                )
+                continue
+            prog.skipped.clear()
             stop = record_bundle(ctx, prog, anchor, kind, results, reason)
             if stop:
                 break
@@ -2138,8 +2205,14 @@ def passed_at_exit(ctx, prog):
         )
     queue, _, passed = seen
     listed = {n for n, _ in passed}
+    skipped = prog.skipped
     return passed + [
-        (n, f"ready, not started ({cause})")
+        (
+            n,
+            f"dispatch could not read GitHub for it: {skipped[n]}"
+            if n in skipped
+            else f"ready, not started ({cause})",
+        )
         for n, _, _ in queue
         if n not in worked and n not in listed
     ], None
