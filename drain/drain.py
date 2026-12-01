@@ -40,7 +40,10 @@ with or without `ready-for-agent` (`--anchor` on it included): that slice's PR n
 merge and `drain` has no controller session to hand it to, so the run would idle and be handed
 to Chris as a failed build. It is a `passed over: #<spec> slice #<n> is ready-for-human` line
 (`slices #<n>, #<m> are ready-for-human` for several; #2006). Waiting on Chris's merge would hold
-the serial queue on a person. When nothing else is startable, a `waiting:` line names each spec
+the serial queue on a person. A spec with a blocked slice that waits on a slice of another spec,
+merged into that spec's `spec-<m>` branch and not yet on main, anchors only after spec #<m>: #<m>
+is anchored first when it is startable, else the spec is a `passed over:` line naming #<m> and
+its branch, since nothing else lands that blocker (#2166). When nothing else is startable, a `waiting:` line names each spec
 whose slices are ready but which `drain` cannot start. The spec
 run is the worker: pane `<repo-short>-spec-<n>`, workspace and branch
 `spec-<n>`, and it drives its slices itself (`implement-spec/SKILL.md`). Its
