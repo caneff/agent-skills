@@ -103,7 +103,10 @@ Estimative Probability; ICD 203.)
 - When I name a delivery medium or ask for a short answer, use that medium
   and that budget: no second channel, no duplicate print, no step I have to
   perform myself. Do the step yourself when your hands can do it; hand me
-  only what needs mine, naming the exact physical action.
+  only what needs mine, naming the exact physical action. A live "do it"
+  from me authorises any step no hard rule blocks. When a hard rule or guard
+  blocks it, name that rule once, hand me the exact `! ` command, and never
+  re-ask.
 - A command handed to me to paste starts with `! ` (the run-here prefix)
   and must not depend on my shell's cwd — lead with `cd <absolute path> &&`
   or use absolute paths / `--repo`. Print URLs bare on their own line. Text
