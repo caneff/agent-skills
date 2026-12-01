@@ -118,13 +118,13 @@ if [[ "$TEACH_COMMAND" =~ (all\.sh|job-run|pr_settle|pre-report-gate|fix-check|p
     [ -n "$gate" ] && chain_gate=$gate
     if [ -n "$gate_before" ] && [ "$pipefail" = 0 ] \
        && [[ "$MASKERS" == *" $(first_word "${stages[last]}") "* ]]; then
-      pipe_msg="\`$gate_before\` is piped into \`$(first_word "${stages[last]}")\`, which replaces the command's exit status with its own: the call reads success when the gate failed. Run it under \`set -o pipefail\` or read \`\${PIPESTATUS[0]}\`; the rest is in $TEACH_DOCS/SHELL-SAFETY.md § Reading a gate's exit status."
+      pipe_msg="\`$gate_before\` is piped into \`$(first_word "${stages[last]}")\`, which replaces the command's exit status with its own: the call reads success when the gate failed. Run it under \`set -o pipefail\` or read \`\${PIPESTATUS[0]}\`; the rest is in $TEACH_DOCS/SHELL-SAFETY.md § Reading a gate exit status."
     fi
     # A `;` ends the chain a gate sat in: what follows it decides the call's status.
     if [ "$i" -lt "${#seps[@]}" ]; then
       if [ "${seps[i]}" = @SEMI ]; then
         if [ -n "$chain_gate" ] && [ "$errexit" = 0 ] && [ "$reads_status" = 0 ]; then
-          trail_msg="\`$chain_gate\` is followed by a trailing command (\`${stmts[i+1]## }\`), and the call's exit status is that command's, not the gate's; see $TEACH_DOCS/SHELL-SAFETY.md § Reading a gate's exit status."
+          trail_msg="\`$chain_gate\` is followed by a trailing command (\`${stmts[i+1]## }\`), and the call's exit status is that command's, not the gate's; see $TEACH_DOCS/SHELL-SAFETY.md § Reading a gate exit status."
         fi
         chain_gate=""
       fi

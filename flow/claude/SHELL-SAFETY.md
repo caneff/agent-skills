@@ -2,8 +2,8 @@
 
 The teaching hook `hooks/teach-process-kill.sh` shows the kill section on a
 session's first process search; `CLAUDE.md` no longer points here (#1413).
-`hooks/flag-masked-exit.sh` flags the exit-status slip in § Reading a gate's
-exit status on every call it sees (#2135).
+`hooks/flag-masked-exit.sh` flags the slip that this file's § Reading a gate exit
+status describes, on every call it sees (#2135).
 
 ## Searching
 
@@ -41,7 +41,7 @@ Prefer a surgical edit over rewriting the whole file when the result is the
 same. Why: a whole-file rewrite costs output tokens and time, and can drop
 a line nobody meant to touch.
 
-## Reading a gate's exit status
+## Reading a gate exit status
 
 A pipe or a trailing command replaces a gate's exit status with its own. `bash
 tests/all.sh 2>&1 | tail -15; uptime` exits with `uptime`'s 0 when the seam
