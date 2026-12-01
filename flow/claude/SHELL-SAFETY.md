@@ -2,6 +2,8 @@
 
 The teaching hook `hooks/teach-process-kill.sh` shows the kill section on a
 session's first process search; `CLAUDE.md` no longer points here (#1413).
+`hooks/flag-masked-exit.sh` flags the slip that this file's § Reading a gate exit
+status describes, on every call it sees (#2135).
 
 ## Searching
 
@@ -38,3 +40,27 @@ windows and its lock running.
 Prefer a surgical edit over rewriting the whole file when the result is the
 same. Why: a whole-file rewrite costs output tokens and time, and can drop
 a line nobody meant to touch.
+
+## Reading a gate exit status
+
+A pipe or a trailing command replaces a gate's exit status with its own. `bash
+tests/all.sh 2>&1 | tail -15; uptime` exits with `uptime`'s 0 when the seam
+failed, and a background task reports it green (2026-11-14 spec-1730,
+2026-11-29 spec-2010). `job-run`'s own `pipefail` does not reach a pipe in the
+outer shell.
+
+- **A pipe into tail, head, grep, tee and the like:** run under `set -o
+  pipefail`, or read `${PIPESTATUS[0]}` in the same call.
+- **A trailing command:** chain with `&&`, or capture `rc=$?` before anything
+  else runs and exit with it. To keep the output and the status apart, write
+  it to a file in one step, `bash tests/all.sh > out.log 2>&1; rc=$?`, then
+  `tail out.log; exit $rc`.
+- **Already read through a pipe:** the run's own record
+  (`~/.cache/test-runs/runs.jsonl`, its `status`) is the check.
+
+The hook flags the seam, `job-run`, `pr_settle.py`, `pre-report-gate.sh`,
+`fix-check.sh`, `pytest`, `vitest`, `jest`, a `*.test.sh` suite, and
+`npm|pnpm|yarn test`, `cargo|go|pants test`, `just|make test|check|check-full`.
+It reads the call's text only: a `for` loop over suites, or a gate behind a
+`$VAR` command, is not seen. It is silent when the call sets `pipefail` or
+`errexit`, or reads `$?` or `PIPESTATUS`.
