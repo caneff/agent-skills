@@ -39,7 +39,40 @@ expect_has "trailing command on the next line" "$(context "$hook" s3 "bash tests
 uptime")" "${trail[@]}"
 expect_has "job-run then ; echo" "$(context "$hook" s3 "job-run --name x -- bash tests/all.sh; echo done")" "${trail[@]}"
 
+# Shapes the first cut missed (review round 1): grouping, `|&`, chains, wrappers.
+expect_has "subshell around the gate, piped" "$(context "$hook" g1 "(cd repo && bash tests/all.sh) 2>&1 | tail -20")" "${pipe[@]}"
+expect_has "subshell holding the whole pipe" "$(context "$hook" g1 "cd repo && (bash tests/all.sh 2>&1 | tail -20)")" "${pipe[@]}"
+expect_has "brace group around the gate, piped" "$(context "$hook" g1 "{ bash tests/all.sh; } 2>&1 | tail -5")" "${pipe[@]}"
+expect_has "|& into tail" "$(context "$hook" g1 "bash tests/all.sh |& tail -5")" "${pipe[@]}"
+expect_has "masker behind timeout N" "$(context "$hook" g1 "bash tests/all.sh | timeout 5 tail -3")" "${pipe[@]}"
+expect_has "gate under nice -n" "$(context "$hook" g1 "nice -n 10 bash tests/all.sh | tail -3")" "${pipe[@]}"
+expect_has "gate under timeout N" "$(context "$hook" g1 "timeout 600 bash tests/all.sh | tail -3")" "${pipe[@]}"
+expect_has "make -C sub test" "$(context "$hook" g1 "make -C sub test | tail -3")" "${pipe[@]}"
+expect_has "just check-full" "$(context "$hook" g1 "just check-full | tail -3")" "${pipe[@]}"
+expect_has "cargo test" "$(context "$hook" g1 "cargo test 2>&1 | tail -3")" "${pipe[@]}"
+expect_has "go test" "$(context "$hook" g1 "go test ./... | grep -v ok")" "${pipe[@]}"
+expect_has "pants test" "$(context "$hook" g1 "pants test :: | tail -3")" "${pipe[@]}"
+expect_has "vitest" "$(context "$hook" g1 "npx vitest run | tail -3")" "${pipe[@]}"
+expect_has "yarn run test" "$(context "$hook" g1 "yarn run test | tail -3")" "${pipe[@]}"
+expect_has "gate, && handler, then ; command" "$(context "$hook" g1 "bash tests/all.sh && echo ok; uptime")" "${trail[@]}"
+expect_has "pipe line ending in a backslash" "$(context "$hook" g1 "bash tests/all.sh 2>&1 | \
+  tail -3")" "${pipe[@]}"
+expect_has "gate continued over a backslash line" "$(context "$hook" g1 "bash \
+  tests/all.sh | tail -3")" "${pipe[@]}"
+expect_has "line ending in &&" "$(context "$hook" g1 "cd repo &&
+bash tests/all.sh | tail -3")" "${pipe[@]}"
+expect_has "line ending in ||" "$(context "$hook" g1 "false ||
+bash tests/all.sh | tail -3")" "${pipe[@]}"
+expect_has "line ending in |" "$(context "$hook" g1 "bash tests/all.sh |
+tail -3")" "${pipe[@]}"
+expect_has "pipefail named only as an argument" "$(context "$hook" g1 "grep -q pipefail x; bash tests/all.sh | tail")" "${pipe[@]}"
+expect_has "set +o pipefail turns nothing on" "$(context "$hook" g1 "set +o pipefail; bash tests/all.sh | tail")" "${pipe[@]}"
+expect_has "a commented set -o pipefail is not set" "$(context "$hook" g1 "bash tests/all.sh | tail # set -o pipefail")" "${pipe[@]}"
+expect_has "a \$? only in a comment reads nothing" "$(context "$hook" g1 "bash tests/all.sh; uptime # echo \$?")" "${trail[@]}"
+
 # Commands that keep the status.
+expect_none "PIPESTATUS read keeps the pipe honest" "$(context "$hook" g2 'bash tests/all.sh | tail -3; echo "${PIPESTATUS[0]}"')"
+expect_none "set -euo pipefail" "$(context "$hook" g2 "set -euo pipefail; bash tests/all.sh | tail -3")"
 expect_none "seam alone" "$(context "$hook" s4 "bash tests/all.sh")"
 expect_none "seam with 2>&1 redirect only" "$(context "$hook" s4 "bash tests/all.sh 2>&1")"
 expect_none "seam chained with &&" "$(context "$hook" s4 "bash tests/all.sh && echo green")"
@@ -63,5 +96,15 @@ copy_tree
 rm "$tmp/tree/claude/hooks/command-scan-lib.sh"
 expect_has "missing lib is reported" \
   "$(context "$tmp/tree/claude/hooks/flag-masked-exit.sh" l1 "bash tests/all.sh | tail")" "command-scan-lib.sh is missing"
+
+# The hook runs quietly: a stray shell error on every call would be noise the
+# test driver hides (it shows stderr only on a non-zero exit).
+err=$(printf '%s' '{"session_id":"e1","tool_input":{"command":"(cd r && bash tests/all.sh) | tail -3; { ls; }"}}' | bash "$hook" 2>&1 >/dev/null)
+expect_none "no stderr noise on grouped commands" "$err"
+
+copy_tree
+rm "$tmp/tree/claude/hooks/teach-lib.sh"
+expect_has "this hook's own missing teach-lib.sh message" \
+  "$(context "$tmp/tree/claude/hooks/flag-masked-exit.sh" l2 "bash tests/all.sh | tail")" "Flag hook error: teach-lib.sh is missing"
 
 finish
