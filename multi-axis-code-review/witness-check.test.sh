@@ -130,6 +130,7 @@ refused 'a call with no --new' '--new is missing' --id nn --file m1.py --old 'as
 refused 'an id of .' 'not usable as a mutation id' --id . "${break_m1[@]}" --test 'exit 1' --no-ledger
 refused 'an id of ..' 'not usable as a mutation id' --id .. "${break_m1[@]}" --test 'exit 1' --no-ledger
 refused '--worker with --call-site' 'not both' --id wc "${break_m1[@]}" --test 'exit 1' --no-ledger --worker --call-site
+refused '--tokens without --worker' '--worker rows only' --id wt "${break_m1[@]}" --test 'exit 1' --no-ledger --tokens 1,2,3,4
 refused 'the removed --mutate file form' 'unknown argument' --id mu --mutate /dev/null --test 'exit 1' --no-ledger
 refused 'a mutation given by --patch and by --old together' 'not both' --id pb --patch /dev/null "${break_m1[@]}" --test 'exit 1' --no-ledger
 refused 'two mutations in one call (a second positional id)' 'unknown argument' --id two "${break_m1[@]}" --test 'exit 1' --no-ledger -- other

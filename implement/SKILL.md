@@ -276,10 +276,10 @@ No PR and no reviewer; Chris reads the log after.
   controller, never skipped.
   `<repo>` is the review cache's directory name, as in § The PR.
   The row records the mutated file, the sha256 of `--old` and, on a red, the
-  failing test's name (#2114). Pass `--tokens <in>,<out>,<cache_write>,<cache_read>`,
-  your own usage for the mutation pass, so the row carries its cost (without it
-  that reads unknown). On a green, fix the test, then record what you did with
-  it, one call per green, `--sha` the fixing commit (not for `accepted`):
+  failing test's name (#2114). Its token cost reads unknown until #2188 gives
+  the worker a source for it. On a green, fix the test, then record what you
+  did with it, one call per green, `--sha` the fixing commit (not for
+  `accepted`):
 
   ```
   python3 ~/.agents/skills/multi-axis-code-review/review_ledger.py disposition --repo <repo> --ticket <n> --row <row_id> --disposition strengthened|rewrote|accepted --reason '<why>' [--sha <sha>]

@@ -266,3 +266,248 @@ def test_report_join_and_round_split(tmp_path):
     assert s["without_worker_mutations"] == {"tickets": 1, "rounds": 1, "mean": 1.0}
     md = run(tmp_path, "report", "--ledger", ledger).stdout
     assert "worker-red targets" in md and "review rounds per ticket" in md
+
+
+# --- the review's findings (#2114 fix round) ---
+
+
+def disp(tmp_path, ledger, rid, *extra, ticket=7, repo="skills"):
+    return run(
+        tmp_path,
+        "disposition",
+        "--repo",
+        repo,
+        "--ticket",
+        ticket,
+        "--row",
+        rid,
+        "--reason",
+        "why",
+        "--ledger",
+        ledger,
+        *extra,
+    )
+
+
+def test_load_failure_beats_a_test_line(tmp_path):
+    ledger = tmp_path / "l.jsonl"
+    for mid, out in (
+        ("a", "✖ foo.test.mjs\nERR_MODULE_NOT_FOUND\n"),
+        ("b", "not ok 1 - /x/foo.test.mjs\nCannot find package 'y'\n"),
+        ("c", "FAILED t::test_cli\nSyntaxError: bad\n"),
+    ):
+        rid = mut(tmp_path, ledger, mid, "red", output=out)
+        assert rows(ledger)[rid]["failing_test"]["status"] == "unknown", mid
+
+
+def test_shell_suite_fail_line_names_the_test(tmp_path):
+    ledger = tmp_path / "l.jsonl"
+    rid = mut(tmp_path, ledger, "a", "red", output="FAIL: k3's row target is wrong\n")
+    assert rows(ledger)[rid]["failing_test"]["name"] == "k3's row target is wrong"
+
+
+def test_timeout_red_says_so(tmp_path):
+    ledger = tmp_path / "l.jsonl"
+    rid = mut(tmp_path, ledger, "a", "red (timeout)", output="working...\n")
+    assert "time limit" in rows(ledger)[rid]["failing_test"]["reason"]
+
+
+def test_tokens_refused_on_a_non_worker_row(tmp_path):
+    status = tmp_path / "s"
+    status.write_text("red\n")
+    r = run(
+        tmp_path,
+        "append",
+        "--repo",
+        "skills",
+        "--ticket",
+        7,
+        "--type",
+        "witness-mutation",
+        "--mutation-id",
+        "a",
+        "--status-file",
+        status,
+        "--seconds",
+        1,
+        "--tokens",
+        "1,1,1,1",
+        "--ledger",
+        tmp_path / "l.jsonl",
+    )
+    assert r.returncode == 2 and "--tokens" in r.stderr
+
+
+def test_target_flags_go_together_and_sha_is_hex(tmp_path):
+    ledger = tmp_path / "l.jsonl"
+    status = tmp_path / "s"
+    status.write_text("red\n")
+    base = [
+        "append",
+        "--repo",
+        "skills",
+        "--ticket",
+        7,
+        "--type",
+        "worker-mutation",
+        "--mutation-id",
+        "a",
+        "--status-file",
+        status,
+        "--seconds",
+        1,
+        "--ledger",
+        ledger,
+    ]
+    assert run(tmp_path, *base, "--mutated-file", "f.py").returncode == 2
+    assert (
+        run(tmp_path, *base, "--mutated-file", "f.py", "--old-sha256", "zz").returncode
+        == 2
+    )
+    assert run(tmp_path, *base, "--tokens", "1,2").returncode == 2
+
+
+def test_disposition_guards(tmp_path):
+    ledger = tmp_path / "l.jsonl"
+    green = mut(tmp_path, ledger, "g", "green")
+    assert (
+        disp(
+            tmp_path, ledger, green, "--disposition", "accepted", "--sha", "abc"
+        ).returncode
+        == 2
+    )
+    assert (
+        disp(tmp_path, ledger, green, "--disposition", "accepted", ticket=8).returncode
+        == 2
+    )
+    assert (
+        disp(
+            tmp_path, ledger, green, "--disposition", "accepted", repo="other"
+        ).returncode
+        == 2
+    )
+    assert (
+        disp(
+            tmp_path,
+            ledger,
+            "skills/7/worker-mutation/1/nope",
+            "--disposition",
+            "accepted",
+        ).returncode
+        == 2
+    )
+
+
+def test_latest_disposition_wins(tmp_path):
+    ledger = tmp_path / "l.jsonl"
+    green = mut(tmp_path, ledger, "g", "green")
+    assert disp(tmp_path, ledger, green, "--disposition", "accepted").returncode == 0
+    assert (
+        disp(
+            tmp_path, ledger, green, "--disposition", "rewrote", "--sha", "dead"
+        ).returncode
+        == 0
+    )
+    assert rows(ledger)[green]["disposition"]["disposition"] == "rewrote"
+
+
+def test_disposition_follows_the_corrected_outcome(tmp_path):
+    ledger = tmp_path / "l.jsonl"
+    red = mut(tmp_path, ledger, "r", "red", output="FAILED t::x\n")
+    green = mut(tmp_path, ledger, "g", "green")
+    for rid, outcome in ((red, "green"), (green, "red")):
+        c = run(
+            tmp_path,
+            "correct",
+            "--repo",
+            "skills",
+            "--ticket",
+            7,
+            "--row",
+            rid,
+            "--outcome",
+            outcome,
+            "--reason",
+            "r",
+            "--ledger",
+            ledger,
+        )
+        assert c.returncode == 0, c.stderr
+    assert disp(tmp_path, ledger, red, "--disposition", "accepted").returncode == 0
+    assert disp(tmp_path, ledger, green, "--disposition", "accepted").returncode == 2
+    assert rows(ledger)[red]["failing_test"]["status"] == "unknown"
+
+
+def test_dangling_disposition_fails_loud(tmp_path):
+    ledger = tmp_path / "l.jsonl"
+    ledger.write_text(
+        json.dumps(
+            {
+                "row_id": "x/disposition/1",
+                "type": "worker-disposition",
+                "disposes": "gone",
+                "disposition": "accepted",
+                "reason": "r",
+            }
+        )
+        + "\n"
+    )
+    try:
+        review_ledger.read_ledger(ledger)
+    except ValueError as e:
+        assert "gone" in str(e)
+    else:
+        raise AssertionError(
+            "a disposition naming no worker-mutation row read as nothing"
+        )
+
+
+def test_join_is_scoped_to_repo_and_ticket(tmp_path):
+    ledger = tmp_path / "l.jsonl"
+    tgt = ["--mutated-file", "SKILL.md", "--old-sha256", "ab" * 32]
+    mut(tmp_path, ledger, "w", "red", ticket=7, extra=tgt)
+    mut(tmp_path, ledger, "v", "green", kind="witness-mutation", ticket=99, extra=tgt)
+    out = json.loads(
+        run(tmp_path, "report", "--ledger", ledger, "--format", "json").stdout
+    )
+    assert out["worker_join"]["reviewer_greens_at_worker_red"] == 0
+    assert out["worker_join"]["reviewer_greens_elsewhere"] == 1
+
+
+def test_join_counts_only_worker_reds(tmp_path):
+    ledger = tmp_path / "l.jsonl"
+    tgt = ["--mutated-file", "f.py", "--old-sha256", "ab" * 32]
+    mut(tmp_path, ledger, "w", "green", ticket=7, extra=tgt)
+    mut(tmp_path, ledger, "v", "green", kind="witness-mutation", ticket=7, extra=tgt)
+    out = json.loads(
+        run(tmp_path, "report", "--ledger", ledger, "--format", "json").stdout
+    )
+    assert out["worker_join"]["worker_red_targets"] == 0
+    assert out["worker_join"]["reviewer_greens_at_worker_red"] == 0
+
+
+def test_rounds_split_leaves_skipped_axes_out(tmp_path):
+    ledger = tmp_path / "l.jsonl"
+    led = [
+        {
+            "row_id": f"skills/7/standards/{rnd}",
+            "type": "standards",
+            "repo": "skills",
+            "ticket": 7,
+            "tickets": [7],
+            "round": rnd,
+            "findings": [],
+            "origin": "append",
+            "status": {"fields": {"findings": {"status": st}}},
+            "cost": {
+                "tokens": {"status": "unknown", "reason": "x"},
+                "wall_clock": {"status": "unknown", "reason": "x"},
+            },
+        }
+        for rnd, st in ((1, "known"), (2, "skipped"))
+    ]
+    ledger.write_text("".join(json.dumps(r) + "\n" for r in led))
+    out = json.loads(
+        run(tmp_path, "report", "--ledger", ledger, "--format", "json").stdout
+    )
+    assert out["rounds_split"]["without_worker_mutations"]["rounds"] == 1

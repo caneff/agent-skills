@@ -1573,7 +1573,10 @@ def check_correctable(target: dict | None, row_id: str) -> None:
 
 
 def fold_corrections(rows: list[dict]) -> list[dict]:
-    """The ledger as every reader sees it: each `correction` row supersedes the mutation row
+    """The ledger as every reader sees it, worker dispositions folded in too: a
+    `worker-disposition` row becomes its worker-mutation row's `disposition` (the
+    highest-numbered wins), and one naming anything else raises ValueError, never dropped.
+    Each `correction` row supersedes the mutation row
     it names by id, the highest-numbered correction of a row winning. The superseded row's
     outcome is replaced and the row keeps a `corrected` note; the correction rows themselves are
     not returned. A correction applies only to the row as it stood when it was written
@@ -1609,6 +1612,13 @@ def fold_corrections(rows: list[dict]) -> list[dict]:
             latest[c["corrects"]] = c
     disposed: dict[str, dict] = {}
     for d in rows:
+        if (
+            d.get("type") == DISPOSITION_TYPE
+            and (held.get(d.get("disposes")) or {}).get("type") != "worker-mutation"
+        ):
+            raise ValueError(
+                f"disposition {d.get('row_id')} names {d.get('disposes')!r}, which is not a worker-mutation row"
+            )
         if d.get("type") == DISPOSITION_TYPE and (
             d["disposes"] not in disposed
             or d.get("seq", 0) >= disposed[d["disposes"]].get("seq", 0)
@@ -1638,6 +1648,9 @@ def fold_corrections(rows: list[dict]) -> list[dict]:
                     "by": won["row_id"],
                     "reason": won.get("reason"),
                 },
+                "failing_test": _unknown_field(
+                    f"the outcome was corrected to {won['outcome']} after the row was written"
+                ),
             }
         if r.get("row_id") in stale:
             r = {**r, "stale_corrections": stale[r["row_id"]]}
@@ -1881,6 +1894,7 @@ _MUTATION_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 DISPOSITION_TYPE = "worker-disposition"
 DISPOSITIONS = ("strengthened", "rewrote", "accepted")
 _PREDATES = "row written before #2114 recorded this"
+_NO_DISPOSITION = "no disposition recorded for this green"
 # A red whose output says the module never loaded (defect class 3): not the assertion.
 _LOAD_FAILURE_RE = re.compile(
     r"ERROR collecting|ModuleNotFoundError|ImportError|SyntaxError|ERR_MODULE_NOT_FOUND|Cannot find (?:module|package)"
@@ -1892,6 +1906,7 @@ _FAILING_TEST_RES = (
     re.compile(r"^\s*[\u2716\u2718] (.+?)(?: \(\d.*)?$", re.M),  # node:test
     re.compile(r"^--- FAIL: (\S+)", re.M),  # go test
     re.compile(r"^test (\S+) \.\.\. FAILED$", re.M),  # cargo
+    re.compile(r"^FAIL: (.+)$", re.M),  # this repo's shell suites
 )
 
 
@@ -1899,20 +1914,34 @@ def _unknown_field(reason: str) -> dict:
     return {"status": "unknown", "reason": reason}
 
 
-def failing_test_of(output: str | None) -> dict:
+def failing_test_of(output: str | None, timed_out: bool = False) -> dict:
     """The failing test a red mutation's captured output names, as a status record: its `name`,
     or `unknown` with the reason. A red from a module that failed to load is told apart from an
     assertion by its reason, so it never reads as a test that caught the mutation."""
     if output is None:
         return _unknown_field("no --output-file was given")
-    for pat in _FAILING_TEST_RES:
-        if m := pat.search(output):
-            return {"status": "known", "name": m.group(1).strip()}
+    # A load failure anywhere in the output wins over a test line: a module that failed to load
+    # makes every test in it fail, and that red says nothing about the test's own assertion.
     if _LOAD_FAILURE_RE.search(output):
         return _unknown_field(
             "import or collection error in the output, not an assertion"
         )
+    for pat in _FAILING_TEST_RES:
+        if m := pat.search(output):
+            return {"status": "known", "name": m.group(1).strip()}
+    if timed_out:
+        return _unknown_field("killed at the time limit before any test named itself")
     return _unknown_field("the output names no failing test")
+
+
+def _failing_test_field(outcome: str, output: str | None, timed_out: bool) -> dict:
+    """A new mutation row's `failing_test`: read from the output for a red, not-applicable for
+    a green, unknown when the outcome is."""
+    if outcome == "red":
+        return failing_test_of(output, timed_out)
+    if outcome == "green":
+        return {"status": "not-applicable", "reason": "only a red names a failing test"}
+    return _unknown_field("the mutation's outcome is unknown")
 
 
 def _tokens_arg(text: str | None, row_type: str) -> dict:
@@ -1932,7 +1961,10 @@ def _tokens_arg(text: str | None, row_type: str) -> dict:
         raise ValueError(
             f"--tokens takes {','.join(TOKEN_KINDS)} as {len(TOKEN_KINDS)} whole numbers, got {text!r}"
         )
-    return {"status": "known", **{k: int(p) for k, p in zip(TOKEN_KINDS, parts)}}
+    return {
+        "status": "known",
+        **{k: int(p) for k, p in zip(TOKEN_KINDS, parts, strict=True)},
+    }
 
 
 def with_mutation_fields(row: dict) -> dict:
@@ -1951,7 +1983,7 @@ def with_mutation_fields(row: dict) -> dict:
         and row.get("outcome") == "green"
         and row["disposition"].get("status") == "not-applicable"
     ):
-        row["disposition"] = _unknown_field("no disposition recorded for this green")
+        row["disposition"] = _unknown_field(_NO_DISPOSITION)
     return row
 
 
@@ -2023,6 +2055,8 @@ def cmd_append_mutation(args) -> int:
             if args.output_file is not None
             else None
         )
+        if args.tokens is not None and args.type != "worker-mutation":
+            raise ValueError("--tokens is for worker-mutation rows only")
         tokens = _tokens_arg(args.tokens, args.type)
     except (OSError, ValueError) as e:
         print(f"review_ledger append: {e}", file=sys.stderr)
@@ -2059,18 +2093,9 @@ def cmd_append_mutation(args) -> int:
                     "the mutation was given as a patch, or no target was passed"
                 )
             ),
-            "failing_test": (
-                failing_test_of(output)
-                if outcome == "red"
-                else {
-                    "status": "not-applicable",
-                    "reason": "only a red names a failing test",
-                }
-                if outcome == "green"
-                else _unknown_field("the mutation's outcome is unknown")
-            ),
+            "failing_test": _failing_test_field(outcome, output, timed_out),
             "disposition": (
-                _unknown_field("no disposition recorded for this green")
+                _unknown_field(_NO_DISPOSITION)
                 if args.type == "worker-mutation" and outcome == "green"
                 else {
                     "status": "not-applicable",
@@ -2530,6 +2555,12 @@ def cmd_disposition(args) -> int:
     if not reason:
         print("review_ledger disposition: --reason must say why", file=sys.stderr)
         return 2
+    if args.disposition == "accepted" and (args.sha or "").strip():
+        print(
+            "review_ledger disposition: accepted fixed nothing, so it takes no --sha",
+            file=sys.stderr,
+        )
+        return 2
     if args.disposition != "accepted" and not (args.sha or "").strip():
         print(
             f"review_ledger disposition: {args.disposition} needs --sha, the commit that fixed the test",
@@ -2543,7 +2574,16 @@ def cmd_disposition(args) -> int:
         target = ledger.get(args.row)
         if target is None:
             raise ValueError(f"no row {args.row} in the ledger")
-        if target.get("type") != "worker-mutation" or target.get("outcome") != "green":
+        # The outcome a reader sees, corrections applied, not the one first written.
+        seen = next(
+            (
+                r
+                for r in fold_corrections(list(ledger.values()))
+                if r["row_id"] == args.row
+            ),
+            target,
+        )
+        if target.get("type") != "worker-mutation" or seen.get("outcome") != "green":
             raise ValueError(
                 f"{args.row} is not a green worker-mutation row; only a worker's green is disposed"
             )
@@ -2797,11 +2837,15 @@ def _type_columns(t: str, mine: list[dict], per_row: list, oe_value: dict) -> di
 
 def worker_join(rows: list[dict]) -> dict:
     """Reviewer greens (witness and call-site mutations) joined to the worker's reds by target,
-    (file, sha256 of `--old`): a reviewer green at a target the worker already showed red is the
+    (repo, ticket, file, sha256 of `--old`): a reviewer green at a target the worker already showed red is the
     one a worker mutation did not prevent. A green with no known target is counted apart, never
     joined by guess."""
+
+    def key(r):
+        return (r["repo"], r["ticket"], r["target"]["file"], r["target"]["old_sha256"])
+
     worker_red = {
-        (r["target"]["file"], r["target"]["old_sha256"])
+        key(r)
         for r in rows
         if r["type"] == "worker-mutation"
         and r.get("outcome") == "red"
@@ -2817,7 +2861,7 @@ def worker_join(rows: list[dict]) -> dict:
         t = r["target"]
         if t["status"] != "known":
             untargeted += 1
-        elif (t["file"], t["old_sha256"]) in worker_red:
+        elif key(r) in worker_red:
             at_red += 1
         else:
             elsewhere += 1
