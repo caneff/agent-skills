@@ -241,3 +241,15 @@ def test_a_shell_path_that_cannot_be_read_fails_the_audit_naming_it(tmp_path):
             shell_audit.shell_files(root)
     finally:
         locked.chmod(0o755)
+
+
+def test_shell_files_sees_tracked_github_scripts(tmp_path):
+    """CI scripts under `.github/scripts` are executed shell the pass must
+    read (#2162)."""
+    (tmp_path / ".github" / "scripts").mkdir(parents=True)
+    (tmp_path / ".github" / "scripts" / "x.sh").write_text("echo hi\n")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "add", ".github/scripts/x.sh"], check=True
+    )
+    assert shell_audit.shell_files(str(tmp_path)) == [".github/scripts/x.sh"]
