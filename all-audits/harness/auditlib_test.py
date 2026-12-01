@@ -204,7 +204,7 @@ def test_an_extensionless_shell_script_counts_as_shell(tmp_path):
 
 def test_tracked_source_keeps_dot_dirs_that_hold_tracked_source(tmp_path):
     """`.github/scripts` and `.claude/hooks` are executed code (#2162); a
-    tracked file under `.venv` or `.git`-like excluded dirs stays dropped."""
+    tracked file under `.venv`, an excluded dir, stays dropped."""
     _git_repo(
         tmp_path,
         ".github/scripts/x.sh",

@@ -62,7 +62,7 @@ covered without re-running mutmut.
 
    **No target — suggest, don't sweep.** Pass the repo root; the script walks
    it itself (`auditlib.walk_source`, which prunes `EXCLUDED_DIRS` and
-   dot-dirs other than `.github` and `.claude`):
+   dot-dirs outside `KEPT_DOT_DIRS`):
    ```sh
    python3 ~/.agents/skills/mutation-audit/audit.py --suggest <root>
    ```

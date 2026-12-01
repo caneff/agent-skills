@@ -39,11 +39,11 @@ EXCLUDED_DIRS = frozenset(
 
 JS_SUFFIXES = (".mjs", ".js")
 
-# Dot-dirs that hold executed code (CI scripts, workflows, hooks), so an
-# untracked-folder walk keeps them; any other dot-dir (`.cache`, `.idea`, ...)
-# is tool state and is pruned (#2162). Tracked files need no such list:
-# `tracked_source` trusts git and prunes only `EXCLUDED_DIRS`.
-KEPT_DOT_DIRS = frozenset({".github", ".claude"})
+# The dot-dirs an untracked-folder walk keeps: the ones known to hold executed
+# code (CI scripts and workflows, agent and git hooks). Every other dot-dir
+# (`.cache`, `.idea`, ...) is treated as tool state and pruned (#2162). Add a
+# name here when a repo keeps source under another one.
+KEPT_DOT_DIRS = frozenset({".github", ".claude", ".husky", ".circleci", ".gitlab"})
 
 
 def walk_source(root, suffix=".py", skip=None):
@@ -60,8 +60,7 @@ def walk_source(root, suffix=".py", skip=None):
         dirnames[:] = [
             d
             for d in dirnames
-            if d not in EXCLUDED_DIRS
-            and (d in KEPT_DOT_DIRS or not d.startswith("."))
+            if d not in EXCLUDED_DIRS and (d in KEPT_DOT_DIRS or not d.startswith("."))
         ]
         for filename in filenames:
             if filename.endswith(suffix):
@@ -146,13 +145,13 @@ def run_node_tool(path, args, cwd, error):
 
 def _kept(rel):
     """True when no directory of `rel` is in `EXCLUDED_DIRS`. A dot-dir is not
-    pruned here: git tracking it is the evidence it holds source (#2162)."""
+    pruned: git tracking it is the evidence it holds source (#2162)."""
     return not any(d in EXCLUDED_DIRS for d in rel.split("/")[:-1])
 
 
 def tracked_source(root):
     """Sorted `root`-relative paths of the files git tracks under `root`,
-    minus `EXCLUDED_DIRS`. An untracked file is no evidence of what a
+    minus excluded dirs. An untracked file is no evidence of what a
     repo is written in: a stray `.py`, or the `.js` assets of an `--out`
     folder inside the repo, must not change the answer (#1751).
 
