@@ -32,6 +32,9 @@ pub struct WorktreeFiles {
     /// Ignored entries under `.scratch/` that `drop_scratch` took out of
     /// `ignored`, for the caller to name once the removal has happened.
     pub scratch: Vec<String>,
+    /// Ignored files `--keep-ignored` moved out of `ignored` (or, on a dry
+    /// run, would): approved, so `since` never reports one as new.
+    pub kept: Vec<String>,
     /// Registered linked worktrees nested anywhere beneath this one, outer
     /// before inner. `git worktree remove --force` on the parent deletes their
     /// files and leaves each registered, so they are removed first, inner
@@ -357,7 +360,7 @@ impl WorktreeFiles {
         WorktreeFiles {
             modified: new(&self.modified, &earlier.modified),
             untracked: new(&self.untracked, &earlier.untracked),
-            ignored: new(&self.ignored, &earlier.ignored),
+            ignored: self.ignored.iter().filter(|e| !earlier.ignored.contains(e) && !earlier.kept.contains(e)).cloned().collect(),
             ..WorktreeFiles::default()
         }
     }

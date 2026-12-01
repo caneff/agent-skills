@@ -20,7 +20,7 @@ workspace down, delete the branch local and remote, fast-forward the primary
 checkout. This runs after the merge has already happened, and it refuses any
 branch the tracker does not report as merged unless --force.
 
-  merge-cleanup [--repo <path>] <branch|PR number|PR URL> [--force] [--discard] [--dry-run] [--quiet]
+  merge-cleanup [--repo <path>] <branch|PR number|PR URL> [--force] [--discard] [--keep-ignored] [--dry-run] [--quiet]
   merge-cleanup --sweep [--root <dir>] [--yes] [--dry-run]
   merge-cleanup --reap [--repo <path>] [--yes] [--dry-run]
 
@@ -90,6 +90,16 @@ ignores, so a modified or untracked file never counts, nothing at or beneath
 `.git` or `.scratch` is ever matched, and a bare `*` is never honoured. A
 registered worktree found beneath a declared path is removed as one, and its
 uncommitted work refuses. Anything outside the list still refuses.
+
+--keep-ignored (single-branch form only) keeps ignored evidence instead of
+refusing over it or discarding it (#2141): each ignored, non-cache file moves
+into the primary checkout at
+e2e-artifacts/<worktree directory>-worktree/<its path in the worktree>, then
+the removal goes on. Modified and untracked files still refuse. It refuses,
+moving nothing, when a destination file already exists, when the ignored files
+sit in a nested worktree, when an ignored directory cannot be read, or when
+anything modified or untracked would refuse the removal anyway.
+--dry-run says "would keep" and moves nothing.
 
 A branch the merged check refuses is deleted unasked, by the single-branch
 form and by --reap, when its ticket implement-<n> is closed and neither the
@@ -193,6 +203,7 @@ struct Args {
     dry: bool,
     force: bool,
     discard: bool,
+    keep_ignored: bool,
     yes: bool,
     quiet: bool,
 }
@@ -220,6 +231,7 @@ fn parse_args(argv: impl IntoIterator<Item = String>) -> Parsed {
             "--root" => a.root = value(&mut it),
             "--force" => a.force = true,
             "--discard" => a.discard = true,
+            "--keep-ignored" => a.keep_ignored = true,
             "--yes" => a.yes = true,
             "--dry-run" => a.dry = true,
             "--quiet" => a.quiet = true,
@@ -277,6 +289,7 @@ struct Cleanup {
     dry: bool,
     force: bool,
     discard: bool,
+    keep_ignored: bool,
     home: String,
     /// Worktrees this run passed the guard for, dry runs included.
     removal_targets: Vec<String>,
@@ -614,6 +627,9 @@ impl Cleanup {
         if landed {
             files.drop_scratch();
         }
+        if self.keep_ignored && !self.keep_ignored_files(wt, primary, &mut files) {
+            return None;
+        }
         if files.is_dirty() {
             if !self.discard {
                 eprintln!("merge-cleanup: refusing to remove {wt} — {} (--discard overrides){}", files.dirty_text(), files.declare_hint());
@@ -628,6 +644,52 @@ impl Cleanup {
             }
         }
         Some(files)
+    }
+
+    /// `--keep-ignored` (#2141): move the worktree's ignored, non-cache files
+    /// into `<primary>/e2e-artifacts/<worktree dir>-worktree/`, each at its
+    /// own relative path, so the evidence survives without `--discard`. Only
+    /// ignored files move: modified and untracked files are work and still
+    /// refuse. Nothing is overwritten and nothing moves unless every file can:
+    /// a destination that exists, a nested worktree's files and an ignored
+    /// directory the walk could not read all refuse first. A dry run names
+    /// the move and leaves the files, listing them under `kept` so `recheck`
+    /// does not read them as new. False refuses the removal.
+    fn keep_ignored_files(&self, wt: &str, primary: &str, files: &mut WorktreeFiles) -> bool {
+        // Work in the tree refuses the removal whatever is kept, so move
+        // nothing: the guard then names every file, ignored ones included.
+        if files.ignored.is_empty() || !files.modified.is_empty() || !files.untracked.is_empty() {
+            return true;
+        }
+        let refuse = |why: String| {
+            eprintln!("merge-cleanup: refusing to remove {wt} — --keep-ignored: {why}");
+            false
+        };
+        if !files.nested.is_empty() {
+            return refuse("a nested worktree's files cannot be moved; --discard, or move them by hand".into());
+        }
+        if let Some(dir) = files.ignored.iter().find(|f| f.ends_with('/')) {
+            return refuse(format!("{dir} could not be read, so its files cannot be moved"));
+        }
+        let name = Path::new(wt).file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let dest = Path::new(primary).join("e2e-artifacts").join(format!("{name}-worktree"));
+        let pairs: Vec<(std::path::PathBuf, std::path::PathBuf)> =
+            files.ignored.iter().map(|f| (Path::new(wt).join(f), dest.join(f))).collect();
+        if let Some((_, to)) = pairs.iter().find(|(_, to)| to.symlink_metadata().is_ok()) {
+            return refuse(format!("{} already exists; nothing was moved", to.display()));
+        }
+        let would = if self.dry { "would keep" } else { "kept" };
+        if !self.dry {
+            for (from, to) in &pairs {
+                let moved = to.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| move_file(from, to));
+                if let Err(e) = moved {
+                    return refuse(format!("could not move {} to {}: {e}", from.display(), to.display()));
+                }
+            }
+        }
+        safe_println!("{would} {} ignored file(s) from {wt} in {}: {}", files.ignored.len(), dest.display(), first_names(&files.ignored));
+        files.kept.append(&mut files.ignored);
+        true
     }
 
     /// Other workspaces under <repo>/.claude/worktrees the guard would clear,
@@ -1637,6 +1699,15 @@ fn own_work_tip(path: &str, b: &str) -> Option<String> {
     Some(tip)
 }
 
+/// Rename, else copy then remove when the two sit on different filesystems.
+fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
+    if std::fs::rename(from, to).is_ok() {
+        return Ok(());
+    }
+    std::fs::copy(from, to)?;
+    std::fs::remove_file(from)
+}
+
 fn recorded_spec_base(path: &str, b: &str) -> Option<String> {
     let base = quiet_stdout("git", &["-C", path, "config", "--get", &format!("branch.{b}.base")])?;
     digits_after("spec-", &base)?;
@@ -1860,6 +1931,7 @@ fn main() -> ExitCode {
         dry: a.dry,
         force: a.force,
         discard: a.discard,
+        keep_ignored: a.keep_ignored,
         home: env::var("HOME").unwrap_or_default(),
         removal_targets: Vec::new(),
         removed_worktrees: Vec::new(),
@@ -1879,6 +1951,9 @@ fn main() -> ExitCode {
         }
         if a.discard {
             return die("--discard takes one branch, not --sweep");
+        }
+        if a.keep_ignored {
+            return die("--keep-ignored takes one branch, not --sweep");
         }
         let root = if a.root.is_empty() { format!("{}/src", c.home) } else { a.root.clone() };
         if !Path::new(&root).is_dir() {
@@ -1901,6 +1976,9 @@ fn main() -> ExitCode {
         // workspaces nobody named must not be able to reach either.
         if a.discard {
             return die("--discard takes one branch, not --reap");
+        }
+        if a.keep_ignored {
+            return die("--keep-ignored takes one branch, not --reap");
         }
         if a.force {
             return die("--force takes one branch, not --reap");
