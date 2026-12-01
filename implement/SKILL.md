@@ -275,6 +275,17 @@ No PR and no reviewer; Chris reads the log after.
   is letters, digits, `.`, `-` or `_`. A refusal (exit 4) goes to the
   controller, never skipped.
   `<repo>` is the review cache's directory name, as in § The PR.
+  The row records the mutated file, the sha256 of `--old` and, on a red, the
+  failing test's name (#2114). Its token cost reads unknown until #2188 gives
+  the worker a source for it. On a green, fix the test, then record what you
+  did with it, one call per green, `--sha` the fixing commit (not for
+  `accepted`):
+
+  ```
+  python3 ~/.agents/skills/multi-axis-code-review/review_ledger.py disposition --repo <repo> --ticket <n> --row <row_id> --disposition strengthened|rewrote|accepted --reason '<why>' [--sha <sha>]
+  ```
+
+  `<row_id>` is `<repo>/<n>/worker-mutation/1/<id>`, as `append` printed it.
   A row already written with the wrong outcome is never edited: `review_ledger.py
   correct --repo <repo> --ticket <n> --row <row_id> --outcome red|green|unknown
   --reason <why>` appends a row that supersedes it (#1658), and every reader of
