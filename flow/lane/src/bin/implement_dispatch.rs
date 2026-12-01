@@ -1273,6 +1273,29 @@ fn open_blockers(slug: &str, n: &str, body: Option<&str>, clump: &[String], land
     Ok(open)
 }
 
+/// What a refusal on a held `in-progress` label adds for a `--spec` dispatch:
+/// the spec's open integration PR, when a spec run has already got that far.
+/// Empty for a plain dispatch. A failed lookup says so, never reads as "no PR".
+fn claimed_pr_note(slug: &str, n: &str, mode: Mode) -> String {
+    if !matches!(mode, Mode::Spec { .. }) {
+        return String::new();
+    }
+    let branch = format!("spec-{n}");
+    let listed = quiet_stdout_bounded(
+        "gh",
+        &["pr", "list", "--repo", slug, "--head", &branch, "--state", "open", "--json", "number,state", "--jq", r#".[] | "\(.number) \(.state)""#],
+        gh_query_timeout(),
+    );
+    match listed {
+        Ok(Some(out)) => match out.split_whitespace().next() {
+            Some(pr) => format!("; a spec run has claimed it and its integration PR #{pr} is open"),
+            None => "; a spec run has claimed it (no open integration PR)".to_string(),
+        },
+        Ok(None) => "; its integration PR could not be looked up (gh pr list failed)".to_string(),
+        Err(e) => format!("; its integration PR could not be looked up ({e})"),
+    }
+}
+
 /// How many spec runs the box may hold before a new `--spec` dispatch
 /// refuses. Each is an opus session that fans out its own workers; 23 at once
 /// took load to 59 on 32 cores (#1904).
@@ -1543,6 +1566,12 @@ fn run() -> Result<(), ExitCode> {
         if issue.state != "OPEN" {
             return Err(die(format!("#{n} is not an open issue")));
         }
+        // The held label first: a ticket a run has claimed carries
+        // in-progress beside (or instead of) its ready label, and "not
+        // labelled ready" would hide that someone is already on it (#2142).
+        if issue.has_label("in-progress") {
+            return Err(die(format!("#{n} is labelled in-progress{}", claimed_pr_note(&slug, n, mode))));
+        }
         // The ready label the claim swaps for in-progress. A ready-for-human
         // ticket is built the same way, but its brief says Chris merges it.
         let (ready, chris_merges) = match (issue.has_label("ready-for-agent"), issue.has_label("ready-for-human")) {
@@ -1551,10 +1580,8 @@ fn run() -> Result<(), ExitCode> {
             (true, true) => return Err(die(format!("#{n} is labelled both ready-for-agent and ready-for-human"))),
             (false, false) => return Err(die(format!("#{n} is not labelled ready-for-agent or ready-for-human"))),
         };
-        for held in ["in-progress", "needs-info"] {
-            if issue.has_label(held) {
-                return Err(die(format!("#{n} is labelled {held}")));
-            }
+        if issue.has_label("needs-info") {
+            return Err(die(format!("#{n} is labelled needs-info")));
         }
         match (mode, issue.has_label("spec")) {
             (Mode::Spec { .. }, false) => return Err(die(format!("#{n} is not labelled spec"))),

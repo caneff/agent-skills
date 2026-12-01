@@ -123,7 +123,7 @@ fn refuses_an_issue_not_labelled_ready_for_agent() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    let scenario = with(&default_scenario(), &[("GH_LABELS", "in-progress")]);
+    let scenario = with(&default_scenario(), &[("GH_LABELS", "bug")]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
     assert!(refused(&out, &f.calls(), &repo, "395", "ready-for-agent"), "{}", out_text(&out));
 }
@@ -3425,4 +3425,43 @@ fn real_pre_commit_runs_a_failing_hook_on_commit_and_push_with_no_migration_mode
     let blocked_push = git_in(&wt, &path, &["push", "origin", "HEAD:refs/heads/p"]);
     let err = out_text(&blocked_push);
     assert!(!blocked_push.status.success() && err.contains("REAL-HOOK-RAN") && !err.contains("migration mode"), "{err}");
+}
+
+#[test]
+fn spec_mode_on_a_claimed_spec_names_the_in_progress_label_and_the_open_integration_pr_2142() {
+    // A spec run that has claimed the spec carries in-progress and no ready
+    // label; the refusal must say so, not "not labelled ready-for-agent".
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    f.set_pr_status("spec-395", "121 OPEN");
+    let pr_status = f.pr_status_dir();
+    let scenario = with(&default_scenario(), &[("GH_LABELS", "spec,in-progress"), ("GH_PR_STATUS", pr_status.to_str().unwrap())]);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--spec", "395", "--slots", "3"], &scenario);
+    let text = out_text(&out);
+    assert!(refused(&out, &f.calls(), &repo, "395", "labelled in-progress"), "{text}");
+    assert!(text.contains("PR #121"), "{text}");
+    assert!(!text.contains("not labelled ready"), "{text}");
+}
+
+#[test]
+fn a_claimed_spec_with_no_integration_pr_says_so_2142() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    let pr_status = f.pr_status_dir();
+    let scenario = with(&default_scenario(), &[("GH_LABELS", "spec,in-progress"), ("GH_PR_STATUS", pr_status.to_str().unwrap())]);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--spec", "395", "--slots", "3"], &scenario);
+    assert!(refused(&out, &f.calls(), &repo, "395", "no open integration PR"), "{}", out_text(&out));
+}
+
+#[test]
+fn a_plain_in_progress_refusal_looks_up_no_pr_2142() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    let scenario = with(&default_scenario(), &[("GH_LABELS", "in-progress")]);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
+    assert!(refused(&out, &f.calls(), &repo, "395", "labelled in-progress"), "{}", out_text(&out));
+    assert!(!f.calls().contains("pr list"), "{}", f.calls());
 }
