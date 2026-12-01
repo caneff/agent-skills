@@ -128,6 +128,8 @@ elif args[:2] == ["issue", "view"]:
     out({"state": issue["state"], "labels": names(issue), "title": issue["title"], "body": issue["body"],
          "comments": [dict(body=b) for n, b in state.get("comments", []) if n == args[2]]})
 elif args[:2] == ["pr", "list"]:
+    if os.environ.get("FAIL_PR_LIST"):
+        sys.stderr.write("fake gh: pr list failed\n"); sys.exit(1)
     pr = state["prs"].get(opt("--head"))
     out([dict(number=pr["number"], url=pr["url"])] if pr and not pr.get("merged") else [])
 elif args[:2] == ["pr", "view"]:
@@ -2281,7 +2283,6 @@ def test_a_rerun_resumes_a_spec_in_its_kept_workspace_and_reaches_its_pr_2131(sb
     assert r.returncode == 0, r.stdout + r.stderr
     runs = sb.dispatch_runs()
     assert [c["n"] for c in runs] == ["1"]
-    assert runs[0]["argv"][-2:] == ["--spec", "1"] or "--resume" in runs[0]["argv"]
     assert "--resume" in runs[0]["argv"], runs
     assert "resuming: #1 spec run restarted in its kept workspace" in r.stdout
     assert sb.handed_comment(1) == [], "a restart is no handoff"
@@ -2300,9 +2301,52 @@ def test_a_spec_whose_restart_is_refused_stops_the_drain_and_stays_resumable_213
     keep_spec_workspace(sb)
     r = sb.drain("--once", env={"HERDR_GONE": "1", "RESUME_REFUSE": "1"})
     assert r.returncode == 1
-    assert "stopped: implement-dispatch refused to resume the spec run" in r.stdout
+    assert "stopped: implement-dispatch --resume failed" in r.stdout
     assert sb.handed_comment(1) == [], "the environment's failure is no handoff"
     assert "ready-for-human" not in sb.labels(1)
+    assert sb.labels(1) == ["spec", "in-progress"]
+
+
+def test_a_spec_whose_pr_look_fails_stops_the_drain_and_is_never_handed_over_2131(sb):
+    sb.write_state(
+        {1: {**SPEC, "labels": ["spec", "in-progress"]}, 2: {"parent": 1, "labels": ["in-progress"]}},
+        comments=[["1", "drain anchor: spec-1"]],
+    )
+    keep_spec_workspace(sb)
+    r = sb.drain("--once", env={"HERDR_GONE": "1", "FAIL_PR_LIST": "1"})
+    assert r.returncode == 1
+    assert "stopped:" in r.stdout
+    assert sb.dispatch_runs() == []
+    assert sb.handed_comment(1) == []
+    assert sb.labels(1) == ["spec", "in-progress"]
+
+
+def test_a_spec_with_an_open_pr_and_no_pane_is_not_restarted_2131(sb):
+    pr = {"number": 101, "url": "https://example.test/pull/101", "head": "0" * 40,
+          "closes": [1, 2], "draft": False, "status": "CLEAN"}
+    sb.write_state(
+        {1: {**SPEC, "labels": ["spec", "in-progress"]}, 2: {"parent": 1, "labels": ["in-progress"]}},
+        prs={"spec-1": pr},
+        comments=[["1", "drain anchor: spec-1"]],
+    )
+    keep_spec_workspace(sb)
+    r = sb.drain("--once", env={"HERDR_GONE": "1"})
+    assert sb.dispatch_runs() == []
+    assert "resuming:" not in r.stdout
+
+
+def test_a_restart_whose_github_read_failed_passes_the_spec_over_and_keeps_it_resumable_2133(sb):
+    sb.write_state(
+        {1: {**SPEC, "labels": ["spec", "in-progress"]}, 2: {"parent": 1, "labels": ["in-progress"]}},
+        comments=[["1", "drain anchor: spec-1"]],
+    )
+    keep_spec_workspace(sb)
+    r = sb.drain(env={"HERDR_GONE": "1", "READ_FAIL_TICKETS": "1"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "passed over: #1" in r.stdout
+    assert "stopped:" not in r.stdout
+    assert [c["n"] for c in sb.dispatch_runs()] == ["1"], "tried once, not in a loop"
+    assert sb.handed_comment(1) == []
     assert sb.labels(1) == ["spec", "in-progress"]
 
 

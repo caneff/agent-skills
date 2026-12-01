@@ -132,8 +132,8 @@ through a clump releases the tickets it had already claimed, so nothing is
 left half-claimed. A claim edit that errors (an HTTP 502, a timeout) may still
 have applied: the ticket is read back and, when its claim is on, released too.
 
-A refusal whose cause is a GitHub read that failed (a timeout or a transport
-error, never an answer about the ticket) exits 75, `EX_TEMPFAIL`, and names the
+A refusal whose cause is a failed read of the named tickets or their blockers
+(a timeout or a transport error, never an answer about the ticket) exits 75, `EX_TEMPFAIL`, and names the
 failure; every other refusal exits 1. A ticket's body read is tried 3 times
 before it refuses, so one slow read passes (#2133).
 
@@ -148,7 +148,7 @@ the workspace, and this is how the next drain picks the run back up (#2131).
 Dispatches of one repository serialize on a lock held from the first ticket
 read to the last claim edit (~/.implement-dispatch-claim-<owner>__<name>.lock,
 an OS flock: a run that dies drops it, so no stale lock wedges dispatch). A
-dispatch that cannot get it in 30s refuses, printing the holder's pid and
+dispatch that cannot get it in 90s refuses, printing the holder's pid and
 tickets. Each ticket is read again just before its edit, and one taken since
 the first read refuses the run and releases only what this run claimed. The
 lock is under $HOME, so it serializes dispatches sharing a HOME; a hand claim
@@ -266,9 +266,7 @@ the PR-up report is one report for the clump, not one per ticket.";
 
 /// What a resumed spec run's controller is told beyond `/implement-spec`'s own
 /// text: its run file is kept, and the run is reopened, not started (#2131).
-const RESUME_NOTE: &str = " -- Resumed run: this spec's workspace and run file are kept from a run that was stopped; \
-find its run file under ~/.cache/spec-run (the one whose target repo is this checkout and whose clumps are this spec's slices) and reopen it with `runfile.py resume`, \
-never `runfile.py start`.";
+const RESUME_NOTE: &str = " -- Resumed run: its workspace and run file are kept; implement-spec/SKILL.md § Open the run says how to reopen it.";
 
 struct Args {
     repo: Option<String>,
@@ -423,7 +421,7 @@ fn seed_trust(claude_json: &str, wt: &str) -> ExitCode {
 /// finish claiming before it refuses. `LANE_CLAIM_LOCK_WAIT_MS` shortens it
 /// for the test that holds the lock.
 fn claim_lock_wait() -> std::time::Duration {
-    let ms = env::var("LANE_CLAIM_LOCK_WAIT_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(30_000);
+    let ms = env::var("LANE_CLAIM_LOCK_WAIT_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(90_000);
     std::time::Duration::from_millis(ms)
 }
 
@@ -431,7 +429,7 @@ fn claim_lock_wait() -> std::time::Duration {
 /// plain git calls around it — rev-parse, worktree list, branch checks, all
 /// local and fast — fetch hits the network, and a stalled remote pinned the
 /// claim lock for this run's whole life, refusing every other dispatch of
-/// the repo past the 30s lock wait. `LANE_FETCH_TIMEOUT_MS` shortens it for
+/// the repo past the lock wait. `LANE_FETCH_TIMEOUT_MS` shortens it for
 /// tests.
 fn fetch_timeout() -> std::time::Duration {
     let ms = env::var("LANE_FETCH_TIMEOUT_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(120_000);

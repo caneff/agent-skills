@@ -92,8 +92,7 @@ A brief ending `-- Resumed run:` (`implement-dispatch --spec <n> --resume`, whic
 `drain` starts in a spec's kept workspace after a stop, #2131) means this
 run's file exists: find it under `~/.cache/spec-run/` (`runfile.py show
 <run-id>`: its target repo is this checkout and its clumps are this spec's
-slices) and take the resume path below, never `runfile.py start`. A resumed run sends no re-announce to a worker `resume`
-reports vanished; reconcile or park it by hand.
+slices) and take the resume path below, never `runfile.py start`.
 
 1. Take the seat (above), then `runfile.py start` the run with its slot
    budget (5 when `--slots` is omitted), the controller's own herdr
