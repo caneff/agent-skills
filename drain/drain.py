@@ -445,9 +445,7 @@ def read_queue(ctx):
     queue, held = order_by_upstream_specs(ctx, issues, buckets, queue)
     barren.update(held)
     waiting = (
-        {t["spec"] for t in buckets["slice"]}
-        - {t[0] for t in queue}
-        - set(barren)
+        {t["spec"] for t in buckets["slice"]} - {t[0] for t in queue} - set(barren)
     )
     stranded = [(t["number"], t["why"]) for t in buckets["stranded"]]
     return (
@@ -516,7 +514,11 @@ def upstream_specs(ctx, issues, buckets, specs):
 
     def parent_spec(issue):
         parent = frontier.fetch_parent(ctx.tracker, issue)
-        return parent["number"] if parent and frontier.SPEC_LABEL in tracker.labels(parent) else None
+        return (
+            parent["number"]
+            if parent and frontier.SPEC_LABEL in tracker.labels(parent)
+            else None
+        )
 
     for t in buckets["blocked"]:
         issue = issues[t["number"]]
