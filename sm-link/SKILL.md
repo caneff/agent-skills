@@ -35,7 +35,9 @@ startup, so pass them all at once. One line per link:
 ```
 
 A link that fails is named on stderr, the rest still print, and the exit is 1.
-A missing `width` is read as 9, since the app leaves it out of a classic 9x9.
+A missing `width` is read as 9, since the app leaves it out of a classic 9x9;
+a `width` that is not an integer is an error. The `ring` field is left out
+when the cell count does not fit the board.
 
 - **ring** — how much of the outer ring is filled. Edge-clue puzzles (Numbered
   Rooms, Skyscraper) keep their outside clues there, so a full ring means every
@@ -43,7 +45,8 @@ A missing `width` is read as 9, since the app leaves it out of a classic 9x9.
 - **entered** — non-given cells holding a value or a pencil mark. **Anything
   above 0 means a shared link opens with work already done**, unless the ring
   holds the clues on purpose.
-- **types** — the constraint type ids present. There is no solve verdict: nothing here runs a solver.
+- **types** — the constraint type ids present. There is no solve verdict:
+  nothing here runs a solver.
 
 ## Edit a link
 

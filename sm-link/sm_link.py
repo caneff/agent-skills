@@ -3,8 +3,8 @@
 Run it under sudoku-kit's environment, which supplies `sudoku_kit` and reads
 both payload formats (`D` deflate-raw, `N` lz-string):
 
-    uv run --directory ~/src/sudoku-kit python ~/.agents/skills/sm-link/sm_link.py \
-        inspect '<link>' ['<link>' ...]
+    uv run --directory ~/src/sudoku-kit \
+        python ~/.agents/skills/sm-link/sm_link.py inspect '<link>' ['<link>' ...]
     ... decode '<link-or-file-or-short-link>' board.json
     ... encode board.json link.txt
 
@@ -50,24 +50,50 @@ def _entered(cells: Sequence[object]) -> int:
 
 
 def _size(puzzle: dict) -> int:
-    """Board edge: `width`, or 9 when the app left it out of a classic 9x9."""
+    """Board edge: `width`, or 9 when the app left it out of a classic 9x9.
+
+    A width that is present but not an integer is refused, never read as 9.
+    """
     width = puzzle.get("width")
-    return width if isinstance(width, int) else DEFAULT_SIZE
+    if width is None:
+        return DEFAULT_SIZE
+    if isinstance(width, bool) or not isinstance(width, int):
+        raise ValueError(f"the puzzle's width is not an integer: {width!r}")
+    return width
+
+
+def _type_key(constraint_type: object) -> tuple[int, int | str]:
+    """Order ids numerically, with a missing one last."""
+    if constraint_type is None:
+        return (1, 0)
+    return (0, constraint_type)
 
 
 def inspect_document(doc: dict) -> str:
-    """One report line for a decoded puzzle document."""
+    """One report line for a decoded puzzle document; ValueError when the
+    document is not shaped like a puzzle."""
     puzzle = doc.get("puzzle")
     if not isinstance(puzzle, dict):
         raise ValueError("the document has no puzzle block")
-    cells = puzzle.get("cells") or []
-    constraints = puzzle.get("constraints") or []
+    cells = puzzle.get("cells")
+    if not isinstance(cells, list):
+        raise ValueError("the puzzle has no cells list")
+    constraints = puzzle.get("constraints", [])
+    if not isinstance(constraints, list):
+        raise ValueError("the puzzle's constraints are not a list")
+    type_ids = set()
+    for constraint in constraints:
+        constraint_type = (
+            constraint.get("type") if isinstance(constraint, dict) else 0.5
+        )
+        if constraint_type is not None and (
+            isinstance(constraint_type, bool) or not isinstance(constraint_type, int)
+        ):
+            raise ValueError(f"a constraint has no integer type: {constraint!r:.60}")
+        type_ids.add(constraint_type)
+    types = sorted(type_ids, key=_type_key)
     size = _size(puzzle)
     givens = sum(1 for cell in cells if isinstance(cell, dict) and cell.get("given"))
-    types = sorted(
-        {c.get("type") for c in constraints if isinstance(c, dict)},
-        key=lambda t: (t is None, str(t)),
-    )
     segments = [
         f"{size}x{size}",
         f"{len(cells)} cells",
@@ -105,8 +131,11 @@ def _inspect(
     return 1 if failed else 0
 
 
-def _decode(source: str, destination: str, stdout: TextIO, codec) -> None:
-    text = json.dumps(codec.read_puzzle(source), indent=2) + "\n"
+def _decode(
+    source: str, destination: str, stdin: TextIO, stdout: TextIO, codec
+) -> None:
+    link = stdin.read().strip() if source == "-" else source
+    text = json.dumps(codec.read_puzzle(link), indent=2) + "\n"
     _write(destination, text, stdout)
 
 
@@ -137,7 +166,7 @@ def main(
         return 2
     try:
         if command == "decode":
-            _decode(args[0], args[1], stdout, codec)
+            _decode(args[0], args[1], stdin, stdout, codec)
         else:
             _encode(args[0], args[1], stdin, stdout, codec)
     except (OSError, ValueError) as exc:

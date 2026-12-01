@@ -26,9 +26,6 @@ class FakeCodec:
     def encode_link(self, doc):
         return "fake:" + json.dumps(doc)
 
-    def read_link(self, source):
-        return source
-
 
 def link(doc):
     return "fake:" + json.dumps(doc)
@@ -167,3 +164,56 @@ def test_unknown_command_is_a_usage_error():
     code = sm_link.main(["frob"], io.StringIO(), io.StringIO(), err, codec=FakeCodec())
     assert code == 2
     assert "usage" in err.getvalue()
+
+
+def run(argv, stdin=""):
+    out, err = io.StringIO(), io.StringIO()
+    code = sm_link.main(argv, io.StringIO(stdin), out, err, codec=FakeCodec())
+    return code, out.getvalue(), err.getvalue()
+
+
+def test_unknown_command_with_arguments_is_a_usage_error():
+    code, out, err = run(["frob", "a", "b"])
+    assert (code, out) == (2, "")
+    assert "usage" in err
+
+
+def test_decode_with_one_argument_is_a_usage_error():
+    code, out, err = run(["decode", link(board(9))])
+    assert (code, out) == (2, "")
+    assert "usage" in err
+
+
+def test_decode_reads_the_link_from_stdin_for_dash():
+    code, out, _ = run(["decode", "-", "-"], stdin=link(board(9)) + "\n")
+    assert code == 0
+    assert json.loads(out) == board(9)
+
+
+def test_inspect_types_sort_numerically():
+    doc = board(9, constraints=[{"type": 1000}, {"type": 301}, {"type": 2}])
+    assert sm_link.inspect_document(doc).endswith("types {2,301,1000}")
+
+
+def test_malformed_documents_are_refused_not_defaulted():
+    for puzzle in (
+        {"cells": [{}] * 81, "width": "11"},
+        {"cells": [{}] * 81, "width": True},
+        {"width": 9},
+        {"cells": [{}] * 81, "constraints": 5},
+        {"cells": [{}] * 81, "constraints": [{"type": [1]}]},
+        {"cells": [{}] * 81, "constraints": [7]},
+    ):
+        try:
+            sm_link.inspect_document({"puzzle": puzzle})
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted {puzzle}")
+
+
+def test_a_malformed_document_does_not_stop_the_batch():
+    bad = link({"puzzle": {"cells": [{}] * 81, "constraints": 5}})
+    code, out, err = run(["inspect", bad, link(board(6))])
+    assert code == 1
+    assert out.startswith("6x6")
+    assert "error:" in err
