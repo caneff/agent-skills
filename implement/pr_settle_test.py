@@ -62,7 +62,7 @@ class Clock:
         self.sleeps += 1
 
 
-def settle_seq(views, poll=5, ci=lambda: False):
+def settle_seq(views, poll=5, ci=lambda: False, **kw):
     """Settle against `views` in order, the last one repeating; `ci()` says whether the repo runs
     workflows on pull_request (none, unless a test says so)."""
     clock, reads = Clock(), []
@@ -72,7 +72,9 @@ def settle_seq(views, poll=5, ci=lambda: False):
         return views[min(len(reads), len(views)) - 1]
 
     try:
-        out = pr_settle.settle(read, sleep=clock.sleep, now=clock.now, poll=poll, ci=ci)
+        out = pr_settle.settle(
+            read, sleep=clock.sleep, now=clock.now, poll=poll, ci=ci, **kw
+        )
     except pr_settle.SettleError as exc:
         return exc, clock, reads
     return out, clock, reads
@@ -233,12 +235,35 @@ def test_unstable_waits_for_running_checks_then_clean():
     assert clock.t > 60  # past the unknown limit: the checks are what is awaited
 
 
-def test_blocked_with_running_checks_gives_up_at_fifteen_minutes():
+def test_blocked_with_running_checks_gives_up_at_the_checks_limit():
     running = view("BLOCKED", checks=[run_check("QUEUED", "")])
     exc, clock, _ = settle_seq([running])
+    limit = pr_settle.CHECKS_SECONDS
     assert isinstance(exc, pr_settle.SettleError)
-    assert "BLOCKED" in str(exc) and "900" in str(exc)
-    assert 900 <= clock.t < 915
+    assert "BLOCKED" in str(exc) and str(limit) in str(exc)
+    assert limit <= clock.t < limit + 15
+
+
+def test_a_checks_limit_passed_in_replaces_the_default():
+    running = view("BLOCKED", checks=[run_check("QUEUED", "")])
+    exc, clock, _ = settle_seq([running], checks_seconds=120)
+    assert isinstance(exc, pr_settle.PendingError) and "120" in str(exc)
+    assert 120 <= clock.t < 135
+
+
+def test_pending_checks_at_the_limit_raise_the_pending_error_a_subclass_of_settle_error():
+    running = view("UNSTABLE", checks=[run_check("IN_PROGRESS", "")])
+    exc, _, _ = settle_seq([running], checks_seconds=30)
+    assert isinstance(exc, pr_settle.PendingError)
+    assert isinstance(exc, pr_settle.SettleError)  # drain catches SettleError
+
+
+def test_a_failed_check_and_a_draft_are_not_pending_errors():
+    bad = view("UNSTABLE", checks=[run_check("COMPLETED", "FAILURE", "x")])
+    exc, _, _ = settle_seq([bad])
+    assert type(exc) is pr_settle.SettleError
+    exc, _, _ = settle_seq([view("CLEAN", draft=True)])
+    assert type(exc) is pr_settle.SettleError
 
 
 def test_a_failed_check_fails_at_once_even_with_others_running():
@@ -652,3 +677,38 @@ def test_cli_merge_waits_for_a_check_to_register_in_a_pull_request_repo(cli):
     )
     assert r.returncode == 0, r.stderr
     assert st["n"] >= 2 and len(st["merge_calls"]) == 1
+
+
+def test_cli_exits_with_the_pending_code_when_checks_outlast_the_limit(cli):
+    running = view("UNSTABLE", checks=[run_check("IN_PROGRESS", "", "gate")])
+    r, _ = cli([running], ((0, ""),), "--checks-seconds", "0.001")
+    assert r.returncode == pr_settle.PENDING_EXIT == 3, r.stderr
+    assert r.stdout.strip() == f"draft=false state=UNSTABLE head={SHA}"
+    assert "gate" in r.stderr and "pending" in r.stderr
+
+
+def test_cli_merge_exits_with_the_pending_code_too(cli):
+    running = view("UNSTABLE", checks=[run_check("IN_PROGRESS", "", "gate")])
+    r, st = cli(
+        [running], ((0, ""),), "--merge", "--head", SHA, "--checks-seconds", "0.001"
+    )
+    assert r.returncode == pr_settle.PENDING_EXIT, r.stderr
+    assert "merge_calls" not in st
+
+
+def test_cli_a_failed_check_keeps_exit_one_beside_the_pending_code(cli):
+    r, _ = cli(
+        [view("UNSTABLE", checks=[run_check("COMPLETED", "FAILURE", "c")])],
+        ((0, ""),),
+        "--checks-seconds",
+        "0.001",
+    )
+    assert r.returncode == 1
+
+
+@pytest.mark.parametrize("bad", ["nan", "-5", "0", "inf", "soon"])
+def test_cli_refuses_a_checks_limit_that_is_not_a_finite_positive_number(cli, bad):
+    running = view("UNSTABLE", checks=[run_check("IN_PROGRESS", "", "gate")])
+    r, _ = cli([running], ((0, ""),), "--checks-seconds", bad)
+    assert r.returncode == 2, r.stderr
+    assert "--checks-seconds" in r.stderr
