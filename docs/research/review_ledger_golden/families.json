@@ -243,7 +243,7 @@
       "audited_prs": null,
       "refused_rows": 0,
       "clean_rows": null,
-      "unknown_cost_rows": 0,
+      "unknown_cost_rows": 3,
       "red_rate": 0.5,
       "unknown_mutations": 1,
       "cost_note": null,
@@ -257,5 +257,23 @@
   "notes": [
     "Reviews before #1270 carry no mutation data: a review run earlier has no mutation rows, so a mutation type's counts start at that change and a type with no rows is left out, not shown as zero.",
     "No price table: dollars and value per dollar are n/a, not zero (pass --prices)."
-  ]
+  ],
+  "worker_join": {
+    "worker_red_targets": 0,
+    "reviewer_greens_at_worker_red": 0,
+    "reviewer_greens_elsewhere": 0,
+    "reviewer_greens_untargeted": 2
+  },
+  "rounds_split": {
+    "with_worker_mutations": {
+      "tickets": 0,
+      "rounds": 0,
+      "mean": null
+    },
+    "without_worker_mutations": {
+      "tickets": 3,
+      "rounds": 4,
+      "mean": 1.3333333333333333
+    }
+  }
 }

@@ -1909,7 +1909,9 @@ def failing_test_of(output: str | None) -> dict:
         if m := pat.search(output):
             return {"status": "known", "name": m.group(1).strip()}
     if _LOAD_FAILURE_RE.search(output):
-        return _unknown_field("import or collection error in the output, not an assertion")
+        return _unknown_field(
+            "import or collection error in the output, not an assertion"
+        )
     return _unknown_field("the output names no failing test")
 
 
@@ -1922,7 +1924,9 @@ def _tokens_arg(text: str | None, row_type: str) -> dict:
             "reason": "a mutation's tokens stay with the correctness reviewer, or with the worker for worker-mutation",
         }
     if text is None:
-        return _unknown_field("no --tokens reading was given for the worker's mutation pass")
+        return _unknown_field(
+            "no --tokens reading was given for the worker's mutation pass"
+        )
     parts = text.split(",")
     if len(parts) != len(TOKEN_KINDS) or not all(p.strip().isdigit() for p in parts):
         raise ValueError(
@@ -2008,8 +2012,12 @@ def cmd_append_mutation(args) -> int:
         outcome, timed_out = read_status(args.status_file.read_text())
         if (args.mutated_file is None) != (args.old_sha256 is None):
             raise ValueError("--mutated-file and --old-sha256 go together")
-        if args.old_sha256 is not None and not re.fullmatch(r"[0-9a-f]{64}", args.old_sha256):
-            raise ValueError("--old-sha256 is the 64 hex digits of the --old text's sha256")
+        if args.old_sha256 is not None and not re.fullmatch(
+            r"[0-9a-f]{64}", args.old_sha256
+        ):
+            raise ValueError(
+                "--old-sha256 is the 64 hex digits of the --old text's sha256"
+            )
         output = (
             args.output_file.read_text(errors="replace")
             if args.output_file is not None
@@ -2041,21 +2049,33 @@ def cmd_append_mutation(args) -> int:
             "mutation_id": args.mutation_id,
             "outcome": outcome,
             "target": (
-                {"status": "known", "file": args.mutated_file, "old_sha256": args.old_sha256}
+                {
+                    "status": "known",
+                    "file": args.mutated_file,
+                    "old_sha256": args.old_sha256,
+                }
                 if args.mutated_file is not None
-                else _unknown_field("the mutation was given as a patch, or no target was passed")
+                else _unknown_field(
+                    "the mutation was given as a patch, or no target was passed"
+                )
             ),
             "failing_test": (
                 failing_test_of(output)
                 if outcome == "red"
-                else {"status": "not-applicable", "reason": "only a red names a failing test"}
+                else {
+                    "status": "not-applicable",
+                    "reason": "only a red names a failing test",
+                }
                 if outcome == "green"
                 else _unknown_field("the mutation's outcome is unknown")
             ),
             "disposition": (
                 _unknown_field("no disposition recorded for this green")
                 if args.type == "worker-mutation" and outcome == "green"
-                else {"status": "not-applicable", "reason": "only a worker's green is disposed"}
+                else {
+                    "status": "not-applicable",
+                    "reason": "only a worker's green is disposed",
+                }
             ),
             **({"timeout": True} if timed_out else {}),
         },
@@ -2563,7 +2583,9 @@ def cmd_disposition(args) -> int:
     except ValueError as e:
         print(f"review_ledger disposition: {e}", file=sys.stderr)
         return 2
-    print(f"appended 1 row to {args.ledger}: {made[0]} ({args.row} -> {args.disposition})")
+    print(
+        f"appended 1 row to {args.ledger}: {made[0]} ({args.row} -> {args.disposition})"
+    )
     return 0
 
 
@@ -2787,7 +2809,10 @@ def worker_join(rows: list[dict]) -> dict:
     }
     at_red = elsewhere = untargeted = 0
     for r in rows:
-        if r["type"] not in ("witness-mutation", "call-site-mutation") or r.get("outcome") != "green":
+        if (
+            r["type"] not in ("witness-mutation", "call-site-mutation")
+            or r.get("outcome") != "green"
+        ):
             continue
         t = r["target"]
         if t["status"] != "known":
@@ -3144,7 +3169,10 @@ def cmd_report(args) -> int:
         f"{j['reviewer_greens_at_worker_red']}, at another target: {j['reviewer_greens_elsewhere']}, "
         f"with no recorded target (rows before #2114 included): {j['reviewer_greens_untargeted']}"
     )
-    for label, key in (("with", "with_worker_mutations"), ("without", "without_worker_mutations")):
+    for label, key in (
+        ("with", "with_worker_mutations"),
+        ("without", "without_worker_mutations"),
+    ):
         side = sp[key]
         mean = "n/a" if side["mean"] is None else f"{side['mean']:.2f}"
         print(
@@ -3205,11 +3233,16 @@ _APPEND_ARGS = {
     "--seconds": ({"type": float, "help": "the mutation's wall clock"}, ("mutation",)),
     "--mutated-file": ({"help": "the file the mutation changed"}, ("mutation",)),
     "--old-sha256": (
-        {"help": "sha256 of the --old text, so a reviewer's green at the same target joins"},
+        {
+            "help": "sha256 of the --old text, so a reviewer's green at the same target joins"
+        },
         ("mutation",),
     ),
     "--output-file": (
-        {"type": Path, "help": "the covering command's captured output; a red's failing test is read from it"},
+        {
+            "type": Path,
+            "help": "the covering command's captured output; a red's failing test is read from it",
+        },
         ("mutation",),
     ),
     "--tokens": (
@@ -3324,10 +3357,14 @@ def main(argv=None) -> int:
     )
     d.add_argument("--repo", required=True)
     d.add_argument("--ticket", type=int, required=True)
-    d.add_argument("--row", required=True, help="the row_id of the worker-mutation green")
+    d.add_argument(
+        "--row", required=True, help="the row_id of the worker-mutation green"
+    )
     d.add_argument("--disposition", choices=DISPOSITIONS, required=True)
     d.add_argument("--reason", required=True)
-    d.add_argument("--sha", help="the commit that fixed the test (strengthened, rewrote)")
+    d.add_argument(
+        "--sha", help="the commit that fixed the test (strengthened, rewrote)"
+    )
     d.add_argument("--ledger", type=Path, default=DEFAULT_LEDGER)
     d.set_defaults(func=cmd_disposition)
     r = sub.add_parser("report")

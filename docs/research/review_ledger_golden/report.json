@@ -139,5 +139,23 @@
   "notes": [
     "Reviews before #1270 carry no mutation data: a review run earlier has no mutation rows, so a mutation type's counts start at that change and a type with no rows is left out, not shown as zero. No mutation rows are in this ledger yet.",
     "No price table: dollars and value per dollar are n/a, not zero (pass --prices)."
-  ]
+  ],
+  "worker_join": {
+    "worker_red_targets": 0,
+    "reviewer_greens_at_worker_red": 0,
+    "reviewer_greens_elsewhere": 0,
+    "reviewer_greens_untargeted": 0
+  },
+  "rounds_split": {
+    "with_worker_mutations": {
+      "tickets": 0,
+      "rounds": 0,
+      "mean": null
+    },
+    "without_worker_mutations": {
+      "tickets": 10,
+      "rounds": 12,
+      "mean": 1.2
+    }
+  }
 }
