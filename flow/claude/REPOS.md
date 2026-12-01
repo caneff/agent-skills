@@ -31,8 +31,10 @@ once planned new per-rule CP-SAT code with this repo's layers already written.
 
 - gridfind: `~/src/gridfind`, archived 2026-10-12. Found / broke / unknown
   verdicts for grid puzzles on CP-SAT (OR-Tools). Still provides:
-  - 28 rule layer modules in `src/gridfind/layers/` (arrow, cage, clone,
-    line, quadruple and the rest), one CP-SAT emitter per rule;
+  - rule layers in `src/gridfind/layers/` (arrow, cage, clone, line,
+    quadruple and the rest), CP-SAT encodings for about 30 rules; one module
+    can hold several rules, so look a rule up in `LAYER_REGISTRY` in
+    `layers/door.py`, not by file name;
   - a SudokuMaker link decoder in `src/gridfind/sudokumaker/`;
   - the verdict and witness code (`verdict.py`, `witness.py`);
   - a link corpus in `src/gridfind/links/`, found and broke cases per rule.
