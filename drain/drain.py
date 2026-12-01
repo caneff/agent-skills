@@ -41,10 +41,10 @@ merge and `drain` has no controller session to hand it to, so the run would idle
 to Chris as a failed build. It is a `passed over: #<spec> slice #<n> is ready-for-human` line
 (`slices #<n>, #<m> are ready-for-human` for several; #2006). Waiting on Chris's merge would hold
 the serial queue on a person. A spec with a blocked slice that waits on a slice of another spec,
-merged into that spec's `spec-<m>` branch and not yet on main, anchors only after spec #<m>: #<m>
-is anchored first when it is startable, else the spec is a `passed over:` line naming #<m> and
-its branch, since nothing else lands that blocker (#2166). When nothing else is startable, a `waiting:` line names each spec
-whose slices are ready but which `drain` cannot start. The spec
+merged into that spec's `spec-<m>` branch and not yet on main, anchors only after spec #<m>:
+#<m> is anchored first when it is startable, else the spec is a `passed over:` line naming #<m>
+and its branch, since nothing else lands that blocker (#2166). When nothing else is startable, a
+`waiting:` line names each spec whose slices are ready but which `drain` cannot start. The spec
 run is the worker: pane `<repo-short>-spec-<n>`, workspace and branch
 `spec-<n>`, and it drives its slices itself (`implement-spec/SKILL.md`). Its
 stop is the integration PR up and the pane idle, and the wait differs in three
@@ -448,7 +448,6 @@ def read_queue(ctx):
         {t["spec"] for t in buckets["slice"]}
         - {t[0] for t in queue}
         - set(barren)
-        - set(held)
     )
     stranded = [(t["number"], t["why"]) for t in buckets["stranded"]]
     return (
@@ -506,13 +505,14 @@ def barren_specs(ctx, issues, buckets, specs):
 
 
 def upstream_specs(ctx, issues, buckets, specs):
-    """`{spec: {upstream spec: [blocked slice]}}` for each of `specs` (clear spec parents) with
-    a blocked slice that waits on a slice of another spec merged into that spec's integration
-    branch and not yet on main (#2166). Such a blocker is open until its spec's PR lands, and
-    only a run of that spec lands it, so anchoring `spec` first would idle with nothing to
-    dispatch. A read that fails raises `TrackerError`: a spec not known to be clear of this must
-    not anchor."""
-    out, parents, landed = {}, {}, {}
+    """`({spec: {upstream spec: [blocked slice]}}, {spec: why})` for each of `specs` (clear spec
+    parents). The first maps a spec with a blocked slice that waits on a slice of another spec
+    merged into that spec's integration branch and not yet on main (#2166): such a blocker is
+    open until its spec's PR lands, and only a run of that spec lands it. The second names each
+    spec whose blockers could not be read, so it is held and never anchored unchecked. A blocked
+    ticket whose own parent cannot be read is skipped, as `barren_specs` does: it is not known
+    to be a slice of any queued spec, and one malformed ticket must not hold them all."""
+    out, failed, parents, landed = {}, {}, {}, {}
 
     def parent_spec(issue):
         parent = frontier.fetch_parent(ctx.tracker, issue)
@@ -520,55 +520,71 @@ def upstream_specs(ctx, issues, buckets, specs):
 
     for t in buckets["blocked"]:
         issue = issues[t["number"]]
-        spec = parent_spec(issue)
-        if spec not in specs:
+        try:
+            spec = parent_spec(issue)
+        except tracker.TrackerError:
             continue
-        for b in t["blockers"] or native_blockers(ctx, issue):
-            if b not in parents:
-                parents[b] = parent_spec(ctx.tracker.issue(b))
-            up = parents[b]
-            if up is None or up == spec:
-                continue
-            if up not in landed:
-                landed[up] = frontier.fetch_landed(ctx.tracker, branch_of(up, SPEC))
-            if b in landed[up]:
-                slices = out.setdefault(spec, {}).setdefault(up, [])
-                if t["number"] not in slices:
-                    slices.append(t["number"])
-    return out
+        if spec not in specs or spec in failed:
+            continue
+        try:
+            for b in t["blockers"] or ctx.tracker.native_blockers(issue):
+                if b not in parents:
+                    parents[b] = parent_spec(ctx.tracker.issue(b))
+                up = parents[b]
+                if up is None or up == spec:
+                    continue
+                if up not in landed:
+                    landed[up] = frontier.fetch_landed(ctx.tracker, branch_of(up, SPEC))
+                if b in landed[up]:
+                    slices = out.setdefault(spec, {}).setdefault(up, [])
+                    if t["number"] not in slices:
+                        slices.append(t["number"])
+        except tracker.TrackerError as exc:
+            failed[spec] = (
+                f"spec whose slice #{t['number']} could not be checked against other specs' "
+                f"branches: {exc}"
+            )
+    return out, failed
 
 
 def order_by_upstream_specs(ctx, issues, buckets, queue):
     """`(queue, held)`: `queue` with each spec behind the specs its blocked slices wait on
-    (`upstream_specs`), and `{spec: why}` for each spec dropped from it because an upstream spec
-    is not startable (not in the queue, or itself held). A read that fails holds every spec in
-    the queue, never anchors one unchecked."""
+    (`upstream_specs`), and `{spec: why}` for each spec dropped from it: its blockers could not
+    be read, or an upstream spec cannot be anchored (not in the queue, held itself, in a cycle,
+    or with a kept workspace, which `anchors` skips)."""
     specs = {n for n, _, k in queue if k == SPEC}
-    try:
-        up = upstream_specs(ctx, issues, buckets, specs)
-    except tracker.TrackerError as exc:
-        return [t for t in queue if t[0] not in specs], {
-            n: f"spec whose slices could not be checked against other specs' branches: {exc}"
-            for n in specs
-        }
+    up, failed = upstream_specs(ctx, issues, buckets, specs)
+    open_specs = {n for n, _, k in anchors(ctx, queue) if k == SPEC}
     ok = {}
 
     def startable(n, trail=()):
         if n not in ok:
-            ok[n] = n not in trail and all(
-                u in specs and startable(u, (*trail, n)) for u in up.get(n, {})
+            ok[n] = (
+                n not in trail
+                and n not in failed
+                and all(
+                    u in open_specs and startable(u, (*trail, n)) for u in up.get(n, {})
+                )
             )
         return ok[n]
 
-    held = {}
-    for n in sorted(specs):
+    def why_not(u):
+        if u not in specs:
+            return "it is not in the queue (not ready, claimed, blocked or held)"
+        if u not in open_specs:
+            return "its workspace is kept"
+        return "it is held itself or in a cycle"
+
+    held = dict(failed)
+    for n in sorted(specs - set(failed)):
         if not startable(n):
             held[n] = "; ".join(
-                f"slices {refs(sl)} wait on spec #{u} (branch {branch_of(u, SPEC)}), merged there "
-                f"and not on main, and spec #{u} cannot be started"
+                f"{'slice' if len(sl) == 1 else 'slices'} {refs(sl)} wait on spec #{u} "
+                f"(branch {branch_of(u, SPEC)}), merged there and not on main, and "
+                f"spec #{u} cannot be anchored: {why_not(u)}"
                 for u, sl in sorted(up[n].items())
-                if not (u in specs and startable(u))
-            ) or "waits on a spec that cannot be started"
+                if not (u in open_specs and startable(u))
+            )
     first, seen = [], set()
 
     def emit(t):

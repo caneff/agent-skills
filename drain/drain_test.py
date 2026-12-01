@@ -2160,7 +2160,53 @@ def test_a_native_blocker_landed_on_the_slices_own_spec_branch_is_not_an_upstrea
     ctx = _barren_ctx(issues)
     ctx.tracker._merged = {"spec-1": ["Closes #2"]}
     buckets = {"blocked": [{"number": 3, "blockers": [], "why": "native dependencies"}]}
-    assert d.upstream_specs(ctx, {i["number"]: i for i in issues}, buckets, {1}) == {}
+    assert d.upstream_specs(ctx, {i["number"]: i for i in issues}, buckets, {1}) == ({}, {})
+
+
+def _upstream_issues():
+    return [
+        mem_issue(1, ["spec"]),
+        mem_issue(2, [], parent=1, blockers=[3]),
+        mem_issue(3, [], parent=4),
+        mem_issue(4, ["spec"]),
+    ]
+
+
+_UPSTREAM_BUCKETS = {"blocked": [{"number": 2, "blockers": [], "why": "native dependencies"}]}
+
+
+def test_a_native_blocker_landed_on_another_specs_branch_is_an_upstream_spec_2166(d):
+    ctx = _barren_ctx(_upstream_issues())
+    ctx.tracker._merged = {"spec-4": ["Closes #3"]}
+    by_number = {i["number"]: i for i in _upstream_issues()}
+    got = d.upstream_specs(ctx, by_number, _UPSTREAM_BUCKETS, {1})
+    assert got == ({1: {4: [2]}}, {})
+
+
+@pytest.mark.parametrize("op", ["native_blockers:2", "merged_bodies:spec-4", "issue"])
+def test_an_unreadable_blocker_holds_that_spec_instead_of_anchoring_it_2166(d, op):
+    ctx = _barren_ctx(_upstream_issues(), broken={op: "boom"})
+    ctx.tracker._merged = {"spec-4": ["Closes #3"]}
+    by_number = {i["number"]: i for i in _upstream_issues()}
+    out, failed = d.upstream_specs(ctx, by_number, _UPSTREAM_BUCKETS, {1})
+    assert out == {} and "boom" in failed[1] and "#2" in failed[1]
+
+
+def test_a_blocked_ticket_whose_parent_cannot_be_read_does_not_hold_the_specs_2166(d):
+    ctx = _barren_ctx(_upstream_issues(), broken={"parent_link:2": "boom"})
+    by_number = {i["number"]: i for i in _upstream_issues()}
+    assert d.upstream_specs(ctx, by_number, _UPSTREAM_BUCKETS, {1}) == ({}, {})
+
+
+def test_an_upstream_spec_with_a_kept_workspace_does_not_let_the_spec_anchor_2166(sb):
+    _cross_spec_state(sb, SPEC)
+    Path(sb.repo, ".claude", "worktrees", "spec-20").mkdir(parents=True)
+    r = sb.drain()
+    assert sb.dispatch_runs() == []
+    assert any(
+        l.startswith("passed over: #10 ") and "workspace is kept" in l
+        for l in r.stdout.splitlines()
+    ), r.stdout
 
 
 def test_a_spec_with_no_slice_at_all_is_passed_over_and_the_drain_goes_on(sb):
