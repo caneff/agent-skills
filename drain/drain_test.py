@@ -2149,6 +2149,20 @@ def test_anchor_naming_a_spec_held_by_another_specs_branch_is_refused_2166(sb):
     assert sb.dispatch_runs() == []
 
 
+def test_a_native_blocker_landed_on_the_slices_own_spec_branch_is_not_an_upstream_spec_2166(
+    d,
+):
+    issues = [
+        mem_issue(1, ["spec"]),
+        mem_issue(2, [], parent=1),
+        mem_issue(3, [], parent=1, blockers=[2]),
+    ]
+    ctx = _barren_ctx(issues)
+    ctx.tracker._merged = {"spec-1": ["Closes #2"]}
+    buckets = {"blocked": [{"number": 3, "blockers": [], "why": "native dependencies"}]}
+    assert d.upstream_specs(ctx, {i["number"]: i for i in issues}, buckets, {1}) == {}
+
+
 def test_a_spec_with_no_slice_at_all_is_passed_over_and_the_drain_goes_on(sb):
     sb.write_state({1: SPEC, 3: {}})
     r = sb.drain("--once")
