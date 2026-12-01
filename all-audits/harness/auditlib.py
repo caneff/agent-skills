@@ -39,11 +39,17 @@ EXCLUDED_DIRS = frozenset(
 
 JS_SUFFIXES = (".mjs", ".js")
 
+# Dot-dirs that hold executed code (CI scripts, workflows, hooks), so an
+# untracked-folder walk keeps them; any other dot-dir (`.cache`, `.idea`, ...)
+# is tool state and is pruned (#2162). Tracked files need no such list:
+# `tracked_source` trusts git and prunes only `EXCLUDED_DIRS`.
+KEPT_DOT_DIRS = frozenset({".github", ".claude"})
+
 
 def walk_source(root, suffix=".py", skip=None):
     """Sorted repo-relative `suffix` paths (a string or a tuple of them)
-    under `root`, pruning `EXCLUDED_DIRS` and dot-dirs before descending into
-    them.
+    under `root`, pruning `EXCLUDED_DIRS` and dot-dirs other than
+    `KEPT_DOT_DIRS` before descending into them.
 
     `skip`, when given, is a callable taking a `/`-joined relative path and
     returning True to drop it from the result — an additional per-file
@@ -52,7 +58,10 @@ def walk_source(root, suffix=".py", skip=None):
     paths = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [
-            d for d in dirnames if d not in EXCLUDED_DIRS and not d.startswith(".")
+            d
+            for d in dirnames
+            if d not in EXCLUDED_DIRS
+            and (d in KEPT_DOT_DIRS or not d.startswith("."))
         ]
         for filename in filenames:
             if filename.endswith(suffix):
@@ -136,14 +145,14 @@ def run_node_tool(path, args, cwd, error):
 
 
 def _kept(rel):
-    """True when no directory of `rel` is excluded or a dot-dir: `walk_source`'s
-    pruning, applied to a path list."""
-    return not any(d in EXCLUDED_DIRS or d.startswith(".") for d in rel.split("/")[:-1])
+    """True when no directory of `rel` is in `EXCLUDED_DIRS`. A dot-dir is not
+    pruned here: git tracking it is the evidence it holds source (#2162)."""
+    return not any(d in EXCLUDED_DIRS for d in rel.split("/")[:-1])
 
 
 def tracked_source(root):
     """Sorted `root`-relative paths of the files git tracks under `root`,
-    minus excluded and dot-dirs. An untracked file is no evidence of what a
+    minus `EXCLUDED_DIRS`. An untracked file is no evidence of what a
     repo is written in: a stray `.py`, or the `.js` assets of an `--out`
     folder inside the repo, must not change the answer (#1751).
 

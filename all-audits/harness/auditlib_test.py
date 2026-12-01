@@ -200,3 +200,39 @@ def test_an_extensionless_shell_script_counts_as_shell(tmp_path):
     (tmp_path / "deploy").write_text("#!/usr/bin/env bash\nset -e\n")
     subprocess.run(["git", "-C", str(tmp_path), "add", "deploy"], check=True)
     assert auditlib.not_applicable(str(tmp_path), ["Python", "Shell"]) is None
+
+
+def test_tracked_source_keeps_dot_dirs_that_hold_tracked_source(tmp_path):
+    """`.github/scripts` and `.claude/hooks` are executed code (#2162); a
+    tracked file under `.venv` or `.git`-like excluded dirs stays dropped."""
+    _git_repo(
+        tmp_path,
+        ".github/scripts/x.sh",
+        ".claude/hooks/h.py",
+        ".venv/lib/z.py",
+        "pkg/keep.py",
+    )
+    assert auditlib.tracked_source(str(tmp_path)) == [
+        ".claude/hooks/h.py",
+        ".github/scripts/x.sh",
+        "pkg/keep.py",
+    ]
+
+
+def test_not_applicable_sees_shell_under_github_scripts(tmp_path):
+    """A repo whose only shell is `.github/scripts/*.sh` is applicable to a
+    Shell audit, not "not applicable: JavaScript" (#2162)."""
+    _git_repo(tmp_path, "app.js", ".github/scripts/x.sh")
+    assert auditlib.not_applicable(str(tmp_path), ["Python", "Shell"]) is None
+    assert auditlib.not_applicable(str(tmp_path), ["Python"]) == "JavaScript"
+
+
+def test_walk_source_keeps_github_and_claude_but_prunes_other_dot_dirs(tmp_path):
+    for rel in (".github/scripts/x.sh", ".claude/hooks/y.sh", ".cache/z.sh", "a.sh"):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text("")
+    assert auditlib.walk_source(str(tmp_path), ".sh") == [
+        ".claude/hooks/y.sh",
+        ".github/scripts/x.sh",
+        "a.sh",
+    ]
