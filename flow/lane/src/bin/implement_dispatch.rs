@@ -53,7 +53,7 @@ waits on the worker.
   implement-dispatch [--repo <path>] [--model sonnet|opus] [--controller <name>]
                      [--run <run-id>] --clump <issue number> <issue number>...
   implement-dispatch [--repo <path>] [--model sonnet|opus] [--controller <name>]
-                     --spec <n> [--slots <k>]
+                     --spec <n> [--slots <k>] [--resume]
 
 Plain mode: the brief is `/implement <n>... --tier light|heavy --controller
 "<name>"`, light when one issue is named and it carries the documentation
@@ -132,6 +132,19 @@ through a clump releases the tickets it had already claimed, so nothing is
 left half-claimed. A claim edit that errors (an HTTP 502, a timeout) may still
 have applied: the ticket is read back and, when its claim is on, released too.
 
+A refusal whose cause is a GitHub read that failed (a timeout or a transport
+error, never an answer about the ticket) exits 75, `EX_TEMPFAIL`, and names the
+failure; every other refusal exits 1. A ticket's body read is tried 3 times
+before it refuses, so one slow read passes (#2133).
+
+--resume (with --spec) starts a fresh spec-run controller in a spec's kept
+workspace: the spec must be labelled in-progress and spec, its `spec-<n>`
+workspace and branch must both exist, and the herdr agent must not. Nothing is
+claimed, created or released, so a failure leaves the spec in-progress; the
+brief ends with a note telling the run to reopen its run file with
+`runfile.py resume`. A drain that stopped mid-spec closed the pane and kept
+the workspace, and this is how the next drain picks the run back up (#2131).
+
 Dispatches of one repository serialize on a lock held from the first ticket
 read to the last claim edit (~/.implement-dispatch-claim-<owner>__<name>.lock,
 an OS flock: a run that dies drops it, so no stale lock wedges dispatch). A
@@ -192,12 +205,70 @@ fn die(msg: impl AsRef<str>) -> ExitCode {
     ExitCode::FAILURE
 }
 
+/// The exit status of a refusal whose cause is a GitHub read that failed (a
+/// timeout, a transport error), sysexits.h's `EX_TEMPFAIL`: the ticket was
+/// never judged, so a caller may try it again later. Every other refusal is an
+/// answer and exits 1. `drain` reads this status, never the message (#2133).
+const READ_FAILED_EXIT: u8 = 75;
+
+fn die_read_failed(msg: impl AsRef<str>) -> ExitCode {
+    eprintln!("implement-dispatch: {}", msg.as_ref());
+    ExitCode::from(READ_FAILED_EXIT)
+}
+
+/// Why a blocker check refused: an answer about the ticket, or a read that
+/// failed and said nothing about it.
+struct Refusal {
+    msg: String,
+    read_failed: bool,
+}
+
+impl Refusal {
+    fn answer(msg: impl Into<String>) -> Self {
+        Refusal { msg: msg.into(), read_failed: false }
+    }
+    fn read(msg: impl Into<String>) -> Self {
+        Refusal { msg: msg.into(), read_failed: true }
+    }
+}
+
+fn die_refusal(r: Refusal) -> ExitCode {
+    if r.read_failed { die_read_failed(r.msg) } else { die(r.msg) }
+}
+
+/// How many times a ticket's body is read before a failed read refuses.
+const READ_TRIES: u32 = 3;
+
+/// Issue `n`'s body, tried `READ_TRIES` times with a pause between (a slow
+/// GitHub read passes on the second try, #2133). The error names the last
+/// failure, its stderr or the bound that fired. `LANE_READ_RETRY_PAUSE_MS`
+/// shortens the pause for tests.
+fn body_retrying(slug: &str, n: &str) -> Result<String, String> {
+    let mut last = String::new();
+    for i in 0..READ_TRIES {
+        if i > 0 {
+            std::thread::sleep(env_ms_or("LANE_READ_RETRY_PAUSE_MS", 2000));
+        }
+        match lane::issue_state::body_checked(slug, n, gh_query_timeout()) {
+            Ok(body) => return Ok(body),
+            Err(e) => last = e,
+        }
+    }
+    Err(format!("{} (after {READ_TRIES} tries)", last.trim()))
+}
+
 /// What a clump's worker is told beyond `/implement`'s own text. One
 /// line, because the brief is one herdr prompt. The per-ticket `Closes #n`
 /// wording lives in `implement/SKILL.md` and is not repeated here.
 const CLUMP_NOTE: &str = " -- Clump: a blocker that is another ticket of this clump is ignored, so build them in dependency order and do not park; \
 per-ticket shas do not survive the squash merge, so pin nothing to a sha of yours; \
 the PR-up report is one report for the clump, not one per ticket.";
+
+/// What a resumed spec run's controller is told beyond `/implement-spec`'s own
+/// text: its run file is kept, and the run is reopened, not started (#2131).
+const RESUME_NOTE: &str = " -- Resumed run: this spec's workspace and run file are kept from a run that was stopped; \
+find its run file under ~/.cache/spec-run (the one whose target is this checkout and whose spec is this one) and reopen it with `runfile.py resume`, \
+never `runfile.py start`.";
 
 struct Args {
     repo: Option<String>,
@@ -213,6 +284,9 @@ struct Args {
     slots: Option<String>,
     /// `--clump`: the caller means several numbers to be one worker's work.
     clump: bool,
+    /// `--resume`: start a fresh spec-run controller in the spec's kept
+    /// workspace, claiming and creating nothing (#2131).
+    resume: bool,
 }
 
 /// Which run the worker is briefed for: a plain `/implement` ticket, or a
@@ -254,6 +328,7 @@ fn parse_args(argv: Vec<String>) -> Parsed {
     let mut spec = false;
     let mut slots = None;
     let mut clump = false;
+    let mut resume = false;
     let mut it = argv.into_iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -286,6 +361,7 @@ fn parse_args(argv: Vec<String>) -> Parsed {
                 None => return Parsed::Err("--slots needs a value".into()),
             },
             "--clump" => clump = true,
+            "--resume" => resume = true,
             "-h" | "--help" => return Parsed::Help,
             s if s.starts_with('-') => return Parsed::Err(format!("unknown flag: {s}")),
             _ => {
@@ -298,7 +374,7 @@ fn parse_args(argv: Vec<String>) -> Parsed {
             }
         }
     }
-    Parsed::Args(Args { repo, model, controller, run, ns, spec, slots, clump })
+    Parsed::Args(Args { repo, model, controller, run, ns, spec, slots, clump, resume })
 }
 
 /// Handles the hidden `--seed-trust <claude.json path> <workspace path>`
@@ -1243,7 +1319,7 @@ fn landed_on(slug: &str, spec: &str) -> Result<Vec<String>, String> {
 /// is an `Err`, and so is a declaration that cannot be told apart from
 /// another: a blocker nobody could read is not "none". A blocker in another
 /// repo is returned as `owner/name#<n>`, never matched against a bare number.
-fn open_blockers(slug: &str, n: &str, body: Option<&str>, clump: &[String], landed: &[String]) -> Result<Vec<String>, String> {
+fn open_blockers(slug: &str, n: &str, body: Option<&str>, clump: &[String], landed: &[String]) -> Result<Vec<String>, Refusal> {
     let jq = format!(
         ".[] | select(.state == \"open\") | if (.repository_url | endswith(\"/repos/{slug}\")) then (.number | tostring) else ((.repository_url | sub(\".*/repos/\"; \"\")) + \"#\" + (.number | tostring)) end"
     );
@@ -1251,22 +1327,23 @@ fn open_blockers(slug: &str, n: &str, body: Option<&str>, clump: &[String], land
         "gh",
         &["api", "--paginate", &format!("repos/{slug}/issues/{n}/dependencies/blocked_by"), "--jq", &jq],
         gh_query_timeout(),
-    )?
-    .ok_or_else(|| format!("could not read #{n}'s blockers from GitHub"))?;
+    )
+    .map_err(Refusal::read)?
+    .ok_or_else(|| Refusal::read(format!("could not read #{n}'s blockers from GitHub")))?;
     let mut open: Vec<String> = native.split_whitespace().map(str::to_string).collect();
     let refs = match body.map(declared_blockers) {
         Some(Declared::Text(t)) => bare_refs(&t),
-        Some(Declared::Ambiguous) => return Err(format!("#{n} declares its blockers more than once, so which is its own cannot be told; leave one `Blocked by`")),
+        Some(Declared::Ambiguous) => return Err(Refusal::answer(format!("#{n} declares its blockers more than once, so which is its own cannot be told; leave one `Blocked by`"))),
         Some(Declared::Silent) | None => Vec::new(),
     };
     for r in refs {
         if open.contains(&r) || landed.contains(&r) {
             continue;
         }
-        match lane::issue_state::read_timeout(slug, &r, gh_query_timeout())? {
+        match lane::issue_state::read_timeout(slug, &r, gh_query_timeout()).map_err(Refusal::read)? {
             Some(i) if i.state == "OPEN" => open.push(r),
             Some(_) => {}
-            None => return Err(format!("#{n} names blocker #{r}, which could not be read")),
+            None => return Err(Refusal::read(format!("#{n} names blocker #{r}, which could not be read"))),
         }
     }
     open.retain(|b| b != n && !clump.contains(b) && !landed.contains(b));
@@ -1477,6 +1554,9 @@ fn run() -> Result<(), ExitCode> {
             ns.len()
         )));
     }
+    if args.resume && !args.spec {
+        return Err(die("--resume only goes with --spec"));
+    }
     let mode = match (&args.slots, args.spec) {
         (None, false) => Mode::Plain,
         (None, true) => Mode::Spec { slots: DEFAULT_SPEC_SLOTS },
@@ -1561,7 +1641,7 @@ fn run() -> Result<(), ExitCode> {
         let issue = match lane::issue_state::read_timeout(&slug, n, gh_query_timeout()) {
             Ok(Some(issue)) => issue,
             Ok(None) => return Err(die(format!("#{n} is not an open issue"))),
-            Err(e) => return Err(die(e)),
+            Err(e) => return Err(die_read_failed(e)),
         };
         if issue.state != "OPEN" {
             return Err(die(format!("#{n} is not an open issue")));
@@ -1569,6 +1649,18 @@ fn run() -> Result<(), ExitCode> {
         // The held label first: a ticket a run has claimed carries
         // in-progress beside (or instead of) its ready label, and "not
         // labelled ready" would hide that someone is already on it (#2142).
+        if args.resume {
+            // A resumed spec is the one a run already claimed: in-progress
+            // is the precondition, and nothing here claims or releases it.
+            if !issue.has_label("in-progress") || !issue.has_label("spec") {
+                return Err(die(format!("#{n} is not a claimed spec (labels in-progress and spec); nothing to resume, dispatch it without --resume")));
+            }
+            if issue.has_label("needs-info") {
+                return Err(die(format!("#{n} is labelled needs-info")));
+            }
+            tickets.push(Ticket { n: n.clone(), ready: "ready-for-agent", chris_merges: false, documentation: false, stripped_for: None, body_unreadable: false });
+            continue;
+        }
         if issue.has_label("in-progress") {
             return Err(die(format!("#{n} is labelled in-progress{}", claimed_pr_note(&slug, n, mode))));
         }
@@ -1596,15 +1688,16 @@ fn run() -> Result<(), ExitCode> {
         // it goes heavy — but nothing shows the label wrong, so it is kept.
         let labelled = issue.has_label("documentation");
         // Read for every ticket: its `Blocked by` section is checked below.
-        let body = match lane::issue_state::body_timeout(&slug, n, gh_query_timeout()) {
-            Ok(b) => b,
-            Err(e) => return Err(die(e)),
+        let (body, body_why) = match body_retrying(&slug, n) {
+            Ok(b) => (Some(b), String::new()),
+            Err(e) => (None, e),
         };
         // A ticket labelled documentation keeps its old reading of an
         // unreadable body (heavy, label kept); any other ticket cannot say
-        // what blocks it, so it is refused, never read as unblocked.
+        // what blocks it, so it is refused, never read as unblocked. The
+        // refusal says why and exits as a failed read (#2133).
         if body.is_none() && !labelled {
-            return Err(die(format!("could not read #{n}'s body to check its blockers")));
+            return Err(die_read_failed(format!("could not read #{n}'s body to check its blockers: {body_why}")));
         }
         bodies.push((n.clone(), body.clone()));
         let body_unreadable = labelled && body.is_none();
@@ -1714,13 +1807,21 @@ fn run() -> Result<(), ExitCode> {
         return Err(die(format!("git fetch failed or exceeded its {fetch_timeout:?} bound in {primary}")));
     }
     let registered_worktree = listing.all().iter().any(|w| Path::new(&w.path) == wt);
-    if wt.exists() || registered_worktree {
-        return Err(die(format!("{} already exists", wt.display())));
-    }
-    if quiet_ok_bounded("git", &["-C", &primary, "show-ref", "-q", "--verify", &format!("refs/heads/{branch}")], git_query_timeout())
-        .map_err(die)?
-    {
-        return Err(die(format!("branch {branch} already exists")));
+    let branch_exists = quiet_ok_bounded("git", &["-C", &primary, "show-ref", "-q", "--verify", &format!("refs/heads/{branch}")], git_query_timeout())
+        .map_err(die)?;
+    if args.resume {
+        // The mirror of a fresh dispatch: the kept workspace and its branch
+        // must both be there, or there is nothing to resume in.
+        if !wt.is_dir() || !registered_worktree || !branch_exists {
+            return Err(die(format!("no kept workspace to resume: {} (registered: {registered_worktree}) and branch {branch} (exists: {branch_exists}) must both exist", wt.display())));
+        }
+    } else {
+        if wt.exists() || registered_worktree {
+            return Err(die(format!("{} already exists", wt.display())));
+        }
+        if branch_exists {
+            return Err(die(format!("branch {branch} already exists")));
+        }
     }
     let default = git_origin::default_branch_timeout(Path::new(&primary), git_query_timeout()).map_err(die)?;
     if !remote_branch_exists(&primary, &default).map_err(die)? {
@@ -1751,11 +1852,11 @@ fn run() -> Result<(), ExitCode> {
     // Blockers, now that the base is known: on a slice, a blocker that landed
     // on the integration branch is met though its issue stays open.
     let landed = match &base {
-        Base::Slice { spec } => landed_on(&slug, spec).map_err(die)?,
+        Base::Slice { spec } => landed_on(&slug, spec).map_err(die_read_failed)?,
         _ => Vec::new(),
     };
     for (t, body) in &bodies {
-        let blockers = open_blockers(&slug, t, body.as_deref(), &ns, &landed).map_err(die)?;
+        let blockers = open_blockers(&slug, t, body.as_deref(), &ns, &landed).map_err(die_refusal)?;
         if !blockers.is_empty() {
             let each: Vec<String> = blockers.iter().map(|b| if b.contains('#') { b.clone() } else { format!("#{b}") }).collect();
             return Err(die(format!("#{t} is blocked by open {}", each.join(", "))));
@@ -1788,7 +1889,10 @@ fn run() -> Result<(), ExitCode> {
     // at all, and a half-claimed clump is the state nobody can dispatch
     // from and nobody thinks to clear.
     let mut claimed: Vec<&Ticket> = Vec::new();
-    for t in &tickets {
+    // A resumed spec is already claimed by the run that was stopped: nothing
+    // is claimed again, so nothing is rolled back or released if this fails.
+    let claim_set: &[Ticket] = if args.resume { &[] } else { &tickets };
+    for t in claim_set {
         // Read again right before the edit: the lock keeps other dispatches
         // out, not a hand claim or a run that predates the lock, and a
         // ticket taken since the refusal pass must not be claimed over —
@@ -1798,7 +1902,7 @@ fn run() -> Result<(), ExitCode> {
             Ok(v) => v,
             Err(e) => {
                 release_claimed(&claimed, &slug);
-                return Err(die(e));
+                return Err(die_read_failed(e));
             }
         };
         let refusal = match reread {
@@ -1859,66 +1963,69 @@ fn run() -> Result<(), ExitCode> {
     if !matches!(mode, Mode::Spec { .. }) {
         claim_lock.take();
     }
-    let claim = Claim { tickets: &tickets, slug: &slug, wt: &wt };
+    let claim = Claim { tickets: claim_set, slug: &slug, wt: &wt };
 
-    let start = match &base {
-        Base::Integration { created: false } => format!("origin/{branch}"),
-        Base::Slice { spec } => format!("origin/spec-{spec}"),
-        _ => format!("origin/{default}"),
-    };
-    if let Err(why) = ensure_workspaces_ignored(&primary, &branch) {
-        return Err(claim.fail("ignoring the workspace path", &why));
-    }
-    let wa = run_in_timeout(
-        None,
-        "git",
-        &["-C", &primary, "worktree", "add", "-q", "--no-track", "-b", &branch, wt.to_str().unwrap_or(""), &start],
-        git_mutation_timeout(),
-    );
-    claim.step("git worktree add", wa, None)?;
-    // A lockfile at the worktree's root gets its own `node_modules` before
-    // anyone is handed the tree (#1624): a bare worktree fails `Cannot find
-    // package` or, worse, resolves the primary checkout's by walking up and
-    // misses what only this branch adds. The install is `scratch_run.py`'s,
-    // the one drain's scratch worktree uses, and a failure fails the
-    // dispatch with npm's tail and the re-run line, never a skip.
-    if wt.join("package-lock.json").is_file() {
-        let script = format!("{home}/.agents/skills/common/scratch_run.py");
-        let bound = node_install_timeout();
-        // The OS-level backstop outlasts the script's own bound, so a slow
-        // `npm ci` is reported by the script and not as a bare timeout.
-        let install = run_in_timeout(
+    // A resumed spec has its workspace, fork point and integration branch.
+    if !args.resume {
+        let start = match &base {
+            Base::Integration { created: false } => format!("origin/{branch}"),
+            Base::Slice { spec } => format!("origin/spec-{spec}"),
+            _ => format!("origin/{default}"),
+        };
+        if let Err(why) = ensure_workspaces_ignored(&primary, &branch) {
+            return Err(claim.fail("ignoring the workspace path", &why));
+        }
+        let wa = run_in_timeout(
             None,
-            "python3",
-            &[&script, "install", &wt.to_string_lossy(), &bound.as_secs().to_string()],
-            bound + Duration::from_secs(60),
+            "git",
+            &["-C", &primary, "worktree", "add", "-q", "--no-track", "-b", &branch, wt.to_str().unwrap_or(""), &start],
+            git_mutation_timeout(),
         );
-        claim.step("installing Node dependencies", install, Some("timed out"))?;
-    }
-    // Where the branch started: merge-cleanup counts a branch as landed by
-    // the ancestor test only when its tip has moved off this sha.
-    let fork = claim.step("reading the fork point", run_timeout("git", &["-C", &primary, "rev-parse", "--verify", &format!("refs/heads/{branch}^{{commit}}")], git_query_timeout()), None)?;
-    let fork = fork.trim().to_string();
-    if fork.len() != 40 || !fork.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err(claim.fail("reading the fork point", &format!("not a commit sha: {fork}")));
-    }
-    let set = run_timeout("git", &["-C", &primary, "config", &format!("branch.{branch}.forkpoint"), &fork], git_query_timeout());
-    claim.step("recording the fork point", set, None)?;
-    match &base {
-        // The one recorded fact the gate, the slice merge and the spec
-        // review are to read a slice's base from, never a missing file or a
-        // gh call.
-        Base::Slice { spec } => {
-            let set = run_timeout("git", &["-C", &primary, "config", &format!("branch.{branch}.base"), &format!("spec-{spec}")], git_query_timeout());
-            claim.step("recording the slice's base", set, None)?;
+        claim.step("git worktree add", wa, None)?;
+        // A lockfile at the worktree's root gets its own `node_modules` before
+        // anyone is handed the tree (#1624): a bare worktree fails `Cannot find
+        // package` or, worse, resolves the primary checkout's by walking up and
+        // misses what only this branch adds. The install is `scratch_run.py`'s,
+        // the one drain's scratch worktree uses, and a failure fails the
+        // dispatch with npm's tail and the re-run line, never a skip.
+        if wt.join("package-lock.json").is_file() {
+            let script = format!("{home}/.agents/skills/common/scratch_run.py");
+            let bound = node_install_timeout();
+            // The OS-level backstop outlasts the script's own bound, so a slow
+            // `npm ci` is reported by the script and not as a bare timeout.
+            let install = run_in_timeout(
+                None,
+                "python3",
+                &[&script, "install", &wt.to_string_lossy(), &bound.as_secs().to_string()],
+                bound + Duration::from_secs(60),
+            );
+            claim.step("installing Node dependencies", install, Some("timed out"))?;
         }
-        // A plain push, never forced: a branch someone pushed since the
-        // fetch is refused here rather than overwritten.
-        Base::Integration { created: true } => {
-            let push = run_timeout("git", &["-C", &primary, "push", "-q", "origin", &format!("refs/heads/{branch}:refs/heads/{branch}")], fetch_timeout);
-            claim.step("pushing the integration branch", push, None)?;
+        // Where the branch started: merge-cleanup counts a branch as landed by
+        // the ancestor test only when its tip has moved off this sha.
+        let fork = claim.step("reading the fork point", run_timeout("git", &["-C", &primary, "rev-parse", "--verify", &format!("refs/heads/{branch}^{{commit}}")], git_query_timeout()), None)?;
+        let fork = fork.trim().to_string();
+        if fork.len() != 40 || !fork.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err(claim.fail("reading the fork point", &format!("not a commit sha: {fork}")));
         }
-        _ => {}
+        let set = run_timeout("git", &["-C", &primary, "config", &format!("branch.{branch}.forkpoint"), &fork], git_query_timeout());
+        claim.step("recording the fork point", set, None)?;
+        match &base {
+            // The one recorded fact the gate, the slice merge and the spec
+            // review are to read a slice's base from, never a missing file or a
+            // gh call.
+            Base::Slice { spec } => {
+                let set = run_timeout("git", &["-C", &primary, "config", &format!("branch.{branch}.base"), &format!("spec-{spec}")], git_query_timeout());
+                claim.step("recording the slice's base", set, None)?;
+            }
+            // A plain push, never forced: a branch someone pushed since the
+            // fetch is refused here rather than overwritten.
+            Base::Integration { created: true } => {
+                let push = run_timeout("git", &["-C", &primary, "push", "-q", "origin", &format!("refs/heads/{branch}:refs/heads/{branch}")], fetch_timeout);
+                claim.step("pushing the integration branch", push, None)?;
+            }
+            _ => {}
+        }
     }
 
     let lock = format!("{home}/.claude.json.implement-dispatch.lock");
@@ -2001,6 +2108,10 @@ fn run() -> Result<(), ExitCode> {
                 format!("{tier} tier{strip_note}{merger}{run_note}{base_desc}"),
             )
         }
+        Mode::Spec { slots } if args.resume => (
+            format!("/implement-spec {n} --slots {slots} --controller \"{controller}\"{RESUME_NOTE}"),
+            format!("spec, {slots} slots, resumed in its kept workspace"),
+        ),
         Mode::Spec { slots } => (format!("/implement-spec {n} --slots {slots} --controller \"{controller}\""), format!("spec, {slots} slots")),
     };
     let prompted = run_timeout("herdr", &["agent", "prompt", &agent, &brief, "--wait", "--until", "working", "--timeout", "120000"], HERDR_PROMPT_TIMEOUT);
@@ -2016,14 +2127,14 @@ fn run() -> Result<(), ExitCode> {
             Ok(o) if o.success
         );
         if !working {
-            let to_release: Vec<&Ticket> = tickets.iter().collect();
+            let to_release: Vec<&Ticket> = claim_set.iter().collect();
             let released = release_claimed(&to_release, &slug);
             let closed = matches!(run_timeout("herdr", &["pane", "close", &pane], HERDR_MUTATION_TIMEOUT), Ok(o) if o.success);
             eprintln!("implement-dispatch: herdr agent prompt failed: {}", stall_text.trim());
             eprintln!(
                 "the brief stayed unsubmitted ({}); {}; {}",
                 if resent { "Enter was resent" } else { "resending Enter failed" },
-                if released { "the claim is released" } else { "the claim could NOT be released, see above" },
+                if args.resume { "the claim is kept: the spec stays in-progress" } else if released { "the claim is released" } else { "the claim could NOT be released, see above" },
                 if closed { format!("pane {pane} closed") } else { format!("pane {pane} NOT closed: herdr pane close {pane}") },
             );
             if wt.exists() {
