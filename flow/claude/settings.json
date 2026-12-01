@@ -212,6 +212,11 @@
           },
           {
             "type": "command",
+            "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/flag-masked-exit.sh",
+            "timeout": 5
+          },
+          {
+            "type": "command",
             "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/teach-process-kill.sh",
             "timeout": 5
           },

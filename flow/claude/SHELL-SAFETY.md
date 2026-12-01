@@ -2,6 +2,8 @@
 
 The teaching hook `hooks/teach-process-kill.sh` shows the kill section on a
 session's first process search; `CLAUDE.md` no longer points here (#1413).
+`hooks/flag-masked-exit.sh` flags the exit-status slip in § Reading a gate's
+exit status on every call it sees (#2135).
 
 ## Searching
 
@@ -38,3 +40,15 @@ windows and its lock running.
 Prefer a surgical edit over rewriting the whole file when the result is the
 same. Why: a whole-file rewrite costs output tokens and time, and can drop
 a line nobody meant to touch.
+
+## Reading a gate's exit status
+
+A pipe or a trailing command replaces a gate's exit status with its own. `bash
+tests/all.sh 2>&1 | tail -15; uptime` exits with `uptime`'s 0 when the seam
+failed, and a background task reports it green (2026-11-14 spec-1730,
+2026-11-29 spec-2010). `job-run`'s own `pipefail` does not reach a pipe in the
+outer shell. Redirect the output to a file and read it apart, run under `set -o
+pipefail`, or capture `rc=$?` before anything else runs. A run's own record
+(`~/.cache/test-runs/runs.jsonl`, its `status`) is the check when the exit was
+read through a pipe anyway. The hook covers the seam, `job-run`, `pr_settle.py`,
+`pre-report-gate.sh`, `fix-check.sh` and the common test runners.
