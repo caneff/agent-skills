@@ -14,7 +14,6 @@ each; a link that fails is named on stderr and the batch goes on (exit 1).
 """
 
 import json
-import math
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -50,16 +49,10 @@ def _entered(cells: Sequence[object]) -> int:
     )
 
 
-def _size(puzzle: dict, cell_count: int) -> int:
-    """Board edge: `width`, else 9 for a classic 9x9 the app left bare, else
-    the square root of the cell count when the cells say another size."""
+def _size(puzzle: dict) -> int:
+    """Board edge: `width`, or 9 when the app left it out of a classic 9x9."""
     width = puzzle.get("width")
-    if isinstance(width, int):
-        return width
-    root = math.isqrt(cell_count)
-    if cell_count and root * root == cell_count:
-        return root
-    return DEFAULT_SIZE
+    return width if isinstance(width, int) else DEFAULT_SIZE
 
 
 def inspect_document(doc: dict) -> str:
@@ -69,7 +62,7 @@ def inspect_document(doc: dict) -> str:
         raise ValueError("the document has no puzzle block")
     cells = puzzle.get("cells") or []
     constraints = puzzle.get("constraints") or []
-    size = _size(puzzle, len(cells))
+    size = _size(puzzle)
     givens = sum(1 for cell in cells if isinstance(cell, dict) and cell.get("given"))
     types = sorted(
         {c.get("type") for c in constraints if isinstance(c, dict)},
