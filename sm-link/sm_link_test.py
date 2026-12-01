@@ -10,6 +10,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).parent))
 
 import sm_link
@@ -204,11 +206,8 @@ def test_malformed_documents_are_refused_not_defaulted():
         {"cells": [{}] * 81, "constraints": [{"type": [1]}]},
         {"cells": [{}] * 81, "constraints": [7]},
     ):
-        try:
+        with pytest.raises(ValueError):
             sm_link.inspect_document({"puzzle": puzzle})
-        except ValueError:
-            continue
-        raise AssertionError(f"accepted {puzzle}")
 
 
 def test_a_malformed_document_does_not_stop_the_batch():
