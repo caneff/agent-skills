@@ -10,8 +10,11 @@ set -uo pipefail
 root=$(git rev-parse --show-toplevel) || exit 1
 f="$root/setup-python-repo/SKILL.md"
 [ -s "$f" ] || { echo "FAIL: $f missing or empty"; exit 1; }
-if grep -nE '^[[:space:]]*(uv run )?pre-commit install' "$f"; then
-  echo "FAIL: setup-python-repo/SKILL.md still has a pre-commit install command line"; exit 1
+# Any command-line mention, not a line start: `uvx pre-commit install` and
+# `a && uv run pre-commit install` count. The prose "do not run `pre-commit
+# install`" is backticked, so lines with a backtick are not commands.
+if grep -n 'pre-commit install' "$f" | grep -v '\`'; then
+  echo "FAIL: setup-python-repo/SKILL.md still has a pre-commit install command"; exit 1
 fi
 grep -q 'first dispatch installs' "$f" || { echo "FAIL: SKILL.md does not say the first dispatch installs the hooks"; exit 1; }
 grep -q 'pre-commit hook-impl' "$f" || { echo "FAIL: SKILL.md does not name pre-commit hook-impl"; exit 1; }
