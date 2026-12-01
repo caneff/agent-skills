@@ -13,7 +13,7 @@ f="$root/setup-python-repo/SKILL.md"
 # Any command-line mention, not a line start: `uvx pre-commit install` and
 # `a && uv run pre-commit install` count. The prose "do not run `pre-commit
 # install`" is backticked, so lines with a backtick are not commands.
-if grep -n 'pre-commit install' "$f" | grep -v '\`'; then
+if grep -n 'pre-commit install' "$f" | grep -v '[`]'; then
   echo "FAIL: setup-python-repo/SKILL.md still has a pre-commit install command"; exit 1
 fi
 grep -q 'first dispatch installs' "$f" || { echo "FAIL: SKILL.md does not say the first dispatch installs the hooks"; exit 1; }
