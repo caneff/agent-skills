@@ -692,7 +692,10 @@ under `Findings:` is a finding, and the k-th is `codex-gate-<k>`, the id
    merge. It waits itself for what resolves (`UNKNOWN`, a running check; its
    docstring holds the limits, #1526) and exits non-zero, naming the last
    state, on a failed check, a draft or a limit: that is not a "CLEAN" to
-   report, so fix the cause. `head` is the sha GitHub computed that
+   report, so fix the cause. Exit 3 is the one exception: checks still
+   running when `--checks-seconds` (default 30 min) ran out, none failed.
+   Run the same line again (a longer `--checks-seconds` if CI is known to
+   be slower); never wrap it in a wait loop of your own (#2139). `head` is the sha GitHub computed that
    reading against, and it is the one the report's "CLEAN observed at" carries
    (§ The PR) — never `git rev-parse HEAD`, which is your local tip and may be
    a commit GitHub has not read yet. Then
