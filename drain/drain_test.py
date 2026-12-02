@@ -4068,3 +4068,22 @@ def test_a_judge_that_gives_no_readable_answer_hands_the_pr_to_chris_unmerged(
     assert "merged" not in sb.state()
     assert why in sb.handed_comment(1)[0]
     assert not [c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]]
+
+
+def test_a_section_that_only_says_no_extra_run_asks_no_judge(sb):
+    sb.write_state({1: {}})
+    set_extra(sb, line="- A slice runs `npm test`, with no extra run.\n")
+    r = sb.drain("--once")
+    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
+    assert extra_judge_runs(sb) == []
+
+
+def test_an_extra_run_the_workers_report_names_runs_even_when_the_judge_names_none(sb):
+    sb.write_state({1: {}})
+    set_extra(sb)
+    r = sb.drain(
+        "--once",
+        env={"SEAM_AT": VOUCH, "RESET_TO_OLD": "1", "EXTRA_SAY": "extra runs: 0"},
+    )
+    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
+    assert sb.seam_runs() == ["run", "extra"]

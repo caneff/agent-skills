@@ -453,8 +453,8 @@ round follows steps 2–3 below keyed on the spec number:
    that puzzle's tests"; a `**Narrowed**` line is the per-change command for
    every change no scope sentence names. A scope replaces the default; an
    **extra run** adds to it (#1898): a sentence there that says `extra run`
-   (the words `drain` finds it by, #2211) and names, in backticks, a command to
-   run in addition to the selector or scope run when the change touches
+   (its grammar: `implement-spec/references/closing-ticket.md`) and names a
+   command to run in addition to the selector or scope run when the change touches
    something (sudokupad-scripts' `npm run test:tampermonkey` on an `@version`
    header change). Run every extra run the diff triggers after that run, in
    the same checkout, and each must be green; each is named in "PR up" by its

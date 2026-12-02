@@ -42,3 +42,24 @@ def test_a_command_only_a_fenced_example_holds_is_refused():
 def test_text_after_the_closing_count_is_no_answer():
     commands, why = extra_runs.triggered("extra runs: 0\nbut wait", SECTION)
     assert commands is None and "no closing" in why
+
+
+def test_only_a_block_that_says_extra_run_offers_a_command_to_run():
+    section = SECTION + "\n- The full suite `npm run test:live` is no gate.\n"
+    commands, why = extra_runs.triggered(
+        "extra run: `npm test`\nextra runs: 1", section
+    )
+    assert commands is None and "not a command" in why
+    commands, why = extra_runs.triggered(
+        "extra run: `npm run test:live`\nextra runs: 1", section
+    )
+    assert commands is None and "not a command" in why
+
+
+def test_the_commands_a_report_names_count_only_when_an_extra_run_block_holds_them():
+    sha = "a" * 40
+    body = (
+        f"Extra run at: {sha} | npm run test:tampermonkey | 19 pass, 0 fail\n"
+        f"Extra run at: {sha} | npm run test:fuzz:smoke | 90 pass, 0 fail\n"
+    )
+    assert extra_runs.reported(body, SECTION) == ["npm run test:tampermonkey"]
