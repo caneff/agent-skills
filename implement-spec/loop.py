@@ -415,34 +415,6 @@ def cleanup_ready(clump, outstanding=()):
 SWEEP_BUDGET = 10.0
 
 
-def running_job(clump, answer, jobs, timeout=10):
-    """`(waiting, note)` for an idle pane with no PR up: `waiting` is what it
-    is waiting on, or "" when nothing is known; `note` is what to add to a
-    `stalled` line. A live process the `jobs` probe finds is the evidence.
-    The run file's `running` record stands in only when the probe could not
-    run (no probe, or it raised): a record the probe contradicts is stale
-    (a worker that never said `--done`), so it reads `stalled`, never as a
-    healthy wait (class 1)."""
-    record = clump.get("job")
-    recorded = isinstance(record, dict) and record.get("state") == "running"
-    found = None
-    why = "no process probe"
-    if jobs is not None:
-        try:
-            found = jobs(answer, timeout)
-        except agents.AgentError as exc:
-            why = f"process probe failed: {exc}"
-    if found:
-        return "live process: " + "; ".join(found), ""
-    if found is None:
-        if recorded:
-            return f"job on record: {record.get('cores')} cores ({why})", ""
-        return "", f"; {why}"
-    if recorded:
-        return "", "; the job record says running but no live process was found"
-    return "", ""
-
-
 def sweep(clumps, get, budget=SWEEP_BUDGET, clock=time.monotonic, jobs=None):
     """One probe per live slot: which workers herdr still has a pane for, and
     what each of those panes is doing.
@@ -519,7 +491,7 @@ def sweep(clumps, get, budget=SWEEP_BUDGET, clock=time.monotonic, jobs=None):
             pr = clump.get("pr_up")
             on_record = isinstance(pr, int) and not isinstance(pr, bool) and pr > 0
             if verdict in ("done", "idle") and not on_record:
-                waiting, note = running_job(
+                waiting, note = agents.running_job(
                     clump, answer, jobs, max(budget - (clock() - started), 0.1)
                 )
                 if waiting:

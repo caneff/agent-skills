@@ -471,6 +471,34 @@ def live_jobs(answer, timeout=10, sessions=None, ps=None):
     return found
 
 
+def running_job(clump, answer, jobs, timeout=10):
+    """`(waiting, note)` for an idle pane with no PR up: `waiting` is what it
+    is waiting on, or "" when nothing is known; `note` is what to add to a
+    `stalled` line. A live process the `jobs` probe finds is the evidence.
+    The run file's `running` record stands in only when the probe could not
+    run (no probe, or it raised): a record the probe contradicts is stale
+    (a worker that never said `--done`), so it reads `stalled`, never as a
+    healthy wait (class 1)."""
+    record = clump.get("job")
+    recorded = isinstance(record, dict) and record.get("state") == "running"
+    found = None
+    why = "no process probe"
+    if jobs is not None:
+        try:
+            found = jobs(answer, timeout)
+        except AgentError as exc:
+            why = f"process probe failed: {exc}"
+    if found:
+        return "live process: " + "; ".join(found), ""
+    if found is None:
+        if recorded:
+            return f"job on record: {record.get('cores')} cores ({why})", ""
+        return "", f"; {why}"
+    if recorded:
+        return "", "; the job record says running but no live process was found"
+    return "", ""
+
+
 # The pane states `herdr agent get` reports that the sweep passes through as
 # its verdict. A state herdr grows later reads as `unknown` and is reported
 # with the word herdr used, rather than being silently folded into `working` —
