@@ -306,6 +306,8 @@ st["prs"][branch] = {"number": 100 + int(n), "url": "https://example.test/pull/%
                      "status": env.get("STATUS", "CLEAN")}
 if env.get("SEAM_AT"):
     st["prs"][branch]["body"] = "Closes #%s\n\n%s\n" % (n, env["SEAM_AT"].replace("{head}", head))
+if env.get("PR_ON_PROMPT"):  # built, but the PR is not up until the worker is prompted
+    st.setdefault("held_prs", {})[branch] = st["prs"].pop(branch)
 json.dump(st, open(env["FAKE_STATE"], "w"))
 for t in env.get("TAKE_AFTER_BUILD", "").split():  # another worker claims it while this one builds
     st = json.load(open(env["FAKE_STATE"]))
@@ -325,6 +327,10 @@ args = sys.argv[1:]
 env = os.environ
 with open(env["HERDR_LOG"], "a") as f:
     f.write(json.dumps(args) + "\n")
+if args[:2] == ["agent", "prompt"] and env.get("PR_ON_PROMPT"):
+    st = json.load(open(env["FAKE_STATE"]))
+    st["prs"].update(st.pop("held_prs", {}))
+    json.dump(st, open(env["FAKE_STATE"], "w"))
 if args[:2] == ["agent", "get"]:
     if env.get("HERDR_HANG"):
         import time; time.sleep(60)
@@ -1734,12 +1740,32 @@ def test_a_failed_check_prompts_the_worker_with_the_reason_and_waits_for_it_to_s
     assert prompts[0][4:7] == ["--wait", "--until", "working"]
 
 
-def test_a_missing_pr_prompts_with_the_reason_it_is_not_up(sb):
+def test_a_blocked_worker_is_nudged_with_the_reason_the_pr_is_not_up(sb):
     sb.write_state({1: {}})
-    sb.drain("--once", env={"FAIL_TICKETS": "1"})
+    sb.drain("--once", env={"FAIL_TICKETS": "1", "HERDR_STATUS": "blocked"})
     prompt = next(c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"])
     assert "the PR is not up yet" in prompt[3]
-    assert "is idle with no PR" in prompt[3]
+    assert "is blocked with no PR" in prompt[3]
+
+
+def test_a_plain_worker_idle_with_no_pr_is_resumed_once_then_handed_over_2151(sb):
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env={"FAIL_TICKETS": "1"})
+    prompts = [c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]]
+    assert len(prompts) == 1, "the resume is the one prompt: no nudge after it"
+    assert "§ Review" in prompts[0][3]
+    assert "resumed: repo-1 was idle with no PR" in r.stdout
+    assert "drain's one resume prompt did not help" in sb.handed_comment(1)[0]
+    assert "ready-for-human" in sb.labels(1)
+
+
+def test_a_plain_worker_that_puts_its_pr_up_after_the_resume_is_merged_2151(sb):
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env={"PR_ON_PROMPT": "1"})
+    assert r.returncode == 0, r.stderr
+    assert "resumed: repo-1 was idle with no PR" in r.stdout
+    assert [m[0] for m in sb.state()["merged"]] == [[1]]
+    assert "ready-for-human" not in sb.labels(1)
 
 
 def test_a_blocked_worker_is_a_failed_build_not_a_wait_for_the_wall_clock(sb):
@@ -2807,12 +2833,38 @@ def test_a_spec_run_idle_again_after_the_resume_is_handed_over_naming_the_resume
     )
 
 
-def test_a_non_spec_worker_is_never_resumed(d, ctx, monkeypatch):
+def test_a_plain_worker_idle_with_no_pr_is_prompted_and_not_handed_off_yet_2151(
+    d, ctx, monkeypatch
+):
+    rig = ResumeRig(d, ctx, monkeypatch, pr_at=5)
+    assert d.wait_for_worker(ctx, "implement-1", "repo-1", [1]) == "pr"
+    assert len(rig.prompts) == 1
+    assert rig.prompts[0][:4] == ["herdr", "agent", "prompt", "repo-1"]
+    assert "Finish /implement" in rig.prompts[0][4]
+    assert "integration PR" not in rig.prompts[0][4]
+    assert [t for t in rig.said if t.startswith("resumed: repo-1 ")], rig.said
+
+
+def test_a_plain_worker_idle_again_after_the_resume_is_a_failed_build_2151(
+    d, ctx, monkeypatch
+):
     rig = ResumeRig(d, ctx, monkeypatch)
-    with pytest.raises(d.DrainError) as caught:
+    with pytest.raises(d.IdleAfterResume) as caught:
         d.wait_for_worker(ctx, "implement-1", "repo-1", [1])
+    assert len(rig.prompts) == 1
+    assert "drain's one resume prompt did not help" in str(caught.value)
+    assert rig.clock.tick >= 6, "two full graces, not one"
+
+
+def test_a_plain_worker_idle_beside_a_live_job_is_not_resumed_2151(
+    d, ctx, monkeypatch
+):
+    rig = ResumeRig(d, ctx, monkeypatch, pr_at=8)
+    monkeypatch.setattr(
+        d, "live_job", lambda ws: "sweep-1" if rig.clock.tick < 6 else None
+    )
+    assert d.wait_for_worker(ctx, "implement-1", "repo-1", [1]) == "pr"
     assert rig.prompts == []
-    assert str(caught.value) == "the worker repo-1 is idle with no PR"
 
 
 def test_a_blocked_spec_run_is_not_resumed(d, ctx, monkeypatch):
@@ -2877,7 +2929,7 @@ def test_resume_of_a_gone_worker_is_a_worker_gone_not_a_prompt(d, ctx, monkeypat
     rig = ResumeRig(d, ctx, monkeypatch)
     monkeypatch.setattr(d, "agent_status", lambda name: None)
     with pytest.raises(d.WorkerGone):
-        d.resume(ctx, "repo-spec-1")
+        d.resume(ctx, "repo-spec-1", spec=1)
     assert rig.prompts == []
 
 
