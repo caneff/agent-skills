@@ -2214,11 +2214,13 @@ def _resolve_env(wt, module, log):
     packages are installed, for its test's imports. Any other target needs a
     Python manifest and `uv sync`."""
     if module.endswith(auditlib.JS_SUFFIXES):
-        if (
-            not Path(wt, "package-lock.json").is_file()
-            or Path(wt, "node_modules").exists()
-        ):
-            Path(log).write_text("", encoding="utf-8")
+        skip = None
+        if not Path(wt, "package-lock.json").is_file():
+            skip = "no package-lock.json"
+        elif Path(wt, "node_modules").exists():
+            skip = "node_modules is already there"
+        if skip:
+            Path(log).write_text(f"no npm ci: {skip}\n", encoding="utf-8")
             return None
         cmd = ["npm", "ci"]
     elif Path(wt, "uv.lock").is_file() or Path(wt, "pyproject.toml").is_file():

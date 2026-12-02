@@ -998,7 +998,7 @@ def _js_mutation(tmp_path, tracked=(), npm_exit=0):
     calls = Path(tmp, "npm-calls")
     for tool, body in (
         ("uv", "exit 1"),
-        ("npm", f'echo "$* in $PWD" >>"{calls}"\nexit {npm_exit}'),
+        ("npm", f'echo "$* in $PWD" >>"{calls}"\necho npm-output\nexit {npm_exit}'),
     ):
         Path(tmp, tool).write_text(f"#!/bin/sh\n{body}\n")
         Path(tmp, tool).chmod(0o755)
@@ -1023,6 +1023,7 @@ def test_mutation_js_module_with_no_python_manifest_runs_its_audit(tmp_path):
     assert "[mutation:solver.mjs] done" in r.stdout, r.stdout
     assert "prompt=/mutation-audit solver.mjs" in log, log
     assert npm_calls == [], "no package-lock.json: nothing to install"
+    assert "no npm ci: no package-lock.json" in log, log
 
 
 def test_mutation_js_module_with_a_lockfile_runs_npm_ci_in_its_worktree(tmp_path):
@@ -1030,17 +1031,18 @@ def test_mutation_js_module_with_a_lockfile_runs_npm_ci_in_its_worktree(tmp_path
     assert r.returncode == 0, r.stdout + r.stderr
     assert len(npm_calls) == 1, npm_calls
     assert re.fullmatch(r"ci in .*/worktrees/solver\.mjs", npm_calls[0]), npm_calls
-    assert "prompt=/mutation-audit solver.mjs" in log, (
-        "the audit's output must follow the install in the same log"
+    assert re.search(r"npm-output\n(.|\n)*prompt=/mutation-audit solver\.mjs", log), (
+        f"the audit's output must follow the install's in the same log: {log}"
     )
 
 
 def test_mutation_js_module_with_node_modules_skips_npm_ci(tmp_path):
-    r, npm_calls, _ = _js_mutation(
+    r, npm_calls, log = _js_mutation(
         tmp_path, tracked=("package-lock.json", "node_modules/dep/index.js")
     )
     assert r.returncode == 0, r.stdout + r.stderr
     assert npm_calls == [], npm_calls
+    assert "no npm ci: node_modules is already there" in log, log
 
 
 def test_mutation_js_module_whose_npm_ci_fails_is_failed_and_not_audited(tmp_path):

@@ -59,10 +59,9 @@ targeted at one module; invoke it by name, or run
 form. The whole repo is a separate explicit ask, never part of this sweep:
 `driver.py mutation <repo> --all` (`mutation-audit/SKILL.md` § Whole-repo mode).
 Mutation mode runs up to `MUTATION_JOBS` modules at once (default 4). Each
-module gets its own worktree: a `.py` one needs `uv.lock` or `pyproject.toml`
-there and runs `uv sync`; a `.mjs`/`.js` one needs neither, and runs `npm ci`
-only when the worktree has a `package-lock.json` and no `node_modules`. No
-module's run opens its report; the driver opens the mutation index
+module gets its own worktree: a `.mjs`/`.js` one runs `npm ci` there only when
+it has a `package-lock.json` and no `node_modules`; any other needs `uv.lock`
+or `pyproject.toml` there and runs `uv sync`. No module's run opens its report; the driver opens the mutation index
 (`collection/mutation/index.html`, printed as `index:`) once, when the run
 finishes, and nothing when no page exists. A standalone
 `/mutation-audit <module>` still opens its own. With neither `--modules` nor
