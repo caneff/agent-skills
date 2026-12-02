@@ -149,16 +149,32 @@ def tool_failure(path, cause):
     return f"{name} at {path} could not start: {cause}"
 
 
-def run_tool(path, args, cwd, error):
-    """Run the pinned tool at `path` with `args` in `cwd` and return the
-    completed process. A tool that cannot start raises `error` with
-    `tool_failure`'s cause. Nothing is downloaded here."""
+def run_tool(path, args, cwd, error, stdin=None):
+    """Run the pinned tool at `path` with `args` in `cwd`, `stdin` as its
+    input when given, and return the completed process. A tool that cannot
+    start raises `error` with `tool_failure`'s cause. Nothing is downloaded
+    here."""
     try:
         return subprocess.run(
-            [path, *args], cwd=cwd, capture_output=True, text=True, check=False
+            [path, *args],
+            cwd=cwd,
+            input=stdin,
+            capture_output=True,
+            text=True,
+            check=False,
         )
     except OSError as exc:
         raise error(tool_failure(path, exc)) from None
+
+
+def require_report(name, done, error):
+    """The stdout of `done`, a linter's run: exit 0 (clean) or 1 (findings)
+    carries a report, any other exit raises `error` naming it."""
+    if done.returncode not in (0, 1):
+        raise error(
+            f"{name} exited {done.returncode}: {(done.stderr or done.stdout).strip()[:500]}"
+        )
+    return done.stdout
 
 
 def js_comment_start(line):

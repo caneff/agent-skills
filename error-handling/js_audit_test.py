@@ -2,12 +2,16 @@
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent.parent / "all-audits" / "harness")
+)
+from audit_copy import copy_audit
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
@@ -112,6 +116,7 @@ def test_each_swallowing_shape_is_a_finding(tmp_path, source, shape):
         "p().catch(() => void report())",
         "p().catch(() => { return fallback })",
         "p().then(() => {})",
+        'router.catch("/missing", () => {})',
         "try { a() } catch {} // eslint-disable-line no-empty -- optional",
         "// eslint-disable-next-line -- optional\ntry { a() } catch {}",
         "/* eslint-disable-next-line no-empty, no-console -- optional */\ntry { a() } catch {}",
@@ -217,15 +222,34 @@ def test_an_eslint_that_fails_is_never_no_findings(tmp_path, body, said):
 
 def test_an_eslint_that_is_not_installed_names_npm_ci(tmp_path):
     skills = tmp_path / "skills"
-    for rel in (
-        "error-handling/js_audit.py",
-        "all-audits/harness/auditlib.py",
-        "common/shellcmd.py",
-    ):
-        (skills / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(REPO / rel, skills / rel)
+    script = copy_audit(skills, "error-handling/js_audit.py")
     root = _repo(tmp_path, {"a.js": "a();\n"})
-    r = _run(root, script=str(skills / "error-handling" / "js_audit.py"))
+    r = _run(root, script=script)
     assert (r.returncode, r.stdout) == (1, ""), (r.returncode, r.stdout, r.stderr)
     assert "eslint is not installed" in r.stderr, r.stderr
     assert f"`npm ci` in {skills}" in r.stderr, r.stderr
+
+
+def test_several_sites_on_one_line_are_counted(tmp_path):
+    rows = _rows(_repo(tmp_path, {"min.js": "try{a()}catch{}try{b()}catch{}x();\n"}))
+    assert [(r["line"], r["category"], r["extra"]["sites"]) for r in rows] == [
+        (1, "empty-catch", 2)
+    ]
+    assert rows[0]["summary"] == "empty catch at min.js:1 (2 sites)"
+
+
+@pytest.mark.parametrize(
+    "sloppy", ["if (x) return;", "with (o) {}", "var n = 017;", "var await = 1;"]
+)
+def test_a_classic_script_is_judged_not_unparsed(tmp_path, sloppy):
+    """A `.js` file that is no strict module is read again as a script."""
+    root = _repo(tmp_path, {"sub/old.js": f"{sloppy}\ntry {{ a() }} catch {{}}\n"})
+    assert [(r["file"], r["line"], r["category"]) for r in _rows(root)] == [
+        ("sub/old.js", 2, "empty-catch")
+    ]
+
+
+def test_a_tracked_file_missing_from_the_tree_holds_no_code(tmp_path):
+    root = _repo(tmp_path, {"gone.js": "a();\n", "a.js": "try { a() } catch {}\n"})
+    (root / "gone.js").unlink()
+    assert [r["file"] for r in _rows(root)] == ["a.js"]

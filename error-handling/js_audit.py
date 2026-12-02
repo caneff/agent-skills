@@ -40,10 +40,11 @@ _HANDLER = (
 
 def _valueless(at):
     """A selector part matching a node at `at` that is `undefined`, `null` or
-    `void <literal>`. `name` is tested for presence first: esquery reads a
-    missing attribute as the string "undefined"."""
+    `void <literal>`. `name` and `raw` are tested for presence first: esquery
+    reads a missing attribute as the string "undefined" and the child of an
+    absent node as "null"."""
     return (
-        f':matches([{at}name][{at}name="undefined"], [{at}raw="null"], '
+        f':matches([{at}name][{at}name="undefined"], [{at}raw][{at}raw="null"], '
         f'[{at}operator="void"][{at}argument.type="Literal"])'
     )
 
@@ -110,9 +111,8 @@ def _disable(lines, line):
     return found
 
 
-def parse_report(report_text, texts, root):
-    """ESLint's `--format json` report to findings rows. `texts` maps each
-    `root`-relative file handed to ESLint to its source. Pure."""
+def read_report(report_text, root):
+    """ESLint's `--format json` report as {`root`-relative file: messages}."""
     try:
         results = {
             Path(r["filePath"]).relative_to(root).as_posix(): r["messages"]
@@ -122,10 +122,18 @@ def parse_report(report_text, texts, root):
         raise AuditFailed(
             f"ESLint's output is not its JSON report ({exc}): {report_text[:200]!r}"
         ) from None
+    return results
+
+
+def findings(results, texts):
+    """`read_report`'s messages to findings rows. `texts` maps each file
+    handed to ESLint to its source. One row per (file, line, shape),
+    `extra.sites` counting the sites it stands for (a minified file puts many
+    on one line). Pure."""
     judged = results.keys() & texts.keys()
     if len(judged) != len(texts):
         raise AuditFailed(f"ESLint reported {len(judged)} of {len(texts)} files")
-    rows = {}
+    rows, sites = {}, {}
     for file in judged:
         lines = texts[file].split("\n")
         for m in results[file]:
@@ -147,13 +155,57 @@ def parse_report(report_text, texts, root):
             disable = _disable(lines, line)
             if disable == "reason":
                 continue
+            count = sites[file, line, category] = (
+                sites.get((file, line, category), 0) + 1
+            )
             summary = f"{category.replace('-', ' ')} at {file}:{line}"
+            if count > 1:
+                summary += f" ({count} sites)"
             if disable == "bare":
                 summary += ", disabled by a comment that states no reason"
             rows[file, line, category] = auditlib.finding(
-                "fix", file, line, category, summary, codes=[RULE]
+                "fix", file, line, category, summary, codes=[RULE], sites=count
             )
     return [rows[key] for key in sorted(rows)]
+
+
+_ESLINT_ARGS = (
+    "--no-config-lookup",
+    "--no-inline-config",
+    # Without it ESLint skips a `.jsx` file as matching no config.
+    "--ext",
+    ".jsx",
+    "--parser-options",
+    "ecmaFeatures:{jsx:true}",
+    "--rule",
+    _RULE_ARG,
+    "--format",
+    "json",
+)
+
+
+def _lint(args, root, stdin=None):
+    """One ESLint run in `root` over `args`, read as `read_report` does."""
+    done = auditlib.run_tool(
+        auditlib.node_tool("eslint", "ESLINT_BIN"),
+        [*_ESLINT_ARGS, *args],
+        root,
+        AuditFailed,
+        stdin=stdin,
+    )
+    return read_report(auditlib.require_report("ESLint", done, AuditFailed), root)
+
+
+def _as_script(rel, text, root):
+    """The messages for `rel` read as a classic script, or None when it does
+    not parse that way either. ESLint reads a `.js` file as a strict module
+    and has no flag for the source type, so the text goes in on stdin under a
+    `.cjs` name."""
+    name = f"{rel}.cjs"
+    messages = _lint(["--stdin", "--stdin-filename", f"./{name}"], root, text).get(name)
+    if messages is None:
+        raise AuditFailed(f"ESLint reported nothing for {rel} read as a script")
+    return None if any(m.get("fatal") for m in messages) else messages
 
 
 def audit(root):
@@ -170,31 +222,12 @@ def audit(root):
                 raise AuditFailed(f"cannot read {rel}: {exc}") from None
     if not texts:
         return []
-    done = auditlib.run_tool(
-        auditlib.node_tool("eslint", "ESLINT_BIN"),
-        [
-            "--no-config-lookup",
-            "--no-inline-config",
-            # Without it ESLint skips a `.jsx` file as matching no config.
-            "--ext",
-            ".jsx",
-            "--parser-options",
-            "ecmaFeatures:{jsx:true}",
-            "--rule",
-            _RULE_ARG,
-            "--format",
-            "json",
-            "--",
-            *(f"./{rel}" for rel in texts),
-        ],
-        root,
-        AuditFailed,
-    )
-    if done.returncode not in (0, 1):
-        raise AuditFailed(
-            f"ESLint exited {done.returncode}: {(done.stderr or done.stdout).strip()[:500]}"
-        )
-    return parse_report(done.stdout, texts, root)
+    results = _lint(["--", *(f"./{rel}" for rel in texts)], root)
+    for rel, messages in results.items():
+        if rel.endswith(".js") and any(m.get("fatal") for m in messages):
+            script = _as_script(rel, texts[rel], root)
+            results[rel] = messages if script is None else script
+    return findings(results, texts)
 
 
 def main(argv):

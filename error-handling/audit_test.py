@@ -2,12 +2,16 @@
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent.parent / "all-audits" / "harness")
+)
+from audit_copy import copy_audit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from audit import parse_findings
@@ -113,14 +117,7 @@ def test_a_tool_that_is_not_installed_names_uv_sync(tmp_path, tool):
     """The audit copied to a skills root with nothing installed is
     INCONCLUSIVE naming the install, and a same-named program on PATH does
     not run."""
-    skills = HERE.parent
-    for rel in (
-        "error-handling/audit.py",
-        "all-audits/harness/auditlib.py",
-        "common/shellcmd.py",
-    ):
-        (tmp_path / "skills" / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(skills / rel, tmp_path / "skills" / rel)
+    script = copy_audit(tmp_path / "skills", "error-handling/audit.py")
     path_dir = tmp_path / "path"
     path_dir.mkdir()
     for name in ("ruff", "bandit", "uvx"):
@@ -135,7 +132,7 @@ def test_a_tool_that_is_not_installed_names_uv_sync(tmp_path, tool):
     )
     stub.chmod(0o755)
     r = _run(
-        str(tmp_path / "skills" / "error-handling" / "audit.py"),
+        script,
         path_dir,
         PATH=str(path_dir),
         **{other: str(stub)},
@@ -168,3 +165,59 @@ def test_a_scope_that_does_not_exist_is_inconclusive(tmp_path):
     r = _run(AUDIT_PY, tmp_path / "gone")
     assert (r.returncode, r.stdout) == (3, ""), (r.returncode, r.stdout, r.stderr)
     assert "no such scope" in r.stderr, r.stderr
+
+
+def test_a_python_file_neither_tool_can_parse_is_a_row(tmp_path):
+    """ruff reports it as `invalid-syntax` and bandit under `errors`: it was
+    not judged, so the run says so, one row for the file."""
+    (tmp_path / "bad.py").write_text("def (:\n")
+    (tmp_path / "ok.py").write_text("A = 1\n")
+    r = _run(AUDIT_PY, tmp_path)
+    assert r.returncode == 0, r.stderr
+    rows = [json.loads(line) for line in r.stdout.splitlines()]
+    assert [(Path(x["file"]).name, x["category"], x["bucket"]) for x in rows] == [
+        ("bad.py", "unparsed", "unsure")
+    ]
+    assert rows[0]["line"] == 1 and rows[0]["failure"], rows
+
+
+@pytest.mark.parametrize(
+    ("ruff", "bandit"),
+    [
+        (
+            [
+                {
+                    "filename": "a.py",
+                    "location": {"row": 3},
+                    "code": None,
+                    "message": "m",
+                }
+            ],
+            {"results": []},
+        ),
+        ([], {"results": [], "errors": [{"filename": "a.py", "reason": "m"}]}),
+    ],
+)
+def test_either_tool_alone_failing_to_parse_is_a_row(ruff, bandit):
+    rows = parse_findings(json.dumps(ruff), json.dumps(bandit))
+    assert [(x["file"], x["category"], x["failure"]) for x in rows] == [
+        ("a.py", "unparsed", "m")
+    ]
+
+
+def test_only_the_skipped_trees_are_skipped(tmp_path):
+    """A skipped tree is a directory name, not a prefix: `buildtools/` and
+    `vendored.py` are read by both tools."""
+    swallow = "try:\n    a()\nexcept Exception:\n    pass\n"
+    for name in ("build/x.py", "buildtools/y.py", "vendored.py"):
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_text(swallow)
+    r = _run(AUDIT_PY, tmp_path)
+    assert r.returncode == 0, r.stderr
+    rows = [json.loads(line) for line in r.stdout.splitlines()]
+    both = {
+        Path(x["file"]).relative_to(tmp_path).as_posix()
+        for x in rows
+        if "B110" in x["extra"]["codes"]
+    }
+    assert both == {"buildtools/y.py", "vendored.py"}, rows

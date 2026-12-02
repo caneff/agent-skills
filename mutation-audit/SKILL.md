@@ -126,14 +126,15 @@ in that setup.
    python3 ~/.agents/skills/mutation-audit/audit.py --run <target-module.py>
    ```
    `--run`'s argument only labels its messages; the scope is step 3's config,
-   so do step 3 first. It calls the pinned `mutmut run`, then `mutmut results
-   --all true` (both from the skills repo's `.venv`, whose pytest runs the
-   suite), and parses the text. **It exits 3 and prints `INCONCLUSIVE: <why>` to
-   stderr — with no rows — when mutmut is not installed (the line names `uv sync`), when `mutmut run` or
-   `results` fails or exceeds `MUTATION_AUDIT_TIMEOUT` seconds (default 3600),
-   or when the results hold no mutant line at all.** Relay that line to the user
-   as the result; an inconclusive run is not a clean run and never becomes
-   "no findings". Inside a driver run (§ Whole-repo mode, and
+   so do step 3 first. It calls the pinned `mutmut run`, then
+   `mutmut results --all true` (both from the skills repo's `.venv`, whose
+   pytest runs the suite), and parses the text. **It exits 3 and prints
+   `INCONCLUSIVE: <why>` to stderr — with no rows — when mutmut is not
+   installed (the line names `uv sync`), when `mutmut run` or `results` fails
+   or exceeds `MUTATION_AUDIT_TIMEOUT` seconds (default 3600), or when the
+   results hold no mutant line at all.** Relay that line to the user as the
+   result; an inconclusive run is not a clean run and never becomes "no
+   findings". Inside a driver run (§ Whole-repo mode, and
    `driver.py mutation`) the report and manifest are still written, with the
    `inconclusive` key. Exit 0 with no rows means mutmut ran and every mutant died.
    Known blocker (`docs/research/2026-09-20-mutmut-against-this-repo.md`):
@@ -154,10 +155,11 @@ in that setup.
 
 5. **Pass two — read each row, finalize it.** Pass one already set `bucket`
    from mutmut's status; this pass fills the detail. For every row: run
-   `~/.agents/skills/.venv/bin/mutmut show <mutant>` to see the diff (the specific operator/literal flip),
-   then read the target module to find the real line the diff's `-` side
-   matches. Fill `line` with the real number and rewrite `failure` to name
-   the concrete mutation — never the placeholder pass one wrote. Then:
+   `~/.agents/skills/.venv/bin/mutmut show <mutant>` to see the diff (the
+   specific operator/literal flip), then read the target module to find the
+   real line the diff's `-` side matches. Fill `line` with the real number and
+   rewrite `failure` to name the concrete mutation — never the placeholder
+   pass one wrote. Then:
    - **`no-coverage`** — read the test file to confirm no test reaches the
      line. Leave `before`/`after` empty; name the test to write and what it
      must assert. "the `kind=='invalid'` branch at line 42 has no test — add
@@ -270,12 +272,12 @@ step 3 config. Three things it does for you, which a hand-run must repeat:
 - **The JSON report goes to a temp dir**, through a config file passed by
   path (`stryker run` has no CLI flag for `jsonReporter.fileName`), so no
   `reports/` lands in the checkout. Stryker removes `.stryker-tmp/` itself.
-- **It exits 3 with `INCONCLUSIVE: <why>`**, no rows, when Stryker is not installed
-  (the line names `npm ci`), the sibling test file is missing, Stryker fails or exceeds
-  `MUTATION_AUDIT_TIMEOUT` (its whole process group is killed), the report
-  holds no judged mutant, or a mutant is `RuntimeError`/`Pending`. After an
-  INCONCLUSIVE run, do step 7's cleanup: a killed or failed Stryker can
-  leave `.stryker-tmp/` behind.
+- **It exits 3 with `INCONCLUSIVE: <why>`**, no rows, when Stryker is not
+  installed (the line names `npm ci`), the sibling test file is missing,
+  Stryker fails or exceeds `MUTATION_AUDIT_TIMEOUT` (its whole process group
+  is killed), the report holds no judged mutant, or a mutant is
+  `RuntimeError`/`Pending`. After an INCONCLUSIVE run, do step 7's cleanup: a
+  killed or failed Stryker can leave `.stryker-tmp/` behind.
 
 `parse_stryker_report(text) -> list[dict]` is the tested seam, backed by
 `~/.agents/skills/mutation-audit/fixtures/js/` (a real run of `sample.mjs`,

@@ -13,15 +13,16 @@ documented, narrow, best-effort suppression or a lazy catch-all hiding a real
 bug — the judgment pass here is what tells them apart.
 
 **Languages: Python, JavaScript and shell.** The Python recipe is below;
-JavaScript and shell each have their own mechanical pass (§ JavaScript,
-§ Shell). The judgment pass is the same question for all three, and the repo's fail-loud rule is the standard.
+JavaScript and shell each have their own mechanical pass
+(§ JavaScript, § Shell). The judgment pass is the same question for all
+three, and the repo's fail-loud rule is the standard.
 
-**Two passes.** `audit.py` in this skill's directory is pass one for
-Python — mechanical: run ruff and bandit, parse their JSON output into findings rows.
-It never judges justified vs unjustified; every row it emits starts `bucket:
-fix` (a caught-and-dropped exception is a real smell by construction — same
-reasoning `duplication`'s parser uses for a token clone). The judgment pass
-below reads those rows and reassigns the real bucket.
+**Two passes.** `audit.py` in this skill's directory is pass one for Python —
+mechanical: run ruff and bandit, parse their JSON output into findings rows.
+It never judges justified vs unjustified; every row it emits starts
+`bucket: fix` (a caught-and-dropped exception is a real smell by construction
+— same reasoning `duplication`'s parser uses for a token clone). The judgment
+pass below reads those rows and reassigns the real bucket.
 
 ## Buckets & categories
 
@@ -43,6 +44,8 @@ below reads those rows and reassigns the real bucket.
 line, `bare-except` > `raise-without-from` > `try-except-continue` >
 `try-except-pass` > `try-consider` picks the row's category; `extra.codes`
 lists every code that fired, so pass two sees the full mechanical picture.
+A file ruff or bandit cannot parse was not judged: one `unparsed` row,
+`unsure`.
 
 ## Run
 
@@ -69,10 +72,11 @@ lists every code that fired, so pass two sees the full mechanical picture.
    tool is not installed): report it failed and stop, never "no findings".
 
    `audit.py`'s `parse_findings(ruff_json, bandit_json) -> list[dict]` is the
-   tested parse seam (`~/.agents/skills/error-handling/fixtures/` + `answer-key.md` back it,
-   mirroring `~/.agents/skills/dead-code/fixtures/`) — pure, no subprocess inside it, fed both
-   tools' captured JSON text. This is a candidate list, not a
-   verdict — every row still needs the judgment pass.
+   tested parse seam (`~/.agents/skills/error-handling/fixtures/` +
+   `answer-key.md` back it, mirroring `~/.agents/skills/dead-code/fixtures/`)
+   — pure, no subprocess inside it, fed both tools' captured JSON text. This
+   is a candidate list, not a verdict — every row still needs the judgment
+   pass.
 
    **JavaScript.** When the scope holds JavaScript (`.js`, `.mjs`, `.cjs`,
    `.jsx`), run its pass too, over the same scope:
@@ -112,8 +116,8 @@ lists every code that fired, so pass two sees the full mechanical picture.
 
    - **Log** — one JSONL line per merged hit. `bucket` is `fix` / `justified`
      / `unsure`. `category` is the tool-code slug (see above), or the
-     JavaScript or shell category (§ JavaScript, § Shell). `extra.codes` carries every code that fired on
-     that line.
+     JavaScript or shell category (§ JavaScript, § Shell). `extra.codes`
+     carries every code that fired on that line.
    - **Summary** — the verdict, the `N flagged · F fix · J justified · U
      unsure` metabar, findings grouped by bucket then category with counts.
      No per-hit cards. Call out the `justified` finds in a `vt-callout` — the
@@ -138,8 +142,10 @@ A site is not reported when an `eslint-disable-line` comment on its line, or
 an `eslint-disable-next-line` on the line above, states a reason
 (`-- <why>`) and names no rule, `no-empty` or `no-restricted-syntax`. The
 same comment with no reason leaves the finding, and the summary says so.
-Block-wide `eslint-disable` suppresses nothing here. A file ESLint cannot
-parse is one `unparsed` row (`unsure`): it was not judged. A promise that is
+Block-wide `eslint-disable` suppresses nothing here. Several sites of one
+shape on one line are one row, `extra.sites` counting them. A `.js` file that
+is no strict module is read again as a classic script; a file ESLint cannot
+parse either way is one `unparsed` row (`unsure`): it was not judged. A promise that is
 never awaited or caught needs data flow and is not reported. Minified files
 are read like any other; judge them, or reject them in `.audit-ignore.md`.
 

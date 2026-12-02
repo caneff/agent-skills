@@ -63,8 +63,8 @@ the same number on every row, not per-symbol.
      > .scratch/docstring-coverage/interrogate-out.txt
    python3 ~/.agents/skills/docstring-coverage/audit.py .scratch/docstring-coverage/ruff-out.json .scratch/docstring-coverage/interrogate-out.txt
    ```
-   ruff is the copy `uv.lock` pins; if that path is missing, run `uv sync` in
-   `~/.agents/skills` and report the audit failed, never fetch another.
+   ruff is the pinned copy
+   (`~/.agents/skills/all-audits/SKILL.md` § Pinned tools).
 
    Only the D1xx "missing docstring" codes are selected — not the D2xx/D4xx
    style-convention codes (blank-line placement, summary formatting). Those

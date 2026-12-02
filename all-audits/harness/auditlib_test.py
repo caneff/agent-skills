@@ -236,3 +236,16 @@ def test_walk_source_keeps_github_and_claude_but_prunes_other_dot_dirs(tmp_path)
         ".github/scripts/x.sh",
         "a.sh",
     ]
+
+
+def test_the_lockfile_tool_that_exists_but_cannot_start_is_not_called_missing(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(auditlib, "SKILLS_ROOT", str(tmp_path))
+    monkeypatch.delenv("SOME_BIN", raising=False)
+    path = Path(auditlib.node_tool("knip", "SOME_BIN"))
+    path.parent.mkdir(parents=True)
+    path.write_text("not executable\n")
+    with pytest.raises(_Failed, match=r"knip at .* could not start") as exc:
+        auditlib.run_tool(str(path), [], str(tmp_path), _Failed)
+    assert "npm ci" not in str(exc.value)

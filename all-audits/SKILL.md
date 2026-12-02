@@ -121,6 +121,15 @@ last run is within the time backstop (default 30 days).
 findings it has already reviewed and rejected, so a sweep stops re-raising
 them. Opt-in per repo — see [`harness/IGNORE-FILE.md`](harness/IGNORE-FILE.md).
 
+## Pinned tools
+
+An audit runs ruff, bandit, mutmut, ESLint, knip, tsc and Stryker from this
+repo's own installs (`~/.agents/skills/.venv/bin`,
+`~/.agents/skills/node_modules/.bin`), pinned by `uv.lock` and
+`package-lock.json`, and never fetches them. A missing one is a failed audit:
+report it, naming `uv sync` or `npm ci` in `~/.agents/skills`, and stop.
+Never run the install yourself mid-audit and never borrow another copy.
+
 ## Not applicable
 
 Each audit lists the languages it can judge (`languages` in `audits_data.py`,

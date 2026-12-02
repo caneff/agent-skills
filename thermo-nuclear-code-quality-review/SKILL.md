@@ -83,6 +83,7 @@ tree.
   diff add branching complexity where a better abstraction should exist?", not
   an automatic finding — read the function before you flag it.
 - `~/.agents/skills/.venv/bin/ruff check --select PLR0912,PLR0913,PLR0915,PLR0904 --output-format json <scope>` —
+  the pinned ruff (`~/.agents/skills/all-audits/SKILL.md` § Pinned tools):
   long-method / large-class bloaters (too many branches, arguments,
   statements, or public methods). Feeds the file-size and decomposition
   questions the same way a manually-spotted 1000-line file would.

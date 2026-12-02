@@ -11,8 +11,11 @@ set -euo pipefail
 cd "$(cd "$(dirname "$0")/../.." && pwd)"
 installed() {
   [ -f node_modules/.package-lock.json ] || return 1
-  local package
-  for package in $(node -p 'Object.keys(require("./package.json").devDependencies).join(" ")'); do
+  local package packages
+  # A list that cannot be read, or is empty, says nothing is installed.
+  packages=$(node -p 'Object.keys(require("./package.json").devDependencies).join(" ")') || return 1
+  [ -n "$packages" ] || return 1
+  for package in $packages; do
     [ -f "node_modules/$package/package.json" ] || return 1
   done
 }

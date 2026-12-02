@@ -61,16 +61,28 @@ def parse_findings(ruff_json, bandit_json):
     reasoning `duplication`'s parser uses for a token clone — pass two
     downgrades a row to "justified" once it reads the except in context. Hits
     from the two tools on the same (file, line) merge into one row noting
-    every code that fired.
+    every code that fired. A file either tool could not parse (ruff's
+    `invalid-syntax`, bandit's `errors`) was not judged: one `unparsed` row.
     """
     hits = {}  # (file, line) -> list of (code, category, message)
+    unparsed = {}  # file -> (line, message), the first report of it
     for item in json.loads(ruff_json):
+        # A syntax error comes back whatever was selected, with this code or
+        # none: the file was not judged.
+        if item["code"] in (None, "invalid-syntax"):
+            unparsed.setdefault(
+                item["filename"], (item["location"]["row"], item["message"])
+            )
+            continue
         cat = _category(item["code"])
         if cat is None:
             continue
         key = (item["filename"], item["location"]["row"])
         hits.setdefault(key, []).append((item["code"], cat, item["message"]))
-    for item in json.loads(bandit_json).get("results", []):
+    bandit = json.loads(bandit_json)
+    for item in bandit.get("errors", []):
+        unparsed.setdefault(item["filename"], (1, item["reason"]))
+    for item in bandit.get("results", []):
         cat = _category(item["test_id"])
         if cat is None:
             continue
@@ -93,7 +105,19 @@ def parse_findings(ruff_json, bandit_json):
                 codes=codes,
             )
         )
-    return rows
+    rows.extend(
+        auditlib.finding(
+            "unsure",
+            file,
+            line,
+            "unparsed",
+            f"unparsed at {file}:{line}: this file was not judged",
+            message,
+            codes=[],
+        )
+        for file, (line, message) in sorted(unparsed.items())
+    )
+    return sorted(rows, key=lambda r: (r["file"], r["line"]))
 
 
 INCONCLUSIVE_EXIT = 3
@@ -111,17 +135,14 @@ def _run_json(tool, env_var, args):
     done = auditlib.run_tool(
         auditlib.python_tool(tool, env_var), args, None, Inconclusive
     )
-    if done.returncode not in (0, 1):
-        raise Inconclusive(
-            f"{tool} exited {done.returncode}: {(done.stderr or done.stdout).strip()[:500]}"
-        )
+    report = auditlib.require_report(tool, done, Inconclusive)
     try:
-        json.loads(done.stdout)
+        json.loads(report)
     except ValueError as exc:
         raise Inconclusive(
-            f"{tool}'s output is not its JSON ({exc}): {done.stdout[:200]!r}"
+            f"{tool}'s output is not its JSON ({exc}): {report[:200]!r}"
         ) from None
-    return done.stdout
+    return report
 
 
 def run(scope):
@@ -154,8 +175,10 @@ def run(scope):
             "-t",
             "B110,B112",
             "-q",
+            # bandit matches each entry as a substring of the path: the
+            # closing slash keeps `build` from dropping `buildtools/`.
             "--exclude",
-            ",".join(f"{path}/{d}" for d in _SKIPPED),
+            ",".join(f"{path}/{d}/" for d in _SKIPPED),
         ],
     )
     return parse_findings(ruff, bandit)

@@ -33,15 +33,14 @@ not this audit's business — only the two provable failures above are.
 
 Anything ruff `ANN` or the project's type-checker already flags red is
 **excluded**, unconditionally. Re-reporting a gate failure as "noise" this
-audit found teaches the reader to distrust both tools. Before triage, run the
-gate over the same scope and drop every line a hit already covers:
+audit found teaches the reader to distrust both tools. ruff here is the
+pinned copy (`~/.agents/skills/all-audits/SKILL.md` § Pinned tools).
+Before triage, run the gate over the same scope and drop every line a hit
+already covers:
 
 ```sh
 ~/.agents/skills/.venv/bin/ruff check --select ANN --output-format json <scope>
 ```
-
-ruff is the copy `uv.lock` pins; a missing path is a failed audit (`uv sync`
-in `~/.agents/skills` installs it), never a fetch.
 
 and whichever checker the repo actually uses. Check for its config first —
 `[tool.ty]`/`[tool.mypy]` in `pyproject.toml`, a `mypy.ini`, or

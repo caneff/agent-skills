@@ -8,7 +8,6 @@ import contextlib
 import io
 import json
 import os
-import shutil
 import signal
 import subprocess
 import sys
@@ -17,6 +16,11 @@ import time
 from pathlib import Path
 
 import pytest
+
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent.parent / "all-audits" / "harness")
+)
+from audit_copy import copy_audit
 
 sys.path.insert(0, str(Path(__file__).parent))
 from audit import (
@@ -622,20 +626,6 @@ def test_mutmut_max_children_is_bounded_and_overridable():
         assert not (Path(d) / "mutmut-argv.log").exists()
 
 
-def _audit_copy(root):
-    """`audit.py` and what it imports, copied under `root`, so the copy's
-    skills root has no `.venv` and no `node_modules`: nothing is installed."""
-    skills = Path(__file__).resolve().parent.parent
-    for rel in (
-        "mutation-audit/audit.py",
-        "all-audits/harness/auditlib.py",
-        "common/shellcmd.py",
-    ):
-        (Path(root) / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(skills / rel, Path(root) / rel)
-    return str(Path(root) / "mutation-audit" / "audit.py")
-
-
 @pytest.mark.parametrize(
     ("target", "tool", "install"),
     [("sample.py", "mutmut", "uv sync"), ("sample.mjs", "stryker", "npm ci")],
@@ -654,7 +644,7 @@ def test_a_missing_install_names_the_install_command(tmp_path, target, tool, ins
         (cwd / name).touch()
     env = {k: v for k, v in os.environ.items() if not k.endswith("_BIN")}
     r = subprocess.run(
-        [sys.executable, _audit_copy(root), "--run", target],
+        [sys.executable, copy_audit(root, "mutation-audit/audit.py"), "--run", target],
         capture_output=True,
         text=True,
         cwd=cwd,
