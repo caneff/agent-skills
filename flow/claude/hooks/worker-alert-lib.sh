@@ -1,11 +1,10 @@
 # shellcheck shell=bash
-# Shared helpers for the two worker alert hooks: the `/implement`
+# Shared helpers for the worker hooks: the `/implement`
 # brief-capture regex, the `~/.claude/sessions/*.json` registry loop with its
 # `/proc/<pid>/stat` field-22 liveness check, `logline()`'s format, and the
-# herdr agent-name lookup and the controller's socket delivery. Sourced, not executed — the hook
+# herdr agent-name lookup and the controller's socket delivery. Sourced, not executed — each hook
 # `source`s this file so a registry schema change or a brief-format change is
-# one edit. The hook keeps its own alert text and dedupe key; only these four
-# pieces live here.
+# one edit. A hook keeps its own message text and dedupe key.
 
 # The brief: ticket number and controller name from a transcript's first
 # human message naming an /implement or /implement-spec command, or nothing
@@ -232,6 +231,21 @@ worker_alert_current_controller() { # <transcript> <brief controller> -> name on
          | capture("Your controller is now (?<c>[A-Za-z0-9_-]+)") | .c]
     | last // empty' 2>/dev/null)"
   printf '%s\n' "${adopted:-$2}"
+}
+
+# What a SendMessage hook event means for a worker with a controller
+# session: nothing (and 1) for another tool, an unreadable transcript, a
+# non-worker session or the `drain` controller, which is no session.
+worker_alert_read_send() { # <event json> -> "n\tcontroller\tto" on stdout, or 1
+  local event="$1" transcript n controller
+  [ "$(jq -r '.tool_name // ""' <<<"$event" 2>/dev/null)" = SendMessage ] || return 1
+  transcript="$(jq -r '.transcript_path // ""' <<<"$event" 2>/dev/null)"
+  [ -r "$transcript" ] || return 1
+  IFS=$'\t' read -r n controller < <(worker_alert_read_brief "$transcript")
+  [ -n "${controller:-}" ] || return 1
+  controller="$(worker_alert_current_controller "$transcript" "$controller")"
+  [ "$controller" != drain ] || return 1
+  printf '%s\t%s\t%s\n' "$n" "$controller" "$(jq -r '.tool_input.to // "" | strings' <<<"$event" 2>/dev/null)"
 }
 
 # Whether a SendMessage `to` addresses the controller: the brief's literal
