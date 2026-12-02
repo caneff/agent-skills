@@ -3,9 +3,10 @@ override paths for the two gated (staleness-cached) audits, and the languages
 the audit can judge: names from `auditlib.LANGUAGES`, empty for an audit that
 reads any language (#1751: all-audits/SKILL.md § Not applicable). An entry may
 also carry `repos`, the repo names (the `name` of the origin's `owner/name`) it
-is planned for: anywhere else the driver reports "not applicable" (#2082); and
-`sweep_scope`, one line the sweep's prompt adds, naming the part of the skill
-that never runs in a sweep.
+is planned for: anywhere else the driver reports "not applicable" (#2082);
+`needs_dir`, a folder the repo root must hold, without which the driver reports
+"not applicable" (#2053); and `sweep_scope`, one line the sweep's prompt adds,
+naming the part of the skill that never runs in a sweep.
 Adding an audit is one entry here — no other file needs to change.
 """
 
@@ -130,6 +131,14 @@ AUDITS = [
         "languages": [],
     },
     {
+        "name": "ci-downloads",
+        "gated": False,
+        "short": False,
+        "ground_truth": [],
+        "languages": [],
+        "needs_dir": ".github",
+    },
+    {
         "name": "polish-audit",
         "gated": False,
         "short": False,
@@ -149,5 +158,6 @@ AUDIT_NAMES = [a["name"] for a in AUDITS]
 SHORT_SET = [a["name"] for a in AUDITS if a["short"]]
 AUDIT_LANGUAGES = {a["name"]: a["languages"] for a in AUDITS if a["languages"]}
 AUDIT_REPOS = {a["name"]: a["repos"] for a in AUDITS if a.get("repos")}
+AUDIT_NEEDS_DIR = {a["name"]: a["needs_dir"] for a in AUDITS if a.get("needs_dir")}
 SWEEP_SCOPE = {a["name"]: a["sweep_scope"] for a in AUDITS if a.get("sweep_scope")}
 GATED = {a["name"]: a["ground_truth"] for a in AUDITS if a["gated"]}

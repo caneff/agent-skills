@@ -101,6 +101,7 @@ it. Skip any name below that has no report in this run:
 12. `comment-audit` — comments that do not earn their place.
 13. `audit-instructions` — instruction files against Anthropic's current guidance.
 14. `mechanism-audit` — stated rules with no mechanism, and mechanisms nothing reaches.
+15. `ci-downloads` — CI steps that download a tool on every run with no cache guard.
 
 Read the findings from the audit's own record: for an audit that writes
 `findings.jsonl` (see [`findings-schema.md`](findings-schema.md)), the full
