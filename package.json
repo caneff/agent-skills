@@ -2,10 +2,11 @@
   "name": "agent-skills-tools",
   "version": "0.0.0",
   "private": true,
-  "description": "Not a package: pins the JavaScript tools the audits run (dead-code's knip, type-tightness's tsc, mutation-audit's Stryker), locked by package-lock.json.",
+  "description": "Not a package: pins the JavaScript tools the audits run (dead-code's knip, type-tightness's tsc, mutation-audit's Stryker, error-handling's ESLint), locked by package-lock.json.",
   "devDependencies": {
     "@stryker-mutator/core": "10.0.0",
     "@stryker-mutator/tap-runner": "10.0.0",
+    "eslint": "10.16.0",
     "knip": "6.49.0",
     "typescript": "7.0.2"
   }

@@ -161,6 +161,26 @@ def run_tool(path, args, cwd, error):
         raise error(tool_failure(path, exc)) from None
 
 
+def js_comment_start(line):
+    """The index where `line`'s `//` or `/*` comment starts, outside any
+    string or template literal, else None."""
+    quote = None
+    i = 0
+    while i < len(line):
+        c = line[i]
+        if quote:
+            if c == "\\":
+                i += 1
+            elif c == quote:
+                quote = None
+        elif c in "'\"`":
+            quote = c
+        elif line.startswith(("//", "/*"), i):
+            return i
+        i += 1
+    return None
+
+
 def _kept(rel):
     """True when no directory of `rel` is in `EXCLUDED_DIRS`. A dot-dir is not
     pruned: git tracking it is the evidence it holds source (#2162)."""

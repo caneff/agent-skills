@@ -1,23 +1,23 @@
 ---
 name: error-handling
-description: "Find swallowed errors — bare excepts, `except Exception: pass`, `|| true`, silent drops, in Python and shell — and sort a justified silence from an unjustified one, enforcing the repo's fail-loud rule where a plain linter stops short."
+description: "Find swallowed errors — bare excepts, `except Exception: pass`, `|| true`, empty or log-only catches, silent drops, in Python, JavaScript and shell — and sort a justified silence from an unjustified one, enforcing the repo's fail-loud rule where a plain linter stops short."
 disable-model-invocation: true
 argument-hint: "[path]"
 ---
 
-Run ruff + bandit (and, for shell, shellcheck and a silence scan) over the
-target, then judge every hit: is this silence
+Run ruff + bandit (for JavaScript, ESLint; for shell, shellcheck and a
+silence scan) over the target, then judge every hit: is this silence
 deliberate and correct, or is an error going missing with nobody the wiser?
 A plain linter flags `except Exception: pass` the same way whether it's a
 documented, narrow, best-effort suppression or a lazy catch-all hiding a real
 bug — the judgment pass here is what tells them apart.
 
-**Languages: Python and shell.** The Python recipe is below; shell has its
-own mechanical pass (§ Shell). The judgment pass is the same question for
-both, and the repo's fail-loud rule is the standard.
+**Languages: Python, JavaScript and shell.** The Python recipe is below;
+JavaScript and shell each have their own mechanical pass (§ JavaScript,
+§ Shell). The judgment pass is the same question for all three, and the repo's fail-loud rule is the standard.
 
-**Two passes.** `audit.py` in this skill's directory is pass one —
-mechanical: run ruff and bandit, parse their JSON output into findings rows.
+**Two passes.** `audit.py` in this skill's directory is pass one for
+Python — mechanical: run ruff and bandit, parse their JSON output into findings rows.
 It never judges justified vs unjustified; every row it emits starts `bucket:
 fix` (a caught-and-dropped exception is a real smell by construction — same
 reasoning `duplication`'s parser uses for a token clone). The judgment pass
@@ -46,8 +46,8 @@ lists every code that fired, so pass two sees the full mechanical picture.
 
 ## Run
 
-0. **Python and shell only.** First run
-   `python3 ~/.agents/skills/all-audits/harness/auditlib.py --applicable <scope> --languages Python,Shell`
+0. **Python, JavaScript and shell only.** First run
+   `python3 ~/.agents/skills/all-audits/harness/auditlib.py --applicable <scope> --languages Python,JavaScript,Shell`
    and follow ~/.agents/skills/all-audits/SKILL.md § Not applicable: exit 3
    means this audit stops there and reports `not applicable: <language>`;
    exit 0, go on.
@@ -73,6 +73,14 @@ lists every code that fired, so pass two sees the full mechanical picture.
    mirroring `~/.agents/skills/dead-code/fixtures/`) — pure, no subprocess inside it, fed both
    tools' captured JSON text. This is a candidate list, not a
    verdict — every row still needs the judgment pass.
+
+   **JavaScript.** When the scope holds JavaScript (`.js`, `.mjs`, `.cjs`,
+   `.jsx`), run its pass too, over the same scope:
+   ```sh
+   python3 ~/.agents/skills/error-handling/js_audit.py "$scope" > .scratch/error-handling/js-rows.jsonl
+   ```
+   What it reports: § JavaScript. **A non-zero exit is a failed audit**:
+   report it failed and stop, never "no findings".
 
    **Shell.** When the scope holds shell (a `.sh`, `.bash` or `.bats` file,
    or a shell shebang), run its pass too, over the same scope:
@@ -103,13 +111,41 @@ lists every code that fired, so pass two sees the full mechanical picture.
    user asks for by name. This skill's own bucket names and metabar:
 
    - **Log** — one JSONL line per merged hit. `bucket` is `fix` / `justified`
-     / `unsure`. `category` is the tool-code slug (see above), or the shell
-     category (§ Shell). `extra.codes` carries every code that fired on
+     / `unsure`. `category` is the tool-code slug (see above), or the
+     JavaScript or shell category (§ JavaScript, § Shell). `extra.codes` carries every code that fired on
      that line.
    - **Summary** — the verdict, the `N flagged · F fix · J justified · U
      unsure` metabar, findings grouped by bucket then category with counts.
      No per-hit cards. Call out the `justified` finds in a `vt-callout` — the
      ones a naive tool-only read would have wrongly told the user to fix.
+
+## JavaScript
+
+`js_audit.py <root>` in this skill's directory is pass one for JavaScript: it
+prints one findings row per line of JSON for every tracked `.js`, `.mjs`,
+`.cjs` and `.jsx` file, through the ESLint `package-lock.json` pins (`npm ci`
+in `~/.agents/skills` installs it; nothing is fetched). The swept repo's
+ESLint config is neither read nor written. Three shapes, the `category`:
+
+- **`empty-catch`**: a `catch` block with no statement. A comment alone does
+  not make it handled.
+- **`empty-promise-catch`**: a `.catch()` handler with an empty body, or one
+  that only gives back `undefined` or `null`.
+- **`log-only-catch`**: a `catch` whose only statement is `console.log` or
+  `console.debug`: logged, not handled.
+
+A site is not reported when an `eslint-disable-line` comment on its line, or
+an `eslint-disable-next-line` on the line above, states a reason
+(`-- <why>`) and names no rule, `no-empty` or `no-restricted-syntax`. The
+same comment with no reason leaves the finding, and the summary says so.
+Block-wide `eslint-disable` suppresses nothing here. A file ESLint cannot
+parse is one `unparsed` row (`unsure`): it was not judged. A promise that is
+never awaited or caught needs data flow and is not reported. Minified files
+are read like any other; judge them, or reject them in `.audit-ignore.md`.
+
+Judgment pass, same buckets: `justified` is a catch whose comment says why
+this failure is expected and safe; `fix` is one that says nothing; an
+`unparsed` row stays `unsure`.
 
 ## Shell
 
@@ -152,4 +188,6 @@ ruff + bandit output, the parser's mechanical rows, and the pass-two verdict
 for each. Running this skill over `~/.agents/skills/error-handling/fixtures/` must reproduce
 it exactly; the shell fixture is `fixtures/sample.sh`, its key the
 `## Shell` section of `answer-key.md`, and `shell_audit_test.py` checks the
-key against the real pinned shellcheck.
+key against the real pinned shellcheck. The JavaScript fixture is
+`fixtures/sample.mjs`, its key the `## JavaScript` section, checked by
+`js_audit_test.py` against the real pinned ESLint.

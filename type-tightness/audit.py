@@ -136,26 +136,6 @@ def _py_comments(text):
     }
 
 
-def _js_comment_start(line):
-    """The index where `line`'s `//` or `/*` comment starts, outside any
-    string or template literal, else None."""
-    quote = None
-    i = 0
-    while i < len(line):
-        c = line[i]
-        if quote:
-            if c == "\\":
-                i += 1
-            elif c == quote:
-                quote = None
-        elif c in "'\"`":
-            quote = c
-        elif line.startswith(("//", "/*"), i):
-            return i
-        i += 1
-    return None
-
-
 def _row(file, line, name, has_code_slot, has_code, has_reason):
     if has_code_slot and not has_code:
         severity, category = "high", "suppression-no-code"
@@ -257,7 +237,7 @@ def _scan_sh(lines, file, bats):
 def _scan_js(lines, file):
     for i, line in enumerate(lines):
         n, above = i + 1, _comment_above(lines, i)
-        start = _js_comment_start(line)
+        start = auditlib.js_comment_start(line)
         continuation = line.lstrip().startswith("*")
         for name, rx, _ in _JS_COMMENT:
             m = rx.search(line)
