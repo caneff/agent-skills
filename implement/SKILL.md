@@ -174,8 +174,9 @@ ends when the PR is up (heavy tier) or the ticket has landed (light tier) and
 you go idle, and `drain` waits for exactly that. A question you would have
 put to a controller you decide yourself and list under Decisions made; one you
 cannot decide leaves you idle with no PR, which `drain` reads as a failed
-build and hands to Chris. The PR body carries one more line, `Seam run at:`
-(§ The PR), since the "PR up" report that would carry it reaches no one.
+build and hands to Chris. The PR body carries one more line, `Seam run at:`,
+or `Seam deferred at:` when the run exited 75 (§ The PR), since the "PR up"
+report that would carry it reaches no one.
 Everything else in this skill applies unchanged.
 
 **Your turn ends mid-lane only on a message to the controller**: a question,
@@ -441,7 +442,8 @@ round follows steps 2–3 below keyed on the spec number:
    `python3 ~/.agents/skills/implement/selector_check.py command --root .`
    prints: the repo's per-change command, its `AGENTS.md` § End-to-end seam's
    `**Narrowed**` command, else its `**Seam**` (#1593). Green is the exit,
-   red is fixed and rerun. A non-zero exit names what the section lacks: send
+   red is fixed and rerun, and exit 75 is a deferral, not red (the end of this
+   step). A non-zero exit of the resolver names what the section lacks: send
    it to the controller and run nothing on a guess. When, per the repo's
    `AGENTS.md` § End-to-end seam, the repo scopes the run for this kind of
    change, that scope governs instead of this default, and the default
@@ -450,8 +452,9 @@ round follows steps 2–3 below keyed on the spec number:
    run for a class of change, as sudokupad-art's "a puzzle update runs only
    that puzzle's tests"; a `**Narrowed**` line is the per-change command for
    every change no scope sentence names. A scope replaces the default; an
-   **extra run** adds to it (#1898): a sentence there that names a command to
-   run in addition to the selector or scope run when the change touches
+   **extra run** adds to it (#1898): a sentence there that says `extra run`
+   (its grammar: `implement-spec/references/closing-ticket.md`) and names a
+   command to run in addition to the selector or scope run when the change touches
    something (sudokupad-scripts' `npm run test:tampermonkey` on an `@version`
    header change). Run every extra run the diff triggers after that run, in
    the same checkout, and each must be green; each is named in "PR up" by its
@@ -471,6 +474,18 @@ round follows steps 2–3 below keyed on the spec number:
    and its `review_ledger.py append` row, a skip row not counting
    (`multi-axis-code-review/SKILL.md` § 4). A review the ledger records as
    skipped needs no sidecar.
+
+   **A run that exits 75 is a deferral** (#2038, `drain/SKILL.md` § The
+   seam's exit codes): the command says "not now", such as a live step while
+   OBS streams. Under every controller, a slice included: do not retry it, do
+   not fix anything for it and run no extra run after it. Put the PR up with no
+   `Seam run at:` line and, in its place, one bare line in both the PR body and
+   "PR up": `Seam deferred at: <full 40-char sha> | <the run's last output
+   line>`. A 75 before any test ran is accepted as it stands: the merge-time
+   run is never skipped for such a PR and must exit 0 before anything merges.
+   An extra run that exits 75 after a green run keeps `Seam run at:`, gets no
+   `Extra run at:` line, so the merge runs it, and is named under Decisions
+   made with its last output line.
 
 No second pass. Commits after the wave are checked by the seam and by the
 mechanical check, not re-reviewed; the PR body's last reviewed sha says where
@@ -788,6 +803,10 @@ The body has these sections and nothing else:
   exactly as the "PR up" field of that name. `drain` reads it for the merge
   step's skip (§ The merge step 3), and a line that is missing, shortened or
   stale costs only a rerun.
+- **Seam deferred at: \<sha\> | \<last output line\>** — under every
+  controller, in place of `Seam run at:` and never beside it, when the
+  § Review step 3 run exited 75 (#2038): the full 40-character sha the run
+  covered and the run's last output line.
 - **Last reviewed sha** — the commit the wave read, and that the fix round's
   commits after it were checked by the seam and the mechanical check, not
   re-reviewed.
@@ -806,6 +825,8 @@ Tip: <headRefOid> — <"no commits past the reviewed sha", or one
   "<sha> — <diff class>" line per commit past it>
 Seam run at: <sha> — the commit the worker's green suite run covered (§ Review
   step 3, or a slice's run in its paragraph)
+  — or, when that run exited 75, this line in its place:
+  "Seam deferred at: <sha> | <the run's last output line>"
 Extra run at: <sha> | <command> | <k> pass, <f> fail — one line per extra run
   the diff triggered (§ Review step 3); omit when it triggered none
 Codex pass: <"ran, <k> findings", "skipped: <the printed reason>" or
@@ -988,7 +1009,15 @@ closed.
    count in your status line before you launch it. The controller merges
    only on green. A merge conflict or a red run blocks the merge: send the
    worker the failure to fix, and its next "PR up" restarts at step 2, so the
-   fix is read and re-run like any other commit. Remove the worktree
+   fix is read and re-run like any other commit.
+
+   **An exit 75 is not red** (#2038): the run, or an extra run below, said
+   "not now" (`drain/SKILL.md` § The seam's exit codes). Never send the PR
+   back to the worker for it. Leave the PR open and unmerged, tell Chris
+   `deferred: <the run's last output line>`, and rerun this step once the
+   cause that line names has cleared.
+
+   Remove the worktree
    after the last run that needs it (the extra runs below) with `git worktree
    remove --force`, since a conflicted merge leaves it dirty.
 
@@ -1067,8 +1096,10 @@ closed.
    remembering it. The skip comment names each extra run skipped, after the
    selector line: `; extra run skipped: <command> (<k> pass, 0 fail at
    <headRefOid>)`. The selector skip stands beside an unvouched extra run, and
-   the worktree is made for the unvouched runs alone. `drain` runs no extra run
-   today, so the PR body line (§ The PR) is there for a controller that does.
+   the worktree is made for the unvouched runs alone. `drain` does the same
+   from the PR body's lines (§ The PR), with a headless judge reading which
+   extra runs the diff triggers, and names each run it made or skipped in a PR
+   comment (#2211; `drain/drain.py`'s docstring).
 
    **A slice under a slice scope runs no extra run here either** (§ Review,
    the slice paragraph): a PR into `spec-<p>`, when the seam section names a
