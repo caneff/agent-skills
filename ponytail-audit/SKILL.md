@@ -39,7 +39,7 @@ confirm zero real callers, so a finding survives a skeptic. A dead export whose
 only caller is its own test still counts; say so.
 
 **Mechanical lead for `bloat:`.** Run
-`uvx ruff check --select PLR0912,PLR0913,PLR0915,PLR0904 --output-format json <scope>`
+`~/.agents/skills/.venv/bin/ruff check --select PLR0912,PLR0913,PLR0915,PLR0904 --output-format json <scope>`
 first — a candidate list, not a verdict, the mechanical-scan role `audit.py`
 plays for `test-audit`. Read each hit same as any other tag: a large
 function whose branches are one honest dispatch, not tangled special-casing,

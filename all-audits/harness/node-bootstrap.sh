@@ -1,21 +1,24 @@
 #!/usr/bin/env bash
-# Installs the JavaScript tools the audits run (knip, typescript) into the
-# skills repo root's node_modules from the tracked package-lock.json, once.
-# Called by dead-code's and type-tightness's suites, which tests/all.sh runs at
-# the same time: `npm ci` deletes node_modules first, so two unlocked callers
-# could each pull the tree out from under the other (#2011 review, C6). Same
-# protocol as test-audit/bootstrap.sh (#1845): "installed" is npm's own
-# finished marker plus each package, and a lock makes every other caller wait.
+# Installs the JavaScript tools the audits run (the devDependencies of the
+# skills repo root's package.json) into its node_modules from the tracked
+# package-lock.json, once. Called by the audit suites that run those tools,
+# which tests/all.sh runs at the same time: `npm ci` deletes node_modules
+# first, so two unlocked callers could each pull the tree out from under the
+# other (#2011 review, C6). Same protocol as test-audit/bootstrap.sh (#1845):
+# "installed" is npm's own finished marker plus each package, and a lock makes
+# every other caller wait.
 set -euo pipefail
 cd "$(cd "$(dirname "$0")/../.." && pwd)"
 installed() {
-  [ -f node_modules/.package-lock.json ] &&
-    [ -f node_modules/knip/package.json ] &&
-    [ -f node_modules/typescript/package.json ]
+  [ -f node_modules/.package-lock.json ] || return 1
+  local package
+  for package in $(node -p 'Object.keys(require("./package.json").devDependencies).join(" ")'); do
+    [ -f "node_modules/$package/package.json" ] || return 1
+  done
 }
 installed && exit 0
 (
   flock 9
   installed || npm ci --silent --ignore-scripts
 ) 9<.   # the lock is on the directory itself: no lock file to leave untracked
-installed || { echo "node-bootstrap.sh: npm ci finished but node_modules lacks .package-lock.json, knip or typescript" >&2; exit 2; }
+installed || { echo "node-bootstrap.sh: npm ci finished but node_modules lacks .package-lock.json or a devDependency of package.json" >&2; exit 2; }

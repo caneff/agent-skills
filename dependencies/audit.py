@@ -388,7 +388,7 @@ def _run_js(root, path):
     """`root` holds the package.json (`run_audit` checked), so every tool
     runs there."""
     knip = auditlib.node_tool("knip", "KNIP_BIN")
-    done = auditlib.run_node_tool(knip, ["--reporter", "json"], root, ToolFailed)
+    done = auditlib.run_tool(knip, ["--reporter", "json"], root, ToolFailed)
     rows = parse_knip(_stdout("knip", done, (0, 1)))
     rows += parse_npm_audit(
         run_tool("npm", ["audit", "--json"], root, ok=(0, 1), path=path)

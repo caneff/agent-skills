@@ -5,11 +5,11 @@ absolute scope path** so their `filename` fields align:
 
 ```sh
 scope="$(realpath error-handling/fixtures/sample.py)"
-uvx ruff check --select BLE,TRY,B904,SIM105 --output-format json "$scope"
-uvx bandit -r "$scope" -f json -t B110,B112
+~/.agents/skills/.venv/bin/ruff check --select BLE,TRY,B904,SIM105 --output-format json "$scope"
+~/.agents/skills/.venv/bin/bandit -r "$scope" -f json -t B110,B112
 ```
 
-Captured raw output (this repo, both tools via `uvx`; relevant fields, path
+Captured raw output (this repo, both tools; relevant fields, path
 shortened to `sample.py` for readability):
 
 ```json

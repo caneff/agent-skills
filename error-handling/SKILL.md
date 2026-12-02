@@ -57,27 +57,21 @@ lists every code that fired, so pass two sees the full mechanical picture.
    vendored, generated, and dependency trees (`node_modules`, `dist`, `.venv`,
    `vendor`, build output, lockfiles) and any `.git/` or `worktrees/` tree.
 
-2. **Pass one — run ruff and bandit over the SAME absolute scope, parse
-   them.**
+2. **Pass one — run ruff and bandit over the scope.**
    ```sh
    scope="$(realpath "${ARGUMENTS:-.}")"
    mkdir -p .scratch/error-handling
-   uvx ruff check --select BLE,TRY,B904,SIM105 --output-format json "$scope" > .scratch/error-handling/ruff-out.json
-   uvx bandit -r "$scope" -f json -t B110,B112 -q \
-     --exclude "$scope/node_modules,$scope/.venv,$scope/dist,$scope/vendor,$scope/.git,$scope/build,$scope/worktrees" \
-     > .scratch/error-handling/bandit-out.json
-   python3 ~/.agents/skills/error-handling/audit.py .scratch/error-handling/ruff-out.json .scratch/error-handling/bandit-out.json
+   python3 ~/.agents/skills/error-handling/audit.py --run "$scope" > .scratch/error-handling/python-rows.jsonl
    ```
-   Using the same absolute path for both tools matters: ruff's JSON always
-   reports absolute `filename`s; bandit's mirrors whatever scope you gave it.
-   Different scope forms mean different filename strings, and same-line hits
-   from the two tools won't merge into one row.
+   Both tools are the copies `uv.lock` pins, run from the skills repo's
+   `.venv`; nothing is fetched. **A non-zero exit is a failed audit** (exit 3
+   prints `INCONCLUSIVE: <why>`, with `uv sync` in `~/.agents/skills` when a
+   tool is not installed): report it failed and stop, never "no findings".
 
    `audit.py`'s `parse_findings(ruff_json, bandit_json) -> list[dict]` is the
-   tested seam (`~/.agents/skills/error-handling/fixtures/` + `answer-key.md` back it,
+   tested parse seam (`~/.agents/skills/error-handling/fixtures/` + `answer-key.md` back it,
    mirroring `~/.agents/skills/dead-code/fixtures/`) — pure, no subprocess inside it, fed both
-   tools' captured JSON text. `main()` wraps it: reads the two file paths as
-   argv, prints one JSON row per merged hit. This is a candidate list, not a
+   tools' captured JSON text. This is a candidate list, not a
    verdict — every row still needs the judgment pass.
 
    **Shell.** When the scope holds shell (a `.sh`, `.bash` or `.bats` file,

@@ -37,8 +37,11 @@ audit found teaches the reader to distrust both tools. Before triage, run the
 gate over the same scope and drop every line a hit already covers:
 
 ```sh
-uvx ruff check --select ANN --output-format json <scope>
+~/.agents/skills/.venv/bin/ruff check --select ANN --output-format json <scope>
 ```
+
+ruff is the copy `uv.lock` pins; a missing path is a failed audit (`uv sync`
+in `~/.agents/skills` installs it), never a fetch.
 
 and whichever checker the repo actually uses. Check for its config first —
 `[tool.ty]`/`[tool.mypy]` in `pyproject.toml`, a `mypy.ini`, or
@@ -150,7 +153,7 @@ value = external_api.fetch()  # type: ignore[no-any-return]  # boundary — SDK 
    `worktrees/` tree. The Python steps below read Python files; JavaScript
    has its own pass (step 3c).
 
-2. **Run the gate and subtract.** `uvx ruff check --select ANN
+2. **Run the gate and subtract.** `~/.agents/skills/.venv/bin/ruff check --select ANN
    --output-format json <scope>` plus the repo's type-checker (`ty`/mypy/
    pyright — use whichever the repo already has configured; fall back
    through the list above if none is declared). Collect every `file:line`

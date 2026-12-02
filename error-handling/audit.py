@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
-"""Pass one of error-handling: parse ruff + bandit JSON into findings rows.
+"""Pass one of error-handling for Python: run ruff and bandit over a scope and
+merge their JSON output into findings rows.
 
-Both tools are JSON-native — `uvx ruff check --select
-BLE,TRY,B904,SIM105 --output-format json <scope>` gives an array of objects
-(`filename`, `location.row`, `code`, `message`); `uvx bandit -r <scope> -f
-json -t B110,B112` gives `.results[]` (`filename`, `line_number`, `test_id`,
-`issue_text`). `parse_findings` merges both into rows; it never judges
-justified vs unjustified — that's the judgment pass (SKILL.md) reading these
-rows and re-bucketing them.
+`audit.py --run <scope>` runs the pinned ruff (`--select
+BLE,TRY,B904,SIM105`) and the pinned bandit (`-t B110,B112`) from the skills
+repo's `.venv` (`$RUFF_BIN` / `$BANDIT_BIN` name another for the tests), never
+one on PATH and never fetched (#2214). A tool that is not installed, fails or
+prints something other than its JSON is `INCONCLUSIVE: <why>` on stderr, exit
+3, no rows: a failed audit is never an empty findings list.
 
-Run both tools against the SAME absolute scope path — `uvx bandit -r
-"$(realpath "$scope")"` — so their `filename` fields match and same-line
-hits from the two tools merge into one row instead of two.
+`parse_findings` merges both outputs into rows (`audit.py <ruff.json>
+<bandit.json>` runs it over captured files); it never judges justified vs
+unjustified, which is the judgment pass (SKILL.md) reading these rows and
+re-bucketing them. Both tools get the SAME absolute scope path, so their
+`filename` fields match and same-line hits from the two merge into one row.
 """
 
 import json
@@ -94,12 +96,86 @@ def parse_findings(ruff_json, bandit_json):
     return rows
 
 
+INCONCLUSIVE_EXIT = 3
+
+_SKIPPED = ("node_modules", ".venv", "dist", "vendor", ".git", "build", "worktrees")
+
+
+class Inconclusive(Exception):
+    """The audit could not produce a verdict: distinct from a clean run."""
+
+
+def _run_json(tool, env_var, args):
+    """The stdout of the pinned `tool`, which exits 0 or 1 (findings) with a
+    JSON report there; anything else raises `Inconclusive`."""
+    done = auditlib.run_tool(
+        auditlib.python_tool(tool, env_var), args, None, Inconclusive
+    )
+    if done.returncode not in (0, 1):
+        raise Inconclusive(
+            f"{tool} exited {done.returncode}: {(done.stderr or done.stdout).strip()[:500]}"
+        )
+    try:
+        json.loads(done.stdout)
+    except ValueError as exc:
+        raise Inconclusive(
+            f"{tool}'s output is not its JSON ({exc}): {done.stdout[:200]!r}"
+        ) from None
+    return done.stdout
+
+
+def run(scope):
+    """Rows for the Python under `scope`, from the pinned ruff and bandit.
+    Writes nothing into the swept tree."""
+    path = Path(scope).resolve()
+    if not path.exists():
+        raise Inconclusive(f"no such scope: {path}")
+    ruff = _run_json(
+        "ruff",
+        "RUFF_BIN",
+        [
+            "check",
+            "--no-cache",
+            "--select",
+            "BLE,TRY,B904,SIM105",
+            "--output-format",
+            "json",
+            str(path),
+        ],
+    )
+    bandit = _run_json(
+        "bandit",
+        "BANDIT_BIN",
+        [
+            "-r",
+            str(path),
+            "-f",
+            "json",
+            "-t",
+            "B110,B112",
+            "-q",
+            "--exclude",
+            ",".join(f"{path}/{d}" for d in _SKIPPED),
+        ],
+    )
+    return parse_findings(ruff, bandit)
+
+
 def main(argv):
+    if argv[1:2] == ["--run"] and len(argv) == 3:
+        try:
+            rows = run(argv[2])
+        except Inconclusive as exc:
+            print(f"INCONCLUSIVE: {exc}", file=sys.stderr)
+            sys.exit(INCONCLUSIVE_EXIT)
+        for row in rows:
+            print(json.dumps(row))
+        return
     auditlib.run_cli(
         argv,
         parse_findings,
         nargs=2,
-        usage="usage: audit.py <ruff.json> <bandit.json>",
+        usage="usage: audit.py --run <scope> | audit.py <ruff.json> <bandit.json>",
     )
 
 

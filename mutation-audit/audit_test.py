@@ -8,12 +8,15 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
 from audit import (
@@ -166,12 +169,22 @@ def test_cli_path():
 def _run_cli(argv, path_dirs, cwd=None, extra_env=None):
     """Run audit.py as a subprocess with PATH limited to `path_dirs` plus the
     interpreter's own dir; returns (returncode, stdout, stderr)."""
-    # PATH is exactly `path_dirs`: the interpreter is run by absolute path, and
-    # the stub uses only shell builtins, so a real uvx cannot leak in.
+    # PATH is exactly `path_dirs`: the interpreter is run by absolute path. The
+    # tools are named through MUTMUT_BIN and STRYKER_BIN, pointed at the first
+    # dir (a stub when the test put one there), so the real pinned binaries
+    # never run in a stubbed test.
     # MUTATION_CONCURRENCY is dropped first: a value exported in the shell
     # running the gate must not change the default these tests assert.
     base = {k: v for k, v in os.environ.items() if k != "MUTATION_CONCURRENCY"}
-    env = dict(base, PATH=os.pathsep.join(path_dirs), **(extra_env or {}))
+    tools = (
+        {
+            "MUTMUT_BIN": str(Path(path_dirs[0], "mutmut")),
+            "STRYKER_BIN": str(Path(path_dirs[0], "stryker")),
+        }
+        if path_dirs
+        else {}
+    )
+    env = dict(base, PATH=os.pathsep.join(path_dirs), **tools, **(extra_env or {}))
     r = subprocess.run(
         [sys.executable, AUDIT_PY, *argv],
         capture_output=True,
@@ -182,11 +195,11 @@ def _run_cli(argv, path_dirs, cwd=None, extra_env=None):
     return r.returncode, r.stdout, r.stderr
 
 
-def _stub_uvx(dirpath, run_exit, results_text, results_exit=0, hang=False):
-    """A stand-in `uvx` using shell builtins only. An invocation it does not
+def _stub_mutmut(dirpath, run_exit, results_text, results_exit=0, hang=False):
+    """A stand-in `mutmut` using shell builtins only. An invocation it does not
     model exits 99, so a changed command line cannot pass as "mutmut reported
     nothing"."""
-    stub = Path(dirpath) / "uvx"
+    stub = Path(dirpath) / "mutmut"
     body = (
         "while :; do read -t 1 _ 2>/dev/null; done"
         if hang
@@ -195,11 +208,11 @@ def _stub_uvx(dirpath, run_exit, results_text, results_exit=0, hang=False):
     with stub.open("w", encoding="utf-8") as f:
         f.write(
             "#!/bin/sh\n"
-            f'echo "$*" >> "{Path(dirpath) / "uvx-argv.log"}"\n'
+            f'echo "$*" >> "{Path(dirpath) / "mutmut-argv.log"}"\n'
             'case "$*" in\n'
-            f'  *"mutmut run"*) {body};;\n'
-            f"  *\"mutmut results --all true\"*) printf '%s\\n' '{results_text}'; exit {results_exit};;\n"
-            '  *) echo "stub uvx: unmodelled call: $*" >&2; exit 99;;\n'
+            f'  "run "*) {body};;\n'
+            f"  \"results --all true\") printf '%s\\n' '{results_text}'; exit {results_exit};;\n"
+            '  *) echo "stub mutmut: unmodelled call: $*" >&2; exit 99;;\n'
             "esac\n"
         )
     stub.chmod(0o755)
@@ -211,12 +224,12 @@ def test_inconclusive_when_mutmut_cannot_run():
     with tempfile.TemporaryDirectory() as empty, tempfile.TemporaryDirectory() as cwd:
         code, out, err = _run_cli(["--run", "sample.py"], [empty], cwd)
         assert code == 3, (code, out, err)
-        assert "INCONCLUSIVE" in err and "uvx" in err, err
+        assert "INCONCLUSIVE" in err and "mutmut" in err, err
         assert out == "", out
 
-    # uvx present but `mutmut run` fails.
+    # mutmut present but `mutmut run` fails.
     with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as cwd:
-        _stub_uvx(d, 1, "")
+        _stub_mutmut(d, 1, "")
         code, out, err = _run_cli(["--run", "sample.py"], [d], cwd)
         assert code == 3, (code, out, err)
         assert "INCONCLUSIVE" in err and "mutmut run failed" in err, err
@@ -235,17 +248,17 @@ def test_run_inconclusive_on_each_broken_mutmut_output():
     """Each way `mutmut results` can be unusable names its own cause."""
     with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as cwd:
         # mutmut ran and reported nothing: the run path must not read it as clean.
-        _stub_uvx(d, 0, "no mutants here")
+        _stub_mutmut(d, 0, "no mutants here")
         code, out, err = _run_cli(["--run", "sample.py"], [d], cwd)
         assert code == 3 and out == "", (code, out, err)
         assert "no mutant lines" in err, err
         # `mutmut results` itself fails.
-        _stub_uvx(d, 0, "    sample.x_clamp__mutmut_1: survived", results_exit=1)
+        _stub_mutmut(d, 0, "    sample.x_clamp__mutmut_1: survived", results_exit=1)
         code, out, err = _run_cli(["--run", "sample.py"], [d], cwd)
         assert code == 3 and out == "", (code, out, err)
         assert "mutmut results failed" in err, err
         # A hung mutmut is bounded, and says so.
-        _stub_uvx(d, 0, "", hang=True)
+        _stub_mutmut(d, 0, "", hang=True)
         code, out, err = _run_cli(
             ["--run", "sample.py"], [d], cwd, extra_env={"MUTATION_AUDIT_TIMEOUT": "2"}
         )
@@ -283,7 +296,7 @@ def test_unmodelled_status_is_inconclusive():
 def test_run_reports_findings_when_mutmut_present():
     results = "    sample.x_clamp__mutmut_1: survived\n    sample.x_is_adult__mutmut_1: killed"
     with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as cwd:
-        _stub_uvx(d, 0, results)
+        _stub_mutmut(d, 0, results)
         code, out, err = _run_cli(["--run", "sample.py"], [d], cwd)
         assert code == 0, (code, out, err)
         rows = [json.loads(line) for line in out.splitlines()]
@@ -291,7 +304,7 @@ def test_run_reports_findings_when_mutmut_present():
             rows
         )
         # An all-killed run is a real clean run: exit 0, no rows, no INCONCLUSIVE.
-        _stub_uvx(d, 0, "    sample.x_is_adult__mutmut_1: killed")
+        _stub_mutmut(d, 0, "    sample.x_is_adult__mutmut_1: killed")
         code, out, err = _run_cli(["--run", "sample.py"], [d], cwd)
         assert (code, out) == (0, ""), (code, out, err)
         assert "INCONCLUSIVE" not in err, err
@@ -428,13 +441,13 @@ def test_js_candidate_selection():
         )
 
 
-def _stub_npx(dirpath, report_text, exit_code=0, hang=False):
-    """A stand-in `npx` (a Python script run by this interpreter) that records
+def _stub_stryker(dirpath, report_text, exit_code=0, hang=False):
+    """A stand-in `stryker` (a Python script run by this interpreter) that records
     its argv and cwd, then writes `report_text` where the config file it was
     handed says the JSON reporter should (writes no file when it is `None`).
     `hang` leaves a grandchild running and waits, the shape of a
-    Stryker that outlives `npx`; its pid goes to `child.pid`."""
-    stub = Path(dirpath) / "npx"
+    Stryker that outlives its parent; its pid goes to `child.pid`."""
+    stub = Path(dirpath) / "stryker"
     with stub.open("w", encoding="utf-8") as f:
         f.write(
             f"#!{sys.executable}\n"
@@ -459,13 +472,13 @@ def _stub_npx(dirpath, report_text, exit_code=0, hang=False):
 
 
 def test_run_js_target_through_stryker():
-    """`--run x.mjs` runs the pinned StrykerJS command on x.mjs and only its
+    """`--run x.mjs` runs the installed StrykerJS on x.mjs and only its
     sibling x.test.mjs, writes nothing into the audited checkout, and reports
     the survivors; every way it cannot judge exits 3."""
     with (_JS_FIXTURES / "stryker-report.json").open(encoding="utf-8") as f:
         report = f.read()
     with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as cwd:
-        _stub_npx(d, report)
+        _stub_stryker(d, report)
         for name in ("sample.mjs", "sample.test.mjs"):
             (Path(cwd) / name).touch()
         code, out, err = _run_cli(["--run", "sample.mjs"], [d], cwd)
@@ -474,15 +487,8 @@ def test_run_js_target_through_stryker():
         argv = json.loads((Path(d) / "argv.json").read_text())
         assert os.path.realpath(argv[0]) == os.path.realpath(cwd), argv
         args = argv[1:]
-        assert args[:5] == [
-            "-y",
-            "-p",
-            "@stryker-mutator/core@10.0.0",
-            "-p",
-            "@stryker-mutator/tap-runner@10.0.0",
-        ], args
-        assert args[5:7] == ["stryker", "run"], args
-        tail = args[8:]
+        assert args[0] == "run" and args[1].endswith("stryker.conf.json"), args
+        tail = args[2:]
         assert tail == [
             "--testRunner",
             "tap",
@@ -512,17 +518,17 @@ def test_run_js_target_through_stryker():
         (Path(cwd) / "sample.test.mjs").touch()
 
         # Stryker fails, or writes no report.
-        _stub_npx(d, report, exit_code=1)
+        _stub_stryker(d, report, exit_code=1)
         code, out, err = _run_cli(["--run", "sample.mjs"], [d], cwd)
         assert code == 3 and out == "" and "stryker run failed" in err, (code, out, err)
-        _stub_npx(d, None)
+        _stub_stryker(d, None)
         code, out, err = _run_cli(["--run", "sample.mjs"], [d], cwd)
         assert code == 3 and out == "" and "wrote no JSON report" in err, (
             code,
             out,
             err,
         )
-        _stub_npx(d, "")
+        _stub_stryker(d, "")
         code, out, err = _run_cli(["--run", "sample.mjs"], [d], cwd)
         assert code == 3 and out == "" and "not a Stryker JSON report" in err, (
             code,
@@ -530,18 +536,18 @@ def test_run_js_target_through_stryker():
             err,
         )
         # A parseable report with nothing judged is not a clean run either.
-        _stub_npx(d, _stryker_report("Ignored", "CompileError"))
+        _stub_stryker(d, _stryker_report("Ignored", "CompileError"))
         code, out, err = _run_cli(["--run", "sample.mjs"], [d], cwd)
         assert code == 3 and out == "" and "no judged mutant" in err, (code, out, err)
         # An all-killed run is a real clean run.
-        _stub_npx(d, _stryker_report("Killed", "Timeout"))
+        _stub_stryker(d, _stryker_report("Killed", "Timeout"))
         code, out, err = _run_cli(["--run", "sample.mjs"], [d], cwd)
         assert (code, out) == (0, ""), (code, out, err)
 
         # A hung Stryker is bounded, and its whole process group dies with it.
         # Killing only the direct child leaves the grandchild holding the
         # output pipe open, so the run would not return until it exits (20 s).
-        _stub_npx(d, report, hang=True)
+        _stub_stryker(d, report, hang=True)
         started = time.monotonic()
         code, out, err = _run_cli(
             ["--run", "sample.mjs"], [d], cwd, extra_env={"MUTATION_AUDIT_TIMEOUT": "2"}
@@ -563,12 +569,12 @@ def test_run_js_target_through_stryker():
         (Path(cwd) / "sample.mjs").touch()
         (Path(cwd) / "sample.test.mjs").touch()
         code, out, err = _run_cli(["--run", "sample.mjs"], [empty], cwd)
-        assert code == 3 and out == "" and "npx" in err, (code, out, err)
+        assert code == 3 and out == "" and "stryker" in err, (code, out, err)
 
 
 def _stryker_args(d, cwd, extra_env=None):
-    """Run `--run sample.mjs` against the stub npx; return (code, err, argv)."""
-    _stub_npx(d, "{}")
+    """Run `--run sample.mjs` against the stub stryker; return (code, err, argv)."""
+    _stub_stryker(d, "{}")
     for name in ("sample.mjs", "sample.test.mjs"):
         (Path(cwd) / name).touch()
     code, _out, err = _run_cli(["--run", "sample.mjs"], [d], cwd, extra_env)
@@ -595,22 +601,66 @@ def test_stryker_concurrency_is_bounded_and_overridable():
 def test_mutmut_max_children_is_bounded_and_overridable():
     """mutmut gets the same knob and default as Stryker, as `--max-children`."""
     with tempfile.TemporaryDirectory() as d:
-        _stub_uvx(d, 0, "    sample.x_f__mutmut_1: killed")
+        _stub_mutmut(d, 0, "    sample.x_f__mutmut_1: killed")
         _run_cli(["--run", "sample.py"], [d])
-        calls = (Path(d) / "uvx-argv.log").read_text().splitlines()
-        run = next(c for c in calls if "mutmut run" in c)
-        assert run.endswith("mutmut run --max-children 2"), run
-        (Path(d) / "uvx-argv.log").unlink()
+        calls = (Path(d) / "mutmut-argv.log").read_text().splitlines()
+        run = next(c for c in calls if c.startswith("run "))
+        assert run == "run --max-children 2", run
+        (Path(d) / "mutmut-argv.log").unlink()
         _run_cli(["--run", "sample.py"], [d], extra_env={"MUTATION_CONCURRENCY": "5"})
         run = next(
             c
-            for c in (Path(d) / "uvx-argv.log").read_text().splitlines()
-            if "mutmut run" in c
+            for c in (Path(d) / "mutmut-argv.log").read_text().splitlines()
+            if c.startswith("run ")
         )
-        assert run.endswith("mutmut run --max-children 5"), run
-        (Path(d) / "uvx-argv.log").unlink()
+        assert run == "run --max-children 5", run
+        (Path(d) / "mutmut-argv.log").unlink()
         code, _out, err = _run_cli(
             ["--run", "sample.py"], [d], extra_env={"MUTATION_CONCURRENCY": "0"}
         )
         assert code == 3 and "MUTATION_CONCURRENCY" in err, (code, err)
-        assert not (Path(d) / "uvx-argv.log").exists()
+        assert not (Path(d) / "mutmut-argv.log").exists()
+
+
+def _audit_copy(root):
+    """`audit.py` and what it imports, copied under `root`, so the copy's
+    skills root has no `.venv` and no `node_modules`: nothing is installed."""
+    skills = Path(__file__).resolve().parent.parent
+    for rel in (
+        "mutation-audit/audit.py",
+        "all-audits/harness/auditlib.py",
+        "common/shellcmd.py",
+    ):
+        (Path(root) / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(skills / rel, Path(root) / rel)
+    return str(Path(root) / "mutation-audit" / "audit.py")
+
+
+@pytest.mark.parametrize(
+    ("target", "tool", "install"),
+    [("sample.py", "mutmut", "uv sync"), ("sample.mjs", "stryker", "npm ci")],
+)
+def test_a_missing_install_names_the_install_command(tmp_path, target, tool, install):
+    """With nothing installed the run is INCONCLUSIVE naming the command that
+    installs the tool. A same-named program on PATH, and `uvx` and `npx`, are
+    there and must not run: the audits never fetch and never borrow."""
+    root, path_dir, cwd = (tmp_path / n for n in ("skills", "path", "cwd"))
+    for d in (path_dir, cwd):
+        d.mkdir()
+    for name in (tool, "uvx", "npx"):
+        (path_dir / name).write_text(f'#!/bin/sh\necho ran > "{tmp_path}/ran"\n')
+        (path_dir / name).chmod(0o755)
+    for name in ("sample.py", "sample.mjs", "sample.test.mjs"):
+        (cwd / name).touch()
+    env = {k: v for k, v in os.environ.items() if not k.endswith("_BIN")}
+    r = subprocess.run(
+        [sys.executable, _audit_copy(root), "--run", target],
+        capture_output=True,
+        text=True,
+        cwd=cwd,
+        env=dict(env, PATH=str(path_dir)),
+    )
+    assert (r.returncode, r.stdout) == (3, ""), (r.returncode, r.stdout, r.stderr)
+    assert f"{tool} is not installed" in r.stderr, r.stderr
+    assert f"`{install}` in {root}" in r.stderr, r.stderr
+    assert not (tmp_path / "ran").exists(), "a program from PATH ran"

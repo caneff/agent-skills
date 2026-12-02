@@ -107,40 +107,58 @@ def is_shell_script(path):
         return bool(SHELL_SHEBANG.match(f.readline(200)))
 
 
-# The skills repo root, where `package.json` and `package-lock.json` pin the
-# JavaScript tools the audits run (`npm ci` there installs them).
+# The skills repo root, where the lockfiles pin the tools the audits run:
+# `package-lock.json` the JavaScript ones (`npm ci` there installs them) and
+# `uv.lock` the Python ones (`uv sync` there). Each tool is installed once and
+# run from there; an audit never fetches one (#2214).
 SKILLS_ROOT = os.path.normpath(_HERE / ".." / "..")
+
+# Where each lockfile installs its tools, and the command that installs them.
+_NODE_BIN = ("node_modules", ".bin")
+_PYTHON_BIN = (".venv", "bin")
+_INSTALL = {_NODE_BIN: "npm ci", _PYTHON_BIN: "uv sync"}
+
+
+def _tool(folder, name, env_var):
+    return os.environ.get(env_var) or str(Path(SKILLS_ROOT, *folder, name))
 
 
 def node_tool(name, env_var):
     """The path of the pinned JavaScript tool `name`: `$env_var` when set,
     else the one the skills repo's lockfile installs under `node_modules/.bin`."""
-    return os.environ.get(env_var) or str(
-        Path(SKILLS_ROOT, "node_modules", ".bin", name)
-    )
+    return _tool(_NODE_BIN, name, env_var)
 
 
-def run_node_tool(path, args, cwd, error):
+def python_tool(name, env_var):
+    """The path of the pinned Python tool `name`: `$env_var` when set, else
+    the one the skills repo's lockfile installs under `.venv/bin`."""
+    return _tool(_PYTHON_BIN, name, env_var)
+
+
+def tool_failure(path, cause):
+    """Why the tool at `path` did not start, `cause` being the OS error: a
+    lockfile's own tool that is absent is "not installed" with the command that
+    installs it; any other path (an override, a broken binary) is named with
+    the OS error, since installing would not fix it."""
+    name = Path(path).name
+    for folder, install in _INSTALL.items():
+        if path == str(Path(SKILLS_ROOT, *folder, name)) and not Path(path).exists():
+            return (
+                f"{name} is not installed at {path}; run `{install}` in {SKILLS_ROOT}"
+            )
+    return f"{name} at {path} could not start: {cause}"
+
+
+def run_tool(path, args, cwd, error):
     """Run the pinned tool at `path` with `args` in `cwd` and return the
-    completed process. A tool that cannot start raises `error` naming the
-    cause found: the lockfile's own tool absent is "not installed" with the
-    `npm ci` that installs it; any other path (an override, a broken binary)
-    is named with the OS error, since `npm ci` would not fix it. Nothing is
-    downloaded here."""
+    completed process. A tool that cannot start raises `error` with
+    `tool_failure`'s cause. Nothing is downloaded here."""
     try:
         return subprocess.run(
             [path, *args], cwd=cwd, capture_output=True, text=True, check=False
         )
     except OSError as exc:
-        name = Path(path).name
-        if (
-            path == str(Path(SKILLS_ROOT, "node_modules", ".bin", name))
-            and not Path(path).exists()
-        ):
-            raise error(
-                f"{name} is not installed at {path}; run `npm ci` in {SKILLS_ROOT}"
-            ) from None
-        raise error(f"{name} at {path} could not start: {exc}") from None
+        raise error(tool_failure(path, exc)) from None
 
 
 def _kept(rel):

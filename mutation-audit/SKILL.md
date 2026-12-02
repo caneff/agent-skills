@@ -126,9 +126,10 @@ in that setup.
    python3 ~/.agents/skills/mutation-audit/audit.py --run <target-module.py>
    ```
    `--run`'s argument only labels its messages; the scope is step 3's config,
-   so do step 3 first. It calls `uvx --with pytest mutmut run`, then `uvx mutmut results --all
-   true`, and parses the text. **It exits 3 and prints `INCONCLUSIVE: <why>` to
-   stderr — with no rows — when `uvx` is missing, when `mutmut run` or
+   so do step 3 first. It calls the pinned `mutmut run`, then `mutmut results
+   --all true` (both from the skills repo's `.venv`, whose pytest runs the
+   suite), and parses the text. **It exits 3 and prints `INCONCLUSIVE: <why>` to
+   stderr — with no rows — when mutmut is not installed (the line names `uv sync`), when `mutmut run` or
    `results` fails or exceeds `MUTATION_AUDIT_TIMEOUT` seconds (default 3600),
    or when the results hold no mutant line at all.** Relay that line to the user
    as the result; an inconclusive run is not a clean run and never becomes
@@ -152,8 +153,8 @@ in that setup.
    name and `line` is `null` — step 5 overwrites both.
 
 5. **Pass two — read each row, finalize it.** Pass one already set `bucket`
-   from mutmut's status; this pass fills the detail. For every row: run `uvx
-   mutmut show <mutant>` to see the diff (the specific operator/literal flip),
+   from mutmut's status; this pass fills the detail. For every row: run
+   `~/.agents/skills/.venv/bin/mutmut show <mutant>` to see the diff (the specific operator/literal flip),
    then read the target module to find the real line the diff's `-` side
    matches. Fill `line` with the real number and rewrite `failure` to name
    the concrete mutation — never the placeholder pass one wrote. Then:
@@ -236,7 +237,7 @@ python3 ~/.agents/skills/all-audits/driver.py mutation <repo> --all
   killed/total, weak-assertion and no-coverage counts, linking each module's
   own report.
 - **INCONCLUSIVE is per module, never clean.** A module whose `audit.py --run`
-  exits 3 (the mutmut subprocess-suite blocker above, a missing `uvx`/`npx`, a
+  exits 3 (the mutmut subprocess-suite blocker above, a tool not installed, a
   timeout) writes no finding rows. Its audit still writes the report and the
   manifest, adding `"inconclusive": "<why>"`; the driver keeps that as
   `inconclusive.txt` beside the module's report, the sub-index and the top
@@ -250,18 +251,17 @@ python3 ~/.agents/skills/all-audits/driver.py mutation <repo> --all
 ## JavaScript targets
 
 A `.mjs`/`.js` target runs StrykerJS's tap runner (`node --test` has no native
-Stryker runner; stryker-js #5421 is open), through `npx`, so the audited
-repo's `package.json` is never touched:
+Stryker runner; stryker-js #5421 is open), from the skills repo's
+`node_modules`, so the audited repo's `package.json` is never touched:
 
 ```sh
 python3 ~/.agents/skills/mutation-audit/audit.py --run <target.mjs>
 ```
 
-Run it from the repo root. `run_stryker` runs `npx -y -p
-@stryker-mutator/core@<v> -p @stryker-mutator/tap-runner@<v> stryker run
+Run it from the repo root. `run_stryker` runs the installed `stryker run
 <config> --testRunner tap --coverageAnalysis perTest --mutate <target>
---testFiles <target's sibling test> --reporters clear-text,json`, `<v>` being
-`STRYKER_VERSION` in `audit.py`, the one place the pin lives. It needs no
+--testFiles <target's sibling test> --reporters clear-text,json`; core and the
+tap runner are pinned by the skills repo's `package.json`. It needs no
 step 3 config. Three things it does for you, which a hand-run must repeat:
 
 - **Only the target's own test file goes to `--testFiles`.** The tap runner's
@@ -270,8 +270,8 @@ step 3 config. Three things it does for you, which a hand-run must repeat:
 - **The JSON report goes to a temp dir**, through a config file passed by
   path (`stryker run` has no CLI flag for `jsonReporter.fileName`), so no
   `reports/` lands in the checkout. Stryker removes `.stryker-tmp/` itself.
-- **It exits 3 with `INCONCLUSIVE: <why>`**, no rows, when `npx` is missing,
-  the sibling test file is missing, Stryker fails or exceeds
+- **It exits 3 with `INCONCLUSIVE: <why>`**, no rows, when Stryker is not installed
+  (the line names `npm ci`), the sibling test file is missing, Stryker fails or exceeds
   `MUTATION_AUDIT_TIMEOUT` (its whole process group is killed), the report
   holds no judged mutant, or a mutant is `RuntimeError`/`Pending`. After an
   INCONCLUSIVE run, do step 7's cleanup: a killed or failed Stryker can

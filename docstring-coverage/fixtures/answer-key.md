@@ -4,7 +4,7 @@ Both tools run over `docstring-coverage/fixtures/sample.py`:
 
 ```sh
 scope="$(realpath docstring-coverage/fixtures/sample.py)"
-uvx ruff check --select D100,D101,D102,D103,D104,D105,D106,D107 --output-format json "$scope"
+~/.agents/skills/.venv/bin/ruff check --select D100,D101,D102,D103,D104,D105,D106,D107 --output-format json "$scope"
 uvx interrogate -v "$scope"
 ```
 

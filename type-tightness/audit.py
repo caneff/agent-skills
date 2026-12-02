@@ -466,7 +466,7 @@ def scan_js(root, tsc_bin=None):
         cfg = Path(tmp) / "tsconfig.json"
         with cfg.open("w", encoding="utf-8") as f:
             json.dump(config, f)
-        done = auditlib.run_node_tool(tsc_bin, ["-p", str(cfg)], root, TscFailed)
+        done = auditlib.run_tool(tsc_bin, ["-p", str(cfg)], root, TscFailed)
     if done.returncode not in (0, 1):
         raise TscFailed(
             f"tsc exited {done.returncode}: {(done.stderr or done.stdout).strip()[:500]}"
