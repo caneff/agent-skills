@@ -230,7 +230,8 @@ python3 ~/.agents/skills/all-audits/driver.py mutation <repo> --all
   to the core count otherwise, which at `MUTATION_JOBS` 4 started about 124
   workers on the 32-core box. Keep `MUTATION_JOBS` × `MUTATION_CONCURRENCY`
   well under the core count (`flow/claude/MACHINE-LOAD.md`). A value that is
-  not a positive integer makes the module INCONCLUSIVE.
+  not a positive integer stops the driver run (exit 2) before any module
+  starts; a hand `audit.py --run` reports it INCONCLUSIVE.
 - **One report.** `collection/mutation/index.html` lists every module with its
   killed/total, weak-assertion and no-coverage counts, linking each module's
   own report.

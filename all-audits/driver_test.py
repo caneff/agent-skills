@@ -2003,6 +2003,18 @@ def test_mutation_jobs_must_be_a_positive_integer(tmp_path):
         assert "creating worktree" not in r.stdout
 
 
+def test_mutation_concurrency_must_be_a_positive_integer(tmp_path):
+    repo, tmp = _mkdirs(tmp_path, "repo", "tmp")
+    _repo_with_two_tested_modules(repo)
+    for bad in ("0", "many"):
+        r = _mutation_all(repo, tmp, str(Path(tmp, "out")), MUTATION_CONCURRENCY=bad)
+        assert (
+            r.returncode == 2
+            and "MUTATION_CONCURRENCY must be a positive integer" in r.stderr
+        ), r.stdout + r.stderr
+        assert "creating worktree" not in r.stdout
+
+
 def _multi_fixture(tmp, names):
     """Local clones named `names`, each with a bare `origin` holding `main`;
     returns (repo paths, env with the fake claude and fake gh on PATH)."""

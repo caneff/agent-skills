@@ -168,7 +168,10 @@ def _run_cli(argv, path_dirs, cwd=None, extra_env=None):
     interpreter's own dir; returns (returncode, stdout, stderr)."""
     # PATH is exactly `path_dirs`: the interpreter is run by absolute path, and
     # the stub uses only shell builtins, so a real uvx cannot leak in.
-    env = dict(os.environ, PATH=os.pathsep.join(path_dirs), **(extra_env or {}))
+    # MUTATION_CONCURRENCY is dropped first: a value exported in the shell
+    # running the gate must not change the default these tests assert.
+    base = {k: v for k, v in os.environ.items() if k != "MUTATION_CONCURRENCY"}
+    env = dict(base, PATH=os.pathsep.join(path_dirs), **(extra_env or {}))
     r = subprocess.run(
         [sys.executable, AUDIT_PY, *argv],
         capture_output=True,
@@ -574,9 +577,8 @@ def _stryker_args(d, cwd, extra_env=None):
 
 
 def test_stryker_concurrency_is_bounded_and_overridable():
-    """Stryker defaults to cores-1 workers per module, so `driver.py mutation`
-    at MUTATION_JOBS=4 started ~124 on 32 cores. `--concurrency` is always
-    passed: 2 by default, `MUTATION_CONCURRENCY` when set, and a value that
+    """`--concurrency` is always passed (why: SKILL.md § Whole-repo mode):
+    2 by default, `MUTATION_CONCURRENCY` when set, and a value that
     is not a positive integer stops the run before Stryker starts."""
     with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as cwd:
         _code, _err, args = _stryker_args(d, cwd)
@@ -585,7 +587,7 @@ def test_stryker_concurrency_is_bounded_and_overridable():
             d, cwd, {"MUTATION_CONCURRENCY": "3"}
         )
         assert args[args.index("--concurrency") + 1] == "3", args
-        for bad in ("0", "-1", "many", ""):
+        for bad in ("0", "-1", "many", "", "²"):
             (Path(d) / "argv.json").unlink(missing_ok=True)
             code, err, args = _stryker_args(d, cwd, {"MUTATION_CONCURRENCY": bad})
             assert code == 3 and "MUTATION_CONCURRENCY" in err, (bad, code, err)
@@ -593,8 +595,7 @@ def test_stryker_concurrency_is_bounded_and_overridable():
 
 
 def test_mutmut_max_children_is_bounded_and_overridable():
-    """mutmut defaults `--max-children` to os.cpu_count(): the same
-    unbounded fan-out as Stryker. It gets the same knob and default."""
+    """mutmut gets the same knob and default as Stryker, as `--max-children`."""
     with tempfile.TemporaryDirectory() as d:
         _stub_uvx(d, 0, "    sample.x_f__mutmut_1: killed")
         _run_cli(["--run", "sample.py"], [d])

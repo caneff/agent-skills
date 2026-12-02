@@ -180,11 +180,9 @@ def _run_bounded(args, target):
 
 
 def _concurrency():
-    """Workers one mutation tool may start: `MUTATION_CONCURRENCY`, default 2.
-    Stryker and mutmut each default to the core count, so `driver.py mutation`
-    at `MUTATION_JOBS` modules at once started about 124 workers on a 32-core
-    box. Keep `MUTATION_JOBS` x this well under the core count. A value that
-    is not a positive integer raises `Inconclusive` before anything starts."""
+    """Workers one mutation tool may start: `MUTATION_CONCURRENCY`, default 2
+    (why and how to size it: SKILL.md § Whole-repo mode). A value that is not
+    a positive integer raises `Inconclusive` before anything starts."""
     raw = os.environ.get("MUTATION_CONCURRENCY", "2")
     if not raw.isascii() or not raw.isdigit() or int(raw) < 1:
         raise Inconclusive(
