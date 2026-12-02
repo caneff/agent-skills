@@ -246,6 +246,11 @@
             "type": "command",
             "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/refresh-landed.sh",
             "statusMessage": "Refreshing landed page"
+          },
+          {
+            "type": "command",
+            "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/fast-forward-primary.sh",
+            "statusMessage": "Syncing primary checkout"
           }
         ]
       },
