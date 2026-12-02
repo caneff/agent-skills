@@ -1,8 +1,7 @@
 import type { EngineInterface, Register } from 'claude-code'
 
 // The failure signature ADR 0003 rules a watch on a still-running job matches:
-// the early wake. An ended run is judged by its exit record alone, so a match
-// in one that ended rc=0 is detail, never a failure (#2148).
+// the early wake. What a match means once the run has ended is that ADR's rule.
 // Matched against a progress line (`<timestamp> <text>`) with `grep -P` (#1894).
 // A line whose text opens, indentation aside, with a pass mark (✔ ✓ ok) never
 // matches, whatever it names: a passing test title may say Error or Killed. The
@@ -145,7 +144,7 @@ const check = async ($: EngineInterface, run: Run) => {
 // One wake for a group (the rule is in flow/bin/job-run's header). A failure
 // line alone, in a member still running, wakes but ends no watch: the group
 // still wakes at its last end or an ended failure, as a run with no group does.
-// A member that ended is failed by its exit record alone, whatever it printed.
+// A matched line fails only a running member (ADR 0003).
 // Marking every member, a running one included, is what silences the rest; a
 // wake that did not enter the session marks none, so it is sent again.
 const checkGroup = async ($: EngineInterface, group: string, members: Run[]) => {

@@ -245,6 +245,15 @@ test('a job that ends with a failure line never seen mid-run names the line in t
   expect(w.wakes[0]).toContain('matched line: t std::bad_alloc')
 })
 
+test('a single run that ended rc=0 shows a matched line as detail and keeps its exit record as its status', async ($, on) => {
+  const w = world(on)
+  await bash($, w, START, () => {
+    w.jobs.hunt = job('100', DONE, { progress: ['t Traceback (most recent call last):'] })
+  })
+  await w.clock.advance(POLL)
+  expect(w.wakes).toEqual([`job-wake: job hunt: ${DONE[1]}\nmatched line: t Traceback (most recent call last):\nprogress: ${JOBS}/hunt/progress`])
+})
+
 test('a job another session started never wakes this one', async ($, on) => {
   const w = world(on)
   w.jobs.theirs = job('7', [0, 'finished theirs rc=1 cause=exit ended=t'], { session: 'S2', progress: ['t Error'] })
