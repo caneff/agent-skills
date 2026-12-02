@@ -3212,9 +3212,7 @@ def test_the_sweep_command_wires_the_process_probe_in(monkeypatch, capsys):
     the argument and every #1266-shaped wait reads `stalled` again."""
     seen = []
     monkeypatch.setattr(loop.shutil, "which", lambda name: "/bin/herdr")
-    monkeypatch.setattr(
-        agents, "herdr_get", lambda agent, timeout: herdr_agent("idle")
-    )
+    monkeypatch.setattr(agents, "herdr_get", lambda agent, timeout: herdr_agent("idle"))
     monkeypatch.setattr(
         agents,
         "live_jobs",
@@ -3231,11 +3229,16 @@ def test_the_sweep_command_wires_the_process_probe_in(monkeypatch, capsys):
 
 
 def ps_table(*rows):
-    return (0, "".join(f"{pid} {ppid} {comm} {args}\n" for pid, ppid, comm, args in rows))
+    return (
+        0,
+        "".join(f"{pid} {ppid} {comm} {args}\n" for pid, ppid, comm, args in rows),
+    )
 
 
 def session_answer(sid):
-    return {"result": {"agent": {"agent_status": "idle", "agent_session": {"value": sid}}}}
+    return {
+        "result": {"agent": {"agent_status": "idle", "agent_session": {"value": sid}}}
+    }
 
 
 def test_live_jobs_reads_shell_children_of_the_session_and_ignores_mcp_servers():
@@ -3248,13 +3251,24 @@ def test_live_jobs_reads_shell_children_of_the_session_and_ignores_mcp_servers()
         (201, 200, "uv", "uv tool uvx google-docs-mcp"),
     )
     sessions = lambda: {"sid-1": 100, "sid-2": 200}
-    assert agents.live_jobs(session_answer("sid-2"), sessions=sessions, ps=lambda cmd: table) == []
-    found = agents.live_jobs(session_answer("sid-1"), sessions=sessions, ps=lambda cmd: table)
+    assert (
+        agents.live_jobs(
+            session_answer("sid-2"), sessions=sessions, ps=lambda cmd: table
+        )
+        == []
+    )
+    found = agents.live_jobs(
+        session_answer("sid-1"), sessions=sessions, ps=lambda cmd: table
+    )
     assert len(found) == 1 and "node --test suites" in found[0], found
 
 
 def test_live_jobs_refuses_an_unresolvable_session_or_a_failed_ps():
     with pytest.raises(agents.AgentError):
-        agents.live_jobs(session_answer("nope"), sessions=lambda: {}, ps=lambda cmd: (0, "1 0 a b\n"))
+        agents.live_jobs(
+            session_answer("nope"), sessions=dict, ps=lambda cmd: (0, "1 0 a b\n")
+        )
     with pytest.raises(agents.AgentError):
-        agents.live_jobs(session_answer("s"), sessions=lambda: {"s": 5}, ps=lambda cmd: (1, ""))
+        agents.live_jobs(
+            session_answer("s"), sessions=lambda: {"s": 5}, ps=lambda cmd: (1, "")
+        )

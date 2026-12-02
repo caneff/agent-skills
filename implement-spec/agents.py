@@ -49,9 +49,7 @@ def _run_counted(cmd, timeout=10):
     subprocess failure reads as a failed run, not a crash: the caller
     decides whether that is refusable."""
     try:
-        done = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=timeout
-        )
+        done = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     except (OSError, subprocess.SubprocessError) as exc:
         return 1, f"{exc}"
     return done.returncode, done.stdout
@@ -454,7 +452,12 @@ def live_jobs(answer, timeout=10, sessions=None, ps=None):
         parts = line.split(None, 3)
         if len(parts) >= 3 and parts[0].isdigit() and parts[1].isdigit():
             rows.append(
-                (int(parts[0]), int(parts[1]), parts[2], parts[3] if len(parts) > 3 else "")
+                (
+                    int(parts[0]),
+                    int(parts[1]),
+                    parts[2],
+                    parts[3] if len(parts) > 3 else "",
+                )
             )
     if not rows:
         raise AgentError("could not read the process table (`ps` listed nothing)")
