@@ -229,6 +229,8 @@ spec = "--spec" in argv
 if "--await-slot" in argv:  # waits for room, dispatching nothing
     with open(env["DISPATCH_LOG"] + ".await", "a") as f:
         f.write(json.dumps(argv) + "\n")
+    if int(env.get("AWAIT_BOUND_TIMES", "0")) >= open(env["DISPATCH_LOG"] + ".await").read().count("\n"):
+        sys.stderr.write("implement-dispatch: still no room after 1800s: 28 implement sessions are live\n"); sys.exit(69)
     if env.get("AWAIT_FAIL"):
         sys.stderr.write("implement-dispatch: herdr agent list failed or timed out, so the live implement sessions cannot be counted\n"); sys.exit(1)
     sys.exit(0)
@@ -1245,6 +1247,16 @@ def test_a_spec_dispatch_at_a_cap_waits_for_a_spec_runs_slot_2152(sb):
     r = sb.drain("--once", env={"AT_CAP_TIMES": "1", "SPEC_SLICES": "2"})
     assert r.returncode == 0, r.stdout + r.stderr
     assert [a[2:] for a in await_calls(sb)] == [["--await-slot", "--spec", "1"]]
+
+
+def test_a_wait_that_reaches_its_bound_dispatches_and_waits_again_2152(sb):
+    sb.write_state({1: {}})
+    r = sb.drain(env={"AT_CAP_TIMES": "2", "AWAIT_BOUND_TIMES": "2"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert [c["n"] for c in sb.dispatch_runs()] == ["1", "1", "1"]
+    assert r.stdout.count("waiting: #1 ") == 2
+    assert "bundle ended: #1  merged" in r.stdout
+    assert "stopped:" not in r.stdout
 
 
 def test_a_wait_for_a_slot_that_fails_stops_the_drain_2152(sb):

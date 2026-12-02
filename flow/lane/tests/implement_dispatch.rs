@@ -2980,6 +2980,7 @@ fn a_spec_dispatch_past_the_live_spec_run_cap_is_refused() {
     f.set_agents(&spec_agents(8));
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--spec", "395"], &spec_scenario());
     assert!(refused(&out, &f.calls(), &repo, "395", "spec runs"), "{}", out_text(&out));
+    assert_eq!(out.status.code(), Some(69), "{}", out_text(&out));
 }
 
 #[test]
@@ -3653,6 +3654,7 @@ fn a_slice_dispatch_at_the_session_cap_is_refused() {
     let scenario = with(&default_scenario(), &[("GH_PARENT_395", "500")]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
     assert!(refused(&out, &f.calls(), &repo, "395", "28 implement sessions are live, at the cap of 28"), "{}", out_text(&out));
+    assert_eq!(out.status.code(), Some(69), "{}", out_text(&out));
 }
 
 #[test]
@@ -3663,6 +3665,7 @@ fn a_spec_dispatch_at_the_session_cap_is_refused() {
     f.set_agents(&sessions_of("other", 2, 26));
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--spec", "395"], &spec_scenario());
     assert!(refused(&out, &f.calls(), &repo, "395", "28 implement sessions are live"), "{}", out_text(&out));
+    assert_eq!(out.status.code(), Some(69), "{}", out_text(&out));
 }
 
 #[test]
@@ -3845,4 +3848,73 @@ fn await_slot_for_a_spec_run_ignores_the_worker_cap_and_a_failed_listing_is_no_s
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--await-slot"], &scenario);
     assert!(!out.status.success(), "{}", out_text(&out));
     assert!(out_text(&out).contains("cannot be counted"), "{}", out_text(&out));
+}
+
+#[test]
+fn await_slot_for_a_spec_run_waits_at_the_spec_run_cap_and_gives_up_at_its_bound() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokupad-scripts", "main");
+    f.set_agents(&spec_agents(8));
+    let scenario = with(&default_scenario(), &[("LANE_SLOT_POLL_MS", "20"), ("LANE_SLOT_WAIT_MS", "300")]);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--await-slot", "--spec", "395"], &scenario);
+    assert_eq!(out.status.code(), Some(69), "{}", out_text(&out));
+    assert!(out_text(&out).contains("still no room after"), "{}", out_text(&out));
+    assert!(out_text(&out).contains("8 spec runs are live"), "{}", out_text(&out));
+    // A worker is not bound by the spec-run cap.
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--await-slot"], &scenario);
+    assert!(out.status.success(), "{}", out_text(&out));
+}
+
+#[test]
+fn await_slot_refuses_arguments_it_would_ignore() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokupad-scripts", "main");
+    let r = repo.to_str().unwrap();
+    for extra in [&["395"][..], &["--model", "opus"], &["--controller", "x"], &["--run", "x"], &["--slots", "2"], &["--clump"], &["--resume"], &["--spec", "x"]] {
+        let args: Vec<&str> = ["--repo", r, "--await-slot"].iter().chain(extra).copied().collect();
+        let out = f.dispatch(&args, &default_scenario());
+        assert_eq!(out.status.code(), Some(1), "{extra:?}: {}", out_text(&out));
+        assert!(out_text(&out).contains("--await-slot takes only"), "{extra:?}: {}", out_text(&out));
+    }
+}
+
+// C4: the dispatch's own slot, held while it is still starting, and the lock
+// it counts under.
+#[test]
+fn a_running_dispatch_holds_its_slot_until_its_agent_starts() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    let slow = with(&default_scenario(), &[("IMPLEMENT_SESSION_CAP", "1"), ("LANE_SEED_TRUST_DELAY_MS", "3000")]);
+    let second = with(&default_scenario(), &[("IMPLEMENT_SESSION_CAP", "1")]);
+    let slot = f.home().join(".implement-dispatch-slots/sudokumaker-custom-constrain-395");
+    std::thread::scope(|s| {
+        let first = s.spawn(|| f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &slow));
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while !slot.exists() {
+            assert!(std::time::Instant::now() < until, "the first dispatch took no slot");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "396"], &second);
+        assert!(out_text(&out).contains("1 implement sessions are live"), "{}", out_text(&out));
+        assert_eq!(out.status.code(), Some(69), "{}", out_text(&out));
+        let first = first.join().unwrap();
+        assert!(first.status.success(), "{}", out_text(&first));
+    });
+}
+
+#[test]
+fn a_dispatch_counts_sessions_only_under_the_box_wide_cap_lock() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    let mut holder = std::process::Command::new("flock").arg(f.home().join(".implement-dispatch-cap.lock")).args(["sleep", "5"]).spawn().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let scenario = with(&default_scenario(), &[("LANE_CLAIM_LOCK_WAIT_MS", "200")]);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
+    let _ = holder.kill();
+    let _ = holder.wait();
+    assert!(refused(&out, &f.calls(), &repo, "395", ".implement-dispatch-cap.lock"), "{}", out_text(&out));
 }

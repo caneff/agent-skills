@@ -12,20 +12,20 @@ below the anchor never join its bundle, because the worker's branch and herdr
 agent are named for the lowest ticket of a bundle.
 
 `drain` leaves a `drain anchor:` comment on it, has one headless one-turn
-`claude -p` session choose the **bundle** (the other unblocked ready tickets
-it would naturally fix in the same PR, at most `--bundle-max` in all; the
-anchor alone, with a `drain chooser:` comment saying why, when the session
-fails), records the choice in a `drain bundle: <tickets> (of <k> candidates)`
-comment, singles included, and starts the bundle through `implement-dispatch`,
-the one dispatch path: claim, worktree, an interactive worker in a herdr pane
-named `<repo-short>-<anchor>` that shows in `herdr agent list` (#1415). A
-dispatch refused at a cap (the box's session cap or the repo's declared worker
-cap, #2152, #2212) is waited out: a `waiting:` line, then the dispatch again
-once `implement-dispatch --await-slot` returns. A headless build cannot wait on its reviewers,
-which is an exit in `-p` mode, so the worker is an ordinary interactive one
-and `drain` waits for it: its PR appears and its pane goes idle, under a
-three-hour wall clock. A worker that sits idle or blocked with no PR for half
-an hour has stalled (the ticket's own evidence of a healthy wait on a
+`claude -p` session choose the **bundle** (the other unblocked ready tickets it
+would naturally fix in the same PR, at most `--bundle-max` in all; the anchor
+alone, with a `drain chooser:` comment saying why, when the session fails),
+records the choice in a `drain bundle: <tickets> (of <k> candidates)` comment,
+singles included, and starts the bundle through `implement-dispatch`, the one
+dispatch path: claim, worktree, an interactive worker in a herdr pane named
+`<repo-short>-<anchor>` that shows in `herdr agent list` (#1415). A dispatch
+refused at a cap (the box's session cap or the repo's declared worker cap,
+#2152, #2212) is waited out: a `waiting:` line, then the dispatch again once
+`implement-dispatch --await-slot` returns. A headless build cannot wait on its
+reviewers, which is an exit in `-p` mode, so the worker is an ordinary
+interactive one and `drain` waits for it: its PR appears and its pane goes idle,
+under a three-hour wall clock. A worker that sits idle or blocked with no PR for
+half an hour has stalled (the ticket's own evidence of a healthy wait on a
 reviewer is 22 minutes), unless it is idle beside a live `job-run` job of its
 own, which restarts the half hour (#1715). A worker idle with no PR past it,
 plain or spec run, is prompted once through herdr (a `resumed:` line) and gets
@@ -1113,14 +1113,16 @@ def dispatch(ctx, bundle, kind, resume=False):
 
 
 def await_slot(ctx, bundle, kind):
-    """Block until `implement-dispatch` has room for this bundle."""
+    """Block until `implement-dispatch` has room for this bundle, or until its
+    wait reaches its own bound (exit `AT_CAP_EXIT`): the caller dispatches
+    again either way, and a box still full is said again."""
     spec = ["--spec", str(bundle[0])] if kind == SPEC else []
     out = subprocess.run(
         ["implement-dispatch", "--repo", ctx.root, "--await-slot", *spec],
         capture_output=True,
         text=True,
     )
-    if out.returncode:
+    if out.returncode not in (0, AT_CAP_EXIT):
         raise DrainStop(
             f"implement-dispatch --await-slot failed: {one_line(out.stderr or out.stdout, 250)}"
         )

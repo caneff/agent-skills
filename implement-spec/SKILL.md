@@ -238,7 +238,8 @@ slices) and take the resume path below, never `runfile.py start`.
    box's session cap, or the repo's declared worker cap), not a failure:
    register nothing, park nothing, and dispatch it again on the next tick.
    With no worker of this run live nothing wakes that tick, so start the wait
-   in the background and end the turn; its completion is the tick:
+   in the background and end the turn; its completion, room or 30 minutes
+   still full, is the tick:
    `job-run --name await-slot-<run-id> --timeout 0 -- implement-dispatch --repo <checkout> --await-slot`.
    When two in-flight branches turn out to touch
    the same files, the collision procedure, the closure defect it implies,

@@ -135,8 +135,9 @@ have applied: the ticket is read back and, when its claim is on, released too.
 
 A refusal whose cause is a failed read of the named tickets or their blockers
 (a timeout or a transport error, never an answer about the ticket) exits 75, `EX_TEMPFAIL`, and names the
-failure; a refusal at a cap exits 69 (below); every other refusal exits 1. A ticket's body read is tried 3 times
-before it refuses, so one slow read passes (#2133).
+failure; a refusal at a cap exits 69 (below); every other refusal exits 1. A
+ticket's body read is tried 3 times before it refuses, so one slow read passes
+(#2133).
 
 --resume (with --spec) starts a fresh spec-run controller in a spec's kept
 workspace: the spec must be labelled in-progress and spec, its `spec-<n>`
@@ -185,9 +186,10 @@ Every mode refuses when 28 implement sessions are live: herdr agents named
 `<repo>-spec-<n>` (spec runs) or `<repo>-<n>` (workers, slices included) that
 are not done, plus the dispatches still starting, of any repo
 (IMPLEMENT_SESSION_CAP overrides the 28, for tests).
-Spec mode refuses when 8 or more spec runs are live, too. A dispatch holds its slot, a locked file under
-~/.implement-dispatch-slots/, until its agent has started, so dispatches of
-every repo under one HOME count each other. An agent list that fails refuses.
+Spec mode refuses when 8 or more spec runs are live, too. A dispatch holds its
+slot, a locked file under ~/.implement-dispatch-slots/, until its agent has
+started, so dispatches of every repo under one HOME count each other. An agent
+list that fails refuses.
 
 A repo declares a worker cap in docs/agents/dispatch.md, read from
 origin/<default>: one bullet starting `- **Dispatch cap**` whose text says
@@ -196,11 +198,12 @@ are live; spec runs do not count, and any other limit the bullet states is the
 controller's own to count. A bullet with no such number, or a second bullet,
 refuses.
 
-A refusal that only waiting clears (the session cap or the repo's worker cap)
-exits 69, `EX_UNAVAILABLE`. `implement-dispatch [--repo <path>] --await-slot
-[--spec <n>]` dispatches nothing: it returns once those caps have room (with
---spec, the session cap only), counting every 30 s, and fails at once when it
-cannot count.
+A refusal that only waiting clears (any of the three caps) exits 69,
+`EX_UNAVAILABLE`. `implement-dispatch [--repo <path>] --await-slot [--spec <n>]`
+dispatches nothing: it returns once the caps that bind a worker have room, or
+with --spec those that bind a spec run, counting every 30 s. Still full after
+30 minutes, it exits 69 naming the cap; it fails at once when it cannot count.
+It takes no other argument.
 
 Refuses, with nothing claimed or created, when any named issue is not open and
 labelled exactly one of ready-for-agent and ready-for-human, it carries a held
@@ -1436,8 +1439,9 @@ fn session_kind(name: &str) -> Option<Session> {
     Some(if head.ends_with("-spec") { Session::SpecRun } else { Session::Worker })
 }
 
-/// The herdr agent name of ticket `n` in the checkout named `repo_name`: the
-/// repo's name cut so the whole fits herdr's 32 characters.
+/// The herdr agent name made of the checkout named `repo_name` and `suffix`
+/// (`-<n>` or `-spec-<n>`): the repo's name is cut so the whole fits herdr's
+/// 32 characters.
 fn agent_name(repo_name: &str, suffix: &str) -> String {
     let cut = 32usize.saturating_sub(suffix.len());
     let repo_part: String = repo_name.chars().take(cut).collect();
@@ -1564,9 +1568,13 @@ fn declared_worker_cap(primary: &str, default: &str) -> Result<Option<usize>, St
 }
 
 /// Which cap a new session of `repo_name` would break, as the refusal to
-/// print; `None` when there is room. `worker_cap` binds a worker, never a
-/// spec run.
+/// print; `None` when there is room. The spec-run cap binds a spec run,
+/// `worker_cap` a worker.
 fn over_cap(live: &[String], mode: Mode, repo_name: &str, worker_cap: Option<usize>) -> Result<Option<String>, String> {
+    let specs = live.iter().filter(|a| session_kind(a) == Some(Session::SpecRun)).count();
+    if matches!(mode, Mode::Spec { .. }) && specs >= SPEC_RUN_CAP {
+        return Ok(Some(format!("{specs} spec runs are live, at the cap of {SPEC_RUN_CAP}; dispatch again when one lands")));
+    }
     let cap = session_cap()?;
     if live.len() >= cap {
         return Ok(Some(format!("{} implement sessions are live, at the cap of {cap}; dispatch again when one lands", live.len())));
@@ -1582,7 +1590,21 @@ fn over_cap(live: &[String], mode: Mode, repo_name: &str, worker_cap: Option<usi
     Ok(None)
 }
 
-/// A slot held for `agent` until this value drops.
+/// Counts the live sessions under the cap lock and says which cap a new
+/// session of the checkout at `primary` would break. The lock comes back with
+/// the answer, so a caller takes its slot before another dispatch counts.
+fn check_caps(primary: &str, default: &str, mode: Mode) -> Result<(ClaimLock, Option<String>), String> {
+    let repo_name = Path::new(primary).file_name().and_then(|f| f.to_str()).unwrap_or("");
+    let worker_cap = match mode {
+        Mode::Plain => declared_worker_cap(primary, default)?,
+        Mode::Spec { .. } => None,
+    };
+    let lock = cap_lock()?;
+    let why = over_cap(&live_sessions()?, mode, repo_name, worker_cap)?;
+    Ok((lock, why))
+}
+
+/// A held slot file, removed when this value drops.
 struct Slot {
     path: PathBuf,
     _file: std::fs::File,
@@ -1614,23 +1636,27 @@ fn slot_poll() -> Duration {
     env_ms_or("LANE_SLOT_POLL_MS", 30_000)
 }
 
-/// `--await-slot`: return once a dispatch of this repo would pass the caps,
-/// the repo's worker cap only for a worker (no `--spec`). It takes no slot, so
-/// the dispatch that follows counts again. A count that cannot be taken fails
-/// at once.
-fn await_slot(repo: &str, mode: Mode) -> Result<(), String> {
-    let listing = worktree::list_timeout(repo, git_query_timeout())?;
-    let primary = listing.primary().to_string();
-    let default = git_origin::default_branch_timeout(Path::new(&primary), git_query_timeout())?;
-    let repo_name = Path::new(&primary).file_name().and_then(|f| f.to_str()).unwrap_or("");
+/// How long one `--await-slot` waits before it gives up with `AT_CAP_EXIT`, so
+/// a box that stays full is said again and again, never waited on in silence.
+/// `LANE_SLOT_WAIT_MS` shortens it for tests.
+fn slot_wait() -> Duration {
+    env_ms_or("LANE_SLOT_WAIT_MS", 30 * 60 * 1000)
+}
+
+/// `--await-slot`: return once a dispatch of this repo would pass the caps. It
+/// takes no slot, so the dispatch that follows counts again. A count that
+/// cannot be taken fails at once; caps still reached after `slot_wait` exit
+/// `AT_CAP_EXIT`, naming the one reached.
+fn await_slot(repo: &str, mode: Mode) -> Result<(), ExitCode> {
+    let primary = worktree::list_timeout(repo, git_query_timeout()).map_err(die)?.primary().to_string();
+    let default = git_origin::default_branch_timeout(Path::new(&primary), git_query_timeout()).map_err(die)?;
+    let (wait, started) = (slot_wait(), std::time::Instant::now());
     loop {
-        let worker_cap = declared_worker_cap(&primary, &default)?;
-        let live = {
-            let _lock = cap_lock()?;
-            live_sessions()?
-        };
-        if over_cap(&live, mode, repo_name, worker_cap)?.is_none() {
-            return Ok(());
+        let (lock, why) = check_caps(&primary, &default, mode).map_err(die)?;
+        drop(lock);
+        let Some(why) = why else { return Ok(()) };
+        if started.elapsed() >= wait {
+            return Err(die_at_cap(format!("still no room after {}s: {why}", wait.as_secs())));
         }
         std::thread::sleep(slot_poll());
     }
@@ -1760,11 +1786,20 @@ fn run() -> Result<(), ExitCode> {
     };
 
     if args.await_slot {
-        // Only `--spec` matters of the rest: it asks about a spec run's room,
-        // which a repo's worker cap does not bind.
+        // `--spec <n>` asks about a spec run's room. Anything that only means
+        // something to a dispatch is refused, never silently dropped.
+        let numbered = if args.spec {
+            args.ns.len() == 1 && args.ns[0].chars().all(|c| c.is_ascii_digit())
+        } else {
+            args.ns.is_empty()
+        };
+        let extra = args.model.is_some() || args.controller.is_some() || args.run.is_some() || args.slots.is_some() || args.clump || args.resume;
+        if !numbered || extra {
+            return Err(die("--await-slot takes only --repo <path> and --spec <issue number>"));
+        }
         let mode = if args.spec { Mode::Spec { slots: DEFAULT_SPEC_SLOTS } } else { Mode::Plain };
         let repo = args.repo.clone().unwrap_or_else(|| env::current_dir().map(|p| p.display().to_string()).unwrap_or_default());
-        return await_slot(&repo, mode).map_err(die);
+        return await_slot(&repo, mode);
     }
     if args.ns.is_empty() {
         return Err(die("name one issue number"));
@@ -2069,18 +2104,9 @@ fn run() -> Result<(), ExitCode> {
     // session starts; the live count is what stops the burst (#1904, #2152).
     // The slot is held until `herdr agent start` has run, so the next count,
     // from any repo, includes this dispatch.
-    let worker_cap = match mode {
-        Mode::Plain => declared_worker_cap(&primary, &default).map_err(die)?,
-        Mode::Spec { .. } => None,
-    };
     let slot = {
-        let _lock = cap_lock().map_err(die)?;
-        let live = live_sessions().map_err(die)?;
-        let specs = live.iter().filter(|a| session_kind(a) == Some(Session::SpecRun)).count();
-        if matches!(mode, Mode::Spec { .. }) && specs >= SPEC_RUN_CAP {
-            return Err(die(format!("{specs} spec runs are live, at the cap of {SPEC_RUN_CAP}; dispatch again when one lands")));
-        }
-        if let Some(why) = over_cap(&live, mode, repo_name, worker_cap).map_err(die)? {
+        let (_lock, why) = check_caps(&primary, &default, mode).map_err(die)?;
+        if let Some(why) = why {
             return Err(die_at_cap(why));
         }
         take_slot(&agent).map_err(die)?
