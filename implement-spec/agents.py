@@ -42,14 +42,16 @@ HERDR_COUNTER = "`herdr agent list` working panes plus claude pids no pane resol
 UNSTATED_COUNTER = "count supplied by the caller"
 
 
-def _run_counted(cmd):
+def _run_counted(cmd, timeout=10):
     """(status, stdout) for a counting command — `ps` or `herdr` — run with
     a 10s timeout; the default `ps`/`run` both counters take when the
     caller passes none. An `OSError` (the binary is missing) or a
     subprocess failure reads as a failed run, not a crash: the caller
     decides whether that is refusable."""
     try:
-        done = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+        done = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=timeout
+        )
     except (OSError, subprocess.SubprocessError) as exc:
         return 1, f"{exc}"
     return done.returncode, done.stdout
@@ -422,7 +424,7 @@ def herdr_get(agent, timeout):
 _SHELLS = ("bash", "sh", "zsh", "dash")
 
 
-def live_jobs(answer, sessions=None, ps=None):
+def live_jobs(answer, timeout=10, sessions=None, ps=None):
     """The live background jobs under a worker's session, one description each.
 
     A job is a **shell** that is a direct child of the worker's `claude`
@@ -443,16 +445,21 @@ def live_jobs(answer, sessions=None, ps=None):
     pid = (sessions or _session_pids)().get(sid) if isinstance(sid, str) else None
     if pid is None:
         raise AgentError(f"could not resolve the pane's session {sid!r} to a pid")
-    status, out = (ps or _run_counted)(["ps", "-eo", "pid=,ppid=,comm=,args="])
+    cmd = ["ps", "-eo", "pid=,ppid=,comm=,args="]
+    status, out = ps(cmd) if ps else _run_counted(cmd, timeout)
+    if status != 0:
+        raise AgentError("could not read the process table (`ps` failed)")
     rows = []
     for line in out.splitlines():
         parts = line.split(None, 3)
-        if status == 0 and len(parts) >= 3 and parts[0].isdigit() and parts[1].isdigit():
-            rows.append((int(parts[0]), int(parts[1]), parts[2], parts[3] if len(parts) > 3 else ""))
-    if status != 0 or not rows:
-        raise AgentError("could not read the process table (`ps` failed or listed nothing)")
+        if len(parts) >= 3 and parts[0].isdigit() and parts[1].isdigit():
+            rows.append(
+                (int(parts[0]), int(parts[1]), parts[2], parts[3] if len(parts) > 3 else "")
+            )
+    if not rows:
+        raise AgentError("could not read the process table (`ps` listed nothing)")
     found = []
-    for spid, ppid, comm, _args in rows:
+    for spid, ppid, comm, _ in rows:
         if ppid != pid or comm not in _SHELLS:
             continue
         below = [r for r in rows if r[1] == spid]

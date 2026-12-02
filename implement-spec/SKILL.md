@@ -369,10 +369,11 @@ behind the ranking, and what each source costs when it is read the other way:
    unsettled clump with no "PR up" on record is **`stalled`**, distinct from
    `idle`. Its turn ended with no "PR up", so it either stopped mid-lane or
    is waiting on your answer to a question; the line says to read the pane,
-   and the pane says which. One exception (#2088): a pane whose clump has a
-   `running` job record, or a live background shell under its session, is
-   **`waiting on a job`**, and the line names the job. That is a healthy
-   worker waiting for its wake; the probe that fails reads `stalled`. The record is
+   and the pane says which. One exception (#2088): a live background shell
+   under the pane's session makes it **`waiting on a job`**, and the line
+   names the job. That is a healthy worker waiting for its wake. The run
+   file's `running` job record stands in only when the process probe could
+   not run; a record the probe contradicts reads `stalled`. The record is
    the run file's `pr_up` (`references/run-file.md` § The PR-up record); with
    it, the sweep prints herdr's own word.
 
