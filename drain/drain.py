@@ -1965,9 +1965,8 @@ def nudge_text(reason, pr_up, kind):
             + f"the PR is up but drain's check of it failed: {reason} Fix that, push to the PR branch, "
             "and send no messages."
         )
-    return (
-        head + f"the PR is not up yet ({reason}). {FINISH[kind]}, and send no messages."
-    )
+    finish = FINISH[SPEC if kind == SPEC else TICKET]
+    return head + f"the PR is not up yet ({reason}). {finish}, and send no messages."
 
 
 def nudge(ctx, agent, branch, reason, kind):
