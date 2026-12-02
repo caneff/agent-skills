@@ -43,7 +43,7 @@ Every triaged issue should carry exactly one category role and one state role. I
 
 These are canonical role names — the actual label strings used in the issue tracker may differ. The mapping should have been provided to you - run `/setup-matt-pocock-skills` if not.
 
-State transitions: an unlabeled issue normally goes to `needs-triage` first; from there it moves to `needs-info`, `ready-for-agent`, `ready-for-human`, `backlog`, or `wontfix`. `needs-info` returns to `needs-triage` once the reporter replies (an outside issue) or once grilling has settled it (our own ticket). `backlog` moves to `ready-for-agent` or `ready-for-human` when whatever it waits on lands. The maintainer can override at any time — flag transitions that look unusual and ask before proceeding.
+State transitions: an unlabeled issue normally goes to `needs-triage` first; from there it moves to `needs-info`, `ready-for-agent`, `ready-for-human`, `backlog`, or `wontfix`. An outside issue's `needs-info` returns to `needs-triage` once the reporter replies. An own ticket's `needs-info` moves straight to its route (`ready-for-agent`, `ready-for-human`, `backlog` or `wontfix`) once grilling has settled it, never back to `needs-triage` (`flow/claude/WORKFLOW.md` § Issue state). `backlog` moves to `ready-for-agent` or `ready-for-human` when whatever it waits on lands. The maintainer can override at any time — flag transitions that look unusual and ask before proceeding.
 
 ## Invocation
 
