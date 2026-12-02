@@ -442,7 +442,8 @@ round follows steps 2–3 below keyed on the spec number:
    `python3 ~/.agents/skills/implement/selector_check.py command --root .`
    prints: the repo's per-change command, its `AGENTS.md` § End-to-end seam's
    `**Narrowed**` command, else its `**Seam**` (#1593). Green is the exit,
-   red is fixed and rerun. Exit 75 is a deferral, not red (below). A non-zero exit names what the section lacks: send
+   red is fixed and rerun, and exit 75 is a deferral, not red (the end of this
+   step). A non-zero exit of the resolver names what the section lacks: send
    it to the controller and run nothing on a guess. When, per the repo's
    `AGENTS.md` § End-to-end seam, the repo scopes the run for this kind of
    change, that scope governs instead of this default, and the default
@@ -460,18 +461,6 @@ round follows steps 2–3 below keyed on the spec number:
    (§ The merge step 3). This is the ticket's one suite
    run, just before "PR up"; the merger runs the same command again on the PR
    merged into current `<default>` before it merges (§ The merge step 3).
-
-   **A run that exits 75 is a deferral** (#2038, `drain/SKILL.md` § The
-   seam's exit codes): the command says "not now", such as a live step while
-   OBS streams. Under every controller, a slice included: do not retry it, do
-   not fix anything for it and run no extra run after it. Put the PR up with no
-   `Seam run at:` line and, in its place, one bare line in both the PR body and
-   "PR up": `Seam deferred at: <full 40-char sha> | <the run's last output
-   line>`. A 75 before any test ran is accepted as it stands: the merge-time
-   run is never skipped for such a PR and must exit 0 before anything merges.
-   An extra run that exits 75 after a green run keeps `Seam run at:`, gets no
-   `Extra run at:` line, so the merge runs it, and is named under Decisions
-   made with its last output line.
    The run is a parallel job (§ Control): set `TESTS_JOBS=<k>` on it and
    declare `<k>` cores before you launch. `tests/all.sh` caps an unset
    `TESTS_JOBS` in a linked worktree (#1808); a cap is not a declaration, and
@@ -484,6 +473,18 @@ round follows steps 2–3 below keyed on the spec number:
    and its `review_ledger.py append` row, a skip row not counting
    (`multi-axis-code-review/SKILL.md` § 4). A review the ledger records as
    skipped needs no sidecar.
+
+   **A run that exits 75 is a deferral** (#2038, `drain/SKILL.md` § The
+   seam's exit codes): the command says "not now", such as a live step while
+   OBS streams. Under every controller, a slice included: do not retry it, do
+   not fix anything for it and run no extra run after it. Put the PR up with no
+   `Seam run at:` line and, in its place, one bare line in both the PR body and
+   "PR up": `Seam deferred at: <full 40-char sha> | <the run's last output
+   line>`. A 75 before any test ran is accepted as it stands: the merge-time
+   run is never skipped for such a PR and must exit 0 before anything merges.
+   An extra run that exits 75 after a green run keeps `Seam run at:`, gets no
+   `Extra run at:` line, so the merge runs it, and is named under Decisions
+   made with its last output line.
 
 No second pass. Commits after the wave are checked by the seam and by the
 mechanical check, not re-reviewed; the PR body's last reviewed sha says where
