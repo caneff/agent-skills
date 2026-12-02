@@ -10,7 +10,7 @@ import pytest
 SCRIPT = Path(__file__).resolve().parent / "node-bootstrap.sh"
 
 
-@pytest.mark.parametrize("manifest", ["not json", "{}"])
+@pytest.mark.parametrize("manifest", ["not json", "{}", '{"devDependencies": {}}'])
 def test_a_manifest_naming_no_package_is_not_installed(tmp_path, manifest):
     """With npm's marker present, a package list that cannot be read, or is
     empty, runs the install and then fails: never a silent success."""
