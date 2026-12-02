@@ -14,7 +14,9 @@ and render the index). The `index` mode calls collect alone.
 Environment: `SWEEP_JOBS` caps how many audits a sweep runs at once after
 the smoke test (a positive integer, default 4; anything else exits 2 before
 any audit starts). `MUTATION_JOBS` does the same for the modules of a
-`mutation` sweep (default 4).
+`mutation` sweep (default 4); `MUTATION_CONCURRENCY` bounds the workers each
+of those modules' Stryker or mutmut starts (default 2, read by
+`mutation-audit/audit.py`).
 """
 
 import argparse
@@ -883,11 +885,11 @@ def plan_sweep(repo, selected, force, base=None, key=None):
     return plan
 
 
-def _jobs_from_env(name):
+def _jobs_from_env(name, default="4"):
     """A positive-integer concurrency cap from the environment (default 4). A
     value that is not one stops the run with exit 2; it is never rounded to a
     default."""
-    raw = os.environ.get(name, "4")
+    raw = os.environ.get(name, default)
     try:
         jobs = int(raw)
     except ValueError:
@@ -2035,6 +2037,12 @@ def mutation_jobs():
     return _jobs_from_env("MUTATION_JOBS")
 
 
+def check_mutation_concurrency():
+    """`MUTATION_CONCURRENCY` is read by `mutation-audit/audit.py`; a bad value
+    stops the sweep here, before any module starts, as `MUTATION_JOBS` does."""
+    _jobs_from_env("MUTATION_CONCURRENCY", "2")
+
+
 def mutation_cost_estimate(n, jobs=1, timeout_s=None):
     """The line printed before a whole-repo run: the module count and the
     worst case. `audit.py` bounds each of its commands by
@@ -2109,6 +2117,7 @@ def mutation_mode(repo, modules, out, whole_repo=False):
     if skipped > 0:
         print(f"… {skipped} more modules skipped (raise MUTATION_MAX to include them)")
     jobs = mutation_jobs()
+    check_mutation_concurrency()
 
     run = RunDir.create(out, worktrees=True)
     collection = run.collection
