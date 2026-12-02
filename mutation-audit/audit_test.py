@@ -583,9 +583,7 @@ def test_stryker_concurrency_is_bounded_and_overridable():
     with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as cwd:
         _code, _err, args = _stryker_args(d, cwd)
         assert args[args.index("--concurrency") + 1] == "2", args
-        _code, _err, args = _stryker_args(
-            d, cwd, {"MUTATION_CONCURRENCY": "3"}
-        )
+        _code, _err, args = _stryker_args(d, cwd, {"MUTATION_CONCURRENCY": "3"})
         assert args[args.index("--concurrency") + 1] == "3", args
         for bad in ("0", "-1", "many", "", "²"):
             (Path(d) / "argv.json").unlink(missing_ok=True)
@@ -605,7 +603,9 @@ def test_mutmut_max_children_is_bounded_and_overridable():
         (Path(d) / "uvx-argv.log").unlink()
         _run_cli(["--run", "sample.py"], [d], extra_env={"MUTATION_CONCURRENCY": "5"})
         run = next(
-            c for c in (Path(d) / "uvx-argv.log").read_text().splitlines() if "mutmut run" in c
+            c
+            for c in (Path(d) / "uvx-argv.log").read_text().splitlines()
+            if "mutmut run" in c
         )
         assert run.endswith("mutmut run --max-children 5"), run
         (Path(d) / "uvx-argv.log").unlink()
