@@ -31,7 +31,7 @@ Two **category** roles:
 Six **state** roles:
 
 - `needs-triage` — maintainer needs to evaluate
-- `needs-info` — waiting on reporter for more information
+- `needs-info` — needs grilling (our own tickets) or more information from the reporter (outside issues) before it is built
 - `ready-for-agent` — fully specified, ready for an AFK agent
 - `ready-for-human` — needs human implementation
 - `backlog` — real work, parked until something else lands or the maintainer schedules it
@@ -47,7 +47,7 @@ State transitions: an unlabeled issue normally goes to `needs-triage` first; fro
 
 ## Invocation
 
-The maintainer invokes `/triage` and describes what they want in natural language. Interpret the request and act. Examples:
+The maintainer invokes `/triage` and describes what they want in natural language. Interpret the request and act. A bare `/triage`, with nothing else said, means **prep as much as possible for drain**: the round's goal is to move every ticket it can to `ready-for-agent` with an agent brief, because `drain` works only that queue (`drain/drain.py`, `READY, HUMAN, CLAIMED =`). Run § Show what needs attention, offer the batch option, and take each item as far toward `ready-for-agent` as its evidence allows. Examples:
 
 - "Show me anything that needs my attention"
 - "Let's look at #42" (issue or PR)
@@ -64,12 +64,13 @@ tag such an item `[audit]` and route it the same way.
 
 ## Show what needs attention
 
-Query the issue tracker and present four buckets, oldest first:
+Query the issue tracker and present five buckets, oldest first:
 
 1. **Unlabeled** — never triaged.
 2. **`needs-triage`** — evaluation in progress.
 3. **`needs-info` with reporter activity since the last triage notes** — needs re-evaluation.
 4. **`backlog` whose gate has since closed** — the blocking issue is closed, or the named condition has passed. Read each one's gate comment; a parked issue nobody re-reads is a forgotten issue with better labelling.
+5. **Every other open `needs-info`** — each one bucket 3 does not already list, oldest first. These are tickets Chris or his agents filed, and `docs/agents/triage-labels.md` defines `needs-info` for them as "Needs grilling": they wait on grilling, not on a reporter, so no reporter activity ever surfaces them in bucket 3. Each needs grilling before it has a route, so each is contested and the batch option asks these one at a time (this file, § Offer the batch option).
 
 When PRs are in scope, include external PRs in these buckets and tag each line `[PR]` or `[issue]`. Discovery surfaces only *external* PRs (the tracker config defines who counts as external) — a collaborator's in-flight PR is not triage work. This filter is discovery-only; an explicitly named PR is always triaged regardless of author.
 
