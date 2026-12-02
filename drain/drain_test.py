@@ -226,6 +226,12 @@ import json, os, subprocess, sys
 env, argv = os.environ, sys.argv[1:]
 repo = argv[argv.index("--repo") + 1]
 spec = "--spec" in argv
+if "--await-slot" in argv:  # waits for room, dispatching nothing
+    with open(env["DISPATCH_LOG"] + ".await", "a") as f:
+        f.write(json.dumps(argv) + "\n")
+    if env.get("AWAIT_FAIL"):
+        sys.stderr.write("implement-dispatch: herdr agent list failed or timed out, so the live implement sessions cannot be counted\n"); sys.exit(1)
+    sys.exit(0)
 if spec:  # a spec run: the spec itself, then the slices (SPEC_SLICES) its run claims
     n = argv[argv.index("--spec") + 1]
     tickets = [n] + env.get("SPEC_SLICES", "").split()
@@ -234,6 +240,8 @@ else:
     n = str(min(int(t) for t in tickets))
 with open(env["DISPATCH_LOG"], "a") as f:
     f.write(json.dumps({"n": n, "tickets": tickets, "argv": argv}) + "\n")
+if int(env.get("AT_CAP_TIMES", "0")) >= open(env["DISPATCH_LOG"]).read().count("\n"):
+    sys.stderr.write("implement-dispatch: 28 implement sessions are live, at the cap of 28; dispatch again when one lands\n"); sys.exit(69)
 if env.get("DISPATCH_REFUSE"):
     sys.stderr.write("implement-dispatch: no herdr server is running (herdr status)\n"); sys.exit(1)
 branch = ("spec-" if spec else "implement-") + n
@@ -1211,6 +1219,44 @@ def test_a_dispatch_refusal_stops_the_drain_and_leaves_the_ticket_ready(sb):
     )
 
 
+def await_calls(sb):
+    path = Path(sb.dispatch_log + ".await")
+    return (
+        [json.loads(line) for line in read(path).splitlines()] if path.exists() else []
+    )
+
+
+def test_drain_waits_for_a_slot_when_dispatch_refuses_at_a_cap_2152(sb):
+    sb.write_state({1: {}})
+    r = sb.drain(env={"AT_CAP_TIMES": "2"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert [c["n"] for c in sb.dispatch_runs()] == ["1", "1", "1"]
+    assert [a[2:] for a in await_calls(sb)] == [["--await-slot"], ["--await-slot"]]
+    assert (
+        r.stdout.count("waiting: #1 implement-dispatch: 28 implement sessions are live")
+        == 2
+    )
+    assert "bundle ended: #1  merged" in r.stdout
+    assert "stopped:" not in r.stdout
+
+
+def test_a_spec_dispatch_at_a_cap_waits_for_a_spec_runs_slot_2152(sb):
+    sb.write_state({1: SPEC, 2: {"parent": 1}})
+    r = sb.drain("--once", env={"AT_CAP_TIMES": "1", "SPEC_SLICES": "2"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert [a[2:] for a in await_calls(sb)] == [["--await-slot", "--spec", "1"]]
+
+
+def test_a_wait_for_a_slot_that_fails_stops_the_drain_2152(sb):
+    sb.write_state({1: {}})
+    r = sb.drain(env={"AT_CAP_TIMES": "1", "AWAIT_FAIL": "1"})
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "stopped: implement-dispatch --await-slot failed" in r.stdout
+    assert "cannot be counted" in r.stdout
+    assert len(sb.dispatch_runs()) == 1
+    assert sb.labels(1) == ["ready-for-agent"]
+
+
 def test_the_bundle_is_announced_while_its_worker_is_still_building(sb):
     sb.write_state({1: {"title": "first"}, 2: {"title": "second"}})
     hold = str(Path(sb.tmp, "hold"))
@@ -1491,7 +1537,7 @@ def test_the_lock_and_agent_names_match_implement_dispatch(sb, tmp_path, monkeyp
         pass
     assert Path(home, ".implement-dispatch-claim-owner__name.lock").exists()
     # The worker's herdr agent name drain looks for is the one the Rust formats.
-    assert "(32usize).saturating_sub(suffix.len())" in source
+    assert "32usize.saturating_sub(suffix.len())" in source
     assert 'Mode::Plain => format!("-{n}")' in source
     # ...and drain's own cut, called on a checkout name past 32 characters.
     long_root = "r" * 40

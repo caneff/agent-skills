@@ -18,7 +18,10 @@ anchor alone, with a `drain chooser:` comment saying why, when the session
 fails), records the choice in a `drain bundle: <tickets> (of <k> candidates)`
 comment, singles included, and starts the bundle through `implement-dispatch`,
 the one dispatch path: claim, worktree, an interactive worker in a herdr pane
-named `<repo-short>-<anchor>` that shows in `herdr agent list` (#1415). A headless build cannot wait on its reviewers,
+named `<repo-short>-<anchor>` that shows in `herdr agent list` (#1415). A
+dispatch refused at a cap (the box's session cap or the repo's declared worker
+cap, #2152, #2212) is waited out: a `waiting:` line, then the dispatch again
+once `implement-dispatch --await-slot` returns. A headless build cannot wait on its reviewers,
 which is an exit in `-p` mode, so the worker is an ordinary interactive one
 and `drain` waits for it: its PR appears and its pane goes idle, under a
 three-hour wall clock. A worker that sits idle or blocked with no PR for half
@@ -1054,6 +1057,9 @@ def choose_bundle(ctx, anchor, others, log):
 
 # `implement-dispatch`'s exit for a refusal whose cause is a failed GitHub read (EX_TEMPFAIL).
 READ_FAILED_EXIT = 75
+# Its exit for a refusal only waiting clears: the session cap or the repo's
+# worker cap (EX_UNAVAILABLE).
+AT_CAP_EXIT = 69
 
 
 def dispatch(ctx, bundle, kind, resume=False):
@@ -1067,17 +1073,31 @@ def dispatch(ctx, bundle, kind, resume=False):
     the ticket was never judged, so it is passed over, not a stop. With `resume`
     (a spec run's kept workspace, #2131) any other failure is a `DrainStop`: the spec was
     claimed by the run being resumed, so the failure is the environment's and
-    the bundle stays resumable."""
+    the bundle stays resumable. A refusal at a cap (exit `AT_CAP_EXIT`) is
+    neither: drain says `waiting:`, waits in `implement-dispatch --await-slot`
+    and dispatches again; a wait that fails stops the drain."""
     # Several numbers are one clump only when the caller says so (#1701).
     if kind == SPEC:
         which = ["--spec", str(bundle[0])] + (["--resume"] if resume else [])
     else:  # a clump is several numbers and says so
         which = (["--clump"] if len(bundle) > 1 else []) + [str(n) for n in bundle]
-    out = subprocess.run(
-        ["implement-dispatch", "--repo", ctx.root, "--controller", CONTROLLER, *which],
-        capture_output=True,
-        text=True,
-    )
+    while True:
+        out = subprocess.run(
+            [
+                "implement-dispatch",
+                "--repo",
+                ctx.root,
+                "--controller",
+                CONTROLLER,
+                *which,
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if out.returncode != AT_CAP_EXIT:
+            break
+        say(f"waiting: #{bundle[0]} {one_line(out.stderr or out.stdout, 250)}")
+        await_slot(ctx, bundle, kind)
     if out.returncode:
         reason = "implement-dispatch failed: " + one_line(out.stderr or out.stdout, 250)
         if out.returncode == READ_FAILED_EXIT:
@@ -1090,6 +1110,20 @@ def dispatch(ctx, bundle, kind, resume=False):
         if CLAIMED in labels_of(view):
             raise DrainError(reason)
         raise DrainStop(reason.replace("failed", "refused", 1))
+
+
+def await_slot(ctx, bundle, kind):
+    """Block until `implement-dispatch` has room for this bundle."""
+    spec = ["--spec", str(bundle[0])] if kind == SPEC else []
+    out = subprocess.run(
+        ["implement-dispatch", "--repo", ctx.root, "--await-slot", *spec],
+        capture_output=True,
+        text=True,
+    )
+    if out.returncode:
+        raise DrainStop(
+            f"implement-dispatch --await-slot failed: {one_line(out.stderr or out.stdout, 250)}"
+        )
 
 
 def slices_working(ctx, spec):
