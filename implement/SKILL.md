@@ -28,8 +28,11 @@ since the spec run keeps its own run file.
 
 Several numbers need `--clump`; without it the dispatch is refused, so a
 stray second number never makes a clump. The other refusals (an open blocker,
-too many live spec runs) and the brief read-back are in
-`implement-dispatch --help`.
+the cap on live implement sessions or spec runs, a repo's declared worker cap)
+and the brief read-back are in `implement-dispatch --help`. A refusal that
+exits 69 is at a cap and only waiting clears it:
+`implement-dispatch --repo <checkout> --await-slot` (`--spec <n>` added for a
+spec dispatch) returns when there is room, or exits 69 after 30 minutes full.
 
 `sonnet` for an ordinary ticket, `opus` for a subtle seam — `--spec` mode
 defaults to `opus` instead. Plain mode refuses an issue labelled `spec`,
