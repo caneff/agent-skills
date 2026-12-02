@@ -22,9 +22,13 @@ named `<repo-short>-<anchor>` that shows in `herdr agent list` (#1415). A headle
 which is an exit in `-p` mode, so the worker is an ordinary interactive one
 and `drain` waits for it: its PR appears and its pane goes idle, under a
 three-hour wall clock. A worker that sits idle or blocked with no PR for half
-an hour is a failed build (the ticket's own evidence of a healthy wait on a
+an hour has stalled (the ticket's own evidence of a healthy wait on a
 reviewer is 22 minutes), unless it is idle beside a live `job-run` job of its
-own, which restarts the half hour (#1715). `drain` does no directory or closure grouping.
+own, which restarts the half hour (#1715). A worker idle with no PR past it,
+plain or spec run, is prompted once through herdr (a `resumed:` line) and gets
+the half hour again; idle again is a failed build with no second nudge (#1710,
+#2151). A blocked one is not resumed. `drain` does no directory or closure
+grouping.
 
 A **spec parent** is a bundle of its own (#1477). The frontier's `spec` bucket
 holds the parents `implement-dispatch --spec` accepts (`ready-for-agent`, not
@@ -47,10 +51,8 @@ and its branch, since nothing else lands that blocker (#2166). When nothing else
 `waiting:` line names each spec whose slices are ready but which `drain` cannot start. The spec
 run is the worker: pane `<repo-short>-spec-<n>`, workspace and branch
 `spec-<n>`, and it drives its slices itself (`implement-spec/SKILL.md`). Its
-stop is the integration PR up and the pane idle, and the wait differs in three
-ways: the half-hour idle grace does not run while a slice worker is `working`, a run idle past it with
-no PR is prompted once through herdr (a `resumed:` line) and gets the grace again, and idle
-again is a failed build with no second nudge (#1710),
+stop is the integration PR up and the pane idle, and the wait differs in two
+ways: the half-hour idle grace does not run while a slice worker is `working`,
 the wall clock is twelve hours (`SPEC_WALL_CLOCK_SECONDS`), and the PR must
 close the spec and may close any number of its slices (a ticket whose parent is
 the spec), with no `--bundle-max` cap, since the spec's size is its own. A
@@ -143,7 +145,8 @@ run to reopen its run file (`runfile.py resume`), and waits for it as for any ru
 restart is the one try the resume gets: if it fails to start it stops the drain (the
 bundle stays resumable, and counts toward no handoff), and a restarted run that then
 ends with no PR is handed over as any failed build is.
-A bundle that fails is given one more try by prompting the same worker with
+A bundle that fails, other than idle after its resume,
+is given one more try by prompting the same worker with
 the reason (waiting for it to start working before it looks again); a second
 failure closes the worker's pane, labels the anchor and every claimed ticket
 `ready-for-human` with a one-line comment, keeps the worktree, and the loop
@@ -303,7 +306,7 @@ LOOK_ERRORS = 5
 # The controller named in every brief. No session bears it: the worker's "PR up"
 # send to it finds nobody and the worker stops idle, which is what drain waits
 # for. A question the worker would put to a controller goes unanswered the same
-# way and shows as an idle worker with no PR, a failed build.
+# way and shows as an idle worker with no PR.
 CONTROLLER = "drain"
 
 # `tracker` is the repo's issue tracker (`tracker.GhTracker`; a test gives `MemoryTracker`).
@@ -349,8 +352,8 @@ class WorkerGone(DrainError):
 
 
 class IdleAfterResume(DrainError):
-    """A spec run was still idle or blocked with no PR a grace after drain's one resume
-    prompt: no second try."""
+    """A worker was still idle or blocked with no PR a grace after drain's one
+    resume prompt: no second try."""
 
 
 def refs(tickets):
@@ -1133,16 +1136,16 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
     """`"pr"` once the branch has an open PR and its worker has gone idle (or is
     gone), `"closed"` when it went idle with every ticket closed and no PR
     (the light tier lands on main itself, or a ticket was closed as moot). A
-    worker idle or blocked with no PR past the grace, a vanished one with
+    worker blocked with no PR past the grace, a vanished one with
     neither, and the wall clock are failed builds. A look that errors (`gh`,
     herdr) is tried again; `LOOK_ERRORS` in a row end the wait. `spec` is the spec number when the worker is a spec run:
     its wall clock is `SPEC_WALL_CLOCK_SECONDS`, and a slice worker at work
     restarts its idle grace, as does a live `job-run` job in the workspace of an
-    idle worker (`live_job`): the wall clock still ends the wait. A spec run idle past
-    the grace with no PR is prompted once (`resume`) and its grace restarts; idle again
-    past it, or blocked, is an `IdleAfterResume` (#1710). `resumed` is the set of agents already
-    resumed, which a bundle's waits share so the run is resumed once, not once per wait.
-    A ticket's worker is never resumed."""
+    idle worker (`live_job`): the wall clock still ends the wait. A
+    worker idle past the grace with no PR is prompted once (`resume`) and its
+    grace restarts; idle again past it, or blocked, is an `IdleAfterResume`
+    (#1710, #2151). `resumed` is the set of agents already resumed, which a
+    bundle's waits share so a worker is resumed once, not once per wait."""
     limit = SPEC_WALL_CLOCK_SECONDS if spec else WALL_CLOCK_SECONDS
     deadline, stalled_since, errors = time.monotonic() + limit, None, 0
     resumed = (
@@ -1186,12 +1189,12 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
             if (status in IDLE or status in STALLED) and not busy:
                 stalled_since = stalled_since or time.monotonic()
                 if time.monotonic() - stalled_since >= IDLE_GRACE_SECONDS:
-                    if spec and status in IDLE and agent not in resumed:
+                    if status in IDLE and agent not in resumed:
                         resumed.add(
                             agent
                         )  # before the prompt: one that failed was still the one
                         stalled_since = None
-                        resume(ctx, agent)
+                        resume(ctx, agent, spec)
                     elif agent in resumed:
                         raise IdleAfterResume(
                             f"the worker {agent} is {status} with no PR, and drain's one "
@@ -1929,18 +1932,29 @@ def say_deploy(result):
     )
 
 
-def resume(ctx, agent):
-    """Prompt an idle spec run once to continue or say what blocks it, and say so (#1710)."""
-    prompt_agent(ctx, agent, RESUME_TEXT)
+def resume(ctx, agent, spec=None):
+    """Prompt an idle worker once to continue or say what blocks it, and say so
+    (#1710, #2151). `spec` is the spec number when the worker is a spec run."""
+    kind, missing = (SPEC, "integration PR") if spec else (TICKET, "PR")
+    prompt_agent(
+        ctx,
+        agent,
+        f"Unattended drain, no controller: you are idle with no {missing}. "
+        f"{FINISH[kind]}, or report what blocks you and stop. Send no messages.",
+    )
     say(
-        f"resumed: {agent} was idle with no integration PR; sent it one prompt and restarted the idle grace"
+        f"resumed: {agent} was idle with no {missing}; sent it one prompt and "
+        "restarted the idle grace"
     )
 
 
-RESUME_TEXT = (
-    "Unattended drain, no controller: you are idle with no integration PR. Continue /implement-spec "
-    "for this spec now, or report what blocks you and stop. Send no messages."
-)
+# What a worker with no PR yet is told to finish, by anchor kind.
+FINISH = {
+    TICKET: "Finish /implement for your tickets now: the build, § Review and the PR "
+    "(light tier: land the change)",
+    SPEC: "Finish /implement-spec for this spec now: the slices, the spec-level review "
+    "and the integration PR",
+}
 
 
 def nudge_text(reason, pr_up, kind):
@@ -1951,15 +1965,8 @@ def nudge_text(reason, pr_up, kind):
             + f"the PR is up but drain's check of it failed: {reason} Fix that, push to the PR branch, "
             "and send no messages."
         )
-    if kind == SPEC:
-        return head + (
-            f"the PR is not up yet ({reason}). Finish /implement-spec for this spec now, the slices, "
-            "the spec-level review and the integration PR, and send no messages."
-        )
-    return head + (
-        f"the PR is not up yet ({reason}). Finish /implement for this ticket now, the build, the "
-        "review wave and the PR, and send no messages."
-    )
+    finish = FINISH[SPEC if kind == SPEC else TICKET]
+    return head + f"the PR is not up yet ({reason}). {finish}, and send no messages."
 
 
 def nudge(ctx, agent, branch, reason, kind):

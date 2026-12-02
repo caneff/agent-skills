@@ -174,7 +174,7 @@ ends when the PR is up (heavy tier) or the ticket has landed (light tier) and
 you go idle, and `drain` waits for exactly that. A question you would have
 put to a controller you decide yourself and list under Decisions made; one you
 cannot decide leaves you idle with no PR, which `drain` reads as a failed
-build and hands to Chris. The PR body carries one more line, `Seam run at:`,
+build, after one resume prompt (`drain/drain.py`'s docstring). The PR body carries one more line, `Seam run at:`,
 or `Seam deferred at:` when the run exited 75 (§ The PR), since the "PR up"
 report that would carry it reaches no one.
 Everything else in this skill applies unchanged.
