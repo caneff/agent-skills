@@ -452,7 +452,8 @@ round follows steps 2–3 below keyed on the spec number:
    run for a class of change, as sudokupad-art's "a puzzle update runs only
    that puzzle's tests"; a `**Narrowed**` line is the per-change command for
    every change no scope sentence names. A scope replaces the default; an
-   **extra run** adds to it (#1898): a sentence there that names a command to
+   **extra run** adds to it (#1898): a sentence there that says `extra run`
+   (the words `drain` finds it by, #2211) and names, in backticks, a command to
    run in addition to the selector or scope run when the change touches
    something (sudokupad-scripts' `npm run test:tampermonkey` on an `@version`
    header change). Run every extra run the diff triggers after that run, in
@@ -1095,8 +1096,10 @@ closed.
    remembering it. The skip comment names each extra run skipped, after the
    selector line: `; extra run skipped: <command> (<k> pass, 0 fail at
    <headRefOid>)`. The selector skip stands beside an unvouched extra run, and
-   the worktree is made for the unvouched runs alone. `drain` runs no extra run
-   today, so the PR body line (§ The PR) is there for a controller that does.
+   the worktree is made for the unvouched runs alone. `drain` does the same
+   from the PR body's lines (§ The PR), with a headless judge reading which
+   extra runs the diff triggers, and names each run it made or skipped in a PR
+   comment (#2211; `drain/drain.py`'s docstring).
 
    **A slice under a slice scope runs no extra run here either** (§ Review,
    the slice paragraph): a PR into `spec-<p>`, when the seam section names a

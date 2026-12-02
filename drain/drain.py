@@ -80,6 +80,17 @@ declares a `Narrowed` line gets that run's listing as one `selector:` comment
 on the PR, posted before the command, as the lane's merge step does (#1593).
 A section that declares no command merges nothing. No full seam runs in
 drain: the nightly backstop (`backstop/`) is the only full run.
+A section that speaks of an **extra run** (#2211, the lane's #1898) also gets
+one headless `claude -p` call (`extra_runs.py` has the prompt and the
+reading) naming which of them the PR's diff triggers, read from current
+main's section. Each triggered run runs on the PR merged into main, after the
+per-change command or its skip, and is named in an `extra run passed:`
+comment; but one the skip covers and the PR body's `Extra run at:` line
+vouches for (`selector_check.py extra-ran`, #2066) is not run, and the skip
+comment names it. A red one is a failed build and a `DEFER_EXIT` one defers
+the PR, as the per-change run's do. A judge that fails, times out or answers
+unreadably, or names a command the section does not, hands the PR to Chris at
+once, never merges it.
 A run that exits `DEFER_EXIT` (75, the code `drain/SKILL.md` § The seam's
 exit codes reserves for repos) defers the PR rather than failing it (#2035):
 the PR, its worker and its claims stay as they are, one `deferred: <the
@@ -195,6 +206,7 @@ from pathlib import Path
 for _dir in ("drain", "implement-spec", "implement", "common"):
     sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / _dir))
 
+import extra_runs
 import frontier
 import owners
 import pr_settle
@@ -313,7 +325,11 @@ class Deferred(Exception):
         self.line, self.view = line, view
 
 
-class VisualHold(DrainError):
+class Hold(DrainError):
+    """A failure the worker cannot fix: the PR goes to Chris at once, with no retry."""
+
+
+class VisualHold(Hold):
     """The visual check (#2087) would not let the PR merge: handed to Chris with its reason,
     never sent back to the worker, which cannot judge a screenshot either."""
 
@@ -1324,18 +1340,39 @@ def seam(ctx, head, log, pr, body):
     reason, before anything runs. Skipped, with its comment on the PR, when
     `skip_reason` finds the worker's run covered this tree; a comment that
     cannot be posted runs it anyway, so no merge lands with neither
-    record."""
+    record. Then each extra run the diff triggers (`extra_runs_owed`) runs,
+    but one the skip covers and the PR body vouches for, which the skip
+    comment names (#2211)."""
     git(["fetch", "-q", "origin"], cwd=ctx.root)
     main = git(["rev-parse", ctx.default], cwd=ctx.root)
-    skipped = skip_reason(ctx, head, body, main)
-    if skipped:
-        try:
-            ctx.tracker.comment(pr, skipped)
-            return main
-        except tracker.TrackerError:
-            pass
     # the commands run in the scratch tree, not in drain's cwd
     log = str(Path(log).absolute())
+    stem = str(Path(log).with_suffix(""))
+    owed, done = None, set()
+    skipped = skip_reason(ctx, head, body, main)
+    if skipped:
+        owed = extra_runs_owed(ctx, main, head, stem + "-extra-judge.log")
+        counts = {c: vouched(ctx, main, head, c, body) for c in owed}
+        note = "".join(
+            f"; extra run skipped: {c} ({n} at {head})" for c, n in counts.items() if n
+        )
+        try:
+            ctx.tracker.comment(pr, skipped + note)
+            done = {c for c, n in counts.items() if n}
+        except tracker.TrackerError:
+            skipped = None
+    if not skipped:
+        per_change_run(ctx, head, main, log, pr)
+    if owed is None:
+        owed = extra_runs_owed(ctx, main, head, stem + "-extra-judge.log")
+    for i, command in enumerate(owed, 1):
+        if command not in done:
+            extra_run(ctx, head, main, command, f"{stem}-extra-{i}.log", pr)
+    return main
+
+
+def per_change_run(ctx, head, main, log, pr):
+    """The per-change command on `head` merged into `main`."""
     with contextlib.suppress(FileNotFoundError):
         # a conflict writes no log, and an earlier drain's must not answer for it
         Path(log).unlink()
@@ -1357,7 +1394,88 @@ def seam(ctx, head, log, pr, body):
         raise DrainError(
             f"seam {seam_failure(log) or exc} on the PR merged into main"
         ) from exc
-    return main
+
+
+def extra_runs_owed(ctx, main, head, log):
+    """The extra-run commands the PR's diff triggers, as a headless judge reads
+    `main`'s seam section (`extra_runs.py`); `[]` with no judge asked when the
+    section speaks of none. A section that cannot be read and a judge that
+    fails or answers unreadably are a `Hold`, never "none triggered"."""
+    text, why = selector_check.agents_text(ctx.root, main)
+    section = None if why else selector_check.seam_section(text)
+    if section is None:
+        raise Hold(
+            f"extra runs: {why or 'AGENTS.md has no `## End-to-end seam` section'}"
+        )
+    if not extra_runs.named(section):
+        return []
+    changed = git(["diff", "--name-status", f"{main}...{head}"], cwd=ctx.root)
+    prompt = extra_runs.judge_prompt(section, main, head, changed)
+    with Path(log).open("w") as out:
+        out.write(prompt + "\n\n--- judge output ---\n")
+    try:
+        code, answer = ask_claude(ctx, prompt, log)
+    except DrainError as exc:
+        raise Hold(
+            f"extra runs: the judge did not answer: {one_line(exc, 150)}"
+        ) from exc
+    if code:
+        raise Hold(f"extra runs: the judge exited {code} (log {log})")
+    commands, why = extra_runs.triggered(answer, section)
+    if why:
+        raise Hold(f"extra runs: the judge's answer is unreadable: {why} (log {log})")
+    say(f"extra runs triggered: {'; '.join(commands) or 'none'}")
+    return commands
+
+
+def vouched(ctx, main, head, command, body):
+    """The counts `selector_check.py extra-ran` reads for `command` at `head`
+    in the PR body, else `None`: only the caller's skip makes them count."""
+    out = subprocess.run(
+        [
+            sys.executable,
+            SELECTOR_CHECK,
+            "extra-ran",
+            "--head",
+            head,
+            "--command",
+            command,
+            "--root",
+            ctx.root,
+            "--rev",
+            main,
+        ],
+        input=body or "",
+        capture_output=True,
+        text=True,
+    )
+    return None if out.returncode else out.stdout.strip() or None
+
+
+def extra_run(ctx, head, main, command, log, pr):
+    """One extra run on `head` merged into `main`, named in a PR comment when
+    it passes. Red is a `DrainError` and `DEFER_EXIT` a `Deferred`, as the
+    per-change run's are. A comment that cannot be posted is said, never a
+    reason to fail a run that passed."""
+    with contextlib.suppress(FileNotFoundError):
+        Path(log).unlink()
+    cmd = (
+        f"export TESTS_JOBS={seam_jobs()}; "
+        f"printf '{RUNNING}%s\\n' {shlex.quote(command)}; sh -c {shlex.quote(command)}"
+    )
+    try:
+        run_in_scratch_tree(ctx, cmd, log, head, main)
+    except DrainError as exc:
+        raise DrainError(
+            f"extra run {seam_failure(log) or exc} on the PR merged into main"
+        ) from exc
+    try:
+        ctx.tracker.comment(
+            pr,
+            f"extra run passed: {command} (on {head} merged into {ctx.default} {main})",
+        )
+    except tracker.TrackerError as exc:
+        say(f"extra run comment not posted: {command}: {one_line(exc, 150)}")
 
 
 def seam_failure(log):
@@ -2005,8 +2123,8 @@ def work(ctx, anchor, others, resumed, started, kind):
             if not started:  # a failure before the announce (a dispatch that failed after the claim): the bundle was still worked
                 announce(ctx, anchor, bundle, kind)
                 started[:] = bundle
-            # no second try: the resume was one, and a screenshot is nothing the worker can fix
-            if isinstance(exc, (IdleAfterResume, VisualHold)):
+            # no second try: the resume was one, and a `Hold` is nothing the worker can fix
+            if isinstance(exc, (IdleAfterResume, Hold)):
                 return None, reason
         else:
             return finish(ctx, anchor, branch, view, kind), None
