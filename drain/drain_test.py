@@ -3351,6 +3351,18 @@ def test_anything_short_of_all_three_checks_reruns(sb, env):
     assert not [b for b in pr_comments(sb) if b.startswith(SKIPPED)]
 
 
+def test_a_body_saying_the_seam_deferred_gets_no_skip_and_drains_own_run_defers_it(
+    sb,
+):
+    # #2038: a worker whose run exited 75 writes this in place of `Seam run at:`
+    sb.write_state({1: {}})
+    defer_seam(sb, "streaming")
+    r = sb.drain("--once", env={"SEAM_AT": "Seam deferred at: {head} | obs: streaming"})
+    assert "merged" not in sb.state(), r.stdout
+    assert deferred_notes(sb) == ["deferred: obs: streaming"]
+    assert not [b for b in pr_comments(sb) if b.startswith(SKIPPED)]
+
+
 def test_a_main_moved_since_drains_last_look_reruns_though_the_seam_section_is_the_same(
     sb,
 ):

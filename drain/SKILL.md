@@ -21,7 +21,9 @@ drain gates each merge on the command a repo declares in its
 Exit 0 merges.
 **Exit 75** (`EX_TEMPFAIL`, "try again later") says "not now": drain defers
 the PR and tries it again later, as `drain/drain.py`'s docstring states
-(#2035). Every other non-zero exit is a failed build. A repo's step that
+(#2035). A worker's own run and a session controller's merge run read it
+the same way (`implement/SKILL.md` § Review step 3 and § The merge step 3,
+#2038). Every other non-zero exit is a failed build. A repo's step that
 cannot run now, such as a live check while OBS streams, exits 75 and prints
 why as its last line, which becomes the PR's `deferred:` note.
 
