@@ -5,11 +5,11 @@ absolute scope path** so their `filename` fields align:
 
 ```sh
 scope="$(realpath error-handling/fixtures/sample.py)"
-uvx ruff check --select BLE,TRY,B904,SIM105 --output-format json "$scope"
-uvx bandit -r "$scope" -f json -t B110,B112
+~/.agents/skills/.venv/bin/ruff check --select BLE,TRY,B904,SIM105 --output-format json "$scope"
+~/.agents/skills/.venv/bin/bandit -r "$scope" -f json -t B110,B112
 ```
 
-Captured raw output (this repo, both tools via `uvx`; relevant fields, path
+Captured raw output (this repo, both tools; relevant fields, path
 shortened to `sample.py` for readability):
 
 ```json
@@ -84,3 +84,28 @@ The scan's rows, all `bucket: fix` from the parser:
 | 19 | `shellcheck` SC2086 | **`fix`** | Unquoted `$1`; not a silence, but shellcheck's finding stands. |
 
 Tally: 5 mechanical rows, 1 `justified`.
+
+## JavaScript
+
+`python3 error-handling/js_audit.py <root>` over a git repo holding only
+`fixtures/sample.mjs`; `js_audit_test.py` checks this table against the real
+pinned ESLint.
+
+| line | category | why |
+|---|---|---|
+| 3 | `empty-catch` | `catch {}` |
+| 5 | `empty-catch` | `catch (e) {}` |
+| 9 | `empty-catch` | a comment alone is still an empty catch |
+| 13 | `empty-promise-catch` | empty handler |
+| 14 | `empty-promise-catch` | returns only `undefined` |
+| 15 | `empty-promise-catch` | returns only `null` |
+| 17 | `log-only-catch` | `console.log` and nothing else |
+| 19 | `log-only-catch` | `console.debug` and nothing else |
+| 39 | `empty-catch` | disabled with no reason |
+| 42 | `empty-catch` | the disable names another rule |
+
+Lines 21 to 31 handle, rethrow or return a value. Lines 34 and 36 disable the
+rule with a reason.
+
+Judgment pass: lines 3, 5, 13, 14, 15, 17, 19, 39 and 42 are `fix`. Line 9 is
+`justified`: its comment says why the failure is expected.

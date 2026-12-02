@@ -1,7 +1,7 @@
 # Answer key
 
 `fixtures/sample.py` + `fixtures/test_sample.py` + `fixtures/setup.cfg` is a
-real mutmut 3.x run (via `uvx --with pytest mutmut run`), not a hand-built
+real mutmut 3.x run (`mutmut run` with pytest), not a hand-built
 guess, covering all three buckets: `is_adult` is tested at and around its
 boundary (both mutants die), `clamp` is only tested in-range (both boundary
 mutants `survived`), and `scale` has no test at all (both its mutants are
@@ -93,10 +93,9 @@ returns `["sample.py"]` — the only plain module with a sibling test file;
 
 `fixtures/js/sample.mjs` + `sample.test.mjs` mirror `sample.py` (`isAdult`
 tested at its boundary, `clamp` in range only, `scale` untested).
-`fixtures/js/stryker-report.json` is the real report from
-`npx -y -p @stryker-mutator/core@10.0.0 -p @stryker-mutator/tap-runner@10.0.0
-stryker run --testRunner tap --coverageAnalysis perTest --mutate sample.mjs
---testFiles sample.test.mjs --reporters clear-text,json`: 16 mutants, 10
+`fixtures/js/stryker-report.json` is the real report from StrykerJS 10.0.0
+(`stryker run --testRunner tap --coverageAnalysis perTest --mutate sample.mjs
+--testFiles sample.test.mjs --reporters clear-text,json`): 16 mutants, 10
 `Killed`, 4 `Survived`, 2 `NoCoverage`. `parse_stryker_report` yields 6 rows,
 each with `killed_count`/`survived_count`/`no_coverage_count` = 10/4/2:
 

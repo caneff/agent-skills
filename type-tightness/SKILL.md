@@ -33,11 +33,13 @@ not this audit's business — only the two provable failures above are.
 
 Anything ruff `ANN` or the project's type-checker already flags red is
 **excluded**, unconditionally. Re-reporting a gate failure as "noise" this
-audit found teaches the reader to distrust both tools. Before triage, run the
-gate over the same scope and drop every line a hit already covers:
+audit found teaches the reader to distrust both tools. ruff here is the
+pinned copy (`~/.agents/skills/all-audits/SKILL.md` § Pinned tools).
+Before triage, run the gate over the same scope and drop every line a hit
+already covers:
 
 ```sh
-uvx ruff check --select ANN --output-format json <scope>
+~/.agents/skills/.venv/bin/ruff check --select ANN --output-format json <scope>
 ```
 
 and whichever checker the repo actually uses. Check for its config first —
@@ -150,7 +152,7 @@ value = external_api.fetch()  # type: ignore[no-any-return]  # boundary — SDK 
    `worktrees/` tree. The Python steps below read Python files; JavaScript
    has its own pass (step 3c).
 
-2. **Run the gate and subtract.** `uvx ruff check --select ANN
+2. **Run the gate and subtract.** `~/.agents/skills/.venv/bin/ruff check --select ANN
    --output-format json <scope>` plus the repo's type-checker (`ty`/mypy/
    pyright — use whichever the repo already has configured; fall back
    through the list above if none is declared). Collect every `file:line`

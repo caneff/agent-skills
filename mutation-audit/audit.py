@@ -38,7 +38,6 @@ ignoring them would read as a clean run.
 import json
 import os
 import re
-import shutil
 import signal
 import subprocess
 import sys
@@ -135,8 +134,6 @@ class Inconclusive(Exception):
 
 INCONCLUSIVE_EXIT = 3
 
-STRYKER_VERSION = "10.0.0"
-
 # Stryker statuses that carry no verdict of their own: its own score leaves
 # them out of the tally, so they are neither killed nor a finding.
 _STRYKER_NOT_RUN = frozenset({"CompileError", "Ignored"})
@@ -157,17 +154,23 @@ def _run_bounded(args, target):
     """Run `args` to completion in its own process group and return the
     `CompletedProcess`. Past `MUTATION_AUDIT_TIMEOUT` seconds (default 3600)
     the whole group is killed and `Inconclusive` raised: killing only the
-    direct child (`npx`, `uvx`) would leave the tool it started running and
-    writing into the audited checkout."""
+    direct child would leave the processes the tool started running and
+    writing into the audited checkout. A tool that cannot start is
+    `Inconclusive` too, naming the install command when it is not installed."""
     limit = float(os.environ.get("MUTATION_AUDIT_TIMEOUT", "3600"))
-    proc = subprocess.Popen(
-        args,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        stdin=subprocess.DEVNULL,
-        start_new_session=True,
-    )
+    try:
+        proc = subprocess.Popen(
+            args,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    except OSError as exc:
+        raise Inconclusive(
+            f"{auditlib.tool_failure(args[0], exc)}; nothing was mutated (target {target})"
+        ) from None
     try:
         out, err = proc.communicate(timeout=limit)
     except subprocess.TimeoutExpired:
@@ -196,24 +199,20 @@ def _output_tail(run):
 
 
 def run_mutmut(target):
-    """Run mutmut through `uvx` in the cwd and return its `results --all true`
-    text. Raises `Inconclusive`, saying why, when uvx is missing, a mutmut
-    command fails, or one outlives `MUTATION_AUDIT_TIMEOUT` seconds (default
-    3600). Never installs anything. `target` is for the messages only: what
-    mutmut mutates is the `source_paths` config SKILL.md step 3 writes."""
-    if shutil.which("uvx") is None:
-        raise Inconclusive(
-            f"mutmut unavailable: `uvx` is not on PATH, so nothing was mutated (target {target})"
-        )
-    run = _run_bounded(
-        ["uvx", "--with", "pytest", "mutmut", "run", "--max-children", _concurrency()],
-        target,
-    )
+    """Run the pinned mutmut (`$MUTMUT_BIN`, else the skills repo's `.venv`,
+    whose pytest it runs the suite with) in the cwd and return its `results
+    --all true` text. Raises `Inconclusive`, saying why, when mutmut is not
+    installed, a mutmut command fails, or one outlives
+    `MUTATION_AUDIT_TIMEOUT` seconds (default 3600). Never installs anything.
+    `target` is for the messages only: what mutmut mutates is the
+    `source_paths` config SKILL.md step 3 writes."""
+    mutmut = auditlib.python_tool("mutmut", "MUTMUT_BIN")
+    run = _run_bounded([mutmut, "run", "--max-children", _concurrency()], target)
     if run.returncode != 0:
         raise Inconclusive(
             f"mutmut run failed (exit {run.returncode}) (target {target}):\n{_output_tail(run)}"
         )
-    res = _run_bounded(["uvx", "mutmut", "results", "--all", "true"], target)
+    res = _run_bounded([mutmut, "results", "--all", "true"], target)
     if res.returncode != 0:
         raise Inconclusive(
             f"mutmut results failed (exit {res.returncode}): {res.stderr.strip()}"
@@ -302,23 +301,21 @@ def js_test_file(target):
 
 
 def run_stryker(target):
-    """Run StrykerJS's tap runner on one `.mjs`/`.js` target, from the cwd,
-    and return its JSON report text. Raises `Inconclusive`, saying why, when
-    `npx` or the sibling test file is missing, Stryker fails or outlives
-    `MUTATION_AUDIT_TIMEOUT`, or it wrote no report.
+    """Run the pinned StrykerJS (`$STRYKER_BIN`, else the skills repo's
+    `node_modules`, core and tap runner alike) on one `.mjs`/`.js` target,
+    from the cwd, and return its JSON report text. Raises `Inconclusive`,
+    saying why, when Stryker is not installed, the sibling test file is
+    missing, Stryker fails or outlives `MUTATION_AUDIT_TIMEOUT`, or it wrote
+    no report.
 
     Only the target's own test file is passed: the tap runner's workers write
     `stryker-output-<pid>.json` into the shared sandbox root, which a test
     that lists the repo root reads as false kills. The JSON reporter is
     pointed at a temp dir through a config file passed by path, so no
     `reports/` lands in the audited checkout (Stryker removes `.stryker-tmp/`
-    itself on a normal exit; a timeout kills its whole process group). The audited repo's `package.json` is untouched: the packages come
-    from `npx -p`.
+    itself on a normal exit; a timeout kills its whole process group). The
+    audited repo's `package.json` is untouched.
     """
-    if shutil.which("npx") is None:
-        raise Inconclusive(
-            f"StrykerJS unavailable: `npx` is not on PATH, so nothing was mutated (target {target})"
-        )
     test_file = js_test_file(target)
     if test_file is None:
         raise Inconclusive(
@@ -330,13 +327,7 @@ def run_stryker(target):
         with Path(conf).open("w", encoding="utf-8") as f:
             json.dump({"jsonReporter": {"fileName": report}}, f)
         args = [
-            "npx",
-            "-y",
-            "-p",
-            f"@stryker-mutator/core@{STRYKER_VERSION}",
-            "-p",
-            f"@stryker-mutator/tap-runner@{STRYKER_VERSION}",
-            "stryker",
+            auditlib.node_tool("stryker", "STRYKER_BIN"),
             "run",
             conf,
             "--testRunner",

@@ -72,7 +72,7 @@ AUDITS = [
         "gated": False,
         "short": False,
         "ground_truth": [],
-        "languages": ["Python", "Shell"],
+        "languages": ["Python", "JavaScript", "Shell"],
     },
     {
         "name": "docstring-coverage",

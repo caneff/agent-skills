@@ -178,7 +178,7 @@ def test_the_lockfile_tool_missing_names_npm_ci(tmp_path, monkeypatch):
     path = auditlib.node_tool("knip", "SOME_BIN")
     assert path == str(tmp_path / "node_modules" / ".bin" / "knip")
     with pytest.raises(_Failed, match=r"knip is not installed .*run `npm ci`"):
-        auditlib.run_node_tool(path, [], str(tmp_path), _Failed)
+        auditlib.run_tool(path, [], str(tmp_path), _Failed)
 
 
 def test_an_override_that_cannot_start_names_the_os_error_and_not_npm_ci(
@@ -186,7 +186,7 @@ def test_an_override_that_cannot_start_names_the_os_error_and_not_npm_ci(
 ):
     monkeypatch.setenv("SOME_BIN", str(tmp_path / "elsewhere"))
     with pytest.raises(_Failed, match=r"could not start: .*No such file") as exc:
-        auditlib.run_node_tool(
+        auditlib.run_tool(
             auditlib.node_tool("knip", "SOME_BIN"), [], str(tmp_path), _Failed
         )
     assert "npm ci" not in str(exc.value)
@@ -236,3 +236,16 @@ def test_walk_source_keeps_github_and_claude_but_prunes_other_dot_dirs(tmp_path)
         ".github/scripts/x.sh",
         "a.sh",
     ]
+
+
+def test_the_lockfile_tool_that_exists_but_cannot_start_is_not_called_missing(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(auditlib, "SKILLS_ROOT", str(tmp_path))
+    monkeypatch.delenv("SOME_BIN", raising=False)
+    path = Path(auditlib.node_tool("knip", "SOME_BIN"))
+    path.parent.mkdir(parents=True)
+    path.write_text("not executable\n")
+    with pytest.raises(_Failed, match=r"knip at .* could not start") as exc:
+        auditlib.run_tool(str(path), [], str(tmp_path), _Failed)
+    assert "npm ci" not in str(exc.value)

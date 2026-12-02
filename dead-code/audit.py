@@ -151,7 +151,7 @@ def run_knip(root, knip_bin=None):
     knip_bin = knip_bin or auditlib.node_tool("knip", "KNIP_BIN")
     scope = Path(root).resolve()
     project = _package_root(scope)
-    done = auditlib.run_node_tool(knip_bin, ["--reporter", "json"], project, KnipFailed)
+    done = auditlib.run_tool(knip_bin, ["--reporter", "json"], project, KnipFailed)
     if done.returncode not in (0, 1):
         raise KnipFailed(f"knip exited {done.returncode}: {done.stderr.strip()[:500]}")
     rows = []

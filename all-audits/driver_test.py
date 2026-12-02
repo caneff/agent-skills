@@ -3828,13 +3828,10 @@ def test_mechanism_audit_is_in_the_default_sweep_and_not_the_short_one(tmp_path)
         repo, list(driver.AUDIT_NAMES), force=False, base=cache_dir
     )
     assert "docstring-coverage" in plan.not_applicable, "setup: this repo has no Python"
-    assert not {"dead-code", "type-tightness"} & set(plan.not_applicable), (
-        "both read JavaScript (#2074, #2075)"
-    )
-    assert "mechanism-audit" in plan.to_run
-    assert plan.not_applicable.get("error-handling") == "JavaScript", (
-        "error-handling reads Python and shell (#2073)"
-    )
+    assert not {"dead-code", "type-tightness", "error-handling"} & set(
+        plan.not_applicable
+    ), "all three read JavaScript (#2074, #2075, #2161)"
+    assert {"mechanism-audit", "error-handling"} <= set(plan.to_run)
 
     (py_repo,) = _mkdirs(tmp_path, "py_repo")
     subprocess.run(["git", "init", "-q", py_repo], check=True, env=env)
