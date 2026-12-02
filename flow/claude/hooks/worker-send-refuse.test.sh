@@ -57,6 +57,8 @@ expect_unchecked() { expect_allow "$1"; [ -z "$calls" ] && pass "$1: resolve-con
 run "$transcript" spec-433 spec-433-d7 0
 expect_deny "a send to the brief's literal is denied when it resolves to another name" spec-433-d7 spec-433
 
+grep -q $'refused\t.*send to spec-433.*spec-433-d7' "$log" 2>/dev/null && pass "…and the refusal is logged" || fail "refusal log: $(cat "$log" 2>/dev/null)"
+
 run "$spec" spec-433 spec-433-d7 0
 expect_deny "an /implement-spec brief is a worker too" spec-433-d7 spec-433
 
@@ -97,6 +99,33 @@ expect_unchecked "a non-worker session"
 
 run "$transcript" spec-433 spec-433-d7 0 Bash
 expect_unchecked "a tool other than SendMessage"
+
+# A cwd the hook cannot enter: resolve-controller would answer for another
+# directory (#1980), so nothing is asked and the send passes, logged.
+for bad in "$tmp/gone" ""; do
+  rm -f "$log"; keep=$work; work=$bad
+  run "$transcript" spec-433 spec-433-d7 0
+  work=$keep
+  expect_unchecked "an unusable event cwd '$bad'"
+  grep -q 'not-checked.*cwd' "$log" 2>/dev/null && pass "…and the unchecked send is logged" || fail "cwd '$bad' — log: $(cat "$log" 2>/dev/null)"
+done
+
+# The budget: resolve-controller may take its 10 s herdr query (herdr.rs
+# HERDR_QUERY_TIMEOUT) plus its 3 s socket connect, so the hook's limit must
+# exceed 13 s, and the registered hook timeout must exceed that limit by the
+# transcript read (up to 4 s). A `timeout` stub records the limit.
+real_timeout=$(command -v timeout)
+cat > "$stubdir/timeout" <<STUB
+#!/usr/bin/env bash
+case "\$2" in resolve-controller) echo "\$1" > "$tmp/limit" ;; esac
+exec "$real_timeout" "\$@"
+STUB
+chmod +x "$stubdir/timeout"
+run "$transcript" spec-433 spec-433-d7 0
+limit=$(cat "$tmp/limit" 2>/dev/null); rm -f "$stubdir/timeout"
+[ "${limit:-0}" -gt 13 ] && pass "resolve-controller gets longer than its own bounds" || fail "limit: ${limit:-none}"
+outer=$(jq '[.hooks.PreToolUse[].hooks[] | select(.command | endswith("/worker-send-refuse.sh")) | .timeout][0]' "$here/../settings.json")
+[ "${outer:-0}" -ge $((${limit:-0} + 4)) ] && pass "the registered hook timeout covers that limit and the transcript read" || fail "outer $outer limit ${limit:-none}"
 
 # A lib that cannot be loaded allows the send and says so.
 rm -f "$log"

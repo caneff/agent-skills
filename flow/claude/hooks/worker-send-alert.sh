@@ -39,23 +39,14 @@ for fn in worker_alert_read_brief worker_alert_resolve_session worker_alert_logl
           worker_alert_worker_agent_name \
           worker_alert_resolve_controller worker_alert_send_peer \
           worker_alert_current_controller worker_alert_is_controller_target \
-          worker_alert_deliver; do
+          worker_alert_read_send worker_alert_deliver; do
   declare -F "$fn" >/dev/null || lib_missing "$hook_dir/worker-alert-lib.sh loaded but does not define $fn"
 done
 
 event="$(cat)"
 
-[ "$(jq -r '.tool_name // ""' <<<"$event" 2>/dev/null)" = SendMessage ] || exit 0
-transcript="$(jq -r '.transcript_path // ""' <<<"$event" 2>/dev/null)"
-[ -r "$transcript" ] || exit 0
-
-IFS=$'\t' read -r n controller < <(worker_alert_read_brief "$transcript")
-[ -n "${controller:-}" ] || exit 0
-controller="$(worker_alert_current_controller "$transcript" "$controller")"
-[ "$controller" != drain ] || exit 0
-
-to="$(jq -r '.tool_input.to // "" | strings' <<<"$event" 2>/dev/null)"
-[ -n "$to" ] || exit 0
+IFS=$'\t' read -r n controller to < <(worker_alert_read_send "$event")
+[ -n "${to:-}" ] || exit 0
 worker_alert_resolve_controller "$controller"
 worker_alert_is_controller_target "$to" "$controller" || exit 0
 

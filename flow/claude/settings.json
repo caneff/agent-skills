@@ -200,7 +200,7 @@
           {
             "type": "command",
             "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/worker-send-refuse.sh",
-            "timeout": 15
+            "timeout": 25
           }
         ]
       },

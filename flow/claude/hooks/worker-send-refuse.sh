@@ -4,17 +4,16 @@
 # (#2050). The literal may be a herdr agent name, which SendMessage rejects:
 # the send fails, or the report is lost (implement/SKILL.md § Control).
 #
-# Contract: read the PreToolUse event JSON on stdin. The session is a worker
-# when its transcript opens with an `/implement` or `/implement-spec` brief
-# carrying `--controller "<name>"`; a later `Your controller is now <name>`
-# peer message replaces it. A controller named `drain` is no session. Only a
-# `to` that is that literal (with or without SendMessage's ` [ref]`) is
-# checked, with `resolve-controller "<literal>"` run in the event's cwd.
-# Exit 0 printing another name: deny, naming it. Printing the literal: allow.
+# Contract: read the PreToolUse event JSON on stdin. Which sessions are
+# workers, and which controller name stands, is `worker_alert_read_send`'s to
+# say. Only a `to` that is that name (with or without SendMessage's ` [ref]`)
+# is checked, with `resolve-controller "<name>"` run in the event's cwd.
+# Exit 0 printing another name: deny, naming it. Printing the same: allow.
 # The hook never rewrites `tool_input.to`. It never blocks on its own
-# failure: a missing lib, a non-zero `resolve-controller` or an empty answer
-# allows the send and is logged to ~/.claude/worker-send-refusals.log;
-# worker-send-alert.sh still reports a send that then fails. Always exit 0.
+# failure: a missing lib, an unusable cwd, a non-zero `resolve-controller` or
+# an empty answer allows the send, and worker-send-alert.sh still reports a
+# send that then fails. Every denial and every unchecked send is logged to
+# ~/.claude/worker-send-refusals.log. Always exit 0.
 
 set -u
 
@@ -24,30 +23,28 @@ note() { mkdir -p "$(dirname "$log")"; printf '%s\t%s\t%s\n' "$(date -u +%FT%TZ)
 lib_missing() { note "lib-missing" "$1; the send passes unchecked"; exit 0; }
 # shellcheck source=worker-alert-lib.sh
 source "$hook_dir/worker-alert-lib.sh" 2>/dev/null || lib_missing "missing $hook_dir/worker-alert-lib.sh"
-for fn in worker_alert_read_brief worker_alert_current_controller worker_alert_is_controller_target; do
+for fn in worker_alert_read_brief worker_alert_current_controller worker_alert_read_send \
+          worker_alert_is_controller_target; do
   declare -F "$fn" >/dev/null || lib_missing "$hook_dir/worker-alert-lib.sh does not define $fn"
 done
 
 event="$(cat)"
 
-[ "$(jq -r '.tool_name // ""' <<<"$event" 2>/dev/null)" = SendMessage ] || exit 0
-transcript="$(jq -r '.transcript_path // ""' <<<"$event" 2>/dev/null)"
-[ -r "$transcript" ] || exit 0
-
-IFS=$'\t' read -r _ controller < <(worker_alert_read_brief "$transcript")
-[ -n "${controller:-}" ] || exit 0
-controller="$(worker_alert_current_controller "$transcript" "$controller")"
-[ "$controller" != drain ] || exit 0
-
-to="$(jq -r '.tool_input.to // "" | strings' <<<"$event" 2>/dev/null)"
+IFS=$'\t' read -r _ controller to < <(worker_alert_read_send "$event")
+[ -n "${to:-}" ] || exit 0
 # `names` and `sockets` are unset here, so only the literal matches.
 worker_alert_is_controller_target "$to" "$controller" || exit 0
 
 # In the worker's workspace, where resolve-controller answers first with the
 # controller dispatch recorded for it (#1980).
 cwd="$(jq -r '.cwd // ""' <<<"$event" 2>/dev/null)"
-[ -d "$cwd" ] && cd "$cwd"
-resolved="$(timeout 8 resolve-controller "$controller" 2>/dev/null)"
+if [ -z "$cwd" ] || ! cd "$cwd" 2>/dev/null; then
+  note "not-checked" "cannot enter the event cwd '$cwd'; the send to $to passes unchecked"
+  exit 0
+fi
+# Longer than resolve-controller's own bounds (a 10 s herdr query, then a 3 s
+# socket connect); the registered hook timeout also covers the transcript read.
+resolved="$(timeout 15 resolve-controller "$controller" 2>/dev/null)"
 rc=$?
 if [ "$rc" != 0 ] || [ -z "$resolved" ]; then
   note "not-checked" "resolve-controller \"$controller\": exit $rc, answer '$resolved'; the send to $to passes unchecked"
@@ -55,6 +52,7 @@ if [ "$rc" != 0 ] || [ -z "$resolved" ]; then
 fi
 [ "$resolved" != "$controller" ] || exit 0
 
+note "refused" "send to $to refused; resolve-controller \"$controller\" printed $resolved"
 jq -nc --arg r "send to \"$resolved\" instead; resolve-controller \"$controller\" printed it. \"$controller\" is the brief's controller name, which SendMessage may not reach (implement/SKILL.md § Control)." \
   '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
 exit 0
