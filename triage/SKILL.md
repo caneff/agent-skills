@@ -31,7 +31,7 @@ Two **category** roles:
 Six **state** roles:
 
 - `needs-triage` — maintainer needs to evaluate
-- `needs-info` — waiting on reporter for more information
+- `needs-info` — needs grilling (our own tickets) or more information from the reporter (outside issues) before it is built
 - `ready-for-agent` — fully specified, ready for an AFK agent
 - `ready-for-human` — needs human implementation
 - `backlog` — real work, parked until something else lands or the maintainer schedules it
@@ -43,11 +43,11 @@ Every triaged issue should carry exactly one category role and one state role. I
 
 These are canonical role names — the actual label strings used in the issue tracker may differ. The mapping should have been provided to you - run `/setup-matt-pocock-skills` if not.
 
-State transitions: an unlabeled issue normally goes to `needs-triage` first; from there it moves to `needs-info`, `ready-for-agent`, `ready-for-human`, `backlog`, or `wontfix`. `needs-info` returns to `needs-triage` once the reporter replies. `backlog` moves to `ready-for-agent` or `ready-for-human` when whatever it waits on lands. The maintainer can override at any time — flag transitions that look unusual and ask before proceeding.
+State transitions: an unlabeled issue normally goes to `needs-triage` first; from there it moves to `needs-info`, `ready-for-agent`, `ready-for-human`, `backlog`, or `wontfix`. An outside issue's `needs-info` returns to `needs-triage` once the reporter replies. An own ticket's `needs-info` moves straight to its route (`ready-for-agent`, `ready-for-human`, `backlog` or `wontfix`) once grilling has settled it, never back to `needs-triage` (`flow/claude/WORKFLOW.md` § Issue state). `backlog` moves to `ready-for-agent` or `ready-for-human` when whatever it waits on lands. The maintainer can override at any time — flag transitions that look unusual and ask before proceeding.
 
 ## Invocation
 
-The maintainer invokes `/triage` and describes what they want in natural language. Interpret the request and act. Examples:
+The maintainer invokes `/triage` and describes what they want in natural language. Interpret the request and act. A bare `/triage`, with nothing else said, means **prep as much as possible for drain**: the round's goal is to move every ticket it can to `ready-for-agent` with an agent brief, because `drain` works only that queue (`drain/drain.py`, `READY, HUMAN, CLAIMED =`). Run § Show what needs attention, offer the batch option, and take each item as far toward `ready-for-agent` as its evidence allows. Examples:
 
 - "Show me anything that needs my attention"
 - "Let's look at #42" (issue or PR)
@@ -64,12 +64,13 @@ tag such an item `[audit]` and route it the same way.
 
 ## Show what needs attention
 
-Query the issue tracker and present four buckets, oldest first:
+Query the issue tracker and present five buckets, oldest first:
 
 1. **Unlabeled** — never triaged.
 2. **`needs-triage`** — evaluation in progress.
 3. **`needs-info` with reporter activity since the last triage notes** — needs re-evaluation.
 4. **`backlog` whose gate has since closed** — the blocking issue is closed, or the named condition has passed. Read each one's gate comment; a parked issue nobody re-reads is a forgotten issue with better labelling.
+5. **Every other open `needs-info`** — each one bucket 3 does not already list. A ticket the maintainer or their agents filed waits on grilling (`docs/agents/triage-labels.md` defines `needs-info` for it as "Needs grilling"), not on a reporter, so no reporter activity ever surfaces it in bucket 3. Each of those needs grilling before it has a route, so it is contested and the batch option asks these one at a time (this file, § Offer the batch option). An outside reporter's issue that is still waiting on the reporter stays as it is: list it, do not grill it.
 
 When PRs are in scope, include external PRs in these buckets and tag each line `[PR]` or `[issue]`. Discovery surfaces only *external* PRs (the tracker config defines who counts as external) — a collaborator's in-flight PR is not triage work. This filter is discovery-only; an explicitly named PR is always triaged regardless of author.
 
