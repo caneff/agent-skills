@@ -175,6 +175,9 @@ def audit(root):
         [
             "--no-config-lookup",
             "--no-inline-config",
+            # Without it ESLint skips a `.jsx` file as matching no config.
+            "--ext",
+            ".jsx",
             "--parser-options",
             "ecmaFeatures:{jsx:true}",
             "--rule",

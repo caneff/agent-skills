@@ -155,7 +155,18 @@ def test_every_javascript_suffix_is_read_and_untracked_files_are_not(tmp_path):
     bad = "try { a() } catch {}\n"
     root = _repo(tmp_path, {f"a{s}": bad for s in (".js", ".mjs", ".cjs", ".jsx")})
     (root / "b.js").write_text(bad)
-    assert [r["file"] for r in _rows(root)] == ["a.cjs", "a.js", "a.jsx", "a.mjs"]
+    assert [(r["file"], r["category"]) for r in _rows(root)] == [
+        (f"a{s}", "empty-catch") for s in (".cjs", ".js", ".jsx", ".mjs")
+    ]
+
+
+def test_jsx_syntax_is_judged(tmp_path):
+    source = "const A = () => <p>x</p>;\ntry { a() } catch {}\n"
+    root = _repo(tmp_path, {"a.jsx": source, "b.js": source})
+    assert [(r["file"], r["line"], r["category"]) for r in _rows(root)] == [
+        ("a.jsx", 2, "empty-catch"),
+        ("b.js", 2, "empty-catch"),
+    ]
 
 
 def test_the_swept_repo_eslint_config_is_neither_read_nor_written(tmp_path):
