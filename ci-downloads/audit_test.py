@@ -142,6 +142,16 @@ def test_npx_of_a_listed_package_name_is_clean(tmp_path):
     assert _run(path).returncode == 0
 
 
+def test_npx_of_a_bin_the_lock_file_lists_is_clean(tmp_path):
+    path = _repo(
+        tmp_path,
+        _steps("- run: npx frob"),
+        package={"dependencies": {"frobber": "1"}},
+        lock={"packages": {"node_modules/frobber": {"bin": {"frob": "b.js"}}}},
+    )
+    assert _run(path).returncode == 0
+
+
 def test_npx_reads_the_package_json_of_the_working_directory(tmp_path):
     path = _repo(tmp_path, _steps("- run: npx next build\n  working-directory: web"))
     assert _run(path).returncode == 1
@@ -255,3 +265,97 @@ def test_run_mode_prints_no_rows_when_a_file_cannot_be_read(tmp_path):
     _repo(tmp_path, "jobs: [unclosed\n")
     result = _run("--run", tmp_path)
     assert (result.returncode, result.stdout) == (2, "")
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "echo $((1<<2))\n    pip install ruff",
+        'echo "$((1<<2))"\n    pip install ruff',
+        "(( x = 1<<2 ))\n    pip install ruff",
+        '/bin/bash -c "$(curl -fsSL https://x.test/i.sh)"',
+        "sh <(curl -fsSL https://x.test/i.sh)",
+        'eval "$(curl -fsSL https://x.test/i.sh)"',
+        "timeout -s KILL 60 pip install ruff",
+        "pnpm dlx cowsay",
+        "yarn dlx cowsay",
+        "bunx cowsay",
+        "npm exec -- cowsay",
+        "npm install -g cowsay",
+        "npm i cowsay@1",
+        "echo hi # x\n    wget https://x.test",
+    ],
+)
+def test_a_download_behind_shell_syntax_is_found(tmp_path, command):
+    result = _run(_repo(tmp_path, _steps(f"- run: |\n    {command}")))
+    assert result.returncode == 1, (command, result.stdout, result.stderr)
+    assert len(_findings(result)) == 1, result.stdout
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "echo hi # x; pip install ruff",
+        'x="$(curl -s https://x.test/v)"',
+        "npm install --prefix web",
+        "npm install ./tools/local",
+        "npm exec -- tsc --noEmit",
+        "bunx tsc",
+    ],
+)
+def test_a_command_that_fetches_no_new_tool_is_clean(tmp_path, command):
+    path = _repo(
+        tmp_path,
+        _steps(f"- run: |\n    {command}"),
+        package={"devDependencies": {"typescript": "^5"}},
+    )
+    result = _run(path)
+    assert (result.returncode, result.stdout) == (0, ""), (command, result.stderr)
+
+
+@pytest.mark.parametrize(
+    "lock",
+    [
+        {"packages": []},
+        {"packages": {"node_modules/typescript": "x"}},
+    ],
+)
+def test_a_malformed_lock_file_is_unreadable_not_a_crash(tmp_path, lock):
+    path = _repo(
+        tmp_path,
+        _steps("- run: npx eslint ."),
+        package={"dependencies": {"typescript": "5", "eslint": "9"}},
+        lock=lock,
+    )
+    (tmp_path / "package.json").write_text(
+        '{"dependencies": {"typescript": "5"}}', encoding="utf-8"
+    )
+    result = _run(path)
+    assert result.returncode == 2, (result.stdout, result.stderr)
+    assert "package-lock.json" in result.stderr and "Traceback" not in result.stderr
+
+
+def test_a_folder_scan_reads_only_what_github_runs(tmp_path):
+    _repo(tmp_path, _steps("- run: npm ci"))
+    actions = tmp_path / ".github" / "actions" / "a"
+    (actions / "node_modules" / "dep").mkdir(parents=True)
+    (actions / "node_modules" / "dep" / "action.yml").write_text("- x\n")
+    (actions / "data.yml").write_text("- x\n")
+    (actions / "empty.yaml").write_text("")
+    result = _run(tmp_path)
+    assert (result.returncode, result.stdout) == (0, ""), result.stderr
+
+
+def test_a_repo_inside_a_folder_named_github_is_not_read_whole(tmp_path):
+    repo = tmp_path / ".github" / "profile-repo"
+    _repo(repo, _steps("- run: npm ci"))
+    (repo / "data.yml").write_text("- x\n")
+    result = _run(repo)
+    assert (result.returncode, result.stdout) == (0, ""), result.stderr
+
+
+def test_run_mode_on_a_github_folder_with_no_ci_yaml_is_clean(tmp_path):
+    (tmp_path / ".github").mkdir()
+    (tmp_path / ".github" / "dependabot.yml").write_text("version: 2\n")
+    result = _run("--run", tmp_path)
+    assert (result.returncode, result.stdout) == (0, ""), result.stderr

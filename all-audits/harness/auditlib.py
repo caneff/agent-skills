@@ -217,6 +217,12 @@ def repo_not_applicable(repo, allowed):
     return f"repo {name or '(no github origin)'} is not one of {', '.join(allowed)}"
 
 
+def dir_not_applicable(repo, needed):
+    """Why an audit that lists `needs_dir` in `audits_data.py` does not apply
+    to `repo`, else None (#2053)."""
+    return None if Path(repo, needed).is_dir() else f"no {needed}/"
+
+
 def repo_applicable_cli(audit, repo):
     """The `auditlib.py --repo-applicable <audit> <repo>` answer, step 1 of an
     audit that lists `repos` in `audits_data.py`: print `applicable` and return

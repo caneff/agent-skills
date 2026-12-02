@@ -872,13 +872,13 @@ def plan_sweep(repo, selected, force, base=None, key=None):
                 )
         plan.to_run.append(name)
     for n in plan.to_run:
-        if n in AUDIT_REPOS and (
-            why := auditlib.repo_not_applicable(repo, AUDIT_REPOS[n])
-        ):
+        why = None
+        if n in AUDIT_REPOS:
+            why = auditlib.repo_not_applicable(repo, AUDIT_REPOS[n])
+        if not why and n in AUDIT_NEEDS_DIR:
+            why = auditlib.dir_not_applicable(repo, AUDIT_NEEDS_DIR[n])
+        if why:
             plan.not_applicable[n] = why
-    for n in plan.to_run:
-        if n in AUDIT_NEEDS_DIR and not Path(repo, AUDIT_NEEDS_DIR[n]).is_dir():
-            plan.not_applicable[n] = f"no {AUDIT_NEEDS_DIR[n]}/"
     verdicts = {}  # one answer per distinct language list, once per sweep
     for n in plan.to_run:
         if n in AUDIT_LANGUAGES:

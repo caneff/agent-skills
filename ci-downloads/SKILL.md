@@ -19,18 +19,24 @@ action file in any repo (it warns and never blocks), and this audit, in the
 
 ## What it reads
 
-Each step's `run:` in `.github/workflows/**` and `.github/actions/**` YAML.
+Each step's `run:` in the repo's `.github` folder: every YAML file in its
+workflows folder, and each action's `action.yml` in its actions folder,
+installed packages apart.
 
 **A finding:**
 
 - `playwright install`, and `playwright install-deps` in a job that caches no
   `ms-playwright` folder
-- `curl … | sh` or `| bash`
+- `curl … | sh` or `| bash`, and a shell, `eval` or `source` handed a
+  `$(curl …)` or `<(curl …)`
 - `wget`
 - `pip install`, `go install`, `cargo install`
-- `npx <tool>` where no `package.json` dependency (repo root or the step's
+- `npm install <package>`, `-g` included
+- `pnpm dlx` and `yarn dlx`
+- `npx <tool>` (`bunx` and `npm exec` alike) where no `package.json` dependency (repo root or the step's
   `working-directory`) provides the tool, by name or by a bin the lock file or
-  `node_modules` lists for it
+  `node_modules` lists for it (`tsc` of a listed `typescript` is known without
+  either)
 - a `# ci-download-ok` comment with no reason
 
 **It passes:**
@@ -41,7 +47,8 @@ Each step's `run:` in `.github/workflows/**` and `.github/actions/**` YAML.
   packages, which the cache cannot restore
 - a step marked `# ci-download-ok: <reason>`: on the command's own line, on the
   step's first line or its `run:` line, or alone on the line above any of those
-- `npm ci`, `npm install`, `uv sync`, `apt-get`, `npx --no-install`
+- `npm ci`, `npm install` with no package named (it installs from the lock
+  file), `uv sync`, `apt-get`, `npx --no-install`
 
 It reads no script a step calls, no `uses:` action and no quoted string handed
 to another shell (`bash -c "…"`). A download hidden in one of those is not
@@ -51,7 +58,8 @@ found.
 
 - **`unguarded`** (actionable) — every row. `category`: `playwright-install`,
   `playwright-install-deps`, `curl-pipe-shell`, `wget`, `pip-install`,
-  `go-install`, `cargo-install`, `npx-fetch`, `bare-allow-marker`.
+  `go-install`, `cargo-install`, `npm-install`, `npx-fetch`,
+  `bare-allow-marker`.
 
 ## Run
 

@@ -20,6 +20,7 @@ printf 'jobs: [unclosed\n' > "$tmp/repo/.github/workflows/broken.yml"
 printf 'runs:\n  using: composite\n  steps:\n    - run: wget https://x.test\n      shell: bash\n' \
   > "$tmp/repo/.github/actions/a/action.yml"
 printf '#!/bin/sh\nwget https://x.test\n' > "$tmp/repo/.github/actions/a/a.sh"
+printf -- '- x\n' > "$tmp/repo/.github/actions/a/data.yml"
 
 # answer <tool> <file path> [hook] -> the hook's stdout; a non-zero exit fails.
 answer() {
@@ -56,6 +57,22 @@ mkdir -p "$tmp/tree/flow/claude/hooks"
 cp "$hook" "$tmp/tree/flow/claude/hooks/"
 check "a missing checker is said, not passed" \
   "$(answer Edit "$tmp/repo/.github/workflows/good.yml" "$tmp/tree/flow/claude/hooks/warn-ci-download.sh")" "not checked"
+
+# A copy of the hook beside a stub checker, for what a real one cannot be made
+# to do on demand.
+stub() { # <name> <python body> -> the copied hook's path
+  mkdir -p "$tmp/$1/flow/claude/hooks" "$tmp/$1/ci-downloads"
+  cp "$hook" "$tmp/$1/flow/claude/hooks/"
+  printf '%s\n' "$2" > "$tmp/$1/ci-downloads/audit.py"
+  printf '%s' "$tmp/$1/flow/claude/hooks/warn-ci-download.sh"
+}
+crashed=$(answer Edit "$tmp/repo/.github/workflows/good.yml" "$(stub crash 'raise RuntimeError("boom")')")
+check "a checker that crashes is said as unchecked" "$crashed" "not checked"
+if [[ "$crashed" == *"downloads a tool"* ]]; then echo "FAIL: a crash is reported as a download"; fails=1
+else echo "PASS: a crash is not reported as a download"; fi
+slow=$(CI_DOWNLOAD_TIMEOUT=1 answer Edit "$tmp/repo/.github/workflows/good.yml" "$(stub slow 'import time; time.sleep(30)')")
+check "a timed-out checker says it timed out" "$slow" "timed out after 1 s"
+silent "a data file under actions says nothing" "$(answer Write "$tmp/repo/.github/actions/a/data.yml")"
 
 registered=$(jq -r '.hooks.PostToolUse[] | select(.matcher == "Edit|Write|MultiEdit") | .hooks[].command' "$here/../settings.json")
 if [[ "$registered" == *"/flow/claude/hooks/warn-ci-download.sh"* ]]; then echo "PASS: settings.json registers it on Edit, Write and MultiEdit"
