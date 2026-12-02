@@ -48,6 +48,7 @@ import tracker
 from audits_data import (
     AUDIT_LANGUAGES,
     AUDIT_NAMES,
+    AUDIT_NEEDS_DIR,
     AUDIT_REPOS,
     GATED,
     SHORT_SET,
@@ -850,7 +851,8 @@ class Plan:
 
 def plan_sweep(repo, selected, force, base=None, key=None):
     """Ask the staleness cache which of `selected` still needs a run, and
-    which of those list languages (`audits_data`) the repo holds none of."""
+    which of those list languages (`audits_data`) the repo holds none of, or
+    need a folder or a repo name it lacks."""
     base = base or cache_base()
     plan = Plan()
     for name in selected:
@@ -874,6 +876,9 @@ def plan_sweep(repo, selected, force, base=None, key=None):
             why := auditlib.repo_not_applicable(repo, AUDIT_REPOS[n])
         ):
             plan.not_applicable[n] = why
+    for n in plan.to_run:
+        if n in AUDIT_NEEDS_DIR and not Path(repo, AUDIT_NEEDS_DIR[n]).is_dir():
+            plan.not_applicable[n] = f"no {AUDIT_NEEDS_DIR[n]}/"
     verdicts = {}  # one answer per distinct language list, once per sweep
     for n in plan.to_run:
         if n in AUDIT_LANGUAGES:

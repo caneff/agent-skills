@@ -200,9 +200,9 @@ def command(words):
         elif head in RUNNERS and words[1:2] in (["run"], ["exec"]):
             del words[:2]
             _skip_flags(words)
-        elif head == "uv" and words[1:2] == ["pip"]:
-            words.pop(0)
-        elif head in ("pnpm", "yarn") and words[1:2] == ["playwright"]:
+        elif (head == "uv" and words[1:2] == ["pip"]) or (
+            head in ("pnpm", "yarn") and words[1:2] == ["playwright"]
+        ):
             words.pop(0)
         elif re.fullmatch(r"python[\d.]*", head) and words[1:2] == ["-m"]:
             del words[:2]
@@ -283,7 +283,11 @@ def downloads(script, listed):
             if name == "curl":
                 fetch = line
             elif name in SHELLS and fetch is not None:
-                yield fetch, "curl-pipe-shell", "`curl | sh` downloads and runs on every run"
+                yield (
+                    fetch,
+                    "curl-pipe-shell",
+                    "`curl | sh` downloads and runs on every run",
+                )
                 fetch = None
             found = _download(name, args, listed)
             if found:
@@ -435,7 +439,10 @@ def check_file(path):
                 continue
             condition = _text(step, "if")
             if any(
-                i and re.search(rf"steps\.{re.escape(i)}\.outputs\.cache-hit\b", condition)
+                i
+                and re.search(
+                    rf"steps\.{re.escape(i)}\.outputs\.cache-hit\b", condition
+                )
                 for i in caches
             ):
                 continue

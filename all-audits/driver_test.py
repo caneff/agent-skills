@@ -3843,9 +3843,10 @@ def test_mechanism_audit_is_in_the_default_sweep_and_not_the_short_one(tmp_path)
     py_plan = driver.plan_sweep(
         py_repo, list(driver.AUDIT_NAMES), force=True, base=cache_dir
     )
-    assert set(py_plan.not_applicable) <= {"polish-audit"}, (
+    assert set(py_plan.not_applicable) <= {"polish-audit", "ci-downloads"}, (
         "a Python repo is in every listed audit's languages; polish-audit is "
-        "ruled by repo name (#2082), and this fixture has no origin"
+        "ruled by repo name (#2082) and ci-downloads by its .github/ folder "
+        "(#2053), and this fixture has neither an origin nor that folder"
     )
     assert {"dead-code", "type-tightness", "docstring-coverage"} <= set(py_plan.to_run)
     assert "mechanism-audit" not in plan.not_applicable
@@ -4083,6 +4084,22 @@ def test_the_audit_record_carries_the_numbers_with_the_change(tmp_path):
     assert "| Number | This sweep | Change since the last sweep |" in section
     assert "| Tracked lines, Python | " in section and "| +1 |" in section
     assert "Clone percentage | 4% | no change |" in section
+
+
+def test_ci_downloads_is_planned_only_for_a_repo_with_a_github_folder(tmp_path):
+    """A repo with no `.github/` has no CI step to read, so ci-downloads is
+    reported not applicable there, never run to a clean "nothing" (#2053)."""
+    repo, cache_dir = _mkdirs(tmp_path, "repo", "cache_dir")
+    subprocess.run(
+        ["git", "-C", repo, "init", "-q"], check=True, env=driver.scrubbed_env()
+    )
+    plan = driver.plan_sweep(repo, ["ci-downloads"], force=False, base=cache_dir)
+    assert plan.to_run == ["ci-downloads"]
+    assert plan.not_applicable == {"ci-downloads": "no .github/"}
+
+    Path(repo, ".github").mkdir()
+    plan = driver.plan_sweep(repo, ["ci-downloads"], force=False, base=cache_dir)
+    assert plan.not_applicable == {}
 
 
 def test_the_skill_states_the_size_of_the_audits_data_and_performance_is_long():

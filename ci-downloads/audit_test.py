@@ -160,7 +160,9 @@ def test_findings_name_the_line_inside_a_block_script(tmp_path):
 
 
 def test_a_cache_hit_guard_passes_only_for_a_cache_step(tmp_path):
-    cache = "- id: c\n  uses: {uses}\n  with:\n    path: ~/.cache/ms-playwright\n    key: k"
+    cache = (
+        "- id: c\n  uses: {uses}\n  with:\n    path: ~/.cache/ms-playwright\n    key: k"
+    )
     install = (
         "- if: steps.c.outputs.cache-hit != 'true'\n  run: playwright install chromium"
     )
@@ -216,9 +218,7 @@ def test_an_allow_comment_does_not_reach_the_next_step(tmp_path):
     assert [line.split(": ", 1)[0] for line in _findings(_run(path))] == [f"{path}:7"]
 
 
-@pytest.mark.parametrize(
-    "text", ["jobs: [unclosed\n", "", "- just\n- a list\n"]
-)
+@pytest.mark.parametrize("text", ["jobs: [unclosed\n", "", "- just\n- a list\n"])
 def test_unreadable_input_exits_2_and_says_why(tmp_path, text):
     path = _repo(tmp_path, text)
     result = _run(path)
