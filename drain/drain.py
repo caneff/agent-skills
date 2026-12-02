@@ -371,9 +371,10 @@ def issue_view(ctx, n, fields):
     return asked(ctx.tracker.issue_view, n, fields)
 
 
-def relabel(ctx, n, add):
-    """Move ticket `n` from in-progress to `add` and drop drain's assignment."""
-    asked(ctx.tracker.relabel, n, [add], [CLAIMED], "@me")
+def relabel(ctx, n, add, also_remove=()):
+    """Move ticket `n` from in-progress to `add` and drop drain's assignment;
+    `also_remove` names labels to drop beside in-progress."""
+    asked(ctx.tracker.relabel, n, [add], [CLAIMED, *also_remove], "@me")
 
 
 def run_group(cmd, cwd, timeout, preexec=None):
@@ -2043,7 +2044,7 @@ def hand_to_chris(ctx, anchor, reason, kind):
         for n in bundle[1:]:
             stop_worker(agent_name(ctx, n, TICKET))
     for n in bundle:
-        relabel(ctx, n, HUMAN)
+        relabel(ctx, n, HUMAN, also_remove=[READY])  # one state label, not two
         asked(
             ctx.tracker.comment,
             n,
