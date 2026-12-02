@@ -54,6 +54,7 @@ waits on the worker.
                      [--run <run-id>] --clump <issue number> <issue number>...
   implement-dispatch [--repo <path>] [--model sonnet|opus] [--controller <name>]
                      --spec <n> [--slots <k>] [--resume]
+  implement-dispatch [--repo <path>] --await-slot [--spec <n>]
 
 Plain mode: the brief is `/implement <n>... --tier light|heavy --controller
 "<name>"`, light when one issue is named and it carries the documentation
@@ -134,7 +135,7 @@ have applied: the ticket is read back and, when its claim is on, released too.
 
 A refusal whose cause is a failed read of the named tickets or their blockers
 (a timeout or a transport error, never an answer about the ticket) exits 75, `EX_TEMPFAIL`, and names the
-failure; every other refusal exits 1. A ticket's body read is tried 3 times
+failure; a refusal at a cap exits 69 (below); every other refusal exits 1. A ticket's body read is tried 3 times
 before it refuses, so one slow read passes (#2133).
 
 --resume (with --spec) starts a fresh spec-run controller in a spec's kept
@@ -180,16 +181,32 @@ Enter resent once and a 30 s wait for the agent to work; if it still is not
 working, every claim is released, the pane closed, the workspace kept, and the
 exit is non-zero naming the stall.
 
-Spec mode refuses when 8 or more spec runs are live in herdr (agents named
-`<repo>-spec-<n>` that are not done). A spec dispatch holds the claim lock
-until its agent has started, so dispatches of one repo count each other;
-dispatches of different repos do not. An agent list that fails refuses.
+Every mode refuses when 28 implement sessions are live: herdr agents named
+`<repo>-spec-<n>` (spec runs) or `<repo>-<n>` (workers, slices included) that
+are not done, plus the dispatches still starting, of any repo
+(IMPLEMENT_SESSION_CAP overrides the 28, for tests).
+Spec mode refuses when 8 or more spec runs are live, too. A dispatch holds its slot, a locked file under
+~/.implement-dispatch-slots/, until its agent has started, so dispatches of
+every repo under one HOME count each other. An agent list that fails refuses.
+
+A repo declares a worker cap in docs/agents/dispatch.md, read from
+origin/<default>: one bullet starting `- **Dispatch cap**` whose text says
+`at most <k> workers`. Plain mode refuses when that many of the repo's workers
+are live; spec runs do not count, and any other limit the bullet states is the
+controller's own to count. A bullet with no such number, or a second bullet,
+refuses.
+
+A refusal that only waiting clears (the session cap or the repo's worker cap)
+exits 69, `EX_UNAVAILABLE`. `implement-dispatch [--repo <path>] --await-slot
+[--spec <n>]` dispatches nothing: it returns once those caps have room (with
+--spec, the session cap only), counting every 30 s, and fails at once when it
+cannot count.
 
 Refuses, with nothing claimed or created, when any named issue is not open and
 labelled exactly one of ready-for-agent and ready-for-human, it carries a held
 label (in-progress, needs-info), the same number is named twice, several are
 named without --clump, --clump names one or goes with --spec, it has an open
-blocker, spec mode finds 8 spec runs live, spec mode
+blocker, a cap above is reached, spec mode
 names an issue without the spec label or with ready-for-human or names more
 than one, or carries --run, plain mode names one with the spec label, --run
 names no run id, no controller is named or
@@ -285,6 +302,8 @@ struct Args {
     /// `--resume`: start a fresh spec-run controller in the spec's kept
     /// workspace, claiming and creating nothing (#2131).
     resume: bool,
+    /// `--await-slot`: wait until the caps have room, dispatching nothing.
+    await_slot: bool,
 }
 
 /// Which run the worker is briefed for: a plain `/implement` ticket, or a
@@ -327,6 +346,7 @@ fn parse_args(argv: Vec<String>) -> Parsed {
     let mut slots = None;
     let mut clump = false;
     let mut resume = false;
+    let mut await_slot = false;
     let mut it = argv.into_iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -360,6 +380,7 @@ fn parse_args(argv: Vec<String>) -> Parsed {
             },
             "--clump" => clump = true,
             "--resume" => resume = true,
+            "--await-slot" => await_slot = true,
             "-h" | "--help" => return Parsed::Help,
             s if s.starts_with('-') => return Parsed::Err(format!("unknown flag: {s}")),
             _ => {
@@ -372,7 +393,7 @@ fn parse_args(argv: Vec<String>) -> Parsed {
             }
         }
     }
-    Parsed::Args(Args { repo, model, controller, run, ns, spec, slots, clump, resume })
+    Parsed::Args(Args { repo, model, controller, run, ns, spec, slots, clump, resume, await_slot })
 }
 
 /// Handles the hidden `--seed-trust <claude.json path> <workspace path>`
@@ -1376,20 +1397,243 @@ fn claimed_pr_note(slug: &str, n: &str, mode: Mode) -> String {
 /// took load to 59 on 32 cores (#1904).
 const SPEC_RUN_CAP: usize = 8;
 
-/// Whether a herdr agent name is a spec run's: `<repo>-spec-<n>`.
-fn is_spec_run_name(name: &str) -> bool {
-    name.rsplit_once("-spec-").is_some_and(|(_, n)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+/// How many implement sessions, spec runs and workers of any mode alike, the
+/// box may hold: the session cap `implement/SKILL.md` § The PR names (#2152).
+/// `IMPLEMENT_SESSION_CAP` overrides it for tests.
+const SESSION_CAP: usize = 28;
+
+fn session_cap() -> Result<usize, String> {
+    match env::var("IMPLEMENT_SESSION_CAP") {
+        Err(env::VarError::NotPresent) => Ok(SESSION_CAP),
+        Ok(v) => v.parse().map_err(|_| format!("IMPLEMENT_SESSION_CAP is not a number: '{v}'")),
+        Err(e) => Err(format!("IMPLEMENT_SESSION_CAP cannot be read: {e}")),
+    }
 }
 
-/// The spec runs live in herdr now, from a fresh `agent list`: every
-/// `<repo>-spec-<n>` agent not `done`. An idle one still counts: a spec run
-/// sits idle while its slices build, and fans out more workers when they
-/// land. A listing that fails is an `Err`, never zero.
-fn live_spec_runs() -> Result<usize, String> {
+/// The exit status of a refusal that only waiting clears: the session cap, or
+/// a repo's declared worker cap. sysexits.h's `EX_UNAVAILABLE`. `drain` reads
+/// this status, never the message, and waits with `--await-slot`.
+const AT_CAP_EXIT: u8 = 69;
+
+fn die_at_cap(msg: impl AsRef<str>) -> ExitCode {
+    eprintln!("implement-dispatch: {}", msg.as_ref());
+    ExitCode::from(AT_CAP_EXIT)
+}
+
+/// What a herdr agent name says it is: an implement session is a spec run,
+/// `<repo>-spec-<n>`, or a worker, `<repo>-<n>`, as this command names them.
+#[derive(PartialEq)]
+enum Session {
+    SpecRun,
+    Worker,
+}
+
+fn session_kind(name: &str) -> Option<Session> {
+    let (head, n) = name.rsplit_once('-')?;
+    if head.is_empty() || n.is_empty() || !n.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    Some(if head.ends_with("-spec") { Session::SpecRun } else { Session::Worker })
+}
+
+/// The herdr agent name of ticket `n` in the checkout named `repo_name`: the
+/// repo's name cut so the whole fits herdr's 32 characters.
+fn agent_name(repo_name: &str, suffix: &str) -> String {
+    let cut = 32usize.saturating_sub(suffix.len());
+    let repo_part: String = repo_name.chars().take(cut).collect();
+    format!("{repo_part}{suffix}")
+}
+
+/// Whether `name` is an implement worker, never a spec run, of the checkout
+/// named `repo_name`.
+fn is_worker_of(name: &str, repo_name: &str) -> bool {
+    session_kind(name) == Some(Session::Worker)
+        && name.rsplit_once('-').is_some_and(|(_, n)| agent_name(repo_name, &format!("-{n}")) == name)
+}
+
+/// Where a dispatch that passed the caps holds its slot until its herdr agent
+/// exists: one file per agent name, `flock`ed by the dispatch, so a dispatch
+/// that dies frees the slot by dying.
+fn slot_dir() -> PathBuf {
+    PathBuf::from(env::var("HOME").unwrap_or_default()).join(".implement-dispatch-slots")
+}
+
+/// The lock over counting the live sessions and taking a slot, box-wide: two
+/// dispatches never both count the same free slot.
+fn cap_lock() -> Result<ClaimLock, String> {
+    let path = format!("{}/.implement-dispatch-cap.lock", env::var("HOME").unwrap_or_default());
+    ClaimLock::acquire(&path, &format!("pid {} counting sessions", std::process::id()))
+}
+
+/// The agent names of the dispatches that hold a slot now. A file nobody
+/// locks is a dead dispatch's, and is removed. Anything that cannot be read
+/// is an `Err`, never an empty set. Call under `cap_lock`.
+fn held_slots() -> Result<Vec<String>, String> {
+    let dir = slot_dir();
+    let cannot = |e: std::io::Error| format!("{} cannot be read, so the dispatches in flight cannot be counted: {e}", dir.display());
+    let entries = match std::fs::read_dir(&dir) {
+        Ok(e) => e,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(cannot(e)),
+    };
+    let mut held = Vec::new();
+    for entry in entries {
+        let path = entry.map_err(cannot)?.path();
+        let file = match std::fs::File::open(&path) {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(cannot(e)),
+        };
+        match file.try_lock() {
+            Ok(()) => {
+                let _ = std::fs::remove_file(&path);
+            }
+            Err(std::fs::TryLockError::WouldBlock) => held.extend(path.file_name().map(|n| n.to_string_lossy().into_owned())),
+            Err(std::fs::TryLockError::Error(e)) => return Err(cannot(e)),
+        }
+    }
+    Ok(held)
+}
+
+/// The names of the implement sessions on the box: every herdr agent of a
+/// fresh `agent list` that is one and is not `done`, plus every slot held by
+/// a dispatch whose agent is not up yet. An idle one still counts: it sits
+/// idle while its slices or its reviewers run. A listing that fails is an
+/// `Err`, never zero. The slots are read first, so a dispatch that finishes in
+/// between shows in one or the other.
+fn live_sessions() -> Result<Vec<String>, String> {
+    let mut names = held_slots()?;
     let out = quiet_stdout_timeout("herdr", &["agent", "list"], HERDR_QUERY_TIMEOUT)
-        .ok_or("herdr agent list failed or timed out, so the live spec runs cannot be counted")?;
-    let agents = herdr::parse_agents(&out).ok_or("herdr agent list gave output of an unexpected shape, so the live spec runs cannot be counted")?;
-    Ok(agents.iter().filter(|a| is_spec_run_name(a.name()) && a.status() != "done").count())
+        .ok_or("herdr agent list failed or timed out, so the live implement sessions cannot be counted")?;
+    let agents = herdr::parse_agents(&out).ok_or("herdr agent list gave output of an unexpected shape, so the live implement sessions cannot be counted")?;
+    for a in agents.iter().filter(|a| a.status() != "done") {
+        if session_kind(a.name()).is_some() && !names.iter().any(|n| n == a.name()) {
+            names.push(a.name().to_string());
+        }
+    }
+    Ok(names)
+}
+
+const DISPATCH_DOC: &str = "docs/agents/dispatch.md";
+
+/// The worker cap `text` declares: the `at most <k> workers` of its one
+/// `- **Dispatch cap**` bullet, continuation lines included. No such bullet is
+/// no cap. A bullet that states no number, or a second bullet, is an `Err`: a
+/// cap that cannot be read is never read as none.
+fn parse_worker_cap(text: &str) -> Result<Option<usize>, String> {
+    let mut bullets: Vec<String> = Vec::new();
+    let mut inside = false;
+    for line in text.lines() {
+        if line.starts_with("- **Dispatch cap**") {
+            bullets.push(line.to_string());
+            inside = true;
+        } else if inside && line.starts_with([' ', '\t']) {
+            if let Some(b) = bullets.last_mut() {
+                b.push(' ');
+                b.push_str(line.trim());
+            }
+        } else {
+            inside = false;
+        }
+    }
+    let bullet = match bullets.as_slice() {
+        [] => return Ok(None),
+        [one] => one,
+        _ => return Err(format!("{DISPATCH_DOC} has more than one `- **Dispatch cap**` bullet; leave one")),
+    };
+    let words: Vec<&str> = bullet.split_whitespace().collect();
+    words
+        .windows(4)
+        .find(|w| w[0] == "at" && w[1] == "most" && w[3].starts_with("workers"))
+        .and_then(|w| w[2].parse().ok())
+        .map(Some)
+        .ok_or_else(|| format!("{DISPATCH_DOC}'s `- **Dispatch cap**` bullet states no `at most <k> workers`"))
+}
+
+/// The worker cap the repo declares on `origin/<default>`, never the primary
+/// checkout's tree. A file that is not there is no cap; a git call that fails
+/// is an `Err`.
+fn declared_worker_cap(primary: &str, default: &str) -> Result<Option<usize>, String> {
+    let rev = format!("origin/{default}");
+    let listed = stdout_bounded("git", &["-C", primary, "ls-tree", "--name-only", &rev, "--", DISPATCH_DOC], git_query_timeout())?;
+    if listed.trim().is_empty() {
+        return Ok(None);
+    }
+    let text = stdout_bounded("git", &["-C", primary, "show", &format!("{rev}:{DISPATCH_DOC}")], git_query_timeout())?;
+    parse_worker_cap(&text)
+}
+
+/// Which cap a new session of `repo_name` would break, as the refusal to
+/// print; `None` when there is room. `worker_cap` binds a worker, never a
+/// spec run.
+fn over_cap(live: &[String], mode: Mode, repo_name: &str, worker_cap: Option<usize>) -> Result<Option<String>, String> {
+    let cap = session_cap()?;
+    if live.len() >= cap {
+        return Ok(Some(format!("{} implement sessions are live, at the cap of {cap}; dispatch again when one lands", live.len())));
+    }
+    if let (Mode::Plain, Some(cap)) = (mode, worker_cap) {
+        let workers = live.iter().filter(|n| is_worker_of(n, repo_name)).count();
+        if workers >= cap {
+            return Ok(Some(format!(
+                "{workers} {repo_name} workers are live, at the cap of {cap} that {DISPATCH_DOC} declares; dispatch again when one lands"
+            )));
+        }
+    }
+    Ok(None)
+}
+
+/// A slot held for `agent` until this value drops.
+struct Slot {
+    path: PathBuf,
+    _file: std::fs::File,
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+fn take_slot(agent: &str) -> Result<Slot, String> {
+    let dir = slot_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    let path = dir.join(agent);
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&path)
+        .map_err(|e| format!("cannot open the slot file {}: {e}", path.display()))?;
+    file.try_lock().map_err(|e| format!("cannot hold the slot file {}: {e}", path.display()))?;
+    Ok(Slot { path, _file: file })
+}
+
+/// How often `--await-slot` counts again. `LANE_SLOT_POLL_MS` shortens it for
+/// tests.
+fn slot_poll() -> Duration {
+    env_ms_or("LANE_SLOT_POLL_MS", 30_000)
+}
+
+/// `--await-slot`: return once a dispatch of this repo would pass the caps,
+/// the repo's worker cap only for a worker (no `--spec`). It takes no slot, so
+/// the dispatch that follows counts again. A count that cannot be taken fails
+/// at once.
+fn await_slot(repo: &str, mode: Mode) -> Result<(), String> {
+    let listing = worktree::list_timeout(repo, git_query_timeout())?;
+    let primary = listing.primary().to_string();
+    let default = git_origin::default_branch_timeout(Path::new(&primary), git_query_timeout())?;
+    let repo_name = Path::new(&primary).file_name().and_then(|f| f.to_str()).unwrap_or("");
+    loop {
+        let worker_cap = declared_worker_cap(&primary, &default)?;
+        let live = {
+            let _lock = cap_lock()?;
+            live_sessions()?
+        };
+        if over_cap(&live, mode, repo_name, worker_cap)?.is_none() {
+            return Ok(());
+        }
+        std::thread::sleep(slot_poll());
+    }
 }
 
 fn json_str<'a>(v: &'a Value, path: &[&str]) -> Option<&'a str> {
@@ -1515,6 +1759,13 @@ fn run() -> Result<(), ExitCode> {
         Parsed::Args(a) => a,
     };
 
+    if args.await_slot {
+        // Only `--spec` matters of the rest: it asks about a spec run's room,
+        // which a repo's worker cap does not bind.
+        let mode = if args.spec { Mode::Spec { slots: DEFAULT_SPEC_SLOTS } } else { Mode::Plain };
+        let repo = args.repo.clone().unwrap_or_else(|| env::current_dir().map(|p| p.display().to_string()).unwrap_or_default());
+        return await_slot(&repo, mode).map_err(die);
+    }
     if args.ns.is_empty() {
         return Err(die("name one issue number"));
     }
@@ -1605,9 +1856,7 @@ fn run() -> Result<(), ExitCode> {
         Mode::Spec { .. } => format!("-spec-{n}"),
     };
     let repo_name = Path::new(&primary).file_name().and_then(|f| f.to_str()).unwrap_or("");
-    let cut = (32usize).saturating_sub(suffix.len());
-    let repo_part: String = repo_name.chars().take(cut).collect();
-    let agent = format!("{repo_part}{suffix}");
+    let agent = agent_name(repo_name, &suffix);
 
     // One dispatch at a time per repository from the first read to the last
     // claim edit: without it, two runs naming one ticket both read it free
@@ -1745,15 +1994,6 @@ fn run() -> Result<(), ExitCode> {
     if !running {
         return Err(die("no herdr server is running (herdr status)"));
     }
-    // A burst of spec dispatches all pass a per-dispatch load check before
-    // any run starts; the live count is what stops the burst (#1904).
-    if let Mode::Spec { .. } = mode {
-        let live = live_spec_runs().map_err(die)?;
-        if live >= SPEC_RUN_CAP {
-            return Err(die(format!("{live} spec runs are live, at the cap of {SPEC_RUN_CAP}; dispatch again when one lands")));
-        }
-    }
-
     // A derived controller is briefed by its herdr agent name when it has one:
     // a restart renames the session, not the agent, and the worker resolves the
     // name to a session at send time (`resolve-controller`). A controller
@@ -1825,6 +2065,26 @@ fn run() -> Result<(), ExitCode> {
     if !remote_branch_exists(&primary, &default).map_err(die)? {
         return Err(die(format!("no origin/{default} to branch from")));
     }
+    // A burst of dispatches all pass a per-dispatch load check before any
+    // session starts; the live count is what stops the burst (#1904, #2152).
+    // The slot is held until `herdr agent start` has run, so the next count,
+    // from any repo, includes this dispatch.
+    let worker_cap = match mode {
+        Mode::Plain => declared_worker_cap(&primary, &default).map_err(die)?,
+        Mode::Spec { .. } => None,
+    };
+    let slot = {
+        let _lock = cap_lock().map_err(die)?;
+        let live = live_sessions().map_err(die)?;
+        let specs = live.iter().filter(|a| session_kind(a) == Some(Session::SpecRun)).count();
+        if matches!(mode, Mode::Spec { .. }) && specs >= SPEC_RUN_CAP {
+            return Err(die(format!("{specs} spec runs are live, at the cap of {SPEC_RUN_CAP}; dispatch again when one lands")));
+        }
+        if let Some(why) = over_cap(&live, mode, repo_name, worker_cap).map_err(die)? {
+            return Err(die_at_cap(why));
+        }
+        take_slot(&agent).map_err(die)?
+    };
     // Where the workspace branches from, settled before the claim so a
     // refusal here still leaves nothing claimed.
     let base = match mode {
@@ -1954,13 +2214,7 @@ fn run() -> Result<(), ExitCode> {
             }
         }
     }
-    // A spec run is counted against the cap by its herdr agent, which exists
-    // only once `herdr agent start` has run: the lock stays held until then,
-    // so a second spec dispatch of this repo counts this one (#1904).
-    let mut claim_lock = Some(claim_lock);
-    if !matches!(mode, Mode::Spec { .. }) {
-        claim_lock.take();
-    }
+    drop(claim_lock);
     let claim = Claim { tickets: claim_set, slug: &slug, wt: &wt };
 
     // A resumed spec has its workspace, fork point and integration branch.
@@ -2077,7 +2331,7 @@ fn run() -> Result<(), ExitCode> {
         None,
     )?;
 
-    claim_lock.take();
+    drop(slot);
     let (brief, described) = match mode {
         Mode::Plain => {
             let (marker, merger) = if chris_merges { (" --chris-merges", ", Chris merges") } else { ("", "") };
