@@ -192,6 +192,7 @@ def _stub_uvx(dirpath, run_exit, results_text, results_exit=0, hang=False):
     with stub.open("w", encoding="utf-8") as f:
         f.write(
             "#!/bin/sh\n"
+            f'echo "$*" >> "{Path(dirpath) / "uvx-argv.log"}"\n'
             'case "$*" in\n'
             f'  *"mutmut run"*) {body};;\n'
             f"  *\"mutmut results --all true\"*) printf '%s\\n' '{results_text}'; exit {results_exit};;\n"
@@ -490,6 +491,8 @@ def test_run_js_target_through_stryker():
             "sample.test.mjs",
             "--reporters",
             "clear-text,json",
+            "--concurrency",
+            "2",
         ], tail
         listing = sorted(p.name for p in Path(cwd).iterdir())
         assert listing == ["sample.mjs", "sample.test.mjs"], listing
@@ -558,3 +561,55 @@ def test_run_js_target_through_stryker():
         (Path(cwd) / "sample.test.mjs").touch()
         code, out, err = _run_cli(["--run", "sample.mjs"], [empty], cwd)
         assert code == 3 and out == "" and "npx" in err, (code, out, err)
+
+
+def _stryker_args(d, cwd, extra_env=None):
+    """Run `--run sample.mjs` against the stub npx; return (code, err, argv)."""
+    _stub_npx(d, "{}")
+    for name in ("sample.mjs", "sample.test.mjs"):
+        (Path(cwd) / name).touch()
+    code, _out, err = _run_cli(["--run", "sample.mjs"], [d], cwd, extra_env)
+    path = Path(d) / "argv.json"
+    return code, err, json.loads(path.read_text())[1:] if path.exists() else None
+
+
+def test_stryker_concurrency_is_bounded_and_overridable():
+    """Stryker defaults to cores-1 workers per module, so `driver.py mutation`
+    at MUTATION_JOBS=4 started ~124 on 32 cores. `--concurrency` is always
+    passed: 2 by default, `MUTATION_CONCURRENCY` when set, and a value that
+    is not a positive integer stops the run before Stryker starts."""
+    with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as cwd:
+        _code, _err, args = _stryker_args(d, cwd)
+        assert args[args.index("--concurrency") + 1] == "2", args
+        _code, _err, args = _stryker_args(
+            d, cwd, {"MUTATION_CONCURRENCY": "3"}
+        )
+        assert args[args.index("--concurrency") + 1] == "3", args
+        for bad in ("0", "-1", "many", ""):
+            (Path(d) / "argv.json").unlink(missing_ok=True)
+            code, err, args = _stryker_args(d, cwd, {"MUTATION_CONCURRENCY": bad})
+            assert code == 3 and "MUTATION_CONCURRENCY" in err, (bad, code, err)
+            assert args is None, (bad, args)
+
+
+def test_mutmut_max_children_is_bounded_and_overridable():
+    """mutmut defaults `--max-children` to os.cpu_count(): the same
+    unbounded fan-out as Stryker. It gets the same knob and default."""
+    with tempfile.TemporaryDirectory() as d:
+        _stub_uvx(d, 0, "    sample.x_f__mutmut_1: killed")
+        _run_cli(["--run", "sample.py"], [d])
+        calls = (Path(d) / "uvx-argv.log").read_text().splitlines()
+        run = next(c for c in calls if "mutmut run" in c)
+        assert run.endswith("mutmut run --max-children 2"), run
+        (Path(d) / "uvx-argv.log").unlink()
+        _run_cli(["--run", "sample.py"], [d], extra_env={"MUTATION_CONCURRENCY": "5"})
+        run = next(
+            c for c in (Path(d) / "uvx-argv.log").read_text().splitlines() if "mutmut run" in c
+        )
+        assert run.endswith("mutmut run --max-children 5"), run
+        (Path(d) / "uvx-argv.log").unlink()
+        code, _out, err = _run_cli(
+            ["--run", "sample.py"], [d], extra_env={"MUTATION_CONCURRENCY": "0"}
+        )
+        assert code == 3 and "MUTATION_CONCURRENCY" in err, (code, err)
+        assert not (Path(d) / "uvx-argv.log").exists()

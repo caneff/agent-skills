@@ -179,6 +179,20 @@ def _run_bounded(args, target):
     return subprocess.CompletedProcess(args, proc.returncode, out, err)
 
 
+def _concurrency():
+    """Workers one mutation tool may start: `MUTATION_CONCURRENCY`, default 2.
+    Stryker and mutmut each default to the core count, so `driver.py mutation`
+    at `MUTATION_JOBS` modules at once started about 124 workers on a 32-core
+    box. Keep `MUTATION_JOBS` x this well under the core count. A value that
+    is not a positive integer raises `Inconclusive` before anything starts."""
+    raw = os.environ.get("MUTATION_CONCURRENCY", "2")
+    if not raw.isascii() or not raw.isdigit() or int(raw) < 1:
+        raise Inconclusive(
+            f"MUTATION_CONCURRENCY must be a positive integer, got {raw!r}"
+        )
+    return raw
+
+
 def _output_tail(run):
     return "\n".join((run.stdout + run.stderr).strip().splitlines()[-5:])
 
@@ -193,7 +207,10 @@ def run_mutmut(target):
         raise Inconclusive(
             f"mutmut unavailable: `uvx` is not on PATH, so nothing was mutated (target {target})"
         )
-    run = _run_bounded(["uvx", "--with", "pytest", "mutmut", "run"], target)
+    run = _run_bounded(
+        ["uvx", "--with", "pytest", "mutmut", "run", "--max-children", _concurrency()],
+        target,
+    )
     if run.returncode != 0:
         raise Inconclusive(
             f"mutmut run failed (exit {run.returncode}) (target {target}):\n{_output_tail(run)}"
@@ -334,6 +351,8 @@ def run_stryker(target):
             test_file,
             "--reporters",
             "clear-text,json",
+            "--concurrency",
+            _concurrency(),
         ]
         run = _run_bounded(args, target)
         if run.returncode != 0:

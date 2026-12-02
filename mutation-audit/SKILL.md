@@ -225,6 +225,12 @@ python3 ~/.agents/skills/all-audits/driver.py mutation <repo> --all
 - **Parallel.** `driver.py mutation`, with `--modules` or `--all`, runs up to
   `MUTATION_JOBS` modules at once (default 4), each in its own worktree with
   its own log. A value that is not a positive integer stops the run.
+- **Workers per module.** `MUTATION_CONCURRENCY` (default 2) is passed to
+  Stryker as `--concurrency` and to mutmut as `--max-children`; both default
+  to the core count otherwise, which at `MUTATION_JOBS` 4 started about 124
+  workers on the 32-core box. Keep `MUTATION_JOBS` × `MUTATION_CONCURRENCY`
+  well under the core count (`flow/claude/MACHINE-LOAD.md`). A value that is
+  not a positive integer makes the module INCONCLUSIVE.
 - **One report.** `collection/mutation/index.html` lists every module with its
   killed/total, weak-assertion and no-coverage counts, linking each module's
   own report.
