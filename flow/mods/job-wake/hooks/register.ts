@@ -1,16 +1,22 @@
 import type { EngineInterface, Register } from 'claude-code'
 
-// The failure signatures ADR 0003 rules a watch on a background job matches.
+// The failure signature ADR 0003 rules a watch on a still-running job matches:
+// the early wake. An ended run is judged by its exit record alone, so a match
+// in one that ended rc=0 is detail, never a failure (#2148).
 // Matched against a progress line (`<timestamp> <text>`) with `grep -P` (#1894).
-// A line that opens, indentation aside, with a pass mark (✔ ✓ ok) never matches,
-// whatever it names: a passing test title may say Error or Killed. The `(?![ \t])`
-// after the blanks stops them backing off one, which would hide an indented
-// mark from the lookahead. Any other line matches on a failure marker (✖, not ok,
-// rc=N) or an exception or kill word anywhere in it, `Error` counting as a
-// word's end (`TypeError`) so a coverage listing such as `readErrorLog (line 495…)`
-// does not.
+// A line whose text opens, indentation aside, with a pass mark (✔ ✓ ok) never
+// matches, whatever it names: a passing test title may say Error or Killed. The
+// `(?![ \t])` after the blanks stops them backing off one, which would hide an
+// indented mark from the lookahead. Any other line matches on:
+//   - Traceback, REJECTED, bad_alloc, Killed or `not ok`, anywhere in it;
+//   - `Error` or a `<name>Error:` (`TypeError: x`) that opens its text. Mid-line
+//     it is often benign log text (`skipped because it changed: Error: same`);
+//   - a ✖ that opens its text and names something, which the bare summary
+//     header `✖ failing tests:` does not.
+// An `rc=` never matches: job-run's own exit comes from `job-run --status`, so
+// one in the output is an echo about some other command.
 const SIGNATURE =
-  '^\\S+[ \\t]+(?![ \\t])(?!✔|✓|ok )(?:.*(?:Traceback|REJECTED|bad_alloc|Killed|Error)\\b|✖|not ok|rc=[1-9])'
+  '^\\S+[ \\t]+(?![ \\t])(?!✔|✓|ok )(?:.*(?:Traceback|REJECTED|bad_alloc|Killed|not ok)\\b|Error\\b|\\w+Error:|✖(?!\\s*(?:failing tests:)?\\s*$))'
 const POLL_MS = 5000
 // How long after a Bash call the mod keeps looking for a run that call
 // started: a job launched behind a slow step records itself late.
@@ -139,6 +145,7 @@ const check = async ($: EngineInterface, run: Run) => {
 // One wake for a group (the rule is in flow/bin/job-run's header). A failure
 // line alone, in a member still running, wakes but ends no watch: the group
 // still wakes at its last end or an ended failure, as a run with no group does.
+// A member that ended is failed by its exit record alone, whatever it printed.
 // Marking every member, a running one included, is what silences the rest; a
 // wake that did not enter the session marks none, so it is sent again.
 const checkGroup = async ($: EngineInterface, group: string, members: Run[]) => {
@@ -152,7 +159,7 @@ const checkGroup = async ($: EngineInterface, group: string, members: Run[]) => 
   let isLineWoken = false
   for (const r of rows) isLineWoken ||= await isMarked($, r.run, 'woken-line')
   if (!isLineWoken) for (const r of rows) r.matched = await failureLine($, r.run)
-  const failed = rows.find(r => r.hasFailed) ?? rows.find(r => r.matched !== undefined)
+  const failed = rows.find(r => r.hasFailed) ?? rows.find(r => !r.hasEnded && r.matched !== undefined)
   const endedCount = rows.filter(r => r.hasEnded).length
   const isDone = rows.length > 0 && endedCount === rows.length
   if (failed === undefined && !isDone) return

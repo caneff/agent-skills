@@ -24,8 +24,9 @@
 #   group    the run's job group, present only when --group named one. The
 #            job-wake mod wakes the session once for a group — when the last
 #            member ends, or the first one fails (killed, rc not 0) — instead of
-#            once per member. A failure line in a member's output wakes it too,
-#            and the group still wakes at its end, as an ungrouped run does.
+#            once per member. A failure line in a running member's output wakes
+#            it too, and the group still wakes at its end, as an ungrouped run
+#            does.
 #            Start every member in the same step: the mod counts the members it
 #            has seen, so one that ends before the next is launched is a group
 #            of its own. A name is the group; use another for another run.

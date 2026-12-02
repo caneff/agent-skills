@@ -24,6 +24,12 @@ session asleep, stays solved by a mechanism rather than by blocking: a mod
 when a job exits or its output matches a failure signature
 (`Traceback|Error|REJECTED|bad_alloc|Killed`).
 
+Amended 2026-12-02 (ruled by Chris, #2148): the signature only wakes a
+still-running job early. A job that ended is judged by its exit record alone,
+so one that ended `rc=0` is never reported failed, whatever it printed. The
+signature's exact lines are the mod's (`SIGNATURE` in
+`flow/mods/job-wake/hooks/register.ts`).
+
 ## Consequences
 
 - The sentence in `flow/claude/OPERATIONS.md` § Wait, which this ADR retires,

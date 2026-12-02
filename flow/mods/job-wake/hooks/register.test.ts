@@ -148,15 +148,49 @@ test('passing test titles and coverage listings that merely contain Error do not
   expect(w.wakes[0]).toContain('matched line: t ✖ rulesDialog stays open (3ms)')
 })
 
-for (const line of ['t not ok 5 - fails', 't rc=2', 't TypeError: x is undefined', 't bash: line 1: 77 Killed', 't E       AssertionError: x', 't FAILED test_a - ValueError: y', 't [shard 2] Traceback (most recent call last):', 't Uncaught TypeError: z', 't terminate called after throwing std::bad_alloc'])
-  test(`the failure marker ${line} wakes`, async ($, on) => {
+for (const line of ['t not ok 3 - fails', 't [shard 2] not ok 5 - fails', 't Error: x', 't Error', 't TypeError: x', 't     TypeError: x is undefined', 't ✖ some test (3ms)', 't ✖ failing tests: 2', 't bash: line 1: 77 Killed', 't [shard 2] Traceback (most recent call last):', 't terminate called after throwing std::bad_alloc', 't run 4 REJECTED'])
+  test(`the failure marker ${line} wakes a running job`, async ($, on) => {
     const w = world(on)
     await bash($, w, START, () => {
       w.jobs.hunt = job('100', ALIVE, { progress: [line] })
     })
     await w.clock.advance(POLL)
     expect(w.wakes.length).toBe(1)
+    expect(w.wakes[0]).toContain(`matched line: ${line}`)
   })
+
+// Lines from the progress logs of green runs (#2148: merge-1123,
+// seam-spec-1071, merge-1082-live2, live967-cover), and the shapes ruled out
+// with them: a mid-line Error, an echoed rc= and a bare summary header.
+for (const line of [
+  '2026-11-22T05:08:57Z pen-tool-extras: colors skipped because SudokuPad changed: Error: same',
+  '2026-11-22T05:16:07Z ✖ failing tests:',
+  '2026-11-22T05:16:07Z   AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:',
+  't ✖ failing tests:  ',
+  't ✖',
+  't rc=1',
+  't rc=124 from the probe',
+  't Uncaught TypeError: z',
+  't FAILED test_a - ValueError: y',
+])
+  test(`the benign line ${line} does not wake a running job`, async ($, on) => {
+    const w = world(on)
+    await bash($, w, START, () => {
+      w.jobs.hunt = job('100', ALIVE, { progress: [line] })
+    })
+    await w.clock.advance(POLL * 2)
+    expect(w.wakes).toEqual([])
+  })
+
+test('a bare failing-tests header is passed over for the failed test line after it', async ($, on) => {
+  const w = world(on)
+  await bash($, w, START, () => {
+    w.jobs.hunt = job('100', ALIVE, { progress: ['t ✖ failing tests:', 't ✖ rulesDialog stays open (3ms)'] })
+  })
+  await w.clock.advance(POLL)
+  expect(w.wakes.length).toBe(1)
+  expect(w.wakes[0]).toContain('matched line: t ✖ rulesDialog stays open (3ms)')
+})
 
 test('a job that hit its time limit wakes saying it timed out and stalled', async ($, on) => {
   const w = world(on)
@@ -468,6 +502,32 @@ test('a failure line in a running member wakes the group, and the group still wa
   await w.clock.advance(POLL)
   expect(w.wakes.length).toBe(2)
   expect(w.wakes[1]).toContain('group shards: all 2 jobs ended')
+})
+
+test('a group whose runs all ended rc=0 is not failed by a matched line', async ($, on) => {
+  const w = world(on)
+  await shard($, w, ['hb0', 'hb1'])
+  w.at('hb1').progress.push('t Traceback (most recent call last):')
+  w.at('hb0').status = ended('hb0')
+  w.at('hb1').status = ended('hb1')
+  await w.clock.advance(POLL)
+  expect(w.wakes.length).toBe(1)
+  expect(w.wakes[0]).toStartWith('job-wake: group shards: all 2 jobs ended')
+  expect(w.wakes[0]).not.toContain('failed')
+})
+
+test('a matched line in a member that ended rc=0 does not wake the group early, nor stop a running member waking it', async ($, on) => {
+  const w = world(on)
+  await shard($, w, ['hb0', 'hb1'])
+  w.at('hb0').progress.push('t Killed')
+  w.at('hb0').status = ended('hb0')
+  await w.clock.advance(POLL * 2)
+  expect(w.wakes).toEqual([])
+  w.at('hb1').progress.push('t Traceback (most recent call last):')
+  await w.clock.advance(POLL)
+  expect(w.wakes.length).toBe(1)
+  expect(w.wakes[0]).toContain('hb1 failed')
+  expect(w.wakes[0]).toContain('matched line: t Traceback')
 })
 
 test('a failure line seen before an ended failure does not hide the failure: it still wakes', async ($, on) => {
