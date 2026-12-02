@@ -42,14 +42,14 @@ HERDR_COUNTER = "`herdr agent list` working panes plus claude pids no pane resol
 UNSTATED_COUNTER = "count supplied by the caller"
 
 
-def _run_counted(cmd):
+def _run_counted(cmd, timeout=10):
     """(status, stdout) for a counting command — `ps` or `herdr` — run with
     a 10s timeout; the default `ps`/`run` both counters take when the
     caller passes none. An `OSError` (the binary is missing) or a
     subprocess failure reads as a failed run, not a crash: the caller
     decides whether that is refusable."""
     try:
-        done = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+        done = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     except (OSError, subprocess.SubprocessError) as exc:
         return 1, f"{exc}"
     return done.returncode, done.stdout
@@ -417,6 +417,86 @@ def herdr_get(agent, timeout):
             "error": {"code": "agent_not_found", "message": f"no agent named {agent}"}
         }
     return {"result": {"agent": record}}
+
+
+_SHELLS = ("bash", "sh", "zsh", "dash")
+
+
+def live_jobs(answer, timeout=10, sessions=None, ps=None):
+    """The live background jobs under a worker's session, one description each.
+
+    A job is a **shell** that is a direct child of the worker's `claude`
+    process: the Bash tool runs a background command in one and the shell
+    stays until the command ends. A child that is not a shell (an MCP server,
+    a `powershell.exe` bridge) lives as long as the session and is no job, so
+    counting children by number would call every idle worker busy.
+
+    The session comes from the pane's own answer (`agent_session.value`),
+    resolved to a pid through the live sessions registry. A session that
+    cannot be resolved, or a `ps` that fails, raises `AgentError`: the caller
+    reads an unanswered probe as "no job seen", never as "no job".
+    """
+    result = answer.get("result") if isinstance(answer, dict) else None
+    record = result.get("agent") if isinstance(result, dict) else None
+    session = record.get("agent_session") if isinstance(record, dict) else None
+    sid = session.get("value") if isinstance(session, dict) else None
+    pid = (sessions or _session_pids)().get(sid) if isinstance(sid, str) else None
+    if pid is None:
+        raise AgentError(f"could not resolve the pane's session {sid!r} to a pid")
+    cmd = ["ps", "-eo", "pid=,ppid=,comm=,args="]
+    status, out = ps(cmd) if ps else _run_counted(cmd, timeout)
+    if status != 0:
+        raise AgentError("could not read the process table (`ps` failed)")
+    rows = []
+    for line in out.splitlines():
+        parts = line.split(None, 3)
+        if len(parts) >= 3 and parts[0].isdigit() and parts[1].isdigit():
+            rows.append(
+                (
+                    int(parts[0]),
+                    int(parts[1]),
+                    parts[2],
+                    parts[3] if len(parts) > 3 else "",
+                )
+            )
+    if not rows:
+        raise AgentError("could not read the process table (`ps` listed nothing)")
+    found = []
+    for spid, ppid, comm, _ in rows:
+        if ppid != pid or comm not in _SHELLS:
+            continue
+        below = [r for r in rows if r[1] == spid]
+        what = below[0][3] if below else "shell"
+        found.append(f"shell pid {spid}: {what[:60]}")
+    return found
+
+
+def running_job(clump, answer, jobs, timeout=10):
+    """`(waiting, note)` for an idle pane with no PR up: `waiting` is what it
+    is waiting on, or "" when nothing is known; `note` is what to add to a
+    `stalled` line. A live process the `jobs` probe finds is the evidence.
+    The run file's `running` record stands in only when the probe could not
+    run (no probe, or it raised): a record the probe contradicts is stale
+    (a worker that never said `--done`), so it reads `stalled`, never as a
+    healthy wait (class 1)."""
+    record = clump.get("job")
+    recorded = isinstance(record, dict) and record.get("state") == "running"
+    found = None
+    why = "no process probe"
+    if jobs is not None:
+        try:
+            found = jobs(answer, timeout)
+        except AgentError as exc:
+            why = f"process probe failed: {exc}"
+    if found:
+        return "live process: " + "; ".join(found), ""
+    if found is None:
+        if recorded:
+            return f"job on record: {record.get('cores')} cores ({why})", ""
+        return "", f"; {why}"
+    if recorded:
+        return "", "; the job record says running but no live process was found"
+    return "", ""
 
 
 # The pane states `herdr agent get` reports that the sweep passes through as

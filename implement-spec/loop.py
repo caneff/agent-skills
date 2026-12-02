@@ -415,7 +415,7 @@ def cleanup_ready(clump, outstanding=()):
 SWEEP_BUDGET = 10.0
 
 
-def sweep(clumps, get, budget=SWEEP_BUDGET, clock=time.monotonic):
+def sweep(clumps, get, budget=SWEEP_BUDGET, clock=time.monotonic, jobs=None):
     """One probe per live slot: which workers herdr still has a pane for, and
     what each of those panes is doing.
 
@@ -434,7 +434,12 @@ def sweep(clumps, get, budget=SWEEP_BUDGET, clock=time.monotonic):
     than as an idle worker. What the sweep cannot see is the other shape: a
     pane that is present and busy looks `working` whatever it is busy with.
     A finished pane on a clump with no "PR up" on record (`pr_up`, the run
-    file's) is `stalled`, a line that says read the pane. Nothing about one
+    file's) is `stalled`, a line that says read the pane — unless it is
+    waiting on a job (#2088): `jobs(answer, timeout)` (`agents.live_jobs`)
+    finds a live background shell under the worker's session, or the probe
+    could not run and the clump's job record is `running`. The verdict is
+    `waiting on a job`, naming it. A `running` record with a probe that
+    found nothing is `stalled`, the record stale. Nothing about one
     clump ends the sweep: a probe that fails, and a clump the run file left
     with no agent name, are each that one worker's verdict, so a herdr that
     answers for two workers and not the third still tells the controller
@@ -486,13 +491,19 @@ def sweep(clumps, get, budget=SWEEP_BUDGET, clock=time.monotonic):
             pr = clump.get("pr_up")
             on_record = isinstance(pr, int) and not isinstance(pr, bool) and pr > 0
             if verdict in ("done", "idle") and not on_record:
-                verdict, detail = (
-                    "stalled",
-                    (
-                        f"{verdict} with no PR up; read the pane (a worker "
-                        "waiting on your answer reads the same)"
-                    ),
+                waiting, note = agents.running_job(
+                    clump, answer, jobs, max(budget - (clock() - started), 0.1)
                 )
+                if waiting:
+                    verdict, detail = "waiting on a job", waiting
+                else:
+                    verdict, detail = (
+                        "stalled",
+                        (
+                            f"{verdict} with no PR up; read the pane (a worker "
+                            "waiting on your answer reads the same)" + note
+                        ),
+                    )
         read.append(
             {
                 "agent": agent,
@@ -513,7 +524,7 @@ def render_sweep(state):
     """The sweep as a controller reads it: one line per live slot, the
     vanished ones named as vanished and not as idle."""
     lines = [
-        f"{w['verdict']:<9} #{key_of(w)}  {w['agent']}  {w['workspace']}"
+        f"{w['verdict']:<16} #{key_of(w)}  {w['agent']}  {w['workspace']}"
         f"  {w['detail']}".rstrip()
         for w in state["workers"]
     ]
@@ -911,7 +922,11 @@ def cmd_sweep(args):
         workers = load_run(args.run, runfile.env_root())["clumps"]
     else:
         workers = read_clumps(args.workers, closure=False)
-    print(render_sweep(sweep(workers, agents.herdr_get, budget=budget)))
+    print(
+        render_sweep(
+            sweep(workers, agents.herdr_get, budget=budget, jobs=agents.live_jobs)
+        )
+    )
     return 0
 
 
