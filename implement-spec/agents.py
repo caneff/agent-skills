@@ -419,6 +419,48 @@ def herdr_get(agent, timeout):
     return {"result": {"agent": record}}
 
 
+_SHELLS = ("bash", "sh", "zsh", "dash")
+
+
+def live_jobs(answer, sessions=None, ps=None):
+    """The live background jobs under a worker's session, one description each.
+
+    A job is a **shell** that is a direct child of the worker's `claude`
+    process: the Bash tool runs a background command in one and the shell
+    stays until the command ends. A child that is not a shell (an MCP server,
+    a `powershell.exe` bridge) lives as long as the session and is no job, so
+    counting children by number would call every idle worker busy.
+
+    The session comes from the pane's own answer (`agent_session.value`),
+    resolved to a pid through the live sessions registry. A session that
+    cannot be resolved, or a `ps` that fails, raises `AgentError`: the caller
+    reads an unanswered probe as "no job seen", never as "no job".
+    """
+    result = answer.get("result") if isinstance(answer, dict) else None
+    record = result.get("agent") if isinstance(result, dict) else None
+    session = record.get("agent_session") if isinstance(record, dict) else None
+    sid = session.get("value") if isinstance(session, dict) else None
+    pid = (sessions or _session_pids)().get(sid) if isinstance(sid, str) else None
+    if pid is None:
+        raise AgentError(f"could not resolve the pane's session {sid!r} to a pid")
+    status, out = (ps or _run_counted)(["ps", "-eo", "pid=,ppid=,comm=,args="])
+    rows = []
+    for line in out.splitlines():
+        parts = line.split(None, 3)
+        if status == 0 and len(parts) >= 3 and parts[0].isdigit() and parts[1].isdigit():
+            rows.append((int(parts[0]), int(parts[1]), parts[2], parts[3] if len(parts) > 3 else ""))
+    if status != 0 or not rows:
+        raise AgentError("could not read the process table (`ps` failed or listed nothing)")
+    found = []
+    for spid, ppid, comm, _args in rows:
+        if ppid != pid or comm not in _SHELLS:
+            continue
+        below = [r for r in rows if r[1] == spid]
+        what = below[0][3] if below else "shell"
+        found.append(f"shell pid {spid}: {what[:60]}")
+    return found
+
+
 # The pane states `herdr agent get` reports that the sweep passes through as
 # its verdict. A state herdr grows later reads as `unknown` and is reported
 # with the word herdr used, rather than being silently folded into `working` —

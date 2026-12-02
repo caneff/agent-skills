@@ -3105,3 +3105,98 @@ def test_dispatch_says_so_when_the_source_files_cannot_be_counted(
     assert loop.cmd_dispatch(args) == 0
     out = capsys.readouterr().out
     assert "closure cap: not applied" in out and "dispatch  #20" in out, out
+
+
+def test_an_idle_pane_with_a_running_job_record_is_waiting_on_a_job_not_stalled():
+    """#2088: a worker that launched its pre-PR run in a background shell and
+    ended its turn to wait for the wake read `stalled` on every healthy slice.
+    The run file's job record (`running`, cores declared) names the job."""
+    clumps = live_clumps()[:1]
+    clumps[0]["job"] = {"state": "running", "cores": 4}
+    state = loop.sweep(clumps, agent_stub({"skills-1": herdr_agent("idle")}, []))
+    worker = state["workers"][0]
+    assert worker["verdict"] == "waiting on a job", worker
+    assert "4 cores" in worker["detail"], worker
+
+
+@pytest.mark.parametrize("record", [None, {"state": "none", "cores": 0}, {"state": "done", "cores": 0}])
+def test_an_idle_pane_with_no_running_job_record_and_no_process_stays_stalled(record):
+    clumps = live_clumps()[:1]
+    clumps[0]["job"] = record
+    state = loop.sweep(
+        clumps,
+        agent_stub({"skills-1": herdr_agent("done")}, []),
+        jobs=lambda answer: [],
+    )
+    assert state["workers"][0]["verdict"] == "stalled", state
+
+
+def test_a_live_job_process_under_the_session_is_waiting_on_a_job_even_with_job_done():
+    """The #1266 case: the job record already `done`, the worker waiting on
+    `pr_settle`. Only the process check sees it, and it names the process."""
+    clumps = live_clumps()[:1]
+    clumps[0]["job"] = {"state": "done", "cores": 0}
+    seen = []
+
+    def jobs(answer):
+        seen.append(answer)
+        return ["pr_settle.py 1266"]
+
+    answer = herdr_agent("idle")
+    state = loop.sweep(clumps, agent_stub({"skills-1": answer}, []), jobs=jobs)
+    worker = state["workers"][0]
+    assert seen == [answer], seen
+    assert worker["verdict"] == "waiting on a job", worker
+    assert "pr_settle.py 1266" in worker["detail"], worker
+
+
+def test_a_working_pane_or_one_with_pr_up_never_reads_waiting_on_a_job():
+    clumps = live_clumps()[:2]
+    for clump in clumps:
+        clump["job"] = {"state": "running", "cores": 2}
+    state = loop.sweep(
+        clumps,
+        agent_stub({"skills-1": herdr_agent("working"), "skills-2": herdr_agent("idle")}, []),
+        jobs=lambda answer: ["x"],
+    )
+    assert [w["verdict"] for w in state["workers"]] == ["working", "idle"], state
+
+
+def test_a_failing_process_probe_leaves_the_pane_stalled_not_waiting():
+    clumps = live_clumps()[:1]
+
+    def jobs(answer):
+        raise agents.AgentError("ps failed")
+
+    state = loop.sweep(clumps, agent_stub({"skills-1": herdr_agent("idle")}, []), jobs=jobs)
+    assert state["workers"][0]["verdict"] == "stalled", state
+
+
+def ps_table(*rows):
+    return (0, "".join(f"{pid} {ppid} {comm} {args}\n" for pid, ppid, comm, args in rows))
+
+
+def session_answer(sid):
+    return {"result": {"agent": {"agent_status": "idle", "agent_session": {"value": sid}}}}
+
+
+def test_live_jobs_reads_shell_children_of_the_session_and_ignores_mcp_servers():
+    table = ps_table(
+        (100, 1, "claude", "claude"),
+        (101, 100, "uv", "uv tool uvx google-docs-mcp"),
+        (102, 100, "bash", "/bin/bash -c source snap && node --test"),
+        (103, 102, "node", "node --test suites"),
+        (200, 1, "claude", "claude"),
+        (201, 200, "uv", "uv tool uvx google-docs-mcp"),
+    )
+    sessions = lambda: {"sid-1": 100, "sid-2": 200}
+    assert agents.live_jobs(session_answer("sid-2"), sessions=sessions, ps=lambda cmd: table) == []
+    found = agents.live_jobs(session_answer("sid-1"), sessions=sessions, ps=lambda cmd: table)
+    assert len(found) == 1 and "node --test suites" in found[0], found
+
+
+def test_live_jobs_refuses_an_unresolvable_session_or_a_failed_ps():
+    with pytest.raises(agents.AgentError):
+        agents.live_jobs(session_answer("nope"), sessions=lambda: {}, ps=lambda cmd: (0, "1 0 a b\n"))
+    with pytest.raises(agents.AgentError):
+        agents.live_jobs(session_answer("s"), sessions=lambda: {"s": 5}, ps=lambda cmd: (1, ""))
