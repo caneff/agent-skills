@@ -2207,6 +2207,41 @@ def _guarded_mutation_module(repo, module, run):
         return reason
 
 
+def _resolve_env(wt, module, log):
+    """Make a mutation worktree ready for its module's audit, writing `log`.
+    Returns None, else why the env could not be resolved. A JS target needs no
+    Python env: Stryker is the skills repo's own, so only the repo's locked
+    packages are installed, for its test's imports. Any other target needs a
+    Python manifest and `uv sync`."""
+    if module.endswith(auditlib.JS_SUFFIXES):
+        if (
+            not Path(wt, "package-lock.json").is_file()
+            or Path(wt, "node_modules").exists()
+        ):
+            Path(log).write_text("", encoding="utf-8")
+            return None
+        cmd = ["npm", "ci"]
+    elif Path(wt, "uv.lock").is_file() or Path(wt, "pyproject.toml").is_file():
+        cmd = ["uv", "sync"]
+    else:
+        reason = "no recognized env manifest (uv.lock/pyproject.toml); env resolution heuristic ceiling"
+        # report_failure points at the log
+        Path(log).write_text(f"{reason}\n", encoding="utf-8")
+        return reason
+    name = " ".join(cmd)
+    print(f"[mutation:{module}] resolving env ({name})")
+    with Path(log).open("w", encoding="utf-8") as f:
+        r = subprocess.run(
+            cmd,
+            cwd=wt,
+            stdout=f,
+            stderr=subprocess.STDOUT,
+            check=False,
+            env=scrubbed_env(),
+        )
+    return f"{name} failed" if r.returncode != 0 else None
+
+
 def _run_mutation_module(repo, module, run):
     """Audit one module in its own worktree. Returns None on success, else
     the failure reason — a setup failure, a nonzero `claude` exit or no
@@ -2230,52 +2265,31 @@ def _run_mutation_module(repo, module, run):
         # sweep of `worktrees/` as the backstop for a crash mid-`add`.
         with shellcmd.scratch_worktree(repo, "HEAD", wt):
             added = True
-            if not (
-                Path(wt, "uv.lock").is_file() or Path(wt, "pyproject.toml").is_file()
-            ):
-                reason = "no recognized env manifest (uv.lock/pyproject.toml); env resolution heuristic ceiling"
-                with Path(log).open(
-                    "w", encoding="utf-8"
-                ) as f:  # report_failure points at it
-                    f.write(f"{reason}\n")
-            else:
-                print(f"[mutation:{module}] resolving env (uv sync)")
-                with Path(log).open("w", encoding="utf-8") as f:
+            reason = _resolve_env(wt, module, log)
+            if not reason:
+                print(f"[mutation:{module}] running /mutation-audit {module}")
+                prompt = (
+                    f"/mutation-audit {module}\n{NO_OPEN_INSTRUCTION}"
+                    f"{manifest_instruction(manifest)}{INCONCLUSIVE_INSTRUCTION}"
+                )
+                with Path(log).open("a", encoding="utf-8") as f:
                     r = subprocess.run(
-                        ["uv", "sync"],
+                        ["claude", *CLAUDE_FLAGS, prompt],
                         cwd=wt,
                         stdout=f,
                         stderr=subprocess.STDOUT,
-                        env=scrubbed_env(),
+                        check=False,
+                        env=claude_env(),
                     )
-                if r.returncode != 0:
-                    reason = "uv sync failed"
-                else:
-                    print(f"[mutation:{module}] running /mutation-audit {module}")
-                    prompt = (
-                        f"/mutation-audit {module}\n{NO_OPEN_INSTRUCTION}"
-                        f"{manifest_instruction(manifest)}{INCONCLUSIVE_INSTRUCTION}"
-                    )
-                    with Path(log).open("a", encoding="utf-8") as f:
-                        r = subprocess.run(
-                            ["claude", *CLAUDE_FLAGS, prompt],
-                            cwd=wt,
-                            stdout=f,
-                            stderr=subprocess.STDOUT,
-                            check=False,
-                            env=claude_env(),
-                        )
-                    reason = audit_failure(
-                        r.returncode,
-                        lambda: (
-                            mutation_answer_failure(run.manifests, slug)
-                            or collect_from_manifest(
-                                run.manifests, slug, collection, slug
-                            )
-                        ),
-                    )
-                    if not reason:
-                        record_inconclusive(run.manifests, slug, collection)
+                reason = audit_failure(
+                    r.returncode,
+                    lambda: (
+                        mutation_answer_failure(run.manifests, slug)
+                        or collect_from_manifest(run.manifests, slug, collection, slug)
+                    ),
+                )
+                if not reason:
+                    record_inconclusive(run.manifests, slug, collection)
     except shellcmd.CmdError as e:
         if added:  # the body or the cleanup failed, not the add
             raise

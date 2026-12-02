@@ -982,6 +982,74 @@ def test_mutation_stale_manifest_from_an_earlier_run_does_not_count_as_success(
     assert "[mutation:solver.py] FAILED: no manifest" in again.stdout, again.stdout
 
 
+def _js_mutation(tmp_path, tracked=(), npm_exit=0):
+    """Mutation mode over `solver.mjs` in a repo with no Python manifest, fake
+    claude on PATH, a `uv` that fails and an `npm` that records its arguments
+    and cwd. Returns (run, the npm calls, the module's log)."""
+    repo, tmp = _mkdirs(tmp_path, "repo", "tmp")
+    _init_git_repo(repo)
+    env = driver.scrubbed_env()
+    for name in ("solver.mjs", "solver.test.mjs", *tracked):
+        Path(repo, name).parent.mkdir(parents=True, exist_ok=True)
+        Path(repo, name).write_text("{}\n")
+    subprocess.run(["git", "-C", repo, "add", "-f", "."], check=True, env=env)
+    subprocess.run(["git", "-C", repo, "commit", "-q", "-m", "js"], check=True, env=env)
+    run_env = _fake_tools_env(tmp)
+    calls = Path(tmp, "npm-calls")
+    for tool, body in (
+        ("uv", "exit 1"),
+        ("npm", f'echo "$* in $PWD" >>"{calls}"\nexit {npm_exit}'),
+    ):
+        Path(tmp, tool).write_text(f"#!/bin/sh\n{body}\n")
+        Path(tmp, tool).chmod(0o755)
+    out = str(Path(tmp, "out"))
+    r = subprocess.run(
+        [
+            *(sys.executable, str(DRIVER), "mutation", repo),
+            *("--modules", "solver.mjs", "--out", out),
+        ],
+        capture_output=True,
+        text=True,
+        env=run_env,
+    )
+    log = Path(out, "logs", "mutation-solver.mjs.log").read_text()
+    return r, calls.read_text().splitlines() if calls.exists() else [], log
+
+
+def test_mutation_js_module_with_no_python_manifest_runs_its_audit(tmp_path):
+    """#2208: the uv env step is for a `.py` target only."""
+    r, npm_calls, log = _js_mutation(tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "[mutation:solver.mjs] done" in r.stdout, r.stdout
+    assert "prompt=/mutation-audit solver.mjs" in log, log
+    assert npm_calls == [], "no package-lock.json: nothing to install"
+
+
+def test_mutation_js_module_with_a_lockfile_runs_npm_ci_in_its_worktree(tmp_path):
+    r, npm_calls, log = _js_mutation(tmp_path, tracked=("package-lock.json",))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert len(npm_calls) == 1, npm_calls
+    assert re.fullmatch(r"ci in .*/worktrees/solver\.mjs", npm_calls[0]), npm_calls
+    assert "prompt=/mutation-audit solver.mjs" in log, (
+        "the audit's output must follow the install in the same log"
+    )
+
+
+def test_mutation_js_module_with_node_modules_skips_npm_ci(tmp_path):
+    r, npm_calls, _ = _js_mutation(
+        tmp_path, tracked=("package-lock.json", "node_modules/dep/index.js")
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert npm_calls == [], npm_calls
+
+
+def test_mutation_js_module_whose_npm_ci_fails_is_failed_and_not_audited(tmp_path):
+    r, _, log = _js_mutation(tmp_path, tracked=("package-lock.json",), npm_exit=1)
+    assert r.returncode != 0, r.stdout + r.stderr
+    assert "[mutation:solver.mjs] FAILED: npm ci failed" in r.stdout, r.stdout
+    assert "prompt=" not in log, log
+
+
 def _seed_run_dir(tmp, worktrees=False):
     run = driver.RunDir(
         root=tmp,
