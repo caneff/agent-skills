@@ -4,118 +4,168 @@
 # branch (#1657). `merge-cleanup` already does this for a PR landing; this
 # covers a direct push from a linked worktree, which never runs it.
 #
-# Contract: read the PostToolUse JSON on stdin. A command that is not a push
+# Contract: read the PostToolUse JSON on stdin. A command with no push
 # prints nothing. Every push prints one line as additionalContext: what it
-# fast-forwarded, or why it skipped (could not parse, could not read the
-# result, push did not land, not the default branch, no primary checkout,
-# dirty, on another branch, not a fast-forward). It never stashes, resets or
+# fast-forwarded, or why it skipped (could not run, could not parse, could
+# not read the result, push did not land, not the default branch, no primary
+# checkout, dirty, on another branch, not a fast-forward). A command with
+# several pushes gets one note per push. It never stashes, resets or
 # switches branches. Always exits 0: it never blocks the turn.
 
 set -u
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
-# shellcheck source=command-scan-lib.sh
-. "$here/command-scan-lib.sh" 2>/dev/null || exit 0
+event="$(cat)"
 
-say() { # <line>: the one line the session reads
-  jq -n --arg m "fast-forward-primary: $1" \
-    '{hookSpecificOutput:{hookEventName:"PostToolUse",additionalContext:$m}}'
+emit() { # <text>: the one line the session reads
+  printf '%s\n' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' |
+    sed 's|^|{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"fast-forward-primary: |; s|$|"}}|'
+}
+die() { # <why>: a push is announced even when the hook cannot run
+  case "$event" in *push*) emit "could not run ($1); nothing synced." ;; esac
+  exit 0
+}
+command -v jq >/dev/null 2>&1 || die "jq is not on PATH"
+# shellcheck source=command-scan-lib.sh
+. "$here/command-scan-lib.sh" 2>/dev/null || die "command-scan-lib.sh is missing beside the hook"
+
+cmd="$(jq -r '.tool_input.command // ""' <<<"$event" 2>/dev/null)" || die "the event is not JSON"
+case "$cmd" in *push*) ;; *) exit 0 ;; esac
+
+# Command segments of the run text (quoted text blanked) and as written. A
+# separator inside a quote makes the counts differ, and the hook says so.
+segments() { # stdin: a command -> one non-blank segment per line
+  sed -E 's/[0-9]*>&[0-9]+//g; s/[0-9]*>[[:space:]]*\/dev\/null//g; s/(&&|\|\||;|\|)/\n/g' |
+    grep -v '^[[:space:]]*$'
+}
+stripped="$(strip_heredocs <<<"$cmd")"
+quote_views "$stripped"
+mapfile -t bare_segs < <(printf '%s\n' "$BARE" | segments)
+mapfile -t raw_segs < <(printf '%s\n' "$stripped" | segments)
+
+# `git [-C dir | -c k=v ...] push` leading a segment is a push.
+re_push='^[[:space:]]*git([[:space:]]+(-C|-c)[[:space:]]+[^[:space:]]+|[[:space:]]+-[^[:space:]]+)*[[:space:]]+push([[:space:]]|$)'
+found=0
+for s in "${bare_segs[@]}"; do [[ "$s" =~ $re_push ]] && found=1; done
+[ "$found" = 1 ] || exit 0
+
+notes=()
+note() { notes+=("$1"); }
+unparsed() { note "skipped: could not parse the push command ($1); nothing synced."; }
+finish() { # print the notes, one line
+  local out="" n
+  for n in "${notes[@]}"; do out="${out:+$out | }$n"; done
+  emit "$out"
   exit 0
 }
 
-event="$(cat)"
-cmd="$(jq -r '.tool_input.command // ""' <<<"$event" 2>/dev/null)"
-case "$cmd" in *push*) ;; *) exit 0 ;; esac
-
-# Only a push that is run counts: not one in a quoted string, comment or heredoc.
-quote_views "$(strip_heredocs <<<"$cmd")"
-# `git [-C dir | -c k=v ...] push` at the start of a command is a push; `git log
-# --grep push` and `echo git push` are not.
-re_push='(^|[;&|(])[[:space:]]*git([[:space:]]+(-C[[:space:]]+[^[:space:]]+|-c[[:space:]]+[^[:space:]]+|-[^[:space:]]+))*[[:space:]]+push([[:space:]]|$)'
-[[ "$BARE" =~ $re_push ]] || exit 0
+[ "${#raw_segs[@]}" = "${#bare_segs[@]}" ] || { unparsed "a quote or comment hides a command separator"; finish; }
 
 cwd="$(jq -r '.cwd // ""' <<<"$event" 2>/dev/null)"
-[ -n "$cwd" ] && [ -d "$cwd" ] || say "skipped: could not read the push's working directory from the event; nothing synced."
+[ -n "$cwd" ] && [ -d "$cwd" ] || { note "skipped: could not read the push's working directory from the event; nothing synced."; finish; }
 
-# The last command segment that starts with `git` and names `push`, as written.
-seg=""
-while IFS= read -r piece; do
-  [[ "$piece" =~ ^[[:space:]]*git[[:space:]] && "$piece" =~ [[:space:]]push([[:space:]]|$) ]] && seg="$piece"
-done < <(printf '%s\n' "$cmd" | sed -E 's/(&&|\|\||;|\|)/\n/g')
-unparsed() { say "skipped: could not parse the push command ($1); nothing synced."; }
-[ -n "$seg" ] || unparsed "no segment starting with git"
-case "$seg" in *'$'*|*'`'*|*'('*|*')'*|*'<'*|*'>'*) unparsed "it expands or redirects" ;; esac
-
-read -ra words <<<"$seg"   # words[0]=git
-[ "${words[1]:-}" = push ] || unparsed "options between git and push"
-set -- "${words[@]:1}"; words=("$@")   # words[0]=push
-remote="" ; specs=()
-i=1
-while [ "$i" -lt "${#words[@]}" ]; do
-  w="${words[$i]}"; w="${w#[\"\']}"; w="${w%[\"\']}"
-  case "$w" in
-    --all|--mirror|--tags|--delete|-d|--prune) unparsed "$w" ;;
-    -o|--push-option|--repo|--receive-pack|--exec) unparsed "$w takes a separate value" ;;
-    -*) ;;
-    *) if [ -z "$remote" ]; then remote="$w"; else specs+=("$w"); fi ;;
-  esac
-  i=$((i+1))
-done
-
-# The result: a PostToolUse event only fires for a command that ran, but its
-# output must be readable to know the push landed.
+# The result: the event fires for a command that ran, but its output must be
+# readable to know the push landed.
 resp_ok="$(jq -r '.tool_response | if type=="object" and ((.stdout|type)=="string" or (.stderr|type)=="string") then "yes" else "no" end' <<<"$event" 2>/dev/null)"
-[ "$resp_ok" = yes ] || say "skipped: could not read the push's result from the event; nothing synced."
+[ "$resp_ok" = yes ] || { note "skipped: could not read the push's result from the event; nothing synced."; finish; }
 output="$(jq -r '.tool_response | (.stdout // "") + "\n" + (.stderr // "")' <<<"$event")"
 if grep -qE '\[(remote )?rejected\]|error: failed to push|^fatal:' <<<"$output"; then
-  say "skipped: the push did not land; nothing synced."
+  note "skipped: the push did not land; nothing synced."; finish
 fi
 
-git -C "$cwd" rev-parse --git-dir >/dev/null 2>&1 || say "skipped: $cwd is not a git checkout; nothing synced."
-[ -n "$remote" ] || remote="$(git -C "$cwd" rev-parse --abbrev-ref '@{upstream}' 2>/dev/null | sed 's|/.*||')"
-[ -n "$remote" ] || remote=origin
-case "$remote" in */*|*:*) unparsed "remote $remote is a URL, not a name" ;; esac
+plain() { # <word>: no quote, expansion, redirect or tilde in it
+  case "$1" in ''|*[\"\'\$\`\(\)\<\>~]*) return 1 ;; esac
+}
+resolve() { # <dir> <base>: the absolute directory, or fail; a relative one is refused
+  case "$1" in /*) ;; *) return 1 ;; esac
+  plain "$1" && (cd "$1" 2>/dev/null && pwd -P)
+}
 
-# Branches the push updated.
-current="$(git -C "$cwd" symbolic-ref --short -q HEAD 2>/dev/null || true)"
-targets=()
-if [ "${#specs[@]}" = 0 ]; then
-  up="$(git -C "$cwd" rev-parse --abbrev-ref '@{upstream}' 2>/dev/null || true)"
-  if [ -n "$up" ]; then targets+=("${up#*/}")
-  elif [ -n "$current" ]; then targets+=("$current")
-  else unparsed "no refspec, no upstream and a detached HEAD"; fi
-else
-  for s in "${specs[@]}"; do
-    s="${s#[\"\']}"; s="${s%[\"\']}"; s="${s#+}"
-    src="${s%%:*}"; dst="${s#*:}"; [ "$src" = "$s" ] && dst="$s"
-    [ -n "$src" ] || unparsed "a delete refspec"
-    if [ "$dst" = HEAD ]; then
-      [ -n "$current" ] || unparsed "HEAD is detached"
-      dst="$current"
-    fi
-    targets+=("${dst#refs/heads/}")
+# One push: sync its repo's primary checkout, or note why not. $1 is the
+# directory the command ran it from ("" when a `cd` made that unknown).
+handle_push() {
+  local dir=$1; shift
+  local words=("$@") i=1 w remote="" specs=() targets=() s src dst
+  [ -n "$dir" ] || { unparsed "an earlier cd target is not an absolute plain path"; return; }
+  while [ "${words[$i]:-push}" != push ]; do
+    case "${words[$i]}" in
+      -C) plain "${words[$((i+1))]:-}" || { unparsed "-C target"; return; }
+          dir="$(resolve "${words[$((i+1))]}")" || { unparsed "-C target is not an absolute directory"; return; }
+          i=$((i+2)) ;;
+      -c) i=$((i+2)) ;;
+      *) unparsed "git option ${words[$i]}"; return ;;
+    esac
   done
-fi
+  [ "${words[$i]:-}" = push ] || { unparsed "no push word"; return; }
+  for ((i=i+1; i<${#words[@]}; i++)); do
+    w="${words[$i]}"; w="${w#[\"\']}"; w="${w%[\"\']}"
+    plain "$w" || { unparsed "an argument expands or redirects"; return; }
+    case "$w" in
+      --all|--mirror|--tags|--delete|-d|--prune) unparsed "$w"; return ;;
+      -o|--push-option|--repo|--receive-pack|--exec) unparsed "$w takes a separate value"; return ;;
+      -*) ;;
+      *) if [ -z "$remote" ]; then remote="$w"; else specs+=("$w"); fi ;;
+    esac
+  done
+  git -C "$dir" rev-parse --git-dir >/dev/null 2>&1 || { note "skipped: $dir is not a git checkout; nothing synced."; return; }
 
-default="$(git -C "$cwd" symbolic-ref --short -q "refs/remotes/$remote/HEAD" 2>/dev/null || true)"
-default="${default#"$remote"/}"
-[ -n "$default" ] || say "skipped: could not resolve $remote's default branch (no refs/remotes/$remote/HEAD); nothing synced."
-hit=0
-for t in "${targets[@]}"; do [ "$t" = "$default" ] && hit=1; done
-[ "$hit" = 1 ] || say "skipped: pushed ${targets[*]}, not the default branch $default; primary checkout untouched."
+  local up current
+  up="$(git -C "$dir" rev-parse --abbrev-ref '@{upstream}' 2>/dev/null || true)"
+  [ -n "$remote" ] || remote="${up%%/*}"
+  [ -n "$remote" ] || remote=origin
+  case "$remote" in */*|*:*) unparsed "remote $remote is a URL, not a name"; return ;; esac
 
-common="$(git -C "$cwd" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
-case "$common" in
-  */.git) primary="${common%/.git}" ;;
-  *) say "skipped: no primary checkout (the repo is bare or its git dir is not .git); nothing synced." ;;
-esac
-[ -d "$primary" ] || say "skipped: primary checkout $primary is gone; nothing synced."
+  current="$(git -C "$dir" symbolic-ref --short -q HEAD 2>/dev/null || true)"
+  if [ "${#specs[@]}" = 0 ]; then
+    if [ -n "$up" ]; then targets+=("${up#*/}")
+    elif [ -n "$current" ]; then targets+=("$current")
+    else unparsed "no refspec, no upstream and a detached HEAD"; return; fi
+  else
+    for s in "${specs[@]}"; do
+      s="${s#[\"\']}"; s="${s%[\"\']}"; s="${s#+}"
+      src="${s%%:*}"; dst="${s#*:}"; [ "$src" = "$s" ] && dst="$s"
+      [ -n "$src" ] || { unparsed "a delete refspec"; return; }
+      if [ "$dst" = HEAD ]; then
+        [ -n "$current" ] || { unparsed "HEAD is detached"; return; }
+        dst="$current"
+      fi
+      targets+=("${dst#refs/heads/}")
+    done
+  fi
 
-on="$(git -C "$primary" symbolic-ref --short -q HEAD 2>/dev/null || true)"
-[ "$on" = "$default" ] || say "skipped: primary checkout $primary is on branch ${on:-(detached)}, not $default; left alone."
-status="$(git -C "$primary" status --porcelain 2>/dev/null)" || say "skipped: could not read $primary's status; left alone."
-[ -z "$status" ] || say "skipped: primary checkout $primary is dirty; left alone."
+  local default hit=0 t common primary on status err
+  default="$(git -C "$dir" symbolic-ref --short -q "refs/remotes/$remote/HEAD" 2>/dev/null || true)"
+  default="${default#"$remote"/}"
+  [ -n "$default" ] || { note "skipped: could not resolve $remote's default branch (no refs/remotes/$remote/HEAD); nothing synced."; return; }
+  for t in "${targets[@]}"; do [ "$t" = "$default" ] && hit=1; done
+  [ "$hit" = 1 ] || { note "skipped: pushed ${targets[*]}, not the default branch $default; primary checkout untouched."; return; }
 
-if err="$(git -C "$primary" pull --ff-only -q "$remote" "$default" 2>&1)"; then
-  say "fast-forwarded $primary to $remote/$default ($(git -C "$primary" rev-parse --short HEAD))."
-fi
-say "skipped: not a fast-forward or the pull failed in $primary: $(head -1 <<<"$err"); left alone."
+  common="$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
+  case "$common" in
+    */.git) primary="${common%/.git}" ;;
+    *) note "skipped: no primary checkout (the repo is bare or its git dir is not .git); nothing synced."; return ;;
+  esac
+  [ -d "$primary" ] || { note "skipped: primary checkout $primary is gone; nothing synced."; return; }
+
+  on="$(git -C "$primary" symbolic-ref --short -q HEAD 2>/dev/null || true)"
+  [ "$on" = "$default" ] || { note "skipped: primary checkout $primary is on branch ${on:-(detached)}, not $default; left alone."; return; }
+  status="$(git -C "$primary" status --porcelain 2>/dev/null)" || { note "skipped: could not read $primary's status; left alone."; return; }
+  [ -z "$status" ] || { note "skipped: primary checkout $primary is dirty; left alone."; return; }
+
+  if err="$(git -C "$primary" pull --ff-only -q "$remote" "$default" 2>&1)"; then
+    note "fast-forwarded $primary to $remote/$default ($(git -C "$primary" rev-parse --short HEAD))."
+  else
+    note "skipped: not a fast-forward or the pull failed in $primary: $(head -1 <<<"$err"); left alone."
+  fi
+}
+
+# Walk the segments in order. An absolute `cd` moves the directory later
+# pushes run from; any other `cd` makes it unknown.
+curdir="$cwd"
+for i in "${!raw_segs[@]}"; do
+  read -ra w <<<"${raw_segs[$i]}"
+  case "${w[0]:-}" in
+    cd) curdir="$(resolve "${w[1]:-}")" || curdir="" ;;
+    git) [[ "${bare_segs[$i]}" =~ $re_push ]] && handle_push "$curdir" "${w[@]}" ;;
+  esac
+done
+finish
