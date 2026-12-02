@@ -3251,14 +3251,20 @@ def test_relabel_and_closing_commit_run_on_the_in_memory_tracker(d, ctx):
         d.closing_commit(ctx, 6)
 
 
-def test_a_handed_ticket_ends_ready_for_human_and_not_ready_for_agent(d, ctx, monkeypatch):
+def test_a_handed_ticket_ends_ready_for_human_and_not_ready_for_agent(
+    d, ctx, monkeypatch
+):
     """`hand_to_chris` leaves one state label: `ready-for-human`, with `ready-for-agent` gone."""
     import tracker
 
     ctx.tracker = tracker.MemoryTracker(
         [
-            mem_issue(5, ["in-progress", "ready-for-agent"], assignees=[{"login": "me"}]),
-            mem_issue(6, ["in-progress", "ready-for-agent"], assignees=[{"login": "me"}]),
+            mem_issue(
+                5, ["in-progress", "ready-for-agent"], assignees=[{"login": "me"}]
+            ),
+            mem_issue(
+                6, ["in-progress", "ready-for-agent"], assignees=[{"login": "me"}]
+            ),
         ]
     )
     monkeypatch.setattr(d, "stop_worker", lambda name: None)
