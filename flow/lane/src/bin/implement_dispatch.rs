@@ -1444,11 +1444,11 @@ fn agent_name(repo_name: &str, suffix: &str) -> String {
     format!("{repo_part}{suffix}")
 }
 
-/// Whether `name` is an implement worker, never a spec run, of the checkout
-/// named `repo_name`.
+/// Whether `name` is an implement worker of the checkout named `repo_name`:
+/// exactly the name this command gives ticket `<n>` there, so never a spec
+/// run's `-spec-<n>`.
 fn is_worker_of(name: &str, repo_name: &str) -> bool {
-    session_kind(name) == Some(Session::Worker)
-        && name.rsplit_once('-').is_some_and(|(_, n)| agent_name(repo_name, &format!("-{n}")) == name)
+    session_kind(name).is_some() && name.rsplit_once('-').is_some_and(|(_, n)| agent_name(repo_name, &format!("-{n}")) == name)
 }
 
 /// Where a dispatch that passed the caps holds its slot until its herdr agent
