@@ -1,7 +1,9 @@
-# Rules every read-only lens keeps
+# Rules the lenses keep
 
 These come from the 2026-11-21 sudokupad-scripts run (#1968, "The protocol as
-it ran"). Each lens brief points here; do not restate them there.
+it ran"). Each lens brief points here; do not restate them there. The
+read-only lenses keep all of them; the two that open a browser say in their
+briefs which differ.
 
 1. **Read what is already ruled first.** The repo's `AGENTS.md`, its ignore
    file (`.audit-ignore.md`, see `~/.agents/skills/all-audits/harness/IGNORE-FILE.md`),
@@ -11,7 +13,8 @@ it ran"). Each lens brief points here; do not restate them there.
 3. **Run nothing heavy.** No live suite, no fuzz, no build, no browser. A
    `grep`, a `git ls-files`, a `--help` is fine.
 4. **Do not re-raise an ignore-file entry.** An entry that covers the finding
-   means it is dropped, not restated.
+   means it is dropped, not restated, unless you have evidence the ruling did
+   not weigh (`~/.agents/skills/all-audits/harness/IGNORE-FILE.md` § New evidence).
 5. **Name the adjacent open issue.** A finding an open issue covers is not
    raised; a neighbouring one carries the issue as `extra.adjacent_issue`
    (`owner/name#n`), else `null`.
@@ -30,6 +33,23 @@ it ran"). Each lens brief points here; do not restate them there.
     fork-paths <repo>`). This is the one home of that limit. A finding
     outside them fails the findings check when it is run with `--root
     <penpa-edit checkout>`, which the check on penpa-edit always is.
+11. **Question the design before you polish it.** The general rule is
+    `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` § Whether it should exist.
+    For a finding about what a user meets, the proposed change first asks
+    whether the need for the text, the setting or the step can be removed.
+    Propose better wording only when it cannot, and say in `extra.change` why
+    it cannot. The worked case: the 2026-11-21 audit of sudokupad-scripts saw
+    that settings were hard to find in a collapsed group, and its fix was a
+    sentence saying where they are (chinstrap45/sudokupad-scripts#1071). Asking
+    why they sat in that group leads to moving them where a user looks, which
+    needs no sentence.
+
+    Where an item with **no reason found** goes: a read-only lens logs it in
+    bucket `suspected`, category `no-reason-found`, and the designer lens in
+    bucket `opinion` with the same category. In both, `failure` says `no reason
+    found` and what removal would break, and `extra.change` is the question for
+    Chris. The driven lens reads no reasons and its categories are closed, so
+    it logs no such row: it lists the item in its report as an open question.
 
 ## Output
 

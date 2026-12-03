@@ -50,7 +50,7 @@ instead, with no separate log file:
 - `orphan-files` — scripts, fixtures, data files and docs nothing names; environment variables read and set nowhere, config keys set and read nowhere.
 - `performance` — the slowest tests ranked against what only they cover, and code written slowly (a process or network call in a loop, a repeated parse, a quadratic loop).
 - `ci-downloads` — CI steps that download a tool on every run with no cache guard; planned only on a repo that has a GitHub folder (#2053).
-- `polish-audit` — what a person sees and uses in a shipped product; planned only on the repos in its `repos` field in `audits_data.py` and "not applicable" elsewhere. Its read-only lenses run in the sweep; its driven lens (clicks through the product) is opt-in by name, never in a sweep (#2082).
+- `polish-audit` — what a person sees and uses in a shipped product; planned only on the repos in its `repos` field in `audits_data.py` and "not applicable" elsewhere. Its read-only lenses run in the sweep; its driven lens (clicks every control) and its designer lens (uses the product as a new user and gives opinions, #2230) are opt-in by name, never in a sweep (#2082).
 
 `skill-audit` is **not** in the set — it scans the global skills directory, not
 this repo. `mutation-audit` is **not** in the set either — it is opt-in and
@@ -175,8 +175,8 @@ reports it not applicable by the same manifest and index path as above, with
 the repo name as the reason; a checkout with no github.com origin has no name
 and is not applicable. `auditlib.py --repo-applicable <audit> <repo>` is the
 standalone check, same exit codes as `--applicable`. An audit's `sweep_scope`
-line is appended to its sweep prompt, which is how `polish-audit`'s driven lens
-stays out of every sweep.
+line is appended to its sweep prompt, which is how `polish-audit`'s driven and
+designer lenses stay out of every sweep.
 
 An audit may also name a folder the repo root must hold (`needs_dir`:
 `ci-downloads` needs `.github`, #2053). Without it `plan_sweep` reports it not
