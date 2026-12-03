@@ -70,8 +70,8 @@ When the walk is done, send **one reply** carrying:
 
 When the walk leaves at least one visual pick, first run
 § Picture the visual picks. The reply then carries items 1 to 3 and the
-pictures, and item 4 follows in a later reply, drafted from the user's
-rulings on both. A finding that only an answer or
+pictures, and item 4 follows in a later reply, once the user has ruled on
+both. A finding that only an answer or
 an overrule turns into a visual pick is pictured before the drafts are shown.
 
 The reply carrying item 4 is the single confirmation gate of § Land one spec
