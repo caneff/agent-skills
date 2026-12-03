@@ -34,6 +34,17 @@ a worker can run it at PR-up, while the branch is still unmerged.
 lines, no pruning or fast-forward lines, no git output on stdout, and no
 stale report.
 
+After the fast-forward, in the skills repo's primary checkout (the one holding
+flow/lane-install.sh), it rebuilds the lane binaries when flow/lane changed
+since the recorded build, and installs the audits' locked tools: `uv sync
+--locked` when uv.lock differs from the one last installed there, `npm ci`
+when package-lock.json does, each on its own. The record is a copy of the
+lockfile inside the installed tree (.venv, node_modules), written only after
+that install succeeds, so a missing tree installs again. A failed install is
+reported with the tool's output, is retried by the next run and does not fail
+the cleanup. Concurrent runs install one at a time. --dry-run installs
+nothing; --quiet still prints an install that ran or failed.
+
 --sweep walks every git repo one level under <dir> (default ~/src), prints
 the merged local branches it would clean — each with what proved it merged,
 how many commits sit past that proof (0 is healthy), and the modified,
@@ -179,6 +190,11 @@ fn die(msg: impl AsRef<str>) -> ExitCode {
     eprintln!("merge-cleanup: {}", msg.as_ref());
     ExitCode::FAILURE
 }
+
+/// The skills repo's locked toolsets: lockfile, the tree its install fills,
+/// and the command that installs it.
+const LOCKED_TOOLS: [(&str, &str, &str, &[&str]); 2] =
+    [("uv.lock", ".venv", "uv", &["sync", "--locked"]), ("package-lock.json", "node_modules", "npm", &["ci"])];
 
 /// `--quiet`: set once in `main`, read by `skip`, which the free functions
 /// call as well as `Cleanup`.
@@ -789,6 +805,78 @@ impl Cleanup {
         }
     }
 
+    /// Step 6: pull, then bring what the skills repo installs from its own
+    /// tree up to the tip. Each of those reads its own record, so one having
+    /// nothing to do never skips the next.
+    fn fast_forward_and_rebuild(&self, primary: &str, default: &str) {
+        self.chatter_step(&format!("fast-forwarding {default} in {primary}"), "git", &["-C", primary, "pull", "--ff-only", "--quiet"]);
+        // A dry run never pulls, so HEAD does not move; nothing past here can
+        // fire without a real pull having happened first.
+        if self.dry || !Path::new(&format!("{primary}/flow/lane-install.sh")).is_file() {
+            return;
+        }
+        self.rebuild_lane(primary);
+        self.install_locked_tools(primary);
+    }
+
+    /// Install each of `LOCKED_TOOLS` whose lockfile differs from the copy
+    /// its last successful install left in its tree. Never judged by what
+    /// this run's pull moved: a lockfile can arrive by a plain pull or a
+    /// direct push. One lock covers the compare and the install, so a second
+    /// run waits and then reads the first one's record.
+    fn install_locked_tools(&self, primary: &str) {
+        let state = format!("{}/.local/state/lane", self.home);
+        let lock = std::fs::create_dir_all(&state).and_then(|()| {
+            let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(format!("{state}/tools-install.lock"))?;
+            f.lock()?;
+            Ok(f)
+        });
+        let _held = match lock {
+            Ok(f) => f,
+            Err(e) => {
+                eprintln!("merge-cleanup: installing no locked tools, could not lock {state}/tools-install.lock: {e}");
+                return;
+            }
+        };
+        for (lockfile, tree, program, args) in LOCKED_TOOLS {
+            let wanted = match std::fs::read(format!("{primary}/{lockfile}")) {
+                Ok(bytes) => bytes,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(e) => {
+                    eprintln!("merge-cleanup: could not read {primary}/{lockfile}: {e}");
+                    continue;
+                }
+            };
+            let record = format!("{primary}/{tree}/.installed-{lockfile}");
+            if std::fs::read(&record).is_ok_and(|installed| installed == wanted) {
+                continue;
+            }
+            // Dropped before the install: one that fails partway leaves a
+            // tree the old record no longer describes.
+            if let Err(e) = std::fs::remove_file(&record) {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    eprintln!("merge-cleanup: not installing {lockfile}, could not drop {record}: {e}");
+                    continue;
+                }
+            }
+            let command = format!("{program} {}", args.join(" "));
+            safe_println!("{lockfile} is not what was last installed: running {command} in {primary}");
+            let bound = env_ms_or("LANE_INSTALL_TIMEOUT_MS", 600_000);
+            let failure = match lane::runner::run_in_timeout(Some(Path::new(primary)), program, args, bound) {
+                Ok(out) if out.success => {
+                    if let Err(e) = std::fs::write(&record, &wanted) {
+                        eprintln!("merge-cleanup: {command} succeeded but {record} could not be written, so the next run installs again: {e}");
+                    }
+                    continue;
+                }
+                Ok(out) => out.combined,
+                Err(e) => e.to_string(),
+            };
+            eprintln!("merge-cleanup: {command} failed, the next run retries:");
+            eprintln!("{failure}");
+        }
+    }
+
     /// Compare against a recorded build sha, not this run's own pre-pull
     /// HEAD — a pull elsewhere can already have landed the tip before this
     /// run starts. `flow/lane-install.sh` records the sha it installed from
@@ -797,21 +885,12 @@ impl Cleanup {
     /// it rebuilds once regardless of whether this run's pull moved
     /// anything, the same failure shape the old old_head/new_head check
     /// missed.
-    fn fast_forward_and_rebuild(&self, primary: &str, default: &str) {
-        self.chatter_step(&format!("fast-forwarding {default} in {primary}"), "git", &["-C", primary, "pull", "--ff-only", "--quiet"]);
-        // A dry run never pulls, so HEAD does not move; nothing past here can
-        // fire without a real pull having happened first.
-        if self.dry {
-            return;
-        }
+    fn rebuild_lane(&self, primary: &str) {
         let new_head = quiet_stdout("git", &["-C", primary, "rev-parse", "HEAD"]).unwrap_or_default();
         if new_head.is_empty() {
             return;
         }
         let install = format!("{primary}/flow/lane-install.sh");
-        if !Path::new(&install).is_file() {
-            return;
-        }
         let build_sha_file = format!("{}/.local/state/lane/build-sha", self.home);
         let recorded = std::fs::read_to_string(&build_sha_file).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
         if let Some(baseline) = &recorded {
