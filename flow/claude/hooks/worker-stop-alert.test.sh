@@ -995,10 +995,12 @@ cat > "$stubdir/gh" <<STUB
 echo "\$PWD \$*" >> "$tmp/gh.called"
 case "\$1 \$2" in
   "pr list") cat "$tmp/gh-prs" ;;
-  "issue view") cat "$tmp/gh-issue" ;;
+  "issue view") cat "$tmp/gh-issue-\$3" 2>/dev/null || cat "$tmp/gh-issue" ;;
 esac
 STUB
 chmod +x "$stubdir/gh"
+# drain's own prompt, from drain itself: the hook tells it from a person's.
+nudge=$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import drain; print(drain.nudge_text("idle", False, drain.TICKET))' "$here/../../../drain")
 # drain_case <transcript> [stop_hook_active] [cwd] -> sets $out (the hook's stdout)
 drain_case() {
   rm -f "$tmp/gh.called"
@@ -1030,6 +1032,7 @@ drain_reset; echo 1 > "$tmp/gh-prs"; drain_case "$q"
 expect_pass "a drain worker with its PR up stops"
 drain_reset; echo CLOSED > "$tmp/gh-issue"; drain_case "$q"
 expect_pass "a drain worker whose ticket is closed stops"
+if grep -q 'not-checked' "$log"; then echo "FAIL: a closed ticket read as unreadable: $(cat "$log")"; fails=1; else echo "PASS: a closed ticket is read as closed"; fi
 drain_reset; : > "$tmp/gh-prs"; drain_case "$q"
 expect_pass "an unreadable PR list does not hold the worker"
 if grep -q 'not-checked' "$log"; then echo "PASS: an unreadable PR list is logged"; else echo "FAIL: unreadable PR list left no log line"; fails=1; fi
@@ -1037,6 +1040,29 @@ drain_reset; : > "$tmp/gh-issue"; drain_case "$q"
 expect_pass "an unreadable ticket state does not hold the worker"
 drain_reset; drain_case "$q" true
 expect_pass "a stop already continued by a hook is not held again"
+
+drain_reset; : > "$log"; chmod a-w "$log"; drain_case "$q"
+expect_pass "a log that cannot take the mark holds nobody"
+rm -f "$log"
+printf '#!/bin/sh\nexit 1\n' > "$stubdir/python3"; chmod +x "$stubdir/python3"
+drain_reset; drain_case "$q"; rm -f "$stubdir/python3"
+expect_pass "live jobs that cannot be read hold nobody"
+if grep -q 'live jobs could not be read' "$log"; then echo "PASS: unreadable live jobs are logged"; else echo "FAIL: unreadable live jobs left no log line"; fails=1; fi
+
+# A clump is judged by all its tickets, as drain judges it.
+t="$tmp/drain-clump.jsonl"
+{ human "${drain_brief/820 --tier/820 821 --tier}"; work; assistant_text "which one?"; } > "$t"
+drain_reset; echo CLOSED > "$tmp/gh-issue"; echo OPEN > "$tmp/gh-issue-821"; drain_case "$t"
+expect_block "a clump with a later ticket still open is sent back"
+echo CLOSED > "$tmp/gh-issue-821"; drain_reset; echo CLOSED > "$tmp/gh-issue"; drain_case "$t"
+expect_pass "a clump whose tickets are all closed stops"
+rm -f "$tmp/gh-issue-821"
+
+# Someone typing in the pane reads what it says.
+t="$tmp/drain-attended.jsonl"
+{ human "$drain_brief"; work; human "what do you think of option 2?"; assistant_text "I would take it. Shall I?"; } > "$t"
+drain_reset; drain_case "$t"
+expect_pass "a worker someone is talking to is not held"
 
 t="$tmp/drain-light.jsonl"
 { human "${drain_brief/--tier heavy/--tier light}"; work; assistant_text "landed"; } > "$t"
@@ -1053,7 +1079,7 @@ t="$tmp/drain-subagent.jsonl"
 { human "$drain_brief"; launch ag1; assistant_text "ending the turn until the axis returns"; } > "$t"
 drain_reset; drain_case "$t"
 expect_pass "a drain worker waiting on a subagent stops"
-human "Unattended drain, no controller: the PR is not up yet." >> "$t"; assistant_text "the axis is still out" >> "$t"
+human "$nudge" >> "$t"; assistant_text "the axis is still out" >> "$t"
 drain_case "$t"
 expect_pass "a subagent launched before drain's prompt is still waited on after it"
 handback ag1 >> "$t"; assistant_text "which one?" >> "$t"; drain_case "$t"

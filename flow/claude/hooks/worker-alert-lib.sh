@@ -6,18 +6,17 @@
 # `source`s this file so a registry schema change or a brief-format change is
 # one edit. A hook keeps its own message text and dedupe key.
 
-# The brief: ticket number, controller name and kind from a transcript's first
-# human message naming an /implement or /implement-spec command, or nothing
-# for a non-worker transcript. The kind is `spec` for a spec run, else the
-# brief's `--tier` word, else `unknown`.
-worker_alert_read_brief() { # <transcript> -> "n\tcontroller\tkind" on stdout, or empty
+# The brief: ticket number, controller name, every ticket number (a clump names
+# several) and tier from a transcript's first human message naming an /implement
+# or /implement-spec command, or nothing for a non-worker transcript. A spec
+# run's brief has no tier, so that field is empty.
+worker_alert_read_brief() { # <transcript> -> "n\tcontroller\tn n...\ttier" on stdout, or empty
   jq -nc '[inputs | fromjson? | objects]' -R "$1" 2>/dev/null | jq -r '
     [.[] | select(.type == "user" and .origin.kind == "human")
          | .message.content | strings
-         | capture("<command-name>/implement(?<s>-spec)?</command-name>\\s*<command-args>(?<a>(?<n>[0-9]+)\\b[^<]*--controller \"(?<c>[^\"]+)\"[^<]*)")]
+         | capture("<command-name>/implement(-spec)?</command-name>\\s*<command-args>(?<all>(?<n>[0-9]+)\\b[^<]*--controller \"(?<c>[^\"]+)\"[^<]*)")]
     | first // empty
-    | (if .s then "spec" else ((.a | capture("--tier (?<t>[a-z]+)") | .t) // "unknown") end) as $kind
-    | "\(.n)\t\(.c)\t\($kind)"'
+    | "\(.n)\t\(.c)\t\(.all | capture("^(?<t>[0-9]+( +[0-9]+)*)\\b").t)\t\((.all | capture("--tier (?<t>[a-z]+)").t) // "")"'
 }
 
 # Live registry records naming `sid` (mode "sid") or `nm` (mode "name") —

@@ -35,11 +35,12 @@
 # no session (drain watches the pane itself): the hook logs one line per
 # session saying so and attempts no delivery. What it does instead, for a
 # heavy `/implement` worker only, is hold a silent stop once per session: no
-# `job-run` job alive in its workspace, no open PR on its branch and its ticket
-# open means it stopped on a question nobody reads, so it is told to decide, or
-# to put the PR up without the step it could not do (`hold_without_pr`, #2220;
-# docs/research/2026-12-02-why-workers-stop-before-the-pr.md). A fact that
-# cannot be read holds nobody: it is logged, and drain's idle grace is the
+# `job-run` job alive in its workspace, no open PR on its branch and a ticket of
+# its brief open means it stopped on something nobody reads, so it is pointed at
+# the rule for a `drain` worker (`hold_without_pr`, #2220;
+# docs/research/2026-12-02-why-workers-stop-before-the-pr.md). A worker someone
+# has typed to since its brief is read, and never held. A `gh`, git or job
+# lookup that fails holds nobody: it is logged, and drain's idle grace is the
 # backstop.
 # Otherwise send one line to the controller's inbox socket as a peer message
 # (#1946; `worker_alert_send_peer` holds the protocol), never typed into its
@@ -96,7 +97,7 @@ session="$(jq -r '.session_id // ""' <<<"$event" 2>/dev/null)"
 entries() { jq -nc '[inputs | fromjson? | objects]' -R "$transcript" 2>/dev/null; }
 
 # The brief: ticket number and controller name, or nothing for a non-worker.
-IFS=$'\t' read -r n controller kind < <(worker_alert_read_brief "$transcript")
+IFS=$'\t' read -r n controller tickets tier < <(worker_alert_read_brief "$transcript")
 [ -n "${controller:-}" ] || exit 0
 
 # The brief carries the controller's herdr agent name; a compliant worker
@@ -119,7 +120,7 @@ if [ "$controller" = drain ]; then
   dkey="$session"$'\t'"drain"
   grep -qF -- "$dkey"$'\t' "$log" 2>/dev/null \
     || worker_alert_logline "$log" "$dkey" skipped "controller drain: drain watches the pane, so no alert is sent"
-  [ "$kind" = heavy ] || exit 0
+  [ "$tier" = heavy ] || exit 0
   names=() sockets=()
 else
   worker_alert_resolve_controller "$controller"
@@ -208,6 +209,11 @@ IFS=$'\t' read -r verdict stop turn < <(entries | jq -r --arg c "$controller" \
       and ($last_sent | test("^\\s*ready for seam|\\?\\s*$"; "i"))
       and ($last_starter | test("^\\s*(wait|hold)\\s*:"; "i"))
       and ($last_starter | test("\\bgo\\b"; "i") | not)) as $holding
+  # Under drain, a human prompt that is not drain'"'"'s own (`nudge_text` in
+  # drain/drain.py) is someone at the pane, who reads the answer (#2220).
+  | ($c == "drain" and any($all[] | select(.key > $start) | .value;
+      .type == "user" and .origin.kind == "human"
+      and (msg_text | startswith("Unattended drain, no controller:") | not))) as $attended
   # Liveness evidence: a launch from an earlier turn counts as out only
   # if something since the start of this turn names its id — a tool call
   # by the worker whose task_id, shell_id, agentId or `to` is that id (a
@@ -277,18 +283,21 @@ IFS=$'\t' read -r verdict stop turn < <(entries | jq -r --arg c "$controller" \
      elif $reported_at != null and ($since_report | length) == 0 then "reported"
      elif (($unresolved | length) + ($unfinished | length)) > 0 then "waiting"
      elif $holding then "waiting"
+     elif $attended then "attended"
      else "silent" end) as $verdict
   | "\($verdict)\t\(last.uuid // "line \(length)")\t\($all[$start].value.uuid // "line \($start)")"')
 [ "${verdict:-}" = "silent" ] || exit 0
 
 # Holds a silent stop of a drain worker whose PR is not up, once per session
-# (#2220). The conditions are the ones drain's `wait_for_worker` reads before it
-# calls an idle worker a failed build, its own `live_job` included: a `job-run`
-# job outlives the background shell that launched it, so the transcript alone
-# reads its worker as silent. The mark goes in the log before the decision goes
-# out, so a log that cannot be written holds nobody rather than looping.
+# (#2220). It reads what drain's `wait_for_worker` reads before it calls an idle
+# ticket worker stalled: the open PR, every ticket of the bundle, and drain's own
+# `live_job`, since a `job-run` job outlives the background shell that launched
+# it and the transcript alone reads its worker as silent. The mark goes in the
+# log before the decision goes out, so a log that cannot be written holds nobody
+# rather than looping. The message names the rule and does not restate it:
+# implement/SKILL.md § Control is its home.
 hold_without_pr() {
-  local key="$session"$'\t'"no-pr" cwd ws branch job prs state
+  local key="$session"$'\t'"no-pr" cwd ws branch job prs state open t
   grep -qF -- "$key"$'\t'"held" "$log" 2>/dev/null && return 0
   not_checked() { worker_alert_logline "$log" "$key" not-checked "#$n: $1"; }
   cwd="$(jq -r '.cwd // ""' <<<"$event" 2>/dev/null)"
@@ -304,14 +313,18 @@ print(drain.live_job(sys.argv[2]) or "")' "$hook_dir/../../../drain" "$ws" 2>/de
   prs="$(cd "$cwd" && timeout 3 gh pr list --head "$branch" --state open --json number --jq length 2>/dev/null)"
   [[ "$prs" =~ ^[0-9]+$ ]] || { not_checked "the PRs of $branch could not be read"; return 0; }
   [ "$prs" = 0 ] || return 0
-  state="$(cd "$cwd" && timeout 3 gh issue view "$n" --json state --jq .state 2>/dev/null)"
-  case "$state" in
-    OPEN) ;;
-    CLOSED) return 0 ;;
-    *) not_checked "the ticket's state could not be read"; return 0 ;;
-  esac
+  open=""
+  for t in $tickets; do
+    state="$(cd "$cwd" && timeout 3 gh issue view "$t" --json state --jq .state 2>/dev/null)"
+    case "$state" in
+      OPEN) open="$t"; break ;;
+      CLOSED) ;;
+      *) not_checked "the state of #$t could not be read"; return 0 ;;
+    esac
+  done
+  [ -n "$open" ] || return 0
   worker_alert_logline "$log" "$key" held "#$n: stopped with nothing running and no open PR on $branch" || return 0
-  jq -nc --arg r "You are stopping with nothing running and no open PR on $branch. The controller is drain: nobody reads a question left in this pane, and drain counts this stop as a failed build. Take the first of these that fits. (1) You stopped on a choice a revert undoes: make the choice you would recommend, list it under Decisions made, and finish the build, the review wave and the PR. A bug that does not reproduce or is already fixed is a PR too: the test or the research note that shows it. (2) You stopped on a step that was denied, needs Chris's go-ahead, or cannot run now: leave it undone and never reach it another way. If the rest of the ticket stands without it, finish that, name the missing step in the PR body, and put the PR up. (3) The ticket cannot be built without that step: commit what you have, say in one line what blocks it, and stop. You are sent back once only." \
+  jq -nc --arg r "You are stopping with nothing running, no open PR on $branch and #$open open. Your controller is drain, so nobody answers a question left in this pane. Read the paragraph that starts 'A controller named drain is no session' in ~/.agents/skills/implement/SKILL.md § Control and act on it now: it says which stops you decide yourself and finish with a PR, and which end with no PR. You are sent back once only." \
     '{decision:"block", reason:$r}'
 }
 
