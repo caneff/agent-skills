@@ -2699,7 +2699,7 @@ def test_a_malformed_match_line_files_a_record_even_with_no_findings(tmp_path):
 
 def test_an_ignore_file_with_no_match_line_gives_the_same_record_and_log(tmp_path):
     tmp = str(tmp_path)
-    ignore = "### rejected\n- reason: the match is intended\n- audit: dead-code\n"
+    ignore = "### rejected\n- reason: the match is intended\n- match the house style\n"
     r, env = _sweep_with_ignore(tmp, ignore, _WHY_ROWS)
     body = _bodies(env)
     assert "## Findings (3)" in body
@@ -2722,6 +2722,34 @@ def test_a_corrupt_log_line_survives_a_drop(tmp_path):
     _, env = _sweep_with_ignore(tmp, ignore, [_finding(1), "{not json"])
     assert "{not json" in _bodies(env)
     assert "unused helper number 1" not in _bodies(env)
+
+
+def test_the_report_cache_stays_unfiltered_and_a_reused_report_is_filtered(tmp_path):
+    """A deleted ignore entry must bring its rows back from the cache, and a
+    cached report reused under a `match` line must not offer them."""
+    repo, cache = _mkdirs(tmp_path, "repo", "cache")
+    _init_git_repo(repo)
+    Path(repo, ".audit-ignore.md").write_text("### x\n- match: domain-drift unused\n")
+    run = driver.RunDir.create(str(Path(tmp_path, "run")))
+    report = Path(tmp_path, "report")
+    report.mkdir()
+    (report / "report.html").write_text("<html>r</html>")
+    _findings_file(str(report), [_finding(1)])
+    manifest = Path(driver.manifest_path_for(run.manifests, "domain-drift"))
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text(
+        json.dumps({"report_path": str(report / "report.html"), "count": 1})
+    )
+    log = Path(run.collection, "domain-drift", "findings.jsonl")
+
+    driver.collect(run, repo, driver.Plan(to_run=["domain-drift"]), base=cache)
+    assert log.read_text() == ""
+    (cached,) = Path(cache).rglob("findings.jsonl")
+    assert "unused helper number 1" in cached.read_text()
+
+    reused = driver.Plan(reused={"domain-drift": str(cached.parent)})
+    driver.collect(run, repo, reused, base=cache)
+    assert log.read_text() == ""
 
 
 def test_record_carries_the_synthesis_as_is_and_a_malformed_finding_line_is_kept(
