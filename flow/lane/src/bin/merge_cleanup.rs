@@ -42,8 +42,9 @@ when package-lock.json does, each on its own. The record is a copy of the
 lockfile inside the installed tree (.venv, node_modules), written only after
 that install succeeds, so a missing tree installs again. A failed install is
 reported with the tool's output, is retried by the next run and does not fail
-the cleanup. Concurrent runs install one at a time. --dry-run installs
-nothing; --quiet still prints an install that ran or failed.
+the cleanup. Concurrent runs install one at a time, and one that has to wait
+says so. --dry-run installs nothing; --quiet still prints that wait and an
+install that ran or failed.
 
 --sweep walks every git repo one level under <dir> (default ~/src), prints
 the merged local branches it would clean — each with what proved it merged,
@@ -828,7 +829,14 @@ impl Cleanup {
         let state = format!("{}/.local/state/lane", self.home);
         let lock = std::fs::create_dir_all(&state).and_then(|()| {
             let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(format!("{state}/tools-install.lock"))?;
-            f.lock()?;
+            // Said even under --quiet: the holder can be an install minutes
+            // long, and silence reads as a hang.
+            if let Err(e) = f.try_lock() {
+                if matches!(e, std::fs::TryLockError::WouldBlock) {
+                    safe_println!("waiting for another run's install to finish");
+                }
+                f.lock()?;
+            }
             Ok(f)
         });
         let _held = match lock {
@@ -848,9 +856,12 @@ impl Cleanup {
                 }
             };
             let record = format!("{primary}/{tree}/.installed-{lockfile}");
-            if std::fs::read(&record).is_ok_and(|installed| installed == wanted) {
-                continue;
-            }
+            let why = match std::fs::read(&record) {
+                Ok(installed) if installed == wanted => continue,
+                Ok(_) => format!("{lockfile} changed since the last install"),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => format!("{tree} records no install of {lockfile}"),
+                Err(e) => format!("could not read {record}: {e}"),
+            };
             // Dropped before the install: one that fails partway leaves a
             // tree the old record no longer describes.
             if let Err(e) = std::fs::remove_file(&record) {
@@ -860,7 +871,7 @@ impl Cleanup {
                 }
             }
             let command = format!("{program} {}", args.join(" "));
-            safe_println!("{lockfile} is not what was last installed: running {command} in {primary}");
+            safe_println!("{why}: running {command} in {primary}");
             let bound = env_ms_or("LANE_INSTALL_TIMEOUT_MS", 600_000);
             let failure = match lane::runner::run_in_timeout(Some(Path::new(primary)), program, args, bound) {
                 Ok(out) if out.success => {
@@ -877,6 +888,7 @@ impl Cleanup {
         }
     }
 
+    /// Rebuild the lane binaries when flow/lane moved past the build.
     /// Compare against a recorded build sha, not this run's own pre-pull
     /// HEAD — a pull elsewhere can already have landed the tip before this
     /// run starts. `flow/lane-install.sh` records the sha it installed from

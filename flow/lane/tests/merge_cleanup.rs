@@ -3842,7 +3842,7 @@ fn mk_tools_repo(c: &Cleanup, rel: &str) -> std::path::PathBuf {
     for (tool, tree) in [("uv", ".venv"), ("npm", "node_modules")] {
         write_executable(
             &c.root().join("full").join(tool),
-            &format!("#!/bin/sh\necho \"{tool} $*\" >> \"$HOME/tools.log\"\nif [ -e \"$HOME/{tool}-fails\" ]; then echo '{tool}: registry unreachable' >&2; exit 1; fi\nmkdir -p {tree}\n"),
+            &format!("#!/bin/sh\necho \"{tool} $*\" >> \"$HOME/tools.log\"\nif [ -e \"$HOME/{tool}-slow\" ]; then /bin/sleep 2; fi\nif [ -e \"$HOME/{tool}-fails\" ]; then echo '{tool}: registry unreachable' >&2; exit 1; fi\nmkdir -p {tree}\n"),
         );
     }
     r
@@ -3881,6 +3881,7 @@ fn each_changed_lockfile_runs_only_its_own_install() {
     std::fs::write(r.join("uv.lock"), "uv-2\n").unwrap();
     let (run, asked) = tools_run(&c, &r, &[]);
     assert_eq!(asked, ["uv sync --locked"], "{}", run.text());
+    assert!(run.stdout.contains("uv.lock changed since the last install: running uv sync --locked in"), "{}", run.text());
     std::fs::write(r.join("package-lock.json"), "npm-2\n").unwrap();
     let (run, asked) = tools_run(&c, &r, &[]);
     assert_eq!(asked, ["npm ci"], "{}", run.text());
@@ -3917,6 +3918,7 @@ fn a_missing_tree_is_installed_whatever_was_recorded() {
     std::fs::remove_dir_all(r.join("node_modules")).unwrap();
     let (run, asked) = tools_run(&c, &r, &[]);
     assert_eq!(asked, ["npm ci"], "{}", run.text());
+    assert!(run.stdout.contains("node_modules records no install of package-lock.json: running npm ci in"), "{}", run.text());
     std::fs::remove_dir_all(r.join(".venv")).unwrap();
     let (run, asked) = tools_run(&c, &r, &[]);
     assert_eq!(asked, ["uv sync --locked"], "{}", run.text());
@@ -3934,13 +3936,27 @@ fn a_failing_install_is_reported_leaves_no_record_and_is_retried() {
     assert_eq!(asked, ["uv sync --locked"], "{}", run.text());
     assert!(run.stderr.contains("uv: registry unreachable"), "{}", run.text());
     assert!(run.stderr.contains("merge-cleanup: uv sync --locked failed"), "{}", run.text());
-    // Back to the lockfile that last installed: the failed run left the tree
-    // in an unknown state, so that old record must not read as current.
-    std::fs::write(r.join("uv.lock"), "uv-1\n").unwrap();
+    // The same lockfile again: a failed run that recorded it would skip this.
     std::fs::remove_file(c.home().join("uv-fails")).unwrap();
     let (run, asked) = tools_run(&c, &r, &["--quiet"]);
     assert_eq!(asked, ["uv sync --locked"], "{}", run.text());
     assert!(run.stdout.contains("running uv sync --locked in"), "{}", run.text());
+}
+
+#[test]
+fn a_failed_install_leaves_no_older_record_reading_as_current() {
+    let c = Cleanup::new();
+    let r = mk_tools_repo(&c, "t8");
+    tools_run(&c, &r, &[]);
+    std::fs::write(r.join("uv.lock"), "uv-2\n").unwrap();
+    std::fs::write(c.home().join("uv-fails"), "").unwrap();
+    tools_run(&c, &r, &[]);
+    // Back to the lockfile that last installed: the failed run left the tree
+    // in an unknown state.
+    std::fs::write(r.join("uv.lock"), "uv-1\n").unwrap();
+    std::fs::remove_file(c.home().join("uv-fails")).unwrap();
+    let (run, asked) = tools_run(&c, &r, &[]);
+    assert_eq!(asked, ["uv sync --locked"], "{}", run.text());
 }
 
 #[test]
@@ -3962,7 +3978,7 @@ fn two_cleanups_at_once_install_into_the_tree_one_at_a_time() {
     c.git_ok(&["-C", s(&r), "merge", "-q", "--ff-only", "origin/main"]);
     // Slow enough that an unlocked second run starts its own install before
     // the first has recorded.
-    write_executable(&c.root().join("full/uv"), "#!/bin/sh\necho \"uv $*\" >> \"$HOME/tools.log\"\n/bin/sleep 2\nmkdir -p .venv\n");
+    std::fs::write(c.home().join("uv-slow"), "").unwrap();
     for b in ["caneff/a", "caneff/b"] {
         c.git_ok(&["-C", s(&r), "branch", b, "main"]);
     }
@@ -3974,4 +3990,6 @@ fn two_cleanups_at_once_install_into_the_tree_one_at_a_time() {
         assert!(run.ok, "{}", run.text());
     }
     assert_eq!(std::fs::read_to_string(c.home().join("tools.log")).unwrap(), "uv sync --locked\n");
+    let waited = runs.iter().filter(|r| r.stdout.contains("waiting for another run's install")).count();
+    assert_eq!(waited, 1, "{}\n{}", runs[0].text(), runs[1].text());
 }
