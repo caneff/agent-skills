@@ -36,10 +36,18 @@ make_patch inert 's/return 1/return 1  # same value/'
 printf -- '--- a/absent.py\n+++ b/absent.py\n@@ -1 +1 @@\n-x = 1\n+x = 2\n' >"$scratch/stale.patch"
 
 fail=0
-# A scratch HOME and an idle-box `ps`, so a run reads neither the real global git
-# config nor the live process table, which sizes the witness check's concurrency.
-mkdir -p "$scratch/home" "$scratch/bin"
-printf '#!/usr/bin/env bash\nprintf "claude\\nbash\\n"\n' >"$scratch/bin/ps"; chmod +x "$scratch/bin/ps"
+# A scratch HOME and idle-box `ps` and `herdr` stubs, so a run reads neither the real global git
+# config nor the live agents, which size the witness check's concurrency. The one stub session is
+# this shell: the counter checks a session record's `procStart` against /proc.
+mkdir -p "$scratch/home/.claude/sessions" "$scratch/bin"
+start="$(sed 's/.*) //' "/proc/$$/stat" | cut -d' ' -f20)"
+printf '{"pid": %s, "sessionId": "sid-1", "procStart": "%s"}\n' "$$" "$start" >"$scratch/home/.claude/sessions/$$.json"
+printf '#!/usr/bin/env bash\necho "%s claude"\n' "$$" >"$scratch/bin/ps"
+cat >"$scratch/bin/herdr" <<'STUB'
+#!/usr/bin/env bash
+echo '{"result": {"agents": [{"agent_status": "idle", "agent_session": {"value": "sid-1"}}]}}'
+STUB
+chmod +x "$scratch/bin/ps" "$scratch/bin/herdr"
 run() { # <out-name> <args...>: runs the tool from inside the reviewed tree
   local name="$1"; shift
   ( cd "$repo" && HOME="$scratch/home" PATH="$scratch/bin:$PATH" bash "$tool" "$@" ) >"$scratch/$name.out" 2>&1
@@ -56,6 +64,8 @@ expect() { # <out-name> <outcome>
 # A patch that breaks the asserted behaviour: red, with the suite's own message.
 run red --patch "$scratch/breaks.patch" --test 'python3 test_mod.py' --no-ledger
 expect red red
+! grep -q 'cannot count the working agents' "$scratch/red.out" ||
+  { echo "FAIL: the stub box could not be counted, so the run did not read an idle box" >&2; cat "$scratch/red.out" >&2; fail=1; }
 grep -q 'MUTANT-mod' "$scratch/red.out" ||
   { echo "FAIL: the red outcome did not carry the assertion's own message" >&2; cat "$scratch/red.out" >&2; fail=1; }
 

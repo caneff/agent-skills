@@ -530,23 +530,25 @@ There is **nothing to restore**: nothing is shared, and each worktree is
 discarded whole. No step here reaches back into the checkout to undo
 anything, and reintroducing one would be the `cp -a` defect by another route.
 
-*The bound.* The box cap is 28 claude processes machine-wide, counted
-`ps -eo comm= | grep -cx claude` — by command name, never `ps aux | grep`,
-which matches any process whose arguments merely contain a claude path and
-overcounts by more than double. This axis is one of three
+*The bound.* The box cap is 28 working agents machine-wide
+(`flow/claude/OPERATIONS.md`: idle and done sessions do not count), counted
+by `implement-spec/agents.py`'s `count_working_herdr_agents` through
+[`witness_busy.py`](witness_busy.py). This axis is one of three
 running in parallel and does not own the box, so it takes a third of the
 headroom under that cap, capped at four: past that a CPU-bound covering suite
 stops overlapping and starts contending. A busy box drives the bound to 1 —
 the sequential check this replaces, slower but still run. So does a box whose
-process table cannot be read at all: an unreadable count is treated as a full
-machine, never as an idle one, which is class 1 applied to the bound itself.
+agents cannot be counted at all (no process table, no herdr listing): an
+unreadable count is treated as a full machine, never as an idle one, which is
+class 1 applied to the bound itself, and the run says so on stderr.
 It never refuses: a witness check that declines because the machine is loaded
 is worse than a slow one. The bound is enforced across calls: each call holds
 one of that many `flock`ed slot files under
 `~/.cache/agent-reviews/.witness-slots/` while it runs and waits for a free
-one, so calls started side by side never exceed it. `--slots <k>` lowers it.
-A `flock` that fails for any reason but contention stops the call with an
-error rather than waiting.
+one, so calls started side by side never exceed it. A waiting call counts
+again every 5 s, so a queue formed on a busy box speeds up when the box frees.
+`--slots <k>` lowers it. A `flock` that fails for any reason but contention
+stops the call with an error rather than waiting.
 
 The check is a script shipped with this skill,
 [`witness-check.sh`](witness-check.sh); its header holds the full contract.

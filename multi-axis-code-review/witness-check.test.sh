@@ -18,7 +18,8 @@ checker="$here/witness-check.sh"
 [ -f "$checker" ] || { echo "FAIL: missing $checker" >&2; exit 1; }
 
 scratch="$(mktemp -d)" || { echo "FAIL: mktemp -d" >&2; exit 1; }
-trap 'git -C "$scratch/repo" worktree prune 2>/dev/null; rm -rf "$scratch"' EXIT
+fake_pids=()
+trap 'kill "${fake_pids[@]}" 2>/dev/null; git -C "$scratch/repo" worktree prune 2>/dev/null; rm -rf "$scratch"' EXIT
 . "$here/../tests/fixture-identity.sh"
 make_repo() { # <name> <setup commands, run in the new repo> -> the reviewed worktree's path
   # The reviewed tree is a LINKED worktree, which is what every review in this lane runs on: its
@@ -40,17 +41,43 @@ repo="$(make_repo repo "$base_setup")"
 [ -f "$repo/.git" ] || { echo "FAIL: the fixture's reviewed tree is not a linked worktree" >&2; exit 1; }
 
 # A scratch HOME so nothing a run writes reaches the real one, and a ledger path always
-# substituted in, never the real one. The idle-box `ps` shim pins the box: the bound reads the
-# live process table, so on a loaded box an overlap assertion would go red for the machine's state.
+# substituted in, never the real one. The idle-box `ps` and `herdr` shims pin the box: the bound
+# reads the live agents, so on a loaded box an overlap assertion would go red for the machine's state.
 home="$scratch/home"; mkdir -p "$home/.agents" "$scratch/bin"
 ln -s "$repo_root" "$home/.agents/skills"
-printf '#!/usr/bin/env bash\nprintf "claude\\nbash\\ninit\\n"\n' >"$scratch/bin/ps"; chmod +x "$scratch/bin/ps"
+# The stub box is 30 claude sessions, one of them working: the idle shape of #2233. Each is a
+# real live process, because the counter checks a session record's `procStart` against /proc.
+mkdir -p "$home/.claude/sessions"
+for i in $(seq 1 30); do
+  sleep 600 >/dev/null 2>&1 &
+  pid=$!; fake_pids+=( "$pid" )
+  start="$(sed 's/.*) //' "/proc/$pid/stat" | cut -d' ' -f20)"
+  printf '{"pid": %s, "sessionId": "sid-%s", "procStart": "%s"}\n' "$pid" "$i" "$start" >"$home/.claude/sessions/$pid.json"
+done
+printf '%s\n' "${fake_pids[@]}" >"$scratch/claude.pids"
+cat >"$scratch/bin/ps" <<STUB
+#!/usr/bin/env bash
+case "\$*" in
+  *pid,comm*) sed 's/\$/ claude/' '$scratch/claude.pids' ;;
+  *) sed 's/.*/claude/' '$scratch/claude.pids' ;;
+esac
+STUB
+herdr_listing() { # <how many of the 30 panes are working; the rest are idle or done>
+  python3 -c 'import json, sys
+n = int(sys.argv[1])
+print(json.dumps({"result": {"agents": [
+    {"agent_status": "working" if i <= n else ("idle" if i % 2 else "done"),
+     "agent_session": {"value": f"sid-{i}"}} for i in range(1, 31)]}}))' "$1"
+}
+herdr_listing 1 >"$scratch/herdr.idle"; herdr_listing 30 >"$scratch/herdr.busy"
+printf '#!/usr/bin/env bash\ncat %q\n' "$scratch/herdr.idle" >"$scratch/bin/herdr"
+chmod +x "$scratch/bin/ps" "$scratch/bin/herdr"
 real_git="$(command -v git)"
 cache="$home/.cache/agent-reviews/skills"
 
 run() { # <reviewed tree> <checker args...>: stdout+stderr of one call; exit status is the call's
   local tree="$1"; shift
-  ( cd "$tree" && env -u PYTHONDONTWRITEBYTECODE HOME="$home" PATH="${shim:-$scratch/bin}:$PATH" \
+  ( cd "$tree" && env -u PYTHONDONTWRITEBYTECODE HOME="$home" PATH="${shim:+$shim:}$scratch/bin:$PATH" \
       bash "$checker" --worktree "$tree" "$@" 2>&1 )
 }
 trees() { git -C "$repo" worktree list | wc -l; }
@@ -284,23 +311,24 @@ check "an interrupted run's covering command ran to its end" [ ! -e "$scratch/ki
 # reaches the barrier too is a sibling still running, and neither passes unless both ran at once.
 pair() { # <name> <slots args...>: two concurrent calls, each noting whether it saw the other running
   local name="$1"; shift
-  local id other
+  local id other ticks="${pair_ticks:-40}" calls=()
   rm -f "$scratch/$name".*
   for id in a b; do
     other=b; [ "$id" = b ] && other=a
     run "$repo" --id "$name$id" "${break_m1[@]}" --no-ledger "$@" --test "
       : >'$scratch/$name.$id.up'
-      for _ in \$(seq 1 40); do [ -e '$scratch/$name.$other.up' ] && break; sleep 0.1; done
+      for _ in \$(seq 1 $ticks); do [ -e '$scratch/$name.$other.up' ] && break; sleep 0.1; done
       if [ -e '$scratch/$name.$other.up' ]; then : >'$scratch/$name.$id.barrier'
         for _ in \$(seq 1 40); do [ -e '$scratch/$name.$other.barrier' ] && break; sleep 0.1; done
         [ -e '$scratch/$name.$other.barrier' ] && : >'$scratch/$name.$id.overlap'
       fi
       echo \"MUTANT-$name$id\"; exit 1" >"$scratch/$name.$id.out" 2>&1 &
+    calls+=( $! )
   done
-  wait
+  wait "${calls[@]}" || true   # never a bare wait: the stub box's sleeps are jobs too
 }
 pair idle
-check "two calls on an idle box did not run at the same time" \
+check "two calls on a box of mostly idle sessions did not run at the same time" \
   bash -c '[ -e "$1/idle.a.overlap" ] && [ -e "$1/idle.b.overlap" ]' _ "$scratch"
 pair one --slots 1
 check "--slots 1 let two calls overlap" bash -c '[ ! -e "$1/one.a.overlap" ] && [ ! -e "$1/one.b.overlap" ]' _ "$scratch"
@@ -310,10 +338,48 @@ mkdir -p "$scratch/bin-nops"; printf '#!/usr/bin/env bash\nexit 1\n' >"$scratch/
 shim="$scratch/bin-nops" pair nops
 check "an unreadable process table was read as an idle box: two calls overlapped" \
   bash -c '[ ! -e "$1/nops.a.overlap" ] && [ ! -e "$1/nops.b.overlap" ]' _ "$scratch"
-mkdir -p "$scratch/bin-busy"; printf '#!/usr/bin/env bash\nfor _ in $(seq 1 30); do echo claude; done\n' >"$scratch/bin-busy/ps"; chmod +x "$scratch/bin-busy/ps"
+mkdir -p "$scratch/bin-noherdr"; printf '#!/usr/bin/env bash\nexit 1\n' >"$scratch/bin-noherdr/herdr"; chmod +x "$scratch/bin-noherdr/herdr"
+shim="$scratch/bin-noherdr" pair noherdr
+check "a failed herdr listing was read as an idle box: two calls overlapped" \
+  bash -c '[ ! -e "$1/noherdr.a.overlap" ] && [ ! -e "$1/noherdr.b.overlap" ]' _ "$scratch"
+check "a failed herdr listing was not said" grep -q "cannot count the working agents" "$scratch/noherdr.a.out"
+# An exit-0 answer that is not a number is no count either: bash arithmetic would read the word
+# as 0 and size the bound from it.
+mkdir -p "$scratch/bin-word"
+printf '#!/usr/bin/env bash\ncase "${1-}" in */witness_busy.py) echo lots; exit 0 ;; esac\nexec %q "$@"\n' \
+  "$(command -v python3)" >"$scratch/bin-word/python3"
+chmod +x "$scratch/bin-word/python3"
+shim="$scratch/bin-word" pair word
+check "a count that is not a number was read as a count: two calls overlapped" \
+  bash -c '[ ! -e "$1/word.a.overlap" ] && [ ! -e "$1/word.b.overlap" ]' _ "$scratch"
+check "a count that is not a number was not named" grep -q "cannot count the working agents.*lots" "$scratch/word.a.out"
+mkdir -p "$scratch/bin-busy"; printf '#!/usr/bin/env bash\ncat %q\n' "$scratch/herdr.busy" >"$scratch/bin-busy/herdr"; chmod +x "$scratch/bin-busy/herdr"
 shim="$scratch/bin-busy" pair busy
 check "a full box refused or overlapped instead of running the calls one after another" \
   bash -c '[ ! -e "$1/busy.a.overlap" ] && grep -q MUTANT-busya "$1/busy.a.out" && grep -q MUTANT-busyb "$1/busy.b.out"' _ "$scratch"
+
+# A queue formed on a busy box speeds up when the box frees (#2233). The box frees only after
+# both calls have read it busy and one is running, so only a recount can start the second.
+mkdir -p "$scratch/bin-frees"
+cat >"$scratch/bin-frees/herdr" <<STUB
+#!/usr/bin/env bash
+if [ -e '$scratch/freed' ]; then cat '$scratch/herdr.idle'; else cat '$scratch/herdr.busy'; echo >>'$scratch/busy.reads'; fi
+STUB
+chmod +x "$scratch/bin-frees/herdr"
+: >"$scratch/busy.reads"
+# Freed only on that condition, never on a timeout: a box freed early would let the second call
+# start on its first count, with no recount.
+( for _ in $(seq 1 600); do
+    if [ "$(wc -l <"$scratch/busy.reads")" -ge 2 ] && compgen -G "$scratch/frees.?.up" >/dev/null; then
+      : >"$scratch/freed"; break
+    fi
+    sleep 0.1
+  done ) &
+freer=$!
+pair_ticks=200 shim="$scratch/bin-frees" pair frees
+wait "$freer"
+check "a call queued on a busy box did not start when the box freed" \
+  bash -c '[ -e "$1/frees.a.overlap" ] && [ -e "$1/frees.b.overlap" ]' _ "$scratch"
 
 # --- #1219 environment hygiene: each case gets its own fixture, reviewed through a linked worktree ---
 py_setup='printf "def f():\n    return 1\n" >mod.py
