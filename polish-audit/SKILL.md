@@ -86,6 +86,6 @@ what they claim. It touches no code and fixes nothing.
    ([`IGNORE-FILE.md`](../all-audits/harness/IGNORE-FILE.md)), creating the
    file in a repo that has none.
 
-6. **Then the before/after pictures step (#2232)** of
-   [`all-audits/harness/GRILLING.md`](../all-audits/harness/GRILLING.md), for
-   the findings Chris picks.
+6. **Then picture what Chris picks**, before anything is filed:
+   `all-audits/harness/GRILLING.md` § Picture the visual picks. A designer
+   run's findings are nearly all visual, so this step always follows its report.
