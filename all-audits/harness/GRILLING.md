@@ -38,7 +38,8 @@ categories still go to the user as questions, never decided by the agent:
 - a reversal of an ADR or of an existing ignore-file entry, wherever that
   entry is kept;
 - a choice where the evidence is thin, or where the audit itself defers to
-  the user ("your ruling which").
+  the user ("your ruling which");
+- how a visual pick looks (§ Picture the visual picks).
 
 For every other finding, the agent decides, walking the reports in the same
 order as the default mode:
@@ -65,8 +66,14 @@ When the walk is done, send **one reply** carrying:
 4. the specs and ticket drafts (§ Land one spec per area, step 1),
    written as if every recommendation in item 2 were taken.
 
-That reply is the single confirmation gate of § Land one spec per area,
-step 2, unchanged. An answer that differs from a recommendation, or
+When the walk leaves a visual pick, an applied ACT or a contested finding
+recommended as ACT, first run § Picture the visual picks. The reply then
+carries items 1 to 3 and the pictures, and item 4 follows in a later reply,
+drafted from Chris's rulings on both. A finding that only an answer or
+an overrule turns into a visual pick is pictured before the drafts are shown.
+
+The reply carrying item 4 is the single confirmation gate of § Land one spec
+per area, step 2, unchanged. An answer that differs from a recommendation, or
 an overrule of an applied call, is a change to the draft: apply it, then show
 the redrafted specs and tickets again before anything is filed. An answer
 that makes a finding a DROP writes its ignore entry right then. An overrule
@@ -143,6 +150,37 @@ in the audited repo (its `docs/adr/` convention if it has one, else a new
 `docs/adr/` there), and that ignore entry's `adr:` field links to it. Most
 rejections are too small for this; reserve it for the ones worth prose on
 their own.
+
+## Picture the visual picks
+
+Run this once the findings are grilled and before § Land one spec per area,
+on every pick that changes what a person sees, whichever audit raised it. A
+pick is a finding decided ACT, carried-forward ones included. A pick with
+nothing to see skips it, and a run with no visual pick skips the step. Why: an
+idea approved in words can turn out confusing once seen (Chris, 2026-12-03).
+
+1. **Mock each pick in a throwaway copy** of the audited repo: a clone in a
+   temporary directory, never the repo's checkout and never a branch that
+   ships. The mock-up code is thrown away once Chris has ruled; the ticket's
+   worker implements from the ruling and the pictures, not from that code.
+2. **Shoot before and after through the repo's own live layer**, which its
+   `AGENTS.md` names. Both pictures use the same window size and the same
+   state, and each theme the product supports gets its own pair. Label every
+   picture with the finding's number.
+3. **Judge them yourself, then show them to Chris.** Judge by
+   [`VISUAL-INSPECTION.md`](../../flow/claude/VISUAL-INSPECTION.md) § Judging visual work.
+   Show by [`VISUAL-INSPECTION.md`](../../flow/claude/VISUAL-INSPECTION.md) § Showing me a file.
+4. **Chris rules on each by number: take it, change it, or drop it.** A change
+   is drawn and shown again. A drop is written to the ignore file as any other
+   rejection (§ Grilling a report).
+
+A pick that cannot be mocked (the repo has no live layer, or it needs a login,
+a live rig or a person) is said to be so, with the reason, and Chris rules on
+it from words. Never touch a live rig to get a picture.
+
+The specs and tickets are drafted from what Chris ruled on the pictures. In
+the batch mode a visual pick is still shown: the agent never settles a look on
+its own (§ Offer the batch mode).
 
 ## Land one spec per area
 
