@@ -175,9 +175,14 @@ every brief it dispatches). Resolve nothing and send nothing: no question, no
 job notice, and the "PR up" report goes into your pane and no further. The run
 ends when the PR is up (heavy tier) or the ticket has landed (light tier) and
 you go idle, and `drain` waits for exactly that. A question you would have
-put to a controller you decide yourself and list under Decisions made; one you
-cannot decide leaves you idle with no PR, which `drain` reads as a failed
-build, after one resume prompt (`drain/drain.py`'s docstring). The PR body carries one more line, `Seam run at:`,
+put to a controller you decide yourself and list under Decisions made. A step
+that was denied, needs Chris's go-ahead or cannot run now stays undone, never
+reached another way; when the rest of the ticket stands without it, finish that
+and name the missing step in the PR body. Only a ticket that cannot be built
+without it ends with no PR, which `drain` reads as a failed build, after one
+resume prompt (`drain/drain.py`'s docstring). A heavy worker that stops with
+nothing running, no open PR and its ticket open is sent back once by the `Stop`
+hook `worker-stop-alert.sh` (#2220). The PR body carries one more line, `Seam run at:`,
 or `Seam deferred at:` when the run exited 75 (§ The PR), since the "PR up"
 report that would carry it reaches no one.
 Everything else in this skill applies unchanged.

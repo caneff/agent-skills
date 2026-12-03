@@ -6,15 +6,18 @@
 # `source`s this file so a registry schema change or a brief-format change is
 # one edit. A hook keeps its own message text and dedupe key.
 
-# The brief: ticket number and controller name from a transcript's first
+# The brief: ticket number, controller name and kind from a transcript's first
 # human message naming an /implement or /implement-spec command, or nothing
-# for a non-worker transcript.
-worker_alert_read_brief() { # <transcript> -> "n\tcontroller" on stdout, or empty
+# for a non-worker transcript. The kind is `spec` for a spec run, else the
+# brief's `--tier` word, else `unknown`.
+worker_alert_read_brief() { # <transcript> -> "n\tcontroller\tkind" on stdout, or empty
   jq -nc '[inputs | fromjson? | objects]' -R "$1" 2>/dev/null | jq -r '
     [.[] | select(.type == "user" and .origin.kind == "human")
          | .message.content | strings
-         | capture("<command-name>/implement(-spec)?</command-name>\\s*<command-args>(?<n>[0-9]+)\\b[^<]*--controller \"(?<c>[^\"]+)\"")]
-    | first // empty | "\(.n)\t\(.c)"'
+         | capture("<command-name>/implement(?<s>-spec)?</command-name>\\s*<command-args>(?<a>(?<n>[0-9]+)\\b[^<]*--controller \"(?<c>[^\"]+)\"[^<]*)")]
+    | first // empty
+    | (if .s then "spec" else ((.a | capture("--tier (?<t>[a-z]+)") | .t) // "unknown") end) as $kind
+    | "\(.n)\t\(.c)\t\($kind)"'
 }
 
 # Live registry records naming `sid` (mode "sid") or `nm` (mode "name") —
@@ -241,7 +244,7 @@ worker_alert_read_send() { # <event json> -> "n\tcontroller\tto" on stdout, or 1
   [ "$(jq -r '.tool_name // ""' <<<"$event" 2>/dev/null)" = SendMessage ] || return 1
   transcript="$(jq -r '.transcript_path // ""' <<<"$event" 2>/dev/null)"
   [ -r "$transcript" ] || return 1
-  IFS=$'\t' read -r n controller < <(worker_alert_read_brief "$transcript")
+  IFS=$'\t' read -r n controller _ < <(worker_alert_read_brief "$transcript")
   [ -n "${controller:-}" ] || return 1
   controller="$(worker_alert_current_controller "$transcript" "$controller")"
   [ "$controller" != drain ] || return 1

@@ -276,7 +276,9 @@ defines them.
   a changed frame format or a rotated token also logs `sent`. Claude Code
   does not document the protocol
   (`docs/research/2026-11-21-peer-socket-auth-1946.md`). The false repeats
-  are #1945. The send-time sibling `worker-send-alert.sh` (`PostToolUse` on
+  are #1945. Under controller `drain` it sends nothing; it holds a heavy
+  worker's stop once when nothing is running and no PR is open (#2220, its
+  header states when). The send-time sibling `worker-send-alert.sh` (`PostToolUse` on
   `SendMessage`, #1540) is registered; its header states when it fires, and
   `worker-send-refuse.sh` (`PreToolUse` on `SendMessage`, #2050) refuses the
   bad send before it goes; its header states when.
