@@ -182,6 +182,12 @@ def _designer_problems(row):
         for key in ("trying", "saw", "change", "cost", "evidence")
         if not isinstance(extra.get(key), str) or not extra[key]
     )
+    ruling = extra.get("ruling", "")
+    if ruling is not None and (not isinstance(ruling, str) or not ruling):
+        problems.append(
+            "ruling is required: the ruling the finding conflicts with and its "
+            "date, or null for none"
+        )
     if _designer_round(row) is None:
         problems.append(
             f"round {extra.get('round')!r} is not a round from 1 to {DESIGNER_ROUNDS}"

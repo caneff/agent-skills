@@ -309,6 +309,7 @@ def _designer(**extra):
             "cost": "one more button in the bar for everyone",
             "size": None,
             "round": 1,
+            "ruling": None,
             **extra,
         },
     )
@@ -324,6 +325,24 @@ def test_a_designer_finding_is_an_opinion_in_any_category(tmp_path):
 def test_a_designer_finding_missing_a_part_is_named(tmp_path, key):
     problems = polish.check_findings(_write(tmp_path, [_designer(**{key: ""})]))
     assert len(problems) == 1 and key in problems[0], problems
+
+
+def test_a_designer_finding_cites_one_screenshot_path(tmp_path):
+    row = _designer(evidence=["a.png", "b.png"])
+    problems = polish.check_findings(_write(tmp_path, [row]))
+    assert len(problems) == 1 and "evidence" in problems[0], problems
+
+
+def test_a_designer_finding_says_whether_it_conflicts_with_a_ruling(tmp_path):
+    """An absent `ruling` is a finding nobody compared with the rulings, which
+    is not the same as the null that says none conflicts."""
+    named = _designer(ruling="ADR 0004, 2026-11-10")
+    assert polish.check_findings(_write(tmp_path, [named])) == []
+    absent = _designer()
+    del absent["extra"]["ruling"]
+    for row in (absent, _designer(ruling="")):
+        problems = polish.check_findings(_write(tmp_path, [row]))
+        assert len(problems) == 1 and "ruling" in problems[0], problems
 
 
 @pytest.mark.parametrize("lens_row", [_row(), _driven()])

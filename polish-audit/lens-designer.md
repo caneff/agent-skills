@@ -73,8 +73,9 @@ selector because you could not see it is a finding, not a way past the step.
 ## Look at each picture
 
 Open every screenshot and look at it before the round's findings are written;
-a script that ran is not a look. A contact sheet will do for a second theme or
-size, never for an item's first picture. Ask of each:
+a script that ran is not a look. An item's first picture is opened on its own;
+its other themes and sizes may share a contact sheet, as long as each picture on
+it can be read. Ask of every picture, those on a sheet included:
 
 1. What draws the eye first, and should it?
 2. What is said more than once?
@@ -95,7 +96,8 @@ Stop at the first of these:
 - three rounds are done
 
 A round reports at most ten findings, ranked by what a user meets soonest. One
-that did not fit is carried into the next round, and the report says so. The
+past the ten gets no row: it is one line under "Did not fit" in that round's
+part of the report, and a later round may raise it as one of its own ten. The
 report keeps every round, under its own heading. Whatever is still unseen goes
 in the "not covered" line, each with why.
 
@@ -114,7 +116,14 @@ One JSON object per finding in `findings.jsonl`, the shape
   trying to do), `saw` (what happened, as observed), `evidence` (one
   screenshot path), `change` (what you would change), `cost` (what the change
   costs: work, saved data, a habit, a feature lost), `ruling` (the ruling it
-  conflicts with and its date, else `null`), `adjacent_issue`.
+  conflicts with and its date, or `null` once you
+  have checked that none does), `adjacent_issue`.
+
+`report.html` lists every finding in full: each round's heading, then its
+findings in rank order with what the user was trying, what happened, the change,
+its cost, the ruling if any, and the picture. This replaces the counts-only
+summary of `findings-schema.md` for this lens: at most thirty rows, and Chris
+picks from the page.
 
 Check the file before reporting; it also holds the rounds to their cap:
 

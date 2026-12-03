@@ -1,7 +1,9 @@
 # Lens: driven (opt-in)
 
 Runs only when the argument is `driven`. It opens a browser, so `lens-rules.md`
-rule 3 is lifted for it: run only what the steps below name. `extra.lens`
+rule 3 is lifted for it: run only what the steps below name. It reads no code,
+so rules 6, 7, 8 and 10 do not apply; § Every finding reports only what was
+observed takes their place. The other rules hold. `extra.lens`
 is `driven`; every finding's bucket is `observed`.
 
 Drive the product through [`live-layer.md`](live-layer.md): the repo's own
