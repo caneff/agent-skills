@@ -44,6 +44,13 @@ briefs which differ.
     why they sat in that group leads to moving them where a user looks, which
     needs no sentence.
 
+    Where an item with **no reason found** goes: a read-only lens logs it in
+    bucket `suspected`, category `no-reason-found`, and the designer lens in
+    bucket `opinion` with the same category. In both, `failure` says `no reason
+    found` and what removal would break, and `extra.change` is the question for
+    Chris. The driven lens reads no reasons and its categories are closed, so
+    it logs no such row: it lists the item in its report as an open question.
+
 ## Output
 
 One JSON object per finding in `findings.jsonl`, the shape

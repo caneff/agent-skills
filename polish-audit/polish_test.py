@@ -162,6 +162,17 @@ def test_a_suspected_finding_may_cite_one_side(tmp_path):
     assert polish.check_findings(_write(tmp_path, [row])) == []
 
 
+def test_a_no_reason_found_item_is_a_suspected_row(tmp_path):
+    """AUDIT-RUN.md § Whether it should exist names this bucket for the audit."""
+    row = _row(
+        bucket="suspected",
+        category="no-reason-found",
+        failure="no reason found; removing it would break the saved layouts",
+        extra={"evidence": ["a.user.js:3"], "change": "keep it, or remove it?"},
+    )
+    assert polish.check_findings(_write(tmp_path, [row])) == []
+
+
 def test_a_driven_finding_is_observed_and_carries_what_was_done_and_seen(tmp_path):
     row = _row(
         bucket="observed",
