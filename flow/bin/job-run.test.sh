@@ -106,9 +106,16 @@ got=$(echo hello | "$job_run" --name reads-stdin --stdin -- cat 2>/dev/null)
   || no "--stdin passes the caller's stdin to the job" "got=$got"
 
 # Both drive a real background job-run and signal the wrapper itself.
-start_bg() { # start_bg <name> ; echoes the job-run pid
+# job-run creates progress before it traps signals or starts the job, so a
+# signal sent on the file alone can land in the setup of a loaded box and the
+# job never runs. The job's own first line is what says it is up.
+await_started() { # await_started <name> — up to ~15s for the job's `started`
+  local i; for i in $(seq 1 300); do grep -qs ' started$' "$jobs_dir/$1/progress" && return 0; sleep 0.05; done; return 1
+}
+start_bg() { # start_bg <name> ; echoes the job-run pid once its job is up
   "$job_run" --name "$1" -- sh -c 'echo started; sleep 5' >/dev/null 2>&1 &
   echo $!
+  await_started "$1"
 }
 await() { # await <file> — up to ~3s for a file to appear
   local i; for i in $(seq 1 60); do [ -e "$1" ] && return 0; sleep 0.05; done; return 1
@@ -150,7 +157,7 @@ took=$(( $(date +%s) - started ))
 
 # The default is 3600 s: a live run has a watchdog whose sleep is that long.
 pid=$(start_bg dflt)
-await "$jobs_dir/dflt/progress" && sleep 0.3
+sleep 0.3
 tree=$(pgrep -P "$pid" | xargs -r -n1 pgrep -a -P | tr '\n' ' ')
 case "$tree" in *"sleep 3600"*) ok "a run with no --timeout has the 3600 s default limit" ;;
   *) no "a run with no --timeout has the 3600 s default limit" "children: $tree" ;; esac
@@ -379,7 +386,6 @@ out=$("$job_run" --status "../../etc" 2>&1); rc=$?
   || no "--status refuses the same shape" "rc=$rc out=$out"
 
 pid=$(start_bg termed)
-await "$jobs_dir/termed/progress" && sleep 0.2
 kill -TERM "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
 if await "$jobs_dir/termed/exit" && grep -q '^cause=TERM$' "$jobs_dir/termed/exit"; then
   ok "a SIGTERMed run records that cause"
@@ -389,9 +395,9 @@ fi
 
 # A job that ignores the forwarded signal and finishes on its own exited — the
 # cause follows what the job returned, never what the wrapper was asked to do.
-"$job_run" --name outlives -- bash -c 'trap "" TERM; sleep 1; exit 5' >/dev/null 2>&1 &
+"$job_run" --name outlives -- bash -c 'trap "" TERM; echo started; sleep 1; exit 5' >/dev/null 2>&1 &
 pid=$!
-await "$jobs_dir/outlives/pid" && sleep 0.3
+await_started outlives
 kill -TERM "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
 if await "$jobs_dir/outlives/exit" && grep -q '^cause=exit$' "$jobs_dir/outlives/exit" \
    && grep -q '^rc=5$' "$jobs_dir/outlives/exit"; then
@@ -402,7 +408,6 @@ else
 fi
 
 pid=$(start_bg killed)
-await "$jobs_dir/killed/progress" && sleep 0.2
 kill -9 "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
 # Longer than the wrapper's bounded drain, so this asserts absence rather than
 # merely outrunning a record that was on its way.
@@ -473,7 +478,6 @@ case "$got" in
 esac
 
 pid=$(start_bg still-going)
-await "$jobs_dir/still-going/progress" && sleep 0.2
 got=$(status_of still-going)
 case "$got" in
   10\|alive*) ok "a running job reports alive, exit 10" ;;
@@ -489,7 +493,6 @@ done
 [ "$oneline" = 1 ] && ok "every --status answer is one line"
 
 pid=$(start_bg held)
-await "$jobs_dir/held/progress" && sleep 0.2
 before=$(cat "$jobs_dir/held/progress")
 out=$("$job_run" --name held -- echo second 2>&1); rc=$?
 [ "$rc" != 0 ] && [[ "$out" == *held* ]] && [[ "$out" == *"$pid"* ]] \
@@ -543,7 +546,6 @@ touch -d "40 days ago" "$jobs_dir/long-runner"
   || no "a run whose progress is recent survives an old directory mtime"
 
 pid=$(start_bg old-but-live)
-await "$jobs_dir/old-but-live/progress" && sleep 0.2
 touch -d "60 days ago" "$jobs_dir/old-but-live"
 "$job_run" --name trigger-prune-2 -- true >/dev/null 2>&1
 [ -d "$jobs_dir/old-but-live" ] \
@@ -602,7 +604,6 @@ case "$rc|$out" in
 esac
 
 pid=$(start_bg waitkilled)
-await "$jobs_dir/waitkilled/progress" && sleep 0.2
 kids=$(pgrep -P "$pid")   # the job's own children, taken before the wrapper dies
 ( sleep 0.5; kill -9 "$pid" 2>/dev/null ) &
 out=$(timeout 15 "$job_run" --wait waitkilled 2>&1); rc=$?
@@ -624,7 +625,6 @@ out=$("$job_run" --wait ../x 2>&1); rc=$?
   || no "--wait refuses a traversal name via check_name" "rc=$rc out=$out"
 
 pid=$(start_bg waitterm)
-await "$jobs_dir/waitterm/progress" && sleep 0.2
 "$job_run" --wait waitterm >"$tmp/term.out" 2>&1 &
 wp=$!
 sleep 0.5
