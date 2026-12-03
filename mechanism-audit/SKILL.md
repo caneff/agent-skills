@@ -26,6 +26,9 @@ class 3 stay with `error-handling`, `test-audit` and `mutation-audit`.
     occasion (code nothing calls, a hook not wired, a skill no flow invokes).
 - **`carried`** (not actionable) — the rule has a working mechanism.
   `category`: `has-mechanism`. Logged so the report shows what was judged.
+- **`unsure`** (actionable) — `category`: `no-reason-found`, as
+  `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` § Whether it should exist
+  says.
 
 ## Run
 

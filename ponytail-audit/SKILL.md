@@ -75,7 +75,8 @@ for the single biggest reduction, then the ranked finding cards (each with a tag
 badge, a line-count chip, the files, the one-sentence problem, the before/after,
 and win bullets), and closes with a **Deliberately leaving alone** list so the
 reader sees what was considered and consciously kept — the real abstractions and
-the deliberate redundancy.
+the deliberate redundancy, each with the reason it stays
+(`~/.agents/skills/all-audits/harness/AUDIT-RUN.md` § Whether it should exist).
 
 Rank **biggest cut first.** The header carries the only metric
 that matters — `net: -<N> lines, -<M> deps possible` — and each card its own
