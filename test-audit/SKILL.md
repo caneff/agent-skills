@@ -184,7 +184,9 @@ change-detector," an ADR reference — that is a documented-intent signal, and
 evidence the test earns its place. A finding whose objection the test's own
 comment already answers is arguing with the author, not naming a defect.
 
-Default such a test to **Keep**. You may still disagree — but then surface it
+Default such a test to **Keep** while the stated reason still holds
+(`~/.agents/skills/all-audits/harness/AUDIT-RUN.md` § Whether it should
+exist). You may still disagree — but then surface it
 as the `documented-intent` category, "author declares intent — confirm before
 acting," naming the comment you would override, never a cold Cut or Rewrite.
 

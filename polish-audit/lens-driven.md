@@ -1,28 +1,13 @@
 # Lens: driven (opt-in)
 
-Runs only when the argument is `driven`. It is the one lens that opens a
-browser, so `lens-rules.md` rules 2 and 3 are lifted for it and no others:
-edit nothing in the repo, and run only what the steps below name. `extra.lens`
+Runs only when the argument is `driven`. It opens a browser, so `lens-rules.md`
+rule 3 is lifted for it: run only what the steps below name. It reads no code,
+so rules 6, 7, 8 and 10 do not apply; § Every finding reports only what was
+observed takes their place. The other rules hold. `extra.lens`
 is `driven`; every finding's bucket is `observed`.
 
-## Drive through the repo's own live layer
-
-Add no second browser harness: no new Playwright script, no new dependency, no
-ad-hoc page. Read the repo's `AGENTS.md` for how its live layer opens the
-shipped product, and use that.
-
-| Repo | Live layer to use |
-| --- | --- |
-| sudokupad-scripts | `live/` helpers or `npm run look` (`live/README.md`); never a hand-rolled page |
-| penpa-edit | `live/*.live.mjs` helpers (`useBrowser`, `settle`) over the solve page |
-| sudokumaker-custom-constraints | the recorded-app probes (`SM_LIVE=1`, `app-solve.mjs`), in the local session |
-| twitch-rules-scroller | not verified: see below |
-
-**Cannot be driven unattended.** When the product needs a login, a live rig or
-a person (twitch-rules-scroller needs OBS; whether it can run without OBS is
-not verified), do not guess and do not touch the live rig. Report
-`cannot drive <repo>: <why>` as the headline, write a findings log with no
-rows, and stop for that repo. That is a result, not a failure.
+Drive the product through [`live-layer.md`](live-layer.md): the repo's own
+live layer, and the stop for a repo that cannot be driven unattended.
 
 ## Procedure
 
@@ -67,7 +52,11 @@ One category slug each:
   it never searches the source for a finer line; the findings schema requires
   both fields, and this is what fills them.
 
-Never infer. "Probably dead" and "might overlap" are not findings; a control
-whose effect the harness could not observe goes in the "not covered" line.
+A finding may also propose a change in `extra.change`; `lens-rules.md` rule 11
+binds it, so it first asks whether the control should be there at all.
+
+Never infer what happened. "Probably dead" and "might overlap" are not
+findings; a control whose effect the harness could not observe goes in the
+"not covered" line.
 End with what was not covered: controls not reached, states not set up, and
 why.

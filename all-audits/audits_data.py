@@ -172,7 +172,7 @@ AUDITS = [
             "twitch-rules-scroller",
             "sudokumaker-custom-constraints",
         ],
-        "sweep_scope": "Run the read-only lenses only. The driven lens is opt-in by name and never runs in a sweep: do not run it.",
+        "sweep_scope": "Run the read-only lenses only. The driven and designer lenses are opt-in by name and neither ever runs in a sweep: do not run them.",
     },
 ]
 
