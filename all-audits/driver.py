@@ -40,6 +40,7 @@ sys.path.insert(0, str(Path(__file__).parent / "harness"))
 import audit_record
 import auditlib
 import findings_log
+import ignore_match
 import mutation_run
 import pagelib
 import shellcmd
@@ -313,7 +314,7 @@ NO_OPEN_INSTRUCTION = (
 
 
 def audit_prompt(name, repo, manifest_path=None):
-    ignore_file = str(Path(repo, ".audit-ignore.md"))
+    ignore_file = str(Path(repo, ignore_match.IGNORE_FILE))
     ignore_block = ""
     if Path(ignore_file).is_file():
         ignore_block = (
@@ -368,7 +369,7 @@ def write_setup_failure_report(collection_dir, module, reason):
             )
         )
     findings_log.write(
-        str(d / "findings.jsonl"),
+        str(d / findings_log.LOG_FILE),
         [{"status": "setup_failure", "module": module, "reason": reason}],
     )
 
@@ -473,7 +474,7 @@ def mutation_answer_failure(manifests_dir, name):
     data = read_manifest(manifests_dir, name)
     if "inconclusive" in data:
         return None
-    if not (Path(data["report_path"]).parent / "findings.jsonl").is_file():
+    if not (Path(data["report_path"]).parent / findings_log.LOG_FILE).is_file():
         return "manifest has no `inconclusive` key and the report has no findings.jsonl"
     return None
 
@@ -984,7 +985,7 @@ def scan_mutation(collection):
         if not Path(d).is_dir() or entry in AUDIT_NAMES:
             continue
         if (
-            Path(d, "findings.jsonl").is_file()
+            Path(d, findings_log.LOG_FILE).is_file()
             or Path(inconclusive_path(collection, entry)).is_file()
         ):
             mutation_modules.append(entry)
@@ -1053,6 +1054,15 @@ def report_links(collection):
     return links
 
 
+def drop_ignored(matches, collection, names):
+    """Apply the ignore file's `matches` to the findings logs of `names`."""
+    for name in names:
+        count = ignore_match.apply(collection, name, matches)
+        if count:
+            log = Path(collection, name, ignore_match.DROPPED_FILE)
+            print(f"[{name}] dropped {count} finding(s) by match line: {log}")
+
+
 def collect(
     run,
     repo,
@@ -1066,6 +1076,7 @@ def collect(
     sweep_id=None,
     recompute_numbers=True,
     time_seam=False,
+    matches=(),
 ):
     """Assemble the collection from what is on disk and render the index.
 
@@ -1141,6 +1152,12 @@ def collect(
         if synthesis:  # the audit record carries it as-is
             with Path(synthesis_path).open("w", encoding="utf-8") as f:
                 f.write(synthesis)
+
+    # After the gated reports are cached, so the cache stays unfiltered and a
+    # deleted entry brings its rows back; before the numbers, so a dropped row
+    # reaches no part of the record. `index` and `load` pass no matches: their
+    # collection was filtered when it was swept.
+    drop_ignored(matches, collection, [*plan.to_run, *plan.reused])
 
     numbers = sweep_numbers_of(
         run,
@@ -1240,12 +1257,18 @@ class SweepResult:
     failed: list
 
 
+def load_ignore(repo):
+    """A sweep's one read of the ignore file."""
+    return ignore_match.load(repo, AUDIT_NAMES)
+
+
 def run_sweep(
     repo,
     out,
     only,
     short,
     force,
+    ignore,
     key=None,
     standalone=True,
     stored_name=None,
@@ -1260,6 +1283,8 @@ def run_sweep(
     jobs = sweep_jobs()  # before the run dir exists, as mutation_mode does
     run = RunDir.create(out)
     _announce(run, repo)
+    for error in ignore.errors:
+        print(f"{ignore_match.IGNORE_FILE} {error}: drops nothing")
     plan = plan_sweep(repo, selected, force, key=key)
     failed = execute(repo, plan, run, jobs)
     index = collect(
@@ -1272,6 +1297,7 @@ def run_sweep(
         stored_name=stored_name,
         sweep_id=sweep_id,
         time_seam=only is None and not short,
+        matches=ignore.matches,
     )
     if standalone:
         open_index(index)
@@ -1280,7 +1306,8 @@ def run_sweep(
 
 def sweep(repo, out, only, short, force):
     prune_closed_sweeps(RUN_TTL_DAYS)
-    failed = run_sweep(repo, out, only, short, force).failed
+    ignore = load_ignore(_abspath(repo))
+    failed = run_sweep(repo, out, only, short, force, ignore).failed
     if failed:
         print(f"FAILED audits: {', '.join(failed)}", file=sys.stderr)
         sys.exit(1)
@@ -1320,7 +1347,7 @@ def _log_rows(path):
 def _mutation_tally(collection, module):
     """(tally, corrupt) for a mutation module's log: `findings_log.tally` of
     its rows, or None, and its corrupt lines. No log is no tally and no corrupt."""
-    path = str(Path(collection, module, "findings.jsonl"))
+    path = str(Path(collection, module, findings_log.LOG_FILE))
     if not Path(path).is_file():
         return None, []
     log = findings_log.read(path)
@@ -1349,9 +1376,11 @@ def record_model(
         for n in result.failed
     }
     findings, no_log, headings, suppressed, unreported = {}, {}, {}, 0, []
+    dropped = 0
     for name in (n for n in AUDIT_NAMES if n in plan.to_run and n not in failed):
         manifest = read_manifest(run.manifests, name) or {}
-        log = str(Path(run.collection, name, "findings.jsonl"))
+        dropped += ignore_match.dropped_count(run.collection, name)
+        log = str(Path(run.collection, name, findings_log.LOG_FILE))
         if Path(log).is_file():
             findings[name] = _log_rows(log)
         else:
@@ -1384,6 +1413,7 @@ def record_model(
         no_log=no_log,
         suppressed=suppressed,
         suppression_unreported=unreported,
+        dropped=dropped,
         headings=headings,
         synthesis=synthesis,
         open_record=open_record,
@@ -1474,6 +1504,7 @@ def _sweep_checkout(
     if refusal:
         return Outcome("refused", refusal)
     earlier = latest_record_url(name)  # before this sweep stores its own
+    ignore = load_ignore(wt)
     result, failure = None, None
     try:
         result = run_sweep(
@@ -1482,6 +1513,7 @@ def _sweep_checkout(
             only,
             short,
             force,
+            ignore,
             key="github:" + slug,
             standalone=False,
             stored_name=name,
@@ -1519,7 +1551,7 @@ def _sweep_checkout(
             sha,
             clean,
             stored,
-            Path(wt, ".audit-ignore.md").is_file(),
+            Path(wt, ignore_match.IGNORE_FILE).is_file(),
             open_record,
             earlier,
         )
@@ -1535,6 +1567,7 @@ def _sweep_checkout(
             outcome.reason = (
                 f"{len(result.failed)} audit(s) failed: {', '.join(result.failed)}"
             )
+    model.match_errors = ignore.errors
     if not audit_record.worth_filing(model):
         return outcome  # stored with no record: `prune_closed_sweeps` drops it after RUN_TTL_DAYS
     meta = {"repo": slug, "checkout": repo}

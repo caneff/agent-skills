@@ -11,6 +11,8 @@ import dataclasses
 import html.parser
 import json
 
+from ignore_match import IGNORE_FILE
+
 LIMIT = 65536
 _PREFIX_ROOM = 120  # the "(continued)" line a comment starts with
 
@@ -54,6 +56,10 @@ class RecordModel:
     # sweep_numbers.rows: (label, value, change or None); empty when none
     # were gathered
     numbers: list = dataclasses.field(default_factory=list)
+    # findings the driver moved aside by the ignore file's `match` lines
+    dropped: int = 0
+    # the ignore file's malformed `match` lines, which drop nothing
+    match_errors: list = dataclasses.field(default_factory=list)
 
 
 def finding_count(model):
@@ -61,11 +67,11 @@ def finding_count(model):
 
 
 def worth_filing(model):
-    """A repo with a finding, a failed audit, or an audit whose manifest counts
-    findings but wrote no log has something to decide. Anything else files
-    nothing."""
+    """A repo with a finding, a failed audit, a malformed `match` line, or an
+    audit whose manifest counts findings but wrote no log has something to
+    decide. Anything else files nothing."""
     unlogged = any(info.get("count") for info in model.no_log.values())
-    return bool(finding_count(model) or model.failed or unlogged)
+    return bool(finding_count(model) or model.failed or unlogged or model.match_errors)
 
 
 class _Headings(html.parser.HTMLParser):
@@ -170,7 +176,14 @@ def _blocks(model):
         if model.suppression_unreported
         else ""
     )
-    out.append(f"Suppressed by .audit-ignore.md: {model.suppressed}{note}")
+    out.append(f"Suppressed by {IGNORE_FILE}: {model.suppressed}{note}")
+    if model.dropped:
+        out.append(f"Dropped by {IGNORE_FILE} match lines: {model.dropped}")
+    if model.match_errors:
+        out.append(
+            f"{len(model.match_errors)} match line(s) in {IGNORE_FILE} that drop nothing:\n\n"
+            + "\n".join(f"- {e}" for e in model.match_errors)
+        )
     if model.numbers:
         out.append(_numbers_block(model.numbers))
     out.append(f"## Findings ({finding_count(model)})")

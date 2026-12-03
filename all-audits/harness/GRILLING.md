@@ -129,7 +129,12 @@ opt-in step outside this workflow.
 **Write down each rejection as you reach it.** The moment a finding is
 decided DROP, append it to the audited repo's `.audit-ignore.md` right then —
 don't wait for the sweep to finish grilling. One entry per rejection, in the
-format `harness/IGNORE-FILE.md` defines (finding, reason, date, audit). This
+format `harness/IGNORE-FILE.md` defines (finding, reason, date, audit). When
+the rejection covers a whole category, or a category under a path, the entry
+also gets a `match` line (`harness/IGNORE-FILE.md` § `match`); a rejection of
+one finding stays prose. A report may still name a finding whose row the
+driver moved to `findings.ignored.jsonl`: that one is already rejected, so do
+not ask about it. This
 is independent of whether any spec below ever gets approved: a rejection is
 real the moment it's decided, and a session that ends mid-sweep must not lose
 the DROPs it already made. A DROP that is a standing architectural decision —

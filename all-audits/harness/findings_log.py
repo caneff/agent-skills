@@ -10,6 +10,8 @@ import collections
 import json
 from pathlib import Path
 
+LOG_FILE = "findings.jsonl"
+
 Log = collections.namedtuple("Log", "rows corrupt")
 
 _COUNT_KEYS = ("killed_count", "survived_count", "no_coverage_count")

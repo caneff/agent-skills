@@ -1,7 +1,10 @@
 """The audit set: name, gated flag, short-set membership, ground-truth
 override paths for the two gated (staleness-cached) audits, and the languages
 the audit can judge: names from `auditlib.LANGUAGES`, empty for an audit that
-reads any language (#1751: all-audits/SKILL.md § Not applicable). An entry may
+reads any language (#1751: all-audits/SKILL.md § Not applicable).
+`kept_buckets` names the buckets of its findings log that its `SKILL.md` keeps
+as non-actionable, which no ignore-file `match` line drops (#2213); empty when
+every row it logs calls for action or an open decision. An entry may
 also carry `repos`, the repo names (the `name` of the origin's `owner/name`) it
 is planned for: anywhere else the driver reports "not applicable" (#2082);
 `needs_dir`, a folder the repo root must hold, without which the driver reports
@@ -13,6 +16,7 @@ Adding an audit is one entry here — no other file needs to change.
 AUDITS = [
     {
         "name": "ponytail-audit",
+        "kept_buckets": [],
         "gated": False,
         "short": True,
         "ground_truth": [],
@@ -20,6 +24,7 @@ AUDITS = [
     },
     {
         "name": "test-audit",
+        "kept_buckets": ["keep"],
         "gated": False,
         "short": False,
         "ground_truth": [],
@@ -27,6 +32,7 @@ AUDITS = [
     },
     {
         "name": "comment-audit",
+        "kept_buckets": ["keep", "load-bearing"],
         "gated": False,
         "short": False,
         "ground_truth": [],
@@ -34,6 +40,7 @@ AUDITS = [
     },
     {
         "name": "thermo-nuclear-code-quality-review",
+        "kept_buckets": [],
         "gated": False,
         "short": True,
         "ground_truth": [],
@@ -41,6 +48,7 @@ AUDITS = [
     },
     {
         "name": "improve-codebase-architecture",
+        "kept_buckets": [],
         "gated": False,
         "short": True,
         "ground_truth": [],
@@ -48,6 +56,7 @@ AUDITS = [
     },
     {
         "name": "audit-instructions",
+        "kept_buckets": ["keep"],
         "gated": False,
         "short": False,
         "ground_truth": [],
@@ -55,6 +64,7 @@ AUDITS = [
     },
     {
         "name": "dead-code",
+        "kept_buckets": ["dynamic"],
         "gated": False,
         "short": False,
         "ground_truth": [],
@@ -62,6 +72,7 @@ AUDITS = [
     },
     {
         "name": "duplication",
+        "kept_buckets": ["keep"],
         "gated": False,
         "short": False,
         "ground_truth": [],
@@ -69,6 +80,7 @@ AUDITS = [
     },
     {
         "name": "error-handling",
+        "kept_buckets": ["justified"],
         "gated": False,
         "short": False,
         "ground_truth": [],
@@ -76,6 +88,7 @@ AUDITS = [
     },
     {
         "name": "docstring-coverage",
+        "kept_buckets": ["skip"],
         "gated": False,
         "short": False,
         "ground_truth": [],
@@ -83,6 +96,7 @@ AUDITS = [
     },
     {
         "name": "domain-drift",
+        "kept_buckets": [],
         "gated": True,
         "short": False,
         "ground_truth": ["GLOSSARY.md", "docs/adr/"],
@@ -90,6 +104,7 @@ AUDITS = [
     },
     {
         "name": "type-tightness",
+        "kept_buckets": ["keep"],
         "gated": True,
         "short": False,
         "ground_truth": [],
@@ -97,6 +112,7 @@ AUDITS = [
     },
     {
         "name": "crap-audit",
+        "kept_buckets": [],
         "gated": False,
         "short": False,
         "ground_truth": [],
@@ -104,6 +120,7 @@ AUDITS = [
     },
     {
         "name": "mechanism-audit",
+        "kept_buckets": ["carried"],
         "gated": False,
         "short": False,
         "ground_truth": [],
@@ -111,6 +128,7 @@ AUDITS = [
     },
     {
         "name": "dependencies",
+        "kept_buckets": ["keep"],
         "gated": False,
         "short": False,
         "ground_truth": [],
@@ -118,6 +136,7 @@ AUDITS = [
     },
     {
         "name": "orphan-files",
+        "kept_buckets": ["reached"],
         "gated": False,
         "short": False,
         "ground_truth": [],
@@ -125,6 +144,7 @@ AUDITS = [
     },
     {
         "name": "performance",
+        "kept_buckets": ["keep"],
         "gated": False,
         "short": False,
         "ground_truth": [],
@@ -132,6 +152,7 @@ AUDITS = [
     },
     {
         "name": "ci-downloads",
+        "kept_buckets": [],
         "gated": False,
         "short": False,
         "ground_truth": [],
@@ -140,6 +161,7 @@ AUDITS = [
     },
     {
         "name": "polish-audit",
+        "kept_buckets": [],
         "gated": False,
         "short": False,
         "ground_truth": [],
@@ -156,6 +178,7 @@ AUDITS = [
 
 AUDIT_NAMES = [a["name"] for a in AUDITS]
 SHORT_SET = [a["name"] for a in AUDITS if a["short"]]
+KEPT_BUCKETS = {a["name"]: a["kept_buckets"] for a in AUDITS}
 AUDIT_LANGUAGES = {a["name"]: a["languages"] for a in AUDITS if a["languages"]}
 AUDIT_REPOS = {a["name"]: a["repos"] for a in AUDITS if a.get("repos")}
 AUDIT_NEEDS_DIR = {a["name"]: a["needs_dir"] for a in AUDITS if a.get("needs_dir")}

@@ -259,7 +259,7 @@ def worst_crap(collection, ran):
     whole number missing."""
     if "crap-audit" not in ran:
         return missing("crap-audit did not run this sweep")
-    path = str(Path(collection, "crap-audit", "findings.jsonl"))
+    path = str(Path(collection, "crap-audit", findings_log.LOG_FILE))
     try:
         log = findings_log.read(path)
     except OSError:
