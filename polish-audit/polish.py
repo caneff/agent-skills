@@ -16,12 +16,14 @@ import json
 import re
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 READ_ONLY_LENSES = ("users-read", "siblings", "tooling", "docs")
 DRIVEN = "driven"
-ALL_LENSES = (*READ_ONLY_LENSES, DRIVEN)
-BUCKETS = {"verified", "suspected", "observed"}
+DESIGNER = "designer"
+ALL_LENSES = (*READ_ONLY_LENSES, DRIVEN, DESIGNER)
+BUCKETS = {"verified", "suspected", "observed", "opinion"}
 SIZES = {"S", "M", "L"}
 # The driven lens's closed category set (lens-driven.md); the report groups on it.
 DRIVEN_CATEGORIES = {
@@ -33,6 +35,9 @@ DRIVEN_CATEGORIES = {
     "keyboard-unreachable",
     "focus-trap",
 }
+# The designer lens's bounds (lens-designer.md § Rounds).
+DESIGNER_ROUNDS = 3
+DESIGNER_ROUND_CAP = 10
 _EVIDENCE = re.compile(r".+:\d+$")
 
 # The siblings lens compares units of one repo; this is the one home of which
@@ -167,6 +172,35 @@ def not_fork_owned(paths, root):
     return [p for p in paths if values.get(p) != "ours"]
 
 
+def _designer_problems(row):
+    extra = row["extra"]
+    problems = []
+    if row.get("bucket") != "opinion":
+        problems.append("a designer finding's bucket is opinion")
+    problems.extend(
+        f"a designer finding needs {key}, a non-empty string"
+        for key in ("trying", "saw", "change", "cost", "evidence")
+        if not isinstance(extra.get(key), str) or not extra[key]
+    )
+    if _designer_round(row) is None:
+        problems.append(
+            f"round {extra.get('round')!r} is not a round from 1 to {DESIGNER_ROUNDS}"
+        )
+    return problems
+
+
+def _designer_round(row):
+    """The round a designer row carries; None for a row of another lens and for
+    a round that is no integer from 1 to DESIGNER_ROUNDS."""
+    extra = row.get("extra")
+    if not isinstance(extra, dict) or extra.get("lens") != DESIGNER:
+        return None
+    number = extra.get("round")
+    if type(number) is not int or not 1 <= number <= DESIGNER_ROUNDS:
+        return None
+    return number
+
+
 def _row_problems(row, root):
     problems = []
     extra = row.get("extra")
@@ -206,9 +240,13 @@ def _row_problems(row, root):
         # code, so the fork-owned scope (a limit on what a lens reads) is not
         # asked of it.
         return problems
-    if row.get("bucket") == "observed":
+    if lens == DESIGNER:
+        # Cites the running product too, so no fork-owned scope either.
+        return problems + _designer_problems(row)
+    if row.get("bucket") in ("observed", "opinion"):
         problems.append(
-            "only the driven lens observes; a read finding is verified or suspected"
+            "only the driven lens observes and only the designer lens gives "
+            "opinions; a read finding's bucket is verified or suspected"
         )
     evidence = extra.get("evidence")
     if not isinstance(evidence, list) or not evidence:
@@ -239,12 +277,14 @@ def _row_problems(row, root):
 
 
 def check_findings(path, root=None):
-    """Problems in the findings file at `path`, as `line N: <what>` strings;
-    [] means every row parses under the schema. An unparseable line is a
+    """Problems in the findings file at `path`, as `line N: <what>` strings, plus
+    `round N: <what>` for a designer round over its cap; [] means every row
+    parses under the schema. An unparseable line is a
     problem, never skipped. A missing file raises OSError. `root`, a fork
     checkout from `fork_root`, also holds every read-only row's paths to the
     paths it marks `merge=ours`."""
     problems = []
+    rounds = Counter()
     with Path(path).open(encoding="utf-8") as f:
         for number, line in enumerate(f.read().splitlines(), 1):
             if not line.strip():
@@ -257,6 +297,12 @@ def check_findings(path, root=None):
                 problems.append(f"line {number}: not a JSON object")
                 continue
             problems += [f"line {number}: {p}" for p in _row_problems(row, root)]
+            rounds[_designer_round(row)] += 1
+    problems += [
+        f"round {number}: {rounds[number]} designer findings, over {DESIGNER_ROUND_CAP}"
+        for number in range(1, DESIGNER_ROUNDS + 1)
+        if rounds[number] > DESIGNER_ROUND_CAP
+    ]
     return problems
 
 

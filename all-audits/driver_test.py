@@ -4505,10 +4505,10 @@ def test_a_sweep_starts_polish_audit_on_a_named_repo_only(tmp_path):
             assert manifest["not_applicable"].startswith("repo agent-skills"), manifest
 
 
-def test_a_default_sweep_never_invokes_the_driven_lens(tmp_path):
+def test_a_default_sweep_never_invokes_an_opt_in_lens(tmp_path):
     """#2082: polish-audit is in the default sweep (not the short set), and its
-    sweep prompt names the read-only lenses only, with no `driven` argument the
-    skill would take as the opt-in."""
+    sweep prompt names the read-only lenses only, with no `driven` or `designer`
+    (#2230) argument the skill would take as the opt-in."""
     from audits_data import SHORT_SET
 
     assert "polish-audit" in driver.AUDIT_NAMES and "polish-audit" not in SHORT_SET
@@ -4521,8 +4521,10 @@ def test_a_default_sweep_never_invokes_the_driven_lens(tmp_path):
     )
     prompt = Path(prompts).read_text()
     assert prompt.startswith(f"/polish-audit {repo}\n"), prompt
-    assert "never runs in a sweep: do not run it" in prompt, prompt
-    assert "/polish-audit driven" not in prompt, prompt
+    assert (
+        "The driven and designer lenses are opt-in by name and neither ever runs "
+        "in a sweep: do not run them."
+    ) in prompt, prompt
 
 
 def test_the_repo_check_cli_answers_by_exit_code(tmp_path):

@@ -293,3 +293,63 @@ def test_lenses_refuses_a_path_for_a_repo_name():
     """A path would plan a siblings skip that reads as deliberate (C4)."""
     r = _cli("lenses", "/home/x/src/penpa-edit")
     assert r.returncode == 2 and "repo name, not a path" in r.stderr, r
+
+
+def _designer(**extra):
+    return _row(
+        bucket="opinion",
+        category="first-open",
+        line=1,
+        extra={
+            "lens": "designer",
+            "evidence": "out/round-1/first-open.png",
+            "trying": "start the tool after installing it",
+            "saw": "the page looks the same as before the install",
+            "change": "show the button from the start",
+            "cost": "one more button in the bar for everyone",
+            "size": None,
+            "round": 1,
+            **extra,
+        },
+    )
+
+
+def test_a_designer_finding_is_an_opinion_in_any_category(tmp_path):
+    row = _designer()
+    row["file"] = "docs/js/class_p.js"
+    assert polish.check_findings(_write(tmp_path, [row]), _fork(tmp_path)) == []
+
+
+@pytest.mark.parametrize("key", ["trying", "saw", "change", "cost", "evidence"])
+def test_a_designer_finding_missing_a_part_is_named(tmp_path, key):
+    problems = polish.check_findings(_write(tmp_path, [_designer(**{key: ""})]))
+    assert len(problems) == 1 and key in problems[0], problems
+
+
+@pytest.mark.parametrize("lens_row", [_row(), _driven()])
+def test_only_the_designer_lens_gives_opinions(tmp_path, lens_row):
+    lens_row["bucket"] = "opinion"
+    problems = polish.check_findings(_write(tmp_path, [lens_row]))
+    assert len(problems) == 1 and "bucket" in problems[0], problems
+
+
+def test_a_designer_finding_in_another_bucket_is_named(tmp_path):
+    row = _designer()
+    row["bucket"] = "observed"
+    problems = polish.check_findings(_write(tmp_path, [row]))
+    assert len(problems) == 1 and "bucket is opinion" in problems[0], problems
+
+
+@pytest.mark.parametrize("bad", [0, 4, None, "1", True])
+def test_a_designer_round_is_one_to_three(tmp_path, bad):
+    problems = polish.check_findings(_write(tmp_path, [_designer(round=bad)]))
+    assert len(problems) == 1 and "round" in problems[0], problems
+
+
+def test_ten_designer_findings_a_round_are_the_most(tmp_path):
+    """The cap is per round, so thirty over three rounds are clean."""
+    rows = [_designer(round=n) for n in (1, 2, 3) for _ in range(10)]
+    assert polish.check_findings(_write(tmp_path, rows)) == []
+    problems = polish.check_findings(_write(tmp_path, [*rows, _designer(round=2)]))
+    assert len(problems) == 1, problems
+    assert "round 2" in problems[0] and "11" in problems[0], problems

@@ -1,0 +1,24 @@
+# Driving the product: the repo's own live layer
+
+The lenses that open a browser ([`lens-driven.md`](lens-driven.md),
+[`lens-designer.md`](lens-designer.md)) drive the product through what this
+file names, and through nothing else.
+
+Add no second browser harness: no new dependency, no page opened outside the
+repo's helpers. Read the repo's `AGENTS.md` for how its live layer opens the
+shipped product, and use that. A throwaway script that only calls those
+helpers is using the layer; it lives in the run's output folder, never in the
+repo.
+
+| Repo | Live layer to use | A fresh install (designer) | The repo's own states (designer) |
+| --- | --- | --- | --- |
+| sudokupad-scripts | `live/` helpers or `npm run look` (`live/README.md`); never a hand-rolled page | `openWith` (`live/session.mjs`) with the script's file name, `mode: 'document-idle'` and no settings planted. Not `npm run look`, and not a script's own fixtures: both run setup steps (`ready` in `live/scripts.mjs`) a new user never does. Pictures with `pictureOf`, `keepDialog: true` when something is open | before Start Puzzle; each SudokuPad tool selected; a puzzle with no rules and one with long rules; SudokuPad's settings open; the solved dialog; a reload with work saved |
+| penpa-edit | `live/*.live.mjs` helpers (`useBrowser`, `settle`) over the solve page | `openPenpa` (`live/page.mjs`) with `solve: true`, `welcome: true` and no cookies or storage. It returns only once the page is up, so a loading state is photographed from its `setup(context)`, which sees the page first | the first visit and a later one; no puzzle in the link; each card closed, moved and pinned; a wrong answer; solved; a reload with work saved |
+| sudokumaker-custom-constraints | the recorded-app probes (`SM_LIVE=1`, `app-solve.mjs`), in the local session | `withApp` and `openLink` (`examples/_shared/app-session.mjs`) on the example's shipped link, in the fresh context they open | the constraint just added with nothing set; its settings open; a setting it refuses; a board that breaks it; a solve running |
+| twitch-rules-scroller | not verified: see below | not verified | not verified |
+
+**Cannot be driven unattended.** When the product needs a login, a live rig or
+a person (twitch-rules-scroller needs OBS; whether it can run without OBS is
+not verified), do not guess and do not touch the live rig. Report
+`cannot drive <repo>: <why>` as the headline, write a findings log with no
+rows, and stop for that repo. That is a result, not a failure.
