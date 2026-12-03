@@ -864,11 +864,11 @@ impl Cleanup {
             };
             // Dropped before the install: one that fails partway leaves a
             // tree the old record no longer describes.
-            if let Err(e) = std::fs::remove_file(&record) {
-                if e.kind() != std::io::ErrorKind::NotFound {
-                    eprintln!("merge-cleanup: not installing {lockfile}, could not drop {record}: {e}");
-                    continue;
-                }
+            if let Err(e) = std::fs::remove_file(&record)
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                eprintln!("merge-cleanup: not installing {lockfile}, could not drop {record}: {e}");
+                continue;
             }
             let command = format!("{program} {}", args.join(" "));
             safe_println!("{why}: running {command} in {primary}");
