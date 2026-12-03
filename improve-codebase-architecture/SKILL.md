@@ -75,7 +75,7 @@ End the report with a **Top recommendation** section: which candidate you'd tack
 
 **Use GLOSSARY.md vocabulary for the domain, and the `/codebase-design` vocabulary for the architecture.** If `GLOSSARY.md` defines "Order," talk about "the Order intake module," not "the FooBarHandler," and not "the Order service."
 
-**ADR conflicts**: surface a candidate that contradicts an existing ADR only with evidence the ADR did not weigh (`~/.agents/skills/all-audits/harness/IGNORE-FILE.md` § New evidence). Mark it clearly in the card with the ADR, its date and that evidence (e.g. a warning callout: _"contradicts ADR-0007 (2026-01-15) — it did not weigh…"_). Don't list every theoretical refactor an ADR forbids.
+**ADR conflicts**: a candidate that contradicts an existing ADR is surfaced only as `~/.agents/skills/all-audits/harness/IGNORE-FILE.md` § New evidence. Mark it clearly in the card (e.g. a warning callout: _"contradicts ADR-0007 (2026-01-15) — it did not weigh…"_). Don't list every theoretical refactor an ADR forbids.
 
 See [HTML-REPORT.md](HTML-REPORT.md) for the full HTML scaffold, diagram patterns, and styling guidance.
 

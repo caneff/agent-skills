@@ -25,16 +25,19 @@ reason: past rulings, ADRs, git history, and who uses it.
 - **The reason no longer holds:** propose removing or changing it.
 - **No reason found:** say so, and put it to the user with what removing it
   would break. Being there does not count in its favor, and a missing reason
-  is not proof that it is safe to remove. Never log it in a bucket the audit
-  keeps as non-actionable: use the audit's bucket for an open call (`unsure`
-  where it has one), with `no reason found` and what removal would break in
-  `failure`.
+  is not proof that it is safe to remove. Log it as an open call: bucket
+  `unsure`, category `no-reason-found`, with `no reason found` and what
+  removal would break in `failure`. Every audit may use that bucket and
+  category for this, whether or not its `SKILL.md` lists them, and the row is
+  actionable. `polish-audit` logs bucket `suspected`, since its checker names
+  its buckets. An audit with no findings log lists the item in its report as
+  an open question. It never goes in a kept bucket, nor in one that says to
+  remove or change the thing.
 
 The cost of a change (saved data, people's habits, a large rewrite) is a fair
 reason to keep something when the audit names that cost.
 
-A ruling or an ignore-file entry is a reason, and it can go out of date.
-Question one only on new evidence (`IGNORE-FILE.md` § New evidence).
+Past rulings and ignore-file entries: `IGNORE-FILE.md` § New evidence.
 
 ## Shared code
 
