@@ -40,6 +40,7 @@ sys.path.insert(0, str(Path(__file__).parent / "harness"))
 import audit_record
 import auditlib
 import findings_log
+import ignore_match
 import mutation_run
 import pagelib
 import shellcmd
@@ -313,7 +314,7 @@ NO_OPEN_INSTRUCTION = (
 
 
 def audit_prompt(name, repo, manifest_path=None):
-    ignore_file = str(Path(repo, ".audit-ignore.md"))
+    ignore_file = str(Path(repo, ignore_match.IGNORE_FILE))
     ignore_block = ""
     if Path(ignore_file).is_file():
         ignore_block = (
@@ -1053,6 +1054,16 @@ def report_links(collection):
     return links
 
 
+def drop_ignored(repo, collection, names):
+    """Apply the ignore file's `match` lines to the findings logs of `names`."""
+    matches, _ = ignore_match.load(repo, AUDIT_NAMES)
+    for name in names:
+        count = ignore_match.apply(collection, name, matches)
+        if count:
+            log = Path(collection, name, ignore_match.DROPPED_FILE)
+            print(f"[{name}] dropped {count} finding(s) by match line: {log}")
+
+
 def collect(
     run,
     repo,
@@ -1153,6 +1164,12 @@ def collect(
         recompute_numbers,
         time_seam,
     )
+
+    # After the gated reports are cached, so the cache stays unfiltered and a
+    # deleted entry brings its rows back; after the numbers, which measure the
+    # code whatever was rejected. An empty `Plan` (`index`, `load`) drops
+    # nothing: that collection was filtered when it was swept.
+    drop_ignored(repo, collection, [*plan.to_run, *plan.reused])
 
     pagelib.copy_assets(collection, components=INDEX_COMPONENTS)
 
@@ -1260,6 +1277,8 @@ def run_sweep(
     jobs = sweep_jobs()  # before the run dir exists, as mutation_mode does
     run = RunDir.create(out)
     _announce(run, repo)
+    for error in ignore_match.load(repo, AUDIT_NAMES)[1]:
+        print(f"{ignore_match.IGNORE_FILE} {error}: drops nothing")
     plan = plan_sweep(repo, selected, force, key=key)
     failed = execute(repo, plan, run, jobs)
     index = collect(
@@ -1384,6 +1403,7 @@ def record_model(
         no_log=no_log,
         suppressed=suppressed,
         suppression_unreported=unreported,
+        dropped=ignore_match.dropped_count(run.collection, AUDIT_NAMES),
         headings=headings,
         synthesis=synthesis,
         open_record=open_record,
@@ -1519,7 +1539,7 @@ def _sweep_checkout(
             sha,
             clean,
             stored,
-            Path(wt, ".audit-ignore.md").is_file(),
+            Path(wt, ignore_match.IGNORE_FILE).is_file(),
             open_record,
             earlier,
         )
@@ -1535,6 +1555,7 @@ def _sweep_checkout(
             outcome.reason = (
                 f"{len(result.failed)} audit(s) failed: {', '.join(result.failed)}"
             )
+    model.match_errors = ignore_match.load(wt, AUDIT_NAMES)[1]
     if not audit_record.worth_filing(model):
         return outcome  # stored with no record: `prune_closed_sweeps` drops it after RUN_TTL_DAYS
     meta = {"repo": slug, "checkout": repo}
