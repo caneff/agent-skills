@@ -23,11 +23,17 @@ Done when every source is fetched or named NOT RUN.
 
 ## 2. One verdict per instruction
 
-Go line by line. Every instruction gets one **verdict** — DELETE, KEEP, or REWRITE —
-with the reason in plain English.
+Go line by line. Every instruction gets one **verdict** — DELETE, KEEP, REWRITE, or
+ASK — with the reason in plain English.
 
-**No receipt, no delete.** A DELETE quotes the sentence from the fetched guidance that
-justifies it. Cannot find one? The verdict is KEEP. Never invent a receipt.
+**No receipt and no reason of its own to go, no delete.** A DELETE quotes either the
+sentence from the fetched guidance that justifies it, or the evidence that the line's own
+reason no longer holds. Never invent either.
+
+**No receipt is not a KEEP.** A KEEP names the reason the line is there and why it still
+holds, found as `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` § Whether it should
+exist says. No reason found: the verdict is ASK, saying what deleting the line would
+break.
 
 Done when every instruction line in every target file carries a verdict.
 
@@ -89,10 +95,10 @@ differs in what the report holds. Write to
 count and the report's absolute path.
 
 - **Header** — a one-line verdict, then a `vt-metabar` with the **honest count**:
-  "307 lines in · 4 delete · 4 rewrite · 0 additions."
+  "307 lines in · 4 delete · 4 rewrite · 2 ask · 0 additions."
 - **Verdict rows** — one per instruction, in a `vt-table`: my line | verdict | why |
   Anthropic's line. Color the verdict `vt-pill bad` for DELETE, `vt-pill warn` for
-  REWRITE, `vt-pill good` for KEEP.
+  REWRITE and ASK, `vt-pill good` for KEEP.
 - **Missing** — a section giving the **exact paste-ready wording** for each repo-specific
   gap section 4 surfaced. Often there are none; say so plainly rather than padding to five.
 - **NOT RUN** — a `vt-callout warn` naming everything you could not check. Never a

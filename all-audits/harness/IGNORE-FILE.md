@@ -71,6 +71,18 @@ a `match` would take its neighbours with it.
 - Prose is never matched. An entry with no `match` line reaches the audit
   through its prompt only.
 
+## New evidence
+
+A ruling (an ADR included) or an entry here is a reason to keep a thing, and
+it can go out of date. An audit may question one only with evidence the ruling
+did not weigh. The finding names the ruling, its date and the new evidence.
+Without new evidence the entry holds and the finding is dropped, so sweeps do
+not raise settled questions again. A `match` line still drops its rows as
+below, new evidence or not.
+
+When the user hears the evidence and keeps the ruling, add that evidence to
+the entry's `reason` and move its `date`: it has now been weighed.
+
 ## Reversing a rejection
 
 The file is hand-edited, not generated. Delete an entry and the finding is
