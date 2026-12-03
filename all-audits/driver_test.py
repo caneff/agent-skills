@@ -233,6 +233,27 @@ def test_audit_prompt_whole_repo_override_and_ignore_file(tmp_path):
     assert "0009-solver-shape.md" in with_file
 
 
+def test_every_sweep_audit_prompt_points_at_the_existence_rule():
+    harness = Path(driver.__file__).resolve().parent / "harness"
+    rule_file = harness / "AUDIT-RUN.md"
+    pointer = f"§ Whether it should exist of {rule_file}"
+    without = [
+        name
+        for name in driver.AUDIT_NAMES
+        if pointer not in driver.audit_prompt(name, "/some/repo")
+    ]
+    assert without == []
+    assert "\n## Whether it should exist\n" in rule_file.read_text(encoding="utf-8")
+
+
+def test_audit_prompt_ignore_block_names_the_new_evidence_exception(tmp_path):
+    Path(tmp_path, ".audit-ignore.md").write_text("### dialog keys\n")
+    prompt = driver.audit_prompt("dead-code", str(tmp_path))
+    ignore_doc = Path(driver.__file__).resolve().parent / "harness" / "IGNORE-FILE.md"
+    assert f"§ New evidence of {ignore_doc}" in prompt
+    assert "\n## New evidence\n" in ignore_doc.read_text(encoding="utf-8")
+
+
 def test_mutation_subindex_and_single_main_row(tmp_path):
     tmp = str(tmp_path)
     for name in ("dead-code", "test-audit"):
@@ -4505,10 +4526,10 @@ def test_a_sweep_starts_polish_audit_on_a_named_repo_only(tmp_path):
             assert manifest["not_applicable"].startswith("repo agent-skills"), manifest
 
 
-def test_a_default_sweep_never_invokes_the_driven_lens(tmp_path):
+def test_a_default_sweep_never_invokes_an_opt_in_lens(tmp_path):
     """#2082: polish-audit is in the default sweep (not the short set), and its
-    sweep prompt names the read-only lenses only, with no `driven` argument the
-    skill would take as the opt-in."""
+    sweep prompt names the read-only lenses only, with no `driven` or `designer`
+    (#2230) argument the skill would take as the opt-in."""
     from audits_data import SHORT_SET
 
     assert "polish-audit" in driver.AUDIT_NAMES and "polish-audit" not in SHORT_SET
@@ -4521,8 +4542,10 @@ def test_a_default_sweep_never_invokes_the_driven_lens(tmp_path):
     )
     prompt = Path(prompts).read_text()
     assert prompt.startswith(f"/polish-audit {repo}\n"), prompt
-    assert "never runs in a sweep: do not run it" in prompt, prompt
-    assert "/polish-audit driven" not in prompt, prompt
+    assert (
+        "The driven and designer lenses are opt-in by name and neither ever runs "
+        "in a sweep: do not run them."
+    ) in prompt, prompt
 
 
 def test_the_repo_check_cli_answers_by_exit_code(tmp_path):

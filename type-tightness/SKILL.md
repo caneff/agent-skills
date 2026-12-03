@@ -23,11 +23,12 @@ suppression is missing its reason.** Default is NO FINDING: the burden of
 proof is on the finding. "This `Any` feels loose" with no nameable type
 behind it is not a finding, no matter how untyped it looks — you must be able
 to write the type you'd replace it with. "This ignore feels lazy" with a
-reason comment already on it is not a finding either — a present reason is a
-present reason, whether or not you'd have picked different words.
+reason comment that still holds is not a finding either, whether or not you'd
+have picked different words.
 
 This is not a strictness pass. A repo choosing gradual typing on purpose is
-not this audit's business — only the two provable failures above are.
+not this audit's business — only a nameable type, a missing reason or a reason
+that no longer holds is.
 
 ## Gate-red is not this audit's business — subtract it first
 
@@ -99,9 +100,13 @@ built and used — and sort into:
   (`suppression-no-code`, `extra.severity: "high"`), reported once per line
   even when the reason is missing too. `@ts-ignore`, `@ts-expect-error`,
   `# mypy: ignore-errors` and the test markers take no code, so only the reason
-  rule applies. A present reason is enough, however thin; this audit does not
-  grade it. A second directive on the same comment is not a reason (`# type:
-  ignore[x]  # noqa: E501` is two findings). A missing code is the higher
+  rule applies. This audit does not grade a reason's wording, however thin. A
+  reason that no longer holds
+  (`~/.agents/skills/all-audits/harness/AUDIT-RUN.md` § Whether it should
+  exist) is a finding: `justify` / `suppression-stale-reason`,
+  `extra.severity: "normal"`, naming what changed. A second directive on the
+  same comment is not a reason (`# type: ignore[x]  # noqa: E501` is two
+  findings). A missing code is the higher
   finding because it swallows every future error on that line, not just the
   one it was written for. `python3 ~/.agents/skills/type-tightness/audit.py
   <scope>` finds them all mechanically (one JSON row each, `bucket: justify`);
@@ -167,7 +172,9 @@ value = external_api.fetch()  # type: ignore[no-any-return]  # boundary — SDK 
    suppressions on purpose. The repo's `.audit-ignore.md`, when present,
    reaches this audit in the driver's prompt: drop any row that file already
    rejects, and count it in the manifest's `suppressed`, like any other
-   finding.
+   finding. `audit.py` prints no row for a suppression that states a reason,
+   so grep the directives above yourself and read each reason beside its code:
+   one that no longer holds is a `suppression-stale-reason` row.
 
 3c. **JavaScript.** When the scope holds JavaScript, run
    `python3 ~/.agents/skills/type-tightness/audit.py --js <scope>`. It runs the
@@ -205,7 +212,7 @@ value = external_api.fetch()  # type: ignore[no-any-return]  # boundary — SDK 
   fields plus `extra`: `file`/`line` of the `Any` or ignore comment,
   `summary` (one line, what's loose), `bucket` (`tighten` / `justify`),
   `category` (`loose-any` / `fake-boundary` / `suppression-no-reason` /
-  `suppression-no-code` / `no-jsdoc-types`), and
+  `suppression-no-code` / `suppression-stale-reason` / `no-jsdoc-types`), and
   `failure` naming the concrete cost ("caller passes a `list[int]` here and
   gets no error until it hits the missing `.items()` three functions away").
   `extra.suggested_type` on `tighten` findings from `loose-any`/`fake-

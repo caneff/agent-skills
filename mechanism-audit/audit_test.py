@@ -176,3 +176,17 @@ def test_the_validate_cli_rejects_an_invalid_row(tmp_path):
     assert r.returncode == 1 and "row 1" in r.stdout and "searched" in r.stdout, (
         r.stdout
     )
+
+
+def test_a_rule_with_no_reason_found_is_a_valid_open_call_and_names_the_cost():
+    row = _rows()[0]
+    row.update(
+        bucket="unsure",
+        category="no-reason-found",
+        failure="no reason found; removing it drops the only statement of the rule",
+    )
+    assert validate([row]) == []
+    row["failure"] = ""
+    assert validate([row]) == [
+        "row 1: a gap or unsure row needs a failure naming what goes wrong"
+    ]

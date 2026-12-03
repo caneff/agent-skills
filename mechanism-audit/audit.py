@@ -36,7 +36,12 @@ IMPERATIVE = re.compile(
     TRIGGER.pattern + r"|\bmust\b|\bnever\b|\balways\b|\bevery\b", re.I
 )
 
-BUCKET_OF = {"no-mechanism": "gap", "never-reached": "gap", "has-mechanism": "carried"}
+BUCKET_OF = {
+    "no-mechanism": "gap",
+    "never-reached": "gap",
+    "has-mechanism": "carried",
+    "no-reason-found": "unsure",
+}
 MIN_GAP_SEARCHES = 2
 
 
@@ -159,8 +164,10 @@ def validate(rows):
             problems.append("line must be an integer")
         if not row.get("summary"):
             problems.append("summary is empty")
-        if row.get("bucket") == "gap" and not row.get("failure"):
-            problems.append("a gap needs a failure naming what goes wrong")
+        if row.get("bucket") in ("gap", "unsure") and not row.get("failure"):
+            problems.append(
+                "a gap or unsure row needs a failure naming what goes wrong"
+            )
         extra = row.get("extra")
         searched = extra.get("searched") if isinstance(extra, dict) else None
         problems += _search_errors(searched, row.get("bucket"))
