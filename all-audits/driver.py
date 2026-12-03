@@ -313,19 +313,31 @@ NO_OPEN_INSTRUCTION = (
 )
 
 
+HARNESS = Path(__file__).resolve().parent / "harness"
+
+# Pointers, not copies: each rule has one home. Some audits in a sweep read
+# no harness doc of their own, so the prompt is how the rule reaches them.
+EXISTENCE_RULE_INSTRUCTION = (
+    "Being there is no reason to keep something: before you pass over a thing or propose polishing it, "
+    f"read and follow § Whether it should exist of {HARNESS / 'AUDIT-RUN.md'}."
+)
+
+
 def audit_prompt(name, repo, manifest_path=None):
     ignore_file = str(Path(repo, ignore_match.IGNORE_FILE))
     ignore_block = ""
     if Path(ignore_file).is_file():
         ignore_block = (
-            "\nThe repo has already reviewed and rejected these findings — do not raise them again:\n"
+            "\nThe repo has already reviewed and rejected these findings — do not raise them again, "
+            f"except as § New evidence of {HARNESS / 'IGNORE-FILE.md'} allows:\n"
             + Path(ignore_file).read_text(encoding="utf-8")
         )
     override = (
         f"Audit the ENTIRE repository at {repo} — every source file, not a git diff or recent-changes review. "
         "Override any branch-diff or hot-spot default the skill has. Exclude vendored, generated, and dependency "
         "trees (node_modules, .venv, dist, vendor, build output, lockfiles), any .git/ tree, and any worktrees/ "
-        "tree — audit only the project's own tracked source. " + NO_OPEN_INSTRUCTION
+        "tree — audit only the project's own tracked source. "
+        f"{EXISTENCE_RULE_INSTRUCTION} {NO_OPEN_INSTRUCTION}"
     )
     if name in SWEEP_SCOPE:
         override += " " + SWEEP_SCOPE[name]

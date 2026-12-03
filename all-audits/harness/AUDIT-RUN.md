@@ -1,9 +1,9 @@
 # Audit Run — scope and the write-and-deliver step
 
 Every audit skill in the set (see `all-audits/SKILL.md`) shares this scope
-rule and this final step. A skill's own `SKILL.md` keeps only its bucket
-names, category vocabulary, and metabar shape — it points here instead of
-restating either paragraph below.
+rule, the existence rule and this final step. A skill's own `SKILL.md` keeps
+only its bucket names, category vocabulary, and metabar shape — it points here
+instead of restating the sections below.
 
 ## Scope
 
@@ -13,6 +13,28 @@ review, and not any audit's own hot-spot default; `driver.py`'s
 one place the rule is stated: an audit that takes an explicit branch scope
 instead resolves it via `git merge-base` against the origin's default
 branch — never an assumed `main`.
+
+## Whether it should exist
+
+No audit keeps something, or only proposes tidying or describing it better,
+because it is already there. Before you pass over a thing or propose polishing
+it, ask whether it should exist or work this way at all, and look for the
+reason: past rulings, ADRs, git history, and who uses it.
+
+- **The reason still holds:** keep it, and name the reason.
+- **The reason no longer holds:** propose removing or changing it.
+- **No reason found:** say so, and put it to the user with what removing it
+  would break. Being there does not count in its favor, and a missing reason
+  is not proof that it is safe to remove. Never log it in a bucket the audit
+  keeps as non-actionable: use the audit's bucket for an open call (`unsure`
+  where it has one), with `no reason found` and what removal would break in
+  `failure`.
+
+The cost of a change (saved data, people's habits, a large rewrite) is a fair
+reason to keep something when the audit names that cost.
+
+A ruling or an ignore-file entry is a reason, and it can go out of date.
+Question one only on new evidence (`IGNORE-FILE.md` § New evidence).
 
 ## Shared code
 
