@@ -11,6 +11,8 @@ import dataclasses
 import html.parser
 import json
 
+from ignore_match import IGNORE_FILE
+
 LIMIT = 65536
 _PREFIX_ROOM = 120  # the "(continued)" line a comment starts with
 
@@ -174,12 +176,12 @@ def _blocks(model):
         if model.suppression_unreported
         else ""
     )
-    out.append(f"Suppressed by .audit-ignore.md: {model.suppressed}{note}")
+    out.append(f"Suppressed by {IGNORE_FILE}: {model.suppressed}{note}")
     if model.dropped:
-        out.append(f"Dropped by .audit-ignore.md match lines: {model.dropped}")
+        out.append(f"Dropped by {IGNORE_FILE} match lines: {model.dropped}")
     if model.match_errors:
         out.append(
-            f"{len(model.match_errors)} match line(s) in .audit-ignore.md that drop nothing:\n\n"
+            f"{len(model.match_errors)} match line(s) in {IGNORE_FILE} that drop nothing:\n\n"
             + "\n".join(f"- {e}" for e in model.match_errors)
         )
     if model.numbers:

@@ -56,14 +56,16 @@ a `match` would take its neighbours with it.
   part given equals its own value. In the glob `*` also crosses `/`, so
   `live/*` covers everything under `live/`.
 - An entry may carry several lines, one per audit and category.
-- Rows in a bucket that calls for no action (`keep`, `load-bearing`) are never
-  dropped.
+- Rows in a bucket the audit keeps as non-actionable (comment-audit's `keep`
+  and `load-bearing`, say) are never dropped. Each audit's list is its
+  `kept_buckets` in `all-audits/audits_data.py`.
 - The driver filters each audit's `findings.jsonl` before the audit record is
   built. Dropped rows move to `findings.ignored.jsonl` beside the log, each
   with the heading of the entry that dropped it, and the record counts them
-  apart from the audits' own `suppressed`. The audit's HTML report stays as
-  the audit wrote it, and so do the sweep numbers.
-- A line that does not parse, or names an audit the sweep does not know, drops
+  apart from the audits' own `suppressed`. The sweep numbers are read from
+  the filtered logs. The audit's HTML report stays as the audit wrote it.
+- A line that does not parse, names an audit the sweep does not know, or sits
+  inside a code fence drops
   nothing and is listed in the sweep's output and the audit record. A `match`
   that drops nothing is silent.
 - Prose is never matched. An entry with no `match` line reaches the audit

@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(Path(__file__).parent / "harness"))
 import audit_record
 
 
@@ -25,6 +26,15 @@ def _model(**kw):
         "synthesis": "",
     }
     return audit_record.RecordModel(**{**base, **kw})
+
+
+def test_a_record_with_nothing_dropped_is_the_record_without_match_lines():
+    assert audit_record.build(_model()) == [
+        "# Audit record\n\n- Sweep: s\n- Time: t\n- Audited commit: abc\n"
+        "- Worktree clean: yes\n- Stored sweep: p\n\n## Audits\n\nAudits run: x\n\n"
+        "Suppressed by .audit-ignore.md: 0\n\n## Findings (0)\n\n"
+        "## Synthesis\n\nnone: the synthesis pass wrote nothing"
+    ]
 
 
 def test_report_headings_takes_h1_to_h3_in_order_with_whitespace_collapsed():

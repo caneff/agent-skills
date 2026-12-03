@@ -10,44 +10,52 @@ import re
 from pathlib import Path
 
 import findings_log
+from audits_data import KEPT_BUCKETS
 
 IGNORE_FILE = ".audit-ignore.md"
-LOG_FILE = "findings.jsonl"
 DROPPED_FILE = "findings.ignored.jsonl"
-# Buckets an audit keeps as non-actionable: their rows are never dropped.
-KEPT_BUCKETS = ("keep", "load-bearing")
 
 Match = collections.namedtuple("Match", "audit category glob entry")
+Ignore = collections.namedtuple("Ignore", "matches errors")
 
 
 def load(repo, audit_names):
-    """`(matches, errors)` of `repo`'s ignore file; both empty without one.
+    """The `Ignore` of `repo`'s ignore file; both lists empty without one.
 
-    A line that reads as a `match` line but does not parse, or names an audit
-    outside `audit_names`, is an error string naming its line number, and no
-    `Match`.
+    A line that reads as a `match` line but does not parse, names an audit
+    outside `audit_names`, or sits inside a code fence is an error string
+    naming its line number, and no `Match`.
     """
     path = Path(repo, IGNORE_FILE)
     if not path.is_file():
-        return [], []
-    # Any bullet, case or `matches`, with a colon; without one, only when an
-    # audit's name follows, so a prose bullet that opens "match ..." is prose.
+        return Ignore([], [])
+    # Any list or quote marker, case or `matches`, with a colon; without one,
+    # only when an audit's name follows, so a prose bullet that opens
+    # "match ..." is prose.
     names = "|".join(map(re.escape, audit_names))
+    marker = r"(?:[-*+]|\d+[.)])"
     looks_like = re.compile(
-        rf"\s*(?:[-*+]\s*)?[`*_]*match(?:es)?[`*_]*\s*:|\s*[-*+]\s+match(?:es)?\s+(?:{names})\b",
+        rf"[\s>]*(?:{marker}\s*)?[`*_]*match(?:es)?[`*_]*\s*:"
+        rf"|[\s>]*{marker}\s+match(?:es)?\s+(?:{names})\b",
         re.IGNORECASE,
     )
-    matches, errors, entry = [], [], "(no heading)"
+    matches, errors, entry, fence = [], [], "(no heading)", None
     text = path.read_text(encoding="utf-8", errors="replace")
     for number, line in enumerate(text.splitlines(), 1):
-        if line.startswith("#"):
+        mark = re.match(r"\s*(```|~~~)", line)
+        if mark and fence in (None, mark.group(1)):
+            fence = None if fence else mark.group(1)
+            continue
+        if line.startswith("#") and not fence:
             entry = line.lstrip("#").strip()
             continue
         if not looks_like.match(line):
             continue
         exact = re.fullmatch(r"\s*- match:(.*)", line)
         parts = exact.group(1).split() if exact else []
-        if len(parts) not in (2, 3):
+        if fence:
+            why = "inside a code fence"
+        elif len(parts) not in (2, 3):
             why = "want `- match: <audit> <category> [<path glob>]`"
         elif parts[0] not in audit_names:
             why = f"unknown audit {parts[0]}"
@@ -56,14 +64,15 @@ def load(repo, audit_names):
             matches.append(Match(parts[0], parts[1], glob, entry))
             continue
         errors.append(f"line {number}: `{line.strip()}` ({why})")
-    return matches, errors
+    return Ignore(matches, errors)
 
 
 def _hit(row, matches):
     """The first of `matches` that drops `row`, or None."""
-    if row.get("bucket") in KEPT_BUCKETS:
-        return None
+    bucket = str(row.get("bucket", "")).lower()
     for m in matches:
+        if bucket in KEPT_BUCKETS.get(m.audit, ()):
+            continue
         if row.get("category") != m.category:
             continue
         if m.glob is None or fnmatch.fnmatchcase(str(row.get("file", "")), m.glob):
@@ -78,7 +87,7 @@ def apply(collection, audit, matches):
     A log nothing is dropped from, or no log, is left untouched.
     """
     mine = [m for m in matches if m.audit == audit]
-    log = Path(collection, audit, LOG_FILE)
+    log = Path(collection, audit, findings_log.LOG_FILE)
     if not mine or not log.is_file():
         return 0
     kept, dropped = [], []
@@ -101,7 +110,7 @@ def apply(collection, audit, matches):
     return len(dropped)
 
 
-def dropped_count(collection, audit_names):
-    """How many rows `apply` moved aside under `collection`, over `audit_names`."""
-    paths = (Path(collection, name, DROPPED_FILE) for name in audit_names)
-    return sum(len(findings_log.read(p).rows) for p in paths if p.is_file())
+def dropped_count(collection, audit):
+    """How many rows `apply` moved aside from `audit`'s log under `collection`."""
+    path = Path(collection, audit, DROPPED_FILE)
+    return len(findings_log.read(path).rows) if path.is_file() else 0

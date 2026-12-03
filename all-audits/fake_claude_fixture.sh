@@ -74,7 +74,7 @@ manifest="$(printf '%s' "$prompt" | grep -oP 'write a manifest to \K\S+' || true
 echo "prompt=$prompt"
 
 case "$prompt" in
-  /dead-code\ *|/domain-drift\ *|/mechanism-audit\ *|/dependencies\ *|/orphan-files\ *|/performance\ *)
+  /dead-code\ *|/domain-drift\ *|/mechanism-audit\ *|/dependencies\ *|/orphan-files\ *|/performance\ *|/comment-audit\ *)
     dir="$(dirname "$manifest")/report"
     mkdir -p "$dir"
     [ -n "${FAKE_CLAUDE_MISSING_REPORT:-}" ] || echo '<html><body>dead-code report</body></html>' >"$dir/report.html"

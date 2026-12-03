@@ -21,7 +21,9 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent))
 os.environ.setdefault("AUDITS_NO_OPEN", "1")
 os.environ.setdefault("AUDITS_NO_SYNTH", "1")
+import audits_data
 import driver
+import ignore_match
 import mutation_run
 import procs
 
@@ -2608,7 +2610,7 @@ def test_no_suppressed_count_is_asked_for_without_an_ignore_file(tmp_path):
     assert "prompt=" in log and '"suppressed"' not in log, log[:400]
 
 
-def _sweep_with_ignore(tmp, ignore, rows, **extra):
+def _sweep_with_ignore(tmp, ignore, rows, only="dead-code", expect=0, **extra):
     """One `multi` sweep of a repo whose `.audit-ignore.md` is `ignore`, its
     dead-code audit writing `rows`; returns (completed process, env)."""
     (a,), env = _multi_fixture(tmp, ["alpha"])
@@ -2616,15 +2618,15 @@ def _sweep_with_ignore(tmp, ignore, rows, **extra):
     _git_out(a, "add", ".audit-ignore.md")
     _git_out(a, *fixture_identity.c_args(), "commit", "-q", "-m", "ignore")
     _git_out(a, "push", "-q", "origin", "main")
-    r = _multi([a], env, **_record_env(tmp, rows, **extra))
-    assert r.returncode == 0, r.stdout + r.stderr
+    r = _multi([a], env, "--only", only, **_record_env(tmp, rows, **extra))
+    assert r.returncode == expect, r.stdout + r.stderr
     return r, env
 
 
-def _stored_rows(tmp, name):
-    """The rows of alpha's stored dead-code log called `name`."""
+def _stored_rows(tmp, name, audit="dead-code"):
+    """The rows of alpha's stored `audit` log called `name`."""
     root = Path(tmp, "data", "all-audits", "alpha")
-    path = next(root.iterdir()) / "collection" / "dead-code" / name
+    path = next(root.iterdir()) / "collection" / audit / name
     return [json.loads(line) for line in path.read_text().splitlines()]
 
 
@@ -2640,21 +2642,23 @@ def test_a_match_line_drops_only_its_audit_and_category_from_log_and_record(tmp_
     tmp = str(tmp_path)
     ignore = (
         _WHY_ENTRY
-        + "- match: dead-code inferable-why\n"
-        + "- match: dead-code why\n"  # keep rows are never dropped
+        + "- match: comment-audit inferable-why\n"
+        + "- match: comment-audit why\n"  # keep rows are never dropped
         + "- match: duplication restatement\n"  # another audit's category
     )
-    r, env = _sweep_with_ignore(tmp, ignore, _WHY_ROWS)
+    r, env = _sweep_with_ignore(tmp, ignore, _WHY_ROWS, only="comment-audit")
     body = _bodies(env)
     assert "unused helper number 1" not in body, body
     assert "unused helper number 2" in body and "unused helper number 3" in body
     assert "## Findings (2)" in body
     assert "Dropped by .audit-ignore.md match lines: 1" in body
-    assert [row["line"] for row in _stored_rows(tmp, "findings.jsonl")] == [12, 13]
-    (dropped,) = _stored_rows(tmp, "findings.ignored.jsonl")
+    assert [
+        row["line"] for row in _stored_rows(tmp, "findings.jsonl", "comment-audit")
+    ] == [12, 13]
+    (dropped,) = _stored_rows(tmp, "findings.ignored.jsonl", "comment-audit")
     assert dropped["entry"] == "cut reason comments as inferable-why"
     assert dropped["row"] == _WHY_ROWS[0]
-    assert "[dead-code] dropped 1 finding(s)" in r.stdout, r.stdout
+    assert "[comment-audit] dropped 1 finding(s)" in r.stdout, r.stdout
 
 
 def test_a_path_glob_limits_the_drop_to_matching_files(tmp_path):
@@ -2679,6 +2683,9 @@ def test_a_path_glob_limits_the_drop_to_matching_files(tmp_path):
         "- match dead-code unused",
         "- Match: dead-code unused",
         "  * matches: dead-code unused",
+        "1. match: dead-code unused",
+        "2) match dead-code unused",
+        "> - match: dead-code unused",
     ],
 )
 def test_a_malformed_match_line_is_reported_and_drops_nothing(tmp_path, line):
@@ -2742,14 +2749,105 @@ def test_the_report_cache_stays_unfiltered_and_a_reused_report_is_filtered(tmp_p
     )
     log = Path(run.collection, "domain-drift", "findings.jsonl")
 
-    driver.collect(run, repo, driver.Plan(to_run=["domain-drift"]), base=cache)
+    matches = ignore_match.load(repo, driver.AUDIT_NAMES).matches
+    plan = driver.Plan(to_run=["domain-drift"])
+    driver.collect(run, repo, plan, base=cache, matches=matches)
     assert log.read_text() == ""
     (cached,) = Path(cache).rglob("findings.jsonl")
     assert "unused helper number 1" in cached.read_text()
 
     reused = driver.Plan(reused={"domain-drift": str(cached.parent)})
-    driver.collect(run, repo, reused, base=cache)
+    driver.collect(run, repo, reused, base=cache, matches=matches)
     assert log.read_text() == ""
+
+
+@pytest.mark.parametrize(
+    "ignore",
+    [
+        "### x\n```\n- match: dead-code unused\n```\n",
+        "### x\n~~~\n- match: dead-code unused\n",  # never closed
+    ],
+)
+def test_a_match_line_inside_a_code_fence_is_reported_and_drops_nothing(
+    tmp_path, ignore
+):
+    _, env = _sweep_with_ignore(str(tmp_path), ignore, [_finding(1)])
+    body = _bodies(env)
+    assert "unused helper number 1" in body
+    assert "line 3: `- match: dead-code unused` (inside a code fence)" in body, body
+
+
+def test_a_heading_inside_a_fence_does_not_rename_the_entry(tmp_path):
+    Path(tmp_path, ".audit-ignore.md").write_text(
+        "### real\n```\n# not a heading\n```\n- match: dead-code unused\n"
+    )
+    (match,) = ignore_match.load(str(tmp_path), driver.AUDIT_NAMES).matches
+    assert match.entry == "real"
+
+
+@pytest.mark.parametrize(
+    "audit,bucket",
+    [
+        ("comment-audit", "load-bearing"),
+        ("mechanism-audit", "carried"),
+        ("dead-code", "dynamic"),
+        ("error-handling", "justified"),
+        ("docstring-coverage", "skip"),
+        ("orphan-files", "reached"),
+        ("duplication", "keep"),
+        ("audit-instructions", "KEEP"),
+    ],
+)
+def test_a_bucket_an_audit_keeps_is_never_dropped(tmp_path, audit, bucket):
+    log = Path(tmp_path, audit, "findings.jsonl")
+    log.parent.mkdir()
+    rows = [_finding(1, bucket=bucket), _finding(2, bucket="unsure")]
+    _findings_file(str(log.parent), rows)
+    match = ignore_match.Match(audit, "unused", None, "x")
+    assert ignore_match.apply(str(tmp_path), audit, [match]) == 1
+    assert [json.loads(line) for line in log.read_text().splitlines()] == rows[:1]
+
+
+def test_every_kept_bucket_is_one_its_audit_skill_names():
+    root = DRIVER.parent.parent
+    for audit in audits_data.AUDITS:
+        skill = root / audit["name"] / "SKILL.md"
+        for bucket in audit["kept_buckets"]:
+            assert re.search(rf"\b{bucket}\b", skill.read_text(), re.IGNORECASE), (
+                audit["name"],
+                bucket,
+            )
+
+
+def test_a_failed_audits_drops_are_not_counted_beside_findings_it_left_out(tmp_path):
+    r = _sweep_with_ignore(
+        str(tmp_path),
+        "### x\n- match: dead-code unused\n",
+        [_finding(1)],
+        expect=1,
+        FAKE_CLAUDE_EXIT_DEAD_CODE="1",
+    )
+    body = _bodies(r[1])
+    assert "dead-code failed" in body
+    assert "Dropped by" not in body, body
+
+
+def test_a_dropped_crap_row_is_not_in_the_record_numbers(tmp_path):
+    tmp = str(tmp_path)
+    rows = [
+        _finding(
+            n,
+            bucket="hotspot",
+            category=category,
+            summary=f"fn{n} scores CRAP 40",
+            extra={"crap": 40},
+        )
+        for n, category in ((1, "low-coverage"), (2, "high-complexity"))
+    ]
+    ignore = "### x\n- match: crap-audit low-coverage\n"
+    _, env = _sweep_with_ignore(tmp, ignore, rows, only="crap-audit")
+    body = _bodies(env)
+    assert "fn2" in body and "fn1" not in body, body
 
 
 def test_record_carries_the_synthesis_as_is_and_a_malformed_finding_line_is_kept(
