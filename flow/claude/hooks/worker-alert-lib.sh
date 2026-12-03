@@ -6,15 +6,17 @@
 # `source`s this file so a registry schema change or a brief-format change is
 # one edit. A hook keeps its own message text and dedupe key.
 
-# The brief: ticket number and controller name from a transcript's first
-# human message naming an /implement or /implement-spec command, or nothing
-# for a non-worker transcript.
-worker_alert_read_brief() { # <transcript> -> "n\tcontroller" on stdout, or empty
+# The brief: ticket number, controller name, every ticket number (a clump names
+# several) and tier from a transcript's first human message naming an /implement
+# or /implement-spec command, or nothing for a non-worker transcript. A spec
+# run's brief has no tier, so that field is empty.
+worker_alert_read_brief() { # <transcript> -> "n\tcontroller\tn n...\ttier" on stdout, or empty
   jq -nc '[inputs | fromjson? | objects]' -R "$1" 2>/dev/null | jq -r '
     [.[] | select(.type == "user" and .origin.kind == "human")
          | .message.content | strings
-         | capture("<command-name>/implement(-spec)?</command-name>\\s*<command-args>(?<n>[0-9]+)\\b[^<]*--controller \"(?<c>[^\"]+)\"")]
-    | first // empty | "\(.n)\t\(.c)"'
+         | capture("<command-name>/implement(-spec)?</command-name>\\s*<command-args>(?<all>(?<n>[0-9]+)\\b[^<]*--controller \"(?<c>[^\"]+)\"[^<]*)")]
+    | first // empty
+    | "\(.n)\t\(.c)\t\(.all | capture("^(?<t>[0-9]+( +[0-9]+)*)\\b").t)\t\((.all | capture("--tier (?<t>[a-z]+)").t) // "")"'
 }
 
 # Live registry records naming `sid` (mode "sid") or `nm` (mode "name") —
@@ -241,7 +243,7 @@ worker_alert_read_send() { # <event json> -> "n\tcontroller\tto" on stdout, or 1
   [ "$(jq -r '.tool_name // ""' <<<"$event" 2>/dev/null)" = SendMessage ] || return 1
   transcript="$(jq -r '.transcript_path // ""' <<<"$event" 2>/dev/null)"
   [ -r "$transcript" ] || return 1
-  IFS=$'\t' read -r n controller < <(worker_alert_read_brief "$transcript")
+  IFS=$'\t' read -r n controller _ < <(worker_alert_read_brief "$transcript")
   [ -n "${controller:-}" ] || return 1
   controller="$(worker_alert_current_controller "$transcript" "$controller")"
   [ "$controller" != drain ] || return 1

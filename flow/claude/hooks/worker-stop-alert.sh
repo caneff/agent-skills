@@ -33,7 +33,15 @@
 # (an unreadable list names nobody, so the stop is judged silent). At most one
 # alert is sent per turn, whatever the stops in it. And controller `drain` is
 # no session (drain watches the pane itself): the hook logs one line per
-# session saying so and attempts no delivery.
+# session saying so and attempts no delivery. What it does instead, for a
+# heavy `/implement` worker only, is hold a silent stop once per session: no
+# `job-run` job alive in its workspace, no open PR on its branch and a ticket of
+# its brief open means it stopped on something nobody reads, so it is pointed at
+# the rule for a `drain` worker (`hold_without_pr`, #2220;
+# docs/research/2026-12-02-why-workers-stop-before-the-pr.md). A worker someone
+# has typed to since its brief is read, and never held. A `gh`, git or job
+# lookup that fails holds nobody: it is logged, and drain's idle grace is the
+# backstop.
 # Otherwise send one line to the controller's inbox socket as a peer message
 # (#1946; `worker_alert_send_peer` holds the protocol), never typed into its
 # pane, where it landed inside Chris's draft. The hook writes the frame
@@ -41,7 +49,8 @@
 # attempt is logged to ~/.claude/worker-stop-alerts.log keyed by session
 # and the transcript's last entry (plus the turn's id), and a logged stop
 # never alerts again.
-# Always exit 0 — a hook failure must never block the worker's own stop.
+# Always exit 0 — a hook failure must never block the worker's own stop. Only
+# `hold_without_pr`'s decision on stdout holds one.
 
 set -u
 
@@ -88,7 +97,7 @@ session="$(jq -r '.session_id // ""' <<<"$event" 2>/dev/null)"
 entries() { jq -nc '[inputs | fromjson? | objects]' -R "$transcript" 2>/dev/null; }
 
 # The brief: ticket number and controller name, or nothing for a non-worker.
-IFS=$'\t' read -r n controller < <(worker_alert_read_brief "$transcript")
+IFS=$'\t' read -r n controller tickets tier < <(worker_alert_read_brief "$transcript")
 [ -n "${controller:-}" ] || exit 0
 
 # The brief carries the controller's herdr agent name; a compliant worker
@@ -103,15 +112,19 @@ controller="$(worker_alert_current_controller "$transcript" "$controller")"
 # `drain` is no session: drain's briefs name it on purpose and drain watches
 # the pane itself (its idle grace and wall clock, `drain/drain.py`), so there
 # is nobody to alert and no socket to look up (#1945). Logged once per session,
-# so the log says why and does not fill with a `not-sent` per stop.
+# so the log says why and does not fill with a `not-sent` per stop. A heavy
+# ticket worker is judged on, for `hold_without_pr`; a light one lands with no
+# PR, and a spec run's blockers are other tickets and Chris's merges, which
+# being asked again does not move.
 if [ "$controller" = drain ]; then
   dkey="$session"$'\t'"drain"
   grep -qF -- "$dkey"$'\t' "$log" 2>/dev/null \
     || worker_alert_logline "$log" "$dkey" skipped "controller drain: drain watches the pane, so no alert is sent"
-  exit 0
+  [ "$tier" = heavy ] || exit 0
+  names=() sockets=()
+else
+  worker_alert_resolve_controller "$controller"
 fi
-
-worker_alert_resolve_controller "$controller"
 
 # The verdict for this stop: `reported`, `waiting` on a subagent, or `silent`,
 # plus the transcript's last entry as the stop's key. `$c` is the brief's
@@ -145,7 +158,9 @@ IFS=$'\t' read -r verdict stop turn < <(entries | jq -r --arg c "$controller" \
       and ((.value.origin.kind == "human" and (.value | worker_alert | not))
            or (.value.origin.kind == "peer" and .value.origin.handback != true
                and (.value | from_controller)))))
-   | last | .key // 0) as $start
+   # Under drain the whole session is one turn: the only later starter is
+   # drain'"'"'s own prompt, which ends nothing the worker launched before it.
+   | (if $c == "drain" then first else last end) | .key // 0) as $start
   | .[($start + 1):] as $after
   | [$all[] | select(.value.type == "assistant") | .value.message.content[]?
       | select(.type == "tool_use" and .name == "SendMessage")
@@ -194,6 +209,11 @@ IFS=$'\t' read -r verdict stop turn < <(entries | jq -r --arg c "$controller" \
       and ($last_sent | test("^\\s*ready for seam|\\?\\s*$"; "i"))
       and ($last_starter | test("^\\s*(wait|hold)\\s*:"; "i"))
       and ($last_starter | test("\\bgo\\b"; "i") | not)) as $holding
+  # Under drain, a human prompt that is not drain'"'"'s own (`nudge_text` in
+  # drain/drain.py) is someone at the pane, who reads the answer (#2220).
+  | ($c == "drain" and any($all[] | select(.key > $start) | .value;
+      .type == "user" and .origin.kind == "human"
+      and (msg_text | startswith("Unattended drain, no controller:") | not))) as $attended
   # Liveness evidence: a launch from an earlier turn counts as out only
   # if something since the start of this turn names its id — a tool call
   # by the worker whose task_id, shell_id, agentId or `to` is that id (a
@@ -263,9 +283,55 @@ IFS=$'\t' read -r verdict stop turn < <(entries | jq -r --arg c "$controller" \
      elif $reported_at != null and ($since_report | length) == 0 then "reported"
      elif (($unresolved | length) + ($unfinished | length)) > 0 then "waiting"
      elif $holding then "waiting"
+     elif $attended then "attended"
      else "silent" end) as $verdict
   | "\($verdict)\t\(last.uuid // "line \(length)")\t\($all[$start].value.uuid // "line \($start)")"')
 [ "${verdict:-}" = "silent" ] || exit 0
+
+# Holds a silent stop of a drain worker whose PR is not up, once per session
+# (#2220). It reads what drain's `wait_for_worker` reads before it calls an idle
+# ticket worker stalled: the open PR, every ticket of the bundle, and drain's own
+# `live_job`, since a `job-run` job outlives the background shell that launched
+# it and the transcript alone reads its worker as silent. The mark goes in the
+# log before the decision goes out, so a log that cannot be written holds nobody
+# rather than looping. The message names the rule and does not restate it:
+# implement/SKILL.md § Control is its home.
+hold_without_pr() {
+  local key="$session"$'\t'"no-pr" cwd ws branch job prs state open t
+  grep -qF -- "$key"$'\t'"held" "$log" 2>/dev/null && return 0
+  not_checked() { worker_alert_logline "$log" "$key" not-checked "#$n: $1"; }
+  cwd="$(jq -r '.cwd // ""' <<<"$event" 2>/dev/null)"
+  ws="$([ -d "$cwd" ] && git -C "$cwd" rev-parse --show-toplevel 2>/dev/null)"
+  branch="$([ -n "$ws" ] && git -C "$ws" branch --show-current 2>/dev/null)"
+  [[ "$branch" == implement-* ]] || { not_checked "cwd '$cwd' is on branch '$branch', not a worker's"; return 0; }
+  job="$(timeout 3 python3 -I -c 'import sys
+sys.path.insert(0, sys.argv[1])
+import drain
+print(drain.live_job(sys.argv[2]) or "")' "$hook_dir/../../../drain" "$ws" 2>/dev/null)" \
+    || { not_checked "live jobs could not be read"; return 0; }
+  [ -z "$job" ] || return 0
+  prs="$(cd "$cwd" && timeout 3 gh pr list --head "$branch" --state open --json number --jq length 2>/dev/null)"
+  [[ "$prs" =~ ^[0-9]+$ ]] || { not_checked "the PRs of $branch could not be read"; return 0; }
+  [ "$prs" = 0 ] || return 0
+  open=""
+  for t in $tickets; do
+    state="$(cd "$cwd" && timeout 3 gh issue view "$t" --json state --jq .state 2>/dev/null)"
+    case "$state" in
+      OPEN) open="$t"; break ;;
+      CLOSED) ;;
+      *) not_checked "the state of #$t could not be read"; return 0 ;;
+    esac
+  done
+  [ -n "$open" ] || return 0
+  worker_alert_logline "$log" "$key" held "#$n: stopped with nothing running and no open PR on $branch" || return 0
+  jq -nc --arg r "You are stopping with nothing running, no open PR on $branch and #$open open. Your controller is drain, so nobody answers a question left in this pane. Read the paragraph that starts 'A controller named drain is no session' in ~/.agents/skills/implement/SKILL.md § Control and act on it now: it says which stops you decide yourself and finish with a PR, and which end with no PR. You are sent back once only." \
+    '{decision:"block", reason:$r}'
+}
+
+if [ "$controller" = drain ]; then
+  hold_without_pr
+  exit 0
+fi
 
 # One alert per stop: a stop already in the log never alerts again.
 key="$session"$'\t'"$stop"
