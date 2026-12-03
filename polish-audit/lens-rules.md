@@ -12,10 +12,9 @@ briefs which differ.
 2. **Edit nothing.** No file, no branch, no ticket, no label.
 3. **Run nothing heavy.** No live suite, no fuzz, no build, no browser. A
    `grep`, a `git ls-files`, a `--help` is fine.
-4. **An ignore-file entry holds unless you have new evidence.** An entry that
-   covers the finding means it is dropped, not restated. A finding may question
-   an entry only with evidence the entry did not weigh, and it names the entry,
-   its date and that evidence.
+4. **Do not re-raise an ignore-file entry.** An entry that covers the finding
+   means it is dropped, not restated, unless you have evidence the ruling did
+   not weigh (`~/.agents/skills/all-audits/harness/IGNORE-FILE.md` § New evidence).
 5. **Name the adjacent open issue.** A finding an open issue covers is not
    raised; a neighbouring one carries the issue as `extra.adjacent_issue`
    (`owner/name#n`), else `null`.
@@ -34,15 +33,16 @@ briefs which differ.
     fork-paths <repo>`). This is the one home of that limit. A finding
     outside them fails the findings check when it is run with `--root
     <penpa-edit checkout>`, which the check on penpa-edit always is.
-11. **Question the design before you polish it.** For a finding about what a
-    user meets, the proposed change first asks whether the thing should work
-    this way at all: can the need for the text, the setting or the step be
-    removed? Propose better wording only when it cannot, and say in
-    `extra.change` why it cannot. The worked case: the 2026-11-21 audit of
-    sudokupad-scripts saw that settings were hard to find in a collapsed
-    group, and its fix was a sentence saying where they are
-    (chinstrap45/sudokupad-scripts#1071). Asking why they sat in that group
-    leads to moving them where a user looks, which needs no sentence.
+11. **Question the design before you polish it.** The general rule is
+    `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` § Whether it should exist.
+    For a finding about what a user meets, the proposed change first asks
+    whether the need for the text, the setting or the step can be removed.
+    Propose better wording only when it cannot, and say in `extra.change` why
+    it cannot. The worked case: the 2026-11-21 audit of sudokupad-scripts saw
+    that settings were hard to find in a collapsed group, and its fix was a
+    sentence saying where they are (chinstrap45/sudokupad-scripts#1071). Asking
+    why they sat in that group leads to moving them where a user looks, which
+    needs no sentence.
 
 ## Output
 
