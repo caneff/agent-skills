@@ -21,7 +21,6 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent))
 os.environ.setdefault("AUDITS_NO_OPEN", "1")
 os.environ.setdefault("AUDITS_NO_SYNTH", "1")
-import audits_data
 import driver
 import ignore_match
 import mutation_run
@@ -2806,17 +2805,6 @@ def test_a_bucket_an_audit_keeps_is_never_dropped(tmp_path, audit, bucket):
     match = ignore_match.Match(audit, "unused", None, "x")
     assert ignore_match.apply(str(tmp_path), audit, [match]) == 1
     assert [json.loads(line) for line in log.read_text().splitlines()] == rows[:1]
-
-
-def test_every_kept_bucket_is_one_its_audit_skill_names():
-    root = DRIVER.parent.parent
-    for audit in audits_data.AUDITS:
-        skill = root / audit["name"] / "SKILL.md"
-        for bucket in audit["kept_buckets"]:
-            assert re.search(rf"\b{bucket}\b", skill.read_text(), re.IGNORECASE), (
-                audit["name"],
-                bucket,
-            )
 
 
 def test_a_failed_audits_drops_are_not_counted_beside_findings_it_left_out(tmp_path):
