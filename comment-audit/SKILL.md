@@ -18,7 +18,11 @@ Applying the cuts is a separate, opt-in step the user asks for by name.
 
 **A comment earns its place only if it tells the reader something the code
 cannot.** Default is CUT: the burden of proof is on the comment, so when you are
-unsure whether one earns its place, it does not.
+unsure whether one earns its place, it does not. One case is not a cut: a
+comment that names a constraint or ruling you can find no record of, so you
+cannot tell whether it still holds. Log it as
+`~/.agents/skills/all-audits/harness/AUDIT-RUN.md` § Whether it should exist
+says for no reason found.
 
 The code already says **what** it does. A comment earns its place by saying
 **why** — the rationale, the constraint, the gotcha the code executes but cannot

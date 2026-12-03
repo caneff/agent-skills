@@ -32,7 +32,10 @@ pass below reads those rows and reassigns the real bucket.
 - **`justified`** — the silence is deliberate and correct: a documented
   reason (a comment naming why this failure is expected and safe to ignore),
   a genuinely-optional cleanup, or `contextlib.suppress` with a narrow named
-  exception and a comment. Leave it.
+  exception and a comment. Leave it while that reason still holds; one that no
+  longer does is a `fix`
+  (`~/.agents/skills/all-audits/harness/AUDIT-RUN.md` § Whether it should
+  exist).
 - **`unsure`** — flagged, and it isn't a clean fit for either bucket above:
   no comment, but the surrounding code makes the intent ambiguous rather than
   clearly careless.

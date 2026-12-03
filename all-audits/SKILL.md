@@ -122,7 +122,8 @@ last run is within the time backstop (default 30 days).
 **Ignore file.** A repo can carry `.audit-ignore.md` at its root to suppress
 findings it has already reviewed and rejected, so a sweep stops re-raising
 them: every audit gets the file on its prompt, and the driver itself drops the
-findings an entry's `match` line names. Opt-in per repo — see
+findings an entry's `match` line names. An audit may question an entry only
+with new evidence. Opt-in per repo — see
 [`harness/IGNORE-FILE.md`](harness/IGNORE-FILE.md).
 
 ## Pinned tools
