@@ -21,8 +21,9 @@ differ:
 
 - **Read first** (rule 1): the repo's `AGENTS.md`, its `.audit-ignore.md`, its
   ADRs and its out-of-scope notes. They say which themes and window sizes the
-  product supports. A state, theme or size the repo rules out of scope is left
-  out of the lists below.
+  product supports; when they name no size, take the smallest and largest its
+  live tests open and say so in the report. A state, theme or size the repo
+  rules out of scope is left out of the lists below.
 - **Browser** (rule 3): allowed, through the live layer. Still no suite, fuzz
   or build.
 - **Rulings** (replaces rule 4): a finding that conflicts with a ruling is
@@ -41,7 +42,8 @@ picture, one line per item and theme, and mark each `seen: <picture>` as you
 go. An item you find on the way is added.
 
 **Steps**, as a new user meets them, from a fresh install: no saved settings
-and no harness setup step. Each shipped unit alone, then all of them together.
+and no harness setup step. Each shipped unit alone, then all of them together
+(a product that is one page is one unit).
 
 1. Read the homepage.
 2. Install, and open the page the product runs on.
@@ -91,7 +93,8 @@ Stop at the first of these:
 - a round found nothing new
 - three rounds are done
 
-A round reports at most ten findings, ranked by what a user meets soonest. The
+A round reports at most ten findings, ranked by what a user meets soonest. One
+that did not fit is carried into the next round, and the report says so. The
 report keeps every round, under its own heading. Whatever is still unseen goes
 in the "not covered" line, each with why.
 
