@@ -72,8 +72,9 @@ selector because you could not see it is a finding, not a way past the step.
 
 ## Look at each picture
 
-Open every screenshot and look at it before you take the next step; a script
-that ran is not a look. Ask of each:
+Open every screenshot and look at it before the round's findings are written;
+a script that ran is not a look. A contact sheet will do for a second theme or
+size, never for an item's first picture. Ask of each:
 
 1. What draws the eye first, and should it?
 2. What is said more than once?
