@@ -343,6 +343,16 @@ shim="$scratch/bin-noherdr" pair noherdr
 check "a failed herdr listing was read as an idle box: two calls overlapped" \
   bash -c '[ ! -e "$1/noherdr.a.overlap" ] && [ ! -e "$1/noherdr.b.overlap" ]' _ "$scratch"
 check "a failed herdr listing was not said" grep -q "cannot count the working agents" "$scratch/noherdr.a.out"
+# An exit-0 answer that is not a number is no count either: bash arithmetic would read the word
+# as 0 and size the bound from it.
+mkdir -p "$scratch/bin-word"
+printf '#!/usr/bin/env bash\ncase "${1-}" in */witness_busy.py) echo lots; exit 0 ;; esac\nexec %q "$@"\n' \
+  "$(command -v python3)" >"$scratch/bin-word/python3"
+chmod +x "$scratch/bin-word/python3"
+shim="$scratch/bin-word" pair word
+check "a count that is not a number was read as a count: two calls overlapped" \
+  bash -c '[ ! -e "$1/word.a.overlap" ] && [ ! -e "$1/word.b.overlap" ]' _ "$scratch"
+check "a count that is not a number was not named" grep -q "cannot count the working agents.*lots" "$scratch/word.a.out"
 mkdir -p "$scratch/bin-busy"; printf '#!/usr/bin/env bash\ncat %q\n' "$scratch/herdr.busy" >"$scratch/bin-busy/herdr"; chmod +x "$scratch/bin-busy/herdr"
 shim="$scratch/bin-busy" pair busy
 check "a full box refused or overlapped instead of running the calls one after another" \
@@ -357,11 +367,14 @@ if [ -e '$scratch/freed' ]; then cat '$scratch/herdr.idle'; else cat '$scratch/h
 STUB
 chmod +x "$scratch/bin-frees/herdr"
 : >"$scratch/busy.reads"
-( for _ in $(seq 1 100); do
-    [ "$(wc -l <"$scratch/busy.reads")" -ge 2 ] && compgen -G "$scratch/frees.?.up" >/dev/null && break
+# Freed only on that condition, never on a timeout: a box freed early would let the second call
+# start on its first count, with no recount.
+( for _ in $(seq 1 600); do
+    if [ "$(wc -l <"$scratch/busy.reads")" -ge 2 ] && compgen -G "$scratch/frees.?.up" >/dev/null; then
+      : >"$scratch/freed"; break
+    fi
     sleep 0.1
-  done
-  : >"$scratch/freed" ) &
+  done ) &
 freer=$!
 pair_ticks=200 shim="$scratch/bin-frees" pair frees
 wait "$freer"

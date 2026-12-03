@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Print how many agents are working on the box, for `witness-check.sh`'s
-bound (SKILL.md § 4 *The bound*). The count is
-`implement-spec/agents.py`'s `count_working_herdr_agents`: working panes plus
-the `claude` pids no pane resolves to; idle and done panes are not counted.
+"""Print the box's headroom under the agent cap, for `witness-check.sh`'s
+bound (SKILL.md § 4 *The bound*): `PROCESS_CAP` less the agents
+`count_working_herdr_agents` counts, both `implement-spec/agents.py`'s.
 Exit 1, with the reason on stderr, when the count cannot be taken."""
 
 import sys
@@ -16,4 +15,4 @@ try:
 except agents.AgentError as exc:
     print(exc, file=sys.stderr)
     sys.exit(1)
-print(working + unlisted)
+print(max(agents.PROCESS_CAP - working - unlisted, 0))

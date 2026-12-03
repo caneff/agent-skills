@@ -69,9 +69,9 @@
 #
 # Calls run alone or side by side: each takes one of `k` slots, a flock on a file under
 # `~/.cache/agent-reviews/.witness-slots/`, and waits for one rather than refusing. `k` is a third of
-# the box's headroom under the 28-agent cap, counting working agents only, 4 at most and 1 when
-# they cannot be counted, lowered to `--slots` when that is smaller; a waiting call counts again
-# every 5 s (SKILL.md § 4 *The bound*).
+# the box's headroom under the agent cap, 4 at most and 1 when the working agents cannot be
+# counted, lowered to `--slots` when that is smaller; a waiting call counts again every 5 s
+# (SKILL.md § 4 *The bound*).
 #
 # Each run with `--repo` first prunes the repo's cache-home `witness.*`
 # directories older than 7 days (#1547); the code below says how.
@@ -265,13 +265,13 @@ trap 'stop_children; cleanup; exit 130' INT TERM
 # refusal to guess: a count that cannot be taken means a full box, not an idle one.
 count_failure_said=0
 count_slots() { # sets `slots` from the box as it is now
-  if ! { busy=$(python3 "$here/witness_busy.py" 2>"$root/busy.err") && [[ "$busy" =~ ^[0-9]+$ ]]; }; then
+  if ! { room=$(python3 "$here/witness_busy.py" 2>"$root/busy.err") && [[ "$room" =~ ^[0-9]+$ ]]; }; then
     [ "$count_failure_said" -eq 1 ] ||
-      echo "witness check: cannot count the working agents, so the box is read as full: $(cat "$root/busy.err")" >&2
+      echo "witness check: cannot count the working agents, so the box is read as full: $(cat "$root/busy.err")${room:+ the counter answered '$room'}" >&2
     count_failure_said=1
-    busy=28
+    room=0
   fi
-  slots=$(( (28 - busy) / 3 )); [ "$slots" -gt 4 ] && slots=4; [ "$slots" -lt 1 ] && slots=1
+  slots=$(( room / 3 )); [ "$slots" -gt 4 ] && slots=4; [ "$slots" -lt 1 ] && slots=1
   # The worker count a brief states binds this run too (`--slots`), never raises it.
   [ -z "$max_slots" ] || [ "$slots" -le "$max_slots" ] || slots="$max_slots"
 }

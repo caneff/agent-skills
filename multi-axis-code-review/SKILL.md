@@ -533,8 +533,7 @@ anything, and reintroducing one would be the `cp -a` defect by another route.
 *The bound.* The box cap is 28 working agents machine-wide
 (`flow/claude/OPERATIONS.md`: idle and done sessions do not count), counted
 by `implement-spec/agents.py`'s `count_working_herdr_agents` through
-[`witness_busy.py`](witness_busy.py): herdr's panes that are not `idle` or
-`done`, plus the `claude` pids no pane resolves to. This axis is one of three
+[`witness_busy.py`](witness_busy.py). This axis is one of three
 running in parallel and does not own the box, so it takes a third of the
 headroom under that cap, capped at four: past that a CPU-bound covering suite
 stops overlapping and starts contending. A busy box drives the bound to 1 —
