@@ -8,8 +8,9 @@
 # worker dispatched, starts none). The worker has reported when, after that
 # turn start, a SendMessage to the controller came back with `success: true`.
 # A stop while something launched this turn — or an earlier turn, with
-# liveness evidence since this turn's start — is still out is a wait, not
-# a finish. A subagent is "handed back" in one of three shapes: an
+# liveness evidence since this turn's start, or a background shell launched
+# since the previous turn began that a process is still writing the output of
+# (#2226) — is still out is a wait, not a finish. A subagent is "handed back" in one of three shapes: an
 # `.origin.senderTaskId` peer message (an anonymous `Agent` call's
 # hand-back), a `<task-id>...</task-id>` tag (a task-notification), or a
 # named teammate's plain-text `<teammate-message teammate_id="...">` reply
@@ -27,6 +28,9 @@
 # its own background work") is not its hand-back, and a worker whose last
 # delivered send is an open request ("ready for seam", a question) that the
 # controller has only held ("wait: ... you're next") is waiting for its "go".
+# Two more (#2226): a controller that promised to write again and said to stay
+# idle is waited on, and one that said the PR is merged and told the worker to
+# stop is owed no further report.
 # Three more rules (#1945). A worker whose own dispatched workers are alive is
 # waiting, not stopped: each `agent:` line of an `implement-dispatch` report
 # in the transcript names one, and a name still in `herdr agent list` is live
@@ -126,6 +130,14 @@ else
   worker_alert_resolve_controller "$controller"
 fi
 
+# Files some process holds open for writing among the harness's task outputs
+# (#2226): a running background shell holds its own one so. Read off /proc; a
+# reader of the file is not counted. A listing that fails or is cut short by the
+# timeout names fewer files, never more, so it errs toward an alert. Narrowed to
+# task outputs first: every open file of the box overflows one argument.
+writers="$(timeout 1 find /proc/[0-9]*/fd -maxdepth 1 -perm -u+w -printf '%l\n' 2>/dev/null \
+  | grep '/tasks/[^/]*\.output$' | sort -u)"
+
 # The verdict for this stop: `reported`, `waiting` on a subagent, or `silent`,
 # plus the transcript's last entry as the stop's key. `$c` is the brief's
 # literal controller value (a herdr agent name or an already-live session
@@ -134,7 +146,8 @@ fi
 # here requires a worker to have resolved before sending.
 IFS=$'\t' read -r verdict stop turn < <(entries | jq -r --arg c "$controller" \
   --argjson names "$(jq -nc '$ARGS.positional' --args -- ${names[@]+"${names[@]}"})" \
-  --argjson socks "$(jq -nc '$ARGS.positional' --args -- ${sockets[@]+"${sockets[@]}"})" '
+  --argjson socks "$(jq -nc '$ARGS.positional' --args -- ${sockets[@]+"${sockets[@]}"})" \
+  --arg writers "$writers" '
   # A peer message starts a turn only when the brief'"'"'s controller sent it: a
   # worker that dispatches workers of its own hears from them, and each of
   # those would otherwise start a turn owing the controller a report (#1945).
@@ -158,9 +171,12 @@ IFS=$'\t' read -r verdict stop turn < <(entries | jq -r --arg c "$controller" \
       and ((.value.origin.kind == "human" and (.value | worker_alert | not))
            or (.value.origin.kind == "peer" and .value.origin.handback != true
                and (.value | from_controller)))))
-   # Under drain the whole session is one turn: the only later starter is
-   # drain'"'"'s own prompt, which ends nothing the worker launched before it.
-   | (if $c == "drain" then first else last end) | .key // 0) as $start
+   | map(.key)) as $starts
+  # Under drain the whole session is one turn: the only later starter is
+  # drain'"'"'s own prompt, which ends nothing the worker launched before it.
+  | (if $c == "drain" then $starts[0] else $starts[-1] end // 0) as $start
+  # Where the turn before this one began.
+  | (if $c == "drain" then $start else $starts[-2] // 0 end) as $prev
   | .[($start + 1):] as $after
   | [$all[] | select(.value.type == "assistant") | .value.message.content[]?
       | select(.type == "tool_use" and .name == "SendMessage")
@@ -209,6 +225,18 @@ IFS=$'\t' read -r verdict stop turn < <(entries | jq -r --arg c "$controller" \
       and ($last_sent | test("^\\s*ready for seam|\\?\\s*$"; "i"))
       and ($last_starter | test("^\\s*(wait|hold)\\s*:"; "i"))
       and ($last_starter | test("\\bgo\\b"; "i") | not)) as $holding
+  # Two more things the controller says that make a stop with nothing sent no
+  # news to it (#2226), each read off the latest turn-starting message since the
+  # last delivered report. It promised to write again and said to wait for that
+  # ("When I tell you #1051 has landed, ... Until then, stay idle"). Or it
+  # released the worker: the PR is merged and, opening a sentence, "go idle" or
+  # "end your turn", so a check before going idle owes no report.
+  | ($reported_at != null
+      and ($last_starter | test("\\bwhen I tell you\\b"; "i"))
+      and ($last_starter | test("\\buntil then, stay idle\\b"; "i"))) as $promised
+  | ($reported_at != null
+      and ($last_starter | test("\\bmerged (as|into)\\b"; "i"))
+      and ($last_starter | test("(^|[.;!>]\\s+)(go idle|end your turn)\\b"; "i"))) as $released
   # Under drain, a human prompt that is not drain'"'"'s own (`nudge_text` in
   # drain/drain.py) is someone at the pane, who reads the answer (#2220).
   | ($c == "drain" and any($all[] | select(.key > $start) | .value;
@@ -241,13 +269,28 @@ IFS=$'\t' read -r verdict stop turn < <(entries | jq -r --arg c "$controller" \
       | .message.content | strings | select(test("<status>") | not)
       | select(test("<event>\\[Monitor timed out — re-arm if needed\\.\\]</event>"))
       | scan("<task-id>([^<]+)</task-id>")[0]] as $timed_out
+  # A background shell still writing its output file is alive with no poll
+  # (#2226). Only one launched since the previous turn began: a shell that stays
+  # up for good, such as a dev server, is carried across one message, not every
+  # later one. The path is the launch result'"'"'s own field, or its text where
+  # the harness writes no field.
+  | ($writers | split("\n")) as $open
+  | [$all[] | select(.key > $prev) | .value | select(.type == "user")
+      | (.toolUseResult | objects) as $r
+      | ($r.backgroundTaskId | strings) as $id
+      | ($r.backgroundOutputPath
+         // (.message.content | arrays[] | select(.type == "tool_result") | .content
+             | if type == "string" then . else ([.[]? | .text? // empty] | join("")) end
+             | capture("Output is being written to: (?<f>\\S+?\\.output)") | .f))
+      | select(IN($open[])) | $id] as $held
   | ([$after[] | select(.type == "assistant") | .message.content[]?
         | select(.type == "tool_use" and (.id | IN($answered[]))) | .input | objects
         | (.task_id, .shell_id, .bash_id, .agentId, .agent_id, .to) | strings]
      + [$after[] | select(.type == "user" and .origin.kind == "task-notification")
         | .message.content | strings | select((test("<status>") | not) or interim)
         | scan("<task-id>([^<]+)</task-id>")[0]
-        | select(IN($timed_out[]) | not)]) as $touched
+        | select(IN($timed_out[]) | not)]
+     + $held) as $touched
   # An id is compared whole, in the fields that name a task or an agent, and
   # never searched for inside free text: an id that merely appears in a
   # command, a written file or a peer message is not evidence of life.
@@ -282,7 +325,8 @@ IFS=$'\t' read -r verdict stop turn < <(entries | jq -r --arg c "$controller" \
   | (if ($delivered | length) > 0 then "reported"
      elif $reported_at != null and ($since_report | length) == 0 then "reported"
      elif (($unresolved | length) + ($unfinished | length)) > 0 then "waiting"
-     elif $holding then "waiting"
+     elif $holding or $promised then "waiting"
+     elif $released then "reported"
      elif $attended then "attended"
      else "silent" end) as $verdict
   | "\($verdict)\t\(last.uuid // "line \(length)")\t\($all[$start].value.uuid // "line \($start)")"')
@@ -366,12 +410,12 @@ if [ -n "$dispatched" ]; then
   [ -n "$live" ] && grep -qxFf <(printf '%s\n' "$dispatched") <<<"$live" && exit 0
 fi
 
-# The delivery below ends by a 10 s deadline, measured from here — not 12 s,
-# because the controller resolution above already spent up to its own 2 s
-# budget, and the dispatched-worker check up to another 2 s, on the same 15 s
-# hook timeout; this deadline has to leave room for both whether or not the
-# stop turned out silent.
-deadline=$((SECONDS + 10))
+# The delivery below ends by a 9 s deadline, measured from here. The
+# controller resolution above already spent up to its own 2 s budget, the /proc
+# listing up to 1 s and the dispatched-worker check up to another 2 s, on the
+# same 15 s hook timeout; this deadline has to leave room for all three whether
+# or not the stop turned out silent.
+deadline=$((SECONDS + 9))
 
 worker_agent="$(worker_alert_worker_agent_name)"
 alert="[worker-stop-alert] worker #$n stopped without reporting to $controller (herdr agent $worker_agent)"

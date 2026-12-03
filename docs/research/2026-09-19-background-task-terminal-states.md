@@ -53,3 +53,17 @@ only while a poll of its id, or a monitor event carrying it, appears since the
 turn start.
 
 Filed from the #886 build, round-2 verification finding V1.
+
+## A running background shell can be seen directly (2026-12-03, #2226)
+
+Probed by listing `/proc/*/fd` beside a background Bash call: the shell holds
+its `tasks/<id>.output` file open for writing (fds 1 and 2) while it runs, and
+the launch result names that path ("Output is being written to: ..."; newer
+harnesses also write a `backgroundOutputPath` field). That is liveness for an
+earlier-turn shell with no poll since the turn start, and it needs no age
+cutoff. `worker-stop-alert.sh` counts such a shell as out when it was launched
+since the previous turn began, so a dev server left up is carried across one
+message only. It covers background shells only: a Monitor and a subagent still
+need the evidence above. Replayed over the two #1339 alerts of 2026-11-17 with
+a stand-in process on the output path, the hook is quiet, and alerts again once
+the process is gone.
