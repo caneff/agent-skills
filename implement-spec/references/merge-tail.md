@@ -116,18 +116,18 @@ the four shapes it was:
 Without the ticket the same two files collide on every run, the closure never
 learns, and each run pays this tail again.
 
-## Answer, then merge, then cleanup
+## Answer before cleanup
 
 Every outstanding worker question is answered **before cleanup**, and
-**cleanup is the last act** of a landing. The order is exactly that:
-answer, then merge, then cleanup. `loop.landing_steps` returns it, and
-`python3 implement-spec/loop.py landing --clump <n> --agent <name> [--outstanding
-<question>]` prints what is owed and refuses cleanup while anything is.
+**cleanup is the last act** of a landing. The merge may come before or after
+the answer. `loop.landing_steps` lists the answers, then the merge, then
+cleanup, and `python3 implement-spec/loop.py landing --clump <n> --agent <name>
+[--outstanding <question>]` prints what is owed and refuses cleanup while
+anything is.
 
-The rule is **not merely before the merge**. Merging with a question
-outstanding is survivable; `merge-cleanup` is not, because cleanup **closes
-its pane** and with it the only channel the answer had. An answer sent
-between the merge and cleanup arrives. An answer sent after cleanup is
+Merging with a question outstanding is survivable; `merge-cleanup` is not,
+because cleanup **closes the worker's pane** and with it the only channel the
+answer had. An answer sent between the merge and cleanup arrives. An answer sent after cleanup is
 `No agent named 'implement-454-12' is reachable`, which is exactly what #781
 got: `#454`'s worker asked for a ruling in good faith, the controller merged,
 cleaned up, and then sent the ruling into a closed pane. Nothing was lost

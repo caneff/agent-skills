@@ -161,7 +161,7 @@ slices) and take the resume path below, never `runfile.py start`.
    so it is no ticket filed since (#1542).
 5. **At each dispatch, re-resolve the closures** — the clump's own and
    every **in-flight** clump's, through `closure.py` against current
-   `origin/spec-<n>`,
+   `origin/spec-<n>` (`origin/<default>` for a one-slice spec),
    **one hop**; an in-flight clump's tickets and workspace come from the run
    file, its closure from that re-resolution, and the two together are
    `loop.py dispatch`'s `--in-flight`; its job record is in neither, and
