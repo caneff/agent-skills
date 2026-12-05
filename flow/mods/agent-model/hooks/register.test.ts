@@ -141,84 +141,84 @@ test('a quoted model: "inherit" does not count as an own model either', async ($
 const HOME = '/home/test/.claude'
 const PLUGINS = `${HOME}/plugins/installed_plugins.json`
 const SETTINGS = `${HOME}/settings.json`
-const CODEX = `${HOME}/plugins/cache/codex/1.0`
+const HELPER = `${HOME}/plugins/cache/helper/1.0`
 const installed = () =>
-  JSON.stringify({ version: 2, plugins: { 'codex@openai-codex': [{ scope: 'user', installPath: CODEX }] } })
-const enabled = (key = 'codex@openai-codex', on = true) => JSON.stringify({ enabledPlugins: { [key]: on } })
-const codexFiles = (extra: Record<string, string> = {}) => ({
-  [`${CODEX}/agents/codex-rescue.md`]: '---\nname: codex-rescue\nmodel: sonnet\ntools: Bash\n---\nbody',
+  JSON.stringify({ version: 2, plugins: { 'helper@acme-plugins': [{ scope: 'user', installPath: HELPER }] } })
+const enabled = (key = 'helper@acme-plugins', on = true) => JSON.stringify({ enabledPlugins: { [key]: on } })
+const pluginFiles = (extra: Record<string, string> = {}) => ({
+  [`${HELPER}/agents/helper-agent.md`]: '---\nname: helper-agent\nmodel: sonnet\ntools: Bash\n---\nbody',
   [PLUGINS]: installed(),
   [SETTINGS]: enabled(),
   ...extra,
 })
 
 test('a bare plugin agent type whose file sets a model passes when its plugin is enabled', async ($, on) => {
-  const { seen } = await call($, on, { subagent_type: 'codex:codex-rescue' }, codexFiles())
+  const { seen } = await call($, on, { subagent_type: 'helper:helper-agent' }, pluginFiles())
   expect(seen.model).toBe(undefined)
-  expect(seen.subagent_type).toBe('codex:codex-rescue')
+  expect(seen.subagent_type).toBe('helper:helper-agent')
 })
 
 test('the same plugin agent type is denied when its plugin is disabled', async ($, on) => {
-  const { seen } = await call($, on, { subagent_type: 'codex:codex-rescue' }, codexFiles({ [SETTINGS]: enabled('codex@openai-codex', false) }))
+  const { seen } = await call($, on, { subagent_type: 'helper:helper-agent' }, pluginFiles({ [SETTINGS]: enabled('helper@acme-plugins', false) }))
   expect(seen).toBe(undefined)
 })
 
 test('a plugin that is installed but absent from enabledPlugins is denied', async ($, on) => {
-  const { seen } = await call($, on, { subagent_type: 'codex:codex-rescue' }, codexFiles({ [SETTINGS]: enabled('warp@claude-code-warp') }))
+  const { seen } = await call($, on, { subagent_type: 'helper:helper-agent' }, pluginFiles({ [SETTINGS]: enabled('warp@claude-code-warp') }))
   expect(seen).toBe(undefined)
 })
 
 test('plugin:type reads only the named plugin, not another enabled plugin holding the same name', async ($, on) => {
   const other = `${HOME}/plugins/cache/other/1.0`
-  const { seen } = await call($, on, { subagent_type: 'other:codex-rescue' }, codexFiles({
+  const { seen } = await call($, on, { subagent_type: 'other:helper-agent' }, pluginFiles({
     [PLUGINS]: JSON.stringify({ plugins: {
-      'codex@openai-codex': [{ installPath: CODEX }],
+      'helper@acme-plugins': [{ installPath: HELPER }],
       'other@m': [{ installPath: other }],
     } }),
-    [SETTINGS]: JSON.stringify({ enabledPlugins: { 'codex@openai-codex': true, 'other@m': true } }),
-    [`${other}/agents/codex-rescue.md`]: '---\nname: codex-rescue\n---\nbody',
+    [SETTINGS]: JSON.stringify({ enabledPlugins: { 'helper@acme-plugins': true, 'other@m': true } }),
+    [`${other}/agents/helper-agent.md`]: '---\nname: helper-agent\n---\nbody',
   }))
   expect(seen).toBe(undefined)
 })
 
 test('an unreadable installed_plugins.json denies', async ($, on) => {
-  const files: Record<string, string> = codexFiles()
+  const files: Record<string, string> = pluginFiles()
   delete files[PLUGINS]
-  const { seen } = await call($, on, { subagent_type: 'codex:codex-rescue' }, files)
+  const { seen } = await call($, on, { subagent_type: 'helper:helper-agent' }, files)
   expect(seen).toBe(undefined)
 })
 
 test('an unreadable settings.json denies', async ($, on) => {
-  const files: Record<string, string> = codexFiles()
+  const files: Record<string, string> = pluginFiles()
   delete files[SETTINGS]
-  const { seen } = await call($, on, { subagent_type: 'codex:codex-rescue' }, files)
+  const { seen } = await call($, on, { subagent_type: 'helper:helper-agent' }, files)
   expect(seen).toBe(undefined)
 })
 
 test('a malformed installed_plugins.json denies', async ($, on) => {
-  const { seen } = await call($, on, { subagent_type: 'codex:codex-rescue' }, codexFiles({ [PLUGINS]: '{nope' }))
+  const { seen } = await call($, on, { subagent_type: 'helper:helper-agent' }, pluginFiles({ [PLUGINS]: '{nope' }))
   expect(seen).toBe(undefined)
 })
 
 test('a malformed settings.json denies', async ($, on) => {
-  const { seen } = await call($, on, { subagent_type: 'codex:codex-rescue' }, codexFiles({ [SETTINGS]: '[1' }))
+  const { seen } = await call($, on, { subagent_type: 'helper:helper-agent' }, pluginFiles({ [SETTINGS]: '[1' }))
   expect(seen).toBe(undefined)
 })
 
 test('a plugin agent file with model: inherit is denied', async ($, on) => {
-  const { seen } = await call($, on, { subagent_type: 'codex:codex-rescue' },
-    codexFiles({ [`${CODEX}/agents/codex-rescue.md`]: '---\nname: codex-rescue\nmodel: inherit\n---\nb' }))
+  const { seen } = await call($, on, { subagent_type: 'helper:helper-agent' },
+    pluginFiles({ [`${HELPER}/agents/helper-agent.md`]: '---\nname: helper-agent\nmodel: inherit\n---\nb' }))
   expect(seen).toBe(undefined)
 })
 
 test('a plugin agent file with no model is denied', async ($, on) => {
-  const { seen } = await call($, on, { subagent_type: 'codex:codex-rescue' },
-    codexFiles({ [`${CODEX}/agents/codex-rescue.md`]: '---\nname: codex-rescue\n---\nb' }))
+  const { seen } = await call($, on, { subagent_type: 'helper:helper-agent' },
+    pluginFiles({ [`${HELPER}/agents/helper-agent.md`]: '---\nname: helper-agent\n---\nb' }))
   expect(seen).toBe(undefined)
 })
 
 test('a bare name not in the project or user dirs is found in an enabled plugin', async ($, on) => {
-  const { seen } = await call($, on, { subagent_type: 'codex-rescue' }, codexFiles())
+  const { seen } = await call($, on, { subagent_type: 'helper-agent' }, pluginFiles())
   expect(seen.model).toBe(undefined)
 })
 
@@ -237,19 +237,19 @@ test('a file whose name: differs from the requested type is not taken for it by 
 })
 
 test('a built-in non-Explore type with no file anywhere is still denied', async ($, on) => {
-  const { seen } = await call($, on, { subagent_type: 'general-purpose' }, codexFiles())
+  const { seen } = await call($, on, { subagent_type: 'general-purpose' }, pluginFiles())
   expect(seen).toBe(undefined)
 })
 
 test('a built-in type named Plan with no file anywhere is still denied', async ($, on) => {
-  const { seen } = await call($, on, { subagent_type: 'Plan' }, codexFiles())
+  const { seen } = await call($, on, { subagent_type: 'Plan' }, pluginFiles())
   expect(seen).toBe(undefined)
 })
 
 test('plugin:type never reads the user agents folder', async ($, on) => {
-  const { seen } = await call($, on, { subagent_type: 'codex:codex-rescue' }, codexFiles({
-    [SETTINGS]: enabled('codex@openai-codex', false),
-    [`${AGENTS}/codex-rescue.md`]: '---\nname: codex-rescue\nmodel: opus\n---\nbody',
+  const { seen } = await call($, on, { subagent_type: 'helper:helper-agent' }, pluginFiles({
+    [SETTINGS]: enabled('helper@acme-plugins', false),
+    [`${AGENTS}/helper-agent.md`]: '---\nname: helper-agent\nmodel: opus\n---\nbody',
   }))
   expect(seen).toBe(undefined)
 })

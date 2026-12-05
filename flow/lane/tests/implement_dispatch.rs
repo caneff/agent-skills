@@ -1551,6 +1551,30 @@ fn a_byte_identical_wrapper_that_lost_its_executable_bit_is_repaired_on_redispat
     refuses_a_foreign_email_commit(&repo, "396");
 }
 
+/// A reworded comment changes the pre-push wrapper's bytes in every repo
+/// already dispatched. Displacing that old copy to `pre-push.foreign` would
+/// make it run `pre-push.foreign`, itself, on every push; the code is the
+/// lane's own, so the install replaces it in place.
+#[test]
+fn a_pre_push_wrapper_differing_only_in_its_comment_is_replaced_not_displaced() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    assert!(out.status.success(), "{}", out_text(&out));
+
+    let hook = hooks_dir(&repo).join("pre-push");
+    let current = std::fs::read_to_string(&hook).unwrap();
+    let mut lines: Vec<&str> = current.split('\n').collect();
+    lines[1] = "# lane commit-identity guard wrapper (#934, worded as an earlier build had it)";
+    std::fs::write(&hook, lines.join("\n")).unwrap();
+
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "396"], &default_scenario());
+    assert!(out.status.success(), "{}", out_text(&out));
+    assert!(!hooks_dir(&repo).join("pre-push.foreign").exists(), "the lane's own earlier wrapper was displaced onto itself");
+    assert_eq!(std::fs::read_to_string(&hook).unwrap(), current, "the earlier wrapper was not replaced with this build's");
+}
+
 /// The pre-commit guard never fires on a replayed commit: a cherry-pick or
 /// rebase can rewrite a commit's email with exit 0. This is the end-to-end
 /// proof that the pre-push half installed alongside it catches what
