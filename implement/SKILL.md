@@ -385,12 +385,12 @@ round follows steps 2–3 below keyed on the spec number:
    standards, spec and correctness, all three waited for
    (`multi-axis-code-review/SKILL.md` § Why separate axes, which says why
    the built-in `/code-review` is not run here; `/code-review low` only when
-   the owner asks) — and the Gemini pass (§ The Gemini pass, below) run in parallel
-   on the same commit. Start the Gemini pass first, in the background, since
-   it outlasts the axes; the axes are subagents and return to you. Nothing is
-   fixed until every reviewer you started has finished. A Gemini pass still
-   running when the axes return is waited on by ending the turn: its
-   completion wakes you.
+   the owner asks) — and the Gemini pass (§ The Gemini pass, below) run in
+   parallel on the same commit. Start the Gemini pass first, in the
+   background, since it outlasts the axes; the axes are subagents and return
+   to you. Nothing is fixed until every reviewer you started has finished. A
+   Gemini pass still running when the axes return is waited on by ending the
+   turn: its completion wakes you.
 
    Pass the reviewers every ruled or other-ticket item as settled
    (`multi-axis-code-review/SKILL.md` § 4's Settled decisions). A choice you
@@ -519,14 +519,14 @@ with repo access can add one.
 **The brief ends with a context appendix** (#941), two required lines,
 appended to `body_file` after the rendered ticket and marked as the worker's
 context rather than ticket text. Gemini gets that file, this branch's diff
-against `origin/<default>` and a copy of the tree, nothing else, so anything the ticket knows that the
-tree does not say is invisible to it — and what it cannot see, a split onto a
-sibling branch, a parked skill a map lands into, it reports as a missing
-requirement. Both facts come from the ticket and its comments and the brief.
-Write both lines with your file-write tool, into the same file, never
-interpolated into a shell string — a branch name or a ticket title reaching
-the shell is the same injection the ticket render above is already protected
-from:
+against `origin/<default>` and a copy of the tree, nothing else, so anything
+the ticket knows that the tree does not say is invisible to it — and what it
+cannot see, a split onto a sibling branch, a parked skill a map lands into, it
+reports as a missing requirement. Both facts come from the ticket and its
+comments and the brief. Write both lines with your file-write tool, into the
+same file, never interpolated into a shell string — a branch name or a ticket
+title reaching the shell is the same injection the ticket render above is
+already protected from:
 
 ```
 ## Context from the worker's brief — not part of the ticket
@@ -546,13 +546,13 @@ Both lines are written even when there is nothing to report. An omitted line
 and a "nothing is split" line read identically to Gemini.
 
 **One recorded run.** It is a parallel job of one core: declare it first, per
-§ Control, and say `job done` when it ends. It runs in the background of your own shell
-(`run_in_background`), which is what lets the axes run beside it. Launch it as
-this explicit `job-run` call, never as the bare `python3` command (#1697): the
-background-job hook rewrites a bare background call, and Agent calls sent in
-the same response as a rewritten call get no auto-mode verdict, so all three
-axes would be reissued. The hook leaves a call that already starts with
-`job-run` unchanged. When `command -v job-run` finds nothing, run
+§ Control, and say `job done` when it ends. It runs in the background of your
+own shell (`run_in_background`), which is what lets the axes run beside it.
+Launch it as this explicit `job-run` call, never as the bare `python3` command
+(#1697): the background-job hook rewrites a bare background call, and Agent
+calls sent in the same response as a rewritten call get no auto-mode verdict,
+so all three axes would be reissued. The hook leaves a call that already
+starts with `job-run` unchanged. When `command -v job-run` finds nothing, run
 `bash ~/.agents/skills/flow/install.sh` first (the hook's own pass-through
 message names it), since the call exits 127 and no pass runs without it:
 
@@ -725,8 +725,8 @@ The body has these sections and nothing else:
   `gemini-gate-<k>` for Gemini's), open each line with its id and put the
   disposition word right after the first colon (`- S1, P2: fixed, <sha>.`). The
   Gemini pass's own line is the one its run printed (§ The Gemini pass):
-  `Gemini pass: ran, <k> findings`, `skipped: <why>` or `refused: <why>`. On any other
-  build, the disputed and moved findings.
+  `Gemini pass: ran, <k> findings`, `skipped: <why>` or `refused: <why>`. On
+  any other build, the disputed and moved findings.
 - **Extra run at: \<sha\> | \<command\> | \<k\> pass, \<f\> fail** — one bare
   line per extra run the diff triggered (§ Review step 3), the full
   40-character sha the run covered, the command exactly as the seam section

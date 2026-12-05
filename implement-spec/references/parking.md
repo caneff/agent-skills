@@ -72,10 +72,10 @@ compresses; source does not.
 
 A third clause, that a second-model finding's recommendation is evaluated by the
 controller before it reaches the worker, was retired with the one-wave ruling
-(#1401): the worker now reads that pass's findings itself, in the review wave, and
-the `#559` incident it came from (the second model recommended the approach a dry run had
-already disproved, on the same help-text misreading as clause 2) is the
-worker's to catch at disposition under the reachability bar.
+(#1401): the worker now reads that pass's findings itself, in the review
+wave, and the `#559` incident it came from (the second model recommended the
+approach a dry run had already disproved, on the same help-text misreading as
+clause 2) is the worker's to catch at disposition under the reachability bar.
 
 ## The bounded probe
 

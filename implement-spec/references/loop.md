@@ -169,8 +169,8 @@ claude pids** (`herdr agent list`; every `agent_status` counts except
 `idle` and `done`, so a pane with no status or one herdr hasn't grown a
 name for yet fails closed as working rather than reading as neither —
 equality against the literal `"working"` let such a pane vanish from the
-count, a second-model review finding), not every `claude` process on the box read
-as one flat total: an idle or done pane costs no cores, and counting it
+count, a second-model review finding), not every `claude` process on the box
+read as one flat total: an idle or done pane costs no cores, and counting it
 held a run to fewer live workers than the box actually had room for
 (#1075). Like `ps`, herdr counts by pane — one
 entry per Claude session, a review fan-out's subagents folded into that

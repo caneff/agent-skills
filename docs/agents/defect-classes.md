@@ -45,8 +45,9 @@ success have been produced by the thing not running at all?**
   which would approve a destructive removal on a permission error.
 - `#950` — the retry that runs *because* the early pass degraded was the one
   path with no exit-status capture, no record and no validation.
-- `#951` — the review plugin's companion script advertises `--background` on reviews,
-  parses it, and never reads it: a documented flag accepted and ignored.
+- `#951` — the review plugin's companion script advertises `--background` on
+  reviews, parses it, and never reads it: a documented flag accepted and
+  ignored.
 - `#1415` — `tests/all.test.sh` (dbddcb9, #620) re-ran the whole suite
   inside itself to test one `unset` line. Cheap at 18 suites, 251 of 494 s
   at 111, and no diff ever made it slow: nothing printed a suite's cost, so
