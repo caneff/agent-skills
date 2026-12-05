@@ -14,7 +14,8 @@ also limits the read-only lenses' findings to the paths git gives
 `render` writes a designer log's short report to `report.html` beside the log
 and prints its path; `--notes` adds that file's text, folded, under the tables.
 It writes nothing and exits 1, one line per problem, on a log `check` refuses,
-a row of another lens or an evidence screenshot that is not there.
+a row of another lens, an evidence screenshot that is not there, a notes file
+it cannot read, or an empty log with no notes.
 
 Any other argument list exits 2. The lens briefs are `lens-<lens>.md` beside
 this file and are prose: nothing here runs a lens.
@@ -359,10 +360,9 @@ _REPORT_CSS = (
 
 
 def _report_row(number, extra, picture):
-    esc = html.escape
     tag = ' <span class="ruled">ruled</span>' if extra["ruling"] else ""
     full = "".join(
-        f"<p><b>{label}:</b> {esc(extra[key])}</p>"
+        f"<p><b>{label}:</b> {html.escape(extra[key])}</p>"
         for label, key in (
             ("Saw", "saw"),
             ("Change", "change"),
@@ -371,14 +371,68 @@ def _report_row(number, extra, picture):
         )
         if extra[key]
     )
-    src = esc(quote(picture))
+    src = html.escape(quote(picture))
     return (
         f"<tr><td>{number}</td>"
-        f"<td><details><summary>{esc(extra['short_problem'])}{tag}</summary>{full}"
-        f"</details></td><td>{esc(extra['short_fix'])}</td>"
+        f"<td><details><summary>{html.escape(extra['short_problem'])}{tag}</summary>"
+        f"{full}</details></td><td>{html.escape(extra['short_fix'])}</td>"
         f'<td><a href="{src}"><img src="{src}" alt="{number}" loading="lazy">'
         "</a></td></tr>"
     )
+
+
+def _report_rows(path, folder):
+    """The `extra` of every row of the designer log at `path`, in file order.
+    Raises ReportError on a log `check` refuses, a row of another lens and an
+    evidence screenshot that is not there."""
+    problems = check_findings(path)
+    if problems:
+        raise ReportError("\n".join(problems))
+    with Path(path).open(encoding="utf-8") as f:
+        rows = [json.loads(line) for line in f.read().splitlines() if line.strip()]
+    extras = [row["extra"] for row in rows]
+    for number, extra in enumerate(extras, 1):
+        if extra["lens"] != DESIGNER:
+            problems.append(f"finding {number}: not a designer finding")
+        elif not (folder / extra["evidence"]).is_file():
+            problems.append(f"finding {number}: no screenshot at {extra['evidence']}")
+    if problems:
+        raise ReportError("\n".join(problems))
+    return extras
+
+
+def _round_tables(extras, folder):
+    rounds = {}
+    for extra in extras:
+        rounds.setdefault(extra["round"], []).append(extra)
+    tables = []
+    for round_number, found in sorted(rounds.items()):
+        rows = "".join(
+            _report_row(
+                f"{round_number}.{rank}",
+                extra,
+                os.path.relpath(folder / extra["evidence"], folder),
+            )
+            for rank, extra in enumerate(found, 1)
+        )
+        tables.append(
+            f"<h2>Round {round_number}</h2><table>"
+            "<tr><th></th><th>Problem</th><th>Fix</th><th>Picture</th></tr>"
+            f"{rows}</table>"
+        )
+    return "".join(tables)
+
+
+def _notes_block(notes):
+    """The run notes, folded; with none given, a line that says so on the page."""
+    if notes is None:
+        return "<p>No run notes given: what was not covered is not stated.</p>"
+    try:
+        with Path(notes).open(encoding="utf-8") as f:
+            text = f.read()
+    except OSError as e:
+        raise ReportError(f"cannot read the notes: {e}") from e
+    return f"<details><summary>Notes</summary><pre>{html.escape(text)}</pre></details>"
 
 
 def render_report(path, notes=None):
@@ -386,46 +440,13 @@ def render_report(path, notes=None):
     beside it, with its assets, and return that path. One table per round, one
     row per finding, numbered round.rank, the rank being the row's place among
     its round's rows. Evidence paths are read from the log's folder. Raises
-    ReportError, having written nothing, on a log it cannot show whole."""
-    problems = check_findings(path)
-    if problems:
-        raise ReportError("\n".join(problems))
+    ReportError, having written nothing, on a log or notes it cannot show whole."""
     folder = Path(path).resolve().parent
-    with Path(path).open(encoding="utf-8") as f:
-        rows = [json.loads(line) for line in f.read().splitlines() if line.strip()]
-    rounds = {}
-    for number, row in enumerate(rows, 1):
-        extra = row["extra"]
-        if extra["lens"] != DESIGNER:
-            problems.append(f"finding {number}: not a designer finding")
-        elif not (folder / extra["evidence"]).is_file():
-            problems.append(f"finding {number}: no screenshot at {extra['evidence']}")
-        else:
-            rounds.setdefault(extra["round"], []).append(extra)
-    if problems:
-        raise ReportError("\n".join(problems))
-    body = []
-    for round_number, found in sorted(rounds.items()):
-        body.append(
-            f"<h2>Round {round_number}</h2><table>"
-            "<tr><th></th><th>Problem</th><th>Fix</th><th>Picture</th></tr>"
-        )
-        body += [
-            _report_row(
-                f"{round_number}.{rank}",
-                extra,
-                os.path.relpath(folder / extra["evidence"], folder),
-            )
-            for rank, extra in enumerate(found, 1)
-        ]
-        body.append("</table>")
-    if notes is not None:
-        with Path(notes).open(encoding="utf-8") as f:
-            body.append(
-                f"<details><summary>Notes</summary><pre>{html.escape(f.read())}</pre>"
-                "</details>"
-            )
-    new = sum(1 for row in rows if row["extra"]["earlier"] is None)
+    extras = _report_rows(path, folder)
+    if not extras and notes is None:
+        raise ReportError("no findings and no notes: say why in a --notes file")
+    body = _round_tables(extras, folder) + _notes_block(notes)
+    new = sum(1 for extra in extras if extra["earlier"] is None)
     pagelib.copy_assets(folder)
     report = folder / "report.html"
     report.write_text(
@@ -433,8 +454,8 @@ def render_report(path, notes=None):
             "Designer audit",
             "polish-audit · designer",
             "Designer audit",
-            f"{len(rows)} findings, {new} new",
-            "".join(body),
+            f"{len(extras)} findings, {new} new",
+            body,
             extra_css=_REPORT_CSS,
         ),
         encoding="utf-8",

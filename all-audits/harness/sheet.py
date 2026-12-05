@@ -11,8 +11,8 @@ Pillow, which the box's system python3 has. Exits 2 on a bad call and 1 on an
 image it cannot read, writing no sheet either way.
 """
 
-import os
 import sys
+from pathlib import Path
 
 LABEL_HEIGHT = 20
 GAP = 6
@@ -20,8 +20,8 @@ GAP = 6
 
 def labelled(argument):
     """(label, path) for one `[label=]image` argument."""
-    if os.path.isfile(argument) or "=" not in argument:
-        return os.path.basename(argument), argument
+    if Path(argument).is_file() or "=" not in argument:
+        return Path(argument).name, argument
     label, path = argument.split("=", 1)
     return label, path
 

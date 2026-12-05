@@ -70,8 +70,9 @@ what they claim. It touches no code and fixes nothing.
 5. **Write the deliverable** per
    [`all-audits/harness/AUDIT-RUN.md`](../all-audits/harness/AUDIT-RUN.md):
    `findings.jsonl` and `report.html`, one finding per row with its lens in
-   `extra.lens`, grouped by lens in the report (the designer lens's report is
-   rendered from the log, one row per finding: `lens-designer.md` § Output). Buckets: `verified` and
+   `extra.lens`, grouped by lens in the report (the
+   designer lens's report is rendered from the log, one row per finding:
+   `lens-designer.md` § Output). Buckets: `verified` and
    `suspected` are the actionable ones (the driven lens adds `observed`, the
    designer lens `opinion`, grouped by round).
    Check the log before rendering:

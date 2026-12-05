@@ -471,6 +471,12 @@ def _sample_log(tmp_path):
         tmp_path,
         [
             _designer(
+                round=2,
+                evidence=str(tmp_path / "shots" / "third.png"),
+                short_problem="third problem",
+                earlier="2026-12-03 run 1.4",
+            ),
+            _designer(
                 evidence="shots/a b.png",
                 short_problem="first problem <b>",
                 short_fix="first fix",
@@ -478,12 +484,6 @@ def _sample_log(tmp_path):
                 change="change-one",
                 cost="cost-one",
                 ruling="ruling-one, 2026-12-03",
-            ),
-            _designer(
-                round=2,
-                evidence=str(tmp_path / "shots" / "third.png"),
-                short_problem="third problem",
-                earlier="2026-12-03 run 1.4",
             ),
             _designer(evidence="shots/second.png", short_problem="second problem"),
         ],
@@ -537,8 +537,31 @@ def test_the_renderer_refuses_a_log_it_cannot_show_whole(tmp_path, rows, fragmen
     assert not (tmp_path / "report.html").exists()
 
 
-def test_an_empty_log_renders_as_no_findings(tmp_path):
+def test_a_report_with_no_notes_says_so_unfolded(tmp_path):
+    """A forgotten `--notes` never reads as a run that covered everything."""
+    assert _cli("render", _sample_log(tmp_path)).returncode == 0
+    page = _Page((tmp_path / "report.html").read_text())
+    assert "No run notes" in " ".join(page.shown)
+
+
+def test_the_renderer_refuses_notes_it_cannot_read(tmp_path):
+    r = _cli("render", _sample_log(tmp_path), "--notes", str(tmp_path / "gone.txt"))
+    assert r.returncode == 1 and "cannot read the notes" in r.stdout, r
+    assert "Traceback" not in r.stderr
+    assert not (tmp_path / "report.html").exists()
+
+
+def test_an_empty_log_with_no_notes_is_refused(tmp_path):
+    """A run that never wrote its rows looks the same as one that found none."""
     r = _cli("render", _write(tmp_path, []))
+    assert r.returncode == 1 and "no findings and no notes" in r.stdout, r
+    assert not (tmp_path / "report.html").exists()
+
+
+def test_an_empty_log_with_notes_renders_as_no_findings(tmp_path):
+    notes = tmp_path / "notes.txt"
+    notes.write_text("three rounds, nothing found")
+    r = _cli("render", _write(tmp_path, []), "--notes", str(notes))
     assert r.returncode == 0, r
     page = _Page((tmp_path / "report.html").read_text())
     assert page.finding_rows() == [] and "0 findings, 0 new" in " ".join(page.shown)

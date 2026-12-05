@@ -18,9 +18,8 @@ repo.
 | twitch-rules-scroller | not verified: see below | not verified | not verified |
 
 sudokupad-scripts' `openSitePage` and `openFresh`
-(chinstrap45/sudokupad-scripts#1533) have not landed yet: until they do, compose
-a fresh install and the homepage from `openWith` as its row says. Once they
-land, its row names them instead.
+(chinstrap45/sudokupad-scripts#1533) have not landed yet, so its row above
+holds. #2257 puts them in the row once they land.
 
 **Cannot be driven unattended.** When the product needs a login, a live rig or
 a person (twitch-rules-scroller needs OBS; whether it can run without OBS is

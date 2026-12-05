@@ -75,12 +75,9 @@ selector because you could not see it is a finding, not a way past the step.
 Open every screenshot and look at it before the round's findings are written;
 a script that ran is not a look. An item's first picture is opened on its own;
 its other themes and sizes may share a contact sheet, as long as each picture on
-it can be read. Make a sheet with the sheet tool, never a script of your own
-(arguments: [`sheet.py`](../all-audits/harness/sheet.py)'s docstring):
-
-```sh
-python3 ~/.agents/skills/all-audits/harness/sheet.py sheet.png <columns> <tile width> "<label>=<picture>" ...
-```
+it can be read. Make a sheet with the sheet tool,
+`~/.agents/skills/all-audits/harness/sheet.py` (its docstring gives the
+arguments), never a script of your own.
 
 Ask of every picture, those on a sheet included:
 
@@ -121,13 +118,13 @@ One JSON object per finding in `findings.jsonl`, the shape
 - `summary`, `failure`: the finding, and what it costs the user.
 - `extra`: `lens` (`designer`), `round` (1 to 3), `trying` (what the user was
   trying to do), `saw` (what happened, as observed), `evidence` (one
-  screenshot path), `change` (what you would change), `cost` (what the change
-  costs: work, saved data, a habit, a feature lost), `ruling` (the ruling it
-  conflicts with and its date, or `null` once you
-  have checked that none does), `earlier` (the finding of an earlier designer
-  run it returns to, or `null` for a new one), `short_problem` and `short_fix`
-  (the problem and the fix as the report's table shows them: about 8 words
-  each, at most 12), `adjacent_issue`.
+  screenshot path, absolute or relative to the log's folder), `change` (what
+  you would change), `cost` (what the change costs: work, saved data, a habit,
+  a feature lost), `ruling` (the ruling it conflicts with and its date, or
+  `null` once you have checked that none does), `earlier` (the finding of an
+  earlier designer run it returns to, or `null` for a new one), `short_problem`
+  and `short_fix` (the problem and the fix as the report's table shows them:
+  about 8 words each, at most 12), `adjacent_issue`.
 
 Write a round's rows in rank order: the report numbers them round.rank from it.
 
@@ -139,7 +136,8 @@ and the ruling are folded behind the problem. This replaces the counts-only
 summary of `findings-schema.md` for this lens: at most thirty rows, and Chris
 picks from the page. What the log does not hold (the dropped findings with
 their open issues, "Did not fit", "not covered", why the run stopped) goes in
-`notes.txt` beside the log, which the page keeps folded.
+`notes.txt` beside the log, which the page keeps folded. Contact sheets come
+from `sheet.py` (§ Look at each picture), the report from `polish.py render`.
 
 Check the file, which also holds the rounds to their cap, then render it:
 

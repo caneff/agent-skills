@@ -174,9 +174,9 @@ can turn out confusing once seen (Chris, 2026-12-03).
 2. **Shoot before and after through the repo's own live layer**, which its
    `AGENTS.md` names. Both pictures use the same window size and the same
    state, and each theme the product supports gets its own pair. Label every
-   picture with the finding's number. Put a pair side by side with
-   [`sheet.py`](sheet.py), never a script of your own:
-   `python3 ~/.agents/skills/all-audits/harness/sheet.py pair.png 2 <tile width> "<number> before=<picture>" "<number> after=<picture>"`.
+   picture with the finding's number. Put a pair side by side with the sheet
+   tool, [`sheet.py`](sheet.py) (its docstring gives the arguments), in two
+   columns, never with a script of your own.
 3. **Judge them yourself, then show them to the user.** Judge them by
    `flow/claude/VISUAL-INSPECTION.md` § Judging visual work. Show them by
    `flow/claude/VISUAL-INSPECTION.md` § Showing me a file.

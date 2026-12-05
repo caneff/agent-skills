@@ -5,8 +5,16 @@ its output run there."""
 import subprocess
 from pathlib import Path
 
+import pytest
+
 SHEET = str(Path(__file__).resolve().parent / "sheet.py")
 PYTHON = "/usr/bin/python3"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _pillow():
+    r = subprocess.run([PYTHON, "-c", "import PIL"], capture_output=True, text=True)
+    assert r.returncode == 0, f"{PYTHON} has no Pillow, which sheet.py needs"
 
 
 def _python(code, *args):
@@ -89,5 +97,14 @@ def test_a_bad_call_writes_no_sheet(tmp_path):
         r = _sheet(*args)
         assert r.returncode == 2 and "sheet.py <out>" in r.stderr, r
     r = _sheet(str(out), "2", "100", str(tmp_path / "gone.png"))
-    assert r.returncode == 1 and "gone.png" in r.stderr, r
+    assert r.returncode == 1 and r.stderr.startswith("sheet.py: "), r
+    assert "gone.png" in r.stderr and "Traceback" not in r.stderr, r
     assert not out.exists()
+
+
+def test_a_path_holding_an_equals_sign_is_taken_whole(tmp_path):
+    _image(tmp_path / "w=100.png", "#ff0000", (100, 50))
+    out = tmp_path / "sheet.png"
+    r = _sheet(str(out), "1", "100", str(tmp_path / "w=100.png"))
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == str(out)
