@@ -61,18 +61,17 @@ text, so editing them never forces a seam rerun.
 A repo with no `Narrowed` line runs its `Seam` and gets no listing run (`list`
 exits 3 and writes no state) and no comment.
 
-The listing command is the section's `- **Listing**: `<command>`` line, run as
-declared, else the narrowed command with `--list` appended. The appending is
-only for one plain command: on a `&&` chain, a pipe or anything else a shell
-would split, it would run every other part for real, so with no `Listing` line
-nothing runs and the record is `not checked` (#2240). A listing past
+The listing command is the section's `Listing` line, else the narrowed command
+with `--list` appended when that is one plain command, else there is none and
+nothing runs (#2240; which is which:
+`implement-spec/references/closing-ticket.md`). A listing past
 `LISTING_SECONDS` has its whole process group killed, and so does one whose
 caller dies.
 
-`list --root <dir> --state <file>` runs the listing command in `<dir>` and records its exit status and output in `<file>`, after
-removing whatever an earlier run left there. `comment --root <dir> --state
-<file> [--pr <n> --repo <owner/name>]` prints the record and, given a PR, posts
-it.
+`list --root <dir> --state <file>` runs the listing command in `<dir>` and
+records its exit status and output in `<file>`, after removing whatever an
+earlier run left there. `comment --root <dir> --state <file> [--pr <n>
+--repo <owner/name>]` prints the record and, given a PR, posts it.
 
 An absent listing is `not checked`, never an empty selection (class 1): a
 listing that exited non-zero, printed nothing, was never run or whose state
@@ -149,7 +148,7 @@ def unnarrowable(command, base):
 # such a line, `--list` reaches at most its last part and the rest runs for
 # real (#2240). Read this widely on purpose, since a false match only costs a
 # listing.
-_NOT_PLAIN = re.compile(r"[;&|<>()`#\n]")
+_NOT_PLAIN = re.compile(r"[;&|<>()#]")
 
 
 def listing_in(text, base=None):
@@ -167,11 +166,12 @@ def listing_in(text, base=None):
     command = against(command, base)
     if key == "listing":
         return Listing(command)
-    if _NOT_PLAIN.search(command):
+    found_in = _NOT_PLAIN.search(command)
+    if found_in:
         return Listing(
             None,
-            f"`{command}` is not one plain command, so appending `--list` would "
-            "run the rest of it; declare a `Listing` line",
+            f"`{command}` is not one plain command (it holds `{found_in.group()}`), "
+            "so `--list` is not appended to it; declare a `Listing` line",
         )
     return Listing(f"{command} --list")
 
@@ -322,19 +322,19 @@ def record_listing(root, state_path, rev=None, base=None):
     "no listing record", never as the previous merge's listing."""
     if Path(state_path).is_file():
         Path(state_path).unlink()
-    listing = read_listing(root, rev, base)
-    if listing is None:
+    lister = read_listing(root, rev, base)
+    if lister is None:
         return False
     state = {
-        "command": listing.command,
+        "command": lister.command,
         "status": None,
         "listing": [],
-        "error": listing.error,
+        "error": lister.error,
     }
-    if listing.command:
+    if lister.command:
         try:
             status, out = scratch_run.run_group(
-                ["sh", "-c", listing.command],
+                ["sh", "-c", lister.command],
                 root,
                 LISTING_SECONDS,
                 stderr=subprocess.DEVNULL,

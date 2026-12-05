@@ -1056,12 +1056,12 @@ closed.
 
    **Selector evidence** (#1537, #1593). The `list` and `comment` lines
    record the suites the narrowed command selected as one comment on the PR,
-   before the run. `list` runs the section's `Listing` line, else the narrowed
-   command with `--list` only when that is one plain command: a chain with no
-   `Listing` line runs nothing and is recorded `not checked` (#2240). `list`
-   exiting 3 means the repo declares no narrowed line and the run is its
-   `**Seam**`: `comment` is skipped, and no listing and no comment are owed. A run scoped by the repo's own rule (above) is not the
-   narrowed command, so neither line is owed for it. A PR whose run is
+   before the run. Where the section names no command that only lists
+   (`implement-spec/references/closing-ticket.md`), `list` runs nothing and the
+   comment says `not checked` (#2240). `list` exiting 3 means the repo declares
+   no narrowed line and the run is its `**Seam**`: `comment` is skipped, and no
+   listing and no comment are owed. A run scoped by the repo's own rule (above)
+   is not the narrowed command, so neither line is owed for it. A PR whose run is
    repeated (a fix, a moved `<default>`) gets another comment; the last one
    is the run it merged on. The comment reads `selector: listed <k> suites
    from `<command>`` followed by the suites, or `selector: not checked:

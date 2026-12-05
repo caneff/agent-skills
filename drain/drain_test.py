@@ -1621,19 +1621,26 @@ def test_each_merge_runs_the_per_change_command_and_no_run_follows_the_last_bund
 
 def test_a_declared_narrowed_command_is_listed_then_run_in_place_of_the_seam(sb):
     sb.write_state({1: {}})
-    write(Path(sb.repo, "note.sh"), 'echo "$*" >> "$SEAM_LOG"\n')
+    noting(sb)
     sb.set_seam('echo seam >> "$SEAM_LOG"', narrowed="sh note.sh narrowed")
     r = sb.drain("--once")
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
     assert sb.seam_runs() == ["narrowed --list", "narrowed"]
 
 
-CHAINED = 'echo first >> "$SEAM_LOG" && echo second >> "$SEAM_LOG"'
+# No redirection in the line itself: only `&&` makes it more than one command.
+CHAINED = "sh note.sh first && sh note.sh second"
+
+
+def noting(sb):
+    """A `note.sh` on main that logs its arguments to `$SEAM_LOG`."""
+    write(Path(sb.repo, "note.sh"), 'echo "$*" >> "$SEAM_LOG"\n')
 
 
 def test_a_chained_narrowed_command_is_run_once_and_never_to_list(sb):
     # #2240: `--list` appended to a chain reaches its last command only.
     sb.write_state({1: {}})
+    noting(sb)
     sb.set_seam("false", narrowed=CHAINED)
     r = sb.drain("--once")
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
@@ -1645,6 +1652,7 @@ def test_a_chained_narrowed_command_is_run_once_and_never_to_list(sb):
 
 def test_a_chained_narrowed_command_is_listed_by_its_listing_line(sb):
     sb.write_state({1: {}})
+    noting(sb)
     sb.set_seam("false", narrowed=CHAINED, listing="echo alpha/a.test.sh")
     r = sb.drain("--once")
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout

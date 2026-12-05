@@ -81,9 +81,10 @@ section is unchanged and declares a command. That merge skips the run with a
 `seam rerun skipped:` comment on the PR, the lane's merge step's #1616 skip
 (#1949). A main that moved by the fetch before the merge is checked again. A
 run that happens has `TESTS_JOBS` at most `SEAM_JOBS`, and a repo that
-declares a `Narrowed` line gets that run's listing (or `not checked`, with
-nothing run, for a chained line with no `Listing` line, #2240) as one `selector:` comment
-on the PR, posted before the command, as the lane's merge step does (#1593).
+declares a `Narrowed` line gets that run's listing, or `not checked` with
+nothing run where the section names no command that only lists (#2240), as one
+`selector:` comment on the PR, posted before the command, as the lane's merge
+step does (#1593).
 A section that declares no command merges nothing. No full seam runs in
 drain: the nightly backstop (`backstop/`) is the only full run.
 A section that names an **extra run** (#2211;

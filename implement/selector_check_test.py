@@ -1014,7 +1014,10 @@ def test_visual_paths_say_whether_a_changed_file_matches_a_declared_glob(
 
 # --- #2240: the listing step runs only a command that lists ------------------
 
-CHAINED = "echo lint >> ran.log && bash tests/all.sh --changed origin/main"
+# `sh note.sh` leaves `ran.log` without any shell syntax of its own, so each
+# case below is refused for the one splitting character it names.
+CHAINED = "sh note.sh && bash tests/all.sh --changed origin/main"
+NOTE = "echo ran >>ran.log\n"
 
 
 def seam_with(narrowed, listing=None):
@@ -1023,28 +1026,34 @@ def seam_with(narrowed, listing=None):
 
 
 @pytest.mark.parametrize(
-    "narrowed",
+    "narrowed, holds",
     [
-        CHAINED,
-        "echo a >> ran.log; echo b >> ran.log",
-        "echo a >> ran.log || true",
-        "echo a >> ran.log | cat",
-        "echo a >> ran.log & wait",
-        "echo $(echo a >> ran.log)",
-        "echo a >> ran.log # the rest is a comment",
-        "sh -c 'echo a >> ran.log && true'",
+        (CHAINED, "&"),
+        ("sh note.sh; true", ";"),
+        ("sh note.sh || true", "|"),
+        ("sh note.sh & wait", "&"),
+        ("echo $(sh note.sh)", "("),
+        ("sh note.sh # the rest is a comment", "#"),
+        ("sh note.sh >out", ">"),
+        ("sh note.sh <note.sh", "<"),
+        ("sh -c 'sh note.sh; true'", ";"),
     ],
 )
-def test_a_chain_with_no_listing_line_runs_nothing_and_is_not_checked(w, narrowed):
+def test_a_chain_with_no_listing_line_runs_nothing_and_is_not_checked(
+    w, narrowed, holds
+):
+    w.write("note.sh", NOTE)
     w.write("AGENTS.md", seam_with(narrowed))
     assert w.list().returncode == 0
     assert not (Path(w.root) / "ran.log").exists()
     out = verdict(w.comment())
     assert out.startswith("selector: not checked: "), out
-    assert "is not one plain command" in out and "`Listing` line" in out
+    assert f"is not one plain command (it holds `{holds}`)" in out
+    assert "`Listing` line" in out
 
 
 def test_a_chain_with_a_listing_line_runs_only_that_command(w):
+    w.write("note.sh", NOTE)
     w.write(
         "AGENTS.md",
         seam_with(CHAINED, listing="bash tests/all.sh --changed origin/main --list"),
@@ -1058,7 +1067,8 @@ def test_a_chain_with_a_listing_line_runs_only_that_command(w):
 
 
 def test_a_listing_line_naming_no_command_runs_nothing(w):
-    w.write("AGENTS.md", seam_with("echo a >> ran.log") + "- **Listing**:\n")
+    w.write("note.sh", NOTE)
+    w.write("AGENTS.md", seam_with("sh note.sh") + "- **Listing**:\n")
     w.list()
     assert not (Path(w.root) / "ran.log").exists()
     assert "the `Listing` line names no command" in verdict(w.comment(post=False))

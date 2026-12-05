@@ -39,11 +39,12 @@ the wrapping and fence rules above apply. A repo with no `Narrowed` line runs
 its `Seam` per change and gets no selector comment on its merges.
 A fourth key, `- **Listing**: `node changed-tests.mjs origin/main --list``,
 is the command the merge runs to list what the narrowed command selects
-(first backtick span, same reader), run as declared. It must run no test.
-Without it the merge appends `--list` to the narrowed command, and only to one
-plain command: a `Narrowed` line a shell would split (`&&`, `;`, `|`, quoted or
-not) runs nothing to list and is recorded `not checked` (#2240). It is not
-gate text.
+(first backtick span, same reader), run as declared but for a `--changed <ref>`,
+which `--base` rewrites as in `Narrowed`. It must run no test. Without it the
+merge appends `--list` to the narrowed command, and only to one plain command:
+one holding none of `;`, `&`, `|`, `<`, `>`, `(`, `)` and `#`, quoted or not,
+so a redirection counts too. Any other `Narrowed` line runs nothing to list and
+is recorded `not checked` (#2240). It is not gate text.
 Two more optional keys serve `drain`'s post-merge step (#1726) and are not
 part of the closing check or of the seam-rerun skip's gate text:
 `- **Deploy**: `node deploy.mjs --since {before}``, the command `drain` runs
