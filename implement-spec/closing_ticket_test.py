@@ -78,7 +78,7 @@ def test_the_review_reads_the_integration_branch_and_no_sha_list(repo):
     acceptance = got.split("### Acceptance criteria", 1)[1]
     assert "`origin/main...spec-366`" in acceptance, acceptance
     assert "/multi-axis-code-review origin/main" in got, got
-    assert "codex-usage-gate.py" in got, got
+    assert "gemini-usage-gate.py" in got, got
     assert "git cherry-pick" not in got, got
     assert "merge shas" not in got, got
     assert not re.search(r"\b[0-9a-f]{7,40}\b", got), got

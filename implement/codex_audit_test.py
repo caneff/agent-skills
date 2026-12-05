@@ -49,20 +49,21 @@ def test_the_kill_switch_stops_the_run_and_records_a_skip_row(case):
     case.kill_switch()
     r = case.run_audit()
     assert r.returncode == 20, r.stderr
-    assert "codex reviews off" in r.stdout
+    assert "gemini reviews off" in r.stdout
     [row] = case.rows()
-    assert "codex reviews off" in row["skip_reason"]
+    assert "gemini reviews off" in row["skip_reason"]
     assert not list(case.cache.glob("codex-audit-*.json")), (
         "a stopped audit has no record"
     )
 
 
 def test_an_unknown_usage_reading_stops_the_run_and_records_a_skip_row(case):
-    (case.codex_home / "usage-cache.json").unlink()
+    case.usage.unlink()
     r = case.run_audit()
     assert r.returncode == 30, r.stderr
     [row] = case.rows()
-    assert "codex usage unknown" in row["skip_reason"]
+    assert "gemini usage unknown" in row["skip_reason"]
+    assert (case.tmp / "agy-called").exists(), "the live read missed the stub"
 
 
 def test_usage_above_the_reserve_ceiling_does_not_stop_the_audit(case):

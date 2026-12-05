@@ -14,7 +14,7 @@ filing the findings, is `implement/codex-audit.md`.
 `run` takes these steps in order, and every one that stops the run appends one `codex-audit` ledger
 row saying why, so a week with no audit is never read as a week audited clean:
 
-  1. `codex-usage-gate.py --audit`. Capped (20) or unknown (30): stop with that status.
+  1. `gemini-usage-gate.py --audit`. Capped (20) or unknown (30): stop with that status.
   2. This repo's audit mark from the trial doc (`- <repo>: <date> <sha>`), then
      `codex-audit-range.py` from it. Nothing skipped since the mark: stop with 3. Nothing to
      audit but skipped tickets the range script left out (no single merge commit closes them):
@@ -55,7 +55,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 HERE = Path(__file__).resolve().parent
-GATE = HERE / "codex-usage-gate.py"
+GATE = HERE / "gemini-usage-gate.py"
 RANGE = HERE / "codex-audit-range.py"
 TRIAL = HERE.parent / "docs" / "research" / "2026-09-14-codex-review-trial.md"
 SKILL = HERE / "SKILL.md"

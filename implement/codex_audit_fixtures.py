@@ -7,13 +7,15 @@ import json
 import os
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import fixture_identity
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from gemini_usage_fixtures import CACHE_REL, FAKE_AGY, SWITCH_REL, cache
+
 SCRIPT = HERE / "codex-audit.py"
 
 GIT_ENV = {
@@ -79,9 +81,6 @@ if a[:2] == ["issue", "view"] and a[2] in issues:
 print("fake gh: no answer for " + " ".join(a), file=sys.stderr)
 sys.exit(1)
 """
-# A `codex` that never answers, so the gate's live `--percent` read is `unknown`, never a real RPC.
-FAKE_CODEX = "#!/bin/sh\nexit 1\n"
-
 TRIAL_HEAD = """# Codex adversarial-review trial (#812)
 
 **Audit marks (#1362).** One line per audited repo.
@@ -94,22 +93,9 @@ TRIAL_HEAD = """# Codex adversarial-review trial (#812)
 """
 
 
-def usage_cache(pct):
-    now = time.time()
-    return {
-        "fetchedAt": now,
-        "primary": {
-            "usedPercent": pct,
-            "windowDurationMins": 10080,
-            "resetsAt": now + 3 * 86400,
-        },
-        "secondary": None,
-    }
-
-
 class AuditEnv(GitRepoCase):
     """The environment `codex-audit.py` tests run in, built under `tmp` (a `tmp_path`): a git repo
-    `skills` with an origin, a fake `gh` and `codex` on PATH, a CODEX_HOME holding a usage cache at 40 %,
+    `skills` with an origin, a fake `gh` and `agy` on PATH, a HOME holding a Gemini usage cache at 40 %,
     an empty ledger, a cache dir and a trial doc with one audit mark. Nothing reaches the real ~/.cache.
 
     Use from any directory's test (put `implement/` on sys.path first):
@@ -123,18 +109,18 @@ class AuditEnv(GitRepoCase):
         self.bin.mkdir()
         for name, text in (
             ("gh", FAKE_GH.format(py=sys.executable)),
-            ("codex", FAKE_CODEX),
+            # Never answers (no $FAKE_AGY), so the gate's live `--percent` read is `unknown`.
+            ("agy", FAKE_AGY),
         ):
             (self.bin / name).write_text(text)
             (self.bin / name).chmod(0o755)
-        self.codex_home = self.tmp / "codex-home"
-        self.codex_home.mkdir()
+        self.usage = self.tmp / CACHE_REL
+        self.usage.parent.mkdir(parents=True)
         self.issues = {}
         self.env = {
             **os.environ,
             **GIT_ENV,
             "HOME": str(self.tmp),
-            "CODEX_HOME": str(self.codex_home),
             "PATH": f"{self.bin}:{os.environ['PATH']}",
         }
         self.repo = self.tmp / "skills"
@@ -163,12 +149,12 @@ class AuditEnv(GitRepoCase):
         self.trial.write_text(TRIAL_HEAD.format(marks=line))
 
     def set_usage(self, pct):
-        (self.codex_home / "usage-cache.json").write_text(json.dumps(usage_cache(pct)))
+        self.usage.write_text(json.dumps(cache(pct)))
 
     def kill_switch(self):
-        d = self.tmp / ".config" / "agent-skills"
-        d.mkdir(parents=True)
-        (d / "codex-reviews-off").write_text("")
+        switch = self.tmp / SWITCH_REL
+        switch.parent.mkdir(parents=True)
+        switch.write_text("")
 
     def rows(self, kind="codex-audit"):
         return [

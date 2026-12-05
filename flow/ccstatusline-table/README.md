@@ -42,13 +42,14 @@ in `helpers/` (versioned here):
   its `all` mode once per tick and splits the tab-separated line; the
   single-field modes (`weekly`/`session`/`wreset`/`breset`) still work
   standalone for compatibility.
-- `helpers/codex-usage.py` — Codex's own rate limit, read from a cache file
-  under `$CODEX_HOME` (default `~/.codex`) that's refreshed inline, with a
-  ~1.5s timeout, whenever it's older than 30 minutes by calling the Codex
-  app-server's `account/rateLimits/read` — no model turn, no rollout tail.
-  Renders as a labelled `Cdx 12% 6d` cell so the unlabelled percentages
-  beside it stay Claude's. Blank when there's no usable reply, or once the
-  window it describes has reset.
+- `helpers/gemini-usage.py` — the Gemini quota, read from
+  `~/.cache/agent-skills/gemini-usage.json`. Renders as a labelled
+  `Gem 5h 3% · 7d 12% 6d` cell (5-hour and weekly percent used, then the time
+  to the weekly reset) so the unlabelled percentages beside it stay Claude's.
+  A render only reads that file: it never calls `agy` and starts no process,
+  since `agy` with no login opens a Google sign-in page. The cache is written by
+  `implement/gemini-usage-gate.py`; with no reading under 30 minutes old the
+  cell is `Gem ?`.
 
 Each render also writes the session JSON's `rate_limits` block to
 `~/.cache/agent-skills/claude-usage.json` (`helpers/claude-usage.py`, #1436),

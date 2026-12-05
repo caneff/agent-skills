@@ -265,11 +265,11 @@ def main() -> None:
             return "Ctx ?"  # unreadable transcript
         return f"Ctx {tokens / 1000:.1f}k" if tokens else "Ctx —"
 
-    def codex_cell() -> str:
-        # Codex's own quota, labelled because the unlabelled percentages next
-        # to it are Claude's. Blank — and so dropped — until Codex has run.
-        got = run(["python3", str(CFG / "codex-usage.py")], raw)
-        return f"Cdx {got}" if got else ""
+    def gemini_cell() -> str:
+        # Gemini's quota, labelled because the unlabelled percentages next to it
+        # are Claude's. A helper that printed nothing is unknown, not absent.
+        got = run(["python3", str(CFG / "gemini-usage.py")], raw)
+        return f"Gem {got or '?'}"
 
     cells = [
         (PURPLE, model_cell),
@@ -279,7 +279,7 @@ def main() -> None:
         (CYAN, lambda: Path(root or cwd).name),
         (ORANGE, ctx_cell),
         (PINK, usage_cell),
-        (YELLOW, codex_cell),
+        (YELLOW, gemini_cell),
         (GREEN, lambda: f"{branch} {changes}".strip()),
     ]
     row = [(text, color) for color, build in cells if (text := build())]

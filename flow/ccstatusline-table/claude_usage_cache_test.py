@@ -17,11 +17,18 @@ import pytest
 
 HERE = Path(__file__).resolve().parent
 LINE = HERE / "table-statusline.py"
+sys.path.insert(0, str(HERE.parents[1] / "implement"))
+from gemini_usage_fixtures import FAKE_AGY
+
 NO_BLOCK = {"model": {"display_name": "Opus 4.8"}}
 
 
 def render(home, session):
-    env = {"HOME": str(home), "PATH": os.environ["PATH"]}
+    stub = home / "bin"
+    stub.mkdir(exist_ok=True)
+    (stub / "agy").write_text(FAKE_AGY)
+    (stub / "agy").chmod(0o755)
+    env = {"HOME": str(home), "PATH": f"{stub}:{os.environ['PATH']}"}
     p = subprocess.run(
         [sys.executable, LINE],
         input=json.dumps(session),
@@ -31,6 +38,7 @@ def render(home, session):
         cwd=home,
     )
     assert p.returncode == 0, p.stderr
+    assert not (home / "agy-called").exists(), "a render called agy"
     path = home / ".cache/agent-skills/claude-usage.json"
     return json.loads(path.read_text()) if path.exists() else None
 

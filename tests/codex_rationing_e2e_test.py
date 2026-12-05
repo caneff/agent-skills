@@ -9,11 +9,11 @@ from the fixture, never read back from the module:
      merged (#1358, #1359):
        PR #101, ticket 11: 120 counted lines beside 600 lines of tests and Markdown, usage 40%
          -> 40, `under size threshold (120 < 300)`, recorded as a `codex-gate` skip row, reason `size`.
-       PR #102, ticket 12: 50 counted lines, ticket labelled `needs-codex`, usage 40%
+       PR #102, ticket 12: 50 counted lines, ticket labelled `needs-gemini`, usage 40%
          -> 0, a proceed: the label forces the pass past the size check. No skip row.
        PR #103, ticket 13: exactly 300 counted lines, usage 75%
          -> 20, `usage 75% at or above reserve ceiling 70%`, a skip row, reason `ceiling`.
-       PR #104, ticket 14: 50 counted lines, labelled `needs-codex`, usage 75%
+       PR #104, ticket 14: 50 counted lines, labelled `needs-gemini`, usage 75%
          -> 20 at the ceiling: the label lifts the size check only. A skip row, reason `ceiling`.
      With the kill switch present the same gate answers 20 for every PR, before the size check.
   2. The third pass is gone (#1360): `review_ledger.py append --type codex-third` refuses, and a
@@ -29,8 +29,8 @@ from the fixture, never read back from the module:
      skipped (#102's launched pass is not run here, so it writes none); three `codex-audit` rows, two
      skipped, three audited PRs.
 
-Seam: `bash tests/all.sh`. HOME, CODEX_HOME, the ledger, the review cache and
-the trial doc are temporary, `gh` and `codex` are fakes on PATH, and the Codex
+Seam: `bash tests/all.sh`. HOME, the ledger, the review cache and
+the trial doc are temporary, `gh` and `agy` are fakes on PATH, and the Codex
 launch is the audit's own `--dry-run`, so nothing reaches the real kill switch,
 `~/.cache`, GitHub or the Codex quota.
 
@@ -59,7 +59,7 @@ sys.path.insert(0, str(ROOT / "implement"))
 from codex_audit_fixtures import AuditEnv
 from codex_audit_test import FINDINGS_OUT
 
-GATE = ROOT / "implement" / "codex-usage-gate.py"
+GATE = ROOT / "implement" / "gemini-usage-gate.py"
 AUDIT = ROOT / "implement" / "codex-audit.py"
 LEDGER_CLI = ROOT / "multi-axis-code-review" / "review_ledger.py"
 WEEK = "2026-09-2{}T12:00:00+00:00"
@@ -135,9 +135,9 @@ def test_a_week_of_rationed_gates_then_the_audit_of_what_they_skipped(week):
     assert (status, line) == (40, "under size threshold (120 < 300)")
     w.skip(11, "size")
 
-    status, line, _ = w.pr(102, 12, {"lib/b.py": 50}, labels=["needs-codex"], day=2)
+    status, line, _ = w.pr(102, 12, {"lib/b.py": 50}, labels=["needs-gemini"], day=2)
     assert status == 0, line
-    assert "codex usage 40% — ok" in line
+    assert "gemini usage 40% — ok" in line
 
     w.set_usage(75)
     status, line, _ = w.pr(103, 13, {"lib/c.py": 300}, day=3)
@@ -145,7 +145,7 @@ def test_a_week_of_rationed_gates_then_the_audit_of_what_they_skipped(week):
     assert line.startswith("usage 75% at or above reserve ceiling 70%, resets "), line
     w.skip(13, "ceiling")
 
-    status, line, m104 = w.pr(104, 14, {"lib/d.py": 50}, labels=["needs-codex"], day=4)
+    status, line, m104 = w.pr(104, 14, {"lib/d.py": 50}, labels=["needs-gemini"], day=4)
     assert status == 20, line
     assert "reserve ceiling 70%" in line
     w.skip(14, "ceiling")
@@ -159,8 +159,8 @@ def test_a_week_of_rationed_gates_then_the_audit_of_what_they_skipped(week):
     w.kill_switch()
     r = w.run_cli(GATE, "--base", "main", "--tickets", "15")
     assert r.returncode == 20, r.stdout
-    assert "codex reviews off" in r.stdout
-    (w.tmp / ".config" / "agent-skills" / "codex-reviews-off").unlink()
+    assert "gemini reviews off" in r.stdout
+    (w.tmp / ".config" / "agent-skills" / "gemini-reviews-off").unlink()
     w.git("checkout", "-q", "main")
     w.git("branch", "-q", "-D", "pr-105")
 
@@ -247,8 +247,8 @@ def test_a_week_of_rationed_gates_then_the_audit_of_what_they_skipped(week):
         "--dry-run",
     )
     assert r.returncode == 20, r.stdout + r.stderr
-    assert "codex usage 100% — capped" in r.stdout
-    assert "codex usage 100% — capped" in w.rows("codex-audit")[2]["skip_reason"]
+    assert "gemini usage 100% — capped" in r.stdout
+    assert "gemini usage 100% — capped" in w.rows("codex-audit")[2]["skip_reason"]
 
     r = w.run_cli(LEDGER_CLI, "report", "--ledger", w.ledger, "--format", "json")
     assert r.returncode == 0, r.stderr
