@@ -1,6 +1,6 @@
-"""Tests for the Codex rows the controller writes at merge: `append --type codex-<phase>`
+"""Tests for the Gemini rows the controller writes at merge: `append --type gemini-gate`
 and `harvest`, both reading the usage change from the two live readings the pass's record carries
-(`usage_before`, `usage_after`, as `codex-usage-gate.py --percent` prints them). Every test runs the
+(`usage_before`, `usage_after`, as `gemini-usage-gate.py --percent` prints them). Every test runs the
 command line; HOME is a temp dir, so no default path reaches the real ~/.cache."""
 
 import json
@@ -13,7 +13,7 @@ W1, W2 = 1790000000, 1790600000  # two windows' reset times
 
 
 class Passes(Env):
-    """The Codex cache and ledger of one test, and the commands that write them."""
+    """The Gemini cache and ledger of one test, and the commands that write them."""
 
     def __init__(self, tmp):
         super().__init__(tmp)
@@ -26,7 +26,7 @@ class Passes(Env):
         """A pass's record and `.out`; `before` and `after` are the readings the controller took
         (a string, or None for a record that carries none)."""
         put(self.skills, ticket, phase, STARTED, COMPLETED, out, status)
-        path = self.skills / f"codex-adversarial-{ticket}-{phase}.json"
+        path = self.skills / f"gemini-adversarial-{ticket}-{phase}.json"
         rec = json.loads(path.read_text())
         for key, value in (("usage_before", before), ("usage_after", after)):
             if value is not None:
@@ -41,7 +41,7 @@ class Passes(Env):
             "--ticket",
             ticket,
             "--type",
-            f"codex-{phase}",
+            f"gemini-{phase}",
             "--cache",
             self.cache,
             "--ledger",
@@ -83,7 +83,7 @@ class TestUsageChange:
         px.record(500, before=f"10 {W1}", after=f"12.5 {W1}", out=OUT_TWO)
         px.ok(500, "gate")
         row = px.only_row()
-        assert row["type"] == "codex-gate"
+        assert row["type"] == "gemini-gate"
         assert row["cost"]["usage_delta"] == {
             "status": "known",
             "before": 10.0,
@@ -97,27 +97,6 @@ class TestUsageChange:
         px.record(500, before=f"10 {W1}", after=f"10 {W1}")
         px.ok(500, "gate")
         assert px.only_row()["cost"]["usage_delta"]["delta"] == 0
-
-    def test_each_phase_writes_its_own_row(self, px):
-        for phase in ("gate", "second"):
-            px.record(500, phase, f"1 {W1}", f"2 {W1}")
-            px.ok(500, phase)
-        assert sorted(r["type"] for r in px.rows().values()) == [
-            "codex-gate",
-            "codex-second",
-        ]
-
-    @pytest.mark.parametrize(
-        "extra", [(), ("--skip-reason", "usage capped"), ("--refusal", "stale")]
-    )
-    def test_the_retired_third_phase_is_refused_by_name(self, px, extra):
-        """The second pass is final, so a stale controller's third row is refused, not written."""
-        px.record(500, "third", f"1 {W1}", f"2 {W1}")
-        r = px.append(500, "third", *extra)
-        assert r.returncode != 0, extra
-        assert "codex-third is retired" in r.stderr
-        assert "append no row for it" in r.stderr
-        assert not px.ledger.exists()
 
     def test_a_missing_or_unreadable_reading_is_unknown_never_zero(self, px):
         good = f"10 {W1}"
@@ -194,8 +173,8 @@ class TestUsageChange:
         assert row["cost"]["usage_delta"]["delta"] == 1.0
 
     def test_no_record_for_the_phase_is_refused_and_writes_nothing(self, px):
-        px.record(500)
-        r = px.append(500, "second")
+        px.record(500, "early")
+        r = px.append(500, "gate")
         assert r.returncode == 2
         assert "expected exactly one" in r.stderr
         assert not px.ledger.exists()
@@ -220,13 +199,13 @@ class TestUsageChange:
             501
         )  # a second record, so the cache is not empty once ticket 500's is gone
         px.ok(500, "gate")
-        appended = px.rows()["skills/500/codex-gate/1/codex-adversarial-500-gate"]
+        appended = px.rows()["skills/500/gemini-gate/1/gemini-adversarial-500-gate"]
         px.harvest()
         for suffix in (".json", ".out"):
-            (px.skills / f"codex-adversarial-500-gate{suffix}").unlink()
+            (px.skills / f"gemini-adversarial-500-gate{suffix}").unlink()
         px.harvest()
         assert (
-            px.rows().get("skills/500/codex-gate/1/codex-adversarial-500-gate")
+            px.rows().get("skills/500/gemini-gate/1/gemini-adversarial-500-gate")
             == appended
         )
 
@@ -235,7 +214,7 @@ class TestUsageChange:
         px.record(500, before=f"10 {W1}", after=f"12 {W1}", out=OUT_TWO)
         px.ok(500, "gate")
         appended = px.only_row()
-        (px.skills / "codex-adversarial-500-gate.out").unlink()
+        (px.skills / "gemini-adversarial-500-gate.out").unlink()
         px.harvest()
         row = px.only_row()
         assert (row["findings"], row["status"]["fields"]["findings"]) == (
@@ -245,14 +224,14 @@ class TestUsageChange:
 
     def test_other_rows_of_the_ticket_are_not_written(self, px):
         px.record(500, "gate")
-        px.record(500, "second")
+        px.record(500, "early")
         px.ok(500, "gate")
-        assert [r["type"] for r in px.rows().values()] == ["codex-gate"]
+        assert [r["type"] for r in px.rows().values()] == ["gemini-gate"]
 
 
 class TestSkippedPass:
     def test_a_skipped_pass_writes_a_row_with_its_reason_and_zero_cost(self, px):
-        reason = "codex usage 100% - capped, resets 2026-10-03 09:00"
+        reason = "gemini usage 100% - capped, resets 2026-10-03 09:00"
         r = px.run(
             "append",
             "--repo",
@@ -260,7 +239,7 @@ class TestSkippedPass:
             "--ticket",
             500,
             "--type",
-            "codex-gate",
+            "gemini-gate",
             "--skip-reason",
             reason,
             "--ledger",
@@ -268,7 +247,7 @@ class TestSkippedPass:
         )
         assert r.returncode == 0, r.stderr
         row = px.only_row()
-        assert row["type"] == "codex-gate"
+        assert row["type"] == "gemini-gate"
         assert row["skip_reason"] == reason
         assert row["cost"]["wall_clock"] == {"status": "known", "seconds": 0}
         assert row["cost"]["usage_delta"]["delta"] == 0
@@ -286,7 +265,7 @@ class TestSkippedPass:
             "--ticket",
             500,
             "--type",
-            "codex-gate",
+            "gemini-gate",
             "--skip-reason",
             "capped",
             "--ledger",
@@ -296,7 +275,7 @@ class TestSkippedPass:
         px.ok(501, "gate")
         r = px.run("report", "--ledger", px.ledger, "--format", "json")
         assert r.returncode == 0, r.stderr
-        (t,) = [t for t in json.loads(r.stdout)["types"] if t["type"] == "codex-gate"]
+        (t,) = [t for t in json.loads(r.stdout)["types"] if t["type"] == "gemini-gate"]
         assert (
             t["rows"],
             t["clean_rows"],
@@ -323,7 +302,7 @@ class TestSkippedPass:
             "--ticket",
             500,
             "--type",
-            "codex-gate",
+            "gemini-gate",
             *extra,
             "--ledger",
             px.ledger,
@@ -379,7 +358,7 @@ class TestFlags:
             ),
         ],
     )
-    def test_refusal_is_for_codex_types_and_skip_reason_for_codex_types_and_the_review_axes(
+    def test_refusal_is_for_gemini_types_and_skip_reason_for_gemini_types_and_the_review_axes(
         self, px, flags, rtype, mutation, message
     ):
         # The axes may be skipped (the ablation), so `spec` + --skip-reason is a row, not a refusal.
@@ -414,7 +393,7 @@ class TestFlags:
         assert message in r.stderr
         assert not px.ledger.exists()
 
-    def test_mutation_flags_are_refused_on_a_codex_type_by_the_guard_not_a_missing_cache(
+    def test_mutation_flags_are_refused_on_a_gemini_type_by_the_guard_not_a_missing_cache(
         self, px
     ):
         px.record(500, before=f"1 {W1}", after=f"2 {W1}")
@@ -430,12 +409,12 @@ class TestFlags:
         )
         assert r.returncode == 2
         assert (
-            "append --type codex-gate: error: unrecognized arguments: --mutation-id m1"
+            "append --type gemini-gate: error: unrecognized arguments: --mutation-id m1"
             in r.stderr
         )
         assert not px.ledger.exists()
 
-    def test_a_codex_row_is_round_one(self, px):
+    def test_a_gemini_row_is_round_one(self, px):
         px.record(500)
         r = px.append(500, "gate", "--round", "2")
         assert r.returncode == 2
@@ -443,7 +422,7 @@ class TestFlags:
 
 
 class TestAudit:
-    """`append --type codex-audit`: the weekly audit's one run over the PRs that skipped the gate."""
+    """`append --type gemini-audit`: the weekly audit's one run over the PRs that skipped the gate."""
 
     PRS, RANGE = [101, 104, 107], "aaa..bbb"
 
@@ -471,7 +450,7 @@ class TestAudit:
         }
         for key in drop:
             rec.pop(key)
-        path = px.skills / f"codex-audit-{name}.json"
+        path = px.skills / f"gemini-audit-{name}.json"
         px.skills.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(rec) + "\n")
         if out is not None:
@@ -484,7 +463,7 @@ class TestAudit:
             "--repo",
             "skills",
             "--type",
-            "codex-audit",
+            "gemini-audit",
             "--ledger",
             px.ledger,
             *extra,
@@ -500,7 +479,7 @@ class TestAudit:
         assert r.returncode == 0, r.stderr
         row = px.only_row()
         assert (row["type"], row["prs"], row["range"]) == (
-            "codex-audit",
+            "gemini-audit",
             self.PRS,
             self.RANGE,
         )
@@ -519,16 +498,19 @@ class TestAudit:
         px.record(500, before=f"1 {W1}", after=f"2 {W1}")
         px.ok(500, "gate")
         types = self.report(px)
-        assert (types["codex-audit"]["rows"], types["codex-audit"]["audited_prs"]) == (
+        assert (
+            types["gemini-audit"]["rows"],
+            types["gemini-audit"]["audited_prs"],
+        ) == (
             1,
             3,
         )
-        assert types["codex-audit"]["usage_percent"] == 4.0
-        assert types["codex-gate"]["audited_prs"] is None
+        assert types["gemini-audit"]["usage_percent"] == 4.0
+        assert types["gemini-gate"]["audited_prs"] is None
         md = px.run("report", "--ledger", px.ledger).stdout
         header = [c.strip() for c in md.splitlines()[0].strip("|").split("|")]
         (audit_line,) = [
-            line for line in md.splitlines() if line.startswith("| codex-audit |")
+            line for line in md.splitlines() if line.startswith("| gemini-audit |")
         ]
         cells = [c.strip() for c in audit_line.strip("|").split("|")]
         assert cells[header.index("audited PRs")] == "3"
@@ -558,10 +540,10 @@ class TestAudit:
         row = px.only_row()
         assert (row["findings"], row["refusal"]) == ([], "range moved")
         assert row["cost"]["usage_delta"]["delta"] == 4.0
-        assert self.report(px)["codex-audit"]["refused_rows"] == 1
+        assert self.report(px)["gemini-audit"]["refused_rows"] == 1
 
     def test_an_audit_record_reads_its_status_as_a_gate_record_does(self, px):
-        """One record-to-status rule for both Codex row kinds: a failed run's refusal quotes the Codex
+        """One record-to-status rule for both Gemini row kinds: a failed run's refusal quotes the Gemini
         error line, and a status that is not an integer is never a clean run."""
         self.audit(px, "--record", self.audit_record(px, status=1, out=OUT_REFUSED))
         assert (
@@ -579,7 +561,7 @@ class TestAudit:
     def test_an_unreadable_out_is_unknown_never_a_clean_audit(self, px):
         self.audit(px, "--record", self.audit_record(px, out=None))
         assert px.only_row()["status"]["fields"]["findings"]["status"] == "unknown"
-        assert self.report(px)["codex-audit"]["clean_rows"] == 0
+        assert self.report(px)["gemini-audit"]["clean_rows"] == 0
 
     def test_an_audit_not_launched_is_a_skipped_row(self, px):
         r = self.audit(px, "--skip-reason", "ceiling")
@@ -589,8 +571,8 @@ class TestAudit:
             row["type"],
             row["skip_reason"],
             row["cost"]["usage_delta"]["delta"],
-        ) == ("codex-audit", "ceiling", 0)
-        assert self.report(px)["codex-audit"]["skipped_rows"] == 1
+        ) == ("gemini-audit", "ceiling", 0)
+        assert self.report(px)["gemini-audit"]["skipped_rows"] == 1
 
     def test_a_later_harvest_keeps_the_audit_row(self, px):
         self.audit(px, "--record", self.audit_record(px))
@@ -598,7 +580,7 @@ class TestAudit:
             500, before=f"1 {W1}", after=f"2 {W1}"
         )  # harvest refuses a cache with no record at all
         px.harvest()
-        (row,) = [r for r in px.rows().values() if r["type"] == "codex-audit"]
+        (row,) = [r for r in px.rows().values() if r["type"] == "gemini-audit"]
         assert row["prs"] == self.PRS
 
     def test_a_bad_audit_append_is_refused_by_its_own_guard_and_writes_nothing(
@@ -643,7 +625,7 @@ class TestAudit:
         for extra, why in cases:
             r = self.audit(px, *extra)
             assert r.returncode == 2, extra
-            assert "codex-audit: " in r.stderr, extra
+            assert "gemini-audit: " in r.stderr, extra
             assert why in r.stderr, extra
         assert not px.ledger.exists()
 
@@ -656,8 +638,8 @@ class TestAudit:
     def test_a_pass_type_still_needs_its_ticket_and_takes_no_record(self, px):
         for extra, why in (
             (
-                ["--type", "codex-gate", "--skip-reason", "size"],
-                "append --type codex-gate: error: the following arguments are required: --ticket",
+                ["--type", "gemini-gate", "--skip-reason", "size"],
+                "append --type gemini-gate: error: the following arguments are required: --ticket",
             ),
             (
                 ["--type", "spec", "--cache", px.cache],
@@ -666,7 +648,7 @@ class TestAudit:
             (
                 [
                     "--type",
-                    "codex-gate",
+                    "gemini-gate",
                     "--ticket",
                     "500",
                     "--skip-reason",

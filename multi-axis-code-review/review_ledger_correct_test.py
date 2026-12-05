@@ -171,7 +171,7 @@ def test_refuses_a_row_that_is_not_a_mutation_row(tmp_path):
         "--ticket",
         7,
         "--type",
-        "codex-gate",
+        "gemini-gate",
         "--skip-reason",
         "size",
         "--ledger",

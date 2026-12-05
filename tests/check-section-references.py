@@ -212,9 +212,9 @@ def inside_code_span(spans: list[tuple[int, int]], position: int) -> bool:
     return any(start <= position < end for start, end in spans)
 
 
-# Never read as a source of references (#1970); still a valid target.
-# Why it is exempt: docs/agents/section-references.md.
-FRICTION_LOG = "docs/agents/friction-log.md"
+# Dated records never read as a source of references (#1970); still valid targets.
+# Why they are exempt: docs/agents/section-references.md.
+EXEMPT_SOURCES = ("docs/agents/friction-log.md", "docs/agents/ablations.md")
 
 
 def tracked_markdown() -> list[Path]:
@@ -376,7 +376,7 @@ def main() -> int:
     failures: list[str] = []
 
     for source in files:
-        if source.relative_to(ROOT).as_posix() == FRICTION_LOG:
+        if source.relative_to(ROOT).as_posix() in EXEMPT_SOURCES:
             continue
         source = source.resolve()
         latest_named_file: Path | None = None
@@ -419,7 +419,7 @@ def main() -> int:
                 # the reference on its own, so a code span right after it is
                 # unrelated prose, not part of the name — same as a step
                 # locator matching first, which legitimately ends the name at
-                # its own boundary well before the backtick ("step 3's Codex
+                # its own boundary well before the backtick ("step 3's Gemini
                 # pass ... `.scratch/`" reads as step 3, the rest is prose).
                 # A prose trimmer (possessive, conjunction) does not count as
                 # ending it — applying that first, ahead of this guard, is

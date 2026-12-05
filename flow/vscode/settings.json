@@ -21,7 +21,6 @@
     "git.enableSmartCommit": true,
     "python.analysis.typeCheckingMode": "standard",
     "python.terminal.activateEnvironment": false,
-    "chatgpt.runCodexInWindowsSubsystemForLinux": true,
     "chat.disableAIFeatures": true,
     "security.workspace.trust.untrustedFiles": "open",
     "git.openRepositoryInParentFolders": "always",

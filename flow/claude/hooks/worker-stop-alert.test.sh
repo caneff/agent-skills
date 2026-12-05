@@ -299,7 +299,7 @@ reset_log
 t="$tmp/stale-report.jsonl"
 # The worker did the fix work the message asked for and then stopped: work
 # since the last report is what makes the report stale.
-{ human "$brief"; send s1 "skills-b6"; ok s1; peer "Codex findings, fix and send PR up again"; work; assistant_text "fixed"; } > "$t"
+{ human "$brief"; send s1 "skills-b6"; ok s1; peer "Gemini findings, fix and send PR up again"; work; assistant_text "fixed"; } > "$t"
 run "report before the controller's next message" "$t"
 expect_alert "a report from an earlier turn does not cover a later peer-started turn"
 

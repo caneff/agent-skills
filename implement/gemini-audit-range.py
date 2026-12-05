@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Codex audit range: the merged PRs that skipped the Codex gate since the last audit, as one diff
-range for a single Codex run.
+"""Gemini audit range: the merged PRs that skipped the Gemini pass since the last audit, as one diff
+range for a single Gemini review.
 
-    codex-audit-range.py --ledger PATH --repo R --mark SHA|DATE [--base REF]
+    gemini-audit-range.py --ledger PATH --repo R --mark SHA|DATE [--base REF]
 
 Run from a checkout of the repo. Reads the review ledger (`multi-axis-code-review/review_ledger.py`) for
-gate skip rows of repo R whose skip reason is exactly `size`, `ceiling` or `unmeasured` (`SKILL.md`
-§ The Codex pass): `codex-gate` only, since a later pass skipped at the ceiling follows a gate pass
-that ran.
+`gemini-gate` skip rows of repo R whose skip reason is exactly `size`, `ceiling` or `unmeasured`
+(`SKILL.md` § The Gemini pass).
 Finds each skipped ticket's merge commit on `--base` (default: the recorded `origin/HEAD`): a
 squash commit whose subject ends `(#<pr>)` and either names `(#<ticket>)` earlier in the subject or
 has a body line closing it. A ledger row carries no date, so "since the mark" is read off that merge commit: not an
@@ -23,7 +22,7 @@ Exit status:
 
   0  the range and at least one PR
   2  usage, ledger or git error
-  3  no skipped PR since the mark: nothing to audit, so nothing may launch Codex
+  3  no skipped PR since the mark: nothing to audit, so nothing may launch Gemini
 
 A skipped ticket with no merge commit on the base, or more than one, is named on stderr and left
 out; the rest still print. When every one is left out the exit is 3, and the stdout line counts them,
@@ -58,7 +57,7 @@ def skipped_tickets(rows: list[dict], repo: str) -> dict[int, str]:
     out: dict[int, str] = {}
     for r in rows:
         if (
-            r.get("type") == "codex-gate"
+            r.get("type") == "gemini-gate"
             and fold_repo(str(r.get("repo"))) == fold_repo(repo)
             and r.get("skip_reason") in AUDITED_REASONS
         ):
@@ -132,7 +131,7 @@ def pick(
         ]
         if len(hits) != 1:
             print(
-                f"codex-audit-range: ticket #{ticket} ({reason}) left out: "
+                f"gemini-audit-range: ticket #{ticket} ({reason}) left out: "
                 f"{len(hits)} merge commits on {base} close it, not one",
                 file=sys.stderr,
             )
@@ -170,7 +169,7 @@ def main(argv=None) -> int:
         history = merges(base)
         picked, left_out = pick(skipped, history, is_after, base)
     except (OSError, ValueError, CmdError) as e:
-        print(f"codex-audit-range: {e}", file=sys.stderr)
+        print(f"gemini-audit-range: {e}", file=sys.stderr)
         return ERROR
     if not picked:
         undated = (
@@ -184,7 +183,7 @@ def main(argv=None) -> int:
         parent = git(["rev-parse", "--verify", f"{picked[0][1]}~1"]).stdout.strip()
     except CmdError as e:
         print(
-            f"codex-audit-range: the oldest merge {picked[0][1]} has no parent: {e}",
+            f"gemini-audit-range: the oldest merge {picked[0][1]} has no parent: {e}",
             file=sys.stderr,
         )
         return ERROR

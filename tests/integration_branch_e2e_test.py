@@ -98,7 +98,7 @@ class SpecLife:
             Path(home, ".claude", "projects")
         )  # empty: no cost attributable
         Path(self.transcripts).mkdir(parents=True)
-        # The Codex pass skipped by the size gate, on record, for the spec's review.
+        # The Gemini pass skipped by the size gate, on record, for the spec's review.
         code, out = self.run_tool(
             self.primary,
             "python3",
@@ -109,7 +109,7 @@ class SpecLife:
             "--ticket",
             "3",
             "--type",
-            "codex-gate",
+            "gemini-gate",
             "--skip-reason",
             "size",
         )

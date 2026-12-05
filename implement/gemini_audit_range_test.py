@@ -1,6 +1,6 @@
-"""Tests for `codex-audit-range.py`: which merged PRs skipped the Codex
-gate for size or the reserve ceiling since the last audit mark, and the one
-range a Codex audit reviews. Every test runs the command line against a
+"""Tests for `gemini-audit-range.py`: which merged PRs skipped the Gemini
+pass for size or the reserve ceiling since the last audit mark, and the one
+range a Gemini audit reviews. Every test runs the command line against a
 fabricated repo and ledger; nothing reaches the real ~/.cache."""
 
 import os
@@ -9,19 +9,19 @@ import sys
 from pathlib import Path
 
 import pytest
-from codex_audit_fixtures import GIT_ENV, GitRepoCase, skip_row
+from gemini_audit_fixtures import GIT_ENV, GitRepoCase, skip_row
 
-SCRIPT = Path(__file__).resolve().parent / "codex-audit-range.py"
+SCRIPT = Path(__file__).resolve().parent / "gemini-audit-range.py"
 
 
 def pass_row(ticket, repo="skills"):
     return {
-        "row_id": f"{repo}/{ticket}/codex-gate/1/codex-adversarial-{ticket}-gate",
+        "row_id": f"{repo}/{ticket}/gemini-gate/1/gemini-adversarial-{ticket}-gate",
         "origin": "append",
         "repo": repo,
         "ticket": ticket,
         "tickets": [ticket],
-        "type": "codex-gate",
+        "type": "gemini-gate",
         "findings": [],
         "status": {"fields": {"findings": {"status": "known"}}},
     }
@@ -89,10 +89,9 @@ def skipped(case):
         [
             skip_row(10, "size"),
             skip_row(11, "size"),
-            skip_row(12, "codex usage 100% — capped, resets 2026-10-03 17:53"),
+            skip_row(12, "gemini usage 100% — capped, resets 2026-10-03 17:53"),
             pass_row(13),
             skip_row(14, "ceiling"),
-            skip_row(13, "ceiling", phase="second"),  # its gate pass ran
             skip_row(12, "size", repo="sudokupad-art"),
         ]
     )  # merged here, but another repo's skip
@@ -196,7 +195,7 @@ def test_skips_only_before_the_mark_or_of_other_reasons_exit_non_zero(case):
     mark = case.commit("audit mark", "2026-09-25T00:00:00+00:00")
     case.merge(102, 12, "2026-09-27T12:00:00+00:00")
     case.write_ledger(
-        [skip_row(10, "size"), skip_row(12, "codex usage 100% — capped"), pass_row(12)]
+        [skip_row(10, "size"), skip_row(12, "gemini usage 100% — capped"), pass_row(12)]
     )
     r = case.run_script(mark)
     assert r.returncode == EMPTY, r.stderr
@@ -234,4 +233,4 @@ def test_outside_a_repo_is_a_git_error_not_a_bad_mark(case):
 def test_a_missing_ledger_is_an_error_not_an_empty_set(case):
     r = case.run_script("2026-09-01")
     assert r.returncode == 2
-    assert "codex-audit-range:" in r.stderr
+    assert "gemini-audit-range:" in r.stderr

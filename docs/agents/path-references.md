@@ -51,9 +51,10 @@ twin the exclusion does not cover, which fails on the check's message.
   with a scheme (`https:`, `mailto:`), a bare `#anchor`, a leading `/` or `~`
   are not read.
 - **Dated records as sources**: `docs/research/`, `docs/adr/`,
-  `docs/agents/friction-log.md` and `tests/fixtures/` are never read for
-  references, as they describe files at the time and in the repos they were
-  written about. A reference from another file into them still resolves.
+  `docs/agents/friction-log.md`, `docs/agents/ablations.md` and
+  `tests/fixtures/` are never read for references, as they describe files at
+  the time and in the repos they were written about. A reference from another
+  file into them still resolves.
 - **Vendored and generated trees**: only tracked files are known, so an
   untracked or ignored tree (`node_modules/`, a build output) never resolves
   a path and a path into one is read as not rooted. This repo tracks none.

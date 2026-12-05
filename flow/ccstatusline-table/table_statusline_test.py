@@ -20,6 +20,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "../../common"))
 import fixture_identity
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1] / "implement"))
+from gemini_usage_fixtures import CACHE_REL, cache, install_agy
+
 LINE = HERE / "table-statusline.py"
 
 spec = importlib.util.spec_from_file_location("table_statusline", LINE)
@@ -267,18 +270,14 @@ def test_git_does_not_swallow_programming_errors(monkeypatch, tmp_path):
 
 @pytest.fixture
 def env(tmp_path):
-    """Temp HOME/CODEX_HOME and a `codex` that fails, so no helper reaches
-    the network."""
+    """Temp HOME and an `agy` that fails, so no helper reaches the network."""
     stub = tmp_path / "bin"
     stub.mkdir()
-    codex = stub / "codex"
-    codex.write_text("#!/bin/sh\nexit 1\n")
-    codex.chmod(0o755)
+    install_agy(stub)
     home = tmp_path / "home"
     home.mkdir()
     return {
         "HOME": str(home),
-        "CODEX_HOME": str(home / ".codex"),
         "PATH": f"{stub}:{os.environ['PATH']}",
         "GIT_CONFIG_GLOBAL": os.environ["GIT_CONFIG_GLOBAL"],
         "GIT_CONFIG_NOSYSTEM": "1",
@@ -296,6 +295,7 @@ def render_raw(env, stdin_text, cwd):
         cwd=cwd,
     )
     assert p.returncode == 0, p.stderr
+    assert not (Path(env["HOME"]) / "agy-called").exists(), "a render called agy"
     return p.stdout
 
 
@@ -327,6 +327,7 @@ def test_main_renders_cells(env, repo, tmp_path):
         "proj",
         "Ctx 42.5k",
         "42% 2d · 12% 3h",
+        "Gem ?",
         "⎇ main +1,-0",
     ]
     assert out.splitlines()[0].startswith("╭") and out.splitlines()[-1].startswith("╰")
@@ -368,21 +369,33 @@ def test_main_does_not_swallow_a_stdin_programming_error(monkeypatch, capsys, en
         run_main(monkeypatch, capsys, env, {})
 
 
-def test_main_codex_cell_from_fresh_cache(env, repo):
-    cache = Path(env["CODEX_HOME"])
-    cache.mkdir()
+def test_main_gemini_cell_from_a_cached_reading(env, repo):
+    path = Path(env["HOME"]) / CACHE_REL
+    path.parent.mkdir(parents=True)
     now = time.time()
-    (cache / "usage-cache.json").write_text(
-        json.dumps(
-            {
-                "fetchedAt": now,
-                "primary": {"usedPercent": 12.0, "resetsAt": now + 3 * 86400 + 60},
-                "secondary": None,
-            }
-        )
-    )
+    path.write_text(json.dumps(cache(12, resets=now + 3 * 86400 + 600, five_hour=4)))
     out = render(env, {"cwd": str(repo)}, repo)
-    assert "Cdx 12% 3d" in out
+    assert "Gem 5h 4% · 7d 12% 3d" in cells(out)
+
+
+def test_main_gemini_cell_with_no_cache_is_an_unknown_marker(env, repo):
+    out = render(env, {"cwd": str(repo)}, repo)
+    assert "Gem ?" in cells(out)
+    assert not any("100%" in c for c in cells(out))
+
+
+def test_main_gemini_cell_is_unknown_when_its_helper_prints_nothing(
+    monkeypatch, capsys, env, repo
+):
+    """A helper that crashed or timed out prints nothing: the cell says unknown, never vanishes."""
+    real = ts.run
+
+    def silent_gemini(cmd, *args, **kwargs):
+        return "" if cmd[-1].endswith("gemini-usage.py") else real(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(ts, "run", silent_gemini)
+    out = run_main(monkeypatch, capsys, env, {"cwd": str(repo)})
+    assert "Gem ?" in cells(out)
 
 
 def test_main_graft_line_when_wired(env, repo):
@@ -422,7 +435,14 @@ def test_main_in_process_full_row(monkeypatch, capsys, env, repo, tmp_path):
         },
     }
     out = run_main(monkeypatch, capsys, env, session)
-    assert cells(out) == ["S 5.5", "proj", "Ctx 20.5k", "50% 1d", "⎇ main +0,-0"]
+    assert cells(out) == [
+        "S 5.5",
+        "proj",
+        "Ctx 20.5k",
+        "50% 1d",
+        "Gem ?",
+        "⎇ main +0,-0",
+    ]
 
 
 def test_main_in_process_empty_stdin(monkeypatch, capsys, env, tmp_path):

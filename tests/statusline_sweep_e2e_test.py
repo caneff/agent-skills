@@ -31,10 +31,13 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "implement"))
+from gemini_usage_fixtures import install_agy
+
 STATUSLINE = ROOT / "flow/ccstatusline-table"
 SELF_TEST_SCRIPTS = {
     "flow/ccstatusline-table/table-statusline.py": "--selftest",
-    "flow/ccstatusline-table/helpers/codex-usage.py": "--selftest",
+    "flow/ccstatusline-table/helpers/gemini-usage.py": "--selftest",
     "flow/ccstatusline-table/helpers/usage-segment.sh": "--selftest",
     "skills-safe-update/scripts/upstream.py": "--selfcheck",
 }
@@ -47,17 +50,15 @@ PURPLE, ORANGE, GREEN = (
 
 
 def _env(tmp_path):
-    """A temp HOME and a failing `codex`, so no helper reads Chris's caches
+    """A temp HOME and a failing `agy`, so no helper reads Chris's caches
     or reaches the network; no GIT_* from the caller."""
     stub = tmp_path / "bin"
     stub.mkdir(exist_ok=True)
-    (stub / "codex").write_text("#!/bin/sh\nexit 1\n")
-    (stub / "codex").chmod(0o755)
+    install_agy(stub)
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
     return {
         "HOME": str(home),
-        "CODEX_HOME": str(home / ".codex"),
         "PATH": f"{stub}:{os.environ['PATH']}",
         "GIT_CONFIG_NOSYSTEM": "1",
         "GIT_CONFIG_GLOBAL": str(tmp_path / "gitconfig"),
@@ -75,6 +76,7 @@ def _statusline(tmp_path, session, script=STATUSLINE / "table-statusline.py"):
         timeout=30,
     )
     assert p.returncode == 0, p.stderr
+    assert not (tmp_path / "home" / "agy-called").exists(), "a render called agy"
     return p
 
 

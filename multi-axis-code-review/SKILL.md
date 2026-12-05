@@ -12,7 +12,7 @@ three axes (it was two until #732; callers still saying "two-axis" mean this):
 - **Correctness** — how does it fail in the field, and does each new test witness what it claims?
 
 The axes run as **parallel sub-agents** so they don't pollute each other's context, then this skill aggregates their findings.
-In the implement lane the Codex adversarial pass runs beside them in the same wave (`implement/SKILL.md` § Review); this skill spawns and aggregates the axes only.
+In the implement lane the Gemini pass runs beside them in the same wave (`implement/SKILL.md` § Review); this skill spawns and aggregates the axes only.
 
 The issue tracker should have been provided to you — run `/setup-matt-pocock-skills` if `docs/agents/issue-tracker.md` is missing.
 
@@ -68,9 +68,9 @@ against **its own first parent**, and the capture is those per-commit diffs
 concatenated, oldest first. A commit nobody named cannot appear, however it is
 interleaved — which is a tighter guarantee than three-dot gives, since
 three-dot still carries everything on the branch side of the fork point. The
-two-dot form is what the mode is a defence against: in the #888 Codex trial one
-two-dot comparison read 18 files and 1080 deletions of other people's merged
-work, against 2 files and 37 insertions three-dot.
+two-dot form is what the mode is a defence against: in the #888 second-model
+trial one two-dot comparison read 18 files and 1080 deletions of other
+people's merged work, against 2 files and 37 insertions three-dot.
 
 The axes read the union as **one change**. A file two named commits both touch
 appears twice in the capture; that is the same file edited in sequence, not two

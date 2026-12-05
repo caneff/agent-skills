@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Codex usage preflight: may a Codex run start?
+"""Gemini usage preflight: may a Gemini run start?
 
-Run before every Codex launch — the review wave's adversarial pass
-(`SKILL.md` § The Codex pass) and the Codex lane (`codex-lane.md`). Reads
-the usage cache `flow/ccstatusline-table/helpers/codex-usage.py` keeps under
-`$CODEX_HOME`; when that cache is missing, stale or unreadable it refreshes
-it through the helper's own live fetch, which still answers at the cap.
+Run before every launch of a review on Gemini quota — the review wave's merge-time
+pass (`SKILL.md` § The Gemini pass) and the weekly audit. Reads the usage cache
+the status line's `flow/ccstatusline-table/helpers/gemini-usage.py` shows; when
+that cache is missing, stale or holds no weekly reading it refreshes it with an
+`agy -p /usage` call of its own, which costs no model turn, and writes it back.
+Percent used is `1 - remaining_fraction` of the `gemini-weekly` bucket; the
+`gemini-5h` bucket is the status line's to show and gates nothing.
 
 One line on stdout, and an exit status the caller branches on:
 
   0   proceed — usage is under RESERVE_PERCENT (under 100% with `--audit`); a PR's
-      line ends with why: `churn <n> >= <threshold>` or `needs-codex label forced
+      line ends with why: `churn <n> >= <threshold>` or `needs-gemini label forced
       it, churn <n> < <threshold>`
   20  capped — usage is at or above RESERVE_PERCENT (100% included, so the
       weekly audit reads the skip), at 100% under `--audit`, or the
@@ -23,21 +25,24 @@ PR's workspace, the gate sums the added plus deleted lines of `<ref>...HEAD`
 in files that are neither Markdown nor tests (what `tests/all.sh` discovers —
 `*_test.py`, `*.test.sh`, a mod's `*.test.ts`, `audit.py` — or anything under
 a `tests/` directory). Below SIZE_THRESHOLD it answers 40, `under size threshold (<churn>
-< <threshold>)`, before any usage read, so a skipped PR costs no RPC — unless
+< <threshold>)`, before any usage read, so a skipped PR costs no `agy` call — unless
 any of the clump's tickets carries FORCE_LABEL, which sends it on to the usage
 read. The label bypasses the size check only; the kill switch, the reserve
 ceiling and the cap still answer 20. With no arguments there is no size check:
-the Codex lane's launches have no PR diff to measure.
+the launch has no PR diff to measure.
 A `git` or `gh` failure, or a diff that changes no files at all (HEAD is the
 base, so this is not the PR's workspace), is 30 `size check failed: ...`,
 never a size verdict.
 
-The kill switch is `~/.config/agent-skills/codex-reviews-off`, any content:
+The kill switch is `~/.config/agent-skills/gemini-reviews-off`, any content:
 while it exists every check is 20, answered before the size check or any
-cache read or live fetch, so a disabled gate costs no RPC. Removing the file
-re-enables Codex reviews.
+cache read or `agy` call. Removing the file turns Gemini reviews on.
 
-A missing, stale or malformed reading is 30, never 0: it is not headroom.
+A missing, stale or malformed weekly reading is 30, never 0: it is not headroom.
+That includes a missing `gemini-weekly` bucket, a missing fraction and a
+`1970-01-01` reset, except the unused week: a fraction of exactly 1 with that
+reset is 0% used (`gemini-usage.py` § docstring), its line `resets on first use`
+and its `--percent` reading `0 0`.
 
 RESERVE_PERCENT is the reserve ceiling: every launch stops there, its line
 `usage <pct>% at or above reserve ceiling <ceiling>%, resets <when>`, so the
@@ -45,95 +50,133 @@ weekly audit of skipped PRs always has quota left. `--audit` marks the audit's
 own launch and lifts the ceiling to the 100% cap; it takes no size check, since
 the audit reviews merged PRs, not one PR's workspace. FORCE_LABEL never lifts it.
 
-`--percent` prints the worst window's percentage and its reset time
+`--percent` prints the weekly percentage used and its reset time
 (`12.5 1790000000`), or `unknown` with exit 30, and is always 0 or 30. It
 ignores the cache and reads live, since a cached reading can be 30 minutes
 old and a pass is shorter than that. It also ignores the kill switch: a reading
-is not a launch. The controller takes it just before a
-Codex launch and just after the run, and both go into the pass's record for
-`review_ledger.py` (#1269). The reset time names the window, so two readings
-of different windows are never subtracted.
+is not a launch. A pass takes it just before the run and just after, and both
+go into the pass's record for `review_ledger.py` (#1269). The reset time names
+the window, so two readings of different windows are never subtracted.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
 import json
+import os
+import signal
+import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import NamedTuple
 
-# The helper's 1.3s RPC_TIMEOUT is tuned to a statusline tick; a loaded box
-# answers in 0.6-1.2s, and a spurious timeout here skips a pass (exit 30).
-REFRESH_TIMEOUT = 5.0
 HELPER = (
     Path(__file__).resolve().parent.parent
-    / "flow/ccstatusline-table/helpers/codex-usage.py"
+    / "flow/ccstatusline-table/helpers/gemini-usage.py"
 )
 
-# A PR pass runs only on this much churn (basis
-# docs/research/2026-10-03-codex-yield-by-pr-size.md), unless FORCE_LABEL forces it.
+# A PR pass runs only on this much churn (basis: the 2026-10-03 yield-by-PR-size
+# note in docs/research/), unless FORCE_LABEL forces it.
 SIZE_THRESHOLD = 300
 # Launches stop here so the weekly audit keeps the rest of the window;
 # `--audit` lifts it.
 RESERVE_PERCENT = 70
-FORCE_LABEL = "needs-codex"
+FORCE_LABEL = "needs-gemini"
+# A healthy `agy -p /usage` takes about 2s; a loaded box gets room, since a spurious timeout
+# skips a pass.
+AGY_TIMEOUT = 30
 
 PROCEED, CAPPED, UNKNOWN, SMALL = 0, 20, 30, 40
 
 
+class Verdict(NamedTuple):
+    """The gate's answer: its exit status, its line, and for a stop the skip reason a ledger row
+    carries (`ablation`, `ceiling`, `size` or `unmeasured`; None to proceed)."""
+
+    status: int
+    line: str
+    reason: str | None = None
+
+
 def kill_switch() -> Path:
-    return Path.home() / ".config/agent-skills/codex-reviews-off"
+    return Path.home() / ".config/agent-skills/gemini-reviews-off"
 
 
 def load_helper():
-    spec = importlib.util.spec_from_file_location("codex_usage", HELPER)
+    spec = importlib.util.spec_from_file_location("gemini_usage", HELPER)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
 
 
-def worst_window(helper, limits: object, now: float) -> tuple[float, float] | None:
-    """(worst usedPercent, its resetsAt) across the windows, or None.
-
-    A window that is present but malformed, or whose reset has passed (its
-    percentage describes a window that no longer exists), voids the whole
-    reading; an absent window (`secondary: null`) is simply not there.
-    """
-    if not isinstance(limits, dict):
+def parse_reply(text: str) -> dict | None:
+    """The buckets by id of an `agy -p /usage` JSON reply, or None when it is not a successful one."""
+    try:
+        reply = json.loads(text)
+        if reply["status"] != "SUCCESS":
+            return None
+        return {
+            b["id"]: b
+            for group in reply["command"]["data"]["groups"]
+            for b in group["buckets"]
+        }
+    except (ValueError, KeyError, TypeError):
         return None
-    worst = None
-    for key in ("primary", "secondary"):
-        win = limits.get(key)
-        if win is None:
-            continue
-        parsed = helper.valid_window(win)
-        if parsed is None:
-            return None
-        pct, resets = parsed
-        if resets <= now:
-            return None
-        if worst is None or pct > worst[0]:
-            worst = (pct, resets)
-    return worst
+
+
+def fetch_live() -> dict | None:
+    """The buckets of a fresh `agy -p /usage`, or None. Costs no model turn."""
+    try:
+        proc = subprocess.Popen(
+            ["agy", "-p", "/usage", "--output-format", "json"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            cwd=Path.home(),  # not whatever project the caller happens to sit in
+            start_new_session=True,
+            text=True,
+        )
+    except OSError:
+        return None
+    try:
+        out, _ = proc.communicate(timeout=AGY_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        # The whole group: a child of `agy` holding the pipe would keep communicate() waiting.
+        with contextlib.suppress(OSError):
+            os.killpg(proc.pid, signal.SIGKILL)
+        proc.communicate()
+        return None
+    return parse_reply(out) if proc.returncode == 0 else None
+
+
+def write_cache(path: Path, buckets: dict, now: float) -> None:
+    """Write the status line's cache atomically: a reader must never see a torn file."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(json.dumps({"fetchedAt": now, "buckets": buckets}))
+        tmp.replace(path)
+    except OSError:
+        pass
 
 
 def reading(live_only: bool = False) -> tuple[float, float] | None:
-    """(worst usedPercent, its resetsAt) from the cache, refreshed live when it
-    is missing or stale, or None when no fresh, well-formed reading exists.
-    `live_only` skips the cache: a reading taken around an event must not be
-    older than the event."""
+    """(weekly percent used, its reset time) from the cache, refreshed from `agy`
+    when it is missing, stale or holds no weekly reading, or None when no fresh weekly
+    reading exists. `live_only` skips the cache: a reading taken around an event must
+    not be older than the event."""
     helper = load_helper()
-    helper.RPC_TIMEOUT = REFRESH_TIMEOUT
     now = time.time()
-    worst = None if live_only else worst_window(helper, helper.read_cache(now), now)
-    if worst is None:
-        live = helper.fetch_live()
-        if live is not None:
-            helper.write_cache(live, now)
-            worst = worst_window(helper, live, now)
-    return worst
+    buckets = None if live_only else helper.read_cache(now)
+    if helper.window(buckets, helper.WEEKLY, now) is None:
+        buckets = fetch_live()
+        if helper.window(buckets, helper.WEEKLY, now) is None:
+            return None
+        write_cache(helper.CACHE_PATH, buckets, now)
+    return helper.window(buckets, helper.WEEKLY, now)
 
 
 def is_counted(path: str) -> bool:
@@ -198,14 +241,15 @@ def forced(tickets: list[str]) -> bool:
 
 def check(
     base: str | None = None, tickets: list[str] = (), audit: bool = False
-) -> tuple[int, str]:
+) -> Verdict:
     """`base` and the clump's `tickets` mark a PR's gate pass; without `base`, no size check.
     `audit` lifts the reserve ceiling to the cap."""
     switch = kill_switch()
     if switch.exists():
-        return (
+        return Verdict(
             CAPPED,
-            f"codex reviews off by Chris's ruling ({switch}) — remove the file to re-enable",
+            f"gemini reviews off by Chris's ruling ({switch}) — remove the file to re-enable",
+            "ablation",
         )
     why = None
     if base is not None:
@@ -216,7 +260,9 @@ def check(
             elif forced(tickets):
                 why = f"{FORCE_LABEL} label forced it, churn {lines} < {SIZE_THRESHOLD}"
             else:
-                return SMALL, f"under size threshold ({lines} < {SIZE_THRESHOLD})"
+                return Verdict(
+                    SMALL, f"under size threshold ({lines} < {SIZE_THRESHOLD})", "size"
+                )
         except (
             SizeCheckError,
             OSError,
@@ -224,32 +270,41 @@ def check(
             KeyError,
             TypeError,
         ) as exc:  # a missing tool, unreadable output
-            return UNKNOWN, f"size check failed: {exc}"
-    worst = reading()
-    if worst is None:
-        return (
+            return Verdict(UNKNOWN, f"size check failed: {exc}", "unmeasured")
+    weekly = reading()
+    if weekly is None:
+        return Verdict(
             UNKNOWN,
-            "codex usage unknown: no fresh, readable usage cache and the live fetch failed",
+            "gemini usage unknown: no fresh weekly reading in the usage cache and `agy -p /usage` gave none",
+            "unmeasured",
         )
-    pct, resets = worst
-    when = time.strftime("%Y-%m-%d %H:%M", time.localtime(resets))
+    pct, resets = weekly
+    when = (
+        "on first use"
+        if resets == load_helper().UNUSED_RESET
+        else time.strftime("%Y-%m-%d %H:%M", time.localtime(resets))
+    )
     if pct >= RESERVE_PERCENT and not audit:
         # The cap included: the audit reads `ceiling` skips only, so a PR gated at 100% must read as one.
-        return (
+        return Verdict(
             CAPPED,
             f"usage {pct:g}% at or above reserve ceiling {RESERVE_PERCENT}%, resets {when}",
+            "ceiling",
         )
     if pct >= 100:
-        return CAPPED, f"codex usage {pct:g}% — capped, resets {when}"
-    return PROCEED, f"codex usage {pct:g}% — ok, resets {when}" + (
-        f"; {why}" if why else ""
+        return Verdict(
+            CAPPED, f"gemini usage {pct:g}% — capped, resets {when}", "ceiling"
+        )
+    return Verdict(
+        PROCEED,
+        f"gemini usage {pct:g}% — ok, resets {when}" + (f"; {why}" if why else ""),
     )
 
 
 USAGE = (
-    "usage: codex-usage-gate.py [--percent | --audit | --base <ref> --tickets <n>...]"
+    "usage: gemini-usage-gate.py [--percent | --audit | --base <ref> --tickets <n>...]"
 )
-# The flag sets one invocation may carry: no flags is the Codex lane's launch check.
+# The flag sets one invocation may carry: no flags is a launch with no PR to measure.
 MODES = (set(), {"percent"}, {"audit"}, {"base", "tickets"})
 
 
@@ -304,16 +359,16 @@ def main() -> int:
         return UNKNOWN
     if args.percent:
         try:
-            worst = reading(live_only=True)
+            weekly = reading(live_only=True)
         except Exception as exc:
-            worst = None
-            print(f"codex usage unknown: {type(exc).__name__}: {exc}", file=sys.stderr)
-        print("unknown" if worst is None else f"{worst[0]:g} {int(worst[1])}")
-        return UNKNOWN if worst is None else PROCEED
+            weekly = None
+            print(f"gemini usage unknown: {type(exc).__name__}: {exc}", file=sys.stderr)
+        print("unknown" if weekly is None else f"{weekly[0]:g} {int(weekly[1])}")
+        return UNKNOWN if weekly is None else PROCEED
     try:
-        status, line = check(args.base, args.tickets or [], args.audit)
+        status, line, _ = check(args.base, args.tickets or [], args.audit)
     except Exception as exc:
-        status, line = UNKNOWN, f"codex usage unknown: {type(exc).__name__}: {exc}"
+        status, line = UNKNOWN, f"gemini usage unknown: {type(exc).__name__}: {exc}"
     print(line)
     return status
 

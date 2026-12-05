@@ -1,14 +1,13 @@
-"""The Codex usage preflight: `codex-usage-gate.py` reads the usage cache
-and answers with an exit status a controller can branch on — 0 proceed, 20
-capped (skip, no run), 30 unknown (skip, no run), 40 under the size
-threshold.
+"""The Gemini usage preflight: `gemini-usage-gate.py` reads the cached
+`agy -p /usage` reading and answers with an exit status a controller can branch
+on — 0 proceed, 20 capped (skip, no run), 30 no reading (skip, no run), 40 under
+the size threshold.
 
-Every run gets `HOME` set to its temporary directory, so the kill-switch file
-(#1354) on the real box never reaches a test.
+Every run gets `HOME` set to its temporary directory, so neither the real
+kill-switch file nor the real cache reaches a test.
 
-Seam: the script's command line — stdout line and exit status — against a
-cache file under a temporary `$CODEX_HOME`. `PATH` is emptied so a stale or
-missing cache cannot reach a real `codex app-server`.
+Seam: the script's command line — stdout line and exit status — against a cache
+file under a temporary `HOME`, with a stub `agy` the first thing on `PATH`.
 """
 
 import json
@@ -25,21 +24,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import fixture_identity
 
 HERE = Path(__file__).resolve().parent
-GATE = str(HERE / "codex-usage-gate.py")
-DAY = 86400
-SWITCH_REL = Path(".config") / "agent-skills" / "codex-reviews-off"
-GIT = shutil.which("git")
+sys.path.insert(0, str(HERE))
+from gemini_usage_fixtures import (
+    CACHE_REL,
+    DAY,
+    EPOCH_ZERO,
+    SWITCH_REL,
+    bucket,
+    buckets,
+    cache,
+    install_agy,
+    reply,
+    stamp,
+)
 
-FAKE_CODEX = """#!{py}
-import json, os, sys, time
-for line in sys.stdin:
-    msg = json.loads(line)
-    if msg.get("id") == 1:
-        print(json.dumps({{"id": 1, "result": {{}}}}), flush=True)
-    elif msg.get("id") == 2:
-        limits = json.loads(os.environ["FAKE_LIMITS"]) if os.environ.get("FAKE_LIMITS") else None
-        print(json.dumps({{"id": 2, "result": {{"rateLimits": limits}}}}), flush=True)
-"""
+GATE = str(HERE / "gemini-usage-gate.py")
+GIT = shutil.which("git")
 
 FAKE_GH = """#!{py}
 import json, os, sys
@@ -55,54 +55,48 @@ def newdir(tmp_path_factory):
     return lambda: tmp_path_factory.mktemp("d")
 
 
-def cache(pct, resets=None, fetched=None, secondary=None):
-    now = time.time()
-    return {
-        "fetchedAt": now if fetched is None else fetched,
-        "primary": {
-            "usedPercent": pct,
-            "windowDurationMins": 10080,
-            "resetsAt": now + 3 * DAY if resets is None else resets,
-        },
-        "secondary": secondary,
-    }
+def put_cache(home, content):
+    path = Path(home) / CACHE_REL
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content if isinstance(content, str) else json.dumps(content))
+    return path
 
 
 def run(newdir, cache, *args):
-    """(exit status, stdout) with `cache` (a dict, a str, or None) as the cache file."""
+    """(exit status, stdout) with `cache` (a dict, a str, or None) as the cache file and a stub
+    `agy`, the only thing on `PATH`, that fails."""
     d = newdir()
     if cache is not None:
-        (d / "usage-cache.json").write_text(
-            cache if isinstance(cache, str) else json.dumps(cache)
-        )
-    env = {"CODEX_HOME": str(d), "HOME": str(d), "PATH": "/nonexistent"}
+        put_cache(d, cache)
+    bindir = d / "bin"
+    bindir.mkdir()
+    install_agy(bindir)
+    env = {"HOME": str(d), "PATH": str(bindir)}
     p = subprocess.run(
         [sys.executable, GATE, *args], env=env, capture_output=True, text=True
     )
     return p.returncode, p.stdout
 
 
-def run_live(newdir, stale_cache, limits, *args, switch=False):
-    """A stale cache with a fake `codex app-server` answering `limits` (or nothing).
+def run_live(newdir, stale_cache, live, *args, switch=False):
+    """A stale cache with a stub `agy` answering `live` (a reply, a str, or None: it fails).
 
     Returns (exit status, stdout, the cache file's content after the run)."""
     d = newdir()
-    path = d / "usage-cache.json"
-    path.write_text(json.dumps(stale_cache))
+    path = put_cache(d, stale_cache)
     if switch:
-        (d / ".config" / "agent-skills").mkdir(parents=True)
+        (d / SWITCH_REL).parent.mkdir(parents=True)
         (d / SWITCH_REL).touch()
     bindir = d / "bin"
     bindir.mkdir()
-    fake = bindir / "codex"
-    fake.write_text(FAKE_CODEX.format(py=sys.executable))
-    fake.chmod(0o755)
-    env = {"CODEX_HOME": str(d), "HOME": str(d), "PATH": str(bindir)}
-    if limits is not None:
-        env["FAKE_LIMITS"] = json.dumps(limits)
+    install_agy(bindir)
+    env = {"HOME": str(d), "PATH": str(bindir)}
+    if live is not None:
+        env["FAKE_AGY"] = live if isinstance(live, str) else json.dumps(live)
     p = subprocess.run(
         [sys.executable, GATE, *args], env=env, capture_output=True, text=True
     )
+    assert (d / "agy-called").exists(), f"the live read missed the stub: {p.stdout!r}"
     return p.returncode, p.stdout, json.loads(path.read_text())
 
 
@@ -158,18 +152,93 @@ def test_capped(newdir):
     ), out
 
 
-def test_over_100(newdir):
-    assert_gate(run(newdir, cache(103)), 20, "reserve ceiling 70%")
+def stale():
+    return cache(5, fetched=time.time() - 3600)
 
 
-def test_secondary_governs(newdir):
-    assert_gate(
-        run(
-            newdir,
-            cache(10, secondary={"usedPercent": 100, "resetsAt": time.time() + DAY}),
+# The percent is `1 - remaining_fraction` of `gemini-weekly`; the 5-hour bucket does not move it.
+def test_weekly_governs_not_the_five_hour_bucket(newdir):
+    assert_gate(run(newdir, cache(10, five_hour=100)), 0, "10%")
+
+
+# The gate reads `gemini-weekly` alone: a 5-hour bucket with no reading (an idle window reads
+# 1970) neither stops the gate nor sends it to `agy`.
+@pytest.mark.parametrize(
+    "make",
+    [
+        pytest.param(lambda: cache(items=buckets()[:1]), id="no five-hour bucket"),
+        pytest.param(
+            lambda: broken(1, remaining_fraction=None), id="no five-hour fraction"
         ),
-        20,
+        pytest.param(
+            lambda: broken(1, reset_time=EPOCH_ZERO), id="1970 five-hour reset"
+        ),
+    ],
+)
+def test_a_five_hour_bucket_with_no_reading_still_proceeds(newdir, make):
+    d = newdir()
+    put_cache(d, make())
+    bindir = d / "bin"
+    bindir.mkdir()
+    install_agy(bindir)
+    p = subprocess.run(
+        [sys.executable, GATE],
+        env={"HOME": str(d), "PATH": str(bindir)},
+        capture_output=True,
+        text=True,
     )
+    assert p.returncode == 0, p.stdout
+    assert not (d / "agy-called").exists(), "a fresh weekly reading needs no refresh"
+
+
+# Q15 (spec #2241): `agy` reports a week nothing has drawn on as a fraction of exactly 1 with a
+# 1970 reset. That pair is 0% used, not "no reading"; a 1970 reset beside any other fraction stays
+# unknown (`test_absent_or_malformed_cache_is_unknown`, "1970 reset", at 5% used).
+def unused_week():
+    return [bucket("gemini-weekly", 0, EPOCH_ZERO), bucket("gemini-5h", 0, EPOCH_ZERO)]
+
+
+def test_an_unused_week_in_the_cache_proceeds_at_zero(newdir):
+    assert_gate(
+        run(newdir, cache(items=unused_week())),
+        0,
+        "gemini usage 0% — ok, resets on first use",
+    )
+
+
+def test_an_unused_week_read_live_proceeds_and_is_cached(newdir):
+    status, out, after = run_live(newdir, stale(), reply(unused_week()))
+    assert_gate((status, out), 0, "gemini usage 0% — ok, resets on first use")
+    assert after["buckets"]["gemini-weekly"]["reset_time"] == EPOCH_ZERO, after
+
+
+def test_percent_of_an_unused_week_is_zero_at_epoch_zero(newdir):
+    status, out, _ = run_live(newdir, cache(10), reply(unused_week()), "--percent")
+    assert (status, out) == (0, "0 0\n"), out
+
+
+@pytest.mark.parametrize("pct", [1, 50, 100], ids=["99% left", "50% left", "none left"])
+def test_a_1970_reset_beside_any_other_fraction_is_unknown(newdir, pct):
+    items = [bucket("gemini-weekly", pct, EPOCH_ZERO), bucket("gemini-5h", 0)]
+    assert_gate(run(newdir, cache(items=items)), 30, "gemini usage unknown")
+
+
+def test_a_fraction_that_does_not_divide_evenly(newdir):
+    # 1 - 0.3 is 0.7, which times 100 is 70.00000000000001 in floating point.
+    items = buckets()
+    items[0]["remaining_fraction"] = 0.3
+    assert_gate(run(newdir, cache(items=items)), 20, "usage 70% at or above")
+
+
+def broken(index, **changes):
+    """A fresh cache whose bucket `index` (0 weekly, 1 five-hour) has `changes`; None drops the key."""
+    items = buckets()
+    for key, value in changes.items():
+        if value is None:
+            del items[index][key]
+        else:
+            items[index][key] = value
+    return cache(items=items)
 
 
 # Absent or malformed is never headroom.
@@ -177,85 +246,101 @@ def test_secondary_governs(newdir):
     "make",
     [
         pytest.param(lambda: None, id="no cache"),
-        pytest.param(lambda: cache(5, fetched=time.time() - 3600), id="stale cache"),
+        pytest.param(stale, id="stale cache"),
         pytest.param(lambda: "not json", id="corrupt cache"),
-        pytest.param(lambda: cache("5"), id="string percent"),
+        pytest.param(lambda: "[]", id="list cache"),
+        pytest.param(lambda: "5", id="scalar cache"),
+        pytest.param(lambda: {"fetchedAt": time.time()}, id="no buckets"),
+        pytest.param(lambda: cache(items=buckets()[1:]), id="no weekly bucket"),
         pytest.param(
-            lambda: {"fetchedAt": time.time(), "primary": None, "secondary": None},
-            id="null primary",
+            lambda: broken(0, remaining_fraction=None), id="no weekly fraction"
         ),
+        pytest.param(lambda: broken(0, remaining_fraction="1"), id="string fraction"),
+        pytest.param(lambda: broken(0, remaining_fraction=True), id="bool fraction"),
         pytest.param(
-            lambda: {"fetchedAt": time.time(), "primary": {"usedPercent": 5}},
-            id="no reset time",
+            lambda: broken(0, remaining_fraction=float("nan")), id="NaN fraction"
+        ),
+        pytest.param(lambda: broken(0, remaining_fraction=1.5), id="fraction over 1"),
+        pytest.param(
+            lambda: broken(0, remaining_fraction=-0.1), id="negative fraction"
+        ),
+        pytest.param(lambda: broken(0, reset_time=None), id="no reset time"),
+        pytest.param(lambda: broken(0, reset_time=EPOCH_ZERO), id="1970 reset"),
+        pytest.param(lambda: broken(0, reset_time="soon"), id="unparsable reset"),
+        pytest.param(
+            lambda: broken(0, reset_time="2999-01-01T00:00:00"), id="reset with no zone"
         ),
         pytest.param(
             lambda: cache(100, resets=time.time() - 60), id="rolled-over window"
         ),
-        pytest.param(lambda: cache(True), id="bool percent"),
-        # Values json.loads accepts that are not a usage percentage or a reset time.
         pytest.param(
-            lambda: (
-                f'{{"fetchedAt": {time.time():f}, "primary": {{"usedPercent": NaN, "resetsAt": {time.time() + DAY:f}}}}}'
+            lambda: json.dumps(cache()).replace(
+                '"fetchedAt": ', '"fetchedAt": NaN, "x": '
             ),
-            id="NaN percent",
+            id="NaN fetch time",
         ),
-        pytest.param(lambda: cache(-5), id="negative percent"),
-        pytest.param(
-            lambda: (
-                f'{{"fetchedAt": {time.time():f}, "primary": {{"usedPercent": 100, "resetsAt": Infinity}}}}'
-            ),
-            id="infinite reset",
-        ),
-        pytest.param(lambda: "[]", id="list cache"),
-        pytest.param(lambda: "5", id="scalar cache"),
     ],
 )
 def test_absent_or_malformed_cache_is_unknown(newdir, make):
-    assert_gate(run(newdir, make()), 30)
+    assert_gate(run(newdir, make()), 30, "gemini usage unknown")
 
 
-# A stale cache is refreshed from the live answer, and the refreshed reading —
-# not the stale one — decides. The stale cache says 5%; the live answer says 100%.
+# A stale cache is refreshed from `agy`, and the refreshed reading — not the stale one — decides.
+# The stale cache says 5%; `agy` says 100%.
 def test_refresh_reads_live(newdir):
-    stale = cache(5, fetched=time.time() - 3600)
-    live = {"usedPercent": 100, "resetsAt": time.time() + 4 * DAY}
-    status, out, after = run_live(newdir, stale, {"primary": live, "secondary": None})
+    status, out, after = run_live(newdir, stale(), reply(buckets(100)))
     assert_gate((status, out), 20, "100%")
     assert "reserve ceiling 70%" in out, out
-    assert after["primary"]["usedPercent"] == 100, f"cache not rewritten: {after}"
+    assert after["buckets"]["gemini-weekly"]["remaining_fraction"] == 0, after
     assert time.time() - after["fetchedAt"] < 60, f"fetchedAt not renewed: {after}"
 
 
-def test_refresh_returns_nothing(newdir):
-    stale = cache(5, fetched=time.time() - 3600)
-    status, out, after = run_live(newdir, stale, None)
+@pytest.mark.parametrize(
+    "live",
+    [
+        pytest.param(None, id="agy fails"),
+        pytest.param("not json", id="agy prints no JSON"),
+        pytest.param({"status": "ERROR", "error": "quota reached"}, id="error reply"),
+        pytest.param(
+            dict(reply(buckets(5)), status="ERROR"), id="error status beside a reading"
+        ),
+        pytest.param(reply([]), id="empty group"),
+        pytest.param(
+            reply([bucket("gemini-weekly", 5, EPOCH_ZERO), bucket("gemini-5h", 0)]),
+            id="1970 reset",
+        ),
+    ],
+)
+def test_a_refresh_with_no_reading_is_unknown_and_leaves_the_cache(newdir, live):
+    before = stale()
+    status, out, after = run_live(newdir, before, live)
     assert_gate((status, out), 30)
-    assert after == stale, f"a failed refresh must leave the cache alone: {after}"
+    assert after == before, f"a failed refresh must leave the cache alone: {after}"
 
 
-# `--percent` prints the worst window's percentage and reset time from a
-# live read, never the cache: a cached 10% must not stand in for the 12%
-# the pass just spent.
+def test_a_fresh_cache_never_calls_agy(newdir):
+    d = newdir()
+    put_cache(d, cache(5))
+    bindir = d / "bin"
+    bindir.mkdir()
+    install_agy(bindir)
+    p = subprocess.run(
+        [sys.executable, GATE],
+        env={"HOME": str(d), "PATH": str(bindir)},
+        capture_output=True,
+        text=True,
+    )
+    assert (p.returncode, (d / "agy-called").exists()) == (0, False), p.stdout
 
 
+# `--percent` prints the weekly percentage and reset time from a live read, never the cache: a
+# cached 10% must not stand in for the 12% the pass just spent.
 def test_percent_reads_live_not_the_cache(newdir):
     reset = int(time.time() + 4 * DAY)
-    live = {"primary": {"usedPercent": 12.5, "resetsAt": reset}, "secondary": None}
-    status, out, _ = run_live(newdir, cache(10), live, "--percent")
+    items = buckets(resets=stamp(reset))
+    items[0]["remaining_fraction"] = 0.875
+    status, out, _ = run_live(newdir, cache(10), reply(items), "--percent")
     assert (status, out) == (0, f"12.5 {reset}\n"), (status, out)
-
-
-# The worst window governs, and its reset time names it.
-def test_percent_worst_window_governs(newdir):
-    reset = int(time.time() + 4 * DAY)
-    live = {
-        "primary": {"usedPercent": 5, "resetsAt": reset},
-        "secondary": {"usedPercent": 30, "resetsAt": reset + DAY},
-    }
-    assert run_live(newdir, cache(10), live, "--percent")[:2] == (
-        0,
-        f"30 {reset + DAY}\n",
-    )
 
 
 # A fresh-looking cache with no live answer is unknown, never the cached number.
@@ -265,28 +350,24 @@ def test_percent_fresh_cache_without_live_answer_is_unknown(newdir):
 
 
 def test_percent_rolled_over_live_window_is_unknown(newdir):
-    live = {
-        "primary": {"usedPercent": 5, "resetsAt": time.time() - 60},
-        "secondary": None,
-    }
+    live = reply(buckets(5, resets=time.time() - 60))
     assert run_live(newdir, cache(10), live, "--percent")[:2] == (30, "unknown\n")
 
 
-def test_percent_with_no_cache_is_unknown(newdir):
+def test_percent_with_no_cache_and_a_failing_agy_is_unknown(newdir):
     assert run(newdir, None, "--percent") == (30, "unknown\n")
 
 
-# An unreadable reading keeps stdout's `unknown` and says why on stderr, as the sibling path does.
+# An unreadable reading keeps stdout's `unknown` and says why on stderr.
 def test_percent_names_the_cause_on_stderr_and_keeps_stdout(newdir):
     d = newdir()
     # A copy of the gate with no helper beside it: the helper load raises FileNotFoundError.
     (d / "implement").mkdir()
-    gate = d / "implement" / "codex-usage-gate.py"
+    gate = d / "implement" / "gemini-usage-gate.py"
     gate.write_text(Path(GATE).read_text())
-    env = {"CODEX_HOME": str(d), "HOME": str(d), "PATH": "/nonexistent"}
     p = subprocess.run(
         [sys.executable, str(gate), "--percent"],
-        env=env,
+        env={"HOME": str(d), "PATH": "/nonexistent"},
         capture_output=True,
         text=True,
     )
@@ -295,11 +376,11 @@ def test_percent_names_the_cause_on_stderr_and_keeps_stdout(newdir):
         p.stdout,
         p.stderr,
     )
-    assert "codex usage unknown: FileNotFoundError:" in p.stderr, p.stderr
+    assert "gemini usage unknown: FileNotFoundError:" in p.stderr, p.stderr
 
 
-# The kill switch: `~/.config/agent-skills/codex-reviews-off`, any content,
-# turns the gate to CAPPED before any cache read or live fetch.
+# The kill switch: `~/.config/agent-skills/gemini-reviews-off`, any content,
+# turns the gate to CAPPED before any cache read or `agy` call.
 
 
 def run_switch(newdir, content, *args):
@@ -310,8 +391,8 @@ def run_switch(newdir, content, *args):
     if content is not None:
         path.parent.mkdir(parents=True)
         path.write_text(content)
-    (d / "usage-cache.json").write_text(json.dumps(cache(5)))
-    env = {"CODEX_HOME": str(d), "HOME": str(d), "PATH": "/nonexistent"}
+    put_cache(d, cache(5))
+    env = {"HOME": str(d), "PATH": "/nonexistent"}
     p = subprocess.run(
         [sys.executable, GATE, *args], env=env, capture_output=True, text=True
     )
@@ -321,9 +402,7 @@ def run_switch(newdir, content, *args):
 @pytest.mark.parametrize("content", ["", "off\n"], ids=["empty", "any content"])
 def test_switch_present_is_capped(newdir, content):
     status, out, path = run_switch(newdir, content)
-    want = (
-        f"codex reviews off by Chris's ruling ({path}) — remove the file to re-enable\n"
-    )
+    want = f"gemini reviews off by Chris's ruling ({path}) — remove the file to re-enable\n"
     assert (status, out) == (20, want), f"switch {content!r}: {(status, out)!r}"
 
 
@@ -334,20 +413,20 @@ def test_switch_absent(newdir):
 
 # The audit's launch is still a launch: the switch wins over `--audit` too.
 def test_switch_beats_audit(newdir):
-    assert_gate(run_switch(newdir, "", "--audit")[:2], 20, "codex reviews off")
+    assert_gate(run_switch(newdir, "", "--audit")[:2], 20, "gemini reviews off")
 
 
 # `--percent` is a reading, not a launch: the switch leaves it alone.
 # A number in the output proves the switch was ignored: honouring it would print no number.
 def test_switch_leaves_percent_alone(newdir):
     reset = int(time.time() + 4 * DAY)
-    live = {"primary": {"usedPercent": 12.5, "resetsAt": reset}, "secondary": None}
+    live = reply(buckets(12, resets=stamp(reset)))
     status, out, _ = run_live(newdir, cache(10), live, "--percent", switch=True)
-    assert (status, out) == (0, f"12.5 {reset}\n"), (status, out)
+    assert (status, out) == (0, f"12 {reset}\n"), (status, out)
 
 
 # With the switch present the gate reads no usage: a disabled gate costs no RPC. A stale cache would
-# make any read run `codex`, which leaves `<HOME>/codex-called` behind.
+# make any read run `agy`, which leaves `<HOME>/agy-called` behind.
 def test_switch_reads_no_usage(newdir):
     cwd, env = fake_repo(newdir, {"a.py": 5}, switch=True, stale=True)
     p = subprocess.run(
@@ -357,11 +436,11 @@ def test_switch_reads_no_usage(newdir):
         capture_output=True,
         text=True,
     )
-    assert "codex reviews off" in p.stdout and p.returncode == 20, (
+    assert "gemini reviews off" in p.stdout and p.returncode == 20, (
         p.returncode,
         p.stdout,
     )
-    assert not (Path(env["HOME"]) / "codex-called").exists(), (
+    assert not (Path(env["HOME"]) / "agy-called").exists(), (
         "the switch still read usage"
     )
 
@@ -369,7 +448,7 @@ def test_switch_reads_no_usage(newdir):
 # The size check: `--base <ref> --tickets <n>...` makes the gate measure
 # the PR branch's churn against <ref> (added plus deleted lines outside
 # tests and Markdown) and answer 40 when it is under SIZE_THRESHOLD, before
-# any usage read. A `needs-codex` label on any ticket bypasses it.
+# any usage read. A `needs-gemini` label on any ticket bypasses it.
 
 
 def write_lines(root, rel, count):
@@ -398,8 +477,8 @@ def fake_repo(
     ({path: line count}), and whose checked-out `pr` branch renames each (src, dst) of `moves`
     and writes `changes` on top. `labels` maps a ticket number to its label names, served by a
     fake `gh`; `env` runs the gate there with a `pct` usage cache and, with `switch`, the kill
-    switch. With `stale` the cache is an hour old, so any usage read runs the fake `codex`, which
-    leaves `<HOME>/codex-called` behind."""
+    switch. With `stale` the cache is an hour old, so any usage read runs the fake `agy`, which
+    leaves `<HOME>/agy-called` behind."""
     d = str(newdir())
     repo = str(Path(d) / "repo")
     Path(repo).mkdir()
@@ -409,13 +488,7 @@ def fake_repo(
     with (Path(bindir) / "gh").open("w") as f:
         f.write(FAKE_GH.format(py=sys.executable))
     (Path(bindir) / "gh").chmod(0o755)
-    with (Path(d) / "fake_codex.py").open("w") as f:
-        f.write(FAKE_CODEX.format(py=sys.executable))
-    with (Path(bindir) / "codex").open("w") as f:
-        f.write(
-            f'#!/bin/sh\n: >"{d}/codex-called"\nexec {sys.executable} "{d}/fake_codex.py"\n'
-        )
-    (Path(bindir) / "codex").chmod(0o755)
+    install_agy(bindir)
     genv = {"HOME": d, "PATH": bindir, **fixture_identity.env()}
 
     def g(*a):
@@ -435,12 +508,11 @@ def fake_repo(
         write_lines(repo, rel, count)
     g("add", "-A")
     g("commit", "-q", "--allow-empty", "-m", "pr")
-    with (Path(d) / "usage-cache.json").open("w") as f:
-        json.dump(cache(pct, fetched=time.time() - 3600 if stale else None), f)
+    put_cache(d, cache(pct, fetched=time.time() - 3600 if stale else None))
     if switch:
         (Path(d) / ".config" / "agent-skills").mkdir(parents=True)
         (Path(d) / SWITCH_REL).open("w").close()
-    return repo, dict(genv, CODEX_HOME=d, FAKE_LABELS=json.dumps(labels or {}))
+    return repo, dict(genv, FAKE_LABELS=json.dumps(labels or {}))
 
 
 def run_size(newdir, changes, tickets=("1",), base="main", **repo):
@@ -468,9 +540,9 @@ def test_proceed_names_churn(newdir):
 
 def test_proceed_names_label(newdir):
     assert_gate(
-        run_size(newdir, {"a.py": 5}, labels={"1": ["needs-codex"]}),
+        run_size(newdir, {"a.py": 5}, labels={"1": ["needs-gemini"]}),
         0,
-        "needs-codex label forced it, churn 5 < 300",
+        "needs-gemini label forced it, churn 5 < 300",
     )
 
 
@@ -520,7 +592,7 @@ def test_deletions_count(newdir):
 def test_label_forces(newdir):
     assert_gate(
         run_size(
-            newdir, {"a.py": 5}, tickets=("7", "8"), labels={"8": ["needs-codex"]}
+            newdir, {"a.py": 5}, tickets=("7", "8"), labels={"8": ["needs-gemini"]}
         ),
         0,
         "5%",
@@ -529,7 +601,7 @@ def test_label_forces(newdir):
 
 def test_ceiling_beats_label(newdir):
     assert_gate(
-        run_size(newdir, {"a.py": 5}, labels={"1": ["needs-codex"]}, pct=70),
+        run_size(newdir, {"a.py": 5}, labels={"1": ["needs-gemini"]}, pct=70),
         20,
         "usage 70% at or above reserve ceiling 70%",
     )
@@ -541,25 +613,25 @@ def test_ceiling_beats_a_large_pr(newdir):
 
 def test_other_labels_do_not_force(newdir):
     assert (
-        run_size(newdir, {"a.py": 5}, labels={"1": ["ready-for-agent", "codex"]})[0]
+        run_size(newdir, {"a.py": 5}, labels={"1": ["ready-for-agent", "gemini"]})[0]
         == 40
     )
 
 
 def test_switch_beats_label(newdir):
     assert_gate(
-        run_size(newdir, {"a.py": 5}, labels={"1": ["needs-codex"]}, switch=True),
+        run_size(newdir, {"a.py": 5}, labels={"1": ["needs-gemini"]}, switch=True),
         20,
-        "codex reviews off",
+        "gemini reviews off",
     )
 
 
 def test_switch_beats_a_large_pr(newdir):
-    assert_gate(run_size(newdir, {"a.py": 5000}, switch=True), 20, "codex reviews off")
+    assert_gate(run_size(newdir, {"a.py": 5000}, switch=True), 20, "gemini reviews off")
 
 
 def test_switch_beats_a_small_pr(newdir):
-    assert_gate(run_size(newdir, {"a.py": 5}, switch=True), 20, "codex reviews off")
+    assert_gate(run_size(newdir, {"a.py": 5}, switch=True), 20, "gemini reviews off")
 
 
 # A binary file has no lines to review: it counts 0 and does not break the count.
@@ -606,14 +678,14 @@ def test_pure_rename_carries_no_churn(newdir):
     ) == (40, "under size threshold (10 < 300)\n")
 
 
-# A size skip answers before any usage read: with a stale cache any read would run `codex`, and
+# A size skip answers before any usage read: with a stale cache any read would run `agy`, and
 # it never runs. The labelled control proves the marker does appear when the read happens.
 @pytest.mark.parametrize(
     "labels, want_status, want_called",
     [
         pytest.param({}, 40, False, id="size skip reads no usage"),
         pytest.param(
-            {"1": ["needs-codex"]}, 30, True, id="labelled control reads usage"
+            {"1": ["needs-gemini"]}, 30, True, id="labelled control reads usage"
         ),
     ],
 )
@@ -628,7 +700,7 @@ def test_size_skip_answers_before_any_usage_read(
         capture_output=True,
         text=True,
     )
-    called = (Path(env["HOME"]) / "codex-called").exists()
+    called = (Path(env["HOME"]) / "agy-called").exists()
     assert (p.returncode, called) == (want_status, want_called), (
         labels,
         p.returncode,
@@ -662,7 +734,7 @@ def test_size_skip_answers_before_any_usage_read(
 )
 def test_malformed_size_arguments_are_unknown_with_usage(newdir, bad):
     status, out = run(newdir, cache(5), *bad)
-    assert status == 30 and out.startswith("usage: codex-usage-gate.py"), (
+    assert status == 30 and out.startswith("usage: gemini-usage-gate.py"), (
         bad,
         status,
         out,
@@ -708,7 +780,7 @@ def test_empty_diff_is_the_wrong_checkout(newdir):
     ), (status, out)
 
 
-# A missing `gh` is a size check that failed too, never `codex usage unknown` for a read that never ran.
+# A missing `gh` is a size check that failed too, never `gemini usage unknown` for a read that never ran.
 def test_missing_gh_is_a_failed_size_check(newdir):
     cwd, env = fake_repo(newdir, {"a.py": 5})
     (Path(env["HOME"]) / "bin" / "gh").unlink()

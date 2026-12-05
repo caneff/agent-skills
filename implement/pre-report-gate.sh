@@ -62,17 +62,12 @@ fi
 branch=$(git rev-parse --abbrev-ref HEAD)
 if [[ "$branch" =~ ^(implement|spec)-([0-9]+)$ ]]; then
   n=${BASH_REMATCH[2]}
-  # The Codex lane runs no review wave and waives the check by naming why.
   # Light tier never runs this gate.
-  if [ -n "${PRE_REPORT_NO_FIX_CHECK:-}" ]; then
-    dispositions_status="fix check waived, acknowledged: $PRE_REPORT_NO_FIX_CHECK"
-  else
-    check=$(bash "$(dirname "${BASH_SOURCE[0]}")/fix-check.sh" "$n" "$branch" 2>&1)
-    rc=$?
-    [ "$rc" -ne 1 ] || { echo "pre-report gate: $check" >&2; exit 1; }
-    [ "$rc" -eq 0 ] || { echo "pre-report gate: fix-check.sh could not run (exit $rc): $check" >&2; exit 2; }
-    dispositions_status="$check"
-  fi
+  check=$(bash "$(dirname "${BASH_SOURCE[0]}")/fix-check.sh" "$n" "$branch" 2>&1)
+  rc=$?
+  [ "$rc" -ne 1 ] || { echo "pre-report gate: $check" >&2; exit 1; }
+  [ "$rc" -eq 0 ] || { echo "pre-report gate: fix-check.sh could not run (exit $rc): $check" >&2; exit 2; }
+  dispositions_status="$check"
 else
   dispositions_status="branch '$branch' is not implement-<n> or spec-<n>, dispositions not looked for"
 fi

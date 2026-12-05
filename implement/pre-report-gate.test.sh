@@ -127,8 +127,8 @@ ran_rows() {
   done
 }
 for a in standards spec correctness; do : >"$reviews/findings-$a-7.jsonl"; : >"$reviews/findings-$a-7.done"; done
-# No Codex record, so the ledger must say why (the size gate skipped it).
-printf '%s\n' '{"repo": "repo", "ticket": 7, "tickets": [7], "type": "codex-gate", "status": {"fields": {"findings": {"status": "skipped"}}}}' \
+# No Gemini record, so the ledger must say why (the size gate skipped it).
+printf '%s\n' '{"repo": "repo", "ticket": 7, "tickets": [7], "type": "gemini-gate", "status": {"fields": {"findings": {"status": "skipped"}}}}' \
   >"$cache_home/.cache/agent-reviews/ledger.jsonl"
 printf '%s\n' '{"id": "S1", "axis": "standards", "severity": "hard", "file": "f", "title": "t"}' >"$reviews/findings-standards-7.jsonl"
 ran_rows 7 >>"$cache_home/.cache/agent-reviews/ledger.jsonl"
@@ -148,20 +148,14 @@ else
   echo "FAIL: disposed review — want exit 0 + the check's line, got $rc: $out"; fails=1
 fi
 
-# The Codex lane runs no review wave: it waives the check by naming why, and
-# the reason lands in the pass line.
+# No variable waives the check: an exported reason leaves a missing
+# dispositions file a refusal.
 rm "$reviews/dispositions-7.jsonl"
-out=$(wt env PRE_REPORT_NO_FIX_CHECK="codex lane, no Claude axes"); rc=$?
-if [ "$rc" = 0 ] && [[ "$out" == *"waived"* ]] && [[ "$out" == *"codex lane, no Claude axes"* ]]; then
-  echo "PASS: PRE_REPORT_NO_FIX_CHECK waives the check and quotes the reason"
-else
-  echo "FAIL: waiver — want exit 0 + 'waived' + reason, got $rc: $out"; fails=1
-fi
-out=$(wt env PRE_REPORT_NO_FIX_CHECK=""); rc=$?
+out=$(wt env PRE_REPORT_NO_FIX_CHECK="no review wave"); rc=$?
 if [ "$rc" = 1 ] && [[ "$out" == *"dispositions-7.jsonl is missing"* ]] && [[ "$out" != *"waived"* ]]; then
-  echo "PASS: an empty PRE_REPORT_NO_FIX_CHECK is not a waiver"
+  echo "PASS: PRE_REPORT_NO_FIX_CHECK waives nothing"
 else
-  echo "FAIL: empty waiver — want exit 1 + 'dispositions-7.jsonl is missing' and no 'waived', got $rc: $out"; fails=1
+  echo "FAIL: waiver — want exit 1 + 'dispositions-7.jsonl is missing' and no 'waived', got $rc: $out"; fails=1
 fi
 
 # A check that could not run (no fix_check.py beside the gate) is an
@@ -238,7 +232,7 @@ git -C "$repo" worktree add -q -b spec-6 "$tmp/spec-6" main
 echo fix > "$tmp/spec-6/spec-fix.txt"; git -C "$tmp/spec-6" add -A; git -C "$tmp/spec-6" commit -qm spec-fix
 spec_tip=$(git -C "$tmp/spec-6" rev-parse HEAD)
 for a in standards spec correctness; do : >"$reviews/findings-$a-6.jsonl"; : >"$reviews/findings-$a-6.done"; done
-printf '%s\n' '{"repo": "repo", "ticket": 6, "tickets": [6], "type": "codex-gate", "status": {"fields": {"findings": {"status": "skipped"}}}}' \
+printf '%s\n' '{"repo": "repo", "ticket": 6, "tickets": [6], "type": "gemini-gate", "status": {"fields": {"findings": {"status": "skipped"}}}}' \
   >>"$cache_home/.cache/agent-reviews/ledger.jsonl"
 printf '%s\n' '{"id": "P1", "axis": "spec", "severity": "hard", "file": "f", "title": "t"}' >"$reviews/findings-spec-6.jsonl"
 ran_rows 6 >>"$cache_home/.cache/agent-reviews/ledger.jsonl"

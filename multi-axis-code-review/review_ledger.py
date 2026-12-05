@@ -8,9 +8,9 @@
                              --mutation-id ID --seconds S --status-file PATH
                              [--mutated-file F --old-sha256 H] [--output-file PATH] [--tokens I,O,CW,CR]
                              [--round K] [--ledger PATH]
-    review_ledger.py append  --repo R --ticket N --type codex-gate|codex-second
+    review_ledger.py append  --repo R --ticket N --type gemini-gate
                              [--skip-reason WHY | --refusal WHY] [--cache DIR] [--ledger PATH]
-    review_ledger.py append  --repo R --type codex-audit (--record PATH [--refusal WHY] | --skip-reason WHY)
+    review_ledger.py append  --repo R --type gemini-audit (--record PATH [--refusal WHY] | --skip-reason WHY)
                              [--ledger PATH]
     review_ledger.py append  --repo R --ticket N --type standards|spec|correctness --skip-reason WHY [--ledger PATH]
     review_ledger.py correct --repo R --ticket N --row ROW_ID --outcome red|green|unknown --reason WHY
@@ -20,6 +20,7 @@
     review_ledger.py escapes --repo-dir CHECKOUT [--ledger PATH] [--days 14] [--fix-pattern RE] [--no-fetch]
                              [--format md|json]
     review_ledger.py cache-dir [--repo NAME]
+    review_ledger.py migrate [--ledger PATH]
     review_ledger.py report  [--ledger PATH] [--weights FILE] [--prices FILE] [--split 1/k|none]
                              [--format md|json]
 
@@ -57,39 +58,39 @@ in the ledger, so changing any of them needs no reharvest. `report` sums cost ov
 rows only, counts the rest, and divides value by dollars over rows whose cost and findings
 are both known.
 
-Codex rows (#1267) are harvested from `codex-adversarial-<n>-<phase>.{json,out}` records in the cache:
-typed `codex-gate`, `codex-second` or `codex-third` (`gate-retry` is a gate row; `early` is listed, not
-harvested; `codex-third` rows were written before #1360 made the second pass final, and `append`
-refuses the type), wall clock from the record's `started` and `completed`, findings from the `.out`'s
-`- [severity] title (file:lines)` lines with severity as written, outcomes from the ticket's dispositions
-sidecar lines `codex-<phase>-<label>` (label: the finding's number, or its severity's initial and number
-among that severity; a split disposition's two halves `<id>a` and `<id>b` join as one; no such line is
-`unknown`). Usage change is `unknown` on every backfilled row. A record with a non-zero status is a refusal
-row: no findings, counted in `report`'s `refused` column and never in `clean passes`. Outcomes are read from
-the dispositions sidecar only. Since #1401 the worker writes a line for every finding, Codex's included
-(`implement/SKILL.md` § Review step 3); before it, the controller wrote one by rule for a `leftover` alone,
-so most backfilled Codex outcomes are `unknown` and the known ones skew to leftover. A `.out` whose
+Gemini rows are harvested from `gemini-adversarial-<n>-gate.{json,out}` records in the cache and typed
+`gemini-gate` (a record of any other phase is listed, not harvested), wall clock from the
+record's `started` and `completed`, findings from the `.out`'s `- [severity] title (file:lines)` lines with
+severity as written, outcomes from the ticket's dispositions sidecar lines `gemini-gate-<label>` (label: the
+finding's number, or its severity's initial and number among that severity; a split disposition's two halves
+`<id>a` and `<id>b` join as one; no such line is `unknown`). A record with a non-zero status is a refusal
+row: no findings, counted in `report`'s `refused` column and never in `clean passes`. A `.out` whose
 findings cannot be read is `unknown`, never empty.
 
-Codex rows from `append` (#1269) are the ones the controller writes at merge, one per pass. The pass's
-record carries `usage_before` and `usage_after`, each `<percent> <resetsAt>` as `implement/codex-usage-gate.py
+Gemini rows from `append` are the ones `implement/gemini-gate-run.py` writes from the worker's wave, one per pass. The pass's
+record carries `usage_before` and `usage_after`, each `<percent> <resetsAt>` as `implement/gemini-usage-gate.py
 --percent` prints it from a live read, taken just before the launch and just after the run. `append --type
-codex-<phase>` and `harvest` both read them into the row's usage change, the percentage points between the two
+gemini-gate` and `harvest` both read them into the row's usage change, the percentage points between the two
 readings of one window (the reset time names the window). A reading that is missing, unreadable or failed, two
 readings of different windows, and a percentage that fell are `unknown` with the reason, never zero; usage is
-per account, so other Codex use during the pass is counted in it. A pass not launched (the weekly limit, a
+per account, so other Gemini use during the pass is counted in it. A pass not launched (the weekly limit, a
 spent budget) is appended with `--skip-reason` and no record: zero wall clock and a known zero change, findings
 status `skipped`, counted in `report`'s `skipped` column and never in `clean passes`. A run the gate refuses
 as raced or stale is appended with `--refusal WHY`: its findings describe a diff the PR no longer has, so
 the row holds none and counts as refused, and a later `harvest` keeps it.
 
-An audit row (#1361) is the weekly Codex audit's one run over the merged PRs that skipped the
-gate (`implement/codex-audit-range.py`): `append --type codex-audit --record PATH`, no ticket. The
+An audit row (#1361) is the weekly audit's one run over the merged PRs that skipped the
+gate: `append --type gemini-audit --record PATH`, no ticket. The
 record is a JSON object holding `prs` (the PR numbers), `range` (the diff range reviewed), `status`,
 `started`, `completed`, `usage_before` and `usage_after`; findings come from the `.out` beside it.
 Its usage change, refusal and skip follow the pass rows' rules above. Its findings' outcomes are
 `unknown`: the controller confirms each by reading the code and files a ticket, which this row does
 not join. `report` gives it its own row and counts its PRs under `audited PRs`.
+
+A row type the ledger does not know stops every reader and writer with a non-zero exit naming it: a
+skipped row would read as a review that never ran. `migrate` is the one-time move of the retired pass's
+rows (every ARCHIVED_PREFIX type) into an archive beside the ledger, each line byte for byte;
+a second run moves nothing and writes nothing.
 
 Mutation rows (#1270) come only from `append`, one per mutation id: the outcome (`red`, `green`
 or `unknown`) and the mutation's wall clock, no findings and no tokens (a reviewer's tokens stay
@@ -106,11 +107,13 @@ from __future__ import annotations
 import argparse
 import fcntl
 import hashlib
+import io
 import json
 import os
 import re
 import sys
 from collections import Counter
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -131,7 +134,7 @@ from review_cache import (
 from tally_review_axes import (
     ALL_AXES,
     OUTCOME_DETAIL_FIELD,
-    find_codex_records,
+    find_gemini_records,
     find_sidecar_files,
     load_jsonl,
 )
@@ -156,24 +159,22 @@ REVIEW_TYPES = (
     "verification",
     "witness-mutation",
     "call-site-mutation",
-    "codex-gate",
-    "codex-second",
-    "codex-third",
-    "codex-audit",
+    "gemini-gate",
+    "gemini-audit",
     "worker-mutation",
 )
 MUTATION_TYPES = ("witness-mutation", "call-site-mutation", "worker-mutation")
-CODEX_TYPES = ("codex-gate", "codex-second", "codex-third")
-# A phase the merge step no longer runs: `harvest` and `report` still read its recorded rows, and
-# `append` refuses it by name, so a controller reading a stale copy of the step writes nothing.
-RETIRED_CODEX_TYPES = {"codex-third": "#1360: the second Codex pass is final"}
-AUDIT_TYPE = "codex-audit"
+GATE_TYPE = "gemini-gate"
+AUDIT_TYPE = "gemini-audit"
+# What `migrate` moves out: the family of the pass this one replaced.
+ARCHIVED_PREFIX = "codex-"
+ARCHIVED_NAME = ARCHIVED_PREFIX.rstrip("-").title()
 
 
-def is_codex(row_type) -> bool:
-    """Whether a row type is a Codex run: any phase, retired or not, and the audit. The one test
-    of the family, so a new Codex type is never a Claude reviewer in one place and Codex in another."""
-    return str(row_type).startswith("codex-")
+def is_gemini(row_type) -> bool:
+    """Whether a row type is a Gemini run: the pass or the audit. The one test of the family, so a
+    Gemini type is never a Claude reviewer in one place and Gemini in another."""
+    return str(row_type).startswith("gemini-")
 
 
 DEFAULT_WEIGHTS = {"hard": 3, "judgement": 1, "high": 3, "medium": 2, "low": 1}
@@ -209,7 +210,7 @@ _ROUND_ID_RE = re.compile(r"^r(\d+)-")
 
 _NOT_APPLICABLE = {
     "status": "not-applicable",
-    "reason": "Codex only; this is a Claude reviewer",
+    "reason": "Gemini only; this is a Claude reviewer",
 }
 _INSIDE_STANDARDS = {
     "status": "inside-standards",
@@ -217,16 +218,16 @@ _INSIDE_STANDARDS = {
 }
 
 
-_CODEX_TOKENS = {
+_GEMINI_TOKENS = {
     "status": "not-applicable",
-    "reason": "Codex is costed in wall clock and usage share",
+    "reason": "Gemini is costed in wall clock and usage share",
 }
 
 
 def not_launched_cost(what: str) -> dict:
-    """The cost of a Codex run that never started: zero wall clock and a known zero usage change."""
+    """The cost of a Gemini run that never started: zero wall clock and a known zero usage change."""
     return {
-        "tokens": dict(_CODEX_TOKENS),
+        "tokens": dict(_GEMINI_TOKENS),
         "wall_clock": {"status": "known", "seconds": 0},
         "usage_delta": {
             "status": "known",
@@ -759,13 +760,13 @@ def titles_match(a: dict, b: dict) -> bool:
 
 
 def _reviewer(row_type: str) -> str:
-    """The reviewer that wrote a row: OE findings come from the standards run, and the
-    Codex phases are one reviewer, so a second pass re-raising a gate finding shares nothing."""
+    """The reviewer that wrote a row: OE findings come from the standards run, and a Gemini
+    pass and the audit are one reviewer."""
     return (
         "standards"
         if row_type == "over-engineering"
-        else "codex"
-        if is_codex(row_type)
+        else "gemini"
+        if is_gemini(row_type)
         else row_type
     )
 
@@ -851,20 +852,15 @@ def _name_tickets(name: str) -> list[int]:
     return [int(t) for t in group.split("-")] if group else []
 
 
-# A Codex pass record is `codex-adversarial-<n>-<phase>.json`; `gate-retry` is a gate run repeated
-# after a refusal or a stale head. Any other phase (`early`, retired in #1015) has no review type.
-_CODEX_PHASES = {
-    "gate": "gate",
-    "second": "second",
-    "third": "third",
-    "gate-retry": "gate",
-}
-_CODEX_FINDING_RE = re.compile(r"^- \[(\w+)\] (.+)$")
-_CODEX_FILE_RE = re.compile(r"^(.*?) \(([^()\s]+?)(?::\d[\d,\-\u2013]*)?\)$")
+# A Gemini pass record is `gemini-adversarial-<n>-<phase>.json`; only the `gate` phase has a review
+# type.
+_GEMINI_PHASE = "gate"
+_GEMINI_FINDING_RE = re.compile(r"^- \[(\w+)\] (.+)$")
+_GEMINI_FILE_RE = re.compile(r"^(.*?) \(([^()\s]+?)(?::\d[\d,\-\u2013]*)?\)$")
 
 
-def parse_codex_out(text: str) -> tuple[list[dict] | None, str]:
-    """(findings, why) from a Codex `.out`: `- [severity] title (file:lines)` lines under
+def parse_gemini_out(text: str) -> tuple[list[dict] | None, str]:
+    """(findings, why) from a Gemini `.out`: `- [severity] title (file:lines)` lines under
     `Findings:`. `[]` only when the output says `No material findings`; anything the parser
     cannot read is (None, why), never an empty list."""
     lines = text.splitlines()
@@ -884,12 +880,12 @@ def parse_codex_out(text: str) -> tuple[list[dict] | None, str]:
             break
         if not line.startswith("- "):
             continue
-        m = _CODEX_FINDING_RE.match(line)
+        m = _GEMINI_FINDING_RE.match(line)
         if not m:
             bad += 1
             continue
         title, file = m.group(2), ""
-        fm = _CODEX_FILE_RE.match(title)
+        fm = _GEMINI_FILE_RE.match(title)
         if fm:
             title, file = fm.group(1), fm.group(2)
         found.append({"severity": m.group(1), "file": file, "title": title})
@@ -902,7 +898,7 @@ def parse_codex_out(text: str) -> tuple[list[dict] | None, str]:
     return found, ""
 
 
-def _codex_labels(findings: list[dict]) -> list[list[str]]:
+def _gemini_labels(findings: list[dict]) -> list[list[str]]:
     """The labels each finding may be recorded under in a dispositions sidecar: its 1-based
     position, and its severity's initial with its 1-based position among that severity."""
     seen: Counter = Counter()
@@ -913,7 +909,7 @@ def _codex_labels(findings: list[dict]) -> list[list[str]]:
     return out
 
 
-def _codex_wall(rec: dict) -> dict:
+def _gemini_wall(rec: dict) -> dict:
     try:
         lo, hi = (datetime.fromisoformat(rec[k]) for k in ("started", "completed"))
         lo, hi = (t if t.tzinfo else t.replace(tzinfo=UTC) for t in (lo, hi))
@@ -932,10 +928,10 @@ def _codex_wall(rec: dict) -> dict:
     }
 
 
-def _codex_run_status(
+def _gemini_run_status(
     status: object, out: str | None
 ) -> tuple[list[dict] | None, dict]:
-    """(the findings, or None; the findings status) of one Codex run, from its record's exit
+    """(the findings, or None; the findings status) of one Gemini run, from its record's exit
     `status` and its `.out` text (None when there is none). A status that is not an int is unknown
     whether it finished; a non-zero one is a refusal: no findings, never a pass that found nothing."""
     if not isinstance(status, int) or isinstance(status, bool):
@@ -944,7 +940,7 @@ def _codex_run_status(
             "reason": "the record has no status, or one that is not an integer: whether the run finished is unknown",
         }
     if status != 0:
-        err = re.search(r"Codex error: (.*)", out or "")
+        err = re.search(r"Gemini error: (.*)", out or "")
         detail = (
             err.group(1).strip()[:200]
             if err
@@ -957,7 +953,7 @@ def _codex_run_status(
         return None, {"status": "refused", "reason": f"exit status {status}: {detail}"}
     if out is None:
         return None, {"status": "unknown", "reason": "record has no .out beside it"}
-    parsed, why = parse_codex_out(out)
+    parsed, why = parse_gemini_out(out)
     return parsed, {"status": "unknown", "reason": why} if parsed is None else {
         "status": "known"
     }
@@ -986,7 +982,7 @@ class HarvestFacts:
 
 @dataclass
 class _RepoHarvest:
-    """One cache directory's harvest state, shared by its findings files and its Codex records:
+    """One cache directory's harvest state, shared by its findings files and its Gemini records:
     the dispositions read in pass 1, the (group, id) pairs a finding has joined, the finding ids
     already harvested, and the review-file facts every harvester adds to."""
 
@@ -997,7 +993,7 @@ class _RepoHarvest:
 
 
 def _split_outcome(fid: str, table: dict[str, dict]) -> Joined:
-    """The outcome of a Codex finding disposed as two ids, `<id>a` and `<id>b`: one ruling that
+    """The outcome of a Gemini finding disposed as two ids, `<id>a` and `<id>b`: one ruling that
     divides it. Halves that agree give their outcome; one valued half (fixed, filed, moved) beside
     another readable one gives that one as a partial; anything else, a missing or unreadable half
     included, is unknown. An unreadable half's mapping is the one returned, so its label is listed
@@ -1025,7 +1021,7 @@ def _split_outcome(fid: str, table: dict[str, dict]) -> Joined:
         )
     return joined._replace(
         mapping=Mapping(
-            "codex split <id>a + <id>b",
+            "gemini split <id>a + <id>b",
             joined.outcome + ("+partial" if joined.partial else ""),
         )
     )
@@ -1044,7 +1040,7 @@ def _finding_entry(fid, severity, joined: Joined, file, title) -> dict:
     }
 
 
-def _read_codex_record(path: Path, ticket: int, phase: str) -> dict | None:
+def _read_gemini_record(path: Path, ticket: int, phase: str) -> dict | None:
     """The record at `path` when it is readable and agrees with its file name's ticket and phase
     and carries an int exit status, else None."""
     try:
@@ -1062,22 +1058,21 @@ def _read_codex_record(path: Path, ticket: int, phase: str) -> dict | None:
     return None
 
 
-def _join_codex_finding(
+def _join_gemini_finding(
     labels: tuple,
     groups: list[str],
     state: _RepoHarvest,
     credited: dict[tuple, str],
-    phase: str,
     stem: str,
     row_mappings: list[Mapping],
 ) -> Joined:
-    """The outcome one Codex finding takes from the dispositions: a whole `codex-<phase>-<label>` id
+    """The outcome one Gemini finding takes from the dispositions: a whole `gemini-gate-<label>` id
     or its two halves, credited to this record alone. No line, two labels naming it, or a line
     another finding already took is `unknown`."""
     # (label, group, the dispositions ids it takes): a whole id, or the two halves of a split one.
     hits = []
     for label in labels:
-        fid = f"codex-{phase}-{label}"
+        fid = f"{GATE_TYPE}-{label}"
         for g in groups:
             if fid in state.dispositions[g]:
                 hits.append((label, g, (fid,)))
@@ -1087,7 +1082,7 @@ def _join_codex_finding(
                 hits.append((label, g, (fid + "a", fid + "b")))
     if not hits:
         return Joined.unknown(
-            f"no dispositions line codex-{phase}-{labels[0]} or -{labels[1]}"
+            f"no dispositions line {GATE_TYPE}-{labels[0]} or -{labels[1]}"
         )
     if len(hits) > 1:
         return Joined.unknown(
@@ -1102,71 +1097,65 @@ def _join_codex_finding(
     outcome = (
         normalise_outcome(state.dispositions[g][ids[0]])
         if len(ids) == 1
-        else _split_outcome(f"codex-{phase}-{label}", state.dispositions[g])
+        else _split_outcome(f"{GATE_TYPE}-{label}", state.dispositions[g])
     )
     if not label.isdigit():
         state.facts.tally(
-            Mapping(f"codex label {label[0]}<k>", "k-th finding of that severity"),
+            Mapping(f"gemini label {label[0]}<k>", "k-th finding of that severity"),
             row_mappings,
         )
     state.facts.tally(outcome.mapping, row_mappings)
     return outcome
 
 
-def harvest_codex(
+def harvest_gemini(
     repo_dir: Path, repo: str, names: list[str], state: _RepoHarvest
 ) -> list[dict]:
-    """One row per `codex-adversarial-<n>-<phase>.json` in a repo's cache directory. Findings
-    come from the `.out`, outcomes from `codex-<phase>-<label>` lines of the ticket's own
+    """One row per `gemini-adversarial-<n>-<phase>.json` in a repo's cache directory. Findings
+    come from the `.out`, outcomes from `gemini-gate-<label>` lines of the ticket's own
     dispositions sidecar, or from its two halves `<id>a` and `<id>b` (`_split_outcome`); the PR
     body's prose is not read. A finding with no such line is `unknown`. A line credits one
     finding: a second claimant is `unknown`. A record with a non-zero status is a refusal: no
     findings, never a pass that found nothing."""
     rows = []
     credited: dict[tuple, str] = {}
-    # A retried gate sorts after the gate itself, so the gate's disposition is not taken by its retry.
-    for name in sorted(names, key=lambda n: (n.endswith("-gate-retry.json"), n)):
-        m = re.fullmatch(r"codex-adversarial-(\d+)-(.+)\.json", name)
+    for name in sorted(names):
+        m = re.fullmatch(r"gemini-adversarial-(\d+)-(.+)\.json", name)
         if not m:
             continue
         where = f"{repo_dir.name}/{name}"
-        rec = _read_codex_record(repo_dir / name, int(m.group(1)), m.group(2))
+        rec = _read_gemini_record(repo_dir / name, int(m.group(1)), m.group(2))
         if rec is None:
             state.facts.skipped.append(
                 f"{where}: record is unreadable or disagrees with its file name"
             )
             continue
-        phase = _CODEX_PHASES.get(rec["phase"])
-        if phase is None:
+        if rec["phase"] != _GEMINI_PHASE:
             state.facts.unharvested.append(
                 f"{where} (phase {rec['phase']!r} has no review type)"
             )
             continue
         row_mappings: list[Mapping] = []
-        if rec["phase"] != phase:
-            state.facts.tally(
-                Mapping(f"phase {rec['phase']}", f"codex-{phase}"), row_mappings
-            )
         ticket, stem = rec["ticket"], name.removesuffix(".json")
         out_path = repo_dir / (stem + ".out")
         out = out_path.read_text(errors="replace") if out_path.exists() else None
         sources = [where] + ([f"{repo_dir.name}/{stem}.out"] if out is not None else [])
         own_keys = {"exit_status": rec["status"]}
         findings: list[dict] = []
-        parsed, fstatus = _codex_run_status(rec["status"], out)
+        parsed, fstatus = _gemini_run_status(rec["status"], out)
         if fstatus["status"] == "refused":
             own_keys["refusal"] = fstatus["reason"]
         else:
             groups = _ticket_groups(state.dispositions, ticket)
             for k, (f, labels) in enumerate(
-                zip(parsed or [], _codex_labels(parsed or []), strict=True), 1
+                zip(parsed or [], _gemini_labels(parsed or []), strict=True), 1
             ):
-                joined_outcome = _join_codex_finding(
-                    labels, groups, state, credited, phase, stem, row_mappings
+                joined_outcome = _join_gemini_finding(
+                    labels, groups, state, credited, stem, row_mappings
                 )
                 findings.append(
                     _finding_entry(
-                        f"codex-{phase}-{k}",
+                        f"{GATE_TYPE}-{k}",
                         f["severity"],
                         joined_outcome,
                         f["file"],
@@ -1177,18 +1166,18 @@ def harvest_codex(
                 sources += [f"{repo_dir.name}/dispositions-{g}.jsonl" for g in groups]
         rows.append(
             new_row(
-                f"{repo}/{ticket}/codex-{phase}/1/{stem}",
+                f"{repo}/{ticket}/{GATE_TYPE}/1/{stem}",
                 repo,
                 [ticket],
-                f"codex-{phase}",
+                GATE_TYPE,
                 1,
                 stem,
                 findings,
                 fstatus,
                 sources,
                 cost={
-                    "tokens": dict(_CODEX_TOKENS),
-                    "wall_clock": _codex_wall(rec),
+                    "tokens": dict(_GEMINI_TOKENS),
+                    "wall_clock": _gemini_wall(rec),
                     "usage_delta": _usage_delta(
                         rec.get("usage_before"), rec.get("usage_after")
                     ),
@@ -1222,17 +1211,17 @@ def _claim_row_id(
 def _select_pairs(cache: Path, only: tuple[str, int] | None) -> list[tuple[str, str]]:
     """Every (cache directory, file name) a harvest reads; `only` narrows to one repo's ticket."""
     pairs = find_sidecar_files(cache)  # FileNotFoundError when the cache is missing
-    codex_pairs = find_codex_records(cache)
+    gemini_pairs = find_gemini_records(cache)
     if only:
-        codex_pairs = [
+        gemini_pairs = [
             (d, n)
-            for d, n in codex_pairs
+            for d, n in gemini_pairs
             if fold_repo(d) == fold_repo(only[0])
-            and re.fullmatch(rf"codex-adversarial-{only[1]}-.+\.json", n)
+            and re.fullmatch(rf"gemini-adversarial-{only[1]}-.+\.json", n)
         ]
-    if not pairs and not codex_pairs:
+    if not pairs and not gemini_pairs:
         raise ValueError(
-            f"no findings or dispositions sidecars or Codex records under {cache}"
+            f"no findings or dispositions sidecars or Gemini records under {cache}"
         )
     if only:  # a cache directory name is literal; only a transcript's project directory loses `_` and `.`
         pairs = [
@@ -1240,7 +1229,7 @@ def _select_pairs(cache: Path, only: tuple[str, int] | None) -> list[tuple[str, 
             for d, n in pairs
             if fold_repo(d) == fold_repo(only[0]) and only[1] in _name_tickets(n)
         ]
-    return pairs + codex_pairs
+    return pairs + gemini_pairs
 
 
 def _read_dispositions(
@@ -1391,14 +1380,14 @@ def harvest_cache(
     `only` is (repo, ticket): harvest just that ticket's sidecars and transcripts, which is
     what `append` does, so its rows are the ones a full harvest writes. `held` maps each
     transcript an appended row already counts to that row's id: no other row is costed from it
-    Three passes per cache directory: dispositions, findings files, Codex records; then the
+    Three passes per cache directory: dispositions, findings files, Gemini records; then the
     transcripts cost the rows."""
     pairs = _select_pairs(cache, only)
     by_repo: dict[str, list[str]] = {}
     for repo_dir, name in pairs:
         by_repo.setdefault(repo_dir, []).append(name)
     rows: list[dict] = []
-    codex_rows: list[
+    gemini_rows: list[
         dict
     ] = []  # costed from their own records, so kept out of the transcript join
     seen_ids: set[str] = set()
@@ -1418,7 +1407,7 @@ def harvest_cache(
             rows += _harvest_findings_file(
                 cache, repo_dir, repo, name, parsed, state, seen_ids
             )
-        for r in harvest_codex(cache / repo_dir, repo, by_repo[repo_dir], state):
+        for r in harvest_gemini(cache / repo_dir, repo, by_repo[repo_dir], state):
             r["row_id"], r["run_id"] = _claim_row_id(
                 seen_ids,
                 repo_dir,
@@ -1428,7 +1417,7 @@ def harvest_cache(
                 r["round"],
                 r["run_id"],
             )
-            codex_rows.append(r)
+            gemini_rows.append(r)
         for group, table in sorted(dispositions.items()):
             orphans.extend(
                 f"{repo_dir} #{group} `{fid}` ({table[fid].get('outcome')})"
@@ -1446,7 +1435,7 @@ def harvest_cache(
             if _norm_repo(fold_repo(r["repo"])) == _norm_repo(fold_repo(only[0]))
         ]
     new_rows, listed = attach_costs(rows, runs, missing, held)
-    rows += new_rows + codex_rows
+    rows += new_rows + gemini_rows
     rows.sort(key=lambda r: r["row_id"])
     matches: list[dict] = []
     restatements: list[dict] = []
@@ -1538,6 +1527,20 @@ def review_file_text(facts: dict) -> str:
 CORRECTION_TYPE = "correction"
 
 
+def check_row_type(row: dict, where: str) -> None:
+    """Raise ValueError naming a row type this reader does not know: skipped, the row would read
+    as a review that never ran."""
+    row_type = row.get("type")
+    if row_type in (*REVIEW_TYPES, CORRECTION_TYPE, DISPOSITION_TYPE):
+        return
+    hint = (
+        f" (a {ARCHIVED_NAME} row: `review_ledger.py migrate` archives it)"
+        if str(row_type).startswith(ARCHIVED_PREFIX)
+        else ""
+    )
+    raise ValueError(f"{where}: unknown row type {row_type!r}{hint}")
+
+
 def read_ledger_raw(path: Path) -> list[dict]:
     """Every line of a ledger as written, correction rows included; a line that is not a JSON
     object fails loud, since the ledger also holds rows no harvest can rebuild. Only the writer
@@ -1552,6 +1555,7 @@ def read_ledger_raw(path: Path) -> list[dict]:
             raise ValueError(f"{path}:{n}: not valid JSON ({e})") from e
         if not isinstance(row, dict):
             raise ValueError(f"{path}:{n}: not a JSON object")
+        check_row_type(row, f"{path}:{n}")
         rows.append(row)
     return rows
 
@@ -1698,33 +1702,94 @@ def read_ledger(path: Path) -> list[dict]:
     ]
 
 
-def update_ledger(path: Path, change) -> None:
-    """The one writer of the ledger: `change` edits {row_id: row} in place, under a lock, and the
-    result replaces the file whole. `harvest` and `append` both come through here because three
-    reviewers finish together and a harvest can overlap them; two plain read-modify-writes lose a row.
-    A ledger that is not valid JSON raises ValueError and is left as found."""
+@contextmanager
+def _ledger_lock(path: Path):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.with_name(path.name + ".lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def _replace(path: Path, data: bytes) -> None:
+    """Put `data` at `path` whole: a reader sees the old file or the new one."""
+    tmp = path.with_name(path.name + f".{os.getpid()}.tmp")
+    with tmp.open("wb") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    tmp.replace(path)
+
+
+def update_ledger(path: Path, change) -> None:
+    """The one writer of rows: `change` edits {row_id: row} in place, under a lock, and the
+    result replaces the file whole. `harvest` and `append` both come through here because three
+    reviewers finish together and a harvest can overlap them; two plain read-modify-writes lose a row.
+    A ledger that is not valid JSON, or holds an unknown row type, raises ValueError and is left
+    as found."""
+    with _ledger_lock(path):
         rows = {r["row_id"]: r for r in read_ledger_raw(path)} if path.exists() else {}
         change(rows)
-        tmp = path.with_name(path.name + f".{os.getpid()}.tmp")
-        tmp.write_text(
-            "".join(json.dumps(rows[k], sort_keys=True) + "\n" for k in sorted(rows))
+        _replace(
+            path,
+            "".join(
+                json.dumps(rows[k], sort_keys=True) + "\n" for k in sorted(rows)
+            ).encode(),
         )
-        tmp.replace(path)
+
+
+def archive_retired_rows(path: Path) -> tuple[int, Path]:
+    """Move every ARCHIVED_PREFIX line of the ledger at `path` into the archive beside it, as the bytes
+    it holds, under the writer's lock; (lines moved, archive). The archive is written first, so a
+    run that dies between the two writes loses nothing, and its rerun adds no line the archive
+    already holds. A line that is not a JSON object raises ValueError with nothing written."""
+    archive = path.with_name(f"{path.stem}.{ARCHIVED_PREFIX}archive{path.suffix}")
+    with _ledger_lock(path):
+        kept, moved = [], []
+        for n, line in enumerate(io.BytesIO(path.read_bytes()), 1):
+            if not line.strip():
+                kept.append(line)
+                continue
+            try:
+                row = json.loads(line)
+            except ValueError as e:
+                raise ValueError(f"{path}:{n}: not valid JSON ({e})") from e
+            if not isinstance(row, dict):
+                raise ValueError(f"{path}:{n}: not a JSON object")
+            old = str(row.get("type")).startswith(ARCHIVED_PREFIX)
+            (moved if old else kept).append(line)
+        if moved:
+            held = archive.read_bytes() if archive.exists() else b""
+            if held and not held.endswith(b"\n"):
+                held += b"\n"
+            seen = {line.rstrip(b"\n") for line in io.BytesIO(held)}
+            new = [m.rstrip(b"\n") for m in moved]
+            _replace(archive, held + b"".join(m + b"\n" for m in new if m not in seen))
+            _replace(path, b"".join(kept))
+    return len(moved), archive
+
+
+def cmd_migrate(args) -> int:
+    try:
+        if not args.ledger.exists():
+            raise ValueError(f"no ledger at {args.ledger}")
+        moved, archive = archive_retired_rows(args.ledger)
+    except (OSError, ValueError) as e:
+        print(f"review_ledger migrate: {e}", file=sys.stderr)
+        return 2
+    print(f"moved {moved} {ARCHIVED_NAME} row(s) from {args.ledger} to {archive}")
+    return 0
 
 
 def rescore(ledger: dict, ticket: tuple, matches: list | None = None) -> None:
     """Re-split overlap credit across every reviewer row of one (repo, ticket) in the ledger,
-    appending each cross-reviewer match to `matches`. Only rows of reviewer types, Codex
+    appending each cross-reviewer match to `matches`. Only rows of reviewer types, Gemini
     included: a mutation row is not ours to re-score."""
     mark_overlap(
         [
             r
             for r in ledger.values()
             if (r.get("repo"), r.get("ticket")) == ticket
-            and (r.get("type") in REVIEWER_TYPES or is_codex(r.get("type")))
+            and (r.get("type") in REVIEWER_TYPES or is_gemini(r.get("type")))
         ],
         [] if matches is None else matches,
         [],
@@ -1750,7 +1815,7 @@ def _keep_known(old: dict, new: dict) -> dict:
         ),
     }
     if _known(_findings_field(old)) and not _known(_findings_field(new)):
-        # The findings source itself is gone (a Codex `.out` pruned before its record): keep them whole.
+        # The findings source itself is gone (a Gemini `.out` pruned before its record): keep them whole.
         findings = old["findings"]
         status["fields"]["findings"], status["mappings"] = (
             _findings_field(old),
@@ -2124,7 +2189,7 @@ def _finite_nonneg(text) -> float | None:
 
 
 def _parse_usage(text) -> tuple[tuple[float, int] | None, str]:
-    """((percent, window reset time), why not) from one usage reading as `codex-usage-gate.py
+    """((percent, window reset time), why not) from one usage reading as `gemini-usage-gate.py
     --percent` prints it: `<percent> <resetsAt>`. The reset time names the window, so two
     readings of different windows are never subtracted."""
     parts = text.split() if isinstance(text, str) else []
@@ -2174,12 +2239,12 @@ def _usage_delta(before_text, after_text) -> dict:
     }
 
 
-def cmd_append_codex(args) -> int:
-    """Write the row of the Codex pass that just ran, or of one that was skipped. A pass's row is
+def cmd_append_gate(args) -> int:
+    """Write the row of the Gemini pass that just ran, or of one that was skipped. A pass's row is
     what `harvest` writes for its record, usage change included: the record carries the two
-    readings the controller took around the pass. `--refusal` marks a run the gate refused
+    readings `implement/gemini-gate-run.py` took around the pass. `--refusal` marks a run the gate refused
     (raced, stale): it cost usage but its findings describe a diff the PR no longer has."""
-    phase, repo = args.type.removeprefix("codex-"), fold_repo(args.repo)
+    repo = fold_repo(args.repo)
     if args.skip_reason is not None:
         if (
             not args.skip_reason.strip()
@@ -2192,7 +2257,7 @@ def cmd_append_codex(args) -> int:
                 file=sys.stderr,
             )
             return 2
-        stem = f"codex-skipped-{args.ticket}-{phase}"
+        stem = f"gemini-skipped-{args.ticket}-{_GEMINI_PHASE}"
         mine = [
             new_row(
                 f"{repo}/{args.ticket}/{args.type}/1/{stem}",
@@ -2220,11 +2285,13 @@ def cmd_append_codex(args) -> int:
             r
             for r in rows
             if r["type"] == args.type
-            and r["run_id"].endswith(f"codex-adversarial-{args.ticket}-{phase}")
+            and r["run_id"].endswith(
+                f"gemini-adversarial-{args.ticket}-{_GEMINI_PHASE}"
+            )
         ]
         if len(mine) != 1:
             print(
-                f"review_ledger append: {len(mine)} Codex record(s) for {args.type} of {args.repo} #{args.ticket} "
+                f"review_ledger append: {len(mine)} Gemini record(s) for {args.type} of {args.repo} #{args.ticket} "
                 f"under {args.cache or REVIEWS_ROOT}: expected exactly one",
                 file=sys.stderr,
             )
@@ -2272,7 +2339,7 @@ def cmd_append_axis_skip(args) -> int:
 
 
 def cmd_append_audit(args) -> int:
-    """Write the row of the weekly Codex audit that just ran, or of one not launched. It covers many
+    """Write the row of the weekly Gemini audit that just ran, or of one not launched. It covers many
     PRs and no one ticket, so it carries `prs` and `range` from its record in place of a ticket."""
 
     def refuse(why: str) -> int:
@@ -2287,7 +2354,7 @@ def cmd_append_audit(args) -> int:
             return refuse(
                 "--skip-reason is a non-empty reason, alone: an audit not launched has no record"
             )
-        stem = f"codex-audit-skipped-{datetime.now(UTC).strftime('%Y%m%dT%H%M%S%fZ')}"
+        stem = f"gemini-audit-skipped-{datetime.now(UTC).strftime('%Y%m%dT%H%M%S%fZ')}"
         row = new_row(
             f"{repo}/audit/{AUDIT_TYPE}/1/{stem}",
             repo,
@@ -2318,7 +2385,7 @@ def cmd_append_audit(args) -> int:
             )
         findings = []
         out = args.record.with_suffix(".out")
-        parsed, fstatus = _codex_run_status(
+        parsed, fstatus = _gemini_run_status(
             rec.get("status"),
             out.read_text(errors="replace") if out.is_file() else None,
         )
@@ -2355,8 +2422,8 @@ def cmd_append_audit(args) -> int:
             fstatus,
             [str(args.record)],
             cost={
-                "tokens": dict(_CODEX_TOKENS),
-                "wall_clock": _codex_wall(rec),
+                "tokens": dict(_GEMINI_TOKENS),
+                "wall_clock": _gemini_wall(rec),
                 "usage_delta": _usage_delta(
                     rec.get("usage_before"), rec.get("usage_after")
                 ),
@@ -2445,13 +2512,6 @@ def cmd_append(args) -> int:
     `harvest` joins them from the dispositions sidecar. (In a legacy run a verification pass's
     own `append --type verification` refilled them; the type is still accepted, for that
     history.)"""
-    if args.type in RETIRED_CODEX_TYPES:
-        print(
-            f"review_ledger append: {args.type} is retired ({RETIRED_CODEX_TYPES[args.type]}); "
-            f"no such pass should have run, so append no row for it",
-            file=sys.stderr,
-        )
-        return 2
     family = append_family(args.type)
     if family == "audit":
         return cmd_append_audit(args)
@@ -2459,8 +2519,8 @@ def cmd_append(args) -> int:
         return cmd_append_axis_skip(args)
     if family == "mutation":
         return cmd_append_mutation(args)
-    if family == "codex":
-        return cmd_append_codex(args)
+    if family == "gate":
+        return cmd_append_gate(args)
     args.cache = args.cache or REVIEWS_ROOT
     try:
         rows = _harvest_for_append(args)
@@ -2739,7 +2799,7 @@ def _mutation_columns(mine: list[dict]) -> dict:
     }
 
 
-def _codex_columns(mine: list[dict]) -> dict:
+def _gemini_columns(mine: list[dict]) -> dict:
     usage = [r["cost"].get("usage_delta", {}) for r in mine]
     known_usage = [u["delta"] for u in usage if u["status"] == "known"]
     return {
@@ -2747,8 +2807,8 @@ def _codex_columns(mine: list[dict]) -> dict:
         # counted beside it, never added as zero.
         "usage_percent": sum(known_usage) if known_usage else None,
         "unknown_usage_rows": sum(u["status"] == "unknown" for u in usage),
-        # A refused Codex pass (usage limit, failed run) found nothing because it reviewed nothing:
-        # counted in `refused_rows`, never here, which holds only Codex passes that read the diff and
+        # A refused Gemini pass (usage limit, failed run) found nothing because it reviewed nothing:
+        # counted in `refused_rows`, never here, which holds only Gemini passes that read the diff and
         # found no finding; a Claude row's empty sidecar is `unknown`, so that column is n/a for them.
         "clean_rows": sum(
             _findings_state(r) == "known" and not r["findings"] for r in mine
@@ -2818,14 +2878,14 @@ def _type_columns(t: str, mine: list[dict], per_row: list, oe_value: dict) -> di
         ),
         "refused_rows": sum(_findings_state(r) == "refused" for r in mine),
     }
-    if skipped or is_codex(t):
+    if skipped or is_gemini(t):
         cols["skipped_rows"] = skipped
     if t in MUTATION_TYPES:
         cols.update(_mutation_columns(mine))
     else:
         cols.update(_review_columns(mine, per_row))
-    if is_codex(t):
-        cols.update(_codex_columns(mine))
+    if is_gemini(t):
+        cols.update(_gemini_columns(mine))
     if t == AUDIT_TYPE:
         cols["audited_prs"] = sum(len(r.get("prs") or []) for r in mine)
     if t == "over-engineering":
@@ -2903,10 +2963,7 @@ def summarise(
             key = (r["repo"], r["ticket"], r["round"])
             oe_value[key] = oe_value.get(key, 0.0) + _row_value(r, weights, split)[0]
     present = {r["type"] for r in rows}
-    for t in [
-        *(t for t in REVIEW_TYPES if t in present),
-        *sorted(present - set(REVIEW_TYPES)),
-    ]:
+    for t in [t for t in REVIEW_TYPES if t in present]:
         mine = [r for r in rows if r["type"] == t]
         per_row = [
             (r, *_row_value(r, weights, split), _row_dollars(r, prices)) for r in mine
@@ -2968,7 +3025,7 @@ def _cost_cells(t: dict) -> list[str]:
 ESCAPE_DAYS = 14
 FIX_PATTERN = r"(?i)\b(fix|fixes|fixed|bug|regression)\b"
 _HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@")
-# A skip reason names a component only when it is one of these; a free-text reason (a Codex gate's
+# A skip reason names a component only when it is one of these; a free-text reason (a Gemini gate's
 # printed line) is one component, `other`, so the table is not split by wording.
 _SKIP_REASONS = ("ablation", "size", "ceiling", "unmeasured")
 _BLAME_RE = re.compile(r"^([0-9a-f]{40}) \d+ \d+")
@@ -3058,7 +3115,7 @@ def find_escapes(
     skipped: dict[int, set[str]] = {}
     reviewed: set[int] = set()
     for r in rows:
-        if r["repo"] != repo or r["type"] not in REVIEWER_TYPES + CODEX_TYPES:
+        if r["repo"] != repo or r["type"] not in (*REVIEWER_TYPES, GATE_TYPE):
             continue
         for ticket in r.get("tickets") or [r["ticket"]]:
             reviewed.add(ticket)
@@ -3248,8 +3305,8 @@ def append_family(row_type: str) -> str:
         return "mutation"
     if row_type == AUDIT_TYPE:
         return "audit"
-    if is_codex(row_type):
-        return "codex"
+    if row_type == GATE_TYPE:
+        return "gate"
     return "axis" if row_type in SKIPPABLE_AXES else "verification"
 
 
@@ -3258,12 +3315,12 @@ def append_family(row_type: str) -> str:
 _APPEND_ARGS = {
     "--ticket": (
         {"type": int, "required": True},
-        ("axis", "verification", "mutation", "codex"),
+        ("axis", "verification", "mutation", "gate"),
     ),
     "--round": ({"type": int, "default": 1}, ("axis", "verification", "mutation")),
     "--cache": (
         {"type": Path, "help": f"default {REVIEWS_ROOT}"},
-        ("axis", "verification", "codex"),
+        ("axis", "verification", "gate"),
     ),
     "--transcripts": (
         {"type": Path, "help": f"default {DEFAULT_TRANSCRIPTS}"},
@@ -3295,18 +3352,18 @@ _APPEND_ARGS = {
     ),
     "--refusal": (
         {"help": "the run was refused (raced, stale), and why; its usage still counts"},
-        ("codex", "audit"),
+        ("gate", "audit"),
     ),
     "--skip-reason": (
         {"help": "the run was not launched, and why; nothing is read"},
-        ("axis", "codex", "audit"),
+        ("axis", "gate", "audit"),
     ),
     "--record": (
         {"type": Path, "help": "the audit run's record; its .out sits beside it"},
         ("audit",),
     ),
 }
-APPEND_CHOICES = APPEND_TYPES + MUTATION_TYPES + CODEX_TYPES + (AUDIT_TYPE,)
+APPEND_CHOICES = APPEND_TYPES + MUTATION_TYPES + (GATE_TYPE, AUDIT_TYPE)
 
 
 def parse_append(argv: list[str]) -> argparse.Namespace:
@@ -3411,6 +3468,12 @@ def main(argv=None) -> int:
     )
     d.add_argument("--ledger", type=Path, default=DEFAULT_LEDGER)
     d.set_defaults(func=cmd_disposition)
+    m = sub.add_parser(
+        "migrate",
+        help=f"move the retired {ARCHIVED_NAME} rows into an archive beside the ledger (#2244)",
+    )
+    m.add_argument("--ledger", type=Path, default=DEFAULT_LEDGER)
+    m.set_defaults(func=cmd_migrate)
     r = sub.add_parser("report")
     r.add_argument("--ledger", type=Path, default=DEFAULT_LEDGER)
     r.add_argument("--weights", type=Path)

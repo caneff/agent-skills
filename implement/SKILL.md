@@ -119,12 +119,6 @@ hook `flow/claude/hooks/teach-visual.sh` teaches the same section on an
 opener's first call and fires in a worker session (#1531); this line covers
 the task that never reaches an opener.
 
-**Codex builds this one?** `--codex` on the invocation, the owner saying
-their Claude quota is short, or a ruling by the owner in a ticket comment that
-names the lane, moves the build and its reviews to Codex: read
-[`codex-lane.md`](codex-lane.md) and follow it instead. Nothing but the
-owner's word turns it on.
-
 **Two rules for every commit and every file you hand to a command.**
 
 - **Commit identity comes from the repo's config.** Never pass
@@ -136,9 +130,9 @@ owner's word turns it on.
   `.scratch/`.** That is any file you author and then hand to a command —
   never `/tmp`, never a shared scratchpad path. Two exceptions live in the
   review cache, `~/.cache/agent-reviews/<repo>/`, under a ticket-named file.
-  The Codex pass's record and output (§ The Codex pass), which must outlive
+  The Gemini pass's record and output (§ The Gemini pass), which must outlive
   the discarding of `.scratch/` (§ Before the PR step 3). And
-  the PR body, `pr-body-<n>.md` (§ The PR), kept beside the Codex record.
+  the PR body, `pr-body-<n>.md` (§ The PR), kept beside the Gemini record.
   The name is
   ticket-specific because a shared `pr-body.md` can be overwritten by
   another session between the write and `gh pr create`, and the PR then
@@ -363,7 +357,7 @@ run selects the slice's own changes and not what earlier slices landed there
 (#1895). A command with no `--changed <ref>` runs as declared, as wide as it
 is, and the resolver says so on stderr: a wider run than the slice alone,
 never a narrower one. It passes § Before the PR step 5's pre-report gate.
-No review wave, no Codex pass, no `dispositions-<n>.jsonl`, and no
+No review wave, no Gemini pass, no `dispositions-<n>.jsonl`, and no
 review-ledger row, not even a skip row: a skip row would read as an ablated
 review in the escape count. The merge check reads the same recorded key:
 `fix-check.sh <n>` exits 0 on a slice branch with no review files, saying
@@ -391,12 +385,12 @@ round follows steps 2–3 below keyed on the spec number:
    standards, spec and correctness, all three waited for
    (`multi-axis-code-review/SKILL.md` § Why separate axes, which says why
    the built-in `/code-review` is not run here; `/code-review low` only when
-   the owner asks) — and the Codex pass (§ The Codex pass, below) run in parallel
-   on the same commit. Start the Codex pass first, in the background, since
-   it outlasts the axes; the axes are subagents and return to you. Nothing is
-   fixed until every reviewer you started has finished. A Codex pass still
-   running when the axes return is waited on by ending the turn: its
-   completion wakes you.
+   the owner asks) — and the Gemini pass (§ The Gemini pass, below) run in
+   parallel on the same commit. Start the Gemini pass first, in the
+   background, since it outlasts the axes; the axes are subagents and return
+   to you. Nothing is fixed until every reviewer you started has finished. A
+   Gemini pass still running when the axes return is waited on by ending the
+   turn: its completion wakes you.
 
    Pass the reviewers every ruled or other-ticket item as settled
    (`multi-axis-code-review/SKILL.md` § 4's Settled decisions). A choice you
@@ -441,7 +435,7 @@ round follows steps 2–3 below keyed on the spec number:
    `~/.cache/agent-reviews/<repo>/dispositions-<n>.jsonl` (`<repo>` as in
    § The PR), one JSON object per line, one line per finding, joined to the finding
    by its `id` — `S1`/`P2`/`C3` from the axes' sidecars, and
-   `codex-gate-<k>` for the Codex pass's k-th finding:
+   `gemini-gate-<k>` for the Gemini pass's k-th finding:
 
    - `{"id": "<id>", "outcome": "fixed", "sha": "<sha>"}`
    - `{"id": "<id>", "outcome": "moved", "ticket": <n>}`
@@ -482,7 +476,7 @@ round follows steps 2–3 below keyed on the spec number:
    the run file charges zero until you write the record.
    `fix-check.sh <n>` (and the pre-report gate that runs it) checks the
    rest mechanically: every finding id in the three findings sidecars and the
-   Codex output has exactly one disposition, every `fixed` sha is a commit on
+   Gemini output has exactly one disposition, every `fixed` sha is a commit on
    this branch past `origin/<default>`, every `moved` ticket is open and is not one this PR
    closes, and every review that ran left its sidecar beside its completion marker
    and its `review_ledger.py append` row, a skip row not counting
@@ -505,52 +499,16 @@ No second pass. Commits after the wave are checked by the seam and by the
 mechanical check, not re-reviewed; the PR body's last reviewed sha says where
 review stopped.
 
-#### The Codex pass
+#### The Gemini pass
 
-Part of the wave for a heavy Claude-lane PR; not part of a Codex-lane build
-(`codex-lane.md` has its own reviews). It reads one branch against
-`origin/<default>`.
-
-Run `codex login status` first. Not logged in, no `codex@openai-codex` entry in
-`~/.claude/plugins/installed_plugins.json`, or the kill-switch file
-`~/.config/agent-skills/codex-reviews-off` present: no pass, append its ledger
-skip row (below; the kill switch's reason is `ablation`), and name the skip in
-the PR body. A pass that launched and
-errored has a record, so its ledger row is a `--refusal` row, never a skip row.
-
-Then run the gate from this workspace after `git fetch origin`, which checks
-the plan's usage and measures the PR (#1204, #1358):
-`python3 ~/.agents/skills/implement/codex-usage-gate.py --base origin/<default> --tickets <n>...`,
-every ticket of the clump named. It reads the usage cache, refreshing a missing
-or stale one itself, and prints one line. Exit 0: launch; its line says why it
-proceeded (the churn that passed the threshold, or the `needs-codex` label that
-forced a small PR on). Exit 20 (capped) or
-exit 30 (no fresh, readable reading): launch nothing, append the ledger skip
-row, name the printed line in the PR body. An unreadable cache is exit 30,
-never headroom. Exit 20 also answers usage at or above the reserve ceiling, 70%
-(#1359), the 100% cap included, so the weekly audit of skipped PRs always has
-quota left; its ledger skip row takes `--skip-reason ceiling` exactly, whenever
-the printed line says `reserve ceiling`. A kill-switch exit 20 (the line `codex reviews off by
-Chris's ruling`) takes `--skip-reason ablation` exactly, so the Codex-pass
-ablation's table (`docs/agents/ablations.md`) counts it. An exit 30 of this PR gate, whether
-its size check or its usage read failed, leaves a PR that may be large with no
-pass: its skip row takes `--skip-reason unmeasured` exactly, which the audit
-reads like `size`. Exit 40 (under the size threshold): its non-test,
-non-Markdown
-churn is under 300 lines and no ticket carries the `needs-codex` label;
-launch nothing,
-append the skip row with `--skip-reason size` exactly (one reason for every
-size skip, so the ledger can count them), and say
-`Codex pass skipped: under size threshold (<churn> < 300)` in the PR body. The
-label sends a small PR on to the usage read; it never overrides the kill
-switch, the reserve ceiling or the cap, which still answer exit 20. The audit
-and what the controller running it owes: [`codex-audit.md`](codex-audit.md).
-
-A pass launched is a background process of one core: declare it first, per
-§ Control, and say `job done` when it ends.
+Part of the wave for a heavy PR: `agy` on `gemini-4-carbon-high` reads this one
+branch against `origin/<default>`. It ships off: while
+`~/.config/agent-skills/gemini-reviews-off` exists every pass is a recorded
+skip. One command does the whole pass, so run it on every heavy PR, switch or
+no switch.
 
 Fetch the ticket yourself, body and comments both, rendered as in § The brief,
-since a requirement added in a comment is part of what Codex must judge the
+since a requirement added in a comment is part of what Gemini must judge the
 diff against. Write the rendered ticket to a file under this workspace's
 `.scratch/` with your file-write tool.
 Never interpolate it into a shell string, quoted or not, since a body or
@@ -558,17 +516,17 @@ comment containing `"`, `` ` ``, or `$(` would then run as shell instead of
 reading as text; a comment is the less trusted half of the two, since anyone
 with repo access can add one.
 
-**The focus text ends with a context appendix** (#941), two required lines,
+**The brief ends with a context appendix** (#941), two required lines,
 appended to `body_file` after the rendered ticket and marked as the worker's
-context rather than ticket text. Codex reads this one branch against
-`origin/<default>` and nothing else, so anything the ticket knows that the
-tree does not say is invisible to it — and what it cannot see, a split onto a
-sibling branch, a parked skill a map lands into, it reports as a missing
-requirement. Both facts come from the ticket and its comments and the brief.
-Write both lines with your file-write tool, into the same file, never
-interpolated into a shell string — a branch name or a ticket title reaching
-the shell is the same injection the ticket render above is already protected
-from:
+context rather than ticket text. Gemini gets that file, this branch's diff
+against `origin/<default>` and a copy of the tree, nothing else, so anything
+the ticket knows that the tree does not say is invisible to it — and what it
+cannot see, a split onto a sibling branch, a parked skill a map lands into, it
+reports as a missing requirement. Both facts come from the ticket and its
+comments and the brief. Write both lines with your file-write tool, into the
+same file, never interpolated into a shell string — a branch name or a ticket
+title reaching the shell is the same injection the ticket render above is
+already protected from:
 
 ```
 ## Context from the worker's brief — not part of the ticket
@@ -585,90 +543,56 @@ posture is what the tree implies.
 ```
 
 Both lines are written even when there is nothing to report. An omitted line
-and a "nothing is split" line read identically to Codex.
+and a "nothing is split" line read identically to Gemini.
 
-**One recorded run.** Invoke the plugin's own script directly:
-`/codex:adversarial-review` carries `disable-model-invocation: true`, so the
-SlashCommand tool never reaches it here, and calling the script directly
-bypasses the slash command's own markdown entirely — the `AskUserQuestion` gate
-lives there, not in the script; `handleReviewCommand` parses
-`--wait`/`--background` as booleans and never reads them, always running
-foreground. The script passes `--wait` anyway to say what's intended; it's a
-harmless no-op on this path. The run goes in the background of your own shell (`run_in_background`),
-which is what lets the axes run beside it. Launch it as this explicit `job-run`
-call, never as the bare `python3` command (#1697): the background-job hook
-rewrites a bare background call, and Agent calls sent in the same response as a
-rewritten call get no auto-mode verdict, so all three axes would be reissued.
-The hook leaves a call that already starts with `job-run` unchanged. When
-`command -v job-run` finds nothing, run `bash ~/.agents/skills/flow/install.sh`
-first (the hook's own pass-through message names it), since the call exits 127
-and no pass runs without it:
+**One recorded run.** It is a parallel job of one core: declare it first, per
+§ Control, and say `job done` when it ends. It runs in the background of your
+own shell (`run_in_background`), which is what lets the axes run beside it.
+Launch it as this explicit `job-run` call, never as the bare `python3` command
+(#1697): the background-job hook rewrites a bare background call, and Agent
+calls sent in the same response as a rewritten call get no auto-mode verdict,
+so all three axes would be reissued. The hook leaves a call that already
+starts with `job-run` unchanged. When `command -v job-run` finds nothing, run
+`bash ~/.agents/skills/flow/install.sh` first (the hook's own pass-through
+message names it), since the call exits 127 and no pass runs without it:
 
 ```
-job-run --name codex-<n> -- python3 ~/.agents/skills/implement/codex-gate-run.py --ticket <n> \
+job-run --name gemini-<n> -- python3 ~/.agents/skills/implement/gemini-gate-run.py --ticket <n> --tickets <n>... \
   --body-file <absolute path you wrote the ticket body, comments and appendix to> \
   --base origin/<default>
 ```
 
-Run it from this workspace after `git fetch origin`; `implement/codex-gate-run.py`'s
-docstring is the contract (cache directory, record fields, exit status). Its
-exit is non-zero only when nothing ran (no plugin entry, unreadable body
-file): no record exists then, so append the ledger row with `--refusal
-"<its stderr line>"`, as for a pass that errored, and name it in the PR body.
+`--ticket` is the lowest ticket of the clump and `--tickets` all of them. Run
+it from this workspace after `git fetch origin`, and **commit nothing while it
+runs**: the fix round starts after the pass has finished, and a branch that
+moved under the pass refuses it. `implement/gemini-gate-run.py`'s docstring is
+the contract: what it runs, the disposable copy `agy` reads in, the record, and
+exit status.
 
-The record carries the node call's exit status, the workspace HEAD at launch
-and again at completion, both timestamps and the usage readings. The launch sha
-alone cannot tell a clean read from one you committed underneath, and a run
-that failed and returned writes an output file that looks like any other, so
-**commit nothing while the pass reads**: the fix round starts after the pass
-has finished. Both files go in `~/.cache/agent-reviews/<repo>/`, never this
-workspace's `.scratch/`, which is discarded at landing (§ Before the PR
-step 3) and would take the record with it. That cache
-directory's 14-day prune covers both files, so nothing here is cleaned up by
-hand, `rm` or `rmdir`.
+The command writes the findings record and the ledger row itself, and its last
+line is the PR body's, copied as it stands:
 
-**The gate is fail-closed.** The pass is collected only when `status` is 0 and
-the launch sha equals the completion sha. Absent, unreadable, errored (a
-non-zero `status` — not logged in, quota gone, a node that found no module; the
-`.out` then holds that error, not a review) or raced (the two shas differ,
-so the branch moved while Codex was reading) is a refusal, not a pass: its
-findings are not collected, and nothing is claimed about a diff nobody
-reviewed. Append its ledger row with `--refusal "<why>"` (below) and name the
-refusal in the PR body. There is no retry. A refused verdict's findings are
-never reported as current — either one collected looks exactly like a pass that
-found nothing, the absent-answer-read-as-benign shape this lane exists to
-close. `fix-check.sh` reads the same record and treats a refused one
-the same way, said in its output; an `.out` whose findings it cannot parse
-is a refusal of the check, never an empty pass.
+- `Gemini pass: ran, <k> findings`.
+- `Gemini pass: skipped: <why>`: the usage gate stopped it (the kill switch,
+  the 70% reserve ceiling, under 300 lines of counted churn with no
+  `needs-gemini` label on any ticket of the clump, or no reading), or `agy`
+  answered that the quota is reached, which counts as capped.
+- `Gemini pass: refused: <why>`: it ran and gave no reading. There is no
+  retry. A refused pass's findings are never reported as current, and it is
+  never "0 findings".
 
-**Every pass is one ledger row** (#1269): its time and its usage, in
-percentage points of the worst usage window (the weekly one when it is the
-worst). The record carries `usage_before` and `usage_after`, each
-`<percent> <resetsAt>` or `unknown`, taken with the gate's own `--percent` flag,
-live and not from the cache. Once the gate above has ruled on the run, write
-its row from the record, with `<repo>` the review cache's directory name:
+Exit 1 prints no line: nothing is recorded, so send the controller its stderr
+in "PR up", never skipped. The audit of the PRs that skipped the pass, and what
+the controller running it owes: [`gemini-audit.md`](gemini-audit.md).
 
-```
-python3 ~/.agents/skills/multi-axis-code-review/review_ledger.py append --repo <repo> --ticket <n> --type codex-gate
-```
-
-A usage reading that fails, on either side, is `unknown`, never zero, and so
-are two readings of different windows and a percentage that fell: the row is
-never given a change nobody read. A run the gate refuses takes the same line
-with `--refusal "<why>"` added: it cost usage, and its findings describe a diff
-this PR no longer has, so its row holds none. A pass not launched has no
-record: append it with `--skip-reason "<the printed line>"` and no other flag,
-and it gets a row of zero cost that `report` counts as skipped and never as a
-clean pass. That is an exit 20 or 30 of the usage gate (a reserve-ceiling exit
-20's reason is `ceiling`, not the line; a kill-switch exit 20's is `ablation`,
-not the line; a PR gate's exit 30's is `unmeasured`),
-its exit 40 (whose reason is `size`, not the line), or a failed preflight. A
-refusal from `append` itself goes to the controller in "PR up", never skipped.
-
-A collected pass is its `.out`: each `- [severity] title (file:lines)` line
-under `Findings:` is a finding, and the k-th is `codex-gate-<k>`, the id
-`review_ledger.py` reads it under. You dispose of each one under step 2. The
-`.out` is posted to the PR as a comment after the PR exists (§ The PR).
+A pass that ran is its `.out` in `~/.cache/agent-reviews/<repo>/`, outside
+this workspace so it outlives it: each `- [severity] title (file:lines)` line
+under `Findings:` is a finding, and the k-th is `gemini-gate-<k>`, the id
+`review_ledger.py` reads it under. You dispose of each one under step 2.
+`fix-check.sh` reads the same record and treats a refused one the same way,
+said in its output; an `.out` whose findings it cannot parse is a refusal of
+the check, never an empty pass. The `.out` is posted to the PR as a comment
+after the PR exists (§ The PR).
 
 ### Before the PR
 
@@ -682,7 +606,7 @@ under `Findings:` is a finding, and the k-th is `codex-gate-<k>`, the id
    reusable finding into `docs/research/` (or the relevant note) and commit
    it. Do not delete `.scratch/`: `merge-cleanup` discards it, and lists
    each file, once the branch is confirmed landed (#1699), so the deletion
-   is not a step a worker has to remember or run. (The Codex pass's record
+   is not a step a worker has to remember or run. (The Gemini pass's record
    and output live in `~/.cache/agent-reviews/<repo>/`, outside the
    workspace, for the same reason.)
 4. **Read your own diff against the three recurring defect classes** named
@@ -712,9 +636,7 @@ under `Findings:` is a finding, and the k-th is `codex-gate-<k>`, the id
    `fixed` sha off the branch, a `moved` ticket that is closed, a missing
    `dispositions-<n>.jsonl` (#1188) or an empty findings sidecar with no
    completion marker, so a disposition is fixed now, not by the controller. On
-   a slice the merge check passes with no review files (§ Review). The
-   Codex lane runs no review wave and runs the gate with
-   `PRE_REPORT_NO_FIX_CHECK="<why>"`, named in the PR-up report.
+   a slice the merge check passes with no review files (§ Review).
 6. **`python3 ~/.agents/skills/implement/pr_settle.py <pr> --repo <owner/name>`**
    exits 0 and prints `draft=false state=CLEAN head=<headRefOid>` before "PR up"
    goes out — a PR reported on a draft or a conflict fails the controller's
@@ -796,15 +718,15 @@ The body has these sections and nothing else:
   closes nor gets cleared.
 - **What changed** — three lines.
 - **Tests run** — the command and its result line.
-- **Decisions made** — each with its reason. On a heavy Claude-lane build,
+- **Decisions made** — each with its reason. On a heavy build,
   every finding of the wave, each with its disposition: fixed, with the
   fixing commit's sha; `moved`, with the ticket it went onto; `disputed`, with
   the why. Cite each finding by the id its sidecar gave it (`S1`/`P2`/`C3`,
-  `codex-gate-<k>` for Codex's), open each line with its id and put the
+  `gemini-gate-<k>` for Gemini's), open each line with its id and put the
   disposition word right after the first colon (`- S1, P2: fixed, <sha>.`). The
-  Codex pass's own line says whether it ran: its finding count, or
-  `Codex pass skipped: <why>` / `Codex pass refused: <why>`. On any other
-  build, the disputed and moved findings.
+  Gemini pass's own line is the one its run printed (§ The Gemini pass):
+  `Gemini pass: ran, <k> findings`, `skipped: <why>` or `refused: <why>`. On
+  any other build, the disputed and moved findings.
 - **Extra run at: \<sha\> | \<command\> | \<k\> pass, \<f\> fail** — one bare
   line per extra run the diff triggered (§ Review step 3), the full
   40-character sha the run covered, the command exactly as the seam section
@@ -825,9 +747,9 @@ The body has these sections and nothing else:
   commits after it were checked by the seam and the mechanical check, not
   re-reviewed.
 
-Once the PR exists and a Codex pass was collected, post its output as a PR
+Once the PR exists and a Gemini pass ran, post its output as a PR
 comment from the cache directory, so the verdict is readable by anyone but you:
-`gh pr comment <pr> --repo <owner/name> --body-file ~/.cache/agent-reviews/<repo>/codex-adversarial-<n>-gate.out`.
+`gh pr comment <pr> --repo <owner/name> --body-file ~/.cache/agent-reviews/<repo>/gemini-adversarial-<n>-gate.out`.
 
 Send the controller "PR up" in this shape:
 
@@ -843,7 +765,7 @@ Seam run at: <sha> — the commit the worker's green suite run covered (§ Revie
   "Seam deferred at: <sha> | <the run's last output line>"
 Extra run at: <sha> | <command> | <k> pass, <f> fail — one line per extra run
   the diff triggered (§ Review step 3); omit when it triggered none
-Codex pass: <"ran, <k> findings", "skipped: <the printed reason>" or
+Gemini pass: <"ran, <k> findings", "skipped: <the printed reason>" or
   "refused: <why>">
 Mutation check: <the change that made it fail, that you saw it fail, and
   the throwaway worktree the mutation ran in — or "n/a, deliverable is not a
@@ -903,11 +825,11 @@ Controller: Chris merges this PR; you dispatched me, so hand him the merge
   load you observed.
 
   **A parallel job is any process you caused to exist beyond yourself** — a
-  background command, a test run still going, the Codex pass, and **every
+  background command, a test run still going, the Gemini pass, and **every
   subagent**: a review axis is one. A subagent is a Claude session on the same
   shared box, counting against the same 28-session cap as any other. So `none`
   means none, not "none of the kind I had in mind": three review axes plus the
-  Codex pass are four parallel jobs.
+  Gemini pass are four parallel jobs.
 - **The cleanup blockers** (#1032, folding in #831) — what `merge-cleanup`
   would refuse the workspace's removal over, named while you can still act
   on it rather than found in the refusal after the merge.
@@ -974,7 +896,7 @@ closed.
    waits out `UNKNOWN` and running checks), rerun because `main` may have
    moved since "PR up". `closingIssuesReferences` empty or missing the
    ticket blocks the merge same as a draft or a conflict does — a PR that
-   closes nothing does not merge. So does a heavy Claude-lane PR whose
+   closes nothing does not merge. So does a heavy PR whose
    findings are not all disposed (#1401):
    `bash ~/.agents/skills/implement/fix-check.sh <n> origin/implement-<n>`
    (`<n>` the clump's lowest ticket, run from the primary checkout after
@@ -984,14 +906,13 @@ closed.
    the PR merges, which the `fixed` shas must be on: the local branch can hold
    a commit that was never pushed. Exit 2 is the environment's (git, `gh`), not
    a refusal the worker can fix. A slice passes it on its recorded base, with
-   no review files (§ Review). A Codex-lane PR is
-   exempt: its worker's waiver is in the "PR up" report. Then read the report's
+   no review files (§ Review). Then read the report's
    `Cleanup blockers` field: every line but the worker's own `live-session` is
    ruled on now, while the worker is alive to commit or move it, bar a
    `scratch` line (§ Before the PR step 7) — kept
    evidence moved out, or Chris asked whether `--discard` may take it — never
    discovered from `merge-cleanup`'s refusal after the merge. Read the
-   report's `Codex pass` line too: a refused pass names a refusal, and the
+   report's `Gemini pass` line too: a refused pass names a refusal, and the
    merge does not wait on it.
 3. Merge. GitHub's CLEAN is a textual-merge verdict, not a test verdict, and
    two PRs sharing no file each pass their own gate and can break `<default>`

@@ -183,14 +183,14 @@ class TestEscape:
             "Closes #11",
         )
         repo.skip(11, "standards", "ablation")
-        # PR B (ticket 12) rewrites b.py line 5; its Codex pass was skipped for size.
+        # PR B (ticket 12) rewrites b.py line 5; its Gemini pass was skipped for size.
         repo.land(
             {"b.py": "b1\nb2\nb3\nb4\nB5\nb6\n"},
             "b: add the other thing (#32)",
             2,
             "Closes #12",
         )
-        repo.skip(12, "codex-gate", "size")
+        repo.skip(12, "gemini-gate", "size")
         return repo
 
     def test_a_fix_within_14_days_touching_a_reviewed_line_is_an_escape_of_that_pr(
@@ -214,7 +214,7 @@ class TestEscape:
         got = repo.escapes()["by_component"]
         assert got == {
             "standards:ablation": {"prs": 1, "escapes": 1},
-            "codex-gate:size": {"prs": 1, "escapes": 0},
+            "gemini-gate:size": {"prs": 1, "escapes": 0},
         }
 
     def test_a_linked_worktree_reads_the_repos_rows_not_the_worktrees_name(self, repo):
@@ -424,12 +424,12 @@ class TestEscape:
     ):
         repo.skip(
             16,
-            "codex-gate",
-            "codex usage 71% at or above reserve ceiling 70%, resets 2026-10-05",
+            "gemini-gate",
+            "gemini usage 71% at or above reserve ceiling 70%, resets 2026-10-05",
         )
         repo.land({"h.txt": "h\n"}, "h (#37)", 3, "Closes #16")
         repo.publish()
-        assert "codex-gate:other" in repo.escapes()["by_component"]
+        assert "gemini-gate:other" in repo.escapes()["by_component"]
 
     def test_origin_is_fetched_first_so_a_fix_pushed_from_elsewhere_counts(self, repo):
         other = repo.tmp / "elsewhere"

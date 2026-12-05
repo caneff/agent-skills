@@ -14,7 +14,7 @@ drain reaches, not through a private helper:
   and by `closing_ticket.py`'s seam reader (#1772);
 - drain's model-facing prompts call a drain pass a drain (#1766), and a hung
   `herdr` stops drain's worker probe with an error naming herdr (#1763);
-- `codex-usage-gate.py --percent` keeps `unknown` on stdout and names the
+- `gemini-usage-gate.py --percent` keeps `unknown` on stdout and names the
   cause on stderr (#1763).
 
 What a green run does NOT cover (the seam is blind to it):
@@ -40,11 +40,14 @@ SPEC = ROOT / "implement-spec"
 LOOP = SPEC / "loop.py"
 CLOSING = SPEC / "closing_ticket.py"
 DRAIN = ROOT / "drain" / "drain.py"
-GATE = ROOT / "implement" / "codex-usage-gate.py"
+GATE = ROOT / "implement" / "gemini-usage-gate.py"
 
 sys.path.insert(0, str(SPEC))
 import frontier
 import loop
+
+sys.path.insert(0, str(ROOT / "implement"))
+from gemini_usage_fixtures import install_agy
 
 
 def run(*argv, env=None, cwd=None):
@@ -191,19 +194,19 @@ def test_a_hung_herdr_stops_drains_probe_naming_herdr(tmp_path):
     assert p.stdout.startswith("stopped: herdr agent get skills-9: timed out"), p.stdout
 
 
-def test_codex_gate_percent_names_its_cause(tmp_path):
+def test_gemini_gate_percent_names_its_cause(tmp_path):
     # A copy of the gate with no helper beside it: loading the helper raises.
     (tmp_path / "implement").mkdir()
-    gate = tmp_path / "implement" / "codex-usage-gate.py"
+    gate = tmp_path / "implement" / "gemini-usage-gate.py"
     gate.write_text(GATE.read_text())
+    install_agy(tmp_path)
     p = run(
         gate,
         "--percent",
         env={
-            "CODEX_HOME": str(tmp_path),
             "HOME": str(tmp_path),
-            "PATH": "/nonexistent",
+            "PATH": str(tmp_path),
         },
     )
     assert (p.returncode, p.stdout) == (30, "unknown\n"), p
-    assert "codex usage unknown: FileNotFoundError:" in p.stderr, p.stderr
+    assert "gemini usage unknown: FileNotFoundError:" in p.stderr, p.stderr
