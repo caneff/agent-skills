@@ -24,10 +24,11 @@ def test_the_text_report_and_the_json_report_are_byte_identical_to_the_golden(en
 def test_every_row_family_reports_byte_identical_to_the_pre_refactor_ledger(env):
     """#1735 C3, P5: the harvest fixture holds review rows only, so this pin covers the rest.
     `families.jsonl` is a scrubbed sample of real ledger rows, one or more of every family:
-    costed and uncosted reviews, codex-gate known, clean, skipped and refused, codex-second,
-    a codex-audit row with PRs, and each mutation type red, green and unknown. Its goldens were
+    costed and uncosted reviews, gemini-gate known, clean, skipped and refused,
+    a gemini-audit row with PRs, and each mutation type red, green and unknown. Its goldens were
     written by the ledger at 84c70295, before #1774's first refactor, and never by the code
-    under test."""
+    under test; #2244 renamed their Codex words to Gemini by hand and dropped the retired
+    second pass's row."""
     ledger = GOLDEN / "families.jsonl"
     for args, golden in (
         (["--format", "md"], "families.md"),

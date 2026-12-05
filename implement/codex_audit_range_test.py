@@ -16,12 +16,12 @@ SCRIPT = Path(__file__).resolve().parent / "codex-audit-range.py"
 
 def pass_row(ticket, repo="skills"):
     return {
-        "row_id": f"{repo}/{ticket}/codex-gate/1/codex-adversarial-{ticket}-gate",
+        "row_id": f"{repo}/{ticket}/gemini-gate/1/gemini-adversarial-{ticket}-gate",
         "origin": "append",
         "repo": repo,
         "ticket": ticket,
         "tickets": [ticket],
-        "type": "codex-gate",
+        "type": "gemini-gate",
         "findings": [],
         "status": {"fields": {"findings": {"status": "known"}}},
     }
@@ -92,7 +92,6 @@ def skipped(case):
             skip_row(12, "codex usage 100% — capped, resets 2026-10-03 17:53"),
             pass_row(13),
             skip_row(14, "ceiling"),
-            skip_row(13, "ceiling", phase="second"),  # its gate pass ran
             skip_row(12, "size", repo="sudokupad-art"),
         ]
     )  # merged here, but another repo's skip

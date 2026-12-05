@@ -6,7 +6,7 @@ range for a single Codex run.
 
 Run from a checkout of the repo. Reads the review ledger (`multi-axis-code-review/review_ledger.py`) for
 gate skip rows of repo R whose skip reason is exactly `size`, `ceiling` or `unmeasured` (`SKILL.md`
-§ The Codex pass): `codex-gate` only, since a later pass skipped at the ceiling follows a gate pass
+§ The Gemini pass): `gemini-gate` only, since a later pass skipped at the ceiling follows a gate pass
 that ran.
 Finds each skipped ticket's merge commit on `--base` (default: the recorded `origin/HEAD`): a
 squash commit whose subject ends `(#<pr>)` and either names `(#<ticket>)` earlier in the subject or
@@ -58,7 +58,7 @@ def skipped_tickets(rows: list[dict], repo: str) -> dict[int, str]:
     out: dict[int, str] = {}
     for r in rows:
         if (
-            r.get("type") == "codex-gate"
+            r.get("type") == "gemini-gate"
             and fold_repo(str(r.get("repo"))) == fold_repo(repo)
             and r.get("skip_reason") in AUDITED_REASONS
         ):

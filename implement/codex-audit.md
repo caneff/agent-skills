@@ -2,7 +2,7 @@
 
 Once per Codex quota window, one Codex adversarial review covers every
 merged PR that skipped its wave pass for size, the reserve ceiling or a gate
-that could not measure it (`unmeasured`) (`SKILL.md` § The Codex pass). Confirmed findings become one
+that could not measure it (`unmeasured`) (`SKILL.md` § The Gemini pass). Confirmed findings become one
 `ready-for-agent` ticket each. The controller running it owns every step
 below; no worker is involved, and nothing is posted to the merged PRs.
 
@@ -30,7 +30,7 @@ what each exit means. This table is only what you do about each:
 | 20 | Nothing this window. Tell Chris if the cap, not the kill switch, stopped it: the reserve did not hold. |
 | 30 | Retry once later in the window; a second 30 goes to Chris. |
 | 4 | Report it to Chris with its `.out`; never relaunch silently. |
-| 2 | Fix the cause it names. When it says Codex already ran, do not relaunch: append that record's row by hand (`review_ledger.py append --type codex-audit --record <it>`) and go on to step 2. A missing mark line is written once with `codex-audit.py mark --sha <the newest merge already reviewed>`. |
+| 2 | Fix the cause it names. When it says Codex already ran, do not relaunch: append that record's row by hand (`review_ledger.py append --type gemini-audit --record <it>`) and go on to step 2. A missing mark line is written once with `codex-audit.py mark --sha <the newest merge already reviewed>`. |
 
 ## 2. Confirm
 

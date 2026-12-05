@@ -336,7 +336,7 @@ def _walk_cache_layout(root: Path, patterns: tuple[str, ...]) -> list[tuple[str,
     `patterns` one level under `root`, skipping any scratch*-prefixed dir
     (not real reports). Raises FileNotFoundError if `root` doesn't exist,
     rather than silently reporting zero files. Shared by find_report_files,
-    find_sidecar_files and find_codex_records — one statement of the
+    find_sidecar_files and find_gemini_records — one statement of the
     cache layout rule, not copies drifting apart."""
     if not root.is_dir():
         raise FileNotFoundError(f"reviews cache not found: {root}")
@@ -356,11 +356,11 @@ def _walk_cache_layout(root: Path, patterns: tuple[str, ...]) -> list[tuple[str,
     return out
 
 
-def find_codex_records(root: Path = REVIEWS_ROOT) -> list[tuple[str, str]]:
-    """Return (repo_dir, filename) pairs for every Codex pass record,
-    codex-adversarial-*.json, one level under `root`, same layout and
+def find_gemini_records(root: Path = REVIEWS_ROOT) -> list[tuple[str, str]]:
+    """Return (repo_dir, filename) pairs for every Gemini pass record,
+    gemini-adversarial-*.json, one level under `root`, same layout and
     scratch-dir skip as find_report_files."""
-    return _walk_cache_layout(root, ("codex-adversarial-*.json",))
+    return _walk_cache_layout(root, ("gemini-adversarial-*.json",))
 
 
 def find_report_files(root: Path = REVIEWS_ROOT) -> list[tuple[str, str]]:

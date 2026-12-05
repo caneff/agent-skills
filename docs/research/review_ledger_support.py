@@ -93,12 +93,12 @@ def build_cache(root: Path) -> None:
             {"id": "C7", "outcome": "new"},
             {"id": "C8", "outcome": ["fixed"]},
             {
-                "id": "codex-gate-1",
+                "id": "gemini-gate-1",
                 "outcome": "leftover",
                 "file": "z.py",
                 "title": "t",
                 "severity": "medium",
-                "text": "codex leftover",
+                "text": "gemini leftover",
             },
         ],
     )
@@ -827,8 +827,8 @@ PRICES = {
 }
 
 
-OUT_TWO = """[codex] Starting Codex task thread.
-# Codex Adversarial Review
+OUT_TWO = """[gemini] Starting Gemini task thread.
+# Gemini Adversarial Review
 
 Target: branch diff against origin/main
 Verdict: needs-attention
@@ -845,7 +845,7 @@ Findings:
 Next steps:
 - Fix both.
 """
-OUT_CLEAN = """# Codex Adversarial Review
+OUT_CLEAN = """# Gemini Adversarial Review
 
 Verdict: approve
 
@@ -853,16 +853,16 @@ Ship.
 
 No material findings.
 """
-OUT_REFUSED = """[codex] Turn started (x).
-[codex] Codex error: You've hit your usage limit. Try again at Oct 3rd.
-[codex] Turn failed.
-# Codex Adversarial Review
+OUT_REFUSED = """[gemini] Turn started (x).
+[gemini] Gemini error: You've hit your usage limit. Try again at Oct 3rd.
+[gemini] Turn failed.
+# Gemini Adversarial Review
 
-Codex did not return valid structured JSON.
+Gemini did not return valid structured JSON.
 
 - Parse error: You've hit your usage limit.
 """
-OUT_UNPARSED = """# Codex Adversarial Review
+OUT_UNPARSED = """# Gemini Adversarial Review
 
 Verdict: needs-attention
 
@@ -885,7 +885,7 @@ def record(ticket, phase, started, completed, status=0):
 
 
 def put(repo_dir, ticket, phase, started, completed, out, status=0):
-    stem = repo_dir / f"codex-adversarial-{ticket}-{phase}"
+    stem = repo_dir / f"gemini-adversarial-{ticket}-{phase}"
     repo_dir.mkdir(parents=True, exist_ok=True)
     stem.with_suffix(".json").write_text(
         json.dumps(record(ticket, phase, started, completed, status)) + "\n"
@@ -894,9 +894,9 @@ def put(repo_dir, ticket, phase, started, completed, out, status=0):
         stem.with_suffix(".out").write_text(out)
 
 
-def build_codex_cache(root):
+def build_gemini_cache(root):
     skills = root / "skills"
-    # 200: all three phases. Gate: two findings, joined to dispositions by number.
+    # 200: two findings, joined to dispositions by number.
     put(
         skills,
         200,
@@ -905,37 +905,35 @@ def build_codex_cache(root):
         "2026-09-22T09:02:30-04:00",
         OUT_TWO,
     )
+    # 208: two findings, joined by severity letter.
     put(
         skills,
-        200,
-        "second",
+        208,
+        "gate",
         "2026-09-22T09:10:00-04:00",
         "2026-09-22T09:11:00-04:00",
         OUT_TWO,
     )
-    put(
-        skills,
-        200,
-        "third",
-        "2026-09-22T09:20:00-04:00",
-        "2026-09-22T09:20:45-04:00",
-        OUT_CLEAN,
+    write_jsonl(
+        skills / "dispositions-208.jsonl",
+        [
+            {"id": "gemini-gate-H1", "outcome": "disputed", "reason": "unreachable"},
+            {"id": "gemini-gate-M1", "outcome": "filed", "ticket": 9},
+        ],
     )
     write_jsonl(
         skills / "dispositions-200.jsonl",
         [
-            {"id": "codex-gate-1", "outcome": "fixed", "sha": "abc"},
+            {"id": "gemini-gate-1", "outcome": "fixed", "sha": "abc"},
             {
-                "id": "codex-gate-2",
+                "id": "gemini-gate-2",
                 "outcome": "leftover",
                 "file": "flow/install.sh",
                 "title": "t",
                 "severity": "medium",
                 "text": "kept",
             },
-            {"id": "codex-second-H1", "outcome": "disputed", "reason": "unreachable"},
-            {"id": "codex-second-M1", "outcome": "filed", "ticket": 9},
-            {"id": "codex-third-9", "outcome": "fixed", "sha": "z"},
+            {"id": "gemini-gate-9", "outcome": "fixed", "sha": "z"},
         ],
     )
     # 201: refused at the usage limit.
@@ -984,7 +982,7 @@ def build_codex_cache(root):
         OUT_CLEAN,
     )
     put(skills, 205, "gate", "not a time", "2026-09-22T12:10:10-04:00", OUT_CLEAN)
-    # 206: a Claude finding matching Codex's first finding: shared credit.
+    # 206: a Claude finding matching Gemini's first finding: shared credit.
     write_jsonl(
         skills / "findings-spec-206.jsonl",
         [
@@ -997,7 +995,7 @@ def build_codex_cache(root):
         skills / "dispositions-206.jsonl",
         [
             {"id": "P1", "outcome": "fixed", "sha": "e"},
-            {"id": "codex-gate-1", "outcome": "fixed", "sha": "f"},
+            {"id": "gemini-gate-1", "outcome": "fixed", "sha": "f"},
         ],
     )
     put(
@@ -1008,11 +1006,11 @@ def build_codex_cache(root):
         "2026-09-22T13:01:00-04:00",
         OUT_TWO,
     )
-    # 207: a dispositions line for a Codex pass that has no record in this ticket: stays an orphan
-    # although other tickets join the same `codex-gate-1` id.
+    # 207: a dispositions line for a Gemini pass that has no record in this ticket: stays an orphan
+    # although other tickets join the same `gemini-gate-1` id.
     write_jsonl(
         skills / "dispositions-207.jsonl",
-        [{"id": "codex-gate-1", "outcome": "fixed", "sha": "q"}],
+        [{"id": "gemini-gate-1", "outcome": "fixed", "sha": "q"}],
     )
     # A scratch directory is not a review directory.
     put(
@@ -1023,7 +1021,7 @@ def build_codex_cache(root):
         "2026-09-22T09:01:00-04:00",
         OUT_TWO,
     )
-    # A repo whose cache holds only Codex records.
+    # A repo whose cache holds only Gemini records.
     put(
         root / "other",
         300,

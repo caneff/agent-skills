@@ -5,9 +5,8 @@
 | over-engineering | 1 | 1 | 1.00 | 100.0% | 0.0% | 0.0% | 0 | 0 | 0 | 0 | 0 | n/a | n/a | n/a | n/a | n/a | inside standards | inside standards | inside standards | n/a | n/a | n/a |
 | witness-mutation | 3 | n/a | n/a | n/a | n/a | n/a | n/a | n/a | 0 | 0 | 0 | n/a | n/a | n/a | n/a | n/a | n/a | 3s | n/a | n/a | 50.0% | 1 |
 | call-site-mutation | 3 | n/a | n/a | n/a | n/a | n/a | n/a | n/a | 0 | 0 | 0 | n/a | n/a | n/a | n/a | n/a | n/a | 5s | n/a | n/a | 50.0% | 1 |
-| codex-gate | 6 | 4 | 12.00 | 100.0% | 0.0% | 0.0% | 0 | 0 | 0 | 0 | 1 | 2 | 1 | n/a | 7 | 0 | n/a | 370s | n/a | n/a | n/a | n/a |
-| codex-second | 1 | 1 | 0.00 | 100.0% | n/a | n/a | 1 | 0 | 0 | 0 | 0 | 0 | 0 | n/a | 2 | 0 | n/a | 65s | n/a | n/a | n/a | n/a |
-| codex-audit | 1 | 1 | 3.00 | 100.0% | 0.0% | 0.0% | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 2 | 3 | 0 | n/a | 131s | n/a | n/a | n/a | n/a |
+| gemini-gate | 6 | 4 | 12.00 | 100.0% | 0.0% | 0.0% | 0 | 0 | 0 | 0 | 1 | 2 | 1 | n/a | 7 | 0 | n/a | 370s | n/a | n/a | n/a | n/a |
+| gemini-audit | 1 | 1 | 3.00 | 100.0% | 0.0% | 0.0% | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 2 | 3 | 0 | n/a | 131s | n/a | n/a | n/a | n/a |
 | worker-mutation | 3 | n/a | n/a | n/a | n/a | n/a | n/a | n/a | 0 | 3 | 0 | n/a | n/a | n/a | n/a | n/a | n/a | 6s | n/a | n/a | 50.0% | 1 |
 
 worker-red targets: 0; reviewer greens at a worker-red target: 0, at another target: 0, with no recorded target (rows before #2114 included): 2

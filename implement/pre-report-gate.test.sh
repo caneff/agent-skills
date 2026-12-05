@@ -128,7 +128,7 @@ ran_rows() {
 }
 for a in standards spec correctness; do : >"$reviews/findings-$a-7.jsonl"; : >"$reviews/findings-$a-7.done"; done
 # No Codex record, so the ledger must say why (the size gate skipped it).
-printf '%s\n' '{"repo": "repo", "ticket": 7, "tickets": [7], "type": "codex-gate", "status": {"fields": {"findings": {"status": "skipped"}}}}' \
+printf '%s\n' '{"repo": "repo", "ticket": 7, "tickets": [7], "type": "gemini-gate", "status": {"fields": {"findings": {"status": "skipped"}}}}' \
   >"$cache_home/.cache/agent-reviews/ledger.jsonl"
 printf '%s\n' '{"id": "S1", "axis": "standards", "severity": "hard", "file": "f", "title": "t"}' >"$reviews/findings-standards-7.jsonl"
 ran_rows 7 >>"$cache_home/.cache/agent-reviews/ledger.jsonl"
@@ -232,7 +232,7 @@ git -C "$repo" worktree add -q -b spec-6 "$tmp/spec-6" main
 echo fix > "$tmp/spec-6/spec-fix.txt"; git -C "$tmp/spec-6" add -A; git -C "$tmp/spec-6" commit -qm spec-fix
 spec_tip=$(git -C "$tmp/spec-6" rev-parse HEAD)
 for a in standards spec correctness; do : >"$reviews/findings-$a-6.jsonl"; : >"$reviews/findings-$a-6.done"; done
-printf '%s\n' '{"repo": "repo", "ticket": 6, "tickets": [6], "type": "codex-gate", "status": {"fields": {"findings": {"status": "skipped"}}}}' \
+printf '%s\n' '{"repo": "repo", "ticket": 6, "tickets": [6], "type": "gemini-gate", "status": {"fields": {"findings": {"status": "skipped"}}}}' \
   >>"$cache_home/.cache/agent-reviews/ledger.jsonl"
 printf '%s\n' '{"id": "P1", "axis": "spec", "severity": "hard", "file": "f", "title": "t"}' >"$reviews/findings-spec-6.jsonl"
 ran_rows 6 >>"$cache_home/.cache/agent-reviews/ledger.jsonl"
