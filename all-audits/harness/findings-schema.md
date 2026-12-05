@@ -68,9 +68,11 @@ overview, not cards.
 - **Actionable only.** Every total counts only the buckets that call for
   action; a bucket that needs none (`keep`, `load-bearing`) has no metabar
   tile, no count table and no part in any total. Rows logged under such a
-  bucket stay in `findings.jsonl`; a skill may also not log the bucket at all
-  (`type-tightness`'s `keep`). The number judged is coverage: wording on the page, never a
-  findings total. Each skill's `SKILL.md` names its actionable buckets.
+  bucket stay in `findings.jsonl`. A skill is also free to leave such a bucket
+  out of the log (`type-tightness` does this with `keep`). The number judged
+  is coverage: wording on the page, never a findings total. State it in the
+  `vt-lede`, so an all-zero metabar still shows that the scan read something.
+  Each skill's `SKILL.md` names its actionable buckets.
 - **Grouped overview** — for each actionable bucket, a compact per-`category` count with a
   one-line gloss, and, when the audit is large, a per-file roll-up (top files by
   finding count). Tables or lists, not cards. This is where a reader sees the

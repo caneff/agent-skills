@@ -176,7 +176,8 @@ says in one row when there is no Python to read.
    `~/.agents/skills/all-audits/harness/AUDIT-RUN.md`. Every row obeys the
    swept repo's `.audit-ignore.md` (`all-audits/harness/IGNORE-FILE.md`). The
    audit reports and changes no file. Metabar:
-   `F fix · U unsure`, since `keep` is not actionable (`findings-schema.md`, *Actionable only*); test cost, tool latency, shipped
+   `F fix · U unsure`, since `keep` is not actionable
+   (`findings-schema.md`, *Actionable only*); test cost, tool latency, shipped
    runtime and code patterns as sections, the load shown at the top of the
    first; a callout for the slowest sole-cover tests.
 

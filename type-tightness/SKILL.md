@@ -112,9 +112,9 @@ built and used — and sort into:
   <scope>` finds them all mechanically (one JSON row each, `bucket: justify`);
   copy its rows into the log, and it exits non-zero rather than print nothing
   when it cannot read the repo. Answer key: `fixtures/answer-key.md`.
-- **`keep`** — surfaced as context only, never a finding driver: a genuine
-  boundary `Any` or a suppression that already carries a reason. Do not add
-  `keep` rows to `findings.jsonl` — they're not findings.
+- **`keep`** — never a finding: a genuine boundary `Any` or a suppression
+  that already carries a reason. Do not add `keep` rows to `findings.jsonl`;
+  they count only toward the number judged.
 
 ## The audit, worked
 
@@ -216,9 +216,9 @@ value = external_api.fetch()  # type: ignore[no-any-return]  # boundary — SDK 
   gets no error until it hits the missing `.items()` three functions away").
   `extra.suggested_type` on `tighten` findings from `loose-any`/`fake-
   boundary`; `extra.severity` (`normal`/`high`) on `justify` findings.
-- **Summary** — the verdict, the `T tighten · J justify` metabar (`keep` is
-  not actionable (`findings-schema.md`, *Actionable only*)), findings grouped by
-  bucket then category with counts, and a `vt-callout` naming the highest-
-  value finds by `file:line`. No per-finding cards. Note the gate command run
+- **Summary** — the verdict, the `T tighten · J justify` metabar, findings
+  grouped by bucket then category with counts; `keep` is not actionable
+  (`findings-schema.md`, *Actionable only*), and a `vt-callout` naming the
+  highest-value finds by `file:line`. No per-finding cards. Note the gate command run
   and how many candidates it removed, so a reader can see the subtraction
   happened.

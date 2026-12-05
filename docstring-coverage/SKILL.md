@@ -103,7 +103,8 @@ the same number on every row, not per-symbol.
      `extra.coverage` carries interrogate's overall coverage percentage.
    - **Summary** — the verdict, a `D document · U unsure · coverage NN.N%`
      metabar, the actionable findings grouped by bucket then category with
-     counts; `skip` is not actionable (`findings-schema.md`, *Actionable only*). No per-hit cards. Call out the `skip` finds in a
+     counts; `skip` is not actionable (`findings-schema.md`,
+     *Actionable only*). No per-hit cards. Call out the `skip` finds in a
      `vt-callout` — the ones a naive tool-only read would have wrongly told
      the user to document.
 

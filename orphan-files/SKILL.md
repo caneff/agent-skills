@@ -85,7 +85,8 @@ dependencies are `dependencies`'; this audit reports neither.
    audit reports and changes no file; deleting is a separate step Chris asks
    for by name. Metabar: `O orphan · U unsure`;
    actionable findings grouped by bucket then category with counts, since
-   `reached` is not actionable (`findings-schema.md`, *Actionable only*); a callout for each
+   `reached` is not actionable
+   (`findings-schema.md`, *Actionable only*); a callout for each
    `reached` row, the ones a naive index read would have told Chris to delete.
 
 ## Verify against the fixture
