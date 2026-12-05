@@ -19,6 +19,7 @@ flat() { # <file>: its text on one line, so a re-wrap does not fail a check
 org=$(flat python-testing-patterns/references/test-organization.md) || exit 1
 best=$(flat python-testing-patterns/references/best-practices.md) || exit 1
 patch=$(flat python-testing-patterns/references/monkeypatch.md) || exit 1
+mock=$(flat python-testing-patterns/references/mocking.md) || exit 1
 review=$(flat multi-axis-code-review/SKILL.md) || exit 1
 research=$(flat research/SKILL.md) || exit 1
 notes=$(flat flow/claude/rules/research-notes.md) || exit 1
@@ -39,6 +40,13 @@ lacks "$patch" 'monkeypatch.setattr("module.Database"' '#18 class stand-in'
 lacks "$patch" 'monkeypatch.setattr("datetime.datetime"' '#18 datetime stand-in'
 lacks "$patch" 'mock_function' '#18 function stand-in'
 lacks "$patch" 'Use for simple mocking' '#18 best practice'
+lacks "$patch" 'env var mocking' '#18 env var wording'
+lacks "$patch" 'reusable mocking' '#18 fixture wording'
+has "$mock" '### Patch the clock' '#18 time example'
+# Any setattr beyond these value targets is a stand-in, however it is worded.
+extra=$(grep -o 'monkeypatch\.setattr([^)]*' "$root/python-testing-patterns/references/monkeypatch.md" |
+  grep -Ev 'setattr\((config, "(debug|timeout)"|module, "MAX_RETRIES")')
+[ -z "$extra" ] || { echo "FAIL: #18 setattr target is not a value: $extra"; fail=1; }
 
 lacks "$review" 'backgrounded in its own shell' '#19'
 has "$review" 'with `&` and `wait` inside one foreground Bash call, never `run_in_background`' '#19'

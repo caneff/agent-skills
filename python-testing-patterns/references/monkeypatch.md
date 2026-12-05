@@ -116,8 +116,8 @@ def test_automatic_cleanup(monkeypatch):
 ## Best Practices
 
 1. **Values and state only**: a replaced callable, class or object comes from `mocker`
-2. **Environment variables**: Preferred method for env var mocking
+2. **Environment variables**: Preferred way to set or delete env vars
 3. **Automatic cleanup**: No need for teardown, monkeypatch handles it
-4. **Combine with fixtures**: Use monkeypatch in fixtures for reusable mocking
+4. **Combine with fixtures**: Use monkeypatch in fixtures for reusable setup
 5. **Type safety**: Be careful with type checkers, may need type: ignore
 6. **Integration with pytest**: Native pytest fixture, well-integrated
