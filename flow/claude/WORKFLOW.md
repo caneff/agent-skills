@@ -77,7 +77,10 @@ test itself is Gate 2 in `CLAUDE.md` § Hard rules.
 `Memory/RULES.md`, `settings.json` (Chris, 2026-10-03: never the code
 lane on its own; a hook script it wires in is still code), and research notes
 (`flow/claude/rules/research-notes.md` says which `docs/research/` scripts
-count).
+count). One exception: a change to `flow/claude/settings.json`, even on its
+own, takes the code lane (Chris, 2026-11-23, confirmed 2026-12-05; § Auto
+mode and harness work). `flow/backup-sync.sh` committing a harness write that
+is already live is a backup, not a change that picks a lane.
 
 **One workspace per task**: its own worktree and branch, resumed across
 sessions. A terminal opened on the default branch means dispatch

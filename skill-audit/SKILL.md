@@ -23,16 +23,21 @@ stale candidates, nothing auto-decided.
 ## Flip the ones you pick
 
 Staleness is a signal, not a verdict, so the report never flips anything on its own.
-Read the numbered list, then re-run with the numbers you choose:
+A flip edits a `SKILL.md`, so it ships through the code lane
+(`~/.agents/skills/flow/claude/WORKFLOW.md` § Gate 2): open a workspace of the
+skills repo, read the numbered list, then re-run with the numbers you choose and
+that workspace's root:
 
 ```bash
-uv run --no-project python ~/.agents/skills/skill-audit/audit.py [stale-days] --flip 1,3
+uv run --no-project python ~/.agents/skills/skill-audit/audit.py [stale-days] --flip 1,3 --skills-dir <workspace>
 ```
 
-That adds `disable-model-invocation: true` to each picked skill's frontmatter (keeps
-`/slash`, drops it from every context window). It is idempotent — a skill already
-slash-only is left alone. The numbers come from the current report; pass the same
-`stale-days` so they line up. Re-run without `--flip` to see the updated table.
+That adds `disable-model-invocation: true` to each picked skill's frontmatter in
+the workspace (keeps `/slash`, drops it from every context window). `--flip`
+without `--skills-dir` is refused, and so is the live tree `~/.agents/skills`.
+It is idempotent: a skill already slash-only is left alone. The numbers come from
+the current report; pass the same `stale-days` so they line up. The report reads
+the live tree, so it lists a flipped skill until the workspace merges.
 
 ## How it reads usage
 

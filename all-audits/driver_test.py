@@ -1933,6 +1933,10 @@ def test_mutation_all_prompt_asks_for_the_findings_log_and_the_inconclusive_key(
     ), log
 
 
+def test_sweep_prompt_excludes_the_scratch_tree_that_holds_earlier_reports():
+    assert "any .scratch/ tree" in driver.audit_prompt("dead-code", "/some/repo")
+
+
 def test_sweep_prompt_carries_the_shared_no_open_instruction():
     assert driver.NO_OPEN_INSTRUCTION in driver.audit_prompt("dead-code", "/some/repo")
 

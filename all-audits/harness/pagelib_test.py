@@ -1,6 +1,7 @@
 """Tests for the shared page shell. Two seams: the document `page()`
 returns, and the assets `copy_assets()` puts on disk in a tmp dir."""
 
+import re
 import shutil
 import subprocess
 import sys
@@ -10,6 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
 import pagelib
+import shellcmd
 
 
 def test_page_carries_the_head_links_and_the_given_content():
@@ -205,3 +207,88 @@ def test_open_refuses_a_missing_report(tmp_path, monkeypatch, capsys):
     assert pagelib.main(["pagelib.py", "open", str(tmp_path / "gone.html")]) == 2
     assert not log.exists()
     assert "no such report" in capsys.readouterr().err
+
+
+def _git(repo, *args):
+    return subprocess.run(
+        ["git", "-C", str(repo), *args],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=shellcmd.scrubbed_env(),
+    ).stdout
+
+
+def _repo(path, gitignore=None):
+    path.mkdir()
+    _git(path, "init", "-q")
+    if gitignore is not None:
+        (path / ".gitignore").write_text(gitignore)
+    return path
+
+
+def _report_dir(capsys, *args):
+    code = pagelib.main(["pagelib.py", "report-dir", *args])
+    got = capsys.readouterr()
+    return code, got.out.strip(), got.err
+
+
+def test_report_dir_is_under_the_workspace_scratch(tmp_path, capsys):
+    repo = _repo(tmp_path / "repo", gitignore=".scratch/\n")
+    (repo / "sub").mkdir()
+    code, out, _ = _report_dir(capsys, "dead-code", str(repo / "sub"))
+    assert code == 0
+    made = Path(out)
+    assert made.is_dir() and made.parent == repo / ".scratch"
+    assert re.fullmatch(r"dead-code-\d{8}-\d{6}", made.name), made.name
+    exclude = repo / ".git" / "info" / "exclude"
+    assert ".scratch" not in exclude.read_text(), "already ignored: nothing added"
+
+
+def test_report_dir_ignores_scratch_locally_when_the_repo_does_not(tmp_path, capsys):
+    repo = _repo(tmp_path / "repo")
+    exclude = repo / ".git" / "info" / "exclude"
+    exclude.write_text("*.bak")  # no trailing newline: the entry needs its own line
+    code, out, _ = _report_dir(capsys, "dead-code", str(repo))
+    assert code == 0
+    (Path(out) / "report.html").write_text("x")
+    assert _git(repo, "status", "--porcelain") == ""
+    assert exclude.read_text() == "*.bak\n/.scratch/\n"
+    assert not (repo / ".gitignore").exists(), "no tracked file is edited"
+
+
+def test_report_dir_twice_in_one_second_gives_two_folders(tmp_path, capsys):
+    repo = _repo(tmp_path / "repo", gitignore=".scratch/\n")
+    first = _report_dir(capsys, "dead-code", str(repo))[1]
+    second = _report_dir(capsys, "dead-code", str(repo))[1]
+    assert first != second and Path(first).is_dir() and Path(second).is_dir()
+
+
+def test_report_dir_fails_when_scratch_cannot_be_ignored(tmp_path, capsys):
+    repo = _repo(tmp_path / "repo", gitignore="!.scratch/\n!.scratch/**\n")
+    code, out, err = _report_dir(capsys, "dead-code", str(repo))
+    assert code == 2 and out == ""
+    assert "not ignored" in err
+    assert list((repo / ".scratch").iterdir()) == [], "no report folder is left"
+
+
+def test_report_dir_outside_git_uses_the_folder_given(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    code, out, _ = _report_dir(capsys, "dead-code", str(plain))
+    assert code == 0 and Path(out).parent == plain / ".scratch"
+
+
+def test_report_dir_refuses_a_folder_that_does_not_exist(tmp_path, capsys):
+    code, out, err = _report_dir(capsys, "dead-code", str(tmp_path / "gone"))
+    assert code == 2 and out == "" and "no such folder" in err
+    assert not (tmp_path / "gone").exists()
+
+
+def test_report_dir_does_not_read_a_broken_git_as_a_plain_folder(tmp_path, capsys):
+    repo = _repo(tmp_path / "repo", gitignore=".scratch/\n")
+    (repo / ".git" / "config").write_text("[broken\n")
+    code, out, _ = _report_dir(capsys, "dead-code", str(repo))
+    assert code == 2 and out == ""
+    assert not (repo / ".scratch").exists()

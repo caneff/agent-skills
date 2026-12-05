@@ -41,11 +41,12 @@ A label holding `()`, `[]`, `{}`, `|` or `:` must be in double quotes.
 > Prism then silently die.
 
 The report is an HTML page plus the `assets/` folder `copy_assets` writes
-beside it, in the OS temp directory. It opens offline, carries a working
+beside it, in `<report-dir>`. It opens offline, carries a working
 light/dark mode, and loads no external host.
-The tmp dir resolves `${TMPDIR:-/tmp}` — a skill names its own folder
-(`<tmpdir>/<skill>-<timestamp>/report.html`) and needs no separate fallback
-note. Once the report is written, **open it and hand off the path**:
+`<report-dir>` is the git-ignored `.scratch/<skill>-<timestamp>/` that
+`pagelib.py report-dir` makes
+([`AUDIT-RUN.md`](AUDIT-RUN.md#write-the-findings-log-and-render-the-summary--the-default-deliverable));
+the page is `<report-dir>/report.html`. Once the report is written, **open it and hand off the path**:
 `python3 ~/.agents/skills/all-audits/harness/pagelib.py open <path>`, then
 tell the user the absolute path. On WSL it opens the personal Chrome profile
 (`flow/claude/VISUAL-INSPECTION.md` § Showing me a file). A non-zero

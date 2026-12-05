@@ -79,7 +79,7 @@ class 3 stay with `error-handling`, `test-audit` and `mutation-audit`.
 
 5. **Validate, then write the log and render the summary.**
    ```sh
-   python3 ~/.agents/skills/mechanism-audit/audit.py validate <tmpdir>/findings.jsonl
+   python3 ~/.agents/skills/mechanism-audit/audit.py validate <report-dir>/findings.jsonl
    ```
    A row with no searched list, an empty one, or a place missing its `where` or
    `result` fails validation: fix the row, never drop the check. A finding with

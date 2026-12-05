@@ -12,7 +12,7 @@ two artifacts instead:
   cards.
 
 Both land in the skill's output folder side by side
-(`<tmpdir>/<skill>-<timestamp>/`).
+(`.scratch/<skill>-<timestamp>/`, `AUDIT-RUN.md`'s `<report-dir>`).
 
 ## The log — `findings.jsonl`
 

@@ -46,10 +46,9 @@ does — leads, not verdicts:
 - **Coupling / import cycles** — `uvx import-linter`. If the target repo
   already declares a config (`.importlinter`, or `[tool.importlinter]` in
   `pyproject.toml`), run it as-is. If it doesn't, write a minimal temp config
-  to the OS temp dir (root package = the top-level package directory, one
-  broad `independence` contract over its immediate subpackages), run
-  import-linter against that, then discard it — nothing lands in the repo,
-  same as the report itself. A reported cycle or forbidden import is a
+  into the report folder (§ 2 below makes it; root package = the top-level
+  package directory, one broad `independence` contract over its immediate
+  subpackages), run import-linter against that, then discard it. A reported cycle or forbidden import is a
   tightly-coupled-seam candidate for the leaking-across-seams question above.
 
 Both feed the same candidate cards below — name the tool finding (a radon
@@ -58,7 +57,7 @@ spotted seam would be; no separate report.
 
 ### 2. Present candidates as an HTML report
 
-Write an HTML file to `<tmpdir>/improve-codebase-architecture-<timestamp>/report.html` so nothing lands in the repo and each run gets a fresh folder for the page and its copied assets. Tmpdir resolution, opening the report and handing off its path follow the harness HTML-REPORT.md.
+Write an HTML file to `<report-dir>/report.html`, a git-ignored `.scratch/improve-codebase-architecture-<timestamp>/` in the workspace, so each run gets a fresh folder for the page and its copied assets. Making the folder, opening the report and handing off its path follow the harness HTML-REPORT.md.
 
 The report is styled with the **visual-teach** design system — the same vendored `vt-*` components and `--vt-*` theme tokens the teaching lessons use — so it opens offline, carries a working light/dark mode, and loads no external host. At render time, copy the assets the report uses next to it with `pagelib.copy_assets` (see the harness HTML-REPORT.md) and link them relatively. Use **Mermaid** (vendored, via the `mermaid.js` bridge) for graph-shaped structure — call graphs, dependencies, sequences — and hand-built `vt-diagram` divs/SVG for the editorial visuals (mass diagrams, cross-sections). Each candidate gets a **before/after visualisation**. Be visual — the diagrams carry the weight.
 

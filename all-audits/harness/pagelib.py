@@ -13,6 +13,7 @@ so a caller can put markup in a heading. Escape untrusted text with
 `html.escape` before passing it.
 """
 
+import datetime
 import html
 import json
 import os
@@ -20,6 +21,11 @@ import pathlib
 import shutil
 import subprocess
 import sys
+
+sys.path.insert(
+    0, str(pathlib.Path(__file__).absolute().parent / ".." / ".." / "common")
+)
+import shellcmd
 
 VISUAL_TEACH_ASSETS = os.path.normpath(
     pathlib.Path(__file__).absolute().parent / ".." / ".." / "visual-teach" / "assets"
@@ -167,14 +173,95 @@ def open_report(path):
         raise RuntimeError(f"could not open {path}: {e}") from e
 
 
-_USAGE = "usage: pagelib.py check-mermaid|open <report.html>"
+def report_dir(skill, where="."):
+    """Make and return `<root>/.scratch/<skill>-<timestamp>/`, where `<root>` is
+    the top of the git workspace holding `where`, or `where` itself outside git.
+
+    In a git workspace the folder is git-ignored when this returns: a repo that
+    does not ignore `.scratch/` gets the entry in its local `info/exclude`, so
+    no tracked file changes. Raises RuntimeError when `where` is no folder, git
+    cannot answer, or the folder still would not be ignored."""
+    where = pathlib.Path(where).absolute()
+    if not where.is_dir():
+        raise RuntimeError(f"no such folder: {where}")
+    try:
+        r = shellcmd.git(
+            ["-C", str(where), "rev-parse", "--show-toplevel"], ok=(0, 128)
+        )
+        in_git = r.returncode == 0
+        if not in_git and "not a git repository" not in r.stderr:
+            raise RuntimeError(f"git cannot read {where}: {r.stderr.strip()}")
+        root = pathlib.Path(r.stdout.strip()) if in_git else where
+        made = _fresh_dir(root / ".scratch", skill)
+        if in_git and not _ignored(root, made):
+            _exclude_scratch(root)
+            if not _ignored(root, made):
+                made.rmdir()
+                raise RuntimeError(
+                    f"{root / '.scratch'} is not ignored, even with /.scratch/ in "
+                    "info/exclude: a .gitignore rule re-includes it"
+                )
+    except (shellcmd.CmdError, OSError) as e:
+        raise RuntimeError(f"cannot make a report folder under {where}: {e}") from e
+    return str(made)
+
+
+def _fresh_dir(scratch, skill):
+    """A new `<skill>-<timestamp>` folder under `scratch`, numbered when two
+    runs share a second."""
+    scratch.mkdir(exist_ok=True)
+    stem = f"{skill}-{datetime.datetime.now():%Y%m%d-%H%M%S}"
+    made, n = scratch / stem, 1
+    while True:
+        try:
+            made.mkdir()
+            return made
+        except FileExistsError:
+            n += 1
+            made = scratch / f"{stem}-{n}"
+
+
+def _ignored(root, made):
+    probe = str(made / "report.html")
+    return (
+        shellcmd.git(
+            ["-C", str(root), "check-ignore", "-q", probe], ok=(0, 1)
+        ).returncode
+        == 0
+    )
+
+
+def _exclude_scratch(root):
+    named = shellcmd.git(
+        ["-C", str(root), "rev-parse", "--git-path", "info/exclude"]
+    ).stdout.strip()
+    exclude = root / named  # an absolute answer (a linked worktree) stands alone
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    held = exclude.read_text(encoding="utf-8") if exclude.is_file() else ""
+    gap = "" if not held or held.endswith("\n") else "\n"
+    with exclude.open("a", encoding="utf-8") as f:
+        f.write(f"{gap}/.scratch/\n")
+
+
+_USAGE = (
+    "usage: pagelib.py check-mermaid|open <report.html>\n"
+    "       pagelib.py report-dir <skill> [folder]"
+)
 
 
 def main(argv):
-    """`open`: exit 0 an opener ran, 2 nothing was opened.
+    """`report-dir`: print the new report folder and exit 0; 2 none was made.
+    `open`: exit 0 an opener ran, 2 nothing was opened.
     `check-mermaid`: exit 0 clean, 1 a block failed, 2 usage or the check could
     not run, 3 no `vt-mermaid` block found (nothing was checked, so not
     clean)."""
+    if len(argv) in (3, 4) and argv[1] == "report-dir":
+        try:
+            print(report_dir(*argv[2:]))
+        except RuntimeError as e:
+            print(e, file=sys.stderr)
+            return 2
+        return 0
     if len(argv) != 3 or argv[1] not in ("check-mermaid", "open"):
         print(_USAGE, file=sys.stderr)
         return 2

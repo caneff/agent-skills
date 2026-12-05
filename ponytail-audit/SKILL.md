@@ -54,10 +54,9 @@ Deliver the audit as an **HTML report** (a page plus the `assets/` folder
 `/improve-codebase-architecture` and `/thermo-nuclear-code-quality-review` do —
 not as a wall of terminal one-liners.
 
-Write the report to a fresh `<tmpdir>/ponytail-audit-<timestamp>/report.html` so
-nothing lands in the repo, then deliver it per
-`~/.agents/skills/ponytail-audit/HTML-REPORT.md` — tmpdir
-resolution, copying the assets beside it, opening it, and handing off the
+Write the report to `<report-dir>/report.html`, a fresh git-ignored
+`.scratch/ponytail-audit-<timestamp>/` in the workspace, then deliver it per
+`~/.agents/skills/ponytail-audit/HTML-REPORT.md` — making the folder, copying the assets beside it, opening it, and handing off the
 absolute path all live there.
 
 The report is styled with the **visual-teach** design system — vendored `vt-*`

@@ -112,7 +112,7 @@ A file ruff or bandit cannot parse was not judged: one `unparsed` row,
 4. **Write the findings log and render the summary — the default
    deliverable.** See
    `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` for the shared
-   write-and-deliver step (tmpdir resolution, `findings.jsonl` +
+   write-and-deliver step (the report folder, `findings.jsonl` +
    `report.html`, opening, and the final print). This audit
    touches no code — fixing a swallowed error is a separate, opt-in step the
    user asks for by name. This skill's own bucket names and metabar:

@@ -47,7 +47,7 @@ carries jscpd's token count for a `token-clone` row; omit `extra` for
    ```sh
    mkdir -p .scratch/duplication
    npx --yes jscpd --reporters json --output .scratch/duplication/jscpd-out --min-tokens 20 -s \
-     --ignore "**/node_modules/**,**/.venv/**,**/dist/**,**/vendor/**,**/.git/**,**/build/**,**/worktrees/**" \
+     --ignore "**/node_modules/**,**/.venv/**,**/dist/**,**/vendor/**,**/.git/**,**/build/**,**/worktrees/**,**/.scratch/**" \
      <scope>
    python3 ~/.agents/skills/duplication/audit.py .scratch/duplication/jscpd-out/jscpd-report.json
    ```
@@ -95,7 +95,7 @@ carries jscpd's token count for a `token-clone` row; omit `extra` for
 4. **Write the findings log and render the summary — the default
    deliverable.** See
    `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` for the shared
-   write-and-deliver step (tmpdir resolution, `findings.jsonl` +
+   write-and-deliver step (the report folder, `findings.jsonl` +
    `report.html`, opening, and the final print) — every judged row from
    both passes goes in the log. This audit touches no code — consolidating
    a duplicate is a separate, opt-in step the user asks for by name. This

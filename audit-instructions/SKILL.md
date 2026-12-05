@@ -89,9 +89,9 @@ dropped as already covered.
 The default deliverable is a self-contained HTML report, styled with the
 **visual-teach** design system. Render it per
 `~/.agents/skills/all-audits/harness/HTML-REPORT.md` — asset delivery, scaffold,
-tmpdir resolution, and the open-and-hand-off step all live there; this skill only
+the report folder, and the open-and-hand-off step all live there; this skill only
 differs in what the report holds. Write to
-`<tmpdir>/audit-instructions-<timestamp>/report.html`, and print only the honest
+`<report-dir>/report.html` (a git-ignored `.scratch/audit-instructions-<timestamp>/` in the workspace), and print only the honest
 count and the report's absolute path.
 
 - **Header** — a one-line verdict, then a `vt-metabar` with the **honest count**:

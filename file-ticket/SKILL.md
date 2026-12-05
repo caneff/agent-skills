@@ -24,8 +24,9 @@ guess and do not create an issue until the target is confirmed.
 - **Title**: short, imperative, matches this repo's tone, under about 70
   characters.
 - **Body**: two to five sentences, covering — what (the finding or
-  conclusion, in your own words), where (durable anchors: file plus symbol
-  or grep string, never a line number — those drift), evidence (the
+  conclusion, in your own words), where (durable anchors: every file and hub
+  file the fix touches, each with a symbol or grep string, never a line
+  number — those drift — and no code snippet in place of one), evidence (the
   concrete detail that makes it checkable: a grep hit, an error string, a
   repro step), and a trailing "Filed from" line naming the source
   (conversation, review, digest).

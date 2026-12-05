@@ -56,13 +56,13 @@ still `dynamic`, not `unsure`, once the entrypoint evidence is concrete.
 1. **Scope tight.** Audit `$ARGUMENTS` if given; with no argument, scope
    defaults per `~/.agents/skills/all-audits/SKILL.md`'s Scope section. Skip
    vendored, generated, and dependency trees (`node_modules`, `dist`, `.venv`,
-   `vendor`, build output, lockfiles) and any `.git/` or `worktrees/` tree.
+   `vendor`, build output, lockfiles) and any `.git/`, `.scratch/` or `worktrees/` tree.
 
 2. **Pass one — run vulture, parse it.**
    ```sh
    mkdir -p .scratch/dead-code
    uvx vulture <scope> \
-     --exclude "*/node_modules/*,*/.venv/*,*/dist/*,*/vendor/*,*/.git/*,*/build/*,*/worktrees/*" \
+     --exclude "*/node_modules/*,*/.venv/*,*/dist/*,*/vendor/*,*/.git/*,*/build/*,*/worktrees/*,*/.scratch/*" \
      > .scratch/dead-code/vulture-out.txt
    python3 ~/.agents/skills/dead-code/audit.py .scratch/dead-code/vulture-out.txt
    ```
@@ -105,7 +105,7 @@ still `dynamic`, not `unsure`, once the entrypoint evidence is concrete.
 4. **Write the findings log and render the summary — the default
    deliverable.** See
    `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` for the shared
-   write-and-deliver step (tmpdir resolution, `findings.jsonl` +
+   write-and-deliver step (the report folder, `findings.jsonl` +
    `report.html`, opening, and the final print). This audit touches no
    code — deleting dead code is a separate, opt-in step the user asks for by
    name. This skill's own bucket names and metabar:

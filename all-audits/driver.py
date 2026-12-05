@@ -335,8 +335,8 @@ def audit_prompt(name, repo, manifest_path=None):
     override = (
         f"Audit the ENTIRE repository at {repo} — every source file, not a git diff or recent-changes review. "
         "Override any branch-diff or hot-spot default the skill has. Exclude vendored, generated, and dependency "
-        "trees (node_modules, .venv, dist, vendor, build output, lockfiles), any .git/ tree, and any worktrees/ "
-        "tree — audit only the project's own tracked source. "
+        "trees (node_modules, .venv, dist, vendor, build output, lockfiles), any .git/ tree, any .scratch/ tree (earlier reports), and any "
+        "worktrees/ tree — audit only the project's own tracked source. "
         f"{EXISTENCE_RULE_INSTRUCTION} {NO_OPEN_INSTRUCTION}"
     )
     if name in SWEEP_SCOPE:
@@ -805,7 +805,8 @@ class RunDir:
     """The run folder's layout, made once for every mode. One owner for:
     resolving `--out` or a fresh `run-<timestamp>` under the cache base,
     pruning runs past the TTL, creating the sub-folders, and pointing TMPDIR
-    at the run so every audit subprocess writes inside it."""
+    at the run so an audit subprocess's temp files land inside it. Reports go
+    to the audited checkout's `.scratch/` and are collected from there."""
 
     root: str
     logs: str
