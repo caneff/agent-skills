@@ -109,10 +109,12 @@ class TestGeminiHarvest:
         assert c["status"] == "unknown"
         assert "seconds" not in c
 
-    def test_a_gate_retry_is_a_gate_row_and_the_mapping_is_listed(self, env):
-        r = self.row(env, 204, "gate", stem="gemini-adversarial-204-gate-retry")
-        assert r["type"] == "gemini-gate"
-        assert "gate-retry" in env.review.read_text()
+    def test_a_gate_retry_record_is_listed_not_harvested(self, env):
+        # The Gemini pass writes only `gate` records; a retry phase belongs to the retired engine.
+        assert not any("204-gate-retry" in rid for rid in env.all)
+        assert "gemini-adversarial-204-gate-retry.json" in section(
+            env.review.read_text(), "Sidecars not harvested"
+        )
 
     def test_a_phase_with_no_type_is_listed_not_harvested(self, env):
         assert not any("204-early" in rid for rid in env.all)
@@ -309,14 +311,12 @@ class TestGeminiGuard:
         assert f["outcome"] == "unknown"
         assert "gemini-gate-1b" in f["outcome_status"]["reason"]
 
-    def test_a_gemini_rows_own_mappings_name_its_phase_label_and_outcome_mappings(
-        self, env
-    ):
+    def test_a_gemini_rows_own_mappings_name_its_label_and_outcome_mappings(self, env):
         def build(root):
             put(
                 root / "skills",
                 212,
-                "gate-retry",
+                "gate",
                 "2026-09-22T09:00:00-04:00",
                 "2026-09-22T09:01:00-04:00",
                 ONE_HIGH,
@@ -327,40 +327,12 @@ class TestGeminiGuard:
             )
 
         row = self.cache_rows(env, build)[
-            "skills/212/gemini-gate/1/gemini-adversarial-212-gate-retry"
+            "skills/212/gemini-gate/1/gemini-adversarial-212-gate"
         ]
         assert row["status"]["mappings"] == [
-            {"from": "phase gate-retry", "to": "gemini-gate"},
             {"from": "gemini label H<k>", "to": "k-th finding of that severity"},
             {"from": "partial", "to": "fixed+partial"},
         ]
-
-    def test_a_gate_and_its_retry_do_not_both_take_one_disposition(self, env):
-        def build(root):
-            for phase in ("gate", "gate-retry"):
-                put(
-                    root / "skills",
-                    210,
-                    phase,
-                    "2026-09-22T09:00:00-04:00",
-                    "2026-09-22T09:01:00-04:00",
-                    ONE_HIGH,
-                )
-            write_jsonl(
-                root / "skills" / "dispositions-210.jsonl",
-                [{"id": "gemini-gate-1", "outcome": "fixed", "sha": "a"}],
-            )
-
-        rows = self.cache_rows(env, build)
-        gate = rows["skills/210/gemini-gate/1/gemini-adversarial-210-gate"]["findings"][
-            0
-        ]
-        retry = rows["skills/210/gemini-gate/1/gemini-adversarial-210-gate-retry"][
-            "findings"
-        ][0]
-        assert gate["outcome"] == "fixed"
-        assert retry["outcome"] == "unknown"
-        assert "already credits" in retry["outcome_status"]["reason"]
 
     def test_the_same_record_under_the_alias_directories_gives_two_rows(self, env):
         def build(root):
@@ -412,8 +384,8 @@ class TestGeminiReport:
         gate = self.report(env)["gemini-gate"]
         assert gate["refused_rows"] == 1
         # 201 (refused), 202 and 203 have refused or unknown findings: none is a known-empty pass.
-        # The clean ones are 204's retry, 205 and 300.
-        assert gate["clean_rows"] == 3
+        # The clean ones are 205 and 300; 204's retry record is not harvested.
+        assert gate["clean_rows"] == 2
 
     def test_a_refused_row_is_not_an_unknown_findings_row_and_a_claude_type_has_no_clean_column(
         self, env
