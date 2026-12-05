@@ -10,7 +10,7 @@ review cache (`review_cache.cache_dir_for`, the one rule for the directory):
   codex-adversarial-<n>-gate.out   the plugin's stdout and stderr
   codex-adversarial-<n>-gate.json  ticket, phase, node's exit status, launch
                                    and completion HEAD, both timestamps, and
-                                   the `codex-usage-gate.py --percent` readings
+                                   the `gemini-usage-gate.py --percent` readings
 
 A failed launch is recorded, not raised: node's exit status, or 127 when node
 could not start, goes in `status`, and the exit is 0 once the record is
@@ -86,7 +86,7 @@ def main():
     out = d / f"codex-adversarial-{a.ticket}-gate.out"
     record = d / f"codex-adversarial-{a.ticket}-gate.json"
     record.unlink(missing_ok=True)
-    gate = os.environ.get("CODEX_USAGE_GATE") or str(HERE / "codex-usage-gate.py")
+    gate = os.environ.get("CODEX_USAGE_GATE") or str(HERE / "gemini-usage-gate.py")
 
     before = usage(gate)
     launch, started = head(), now()

@@ -513,31 +513,31 @@ Part of the wave for a heavy Claude-lane PR; not part of a Codex-lane build
 
 Run `codex login status` first. Not logged in, no `codex@openai-codex` entry in
 `~/.claude/plugins/installed_plugins.json`, or the kill-switch file
-`~/.config/agent-skills/codex-reviews-off` present: no pass, append its ledger
+`~/.config/agent-skills/gemini-reviews-off` present: no pass, append its ledger
 skip row (below; the kill switch's reason is `ablation`), and name the skip in
 the PR body. A pass that launched and
 errored has a record, so its ledger row is a `--refusal` row, never a skip row.
 
 Then run the gate from this workspace after `git fetch origin`, which checks
-the plan's usage and measures the PR (#1204, #1358):
-`python3 ~/.agents/skills/implement/codex-usage-gate.py --base origin/<default> --tickets <n>...`,
+the Gemini quota and measures the PR (#1204, #1358, #2243):
+`python3 ~/.agents/skills/implement/gemini-usage-gate.py --base origin/<default> --tickets <n>...`,
 every ticket of the clump named. It reads the usage cache, refreshing a missing
 or stale one itself, and prints one line. Exit 0: launch; its line says why it
-proceeded (the churn that passed the threshold, or the `needs-codex` label that
+proceeded (the churn that passed the threshold, or the `needs-gemini` label that
 forced a small PR on). Exit 20 (capped) or
 exit 30 (no fresh, readable reading): launch nothing, append the ledger skip
 row, name the printed line in the PR body. An unreadable cache is exit 30,
 never headroom. Exit 20 also answers usage at or above the reserve ceiling, 70%
 (#1359), the 100% cap included, so the weekly audit of skipped PRs always has
 quota left; its ledger skip row takes `--skip-reason ceiling` exactly, whenever
-the printed line says `reserve ceiling`. A kill-switch exit 20 (the line `codex reviews off by
+the printed line says `reserve ceiling`. A kill-switch exit 20 (the line `gemini reviews off by
 Chris's ruling`) takes `--skip-reason ablation` exactly, so the Codex-pass
 ablation's table (`docs/agents/ablations.md`) counts it. An exit 30 of this PR gate, whether
 its size check or its usage read failed, leaves a PR that may be large with no
 pass: its skip row takes `--skip-reason unmeasured` exactly, which the audit
 reads like `size`. Exit 40 (under the size threshold): its non-test,
 non-Markdown
-churn is under 300 lines and no ticket carries the `needs-codex` label;
+churn is under 300 lines and no ticket carries the `needs-gemini` label;
 launch nothing,
 append the skip row with `--skip-reason size` exactly (one reason for every
 size skip, so the ledger can count them), and say

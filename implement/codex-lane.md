@@ -26,7 +26,7 @@ under the owner's own auth; there is no second runtime to configure.
 Then check the plan's usage (#1204):
 before the build and again before each review call (§ The reviews), since a
 build can run for hours and the cap can land between them:
-`python3 ~/.agents/skills/implement/codex-usage-gate.py`, which prints one
+`python3 ~/.agents/skills/implement/gemini-usage-gate.py`, which prints one
 line. Exit 0: go on. Exit 20 (capped) — usage at the 70% reserve ceiling
 or the 100% cap, or the kill switch — or exit 30 (no fresh, readable
 reading): stop, start no Codex run, and hand the owner the line — an

@@ -72,7 +72,7 @@ so most backfilled Codex outcomes are `unknown` and the known ones skew to lefto
 findings cannot be read is `unknown`, never empty.
 
 Codex rows from `append` (#1269) are the ones the controller writes at merge, one per pass. The pass's
-record carries `usage_before` and `usage_after`, each `<percent> <resetsAt>` as `implement/codex-usage-gate.py
+record carries `usage_before` and `usage_after`, each `<percent> <resetsAt>` as `implement/gemini-usage-gate.py
 --percent` prints it from a live read, taken just before the launch and just after the run. `append --type
 codex-<phase>` and `harvest` both read them into the row's usage change, the percentage points between the two
 readings of one window (the reset time names the window). A reading that is missing, unreadable or failed, two
@@ -2124,7 +2124,7 @@ def _finite_nonneg(text) -> float | None:
 
 
 def _parse_usage(text) -> tuple[tuple[float, int] | None, str]:
-    """((percent, window reset time), why not) from one usage reading as `codex-usage-gate.py
+    """((percent, window reset time), why not) from one usage reading as `gemini-usage-gate.py
     --percent` prints it: `<percent> <resetsAt>`. The reset time names the window, so two
     readings of different windows are never subtracted."""
     parts = text.split() if isinstance(text, str) else []
