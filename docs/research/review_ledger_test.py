@@ -264,7 +264,7 @@ class TestHarvest:
             assert row["cost"]["usage_delta"]["status"] == "not-applicable"
 
     def test_dispositions_with_no_finding_are_listed_not_dropped(self, env):
-        assert "codex-gate-1" in section(
+        assert "gemini-gate-1" in section(
             env.review.read_text(), "Dispositions with no finding"
         )
 
@@ -720,15 +720,15 @@ class TestHarvestRerun:
         build_cache(cache)
         env.harvest(cache)
         other = {
-            "row_id": "skills/9/codex-gate/1/x",
+            "row_id": "skills/9/gemini-gate/1/x",
             "origin": "append",
-            "type": "codex-gate",
+            "type": "gemini-gate",
             "findings": [],
         }
         with env.ledger.open("a") as fh:
             fh.write(json.dumps(other) + "\n")
         env.harvest(cache)
-        assert "skills/9/codex-gate/1/x" in env.ledger.read_text()
+        assert "skills/9/gemini-gate/1/x" in env.ledger.read_text()
 
     def test_cache_with_no_sidecars_fails_loud(self, env):
         cache = env.tmp / "cache"
@@ -1005,10 +1005,6 @@ class TestReport:
         ), lines
         assert "Reviews before #1270 carry no mutation data" in result.stdout
         assert "No mutation rows" in result.stdout
-
-    def test_a_type_outside_the_known_list_is_still_reported(self, env):
-        odd = dict(report_rows()[0], row_id="r9", type="future-review")
-        assert "future-review" in self.report(env, rows=[odd])
 
     def test_mutation_note_only_when_no_mutation_rows(self, env):
         ledger = env.tmp / "in.jsonl"

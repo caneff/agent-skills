@@ -156,7 +156,7 @@ class AuditEnv(GitRepoCase):
         switch.parent.mkdir(parents=True)
         switch.write_text("")
 
-    def rows(self, kind="codex-audit"):
+    def rows(self, kind="gemini-audit"):
         return [
             r
             for r in map(json.loads, self.ledger.read_text().splitlines())

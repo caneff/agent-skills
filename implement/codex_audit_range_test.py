@@ -16,12 +16,12 @@ SCRIPT = Path(__file__).resolve().parent / "codex-audit-range.py"
 
 def pass_row(ticket, repo="skills"):
     return {
-        "row_id": f"{repo}/{ticket}/codex-gate/1/codex-adversarial-{ticket}-gate",
+        "row_id": f"{repo}/{ticket}/gemini-gate/1/gemini-adversarial-{ticket}-gate",
         "origin": "append",
         "repo": repo,
         "ticket": ticket,
         "tickets": [ticket],
-        "type": "codex-gate",
+        "type": "gemini-gate",
         "findings": [],
         "status": {"fields": {"findings": {"status": "known"}}},
     }

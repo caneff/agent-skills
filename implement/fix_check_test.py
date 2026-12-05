@@ -98,7 +98,7 @@ class World:
         self.tickets = {}
         self.prs = []
         self.write_gh()
-        self.ledger_skip("codex-gate")  # no Codex record unless a case writes one
+        self.ledger_skip("gemini-gate")  # no Codex record unless a case writes one
 
     def git(self, cwd, *args):
         done = subprocess.run(
@@ -990,7 +990,7 @@ def test_no_codex_record_and_no_ledger_row_saying_why_the_pass_neither_ran_nor_w
 ):
     ledger = str(Path(clean.home) / ".cache" / "agent-reviews" / "ledger.jsonl")
     Path(ledger).rename(ledger + ".off")
-    assert_fix_check(clean, 1, "no codex-gate row")
+    assert_fix_check(clean, 1, "no gemini-gate row")
 
 
 # From the primary checkout, as the controller runs it: the branch is named, never HEAD.

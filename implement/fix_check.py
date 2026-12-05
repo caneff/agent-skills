@@ -66,7 +66,7 @@ the first's (an empty one both times) still matches: the hash cannot tell
 the two waves apart.
 A review the ledger records as skipped (`review_ledger.py append --type
 <axis> --skip-reason`, the ablation) needs no sidecar; a Codex pass needs a
-record, or a `codex-gate` ledger row saying why it did not run (size gate,
+record, or a `gemini-gate` ledger row saying why it did not run (size gate,
 usage, kill switch). A Codex record that errored, or whose branch moved under
 it, is a refused pass and its findings are not required, said in the output.
 An output the parser cannot read is a refusal of this check, never an empty
@@ -350,9 +350,9 @@ def codex_findings(reviews, n, branch, skipped, problems, notes):
     record = str(Path(reviews) / f"codex-adversarial-{n}-gate.json")
     out_name = f"codex-adversarial-{n}-gate.out"
     if not Path(record).exists():
-        if "codex-gate" not in skipped:
+        if "gemini-gate" not in skipped:
             problems.append(
-                f"{Path(record).name} is missing and the ledger has no codex-gate "
+                f"{Path(record).name} is missing and the ledger has no gemini-gate "
                 "row saying why the pass did not run (size gate, usage, kill switch)"
             )
         return []
@@ -374,7 +374,7 @@ def codex_findings(reviews, n, branch, skipped, problems, notes):
         )
         return []
     try:
-        found, why = review_ledger.parse_codex_out(
+        found, why = review_ledger.parse_gemini_out(
             (Path(reviews) / out_name).read_text()
         )
     except (OSError, UnicodeDecodeError) as exc:

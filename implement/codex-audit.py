@@ -11,7 +11,7 @@ Run from a checkout of the audited repo; its name is the review cache's director
 the common `.git` as `multi-axis-code-review/SKILL.md` does. The procedure around it, confirming and
 filing the findings, is `implement/codex-audit.md`.
 
-`run` takes these steps in order, and every one that stops the run appends one `codex-audit` ledger
+`run` takes these steps in order, and every one that stops the run appends one `gemini-audit` ledger
 row saying why, so a week with no audit is never read as a week audited clean:
 
   1. `gemini-usage-gate.py --audit`. Capped (20) or unknown (30): stop with that status.
@@ -66,7 +66,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "multi-axis-code-review"))
 sys.path.insert(0, str(HERE.parent / "common"))
 from review_cache import REVIEWS_ROOT, CacheDirError, repo_for_checkout
-from review_ledger import DEFAULT_LEDGER, parse_codex_out
+from review_ledger import DEFAULT_LEDGER, parse_gemini_out
 from shellcmd import CmdError, default_branch, git, origin_slug, scratch_worktree
 from tracker import GhTracker, TrackerError
 
@@ -128,7 +128,7 @@ def append_row(ledger: Path, repo: str, *args: str) -> None:
             "--repo",
             repo,
             "--type",
-            "codex-audit",
+            "gemini-audit",
             "--ledger",
             str(ledger),
             *args,
@@ -427,7 +427,7 @@ def cmd_run(args) -> int:
             print(f"Codex audit run refused: it exited {status}; its output is {out}")
             print("the audit mark does not move", file=sys.stderr)
             return REFUSED
-        findings, why = parse_codex_out(out.read_text())
+        findings, why = parse_gemini_out(out.read_text())
         for t in left_out:
             print(
                 f"left out: ticket #{t}, not in this audit: no single merge commit on {base} closes it"
