@@ -107,8 +107,9 @@ carries jscpd's token count for a `token-clone` row; omit `extra` for
      `bucket` is `consolidate` / `keep` / `unsure`. `category` is
      `token-clone` or `semantic-duplicate`. `extra.clone_tokens` carries
      jscpd's token count for `token-clone` rows.
-   - **Summary** — the verdict, the `N flagged · C consolidate · K keep · U
-     unsure` metabar, findings grouped by bucket then category with counts.
+   - **Summary** — the verdict, the `C consolidate · U unsure` metabar, the
+     actionable findings grouped by bucket then category with counts; `keep`
+     is not actionable (`findings-schema.md`, *Actionable only*).
      No per-hit cards. Call out the `semantic-duplicate` finds in a
      `vt-callout` — the pairs a naive jscpd-only read would have missed
      entirely.

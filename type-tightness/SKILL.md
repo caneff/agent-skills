@@ -114,8 +114,7 @@ built and used — and sort into:
   when it cannot read the repo. Answer key: `fixtures/answer-key.md`.
 - **`keep`** — surfaced as context only, never a finding driver: a genuine
   boundary `Any` or a suppression that already carries a reason. Do not add
-  `keep` rows to `findings.jsonl` — they're not findings. Mention the count
-  in the summary's metabar only.
+  `keep` rows to `findings.jsonl` — they're not findings.
 
 ## The audit, worked
 
@@ -200,7 +199,7 @@ value = external_api.fetch()  # type: ignore[no-any-return]  # boundary — SDK 
    missing reason, or it doesn't go in the log.
 
 5. **Write the findings log and render the summary — the default
-   deliverable.** `keep` rows are counted, not logged. See
+   deliverable.** `keep` rows are not logged. See
    `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` for the shared
    write-and-deliver step (the report folder, `findings.jsonl` +
    `report.html`, opening, and the final print). This skill's own bucket
@@ -217,8 +216,8 @@ value = external_api.fetch()  # type: ignore[no-any-return]  # boundary — SDK 
   gets no error until it hits the missing `.items()` three functions away").
   `extra.suggested_type` on `tighten` findings from `loose-any`/`fake-
   boundary`; `extra.severity` (`normal`/`high`) on `justify` findings.
-- **Summary** — the verdict, the `N findings · T tighten · J justify · K
-  kept` metabar (`kept` from the count only, no rows), findings grouped by
+- **Summary** — the verdict, the `T tighten · J justify` metabar (`keep` is
+  not actionable (`findings-schema.md`, *Actionable only*)), findings grouped by
   bucket then category with counts, and a `vt-callout` naming the highest-
   value finds by `file:line`. No per-finding cards. Note the gate command run
   and how many candidates it removed, so a reader can see the subtraction

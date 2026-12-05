@@ -255,7 +255,7 @@ words that still read clearly. The standing rules:
    edits shift lines. Skip a row whose comment or file is already gone, and
    say so.
 2. **Edit comments only.** Leave the code, its formatting and every keeper
-   that already reads true exactly as they are. Confirm with
+   already at its fewest clear words exactly as they are. Confirm with
    `git diff --word-diff`: comment lines and nothing else.
 3. **Never touch a load-bearing line** (§ Load-bearing), including any marker
    a tool reads, such as shellcheck or `# all.sh:` lines, and never cut a

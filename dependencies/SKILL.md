@@ -91,8 +91,9 @@ is the judgment pass's alone; no tool reports it).
 4. **Write the findings log and render the summary** per
    `~/.agents/skills/all-audits/harness/AUDIT-RUN.md`. Every row obeys the
    swept repo's `.audit-ignore.md` (`all-audits/harness/IGNORE-FILE.md`). The
-   audit reports and changes no file. Metabar: `N flagged · F fix · K keep · U
-   unsure`; findings grouped by bucket then category with counts; callout for
+   audit reports and changes no file. Metabar: `F fix · U
+   unsure`; actionable findings grouped by bucket then category with counts,
+   since `keep` is not actionable (`findings-schema.md`, *Actionable only*); callout for
    each advisory marked `reachable`.
 
 ## Verify against the fixture

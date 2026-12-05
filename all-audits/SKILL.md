@@ -134,6 +134,11 @@ repo's own installs (`~/.agents/skills/.venv/bin`,
 `package-lock.json`, and never fetches them. A missing one is a failed audit:
 report it, naming `uv sync` or `npm ci` in `~/.agents/skills`, and stop.
 Never run the install yourself mid-audit and never borrow another copy.
+The same holds for `test-audit`'s `@babel/parser`, locked in
+`test-audit/package-lock.json`: the command to name is `npm ci` in
+`~/.agents/skills/test-audit`. The one install an audit makes itself is
+`crap-audit`'s `istanbul-lib-instrument` into a scratch tools dir, a step of
+its `SKILL.md`.
 
 ## Not applicable
 
