@@ -1,5 +1,10 @@
 # Test Organization and Structure
 
+A repo's declared layout wins over the tree and the config below. Chris's
+Python repos interleave `src/<pkg>/*_test.py` next to the code
+(`setup-python-repo/templates/AGENTS.md`). The `tests/` tree and `test_*.py`
+config here are the generic alternative, for a repo that declares no layout.
+
 ## Directory Structure
 
 **Organize tests for maintainability:**

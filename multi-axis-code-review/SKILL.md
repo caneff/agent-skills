@@ -508,9 +508,10 @@ code under review.
 *One mutation per call* (#1708, #957). The mutations share nothing — each has its own
 worktree, its own index and its own output file — so calls may run together, and a review
 costs one covering-suite run of wall clock instead of one per mutated test. The caller starts
-them: one `witness-check.sh` call per mutation, looped or backgrounded in its own shell; the
+them: one `witness-check.sh` call per mutation, looped, or run concurrently
+with `&` and `wait` inside one foreground Bash call, never `run_in_background`; the
 script bounds how many run at once (*The bound*, below). Mind the Bash tool's 600 s ceiling:
-a loop of calls in one tool call must fit inside it, or each call goes in its own.
+the calls in one tool call must fit inside it, or each call goes in its own.
 
 A call-site mutation (correctness brief, (e)) is one more call, one per protected entry
 point, enumerated beside the constraint mutation it accompanies and passed `--call-site`. Each

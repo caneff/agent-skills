@@ -78,6 +78,17 @@ def test_method(mocker):
     assert MyClass().method() == "mocked"
 ```
 
+### Patch the clock
+Patch the name the code under test imported:
+```python
+from datetime import datetime
+
+def test_report_date(mocker):
+    clock = mocker.patch("module.datetime")
+    clock.now.return_value = datetime(2024, 1, 1, 12, 0, 0)
+    assert module.report_date() == "2024-01-01"
+```
+
 ### Spy: call through and record
 ```python
 def test_spy(mocker):

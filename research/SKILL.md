@@ -4,7 +4,7 @@ description: >-
   Research a question from high-trust primary sources and capture the findings as Markdown in the repo. Use when the user says "do some research", "research about", "look into", or asks for options, comparisons, current capabilities, or evidence about a tool, workflow, or practice. Version-sensitive package, SDK, or API docs go to read-the-damn-docs instead.
 ---
 
-Spin up a **background agent** to do the research, so you keep working while it reads. Start it with a fresh context window.
+Spin up a **background agent** to do the research, so you keep working while it reads. Start it with a fresh context window. If you are already a subagent or teammate, you are that background agent: do the job below yourself and spawn nothing.
 
 Its job:
 

@@ -287,6 +287,9 @@ result = mock_api.get_user()  # Returns Mock, not dict
 
 ## Test Organization
 
+A repo's declared layout wins over these: see
+`python-testing-patterns/references/test-organization.md`.
+
 ### 16. Parallel Structure
 **Mirror source code organization:**
 ```
