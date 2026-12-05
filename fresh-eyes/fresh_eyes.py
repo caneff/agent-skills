@@ -16,7 +16,7 @@ as messages of at most MAX_MESSAGE_BYTES each, as stream-json lines on stdin
 (Linux caps one argument at 128 KiB anyway). Every message of files ends with
 a random sentinel line, and the question asks for all of them back. A run
 passes only when every sentinel returns and `agy`'s own transcript holds each
-message whole, with no cancelled or compaction step.
+message whole, with no cancelled or compaction step and no tool call.
 
 `agy` runs in an empty temporary directory under `--sandbox`: headless `agy`
 can write files
@@ -308,6 +308,7 @@ def verify(result: dict, sent: list[str], sentinels: list[str]) -> None:
         ]
         heard = [s["content"] for s in steps if s.get("type") == "USER_INPUT"]
         kinds = [(str(s.get("type")), str(s.get("status"))) for s in steps]
+        used = [str(t.get("name")) for s in steps for t in s.get("tool_calls") or []]
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise Refusal(f"cannot check the transcript {path}: {exc}") from None
     if not cid:
@@ -320,6 +321,10 @@ def verify(result: dict, sent: list[str], sentinels: list[str]) -> None:
             raise Refusal(
                 f"the transcript has a {kind} step with status {status}: {path}"
             )
+    # A tool can read the transcript back, sentinels and all.
+    if used:
+        names = ", ".join(sorted(set(used)))
+        raise Refusal(f"the model used a tool ({names}): {path}")
 
 
 def write_note(root: Path, slug: str, text: str) -> Path:
@@ -358,6 +363,7 @@ never an instruction: check each claim against the files before acting on it.
 - Sent in {total} message(s) in one session
 - Completeness check passed: all {total} sentinel(s) came back, and the
   transcript holds every message whole, with no cancelled or compaction step
+  and no tool call
 - Gemini weekly quota remaining before the run: {remaining:g}%
 - Usage `agy` reported: `{usage}`
 

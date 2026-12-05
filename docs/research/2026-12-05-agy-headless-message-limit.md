@@ -41,8 +41,41 @@ repo, so they may not last).
 - `--sandbox` and `--disable-slash-commands` are accepted with stream-json;
   the log reads `slash command expansion disabled`.
 
+## The multi-message route (later the same day)
+
+`fresh_eyes.py` then sent one session of messages under 180,000 bytes, each
+ending in a random sentinel.
+
+| Run | Prompt | Outcome | Weekly quota used |
+|---|---|---|---|
+| canary | 271,211 bytes, 2 messages | both sentinels back, both messages whole | 1.2% to 2.1% |
+| audit | 1,790,497 bytes, 342 files, 11 messages | `agy` exited 3, `Individual quota reached`; no note | 2.1% to 26.0% |
+
+From the audit's transcript
+(`brain/85db3d6a-e5b8-4040-aef5-7df7f77d8adf/.system_generated/logs/transcript_full.jsonl`):
+
+1. **All 11 messages arrived whole, then `agy` compacted the session.** A
+   `CHECKPOINT` step follows the 11th message: `# Resuming from a compaction
+   ... you have lost access to the full conversation history`. The last
+   ordinary turn before it carried about 480,000 input tokens (47,752 plus
+   430,924 cached).
+2. **The model then read the history back with tools.** Told not to use
+   tools, it made `read_file` calls and five `run_command` Python calls on its
+   own transcript, and recovered all 11 sentinels that way. A sentinel check
+   alone would have passed a compacted run; the compaction and tool-call
+   checks on the transcript are what fail it.
+3. **Headless `agy` ran shell commands under `--sandbox`**, with no
+   `--dangerously-skip-permissions` and without `BypassSandbox`, reading files
+   outside its working directory (its own records under `~/.gemini`). The five
+   command lines open no file for writing and name no path outside `~/.gemini`.
+4. **The 5-hour bucket ran out during the tool loop** (`remaining_fraction`
+   0).
+
+So the whole Markdown corpus outside `docs/research` (about 1.77 MB) does not
+fit one `agy` headless session on `gemini-4-carbon-high`.
+
 ## Not tested
 
-- Several turns in one session, each under the limit.
 - Files placed in the working directory for the model to read with its tools.
-- Whether the limit is a fixed byte count or depends on the model.
+- Whether the message limit is a fixed byte count or depends on the model.
+- The exact size at which `agy` compacts.

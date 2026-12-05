@@ -64,6 +64,8 @@ for k, text in enumerate(texts):
     steps.append(dict(type="PLANNER_RESPONSE", status="DONE"))
 if fault == "compaction":
     steps.append(dict(type="CHECKPOINT", status="DONE"))
+if fault == "tool-use":
+    steps[-1]["tool_calls"] = [dict(name="read_file")]
 if fault == "cancelled":
     steps[-1]["status"] = "CANCELED"
 logs = os.path.join(home, ".gemini/antigravity-cli/brain/c1/.system_generated/logs")
@@ -343,6 +345,7 @@ def test_a_bundle_too_big_for_one_message_goes_in_several(world):
         ("cut-message", "does not hold message 1 whole"),
         ("compaction", "has a CHECKPOINT step"),
         ("cancelled", "status CANCELED"),
+        ("tool-use", "the model used a tool (read_file)"),
         ("no-transcript", "cannot check the transcript"),
         ("missing-turn", "no result event"),
     ],
