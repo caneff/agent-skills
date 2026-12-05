@@ -30,13 +30,11 @@ python3 ~/.agents/skills/fresh-eyes/fresh_eyes.py --question-file <path> --slug 
 ```
 
 Name the files the question is about. With none, the bundle is every tracked
-Markdown file outside `docs/research`. `agy` cuts a long message silently
-(`docs/research/2026-12-05-agy-headless-message-limit.md`), so the script
-sends one session of messages under 180,000 bytes and writes a note only when
-the model saw all of it. The script's docstring states the check. A bundle
-over 1,150,000 bytes is refused: 1.79 MB made `agy` compact the session, and
-no run has yet shown that 1,150,000 fits. This repo's default set is over, so
-name files here.
+Markdown file outside `docs/research`. `agy` cuts a long message silently, so
+the script sends one session of several messages and writes a note only when
+the model saw all of it. A bundle too large for one session is refused; this
+repo's default set is, so name files here. The limits, their evidence and the
+check: `common/agy_session.py`'s docstring.
 
 A bundle of one message takes minutes: give the call a ten-minute timeout and
 keep it in the foreground. A larger one runs longer:

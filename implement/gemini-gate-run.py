@@ -10,8 +10,9 @@ of them (default: `--ticket`), which is where the forcing label is read.
 
 1. `gemini-usage-gate.py` answers first, in this process. Its stop is a ledger skip row whose
    reason is `ablation` (kill switch), `ceiling`, `size` or `unmeasured`.
-2. `agy` reads the ticket brief and `<base>...HEAD` as stream-json messages of at most
-   MAX_MESSAGE_BYTES each, in a disposable clone of the workspace at HEAD with no remote, which
+2. `agy` reads the ticket brief and `<base>...HEAD` in one session of messages
+   (`common/agy_session.py`: the limits, their evidence and the completeness check; the pass
+   allows tool calls, since the model reads the copy), in a disposable clone of the workspace at HEAD with no remote, which
    is removed afterwards. Headless `agy` can write
    (docs/research/gemini-agy-plan-mode-write-check-2026-12-05.md), so the clone is the
    isolation; plan mode is not used.
@@ -23,7 +24,8 @@ of them (default: `--ticket`), which is where the forcing label is read.
                                        timestamps and both usage readings
 
    A run with no reading (a non-zero exit, a status other than SUCCESS, an empty response, no
-   findings list, the print timeout, a message the model did not see whole) is recorded with a
+   findings list, the print timeout, a session over the size limit, a message the model did
+   not see whole, a compacted or cancelled transcript) is recorded with a
    non-zero status: a refused pass, never zero findings. `agy`'s quota error is not a failure:
    it leaves no record and a `ceiling` skip row, which the weekly audit reads.
 4. The ledger row is appended, and the last stdout line is the PR body's:
@@ -39,14 +41,10 @@ import argparse
 import contextlib
 import importlib.util
 import json
-import os
 import re
-import secrets
-import signal
 import subprocess
 import sys
 import tempfile
-import time
 from datetime import datetime
 from pathlib import Path
 
@@ -54,23 +52,16 @@ HERE = Path(__file__).resolve().parent
 LEDGER_CLI = HERE.parent / "multi-axis-code-review" / "review_ledger.py"
 sys.path.insert(0, str(HERE.parent / "multi-axis-code-review"))
 sys.path.insert(0, str(HERE.parent / "common"))
+import agy_session
 import review_cache
 import shellcmd
+from agy_session import MAX_MESSAGE_BYTES, QuotaReached
+from agy_session import Refused as NoReading
 from review_ledger import parse_gemini_out
 
-MODEL = "gemini-4-carbon-high"
-# `agy` cuts a longer message, says nothing and still reports SUCCESS: it kept 192,000 bytes
-# (docs/research/2026-12-05-agy-headless-message-limit.md, #2246).
-MAX_MESSAGE_BYTES = 180_000
 # Kept free in each message for the instructions around its part.
 AROUND_BYTES = 4_000
 TIMEOUT_SECONDS = 1500
-BRAIN = Path(".gemini") / "antigravity-cli" / "brain"
-# The quota errors `agy` words itself; "disk quota exceeded" is not one.
-QUOTA = re.compile(
-    r"(?<!disk )quota (?:reached|exceeded|exhausted)|RESOURCE_EXHAUSTED|exhausted your capacity",
-    re.IGNORECASE,
-)
 SEVERITIES = ("critical", "high", "medium", "low")
 TEXT = {"type": "string"}
 SCHEMA = {
@@ -110,18 +101,6 @@ FINAL = """END OF THE MATERIAL. Return your findings for the whole change. In `s
 copy every sentinel line you saw in this conversation, and only those you saw."""
 
 
-class NoReading(Exception):
-    """The review gave no reading: a refused pass, with the status its record carries."""
-
-    def __init__(self, why: str, status: int = 1):
-        super().__init__(why)
-        self.status = status or 1
-
-
-class QuotaReached(Exception):
-    pass
-
-
 def load_gate():
     spec = importlib.util.spec_from_file_location(
         "gemini_gate", HERE / "gemini-usage-gate.py"
@@ -148,42 +127,14 @@ def head():
     return shellcmd.git(["rev-parse", "HEAD"]).stdout.strip()
 
 
-def split_text(text: str, limit: int) -> list[str]:
-    """`text` in pieces of at most `limit` bytes, cut between lines where one fits."""
-    pieces, current, size = [], [], 0
-    for line in text.splitlines(keepends=True):
-        while line:
-            n = len(line.encode())
-            if size + n <= limit:
-                current.append(line)
-                size += n
-                break
-            if current:
-                pieces.append("".join(current))
-                current, size = [], 0
-                continue
-            cut = line.encode()[:limit].decode(errors="ignore")  # one oversized line
-            pieces.append(cut)
-            line = line[len(cut) :]
-    return [*pieces, "".join(current)] if current else pieces
-
-
 def messages(material: str) -> tuple[list[str], list[str]]:
     """The session's messages and the sentinel ending each one's part of `material`."""
-    parts = split_text(material, MAX_MESSAGE_BYTES - AROUND_BYTES)
-    total = len(parts)
-    sentinels = [
-        f"CHUNK-{k:02}-OF-{total:02}-{secrets.token_hex(4)}"
-        for k in range(1, total + 1)
-    ]
-    sent = []
-    for k, (part, sentinel) in enumerate(zip(parts, sentinels, strict=True), 1):
-        intro = PREAMBLE.format(total=total) if k == 1 else ""
-        tail = FINAL if k == total else MORE
-        sent.append(
-            f"{intro}\n\nPART {k} OF {total}\n\n{part}\n{sentinel}\n\n{tail}".strip()
-        )
-    return sent, sentinels
+    return agy_session.messages(
+        agy_session.split_text(material, MAX_MESSAGE_BYTES - AROUND_BYTES),
+        lambda total: PREAMBLE.format(total=total),
+        MORE,
+        FINAL,
+    )
 
 
 @contextlib.contextmanager
@@ -199,81 +150,8 @@ def disposable_copy(sha: str):
         yield copy
 
 
-def run_agy(sent: list[str], cwd: str, timeout: int) -> list[dict]:
-    """The result events of one `agy` session over `sent`, one successful per message."""
-    argv = [
-        "agy",
-        "--input-format", "stream-json",
-        "--output-format", "stream-json",
-        "--json-schema", json.dumps(SCHEMA),
-        "--model", MODEL,
-        "--sandbox",
-        "--disable-slash-commands",
-        "--print-timeout", f"{timeout}s",
-    ]  # fmt: skip
-    lines = "".join(
-        json.dumps({"event": "user", "message": {"content": m}}) + "\n" for m in sent
-    )
-    # Files, not pipes: a child of `agy` holding a pipe would outlive the timeout.
-    with (
-        tempfile.TemporaryFile("w+") as stdin,
-        tempfile.TemporaryFile("w+", errors="replace") as stdout,
-        tempfile.TemporaryFile("w+", errors="replace") as stderr,
-    ):
-        stdin.write(lines)
-        stdin.seek(0)
-        started = time.monotonic()
-        try:
-            proc = subprocess.Popen(
-                argv,
-                cwd=cwd,
-                env={**shellcmd.scrubbed_env(), "PWD": cwd},
-                stdin=stdin,
-                stdout=stdout,
-                stderr=stderr,
-                start_new_session=True,
-            )
-        except OSError as e:
-            raise NoReading(f"cannot run `agy`: {e}", 127) from None
-        try:
-            proc.wait(timeout=timeout + 30)
-        except subprocess.TimeoutExpired:
-            raise NoReading(f"`agy` did not finish in {timeout + 30}s", 124) from None
-        finally:
-            with contextlib.suppress(OSError):  # whatever it started, the copy is going
-                os.killpg(proc.pid, signal.SIGKILL)
-            proc.wait()
-        elapsed = time.monotonic() - started
-        stdout.seek(0)
-        stderr.seek(0)
-        results = []
-        for line in stdout.read().splitlines():
-            with contextlib.suppress(ValueError, KeyError, TypeError):
-                event = json.loads(line)
-                if event["event"] == "result":
-                    results.append(dict(event["result"]))
-        said = stderr.read().strip()[-2000:]
-    errors = "; ".join(str(r["error"]) for r in results if r.get("error"))
-    detail = " ".join((errors or said or "no message").split())
-    failed = proc.returncode != 0 or any(r.get("status") != "SUCCESS" for r in results)
-    if failed and QUOTA.search(f"{errors}\n{said}"):
-        raise QuotaReached(detail)
-    # At its print timeout `agy` cancels the turn and still reports SUCCESS, exit 0.
-    if elapsed >= timeout:
-        raise NoReading(f"`agy` ran into its {timeout}s print timeout", 124)
-    if proc.returncode != 0:
-        raise NoReading(f"`agy` exited {proc.returncode}: {detail}", proc.returncode)
-    if failed or len(results) != len(sent):
-        raise NoReading(
-            f"`agy` answered {len(results)} of {len(sent)} messages successfully: {detail}"
-        )
-    return results
-
-
 def read_findings(result: dict, sent: list[str], sentinels: list[str]) -> list[dict]:
     """The findings of the last result, once it proves the model saw all of `sent`."""
-    if not str(result.get("response") or "").strip():
-        raise NoReading("`agy` returned an empty answer")
     payload = result.get("structured_output")
     findings = payload.get("findings") if isinstance(payload, dict) else None
     if not isinstance(findings, list):
@@ -289,30 +167,7 @@ def read_findings(result: dict, sent: list[str], sentinels: list[str]) -> list[d
             and f["title"].strip()
         ):
             raise NoReading(f"`agy` finding {k} is malformed")
-    seen = str(payload.get("sentinels"))
-    got = sum(s in seen for s in sentinels)
-    if got != len(sentinels):
-        raise NoReading(
-            f"the answer lists {got} of {len(sentinels)} sentinels: the model did not see everything"
-        )
-    cid = str(result.get("conversation_id") or "")
-    if not cid:
-        raise NoReading("cannot check the transcript: the result names no conversation")
-    path = Path.home() / BRAIN / cid / ".system_generated/logs/transcript_full.jsonl"
-    try:
-        steps = [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
-        heard = [str(s["content"]) for s in steps if s.get("type") == "USER_INPUT"]
-        kinds = [(str(s.get("type")), str(s.get("status"))) for s in steps]
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
-        raise NoReading(f"cannot check the transcript {path}: {e}") from None
-    for k, message in enumerate(sent, 1):
-        if not any(message in content for content in heard):
-            raise NoReading(f"the transcript does not hold message {k} whole: {path}")
-    for kind, status in kinds:
-        if re.search("CHECKPOINT|COMPACT|TRUNCAT", kind) or status == "CANCELED":
-            raise NoReading(
-                f"the transcript has a {kind} step with status {status}: {path}"
-            )
+    agy_session.verify(result, str(payload.get("sentinels")), sent, sentinels, tools=True)
     return findings
 
 
@@ -351,7 +206,9 @@ def review(brief: str, base: str, sha: str, timeout: int) -> tuple[list[dict], s
         f"===== TICKET =====\n{brief}\n\n===== DIFF {base}...{sha} =====\n{diff}"
     )
     with disposable_copy(sha) as copy:
-        results = run_agy(sent, copy, timeout)
+        results = agy_session.run(
+            sent, copy, timeout, ["--json-schema", json.dumps(SCHEMA)]
+        )
     findings = read_findings(results[-1], sent, sentinels)
     return findings, render(findings)
 

@@ -11,13 +11,10 @@ The weekly Gemini reading comes first, read live through the usage gate's own
 reader (`implement/gemini-usage-gate.py`). The gate's kill switch is not read:
 it rations reviews, and this is a question.
 
-`agy` cuts a long message and says nothing, so the bundle goes into one session
-as messages of at most MAX_MESSAGE_BYTES each, as stream-json lines on stdin
-(Linux caps one argument at 128 KiB anyway). A session over MAX_TOTAL_BYTES is
-refused, which the default set of this repo is. Every message of files ends with
-a random sentinel line, and the question asks for all of them back. A run
-passes only when every sentinel returns and `agy`'s own transcript holds each
-message whole, with no cancelled or compaction step and no tool call.
+The bundle goes into one `agy` session as several messages, each ending with a
+random sentinel the question asks back. `common/agy_session.py` holds the
+message and session limits, their evidence and the completeness check; this
+script allows no tool call.
 
 `agy` runs in an empty temporary directory under `--sandbox`: headless `agy`
 can write files
@@ -36,8 +33,6 @@ import argparse
 import importlib.util
 import json
 import re
-import secrets
-import subprocess
 import sys
 import tempfile
 import time
@@ -45,23 +40,13 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
+import agy_session
 import shellcmd
+from agy_session import MAX_MESSAGE_BYTES, MODEL
 
 GATE = HERE.parent / "implement" / "gemini-usage-gate.py"
-MODEL = "gemini-4-carbon-high"
 # Percent of the weekly window that must remain: Claude invokes this itself.
 FLOOR_PERCENT = 30
-# `agy` cuts a longer stdin message and answers on what is left, still reporting
-# SUCCESS: it kept 192,000 bytes of 1.8 MB
-# (docs/research/2026-12-05-agy-headless-message-limit.md).
-MAX_MESSAGE_BYTES = 180_000
-# The whole session. 1,790,497 bytes made `agy` compact the conversation (same
-# note). No run has shown this size fits: the largest that passed was 271,211.
-MAX_TOTAL_BYTES = 1_150_000
-# How `agy` opens the summary it puts in place of a compacted history.
-COMPACTED = "# Resuming from a compaction"
-# Where `agy` keeps each conversation's own record of what reached the model.
-BRAIN = Path(".gemini") / "antigravity-cli" / "brain"
 # Under the ten minutes a foreground tool call gets.
 TIMEOUT_SECONDS = 540
 RESEARCH = Path("docs") / "research"
@@ -152,21 +137,6 @@ def read_files(paths: list[Path], root: Path) -> list[tuple[str, str]]:
     return files
 
 
-def split_text(text: str, limit: int) -> list[str]:
-    """`text` in pieces of at most `limit` bytes, cut between lines where one fits."""
-    pieces, current, size = [], [], 0
-    for line in text.splitlines(keepends=True):
-        while len(line.encode()) > limit:  # one line longer than a whole piece
-            head = line.encode()[:limit].decode(errors="ignore")
-            line = line[len(head) :]
-            pieces, current, size = [*pieces, "".join(current), head], [], 0
-        if size + len(line.encode()) > limit:
-            pieces, current, size = [*pieces, "".join(current)], [], 0
-        current.append(line)
-        size += len(line.encode())
-    return [p for p in [*pieces, "".join(current)] if p]
-
-
 def chunks(files: list[tuple[str, str]], limit: int) -> list[str]:
     """The files under their headers, packed in order into chunks of at most `limit` bytes.
     A file longer than one chunk goes in parts, each under its own header."""
@@ -179,7 +149,7 @@ def chunks(files: list[tuple[str, str]], limit: int) -> list[str]:
             room = limit - len(head.encode()) - 20  # the part number and a newline
             blocks = [
                 f"===== FILE: {name} (part {k}) =====\n{part.removesuffix(chr(10))}\n"
-                for k, part in enumerate(split_text(text, room), 1)
+                for k, part in enumerate(agy_session.split_text(text, room), 1)
             ]
         for block in blocks:
             if current and len((current + block).encode()) > limit:
@@ -201,146 +171,27 @@ def messages(
         raise Refusal(
             f"the question is too long to send: {len(question.encode())} bytes"
         )
-    parts = chunks(files, room)
-    total = len(parts)
-    sentinels = [
-        f"CHUNK-{k:02}-OF-{total:02}-{secrets.token_hex(4)}"
-        for k in range(1, total + 1)
-    ]
-    out = []
-    for k, (part, sentinel) in enumerate(zip(parts, sentinels, strict=True), 1):
-        head = PREAMBLE.format(total=total, question=question) if k == 1 else ""
-        tail = final if k == total else MORE
-        out.append(f"{head}\nPART {k} OF {total}\n\n{part}{sentinel}\n\n{tail}".strip())
-    return out, sentinels
-
-
-def result_events(stdout: str) -> list[dict]:
-    found = []
-    for line in stdout.splitlines():
-        try:
-            event = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(event, dict) and event.get("event") == "result":
-            result = event.get("result")
-            found.append(result if isinstance(result, dict) else {})
-    return found
-
-
-def ask(sent: list[str], timeout: int) -> dict:
-    """The last result of one `agy` session over `sent`, every turn successful, or Refusal."""
-    argv = [
-        "agy",
-        "--input-format", "stream-json",
-        "--output-format", "stream-json",
-        "--model", MODEL,
-        "--sandbox",
-        "--disable-slash-commands",
-        "--print-timeout", f"{timeout}s",
-    ]  # fmt: skip
-    lines = "".join(
-        json.dumps({"event": "user", "message": {"content": m}}) + "\n" for m in sent
-    )
-    # Files, not pipes: a child of `agy` holding a pipe would outlive the timeout.
-    with (
-        tempfile.TemporaryDirectory(prefix="fresh-eyes-") as work,
-        tempfile.TemporaryFile("w+") as stdin,
-        tempfile.TemporaryFile("w+") as stdout,
-        tempfile.TemporaryFile("w+") as stderr,
-    ):
-        stdin.write(lines)
-        stdin.seek(0)
-        started = time.monotonic()
-        try:
-            proc = subprocess.run(
-                argv, cwd=work, stdin=stdin, stdout=stdout, stderr=stderr,
-                timeout=timeout + 30,
-            )  # fmt: skip
-        except subprocess.TimeoutExpired:
-            raise Refusal(f"`agy` did not finish in {timeout + 30}s") from None
-        except OSError as exc:
-            raise Refusal(f"cannot run `agy`: {exc}") from None
-        elapsed = time.monotonic() - started
-        stdout.seek(0)
-        stderr.seek(0)
-        results = result_events(stdout.read())
-        said = stderr.read().strip()[-2000:]
-    # At its print timeout `agy` cancels the turn and still reports SUCCESS, exit 0.
-    if elapsed >= timeout:
-        raise Refusal(
-            f"`agy` ran into its {timeout}s print timeout: the answer is missing or cut off"
-        )
-    errors = [str(r["error"]) for r in results if r.get("error")]
-    detail = "; ".join(errors) or said or "no message"
-    if proc.returncode != 0:
-        raise Refusal(f"`agy` exited {proc.returncode}: {detail}")
-    if not results:
-        raise Refusal(f"`agy` printed no result event: {detail}")
-    for result in results:
-        if result.get("status") != "SUCCESS":
-            raise Refusal(f"`agy` result status {result.get('status')!r}: {detail}")
-    if len(results) != len(sent):
-        raise Refusal(
-            f"`agy` answered {len(results)} of {len(sent)} messages: {detail}"
-        )
-    if not str(results[-1].get("response") or "").strip():
-        raise Refusal("`agy` returned an empty answer")
-    return results[-1]
-
-
-def verify(result: dict, sent: list[str], sentinels: list[str]) -> None:
-    """Refuse unless the model saw all of `sent`: every sentinel in its answer, and each
-    message whole in `agy`'s transcript with no cancelled or compaction step."""
-    cid = str(result.get("conversation_id") or "")
-    missing = [s for s in sentinels if s not in str(result["response"])]
-    if missing:
-        raise Refusal(
-            f"the answer lists {len(sentinels) - len(missing)} of {len(sentinels)} sentinels, "
-            f"missing {', '.join(missing)}: the model did not see everything "
-            f"(conversation {cid})"
-        )
-    path = (
-        Path.home()
-        / BRAIN
-        / cid
-        / ".system_generated"
-        / "logs"
-        / "transcript_full.jsonl"
-    )
     try:
-        steps = [
-            json.loads(line) for line in path.read_text().splitlines() if line.strip()
-        ]
-        heard = [s["content"] for s in steps if s.get("type") == "USER_INPUT"]
-        kinds = [(str(s.get("type")), str(s.get("status"))) for s in steps]
-        used = [str(t.get("name")) for s in steps for t in s.get("tool_calls") or []]
-        # At the start only: a bundled file may quote the heading.
-        resumed = [
-            str(s.get("type"))
-            for s in steps
-            if str(s.get("content") or "").startswith(COMPACTED)
-        ]
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-        raise Refusal(f"cannot check the transcript {path}: {exc}") from None
-    if not cid:
-        raise Refusal("cannot check the transcript: the result names no conversation")
-    for k, message in enumerate(sent, 1):
-        if not any(message in str(content) for content in heard):
-            raise Refusal(f"the transcript does not hold message {k} whole: {path}")
-    for kind, status in kinds:
-        if re.search("CHECKPOINT|COMPACT|TRUNCAT", kind) or status == "CANCELED":
-            raise Refusal(
-                f"the transcript has a {kind} step with status {status}: {path}"
-            )
-    if resumed:
-        raise Refusal(
-            f"the transcript shows a compaction in a {resumed[0]} step: {path}"
+        return agy_session.messages(
+            chunks(files, room),
+            lambda total: PREAMBLE.format(total=total, question=question),
+            MORE,
+            final,
         )
-    # A tool can read the transcript back, sentinels and all.
-    if used:
-        names = ", ".join(sorted(set(used)))
-        raise Refusal(f"the model used a tool ({names}): {path}")
+    except agy_session.Refused as exc:
+        raise Refusal(f"{exc}; name fewer files") from None
+
+
+def ask(sent: list[str], sentinels: list[str], timeout: int) -> dict:
+    """The answer of one `agy` session over `sent`, in an empty directory, once the model is
+    shown to have seen all of it and used no tool; or Refusal."""
+    try:
+        with tempfile.TemporaryDirectory(prefix="fresh-eyes-") as work:
+            result = agy_session.run(sent, work, timeout)[-1]
+        agy_session.verify(result, str(result["response"]), sent, sentinels)
+    except agy_session.Refused as exc:
+        raise Refusal(str(exc)) from None
+    return result
 
 
 def write_note(root: Path, slug: str, text: str) -> Path:
@@ -416,18 +267,11 @@ def run(args: argparse.Namespace) -> Path:
     files = read_files(paths, root)
     sent, sentinels = messages(question, files)
     size = sum(len(m.encode()) for m in sent)
-    if size > MAX_TOTAL_BYTES:
-        raise Refusal(
-            f"the bundle is {size} bytes, over the {MAX_TOTAL_BYTES}-byte limit: "
-            "1,790,497 bytes compacted on 2026-12-05, and no run has shown this "
-            "limit fits; name fewer files"
-        )
     print(
         f"sending {len(files)} files, {size} bytes in {len(sent)} message(s), to {MODEL}",
         flush=True,
     )
-    result = ask(sent, args.timeout_seconds)
-    verify(result, sent, sentinels)
+    result = ask(sent, sentinels, args.timeout_seconds)
     names = [name for name, _ in files]
     return write_note(
         root, args.slug, note(args.slug, question, names, len(sent), remaining, result)
