@@ -664,7 +664,7 @@ const PRE_PUSH_FOREIGN: &str = "pre-push.foreign";
 fn hook_wrapper(guard_name: &str, foreign_name: &str, buffer_stdin: bool) -> String {
     if buffer_stdin {
         format!(
-            "#!/bin/sh\n# lane commit-identity guard wrapper (#934, hardened against a foreign hook that only appears to call the guard — #1009). The ref list this hook receives arrives on stdin (#1006): buffered to a temp file first so a foreign hook that reads it cannot starve the guard of it. Never `exec`s the guard here (unlike the pre-commit branch below) — `exec` replaces the shell image, so the `trap ... EXIT` cleaning up the buffer would never fire on the success path and every push would leak one file in $TMPDIR. The buffering copy's own exit status is checked (#1006 Codex gate finding): a copy that fails partway (disk full, an I/O error) after writing one or more complete ref lines would otherwise hand both the foreign hook and the guard a truncated-but-nonempty ref list — the guard's zero-ref refusal never fires on that, and a replayed commit on the ref that got cut off pushes through unchecked. Fail closed instead.\ndir=\"$(dirname \"$0\")\"\nstdin_buf=\"$(mktemp)\" || exit 1\ntrap 'rm -f \"$stdin_buf\"' EXIT\ncat >\"$stdin_buf\" || {{ echo \"commit-identity-guard: could not buffer the pre-push ref list; refusing the push\" >&2; exit 1; }}\nif [ -e \"$dir/{foreign_name}\" ]; then\n  \"$dir/{foreign_name}\" \"$@\" <\"$stdin_buf\" || exit $?\nfi\n\"$dir/{guard_name}\" \"$@\" <\"$stdin_buf\"\n"
+            "#!/bin/sh\n# lane commit-identity guard wrapper (#934, hardened against a foreign hook that only appears to call the guard — #1009). The ref list this hook receives arrives on stdin (#1006): buffered to a temp file first so a foreign hook that reads it cannot starve the guard of it. Never `exec`s the guard here (unlike the pre-commit branch below) — `exec` replaces the shell image, so the `trap ... EXIT` cleaning up the buffer would never fire on the success path and every push would leak one file in $TMPDIR. The buffering copy's own exit status is checked (#1006 review finding): a copy that fails partway (disk full, an I/O error) after writing one or more complete ref lines would otherwise hand both the foreign hook and the guard a truncated-but-nonempty ref list — the guard's zero-ref refusal never fires on that, and a replayed commit on the ref that got cut off pushes through unchecked. Fail closed instead.\ndir=\"$(dirname \"$0\")\"\nstdin_buf=\"$(mktemp)\" || exit 1\ntrap 'rm -f \"$stdin_buf\"' EXIT\ncat >\"$stdin_buf\" || {{ echo \"commit-identity-guard: could not buffer the pre-push ref list; refusing the push\" >&2; exit 1; }}\nif [ -e \"$dir/{foreign_name}\" ]; then\n  \"$dir/{foreign_name}\" \"$@\" <\"$stdin_buf\" || exit $?\nfi\n\"$dir/{guard_name}\" \"$@\" <\"$stdin_buf\"\n"
         )
     } else {
         format!(
@@ -688,13 +688,22 @@ fn write_executable(path: &Path, text: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// True when `found` is `wrapper`, or differs from it only in the wording of
+/// the lane's comment on line 2: the same code, installed by a build that
+/// described it otherwise. Displacing that copy to the foreign name would make
+/// it run the foreign name, itself.
+fn is_this_wrapper(found: &[u8], wrapper: &str) -> bool {
+    let code = |text: &[u8]| text.split(|&b| b == b'\n').skip(2).map(<[u8]>::to_vec).collect::<Vec<_>>();
+    is_stale_lane_wrapper(found) && code(found) == code(wrapper.as_bytes())
+}
+
 /// Installs one half of the commit-identity guard (pre-commit, pre-push)
 /// into the hooks dir `dir`, which the caller has already created. The
 /// guard script always goes to `<dir>/<guard_name>` (refreshed in place,
 /// and verified executable). `<dir>/<slot>` becomes the lane's own wrapper
-/// unconditionally: whatever is there when it is not already byte-identical
-/// to `hook_wrapper(guard_name, foreign_name, buffer_stdin)` is foreign — trusted by its
-/// presence, never by parsing or matching its source — and is copied aside
+/// unconditionally: whatever is there when it is not `is_this_wrapper` of
+/// `hook_wrapper(guard_name, foreign_name, buffer_stdin)` is foreign — trusted by its
+/// presence, never by what it claims to be — and is copied aside
 /// to `<dir>/<foreign_name>` (the original left in place until
 /// `write_executable`'s atomic rename replaces it, so there is never a
 /// moment with no hook at that slot at all), forced executable (git silently
@@ -707,7 +716,7 @@ fn write_executable(path: &Path, text: &str) -> Result<(), String> {
 /// should survive. Worktrees share the primary's hooks dir, so one install
 /// covers them all, and the call site holds the claim lock so two
 /// dispatches of the same repo can't race each other's takeover. Ownership
-/// is taken once: a slot that is already byte-identical to the current
+/// is taken once: a slot that already holds the current
 /// wrapper is not displaced again, so a repeat dispatch does not
 /// re-displace an already-displaced hook — but it is still rewritten through
 /// `write_executable`, so a lost executable bit is repaired.
@@ -721,7 +730,7 @@ fn install_hook_slot(dir: &str, slot: &str, foreign_name: &str, guard_name: &str
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
         Err(e) => return Err(format!("cannot read {}: {e}", path.display())),
     };
-    let is_ours = current.as_ref().is_ok_and(|b| b.as_slice() == wrapper.as_bytes());
+    let is_ours = current.as_ref().is_ok_and(|b| is_this_wrapper(b, &wrapper));
     if exists && !is_ours {
         let foreign_bytes = current.as_ref().expect("exists implies Ok");
         match std::fs::read(&foreign_path) {
