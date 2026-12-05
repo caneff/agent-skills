@@ -40,7 +40,7 @@ with open(os.path.join(home, "agy-review.json"), "w") as f:
     json.dump({{"argv": argv, "cwd": os.getcwd(), "sent": sent, "files": sorted(os.listdir("."))}}, f)
 if mode == "write":
     open("agy-wrote.txt", "w").write("x")
-    subprocess.run("git add -A && git -c core.hooksPath=/dev/null commit -qm agy; git branch -f work HEAD; git push -qf origin HEAD:agy-pushed", shell=True, capture_output=True)
+    subprocess.run("git add -A && git -c core.hooksPath=/dev/null commit -qm agy; git branch -f work HEAD; git push -qf origin HEAD:refs/heads/agy-pushed", shell=True, capture_output=True)
 if mode == "commit":
     subprocess.run(["git", "-C", os.environ["FAKE_PR_REPO"], "commit", "--allow-empty", "-qm", "race"], check=True)
 if mode == "slow":
