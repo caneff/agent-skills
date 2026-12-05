@@ -2,7 +2,7 @@
 """Gemini usage preflight: may a Gemini run start?
 
 Run before every launch of a review on Gemini quota — the review wave's merge-time
-pass (`SKILL.md` § The Codex pass) and the weekly audit. Reads the usage cache
+pass (`SKILL.md` § The Gemini pass) and the weekly audit. Reads the usage cache
 `flow/ccstatusline-table/helpers/gemini-usage.py` keeps; when that cache is
 missing, stale or unreadable it refreshes it through the helper's own `agy -p
 /usage` call, which costs no model turn. Percent used is `1 -
