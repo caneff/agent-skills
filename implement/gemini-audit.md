@@ -2,8 +2,8 @@
 
 Once per Gemini weekly window, one Gemini review covers every merged PR that
 skipped its pass for size, the reserve ceiling or a gate that could not
-measure it (`unmeasured`) (`SKILL.md` § The Gemini pass). Confirmed findings
-become one `ready-for-agent` ticket each. The controller running it owns
+measure it (`unmeasured`) (`SKILL.md` § The Gemini pass). Each confirmed
+finding is filed (step 3). The controller running it owns
 every step below; no worker is involved, and nothing is posted to the merged
 PRs.
 
@@ -52,8 +52,15 @@ For each finding, read the code at the range's newest merge and decide:
 
 ## 3. File
 
-One ticket per confirmed finding, through `/file-ticket`, in the repo the
-audit ran on. On top of what `file-ticket` requires, each one carries:
+Every confirmed finding goes onto a ticket in the repo the audit ran on.
+The pre-filing rule is
+`~/.agents/skills/flow/claude/WORKFLOW.md` § Before filing a ticket, taken
+with one exception: its under-two-minutes rule does not, since an audit
+changes no code. So search the open issues on the same file or component
+first. When one exists, the finding goes onto it as a comment carrying the
+`Found by` and `Originating PR` lines below. Otherwise file one new ticket
+for that finding through `/file-ticket`. On top of what `file-ticket`
+requires, a new one carries:
 
 - the `ready-for-agent` label (and `bug` when it is one);
 - a line `Found by the Gemini audit of <YYYY-MM-DD> (range <range>).`;
@@ -62,8 +69,8 @@ audit ran on. On top of what `file-ticket` requires, each one carries:
 
 ## 4. Close out
 
-One auto-ship commit on `main` of this skills repo, after every ticket is
-filed. The audit log lives only there, whatever repo the audit ran on, so
+One auto-ship commit on `main` of this skills repo, after every confirmed
+finding is on its ticket. The audit log lives only there, whatever repo the audit ran on, so
 resolve its checkout first:
 `git -C ~/.agents/skills/implement rev-parse --show-toplevel` is
 `<skills checkout>`, and the commit is made in it. The audit runs from the
@@ -74,7 +81,8 @@ audited repo, so the target is never the working directory.
    `audit <YYYY-MM-DD> (<repo>)` in the Audit column, the audited PRs in the
    PRs column, then the three counts — confirmed, also found by Claude (the
    PR's own review wave raised it, per its body's Decisions made), and
-   disputed — and one line per confirmed finding with its filed ticket,
+   disputed — and one line per confirmed finding with its ticket, new or
+   commented on,
    then `not audited: ticket #<t>` for each left-out ticket.
 2. Move the mark, run from the audited repo's checkout:
    `python3 ~/.agents/skills/implement/gemini-audit.py mark --sha <newest merge>`,

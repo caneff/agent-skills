@@ -121,9 +121,13 @@ one waits for a manual relabel before anyone can dispatch it. A spent parent (ev
 ticket labelled `needs-info` goes through `/grill-with-docs` before
 `/implement` — never ad hoc questions in the terminal.
 
-An agent files a ticket through `/file-ticket`, never a bare `gh issue
-create`. Why: the skill writes the `## Blocked by` section the frontier
-reader (`implement-spec/frontier.py`) parses. A body without one reads as
+An agent files a standalone ticket (a review follow-up, a finding, a
+conclusion from chat) through `/file-ticket`, never a bare `gh issue
+create`. One exception: a skill that publishes its own issues (`/to-spec`,
+`/to-tickets`, `/wayfinder`) creates them as its `SKILL.md` says, and a
+wayfinder map and its tickets carry only `wayfinder:` labels. Why:
+`/file-ticket` writes the `## Blocked by` section the frontier reader
+(`implement-spec/frontier.py`) parses. A body without one reads as
 `unblocked`, as if it said `None` (#2060), so a ticket that has a blocker and
 omits the section is dispatched early; one whose section is declared twice or
 unreadable is `unresolved`, never dispatched until someone resolves it by hand.

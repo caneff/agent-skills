@@ -32,13 +32,12 @@ guess and do not create an issue until the target is confirmed.
   (conversation, review, digest).
   Quote every scrap of another ticket you paste — `> ` on each line, or
   a closed fence around it. A bare `Blocked by` heading inside your
-  evidence is read as this ticket's own declaration and beats the one
-  the skill appends below, so the ticket reports blockers it never
-  claimed; indenting does not neutralise it, because the reader allows
-  leading whitespace on a heading. An unterminated ``` is the other way
-  a section goes unread: everything after it is quoted, which swallows
-  the `## Blocked by` section below and reads the ticket as
-  **unresolved**.
+  evidence is a second declaration beside the one the skill appends
+  below, so the ticket reads as **unresolved**; up to three spaces of
+  indent do not neutralise it, because the reader allows them on a
+  heading. An unterminated ``` is worse: everything after it is quoted,
+  which swallows the `## Blocked by` section below and reads the ticket
+  as **unblocked**, so a blocked ticket is dispatched early.
 - **Label**: the triage-label mapping should have been provided to you —
   it maps each role below to this repo's label string. Give the ticket
   exactly one of three roles: `ready-for-agent` when it is fully specified

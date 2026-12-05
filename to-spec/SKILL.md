@@ -1,11 +1,11 @@
 ---
 name: to-spec
-description: Turn the current conversation into a spec and publish it to the project issue tracker — no interview, just synthesis of what you've already discussed.
+description: Turn the current conversation into a spec and publish it to the project issue tracker — synthesis of what you've already discussed, with no interview beyond one check on the test seams.
 ---
 
 Write a spec only when the work needs more than one session. Otherwise write a single ticket (`/file-ticket`) and stop: a spec that one session can build is a ticket with extra steps.
 
-This skill takes the current conversation context and codebase understanding and produces a spec. Do NOT interview the user — just synthesize what you already know.
+This skill takes the current conversation context and codebase understanding and produces a spec. Do NOT interview the user — just synthesize what you already know. The one exception is the single check on the test seams in step 2.
 
 The issue tracker and triage label vocabulary should have been provided to you — run `/setup-matt-pocock-skills` if not.
 
@@ -15,9 +15,9 @@ The issue tracker and triage label vocabulary should have been provided to you �
 
 2. Sketch out the seams at which you're going to test the feature. Existing seams should be preferred to new ones. Use the highest seam possible. If new seams are needed, propose them at the highest point you can. The fewer seams across the codebase, the better - the ideal number is one.
 
-Check with the user that these seams match their expectations.
+Check with the user, once, that these seams match their expectations.
 
-3. Write the spec using the template below, then publish it to the project issue tracker. Apply both the project's `spec` triage label and `ready-for-agent` — the same gate every ticket carries. Plain `implement-dispatch` refuses a `spec`-labelled issue, so it goes to `/implement-spec` instead of an ordinary agent building it unsliced. If the project has no `spec` label, leave it untriaged for `/to-tickets` rather than marking it ready.
+3. Write the spec using the template below, then publish it to the project issue tracker. Apply both the project's `spec` triage label and `ready-for-agent` — the same gate every ticket carries. Plain `implement-dispatch` refuses a `spec`-labelled issue, so it goes to `/implement-spec` instead of an ordinary agent building it unsliced. If a tracker with labels has no `spec` label, create it first (`gh label create spec --repo <owner>/<repo>` on GitHub). If that fails, publish nothing and report the error: a spec marked ready without `spec` is built unsliced, and an issue is never left without a routing label.
 
 <spec-template>
 

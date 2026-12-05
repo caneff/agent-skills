@@ -112,14 +112,19 @@ def test_blockquoted_evidence_heading_does_not_speak_for_the_ticket():
     assert classify(quoted, {906: "open"}) == "unblocked"
 
 
-def test_bare_evidence_heading_overrides_the_section():
+def test_bare_evidence_heading_makes_the_ticket_ambiguous():
     # The same scrap pasted bare is what the skill's quoting rule exists to
-    # stop: the reader takes the first visible declaration, so an evidence
-    # heading beats the section below it. Asserted as "not the section's
-    # own verdict" rather than a bucket, since #922 changes which wrong
-    # answer it is.
+    # stop: two visible declarations, so neither is read as the ticket's own.
     bare = filed(BODY + "\n\nThe ticket it came from says:\n\n## Blocked by\n\n- #906")
-    assert classify(bare, {906: "open"}) != "unblocked"
+    assert classify(bare, {906: "open"}) == "unresolved"
+
+
+def test_unterminated_evidence_fence_swallows_the_section():
+    # Everything after the open fence is quoted, the appended section too, so
+    # a ticket with a real blocker reads as silent, and silence is
+    # `unblocked` (#2060): it would dispatch before its blocker lands.
+    swallowed = blocked_body().replace("## Blocked by", "```\nboom\n\n## Blocked by")
+    assert classify(swallowed, {890: "open"}) == "unblocked"
 
 
 def test_fenced_evidence_below_the_body_is_quoted_material():
