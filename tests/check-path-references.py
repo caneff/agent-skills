@@ -25,7 +25,7 @@ _spec.loader.exec_module(_sections)
 
 # Never read as a source (docs/agents/path-references.md): dated records.
 EXEMPT_PREFIXES = ("docs/research/", "docs/adr/", "tests/fixtures/")
-EXEMPT_FILES = ("docs/agents/friction-log.md",)
+EXEMPT_FILES = ("docs/agents/friction-log.md", "docs/agents/ablations.md")
 # A path-shaped span has a slash, no whitespace and none of these characters:
 # glob, placeholder and shell-expansion marks put the span out of scope.
 OUT_OF_SCOPE_CHARS = re.compile(r"[\s*?\[\]{}<>$|=,;()\\\"']")
