@@ -188,7 +188,9 @@ def test_a_week_of_rationed_gates_then_the_audit_of_what_they_skipped(week):
     w.git("branch", "-q", "-D", "pr-105")
 
     before = w.ledger.read_bytes()
-    r = w.append("--ticket", 12, "--type", f"{RETIRED}-gate", "--skip-reason", "ceiling")
+    r = w.append(
+        "--ticket", 12, "--type", f"{RETIRED}-gate", "--skip-reason", "ceiling"
+    )
     assert r.returncode == 2
     assert f"invalid choice: '{RETIRED}-gate'" in r.stderr
     assert w.ledger.read_bytes() == before

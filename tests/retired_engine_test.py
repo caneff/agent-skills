@@ -49,7 +49,9 @@ def offenders(root, allowed=ALLOWED):
         f"{path}:{number}"
         for path, number, line in hits(root, NAME.encode())
         if not exempt(path)
-        and not (number and line.decode(errors="replace").strip() in allowed.get(path, ()))
+        and not (
+            number and line.decode(errors="replace").strip() in allowed.get(path, ())
+        )
     ]
 
 
@@ -121,7 +123,9 @@ def test_a_neighbour_of_an_allowed_path_is_not_exempt(repo):
 
 
 def test_a_pinned_line_allows_only_that_line_in_that_file(repo):
-    root = repo({"a.py": f"PIN = '{NAME}'\n# {NAME} again\n", "b.py": f"PIN = '{NAME}'\n"})
+    root = repo(
+        {"a.py": f"PIN = '{NAME}'\n# {NAME} again\n", "b.py": f"PIN = '{NAME}'\n"}
+    )
     assert offenders(root, {"a.py": (f"PIN = '{NAME}'",)}) == ["a.py:2", "b.py:1"]
 
 
