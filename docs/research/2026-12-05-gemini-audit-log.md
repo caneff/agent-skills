@@ -10,10 +10,17 @@ covered on the default branch. `<repo>` is the review cache's directory name.
 `implement/gemini-audit.py run` reads the line;
 `implement/gemini-audit.py mark --sha <sha>` writes it, once that audit's
 findings are filed, and is its only writer. A repo with no line has never
-been audited, and `run` refuses until one is written. The `skills` line is
-carried over from the audit this one replaces.
+been audited, and `run` refuses until one is written. The `skills` line
+starts the first Gemini audit at this spec's landing (#2241): its sha is the
+newest PR merge on `origin/main` when the spec's review was fixed (#2258).
 
-- skills: 2026-10-03 9761cb225583ca6adeabb990fc9c98c53858492f
+- skills: 2026-12-05 7c11a5717d15afc8d71fc59cba6c7dfe8f2d5307
+
+2026-12-05: the PRs merged in `skills` between 2026-10-03 (the retired
+engine's last audit mark, `9761cb22`) and this spec's landing whose pass was
+skipped under the retired engine were not audited, and no Gemini audit will
+read them. Their skip rows are in the ledger archive `review_ledger.py
+migrate` wrote.
 
 One row per audit that ran.
 
