@@ -40,7 +40,9 @@ cache read or `agy` call. Removing the file turns Gemini reviews on.
 
 A missing, stale or malformed weekly reading is 30, never 0: it is not headroom.
 That includes a missing `gemini-weekly` bucket, a missing fraction and a
-`1970-01-01` reset (`gemini-usage.py` § docstring).
+`1970-01-01` reset, except the unused week: a fraction of exactly 1 with that
+reset is 0% used (`gemini-usage.py` § docstring), its line `resets on first use`
+and its `--percent` reading `0 0`.
 
 RESERVE_PERCENT is the reserve ceiling: every launch stops there, its line
 `usage <pct>% at or above reserve ceiling <ceiling>%, resets <when>`, so the
@@ -277,7 +279,11 @@ def check(
             "unmeasured",
         )
     pct, resets = weekly
-    when = time.strftime("%Y-%m-%d %H:%M", time.localtime(resets))
+    when = (
+        "on first use"
+        if resets == load_helper().UNUSED_RESET
+        else time.strftime("%Y-%m-%d %H:%M", time.localtime(resets))
+    )
     if pct >= RESERVE_PERCENT and not audit:
         # The cap included: the audit reads `ceiling` skips only, so a PR gated at 100% must read as one.
         return Verdict(

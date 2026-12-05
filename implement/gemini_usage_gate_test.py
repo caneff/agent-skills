@@ -191,6 +191,38 @@ def test_a_five_hour_bucket_with_no_reading_still_proceeds(newdir, make):
     assert not (d / "agy-called").exists(), "a fresh weekly reading needs no refresh"
 
 
+# Q15 (spec #2241): `agy` reports a week nothing has drawn on as a fraction of exactly 1 with a
+# 1970 reset. That pair is 0% used, not "no reading"; a 1970 reset beside any other fraction stays
+# unknown (`test_absent_or_malformed_cache_is_unknown`, "1970 reset", at 5% used).
+def unused_week():
+    return [bucket("gemini-weekly", 0, EPOCH_ZERO), bucket("gemini-5h", 0, EPOCH_ZERO)]
+
+
+def test_an_unused_week_in_the_cache_proceeds_at_zero(newdir):
+    assert_gate(
+        run(newdir, cache(items=unused_week())),
+        0,
+        "gemini usage 0% — ok, resets on first use",
+    )
+
+
+def test_an_unused_week_read_live_proceeds_and_is_cached(newdir):
+    status, out, after = run_live(newdir, stale(), reply(unused_week()))
+    assert_gate((status, out), 0, "gemini usage 0% — ok, resets on first use")
+    assert after["buckets"]["gemini-weekly"]["reset_time"] == EPOCH_ZERO, after
+
+
+def test_percent_of_an_unused_week_is_zero_at_epoch_zero(newdir):
+    status, out, _ = run_live(newdir, cache(10), reply(unused_week()), "--percent")
+    assert (status, out) == (0, "0 0\n"), out
+
+
+@pytest.mark.parametrize("pct", [1, 50, 100], ids=["99% left", "50% left", "none left"])
+def test_a_1970_reset_beside_any_other_fraction_is_unknown(newdir, pct):
+    items = [bucket("gemini-weekly", pct, EPOCH_ZERO), bucket("gemini-5h", 0)]
+    assert_gate(run(newdir, cache(items=items)), 30, "gemini usage unknown")
+
+
 def test_a_fraction_that_does_not_divide_evenly(newdir):
     # 1 - 0.3 is 0.7, which times 100 is 70.00000000000001 in floating point.
     items = buckets()

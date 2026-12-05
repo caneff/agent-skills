@@ -87,11 +87,25 @@ def test_one_unreadable_window_is_marked_beside_the_other(home):
         cache(
             items=[
                 bucket("gemini-weekly", 12, time.time() + 6 * DAY + 600),
-                bucket("gemini-5h", 0, EPOCH_ZERO),
+                bucket("gemini-5h", 2, EPOCH_ZERO),
             ]
         ),
     )
     assert run(home) == "5h ? · 7d 12% 6d"
+
+
+def test_unused_windows_show_zero_and_no_countdown(home):
+    """Q15: a fraction of exactly 1 with a 1970 reset is a window nothing has drawn on."""
+    put(
+        home,
+        cache(
+            items=[
+                bucket("gemini-weekly", 0, EPOCH_ZERO),
+                bucket("gemini-5h", 0, EPOCH_ZERO),
+            ]
+        ),
+    )
+    assert run(home) == "5h 0% · 7d 0%"
 
 
 def test_the_cell_shows_the_reading_a_gate_run_cached(home):
