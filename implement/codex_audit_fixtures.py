@@ -28,12 +28,12 @@ GIT_ENV = {
 def skip_row(ticket, reason, repo="skills", phase="gate"):
     """A ledger row as `review_ledger.py append --skip-reason` writes it (the fields the scripts read)."""
     return {
-        "row_id": f"{repo}/{ticket}/codex-{phase}/1/codex-skipped-{ticket}-{phase}",
+        "row_id": f"{repo}/{ticket}/gemini-{phase}/1/gemini-skipped-{ticket}-{phase}",
         "origin": "append",
         "repo": repo,
         "ticket": ticket,
         "tickets": [ticket],
-        "type": f"codex-{phase}",
+        "type": f"gemini-{phase}",
         "findings": [],
         "skip_reason": reason,
         "status": {"fields": {"findings": {"status": "skipped", "reason": reason}}},
