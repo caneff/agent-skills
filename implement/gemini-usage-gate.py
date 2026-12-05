@@ -3,10 +3,11 @@
 
 Run before every launch of a review on Gemini quota — the review wave's merge-time
 pass (`SKILL.md` § The Gemini pass) and the weekly audit. Reads the usage cache
-`flow/ccstatusline-table/helpers/gemini-usage.py` keeps; when that cache is
-missing, stale or unreadable it refreshes it through the helper's own `agy -p
-/usage` call, which costs no model turn. Percent used is `1 -
-remaining_fraction` of the `gemini-weekly` bucket.
+the status line's `flow/ccstatusline-table/helpers/gemini-usage.py` shows; when
+that cache is missing, stale or holds no weekly reading it refreshes it with an
+`agy -p /usage` call of its own, which costs no model turn, and writes it back.
+Percent used is `1 - remaining_fraction` of the `gemini-weekly` bucket; the
+`gemini-5h` bucket is the status line's to show and gates nothing.
 
 One line on stdout, and an exit status the caller branches on:
 
@@ -37,9 +38,9 @@ The kill switch is `~/.config/agent-skills/gemini-reviews-off`, any content:
 while it exists every check is 20, answered before the size check or any
 cache read or `agy` call. Removing the file turns Gemini reviews on.
 
-A missing, stale or malformed reading is 30, never 0: it is not headroom. That
-includes a missing bucket, a missing fraction and a `1970-01-01` reset
-(`gemini-usage.py` § docstring).
+A missing, stale or malformed weekly reading is 30, never 0: it is not headroom.
+That includes a missing `gemini-weekly` bucket, a missing fraction and a
+`1970-01-01` reset (`gemini-usage.py` § docstring).
 
 RESERVE_PERCENT is the reserve ceiling: every launch stops there, its line
 `usage <pct>% at or above reserve ceiling <ceiling>%, resets <when>`, so the
@@ -59,11 +60,16 @@ the window, so two readings of different windows are never subtracted.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
 import json
+import os
+import signal
+import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 HELPER = (
     Path(__file__).resolve().parent.parent
@@ -77,8 +83,20 @@ SIZE_THRESHOLD = 300
 # `--audit` lifts it.
 RESERVE_PERCENT = 70
 FORCE_LABEL = "needs-gemini"
+# A healthy `agy -p /usage` takes about 2s; a loaded box gets room, since a spurious timeout
+# skips a pass.
+AGY_TIMEOUT = 30
 
 PROCEED, CAPPED, UNKNOWN, SMALL = 0, 20, 30, 40
+
+
+class Verdict(NamedTuple):
+    """The gate's answer: its exit status, its line, and for a stop the skip reason a ledger row
+    carries (`ablation`, `ceiling`, `size` or `unmeasured`; None to proceed)."""
+
+    status: int
+    line: str
+    reason: str | None = None
 
 
 def kill_switch() -> Path:
@@ -92,19 +110,70 @@ def load_helper():
     return mod
 
 
+def parse_reply(text: str) -> dict | None:
+    """The buckets by id of an `agy -p /usage` JSON reply, or None when it is not a successful one."""
+    try:
+        reply = json.loads(text)
+        if reply["status"] != "SUCCESS":
+            return None
+        return {
+            b["id"]: b
+            for group in reply["command"]["data"]["groups"]
+            for b in group["buckets"]
+        }
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def fetch_live() -> dict | None:
+    """The buckets of a fresh `agy -p /usage`, or None. Costs no model turn."""
+    try:
+        proc = subprocess.Popen(
+            ["agy", "-p", "/usage", "--output-format", "json"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            cwd=Path.home(),  # not whatever project the caller happens to sit in
+            start_new_session=True,
+            text=True,
+        )
+    except OSError:
+        return None
+    try:
+        out, _ = proc.communicate(timeout=AGY_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        # The whole group: a child of `agy` holding the pipe would keep communicate() waiting.
+        with contextlib.suppress(OSError):
+            os.killpg(proc.pid, signal.SIGKILL)
+        proc.communicate()
+        return None
+    return parse_reply(out) if proc.returncode == 0 else None
+
+
+def write_cache(path: Path, buckets: dict, now: float) -> None:
+    """Write the status line's cache atomically: a reader must never see a torn file."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(json.dumps({"fetchedAt": now, "buckets": buckets}))
+        tmp.replace(path)
+    except OSError:
+        pass
+
+
 def reading(live_only: bool = False) -> tuple[float, float] | None:
     """(weekly percent used, its reset time) from the cache, refreshed from `agy`
-    when it is missing, stale or incomplete, or None when no fresh, complete reading
-    exists. `live_only` skips the cache: a reading taken around an event must not be
-    older than the event."""
+    when it is missing, stale or holds no weekly reading, or None when no fresh weekly
+    reading exists. `live_only` skips the cache: a reading taken around an event must
+    not be older than the event."""
     helper = load_helper()
     now = time.time()
     buckets = None if live_only else helper.read_cache(now)
-    if not helper.complete(buckets, now):
-        buckets = helper.fetch_live()
-        if not helper.complete(buckets, now):
+    if helper.window(buckets, helper.WEEKLY, now) is None:
+        buckets = fetch_live()
+        if helper.window(buckets, helper.WEEKLY, now) is None:
             return None
-        helper.write_cache(buckets, now)
+        write_cache(helper.CACHE_PATH, buckets, now)
     return helper.window(buckets, helper.WEEKLY, now)
 
 
@@ -170,14 +239,15 @@ def forced(tickets: list[str]) -> bool:
 
 def check(
     base: str | None = None, tickets: list[str] = (), audit: bool = False
-) -> tuple[int, str]:
+) -> Verdict:
     """`base` and the clump's `tickets` mark a PR's gate pass; without `base`, no size check.
     `audit` lifts the reserve ceiling to the cap."""
     switch = kill_switch()
     if switch.exists():
-        return (
+        return Verdict(
             CAPPED,
             f"gemini reviews off by Chris's ruling ({switch}) — remove the file to re-enable",
+            "ablation",
         )
     why = None
     if base is not None:
@@ -188,7 +258,9 @@ def check(
             elif forced(tickets):
                 why = f"{FORCE_LABEL} label forced it, churn {lines} < {SIZE_THRESHOLD}"
             else:
-                return SMALL, f"under size threshold ({lines} < {SIZE_THRESHOLD})"
+                return Verdict(
+                    SMALL, f"under size threshold ({lines} < {SIZE_THRESHOLD})", "size"
+                )
         except (
             SizeCheckError,
             OSError,
@@ -196,25 +268,28 @@ def check(
             KeyError,
             TypeError,
         ) as exc:  # a missing tool, unreadable output
-            return UNKNOWN, f"size check failed: {exc}"
-    worst = reading()
-    if worst is None:
-        return (
+            return Verdict(UNKNOWN, f"size check failed: {exc}", "unmeasured")
+    weekly = reading()
+    if weekly is None:
+        return Verdict(
             UNKNOWN,
-            "gemini usage unknown: no fresh, complete usage cache and `agy -p /usage` gave no reading",
+            "gemini usage unknown: no fresh weekly reading in the usage cache and `agy -p /usage` gave none",
+            "unmeasured",
         )
-    pct, resets = worst
+    pct, resets = weekly
     when = time.strftime("%Y-%m-%d %H:%M", time.localtime(resets))
     if pct >= RESERVE_PERCENT and not audit:
         # The cap included: the audit reads `ceiling` skips only, so a PR gated at 100% must read as one.
-        return (
+        return Verdict(
             CAPPED,
             f"usage {pct:g}% at or above reserve ceiling {RESERVE_PERCENT}%, resets {when}",
+            "ceiling",
         )
     if pct >= 100:
-        return CAPPED, f"gemini usage {pct:g}% — capped, resets {when}"
-    return PROCEED, f"gemini usage {pct:g}% — ok, resets {when}" + (
-        f"; {why}" if why else ""
+        return Verdict(CAPPED, f"gemini usage {pct:g}% — capped, resets {when}", "ceiling")
+    return Verdict(
+        PROCEED,
+        f"gemini usage {pct:g}% — ok, resets {when}" + (f"; {why}" if why else ""),
     )
 
 
@@ -276,14 +351,14 @@ def main() -> int:
         return UNKNOWN
     if args.percent:
         try:
-            worst = reading(live_only=True)
+            weekly = reading(live_only=True)
         except Exception as exc:
-            worst = None
+            weekly = None
             print(f"gemini usage unknown: {type(exc).__name__}: {exc}", file=sys.stderr)
-        print("unknown" if worst is None else f"{worst[0]:g} {int(worst[1])}")
-        return UNKNOWN if worst is None else PROCEED
+        print("unknown" if weekly is None else f"{weekly[0]:g} {int(weekly[1])}")
+        return UNKNOWN if weekly is None else PROCEED
     try:
-        status, line = check(args.base, args.tickets or [], args.audit)
+        status, line, _ = check(args.base, args.tickets or [], args.audit)
     except Exception as exc:
         status, line = UNKNOWN, f"gemini usage unknown: {type(exc).__name__}: {exc}"
     print(line)

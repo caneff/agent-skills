@@ -265,17 +265,15 @@ def main():
 
     gate = load_gate()
     try:
-        status, line = gate.check(a.base, [str(n) for n in a.tickets or [a.ticket]])
+        verdict = gate.check(a.base, [str(n) for n in a.tickets or [a.ticket]])
     except Exception as e:  # an unread reading is not headroom
-        status, line = gate.UNKNOWN, f"gemini usage unknown: {type(e).__name__}: {e}"
-    if status != gate.PROCEED:
-        if status == gate.SMALL:
-            reason = "size"
-        elif status == gate.CAPPED:
-            reason = "ablation" if gate.kill_switch().exists() else "ceiling"
-        else:
-            reason = "unmeasured"
-        return finish(a, d.name, f"skipped: {line}", "--skip-reason", reason)
+        verdict = gate.Verdict(
+            gate.UNKNOWN, f"gemini usage unknown: {type(e).__name__}: {e}", "unmeasured"
+        )
+    if verdict.status != gate.PROCEED:
+        return finish(
+            a, d.name, f"skipped: {verdict.line}", "--skip-reason", verdict.reason
+        )
 
     before, launch, started = usage(gate), None, now()
     code, why = 0, None

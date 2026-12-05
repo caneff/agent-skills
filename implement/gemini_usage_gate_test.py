@@ -167,6 +167,36 @@ def test_weekly_governs_not_the_five_hour_bucket(newdir):
     assert_gate(run(newdir, cache(10, five_hour=100)), 0, "10%")
 
 
+# The gate reads `gemini-weekly` alone: a 5-hour bucket with no reading (an idle window reads
+# 1970) neither stops the gate nor sends it to `agy`.
+@pytest.mark.parametrize(
+    "make",
+    [
+        pytest.param(lambda: cache(items=buckets()[:1]), id="no five-hour bucket"),
+        pytest.param(
+            lambda: broken(1, remaining_fraction=None), id="no five-hour fraction"
+        ),
+        pytest.param(
+            lambda: broken(1, reset_time=EPOCH_ZERO), id="1970 five-hour reset"
+        ),
+    ],
+)
+def test_a_five_hour_bucket_with_no_reading_still_proceeds(newdir, make):
+    d = newdir()
+    put_cache(d, make())
+    bindir = d / "bin"
+    bindir.mkdir()
+    stub_agy(bindir)
+    p = subprocess.run(
+        [sys.executable, GATE],
+        env={"HOME": str(d), "PATH": str(bindir)},
+        capture_output=True,
+        text=True,
+    )
+    assert p.returncode == 0, p.stdout
+    assert not (d / "agy-called").exists(), "a fresh weekly reading needs no refresh"
+
+
 def test_a_fraction_that_does_not_divide_evenly(newdir):
     # 1 - 0.3 is 0.7, which times 100 is 70.00000000000001 in floating point.
     items = buckets()
@@ -196,12 +226,8 @@ def broken(index, **changes):
         pytest.param(lambda: "5", id="scalar cache"),
         pytest.param(lambda: {"fetchedAt": time.time()}, id="no buckets"),
         pytest.param(lambda: cache(items=buckets()[1:]), id="no weekly bucket"),
-        pytest.param(lambda: cache(items=buckets()[:1]), id="no five-hour bucket"),
         pytest.param(
             lambda: broken(0, remaining_fraction=None), id="no weekly fraction"
-        ),
-        pytest.param(
-            lambda: broken(1, remaining_fraction=None), id="no five-hour fraction"
         ),
         pytest.param(lambda: broken(0, remaining_fraction="1"), id="string fraction"),
         pytest.param(lambda: broken(0, remaining_fraction=True), id="bool fraction"),
@@ -214,9 +240,6 @@ def broken(index, **changes):
         ),
         pytest.param(lambda: broken(0, reset_time=None), id="no reset time"),
         pytest.param(lambda: broken(0, reset_time=EPOCH_ZERO), id="1970 reset"),
-        pytest.param(
-            lambda: broken(1, reset_time=EPOCH_ZERO), id="1970 five-hour reset"
-        ),
         pytest.param(lambda: broken(0, reset_time="soon"), id="unparsable reset"),
         pytest.param(
             lambda: broken(0, reset_time="2999-01-01T00:00:00"), id="reset with no zone"

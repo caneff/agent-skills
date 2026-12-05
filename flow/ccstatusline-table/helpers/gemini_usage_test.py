@@ -146,7 +146,7 @@ def test_a_render_starts_no_process(tmp_path, monkeypatch, capsys, content):
         spawned.append(argv)
         raise OSError("a render may start no process")
 
-    monkeypatch.setattr(helper.subprocess, "Popen", refuse)
+    monkeypatch.setattr(subprocess, "Popen", refuse)
     monkeypatch.setenv("PATH", str(tmp_path / "empty"))
     monkeypatch.setattr(sys, "stdin", type("S", (), {"buffer": io.BytesIO(b"{}")})())
     helper.main()
