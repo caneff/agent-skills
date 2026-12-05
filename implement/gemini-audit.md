@@ -3,9 +3,8 @@
 Once per Gemini weekly window, one Gemini review covers every merged PR that
 skipped its pass for size, the reserve ceiling or a gate that could not
 measure it (`unmeasured`) (`SKILL.md` § The Gemini pass). Each confirmed
-finding is filed (step 3). The controller running it owns
-every step below; no worker is involved, and nothing is posted to the merged
-PRs.
+finding is filed (step 3). The controller running it owns every step below; no
+worker is involved, and nothing is posted to the merged PRs.
 
 Run it by hand near the `gemini-weekly` reset: the reserve above 70 % exists
 for this run, and `--audit` lifts that ceiling for it. The reset time is the
@@ -52,15 +51,15 @@ For each finding, read the code at the range's newest merge and decide:
 
 ## 3. File
 
-Every confirmed finding goes onto a ticket in the repo the audit ran on.
-The pre-filing rule is
-`~/.agents/skills/flow/claude/WORKFLOW.md` § Before filing a ticket, taken
-with one exception: its under-two-minutes rule does not, since an audit
-changes no code. So search the open issues on the same file or component
-first. When one exists, the finding goes onto it as a comment carrying the
-`Found by` and `Originating PR` lines below. Otherwise file one new ticket
-for that finding through `/file-ticket`. On top of what `file-ticket`
-requires, a new one carries:
+Every confirmed finding goes onto a ticket in the repo the audit ran on, under
+`~/.agents/skills/flow/claude/WORKFLOW.md` § Before filing a ticket, with two
+exceptions. Its under-two-minutes rule does not apply, since an audit changes
+no code. And an `in-progress` issue does not take a finding, since its worker
+has already read it: file a new ticket instead. A finding commented onto any
+other open issue waits on that issue's own schedule, and the comment carries
+the `Found by` and `Originating PR` lines below. A finding that needs its own
+ticket is filed through `/file-ticket`. On top of what `file-ticket`
+requires, that ticket carries:
 
 - the `ready-for-agent` label (and `bug` when it is one);
 - a line `Found by the Gemini audit of <YYYY-MM-DD> (range <range>).`;
@@ -70,11 +69,11 @@ requires, a new one carries:
 ## 4. Close out
 
 One auto-ship commit on `main` of this skills repo, after every confirmed
-finding is on its ticket. The audit log lives only there, whatever repo the audit ran on, so
-resolve its checkout first:
-`git -C ~/.agents/skills/implement rev-parse --show-toplevel` is
-`<skills checkout>`, and the commit is made in it. The audit runs from the
-audited repo, so the target is never the working directory.
+finding is on its ticket. The audit log lives only there, whatever repo the
+audit ran on, so resolve its checkout first: `git -C
+~/.agents/skills/implement rev-parse --show-toplevel` is `<skills checkout>`,
+and the commit is made in it. The audit runs from the audited repo, so the
+target is never the working directory.
 
 1. Append the audit's row to
    `<skills checkout>/docs/research/2026-12-05-gemini-audit-log.md`:

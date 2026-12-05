@@ -17,7 +17,7 @@ The issue tracker and triage label vocabulary should have been provided to you �
 
 Check with the user, once, that these seams match their expectations.
 
-3. Write the spec using the template below, then publish it to the project issue tracker. Apply both the project's `spec` triage label and `ready-for-agent` — the same gate every ticket carries. Plain `implement-dispatch` refuses a `spec`-labelled issue, so it goes to `/implement-spec` instead of an ordinary agent building it unsliced. If a tracker with labels has no `spec` label, create it first (`gh label create spec --repo <owner>/<repo>` on GitHub). If that fails, publish nothing and report the error: a spec marked ready without `spec` is built unsliced, and an issue is never left without a routing label.
+3. Write the spec using the template below, then publish it to the project issue tracker. Apply both the project's `spec` triage label and `ready-for-agent` — the same gate every ticket carries. Plain `implement-dispatch` refuses a `spec`-labelled issue, so it goes to `/implement-spec` instead of an ordinary agent building it unsliced. If a tracker with labels has no `spec` label, create it first (`gh label create spec --repo <owner>/<repo>` on GitHub). If that fails, publish nothing and report the error: a spec marked ready without `spec` is built unsliced, and an issue is never left without a routing label. A local-markdown tracker has no labels: the file name `spec.md` marks the spec, and its `Status:` line reads `ready-for-agent`.
 
 <spec-template>
 
