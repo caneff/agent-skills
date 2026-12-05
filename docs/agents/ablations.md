@@ -10,7 +10,7 @@ only whether the ablation is running or ended.
 
 - **Switched off again, 2026-11-13, by Chris's ruling** ("lets totally disable
   codex review now"): `~/.config/agent-skills/codex-reviews-off` is back, so
-  `implement/codex-usage-gate.py` answers 20 to every launch — the implement
+  `agent-skills/implement/codex-usage-gate.py` answers 20 to every launch — the implement
   lane's pass, `implement-spec`'s pass and the `--audit` launch. This is not a
   new ablation: no decision rule, no burn count; it stays off until Chris says
   otherwise. Skip rows still take `--skip-reason ablation` (the reason the
@@ -32,7 +32,7 @@ only whether the ablation is running or ended.
 - **Off:** the Codex pass of the review wave, on every PR. The three review
   axes run as before.
 - **Mechanism:** the kill-switch file `~/.config/agent-skills/codex-reviews-off`
-  (#1354), read by `implement/codex-usage-gate.py`, which then exits 20 with
+  (#1354), read by `agent-skills/implement/codex-usage-gate.py`, which then exits 20 with
   `codex reviews off by Chris's ruling`. A worker appends its ledger skip row
   with `--skip-reason ablation` and names the printed line in the PR body.
   Removing the file ends the ablation.
