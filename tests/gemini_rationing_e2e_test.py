@@ -52,13 +52,13 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "implement"))
 import gemini_gate_fixtures
-from codex_audit_fixtures import AuditEnv
-from codex_audit_test import FINDINGS_OUT
+from gemini_audit_fixtures import AuditEnv
+from gemini_audit_test import FINDINGS_OUT
 from gemini_usage_fixtures import buckets, reply
 
 GATE = ROOT / "implement" / "gemini-usage-gate.py"
 PASS = ROOT / "implement" / "gemini-gate-run.py"
-AUDIT = ROOT / "implement" / "codex-audit.py"
+AUDIT = ROOT / "implement" / "gemini-audit.py"
 LEDGER_CLI = ROOT / "multi-axis-code-review" / "review_ledger.py"
 WEEK = "2026-09-2{}T12:00:00+00:00"
 
@@ -218,13 +218,13 @@ def test_a_week_of_rationed_gates_then_the_audit_of_what_they_skipped(week):
         "PR #103 ticket #13"
     ) in r.stdout
     assert (
-        f"next: confirm and file each finding (implement/codex-audit.md), then "
-        f"`codex-audit.py mark --sha {m104}`"
+        f"next: confirm and file each finding (implement/gemini-audit.md), then "
+        f"`gemini-audit.py mark --sha {m104}`"
     ) in r.stdout
     [audit] = w.rows("gemini-audit")
     assert audit["prs"] == [101, 103, 104]
     assert audit["range"] == f"{w.root}..{m104}"
-    brief = next(w.cache.glob("codex-audit-*-brief.md")).read_text()
+    brief = next(w.cache.glob("gemini-audit-*-brief.md")).read_text()
     for pr, ticket, reason in (
         (101, 11, "size"),
         (103, 13, "ceiling"),

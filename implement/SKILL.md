@@ -583,7 +583,7 @@ line is the PR body's, copied as it stands:
 
 Exit 1 prints no line: nothing is recorded, so send the controller its stderr
 in "PR up", never skipped. The audit of the PRs that skipped the pass, and what
-the controller running it owes: [`codex-audit.md`](codex-audit.md).
+the controller running it owes: [`gemini-audit.md`](gemini-audit.md).
 
 A pass that ran is its `.out` in `~/.cache/agent-reviews/<repo>/`, outside
 this workspace so it outlives it: each `- [severity] title (file:lines)` line

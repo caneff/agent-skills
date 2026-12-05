@@ -1,6 +1,6 @@
-"""Fixtures shared by the Codex audit's test files: the git identity, the ledger skip row as
+"""Fixtures shared by the Gemini audit's test files: the git identity, the ledger skip row as
 `review_ledger.py append --skip-reason` writes it, the fabricated-repo helpers, and `AuditEnv`, the whole
-`codex-audit.py` test environment, so the skip-row shape lives in one test
+`gemini-audit.py` test environment, so the skip-row shape lives in one test
 place. Not a suite: `tests/all.sh` discovers only `*_test.py`."""
 
 import json
@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from gemini_usage_fixtures import CACHE_REL, FAKE_AGY, SWITCH_REL, cache
 
-SCRIPT = HERE / "codex-audit.py"
+SCRIPT = HERE / "gemini-audit.py"
 
 GIT_ENV = {
     **fixture_identity.env(),
@@ -81,25 +81,25 @@ if a[:2] == ["issue", "view"] and a[2] in issues:
 print("fake gh: no answer for " + " ".join(a), file=sys.stderr)
 sys.exit(1)
 """
-TRIAL_HEAD = """# Codex adversarial-review trial (#812)
+TRIAL_HEAD = """# Gemini audit log
 
 **Audit marks (#1362).** One line per audited repo.
 
 {marks}
 
-| Ticket | PR | codex-only, confirmed | also found by Claude | disputed | codex-only confirmed findings |
+| Audit | PRs | confirmed | also found by Claude | disputed | confirmed findings |
 |---|---|---|---|---|---|
 | #814 | #816 | 1 | 2 | 1 | a row |
 """
 
 
 class AuditEnv(GitRepoCase):
-    """The environment `codex-audit.py` tests run in, built under `tmp` (a `tmp_path`): a git repo
+    """The environment `gemini-audit.py` tests run in, built under `tmp` (a `tmp_path`): a git repo
     `skills` with an origin, a fake `gh` and `agy` on PATH, a HOME holding a Gemini usage cache at 40 %,
     an empty ledger, a cache dir and a trial doc with one audit mark. Nothing reaches the real ~/.cache.
 
     Use from any directory's test (put `implement/` on sys.path first):
-        from codex_audit_fixtures import AuditEnv
+        from gemini_audit_fixtures import AuditEnv
         env = AuditEnv(tmp_path)   # then env.merge(...), env.run_audit(...), env.git(...), env.rows()
     """
 
@@ -163,8 +163,8 @@ class AuditEnv(GitRepoCase):
             if r.get("type") == kind
         ]
 
-    def run_audit(self, *extra):
-        env = {**self.env, "FAKE_ISSUES": json.dumps(self.issues)}
+    def run_audit(self, *extra, dry=True, env=None):
+        env = {**self.env, "FAKE_ISSUES": json.dumps(self.issues), **(env or {})}
         return subprocess.run(
             [
                 sys.executable,
@@ -178,7 +178,7 @@ class AuditEnv(GitRepoCase):
                 self.cache,
                 "--trial",
                 self.trial,
-                "--dry-run",
+                *(["--dry-run"] if dry else []),
                 *extra,
             ],
             cwd=self.repo,
@@ -188,7 +188,7 @@ class AuditEnv(GitRepoCase):
         )
 
     def record(self):
-        [path] = self.cache.glob("codex-audit-*.json")
+        [path] = self.cache.glob("gemini-audit-*.json")
         return json.loads(path.read_text())
 
     def mark(self, *extra):
