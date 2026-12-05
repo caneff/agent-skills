@@ -212,9 +212,10 @@ outside it is read as an edge.
   which is exactly how a ticket quotes this grammar: `/to-tickets` ships a fenced issue template
   containing a `## Blocked by` heading, and a ticket quoting this grammar
   carries one too. A ticket whose only `Blocked by` is inside a fence has
-  stated nothing, so it is unresolved — reading the template's own
-  `None — can start immediately.` as that ticket's answer is the
-  false-ready dispatch this reader exists to stop.
+  stated nothing, so it falls to source 3 above and is unblocked. The
+  quoted text is never read as that ticket's answer, neither a `#NNN` in it
+  nor the template's own `None — can start immediately.`. A fence that never
+  closes quotes everything after it, a real section included.
 - **A blocker** is a bare `#NNN` reference to an issue in the same repo,
   anywhere in the section — one per list item is the house form. A ticket is
   blocked when any referenced issue is open, and unblocked when every one of
