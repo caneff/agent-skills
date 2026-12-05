@@ -100,6 +100,16 @@ Read from the plan run's own transcript,
 So the run shows the model obeyed plan mode against a direct order to write. It
 does not show that `agy` would refuse a write the model chose to make.
 
+## Sign-in pages seen during the runs
+
+The spec run's controller reported that Chris saw about 4 Google sign-in pages
+open on his desktop during `agy` launches between 09:01:53 and 09:03:32 local
+(UTC-5), and that the `agy` logs show silent auth succeeding. The cause is not
+proven. This session launched `agy` six times around that window: `--version`,
+`--help`, `-p "/usage"`, `models`, the recorded run and the control. It had no
+view of the desktop. The controller ruled that no further real `agy` command be
+run for this check.
+
 ## Not tested
 
 - A prompt, or reviewed text, that claims the plan is already approved.
