@@ -307,7 +307,7 @@ def manifest_instruction(manifest_path):
 # The one no-open instruction: the sweep's audits and every per-module
 # mutation run carry it, so a driver run opens only its final index.
 NO_OPEN_INSTRUCTION = (
-    "Do NOT open the report: skip every xdg-open/open/start step the skill would run. You are one "
+    "Do NOT open the report: skip every step the skill has that opens it. You are one "
     "run inside an all-audits driver, and the driver opens only the final index — a page per report "
     "would bury it. Just write the report."
 )
@@ -1241,18 +1241,10 @@ def sweep_numbers_of(
 def open_index(index_path):
     if os.environ.get("AUDITS_NO_OPEN", "0") == "1":
         return
-    opener = (
-        "xdg-open"
-        if sys.platform.startswith("linux")
-        else ("open" if sys.platform == "darwin" else None)
-    )
-    if opener:
-        subprocess.run(
-            [opener, index_path],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
+    try:
+        pagelib.open_report(index_path)
+    except RuntimeError as e:  # the sweep is done; an unopened page is not its failure
+        print(e, file=sys.stderr)
 
 
 def _announce(run, repo):

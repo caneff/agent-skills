@@ -20,6 +20,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
 os.environ.setdefault("AUDITS_NO_OPEN", "1")
+# A test that lifts AUDITS_NO_OPEN must never reach the real Chrome.
+os.environ["AUDITS_CHROME"] = "/nonexistent/chrome"
 os.environ.setdefault("AUDITS_NO_SYNTH", "1")
 import driver
 import ignore_match
@@ -1945,14 +1947,22 @@ def test_mutation_module_prompt_forbids_opening_its_report(tmp_path):
 
 
 def _fake_openers(tmp):
-    """`xdg-open` and `open` stubs in `tmp` (first on the fake-tools PATH) that
-    append their argument to `opened.txt`; returns its path."""
+    """Opener stubs in `tmp` (first on the fake-tools PATH): a Chrome named by
+    `AUDITS_CHROME`, a `wslpath` that answers the path unchanged, and
+    `xdg-open`/`open`. Each appends the page it was given to `opened.txt`.
+    Returns (that path, the env to merge in)."""
     opened = str(Path(tmp, "opened.txt"))
-    for opener in ("xdg-open", "open"):
-        with Path(tmp, opener).open("w") as f:
-            f.write(f'#!/bin/sh\necho "$1" >> {opened}\n')
-        Path(tmp, opener).chmod(0o755)
-    return opened
+    stubs = {
+        "xdg-open": f'echo "$1" >> {opened}',
+        "open": f'echo "$1" >> {opened}',
+        "chrome": f'echo "$2" >> {opened}',
+        "wslpath": 'echo "$2"',
+    }
+    for name, body in stubs.items():
+        with Path(tmp, name).open("w") as f:
+            f.write(f"#!/bin/sh\n{body}\n")
+        Path(tmp, name).chmod(0o755)
+    return opened, {"AUDITS_NO_OPEN": "0", "AUDITS_CHROME": str(Path(tmp, "chrome"))}
 
 
 def _pages_opened(opened):
@@ -1962,9 +1972,9 @@ def _pages_opened(opened):
 def test_mutation_run_opens_one_page_and_it_is_the_index(tmp_path):
     repo, tmp = _mkdirs(tmp_path, "repo", "tmp")
     _repo_with_two_tested_modules(repo)
-    opened = _fake_openers(tmp)
+    opened, opener_env = _fake_openers(tmp)
     out = str(Path(tmp, "out"))
-    r = _mutation_all(repo, tmp, out, AUDITS_NO_OPEN="0")
+    r = _mutation_all(repo, tmp, out, **opener_env)
     assert r.returncode == 0, r.stdout + r.stderr
     index = str(Path(out, "collection", "mutation", "index.html"))
     assert _pages_opened(opened) == [index]
@@ -1982,9 +1992,9 @@ def test_mutation_run_with_no_module_to_mutate_still_opens_the_index(tmp_path):
     subprocess.run(
         ["git", "-C", repo, "commit", "-q", "-m", "solver"], check=True, env=env
     )
-    opened = _fake_openers(tmp)
+    opened, opener_env = _fake_openers(tmp)
     out = str(Path(tmp, "out"))
-    r = _mutation_with_fake_claude(repo, tmp, out, AUDITS_NO_OPEN="0")
+    r = _mutation_with_fake_claude(repo, tmp, out, **opener_env)
     assert r.returncode == 0, r.stdout + r.stderr
     assert "[mutation:solver.py] done" not in r.stdout, r.stdout
     assert _pages_opened(opened) == [
@@ -3723,8 +3733,8 @@ def test_multi_page_marks_a_failed_audit_beside_the_report_of_one_that_ran(tmp_p
 def test_multi_opens_only_its_own_page_once_at_the_end(tmp_path):
     tmp = str(tmp_path)
     (a, b), env = _multi_fixture(tmp, ["alpha", "beta"])
-    opened = _fake_openers(str(Path(tmp, "bin")))
-    r = _multi([a, b], env, **_record_env(tmp, [_finding(1)], AUDITS_NO_OPEN="0"))
+    opened, opener_env = _fake_openers(str(Path(tmp, "bin")))
+    r = _multi([a, b], env, **_record_env(tmp, [_finding(1)], **opener_env))
     assert r.returncode == 0, r.stdout + r.stderr
     (page_dir,) = _multi_page_dirs(tmp)
     page = str(Path(page_dir, "index.html"))
@@ -3735,7 +3745,7 @@ def test_multi_opens_only_its_own_page_once_at_the_end(tmp_path):
 def test_a_single_repo_sweep_still_opens_its_own_index(tmp_path):
     tmp = str(tmp_path)
     (a,), env = _multi_fixture(tmp, ["alpha"])
-    opened = _fake_openers(str(Path(tmp, "bin")))
+    opened, opener_env = _fake_openers(str(Path(tmp, "bin")))
     r = subprocess.run(
         [
             sys.executable,
@@ -3749,7 +3759,7 @@ def test_a_single_repo_sweep_still_opens_its_own_index(tmp_path):
         ],
         capture_output=True,
         text=True,
-        env={**env, "AUDITS_NO_OPEN": "0"},
+        env={**env, **opener_env},
     )
     assert r.returncode == 0, r.stdout + r.stderr
     assert _pages_opened(opened) == [str(Path(tmp, "out", "collection", "index.html"))]

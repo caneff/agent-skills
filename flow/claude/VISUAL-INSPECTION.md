@@ -156,11 +156,8 @@ file directly, and a server is one more process to leave running.
 shot-scraper cannot drive it. That is CDP against the real profile (the
 twitch-rules-scroller e2e Chrome on 9333), or `computer-use` for OS-level
 control. **Load `computer-use` on my own intent, with you having named
-nothing**: its triggers are all phrases *you* say, so it never fires when I
-am the one who needs to look at something, and that gap is what sends you
-building an http server instead. Fix the gap here and not in that skill's
-own file — it is installer output, gitignored, and regenerated on the next
-install.
+nothing**, when your task needs a visible window inspected or driven. Why:
+without it that gap sends you building an http server instead.
 
 ## Windows and WSL
 

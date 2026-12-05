@@ -138,12 +138,53 @@ def check_mermaid(report_path, *, timeout=20):
     return result
 
 
+# The personal Chrome profile `flow/claude/VISUAL-INSPECTION.md` § Showing me a
+# file names. `AUDITS_CHROME` replaces the path, so a test opens nothing real.
+CHROME = "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe"
+
+
+def open_report(path):
+    """Open the report at `path` for the owner. On WSL that is the personal
+    Chrome profile, with no fallback to another opener; elsewhere `open` or
+    `xdg-open`. Raises RuntimeError when nothing was started. A zero exit from
+    the opener does not prove a window appeared."""
+    if not pathlib.Path(path).is_file():
+        raise RuntimeError(f"no such report: {path}")
+    path = str(pathlib.Path(path).resolve())
+    try:
+        if shutil.which("wslpath"):
+            chrome = os.environ.get("AUDITS_CHROME", CHROME)
+            windows = subprocess.run(
+                ["wslpath", "-w", path], capture_output=True, text=True, check=True
+            ).stdout.strip()
+            command = [chrome, "--profile-directory=Default", windows]
+        else:
+            command = ["open" if sys.platform == "darwin" else "xdg-open", path]
+        subprocess.run(
+            command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True
+        )
+    except (OSError, subprocess.CalledProcessError) as e:
+        raise RuntimeError(f"could not open {path}: {e}") from e
+
+
+_USAGE = "usage: pagelib.py check-mermaid|open <report.html>"
+
+
 def main(argv):
-    """Exit 0 clean, 1 a block failed, 2 usage or the check could not run,
-    3 no `vt-mermaid` block found (nothing was checked, so not clean)."""
-    if len(argv) != 3 or argv[1] != "check-mermaid":
-        print("usage: pagelib.py check-mermaid <report.html>", file=sys.stderr)
+    """`open`: exit 0 an opener ran, 2 nothing was opened.
+    `check-mermaid`: exit 0 clean, 1 a block failed, 2 usage or the check could
+    not run, 3 no `vt-mermaid` block found (nothing was checked, so not
+    clean)."""
+    if len(argv) != 3 or argv[1] not in ("check-mermaid", "open"):
+        print(_USAGE, file=sys.stderr)
         return 2
+    if argv[1] == "open":
+        try:
+            open_report(argv[2])
+        except RuntimeError as e:
+            print(e, file=sys.stderr)
+            return 2
+        return 0
     try:
         result = check_mermaid(argv[2])
     except RuntimeError as e:

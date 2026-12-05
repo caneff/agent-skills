@@ -46,8 +46,10 @@ light/dark mode, and loads no external host.
 The tmp dir resolves `${TMPDIR:-/tmp}` — a skill names its own folder
 (`<tmpdir>/<skill>-<timestamp>/report.html`) and needs no separate fallback
 note. Once the report is written, **open it and hand off the path**:
-`xdg-open <path>` on Linux, `open <path>` on macOS, `start <path>` on
-Windows, then tell the user the absolute path.
+`python3 ~/.agents/skills/all-audits/harness/pagelib.py open <path>`, then
+tell the user the absolute path. On WSL it opens the personal Chrome profile
+(`flow/claude/VISUAL-INSPECTION.md` § Showing me a file). A non-zero
+exit means nothing was opened.
 
 **Inside a sweep, write the manifest.** When the prompt names a manifest
 path, `driver.py` finds your report there — a JSON object naming

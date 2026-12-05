@@ -5,7 +5,7 @@ description: "`visual-teach` is the styling + behavior floor under `/teach` less
 
 # visual-teach
 
-**Seeding — first action:** copy all assets into the workspace in one shot:
+**Seeding — first action of a `/teach` lesson:** copy all assets into the workspace in one shot. An audit report never seeds: `~/.agents/skills/all-audits/harness/pagelib.py` (`copy_assets`) puts its assets beside the report.
 
 ```sh
 cp -R "<this skill's assets dir>"/* ./assets/

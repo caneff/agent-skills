@@ -147,3 +147,61 @@ def test_cli_distinguishes_no_blocks_and_could_not_run_from_a_failed_block(tmp_p
     assert none.returncode == 3 and "nothing was checked" in none.stdout
     gone = run(str(tmp_path / "missing.html"))
     assert gone.returncode == 2 and "could not run" in gone.stderr
+
+
+def _stub(path, body):
+    path.write_text(f"#!/bin/sh\n{body}\n")
+    path.chmod(0o755)
+    return path
+
+
+def _opener_bin(tmp_path, monkeypatch, *, wsl):
+    """A PATH holding only recording openers (and a fake `wslpath` when
+    `wsl`), plus a fake Chrome named by `AUDITS_CHROME`. Returns the log."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "opened.txt"
+    for name in ("xdg-open", "open"):
+        _stub(bin_dir / name, f'echo "{name} $*" >> {log}')
+    if wsl:
+        _stub(bin_dir / "wslpath", 'echo "W:$2"')
+    chrome = _stub(bin_dir / "chrome", f'echo "chrome $*" >> {log}')
+    monkeypatch.setenv("PATH", str(bin_dir))
+    monkeypatch.setenv("AUDITS_CHROME", str(chrome))
+    return log
+
+
+def test_open_on_wsl_uses_the_personal_chrome_profile(tmp_path, monkeypatch):
+    log = _opener_bin(tmp_path, monkeypatch, wsl=True)
+    report = tmp_path / "report.html"
+    report.write_text("x")
+    assert pagelib.main(["pagelib.py", "open", str(report)]) == 0
+    assert log.read_text() == f"chrome --profile-directory=Default W:{report}\n"
+
+
+def test_open_on_wsl_without_chrome_fails_and_opens_nothing(
+    tmp_path, monkeypatch, capsys
+):
+    log = _opener_bin(tmp_path, monkeypatch, wsl=True)
+    monkeypatch.setenv("AUDITS_CHROME", str(tmp_path / "no-chrome"))
+    report = tmp_path / "report.html"
+    report.write_text("x")
+    assert pagelib.main(["pagelib.py", "open", str(report)]) == 2
+    assert not log.exists(), "no fallback to a Linux or bare opener"
+    assert "no-chrome" in capsys.readouterr().err
+
+
+def test_open_off_wsl_uses_the_platform_opener(tmp_path, monkeypatch):
+    log = _opener_bin(tmp_path, monkeypatch, wsl=False)
+    monkeypatch.setattr(pagelib.sys, "platform", "linux")
+    report = tmp_path / "report.html"
+    report.write_text("x")
+    assert pagelib.main(["pagelib.py", "open", str(report)]) == 0
+    assert log.read_text() == f"xdg-open {report}\n"
+
+
+def test_open_refuses_a_missing_report(tmp_path, monkeypatch, capsys):
+    log = _opener_bin(tmp_path, monkeypatch, wsl=True)
+    assert pagelib.main(["pagelib.py", "open", str(tmp_path / "gone.html")]) == 2
+    assert not log.exists()
+    assert "no such report" in capsys.readouterr().err
