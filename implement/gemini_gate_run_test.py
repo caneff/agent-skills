@@ -259,7 +259,10 @@ def test_quota_reached_is_a_capped_skip_not_a_failed_pass(pr):
         ("cut", "the transcript does not hold message 1 whole"),
         ("compaction", "the transcript has a CHECKPOINT step"),
         ("compaction-text", "the transcript shows a compaction in a GENERIC step"),
-        ("cancelled", "the transcript has a PLANNER_RESPONSE step with status CANCELED"),
+        (
+            "cancelled",
+            "the transcript has a PLANNER_RESPONSE step with status CANCELED",
+        ),
     ],
 )
 def test_no_reading_is_a_refused_pass_never_zero_findings(pr, mode, why):
@@ -296,7 +299,9 @@ def test_findings_that_do_not_read_back_from_the_out_are_refused(monkeypatch):
     spec.loader.exec_module(runner)
     assert runner.render(FINDINGS).count("\n- [") == 2
     monkeypatch.setattr(runner, "parse_gemini_out", lambda text: ([], "read one short"))
-    with pytest.raises(runner.NoReading, match="do not read back from the .out: read one short"):
+    with pytest.raises(
+        runner.NoReading, match=r"do not read back from the \.out: read one short"
+    ):
         runner.render(FINDINGS)
 
 

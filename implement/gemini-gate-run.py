@@ -167,7 +167,9 @@ def read_findings(result: dict, sent: list[str], sentinels: list[str]) -> list[d
             and f["title"].strip()
         ):
             raise NoReading(f"`agy` finding {k} is malformed")
-    agy_session.verify(result, str(payload.get("sentinels")), sent, sentinels, tools=True)
+    agy_session.verify(
+        result, str(payload.get("sentinels")), sent, sentinels, tools=True
+    )
     return findings
 
 

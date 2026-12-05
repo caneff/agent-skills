@@ -33,6 +33,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "implement"))
 from gemini_usage_fixtures import install_agy
+
 STATUSLINE = ROOT / "flow/ccstatusline-table"
 SELF_TEST_SCRIPTS = {
     "flow/ccstatusline-table/table-statusline.py": "--selftest",

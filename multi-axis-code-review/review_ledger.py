@@ -2285,7 +2285,9 @@ def cmd_append_gate(args) -> int:
             r
             for r in rows
             if r["type"] == args.type
-            and r["run_id"].endswith(f"gemini-adversarial-{args.ticket}-{_GEMINI_PHASE}")
+            and r["run_id"].endswith(
+                f"gemini-adversarial-{args.ticket}-{_GEMINI_PHASE}"
+            )
         ]
         if len(mine) != 1:
             print(

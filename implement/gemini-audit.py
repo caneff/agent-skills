@@ -93,7 +93,9 @@ CAPPED, UNKNOWN = 20, 30
 # The skip reason of an audit with nothing to review, one word like the gate's `size` and `ceiling`.
 EMPTY_REASON = "empty"
 # What an empty range prints, so exit 3 never reads as a week reviewed clean.
-AUDITED_NOTHING = "audited nothing: the range since the mark is empty, so no PR was reviewed"
+AUDITED_NOTHING = (
+    "audited nothing: the range since the mark is empty, so no PR was reviewed"
+)
 # `implement/SKILL.md`'s ticket read, whose jq program renders a ticket and its comments; the audit
 # runs that program rather than a copy of it.
 FETCH_RE = re.compile(r"--json body,comments --jq '(?P<program>.*?)'\n", re.DOTALL)
@@ -482,9 +484,7 @@ def cmd_mark(args) -> int:
         text = log.read_text()
         marks = list(_MARK_RE.finditer(text))
         if not marks:
-            raise Stop(
-                ERROR, f"no audit mark lines in {log}, so nowhere to write one"
-            )
+            raise Stop(ERROR, f"no audit mark lines in {log}, so nowhere to write one")
         mine = [m for m in marks if m["repo"] == repo]
         if len(mine) > 1:
             raise Stop(ERROR, f"{len(mine)} audit marks for {repo} in {log}, not one")

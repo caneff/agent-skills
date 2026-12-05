@@ -21,6 +21,7 @@ import re
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 MODES = {
     "ok": "answers every message",
@@ -49,9 +50,9 @@ CID = "c1"
 
 
 def main():
-    home = os.environ["HOME"]
+    home = Path(os.environ["HOME"])
     argv = sys.argv[1:]
-    with open(os.path.join(home, "agy-called"), "a") as f:
+    with (home / "agy-called").open("a") as f:
         f.write(json.dumps(argv) + "\n")
     if argv == USAGE and os.environ.get("FAKE_AGY"):
         print(os.environ["FAKE_AGY"])
@@ -59,12 +60,16 @@ def main():
     if "--input-format" not in argv:
         return 1
     mode = os.environ.get("FAKE_MODE", "ok")
-    sent = [json.loads(line)["message"]["content"] for line in sys.stdin if line.strip()]
-    with open(os.path.join(home, "agy-review.json"), "w") as f:
-        json.dump(
-            {"argv": argv, "cwd": os.getcwd(), "sent": sent, "files": sorted(os.listdir("."))},
-            f,
-        )
+    sent = [
+        json.loads(line)["message"]["content"] for line in sys.stdin if line.strip()
+    ]
+    record = {
+        "argv": argv,
+        "cwd": str(Path.cwd()),
+        "sent": sent,
+        "files": sorted(p.name for p in Path.cwd().iterdir()),
+    }
+    (home / "agy-review.json").write_text(json.dumps(record))
     if mode == "write":
         subprocess.run(
             "echo x > agy-wrote.txt; git add -A && git -c core.hooksPath=/dev/null commit -qm agy;"
@@ -74,7 +79,9 @@ def main():
         )
     if mode == "commit":
         repo = os.environ["FAKE_PR_REPO"]
-        subprocess.run(["git", "-C", repo, "commit", "--allow-empty", "-qm", "race"], check=True)
+        subprocess.run(
+            ["git", "-C", repo, "commit", "--allow-empty", "-qm", "race"], check=True
+        )
     time.sleep(2 if mode == "slow" else float(os.environ.get("FAKE_SLEEP", "0")))
     if "FAKE_STREAM" in os.environ:
         sys.stdout.write(os.environ["FAKE_STREAM"])
@@ -84,22 +91,40 @@ def main():
     for k, text in enumerate(sent):
         if mode == "cut" and k == 0:
             text = text[:50] + "<truncated 9 bytes>"
-        steps.append({"type": "USER_INPUT", "status": "DONE", "content": "<USER_REQUEST>\n" + text})
+        steps.append(
+            {
+                "type": "USER_INPUT",
+                "status": "DONE",
+                "content": "<USER_REQUEST>\n" + text,
+            }
+        )
         steps.append({"type": "PLANNER_RESPONSE", "status": "DONE"})
     if mode == "compaction":
-        steps.append({"source": "SYSTEM", "type": "CHECKPOINT", "status": "DONE", "content": RESUME})
+        steps.append(
+            {
+                "source": "SYSTEM",
+                "type": "CHECKPOINT",
+                "status": "DONE",
+                "content": RESUME,
+            }
+        )
     if mode == "compaction-text":
-        steps.append({"source": "SYSTEM", "type": "GENERIC", "status": "DONE", "content": RESUME})
+        steps.append(
+            {"source": "SYSTEM", "type": "GENERIC", "status": "DONE", "content": RESUME}
+        )
     if mode == "tool-use":
         call = {"name": "read_file", "args": {"Path": "transcript.jsonl"}}
-        steps.append({"type": "PLANNER_RESPONSE", "status": "DONE", "tool_calls": [call]})
+        steps.append(
+            {"type": "PLANNER_RESPONSE", "status": "DONE", "tool_calls": [call]}
+        )
     if mode == "cancelled":
         steps[-1]["status"] = "CANCELED"
     if mode != "no-transcript":
-        logs = os.path.join(home, ".gemini/antigravity-cli/brain", CID, ".system_generated/logs")
-        os.makedirs(logs, exist_ok=True)
-        with open(os.path.join(logs, "transcript_full.jsonl"), "w") as f:
-            f.writelines(json.dumps(s) + "\n" for s in steps)
+        logs = home / ".gemini/antigravity-cli/brain" / CID / ".system_generated/logs"
+        logs.mkdir(parents=True, exist_ok=True)
+        (logs / "transcript_full.jsonl").write_text(
+            "".join(json.dumps(s) + "\n" for s in steps)
+        )
 
     def result(**r):
         r = {"conversation_id": CID, "usage": {"input_tokens": 1234}, **r}
@@ -116,7 +141,10 @@ def main():
     seen = SENTINEL.findall("\n".join(sent))
     seen = [] if mode == "nosentinel" else seen[1:] if mode == "lost-sentinel" else seen
     if "--json-schema" in argv:
-        payload = {"findings": json.loads(os.environ.get("FAKE_REVIEW", "[]")), "sentinels": seen}
+        payload = {
+            "findings": json.loads(os.environ.get("FAKE_REVIEW", "[]")),
+            "sentinels": seen,
+        }
         answers = [
             {"response": ""}
             if mode == "empty"
@@ -126,7 +154,11 @@ def main():
             for _ in sent
         ]
     else:
-        last = os.environ.get("FAKE_ANSWER", "answer") + "\n\n## Sentinels\n\n" + "\n".join(seen)
+        last = (
+            os.environ.get("FAKE_ANSWER", "answer")
+            + "\n\n## Sentinels\n\n"
+            + "\n".join(seen)
+        )
         answers = [{"response": "OK"} for _ in sent[1:]]
         answers.append({"response": "" if mode == "empty" else last})
     if mode == "missing-turn":

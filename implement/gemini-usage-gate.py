@@ -286,7 +286,9 @@ def check(
             "ceiling",
         )
     if pct >= 100:
-        return Verdict(CAPPED, f"gemini usage {pct:g}% — capped, resets {when}", "ceiling")
+        return Verdict(
+            CAPPED, f"gemini usage {pct:g}% — capped, resets {when}", "ceiling"
+        )
     return Verdict(
         PROCEED,
         f"gemini usage {pct:g}% — ok, resets {when}" + (f"; {why}" if why else ""),

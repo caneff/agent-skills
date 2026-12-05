@@ -99,7 +99,9 @@ def messages(
         head = first(total) if k == 1 else ""
         tail = final if k == total else more
         body = part.removesuffix("\n")
-        sent.append(f"{head}\n\nPART {k} OF {total}\n\n{body}\n{sentinel}\n\n{tail}".strip())
+        sent.append(
+            f"{head}\n\nPART {k} OF {total}\n\n{body}\n{sentinel}\n\n{tail}".strip()
+        )
     over = [k for k, m in enumerate(sent, 1) if len(m.encode()) > MAX_MESSAGE_BYTES]
     if over:
         raise Refused(f"message {over[0]} is over the {MAX_MESSAGE_BYTES}-byte limit")
@@ -206,7 +208,14 @@ def verify(
         )
     if not cid:
         raise Refused("cannot check the transcript: the result names no conversation")
-    path = Path.home() / BRAIN / cid / ".system_generated" / "logs" / "transcript_full.jsonl"
+    path = (
+        Path.home()
+        / BRAIN
+        / cid
+        / ".system_generated"
+        / "logs"
+        / "transcript_full.jsonl"
+    )
     try:
         steps = [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
         heard = [str(s["content"]) for s in steps if s.get("type") == "USER_INPUT"]
@@ -225,9 +234,13 @@ def verify(
             raise Refused(f"the transcript does not hold message {k} whole: {path}")
     for kind, status in kinds:
         if re.search("CHECKPOINT|COMPACT|TRUNCAT", kind) or status == "CANCELED":
-            raise Refused(f"the transcript has a {kind} step with status {status}: {path}")
+            raise Refused(
+                f"the transcript has a {kind} step with status {status}: {path}"
+            )
     if resumed:
-        raise Refused(f"the transcript shows a compaction in a {resumed[0]} step: {path}")
+        raise Refused(
+            f"the transcript shows a compaction in a {resumed[0]} step: {path}"
+        )
     # A tool can read the transcript back, sentinels and all.
     if used and not tools:
         names = ", ".join(sorted(set(used)))
