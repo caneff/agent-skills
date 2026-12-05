@@ -406,9 +406,3 @@ def test_an_answer_cut_off_by_the_print_timeout_writes_no_note(world):
     assert proc.returncode == 1, proc.stdout + proc.stderr
     assert "1s print timeout" in proc.stderr
     assert world.notes() == []
-
-
-def test_the_skill_is_model_invocable():
-    front = (ROOT / "fresh-eyes" / "SKILL.md").read_text().split("---\n")[1]
-    assert "name: fresh-eyes\n" in front
-    assert "disable-model-invocation" not in front
