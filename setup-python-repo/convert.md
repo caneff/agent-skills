@@ -60,8 +60,9 @@ stays: add none, delete none.
 
 Add `justfile`, `AGENTS.md`, `CODING_STANDARDS.md` if absent; an existing
 `AGENTS.md` gets the template's `## End-to-end seam` section if it has none.
-If a `CLAUDE.md` exists, fold its content into `AGENTS.md` and leave a note
-(Claude Code reads AGENTS.md) — don't maintain both.
+If a `CLAUDE.md` exists, fold its content into `AGENTS.md` and reduce
+`CLAUDE.md` to the one line `@AGENTS.md`, which imports it — don't maintain
+both.
 
 ## 7. Rejoin
 
