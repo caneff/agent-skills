@@ -1,19 +1,22 @@
-"""Tests for `codex-audit.py`: the weekly Codex audit's run, from the
+"""Tests for `gemini-audit.py`: the weekly Gemini audit's run, from the
 usage gate through the ledger row, and the audit mark it reads and moves. Every
 test drives the command line against a fabricated repo, ledger, usage cache,
-trial doc and `gh`, with `--dry-run` in place of the Codex launch, so nothing
-reaches the real ~/.cache, the real kill switch, GitHub or the Codex quota."""
+trial doc and `gh`, with `--dry-run` in place of the `agy` launch, so nothing
+reaches the real ~/.cache, the real kill switch, GitHub or the Gemini quota."""
 
 import hashlib
+import json
+import re
 import subprocess
 import sys
 from pathlib import Path
 
+import gemini_gate_fixtures
 import pytest
-from codex_audit_fixtures import AuditEnv, skip_row
+from gemini_audit_fixtures import AuditEnv, skip_row
 
 HERE = Path(__file__).resolve().parent
-SCRIPT = HERE / "codex-audit.py"
+SCRIPT = HERE / "gemini-audit.py"
 
 FINDINGS_OUT = """Verdict: needs-attention
 
@@ -52,7 +55,8 @@ def test_the_kill_switch_stops_the_run_and_records_a_skip_row(case):
     assert "gemini reviews off" in r.stdout
     [row] = case.rows()
     assert "gemini reviews off" in row["skip_reason"]
-    assert not list(case.cache.glob("codex-audit-*.json")), (
+    assert not (case.tmp / "agy-called").exists(), "agy ran under the kill switch"
+    assert not list(case.cache.glob("gemini-audit-*.json")), (
         "a stopped audit has no record"
     )
 
@@ -107,7 +111,7 @@ def test_a_repo_with_no_mark_line_stops_and_names_the_line_to_write(case):
     r = case.run_audit()
     assert r.returncode == 2, r.stdout
     assert "no audit mark for skills" in r.stderr
-    assert "codex-audit.py mark --sha" in r.stderr
+    assert "gemini-audit.py mark --sha" in r.stderr
     [row] = case.rows()
     assert "no audit mark for skills" in row["skip_reason"]
 
@@ -126,7 +130,7 @@ def test_a_clean_run_records_the_range_and_its_prs_and_says_no_findings(dry):
 
 def test_the_launch_worktree_is_removed_after_a_run(dry):
     assert dry.run_audit().returncode == 0
-    assert "codex-audit-" not in dry.git("worktree", "list"), (
+    assert "gemini-audit-" not in dry.git("worktree", "list"), (
         "the launch worktree is removed"
     )
     assert not list(dry.cache.glob("*-tree")), "the launch worktree is removed"
@@ -142,7 +146,7 @@ def test_the_brief_renders_every_audited_ticket_then_the_controller_appendix(dry
         }
     ]
     assert dry.run_audit().returncode == 0
-    [brief] = dry.cache.glob("codex-audit-*-brief.md")
+    [brief] = dry.cache.glob("gemini-audit-*-brief.md")
     text = brief.read_text()
     order = [
         text.index(s)
@@ -179,7 +183,7 @@ def test_findings_print_with_the_audited_prs_that_touched_their_file(dry):
     assert len(row["findings"]) == 3
 
 
-def test_a_codex_run_that_exits_non_zero_is_a_refusal_and_the_mark_stays(dry):
+def test_a_run_that_exits_non_zero_is_a_refusal_and_the_mark_stays(dry):
     r = dry.run_audit("--simulate-status", "1")
     assert r.returncode == 4, r.stdout
     assert "refused" in r.stdout
@@ -191,11 +195,11 @@ def test_a_codex_run_that_exits_non_zero_is_a_refusal_and_the_mark_stays(dry):
 
 def test_output_that_reads_as_no_findings_section_stops_unreadable(dry):
     out = dry.tmp / "garbled.out"
-    out.write_text("Codex crashed halfway\n")
+    out.write_text("Gemini crashed halfway\n")
     r = dry.run_audit("--simulate-out", out)
     assert r.returncode == 5, r.stdout
     assert "read it yourself" in r.stdout
-    assert f"codex-audit.py mark --sha {dry.ceiling}" in r.stdout, (
+    assert f"gemini-audit.py mark --sha {dry.ceiling}" in r.stdout, (
         "its findings are filed too"
     )
     [row] = dry.rows()
@@ -206,7 +210,7 @@ def test_a_ticket_gh_cannot_read_stops_before_the_launch(dry):
     del dry.issues["14"]
     r = dry.run_audit()
     assert r.returncode == 2, r.stdout
-    assert not list(dry.cache.glob("codex-audit-*.json")), (
+    assert not list(dry.cache.glob("gemini-audit-*.json")), (
         "nothing launched, so no record"
     )
     [row] = dry.rows()
@@ -339,21 +343,134 @@ def test_mark_adds_a_line_for_a_repo_never_audited(case):
     assert f"{other}\n- skills: 2026-10-03 {case.root}\n" in case.trial.read_text()
 
 
+# -- the launch through a stub `agy` --------------------------------------------
+
+FINDING = {
+    "severity": "high",
+    "title": "The gate reads an absent answer as a pass",
+    "file": "c",
+    "lines": "1",
+    "body": "why",
+}
+
+
+@pytest.fixture
+def live(dry):
+    """`dry` with the review stub as `agy`; `dry.live()` runs without `--dry-run`."""
+    gemini_gate_fixtures.install(dry.bin)
+
+    def run(*extra, mode="ok", findings=(FINDING,)):
+        env = {"FAKE_MODE": mode, "FAKE_REVIEW": json.dumps(list(findings))}
+        return dry.run_audit(*extra, dry=False, env=env)
+
+    dry.live = run
+    return dry
+
+
+def sent_to_agy(case):
+    return json.loads((case.tmp / "agy-review.json").read_text())
+
+
+def test_a_launched_audit_reviews_the_whole_range_and_attributes_its_finding(live):
+    r = live.live()
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (
+        "finding 1 [high] The gate reads an absent answer as a pass (c) — PR #104 ticket #14"
+    ) in r.stdout
+    assert f"mark --sha {live.ceiling}" in r.stdout
+    seen = sent_to_agy(live)
+    material = "".join(seen["sent"])
+    assert "Ticket 11 asks for a." in material and "Ticket 14 asks for c." in material
+    assert f"===== DIFF {live.root}...{live.ceiling} =====" in material
+    assert "+Work for 14 (#104)" in material
+    assert seen["cwd"] != str(live.repo), "agy ran in the audited checkout"
+    record = live.record()
+    assert record["status"] == 0 and record["dry_run"] is False
+    [row] = live.rows()
+    assert [f["title"] for f in row["findings"]] == [FINDING["title"]]
+
+
+def test_a_range_too_big_for_one_message_is_split_and_arrives_whole(live):
+    big = "".join(f"line {i:07}\n" for i in range(40_000))
+    (live.repo / "big").write_text(big)
+    live.git("add", "big")
+    live.git(
+        "commit",
+        "-q",
+        "-m",
+        "Work for 15 (#105)\n\nCloses #15\n",
+        date="2026-09-30T00:00:00+00:00",
+    )
+    live.issues["15"] = {"body": "Ticket 15.", "comments": []}
+    live.write_ledger([skip_row(15, "size")])
+    r = live.live(findings=())
+    assert r.returncode == 0, r.stdout + r.stderr
+    sent = sent_to_agy(live)["sent"]
+    assert len(sent) > 1
+    assert max(len(m.encode()) for m in sent) <= 180_000
+    material = "".join(sent)
+    assert "+line 0000000" in material and "+line 0039999" in material
+
+
+@pytest.mark.parametrize(
+    "mode, extra, why",
+    [
+        ("empty", (), "empty answer"),
+        ("slow", ("--timeout-seconds", "1"), "1s print timeout"),
+        ("nosentinel", (), "did not see everything"),
+        ("cut", (), "does not hold message 1 whole"),
+        ("error", (), "model overloaded"),
+    ],
+)
+def test_a_run_with_no_reading_is_a_refused_audit_never_zero_findings(
+    live, mode, extra, why
+):
+    r = live.live(*extra, mode=mode, findings=())
+    assert r.returncode == 4, r.stdout + r.stderr
+    assert "the audit mark does not move" in r.stderr
+    assert "no material findings" not in r.stdout
+    assert "next:" not in r.stdout
+    [out] = live.cache.glob("gemini-audit-*.out")
+    assert why in out.read_text()
+    [row] = live.rows()
+    assert row["status"]["fields"]["findings"]["status"] == "refused"
+
+
+def test_agys_quota_error_is_capped_not_a_refused_run(live):
+    r = live.live(mode="quota")
+    assert r.returncode == 20, r.stdout + r.stderr
+    assert "agy quota reached" in r.stdout
+    [row] = live.rows()
+    assert "agy quota reached" in row["skip_reason"]
+    assert not list(live.cache.glob("gemini-audit-*.json"))
+
+
+def test_a_proceeding_audit_prints_the_gates_line_with_the_weekly_reset(case):
+    r = case.run_audit()
+    assert r.returncode == 3, r.stdout + r.stderr
+    assert "gemini usage 40% — ok, resets " in r.stdout
+
+
 # -- the ticket read, over the issue module's in-memory adapter (#1786) --------
 
 
-def _codex_audit_module():
+def _gemini_audit_module():
     import importlib.util
 
     sys.path.insert(0, str(HERE.parent / "common"))
-    spec = importlib.util.spec_from_file_location("codex_audit_under_test", SCRIPT)
+    spec = importlib.util.spec_from_file_location("gemini_audit_under_test", SCRIPT)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
 
 
+def test_the_default_audit_log_exists_and_carries_this_repos_mark():
+    mod = _gemini_audit_module()
+    assert re.fullmatch(r"[0-9a-f]{40}", mod.read_mark(mod.TRIAL, "skills"))
+
+
 def test_render_ticket_feeds_the_trackers_body_and_comments_to_the_program():
-    mod = _codex_audit_module()
+    mod = _gemini_audit_module()
     import tracker
 
     t = tracker.MemoryTracker(
@@ -374,7 +491,7 @@ def test_render_ticket_feeds_the_trackers_body_and_comments_to_the_program():
 
 
 def test_render_ticket_stops_when_the_tracker_cannot_read_the_ticket():
-    mod = _codex_audit_module()
+    mod = _gemini_audit_module()
     import tracker
 
     with pytest.raises(mod.Stop, match="gh could not read ticket #9"):

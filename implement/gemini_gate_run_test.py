@@ -19,7 +19,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "common"))
 import fixture_identity
 import gemini_gate_fixtures
-from codex_audit_fixtures import FAKE_GH, GIT_ENV
+from gemini_audit_fixtures import FAKE_GH, GIT_ENV
 from gemini_usage_fixtures import SWITCH_REL, buckets, reply
 
 SCRIPT = HERE / "gemini-gate-run.py"
