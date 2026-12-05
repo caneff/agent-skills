@@ -162,13 +162,14 @@ Push a working repo, not a WIP. Skip if converting an already-remote repo.
 
 Ask me to type `/setup-matt-pocock-skills` (issue tracker / triage labels /
 domain docs), and wait. It is user-invoked, so you cannot invoke it, and you do
-not read its file and follow it by hand instead. It runs **after** AGENTS.md exists (it writes its `## Agent skills` block there)
-and after the remote exists (it inspects `git remote` for the issue tracker).
+not read its file and follow it by hand instead. It runs **after** AGENTS.md
+exists (it writes its `## Agent skills` block there) and after the remote exists
+(it inspects `git remote` for the issue tracker).
 
-**Once it is running, don't ask its three questions — my answers are always the same, and the
-skills repo's root `AGENTS.md` (`~/.agents/skills/AGENTS.md`: Issue tracker,
-Triage labels, Domain docs) states them. Pass those and proceed
-non-interactively.**
+**Once it is running, don't ask its three questions — my answers are always the
+same, and the skills repo's root `AGENTS.md` (`~/.agents/skills/AGENTS.md`:
+Issue tracker, Triage labels, Domain docs) states them. Use those answers and
+proceed without stopping.**
 
 Only stop to ask if the repo state contradicts them (e.g. no GitHub remote).
 

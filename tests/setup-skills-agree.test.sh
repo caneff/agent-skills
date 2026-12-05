@@ -27,9 +27,10 @@ lacks() { # <text> <fixed string> <label>
 
 has "$py" 'Ask me to type `/setup-matt-pocock-skills`' '#24 step 10'
 lacks "$py" 'Invoke `setup-matt-pocock-skills`' '#24 step 10'
+has "$py" 'you do not read its file and follow it by hand instead' '#24 no by-hand path'
 
 has "$conv" 'reduce `CLAUDE.md` to the one line `@AGENTS.md`' '#25 convert'
-has "$mp" 'A `CLAUDE.md` whose only content is the line `@AGENTS.md` is a pointer' '#25 file pick'
+has "$mp" 'A `CLAUDE.md` whose only content is the line `@AGENTS.md` is a pointer: edit `AGENTS.md`, creating it if it is missing, and leave `CLAUDE.md` as it is.' '#25 file pick'
 
 lacks "$mp" 'decides whether Section B runs at all' '#26 explore'
 lacks "$mp" 'skip the section entirely' '#26 present'

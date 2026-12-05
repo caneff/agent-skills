@@ -26,14 +26,14 @@ Look at the current repo to understand its starting state. Read whatever exists;
 - `docs/adr/` and any `src/*/docs/adr/` directories
 - `docs/agents/` — does this skill's prior output already exist?
 - `.tickets/` — sign that a local-markdown issue tracker convention is already in use. An older repo keeps one in `.scratch/<feature>/`: offer to move it to `.tickets/` and rewrite that path in `docs/agents/issue-tracker.md`.
-- Is the `triage` skill installed? (a `triage` skill folder alongside this one, or `triage` in your available skills.) This decides whether Section B asks its vocabulary question and whether `triage-labels.md` is written; label provisioning happens either way.
+- Is the `triage` skill installed? (a `triage` skill folder alongside this one, or `triage` in your available skills.) This decides whether Section B asks its vocabulary question.
 - Monorepo signals — a `pnpm-workspace.yaml`, a `workspaces` field in `package.json`, or a populated `packages/*` with its own `src/`. Present only in a genuinely large multi-package repo; their absence means single-context, which is almost every repo.
 
 ### 2. Present findings and ask
 
 Summarise what's present and what's missing. Then take the sections in order — one section, one answer, then the next.
 
-Lead each section with the recommended answer so the user can accept it in a word. Give a one-line explainer only when the choice genuinely branches; skip a section's question when exploration already settled it (Section B's vocabulary question when `triage` isn't installed, though its labels are still provisioned; Section C's when there's no monorepo).
+Lead each section with the recommended answer so the user can accept it in a word. Give a one-line explainer only when the choice genuinely branches; skip a section's question when exploration already settled it (Section B's vocabulary question when `triage` isn't installed, Section C's when there's no monorepo).
 
 **Section A — Issue tracker.**
 
