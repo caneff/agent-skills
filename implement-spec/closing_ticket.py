@@ -371,7 +371,7 @@ def body(
             f"Then one wave over `origin/{default}...{branch}` from a "
             f"workspace on `{branch}`: `/multi-axis-code-review "
             f"origin/{default}`'s three axes and one Gemini pass "
-            "(`implement/SKILL.md` § The Gemini pass). The ticket text they judge against is "
+            "behind `gemini-usage-gate.py` (`implement/SKILL.md` § The Gemini pass). The ticket text they judge against is "
             f"spec #{spec} and every slice, bodies and comments. The findings "
             f"sidecars, `dispositions-{spec}.jsonl` and the review-ledger "
             f"rows are keyed on #{spec}. One fix worker disposes of every "

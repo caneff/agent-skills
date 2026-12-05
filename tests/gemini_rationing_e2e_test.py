@@ -51,10 +51,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "implement"))
+import gemini_gate_fixtures
 from codex_audit_fixtures import AuditEnv
 from codex_audit_test import FINDINGS_OUT
 from gemini_usage_fixtures import buckets, reply
-import gemini_gate_fixtures
 
 GATE = ROOT / "implement" / "gemini-usage-gate.py"
 PASS = ROOT / "implement" / "gemini-gate-run.py"
@@ -164,7 +164,12 @@ def test_a_week_of_rationed_gates_then_the_audit_of_what_they_skipped(week):
 
     line, m104 = w.pr(104, 14, {"lib/d.py": 50}, labels=["needs-gemini"], day=4)
     assert "reserve ceiling 70%" in line
-    assert w.skip_reasons() == [(11, "size"), (12, None), (13, "ceiling"), (14, "ceiling")]
+    assert w.skip_reasons() == [
+        (11, "size"),
+        (12, None),
+        (13, "ceiling"),
+        (14, "ceiling"),
+    ]
 
     # The kill switch answers before the size check: even a small PR reads 20, never 40.
     w.git("checkout", "-q", "-b", "pr-105", "main")

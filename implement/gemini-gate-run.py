@@ -180,7 +180,9 @@ def messages(material: str) -> tuple[list[str], list[str]]:
     for k, (part, sentinel) in enumerate(zip(parts, sentinels, strict=True), 1):
         intro = PREAMBLE.format(total=total) if k == 1 else ""
         tail = FINAL if k == total else MORE
-        sent.append(f"{intro}\n\nPART {k} OF {total}\n\n{part}\n{sentinel}\n\n{tail}".strip())
+        sent.append(
+            f"{intro}\n\nPART {k} OF {total}\n\n{part}\n{sentinel}\n\n{tail}".strip()
+        )
     return sent, sentinels
 
 
@@ -192,7 +194,7 @@ def disposable_copy(sha: str):
     with tempfile.TemporaryDirectory(prefix="gemini-pass-") as tmp:
         copy = str(Path(tmp) / "pr")
         shellcmd.git(["clone", "-q", "--no-hardlinks", "--no-checkout", root, copy])
-        shellcmd.git(["-C", copy, "checkout", "-q", "--detach", sha])
+        shellcmd.git(["-C", copy, "checkout", "-q", sha])  # a sha: detached
         shellcmd.git(["-C", copy, "remote", "remove", "origin"])
         yield copy
 
@@ -280,7 +282,10 @@ def read_findings(result: dict, sent: list[str], sentinels: list[str]) -> list[d
         if not (
             isinstance(f, dict)
             and f.get("severity") in SEVERITIES
-            and all(isinstance(f.get(key), str) for key in ("title", "file", "lines", "body"))
+            and all(
+                isinstance(f.get(key), str)
+                for key in ("title", "file", "lines", "body")
+            )
             and f["title"].strip()
         ):
             raise NoReading(f"`agy` finding {k} is malformed")
@@ -305,7 +310,9 @@ def read_findings(result: dict, sent: list[str], sentinels: list[str]) -> list[d
             raise NoReading(f"the transcript does not hold message {k} whole: {path}")
     for kind, status in kinds:
         if re.search("CHECKPOINT|COMPACT|TRUNCAT", kind) or status == "CANCELED":
-            raise NoReading(f"the transcript has a {kind} step with status {status}: {path}")
+            raise NoReading(
+                f"the transcript has a {kind} step with status {status}: {path}"
+            )
     return findings
 
 
@@ -318,7 +325,11 @@ def render(findings: list[dict]) -> str:
             " ".join(f[key].split()) for key in ("title", "file", "lines", "body")
         )
         if file:
-            title += f" ({file}:{lines})" if re.fullmatch(r"\d[\d,-]*", lines) else f" ({file})"
+            title += (
+                f" ({file}:{lines})"
+                if re.fullmatch(r"\d[\d,-]*", lines)
+                else f" ({file})"
+            )
         out.append(f"- [{f['severity']}] {title}")
         if body:
             out.append(f"  Why: {body}")
@@ -363,7 +374,10 @@ def main():
     try:
         body = Path(a.body_file).read_text()
     except (OSError, UnicodeDecodeError) as e:
-        print(f"gemini-gate-run: cannot start: body file unreadable: {e!r}", file=sys.stderr)
+        print(
+            f"gemini-gate-run: cannot start: body file unreadable: {e!r}",
+            file=sys.stderr,
+        )
         return 1
     try:
         d = review_cache.cache_dir_for(Path.cwd())
@@ -394,7 +408,9 @@ def main():
     code, why = 0, None
     try:
         launch = head()
-        diff = shellcmd.git(["diff", "--no-color", "--no-ext-diff", f"{a.base}...{launch}"]).stdout
+        diff = shellcmd.git(
+            ["diff", "--no-color", "--no-ext-diff", f"{a.base}...{launch}"]
+        ).stdout
         sent, sentinels = messages(
             f"===== TICKET =====\n{body}\n\n===== DIFF {a.base}...{launch} =====\n{diff}"
         )
@@ -404,7 +420,9 @@ def main():
         text = render(findings)
     except QuotaReached as e:
         out.write_text(f"Gemini error: quota reached: {e}\n")
-        return finish(a, d.name, f"skipped: agy quota reached: {e}", "--skip-reason", "ceiling")
+        return finish(
+            a, d.name, f"skipped: agy quota reached: {e}", "--skip-reason", "ceiling"
+        )
     except (NoReading, shellcmd.CmdError, OSError) as e:
         code, why = getattr(e, "status", 1), " ".join(str(e).split())
         text = f"Gemini error: {why}\n"
