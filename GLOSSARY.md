@@ -12,6 +12,11 @@ _Avoid_: coordinator, driver, parent session
 The interactive Claude session that builds one ticket inside its workspace, from dispatch until the ticket lands on the default branch.
 _Avoid_: agent (ambiguous), task, builder
 
+**Protected branch**:
+A repo's default branch, and its prod branch when its `AGENTS.md` declares
+one: rewriting either is a history rewrite (`flow/claude/WORKFLOW.md` §
+Undoable or not).
+
 **Workspace**:
 A git worktree under `<repo>/.claude/worktrees/<name>` on its own branch, holding exactly one worker.
 _Avoid_: worktree (when the herdr pane is meant too)

@@ -19,9 +19,10 @@ of a skill since retired, which now read as not covered.
 asks `gh` for the tracking ticket's closedAt and exits silently while the
 ticket is open or until 14 days after it closed. On or after that day it
 counts the 14 days after closedAt, appends the dated result to the note in a
-throwaway worktree of origin/main, commits and pushes it, and removes its
-own crontab line. A closedAt it cannot read is an error, never a quiet "not
-yet". `install-cron` adds that crontab line once.
+throwaway worktree of origin's default branch, as `origin/HEAD` records it,
+commits and pushes it there, and removes its own crontab line. A closedAt it
+cannot read is an error, never a quiet "not yet". `install-cron` adds that
+crontab line once.
 
 Pure grep: no model call.
 """
@@ -248,12 +249,17 @@ def recount_or_raise(today: datetime, root: Path, projects: Path) -> int:
         f"{stamp(closed)}; written by `flow/claude/pointer_reads.py recount` from cron.\n\n"
         + tables(projects, closed, end)
     )
-    git("fetch", "-q", "origin", "main", cwd=root)
+    try:
+        base = shellcmd.default_branch(str(root))
+    except shellcmd.CmdError as e:
+        raise Refusal(str(e)) from None
+    branch = base.removeprefix("origin/")
+    git("fetch", "-q", "origin", branch, cwd=root)
     with tempfile.TemporaryDirectory(prefix="pointer-reads-") as tmp:
         tree = Path(tmp) / "tree"
         try:
-            with shellcmd.scratch_worktree(str(root), "origin/main", str(tree)):
-                push_note(tree, heading, body)
+            with shellcmd.scratch_worktree(str(root), base, str(tree)):
+                push_note(tree, branch, heading, body)
         except shellcmd.CmdError as e:
             raise Refusal(str(e)) from None
     crontab_without_tag()
@@ -261,7 +267,7 @@ def recount_or_raise(today: datetime, root: Path, projects: Path) -> int:
     return 0
 
 
-def push_note(tree: Path, heading: str, body: str) -> None:
+def push_note(tree: Path, branch: str, heading: str, body: str) -> None:
     note = tree / NOTE
     if heading not in note.read_text():
         with note.open("a") as f:
@@ -275,7 +281,7 @@ def push_note(tree: Path, heading: str, body: str) -> None:
             NOTE,
             cwd=tree,
         )
-        git("push", "-q", "origin", "HEAD:main", cwd=tree)
+        git("push", "-q", "origin", f"HEAD:{branch}", cwd=tree)
         print(f"appended {heading} to {NOTE} and pushed")
 
 
