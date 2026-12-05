@@ -370,10 +370,8 @@ def questions(clump, outstanding):
 
 
 def landing_steps(clump, outstanding=()):
-    """A landing's tail: **answer** every outstanding worker question,
-    **merge**, **cleanup**, listed in that order. The one ordering rule is
-    that every answer lands before cleanup; the merge may come before or
-    after it.
+    """A landing's tail, listed **answer**, **merge**, **cleanup**. Every
+    answer lands before cleanup; the merge may come before or after it.
 
     Cleanup is the last act because cleanup is what closes the worker's
     pane. A controller once merged, ran `merge-cleanup`, and then sent the
