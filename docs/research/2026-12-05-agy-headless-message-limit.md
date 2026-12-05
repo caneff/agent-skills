@@ -108,3 +108,18 @@ https://antigravity.google/docs/learn/context-and-tokens.
   what made the first audit cost 24 points, and splitting into several
   messages costs little; compaction and the tool loop are the likelier cause.
   The narrowed audit (#2262) is the measurement.
+
+## Can a custom agent run with no tools? (checked 2026-12-05, no model turn)
+
+`--agent` takes an agent file (`.agents/agents/<name>/agent.md`) whose
+frontmatter `tools` is documented as an "Explicit list of tools permitted"
+(https://antigravity.google/docs/subagents). Run in a scratch workspace with
+`--input-format stream-json --output-format stream-json` and no prompt, the
+`init` event listed the same 60 tools (`run_command`, `write_to_file`,
+`call_mcp_tool`, …) for the default agent, for `tools: []` and for
+`tools: [finish]`, though `init.agent` named the custom agent. So either the
+list is not applied to a main agent in headless mode or `init.tools` does not
+show it; telling which needs a real turn. Deny rules (`command(*)`, `mcp(*)`,
+https://antigravity.google/docs/permissions) live only in the user-wide
+`~/.gemini/antigravity-cli/settings.json` as far as the docs and this install
+show.
