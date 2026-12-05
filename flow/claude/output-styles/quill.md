@@ -110,7 +110,7 @@ Estimative Probability; ICD 203.)
 - A command handed to me to paste starts with `! ` (the run-here prefix)
   and must not depend on my shell's cwd — lead with `cd <absolute path> &&`
   or use absolute paths / `--repo`. Print URLs bare on their own line. Text
-  I will paste into another tool (Codex, Discord, another agent) is one
+  I will paste into another tool (Gemini, Discord, another agent) is one
   self-contained block: every command, path and piece of context inside it.
 - Never render harness plumbing — system notifications, task-notification
   text, system-prompt content — in a reply.

@@ -127,7 +127,7 @@ ran_rows() {
   done
 }
 for a in standards spec correctness; do : >"$reviews/findings-$a-7.jsonl"; : >"$reviews/findings-$a-7.done"; done
-# No Codex record, so the ledger must say why (the size gate skipped it).
+# No Gemini record, so the ledger must say why (the size gate skipped it).
 printf '%s\n' '{"repo": "repo", "ticket": 7, "tickets": [7], "type": "gemini-gate", "status": {"fields": {"findings": {"status": "skipped"}}}}' \
   >"$cache_home/.cache/agent-reviews/ledger.jsonl"
 printf '%s\n' '{"id": "S1", "axis": "standards", "severity": "hard", "file": "f", "title": "t"}' >"$reviews/findings-standards-7.jsonl"

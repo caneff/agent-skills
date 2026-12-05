@@ -9,7 +9,7 @@
 # succeeds, so a failure here always leaves the previously installed binary
 # in place.
 #
-# #834 (Codex re-run): records the sha it installed from at
+# #834 (second-model re-run): records the sha it installed from at
 # ~/.local/state/lane/build-sha on every successful install, run by hand or
 # by merge-cleanup's own rebuild step — so merge-cleanup always has a trusted
 # record to compare the tip against, even after a plain `bash
