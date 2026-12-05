@@ -41,16 +41,15 @@ A label holding `()`, `[]`, `{}`, `|` or `:` must be in double quotes.
 > Prism then silently die.
 
 The report is an HTML page plus the `assets/` folder `copy_assets` writes
-beside it, in `<report-dir>`. It opens offline, carries a working
-light/dark mode, and loads no external host.
-`<report-dir>` is the git-ignored `.scratch/<skill>-<timestamp>/` that
-`pagelib.py report-dir` makes
-([`AUDIT-RUN.md`](AUDIT-RUN.md#write-the-findings-log-and-render-the-summary--the-default-deliverable));
-the page is `<report-dir>/report.html`. Once the report is written, **open it and hand off the path**:
+beside it, in `<report-dir>`: the git-ignored folder under `.scratch/` that
+[`AUDIT-RUN.md`](AUDIT-RUN.md#write-the-findings-log-and-render-the-summary--the-default-deliverable)
+says how to make. The page is `<report-dir>/report.html`. It opens offline,
+carries a working light/dark mode, and loads no external host. Once it is
+written, **open it and hand off the path**:
 `python3 ~/.agents/skills/all-audits/harness/pagelib.py open <path>`, then
 tell the user the absolute path. On WSL it opens the personal Chrome profile
-(`flow/claude/VISUAL-INSPECTION.md` § Showing me a file). A non-zero
-exit means nothing was opened.
+(`flow/claude/VISUAL-INSPECTION.md` § Showing me a file). A non-zero exit
+means nothing was opened.
 
 **Inside a sweep, write the manifest.** When the prompt names a manifest
 path, `driver.py` finds your report there — a JSON object naming

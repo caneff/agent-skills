@@ -1933,6 +1933,22 @@ def test_mutation_all_prompt_asks_for_the_findings_log_and_the_inconclusive_key(
     ), log
 
 
+def test_a_page_that_cannot_open_does_not_fail_the_sweep(tmp_path, monkeypatch, capsys):
+    page = tmp_path / "index.html"
+    page.write_text("x")
+    monkeypatch.setenv("AUDITS_NO_OPEN", "0")
+    asked = []
+
+    def refuse(path):
+        asked.append(path)
+        raise RuntimeError("no window here")
+
+    monkeypatch.setattr(driver.pagelib, "open_report", refuse)
+    driver.open_index(str(page))
+    assert asked == [str(page)]
+    assert "no window here" in capsys.readouterr().err
+
+
 def test_sweep_prompt_excludes_the_scratch_tree_that_holds_earlier_reports():
     assert "any .scratch/ tree" in driver.audit_prompt("dead-code", "/some/repo")
 

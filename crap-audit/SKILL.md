@@ -135,9 +135,10 @@ suite isn't watching it at all.
    Report exactly what failed and why; this audit needs real inputs to mean
    anything.
 
-4. **Run the language's complexity+coverage tool.** Make `<report-dir>` once, as
-   `~/.agents/skills/all-audits/harness/AUDIT-RUN.md`'s write-and-deliver
-   step says; every scratch file below and step 6's deliverables go in it.
+4. **Run the language's complexity+coverage tool.** Make `<report-dir>`
+   once, as `~/.agents/skills/all-audits/harness/AUDIT-RUN.md`'s
+   write-and-deliver step says; every scratch file below and step 6's
+   deliverables go in it.
 
    Python — radon for complexity, joined to the coverage.json from step 3.
    **`<scope>` here must be cwd-relative, exactly matching what step 3's

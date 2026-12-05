@@ -149,11 +149,17 @@ def check_mermaid(report_path, *, timeout=20):
 CHROME = "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe"
 
 
+# How long an opener is watched for a failing exit. A Chrome that was not already
+# running is the browser itself, and its process lives until the browser is quit.
+OPEN_WAIT = 5.0
+
+
 def open_report(path):
     """Open the report at `path` for the owner. On WSL that is the personal
     Chrome profile, with no fallback to another opener; elsewhere `open` or
-    `xdg-open`. Raises RuntimeError when nothing was started. A zero exit from
-    the opener does not prove a window appeared."""
+    `xdg-open`. Raises RuntimeError when nothing was started, or the opener
+    failed within `OPEN_WAIT` seconds; one still running then is left to run. A
+    zero exit from the opener does not prove a window appeared."""
     if not pathlib.Path(path).is_file():
         raise RuntimeError(f"no such report: {path}")
     path = str(pathlib.Path(path).resolve())
@@ -166,11 +172,20 @@ def open_report(path):
             command = [chrome, "--profile-directory=Default", windows]
         else:
             command = ["open" if sys.platform == "darwin" else "xdg-open", path]
-        subprocess.run(
-            command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True
+        started = subprocess.Popen(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
         )
+        code = started.wait(timeout=OPEN_WAIT)
+    except subprocess.TimeoutExpired:
+        return
     except (OSError, subprocess.CalledProcessError) as e:
         raise RuntimeError(f"could not open {path}: {e}") from e
+    if code:
+        raise RuntimeError(f"could not open {path}: {command[0]} exited {code}")
 
 
 def report_dir(skill, where="."):
@@ -192,15 +207,9 @@ def report_dir(skill, where="."):
         if not in_git and "not a git repository" not in r.stderr:
             raise RuntimeError(f"git cannot read {where}: {r.stderr.strip()}")
         root = pathlib.Path(r.stdout.strip()) if in_git else where
+        if in_git:
+            _ensure_scratch_ignored(root, skill)
         made = _fresh_dir(root / ".scratch", skill)
-        if in_git and not _ignored(root, made):
-            _exclude_scratch(root)
-            if not _ignored(root, made):
-                made.rmdir()
-                raise RuntimeError(
-                    f"{root / '.scratch'} is not ignored, even with /.scratch/ in "
-                    "info/exclude: a .gitignore rule re-includes it"
-                )
     except (shellcmd.CmdError, OSError) as e:
         raise RuntimeError(f"cannot make a report folder under {where}: {e}") from e
     return str(made)
@@ -221,26 +230,32 @@ def _fresh_dir(scratch, skill):
             made = scratch / f"{stem}-{n}"
 
 
-def _ignored(root, made):
-    probe = str(made / "report.html")
-    return (
-        shellcmd.git(
-            ["-C", str(root), "check-ignore", "-q", probe], ok=(0, 1)
-        ).returncode
-        == 0
-    )
+def _ensure_scratch_ignored(root, skill):
+    """Leave `<root>/.scratch/` git-ignored, adding the entry to the local
+    `info/exclude` when no rule covers it. Raises RuntimeError, with that file
+    as it was, when the entry does not take."""
+    probe = str(root / ".scratch" / skill / "report.html")
 
+    def ignored():
+        r = shellcmd.git(["-C", str(root), "check-ignore", "-q", probe], ok=(0, 1))
+        return r.returncode == 0
 
-def _exclude_scratch(root):
+    if ignored():
+        return
     named = shellcmd.git(
         ["-C", str(root), "rev-parse", "--git-path", "info/exclude"]
     ).stdout.strip()
     exclude = root / named  # an absolute answer (a linked worktree) stands alone
     exclude.parent.mkdir(parents=True, exist_ok=True)
-    held = exclude.read_text(encoding="utf-8") if exclude.is_file() else ""
-    gap = "" if not held or held.endswith("\n") else "\n"
-    with exclude.open("a", encoding="utf-8") as f:
-        f.write(f"{gap}/.scratch/\n")
+    held = exclude.read_bytes() if exclude.is_file() else b""
+    gap = b"" if not held or held.endswith(b"\n") else b"\n"
+    exclude.write_bytes(held + gap + b"/.scratch/\n")
+    if not ignored():
+        exclude.write_bytes(held)
+        raise RuntimeError(
+            f"{root / '.scratch'} is not ignored, even with /.scratch/ in "
+            "info/exclude: a .gitignore rule re-includes it"
+        )
 
 
 _USAGE = (

@@ -174,7 +174,7 @@ def test_cli_flip_writes_only_in_the_named_workspace(env, tmp_path, capsys):
     a = _make_skill(skills, "a")
     b = _make_skill(skills, "b")
     ws = _workspace(skills, tmp_path)
-    assert audit.main(["--flip", "1,9", "--skills-dir", str(ws)]) == 0
+    assert audit.main(["--flip", "1,9", "--skills-dir", str(ws)]) == 1
     out = capsys.readouterr().out
     assert "9: out of range (1–2) — skipped" in out
     assert "1. a: flipped to slash-only" in out or "1. b: flipped to slash-only" in out

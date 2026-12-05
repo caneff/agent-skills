@@ -191,11 +191,13 @@ def workspace_file(skill_path, skills_dir):
 
 def flip_picked(targets, flip_nums, skills_dir):
     """Flip the numbered stale skills in `skills_dir` and print what happened
-    to each. False when a picked skill could not be flipped there."""
+    to each. False when a pick is out of range or its skill could not be
+    flipped there."""
     ok = True
     for n in flip_nums:
         if not 1 <= n <= len(targets):
             print(f"  {n}: out of range (1–{len(targets)}) — skipped")
+            ok = False
             continue
         skill = targets[n - 1]
         try:

@@ -27,12 +27,10 @@ instead of a PR queue.
    prints the path, tab count, and size — or says so and writes nothing when
    the range is empty everywhere.
 
-2. Open it in the personal Chrome profile, as
-   `~/.agents/skills/flow/claude/VISUAL-INSPECTION.md` § Showing me a file
-   says for a rendered page, and report the per-run counts:
+2. Open it and report the per-run counts:
 
    ```
-   "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe" --profile-directory=Default "$(wslpath -w ~/.claude/landed.html)"
+   python3 ~/.agents/skills/all-audits/harness/pagelib.py open ~/.claude/landed.html
    ```
 
 The page is a snapshot, cheap to rebuild, never appended to. Every `git push`
