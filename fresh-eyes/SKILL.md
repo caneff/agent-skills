@@ -30,10 +30,14 @@ python3 ~/.agents/skills/fresh-eyes/fresh_eyes.py --question-file <path> --slug 
 ```
 
 Name the files the question is about. With none, the bundle is every tracked
-Markdown file outside `docs/research`. A prompt over 180,000 bytes is refused,
-since `agy` would cut it and answer on the rest
-(`docs/research/2026-12-05-agy-headless-message-limit.md`). A run takes
-minutes: give the call a ten-minute timeout and keep it in the foreground.
+Markdown file outside `docs/research`. `agy` cuts a long message silently
+(`docs/research/2026-12-05-agy-headless-message-limit.md`), so the script
+sends one session of messages under 180,000 bytes and writes a note only when
+the model saw all of it. The script's docstring states the check.
+
+A bundle of one message takes minutes: give the call a ten-minute timeout and
+keep it in the foreground. A larger one, the default set included, runs longer:
+launch it under `job-run` with `--timeout-seconds 3600`.
 
 It refuses, writing nothing, when under 30% of the Gemini weekly quota
 remains (exit 20) or no reading of it exists (exit 30). A refusal is the

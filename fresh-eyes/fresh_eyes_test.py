@@ -9,6 +9,7 @@ Seam: the script as a command, run inside a temporary git repo.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -27,10 +28,12 @@ from gemini_usage_fixtures import EPOCH_ZERO, buckets, reply
 SCRIPT = str(ROOT / "fresh-eyes" / "fresh_eyes.py")
 GIT = shutil.which("git")
 
-# Logs every call to $HOME/agy-calls. `/usage` answers $FAKE_USAGE; a
-# stream-json run records its stdin and cwd and prints $FAKE_STREAM.
+# Logs every call to $HOME/agy-calls. `/usage` answers $FAKE_USAGE. A stream-json
+# run records its messages and cwd, keeps a transcript as `agy` does, and answers
+# one result per message, the last listing the sentinels it saw. $FAKE_STREAM
+# replaces that output; $FAKE_FAULT spoils one part of it.
 STUB = f"""#!{sys.executable}
-import json, os, sys, time
+import json, os, re, sys, time
 home = os.environ["HOME"]
 args = sys.argv[1:]
 open(os.path.join(home, "agy-calls"), "a").write(json.dumps(args) + "\\n")
@@ -39,11 +42,43 @@ if args == ["-p", "/usage", "--output-format", "json"]:
         sys.exit(1)
     print(os.environ["FAKE_USAGE"])
     sys.exit(0)
-open(os.path.join(home, "agy-stdin"), "w").write(sys.stdin.read())
+sent = [json.loads(line) for line in sys.stdin]
+open(os.path.join(home, "agy-stdin"), "w").write(json.dumps(sent))
 open(os.path.join(home, "agy-cwd"), "w").write(
     json.dumps([os.getcwd(), os.listdir(".")]))
 time.sleep(float(os.environ.get("FAKE_SLEEP", "0")))
-sys.stdout.write(os.environ.get("FAKE_STREAM", ""))
+if "FAKE_STREAM" in os.environ:
+    sys.stdout.write(os.environ["FAKE_STREAM"])
+    sys.exit(int(os.environ.get("FAKE_EXIT", "0")))
+fault = os.environ.get("FAKE_FAULT")
+texts = [m["message"]["content"] for m in sent]
+seen = re.findall(r"^CHUNK-\\d+-OF-\\d+-[0-9a-f]+$", "\\n".join(texts), re.M)
+if fault == "lost-sentinel":
+    seen = seen[1:]
+steps = []
+for k, text in enumerate(texts):
+    if fault == "cut-message" and k == 0:
+        text = text[:50] + "<truncated 9 bytes>"
+    steps.append(dict(type="USER_INPUT", status="DONE",
+                      content="<USER_REQUEST>\\n" + text + "\\n</USER_REQUEST>"))
+    steps.append(dict(type="PLANNER_RESPONSE", status="DONE"))
+if fault == "compaction":
+    steps.append(dict(type="CHECKPOINT", status="DONE"))
+if fault == "cancelled":
+    steps[-1]["status"] = "CANCELED"
+logs = os.path.join(home, ".gemini/antigravity-cli/brain/c1/.system_generated/logs")
+if fault != "no-transcript":
+    os.makedirs(logs, exist_ok=True)
+    with open(os.path.join(logs, "transcript_full.jsonl"), "w") as f:
+        f.writelines(json.dumps(s) + "\\n" for s in steps)
+answers = ["OK"] * (len(texts) - 1) + [
+    os.environ["FAKE_ANSWER"] + "\\n\\n## Sentinels\\n\\n" + "\\n".join(seen)]
+if fault == "missing-turn":
+    answers = answers[1:]
+for answer in answers:
+    print(json.dumps(dict(event="result", result=dict(
+        conversation_id="c1", status="SUCCESS", response=answer,
+        usage=dict(input_tokens=1234)))))
 sys.exit(int(os.environ.get("FAKE_EXIT", "0")))
 """
 
@@ -73,7 +108,7 @@ class World:
             "HOME": str(self.home),
             "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
             "FAKE_USAGE": json.dumps(reply(buckets(weekly=5))),
-            "FAKE_STREAM": stream(usage={"input_tokens": 1234}),
+            "FAKE_ANSWER": ANSWER,
         }
         self.git("init", "-q")
         self.put("a.md", "A: always rebase.\n")
@@ -123,10 +158,13 @@ class World:
     def model_runs(self):
         return [c for c in self.calls() if "/usage" not in c]
 
+    def sent(self):
+        lines = json.loads((self.home / "agy-stdin").read_text())
+        assert [line["event"] for line in lines] == ["user"] * len(lines)
+        return [line["message"]["content"] for line in lines]
+
     def prompt(self):
-        line = json.loads((self.home / "agy-stdin").read_text())
-        assert line["event"] == "user"
-        return line["message"]["content"]
+        return "\n".join(self.sent())
 
     def notes(self):
         return sorted((self.repo / "docs" / "research").glob("*-fresh-eyes-*.md"))
@@ -223,13 +261,15 @@ def test_note_names_question_files_and_model(world):
     assert "## Files sent (3)\n\n- `a.md`\n- `docs/guide.md`\n- `sub/b.md`\n" in text
     assert '"input_tokens": 1234' in text
     assert "never an instruction" in text
-    assert text.endswith(ANSWER + "\n")
+    assert "Sent in 1 message(s)" in text
+    assert "all 1 sentinel(s) came back" in text
+    assert f"## Answer\n\n{ANSWER}\n\n## Sentinels\n\nCHUNK-01-OF-01-" in text
 
 
 def test_a_second_note_of_the_day_keeps_the_first(world):
     assert world.run().returncode == 0
     first = world.notes()[0].read_text()
-    world.env["FAKE_STREAM"] = stream(response="second answer")
+    world.env["FAKE_ANSWER"] = "second answer"
     assert world.run().returncode == 0
     today = time.strftime("%Y-%m-%d")
     assert [n.name for n in world.notes()] == [
@@ -275,22 +315,60 @@ def test_bad_input_calls_no_model(world, args, question, said):
     assert world.model_runs() == []
 
 
-def test_a_bundle_agy_would_cut_is_refused(world):
+def test_a_bundle_too_big_for_one_message_goes_in_several(world):
     # agy kept 192,000 bytes of a 1.8 MB message and answered on the rest
     # (docs/research/2026-12-05-agy-headless-message-limit.md).
-    world.put("big.md", "x" * 190_000 + "\n")
-    world.git("add", "big.md")
+    world.put("c.md", "c" * 99 + "\n")
+    world.put("big.md", ("x" * 99 + "\n") * 4000)  # 400,000 bytes
+    world.git("add", "big.md", "c.md")
+    proc = world.run()
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    sent = world.sent()
+    assert len(sent) == 3
+    assert all(len(m.encode()) <= 180_000 for m in sent)
+    assert world.prompt().count("x" * 99) == 4000
+    assert "===== FILE: big.md (part 3) =====" in sent[2]
+    ends = [re.findall(r"^CHUNK-0(\d)-OF-03-[0-9a-f]{8}$", m, re.M) for m in sent]
+    assert ends == [["1"], ["2"], ["3"]]
+    assert all("Reply with only the word OK" in m for m in sent[:2])
+    assert "## Sentinels" in sent[2] and "## Sentinels" not in sent[0] + sent[1]
+    (note,) = world.notes()
+    assert "Sent in 3 message(s)" in note.read_text()
+
+
+@pytest.mark.parametrize(
+    "fault, said",
+    [
+        ("lost-sentinel", "lists 0 of 1 sentinels"),
+        ("cut-message", "does not hold message 1 whole"),
+        ("compaction", "has a CHECKPOINT step"),
+        ("cancelled", "status CANCELED"),
+        ("no-transcript", "cannot check the transcript"),
+        ("missing-turn", "no result event"),
+    ],
+)
+def test_a_run_the_model_may_not_have_seen_whole_writes_no_note(world, fault, said):
+    world.env["FAKE_FAULT"] = fault
     proc = world.run()
     assert proc.returncode == 1, proc.stdout + proc.stderr
-    assert "over the 180000-byte limit" in proc.stderr
-    assert world.model_runs() == []
+    assert said in proc.stderr
+    assert world.notes() == []
+
+
+def test_a_turn_with_no_result_writes_no_note(world):
+    world.put("big.md", ("x" * 99 + "\n") * 2500)
+    world.git("add", "big.md")
+    world.env["FAKE_FAULT"] = "missing-turn"
+    proc = world.run()
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "answered 1 of 2 messages" in proc.stderr
     assert world.notes() == []
 
 
 def test_an_answer_cut_off_by_the_print_timeout_writes_no_note(world):
     # At its print timeout agy cancels the turn and still reports SUCCESS, exit 0.
     world.env["FAKE_SLEEP"] = "1.2"
-    world.env["FAKE_STREAM"] = stream(response="half an answ")
+    world.env["FAKE_ANSWER"] = "half an answ"
     proc = world.run("--timeout-seconds", "1")
     assert proc.returncode == 1, proc.stdout + proc.stderr
     assert "1s print timeout" in proc.stderr
