@@ -434,13 +434,15 @@ class Sandbox:
         self.chooser_log = str(Path(t, "chooser.log"))
         self.write_state({})
 
-    def set_seam(self, seam, narrowed=None):
+    def set_seam(self, seam, narrowed=None, listing=None):
         """Commit to main an `AGENTS.md` whose § End-to-end seam declares
         `seam`, and a `Narrowed` line when `narrowed` is given: what
         `selector_check.py command` reads for every merge's run."""
         text = f"## End-to-end seam\n\n- **Seam**: `{seam}`\n- **Blind to**: the live editor\n"
         if narrowed:
             text += f"- **Narrowed**: `{narrowed}`\n"
+        if listing:
+            text += f"- **Listing**: `{listing}`\n"
         write(Path(self.repo, "AGENTS.md"), text)
         self.git(self.repo, "add", ".")
         self.git(self.repo, "commit", "-q", "--allow-empty", "-m", "seam")
@@ -1619,10 +1621,45 @@ def test_each_merge_runs_the_per_change_command_and_no_run_follows_the_last_bund
 
 def test_a_declared_narrowed_command_is_listed_then_run_in_place_of_the_seam(sb):
     sb.write_state({1: {}})
-    sb.set_seam('echo seam >> "$SEAM_LOG"', narrowed='echo narrowed >> "$SEAM_LOG"')
+    noting(sb)
+    sb.set_seam('echo seam >> "$SEAM_LOG"', narrowed="sh note.sh narrowed")
     r = sb.drain("--once")
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
     assert sb.seam_runs() == ["narrowed --list", "narrowed"]
+
+
+# No redirection in the line itself: only `&&` makes it more than one command.
+CHAINED = "sh note.sh first && sh note.sh second"
+
+
+def noting(sb):
+    """A `note.sh` on main that logs its arguments to `$SEAM_LOG`."""
+    write(Path(sb.repo, "note.sh"), 'echo "$*" >> "$SEAM_LOG"\n')
+
+
+def test_a_chained_narrowed_command_is_run_once_and_never_to_list(sb):
+    # #2240: `--list` appended to a chain reaches its last command only.
+    sb.write_state({1: {}})
+    noting(sb)
+    sb.set_seam("false", narrowed=CHAINED)
+    r = sb.drain("--once")
+    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
+    assert sb.seam_runs() == ["first", "second"]
+    (comment,) = pr_comments(sb)
+    assert comment.startswith("selector: not checked: "), comment
+    assert "is not one plain command" in comment
+
+
+def test_a_chained_narrowed_command_is_listed_by_its_listing_line(sb):
+    sb.write_state({1: {}})
+    noting(sb)
+    sb.set_seam("false", narrowed=CHAINED, listing="echo alpha/a.test.sh")
+    r = sb.drain("--once")
+    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
+    assert sb.seam_runs() == ["first", "second"]
+    assert pr_comments(sb) == [
+        "selector: listed 1 suite from `echo alpha/a.test.sh`\n\n```\nalpha/a.test.sh\n```"
+    ]
 
 
 def test_a_repo_that_declares_no_per_change_command_merges_nothing_and_says_why(sb):

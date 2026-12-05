@@ -12,8 +12,10 @@ defect classes, class 3).
 
 import json
 import os
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -1008,3 +1010,118 @@ def test_visual_paths_say_whether_a_changed_file_matches_a_declared_glob(
 ):
     visual, _ = selector_check.visual_in(SEAM_HEAD + VISUAL)
     assert selector_check.visual_touches(visual, changed) is touches
+
+
+# --- #2240: the listing step runs only a command that lists ------------------
+
+# `sh note.sh` leaves `ran.log` without any shell syntax of its own, so each
+# case below is refused for the one splitting character it names.
+CHAINED = "sh note.sh && bash tests/all.sh --changed origin/main"
+NOTE = "echo ran >>ran.log\n"
+
+
+def seam_with(narrowed, listing=None):
+    text = declared(narrowed=False) + f"- **Narrowed**: `{narrowed}`\n"
+    return text + (f"- **Listing**: `{listing}`\n" if listing else "")
+
+
+@pytest.mark.parametrize(
+    "narrowed, holds",
+    [
+        (CHAINED, "&"),
+        ("sh note.sh; true", ";"),
+        ("sh note.sh || true", "|"),
+        ("sh note.sh & wait", "&"),
+        ("echo $(sh note.sh)", "("),
+        ("sh note.sh # the rest is a comment", "#"),
+        ("sh note.sh >out", ">"),
+        ("sh note.sh <note.sh", "<"),
+        ("sh -c 'sh note.sh; true'", ";"),
+    ],
+)
+def test_a_chain_with_no_listing_line_runs_nothing_and_is_not_checked(
+    w, narrowed, holds
+):
+    w.write("note.sh", NOTE)
+    w.write("AGENTS.md", seam_with(narrowed))
+    assert w.list().returncode == 0
+    assert not (Path(w.root) / "ran.log").exists()
+    out = verdict(w.comment())
+    assert out.startswith("selector: not checked: "), out
+    assert f"is not one plain command (it holds `{holds}`)" in out
+    assert "`Listing` line" in out
+
+
+def test_a_chain_with_a_listing_line_runs_only_that_command(w):
+    w.write("note.sh", NOTE)
+    w.write(
+        "AGENTS.md",
+        seam_with(CHAINED, listing="bash tests/all.sh --changed origin/main --list"),
+    )
+    assert w.list("--base", "origin/spec-7").returncode == 0
+    assert not (Path(w.root) / "ran.log").exists()
+    assert verdict(w.comment(post=False)).startswith(
+        "selector: listed 2 suites from "
+        "`bash tests/all.sh --changed origin/spec-7 --list`\n"
+    )
+
+
+def test_a_listing_line_naming_no_command_runs_nothing(w):
+    w.write("note.sh", NOTE)
+    w.write("AGENTS.md", seam_with("sh note.sh") + "- **Listing**:\n")
+    w.list()
+    assert not (Path(w.root) / "ran.log").exists()
+    assert "the `Listing` line names no command" in verdict(w.comment(post=False))
+
+
+def test_a_listing_line_is_not_gate_text():
+    plain = selector_check.gate_text(selector_check.seam_section(SEAM_HEAD))
+    with_listing = (
+        SEAM_HEAD + "- **Listing**: `node t.mjs --list`, which runs nothing\n"
+    )
+    assert selector_check.gate_text(selector_check.seam_section(with_listing)) == plain
+
+
+# A listing that leaves a grandchild behind a shell that waits on it.
+HANGS = "sleep 60 & echo $! > pid; wait"
+
+
+def gone(pid_file):
+    pid = int(pid_file.read_text())
+    for _ in range(50):
+        try:
+            state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+        except FileNotFoundError:
+            return True
+        if state == "Z":
+            return True
+        time.sleep(0.1)
+    os.kill(pid, signal.SIGKILL)
+    return False
+
+
+def test_a_listing_that_times_out_leaves_no_process_behind(w, monkeypatch):
+    w.write("AGENTS.md", seam_with("true", listing=HANGS))
+    monkeypatch.setattr(selector_check, "LISTING_SECONDS", 2)
+    assert selector_check.record_listing(w.root, w.state) is True
+    assert gone(Path(w.root) / "pid")
+    assert "passed the 2s wall clock" in selector_check.record(w.state)
+
+
+def test_a_listing_dies_with_a_caller_whose_group_is_killed(w):
+    # drain's wall clock and ctrl-C SIGKILL the group `list` runs in: the
+    # listing's own group must not outlive it.
+    w.write("AGENTS.md", seam_with("true", listing=HANGS))
+    proc = subprocess.Popen(
+        [sys.executable, SCRIPT, "list", "--root", w.root, "--state", w.state],
+        env=w.env,
+        start_new_session=True,
+    )
+    pid_file = Path(w.root) / "pid"
+    for _ in range(100):
+        if pid_file.exists() and pid_file.read_text().strip():
+            break
+        time.sleep(0.1)
+    os.killpg(proc.pid, signal.SIGKILL)
+    proc.wait()
+    assert gone(pid_file)

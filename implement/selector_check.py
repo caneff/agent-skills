@@ -42,10 +42,10 @@ says so there, and the skip honours it. Only a vouched run may be skipped at
 the merge; every other answer keeps the rerun (class 1).
 
 When that run is the narrowed command, the merge records what it selected
-(#1593): `list` runs the narrowed command with `--list` before the run, and
+(#1593): `list` runs the listing command before the run, and
 `comment` posts one line, followed by the suites one per line in a fence:
 
-    selector: listed <k> suites from `<command> --list`
+    selector: listed <k> suites from `<listing command>`
     selector: not checked: <why>    no readable listing
 
 The comment judges nothing: whether a suite that failed at night was selected
@@ -61,11 +61,17 @@ text, so editing them never forces a seam rerun.
 A repo with no `Narrowed` line runs its `Seam` and gets no listing run (`list`
 exits 3 and writes no state) and no comment.
 
-`list --root <dir> --state <file>` runs the declared command with `--list`
-appended in `<dir>` and records its exit status and output in `<file>`, after
-removing whatever an earlier run left there. `comment --root <dir> --state
-<file> [--pr <n> --repo <owner/name>]` prints the record and, given a PR, posts
-it.
+The listing command is the section's `Listing` line, else the narrowed command
+with `--list` appended when that is one plain command, else there is none and
+nothing runs (#2240; which is which:
+`implement-spec/references/closing-ticket.md`). A listing past
+`LISTING_SECONDS` has its whole process group killed, and so does one whose
+caller dies.
+
+`list --root <dir> --state <file>` runs the listing command in `<dir>` and
+records its exit status and output in `<file>`, after removing whatever an
+earlier run left there. `comment --root <dir> --state <file> [--pr <n>
+--repo <owner/name>]` prints the record and, given a PR, posts it.
 
 An absent listing is `not checked`, never an empty selection (class 1): a
 listing that exited non-zero, printed nothing, was never run or whose state
@@ -91,6 +97,7 @@ from closing_ticket import SEAM_HEADING, declaration
 from frontier import HEADING, key_line, unfenced
 
 sys.path.insert(0, str(_HERE.parent / "common"))
+import scratch_run
 import shellcmd
 import tracker as issue_tracker
 
@@ -101,9 +108,9 @@ _FAIL = re.compile(r"^FAIL (\S.*?)\s*$")
 UNDECLARED = "selector_check.py command: "
 
 
-# `command` is the declared command, or `None` with `error` saying why a
-# present line names none.
-Narrowed = collections.namedtuple("Narrowed", "command error", defaults=(None,))
+# `command` is the command that lists, or `None` with `error` saying why there
+# is none.
+Listing = collections.namedtuple("Listing", "command error", defaults=(None,))
 
 
 def command_of(value):
@@ -137,16 +144,36 @@ def unnarrowable(command, base):
     return bool(base) and not _CHANGED_REF.search(command)
 
 
-def narrowed_in(text, base=None):
+# What makes a command more than one plain command, quoted or not: appended to
+# such a line, `--list` reaches at most its last part and the rest runs for
+# real (#2240). Read this widely on purpose, since a false match only costs a
+# listing.
+_NOT_PLAIN = re.compile(r"[;&|<>()#]")
+
+
+def listing_in(text, base=None):
     """`None` when `text` (an `AGENTS.md`) declares no `Narrowed` line (no
-    comment is owed), else a `Narrowed`."""
+    comment is owed), else a `Listing`: the `Listing` line's command as
+    declared, or the `Narrowed` command with `--list` appended when that is one
+    plain command. Anything else names no listing command, and says why."""
     found = declaration(text)
     if not found or "narrowed" not in found:
         return None
-    command = command_of(found["narrowed"])
+    key = "listing" if "listing" in found else "narrowed"
+    command = command_of(found[key])
     if not command:
-        return Narrowed(None, "the `Narrowed` line names no command")
-    return Narrowed(against(command, base))
+        return Listing(None, f"the `{key.title()}` line names no command")
+    command = against(command, base)
+    if key == "listing":
+        return Listing(command)
+    found_in = _NOT_PLAIN.search(command)
+    if found_in:
+        return Listing(
+            None,
+            f"`{command}` is not one plain command (it holds `{found_in.group()}`), "
+            "so `--list` is not appended to it; declare a `Listing` line",
+        )
+    return Listing(f"{command} --list")
 
 
 def agents_text(root, rev=None):
@@ -192,11 +219,11 @@ def per_change(root, rev=None, base=None):
     )
 
 
-def read_narrowed(root, rev=None, base=None):
-    """`narrowed_in` for `root/AGENTS.md` (at `rev`); no file declares
+def read_listing(root, rev=None, base=None):
+    """`listing_in` for `root/AGENTS.md` (at `rev`); no file declares
     nothing."""
     text, _ = agents_text(root, rev)
-    return None if text is None else narrowed_in(text, base)
+    return None if text is None else listing_in(text, base)
 
 
 # What a deploy's output line starts with to be carried into drain's report
@@ -295,28 +322,27 @@ def record_listing(root, state_path, rev=None, base=None):
     "no listing record", never as the previous merge's listing."""
     if Path(state_path).is_file():
         Path(state_path).unlink()
-    narrowed = read_narrowed(root, rev, base)
-    if narrowed is None:
+    lister = read_listing(root, rev, base)
+    if lister is None:
         return False
     state = {
-        "command": narrowed.command,
+        "command": lister.command,
         "status": None,
         "listing": [],
-        "error": narrowed.error,
+        "error": lister.error,
     }
-    if narrowed.command:
-        state["command"] += " --list"
+    if lister.command:
         try:
-            out = subprocess.run(
-                ["sh", "-c", state["command"]],
-                cwd=root,
-                capture_output=True,
-                text=True,
-                timeout=LISTING_SECONDS,
+            status, out = scratch_run.run_group(
+                ["sh", "-c", lister.command],
+                root,
+                LISTING_SECONDS,
+                stderr=subprocess.DEVNULL,
+                lifeline=True,
             )
-            state["status"] = out.returncode
-            state["listing"] = [x.strip() for x in out.stdout.splitlines() if x.strip()]
-        except (OSError, subprocess.TimeoutExpired) as exc:
+            state["status"] = status
+            state["listing"] = [x.strip() for x in out.splitlines() if x.strip()]
+        except (OSError, scratch_run.ScratchError) as exc:
             state["error"] = (
                 f"the listing command could not run ({' '.join(str(exc).split())[:150]})"
             )
@@ -398,6 +424,7 @@ def gate_text(section):
             kept.append(f"{pair[0]}: {command_of(pair[1])}")
         elif pair and pair[0] in (
             "blind to",
+            "listing",
             "deploy",
             "owed marker",
             "visual",
@@ -612,7 +639,7 @@ def main(argv=None):
         return 0
     if args.cmd == "list":
         return 0 if record_listing(args.root, args.state, args.rev, args.base) else 3
-    if read_narrowed(args.root, args.rev, args.base) is None:
+    if read_listing(args.root, args.rev, args.base) is None:
         return 0  # no narrowed line: no comment is owed, and none is the answer
     line = record(args.state)
     print(line)
