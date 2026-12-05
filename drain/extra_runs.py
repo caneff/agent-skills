@@ -7,10 +7,10 @@ What an extra run is and how a section words one:
 line other than `@version`"), so a headless judge reads the section and the
 diff, as a session controller does. Its answer is one
 ``extra run: `<command>` `` line per triggered run and a closing
-`extra runs: <k>`. Anything else is no answer, never "nothing triggered"
-(class 1). The judge reads an untrusted diff, so a command is accepted only
-when a block of current main's section that names an extra run holds it whole
-in backticks.
+`extra runs: <k>`, which one `why:` paragraph may follow (#2268). Anything else
+is no answer, never "nothing triggered" (class 1). The judge reads an untrusted
+diff, so a command is accepted only when a block of current main's section that
+names an extra run holds it whole in backticks.
 """
 
 import re
@@ -76,13 +76,24 @@ def judge_prompt(section, main, head, changed):
     )
 
 
+def _only_why(tail):
+    """Whether the lines after the closing count are nothing, or one `why:`
+    paragraph that holds no `extra run:` or `extra runs:` line."""
+    text = "\n".join(tail).strip()
+    return not text or (
+        text.startswith("why:")
+        and not re.search(r"\n\s*\n|^\s*extra runs?:", text, re.MULTILINE)
+    )
+
+
 def triggered(answer, section):
     """`(commands, None)` as the judge's `answer` names them, or `(None, why)`."""
-    lines = [x for x in (answer or "").splitlines() if x.strip()]
-    closing = _COUNT.match(lines[-1]) if lines else None
-    if not closing:
+    lines = (answer or "").strip().splitlines()
+    counts = ((i, _COUNT.match(lines[i])) for i in reversed(range(len(lines))))
+    at, closing = next((x for x in counts if x[1]), (None, None))
+    if closing is None or not _only_why(lines[at + 1 :]):
         return None, "no closing `extra runs: <k>` line"
-    runs = _RUN.findall("\n".join(lines))
+    runs = _RUN.findall("\n".join(lines[:at]))
     if int(closing.group(1)) != len(runs):
         return None, f"it counts {closing.group(1)} but names {len(runs)}"
     known, commands = commands_in(section), []
