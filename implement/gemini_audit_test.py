@@ -1,7 +1,7 @@
 """Tests for `gemini-audit.py`: the weekly Gemini audit's run, from the
 usage gate through the ledger row, and the audit mark it reads and moves. Every
 test drives the command line against a fabricated repo, ledger, usage cache,
-trial doc and `gh`, with `--dry-run` in place of the `agy` launch, so nothing
+audit log and `gh`, with `--dry-run` in place of the `agy` launch, so nothing
 reaches the real ~/.cache, the real kill switch, GitHub or the Gemini quota."""
 
 import hashlib
@@ -83,6 +83,10 @@ def test_nothing_skipped_since_the_mark_stops_the_run_and_records_a_skip_row(cas
     r = case.run_audit()
     assert r.returncode == 3, r.stderr
     assert "no skipped PRs since the mark" in r.stdout
+    assert (
+        "audited nothing: the range since the mark is empty, so no PR was reviewed"
+        in r.stdout
+    )
     [row] = case.rows()
     assert row["skip_reason"] == "empty"
 
@@ -182,7 +186,7 @@ def test_a_run_that_exits_non_zero_is_a_refusal_and_the_mark_stays(dry):
     assert "the audit mark does not move" in r.stderr
     [row] = dry.rows()
     assert row["status"]["fields"]["findings"]["status"] == "refused"
-    assert f"- skills: 2026-09-01 {dry.root}" in dry.trial.read_text()
+    assert f"- skills: 2026-09-01 {dry.root}" in dry.audit_log.read_text()
 
 
 def test_output_that_reads_as_no_findings_section_stops_unreadable(dry):
@@ -244,8 +248,8 @@ def test_simulate_flags_without_dry_run_refuse_rather_than_launch(dry):
             dry.ledger,
             "--cache",
             dry.cache,
-            "--trial",
-            dry.trial,
+            "--log",
+            dry.audit_log,
             "--simulate-status",
             "0",
         ],
@@ -277,7 +281,7 @@ def test_mark_moves_this_repos_line_and_leaves_the_others(case):
     newest = case.merge(104, 14, "c", "2026-09-29T12:00:00+00:00")
     r = case.mark("--sha", newest, "--date", "2026-10-09")
     assert r.returncode == 0, r.stderr
-    text = case.trial.read_text()
+    text = case.audit_log.read_text()
     assert f"- skills: 2026-10-09 {newest}\n{other}\n" in text
     assert case.root not in text
 
@@ -298,7 +302,7 @@ def test_mark_refuses_a_sha_that_does_not_descend_from_the_current_mark(case):
     r = case.mark("--sha", case.root)
     assert r.returncode == 2
     assert "does not descend from the current mark" in r.stderr
-    assert newest in case.trial.read_text()
+    assert newest in case.audit_log.read_text()
 
 
 def test_mark_refuses_a_sha_that_is_not_a_commit_here(case):
@@ -308,14 +312,14 @@ def test_mark_refuses_a_sha_that_is_not_a_commit_here(case):
     r = case.mark("--sha", "f" * 40)
     assert r.returncode == 2
     assert "is not a commit in this checkout" in r.stderr
-    assert "- skills:" not in case.trial.read_text()
+    assert "- skills:" not in case.audit_log.read_text()
 
 
 def test_mark_refuses_a_date_the_next_run_could_not_read(case):
     r = case.mark("--sha", case.root, "--date", "Oct 9")
     assert r.returncode == 2
     assert "--date" in r.stderr
-    assert f"- skills: 2026-09-01 {case.root}" in case.trial.read_text()
+    assert f"- skills: 2026-09-01 {case.root}" in case.audit_log.read_text()
 
 
 def test_mark_refuses_to_pick_between_two_lines_for_one_repo(case):
@@ -324,7 +328,7 @@ def test_mark_refuses_to_pick_between_two_lines_for_one_repo(case):
     r = case.mark("--sha", case.root)
     assert r.returncode == 2
     assert "2 audit marks for skills" in r.stderr
-    assert twice in case.trial.read_text()
+    assert twice in case.audit_log.read_text()
 
 
 def test_mark_adds_a_line_for_a_repo_never_audited(case):
@@ -332,7 +336,7 @@ def test_mark_adds_a_line_for_a_repo_never_audited(case):
     case.set_mark(other)
     r = case.mark("--sha", case.root, "--date", "2026-10-03")
     assert r.returncode == 0, r.stderr
-    assert f"{other}\n- skills: 2026-10-03 {case.root}\n" in case.trial.read_text()
+    assert f"{other}\n- skills: 2026-10-03 {case.root}\n" in case.audit_log.read_text()
 
 
 # -- the launch through a stub `agy` --------------------------------------------
@@ -458,7 +462,7 @@ def _gemini_audit_module():
 
 def test_the_default_audit_log_exists_and_carries_this_repos_mark():
     mod = _gemini_audit_module()
-    assert re.fullmatch(r"[0-9a-f]{40}", mod.read_mark(mod.TRIAL, "skills"))
+    assert re.fullmatch(r"[0-9a-f]{40}", mod.read_mark(mod.AUDIT_LOG, "skills"))
 
 
 def test_render_ticket_feeds_the_trackers_body_and_comments_to_the_program():

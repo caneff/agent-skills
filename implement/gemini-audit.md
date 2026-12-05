@@ -30,7 +30,7 @@ each exit means. This table is only what you do about each:
 |---|---|
 | 0 | Step 2. |
 | 5 | Read the findings from the `.out` it names, then step 2. |
-| 3 | Nothing. The week is recorded. |
+| 3 | Nothing. The audit reviewed no PR: the range since the mark is empty, and it says so. The week is recorded as audited nothing, never as reviewed clean. |
 | 6, or 0 or 5 with `left out:` lines | Report each left-out ticket to Chris: its skip was never audited, and it is left out again every week until its merge commit closes it in a form the range script reads. |
 | 20 | Nothing this window. Tell Chris if the cap or `agy`'s quota error, not the kill switch, stopped it: the reserve did not hold. |
 | 30 | Retry once later in the window; a second 30 goes to Chris. |

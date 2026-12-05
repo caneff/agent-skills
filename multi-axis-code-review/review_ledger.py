@@ -59,7 +59,7 @@ rows only, counts the rest, and divides value by dollars over rows whose cost an
 are both known.
 
 Gemini rows are harvested from `gemini-adversarial-<n>-gate.{json,out}` records in the cache and typed
-`gemini-gate` (`gate-retry` is a gate row; any other phase is listed, not harvested), wall clock from the
+`gemini-gate` (a record of any other phase is listed, not harvested), wall clock from the
 record's `started` and `completed`, findings from the `.out`'s `- [severity] title (file:lines)` lines with
 severity as written, outcomes from the ticket's dispositions sidecar lines `gemini-gate-<label>` (label: the
 finding's number, or its severity's initial and number among that severity; a split disposition's two halves
@@ -67,7 +67,7 @@ finding's number, or its severity's initial and number among that severity; a sp
 row: no findings, counted in `report`'s `refused` column and never in `clean passes`. A `.out` whose
 findings cannot be read is `unknown`, never empty.
 
-Gemini rows from `append` are the ones the controller writes at merge, one per pass. The pass's
+Gemini rows from `append` are the ones `implement/gemini-gate-run.py` writes from the worker's wave, one per pass. The pass's
 record carries `usage_before` and `usage_after`, each `<percent> <resetsAt>` as `implement/gemini-usage-gate.py
 --percent` prints it from a live read, taken just before the launch and just after the run. `append --type
 gemini-gate` and `harvest` both read them into the row's usage change, the percentage points between the two
@@ -852,9 +852,9 @@ def _name_tickets(name: str) -> list[int]:
     return [int(t) for t in group.split("-")] if group else []
 
 
-# A Gemini pass record is `gemini-adversarial-<n>-<phase>.json`; `gate-retry` is a gate run repeated
-# after a refusal or a stale head. Any other phase has no review type.
-_GEMINI_PHASES = {"gate": "gate", "gate-retry": "gate"}
+# A Gemini pass record is `gemini-adversarial-<n>-<phase>.json`; only the `gate` phase has a review
+# type.
+_GEMINI_PHASE = "gate"
 _GEMINI_FINDING_RE = re.compile(r"^- \[(\w+)\] (.+)$")
 _GEMINI_FILE_RE = re.compile(r"^(.*?) \(([^()\s]+?)(?::\d[\d,\-\u2013]*)?\)$")
 
@@ -1063,17 +1063,16 @@ def _join_gemini_finding(
     groups: list[str],
     state: _RepoHarvest,
     credited: dict[tuple, str],
-    phase: str,
     stem: str,
     row_mappings: list[Mapping],
 ) -> Joined:
-    """The outcome one Gemini finding takes from the dispositions: a whole `gemini-<phase>-<label>` id
+    """The outcome one Gemini finding takes from the dispositions: a whole `gemini-gate-<label>` id
     or its two halves, credited to this record alone. No line, two labels naming it, or a line
     another finding already took is `unknown`."""
     # (label, group, the dispositions ids it takes): a whole id, or the two halves of a split one.
     hits = []
     for label in labels:
-        fid = f"gemini-{phase}-{label}"
+        fid = f"{GATE_TYPE}-{label}"
         for g in groups:
             if fid in state.dispositions[g]:
                 hits.append((label, g, (fid,)))
@@ -1083,7 +1082,7 @@ def _join_gemini_finding(
                 hits.append((label, g, (fid + "a", fid + "b")))
     if not hits:
         return Joined.unknown(
-            f"no dispositions line gemini-{phase}-{labels[0]} or -{labels[1]}"
+            f"no dispositions line {GATE_TYPE}-{labels[0]} or -{labels[1]}"
         )
     if len(hits) > 1:
         return Joined.unknown(
@@ -1098,7 +1097,7 @@ def _join_gemini_finding(
     outcome = (
         normalise_outcome(state.dispositions[g][ids[0]])
         if len(ids) == 1
-        else _split_outcome(f"gemini-{phase}-{label}", state.dispositions[g])
+        else _split_outcome(f"{GATE_TYPE}-{label}", state.dispositions[g])
     )
     if not label.isdigit():
         state.facts.tally(
@@ -1113,15 +1112,14 @@ def harvest_gemini(
     repo_dir: Path, repo: str, names: list[str], state: _RepoHarvest
 ) -> list[dict]:
     """One row per `gemini-adversarial-<n>-<phase>.json` in a repo's cache directory. Findings
-    come from the `.out`, outcomes from `gemini-<phase>-<label>` lines of the ticket's own
+    come from the `.out`, outcomes from `gemini-gate-<label>` lines of the ticket's own
     dispositions sidecar, or from its two halves `<id>a` and `<id>b` (`_split_outcome`); the PR
     body's prose is not read. A finding with no such line is `unknown`. A line credits one
     finding: a second claimant is `unknown`. A record with a non-zero status is a refusal: no
     findings, never a pass that found nothing."""
     rows = []
     credited: dict[tuple, str] = {}
-    # A retried gate sorts after the gate itself, so the gate's disposition is not taken by its retry.
-    for name in sorted(names, key=lambda n: (n.endswith("-gate-retry.json"), n)):
+    for name in sorted(names):
         m = re.fullmatch(r"gemini-adversarial-(\d+)-(.+)\.json", name)
         if not m:
             continue
@@ -1132,17 +1130,12 @@ def harvest_gemini(
                 f"{where}: record is unreadable or disagrees with its file name"
             )
             continue
-        phase = _GEMINI_PHASES.get(rec["phase"])
-        if phase is None:
+        if rec["phase"] != _GEMINI_PHASE:
             state.facts.unharvested.append(
                 f"{where} (phase {rec['phase']!r} has no review type)"
             )
             continue
         row_mappings: list[Mapping] = []
-        if rec["phase"] != phase:
-            state.facts.tally(
-                Mapping(f"phase {rec['phase']}", f"gemini-{phase}"), row_mappings
-            )
         ticket, stem = rec["ticket"], name.removesuffix(".json")
         out_path = repo_dir / (stem + ".out")
         out = out_path.read_text(errors="replace") if out_path.exists() else None
@@ -1158,11 +1151,11 @@ def harvest_gemini(
                 zip(parsed or [], _gemini_labels(parsed or []), strict=True), 1
             ):
                 joined_outcome = _join_gemini_finding(
-                    labels, groups, state, credited, phase, stem, row_mappings
+                    labels, groups, state, credited, stem, row_mappings
                 )
                 findings.append(
                     _finding_entry(
-                        f"gemini-{phase}-{k}",
+                        f"{GATE_TYPE}-{k}",
                         f["severity"],
                         joined_outcome,
                         f["file"],
@@ -1173,10 +1166,10 @@ def harvest_gemini(
                 sources += [f"{repo_dir.name}/dispositions-{g}.jsonl" for g in groups]
         rows.append(
             new_row(
-                f"{repo}/{ticket}/gemini-{phase}/1/{stem}",
+                f"{repo}/{ticket}/{GATE_TYPE}/1/{stem}",
                 repo,
                 [ticket],
-                f"gemini-{phase}",
+                GATE_TYPE,
                 1,
                 stem,
                 findings,
@@ -2249,9 +2242,9 @@ def _usage_delta(before_text, after_text) -> dict:
 def cmd_append_gate(args) -> int:
     """Write the row of the Gemini pass that just ran, or of one that was skipped. A pass's row is
     what `harvest` writes for its record, usage change included: the record carries the two
-    readings the controller took around the pass. `--refusal` marks a run the gate refused
+    readings `implement/gemini-gate-run.py` took around the pass. `--refusal` marks a run the gate refused
     (raced, stale): it cost usage but its findings describe a diff the PR no longer has."""
-    phase, repo = args.type.removeprefix("gemini-"), fold_repo(args.repo)
+    repo = fold_repo(args.repo)
     if args.skip_reason is not None:
         if (
             not args.skip_reason.strip()
@@ -2264,7 +2257,7 @@ def cmd_append_gate(args) -> int:
                 file=sys.stderr,
             )
             return 2
-        stem = f"gemini-skipped-{args.ticket}-{phase}"
+        stem = f"gemini-skipped-{args.ticket}-{_GEMINI_PHASE}"
         mine = [
             new_row(
                 f"{repo}/{args.ticket}/{args.type}/1/{stem}",
@@ -2292,7 +2285,7 @@ def cmd_append_gate(args) -> int:
             r
             for r in rows
             if r["type"] == args.type
-            and r["run_id"].endswith(f"gemini-adversarial-{args.ticket}-{phase}")
+            and r["run_id"].endswith(f"gemini-adversarial-{args.ticket}-{_GEMINI_PHASE}")
         ]
         if len(mine) != 1:
             print(

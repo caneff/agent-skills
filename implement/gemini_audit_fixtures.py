@@ -81,7 +81,7 @@ if a[:2] == ["issue", "view"] and a[2] in issues:
 print("fake gh: no answer for " + " ".join(a), file=sys.stderr)
 sys.exit(1)
 """
-TRIAL_HEAD = """# Gemini audit log
+LOG_HEAD = """# Gemini audit log
 
 **Audit marks (#1362).** One line per audited repo.
 
@@ -96,7 +96,7 @@ TRIAL_HEAD = """# Gemini audit log
 class AuditEnv(GitRepoCase):
     """The environment `gemini-audit.py` tests run in, built under `tmp` (a `tmp_path`): a git repo
     `skills` with an origin, a fake `gh` and `agy` on PATH, a HOME holding a Gemini usage cache at 40 %,
-    an empty ledger, a cache dir and a trial doc with one audit mark. Nothing reaches the real ~/.cache.
+    an empty ledger, a cache dir and an audit log with one audit mark. Nothing reaches the real ~/.cache.
 
     Use from any directory's test (put `implement/` on sys.path first):
         from gemini_audit_fixtures import AuditEnv
@@ -128,7 +128,7 @@ class AuditEnv(GitRepoCase):
         self.ledger = self.tmp / "ledger.jsonl"
         self.ledger.write_text("")
         self.cache = self.tmp / "cache"
-        self.trial = self.tmp / "trial.md"
+        self.audit_log = self.tmp / "audit-log.md"
         self.set_mark(f"- skills: 2026-09-01 {self.root}")
         self.set_usage(40)
 
@@ -143,7 +143,7 @@ class AuditEnv(GitRepoCase):
         )
 
     def set_mark(self, line):
-        self.trial.write_text(TRIAL_HEAD.format(marks=line))
+        self.audit_log.write_text(LOG_HEAD.format(marks=line))
 
     def set_usage(self, pct):
         self.usage.write_text(json.dumps(cache(pct)))
@@ -173,8 +173,8 @@ class AuditEnv(GitRepoCase):
                 self.ledger,
                 "--cache",
                 self.cache,
-                "--trial",
-                self.trial,
+                "--log",
+                self.audit_log,
                 *(["--dry-run"] if dry else []),
                 *extra,
             ],
@@ -190,7 +190,7 @@ class AuditEnv(GitRepoCase):
 
     def mark(self, *extra):
         return subprocess.run(
-            [sys.executable, SCRIPT, "mark", "--trial", self.trial, *extra],
+            [sys.executable, SCRIPT, "mark", "--log", self.audit_log, *extra],
             cwd=self.repo,
             env=self.env,
             capture_output=True,

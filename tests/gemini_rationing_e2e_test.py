@@ -29,7 +29,7 @@ from the fixture, never read back from the module:
      three skipped and #102's one pass; three `gemini-audit` rows, two skipped, three audited PRs.
 
 Seam: `bash tests/all.sh`. HOME, the ledger, the review cache and
-the trial doc are temporary, `gh` and `agy` are fakes on PATH, and the audit
+the audit log are temporary, `gh` and `agy` are fakes on PATH, and the audit
 runs its own `--dry-run`, so nothing reaches the real kill switch, `~/.cache`,
 GitHub or the Gemini quota.
 
@@ -207,8 +207,8 @@ def test_a_week_of_rationed_gates_then_the_audit_of_what_they_skipped(week):
         w.ledger,
         "--cache",
         w.cache,
-        "--trial",
-        w.trial,
+        "--log",
+        w.audit_log,
         "--dry-run",
         "--simulate-out",
         out,
@@ -236,10 +236,10 @@ def test_a_week_of_rationed_gates_then_the_audit_of_what_they_skipped(week):
         assert f"- PR #{pr} (ticket #{ticket}, skipped for {reason})" in brief
 
     r = w.run_cli(
-        AUDIT, "mark", "--sha", m104, "--date", "2026-09-25", "--trial", w.trial
+        AUDIT, "mark", "--sha", m104, "--date", "2026-09-25", "--log", w.audit_log
     )
     assert r.returncode == 0, r.stderr
-    assert f"- skills: 2026-09-25 {m104}" in w.trial.read_text()
+    assert f"- skills: 2026-09-25 {m104}" in w.audit_log.read_text()
     r = w.run_cli(
         AUDIT,
         "run",
@@ -249,8 +249,8 @@ def test_a_week_of_rationed_gates_then_the_audit_of_what_they_skipped(week):
         w.ledger,
         "--cache",
         w.cache,
-        "--trial",
-        w.trial,
+        "--log",
+        w.audit_log,
         "--dry-run",
     )
     assert r.returncode == 3, r.stdout + r.stderr
@@ -266,8 +266,8 @@ def test_a_week_of_rationed_gates_then_the_audit_of_what_they_skipped(week):
         w.ledger,
         "--cache",
         w.cache,
-        "--trial",
-        w.trial,
+        "--log",
+        w.audit_log,
         "--dry-run",
     )
     assert r.returncode == 20, r.stdout + r.stderr

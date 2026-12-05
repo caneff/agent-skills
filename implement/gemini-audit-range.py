@@ -5,9 +5,8 @@ range for a single Gemini review.
     gemini-audit-range.py --ledger PATH --repo R --mark SHA|DATE [--base REF]
 
 Run from a checkout of the repo. Reads the review ledger (`multi-axis-code-review/review_ledger.py`) for
-gate skip rows of repo R whose skip reason is exactly `size`, `ceiling` or `unmeasured` (`SKILL.md`
-§ The Gemini pass): `gemini-gate` only, since a later pass skipped at the ceiling follows a gate pass
-that ran.
+`gemini-gate` skip rows of repo R whose skip reason is exactly `size`, `ceiling` or `unmeasured`
+(`SKILL.md` § The Gemini pass).
 Finds each skipped ticket's merge commit on `--base` (default: the recorded `origin/HEAD`): a
 squash commit whose subject ends `(#<pr>)` and either names `(#<ticket>)` earlier in the subject or
 has a body line closing it. A ledger row carries no date, so "since the mark" is read off that merge commit: not an

@@ -58,7 +58,7 @@ def test_a_writer_refuses_an_unknown_row_type_and_leaves_the_ledger(env):
     assert env.ledger.read_bytes() == CODEX_LINES[0]
 
 
-def test_migrate_moves_every_gemini_row_byte_for_byte_and_a_second_run_changes_nothing(
+def test_migrate_moves_every_codex_row_byte_for_byte_and_a_second_run_changes_nothing(
     env,
 ):
     env.ledger.write_bytes(CODEX_LINES[0] + MUTATION_LINE + b"".join(CODEX_LINES[1:]))

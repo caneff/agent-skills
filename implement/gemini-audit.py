@@ -3,9 +3,9 @@
 for size, the reserve ceiling or an unmeasurable PR, and the audit mark that says where the next
 starts.
 
-    gemini-audit.py run  [--base REF] [--ledger PATH] [--cache DIR] [--trial PATH]
+    gemini-audit.py run  [--base REF] [--ledger PATH] [--cache DIR] [--log PATH]
                          [--timeout-seconds S] [--dry-run [--simulate-status N] [--simulate-out FILE]]
-    gemini-audit.py mark --sha SHA [--date YYYY-MM-DD] [--trial PATH]
+    gemini-audit.py mark --sha SHA [--date YYYY-MM-DD] [--log PATH]
 
 Run from a checkout of the audited repo; its name is the review cache's directory name, taken from
 the common `.git` as `multi-axis-code-review/SKILL.md` does. The procedure around it, when to run
@@ -17,7 +17,8 @@ row saying why, so a week with no audit is never read as a week audited clean:
   1. `gemini-usage-gate.py --audit`. Capped (20) or unknown (30): stop with that status. Its line,
      which names the `gemini-weekly` reset, is printed either way.
   2. This repo's audit mark from the audit log (`- <repo>: <date> <sha>`), then
-     `gemini-audit-range.py` from it. Nothing skipped since the mark: stop with 3. Nothing to
+     `gemini-audit-range.py` from it. Nothing skipped since the mark: say it audited nothing, since
+     the range is empty, and stop with 3. Nothing to
      audit but skipped tickets the range script left out (no single merge commit closes them):
      stop with 6, never 3, since an undated skip is not one known to be audited.
   3. The brief: what the range is, each audited ticket, rendered with `implement/SKILL.md`'s own
@@ -63,7 +64,7 @@ from typing import NamedTuple
 HERE = Path(__file__).resolve().parent
 GATE = HERE / "gemini-usage-gate.py"
 RANGE = HERE / "gemini-audit-range.py"
-TRIAL = HERE.parent / "docs" / "research" / "2026-12-05-gemini-audit-log.md"
+AUDIT_LOG = HERE.parent / "docs" / "research" / "2026-12-05-gemini-audit-log.md"
 SKILL = HERE / "SKILL.md"
 LEDGER_CLI = HERE.parent / "multi-axis-code-review" / "review_ledger.py"
 
@@ -91,6 +92,8 @@ OK, ERROR, EMPTY, REFUSED, UNREADABLE, UNMATCHED = 0, 2, 3, 4, 5, 6
 CAPPED, UNKNOWN = 20, 30
 # The skip reason of an audit with nothing to review, one word like the gate's `size` and `ceiling`.
 EMPTY_REASON = "empty"
+# What an empty range prints, so exit 3 never reads as a week reviewed clean.
+AUDITED_NOTHING = "audited nothing: the range since the mark is empty, so no PR was reviewed"
 # `implement/SKILL.md`'s ticket read, whose jq program renders a ticket and its comments; the audit
 # runs that program rather than a copy of it.
 FETCH_RE = re.compile(r"--json body,comments --jq '(?P<program>.*?)'\n", re.DOTALL)
@@ -172,22 +175,22 @@ def gate() -> None:
         )
 
 
-def read_mark(trial: Path, repo: str) -> str:
-    """The newest sha the last audit of `repo` covered, from its line in the trial doc."""
+def read_mark(log: Path, repo: str) -> str:
+    """The newest sha the last audit of `repo` covered, from its line in the audit log."""
     try:
-        text = trial.read_text()
+        text = log.read_text()
     except OSError as e:
-        raise Stop(ERROR, f"trial doc {trial}: {e}") from None
+        raise Stop(ERROR, f"audit log {log}: {e}") from None
     shas = [m["sha"] for m in _MARK_RE.finditer(text) if m["repo"] == repo]
     if len(shas) != 1:
         if not shas:
             raise Stop(
                 ERROR,
-                f"no audit mark for {repo} in {trial}",
+                f"no audit mark for {repo} in {log}",
                 hint="write it with `gemini-audit.py mark --sha <the newest merge already reviewed>` "
                 "from this checkout",
             )
-        raise Stop(ERROR, f"{len(shas)} audit marks for {repo} in {trial}, not one")
+        raise Stop(ERROR, f"{len(shas)} audit marks for {repo} in {log}, not one")
     return shas[0]
 
 
@@ -374,7 +377,7 @@ def cmd_run(args) -> int:
         gate()
         base = args.base or default_branch(".")
         span, prs, left_out = audit_range(
-            ledger, repo, read_mark(args.trial or TRIAL, repo), base
+            ledger, repo, read_mark(args.log or AUDIT_LOG, repo), base
         )
         print(f"audit range {span}: {', '.join(f'PR #{m.pr}' for m in prs)}")
         cache = args.cache or REVIEWS_ROOT / repo
@@ -447,7 +450,9 @@ def stopped(stop: Stop, ledger: Path, repo: str) -> int:
         print(f"gemini-audit: {stop.reason}", file=sys.stderr)
         if stop.hint:
             print(f"gemini-audit: {stop.hint}", file=sys.stderr)
-    elif stop.status != EMPTY:
+    elif stop.status == EMPTY:
+        print(AUDITED_NOTHING)
+    else:
         print(stop.reason)
     try:
         append_row(ledger, repo, "--skip-reason", stop.reason)
@@ -460,7 +465,7 @@ def stopped(stop: Stop, ledger: Path, repo: str) -> int:
 
 def cmd_mark(args) -> int:
     """Move this repo's audit mark to `--sha`, or add its line after the last mark line."""
-    trial = args.trial or TRIAL
+    log = args.log or AUDIT_LOG
     try:
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", args.date):
             raise Stop(
@@ -474,15 +479,15 @@ def cmd_mark(args) -> int:
         if r.returncode != 0:
             raise Stop(ERROR, f"--sha {args.sha} is not a commit in this checkout")
         sha = r.stdout.strip()
-        text = trial.read_text()
+        text = log.read_text()
         marks = list(_MARK_RE.finditer(text))
         if not marks:
             raise Stop(
-                ERROR, f"no audit mark lines in {trial}, so nowhere to write one"
+                ERROR, f"no audit mark lines in {log}, so nowhere to write one"
             )
         mine = [m for m in marks if m["repo"] == repo]
         if len(mine) > 1:
-            raise Stop(ERROR, f"{len(mine)} audit marks for {repo} in {trial}, not one")
+            raise Stop(ERROR, f"{len(mine)} audit marks for {repo} in {log}, not one")
         if (
             mine
             and git(
@@ -500,7 +505,7 @@ def cmd_mark(args) -> int:
         print(f"gemini-audit: {e}", file=sys.stderr)
         return ERROR
     except OSError as e:
-        print(f"gemini-audit: trial doc {trial}: {e}", file=sys.stderr)
+        print(f"gemini-audit: audit log {log}: {e}", file=sys.stderr)
         return ERROR
     line = f"- {repo}: {args.date} {sha}"
     at = mine[0] if mine else marks[-1]
@@ -509,7 +514,7 @@ def cmd_mark(args) -> int:
         if mine
         else text[: at.end()] + "\n" + line + text[at.end() :]
     )
-    trial.write_text(text)
+    log.write_text(text)
     print(line)
     return OK
 
@@ -525,7 +530,7 @@ def main(argv=None) -> int:
     )
     run.add_argument("--ledger", type=Path)
     run.add_argument("--cache", type=Path)
-    run.add_argument("--trial", type=Path)
+    run.add_argument("--log", type=Path)
     run.add_argument("--timeout-seconds", type=int, default=RUNNER.TIMEOUT_SECONDS)
     run.add_argument("--dry-run", action="store_true")
     run.add_argument("--simulate-status", type=int)
@@ -533,7 +538,7 @@ def main(argv=None) -> int:
     mark = sub.add_parser("mark")
     mark.add_argument("--sha", required=True)
     mark.add_argument("--date", default=datetime.now().strftime("%Y-%m-%d"))
-    mark.add_argument("--trial", type=Path)
+    mark.add_argument("--log", type=Path)
     args = p.parse_args(argv)
     return cmd_run(args) if args.cmd == "run" else cmd_mark(args)
 
