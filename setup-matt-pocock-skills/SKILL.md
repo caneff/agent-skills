@@ -26,14 +26,14 @@ Look at the current repo to understand its starting state. Read whatever exists;
 - `docs/adr/` and any `src/*/docs/adr/` directories
 - `docs/agents/` — does this skill's prior output already exist?
 - `.tickets/` — sign that a local-markdown issue tracker convention is already in use. An older repo keeps one in `.scratch/<feature>/`: offer to move it to `.tickets/` and rewrite that path in `docs/agents/issue-tracker.md`.
-- Is the `triage` skill installed? (a `triage` skill folder alongside this one, or `triage` in your available skills.) This decides whether Section B runs at all.
+- Is the `triage` skill installed? (a `triage` skill folder alongside this one, or `triage` in your available skills.) This decides whether Section B asks its vocabulary question and whether `triage-labels.md` is written; label provisioning happens either way.
 - Monorepo signals — a `pnpm-workspace.yaml`, a `workspaces` field in `package.json`, or a populated `packages/*` with its own `src/`. Present only in a genuinely large multi-package repo; their absence means single-context, which is almost every repo.
 
 ### 2. Present findings and ask
 
 Summarise what's present and what's missing. Then take the sections in order — one section, one answer, then the next.
 
-Lead each section with the recommended answer so the user can accept it in a word. Give a one-line explainer only when the choice genuinely branches; skip the section entirely when exploration already settled it (Section B when `triage` isn't installed, Section C when there's no monorepo).
+Lead each section with the recommended answer so the user can accept it in a word. Give a one-line explainer only when the choice genuinely branches; skip a section's question when exploration already settled it (Section B's vocabulary question when `triage` isn't installed, though its labels are still provisioned; Section C's when there's no monorepo).
 
 **Section A — Issue tracker.**
 
@@ -82,11 +82,13 @@ Let them edit before writing.
 
 **Pick the file to edit:**
 
+A `CLAUDE.md` whose only content is the line `@AGENTS.md` is a pointer: edit `AGENTS.md`, creating it if it is missing, and leave `CLAUDE.md` as it is. Otherwise:
+
 - If `CLAUDE.md` exists, edit it.
 - Else if `AGENTS.md` exists, edit it.
 - If neither exists, ask the user which one to create — don't pick for them.
 
-Never create `AGENTS.md` when `CLAUDE.md` already exists (or vice versa) — always edit the one that's already there.
+Never create `AGENTS.md` when `CLAUDE.md` already exists (or vice versa) — always edit the one that's already there. The pointer above is the one exception.
 
 If an `## Agent skills` block already exists in the chosen file, update its contents in-place rather than appending a duplicate. Don't overwrite user edits to the surrounding sections.
 
@@ -108,9 +110,7 @@ The block:
 [one-line summary of layout — "single-context" or "multi-context"]. See `docs/agents/domain.md`.
 ```
 
-Include the `### Triage labels` sub-block, and write `docs/agents/triage-labels.md`, only when `triage` is installed and Section B ran. When it isn't, both are omitted.
-
-When Section B ran on GitHub or GitLab, create each configured label the tracker lacks (`gh label create` / `glab label create`).
+Include the `### Triage labels` sub-block, and write `docs/agents/triage-labels.md`, only when `triage` is installed. When it isn't, both are omitted.
 
 Then write the docs files using the seed templates in this skill folder as a starting point:
 
@@ -122,7 +122,7 @@ Then write the docs files using the seed templates in this skill folder as a sta
 
 For "other" issue trackers, write `docs/agents/issue-tracker.md` from scratch using the user's description.
 
-**Provision the tracker labels (GitHub / GitLab only).** Create every label Section B named that isn't already present. The commands are idempotent, so re-running is safe:
+**Provision the tracker labels (GitHub / GitLab only).** Create every label Section B named that isn't already present, whether or not `triage` is installed (when it isn't, the six triage roles keep their default strings). The commands are idempotent, so re-running is safe:
 
 ```bash
 # GitHub — --force upserts an existing label instead of erroring
