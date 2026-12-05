@@ -119,12 +119,6 @@ hook `flow/claude/hooks/teach-visual.sh` teaches the same section on an
 opener's first call and fires in a worker session (#1531); this line covers
 the task that never reaches an opener.
 
-**Codex builds this one?** `--codex` on the invocation, the owner saying
-their Claude quota is short, or a ruling by the owner in a ticket comment that
-names the lane, moves the build and its reviews to Codex: read
-[`codex-lane.md`](codex-lane.md) and follow it instead. Nothing but the
-owner's word turns it on.
-
 **Two rules for every commit and every file you hand to a command.**
 
 - **Commit identity comes from the repo's config.** Never pass
@@ -507,8 +501,7 @@ review stopped.
 
 #### The Codex pass
 
-Part of the wave for a heavy Claude-lane PR; not part of a Codex-lane build
-(`codex-lane.md` has its own reviews). It reads one branch against
+Part of the wave for a heavy PR. It reads one branch against
 `origin/<default>`.
 
 Run `codex login status` first. Not logged in, no `codex@openai-codex` entry in
@@ -712,9 +705,7 @@ under `Findings:` is a finding, and the k-th is `codex-gate-<k>`, the id
    `fixed` sha off the branch, a `moved` ticket that is closed, a missing
    `dispositions-<n>.jsonl` (#1188) or an empty findings sidecar with no
    completion marker, so a disposition is fixed now, not by the controller. On
-   a slice the merge check passes with no review files (§ Review). The
-   Codex lane runs no review wave and runs the gate with
-   `PRE_REPORT_NO_FIX_CHECK="<why>"`, named in the PR-up report.
+   a slice the merge check passes with no review files (§ Review).
 6. **`python3 ~/.agents/skills/implement/pr_settle.py <pr> --repo <owner/name>`**
    exits 0 and prints `draft=false state=CLEAN head=<headRefOid>` before "PR up"
    goes out — a PR reported on a draft or a conflict fails the controller's
@@ -796,7 +787,7 @@ The body has these sections and nothing else:
   closes nor gets cleared.
 - **What changed** — three lines.
 - **Tests run** — the command and its result line.
-- **Decisions made** — each with its reason. On a heavy Claude-lane build,
+- **Decisions made** — each with its reason. On a heavy build,
   every finding of the wave, each with its disposition: fixed, with the
   fixing commit's sha; `moved`, with the ticket it went onto; `disputed`, with
   the why. Cite each finding by the id its sidecar gave it (`S1`/`P2`/`C3`,
@@ -974,7 +965,7 @@ closed.
    waits out `UNKNOWN` and running checks), rerun because `main` may have
    moved since "PR up". `closingIssuesReferences` empty or missing the
    ticket blocks the merge same as a draft or a conflict does — a PR that
-   closes nothing does not merge. So does a heavy Claude-lane PR whose
+   closes nothing does not merge. So does a heavy PR whose
    findings are not all disposed (#1401):
    `bash ~/.agents/skills/implement/fix-check.sh <n> origin/implement-<n>`
    (`<n>` the clump's lowest ticket, run from the primary checkout after
@@ -984,8 +975,7 @@ closed.
    the PR merges, which the `fixed` shas must be on: the local branch can hold
    a commit that was never pushed. Exit 2 is the environment's (git, `gh`), not
    a refusal the worker can fix. A slice passes it on its recorded base, with
-   no review files (§ Review). A Codex-lane PR is
-   exempt: its worker's waiver is in the "PR up" report. Then read the report's
+   no review files (§ Review). Then read the report's
    `Cleanup blockers` field: every line but the worker's own `live-session` is
    ruled on now, while the worker is alive to commit or move it, bar a
    `scratch` line (§ Before the PR step 7) — kept

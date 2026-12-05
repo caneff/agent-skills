@@ -15,7 +15,6 @@ import subprocess
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent / "SKILL.md"
-LANE = Path(__file__).resolve().parent / "codex-lane.md"
 
 # `gh issue view ... --json body,comments --jq '<program>'` — the program runs
 # to the closing quote, which ends the last line of the snippet. The pattern is
@@ -65,19 +64,19 @@ COMMENTS = [
 ]
 
 
-def _programs(doc=SKILL):
-    """The jq program each ticket read in `doc` carries (SKILL.md has two, codex-lane.md one)."""
-    return [m.group("program") for m in FETCH.finditer(doc.read_text())]
+def _programs():
+    """The jq program each ticket read in SKILL.md carries."""
+    return [m.group("program") for m in FETCH.finditer(SKILL.read_text())]
 
 
-def _render(issue, doc=SKILL):
+def _render(issue):
     """What `gh issue view --json body,comments --jq '<program>'` prints, for the
-    first fetch `doc` carries."""
+    first fetch SKILL.md carries."""
     assert shutil.which("jq"), (
         "jq must be on PATH: this suite runs the skill's jq program"
     )
     out = subprocess.run(
-        ["jq", "-r", _programs(doc)[0]],
+        ["jq", "-r", _programs()[0]],
         input=json.dumps(issue),
         text=True,
         capture_output=True,
@@ -92,29 +91,6 @@ def _headers(rendered):
     A comment's text can contain the same line; quoted, it never starts one.
     """
     return re.findall("^" + re.escape(HEADER) + ".*$", rendered, re.MULTILINE)
-
-
-def test_codex_lane_renders_the_same_document_as_skill():
-    lane = _programs(LANE)
-    assert len(lane) == 1, (
-        f"want 1 body+comments fetch in codex-lane.md, found {len(lane)}"
-    )
-    # Run both programs: a whitespace-neutral edit passes, a rendering drift fails.
-    hidden_no_reason = {
-        "author": {"login": "caneff"},
-        "createdAt": "2026-09-19T09:00:00Z",
-        "isMinimized": True,
-        "minimizedReason": None,
-        "body": "Hidden with no stated reason.",
-    }
-    for issue in (
-        {"body": BODY, "comments": []},
-        {"body": BODY, "comments": COMMENTS},
-        {"body": BODY, "comments": [hidden_no_reason]},
-    ):
-        assert _render(issue, LANE) == _render(issue), (
-            "codex-lane.md's ticket render drifted from SKILL.md's"
-        )
 
 
 def test_a_comment_less_ticket_renders_as_the_bare_body():
