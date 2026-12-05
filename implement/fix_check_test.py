@@ -34,9 +34,9 @@ import fixture_identity
 IDENT = fixture_identity.env()
 import tracker
 
-CODEX_OUT = """Findings:
-- [high] First codex finding (a.py:1)
-- [low] Second codex finding (b.py:2)
+GEMINI_OUT = """Findings:
+- [high] First gemini finding (a.py:1)
+- [low] Second gemini finding (b.py:2)
 
 Next steps:
 - fix
@@ -98,7 +98,7 @@ class World:
         self.tickets = {}
         self.prs = []
         self.write_gh()
-        self.ledger_skip("gemini-gate")  # no Codex record unless a case writes one
+        self.ledger_skip("gemini-gate")  # no Gemini record unless a case writes one
 
     def git(self, cwd, *args):
         done = subprocess.run(
@@ -252,10 +252,10 @@ class World:
             "".join(json.dumps(line) + "\n" for line in lines),
         )
 
-    def codex(self, status=0, launch=None, completion=None, out=CODEX_OUT):
+    def gemini(self, status=0, launch=None, completion=None, out=GEMINI_OUT):
         sha = self.git(self.work, "rev-parse", "HEAD")
         self.put(
-            f"codex-adversarial-{self.n}-gate.json",
+            f"gemini-adversarial-{self.n}-gate.json",
             json.dumps(
                 {
                     "ticket": self.n,
@@ -266,7 +266,7 @@ class World:
                 }
             ),
         )
-        self.put(f"codex-adversarial-{self.n}-gate.out", out)
+        self.put(f"gemini-adversarial-{self.n}-gate.out", out)
 
     def run(self, cwd=None, *args):
         done = subprocess.run(
@@ -925,42 +925,42 @@ def test_a_skip_row_needs_no_hash_and_no_sidecar(make_world):
     assert_fix_check(w, 0, "0 findings")
 
 
-# Codex: its findings are `codex-gate-<k>`, the id `review_ledger.py` harvests under.
-def test_a_codex_finding_with_no_disposition(clean):
-    clean.codex()
-    clean.dispositions(fixed("codex-gate-1", clean.fix_sha))
-    assert_fix_check(clean, 1, "no disposition for codex-gate-2")
+# Gemini: its findings are `gemini-gate-<k>`, the id `review_ledger.py` harvests under.
+def test_a_gemini_finding_with_no_disposition(clean):
+    clean.gemini()
+    clean.dispositions(fixed("gemini-gate-1", clean.fix_sha))
+    assert_fix_check(clean, 1, "no disposition for gemini-gate-2")
 
 
-def test_both_codex_findings_disposed(clean):
-    clean.codex()
-    clean.dispositions(fixed("codex-gate-1", clean.fix_sha), disputed("codex-gate-2"))
+def test_both_gemini_findings_disposed(clean):
+    clean.gemini()
+    clean.dispositions(fixed("gemini-gate-1", clean.fix_sha), disputed("gemini-gate-2"))
     assert_fix_check(clean, 0, "2 findings")
 
 
-def test_a_codex_run_that_errored_is_a_skipped_pass_named(clean):
-    clean.codex(status=1)
-    assert_fix_check(clean, 0, "codex pass refused")
+def test_a_gemini_run_that_errored_is_a_skipped_pass_named(clean):
+    clean.gemini(status=1)
+    assert_fix_check(clean, 0, "gemini pass refused")
 
 
-def test_a_codex_run_the_branch_moved_under_is_refused_the_same_way(clean):
-    clean.codex(launch="a" * 40)
-    assert_fix_check(clean, 0, "codex pass refused")
+def test_a_gemini_run_the_branch_moved_under_is_refused_the_same_way(clean):
+    clean.gemini(launch="a" * 40)
+    assert_fix_check(clean, 0, "gemini pass refused")
 
 
-def test_a_codex_output_the_parser_cannot_read_is_not_a_clean_pass(clean):
-    clean.codex(out="garbage\n")
-    assert_fix_check(clean, 1, "codex-adversarial-5-gate.out")
+def test_a_gemini_output_the_parser_cannot_read_is_not_a_clean_pass(clean):
+    clean.gemini(out="garbage\n")
+    assert_fix_check(clean, 1, "gemini-adversarial-5-gate.out")
 
 
-def test_an_unreadable_codex_record_is_refused_not_read_as_no_pass(clean):
-    clean.codex(out="garbage\n")
-    clean.put("codex-adversarial-5-gate.json", "{not json")
-    assert_fix_check(clean, 1, "codex-adversarial-5-gate.json is unreadable")
+def test_an_unreadable_gemini_record_is_refused_not_read_as_no_pass(clean):
+    clean.gemini(out="garbage\n")
+    clean.put("gemini-adversarial-5-gate.json", "{not json")
+    assert_fix_check(clean, 1, "gemini-adversarial-5-gate.json is unreadable")
 
 
-def test_a_codex_run_with_no_findings_needs_no_dispositions(clean):
-    clean.codex(out="No material findings\n")
+def test_a_gemini_run_with_no_findings_needs_no_dispositions(clean):
+    clean.gemini(out="No material findings\n")
     assert_fix_check(clean, 0, "0 findings")
 
 
@@ -985,7 +985,7 @@ def test_a_mutation_correction_row_in_the_ledger_is_no_row_for_a_review(clean):
     assert_fix_check(clean, 0, "0 findings")
 
 
-def test_no_codex_record_and_no_ledger_row_saying_why_the_pass_neither_ran_nor_was_skipped_on_record(
+def test_no_gemini_record_and_no_ledger_row_saying_why_the_pass_neither_ran_nor_was_skipped_on_record(
     clean,
 ):
     ledger = str(Path(clean.home) / ".cache" / "agent-reviews" / "ledger.jsonl")

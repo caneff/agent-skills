@@ -10,7 +10,7 @@ mechanically, what the removed verification pass used to grade:
 
 - `dispositions-<n>.jsonl` exists (empty when every reviewer found nothing: a
   missing file is not a clean review), every finding id in
-  `findings-{standards,spec,correctness}-<n>.jsonl` and in the Codex pass's
+  `findings-{standards,spec,correctness}-<n>.jsonl` and in the Gemini pass's
   output has exactly one line in it, and every line names a finding. The file
   is read by `runfile.read_dispositions`, the one reader of the format;
 - a `fixed` line's sha is a hex commit on the branch, past `origin`'s default
@@ -65,9 +65,9 @@ round 1 only. A second wave of one round whose sidecar is byte-identical to
 the first's (an empty one both times) still matches: the hash cannot tell
 the two waves apart.
 A review the ledger records as skipped (`review_ledger.py append --type
-<axis> --skip-reason`, the ablation) needs no sidecar; a Codex pass needs a
+<axis> --skip-reason`, the ablation) needs no sidecar; a Gemini pass needs a
 record, or a `gemini-gate` ledger row saying why it did not run (size gate,
-usage, kill switch). A Codex record that errored, or whose branch moved under
+usage, kill switch). A Gemini record that errored, or whose branch moved under
 it, is a refused pass and its findings are not required, said in the output.
 An output the parser cannot read is a refusal of this check, never an empty
 pass.
@@ -346,9 +346,9 @@ def round_findings(reviews, n, branch, axis, rnd, stem, rowed, skipped, problems
     return ids
 
 
-def codex_findings(reviews, n, branch, skipped, problems, notes):
-    record = str(Path(reviews) / f"codex-adversarial-{n}-gate.json")
-    out_name = f"codex-adversarial-{n}-gate.out"
+def gemini_findings(reviews, n, branch, skipped, problems, notes):
+    record = str(Path(reviews) / f"gemini-adversarial-{n}-gate.json")
+    out_name = f"gemini-adversarial-{n}-gate.out"
     if not Path(record).exists():
         if "gemini-gate" not in skipped:
             problems.append(
@@ -364,13 +364,13 @@ def codex_findings(reviews, n, branch, skipped, problems, notes):
         return []
     if not isinstance(rec, dict) or rec.get("status") != 0:
         notes.append(
-            f"codex pass refused (status {rec.get('status') if isinstance(rec, dict) else '?'}), "
+            f"gemini pass refused (status {rec.get('status') if isinstance(rec, dict) else '?'}), "
             "its findings are not required"
         )
         return []
     if rec.get("launch_sha") != rec.get("completion_sha"):
         notes.append(
-            "codex pass refused (the branch moved while it read), its findings are not required"
+            "gemini pass refused (the branch moved while it read), its findings are not required"
         )
         return []
     try:
@@ -386,7 +386,7 @@ def codex_findings(reviews, n, branch, skipped, problems, notes):
     if found is None:
         problems.append(f"{out_name} cannot be read as findings: {why}")
         return []
-    return [f"codex-gate-{k}" for k in range(1, len(found) + 1)]
+    return [f"gemini-gate-{k}" for k in range(1, len(found) + 1)]
 
 
 def moved_state(ticket):
@@ -469,7 +469,7 @@ def check(n, branch_name):
     rowed, skipped = ledger_types(reviews, n)
     problems, notes = [], []
     ids = axis_findings(reviews, n, branch, rowed, skipped, problems)
-    ids += codex_findings(reviews, n, branch, skipped, problems, notes)
+    ids += gemini_findings(reviews, n, branch, skipped, problems, notes)
     problems.extend(
         f"{fid} is raised twice across the findings sidecars"
         for fid in sorted({i for i in ids if ids.count(i) > 1})

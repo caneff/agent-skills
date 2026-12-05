@@ -1,6 +1,6 @@
 """The review cache's key: where a repo's review files live (#1774).
 
-`~/.cache/agent-reviews/<repo>/` holds every sidecar, ledger row source, Codex
+`~/.cache/agent-reviews/<repo>/` holds every sidecar, ledger row source, Gemini
 record and dispositions file of one repo. `<repo>` is the repo's own name off
 the common `.git` directory (never the worktree's), folded by `fold_repo`. This
 module is the one place that rule is written; the ledger, counts, fix-check,

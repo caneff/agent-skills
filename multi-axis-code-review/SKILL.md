@@ -12,7 +12,7 @@ three axes (it was two until #732; callers still saying "two-axis" mean this):
 - **Correctness** — how does it fail in the field, and does each new test witness what it claims?
 
 The axes run as **parallel sub-agents** so they don't pollute each other's context, then this skill aggregates their findings.
-In the implement lane the Codex adversarial pass runs beside them in the same wave (`implement/SKILL.md` § Review); this skill spawns and aggregates the axes only.
+In the implement lane the Gemini pass runs beside them in the same wave (`implement/SKILL.md` § Review); this skill spawns and aggregates the axes only.
 
 The issue tracker should have been provided to you — run `/setup-matt-pocock-skills` if `docs/agents/issue-tracker.md` is missing.
 
