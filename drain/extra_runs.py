@@ -8,9 +8,9 @@ line other than `@version`"), so a headless judge reads the section and the
 diff, as a session controller does. Its answer is one
 ``extra run: `<command>` `` line per triggered run and a closing
 `extra runs: <k>`, which one `why:` paragraph may follow (#2268). Anything else
-is no answer, never "nothing triggered" (class 1). The judge reads an untrusted diff, so a command is accepted only
-when a block of current main's section that names an extra run holds it whole
-in backticks.
+is no answer, never "nothing triggered" (class 1). The judge reads an untrusted
+diff, so a command is accepted only when a block of current main's section that
+names an extra run holds it whole in backticks.
 """
 
 import re
@@ -89,10 +89,10 @@ def _only_why(tail):
 def triggered(answer, section):
     """`(commands, None)` as the judge's `answer` names them, or `(None, why)`."""
     lines = (answer or "").strip().splitlines()
-    at = next((i for i in reversed(range(len(lines))) if _COUNT.match(lines[i])), None)
-    if at is None or not _only_why(lines[at + 1 :]):
+    counts = ((i, _COUNT.match(lines[i])) for i in reversed(range(len(lines))))
+    at, closing = next((x for x in counts if x[1]), (None, None))
+    if closing is None or not _only_why(lines[at + 1 :]):
         return None, "no closing `extra runs: <k>` line"
-    closing = _COUNT.match(lines[at])
     runs = _RUN.findall("\n".join(lines[:at]))
     if int(closing.group(1)) != len(runs):
         return None, f"it counts {closing.group(1)} but names {len(runs)}"

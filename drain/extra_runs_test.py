@@ -50,8 +50,8 @@ def test_a_why_paragraph_after_the_closing_count_is_read_past():
     # The judge's answer on sudokupad-scripts PR 1550 (#2268).
     answer = (
         "extra run: `npm run test:live:changed`\nextra runs: 1\n\n"
-        "why: every change runs `npm run test:live:changed`. The only header lines that changed are\n"
-        "`@version` lines.\n"
+        "why: every change runs `npm run test:live:changed`. The only header lines that changed are "
+        "`@version` lines, and no script file is new, so `npm run test:tampermonkey` is not triggered.\n"
     )
     assert extra_runs.triggered(answer, SECTION) == (
         ["npm run test:live:changed"],
