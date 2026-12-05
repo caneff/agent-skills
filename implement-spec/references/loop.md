@@ -169,7 +169,7 @@ claude pids** (`herdr agent list`; every `agent_status` counts except
 `idle` and `done`, so a pane with no status or one herdr hasn't grown a
 name for yet fails closed as working rather than reading as neither —
 equality against the literal `"working"` let such a pane vanish from the
-count, a Codex gate finding), not every `claude` process on the box read
+count, a second-model review finding), not every `claude` process on the box read
 as one flat total: an idle or done pane costs no cores, and counting it
 held a run to fewer live workers than the box actually had room for
 (#1075). Like `ps`, herdr counts by pane — one
@@ -186,7 +186,7 @@ do — a pid recycles, so a registry record surviving a WSL restart or an
 ordinary pid reuse can name a pid now held by a live, unrelated process,
 and a match on the name alone let that stale record silently claim the
 live process's pid, dropping it out of `unlisted` while the record's own
-(often idle) status counted nothing for it (Codex gate finding on
+(often idle) status counted nothing for it (second-model review finding on
 9391bd8) — and adds every `claude` pid that matches no pane — a subagent
 or a headless run — to the count, fail-closed, the same
 way a herdr pane whose own session cannot be resolved is. A herdr listing

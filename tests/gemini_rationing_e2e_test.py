@@ -16,8 +16,8 @@ from the fixture, never read back from the module:
        PR #104, ticket 14: 50 counted lines, labelled `needs-gemini`, usage 75%
          -> skipped at the ceiling: the label lifts the size check only. A skip row, `ceiling`.
      With the kill switch present the gate answers 20 for every PR, before the size check.
-  2. The retired Codex types are gone (#2244): `review_ledger.py append --type codex-gate` is
-     refused, and writes nothing.
+  2. The retired pass's types are gone (#2244): `review_ledger.py append --type <RETIRED>-gate`
+     is refused, and writes nothing.
   3. The weekly audit (#1361, #1362), usage still 75%: `--audit` lifts the ceiling, the range is the
      three skipped PRs and not #102 (which had its pass), the dry run's finding is attributed to the
      audited PR that touched its file, one `gemini-audit` ledger row lists the three PRs, and the
@@ -61,6 +61,8 @@ PASS = ROOT / "implement" / "gemini-gate-run.py"
 AUDIT = ROOT / "implement" / "gemini-audit.py"
 LEDGER_CLI = ROOT / "multi-axis-code-review" / "review_ledger.py"
 WEEK = "2026-09-2{}T12:00:00+00:00"
+# The pass this one replaced: its ledger types are refused.
+RETIRED = "codex"
 
 
 FINDING = [
@@ -186,9 +188,11 @@ def test_a_week_of_rationed_gates_then_the_audit_of_what_they_skipped(week):
     w.git("branch", "-q", "-D", "pr-105")
 
     before = w.ledger.read_bytes()
-    r = w.append("--ticket", 12, "--type", "codex-gate", "--skip-reason", "ceiling")
+    r = w.append(
+        "--ticket", 12, "--type", f"{RETIRED}-gate", "--skip-reason", "ceiling"
+    )
     assert r.returncode == 2
-    assert "invalid choice: 'codex-gate'" in r.stderr
+    assert f"invalid choice: '{RETIRED}-gate'" in r.stderr
     assert w.ledger.read_bytes() == before
 
     # The weekly audit, still at 75%: the ceiling is lifted for it, and it reviews exactly the

@@ -419,7 +419,7 @@ def main() -> int:
                 # the reference on its own, so a code span right after it is
                 # unrelated prose, not part of the name — same as a step
                 # locator matching first, which legitimately ends the name at
-                # its own boundary well before the backtick ("step 3's Codex
+                # its own boundary well before the backtick ("step 3's Gemini
                 # pass ... `.scratch/`" reads as step 3, the rest is prose).
                 # A prose trimmer (possessive, conjunction) does not count as
                 # ending it — applying that first, ahead of this guard, is

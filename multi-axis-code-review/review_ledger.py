@@ -88,8 +88,8 @@ Its usage change, refusal and skip follow the pass rows' rules above. Its findin
 not join. `report` gives it its own row and counts its PRs under `audited PRs`.
 
 A row type the ledger does not know stops every reader and writer with a non-zero exit naming it: a
-skipped row would read as a review that never ran. `migrate` is the one-time move of the retired Codex
-rows (every `codex-*` type) into `ledger.codex-archive.jsonl` beside the ledger, each line byte for byte;
+skipped row would read as a review that never ran. `migrate` is the one-time move of the retired pass's
+rows (every ARCHIVED_PREFIX type) into an archive beside the ledger, each line byte for byte;
 a second run moves nothing and writes nothing.
 
 Mutation rows (#1270) come only from `append`, one per mutation id: the outcome (`red`, `green`
@@ -168,6 +168,7 @@ GATE_TYPE = "gemini-gate"
 AUDIT_TYPE = "gemini-audit"
 # What `migrate` moves out: the family of the pass this one replaced.
 ARCHIVED_PREFIX = "codex-"
+ARCHIVED_NAME = ARCHIVED_PREFIX.rstrip("-").title()
 
 
 def is_gemini(row_type) -> bool:
@@ -1540,7 +1541,7 @@ def check_row_type(row: dict, where: str) -> None:
     if row_type in (*REVIEW_TYPES, CORRECTION_TYPE, DISPOSITION_TYPE):
         return
     hint = (
-        " (a Codex row: `review_ledger.py migrate` archives it)"
+        f" (a {ARCHIVED_NAME} row: `review_ledger.py migrate` archives it)"
         if str(row_type).startswith(ARCHIVED_PREFIX)
         else ""
     )
@@ -1743,12 +1744,12 @@ def update_ledger(path: Path, change) -> None:
         )
 
 
-def archive_codex_rows(path: Path) -> tuple[int, Path]:
-    """Move every `codex-*` line of the ledger at `path` into the archive beside it, as the bytes
+def archive_retired_rows(path: Path) -> tuple[int, Path]:
+    """Move every ARCHIVED_PREFIX line of the ledger at `path` into the archive beside it, as the bytes
     it holds, under the writer's lock; (lines moved, archive). The archive is written first, so a
     run that dies between the two writes loses nothing, and its rerun adds no line the archive
     already holds. A line that is not a JSON object raises ValueError with nothing written."""
-    archive = path.with_name(f"{path.stem}.codex-archive{path.suffix}")
+    archive = path.with_name(f"{path.stem}.{ARCHIVED_PREFIX}archive{path.suffix}")
     with _ledger_lock(path):
         kept, moved = [], []
         for n, line in enumerate(io.BytesIO(path.read_bytes()), 1):
@@ -1778,11 +1779,11 @@ def cmd_migrate(args) -> int:
     try:
         if not args.ledger.exists():
             raise ValueError(f"no ledger at {args.ledger}")
-        moved, archive = archive_codex_rows(args.ledger)
+        moved, archive = archive_retired_rows(args.ledger)
     except (OSError, ValueError) as e:
         print(f"review_ledger migrate: {e}", file=sys.stderr)
         return 2
-    print(f"moved {moved} Codex row(s) from {args.ledger} to {archive}")
+    print(f"moved {moved} {ARCHIVED_NAME} row(s) from {args.ledger} to {archive}")
     return 0
 
 
@@ -3474,7 +3475,7 @@ def main(argv=None) -> int:
     d.set_defaults(func=cmd_disposition)
     m = sub.add_parser(
         "migrate",
-        help="move the retired Codex rows into an archive beside the ledger (#2244)",
+        help=f"move the retired {ARCHIVED_NAME} rows into an archive beside the ledger (#2244)",
     )
     m.add_argument("--ledger", type=Path, default=DEFAULT_LEDGER)
     m.set_defaults(func=cmd_migrate)

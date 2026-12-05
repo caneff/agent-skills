@@ -160,7 +160,7 @@ defines them.
   response, never in a parallel batch with other calls. Why: in auto mode the
   classifier gave no verdict on such a call when it shared a batch, and each
   one went through when reissued alone (penpa-edit controller, #2153; the
-  Codex launch beside Agent calls, #1697).
+  second-model pass launched beside Agent calls, #1697).
 - The dispatching session is the worker's **controller**: what passes
   between them is `implement/SKILL.md` § Control, and what the controller
   escalates to me is its entry in `~/.agents/skills/GLOSSARY.md`.

@@ -70,8 +70,8 @@ HELPER = (
     / "flow/ccstatusline-table/helpers/gemini-usage.py"
 )
 
-# A PR pass runs only on this much churn (basis
-# docs/research/2026-10-03-codex-yield-by-pr-size.md), unless FORCE_LABEL forces it.
+# A PR pass runs only on this much churn (basis: the 2026-10-03 yield-by-PR-size
+# note in docs/research/), unless FORCE_LABEL forces it.
 SIZE_THRESHOLD = 300
 # Launches stop here so the weekly audit keeps the rest of the window;
 # `--audit` lifts it.

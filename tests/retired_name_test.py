@@ -7,47 +7,27 @@ reads file contents and paths, case-insensitively, over `git ls-files`.
 Exempt: the dated records (`docs/research`, `docs/adr`, the friction log).
 """
 
-import os
 import subprocess
 from pathlib import Path
 
 import pytest
+from tracked_scan import GIT_ENV, hits
 
 ROOT = str(Path(__file__).resolve().parent.parent)
 WORD = b"burn" + b"down"
 EXEMPT_DIRS = ("docs/research/", "docs/adr/")
 EXEMPT_FILES = ("docs/agents/friction-log.md",)
-# A leaked GIT_DIR would point these at the caller's index; a home of ours keeps
-# a global excludes file from deciding what `add -A` tracks.
-GIT_ENV = {
-    **{k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
-    "HOME": "/nonexistent",
-    "GIT_CONFIG_NOSYSTEM": "1",
-}
 
 
 def offenders(root):
     """Tracked paths under `root` that carry the word in name or content and are not exempt."""
-    listed = subprocess.run(
-        ["git", "ls-files", "-z"],
-        cwd=root,
-        check=True,
-        env=GIT_ENV,
-        capture_output=True,
-    ).stdout.split(b"\0")
-    found = []
-    for raw in filter(None, listed):
-        path = os.fsdecode(raw)
-        if path in EXEMPT_FILES or path.startswith(EXEMPT_DIRS):
-            continue
-        full = Path(root, path)
-        if WORD in raw.lower():
-            found.append(path)
-        elif full.is_file() and not full.is_symlink():
-            with full.open("rb") as fh:
-                if WORD in fh.read().lower():
-                    found.append(path)
-    return found
+    return list(
+        dict.fromkeys(
+            path
+            for path, _, _ in hits(root, WORD)
+            if path not in EXEMPT_FILES and not path.startswith(EXEMPT_DIRS)
+        )
+    )
 
 
 def test_no_live_file_names_the_retired_skill():

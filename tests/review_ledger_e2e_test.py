@@ -9,7 +9,7 @@ fixture, never read back from the module:
      axes, an over-engineering finding inside the standards report, a Gemini gate
      pass, a finding two axes both raised (marked shared on both, worth 1/2 each),
      a disputed finding, a leftover, and each axis's tokens and wall clock (#1265,
-     #1266, #1267). The ledger already holds one row of the retired Codex pass, so
+     #1266, #1267). The ledger already holds one row of the retired pass, so
      the harvest refuses it by name until `migrate` has archived it (#2244).
   2. `append` writes the forward rows a review step writes when it ends: a spec
      axis (702), a verification pass (701), a Gemini pass with its usage change
@@ -59,6 +59,8 @@ from review_ledger_support import (
 )
 
 MODEL = "claude-opus-5-5"
+# The pass the Gemini one replaced: a ledger still holding its rows needs `migrate`.
+RETIRED = "codex"
 # Dollars per million tokens: input, output, cache write, cache read.
 PRICES = {MODEL: {"input": 10, "output": 50, "cache_write": 12.5, "cache_read": 1}}
 WINDOW = 1790000000
@@ -356,7 +358,7 @@ def e2e(tmp_path):
 def test_backfill_then_forward_rows_then_report(e2e):
     e2e.build_pr_700()
     review = e2e.tmp / "review.md"
-    old = b'{"type": "codex-gate",  "row_id": "skills/600/codex-gate/1/x"}\n'
+    old = f'{{"type": "{RETIRED}-gate",  "row_id": "skills/600/{RETIRED}-gate/1/x"}}\n'.encode()
     e2e.ledger.write_bytes(old)
     for args in (
         ["report"],
@@ -364,10 +366,10 @@ def test_backfill_then_forward_rows_then_report(e2e):
     ):
         refused = e2e.run(*args, "--ledger", e2e.ledger)
         assert refused.returncode != 0, args
-        assert "unknown row type 'codex-gate'" in refused.stderr, args
+        assert f"unknown row type '{RETIRED}-gate'" in refused.stderr, args
         assert e2e.ledger.read_bytes() == old
     e2e.ok("migrate", "--ledger", e2e.ledger)
-    assert (e2e.tmp / "ledger.codex-archive.jsonl").read_bytes() == old
+    assert (e2e.tmp / f"ledger.{RETIRED}-archive.jsonl").read_bytes() == old
 
     e2e.ok(
         "harvest",

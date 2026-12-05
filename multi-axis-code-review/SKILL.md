@@ -68,7 +68,7 @@ against **its own first parent**, and the capture is those per-commit diffs
 concatenated, oldest first. A commit nobody named cannot appear, however it is
 interleaved — which is a tighter guarantee than three-dot gives, since
 three-dot still carries everything on the branch side of the fork point. The
-two-dot form is what the mode is a defence against: in the #888 Codex trial one
+two-dot form is what the mode is a defence against: in the #888 second-model trial one
 two-dot comparison read 18 files and 1080 deletions of other people's merged
 work, against 2 files and 37 insertions three-dot.
 
