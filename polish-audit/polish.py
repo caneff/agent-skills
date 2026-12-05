@@ -1,23 +1,37 @@
 """polish-audit's scripted parts (#2083): which lenses run on a repo, which
-paths a fork-owned repo limits them to, and the findings check.
+paths a fork-owned repo limits them to, the findings check and the designer
+lens's report.
 
     polish.py lenses <repo-name>
     polish.py fork-paths <repo-root>
     polish.py check <findings.jsonl> [--root <repo-root>]
+    polish.py render <findings.jsonl> [--notes <text file>]
 
 `check` exits 1 and prints one line per problem; `--root <fork>` (penpa-edit)
 also limits the read-only lenses' findings to the paths git gives
-`merge=ours` there, and exits 2 on a root with no `merge=ours` line. Any other
-argument list exits 2. The lens briefs are `lens-<lens>.md` beside
+`merge=ours` there, and exits 2 on a root with no `merge=ours` line.
+
+`render` writes a designer log's short report to `report.html` beside the log
+and prints its path; `--notes` adds that file's text, folded, under the tables.
+It writes nothing and exits 1, one line per problem, on a log `check` refuses,
+a row of another lens or an evidence screenshot that is not there.
+
+Any other argument list exits 2. The lens briefs are `lens-<lens>.md` beside
 this file and are prose: nothing here runs a lens.
 """
 
+import html
 import json
+import os
 import re
 import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
+from urllib.parse import quote
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "all-audits/harness"))
+import pagelib
 
 READ_ONLY_LENSES = ("users-read", "siblings", "tooling", "docs")
 DRIVEN = "driven"
@@ -38,6 +52,10 @@ DRIVEN_CATEGORIES = {
 # The designer lens's bounds (lens-designer.md § Rounds).
 DESIGNER_ROUNDS = 3
 DESIGNER_ROUND_CAP = 10
+# The words one cell of the designer report's table holds (lens-designer.md
+# § Output).
+SHORT_FIELDS = ("short_problem", "short_fix")
+SHORT_WORD_CAP = 12
 _EVIDENCE = re.compile(r".+:\d+$")
 
 # The siblings lens compares units of one repo; this is the one home of which
@@ -182,17 +200,31 @@ def _designer_problems(row):
         for key in ("trying", "saw", "change", "cost", "evidence")
         if not isinstance(extra.get(key), str) or not extra[key]
     )
-    ruling = extra.get("ruling", "")
-    if ruling is not None and (not isinstance(ruling, str) or not ruling):
-        problems.append(
-            "ruling is required: the ruling the finding conflicts with and its "
-            "date, or null for none"
+    for key in SHORT_FIELDS:
+        text = extra.get(key)
+        words = len(text.split()) if isinstance(text, str) else 0
+        if not words:
+            problems.append(f"a designer finding needs {key}, a few words")
+        elif words > SHORT_WORD_CAP:
+            problems.append(f"{key} is {words} words, over {SHORT_WORD_CAP}")
+    problems.extend(
+        f"{key} is required: {what}, or null for none"
+        for key, what in (
+            ("ruling", "the ruling the finding conflicts with and its date"),
+            ("earlier", "the earlier run's finding it returns to"),
         )
+        if not _null_or_text(extra.get(key, ""))
+    )
     if _designer_round(row) is None:
         problems.append(
             f"round {extra.get('round')!r} is not a round from 1 to {DESIGNER_ROUNDS}"
         )
     return problems
+
+
+def _null_or_text(value):
+    """Null, or a non-empty string: an absent key is neither."""
+    return value is None or (isinstance(value, str) and bool(value))
 
 
 def _designer_round(row):
@@ -312,6 +344,104 @@ def check_findings(path, root=None):
     return problems
 
 
+class ReportError(Exception):
+    """A log the report cannot show whole; the message is one line per problem."""
+
+
+_REPORT_CSS = (
+    "table{border-collapse:collapse;width:100%}"
+    "td,th{border-bottom:1px solid #ddd;padding:4px 8px;vertical-align:top;"
+    "text-align:left}"
+    "td img{width:120px}summary{cursor:pointer}details p{font-size:.9em;margin:.4em 0}"
+    ".ruled{font-size:.75em;color:#a60;border:1px solid #a60;border-radius:3px;"
+    "padding:0 3px}pre{white-space:pre-wrap}"
+)
+
+
+def _report_row(number, extra, picture):
+    esc = html.escape
+    tag = ' <span class="ruled">ruled</span>' if extra["ruling"] else ""
+    full = "".join(
+        f"<p><b>{label}:</b> {esc(extra[key])}</p>"
+        for label, key in (
+            ("Saw", "saw"),
+            ("Change", "change"),
+            ("Cost", "cost"),
+            ("Ruling", "ruling"),
+        )
+        if extra[key]
+    )
+    src = esc(quote(picture))
+    return (
+        f"<tr><td>{number}</td>"
+        f"<td><details><summary>{esc(extra['short_problem'])}{tag}</summary>{full}"
+        f"</details></td><td>{esc(extra['short_fix'])}</td>"
+        f'<td><a href="{src}"><img src="{src}" alt="{number}" loading="lazy">'
+        "</a></td></tr>"
+    )
+
+
+def render_report(path, notes=None):
+    """Write the designer lens's report for the log at `path` to `report.html`
+    beside it, with its assets, and return that path. One table per round, one
+    row per finding, numbered round.rank, the rank being the row's place among
+    its round's rows. Evidence paths are read from the log's folder. Raises
+    ReportError, having written nothing, on a log it cannot show whole."""
+    problems = check_findings(path)
+    if problems:
+        raise ReportError("\n".join(problems))
+    folder = Path(path).resolve().parent
+    with Path(path).open(encoding="utf-8") as f:
+        rows = [json.loads(line) for line in f.read().splitlines() if line.strip()]
+    rounds = {}
+    for number, row in enumerate(rows, 1):
+        extra = row["extra"]
+        if extra["lens"] != DESIGNER:
+            problems.append(f"finding {number}: not a designer finding")
+        elif not (folder / extra["evidence"]).is_file():
+            problems.append(f"finding {number}: no screenshot at {extra['evidence']}")
+        else:
+            rounds.setdefault(extra["round"], []).append(extra)
+    if problems:
+        raise ReportError("\n".join(problems))
+    body = []
+    for round_number, found in sorted(rounds.items()):
+        body.append(
+            f"<h2>Round {round_number}</h2><table>"
+            "<tr><th></th><th>Problem</th><th>Fix</th><th>Picture</th></tr>"
+        )
+        body += [
+            _report_row(
+                f"{round_number}.{rank}",
+                extra,
+                os.path.relpath(folder / extra["evidence"], folder),
+            )
+            for rank, extra in enumerate(found, 1)
+        ]
+        body.append("</table>")
+    if notes is not None:
+        with Path(notes).open(encoding="utf-8") as f:
+            body.append(
+                f"<details><summary>Notes</summary><pre>{html.escape(f.read())}</pre>"
+                "</details>"
+            )
+    new = sum(1 for row in rows if row["extra"]["earlier"] is None)
+    pagelib.copy_assets(folder)
+    report = folder / "report.html"
+    report.write_text(
+        pagelib.page(
+            "Designer audit",
+            "polish-audit · designer",
+            "Designer audit",
+            f"{len(rows)} findings, {new} new",
+            "".join(body),
+            extra_css=_REPORT_CSS,
+        ),
+        encoding="utf-8",
+    )
+    return report
+
+
 def main(argv):
     if len(argv) == 3 and argv[1] == "lenses":
         if "/" in argv[2] or argv[2] in (".", ".."):
@@ -335,6 +465,15 @@ def main(argv):
             return 2
         print("\n".join(problems) if problems else "ok")
         return 1 if problems else 0
+    if argv[1:2] == ["render"] and (
+        len(argv) == 3 or (len(argv) == 5 and argv[3] == "--notes")
+    ):
+        try:
+            print(render_report(argv[2], argv[4] if len(argv) == 5 else None))
+        except ReportError as e:
+            print(e)
+            return 1
+        return 0
     print(__doc__, file=sys.stderr)
     return 2
 

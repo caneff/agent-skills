@@ -75,7 +75,14 @@ selector because you could not see it is a finding, not a way past the step.
 Open every screenshot and look at it before the round's findings are written;
 a script that ran is not a look. An item's first picture is opened on its own;
 its other themes and sizes may share a contact sheet, as long as each picture on
-it can be read. Ask of every picture, those on a sheet included:
+it can be read. Make a sheet with the sheet tool, never a script of your own
+(arguments: [`sheet.py`](../all-audits/harness/sheet.py)'s docstring):
+
+```sh
+python3 ~/.agents/skills/all-audits/harness/sheet.py sheet.png <columns> <tile width> "<label>=<picture>" ...
+```
+
+Ask of every picture, those on a sheet included:
 
 1. What draws the eye first, and should it?
 2. What is said more than once?
@@ -96,10 +103,10 @@ Stop at the first of these:
 - three rounds are done
 
 A round reports at most ten findings, ranked by what a user meets soonest. One
-past the ten gets no row: it is one line under "Did not fit" in that round's
-part of the report, and a later round may raise it as one of its own ten. The
-report keeps every round, under its own heading. Whatever is still unseen goes
-in the "not covered" line, each with why.
+past the ten gets no row: it is one line under "Did not fit" for that round in
+the run's `notes.txt` (§ Output), and a later round may raise it as one of its
+own ten. The report keeps every round, under its own heading. Whatever is still
+unseen goes in the "not covered" line of `notes.txt`, each with why.
 
 ## Output
 
@@ -117,16 +124,26 @@ One JSON object per finding in `findings.jsonl`, the shape
   screenshot path), `change` (what you would change), `cost` (what the change
   costs: work, saved data, a habit, a feature lost), `ruling` (the ruling it
   conflicts with and its date, or `null` once you
-  have checked that none does), `adjacent_issue`.
+  have checked that none does), `earlier` (the finding of an earlier designer
+  run it returns to, or `null` for a new one), `short_problem` and `short_fix`
+  (the problem and the fix as the report's table shows them: about 8 words
+  each, at most 12), `adjacent_issue`.
 
-`report.html` lists every finding in full: each round's heading, then its
-findings in rank order with what the user was trying, what happened, the change,
-its cost, the ruling if any, and the picture. This replaces the counts-only
+Write a round's rows in rank order: the report numbers them round.rank from it.
+
+`report.html` is short, and the renderer writes it, never a script or table of
+your own: a headline of the count and how many are new, then one table per
+round, one row per finding (number, problem, fix, a `ruled` tag when `ruling`
+is set, a thumbnail that opens the picture). What was seen, the change, its cost
+and the ruling are folded behind the problem. This replaces the counts-only
 summary of `findings-schema.md` for this lens: at most thirty rows, and Chris
-picks from the page.
+picks from the page. What the log does not hold (the dropped findings with
+their open issues, "Did not fit", "not covered", why the run stopped) goes in
+`notes.txt` beside the log, which the page keeps folded.
 
-Check the file before reporting; it also holds the rounds to their cap:
+Check the file, which also holds the rounds to their cap, then render it:
 
 ```sh
 python3 ~/.agents/skills/polish-audit/polish.py check findings.jsonl
+python3 ~/.agents/skills/polish-audit/polish.py render findings.jsonl --notes notes.txt
 ```
