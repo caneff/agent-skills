@@ -6,6 +6,7 @@ reaches the real ~/.cache, the real kill switch, GitHub or the Gemini quota."""
 
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -461,6 +462,11 @@ def _gemini_audit_module():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def test_the_default_audit_log_exists_and_carries_this_repos_mark():
+    mod = _gemini_audit_module()
+    assert re.fullmatch(r"[0-9a-f]{40}", mod.read_mark(mod.TRIAL, "skills"))
 
 
 def test_render_ticket_feeds_the_trackers_body_and_comments_to_the_program():
