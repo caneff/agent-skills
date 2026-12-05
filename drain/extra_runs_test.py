@@ -4,6 +4,8 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).absolute().parent))
 sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / "implement"))
 import extra_runs
@@ -41,6 +43,33 @@ def test_a_command_only_a_fenced_example_holds_is_refused():
 
 def test_text_after_the_closing_count_is_no_answer():
     commands, why = extra_runs.triggered("extra runs: 0\nbut wait", SECTION)
+    assert commands is None and "no closing" in why
+
+
+def test_a_why_paragraph_after_the_closing_count_is_read_past():
+    # The judge's answer on sudokupad-scripts PR 1550 (#2268).
+    answer = (
+        "extra run: `npm run test:live:changed`\nextra runs: 1\n\n"
+        "why: every change runs `npm run test:live:changed`. The only header lines that changed are\n"
+        "`@version` lines.\n"
+    )
+    assert extra_runs.triggered(answer, SECTION) == (
+        ["npm run test:live:changed"],
+        None,
+    )
+    assert extra_runs.triggered("extra runs: 0\nwhy: docs only", SECTION) == ([], None)
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "why: docs only\n\nbut wait",
+        "why: docs only\nextra run: `npm run test:tampermonkey`",
+        "why: docs only\nextra runs: many",
+    ],
+)
+def test_a_why_paragraph_hides_no_other_trailing_text(tail):
+    commands, why = extra_runs.triggered(f"extra runs: 0\n\n{tail}", SECTION)
     assert commands is None and "no closing" in why
 
 
