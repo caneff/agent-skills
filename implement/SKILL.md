@@ -1098,9 +1098,8 @@ closed.
    it to go idle** (`SendMessage` with `notify_when_idle: true`), then clean
    up from the primary checkout. The answer goes **before cleanup**; the merge
    may come before or after it, so answering here, after step 3, satisfies
-   the rule. `merge-cleanup` closes the worker's pane, and an answer sent
-   after that reaches nobody. What counts as outstanding, the incident behind the rule,
-   and the procedure for two branches in the same files:
+   the rule. Why, what counts as outstanding, and the procedure for two
+   branches in the same files:
    [`implement-spec/references/merge-tail.md`](~/.agents/skills/implement-spec/references/merge-tail.md) § Answer before cleanup.
 
    ```
