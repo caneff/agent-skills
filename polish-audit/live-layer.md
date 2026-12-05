@@ -17,6 +17,10 @@ repo.
 | sudokumaker-custom-constraints | the recorded-app probes (`SM_LIVE=1`, `app-solve.mjs`), in the local session | `withApp` and `openLink` (`examples/_shared/app-session.mjs`) on the example's shipped link, with `pinSettings: false`: by default `openLink` changes the solver's settings first | the constraint just added with nothing set; its settings open; a setting it refuses; a board that breaks it; a solve running |
 | twitch-rules-scroller | not verified: see below | not verified | not verified |
 
+sudokupad-scripts' `openSitePage` and `openFresh`
+(chinstrap45/sudokupad-scripts#1533) have not landed yet, so its row above
+holds. #2257 puts them in the row once they land.
+
 **Cannot be driven unattended.** When the product needs a login, a live rig or
 a person (twitch-rules-scroller needs OBS; whether it can run without OBS is
 not verified), do not guess and do not touch the live rig. Report
