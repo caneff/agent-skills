@@ -1076,7 +1076,9 @@ def test_a_listing_line_naming_no_command_runs_nothing(w):
 
 def test_a_listing_line_is_not_gate_text():
     plain = selector_check.gate_text(selector_check.seam_section(SEAM_HEAD))
-    with_listing = SEAM_HEAD + "- **Listing**: `node t.mjs --list`, which runs nothing\n"
+    with_listing = (
+        SEAM_HEAD + "- **Listing**: `node t.mjs --list`, which runs nothing\n"
+    )
     assert selector_check.gate_text(selector_check.seam_section(with_listing)) == plain
 
 
