@@ -111,6 +111,12 @@ it. Skip any name below that has no report in this run:
 13. `audit-instructions` — instruction files against Anthropic's current guidance.
 14. `mechanism-audit` — stated rules with no mechanism, and mechanisms nothing reaches.
 15. `ci-downloads` — CI steps that download a tool on every run with no cache guard.
+16. `dependencies` — dependencies unused, undeclared, far behind or with a known advisory.
+17. `orphan-files` — files and config nothing reaches.
+18. `performance` — the slowest tests and code written slowly.
+19. `polish-audit` — what a person sees and uses in a shipped product.
+
+A report whose audit is not named above is grilled after the last one.
 
 Read the findings from the audit's own record: for an audit that writes
 `findings.jsonl` (see [`findings-schema.md`](findings-schema.md)), the full

@@ -227,8 +227,9 @@ suite isn't watching it at all.
      `type="module"`).
 
      - **Header** — `vt-kicker` "crap-audit", `<h1>` repo name, `vt-lede`
-       one-line verdict, `vt-metabar`: `"N scored · F findings (C critical ·
-       H hotspot) · U under floor"`.
+       one-line verdict naming how many functions were scored, `vt-metabar`:
+       `"F findings (C critical · H hotspot)"`. A function under the floor
+       is not actionable (`findings-schema.md`, *Actionable only*).
      - **What to fix first**, right after the lede — the top offenders
        (findings sorted by CRAP descending, same order as `ranking.jsonl`;
        5-10 is plenty) each as one line built from
@@ -254,8 +255,8 @@ suite isn't watching it at all.
      - **Standouts** — a `vt-callout` naming the handful of highest-CRAP
        functions by `file:line`, not every finding.
      - **Under-floor, expandable and sampled, never dumped in full** — show
-       `under_floor.count` plainly, and `under_floor.sample` (already
-       capped by `score()`) behind a `<details>`/expandable section. A repo
+       `under_floor.sample` (already capped by `score()`) behind a
+       `<details>`/expandable section, with no count. A repo
        can have hundreds of clean functions; don't list them.
      - **Full record** — one line pointing at `findings.jsonl` and one at
        `ranking.jsonl`, both beside the report.

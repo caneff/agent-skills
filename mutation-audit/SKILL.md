@@ -183,8 +183,9 @@ in that setup.
      `extra.mutant`/`killed`/`survived` plus the run tally
      `killed_count`/`survived_count`/`no_coverage_count` carry the
      mutation-testing signal.
-   - **Summary** — the verdict, an `N mutants · K killed · S survived ·
-     R rewrite · NC no-coverage · C cut` metabar, findings grouped by bucket
+   - **Summary** — the verdict naming how many mutants ran, an `R rewrite ·
+     NC no-coverage · C cut` metabar (a killed mutant is not actionable:
+     `findings-schema.md`, *Actionable only*), findings grouped by bucket
      with counts. No
      per-mutant cards. Call out in a `vt-callout` the module's overall kill
      rate (`killed_count / (killed_count + survived_count +

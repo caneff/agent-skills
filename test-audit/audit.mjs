@@ -38,7 +38,7 @@ try {
   ({ parse } = await import("@babel/parser"));
 } catch {
   process.stderr.write(
-    "test-audit: @babel/parser is missing — run `npm ci` in test-audit/ first.\n",
+    "test-audit: @babel/parser is missing. Failed audit: report it, naming `npm ci` in test-audit/.\n",
   );
   process.exit(2);
 }

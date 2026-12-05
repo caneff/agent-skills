@@ -121,8 +121,9 @@ A file ruff or bandit cannot parse was not judged: one `unparsed` row,
      / `unsure`. `category` is the tool-code slug (see above), or the
      JavaScript or shell category (§ JavaScript, § Shell). `extra.codes`
      carries every code that fired on that line.
-   - **Summary** — the verdict, the `N flagged · F fix · J justified · U
-     unsure` metabar, findings grouped by bucket then category with counts.
+   - **Summary** — the verdict, the `F fix · U unsure` metabar, the
+     actionable findings grouped by bucket then category with counts;
+     `justified` is not actionable (`findings-schema.md`, *Actionable only*).
      No per-hit cards. Call out the `justified` finds in a `vt-callout` — the
      ones a naive tool-only read would have wrongly told the user to fix.
 

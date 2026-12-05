@@ -113,8 +113,9 @@ still `dynamic`, not `unsure`, once the entrypoint evidence is concrete.
    - **Log** — one JSONL line per vulture hit. `bucket` is `dead` / `dynamic`
      / `unsure`. `category` is the vulture kind, slugged (see above).
      `extra.confidence` carries vulture's percentage.
-   - **Summary** — the verdict, the `N flagged · D dead · Y dynamic · U
-     unsure` metabar, findings grouped by bucket then category with counts.
+   - **Summary** — the verdict, the `D dead · U unsure` metabar, the
+     actionable findings grouped by bucket then category with counts; `dynamic`
+     is not actionable (`findings-schema.md`, *Actionable only*).
      No per-hit cards. Call out the `dynamic` finds in a `vt-callout` — the
      ones a naive vulture-only read would have wrongly told the user to
      delete.

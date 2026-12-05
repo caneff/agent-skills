@@ -83,8 +83,10 @@ dependencies are `dependencies`'; this audit reports neither.
    `~/.agents/skills/all-audits/harness/AUDIT-RUN.md`. Every row obeys the
    swept repo's `.audit-ignore.md` (`all-audits/harness/IGNORE-FILE.md`). The
    audit reports and changes no file; deleting is a separate step Chris asks
-   for by name. Metabar: `N flagged · O orphan · R reached · U unsure`;
-   findings grouped by bucket then category with counts; a callout for each
+   for by name. Metabar: `O orphan · U unsure`;
+   actionable findings grouped by bucket then category with counts, since
+   `reached` is not actionable
+   (`findings-schema.md`, *Actionable only*); a callout for each
    `reached` row, the ones a naive index read would have told Chris to delete.
 
 ## Verify against the fixture

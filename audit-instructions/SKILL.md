@@ -8,7 +8,10 @@ argument-hint: "[path ...]"
 Audit instruction text — a `CLAUDE.md`, a skill's `SKILL.md`, a hook prompt, a system
 prompt — against what Anthropic publishes **today**, and report what to cut.
 
-Targets: the paths in `$ARGUMENTS`, else the `CLAUDE.md` chain in scope.
+Targets: the paths in `$ARGUMENTS`, else every instruction file in the repo
+(`CLAUDE.md`, `AGENTS.md`, `SKILL.md` files, hook prompts) plus the
+`CLAUDE.md` chain in scope. Whole-repo is the rule of
+`~/.agents/skills/all-audits/harness/AUDIT-RUN.md` § Scope.
 
 Read-only. Report the verdicts; the user applies them.
 
@@ -91,11 +94,13 @@ The default deliverable is a self-contained HTML report, styled with the
 `~/.agents/skills/all-audits/harness/HTML-REPORT.md` — asset delivery,
 scaffold, the report folder, and the open-and-hand-off step all live there;
 this skill only differs in what the report holds. Write to
-`<report-dir>/report.html`, and print only the honest count and the report's
-absolute path.
+`<report-dir>/report.html`, and print only the number of lines judged, the
+honest count and the report's absolute path.
 
-- **Header** — a one-line verdict, then a `vt-metabar` with the **honest count**:
-  "307 lines in · 4 delete · 4 rewrite · 2 ask · 0 additions."
+- **Header** — a one-line verdict naming how many lines were judged, then a
+  `vt-metabar` with the **honest count**: "4 delete · 4 rewrite · 2 ask · 0
+  additions." `keep` is not actionable (`findings-schema.md`,
+  *Actionable only*).
 - **Verdict rows** — one per instruction, in a `vt-table`: my line | verdict | why |
   Anthropic's line. Color the verdict `vt-pill bad` for DELETE, `vt-pill warn` for
   REWRITE and ASK, `vt-pill good` for KEEP.

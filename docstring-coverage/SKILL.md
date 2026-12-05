@@ -101,9 +101,10 @@ the same number on every row, not per-symbol.
    - **Log** — one JSONL line per ruff D1xx hit. `bucket` is `document` /
      `skip` / `unsure`. `category` is the D-code slug (see above).
      `extra.coverage` carries interrogate's overall coverage percentage.
-   - **Summary** — the verdict, a `N flagged · D document · S skip · U
-     unsure · coverage NN.N%` metabar, findings grouped by bucket then
-     category with counts. No per-hit cards. Call out the `skip` finds in a
+   - **Summary** — the verdict, a `D document · U unsure · coverage NN.N%`
+     metabar, the actionable findings grouped by bucket then category with
+     counts; `skip` is not actionable (`findings-schema.md`,
+     *Actionable only*). No per-hit cards. Call out the `skip` finds in a
      `vt-callout` — the ones a naive tool-only read would have wrongly told
      the user to document.
 

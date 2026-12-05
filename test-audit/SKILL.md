@@ -93,8 +93,8 @@ false assertion-free findings. Playwright
 `.spec` files are out of scope — they're e2e/visual specs, not unit tests, and
 auditing them by this yardstick would misjudge them. jest, mocha, ava, and
 chai are likewise out of scope. A missing `@babel/parser` prints a `run npm
-ci` message and exits — bootstrap with `npm ci` in
-`~/.agents/skills/test-audit/` once.
+ci` message and exits: a failed audit. Report it per
+`~/.agents/skills/all-audits/SKILL.md` § Pinned tools.
 
 **Gate mode.** `audit.py --gate [path]` and `audit.mjs --gate [path]` are the
 build-gate form of pass one: they report **only** the assertion-free and
