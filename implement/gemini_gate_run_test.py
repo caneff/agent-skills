@@ -326,3 +326,41 @@ def test_a_ledger_that_cannot_be_written_fails_the_run(pr):
     r = pr.run()
     assert r.returncode == 1
     assert "no ledger row" in r.stderr and "Gemini pass:" not in r.stdout
+
+
+TOKENS = {
+    "uncached_input": 100,
+    "cached_input": 7000,
+    "output": 40,
+    "thinking": 30,
+    "total": 140,
+}
+
+
+def test_the_record_and_the_row_carry_the_sessions_tokens(pr):
+    pr.line(pr.run())
+    record = json.loads(pr.record.read_text())
+    assert record["tokens"] == TOKENS
+    assert record["message_tokens"] == [TOKENS]
+    assert pr.row()["session_tokens"] == TOKENS
+
+
+@pytest.mark.parametrize(
+    "mode, tokens",
+    [
+        # refused after the session ran: what it spent is still recorded
+        ("nosentinel", TOKENS),
+        ("step-no-usage", dict.fromkeys(TOKENS, "unknown")),
+    ],
+)
+def test_tokens_are_kept_on_a_refusal_and_unknown_is_never_zero(pr, mode, tokens):
+    pr.line(pr.run(FAKE_MODE=mode))
+    assert json.loads(pr.record.read_text())["tokens"] == tokens
+    assert pr.row()["session_tokens"] == tokens
+
+
+def test_the_pass_sets_no_budget(pr):
+    pr.line(pr.run())
+    calls = (pr.tmp / "agy-called").read_text().splitlines()
+    # one reading before the launch, one after: no guard polls in between
+    assert sum("/usage" in c for c in calls) == 3

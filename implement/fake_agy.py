@@ -2,11 +2,13 @@
 
 Every call appends its argv, as one JSON line, to `$HOME/agy-called`: the marker each "a render
 called agy" assertion reads. `-p /usage --output-format json` prints `$FAKE_AGY`, or fails when it
-is unset. A stream-json session records `$HOME/agy-review.json` (its argv, cwd, the messages and
+is unset; `$FAKE_AGY_SEQ`, a JSON list of such replies, answers the k-th `/usage` call with
+its k-th entry instead ("" fails; the last repeats). A stream-json session records `$HOME/agy-review.json` (its argv, cwd, the messages and
 what the cwd held), keeps a transcript under `$HOME` as the real one does, and answers one result
 per message: with `--json-schema`, every result carries `{"findings": $FAKE_REVIEW, "sentinels":
 [...]}`; without, every result but the last is `OK` and the last is `$FAKE_ANSWER` followed by a
-`## Sentinels` list. Any other call fails.
+`## Sentinels` list. Before each result come that turn's `step_update` events: its `user_input`
+and one `agent_response` with STEP_USAGE. Any other call fails.
 
   FAKE_STREAM  replaces the session's stdout; FAKE_EXIT is its exit status (default 0)
   FAKE_SLEEP   seconds to wait before answering
@@ -38,6 +40,9 @@ MODES = {
     "cancelled": "the transcript's last step is CANCELED",
     "tool-use": "the model called a tool",
     "no-transcript": "no transcript is written",
+    "step-no-usage": "the last turn's model step has no usage",
+    "step-part-usage": "every model step's usage lacks thinking_tokens",
+    "step-active": "the last turn's model step never reaches DONE",
     "missing-turn": "the first message gets no result",
     "write": "writes, commits and moves branches in its cwd before answering",
     "commit": "the PR branch moves while it reads ($FAKE_PR_REPO gets a commit)",
@@ -47,6 +52,24 @@ SENTINEL = re.compile(r"^CHUNK-\d+-OF-\d+-[0-9a-f]+$", re.M)
 # Shaped like the audit's own transcript of 2026-12-05.
 RESUME = "# Resuming from a compaction\n\nYou are continuing work on the task described above"
 CID = "c1"
+# One model step's usage, shaped as https://antigravity.google/docs/cli/headless/ shows it.
+STEP_USAGE = {
+    "input_tokens": 100,
+    "output_tokens": 40,
+    "thinking_tokens": 30,
+    "cache_read_tokens": 7000,
+    "total_tokens": 140,
+}
+
+
+def usage_reply():
+    """The `/usage` reply of this call, or "" for none."""
+    if "FAKE_AGY_SEQ" not in os.environ:
+        return os.environ.get("FAKE_AGY", "")
+    seq = json.loads(os.environ["FAKE_AGY_SEQ"])
+    calls = (Path(os.environ["HOME"]) / "agy-called").read_text().splitlines()
+    k = sum(json.loads(c) == USAGE for c in calls)
+    return seq[min(k, len(seq)) - 1]
 
 
 def main():
@@ -54,9 +77,10 @@ def main():
     argv = sys.argv[1:]
     with (home / "agy-called").open("a") as f:
         f.write(json.dumps(argv) + "\n")
-    if argv == USAGE and os.environ.get("FAKE_AGY"):
-        print(os.environ["FAKE_AGY"])
-        return 0
+    if argv == USAGE:
+        text = usage_reply()
+        print(text)
+        return 0 if text else 1
     if "--input-format" not in argv:
         return 1
     mode = os.environ.get("FAKE_MODE", "ok")
@@ -163,7 +187,24 @@ def main():
         answers.append({"response": "" if mode == "empty" else last})
     if mode == "missing-turn":
         answers = answers[1:]
-    for answer in answers:
+
+    def step(index, step_type, state="DONE", **extra):
+        payload = {"conversation_id": CID, "step_index": index, "state": state}
+        payload |= {"step_type": step_type, **extra}
+        print(json.dumps({"event": "step_update", "step_update": payload}))
+
+    for k, answer in enumerate(answers):
+        last = k == len(answers) - 1
+        step(2 * k, "user_input")
+        used = dict(STEP_USAGE)
+        if mode == "step-part-usage":
+            del used["thinking_tokens"]
+        if mode == "step-active" and last:
+            step(2 * k + 1, "agent_response", state="ACTIVE", text_delta="a")
+        elif mode == "step-no-usage" and last:
+            step(2 * k + 1, "agent_response")
+        else:
+            step(2 * k + 1, "agent_response", usage=used)
         result(status="SUCCESS", **answer)
     return int(os.environ.get("FAKE_EXIT", "0"))
 

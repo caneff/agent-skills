@@ -26,7 +26,7 @@ the files and lines it cites, what to leave out. Then, from the repo the
 question is about:
 
 ```
-python3 ~/.agents/skills/fresh-eyes/fresh_eyes.py --question-file <path> --slug <name> [file ...]
+python3 ~/.agents/skills/fresh-eyes/fresh_eyes.py --question-file <path> --slug <name> [--budget <points>] [file ...]
 ```
 
 Name the files the question is about. With none, the bundle is every tracked
@@ -43,6 +43,12 @@ launch it under `job-run` with `--timeout-seconds 3600`.
 It refuses, writing nothing, when under 30% of the Gemini weekly quota
 remains (exit 20) or no reading of it exists (exit 30). A refusal is the
 answer: report it, and do not call `agy` by hand instead.
+
+`--budget` is how many points of the weekly quota the run may spend (default
+15). The weekly reading is taken while the session runs. A run that spends more
+is stopped and refused with exit 40, naming the spend and the budget; one whose
+spend can no longer be read is stopped with exit 50. Neither writes a note, and
+both print the tokens of each message. Raise `--budget` only when Chris says to.
 
 ## The answer
 

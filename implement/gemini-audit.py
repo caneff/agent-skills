@@ -308,8 +308,9 @@ def usage_percent() -> str:
     )
 
 
-def launch(args, span: Span, body: Path) -> tuple[int, str]:
-    """Review `span` with the brief at `body`: (the run's status, its `.out` text)."""
+def launch(args, span: Span, body: Path, turns: list[dict]) -> tuple[int, str]:
+    """Review `span` with the brief at `body`: (the run's status, its `.out` text). `turns` is
+    filled with each message's tokens."""
     if args.dry_run:
         text = (
             args.simulate_out.read_text()
@@ -319,7 +320,7 @@ def launch(args, span: Span, body: Path) -> tuple[int, str]:
         return args.simulate_status or 0, text
     try:
         _, text = RUNNER.review(
-            body.read_text(), span.base, span.newest, args.timeout_seconds
+            body.read_text(), span.base, span.newest, args.timeout_seconds, turns
         )
     except RUNNER.QuotaReached as e:
         raise Stop(CAPPED, f"agy quota reached: {e}") from None
@@ -389,7 +390,8 @@ def cmd_run(args) -> int:
         body.write_text(brief(github_slug(), span, prs))
         out, record = stem.with_suffix(".out"), stem.with_suffix(".json")
         usage_before, started = usage_percent(), datetime.now(UTC).isoformat()
-        status, text = launch(args, span, body)
+        turns = []
+        status, text = launch(args, span, body, turns)
     except (OSError, CmdError) as e:  # a missing `gh` or `jq`, or a failed git
         return stopped(Stop(ERROR, str(e)), ledger, repo)
     except Stop as stop:
@@ -409,6 +411,8 @@ def cmd_run(args) -> int:
                 "completed": datetime.now(UTC).isoformat(),
                 "usage_before": usage_before,
                 "usage_after": usage_percent(),
+                "tokens": RUNNER.agy_session.totals(turns),
+                "message_tokens": turns,
                 "dry_run": args.dry_run,
             }
         )

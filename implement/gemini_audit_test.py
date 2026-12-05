@@ -382,7 +382,9 @@ def test_a_launched_audit_reviews_the_whole_range_and_attributes_its_finding(liv
     assert seen["cwd"] != str(live.repo), "agy ran in the audited checkout"
     record = live.record()
     assert record["status"] == 0 and record["dry_run"] is False
+    assert record["tokens"]["cached_input"] == 7000
     [row] = live.rows()
+    assert row["session_tokens"] == record["tokens"]
     assert [f["title"] for f in row["findings"]] == [FINDING["title"]]
 
 
