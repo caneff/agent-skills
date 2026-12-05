@@ -3,12 +3,12 @@
 Every call appends its argv, as one JSON line, to `$HOME/agy-called`: the marker each "a render
 called agy" assertion reads. `-p /usage --output-format json` prints `$FAKE_AGY`, or fails when it
 is unset; `$FAKE_AGY_SEQ`, a JSON list of such replies, answers the k-th `/usage` call with
-its k-th entry instead ("" fails; the last repeats). A stream-json session records `$HOME/agy-review.json` (its argv, cwd, the messages and
-what the cwd held), keeps a transcript under `$HOME` as the real one does, and answers one result
+its k-th entry instead ("" fails; the last repeats). A stream-json session records
+`$HOME/agy-review.json` (its argv, cwd, the messages and what the cwd held), keeps a transcript under `$HOME` as the real one does, and answers one result
 per message: with `--json-schema`, every result carries `{"findings": $FAKE_REVIEW, "sentinels":
 [...]}`; without, every result but the last is `OK` and the last is `$FAKE_ANSWER` followed by a
-`## Sentinels` list. Before each result come that turn's `step_update` events: its `user_input`
-and one `agent_response` with STEP_USAGE. Any other call fails.
+`## Sentinels` list. Before each result come that turn's `step_update` events:
+its `user_input` and one `agent_response` with STEP_USAGE. Any other call fails.
 
   FAKE_STREAM  replaces the session's stdout; FAKE_EXIT is its exit status (default 0)
   FAKE_SLEEP   seconds to wait before answering
@@ -42,7 +42,10 @@ MODES = {
     "no-transcript": "no transcript is written",
     "step-no-usage": "the last turn's model step has no usage",
     "step-part-usage": "every model step's usage lacks thinking_tokens",
-    "step-active": "the last turn's model step never reaches DONE",
+    "step-active": "the last turn's model step never reaches DONE, though it carries usage",
+    "step-second": "the last turn has a second model step, with no usage",
+    "step-tool": "the last turn has a tool step, with no usage",
+    "step-no-index": "the last turn has two model steps and neither names a step_index",
     "missing-turn": "the first message gets no result",
     "write": "writes, commits and moves branches in its cwd before answering",
     "commit": "the PR branch moves while it reads ($FAKE_PR_REPO gets a commit)",
@@ -189,7 +192,9 @@ def main():
         answers = answers[1:]
 
     def step(index, step_type, state="DONE", **extra):
-        payload = {"conversation_id": CID, "step_index": index, "state": state}
+        payload = {"conversation_id": CID, "state": state}
+        if index is not None:
+            payload["step_index"] = index
         payload |= {"step_type": step_type, **extra}
         print(json.dumps({"event": "step_update", "step_update": payload}))
 
@@ -200,11 +205,18 @@ def main():
         if mode == "step-part-usage":
             del used["thinking_tokens"]
         if mode == "step-active" and last:
-            step(2 * k + 1, "agent_response", state="ACTIVE", text_delta="a")
+            step(2 * k + 1, "agent_response", state="ACTIVE", usage=used)
         elif mode == "step-no-usage" and last:
             step(2 * k + 1, "agent_response")
+        elif mode == "step-no-index" and last:
+            step(None, "agent_response", usage=used)
+            step(None, "checkpoint", usage=used)
         else:
             step(2 * k + 1, "agent_response", usage=used)
+        if mode == "step-second" and last:
+            step(2 * k + 2, "checkpoint")
+        if mode == "step-tool" and last:
+            step(2 * k + 2, "tool", tool_name="read_file")
         result(status="SUCCESS", **answer)
     return int(os.environ.get("FAKE_EXIT", "0"))
 

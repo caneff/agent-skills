@@ -12,10 +12,10 @@ of them (default: `--ticket`), which is where the forcing label is read.
    reason is `ablation` (kill switch), `ceiling`, `size` or `unmeasured`.
 2. `agy` reads the ticket brief and `<base>...HEAD` in one session of messages
    (`common/agy_session.py`: the limits, their evidence and the completeness check; the pass
-   allows tool calls, since the model reads the copy, and sets no spend budget), in a disposable clone of the workspace at HEAD with no remote, which
-   is removed afterwards. Headless `agy` can write
-   (docs/research/gemini-agy-plan-mode-write-check-2026-12-05.md), so the clone is the
-   isolation; plan mode is not used.
+   allows tool calls, since the model reads the copy, and sets no spend budget), in a
+   disposable clone of the workspace at HEAD with no remote, which is removed afterwards.
+   Headless `agy` can write (docs/research/gemini-agy-plan-mode-write-check-2026-12-05.md),
+   so the clone is the isolation; plan mode is not used.
 3. The record goes into this repo's review cache (`review_cache.cache_dir_for`):
 
      gemini-adversarial-<n>-gate.out   the findings as `review_ledger.parse_gemini_out` reads
@@ -200,7 +200,7 @@ def render(findings: list[dict]) -> str:
 
 
 def review(
-    brief: str, base: str, sha: str, timeout: int, turns: list[dict] | None = None
+    brief: str, base: str, sha: str, timeout: int, turns: list[dict]
 ) -> tuple[list[dict], str]:
     """One `agy` review of `brief` and `<base>...<sha>`, read in a disposable copy at `sha`:
     (its findings, their `.out` text). Raises NoReading, or QuotaReached. `turns` is filled with

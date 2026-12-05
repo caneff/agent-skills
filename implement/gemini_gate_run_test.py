@@ -362,5 +362,5 @@ def test_tokens_are_kept_on_a_refusal_and_unknown_is_never_zero(pr, mode, tokens
 def test_the_pass_sets_no_budget(pr):
     pr.line(pr.run())
     calls = (pr.tmp / "agy-called").read_text().splitlines()
-    # one reading before the launch, one after: no guard polls in between
+    # the gate's own reading, one before the launch and one after: no guard reads
     assert sum("/usage" in c for c in calls) == 3

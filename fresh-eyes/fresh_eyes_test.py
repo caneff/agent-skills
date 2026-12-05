@@ -387,6 +387,8 @@ def test_note_records_each_messages_tokens_and_the_reading_around_the_run(world)
     [
         ("step-no-usage", ("unknown",) * 4, ("unknown",) * 4),
         ("step-active", ("unknown",) * 4, ("unknown",) * 4),
+        # never the known step's figure alone
+        ("step-second", ("unknown",) * 4, ("unknown",) * 4),
         ("step-part-usage", (100, 7000, 40, "unknown"), (200, 14000, 80, "unknown")),
     ],
 )
@@ -490,3 +492,20 @@ def test_a_budget_that_guards_nothing_is_refused(world, bad):
     proc = world.run("--budget", bad)
     assert proc.returncode == 2, proc.stdout + proc.stderr
     assert world.calls() == []
+
+
+@pytest.mark.parametrize(
+    "mode, second",
+    [
+        ("step-tool", (100, 7000, 40, 30)),  # a tool step is no model call
+        ("step-no-index", (200, 14000, 80, 60)),  # neither step hides the other
+    ],
+)
+def test_a_messages_figure_counts_every_model_step_and_no_tool_step(
+    world, mode, second
+):
+    two_messages(world)
+    world.env["FAKE_MODE"] = mode
+    proc = world.run()
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert ROW.format(2, *second) in world.notes()[0].read_text()

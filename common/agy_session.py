@@ -26,7 +26,8 @@ result closed the turn.
 
 Spend: with a `Budget`, the weekly reading is taken every `every` seconds while the session runs
 and once more after it. Spend is the rise in percent used since `before`; a reading of a new
-window adds that window's whole use to what was already spent. Over `points`, the session's
+window adds that window's whole use to what was already spent. The reading is the account's, so
+other Gemini use during the session counts as this run's spend. Over `points`, the session's
 process group is killed and `OverBudget` raised. A failed reading (none, an exception, or a
 percentage that fell inside one window) never counts as under budget: LOST_READINGS of them in a
 row kill the session and raise `Unmetered`. Fewer in a row leave the session running until the
@@ -145,7 +146,8 @@ class Budget:
             return None
         return OverBudget(
             f"the run spent {self.spent:g} points of the weekly Gemini quota, over its "
-            f"budget of {self.points:g}, and is refused",
+            f"budget of {self.points:g}, and is refused (the reading is account-wide, so other "
+            "Gemini use during the run counts)",
             OVER_BUDGET,
         )
 
@@ -207,9 +209,9 @@ def turn_tokens(events: list[tuple[str, dict]], count: int) -> list[dict]:
     turns, steps = [], {}
     for event, payload in events:
         if event == "step_update":
-            steps[str(payload.get("step_index"))] = (
-                payload  # the latest state of a step
-            )
+            # The latest state of a step; one naming no index never replaces another.
+            index = payload.get("step_index")
+            steps[object() if index is None else str(index)] = payload
         else:
             turns.append(_turn(list(steps.values())))
             steps = {}
@@ -228,11 +230,12 @@ def totals(turns: list[dict]) -> dict:
 
 def token_table(turns: list[dict]) -> str:
     """A Markdown table of `turns` and their total."""
-    names = ("uncached_input", "cached_input", "output", "thinking")
-    rows = [("message", *(n.replace("_", " ") for n in names)), ("---",) * 5]
-    rows += [(k, *(t[n] for n in names)) for k, t in enumerate(turns, 1)]
+    names = [n for n in TOKEN_FIELDS if n != "total"]
+    rows = [["message", *(n.replace("_", " ") for n in names)]]
+    rows.append(["---"] * len(rows[0]))
+    rows += [[k, *(t[n] for n in names)] for k, t in enumerate(turns, 1)]
     total = totals(turns)
-    rows.append(("total", *(total[n] for n in names)))
+    rows.append(["total", *(total[n] for n in names)])
     return "\n".join("| " + " | ".join(map(str, r)) + " |" for r in rows)
 
 
@@ -336,9 +339,8 @@ def run(
             raise Refused(f"cannot run `agy`: {e}", 127) from None
         done = threading.Event()
         watcher = None
-        if (
-            budget
-        ):  # a thread, so a slow reading delays neither the timeout nor `elapsed`
+        # A thread, so a slow reading delays neither the timeout nor `elapsed`.
+        if budget:
             watcher = threading.Thread(target=budget.watch, args=(proc.pid, done))
         hung = False
         try:

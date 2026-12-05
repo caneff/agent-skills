@@ -15,7 +15,8 @@ The run may spend `--budget` points of the weekly window (default 15), read
 with that same reader every `--budget-check-seconds` while the session runs and
 once after it. `common/agy_session.py` holds the guard, what it does when a
 reading fails, and how the per-message token figures of the note are summed. A
-refusal after the session started prints that token table on stderr.
+refused session prints that token table on stderr, all `unknown` when `agy`
+never started.
 
 The bundle goes into one `agy` session as several messages, each ending with a
 random sentinel the question asks back. `common/agy_session.py` holds the
@@ -54,8 +55,9 @@ from agy_session import MAX_MESSAGE_BYTES, MODEL
 GATE = HERE.parent / "implement" / "gemini-usage-gate.py"
 # Percent of the weekly window that must remain: Claude invokes this itself.
 FLOOR_PERCENT = 30
-# Under the ten minutes a foreground tool call gets.
-TIMEOUT_SECONDS = 540
+# Under the ten minutes a foreground tool call gets, with room after it for the
+# wait's 30 s grace and the budget's last readings, each up to 30 s when `agy` hangs.
+TIMEOUT_SECONDS = 450
 BUDGET_POINTS = 15
 # `/usage` costs no model turn and answers in about 2s.
 BUDGET_CHECK_SECONDS = 30

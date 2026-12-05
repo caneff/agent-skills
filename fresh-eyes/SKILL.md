@@ -48,7 +48,8 @@ answer: report it, and do not call `agy` by hand instead.
 15). The weekly reading is taken while the session runs. A run that spends more
 is stopped and refused with exit 40, naming the spend and the budget; one whose
 spend can no longer be read is stopped with exit 50. Neither writes a note, and
-both print the tokens of each message. Raise `--budget` only when Chris says to.
+both print the tokens of each message. The reading is the whole account's, so
+other Gemini use during the run counts against its budget.
 
 ## The answer
 
