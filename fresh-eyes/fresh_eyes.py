@@ -314,13 +314,13 @@ def verify(result: dict, sent: list[str], sentinels: list[str]) -> None:
         ]
         heard = [s["content"] for s in steps if s.get("type") == "USER_INPUT"]
         kinds = [(str(s.get("type")), str(s.get("status"))) for s in steps]
+        used = [str(t.get("name")) for s in steps for t in s.get("tool_calls") or []]
+        # At the start only: a bundled file may quote the heading.
         resumed = [
             str(s.get("type"))
             for s in steps
-            if s.get("type") != "USER_INPUT"  # a bundled file may quote the heading
-            and str(s.get("content") or "").startswith(COMPACTED)
+            if str(s.get("content") or "").startswith(COMPACTED)
         ]
-        used = [str(t.get("name")) for s in steps for t in s.get("tool_calls") or []]
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise Refusal(f"cannot check the transcript {path}: {exc}") from None
     if not cid:
