@@ -20,8 +20,9 @@ asks `gh` for the tracking ticket's closedAt and exits silently while the
 ticket is open or until 14 days after it closed. On or after that day it
 counts the 14 days after closedAt, appends the dated result to the note in a
 throwaway worktree of origin's default branch, as `origin/HEAD` records it,
-commits and pushes it there, and removes its own crontab line. A closedAt it cannot read is an error, never a quiet "not
-yet". `install-cron` adds that crontab line once.
+commits and pushes it there, and removes its own crontab line. A closedAt it
+cannot read is an error, never a quiet "not yet". `install-cron` adds that
+crontab line once.
 
 Pure grep: no model call.
 """

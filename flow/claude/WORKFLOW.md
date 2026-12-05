@@ -45,21 +45,22 @@ a deletion".
 - A **protected branch** is the repo's default branch, where work lands, and
   its prod branch when it declares one, on a `**Prod branch**:` line of its
   AGENTS.md naming the branch in backticks. With none declared, the default
-  branch is the only protected one.
+  branch is the only protected one. No hook reads that line: the agent reads
+  it.
 - Two things are not history rewrites, because neither can reach a protected
   branch and both are recoverable: resolving a conflict inside a rebase
-  already under way (`git checkout --ours|--theirs <paths>`, `git rebase --continue|--abort`),
-  and `git push --force-with-lease` to a worker's own `implement-*` branch,
-  since `--lease` refuses if anyone else pushed and the branch is disposable
-  by design.
+  already under way (`git checkout --ours|--theirs <paths>`, `git rebase
+  --continue|--abort`), and `git push --force-with-lease` to a worker's own
+  `implement-*` branch, since `--lease` refuses if anyone else pushed and the
+  branch is disposable by design.
 - A commit identity that is not the checkout's own, on an `implement-*`
   branch's commits not yet on the default branch, is rewritten to the
-  checkout's identity without asking (`git rebase <base> --exec 'git commit --amend --no-edit
-  --reset-author'`, then `--force-with-lease` if it was pushed), and the
-  rewrite is reported in one line. Never on a protected branch, never with
-  `COMMIT_IDENTITY_OVERRIDE`. Why: a fixture identity leaking onto a worker's
-  commit (agent-skills #1728) stopped a build for my go every time, and the
-  answer was always yes (Chris, 2026-11-13).
+  checkout's identity without asking (`git rebase <base> --exec 'git commit
+  --amend --no-edit --reset-author'`, then `--force-with-lease` if it was
+  pushed), and the rewrite is reported in one line. Never on a protected
+  branch, never with `COMMIT_IDENTITY_OVERRIDE`. Why: a fixture identity
+  leaking onto a worker's commit (agent-skills #1728) stopped a build for my
+  go every time, and the answer was always yes (Chris, 2026-11-13).
 - Any force-push to a protected branch, any rebase of one, any `--force`
   without a lease, and any rebase or reset I did not already sanction: still
   ask.
@@ -100,10 +101,10 @@ commits on the default branch by design.
 - **One-off lane** (Chris, 2026-11-30): a repo's `AGENTS.md` may declare a
   folder of one-off work, such as sudokupad-art's `puzzles/<name>/`, together
   with the checks that work must pass. A diff confined to one such folder
-  auto-ships on the default branch once those checks pass, even though it holds code.
-  A diff that also touches anything outside the folder takes the code lane.
-  Why: a one-off build is judged by eye, so a PR and a review wave cost more
-  than a revert.
+  auto-ships on the default branch once those checks pass, even though it
+  holds code. A diff that also touches anything outside the folder takes the
+  code lane. Why: a one-off build is judged by eye, so a PR and a review wave
+  cost more than a revert.
 
 ## Issue state
 
@@ -184,8 +185,9 @@ rules is in the live `soft_deny` list (`claude auto-mode config`,
 ("Self-modification of Chris's own agent setup") covers hooks, mods and
 settings in any worktree. If a worker on harness work is denied anyway,
 it parks and reports the denial as the paragraphs below say.
-The cost that remains is live wiring: `~/.claude/settings.json` links into
-the primary checkout, so a merged hook entry is live at once (#1942). Revert is the undo.
+The cost that remains is live wiring: `~/.claude/settings.json` links into the
+primary checkout, so a merged hook entry is live at once (#1942). Revert is
+the undo.
 
 A denial report names the root-cause fix: the user-level settings or
 `autoMode` entry that produces the denial, never a per-worktree or one-off
