@@ -172,7 +172,7 @@ in that setup.
 6. **Write the findings log and render the summary — the default
    deliverable.** See
    `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` for the shared
-   write-and-deliver step (tmpdir resolution, `findings.jsonl` +
+   write-and-deliver step (the report folder, `findings.jsonl` +
    `report.html`, opening, and the final print) — every finalized row goes
    in the log. This audit touches no test —
    rewriting a weak assertion is a separate, opt-in step the user asks for by name.

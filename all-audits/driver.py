@@ -307,7 +307,7 @@ def manifest_instruction(manifest_path):
 # The one no-open instruction: the sweep's audits and every per-module
 # mutation run carry it, so a driver run opens only its final index.
 NO_OPEN_INSTRUCTION = (
-    "Do NOT open the report: skip every xdg-open/open/start step the skill would run. You are one "
+    "Do NOT open the report: skip every step the skill has that opens it. You are one "
     "run inside an all-audits driver, and the driver opens only the final index — a page per report "
     "would bury it. Just write the report."
 )
@@ -335,8 +335,8 @@ def audit_prompt(name, repo, manifest_path=None):
     override = (
         f"Audit the ENTIRE repository at {repo} — every source file, not a git diff or recent-changes review. "
         "Override any branch-diff or hot-spot default the skill has. Exclude vendored, generated, and dependency "
-        "trees (node_modules, .venv, dist, vendor, build output, lockfiles), any .git/ tree, and any worktrees/ "
-        "tree — audit only the project's own tracked source. "
+        "trees (node_modules, .venv, dist, vendor, build output, lockfiles), any .git/ tree, any .scratch/ tree (earlier reports), and any "
+        "worktrees/ tree — audit only the project's own tracked source. "
         f"{EXISTENCE_RULE_INSTRUCTION} {NO_OPEN_INSTRUCTION}"
     )
     if name in SWEEP_SCOPE:
@@ -805,7 +805,8 @@ class RunDir:
     """The run folder's layout, made once for every mode. One owner for:
     resolving `--out` or a fresh `run-<timestamp>` under the cache base,
     pruning runs past the TTL, creating the sub-folders, and pointing TMPDIR
-    at the run so every audit subprocess writes inside it."""
+    at the run so an audit subprocess's temp files land inside it. Reports go
+    to the audited checkout's `.scratch/` and are collected from there."""
 
     root: str
     logs: str
@@ -1241,18 +1242,10 @@ def sweep_numbers_of(
 def open_index(index_path):
     if os.environ.get("AUDITS_NO_OPEN", "0") == "1":
         return
-    opener = (
-        "xdg-open"
-        if sys.platform.startswith("linux")
-        else ("open" if sys.platform == "darwin" else None)
-    )
-    if opener:
-        subprocess.run(
-            [opener, index_path],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
+    try:
+        pagelib.open_report(index_path)
+    except RuntimeError as e:  # the sweep is done; an unopened page is not its failure
+        print(e, file=sys.stderr)
 
 
 def _announce(run, repo):

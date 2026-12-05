@@ -1,18 +1,19 @@
 ---
 name: computer-use
-description: Drive or inspect a visible Windows window from WSL — read a window's title or content, click, type, or screenshot it. Use when Chris says "look at that window", "click X in <app>", "what does <window> say", or otherwise names a specific visible window or app to inspect or control.
+description: Drive or inspect a visible Windows window from WSL — read a window's title or content, click, type, or screenshot it. Use when Chris says "look at that window", "click X in <app>", "what does <window> say", or otherwise names a specific visible window or app to inspect or control, and when your own task needs a visible window on his desktop inspected or driven.
 ---
 
 # computer-use
 
 Chris's desktop is Windows; WSL is the shell only. This skill reaches the real
-Windows desktop from here — three backends, in order of preference. Never
-fires on your own intent: load it only when Chris names a window, app, or
-on-screen thing for you to look at or drive. When Chris is the one who needs
-to look at something himself, that's `wslview` /
-`zed <path>[:line[:col]]`, not this skill
-(`~/.agents/skills/flow/claude/VISUAL-INSPECTION.md`); a rendered HTML page
-you produced goes through `shot-scraper`, not this skill either (see below).
+Windows desktop from here — three backends, in order of preference. Load it
+when Chris names a window, app, or on-screen thing for you to look at or
+drive, and on your own when your task needs a visible window inspected or
+driven (`~/.agents/skills/flow/claude/VISUAL-INSPECTION.md` § A visible
+window on my monitor). It is not how Chris is shown something (see
+`~/.agents/skills/flow/claude/VISUAL-INSPECTION.md` § Showing me a file).
+A rendered HTML page you need to read yourself goes through `shot-scraper`
+(see below).
 
 Never `xdotool`, WSLg, or any Linux-GUI approach: it acts on a display Chris
 can't see. Never `wsl --shutdown`.

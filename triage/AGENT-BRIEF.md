@@ -8,12 +8,13 @@ The brief states **what the agent should do**, which stretches to both surfaces:
 
 ### Durability over precision
 
-The issue may sit in `ready-for-agent` for days or weeks. The codebase will change in the meantime. Write the brief so it stays useful even as files are renamed, moved, or refactored.
+The issue may sit in `ready-for-agent` for days or weeks. The codebase will change in the meantime. Write the brief so it stays useful even as files are renamed, moved, or refactored: name the files as they stand today, and let the behaviour, not the paths, carry the contract.
 
 - **Do** describe interfaces, types, and behavioral contracts
 - **Do** name specific types, function signatures, or config shapes that the agent should look for or modify
-- **Don't** reference file paths — they go stale
-- **Don't** reference line numbers
+- **Do** name the files and hub files the work touches, by path: a spec run reads them to keep colliding tickets apart
+- **Don't** reference line numbers — they go stale
+- **Don't** paste code snippets
 - **Don't** assume the current implementation structure will remain the same
 
 ### Behavioral, not procedural
@@ -52,6 +53,9 @@ For enhancements, this is the status quo the feature builds on.
 Describe what should happen after the agent's work is complete.
 Be specific about edge cases and error conditions.
 
+**Files:**
+- `path/to/file` — each file and hub file the work touches
+
 **Key interfaces:**
 - `TypeName` — what needs to change and why
 - `functionName()` return type — what it currently returns vs what it should return
@@ -85,6 +89,9 @@ that end mid-word (e.g. "Use when the user wants to confi").
 **Desired behavior:**
 Truncation should break at the last word boundary before 1024 characters
 and append "..." to indicate truncation.
+
+**Files:**
+- `src/skills/metadata.ts`
 
 **Key interfaces:**
 - The `SkillMetadata` type's `description` field — no type change needed,
@@ -123,6 +130,10 @@ Rejected feature requests should be documented in `.out-of-scope/<concept>.md`
 files that capture the decision, reasoning, and links to all issues that
 requested the feature. When triaging new issues, these files should be
 checked for matches.
+
+**Files:**
+- `triage/SKILL.md`
+- `triage/OUT-OF-SCOPE.md`
 
 **Key interfaces:**
 - Markdown file format in `.out-of-scope/` — each file should have a
@@ -166,6 +177,10 @@ With `--json`, all output — including errors — is well-formed JSON on stdout
 and the command's exit codes are unchanged. The existing human-readable output
 is untouched when the flag is absent.
 
+**Files:**
+- `src/triage/list.ts`
+- `src/triage/list.test.ts`
+
 **Key interfaces:**
 - The command's error path should emit `{ "error": string }` under `--json`
   instead of the plain-text error
@@ -201,7 +216,7 @@ The function around line 150 has the issue.
 This is bad because:
 - No category
 - Vague description ("the triage thing is broken")
-- References file paths and line numbers that will go stale
+- Leans on line numbers that will go stale, and gives them instead of the behaviour
 - No acceptance criteria
 - No scope boundaries
 - No description of current vs desired behavior

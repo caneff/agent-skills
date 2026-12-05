@@ -13,6 +13,7 @@ so a caller can put markup in a heading. Escape untrusted text with
 `html.escape` before passing it.
 """
 
+import datetime
 import html
 import json
 import os
@@ -20,6 +21,11 @@ import pathlib
 import shutil
 import subprocess
 import sys
+
+sys.path.insert(
+    0, str(pathlib.Path(__file__).absolute().parent / ".." / ".." / "common")
+)
+import shellcmd
 
 VISUAL_TEACH_ASSETS = os.path.normpath(
     pathlib.Path(__file__).absolute().parent / ".." / ".." / "visual-teach" / "assets"
@@ -138,12 +144,149 @@ def check_mermaid(report_path, *, timeout=20):
     return result
 
 
+# The personal Chrome profile `flow/claude/VISUAL-INSPECTION.md` § Showing me a
+# file names. `AUDITS_CHROME` replaces the path, so a test opens nothing real.
+CHROME = "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe"
+
+
+# How long an opener is watched for a failing exit. A Chrome that was not already
+# running is the browser itself, and its process lives until the browser is quit.
+OPEN_WAIT = 5.0
+
+
+def open_report(path):
+    """Open the report at `path` for the owner. On WSL that is the personal
+    Chrome profile, with no fallback to another opener; elsewhere `open` or
+    `xdg-open`. Raises RuntimeError when nothing was started, or the opener
+    failed within `OPEN_WAIT` seconds; one still running then is left to run. A
+    zero exit from the opener does not prove a window appeared."""
+    if not pathlib.Path(path).is_file():
+        raise RuntimeError(f"no such report: {path}")
+    path = str(pathlib.Path(path).resolve())
+    try:
+        if shutil.which("wslpath"):
+            chrome = os.environ.get("AUDITS_CHROME", CHROME)
+            windows = subprocess.run(
+                ["wslpath", "-w", path], capture_output=True, text=True, check=True
+            ).stdout.strip()
+            command = [chrome, "--profile-directory=Default", windows]
+        else:
+            command = ["open" if sys.platform == "darwin" else "xdg-open", path]
+        started = subprocess.Popen(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        code = started.wait(timeout=OPEN_WAIT)
+    except subprocess.TimeoutExpired:
+        return
+    except (OSError, subprocess.CalledProcessError) as e:
+        raise RuntimeError(f"could not open {path}: {e}") from e
+    if code:
+        raise RuntimeError(f"could not open {path}: {command[0]} exited {code}")
+
+
+def report_dir(skill, where="."):
+    """Make and return `<root>/.scratch/<skill>-<timestamp>/`, where `<root>` is
+    the top of the git workspace holding `where`, or `where` itself outside git.
+
+    In a git workspace the folder is git-ignored when this returns: a repo that
+    does not ignore `.scratch/` gets the entry in its local `info/exclude`, so
+    no tracked file changes. Raises RuntimeError when `where` is no folder, git
+    cannot answer, or the folder still would not be ignored."""
+    where = pathlib.Path(where).absolute()
+    if not where.is_dir():
+        raise RuntimeError(f"no such folder: {where}")
+    try:
+        r = shellcmd.git(
+            ["-C", str(where), "rev-parse", "--show-toplevel"], ok=(0, 128)
+        )
+        in_git = r.returncode == 0
+        if not in_git and "not a git repository" not in r.stderr:
+            raise RuntimeError(f"git cannot read {where}: {r.stderr.strip()}")
+        root = pathlib.Path(r.stdout.strip()) if in_git else where
+        if in_git:
+            _ensure_scratch_ignored(root, skill)
+        made = _fresh_dir(root / ".scratch", skill)
+    except (shellcmd.CmdError, OSError) as e:
+        raise RuntimeError(f"cannot make a report folder under {where}: {e}") from e
+    return str(made)
+
+
+def _fresh_dir(scratch, skill):
+    """A new `<skill>-<timestamp>` folder under `scratch`, numbered when two
+    runs share a second."""
+    scratch.mkdir(exist_ok=True)
+    stem = f"{skill}-{datetime.datetime.now():%Y%m%d-%H%M%S}"
+    made, n = scratch / stem, 1
+    while True:
+        try:
+            made.mkdir()
+            return made
+        except FileExistsError:
+            n += 1
+            made = scratch / f"{stem}-{n}"
+
+
+def _ensure_scratch_ignored(root, skill):
+    """Leave `<root>/.scratch/` git-ignored, adding the entry to the local
+    `info/exclude` when no rule covers it. Raises RuntimeError, with that file
+    as it was, when the entry does not take."""
+    probe = str(root / ".scratch" / skill / "report.html")
+
+    def ignored():
+        r = shellcmd.git(["-C", str(root), "check-ignore", "-q", probe], ok=(0, 1))
+        return r.returncode == 0
+
+    if ignored():
+        return
+    named = shellcmd.git(
+        ["-C", str(root), "rev-parse", "--git-path", "info/exclude"]
+    ).stdout.strip()
+    exclude = root / named  # an absolute answer (a linked worktree) stands alone
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    held = exclude.read_bytes() if exclude.is_file() else b""
+    gap = b"" if not held or held.endswith(b"\n") else b"\n"
+    exclude.write_bytes(held + gap + b"/.scratch/\n")
+    if not ignored():
+        exclude.write_bytes(held)
+        raise RuntimeError(
+            f"{root / '.scratch'} is not ignored, even with /.scratch/ in "
+            "info/exclude: a .gitignore rule re-includes it"
+        )
+
+
+_USAGE = (
+    "usage: pagelib.py check-mermaid|open <report.html>\n"
+    "       pagelib.py report-dir <skill> [folder]"
+)
+
+
 def main(argv):
-    """Exit 0 clean, 1 a block failed, 2 usage or the check could not run,
-    3 no `vt-mermaid` block found (nothing was checked, so not clean)."""
-    if len(argv) != 3 or argv[1] != "check-mermaid":
-        print("usage: pagelib.py check-mermaid <report.html>", file=sys.stderr)
+    """`report-dir`: print the new report folder and exit 0; 2 none was made.
+    `open`: exit 0 an opener ran, 2 nothing was opened.
+    `check-mermaid`: exit 0 clean, 1 a block failed, 2 usage or the check could
+    not run, 3 no `vt-mermaid` block found (nothing was checked, so not
+    clean)."""
+    if len(argv) in (3, 4) and argv[1] == "report-dir":
+        try:
+            print(report_dir(*argv[2:]))
+        except RuntimeError as e:
+            print(e, file=sys.stderr)
+            return 2
+        return 0
+    if len(argv) != 3 or argv[1] not in ("check-mermaid", "open"):
+        print(_USAGE, file=sys.stderr)
         return 2
+    if argv[1] == "open":
+        try:
+            open_report(argv[2])
+        except RuntimeError as e:
+            print(e, file=sys.stderr)
+            return 2
+        return 0
     try:
         result = check_mermaid(argv[2])
     except RuntimeError as e:

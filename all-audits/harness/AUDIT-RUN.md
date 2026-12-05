@@ -14,6 +14,8 @@ one place the rule is stated: an audit that takes an explicit branch scope
 instead resolves it via `git merge-base` against the origin's default
 branch — never an assumed `main`.
 
+A `.scratch/` tree holds earlier runs' reports and is never audited.
+
 ## Whether it should exist
 
 No audit keeps something, or only proposes tidying or describing it better,
@@ -58,8 +60,19 @@ directly rather than keeping its own copy).
 Write every finding to `findings.jsonl`, then draw a grouped summary
 `report.html` from it, following
 [`findings-schema.md`](findings-schema.md) for both — the JSONL schema and
-the summary's grouped-overview shape. Resolve `<tmpdir>` from `$TMPDIR`,
-falling back to `/tmp`. Write both to `<tmpdir>/<skill>-<timestamp>/`, then
+the summary's grouped-overview shape. Make the report folder first, once per
+run:
+
+```sh
+python3 ~/.agents/skills/all-audits/harness/pagelib.py report-dir <skill> <audited folder>
+```
+
+It prints `<report-dir>`, a new `.scratch/<skill>-<timestamp>/` at the top of
+the audited folder's git workspace (under the folder itself outside git),
+git-ignored: a repo that does not ignore `.scratch/` gets the entry in its
+local `info/exclude`, so no tracked file changes. A non-zero exit made no
+folder: report its message and stop, and never fall back to `/tmp`. Write
+both files there, with any scratch file the audit makes on the way, then
 open the summary and hand off its path per
 [`HTML-REPORT.md`](HTML-REPORT.md), whose `pagelib.page()` /
 `pagelib.copy_assets()` render the page and deliver its assets. Print the

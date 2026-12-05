@@ -418,7 +418,7 @@ each smell beside its nearest negative.
 ## Write the log and render the summary
 
 See `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` for the shared
-write-and-deliver step (tmpdir resolution, `findings.jsonl` + `report.html`,
+write-and-deliver step (the report folder, `findings.jsonl` + `report.html`,
 opening, and the final print). This skill's own bucket names, category
 vocabulary, and metabar:
 

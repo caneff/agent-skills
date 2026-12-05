@@ -127,7 +127,7 @@ specific, sourced term.
 4. **Write the findings log and render the summary — the default
    deliverable.** See
    `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` for the shared
-   write-and-deliver step (tmpdir resolution, `findings.jsonl` +
+   write-and-deliver step (the report folder, `findings.jsonl` +
    `report.html`, opening, and the final print). This skill's own bucket
    names and metabar:
 

@@ -5,9 +5,10 @@ Cross-references each skill's frontmatter (model-invocable?) against the last ti
 it appears in a Claude Code transcript. Prints a table plus a numbered list of
 stale model-invocable skills. Staleness is a signal, not a verdict — "unused" is
 not "useless" (read-the-damn-docs fires only when you hit an unfamiliar API), so
-the list is yours to pick from. Re-run with `--flip <nums>` to flip the ones you
-actually call by hand to `disable-model-invocation: true` (keeps /slash, drops
-them from the context window).
+the list is yours to pick from. Re-run with `--flip <nums> --skills-dir
+<workspace>` to flip the ones you actually call by hand to
+`disable-model-invocation: true` (keeps /slash, drops them from the context
+window). The flip is written in that workspace only, and ships from there.
 """
 
 import argparse
@@ -94,15 +95,30 @@ TS_RE = re.compile(r'"timestamp":"([^"]+)"')
 
 
 def parse_args(argv):
-    """Return (stale_days, flip_nums); flip_nums is None when --flip is absent."""
+    """Return (stale_days, flip_nums, skills_dir); the last two are None when
+    --flip is absent. --flip with no workspace to write in exits 2, as does one
+    that names the live tree (`SKILLS_DIR`) or no folder."""
     parser = argparse.ArgumentParser()
     parser.add_argument("stale_days", nargs="?", type=int, default=45)
     parser.add_argument("--flip")
-    args = parser.parse_args(argv)
-    flip_nums = (
-        [int(x) for x in args.flip.split(",") if x.strip()] if args.flip else None
+    parser.add_argument(
+        "--skills-dir",
+        help="the code-lane workspace of the skills repo --flip writes in",
     )
-    return args.stale_days, flip_nums
+    args = parser.parse_args(argv)
+    if not args.flip:
+        return args.stale_days, None, None
+    if not args.skills_dir:
+        parser.error("--flip needs --skills-dir <workspace>")
+    named = Path(args.skills_dir)
+    if not named.is_dir():
+        parser.error(f"--skills-dir {named}: no such folder")
+    if named.resolve() == Path(SKILLS_DIR).resolve():
+        parser.error(
+            f"--skills-dir {named} is the live skills tree; name a workspace's own copy"
+        )
+    flip_nums = [int(x) for x in args.flip.split(",") if x.strip()]
+    return args.stale_days, flip_nums, str(named)
 
 
 def scan_skills(skills_dir):
@@ -160,18 +176,44 @@ def build_rows(paths, model_inv, last, now, stale_days):
     return rows
 
 
-def flip_picked(targets, flip_nums):
-    """Flip the numbered stale skills and print what happened to each."""
+def workspace_file(skill_path, skills_dir):
+    """The copy under `skills_dir` of the live tree's `skill_path`. Raises
+    ValueError, so nothing is written, when the workspace lacks it or it
+    resolves outside the workspace."""
+    relative = Path(skill_path).relative_to(SKILLS_DIR)
+    target = Path(skills_dir, relative)
+    if not target.is_file():
+        raise ValueError(f"no {relative} in {skills_dir}")
+    if not target.resolve().is_relative_to(Path(skills_dir).resolve()):
+        raise ValueError(f"{target} points outside {skills_dir}")
+    return target
+
+
+def flip_picked(targets, flip_nums, skills_dir):
+    """Flip the numbered stale skills in `skills_dir` and print what happened
+    to each. False when a pick is out of range or its skill could not be
+    flipped there."""
+    ok = True
     for n in flip_nums:
         if not 1 <= n <= len(targets):
             print(f"  {n}: out of range (1–{len(targets)}) — skipped")
+            ok = False
             continue
         skill = targets[n - 1]
-        did = flip_skill(skill.path)
+        try:
+            did = flip_skill(workspace_file(skill.path, skills_dir))
+        except ValueError as e:
+            print(f"  {n}. {skill.name}: NOT flipped: {e}")
+            ok = False
+            continue
         print(
             f"  {n}. {skill.name}: {'flipped to slash-only' if did else 'already slash-only'}"
         )
-    print("\nRe-run without --flip to see the updated report.")
+    print(
+        f"\nCommit and ship the flips in {skills_dir} through the code lane. "
+        f"This report reads {SKILLS_DIR}, so it lists them until they merge."
+    )
+    return ok
 
 
 def _when(r):
@@ -201,20 +243,21 @@ def print_stale_list(targets, stale_days):
         print(f"  {idx:>2}. {r.name:<34} last used {_when(r)}")
     days_arg = "" if stale_days == 45 else f"{stale_days} "
     print(
-        f"\nTo flip: uv run --no-project python {Path(__file__).resolve()} {days_arg}--flip <nums>   e.g. --flip 1,3"
+        f"\nTo flip: uv run --no-project python {Path(__file__).resolve()} {days_arg}--flip <nums> --skills-dir <workspace>   e.g. --flip 1,3"
     )
 
 
 def main(argv=None):
-    stale_days, flip_nums = parse_args(sys.argv[1:] if argv is None else argv)
+    stale_days, flip_nums, skills_dir = parse_args(
+        sys.argv[1:] if argv is None else argv
+    )
     paths, model_inv = scan_skills(SKILLS_DIR)
     last = last_used_by_skill(LOGS_DIR, model_inv)
     rows = build_rows(paths, model_inv, last, datetime.now(UTC), stale_days)
     # Stale candidates, in the stable sorted order the numbered list references.
     targets = [r for r in rows if r.stale]
     if flip_nums is not None:
-        flip_picked(targets, flip_nums)
-        return 0
+        return 0 if flip_picked(targets, flip_nums, skills_dir) else 1
     print_table(rows, stale_days)
     print_stale_list(targets, stale_days)
     return 0

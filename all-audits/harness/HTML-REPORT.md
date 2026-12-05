@@ -41,13 +41,15 @@ A label holding `()`, `[]`, `{}`, `|` or `:` must be in double quotes.
 > Prism then silently die.
 
 The report is an HTML page plus the `assets/` folder `copy_assets` writes
-beside it, in the OS temp directory. It opens offline, carries a working
-light/dark mode, and loads no external host.
-The tmp dir resolves `${TMPDIR:-/tmp}` — a skill names its own folder
-(`<tmpdir>/<skill>-<timestamp>/report.html`) and needs no separate fallback
-note. Once the report is written, **open it and hand off the path**:
-`xdg-open <path>` on Linux, `open <path>` on macOS, `start <path>` on
-Windows, then tell the user the absolute path.
+beside it, in `<report-dir>`: the git-ignored folder under `.scratch/` that
+[`AUDIT-RUN.md`](AUDIT-RUN.md#write-the-findings-log-and-render-the-summary--the-default-deliverable)
+says how to make. The page is `<report-dir>/report.html`. It opens offline,
+carries a working light/dark mode, and loads no external host. Once it is
+written, **open it and hand off the path**:
+`python3 ~/.agents/skills/all-audits/harness/pagelib.py open <path>`, then
+tell the user the absolute path. On WSL it opens the personal Chrome profile
+(`flow/claude/VISUAL-INSPECTION.md` § Showing me a file). A non-zero exit
+means nothing was opened.
 
 **Inside a sweep, write the manifest.** When the prompt names a manifest
 path, `driver.py` finds your report there — a JSON object naming

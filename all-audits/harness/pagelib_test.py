@@ -1,6 +1,8 @@
 """Tests for the shared page shell. Two seams: the document `page()`
 returns, and the assets `copy_assets()` puts on disk in a tmp dir."""
 
+import datetime
+import re
 import shutil
 import subprocess
 import sys
@@ -9,7 +11,9 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(Path(__file__).parent / ".." / ".." / "common"))
 import pagelib
+import shellcmd
 
 
 def test_page_carries_the_head_links_and_the_given_content():
@@ -147,3 +151,195 @@ def test_cli_distinguishes_no_blocks_and_could_not_run_from_a_failed_block(tmp_p
     assert none.returncode == 3 and "nothing was checked" in none.stdout
     gone = run(str(tmp_path / "missing.html"))
     assert gone.returncode == 2 and "could not run" in gone.stderr
+
+
+def _stub(path, body):
+    path.write_text(f"#!/bin/sh\n{body}\n")
+    path.chmod(0o755)
+    return path
+
+
+def _opener_bin(tmp_path, monkeypatch, *, wsl):
+    """A PATH holding only recording openers (and a fake `wslpath` when
+    `wsl`), plus a fake Chrome named by `AUDITS_CHROME`. Returns the log."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "opened.txt"
+    for name in ("xdg-open", "open"):
+        _stub(bin_dir / name, f'echo "{name} $*" >> {log}')
+    if wsl:
+        _stub(bin_dir / "wslpath", 'echo "W:$2"')
+    chrome = _stub(bin_dir / "chrome", f'echo "chrome $*" >> {log}')
+    monkeypatch.setenv("PATH", str(bin_dir))
+    monkeypatch.setenv("AUDITS_CHROME", str(chrome))
+    return log
+
+
+def test_open_on_wsl_uses_the_personal_chrome_profile(tmp_path, monkeypatch):
+    log = _opener_bin(tmp_path, monkeypatch, wsl=True)
+    report = tmp_path / "report.html"
+    report.write_text("x")
+    assert pagelib.main(["pagelib.py", "open", str(report)]) == 0
+    assert log.read_text() == f"chrome --profile-directory=Default W:{report}\n"
+
+
+def test_open_on_wsl_without_chrome_fails_and_opens_nothing(
+    tmp_path, monkeypatch, capsys
+):
+    log = _opener_bin(tmp_path, monkeypatch, wsl=True)
+    monkeypatch.setenv("AUDITS_CHROME", str(tmp_path / "no-chrome"))
+    report = tmp_path / "report.html"
+    report.write_text("x")
+    assert pagelib.main(["pagelib.py", "open", str(report)]) == 2
+    assert not log.exists(), "no fallback to a Linux or bare opener"
+    assert "no-chrome" in capsys.readouterr().err
+
+
+def test_open_off_wsl_uses_the_platform_opener(tmp_path, monkeypatch):
+    log = _opener_bin(tmp_path, monkeypatch, wsl=False)
+    monkeypatch.setattr(pagelib.sys, "platform", "linux")
+    report = tmp_path / "report.html"
+    report.write_text("x")
+    assert pagelib.main(["pagelib.py", "open", str(report)]) == 0
+    assert log.read_text() == f"xdg-open {report}\n"
+
+
+def test_open_reports_an_opener_that_fails(tmp_path, monkeypatch, capsys):
+    _opener_bin(tmp_path, monkeypatch, wsl=True)
+    _stub(tmp_path / "bin" / "chrome", "exit 21")
+    report = tmp_path / "report.html"
+    report.write_text("x")
+    assert pagelib.main(["pagelib.py", "open", str(report)]) == 2
+    assert "21" in capsys.readouterr().err
+
+
+def test_open_does_not_wait_for_a_browser_that_stays_running(tmp_path, monkeypatch):
+    _opener_bin(tmp_path, monkeypatch, wsl=True)
+    done = tmp_path / "closed"
+    _stub(tmp_path / "bin" / "chrome", f"/bin/sleep 3; : > {done}")
+    monkeypatch.setattr(pagelib, "OPEN_WAIT", 0.2)
+    report = tmp_path / "report.html"
+    report.write_text("x")
+    assert pagelib.main(["pagelib.py", "open", str(report)]) == 0
+    assert not done.exists(), "returned while the browser was still open"
+
+
+def test_open_refuses_a_missing_report(tmp_path, monkeypatch, capsys):
+    log = _opener_bin(tmp_path, monkeypatch, wsl=True)
+    assert pagelib.main(["pagelib.py", "open", str(tmp_path / "gone.html")]) == 2
+    assert not log.exists()
+    assert "no such report" in capsys.readouterr().err
+
+
+@pytest.fixture
+def own_git_config(tmp_path, monkeypatch):
+    """No git config or global ignore file of this machine reaches the test."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+
+def _git(repo, *args):
+    return subprocess.run(
+        ["git", "-C", str(repo), *args],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=shellcmd.scrubbed_env(),
+    ).stdout
+
+
+def _repo(path, gitignore=None):
+    path.mkdir()
+    _git(path, "init", "-q")
+    if gitignore is not None:
+        (path / ".gitignore").write_text(gitignore)
+    return path
+
+
+def _report_dir(capsys, *args):
+    code = pagelib.main(["pagelib.py", "report-dir", *args])
+    got = capsys.readouterr()
+    return code, got.out.strip(), got.err
+
+
+@pytest.mark.usefixtures("own_git_config")
+def test_report_dir_is_under_the_workspace_scratch(tmp_path, capsys):
+    repo = _repo(tmp_path / "repo", gitignore=".scratch/\n")
+    (repo / "sub").mkdir()
+    code, out, _ = _report_dir(capsys, "dead-code", str(repo / "sub"))
+    assert code == 0
+    made = Path(out)
+    assert made.is_dir() and made.parent == repo / ".scratch"
+    assert re.fullmatch(r"dead-code-\d{8}-\d{6}", made.name), made.name
+    exclude = repo / ".git" / "info" / "exclude"
+    assert ".scratch" not in exclude.read_text(), "already ignored: nothing added"
+
+
+@pytest.mark.usefixtures("own_git_config")
+def test_report_dir_ignores_scratch_locally_when_the_repo_does_not(tmp_path, capsys):
+    repo = _repo(tmp_path / "repo")
+    exclude = repo / ".git" / "info" / "exclude"
+    exclude.write_text("*.bak")  # no trailing newline: the entry needs its own line
+    code, out, _ = _report_dir(capsys, "dead-code", str(repo))
+    assert code == 0
+    (Path(out) / "report.html").write_text("x")
+    assert _git(repo, "status", "--porcelain") == ""
+    assert exclude.read_text() == "*.bak\n/.scratch/\n"
+    assert not (repo / ".gitignore").exists(), "no tracked file is edited"
+
+
+@pytest.mark.usefixtures("own_git_config")
+def test_report_dir_twice_in_one_second_gives_two_folders(
+    tmp_path, capsys, monkeypatch
+):
+    class Frozen(datetime.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 5, 1, 2, 3, tzinfo=tz)
+
+    monkeypatch.setattr(pagelib.datetime, "datetime", Frozen)
+    repo = _repo(tmp_path / "repo", gitignore=".scratch/\n")
+    names = [
+        Path(_report_dir(capsys, "dead-code", str(repo))[1]).name for _ in range(2)
+    ]
+    assert names == ["dead-code-20261205-010203", "dead-code-20261205-010203-2"]
+
+
+@pytest.mark.usefixtures("own_git_config")
+def test_report_dir_fails_when_scratch_cannot_be_ignored(tmp_path, capsys):
+    repo = _repo(tmp_path / "repo", gitignore="!.scratch/\n!.scratch/**\n")
+    code, out, err = _report_dir(capsys, "dead-code", str(repo))
+    assert code == 2 and out == ""
+    assert "not ignored" in err
+    assert not (repo / ".scratch").exists(), "nothing is made"
+    exclude = repo / ".git" / "info" / "exclude"
+    assert "/.scratch/" not in exclude.read_text(), "the useless entry is taken back"
+
+
+@pytest.mark.usefixtures("own_git_config")
+def test_report_dir_outside_git_uses_the_folder_given(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    code, out, _ = _report_dir(capsys, "dead-code", str(plain))
+    assert code == 0 and Path(out).parent == plain / ".scratch"
+
+
+@pytest.mark.usefixtures("own_git_config")
+def test_report_dir_refuses_a_folder_that_does_not_exist(tmp_path, capsys):
+    code, out, err = _report_dir(capsys, "dead-code", str(tmp_path / "gone"))
+    assert code == 2 and out == "" and "no such folder" in err
+    assert not (tmp_path / "gone").exists()
+
+
+@pytest.mark.usefixtures("own_git_config")
+def test_report_dir_does_not_read_a_broken_git_as_a_plain_folder(tmp_path, capsys):
+    repo = _repo(tmp_path / "repo", gitignore=".scratch/\n")
+    (repo / ".git" / "config").write_text("[broken\n")
+    code, out, _ = _report_dir(capsys, "dead-code", str(repo))
+    assert code == 2 and out == ""
+    assert not (repo / ".scratch").exists()

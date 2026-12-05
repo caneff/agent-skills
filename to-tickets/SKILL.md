@@ -83,6 +83,8 @@ When the source was a tracker issue — a spec or plan these tickets now decompo
 
 **Seams under test:** the public boundaries the tests go against — the ones the breakdown named, so `/implement` writes its failing tests here without asking.
 
+**Files:** the files and hub files this slice touches, by path.
+
 **Status:** the triage role step 5 chose — ready-for-agent, ready-for-human, or needs-info
 
 - [ ] Acceptance criterion 1
@@ -104,6 +106,10 @@ One or two sentences of plain English — what this ticket gets working, said so
 
 The end-to-end behaviour this ticket makes work, from the user's perspective — not layer-by-layer implementation.
 
+## Files
+
+- The files and hub files this slice touches, by path.
+
 ## Acceptance criteria
 
 - [ ] Criterion 1
@@ -119,7 +125,7 @@ The end-to-end behaviour this ticket makes work, from the user's perspective —
 
 </issue-template>
 
-In either form, avoid specific file paths or code snippets — they go stale fast. Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it and note briefly that it came from a prototype. Trim to the decision-rich parts — not a working demo, just the important bits.
+In either form, name the files and hub files the slice touches: a spec run reads the paths a ticket names to keep colliding tickets apart (`~/.agents/skills/implement-spec/references/closure.md` § The no-declaration fallback). Give no line numbers and no code snippets — they go stale fast. Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it and note briefly that it came from a prototype. Trim to the decision-rich parts — not a working demo, just the important bits.
 
 Publishing local ticket files, and amending them later, both change tracked files in the working checkout. Commit and push them to main before the next `/implement` — that command branches from the pushed main, so an uncommitted ticket edit is either missing inside the worktree or duplicated into it, and a duplicate that then advances on the branch conflicts when the work ships.
 

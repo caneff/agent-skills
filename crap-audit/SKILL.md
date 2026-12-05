@@ -135,9 +135,10 @@ suite isn't watching it at all.
    Report exactly what failed and why; this audit needs real inputs to mean
    anything.
 
-4. **Run the language's complexity+coverage tool.** Resolve `<tmpdir>` from
-   `$TMPDIR`, fall back to `/tmp` — same resolution as step 6, done once and
-   reused for every scratch file below.
+4. **Run the language's complexity+coverage tool.** Make `<report-dir>`
+   once, as `~/.agents/skills/all-audits/harness/AUDIT-RUN.md`'s
+   write-and-deliver step says; every scratch file below and step 6's
+   deliverables go in it.
 
    Python — radon for complexity, joined to the coverage.json from step 3.
    **`<scope>` here must be cwd-relative, exactly matching what step 3's
@@ -154,8 +155,8 @@ suite isn't watching it at all.
    and the coverage config were not derived from the same path:
    ```sh
    uvx radon@6.0.1 cc -j <scope> \
-     --exclude "*/node_modules/*,*/.venv/*,*/dist/*,*/vendor/*,*/.git/*,*/build/*,*/worktrees/*,test_*,*_test.py,*/test_*,*/*_test.py,tests/*,*/tests/*,fixtures/*,*/fixtures/*" \
-     > <tmpdir>/radon.json
+     --exclude "*/node_modules/*,*/.venv/*,*/dist/*,*/vendor/*,*/.git/*,*/build/*,*/worktrees/*,*/.scratch/*,test_*,*_test.py,*/test_*,*/*_test.py,tests/*,*/tests/*,fixtures/*,*/fixtures/*" \
+     > <report-dir>/radon.json
    ```
 
    The radon command is exact-pinned to the version `uv.lock` holds: the
@@ -169,11 +170,11 @@ suite isn't watching it at all.
    `latest` resolves to on the day the audit runs):
    ```sh
    npx --yes -p @barney-media/crap-typescript@0.5.1 crap-typescript \
-     --format json --test-runner auto <scope> > <tmpdir>/crap_typescript.json
+     --format json --test-runner auto <scope> > <report-dir>/crap_typescript.json
    ```
    Exit code `2` means "CRAP threshold exceeded" (the package's *own* 6.0
    default gate, unrelated to this skill's floor/gates) — not a failure of
-   the run; still read `<tmpdir>/crap_typescript.json`, it's valid. Exit code
+   the run; still read `<report-dir>/crap_typescript.json`, it's valid. Exit code
    `1` is a real failure (bad args, IO, parse error) — fail loudly per step
    3. See "TypeScript path" below for the fallback if the package can't run
    at all.
@@ -181,8 +182,8 @@ suite isn't watching it at all.
 5. **Score.** Feed the captured JSON to the tested pure core — same
    `score()` either way:
    ```sh
-   python3 ~/.agents/skills/crap-audit/audit.py <tmpdir>/radon.json coverage.json          # Python
-   python3 ~/.agents/skills/crap-audit/audit.py --ts <tmpdir>/crap_typescript.json         # TypeScript
+   python3 ~/.agents/skills/crap-audit/audit.py <report-dir>/radon.json coverage.json          # Python
+   python3 ~/.agents/skills/crap-audit/audit.py --ts <report-dir>/crap_typescript.json         # TypeScript
    ```
    `audit.py`'s `main()` prints the whole `score()` result as one JSON
    object — `findings` (bucket ≥ floor), `under_floor` (`count` + a small
@@ -190,9 +191,8 @@ suite isn't watching it at all.
    row, sorted) — nothing further to call.
 
 6. **Write the deliverables and render the report — the default output.**
-   This audit touches no code: it's a report, not a fix. Resolve `<tmpdir>`
-   per `~/.agents/skills/all-audits/harness/AUDIT-RUN.md`'s write-and-deliver
-   step. Write to `<tmpdir>/crap-audit-<timestamp>/`:
+   This audit touches no code: it's a report, not a fix. Write to step 4's
+   `<report-dir>`:
 
    - **`findings.jsonl`** — one line per finding (CRAP ≥ floor), the
      `score()` result's `findings` list verbatim, each row already carrying
@@ -260,8 +260,8 @@ suite isn't watching it at all.
      - **Full record** — one line pointing at `findings.jsonl` and one at
        `ranking.jsonl`, both beside the report.
 
-   Then open the report (`xdg-open`/`open`/`start`) and print its absolute
-   path — unless invoked from inside an `all-audits` sweep, which instead
+   Then open the report as `~/.agents/skills/all-audits/harness/HTML-REPORT.md`
+   says and print its absolute path — unless invoked from inside an `all-audits` sweep, which instead
    names a manifest path in its prompt to write to (see
    `~/.agents/skills/all-audits/harness/AUDIT-RUN.md#the-manifest`)
    and says not to open anything.
@@ -297,7 +297,7 @@ message saying so on an older Node.
    so concurrent files share it):
    `bash ~/.agents/skills/crap-audit/capped-run.sh 6G -- node --test <files>`.
 4. `node ~/.agents/skills/crap-audit/merge-hits.cjs "$CRAP_HITS" >
-   <tmpdir>/coverage-final.json`, then feed that to the Istanbul fallback
+   <report-dir>/coverage-final.json`, then feed that to the Istanbul fallback
    join under "TypeScript path" below.
 
 ## TypeScript path

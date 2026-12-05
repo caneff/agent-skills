@@ -1,5 +1,6 @@
 """Tests for skill-audit's frontmatter helpers."""
 
+import shutil
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -131,7 +132,8 @@ def test_cli_report_lists_stale_model_invocable_skills(env, capsys):
     table = out.split("-" * 62)[1].split("2 model-invocable")[0]
     order = [ln.split()[0] for ln in table.strip().splitlines()]
     assert order == ["never-used", "old", "fresh", "manual"]
-    assert "To flip: uv run --no-project python" in out and "--flip <nums>" in out
+    assert "To flip: uv run --no-project python" in out
+    assert "--flip <nums> --skills-dir <workspace>" in out
     assert " 45 --flip" not in out
 
 
@@ -154,42 +156,122 @@ def test_cli_uses_directory_name_without_frontmatter_name(env, capsys):
     assert "dirname" in capsys.readouterr().out
 
 
-def test_cli_flip_flips_picked_numbers_and_reports_the_rest(env, capsys):
+def _workspace(skills, tmp_path):
+    """A copy of the skills tree, standing for a code-lane workspace."""
+    ws = tmp_path / "workspace"
+    shutil.copytree(skills, ws)
+    return ws
+
+
+def _flagged(path):
+    return "disable-model-invocation" in path.read_text(encoding="utf-8")
+
+
+def test_cli_flip_writes_only_in_the_named_workspace(env, tmp_path, capsys):
     import audit
 
     skills, _ = env
     a = _make_skill(skills, "a")
     b = _make_skill(skills, "b")
-    assert audit.main(["--flip", "1,9"]) == 0
+    ws = _workspace(skills, tmp_path)
+    assert audit.main(["--flip", "1,9", "--skills-dir", str(ws)]) == 1
     out = capsys.readouterr().out
     assert "9: out of range (1–2) — skipped" in out
     assert "1. a: flipped to slash-only" in out or "1. b: flipped to slash-only" in out
-    flipped = [
-        p for p in (a, b) if "disable-model-invocation" in p.read_text(encoding="utf-8")
-    ]
+    assert [_flagged(a), _flagged(b)] == [False, False], "the live tree is untouched"
+    flipped = [n for n in "ab" if _flagged(ws / n / "SKILL.md")]
     assert len(flipped) == 1
-    assert "Re-run without --flip to see the updated report." in out
+    assert "ship" in out and "code lane" in out
 
 
-def test_cli_flip_twice_is_out_of_range(env, capsys):
+def test_cli_flip_twice_says_the_workspace_is_already_flipped(env, tmp_path, capsys):
     import audit
 
-    skills, _logs = env
+    skills, _ = env
     _make_skill(skills, "only")
-    audit.main(["--flip", "1"])
+    ws = _workspace(skills, tmp_path)
+    args = ["--flip", "1", "--skills-dir", str(ws)]
+    audit.main(args)
     capsys.readouterr()
-    # after flipping it is no longer stale, so list is empty → out of range
-    audit.main(["--flip", "1"])
-    assert "out of range (1–0)" in capsys.readouterr().out
+    assert audit.main(args) == 0
+    assert "1. only: already slash-only" in capsys.readouterr().out
 
 
-def test_flip_picked_says_already_slash_only_for_a_flagged_skill(tmp_path, capsys):
-    path = tmp_path / "SKILL.md"
-    path.write_text(SRC, encoding="utf-8")
+def test_cli_flip_without_a_workspace_is_refused(env, capsys):
+    import audit
+
+    skills, _ = env
+    a = _make_skill(skills, "a")
+    with pytest.raises(SystemExit) as stop:
+        audit.main(["--flip", "1"])
+    assert stop.value.code == 2
+    assert "--flip needs --skills-dir" in capsys.readouterr().err
+    assert not _flagged(a)
+
+
+@pytest.mark.parametrize("through_a_link", [False, True])
+def test_cli_flip_refuses_the_live_skills_tree(env, tmp_path, capsys, through_a_link):
+    import audit
+
+    skills, _ = env
+    a = _make_skill(skills, "a")
+    named = skills
+    if through_a_link:
+        named = tmp_path / "link"
+        named.symlink_to(skills)
+    with pytest.raises(SystemExit) as stop:
+        audit.main(["--flip", "1", "--skills-dir", str(named)])
+    assert stop.value.code == 2
+    assert "is the live skills tree" in capsys.readouterr().err
+    assert not _flagged(a)
+
+
+def test_cli_flip_refuses_a_workspace_that_does_not_exist(env, tmp_path, capsys):
+    import audit
+
+    skills, _ = env
+    _make_skill(skills, "a")
+    with pytest.raises(SystemExit) as stop:
+        audit.main(["--flip", "1", "--skills-dir", str(tmp_path / "gone")])
+    assert stop.value.code == 2
+    assert "no such folder" in capsys.readouterr().err
+
+
+def test_cli_flip_fails_on_a_skill_the_workspace_lacks(env, tmp_path, capsys):
+    import audit
+
+    skills, _ = env
+    _make_skill(skills, "a")
+    ws = tmp_path / "empty"
+    ws.mkdir()
+    assert audit.main(["--flip", "1", "--skills-dir", str(ws)]) == 1
+    assert "no a/SKILL.md in" in capsys.readouterr().out
+    assert list(ws.iterdir()) == []
+
+
+def test_cli_flip_never_writes_through_a_link_out_of_the_workspace(
+    env, tmp_path, capsys
+):
+    import audit
+
+    skills, _ = env
+    a = _make_skill(skills, "a")
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "a").symlink_to(skills / "a")
+    assert audit.main(["--flip", "1", "--skills-dir", str(ws)]) == 1
+    assert "points outside" in capsys.readouterr().out
+    assert not _flagged(a)
+
+
+def test_flip_picked_says_already_slash_only_for_a_flagged_skill(env, tmp_path, capsys):
+    skills, _ = env
+    path = _make_skill(skills, "only")
+    ws = _workspace(skills, tmp_path)
     skill = Skill.make("only", str(path), True, None, NOW, 45)
-    flip_picked([skill], [1])
+    assert flip_picked([skill], [1], str(ws)) is True
     assert "1. only: flipped to slash-only" in capsys.readouterr().out
-    flip_picked([skill], [1])
+    assert flip_picked([skill], [1], str(ws)) is True
     assert "1. only: already slash-only" in capsys.readouterr().out
 
 

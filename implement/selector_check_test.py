@@ -1091,7 +1091,7 @@ def gone(pid_file):
     for _ in range(50):
         try:
             state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
-        except FileNotFoundError:
+        except (FileNotFoundError, ProcessLookupError):  # reaped before or mid-read
             return True
         if state == "Z":
             return True
