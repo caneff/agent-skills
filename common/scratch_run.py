@@ -42,29 +42,57 @@ def _kill(proc):
         proc.stdout.close()
 
 
-def run_group(cmd, cwd, timeout, out=None, preexec=None):
+# `run_group(..., lifeline=True)`: the group leader holds a read end whose
+# write end only the caller has, and kills its own group when that closes, so
+# a caller that is SIGKILLed (which reaches its group, not this one) still
+# takes the command with it (#2240).
+_LIFELINE = """exec 3<&0
+(read _ <&3; kill -KILL 0) >/dev/null 2>&1 &
+watch=$!
+"$@" </dev/null 3<&-
+status=$?
+kill "$watch"
+exit $status"""
+
+
+def run_group(
+    cmd,
+    cwd,
+    timeout,
+    out=None,
+    preexec=None,
+    stderr=subprocess.STDOUT,
+    lifeline=False,
+):
     """`(exit code, output)` of `cmd` in its own process group, with the git-redirecting variables
     scrubbed. With `out` (an open file) the output goes there and `output` is ''. Past `timeout`
     seconds the whole group is killed and `ScratchError` raised; a command that cannot start raises
-    `OSError`."""
-    proc = subprocess.Popen(
-        cmd,
-        cwd=cwd,
-        stdout=out or subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        env=shellcmd.scrubbed_env(),
-        start_new_session=True,
-        preexec_fn=preexec,
-    )
+    `OSError`. `stderr` is where stderr goes, with the output by default. `lifeline` also kills the
+    group when this process dies without unwinding; a command that cannot start then exits 127."""
+    ends = os.pipe() if lifeline else ()
     try:
-        text, _ = proc.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        _kill(proc)
-        raise ScratchError(f"{cmd[0]} passed the {timeout}s wall clock") from None
-    except BaseException:
-        _kill(proc)
-        raise
+        proc = subprocess.Popen(
+            ["sh", "-c", _LIFELINE, "sh", *cmd] if lifeline else cmd,
+            cwd=cwd,
+            stdin=ends[0] if ends else None,
+            stdout=out or subprocess.PIPE,
+            stderr=stderr,
+            text=True,
+            env=shellcmd.scrubbed_env(),
+            start_new_session=True,
+            preexec_fn=preexec,
+        )
+        try:
+            text, _ = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _kill(proc)
+            raise ScratchError(f"{cmd[0]} passed the {timeout}s wall clock") from None
+        except BaseException:
+            _kill(proc)
+            raise
+    finally:
+        for end in ends:
+            os.close(end)
     return proc.returncode, text or ""
 
 
