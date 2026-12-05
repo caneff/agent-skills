@@ -4,7 +4,7 @@
 record and dispositions file of one repo. `<repo>` is the repo's own name off
 the common `.git` directory (never the worktree's), folded by `fold_repo`. This
 module is the one place that rule is written; the ledger, counts, fix-check,
-codex-audit, the brief renderers and the tally import it from here.
+gemini-audit, the brief renderers and the tally import it from here.
 """
 
 import os

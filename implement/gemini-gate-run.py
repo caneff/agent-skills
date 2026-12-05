@@ -340,6 +340,22 @@ def render(findings: list[dict]) -> str:
     return text
 
 
+def review(brief: str, base: str, sha: str, timeout: int) -> tuple[list[dict], str]:
+    """One `agy` review of `brief` and `<base>...<sha>`, read in a disposable copy at `sha`:
+    (its findings, their `.out` text). Raises NoReading, or QuotaReached. The pass here and
+    `gemini-audit.py` both review through this."""
+    diff = shellcmd.git(
+        ["diff", "--no-color", "--no-ext-diff", f"{base}...{sha}"]
+    ).stdout
+    sent, sentinels = messages(
+        f"===== TICKET =====\n{brief}\n\n===== DIFF {base}...{sha} =====\n{diff}"
+    )
+    with disposable_copy(sha) as copy:
+        results = run_agy(sent, copy, timeout)
+    findings = read_findings(results[-1], sent, sentinels)
+    return findings, render(findings)
+
+
 def append_row(a, repo: str, *extra: str) -> bool:
     cmd = [sys.executable, str(LEDGER_CLI), "append", "--repo", repo]
     cmd += ["--ticket", str(a.ticket), "--type", "gemini-gate", *extra]
@@ -408,16 +424,7 @@ def main():
     code, why = 0, None
     try:
         launch = head()
-        diff = shellcmd.git(
-            ["diff", "--no-color", "--no-ext-diff", f"{a.base}...{launch}"]
-        ).stdout
-        sent, sentinels = messages(
-            f"===== TICKET =====\n{body}\n\n===== DIFF {a.base}...{launch} =====\n{diff}"
-        )
-        with disposable_copy(launch) as copy:
-            results = run_agy(sent, copy, a.timeout_seconds)
-        findings = read_findings(results[-1], sent, sentinels)
-        text = render(findings)
+        findings, text = review(body, a.base, launch, a.timeout_seconds)
     except QuotaReached as e:
         out.write_text(f"Gemini error: quota reached: {e}\n")
         return finish(
