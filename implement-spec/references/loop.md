@@ -56,7 +56,8 @@ landing the frontier is recomputed and every free slot is filled from it.
 
 ## Closure freshness, and the hub landing
 
-At each dispatch the closures are re-resolved against current `main` —
+At each dispatch the closures are re-resolved against current
+`origin/spec-<n>` (`origin/<default>` for a one-slice spec) —
 **one hop**, `closure.py`'s declared ceiling — the candidate's own and every
 in-flight clump's, since the run file stores a clump's tickets and workspace
 but no closure, and a closure stored at claim time is exactly what goes

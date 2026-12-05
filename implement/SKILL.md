@@ -1096,13 +1096,11 @@ closed.
    workspace and deletes the branch after.
 4. **Answer every outstanding question from this worker**, then **wait for
    it to go idle** (`SendMessage` with `notify_when_idle: true`), then clean
-   up from the primary checkout. The order is answer, then merge, then
-   cleanup, and answering here — after step 3, before cleanup — satisfies
-   it. The answer goes **before cleanup**, not merely before the merge:
-   `merge-cleanup` closes the worker's pane, and an answer sent after that
-   reaches nobody. What counts as outstanding, the incident behind the rule,
-   and the procedure for two branches in the same files:
-   [`implement-spec/references/merge-tail.md`](~/.agents/skills/implement-spec/references/merge-tail.md) § Answer, then merge, then cleanup.
+   up from the primary checkout. The answer goes **before cleanup**; the merge
+   may come before or after it, so answering here, after step 3, satisfies
+   the rule. Why, what counts as outstanding, and the procedure for two
+   branches in the same files:
+   [`implement-spec/references/merge-tail.md`](~/.agents/skills/implement-spec/references/merge-tail.md) § Answer before cleanup.
 
    ```
    cd <absolute primary checkout> && merge-cleanup --repo <absolute primary checkout> implement-<n>
