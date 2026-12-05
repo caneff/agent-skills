@@ -21,9 +21,11 @@ from gemini_usage_fixtures import (
     FAKE_AGY,
     bucket,
     cache,
+    reply,
 )
 
 HELPER = HERE / "gemini-usage.py"
+GATE = HERE.parents[2] / "implement" / "gemini-usage-gate.py"
 
 
 @pytest.fixture
@@ -92,6 +94,32 @@ def test_one_unreadable_window_is_marked_beside_the_other(home):
         ),
     )
     assert run(home) == "5h ? · 7d 12% 6d"
+
+
+def test_the_cell_shows_the_reading_a_gate_run_cached(home):
+    """The cell's only writer is the usage gate: with no cache, one gate run reads `agy` and
+    the next render shows that reading without calling `agy` itself."""
+    now = time.time()
+    live = reply(
+        [
+            bucket("gemini-weekly", 12, now + 6 * DAY + 600),
+            bucket("gemini-5h", 3, now + 3 * 3600),
+        ]
+    )
+    gate = subprocess.run(
+        [sys.executable, str(GATE)],
+        env={
+            "HOME": str(home),
+            "PATH": str(home / "bin"),
+            "FAKE_AGY": json.dumps(live),
+        },
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert gate.returncode == 0, gate.stdout + gate.stderr
+    (home / "agy-called").unlink()  # the gate's own read; `run` checks the render's
+    assert run(home) == "5h 3% · 7d 12% 6d"
 
 
 @pytest.mark.parametrize(

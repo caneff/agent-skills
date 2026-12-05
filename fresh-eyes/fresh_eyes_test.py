@@ -277,6 +277,14 @@ def test_note_names_question_files_and_model(world):
     assert f"## Answer\n\n{ANSWER}\n\n## Sentinels\n\nCHUNK-01-OF-01-" in text
 
 
+def test_note_records_the_weekly_quota_remaining_before_the_run(world):
+    world.env["FAKE_USAGE"] = usage(62.5)
+    proc = world.run()
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    (note,) = world.notes()
+    assert "- Gemini weekly quota remaining before the run: 37.5%\n" in note.read_text()
+
+
 def test_a_second_note_of_the_day_keeps_the_first(world):
     assert world.run().returncode == 0
     first = world.notes()[0].read_text()
