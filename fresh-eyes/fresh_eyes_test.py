@@ -30,7 +30,7 @@ GIT = shutil.which("git")
 # Logs every call to $HOME/agy-calls. `/usage` answers $FAKE_USAGE; a
 # stream-json run records its stdin and cwd and prints $FAKE_STREAM.
 STUB = f"""#!{sys.executable}
-import json, os, sys
+import json, os, sys, time
 home = os.environ["HOME"]
 args = sys.argv[1:]
 open(os.path.join(home, "agy-calls"), "a").write(json.dumps(args) + "\\n")
@@ -42,6 +42,7 @@ if args == ["-p", "/usage", "--output-format", "json"]:
 open(os.path.join(home, "agy-stdin"), "w").write(sys.stdin.read())
 open(os.path.join(home, "agy-cwd"), "w").write(
     json.dumps([os.getcwd(), os.listdir(".")]))
+time.sleep(float(os.environ.get("FAKE_SLEEP", "0")))
 sys.stdout.write(os.environ.get("FAKE_STREAM", ""))
 sys.exit(int(os.environ.get("FAKE_EXIT", "0")))
 """
@@ -193,11 +194,11 @@ def test_named_files_replace_the_default_set(world):
 
 def test_agy_runs_on_carbon_over_stdin_in_an_empty_directory(world):
     # Past Linux's 128 KiB limit on one argument: the bundle cannot ride argv.
-    world.put("big.md", "x" * 300_000 + "\n")
+    world.put("big.md", "x" * 150_000 + "\n")
     world.git("add", "big.md")
     proc = world.run()
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert "x" * 300_000 in world.prompt()
+    assert "x" * 150_000 in world.prompt()
     (args,) = world.model_runs()
     assert args[args.index("--model") + 1] == "gemini-4-carbon-high"
     assert args[args.index("--input-format") + 1] == "stream-json"
@@ -272,6 +273,28 @@ def test_bad_input_calls_no_model(world, args, question, said):
     assert proc.returncode == 1, proc.stdout + proc.stderr
     assert said in proc.stderr
     assert world.model_runs() == []
+
+
+def test_a_bundle_agy_would_cut_is_refused(world):
+    # agy kept 192,000 bytes of a 1.8 MB message and answered on the rest
+    # (docs/research/2026-12-05-agy-headless-message-limit.md).
+    world.put("big.md", "x" * 190_000 + "\n")
+    world.git("add", "big.md")
+    proc = world.run()
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "over the 180000-byte limit" in proc.stderr
+    assert world.model_runs() == []
+    assert world.notes() == []
+
+
+def test_an_answer_cut_off_by_the_print_timeout_writes_no_note(world):
+    # At its print timeout agy cancels the turn and still reports SUCCESS, exit 0.
+    world.env["FAKE_SLEEP"] = "1.2"
+    world.env["FAKE_STREAM"] = stream(response="half an answ")
+    proc = world.run("--timeout-seconds", "1")
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "1s print timeout" in proc.stderr
+    assert world.notes() == []
 
 
 def test_the_skill_is_model_invocable():

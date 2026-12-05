@@ -12,7 +12,7 @@ The weekly Gemini reading comes first, through the usage gate's own reader
 rations reviews, and this is a question.
 
 `agy` takes the bundle as one stream-json line on stdin, since Linux caps one
-argument at 128 KiB. It runs in an empty temporary directory under
+argument at 128 KiB; a prompt over MAX_PROMPT_BYTES is refused. It runs in an empty temporary directory under
 `--sandbox`: headless `agy` can write files
 (`docs/research/gemini-agy-plan-mode-write-check-2026-12-05.md`), and this one
 is given nothing of the repo's to write to. Plan mode is not used: it makes
@@ -43,6 +43,10 @@ GATE = HERE.parent / "implement" / "gemini-usage-gate.py"
 MODEL = "gemini-4-carbon-high"
 # Percent of the weekly window that must remain: Claude invokes this itself.
 FLOOR_PERCENT = 30
+# `agy` cuts a longer stdin message and answers on what is left, still reporting
+# SUCCESS: it kept 192,000 bytes of 1.8 MB
+# (docs/research/2026-12-05-agy-headless-message-limit.md).
+MAX_PROMPT_BYTES = 180_000
 # Under the ten minutes a foreground tool call gets.
 TIMEOUT_SECONDS = 540
 RESEARCH = Path("docs") / "research"
@@ -162,6 +166,7 @@ def ask(prompt: str, timeout: int) -> dict:
     ):
         stdin.write(line)
         stdin.seek(0)
+        started = time.monotonic()
         try:
             proc = subprocess.run(
                 argv, cwd=work, stdin=stdin, stdout=stdout, stderr=stderr,
@@ -171,10 +176,16 @@ def ask(prompt: str, timeout: int) -> dict:
             raise Refusal(f"`agy` did not finish in {timeout + 30}s") from None
         except OSError as exc:
             raise Refusal(f"cannot run `agy`: {exc}") from None
+        elapsed = time.monotonic() - started
         stdout.seek(0)
         stderr.seek(0)
         result = result_event(stdout.read())
         said = stderr.read().strip()[-2000:]
+    # At its print timeout `agy` cancels the turn and still reports SUCCESS, exit 0.
+    if elapsed >= timeout:
+        raise Refusal(
+            f"`agy` ran into its {timeout}s print timeout: the answer is missing or cut off"
+        )
     detail = (result or {}).get("error") or said or "no message"
     if proc.returncode != 0:
         raise Refusal(f"`agy` exited {proc.returncode}: {detail}")
@@ -250,6 +261,12 @@ def run(args: argparse.Namespace) -> Path:
         raise Refusal(f"question file is empty: {args.question_file}")
     names, text = bundle(paths, root)
     prompt = PREAMBLE.format(question=question, bundle=text)
+    size = len(prompt.encode())
+    if size > MAX_PROMPT_BYTES:
+        raise Refusal(
+            f"the prompt is {size} bytes, over the {MAX_PROMPT_BYTES}-byte limit "
+            "past which `agy` cuts it; name fewer files"
+        )
     print(
         f"sending {len(names)} files, {len(prompt.encode())} bytes, to {MODEL}",
         flush=True,
