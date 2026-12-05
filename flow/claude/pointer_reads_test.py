@@ -173,23 +173,25 @@ def test_a_spec_run_session_counts_as_covered(tmp_path):
 class Recount:
     """A scratch clone with a bare origin, fake `gh` and `crontab` on PATH, and one synthetic transcript."""
 
-    def __init__(self, tmp):
+    def __init__(self, tmp, branch="main"):
         self.tmp = tmp
+        self.branch = branch
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         self.env = env
         origin = self.tmp / "origin.git"
         subprocess.run(
-            ["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True
+            ["git", "init", "-q", "--bare", "-b", branch, str(origin)], check=True
         )
         seed = self.tmp / "seed"
-        subprocess.run(["git", "init", "-q", "-b", "main", str(seed)], check=True)
+        subprocess.run(["git", "init", "-q", "-b", branch, str(seed)], check=True)
         fixture_identity.configure(str(seed), str(self.tmp))
         (seed / "docs" / "research").mkdir(parents=True)
         (seed / NOTE).write_text("# note\n")
         self.git(seed, "add", "-A")
         self.git(seed, "commit", "-q", "-m", "seed")
         self.git(seed, "remote", "add", "origin", str(origin))
-        self.git(seed, "push", "-q", "origin", "main")
+        self.git(seed, "push", "-q", "origin", branch)
+        self.git(seed, "remote", "set-head", "origin", branch)
         self.root = seed
         self.origin = origin
         self.projects = self.tmp / "projects"
@@ -253,9 +255,15 @@ class Recount:
             env=self.env,
         )
 
-    def origin_note(self):
+    def origin_note(self, branch=None):
         return subprocess.run(
-            ["git", "--git-dir", str(self.origin), "show", f"main:{NOTE}"],
+            [
+                "git",
+                "--git-dir",
+                str(self.origin),
+                "show",
+                f"{branch or self.branch}:{NOTE}",
+            ],
             capture_output=True,
             text=True,
             env=self.env,
@@ -307,6 +315,34 @@ def test_a_second_run_after_a_lost_crontab_removal_does_not_append_twice(rc):
     assert out.returncode == 0, out.stdout + out.stderr
     assert rc.origin_note().count("## Re-count") == 1
     assert TAG not in rc.crontab_file.read_text()
+
+
+def test_recount_lands_on_a_default_branch_that_is_not_main(tmp_path):
+    rc = Recount(tmp_path, branch="dev")
+    # A prod branch beside it, as in a two-branch repo: it must not move.
+    rc.git(rc.root, "push", "-q", "origin", "dev:main")
+    rc.gh({"state": "CLOSED", "closedAt": "2026-10-05T12:00:00Z"})
+    # Origin's default branch is ahead of this checkout: the recount has to
+    # fetch it, or its push is not a fast-forward.
+    other = tmp_path / "other"
+    rc.git(tmp_path, "clone", "-q", str(rc.origin), str(other))
+    fixture_identity.configure(str(other), str(tmp_path))
+    rc.git(other, "commit", "-q", "--allow-empty", "-m", "ahead")
+    rc.git(other, "push", "-q", "origin", "dev")
+    out = rc.recount("2026-10-19T12:00:00Z")
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "## Re-count 2026-10-19" in rc.origin_note("dev")
+    assert rc.origin_note("main") == "# note\n"
+
+
+def test_no_recorded_default_branch_is_an_error_never_main(rc):
+    rc.git(rc.root, "remote", "set-head", "origin", "--delete")
+    rc.gh({"state": "CLOSED", "closedAt": "2026-10-05T12:00:00Z"})
+    out = rc.recount("2026-10-19T12:00:00Z")
+    assert out.returncode != 0
+    assert "git remote set-head origin -a" in out.stderr
+    assert rc.origin_note() == "# note\n"
+    assert TAG in rc.crontab_file.read_text()
 
 
 @pytest.mark.parametrize(

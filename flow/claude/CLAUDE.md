@@ -12,8 +12,9 @@
   pushed branch, and I get the PR command.
 - **Gate 2 — code or not:** code (executed, imported or wired into the
   harness; a `SKILL.md`; any mixed diff) takes the code lane in its own
-  workspace, never the primary checkout; the rest auto-ships on `main`.
-  A repo's declared one-off lane (`WORKFLOW.md` § Gate 2) also auto-ships.
+  workspace, never the primary checkout; the rest auto-ships on the default
+  branch. A repo's declared one-off lane (`WORKFLOW.md` § Gate 2) also
+  auto-ships.
 - A denied step is reported verbatim and stops; never reach it another way.
 - **Commit identity comes from the checkout:** never `-c user.email` or
   `-c user.name`. The commit-identity guard enforces it.
