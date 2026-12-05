@@ -642,7 +642,7 @@ live and not from the cache. Once the gate above has ruled on the run, write
 its row from the record, with `<repo>` the review cache's directory name:
 
 ```
-python3 ~/.agents/skills/multi-axis-code-review/review_ledger.py append --repo <repo> --ticket <n> --type codex-gate
+python3 ~/.agents/skills/multi-axis-code-review/review_ledger.py append --repo <repo> --ticket <n> --type gemini-gate
 ```
 
 A usage reading that fails, on either side, is `unknown`, never zero, and so

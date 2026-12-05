@@ -8,7 +8,7 @@ from the fixture, never read back from the module:
   1. The merge gate on four PRs, each measured from its own branch against `main` and then squash
      merged (#1358, #1359):
        PR #101, ticket 11: 120 counted lines beside 600 lines of tests and Markdown, usage 40%
-         -> 40, `under size threshold (120 < 300)`, recorded as a `codex-gate` skip row, reason `size`.
+         -> 40, `under size threshold (120 < 300)`, recorded as a `gemini-gate` skip row, reason `size`.
        PR #102, ticket 12: 50 counted lines, ticket labelled `needs-gemini`, usage 40%
          -> 0, a proceed: the label forces the pass past the size check. No skip row.
        PR #103, ticket 13: exactly 300 counted lines, usage 75%
@@ -16,17 +16,17 @@ from the fixture, never read back from the module:
        PR #104, ticket 14: 50 counted lines, labelled `needs-gemini`, usage 75%
          -> 20 at the ceiling: the label lifts the size check only. A skip row, reason `ceiling`.
      With the kill switch present the same gate answers 20 for every PR, before the size check.
-  2. The third pass is gone (#1360): `review_ledger.py append --type codex-third` refuses, and a
-     `codex-second` skip row is still accepted.
+  2. The retired Codex types are gone (#2244): `review_ledger.py append --type codex-gate` is
+     refused, and writes nothing.
   3. The weekly audit (#1361, #1362), usage still 75%: `--audit` lifts the ceiling, the range is the
      three skipped PRs and not #102 (which had its pass), the dry run's finding is attributed to the
-     audited PR that touched its file, one `codex-audit` ledger row lists the three PRs, and the
+     audited PR that touched its file, one `gemini-audit` ledger row lists the three PRs, and the
      `next:` line names the newest merge.
   4. `mark` moves the audit mark to that sha; the next run finds nothing and stops with 3, recording
-     a `codex-audit` skip row with reason `empty`. At 100% usage the audit stops at the gate with 20,
+     a `gemini-audit` skip row with reason `empty`. At 100% usage the audit stops at the gate with 20,
      recording a skip row with the gate's cap line: `--audit` lifts the ceiling, never the cap.
-  5. `review_ledger.py report --format json` counts what the week wrote: three `codex-gate` rows, all
-     skipped (#102's launched pass is not run here, so it writes none); three `codex-audit` rows, two
+  5. `review_ledger.py report --format json` counts what the week wrote: three `gemini-gate` rows, all
+     skipped (#102's launched pass is not run here, so it writes none); three `gemini-audit` rows, two
      skipped, three audited PRs.
 
 Seam: `bash tests/all.sh`. HOME, the ledger, the review cache and
@@ -115,7 +115,7 @@ class Week(AuditEnv):
 
     def skip(self, ticket, reason):
         r = self.append(
-            "--ticket", ticket, "--type", "codex-gate", "--skip-reason", reason
+            "--ticket", ticket, "--type", "gemini-gate", "--skip-reason", reason
         )
         assert r.returncode == 0, r.stderr
 
@@ -164,11 +164,11 @@ def test_a_week_of_rationed_gates_then_the_audit_of_what_they_skipped(week):
     w.git("checkout", "-q", "main")
     w.git("branch", "-q", "-D", "pr-105")
 
-    r = w.append("--ticket", 12, "--type", "codex-third", "--skip-reason", "x")
-    assert r.returncode != 0
-    assert "retired" in r.stderr
-    r = w.append("--ticket", 12, "--type", "codex-second", "--skip-reason", "ceiling")
-    assert r.returncode == 0, r.stderr
+    before = w.ledger.read_bytes()
+    r = w.append("--ticket", 12, "--type", "codex-gate", "--skip-reason", "ceiling")
+    assert r.returncode == 2
+    assert "invalid choice: 'codex-gate'" in r.stderr
+    assert w.ledger.read_bytes() == before
 
     # The weekly audit, still at 75%: the ceiling is lifted for it, and it reviews exactly the
     # three PRs that skipped their gate.
@@ -200,7 +200,7 @@ def test_a_week_of_rationed_gates_then_the_audit_of_what_they_skipped(week):
         f"next: confirm and file each finding (implement/codex-audit.md), then "
         f"`codex-audit.py mark --sha {m104}`"
     ) in r.stdout
-    [audit] = w.rows("codex-audit")
+    [audit] = w.rows("gemini-audit")
     assert audit["prs"] == [101, 103, 104]
     assert audit["range"] == f"{w.root}..{m104}"
     brief = next(w.cache.glob("codex-audit-*-brief.md")).read_text()
@@ -231,7 +231,7 @@ def test_a_week_of_rationed_gates_then_the_audit_of_what_they_skipped(week):
     )
     assert r.returncode == 3, r.stdout + r.stderr
     assert "nothing to audit" in r.stdout
-    assert [a["skip_reason"] for a in w.rows("codex-audit")[1:]] == ["empty"]
+    assert [a["skip_reason"] for a in w.rows("gemini-audit")[1:]] == ["empty"]
     w.set_usage(100)
     r = w.run_cli(
         AUDIT,
@@ -248,17 +248,17 @@ def test_a_week_of_rationed_gates_then_the_audit_of_what_they_skipped(week):
     )
     assert r.returncode == 20, r.stdout + r.stderr
     assert "gemini usage 100% — capped" in r.stdout
-    assert "gemini usage 100% — capped" in w.rows("codex-audit")[2]["skip_reason"]
+    assert "gemini usage 100% — capped" in w.rows("gemini-audit")[2]["skip_reason"]
 
     r = w.run_cli(LEDGER_CLI, "report", "--ledger", w.ledger, "--format", "json")
     assert r.returncode == 0, r.stderr
     by_type = {t["type"]: t for t in json.loads(r.stdout)["types"]}
-    assert (by_type["codex-gate"]["rows"], by_type["codex-gate"]["skipped_rows"]) == (
+    assert (by_type["gemini-gate"]["rows"], by_type["gemini-gate"]["skipped_rows"]) == (
         3,
         3,
     )
     assert (
-        by_type["codex-audit"]["rows"],
-        by_type["codex-audit"]["skipped_rows"],
-        by_type["codex-audit"]["audited_prs"],
+        by_type["gemini-audit"]["rows"],
+        by_type["gemini-audit"]["skipped_rows"],
+        by_type["gemini-audit"]["audited_prs"],
     ) == (3, 2, 3)

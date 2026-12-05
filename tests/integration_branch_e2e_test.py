@@ -109,7 +109,7 @@ class SpecLife:
             "--ticket",
             "3",
             "--type",
-            "codex-gate",
+            "gemini-gate",
             "--skip-reason",
             "size",
         )
