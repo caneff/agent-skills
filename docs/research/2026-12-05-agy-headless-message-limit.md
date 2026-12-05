@@ -84,3 +84,27 @@ a transcript with a compaction step or heading, or any tool call.
 - Files placed in the working directory for the model to read with its tools.
 - Whether the message limit is a fixed byte count or depends on the model.
 - The exact size at which `agy` compacts.
+
+## Can a headless run send files in one turn? (docs read 2026-12-05)
+
+No documented way. Sources: https://antigravity.google/docs/cli/headless/,
+https://antigravity.google/docs/cli/reference/,
+https://antigravity.google/docs/at-mentions?tab=cli,
+https://antigravity.google/docs/learn/context-and-tokens.
+
+- Stream-json input: "`text` is the only supported block type"; any other
+  block ends the session with an error. No attach, file or include flag exists;
+  the nearest is `--add-dir`, which adds a directory to the workspace.
+- `@` mentions pass a path, not contents: "Mentioning a file or folder doesn't
+  paste its contents into your prompt." The agent reads it with its file tools,
+  which `fresh_eyes.py` refuses (and #2263: headless tools run despite
+  `--sandbox`).
+- No per-message byte limit is documented; the 192,000-byte cut above is ours.
+- **Caching.** The headless page's two-turn example reports turn 2 as
+  `"input_tokens":278,…,"cache_read_tokens":30214,"total_tokens":282`: the
+  earlier turn's context is served as cached reads and left out of
+  `total_tokens`. How cached reads count against the Gemini quota is not
+  documented. If they count little, re-sending the session each turn is not
+  what made the first audit cost 24 points, and splitting into several
+  messages costs little; compaction and the tool loop are the likelier cause.
+  The narrowed audit (#2262) is the measurement.
