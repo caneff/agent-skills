@@ -18,9 +18,9 @@ from gemini_usage_fixtures import (
     CACHE_REL,
     DAY,
     EPOCH_ZERO,
-    FAKE_AGY,
     bucket,
     cache,
+    install_agy,
     reply,
 )
 
@@ -31,9 +31,7 @@ GATE = HERE.parents[2] / "implement" / "gemini-usage-gate.py"
 @pytest.fixture
 def home(tmp_path):
     (tmp_path / "bin").mkdir()
-    agy = tmp_path / "bin" / "agy"
-    agy.write_text(FAKE_AGY)
-    agy.chmod(0o755)
+    install_agy(tmp_path / "bin")
     return tmp_path
 
 

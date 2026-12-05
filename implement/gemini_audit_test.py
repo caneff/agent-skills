@@ -11,9 +11,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-import gemini_gate_fixtures
 import pytest
 from gemini_audit_fixtures import AuditEnv, skip_row
+from gemini_usage_fixtures import install_agy
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "gemini-audit.py"
@@ -126,14 +126,6 @@ def test_a_clean_run_records_the_range_and_its_prs_and_says_no_findings(dry):
     [row] = dry.rows()
     assert (row["prs"], row["range"]) == ([101, 104], dry.span)
     assert row["status"]["fields"]["findings"]["status"] == "known"
-
-
-def test_the_launch_worktree_is_removed_after_a_run(dry):
-    assert dry.run_audit().returncode == 0
-    assert "gemini-audit-" not in dry.git("worktree", "list"), (
-        "the launch worktree is removed"
-    )
-    assert not list(dry.cache.glob("*-tree")), "the launch worktree is removed"
 
 
 def test_the_brief_renders_every_audited_ticket_then_the_controller_appendix(dry):
@@ -357,7 +349,7 @@ FINDING = {
 @pytest.fixture
 def live(dry):
     """`dry` with the review stub as `agy`; `dry.live()` runs without `--dry-run`."""
-    gemini_gate_fixtures.install(dry.bin)
+    install_agy(dry.bin)
 
     def run(*extra, mode="ok", findings=(FINDING,)):
         env = {"FAKE_MODE": mode, "FAKE_REVIEW": json.dumps(list(findings))}

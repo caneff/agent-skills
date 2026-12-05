@@ -46,6 +46,9 @@ sys.path.insert(0, str(SPEC))
 import frontier
 import loop
 
+sys.path.insert(0, str(ROOT / "implement"))
+from gemini_usage_fixtures import install_agy
+
 
 def run(*argv, env=None, cwd=None):
     return subprocess.run(
@@ -196,8 +199,7 @@ def test_gemini_gate_percent_names_its_cause(tmp_path):
     (tmp_path / "implement").mkdir()
     gate = tmp_path / "implement" / "gemini-usage-gate.py"
     gate.write_text(GATE.read_text())
-    (tmp_path / "agy").write_text("#!/bin/sh\nexit 1\n")
-    (tmp_path / "agy").chmod(0o755)
+    install_agy(tmp_path)
     p = run(
         gate,
         "--percent",

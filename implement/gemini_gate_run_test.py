@@ -1,11 +1,12 @@
 """`gemini-gate-run.py` is the whole Gemini pass: the usage gate, `agy` in a disposable copy of the
 PR workspace, the findings record, the ledger row and the PR-body line.
 
-Seam: the command line, against a stub `agy` first on PATH (`gemini_gate_fixtures`), a fake `gh`,
+Seam: the command line, against a stub `agy` first on PATH (`gemini_usage_fixtures.install_agy`), a fake `gh`,
 a temporary `$HOME` and a real git repo. Asserts on the line it prints, the files it leaves in the
 review cache, the ledger, and the repo it ran from.
 """
 
+import importlib.util
 import json
 import os
 import subprocess
@@ -18,9 +19,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "common"))
 import fixture_identity
-import gemini_gate_fixtures
 from gemini_audit_fixtures import FAKE_GH, GIT_ENV
-from gemini_usage_fixtures import SWITCH_REL, buckets, reply
+from gemini_usage_fixtures import SWITCH_REL, buckets, install_agy, reply
 
 SCRIPT = HERE / "gemini-gate-run.py"
 TICKET = 'ticket "quoted" $(not run) `x` two  words'
@@ -49,7 +49,7 @@ class Pass:
         self.tmp = tmp
         self.bin = tmp / "bin"
         self.bin.mkdir()
-        gemini_gate_fixtures.install(self.bin)
+        install_agy(self.bin)
         (self.bin / "gh").write_text(FAKE_GH.format(py=sys.executable))
         (self.bin / "gh").chmod(0o755)
         self.repo = tmp / "skills"
@@ -257,6 +257,9 @@ def test_quota_reached_is_a_capped_skip_not_a_failed_pass(pr):
         ("slow", "`agy` ran into its 1s print timeout"),
         ("nosentinel", "the answer lists 0 of 1 sentinels"),
         ("cut", "the transcript does not hold message 1 whole"),
+        ("compaction", "the transcript has a CHECKPOINT step"),
+        ("compaction-text", "the transcript shows a compaction in a GENERIC step"),
+        ("cancelled", "the transcript has a PLANNER_RESPONSE step with status CANCELED"),
     ],
 )
 def test_no_reading_is_a_refused_pass_never_zero_findings(pr, mode, why):
@@ -265,6 +268,36 @@ def test_no_reading_is_a_refused_pass_never_zero_findings(pr, mode, why):
     assert line.startswith(f"Gemini pass: refused: {why}"), line
     assert json.loads(pr.record.read_text())["status"] != 0
     assert pr.findings_field()["status"] == "refused"
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        {"title": None},
+        {"title": "  "},
+        {"severity": "blocker"},
+        {"lines": 12},
+    ],
+    ids=["no title", "blank title", "unknown severity", "lines not text"],
+)
+def test_a_malformed_finding_is_a_refused_pass(pr, broken):
+    finding = {**FINDINGS[0], **broken}
+    finding = {k: v for k, v in finding.items() if v is not None}
+    line = pr.line(pr.run(FAKE_REVIEW=json.dumps([FINDINGS[1], finding])))
+    assert line == "Gemini pass: refused: `agy` finding 2 is malformed"
+    assert pr.findings_field()["status"] == "refused"
+
+
+def test_findings_that_do_not_read_back_from_the_out_are_refused(monkeypatch):
+    """`render` checks its `.out` against the ledger's own reader, so a format the two no longer
+    agree on is a refusal, never a short count."""
+    spec = importlib.util.spec_from_file_location("gemini_gate_run", SCRIPT)
+    runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runner)
+    assert runner.render(FINDINGS).count("\n- [") == 2
+    monkeypatch.setattr(runner, "parse_gemini_out", lambda text: ([], "read one short"))
+    with pytest.raises(runner.NoReading, match="do not read back from the .out: read one short"):
+        runner.render(FINDINGS)
 
 
 def test_a_branch_that_moved_under_the_pass_is_refused(pr):

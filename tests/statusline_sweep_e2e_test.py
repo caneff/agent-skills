@@ -31,6 +31,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "implement"))
+from gemini_usage_fixtures import install_agy
 STATUSLINE = ROOT / "flow/ccstatusline-table"
 SELF_TEST_SCRIPTS = {
     "flow/ccstatusline-table/table-statusline.py": "--selftest",
@@ -51,8 +53,7 @@ def _env(tmp_path):
     or reaches the network; no GIT_* from the caller."""
     stub = tmp_path / "bin"
     stub.mkdir(exist_ok=True)
-    (stub / "agy").write_text('#!/bin/sh\n: >"$HOME/agy-called"\nexit 1\n')
-    (stub / "agy").chmod(0o755)
+    install_agy(stub)
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
     return {

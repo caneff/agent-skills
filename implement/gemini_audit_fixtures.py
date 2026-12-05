@@ -14,7 +14,7 @@ import fixture_identity
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from gemini_usage_fixtures import CACHE_REL, FAKE_AGY, SWITCH_REL, cache
+from gemini_usage_fixtures import CACHE_REL, SWITCH_REL, cache, install_agy
 
 SCRIPT = HERE / "gemini-audit.py"
 
@@ -107,13 +107,10 @@ class AuditEnv(GitRepoCase):
         self.tmp = tmp
         self.bin = self.tmp / "bin"
         self.bin.mkdir()
-        for name, text in (
-            ("gh", FAKE_GH.format(py=sys.executable)),
-            # Never answers (no $FAKE_AGY), so the gate's live `--percent` read is `unknown`.
-            ("agy", FAKE_AGY),
-        ):
-            (self.bin / name).write_text(text)
-            (self.bin / name).chmod(0o755)
+        (self.bin / "gh").write_text(FAKE_GH.format(py=sys.executable))
+        (self.bin / "gh").chmod(0o755)
+        # No $FAKE_AGY, so the gate's live `--percent` read is `unknown`.
+        install_agy(self.bin)
         self.usage = self.tmp / CACHE_REL
         self.usage.parent.mkdir(parents=True)
         self.issues = {}

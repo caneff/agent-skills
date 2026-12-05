@@ -21,7 +21,7 @@ import fixture_identity
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "implement"))
-from gemini_usage_fixtures import CACHE_REL, FAKE_AGY, cache
+from gemini_usage_fixtures import CACHE_REL, cache, install_agy
 
 LINE = HERE / "table-statusline.py"
 
@@ -273,9 +273,7 @@ def env(tmp_path):
     """Temp HOME and an `agy` that fails, so no helper reaches the network."""
     stub = tmp_path / "bin"
     stub.mkdir()
-    agy = stub / "agy"
-    agy.write_text(FAKE_AGY)
-    agy.chmod(0o755)
+    install_agy(stub)
     home = tmp_path / "home"
     home.mkdir()
     return {
@@ -384,6 +382,20 @@ def test_main_gemini_cell_with_no_cache_is_an_unknown_marker(env, repo):
     out = render(env, {"cwd": str(repo)}, repo)
     assert "Gem ?" in cells(out)
     assert not any("100%" in c for c in cells(out))
+
+
+def test_main_gemini_cell_is_unknown_when_its_helper_prints_nothing(
+    monkeypatch, capsys, env, repo
+):
+    """A helper that crashed or timed out prints nothing: the cell says unknown, never vanishes."""
+    real = ts.run
+
+    def silent_gemini(cmd, *args, **kwargs):
+        return "" if cmd[-1].endswith("gemini-usage.py") else real(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(ts, "run", silent_gemini)
+    out = run_main(monkeypatch, capsys, env, {"cwd": str(repo)})
+    assert "Gem ?" in cells(out)
 
 
 def test_main_graft_line_when_wired(env, repo):

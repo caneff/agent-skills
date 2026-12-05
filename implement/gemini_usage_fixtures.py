@@ -1,5 +1,6 @@
-"""Gemini usage fixtures shared by the tests of the usage gate, the status-line helper and the
-audit: an `agy -p /usage` bucket and reply, the cache file the helper keeps, and a fake `agy`.
+"""Gemini usage fixtures shared by the tests of the usage gate, the status-line helper, the
+Gemini pass, the audit and fresh-eyes: an `agy -p /usage` bucket and reply, the cache file the
+helper keeps, and `install_agy`, the one installer of the one stub `agy` (`fake_agy.py`).
 Not a suite: `tests/all.sh` discovers only `*_test.py`."""
 
 import sys
@@ -13,15 +14,15 @@ SWITCH_REL = Path(".config") / "agent-skills" / "gemini-reviews-off"
 # What `agy` reports for the reset of a window it has no reading for.
 EPOCH_ZERO = "1970-01-01T00:00:00Z"
 
-# Answers `-p /usage --output-format json` with $FAKE_AGY, or fails when it is unset; any call
-# leaves `agy-called` in $HOME behind.
-FAKE_AGY = f"""#!{sys.executable}
-import os, sys
-open(os.path.join(os.environ["HOME"], "agy-called"), "a").write(" ".join(sys.argv[1:]) + "\\n")
-if sys.argv[1:] != ["-p", "/usage", "--output-format", "json"] or not os.environ.get("FAKE_AGY"):
-    sys.exit(1)
-print(os.environ["FAKE_AGY"])
-"""
+FAKE_AGY = Path(__file__).with_name("fake_agy.py")
+
+
+def install_agy(bindir):
+    """`fake_agy.py` as `<bindir>/agy`, run by this interpreter whatever PATH holds."""
+    agy = Path(bindir) / "agy"
+    agy.write_text(f"#!{sys.executable}\n" + FAKE_AGY.read_text())
+    agy.chmod(0o755)
+    return agy
 
 
 def stamp(epoch):

@@ -29,11 +29,11 @@ from gemini_usage_fixtures import (
     CACHE_REL,
     DAY,
     EPOCH_ZERO,
-    FAKE_AGY,
     SWITCH_REL,
     bucket,
     buckets,
     cache,
+    install_agy,
     reply,
     stamp,
 )
@@ -62,12 +62,6 @@ def put_cache(home, content):
     return path
 
 
-def stub_agy(bindir):
-    fake = Path(bindir) / "agy"
-    fake.write_text(FAKE_AGY)
-    fake.chmod(0o755)
-
-
 def run(newdir, cache, *args):
     """(exit status, stdout) with `cache` (a dict, a str, or None) as the cache file and a stub
     `agy`, the only thing on `PATH`, that fails."""
@@ -76,7 +70,7 @@ def run(newdir, cache, *args):
         put_cache(d, cache)
     bindir = d / "bin"
     bindir.mkdir()
-    stub_agy(bindir)
+    install_agy(bindir)
     env = {"HOME": str(d), "PATH": str(bindir)}
     p = subprocess.run(
         [sys.executable, GATE, *args], env=env, capture_output=True, text=True
@@ -95,7 +89,7 @@ def run_live(newdir, stale_cache, live, *args, switch=False):
         (d / SWITCH_REL).touch()
     bindir = d / "bin"
     bindir.mkdir()
-    stub_agy(bindir)
+    install_agy(bindir)
     env = {"HOME": str(d), "PATH": str(bindir)}
     if live is not None:
         env["FAKE_AGY"] = live if isinstance(live, str) else json.dumps(live)
@@ -186,7 +180,7 @@ def test_a_five_hour_bucket_with_no_reading_still_proceeds(newdir, make):
     put_cache(d, make())
     bindir = d / "bin"
     bindir.mkdir()
-    stub_agy(bindir)
+    install_agy(bindir)
     p = subprocess.run(
         [sys.executable, GATE],
         env={"HOME": str(d), "PATH": str(bindir)},
@@ -297,7 +291,7 @@ def test_a_fresh_cache_never_calls_agy(newdir):
     put_cache(d, cache(5))
     bindir = d / "bin"
     bindir.mkdir()
-    stub_agy(bindir)
+    install_agy(bindir)
     p = subprocess.run(
         [sys.executable, GATE],
         env={"HOME": str(d), "PATH": str(bindir)},
@@ -462,7 +456,7 @@ def fake_repo(
     with (Path(bindir) / "gh").open("w") as f:
         f.write(FAKE_GH.format(py=sys.executable))
     (Path(bindir) / "gh").chmod(0o755)
-    stub_agy(bindir)
+    install_agy(bindir)
     genv = {"HOME": d, "PATH": bindir, **fixture_identity.env()}
 
     def g(*a):

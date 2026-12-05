@@ -51,10 +51,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "implement"))
-import gemini_gate_fixtures
 from gemini_audit_fixtures import AuditEnv
 from gemini_audit_test import FINDINGS_OUT
-from gemini_usage_fixtures import buckets, reply
+from gemini_usage_fixtures import buckets, install_agy, reply
 
 GATE = ROOT / "implement" / "gemini-usage-gate.py"
 PASS = ROOT / "implement" / "gemini-gate-run.py"
@@ -142,7 +141,7 @@ class Week(AuditEnv):
 @pytest.fixture
 def week(tmp_path):
     w = Week(tmp_path)
-    gemini_gate_fixtures.install(w.bin)
+    install_agy(w.bin)
     return w
 
 

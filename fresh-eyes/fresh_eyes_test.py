@@ -23,75 +23,10 @@ sys.path.insert(0, str(ROOT / "common"))
 import fixture_identity
 
 sys.path.insert(0, str(ROOT / "implement"))
-from gemini_usage_fixtures import EPOCH_ZERO, buckets, reply
+from gemini_usage_fixtures import EPOCH_ZERO, buckets, install_agy, reply
 
 SCRIPT = str(ROOT / "fresh-eyes" / "fresh_eyes.py")
 GIT = shutil.which("git")
-
-# Logs every call to $HOME/agy-calls. `/usage` answers $FAKE_USAGE. A stream-json
-# run records its messages and cwd, keeps a transcript as `agy` does, and answers
-# one result per message, the last listing the sentinels it saw. $FAKE_STREAM
-# replaces that output; $FAKE_FAULT spoils one part of it.
-STUB = f"""#!{sys.executable}
-import json, os, re, sys, time
-home = os.environ["HOME"]
-args = sys.argv[1:]
-open(os.path.join(home, "agy-calls"), "a").write(json.dumps(args) + "\\n")
-if args == ["-p", "/usage", "--output-format", "json"]:
-    if not os.environ.get("FAKE_USAGE"):
-        sys.exit(1)
-    print(os.environ["FAKE_USAGE"])
-    sys.exit(0)
-sent = [json.loads(line) for line in sys.stdin]
-open(os.path.join(home, "agy-stdin"), "w").write(json.dumps(sent))
-open(os.path.join(home, "agy-cwd"), "w").write(
-    json.dumps([os.getcwd(), os.listdir(".")]))
-time.sleep(float(os.environ.get("FAKE_SLEEP", "0")))
-if "FAKE_STREAM" in os.environ:
-    sys.stdout.write(os.environ["FAKE_STREAM"])
-    sys.exit(int(os.environ.get("FAKE_EXIT", "0")))
-fault = os.environ.get("FAKE_FAULT")
-texts = [m["message"]["content"] for m in sent]
-seen = re.findall(r"^CHUNK-\\d+-OF-\\d+-[0-9a-f]+$", "\\n".join(texts), re.M)
-if fault == "lost-sentinel":
-    seen = seen[1:]
-steps = []
-for k, text in enumerate(texts):
-    if fault == "cut-message" and k == 0:
-        text = text[:50] + "<truncated 9 bytes>"
-    steps.append(dict(type="USER_INPUT", status="DONE",
-                      content="<USER_REQUEST>\\n" + text + "\\n</USER_REQUEST>"))
-    steps.append(dict(type="PLANNER_RESPONSE", status="DONE"))
-# Shaped like the audit's own transcript of 2026-12-05.
-resume = "# Resuming from a compaction\\n\\nYou are continuing work on the task described above"
-if fault == "compaction":
-    steps.append(dict(step_index=22, source="SYSTEM", type="CHECKPOINT", status="DONE",
-                      content=resume, input_tokens=224506))
-if fault == "compaction-text":
-    steps.append(dict(step_index=22, source="SYSTEM", type="GENERIC", status="DONE",
-                      content=resume))
-if fault == "tool-use":
-    steps.append(dict(step_index=23, source="MODEL", type="PLANNER_RESPONSE", status="DONE",
-                      tool_calls=[dict(name="read_file", args=dict(Path="transcript.jsonl"))]))
-    steps.append(dict(step_index=24, source="MODEL", type="GENERIC", status="DONE",
-                      content="Partial read (lines 1-24 of 24)."))
-if fault == "cancelled":
-    steps[-1]["status"] = "CANCELED"
-logs = os.path.join(home, ".gemini/antigravity-cli/brain/c1/.system_generated/logs")
-if fault != "no-transcript":
-    os.makedirs(logs, exist_ok=True)
-    with open(os.path.join(logs, "transcript_full.jsonl"), "w") as f:
-        f.writelines(json.dumps(s) + "\\n" for s in steps)
-answers = ["OK"] * (len(texts) - 1) + [
-    os.environ["FAKE_ANSWER"] + "\\n\\n## Sentinels\\n\\n" + "\\n".join(seen)]
-if fault == "missing-turn":
-    answers = answers[1:]
-for answer in answers:
-    print(json.dumps(dict(event="result", result=dict(
-        conversation_id="c1", status="SUCCESS", response=answer,
-        usage=dict(input_tokens=1234)))))
-sys.exit(int(os.environ.get("FAKE_EXIT", "0")))
-"""
 
 ANSWER = "Two rules clash: `a.md` says always, `sub/b.md` says never."
 
@@ -113,12 +48,11 @@ class World:
         self.bin = tmp / "bin"
         for d in (self.home, self.repo, self.bin):
             d.mkdir()
-        (self.bin / "agy").write_text(STUB)
-        (self.bin / "agy").chmod(0o755)
+        install_agy(self.bin)
         self.env = {
             "HOME": str(self.home),
             "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
-            "FAKE_USAGE": json.dumps(reply(buckets(weekly=5))),
+            "FAKE_AGY": json.dumps(reply(buckets(weekly=5))),
             "FAKE_ANSWER": ANSWER,
         }
         self.git("init", "-q")
@@ -161,7 +95,7 @@ class World:
         )
 
     def calls(self):
-        log = self.home / "agy-calls"
+        log = self.home / "agy-called"
         if not log.exists():
             return []
         return [json.loads(line) for line in log.read_text().splitlines()]
@@ -169,10 +103,11 @@ class World:
     def model_runs(self):
         return [c for c in self.calls() if "/usage" not in c]
 
+    def review(self):
+        return json.loads((self.home / "agy-review.json").read_text())
+
     def sent(self):
-        lines = json.loads((self.home / "agy-stdin").read_text())
-        assert [line["event"] for line in lines] == ["user"] * len(lines)
-        return [line["message"]["content"] for line in lines]
+        return self.review()["sent"]
 
     def prompt(self):
         return "\n".join(self.sent())
@@ -202,7 +137,7 @@ def usage(weekly, **kw):
     ids=["below-floor", "capped", "no-reply", "not-json", "1970-reset"],
 )
 def test_refuses_below_the_floor_or_with_no_reading(world, reading, status, said):
-    world.env["FAKE_USAGE"] = reading
+    world.env["FAKE_AGY"] = reading
     proc = world.run()
     assert proc.returncode == status, proc.stdout + proc.stderr
     assert said in proc.stderr
@@ -211,7 +146,7 @@ def test_refuses_below_the_floor_or_with_no_reading(world, reading, status, said
 
 
 def test_runs_at_exactly_the_floor(world):
-    world.env["FAKE_USAGE"] = usage(70)
+    world.env["FAKE_AGY"] = usage(70)
     proc = world.run()
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert len(world.model_runs()) == 1
@@ -254,9 +189,9 @@ def test_agy_runs_on_carbon_over_stdin_in_an_empty_directory(world):
     assert args[args.index("--output-format") + 1] == "stream-json"
     assert "--sandbox" in args
     assert "--dangerously-skip-permissions" not in args
-    cwd, listing = json.loads((world.home / "agy-cwd").read_text())
-    assert not Path(cwd).is_relative_to(world.repo)
-    assert listing == []
+    seen = world.review()
+    assert not Path(seen["cwd"]).is_relative_to(world.repo)
+    assert seen["files"] == []
 
 
 def test_note_names_question_files_and_model(world):
@@ -278,7 +213,7 @@ def test_note_names_question_files_and_model(world):
 
 
 def test_note_records_the_weekly_quota_remaining_before_the_run(world):
-    world.env["FAKE_USAGE"] = usage(62.5)
+    world.env["FAKE_AGY"] = usage(62.5)
     proc = world.run()
     assert proc.returncode == 0, proc.stdout + proc.stderr
     (note,) = world.notes()
@@ -359,7 +294,7 @@ def test_a_bundle_too_big_for_one_message_goes_in_several(world):
     "fault, said",
     [
         ("lost-sentinel", "lists 0 of 1 sentinels"),
-        ("cut-message", "does not hold message 1 whole"),
+        ("cut", "does not hold message 1 whole"),
         ("compaction", "has a CHECKPOINT step"),
         ("compaction-text", "shows a compaction in a GENERIC step"),
         ("cancelled", "status CANCELED"),
@@ -369,7 +304,7 @@ def test_a_bundle_too_big_for_one_message_goes_in_several(world):
     ],
 )
 def test_a_run_the_model_may_not_have_seen_whole_writes_no_note(world, fault, said):
-    world.env["FAKE_FAULT"] = fault
+    world.env["FAKE_MODE"] = fault
     proc = world.run()
     assert proc.returncode == 1, proc.stdout + proc.stderr
     assert said in proc.stderr
@@ -379,7 +314,7 @@ def test_a_run_the_model_may_not_have_seen_whole_writes_no_note(world, fault, sa
 def test_a_turn_with_no_result_writes_no_note(world):
     world.put("big.md", ("x" * 99 + "\n") * 2500)
     world.git("add", "big.md")
-    world.env["FAKE_FAULT"] = "missing-turn"
+    world.env["FAKE_MODE"] = "missing-turn"
     proc = world.run()
     assert proc.returncode == 1, proc.stdout + proc.stderr
     assert "answered 1 of 2 messages" in proc.stderr
