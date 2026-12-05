@@ -33,10 +33,13 @@ Name the files the question is about. With none, the bundle is every tracked
 Markdown file outside `docs/research`. `agy` cuts a long message silently
 (`docs/research/2026-12-05-agy-headless-message-limit.md`), so the script
 sends one session of messages under 180,000 bytes and writes a note only when
-the model saw all of it. The script's docstring states the check.
+the model saw all of it. The script's docstring states the check. A bundle
+over 1,150,000 bytes is refused: 1.79 MB made `agy` compact the session, and
+no run has yet shown that 1,150,000 fits. This repo's default set is over, so
+name files here.
 
 A bundle of one message takes minutes: give the call a ten-minute timeout and
-keep it in the foreground. A larger one, the default set included, runs longer:
+keep it in the foreground. A larger one runs longer:
 launch it under `job-run` with `--timeout-seconds 3600`.
 
 It refuses, writing nothing, when under 30% of the Gemini weekly quota

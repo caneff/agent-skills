@@ -1,9 +1,11 @@
-# `agy` headless cuts a long stdin message, and a print timeout reads as success (2026-12-05)
+# `agy` headless: a cut message, a timeout read as success, and a compacted session (2026-12-05)
 
-Ticket #2246, a slice of spec #2241. One real run: the first `fresh-eyes`
-contradiction audit.
+Ticket #2246, a slice of spec #2241. Three real model runs, all attempts at or
+toward the first `fresh-eyes` contradiction audit: a single message (below), a
+two-message canary and an eleven-message audit
+(§ The multi-message route). None produced the audit; it is ticket #2262.
 
-## The run
+## The first run: one message
 
 - Command: `agy --input-format stream-json --output-format stream-json
   --model gemini-4-carbon-high --sandbox --disable-slash-commands
@@ -33,8 +35,8 @@ repo, so they may not last).
 
 ## What follows
 
-- `fresh_eyes.py` refuses a prompt over 180,000 bytes, and a run whose wall
-  time reached its print timeout.
+- `fresh_eyes.py` keeps each message under 180,000 bytes, and refuses a run
+  whose wall time reached its print timeout.
 - A 1M-token model context does not mean `agy` headless accepts 1M tokens in
   one message. The limit was seen once, on the stream-json route; `agy -p` was
   not tried (Linux caps one argument at 128 KiB).
@@ -72,7 +74,10 @@ From the audit's transcript
    0).
 
 So the whole Markdown corpus outside `docs/research` (about 1.77 MB) does not
-fit one `agy` headless session on `gemini-4-carbon-high`.
+fit one `agy` headless session on `gemini-4-carbon-high`. `fresh_eyes.py` now
+refuses a session over 1,150,000 bytes. **No real run has shown that size
+fits**: the largest that passed was the canary's 271,211 bytes. It also refuses
+a transcript with a compaction step or heading, or any tool call.
 
 ## Not tested
 

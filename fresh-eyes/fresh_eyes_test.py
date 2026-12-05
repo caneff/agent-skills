@@ -62,10 +62,19 @@ for k, text in enumerate(texts):
     steps.append(dict(type="USER_INPUT", status="DONE",
                       content="<USER_REQUEST>\\n" + text + "\\n</USER_REQUEST>"))
     steps.append(dict(type="PLANNER_RESPONSE", status="DONE"))
+# Shaped like the audit's own transcript of 2026-12-05.
+resume = "# Resuming from a compaction\\n\\nYou are continuing work on the task described above"
 if fault == "compaction":
-    steps.append(dict(type="CHECKPOINT", status="DONE"))
+    steps.append(dict(step_index=22, source="SYSTEM", type="CHECKPOINT", status="DONE",
+                      content=resume, input_tokens=224506))
+if fault == "compaction-text":
+    steps.append(dict(step_index=22, source="SYSTEM", type="GENERIC", status="DONE",
+                      content=resume))
 if fault == "tool-use":
-    steps[-1]["tool_calls"] = [dict(name="read_file")]
+    steps.append(dict(step_index=23, source="MODEL", type="PLANNER_RESPONSE", status="DONE",
+                      tool_calls=[dict(name="read_file", args=dict(Path="transcript.jsonl"))]))
+    steps.append(dict(step_index=24, source="MODEL", type="GENERIC", status="DONE",
+                      content="Partial read (lines 1-24 of 24)."))
 if fault == "cancelled":
     steps[-1]["status"] = "CANCELED"
 logs = os.path.join(home, ".gemini/antigravity-cli/brain/c1/.system_generated/logs")
@@ -344,6 +353,7 @@ def test_a_bundle_too_big_for_one_message_goes_in_several(world):
         ("lost-sentinel", "lists 0 of 1 sentinels"),
         ("cut-message", "does not hold message 1 whole"),
         ("compaction", "has a CHECKPOINT step"),
+        ("compaction-text", "shows a compaction in a GENERIC step"),
         ("cancelled", "status CANCELED"),
         ("tool-use", "the model used a tool (read_file)"),
         ("no-transcript", "cannot check the transcript"),
@@ -366,6 +376,26 @@ def test_a_turn_with_no_result_writes_no_note(world):
     assert proc.returncode == 1, proc.stdout + proc.stderr
     assert "answered 1 of 2 messages" in proc.stderr
     assert world.notes() == []
+
+
+def test_a_message_quoting_the_compaction_heading_is_not_a_compaction(world):
+    world.put("a.md", "# Resuming from a compaction\n")
+    proc = world.run("a.md")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+@pytest.mark.parametrize("size, status", [(1_100_000, 0), (1_160_000, 1)])
+def test_a_bundle_over_the_total_limit_is_refused(world, size, status):
+    world.put("big.md", ("x" * 99 + "\n") * (size // 100))
+    world.git("add", "big.md")
+    proc = world.run("big.md")
+    assert proc.returncode == status, proc.stdout + proc.stderr
+    if status:
+        assert "over the 1150000-byte limit" in proc.stderr
+        assert "1,790,497 bytes compacted on 2026-12-05" in proc.stderr
+        assert "no run has shown this limit fits" in proc.stderr
+        assert world.model_runs() == []
+        assert world.notes() == []
 
 
 def test_an_answer_cut_off_by_the_print_timeout_writes_no_note(world):

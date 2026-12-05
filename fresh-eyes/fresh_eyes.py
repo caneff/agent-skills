@@ -13,7 +13,8 @@ it rations reviews, and this is a question.
 
 `agy` cuts a long message and says nothing, so the bundle goes into one session
 as messages of at most MAX_MESSAGE_BYTES each, as stream-json lines on stdin
-(Linux caps one argument at 128 KiB anyway). Every message of files ends with
+(Linux caps one argument at 128 KiB anyway). A session over MAX_TOTAL_BYTES is
+refused, which the default set of this repo is. Every message of files ends with
 a random sentinel line, and the question asks for all of them back. A run
 passes only when every sentinel returns and `agy`'s own transcript holds each
 message whole, with no cancelled or compaction step and no tool call.
@@ -54,6 +55,11 @@ FLOOR_PERCENT = 30
 # SUCCESS: it kept 192,000 bytes of 1.8 MB
 # (docs/research/2026-12-05-agy-headless-message-limit.md).
 MAX_MESSAGE_BYTES = 180_000
+# The whole session. 1,790,497 bytes made `agy` compact the conversation (same
+# note). No run has shown this size fits: the largest that passed was 271,211.
+MAX_TOTAL_BYTES = 1_150_000
+# How `agy` opens the summary it puts in place of a compacted history.
+COMPACTED = "# Resuming from a compaction"
 # Where `agy` keeps each conversation's own record of what reached the model.
 BRAIN = Path(".gemini") / "antigravity-cli" / "brain"
 # Under the ten minutes a foreground tool call gets.
@@ -308,6 +314,12 @@ def verify(result: dict, sent: list[str], sentinels: list[str]) -> None:
         ]
         heard = [s["content"] for s in steps if s.get("type") == "USER_INPUT"]
         kinds = [(str(s.get("type")), str(s.get("status"))) for s in steps]
+        resumed = [
+            str(s.get("type"))
+            for s in steps
+            if s.get("type") != "USER_INPUT"  # a bundled file may quote the heading
+            and str(s.get("content") or "").startswith(COMPACTED)
+        ]
         used = [str(t.get("name")) for s in steps for t in s.get("tool_calls") or []]
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise Refusal(f"cannot check the transcript {path}: {exc}") from None
@@ -321,6 +333,10 @@ def verify(result: dict, sent: list[str], sentinels: list[str]) -> None:
             raise Refusal(
                 f"the transcript has a {kind} step with status {status}: {path}"
             )
+    if resumed:
+        raise Refusal(
+            f"the transcript shows a compaction in a {resumed[0]} step: {path}"
+        )
     # A tool can read the transcript back, sentinels and all.
     if used:
         names = ", ".join(sorted(set(used)))
@@ -400,6 +416,12 @@ def run(args: argparse.Namespace) -> Path:
     files = read_files(paths, root)
     sent, sentinels = messages(question, files)
     size = sum(len(m.encode()) for m in sent)
+    if size > MAX_TOTAL_BYTES:
+        raise Refusal(
+            f"the bundle is {size} bytes, over the {MAX_TOTAL_BYTES}-byte limit: "
+            "1,790,497 bytes compacted on 2026-12-05, and no run has shown this "
+            "limit fits; name fewer files"
+        )
     print(
         f"sending {len(files)} files, {size} bytes in {len(sent)} message(s), to {MODEL}",
         flush=True,
