@@ -127,7 +127,8 @@ anything is.
 
 Merging with a question outstanding is survivable; `merge-cleanup` is not,
 because cleanup **closes the worker's pane** and with it the only channel the
-answer had. An answer sent between the merge and cleanup arrives. An answer sent after cleanup is
+answer had. An answer sent between the merge and cleanup arrives. An answer
+sent after cleanup is
 `No agent named 'implement-454-12' is reachable`, which is exactly what #781
 got: `#454`'s worker asked for a ruling in good faith, the controller merged,
 cleaned up, and then sent the ruling into a closed pane. Nothing was lost
