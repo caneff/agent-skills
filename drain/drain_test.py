@@ -710,6 +710,24 @@ def test_the_nudge_calls_a_drain_a_drain_not_a_run(sb):
         )
 
 
+def test_the_nudge_and_the_resume_prompt_say_a_step_the_ticket_asks_for_means_no_pr_2227(
+    monkeypatch,
+):
+    mod = _drain_mod()
+    sent = []
+    monkeypatch.setattr(mod, "prompt_agent", lambda ctx, agent, text: sent.append(text))
+    monkeypatch.setattr(mod, "say", lambda *a, **k: None)
+    for kind in (mod.TICKET, mod.SPEC):
+        sent.clear()
+        mod.resume(None, "agent", 1 if kind == mod.SPEC else None)
+        texts = [mod.nudge_text("why.", False, kind), *sent]
+        assert len(texts) == 2, kind
+        for text in texts:
+            assert mod.NO_PR_STEP in text, (kind, text)
+            assert text.count("put no PR up") == 1, (kind, text)
+    assert "no PR up: commit what you have" in mod.NO_PR_STEP
+
+
 def _drain_mod():
     import importlib.util
 
@@ -2733,6 +2751,25 @@ def test_a_slice_worker_counts_as_working_only_while_it_is_working(
     monkeypatch.setattr(d, "claimed_slices", lambda ctx, spec: [2, 3])
     monkeypatch.setattr(d, "agent_status", statuses.get)
     assert d.slices_working(ctx, 1) is expected, statuses
+
+
+def test_a_slice_idle_beside_its_own_live_job_counts_as_working_2227(
+    d, ctx, monkeypatch
+):
+    monkeypatch.setattr(d, "claimed_slices", lambda ctx, spec: [2, 3])
+    monkeypatch.setattr(d, "agent_status", lambda name: "idle")
+    live = {d.workspace_path(ctx, 3, d.TICKET): "ci-rerun-3"}
+    monkeypatch.setattr(d, "live_job", lambda ws: live.get(ws))
+    assert d.slices_working(ctx, 1) is True
+    live.clear()
+    assert d.slices_working(ctx, 1) is False
+
+
+def test_a_blocked_slice_is_not_held_by_a_live_job_2227(d, ctx, monkeypatch):
+    monkeypatch.setattr(d, "claimed_slices", lambda ctx, spec: [2])
+    monkeypatch.setattr(d, "agent_status", lambda name: "blocked")
+    monkeypatch.setattr(d, "live_job", lambda ws: "j")
+    assert d.slices_working(ctx, 1) is False
 
 
 def _job(jobs, name, pid, ended=False):
