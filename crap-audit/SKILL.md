@@ -297,6 +297,14 @@ message saying so on an older Node.
 3. Run the suite capped, with a low `--test-concurrency` (the cap is per unit,
    so concurrent files share it):
    `bash ~/.agents/skills/crap-audit/capped-run.sh 6G -- node --test <files>`.
+   **This run is instrumented, so its durations are not timings.** Inside a
+   sweep, wrap it in `python3 ~/.agents/skills/performance/audit.py --record
+   .scratch/crap-audit --sweep <manifest path> -- <that command>`: the stamp
+   records `instrumented` (the hook is in `NODE_OPTIONS`), and `performance`
+   refuses to read the run, so a slow `sudokupad-sync.user.js` under the hook
+   is never ranked as a slow test. `performance` times its own uninstrumented
+   run instead (`performance/SKILL.md`); crap-audit keeps instrumenting every
+   listed file.
 4. `node ~/.agents/skills/crap-audit/merge-hits.cjs "$CRAP_HITS" >
    <report-dir>/coverage-final.json`, then feed that to the Istanbul fallback
    join under "TypeScript path" below.
