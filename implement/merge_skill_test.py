@@ -62,3 +62,53 @@ def test_one_run_close_step_is_pointed_to_by_all_three_runners():
     assert re.search(r"not called\s+green before every box", ref)
     # the step is written once: drain no longer carries its own copy
     assert "virtual-monitor run needs no go" not in DRAIN
+
+
+# --- every deploy line the skill hands out runs the repo's Deploy line ---
+
+
+DEPLOY_SEAM = "## End-to-end seam\n\n- **Seam**: `true`\n- **Blind to**: x\n"
+DEPLOY_LINE = (
+    "- **Deploy**: `sh -c 'echo since {before}; "
+    "echo Still owed, by eye: the scroller overlay; echo noise'`\n"
+    "- **Owed marker**: `Still owed, by eye:`\n"
+)
+
+
+def skill_deploy_lines():
+    """Every `selector_check.py deploy` command line the skill text hands out:
+    the controller's merge step and Chris's hand-over."""
+    found = re.findall(r"^(?:! )?(.*selector_check\.py deploy .*)$", IMPLEMENT, re.M)
+    assert len(found) >= 2, found
+    return found
+
+
+def run_skill_line(line, root, before):
+    command = line.split("selector_check.py", 1)[1].replace("<before>", before)
+    argv = shlex.split(command)
+    argv[argv.index("--root") + 1] = str(root)
+    return subprocess.run(
+        [sys.executable, str(ROOT / "implement" / "selector_check.py"), *argv],
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_every_deploy_line_the_skill_hands_out_fills_before_and_carries_owed_lines(
+    tmp_path,
+):
+    (tmp_path / "AGENTS.md").write_text(DEPLOY_SEAM + DEPLOY_LINE)
+    for line in skill_deploy_lines():
+        done = run_skill_line(line, tmp_path, "abc1234")
+        assert done.returncode == 0, (line, done.stderr)
+        out = done.stdout.splitlines()
+        assert "since abc1234" in out, line
+        assert "deploy: Still owed, by eye: the scroller overlay" in out, line
+        assert "deploy: noise" not in out, line
+
+
+def test_every_deploy_line_the_skill_hands_out_says_none_is_declared(tmp_path):
+    (tmp_path / "AGENTS.md").write_text(DEPLOY_SEAM)
+    for line in skill_deploy_lines():
+        done = run_skill_line(line, tmp_path, "abc1234")
+        assert (done.returncode, done.stdout.strip()) == (0, "no deploy declared")

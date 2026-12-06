@@ -6,6 +6,7 @@ No test here times anything: durations come from the recorded file in
 import json
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -774,3 +775,54 @@ def test_a_sweep_with_no_recording_still_reports_its_code_patterns(tmp_path, rep
     )
     assert "no recording of this sweep" in rows[0]["summary"]
     assert any(r["extra"].get("basis") == "read, not timed" for r in rows), rows
+
+
+# --- the CLI reads NODE_OPTIONS from its own environment (#2297) ---
+
+
+def _record_and_read_by_cli(tmp_path, node_options):
+    out, repo = tmp_path / "rec", tmp_path / "repo"
+    repo.mkdir()
+    junit = '<testsuite><testcase classname="a" name="t" time="9.0"/></testsuite>'
+    env = {**os.environ, "NODE_OPTIONS": node_options}
+    perf = str(HERE / "audit.py")
+    suite = f"printf '%s' '{junit}' > {out}/junit.xml"
+    recorded = subprocess.run(
+        [sys.executable, perf, "--record", str(out), "--", "sh", "-c", suite],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert recorded.returncode == 0, recorded.stderr
+    stamp = json.loads((out / "run.json").read_text())
+    read = subprocess.run(
+        [
+            sys.executable,
+            perf,
+            "--run",
+            str(repo),
+            "--repo-name",
+            "r",
+            "--recording",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    return stamp, read
+
+
+def test_the_cli_refuses_a_suite_run_under_crap_audits_hook_from_its_environment(
+    tmp_path,
+):
+    hook = f"--require {HERE.parent}/crap-audit/node-coverage-hook.cjs"
+    stamp, read = _record_and_read_by_cli(tmp_path, hook)
+    assert stamp["instrumented"] is True
+    assert read.returncode == 2
+    assert "ran instrumented" in read.stderr
+
+
+def test_the_cli_reads_a_suite_run_without_the_hook(tmp_path):
+    stamp, read = _record_and_read_by_cli(tmp_path, "--max-old-space-size=4096")
+    assert stamp["instrumented"] is False
+    assert "instrumented" not in read.stderr
