@@ -2,6 +2,9 @@
 Chris at a merge, and the one run-close live step three skills point to."""
 
 import re
+import shlex
+import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -15,19 +18,31 @@ DEPLOY = "selector_check.py deploy --root . --before <before>"
 def test_the_chris_merges_report_block_carries_the_deploy_line_after_the_merge_line():
     block = IMPLEMENT[IMPLEMENT.index("On a brief that carried `--chris-merges`") :]
     block = block[: block.index("- **The controller trailer**")]
-    lines = [line.strip() for line in block.splitlines() if line.strip().startswith("! ")]
+    lines = [
+        line.strip() for line in block.splitlines() if line.strip().startswith("! ")
+    ]
     assert [line.split()[1] for line in lines] == ["gh", "cd", "cd"]
     assert DEPLOY in lines[1]
     assert "merge-cleanup" in lines[2]
 
 
-def test_the_ready_for_human_hand_over_carries_deploy_and_the_userscript_reminder():
+def test_the_ready_for_human_hand_over_line_runs_and_names_the_userscript_reminder(
+    tmp_path,
+):
     text = IMPLEMENT[IMPLEMENT.index("**The one exception: a `ready-for-human`") :]
     text = text[: text.index("## Someone else's repo")]
-    assert DEPLOY in text
-    for script in ("sudokupad-sync.user.js", "sudokupad-sync.stub.user.js"):
-        assert script in text
-    assert "reload the puzzle tab" in text
+    line = re.search(r"^! (.*selector_check\.py deploy .*)$", text, re.M).group(1)
+    argv = shlex.split(line.split("selector_check.py", 1)[1].replace("<before>", "abc"))
+    (tmp_path / "AGENTS.md").write_text("## End-to-end seam\n\n- **Seam**: `true`\n")
+    argv[argv.index("--root") + 1] = str(tmp_path)
+    done = subprocess.run(
+        [sys.executable, str(ROOT / "implement" / "selector_check.py"), *argv],
+        capture_output=True,
+        text=True,
+    )
+    assert (done.returncode, done.stdout.strip()) == (0, "no deploy declared")
+    reminder = re.findall(r"`(sudokupad-sync[\w.]*\.user\.js)`", text)
+    assert reminder == ["sudokupad-sync.user.js", "sudokupad-sync.stub.user.js"]
 
 
 def test_the_merge_runs_deploy_carries_owed_lines_and_names_no_deploy():

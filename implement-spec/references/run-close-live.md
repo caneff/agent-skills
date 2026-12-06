@@ -9,7 +9,7 @@ has reported a 10/10 over broken-looking shots before.
 **Run it only when the run merged something.** A run that merged nothing says
 "live layer not run: nothing merged". A repo with no declared live layer gets
 no ask: say "no live layer declared". The layer is declared in the repo's
-`AGENTS.md` § End-to-end seam above its merge seam: `./e2e.sh` in
+`AGENTS.md` § End-to-end seam, as a layer above its merge seam: `./e2e.sh` in
 twitch-rules-scroller (#1392).
 
 1. **Run the layer** once per run, after the last merge, on merged `main` (in
