@@ -4367,7 +4367,7 @@ def test_a_wanted_anchor_whose_dispatch_exits_75_stops_the_drain_and_builds_no_o
     sb.write_state({1: {}, 2: {}})
     r = sb.drain("--anchor", "2", "--once", env={"READ_FAIL_TICKETS": "2"})
     assert [c["n"] for c in sb.dispatch_runs()] == ["2"], r.stdout
-    assert "--anchor #2" in r.stdout and "stopped" in r.stdout
+    assert "--anchor #2 could not be dispatched" in r.stdout
     assert sb.labels(1) == ["ready-for-agent"]
 
 
