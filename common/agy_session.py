@@ -39,11 +39,13 @@ Spend: with a `Budget`, the weekly reading is taken every `every` seconds while 
 and once more after it. Spend is the rise in percent used since `before`; a reading of a new
 window adds that window's whole use to what was already spent. The reading is the account's, so
 other Gemini use during the session counts as this run's spend. Over `points`, the session's
-process group is killed and `OverBudget` raised. A failed reading (none, an exception, or a
-percentage that fell inside one window) never counts as under budget: LOST_READINGS of them in a
+process group is killed and `OverBudget` raised. The weekly figure is not monotonic: inside one
+window a reading below the highest seen is stale, not failed, and the highest stays the spend. A
+failed reading (none or an exception) never counts as under budget: LOST_READINGS of them in a
 row kill the session and raise `Unmetered`. Fewer in a row leave the session running until the
-next one. After the session ends, one good reading is required, retried up to LOST_READINGS
-times, so a run that cannot be shown under budget is refused however far it got.
+next one. The refusal names each failed reading's case and values: the exception or "no reading".
+After the session ends, one good reading is required, retried up to LOST_READINGS times, so a run
+that cannot be shown under budget is refused however far it got.
 
 `Refused` carries a non-zero status: 127 `agy` would not start, 124 a timeout, 40 over budget,
 50 the spend could not be read, else `agy`'s own exit or 1. `QuotaReached` is the `Refused` of
@@ -158,24 +160,30 @@ class Budget:
         self.points, self.read, self.every = points, read, every
         self.spent, self.after, self.breach = None, None, None
         self._base, self._window = before
-        self._used, self._carried, self._failed = self._base, 0.0, 0
+        self._used, self._carried = self._base, 0.0
+        self._why = []  # the reasons of the failed readings in a row
 
     def take(self) -> Refused | None:
         """One reading: the refusal it brings, or None."""
+        why = "no reading"
         try:
             now = self.read()
-        except Exception:  # an unread reading is a failed one, whatever stopped it
-            now = None
+        except (
+            Exception
+        ) as exc:  # an unread reading is a failed one, whatever stopped it
+            now, why = None, f"{type(exc).__name__}: {exc}"
         if now is not None:
             used, resets = now
             if abs(resets - self._window) >= SAME_WINDOW_SECONDS:
                 self._carried, self._base, self._used = self.spent or 0.0, 0.0, 0.0
                 self._window = resets
+            # stale: the figure is not monotonic, so keep the highest
             if used < self._used:
-                now = None
+                used = self._used
+                now = (used, resets)
         if now is None:
-            self._failed += 1
-            if self._failed < LOST_READINGS:
+            self._why.append(why)
+            if len(self._why) < LOST_READINGS:
                 return None
             last = (
                 "no good one since the run began"
@@ -184,10 +192,11 @@ class Budget:
             )
             return Unmetered(
                 f"{LOST_READINGS} weekly readings in a row failed, so the run cannot be "
-                f"shown under budget and is refused: {last}, budget {self.points:g}",
+                f"shown under budget and is refused: {last}, budget {self.points:g}; "
+                f"the failed readings: {'; '.join(self._why)}",
                 UNMETERED,
             )
-        self._failed, self._used, self.after = 0, used, now
+        self._why, self._used, self.after = [], used, now
         self.spent = round(self._carried + used - self._base, 4)
         if self.spent <= self.points:
             return None
@@ -209,12 +218,12 @@ class Budget:
 
     def settle(self) -> None:
         """The reading after the session: raise unless one shows it within budget."""
-        self._failed = 0
+        self._why = []
         while True:
             refusal = self.take()
             if refusal:
                 raise refusal
-            if not self._failed:
+            if not self._why:
                 return
             time.sleep(min(self.every, 5))
 
