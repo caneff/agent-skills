@@ -15,7 +15,10 @@ of them (default: `--ticket`), which is where the forcing label is read.
    allows tool calls, since the model reads the copy, and sets no spend budget), in a
    disposable clone of the workspace at HEAD with no remote, which is removed afterwards.
    Headless `agy` can write (docs/research/gemini-agy-plan-mode-write-check-2026-12-05.md),
-   so the clone is the isolation; plan mode is not used.
+   so the clone is the isolation; plan mode is not used. Before `agy` starts, `review` refuses
+   unless `~/.gemini/antigravity-cli/settings.json` holds all five deny rules (`DENY_RULES`) in
+   `permissions.deny` (docs/research/2026-12-06-agy-deny-rules-headless.md); a missing or
+   unparseable file refuses too. The weekly audit reaches `agy` only through `review`.
 3. The record goes into this repo's review cache (`review_cache.cache_dir_for`):
 
      gemini-adversarial-<n>-gate.out   the findings as `review_ledger.parse_gemini_out` reads
@@ -27,7 +30,7 @@ of them (default: `--ticket`), which is where the forcing label is read.
 
    A run with no reading (a non-zero exit, a status other than SUCCESS, an empty response, no
    findings list, the print timeout, a session over the size limit, a message the model did
-   not see whole, a compacted or cancelled transcript) is recorded with a
+   not see whole, a compacted or cancelled transcript, missing deny rules) is recorded with a
    non-zero status: a refused pass, never zero findings. `agy`'s quota error is not a failure:
    it leaves no record and a `ceiling` skip row, which the weekly audit reads.
 4. The ledger row is appended, and the last stdout line is the PR body's:
@@ -199,6 +202,36 @@ def render(findings: list[dict]) -> str:
     return text
 
 
+DENY_RULES = ("command(*)", "write_file(*)", "mcp(*)", "read_url(*)", "execute_url(*)")
+
+
+def check_deny_rules() -> None:
+    """Raise NoReading unless `~/.gemini/antigravity-cli/settings.json` holds every rule of
+    DENY_RULES in `permissions.deny`. Without them headless `agy` runs shell commands,
+    writes files and lifts `--sandbox` itself
+    (docs/research/2026-12-06-agy-deny-rules-headless.md). A missing, unparseable or
+    wrong-shaped file is a refusal, never a pass."""
+    path = Path.home() / agy_session.SETTINGS
+    try:
+        settings = json.loads(path.read_text())
+    except (OSError, UnicodeDecodeError, ValueError) as e:
+        raise NoReading(
+            f"{path} unreadable ({type(e).__name__}): agy deny rules unverified"
+        ) from e
+    perms = settings.get("permissions") if isinstance(settings, dict) else None
+    deny = perms.get("deny") if isinstance(perms, dict) else None
+    if not isinstance(deny, list):
+        raise NoReading(
+            f"{path} has no permissions.deny list: agy deny rules unverified"
+        )
+    missing = [r for r in DENY_RULES if r not in deny]
+    if missing:
+        raise NoReading(
+            f"{path} lacks deny rule(s) {', '.join(missing)} in permissions.deny: "
+            "agy would run tools unchecked"
+        )
+
+
 def review(
     brief: str, base: str, sha: str, timeout: int, turns: list[dict]
 ) -> tuple[list[dict], str]:
@@ -206,6 +239,7 @@ def review(
     (its findings, their `.out` text). Raises NoReading, or QuotaReached. `turns` is filled with
     each message's tokens, on a raise too. The pass here and `gemini-audit.py` both review
     through this."""
+    check_deny_rules()
     diff = shellcmd.git(
         ["diff", "--no-color", "--no-ext-diff", f"{base}...{sha}"]
     ).stdout

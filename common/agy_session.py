@@ -63,6 +63,7 @@ MAX_TOTAL_BYTES = 1_150_000
 COMPACTED = "# Resuming from a compaction"
 # Where `agy` keeps each conversation's own record of what reached the model.
 BRAIN = Path(".gemini") / "antigravity-cli" / "brain"
+SETTINGS = Path(".gemini") / "antigravity-cli" / "settings.json"
 # The quota errors `agy` words itself; "disk quota exceeded" is not one.
 QUOTA = re.compile(
     r"(?<!disk )quota (?:reached|exceeded|exhausted)|RESOURCE_EXHAUSTED|exhausted your capacity",

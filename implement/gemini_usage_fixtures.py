@@ -3,6 +3,7 @@ Gemini pass, the audit and fresh-eyes: an `agy -p /usage` bucket and reply, the 
 helper keeps, and `install_agy`, the one installer of the one stub `agy` (`fake_agy.py`).
 Not a suite: `tests/all.sh` discovers only `*_test.py`."""
 
+import json
 import sys
 import time
 from datetime import UTC, datetime
@@ -23,6 +24,19 @@ def install_agy(bindir):
     agy.write_text(f"#!{sys.executable}\n" + FAKE_AGY.read_text())
     agy.chmod(0o755)
     return agy
+
+
+DENY_RULES = ["command(*)", "write_file(*)", "mcp(*)", "read_url(*)", "execute_url(*)"]
+SETTINGS_REL = ".gemini/antigravity-cli/settings.json"
+
+
+def write_agy_settings(home, deny=DENY_RULES, raw=None):
+    """`<home>/.gemini/antigravity-cli/settings.json` holding `deny` (or the text `raw`)."""
+    path = Path(home) / SETTINGS_REL
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        raw if raw is not None else json.dumps({"permissions": {"deny": deny}})
+    )
 
 
 def stamp(epoch):
