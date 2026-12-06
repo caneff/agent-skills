@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 from gemini_audit_fixtures import AuditEnv, skip_row
-from gemini_usage_fixtures import install_agy, write_agy_settings
+from gemini_usage_fixtures import install_agy, token_path, write_agy_settings
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "gemini-audit.py"
@@ -446,7 +446,7 @@ def test_an_audit_without_the_deny_rules_is_refused_and_never_calls_agy(live):
 
 
 def test_an_audit_without_a_login_is_refused_and_never_calls_agy(live):
-    (live.tmp / ".gemini/antigravity-cli/antigravity-oauth-token").unlink()
+    token_path(live.tmp).unlink()
     r = live.live(findings=())
     assert r.returncode == 4, r.stdout + r.stderr
     [out] = live.cache.glob("gemini-audit-*.out")

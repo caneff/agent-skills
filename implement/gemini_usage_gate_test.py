@@ -877,6 +877,33 @@ def test_a_refresh_agy_cannot_answer_is_30_and_leaves_the_cache_alone(newdir):
     assert len(calls) == 1 and not cache_path.exists()
 
 
+def test_a_refresh_whose_cache_write_failed_is_30_even_beside_an_older_cache(newdir):
+    """An older cache under the 30-minute TTL would read as fresh: the write itself is checked."""
+    d = newdir()
+    older = put_cache(d, cache(5, fetched=time.time() - 900))
+    older.parent.chmod(
+        0o500
+    )  # the directory takes no new file, so the atomic write fails
+    try:
+        bindir = d / "bin"
+        bindir.mkdir()
+        install_agy(bindir)
+        write_agy_token(d)
+        p = subprocess.run(
+            [sys.executable, GATE, "--refresh"],
+            env={
+                "HOME": str(d),
+                "PATH": str(bindir),
+                "FAKE_AGY": json.dumps(reply(buckets())),
+            },
+            capture_output=True,
+            text=True,
+        )
+    finally:
+        older.parent.chmod(0o700)
+    assert (p.returncode, "was not written" in p.stdout) == (30, True), p.stdout
+
+
 def test_refresh_takes_no_other_flag(newdir):
     status, out, calls, _ = run_login(newdir, "r", "--refresh", "--audit")
     assert status == 30 and "unsupported combination" in out and calls == []

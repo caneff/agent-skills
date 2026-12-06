@@ -95,9 +95,18 @@ def cache(weekly=5, fetched=None, items=None, **kw):
     }
 
 
+def token_path(home):
+    """Where a logged-in `agy` keeps its token under `home`: `agy_session.TOKEN`, the one place
+    the name is written."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
+    import agy_session
+
+    return Path(home) / agy_session.TOKEN
+
+
 def write_agy_token(home, refresh="refresh-token"):
-    """`<home>/.gemini/antigravity-cli/antigravity-oauth-token` as a logged-in `agy` keeps it (a
-    `token.refresh_token`); the check every launch goes through (`common/agy_session.py`)."""
-    path = Path(home) / ".gemini/antigravity-cli/antigravity-oauth-token"
+    """The token file as a logged-in `agy` keeps it (a `token.refresh_token`): the check every
+    launch goes through (`common/agy_session.py`)."""
+    path = token_path(home)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"token": {"refresh_token": refresh}}))

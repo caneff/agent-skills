@@ -21,7 +21,13 @@ import fixture_identity
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "implement"))
-from gemini_usage_fixtures import CACHE_REL, cache, install_agy, write_agy_token
+from gemini_usage_fixtures import (
+    CACHE_REL,
+    cache,
+    install_agy,
+    token_path,
+    write_agy_token,
+)
 
 LINE = HERE / "table-statusline.py"
 
@@ -386,7 +392,7 @@ def test_main_gemini_cell_with_no_cache_is_an_unknown_marker(env, repo):
 
 
 def test_main_gemini_cell_with_no_login_says_login(env, repo):
-    (Path(env["HOME"]) / ".gemini/antigravity-cli/antigravity-oauth-token").unlink()
+    token_path(env["HOME"]).unlink()
     out = render(env, {"cwd": str(repo)}, repo)
     assert "Gem login" in cells(out)
     assert not (Path(env["HOME"]) / "agy-called").exists()

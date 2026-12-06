@@ -50,14 +50,16 @@ weekly audit of skipped PRs always has quota left. `--audit` marks the audit's
 own launch and lifts the ceiling to the 100% cap; it takes no size check, since
 the audit reviews merged PRs, not one PR's workspace. FORCE_LABEL never lifts it.
 
-`--refresh` is the timer's call (`flow/systemd/gemini-usage-refresh.timer`, every 15 minutes): it
-reads `agy -p /usage` live, writes the cache and exits, 0 refreshed or 30 with the reason. It
-ignores the kill switch (a reading is not a launch), so the status cell stays fed while reviews are
-off, and this file stays the cache's only writer.
+`--refresh` is the timer's call (`flow/systemd/gemini-usage-refresh.timer`, every
+15 minutes): it reads `agy -p /usage` live, writes the cache and exits, 0 refreshed
+or 30 with the reason. It ignores the kill switch (a reading is not a launch), so
+the status cell stays fed while reviews are off, and this file stays the cache's
+only writer.
 
-No launch without a login (`common/agy_session.py`): when `~/.gemini/antigravity-cli/
-antigravity-oauth-token` holds no refresh token nothing starts `agy`, and a 30 whose reading is
-missing says `agy not logged in: ...` in place of "gemini usage unknown".
+No launch without a login (`common/agy_session.py`): when
+`~/.gemini/antigravity-cli/antigravity-oauth-token` holds no refresh token nothing
+starts `agy`, and a 30 whose reading is missing says `agy not logged in: ...` in
+place of "gemini usage unknown".
 
 `--percent` prints the weekly percentage used and its reset time
 (`12.5 1790000000`), or `unknown` with exit 30, and is always 0 or 30. It
@@ -117,7 +119,9 @@ def kill_switch() -> Path:
 def agy_session():
     """`common/agy_session.py`, imported on first use, not at the top: `--percent` stays a file that
     runs on its own, and a missing sibling is that call's own error."""
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
+    common = str(Path(__file__).resolve().parent.parent / "common")
+    if common not in sys.path:
+        sys.path.insert(0, common)
     import agy_session
 
     return agy_session
@@ -148,8 +152,9 @@ def parse_reply(text: str) -> dict | None:
 def fetch_live() -> dict | None:
     """The buckets of a fresh `agy -p /usage`, or None. Costs no model turn. Without a login
     `agy` is never started (`agy_session.launch_env`): it would open a sign-in page."""
+    session = agy_session()  # outside the try: a failed import is its own error
     try:
-        with agy_session().launch_env() as env:
+        with session.launch_env() as env:
             proc = subprocess.Popen(
                 ["agy", "-p", "/usage", "--output-format", "json"],
                 stdin=subprocess.DEVNULL,
@@ -169,7 +174,7 @@ def fetch_live() -> dict | None:
                     os.killpg(proc.pid, signal.SIGKILL)
                 proc.communicate()
                 return None
-    except (OSError, agy_session().Refused):
+    except (OSError, session.Refused):
         return None
     return parse_reply(out) if proc.returncode == 0 else None
 
@@ -340,7 +345,11 @@ def refresh() -> Verdict:
             "unmeasured",
         )
     write_cache(helper.CACHE_PATH, buckets, now)
-    if helper.read_cache(time.time()) is None:  # write_cache swallows a failed write
+    try:  # write_cache swallows a failed write, and an older cache would read as fresh
+        written = json.loads(helper.CACHE_PATH.read_text())["fetchedAt"] == now
+    except (OSError, ValueError, KeyError, TypeError):
+        written = False
+    if not written:
         return Verdict(
             UNKNOWN,
             f"gemini usage unknown: the cache {helper.CACHE_PATH} was not written",

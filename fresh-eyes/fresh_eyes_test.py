@@ -28,6 +28,7 @@ from gemini_usage_fixtures import (
     buckets,
     install_agy,
     reply,
+    token_path,
     write_agy_token,
 )
 
@@ -519,7 +520,7 @@ def test_a_messages_figure_counts_every_model_step_and_no_tool_step(
 
 
 def test_no_login_starts_no_agy_and_says_so(world):
-    (world.home / ".gemini/antigravity-cli/antigravity-oauth-token").unlink()
+    token_path(world.home).unlink()
     proc = world.run()
     assert proc.returncode == 30, proc.stdout + proc.stderr
     assert "agy not logged in: no refresh token in" in proc.stderr, proc.stderr

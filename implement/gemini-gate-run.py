@@ -34,9 +34,8 @@ of them (default: `--ticket`), which is where the forcing label is read.
    A run with no reading (a non-zero exit, a status other than SUCCESS, an empty response, no
    findings list, the print timeout, a session over the size limit, a message the model did
    not see whole, a compacted or cancelled transcript, a read outside the copy, missing
-   deny rules, no `agy` login) is recorded with a
-   non-zero status: a refused pass, never zero findings. `agy`'s quota error is not a failure:
-   it leaves no record and a `ceiling` skip row, which the weekly audit reads.
+   deny rules, no `agy` login) is recorded with a non-zero status: a refused pass, never
+   zero findings. `agy`'s quota error is not a failure: it leaves no record and a `ceiling` skip row, which the weekly audit reads.
 4. The ledger row is appended, and the last stdout line is the PR body's:
    `Gemini pass: ran, <k> findings`, `Gemini pass: skipped: <why>` or
    `Gemini pass: refused: <why>`.

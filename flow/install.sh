@@ -172,9 +172,9 @@ if ! { systemctl --user daemon-reload && systemctl --user enable --now backstop.
   units_failed=1
 fi
 
-# The Gemini usage cache refresh (#2252): the units live in this repo and are linked, as the
-# second-brain units are. ExecStart reads the primary checkout, so this belongs to the install
-# run from there.
+# The Gemini usage cache refresh (#2252): the units live in this repo and are
+# linked, as the second-brain units are. ExecStart reads the primary checkout, so
+# this belongs to the install run from there.
 link systemd/gemini-usage-refresh.service "$unit_dir/gemini-usage-refresh.service"
 link systemd/gemini-usage-refresh.timer   "$unit_dir/gemini-usage-refresh.timer"
 if ! { systemctl --user daemon-reload && systemctl --user enable --now gemini-usage-refresh.timer; }; then

@@ -29,6 +29,7 @@ from gemini_usage_fixtures import (
     cache,
     install_agy,
     reply,
+    token_path,
     write_agy_settings,
     write_agy_token,
 )
@@ -420,7 +421,7 @@ def test_a_missing_or_unreadable_settings_file_is_a_refusal_never_a_pass(pr, raw
 
 def test_no_login_refuses_the_pass_and_never_calls_agy(pr):
     """With a fresh usage cache the gate proceeds, so the refusal is the review's own."""
-    (pr.tmp / ".gemini/antigravity-cli/antigravity-oauth-token").unlink()
+    token_path(pr.tmp).unlink()
     cache_path = pr.tmp / CACHE_REL
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     cache_path.write_text(json.dumps(cache(10)))

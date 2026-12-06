@@ -111,19 +111,14 @@ def login_problem() -> str | None:
     return None if isinstance(token, str) and token.strip() else NOT_LOGGED_IN
 
 
-def require_login() -> None:
-    """Raise Refused (127: `agy` was not started) unless `login_problem` is None."""
-    problem = login_problem()
-    if problem:
-        raise Refused(problem, 127)
-
-
 @contextlib.contextmanager
 def launch_env(env: dict[str, str] | None = None):
     """The environment for one `agy` launch: `env` (default: this process's) with PATH led by a
     temporary directory of browser-opener stubs that exit 1. Raises Refused without a login,
-    before anything is made; the directory is removed on exit."""
-    require_login()
+    before anything is made (status 127: `agy` was not started); the directory is removed on exit."""
+    problem = login_problem()
+    if problem:
+        raise Refused(problem, 127)
     env = dict(os.environ if env is None else env)
     with tempfile.TemporaryDirectory(prefix="agy-stubs-") as stubs:
         for name in BROWSER_OPENERS:
@@ -467,12 +462,14 @@ def outside_read(calls: list, root: str) -> str | None:
     resolved, is outside: an absent answer is never a clean one."""
     top = os.path.realpath(root)
     for call in calls:
-        name = call.get("name") if isinstance(call, dict) else None
+        if not isinstance(call, dict):
+            call = {}
+        name = call.get("name")
         if not isinstance(name, str) or not name.strip():
             return f"a tool call names no tool, so it is not shown to stay inside the disposable copy {root}"
         if name in NO_PATH_TOOLS:
             continue
-        args = call.get("args") if isinstance(call, dict) else None
+        args = call.get("args")
         paths = (
             [args[k] for k in PATH_ARGS if k in args] if isinstance(args, dict) else []
         )
@@ -481,7 +478,7 @@ def outside_read(calls: list, root: str) -> str | None:
         for path in paths:
             if not isinstance(path, str) or not path.strip() or "\0" in path:
                 return f"the {name} tool call has an unresolvable path {path!r}, so it is not shown to stay inside the disposable copy {root}"
-            where = os.path.realpath(os.path.join(top, os.path.expanduser(path)))
+            where = os.path.realpath(Path(top) / Path(path).expanduser())
             if where != top and not where.startswith(top + os.sep):
                 return f"the model read {path} outside the disposable copy {root}"
     return None

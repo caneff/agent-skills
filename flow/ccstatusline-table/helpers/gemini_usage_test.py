@@ -22,6 +22,7 @@ from gemini_usage_fixtures import (
     cache,
     install_agy,
     reply,
+    token_path,
     write_agy_token,
 )
 
@@ -90,7 +91,7 @@ def test_no_reading_is_an_unknown_marker_never_a_percentage(home, content):
 )
 def test_no_fresh_reading_and_no_refresh_token_is_login_and_starts_no_agy(home, raw):
     """`run` also fails the test if the render reached the recording `agy` stub."""
-    path = home / ".gemini/antigravity-cli/antigravity-oauth-token"
+    path = token_path(home)
     if raw is None:
         path.unlink()
     else:
@@ -99,7 +100,7 @@ def test_no_fresh_reading_and_no_refresh_token_is_login_and_starts_no_agy(home, 
 
 
 def test_a_fresh_cache_shows_its_reading_whatever_the_token_says(home):
-    (home / ".gemini/antigravity-cli/antigravity-oauth-token").unlink()
+    token_path(home).unlink()
     put(home, fresh())
     assert run(home) == "5h 3% · 7d 12% 6d"
 
