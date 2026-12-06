@@ -55,7 +55,7 @@ and its branch, since nothing else lands that blocker (#2166). When nothing else
 run is the worker: pane `<repo-short>-spec-<n>`, workspace and branch
 `spec-<n>`, and it drives its slices itself (`implement-spec/SKILL.md`). Its
 stop is the integration PR up and the pane idle, and the wait differs in two
-ways: the half-hour idle grace does not run while a slice worker is `working`,
+ways: the half-hour idle grace does not run while a slice worker is `working` or idle beside a live `job-run` job in its workspace,
 the wall clock is twelve hours (`SPEC_WALL_CLOCK_SECONDS`), and the PR must
 close the spec and may close any number of its slices (a ticket whose parent is
 the spec), with no `--bundle-max` cap, since the spec's size is its own. A
@@ -1131,11 +1131,16 @@ def await_slot(ctx, bundle, kind):
 
 
 def slices_working(ctx, spec):
-    """Whether any slice worker of `spec` is `working`: the spec run's pane sits
-    idle while it waits on them, which is no failed build."""
+    """Whether any slice worker of `spec` is `working`, or idle beside a live `job-run`
+    job in its workspace (`live_job`, #2227): the spec run's pane sits idle while it waits
+    on them, which is no failed build."""
     for n in claimed_slices(ctx, spec):
         status = agent_status(agent_name(ctx, n, TICKET))
-        if status is not None and status not in IDLE and status not in STALLED:
+        if status is None or status in STALLED:
+            continue
+        if status not in IDLE:
+            return True
+        if live_job(workspace_path(ctx, n, TICKET)) is not None:
             return True
     return False
 
@@ -1978,7 +1983,7 @@ def resume(ctx, agent, spec=None):
         ctx,
         agent,
         f"Unattended drain, no controller: you are idle with no {missing}. "
-        f"{FINISH[kind]}, or report what blocks you and stop. Send no messages.",
+        f"{FINISH[kind]}. {NO_PR_STEP} Send no messages.",
     )
     say(
         f"resumed: {agent} was idle with no {missing}; sent it one prompt and "
@@ -1987,6 +1992,12 @@ def resume(ctx, agent, spec=None):
 
 
 # What a worker with no PR yet is told to finish, by anchor kind.
+# Said once, after FINISH, in the words of `implement/SKILL.md` § Control (#2227): drain merges
+# a PR unattended, so a step the ticket asks for and the worker cannot do must mean no PR.
+NO_PR_STEP = (
+    "When a step the ticket asks for was denied, needs Chris's go-ahead or cannot run now, "
+    "put no PR up: commit what you have, say in one line what blocks it, and go idle."
+)
 FINISH = {
     TICKET: "Finish /implement for your tickets now: the build, § Review and the PR "
     "(light tier: land the change)",
@@ -2004,7 +2015,10 @@ def nudge_text(reason, pr_up, kind):
             "and send no messages."
         )
     finish = FINISH[SPEC if kind == SPEC else TICKET]
-    return head + f"the PR is not up yet ({reason}). {finish}, and send no messages."
+    return (
+        head
+        + f"the PR is not up yet ({reason}). {finish}. {NO_PR_STEP} Send no messages."
+    )
 
 
 def nudge(ctx, agent, branch, reason, kind):
