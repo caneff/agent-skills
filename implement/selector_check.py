@@ -639,13 +639,10 @@ def deploy_refusal(root, before):
         return (
             f"`--before` {before!r} is not a commit here, so `{{before}}` has no value"
         )
-    head = shellcmd.git(
-        ["-C", root, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"],
-        ok=(0, 1),
-    ).stdout.strip()
-    if not head:
-        return "the default branch cannot be read (no refs/remotes/origin/HEAD)"
-    local = head.split("/", 1)[-1]
+    try:
+        local = shellcmd.default_branch(root).split("/", 1)[-1]
+    except shellcmd.CmdError as exc:
+        return str(exc)
     current = shellcmd.git(["-C", root, "branch", "--show-current"]).stdout.strip()
     if current != local:
         return f"the checkout is on {current or 'a detached HEAD'}, not {local}"
