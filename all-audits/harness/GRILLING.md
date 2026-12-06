@@ -218,6 +218,16 @@ An area closes on its own.
   a flat repo would put nearly everything in one area.
 - **The floor.** An area with fewer than three tickets folds into its nearest
   neighbour. A sweep with fewer than about ten tickets in all stays one spec.
+- **A ticket is one piece of work, not one finding.** Slice an area's ACT
+  decisions by the code a worker changes together (one module, one owner,
+  one rebuild, one doc set) and put every small decision on that code into
+  the same ticket. Never give an S-sized finding a ticket of its own when
+  another ticket in the area touches the same code. A whole sweep lands at
+  about 20 tickets, with an area at about two to five. Past that, merge
+  further before showing the draft. Why: each ticket costs a worker, a PR, a
+  review and, on a repo with a live gate, a live run. A draft sliced per
+  finding came to 47 tickets where the same scope fit in 21, and past sweeps
+  filed 23 to 36 (Chris, 2026-12-06: "group like that in the future").
 - **A ticket that crosses areas** goes in the spec of the area whose code it
   changes most, with a native blocker edge to the other area's ticket. The two
   areas do not merge.
