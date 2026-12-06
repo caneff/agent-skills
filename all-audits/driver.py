@@ -1466,21 +1466,26 @@ def aborted_model(sweep_id, sha, clean, stored, reason, logs, open_record=""):
 SWEEP_STATE_FILE = "sweep-state.json"
 
 
-def _sweep_origin_main(
+def _sweep_origin_default(
     repo, slug, run_root, sweep_id, only, short, force, open_record=""
 ):
-    """Sweep a fresh worktree of `repo`'s origin/main, store the result, and
-    file the audit record. Returns an Outcome."""
+    """Sweep a fresh worktree of `repo`'s default branch (`origin/<default>`, as
+    its `origin/HEAD` records it, #2288), store the result, and file the audit
+    record. Returns an Outcome."""
     name = slug.split("/", 1)[1]
     try:
         shellcmd.git(["-C", repo, "fetch", "origin"])
     except shellcmd.CmdError as e:
         return Outcome("failed", f"git fetch failed: {e}")
+    try:
+        default = shellcmd.default_branch(repo)
+    except shellcmd.CmdError as e:
+        return Outcome("failed", str(e))
     wt = str(Path(run_root, "checkout"))
     Path(run_root).mkdir(parents=True, exist_ok=True)
     added = False
     try:
-        with shellcmd.scratch_worktree(repo, "origin/main", wt):
+        with shellcmd.scratch_worktree(repo, default, wt):
             added = True
             return _sweep_checkout(
                 repo,
@@ -1497,13 +1502,13 @@ def _sweep_origin_main(
     except shellcmd.CmdError as e:
         if added:  # the body or the cleanup failed, not the add
             raise
-        return Outcome("failed", f"git worktree add origin/main failed: {e}")
+        return Outcome("failed", f"git worktree add {default} failed: {e}")
 
 
 def _sweep_checkout(
     repo, slug, name, wt, run_root, sweep_id, only, short, force, open_record
 ):
-    """The body of `_sweep_origin_main` once its worktree `wt` exists."""
+    """The body of `_sweep_origin_default` once its worktree `wt` exists."""
     label = triage_label(wt)
     refusal = label_refusal(slug, label)  # before any audit starts
     if refusal:
@@ -1655,7 +1660,7 @@ def _multi_one(repo, base, sweep_id, only, short, force, seen):
         return RepoRow(
             label, "triage pending", open_record, issue_url=open_record
         ), False
-    o = _sweep_origin_main(
+    o = _sweep_origin_default(
         repo,
         slug,
         str(Path(base, repo_key(repo))),
@@ -2425,8 +2430,9 @@ def _parser():
 
     m = modes.add_parser(
         "multi",
-        help="sweep each owned repo from a fresh worktree of its origin/main",
-        description="Sweep each owned repo in turn from a fresh worktree of its origin/main, "
+        help="sweep each owned repo from a fresh worktree of its default branch",
+        description="Sweep each owned repo in turn from a fresh worktree of its default branch "
+        "(`origin/HEAD`), "
         "storing each sweep under ~/.local/share/all-audits/ (#1679), and the "
         "multi-repo index linking them under ~/.local/share/all-audits/multi/<sweep-id>/ "
         "(#1721; SKILL.md § Multi-repo).",
