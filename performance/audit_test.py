@@ -471,7 +471,9 @@ def _clock(*ticks):
     return lambda: next(it)
 
 
-def _record(out, sweep=SWEEP, junit=JUNIT_XML, code=0, loads=(2.0, 3.0), contexts=None):
+def _record(
+    out, sweep=SWEEP, junit=JUNIT_XML, code=0, loads=(2.0, 3.0), contexts=None, env=None
+):
     def run(command):
         if junit is not None:
             (out / "junit.xml").write_text(junit)
@@ -486,6 +488,7 @@ def _record(out, sweep=SWEEP, junit=JUNIT_XML, code=0, loads=(2.0, 3.0), context
         clock=_clock(0.0, NOW),
         loadavg=lambda: (next(load), 0, 0),
         run=run,
+        env={} if env is None else env,
     )
 
 
@@ -509,6 +512,31 @@ def test_a_recorded_run_is_read_with_the_larger_load_and_its_sweep(repo, tmp_pat
         "not determined (the suite run recorded no per-test coverage)"
         in slow[0]["summary"]
     )
+
+
+HOOK_ENV = {
+    "NODE_OPTIONS": "--require /home/u/.agents/skills/crap-audit/node-coverage-hook.cjs"
+}
+
+
+def test_a_suite_run_under_crap_audits_node_hook_is_not_a_timing(repo, tmp_path):
+    # crap-audit instruments sudokupad-sync.user.js (3.7k lines) as Node loads
+    # it: every duration of that run is inflated, so the lens must not rank it.
+    out = tmp_path / "rec"
+    _record(out, env=HOOK_ENV)
+    assert json.loads((out / "run.json").read_text())["instrumented"] is True
+    with pytest.raises(DurationsFailed, match="instrumented"):
+        read_recording(str(out), repo, SWEEP, 0, NOW + 99999, 1.0, sleep=_never_sleep)
+
+
+def test_a_suite_run_without_the_hook_is_read_as_a_timing(repo, tmp_path):
+    out = tmp_path / "rec"
+    _record(out, env={"NODE_OPTIONS": "--max-old-space-size=4096"})
+    assert json.loads((out / "run.json").read_text())["instrumented"] is False
+    rows = read_recording(
+        str(out), repo, SWEEP, 0, NOW + 99999, 1.0, sleep=_never_sleep
+    )
+    assert any(r["category"] == "slow-test" for r in rows)
 
 
 def test_a_recording_from_another_sweep_is_never_read(tmp_path, repo):
