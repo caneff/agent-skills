@@ -55,9 +55,10 @@ from agy_session import MAX_MESSAGE_BYTES, MODEL
 GATE = HERE.parent / "implement" / "gemini-usage-gate.py"
 # Percent of the weekly window that must remain: Claude invokes this itself.
 FLOOR_PERCENT = 30
-# Under the ten minutes a foreground tool call gets, with room after it for the
-# wait's 30 s grace and the budget's last readings, each up to 30 s when `agy` hangs.
-TIMEOUT_SECONDS = 450
+# Every run goes under `job-run`, never a foreground call: a one-message cold read of
+# 112 KB outran 450 s. `SKILL.md`'s `job-run --timeout` stays above this plus the wait's
+# 30 s grace and the budget's last readings, each up to 30 s when `agy` hangs.
+TIMEOUT_SECONDS = 1800
 BUDGET_POINTS = 15
 # `/usage` costs no model turn and answers in about 2s.
 BUDGET_CHECK_SECONDS = 30

@@ -7,6 +7,7 @@ first thing on `PATH`, so no real `agy`, cache or login is ever reached.
 Seam: the script as a command, run inside a temporary git repo.
 """
 
+import importlib.util
 import json
 import os
 import re
@@ -20,6 +21,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "common"))
+import agy_session
 import fixture_identity
 
 sys.path.insert(0, str(ROOT / "implement"))
@@ -462,14 +464,62 @@ def test_spend_is_carried_across_a_window_reset(world):
     assert "spent 16 points" in proc.stderr
 
 
-@pytest.mark.parametrize("lost", ["", usage(1)], ids=["no-reply", "fell"])
-def test_readings_that_keep_failing_stop_the_run(world, lost):
+@pytest.mark.parametrize(
+    "lost, reason",
+    [("", "no reading"), (usage(1), "used fell from 7 to 1")],
+    ids=["no-reply", "fell"],
+)
+def test_readings_that_keep_failing_stop_the_run(world, lost, reason):
     proc, took = budget_run(world, usage(5), usage(7), lost)
     assert proc.returncode == 50, proc.stdout + proc.stderr
     assert "3 weekly readings in a row failed" in proc.stderr
+    assert proc.stderr.count(reason) == 3, proc.stderr
     assert "spent 2 points at the last good one, budget 15" in proc.stderr
     assert took < 20, "the session was not stopped"
     assert world.notes() == []
+
+
+def scripted(*answers):
+    queue = iter(answers)
+
+    def read():
+        answer = next(queue)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    return agy_session.Budget(15, (7.0, RESETS), read, 1)
+
+
+def test_the_refusal_names_each_kind_of_failed_reading_with_its_values():
+    budget = scripted(None, ValueError("agy gave 'x'"), (3.0, RESETS))
+    assert budget.take() is None and budget.take() is None
+    refusal = budget.take()
+    assert isinstance(refusal, agy_session.Unmetered)
+    text = str(refusal)
+    assert "no reading" in text
+    assert "ValueError: agy gave 'x'" in text
+    assert "used fell from 7 to 3" in text
+
+
+def test_a_good_reading_clears_the_reasons_of_the_failures_before_it():
+    budget = scripted(None, (8.0, RESETS), ValueError("late"), None, None)
+    assert [budget.take() for _ in range(4)] == [None] * 4
+    text = str(budget.take())
+    assert text.count("no reading") == 2 and "ValueError: late" in text
+
+
+def test_the_default_print_timeout_is_half_an_hour():
+    spec = importlib.util.spec_from_file_location("fresh_eyes_under_test", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.TIMEOUT_SECONDS == 1800
+
+
+def test_the_skill_runs_every_bundle_under_job_run_above_the_print_timeout():
+    text = (ROOT / "fresh-eyes" / "SKILL.md").read_text()
+    assert "keep it in the foreground" not in text and "ten-minute" not in text
+    assert re.search(r"job-run[^\n`]*--timeout 2[0-9]{3}\b", text), text
 
 
 def test_a_finished_run_whose_spend_cannot_be_read_writes_no_note(world):

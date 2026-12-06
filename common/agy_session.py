@@ -31,7 +31,8 @@ other Gemini use during the session counts as this run's spend. Over `points`, t
 process group is killed and `OverBudget` raised. A failed reading (none, an exception, or a
 percentage that fell inside one window) never counts as under budget: LOST_READINGS of them in a
 row kill the session and raise `Unmetered`. Fewer in a row leave the session running until the
-next one. After the session ends, one good reading is required, retried up to LOST_READINGS
+next one. The refusal names each failed reading's case and values: the exception, "no reading",
+or "used fell from X to Y". After the session ends, one good reading is required, retried up to LOST_READINGS
 times, so a run that cannot be shown under budget is refused however far it got.
 
 `Refused` carries a non-zero status: 127 `agy` would not start, 124 a timeout, 40 over budget,
@@ -112,23 +113,26 @@ class Budget:
         self.points, self.read, self.every = points, read, every
         self.spent, self.after, self.breach = None, None, None
         self._base, self._window = before
-        self._used, self._carried, self._failed = self._base, 0.0, 0
+        self._used, self._carried = self._base, 0.0
+        self._failed, self._why = 0, []
 
     def take(self) -> Refused | None:
         """One reading: the refusal it brings, or None."""
+        why = "no reading"
         try:
             now = self.read()
-        except Exception:  # an unread reading is a failed one, whatever stopped it
-            now = None
+        except Exception as exc:  # an unread reading is a failed one, whatever stopped it
+            now, why = None, f"{type(exc).__name__}: {exc}"
         if now is not None:
             used, resets = now
             if abs(resets - self._window) >= SAME_WINDOW_SECONDS:
                 self._carried, self._base, self._used = self.spent or 0.0, 0.0, 0.0
                 self._window = resets
             if used < self._used:
-                now = None
+                now, why = None, f"used fell from {self._used:g} to {used:g}"
         if now is None:
             self._failed += 1
+            self._why.append(why)
             if self._failed < LOST_READINGS:
                 return None
             last = (
@@ -138,10 +142,11 @@ class Budget:
             )
             return Unmetered(
                 f"{LOST_READINGS} weekly readings in a row failed, so the run cannot be "
-                f"shown under budget and is refused: {last}, budget {self.points:g}",
+                f"shown under budget and is refused: {last}, budget {self.points:g}; "
+                f"the failed readings: {'; '.join(self._why)}",
                 UNMETERED,
             )
-        self._failed, self._used, self.after = 0, used, now
+        self._failed, self._why, self._used, self.after = 0, [], used, now
         self.spent = round(self._carried + used - self._base, 4)
         if self.spent <= self.points:
             return None
@@ -163,7 +168,7 @@ class Budget:
 
     def settle(self) -> None:
         """The reading after the session: raise unless one shows it within budget."""
-        self._failed = 0
+        self._failed, self._why = 0, []
         while True:
             refusal = self.take()
             if refusal:
