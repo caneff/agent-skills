@@ -55,7 +55,7 @@ and its branch, since nothing else lands that blocker (#2166). When nothing else
 run is the worker: pane `<repo-short>-spec-<n>`, workspace and branch
 `spec-<n>`, and it drives its slices itself (`implement-spec/SKILL.md`). Its
 stop is the integration PR up and the pane idle, and the wait differs in two
-ways: the half-hour idle grace does not run while a slice worker is `working`,
+ways: the half-hour idle grace does not run while a slice worker is `working` or idle beside a live `job-run` job in its workspace,
 the wall clock is twelve hours (`SPEC_WALL_CLOCK_SECONDS`), and the PR must
 close the spec and may close any number of its slices (a ticket whose parent is
 the spec), with no `--bundle-max` cap, since the spec's size is its own. A
@@ -1983,7 +1983,7 @@ def resume(ctx, agent, spec=None):
         ctx,
         agent,
         f"Unattended drain, no controller: you are idle with no {missing}. "
-        f"{FINISH[kind]}, or report what blocks you and stop. Send no messages.",
+        f"{FINISH[kind]}. {NO_PR_STEP} Send no messages.",
     )
     say(
         f"resumed: {agent} was idle with no {missing}; sent it one prompt and "
@@ -1992,17 +1992,17 @@ def resume(ctx, agent, spec=None):
 
 
 # What a worker with no PR yet is told to finish, by anchor kind.
-# Both end on the same exception (#2227): a step the ticket asks for that the worker cannot
-# do is no PR, since drain merges a PR unattended and the ticket closes with the step undone.
+# Said once, after FINISH, in the words of `implement/SKILL.md` § Control (#2227): drain merges
+# a PR unattended, so a step the ticket asks for and the worker cannot do must mean no PR.
 NO_PR_STEP = (
-    "; but when a step the ticket asks for cannot be done now (denied, or waiting on "
-    "Chris), put up no PR: commit what you have, say in one line what blocks it, and stop"
+    "When a step the ticket asks for was denied, needs Chris's go-ahead or cannot run now, "
+    "put no PR up: commit what you have, say in one line what blocks it, and go idle."
 )
 FINISH = {
     TICKET: "Finish /implement for your tickets now: the build, § Review and the PR "
-    "(light tier: land the change)" + NO_PR_STEP,
+    "(light tier: land the change)",
     SPEC: "Finish /implement-spec for this spec now: the slices, the spec-level review "
-    "and the integration PR" + NO_PR_STEP,
+    "and the integration PR",
 }
 
 
@@ -2015,7 +2015,7 @@ def nudge_text(reason, pr_up, kind):
             "and send no messages."
         )
     finish = FINISH[SPEC if kind == SPEC else TICKET]
-    return head + f"the PR is not up yet ({reason}). {finish}, and send no messages."
+    return head + f"the PR is not up yet ({reason}). {finish}. {NO_PR_STEP} Send no messages."
 
 
 def nudge(ctx, agent, branch, reason, kind):
