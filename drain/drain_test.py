@@ -3312,7 +3312,7 @@ def test_read_queue_runs_on_the_in_memory_tracker_and_lists_it_once(d, ctx):
             "issues": lambda self, label: listed.append(label) or real(label),
         },
     )()
-    queue, waiting, stranded, passed, behind = d.read_queue(ctx)
+    queue, waiting, stranded, passed, _ = d.read_queue(ctx)
     assert queue == [(5, "t5", d.TICKET)] and waiting == [] and stranded == []
     assert dict(passed)[6] == "ready-for-human" and dict(passed)[7].startswith(
         "claimed"
@@ -4338,12 +4338,21 @@ def test_a_failed_bundle_never_relabels_a_ticket_only_the_pr_names_2301(sb):
 def test_a_ticket_with_a_kept_workspace_is_never_bundled_with_another_2301(sb):
     sb.write_state({1: {}, 2: {}})
     sb.git(
-        sb.repo, "worktree", "add", "-q", "-b", "implement-2", sb.worktree(2), "origin/main"
+        sb.repo,
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "implement-2",
+        sb.worktree(2),
+        "origin/main",
     )
     r = sb.drain("--once", env={"TAKE": "2"})
     assert r.returncode == 0, r.stderr
     assert [c["tickets"] for c in sb.dispatch_runs()] == [["1"]]
-    assert sb.chooser_runs() == [], "ticket 2 is not even offered, so nothing is left to choose"
+    assert sb.chooser_runs() == [], (
+        "ticket 2 is not even offered, so nothing is left to choose"
+    )
     assert sb.labels(2) == ["ready-for-agent"]
 
 
@@ -4376,7 +4385,12 @@ def test_a_wanted_anchor_claimed_since_the_pick_stops_the_drain_2301():
     mod.say = lambda text: None
     mod.resumable = lambda ctx, ended: None
     mod.survey = lambda ctx, retry=True: (
-        [(2, "t", mod.TICKET)], [], [], [(2, "t", mod.TICKET)], [], {},
+        [(2, "t", mod.TICKET)],
+        [],
+        [],
+        [(2, "t", mod.TICKET)],
+        [],
+        {},
     )
     mod.note_anchor = lambda ctx, anchor, kind: False
     prog = mod.Progress(2)
@@ -4389,7 +4403,7 @@ def test_a_transient_parent_read_failure_stops_the_drain_but_a_malformed_parent_
 ):
     by_number = {i["number"]: i for i in _upstream_issues()}
     ctx = _barren_ctx(_upstream_issues(), broken={"parent_link:2": "boom"})
-    with pytest.raises(d.DrainError, match="parent of #2.*boom"):
+    with pytest.raises(d.DrainError, match=r"parent of #2.*boom"):
         d.upstream_specs(ctx, by_number, _UPSTREAM_BUCKETS, {1})
     assert d.upstream_specs(ctx, by_number, _UPSTREAM_BUCKETS, set()) == ({}, {}), (
         "no queued spec, nothing to check"
@@ -4447,7 +4461,7 @@ def test_a_slice_still_open_when_its_spec_closes_is_handed_over_and_its_pane_clo
 
 def test_an_unreadable_slice_parent_at_handoff_is_said_not_dropped_2302(sb):
     sb.spec_state()
-    r = sb.drain(
+    sb.drain(
         "--once",
         env={"SPEC_SLICES": "2 3", "FAIL_TICKETS": "1", "FAIL_PARENT": "3"},
     )
@@ -4456,7 +4470,9 @@ def test_an_unreadable_slice_parent_at_handoff_is_said_not_dropped_2302(sb):
     assert "#3" in comment and "could not be read" in comment, comment
 
 
-def test_claimed_slices_skips_a_malformed_parent_but_not_a_transient_failure_2302(d, ctx):
+def test_claimed_slices_skips_a_malformed_parent_but_not_a_transient_failure_2302(
+    d, ctx
+):
     import tracker
 
     mem = tracker.MemoryTracker(
@@ -4467,17 +4483,24 @@ def test_claimed_slices_skips_a_malformed_parent_but_not_a_transient_failure_230
         ]
     )
     ctx.tracker = mem
-    assert d.claimed_slices(ctx, 1) == [2], "ticket 3's parent is malformed: not this spec's"
+    assert d.claimed_slices(ctx, 1) == [2], (
+        "ticket 3's parent is malformed: not this spec's"
+    )
     d._PARENTS.clear()
     ctx.tracker = tracker.MemoryTracker(
-        [mem_issue(1, ["spec", "in-progress"]), mem_issue(2, ["in-progress"], parent=1)],
+        [
+            mem_issue(1, ["spec", "in-progress"]),
+            mem_issue(2, ["in-progress"], parent=1),
+        ],
         broken={"parent_link:2": "boom"},
     )
     with pytest.raises(d.DrainError, match="boom"):
         d.claimed_slices(ctx, 1)
 
 
-def test_anchor_on_a_downstream_spec_is_refused_before_a_resumable_bundle_is_taken_2301(sb):
+def test_anchor_on_a_downstream_spec_is_refused_before_a_resumable_bundle_is_taken_2301(
+    sb,
+):
     _cross_spec_state(sb, SPEC)
     st = sb.state()
     st["issues"]["30"] = {

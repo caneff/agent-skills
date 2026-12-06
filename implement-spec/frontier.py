@@ -551,9 +551,7 @@ def _parent_number(body, repo):
             + (f": {unread.strip()[:80]}" if unread.strip() else "")
         )
     if foreign is not None:
-        raise MalformedParent(
-            f"`Part of` names no issue in {repo}: {foreign[:80]}"
-        )
+        raise MalformedParent(f"`Part of` names no issue in {repo}: {foreign[:80]}")
     return None
 
 

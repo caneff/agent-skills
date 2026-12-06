@@ -880,7 +880,9 @@ def withdraw_anchor(ctx, anchor):
     try:
         with claim_lock(ctx):
             if CLAIMED not in labels_of(issue_view(ctx, anchor, "labels")):
-                asked(ctx.tracker.comment, anchor, f"{WITHDRAWN_NOTE} no claim followed")
+                asked(
+                    ctx.tracker.comment, anchor, f"{WITHDRAWN_NOTE} no claim followed"
+                )
     except DrainError as exc:
         say(
             f"warning: #{anchor}'s drain anchor note was not withdrawn ({one_line(exc, 150)}); "
@@ -983,7 +985,9 @@ def claimed_slices(ctx, spec):
         try:
             if parent_number(ctx, i) == spec:
                 held.append(i["number"])
-        except MalformedParentError:  # a malformed parent is not this spec's, and not a reason to fail it
+        except (
+            MalformedParentError
+        ):  # a malformed parent is not this spec's, and not a reason to fail it
             continue
     return sorted(held)
 
@@ -1267,7 +1271,9 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
     while True:
         try:
             held = []
-            if spec:  # the slices its run claims join the bundle (recorded when it closes)
+            if (
+                spec
+            ):  # the slices its run claims join the bundle (recorded when it closes)
                 held = claimed_slices(ctx, spec)
                 bundle += [n for n in held if n not in bundle]
             status = agent_status(agent)
@@ -1275,10 +1281,13 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
             if status is None or status in IDLE:
                 if open_pr(ctx, branch):
                     outcome = "pr"
-                elif all(
-                    issue_view(ctx, n, "state")["state"].lower() == "closed"
-                    for n in (bundle[:1] if spec else bundle)
-                ) and not held:
+                elif (
+                    all(
+                        issue_view(ctx, n, "state")["state"].lower() == "closed"
+                        for n in (bundle[:1] if spec else bundle)
+                    )
+                    and not held
+                ):
                     outcome = "closed"
                 elif status is None:
                     raise WorkerGone(
@@ -2227,7 +2236,9 @@ def work(ctx, anchor, others, resumed, started, kind):
                 )
                 == "closed"
             ):
-                if kind == SPEC:  # a slice its run released is open, and is no part of the record
+                if (
+                    kind == SPEC
+                ):  # a slice its run released is open, and is no part of the record
                     tickets[:] = [
                         n
                         for n in tickets
@@ -2292,7 +2303,9 @@ def hand_to_chris(ctx, anchor, reason, kind):
     unread = ""
     try:
         bundle = bundle_of(ctx, anchor, kind)
-    except DrainError as exc:  # a slice that cannot be placed is said, never dropped (#2302)
+    except (
+        DrainError
+    ) as exc:  # a slice that cannot be placed is said, never dropped (#2302)
         if kind != SPEC:
             raise
         bundle = [anchor]
@@ -2312,7 +2325,8 @@ def hand_to_chris(ctx, anchor, reason, kind):
             n,
             f"{HANDED_NOTE} this ticket (bundle {refs(bundle)}). "
             f"Last failure: {reason} The worktree {branch} is kept for inspection and its worker's "
-            "pane is closed; drain skips this ticket until that worktree is removed." + unread,
+            "pane is closed; drain skips this ticket until that worktree is removed."
+            + unread,
         )
     return bundle
 
@@ -2412,7 +2426,9 @@ def next_anchor(ctx, prog):
         queue, waiting, stranded, candidates, passed, _ = survey(ctx)
         prog.seen = (queue, waiting, passed)
         say_unresolved(ctx, prog, passed)
-        startable = {c[0] for c in candidates}  # a kept workspace is no anchor and no clump member
+        startable = {
+            c[0] for c in candidates
+        }  # a kept workspace is no anchor and no clump member
         for n, why in stranded:
             if n not in prog.told:  # every exit names them, once
                 prog.told.add(n)
@@ -2428,7 +2444,9 @@ def next_anchor(ctx, prog):
                 raise DrainStop(
                     f"--anchor #{prog.want} left the ready queue before drain reached it"
                 )
-            candidates = put_first(candidates, prog.want)  # `drain` clears it once dispatched
+            candidates = put_first(
+                candidates, prog.want
+            )  # `drain` clears it once dispatched
         anchor, _, kind = candidates[0]
         others = [
             (n, title)
@@ -2516,7 +2534,9 @@ def drain(ctx, limit, limit_name):
             try:
                 results, reason = work(ctx, anchor, others, resumed, prog.started, kind)
             except ReadFailed as exc:
-                if anchor == prog.want:  # the wanted ticket is not swapped for another (#2301)
+                if (
+                    anchor == prog.want
+                ):  # the wanted ticket is not swapped for another (#2301)
                     raise DrainStop(
                         f"--anchor #{anchor} could not be dispatched: {exc}"
                     ) from None
@@ -2530,7 +2550,9 @@ def drain(ctx, limit, limit_name):
                 continue
             prog.skipped.clear()
             if anchor == prog.want:
-                prog.want = None  # dispatched: it is the first bundle `--anchor` asked for
+                prog.want = (
+                    None  # dispatched: it is the first bundle `--anchor` asked for
+                )
             stop = record_bundle(ctx, prog, anchor, kind, results, reason)
             if stop:
                 break
