@@ -217,7 +217,7 @@ def check_deny_rules() -> None:
     except (OSError, UnicodeDecodeError, ValueError) as e:
         raise NoReading(
             f"{path} unreadable ({type(e).__name__}): agy deny rules unverified"
-        )
+        ) from e
     perms = settings.get("permissions") if isinstance(settings, dict) else None
     deny = perms.get("deny") if isinstance(perms, dict) else None
     if not isinstance(deny, list):
