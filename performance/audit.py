@@ -644,17 +644,19 @@ def record(
 ):
     """Run the suite `command` and stamp `out/run.json` around it: the sweep,
     start and end times, the larger of the load before and after, the exit
-    code, whether crap-audit's Node hook instrumented the run (`env`'s
-    NODE_OPTIONS), and the `junit.xml` and coverage data it wrote. With no command,
-    stamp `why` there is no recording. Returns the command's exit code."""
+    code, whether crap-audit's Node hook instrumented the run (named in
+    `env`'s NODE_OPTIONS or in the command), and the `junit.xml` and coverage
+    data it wrote. With no command, stamp `why` there is no recording. Returns
+    the command's exit code."""
     Path(out).mkdir(parents=True, exist_ok=True)
     for stale in (STAMP, JUNIT):
         if (Path(out) / stale).exists():
             (Path(out) / stale).unlink()
+    hook_seen = [env.get("NODE_OPTIONS", ""), *(command or [])]
     stamp = {
         "sweep": sweep,
         "started_at": clock(),
-        "instrumented": HOOK in env.get("NODE_OPTIONS", ""),
+        "instrumented": any(HOOK in part for part in hook_seen),
     }
     if not command:
         stamp.update(
@@ -737,11 +739,14 @@ def read_recording(
             f"the recorded suite exited {stamp.get('exit_code')}: a failed run is not a timing"
         )
     if stamp.get("instrumented"):
-        raise DurationsFailed(
-            f"the recorded suite ran instrumented ({HOOK}): its durations are "
-            f"inflated, not a timing; record an uninstrumented run with --record "
-            f"and read that one"
-        )
+        return [
+            lens_not_run(
+                "test cost",
+                f"the recorded suite ran instrumented ({HOOK}): its durations "
+                "are inflated, not a timing",
+            ),
+            *pattern_rows(root),
+        ]
     if not stamp.get("junit"):
         return [
             lens_not_run("test cost", stamp.get("why") or "no junit recorded"),

@@ -88,11 +88,13 @@ says in one row when there is no Python to read.
      and no timing. **A recording crap-audit stamped `instrumented`** (its
      plain Node run, under `node-coverage-hook.cjs`, which instruments
      `sudokupad-sync.user.js` and every other listed source as Node loads
-     it) is refused with exit 2, never read: its durations are inflated, so
-     a ranking of them is wrong. crap-audit keeps the instrumentation, since
-     dropping the largest file would blind its scores. Record your own run
-     without the hook, as "Outside a sweep" below, and read that one with
-     `--recording .scratch/performance`.
+     it) is never read as a timing: its durations are inflated, so a
+     ranking of them is wrong. The test-cost lens emits one `lens-not-run`
+     row saying the run was instrumented, the pattern rows as usual, and
+     the audit exits 0. crap-audit keeps the instrumentation, since
+     dropping the largest file would blind its scores. So a sweep of a
+     plain-Node repo has no test-cost timing; one comes from a run outside
+     a sweep, below.
    - **Outside a sweep**, run the suite once, capped, with a low worker
      count, under `--record`, which stamps the larger of the load before and
      after:

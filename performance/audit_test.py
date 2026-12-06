@@ -520,14 +520,40 @@ HOOK_ENV = {
 }
 
 
+def _not_run_why(rows):
+    """The test-cost lens's lens-not-run reason in `rows`, or None."""
+    for r in rows:
+        if r["category"] == "lens-not-run" and r["extra"]["lens"] == "test cost":
+            return r["extra"]["why"]
+    return None
+
+
 def test_a_suite_run_under_crap_audits_node_hook_is_not_a_timing(repo, tmp_path):
     # crap-audit instruments sudokupad-sync.user.js (3.7k lines) as Node loads
-    # it: every duration of that run is inflated, so the lens must not rank it.
+    # it: every duration of that run is inflated, so the lens must not rank it,
+    # and says why in its one lens-not-run row.
     out = tmp_path / "rec"
     _record(out, env=HOOK_ENV)
     assert json.loads((out / "run.json").read_text())["instrumented"] is True
-    with pytest.raises(DurationsFailed, match="instrumented"):
-        read_recording(str(out), repo, SWEEP, 0, NOW + 99999, 1.0, sleep=_never_sleep)
+    rows = read_recording(
+        str(out), repo, SWEEP, 0, NOW + 99999, 1.0, sleep=_never_sleep
+    )
+    assert not any(r["category"] == "slow-test" for r in rows)
+    assert "ran instrumented" in str(_not_run_why(rows))
+
+
+def test_the_hook_named_in_the_command_is_instrumented_too(tmp_path):
+    out = tmp_path / "rec"
+    record(
+        str(out),
+        ["node", "--require", "/x/crap-audit/node-coverage-hook.cjs", "t.js"],
+        SWEEP,
+        clock=_clock(0.0, NOW),
+        loadavg=lambda: (1.0, 0, 0),
+        run=lambda command: 0,
+        env={},
+    )
+    assert json.loads((out / "run.json").read_text())["instrumented"] is True
 
 
 def test_a_suite_run_without_the_hook_is_read_as_a_timing(repo, tmp_path):
@@ -812,17 +838,12 @@ def _record_and_read_by_cli(tmp_path, node_options):
     return stamp, read
 
 
-def test_the_cli_refuses_a_suite_run_under_crap_audits_hook_from_its_environment(
+def test_the_cli_reports_a_suite_run_under_crap_audits_hook_as_not_a_timing(
     tmp_path,
 ):
     hook = f"--require {HERE.parent}/crap-audit/node-coverage-hook.cjs"
     stamp, read = _record_and_read_by_cli(tmp_path, hook)
     assert stamp["instrumented"] is True
-    assert read.returncode == 2
-    assert "ran instrumented" in read.stderr
-
-
-def test_the_cli_reads_a_suite_run_without_the_hook(tmp_path):
-    stamp, read = _record_and_read_by_cli(tmp_path, "--max-old-space-size=4096")
-    assert stamp["instrumented"] is False
-    assert "instrumented" not in read.stderr
+    assert read.returncode == 0, read.stderr
+    rows = [json.loads(line) for line in read.stdout.splitlines()]
+    assert "ran instrumented" in str(_not_run_why(rows))

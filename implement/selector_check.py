@@ -93,6 +93,7 @@ import argparse
 import collections
 import fnmatch
 import json
+import os
 import re
 import subprocess
 import sys
@@ -612,52 +613,92 @@ def post(pr, repo, body, tracker=None):
     return None
 
 
-# How long a merge's deploy may run before it is reported failed.
-DEPLOY_SECONDS = 600
+# How long a merge's deploy may run before its process group is killed and it
+# is reported failed; `drain` reads the same bound.
+DEPLOY_SECONDS = float(os.environ.get("DRAIN_DEPLOY_SECONDS", 1800))
 
 
-def run_deploy(root, rev, before):
+def owed_lines(deploy, lines):
+    """Every output line starting with one of `deploy`'s owed markers, case
+    ignored, stripped: what the deploy still owes by eye. `drain` reads the
+    same."""
+    markers = tuple(m.lower() for m in deploy.markers)
+    return [x.strip() for x in lines if x.strip().lower().startswith(markers)]
+
+
+def deploy_refusal(root, before):
+    """Why a deploy at `root` with `{before}` set to `before` must not run, or
+    None: `before` is not a commit there (empty, or a placeholder never
+    filled), or the checkout is not on its default branch, which is the tree
+    the deploy would ship. `drain` refuses both (class 1)."""
+    found = shellcmd.git(
+        ["-C", root, "rev-parse", "--verify", "--quiet", f"{before}^{{commit}}"],
+        ok=(0, 1),
+    )
+    if not before.strip() or found.returncode:
+        return (
+            f"`--before` {before!r} is not a commit here, so `{{before}}` has no value"
+        )
+    head = shellcmd.git(
+        ["-C", root, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"],
+        ok=(0, 1),
+    ).stdout.strip()
+    if not head:
+        return "the default branch cannot be read (no refs/remotes/origin/HEAD)"
+    local = head.split("/", 1)[-1]
+    current = shellcmd.git(["-C", root, "branch", "--show-current"]).stdout.strip()
+    if current != local:
+        return f"the checkout is on {current or 'a detached HEAD'}, not {local}"
+    return None
+
+
+def run_deploy(root, before):
     """`deploy --root <dir> --before <sha>` (#2296): the merge routes other than
     `drain` (`/implement`, a `--chris-merges` hand-over) run the repo's `Deploy`
     line the way `drain` does. It runs the command from `<dir>` with `{before}`
     filled, prints its output, then each line starting with an `Owed marker` as
     `deploy: <line>`. Exit 0 when the deploy exited 0, or printing `no deploy
     declared` when the repo declares none; 1 printing `deploy failed: <why>` for
-    a non-zero exit, a timeout or a command that would not start; 2 with the
-    reason on stderr when the declaration cannot be read, never "no deploy"
-    (class 1)."""
-    deploy, why = deploy_of(root, rev)
+    a refused `--before` or checkout (`deploy_refusal`), a non-zero exit, a
+    timeout (its process group killed) or a command that would not start; 2
+    with the reason on stderr when the declaration cannot be read, never "no
+    deploy" (class 1)."""
+    deploy, why = deploy_of(root)
     if why:
         print(f"selector_check.py deploy: {why}", file=sys.stderr)
         return 2
     if deploy is None:
         print("no deploy declared")
         return 0
+    try:
+        refused = deploy_refusal(root, before)
+    except shellcmd.CmdError as exc:
+        refused = f"git could not read the checkout: {exc}"
+    if refused:
+        print(f"deploy failed: {refused}: `{deploy.command}`")
+        return 1
     command = deploy.command.replace("{before}", before)
     try:
-        done = subprocess.run(
-            ["sh", "-c", command],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            timeout=DEPLOY_SECONDS,
+        status, text = scratch_run.run_group(
+            ["sh", "-c", command], root, DEPLOY_SECONDS
         )
-    except subprocess.TimeoutExpired:
-        print(f"deploy failed: timed out after {DEPLOY_SECONDS} s: `{command}`")
+    except scratch_run.ScratchError:
+        print(
+            f"deploy failed: timed out after {DEPLOY_SECONDS:g} s "
+            f"(its process group was killed): `{command}`"
+        )
         return 1
     except OSError as exc:
         print(f"deploy failed: could not start: {exc}: `{command}`")
         return 1
     print(f"deploy: ran `{command}`")
-    lines = (done.stdout + done.stderr).splitlines()
+    lines = text.splitlines()
     for line in lines:
         print(line)
-    markers = tuple(m.lower() for m in deploy.markers)
-    for line in lines:
-        if line.strip().lower().startswith(markers):
-            print(f"deploy: {line.strip()}")
-    if done.returncode:
-        print(f"deploy failed: exited {done.returncode}")
+    for line in owed_lines(deploy, lines):
+        print(f"deploy: {line}")
+    if status:
+        print(f"deploy failed: exited {status}")
         return 1
     return 0
 
@@ -681,7 +722,6 @@ def main(argv=None):
     ci.add_argument("--rev")
     dep = sub.add_parser("deploy")
     dep.add_argument("--root", required=True)
-    dep.add_argument("--rev")
     dep.add_argument(
         "--before", required=True, help="the default branch's sha just before the merge"
     )
@@ -733,7 +773,7 @@ def main(argv=None):
         print("same" if same else "differs")
         return 0 if same else 1
     if args.cmd == "deploy":
-        return run_deploy(args.root, args.rev, args.before)
+        return run_deploy(args.root, args.before)
     if args.cmd == "ci":
         ok, why = ci_of(args.root, args.rev)
         if not ok:
