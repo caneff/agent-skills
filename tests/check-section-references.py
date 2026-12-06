@@ -294,9 +294,12 @@ PROSE_TRIMMERS = (
     ("trailing conjunction", lambda v: re.sub(r"\s+and\s*$", "", v)),
     ("possessive", lambda v: v.split("'s", 1)[0]),
 )
+# The one set of marks that end a name; the comma reading below tests the
+# same first mark the trimmer cuts at.
+CUT_MARK = re.compile(r"[.,;:!?)}\]]")
 PUNCTUATION_TRIMMER = (
     "sentence punctuation",
-    lambda v: re.split(r"[.,;:!?)}\]]", v, maxsplit=1)[0].strip(),
+    lambda v: CUT_MARK.split(v, maxsplit=1)[0].strip(),
 )
 
 
@@ -313,7 +316,12 @@ def reference_targets(match: re.Match[str]) -> list[tuple[str, list[int]]]:
     holds, which is right for a heading like "Build: deployment"; the last
     stops the name at the first punctuation mark, which is right when prose
     follows ("§ Alpha. Then step 2 matters"). The caller takes the first
-    reading that names a heading."""
+    reading that names a heading.
+
+    A name cut at a comma (the first mark is a comma, or a locator follows a
+    comma: "§ Answer, step 2") comes back as a CommaCut. A name that starts
+    with "Step <n>" is exempt: its label is the heading's own "Step <n>"
+    and stays a prefix, so "§ Step 3, then prose" meets "Step 3: Plan"."""
     value = match.group(1).strip()
     if value.isdigit():
         return [(value, [])]
@@ -323,8 +331,11 @@ def reference_targets(match: re.Match[str]) -> list[tuple[str, list[int]]]:
     for pattern in (LOOSE_STEP_LOCATOR, STEP_LOCATOR):
         locator = pattern.match(value)
         if locator:
-            readings.append((locator.group(1).strip(), located_steps(locator)))
-    cut = re.search(r"[.,;:!?)}\]]", value)
+            label = locator.group(1).strip()
+            if label.endswith(","):
+                label = CommaCut(label.rstrip(", "))
+            readings.append((label, located_steps(locator)))
+    cut = CUT_MARK.search(value)
     comma_cut = cut is not None and cut.group() == ","
     value = PUNCTUATION_TRIMMER[1](value)
     heading_step = HEADING_STEP.match(value)

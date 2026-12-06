@@ -81,7 +81,11 @@ against its headings.
   passes against `Merge` and fails against only `Merge notes`. Why: the comma
   cut is where a name written in full gets shortened, so a prefix match let a
   reference to a renamed heading keep passing (#2284). Every other cut keeps
-  the prefix rule above, exact-wins and ambiguity included.
+  the prefix rule above, exact-wins and ambiguity included. A comma right
+  before a step locator (`<sign> Answer, step 2`) is a comma cut. A name that
+  starts with `Step <n>` is the one exemption: it is read as that heading's
+  own `Step <n>` label, so `<sign> Step 3, then prose` still matches a
+  heading `Step 3: Plan` (fixture `comma-step-heading-valid`).
 - A bare number after the section sign matches a heading that starts with that
   number and a period.
 
