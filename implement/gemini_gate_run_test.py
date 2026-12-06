@@ -20,7 +20,14 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "common"))
 import fixture_identity
 from gemini_audit_fixtures import FAKE_GH, GIT_ENV
-from gemini_usage_fixtures import SWITCH_REL, buckets, install_agy, reply
+from gemini_usage_fixtures import (
+    DENY_RULES,
+    SWITCH_REL,
+    buckets,
+    install_agy,
+    reply,
+    write_agy_settings,
+)
 
 SCRIPT = HERE / "gemini-gate-run.py"
 TICKET = 'ticket "quoted" $(not run) `x` two  words'
@@ -50,6 +57,7 @@ class Pass:
         self.bin = tmp / "bin"
         self.bin.mkdir()
         install_agy(self.bin)
+        write_agy_settings(tmp)
         (self.bin / "gh").write_text(FAKE_GH.format(py=sys.executable))
         (self.bin / "gh").chmod(0o755)
         self.repo = tmp / "skills"
@@ -364,3 +372,42 @@ def test_the_pass_sets_no_budget(pr):
     calls = (pr.tmp / "agy-called").read_text().splitlines()
     # the gate's own reading, one before the launch and one after: no guard reads
     assert sum("/usage" in c for c in calls) == 3
+
+
+@pytest.mark.parametrize("missing", DENY_RULES)
+def test_a_settings_file_missing_a_deny_rule_refuses_and_never_calls_agy(pr, missing):
+    write_agy_settings(pr.tmp, [r for r in DENY_RULES if r != missing])
+    line = pr.line(pr.run())
+    assert line.startswith("Gemini pass: refused: "), line
+    assert missing in line
+    assert pr.findings_field()["status"] == "refused"
+    assert pr.reviewed() is None
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        None,
+        "{not json",
+        "[]",
+        '{"permissions": []}',
+        '{"permissions": {"deny": "command(*)"}}',
+    ],
+    ids=[
+        "absent",
+        "unparseable",
+        "not an object",
+        "permissions a list",
+        "deny a string",
+    ],
+)
+def test_a_missing_or_unreadable_settings_file_is_a_refusal_never_a_pass(pr, raw):
+    path = pr.tmp / ".gemini/antigravity-cli/settings.json"
+    if raw is None:
+        path.unlink()
+    else:
+        write_agy_settings(pr.tmp, raw=raw)
+    line = pr.line(pr.run())
+    assert line.startswith("Gemini pass: refused: "), line
+    assert "settings.json" in line
+    assert pr.reviewed() is None
