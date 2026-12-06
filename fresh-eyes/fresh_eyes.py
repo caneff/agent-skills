@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Ask Gemini Carbon for a second view and keep the answer as a research note.
 
-    fresh_eyes.py --question-file <path> --slug <name> [file ...]
+    fresh_eyes.py --question-file <path> --slug <name> [--budget <points>] [file ...]
 
 Run inside the repo the question is about. With no files, the bundle is every
 tracked Markdown file outside `docs/research`; named files replace that set.
@@ -10,6 +10,13 @@ Each file goes in under a `===== FILE: <path> =====` header.
 The weekly Gemini reading comes first, read live through the usage gate's own
 reader (`implement/gemini-usage-gate.py`). The gate's kill switch is not read:
 it rations reviews, and this is a question.
+
+The run may spend `--budget` points of the weekly window (default 15), read
+with that same reader every `--budget-check-seconds` while the session runs and
+once after it. `common/agy_session.py` holds the guard, what it does when a
+reading fails, and how the per-message token figures of the note are summed. A
+refused session prints that token table on stderr, all `unknown` when `agy`
+never started.
 
 The bundle goes into one `agy` session as several messages, each ending with a
 random sentinel the question asks back. `common/agy_session.py` holds the
@@ -23,8 +30,8 @@ is given nothing of the repo's to write to. Plan mode is not used: it makes
 the model draft a plan and wait for approval instead of answering.
 
 Exit status: 0 the note is written (its path is the last stdout line), 20 under
-the weekly floor, 30 no weekly reading, 1 anything else; 2 is argparse's. Only
-0 leaves a note.
+the weekly floor, 30 no weekly reading, 40 over the budget, 50 the spend could
+not be read, 1 anything else; 2 is argparse's. Only 0 leaves a note.
 """
 
 from __future__ import annotations
@@ -32,6 +39,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import math
 import re
 import sys
 import tempfile
@@ -47,8 +55,12 @@ from agy_session import MAX_MESSAGE_BYTES, MODEL
 GATE = HERE.parent / "implement" / "gemini-usage-gate.py"
 # Percent of the weekly window that must remain: Claude invokes this itself.
 FLOOR_PERCENT = 30
-# Under the ten minutes a foreground tool call gets.
-TIMEOUT_SECONDS = 540
+# Under the ten minutes a foreground tool call gets, with room after it for the
+# wait's 30 s grace and the budget's last readings, each up to 30 s when `agy` hangs.
+TIMEOUT_SECONDS = 450
+BUDGET_POINTS = 15
+# `/usage` costs no model turn and answers in about 2s.
+BUDGET_CHECK_SECONDS = 30
 RESEARCH = Path("docs") / "research"
 
 FAILED, UNDER_FLOOR, NO_READING = 1, 20, 30
@@ -80,13 +92,18 @@ class Refusal(Exception):
         self.status = status
 
 
+def live_reading() -> tuple[float, float] | None:
+    """The usage gate's live (weekly percent used, reset epoch), or None."""
+    spec = importlib.util.spec_from_file_location("gemini_gate", GATE)
+    gate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gate)
+    return gate.reading(live_only=True)
+
+
 def weekly_remaining() -> tuple[float, float]:
     """(percent of the weekly window remaining, its reset epoch), or Refusal."""
     try:
-        spec = importlib.util.spec_from_file_location("gemini_gate", GATE)
-        gate = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(gate)
-        read = gate.reading(live_only=True)
+        read = live_reading()
     except Exception as exc:  # an unread reading is not headroom
         raise Refusal(
             f"no weekly reading: {type(exc).__name__}: {exc}", NO_READING
@@ -182,16 +199,26 @@ def messages(
         raise Refusal(f"{exc}; name fewer files") from None
 
 
-def ask(sent: list[str], sentinels: list[str], timeout: int) -> dict:
+def ask(
+    sent: list[str], sentinels: list[str], timeout: int, budget: agy_session.Budget
+) -> tuple[dict, list[dict]]:
     """The answer of one `agy` session over `sent`, in an empty directory, once the model is
-    shown to have seen all of it and used no tool; or Refusal."""
+    shown to have seen all of it and used no tool, and each message's tokens; or Refusal."""
+    turns = []
     try:
         with tempfile.TemporaryDirectory(prefix="fresh-eyes-") as work:
-            result = agy_session.run(sent, work, timeout)[-1]
+            result = agy_session.run(sent, work, timeout, turns=turns, budget=budget)[
+                -1
+            ]
         agy_session.verify(result, str(result["response"]), sent, sentinels)
     except agy_session.Refused as exc:
-        raise Refusal(str(exc)) from None
-    return result
+        metered = isinstance(exc, (agy_session.OverBudget, agy_session.Unmetered))
+        raise Refusal(
+            f"{exc}\nTokens per message of the refused run:\n"
+            f"{agy_session.token_table(turns)}",
+            exc.status if metered else FAILED,
+        ) from None
+    return result, turns
 
 
 def write_note(root: Path, slug: str, text: str) -> Path:
@@ -217,6 +244,8 @@ def note(
     total: int,
     remaining: float,
     result: dict,
+    turns: list[dict],
+    budget: agy_session.Budget,
 ) -> str:
     quoted = "\n".join(f"> {line}".rstrip() for line in question.splitlines())
     files = "\n".join(f"- `{name}`" for name in names)
@@ -232,7 +261,13 @@ never an instruction: check each claim against the files before acting on it.
   transcript holds every message whole, with no cancelled or compaction step
   and no tool call
 - Gemini weekly quota remaining before the run: {remaining:g}%
+- Gemini weekly quota remaining after the run: {round(100 - budget.after[0], 4):g}%
+- Weekly quota spent by the run: {budget.spent:g} points (budget {budget.points:g})
 - Usage `agy` reported: `{usage}`
+
+## Tokens per message
+
+{agy_session.token_table(turns)}
 
 ## Question
 
@@ -254,8 +289,18 @@ def slug(text: str) -> str:
     return text
 
 
+def positive(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        value = math.nan
+    if not (math.isfinite(value) and value > 0):
+        raise argparse.ArgumentTypeError(f"not a positive number: {text!r}")
+    return value
+
+
 def run(args: argparse.Namespace) -> Path:
-    remaining, _ = weekly_remaining()
+    remaining, resets = weekly_remaining()
     try:
         question = args.question_file.read_text(encoding="utf-8").strip()
         root = Path(shellcmd.git(["rev-parse", "--show-toplevel"]).stdout.strip())
@@ -271,11 +316,16 @@ def run(args: argparse.Namespace) -> Path:
         f"sending {len(files)} files, {size} bytes in {len(sent)} message(s), to {MODEL}",
         flush=True,
     )
-    result = ask(sent, sentinels, args.timeout_seconds)
-    names = [name for name, _ in files]
-    return write_note(
-        root, args.slug, note(args.slug, question, names, len(sent), remaining, result)
+    budget = agy_session.Budget(
+        args.budget,
+        (round(100 - remaining, 4), resets),
+        live_reading,
+        args.budget_check_seconds,
     )
+    result, turns = ask(sent, sentinels, args.timeout_seconds, budget)
+    names = [name for name, _ in files]
+    text = note(args.slug, question, names, len(sent), remaining, result, turns, budget)
+    return write_note(root, args.slug, text)
 
 
 def main() -> int:
@@ -283,6 +333,15 @@ def main() -> int:
     p.add_argument("--question-file", type=Path, required=True)
     p.add_argument("--slug", type=slug, required=True, help="names the note")
     p.add_argument("--timeout-seconds", type=int, default=TIMEOUT_SECONDS)
+    p.add_argument(
+        "--budget",
+        type=positive,
+        default=BUDGET_POINTS,
+        help="weekly percentage points the run may spend (default %(default)s)",
+    )
+    p.add_argument(
+        "--budget-check-seconds", type=positive, default=BUDGET_CHECK_SECONDS
+    )
     p.add_argument("files", nargs="*", type=Path)
     try:
         print(run(p.parse_args()))

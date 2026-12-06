@@ -12,16 +12,18 @@ of them (default: `--ticket`), which is where the forcing label is read.
    reason is `ablation` (kill switch), `ceiling`, `size` or `unmeasured`.
 2. `agy` reads the ticket brief and `<base>...HEAD` in one session of messages
    (`common/agy_session.py`: the limits, their evidence and the completeness check; the pass
-   allows tool calls, since the model reads the copy), in a disposable clone of the workspace at HEAD with no remote, which
-   is removed afterwards. Headless `agy` can write
-   (docs/research/gemini-agy-plan-mode-write-check-2026-12-05.md), so the clone is the
-   isolation; plan mode is not used.
+   allows tool calls, since the model reads the copy, and sets no spend budget), in a
+   disposable clone of the workspace at HEAD with no remote, which is removed afterwards.
+   Headless `agy` can write (docs/research/gemini-agy-plan-mode-write-check-2026-12-05.md),
+   so the clone is the isolation; plan mode is not used.
 3. The record goes into this repo's review cache (`review_cache.cache_dir_for`):
 
      gemini-adversarial-<n>-gate.out   the findings as `review_ledger.parse_gemini_out` reads
                                        them, or `Gemini error: <why>`
      gemini-adversarial-<n>-gate.json  ticket, phase, status, launch and completion HEAD, both
-                                       timestamps and both usage readings
+                                       timestamps, both usage readings, and the session's
+                                       tokens, in total (`tokens`) and per message
+                                       (`message_tokens`; `common/agy_session.py`)
 
    A run with no reading (a non-zero exit, a status other than SUCCESS, an empty response, no
    findings list, the print timeout, a session over the size limit, a message the model did
@@ -197,10 +199,13 @@ def render(findings: list[dict]) -> str:
     return text
 
 
-def review(brief: str, base: str, sha: str, timeout: int) -> tuple[list[dict], str]:
+def review(
+    brief: str, base: str, sha: str, timeout: int, turns: list[dict]
+) -> tuple[list[dict], str]:
     """One `agy` review of `brief` and `<base>...<sha>`, read in a disposable copy at `sha`:
-    (its findings, their `.out` text). Raises NoReading, or QuotaReached. The pass here and
-    `gemini-audit.py` both review through this."""
+    (its findings, their `.out` text). Raises NoReading, or QuotaReached. `turns` is filled with
+    each message's tokens, on a raise too. The pass here and `gemini-audit.py` both review
+    through this."""
     diff = shellcmd.git(
         ["diff", "--no-color", "--no-ext-diff", f"{base}...{sha}"]
     ).stdout
@@ -209,7 +214,7 @@ def review(brief: str, base: str, sha: str, timeout: int) -> tuple[list[dict], s
     )
     with disposable_copy(sha) as copy:
         results = agy_session.run(
-            sent, copy, timeout, ["--json-schema", json.dumps(SCHEMA)]
+            sent, copy, timeout, ["--json-schema", json.dumps(SCHEMA)], turns
         )
     findings = read_findings(results[-1], sent, sentinels)
     return findings, render(findings)
@@ -278,10 +283,10 @@ def main():
         )
 
     before, launch, started = usage(gate), None, now()
-    code, why = 0, None
+    code, why, turns = 0, None, []
     try:
         launch = head()
-        findings, text = review(body, a.base, launch, a.timeout_seconds)
+        findings, text = review(body, a.base, launch, a.timeout_seconds, turns)
     except QuotaReached as e:
         out.write_text(f"Gemini error: quota reached: {e}\n")
         return finish(
@@ -307,6 +312,8 @@ def main():
                 "completed": now(),
                 "usage_before": before,
                 "usage_after": usage(gate),
+                "tokens": agy_session.totals(turns),
+                "message_tokens": turns,
             }
         )
         + "\n"

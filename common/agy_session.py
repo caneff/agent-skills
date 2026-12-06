@@ -17,8 +17,26 @@ The one home of `agy`'s headless limits and their evidence
   compaction step, no step opening with the compaction heading, and, unless the caller allows
   them, no tool call.
 
-`Refused` carries a non-zero status: 127 `agy` would not start, 124 a timeout, else `agy`'s own
-exit or 1. `QuotaReached` is the `Refused` of `agy`'s own quota error.
+Tokens: each `step_update` event carries one step's `usage`
+(https://antigravity.google/docs/cli/headless/). `run` fills `turns`, one dict per message sent,
+on every way out, a refusal included. A turn's figure is the sum over its steps that carry
+`usage` or should: every step but `user_input` and `tool`. It is `unknown`, never zero, when one
+of those never reached DONE or lacks the figure, when the turn has none of them, and when no
+result closed the turn.
+
+Spend: with a `Budget`, the weekly reading is taken every `every` seconds while the session runs
+and once more after it. Spend is the rise in percent used since `before`; a reading of a new
+window adds that window's whole use to what was already spent. The reading is the account's, so
+other Gemini use during the session counts as this run's spend. Over `points`, the session's
+process group is killed and `OverBudget` raised. A failed reading (none, an exception, or a
+percentage that fell inside one window) never counts as under budget: LOST_READINGS of them in a
+row kill the session and raise `Unmetered`. Fewer in a row leave the session running until the
+next one. After the session ends, one good reading is required, retried up to LOST_READINGS
+times, so a run that cannot be shown under budget is refused however far it got.
+
+`Refused` carries a non-zero status: 127 `agy` would not start, 124 a timeout, 40 over budget,
+50 the spend could not be read, else `agy`'s own exit or 1. `QuotaReached` is the `Refused` of
+`agy`'s own quota error.
 """
 
 from __future__ import annotations
@@ -31,6 +49,7 @@ import secrets
 import signal
 import subprocess
 import tempfile
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -61,6 +80,163 @@ class Refused(Exception):
 
 class QuotaReached(Refused):
     pass
+
+
+OVER_BUDGET, UNMETERED = 40, 50
+LOST_READINGS = 3
+# Reset times closer than this name one weekly window; a real reset moves it by days.
+SAME_WINDOW_SECONDS = 3600
+
+
+class OverBudget(Refused):
+    pass
+
+
+class Unmetered(Refused):
+    pass
+
+
+class Budget:
+    """`points` of the weekly window one session may spend. `before` is the (percent used, reset
+    epoch) read before it; `read` returns the same, live, or None. `spent` and `after` are those
+    of the last good reading, None before one."""
+
+    def __init__(
+        self,
+        points: float,
+        before: tuple[float, float],
+        read: Callable[[], tuple[float, float] | None],
+        every: float,
+    ):
+        self.points, self.read, self.every = points, read, every
+        self.spent, self.after, self.breach = None, None, None
+        self._base, self._window = before
+        self._used, self._carried, self._failed = self._base, 0.0, 0
+
+    def take(self) -> Refused | None:
+        """One reading: the refusal it brings, or None."""
+        try:
+            now = self.read()
+        except Exception:  # an unread reading is a failed one, whatever stopped it
+            now = None
+        if now is not None:
+            used, resets = now
+            if abs(resets - self._window) >= SAME_WINDOW_SECONDS:
+                self._carried, self._base, self._used = self.spent or 0.0, 0.0, 0.0
+                self._window = resets
+            if used < self._used:
+                now = None
+        if now is None:
+            self._failed += 1
+            if self._failed < LOST_READINGS:
+                return None
+            last = (
+                "no good one since the run began"
+                if self.spent is None
+                else f"spent {self.spent:g} points at the last good one"
+            )
+            return Unmetered(
+                f"{LOST_READINGS} weekly readings in a row failed, so the run cannot be "
+                f"shown under budget and is refused: {last}, budget {self.points:g}",
+                UNMETERED,
+            )
+        self._failed, self._used, self.after = 0, used, now
+        self.spent = round(self._carried + used - self._base, 4)
+        if self.spent <= self.points:
+            return None
+        return OverBudget(
+            f"the run spent {self.spent:g} points of the weekly Gemini quota, over its "
+            f"budget of {self.points:g}, and is refused (the reading is account-wide, so other "
+            "Gemini use during the run counts)",
+            OVER_BUDGET,
+        )
+
+    def watch(self, pid: int, done: threading.Event) -> None:
+        """Read until `done`; on a refusal keep it in `breach` and kill process group `pid`."""
+        while not done.wait(self.every):
+            self.breach = self.take()
+            if self.breach:
+                with contextlib.suppress(OSError):
+                    os.killpg(pid, signal.SIGKILL)
+                return
+
+    def settle(self) -> None:
+        """The reading after the session: raise unless one shows it within budget."""
+        self._failed = 0
+        while True:
+            refusal = self.take()
+            if refusal:
+                raise refusal
+            if not self._failed:
+                return
+            time.sleep(min(self.every, 5))
+
+
+# Our name for each token figure, and `agy`'s.
+TOKEN_FIELDS = {
+    "uncached_input": "input_tokens",
+    "cached_input": "cache_read_tokens",
+    "output": "output_tokens",
+    "thinking": "thinking_tokens",
+    "total": "total_tokens",
+}
+UNKNOWN = "unknown"
+# Steps that are no model call, so owe no `usage`.
+NO_MODEL = ("user_input", "tool")
+
+
+def _turn(steps: list[dict]) -> dict:
+    owing = [
+        s
+        for s in steps
+        if s.get("usage") is not None or s.get("step_type") not in NO_MODEL
+    ]
+    turn = {}
+    for name, field in TOKEN_FIELDS.items():
+        values = [
+            s["usage"].get(field)
+            if s.get("state") == "DONE" and isinstance(s.get("usage"), dict)
+            else None
+            for s in owing
+        ]
+        known = values and all(type(v) is int for v in values)
+        turn[name] = sum(values) if known else UNKNOWN
+    return turn
+
+
+def turn_tokens(events: list[tuple[str, dict]], count: int) -> list[dict]:
+    """The tokens of each of `count` messages, from the session's (event, payload) pairs."""
+    turns, steps = [], {}
+    for event, payload in events:
+        if event == "step_update":
+            # The latest state of a step; one naming no index never replaces another.
+            index = payload.get("step_index")
+            steps[object() if index is None else str(index)] = payload
+        else:
+            turns.append(_turn(list(steps.values())))
+            steps = {}
+    return turns + [_turn([]) for _ in range(count - len(turns))]
+
+
+def totals(turns: list[dict]) -> dict:
+    """The session's tokens: a figure any turn lacks, or of no turns at all, is `unknown`."""
+    out = {}
+    for name in TOKEN_FIELDS:
+        values = [t[name] for t in turns]
+        known = values and UNKNOWN not in values
+        out[name] = sum(values) if known else UNKNOWN
+    return out
+
+
+def token_table(turns: list[dict]) -> str:
+    """A Markdown table of `turns` and their total."""
+    names = [n for n in TOKEN_FIELDS if n != "total"]
+    rows = [["message", *(n.replace("_", " ") for n in names)]]
+    rows.append(["---"] * len(rows[0]))
+    rows += [[k, *(t[n] for n in names)] for k, t in enumerate(turns, 1)]
+    total = totals(turns)
+    rows.append(["total", *(total[n] for n in names)])
+    return "\n".join("| " + " | ".join(map(str, r)) + " |" for r in rows)
 
 
 def split_text(text: str, limit: int) -> list[str]:
@@ -114,9 +290,19 @@ def messages(
     return sent, sentinels
 
 
-def run(sent: list[str], cwd: str, timeout: int, extra: list[str] = ()) -> list[dict]:
+def run(
+    sent: list[str],
+    cwd: str,
+    timeout: int,
+    extra: list[str] = (),
+    turns: list[dict] | None = None,
+    budget: Budget | None = None,
+) -> list[dict]:
     """The result events of one `agy` session over `sent` in `cwd`, one successful per message,
-    the last with a non-empty response. `extra` adds flags (the pass's `--json-schema`)."""
+    the last with a non-empty response. `extra` adds flags (the pass's `--json-schema`). `turns`
+    is filled with each message's tokens; `budget` bounds the weekly spend (module docstring)."""
+    turns = [] if turns is None else turns
+    turns[:] = turn_tokens([], len(sent))
     argv = [
         "agy",
         "--input-format", "stream-json",
@@ -151,24 +337,41 @@ def run(sent: list[str], cwd: str, timeout: int, extra: list[str] = ()) -> list[
             )
         except OSError as e:
             raise Refused(f"cannot run `agy`: {e}", 127) from None
+        done = threading.Event()
+        watcher = None
+        # A thread, so a slow reading delays neither the timeout nor `elapsed`.
+        if budget:
+            watcher = threading.Thread(target=budget.watch, args=(proc.pid, done))
+        hung = False
         try:
+            if watcher:
+                watcher.start()
             proc.wait(timeout=timeout + 30)
         except subprocess.TimeoutExpired:
-            raise Refused(f"`agy` did not finish in {timeout + 30}s", 124) from None
+            hung = True
         finally:
+            elapsed = time.monotonic() - started
+            done.set()
             with contextlib.suppress(OSError):  # whatever it started goes with it
                 os.killpg(proc.pid, signal.SIGKILL)
             proc.wait()
-        elapsed = time.monotonic() - started
+            if watcher and watcher.is_alive():
+                watcher.join()
         stdout.seek(0)
         stderr.seek(0)
-        results = []
+        events = []
         for line in stdout.read().splitlines():
             with contextlib.suppress(ValueError, KeyError, TypeError):
                 event = json.loads(line)
-                if event["event"] == "result":
-                    results.append(dict(event["result"]))
+                if event["event"] in ("step_update", "result"):
+                    events.append((event["event"], dict(event[event["event"]])))
         said = stderr.read().strip()[-2000:]
+    turns[:] = turn_tokens(events, len(sent))
+    results = [payload for event, payload in events if event == "result"]
+    if budget and budget.breach:
+        raise budget.breach
+    if hung:
+        raise Refused(f"`agy` did not finish in {timeout + 30}s", 124)
     errors = "; ".join(str(r["error"]) for r in results if r.get("error"))
     detail = " ".join((errors or said or "no message").split())
     failed = proc.returncode != 0 or any(r.get("status") != "SUCCESS" for r in results)
@@ -189,6 +392,8 @@ def run(sent: list[str], cwd: str, timeout: int, extra: list[str] = ()) -> list[
         )
     if not str(results[-1].get("response") or "").strip():
         raise Refused("`agy` returned an empty answer")
+    if budget:
+        budget.settle()
     return results
 
 

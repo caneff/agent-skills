@@ -68,6 +68,8 @@ row: no findings, counted in `report`'s `refused` column and never in `clean pas
 findings cannot be read is `unknown`, never empty.
 
 Gemini rows from `append` are the ones `implement/gemini-gate-run.py` writes from the worker's wave, one per pass. The pass's
+record's `tokens` (the session's totals, `unknown` where `agy` gave no figure) go into the row's
+`session_tokens`, an audit record's too. The
 record carries `usage_before` and `usage_after`, each `<percent> <resetsAt>` as `implement/gemini-usage-gate.py
 --percent` prints it from a live read, taken just before the launch and just after the run. `append --type
 gemini-gate` and `harvest` both read them into the row's usage change, the percentage points between the two
@@ -928,6 +930,12 @@ def _gemini_wall(rec: dict) -> dict:
     }
 
 
+def _session_tokens(rec: dict) -> dict:
+    """The row key of a Gemini record's token totals, as the record holds them; none for a
+    record from before they were kept."""
+    return {"session_tokens": rec["tokens"]} if "tokens" in rec else {}
+
+
 def _gemini_run_status(
     status: object, out: str | None
 ) -> tuple[list[dict] | None, dict]:
@@ -1140,7 +1148,7 @@ def harvest_gemini(
         out_path = repo_dir / (stem + ".out")
         out = out_path.read_text(errors="replace") if out_path.exists() else None
         sources = [where] + ([f"{repo_dir.name}/{stem}.out"] if out is not None else [])
-        own_keys = {"exit_status": rec["status"]}
+        own_keys = {"exit_status": rec["status"], **_session_tokens(rec)}
         findings: list[dict] = []
         parsed, fstatus = _gemini_run_status(rec["status"], out)
         if fstatus["status"] == "refused":
@@ -2432,6 +2440,7 @@ def cmd_append_audit(args) -> int:
             own_keys={
                 "prs": rec["prs"],
                 "range": rec["range"],
+                **_session_tokens(rec),
                 **({"refusal": args.refusal} if args.refusal else {}),
             },
         )
