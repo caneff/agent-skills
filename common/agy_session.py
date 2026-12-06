@@ -28,12 +28,13 @@ Spend: with a `Budget`, the weekly reading is taken every `every` seconds while 
 and once more after it. Spend is the rise in percent used since `before`; a reading of a new
 window adds that window's whole use to what was already spent. The reading is the account's, so
 other Gemini use during the session counts as this run's spend. Over `points`, the session's
-process group is killed and `OverBudget` raised. A failed reading (none, an exception, or a
-percentage that fell inside one window) never counts as under budget: LOST_READINGS of them in a
+process group is killed and `OverBudget` raised. The weekly figure is not monotonic: inside one
+window a reading below the highest seen is stale, not failed, and the highest stays the spend. A
+failed reading (none or an exception) never counts as under budget: LOST_READINGS of them in a
 row kill the session and raise `Unmetered`. Fewer in a row leave the session running until the
-next one. The refusal names each failed reading's case and values: the exception, "no
-reading", or "used fell from X to Y". After the session ends, one good reading is required,
-retried up to LOST_READINGS times, so a run that cannot be shown under budget is refused however far it got.
+next one. The refusal names each failed reading's case and values: the exception or "no reading".
+After the session ends, one good reading is required, retried up to LOST_READINGS times, so a run
+that cannot be shown under budget is refused however far it got.
 
 `Refused` carries a non-zero status: 127 `agy` would not start, 124 a timeout, 40 over budget,
 50 the spend could not be read, else `agy`'s own exit or 1. `QuotaReached` is the `Refused` of
@@ -128,8 +129,9 @@ class Budget:
             if abs(resets - self._window) >= SAME_WINDOW_SECONDS:
                 self._carried, self._base, self._used = self.spent or 0.0, 0.0, 0.0
                 self._window = resets
-            if used < self._used:
-                now, why = None, f"used fell from {self._used:g} to {used:g}"
+            if used < self._used:  # stale: the figure is not monotonic, so keep the highest
+                used = self._used
+                now = (used, resets)
         if now is None:
             self._why.append(why)
             if len(self._why) < LOST_READINGS:

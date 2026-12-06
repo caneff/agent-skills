@@ -466,13 +466,9 @@ def test_spend_is_carried_across_a_window_reset(world):
     assert "spent 16 points" in proc.stderr
 
 
-@pytest.mark.parametrize(
-    "lost, reason",
-    [("", "no reading"), (usage(1), "used fell from 7 to 1")],
-    ids=["no-reply", "fell"],
-)
-def test_readings_that_keep_failing_stop_the_run(world, lost, reason):
-    proc, took = budget_run(world, usage(5), usage(7), lost)
+def test_readings_that_keep_failing_stop_the_run(world):
+    reason = "no reading"
+    proc, took = budget_run(world, usage(5), usage(7), "")
     assert proc.returncode == 50, proc.stdout + proc.stderr
     assert "3 weekly readings in a row failed" in proc.stderr
     assert proc.stderr.count(reason) == 3, proc.stderr
@@ -494,14 +490,34 @@ def scripted(*answers, every=1):
 
 
 def test_the_refusal_names_each_kind_of_failed_reading_with_its_values():
-    budget = scripted(None, ValueError("agy gave 'x'"), (3.0, RESETS))
+    budget = scripted(None, ValueError("agy gave 'x'"), None)
     assert budget.take() is None and budget.take() is None
     refusal = budget.take()
     assert isinstance(refusal, agy_session.Unmetered)
     text = str(refusal)
-    assert "no reading" in text
+    assert text.count("no reading") == 2
     assert "ValueError: agy gave 'x'" in text
-    assert "used fell from 7 to 3" in text
+
+
+def test_a_reading_below_the_highest_seen_is_stale_not_failed():
+    # the weekly figure is not monotonic: one high reading, then lower ones
+    budget = scripted((12.0, RESETS), (9.0, RESETS), (9.0, RESETS), (9.0, RESETS))
+    assert [budget.take() for _ in range(4)] == [None] * 4
+    assert budget.spent == 5  # the highest reading is the spend: 12 - 7
+    assert budget.after == (12.0, RESETS)
+
+
+def test_a_stale_reading_does_not_hide_an_overspend_the_highest_showed():
+    budget = scripted((30.0, RESETS), (9.0, RESETS))
+    assert isinstance(budget.take(), agy_session.OverBudget)
+    assert isinstance(budget.take(), agy_session.OverBudget)
+
+
+def test_a_lower_reading_in_a_new_window_is_not_stale():
+    budget = scripted((12.0, RESETS), (2.0, RESETS + 8 * 86400))
+    budget.take()
+    budget.take()
+    assert budget.spent == 7  # 5 in the old window, 2 in the new one
 
 
 def test_a_good_reading_clears_the_reasons_of_the_failures_before_it():
@@ -535,6 +551,13 @@ def test_the_skill_runs_every_bundle_under_job_run_above_the_print_timeout():
     text = (ROOT / "fresh-eyes" / "SKILL.md").read_text()
     assert "keep it in the foreground" not in text and "ten-minute" not in text
     assert re.search(r"job-run[^\n`]*--timeout 2[0-9]{3}\b", text), text
+
+
+def test_stale_readings_in_a_row_do_not_stop_the_run(world):
+    proc, _ = budget_run(
+        world, usage(5), usage(10), *[usage(2)] * 6, sleep="1.5"
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
 def test_a_finished_run_whose_spend_cannot_be_read_writes_no_note(world):
