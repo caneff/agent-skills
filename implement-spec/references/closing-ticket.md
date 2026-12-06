@@ -58,6 +58,7 @@ removing or rewording it makes the merge's seam-rerun skip read `differs`.
 Two more optional keys serve `drain`'s post-merge step (#1726) and are not
 part of the closing check or of the seam-rerun skip's gate text:
 `- **Deploy**: `node deploy.mjs --since {before}``, the command `drain` runs
+(and `/implement`'s merge, through `selector_check.py deploy`, #2296)
 from the primary checkout after each merge it makes, `{before}` being the
 default branch's sha just before the merge (read from main after the merge,
 first backtick span, same reader); and `- **Owed marker**: `Still owed, by

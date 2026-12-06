@@ -1245,3 +1245,59 @@ def test_rewording_the_ci_line_reads_differs_whatever_its_words(tmp_path):
         tmp_path, declared() + "- **CI**: nightly\n", declared() + "- **CI**: weekly\n"
     )
     assert seam_section_run(root).returncode == 1
+
+
+# --- `deploy` (#2296): /implement's merge runs the repo's Deploy line ---
+
+
+def deploy_repo(tmp_path, section):
+    root = tmp_path / "deploy-repo"
+    root.mkdir()
+    (root / "AGENTS.md").write_text(section)
+    return root
+
+
+def deploy_run(root, before="abc123"):
+    return subprocess.run(
+        [sys.executable, SCRIPT, "deploy", "--root", str(root), "--before", before],
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_deploy_runs_the_declared_command_with_before_filled_and_carries_owed_lines(
+    tmp_path,
+):
+    root = deploy_repo(
+        tmp_path,
+        SEAM_HEAD
+        + "- **Deploy**: `sh -c 'echo since {before}; echo Still owed, by eye: the toolbar; echo noise'`\n"
+        + "- **Owed marker**: `Still owed, by eye:`\n",
+    )
+    done = deploy_run(root, "abc123")
+    assert done.returncode == 0, done.stderr
+    assert "since abc123" in done.stdout
+    assert "deploy: Still owed, by eye: the toolbar" in done.stdout.splitlines()
+    assert "deploy: noise" not in done.stdout
+
+
+def test_a_repo_with_no_deploy_line_says_none_is_declared(tmp_path):
+    root = deploy_repo(tmp_path, SEAM_HEAD)
+    done = deploy_run(root)
+    assert done.returncode == 0
+    assert done.stdout.strip() == "no deploy declared"
+
+
+def test_a_failing_deploy_is_reported_failed_with_its_exit_status(tmp_path):
+    root = deploy_repo(tmp_path, SEAM_HEAD + "- **Deploy**: `sh -c 'exit 3'`\n")
+    done = deploy_run(root)
+    assert done.returncode == 1
+    assert "deploy failed: exited 3" in done.stdout
+
+
+def test_an_unreadable_deploy_declaration_is_a_refusal_not_no_deploy(tmp_path):
+    root = deploy_repo(tmp_path, "# Notes\n\nno section\n")
+    done = deploy_run(root)
+    assert done.returncode == 2
+    assert "no `## End-to-end seam` section" in done.stderr
+    assert "no deploy declared" not in done.stdout

@@ -24,6 +24,9 @@ and 1 with the reason on stderr for anything else (`ci_in`). `command --slice`
 is a slice's run: for a declared repo it prints no command, says so on stderr
 and exits 0; for any other it prints the command as always.
 
+`deploy --root <dir> --before <sha>` (#2296) runs the repo's `Deploy` line for a
+merge `drain` did not make (`run_deploy`).
+
 `seam-section --root <dir> --base-rev <a> --head-rev <b>` (#1911) compares the
 `## End-to-end seam` section's gate text (`gate_text`, #1975) at the two
 revs: exit 0 printing `same`, 1 printing `differs`, 2 with the reason on
@@ -609,6 +612,56 @@ def post(pr, repo, body, tracker=None):
     return None
 
 
+# How long a merge's deploy may run before it is reported failed.
+DEPLOY_SECONDS = 600
+
+
+def run_deploy(root, rev, before):
+    """`deploy --root <dir> --before <sha>` (#2296): the merge routes other than
+    `drain` (`/implement`, a `--chris-merges` hand-over) run the repo's `Deploy`
+    line the way `drain` does. It runs the command from `<dir>` with `{before}`
+    filled, prints its output, then each line starting with an `Owed marker` as
+    `deploy: <line>`. Exit 0 when the deploy exited 0, or printing `no deploy
+    declared` when the repo declares none; 1 printing `deploy failed: <why>` for
+    a non-zero exit, a timeout or a command that would not start; 2 with the
+    reason on stderr when the declaration cannot be read, never "no deploy"
+    (class 1)."""
+    deploy, why = deploy_of(root, rev)
+    if why:
+        print(f"selector_check.py deploy: {why}", file=sys.stderr)
+        return 2
+    if deploy is None:
+        print("no deploy declared")
+        return 0
+    command = deploy.command.replace("{before}", before)
+    try:
+        done = subprocess.run(
+            ["sh", "-c", command],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            timeout=DEPLOY_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        print(f"deploy failed: timed out after {DEPLOY_SECONDS} s: `{command}`")
+        return 1
+    except OSError as exc:
+        print(f"deploy failed: could not start: {exc}: `{command}`")
+        return 1
+    print(f"deploy: ran `{command}`")
+    lines = (done.stdout + done.stderr).splitlines()
+    for line in lines:
+        print(line)
+    markers = tuple(m.lower() for m in deploy.markers)
+    for line in lines:
+        if line.strip().lower().startswith(markers):
+            print(f"deploy: {line.strip()}")
+    if done.returncode:
+        print(f"deploy failed: exited {done.returncode}")
+        return 1
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -626,6 +679,12 @@ def main(argv=None):
     ci = sub.add_parser("ci")
     ci.add_argument("--root", required=True)
     ci.add_argument("--rev")
+    dep = sub.add_parser("deploy")
+    dep.add_argument("--root", required=True)
+    dep.add_argument("--rev")
+    dep.add_argument(
+        "--before", required=True, help="the default branch's sha just before the merge"
+    )
     sec = sub.add_parser("seam-section")
     sec.add_argument("--root", required=True)
     sec.add_argument("--base-rev", required=True)
@@ -673,6 +732,8 @@ def main(argv=None):
             return 2
         print("same" if same else "differs")
         return 0 if same else 1
+    if args.cmd == "deploy":
+        return run_deploy(args.root, args.rev, args.before)
     if args.cmd == "ci":
         ok, why = ci_of(args.root, args.rev)
         if not ok:
