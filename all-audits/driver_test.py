@@ -2236,7 +2236,8 @@ def test_multi_refuses_a_repo_with_no_recorded_default_branch(tmp_path):
     (a,), env = _multi_fixture(tmp, ["alpha"])
     _git_out(a, "remote", "set-head", "origin", "--delete")
     r = _multi([a], env, FAKE_GH_BODIES=str(Path(tmp, "bodies.log")))
-    assert "origin/HEAD" in r.stdout + r.stderr, r.stdout + r.stderr
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "alpha: failed" in r.stdout and "origin/HEAD" in r.stdout + r.stderr
     assert not Path(tmp, "data", "all-audits", "alpha").exists()
 
 

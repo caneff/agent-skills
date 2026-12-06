@@ -225,8 +225,9 @@ When you are invoked in-session as `/all-audits [path]`:
 
 Sweeps several owned repos in one background run. Each repo is swept from a
 fresh worktree of its default branch (`origin/<default>`, read from
-`git symbolic-ref refs/remotes/origin/HEAD`, never assumed to be `main`; a repo
-with no recorded `origin/HEAD` is not swept), one after another, and stored under
+`git symbolic-ref refs/remotes/origin/HEAD`, never assumed to be `main`; a
+repo with no recorded `origin/HEAD` is not swept), one after another, and
+stored under
 `~/.local/share/all-audits/<repo>/<sweep-id>/` (`driver.py multi`). One page,
 `~/.local/share/all-audits/multi/<sweep-id>/index.html`, links every repo's
 sweep: the pass rewrites it after each repo finishes, so it is also the pass's

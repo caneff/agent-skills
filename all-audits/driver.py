@@ -1469,16 +1469,16 @@ SWEEP_STATE_FILE = "sweep-state.json"
 def _sweep_origin_default(
     repo, slug, run_root, sweep_id, only, short, force, open_record=""
 ):
-    """Sweep a fresh worktree of `repo`'s default branch (`origin/<default>`, as its
-    `origin/HEAD` records it, #2288), store the result, and file the audit record.
-    Returns an Outcome."""
+    """Sweep a fresh worktree of `repo`'s default branch (`origin/<default>`, as
+    its `origin/HEAD` records it, #2288), store the result, and file the audit
+    record. Returns an Outcome."""
     name = slug.split("/", 1)[1]
     try:
         shellcmd.git(["-C", repo, "fetch", "origin"])
     except shellcmd.CmdError as e:
         return Outcome("failed", f"git fetch failed: {e}")
     try:
-        default = shellcmd.default_branch(repo)  # `origin/<default>`, never `main`
+        default = shellcmd.default_branch(repo)
     except shellcmd.CmdError as e:
         return Outcome("failed", str(e))
     wt = str(Path(run_root, "checkout"))
@@ -2431,7 +2431,8 @@ def _parser():
     m = modes.add_parser(
         "multi",
         help="sweep each owned repo from a fresh worktree of its default branch",
-        description="Sweep each owned repo in turn from a fresh worktree of its default branch (`origin/HEAD`), "
+        description="Sweep each owned repo in turn from a fresh worktree of its default branch "
+        "(`origin/HEAD`), "
         "storing each sweep under ~/.local/share/all-audits/ (#1679), and the "
         "multi-repo index linking them under ~/.local/share/all-audits/multi/<sweep-id>/ "
         "(#1721; SKILL.md § Multi-repo).",
