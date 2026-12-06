@@ -225,19 +225,16 @@ def per_change(root, rev=None, base=None):
     )
 
 
-# The one value a `- **CI**:` line may carry (#2277), compared case-folded with
-# whitespace and a trailing period dropped. `<p>` is literal: it stands for
-# whichever spec a slice belongs to.
+# The one value a `- **CI**:` line may carry (#2277), compared lowercased with
+# whitespace runs folded and a trailing period dropped. `<p>` is literal.
 CI_DECLARATION = "runs the seam on PRs into spec-<p>"
 
 
 def ci_in(text):
     """`(True, None)` when `text` (an `AGENTS.md`) declares that its CI runs the
-    seam on PRs into a spec's integration branch, else `(False, why)`: the
-    `CI` line must say `CI_DECLARATION` and nothing more. A missing section, a
-    missing line, an empty or reworded one are all "not declared", never
-    "declared" (class 1); the repo then keeps the local suite run and the
-    merge's rerun."""
+    seam on PRs into a spec's integration branch, else `(False, why)`. The
+    grammar, and what "not declared" costs the repo, is
+    `implement-spec/references/closing-ticket.md`'s."""
     found = declaration(text)
     if found is None:
         return False, "AGENTS.md has no `## End-to-end seam` section"
@@ -462,6 +459,10 @@ def gate_text(section):
         pair = None if fenced else key_line(block)
         if pair and pair[0] in ("seam", "narrowed"):
             kept.append(f"{pair[0]}: {command_of(pair[1])}")
+        elif pair and pair[0] == "ci":
+            kept.append(
+                f"ci: {pair[1]}"
+            )  # whatever it says: it picks the slice's gate (#2277)
         elif pair and pair[0] in (
             "blind to",
             "listing",
@@ -629,11 +630,6 @@ def main(argv=None):
     sec.add_argument("--root", required=True)
     sec.add_argument("--base-rev", required=True)
     sec.add_argument("--head-rev", required=True)
-    cmd.add_argument(
-        "--slice",
-        action="store_true",
-        help="a slice's run: print no command when the repo declares its CI runs the seam",
-    )
     for p in (cmd, lst, cmt):
         p.add_argument(
             "--base",
@@ -644,6 +640,11 @@ def main(argv=None):
             "--rev",
             help="read AGENTS.md as committed at this rev, not the working tree",
         )
+    cmd.add_argument(
+        "--slice",
+        action="store_true",
+        help="a slice's run: print no command when the repo declares its CI runs the seam",
+    )
     for p in (lst, cmt):
         p.add_argument("--state", required=True)
     cmt.add_argument("--pr")

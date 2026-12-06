@@ -184,7 +184,8 @@ put the PR up. The `Stop` hook `worker-stop-alert.sh` sends a heavy worker back
 to this paragraph once when it stops with nothing running, no open PR and a
 ticket open (#2220). The PR body carries one more line, `Seam run at:`, or
 `Seam deferred at:` when the run exited 75 (§ The PR), since the "PR up" report
-that would carry it reaches no one.
+that would carry it reaches no one. A slice that ran no suite (a repo whose CI
+runs the seam, § Review) carries neither.
 Everything else in this skill applies unchanged.
 
 **Your turn ends mid-lane only on a message to the controller**: a question,
@@ -352,8 +353,9 @@ slice keeps § Build: TDD with mutation and reuse before writing. Then it does
 three things. It merges `origin/spec-<p>` in with
 `git fetch origin && git merge --no-edit origin/spec-<p>`. It runs what
 `python3 ~/.agents/skills/implement/selector_check.py command --root . --slice --base origin/spec-<p>`
-prints as its one suite run (a repo that declares its CI, below, prints none), or the scope the repo's seam section names for
-the change (§ Review step 3), exactly as an ordinary ticket does. `--base`
+prints as its one suite run (none in a repo that declares its CI, below), or
+the scope the repo's seam section names for the change (§ Review step 3),
+exactly as an ordinary ticket does. `--base`
 points the narrowed command's `--changed <ref>` at `origin/spec-<p>`, so the
 run selects the slice's own changes and not what earlier slices landed there
 (#1895). A command with no `--changed <ref>` runs as declared, as wide as it
@@ -369,21 +371,16 @@ base of any open PR from `implement-<n>` off GitHub and refuses one that does
 not target `spec-<p>`. The pre-report gate's clean-tree, ancestor and
 `.scratch/` checks still run.
 
-**A repo whose CI runs the seam** (#2277). A repo declares it with one line
-in its `## End-to-end seam` section, exactly
-`- **CI**: runs the seam on PRs into spec-<p>` (grammar:
-`implement-spec/references/closing-ticket.md`; `<p>` is literal). For a slice
-in such a repo `command --slice` prints no command and says so on stderr: the
-slice runs no local suite, and CI's green check on the PR's head is its gate.
-The TDD loop's own runs of the touched tests (§ Build) are all the local
-running there is. Everything else a slice does still happens, and its "PR up"
-carries no `Seam run at:` line and no `Extra run at:` line, since no run
-happened. The declaration is read as exact text: a missing section, a missing
-line, an empty or reworded one all read "not declared", and a repo that is
-not declared keeps today's path, the local suite run above and the
-controller's rerun when the base moves (§ The merge step 3), whether it has
-CI or not. A declared CI outranks a slice scope. The closing check and the
-integration PR are unchanged by the line.
+**A repo whose CI runs the seam** (#2277) declares it in its seam section
+(the line and its grammar: `implement-spec/references/closing-ticket.md`). For
+a slice there, `command --slice` prints no command and says so on stderr: the
+slice runs no local suite, the TDD loop's own runs (§ Build) are all the local
+running there is, and green CI on the PR's head is its gate. Its "PR up"
+carries no `Seam run at:` and no `Extra run at:` line, since no run happened,
+and a declared CI outranks a slice scope. A repo not declared keeps the local
+run above and the controller's rerun when the base moves (§ The merge
+step 3). Both paths:
+`implement-spec/references/merge-tail.md` § The slice gate.
 
 **A slice scope** (#2066). A repo's seam section may name what a PR into
 `spec-<p>` runs: a sentence there that says what a slice "runs". When it
@@ -665,13 +662,15 @@ after the PR exists (§ The PR).
    running when `--checks-seconds` ran out, none failed. A commit you push
    during this step to fix a failed check moves the tip: steps 4
    (`stale_refs.py`) and 5 (`pre-report-gate.sh`) rerun on the new tip before
-   this step runs again, and the pre-report gate's sha is that tip. Run the same line
-   again (a longer `--checks-seconds` if CI is known to be slower); never
+   this step runs again, and the pre-report gate's sha is that tip. Run the
+   same line again (a longer `--checks-seconds` if CI is known to be slower); never
    wrap it in a wait loop of your own (#2139). `head` is the sha GitHub
    computed that reading against, and it is the one the report's "CLEAN
    observed at" carries (§ The PR) — never `git rev-parse HEAD`, which is your local tip and may be
-   a commit GitHub has not read yet. Then
-   `gh pr view <pr> --repo <owner/name> --json closingIssuesReferences`:
+   a commit GitHub has not read yet. Then, for every PR but a slice's (base
+   `spec-<p>`: GitHub fills the field only for a PR into the default branch,
+   so a slice's reads empty and blocks nothing, as the merge's slice bullet
+   says), `gh pr view <pr> --repo <owner/name> --json closingIssuesReferences`:
    `closingIssuesReferences` must list the ticket this PR was dispatched for
    (`<n>`) and any other ticket
    its body names with a closing keyword, each in this repo — an entry's
@@ -686,11 +685,7 @@ after the PR exists (§ The PR).
    --repo <owner/name> --body-file ~/.cache/agent-reviews/<repo>/pr-body-<n>.md`)
    and re-run this check once. If it's still missing after that one
    fix-and-recheck, do not send "PR up" —
-   a PR that closes nothing must not reach the merge. A slice (§ Review; PR
-   base `spec-<p>`) is exempt from this whole check: GitHub fills the field
-   only for a PR into the default branch, so a slice's reads empty, and
-   the merge's slice bullet says why that blocks
-   nothing (§ The merge). Stop and tell the
+   a PR that closes nothing must not reach the merge. Stop and tell the
    controller what you tried and what `gh pr view` still returns; the
    controller rules on it (disputed, or a manual `gh issue close` planned
    for after merge), same as any other blocker.
@@ -781,7 +776,7 @@ Send the controller "PR up" in this shape:
 
 ```
 PR up: <pr url>
-Last reviewed sha: <sha> — a slice writes "n/a — slice of spec-<p>, no review wave"
+Last reviewed sha: <sha> — a slice: "n/a — slice of spec-<p>, no review wave"
 CLEAN observed at: <sha>
 Tip: <headRefOid> — <"no commits past the reviewed sha", or one
   "<sha> — <diff class>" line per commit past it>
@@ -1074,12 +1069,15 @@ closed.
    `python3 ~/.agents/skills/implement/selector_check.py ci --root . --rev origin/spec-<p>`
    exits 0 printing `declared`. Exit 1 prints why not, and the slice takes
    the ordinary rerun and skip rules below. CI's verdict is
-   `pr_settle.py`'s, which the merge line runs: it does not return CLEAN on a
-   PR with a failed check or one whose checks have not registered. So the
-   merge is still gated on the head `--match-head-commit` binds, and a head
-   past what CI saw is a head CI has to see again. A visual PR's screenshot
-   still happens. Both paths are laid side by side in
-   `implement-spec/references/merge-tail.md` § A slice's gate: CI or a local run.
+   `pr_settle.py`'s, which the merge line runs: it never returns CLEAN on a
+   failed check, and `--match-head-commit` binds the merge to the head CI saw.
+   But in a repo with no `pull_request` workflow it accepts CLEAN with no
+   check at all, so a declaration with no CI behind it would merge unrun. Read
+   `gh pr view <pr> --repo <owner/name> --json statusCheckRollup --jq length`
+   first: `0` means CI ran nothing on this head, and the slice takes the
+   ordinary rerun and skip rules below. A visual PR's screenshot
+   still happens. Both paths:
+   `implement-spec/references/merge-tail.md` § The slice gate.
 
    Anything else gets the rerun: a moved base, a head past the worker's run,
    a report without the line, a PR that edits the seam section. A seam
@@ -1158,7 +1156,8 @@ closed.
    the sha being step 6's), and `merge-cleanup`, which step 4 already ran,
    runs again so it clears the closed ticket's `in-progress` label and
    assignee; with the cleanup refusing, clear the claim by hand
-   (`gh issue edit <n> --repo <owner/name> --remove-label in-progress`).
+   (`gh issue edit <n> --repo <owner/name> --remove-label in-progress
+   --remove-assignee <login>`).
 6. Record "merged, sha X" for the closing report, X being the squash commit on
    the default branch (`gh pr view <pr> --repo <owner/name> --json
    mergeCommit`). Chris is sent nothing per merge (`implement-spec/SKILL.md` § What

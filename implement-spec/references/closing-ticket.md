@@ -48,12 +48,13 @@ is recorded `not checked` (#2240). It is not gate text.
 A further optional key, `- **CI**: runs the seam on PRs into spec-<p>` (#2277),
 declares that the repo's CI runs its seam on every PR into a spec's integration
 branch, so a slice's gate is green CI and not a local run
-(`merge-tail.md` § A slice's gate: CI or a local run). The value is exactly
+(`merge-tail.md` § The slice gate). The value is exactly
 that sentence, `<p>` literal, compared with whitespace, case and a trailing
 period ignored; `implement/selector_check.py ci` reads it with this same
-reader. A line that says anything else, an empty one, one in a fence or none at
-all is "not declared", never "declared". It is gate text, so adding or removing
-it makes the merge's seam-rerun skip read `differs`.
+reader. A line that says anything else, an empty one, one in a fence, no seam
+section or none at all is "not declared", never "declared": the repo keeps the
+local suite run and the merge's rerun. The whole line is gate text, so adding,
+removing or rewording it makes the merge's seam-rerun skip read `differs`.
 Two more optional keys serve `drain`'s post-merge step (#1726) and are not
 part of the closing check or of the seam-rerun skip's gate text:
 `- **Deploy**: `node deploy.mjs --since {before}``, the command `drain` runs

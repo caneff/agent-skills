@@ -2644,7 +2644,7 @@ fn a_slice_of_a_spec_with_an_integration_branch_builds_on_it() {
     // A slice runs the resolver's per-change command like any ticket, never a
     // hard-coded `--changed` narrowing.
     assert!(
-        prompt.contains("selector_check.py command --root . --base origin/spec-500"),
+        prompt.contains("selector_check.py command --root . --slice --base origin/spec-500"),
         "no per-change command diffing against the spec branch in the brief: {prompt}"
     );
     assert!(!prompt.contains("--changed"), "the brief hard-codes a narrowing: {prompt}");
