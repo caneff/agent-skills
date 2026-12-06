@@ -18,6 +18,12 @@ declared command, so a slice on a spec's integration branch diffs against
 `spec-<p>` and not the default branch: without it each landed slice widens
 every later run. A command with no `--changed` is printed as declared.
 
+`ci --root <dir> [--rev <rev>]` (#2277) exits 0 printing `declared` when the
+seam section carries the line `- **CI**: runs the seam on PRs into spec-<p>`,
+and 1 with the reason on stderr for anything else (`ci_in`). `command --slice`
+is a slice's run: for a declared repo it prints no command, says so on stderr
+and exits 0; for any other it prints the command as always.
+
 `seam-section --root <dir> --base-rev <a> --head-rev <b>` (#1911) compares the
 `## End-to-end seam` section's gate text (`gate_text`, #1975) at the two
 revs: exit 0 printing `same`, 1 printing `differs`, 2 with the reason on
@@ -217,6 +223,40 @@ def per_change(root, rev=None, base=None):
         None,
         "AGENTS.md § End-to-end seam declares neither a `Narrowed` nor a `Seam` line",
     )
+
+
+# The one value a `- **CI**:` line may carry (#2277), compared case-folded with
+# whitespace and a trailing period dropped. `<p>` is literal: it stands for
+# whichever spec a slice belongs to.
+CI_DECLARATION = "runs the seam on PRs into spec-<p>"
+
+
+def ci_in(text):
+    """`(True, None)` when `text` (an `AGENTS.md`) declares that its CI runs the
+    seam on PRs into a spec's integration branch, else `(False, why)`: the
+    `CI` line must say `CI_DECLARATION` and nothing more. A missing section, a
+    missing line, an empty or reworded one are all "not declared", never
+    "declared" (class 1); the repo then keeps the local suite run and the
+    merge's rerun."""
+    found = declaration(text)
+    if found is None:
+        return False, "AGENTS.md has no `## End-to-end seam` section"
+    if "ci" not in found:
+        return False, "the seam section has no `CI` line"
+    value = " ".join(found["ci"].split()).rstrip(".").lower()
+    if value != CI_DECLARATION.lower():
+        return False, (
+            f"the `CI` line reads `{found['ci']}`, not the declaration "
+            f"`{CI_DECLARATION}`"
+        )
+    return True, None
+
+
+def ci_of(root, rev=None):
+    """`ci_in` for `root/AGENTS.md` (at `rev`); an unreadable file is
+    `(False, why)`."""
+    text, why = agents_text(root, rev)
+    return (False, why) if why else ci_in(text)
 
 
 def read_listing(root, rev=None, base=None):
@@ -582,10 +622,18 @@ def main(argv=None):
         help="with --rev: refuse when the seam section says the run is never skipped",
     )
     xr.add_argument("--rev")
+    ci = sub.add_parser("ci")
+    ci.add_argument("--root", required=True)
+    ci.add_argument("--rev")
     sec = sub.add_parser("seam-section")
     sec.add_argument("--root", required=True)
     sec.add_argument("--base-rev", required=True)
     sec.add_argument("--head-rev", required=True)
+    cmd.add_argument(
+        "--slice",
+        action="store_true",
+        help="a slice's run: print no command when the repo declares its CI runs the seam",
+    )
     for p in (cmd, lst, cmt):
         p.add_argument(
             "--base",
@@ -624,6 +672,20 @@ def main(argv=None):
             return 2
         print("same" if same else "differs")
         return 0 if same else 1
+    if args.cmd == "ci":
+        ok, why = ci_of(args.root, args.rev)
+        if not ok:
+            print(f"selector_check.py ci: not declared: {why}", file=sys.stderr)
+            return 1
+        print("declared")
+        return 0
+    if args.cmd == "command" and args.slice and ci_of(args.root, args.rev)[0]:
+        print(
+            "selector_check.py command: CI is declared to run the seam on PRs "
+            "into spec-<p>: a slice runs no local suite",
+            file=sys.stderr,
+        )
+        return 0
     if args.cmd == "command":
         command, why = per_change(args.root, args.rev, args.base)
         if why:
