@@ -1131,11 +1131,16 @@ def await_slot(ctx, bundle, kind):
 
 
 def slices_working(ctx, spec):
-    """Whether any slice worker of `spec` is `working`: the spec run's pane sits
-    idle while it waits on them, which is no failed build."""
+    """Whether any slice worker of `spec` is `working`, or idle beside a live `job-run`
+    job in its workspace (`live_job`, #2227): the spec run's pane sits idle while it waits
+    on them, which is no failed build."""
     for n in claimed_slices(ctx, spec):
         status = agent_status(agent_name(ctx, n, TICKET))
-        if status is not None and status not in IDLE and status not in STALLED:
+        if status is None or status in STALLED:
+            continue
+        if status not in IDLE:
+            return True
+        if live_job(workspace_path(ctx, n, TICKET)) is not None:
             return True
     return False
 
@@ -1987,11 +1992,17 @@ def resume(ctx, agent, spec=None):
 
 
 # What a worker with no PR yet is told to finish, by anchor kind.
+# Both end on the same exception (#2227): a step the ticket asks for that the worker cannot
+# do is no PR, since drain merges a PR unattended and the ticket closes with the step undone.
+NO_PR_STEP = (
+    "; but when a step the ticket asks for cannot be done now (denied, or waiting on "
+    "Chris), put up no PR: commit what you have, say in one line what blocks it, and stop"
+)
 FINISH = {
     TICKET: "Finish /implement for your tickets now: the build, § Review and the PR "
-    "(light tier: land the change)",
+    "(light tier: land the change)" + NO_PR_STEP,
     SPEC: "Finish /implement-spec for this spec now: the slices, the spec-level review "
-    "and the integration PR",
+    "and the integration PR" + NO_PR_STEP,
 }
 
 
