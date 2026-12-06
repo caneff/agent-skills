@@ -4,7 +4,9 @@ Carbon, and write the answer as a dated `docs/research/` note.
 Every run gets `HOME` set to a temporary directory and a stub `agy` as the
 first thing on `PATH`, so no real `agy`, cache or login is ever reached.
 
-Seam: the script as a command, run inside a temporary git repo.
+Seam: the script as a command, run inside a temporary git repo. The
+`Budget` unit tests and the timeout checks sit beside it, since the script's
+exit statuses only show the refusal a reading's failure ends in.
 """
 
 import importlib.util
@@ -479,7 +481,7 @@ def test_readings_that_keep_failing_stop_the_run(world, lost, reason):
     assert world.notes() == []
 
 
-def scripted(*answers):
+def scripted(*answers, every=1):
     queue = iter(answers)
 
     def read():
@@ -488,7 +490,7 @@ def scripted(*answers):
             raise answer
         return answer
 
-    return agy_session.Budget(15, (7.0, RESETS), read, 1)
+    return agy_session.Budget(15, (7.0, RESETS), read, every)
 
 
 def test_the_refusal_names_each_kind_of_failed_reading_with_its_values():
@@ -509,11 +511,24 @@ def test_a_good_reading_clears_the_reasons_of_the_failures_before_it():
     assert text.count("no reading") == 2 and "ValueError: late" in text
 
 
-def test_the_default_print_timeout_is_half_an_hour():
+def test_job_runs_timeout_covers_the_print_timeout_and_its_margin():
     spec = importlib.util.spec_from_file_location("fresh_eyes_under_test", SCRIPT)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     assert module.TIMEOUT_SECONDS == 1800
+    text = (ROOT / "fresh-eyes" / "SKILL.md").read_text()
+    wrapper = int(re.search(r"job-run[^\n`]*--timeout (\d+)", text).group(1))
+    # the wait's 30 s grace, then the budget's LOST_READINGS last readings of 30 s each
+    assert wrapper >= module.TIMEOUT_SECONDS + 30 + 3 * 30
+
+
+def test_the_settling_refusal_lists_only_the_readings_that_tripped_it():
+    budget = scripted(None, None, None, ValueError("x"), every=0)
+    assert budget.take() is None  # one failure during the session ...
+    with pytest.raises(agy_session.Unmetered) as caught:
+        budget.settle()  # ... then settle's own three
+    text = str(caught.value)
+    assert text.count("no reading") == 2 and "ValueError: x" in text
 
 
 def test_the_skill_runs_every_bundle_under_job_run_above_the_print_timeout():

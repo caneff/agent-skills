@@ -36,10 +36,11 @@ the model saw all of it. A bundle too large for one session is refused; this
 repo's default set is, so name files here. The limits, their evidence and the
 check: `common/agy_session.py`'s docstring.
 
-A bundle takes minutes to tens of minutes, so every run goes under `job-run`,
-never a foreground call. Wrap the command above as
-`job-run --name fresh-eyes-<slug> --timeout 2400 -- <command>`: the script's own print timeout is
-1800 s, and `--timeout` stays above it plus the wait's 30 s grace and the budget's last readings.
+A bundle takes minutes to tens of minutes, so every run goes under
+`job-run`, never a foreground call. Wrap the command above as
+`job-run --name fresh-eyes-<slug> --timeout 2400 -- <command>`: the script's
+print timeout is 1800 s, and `--timeout` stays above it plus the wait's 30 s
+grace and the budget's last readings, each up to 30 s when `agy` hangs.
 
 It refuses, writing nothing, when under 30% of the Gemini weekly quota
 remains (exit 20) or no reading of it exists (exit 30). A refusal is the
