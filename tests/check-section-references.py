@@ -300,6 +300,12 @@ PUNCTUATION_TRIMMER = (
 )
 
 
+class CommaCut(str):
+    """A label the name's first sentence punctuation cut at a comma. It matches
+    a heading only up to that heading's own first comma (matches_heading), so
+    a reference left on a renamed heading cannot pass as a bare prefix."""
+
+
 def reference_targets(match: re.Match[str]) -> list[tuple[str, list[int]]]:
     """The (section name, step numbers) readings of a pointer, best first.
 
@@ -318,9 +324,12 @@ def reference_targets(match: re.Match[str]) -> list[tuple[str, list[int]]]:
         locator = pattern.match(value)
         if locator:
             readings.append((locator.group(1).strip(), located_steps(locator)))
+    cut = re.search(r"[.,;:!?)}\]]", value)
+    comma_cut = cut is not None and cut.group() == ","
     value = PUNCTUATION_TRIMMER[1](value)
     heading_step = HEADING_STEP.match(value)
-    readings.append((heading_step.group(1) if heading_step else value, []))
+    label = heading_step.group(1) if heading_step else value
+    readings.append((CommaCut(label) if comma_cut and not heading_step else label, []))
     return readings
 
 
@@ -331,6 +340,8 @@ def normalize(text: str) -> str:
 def matches_heading(label: str, heading: str) -> bool:
     if label.isdigit():
         return heading.startswith(f"{label}.")
+    if isinstance(label, CommaCut):
+        return normalize(heading.split(",", 1)[0]) == normalize(label)
     return normalize(heading).startswith(normalize(label))
 
 

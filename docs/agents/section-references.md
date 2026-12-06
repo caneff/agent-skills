@@ -73,6 +73,15 @@ against its headings.
   "Merge notes" also holds that step number (#990). With no exact match, a
   single prefix match is the answer; more than one fails, naming every
   heading it could mean. Use enough words to be unambiguous.
+- **A name cut at a comma** is not a prefix. It matches a heading only when
+  it equals the heading's text up to the heading's own first comma (a heading
+  with no comma counts whole), after the same normalization. So
+  `<sign> Answer, then merge` fails against `Answer before cleanup` and passes
+  against `Answer, then merge, then cleanup`; `<sign> Merge, which says...`
+  passes against `Merge` and fails against only `Merge notes`. Why: the comma
+  cut is where a name written in full gets shortened, so a prefix match let a
+  reference to a renamed heading keep passing (#2284). Every other cut keeps
+  the prefix rule above, exact-wins and ambiguity included.
 - A bare number after the section sign matches a heading that starts with that
   number and a period.
 
