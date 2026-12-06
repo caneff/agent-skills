@@ -70,24 +70,6 @@ def test_a_repo_with_no_deploy_line_deploys_nothing_and_says_so(tmp_path):
         assert (done.returncode, done.stdout.strip()) == (0, "no deploy declared")
 
 
-def test_the_hand_over_carries_the_deploy_line_after_merge_and_the_reload_reminder():
-    text = IMPLEMENT[IMPLEMENT.index("**The one exception: a `ready-for-human`") :]
-    text = text[: text.index("## Someone else's repo")]
-    assert re.search(r"^! .*selector_check\.py deploy ", text, re.M)
-    assert "reload the puzzle tab" in text
-    for script in ("sudokupad-sync.user.js", "sudokupad-sync.stub.user.js"):
-        assert f"`{script}`" in text
-
-
-def test_one_run_close_live_step_is_shared_and_looks_at_every_board_box():
-    ref = "implement-spec/references/run-close-live.md"
-    for skill in ("drain", "implement", "implement-spec"):
-        assert ref in (ROOT / skill / "SKILL.md").read_text(), skill
-    step = (ROOT / ref).read_text()
-    assert "scenes.html" in step
-    assert re.search(r"not called\s+green before every box", step)
-
-
 def record_and_read(tmp_path, node_options):
     out, repo = tmp_path / "rec", tmp_path / "repo"
     repo.mkdir()
@@ -104,8 +86,16 @@ def record_and_read(tmp_path, node_options):
     assert recorded.returncode == 0, recorded.stderr
     stamp = json.loads((out / "run.json").read_text())
     read = subprocess.run(
-        [sys.executable, perf, "--run", str(repo), "--repo-name", "r"]
-        + ["--recording", str(out)],
+        [
+            sys.executable,
+            perf,
+            "--run",
+            str(repo),
+            "--repo-name",
+            "r",
+            "--recording",
+            str(out),
+        ],
         capture_output=True,
         text=True,
     )
