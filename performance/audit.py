@@ -603,7 +603,8 @@ def run_audit(root, recording, now, load, fresh=True, sole=None, sole_why=None):
 
 
 RECORDER = "crap-audit"  # the audit whose suite run the test-cost lens reads
-HOOK = "node-coverage-hook"  # crap-audit's preload: instruments sources as Node loads them
+# crap-audit's preload, which instruments sources as Node loads them
+HOOK = "node-coverage-hook"
 
 
 def sweep_spawns(sweep):
