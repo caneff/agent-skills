@@ -1865,7 +1865,7 @@ def finish(ctx, anchor, branch, view, kind):
 
 # How long a deploy may run, and how many of its last output lines the progress
 # file keeps.
-DEPLOY_SECONDS = float(os.environ.get("DRAIN_DEPLOY_SECONDS", 1800))
+DEPLOY_SECONDS = selector_check.DEPLOY_SECONDS
 DEPLOY_TAIL = 15
 
 
@@ -1943,12 +1943,11 @@ def deploy_after_merge(ctx, before):
     except OSError as exc:
         return failed(f"could not start: {one_line(exc, 100)}", command)
     lines = text.splitlines()
-    markers = tuple(m.lower() for m in deploy.markers)
     return {
         "command": command,
         "status": status,
         "tail": lines[-DEPLOY_TAIL:],
-        "owed": [x.strip() for x in lines if x.strip().lower().startswith(markers)],
+        "owed": selector_check.owed_lines(deploy, lines),
         "why": f"exited {status}" if status else "",
     }
 

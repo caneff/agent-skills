@@ -6,6 +6,7 @@ No test here times anything: durations come from the recorded file in
 import json
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -471,7 +472,9 @@ def _clock(*ticks):
     return lambda: next(it)
 
 
-def _record(out, sweep=SWEEP, junit=JUNIT_XML, code=0, loads=(2.0, 3.0), contexts=None):
+def _record(
+    out, sweep=SWEEP, junit=JUNIT_XML, code=0, loads=(2.0, 3.0), contexts=None, env=None
+):
     def run(command):
         if junit is not None:
             (out / "junit.xml").write_text(junit)
@@ -486,6 +489,7 @@ def _record(out, sweep=SWEEP, junit=JUNIT_XML, code=0, loads=(2.0, 3.0), context
         clock=_clock(0.0, NOW),
         loadavg=lambda: (next(load), 0, 0),
         run=run,
+        env={} if env is None else env,
     )
 
 
@@ -509,6 +513,57 @@ def test_a_recorded_run_is_read_with_the_larger_load_and_its_sweep(repo, tmp_pat
         "not determined (the suite run recorded no per-test coverage)"
         in slow[0]["summary"]
     )
+
+
+HOOK_ENV = {
+    "NODE_OPTIONS": "--require /home/u/.agents/skills/crap-audit/node-coverage-hook.cjs"
+}
+
+
+def _not_run_why(rows):
+    """The test-cost lens's lens-not-run reason in `rows`, or None."""
+    for r in rows:
+        if r["category"] == "lens-not-run" and r["extra"]["lens"] == "test cost":
+            return r["extra"]["why"]
+    return None
+
+
+def test_a_suite_run_under_crap_audits_node_hook_is_not_a_timing(repo, tmp_path):
+    # crap-audit instruments sudokupad-sync.user.js (3.7k lines) as Node loads
+    # it: every duration of that run is inflated, so the lens must not rank it,
+    # and says why in its one lens-not-run row.
+    out = tmp_path / "rec"
+    _record(out, env=HOOK_ENV)
+    assert json.loads((out / "run.json").read_text())["instrumented"] is True
+    rows = read_recording(
+        str(out), repo, SWEEP, 0, NOW + 99999, 1.0, sleep=_never_sleep
+    )
+    assert not any(r["category"] == "slow-test" for r in rows)
+    assert "ran instrumented" in str(_not_run_why(rows))
+
+
+def test_the_hook_named_in_the_command_is_instrumented_too(tmp_path):
+    out = tmp_path / "rec"
+    record(
+        str(out),
+        ["node", "--require", "/x/crap-audit/node-coverage-hook.cjs", "t.js"],
+        SWEEP,
+        clock=_clock(0.0, NOW),
+        loadavg=lambda: (1.0, 0, 0),
+        run=lambda command: 0,
+        env={},
+    )
+    assert json.loads((out / "run.json").read_text())["instrumented"] is True
+
+
+def test_a_suite_run_without_the_hook_is_read_as_a_timing(repo, tmp_path):
+    out = tmp_path / "rec"
+    _record(out, env={"NODE_OPTIONS": "--max-old-space-size=4096"})
+    assert json.loads((out / "run.json").read_text())["instrumented"] is False
+    rows = read_recording(
+        str(out), repo, SWEEP, 0, NOW + 99999, 1.0, sleep=_never_sleep
+    )
+    assert any(r["category"] == "slow-test" for r in rows)
 
 
 def test_a_recording_from_another_sweep_is_never_read(tmp_path, repo):
@@ -746,3 +801,49 @@ def test_a_sweep_with_no_recording_still_reports_its_code_patterns(tmp_path, rep
     )
     assert "no recording of this sweep" in rows[0]["summary"]
     assert any(r["extra"].get("basis") == "read, not timed" for r in rows), rows
+
+
+# --- the CLI reads NODE_OPTIONS from its own environment (#2297) ---
+
+
+def _record_and_read_by_cli(tmp_path, node_options):
+    out, repo = tmp_path / "rec", tmp_path / "repo"
+    repo.mkdir()
+    junit = '<testsuite><testcase classname="a" name="t" time="9.0"/></testsuite>'
+    env = {**os.environ, "NODE_OPTIONS": node_options}
+    perf = str(HERE / "audit.py")
+    suite = f"printf '%s' '{junit}' > {out}/junit.xml"
+    recorded = subprocess.run(
+        [sys.executable, perf, "--record", str(out), "--", "sh", "-c", suite],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert recorded.returncode == 0, recorded.stderr
+    stamp = json.loads((out / "run.json").read_text())
+    read = subprocess.run(
+        [
+            sys.executable,
+            perf,
+            "--run",
+            str(repo),
+            "--repo-name",
+            "r",
+            "--recording",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    return stamp, read
+
+
+def test_the_cli_reports_a_suite_run_under_crap_audits_hook_as_not_a_timing(
+    tmp_path,
+):
+    hook = f"--require {HERE.parent}/crap-audit/node-coverage-hook.cjs"
+    stamp, read = _record_and_read_by_cli(tmp_path, hook)
+    assert stamp["instrumented"] is True
+    assert read.returncode == 0, read.stderr
+    rows = [json.loads(line) for line in read.stdout.splitlines()]
+    assert "ran instrumented" in str(_not_run_why(rows))

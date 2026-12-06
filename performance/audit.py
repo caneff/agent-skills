@@ -603,6 +603,8 @@ def run_audit(root, recording, now, load, fresh=True, sole=None, sole_why=None):
 
 
 RECORDER = "crap-audit"  # the audit whose suite run the test-cost lens reads
+# crap-audit's preload, which instruments sources as Node loads them
+HOOK = "node-coverage-hook"
 
 
 def sweep_spawns(sweep):
@@ -638,16 +640,24 @@ def record(
     clock=time.time,
     loadavg=os.getloadavg,
     run=subprocess.call,
+    env=os.environ,
 ):
     """Run the suite `command` and stamp `out/run.json` around it: the sweep,
     start and end times, the larger of the load before and after, the exit
-    code, and the `junit.xml` and coverage data it wrote. With no command,
-    stamp `why` there is no recording. Returns the command's exit code."""
+    code, whether crap-audit's Node hook instrumented the run (named in
+    `env`'s NODE_OPTIONS or in the command), and the `junit.xml` and coverage
+    data it wrote. With no command, stamp `why` there is no recording. Returns
+    the command's exit code."""
     Path(out).mkdir(parents=True, exist_ok=True)
     for stale in (STAMP, JUNIT):
         if (Path(out) / stale).exists():
             (Path(out) / stale).unlink()
-    stamp = {"sweep": sweep, "started_at": clock()}
+    hook_seen = [env.get("NODE_OPTIONS", ""), *(command or [])]
+    stamp = {
+        "sweep": sweep,
+        "started_at": clock(),
+        "instrumented": any(HOOK in part for part in hook_seen),
+    }
     if not command:
         stamp.update(
             finished_at=clock(), load_1min=None, exit_code=0, junit=None, why=why
@@ -728,6 +738,15 @@ def read_recording(
         raise DurationsFailed(
             f"the recorded suite exited {stamp.get('exit_code')}: a failed run is not a timing"
         )
+    if stamp.get("instrumented"):
+        return [
+            lens_not_run(
+                "test cost",
+                f"the recorded suite ran instrumented ({HOOK}): its durations "
+                "are inflated, not a timing",
+            ),
+            *pattern_rows(root),
+        ]
     if not stamp.get("junit"):
         return [
             lens_not_run("test cost", stamp.get("why") or "no junit recorded"),

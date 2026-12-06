@@ -805,9 +805,11 @@ instead, the merge line being a claim for the controller to hand over:
 
 ```
 Controller: Chris merges this PR; you dispatched me, so hand him the merge
-  line and the cleanup line per implement/SKILL.md § The merge, each with the
-  `! ` prefix:
+  line, the deploy line and the cleanup line per
+  implement/SKILL.md § The merge, each with the `! ` prefix, and a
+  userscript PR's reload reminder:
   ! gh pr merge <pr> --repo <owner/name> --squash --match-head-commit <headRefOid>
+  ! cd <primary checkout> && git pull --ff-only && python3 ~/.agents/skills/implement/selector_check.py deploy --root . --before <before>
   ! cd <primary checkout> && merge-cleanup --repo <primary checkout> implement-<n>
 ```
 
@@ -1112,7 +1114,9 @@ closed.
 
    Immediately before the merge, `git fetch origin` again: when
    `origin/<default>` is no longer the sha the seam's worktree was created
-   from, re-run this step.
+   from, re-run this step. Then read `git rev-parse origin/<default>` as
+   `<before>`, the default branch just before this merge, for step 7's
+   deploy.
 
    ```
    python3 ~/.agents/skills/implement/pr_settle.py <pr> --repo <owner/name> --head <headRefOid> --merge
@@ -1163,13 +1167,40 @@ closed.
    mergeCommit`). Chris is sent nothing per merge (`implement-spec/SKILL.md` § What
    the controller says to Chris): he reads `/landed` after.
 
+7. **Deploy** (#2296). A slice deploys nothing: it merges into `spec-<p>`,
+   and the integration PR's merge deploys the spec. After any other merge, in
+   the primary checkout, after `git pull --ff-only`, with step 3's `<before>`:
+
+   ```
+   python3 ~/.agents/skills/implement/selector_check.py deploy --root . --before <before>
+   ```
+
+   It runs the repo's `Deploy` line
+   (`implement-spec/references/closing-ticket.md`) with `{before}` filled and prints each `Still owed, by eye:` line (the repo's
+   `Owed marker`) as `deploy: <line>`: carry every one verbatim into the
+   report. A repo with no `Deploy` line prints `no deploy declared`: say so.
+   Exit 1 is `deploy failed: <why>`, which includes a `<before>` that is not
+   a commit and a checkout off the default branch, and exit 2 an unreadable
+   declaration: report either as a failed deploy, never as no deploy.
+
+   When the run merged anything, then run the shared run-close live step
+   (`implement-spec/references/run-close-live.md`): it opens `scenes.html` and
+   looks at every board box before the run is called green.
+
 **The one exception: a `ready-for-human` ticket** ("Chris merges"). Nothing
 merges automatically. After step 3's re-run of the seam (skipped only as it
 says; a red one goes to the worker, not to Chris), hand Chris the merge line
 and the cleanup line, each with the `! ` prefix and paths expanded, and stop
 merging and cleaning up yourself; Chris merges, cleans up, and the `Closes`
-check is his. Why: Chris marked that work for his own hands, so he sees it
-before it lands.
+check is his. The hand-over carries the deploy line after the merge line
+(#2296), as the `--chris-merges` block gives it (§ The PR), with
+`<before>` read from `git rev-parse origin/<default>` when it is handed
+over: a sha at or before Chris's merge, so the deploy covers it. The line prints the owed
+`Still owed, by eye:` lines for Chris to read. A PR whose diff touches a
+userscript (twitch-rules-scroller's `sudokupad-sync.user.js` or
+`sudokupad-sync.stub.user.js`) also gets the reminder: "reload the puzzle tab
+so it runs the new userscript".
+Why: Chris marked that work for his own hands, so he sees it before it lands.
 
 ## Someone else's repo
 
