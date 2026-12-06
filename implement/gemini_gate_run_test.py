@@ -22,6 +22,7 @@ import fixture_identity
 from gemini_audit_fixtures import FAKE_GH, GIT_ENV
 from gemini_usage_fixtures import (
     DENY_RULES,
+    SETTINGS_REL,
     SWITCH_REL,
     buckets,
     install_agy,
@@ -390,8 +391,8 @@ def test_a_settings_file_missing_a_deny_rule_refuses_and_never_calls_agy(pr, mis
         None,
         "{not json",
         "[]",
-        '{"permissions": []}',
-        '{"permissions": {"deny": "command(*)"}}',
+        '{"permissions": ["deny"]}',
+        json.dumps({"permissions": {"deny": " ".join(DENY_RULES)}}),
     ],
     ids=[
         "absent",
@@ -402,7 +403,7 @@ def test_a_settings_file_missing_a_deny_rule_refuses_and_never_calls_agy(pr, mis
     ],
 )
 def test_a_missing_or_unreadable_settings_file_is_a_refusal_never_a_pass(pr, raw):
-    path = pr.tmp / ".gemini/antigravity-cli/settings.json"
+    path = pr.tmp / SETTINGS_REL
     if raw is None:
         path.unlink()
     else:

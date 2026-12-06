@@ -37,7 +37,6 @@ def write_agy_settings(home, deny=DENY_RULES, raw=None):
     path.write_text(
         raw if raw is not None else json.dumps({"permissions": {"deny": deny}})
     )
-    return path
 
 
 def stamp(epoch):

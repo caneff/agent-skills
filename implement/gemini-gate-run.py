@@ -207,10 +207,11 @@ DENY_RULES = ("command(*)", "write_file(*)", "mcp(*)", "read_url(*)", "execute_u
 
 def check_deny_rules() -> None:
     """Raise NoReading unless `~/.gemini/antigravity-cli/settings.json` holds every rule of
-    DENY_RULES in `permissions.deny`. Without them headless `agy` runs shell commands, writes files
-    and lifts `--sandbox` itself (docs/research/2026-12-06-agy-deny-rules-headless.md). A missing
-    or unparseable file is a refusal, never a pass."""
-    path = Path.home() / ".gemini" / "antigravity-cli" / "settings.json"
+    DENY_RULES in `permissions.deny`. Without them headless `agy` runs shell commands,
+    writes files and lifts `--sandbox` itself
+    (docs/research/2026-12-06-agy-deny-rules-headless.md). A missing, unparseable or
+    wrong-shaped file is a refusal, never a pass."""
+    path = Path.home() / agy_session.SETTINGS
     try:
         settings = json.loads(path.read_text())
     except (OSError, UnicodeDecodeError, ValueError) as e:
@@ -219,8 +220,11 @@ def check_deny_rules() -> None:
         )
     perms = settings.get("permissions") if isinstance(settings, dict) else None
     deny = perms.get("deny") if isinstance(perms, dict) else None
-    held = deny if isinstance(deny, list) else []
-    missing = [r for r in DENY_RULES if r not in held]
+    if not isinstance(deny, list):
+        raise NoReading(
+            f"{path} has no permissions.deny list: agy deny rules unverified"
+        )
+    missing = [r for r in DENY_RULES if r not in deny]
     if missing:
         raise NoReading(
             f"{path} lacks deny rule(s) {', '.join(missing)} in permissions.deny: "
