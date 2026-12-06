@@ -87,7 +87,7 @@ One JSON file per run at `~/.cache/spec-run/<run-id>.json` holding that run's wh
 _Avoid_: progress file, state file, log
 
 **Sweep**:
-One pass of `all-audits/driver.py` over one repo: the audits it plans and runs, collected under one run folder with an `index.html`. A `multi` pass is one sweep per repo, each from a fresh worktree of that repo's `origin/main`. The glossary reserves **Run** for a spec run, so a sweep is never called a run.
+One pass of `all-audits/driver.py` over one repo: the audits it plans and runs, collected under one run folder with an `index.html`. A `multi` pass is one sweep per repo, each from a fresh worktree of that repo's default branch, read from its `origin/HEAD` (never assumed to be `main`; a repo whose default is `dev` is swept at `origin/dev`). The glossary reserves **Run** for a spec run, so a sweep is never called a run.
 _Avoid_: run, scan, batch
 
 **Stored sweep**:
