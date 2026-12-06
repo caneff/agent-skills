@@ -689,8 +689,8 @@ after the PR exists (§ The PR).
    a PR that closes nothing must not reach the merge. A slice (§ Review; PR
    base `spec-<p>`) is exempt from this whole check: GitHub fills the field
    only for a PR into the default branch, so a slice's reads empty, and
-   § The merge's slice bullet on `closingIssuesReferences` is why that blocks
-   nothing. Stop and tell the
+   the merge's slice bullet says why that blocks
+   nothing (§ The merge). Stop and tell the
    controller what you tried and what `gh pr view` still returns; the
    controller rules on it (disputed, or a manual `gh issue close` planned
    for after merge), same as any other blocker.

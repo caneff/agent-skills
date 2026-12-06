@@ -1147,7 +1147,10 @@ def test_the_ci_line_reads_declared():
         (declared(), "no `CI` line"),
         (with_ci("- **CI**: runs the seam on PRs\n"), "not the declaration"),
         (with_ci("- **CI**:\n"), "not the declaration"),
-        (with_ci("- **CI**: runs the seam on PRs into spec-<p>, sometimes\n"), "not the declaration"),
+        (
+            with_ci("- **CI**: runs the seam on PRs into spec-<p>, sometimes\n"),
+            "not the declaration",
+        ),
         ("# Notes\n", "no `## End-to-end seam` section"),
         (declared() + "```\n" + CI_LINE + "```\n", "no `CI` line"),
     ],
@@ -1163,8 +1166,16 @@ def slice_command(tmp_path, agents):
     root.mkdir()
     (root / "AGENTS.md").write_text(agents)
     return subprocess.run(
-        [sys.executable, SCRIPT, "command", "--root", str(root), "--slice",
-         "--base", "origin/spec-9"],
+        [
+            sys.executable,
+            SCRIPT,
+            "command",
+            "--root",
+            str(root),
+            "--slice",
+            "--base",
+            "origin/spec-9",
+        ],
         capture_output=True,
         text=True,
     )
@@ -1178,12 +1189,18 @@ def test_a_declared_repo_prints_no_local_suite_command_for_a_slice(tmp_path):
 
 def test_an_undeclared_repo_prints_todays_command_for_a_slice(tmp_path):
     r = slice_command(tmp_path, declared())
-    assert (r.returncode, r.stdout) == (0, "bash tests/all.sh --changed origin/spec-9\n")
+    assert (r.returncode, r.stdout) == (
+        0,
+        "bash tests/all.sh --changed origin/spec-9\n",
+    )
 
 
 def test_a_malformed_ci_line_prints_todays_command_for_a_slice(tmp_path):
     r = slice_command(tmp_path, with_ci("- **CI**: runs the seam\n"))
-    assert (r.returncode, r.stdout) == (0, "bash tests/all.sh --changed origin/spec-9\n")
+    assert (r.returncode, r.stdout) == (
+        0,
+        "bash tests/all.sh --changed origin/spec-9\n",
+    )
 
 
 def test_ci_subcommand_exits_0_declared_and_1_not_declared_with_why(tmp_path):
