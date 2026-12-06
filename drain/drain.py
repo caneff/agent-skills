@@ -2015,7 +2015,10 @@ def nudge_text(reason, pr_up, kind):
             "and send no messages."
         )
     finish = FINISH[SPEC if kind == SPEC else TICKET]
-    return head + f"the PR is not up yet ({reason}). {finish}. {NO_PR_STEP} Send no messages."
+    return (
+        head
+        + f"the PR is not up yet ({reason}). {finish}. {NO_PR_STEP} Send no messages."
+    )
 
 
 def nudge(ctx, agent, branch, reason, kind):
