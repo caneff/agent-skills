@@ -2354,7 +2354,7 @@ def test_an_unreadable_blocker_holds_that_spec_instead_of_anchoring_it_2166(d, o
 
 def test_a_blocked_ticket_whose_parent_is_malformed_does_not_hold_the_specs_2166(d):
     issues = _upstream_issues()
-    issues[1]["body"] = "Part of other/repo#12\n"
+    issues[1] = mem_issue(2, [], blockers=[3], body="Part of other/repo#12\n")
     ctx = _barren_ctx(issues)
     by_number = {i["number"]: i for i in issues}
     assert d.upstream_specs(ctx, by_number, _UPSTREAM_BUCKETS, {1}) == ({}, {})
@@ -4371,12 +4371,17 @@ def test_a_wanted_anchor_whose_dispatch_exits_75_stops_the_drain_and_builds_no_o
     assert sb.labels(1) == ["ready-for-agent"]
 
 
-def test_a_wanted_anchor_taken_since_the_pick_stops_the_drain_2301(sb):
-    sb.write_state({1: {}, 2: {}})
-    r = sb.drain("--anchor", "2", "--once", env={"TAKE_AFTER_PICK": "2"})
-    assert sb.dispatch_runs() == [], r.stdout
-    assert "--anchor #2" in r.stdout
-    assert sb.labels(1) == ["ready-for-agent"]
+def test_a_wanted_anchor_claimed_since_the_pick_stops_the_drain_2301():
+    mod = _drain_mod()
+    mod.say = lambda text: None
+    mod.resumable = lambda ctx, ended: None
+    mod.survey = lambda ctx, retry=True: (
+        [(2, "t", mod.TICKET)], [], [], [(2, "t", mod.TICKET)], [], {},
+    )
+    mod.note_anchor = lambda ctx, anchor, kind: False
+    prog = mod.Progress(2)
+    with pytest.raises(mod.DrainStop, match="--anchor #2 could not be claimed"):
+        mod.next_anchor(None, prog)
 
 
 def test_a_transient_parent_read_failure_stops_the_drain_but_a_malformed_parent_is_skipped_2301(
@@ -4386,12 +4391,17 @@ def test_a_transient_parent_read_failure_stops_the_drain_but_a_malformed_parent_
     ctx = _barren_ctx(_upstream_issues(), broken={"parent_link:2": "boom"})
     with pytest.raises(d.DrainError, match="parent of #2.*boom"):
         d.upstream_specs(ctx, by_number, _UPSTREAM_BUCKETS, {1})
+    assert d.upstream_specs(ctx, by_number, _UPSTREAM_BUCKETS, set()) == ({}, {}), (
+        "no queued spec, nothing to check"
+    )
+
+
+def test_a_parent_naming_a_missing_issue_is_malformed_not_transient_2301(d):
     issues = _upstream_issues()
-    issues[1]["body"] = "Part of other/repo#12\n"
-    ctx = _barren_ctx(issues)
-    assert d.upstream_specs(
-        ctx, {i["number"]: i for i in issues}, _UPSTREAM_BUCKETS, {1}
-    ) == ({}, {})
+    issues[1] = mem_issue(2, [], blockers=[3], body="Part of #99\n")
+    ctx = _barren_ctx(issues, broken={"issue:99": "gh: Not Found (HTTP 404)"})
+    by_number = {i["number"]: i for i in issues}
+    assert d.upstream_specs(ctx, by_number, _UPSTREAM_BUCKETS, {1}) == ({}, {})
 
 
 # --- #2302: a spec's slices when the spec ends ---------------------------------------------------
@@ -4465,3 +4475,27 @@ def test_claimed_slices_skips_a_malformed_parent_but_not_a_transient_failure_230
     )
     with pytest.raises(d.DrainError, match="boom"):
         d.claimed_slices(ctx, 1)
+
+
+def test_anchor_on_a_downstream_spec_is_refused_before_a_resumable_bundle_is_taken_2301(sb):
+    _cross_spec_state(sb, SPEC)
+    st = sb.state()
+    st["issues"]["30"] = {
+        "title": "t",
+        "state": "open",
+        "body": "x",
+        "labels": ["in-progress"],
+    }
+    st["comments"] = [["30", "drain anchor: implement-30"]]
+    sb.save(st)
+    r = sb.drain("--anchor", "10", "--once", env={"HERDR_GONE": "1"})
+    assert "--anchor #10 waits on spec #20" in r.stdout + r.stderr
+    assert sb.dispatch_runs() == [] and sb.handed_comment(30) == []
+
+
+def test_a_failed_wait_for_a_slot_withdraws_the_anchor_note_2301(sb):
+    sb.write_state({1: {}})
+    sb.drain("--once", env={"AT_CAP_TIMES": "9", "AWAIT_FAIL": "1"})
+    hand_dispatch(sb, 1)
+    sb.drain("--once", env={"HERDR_GONE": "1"})
+    assert sb.labels(1) == ["in-progress"] and sb.handed_comment(1) == []
