@@ -1125,3 +1125,123 @@ def test_a_listing_dies_with_a_caller_whose_group_is_killed(w):
     os.killpg(proc.pid, signal.SIGKILL)
     proc.wait()
     assert gone(pid_file)
+
+
+# --- #2277: a repo that declares its CI runs the seam drops the slice's local run
+
+
+CI_LINE = "- **CI**: runs the seam on PRs into spec-<p>\n"
+
+
+def with_ci(line=CI_LINE):
+    return declared() + line
+
+
+def test_the_ci_line_reads_declared():
+    assert selector_check.ci_in(with_ci()) == (True, None)
+
+
+@pytest.mark.parametrize(
+    "agents, why",
+    [
+        (declared(), "no `CI` line"),
+        (with_ci("- **CI**: runs the seam on PRs\n"), "not the declaration"),
+        (with_ci("- **CI**:\n"), "not the declaration"),
+        (
+            with_ci("- **CI**: runs the seam on PRs into spec-<p>, sometimes\n"),
+            "not the declaration",
+        ),
+        ("# Notes\n", "no `## End-to-end seam` section"),
+        (declared() + "```\n" + CI_LINE + "```\n", "no `CI` line"),
+    ],
+)
+def test_no_ci_line_or_a_malformed_one_reads_not_declared_with_its_reason(agents, why):
+    declared_, reason = selector_check.ci_in(agents)
+    assert declared_ is False
+    assert why in reason
+
+
+def slice_command(tmp_path, agents):
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "AGENTS.md").write_text(agents)
+    return subprocess.run(
+        [
+            sys.executable,
+            SCRIPT,
+            "command",
+            "--root",
+            str(root),
+            "--slice",
+            "--base",
+            "origin/spec-9",
+        ],
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_a_declared_repo_prints_no_local_suite_command_for_a_slice(tmp_path):
+    r = slice_command(tmp_path, with_ci())
+    assert (r.returncode, r.stdout) == (0, "")
+    assert "CI is declared" in r.stderr
+
+
+def test_an_undeclared_repo_prints_todays_command_for_a_slice(tmp_path):
+    r = slice_command(tmp_path, declared())
+    assert (r.returncode, r.stdout) == (
+        0,
+        "bash tests/all.sh --changed origin/spec-9\n",
+    )
+
+
+def test_a_malformed_ci_line_prints_todays_command_for_a_slice(tmp_path):
+    r = slice_command(tmp_path, with_ci("- **CI**: runs the seam\n"))
+    assert (r.returncode, r.stdout) == (
+        0,
+        "bash tests/all.sh --changed origin/spec-9\n",
+    )
+
+
+def test_ci_subcommand_exits_0_declared_and_1_not_declared_with_why(tmp_path):
+    root = two_revs(tmp_path, declared(), with_ci())
+    ok = run_script("ci", "--root", str(root), "--rev", "HEAD", home=root.parent)
+    no = run_script("ci", "--root", str(root), "--rev", "HEAD~1", home=root.parent)
+    assert (ok.returncode, ok.stdout.strip()) == (0, "declared")
+    assert no.returncode == 1 and "no `CI` line" in no.stderr
+
+
+def test_adding_the_ci_line_reads_differs_for_the_seam_skip(tmp_path):
+    root = two_revs(tmp_path, declared(), with_ci())
+    assert seam_section_run(root).returncode == 1
+
+
+def test_ci_subcommand_with_no_agents_file_is_not_declared(tmp_path):
+    r = run_script("ci", "--root", str(tmp_path), home=tmp_path)
+    assert r.returncode == 1 and "no AGENTS.md" in r.stderr
+
+
+def test_a_declared_repo_still_prints_the_command_when_the_run_is_not_a_slices(
+    tmp_path,
+):
+    r = resolve(tmp_path, with_ci())
+    assert (r.returncode, r.stdout) == (0, "bash tests/all.sh --changed origin/main\n")
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "runs the seam on PRs into spec-<p>.",
+        "Runs  the seam\ton PRs into spec-<p>",
+        "RUNS THE SEAM ON PRS INTO SPEC-<P>",
+    ],
+)
+def test_the_ci_declaration_ignores_case_whitespace_and_a_trailing_period(value):
+    assert selector_check.ci_in(declared() + f"- **CI**: {value}\n") == (True, None)
+
+
+def test_rewording_the_ci_line_reads_differs_whatever_its_words(tmp_path):
+    root = two_revs(
+        tmp_path, declared() + "- **CI**: nightly\n", declared() + "- **CI**: weekly\n"
+    )
+    assert seam_section_run(root).returncode == 1
