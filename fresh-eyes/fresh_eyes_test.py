@@ -4,9 +4,12 @@ Carbon, and write the answer as a dated `docs/research/` note.
 Every run gets `HOME` set to a temporary directory and a stub `agy` as the
 first thing on `PATH`, so no real `agy`, cache or login is ever reached.
 
-Seam: the script as a command, run inside a temporary git repo.
+Seam: the script as a command, run inside a temporary git repo. The
+`Budget` unit tests and the timeout checks sit beside it, since the script's
+exit statuses only show the refusal a reading's failure ends in.
 """
 
+import importlib.util
 import json
 import os
 import re
@@ -20,6 +23,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "common"))
+import agy_session
 import fixture_identity
 
 sys.path.insert(0, str(ROOT / "implement"))
@@ -462,14 +466,96 @@ def test_spend_is_carried_across_a_window_reset(world):
     assert "spent 16 points" in proc.stderr
 
 
-@pytest.mark.parametrize("lost", ["", usage(1)], ids=["no-reply", "fell"])
-def test_readings_that_keep_failing_stop_the_run(world, lost):
-    proc, took = budget_run(world, usage(5), usage(7), lost)
+def test_readings_that_keep_failing_stop_the_run(world):
+    reason = "no reading"
+    proc, took = budget_run(world, usage(5), usage(7), "")
     assert proc.returncode == 50, proc.stdout + proc.stderr
     assert "3 weekly readings in a row failed" in proc.stderr
+    assert proc.stderr.count(reason) == 3, proc.stderr
     assert "spent 2 points at the last good one, budget 15" in proc.stderr
     assert took < 20, "the session was not stopped"
     assert world.notes() == []
+
+
+def scripted(*answers, every=1):
+    queue = iter(answers)
+
+    def read():
+        answer = next(queue)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    return agy_session.Budget(15, (7.0, RESETS), read, every)
+
+
+def test_the_refusal_names_each_kind_of_failed_reading_with_its_values():
+    budget = scripted(None, ValueError("agy gave 'x'"), None)
+    assert budget.take() is None and budget.take() is None
+    refusal = budget.take()
+    assert isinstance(refusal, agy_session.Unmetered)
+    text = str(refusal)
+    assert text.count("no reading") == 2
+    assert "ValueError: agy gave 'x'" in text
+
+
+def test_a_reading_below_the_highest_seen_is_stale_not_failed():
+    # the weekly figure is not monotonic: one high reading, then lower ones
+    budget = scripted((12.0, RESETS), (9.0, RESETS), (9.0, RESETS), (9.0, RESETS))
+    assert [budget.take() for _ in range(4)] == [None] * 4
+    assert budget.spent == 5  # the highest reading is the spend: 12 - 7
+    assert budget.after == (12.0, RESETS)
+
+
+def test_a_stale_reading_does_not_hide_an_overspend_the_highest_showed():
+    budget = scripted((30.0, RESETS), (9.0, RESETS))
+    assert isinstance(budget.take(), agy_session.OverBudget)
+    assert isinstance(budget.take(), agy_session.OverBudget)
+
+
+def test_a_lower_reading_in_a_new_window_is_not_stale():
+    budget = scripted((12.0, RESETS), (2.0, RESETS + 8 * 86400))
+    budget.take()
+    budget.take()
+    assert budget.spent == 7  # 5 in the old window, 2 in the new one
+
+
+def test_a_good_reading_clears_the_reasons_of_the_failures_before_it():
+    budget = scripted(None, (8.0, RESETS), ValueError("late"), None, None)
+    assert [budget.take() for _ in range(4)] == [None] * 4
+    text = str(budget.take())
+    assert text.count("no reading") == 2 and "ValueError: late" in text
+
+
+def test_job_runs_timeout_covers_the_print_timeout_and_its_margin():
+    spec = importlib.util.spec_from_file_location("fresh_eyes_under_test", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.TIMEOUT_SECONDS == 1800
+    text = (ROOT / "fresh-eyes" / "SKILL.md").read_text()
+    wrapper = int(re.search(r"job-run[^\n`]*--timeout (\d+)", text).group(1))
+    # the wait's 30 s grace, then the budget's LOST_READINGS last readings of 30 s each
+    assert wrapper >= module.TIMEOUT_SECONDS + 30 + 3 * 30
+
+
+def test_the_settling_refusal_lists_only_the_readings_that_tripped_it():
+    budget = scripted(None, None, None, ValueError("x"), every=0)
+    assert budget.take() is None  # one failure during the session ...
+    with pytest.raises(agy_session.Unmetered) as caught:
+        budget.settle()  # ... then settle's own three
+    text = str(caught.value)
+    assert text.count("no reading") == 2 and "ValueError: x" in text
+
+
+def test_the_skill_runs_every_bundle_under_job_run_above_the_print_timeout():
+    text = (ROOT / "fresh-eyes" / "SKILL.md").read_text()
+    assert "keep it in the foreground" not in text and "ten-minute" not in text
+    assert re.search(r"job-run[^\n`]*--timeout 2[0-9]{3}\b", text), text
+
+
+def test_stale_readings_in_a_row_do_not_stop_the_run(world):
+    proc, _ = budget_run(world, usage(5), usage(10), *[usage(2)] * 6, sleep="1.5")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
 def test_a_finished_run_whose_spend_cannot_be_read_writes_no_note(world):
