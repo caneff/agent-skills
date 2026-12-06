@@ -554,9 +554,7 @@ def test_the_skill_runs_every_bundle_under_job_run_above_the_print_timeout():
 
 
 def test_stale_readings_in_a_row_do_not_stop_the_run(world):
-    proc, _ = budget_run(
-        world, usage(5), usage(10), *[usage(2)] * 6, sleep="1.5"
-    )
+    proc, _ = budget_run(world, usage(5), usage(10), *[usage(2)] * 6, sleep="1.5")
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 

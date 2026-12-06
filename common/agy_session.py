@@ -122,14 +122,17 @@ class Budget:
         why = "no reading"
         try:
             now = self.read()
-        except Exception as exc:  # an unread reading is a failed one, whatever stopped it
+        except (
+            Exception
+        ) as exc:  # an unread reading is a failed one, whatever stopped it
             now, why = None, f"{type(exc).__name__}: {exc}"
         if now is not None:
             used, resets = now
             if abs(resets - self._window) >= SAME_WINDOW_SECONDS:
                 self._carried, self._base, self._used = self.spent or 0.0, 0.0, 0.0
                 self._window = resets
-            if used < self._used:  # stale: the figure is not monotonic, so keep the highest
+            # stale: the figure is not monotonic, so keep the highest
+            if used < self._used:
                 used = self._used
                 now = (used, resets)
         if now is None:
