@@ -142,3 +142,21 @@ worker never receives is not a ruling.
 
 The same ordering is the single-ticket lane's, at the step that runs cleanup:
 [`implement/SKILL.md`](~/.agents/skills/implement/SKILL.md) § The merge.
+
+## A slice's gate: CI or a local run
+
+A slice's gate (#2277) is one of two paths, chosen by the repo's seam
+declaration (`closing-ticket.md` § The declaration), never by inference from
+its workflow files.
+
+| | declared: `- **CI**: runs the seam on PRs into spec-<p>` | not declared |
+|---|---|---|
+| Worker before the PR | no local suite run: `selector_check.py command --slice` prints none | the suite run `selector_check.py command --slice --base origin/spec-<p>` prints |
+| "PR up" | no `Seam run at:` line | `Seam run at: <sha>` |
+| Controller at merge | `selector_check.py ci --root . --rev origin/spec-<p>` exits 0; merge on CI green at the approved head (`pr_settle.py`), no rerun when the base moved | the seam rerun, or its skip when the base is already in the head (`implement/SKILL.md` § The merge step 3) |
+
+A missing or unreadable section, a missing line and a malformed one all read
+"not declared": the repo keeps the local run and the rerun, with or without CI,
+and a repo with private-repo minute limits simply never declares the line. The
+closing check on `spec-<p>` and the integration PR's CI are unchanged on both
+paths: they are the only full-branch checks.

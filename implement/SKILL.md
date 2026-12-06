@@ -239,7 +239,9 @@ no run file: send the notice and launch after the send.
    non-fast-forward, and a force push would erase someone else's commit.
 
 3. Confirm `gh issue view <n> --repo <owner/name>` shows the issue closed —
-   a rebase can rewrite the commit so the trailer never fires.
+   a rebase can rewrite the commit so the trailer never fires. One still open
+   is closed by hand: `gh issue close <n> --repo <owner/name> --comment
+   "Landed in <sha>"`, and the sha you send in step 4 is the same one.
 4. Send the controller the landed sha. The controller runs
    `cd <absolute primary checkout> && merge-cleanup --repo <absolute primary checkout> implement-<n>`
    itself.
@@ -349,8 +351,8 @@ so. The spec is reviewed once on `spec-<p>` after its last slice lands, so a
 slice keeps § Build: TDD with mutation and reuse before writing. Then it does
 three things. It merges `origin/spec-<p>` in with
 `git fetch origin && git merge --no-edit origin/spec-<p>`. It runs what
-`python3 ~/.agents/skills/implement/selector_check.py command --root . --base origin/spec-<p>`
-prints as its one suite run, or the scope the repo's seam section names for
+`python3 ~/.agents/skills/implement/selector_check.py command --root . --slice --base origin/spec-<p>`
+prints as its one suite run (a repo that declares its CI, below, prints none), or the scope the repo's seam section names for
 the change (§ Review step 3), exactly as an ordinary ticket does. `--base`
 points the narrowed command's `--changed <ref>` at `origin/spec-<p>`, so the
 run selects the slice's own changes and not what earlier slices landed there
@@ -366,6 +368,22 @@ key naming an integration branch that is gone is refused. It also reads the
 base of any open PR from `implement-<n>` off GitHub and refuses one that does
 not target `spec-<p>`. The pre-report gate's clean-tree, ancestor and
 `.scratch/` checks still run.
+
+**A repo whose CI runs the seam** (#2277). A repo declares it with one line
+in its `## End-to-end seam` section, exactly
+`- **CI**: runs the seam on PRs into spec-<p>` (grammar:
+`implement-spec/references/closing-ticket.md`; `<p>` is literal). For a slice
+in such a repo `command --slice` prints no command and says so on stderr: the
+slice runs no local suite, and CI's green check on the PR's head is its gate.
+The TDD loop's own runs of the touched tests (§ Build) are all the local
+running there is. Everything else a slice does still happens, and its "PR up"
+carries no `Seam run at:` line and no `Extra run at:` line, since no run
+happened. The declaration is read as exact text: a missing section, a missing
+line, an empty or reworded one all read "not declared", and a repo that is
+not declared keeps today's path, the local suite run above and the
+controller's rerun when the base moves (§ The merge step 3), whether it has
+CI or not. A declared CI outranks a slice scope. The closing check and the
+integration PR are unchanged by the line.
 
 **A slice scope** (#2066). A repo's seam section may name what a PR into
 `spec-<p>` runs: a sentence there that says what a slice "runs". When it
@@ -644,7 +662,10 @@ after the PR exists (§ The PR).
    docstring holds the limits, #1526) and exits non-zero, naming the last
    state, on a failed check, a draft or a limit: that is not a "CLEAN" to
    report, so fix the cause. Exit 3 is the one exception: checks still
-   running when `--checks-seconds` ran out, none failed. Run the same line
+   running when `--checks-seconds` ran out, none failed. A commit you push
+   during this step to fix a failed check moves the tip: steps 4
+   (`stale_refs.py`) and 5 (`pre-report-gate.sh`) rerun on the new tip before
+   this step runs again, and the pre-report gate's sha is that tip. Run the same line
    again (a longer `--checks-seconds` if CI is known to be slower); never
    wrap it in a wait loop of your own (#2139). `head` is the sha GitHub
    computed that reading against, and it is the one the report's "CLEAN
@@ -665,7 +686,11 @@ after the PR exists (§ The PR).
    --repo <owner/name> --body-file ~/.cache/agent-reviews/<repo>/pr-body-<n>.md`)
    and re-run this check once. If it's still missing after that one
    fix-and-recheck, do not send "PR up" —
-   a PR that closes nothing must not reach the merge. Stop and tell the
+   a PR that closes nothing must not reach the merge. A slice (§ Review; PR
+   base `spec-<p>`) is exempt from this whole check: GitHub fills the field
+   only for a PR into the default branch, so a slice's reads empty, and
+   § The merge's slice bullet on `closingIssuesReferences` is why that blocks
+   nothing. Stop and tell the
    controller what you tried and what `gh pr view` still returns; the
    controller rules on it (disputed, or a manual `gh issue close` planned
    for after merge), same as any other blocker.
@@ -745,7 +770,8 @@ The body has these sections and nothing else:
   covered and the run's last output line.
 - **Last reviewed sha** — the commit the wave read, and that the fix round's
   commits after it were checked by the seam and the mechanical check, not
-  re-reviewed.
+  re-reviewed. A slice ran no wave (§ Review) and writes `n/a — slice of
+  spec-<p>, no review wave` here.
 
 Once the PR exists and a Gemini pass ran, post its output as a PR
 comment from the cache directory, so the verdict is readable by anyone but you:
@@ -755,7 +781,7 @@ Send the controller "PR up" in this shape:
 
 ```
 PR up: <pr url>
-Last reviewed sha: <sha>
+Last reviewed sha: <sha> — a slice writes "n/a — slice of spec-<p>, no review wave"
 CLEAN observed at: <sha>
 Tip: <headRefOid> — <"no commits past the reviewed sha", or one
   "<sha> — <diff class>" line per commit past it>
@@ -766,7 +792,7 @@ Seam run at: <sha> — the commit the worker's green suite run covered (§ Revie
 Extra run at: <sha> | <command> | <k> pass, <f> fail — one line per extra run
   the diff triggered (§ Review step 3); omit when it triggered none
 Gemini pass: <"ran, <k> findings", "skipped: <the printed reason>" or
-  "refused: <why>">
+  "refused: <why>"; a slice writes "n/a — slice of spec-<p>, no review wave">
 Mutation check: <the change that made it fail, that you saw it fail, and
   the throwaway worktree the mutation ran in — or "n/a, deliverable is not a
   test or a gate">
@@ -864,7 +890,8 @@ substitutions:
 - **The seam rerun starts from `origin/spec-<p>`**: step 3's worktree start
   point and its merge of the head name it, and the run is step 3's own: the
   scope the repo's `AGENTS.md` names, else the resolver's command. Step 3's skip
-  rule applies to it.
+  rule applies to it. In a repo that declares its CI runs the seam there is no
+  rerun: step 3's paragraph on it replaces this.
 - **`closingIssuesReferences` is not required.** GitHub fills it only for a
   PR into the default branch, so a slice PR's reads empty and blocks nothing.
   The slice ticket stays open until the spec's integration PR closes it, so
@@ -1040,6 +1067,20 @@ closed.
    the slice paragraph): a PR into `spec-<p>`, when the seam section names a
    slice scope, owes its extra runs to the integration PR, not to this merge.
 
+   **A slice in a repo whose CI runs the seam** (#2277) is merged on green
+   CI at its approved head, with no worktree, no seam rerun and no rerun when
+   the base moved. Read the declaration the way the skip rule below reads the
+   seam section, from the base the PR cannot edit:
+   `python3 ~/.agents/skills/implement/selector_check.py ci --root . --rev origin/spec-<p>`
+   exits 0 printing `declared`. Exit 1 prints why not, and the slice takes
+   the ordinary rerun and skip rules below. CI's verdict is
+   `pr_settle.py`'s, which the merge line runs: it does not return CLEAN on a
+   PR with a failed check or one whose checks have not registered. So the
+   merge is still gated on the head `--match-head-commit` binds, and a head
+   past what CI saw is a head CI has to see again. A visual PR's screenshot
+   still happens. Both paths are laid side by side in
+   `implement-spec/references/merge-tail.md` § A slice's gate: CI or a local run.
+
    Anything else gets the rerun: a moved base, a head past the worker's run,
    a report without the line, a PR that edits the seam section. A seam
    section edited on `<default>` after the worker's run reads `differs` for
@@ -1112,7 +1153,12 @@ closed.
    closed** — a squash or rebase can rewrite the commit so the trailer never
    fires. `merge-cleanup` clears a closed ticket's `in-progress` label and
    assignee itself (#821); this step's job is only to confirm the issue
-   closed at all.
+   closed at all. One still open is closed with the merge sha
+   (`gh issue close <n> --repo <owner/name> --comment "Merged in <sha>"`,
+   the sha being step 6's), and `merge-cleanup`, which step 4 already ran,
+   runs again so it clears the closed ticket's `in-progress` label and
+   assignee; with the cleanup refusing, clear the claim by hand
+   (`gh issue edit <n> --repo <owner/name> --remove-label in-progress`).
 6. Record "merged, sha X" for the closing report, X being the squash commit on
    the default branch (`gh pr view <pr> --repo <owner/name> --json
    mergeCommit`). Chris is sent nothing per merge (`implement-spec/SKILL.md` § What
