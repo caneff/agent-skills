@@ -33,6 +33,8 @@ run_fixture multiline-code-span-valid
 run_fixture code-span-table-mismatch-valid
 run_fixture friction-log-exempt-valid
 run_fixture friction-log-target-valid
+run_fixture comma-cut-valid
+run_fixture comma-step-heading-valid
 
 # Each invalid fixture is rejected for its own reason: a fixture that fails on
 # a crash or a setup error would otherwise count as "rejected". Pairs of
@@ -62,6 +64,9 @@ for pair in \
   'step-duplicate-exact-invalid|§ Merge is ambiguous in target.md: matches Merge, Merge' \
   'step-prefix-ambiguous-invalid|§ Mer is ambiguous in target.md: matches Merge, Mermaid' \
   'multiline-code-span-unterminated-invalid|§ Build is cut at inline code' \
+  'comma-stale-invalid|§ Answer not found in target.md' \
+  'comma-step-locator-invalid|§ Answer not found in target.md' \
+  'comma-prefix-invalid|§ Merge not found in target.md' \
   'friction-log-elsewhere-invalid|§ Build typo not found in notes/target.md' \
   'friction-log-other-file-invalid|§ Build typo not found in docs/agents/target.md'; do
   fixture=${pair%%|*}
