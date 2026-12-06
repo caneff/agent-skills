@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh the Gemini usage cache the status line reads (#2252)
+
+[Service]
+Type=oneshot
+# agy lives in ~/.local/bin; systemd's user PATH does not have it. The script starts agy only
+# when ~/.gemini/antigravity-cli/antigravity-oauth-token holds a refresh token, and never opens a
+# sign-in page (common/agy_session.py).
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 %h/.agents/skills/implement/gemini-usage-gate.py --refresh

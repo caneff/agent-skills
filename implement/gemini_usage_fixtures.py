@@ -93,3 +93,11 @@ def cache(weekly=5, fetched=None, items=None, **kw):
         "fetchedAt": time.time() if fetched is None else fetched,
         "buckets": {b["id"]: b for b in items},
     }
+
+
+def write_agy_token(home, refresh="refresh-token"):
+    """`<home>/.gemini/antigravity-cli/antigravity-oauth-token` as a logged-in `agy` keeps it (a
+    `token.refresh_token`); the check every launch goes through (`common/agy_session.py`)."""
+    path = Path(home) / ".gemini/antigravity-cli/antigravity-oauth-token"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"token": {"refresh_token": refresh}}))

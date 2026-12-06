@@ -50,6 +50,15 @@ weekly audit of skipped PRs always has quota left. `--audit` marks the audit's
 own launch and lifts the ceiling to the 100% cap; it takes no size check, since
 the audit reviews merged PRs, not one PR's workspace. FORCE_LABEL never lifts it.
 
+`--refresh` is the timer's call (`flow/systemd/gemini-usage-refresh.timer`, every 15 minutes): it
+reads `agy -p /usage` live, writes the cache and exits, 0 refreshed or 30 with the reason. It
+ignores the kill switch (a reading is not a launch), so the status cell stays fed while reviews are
+off, and this file stays the cache's only writer.
+
+No launch without a login (`common/agy_session.py`): when `~/.gemini/antigravity-cli/
+antigravity-oauth-token` holds no refresh token nothing starts `agy`, and a 30 whose reading is
+missing says `agy not logged in: ...` in place of "gemini usage unknown".
+
 `--percent` prints the weekly percentage used and its reset time
 (`12.5 1790000000`), or `unknown` with exit 30, and is always 0 or 30. It
 ignores the cache and reads live, since a cached reading can be 30 minutes
@@ -105,6 +114,15 @@ def kill_switch() -> Path:
     return Path.home() / ".config/agent-skills/gemini-reviews-off"
 
 
+def agy_session():
+    """`common/agy_session.py`, imported on first use, not at the top: `--percent` stays a file that
+    runs on its own, and a missing sibling is that call's own error."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
+    import agy_session
+
+    return agy_session
+
+
 def load_helper():
     spec = importlib.util.spec_from_file_location("gemini_usage", HELPER)
     mod = importlib.util.module_from_spec(spec)
@@ -128,26 +146,30 @@ def parse_reply(text: str) -> dict | None:
 
 
 def fetch_live() -> dict | None:
-    """The buckets of a fresh `agy -p /usage`, or None. Costs no model turn."""
+    """The buckets of a fresh `agy -p /usage`, or None. Costs no model turn. Without a login
+    `agy` is never started (`agy_session.launch_env`): it would open a sign-in page."""
     try:
-        proc = subprocess.Popen(
-            ["agy", "-p", "/usage", "--output-format", "json"],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            cwd=Path.home(),  # not whatever project the caller happens to sit in
-            start_new_session=True,
-            text=True,
-        )
-    except OSError:
-        return None
-    try:
-        out, _ = proc.communicate(timeout=AGY_TIMEOUT)
-    except subprocess.TimeoutExpired:
-        # The whole group: a child of `agy` holding the pipe would keep communicate() waiting.
-        with contextlib.suppress(OSError):
-            os.killpg(proc.pid, signal.SIGKILL)
-        proc.communicate()
+        with agy_session().launch_env() as env:
+            proc = subprocess.Popen(
+                ["agy", "-p", "/usage", "--output-format", "json"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                cwd=Path.home(),  # not whatever project the caller happens to sit in
+                env=env,
+                start_new_session=True,
+                text=True,
+            )
+            try:
+                out, _ = proc.communicate(timeout=AGY_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                # The whole group: a child of `agy` holding the pipe would keep communicate()
+                # waiting.
+                with contextlib.suppress(OSError):
+                    os.killpg(proc.pid, signal.SIGKILL)
+                proc.communicate()
+                return None
+    except (OSError, agy_session().Refused):
         return None
     return parse_reply(out) if proc.returncode == 0 else None
 
@@ -275,7 +297,8 @@ def check(
     if weekly is None:
         return Verdict(
             UNKNOWN,
-            "gemini usage unknown: no fresh weekly reading in the usage cache and `agy -p /usage` gave none",
+            agy_session().login_problem()
+            or "gemini usage unknown: no fresh weekly reading in the usage cache and `agy -p /usage` gave none",
             "unmeasured",
         )
     pct, resets = weekly
@@ -301,11 +324,34 @@ def check(
     )
 
 
-USAGE = (
-    "usage: gemini-usage-gate.py [--percent | --audit | --base <ref> --tickets <n>...]"
-)
+def refresh() -> Verdict:
+    """Read `agy -p /usage` live and write the cache: the status cell's only feed besides a gate
+    run. It checks no kill switch (a reading is not a launch) and starts nothing without a login."""
+    problem = agy_session().login_problem()
+    if problem:
+        return Verdict(UNKNOWN, problem, "unmeasured")
+    helper = load_helper()
+    now = time.time()
+    buckets = fetch_live()
+    if helper.window(buckets, helper.WEEKLY, now) is None:
+        return Verdict(
+            UNKNOWN,
+            "gemini usage unknown: `agy -p /usage` gave no fresh weekly reading",
+            "unmeasured",
+        )
+    write_cache(helper.CACHE_PATH, buckets, now)
+    if helper.read_cache(time.time()) is None:  # write_cache swallows a failed write
+        return Verdict(
+            UNKNOWN,
+            f"gemini usage unknown: the cache {helper.CACHE_PATH} was not written",
+            "unmeasured",
+        )
+    return Verdict(PROCEED, "gemini usage cache refreshed")
+
+
+USAGE = "usage: gemini-usage-gate.py [--percent | --refresh | --audit | --base <ref> --tickets <n>...]"
 # The flag sets one invocation may carry: no flags is a launch with no PR to measure.
-MODES = (set(), {"percent"}, {"audit"}, {"base", "tickets"})
+MODES = (set(), {"percent"}, {"refresh"}, {"audit"}, {"base", "tickets"})
 
 
 class UsageError(Exception):
@@ -338,7 +384,7 @@ def parse(argv: list[str]) -> argparse.Namespace:
     own exit 0 for help would read as proceed, and its exit 2 for an error is no status a caller has
     a rule for, so `main` maps every refusal to 30."""
     p = Parser(add_help=False, allow_abbrev=False)
-    for flag in ("percent", "audit"):
+    for flag in ("percent", "refresh", "audit"):
         p.add_argument(f"--{flag}", action=Once, nargs=0, default=False)
     p.add_argument("--base", action=Once)
     p.add_argument("--tickets", action=Once, nargs="+", type=ticket)
@@ -365,6 +411,13 @@ def main() -> int:
             print(f"gemini usage unknown: {type(exc).__name__}: {exc}", file=sys.stderr)
         print("unknown" if weekly is None else f"{weekly[0]:g} {int(weekly[1])}")
         return UNKNOWN if weekly is None else PROCEED
+    if args.refresh:
+        try:
+            status, line, _ = refresh()
+        except Exception as exc:
+            status, line = UNKNOWN, f"gemini usage unknown: {type(exc).__name__}: {exc}"
+        print(line)
+        return status
     try:
         status, line, _ = check(args.base, args.tickets or [], args.audit)
     except Exception as exc:

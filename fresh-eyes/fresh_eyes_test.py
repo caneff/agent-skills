@@ -23,7 +23,13 @@ sys.path.insert(0, str(ROOT / "common"))
 import fixture_identity
 
 sys.path.insert(0, str(ROOT / "implement"))
-from gemini_usage_fixtures import EPOCH_ZERO, buckets, install_agy, reply
+from gemini_usage_fixtures import (
+    EPOCH_ZERO,
+    buckets,
+    install_agy,
+    reply,
+    write_agy_token,
+)
 
 SCRIPT = str(ROOT / "fresh-eyes" / "fresh_eyes.py")
 GIT = shutil.which("git")
@@ -49,6 +55,7 @@ class World:
         for d in (self.home, self.repo, self.bin):
             d.mkdir()
         install_agy(self.bin)
+        write_agy_token(self.home)
         self.env = {
             "HOME": str(self.home),
             "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
@@ -509,3 +516,12 @@ def test_a_messages_figure_counts_every_model_step_and_no_tool_step(
     proc = world.run()
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert ROW.format(2, *second) in world.notes()[0].read_text()
+
+
+def test_no_login_starts_no_agy_and_says_so(world):
+    (world.home / ".gemini/antigravity-cli/antigravity-oauth-token").unlink()
+    proc = world.run()
+    assert proc.returncode == 30, proc.stdout + proc.stderr
+    assert "agy not logged in: no refresh token in" in proc.stderr, proc.stderr
+    assert world.calls() == []
+    assert world.notes() == []

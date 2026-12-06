@@ -22,6 +22,7 @@ from gemini_usage_fixtures import (
     cache,
     install_agy,
     reply,
+    write_agy_token,
 )
 
 HELPER = HERE / "gemini-usage.py"
@@ -32,6 +33,7 @@ GATE = HERE.parents[2] / "implement" / "gemini-usage-gate.py"
 def home(tmp_path):
     (tmp_path / "bin").mkdir()
     install_agy(tmp_path / "bin")
+    write_agy_token(tmp_path)  # signed in, unless a test says otherwise
     return tmp_path
 
 
@@ -79,6 +81,27 @@ def test_no_reading_is_an_unknown_marker_never_a_percentage(home, content):
     if content is not None:
         put(home, content)
     assert run(home) == "?"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [None, "{}", '{"token": {"refresh_token": ""}}', "not json"],
+    ids=["no token file", "no token", "empty refresh token", "unreadable"],
+)
+def test_no_fresh_reading_and_no_refresh_token_is_login_and_starts_no_agy(home, raw):
+    """`run` also fails the test if the render reached the recording `agy` stub."""
+    path = home / ".gemini/antigravity-cli/antigravity-oauth-token"
+    if raw is None:
+        path.unlink()
+    else:
+        path.write_text(raw)
+    assert run(home) == "login"
+
+
+def test_a_fresh_cache_shows_its_reading_whatever_the_token_says(home):
+    (home / ".gemini/antigravity-cli/antigravity-oauth-token").unlink()
+    put(home, fresh())
+    assert run(home) == "5h 3% · 7d 12% 6d"
 
 
 def test_one_unreadable_window_is_marked_beside_the_other(home):

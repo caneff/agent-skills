@@ -36,6 +36,7 @@ from gemini_usage_fixtures import (
     install_agy,
     reply,
     stamp,
+    write_agy_token,
 )
 
 GATE = str(HERE / "gemini-usage-gate.py")
@@ -71,6 +72,7 @@ def run(newdir, cache, *args):
     bindir = d / "bin"
     bindir.mkdir()
     install_agy(bindir)
+    write_agy_token(d)
     env = {"HOME": str(d), "PATH": str(bindir)}
     p = subprocess.run(
         [sys.executable, GATE, *args], env=env, capture_output=True, text=True
@@ -90,6 +92,7 @@ def run_live(newdir, stale_cache, live, *args, switch=False):
     bindir = d / "bin"
     bindir.mkdir()
     install_agy(bindir)
+    write_agy_token(d)
     env = {"HOME": str(d), "PATH": str(bindir)}
     if live is not None:
         env["FAKE_AGY"] = live if isinstance(live, str) else json.dumps(live)
@@ -489,6 +492,7 @@ def fake_repo(
         f.write(FAKE_GH.format(py=sys.executable))
     (Path(bindir) / "gh").chmod(0o755)
     install_agy(bindir)
+    write_agy_token(d)
     genv = {"HOME": d, "PATH": bindir, **fixture_identity.env()}
 
     def g(*a):
@@ -796,3 +800,117 @@ def test_missing_gh_is_a_failed_size_check(newdir):
         and p.stdout.startswith("size check failed: ")
         and "'gh'" in p.stdout
     ), p.stdout
+
+
+# --- No launch without a login (#2252) -----------------------------------------------------------
+
+NOT_LOGGED_IN = "agy not logged in: no refresh token in ~/.gemini/antigravity-cli/antigravity-oauth-token"
+
+
+def run_login(newdir, token, *args, live=None, cache_content=None):
+    """(exit status, stdout, calls, the cache path) of one gate run under a temporary HOME holding a
+    recording stub `agy`, with a token file when `token` (the refresh token text, or None for no
+    file)."""
+    d = newdir()
+    bindir = d / "bin"
+    bindir.mkdir()
+    install_agy(bindir)
+    if token is not None:
+        write_agy_token(d, token)
+    if cache_content is not None:
+        put_cache(d, cache_content)
+    env = {"HOME": str(d), "PATH": str(bindir)}
+    env["FAKE_AGY"] = json.dumps(reply(buckets(weekly=12)) if live is None else live)
+    p = subprocess.run(
+        [sys.executable, GATE, *args], env=env, capture_output=True, text=True
+    )
+    called = d / "agy-called"
+    calls = called.read_text().splitlines() if called.exists() else []
+    return p.returncode, p.stdout, calls, d / CACHE_REL
+
+
+def test_refresh_without_a_login_starts_no_agy_and_says_why(newdir):
+    status, out, calls, cache_path = run_login(newdir, None, "--refresh")
+    assert (status, out, calls) == (30, NOT_LOGGED_IN + "\n", [])
+    assert not cache_path.exists()
+
+
+def test_refresh_with_an_empty_refresh_token_starts_no_agy(newdir):
+    status, out, calls, _ = run_login(newdir, "", "--refresh")
+    assert (status, out, calls) == (30, NOT_LOGGED_IN + "\n", [])
+
+
+def test_refresh_with_a_login_makes_one_usage_call_and_writes_the_cache(newdir):
+    status, out, calls, cache_path = run_login(newdir, "r-token", "--refresh")
+    assert (status, out) == (0, "gemini usage cache refreshed\n")
+    assert len(calls) == 1 and json.loads(calls[0])[:2] == ["-p", "/usage"], calls
+    written = json.loads(cache_path.read_text())
+    assert written["buckets"]["gemini-weekly"]["remaining_fraction"] == 0.88
+
+
+def test_refresh_ignores_the_kill_switch_so_the_cell_stays_fed(newdir):
+    d = newdir()
+    (d / SWITCH_REL).parent.mkdir(parents=True)
+    (d / SWITCH_REL).touch()
+    bindir = d / "bin"
+    bindir.mkdir()
+    install_agy(bindir)
+    write_agy_token(d)
+    p = subprocess.run(
+        [sys.executable, GATE, "--refresh"],
+        env={
+            "HOME": str(d),
+            "PATH": str(bindir),
+            "FAKE_AGY": json.dumps(reply(buckets())),
+        },
+        capture_output=True,
+        text=True,
+    )
+    assert (p.returncode, (d / CACHE_REL).exists()) == (0, True), p.stdout
+
+
+def test_a_refresh_agy_cannot_answer_is_30_and_leaves_the_cache_alone(newdir):
+    status, out, calls, cache_path = run_login(
+        newdir, "r", "--refresh", live={"status": "ERROR"}
+    )
+    assert status == 30 and "gave no fresh weekly reading" in out, out
+    assert len(calls) == 1 and not cache_path.exists()
+
+
+def test_refresh_takes_no_other_flag(newdir):
+    status, out, calls, _ = run_login(newdir, "r", "--refresh", "--audit")
+    assert status == 30 and "unsupported combination" in out and calls == []
+
+
+def test_a_launch_gate_with_no_reading_and_no_login_says_not_logged_in(newdir):
+    status, out, calls, _ = run_login(newdir, None)
+    assert (status, out, calls) == (30, NOT_LOGGED_IN + "\n", [])
+
+
+def test_a_fresh_cache_answers_even_without_a_login(newdir):
+    status, out, calls, _ = run_login(newdir, None, cache_content=cache(5))
+    assert (status, calls) == (0, []) and "5%" in out
+
+
+def test_the_gates_agy_runs_with_browser_stubs_first_on_path(newdir):
+    d = newdir()
+    bindir = d / "bin"
+    bindir.mkdir()
+    agy = bindir / "agy"
+    agy.write_text(
+        f"#!{sys.executable}\nimport os, json, subprocess\n"
+        "first = os.environ['PATH'].split(os.pathsep)[0]\n"
+        "rc = subprocess.run([os.path.join(first, 'xdg-open'), 'u']).returncode\n"
+        f"open({str(d / 'seen')!r}, 'w').write(json.dumps([first, rc]))\n"
+        "raise SystemExit(1)\n"
+    )
+    agy.chmod(0o755)
+    write_agy_token(d)
+    subprocess.run(
+        [sys.executable, GATE, "--refresh"],
+        env={"HOME": str(d), "PATH": str(bindir)},
+        capture_output=True,
+        text=True,
+    )
+    first, rc = json.loads((d / "seen").read_text())
+    assert (Path(first).name.startswith("agy-stubs-"), rc) == (True, 1), (first, rc)

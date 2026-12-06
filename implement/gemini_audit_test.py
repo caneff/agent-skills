@@ -445,6 +445,17 @@ def test_an_audit_without_the_deny_rules_is_refused_and_never_calls_agy(live):
     assert row["status"]["fields"]["findings"]["status"] == "refused"
 
 
+def test_an_audit_without_a_login_is_refused_and_never_calls_agy(live):
+    (live.tmp / ".gemini/antigravity-cli/antigravity-oauth-token").unlink()
+    r = live.live(findings=())
+    assert r.returncode == 4, r.stdout + r.stderr
+    [out] = live.cache.glob("gemini-audit-*.out")
+    assert "agy not logged in: no refresh token in" in out.read_text()
+    assert not (live.tmp / "agy-called").exists()
+    [row] = live.rows()
+    assert row["status"]["fields"]["findings"]["status"] == "refused"
+
+
 def test_agys_quota_error_is_capped_not_a_refused_run(live):
     r = live.live(mode="quota")
     assert r.returncode == 20, r.stdout + r.stderr

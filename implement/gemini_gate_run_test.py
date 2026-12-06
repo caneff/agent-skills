@@ -21,13 +21,16 @@ sys.path.insert(0, str(HERE.parent / "common"))
 import fixture_identity
 from gemini_audit_fixtures import FAKE_GH, GIT_ENV
 from gemini_usage_fixtures import (
+    CACHE_REL,
     DENY_RULES,
     SETTINGS_REL,
     SWITCH_REL,
     buckets,
+    cache,
     install_agy,
     reply,
     write_agy_settings,
+    write_agy_token,
 )
 
 SCRIPT = HERE / "gemini-gate-run.py"
@@ -59,6 +62,7 @@ class Pass:
         self.bin.mkdir()
         install_agy(self.bin)
         write_agy_settings(tmp)
+        write_agy_token(tmp)
         (self.bin / "gh").write_text(FAKE_GH.format(py=sys.executable))
         (self.bin / "gh").chmod(0o755)
         self.repo = tmp / "skills"
@@ -412,3 +416,19 @@ def test_a_missing_or_unreadable_settings_file_is_a_refusal_never_a_pass(pr, raw
     assert line.startswith("Gemini pass: refused: "), line
     assert "settings.json" in line
     assert pr.reviewed() is None
+
+
+def test_no_login_refuses_the_pass_and_never_calls_agy(pr):
+    """With a fresh usage cache the gate proceeds, so the refusal is the review's own."""
+    (pr.tmp / ".gemini/antigravity-cli/antigravity-oauth-token").unlink()
+    cache_path = pr.tmp / CACHE_REL
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    cache_path.write_text(json.dumps(cache(10)))
+    line = pr.line(pr.run())
+    assert line == (
+        "Gemini pass: refused: agy not logged in: no refresh token in "
+        "~/.gemini/antigravity-cli/antigravity-oauth-token"
+    ), line
+    assert pr.reviewed() is None
+    assert not (pr.tmp / "agy-called").exists()
+    assert pr.findings_field()["status"] == "refused"

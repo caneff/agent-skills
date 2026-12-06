@@ -1,0 +1,9 @@
+[Unit]
+Description=Refresh the Gemini usage cache every 15 minutes (#2252)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=15min
+
+[Install]
+WantedBy=timers.target

@@ -4,6 +4,12 @@ The one home of `agy`'s headless limits and their evidence
 (docs/research/2026-12-05-agy-headless-message-limit.md); `fresh-eyes/fresh_eyes.py` and
 `implement/gemini-gate-run.py` (and the weekly audit, through it) both send through here.
 
+- No launch without a login: a logged-out `agy` opens a Google sign-in page on the desktop (about
+  11 of them on 2026-12-05, from a test run under a temporary HOME). Every launch goes through
+  `launch_env`, which refuses unless `~/.gemini/antigravity-cli/antigravity-oauth-token` holds a
+  non-empty `token.refresh_token` (`login_problem`), and puts a directory of `xdg-open`,
+  `wslview` and `rundll32` stubs that exit 1 first on the child's PATH. `run` and the usage
+  gate's `fetch_live` are the only places that start `agy`.
 - A message over MAX_MESSAGE_BYTES is cut by `agy`, which says nothing and still reports
   SUCCESS: it kept 192,000 bytes of 1.8 MB. So material goes in as several messages, each
   under the limit, as stream-json lines on stdin (Linux caps one argument at 128 KiB anyway).
@@ -64,6 +70,9 @@ COMPACTED = "# Resuming from a compaction"
 # Where `agy` keeps each conversation's own record of what reached the model.
 BRAIN = Path(".gemini") / "antigravity-cli" / "brain"
 SETTINGS = Path(".gemini") / "antigravity-cli" / "settings.json"
+TOKEN = Path(".gemini") / "antigravity-cli" / "antigravity-oauth-token"
+# What `agy` calls to open a sign-in page; each is stubbed to fail, so none opens a browser.
+BROWSER_OPENERS = ("xdg-open", "wslview", "rundll32", "rundll32.exe")
 # The quota errors `agy` words itself; "disk quota exceeded" is not one.
 QUOTA = re.compile(
     r"(?<!disk )quota (?:reached|exceeded|exhausted)|RESOURCE_EXHAUSTED|exhausted your capacity",
@@ -81,6 +90,43 @@ class Refused(Exception):
 
 class QuotaReached(Refused):
     pass
+
+
+NOT_LOGGED_IN = "agy not logged in: no refresh token in ~/.gemini/antigravity-cli/antigravity-oauth-token"
+
+
+def login_problem() -> str | None:
+    """None when the real HOME's token file holds a non-empty `token.refresh_token`, else
+    NOT_LOGGED_IN. A missing, unreadable or wrong-shaped file is a problem, never a login."""
+    try:
+        data = json.loads((Path.home() / TOKEN).read_text())
+        token = data["token"]["refresh_token"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return NOT_LOGGED_IN
+    return None if isinstance(token, str) and token.strip() else NOT_LOGGED_IN
+
+
+def require_login() -> None:
+    """Raise Refused (127: `agy` was not started) unless `login_problem` is None."""
+    problem = login_problem()
+    if problem:
+        raise Refused(problem, 127)
+
+
+@contextlib.contextmanager
+def launch_env(env: dict[str, str] | None = None):
+    """The environment for one `agy` launch: `env` (default: this process's) with PATH led by a
+    temporary directory of browser-opener stubs that exit 1. Raises Refused without a login,
+    before anything is made; the directory is removed on exit."""
+    require_login()
+    env = dict(os.environ if env is None else env)
+    with tempfile.TemporaryDirectory(prefix="agy-stubs-") as stubs:
+        for name in BROWSER_OPENERS:
+            stub = Path(stubs) / name
+            stub.write_text("#!/bin/sh\nexit 1\n")
+            stub.chmod(0o755)
+        env["PATH"] = os.pathsep.join(filter(None, [stubs, env.get("PATH")]))
+        yield env
 
 
 OVER_BUDGET, UNMETERED = 40, 50
@@ -317,85 +363,89 @@ def run(
     lines = "".join(
         json.dumps({"event": "user", "message": {"content": m}}) + "\n" for m in sent
     )
-    # Files, not pipes: a child of `agy` holding a pipe would outlive the timeout.
-    with (
-        tempfile.TemporaryFile("w+") as stdin,
-        tempfile.TemporaryFile("w+", errors="replace") as stdout,
-        tempfile.TemporaryFile("w+", errors="replace") as stderr,
-    ):
-        stdin.write(lines)
-        stdin.seek(0)
-        started = time.monotonic()
-        try:
-            proc = subprocess.Popen(
-                argv,
-                cwd=cwd,
-                env={**shellcmd.scrubbed_env(), "PWD": cwd},
-                stdin=stdin,
-                stdout=stdout,
-                stderr=stderr,
-                start_new_session=True,
+    # The stubs stay until `agy` and everything it started is gone.
+    with launch_env({**shellcmd.scrubbed_env(), "PWD": cwd}) as env:
+        # Files, not pipes: a child of `agy` holding a pipe would outlive the timeout.
+        with (
+            tempfile.TemporaryFile("w+") as stdin,
+            tempfile.TemporaryFile("w+", errors="replace") as stdout,
+            tempfile.TemporaryFile("w+", errors="replace") as stderr,
+        ):
+            stdin.write(lines)
+            stdin.seek(0)
+            started = time.monotonic()
+            try:
+                proc = subprocess.Popen(
+                    argv,
+                    cwd=cwd,
+                    env=env,
+                    stdin=stdin,
+                    stdout=stdout,
+                    stderr=stderr,
+                    start_new_session=True,
+                )
+            except OSError as e:
+                raise Refused(f"cannot run `agy`: {e}", 127) from None
+            done = threading.Event()
+            watcher = None
+            # A thread, so a slow reading delays neither the timeout nor `elapsed`.
+            if budget:
+                watcher = threading.Thread(target=budget.watch, args=(proc.pid, done))
+            hung = False
+            try:
+                if watcher:
+                    watcher.start()
+                proc.wait(timeout=timeout + 30)
+            except subprocess.TimeoutExpired:
+                hung = True
+            finally:
+                elapsed = time.monotonic() - started
+                done.set()
+                with contextlib.suppress(OSError):  # whatever it started goes with it
+                    os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait()
+                if watcher and watcher.is_alive():
+                    watcher.join()
+            stdout.seek(0)
+            stderr.seek(0)
+            events = []
+            for line in stdout.read().splitlines():
+                with contextlib.suppress(ValueError, KeyError, TypeError):
+                    event = json.loads(line)
+                    if event["event"] in ("step_update", "result"):
+                        events.append((event["event"], dict(event[event["event"]])))
+            said = stderr.read().strip()[-2000:]
+        turns[:] = turn_tokens(events, len(sent))
+        results = [payload for event, payload in events if event == "result"]
+        if budget and budget.breach:
+            raise budget.breach
+        if hung:
+            raise Refused(f"`agy` did not finish in {timeout + 30}s", 124)
+        errors = "; ".join(str(r["error"]) for r in results if r.get("error"))
+        detail = " ".join((errors or said or "no message").split())
+        failed = proc.returncode != 0 or any(
+            r.get("status") != "SUCCESS" for r in results
+        )
+        if failed and QUOTA.search(f"{errors}\n{said}"):
+            raise QuotaReached(detail)
+        if elapsed >= timeout:
+            raise Refused(
+                f"`agy` ran into its {timeout}s print timeout: the answer is missing or cut off",
+                124,
             )
-        except OSError as e:
-            raise Refused(f"cannot run `agy`: {e}", 127) from None
-        done = threading.Event()
-        watcher = None
-        # A thread, so a slow reading delays neither the timeout nor `elapsed`.
+        if proc.returncode != 0:
+            raise Refused(f"`agy` exited {proc.returncode}: {detail}", proc.returncode)
+        if not results:
+            raise Refused(f"`agy` printed no result event: {detail}")
+        if failed or len(results) != len(sent):
+            raise Refused(
+                f"`agy` answered {len(results)} of {len(sent)} messages successfully: {detail}"
+            )
+        if not str(results[-1].get("response") or "").strip():
+            raise Refused("`agy` returned an empty answer")
         if budget:
-            watcher = threading.Thread(target=budget.watch, args=(proc.pid, done))
-        hung = False
-        try:
-            if watcher:
-                watcher.start()
-            proc.wait(timeout=timeout + 30)
-        except subprocess.TimeoutExpired:
-            hung = True
-        finally:
-            elapsed = time.monotonic() - started
-            done.set()
-            with contextlib.suppress(OSError):  # whatever it started goes with it
-                os.killpg(proc.pid, signal.SIGKILL)
-            proc.wait()
-            if watcher and watcher.is_alive():
-                watcher.join()
-        stdout.seek(0)
-        stderr.seek(0)
-        events = []
-        for line in stdout.read().splitlines():
-            with contextlib.suppress(ValueError, KeyError, TypeError):
-                event = json.loads(line)
-                if event["event"] in ("step_update", "result"):
-                    events.append((event["event"], dict(event[event["event"]])))
-        said = stderr.read().strip()[-2000:]
-    turns[:] = turn_tokens(events, len(sent))
-    results = [payload for event, payload in events if event == "result"]
-    if budget and budget.breach:
-        raise budget.breach
-    if hung:
-        raise Refused(f"`agy` did not finish in {timeout + 30}s", 124)
-    errors = "; ".join(str(r["error"]) for r in results if r.get("error"))
-    detail = " ".join((errors or said or "no message").split())
-    failed = proc.returncode != 0 or any(r.get("status") != "SUCCESS" for r in results)
-    if failed and QUOTA.search(f"{errors}\n{said}"):
-        raise QuotaReached(detail)
-    if elapsed >= timeout:
-        raise Refused(
-            f"`agy` ran into its {timeout}s print timeout: the answer is missing or cut off",
-            124,
-        )
-    if proc.returncode != 0:
-        raise Refused(f"`agy` exited {proc.returncode}: {detail}", proc.returncode)
-    if not results:
-        raise Refused(f"`agy` printed no result event: {detail}")
-    if failed or len(results) != len(sent):
-        raise Refused(
-            f"`agy` answered {len(results)} of {len(sent)} messages successfully: {detail}"
-        )
-    if not str(results[-1].get("response") or "").strip():
-        raise Refused("`agy` returned an empty answer")
-    if budget:
-        budget.settle()
-    return results
+            budget.settle()
+        return results
 
 
 def verify(

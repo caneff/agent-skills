@@ -21,7 +21,7 @@ import fixture_identity
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "implement"))
-from gemini_usage_fixtures import CACHE_REL, cache, install_agy
+from gemini_usage_fixtures import CACHE_REL, cache, install_agy, write_agy_token
 
 LINE = HERE / "table-statusline.py"
 
@@ -276,6 +276,7 @@ def env(tmp_path):
     install_agy(stub)
     home = tmp_path / "home"
     home.mkdir()
+    write_agy_token(home)  # signed in: `Gem ?` then means only "no fresh reading"
     return {
         "HOME": str(home),
         "PATH": f"{stub}:{os.environ['PATH']}",
@@ -382,6 +383,13 @@ def test_main_gemini_cell_with_no_cache_is_an_unknown_marker(env, repo):
     out = render(env, {"cwd": str(repo)}, repo)
     assert "Gem ?" in cells(out)
     assert not any("100%" in c for c in cells(out))
+
+
+def test_main_gemini_cell_with_no_login_says_login(env, repo):
+    (Path(env["HOME"]) / ".gemini/antigravity-cli/antigravity-oauth-token").unlink()
+    out = render(env, {"cwd": str(repo)}, repo)
+    assert "Gem login" in cells(out)
+    assert not (Path(env["HOME"]) / "agy-called").exists()
 
 
 def test_main_gemini_cell_is_unknown_when_its_helper_prints_nothing(

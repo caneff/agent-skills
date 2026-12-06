@@ -20,6 +20,7 @@ from gemini_usage_fixtures import (
     cache,
     install_agy,
     write_agy_settings,
+    write_agy_token,
 )
 
 SCRIPT = HERE / "gemini-audit.py"
@@ -118,6 +119,7 @@ class AuditEnv(GitRepoCase):
         # No $FAKE_AGY, so the gate's live `--percent` read is `unknown`.
         install_agy(self.bin)
         write_agy_settings(self.tmp)
+        write_agy_token(self.tmp)
         self.usage = self.tmp / CACHE_REL
         self.usage.parent.mkdir(parents=True)
         self.issues = {}
