@@ -19,6 +19,9 @@ of them (default: `--ticket`), which is where the forcing label is read.
    unless `~/.gemini/antigravity-cli/settings.json` holds all five deny rules (`DENY_RULES`) in
    `permissions.deny` (docs/research/2026-12-06-agy-deny-rules-headless.md); a missing or
    unparseable file refuses too. The weekly audit reaches `agy` only through `review`.
+   The deny rules leave reads allowed, since the PREAMBLE asks the model to read the copy, and
+   cannot narrow them to a path, so `verify` reads the transcript: a tool call that names a path
+   outside the copy, or none, refuses the run and the refusal names the path (#2263).
 3. The record goes into this repo's review cache (`review_cache.cache_dir_for`):
 
      gemini-adversarial-<n>-gate.out   the findings as `review_ledger.parse_gemini_out` reads
@@ -155,8 +158,11 @@ def disposable_copy(sha: str):
         yield copy
 
 
-def read_findings(result: dict, sent: list[str], sentinels: list[str]) -> list[dict]:
-    """The findings of the last result, once it proves the model saw all of `sent`."""
+def read_findings(
+    result: dict, sent: list[str], sentinels: list[str], copy: str
+) -> list[dict]:
+    """The findings of the last result, once it proves the model saw all of `sent` and read
+    nothing outside `copy`, the disposable copy."""
     payload = result.get("structured_output")
     findings = payload.get("findings") if isinstance(payload, dict) else None
     if not isinstance(findings, list):
@@ -173,7 +179,12 @@ def read_findings(result: dict, sent: list[str], sentinels: list[str]) -> list[d
         ):
             raise NoReading(f"`agy` finding {k} is malformed")
     agy_session.verify(
-        result, str(payload.get("sentinels")), sent, sentinels, tools=True
+        result,
+        str(payload.get("sentinels")),
+        sent,
+        sentinels,
+        tools=True,
+        read_root=copy,
     )
     return findings
 
@@ -250,7 +261,7 @@ def review(
         results = agy_session.run(
             sent, copy, timeout, ["--json-schema", json.dumps(SCHEMA)], turns
         )
-    findings = read_findings(results[-1], sent, sentinels)
+        findings = read_findings(results[-1], sent, sentinels, copy)
     return findings, render(findings)
 
 

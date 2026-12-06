@@ -39,6 +39,9 @@ MODES = {
     "compaction-text": "a GENERIC step opens with the compaction heading",
     "cancelled": "the transcript's last step is CANCELED",
     "tool-use": "the model called a tool",
+    "read-inside": "the model read a file inside its cwd (the disposable copy), by absolute path",
+    "read-outside": "the model read a file under $HOME/.gemini, outside its cwd",
+    "read-nopath": "the model made a read_file call that names no path",
     "no-transcript": "no transcript is written",
     "step-no-usage": "the last turn's model step has no usage",
     "step-part-usage": "every model step's usage lacks thinking_tokens",
@@ -141,6 +144,18 @@ def main():
         )
     if mode == "tool-use":
         call = {"name": "read_file", "args": {"Path": "transcript.jsonl"}}
+        steps.append(
+            {"type": "PLANNER_RESPONSE", "status": "DONE", "tool_calls": [call]}
+        )
+    reads = {
+        "read-inside": {"Path": str(Path.cwd() / "a.py")},
+        "read-outside": {
+            "Path": str(home / ".gemini/antigravity-cli/brain/c1/x.jsonl")
+        },
+        "read-nopath": {"StartLine": 1},
+    }
+    if mode in reads:
+        call = {"name": "read_file", "args": reads[mode]}
         steps.append(
             {"type": "PLANNER_RESPONSE", "status": "DONE", "tool_calls": [call]}
         )

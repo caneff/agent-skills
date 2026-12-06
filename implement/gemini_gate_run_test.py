@@ -432,3 +432,26 @@ def test_no_login_refuses_the_pass_and_never_calls_agy(pr):
     assert pr.reviewed() is None
     assert not (pr.tmp / "agy-called").exists()
     assert pr.findings_field()["status"] == "refused"
+
+
+# A read the pass's tools=True allows (#2263): inside the disposable copy only.
+def test_a_read_inside_the_disposable_copy_passes(pr):
+    line = pr.line(pr.run(FAKE_MODE="read-inside"))
+    assert line.startswith("Gemini pass: ran, "), line
+
+
+def test_a_read_outside_the_copy_is_refused_and_names_the_path(pr):
+    line = pr.line(pr.run(FAKE_MODE="read-outside"))
+    path = f"{pr.tmp}/.gemini/antigravity-cli/brain/c1/x.jsonl"
+    assert line.startswith(
+        f"Gemini pass: refused: the model read {path} outside the disposable copy "
+    ), line
+    assert pr.findings_field()["status"] == "refused"
+
+
+def test_a_read_with_no_path_is_refused_never_read_as_clean(pr):
+    line = pr.line(pr.run(FAKE_MODE="read-nopath"))
+    assert line.startswith(
+        "Gemini pass: refused: the read_file tool call names no path"
+    ), line
+    assert pr.findings_field()["status"] == "refused"
