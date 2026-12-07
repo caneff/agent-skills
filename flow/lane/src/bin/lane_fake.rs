@@ -12,8 +12,8 @@
 //! HERDR_WORKSPACES, HERDR_LIST_FAIL (only `agent list` fails), HERDR_FAIL, HERDR_PANE_CLOSE_FAIL, GH_ASSIGNEES,
 //! GH_ISSUE_EDIT_FAIL, GH_PR_CLOSES, GH_PR_CLOSES_FAIL for merge-cleanup;
 //! GH_PR_STATUS for controller-restore's `--json number,state` PR lookup;
-//! GH_SUBISSUES_<n>, GH_PARENT_<n> and the `git` role's GIT_BEFORE_PUSH for a
-//! spec's integration branch. A third role, `git`, is a passthrough proxy
+//! GH_SUBISSUES_<n>, GH_PARENT_<n>, GH_NEEDS_INFO_LIST(_FAIL) and the `git`
+//! role's GIT_BEFORE_PUSH for a spec's integration branch. A third role, `git`, is a passthrough proxy
 //! to the real binary (`REAL_GIT`, an absolute path) rather than a
 //! scenario stub, since replicating real git is not this fake's job;
 //! `GIT_HANG`/`GH_HANG` make it or `gh` hang forever on a call whose args
@@ -368,6 +368,17 @@ fn run_gh(args: &[String]) -> ExitCode {
             format!("[[{}]]", rows.join(","))
         };
         println!("{}", env::var(format!("GH_SUBISSUE_LIST_{n}")).unwrap_or_else(|_| unlisted()));
+        return ExitCode::SUCCESS;
+    }
+    // `api --paginate --slurp repos/<o>/<r>/issues?…labels=needs-info`:
+    // GH_NEEDS_INFO_LIST is the pages verbatim, unset is none;
+    // GH_NEEDS_INFO_LIST_FAIL fails the read.
+    if a0 == "api" && api_path.contains("/issues?") && api_path.contains("labels=needs-info") {
+        if env::var("GH_NEEDS_INFO_LIST_FAIL").is_ok() {
+            eprintln!("gh: Server Error (HTTP 502)");
+            return ExitCode::FAILURE;
+        }
+        println!("{}", env::var("GH_NEEDS_INFO_LIST").unwrap_or_else(|_| "[[]]".into()));
         return ExitCode::SUCCESS;
     }
     // `api repos/<o>/<r>/issues/<n>/parent`: GH_PARENT_<n> is the parent's

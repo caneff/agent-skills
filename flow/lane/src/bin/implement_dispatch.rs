@@ -211,7 +211,8 @@ label (in-progress, needs-info), the same number is named twice, several are
 named without --clump, --clump names one or goes with --spec, it has an open
 blocker, a cap above is reached, spec mode
 names an issue without the spec label or with ready-for-human, with an open
-sub-issue labelled needs-info (--resume does not check it) or names more
+slice (a sub-issue, or a ticket whose body parent line names it) labelled
+needs-info (--resume does not check it) or names more
 than one, or carries --run, plain mode names one with the spec label, --run
 names no run id, no controller is named or
 found, the herdr server is not running, claude onboarding is incomplete, the
@@ -1113,29 +1114,59 @@ fn slice_count(slug: &str, n: &str) -> Result<u64, String> {
     text.trim().parse().map_err(|_| format!("cannot read the slices of #{n}: gh answered {text:?}, not a count"))
 }
 
-/// The open sub-issues of spec `#<n>` labelled needs-info, every page. A read
-/// that fails, a row with no state or labels, or a listing that is not the
-/// `total` rows the spec counts is an `Err`: a slice nobody could read is not
-/// a slice that waits on nothing.
+/// The open slices of spec `#<n>` labelled needs-info, by number: its
+/// sub-issues, and an unlinked ticket whose body parent line names it, as
+/// `drain` reads them (#2335). A read that fails, a row missing a field, or a
+/// sub-issue listing that is not the `total` rows the spec counts is an `Err`:
+/// a slice nobody could read is not a slice that waits on nothing.
 fn needs_info_slices(slug: &str, n: &str, total: u64) -> Result<Vec<u64>, String> {
     let fail = |why: String| format!("cannot read the slices' labels of #{n}: {why}");
-    let out = quiet_stdout_bounded("gh", &["api", "--paginate", "--slurp", &format!("repos/{slug}/issues/{n}/sub_issues")], gh_query_timeout())
-        .map_err(fail)?
-        .ok_or_else(|| fail("gh api failed".into()))?;
-    let pages: Vec<Vec<Value>> = serde_json::from_str(&out).map_err(|e| fail(format!("gh answered something other than pages of issues ({e})")))?;
-    let listed = pages.iter().map(Vec::len).sum::<usize>() as u64;
-    if listed != total {
-        return Err(fail(format!("gh listed {listed} sub-issues where the spec counts {total}")));
+    let spec: u64 = n.parse().map_err(|_| fail(format!("{n:?} is not an issue number")))?;
+    let rows = |path: String| -> Result<Vec<Value>, String> {
+        let fail_read = |why: String| fail(format!("{why}, reading {path}"));
+        let out = quiet_stdout_bounded("gh", &["api", "--paginate", "--slurp", &path], gh_query_timeout())
+            .map_err(fail_read)?
+            .ok_or_else(|| fail_read("gh api failed".into()))?;
+        let pages: Vec<Vec<Value>> = serde_json::from_str(&out).map_err(|e| fail_read(format!("gh answered something other than pages of issues ({e})")))?;
+        // An empty listing is one empty page, so no page at all is no answer.
+        if pages.is_empty() {
+            return Err(fail_read("gh answered no page".into()));
+        }
+        Ok(pages.into_iter().flatten().collect())
+    };
+    let linked = rows(format!("repos/{slug}/issues/{n}/sub_issues"))?;
+    if linked.len() as u64 != total {
+        return Err(fail(format!("gh listed {} sub-issues where the spec counts {total}", linked.len())));
     }
     let mut held = Vec::new();
-    for row in pages.iter().flatten() {
+    let mut seen = Vec::new();
+    for row in &linked {
         let (Some(number), Some(state), Some(labels)) = (row["number"].as_u64(), row["state"].as_str(), row["labels"].as_array()) else {
             return Err(fail(format!("a sub-issue with no number, state or labels: {row}")));
         };
+        seen.push(number);
         if state == "open" && labels.iter().any(|l| l["name"].as_str() == Some("needs-info")) {
             held.push(number);
         }
     }
+    for row in rows(format!("repos/{slug}/issues?state=open&per_page=100&labels=needs-info"))? {
+        // The issues endpoint lists PRs too, and a PR is no slice.
+        if !row["pull_request"].is_null() {
+            continue;
+        }
+        // A null body is GitHub's empty one; a row with no body key is not.
+        let (Some(number), Some(body)) = (row["number"].as_u64(), row.get("body").filter(|b| b.is_string() || b.is_null())) else {
+            return Err(fail(format!("a needs-info issue with no number or body: {row}")));
+        };
+        if seen.contains(&number) || !matches!(body_parent(body.as_str().unwrap_or(""), slug), BodyParent::Here(p) if p == spec) {
+            continue;
+        }
+        // The sub-issue link outranks the body line, as in frontier.py.
+        if parent_of(slug, &number.to_string()).map_err(fail)?.is_none_or(|p| p == n) {
+            held.push(number);
+        }
+    }
+    held.sort_unstable();
     Ok(held)
 }
 
@@ -1159,40 +1190,75 @@ fn parent_of(slug: &str, n: &str) -> Result<Option<String>, String> {
     }
 }
 
-/// Whether a ticket body declares a parent issue the way `/to-tickets` and
-/// frontier.py read one: a `Part of` line naming an issue, or an issue
-/// reference under a `Parent` heading. Fenced blocks are skipped; `None`
-/// under the heading names no issue, so it is no parent. A second reader of
-/// `implement-spec/frontier.py`'s `_parent_number` grammar, coarser on purpose: it
-/// answers only whether a parent is declared. A change to one is a change to
-/// both.
-fn body_names_parent(body: &str) -> bool {
-    fn names_issue(line: &str) -> bool {
-        let refs = |sep: &str| line.match_indices(sep).any(|(i, _)| line[i + sep.len()..].starts_with(|c: char| c.is_ascii_digit()));
-        refs("#") || refs("/issues/")
+/// What a ticket body's parent line says.
+enum BodyParent {
+    /// No issue is declared as a parent.
+    Absent,
+    /// An issue is declared, none this reader can place in this repo.
+    Unresolved,
+    /// This repo's issue of this number.
+    Here(u64),
+}
+
+/// The parent issue a ticket body declares, the way `/to-tickets` writes one:
+/// a `Part of #<n>` line, a `Part of` line linking this repo's issue, or a
+/// `#<n>` or such link under a `Parent` heading. Quoted lines are skipped.
+///
+/// `Here` is the number `implement-spec/frontier.py`'s `_parent_number`
+/// returns: a change to one is a change to both. The other two split
+/// differently from its `None` and its raise: an empty or prose `Parent`
+/// section is `Absent` here and raises there, and a prose `Part of` line
+/// mentioning a `#<n>` is `Unresolved` here and `None` there.
+fn body_parent(body: &str, slug: &str) -> BodyParent {
+    let leading_number = |s: &str| -> Option<u64> {
+        let end = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
+        let word_ends = !s[end..].starts_with(|c: char| c.is_alphanumeric() || c == '_');
+        s[..end].parse().ok().filter(|_| word_ends)
+    };
+    let link = format!("https://github.com/{slug}/issues/").to_ascii_lowercase();
+    let (mut in_parent, mut unresolved) = (false, false);
+    for line in visible_lines(body) {
+        let t = line.trim_start_matches(' ');
+        let lower = t.to_ascii_lowercase();
+        let part = line.len() - t.len() <= 3
+            && lower.strip_prefix("part of").is_some_and(|r| !r.starts_with(|c: char| c.is_alphanumeric() || c == '_'));
+        if part {
+            let rest = &t["part of".len()..];
+            let spaced = rest.trim_start();
+            if let Some(n) = spaced.strip_prefix('#').filter(|_| spaced.len() < rest.len()).and_then(leading_number) {
+                return BodyParent::Here(n);
+            }
+        }
+        if let Some(heading) = heading_text(line) {
+            in_parent = heading.eq_ignore_ascii_case("parent");
+            continue;
+        }
+        if !part && !in_parent {
+            continue;
+        }
+        if let Some(n) = lower.match_indices(&link).find_map(|(i, _)| leading_number(&lower[i + link.len()..])) {
+            return BodyParent::Here(n);
+        }
+        if in_parent {
+            if let Some(n) = bare_refs(&without_links(t)).first().and_then(|r| r.parse().ok()) {
+                return BodyParent::Here(n);
+            }
+        }
+        let names_issue = |sep: &str| t.match_indices(sep).any(|(i, _)| t[i + sep.len()..].starts_with(|c: char| c.is_ascii_digit()));
+        unresolved |= names_issue("#") || names_issue("/issues/");
     }
-    let (mut fenced, mut in_parent) = (false, false);
-    for line in body.lines() {
-        let t = line.trim_start();
-        if line.len() - t.len() > 3 {
-            continue;
-        }
-        if t.starts_with("```") || t.starts_with("~~~") {
-            fenced = !fenced;
-            continue;
-        }
-        if fenced {
-            continue;
-        }
-        if t.starts_with('#') && t.trim_start_matches('#').starts_with([' ', '\t']) {
-            in_parent = t.trim_start_matches('#').trim().eq_ignore_ascii_case("parent");
-            continue;
-        }
-        if (in_parent || t.to_ascii_lowercase().starts_with("part of")) && names_issue(t) {
-            return true;
-        }
+    if unresolved { BodyParent::Unresolved } else { BodyParent::Absent }
+}
+
+/// `line` less its Markdown links and bare URLs, whose `#<n>` is not a
+/// reference of the line's own.
+fn without_links(line: &str) -> String {
+    let mut text = line.to_string();
+    while let Some((open, mid)) = text.find("](").and_then(|mid| text[..mid].rfind('[').map(|open| (open, mid))) {
+        let Some(close) = text[mid..].find(')') else { break };
+        text.replace_range(open..=mid + close, " ");
     }
-    false
+    text.split_whitespace().map(|w| w.find("http://").or_else(|| w.find("https://")).map_or(w, |i| &w[..i])).collect::<Vec<_>>().join(" ")
 }
 
 /// A plain dispatch's base: `Slice` when every ticket's spec parent has an
@@ -1215,7 +1281,7 @@ fn slice_base(primary: &str, slug: &str, ns: &[String]) -> Result<Base, String> 
                 // branch here, so it refuses instead of guessing.
                 let body = lane::issue_state::body_timeout(slug, n, gh_query_timeout())?
                     .ok_or_else(|| format!("cannot read the body of #{n} to check it names no parent"))?;
-                if body_names_parent(&body) {
+                if !matches!(body_parent(&body, slug), BodyParent::Absent) {
                     return Err(format!(
                         "#{n} names a parent in its body but has no sub-issue link; link it (gh issue edit <parent> --repo {slug} --add-sub-issue {n}) and dispatch again"
                     ));

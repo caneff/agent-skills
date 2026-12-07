@@ -518,9 +518,9 @@ def _parent_number(body, repo):
     repo's issue and none in this one raises too; a `Part of` line naming no
     issue at all is prose.
 
-    `flow/lane/src/bin/implement_dispatch.rs` `body_names_parent` reads the
-    same grammar to ask only whether a parent is declared; a change to one
-    is a change to both.
+    `flow/lane/src/bin/implement_dispatch.rs` `body_parent` reads the same
+    grammar and names the same number; a change to one is a change to both.
+    Its doc states where its "no number" answers differ from this one's.
     """
     link = re.compile(_ISSUE_LINK.format(repo=re.escape(repo)), re.IGNORECASE)
     in_parent = False
