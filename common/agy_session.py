@@ -113,6 +113,7 @@ SECRET_HOME_DIRS = (
     ".config/gh",
     ".config/gcloud",
     ".gemini",
+    ".claude/sessions",  # one `.key` per live session: the messaging socket's secret
 )
 SECRET_HOME_FILES = (
     ".netrc",
@@ -135,7 +136,10 @@ SECRET_NAME = re.compile(
 WRITE_TOOLS = ("write_file", "edit_file", "run_command")
 MAX_SETTINGS_BYTES = 100_000
 # Directories `walk_settings` does not descend into when it looks for secret-named files.
-SKIP_DIRS = (".git", "node_modules", ".venv", "__pycache__")
+SKIP_DIRS = (".git", "node_modules", ".venv", "__pycache__", ".cache", "site-packages")
+# A source or document file named after what it handles (`auth/token.py`, `credentials.md`) holds
+# code or prose, not a credential.
+NOT_A_SECRET_SUFFIX = (".py", ".js", ".ts", ".md", ".sh", ".rs", ".go", ".txt", ".html", ".css")
 
 
 class Refused(Exception):
@@ -539,6 +543,16 @@ PATH_ARGS = ("Path", "AbsolutePath", "DirectoryPath", "SearchPath", "TargetFile"
 NO_PATH_TOOLS = ("search_web",)
 
 
+def secret_name(name: str) -> bool:
+    """Whether a file's own name marks it a secret (`SECRET_NAME`), a source or document file
+    excepted; a `.key` or `.pem` is a key whatever else it is."""
+    if not SECRET_NAME.search(name):
+        return False
+    return not (
+        name.lower().endswith(NOT_A_SECRET_SUFFIX) and not name.lower().startswith(".env")
+    )
+
+
 def secret_why(path: str, cwd: str) -> str | None:
     """Why `path` (as a tool call names it: `~` expanded, a relative one taken from `cwd`) is a
     secret store, or None. Both the spelled path and what it resolves to are read, so a symlink
@@ -553,7 +567,7 @@ def secret_why(path: str, cwd: str) -> str | None:
         for rel in SECRET_HOME_FILES:
             if candidate == home / rel:
                 return f"~/{rel}"
-        if SECRET_NAME.search(candidate.name):
+        if secret_name(candidate.name):
             return f"named {candidate.name}"
     return None
 
@@ -565,10 +579,12 @@ def secret_rules(roots: list[str]) -> list[str]:
     rules = [f"read_file({home / rel})" for rel in (*SECRET_HOME_DIRS, *SECRET_HOME_FILES)]
     for root in roots:
         for here, dirs, names in os.walk(root):
-            dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
-            rules += [
-                f"read_file({Path(here) / n})" for n in names if SECRET_NAME.search(n)
+            dirs[:] = [
+                d
+                for d in dirs
+                if d not in SKIP_DIRS and secret_why(str(Path(here) / d), here) is None
             ]
+            rules += [f"read_file({Path(here) / n})" for n in names if secret_name(n)]
     return rules
 
 

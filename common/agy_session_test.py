@@ -401,3 +401,33 @@ def test_check_deny_rules_refuses_a_user_file_lacking_a_rule(home):
         agy_session.check_deny_rules()
     path.write_text(json.dumps({"permissions": {"deny": list(agy_session.DENY_RULES)}}))
     assert agy_session.check_deny_rules() is None
+
+
+def test_walk_settings_skip_source_files_named_after_secrets_and_cache_trees(
+    home, tmp_path
+):
+    repo = tmp_path / "repo"
+    (repo / "lib").mkdir(parents=True)
+    (repo / ".cache" / "x").mkdir(parents=True)
+    (repo / "lib" / "token.py").write_text("")
+    (repo / "lib" / "tokens.css").write_text("")
+    (repo / "lib" / "server.key").write_text("")
+    (repo / ".cache" / "x" / ".env").write_text("")
+    deny = agy_session.walk_settings([str(repo)])["permissions"]["deny"]
+    assert f"read_file({repo}/lib/server.key)" in deny
+    assert not any("token.py" in r or "tokens.css" in r or ".cache" in r for r in deny)
+
+
+def test_walk_settings_deny_the_session_dir_whole_and_do_not_list_its_files(home):
+    sessions = home / ".claude" / "sessions"
+    sessions.mkdir(parents=True)
+    (sessions / "1.abc.key").write_text("")
+    deny = agy_session.walk_settings([str(home / ".claude")])["permissions"]["deny"]
+    assert f"read_file({sessions})" in deny
+    assert not any(r.endswith(".key)") for r in deny)
+
+
+def test_walk_settings_refuse_rules_too_big_for_one_argument(home, tmp_path, monkeypatch):
+    monkeypatch.setattr(agy_session, "MAX_SETTINGS_BYTES", 10)
+    with pytest.raises(agy_session.Refused, match="too many secret-named files"):
+        agy_session.walk_settings([str(tmp_path)])
