@@ -152,7 +152,7 @@ frontier's own definition:
 ## The box check
 
 Two readings, `uptime` and `free -g`, before **every** dispatch, against the
-two caps `~/.claude/CLAUDE.md`'s memory rules set and `agents.box_check` holds
+two caps `flow/claude/OPERATIONS.md` sets and `agents.box_check` holds
 as its constants — a process count over the shared box, and the sum of the
 per-process `ulimit -v` caps. The numbers live there, once. Two WSL crashes
 forced PC restarts when the caps summed to nearly three times the budget.
@@ -215,7 +215,7 @@ itself — **exactly one message per live, unsettled worker**, which is
 `runfile.reconcile`'s `announce` bucket and only that one. A landed or
 closed clump's worker is finished however its agent looks. A vanished one is
 reconciled or
-parked by hand; messaging an agent nobody can find is not reconciliation.
+re-dispatched by hand; messaging an agent nobody can find is not reconciliation.
 
 The controller sends these itself: sending is `SendMessage`, which a Python
 module cannot call, and no function stands between the `announce` bucket and

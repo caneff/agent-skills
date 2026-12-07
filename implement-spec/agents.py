@@ -23,7 +23,7 @@ class AgentError(Exception):
     zero or as a dead agent."""
 
 
-# The box's two caps, from `~/.claude/CLAUDE.md`'s memory rules, which is
+# The box's two caps, from `flow/claude/OPERATIONS.md`, which is
 # their source: this is the one place in the repo that holds the numbers, and
 # the prose says what `loop.py box` enforces rather than restating them.
 PROCESS_CAP = 28

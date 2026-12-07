@@ -92,8 +92,8 @@ def test_the_review_is_keyed_on_the_spec_number(repo):
 
 def test_the_fix_worker_runs_the_per_change_command_not_the_full_seam(repo):
     # The fix round runs what the resolver prints, as
-    # `implement-spec/SKILL.md` step 3 says; the nightly backstop is the only
-    # full run.
+    # `implement-spec/SKILL.md` step 4 says; the closing check's run is the
+    # one full run besides the nightly backstop.
     got = body(repo(), spec=366, surfaces=[])
     review = got.split("### The spec-level review", 1)[1].split("###", 1)[0]
     assert "selector_check.py command --root ." in review, review

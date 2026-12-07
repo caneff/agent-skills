@@ -17,6 +17,24 @@ the reverse, and not a negotiation: the landed branch is on `main`, where
 undoing it is a revert everybody sees, and the unlanded one is a branch its
 own worker can move.
 
+**A slice's base is `origin/spec-<p>`, not the default branch**, and the
+branch that lands second there is moved by the slice lane's own merge
+(`implement/SKILL.md` § Review), not the rebase below, which would drop the
+work already landed on `spec-<p>`. A slice's worker runs:
+
+1. `git fetch origin && git merge --no-edit origin/spec-<p>`.
+2. Resolve each conflict as step 2 below says, then `git add -- <the paths
+   you resolved>` by name, read `git diff --cached`, and `git commit`. In a
+   merge the sides are the other way round from the rebase this file
+   describes: `--theirs` is `origin/spec-<p>`, the landed side, and `--ours`
+   is the slice.
+3. Check `git diff origin/spec-<p>...HEAD` as step 4 says, run the tests, and
+   `git push origin <branch>`: no rebase and no force-push.
+4. Report as step 6 says.
+
+The rest of this file is written for a branch whose base is the default
+branch.
+
 The loser's worker runs it, in its own workspace:
 
 1. `git fetch origin && git rebase origin/<default>`.
@@ -107,7 +125,9 @@ the four shapes it was:
   One hop is a stated cost ceiling, so the fix is not a deeper walk: the
   ticket names the hub file as a target on the tickets that reach it.
 - **A body that under-names its targets.** The repo declares no include
-  graph, so a candidate's closure is the files its body names, and the diff
+  graph, so a candidate's closure is the files its body names, or declares
+  one and the diff reached a file no closure named, because the body named
+  too little and no include line leads to the file. Either way the diff
   reached more (#1342: `loop.py` and `loop_test.py` beside a ticket that named
   `runfile.py`). `loop.py dispatch` already holds a clump sharing a
   directory with a live workspace or an earlier pick, so this shape is a
