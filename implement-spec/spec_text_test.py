@@ -37,11 +37,13 @@ def test_slice_collision_merges_spec_base_not_rebase():
     tail = section(text("references/merge-tail.md"), "## First PR to land wins")
     assert "git merge --no-edit origin/spec-<p>" in tail
     assert "no rebase and no force-push" in tail
+    assert "`--theirs` is `origin/spec-<p>`" in tail
 
 
 def test_vanished_worker_has_a_reachable_recovery():
     parking = section(text("SKILL.md"), "## Parking and escalation")
-    assert "vanished" in parking
+    assert "run-file.md` § Resume" in parking
+    assert "park" not in parking.split("vanished", 1)[1].split("Everything else")[0]
     runfile = text("references/run-file.md")
     assert "`ready-for-agent`" in runfile
     assert "moves the kept branch and workspace aside" in runfile
@@ -56,7 +58,8 @@ def test_closure_reads_a_fast_forwarded_workspace():
 def test_stalled_pane_without_question_has_a_next_action():
     live = text("SKILL.md")
     assert "send it one `continue` message" in live
-    assert "second stall" in live
+    assert "reads `stalled` again with no new commit on its branch" in live
+    assert "that message parks" in live
 
 
 def test_integration_steps_run_in_the_spec_worktree():

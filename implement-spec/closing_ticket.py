@@ -378,8 +378,9 @@ def body(
             "finding (steps 2–3 of `implement/SKILL.md` § Review) and runs "
             "what `python3 ~/.agents/skills/implement/selector_check.py "
             f"command --root .` prints on `{branch}` with `origin/{default}` "
-            "merged in again, the repo's per-change command; the nightly "
-            "backstop is the only full run. "
+            "merged in again, the repo's per-change command; the closing "
+            "check's end-to-end run is the one full run besides the nightly "
+            "backstop. "
             f"`fix-check.sh {spec} origin/{branch}` then exits 0.",
             "",
         ]

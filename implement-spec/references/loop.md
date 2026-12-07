@@ -215,7 +215,7 @@ itself — **exactly one message per live, unsettled worker**, which is
 `runfile.reconcile`'s `announce` bucket and only that one. A landed or
 closed clump's worker is finished however its agent looks. A vanished one is
 reconciled or
-parked by hand; messaging an agent nobody can find is not reconciliation.
+re-dispatched by hand; messaging an agent nobody can find is not reconciliation.
 
 The controller sends these itself: sending is `SendMessage`, which a Python
 module cannot call, and no function stands between the `announce` bucket and

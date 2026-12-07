@@ -118,10 +118,10 @@ slices) and take the resume path below, never `runfile.py start`.
    Resolve immediately before each send and never write a resolved
    address into the run file. A worker whose name does not resolve, or
    whose send fails, is **not reached**: send it nothing more, name it in
-   your report, go on to the next line, and reconcile or park it by hand
-   as a vanished one. A landed or closed clump's worker gets no message
-   however its agent looks; a vanished one gets none either, and is
-   reconciled or parked by hand.
+   your report, go on to the next line, and reconcile or re-dispatch
+   it by hand as a vanished one. A landed or closed clump's worker gets no
+   message however its agent looks; a vanished one gets none either, and is
+   reconciled or re-dispatched by hand.
 2. Read the frontier (§ The frontier) and clump **only the slices of this spec
    it reports clear** (§ Clumping): `closure.py --json` into the candidates
    file, never built by hand. `loop.py dispatch` reads no blocked-by edge, so a
@@ -161,11 +161,13 @@ slices) and take the resume path below, never `runfile.py start`.
    so it is no ticket filed since (#1542).
 5. **At each dispatch, re-resolve the closures** — the clump's own and
    every **in-flight** clump's, through `closure.py` against current
-   `origin/spec-<n>` (`origin/<default>` for a one-slice spec): `closure.py`
-   takes no ref and reads a working tree, so fast-forward the run's own
-   `spec-<n>` workspace first (`git fetch origin && git merge --ff-only
-   origin/spec-<n>`, the slices having merged on GitHub) and pass that
-   workspace as `<repo-root>`, **one hop**; an in-flight clump's tickets and workspace come from the run
+   `origin/spec-<n>` (`origin/<default>` for a one-slice spec), **one hop**.
+   `closure.py` takes no ref and reads a working tree, so bring one current
+   first and pass it as `<repo-root>`: the run's own `spec-<n>` workspace,
+   after `git fetch origin && git merge --ff-only origin/spec-<n>`; for a
+   one-slice spec, which has none, the primary checkout on the default
+   branch, after `git merge --ff-only origin/<default>`; an in-flight clump's
+   tickets and workspace come from the run
    file, its closure from that re-resolution, and the two together are
    `loop.py dispatch`'s `--in-flight`; its job record is in neither, and
    `--run <run-id>` is required, and dispatch reads it from the run file by
@@ -381,11 +383,13 @@ behind the ranking, and what each source costs when it is read the other way:
    unsettled clump with no "PR up" on record is **`stalled`**, distinct from
    `idle`. Its turn ended with no "PR up", so it either stopped mid-lane or
    is waiting on your answer to a question; the line says to read the pane,
-   and the pane says which. A pane that shows no question is a worker that
-   stopped mid-lane: send it one `continue` message naming the step it was
-   on, and park the clump on a second stall with no progress between. One exception (#2088): a live background shell
-   under the pane's session makes it **`waiting on a job`**, and the line
-   names the job. That is a healthy worker waiting for its wake. The run
+   and the pane says which. A pane that shows no question is a worker
+   that stopped mid-lane: send it one `continue` message naming the step it
+   was on, and say so in the status line. A clump that reads `stalled` again
+   with no new commit on its branch since that message parks (cause 3's
+   shape: it will not reach CLEAN on its own). One exception (#2088): a
+   live background shell under the pane's session makes it
+   **`waiting on a job`**, and the line names the job. That is a healthy worker waiting for its wake. The run
    file's `running` job record stands in only when the process probe could
    not run; a record the probe contradicts reads `stalled`. The record is
    the run file's `pr_up` (`references/run-file.md` § The PR-up record); with
@@ -434,9 +438,8 @@ the `peak:` line `loop.py dispatch` prints on every dispatch tick.
 2. a **lane-mandated step the harness refuses** blocks it;
 3. a worker **cannot get its PR to CLEAN**.
 
-A **vanished** worker is none of the three: the controller re-dispatches it
-by the steps in `references/run-file.md` § `vanished`, which moves the kept
-branch and workspace aside and restores `ready-for-agent` first.
+A **vanished** worker is none of the three: it is re-dispatched by
+`implement-spec/references/run-file.md` § Resume, item 3.
 
 Everything else is a **controller ruling** — the controller decides it, states
 the assumption it decided under, and the run goes on. A park is a comment on
@@ -508,10 +511,9 @@ slices on it.
    merge --no-edit origin/<default> && git push origin spec-<n>`, the block
    the closing check carries. Never a rebase: it rewrites the shas the
    dispositions name. A conflict is the fix round's first job.
-2. **The closing check.** Generate and post its section (the next
-   section here) and run its end-to-end test at the seam on `spec-<n>` merged with
-   current `<default>`. That run is the one full run the spec owes besides
-   the nightly backstop.
+2. **The closing check.** Generate and post its section (the next section
+   here). Its end-to-end run is the one full run the spec owes besides the
+   nightly backstop.
 3. **One review.** Run the spec-level review (§ The spec-level review).
 4. **One fix round.** This run is the spec's one fix worker, in its own
    workspace on `spec-<n>`: git refuses a second checkout of a branch a
@@ -521,9 +523,8 @@ slices on it.
    `python3 ~/.agents/skills/implement/selector_check.py command --root .`
    prints from `spec-<n>`, with `origin/<default>` merged in again: the
    repo's per-change command, as `implement/SKILL.md` § Review step 3 runs
-   it. That run is the narrowed one: the closing check's is the only full run.
-   The pre-report gate
-   runs the merge check on `spec-<n>` keyed on the spec number, so
+   it, the narrowed run and not a full one. The pre-report gate runs the merge
+   check on `spec-<n>` keyed on the spec number, so
    `fix-check.sh <spec> spec-<spec>` must exit 0 before the PR goes up.
 5. **The integration PR.** Run step 1's block once more, and open it:
    `gh pr create --base <default> --head spec-<n>`. Its body is
