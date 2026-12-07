@@ -30,7 +30,8 @@ reviewer is 22 minutes), unless it is idle beside a live `job-run` job of its
 own, which restarts the half hour (#1715). A worker idle with no PR past it,
 plain or spec run, is prompted once through herdr (a `resumed:` line) and gets
 the half hour again; idle again is a failed build with no second nudge (#1710,
-#2151). A blocked one is not resumed. `drain` does no directory or closure
+#2151). A resume prompt that fails counts as that one try. A blocked one is not
+resumed or nudged: it is handed over once the grace has passed. `drain` does no directory or closure
 grouping.
 
 A **spec parent** is a bundle of its own (#1477). The frontier's `spec` bucket
@@ -158,7 +159,7 @@ run to reopen its run file (`runfile.py resume`), and waits for it as for any ru
 restart is the one try the resume gets: if it fails to start it stops the drain (the
 bundle stays resumable, and counts toward no handoff), and a restarted run that then
 ends with no PR is handed over as any failed build is.
-A bundle that fails, other than idle after its resume,
+A bundle that fails, other than idle or blocked with no PR (the resume was its try),
 is given one more try by prompting the same worker with
 the reason (waiting for it to start working before it looks again); a second
 failure closes the worker's pane, labels the anchor and every claimed ticket
@@ -189,9 +190,10 @@ claimed, blocked, a kept workspace, not started), read fresh when a limit ends
 the drain, and one
 `ended: <cause>`: `queue empty`, `no startable ticket` (every queued ticket has
 a kept workspace), `dispatch could not read GitHub` (every startable ticket was
-passed over because `implement-dispatch` could not read GitHub for it; the
-summary then says `nothing to drain: every ready ticket's ...`), `--once reached`, `--max <n> reached`, or `stopped` beside
-its `stopped:` line. `ended:` is no `stopped:` line and leaves the exit code
+passed over because `implement-dispatch` could not read GitHub for it, after
+something else was built; a drain that built nothing for that reason is a
+`stopped:` line and exit 1, never `nothing to drain`), `--once reached`,
+`--max <n> reached`, or `stopped` beside its `stopped:` line. `ended:` is no `stopped:` line and leaves the exit code
 alone. A queue read that comes back empty is read once more after 45 s, since
 GitHub's label listing lags a relabel. `drain/SKILL.md`
 reads these lines for its same-turn print, its status and its completion
@@ -257,8 +259,9 @@ CHOOSER_NOTE = "drain chooser:"  # never `BUNDLE_NOTE`: its digits would read as
 # The count a `drain bundle:` note ends with, which is not a ticket.
 # `count_note` writes it and `CANDIDATES` strips it: change the two together.
 CANDIDATES = re.compile(r"\(of \d+ candidates\)")
-# What the chooser's answer may be once `CANDIDATES` is cut: ticket numbers, with `#`, commas,
-# `and` and a closing period as separators, and nothing else (prose beside a number is no pick).
+# What the chooser's answer may be once `CANDIDATES` is cut: ticket numbers, with `#`,
+# commas, semicolons, `and` and a closing period as separators, and nothing else
+# (prose beside a number is no pick).
 BARE_NUMBERS = re.compile(r"\s*#?\d+(?:[\s,;]+(?:and\s+)?#?\d+)*[\s,.;]*")
 
 
@@ -392,8 +395,9 @@ class WorkerGone(DrainError):
 
 
 class IdleAfterResume(DrainError):
-    """A worker was still idle or blocked with no PR a grace after drain's one
-    resume prompt: no second try."""
+    """A worker that will get no second try: still idle or blocked with no PR a grace
+    after drain's one resume prompt, that prompt failing, or blocked with no PR past
+    the grace (a prompt would be typed into a dialog it cannot answer)."""
 
 
 def refs(tickets):
@@ -1149,6 +1153,11 @@ def choose_bundle(ctx, anchor, others, log):
     for n in numbers[1:]:
         if n in allowed and n not in picked:
             picked.append(n)
+    if numbers[1:] and not picked:
+        return [anchor], (
+            f"none of the chooser's other numbers is a candidate: "
+            f"{one_line(lines[-1], 120)} (log {log})"
+        )
     return [anchor, *picked[: ctx.bundle_max - 1]], None
 
 
@@ -1450,11 +1459,9 @@ def worker_ran_on(body):
     """The full sha every `Seam run at:` line of the PR body names, else
     `None`: no line, any line that is not a bare full sha (even beside a valid one),
     or two lines naming different shas all keep the rerun."""
-    lines = SEAM_RUN_AT.findall(body or "")
-    shas = {m.group(1) for x in lines if (m := SEAM_RUN_SHA.fullmatch(x))}
-    return shas.pop() if len(shas) == 1 and len(lines) == sum(
-        1 for x in lines if SEAM_RUN_SHA.fullmatch(x)
-    ) else None
+    found = [SEAM_RUN_SHA.fullmatch(x) for x in SEAM_RUN_AT.findall(body or "")]
+    shas = {m.group(1) for m in found if m}
+    return shas.pop() if len(shas) == 1 and all(found) else None
 
 
 def skip_reason(ctx, head, body, main):
@@ -2321,7 +2328,8 @@ def work(ctx, anchor, others, resumed, started, kind):
             if not started:  # a failure before the announce (a dispatch that failed after the claim): the bundle was still worked
                 announce(ctx, anchor, bundle, kind)
                 started[:] = bundle
-            # no second try: the resume was one, and a `Hold` is nothing the worker can fix
+            # no second try for an `IdleAfterResume` (the resume was one, or the worker is
+            # blocked on a dialog) and a `Hold` is nothing the worker can fix
             if isinstance(exc, (IdleAfterResume, Hold)):
                 return None, reason
         else:
@@ -2503,13 +2511,12 @@ def next_anchor(ctx, prog):
         candidates = [c for c in candidates if c[0] not in prog.skipped]
         if not candidates:
             say_waiting(waiting)
-            prog.cause = (
-                "queue empty"
-                if not queue
-                else READ_FAILED_CAUSE
-                if unread
-                else "no startable ticket"
-            )
+            if not queue:
+                prog.cause = "queue empty"
+            elif unread:
+                prog.cause = READ_FAILED_CAUSE
+            else:
+                prog.cause = "no startable ticket"
             prog.seen = (queue, [], passed)  # named just above
             return None
         if prog.want:
@@ -2631,6 +2638,13 @@ def drain(ctx, limit, limit_name):
                 break
         else:
             prog.cause = f"{limit_name} reached"
+        if prog.cause == READ_FAILED_CAUSE and not (
+            prog.merged or prog.closed or prog.handed or prog.deferred
+        ):  # nothing was judged or built: not an empty queue
+            stop = (
+                "every ready ticket's dispatch could not read GitHub for it: "
+                + "; ".join(f"#{n} {why}" for n, why in prog.skipped.items())
+            )
     except (
         DrainStop,
         DrainError,
@@ -2749,11 +2763,7 @@ def summary(result):
         or result.deferred
         or result.stop
     ):
-        lines.append(
-            f"nothing to drain: every ready ticket's {result.ended}"
-            if result.ended == READ_FAILED_CAUSE
-            else "nothing to drain"
-        )
+        lines.append("nothing to drain")
     if result.passed is None:
         lines.append(f"passed over: {result.unread}")
     else:

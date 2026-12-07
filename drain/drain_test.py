@@ -4660,9 +4660,9 @@ def test_a_landing_not_verified_after_a_failed_fetch_is_never_recorded_as_moot_2
 
 
 def test_a_resume_prompt_that_fails_is_handed_over_not_nudged_2303(d, ctx, monkeypatch):
-    rig = ResumeRig(d, ctx, monkeypatch)
+    ResumeRig(d, ctx, monkeypatch)
     monkeypatch.setattr(d, "run_group", lambda cmd, cwd, timeout, preexec=None: (1, "timed out"))
-    with pytest.raises(d.IdleAfterResume, match="resume prompt"):
+    with pytest.raises(d.IdleAfterResume, match="resume prompt failed"):
         d.wait_for_worker(ctx, "implement-1", "repo-1", [1])
 
 
@@ -4682,8 +4682,10 @@ def test_a_queue_emptied_only_by_dispatch_read_failures_does_not_end_as_a_bare_n
     sb.write_state({1: {}})
     r = sb.drain(env={"READ_FAIL_TICKETS": "1"})
     assert "no startable ticket" not in r.stdout, r.stdout
-    assert "nothing to drain: every ready ticket's dispatch could not read GitHub" in r.stdout
-    assert "ended: dispatch could not read GitHub" in r.stdout
+    assert "nothing to drain" not in r.stdout, r.stdout
+    assert r.returncode == 1, r.stdout
+    assert "stopped: every ready ticket's dispatch could not read GitHub" in r.stdout
+    assert "#1 dispatch could not read GitHub for it" in r.stdout
 
 
 def test_a_deferred_pr_merged_by_hand_is_dropped_from_the_summary_2303(d, ctx):
@@ -4712,3 +4714,47 @@ def test_a_resumed_first_bundle_keeps_the_queue_it_read_as_the_passed_over_list_
     prog = d.Progress(None)
     d.preflight_for_resume(ctx, prog)
     assert prog.seen == (queue, waiting, passed)
+
+
+def test_a_chooser_line_whose_other_numbers_are_no_candidates_leaves_a_comment_2303(sb):
+    sb.write_state({1: {}, 2: {}})
+    sb.drain("--once", env={"CHOOSER_SAY": "drain bundle: 1 9"})
+    assert sb.dispatch_runs()[0]["tickets"] == ["1"]
+    assert [
+        b for i, b in sb.state()["comments"] if i == "1" and b.startswith("drain chooser:")
+    ]
+
+
+def test_a_deferred_result_names_its_pr_2303(d, ctx):
+    exc = d.Deferred("line", view={"number": 7, "url": "u7"})
+    assert d.defer(ctx, [1], exc)["pr"] == 7
+
+
+def test_the_drain_drops_a_deferred_pr_merged_by_hand_before_its_summary_2303(
+    d, ctx, monkeypatch
+):
+    import tracker
+
+    ctx.tracker = tracker.MemoryTracker([], pr_views={7: {"state": "MERGED"}})
+    ctx.want = None
+
+    def pick(ctx, prog):
+        prog.deferred[1] = {"tickets": [1], "via": "u7", "pr": 7, "line": "x", "outcome": d.DEFERRED}
+        prog.cause, prog.seen = "queue empty", ([], [], [])
+
+    monkeypatch.setattr(d, "next_anchor", pick)
+    assert d.drain(ctx, 1, "--once").deferred == []
+
+
+def test_a_slice_pane_herdr_could_not_close_is_not_worded_as_closed_2303(
+    d, ctx, monkeypatch
+):
+    import tracker
+
+    ctx.tracker = tracker.MemoryTracker(
+        [mem_issue(5, ["in-progress"]), mem_issue(6, ["in-progress"], parent=5)]
+    )
+    monkeypatch.setattr(d, "stop_worker", lambda name: not name.endswith("-6"))
+    monkeypatch.setattr(d, "bundle_of", lambda ctx, anchor, kind: [5, 6])
+    d.hand_to_chris(ctx, 5, "boom.", d.SPEC)
+    assert "may still be running" in ctx.tracker.issue(5)["comments"][-1]["body"]
