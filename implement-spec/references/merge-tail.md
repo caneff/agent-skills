@@ -32,16 +32,18 @@ work already landed on `spec-<p>`. A slice's worker runs:
    `git push origin <branch>`: no rebase and no force-push.
 4. Report as step 6 says.
 
-**A branch with dispositions never rebases** either: once
-`~/.cache/agent-reviews/<repo>/dispositions-<n>.jsonl` exists, its `fixed`
-lines name shas that a rebase would rewrite (`implement/SKILL.md` § Review).
-Its worker merges `origin/<default>`: the four steps above, with
-`origin/<default>` wherever they say `origin/spec-<p>`.
+**A branch with dispositions never rebases** either: its `fixed` lines name
+shas that a rebase would rewrite (`implement/SKILL.md` § Review). It has them
+when `~/.cache/agent-reviews/<repo>/dispositions-<n>.jsonl` exists or its PR
+body names a last reviewed sha; either one is enough, so a cleared cache does
+not send a reviewed branch to the rebase. Its worker merges
+`origin/<default>`: the four steps above, with `origin/<default>` wherever
+they say `origin/spec-<p>`.
 
 The rest of this file is written for a branch whose base is the default
-branch and that has no dispositions file.
+branch and that has no dispositions.
 
-Its worker runs it, in its own workspace:
+The losing branch's worker runs these steps, in its own workspace:
 
 1. `git fetch origin && git rebase origin/<default>`.
 2. Resolve each conflict — **generated artifacts by regenerating** (below),
@@ -62,8 +64,9 @@ Its worker runs it, in its own workspace:
 5. Run the tests, then `git push --force-with-lease origin <branch>` — the
    lease refuses if anyone else pushed, and an `implement-*` branch is
    disposable by design.
-6. Report the new tip to the controller, with every commit past the last
-   reviewed sha named and classed, the same as any "PR up".
+6. Report the new tip to the controller, with the commits past the last
+   reviewed sha named and classed as any "PR up" does
+   (`implement/SKILL.md` § The PR, *The tip, accounted for*).
 
 Why step 3 names its paths: `git add -A` stages every tracked modification
 and every untracked file the workspace happens to hold — a diagnostic script,
