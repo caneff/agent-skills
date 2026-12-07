@@ -209,9 +209,17 @@ closed       #907  duplicate of #880, already fixed on main
 3. **`vanished`** is a clump the run started and cannot reach. It is not a
    landing, and its slot is **not free**: `held` counts it, because its worker
    may still be holding those tickets. The controller reads the workspace,
-   decides whether the work is there, and either re-dispatches (`clump` again,
-   with the new workspace and agent) or parks it — and the slot frees when the
-   clump lands.
+   decides whether the work is there, and either re-dispatches or parks it —
+   and the slot frees when the clump lands. `implement-dispatch` refuses a
+   ticket holding `in-progress` and an existing `implement-<n>` branch or
+   workspace, so a re-dispatch first moves the kept branch and workspace
+   aside (`git branch -m implement-<n> kept-implement-<n>`, and the workspace
+   with `git worktree move`), then swaps `in-progress` back to
+   `ready-for-agent` on every ticket of the clump, then dispatches and
+   records it with `clump` again, the new workspace and agent. Work worth
+   keeping stays on the renamed branch for the new worker to read. A vanished
+   worker is re-dispatched, never parked for being vanished: it is not a park
+   cause (`implement-spec/SKILL.md` § Parking and escalation).
 4. **A landed clump is in neither working bucket**, however its agent looks —
    its sha is banked and re-announcing to a finished worker is noise. **A
    closed clump** is in neither either, and is listed with its reason.

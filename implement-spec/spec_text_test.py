@@ -1,0 +1,82 @@
+"""Text gaps in the implement-spec run docs (#2322, #2323): each test pins one
+sentence an agent following the skill needs, read from the file that owns it.
+A phrase is checked after whitespace is folded, so a reflow is not a failure.
+"""
+
+import re
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+
+def text(rel):
+    return re.sub(r"\s+", " ", (HERE / rel).read_text())
+
+
+def section(doc, heading):
+    """The text from `heading` to the next `## ` heading."""
+    start = doc.index(heading)
+    nxt = doc.find(" ## ", start + len(heading))
+    return doc[start : nxt if nxt != -1 else len(doc)]
+
+
+def test_no_memory_rules_source_left():
+    for rel in ("SKILL.md", "agents.py", "references/loop.md"):
+        assert "memory" + " rules" not in text(rel), rel
+    assert "OPERATIONS.md" in text("agents.py")
+    assert "OPERATIONS.md" in text("references/loop.md")
+
+
+def test_committed_gb_is_defined():
+    loop = section(text("SKILL.md"), "## The loop")
+    assert "sum of the `ulimit -v` caps of the jobs now running" in loop
+    assert "not `free -g`'s `used`" in loop
+
+
+def test_slice_collision_merges_spec_base_not_rebase():
+    tail = section(text("references/merge-tail.md"), "## First PR to land wins")
+    assert "git merge --no-edit origin/spec-<p>" in tail
+    assert "no rebase and no force-push" in tail
+
+
+def test_vanished_worker_has_a_reachable_recovery():
+    parking = section(text("SKILL.md"), "## Parking and escalation")
+    assert "vanished" in parking
+    runfile = text("references/run-file.md")
+    assert "`ready-for-agent`" in runfile
+    assert "moves the kept branch and workspace aside" in runfile
+
+
+def test_closure_reads_a_fast_forwarded_workspace():
+    loop = section(text("SKILL.md"), "## The loop")
+    assert "git merge --ff-only origin/spec-<n>" in loop
+    assert "as `<repo-root>`" in loop
+
+
+def test_stalled_pane_without_question_has_a_next_action():
+    live = text("SKILL.md")
+    assert "send it one `continue` message" in live
+    assert "second stall" in live
+
+
+def test_integration_steps_run_in_the_spec_worktree():
+    branch = section(text("SKILL.md"), "## The integration branch")
+    assert "git -C <that worktree>" in branch
+    assert "never on the default branch" in branch
+
+
+def test_closing_check_is_a_step_and_its_run_is_the_full_run():
+    branch = section(text("SKILL.md"), "## The integration branch")
+    assert "**The closing check.**" in branch
+    assert "the one full run the spec owes besides the nightly backstop" in branch
+
+
+def test_escaped_collision_covers_a_declared_repo():
+    tail = text("references/merge-tail.md")
+    assert "a file no closure named" in tail
+
+
+def test_friction_log_points_at_workflow_filing_rule():
+    log = section(text("SKILL.md"), "## The friction log")
+    assert "WORKFLOW.md" in log
+    assert "~/.claude/CLAUDE.md" not in log

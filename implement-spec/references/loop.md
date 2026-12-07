@@ -152,7 +152,7 @@ frontier's own definition:
 ## The box check
 
 Two readings, `uptime` and `free -g`, before **every** dispatch, against the
-two caps `~/.claude/CLAUDE.md`'s memory rules set and `agents.box_check` holds
+two caps `flow/claude/OPERATIONS.md` sets and `agents.box_check` holds
 as its constants — a process count over the shared box, and the sum of the
 per-process `ulimit -v` caps. The numbers live there, once. Two WSL crashes
 forced PC restarts when the caps summed to nearly three times the budget.
