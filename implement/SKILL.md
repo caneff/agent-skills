@@ -169,10 +169,11 @@ guessed name. A send to the controller that comes back `success: false` is
 also typed into its pane by `worker-send-alert.sh`
 (`flow/claude/OPERATIONS.md`); that does not replace your own stop. When what
 could not be delivered is "PR up", print the whole "PR up" block
-(`implement/SKILL.md` § The PR) in your pane beside the error, and send it as soon as `Your controller is now
-<name>` arrives: the merge reads its `Seam run at:` line (#2331). A
-controller announcing a new name (`Your controller is now <name>`) replaces
-the brief's. Send it every question and your finish notice with
+(`implement/SKILL.md` § The PR) in your pane beside the error. Send it on the
+controller's next message of any kind, `Your controller is now <name>`
+included, resolving again first: the merge reads its `Seam run at:` line
+(#2331). A controller announcing a new name (`Your controller is now <name>`)
+replaces the brief's. Send it every question and your finish notice with
 `SendMessage` to that resolved name — never to Chris. An ordinary call you
 make yourself, under an assumption you state, and list under Decisions made.
 
@@ -375,8 +376,11 @@ is, and the resolver says so on stderr: a wider run than the slice alone,
 never a narrower one. It passes § Before the PR step 5's pre-report gate.
 No review wave, no Gemini pass, no `dispositions-<n>.jsonl`, and no
 review row in the review ledger, not even a skip row: a skip row would read as
-an ablated review in the escape count. Rows typed `worker-mutation` (§ Build) are not
-review rows and are still written. The merge check reads the same recorded key:
+an ablated review in the escape count. Rows typed `worker-mutation` (§ Build)
+are not review rows and are still written. A slice's base is `origin/spec-<p>`
+wherever the steps below diff or count from `origin/<default>` or the
+reviewed sha: against the default branch a diff also holds every slice already
+landed on `spec-<p>`. The merge check reads the same recorded key:
 `fix-check.sh <n>` exits 0 on a slice branch with no review files, saying
 `slice of spec-<p>, no review wave`, as long as `origin/spec-<p>` exists; a
 key naming an integration branch that is gone is refused. It also reads the
@@ -637,9 +641,7 @@ after the PR exists (§ The PR).
 2. **Scope check**: `git diff --name-only origin/<default>...HEAD` names only
    the ticket's files, or each extra one is listed under Decisions made — a
    file the ticket never named lands with no reviewer looking for it. A slice
-   (§ Review) reads `origin/spec-<p>` for `origin/<default>` here: against the
-   default branch the diff also holds every slice already landed on
-   `spec-<p>`.
+   diffs against `origin/spec-<p>` (§ Review).
 3. **Keep what must outlive the workspace out of `.scratch/`**: write any
    reusable finding into `docs/research/` (or the relevant note) and commit
    it. Do not delete `.scratch/`: `merge-cleanup` discards it, and lists
@@ -664,8 +666,7 @@ after the PR exists (§ The PR).
    describes history, and a port's "ported from" comment names its source
    on purpose. Exit 2 is not a clean tree: git could not answer, or tracked
    files are uncommitted, so fix the cause and rerun. A slice runs it as
-   `python3 ~/.agents/skills/implement/stale_refs.py --base origin/spec-<p>`,
-   so it reads the slice's own diff.
+   `python3 ~/.agents/skills/implement/stale_refs.py --base origin/spec-<p>`.
 5. **`bash ~/.agents/skills/implement/pre-report-gate.sh <sha>`** passes on
    the sha you report — a "done" report has described work that was dirty in
    the tree, or not on the branch; it does not check `.scratch/`. It also
@@ -808,7 +809,7 @@ Last reviewed sha: <sha> — a slice: "n/a — slice of spec-<p>, no review wave
 CLEAN observed at: <sha>
 Tip: <headRefOid> — <"no commits past the reviewed sha", or one
   "<sha> — <diff class>" line per commit past it; a slice: one such line per
-  commit of origin/spec-<p>..<tip>>
+  commit of git log --first-parent origin/spec-<p>..<tip>>
 Seam run at: <sha> — the commit the worker's green suite run covered (§ Review
   step 3, or a slice's run in its paragraph)
   — or, when that run exited 75, this line in its place:
@@ -868,10 +869,10 @@ Controller: Chris merges this PR; you dispatched me, so hand him the merge
   any file whose conflict you resolved); the commits it brought in are not
   listed. A list of shas the controller can check against the PR; a bare list
   of classes it cannot. That is what lets it rule on another round without
-  diffing it blind. A slice has no reviewed sha: it gives every commit of
-  `git log --first-parent origin/spec-<p>..<tip>` its sha and diff class, a
-  merge of `origin/spec-<p>` classed as the merge of `origin/<default>` is
-  above.
+  diffing it blind. A slice has no reviewed sha, so it gives every commit of
+  `git log --first-parent origin/spec-<p>..<tip>` its own sha and diff class.
+  A merge of `origin/spec-<p>` there is one such commit, classed
+  `merge of origin/spec-<p>`, naming any file whose conflict you resolved.
 - **Every parallel job you launched, with its core count** — and when you
   launched none, say "none" rather than leaving the field out. The
   controller's budget is counted in slots and the real contention is in
