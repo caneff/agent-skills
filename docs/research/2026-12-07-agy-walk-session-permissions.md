@@ -29,3 +29,13 @@ about 11 KB: source and document suffixes are exempt, `.cache` and `site-package
 entered, and `~/.claude/sessions` is denied whole. One argument holds 128 KiB, so
 `MAX_SETTINGS_BYTES` (100,000) refuses a bigger set rather than truncating it.
 The scan took about 12 s.
+
+## Second probe, after the review fixes (2026-12-07)
+
+The same walk with the final rule set (231 deny rules, 16 KB, scanned in under a second) read
+`RULES.md` outside the workspace and passed `verify`. Asked to list a directory, the model
+answered that its session exposes no list or glob tool: only `read_file` (and a disallowed
+`run_command`), and `read_file` on a directory fails with "path is a directory, not a file". So
+`READ_TOOLS` beyond `read_file` and `spans_secret` for a search or list call are guards for tools
+no transcript has shown yet; a tool outside the list is refused by name, so the first one seen
+names itself.

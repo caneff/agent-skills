@@ -58,8 +58,8 @@ python3 ~/.agents/skills/fresh-eyes/fresh_eyes.py --question-file <path> --slug 
 python3 ~/.agents/skills/fresh-eyes/fresh_eyes.py --question-file <path> --slug <name> [--budget <points>] --walk
 ```
 
-For a bundle, name the files the question is about. With none, the bundle is every tracked
-Markdown file outside `docs/research`. `agy` cuts a long message silently, so
+For a bundle, name the files the question is about. With none, the bundle is
+every tracked Markdown file outside `docs/research`. `agy` cuts a long message silently, so
 the script sends one session of several messages and writes a note only when
 the model saw all of it. A bundle too large for one session is refused; this
 repo's default set is, so name files here. The limits, their evidence and the
