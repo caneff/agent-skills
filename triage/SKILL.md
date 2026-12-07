@@ -99,7 +99,8 @@ per-issue work:
 1. **Worth talking about** — a design or scope decision only the maintainer
    can make. Name the decision in one line. Merge issues that share it.
 2. **Handle myself now** — one-liners in docs or config; batch them into one
-   commit.
+   commit. The commit carries `Closes #<n>` for each issue it handles, so
+   pushing it closes them.
 3. **Brief and label without discussion** — spec already clear; post the
    agent brief and move on. Merge issues that are one ticket in disguise.
 
@@ -150,9 +151,9 @@ rejection decided by the maintainer's answer is applied then, not before.
 
 1. **Gather context.** Read the full issue or PR (body, comments, labels, author, dates; for a PR, the diff too). Parse any prior triage notes so you don't re-ask resolved questions. Explore the codebase using the project's domain glossary, respecting ADRs in the area. Run two checks against the codebase: (a) **redundancy** — search for an existing implementation of the requested behavior by domain concept (not just the request's wording), and report where you looked. If found, it's an already-implemented `wontfix` (step 5). (b) **prior rejection** — read `.out-of-scope/*.md` and surface any that resembles this request.
 
-2. **Recommend.** Tell the maintainer your category and state recommendation with reasoning, plus a brief codebase summary relevant to the request — including whether it's already implemented. Wait for direction.
+2. **Verify the claim.** Before recommending or grilling, check that the claim holds up. For a bug, reproduce it from the reporter's steps. For a PR, confirm the diff does what it claims — check it out, run the relevant tests or commands. Record what happened: confirmed (with code path), failed, or insufficient detail (a strong `needs-info` signal). A confirmed verification makes a much stronger agent brief.
 
-3. **Verify the claim.** Before any grilling, check that the claim holds up. For a bug, reproduce it from the reporter's steps. For a PR, confirm the diff does what it claims — check it out, run the relevant tests or commands. Report what happened: confirmed (with code path), failed, or insufficient detail (a strong `needs-info` signal). A confirmed verification makes a much stronger agent brief.
+3. **Recommend.** Tell the maintainer your category and state recommendation with reasoning, the verification result, and a brief codebase summary relevant to the request — including whether it's already implemented. Wait for direction.
 
 4. **Grill (if needed).** If the request needs fleshing out, call the Skill tool twice, for "grilling" and "domain-modeling", and grill it into shape a round of questions at a time, sharpening domain terms and updating `GLOSSARY.md`/ADRs inline as decisions land.
 

@@ -39,7 +39,9 @@ guess and do not create an issue until the target is confirmed.
   which swallows the `## Blocked by` section below and reads the ticket
   as **unblocked**, so a blocked ticket is dispatched early.
 - **Label**: the triage-label mapping should have been provided to you —
-  it maps each role below to this repo's label string. Give the ticket
+  it maps each role below to this repo's label string. With none, use the
+  canonical role names as the label strings, or run
+  `/setup-matt-pocock-skills` to record the mapping. Give the ticket
   exactly one of three roles: `ready-for-agent` when it is fully specified
   and an agent can build it unattended; `ready-for-human` when it is
   specified but a human builds it (a taste call, credentials, something
