@@ -42,7 +42,9 @@
 # the checkout's. A Node suite then fails on the mutation, not a missing module.
 # When none exists and HEAD's `package.json` declares dependencies, a mutation
 # whose output says the module failed to load (ERR_MODULE_NOT_FOUND, Cannot
-# find module) is `unknown`, never `red`. The link is shared with the reviewed
+# find module) is `unknown`, never `red`. So is a Python one (#2325), with or without
+# `node_modules`: a non-zero run with a `ModuleNotFoundError` or `ImportError` line as a traceback
+# or pytest's `E` line prints it. The same words inside another message stay `red`. The link is shared with the reviewed
 # tree, not a copy: a
 # workspace package that `node_modules` links back into the tree resolves to
 # the reviewed tree's files, a tool cache written through it lands there, and
@@ -418,6 +420,8 @@ else
     [1-9]*)
       if [ "$nm_missing" -eq 1 ] && grep -Eq 'ERR_MODULE_NOT_FOUND|Cannot find (module|package)' "$out"; then
         printf '%s: unknown — the module failed to load and no node_modules exists to link; not a red\n' "$id"; show
+      elif grep -Eq '^(E +)?(ModuleNotFoundError|ImportError)(:|$)' "$out"; then
+        printf '%s: unknown — a Python module failed to load; not a red\n' "$id"; show
       elif [ ! -s "$out" ]; then
         # A red is read by its message (defect class 3); one that printed nothing has none to read.
         printf '%s: unknown — the covering command failed (exit %s) but printed nothing, so there is no assertion to read\n' "$id" "$status"

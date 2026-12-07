@@ -436,6 +436,22 @@ check "a reviewed tree without node_modules still got a link in its witness" gre
 out="$(run "$t" --id cg1 "${pymut[@]}" --no-ledger --test 'echo "CARGO-TARGET: ${CARGO_TARGET_DIR:-unset}"; exit 1')" || true
 check "the witness did not get its own CARGO_TARGET_DIR" grep -Eq 'CARGO-TARGET: .*/worktrees/cg1/target' <<<"$out"
 
+# #2325: a Python module that failed to load is unknown, not a red: the assertion never ran.
+t="$(make_repo pyimport 'printf "from json import loads\nassert loads(\"1\") == 1\n" >imp.py')"
+il="$scratch/import.jsonl"
+out="$(run "$t" --id im1 --file imp.py --old 'from json' --new 'from json_gone' --repo skills --ticket 1 --ledger "$il" --test 'python3 imp.py')" || true
+check "a mutated import (ModuleNotFoundError) was not reported unknown" \
+  bash -c 'grep -q "^im1: unknown .*failed to load" <<<"$1" && ! grep -q "^im1: red" <<<"$1"' _ "$out"
+check "the load failure's ledger row is not unknown" [ "$(row_field "$il" im1 outcome)" = unknown ]
+out="$(run "$t" --id im2 --file imp.py --old 'import loads' --new 'import gone as loads' --no-ledger --test 'python3 imp.py')" || true
+check "a mutated import (ImportError) was not reported unknown" grep -q '^im2: unknown .*failed to load' <<<"$out"
+# pytest prints the exception on an `E   ` line.
+out="$(run "$t" --id im3 --file imp.py --old 'from json' --new 'from json_gone' --no-ledger --test 'echo "E   ModuleNotFoundError: No module named x"; exit 1')" || true
+check "pytest's E line for a load failure was not reported unknown" grep -q '^im3: unknown .*failed to load' <<<"$out"
+# An assertion whose own message names the error is still a red.
+out="$(run "$t" --id im4 --file imp.py --old '== 1' --new '== 2' --no-ledger --test 'echo "AssertionError: expected ImportError: got none"; exit 1')" || true
+check "an assertion that mentions ImportError was not red" grep -q '^im4: red' <<<"$out"
+
 # A Python repo with a `uv.lock` gets its own `uv sync` in each witness (#1528), never a link to
 # the reviewed tree's `.venv`. A stub `uv` records where it ran and leaves a `.venv` with that record.
 mkdir -p "$scratch/bin-uv"

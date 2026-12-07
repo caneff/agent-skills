@@ -628,8 +628,8 @@ registration leaves a stale entry that stalls the next `worktree remove` and
 any later `merge-cleanup` on this repo.
 
 *Scope.* Re-run the suite that covers the mutated test — the file it lives in,
-run the way `tests/all.sh` would run it (`bash <name>.test.sh`, `python3
-<name>_test.py`) — not the whole gate. `bash tests/all.sh` runs every suite in
+run the way the repo's gate runs that file (here `tests/all.sh`: `bash
+<name>.test.sh`, `uv run --locked pytest <name>_test.py`) — not the whole gate. `bash tests/all.sh` runs every suite in
 the repo, so a diff adding five tests would pay it five times inside one
 axis, while the covering suite finishes in seconds. The whole gate belongs to
 the worker's own pre-report gate, where it already runs once. The same holds
