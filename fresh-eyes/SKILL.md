@@ -40,7 +40,10 @@ A bundle takes minutes to tens of minutes, so every run goes under
 `job-run`, never a foreground call. Wrap the command above as
 `job-run --name fresh-eyes-<slug> --timeout 2400 -- <command>`: the script's
 print timeout is 1800 s, and `--timeout` stays above it plus the wait's 30 s
-grace and the budget's last readings, each up to 30 s when `agy` hangs.
+grace and the budget's last readings, each up to 30 s when `agy` hangs. Each
+reading prints a `heartbeat: <elapsed>/<limit>, <spent> points of <budget>` line
+to the progress file: it shows the run is alive and the time left, not how close
+the answer is, since points post in lumps minutes late.
 
 It refuses, writing nothing, when under 30% of the Gemini weekly quota
 remains (exit 20) or no reading of it exists (exit 30). A refusal is the

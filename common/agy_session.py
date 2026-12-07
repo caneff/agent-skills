@@ -33,6 +33,8 @@ window a reading below the highest seen is stale, not failed, and the highest st
 failed reading (none or an exception) never counts as under budget: LOST_READINGS of them in a
 row kill the session and raise `Unmetered`. Fewer in a row leave the session running until the
 next one. The refusal names each failed reading's case and values: the exception or "no reading".
+Each reading while the session runs prints one `heartbeat:` line to stdout (elapsed/limit, points
+spent of budget, a failed reading's reason); the points lag, as usage posts in lumps late.
 After the session ends, one good reading is required, retried up to LOST_READINGS times, so a run
 that cannot be shown under budget is refused however far it got.
 
@@ -161,11 +163,28 @@ class Budget:
             OVER_BUDGET,
         )
 
-    def watch(self, pid: int, done: threading.Event) -> None:
-        """Read until `done`; on a refusal keep it in `breach` and kill process group `pid`."""
+    def heartbeat(self, elapsed: float, limit: float) -> str:
+        """The line one reading prints: liveness and time left. The points lag, since usage
+        posts in lumps minutes late, so they say nothing of how close the answer is."""
+        spent = "no good reading yet" if self.spent is None else f"{self.spent:g}"
+        line = (
+            f"heartbeat: {elapsed:.0f}s/{limit:g}s, {spent} points of {self.points:g} "
+            "(points lag: usage posts minutes late, so this shows liveness, not progress)"
+        )
+        if self._why:
+            line += f"; reading failed: {self._why[-1]}"
+        return line
+
+    def watch(
+        self, pid: int, done: threading.Event, limit: float = 0, started: float = 0
+    ) -> None:
+        """Read until `done`, printing each reading's `heartbeat` against `limit` seconds from
+        `started`; on a refusal keep it in `breach` and kill process group `pid`."""
         while not done.wait(self.every):
             self.breach = self.take()
-            if self.breach:
+            if not self.breach:
+                print(self.heartbeat(time.monotonic() - started, limit), flush=True)
+            else:
                 with contextlib.suppress(OSError):
                     os.killpg(pid, signal.SIGKILL)
                 return
@@ -351,7 +370,9 @@ def run(
         watcher = None
         # A thread, so a slow reading delays neither the timeout nor `elapsed`.
         if budget:
-            watcher = threading.Thread(target=budget.watch, args=(proc.pid, done))
+            watcher = threading.Thread(
+                target=budget.watch, args=(proc.pid, done, timeout, started)
+            )
         hung = False
         try:
             if watcher:
