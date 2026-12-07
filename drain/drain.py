@@ -1262,7 +1262,9 @@ def live_job(workspace):
     except FileNotFoundError:  # no jobs directory is no job
         return None
     except OSError as exc:  # one that cannot be read is a failed look, never "no job"
-        raise DrainError(f"the jobs directory {JOBS_DIR} cannot be read: {exc}") from None
+        raise DrainError(
+            f"the jobs directory {JOBS_DIR} cannot be read: {exc}"
+        ) from None
     for name in names:
         run = Path(JOBS_DIR, name)
         if (run / "exit").exists():
@@ -2048,7 +2050,9 @@ def deploy_after_merge(ctx, before):
     deploy, why = selector_check.deploy_of(ctx.root, ctx.default)
     if why:
         return failed(f"the deploy declaration cannot be read: {why}")
-    if fetched:  # before "no deploy": the stale main may predate the PR's own `Deploy` line
+    if (
+        fetched
+    ):  # before "no deploy": the stale main may predate the PR's own `Deploy` line
         return failed(
             f"{fetched}, so main was not fast-forwarded and its deploy declaration is unread",
             deploy.command if deploy else "",
@@ -2378,8 +2382,7 @@ def hand_to_chris(ctx, anchor, reason, kind):
     if (
         kind == SPEC
     ):  # the spec run's slice workers would otherwise keep working with nobody to merge them
-        for n in bundle[1:]:
-            closed.append(stop_worker(agent_name(ctx, n, TICKET)))
+        closed.extend(stop_worker(agent_name(ctx, n, TICKET)) for n in bundle[1:])
     pane = (
         "its worker's pane is closed"
         if all(closed)
@@ -2393,8 +2396,7 @@ def hand_to_chris(ctx, anchor, reason, kind):
             n,
             f"{HANDED_NOTE} this ticket (bundle {refs(bundle)}). "
             f"Last failure: {reason} The worktree {branch} is kept for inspection and {pane}; "
-            "drain skips this ticket until that worktree is removed."
-            + unread,
+            "drain skips this ticket until that worktree is removed." + unread,
         )
     return bundle
 
@@ -2443,7 +2445,11 @@ def preflight_for_resume(ctx, prog):
         prog.preflight = True
         say(f"unresolved at start: not read ({one_line(exc, 150)})")
         return
-    prog.seen = (queue, waiting, passed)  # a stop during this bundle still names what was read
+    prog.seen = (
+        queue,
+        waiting,
+        passed,
+    )  # a stop during this bundle still names what was read
     say_unresolved(ctx, prog, passed)
 
 

@@ -4571,7 +4571,9 @@ def test_stop_worker_says_whether_the_pane_is_closed_2303(d, monkeypatch):
     assert d.stop_worker("w") is False
 
 
-@pytest.mark.parametrize("closed, said", [(True, "pane is closed"), (False, "may still be running")])
+@pytest.mark.parametrize(
+    "closed, said", [(True, "pane is closed"), (False, "may still be running")]
+)
 def test_a_handoff_comment_says_the_pane_is_closed_only_when_it_is_2303(
     d, ctx, monkeypatch, closed, said
 ):
@@ -4609,7 +4611,9 @@ def test_a_failed_fetch_is_a_deploy_failure_even_when_the_stale_main_declares_no
         return ""
 
     monkeypatch.setattr(d, "git", git)
-    monkeypatch.setattr(d.selector_check, "deploy_of", lambda root, default: (None, None))
+    monkeypatch.setattr(
+        d.selector_check, "deploy_of", lambda root, default: (None, None)
+    )
     result = d.deploy_after_merge(ctx, "abc")
     assert result is not None, "a failed fetch must not read as no deploy"
     assert "git fetch failed" in result["why"]
@@ -4622,12 +4626,16 @@ def test_a_chooser_line_with_prose_beside_its_numbers_bundles_the_anchor_alone_a
     sb.drain("--once", env={"CHOOSER_SAY": "drain bundle: 1 (not #2 or #3)"})
     assert sb.dispatch_runs()[0]["tickets"] == ["1"]
     notes = [
-        b for i, b in sb.state()["comments"] if i == "1" and b.startswith("drain chooser:")
+        b
+        for i, b in sb.state()["comments"]
+        if i == "1" and b.startswith("drain chooser:")
     ]
     assert len(notes) == 1 and "not bare ticket numbers" in notes[0], notes
 
 
-@pytest.mark.parametrize("say", ["drain bundle: none", "drain bundle: 2 3", "drain bundle: 9"])
+@pytest.mark.parametrize(
+    "say", ["drain bundle: none", "drain bundle: 2 3", "drain bundle: 9"]
+)
 def test_a_chooser_line_with_no_anchor_first_bundles_the_anchor_alone_and_says_why_2303(
     sb, say
 ):
@@ -4635,7 +4643,9 @@ def test_a_chooser_line_with_no_anchor_first_bundles_the_anchor_alone_and_says_w
     sb.drain("--once", env={"CHOOSER_SAY": say})
     assert sb.dispatch_runs()[0]["tickets"] == ["1"]
     assert [
-        b for i, b in sb.state()["comments"] if i == "1" and b.startswith("drain chooser:")
+        b
+        for i, b in sb.state()["comments"]
+        if i == "1" and b.startswith("drain chooser:")
     ], say
 
 
@@ -4661,7 +4671,9 @@ def test_a_landing_not_verified_after_a_failed_fetch_is_never_recorded_as_moot_2
 
 def test_a_resume_prompt_that_fails_is_handed_over_not_nudged_2303(d, ctx, monkeypatch):
     ResumeRig(d, ctx, monkeypatch)
-    monkeypatch.setattr(d, "run_group", lambda cmd, cwd, timeout, preexec=None: (1, "timed out"))
+    monkeypatch.setattr(
+        d, "run_group", lambda cmd, cwd, timeout, preexec=None: (1, "timed out")
+    )
     with pytest.raises(d.IdleAfterResume, match="resume prompt failed"):
         d.wait_for_worker(ctx, "implement-1", "repo-1", [1])
 
@@ -4701,14 +4713,18 @@ def test_a_deferred_pr_merged_by_hand_is_dropped_from_the_summary_2303(d, ctx):
         3: {"tickets": [3], "via": "u9", "pr": 9, "line": "x", "outcome": d.DEFERRED},
     }
     d.drop_settled_deferred(ctx, prog)
-    assert sorted(prog.deferred) == [2, 3], "merged is dropped; open and unreadable stay"
+    assert sorted(prog.deferred) == [2, 3], (
+        "merged is dropped; open and unreadable stay"
+    )
 
 
 def test_a_resumed_first_bundle_keeps_the_queue_it_read_as_the_passed_over_list_2303(
     d, ctx, monkeypatch
 ):
     queue, waiting, passed = [(4, "t4", d.TICKET)], [], [(4, "workspace kept")]
-    monkeypatch.setattr(d, "read_frontier", lambda ctx, retry: (queue, waiting, [], passed, None))
+    monkeypatch.setattr(
+        d, "read_frontier", lambda ctx, retry: (queue, waiting, [], passed, None)
+    )
     monkeypatch.setattr(d, "say", lambda text: None)
     monkeypatch.setattr(d, "title_of", lambda ctx, n: "t")
     prog = d.Progress(None)
@@ -4721,7 +4737,9 @@ def test_a_chooser_line_whose_other_numbers_are_no_candidates_leaves_a_comment_2
     sb.drain("--once", env={"CHOOSER_SAY": "drain bundle: 1 9"})
     assert sb.dispatch_runs()[0]["tickets"] == ["1"]
     assert [
-        b for i, b in sb.state()["comments"] if i == "1" and b.startswith("drain chooser:")
+        b
+        for i, b in sb.state()["comments"]
+        if i == "1" and b.startswith("drain chooser:")
     ]
 
 
@@ -4739,7 +4757,13 @@ def test_the_drain_drops_a_deferred_pr_merged_by_hand_before_its_summary_2303(
     ctx.want = None
 
     def pick(ctx, prog):
-        prog.deferred[1] = {"tickets": [1], "via": "u7", "pr": 7, "line": "x", "outcome": d.DEFERRED}
+        prog.deferred[1] = {
+            "tickets": [1],
+            "via": "u7",
+            "pr": 7,
+            "line": "x",
+            "outcome": d.DEFERRED,
+        }
         prog.cause, prog.seen = "queue empty", ([], [], [])
 
     monkeypatch.setattr(d, "next_anchor", pick)
