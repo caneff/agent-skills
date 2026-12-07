@@ -130,7 +130,7 @@ def live_reading() -> tuple[float, float] | None:
     return gate.reading(live_only=True)
 
 
-def weekly_remaining(floor: float = FLOOR_PERCENT) -> tuple[float, float]:
+def weekly_remaining(floor: float) -> tuple[float, float]:
     """(percent of the weekly window remaining, its reset epoch), or Refusal."""
     try:
         read = live_reading()
@@ -367,22 +367,24 @@ def slug(text: str) -> str:
     return text
 
 
-def positive(text: str) -> float:
+def number(text: str) -> float:
+    """`text` as a float, or nan when it is not one."""
     try:
-        value = float(text)
+        return float(text)
     except ValueError:
-        value = math.nan
+        return math.nan
+
+
+def positive(text: str) -> float:
+    value = number(text)
     if not (math.isfinite(value) and value > 0):
         raise argparse.ArgumentTypeError(f"not a positive number: {text!r}")
     return value
 
 
 def percent(text: str) -> float:
-    try:
-        value = float(text)
-    except ValueError:
-        value = math.nan
-    if not (math.isfinite(value) and 0 <= value <= 100):
+    value = number(text)
+    if not 0 <= value <= 100:  # nan fails both bounds
         raise argparse.ArgumentTypeError(f"not a percent from 0 to 100: {text!r}")
     return value
 

@@ -74,12 +74,13 @@ reading prints a `heartbeat: <elapsed>/<limit>, <spent> points of <budget>` line
 to the progress file: it shows the run is alive and the time left, not how close
 the answer is, since points post in lumps minutes late.
 
-It refuses, writing nothing, when under `--floor` percent (default 30) of the
-Gemini weekly quota remains (exit 20, naming the floor that refused) or no reading of it exists (exit 30). A refusal is the
-answer: report it, and do not call `agy` by hand instead.
+It refuses, writing nothing, when too little of the Gemini weekly quota
+remains (exit 20, naming the floor that refused) or no reading of it exists
+(exit 30). A refusal is the answer: report it, and do not call `agy` by hand
+instead.
 
-`--floor <percent>` (0-100, default 30) replaces the 30% floor; use it only when
-the owner has ruled the run may go below it. The per-run `--budget` is unchanged.
+`--floor <percent>` (0-100, default 30) sets how much of the weekly quota must
+remain. The per-run `--budget` is unchanged.
 
 `--budget` is how many points of the weekly quota the run may spend (default
 15). The weekly reading is taken while the session runs. A run that spends more
