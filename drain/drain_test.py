@@ -2493,8 +2493,9 @@ def test_a_spec_held_by_both_labels_names_each(d):
         [
             mem_issue(1, ["spec"]),
             mem_issue(2, ["ready-for-human"], parent=1),
-            mem_issue(3, ["needs-info"], parent=1),
+            # newest first, as GitHub lists them
             mem_issue(4, ["needs-info"], parent=1),
+            mem_issue(3, ["needs-info"], parent=1),
         ]
     )
     assert d.human_held_specs(ctx, {1}) == {
@@ -2508,6 +2509,19 @@ def test_a_needs_info_slice_that_cannot_be_read_stops_the_drain(d):
         broken={"parent_link:2": "boom"},
     )
     with pytest.raises(d.DrainError, match=r"needs-info slices: .*boom"):
+        d.human_held_specs(ctx, {1})
+
+
+def test_a_ready_for_human_issue_with_an_unreadable_parent_line_still_stops_the_drain(
+    d,
+):
+    ctx = _barren_ctx(
+        [
+            mem_issue(1, ["spec"]),
+            mem_issue(2, ["ready-for-human"], body="## Parent\n\nthe big one\n"),
+        ]
+    )
+    with pytest.raises(d.DrainError, match=r"ready-for-human slices: .*the big one"):
         d.human_held_specs(ctx, {1})
 
 

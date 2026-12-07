@@ -73,7 +73,7 @@ Work the **frontier**: any ticket whose blockers are all done. For a purely line
 
 When the source was a tracker issue — a spec or plan these tickets now decompose — keep its `ready-for-agent` label and add `spec`. The `spec` label marks the issue as a parent reference for `/implement-spec`; plain `implement-dispatch` refuses a `spec`-labelled issue, so the label does not send an ordinary agent to build it unsliced. Leave the issue open as the tickets' parent reference; don't otherwise edit its contents.
 
-**While any slice is `needs-info`, the parent is not `ready-for-agent`.** Give it `spec` and `needs-info`, and remove `ready-for-agent` (`gh issue edit <n> --repo <owner>/<repo> --add-label spec,needs-info --remove-label ready-for-agent`; a local `spec.md`'s `Status:` line reads `needs-info`). Once every slice is settled, swap the parent back to `ready-for-agent`. Why: a spec run never dispatches a `needs-info` slice, so its integration PR would close that slice unbuilt, and `drain` and `implement-dispatch --spec` both hold such a spec (#2333).
+**While any slice is `needs-info`, the parent is not `ready-for-agent`.** Give it `spec` and `needs-info`, and remove `ready-for-agent` (`gh issue edit <n> --repo <owner>/<repo> --add-label spec,needs-info --remove-label ready-for-agent`; a local `spec.md`'s `Status:` line reads `needs-info`). Once every slice is settled, swap the parent back to `ready-for-agent`. Why: a spec run never dispatches a `needs-info` slice, so its integration PR would close that slice unbuilt, and `drain` and a fresh `implement-dispatch --spec` both hold such a spec (`--resume` does not check) (#2333).
 
 <local-ticket-template>
 
@@ -93,7 +93,7 @@ When the source was a tracker issue — a spec or plan these tickets now decompo
 
 - [ ] Acceptance criterion 1
 - [ ] Acceptance criterion 2
-- [ ] Live check after merge: <what to look at> (only on the slice that makes a requested live check true; otherwise omit)
+- [ ] Live check after merge: <what to look at> (omit unless one was asked for; see below the templates)
 
 </local-ticket-template>
 
@@ -119,7 +119,7 @@ The end-to-end behaviour this ticket makes work, from the user's perspective —
 
 - [ ] Criterion 1
 - [ ] Criterion 2
-- [ ] Live check after merge: <what to look at> (only on the slice that makes a requested live check true; otherwise omit)
+- [ ] Live check after merge: <what to look at> (omit unless one was asked for; see below the templates)
 
 ## Blocked by
 

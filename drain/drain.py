@@ -47,10 +47,9 @@ PR (#1974). So does a spec with any open slice labelled `ready-for-human` or `ne
 blocked or not and with or without `ready-for-agent` (`--anchor` on it included). A
 `ready-for-human` slice's PR needs Chris's merge and `drain` has no controller session to hand
 it to, so the run would idle and be handed to Chris as a failed build (#2006). A `needs-info`
-slice is never dispatched, so the run's integration PR would close it unbuilt (#2333). Either
-is a `passed over: #<spec> slice #<n> is <label>` line (`slices #<n>, #<m> are <label>` for
-several, the two labels joined by `; `). Waiting on Chris would hold the serial queue on a
-person. A spec with a blocked slice that waits on a slice of another spec,
+slice is never dispatched, so the run's integration PR would close it unbuilt (#2333). Either is
+a `passed over: #<spec> slice #<n> is <label>` line (`slices #<n>, #<m> are <label>` for several,
+the two labels joined by `; `). Waiting on Chris would hold the serial queue on a person. A spec with a blocked slice that waits on a slice of another spec,
 merged into that spec's `spec-<m>` branch and not yet on main, anchors only after spec #<m>:
 #<m> is anchored first when it is startable, else the spec is a `passed over:` line naming #<m>
 and its branch, since nothing else lands that blocker (#2166). When nothing else is startable, a
@@ -704,7 +703,8 @@ def human_held_specs(ctx, specs):
     if not specs:
         return {}
     whys = collections.defaultdict(list)
-    for label in (HUMAN, NEEDS_INFO):
+    # (label, whether a malformed parent line is skipped rather than a stop)
+    for label, skips_malformed in ((HUMAN, False), (NEEDS_INFO, True)):
         held = collections.defaultdict(list)
         try:
             for issue in ctx.tracker.issues(label):
@@ -713,7 +713,7 @@ def human_held_specs(ctx, specs):
                 try:
                     parent = frontier.fetch_parent(ctx.tracker, issue)
                 except tracker.TrackerError as exc:
-                    if label == NEEDS_INFO and is_malformed_parent(exc):
+                    if skips_malformed and is_malformed_parent(exc):
                         continue
                     raise
                 if parent and parent["number"] in specs:
@@ -1355,9 +1355,8 @@ def spec_waiting_on(ctx, spec):
     on any (#2317). Waiting needs every open slice of the spec to be a blocked one whose
     blockers can be named, so these are no wait: a ready slice, an unresolved one, a blocked one
     with no nameable blocker, a `ready-for-human` or `needs-info` slice (it needs Chris, not a
-    blocker), or a
-    read that fails. A spec is never held back on a guess. The frontier is the reader, as at
-    pick time (`barren_specs`)."""
+    blocker), or a read that fails. A spec is never held back on a guess. The frontier is the
+    reader, as at pick time (`barren_specs`)."""
     try:
         listing = asked(ctx.tracker.issues, READY)
         issues = {i["number"]: i for i in listing}

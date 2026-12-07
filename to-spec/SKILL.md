@@ -62,7 +62,7 @@ A list of testing decisions that were made. Include:
 - A description of what makes a good test (only test external behavior, not implementation details)
 - Which modules will be tested
 - Prior art for the tests (i.e. similar types of tests in the codebase)
-- Any live or by-eye check the user asked for, written as a "Live check after merge" item naming the behaviour it checks. `/to-tickets` puts it on the slice that makes that behaviour true; the run close reads only items in that form (`~/.agents/skills/implement-spec/references/run-close-live.md`)
+- Any live or by-eye check the user asked for, written as a "Live check after merge" item naming the behaviour it checks. `/to-tickets` puts it on the slice that makes that behaviour true
 
 ## Out of Scope
 

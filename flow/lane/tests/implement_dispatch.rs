@@ -2776,6 +2776,29 @@ fn spec_mode_refuses_a_spec_with_an_open_needs_info_slice_naming_it_2333() {
 }
 
 #[test]
+fn spec_mode_refuses_a_spec_whose_one_open_slice_is_needs_info_2333() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    let rows = sub_issues(&[(397, "open", "needs-info")]);
+    let scenario = with(&default_scenario(), &[("GH_LABELS", SPEC), ("GH_SUBISSUES_395", "1"), ("GH_SUBISSUE_LIST_395", &rows)]);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--spec", "395"], &scenario);
+    assert!(refused(&out, &f.calls(), &repo, "395", "#395 has open slices labelled needs-info: #397"), "{}", out_text(&out));
+}
+
+#[test]
+fn resume_does_not_check_for_a_needs_info_slice_2333() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    keep_spec_workspace(&repo);
+    let rows = sub_issues(&[(397, "open", "needs-info")]);
+    let scenario = with(&default_scenario(), &[("GH_LABELS", "spec,in-progress"), ("GH_SUBISSUE_LIST_395", &rows)]);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--spec", "395", "--resume"], &scenario);
+    assert!(out.status.success(), "{}", out_text(&out));
+}
+
+#[test]
 fn spec_mode_dispatches_when_no_open_slice_is_needs_info_2333() {
     let f = Fixture::new();
     f.reset_home(true);
@@ -2790,7 +2813,7 @@ fn spec_mode_dispatches_when_no_open_slice_is_needs_info_2333() {
 
 #[test]
 fn spec_mode_refuses_when_its_slices_labels_cannot_be_read_2333() {
-    for (key, value) in [("GH_SUBISSUE_LIST_FAIL_395", "1"), ("GH_SUBISSUE_LIST_395", ""), ("GH_SUBISSUE_LIST_395", "[[{\"number\":396}]]")] {
+    for (key, value) in [("GH_SUBISSUE_LIST_FAIL_395", "1"), ("GH_SUBISSUE_LIST_395", ""), ("GH_SUBISSUE_LIST_395", "[[{\"number\":396},{\"number\":397}]]"), ("GH_SUBISSUE_LIST_395", "[[]]")] {
         let f = Fixture::new();
         f.reset_home(true);
         let repo = f.mkfixture("sudokumaker-custom-constraints", "main");

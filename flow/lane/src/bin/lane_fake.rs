@@ -60,6 +60,11 @@ const HERDR_PANE_VERBS: &[&str] = &[
 const HERDR_WORKSPACE_VERBS: &[&str] = &["list", "create", "get", "focus", "rename", "report-metadata", "close"];
 const HERDR_STATUS_VERBS: &[&str] = &["server", "client"];
 
+/// A spec's slice count: GH_SUBISSUES_<n>, else GH_SUBISSUES, else 0.
+fn subissue_total(n: &str) -> String {
+    env::var(format!("GH_SUBISSUES_{n}")).or_else(|_| env::var("GH_SUBISSUES")).unwrap_or_else(|_| "0".into())
+}
+
 fn role_of(arg0: &str) -> String {
     Path::new(arg0).file_name().and_then(|f| f.to_str()).unwrap_or(arg0).to_string()
 }
@@ -282,7 +287,7 @@ fn run_gh(args: &[String]) -> ExitCode {
                 eprintln!("sub-issue read failed");
                 return ExitCode::FAILURE;
             }
-            println!("{}", env::var(format!("GH_SUBISSUES_{n}")).or_else(|_| env::var("GH_SUBISSUES")).unwrap_or_else(|_| "0".into()));
+            println!("{}", subissue_total(n));
             return ExitCode::SUCCESS;
         }
         let row = match env::var(format!("GH_ISSUE_{n}")) {
@@ -347,15 +352,22 @@ fn run_gh(args: &[String]) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     // `api --paginate --slurp repos/<o>/<r>/issues/<n>/sub_issues`:
-    // GH_SUBISSUE_LIST_<n> is the pages verbatim, unset is no sub-issue
-    // listed; GH_SUBISSUE_LIST_FAIL_<n> fails the read.
+    // GH_SUBISSUE_LIST_<n> is the pages verbatim, unset is as many open
+    // unlabelled rows as the slice count below; GH_SUBISSUE_LIST_FAIL_<n>
+    // fails the read.
     let listed = if a0 == "api" { api_path.strip_suffix("/sub_issues").and_then(|p| p.rsplit('/').next()) } else { None };
     if let Some(n) = listed {
         if env::var(format!("GH_SUBISSUE_LIST_FAIL_{n}")).is_ok() {
             eprintln!("gh: Server Error (HTTP 502)");
             return ExitCode::FAILURE;
         }
-        println!("{}", env::var(format!("GH_SUBISSUE_LIST_{n}")).unwrap_or_else(|_| "[[]]".into()));
+        let unlisted = || {
+            let rows: Vec<String> = (0..subissue_total(n).parse().unwrap_or(0))
+                .map(|i: u32| format!("{{\"number\":{},\"state\":\"open\",\"labels\":[]}}", 9000 + i))
+                .collect();
+            format!("[[{}]]", rows.join(","))
+        };
+        println!("{}", env::var(format!("GH_SUBISSUE_LIST_{n}")).unwrap_or_else(|_| unlisted()));
         return ExitCode::SUCCESS;
     }
     // `api repos/<o>/<r>/issues/<n>/parent`: GH_PARENT_<n> is the parent's
