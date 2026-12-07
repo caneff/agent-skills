@@ -1861,12 +1861,12 @@ def test_a_failed_check_prompts_the_worker_with_the_reason_and_waits_for_it_to_s
     assert prompts[0][4:7] == ["--wait", "--until", "working"]
 
 
-def test_a_blocked_worker_is_nudged_with_the_reason_the_pr_is_not_up(sb):
+def test_a_blocked_worker_with_no_pr_is_handed_over_and_never_prompted_2303(sb):
     sb.write_state({1: {}})
     sb.drain("--once", env={"FAIL_TICKETS": "1", "HERDR_STATUS": "blocked"})
-    prompt = next(c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"])
-    assert "the PR is not up yet" in prompt[3]
-    assert "is blocked with no PR" in prompt[3]
+    assert [c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]] == []
+    assert "is blocked with no PR" in sb.handed_comment(1)[0]
+    assert "ready-for-human" in sb.labels(1)
 
 
 def test_a_plain_worker_idle_with_no_pr_is_resumed_once_then_handed_over_2151(sb):
@@ -4522,3 +4522,263 @@ def test_a_failed_wait_for_a_slot_withdraws_the_anchor_note_2301(sb):
     hand_dispatch(sb, 1)
     sb.drain("--once", env={"HERDR_GONE": "1"})
     assert sb.labels(1) == ["in-progress"] and sb.handed_comment(1) == []
+
+
+# --- #2303: smaller absent-answer and dead-promise fixes ---------------------------------------
+
+SHA40 = "a" * 40
+
+
+@pytest.mark.parametrize(
+    "body, expected",
+    [
+        (f"Seam run at: {SHA40}", SHA40),
+        (f"Seam run at: {SHA40}\nSeam run at: {SHA40}", SHA40),
+        (f"Seam run at: {SHA40}\nSeam run at: abc1234", None),
+        (f"Seam run at: abc1234\nSeam run at: {SHA40}", None),
+        (f"Seam run at: {SHA40} (green)", None),
+        (f"Seam run at: {SHA40}\nSeam run at: {'b' * 40}", None),
+        ("no line", None),
+    ],
+)
+def test_a_seam_run_line_that_is_not_a_bare_full_sha_keeps_the_rerun_2303(
+    d, body, expected
+):
+    assert d.worker_ran_on(body) == expected
+
+
+def test_stop_worker_says_whether_the_pane_is_closed_2303(d, monkeypatch):
+    import shellcmd
+
+    closed = []
+    monkeypatch.setattr(shellcmd, "herdr", lambda args, **kw: closed.append(args))
+    monkeypatch.setattr(d, "agent_info", lambda name: {"pane_id": "p1"})
+    assert d.stop_worker("w") is True and closed == [["pane", "close", "p1"]]
+    monkeypatch.setattr(d, "agent_info", lambda name: None)
+    assert d.stop_worker("w") is True, "a worker already gone has no pane left"
+
+    def cannot_ask(name):
+        raise d.DrainStop("herdr is down")
+
+    monkeypatch.setattr(d, "agent_info", cannot_ask)
+    assert d.stop_worker("w") is False, "a herdr that cannot be asked closed nothing"
+    monkeypatch.setattr(d, "agent_info", lambda name: {"pane_id": "p1"})
+
+    def refuse(args, **kw):
+        raise shellcmd.CmdError("herdr pane close p1: refused")
+
+    monkeypatch.setattr(shellcmd, "herdr", refuse)
+    assert d.stop_worker("w") is False
+
+
+@pytest.mark.parametrize(
+    "closed, said", [(True, "pane is closed"), (False, "may still be running")]
+)
+def test_a_handoff_comment_says_the_pane_is_closed_only_when_it_is_2303(
+    d, ctx, monkeypatch, closed, said
+):
+    import tracker
+
+    ctx.tracker = tracker.MemoryTracker(
+        [mem_issue(5, ["in-progress"], assignees=[{"login": "me"}])]
+    )
+    monkeypatch.setattr(d, "stop_worker", lambda name: closed)
+    monkeypatch.setattr(d, "bundle_of", lambda ctx, anchor, kind: [5])
+    d.hand_to_chris(ctx, 5, "boom.", d.TICKET)
+    comment = ctx.tracker.issue(5)["comments"][-1]["body"]
+    assert said in comment
+    assert ("pane is closed" in comment) is closed
+
+
+def test_an_unreadable_jobs_directory_is_not_no_job_2303(d, tmp_path, monkeypatch):
+    blocked = tmp_path / "jobs-is-a-file"
+    blocked.write_text("")
+    monkeypatch.setattr(d, "JOBS_DIR", str(blocked))
+    with pytest.raises(d.DrainError, match="jobs"):
+        d.live_job(str(tmp_path))
+    monkeypatch.setattr(d, "JOBS_DIR", str(tmp_path / "missing"))
+    assert d.live_job(str(tmp_path)) is None
+
+
+def test_a_failed_fetch_is_a_deploy_failure_even_when_the_stale_main_declares_none_2303(
+    d, ctx, monkeypatch
+):
+    ctx.default = "origin/main"
+
+    def git(args, cwd=None, **kw):
+        if args[0] == "fetch":
+            raise d.DrainError("no route to origin")
+        return ""
+
+    monkeypatch.setattr(d, "git", git)
+    monkeypatch.setattr(
+        d.selector_check, "deploy_of", lambda root, default: (None, None)
+    )
+    result = d.deploy_after_merge(ctx, "abc")
+    assert result is not None, "a failed fetch must not read as no deploy"
+    assert "git fetch failed" in result["why"]
+
+
+def test_a_chooser_line_with_prose_beside_its_numbers_bundles_the_anchor_alone_and_says_why_2303(
+    sb,
+):
+    sb.write_state({1: {}, 2: {}, 3: {}})
+    sb.drain("--once", env={"CHOOSER_SAY": "drain bundle: 1 (not #2 or #3)"})
+    assert sb.dispatch_runs()[0]["tickets"] == ["1"]
+    notes = [
+        b
+        for i, b in sb.state()["comments"]
+        if i == "1" and b.startswith("drain chooser:")
+    ]
+    assert len(notes) == 1 and "not bare ticket numbers" in notes[0], notes
+
+
+@pytest.mark.parametrize(
+    "say", ["drain bundle: none", "drain bundle: 2 3", "drain bundle: 9"]
+)
+def test_a_chooser_line_with_no_anchor_first_bundles_the_anchor_alone_and_says_why_2303(
+    sb, say
+):
+    sb.write_state({1: {}, 2: {}, 3: {}})
+    sb.drain("--once", env={"CHOOSER_SAY": say})
+    assert sb.dispatch_runs()[0]["tickets"] == ["1"]
+    assert [
+        b
+        for i, b in sb.state()["comments"]
+        if i == "1" and b.startswith("drain chooser:")
+    ], say
+
+
+def test_a_landing_not_verified_after_a_failed_fetch_is_never_recorded_as_moot_2303(
+    d, ctx, monkeypatch
+):
+    ctx.default = "origin/main"
+    monkeypatch.setattr(d, "cleanup_notes", lambda ctx, branch: [])
+
+    def git(args, cwd=None, **kw):
+        raise d.DrainError("no route to origin")
+
+    monkeypatch.setattr(d, "git", git)
+    monkeypatch.setattr(d, "closing_commit", lambda ctx, n: None)
+    monkeypatch.setattr(d, "closes_commit", lambda ctx, n: None)
+    [result] = d.finish_closed(ctx, "implement-1", [1])
+    assert result["outcome"] == d.UNVERIFIED
+    assert "landing not verified" in result["via"] and "fetch" in result["via"]
+    monkeypatch.setattr(d, "git", lambda args, cwd=None, **kw: "")
+    [result] = d.finish_closed(ctx, "implement-1", [1])
+    assert result["outcome"] == d.CLOSED, "with a good fetch an absent commit is moot"
+
+
+def test_a_resume_prompt_that_fails_is_handed_over_not_nudged_2303(d, ctx, monkeypatch):
+    ResumeRig(d, ctx, monkeypatch)
+    monkeypatch.setattr(
+        d, "run_group", lambda cmd, cwd, timeout, preexec=None: (1, "timed out")
+    )
+    with pytest.raises(d.IdleAfterResume, match="resume prompt failed"):
+        d.wait_for_worker(ctx, "implement-1", "repo-1", [1])
+
+
+def test_a_blocked_worker_with_no_pr_past_the_grace_is_handed_over_without_a_nudge_2303(
+    d, ctx, monkeypatch
+):
+    rig = ResumeRig(d, ctx, monkeypatch)
+    monkeypatch.setattr(d, "agent_status", lambda name: "blocked")
+    with pytest.raises(d.IdleAfterResume, match="blocked"):
+        d.wait_for_worker(ctx, "implement-1", "repo-1", [1])
+    assert rig.prompts == []
+
+
+def test_a_queue_emptied_only_by_dispatch_read_failures_does_not_end_as_a_bare_nothing_to_drain_2303(
+    sb,
+):
+    sb.write_state({1: {}})
+    r = sb.drain(env={"READ_FAIL_TICKETS": "1"})
+    assert "no startable ticket" not in r.stdout, r.stdout
+    assert "nothing to drain" not in r.stdout, r.stdout
+    assert r.returncode == 1, r.stdout
+    assert "stopped: every ready ticket's dispatch could not read GitHub" in r.stdout
+    assert "#1 dispatch could not read GitHub for it" in r.stdout
+
+
+def test_a_deferred_pr_merged_by_hand_is_dropped_from_the_summary_2303(d, ctx):
+    import tracker
+
+    ctx.tracker = tracker.MemoryTracker(
+        [], pr_views={7: {"state": "MERGED"}, 8: {"state": "OPEN"}}
+    )
+    prog = d.Progress(None)
+    prog.deferred = {
+        1: {"tickets": [1], "via": "u7", "pr": 7, "line": "x", "outcome": d.DEFERRED},
+        2: {"tickets": [2], "via": "u8", "pr": 8, "line": "x", "outcome": d.DEFERRED},
+        3: {"tickets": [3], "via": "u9", "pr": 9, "line": "x", "outcome": d.DEFERRED},
+    }
+    d.drop_settled_deferred(ctx, prog)
+    assert sorted(prog.deferred) == [2, 3], (
+        "merged is dropped; open and unreadable stay"
+    )
+
+
+def test_a_resumed_first_bundle_keeps_the_queue_it_read_as_the_passed_over_list_2303(
+    d, ctx, monkeypatch
+):
+    queue, waiting, passed = [(4, "t4", d.TICKET)], [], [(4, "workspace kept")]
+    monkeypatch.setattr(
+        d, "read_frontier", lambda ctx, retry: (queue, waiting, [], passed, None)
+    )
+    monkeypatch.setattr(d, "say", lambda text: None)
+    monkeypatch.setattr(d, "title_of", lambda ctx, n: "t")
+    prog = d.Progress(None)
+    d.preflight_for_resume(ctx, prog)
+    assert prog.seen == (queue, waiting, passed)
+
+
+def test_a_chooser_line_whose_other_numbers_are_no_candidates_leaves_a_comment_2303(sb):
+    sb.write_state({1: {}, 2: {}})
+    sb.drain("--once", env={"CHOOSER_SAY": "drain bundle: 1 9"})
+    assert sb.dispatch_runs()[0]["tickets"] == ["1"]
+    assert [
+        b
+        for i, b in sb.state()["comments"]
+        if i == "1" and b.startswith("drain chooser:")
+    ]
+
+
+def test_a_deferred_result_names_its_pr_2303(d, ctx):
+    exc = d.Deferred("line", view={"number": 7, "url": "u7"})
+    assert d.defer(ctx, [1], exc)["pr"] == 7
+
+
+def test_the_drain_drops_a_deferred_pr_merged_by_hand_before_its_summary_2303(
+    d, ctx, monkeypatch
+):
+    import tracker
+
+    ctx.tracker = tracker.MemoryTracker([], pr_views={7: {"state": "MERGED"}})
+    ctx.want = None
+
+    def pick(ctx, prog):
+        prog.deferred[1] = {
+            "tickets": [1],
+            "via": "u7",
+            "pr": 7,
+            "line": "x",
+            "outcome": d.DEFERRED,
+        }
+        prog.cause, prog.seen = "queue empty", ([], [], [])
+
+    monkeypatch.setattr(d, "next_anchor", pick)
+    assert d.drain(ctx, 1, "--once").deferred == []
+
+
+def test_a_slice_pane_herdr_could_not_close_is_not_worded_as_closed_2303(
+    d, ctx, monkeypatch
+):
+    import tracker
+
+    ctx.tracker = tracker.MemoryTracker(
+        [mem_issue(5, ["in-progress"]), mem_issue(6, ["in-progress"], parent=5)]
+    )
+    monkeypatch.setattr(d, "stop_worker", lambda name: not name.endswith("-6"))
+    monkeypatch.setattr(d, "bundle_of", lambda ctx, anchor, kind: [5, 6])
+    d.hand_to_chris(ctx, 5, "boom.", d.SPEC)
+    assert "may still be running" in ctx.tracker.issue(5)["comments"][-1]["body"]
