@@ -8,7 +8,9 @@ has reported a 10/10 over broken-looking shots before.
 
 **Run it only when the run merged something.** A run that merged nothing says
 "live layer not run: nothing merged". A repo with no declared live layer gets
-no ask: say "no live layer declared". The layer is declared in the repo's
+no ask and no run: say "no live layer declared", and under it list every owed
+live check (step 1 names them) as owed by hand, ticket by ticket (#2331;
+nothing else records them). The layer is declared in the repo's
 `AGENTS.md` § End-to-end seam, as a layer above its merge seam: `./e2e.sh` in
 twitch-rules-scroller (#1392).
 
