@@ -1861,12 +1861,12 @@ def test_a_failed_check_prompts_the_worker_with_the_reason_and_waits_for_it_to_s
     assert prompts[0][4:7] == ["--wait", "--until", "working"]
 
 
-def test_a_blocked_worker_is_nudged_with_the_reason_the_pr_is_not_up(sb):
+def test_a_blocked_worker_with_no_pr_is_handed_over_and_never_prompted_2303(sb):
     sb.write_state({1: {}})
     sb.drain("--once", env={"FAIL_TICKETS": "1", "HERDR_STATUS": "blocked"})
-    prompt = next(c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"])
-    assert "the PR is not up yet" in prompt[3]
-    assert "is blocked with no PR" in prompt[3]
+    assert [c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]] == []
+    assert "is blocked with no PR" in sb.handed_comment(1)[0]
+    assert "ready-for-human" in sb.labels(1)
 
 
 def test_a_plain_worker_idle_with_no_pr_is_resumed_once_then_handed_over_2151(sb):
