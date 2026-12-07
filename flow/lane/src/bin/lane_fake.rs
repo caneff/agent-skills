@@ -12,8 +12,8 @@
 //! HERDR_WORKSPACES, HERDR_LIST_FAIL (only `agent list` fails), HERDR_FAIL, HERDR_PANE_CLOSE_FAIL, GH_ASSIGNEES,
 //! GH_ISSUE_EDIT_FAIL, GH_PR_CLOSES, GH_PR_CLOSES_FAIL for merge-cleanup;
 //! GH_PR_STATUS for controller-restore's `--json number,state` PR lookup;
-//! GH_SUBISSUES_<n>, GH_PARENT_<n>, GH_NEEDS_INFO_LIST and the `git` role's GIT_BEFORE_PUSH for a
-//! spec's integration branch. A third role, `git`, is a passthrough proxy
+//! GH_SUBISSUES_<n>, GH_PARENT_<n>, GH_NEEDS_INFO_LIST(_FAIL) and the `git`
+//! role's GIT_BEFORE_PUSH for a spec's integration branch. A third role, `git`, is a passthrough proxy
 //! to the real binary (`REAL_GIT`, an absolute path) rather than a
 //! scenario stub, since replicating real git is not this fake's job;
 //! `GIT_HANG`/`GH_HANG` make it or `gh` hang forever on a call whose args

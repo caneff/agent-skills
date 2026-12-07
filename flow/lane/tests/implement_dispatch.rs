@@ -2865,7 +2865,6 @@ fn spec_mode_dispatches_past_needs_info_issues_that_are_not_its_slices_2335() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    let pr = "{\"number\":404,\"body\":\"Part of #395\",\"pull_request\":{}}";
     let others = needs_info_list(&[
         (397, "Part of #500"),
         (398, "Part of #3950"),
@@ -2873,10 +2872,16 @@ fn spec_mode_dispatches_past_needs_info_issues_that_are_not_its_slices_2335() {
         (400, "## Parent\n\nhttps://github.com/caneff/other/issues/395\n"),
         (401, "## Parent\n\nsee other/repo#395\n"),
         (402, "see #395\n"),
+        (405, "Part of #395abc\n"),
+        (406, "Part of#395\n"),
+        (407, "## Parent\n\n[#395](https://example.com/x)\n"),
+        (408, "> Part of #395\n"),
         // The sub-issue link outranks the body line, as frontier.py reads it.
         (403, "Part of #395"),
     ]);
-    let listed = others.replace("]]", &format!(",{pr}]]"));
+    let mut pages: Vec<Vec<serde_json::Value>> = serde_json::from_str(&others).unwrap();
+    pages[0].push(serde_json::json!({"number": 404, "body": "Part of #395", "pull_request": {}}));
+    let listed = serde_json::to_string(&pages).unwrap();
     let scenario = with(&default_scenario(), &[("GH_LABELS", SPEC), ("GH_NEEDS_INFO_LIST", &listed), ("GH_PARENT_403", "500")]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--spec", "395"], &scenario);
     assert!(out.status.success(), "{}", out_text(&out));
@@ -2916,6 +2921,31 @@ fn a_ticket_whose_body_names_a_parent_with_no_sub_issue_link_is_refused() {
         let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
         assert!(refused(&out, &f.calls(), &repo, "395", "no sub-issue link"), "{body:?}: {}", out_text(&out));
     }
+}
+
+#[test]
+fn a_ticket_whose_body_names_a_parent_this_repo_cannot_place_is_refused_2335() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    push_integration_branch(&repo, "spec-500");
+    for body in ["Part of other/repo#5\n", "## Parent\n\nhttps://github.com/caneff/other/issues/5\n"] {
+        f.reset_home(true);
+        let scenario = with(&default_scenario(), &[("GH_BODY_395", body)]);
+        let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
+        assert!(refused(&out, &f.calls(), &repo, "395", "no sub-issue link"), "{body:?}: {}", out_text(&out));
+    }
+}
+
+#[test]
+fn a_ticket_that_only_quotes_a_parent_line_dispatches_as_a_lone_ticket_2335() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    push_integration_branch(&repo, "spec-500");
+    let scenario = with(&default_scenario(), &[("GH_BODY_395", "> Part of #500\n")]);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
+    assert!(out.status.success(), "{}", out_text(&out));
 }
 
 #[test]

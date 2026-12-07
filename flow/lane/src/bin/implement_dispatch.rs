@@ -212,7 +212,8 @@ named without --clump, --clump names one or goes with --spec, it has an open
 blocker, a cap above is reached, spec mode
 names an issue without the spec label or with ready-for-human, with an open
 slice (a sub-issue, or a ticket whose body parent line names it) labelled
-needs-info (--resume does not check it) or names more than one, or carries --run, plain mode names one with the spec label, --run
+needs-info (--resume does not check it) or names more
+than one, or carries --run, plain mode names one with the spec label, --run
 names no run id, no controller is named or
 found, the herdr server is not running, claude onboarding is incomplete, the
 herdr agent name is taken, or the workspace path or branch already exists.
@@ -1120,14 +1121,16 @@ fn slice_count(slug: &str, n: &str) -> Result<u64, String> {
 /// a slice nobody could read is not a slice that waits on nothing.
 fn needs_info_slices(slug: &str, n: &str, total: u64) -> Result<Vec<u64>, String> {
     let fail = |why: String| format!("cannot read the slices' labels of #{n}: {why}");
+    let spec: u64 = n.parse().map_err(|_| fail(format!("{n:?} is not an issue number")))?;
     let rows = |path: String| -> Result<Vec<Value>, String> {
+        let fail_read = |why: String| fail(format!("{why}, reading {path}"));
         let out = quiet_stdout_bounded("gh", &["api", "--paginate", "--slurp", &path], gh_query_timeout())
-            .map_err(fail)?
-            .ok_or_else(|| fail("gh api failed".into()))?;
-        let pages: Vec<Vec<Value>> = serde_json::from_str(&out).map_err(|e| fail(format!("gh answered something other than pages of issues ({e})")))?;
+            .map_err(fail_read)?
+            .ok_or_else(|| fail_read("gh api failed".into()))?;
+        let pages: Vec<Vec<Value>> = serde_json::from_str(&out).map_err(|e| fail_read(format!("gh answered something other than pages of issues ({e})")))?;
         // An empty listing is one empty page, so no page at all is no answer.
         if pages.is_empty() {
-            return Err(fail("gh answered no page".into()));
+            return Err(fail_read("gh answered no page".into()));
         }
         Ok(pages.into_iter().flatten().collect())
     };
@@ -1155,7 +1158,7 @@ fn needs_info_slices(slug: &str, n: &str, total: u64) -> Result<Vec<u64>, String
         let (Some(number), Some(body)) = (row["number"].as_u64(), row.get("body").filter(|b| b.is_string() || b.is_null())) else {
             return Err(fail(format!("a needs-info issue with no number or body: {row}")));
         };
-        if seen.contains(&number) || !matches!(body_parent(body.as_str().unwrap_or(""), slug), BodyParent::Here(p) if p.to_string() == n) {
+        if seen.contains(&number) || !matches!(body_parent(body.as_str().unwrap_or(""), slug), BodyParent::Here(p) if p == spec) {
             continue;
         }
         // The sub-issue link outranks the body line, as in frontier.py.
@@ -1199,9 +1202,13 @@ enum BodyParent {
 
 /// The parent issue a ticket body declares, the way `/to-tickets` writes one:
 /// a `Part of #<n>` line, a `Part of` line linking this repo's issue, or a
-/// `#<n>` or such link under a `Parent` heading. Quoted lines are skipped. A
-/// port of `implement-spec/frontier.py`'s `_parent_number`: a change to one
-/// is a change to both.
+/// `#<n>` or such link under a `Parent` heading. Quoted lines are skipped.
+///
+/// `Here` is the number `implement-spec/frontier.py`'s `_parent_number`
+/// returns: a change to one is a change to both. The other two split
+/// differently from its `None` and its raise: an empty or prose `Parent`
+/// section is `Absent` here and raises there, and a prose `Part of` line
+/// mentioning a `#<n>` is `Unresolved` here and `None` there.
 fn body_parent(body: &str, slug: &str) -> BodyParent {
     let leading_number = |s: &str| -> Option<u64> {
         let end = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
