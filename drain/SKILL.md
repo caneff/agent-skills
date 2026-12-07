@@ -12,7 +12,8 @@ the docstring of `drain/drain.py` (#1403); this skill restates none of it.
 no flags while `job-run --status drain-<repo-short>` says `alive` (that run's
 batch is what it lists); with flags while one is alive, `job-run` refuses a
 second run, and the refusal is reported as it stands. Neither case runs the
-steps below.
+steps below in full. `<repo-short>` always comes from Start step 1, and
+flags while one is alive run Start step 2 so `job-run` refuses.
 
 ## The seam's exit codes
 
@@ -136,4 +137,6 @@ then the summary:
   Run it once per drain, and only when the drain merged something; the
   `deploy: <line>` lines under each merged ticket set are among its owed
   checks. It names its own report lines ("live layer not run: ...", "no live
-  layer declared").
+  layer declared"). A repo that declares a live layer but has no ruling that
+  a run needs no go gets an ask for Chris's go, not a run (the shared step's
+  item 3).
