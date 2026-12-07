@@ -56,11 +56,13 @@ The maintainer invokes `/triage` and describes what they want in natural languag
 
 ## Audit records
 
-An issue titled `Audit record: <repo> <sweep-id>` is an `all-audits --multi`
+An issue titled `Audit record: <repo> <sweep-id>` is an `/all-audits multi`
 record, not an ordinary issue: never triage it by labels, comments and a brief.
-Run `/all-audits triage <issue>` instead (`all-audits/SKILL.md` § Triage), and
-leave the record's state to that flow, which closes it. In the buckets below,
-tag such an item `[audit]` and route it the same way.
+`all-audits` is not model-invocable, so do not run it: put
+`/all-audits triage <issue>` in the report as a line for the maintainer to type
+(`all-audits/SKILL.md` § Triage), and leave the record's state to that flow,
+which closes it. In the buckets below, tag such an item `[audit]` and route it
+the same way.
 
 ## Show what needs attention
 
@@ -98,8 +100,10 @@ per-issue work:
 
 1. **Worth talking about** — a design or scope decision only the maintainer
    can make. Name the decision in one line. Merge issues that share it.
-2. **Handle myself now** — one-liners in docs or config; batch them into one
-   commit. The commit carries `Closes #<n>` for each issue it handles; on
+2. **Handle myself now** — one-liners in files Gate 2 does not count as code
+   (`flow/claude/WORKFLOW.md` § Gate 2 — the two lanes); batch them into one
+   commit. A one-liner in a `SKILL.md`, hook, CI config or other code is not
+   one of these: it goes to bucket 3 as a `ready-for-agent` ticket. The commit carries `Closes #<n>` for each issue it handles; on
    the default branch of a GitHub repo that closes them, anywhere else close
    each by hand with the sha.
 3. **Brief and label without discussion** — spec already clear; post the
@@ -129,7 +133,9 @@ walked item gets: gather context, verify the claim, then § Triage a specific
 issue or PR step 5. It skips only the wait for direction. On a large list the
 sort still runs, and its message below stands in for the sort's confirm:
 bucket 1 is the contested set, buckets 2 and 3 are applied. Batch the
-one-line docs and config edits into one commit, as in the large-list buckets.
+one-liners into one commit, under the large-list bucket 2 limit: files Gate 2
+does not count as code. A `SKILL.md`, hook, CI or other code one-liner becomes
+a `ready-for-agent` ticket instead.
 
 These items are contested and go to the maintainer as questions, never
 decided by the agent:
@@ -140,6 +146,7 @@ decided by the agent:
 - an item whose claim did not verify, or whose evidence is thin, so the route
   rests on a guess;
 - an item that needs grilling (step 4) before it has a route;
+- an item whose route depends on a contested item;
 - an item whose state roles conflict (§ Roles), a design or scope decision
   (large-list bucket 1), or a transition that looks unusual.
 
@@ -150,7 +157,7 @@ rejection decided by the maintainer's answer is applied then, not before.
 
 ## Triage a specific issue or PR
 
-1. **Gather context.** Read the full issue or PR (body, comments, labels, author, dates; for a PR, the diff too). Parse any prior triage notes so you don't re-ask resolved questions. Explore the codebase using the project's domain glossary, respecting ADRs in the area. Run two checks against the codebase: (a) **redundancy** — search for an existing implementation of the requested behavior by domain concept (not just the request's wording), and report where you looked. If found, it's an already-implemented `wontfix` (step 5). (b) **prior rejection** — read `.out-of-scope/*.md` and surface any that resembles this request.
+1. **Gather context.** Read the full issue or PR (body, comments, labels, author, dates; for a PR, the diff too). Parse any prior triage notes so you don't re-ask resolved questions. Explore the codebase using the project's domain glossary, respecting ADRs in the area. Run three checks: (a) **redundancy** — search for an existing implementation of the requested behavior by domain concept (not just the request's wording), and report where you looked. If found, it's an already-implemented `wontfix` (step 5). (b) **prior rejection** — read `.out-of-scope/*.md` and surface any that resembles this request. (c) **open duplicate** — search the open issues by the same domain concept, not just the request's wording (`gh issue list --repo <owner>/<repo> --state open --search "<concept>"`). A match is a duplicate `wontfix` (step 5).
 
 2. **Verify the claim.** Before recommending or grilling, check that the claim holds up. For a bug, reproduce it from the reporter's steps. For a PR, confirm the diff does what it claims — check it out, run the relevant tests or commands. Record what happened: confirmed (with code path), failed, or insufficient detail (a strong `needs-info` signal). A confirmed verification makes a much stronger agent brief.
 
@@ -159,19 +166,22 @@ rejection decided by the maintainer's answer is applied then, not before.
 4. **Grill (if needed).** If the request needs fleshing out, call the Skill tool twice, for "grilling" and "domain-modeling", and grill it into shape a round of questions at a time, sharpening domain terms and updating `GLOSSARY.md`/ADRs inline as decisions land.
 
 5. **Apply the outcome:**
-   - `ready-for-agent` — post an agent brief comment ([AGENT-BRIEF.md](AGENT-BRIEF.md)).
-   - `ready-for-human` — same structure as an agent brief, but note why it can't be delegated (judgment calls, external access, design decisions, manual testing).
+   - `ready-for-agent` — post an agent brief comment ([AGENT-BRIEF.md](AGENT-BRIEF.md)), and pass the blocker gate below.
+   - `ready-for-human` — same structure as an agent brief, but note why it can't be delegated (judgment calls, external access, manual testing), and pass the blocker gate below. An open design decision is `needs-info`, never `ready-for-human` (`docs/agents/issue-tracker.md` § Grilling gate on new tickets).
    - `needs-info` — post triage notes (template below).
-   - `backlog` — leave the issue open and name the gate in a comment: what has to land before it moves, and which role it moves to then. Choose this only when you can name that gate — a dependency, a decision, a season. If nothing would ever unpark it, the honest answer is `wontfix`.
+   - `backlog` — leave the issue open and name the gate in a comment: what has to land before it moves, and which role it moves to then. Choose this only when you can name that gate — a dependency, a decision, a season. If nothing would ever unpark it, the honest answer is `wontfix`. A ticket whose blocker is still `needs-info` is `backlog` with that blocker as its gate, never `ready-for-agent`: a blocker closed as `wontfix` frees its dependents just as a landed one does.
    - `wontfix` — close, with the comment depending on *why*:
      - **Already implemented** — the change already exists in the codebase. Point to where it lives; do **not** write to `.out-of-scope/` (that KB is for *rejected* requests, not built ones).
+     - **Duplicate** — an open issue already asks for it. Copy any new detail onto that ticket as a comment, then close with `gh issue close <n> --repo <owner>/<repo> --duplicate-of <m>`. Write **no** `.out-of-scope/` entry: the request is queued, not rejected.
      - **Rejected (bug)** — polite explanation, then close.
      - **Rejected (enhancement)** — write to `.out-of-scope/`, link to it from a comment, then close ([OUT-OF-SCOPE.md](OUT-OF-SCOPE.md)).
    - `needs-triage` — apply the role. Optional comment if there's partial progress.
 
+   **Blocker gate**, for an issue moving to `ready-for-agent` or `ready-for-human`. A ticket with neither native dependency edges nor a `## Blocked by` section reads as unblocked and is dispatched at once. So the issue body ends with a `## Blocked by` section in `file-ticket`'s grammar (the grammar section of `implement-spec/references/frontier.md`): one `- #<m>` line per blocker, or `- None — can start immediately.` Replace a section or `Blocked by:` line the body already has; two declarations read as unresolved. Then add the native edge for each blocker: `gh issue edit <n> --repo <owner>/<repo> --add-blocked-by <m>`.
+
 ## Quick state override
 
-If the maintainer says "move #42 to ready-for-agent", trust them and apply the role directly. Confirm what you're about to do (role changes, comment, close), then act. Skip grilling. If moving to `ready-for-agent` without a grilling session, ask whether they want to write an agent brief.
+If the maintainer says "move #42 to ready-for-agent", trust them and apply the role directly. Confirm what you're about to do (role changes, comment, close), then act. Skip grilling, never the blocker gate (step 5). If moving to `ready-for-agent` without a grilling session, ask whether they want to write an agent brief.
 
 ## Needs-info template
 

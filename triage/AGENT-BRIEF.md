@@ -2,6 +2,8 @@
 
 An agent brief is a structured comment posted on a GitHub issue or PR when it moves to `ready-for-agent`. It is the authoritative specification that an AFK agent will work from. The original body and discussion are context — the agent brief is the contract.
 
+When the brief changes what an issue's body asks, rewrite the body to match the brief: a worker lets no comment but a `**Settled:**` ruling supersede the body (`implement/SKILL.md` § The brief), so a brief left to disagree with it loses. Keep the reporter's text under a `## Original report` heading, keep any `## Parent` section, and leave one `## Blocked by` section, last (step 5's blocker gate).
+
 The brief states **what the agent should do**, which stretches to both surfaces: for an issue, that's building the change from nothing; for a PR, it's what's left to do *to the existing diff* — finish it, close gaps, address review points. Same principles either way; the PR example below shows the difference.
 
 ## Principles
@@ -66,6 +68,9 @@ Be specific about edge cases and error conditions.
 - [ ] Specific, testable criterion 2
 - [ ] Specific, testable criterion 3
 
+**Seams under test:**
+- The public boundary each failing test goes against (`tdd/SKILL.md` § Seams: where tests go)
+
 **Out of scope:**
 - Thing that should NOT be changed or addressed in this issue
 - Adjacent feature that might seem related but is separate
@@ -105,6 +110,9 @@ and append "..." to indicate truncation.
       before 1024 chars
 - [ ] Truncated descriptions end with "..."
 - [ ] The total length including "..." does not exceed 1024 chars
+
+**Seams under test:**
+- The function that returns a skill's `SkillMetadata`
 
 **Out of scope:**
 - Changing the 1024 char limit itself
@@ -150,6 +158,9 @@ checked for matches.
 - [ ] During triage, existing `.out-of-scope/` files are checked and surfaced
       when a new issue matches a prior rejection
 
+**Seams under test:**
+- A `/triage` run over a fixture repo, read through the files it writes
+
 **Out of scope:**
 - Automated matching (human confirms the match)
 - Reopening previously rejected features
@@ -191,6 +202,9 @@ is untouched when the flag is absent.
 - [ ] Exit codes match the non-JSON command
 - [ ] A test covers the `--json` success output and one error case
 - [ ] Default (non-JSON) output is byte-for-byte unchanged
+
+**Seams under test:**
+- The `triage list` command's stdout and exit code
 
 **Out of scope:**
 - Adding `--json` to any other command

@@ -153,8 +153,8 @@ History: silence was once `unresolved` (#906), because on
 `sudokumaker-custom-constraints` (#781) **8 of 21** `ready-for-agent`
 tickets had no section. The risk stays covered without it: spec slices go to
 the `slice` bucket whatever they declare, native dependencies are read before
-the body, and `/to-tickets`, `/file-ticket` and the tracker's `create_issue`
-always write the section.
+the body, and `/to-tickets`, `/file-ticket`, `/triage` (on a ticket it readies)
+and the tracker's `create_issue` always write the section.
 
 **A blocker landed on an integration branch is met** (#1466). A slice merged
 into its spec's `spec-<p>` integration branch stays open until the integration
