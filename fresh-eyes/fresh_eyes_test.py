@@ -171,6 +171,40 @@ def test_runs_at_exactly_the_floor(world):
     assert len(world.model_runs()) == 1
 
 
+def test_floor_flag_lets_a_run_proceed_below_the_default_floor(world):
+    world.env["FAKE_AGY"] = usage(80)
+    proc = world.run("--floor", "10")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert len(world.model_runs()) == 1
+
+
+def test_the_same_run_without_the_flag_still_exits_20_naming_the_default_floor(world):
+    world.env["FAKE_AGY"] = usage(80)
+    proc = world.run()
+    assert proc.returncode == 20, proc.stdout + proc.stderr
+    assert "under the 30% floor" in proc.stderr
+
+
+def test_the_refusal_names_the_floor_that_refused(world):
+    world.env["FAKE_AGY"] = usage(80)
+    proc = world.run("--floor", "25")
+    assert proc.returncode == 20, proc.stdout + proc.stderr
+    assert "20% weekly remaining, under the 25% floor" in proc.stderr
+
+
+def test_floor_zero_is_allowed(world):
+    world.env["FAKE_AGY"] = usage(99)
+    proc = world.run("--floor", "0")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+@pytest.mark.parametrize("bad", ["101", "-1", "nan", "abc"])
+def test_a_floor_outside_0_to_100_is_refused(world, bad):
+    proc = world.run("--floor", bad)
+    assert proc.returncode == 2, proc.stdout + proc.stderr
+    assert world.calls() == []
+
+
 def test_default_bundle_is_tracked_markdown_outside_research(world):
     proc = world.run(cwd=world.repo / "sub")
     assert proc.returncode == 0, proc.stdout + proc.stderr
