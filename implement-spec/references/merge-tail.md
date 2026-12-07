@@ -12,7 +12,7 @@ changing what it says.
 ## First PR to land wins
 
 The **first PR to land wins**, whichever ticket is lower and whichever branch
-started first. The other rebases onto the default branch and catches up. Not
+started first. The other moves onto the default branch and catches up. Not
 the reverse, and not a negotiation: the landed branch is on `main`, where
 undoing it is a revert everybody sees, and the unlanded one is a branch its
 own worker can move.
@@ -32,10 +32,16 @@ work already landed on `spec-<p>`. A slice's worker runs:
    `git push origin <branch>`: no rebase and no force-push.
 4. Report as step 6 says.
 
-The rest of this file is written for a branch whose base is the default
-branch.
+**A branch with dispositions never rebases** either: once
+`~/.cache/agent-reviews/<repo>/dispositions-<n>.jsonl` exists, its `fixed`
+lines name shas that a rebase would rewrite (`implement/SKILL.md` § Review).
+Its worker merges `origin/<default>`: the four steps above, with
+`origin/<default>` wherever they say `origin/spec-<p>`.
 
-The loser's worker runs it, in its own workspace:
+The rest of this file is written for a branch whose base is the default
+branch and that has no dispositions file.
+
+Its worker runs it, in its own workspace:
 
 1. `git fetch origin && git rebase origin/<default>`.
 2. Resolve each conflict — **generated artifacts by regenerating** (below),
