@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Ask Gemini Carbon for a second view and keep the answer as a research note.
 
-    fresh_eyes.py --question-file <path> --slug <name> [--budget <points>] [file ...]
-    fresh_eyes.py --question-file <path> --slug <name> [--budget <points>] --walk
+    fresh_eyes.py --question-file <path> --slug <name> [--budget <points>] [--floor <percent>] [file ...]
+    fresh_eyes.py --question-file <path> --slug <name> [--budget <points>] [--floor <percent>] --walk
 
 Run inside the repo the question is about. With no files, the bundle is every
 tracked Markdown file outside `docs/research`; named files replace that set.
@@ -62,7 +62,7 @@ import shellcmd
 from agy_session import MAX_MESSAGE_BYTES, MODEL
 
 GATE = HERE.parent / "implement" / "gemini-usage-gate.py"
-# Percent of the weekly window that must remain: Claude invokes this itself.
+# Percent of the weekly window that must remain unless `--floor` says otherwise.
 FLOOR_PERCENT = 30
 # Every run goes under `job-run`: a one-message cold read of 112 KB outran 450 s.
 # `SKILL.md`'s `job-run --timeout` stays above this plus the margin it names.
@@ -130,7 +130,7 @@ def live_reading() -> tuple[float, float] | None:
     return gate.reading(live_only=True)
 
 
-def weekly_remaining() -> tuple[float, float]:
+def weekly_remaining(floor: float = FLOOR_PERCENT) -> tuple[float, float]:
     """(percent of the weekly window remaining, its reset epoch), or Refusal."""
     try:
         read = live_reading()
@@ -146,10 +146,10 @@ def weekly_remaining() -> tuple[float, float]:
         )
     used, resets = read
     remaining = round(100 - used, 4)
-    if remaining < FLOOR_PERCENT:
+    if remaining < floor:
         when = time.strftime("%Y-%m-%d %H:%M", time.localtime(resets))
         raise Refusal(
-            f"{remaining:g}% weekly remaining, under the {FLOOR_PERCENT}% floor; resets {when}",
+            f"{remaining:g}% weekly remaining, under the {floor:g}% floor; resets {when}",
             UNDER_FLOOR,
         )
     return remaining, resets
@@ -377,8 +377,18 @@ def positive(text: str) -> float:
     return value
 
 
+def percent(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        value = math.nan
+    if not (math.isfinite(value) and 0 <= value <= 100):
+        raise argparse.ArgumentTypeError(f"not a percent from 0 to 100: {text!r}")
+    return value
+
+
 def run(args: argparse.Namespace) -> Path:
-    remaining, resets = weekly_remaining()
+    remaining, resets = weekly_remaining(args.floor)
     if args.walk:
         try:
             agy_session.check_deny_rules()
@@ -444,6 +454,12 @@ def main() -> int:
         type=positive,
         default=BUDGET_POINTS,
         help="weekly percentage points the run may spend (default %(default)s)",
+    )
+    p.add_argument(
+        "--floor",
+        type=percent,
+        default=FLOOR_PERCENT,
+        help="percent of the weekly window that must remain, 0-100 (default %(default)s)",
     )
     p.add_argument(
         "--budget-check-seconds", type=positive, default=BUDGET_CHECK_SECONDS
