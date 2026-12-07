@@ -1006,6 +1006,30 @@ def test_mutation_stale_manifest_from_an_earlier_run_does_not_count_as_success(
     assert "[mutation:solver.py] FAILED: no manifest" in again.stdout, again.stdout
 
 
+def test_every_claude_launch_runs_in_auto_permission_mode(tmp_path):
+    """#2338: the audit, the synthesis pass and the mutation audit all launch
+    with `--permission-mode auto`, never a permission-skipping flag."""
+    swept, cache_dir, bin_dir, repo, tools = _mkdirs(
+        tmp_path, "swept", "cache_dir", "bin_dir", "repo", "tools"
+    )
+    flags = Path(tmp_path, "flags")
+    r = _sweep_with_fake_claude(
+        swept,
+        cache_dir,
+        bin_dir,
+        "dead-code",
+        AUDITS_NO_SYNTH="0",
+        FAKE_CLAUDE_FLAGS=str(flags),
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    _repo_with_env_manifest(repo)
+    r = _mutation_with_fake_claude(
+        repo, tools, str(Path(tools, "out")), FAKE_CLAUDE_FLAGS=str(flags)
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert flags.read_text().splitlines() == ["-p --permission-mode auto"] * 3
+
+
 def _js_mutation(tmp_path, tracked=(), npm_exit=0):
     """Mutation mode over `solver.mjs` in a repo with no Python manifest, fake
     claude on PATH, a `uv` that fails and an `npm` that records its arguments

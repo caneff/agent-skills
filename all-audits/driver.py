@@ -80,7 +80,7 @@ from stored_sweeps import (
 DEFAULT_THRESHOLD = 10
 PLAN_FILE = "plan.json"  # <run>/plan.json: the audits a sweep starts
 DEFAULT_BACKSTOP_DAYS = 30
-CLAUDE_FLAGS = ["-p", "--dangerously-skip-permissions"]
+CLAUDE_FLAGS = ["-p", "--permission-mode", "auto"]
 
 
 def should_run(audit, cache_record, git_state):
