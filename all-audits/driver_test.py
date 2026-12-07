@@ -4536,6 +4536,25 @@ def test_the_skill_states_the_size_of_the_audits_data_and_performance_is_long():
     assert perf["languages"] == [], "performance reads any language (#2012 P1a)"
 
 
+def test_the_skills_sweep_launch_line_runs_with_no_time_limit():
+    """#2339: all-audits/SKILL.md § Run gives the in-session launch whole.
+    It starts with `job-run`, so the background-job hook does not wrap it a
+    second time under the 3600 s default; it lifts that limit; and `driver.py`
+    accepts the arguments it names."""
+    skill = Path(Path(__file__).absolute().parent, "SKILL.md").read_text()
+    run = skill.split("\n## Run\n")[1].split("\n## ")[0]
+    spans = [" ".join(s.split()) for s in re.findall(r"`([^`]+)`", run)]
+    [line] = [s for s in spans if s.startswith("job-run --name all-audits-<repo> ")]
+    wrapper, command = line.split(" -- ")
+    assert wrapper.split()[3:] == ["--timeout", "0"]
+    env, jobs, python, script, *args = command.split()
+    assert (env, jobs, python) == ("env", "SWEEP_JOBS=<k>", "python3")
+    assert script == "~/.agents/skills/all-audits/driver.py"
+    assert args == ["sweep", "[--short]", "<repo>"]
+    parsed = driver._parser().parse_args(["sweep", "--short", "/some/repo"])
+    assert (parsed.short, parsed.repo) == (True, "/some/repo")
+
+
 def test_a_sweep_writes_the_audits_it_starts_for_an_audit_that_waits(tmp_path):
     """performance waits on crap-audit's suite run only when the sweep starts
     crap-audit: `<run>/plan.json` names the audits started (#2012)."""
