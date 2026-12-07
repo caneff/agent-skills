@@ -65,7 +65,9 @@ Publish the tickets. **How** depends on the tracker `/setup-matt-pocock-skills` 
 
 On a tracker, **never omit the `## Blocked by` section** — not on a tracker with native edges, and not on a ticket with no blockers, where it reads `None — can start immediately.` The frontier reader reads a ticket with neither native edges nor that section as **unblocked** (#2060), so an omitted section on a ticket that does have a blocker dispatches it before its prerequisite lands. Write the section in the grammar that reader parses — the heading exactly `Blocked by`, one bare `#NNN` per blocking issue in this repo, or the literal `None`. The grammar and what each answer means: `~/.agents/skills/implement-spec/references/frontier.md`.
 
-Either way, give each ticket exactly one of three triage roles — its label on a tracker, its **Status** line in a local file: `ready-for-agent` when it is fully specified and an agent can build it unattended; `ready-for-human` when it is specified but a human builds it (a taste call, credentials, something the user wants to write themselves); `needs-info` when it needs grilling first. A ticket genuinely too unclear to call is `needs-info`, with its body saying what is unclear. Never `needs-triage` — that role is for issues outside people open. Why: a ticket marked ready is dispatched as it stands, so one that still needs grilling must carry `needs-info` or it gets built before anyone grills it.
+Either way, give each ticket exactly one of three triage roles — its label on a tracker, its **Status** line in a local file: `ready-for-agent` when it is fully specified and an agent can build it unattended; `ready-for-human` when it is specified but a human builds it (a taste call, credentials, something the user wants to write themselves), or when a worker can build it but its proof needs a live session or Chris's eye, so the live check is Chris's (`~/.agents/skills/flow/claude/WORKFLOW.md` § Auto mode and harness work); `needs-info` when it needs grilling first. A ticket genuinely too unclear to call is `needs-info`, with its body saying what is unclear. Never `needs-triage` — that role is for issues outside people open. Why: a ticket marked ready is dispatched as it stands, so one that still needs grilling must carry `needs-info` or it gets built before anyone grills it.
+
+A `ready-for-human` slice, of either kind, holds its whole spec out of `drain`: the spec is passed over while that slice is open (#2006).
 
 Work the **frontier**: any ticket whose blockers are all done. For a purely linear chain that means top to bottom.
 
@@ -91,6 +93,7 @@ When the source was a tracker issue — a spec or plan these tickets now decompo
 
 - [ ] Acceptance criterion 1
 - [ ] Acceptance criterion 2
+- [ ] Live check after merge: <what to look at> (only on the slice that makes a requested live check true; otherwise omit)
 
 </local-ticket-template>
 
@@ -98,7 +101,7 @@ When the source was a tracker issue — a spec or plan these tickets now decompo
 
 ## Parent
 
-A reference to the parent issue on the tracker (if the source was an existing issue, otherwise omit this section).
+Exactly the line `Part of #<n>`, `<n>` being the parent issue's number in this repo, never `owner/repo#<n>` (if the source was an existing issue, otherwise omit this section).
 
 ## TL;DR
 
@@ -116,6 +119,7 @@ The end-to-end behaviour this ticket makes work, from the user's perspective —
 
 - [ ] Criterion 1
 - [ ] Criterion 2
+- [ ] Live check after merge: <what to look at> (only on the slice that makes a requested live check true; otherwise omit)
 
 ## Blocked by
 
@@ -127,10 +131,14 @@ The end-to-end behaviour this ticket makes work, from the user's perspective —
 
 </issue-template>
 
-In either form, name the files and hub files the slice touches: a spec run reads the paths a ticket names to keep colliding tickets apart (`~/.agents/skills/implement-spec/references/closure.md` § The no-declaration fallback). Give no line numbers and no code snippets — they go stale fast. Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it and note briefly that it came from a prototype. Trim to the decision-rich parts — not a working demo, just the important bits.
+A live or by-eye check the user or the spec asks for is written as a "Live check after merge" item on the slice that makes it true, in those words: the run close collects only that form (`~/.agents/skills/implement-spec/references/run-close-live.md`).
+
+In either form, name the files and hub files the slice touches: a spec run reads the paths a ticket names to keep colliding tickets apart. A hub file is a shared file the change reaches past one include hop; the closure stops after one hop, so a ticket that reaches one names it as a target (`~/.agents/skills/implement-spec/references/closure.md` § One hop). Give no line numbers and no code snippets — they go stale fast. Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it and note briefly that it came from a prototype. Trim to the decision-rich parts — not a working demo, just the important bits.
 
 Publishing local ticket files, and amending them later, both change tracked files in the working checkout. Commit and push them to main before the next `/implement` — that command branches from the pushed main, so an uncommitted ticket edit is either missing inside the worktree or duplicated into it, and a duplicate that then advances on the branch conflicts when the work ships.
 
 Work the frontier one ticket at a time with `/implement`, clearing context between tickets. One exception: when the source was a tracker issue, step 5 labelled it `spec`, and its slices are never built as ordinary tickets. Dispatch the parent with `implement-dispatch --spec <n>` instead.
 
-This skill ends once the tickets are published and verified: the paragraph above describes how a later session builds them, and nothing in this run dispatches, since Chris has not yet seen the tickets.
+Once the tickets are published and verified, report to the user each ticket's number (or file) and the label it carries, and for each `needs-info` slice the open question, put to them as a question. Say when the parent was given `needs-info` and so waits on those answers.
+
+This skill ends with that report: the paragraph above describes how a later session builds them, and nothing in this run dispatches, since Chris has not yet seen the tickets.

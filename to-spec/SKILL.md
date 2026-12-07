@@ -5,7 +5,7 @@ description: Turn the current conversation into a spec and publish it to the pro
 
 Write a spec only when the work needs more than one session. Otherwise write a single ticket (`/file-ticket`) and stop: a spec that one session can build is a ticket with extra steps.
 
-This skill takes the current conversation context and codebase understanding and produces a spec. Do NOT interview the user — just synthesize what you already know. The one exception is the single check on the test seams in step 2.
+This skill takes the current conversation context and codebase understanding and produces a spec. Do NOT interview the user — just synthesize what you already know. There are two exceptions. One is the single check on the test seams in step 2. The other: when exploring the repo shows that the feature already exists, or that it works differently from what the conversation assumed, publish nothing and report both sides to the user: what the conversation says and what the code does, with the file. Which one is right is the user's call, so a spec written over the difference would decide it for them.
 
 The issue tracker and triage label vocabulary should have been provided to you — run `/setup-matt-pocock-skills` if not.
 
@@ -62,6 +62,7 @@ A list of testing decisions that were made. Include:
 - A description of what makes a good test (only test external behavior, not implementation details)
 - Which modules will be tested
 - Prior art for the tests (i.e. similar types of tests in the codebase)
+- Any live or by-eye check the user asked for, written as a "Live check after merge" item naming the behaviour it checks. `/to-tickets` puts it on the slice that makes that behaviour true; the run close reads only items in that form (`~/.agents/skills/implement-spec/references/run-close-live.md`)
 
 ## Out of Scope
 
