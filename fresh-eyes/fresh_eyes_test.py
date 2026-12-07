@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -595,3 +596,66 @@ def test_a_messages_figure_counts_every_model_step_and_no_tool_step(
     proc = world.run()
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert ROW.format(2, *second) in world.notes()[0].read_text()
+
+
+def test_each_reading_prints_a_heartbeat_with_elapsed_limit_points_and_the_lag(capsys):
+    done = threading.Event()
+    answers = iter([(9.0, RESETS), ValueError("late"), (10.0, RESETS)])
+
+    def read():
+        try:
+            answer = next(answers)
+        except StopIteration:
+            done.set()
+            return (10.0, RESETS)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    budget = agy_session.Budget(15, (7.0, RESETS), read, 0)
+    budget.watch(0, done, 1800, time.monotonic() - 100)
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 4 and all(l.startswith("heartbeat: ") for l in lines)
+    assert re.match(r"heartbeat: 10\ds/1800s, 2 points of 15 \(points lag", lines[0])
+    assert "reading failed: ValueError: late" in lines[1]
+    assert "reading failed" not in lines[2]
+
+
+def test_a_heartbeat_before_any_good_reading_says_so():
+    budget = scripted(None)
+    budget.take()
+    assert "no good reading yet points of 15" in budget.heartbeat(5, 1800)
+
+
+def test_a_closed_stdout_does_not_stop_the_readings(monkeypatch):
+    done = threading.Event()
+    answers = iter([(9.0, RESETS), (30.0, RESETS)])
+    budget = agy_session.Budget(15, (7.0, RESETS), lambda: next(answers), 0)
+
+    def closed(*args, **kwargs):
+        raise BrokenPipeError
+
+    monkeypatch.setattr("builtins.print", closed)
+    # a breach kills the process group of `pid`: give it a session of its own, never ours
+    victim = subprocess.Popen(["sleep", "60"], start_new_session=True)
+    try:
+        budget.watch(victim.pid, done, 1800, time.monotonic())
+        assert isinstance(budget.breach, agy_session.OverBudget)
+        assert victim.wait(timeout=5) == -9
+    finally:
+        victim.kill()
+
+
+def test_a_run_prints_heartbeats_against_its_own_timeout_and_start(world):
+    proc, _ = budget_run(
+        world,
+        usage(5),
+        usage(6),
+        *[usage(6)] * 6,
+        sleep="1.5",
+        args=("--timeout-seconds", "1234"),
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    beats = [l for l in proc.stdout.splitlines() if l.startswith("heartbeat: ")]
+    assert beats, proc.stdout
+    assert all(re.match(r"heartbeat: [0-5]s/1234s, ", b) for b in beats), beats
