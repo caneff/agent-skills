@@ -141,6 +141,13 @@ A finding carrying evidence the settled decision did not weigh
 (`IGNORE-FILE.md` § New evidence) is not a match: put it to the user, naming
 the decision.
 
+**An entry already in `.audit-ignore.md` is a settled decision too.** A finding
+that semantically matches one, and brings no evidence that entry did not weigh,
+is carried forward the same way, naming the entry: "already rejected by
+`<entry>` in `.audit-ignore.md` — carrying it forward (say if you want it
+re-opened instead)." It gets no new entry. Why: the driver never matches an
+entry's prose, so a reworded repeat can reach the grill as if fresh.
+
 Grilling changes no code and opens no PR — the sweep and its grill are
 report-and-decide-and-file only; applying any finding's fix is a separate,
 opt-in step outside this workflow.
@@ -172,9 +179,12 @@ mode a contested one recommended as ACT. A pick with nothing to see skips it,
 and a run with no visual pick skips the step. Why: an idea approved in words
 can turn out confusing once seen (Chris, 2026-12-03).
 
-1. **Mock each pick in a throwaway copy** of the audited repo: a clone in a
-   temporary directory, never the repo's checkout and never a branch that
-   ships. The mock-up code is thrown away once the user has ruled; the
+1. **Mock each pick in a throwaway worktree** of the audited repo:
+   `git worktree add --detach` into a temporary directory, never the repo's
+   checkout and never a branch that ships. Not a clone: a clone lacks the main
+   checkout's secrets, such as an `obs-password.txt`. Write the shots where the
+   audited repo's `AGENTS.md` says shots go, or into the sweep's run folder
+   when it names no place, never under `/tmp`. The mock-up code is thrown away once the user has ruled; the
    ticket's worker implements from the ruling and the pictures, not from that
    code.
 2. **Shoot before and after through the repo's own live layer**, which its
@@ -190,9 +200,10 @@ can turn out confusing once seen (Chris, 2026-12-03).
    change is drawn and shown again. A drop is written to the ignore file as
    any other rejection (§ Grilling a report).
 
-A pick that cannot be mocked (the repo has no live layer, or it needs a login,
-a live rig or a person) is said to be so, with the reason, and the user rules
-on it from words.
+A pick that cannot be mocked (the repo has no live layer, its `AGENTS.md`
+limits that layer to uses a mock is not, such as acceptance criteria only, or
+the pick needs a login, a live rig or a person) is said to be so, with the
+reason, and the user rules on it from words.
 
 The specs and tickets are drafted from what the user ruled on the pictures.
 
@@ -261,7 +272,13 @@ An area closes on its own.
    edges and seams too, the cross-area edges marked with their direction), and wait for one
    approval covering all of it. Nothing is written to the tracker until it
    lands; asked for changes, redraft and show again; declined outright, stop —
-   the draft stays in this session only. A sweep of the whole set can propose
+   the draft stays in this session only. An approval of only some areas counts as
+   asked for changes (redraft and show again) when any approved ticket has a
+   blocker edge into an unapproved area: filed without its blocker, it would
+   carry no edge and no `#NNN`, and the frontier reader would treat it as
+   unblocked. Otherwise file the approved areas, and tell the user that the
+   unfiled areas' decisions are recorded nowhere unless they are ruled DROP.
+   A sweep of the whole set can propose
    twenty-plus tickets in one go, so this is the one point in the whole run
    the agent writes something the user would otherwise delete by hand.
 3. **On approval, publish — specs first, unlabelled, then tickets, then
@@ -281,9 +298,9 @@ An area closes on its own.
 
 ## Land the ignore file
 
-Triage only (`SKILL.md` Triage section): it needs the `checkout:` path that
-`driver.py load` prints. A plain sweep has no audit record and no such path,
-so it skips this section. Run it once the grill ends, in that checkout, after
+Every grill runs this section. A plain sweep runs it in the repo it swept; a
+triage (`SKILL.md` Triage section) runs it in the `checkout:` path that
+`driver.py load` prints. Run it once the grill ends, in that checkout, after
 § Land one spec per area, or after the confirmation when no spec was filed.
 It lands the DROPs the grill wrote; the ignore file and any ADR are the only
 changes it commits. It ends at step 5; closing the record stays with Triage.
