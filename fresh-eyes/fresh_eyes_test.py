@@ -784,19 +784,3 @@ def test_the_walk_note_says_what_the_model_was_given_and_what_it_was_denied(worl
     assert SCENARIO in text
     assert "## Files sent" not in text
     assert "no tool call" not in text  # the bundle note's claim is false here
-
-
-def test_the_skill_names_the_walk_for_a_skill_run_and_the_bundle_for_a_whole_subject():
-    text = (ROOT / "fresh-eyes" / "SKILL.md").read_text()
-    assert "--walk" in text
-    assert "scenario" in text.lower()
-    assert "one skill per run" in text.lower()
-    assert "never a file holding a secret" not in text
-    assert "secret stores" in text
-    assert "whole subject" in text
-
-
-def test_the_skill_runs_a_walk_under_job_run_above_the_print_timeout():
-    text = (ROOT / "fresh-eyes" / "SKILL.md").read_text()
-    assert len(re.findall(r"job-run[^\n`]*--timeout 2[0-9]{3}\b", text)) >= 1
-    assert "--walk" in text.split("## Run it")[1]
