@@ -4787,36 +4787,57 @@ def test_a_slice_pane_herdr_could_not_close_is_not_worded_as_closed_2303(
 BLOCKED_BY_4 = "## Blocked by\n\n- #4\n"
 
 
-def spec_waiting_state(sb):
+def add_worktree(sb, n=1):
+    """A kept workspace and branch `implement-<n>`, as a hand-over leaves them."""
+    sb.git(
+        sb.repo,
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        f"implement-{n}",
+        sb.worktree(n),
+        "origin/main",
+    )
+
+
+HANDED = [
+    ["1", "drain anchor: implement-1"],
+    ["1", "drain could not land this ticket (x)"],
+]
+
+
+def spec_waiting_state(sb, slice3=None):
     """Spec #1 whose slice #2 its run builds and closes, and whose slice #3 stays blocked by #4."""
     sb.write_state(
         {
             1: SPEC,
             2: {"parent": 1},
-            3: {"parent": 1, "body": BLOCKED_BY_4},
+            3: slice3 or {"parent": 1, "body": BLOCKED_BY_4},
             4: {"labels": []},
         }
     )
+
+
+WAIT_ENV = {
+    "SPEC_SLICES": "2",
+    "FAIL_TICKETS": "1",
+    "CLOSE_AT": "0",
+    "CLOSE_ISSUES": "2",
+}
 
 
 def test_a_spec_run_idle_with_no_pr_whose_open_slices_are_all_blocked_is_waiting_not_handed_over_2317(
     sb,
 ):
     spec_waiting_state(sb)
-    r = sb.drain(
-        "--once",
-        env={
-            "SPEC_SLICES": "2",
-            "FAIL_TICKETS": "1",
-            "CLOSE_AT": "0",
-            "CLOSE_ISSUES": "2",
-        },
-    )
+    r = sb.drain("--once", env=WAIT_ENV)
     assert r.returncode == 0, r.stdout + r.stderr
     assert "handed to Chris" not in r.stdout
     assert "stopped:" not in r.stdout
+    assert "nothing to drain" not in r.stdout
     assert "bundle ended: #1  waiting on #4" in r.stdout
-    assert "waiting:\n  #1  waiting on #4" in r.stdout
+    assert "spec runs waiting on blockers:\n  #1  waiting on #4" in r.stdout
     assert "in-progress" in sb.labels(1) and "ready-for-human" not in sb.labels(1)
     assert sb.handed_comment(1) == []
     assert Path(sb.repo, ".claude", "worktrees", "spec-1").is_dir()
@@ -4825,53 +4846,112 @@ def test_a_spec_run_idle_with_no_pr_whose_open_slices_are_all_blocked_is_waiting
     )
 
 
-def test_a_spec_run_idle_with_no_pr_and_a_ready_slice_left_is_still_a_failed_build_2317(
-    sb,
-):
-    sb.write_state({1: SPEC, 2: {"parent": 1}, 3: {"parent": 1}})
-    r = sb.drain(
-        "--once",
-        env={"SPEC_SLICES": "2", "FAIL_TICKETS": "1", "HERDR_STATUS": "idle"},
+def test_a_spec_run_with_a_ready_slice_left_is_still_a_failed_build_2317(sb):
+    sb.write_state(
+        {
+            1: SPEC,
+            2: {"parent": 1},
+            3: {"parent": 1},
+            4: {"parent": 1, "body": "## Blocked by\n\n- #5\n"},
+            5: {"labels": []},
+        }
     )
+    r = sb.drain("--once", env={"SPEC_SLICES": "2", "FAIL_TICKETS": "1"})
     assert "waiting on" not in r.stdout
     assert "handed to Chris" in r.stdout
 
 
-def test_waiting_specs_count_toward_no_failure_stop_2317():
+def test_a_spec_run_with_an_unresolved_slice_is_not_waiting_2317(sb):
+    ambiguous = BLOCKED_BY_4 + "\n" + BLOCKED_BY_4
+    spec_waiting_state(sb, {"parent": 1, "body": ambiguous})
+    r = sb.drain("--once", env=WAIT_ENV)
+    assert "waiting on" not in r.stdout
+    assert "handed to Chris" in r.stdout
+
+
+@pytest.mark.parametrize(
+    "buckets, human, expect",
+    [
+        ({"slice": [{"spec": 1}], "blocked": [], "unresolved": []}, [], []),
+        (
+            {
+                "slice": [],
+                "blocked": [{"number": 3, "blockers": [4]}],
+                "unresolved": [],
+            },
+            [3],
+            [],
+        ),
+        (
+            {"slice": [], "blocked": [{"number": 3, "blockers": []}], "unresolved": []},
+            [],
+            [],
+        ),
+        (
+            {
+                "slice": [],
+                "blocked": [
+                    {"number": 3, "blockers": [4]},
+                    {"number": 5, "blockers": []},
+                ],
+                "unresolved": [],
+            },
+            [],
+            [],
+        ),
+        ({"slice": [], "blocked": [], "unresolved": [{"number": 3}]}, [], []),
+        (
+            {
+                "slice": [],
+                "blocked": [
+                    {"number": 3, "blockers": [4]},
+                    {"number": 5, "blockers": [6, 4]},
+                ],
+                "unresolved": [],
+            },
+            [],
+            [4, 6],
+        ),
+    ],
+)
+def test_a_spec_is_waiting_only_when_every_open_slice_names_a_blocker_2317(
+    d, monkeypatch, buckets, human, expect
+):
+    import types
+
+    issues = [mem_issue(n, ["ready-for-agent"]) for n in (3, 5)]
+    ctx = types.SimpleNamespace(
+        repo="o/r", tracker=types.SimpleNamespace(issues=lambda label: issues)
+    )
+    monkeypatch.setattr(d.frontier, "frontier", lambda *a, **k: buckets)
+    monkeypatch.setattr(d, "parent_number", lambda ctx, issue: 1)
+    monkeypatch.setattr(d, "native_blockers", lambda ctx, issue: ())
+    monkeypatch.setattr(
+        d, "human_held_specs", lambda ctx, specs: {1: "x"} if human else {}
+    )
+    assert d.spec_waiting_on(ctx, 1) == expect
+
+
+def test_waiting_specs_count_as_bundles_and_no_failure_2317():
     mod = _drain_mod()
     mod.say = lambda text: None
     ctx = type("Ctx", (), {"log_dir": "/logs"})()
     prog = mod.Progress(None)
+    prog.failures = 1
+    prog.deferred[9] = {"outcome": mod.DEFERRED}
     for spec in (1, 5, 9):
-        waiting = {
-            "outcome": mod.WAITING,
-            "tickets": [spec],
-            "blockers": [4],
-            "via": "waiting on #4",
-        }
+        waiting = {"outcome": mod.WAITING, "tickets": [spec], "blockers": [4]}
         assert mod.record_bundle(ctx, prog, spec, mod.SPEC, [waiting], None) is None
-    assert (prog.failures, prog.done, prog.handed) == (0, 0, [])
+    assert (prog.failures, prog.done, prog.handed) == (0, 3, [])
     assert len(prog.waiting) == 3
+    assert 9 not in prog.deferred, (
+        "a waiting outcome releases deferred PRs like any other"
+    )
 
 
 def test_a_ticket_handed_over_and_readied_again_gets_a_fresh_build_2317(sb):
-    sb.write_state(
-        {1: {}},
-        comments=[
-            ["1", "drain anchor: implement-1"],
-            ["1", "drain could not land this ticket (x)"],
-        ],
-    )
-    sb.git(
-        sb.repo,
-        "worktree",
-        "add",
-        "-q",
-        "-b",
-        "implement-1",
-        sb.worktree(1),
-        "origin/main",
-    )
+    sb.write_state({1: {}}, comments=HANDED)
+    add_worktree(sb)
     r = sb.drain("--once")
     assert r.returncode == 0, r.stdout + r.stderr
     assert "moved aside: #1 workspace and branch implement-1 -> attempt-1-1" in r.stdout
@@ -4880,18 +4960,19 @@ def test_a_ticket_handed_over_and_readied_again_gets_a_fresh_build_2317(sb):
     assert Path(sb.repo, ".claude", "worktrees", "attempt-1-1").is_dir()
 
 
+def test_a_branch_left_behind_with_no_workspace_is_moved_aside_too_2317(sb):
+    sb.write_state({1: {}}, comments=HANDED)
+    sb.git(sb.repo, "branch", "implement-1", "origin/main")
+    r = sb.drain("--once")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "moved aside: #1 branch implement-1 -> attempt-1-1" in r.stdout
+    assert [c["n"] for c in sb.dispatch_runs()] == ["1"]
+    assert "attempt-1-1" in sb.git(sb.repo, "branch", "--list")
+
+
 def test_a_kept_workspace_with_no_hand_over_note_is_left_alone_2317(sb):
     sb.write_state({1: {}})
-    sb.git(
-        sb.repo,
-        "worktree",
-        "add",
-        "-q",
-        "-b",
-        "implement-1",
-        sb.worktree(1),
-        "origin/main",
-    )
+    add_worktree(sb)
     r = sb.drain("--once")
     assert "moved aside" not in r.stdout
     assert sb.dispatch_runs() == []
@@ -4899,20 +4980,52 @@ def test_a_kept_workspace_with_no_hand_over_note_is_left_alone_2317(sb):
 
 
 def test_a_second_hand_over_moves_aside_to_the_next_free_attempt_name_2317(sb):
-    sb.write_state(
-        {1: {}},
-        comments=[["1", "drain anchor: implement-1"], ["1", "drain could not land x"]],
-    )
+    sb.write_state({1: {}}, comments=HANDED)
     sb.git(sb.repo, "branch", "attempt-1-1", "origin/main")
-    sb.git(
-        sb.repo,
-        "worktree",
-        "add",
-        "-q",
-        "-b",
-        "implement-1",
-        sb.worktree(1),
-        "origin/main",
-    )
+    add_worktree(sb)
     r = sb.drain("--once")
     assert "implement-1 -> attempt-1-2" in r.stdout
+
+
+def test_a_handed_over_ticket_with_an_open_pr_is_kept_and_said_2317(sb):
+    sb.write_state(
+        {1: {}},
+        comments=HANDED,
+        prs={
+            "implement-1": {
+                "number": 101,
+                "url": "https://example.test/pull/101",
+                "head": "x",
+                "closes": [1],
+                "draft": False,
+                "status": "CLEAN",
+            }
+        },
+    )
+    add_worktree(sb)
+    r = sb.drain("--once")
+    assert "moved aside" not in r.stdout
+    assert "kept: #1 implement-1 has an open PR" in r.stdout
+    assert sb.dispatch_runs() == []
+    assert "implement-1" in sb.git(sb.repo, "branch", "--list")
+
+
+@pytest.mark.parametrize("label", ["in-progress", "ready-for-human"])
+def test_a_claimed_or_human_held_ticket_is_never_moved_aside_2317(sb, label):
+    sb.write_state({1: {"labels": ["ready-for-agent", label]}}, comments=HANDED)
+    add_worktree(sb)
+    r = sb.drain("--once")
+    assert "moved aside" not in r.stdout
+    assert "implement-1" in sb.git(sb.repo, "branch", "--list")
+
+
+def test_a_move_that_fails_puts_the_branch_back_and_says_so_2317(sb):
+    sb.write_state({1: {}}, comments=HANDED)
+    add_worktree(sb)
+    sb.git(sb.repo, "worktree", "lock", sb.worktree(1))
+    r = sb.drain("--once")
+    assert "not moved aside: #1 implement-1" in r.stdout
+    assert "\nmoved aside:" not in r.stdout
+    branches = sb.git(sb.repo, "branch", "--list")
+    assert "implement-1" in branches and "attempt-1-1" not in branches
+    assert sb.dispatch_runs() == []

@@ -495,7 +495,9 @@ def read_queue(ctx):
     repo, which no spec run can build (#1485). `passed` is `[(number, why)]`:
     the other open ready tickets, which a drain passes over (human-held,
     claimed, blocked, unresolved, or carrying a non-dispatchable label). `behind` is
-    `{spec: [upstream spec]}` for each queued spec that waits on another (#2166)."""
+    `{spec: [upstream spec]}` for each queued spec that waits on another (#2166). The one read
+    also releases each handed-over ticket's kept workspace (`release_handed`, #2317): it needs
+    this READY listing, and a second read would shift the label-lag count the retry relies on."""
     listing = asked(ctx.tracker.issues, READY)
     release_handed(ctx, listing)  # before the frontier reads which workspaces are kept
     issues = {i["number"]: i for i in listing}
@@ -838,32 +840,70 @@ def free_attempt(ctx, n):
         k += 1
 
 
+_KEPT_SAID = (
+    set()
+)  # tickets whose open-PR `kept:` line is out, so a re-read says nothing twice
+
+
 def release_handed(ctx, listing):
     """Move aside the kept workspace and branch of each ready ticket drain handed to Chris and
-    Chris relabelled `ready-for-agent`, so the next build starts fresh (#2317): `implement-dispatch`
-    refuses to start where either exists. The branch is renamed `attempt-<n>-<k>` and the
-    workspace moved with it, and a progress line says so. A ticket with an open PR on its
-    branch keeps its workspace, and one the move fails on stays kept: both are named as
-    `workspace kept` in the passed-over list. `listing` is `read_queue`'s one READY read, so the
-    move adds none."""
+    Chris relabelled `ready-for-agent`, so the next build starts fresh (#2317):
+    `implement-dispatch` refuses to start where either exists, and a removed workspace leaves
+    its branch behind. The branch is renamed `attempt-<n>-<k>` and the workspace, when there is
+    one, moved with it; a progress line says so. A ticket whose branch has an open PR is not
+    moved: its build exists, and a `kept:` line names the PR. A move that fails is rolled back
+    and said, and the ticket stays kept (`workspace kept` in the passed-over list). `listing`
+    is `read_queue`'s one READY read, so the move adds none."""
     for issue in listing:
         n, labels = issue["number"], labels_of(issue)
         if issue.get("pull_request") or HUMAN in labels or CLAIMED in labels:
             continue
         branch = branch_of(n, SPEC if frontier.SPEC_LABEL in labels else TICKET)
         kept = workspace_of(ctx, branch)
-        if not Path(kept).is_dir() or not handed_over(ctx, n) or open_pr(ctx, branch):
+        has_workspace = Path(kept).is_dir()
+        try:
+            has_branch = bool(
+                git(
+                    ["rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"],
+                    cwd=ctx.root,
+                    ok=(0, 1),
+                )
+            )
+        except (
+            DrainError
+        ):  # no readable repo: nothing to move, and the dispatch says why
+            has_branch = False
+        if not (has_workspace or has_branch) or not handed_over(ctx, n):
+            continue
+        pr = open_pr(ctx, branch)
+        if pr:
+            if n not in _KEPT_SAID:
+                _KEPT_SAID.add(n)
+                say(
+                    f"kept: #{n} {branch} has an open PR ({pr.get('url', 'no url')}) "
+                    "and stays: merge or close it first"
+                )
             continue
         attempt = free_attempt(ctx, n)
         try:
-            git(["worktree", "move", kept, workspace_of(ctx, attempt)], cwd=ctx.root)
-            git(["branch", "-m", branch, attempt], cwd=ctx.root)
+            if has_branch:
+                git(["branch", "-m", branch, attempt], cwd=ctx.root)
+            if has_workspace:
+                try:
+                    git(
+                        ["worktree", "move", kept, workspace_of(ctx, attempt)],
+                        cwd=ctx.root,
+                    )
+                except DrainError:
+                    if has_branch:  # the branch goes back, so nothing is half moved
+                        git(["branch", "-m", attempt, branch], cwd=ctx.root)
+                    raise
         except DrainError as exc:
             say(f"not moved aside: #{n} {branch} ({one_line(exc, 200)})")
             continue
         say(
-            f"moved aside: #{n} workspace and branch {branch} -> {attempt} "
-            "(handed to Chris, then readied again: a fresh build)"
+            f"moved aside: #{n} {'workspace and ' if has_workspace else ''}branch "
+            f"{branch} -> {attempt} (handed to Chris, then readied again: a fresh build)"
         )
 
 
@@ -1301,16 +1341,20 @@ def await_slot(ctx, bundle, kind):
 
 def spec_waiting_on(ctx, spec):
     """The open tickets that block `spec`'s remaining slices, `[]` when the spec is not waiting
-    on any: a slice still ready, one unresolved, or one blocked by no blocker the reader can
-    name is no wait, and a read that fails is no wait either, so a spec is never held back on
-    a guess (#2317). The frontier is the reader, as at pick time (`barren_specs`)."""
+    on any (#2317). Waiting needs every open slice of the spec to be a blocked one whose
+    blockers can be named, so these are no wait: a ready slice, an unresolved one, a blocked one
+    with no nameable blocker, a `ready-for-human` slice (it needs Chris, not a blocker), or a
+    read that fails. A spec is never held back on a guess. The frontier is the reader, as at
+    pick time (`barren_specs`)."""
     try:
         listing = asked(ctx.tracker.issues, READY)
         issues = {i["number"]: i for i in listing}
         buckets = frontier.frontier(
             ctx.repo, READY, tracker=Listed(ctx.tracker, listing)
         )
-        if any(t["spec"] == spec for t in buckets["slice"]):
+        if any(t["spec"] == spec for t in buckets["slice"]) or human_held_specs(
+            ctx, {spec}
+        ):
             return []
         blockers = set()
         for name in ("blocked", "unresolved"):
@@ -1320,11 +1364,14 @@ def spec_waiting_on(ctx, spec):
                         continue
                 except MalformedParentError:
                     continue
-                if name == "unresolved":
-                    return []
-                blockers.update(
+                named = (
                     t["blockers"] or native_blockers(ctx, issues[t["number"]])
+                    if name == "blocked"
+                    else ()
                 )
+                if not named:
+                    return []
+                blockers.update(named)
         return sorted(blockers)
     except (DrainError, tracker.TrackerError):
         return []
@@ -2672,7 +2719,11 @@ def record_bundle(ctx, prog, anchor, kind, results, reason):
         prog.started.clear()
         prog.deferred[anchor] = result
         return None
+    prog.deferred.pop(anchor, None)
+    prog.ended -= set(prog.deferred)
     if results and results[0]["outcome"] == WAITING:
+        # a bundle worked, so it counts toward `--once` and `--max`; it is no failure, so the
+        # streak resets, and its workspace is kept for the next drain to resume
         result = results[0]
         say(
             f"bundle ended: {refs(result['tickets'])}  waiting on {refs(result['blockers'])} "
@@ -2680,9 +2731,8 @@ def record_bundle(ctx, prog, anchor, kind, results, reason):
         )
         prog.started.clear()
         prog.waiting.append(result)
+        prog.done, prog.failures = prog.done + len(result["tickets"]), 0
         return None
-    prog.deferred.pop(anchor, None)
-    prog.ended -= set(prog.deferred)
     if results:
         for result in results:
             if result["outcome"] == MERGED:
@@ -2763,11 +2813,7 @@ def drain(ctx, limit, limit_name):
         else:
             prog.cause = f"{limit_name} reached"
         if prog.cause == READ_FAILED_CAUSE and not (
-            prog.merged
-            or prog.closed
-            or prog.handed
-            or prog.deferred
-            or prog.waiting
+            prog.merged or prog.closed or prog.handed or prog.deferred or prog.waiting
         ):  # nothing was judged or built: not an empty queue
             stop = (
                 "every ready ticket's dispatch could not read GitHub for it: "
@@ -2884,7 +2930,7 @@ def summary(result):
             f"  {refs(d['tickets'])}  {d['via']}  {d['line']}" for d in result.deferred
         ]
     if result.waiting:
-        lines += ["waiting:"] + [
+        lines += ["spec runs waiting on blockers:"] + [
             f"  {refs(w['tickets'])}  waiting on {refs(w['blockers'])}"
             for w in result.waiting
         ]
