@@ -41,8 +41,8 @@ that drifted have one home each:
 
 Exit 0 and the dispatch line on stdout; 2 on a bad input, with nothing written
 and nothing on stdout: a missing or empty diff capture, a worktree that is not
-a directory, an unknown axis, a claim not shaped `<id>: <text>`, a round below 1, a
-round K >= 2 whose earlier round is missing or unreadable and not covered by
+a directory, an unknown axis, a claim not shaped `<id>: <text>`, a round below
+1, a round K >= 2 whose earlier round is missing or unreadable and not covered by
 `--first-id`.
 """
 

@@ -1969,6 +1969,7 @@ DISPOSITIONS = ("strengthened", "rewrote", "accepted")
 _PREDATES = "row written before #2114 recorded this"
 _NO_DISPOSITION = "no disposition recorded for this green"
 # A red whose output says the module never loaded (defect class 3): not the assertion.
+# Wider than witness-check.sh's Python pattern on purpose (its header says why).
 _LOAD_FAILURE_RE = re.compile(
     r"ERROR collecting|ModuleNotFoundError|ImportError|SyntaxError|ERR_MODULE_NOT_FOUND|Cannot find (?:module|package)"
 )
