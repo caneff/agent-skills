@@ -110,7 +110,8 @@ argparse error, `drain.py: ...`) is reported verbatim as a start that never
 ran, not as a crash. A drain that ran ends with drain's summary, in
 `~/.cache/agent-jobs/drain-<repo-short>/progress` after the timestamp on each
 line, starting at the line `merged:`, `closed, no PR:`, `handed to Chris:`,
-`deferred:`, `stopped:` or `nothing to drain`, and ending with its `ended:` line. Open
+`deferred:`, `spec runs waiting on blockers:`, `stopped:` or
+`nothing to drain`, and ending with its `ended:` line. Open
 the report with every bundle this drain worked, one per
 `bundle started:` line in the progress file with its `bundle ended:` outcome,
 then the summary:
@@ -125,6 +126,13 @@ then the summary:
 - **deferred**: each ticket set with its PR and the seam's last line, as
   printed: an open PR whose seam said "not now" (§ The seam's exit
   codes), which the next drain tries again.
+- **spec runs waiting on blockers**: each spec with the tickets it waits on, as
+  printed: a spec run idle with no PR whose open slices are all blocked
+  (#2317). It is no failed build and no hand-over, and it resets the failure
+  streak; its workspace is kept and the next drain resumes it. A `moved aside:`
+  progress line is a handed-over ticket readied again: its old workspace
+  (when there is one) and branch were renamed `attempt-<n>-<k>` and it was
+  built afresh. A `kept:` line is the same ticket with an open PR, left alone.
 - **stopped**: the reason, when drain printed one.
 - **ended**: the closing `ended: <cause>` line, as printed (its causes are
   in the `drain/drain.py` docstring), then each `passed over:` ticket with
