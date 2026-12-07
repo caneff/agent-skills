@@ -209,24 +209,27 @@ When you are invoked in-session as `/all-audits [path]`:
    the three structural audits.
 
 2. **Check the box, then run the script in the background.** Check it per
-   `flow/claude/OPERATIONS.md` § Dispatch, the before-every-launch check. When the
-   1-minute load is above 24, stop and ask before launching. `SWEEP_JOBS` is
-   how many audits run at once (default 4): set `<k>` from that check, lower on
-   a busy box. Then launch under `job-run` and end the turn:
+   `flow/claude/OPERATIONS.md` § Dispatch, the before-every-launch check. When
+   the 1-minute load is above 24, stop and ask before launching. `SWEEP_JOBS`
+   is how many audits run at once (default 4): set `<k>`, at least 1, from that
+   check, lower on a busy box. Then launch under `job-run` and end the turn per
+   `flow/claude/OPERATIONS.md` § Wait:
    `job-run --name all-audits-<repo> --timeout 0 -- env SWEEP_JOBS=<k> python3 ~/.agents/skills/all-audits/driver.py sweep [--short] <repo>`.
-   In `--name`, `<repo>` is the repo's folder name. Keep `job-run` first and
-   `--timeout 0` on it: otherwise the background-job hook wraps the call under
-   the 3600 s default, which kills a long sweep. The script does the fan-out,
-   the collection, the `index.html`, and the lede. It reports only — it applies
-   nothing and opens no PR. Do not fan out subagents yourself and do not invoke
-   any audit through the `Skill` tool; that is the broken path this replaces.
+   In `--name`, `<repo>` is the repo's folder name, with each character other
+   than a letter, digit, dot, dash or underscore replaced by `-`. Keep
+   `job-run` first, so the background-job hook does not wrap the call again.
+   The script does the fan-out, the collection, the `index.html`, and the lede.
+   It reports only — it applies nothing and opens no PR. Do not fan out
+   subagents yourself and do not invoke any audit through the `Skill` tool;
+   that is the broken path this replaces.
 
 3. **Report the index, then grill.** On wake, read the job's output
-   (`~/.cache/agent-jobs/all-audits-<repo>/progress`). The script prints
-   `index: <path>` and opens
-   that page itself — do not open it again. Print its absolute path and list the
-   audits, then continue straight into the grill — no separate ask to start
-   it — which walks every report widest-first per
+   (`~/.cache/agent-jobs/all-audits-<repo>/progress`). A run that ended with no
+   `index:` line failed: report its `job-run --status` line and last output
+   lines, and stop. The script prints `index: <path>` and opens that page
+   itself — do not open it again. Print its absolute path and list the audits,
+   then continue straight into the grill — no separate ask to start it — which
+   walks every report widest-first per
    [`harness/GRILLING.md`](harness/GRILLING.md). It opens with one question,
    `harness/GRILLING.md` § Offer the batch mode.
    A non-zero exit with an index built ends on a `FAILED audits:` line. Before

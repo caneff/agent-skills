@@ -4546,7 +4546,7 @@ def test_the_skills_sweep_launch_line_runs_with_no_time_limit():
     spans = [" ".join(s.split()) for s in re.findall(r"`([^`]+)`", run)]
     [line] = [s for s in spans if s.startswith("job-run --name all-audits-<repo> ")]
     wrapper, command = line.split(" -- ")
-    assert "--timeout 0" in wrapper
+    assert wrapper.split()[3:] == ["--timeout", "0"]
     env, jobs, python, script, *args = command.split()
     assert (env, jobs, python) == ("env", "SWEEP_JOBS=<k>", "python3")
     assert script == "~/.agents/skills/all-audits/driver.py"

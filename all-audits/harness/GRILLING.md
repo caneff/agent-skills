@@ -183,10 +183,12 @@ can turn out confusing once seen (Chris, 2026-12-03).
    `git worktree add --detach` into a temporary directory, never the repo's
    checkout and never a branch that ships. Not a clone: a clone lacks the main
    checkout's secrets, such as an `obs-password.txt`. Write the shots where the
-   audited repo's `AGENTS.md` says shots go, or into the sweep's run folder
-   when it names no place, never under `/tmp`. The mock-up code is thrown away once the user has ruled; the
-   ticket's worker implements from the ruling and the pictures, not from that
-   code.
+   audited repo's `AGENTS.md` says shots go, reading a path there against the
+   repo's own checkout, not this worktree. When it names no place, use
+   `~/.local/share/all-audits-mocks/<repo>/`. Never write them under `/tmp`.
+   The mock-up code is thrown away once the user has ruled
+   (`git worktree remove --force`); the ticket's worker implements from the
+   ruling and the pictures, not from that code.
 2. **Shoot before and after through the repo's own live layer**, which its
    `AGENTS.md` names. Both pictures use the same window size and the same
    state, and each theme the product supports gets its own pair. Label every
@@ -269,18 +271,18 @@ An area closes on its own.
    that confirmation, not after.
 2. **One confirmation, then file — and only one.** Show the user every
    drafted spec and the full ticket breakdown (not just titles — blocking
-   edges and seams too, the cross-area edges marked with their direction), and wait for one
-   approval covering all of it. Nothing is written to the tracker until it
-   lands; asked for changes, redraft and show again; declined outright, stop —
-   the draft stays in this session only. An approval of only some areas counts as
-   asked for changes (redraft and show again) when any approved ticket has a
-   blocker edge into an unapproved area: filed without its blocker, it would
-   carry no edge and no `#NNN`, and the frontier reader would treat it as
-   unblocked. Otherwise file the approved areas, and tell the user that the
-   unfiled areas' decisions are recorded nowhere unless they are ruled DROP.
-   A sweep of the whole set can propose
-   twenty-plus tickets in one go, so this is the one point in the whole run
-   the agent writes something the user would otherwise delete by hand.
+   edges and seams too, the cross-area edges marked with their direction), and
+   wait for one approval covering all of it. Nothing is written to the tracker
+   until it lands; asked for changes, redraft and show again; declined
+   outright, stop — the draft stays in this session only. An approval of only
+   some areas counts as asked for changes (redraft and show again) when any
+   approved ticket has a blocker edge into an unapproved area: filed without
+   its blocker, it would carry no edge and no `#NNN`, and the frontier reader
+   would treat it as unblocked. Otherwise file the approved areas, and tell the
+   user that the unfiled areas' decisions are recorded nowhere unless they are
+   ruled DROP. A sweep of the whole set can propose twenty-plus tickets in one
+   go, so this is the one point in the whole run the agent writes something the
+   user would otherwise delete by hand.
 3. **On approval, publish — specs first, unlabelled, then tickets, then
    cross-area edges, then both labels on each parent last.** File each
    approved spec as an issue with no `spec` label yet. Publish the approved
