@@ -168,8 +168,8 @@ path): retry once, then stop and say so in your pane, sending nothing to a
 guessed name. A send to the controller that comes back `success: false` is
 also typed into its pane by `worker-send-alert.sh`
 (`flow/claude/OPERATIONS.md`); that does not replace your own stop. When what
-could not be delivered is "PR up", print the whole "PR up" block (§ The PR) in
-your pane beside the error, and send it as soon as `Your controller is now
+could not be delivered is "PR up", print the whole "PR up" block
+(`implement/SKILL.md` § The PR) in your pane beside the error, and send it as soon as `Your controller is now
 <name>` arrives: the merge reads its `Seam run at:` line (#2331). A
 controller announcing a new name (`Your controller is now <name>`) replaces
 the brief's. Send it every question and your finish notice with
@@ -375,8 +375,8 @@ is, and the resolver says so on stderr: a wider run than the slice alone,
 never a narrower one. It passes § Before the PR step 5's pre-report gate.
 No review wave, no Gemini pass, no `dispositions-<n>.jsonl`, and no
 review row in the review ledger, not even a skip row: a skip row would read as
-an ablated review in the escape count. § Build's `worker-mutation` rows are
-not review rows and are still written. The merge check reads the same recorded key:
+an ablated review in the escape count. Rows typed `worker-mutation` (§ Build) are not
+review rows and are still written. The merge check reads the same recorded key:
 `fix-check.sh <n>` exits 0 on a slice branch with no review files, saying
 `slice of spec-<p>, no review wave`, as long as `origin/spec-<p>` exists; a
 key naming an integration branch that is gone is refused. It also reads the
@@ -689,7 +689,7 @@ after the PR exists (§ The PR).
    (`stale_refs.py`) and 5 (`pre-report-gate.sh`) rerun on the new tip before
    this step runs again, and the pre-report gate's sha is that tip. A `DIRTY`
    because the base moved (a slice's `origin/spec-<p>` above all) is resolved
-   as `implement-spec/references/merge-tail.md` § First PR to land wins says,
+   per `implement-spec/references/merge-tail.md` § First PR to land wins,
    and steps 4 and 5 rerun on that new tip the same way. Run the
    same line again (a longer `--checks-seconds` if CI is known to be slower); never
    wrap it in a wait loop of your own (#2139). `head` is the sha GitHub
