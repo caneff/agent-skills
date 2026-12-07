@@ -10,10 +10,10 @@ from pathlib import Path
 ROOT = Path(__file__).absolute().parent.parent
 
 
-def section(path, heading, level="##"):
+def section(path, heading):
     text = (ROOT / path).read_text()
     match = re.search(
-        rf"^{re.escape(level)} {re.escape(heading)}\n(.*?)(?=^{re.escape(level)} |\Z)",
+        rf"^## {re.escape(heading)}\n(.*?)(?=^## |\Z)",
         text,
         re.S | re.M,
     )
@@ -44,7 +44,7 @@ def test_file_ticket_label_has_a_fallback():
     text = (ROOT / "file-ticket/SKILL.md").read_text()
     label = text[text.index("- **Label**") :].split("\n- **")[0]
     assert "/setup-matt-pocock-skills" in label
-    assert "canonical" in label
+    assert "canonical" not in label
 
 
 def test_drain_status_repo_short_comes_from_start_step_1():

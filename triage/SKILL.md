@@ -99,8 +99,9 @@ per-issue work:
 1. **Worth talking about** — a design or scope decision only the maintainer
    can make. Name the decision in one line. Merge issues that share it.
 2. **Handle myself now** — one-liners in docs or config; batch them into one
-   commit. The commit carries `Closes #<n>` for each issue it handles, so
-   pushing it closes them.
+   commit. The commit carries `Closes #<n>` for each issue it handles; on
+   the default branch of a GitHub repo that closes them, anywhere else close
+   each by hand with the sha.
 3. **Brief and label without discussion** — spec already clear; post the
    agent brief and move on. Merge issues that are one ticket in disguise.
 
