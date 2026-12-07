@@ -16,9 +16,10 @@ of them (default: `--ticket`), which is where the forcing label is read.
    disposable clone of the workspace at HEAD with no remote, which is removed afterwards.
    Headless `agy` can write (docs/research/gemini-agy-plan-mode-write-check-2026-12-05.md),
    so the clone is the isolation; plan mode is not used. Before `agy` starts, `review` refuses
-   unless `~/.gemini/antigravity-cli/settings.json` holds all five deny rules (`agy_session.DENY_RULES`) in
-   `permissions.deny` (docs/research/2026-12-06-agy-deny-rules-headless.md); a missing or
-   unparseable file refuses too. The weekly audit reaches `agy` only through `review`.
+   unless `~/.gemini/antigravity-cli/settings.json` holds all five deny rules
+   (`agy_session.DENY_RULES`) in `permissions.deny`
+   (docs/research/2026-12-06-agy-deny-rules-headless.md); a missing or unparseable file
+   refuses too. The weekly audit reaches `agy` only through `review`.
    The deny rules leave reads allowed, since the PREAMBLE asks the model to read the copy, and
    cannot narrow them to a path, so `verify` reads the transcript: a tool call that names a path
    outside the copy, or none, refuses the run and the refusal names the path (#2263).

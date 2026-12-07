@@ -30,14 +30,21 @@ review. Send only a repo of Chris's own: what the model reads goes to Google.
   module and its docs. It is sealed: no tool call.
 
 A walk reads anything on the box (the repo, `~/.agents`, `~/.claude`, other
-repos) except the secret stores: `~/.ssh`, `~/.config/gh`, `~/.gemini`,
-`~/.aws`, `~/.gnupg`, and any file named `.env*`, `credentials*`, `token*`,
-`*.pem`, `*.key` or `id_rsa*`. Never put one of those in the scenario. The
-list is `common/agy_session.py`'s `secret_why`: handed to `agy` before the
-launch as read denials, and checked against the transcript after it. A read of
-a secret, any write or shell call, or a call that names no path refuses the
-run and writes no note. It also refuses unless your `~/.gemini` settings hold
-the deny rules of `agy_session.DENY_RULES`.
+repos) except the secret stores: the credential directories of each home
+(`~/.ssh`, `~/.config/gh`, `~/.gemini` and the rest of
+`agy_session.SECRET_HOME_DIRS`), `/proc`, and any file or directory named
+`.env*`, `credentials*`, `token*`, a `.pem`, a `.key` or `id_rsa*`. Never put
+one in the scenario. The list is `common/agy_session.py`'s `secret_why`.
+
+It is enforced twice, and the two are not equal. Before the launch `agy` is
+told to deny every store of the lists, and every secret-named file or
+directory found under the repo, `~/.agents`, `~/.claude` and `~/src`: those
+reads fail. A secret-named file anywhere else, or made during the run, is
+read before the check that follows: the transcript is read after the run, and
+a read of a secret, a tool that is not a read tool, or a call that names no
+path refuses the run and writes no note. So the secret has gone to Google, and
+the run is only discarded. It also refuses unless your `~/.gemini` settings
+hold the deny rules of `agy_session.DENY_RULES`.
 
 ## Run it
 

@@ -681,25 +681,17 @@ def test_a_run_prints_heartbeats_against_its_own_timeout_and_start(world):
 
 # --- --walk: Gemini reads with tools, walking a scenario (#2304) ---------------------------------
 
-SCENARIO = "You are a slice worker on spec-9: walk implement/SKILL.md and say where you stop."
-
-
-class Walk:
-    """A `World` run with `--walk`, the user's deny rules in place."""
-
-    def __init__(self, world, mode="ok"):
-        self.world = world
-        write_agy_settings(world.home)
-        (world.repo / ".env").write_text("KEY=value\n")
-        world.env["FAKE_MODE"] = mode
-
-    def run(self, *args):
-        return self.world.run("--walk", *args, question=SCENARIO)
+SCENARIO = (
+    "You are a slice worker on spec-9: walk implement/SKILL.md and say where you stop."
+)
 
 
 def walked(world, mode="ok", *args):
-    walk = Walk(world, mode)
-    return walk.run(*args)
+    """`--walk` over `SCENARIO`, the user's deny rules in place and a `.env` in the repo."""
+    write_agy_settings(world.home)
+    (world.repo / ".env").write_text("KEY=value\n")
+    world.env["FAKE_MODE"] = mode
+    return world.run("--walk", *args, question=SCENARIO)
 
 
 def test_a_walk_sends_the_scenario_and_the_repo_root_and_no_files(world):
@@ -762,13 +754,11 @@ def test_a_bundle_run_still_refuses_any_tool_call(world):
 
 @pytest.mark.parametrize("raw", [None, "{not json"], ids=["absent", "unparseable"])
 def test_a_walk_without_the_users_deny_rules_calls_no_model(world, raw):
-    walk = Walk(world)
+    write_agy_settings(world.home, raw="" if raw is None else raw)
     path = world.home / agy_session.SETTINGS
     if raw is None:
         path.unlink()
-    else:
-        path.write_text(raw)
-    proc = walk.run()
+    proc = world.run("--walk", question=SCENARIO)
     assert proc.returncode == 1 and "deny rules unverified" in proc.stderr
     assert world.model_runs() == [] and world.notes() == []
 

@@ -267,7 +267,7 @@ def walk_verify(home, calls, cwd="/tmp/fresh-eyes-x"):
         "~/.claude/skills/implement/SKILL.md",
         "~/src/other-repo/README.md",
         "/repo/tokenizer.py",
-        "/repo/.envrc-notes/readme.md".replace(".envrc-notes", "envs"),
+        "/repo/envs/readme.md",
         "/repo/docs/keyboard.md",
     ],
 )
@@ -297,7 +297,15 @@ def test_walk_reads_anything_outside_the_deny_list(home, path):
         "/srv/app/server.pem",
         "/srv/app/deploy.key",
         "/srv/app/id_ed25519",
-        "/srv/app/id_rsa.pub".replace(".pub", ""),
+        "/srv/app/id_rsa",
+        "/srv/app/token.txt",
+        "/srv/app/api_token.sh",
+        "/srv/app/credentials.txt",
+        "/repo/.env.py",
+        "/srv/app/credentials/prod.json",
+        "/srv/app/tokens/a.json",
+        "/proc/self/environ",
+        "~/.config/hub",
     ],
 )
 def test_walk_refuses_a_read_of_a_secret_store_naming_the_path(home, path):
@@ -316,9 +324,43 @@ def test_walk_follows_a_symlink_into_a_secret_store(home, tmp_path):
         walk_verify(home, [read(str(tmp_path / "innocent.md"))])
 
 
-def test_walk_resolves_a_relative_path_from_the_cwd(home, tmp_path):
+def test_walk_resolves_a_relative_path_from_the_cwd(home):
+    # `config` is a secret only because the cwd is `~/.ssh`.
     with pytest.raises(agy_session.Refused, match="a secret store"):
-        walk_verify(home, [read(".env")], cwd=str(tmp_path))
+        walk_verify(home, [read("config")], cwd=str(home / ".ssh"))
+
+
+def test_walk_reads_the_same_relative_name_outside_a_secret_cwd(home):
+    assert walk_verify(home, [read("config")], cwd=str(home)) is None
+
+
+def test_walk_refuses_a_windows_home_secret(home, tmp_path, monkeypatch):
+    monkeypatch.setattr(agy_session, "WINDOWS_USERS", tmp_path / "Users")
+    (tmp_path / "Users" / "chris").mkdir(parents=True)
+    path = str(tmp_path / "Users" / "chris" / ".ssh" / "config")
+    with pytest.raises(agy_session.Refused, match="a secret store"):
+        walk_verify(home, [read(path)])
+
+
+@pytest.mark.parametrize(
+    "where", ["", ".claude", ".."], ids=["home", "claude", "above"]
+)
+def test_walk_refuses_a_directory_with_a_secret_store_beneath_it(home, where):
+    (home / ".claude" / "sessions").mkdir(parents=True)
+    path = str(home / where) if where != ".." else str(home.parent)
+    with pytest.raises(agy_session.Refused, match=r"a secret store \(.* lies beneath"):
+        walk_verify(home, [read(path)])
+
+
+def test_walk_may_list_a_directory_with_no_secret_beneath_it(home):
+    (home / ".claude" / "skills").mkdir(parents=True)
+    assert walk_verify(home, [read(str(home / ".claude" / "skills"))]) is None
+
+
+def test_the_dotenv_override_of_the_source_suffix_holds():
+    assert agy_session.secret_name(".env.py") and agy_session.secret_name(".envrc.md")
+    assert not agy_session.secret_name("token.py")
+    assert agy_session.secret_name("token.txt")
 
 
 @pytest.mark.parametrize(
@@ -327,17 +369,19 @@ def test_walk_resolves_a_relative_path_from_the_cwd(home, tmp_path):
         {"name": "write_file", "args": {"TargetFile": "/tmp/x.md"}},
         {"name": "edit_file", "args": {"TargetFile": "/tmp/x.md"}},
         {"name": "run_command", "args": {"CommandLine": "cat /etc/hostname"}},
+        {"name": "write_to_file", "args": {"Path": "/tmp/x.md"}},
     ],
-    ids=["write_file", "edit_file", "run_command"],
+    ids=["write_file", "edit_file", "run_command", "a tool never seen"],
 )
-def test_walk_refuses_a_write_or_shell_tool_call(home, call):
+def test_walk_refuses_a_tool_outside_the_read_tools_naming_it(home, call):
     with pytest.raises(agy_session.Refused, match=call["name"]):
         walk_verify(home, [call])
 
 
-def test_walk_still_refuses_a_call_with_no_path(home):
-    with pytest.raises(agy_session.Refused, match="names no path"):
+def test_walk_still_refuses_a_call_with_no_path_without_naming_a_copy(home):
+    with pytest.raises(agy_session.Refused, match="names no path") as e:
         walk_verify(home, [{"name": "read_file", "args": {"StartLine": 1}}])
+    assert "disposable copy" not in str(e.value)
 
 
 def test_a_sealed_session_does_not_get_walk_reads(home):
@@ -361,6 +405,8 @@ def test_walk_settings_allow_reads_and_deny_every_secret_dir_and_file_found(
     (repo / "app").mkdir(parents=True)
     (repo / ".env").write_text("K=v")
     (repo / "app" / "credentials.json").write_text("{}")
+    (repo / "credentials").mkdir()
+    (repo / "credentials" / "prod.json").write_text("{}")
     (repo / "app" / "main.py").write_text("")
     settings = agy_session.walk_settings([str(repo)])
     allow, deny = settings["permissions"]["allow"], settings["permissions"]["deny"]
@@ -372,7 +418,9 @@ def test_walk_settings_allow_reads_and_deny_every_secret_dir_and_file_found(
     assert f"read_file({home}/.gemini)" in deny
     assert f"read_file({repo}/.env)" in deny
     assert f"read_file({repo}/app/credentials.json)" in deny
-    assert not any("main.py" in r for r in deny)
+    assert f"read_file({repo}/credentials)" in deny  # the directory, whole
+    assert not any("main.py" in r or "prod.json" in r for r in deny)
+    assert "read_file(/proc)" in deny
 
 
 def test_run_passes_session_settings_to_agy(home, tmp_path, monkeypatch):
@@ -427,7 +475,22 @@ def test_walk_settings_deny_the_session_dir_whole_and_do_not_list_its_files(home
     assert not any(r.endswith(".key)") for r in deny)
 
 
-def test_walk_settings_refuse_rules_too_big_for_one_argument(home, tmp_path, monkeypatch):
+def test_walk_settings_refuse_rules_too_big_for_one_argument(
+    home, tmp_path, monkeypatch
+):
     monkeypatch.setattr(agy_session, "MAX_SETTINGS_BYTES", 10)
     with pytest.raises(agy_session.Refused, match="too many secret-named files"):
         agy_session.walk_settings([str(tmp_path)])
+
+
+def test_walk_settings_deny_a_directory_the_scan_cannot_read(home, tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "locked").mkdir(parents=True)
+    (repo / "locked").chmod(0)
+    try:
+        if os.access(repo / "locked", os.R_OK):  # running as root
+            pytest.skip("root reads a mode 0 directory")
+        deny = agy_session.walk_settings([str(repo)])["permissions"]["deny"]
+    finally:
+        (repo / "locked").chmod(0o755)
+    assert f"read_file({repo}/locked)" in deny

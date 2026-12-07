@@ -32,12 +32,11 @@ the model draft a plan and wait for approval instead of answering.
 
 `--walk` (#2304) sends no files: the question is a scenario ("you are a slice worker on
 spec-<p>; walk implement/SKILL.md ..."), one skill per run, and the model opens what the files
-point to with its read tools, anywhere on the box except the deny list of secret stores
-(`common/agy_session.py`: `secret_why`, enforced before the launch through per-session
-permissions and after it against the transcript). The same `agy` empty directory, `--sandbox`,
-floor and budget apply, and the user's own deny rules (`agy_session.DENY_RULES`) must be in
-place or nothing is launched. The sealed bundle stays for a question whose whole subject fits
-in it.
+point to with its read tools, anywhere on the box except the secret stores
+(`common/agy_session.py`: the list, and how it is enforced before the launch and checked after).
+The same `agy` empty directory, `--sandbox`, floor and budget apply, and the user's own deny
+rules (`agy_session.DENY_RULES`) must be in place or nothing is launched. The sealed bundle
+stays for a question whose whole subject fits in it.
 
 Exit status: 0 the note is written (its path is the last stdout line), 20 under
 the weekly floor, 30 no weekly reading, 40 over the budget, 50 the spend could
@@ -163,9 +162,7 @@ def walk_messages(question: str, root: Path) -> tuple[list[str], list[str]]:
     try:
         return agy_session.messages(
             [f"Repo: {root}\nHome: {home}\n"],
-            lambda total: WALK_PREAMBLE.format(
-                root=root, home=home, question=question
-            ),
+            lambda total: WALK_PREAMBLE.format(root=root, home=home, question=question),
             MORE,
             WALK_FINAL.format(question=question),
         )
@@ -260,16 +257,16 @@ def ask(
     sentinels: list[str],
     timeout: int,
     budget: agy_session.Budget,
-    walk_roots: list[str] | None = None,
+    roots: list[str] | None = None,
 ) -> tuple[dict, list[dict]]:
     """The answer of one `agy` session over `sent`, in an empty directory, once the model is
     shown to have seen all of it and used no tool, and each message's tokens; or Refusal.
-    With `walk_roots` (a walk) the model reads with tools anywhere but a secret store, and the
+    With `roots` (a walk, the trees `walk_settings` scans for secrets) the model reads with tools anywhere but a secret store, and the
     transcript must show it did (`common/agy_session.py`)."""
     turns = []
-    walk = walk_roots is not None
+    walk = roots is not None
     try:
-        settings = agy_session.walk_settings(walk_roots) if walk else None
+        settings = agy_session.walk_settings(roots) if walk else None
         with tempfile.TemporaryDirectory(prefix="fresh-eyes-") as work:
             result = agy_session.run(
                 sent, work, timeout, turns=turns, budget=budget, settings=settings
@@ -390,7 +387,11 @@ def run(args: argparse.Namespace) -> Path:
     try:
         question = args.question_file.read_text(encoding="utf-8").strip()
         root = Path(shellcmd.git(["rev-parse", "--show-toplevel"]).stdout.strip())
-        paths = [] if args.walk else [p.resolve() for p in args.files] or default_files(root)
+        paths = (
+            []
+            if args.walk
+            else [p.resolve() for p in args.files] or default_files(root)
+        )
     except (OSError, UnicodeDecodeError, shellcmd.CmdError) as exc:
         raise Refusal(str(exc)) from None
     if not question:
@@ -420,7 +421,15 @@ def run(args: argparse.Namespace) -> Path:
     )
     names = [name for name, _ in files]
     text = note(
-        args.slug, question, names, len(sent), remaining, result, turns, budget, args.walk
+        args.slug,
+        question,
+        names,
+        len(sent),
+        remaining,
+        result,
+        turns,
+        budget,
+        args.walk,
     )
     return write_note(root, args.slug, text)
 
