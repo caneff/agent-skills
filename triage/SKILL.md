@@ -103,9 +103,9 @@ per-issue work:
 2. **Handle myself now** — one-liners in files Gate 2 does not count as code
    (`flow/claude/WORKFLOW.md` § Gate 2 — the two lanes); batch them into one
    commit. A one-liner in a `SKILL.md`, hook, CI config or other code is not
-   one of these: it goes to bucket 3 as a `ready-for-agent` ticket. The commit carries `Closes #<n>` for each issue it handles; on
-   the default branch of a GitHub repo that closes them, anywhere else close
-   each by hand with the sha.
+   one of these: it goes to bucket 3 as a `ready-for-agent` ticket. The commit
+   carries `Closes #<n>` for each issue it handles; on the default branch of a
+   GitHub repo that closes them, anywhere else close each by hand with the sha.
 3. **Brief and label without discussion** — spec already clear; post the
    agent brief and move on. Merge issues that are one ticket in disguise.
 
@@ -133,9 +133,8 @@ walked item gets: gather context, verify the claim, then § Triage a specific
 issue or PR step 5. It skips only the wait for direction. On a large list the
 sort still runs, and its message below stands in for the sort's confirm:
 bucket 1 is the contested set, buckets 2 and 3 are applied. Batch the
-one-liners into one commit, under the large-list bucket 2 limit: files Gate 2
-does not count as code. A `SKILL.md`, hook, CI or other code one-liner becomes
-a `ready-for-agent` ticket instead.
+one-liners into one commit, within the limit large-list bucket 2 sets on
+which files qualify.
 
 These items are contested and go to the maintainer as questions, never
 decided by the agent:
@@ -157,7 +156,7 @@ rejection decided by the maintainer's answer is applied then, not before.
 
 ## Triage a specific issue or PR
 
-1. **Gather context.** Read the full issue or PR (body, comments, labels, author, dates; for a PR, the diff too). Parse any prior triage notes so you don't re-ask resolved questions. Explore the codebase using the project's domain glossary, respecting ADRs in the area. Run three checks: (a) **redundancy** — search for an existing implementation of the requested behavior by domain concept (not just the request's wording), and report where you looked. If found, it's an already-implemented `wontfix` (step 5). (b) **prior rejection** — read `.out-of-scope/*.md` and surface any that resembles this request. (c) **open duplicate** — search the open issues by the same domain concept, not just the request's wording (`gh issue list --repo <owner>/<repo> --state open --search "<concept>"`). A match is a duplicate `wontfix` (step 5).
+1. **Gather context.** Read the full issue or PR (body, comments, labels, author, dates; for a PR, the diff too). Parse any prior triage notes so you don't re-ask resolved questions. Explore the codebase using the project's domain glossary, respecting ADRs in the area. Run three checks: (a) **redundancy** — search for an existing implementation of the requested behavior by domain concept (not just the request's wording), and report where you looked. If found, it's an already-implemented `wontfix` (step 5). (b) **prior rejection** — read `.out-of-scope/*.md` and surface any that resembles this request. (c) **open duplicate** — search the open issues by the same domain concept, not just the request's wording (`gh issue list --repo <owner>/<repo> --state open --search "<concept>"`). A match is a different open issue asking for the same change, never this one. The one further along (claimed or `ready-*`) stays open, else the older; the other is a duplicate `wontfix` (step 5).
 
 2. **Verify the claim.** Before recommending or grilling, check that the claim holds up. For a bug, reproduce it from the reporter's steps. For a PR, confirm the diff does what it claims — check it out, run the relevant tests or commands. Record what happened: confirmed (with code path), failed, or insufficient detail (a strong `needs-info` signal). A confirmed verification makes a much stronger agent brief.
 
@@ -172,7 +171,7 @@ rejection decided by the maintainer's answer is applied then, not before.
    - `backlog` — leave the issue open and name the gate in a comment: what has to land before it moves, and which role it moves to then. Choose this only when you can name that gate — a dependency, a decision, a season. If nothing would ever unpark it, the honest answer is `wontfix`. A ticket whose blocker is still `needs-info` is `backlog` with that blocker as its gate, never `ready-for-agent`: a blocker closed as `wontfix` frees its dependents just as a landed one does.
    - `wontfix` — close, with the comment depending on *why*:
      - **Already implemented** — the change already exists in the codebase. Point to where it lives; do **not** write to `.out-of-scope/` (that KB is for *rejected* requests, not built ones).
-     - **Duplicate** — an open issue already asks for it. Copy any new detail onto that ticket as a comment, then close with `gh issue close <n> --repo <owner>/<repo> --duplicate-of <m>`. Write **no** `.out-of-scope/` entry: the request is queued, not rejected.
+     - **Duplicate** — another open issue asks for the same change (step 1 says which one stays). Copy any new detail onto the one that stays as a comment, then close the other with `gh issue close <n> --repo <owner>/<repo> --duplicate-of <m>`. Write **no** `.out-of-scope/` entry: the request is queued, not rejected.
      - **Rejected (bug)** — polite explanation, then close.
      - **Rejected (enhancement)** — write to `.out-of-scope/`, link to it from a comment, then close ([OUT-OF-SCOPE.md](OUT-OF-SCOPE.md)).
    - `needs-triage` — apply the role. Optional comment if there's partial progress.

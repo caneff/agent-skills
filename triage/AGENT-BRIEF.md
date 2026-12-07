@@ -1,6 +1,6 @@
 # Writing Agent Briefs
 
-An agent brief is a structured comment posted on a GitHub issue or PR when it moves to `ready-for-agent`. It is the authoritative specification that an AFK agent will work from. The original body and discussion are context — the agent brief is the contract.
+An agent brief is a structured comment posted on a GitHub issue or PR when it moves to `ready-for-agent`. It is the authoritative specification that an AFK agent will work from. The discussion is context — the agent brief is the contract, and the issue body must not disagree with it.
 
 When the brief changes what an issue's body asks, rewrite the body to match the brief: a worker lets no comment but a `**Settled:**` ruling supersede the body (`implement/SKILL.md` § The brief), so a brief left to disagree with it loses. Keep the reporter's text under a `## Original report` heading, keep any `## Parent` section, and leave one `## Blocked by` section, last (step 5's blocker gate).
 
