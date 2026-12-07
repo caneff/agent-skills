@@ -209,14 +209,14 @@ def reading(live_only: bool = False) -> tuple[float, float] | None:
 def live_windows() -> tuple[tuple[float, float] | None, tuple[float, float] | None]:
     """One live `agy -p /usage`: (weekly, five-hour), each (percent used, reset time) or None
     when that window holds no reading. Skips the cache, as `reading(live_only=True)` does, and
-    does not write it."""
+    writes it when the weekly reading is whole, as `reading` does."""
     helper = load_helper()
     now = time.time()
     buckets = fetch_live()
-    return (
-        helper.window(buckets, helper.WEEKLY, now),
-        helper.window(buckets, helper.FIVE_HOUR, now),
-    )
+    weekly = helper.window(buckets, helper.WEEKLY, now)
+    if weekly is not None:
+        write_cache(helper.CACHE_PATH, buckets, now)
+    return weekly, helper.window(buckets, helper.FIVE_HOUR, now)
 
 
 def is_counted(path: str) -> bool:

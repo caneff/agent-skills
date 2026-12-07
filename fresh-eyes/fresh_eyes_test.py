@@ -29,6 +29,7 @@ import fixture_identity
 
 sys.path.insert(0, str(ROOT / "implement"))
 from gemini_usage_fixtures import (
+    CACHE_REL,
     EPOCH_ZERO,
     buckets,
     install_agy,
@@ -195,6 +196,15 @@ def test_the_five_hour_refusal_names_its_reset_time(world):
     proc = world.run()
     assert proc.returncode == 21, proc.stdout + proc.stderr
     assert time.strftime("resets %Y-%m-%d %H:%M", time.localtime(reset)) in proc.stderr
+
+
+def test_the_launch_reading_still_refreshes_the_status_line_cache(world):
+    # A refused run, so no mid-run budget reading can be what wrote the file.
+    world.env["FAKE_AGY"] = usage(5, five_hour=100)
+    proc = world.run()
+    assert proc.returncode == 21, proc.stdout + proc.stderr
+    cached = json.loads((world.home / CACHE_REL).read_text())
+    assert {"gemini-weekly", "gemini-5h"} <= set(cached["buckets"])
 
 
 def test_runs_at_exactly_the_five_hour_threshold(world):

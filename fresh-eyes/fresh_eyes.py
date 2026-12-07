@@ -40,8 +40,8 @@ stays for a question whose whole subject fits in it.
 
 Exit status: 0 the note is written (its path is the last stdout line), 20 under
 the weekly floor, 21 under the five-hour window's floor, 30 no weekly or
-five-hour reading, 40 over the budget, 50 the spend could
-not be read, 1 anything else; 2 is argparse's. Only 0 leaves a note.
+five-hour reading, 40 over the budget, 50 the spend could not be read, 1
+anything else; 2 is argparse's. Only 0 leaves a note.
 """
 
 from __future__ import annotations
@@ -73,7 +73,7 @@ BUDGET_POINTS = 15
 BUDGET_CHECK_SECONDS = 30
 RESEARCH = Path("docs") / "research"
 
-FAILED, UNDER_FLOOR, NO_READING, FIVE_HOUR_EMPTY = 1, 20, 30, 21
+FAILED, UNDER_FLOOR, FIVE_HOUR_EMPTY, NO_READING = 1, 20, 21, 30
 # Percent of the five-hour window that must remain; `--floor` does not move it. A window under it
 # answers "quota reached" after a ~95 s run that still charges weekly points.
 FIVE_HOUR_FLOOR_PERCENT = 5
@@ -138,15 +138,11 @@ def live_reading() -> tuple[float, float] | None:
     return load_gate().reading(live_only=True)
 
 
-def live_readings() -> tuple[tuple[float, float] | None, tuple[float, float] | None]:
-    """The usage gate's live (weekly, five-hour), each (percent used, reset epoch) or None."""
-    return load_gate().live_windows()
-
-
 def weekly_remaining(floor: float) -> tuple[float, float]:
-    """(percent of the weekly window remaining, its reset epoch), or Refusal."""
+    """(percent of the weekly window remaining, its reset epoch), or Refusal. Refuses too when
+    the weekly window is under `floor` or the five-hour window is under its own floor."""
     try:
-        read, five = live_readings()
+        read, five = load_gate().live_windows()
     except Exception as exc:  # an unread reading is not headroom
         raise Refusal(
             f"no weekly reading: {type(exc).__name__}: {exc}", NO_READING

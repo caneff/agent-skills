@@ -79,8 +79,8 @@ remains (exit 20, naming the floor that refused), when under 5% of the
 five-hour window remains (exit 21, naming that window and its reset time:
 `agy` answers "quota reached" after a long run that still charges weekly
 points), or when no reading of either window exists (exit 30). `--floor` moves
-only the weekly floor. A refusal is the answer: report it, and do not call `agy` by hand
-instead.
+only the weekly floor. A refusal is the answer: report it, and do not call
+`agy` by hand instead.
 
 `--floor <percent>` (0-100, default 30) sets how much of the weekly quota must
 remain. The per-run `--budget` is unchanged.
