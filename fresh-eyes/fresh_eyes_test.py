@@ -613,10 +613,10 @@ def test_each_reading_prints_a_heartbeat_with_elapsed_limit_points_and_the_lag(c
         return answer
 
     budget = agy_session.Budget(15, (7.0, RESETS), read, 0)
-    budget.watch(0, done, 1800, time.monotonic())
+    budget.watch(0, done, 1800, time.monotonic() - 100)
     lines = capsys.readouterr().out.splitlines()
     assert len(lines) == 4 and all(l.startswith("heartbeat: ") for l in lines)
-    assert re.match(r"heartbeat: \d+s/1800s, 2 points of 15 \(points lag", lines[0])
+    assert re.match(r"heartbeat: 10\ds/1800s, 2 points of 15 \(points lag", lines[0])
     assert "reading failed: ValueError: late" in lines[1]
     assert "reading failed" not in lines[2]
 
@@ -625,3 +625,22 @@ def test_a_heartbeat_before_any_good_reading_says_so():
     budget = scripted(None)
     budget.take()
     assert "no good reading yet points of 15" in budget.heartbeat(5, 1800)
+
+
+def test_a_closed_stdout_does_not_stop_the_readings(monkeypatch):
+    done = threading.Event()
+    answers = iter([(9.0, RESETS), (30.0, RESETS)])
+    budget = agy_session.Budget(15, (7.0, RESETS), lambda: next(answers), 0)
+
+    def closed(*args, **kwargs):
+        raise BrokenPipeError
+
+    monkeypatch.setattr("builtins.print", closed)
+    # a breach kills the process group of `pid`: give it a session of its own, never ours
+    victim = subprocess.Popen(["sleep", "60"], start_new_session=True)
+    try:
+        budget.watch(victim.pid, done, 1800, time.monotonic())
+        assert isinstance(budget.breach, agy_session.OverBudget)
+        assert victim.wait(timeout=5) == -9
+    finally:
+        victim.kill()

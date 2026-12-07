@@ -164,8 +164,7 @@ class Budget:
         )
 
     def heartbeat(self, elapsed: float, limit: float) -> str:
-        """The line one reading prints: liveness and time left. The points lag, since usage
-        posts in lumps minutes late, so they say nothing of how close the answer is."""
+        """The line one reading prints (the module docstring says why its points lag)."""
         spent = "no good reading yet" if self.spent is None else f"{self.spent:g}"
         line = (
             f"heartbeat: {elapsed:.0f}s/{limit:g}s, {spent} points of {self.points:g} "
@@ -176,14 +175,16 @@ class Budget:
         return line
 
     def watch(
-        self, pid: int, done: threading.Event, limit: float = 0, started: float = 0
+        self, pid: int, done: threading.Event, limit: float, started: float
     ) -> None:
         """Read until `done`, printing each reading's `heartbeat` against `limit` seconds from
         `started`; on a refusal keep it in `breach` and kill process group `pid`."""
         while not done.wait(self.every):
             self.breach = self.take()
             if not self.breach:
-                print(self.heartbeat(time.monotonic() - started, limit), flush=True)
+                # best effort: a closed stdout must never stop the readings that guard the budget
+                with contextlib.suppress(OSError, ValueError):
+                    print(self.heartbeat(time.monotonic() - started, limit), flush=True)
             else:
                 with contextlib.suppress(OSError):
                     os.killpg(pid, signal.SIGKILL)
