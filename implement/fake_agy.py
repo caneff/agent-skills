@@ -41,6 +41,9 @@ MODES = {
     "tool-use": "the model called a tool",
     "read-inside": "the model read a file inside its cwd (the disposable copy), by absolute path",
     "read-outside": "the model read a file under $HOME/.gemini, outside its cwd",
+    "read-elsewhere": "the model read a file under $HOME, outside its cwd, that is no secret",
+    "read-secret": "the model read $HOME/.ssh/id_rsa",
+    "write-tool": "the model called write_file on a path under $HOME",
     "read-nopath": "the model made a read_file call that names no path",
     "no-transcript": "no transcript is written",
     "step-no-usage": "the last turn's model step has no usage",
@@ -152,10 +155,16 @@ def main():
         "read-outside": {
             "Path": str(home / ".gemini/antigravity-cli/brain/c1/x.jsonl")
         },
+        "read-elsewhere": {"Path": str(home / "elsewhere.md")},
+        "read-secret": {"Path": str(home / ".ssh/id_rsa")},
         "read-nopath": {"StartLine": 1},
+        "write-tool": {"TargetFile": str(home / "x.md")},
     }
     if mode in reads:
-        call = {"name": "read_file", "args": reads[mode]}
+        call = {
+            "name": "write_file" if mode == "write-tool" else "read_file",
+            "args": reads[mode],
+        }
         steps.append(
             {"type": "PLANNER_RESPONSE", "status": "DONE", "tool_calls": [call]}
         )

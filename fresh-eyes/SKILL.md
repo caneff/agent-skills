@@ -15,8 +15,36 @@ Reach for it when:
   twice.
 
 Not for a fact the repo or a primary source answers, and not as a code
-review. Send only a repo of Chris's own, and never a file holding a secret:
-everything bundled goes to Google.
+review. Send only a repo of Chris's own: what the model reads goes to Google.
+
+## Which mode
+
+- **Walk** (`--walk`): the question is a scenario, and Gemini reads with its
+  own read tools instead of from a bundle. Use it for a skill: a real agent
+  opens whatever the skill points to, and a bundle you pick leaves out a file
+  Gemini then reports as missing (5 of 15 findings of the 2026-12-06 cold read
+  were that). One skill per run. Write the scenario as a walk: "you are a
+  slice worker on spec-<p>; walk `implement/SKILL.md`, say what you do at each
+  step and where you stop".
+- **Bundle** (named files): for a question whose whole subject fits in it, a
+  module and its docs. It is sealed: no tool call.
+
+A walk reads anything on the box (the repo, `~/.agents`, `~/.claude`, other
+repos) except the secret stores: the credential directories of each home
+(`~/.ssh`, `~/.config/gh`, `~/.gemini` and the rest of
+`agy_session.SECRET_HOME_DIRS`), `/proc`, and any file or directory named
+`.env*`, `credentials*`, `token*`, a `.pem`, a `.key` or `id_rsa*`. Never put
+one in the scenario. The list is `common/agy_session.py`'s `secret_why`.
+
+It is enforced twice, and the two are not equal. Before the launch `agy` is
+told to deny every store of the lists, and every secret-named file or
+directory found under the repo, `~/.agents`, `~/.claude` and `~/src`: those
+reads fail. A secret-named file anywhere else, or made during the run, is
+read before the check that follows: the transcript is read after the run, and
+a read of a secret, a tool that is not a read tool, or a call that names no
+path refuses the run and writes no note. So the secret has gone to Google, and
+the run is only discarded. It also refuses unless your `~/.gemini` settings
+hold the deny rules of `agy_session.DENY_RULES`.
 
 ## Run it
 
@@ -27,16 +55,17 @@ question is about:
 
 ```
 python3 ~/.agents/skills/fresh-eyes/fresh_eyes.py --question-file <path> --slug <name> [--budget <points>] [file ...]
+python3 ~/.agents/skills/fresh-eyes/fresh_eyes.py --question-file <path> --slug <name> [--budget <points>] --walk
 ```
 
-Name the files the question is about. With none, the bundle is every tracked
-Markdown file outside `docs/research`. `agy` cuts a long message silently, so
+For a bundle, name the files the question is about. With none, the bundle is
+every tracked Markdown file outside `docs/research`. `agy` cuts a long message silently, so
 the script sends one session of several messages and writes a note only when
 the model saw all of it. A bundle too large for one session is refused; this
 repo's default set is, so name files here. The limits, their evidence and the
 check: `common/agy_session.py`'s docstring.
 
-A bundle takes minutes to tens of minutes, so every run goes under
+A bundle or a walk takes minutes to tens of minutes, so every run goes under
 `job-run`, never a foreground call. Wrap the command above as
 `job-run --name fresh-eyes-<slug> --timeout 2400 -- <command>`: the script's
 print timeout is 1800 s, and `--timeout` stays above it plus the wait's 30 s
