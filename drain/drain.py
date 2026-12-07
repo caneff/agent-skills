@@ -43,12 +43,13 @@ command's own slot default) and no chooser, since the spec's slices are its
 bundle. A spec with no unblocked slice on the frontier (none at all, or every one blocked, a
 blocker in another repo included) never anchors: it is a `passed over:` line naming its blocked
 slices and their blockers, since its run would open with nothing to build and end idle with no
-PR (#1974). So does a spec with any open slice labelled `ready-for-human`, blocked or not and
-with or without `ready-for-agent` (`--anchor` on it included): that slice's PR needs Chris's
-merge and `drain` has no controller session to hand it to, so the run would idle and be handed
-to Chris as a failed build. It is a `passed over: #<spec> slice #<n> is ready-for-human` line
-(`slices #<n>, #<m> are ready-for-human` for several; #2006). Waiting on Chris's merge would hold
-the serial queue on a person. A spec with a blocked slice that waits on a slice of another spec,
+PR (#1974). So does a spec with any open slice labelled `ready-for-human` or `needs-info`,
+blocked or not and with or without `ready-for-agent` (`--anchor` on it included). A
+`ready-for-human` slice's PR needs Chris's merge and `drain` has no controller session to hand
+it to, so the run would idle and be handed to Chris as a failed build (#2006). A `needs-info`
+slice is never dispatched, so the run's integration PR would close it unbuilt (#2333). Either is
+a `passed over: #<spec> slice #<n> is <label>` line (`slices #<n>, #<m> are <label>` for several,
+the two labels joined by `; `). Waiting on Chris would hold the serial queue on a person. A spec with a blocked slice that waits on a slice of another spec,
 merged into that spec's `spec-<m>` branch and not yet on main, anchors only after spec #<m>:
 #<m> is anchored first when it is startable, else the spec is a `passed over:` line naming #<m>
 and its branch, since nothing else lands that blocker (#2166). When nothing else is startable, a
@@ -245,6 +246,7 @@ from scratch_run import one_line
 from selector_check import UNDECLARED
 
 READY, HUMAN, CLAIMED = "ready-for-agent", "ready-for-human", frontier.CLAIMED_LABEL
+NEEDS_INFO = "needs-info"
 # What opens the reason `barren_specs` / `human_held_specs` give a spec read_queue passed over.
 HELD_SPEC_REASONS = ("spec with no dispatchable slice", "slice #", "slices #")
 ANCHOR_NOTE, BUNDLE_NOTE, HANDED_NOTE = (
@@ -687,35 +689,44 @@ def order_by_upstream_specs(ctx, issues, buckets, queue):
 
 
 def human_held_specs(ctx, specs):
-    """`{spec: why}` for each of `specs` (clear spec parents) with an open `ready-for-human`
-    slice. Its slice PR needs Chris's merge, and `drain` has no controller session to hand that
-    to, so the spec run would idle past its one resume and be handed to Chris as a failed build
-    (#2006). Read from the `ready-for-human` listing, not the frontier: a human slice usually
-    lacks `ready-for-agent`, and a blocked one waits in a frontier bucket the run unblocks
-    mid-run. A read that fails stops the drain, since a spec not known to be clear of a human
-    slice must not anchor."""
+    """`{spec: why}` for each of `specs` (clear spec parents) with an open slice that waits on
+    Chris. A `ready-for-human` slice's PR needs Chris's merge, and `drain` has no controller
+    session to hand that to, so the spec run would idle past its one resume and be handed to
+    Chris as a failed build (#2006). A `needs-info` slice is not on the run's frontier at all,
+    so the run would end without it and its integration PR would close it unbuilt (#2333).
+    Read from each label's listing, not the frontier: such a slice usually lacks
+    `ready-for-agent`, and a blocked one waits in a frontier bucket the run unblocks mid-run.
+    A read that fails stops the drain, since a spec not known to be clear of such a slice must
+    not anchor. A `needs-info` issue whose own parent line is malformed is skipped, as
+    `upstream_specs` skips one: with no sub-issue link it is no queued spec's slice, and one
+    rough draft must not stop every drain."""
     if not specs:
         return {}
-    held = collections.defaultdict(list)
-    try:
-        for issue in ctx.tracker.issues(HUMAN):
-            parent = (
-                None
-                if issue.get("pull_request")
-                else frontier.fetch_parent(ctx.tracker, issue)
+    whys = collections.defaultdict(list)
+    # (label, whether a malformed parent line is skipped rather than a stop)
+    for label, skips_malformed in ((HUMAN, False), (NEEDS_INFO, True)):
+        held = collections.defaultdict(list)
+        try:
+            for issue in ctx.tracker.issues(label):
+                if issue.get("pull_request"):
+                    continue
+                try:
+                    parent = frontier.fetch_parent(ctx.tracker, issue)
+                except tracker.TrackerError as exc:
+                    if skips_malformed and is_malformed_parent(exc):
+                        continue
+                    raise
+                if parent and parent["number"] in specs:
+                    held[parent["number"]].append(issue["number"])
+        except tracker.TrackerError as exc:
+            raise DrainError(f"{label} slices: {exc}") from exc
+        for spec, ns in held.items():
+            whys[spec].append(
+                f"slice #{ns[0]} is {label}"
+                if len(ns) == 1
+                else f"slices {', '.join(f'#{n}' for n in sorted(ns))} are {label}"
             )
-            if parent and parent["number"] in specs:
-                held[parent["number"]].append(issue["number"])
-    except tracker.TrackerError as exc:
-        raise DrainError(f"{HUMAN} slices: {exc}") from exc
-    return {
-        spec: (
-            f"slice #{ns[0]} is {HUMAN}"
-            if len(ns) == 1
-            else f"slices {', '.join(f'#{n}' for n in ns)} are {HUMAN}"
-        )
-        for spec, ns in ((spec, sorted(ns)) for spec, ns in held.items())
-    }
+    return {spec: "; ".join(why) for spec, why in whys.items()}
 
 
 def native_blockers(ctx, issue):
@@ -1343,9 +1354,9 @@ def spec_waiting_on(ctx, spec):
     """The open tickets that block `spec`'s remaining slices, `[]` when the spec is not waiting
     on any (#2317). Waiting needs every open slice of the spec to be a blocked one whose
     blockers can be named, so these are no wait: a ready slice, an unresolved one, a blocked one
-    with no nameable blocker, a `ready-for-human` slice (it needs Chris, not a blocker), or a
-    read that fails. A spec is never held back on a guess. The frontier is the reader, as at
-    pick time (`barren_specs`)."""
+    with no nameable blocker, a `ready-for-human` or `needs-info` slice (it needs Chris, not a
+    blocker), or a read that fails. A spec is never held back on a guess. The frontier is the
+    reader, as at pick time (`barren_specs`)."""
     try:
         listing = asked(ctx.tracker.issues, READY)
         issues = {i["number"]: i for i in listing}
