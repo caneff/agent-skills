@@ -21,13 +21,17 @@ sys.path.insert(0, str(HERE.parent / "common"))
 import fixture_identity
 from gemini_audit_fixtures import FAKE_GH, GIT_ENV
 from gemini_usage_fixtures import (
+    CACHE_REL,
     DENY_RULES,
     SETTINGS_REL,
     SWITCH_REL,
     buckets,
+    cache,
     install_agy,
     reply,
+    token_path,
     write_agy_settings,
+    write_agy_token,
 )
 
 SCRIPT = HERE / "gemini-gate-run.py"
@@ -59,6 +63,7 @@ class Pass:
         self.bin.mkdir()
         install_agy(self.bin)
         write_agy_settings(tmp)
+        write_agy_token(tmp)
         (self.bin / "gh").write_text(FAKE_GH.format(py=sys.executable))
         (self.bin / "gh").chmod(0o755)
         self.repo = tmp / "skills"
@@ -412,3 +417,42 @@ def test_a_missing_or_unreadable_settings_file_is_a_refusal_never_a_pass(pr, raw
     assert line.startswith("Gemini pass: refused: "), line
     assert "settings.json" in line
     assert pr.reviewed() is None
+
+
+def test_no_login_refuses_the_pass_and_never_calls_agy(pr):
+    """With a fresh usage cache the gate proceeds, so the refusal is the review's own."""
+    token_path(pr.tmp).unlink()
+    cache_path = pr.tmp / CACHE_REL
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    cache_path.write_text(json.dumps(cache(10)))
+    line = pr.line(pr.run())
+    assert line == (
+        "Gemini pass: refused: agy not logged in: no refresh token in "
+        "~/.gemini/antigravity-cli/antigravity-oauth-token"
+    ), line
+    assert pr.reviewed() is None
+    assert not (pr.tmp / "agy-called").exists()
+    assert pr.findings_field()["status"] == "refused"
+
+
+# A read the pass's tools=True allows (#2263): inside the disposable copy only.
+def test_a_read_inside_the_disposable_copy_passes(pr):
+    line = pr.line(pr.run(FAKE_MODE="read-inside"))
+    assert line.startswith("Gemini pass: ran, "), line
+
+
+def test_a_read_outside_the_copy_is_refused_and_names_the_path(pr):
+    line = pr.line(pr.run(FAKE_MODE="read-outside"))
+    path = f"{pr.tmp}/.gemini/antigravity-cli/brain/c1/x.jsonl"
+    assert line.startswith(
+        f"Gemini pass: refused: the model read {path} outside the disposable copy "
+    ), line
+    assert pr.findings_field()["status"] == "refused"
+
+
+def test_a_read_with_no_path_is_refused_never_read_as_clean(pr):
+    line = pr.line(pr.run(FAKE_MODE="read-nopath"))
+    assert line.startswith(
+        "Gemini pass: refused: the read_file tool call names no path"
+    ), line
+    assert pr.findings_field()["status"] == "refused"

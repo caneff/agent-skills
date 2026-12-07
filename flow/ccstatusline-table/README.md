@@ -48,8 +48,10 @@ in `helpers/` (versioned here):
   to the weekly reset) so the unlabelled percentages beside it stay Claude's.
   A render only reads that file: it never calls `agy` and starts no process,
   since `agy` with no login opens a Google sign-in page. The cache is written by
-  `implement/gemini-usage-gate.py`; with no reading under 30 minutes old the
-  cell is `Gem ?`.
+  `implement/gemini-usage-gate.py` (`--refresh`, run every 15 minutes by
+  `flow/systemd/gemini-usage-refresh.timer`, or a gate run). With no reading
+  under 30 minutes old the cell is `Gem ?`, or `Gem login` when the token file
+  holds no refresh token and no refresh can work.
 
 Each render also writes the session JSON's `rate_limits` block to
 `~/.cache/agent-skills/claude-usage.json` (`helpers/claude-usage.py`, #1436),

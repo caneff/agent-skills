@@ -4,6 +4,12 @@ The one home of `agy`'s headless limits and their evidence
 (docs/research/2026-12-05-agy-headless-message-limit.md); `fresh-eyes/fresh_eyes.py` and
 `implement/gemini-gate-run.py` (and the weekly audit, through it) both send through here.
 
+- No launch without a login: a logged-out `agy` opens a Google sign-in page on the desktop (about
+  11 of them on 2026-12-05, from a test run under a temporary HOME). Every launch goes through
+  `launch_env`, which refuses unless `~/.gemini/antigravity-cli/antigravity-oauth-token` holds a
+  non-empty `token.refresh_token` (`login_problem`), and puts a directory of `xdg-open`,
+  `wslview` and `rundll32` stubs that exit 1 first on the child's PATH. `run` and the usage
+  gate's `fetch_live` are the only places that start `agy`.
 - A message over MAX_MESSAGE_BYTES is cut by `agy`, which says nothing and still reports
   SUCCESS: it kept 192,000 bytes of 1.8 MB. So material goes in as several messages, each
   under the limit, as stream-json lines on stdin (Linux caps one argument at 128 KiB anyway).
@@ -15,7 +21,12 @@ The one home of `agy`'s headless limits and their evidence
   them back. A compacted model read its own transcript back with tools and recovered every
   sentinel, so `verify` also reads `agy`'s transcript: each message whole, no cancelled or
   compaction step, no step opening with the compaction heading, and, unless the caller allows
-  them, no tool call.
+  them, no tool call. A caller that allows tool calls (the Gemini pass, whose model reads the
+  disposable copy) names that copy as `read_root`, and every tool call must name a path inside it
+  (`outside_read`): a model that read the transcript back, or anything else under HOME, could
+  recover the sentinels, and the deny rules cannot narrow `read_file`
+  (docs/research/2026-12-06-agy-deny-rules-headless.md). A call whose path is missing or
+  unresolvable counts as outside; only `search_web` names no path.
 
 Tokens: each `step_update` event carries one step's `usage`
 (https://antigravity.google/docs/cli/headless/). `run` fills `turns`, one dict per message sent,
@@ -68,6 +79,9 @@ COMPACTED = "# Resuming from a compaction"
 # Where `agy` keeps each conversation's own record of what reached the model.
 BRAIN = Path(".gemini") / "antigravity-cli" / "brain"
 SETTINGS = Path(".gemini") / "antigravity-cli" / "settings.json"
+TOKEN = Path(".gemini") / "antigravity-cli" / "antigravity-oauth-token"
+# What `agy` calls to open a sign-in page; each is stubbed to fail, so none opens a browser.
+BROWSER_OPENERS = ("xdg-open", "wslview", "rundll32", "rundll32.exe")
 # The quota errors `agy` words itself; "disk quota exceeded" is not one.
 QUOTA = re.compile(
     r"(?<!disk )quota (?:reached|exceeded|exhausted)|RESOURCE_EXHAUSTED|exhausted your capacity",
@@ -85,6 +99,38 @@ class Refused(Exception):
 
 class QuotaReached(Refused):
     pass
+
+
+NOT_LOGGED_IN = "agy not logged in: no refresh token in ~/.gemini/antigravity-cli/antigravity-oauth-token"
+
+
+def login_problem() -> str | None:
+    """None when the real HOME's token file holds a non-empty `token.refresh_token`, else
+    NOT_LOGGED_IN. A missing, unreadable or wrong-shaped file is a problem, never a login."""
+    try:
+        data = json.loads((Path.home() / TOKEN).read_text())
+        token = data["token"]["refresh_token"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return NOT_LOGGED_IN
+    return None if isinstance(token, str) and token.strip() else NOT_LOGGED_IN
+
+
+@contextlib.contextmanager
+def launch_env(env: dict[str, str] | None = None):
+    """The environment for one `agy` launch: `env` (default: this process's) with PATH led by a
+    temporary directory of browser-opener stubs that exit 1. Raises Refused without a login,
+    before anything is made (status 127: `agy` was not started); the directory is removed on exit."""
+    problem = login_problem()
+    if problem:
+        raise Refused(problem, 127)
+    env = dict(os.environ if env is None else env)
+    with tempfile.TemporaryDirectory(prefix="agy-stubs-") as stubs:
+        for name in BROWSER_OPENERS:
+            stub = Path(stubs) / name
+            stub.write_text("#!/bin/sh\nexit 1\n")
+            stub.chmod(0o755)
+        env["PATH"] = os.pathsep.join(filter(None, [stubs, env.get("PATH")]))
+        yield env
 
 
 OVER_BUDGET, UNMETERED = 40, 50
@@ -346,95 +392,145 @@ def run(
     lines = "".join(
         json.dumps({"event": "user", "message": {"content": m}}) + "\n" for m in sent
     )
-    # Files, not pipes: a child of `agy` holding a pipe would outlive the timeout.
-    with (
-        tempfile.TemporaryFile("w+") as stdin,
-        tempfile.TemporaryFile("w+", errors="replace") as stdout,
-        tempfile.TemporaryFile("w+", errors="replace") as stderr,
-    ):
-        stdin.write(lines)
-        stdin.seek(0)
-        started = time.monotonic()
-        try:
-            proc = subprocess.Popen(
-                argv,
-                cwd=cwd,
-                env={**shellcmd.scrubbed_env(), "PWD": cwd},
-                stdin=stdin,
-                stdout=stdout,
-                stderr=stderr,
-                start_new_session=True,
+    # The stubs stay until `agy` and everything it started is gone.
+    with launch_env({**shellcmd.scrubbed_env(), "PWD": cwd}) as env:
+        # Files, not pipes: a child of `agy` holding a pipe would outlive the timeout.
+        with (
+            tempfile.TemporaryFile("w+") as stdin,
+            tempfile.TemporaryFile("w+", errors="replace") as stdout,
+            tempfile.TemporaryFile("w+", errors="replace") as stderr,
+        ):
+            stdin.write(lines)
+            stdin.seek(0)
+            started = time.monotonic()
+            try:
+                proc = subprocess.Popen(
+                    argv,
+                    cwd=cwd,
+                    env=env,
+                    stdin=stdin,
+                    stdout=stdout,
+                    stderr=stderr,
+                    start_new_session=True,
+                )
+            except OSError as e:
+                raise Refused(f"cannot run `agy`: {e}", 127) from None
+            done = threading.Event()
+            watcher = None
+            # A thread, so a slow reading delays neither the timeout nor `elapsed`.
+            if budget:
+                watcher = threading.Thread(
+                    target=budget.watch, args=(proc.pid, done, timeout, started)
+                )
+            hung = False
+            try:
+                if watcher:
+                    watcher.start()
+                proc.wait(timeout=timeout + 30)
+            except subprocess.TimeoutExpired:
+                hung = True
+            finally:
+                elapsed = time.monotonic() - started
+                done.set()
+                with contextlib.suppress(OSError):  # whatever it started goes with it
+                    os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait()
+                if watcher and watcher.is_alive():
+                    watcher.join()
+            stdout.seek(0)
+            stderr.seek(0)
+            events = []
+            for line in stdout.read().splitlines():
+                with contextlib.suppress(ValueError, KeyError, TypeError):
+                    event = json.loads(line)
+                    if event["event"] in ("step_update", "result"):
+                        events.append((event["event"], dict(event[event["event"]])))
+            said = stderr.read().strip()[-2000:]
+        turns[:] = turn_tokens(events, len(sent))
+        results = [payload for event, payload in events if event == "result"]
+        if budget and budget.breach:
+            raise budget.breach
+        if hung:
+            raise Refused(f"`agy` did not finish in {timeout + 30}s", 124)
+        errors = "; ".join(str(r["error"]) for r in results if r.get("error"))
+        detail = " ".join((errors or said or "no message").split())
+        failed = proc.returncode != 0 or any(
+            r.get("status") != "SUCCESS" for r in results
+        )
+        if failed and QUOTA.search(f"{errors}\n{said}"):
+            raise QuotaReached(detail)
+        if elapsed >= timeout:
+            raise Refused(
+                f"`agy` ran into its {timeout}s print timeout: the answer is missing or cut off",
+                124,
             )
-        except OSError as e:
-            raise Refused(f"cannot run `agy`: {e}", 127) from None
-        done = threading.Event()
-        watcher = None
-        # A thread, so a slow reading delays neither the timeout nor `elapsed`.
+        if proc.returncode != 0:
+            raise Refused(f"`agy` exited {proc.returncode}: {detail}", proc.returncode)
+        if not results:
+            raise Refused(f"`agy` printed no result event: {detail}")
+        if failed or len(results) != len(sent):
+            raise Refused(
+                f"`agy` answered {len(results)} of {len(sent)} messages successfully: {detail}"
+            )
+        if not str(results[-1].get("response") or "").strip():
+            raise Refused("`agy` returned an empty answer")
         if budget:
-            watcher = threading.Thread(
-                target=budget.watch, args=(proc.pid, done, timeout, started)
-            )
-        hung = False
-        try:
-            if watcher:
-                watcher.start()
-            proc.wait(timeout=timeout + 30)
-        except subprocess.TimeoutExpired:
-            hung = True
-        finally:
-            elapsed = time.monotonic() - started
-            done.set()
-            with contextlib.suppress(OSError):  # whatever it started goes with it
-                os.killpg(proc.pid, signal.SIGKILL)
-            proc.wait()
-            if watcher and watcher.is_alive():
-                watcher.join()
-        stdout.seek(0)
-        stderr.seek(0)
-        events = []
-        for line in stdout.read().splitlines():
-            with contextlib.suppress(ValueError, KeyError, TypeError):
-                event = json.loads(line)
-                if event["event"] in ("step_update", "result"):
-                    events.append((event["event"], dict(event[event["event"]])))
-        said = stderr.read().strip()[-2000:]
-    turns[:] = turn_tokens(events, len(sent))
-    results = [payload for event, payload in events if event == "result"]
-    if budget and budget.breach:
-        raise budget.breach
-    if hung:
-        raise Refused(f"`agy` did not finish in {timeout + 30}s", 124)
-    errors = "; ".join(str(r["error"]) for r in results if r.get("error"))
-    detail = " ".join((errors or said or "no message").split())
-    failed = proc.returncode != 0 or any(r.get("status") != "SUCCESS" for r in results)
-    if failed and QUOTA.search(f"{errors}\n{said}"):
-        raise QuotaReached(detail)
-    if elapsed >= timeout:
-        raise Refused(
-            f"`agy` ran into its {timeout}s print timeout: the answer is missing or cut off",
-            124,
+            budget.settle()
+        return results
+
+
+# Tool calls name their target in one of these `args` (what `agy` 2026-12-06 writes: `Path`).
+PATH_ARGS = ("Path", "AbsolutePath", "DirectoryPath", "SearchPath", "TargetFile")
+# Tools that name no file: a web query goes to Google, which already has the prompt (ruled
+# 2026-12-06, #2263).
+NO_PATH_TOOLS = ("search_web",)
+
+
+def outside_read(calls: list, root: str) -> str | None:
+    """Why some tool call in `calls` ({"name", "args"} dicts from the transcript) is not shown to
+    stay inside `root`, or None. A path is resolved as the tool does: `~` expanded, a relative one
+    taken from `root`, `..` and symlinks followed. A call with no path, or one that cannot be
+    resolved, is outside: an absent answer is never a clean one."""
+    top = os.path.realpath(root)
+    for call in calls:
+        if not isinstance(call, dict):
+            call = {}
+        name = call.get("name")
+        if not isinstance(name, str) or not name.strip():
+            return f"a tool call names no tool, so it is not shown to stay inside the disposable copy {root}"
+        if name in NO_PATH_TOOLS:
+            continue
+        args = call.get("args")
+        paths = (
+            [args[k] for k in PATH_ARGS if k in args] if isinstance(args, dict) else []
         )
-    if proc.returncode != 0:
-        raise Refused(f"`agy` exited {proc.returncode}: {detail}", proc.returncode)
-    if not results:
-        raise Refused(f"`agy` printed no result event: {detail}")
-    if failed or len(results) != len(sent):
-        raise Refused(
-            f"`agy` answered {len(results)} of {len(sent)} messages successfully: {detail}"
-        )
-    if not str(results[-1].get("response") or "").strip():
-        raise Refused("`agy` returned an empty answer")
-    if budget:
-        budget.settle()
-    return results
+        if not paths:
+            return f"the {name} tool call names no path, so it is not shown to stay inside the disposable copy {root}"
+        for path in paths:
+            if not isinstance(path, str) or not path.strip() or "\0" in path:
+                return f"the {name} tool call has an unresolvable path {path!r}, so it is not shown to stay inside the disposable copy {root}"
+            where = os.path.realpath(Path(top) / Path(path).expanduser())
+            if where != top and not where.startswith(top + os.sep):
+                return f"the model read {path} outside the disposable copy {root}"
+    return None
 
 
 def verify(
-    result: dict, seen: str, sent: list[str], sentinels: list[str], tools: bool = False
+    result: dict,
+    seen: str,
+    sent: list[str],
+    sentinels: list[str],
+    tools: bool = False,
+    read_root: str | None = None,
 ) -> None:
     """Refuse unless the model saw all of `sent`: every sentinel in `seen` (what its answer
     listed), and each message whole in `agy`'s transcript with no cancelled or compaction step
-    and, unless `tools`, no tool call."""
+    and, unless `tools`, no tool call. With `tools`, `read_root` is required and every tool call
+    must stay inside it (`outside_read`)."""
+    if tools and read_root is None:
+        raise ValueError(
+            "verify allows tool calls only with a read_root to hold them to"
+        )
     cid = str(result.get("conversation_id") or "")
     missing = [s for s in sentinels if s not in seen]
     if missing:
@@ -457,7 +553,8 @@ def verify(
         steps = [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
         heard = [str(s["content"]) for s in steps if s.get("type") == "USER_INPUT"]
         kinds = [(str(s.get("type")), str(s.get("status"))) for s in steps]
-        used = [str(t.get("name")) for s in steps for t in s.get("tool_calls") or []]
+        calls = [t for s in steps for t in s.get("tool_calls") or []]
+        used = [str(t.get("name")) for t in calls]
         # At the start only: a message may quote the heading.
         resumed = [
             str(s.get("type"))
@@ -482,3 +579,6 @@ def verify(
     if used and not tools:
         names = ", ".join(sorted(set(used)))
         raise Refused(f"the model used a tool ({names}): {path}")
+    problem = outside_read(calls, read_root) if tools else None
+    if problem:
+        raise Refused(f"{problem}: {path}")

@@ -110,7 +110,8 @@ def weekly_remaining() -> tuple[float, float]:
         ) from None
     if read is None:
         raise Refusal(
-            "no weekly reading: `agy -p /usage` gave no complete one",
+            agy_session.login_problem()
+            or "no weekly reading: `agy -p /usage` gave no complete one",
             NO_READING,
         )
     used, resets = read

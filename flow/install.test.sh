@@ -432,6 +432,18 @@ else
   echo "FAIL a missing ~/.bashrc was not handled"; fails=1
 fi
 
+# The Gemini usage refresh (#2252): both units are symlinks into the repo's flow/systemd/, the timer
+# fires every 15 minutes, and the service runs the gate's `--refresh`.
+if [ "$(readlink "$unit_dir/gemini-usage-refresh.timer")" = "$repo/flow/systemd/gemini-usage-refresh.timer" ] \
+   && [ "$(readlink "$unit_dir/gemini-usage-refresh.service")" = "$repo/flow/systemd/gemini-usage-refresh.service" ] \
+   && grep -q '^OnUnitActiveSec=15min$' "$unit_dir/gemini-usage-refresh.timer" \
+   && grep -q '^WantedBy=timers.target$' "$unit_dir/gemini-usage-refresh.timer" \
+   && grep -q '^ExecStart=.* %h/.agents/skills/implement/gemini-usage-gate.py --refresh$' "$unit_dir/gemini-usage-refresh.service"; then
+  echo "PASS the gemini-usage-refresh units are linked, every 15 minutes, running the gate's --refresh"
+else
+  echo "FAIL the gemini-usage-refresh units are missing or wrong under the scratch HOME: $(ls -la "$unit_dir" 2>&1)"; fails=1
+fi
+
 # A failed `systemctl --user enable` fails the install and says why (a timer
 # that is not enabled never fires). Everything else is made to succeed, so the
 # non-zero exit can only come from the unit step; a working systemctl is the

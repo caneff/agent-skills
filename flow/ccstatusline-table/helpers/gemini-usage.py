@@ -16,7 +16,12 @@ fresh cache the whole cell is `?`.
 
 A render only reads the cache: it never calls `agy` and starts no process. `agy` with no login
 opens a Google sign-in page on the desktop, and a statusline redraws unasked. The cache is written
-by `implement/gemini-usage-gate.py`, so with no gate run in the last 30 minutes the cell is `?`.
+by `implement/gemini-usage-gate.py` (`--refresh`, run every 15 minutes by
+`flow/systemd/gemini-usage-refresh.timer`, or a gate run), so `?` means no reading is fresh.
+
+When there is no fresh reading and the token file holds no refresh token
+(`common/agy_session.py` `login_problem`, which only reads that file), the cell is `login`: no
+refresh can work until `agy` is signed in again. A fresh cache is shown whatever the token says.
 
 Stdin is ignored (the table fans the session JSON out to every helper).
 
@@ -103,10 +108,22 @@ def read_cache(now: float) -> dict | None:
     return buckets if isinstance(buckets, dict) else None
 
 
+def login_problem() -> str | None:
+    """`common/agy_session.py`'s check of the token file, imported on use: this file otherwise
+    stands alone, and `implement/gemini-usage-gate.py` loads it by path."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "common"))
+    import agy_session
+
+    return agy_session.login_problem()
+
+
 def main() -> None:
     sys.stdin.buffer.read()
     now = time.time()
-    sys.stdout.write(cell(read_cache(now), now))
+    text = cell(read_cache(now), now)
+    if text == "?" and login_problem():
+        text = "login"
+    sys.stdout.write(text)
 
 
 if __name__ == "__main__":
