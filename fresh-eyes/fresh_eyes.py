@@ -39,8 +39,9 @@ rules (`agy_session.DENY_RULES`) must be in place or nothing is launched. The se
 stays for a question whose whole subject fits in it.
 
 Exit status: 0 the note is written (its path is the last stdout line), 20 under
-the weekly floor, 30 no weekly reading, 40 over the budget, 50 the spend could
-not be read, 1 anything else; 2 is argparse's. Only 0 leaves a note.
+the weekly floor, 21 under the five-hour window's floor, 30 no weekly or
+five-hour reading, 40 over the budget, 50 the spend could not be read, 1
+anything else; 2 is argparse's. Only 0 leaves a note.
 """
 
 from __future__ import annotations
@@ -72,7 +73,10 @@ BUDGET_POINTS = 15
 BUDGET_CHECK_SECONDS = 30
 RESEARCH = Path("docs") / "research"
 
-FAILED, UNDER_FLOOR, NO_READING = 1, 20, 30
+FAILED, UNDER_FLOOR, FIVE_HOUR_EMPTY, NO_READING = 1, 20, 21, 30
+# Percent of the five-hour window that must remain; `--floor` does not move it. A window under it
+# answers "quota reached" after a ~95 s run that still charges weekly points.
+FIVE_HOUR_FLOOR_PERCENT = 5
 
 PREAMBLE = """You are giving a second opinion. Everything you need is in this
 conversation: the files arrive in {total} message(s), and the question follows
@@ -122,18 +126,23 @@ class Refusal(Exception):
         self.status = status
 
 
-def live_reading() -> tuple[float, float] | None:
-    """The usage gate's live (weekly percent used, reset epoch), or None."""
+def load_gate():
     spec = importlib.util.spec_from_file_location("gemini_gate", GATE)
     gate = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gate)
-    return gate.reading(live_only=True)
+    return gate
+
+
+def live_reading() -> tuple[float, float] | None:
+    """The usage gate's live (weekly percent used, reset epoch), or None."""
+    return load_gate().reading(live_only=True)
 
 
 def weekly_remaining(floor: float) -> tuple[float, float]:
-    """(percent of the weekly window remaining, its reset epoch), or Refusal."""
+    """(percent of the weekly window remaining, its reset epoch), or Refusal. Refuses too when
+    the weekly window is under `floor` or the five-hour window is under its own floor."""
     try:
-        read = live_reading()
+        read, five = load_gate().live_windows()
     except Exception as exc:  # an unread reading is not headroom
         raise Refusal(
             f"no weekly reading: {type(exc).__name__}: {exc}", NO_READING
@@ -151,6 +160,18 @@ def weekly_remaining(floor: float) -> tuple[float, float]:
         raise Refusal(
             f"{remaining:g}% weekly remaining, under the {floor:g}% floor; resets {when}",
             UNDER_FLOOR,
+        )
+    if five is None:  # the weekly bucket read, so `agy` answered: this one is missing
+        raise Refusal(
+            "no five-hour reading: `agy -p /usage` gave no complete one", NO_READING
+        )
+    five_remaining = round(100 - five[0], 4)
+    if five_remaining < FIVE_HOUR_FLOOR_PERCENT:
+        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(five[1]))
+        raise Refusal(
+            f"{five_remaining:g}% five-hour remaining, under the "
+            f"{FIVE_HOUR_FLOOR_PERCENT:g}% five-hour window floor; resets {when}",
+            FIVE_HOUR_EMPTY,
         )
     return remaining, resets
 

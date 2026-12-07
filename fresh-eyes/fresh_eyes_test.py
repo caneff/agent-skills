@@ -29,6 +29,7 @@ import fixture_identity
 
 sys.path.insert(0, str(ROOT / "implement"))
 from gemini_usage_fixtures import (
+    CACHE_REL,
     EPOCH_ZERO,
     buckets,
     install_agy,
@@ -162,6 +163,68 @@ def test_refuses_below_the_floor_or_with_no_reading(world, reading, status, said
     assert said in proc.stderr
     assert world.model_runs() == []
     assert world.notes() == []
+
+
+def weekly_only(weekly=5):
+    items = [
+        b for b in buckets(weekly=weekly, resets=RESETS) if b["id"] == "gemini-weekly"
+    ]
+    return json.dumps(reply(items))
+
+
+@pytest.mark.parametrize(
+    "reading, status, said",
+    [
+        (usage(5, five_hour=100), 21, "five-hour window"),
+        (usage(5, five_hour=96), 21, "4% five-hour remaining"),
+        (weekly_only(), 30, "no five-hour reading"),
+    ],
+    ids=["empty", "just-under", "missing"],
+)
+def test_refuses_before_agy_when_the_five_hour_window_is_empty_or_unread(
+    world, reading, status, said
+):
+    world.env["FAKE_AGY"] = reading
+    proc = world.run()
+    assert proc.returncode == status, proc.stdout + proc.stderr
+    assert said in proc.stderr
+    assert world.model_runs() == []
+    assert world.notes() == []
+
+
+def test_the_five_hour_refusal_names_its_reset_time(world):
+    reset = time.time() + 3 * 3600
+    world.env["FAKE_AGY"] = usage(5, five_hour=100, five_resets=reset)
+    proc = world.run()
+    assert proc.returncode == 21, proc.stdout + proc.stderr
+    assert time.strftime("resets %Y-%m-%d %H:%M", time.localtime(reset)) in proc.stderr
+
+
+def test_the_launch_reading_still_refreshes_the_status_line_cache(world):
+    # A refused run, so no mid-run budget reading can be what wrote the file.
+    world.env["FAKE_AGY"] = usage(5, five_hour=100)
+    proc = world.run()
+    assert proc.returncode == 21, proc.stdout + proc.stderr
+    cached = json.loads((world.home / CACHE_REL).read_text())
+    assert {"gemini-weekly", "gemini-5h"} <= set(cached["buckets"])
+
+
+def test_runs_at_exactly_the_five_hour_threshold(world):
+    world.env["FAKE_AGY"] = usage(5, five_hour=95)
+    proc = world.run()
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_floor_flag_does_not_waive_the_five_hour_check(world):
+    world.env["FAKE_AGY"] = usage(5, five_hour=100)
+    proc = world.run("--floor", "0")
+    assert proc.returncode == 21, proc.stdout + proc.stderr
+
+
+def test_a_weekly_refusal_still_comes_first_when_both_windows_are_short(world):
+    world.env["FAKE_AGY"] = usage(80, five_hour=100)
+    proc = world.run()
+    assert proc.returncode == 20, proc.stdout + proc.stderr
 
 
 def test_runs_at_exactly_the_floor(world):
