@@ -49,6 +49,14 @@
 # the link shows as untracked where `.gitignore` says `node_modules/`
 # (docs/research/2026-10-04-witness-node-modules-symlink.md).
 #
+# A Python load failure is `unknown` too (#2325), with or without
+# `node_modules`: the run failed, a line of its output starts with
+# `ModuleNotFoundError` or `ImportError` (after pytest's `E`, if any), and no
+# line shows an assertion that fired (`FAIL:`, `AssertionError`, pytest's
+# `E assert`). With one, it stays `red`: the traceback may be a child's.
+# `review_ledger.py`'s `_LOAD_FAILURE_RE` is wider on purpose: it only declines
+# to name a failing test, while this changes the outcome.
+#
 # A repo whose HEAD has a `uv.lock` gets `uv sync --frozen` run in each witness
 # (#1528): its own `.venv`, never a link to the reviewed tree's, whose editable
 # install would import the reviewed tree's code. With no `uv.lock` at HEAD the
@@ -418,6 +426,9 @@ else
     [1-9]*)
       if [ "$nm_missing" -eq 1 ] && grep -Eq 'ERR_MODULE_NOT_FOUND|Cannot find (module|package)' "$out"; then
         printf '%s: unknown — the module failed to load and no node_modules exists to link; not a red\n' "$id"; show
+      elif grep -Eq '^(E +)?(ModuleNotFoundError|ImportError)(:|$)' "$out" &&
+           ! grep -Eq '^FAIL:|^(E +)?AssertionError|^E +assert ' "$out"; then
+        printf '%s: unknown — a Python module failed to load; not a red\n' "$id"; show
       elif [ ! -s "$out" ]; then
         # A red is read by its message (defect class 3); one that printed nothing has none to read.
         printf '%s: unknown — the covering command failed (exit %s) but printed nothing, so there is no assertion to read\n' "$id" "$status"

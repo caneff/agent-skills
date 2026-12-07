@@ -320,9 +320,15 @@ def test_no_spec_renders_no_spec_available(wt, diff):
     assert code == 0 and "no spec available" in out, err
 
 
-def test_a_claim_with_no_finding_id_is_refused(wt, diff):
+def test_a_claim_with_no_id_is_refused_naming_what_an_id_may_be(wt, diff):
     code, _, err = render(wt, diff, "--claim", "no colon here")
     assert code == 2 and "no colon here" in err, err
+    assert "any one-token label" in err, err
+
+
+def test_a_claim_label_that_is_no_finding_id_is_accepted(wt, diff):
+    code, out, err = render(wt, diff, "--claim", "W1: ran it red")
+    assert code == 0 and "W1: ran it red" in out, err
 
 
 # The capture's stat line reaches the prompt.

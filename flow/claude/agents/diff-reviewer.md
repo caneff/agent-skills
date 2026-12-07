@@ -99,8 +99,10 @@ nothing, and the whole review wave behind you. The Bash tool's own `timeout`
 (its maximum, 600000 ms) is your ceiling. The script's per-mutant limit (240 s
 by default, `--baseline-seconds` to scale it; see
 `multi-axis-code-review/SKILL.md` § 4) ends one hung mutant inside it; calls beyond
-the slot bound wait for a free slot, so pass `--timeout` small enough that calls x limit
-fits. A
+the slot bound wait for a free slot, so make calls x limit fit: pass a smaller
+`--baseline-seconds`, or split the calls across several Bash calls. Never pass
+`--timeout` beside `--baseline-seconds`: the script exits 2 and runs nothing.
+`--timeout` goes only in place of a baseline. A
 run that still exceeds the ceiling is not waited on: record `witness not run
 (timeout)` for those mutations in your report, rate nothing from them, and
 finish the rest of the review.

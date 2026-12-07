@@ -24,7 +24,9 @@ that drifted have one home each:
 - a ruling goes under "Settled decisions"; a worker's own choice goes under its
   own heading, flagged, never as settled; a claim (a disposition the worker
   states, a check the worker ran) goes under "Claims to check" and only there,
-  and that heading is absent when there are no claims. The renderer writes no
+  and that heading is absent when there are no claims. A claim's `<id>` is any
+  one-token label (a finding id, a worker-mutation id, `W1`): wave 1 has no
+  finding ids yet. The renderer writes no
   outcome of its own, since a verdict written into a brief is the verdict that
   comes back (#1400);
 - one report filename per axis and ticket, `review-<axis>-<n>.md`, and the
@@ -39,8 +41,8 @@ that drifted have one home each:
 
 Exit 0 and the dispatch line on stdout; 2 on a bad input, with nothing written
 and nothing on stdout: a missing or empty diff capture, a worktree that is not
-a directory, an unknown axis, a claim with no finding id, a round below 1, a
-round K >= 2 whose earlier round is missing or unreadable and not covered by
+a directory, an unknown axis, a claim not shaped `<id>: <text>`, a round below
+1, a round K >= 2 whose earlier round is missing or unreadable and not covered by
 `--first-id`.
 """
 
@@ -87,7 +89,10 @@ def check_claims(claims):
     for claim in claims:
         head, sep, body = claim.partition(":")
         if not sep or not head.strip() or " " in head.strip() or not body.strip():
-            raise BadInput(f"claim '{claim}' is not '<finding id>: <text>'")
+            raise BadInput(
+                f"claim '{claim}' is not '<id>: <text>', where <id> is any one-token "
+                "label (a finding id, a worker-mutation id, W1)"
+            )
 
 
 def sidecar_name(axis, ticket, rnd, ext="jsonl"):
