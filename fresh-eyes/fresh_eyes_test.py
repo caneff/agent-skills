@@ -644,3 +644,18 @@ def test_a_closed_stdout_does_not_stop_the_readings(monkeypatch):
         assert victim.wait(timeout=5) == -9
     finally:
         victim.kill()
+
+
+def test_a_run_prints_heartbeats_against_its_own_timeout_and_start(world):
+    proc, _ = budget_run(
+        world,
+        usage(5),
+        usage(6),
+        *[usage(6)] * 6,
+        sleep="1.5",
+        args=("--timeout-seconds", "1234"),
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    beats = [l for l in proc.stdout.splitlines() if l.startswith("heartbeat: ")]
+    assert beats, proc.stdout
+    assert all(re.match(r"heartbeat: [0-5]s/1234s, ", b) for b in beats), beats
