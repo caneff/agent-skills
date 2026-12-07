@@ -346,6 +346,18 @@ fn run_gh(args: &[String]) -> ExitCode {
         }
         return ExitCode::SUCCESS;
     }
+    // `api --paginate --slurp repos/<o>/<r>/issues/<n>/sub_issues`:
+    // GH_SUBISSUE_LIST_<n> is the pages verbatim, unset is no sub-issue
+    // listed; GH_SUBISSUE_LIST_FAIL_<n> fails the read.
+    let listed = if a0 == "api" { api_path.strip_suffix("/sub_issues").and_then(|p| p.rsplit('/').next()) } else { None };
+    if let Some(n) = listed {
+        if env::var(format!("GH_SUBISSUE_LIST_FAIL_{n}")).is_ok() {
+            eprintln!("gh: Server Error (HTTP 502)");
+            return ExitCode::FAILURE;
+        }
+        println!("{}", env::var(format!("GH_SUBISSUE_LIST_{n}")).unwrap_or_else(|_| "[[]]".into()));
+        return ExitCode::SUCCESS;
+    }
     // `api repos/<o>/<r>/issues/<n>/parent`: GH_PARENT_<n> is the parent's
     // number; unset is gh's own 404 for a ticket with no parent, and
     // GH_PARENT_FAIL_<n> any other failure.

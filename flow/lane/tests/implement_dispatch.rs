@@ -2755,6 +2755,52 @@ fn spec_mode_refuses_a_spec_with_no_linked_slices() {
     assert!(out_text(&out).contains("/to-tickets"), "{}", out_text(&out));
 }
 
+/// One page of `issues/<n>/sub_issues`, as `gh api --paginate --slurp` prints it.
+fn sub_issues(rows: &[(u32, &str, &str)]) -> String {
+    let rows: Vec<String> = rows
+        .iter()
+        .map(|(n, state, label)| format!("{{\"number\":{n},\"state\":\"{state}\",\"labels\":[{{\"name\":\"{label}\"}}]}}"))
+        .collect();
+    format!("[[{}]]", rows.join(","))
+}
+
+#[test]
+fn spec_mode_refuses_a_spec_with_an_open_needs_info_slice_naming_it_2333() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    let rows = sub_issues(&[(396, "open", "ready-for-agent"), (397, "open", "needs-info"), (398, "open", "needs-info")]);
+    let scenario = with(&default_scenario(), &[("GH_LABELS", SPEC), ("GH_SUBISSUES_395", "3"), ("GH_SUBISSUE_LIST_395", &rows)]);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--spec", "395"], &scenario);
+    assert!(refused(&out, &f.calls(), &repo, "395", "#395 has open slices labelled needs-info: #397, #398"), "{}", out_text(&out));
+}
+
+#[test]
+fn spec_mode_dispatches_when_no_open_slice_is_needs_info_2333() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    // A closed slice keeps its old label and holds nothing.
+    let rows = sub_issues(&[(396, "open", "ready-for-agent"), (397, "closed", "needs-info")]);
+    let scenario = with(&default_scenario(), &[("GH_LABELS", SPEC), ("GH_SUBISSUES_395", "2"), ("GH_SUBISSUE_LIST_395", &rows)]);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--spec", "395"], &scenario);
+    assert!(out.status.success(), "{}", out_text(&out));
+    assert!(f.calls().contains("issues/395/sub_issues"), "the slices were never read: {}", f.calls());
+}
+
+#[test]
+fn spec_mode_refuses_when_its_slices_labels_cannot_be_read_2333() {
+    for (key, value) in [("GH_SUBISSUE_LIST_FAIL_395", "1"), ("GH_SUBISSUE_LIST_395", ""), ("GH_SUBISSUE_LIST_395", "[[{\"number\":396}]]")] {
+        let f = Fixture::new();
+        f.reset_home(true);
+        let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+        let scenario = with(&default_scenario(), &[("GH_LABELS", SPEC), ("GH_SUBISSUES_395", "2"), (key, value)]);
+        let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--spec", "395"], &scenario);
+        assert!(refused(&out, &f.calls(), &repo, "395", "cannot read the slices' labels of #395"), "{key}={value}: {}", out_text(&out));
+        assert_eq!(out.status.code(), Some(75), "{key}={value}: a failed read must exit as one: {}", out_text(&out));
+    }
+}
+
 #[test]
 fn a_ticket_whose_body_names_a_parent_with_no_sub_issue_link_is_refused() {
     let f = Fixture::new();

@@ -210,7 +210,8 @@ labelled exactly one of ready-for-agent and ready-for-human, it carries a held
 label (in-progress, needs-info), the same number is named twice, several are
 named without --clump, --clump names one or goes with --spec, it has an open
 blocker, a cap above is reached, spec mode
-names an issue without the spec label or with ready-for-human or names more
+names an issue without the spec label or with ready-for-human, with an open
+sub-issue labelled needs-info (--resume does not check it) or names more
 than one, or carries --run, plain mode names one with the spec label, --run
 names no run id, no controller is named or
 found, the herdr server is not running, claude onboarding is incomplete, the
@@ -1110,6 +1111,27 @@ fn slice_count(slug: &str, n: &str) -> Result<u64, String> {
     )?;
     let text = out.ok_or_else(|| format!("cannot read the slices of #{n} (gh issue view --json subIssuesSummary failed)"))?;
     text.trim().parse().map_err(|_| format!("cannot read the slices of #{n}: gh answered {text:?}, not a count"))
+}
+
+/// The open sub-issues of spec `#<n>` labelled needs-info, every page. A read
+/// that fails or a row with no state or labels is an `Err`: a slice nobody
+/// could read is not a slice that waits on nothing.
+fn needs_info_slices(slug: &str, n: &str) -> Result<Vec<u64>, String> {
+    let fail = |why: String| format!("cannot read the slices' labels of #{n}: {why}");
+    let out = quiet_stdout_bounded("gh", &["api", "--paginate", "--slurp", &format!("repos/{slug}/issues/{n}/sub_issues")], gh_query_timeout())
+        .map_err(fail)?
+        .ok_or_else(|| fail("gh api failed".into()))?;
+    let pages: Vec<Vec<Value>> = serde_json::from_str(&out).map_err(|e| fail(format!("gh answered something other than pages of issues ({e})")))?;
+    let mut held = Vec::new();
+    for row in pages.iter().flatten() {
+        let (Some(number), Some(state), Some(labels)) = (row["number"].as_u64(), row["state"].as_str(), row["labels"].as_array()) else {
+            return Err(fail(format!("a sub-issue with no number, state or labels: {row}")));
+        };
+        if state == "open" && labels.iter().any(|l| l["name"].as_str() == Some("needs-info")) {
+            held.push(number);
+        }
+    }
+    Ok(held)
 }
 
 /// Whether `origin/<branch>` exists, as of this run's fetch.
@@ -2131,6 +2153,13 @@ fn run() -> Result<(), ExitCode> {
                 return Err(die(format!(
                     "#{n} has no sub-issues; run /to-tickets to slice it, or link slices already filed (gh issue edit {n} --repo {slug} --add-sub-issue <slice>), and dispatch again"
                 )));
+            }
+            // The run never dispatches a needs-info slice, and its integration
+            // PR would close it unbuilt (#2333).
+            let held = needs_info_slices(&slug, &n).map_err(die_read_failed)?;
+            if !held.is_empty() {
+                let each: Vec<String> = held.iter().map(|s| format!("#{s}")).collect();
+                return Err(die(format!("#{n} has open slices labelled needs-info: {}", each.join(", "))));
             }
             if remote_branch_exists(&primary, &branch).map_err(die)? {
                 Base::Integration { created: false }
