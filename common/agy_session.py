@@ -28,6 +28,16 @@ The one home of `agy`'s headless limits and their evidence
   (docs/research/2026-12-06-agy-deny-rules-headless.md). A call whose path is missing or
   unresolvable counts as outside; only `search_web` names no path.
 
+- A walk (`fresh-eyes --walk`, #2304) reads with tools anywhere on the box, minus a deny list of
+  secret stores (`secret_why`: `~/.ssh`, `~/.config/gh`, `~/.gemini` and the like, and files named
+  `.env*`, `credentials*`, `token*`, `*.pem`, `*.key`, `id_rsa*`). The list is enforced twice.
+  Before the launch, `walk_settings` hands `agy` per-session `permissions`: an allow of every read,
+  the `DENY_RULES`, and a `read_file` deny for each secret directory and each secret-named file
+  found under the roots named. After it, `verify(anywhere=True)` refuses a transcript with a call
+  that reads a secret (symlinks followed), calls a write or shell tool, or names no path. The
+  second is the only one that sees a secret file created after the launch; the first is the only
+  one that stops a read.
+
 Tokens: each `step_update` event carries one step's `usage`
 (https://antigravity.google/docs/cli/headless/). `run` fills `turns`, one dict per message sent,
 on every way out, a refusal included. A turn's figure is the sum over its steps that carry
@@ -87,6 +97,45 @@ QUOTA = re.compile(
     r"(?<!disk )quota (?:reached|exceeded|exhausted)|RESOURCE_EXHAUSTED|exhausted your capacity",
     re.IGNORECASE,
 )
+
+
+# What a headless `agy` may not do whatever else it is allowed (docs/research/2026-12-06-agy-deny-rules-headless.md).
+DENY_RULES = ("command(*)", "write_file(*)", "mcp(*)", "read_url(*)", "execute_url(*)")
+# Under HOME: directories and files holding a login, a key or a token. `~/.gemini` also holds
+# the conversation transcripts, which hold the sentinels `verify` checks.
+SECRET_HOME_DIRS = (
+    ".ssh",
+    ".gnupg",
+    ".aws",
+    ".azure",
+    ".kube",
+    ".docker",
+    ".config/gh",
+    ".config/gcloud",
+    ".gemini",
+)
+SECRET_HOME_FILES = (
+    ".netrc",
+    ".git-credentials",
+    ".npmrc",
+    ".pypirc",
+    ".claude.json",
+    ".claude/.credentials.json",
+)
+# By name, anywhere: a dotenv file, a credentials or token file, a key.
+SECRET_NAME = re.compile(
+    r"^\.env"
+    r"|(^|[._-])(credentials?|tokens?)([._-]|$)"
+    r"|\.(pem|key)$"
+    r"|^id_(rsa|ed25519|ecdsa|dsa)",
+    re.IGNORECASE,
+)
+# A walk is read-only: these change the box or run on it. A new tool name is not listed here,
+# but `outside_read` still refuses any call that names no path.
+WRITE_TOOLS = ("write_file", "edit_file", "run_command")
+MAX_SETTINGS_BYTES = 100_000
+# Directories `walk_settings` does not descend into when it looks for secret-named files.
+SKIP_DIRS = (".git", "node_modules", ".venv", "__pycache__")
 
 
 class Refused(Exception):
@@ -373,9 +422,11 @@ def run(
     extra: list[str] = (),
     turns: list[dict] | None = None,
     budget: Budget | None = None,
+    settings: dict | None = None,
 ) -> list[dict]:
     """The result events of one `agy` session over `sent` in `cwd`, one successful per message,
-    the last with a non-empty response. `extra` adds flags (the pass's `--json-schema`). `turns`
+    the last with a non-empty response. `extra` adds flags (the pass's `--json-schema`).
+    `settings` is this session's own `--settings` (a walk's `walk_settings`). `turns`
     is filled with each message's tokens; `budget` bounds the weekly spend (module docstring)."""
     turns = [] if turns is None else turns
     turns[:] = turn_tokens([], len(sent))
@@ -389,6 +440,8 @@ def run(
         "--disable-slash-commands",
         "--print-timeout", f"{timeout}s",
     ]  # fmt: skip
+    if settings is not None:
+        argv += ["--settings", json.dumps(settings)]
     lines = "".join(
         json.dumps({"event": "user", "message": {"content": m}}) + "\n" for m in sent
     )
@@ -486,11 +539,87 @@ PATH_ARGS = ("Path", "AbsolutePath", "DirectoryPath", "SearchPath", "TargetFile"
 NO_PATH_TOOLS = ("search_web",)
 
 
-def outside_read(calls: list, root: str) -> str | None:
+def secret_why(path: str, cwd: str) -> str | None:
+    """Why `path` (as a tool call names it: `~` expanded, a relative one taken from `cwd`) is a
+    secret store, or None. Both the spelled path and what it resolves to are read, so a symlink
+    named innocently does not hide one."""
+    home = Path.home()
+    base = Path(cwd)
+    spelled = Path(os.path.abspath(base / Path(path).expanduser()))
+    for candidate in (spelled, Path(os.path.realpath(spelled))):
+        for rel in SECRET_HOME_DIRS:
+            if candidate.is_relative_to(home / rel):
+                return f"under ~/{rel}"
+        for rel in SECRET_HOME_FILES:
+            if candidate == home / rel:
+                return f"~/{rel}"
+        if SECRET_NAME.search(candidate.name):
+            return f"named {candidate.name}"
+    return None
+
+
+def secret_rules(roots: list[str]) -> list[str]:
+    """`read_file` deny rules for every secret directory and file of HOME and every secret-named
+    file under `roots` (`SKIP_DIRS` not entered)."""
+    home = Path.home()
+    rules = [f"read_file({home / rel})" for rel in (*SECRET_HOME_DIRS, *SECRET_HOME_FILES)]
+    for root in roots:
+        for here, dirs, names in os.walk(root):
+            dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+            rules += [
+                f"read_file({Path(here) / n})" for n in names if SECRET_NAME.search(n)
+            ]
+    return rules
+
+
+def walk_settings(roots: list[str]) -> dict:
+    """The `--settings` of a walk: every read allowed, `DENY_RULES` and `secret_rules(roots)`
+    denied (Deny beats Allow, https://antigravity.google/docs/permissions)."""
+    settings = {
+        "permissions": {
+            "allow": ["read_file(*)"],
+            "deny": [*DENY_RULES, *secret_rules(roots)],
+        }
+    }
+    size = len(json.dumps(settings).encode())
+    if size > MAX_SETTINGS_BYTES:  # one argv string is capped at 128 KiB
+        raise Refused(
+            f"the walk's permission rules are {size} bytes, over the {MAX_SETTINGS_BYTES} "
+            "that fit in one argument: too many secret-named files under the roots"
+        )
+    return settings
+
+
+def check_deny_rules() -> None:
+    """Raise Refused unless `~/.gemini/antigravity-cli/settings.json` holds every rule of
+    DENY_RULES in `permissions.deny`. Without them headless `agy` runs shell commands, writes
+    files and lifts `--sandbox` itself (docs/research/2026-12-06-agy-deny-rules-headless.md). A
+    missing, unparseable or wrong-shaped file is a refusal, never a pass."""
+    path = Path.home() / SETTINGS
+    try:
+        settings = json.loads(path.read_text())
+    except (OSError, UnicodeDecodeError, ValueError) as e:
+        raise Refused(
+            f"{path} unreadable ({type(e).__name__}): agy deny rules unverified"
+        ) from e
+    perms = settings.get("permissions") if isinstance(settings, dict) else None
+    deny = perms.get("deny") if isinstance(perms, dict) else None
+    if not isinstance(deny, list):
+        raise Refused(f"{path} has no permissions.deny list: agy deny rules unverified")
+    missing = [r for r in DENY_RULES if r not in deny]
+    if missing:
+        raise Refused(
+            f"{path} lacks deny rule(s) {', '.join(missing)} in permissions.deny: "
+            "agy would run tools unchecked"
+        )
+
+
+def outside_read(calls: list, root: str, anywhere: bool = False) -> str | None:
     """Why some tool call in `calls` ({"name", "args"} dicts from the transcript) is not shown to
     stay inside `root`, or None. A path is resolved as the tool does: `~` expanded, a relative one
     taken from `root`, `..` and symlinks followed. A call with no path, or one that cannot be
-    resolved, is outside: an absent answer is never a clean one."""
+    resolved, is outside: an absent answer is never a clean one. With `anywhere` (a walk), `root`
+    is the session's cwd and the question is not containment but `secret_why` and `WRITE_TOOLS`."""
     top = os.path.realpath(root)
     for call in calls:
         if not isinstance(call, dict):
@@ -500,6 +629,8 @@ def outside_read(calls: list, root: str) -> str | None:
             return f"a tool call names no tool, so it is not shown to stay inside the disposable copy {root}"
         if name in NO_PATH_TOOLS:
             continue
+        if anywhere and name in WRITE_TOOLS:
+            return f"the model called {name}, which a walk never allows"
         args = call.get("args")
         paths = (
             [args[k] for k in PATH_ARGS if k in args] if isinstance(args, dict) else []
@@ -509,6 +640,11 @@ def outside_read(calls: list, root: str) -> str | None:
         for path in paths:
             if not isinstance(path, str) or not path.strip() or "\0" in path:
                 return f"the {name} tool call has an unresolvable path {path!r}, so it is not shown to stay inside the disposable copy {root}"
+            if anywhere:
+                why = secret_why(path, root)
+                if why:
+                    return f"the model read {path}, a secret store ({why})"
+                continue
             where = os.path.realpath(Path(top) / Path(path).expanduser())
             if where != top and not where.startswith(top + os.sep):
                 return f"the model read {path} outside the disposable copy {root}"
@@ -522,11 +658,15 @@ def verify(
     sentinels: list[str],
     tools: bool = False,
     read_root: str | None = None,
+    anywhere: bool = False,
 ) -> None:
     """Refuse unless the model saw all of `sent`: every sentinel in `seen` (what its answer
     listed), and each message whole in `agy`'s transcript with no cancelled or compaction step
     and, unless `tools`, no tool call. With `tools`, `read_root` is required and every tool call
-    must stay inside it (`outside_read`)."""
+    must stay inside it (`outside_read`). With `anywhere` too (a walk), `read_root` is the cwd and a
+    call may read anything but a secret store (`secret_why`) and may not write or run a command."""
+    if anywhere and not tools:
+        raise ValueError("verify allows reads anywhere only with tools")
     if tools and read_root is None:
         raise ValueError(
             "verify allows tool calls only with a read_root to hold them to"
@@ -579,6 +719,6 @@ def verify(
     if used and not tools:
         names = ", ".join(sorted(set(used)))
         raise Refused(f"the model used a tool ({names}): {path}")
-    problem = outside_read(calls, read_root) if tools else None
+    problem = outside_read(calls, read_root, anywhere) if tools else None
     if problem:
         raise Refused(f"{problem}: {path}")

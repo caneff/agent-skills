@@ -16,7 +16,7 @@ of them (default: `--ticket`), which is where the forcing label is read.
    disposable clone of the workspace at HEAD with no remote, which is removed afterwards.
    Headless `agy` can write (docs/research/gemini-agy-plan-mode-write-check-2026-12-05.md),
    so the clone is the isolation; plan mode is not used. Before `agy` starts, `review` refuses
-   unless `~/.gemini/antigravity-cli/settings.json` holds all five deny rules (`DENY_RULES`) in
+   unless `~/.gemini/antigravity-cli/settings.json` holds all five deny rules (`agy_session.DENY_RULES`) in
    `permissions.deny` (docs/research/2026-12-06-agy-deny-rules-headless.md); a missing or
    unparseable file refuses too. The weekly audit reaches `agy` only through `review`.
    The deny rules leave reads allowed, since the PREAMBLE asks the model to read the copy, and
@@ -213,36 +213,6 @@ def render(findings: list[dict]) -> str:
     return text
 
 
-DENY_RULES = ("command(*)", "write_file(*)", "mcp(*)", "read_url(*)", "execute_url(*)")
-
-
-def check_deny_rules() -> None:
-    """Raise NoReading unless `~/.gemini/antigravity-cli/settings.json` holds every rule of
-    DENY_RULES in `permissions.deny`. Without them headless `agy` runs shell commands,
-    writes files and lifts `--sandbox` itself
-    (docs/research/2026-12-06-agy-deny-rules-headless.md). A missing, unparseable or
-    wrong-shaped file is a refusal, never a pass."""
-    path = Path.home() / agy_session.SETTINGS
-    try:
-        settings = json.loads(path.read_text())
-    except (OSError, UnicodeDecodeError, ValueError) as e:
-        raise NoReading(
-            f"{path} unreadable ({type(e).__name__}): agy deny rules unverified"
-        ) from e
-    perms = settings.get("permissions") if isinstance(settings, dict) else None
-    deny = perms.get("deny") if isinstance(perms, dict) else None
-    if not isinstance(deny, list):
-        raise NoReading(
-            f"{path} has no permissions.deny list: agy deny rules unverified"
-        )
-    missing = [r for r in DENY_RULES if r not in deny]
-    if missing:
-        raise NoReading(
-            f"{path} lacks deny rule(s) {', '.join(missing)} in permissions.deny: "
-            "agy would run tools unchecked"
-        )
-
-
 def review(
     brief: str, base: str, sha: str, timeout: int, turns: list[dict]
 ) -> tuple[list[dict], str]:
@@ -250,7 +220,7 @@ def review(
     (its findings, their `.out` text). Raises NoReading, or QuotaReached. `turns` is filled with
     each message's tokens, on a raise too. The pass here and `gemini-audit.py` both review
     through this."""
-    check_deny_rules()
+    agy_session.check_deny_rules()  # a Refused is a NoReading
     diff = shellcmd.git(
         ["diff", "--no-color", "--no-ext-diff", f"{base}...{sha}"]
     ).stdout

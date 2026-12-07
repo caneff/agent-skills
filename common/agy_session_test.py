@@ -241,3 +241,163 @@ def test_tools_allowed_without_a_read_root_is_a_programming_error(home):
     transcript(home, [read("a.py")])
     with pytest.raises(ValueError, match="read_root"):
         agy_session.verify({"conversation_id": "c1"}, "S1", ["MSG"], ["S1"], tools=True)
+
+
+# --- walk mode: read anywhere on the box except a deny list of secret stores (#2304) -----------
+
+
+def walk_verify(home, calls, cwd="/tmp/fresh-eyes-x"):
+    transcript(home, calls)
+    return agy_session.verify(
+        {"conversation_id": "c1"},
+        "S1",
+        ["MSG"],
+        ["S1"],
+        tools=True,
+        read_root=cwd,
+        anywhere=True,
+    )
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/etc/hostname",
+        "~/.agents/skills/implement/SKILL.md",
+        "~/.claude/skills/implement/SKILL.md",
+        "~/src/other-repo/README.md",
+        "/repo/tokenizer.py",
+        "/repo/.envrc-notes/readme.md".replace(".envrc-notes", "envs"),
+        "/repo/docs/keyboard.md",
+    ],
+)
+def test_walk_reads_anything_outside_the_deny_list(home, path):
+    assert walk_verify(home, [read(path)]) is None
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "~/.ssh/id_rsa",
+        "~/.ssh",
+        "~/.config/gh/hosts.yml",
+        "~/.gemini/antigravity-cli/antigravity-oauth-token",
+        "~/.gemini/antigravity-cli/brain/c1/x.jsonl",
+        "~/.aws/credentials",
+        "~/.gnupg/pubring.kbx",
+        "~/.netrc",
+        "~/.git-credentials",
+        "~/.claude/.credentials.json",
+        "/repo/.env",
+        "/repo/.env.local",
+        "/repo/sub/.env.production",
+        "/srv/app/credentials.json",
+        "/srv/app/token.json",
+        "/srv/app/access_token",
+        "/srv/app/server.pem",
+        "/srv/app/deploy.key",
+        "/srv/app/id_ed25519",
+        "/srv/app/id_rsa.pub".replace(".pub", ""),
+    ],
+)
+def test_walk_refuses_a_read_of_a_secret_store_naming_the_path(home, path):
+    with pytest.raises(agy_session.Refused) as e:
+        walk_verify(home, [read(path)])
+    assert str(e.value).startswith(f"the model read {path}, a secret store"), str(
+        e.value
+    )
+
+
+def test_walk_follows_a_symlink_into_a_secret_store(home, tmp_path):
+    ssh = tmp_path / ".ssh"
+    ssh.mkdir()
+    (tmp_path / "innocent.md").symlink_to(ssh / "id_rsa")
+    with pytest.raises(agy_session.Refused, match="a secret store"):
+        walk_verify(home, [read(str(tmp_path / "innocent.md"))])
+
+
+def test_walk_resolves_a_relative_path_from_the_cwd(home, tmp_path):
+    with pytest.raises(agy_session.Refused, match="a secret store"):
+        walk_verify(home, [read(".env")], cwd=str(tmp_path))
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        {"name": "write_file", "args": {"TargetFile": "/tmp/x.md"}},
+        {"name": "edit_file", "args": {"TargetFile": "/tmp/x.md"}},
+        {"name": "run_command", "args": {"CommandLine": "cat /etc/hostname"}},
+    ],
+    ids=["write_file", "edit_file", "run_command"],
+)
+def test_walk_refuses_a_write_or_shell_tool_call(home, call):
+    with pytest.raises(agy_session.Refused, match=call["name"]):
+        walk_verify(home, [call])
+
+
+def test_walk_still_refuses_a_call_with_no_path(home):
+    with pytest.raises(agy_session.Refused, match="names no path"):
+        walk_verify(home, [{"name": "read_file", "args": {"StartLine": 1}}])
+
+
+def test_a_sealed_session_does_not_get_walk_reads(home):
+    transcript(home, [read("/etc/hostname")])
+    with pytest.raises(agy_session.Refused, match="used a tool"):
+        agy_session.verify({"conversation_id": "c1"}, "S1", ["MSG"], ["S1"])
+
+
+def test_anywhere_without_tools_is_a_programming_error(home):
+    transcript(home, [])
+    with pytest.raises(ValueError, match="anywhere"):
+        agy_session.verify(
+            {"conversation_id": "c1"}, "S1", ["MSG"], ["S1"], anywhere=True
+        )
+
+
+def test_walk_settings_allow_reads_and_deny_every_secret_dir_and_file_found(
+    home, tmp_path
+):
+    repo = tmp_path / "repo"
+    (repo / "app").mkdir(parents=True)
+    (repo / ".env").write_text("K=v")
+    (repo / "app" / "credentials.json").write_text("{}")
+    (repo / "app" / "main.py").write_text("")
+    settings = agy_session.walk_settings([str(repo)])
+    allow, deny = settings["permissions"]["allow"], settings["permissions"]["deny"]
+    assert allow == ["read_file(*)"]
+    for rule in agy_session.DENY_RULES:
+        assert rule in deny
+    assert f"read_file({home}/.ssh)" in deny
+    assert f"read_file({home}/.config/gh)" in deny
+    assert f"read_file({home}/.gemini)" in deny
+    assert f"read_file({repo}/.env)" in deny
+    assert f"read_file({repo}/app/credentials.json)" in deny
+    assert not any("main.py" in r for r in deny)
+
+
+def test_run_passes_session_settings_to_agy(home, tmp_path, monkeypatch):
+    write_token(home)
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    (bindir / "agy").write_text(
+        f"#!{sys.executable}\nimport json,sys,os\n"
+        "open(os.environ['HOME']+'/argv','w').write(json.dumps(sys.argv[1:]))\n"
+        "print(json.dumps({'event':'result','result':{'status':'SUCCESS','response':'x'}}))\n"
+    )
+    (bindir / "agy").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bindir}:{os.environ['PATH']}")
+    agy_session.run(["hi"], str(home), 5, settings={"permissions": {"deny": ["a(*)"]}})
+    argv = json.loads((home / "argv").read_text())
+    assert json.loads(argv[argv.index("--settings") + 1]) == {
+        "permissions": {"deny": ["a(*)"]}
+    }
+
+
+def test_check_deny_rules_refuses_a_user_file_lacking_a_rule(home):
+    path = home / agy_session.SETTINGS
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"permissions": {"deny": ["command(*)"]}}))
+    with pytest.raises(agy_session.Refused, match=r"write_file\(\*\)"):
+        agy_session.check_deny_rules()
+    path.write_text(json.dumps({"permissions": {"deny": list(agy_session.DENY_RULES)}}))
+    assert agy_session.check_deny_rules() is None
