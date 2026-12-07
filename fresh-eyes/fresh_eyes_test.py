@@ -166,7 +166,9 @@ def test_refuses_below_the_floor_or_with_no_reading(world, reading, status, said
 
 
 def weekly_only(weekly=5):
-    items = [b for b in buckets(weekly=weekly, resets=RESETS) if b["id"] == "gemini-weekly"]
+    items = [
+        b for b in buckets(weekly=weekly, resets=RESETS) if b["id"] == "gemini-weekly"
+    ]
     return json.dumps(reply(items))
 
 
