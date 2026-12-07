@@ -69,9 +69,11 @@ why as its last line, which becomes the PR's `deferred:` note.
      in the progress file after `<start>` come first: print each as it stands
      (they name ready tickets with no readable `Blocked by`, which drain
      passes over).
-   - `nothing to drain`, `stopped:` or `drain.py:`: drain ended first; report
-     that line as it stands, with the `passed over:` and `ended:` lines
-     that follow it in the progress file.
+   - `nothing to drain` or `stopped:`: drain ended first; report that line as
+     it stands, with the `passed over:` and `ended:` lines that follow it in
+     the progress file.
+   - `drain.py:`: drain refused before it read the queue; report that line
+     alone, since no `passed over:` or `ended:` line follows it.
    - No line before the deadline, or the background command ends first (the
      `already live` refusal of step 2 never reaches the progress file): report
      it, quoting `job-run --status drain-<repo-short>` and the background
