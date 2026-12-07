@@ -4782,3 +4782,137 @@ def test_a_slice_pane_herdr_could_not_close_is_not_worded_as_closed_2303(
     monkeypatch.setattr(d, "bundle_of", lambda ctx, anchor, kind: [5, 6])
     d.hand_to_chris(ctx, 5, "boom.", d.SPEC)
     assert "may still be running" in ctx.tracker.issue(5)["comments"][-1]["body"]
+
+
+BLOCKED_BY_4 = "## Blocked by\n\n- #4\n"
+
+
+def spec_waiting_state(sb):
+    """Spec #1 whose slice #2 its run builds and closes, and whose slice #3 stays blocked by #4."""
+    sb.write_state(
+        {
+            1: SPEC,
+            2: {"parent": 1},
+            3: {"parent": 1, "body": BLOCKED_BY_4},
+            4: {"labels": []},
+        }
+    )
+
+
+def test_a_spec_run_idle_with_no_pr_whose_open_slices_are_all_blocked_is_waiting_not_handed_over_2317(
+    sb,
+):
+    spec_waiting_state(sb)
+    r = sb.drain(
+        "--once",
+        env={
+            "SPEC_SLICES": "2",
+            "FAIL_TICKETS": "1",
+            "CLOSE_AT": "0",
+            "CLOSE_ISSUES": "2",
+        },
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "handed to Chris" not in r.stdout
+    assert "stopped:" not in r.stdout
+    assert "bundle ended: #1  waiting on #4" in r.stdout
+    assert "waiting:\n  #1  waiting on #4" in r.stdout
+    assert "in-progress" in sb.labels(1) and "ready-for-human" not in sb.labels(1)
+    assert sb.handed_comment(1) == []
+    assert Path(sb.repo, ".claude", "worktrees", "spec-1").is_dir()
+    assert not [c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]], (
+        "a spec run waiting on a blocker is not prompted to finish"
+    )
+
+
+def test_a_spec_run_idle_with_no_pr_and_a_ready_slice_left_is_still_a_failed_build_2317(
+    sb,
+):
+    sb.write_state({1: SPEC, 2: {"parent": 1}, 3: {"parent": 1}})
+    r = sb.drain(
+        "--once",
+        env={"SPEC_SLICES": "2", "FAIL_TICKETS": "1", "HERDR_STATUS": "idle"},
+    )
+    assert "waiting on" not in r.stdout
+    assert "handed to Chris" in r.stdout
+
+
+def test_waiting_specs_count_toward_no_failure_stop_2317():
+    mod = _drain_mod()
+    mod.say = lambda text: None
+    ctx = type("Ctx", (), {"log_dir": "/logs"})()
+    prog = mod.Progress(None)
+    for spec in (1, 5, 9):
+        waiting = {
+            "outcome": mod.WAITING,
+            "tickets": [spec],
+            "blockers": [4],
+            "via": "waiting on #4",
+        }
+        assert mod.record_bundle(ctx, prog, spec, mod.SPEC, [waiting], None) is None
+    assert (prog.failures, prog.done, prog.handed) == (0, 0, [])
+    assert len(prog.waiting) == 3
+
+
+def test_a_ticket_handed_over_and_readied_again_gets_a_fresh_build_2317(sb):
+    sb.write_state(
+        {1: {}},
+        comments=[
+            ["1", "drain anchor: implement-1"],
+            ["1", "drain could not land this ticket (x)"],
+        ],
+    )
+    sb.git(
+        sb.repo,
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "implement-1",
+        sb.worktree(1),
+        "origin/main",
+    )
+    r = sb.drain("--once")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "moved aside: #1 workspace and branch implement-1 -> attempt-1-1" in r.stdout
+    assert [c["n"] for c in sb.dispatch_runs()] == ["1"]
+    assert "attempt-1-1" in sb.git(sb.repo, "branch", "--list")
+    assert Path(sb.repo, ".claude", "worktrees", "attempt-1-1").is_dir()
+
+
+def test_a_kept_workspace_with_no_hand_over_note_is_left_alone_2317(sb):
+    sb.write_state({1: {}})
+    sb.git(
+        sb.repo,
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "implement-1",
+        sb.worktree(1),
+        "origin/main",
+    )
+    r = sb.drain("--once")
+    assert "moved aside" not in r.stdout
+    assert sb.dispatch_runs() == []
+    assert "branch implement-1" in sb.git(sb.repo, "branch", "--list")
+
+
+def test_a_second_hand_over_moves_aside_to_the_next_free_attempt_name_2317(sb):
+    sb.write_state(
+        {1: {}},
+        comments=[["1", "drain anchor: implement-1"], ["1", "drain could not land x"]],
+    )
+    sb.git(sb.repo, "branch", "attempt-1-1", "origin/main")
+    sb.git(
+        sb.repo,
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "implement-1",
+        sb.worktree(1),
+        "origin/main",
+    )
+    r = sb.drain("--once")
+    assert "implement-1 -> attempt-1-2" in r.stdout
