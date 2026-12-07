@@ -208,6 +208,11 @@ list is accepted is not known.
 - A raw `<img src=...>` inside an `<a>`, whether a `data:` URI or LMD's own `/Dateien/bild.php?data=...`
   address, comes back as an empty `<a></a>`: the image and the link's text are both gone (000W76, two edits,
   2026-11-23, read back logged out). Text alone in the link survives.
+- A long Penpa+ link loses its address: a 1633-character `https://swaroopg92.github.io/penpa-edit/#m=solve&p=...`
+  href (its `&` written `&amp;`) came back as an empty `href` while the link's text stayed, so the link went
+  nowhere (000WG8 Autobahn, 2026-12-08, read in the logged-in stream browser). A TinyURL to the same address
+  survived (read back logged out). Not known: which part sets it off (the length, the `#`, or the characters in
+  `p=`). Shorten a Penpa+ link before it goes on a page.
 - Nested `<span>`s with inline `position: absolute`, `border` and `background` styles survive inside a link
   and render (000W76's CSS-drawn Twitch glyph, read back and screenshotted logged out, 2026-11-23). Discord
   previews show every `og:image` (Chris pasted 000W1E: two images).
