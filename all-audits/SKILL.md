@@ -209,7 +209,7 @@ When you are invoked in-session as `/all-audits [path]`:
    the three structural audits.
 
 2. **Check the box, then run the script in the background.** Check it per
-   `flow/claude/OPERATIONS.md` § Dispatch (before every launch). When the
+   `flow/claude/OPERATIONS.md` § Dispatch, the before-every-launch check. When the
    1-minute load is above 24, stop and ask before launching. `SWEEP_JOBS` is
    how many audits run at once (default 4): set `<k>` from that check, lower on
    a busy box. Then launch under `job-run` and end the turn:
