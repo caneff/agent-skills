@@ -4895,7 +4895,7 @@ def test_a_kept_workspace_with_no_hand_over_note_is_left_alone_2317(sb):
     r = sb.drain("--once")
     assert "moved aside" not in r.stdout
     assert sb.dispatch_runs() == []
-    assert "branch implement-1" in sb.git(sb.repo, "branch", "--list")
+    assert "implement-1" in sb.git(sb.repo, "branch", "--list")
 
 
 def test_a_second_hand_over_moves_aside_to_the_next_free_attempt_name_2317(sb):

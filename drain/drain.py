@@ -497,6 +497,7 @@ def read_queue(ctx):
     claimed, blocked, unresolved, or carrying a non-dispatchable label). `behind` is
     `{spec: [upstream spec]}` for each queued spec that waits on another (#2166)."""
     listing = asked(ctx.tracker.issues, READY)
+    release_handed(ctx, listing)  # before the frontier reads which workspaces are kept
     issues = {i["number"]: i for i in listing}
     try:
         buckets = frontier.frontier(
@@ -837,14 +838,15 @@ def free_attempt(ctx, n):
         k += 1
 
 
-def release_handed(ctx):
+def release_handed(ctx, listing):
     """Move aside the kept workspace and branch of each ready ticket drain handed to Chris and
     Chris relabelled `ready-for-agent`, so the next build starts fresh (#2317): `implement-dispatch`
     refuses to start where either exists. The branch is renamed `attempt-<n>-<k>` and the
     workspace moved with it, and a progress line says so. A ticket with an open PR on its
     branch keeps its workspace, and one the move fails on stays kept: both are named as
-    `workspace kept` in the passed-over list."""
-    for issue in asked(ctx.tracker.issues, READY):
+    `workspace kept` in the passed-over list. `listing` is `read_queue`'s one READY read, so the
+    move adds none."""
+    for issue in listing:
         n, labels = issue["number"], labels_of(issue)
         if issue.get("pull_request") or HUMAN in labels or CLAIMED in labels:
             continue
@@ -2610,7 +2612,6 @@ def next_anchor(ctx, prog):
             preflight_for_resume(ctx, prog)
             anchor, kind = taken
             return anchor, kind, True, []
-        release_handed(ctx)
         queue, waiting, stranded, candidates, passed, _ = survey(ctx)
         prog.seen = (queue, waiting, passed)
         say_unresolved(ctx, prog, passed)
@@ -2717,7 +2718,6 @@ def drain(ctx, limit, limit_name):
     prog, stop = Progress(ctx.want), None
     try:
         if prog.want:  # refuse before any work, and not only when the loop gets there
-            release_handed(ctx)
             queue, waiting, _, candidates, passed, behind = survey(ctx)
             prog.seen = (queue, waiting, passed)
             say_unresolved(ctx, prog, passed)
