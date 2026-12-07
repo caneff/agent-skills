@@ -624,6 +624,11 @@ The table has one line per skipped component, with the number of PRs it was
 skipped on and the escapes attributed to them. What decides the ablation, and
 when, is that file's.
 
+Before the report is written, run the shared run-close live step
+(`implement-spec/references/run-close-live.md`, #2296) when the run merged
+work: it opens `scenes.html` and looks at every board box, and the report
+carries its result. A run is not called green before it.
+
 The report also carries the **friction-log count**: the commits the run made
 to the log (§ The friction log), counted with
 `git -C ~/.agents/skills log --oneline --since=<run start> --grep='^friction:'`.

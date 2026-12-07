@@ -85,7 +85,16 @@ says in one row when there is no Python to read.
      any other sweep. Run step 4 with a Bash timeout of 600000 ms. When no
      stamp of this sweep appears in time, or crap-audit stamped why it has no
      JUnit file, the test-cost lens emits one `lens-not-run` row saying so
-     and no timing.
+     and no timing. **A recording crap-audit stamped `instrumented`** (its
+     plain Node run, under `node-coverage-hook.cjs`, which instruments
+     `sudokupad-sync.user.js` and every other listed source as Node loads
+     it) is never read as a timing: its durations are inflated, so a
+     ranking of them is wrong. The test-cost lens emits one `lens-not-run`
+     row saying the run was instrumented, the pattern rows as usual, and
+     the audit exits 0. crap-audit keeps the instrumentation, since
+     dropping the largest file would blind its scores. So a sweep of a
+     plain-Node repo has no test-cost timing; one comes from a run outside
+     a sweep, below.
    - **Outside a sweep**, run the suite once, capped, with a low worker
      count, under `--record`, which stamps the larger of the load before and
      after:

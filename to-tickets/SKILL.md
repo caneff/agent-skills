@@ -130,3 +130,5 @@ In either form, name the files and hub files the slice touches: a spec run reads
 Publishing local ticket files, and amending them later, both change tracked files in the working checkout. Commit and push them to main before the next `/implement` — that command branches from the pushed main, so an uncommitted ticket edit is either missing inside the worktree or duplicated into it, and a duplicate that then advances on the branch conflicts when the work ships.
 
 Work the frontier one ticket at a time with `/implement`, clearing context between tickets. One exception: when the source was a tracker issue, step 5 labelled it `spec`, and its slices are never built as ordinary tickets. Dispatch the parent with `implement-dispatch --spec <n>` instead.
+
+This skill ends once the tickets are published and verified: the paragraph above describes how a later session builds them, and nothing in this run dispatches, since Chris has not yet seen the tickets.

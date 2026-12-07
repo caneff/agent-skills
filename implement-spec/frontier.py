@@ -500,6 +500,12 @@ def fetch_parent(tracker, ticket, issue_of=None):
     return None if parent is None else (issue_of or tracker.issue)(parent)
 
 
+class MalformedParent(tracker_mod.TrackerError):
+    """A ticket's own parent declaration that `_parent_number` cannot resolve: the ticket is
+    malformed, as opposed to a call that did not answer (a plain `TrackerError`, which a caller
+    may retry)."""
+
+
 def _parent_number(body, repo):
     """The parent issue number a ticket body declares in this repo, or `None`:
     a `Part of #<n>` line, a `Part of [..](<this repo's issue URL>)` line, or
@@ -540,14 +546,12 @@ def _parent_number(body, repo):
                 return int(ref.group(1))
             unread += line.strip() + " "
     if unread is not None and not _NONE.match(unread):
-        raise tracker_mod.TrackerError(
+        raise MalformedParent(
             f"`## Parent` names no issue in {repo}"
             + (f": {unread.strip()[:80]}" if unread.strip() else "")
         )
     if foreign is not None:
-        raise tracker_mod.TrackerError(
-            f"`Part of` names no issue in {repo}: {foreign[:80]}"
-        )
+        raise MalformedParent(f"`Part of` names no issue in {repo}: {foreign[:80]}")
     return None
 
 

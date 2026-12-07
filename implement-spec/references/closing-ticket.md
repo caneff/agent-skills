@@ -45,9 +45,20 @@ merge appends `--list` to the narrowed command, and only to one plain command:
 one holding none of `;`, `&`, `|`, `<`, `>`, `(`, `)` and `#`, quoted or not,
 so a redirection counts too. Any other `Narrowed` line runs nothing to list and
 is recorded `not checked` (#2240). It is not gate text.
+A further optional key, `- **CI**: runs the seam on PRs into spec-<p>` (#2277),
+declares that the repo's CI runs its seam on every PR into a spec's integration
+branch, so a slice's gate is green CI and not a local run
+(`merge-tail.md` § The slice gate). The value is exactly
+that sentence, `<p>` literal, compared with whitespace, case and a trailing
+period ignored; `implement/selector_check.py ci` reads it with this same
+reader. A line that says anything else, an empty one, one in a fence, no seam
+section or none at all is "not declared", never "declared": the repo keeps the
+local suite run and the merge's rerun. The whole line is gate text, so adding,
+removing or rewording it makes the merge's seam-rerun skip read `differs`.
 Two more optional keys serve `drain`'s post-merge step (#1726) and are not
 part of the closing check or of the seam-rerun skip's gate text:
 `- **Deploy**: `node deploy.mjs --since {before}``, the command `drain` runs
+(and `/implement`'s merge, through `selector_check.py deploy`, #2296)
 from the primary checkout after each merge it makes, `{before}` being the
 default branch's sha just before the merge (read from main after the merge,
 first backtick span, same reader); and `- **Owed marker**: `Still owed, by

@@ -1125,3 +1125,252 @@ def test_a_listing_dies_with_a_caller_whose_group_is_killed(w):
     os.killpg(proc.pid, signal.SIGKILL)
     proc.wait()
     assert gone(pid_file)
+
+
+# --- #2277: a repo that declares its CI runs the seam drops the slice's local run
+
+
+CI_LINE = "- **CI**: runs the seam on PRs into spec-<p>\n"
+
+
+def with_ci(line=CI_LINE):
+    return declared() + line
+
+
+def test_the_ci_line_reads_declared():
+    assert selector_check.ci_in(with_ci()) == (True, None)
+
+
+@pytest.mark.parametrize(
+    "agents, why",
+    [
+        (declared(), "no `CI` line"),
+        (with_ci("- **CI**: runs the seam on PRs\n"), "not the declaration"),
+        (with_ci("- **CI**:\n"), "not the declaration"),
+        (
+            with_ci("- **CI**: runs the seam on PRs into spec-<p>, sometimes\n"),
+            "not the declaration",
+        ),
+        ("# Notes\n", "no `## End-to-end seam` section"),
+        (declared() + "```\n" + CI_LINE + "```\n", "no `CI` line"),
+    ],
+)
+def test_no_ci_line_or_a_malformed_one_reads_not_declared_with_its_reason(agents, why):
+    declared_, reason = selector_check.ci_in(agents)
+    assert declared_ is False
+    assert why in reason
+
+
+def slice_command(tmp_path, agents):
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "AGENTS.md").write_text(agents)
+    return subprocess.run(
+        [
+            sys.executable,
+            SCRIPT,
+            "command",
+            "--root",
+            str(root),
+            "--slice",
+            "--base",
+            "origin/spec-9",
+        ],
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_a_declared_repo_prints_no_local_suite_command_for_a_slice(tmp_path):
+    r = slice_command(tmp_path, with_ci())
+    assert (r.returncode, r.stdout) == (0, "")
+    assert "CI is declared" in r.stderr
+
+
+def test_an_undeclared_repo_prints_todays_command_for_a_slice(tmp_path):
+    r = slice_command(tmp_path, declared())
+    assert (r.returncode, r.stdout) == (
+        0,
+        "bash tests/all.sh --changed origin/spec-9\n",
+    )
+
+
+def test_a_malformed_ci_line_prints_todays_command_for_a_slice(tmp_path):
+    r = slice_command(tmp_path, with_ci("- **CI**: runs the seam\n"))
+    assert (r.returncode, r.stdout) == (
+        0,
+        "bash tests/all.sh --changed origin/spec-9\n",
+    )
+
+
+def test_ci_subcommand_exits_0_declared_and_1_not_declared_with_why(tmp_path):
+    root = two_revs(tmp_path, declared(), with_ci())
+    ok = run_script("ci", "--root", str(root), "--rev", "HEAD", home=root.parent)
+    no = run_script("ci", "--root", str(root), "--rev", "HEAD~1", home=root.parent)
+    assert (ok.returncode, ok.stdout.strip()) == (0, "declared")
+    assert no.returncode == 1 and "no `CI` line" in no.stderr
+
+
+def test_adding_the_ci_line_reads_differs_for_the_seam_skip(tmp_path):
+    root = two_revs(tmp_path, declared(), with_ci())
+    assert seam_section_run(root).returncode == 1
+
+
+def test_ci_subcommand_with_no_agents_file_is_not_declared(tmp_path):
+    r = run_script("ci", "--root", str(tmp_path), home=tmp_path)
+    assert r.returncode == 1 and "no AGENTS.md" in r.stderr
+
+
+def test_a_declared_repo_still_prints_the_command_when_the_run_is_not_a_slices(
+    tmp_path,
+):
+    r = resolve(tmp_path, with_ci())
+    assert (r.returncode, r.stdout) == (0, "bash tests/all.sh --changed origin/main\n")
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "runs the seam on PRs into spec-<p>.",
+        "Runs  the seam\ton PRs into spec-<p>",
+        "RUNS THE SEAM ON PRS INTO SPEC-<P>",
+    ],
+)
+def test_the_ci_declaration_ignores_case_whitespace_and_a_trailing_period(value):
+    assert selector_check.ci_in(declared() + f"- **CI**: {value}\n") == (True, None)
+
+
+def test_rewording_the_ci_line_reads_differs_whatever_its_words(tmp_path):
+    root = two_revs(
+        tmp_path, declared() + "- **CI**: nightly\n", declared() + "- **CI**: weekly\n"
+    )
+    assert seam_section_run(root).returncode == 1
+
+
+# --- `deploy` (#2296): /implement's merge runs the repo's Deploy line ---
+
+
+def deploy_repo(tmp_path, section, branch="main"):
+    """A checkout holding `section` as its AGENTS.md, on `branch`, with
+    `origin/HEAD` naming main; returns it and its head sha."""
+    root = tmp_path / "deploy-repo"
+    root.mkdir()
+    (root / "AGENTS.md").write_text(section)
+
+    env = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(tmp_path),
+        "GIT_CONFIG_NOSYSTEM": "1",
+        **fixture_identity.env(),
+    }
+
+    def git(*args):
+        return subprocess.run(
+            ["git", "-C", str(root), *args],
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    git("init", "-q", "-b", "main")
+    git("add", "AGENTS.md")
+    git("commit", "-q", "-m", "x")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+    if branch != "main":
+        git("checkout", "-q", "-b", branch)
+    return root, git("rev-parse", "HEAD")
+
+
+def deploy_run(root, before, env=None):
+    return subprocess.run(
+        [sys.executable, SCRIPT, "deploy", "--root", str(root), "--before", before],
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+
+
+OWED = "- **Owed marker**: `Still owed, by eye:`\n"
+
+
+def test_deploy_runs_the_declared_command_with_before_filled_and_carries_owed_lines(
+    tmp_path,
+):
+    root, sha = deploy_repo(
+        tmp_path,
+        SEAM_HEAD
+        + "- **Deploy**: `sh -c 'echo since {before}; echo Still owed, by eye: the toolbar; echo noise'`\n"
+        + OWED,
+    )
+    done = deploy_run(root, sha)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert f"since {sha}" in done.stdout
+    assert "deploy: Still owed, by eye: the toolbar" in done.stdout.splitlines()
+    assert "deploy: noise" not in done.stdout
+
+
+def test_a_repo_with_no_deploy_line_says_none_is_declared(tmp_path):
+    root, sha = deploy_repo(tmp_path, SEAM_HEAD)
+    done = deploy_run(root, sha)
+    assert done.returncode == 0
+    assert done.stdout.strip() == "no deploy declared"
+
+
+def test_a_failing_deploy_is_reported_failed_with_its_exit_status(tmp_path):
+    root, sha = deploy_repo(tmp_path, SEAM_HEAD + "- **Deploy**: `sh -c 'exit 3'`\n")
+    done = deploy_run(root, sha)
+    assert done.returncode == 1
+    assert "deploy failed: exited 3" in done.stdout
+
+
+def test_an_unreadable_deploy_declaration_is_a_refusal_not_no_deploy(tmp_path):
+    root, sha = deploy_repo(tmp_path, "# Notes\n\nno section\n")
+    done = deploy_run(root, sha)
+    assert done.returncode == 2
+    assert "no `## End-to-end seam` section" in done.stderr
+    assert "no deploy declared" not in done.stdout
+
+
+@pytest.mark.parametrize("before", ["", "<before>", "0" * 40])
+def test_a_before_that_is_no_commit_is_refused_and_nothing_runs(tmp_path, before):
+    ran = tmp_path / "ran"
+    root, _ = deploy_repo(tmp_path, SEAM_HEAD + f"- **Deploy**: `touch {ran}`\n")
+    done = deploy_run(root, before)
+    assert done.returncode == 1
+    assert "is not a commit here" in done.stdout
+    assert not ran.exists()
+
+
+def test_a_checkout_off_the_default_branch_is_refused_and_nothing_runs(tmp_path):
+    ran = tmp_path / "ran"
+    root, sha = deploy_repo(
+        tmp_path, SEAM_HEAD + f"- **Deploy**: `touch {ran}`\n", branch="spec-9"
+    )
+    done = deploy_run(root, sha)
+    assert done.returncode == 1
+    assert "the checkout is on spec-9, not main" in done.stdout
+    assert not ran.exists()
+
+
+def test_a_timed_out_deploy_has_its_whole_process_group_killed(tmp_path):
+    pidfile = tmp_path / "child.pid"
+    root, sha = deploy_repo(
+        tmp_path,
+        SEAM_HEAD + f"- **Deploy**: `sh -c 'sleep 30 & echo $! > {pidfile}; wait'`\n",
+    )
+    done = deploy_run(root, sha, env={**os.environ, "DRAIN_DEPLOY_SECONDS": "1"})
+    assert done.returncode == 1
+    assert "timed out after 1 s (its process group was killed)" in done.stdout
+    child = int(pidfile.read_text())
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and Path(f"/proc/{child}").exists():
+        stat = Path(f"/proc/{child}/stat").read_text().split(") ", 1)[-1]
+        if stat.startswith("Z"):
+            break
+        time.sleep(0.05)
+    alive = Path(f"/proc/{child}").exists() and not Path(
+        f"/proc/{child}/stat"
+    ).read_text().split(") ", 1)[-1].startswith("Z")
+    assert not alive, f"the deploy's child {child} outlived the timeout"

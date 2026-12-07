@@ -30,7 +30,8 @@ reviewer is 22 minutes), unless it is idle beside a live `job-run` job of its
 own, which restarts the half hour (#1715). A worker idle with no PR past it,
 plain or spec run, is prompted once through herdr (a `resumed:` line) and gets
 the half hour again; idle again is a failed build with no second nudge (#1710,
-#2151). A blocked one is not resumed. `drain` does no directory or closure
+#2151). A resume prompt that fails counts as that one try. A blocked one is not
+resumed or nudged: it is handed over once the grace has passed. `drain` does no directory or closure
 grouping.
 
 A **spec parent** is a bundle of its own (#1477). The frontier's `spec` bucket
@@ -63,6 +64,12 @@ failed spec run is handed to Chris with the spec, its claimed slices and every
 pane of theirs closed. A spec with one slice has no integration branch and no
 `spec-<n>` PR: its run lands the slice itself, and `drain` reports the spec as
 landed with no PR, its own PR check never having run.
+A spec run is waited on with the slices it claims, and a spec closed with no
+PR is recorded with them, each counted toward `--max`; a slice still claimed
+when its spec closes is a failed build, handed to Chris with its pane closed
+(#2302). `--anchor` on a spec that waits on an upstream spec is refused, and a
+wanted anchor whose dispatch exits 75 or is lost stops the drain rather than
+building another ticket (#2301).
 `--max` stops the loop after that many tickets (a bundle counts all of its
 tickets); `--once` stops after one bundle.
 
@@ -107,7 +114,9 @@ the loop moves on. A deferral is no failure and counts toward neither `--max`
 nor `--once`. After each later bundle that ends any other way, every deferred
 PR is resumed and checked again; one still deferred when the drain ends is
 listed under `deferred:` in the summary, and the next drain resumes it as it
-resumes any anchored ticket.
+resumes any anchored ticket. A drain that ends on a reached limit (`--once`,
+`--max`) leaves its deferred PRs to the next drain without that retry, and a
+deferred PR merged or closed by hand before the summary is dropped from it.
 A repo that declares a `Visual` command and `Visual paths` in that section (#2087; grammar in
 `implement-spec/references/closing-ticket.md`, read from current main, never the PR's tree)
 gets a visual check after the seam is green and before the merge, on a PR whose diff touches
@@ -150,7 +159,7 @@ run to reopen its run file (`runfile.py resume`), and waits for it as for any ru
 restart is the one try the resume gets: if it fails to start it stops the drain (the
 bundle stays resumable, and counts toward no handoff), and a restarted run that then
 ends with no PR is handed over as any failed build is.
-A bundle that fails, other than idle after its resume,
+A bundle that fails, other than idle or blocked with no PR (the resume was its try),
 is given one more try by prompting the same worker with
 the reason (waiting for it to start working before it looks again); a second
 failure closes the worker's pane, labels the anchor and every claimed ticket
@@ -180,8 +189,11 @@ close with the reason, never as main's tip. This drain's last lines are one
 claimed, blocked, a kept workspace, not started), read fresh when a limit ends
 the drain, and one
 `ended: <cause>`: `queue empty`, `no startable ticket` (every queued ticket has
-a kept workspace), `--once reached`, `--max <n> reached`, or `stopped` beside
-its `stopped:` line. `ended:` is no `stopped:` line and leaves the exit code
+a kept workspace), `dispatch could not read GitHub` (every startable ticket was
+passed over because `implement-dispatch` could not read GitHub for it, after
+something else was built; a drain that built nothing for that reason is a
+`stopped:` line and exit 1, never `nothing to drain`), `--once reached`,
+`--max <n> reached`, or `stopped` beside its `stopped:` line. `ended:` is no `stopped:` line and leaves the exit code
 alone. A queue read that comes back empty is read once more after 45 s, since
 GitHub's label listing lags a relabel. `drain/SKILL.md`
 reads these lines for its same-turn print, its status and its completion
@@ -189,8 +201,14 @@ report.
 
 State lives in GitHub, git and herdr, nowhere else. An open, in-progress
 ticket carrying drain's own `drain anchor:` comment is resumed (a worker
-started by `implement-dispatch` outside drain has none, so it is never taken)
-and its worker or open PR is waited on and checked rather than rebuilt. Only
+started by `implement-dispatch` outside drain has none, so it is never taken;
+a dispatch that claimed nothing after the note, a refusal or an exit 75, ends
+the ticket's drain notes in `drain anchor withdrawn:`, so a hand dispatch that
+claims it later is not taken either, #2301)
+and its worker or open PR is waited on and checked rather than rebuilt. A
+bundle is the anchor plus the tickets its `drain bundle:` note names, never a
+ticket only the PR closes, so a failed build never relabels another session's
+claim. Only
 repos whose origin owner is the `gh` login or on the owned-owners list
 (`common/owners.py`, #2005).
 """
@@ -234,10 +252,17 @@ ANCHOR_NOTE, BUNDLE_NOTE, HANDED_NOTE = (
     "drain bundle:",
     "drain could not land",
 )
+# Posted when a dispatch claimed nothing after `note_anchor`'s note: the note is then no claim
+# of drain's, and `resumable` must not take a ticket a hand dispatch claims later (#2301).
+WITHDRAWN_NOTE = "drain anchor withdrawn:"
 CHOOSER_NOTE = "drain chooser:"  # never `BUNDLE_NOTE`: its digits would read as tickets
 # The count a `drain bundle:` note ends with, which is not a ticket.
 # `count_note` writes it and `CANDIDATES` strips it: change the two together.
 CANDIDATES = re.compile(r"\(of \d+ candidates\)")
+# What the chooser's answer may be once `CANDIDATES` is cut: ticket numbers, with `#`,
+# commas, semicolons, `and` and a closing period as separators, and nothing else
+# (prose beside a number is no pick).
+BARE_NUMBERS = re.compile(r"\s*#?\d+(?:[\s,;]+(?:and\s+)?#?\d+)*[\s,.;]*")
 
 
 def count_note(k):
@@ -324,6 +349,19 @@ class DrainError(Exception):
     """A step failed; the message is the reason handed to Chris."""
 
 
+class MalformedParentError(DrainError):
+    """A ticket's own parent declaration is malformed (`is_malformed_parent`): it is no
+    slice of any spec. Any other `DrainError` from a parent read is a call that did not answer."""
+
+
+def is_malformed_parent(exc):
+    """Whether the `TrackerError` `exc`, from reading a ticket's parent, says the declaration
+    is bad: one the parser cannot resolve, or one naming an issue that does not exist (gh's
+    own `(HTTP 404)` marker, as `GhTracker.parent_link` reads it). Anything else is a call that
+    did not answer."""
+    return isinstance(exc, frontier.MalformedParent) or "(HTTP 404)" in str(exc)
+
+
 class Deferred(Exception):
     """The seam exited `DEFER_EXIT`: the PR waits, open and queued, for a later pass (#2035).
     `line` is the seam's last output line; `view` is the PR, set by `check_merge`."""
@@ -357,8 +395,9 @@ class WorkerGone(DrainError):
 
 
 class IdleAfterResume(DrainError):
-    """A worker was still idle or blocked with no PR a grace after drain's one
-    resume prompt: no second try."""
+    """A worker that will get no second try: still idle or blocked with no PR a grace
+    after drain's one resume prompt, that prompt failing, or blocked with no PR past
+    the grace (a prompt would be typed into a dialog it cannot answer)."""
 
 
 def refs(tickets):
@@ -437,7 +476,7 @@ def read_frontier(ctx, retry=True):
 
 
 def read_queue(ctx):
-    """`(queue, waiting, stranded, passed)`. `queue` is
+    """`(queue, waiting, stranded, passed, behind)`. `queue` is
     `[(number, title, kind)]`: the unblocked
     ready tickets and the clear spec parents, oldest first; the anchor is the
     first. A slice is neither: it is built inside its spec's run. `waiting` is
@@ -446,7 +485,8 @@ def read_queue(ctx):
     `stranded` is `[(number, why)]`: slices whose spec is closed or in another
     repo, which no spec run can build (#1485). `passed` is `[(number, why)]`:
     the other open ready tickets, which a drain passes over (human-held,
-    claimed, blocked, unresolved, or carrying a non-dispatchable label)."""
+    claimed, blocked, unresolved, or carrying a non-dispatchable label). `behind` is
+    `{spec: [upstream spec]}` for each queued spec that waits on another (#2166)."""
     listing = asked(ctx.tracker.issues, READY)
     issues = {i["number"]: i for i in listing}
     try:
@@ -467,7 +507,7 @@ def read_queue(ctx):
     barren = human_held_specs(ctx, specs)
     barren.update(barren_specs(ctx, issues, buckets, specs - set(barren)))
     queue = [t for t in queue if t[0] not in barren]
-    queue, held = order_by_upstream_specs(ctx, issues, buckets, queue)
+    queue, held, behind = order_by_upstream_specs(ctx, issues, buckets, queue)
     barren.update(held)
     waiting = (
         {t["spec"] for t in buckets["slice"]} - {t[0] for t in queue} - set(barren)
@@ -478,6 +518,7 @@ def read_queue(ctx):
         sorted(waiting),
         stranded,
         sorted(passed_over(ctx, issues, buckets) + list(barren.items())),
+        behind,
     )
 
 
@@ -533,9 +574,12 @@ def upstream_specs(ctx, issues, buckets, specs):
     merged into that spec's integration branch and not yet on main (#2166): such a blocker is
     open until its spec's PR lands, and only a run of that spec lands it. The second names each
     spec whose blockers could not be read, so it is held and never anchored unchecked. A blocked
-    ticket whose own parent cannot be read is skipped, as `barren_specs` does: it is not known
-    to be a slice of any queued spec, and one malformed ticket must not hold them all."""
+    ticket whose own parent declaration is malformed is skipped, as `barren_specs` does: it is
+    not a slice of any queued spec, and one malformed ticket must not hold them all. A parent
+    read that did not answer stops the drain (`DrainError`), as `human_held_specs` does (#2301)."""
     out, failed, parents, landed = {}, {}, {}, {}
+    if not specs:
+        return out, failed
 
     def parent_spec(issue):
         parent = frontier.fetch_parent(ctx.tracker, issue)
@@ -549,8 +593,10 @@ def upstream_specs(ctx, issues, buckets, specs):
         issue = issues[t["number"]]
         try:
             spec = parent_spec(issue)
-        except tracker.TrackerError:
-            continue
+        except tracker.TrackerError as exc:
+            if is_malformed_parent(exc):
+                continue
+            raise DrainError(f"parent of #{t['number']}: {exc}") from exc
         if spec not in specs or spec in failed:
             continue
         try:
@@ -575,10 +621,11 @@ def upstream_specs(ctx, issues, buckets, specs):
 
 
 def order_by_upstream_specs(ctx, issues, buckets, queue):
-    """`(queue, held)`: `queue` with each spec behind the specs its blocked slices wait on
-    (`upstream_specs`), and `{spec: why}` for each spec dropped from it: its blockers could not
-    be read, or an upstream spec cannot be anchored (not in the queue, held itself, in a cycle,
-    or with a kept workspace, which `anchors` skips)."""
+    """`(queue, held, behind)`: `queue` with each spec behind the specs its blocked slices wait on
+    (`upstream_specs`), `{spec: why}` for each spec dropped from it (its blockers could not
+    be read, or an upstream spec cannot be anchored: not in the queue, held itself, in a cycle,
+    or with a kept workspace, which `anchors` skips), and `{spec: [upstream spec]}` for each
+    spec left in the queue behind another (#2301)."""
     specs = {n for n, _, k in queue if k == SPEC}
     up, failed = upstream_specs(ctx, issues, buckets, specs)
     open_specs = {n for n, _, k in anchors(ctx, queue) if k == SPEC}
@@ -624,7 +671,7 @@ def order_by_upstream_specs(ctx, issues, buckets, queue):
 
     for t in queue:
         emit(t)
-    return first, held
+    return first, held, {n: sorted(u) for n, u in up.items() if n not in held and u}
 
 
 def human_held_specs(ctx, specs):
@@ -755,6 +802,17 @@ def anchors(ctx, queue):
     return [t for t in queue if not Path(workspace_path(ctx, t[0], t[2])).is_dir()]
 
 
+def refuse_behind(want, behind):
+    """Refuse `--anchor` on a spec `order_by_upstream_specs` placed behind another: it anchors
+    only after that spec (#2166), and `put_first` would move it ahead (#2301)."""
+    if want in behind:
+        up = ", ".join(f"#{u}" for u in behind[want])
+        raise DrainError(
+            f"--anchor #{want} waits on spec {up} (its blocked slices wait on slices merged "
+            f"there and not on main): anchor {up} first"
+        )
+
+
 def put_first(queue, want):
     """`queue` with ticket `want` first; refused when it is not in it. The
     queue is the unblocked ready tickets, so `want` is open, ready and unblocked
@@ -822,6 +880,27 @@ def note_anchor(ctx, anchor, kind):
     return True
 
 
+def withdraw_anchor(ctx, anchor):
+    """Say the anchor's note is no claim of drain's, when its dispatch claimed nothing: the
+    note is then the last drain mark on a ready ticket, and a hand dispatch that claims it
+    later would read as drain's to resume (#2301). A ticket the dispatch did claim keeps its
+    note. The claim is read under the lock `implement-dispatch` claims under. A note that
+    cannot be posted is said, never a reason to fail the bundle: the dispatch's own outcome is
+    the one reported. A drain killed before it gets here leaves the note `note_anchor`
+    documents."""
+    try:
+        with claim_lock(ctx):
+            if CLAIMED not in labels_of(issue_view(ctx, anchor, "labels")):
+                asked(
+                    ctx.tracker.comment, anchor, f"{WITHDRAWN_NOTE} no claim followed"
+                )
+    except DrainError as exc:
+        say(
+            f"warning: #{anchor}'s drain anchor note was not withdrawn ({one_line(exc, 150)}); "
+            "a hand dispatch of it would be taken over by the next drain"
+        )
+
+
 def claimed_issues(ctx):
     """The open in-progress tickets, lowest first, with pull requests and human-held tickets
     dropped: the one claimed-queue read `resumable` and `claimed_slices` share."""
@@ -835,8 +914,9 @@ def claimed_issues(ctx):
 def resumable(ctx, ended):
     """`(number, kind)` of the lowest open in-progress ticket or spec whose
     latest drain comment is its anchor note, or `None`. A worker
-    `implement-dispatch` started has none, and a ticket drain handed to Chris
-    ends in `HANDED_NOTE`, so neither is taken.
+    `implement-dispatch` started has none, a ticket drain handed to Chris
+    ends in `HANDED_NOTE`, and an anchor whose dispatch claimed nothing ends in
+    `WITHDRAWN_NOTE`, so none of them is taken.
     The open list can still carry a ticket just closed, so each candidate's
     state and labels are read again, and an anchor in `ended` (taken up by
     this drain and not since released as deferred) is never taken twice."""
@@ -849,7 +929,7 @@ def resumable(ctx, ended):
         marks = [
             c["body"]
             for c in view["comments"]
-            if c["body"].startswith((ANCHOR_NOTE, HANDED_NOTE))
+            if c["body"].startswith((ANCHOR_NOTE, WITHDRAWN_NOTE, HANDED_NOTE))
         ]
         kind = (
             anchor_kind(marks[-1], issue["number"])
@@ -891,7 +971,8 @@ def parent_number(ctx, issue):
         try:
             parent = frontier.fetch_parent(ctx.tracker, issue)
         except tracker.TrackerError as exc:
-            raise DrainError(f"parent of #{issue['number']}: {exc}") from exc
+            cls = MalformedParentError if is_malformed_parent(exc) else DrainError
+            raise cls(f"parent of #{issue['number']}: {exc}") from exc
         _PARENTS[key] = parent and parent["number"]
     return _PARENTS[key]
 
@@ -904,7 +985,10 @@ def is_slice_of(ctx, n, spec):
 
 def claimed_slices(ctx, spec):
     """The in-progress tickets whose parent is `spec`: the slices its run holds.
-    Read live, since the spec run claims them, not drain."""
+    Read live, since the spec run claims them, not drain. A ticket whose parent declaration is
+    malformed is no spec's slice and is skipped; a parent read that did not answer raises
+    `DrainError`, so a caller that stops panes or relabels never drops a slice it could not
+    place (#2302)."""
     held = []
     for i in claimed_issues(ctx):
         if i["number"] == spec:
@@ -912,23 +996,22 @@ def claimed_slices(ctx, spec):
         try:
             if parent_number(ctx, i) == spec:
                 held.append(i["number"])
-        except DrainError:  # an unrelated ticket whose parent cannot be read is not this spec's, and not a reason to fail it
+        except (
+            MalformedParentError
+        ):  # a malformed parent is not this spec's, and not a reason to fail it
             continue
     return sorted(held)
 
 
-def bundle_of(ctx, anchor, branch, kind):
-    """The anchor plus the tickets it is still holding: those the agent named
-    and those an open PR closes, each read live, so a closed, human-held or
-    unclaimed one is not the bundle's. A spec's are the slices its run holds."""
+def bundle_of(ctx, anchor, kind):
+    """The anchor plus the tickets it is still holding: those the agent named, each read
+    live, so a closed, human-held or unclaimed one is not the bundle's. A ticket the PR closes
+    and no `drain bundle:` note names is never drain's to relabel (#2301). A spec's are the
+    slices its run holds."""
     if kind == SPEC:
         return [anchor, *claimed_slices(ctx, anchor)]
-    hint = noted(ctx, anchor)
-    if open_pr(ctx, branch):
-        view = asked(ctx.tracker.pr_view, branch, "closingIssuesReferences")
-        hint |= {r["number"] for r in view["closingIssuesReferences"]} - {anchor}
     held = []
-    for n in sorted(hint):
+    for n in sorted(noted(ctx, anchor)):
         view = issue_view(ctx, n, "state,labels")
         if (
             view["state"].lower() == "open"
@@ -965,13 +1048,17 @@ def agent_status(name):
 def stop_worker(name):
     """Close the worker's pane, so a bundle handed to Chris does not keep working
     beside the next one. The workspace stays for inspection; the session's
-    transcript stays with claude. Best effort: a worker already gone is fine."""
-    with contextlib.suppress(
-        DrainStop, DrainError, KeyError, OSError, shellcmd.CmdError
-    ):
+    transcript stays with claude. Best effort, and it says what happened: `True` when
+    the pane is closed or the worker is already gone, `False` when herdr could not be
+    asked or could not close it, so a worker that may still be working is never worded
+    as a closed pane."""
+    try:
         info = agent_info(name)
         if info:
             shellcmd.herdr(["pane", "close", info["pane_id"]], timeout=HERDR_SECONDS)
+    except (DrainStop, DrainError, KeyError, OSError, shellcmd.CmdError):
+        return False
+    return True
 
 
 def ticket_text(view, limit):
@@ -1050,10 +1137,27 @@ def choose_bundle(ctx, anchor, others, log):
             anchor
         ], f"the chooser exited {code} and gave no `{BUNDLE_NOTE}` line (log {log})"
     allowed = {n for n, _ in others}
+    answer = CANDIDATES.sub("", lines[-1]).strip()[len(BUNDLE_NOTE) :]
+    if not BARE_NUMBERS.fullmatch(answer):
+        return [anchor], (
+            f"the chooser's `{BUNDLE_NOTE}` line is not bare ticket numbers: "
+            f"{one_line(lines[-1], 120)} (log {log})"
+        )
+    numbers = [int(x) for x in re.findall(r"\d+", answer)]
+    if numbers[0] != anchor:
+        return [anchor], (
+            f"the chooser's `{BUNDLE_NOTE}` line does not start with the anchor #{anchor}: "
+            f"{one_line(lines[-1], 120)} (log {log})"
+        )
     picked = []
-    for n in (int(x) for x in re.findall(r"\d+", CANDIDATES.sub("", lines[-1]))):
+    for n in numbers[1:]:
         if n in allowed and n not in picked:
             picked.append(n)
+    if numbers[1:] and not picked:
+        return [anchor], (
+            f"none of the chooser's other numbers is a candidate: "
+            f"{one_line(lines[-1], 120)} (log {log})"
+        )
     return [anchor, *picked[: ctx.bundle_max - 1]], None
 
 
@@ -1155,8 +1259,12 @@ def live_job(workspace):
     root = os.path.realpath(workspace)
     try:
         names = sorted(p.name for p in Path(JOBS_DIR).iterdir())
-    except OSError:
+    except FileNotFoundError:  # no jobs directory is no job
         return None
+    except OSError as exc:  # one that cannot be read is a failed look, never "no job"
+        raise DrainError(
+            f"the jobs directory {JOBS_DIR} cannot be read: {exc}"
+        ) from None
     for name in names:
         run = Path(JOBS_DIR, name)
         if (run / "exit").exists():
@@ -1188,7 +1296,9 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
     worker idle past the grace with no PR is prompted once (`resume`) and its
     grace restarts; idle again past it, or blocked, is an `IdleAfterResume`
     (#1710, #2151). `resumed` is the set of agents already resumed, which a
-    bundle's waits share so a worker is resumed once, not once per wait."""
+    bundle's waits share so a worker is resumed once, not once per wait. A spec run's
+    `bundle` grows in place with the slices it claims (#2302), which `work` reads after the
+    wait; `"closed"` means the spec is closed and no slice is still claimed."""
     limit = SPEC_WALL_CLOCK_SECONDS if spec else WALL_CLOCK_SECONDS
     deadline, stalled_since, errors = time.monotonic() + limit, None, 0
     resumed = (
@@ -1196,14 +1306,23 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
     )  # the agents resumed so far, shared by a bundle's waits
     while True:
         try:
+            held = []
+            if (
+                spec
+            ):  # the slices its run claims join the bundle (recorded when it closes)
+                held = claimed_slices(ctx, spec)
+                bundle += [n for n in held if n not in bundle]
             status = agent_status(agent)
             outcome, busy = None, False
             if status is None or status in IDLE:
                 if open_pr(ctx, branch):
                     outcome = "pr"
-                elif all(
-                    issue_view(ctx, n, "state")["state"].lower() == "closed"
-                    for n in bundle
+                elif (
+                    all(
+                        issue_view(ctx, n, "state")["state"].lower() == "closed"
+                        for n in (bundle[:1] if spec else bundle)
+                    )
+                    and not held
                 ):
                     outcome = "closed"
                 elif status is None:
@@ -1237,14 +1356,25 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
                             agent
                         )  # before the prompt: one that failed was still the one
                         stalled_since = None
-                        resume(ctx, agent, spec)
+                        try:
+                            resume(ctx, agent, spec)
+                        except WorkerGone:
+                            raise
+                        except DrainError as exc:  # the one resume was this prompt
+                            raise IdleAfterResume(
+                                f"the worker {agent} is {status} with no PR, and drain's one "
+                                f"resume prompt failed: {one_line(exc, 150)}"
+                            ) from None
                     elif agent in resumed:
                         raise IdleAfterResume(
                             f"the worker {agent} is {status} with no PR, and drain's one "
                             "resume prompt did not help"
                         )
-                    else:
-                        raise DrainError(f"the worker {agent} is {status} with no PR")
+                    else:  # blocked: a prompt would be typed into a dialog, so hand it over
+                        raise IdleAfterResume(
+                            f"the worker {agent} is {status} with no PR past the grace, "
+                            "waiting on something drain cannot answer"
+                        )
             else:
                 stalled_since = None
         if time.monotonic() > deadline:
@@ -1313,7 +1443,8 @@ DEFER_EXIT = 75
 DEFERRED_NOTE = "deferred:"
 # The PR body line a worker under drain writes for the commit its green run
 # covered (#1949).
-SEAM_RUN_AT = re.compile(r"^Seam run at: ([0-9a-f]{40})\s*$", re.MULTILINE)
+SEAM_RUN_AT = re.compile(r"^Seam run at:(.*)$", re.MULTILINE)
+SEAM_RUN_SHA = re.compile(r" ([0-9a-f]{40})\s*")
 
 
 def seam_jobs():
@@ -1328,10 +1459,11 @@ def seam_jobs():
 
 def worker_ran_on(body):
     """The full sha every `Seam run at:` line of the PR body names, else
-    `None`: no line, a line that is no full sha, or two lines naming
-    different shas all keep the rerun."""
-    shas = set(SEAM_RUN_AT.findall(body or ""))
-    return shas.pop() if len(shas) == 1 else None
+    `None`: no line, any line that is not a bare full sha (even beside a valid one),
+    or two lines naming different shas all keep the rerun."""
+    found = [SEAM_RUN_SHA.fullmatch(x) for x in SEAM_RUN_AT.findall(body or "")]
+    shas = {m.group(1) for m in found if m}
+    return shas.pop() if len(shas) == 1 and all(found) else None
 
 
 def skip_reason(ctx, head, body, main):
@@ -1768,11 +1900,13 @@ def closes_commit(ctx, n):
     return found or None
 
 
-def close_outcome(ctx, n):
+def close_outcome(ctx, n, fetch_failed=""):
     """`(label, sha)` for ticket `n`, closed with no PR: landed on main with
     the commit that closed it, moot when nothing but a hand closed it, or
     unverified with the reason, which carries no sha. An answer that cannot be
-    read is never read as either of the others."""
+    read is never read as either of the others: after a failed fetch (`fetch_failed`
+    is its one-line reason) the local main may predate the landing, so an absent
+    `Closes` commit is unverified, never moot."""
     try:
         commit = closing_commit(ctx, n)
     except (DrainError, KeyError, TypeError, ValueError) as exc:
@@ -1782,7 +1916,14 @@ def close_outcome(ctx, n):
             commit = closes_commit(ctx, n)
         except DrainError as exc:
             return f"closed, no PR (landing not verified: {one_line(exc, 100)})", None
-        return (LANDED_LABEL, commit) if commit else (MOOT_LABEL, None)
+        if commit:
+            return LANDED_LABEL, commit
+        if fetch_failed:
+            return (
+                f"closed, no PR (landing not verified: fetch failed, {fetch_failed})",
+                None,
+            )
+        return MOOT_LABEL, None
     try:
         on_main = shellcmd.git(
             ["merge-base", "--is-ancestor", commit, ctx.default],
@@ -1808,14 +1949,15 @@ def finish_closed(ctx, branch, tickets):
     what closed it (`close_outcome`), never as main's current tip: a ticket
     closed as moot has no landing, and the tip is another ticket's commit.
     One result per distinct outcome; the cleanup note rides on the first."""
-    notes = cleanup_notes(ctx, branch)
+    notes, fetch_failed = cleanup_notes(ctx, branch), ""
     try:
         git(["fetch", "-q", "origin"], cwd=ctx.root)
     except DrainError as exc:
-        notes.append(f"fetch failed: {one_line(exc, 100)}")
+        fetch_failed = one_line(exc, 100)
+        notes.append(f"fetch failed: {fetch_failed}")
     groups = {}
     for n in sorted(tickets):
-        groups.setdefault(close_outcome(ctx, n), []).append(n)
+        groups.setdefault(close_outcome(ctx, n, fetch_failed), []).append(n)
 
     def outcome_of(label, sha):
         return MERGED if sha else CLOSED if label == MOOT_LABEL else UNVERIFIED
@@ -1847,7 +1989,7 @@ def finish(ctx, anchor, branch, view, kind):
         notes.append(f"squash sha unread, head shown: {one_line(exc, 100)}")
     notes += cleanup_notes(ctx, branch)
     try:
-        for n in set(bundle_of(ctx, anchor, branch, kind)) - set(view["closes"]):
+        for n in set(bundle_of(ctx, anchor, kind)) - set(view["closes"]):
             relabel(ctx, n, READY)
     except DrainError as exc:
         notes.append("releasing unclosed tickets failed: " + one_line(exc, 150))
@@ -1865,7 +2007,7 @@ def finish(ctx, anchor, branch, view, kind):
 
 # How long a deploy may run, and how many of its last output lines the progress
 # file keeps.
-DEPLOY_SECONDS = float(os.environ.get("DRAIN_DEPLOY_SECONDS", 1800))
+DEPLOY_SECONDS = selector_check.DEPLOY_SECONDS
 DEPLOY_TAIL = 15
 
 
@@ -1888,8 +2030,8 @@ def deploy_after_merge(ctx, before):
     `before` that was unread and a deploy that exits non-zero or passes the
     wall clock all have a `why`, never "no deploy" (class 1). The declaration
     is read from main after the merge, as the seam's command is read from
-    current main; a failed fetch reads the last fetched main, and only a repo
-    that declares a deploy is stopped by it."""
+    current main; a failed fetch is a `why` whether or not the last fetched main
+    declares a deploy, since the merged PR may be the one adding the first."""
 
     def failed(why, command="", status=None):
         return {
@@ -1908,10 +2050,15 @@ def deploy_after_merge(ctx, before):
     deploy, why = selector_check.deploy_of(ctx.root, ctx.default)
     if why:
         return failed(f"the deploy declaration cannot be read: {why}")
+    if (
+        fetched
+    ):  # before "no deploy": the stale main may predate the PR's own `Deploy` line
+        return failed(
+            f"{fetched}, so main was not fast-forwarded and its deploy declaration is unread",
+            deploy.command if deploy else "",
+        )
     if deploy is None:
         return None
-    if fetched:
-        return failed(f"{fetched}, so main was not fast-forwarded", deploy.command)
     local = ctx.default.split("/", 1)[-1]  # `ctx.default` is `origin/<branch>`
     try:
         if git(["branch", "--show-current"], cwd=ctx.root) != local:
@@ -1943,12 +2090,11 @@ def deploy_after_merge(ctx, before):
     except OSError as exc:
         return failed(f"could not start: {one_line(exc, 100)}", command)
     lines = text.splitlines()
-    markers = tuple(m.lower() for m in deploy.markers)
     return {
         "command": command,
         "status": status,
         "tail": lines[-DEPLOY_TAIL:],
-        "owed": [x.strip() for x in lines if x.strip().lower().startswith(markers)],
+        "owed": selector_check.owed_lines(deploy, lines),
         "why": f"exited {status}" if status else "",
     }
 
@@ -2125,7 +2271,11 @@ def work(ctx, anchor, others, resumed, started, kind):
                         anchor,
                         f"{BUNDLE_NOTE} {' '.join(str(n) for n in bundle)} {count_note(len(others))}",
                     )
-                dispatch(ctx, bundle, kind)
+                try:
+                    dispatch(ctx, bundle, kind)
+                except (ReadFailed, DrainStop, DrainError):
+                    withdraw_anchor(ctx, anchor)  # a no-op when the dispatch claimed it
+                    raise
             elif (
                 kind == SPEC
                 and attempt == 1
@@ -2150,6 +2300,14 @@ def work(ctx, anchor, others, resumed, started, kind):
                 )
                 == "closed"
             ):
+                if (
+                    kind == SPEC
+                ):  # a slice its run released is open, and is no part of the record
+                    tickets[:] = [
+                        n
+                        for n in tickets
+                        if issue_view(ctx, n, "state")["state"].lower() == "closed"
+                    ]
                 return finish_closed(ctx, branch, tickets), None
             view = verify_pr(ctx, branch, anchor, kind)
             view["before"] = main_sha(
@@ -2174,7 +2332,8 @@ def work(ctx, anchor, others, resumed, started, kind):
             if not started:  # a failure before the announce (a dispatch that failed after the claim): the bundle was still worked
                 announce(ctx, anchor, bundle, kind)
                 started[:] = bundle
-            # no second try: the resume was one, and a `Hold` is nothing the worker can fix
+            # no second try for an `IdleAfterResume` (the resume was one, or the worker is
+            # blocked on a dialog) and a `Hold` is nothing the worker can fix
             if isinstance(exc, (IdleAfterResume, Hold)):
                 return None, reason
         else:
@@ -2199,27 +2358,45 @@ def defer(ctx, tickets, exc):
         "via": view["url"],
         "line": exc.line,
         "note": note,
+        "pr": view["number"],
         "outcome": DEFERRED,
     }
 
 
 def hand_to_chris(ctx, anchor, reason, kind):
     branch = branch_of(anchor, kind)
-    stop_worker(agent_name(ctx, anchor, kind))
-    bundle = bundle_of(ctx, anchor, branch, kind)
+    closed = [stop_worker(agent_name(ctx, anchor, kind))]
+    unread = ""
+    try:
+        bundle = bundle_of(ctx, anchor, kind)
+    except (
+        DrainError
+    ) as exc:  # a slice that cannot be placed is said, never dropped (#2302)
+        if kind != SPEC:
+            raise
+        bundle = [anchor]
+        unread = (
+            f" Its claimed tickets could not be read ({one_line(exc, 150)}): "
+            "any still in-progress were not handed over, so check them by hand."
+        )
     if (
         kind == SPEC
     ):  # the spec run's slice workers would otherwise keep working with nobody to merge them
-        for n in bundle[1:]:
-            stop_worker(agent_name(ctx, n, TICKET))
+        closed.extend(stop_worker(agent_name(ctx, n, TICKET)) for n in bundle[1:])
+    pane = (
+        "its worker's pane is closed"
+        if all(closed)
+        else "herdr could not close its worker's pane, so the worker may still be running: "
+        "check it by hand"
+    )
     for n in bundle:
         relabel(ctx, n, HUMAN, also_remove=[READY])  # one state label, not two
         asked(
             ctx.tracker.comment,
             n,
             f"{HANDED_NOTE} this ticket (bundle {refs(bundle)}). "
-            f"Last failure: {reason} The worktree {branch} is kept for inspection and its worker's "
-            "pane is closed; drain skips this ticket until that worktree is removed.",
+            f"Last failure: {reason} The worktree {branch} is kept for inspection and {pane}; "
+            "drain skips this ticket until that worktree is removed." + unread,
         )
     return bundle
 
@@ -2230,10 +2407,10 @@ Result = collections.namedtuple(
 
 
 def survey(ctx, retry=True):
-    """`(queue, waiting, stranded, candidates, passed)`: one read of the queue.
+    """`(queue, waiting, stranded, candidates, passed, behind)`: one read of the queue.
     `candidates` is the queue's tickets that may anchor a bundle; `passed`
-    also names the queued ones whose workspace is kept."""
-    queue, waiting, stranded, passed = read_frontier(ctx, retry)
+    also names the queued ones whose workspace is kept; `behind` is `read_queue`'s."""
+    queue, waiting, stranded, passed, behind = read_frontier(ctx, retry)
     candidates = anchors(ctx, queue)
     kept = sorted({t[0] for t in queue} - {t[0] for t in candidates})
     return (
@@ -2242,6 +2419,7 @@ def survey(ctx, retry=True):
         stranded,
         candidates,
         passed + [(n, "workspace kept") for n in kept],
+        behind,
     )
 
 
@@ -2262,11 +2440,16 @@ def preflight_for_resume(ctx, prog):
     if prog.preflight:
         return
     try:
-        passed = read_frontier(ctx, retry=False)[3]
+        queue, waiting, _, passed, _ = read_frontier(ctx, retry=False)
     except DrainError as exc:
         prog.preflight = True
         say(f"unresolved at start: not read ({one_line(exc, 150)})")
         return
+    prog.seen = (
+        queue,
+        waiting,
+        passed,
+    )  # a stop during this bundle still names what was read
     say_unresolved(ctx, prog, passed)
 
 
@@ -2304,6 +2487,11 @@ class Progress:
         )  # the cause the drain ended on, and the last queue read `(queue, waiting, passed)`
 
 
+# The cause a drain ends on when every startable ticket was passed over because
+# `implement-dispatch` could not read GitHub for it: none of them was judged.
+READ_FAILED_CAUSE = "dispatch could not read GitHub"
+
+
 def next_anchor(ctx, prog):
     """`(anchor, kind, resumed, others)` for the next bundle, or `None` when the
     queue holds nothing startable (`prog.cause` then says which). A resumable
@@ -2315,17 +2503,26 @@ def next_anchor(ctx, prog):
             preflight_for_resume(ctx, prog)
             anchor, kind = taken
             return anchor, kind, True, []
-        queue, waiting, stranded, candidates, passed = survey(ctx)
+        queue, waiting, stranded, candidates, passed, _ = survey(ctx)
         prog.seen = (queue, waiting, passed)
         say_unresolved(ctx, prog, passed)
+        startable = {
+            c[0] for c in candidates
+        }  # a kept workspace is no anchor and no clump member
         for n, why in stranded:
             if n not in prog.told:  # every exit names them, once
                 prog.told.add(n)
                 say(f"stranded: #{n}, {why}")
+        unread = bool(candidates) and all(c[0] in prog.skipped for c in candidates)
         candidates = [c for c in candidates if c[0] not in prog.skipped]
         if not candidates:
             say_waiting(waiting)
-            prog.cause = "queue empty" if not queue else "no startable ticket"
+            if not queue:
+                prog.cause = "queue empty"
+            elif unread:
+                prog.cause = READ_FAILED_CAUSE
+            else:
+                prog.cause = "no startable ticket"
             prog.seen = (queue, [], passed)  # named just above
             return None
         if prog.want:
@@ -2333,11 +2530,22 @@ def next_anchor(ctx, prog):
                 raise DrainStop(
                     f"--anchor #{prog.want} left the ready queue before drain reached it"
                 )
-            candidates, prog.want = put_first(candidates, prog.want), None
+            candidates = put_first(
+                candidates, prog.want
+            )  # `drain` clears it once dispatched
         anchor, _, kind = candidates[0]
-        others = [(n, title) for n, title, k in queue if k == TICKET and n != anchor]
+        others = [
+            (n, title)
+            for n, title, k in queue
+            if k == TICKET and n != anchor and n in startable
+        ]
         if note_anchor(ctx, anchor, kind):
             return anchor, kind, False, others
+        if anchor == prog.want:
+            raise DrainStop(
+                f"--anchor #{anchor} could not be claimed (taken, closed or no longer "
+                "ready) before drain reached it"
+            )
 
 
 def record_bundle(ctx, prog, anchor, kind, results, reason):
@@ -2392,9 +2600,10 @@ def drain(ctx, limit, limit_name):
     prog, stop = Progress(ctx.want), None
     try:
         if prog.want:  # refuse before any work, and not only when the loop gets there
-            queue, waiting, _, candidates, passed = survey(ctx)
+            queue, waiting, _, candidates, passed, behind = survey(ctx)
             prog.seen = (queue, waiting, passed)
             say_unresolved(ctx, prog, passed)
+            refuse_behind(prog.want, behind)
             if not any(t[0] == prog.want for t in candidates) and dict(passed).get(
                 prog.want, ""
             ).startswith(HELD_SPEC_REASONS):
@@ -2411,6 +2620,12 @@ def drain(ctx, limit, limit_name):
             try:
                 results, reason = work(ctx, anchor, others, resumed, prog.started, kind)
             except ReadFailed as exc:
+                if (
+                    anchor == prog.want
+                ):  # the wanted ticket is not swapped for another (#2301)
+                    raise DrainStop(
+                        f"--anchor #{anchor} could not be dispatched: {exc}"
+                    ) from None
                 prog.skipped[anchor] = str(exc)
                 prog.ended.discard(
                     anchor
@@ -2420,11 +2635,22 @@ def drain(ctx, limit, limit_name):
                 )
                 continue
             prog.skipped.clear()
+            if anchor == prog.want:
+                prog.want = (
+                    None  # dispatched: it is the first bundle `--anchor` asked for
+                )
             stop = record_bundle(ctx, prog, anchor, kind, results, reason)
             if stop:
                 break
         else:
             prog.cause = f"{limit_name} reached"
+        if prog.cause == READ_FAILED_CAUSE and not (
+            prog.merged or prog.closed or prog.handed or prog.deferred
+        ):  # nothing was judged or built: not an empty queue
+            stop = (
+                "every ready ticket's dispatch could not read GitHub for it: "
+                + "; ".join(f"#{n} {why}" for n, why in prog.skipped.items())
+            )
     except (
         DrainStop,
         DrainError,
@@ -2436,6 +2662,7 @@ def drain(ctx, limit, limit_name):
         say(f"bundle ended: {refs(prog.started)}  stopped: {stop}")
     if stop:
         prog.cause = "stopped"
+    drop_settled_deferred(ctx, prog)
     return Result(
         prog.merged,
         prog.closed,
@@ -2445,6 +2672,19 @@ def drain(ctx, limit, limit_name):
         prog.cause,
         *passed_at_exit(ctx, prog),
     )
+
+
+def drop_settled_deferred(ctx, prog):
+    """Forget each deferred PR that is no longer open (merged or closed by hand
+    mid-drain), so the summary lists only PRs still waiting. A PR whose state
+    cannot be read stays listed: an unread answer is never "settled"."""
+    for anchor, result in list(prog.deferred.items()):
+        try:
+            state = asked(ctx.tracker.pr_view, result["pr"], "state")["state"]
+        except (DrainError, KeyError, TypeError):
+            continue
+        if str(state).upper() != "OPEN":
+            del prog.deferred[anchor]
 
 
 def passed_at_exit(ctx, prog):
@@ -2463,7 +2703,7 @@ def passed_at_exit(ctx, prog):
     unread = None
     if fresh:
         try:
-            queue, waiting, _, _, passed = survey(ctx, retry=False)
+            queue, waiting, _, _, passed, _ = survey(ctx, retry=False)
         except DrainError as exc:
             seen, unread = (
                 None,

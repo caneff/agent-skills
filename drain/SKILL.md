@@ -12,7 +12,8 @@ the docstring of `drain/drain.py` (#1403); this skill restates none of it.
 no flags while `job-run --status drain-<repo-short>` says `alive` (that run's
 batch is what it lists); with flags while one is alive, `job-run` refuses a
 second run, and the refusal is reported as it stands. Neither case runs the
-steps below.
+steps below in full. `<repo-short>` always comes from Start step 1, and
+flags while one is alive run Start step 2 so `job-run` refuses.
 
 ## The seam's exit codes
 
@@ -69,9 +70,11 @@ why as its last line, which becomes the PR's `deferred:` note.
      in the progress file after `<start>` come first: print each as it stands
      (they name ready tickets with no readable `Blocked by`, which drain
      passes over).
-   - `nothing to drain`, `stopped:` or `drain.py:`: drain ended first; report
-     that line as it stands, with the `passed over:` and `ended:` lines
-     that follow it in the progress file.
+   - `nothing to drain` or `stopped:`: drain ended first; report that line as
+     it stands, with the `passed over:` and `ended:` lines that follow it in
+     the progress file.
+   - `drain.py:`: drain refused before it read the queue; report that line
+     alone, since no `passed over:` or `ended:` line follows it.
    - No line before the deadline, or the background command ends first (the
      `already live` refusal of step 2 never reaches the progress file): report
      it, quoting `job-run --status drain-<repo-short>` and the background
@@ -128,24 +131,12 @@ then the summary:
   its reason. The `unresolved at start:` lines are not repeated here: the
   `passed over:` lines carry the same reasons. It is not a stop: an empty
   queue exits 0.
-- **Live layer**: when the target repo declares a live layer above its merge
-  seam in its `AGENTS.md` § End-to-end seam, `./e2e.sh` in
-  twitch-rules-scroller (#1392): run it yourself once per drain, after the
-  last merge and only when the drain merged something, on merged `main` (in
-  the primary checkout, after `git pull --ff-only`), with the owed live
-  checks: the "Live check after merge" items of the tickets this drain
-  merged. Where the repo's `AGENTS.md` says a virtual-monitor run needs no go
-  (twitch-rules-scroller, ruled 2026-11-09, spec #1131), it needs none. The
-  report then ends with an ask for Chris's go only when an owed check needs
-  `--main-monitor`; run that check on his go, never on a guess. File a fix
-  or revert ticket for anything red, and say so before the report closes.
-  An exit 75 (§ The seam's exit codes) is not red: the run was refused for a
-  reason the environment causes, such as OBS on air. Say "live layer not
-  run: <its last line>" in the report, with each merged ticket's owed live
-  checks listed under it as still owed (nothing else records them), file
-  nothing, and do not retry. A drain that merged nothing says "live layer
-  not run: nothing merged". This run is the batched one: a layer's own
-  merge-time gate (`live-switch-gate.mjs` in twitch-rules-scroller, #1459)
-  runs inside the seam, so its 75 is the PR's `deferred:` note, not this
-  step's. A repo with no declared live layer gets no ask: say "no live
-  layer declared".
+- **Live layer**: the shared run-close live step,
+  `implement-spec/references/run-close-live.md` (#2296), which opens
+  `scenes.html` and looks at every board box before the run is called green.
+  Run it once per drain, and only when the drain merged something; the
+  `deploy: <line>` lines under each merged ticket set are among its owed
+  checks. It names its own report lines ("live layer not run: ...", "no live
+  layer declared"). A repo that declares a live layer but has no ruling that
+  a run needs no go gets an ask for Chris's go, not a run (the shared step's
+  item 3).
