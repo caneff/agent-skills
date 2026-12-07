@@ -113,7 +113,9 @@ the loop moves on. A deferral is no failure and counts toward neither `--max`
 nor `--once`. After each later bundle that ends any other way, every deferred
 PR is resumed and checked again; one still deferred when the drain ends is
 listed under `deferred:` in the summary, and the next drain resumes it as it
-resumes any anchored ticket.
+resumes any anchored ticket. A drain that ends on a reached limit (`--once`,
+`--max`) leaves its deferred PRs to the next drain without that retry, and a
+deferred PR merged or closed by hand before the summary is dropped from it.
 A repo that declares a `Visual` command and `Visual paths` in that section (#2087; grammar in
 `implement-spec/references/closing-ticket.md`, read from current main, never the PR's tree)
 gets a visual check after the seam is green and before the merge, on a PR whose diff touches
@@ -186,7 +188,9 @@ close with the reason, never as main's tip. This drain's last lines are one
 claimed, blocked, a kept workspace, not started), read fresh when a limit ends
 the drain, and one
 `ended: <cause>`: `queue empty`, `no startable ticket` (every queued ticket has
-a kept workspace), `--once reached`, `--max <n> reached`, or `stopped` beside
+a kept workspace), `dispatch could not read GitHub` (every startable ticket was
+passed over because `implement-dispatch` could not read GitHub for it; the
+summary then says `nothing to drain: every ready ticket's ...`), `--once reached`, `--max <n> reached`, or `stopped` beside
 its `stopped:` line. `ended:` is no `stopped:` line and leaves the exit code
 alone. A queue read that comes back empty is read once more after 45 s, since
 GitHub's label listing lags a relabel. `drain/SKILL.md`
@@ -253,6 +257,9 @@ CHOOSER_NOTE = "drain chooser:"  # never `BUNDLE_NOTE`: its digits would read as
 # The count a `drain bundle:` note ends with, which is not a ticket.
 # `count_note` writes it and `CANDIDATES` strips it: change the two together.
 CANDIDATES = re.compile(r"\(of \d+ candidates\)")
+# What the chooser's answer may be once `CANDIDATES` is cut: ticket numbers, with `#`, commas,
+# `and` and a closing period as separators, and nothing else (prose beside a number is no pick).
+BARE_NUMBERS = re.compile(r"\s*#?\d+(?:[\s,;]+(?:and\s+)?#?\d+)*[\s,.;]*")
 
 
 def count_note(k):
@@ -1037,13 +1044,17 @@ def agent_status(name):
 def stop_worker(name):
     """Close the worker's pane, so a bundle handed to Chris does not keep working
     beside the next one. The workspace stays for inspection; the session's
-    transcript stays with claude. Best effort: a worker already gone is fine."""
-    with contextlib.suppress(
-        DrainStop, DrainError, KeyError, OSError, shellcmd.CmdError
-    ):
+    transcript stays with claude. Best effort, and it says what happened: `True` when
+    the pane is closed or the worker is already gone, `False` when herdr could not be
+    asked or could not close it, so a worker that may still be working is never worded
+    as a closed pane."""
+    try:
         info = agent_info(name)
         if info:
             shellcmd.herdr(["pane", "close", info["pane_id"]], timeout=HERDR_SECONDS)
+    except (DrainStop, DrainError, KeyError, OSError, shellcmd.CmdError):
+        return False
+    return True
 
 
 def ticket_text(view, limit):
@@ -1122,8 +1133,20 @@ def choose_bundle(ctx, anchor, others, log):
             anchor
         ], f"the chooser exited {code} and gave no `{BUNDLE_NOTE}` line (log {log})"
     allowed = {n for n, _ in others}
+    answer = CANDIDATES.sub("", lines[-1]).strip()[len(BUNDLE_NOTE) :]
+    if not BARE_NUMBERS.fullmatch(answer):
+        return [anchor], (
+            f"the chooser's `{BUNDLE_NOTE}` line is not bare ticket numbers: "
+            f"{one_line(lines[-1], 120)} (log {log})"
+        )
+    numbers = [int(x) for x in re.findall(r"\d+", answer)]
+    if numbers[0] != anchor:
+        return [anchor], (
+            f"the chooser's `{BUNDLE_NOTE}` line does not start with the anchor #{anchor}: "
+            f"{one_line(lines[-1], 120)} (log {log})"
+        )
     picked = []
-    for n in (int(x) for x in re.findall(r"\d+", CANDIDATES.sub("", lines[-1]))):
+    for n in numbers[1:]:
         if n in allowed and n not in picked:
             picked.append(n)
     return [anchor, *picked[: ctx.bundle_max - 1]], None
@@ -1227,8 +1250,10 @@ def live_job(workspace):
     root = os.path.realpath(workspace)
     try:
         names = sorted(p.name for p in Path(JOBS_DIR).iterdir())
-    except OSError:
+    except FileNotFoundError:  # no jobs directory is no job
         return None
+    except OSError as exc:  # one that cannot be read is a failed look, never "no job"
+        raise DrainError(f"the jobs directory {JOBS_DIR} cannot be read: {exc}") from None
     for name in names:
         run = Path(JOBS_DIR, name)
         if (run / "exit").exists():
@@ -1320,14 +1345,25 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
                             agent
                         )  # before the prompt: one that failed was still the one
                         stalled_since = None
-                        resume(ctx, agent, spec)
+                        try:
+                            resume(ctx, agent, spec)
+                        except WorkerGone:
+                            raise
+                        except DrainError as exc:  # the one resume was this prompt
+                            raise IdleAfterResume(
+                                f"the worker {agent} is {status} with no PR, and drain's one "
+                                f"resume prompt failed: {one_line(exc, 150)}"
+                            ) from None
                     elif agent in resumed:
                         raise IdleAfterResume(
                             f"the worker {agent} is {status} with no PR, and drain's one "
                             "resume prompt did not help"
                         )
-                    else:
-                        raise DrainError(f"the worker {agent} is {status} with no PR")
+                    else:  # blocked: a prompt would be typed into a dialog, so hand it over
+                        raise IdleAfterResume(
+                            f"the worker {agent} is {status} with no PR past the grace, "
+                            "waiting on something drain cannot answer"
+                        )
             else:
                 stalled_since = None
         if time.monotonic() > deadline:
@@ -1396,7 +1432,8 @@ DEFER_EXIT = 75
 DEFERRED_NOTE = "deferred:"
 # The PR body line a worker under drain writes for the commit its green run
 # covered (#1949).
-SEAM_RUN_AT = re.compile(r"^Seam run at: ([0-9a-f]{40})\s*$", re.MULTILINE)
+SEAM_RUN_AT = re.compile(r"^Seam run at:(.*)$", re.MULTILINE)
+SEAM_RUN_SHA = re.compile(r" ([0-9a-f]{40})\s*")
 
 
 def seam_jobs():
@@ -1411,10 +1448,13 @@ def seam_jobs():
 
 def worker_ran_on(body):
     """The full sha every `Seam run at:` line of the PR body names, else
-    `None`: no line, a line that is no full sha, or two lines naming
-    different shas all keep the rerun."""
-    shas = set(SEAM_RUN_AT.findall(body or ""))
-    return shas.pop() if len(shas) == 1 else None
+    `None`: no line, any line that is not a bare full sha (even beside a valid one),
+    or two lines naming different shas all keep the rerun."""
+    lines = SEAM_RUN_AT.findall(body or "")
+    shas = {m.group(1) for x in lines if (m := SEAM_RUN_SHA.fullmatch(x))}
+    return shas.pop() if len(shas) == 1 and len(lines) == sum(
+        1 for x in lines if SEAM_RUN_SHA.fullmatch(x)
+    ) else None
 
 
 def skip_reason(ctx, head, body, main):
@@ -1851,11 +1891,13 @@ def closes_commit(ctx, n):
     return found or None
 
 
-def close_outcome(ctx, n):
+def close_outcome(ctx, n, fetch_failed=""):
     """`(label, sha)` for ticket `n`, closed with no PR: landed on main with
     the commit that closed it, moot when nothing but a hand closed it, or
     unverified with the reason, which carries no sha. An answer that cannot be
-    read is never read as either of the others."""
+    read is never read as either of the others: after a failed fetch (`fetch_failed`
+    is its one-line reason) the local main may predate the landing, so an absent
+    `Closes` commit is unverified, never moot."""
     try:
         commit = closing_commit(ctx, n)
     except (DrainError, KeyError, TypeError, ValueError) as exc:
@@ -1865,7 +1907,14 @@ def close_outcome(ctx, n):
             commit = closes_commit(ctx, n)
         except DrainError as exc:
             return f"closed, no PR (landing not verified: {one_line(exc, 100)})", None
-        return (LANDED_LABEL, commit) if commit else (MOOT_LABEL, None)
+        if commit:
+            return LANDED_LABEL, commit
+        if fetch_failed:
+            return (
+                f"closed, no PR (landing not verified: fetch failed, {fetch_failed})",
+                None,
+            )
+        return MOOT_LABEL, None
     try:
         on_main = shellcmd.git(
             ["merge-base", "--is-ancestor", commit, ctx.default],
@@ -1891,14 +1940,15 @@ def finish_closed(ctx, branch, tickets):
     what closed it (`close_outcome`), never as main's current tip: a ticket
     closed as moot has no landing, and the tip is another ticket's commit.
     One result per distinct outcome; the cleanup note rides on the first."""
-    notes = cleanup_notes(ctx, branch)
+    notes, fetch_failed = cleanup_notes(ctx, branch), ""
     try:
         git(["fetch", "-q", "origin"], cwd=ctx.root)
     except DrainError as exc:
-        notes.append(f"fetch failed: {one_line(exc, 100)}")
+        fetch_failed = one_line(exc, 100)
+        notes.append(f"fetch failed: {fetch_failed}")
     groups = {}
     for n in sorted(tickets):
-        groups.setdefault(close_outcome(ctx, n), []).append(n)
+        groups.setdefault(close_outcome(ctx, n, fetch_failed), []).append(n)
 
     def outcome_of(label, sha):
         return MERGED if sha else CLOSED if label == MOOT_LABEL else UNVERIFIED
@@ -1971,8 +2021,8 @@ def deploy_after_merge(ctx, before):
     `before` that was unread and a deploy that exits non-zero or passes the
     wall clock all have a `why`, never "no deploy" (class 1). The declaration
     is read from main after the merge, as the seam's command is read from
-    current main; a failed fetch reads the last fetched main, and only a repo
-    that declares a deploy is stopped by it."""
+    current main; a failed fetch is a `why` whether or not the last fetched main
+    declares a deploy, since the merged PR may be the one adding the first."""
 
     def failed(why, command="", status=None):
         return {
@@ -1991,10 +2041,13 @@ def deploy_after_merge(ctx, before):
     deploy, why = selector_check.deploy_of(ctx.root, ctx.default)
     if why:
         return failed(f"the deploy declaration cannot be read: {why}")
+    if fetched:  # before "no deploy": the stale main may predate the PR's own `Deploy` line
+        return failed(
+            f"{fetched}, so main was not fast-forwarded and its deploy declaration is unread",
+            deploy.command if deploy else "",
+        )
     if deploy is None:
         return None
-    if fetched:
-        return failed(f"{fetched}, so main was not fast-forwarded", deploy.command)
     local = ctx.default.split("/", 1)[-1]  # `ctx.default` is `origin/<branch>`
     try:
         if git(["branch", "--show-current"], cwd=ctx.root) != local:
@@ -2293,13 +2346,14 @@ def defer(ctx, tickets, exc):
         "via": view["url"],
         "line": exc.line,
         "note": note,
+        "pr": view["number"],
         "outcome": DEFERRED,
     }
 
 
 def hand_to_chris(ctx, anchor, reason, kind):
     branch = branch_of(anchor, kind)
-    stop_worker(agent_name(ctx, anchor, kind))
+    closed = [stop_worker(agent_name(ctx, anchor, kind))]
     unread = ""
     try:
         bundle = bundle_of(ctx, anchor, kind)
@@ -2317,15 +2371,21 @@ def hand_to_chris(ctx, anchor, reason, kind):
         kind == SPEC
     ):  # the spec run's slice workers would otherwise keep working with nobody to merge them
         for n in bundle[1:]:
-            stop_worker(agent_name(ctx, n, TICKET))
+            closed.append(stop_worker(agent_name(ctx, n, TICKET)))
+    pane = (
+        "its worker's pane is closed"
+        if all(closed)
+        else "herdr could not close its worker's pane, so the worker may still be running: "
+        "check it by hand"
+    )
     for n in bundle:
         relabel(ctx, n, HUMAN, also_remove=[READY])  # one state label, not two
         asked(
             ctx.tracker.comment,
             n,
             f"{HANDED_NOTE} this ticket (bundle {refs(bundle)}). "
-            f"Last failure: {reason} The worktree {branch} is kept for inspection and its worker's "
-            "pane is closed; drain skips this ticket until that worktree is removed."
+            f"Last failure: {reason} The worktree {branch} is kept for inspection and {pane}; "
+            "drain skips this ticket until that worktree is removed."
             + unread,
         )
     return bundle
@@ -2370,11 +2430,12 @@ def preflight_for_resume(ctx, prog):
     if prog.preflight:
         return
     try:
-        passed = read_frontier(ctx, retry=False)[3]
+        queue, waiting, _, passed, _ = read_frontier(ctx, retry=False)
     except DrainError as exc:
         prog.preflight = True
         say(f"unresolved at start: not read ({one_line(exc, 150)})")
         return
+    prog.seen = (queue, waiting, passed)  # a stop during this bundle still names what was read
     say_unresolved(ctx, prog, passed)
 
 
@@ -2412,6 +2473,11 @@ class Progress:
         )  # the cause the drain ended on, and the last queue read `(queue, waiting, passed)`
 
 
+# The cause a drain ends on when every startable ticket was passed over because
+# `implement-dispatch` could not read GitHub for it: none of them was judged.
+READ_FAILED_CAUSE = "dispatch could not read GitHub"
+
+
 def next_anchor(ctx, prog):
     """`(anchor, kind, resumed, others)` for the next bundle, or `None` when the
     queue holds nothing startable (`prog.cause` then says which). A resumable
@@ -2433,10 +2499,17 @@ def next_anchor(ctx, prog):
             if n not in prog.told:  # every exit names them, once
                 prog.told.add(n)
                 say(f"stranded: #{n}, {why}")
+        unread = bool(candidates) and all(c[0] in prog.skipped for c in candidates)
         candidates = [c for c in candidates if c[0] not in prog.skipped]
         if not candidates:
             say_waiting(waiting)
-            prog.cause = "queue empty" if not queue else "no startable ticket"
+            prog.cause = (
+                "queue empty"
+                if not queue
+                else READ_FAILED_CAUSE
+                if unread
+                else "no startable ticket"
+            )
             prog.seen = (queue, [], passed)  # named just above
             return None
         if prog.want:
@@ -2569,6 +2642,7 @@ def drain(ctx, limit, limit_name):
         say(f"bundle ended: {refs(prog.started)}  stopped: {stop}")
     if stop:
         prog.cause = "stopped"
+    drop_settled_deferred(ctx, prog)
     return Result(
         prog.merged,
         prog.closed,
@@ -2578,6 +2652,19 @@ def drain(ctx, limit, limit_name):
         prog.cause,
         *passed_at_exit(ctx, prog),
     )
+
+
+def drop_settled_deferred(ctx, prog):
+    """Forget each deferred PR that is no longer open (merged or closed by hand
+    mid-drain), so the summary lists only PRs still waiting. A PR whose state
+    cannot be read stays listed: an unread answer is never "settled"."""
+    for anchor, result in list(prog.deferred.items()):
+        try:
+            state = asked(ctx.tracker.pr_view, result["pr"], "state")["state"]
+        except (DrainError, KeyError, TypeError):
+            continue
+        if str(state).upper() != "OPEN":
+            del prog.deferred[anchor]
 
 
 def passed_at_exit(ctx, prog):
@@ -2662,7 +2749,11 @@ def summary(result):
         or result.deferred
         or result.stop
     ):
-        lines.append("nothing to drain")
+        lines.append(
+            f"nothing to drain: every ready ticket's {result.ended}"
+            if result.ended == READ_FAILED_CAUSE
+            else "nothing to drain"
+        )
     if result.passed is None:
         lines.append(f"passed over: {result.unread}")
     else:
