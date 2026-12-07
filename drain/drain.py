@@ -63,6 +63,12 @@ failed spec run is handed to Chris with the spec, its claimed slices and every
 pane of theirs closed. A spec with one slice has no integration branch and no
 `spec-<n>` PR: its run lands the slice itself, and `drain` reports the spec as
 landed with no PR, its own PR check never having run.
+A spec run is waited on with the slices it claims, and a spec closed with no
+PR is recorded with them, each counted toward `--max`; a slice still claimed
+when its spec closes is a failed build, handed to Chris with its pane closed
+(#2302). `--anchor` on a spec that waits on an upstream spec is refused, and a
+wanted anchor whose dispatch exits 75 or is lost stops the drain rather than
+building another ticket (#2301).
 `--max` stops the loop after that many tickets (a bundle counts all of its
 tickets); `--once` stops after one bundle.
 
@@ -189,8 +195,14 @@ report.
 
 State lives in GitHub, git and herdr, nowhere else. An open, in-progress
 ticket carrying drain's own `drain anchor:` comment is resumed (a worker
-started by `implement-dispatch` outside drain has none, so it is never taken)
-and its worker or open PR is waited on and checked rather than rebuilt. Only
+started by `implement-dispatch` outside drain has none, so it is never taken;
+a dispatch that claimed nothing after the note, a refusal or an exit 75, ends
+the ticket's drain notes in `drain anchor withdrawn:`, so a hand dispatch that
+claims it later is not taken either, #2301)
+and its worker or open PR is waited on and checked rather than rebuilt. A
+bundle is the anchor plus the tickets its `drain bundle:` note names, never a
+ticket only the PR closes, so a failed build never relabels another session's
+claim. Only
 repos whose origin owner is the `gh` login or on the owned-owners list
 (`common/owners.py`, #2005).
 """
@@ -234,6 +246,9 @@ ANCHOR_NOTE, BUNDLE_NOTE, HANDED_NOTE = (
     "drain bundle:",
     "drain could not land",
 )
+# Posted when a dispatch claimed nothing after `note_anchor`'s note: the note is then no claim
+# of drain's, and `resumable` must not take a ticket a hand dispatch claims later (#2301).
+WITHDRAWN_NOTE = "drain anchor withdrawn:"
 CHOOSER_NOTE = "drain chooser:"  # never `BUNDLE_NOTE`: its digits would read as tickets
 # The count a `drain bundle:` note ends with, which is not a ticket.
 # `count_note` writes it and `CANDIDATES` strips it: change the two together.
@@ -322,6 +337,19 @@ TICKET, SPEC = "ticket", "spec"
 
 class DrainError(Exception):
     """A step failed; the message is the reason handed to Chris."""
+
+
+class MalformedParentError(DrainError):
+    """A ticket's own parent declaration is malformed (`is_malformed_parent`): it is no
+    slice of any spec. Any other `DrainError` from a parent read is a call that did not answer."""
+
+
+def is_malformed_parent(exc):
+    """Whether the `TrackerError` `exc`, from reading a ticket's parent, says the declaration
+    is bad: one the parser cannot resolve, or one naming an issue that does not exist (gh's
+    own `(HTTP 404)` marker, as `GhTracker.parent_link` reads it). Anything else is a call that
+    did not answer."""
+    return isinstance(exc, frontier.MalformedParent) or "(HTTP 404)" in str(exc)
 
 
 class Deferred(Exception):
@@ -437,7 +465,7 @@ def read_frontier(ctx, retry=True):
 
 
 def read_queue(ctx):
-    """`(queue, waiting, stranded, passed)`. `queue` is
+    """`(queue, waiting, stranded, passed, behind)`. `queue` is
     `[(number, title, kind)]`: the unblocked
     ready tickets and the clear spec parents, oldest first; the anchor is the
     first. A slice is neither: it is built inside its spec's run. `waiting` is
@@ -446,7 +474,8 @@ def read_queue(ctx):
     `stranded` is `[(number, why)]`: slices whose spec is closed or in another
     repo, which no spec run can build (#1485). `passed` is `[(number, why)]`:
     the other open ready tickets, which a drain passes over (human-held,
-    claimed, blocked, unresolved, or carrying a non-dispatchable label)."""
+    claimed, blocked, unresolved, or carrying a non-dispatchable label). `behind` is
+    `{spec: [upstream spec]}` for each queued spec that waits on another (#2166)."""
     listing = asked(ctx.tracker.issues, READY)
     issues = {i["number"]: i for i in listing}
     try:
@@ -467,7 +496,7 @@ def read_queue(ctx):
     barren = human_held_specs(ctx, specs)
     barren.update(barren_specs(ctx, issues, buckets, specs - set(barren)))
     queue = [t for t in queue if t[0] not in barren]
-    queue, held = order_by_upstream_specs(ctx, issues, buckets, queue)
+    queue, held, behind = order_by_upstream_specs(ctx, issues, buckets, queue)
     barren.update(held)
     waiting = (
         {t["spec"] for t in buckets["slice"]} - {t[0] for t in queue} - set(barren)
@@ -478,6 +507,7 @@ def read_queue(ctx):
         sorted(waiting),
         stranded,
         sorted(passed_over(ctx, issues, buckets) + list(barren.items())),
+        behind,
     )
 
 
@@ -533,9 +563,12 @@ def upstream_specs(ctx, issues, buckets, specs):
     merged into that spec's integration branch and not yet on main (#2166): such a blocker is
     open until its spec's PR lands, and only a run of that spec lands it. The second names each
     spec whose blockers could not be read, so it is held and never anchored unchecked. A blocked
-    ticket whose own parent cannot be read is skipped, as `barren_specs` does: it is not known
-    to be a slice of any queued spec, and one malformed ticket must not hold them all."""
+    ticket whose own parent declaration is malformed is skipped, as `barren_specs` does: it is
+    not a slice of any queued spec, and one malformed ticket must not hold them all. A parent
+    read that did not answer stops the drain (`DrainError`), as `human_held_specs` does (#2301)."""
     out, failed, parents, landed = {}, {}, {}, {}
+    if not specs:
+        return out, failed
 
     def parent_spec(issue):
         parent = frontier.fetch_parent(ctx.tracker, issue)
@@ -549,8 +582,10 @@ def upstream_specs(ctx, issues, buckets, specs):
         issue = issues[t["number"]]
         try:
             spec = parent_spec(issue)
-        except tracker.TrackerError:
-            continue
+        except tracker.TrackerError as exc:
+            if is_malformed_parent(exc):
+                continue
+            raise DrainError(f"parent of #{t['number']}: {exc}") from exc
         if spec not in specs or spec in failed:
             continue
         try:
@@ -575,10 +610,11 @@ def upstream_specs(ctx, issues, buckets, specs):
 
 
 def order_by_upstream_specs(ctx, issues, buckets, queue):
-    """`(queue, held)`: `queue` with each spec behind the specs its blocked slices wait on
-    (`upstream_specs`), and `{spec: why}` for each spec dropped from it: its blockers could not
-    be read, or an upstream spec cannot be anchored (not in the queue, held itself, in a cycle,
-    or with a kept workspace, which `anchors` skips)."""
+    """`(queue, held, behind)`: `queue` with each spec behind the specs its blocked slices wait on
+    (`upstream_specs`), `{spec: why}` for each spec dropped from it (its blockers could not
+    be read, or an upstream spec cannot be anchored: not in the queue, held itself, in a cycle,
+    or with a kept workspace, which `anchors` skips), and `{spec: [upstream spec]}` for each
+    spec left in the queue behind another (#2301)."""
     specs = {n for n, _, k in queue if k == SPEC}
     up, failed = upstream_specs(ctx, issues, buckets, specs)
     open_specs = {n for n, _, k in anchors(ctx, queue) if k == SPEC}
@@ -624,7 +660,7 @@ def order_by_upstream_specs(ctx, issues, buckets, queue):
 
     for t in queue:
         emit(t)
-    return first, held
+    return first, held, {n: sorted(u) for n, u in up.items() if n not in held and u}
 
 
 def human_held_specs(ctx, specs):
@@ -755,6 +791,17 @@ def anchors(ctx, queue):
     return [t for t in queue if not Path(workspace_path(ctx, t[0], t[2])).is_dir()]
 
 
+def refuse_behind(want, behind):
+    """Refuse `--anchor` on a spec `order_by_upstream_specs` placed behind another: it anchors
+    only after that spec (#2166), and `put_first` would move it ahead (#2301)."""
+    if want in behind:
+        up = ", ".join(f"#{u}" for u in behind[want])
+        raise DrainError(
+            f"--anchor #{want} waits on spec {up} (its blocked slices wait on slices merged "
+            f"there and not on main): anchor {up} first"
+        )
+
+
 def put_first(queue, want):
     """`queue` with ticket `want` first; refused when it is not in it. The
     queue is the unblocked ready tickets, so `want` is open, ready and unblocked
@@ -822,6 +869,27 @@ def note_anchor(ctx, anchor, kind):
     return True
 
 
+def withdraw_anchor(ctx, anchor):
+    """Say the anchor's note is no claim of drain's, when its dispatch claimed nothing: the
+    note is then the last drain mark on a ready ticket, and a hand dispatch that claims it
+    later would read as drain's to resume (#2301). A ticket the dispatch did claim keeps its
+    note. The claim is read under the lock `implement-dispatch` claims under. A note that
+    cannot be posted is said, never a reason to fail the bundle: the dispatch's own outcome is
+    the one reported. A drain killed before it gets here leaves the note `note_anchor`
+    documents."""
+    try:
+        with claim_lock(ctx):
+            if CLAIMED not in labels_of(issue_view(ctx, anchor, "labels")):
+                asked(
+                    ctx.tracker.comment, anchor, f"{WITHDRAWN_NOTE} no claim followed"
+                )
+    except DrainError as exc:
+        say(
+            f"warning: #{anchor}'s drain anchor note was not withdrawn ({one_line(exc, 150)}); "
+            "a hand dispatch of it would be taken over by the next drain"
+        )
+
+
 def claimed_issues(ctx):
     """The open in-progress tickets, lowest first, with pull requests and human-held tickets
     dropped: the one claimed-queue read `resumable` and `claimed_slices` share."""
@@ -835,8 +903,9 @@ def claimed_issues(ctx):
 def resumable(ctx, ended):
     """`(number, kind)` of the lowest open in-progress ticket or spec whose
     latest drain comment is its anchor note, or `None`. A worker
-    `implement-dispatch` started has none, and a ticket drain handed to Chris
-    ends in `HANDED_NOTE`, so neither is taken.
+    `implement-dispatch` started has none, a ticket drain handed to Chris
+    ends in `HANDED_NOTE`, and an anchor whose dispatch claimed nothing ends in
+    `WITHDRAWN_NOTE`, so none of them is taken.
     The open list can still carry a ticket just closed, so each candidate's
     state and labels are read again, and an anchor in `ended` (taken up by
     this drain and not since released as deferred) is never taken twice."""
@@ -849,7 +918,7 @@ def resumable(ctx, ended):
         marks = [
             c["body"]
             for c in view["comments"]
-            if c["body"].startswith((ANCHOR_NOTE, HANDED_NOTE))
+            if c["body"].startswith((ANCHOR_NOTE, WITHDRAWN_NOTE, HANDED_NOTE))
         ]
         kind = (
             anchor_kind(marks[-1], issue["number"])
@@ -891,7 +960,8 @@ def parent_number(ctx, issue):
         try:
             parent = frontier.fetch_parent(ctx.tracker, issue)
         except tracker.TrackerError as exc:
-            raise DrainError(f"parent of #{issue['number']}: {exc}") from exc
+            cls = MalformedParentError if is_malformed_parent(exc) else DrainError
+            raise cls(f"parent of #{issue['number']}: {exc}") from exc
         _PARENTS[key] = parent and parent["number"]
     return _PARENTS[key]
 
@@ -904,7 +974,10 @@ def is_slice_of(ctx, n, spec):
 
 def claimed_slices(ctx, spec):
     """The in-progress tickets whose parent is `spec`: the slices its run holds.
-    Read live, since the spec run claims them, not drain."""
+    Read live, since the spec run claims them, not drain. A ticket whose parent declaration is
+    malformed is no spec's slice and is skipped; a parent read that did not answer raises
+    `DrainError`, so a caller that stops panes or relabels never drops a slice it could not
+    place (#2302)."""
     held = []
     for i in claimed_issues(ctx):
         if i["number"] == spec:
@@ -912,23 +985,22 @@ def claimed_slices(ctx, spec):
         try:
             if parent_number(ctx, i) == spec:
                 held.append(i["number"])
-        except DrainError:  # an unrelated ticket whose parent cannot be read is not this spec's, and not a reason to fail it
+        except (
+            MalformedParentError
+        ):  # a malformed parent is not this spec's, and not a reason to fail it
             continue
     return sorted(held)
 
 
-def bundle_of(ctx, anchor, branch, kind):
-    """The anchor plus the tickets it is still holding: those the agent named
-    and those an open PR closes, each read live, so a closed, human-held or
-    unclaimed one is not the bundle's. A spec's are the slices its run holds."""
+def bundle_of(ctx, anchor, kind):
+    """The anchor plus the tickets it is still holding: those the agent named, each read
+    live, so a closed, human-held or unclaimed one is not the bundle's. A ticket the PR closes
+    and no `drain bundle:` note names is never drain's to relabel (#2301). A spec's are the
+    slices its run holds."""
     if kind == SPEC:
         return [anchor, *claimed_slices(ctx, anchor)]
-    hint = noted(ctx, anchor)
-    if open_pr(ctx, branch):
-        view = asked(ctx.tracker.pr_view, branch, "closingIssuesReferences")
-        hint |= {r["number"] for r in view["closingIssuesReferences"]} - {anchor}
     held = []
-    for n in sorted(hint):
+    for n in sorted(noted(ctx, anchor)):
         view = issue_view(ctx, n, "state,labels")
         if (
             view["state"].lower() == "open"
@@ -1188,7 +1260,9 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
     worker idle past the grace with no PR is prompted once (`resume`) and its
     grace restarts; idle again past it, or blocked, is an `IdleAfterResume`
     (#1710, #2151). `resumed` is the set of agents already resumed, which a
-    bundle's waits share so a worker is resumed once, not once per wait."""
+    bundle's waits share so a worker is resumed once, not once per wait. A spec run's
+    `bundle` grows in place with the slices it claims (#2302), which `work` reads after the
+    wait; `"closed"` means the spec is closed and no slice is still claimed."""
     limit = SPEC_WALL_CLOCK_SECONDS if spec else WALL_CLOCK_SECONDS
     deadline, stalled_since, errors = time.monotonic() + limit, None, 0
     resumed = (
@@ -1196,14 +1270,23 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
     )  # the agents resumed so far, shared by a bundle's waits
     while True:
         try:
+            held = []
+            if (
+                spec
+            ):  # the slices its run claims join the bundle (recorded when it closes)
+                held = claimed_slices(ctx, spec)
+                bundle += [n for n in held if n not in bundle]
             status = agent_status(agent)
             outcome, busy = None, False
             if status is None or status in IDLE:
                 if open_pr(ctx, branch):
                     outcome = "pr"
-                elif all(
-                    issue_view(ctx, n, "state")["state"].lower() == "closed"
-                    for n in bundle
+                elif (
+                    all(
+                        issue_view(ctx, n, "state")["state"].lower() == "closed"
+                        for n in (bundle[:1] if spec else bundle)
+                    )
+                    and not held
                 ):
                     outcome = "closed"
                 elif status is None:
@@ -1847,7 +1930,7 @@ def finish(ctx, anchor, branch, view, kind):
         notes.append(f"squash sha unread, head shown: {one_line(exc, 100)}")
     notes += cleanup_notes(ctx, branch)
     try:
-        for n in set(bundle_of(ctx, anchor, branch, kind)) - set(view["closes"]):
+        for n in set(bundle_of(ctx, anchor, kind)) - set(view["closes"]):
             relabel(ctx, n, READY)
     except DrainError as exc:
         notes.append("releasing unclosed tickets failed: " + one_line(exc, 150))
@@ -2124,7 +2207,11 @@ def work(ctx, anchor, others, resumed, started, kind):
                         anchor,
                         f"{BUNDLE_NOTE} {' '.join(str(n) for n in bundle)} {count_note(len(others))}",
                     )
-                dispatch(ctx, bundle, kind)
+                try:
+                    dispatch(ctx, bundle, kind)
+                except (ReadFailed, DrainStop, DrainError):
+                    withdraw_anchor(ctx, anchor)  # a no-op when the dispatch claimed it
+                    raise
             elif (
                 kind == SPEC
                 and attempt == 1
@@ -2149,6 +2236,14 @@ def work(ctx, anchor, others, resumed, started, kind):
                 )
                 == "closed"
             ):
+                if (
+                    kind == SPEC
+                ):  # a slice its run released is open, and is no part of the record
+                    tickets[:] = [
+                        n
+                        for n in tickets
+                        if issue_view(ctx, n, "state")["state"].lower() == "closed"
+                    ]
                 return finish_closed(ctx, branch, tickets), None
             view = verify_pr(ctx, branch, anchor, kind)
             view["before"] = main_sha(
@@ -2205,7 +2300,19 @@ def defer(ctx, tickets, exc):
 def hand_to_chris(ctx, anchor, reason, kind):
     branch = branch_of(anchor, kind)
     stop_worker(agent_name(ctx, anchor, kind))
-    bundle = bundle_of(ctx, anchor, branch, kind)
+    unread = ""
+    try:
+        bundle = bundle_of(ctx, anchor, kind)
+    except (
+        DrainError
+    ) as exc:  # a slice that cannot be placed is said, never dropped (#2302)
+        if kind != SPEC:
+            raise
+        bundle = [anchor]
+        unread = (
+            f" Its claimed tickets could not be read ({one_line(exc, 150)}): "
+            "any still in-progress were not handed over, so check them by hand."
+        )
     if (
         kind == SPEC
     ):  # the spec run's slice workers would otherwise keep working with nobody to merge them
@@ -2218,7 +2325,8 @@ def hand_to_chris(ctx, anchor, reason, kind):
             n,
             f"{HANDED_NOTE} this ticket (bundle {refs(bundle)}). "
             f"Last failure: {reason} The worktree {branch} is kept for inspection and its worker's "
-            "pane is closed; drain skips this ticket until that worktree is removed.",
+            "pane is closed; drain skips this ticket until that worktree is removed."
+            + unread,
         )
     return bundle
 
@@ -2229,10 +2337,10 @@ Result = collections.namedtuple(
 
 
 def survey(ctx, retry=True):
-    """`(queue, waiting, stranded, candidates, passed)`: one read of the queue.
+    """`(queue, waiting, stranded, candidates, passed, behind)`: one read of the queue.
     `candidates` is the queue's tickets that may anchor a bundle; `passed`
-    also names the queued ones whose workspace is kept."""
-    queue, waiting, stranded, passed = read_frontier(ctx, retry)
+    also names the queued ones whose workspace is kept; `behind` is `read_queue`'s."""
+    queue, waiting, stranded, passed, behind = read_frontier(ctx, retry)
     candidates = anchors(ctx, queue)
     kept = sorted({t[0] for t in queue} - {t[0] for t in candidates})
     return (
@@ -2241,6 +2349,7 @@ def survey(ctx, retry=True):
         stranded,
         candidates,
         passed + [(n, "workspace kept") for n in kept],
+        behind,
     )
 
 
@@ -2314,9 +2423,12 @@ def next_anchor(ctx, prog):
             preflight_for_resume(ctx, prog)
             anchor, kind = taken
             return anchor, kind, True, []
-        queue, waiting, stranded, candidates, passed = survey(ctx)
+        queue, waiting, stranded, candidates, passed, _ = survey(ctx)
         prog.seen = (queue, waiting, passed)
         say_unresolved(ctx, prog, passed)
+        startable = {
+            c[0] for c in candidates
+        }  # a kept workspace is no anchor and no clump member
         for n, why in stranded:
             if n not in prog.told:  # every exit names them, once
                 prog.told.add(n)
@@ -2332,11 +2444,22 @@ def next_anchor(ctx, prog):
                 raise DrainStop(
                     f"--anchor #{prog.want} left the ready queue before drain reached it"
                 )
-            candidates, prog.want = put_first(candidates, prog.want), None
+            candidates = put_first(
+                candidates, prog.want
+            )  # `drain` clears it once dispatched
         anchor, _, kind = candidates[0]
-        others = [(n, title) for n, title, k in queue if k == TICKET and n != anchor]
+        others = [
+            (n, title)
+            for n, title, k in queue
+            if k == TICKET and n != anchor and n in startable
+        ]
         if note_anchor(ctx, anchor, kind):
             return anchor, kind, False, others
+        if anchor == prog.want:
+            raise DrainStop(
+                f"--anchor #{anchor} could not be claimed (taken, closed or no longer "
+                "ready) before drain reached it"
+            )
 
 
 def record_bundle(ctx, prog, anchor, kind, results, reason):
@@ -2391,9 +2514,10 @@ def drain(ctx, limit, limit_name):
     prog, stop = Progress(ctx.want), None
     try:
         if prog.want:  # refuse before any work, and not only when the loop gets there
-            queue, waiting, _, candidates, passed = survey(ctx)
+            queue, waiting, _, candidates, passed, behind = survey(ctx)
             prog.seen = (queue, waiting, passed)
             say_unresolved(ctx, prog, passed)
+            refuse_behind(prog.want, behind)
             if not any(t[0] == prog.want for t in candidates) and dict(passed).get(
                 prog.want, ""
             ).startswith(HELD_SPEC_REASONS):
@@ -2410,6 +2534,12 @@ def drain(ctx, limit, limit_name):
             try:
                 results, reason = work(ctx, anchor, others, resumed, prog.started, kind)
             except ReadFailed as exc:
+                if (
+                    anchor == prog.want
+                ):  # the wanted ticket is not swapped for another (#2301)
+                    raise DrainStop(
+                        f"--anchor #{anchor} could not be dispatched: {exc}"
+                    ) from None
                 prog.skipped[anchor] = str(exc)
                 prog.ended.discard(
                     anchor
@@ -2419,6 +2549,10 @@ def drain(ctx, limit, limit_name):
                 )
                 continue
             prog.skipped.clear()
+            if anchor == prog.want:
+                prog.want = (
+                    None  # dispatched: it is the first bundle `--anchor` asked for
+                )
             stop = record_bundle(ctx, prog, anchor, kind, results, reason)
             if stop:
                 break
@@ -2462,7 +2596,7 @@ def passed_at_exit(ctx, prog):
     unread = None
     if fresh:
         try:
-            queue, waiting, _, _, passed = survey(ctx, retry=False)
+            queue, waiting, _, _, passed, _ = survey(ctx, retry=False)
         except DrainError as exc:
             seen, unread = (
                 None,
