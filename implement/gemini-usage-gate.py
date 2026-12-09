@@ -38,6 +38,13 @@ The kill switch is `~/.config/agent-skills/gemini-reviews-off`, any content:
 while it exists every check is 20, answered before the size check or any
 cache read or `agy` call. Removing the file turns Gemini reviews on.
 
+A live reading that fails raises `agy_session.UsageUnread` naming the case
+(launch error, refused launch, timeout, non-zero exit, non-SUCCESS status,
+unparseable reply, no weekly bucket, or one with no current reading), for
+`reading(live_only=True)` and `live_windows`; `reading()` on the cached path
+answers None instead. `--percent` puts the reason on stderr, `--refresh` in its
+line.
+
 A missing, stale or malformed weekly reading is 30, never 0: it is not headroom.
 That includes a missing `gemini-weekly` bucket, a missing fraction and a
 `1970-01-01` reset, except the unused week: a fraction of exactly 1 with that
@@ -134,24 +141,30 @@ def load_helper():
     return mod
 
 
-def parse_reply(text: str) -> dict | None:
-    """The buckets by id of an `agy -p /usage` JSON reply, or None when it is not a successful one."""
+def parse_reply(text: str) -> dict:
+    """The buckets by id of an `agy -p /usage` JSON reply. Raises UsageUnread when it is not a
+    successful one."""
+    unread = agy_session().UsageUnread
     try:
         reply = json.loads(text)
-        if reply["status"] != "SUCCESS":
-            return None
+        status = reply["status"]
+        if status != "SUCCESS":
+            raise unread(f"`agy -p /usage` replied with status {status!r}")
         return {
             b["id"]: b
             for group in reply["command"]["data"]["groups"]
             for b in group["buckets"]
         }
-    except (ValueError, KeyError, TypeError):
-        return None
+    except (ValueError, KeyError, TypeError) as exc:
+        raise unread(
+            f"`agy -p /usage` gave an unparseable reply ({type(exc).__name__}: {exc})"
+        ) from None
 
 
-def fetch_live() -> dict | None:
-    """The buckets of a fresh `agy -p /usage`, or None. Costs no model turn. Without a login
-    `agy` is never started (`agy_session.launch_env`): it would open a sign-in page."""
+def fetch_live() -> dict:
+    """The buckets of a fresh `agy -p /usage`; raises UsageUnread without them. Costs no model
+    turn. Without a login `agy` is never started (`agy_session.launch_env`): it would open a
+    sign-in page."""
     session = agy_session()  # outside the try: a failed import is its own error
     try:
         with session.launch_env() as env:
@@ -173,10 +186,33 @@ def fetch_live() -> dict | None:
                 with contextlib.suppress(OSError):
                     os.killpg(proc.pid, signal.SIGKILL)
                 proc.communicate()
-                return None
-    except (OSError, session.Refused):
-        return None
-    return parse_reply(out) if proc.returncode == 0 else None
+                raise session.UsageUnread(
+                    f"`agy -p /usage` timed out after {AGY_TIMEOUT:g}s"
+                ) from None
+    except OSError as exc:
+        raise session.UsageUnread(f"cannot launch `agy`: {exc}") from None
+    except session.Refused as exc:
+        raise session.UsageUnread(f"launch refused: {exc}") from None
+    if proc.returncode != 0:
+        raise session.UsageUnread(f"`agy -p /usage` exited {proc.returncode}")
+    return parse_reply(out)
+
+
+def fetch_weekly(helper, now: float) -> tuple[dict, tuple[float, float]]:
+    """(the buckets of one `fetch_live`, their weekly reading); raises UsageUnread without
+    both."""
+    buckets = fetch_live()
+    weekly = helper.window(buckets, helper.WEEKLY, now)
+    if weekly is not None:
+        return buckets, weekly
+    unread = agy_session().UsageUnread
+    bucket = buckets.get(helper.WEEKLY)
+    if not isinstance(bucket, dict):
+        raise unread(f"no {helper.WEEKLY} bucket in the `agy -p /usage` reply")
+    raise unread(
+        f"no current reading in {helper.WEEKLY}: remaining_fraction "
+        f"{bucket.get('remaining_fraction')!r}, reset_time {bucket.get('reset_time')!r}"
+    )
 
 
 def write_cache(path: Path, buckets: dict, now: float) -> None:
@@ -194,28 +230,30 @@ def reading(live_only: bool = False) -> tuple[float, float] | None:
     """(weekly percent used, its reset time) from the cache, refreshed from `agy`
     when it is missing, stale or holds no weekly reading, or None when no fresh weekly
     reading exists. `live_only` skips the cache: a reading taken around an event must
-    not be older than the event."""
+    not be older than the event, and a failed one raises UsageUnread instead of None."""
     helper = load_helper()
     now = time.time()
     buckets = None if live_only else helper.read_cache(now)
-    if helper.window(buckets, helper.WEEKLY, now) is None:
-        buckets = fetch_live()
-        if helper.window(buckets, helper.WEEKLY, now) is None:
+    weekly = helper.window(buckets, helper.WEEKLY, now)
+    if weekly is None:
+        try:
+            buckets, weekly = fetch_weekly(helper, now)
+        except agy_session().UsageUnread:
+            if live_only:
+                raise
             return None
         write_cache(helper.CACHE_PATH, buckets, now)
-    return helper.window(buckets, helper.WEEKLY, now)
+    return weekly
 
 
-def live_windows() -> tuple[tuple[float, float] | None, tuple[float, float] | None]:
-    """One live `agy -p /usage`: (weekly, five-hour), each (percent used, reset time) or None
-    when that window holds no reading. Skips the cache, as `reading(live_only=True)` does, and
-    writes it when the weekly reading is whole, as `reading` does."""
+def live_windows() -> tuple[tuple[float, float], tuple[float, float] | None]:
+    """One live `agy -p /usage`: (weekly, five-hour), each (percent used, reset time), the
+    five-hour one None when that window holds no reading. Skips the cache, raises UsageUnread
+    with no weekly reading and writes the cache with one, as `reading(live_only=True)` does."""
     helper = load_helper()
     now = time.time()
-    buckets = fetch_live()
-    weekly = helper.window(buckets, helper.WEEKLY, now)
-    if weekly is not None:
-        write_cache(helper.CACHE_PATH, buckets, now)
+    buckets, weekly = fetch_weekly(helper, now)
+    write_cache(helper.CACHE_PATH, buckets, now)
     return weekly, helper.window(buckets, helper.FIVE_HOUR, now)
 
 
@@ -350,11 +388,12 @@ def refresh() -> Verdict:
         return Verdict(UNKNOWN, problem, "unmeasured")
     helper = load_helper()
     now = time.time()
-    buckets = fetch_live()
-    if helper.window(buckets, helper.WEEKLY, now) is None:
+    try:
+        buckets, _ = fetch_weekly(helper, now)
+    except agy_session().UsageUnread as exc:
         return Verdict(
             UNKNOWN,
-            "gemini usage unknown: `agy -p /usage` gave no fresh weekly reading",
+            f"gemini usage unknown: no fresh weekly reading: {exc}",
             "unmeasured",
         )
     write_cache(helper.CACHE_PATH, buckets, now)

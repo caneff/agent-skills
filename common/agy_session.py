@@ -166,6 +166,11 @@ class QuotaReached(Refused):
     pass
 
 
+class UsageUnread(Exception):
+    """A live `agy -p /usage` gave no weekly reading; the message says which failure it was.
+    Raised by the usage gate (`implement/gemini-usage-gate.py`)."""
+
+
 NOT_LOGGED_IN = "agy not logged in: no refresh token in ~/.gemini/antigravity-cli/antigravity-oauth-token"
 
 
@@ -215,7 +220,8 @@ class Unmetered(Refused):
 class Budget:
     """`points` of the weekly window one session may spend. `before` is the (percent used, reset
     epoch) read before it; `read` returns the same, live, or None. `spent` and `after` are those
-    of the last good reading, None before one."""
+    of the last good reading, None before one. A `read` that raises is a failed reading too,
+    and its message is the reason the refusal gives."""
 
     def __init__(
         self,

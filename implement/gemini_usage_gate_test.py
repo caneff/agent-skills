@@ -10,6 +10,7 @@ Seam: the script's command line — stdout line and exit status — against a ca
 file under a temporary `HOME`, with a stub `agy` the first thing on `PATH`.
 """
 
+import importlib.util
 import json
 import os
 import shutil
@@ -873,7 +874,7 @@ def test_a_refresh_agy_cannot_answer_is_30_and_leaves_the_cache_alone(newdir):
     status, out, calls, cache_path = run_login(
         newdir, "r", "--refresh", live={"status": "ERROR"}
     )
-    assert status == 30 and "gave no fresh weekly reading" in out, out
+    assert status == 30 and "no fresh weekly reading" in out, out
     assert len(calls) == 1 and not cache_path.exists()
 
 
@@ -941,3 +942,107 @@ def test_the_gates_agy_runs_with_browser_stubs_first_on_path(newdir):
     )
     first, rc = json.loads((d / "seen").read_text())
     assert (Path(first).name.startswith("agy-stubs-"), rc) == (True, 1), (first, rc)
+
+
+# A failed live reading says which failure it was (#2298): the run budget's refusal lists these.
+def gate_module():
+    spec = importlib.util.spec_from_file_location("gemini_gate", GATE)
+    gate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gate)
+    return gate
+
+
+def live_home(monkeypatch, d, live=None, agy="fake", login=True):
+    """This process pointed at a temporary HOME under `d` whose only `agy` is `agy`: "fake" (it
+    answers `live`, and fails with exit 1 when `live` is None), None for no `agy`, or a script."""
+    d.mkdir(exist_ok=True)
+    bindir = d / "bin"
+    bindir.mkdir(exist_ok=True)
+    (bindir / "agy").unlink(missing_ok=True)
+    if agy == "fake":
+        install_agy(bindir)
+    elif agy is not None:
+        (bindir / "agy").write_text(agy)
+        (bindir / "agy").chmod(0o755)
+    if login:
+        write_agy_token(d)
+    monkeypatch.setenv("HOME", str(d))
+    monkeypatch.setenv("PATH", str(bindir))
+    monkeypatch.delenv("FAKE_AGY", raising=False)
+    if live is not None:
+        monkeypatch.setenv(
+            "FAKE_AGY", live if isinstance(live, str) else json.dumps(live)
+        )
+
+
+EXPIRED = bucket("gemini-weekly", 5, "2020-01-01T00:00:00Z")
+FAILURES = {
+    "launch error": ({"agy": None}, "cannot launch `agy`: [Errno 2]"),
+    "refused launch": ({"login": False}, "launch refused: agy not logged in"),
+    "timeout": ({"agy": "#!/bin/sh\nexec /bin/sleep 30\n"}, "timed out after 0.5s"),
+    "non-zero exit": ({}, "`agy -p /usage` exited 1"),
+    "non-SUCCESS": ({"live": {"status": "ERROR"}}, "replied with status 'ERROR'"),
+    "unparseable": ({"live": "not json"}, "unparseable reply"),
+    "no weekly bucket": (
+        {"live": reply([bucket("gemini-5h", 0)])},
+        "no gemini-weekly bucket",
+    ),
+    "expired weekly bucket": (
+        {"live": reply([EXPIRED])},
+        "no current reading in gemini-weekly: remaining_fraction 0.95, "
+        "reset_time '2020-01-01T00:00:00Z'",
+    ),
+}
+
+
+def failure_of(gate, call):
+    with pytest.raises(gate.agy_session().UsageUnread) as caught:
+        call()
+    return str(caught.value)
+
+
+@pytest.mark.parametrize("case", FAILURES)
+def test_live_reading_names_its_failure(monkeypatch, tmp_path, case):
+    setup, want = FAILURES[case]
+    live_home(monkeypatch, tmp_path, **setup)
+    gate = gate_module()
+    gate.AGY_TIMEOUT = 0.5 if case == "timeout" else 30
+    for call in (lambda: gate.reading(live_only=True), gate.live_windows):
+        why = failure_of(gate, call)
+        assert want in why, f"{case}: {why!r}"
+        others = [text for name, (_, text) in FAILURES.items() if name != case]
+        assert not [t for t in others if t in why], f"{case} reads as another: {why!r}"
+
+
+def test_cached_path_stays_none_on_a_failed_reading(monkeypatch, tmp_path):
+    live_home(monkeypatch, tmp_path)  # `agy` exits 1
+    gate = gate_module()
+    assert gate.reading() is None, "missing cache"
+    put_cache(tmp_path, cache(10, fetched=time.time() - DAY))
+    assert gate.reading() is None, "stale cache"
+
+
+def test_three_failed_readings_are_named_in_the_unmetered_refusal(
+    monkeypatch, tmp_path
+):
+    gate = gate_module()
+    session = gate.agy_session()
+    budget = session.Budget(
+        15, (7.0, time.time() + DAY), lambda: gate.reading(live_only=True), 0
+    )
+    cases = ["non-zero exit", "unparseable", "no weekly bucket"]
+    refusals = []
+    for k, case in enumerate(cases):
+        live_home(monkeypatch, tmp_path / str(k), **FAILURES[case][0])
+        refusals.append(budget.take())
+    assert refusals[:2] == [None, None], refusals
+    assert isinstance(refusals[2], session.Unmetered), refusals
+    text = str(refusals[2])
+    at = [text.find(FAILURES[case][1]) for case in cases]
+    assert -1 not in at and at == sorted(at), text
+    assert "no reading" not in text, text
+
+
+def test_refresh_names_why_the_live_reading_failed(newdir):
+    status, out = run(newdir, None, "--refresh")
+    assert_gate((status, out), 30, "`agy -p /usage` exited 1")
