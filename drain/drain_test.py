@@ -18,6 +18,7 @@ import pathlib
 import re
 import select
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -2921,6 +2922,95 @@ def test_a_job_that_is_not_live_in_the_workspace_is_not_found(d, jobs, tmp_path,
         assert d.live_job(str(ws)) is None, case
 
 
+@contextlib.contextmanager
+def session(tmp_path, ws, body):
+    """A live process standing in for a worker's `claude` session, running in `ws` and running
+    the script `body`. The script is a file, so the session's own command line never carries the
+    marker a harness shell's does. Yields once the script has touched `ready`."""
+    ws.mkdir(parents=True, exist_ok=True)
+    script, ready = tmp_path / "session.sh", tmp_path / "ready"
+    script.write_text(body.replace("READY", str(ready)) + "\nwait\n")
+    proc = subprocess.Popen(["bash", str(script)], cwd=ws, start_new_session=True)
+    try:
+        for _ in range(500):
+            if ready.exists():
+                break
+            time.sleep(0.01)
+        assert ready.exists(), "the stand-in session never started its shell"
+        yield
+    finally:
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait()
+
+
+# How the harness starts a Bash tool shell: its snapshot is in the command line. The trailing
+# `:` keeps bash from exec'ing `sleep` over itself.
+SHELL = (
+    "bash -c 'touch READY; sleep 30; :' /h/.claude/shell-snapshots/snapshot-bash-1.sh &"
+)
+
+
+@pytest.mark.parametrize("move", ["", "cd / && "])
+def test_a_workers_background_shell_is_found_wherever_it_has_cd_ed_2350(
+    d, tmp_path, move
+):
+    ws = tmp_path / "ws"
+    with session(tmp_path, ws, SHELL.replace("touch", move + "touch")):
+        assert d.live_shell(str(ws)) is not None
+
+
+@pytest.mark.parametrize("case", ["other-workspace", "not-a-harness-shell", "too-old"])
+def test_a_process_that_is_not_live_shell_work_is_not_found_2350(
+    d, tmp_path, monkeypatch, case
+):
+    ws = tmp_path / "ws"
+    body = SHELL
+    if case == "not-a-harness-shell":
+        body = "bash -c 'touch READY; sleep 30; :' &"
+    if case == "too-old":
+        monkeypatch.setattr(d, "BACKGROUND_SHELL_SECONDS", 0)
+    with session(tmp_path, ws, body):
+        asked = tmp_path / "ws0" if case == "other-workspace" else ws
+        asked.mkdir(exist_ok=True)
+        assert d.live_shell(str(asked)) is None, case
+
+
+def test_a_young_subshell_does_not_keep_a_hung_shell_alive_2350(
+    d, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(d, "BACKGROUND_SHELL_SECONDS", 1)
+    ws = tmp_path / "ws"
+    body = (
+        "bash -c 'sleep 1.5; (touch READY; sleep 30; :); :' "
+        "/h/.claude/shell-snapshots/snapshot-bash-1.sh &"
+    )
+    with session(tmp_path, ws, body):
+        assert d.live_shell(str(ws)) is None
+
+
+def test_an_idle_worker_beside_a_background_shell_is_not_resumed_until_it_ends_2350(
+    d, ctx, monkeypatch
+):
+    rig = ResumeRig(d, ctx, monkeypatch, pr_at=8)
+    monkeypatch.setattr(
+        d, "live_shell", lambda ws: 4242 if rig.clock.tick < 6 else None
+    )
+    assert d.wait_for_worker(ctx, "implement-1", "repo-1", [1]) == "pr"
+    assert rig.prompts == []
+
+
+def test_a_slice_idle_beside_its_background_shell_counts_as_working_2350(
+    d, ctx, monkeypatch
+):
+    monkeypatch.setattr(d, "claimed_slices", lambda ctx, spec: [2, 3])
+    monkeypatch.setattr(d, "agent_status", lambda name: "idle")
+    live = {d.workspace_path(ctx, 3, d.TICKET): 4242}
+    monkeypatch.setattr(d, "live_shell", lambda ws: live.get(ws))
+    assert d.slices_working(ctx, 1) is True
+    live.clear()
+    assert d.slices_working(ctx, 1) is False
+
+
 def test_the_wait_asks_for_the_jobs_of_the_workers_own_workspace(d, ctx, monkeypatch):
     asked = []
     monkeypatch.setattr(d, "WALL_CLOCK_SECONDS", 0.2)
@@ -3080,6 +3170,59 @@ def test_a_plain_worker_idle_beside_a_live_job_is_not_resumed_2151(d, ctx, monke
     )
     assert d.wait_for_worker(ctx, "implement-1", "repo-1", [1]) == "pr"
     assert rig.prompts == []
+
+
+def spec_with_slices(d, ctx, monkeypatch, statuses, with_pr=()):
+    """A `ResumeRig` whose spec #1 holds slices 2, 3 and 4, each in the named status."""
+    rig = ResumeRig(d, ctx, monkeypatch)
+    names = {d.agent_name(ctx, n, d.TICKET): s for n, s in statuses.items()}
+    monkeypatch.setattr(d, "claimed_slices", lambda ctx, spec: list(statuses))
+    monkeypatch.setattr(d, "agent_status", lambda name: names.get(name, "idle"))
+    monkeypatch.setattr(
+        d,
+        "open_pr",
+        lambda ctx, branch: (
+            {"number": 9} if branch in {f"implement-{n}" for n in with_pr} else None
+        ),
+    )
+    monkeypatch.setattr(
+        d,
+        "issue_view",
+        lambda ctx, n, fields: {"state": "OPEN"},
+    )
+    return rig
+
+
+def test_a_stale_spec_run_also_prompts_each_idle_slice_worker_with_no_pr_once_2350(
+    d, ctx, monkeypatch
+):
+    statuses = {2: "idle", 3: "idle", 4: "blocked"}
+    rig = spec_with_slices(d, ctx, monkeypatch, statuses, with_pr=(3,))
+    with pytest.raises(d.IdleAfterResume):
+        d.wait_for_worker(ctx, "spec-1", "repo-spec-1", [1], spec=1)
+    assert [cmd[3] for cmd in rig.prompts] == [
+        d.agent_name(ctx, 2, d.TICKET),
+        "repo-spec-1",
+    ]
+    assert "background command" in rig.prompts[0][4]
+    assert [t for t in rig.said if t.startswith("resumed: " + rig.prompts[0][3])]
+
+
+def test_a_slice_prompt_that_fails_is_said_and_the_spec_is_still_resumed_2350(
+    d, ctx, monkeypatch
+):
+    rig = spec_with_slices(d, ctx, monkeypatch, {2: "idle"})
+    slice_agent = d.agent_name(ctx, 2, d.TICKET)
+
+    def run(cmd, cwd, timeout, preexec=None):
+        rig.prompts.append(cmd)
+        return (1, "no such pane") if cmd[3] == slice_agent else (0, "")
+
+    monkeypatch.setattr(d, "run_group", run)
+    with pytest.raises(d.IdleAfterResume):
+        d.wait_for_worker(ctx, "spec-1", "repo-spec-1", [1], spec=1)
+    assert [cmd[3] for cmd in rig.prompts] == [slice_agent, "repo-spec-1"]
+    assert [t for t in rig.said if "no such pane" in t], rig.said
 
 
 def test_a_blocked_spec_run_is_not_resumed(d, ctx, monkeypatch):
