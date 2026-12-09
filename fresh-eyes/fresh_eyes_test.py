@@ -574,7 +574,7 @@ def test_spend_is_carried_across_a_window_reset(world):
 
 
 def test_readings_that_keep_failing_stop_the_run(world):
-    reason = "no reading"
+    reason = "UsageUnread: `agy -p /usage` exited 1"
     proc, took = budget_run(world, usage(5), usage(7), "")
     assert proc.returncode == 50, proc.stdout + proc.stderr
     assert "3 weekly readings in a row failed" in proc.stderr

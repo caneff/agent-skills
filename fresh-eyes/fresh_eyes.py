@@ -134,7 +134,8 @@ def load_gate():
 
 
 def live_reading() -> tuple[float, float] | None:
-    """The usage gate's live (weekly percent used, reset epoch), or None."""
+    """The usage gate's live (weekly percent used, reset epoch); a failed reading raises
+    `agy_session.UsageUnread`."""
     return load_gate().reading(live_only=True)
 
 
@@ -143,16 +144,14 @@ def weekly_remaining(floor: float) -> tuple[float, float]:
     the weekly window is under `floor` or the five-hour window is under its own floor."""
     try:
         read, five = load_gate().live_windows()
+    except agy_session.UsageUnread as exc:
+        raise Refusal(
+            agy_session.login_problem() or f"no weekly reading: {exc}", NO_READING
+        ) from None
     except Exception as exc:  # an unread reading is not headroom
         raise Refusal(
             f"no weekly reading: {type(exc).__name__}: {exc}", NO_READING
         ) from None
-    if read is None:
-        raise Refusal(
-            agy_session.login_problem()
-            or "no weekly reading: `agy -p /usage` gave no complete one",
-            NO_READING,
-        )
     used, resets = read
     remaining = round(100 - used, 4)
     if remaining < floor:
