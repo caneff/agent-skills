@@ -540,8 +540,8 @@ review stopped.
 
 #### The Gemini pass
 
-Part of the wave for a heavy PR: `agy` on `gemini-4-carbon-high` reads this one
-branch against `origin/<default>`. It ships off: while
+Part of the wave for a heavy PR: `agy`, on the model that
+`common/agy_session.py` `MODEL` names, reads this one branch against `origin/<default>`. It ships off: while
 `~/.config/agent-skills/gemini-reviews-off` exists every pass is a recorded
 skip. One command does the whole pass, so run it on every heavy PR, switch or
 no switch.
