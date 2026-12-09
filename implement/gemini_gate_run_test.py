@@ -409,5 +409,3 @@ def test_the_pass_tells_the_model_its_role_is_audit_only(pr):
     assert "audit and advisory role" in said
     assert "do not write, edit or create code or files" in said
     assert "may run read-only commands" in said
-
-

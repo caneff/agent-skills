@@ -14,10 +14,10 @@ of them (default: `--ticket`), which is where the forcing label is read.
    (`common/agy_session.py`: the limits, their evidence and the completeness check; the pass
    allows tool calls and sets no spend budget), in a
    disposable clone of the workspace at HEAD with no remote, which is removed afterwards.
-   Headless `agy` can write (docs/research/gemini-agy-plan-mode-write-check-2026-12-05.md),
-   so the clone is where it starts; plan mode is not used. `agy` runs its tools as it wants
-   (#2351): the PREAMBLE says the role is audit and advisory only, and no run is refused for
-   what it called.
+   Headless `agy` can write
+   (docs/research/gemini-agy-plan-mode-write-check-2026-12-05.md), so it starts in the clone,
+   where a relative write does not reach the PR's branch; plan mode is not used. Nothing
+   stops a write by absolute path (`common/agy_session.py`).
 3. The record goes into this repo's review cache (`review_cache.cache_dir_for`):
 
      gemini-adversarial-<n>-gate.out   the findings as `review_ledger.parse_gemini_out` reads
@@ -29,7 +29,8 @@ of them (default: `--ticket`), which is where the forcing label is read.
 
    A run with no reading (a non-zero exit, a status other than SUCCESS, an empty response, no
    findings list, the print timeout, a session over the size limit, a message the model did
-   not see whole, a compacted or cancelled transcript, no `agy` login) is recorded with a non-zero status: a refused pass, never
+   not see whole, a compacted or cancelled transcript, no `agy` login) is recorded with a
+   non-zero status: a refused pass, never
    zero findings. `agy`'s quota error is not a failure: it leaves no record and a `ceiling` skip row, which the weekly audit reads.
 4. The ledger row is appended, and the last stdout line is the PR body's:
    `Gemini pass: ran, <k> findings`, `Gemini pass: skipped: <why>` or

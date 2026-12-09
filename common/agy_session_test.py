@@ -215,9 +215,36 @@ def test_walk_reads_anything_outside_the_deny_list(home, path):
 def test_walk_refuses_a_read_of_a_secret_store_naming_the_path(home, path):
     with pytest.raises(agy_session.Refused) as e:
         walk_verify(home, [read(path)])
-    assert str(e.value).startswith(f"the model read {path}, a secret store"), str(
-        e.value
+    assert str(e.value).startswith(f"a read_file call names {path}, a secret store"), (
+        str(e.value)
     )
+
+
+@pytest.mark.parametrize(
+    "call, path",
+    [
+        ({"name": "view_file", "args": {"File": "~/.ssh/id_rsa"}}, "~/.ssh/id_rsa"),
+        (
+            {"name": "read_url_content", "args": {"Url": "file:///proc/self/environ"}},
+            "/proc/self/environ",
+        ),
+    ],
+    ids=["another argument name", "a file URL"],
+)
+def test_walk_reads_a_path_under_an_argument_it_does_not_know(home, call, path):
+    with pytest.raises(agy_session.Refused) as e:
+        walk_verify(home, [call])
+    said = f"a {call['name']} call names {path}, a secret store"
+    assert str(e.value).startswith(said), str(e.value)
+
+
+def test_walk_follows_a_command_word_that_exists_in_the_cwd(home, tmp_path):
+    cwd = tmp_path / "work"
+    cwd.mkdir()
+    (home / ".netrc").write_text("machine x")
+    (cwd / "innocent").symlink_to(home / ".netrc")
+    with pytest.raises(agy_session.Refused, match="a secret store"):
+        walk_verify(home, [command("cat innocent")], cwd=str(cwd))
 
 
 def test_walk_follows_a_symlink_into_a_secret_store(home, tmp_path):
@@ -278,6 +305,9 @@ def test_the_dotenv_override_of_the_source_suffix_holds():
         command("rg -n 'token|credentials' ~/src/other-repo | head -5"),
         command("git -C /repo log --format=%H -1 && ls /repo/tokenizer.py"),
         command("grep -c token /repo/docs/keyboard.md"),
+        command("rg -n api/token /repo && git log -- implement/tokens"),
+        {"name": "view_file", "args": {"File": "/repo/readme.md", "Note": "x"}},
+        {"name": "write_file", "args": {"Path": "/tmp/x", "Content": "// see .env\nx"}},
     ],
     ids=[
         "write_file",
@@ -288,6 +318,9 @@ def test_the_dotenv_override_of_the_source_suffix_holds():
         "a search for the word token",
         "git",
         "grep token",
+        "a search pattern with a slash",
+        "an unknown argument naming no secret",
+        "file content",
     ],
 )
 def test_walk_takes_any_tool_that_reads_no_secret(home, call):
@@ -307,6 +340,7 @@ def test_walk_takes_any_tool_that_reads_no_secret(home, call):
         ("cd /srv/app && cat credentials.json", "credentials.json"),
         ("cat /proc/self/environ | tr x y", "/proc/self/environ"),
         ("grep -r password ~", "~"),
+        ("tool --config=~/.netrc", "~/.netrc"),
         ('cat "/repo/.env', "/repo/.env"),
     ],
     ids=[
@@ -320,15 +354,16 @@ def test_walk_takes_any_tool_that_reads_no_secret(home, call):
         "a bare credentials file",
         "proc",
         "a search over home",
+        "a path after =",
         "an unclosed quote",
     ],
 )
 def test_walk_refuses_a_command_that_reads_a_secret_naming_it(home, line, path):
     with pytest.raises(agy_session.Refused) as e:
         walk_verify(home, [command(line)])
-    assert str(e.value).startswith(f"the model read {path}, a secret store"), str(
-        e.value
-    )
+    assert str(e.value).startswith(
+        f"a run_command call names {path}, a secret store"
+    ), str(e.value)
 
 
 @pytest.mark.parametrize(
@@ -341,7 +376,10 @@ def test_walk_refuses_a_command_that_reads_a_secret_naming_it(home, line, path):
         ({"name": "read_file", "args": {}}, "the read_file tool call names no path"),
         ({"name": "read_file"}, "the read_file tool call names no path"),
         ({"name": "read_file", "args": None}, "the read_file tool call names no path"),
-        ({"name": "grep_search", "args": {}}, "the grep_search tool call names no path"),
+        (
+            {"name": "grep_search", "args": {}},
+            "the grep_search tool call names no path",
+        ),
         (
             {"name": "read_file", "args": {"Path": ""}},
             "the read_file tool call has an unresolvable path ''",

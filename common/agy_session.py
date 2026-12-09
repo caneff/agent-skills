@@ -573,11 +573,13 @@ def homes() -> list[Path]:
     return [Path.home(), *windows]
 
 
+# `os.path` here and below on purpose: `Path.expanduser` raises on `~nosuchuser` and `is_dir` on an
+# overlong name, and a command line's words hold both.
 def secret_why(path: str, cwd: str) -> str | None:
     """Why `path` (as a tool call names it: `~` expanded, a relative one taken from `cwd`) is a
     secret store, or None. Both the spelled path and what it resolves to are read, so a symlink
     named innocently does not hide one."""
-    spelled = Path(os.path.normpath(Path(cwd) / os.path.expanduser(path)))
+    spelled = Path(os.path.normpath(Path(cwd) / os.path.expanduser(path)))  # noqa: PTH111
     for candidate in (spelled, Path(os.path.realpath(spelled))):
         for top in SECRET_ABS_DIRS:
             if candidate.is_relative_to(top):
@@ -601,9 +603,11 @@ def spans_secret(path: str, cwd: str) -> str | None:
     """Why a directory `path` is too wide to name in a tool call: a secret store of
     `SECRET_HOME_*` lies beneath it, so a search or listing of it could read one without any
     call naming it. None for a file, or a directory with none beneath."""
-    spelled = Path(os.path.normpath(Path(cwd) / os.path.expanduser(path)))
+    spelled = Path(os.path.normpath(Path(cwd) / os.path.expanduser(path)))  # noqa: PTH111
     for candidate in {spelled, Path(os.path.realpath(spelled))}:
-        if not os.path.isdir(candidate):  # never raises, whatever a command's word holds
+        if not os.path.isdir(  # noqa: PTH112
+            candidate
+        ):  # never raises, whatever a command's word holds
             continue
         for home in homes():
             for rel in (*SECRET_HOME_DIRS, *SECRET_HOME_FILES):
@@ -662,9 +666,10 @@ def walk_settings(roots: list[str]) -> dict:
 
 
 def command_paths(line: str, cwd: str) -> list[str]:
-    """The words of a shell command line that could name a file: one with a `/`, one starting `~`
-    or `.`, one that exists from `cwd`, or a secret's own name (`credentials.json`, `id_rsa`).
-    Variables are expanded to decide. A bare word (`token`, a search pattern) is none of these."""
+    """The words of a shell command line that could name a file: one starting `/`, `~` or `.`,
+    one that exists from `cwd`, one with a `/`, or a secret's own name (`credentials.json`,
+    `id_rsa`). A relative `token` or `api/token` that does not exist is a search pattern, not a
+    file. Variables are expanded to decide."""
     lexer = shlex.shlex(
         line.replace("`", " ").replace("\n", " ; "), posix=True, punctuation_chars=True
     )
@@ -679,22 +684,39 @@ def command_paths(line: str, cwd: str) -> list[str]:
         word = os.path.expandvars(written)
         if not word or "\0" in word:
             continue
+        name = word.rsplit("/", 1)[-1]
+        # `token` and `api/token` are as often a search pattern as a file
+        bare = secret_name(name) and not ("." in name or name.startswith("id_"))
         if (
-            "/" in word
-            or word.startswith(("~", "."))
-            or os.path.exists(os.path.join(cwd, word))
-            or (secret_name(word) and ("." in word or word.startswith("id_")))
+            word.startswith(("/", "~", "."))
+            or os.path.exists(os.path.join(cwd, word))  # noqa: PTH110, PTH118
+            or ("/" in word and not bare)
+            or (secret_name(name) and not bare)
         ):
             paths.append(written)  # as typed, so a refusal names what the model wrote
     return paths
 
 
+def other_paths(args: dict) -> list[str]:
+    """The values under any other argument that are plainly a path (`/`, `~` or a `file://` URL,
+    on one line), so a tool no transcript has shown yet is still checked for what it names."""
+    return [
+        value.removeprefix("file://")
+        for key, value in args.items()
+        if key not in (*PATH_ARGS, "CommandLine")
+        and isinstance(value, str)
+        and "\n" not in value
+        and value.startswith(("/", "~", "file://"))
+    ]
+
+
 def secret_read(calls: list, cwd: str) -> str | None:
     """Why some tool call of a walk ({"name", "args"} dicts from the transcript) is not shown to
-    read no secret store, or None. No tool is refused for its name (#2351). A path argument and a
-    `run_command`'s command line are read with `secret_why` and `spans_secret` from `cwd`; a
-    reading tool that names no path, or a command with no command line, is refused: an absent
-    answer is never a clean one."""
+    stay out of every secret store, or None. No tool is refused for its name (#2351). A path
+    argument, a `run_command`'s command line and any other value that is plainly a path
+    (`other_paths`) are read with `secret_why` and `spans_secret` from `cwd`; a reading tool that
+    names no path, or a command with no command line, is refused: an absent answer is never a
+    clean one."""
     unshown = "so it is not shown to read no secret store"
     for call in calls:
         if not isinstance(call, dict):
@@ -712,13 +734,15 @@ def secret_read(calls: list, cwd: str) -> str | None:
             paths += command_paths(line, cwd)
         elif name in READING_TOOLS and not paths:
             return f"the {name} tool call names no path, {unshown}"
-        for path in paths:
+        for path in paths + other_paths(args):
             if not isinstance(path, str) or not path.strip() or "\0" in path:
-                return f"the {name} tool call has an unresolvable path {path!r}, {unshown}"
+                return (
+                    f"the {name} tool call has an unresolvable path {path!r}, {unshown}"
+                )
             read = os.path.expandvars(path)
             why = secret_why(read, cwd) or spans_secret(read, cwd)
             if why:
-                return f"the model read {path}, a secret store ({why})"
+                return f"a {name} call names {path}, a secret store ({why})"
     return None
 
 

@@ -46,8 +46,8 @@ refuses the run and writes no note. So the secret has gone to Google, and the
 run is only discarded. A command that reads a secret without naming it is not
 seen.
 
-`agy` runs its tools as it wants (#2351). The prompt says its role is audit and
-advisory only, and no run is refused for which tool it called.
+Nothing stops a write or a command; only the prompt asks for audit work
+(`common/agy_session.py`).
 
 ## Run it
 
