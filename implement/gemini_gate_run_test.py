@@ -23,15 +23,12 @@ import fixture_identity
 from gemini_audit_fixtures import FAKE_GH, GIT_ENV
 from gemini_usage_fixtures import (
     CACHE_REL,
-    DENY_RULES,
-    SETTINGS_REL,
     SWITCH_REL,
     buckets,
     cache,
     install_agy,
     reply,
     token_path,
-    write_agy_settings,
     write_agy_token,
 )
 
@@ -63,7 +60,6 @@ class Pass:
         self.bin = tmp / "bin"
         self.bin.mkdir()
         install_agy(self.bin)
-        write_agy_settings(tmp)
         write_agy_token(tmp)
         (self.bin / "gh").write_text(FAKE_GH.format(py=sys.executable))
         (self.bin / "gh").chmod(0o755)
@@ -381,45 +377,6 @@ def test_the_pass_sets_no_budget(pr):
     assert sum("/usage" in c for c in calls) == 3
 
 
-@pytest.mark.parametrize("missing", DENY_RULES)
-def test_a_settings_file_missing_a_deny_rule_refuses_and_never_calls_agy(pr, missing):
-    write_agy_settings(pr.tmp, [r for r in DENY_RULES if r != missing])
-    line = pr.line(pr.run())
-    assert line.startswith("Gemini pass: refused: "), line
-    assert missing in line
-    assert pr.findings_field()["status"] == "refused"
-    assert pr.reviewed() is None
-
-
-@pytest.mark.parametrize(
-    "raw",
-    [
-        None,
-        "{not json",
-        "[]",
-        '{"permissions": ["deny"]}',
-        json.dumps({"permissions": {"deny": " ".join(DENY_RULES)}}),
-    ],
-    ids=[
-        "absent",
-        "unparseable",
-        "not an object",
-        "permissions a list",
-        "deny a string",
-    ],
-)
-def test_a_missing_or_unreadable_settings_file_is_a_refusal_never_a_pass(pr, raw):
-    path = pr.tmp / SETTINGS_REL
-    if raw is None:
-        path.unlink()
-    else:
-        write_agy_settings(pr.tmp, raw=raw)
-    line = pr.line(pr.run())
-    assert line.startswith("Gemini pass: refused: "), line
-    assert "settings.json" in line
-    assert pr.reviewed() is None
-
-
 def test_no_login_refuses_the_pass_and_never_calls_agy(pr):
     """With a fresh usage cache the gate proceeds, so the refusal is the review's own."""
     token_path(pr.tmp).unlink()
@@ -436,24 +393,21 @@ def test_no_login_refuses_the_pass_and_never_calls_agy(pr):
     assert pr.findings_field()["status"] == "refused"
 
 
-# A read the pass's tools=True allows (#2263): inside the disposable copy only.
-def test_a_read_inside_the_disposable_copy_passes(pr):
-    line = pr.line(pr.run(FAKE_MODE="read-inside"))
+# No tool call refuses the pass, whatever it read (#2351), and no settings file is asked for.
+@pytest.mark.parametrize(
+    "mode", ["read-inside", "read-outside", "read-nopath", "write-tool"]
+)
+def test_a_pass_is_not_refused_for_the_tools_it_called(pr, mode):
+    assert not (pr.tmp / ".gemini/antigravity-cli/settings.json").exists()
+    line = pr.line(pr.run(FAKE_MODE=mode))
     assert line.startswith("Gemini pass: ran, "), line
 
 
-def test_a_read_outside_the_copy_is_refused_and_names_the_path(pr):
-    line = pr.line(pr.run(FAKE_MODE="read-outside"))
-    path = f"{pr.tmp}/.gemini/antigravity-cli/brain/c1/x.jsonl"
-    assert line.startswith(
-        f"Gemini pass: refused: the model read {path} outside the disposable copy "
-    ), line
-    assert pr.findings_field()["status"] == "refused"
+def test_the_pass_tells_the_model_its_role_is_audit_only(pr):
+    pr.line(pr.run())
+    said = " ".join(pr.reviewed()["sent"][0].split())
+    assert "audit and advisory role" in said
+    assert "do not write, edit or create code or files" in said
+    assert "may run read-only commands" in said
 
 
-def test_a_read_with_no_path_is_refused_never_read_as_clean(pr):
-    line = pr.line(pr.run(FAKE_MODE="read-nopath"))
-    assert line.startswith(
-        "Gemini pass: refused: the read_file tool call names no path"
-    ), line
-    assert pr.findings_field()["status"] == "refused"

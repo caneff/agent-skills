@@ -35,7 +35,6 @@ from gemini_usage_fixtures import (
     install_agy,
     reply,
     token_path,
-    write_agy_settings,
     write_agy_token,
 )
 
@@ -789,8 +788,7 @@ SCENARIO = (
 
 
 def walked(world, mode="ok", *args):
-    """`--walk` over `SCENARIO`, the user's deny rules in place and a `.env` in the repo."""
-    write_agy_settings(world.home)
+    """`--walk` over `SCENARIO`, a `.env` in the repo."""
     (world.repo / ".env").write_text("KEY=value\n")
     world.env["FAKE_MODE"] = mode
     return world.run("--walk", *args, question=SCENARIO)
@@ -810,7 +808,18 @@ def test_a_walk_tells_the_model_to_read_with_its_tools_and_not_to_write(world):
     (sent,) = world.sent()
     assert "read" in sent.lower() and "tools" in sent.lower()
     assert "Do not use tools" not in sent
-    assert "do not write" in sent.lower()
+    said = " ".join(sent.split())
+    assert "audit and advisory role" in said
+    assert "do not write, edit or create code or files" in said
+    assert "may run read-only commands" in said
+
+
+def test_a_bundle_tells_the_model_its_role_is_audit_only(world):
+    world.run()
+    said = " ".join(world.sent()[0].split())
+    assert "audit and advisory role" in said
+    assert "do not write, edit or create code or files" in said
+    assert "Do not use tools" in said  # `verify` refuses a bundle run that calls one
 
 
 def test_a_walk_runs_in_an_empty_directory_with_session_permissions(world):
@@ -824,8 +833,7 @@ def test_a_walk_runs_in_an_empty_directory_with_session_permissions(world):
     perms = json.loads(args[args.index("--settings") + 1])["permissions"]
     assert perms["allow"] == ["read_file(*)"]
     deny = perms["deny"]
-    for rule in agy_session.DENY_RULES:
-        assert rule in deny
+    assert all(r.startswith("read_file(") for r in deny)
     assert f"read_file({world.home}/.ssh)" in deny
     assert f"read_file({world.repo.resolve()}/.env)" in deny
 
@@ -836,15 +844,17 @@ def test_a_walk_may_read_outside_the_repo(world):
     assert len(world.notes()) == 1
 
 
-@pytest.mark.parametrize(
-    "mode, said",
-    [("read-secret", "a secret store"), ("write-tool", "write_file")],
-)
-def test_a_walk_that_reads_a_secret_or_writes_writes_no_note(world, mode, said):
-    proc = walked(world, mode)
+def test_a_walk_that_reads_a_secret_writes_no_note(world):
+    proc = walked(world, "read-secret")
     assert proc.returncode == 1, proc.stdout + proc.stderr
-    assert said in proc.stderr
+    assert "a secret store" in proc.stderr
     assert world.notes() == []
+
+
+def test_a_walk_is_not_refused_for_the_tools_it_called(world):
+    proc = walked(world, "write-tool")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert len(world.notes()) == 1
 
 
 def test_a_bundle_run_still_refuses_any_tool_call(world):
@@ -852,17 +862,6 @@ def test_a_bundle_run_still_refuses_any_tool_call(world):
     proc = world.run()
     assert proc.returncode == 1 and "used a tool" in proc.stderr
     assert world.notes() == []
-
-
-@pytest.mark.parametrize("raw", [None, "{not json"], ids=["absent", "unparseable"])
-def test_a_walk_without_the_users_deny_rules_calls_no_model(world, raw):
-    write_agy_settings(world.home, raw="" if raw is None else raw)
-    path = world.home / agy_session.SETTINGS
-    if raw is None:
-        path.unlink()
-    proc = world.run("--walk", question=SCENARIO)
-    assert proc.returncode == 1 and "deny rules unverified" in proc.stderr
-    assert world.model_runs() == [] and world.notes() == []
 
 
 def test_a_walk_below_the_floor_is_refused_like_a_bundle(world):

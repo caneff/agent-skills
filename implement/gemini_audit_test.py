@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 from gemini_audit_fixtures import AuditEnv, skip_row
-from gemini_usage_fixtures import install_agy, token_path, write_agy_settings
+from gemini_usage_fixtures import install_agy, token_path
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "gemini-audit.py"
@@ -430,17 +430,6 @@ def test_a_run_with_no_reading_is_a_refused_audit_never_zero_findings(
     assert "next:" not in r.stdout
     [out] = live.cache.glob("gemini-audit-*.out")
     assert why in out.read_text()
-    [row] = live.rows()
-    assert row["status"]["fields"]["findings"]["status"] == "refused"
-
-
-def test_an_audit_without_the_deny_rules_is_refused_and_never_calls_agy(live):
-    write_agy_settings(live.tmp, ["command(*)"])
-    r = live.live(findings=())
-    assert r.returncode == 4, r.stdout + r.stderr
-    [out] = live.cache.glob("gemini-audit-*.out")
-    assert "write_file(*)" in out.read_text()
-    assert not (live.tmp / "agy-review.json").exists()
     [row] = live.rows()
     assert row["status"]["fields"]["findings"]["status"] == "refused"
 

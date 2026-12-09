@@ -103,9 +103,7 @@ def test_run_without_a_login_never_starts_agy(home, tmp_path_factory, monkeypatc
     assert not (home / "agy-called").exists()
 
 
-# --- verify: where a tool call may read (#2263) --------------------------------------------------
-
-COPY = "/tmp/gemini-pass-abc/pr"
+# --- verify: which tool calls it takes (#2351: all of them, but a walk's read of a secret) -------
 
 
 def transcript(home, calls, cid="c1", sent=("MSG",)):
@@ -119,11 +117,11 @@ def transcript(home, calls, cid="c1", sent=("MSG",)):
     )
 
 
-def verify(home, calls, root=COPY):
+def verify(home, calls):
     """None when `verify` accepts the calls: returned so a pass test can assert on it."""
     transcript(home, calls)
     return agy_session.verify(
-        {"conversation_id": "c1"}, "S1", ["MSG"], ["S1"], tools=True, read_root=root
+        {"conversation_id": "c1"}, "S1", ["MSG"], ["S1"], tools=True
     )
 
 
@@ -131,116 +129,23 @@ def read(path):
     return {"name": "read_file", "args": {"Path": path}}
 
 
+def command(line):
+    return {"name": "run_command", "args": {"CommandLine": line}}
+
+
 @pytest.mark.parametrize(
-    "path",
-    [f"{COPY}/a.py", f"{COPY}", "a.py", "sub/../a.py", f"{COPY}/sub/../a.py"],
-    ids=["file", "the root", "relative", "relative dotdot", "absolute dotdot"],
+    "call",
+    [
+        read("/etc/passwd"),
+        read("~/.gemini/antigravity-cli/brain/c1/x.jsonl"),
+        command("git log -1"),
+        {"name": "write_file", "args": {"Path": "/tmp/x.md"}},
+        {"name": "read_file", "args": {"StartLine": 1}},
+    ],
+    ids=["outside the cwd", "a transcript", "a command", "a write", "no path"],
 )
-def test_a_read_inside_the_copy_passes(home, path):
-    assert verify(home, [read(path)]) is None
-
-
-def test_no_tool_calls_pass(home):
-    assert verify(home, []) is None
-
-
-def test_a_tool_that_reads_no_path_is_allowed_for_search_web_only(home):
-    call = {"name": "search_web", "args": {"query": "q", "domain": "d"}}
+def test_a_session_with_tools_is_not_refused_for_what_it_called(home, call):
     assert verify(home, [call]) is None
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "~/.gemini/antigravity-cli/brain/c1/x.jsonl",
-        "/home/u/.gemini/antigravity-cli/brain/c1/x.jsonl",
-        "/tmp/gemini-pass-abc/pr-other/a.py",
-        "/tmp/gemini-pass-abc/pr/../secret",
-        "../a.py",
-        "/",
-    ],
-)
-def test_a_read_outside_the_copy_is_refused_naming_the_path(home, path):
-    with pytest.raises(agy_session.Refused) as e:
-        verify(home, [read(path)])
-    assert str(e.value).startswith(
-        f"the model read {path} outside the disposable copy {COPY}: "
-    ), str(e.value)
-
-
-@pytest.mark.parametrize(
-    "call, why",
-    [
-        (
-            {"name": "read_file", "args": {"StartLine": 1}},
-            "the read_file tool call names no path",
-        ),
-        ({"name": "read_file", "args": {}}, "the read_file tool call names no path"),
-        ({"name": "read_file"}, "the read_file tool call names no path"),
-        ({"name": "read_file", "args": None}, "the read_file tool call names no path"),
-        (
-            {"name": "read_file", "args": {"Path": ""}},
-            "the read_file tool call has an unresolvable path ''",
-        ),
-        (
-            {"name": "read_file", "args": {"Path": None}},
-            "the read_file tool call has an unresolvable path None",
-        ),
-        (
-            {"name": "read_file", "args": {"Path": 7}},
-            "the read_file tool call has an unresolvable path 7",
-        ),
-        (
-            {"name": "read_file", "args": {"Path": "a\0b"}},
-            "the read_file tool call has an unresolvable path 'a\\x00b'",
-        ),
-        (
-            {"name": "run_command", "args": {"CommandLine": "cat x"}},
-            "the run_command tool call names no path",
-        ),
-        ({"args": {"Path": "a.py"}}, "a tool call names no tool"),
-    ],
-    ids=[
-        "no path key",
-        "empty args",
-        "no args",
-        "args null",
-        "empty path",
-        "path null",
-        "path a number",
-        "path with NUL",
-        "a shell command",
-        "no tool name",
-    ],
-)
-def test_a_call_whose_path_cannot_be_resolved_counts_as_outside(home, call, why):
-    with pytest.raises(agy_session.Refused) as e:
-        verify(home, [call])
-    assert str(e.value).startswith(why), str(e.value)
-    assert f"inside the disposable copy {COPY}" in str(e.value)
-
-
-def test_a_symlink_out_of_the_copy_is_followed_and_refused(home, tmp_path):
-    copy = tmp_path / "copy"
-    copy.mkdir()
-    (tmp_path / "secret").mkdir()
-    (copy / "link").symlink_to(tmp_path / "secret")
-    with pytest.raises(agy_session.Refused) as e:
-        verify(home, [read("link/x")], root=str(copy))
-    assert str(e.value).startswith(
-        f"the model read link/x outside the disposable copy {copy}: "
-    )
-
-
-def test_one_outside_read_among_inside_ones_is_refused(home):
-    with pytest.raises(agy_session.Refused, match="outside the disposable copy"):
-        verify(home, [read("a.py"), read("/etc/passwd"), read("b.py")])
-
-
-def test_tools_allowed_without_a_read_root_is_a_programming_error(home):
-    transcript(home, [read("a.py")])
-    with pytest.raises(ValueError, match="read_root"):
-        agy_session.verify({"conversation_id": "c1"}, "S1", ["MSG"], ["S1"], tools=True)
 
 
 # --- walk mode: read anywhere on the box except a deny list of secret stores (#2304) -----------
@@ -254,8 +159,7 @@ def walk_verify(home, calls, cwd="/tmp/fresh-eyes-x"):
         ["MSG"],
         ["S1"],
         tools=True,
-        read_root=cwd,
-        anywhere=True,
+        walk_cwd=cwd,
     )
 
 
@@ -367,21 +271,122 @@ def test_the_dotenv_override_of_the_source_suffix_holds():
     "call",
     [
         {"name": "write_file", "args": {"TargetFile": "/tmp/x.md"}},
-        {"name": "edit_file", "args": {"TargetFile": "/tmp/x.md"}},
-        {"name": "run_command", "args": {"CommandLine": "cat /etc/hostname"}},
-        {"name": "write_to_file", "args": {"Path": "/tmp/x.md"}},
+        {"name": "edit_file", "args": {"Path": "/tmp/x.md"}},
+        {"name": "search_web", "args": {"query": "q", "domain": "d"}},
+        {"name": "a_tool_never_seen", "args": {"Id": "7"}},
+        command("cat /etc/hostname"),
+        command("rg -n 'token|credentials' ~/src/other-repo | head -5"),
+        command("git -C /repo log --format=%H -1 && ls /repo/tokenizer.py"),
+        command("grep -c token /repo/docs/keyboard.md"),
     ],
-    ids=["write_file", "edit_file", "run_command", "a tool never seen"],
+    ids=[
+        "write_file",
+        "edit_file",
+        "search_web",
+        "a tool never seen",
+        "cat",
+        "a search for the word token",
+        "git",
+        "grep token",
+    ],
 )
-def test_walk_refuses_a_tool_outside_the_read_tools_naming_it(home, call):
-    with pytest.raises(agy_session.Refused, match=call["name"]):
+def test_walk_takes_any_tool_that_reads_no_secret(home, call):
+    assert walk_verify(home, [call]) is None
+
+
+@pytest.mark.parametrize(
+    "line, path",
+    [
+        ("cat ~/.ssh/id_rsa", "~/.ssh/id_rsa"),
+        ("cat<~/.netrc", "~/.netrc"),
+        ("cd ~/.ssh && cat config", "~/.ssh"),
+        ("cat $HOME/.aws/config", "$HOME/.aws/config"),
+        ("head --bytes=9 '/srv/app/server.pem'", "/srv/app/server.pem"),
+        ("echo `cat /repo/.env`", "/repo/.env"),
+        ("cd /repo; cat .env", ".env"),
+        ("cd /srv/app && cat credentials.json", "credentials.json"),
+        ("cat /proc/self/environ | tr x y", "/proc/self/environ"),
+        ("grep -r password ~", "~"),
+        ('cat "/repo/.env', "/repo/.env"),
+    ],
+    ids=[
+        "cat",
+        "redirect",
+        "cd then a bare name",
+        "a variable",
+        "quoted",
+        "backticks",
+        "a bare dotenv",
+        "a bare credentials file",
+        "proc",
+        "a search over home",
+        "an unclosed quote",
+    ],
+)
+def test_walk_refuses_a_command_that_reads_a_secret_naming_it(home, line, path):
+    with pytest.raises(agy_session.Refused) as e:
+        walk_verify(home, [command(line)])
+    assert str(e.value).startswith(f"the model read {path}, a secret store"), str(
+        e.value
+    )
+
+
+@pytest.mark.parametrize(
+    "call, why",
+    [
+        (
+            {"name": "read_file", "args": {"StartLine": 1}},
+            "the read_file tool call names no path",
+        ),
+        ({"name": "read_file", "args": {}}, "the read_file tool call names no path"),
+        ({"name": "read_file"}, "the read_file tool call names no path"),
+        ({"name": "read_file", "args": None}, "the read_file tool call names no path"),
+        ({"name": "grep_search", "args": {}}, "the grep_search tool call names no path"),
+        (
+            {"name": "read_file", "args": {"Path": ""}},
+            "the read_file tool call has an unresolvable path ''",
+        ),
+        (
+            {"name": "read_file", "args": {"Path": None}},
+            "the read_file tool call has an unresolvable path None",
+        ),
+        (
+            {"name": "read_file", "args": {"Path": 7}},
+            "the read_file tool call has an unresolvable path 7",
+        ),
+        (
+            {"name": "read_file", "args": {"Path": "a\0b"}},
+            "the read_file tool call has an unresolvable path 'a\\x00b'",
+        ),
+        (
+            {"name": "run_command", "args": {}},
+            "the run_command tool call names no command",
+        ),
+        (
+            {"name": "run_command", "args": {"CommandLine": 7}},
+            "the run_command tool call names no command",
+        ),
+        ({"args": {"Path": "a.py"}}, "a tool call names no tool"),
+    ],
+    ids=[
+        "no path key",
+        "empty args",
+        "no args",
+        "args null",
+        "a search with no path",
+        "empty path",
+        "path null",
+        "path a number",
+        "path with NUL",
+        "no command line",
+        "command line a number",
+        "no tool name",
+    ],
+)
+def test_walk_never_reads_an_unreadable_call_as_clean(home, call, why):
+    with pytest.raises(agy_session.Refused) as e:
         walk_verify(home, [call])
-
-
-def test_walk_still_refuses_a_call_with_no_path_without_naming_a_copy(home):
-    with pytest.raises(agy_session.Refused, match="names no path") as e:
-        walk_verify(home, [{"name": "read_file", "args": {"StartLine": 1}}])
-    assert "disposable copy" not in str(e.value)
+    assert str(e.value).startswith(why), str(e.value)
 
 
 def test_a_sealed_session_does_not_get_walk_reads(home):
@@ -390,11 +395,11 @@ def test_a_sealed_session_does_not_get_walk_reads(home):
         agy_session.verify({"conversation_id": "c1"}, "S1", ["MSG"], ["S1"])
 
 
-def test_anywhere_without_tools_is_a_programming_error(home):
+def test_a_walk_cwd_without_tools_is_a_programming_error(home):
     transcript(home, [])
-    with pytest.raises(ValueError, match="anywhere"):
+    with pytest.raises(ValueError, match="walk_cwd"):
         agy_session.verify(
-            {"conversation_id": "c1"}, "S1", ["MSG"], ["S1"], anywhere=True
+            {"conversation_id": "c1"}, "S1", ["MSG"], ["S1"], walk_cwd="/tmp/x"
         )
 
 
@@ -411,8 +416,7 @@ def test_walk_settings_allow_reads_and_deny_every_secret_dir_and_file_found(
     settings = agy_session.walk_settings([str(repo)])
     allow, deny = settings["permissions"]["allow"], settings["permissions"]["deny"]
     assert allow == ["read_file(*)"]
-    for rule in agy_session.DENY_RULES:
-        assert rule in deny
+    assert all(r.startswith("read_file(") for r in deny)  # no tool is denied (#2351)
     assert f"read_file({home}/.ssh)" in deny
     assert f"read_file({home}/.config/gh)" in deny
     assert f"read_file({home}/.gemini)" in deny
@@ -439,16 +443,6 @@ def test_run_passes_session_settings_to_agy(home, tmp_path, monkeypatch):
     assert json.loads(argv[argv.index("--settings") + 1]) == {
         "permissions": {"deny": ["a(*)"]}
     }
-
-
-def test_check_deny_rules_refuses_a_user_file_lacking_a_rule(home):
-    path = home / agy_session.SETTINGS
-    path.parent.mkdir(parents=True)
-    path.write_text(json.dumps({"permissions": {"deny": ["command(*)"]}}))
-    with pytest.raises(agy_session.Refused, match=r"write_file\(\*\)"):
-        agy_session.check_deny_rules()
-    path.write_text(json.dumps({"permissions": {"deny": list(agy_session.DENY_RULES)}}))
-    assert agy_session.check_deny_rules() is None
 
 
 def test_walk_settings_skip_source_files_named_after_secrets_and_cache_trees(

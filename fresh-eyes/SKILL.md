@@ -36,15 +36,18 @@ repos) except the secret stores: the credential directories of each home
 `.env*`, `credentials*`, `token*`, a `.pem`, a `.key` or `id_rsa*`. Never put
 one in the scenario. The list is `common/agy_session.py`'s `secret_why`.
 
-It is enforced twice, and the two are not equal. Before the launch `agy` is
-told to deny every store of the lists, and every secret-named file or
-directory found under the repo, `~/.agents`, `~/.claude` and `~/src`: those
-reads fail. A secret-named file anywhere else, or made during the run, is
-read before the check that follows: the transcript is read after the run, and
-a read of a secret, a tool that is not a read tool, or a call that names no
-path refuses the run and writes no note. So the secret has gone to Google, and
-the run is only discarded. It also refuses unless your `~/.gemini` settings
-hold the deny rules of `agy_session.DENY_RULES`.
+It is checked twice, and the two are not equal. Before the launch `agy` is
+told to deny a `read_file` of every store of the lists, and of every
+secret-named file or directory found under the repo, `~/.agents`, `~/.claude`
+and `~/src`: those reads fail. A command, or a secret-named file anywhere else
+or made during the run, is read before the check that follows: the transcript
+is read after the run, and a tool call or command line that names a secret
+refuses the run and writes no note. So the secret has gone to Google, and the
+run is only discarded. A command that reads a secret without naming it is not
+seen.
+
+`agy` runs its tools as it wants (#2351). The prompt says its role is audit and
+advisory only, and no run is refused for which tool it called.
 
 ## Run it
 
