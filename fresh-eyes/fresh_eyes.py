@@ -27,15 +27,16 @@ script allows no tool call in a bundle run.
 `agy` runs in an empty temporary directory under `--sandbox`: headless `agy`
 can write files
 (`docs/research/gemini-agy-plan-mode-write-check-2026-12-05.md`), and this one
-is started with nothing of the repo's in its directory (what holds it to audit
-work: `common/agy_session.py`). Plan mode is not used: it makes the model draft a plan and wait for approval instead of answering.
+is started with nothing of the repo's in its directory
+(what holds it to audit work: `common/agy_session.py`). Plan mode is not used:
+it makes the model draft a plan and wait for approval instead of answering.
 
 `--walk` (#2304) sends no files: the question is a scenario ("you are a slice worker on
 spec-<p>; walk implement/SKILL.md ..."), one skill per run, and the model opens what the files
 point to with its read tools, anywhere on the box except the secret stores
 (`common/agy_session.py`: the list, and how it is enforced before the launch and checked after).
-The same `agy` empty directory, `--sandbox`, floor and budget apply. The sealed bundle
-stays for a question whose whole subject fits in it.
+The same `agy` empty directory, `--sandbox`, floor and budget apply. The sealed
+bundle stays for a question whose whole subject fits in it.
 
 Exit status: 0 the note is written (its path is the last stdout line), 20 under
 the weekly floor, 21 under the five-hour window's floor, 30 no weekly or
