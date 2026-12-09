@@ -19,7 +19,6 @@ from gemini_usage_fixtures import (
     SWITCH_REL,
     cache,
     install_agy,
-    write_agy_settings,
     write_agy_token,
 )
 
@@ -118,7 +117,6 @@ class AuditEnv(GitRepoCase):
         (self.bin / "gh").chmod(0o755)
         # No $FAKE_AGY, so the gate's live `--percent` read is `unknown`.
         install_agy(self.bin)
-        write_agy_settings(self.tmp)
         write_agy_token(self.tmp)
         self.usage = self.tmp / CACHE_REL
         self.usage.parent.mkdir(parents=True)

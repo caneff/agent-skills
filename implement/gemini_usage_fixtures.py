@@ -26,19 +26,6 @@ def install_agy(bindir):
     return agy
 
 
-DENY_RULES = ["command(*)", "write_file(*)", "mcp(*)", "read_url(*)", "execute_url(*)"]
-SETTINGS_REL = ".gemini/antigravity-cli/settings.json"
-
-
-def write_agy_settings(home, deny=DENY_RULES, raw=None):
-    """`<home>/.gemini/antigravity-cli/settings.json` holding `deny` (or the text `raw`)."""
-    path = Path(home) / SETTINGS_REL
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        raw if raw is not None else json.dumps({"permissions": {"deny": deny}})
-    )
-
-
 def stamp(epoch):
     return datetime.fromtimestamp(int(epoch), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
