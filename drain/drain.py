@@ -26,8 +26,9 @@ reviewers, which is an exit in `-p` mode, so the worker is an ordinary
 interactive one and `drain` waits for it: its PR appears and its pane goes idle,
 under a three-hour wall clock. A worker that sits idle or blocked with no PR for
 half an hour has stalled (the ticket's own evidence of a healthy wait on a
-reviewer is 22 minutes), unless it is idle beside a live `job-run` job of its
-own, which restarts the half hour (#1715). A worker idle with no PR past it,
+reviewer is 22 minutes), unless it is idle beside live work of its own, which
+restarts the half hour: a `job-run` job (#1715), or a Bash tool background shell
+at most 10 minutes old (#2350). A worker idle with no PR past it,
 plain or spec run, is prompted once through herdr (a `resumed:` line) and gets
 the half hour again; idle again is a failed build with no second nudge (#1710,
 #2151). A resume prompt that fails counts as that one try. A blocked one is not
@@ -57,7 +58,8 @@ and its branch, since nothing else lands that blocker (#2166). When nothing else
 run is the worker: pane `<repo-short>-spec-<n>`, workspace and branch
 `spec-<n>`, and it drives its slices itself (`implement-spec/SKILL.md`). Its
 stop is the integration PR up and the pane idle, and the wait differs in two
-ways: the half-hour idle grace does not run while a slice worker is `working` or idle beside a live `job-run` job in its workspace,
+ways: the half-hour idle grace does not run while a slice worker is `working` or idle beside
+live work in its workspace, the one resume also prompts each idle slice worker with no PR (#2350),
 the wall clock is twelve hours (`SPEC_WALL_CLOCK_SECONDS`), and the PR must
 close the spec and may close any number of its slices (a ticket whose parent is
 the spec), with no `--bundle-max` cap, since the spec's size is its own. A
@@ -329,6 +331,12 @@ HERDR_SECONDS = float(os.environ.get("DRAIN_HERDR_SECONDS", 30))
 JOBS_DIR = os.environ.get(
     "DRAIN_JOBS_DIR", str(Path("~/.cache/agent-jobs").expanduser())
 )
+# How old a worker's background shell may be and still count as live work (#2350): the
+# 10-minute per-test-file limit of the repo whose run hung. An older one is as good as hung,
+# so the idle grace runs.
+BACKGROUND_SHELL_SECONDS = 10 * 60
+# What the harness's command line for a Bash tool shell carries: it sources its snapshot.
+SHELL_MARKER = b"/shell-snapshots/snapshot-"
 IDLE = ("idle", "done")
 # `blocked` is a permission or question dialog nobody here can answer.
 STALLED = ("blocked",)
@@ -1389,8 +1397,8 @@ def spec_waiting_on(ctx, spec):
 
 
 def slices_working(ctx, spec):
-    """Whether any slice worker of `spec` is `working`, or idle beside a live `job-run`
-    job in its workspace (`live_job`, #2227): the spec run's pane sits idle while it waits
+    """Whether any slice worker of `spec` is `working`, or idle beside live work in its
+    workspace (`live_work`, #2227, #2350): the spec run's pane sits idle while it waits
     on them, which is no failed build."""
     for n in claimed_slices(ctx, spec):
         status = agent_status(agent_name(ctx, n, TICKET))
@@ -1398,7 +1406,51 @@ def slices_working(ctx, spec):
             continue
         if status not in IDLE:
             return True
-        if live_job(workspace_path(ctx, n, TICKET)) is not None:
+        if live_work(workspace_path(ctx, n, TICKET)):
+            return True
+    return False
+
+
+def live_work(workspace):
+    """Whether a `job-run` job or a young background shell is alive in `workspace`."""
+    return live_job(workspace) is not None or live_shell(workspace)
+
+
+def inside(path, root):
+    return path == root or path.startswith(root + os.sep)
+
+
+def live_shell(workspace):
+    """Whether a Bash tool shell, at most `BACKGROUND_SHELL_SECONDS` old, has a session
+    running in `workspace` (or below it) (#2350). A worker that ended its turn to
+    wait on a `run_in_background` call, or on a call the harness moved to the background at
+    its timeout, sits idle with no `job-run` record. The shell is the one carrying
+    `SHELL_MARKER` whose parent does not: a subshell it forked carries it too, and a young
+    one must not keep a hung shell alive. The parent is the session, so its directory is
+    asked, not the shell's, which may have `cd`ed elsewhere."""
+    root = os.path.realpath(workspace)
+    try:
+        uptime = float(Path("/proc/uptime").read_text().split()[0])
+        pids = [p.name for p in Path("/proc").iterdir() if p.name.isdigit()]
+    except OSError as exc:  # a failed look, never "no shell"
+        raise DrainError(f"/proc cannot be read: {exc}") from None
+    ticks = os.sysconf("SC_CLK_TCK")
+    for pid in pids:
+        try:
+            if SHELL_MARKER not in Path(f"/proc/{pid}/cmdline").read_bytes():
+                continue
+            # The fields after the parenthesised name: ppid is the 2nd, start time the 20th.
+            stat = Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()
+            parent = stat[1]
+            if SHELL_MARKER in Path(f"/proc/{parent}/cmdline").read_bytes():
+                continue
+            cwd = os.path.realpath(Path(f"/proc/{parent}/cwd").readlink())
+        except OSError:  # it ended while we looked, or is not ours to read
+            continue
+        if (
+            inside(cwd, root)
+            and uptime - int(stat[19]) / ticks <= BACKGROUND_SHELL_SECONDS
+        ):
             return True
     return False
 
@@ -1432,7 +1484,7 @@ def live_job(workspace):
             cwd = os.path.realpath(Path(f"/proc/{pid}/cwd").readlink())
         except (OSError, ValueError):
             continue
-        if cwd == root or cwd.startswith(root + os.sep):
+        if inside(cwd, root):
             return name
     return None
 
@@ -1445,10 +1497,10 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
     neither, and the wall clock are failed builds. A look that errors (`gh`,
     herdr) is tried again; `LOOK_ERRORS` in a row end the wait. `spec` is the spec number when the worker is a spec run:
     its wall clock is `SPEC_WALL_CLOCK_SECONDS`, and a slice worker at work
-    restarts its idle grace, as does a live `job-run` job in the workspace of an
-    idle worker (`live_job`): the wall clock still ends the wait. A
-    worker idle past the grace with no PR is prompted once (`resume`) and its
-    grace restarts; idle again past it, or blocked, is an `IdleAfterResume`
+    restarts its idle grace, as does live work in the workspace of an
+    idle worker (`live_work`): the wall clock still ends the wait. A
+    worker idle past the grace with no PR is prompted once (`resume`, a spec run's idle
+    slice workers first, `resume_slices`) and its grace restarts; idle again past it, or blocked, is an `IdleAfterResume`
     (#1710, #2151). `resumed` is the set of agents already resumed, which a
     bundle's waits share so a worker is resumed once, not once per wait. A spec run's
     `bundle` grows in place with the slices it claims (#2302), which `work` reads after the
@@ -1491,7 +1543,7 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
                 if spec:
                     busy = slices_working(ctx, spec)
                 if status in IDLE and not busy:
-                    busy = live_job(workspace_of(ctx, branch)) is not None
+                    busy = live_work(workspace_of(ctx, branch))
             errors = 0
         except WorkerGone:
             raise
@@ -1514,6 +1566,7 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
                             agent
                         )  # before the prompt: one that failed was still the one
                         stalled_since = None
+                        resume_slices(ctx, spec, held)
                         try:
                             resume(ctx, agent, spec)
                         except WorkerGone:
@@ -2296,6 +2349,34 @@ def resume(ctx, agent, spec=None):
         f"resumed: {agent} was idle with no {missing}; sent it one prompt and "
         "restarted the idle grace"
     )
+
+
+def resume_slices(ctx, spec, slices):
+    """Prompt each idle slice worker with no PR, before its stale spec run is, which is once
+    (#2350): a background command it waits on may be hung, or have ended with its notice
+    lost, and the spec run cannot tell. A slice whose PR already merged into `spec-<n>` is
+    left alone, its ticket staying claimed until the integration PR. A look or a prompt
+    that fails is said and costs the spec run nothing."""
+    for n in slices:
+        agent = agent_name(ctx, n, TICKET)
+        try:
+            if agent_status(agent) not in IDLE or open_pr(ctx, branch_of(n, TICKET)):
+                continue
+            if n in asked(frontier.fetch_landed, ctx.tracker, branch_of(spec, SPEC)):
+                continue
+            prompt_agent(ctx, agent, SLICE_PROMPT)
+        except (DrainError, DrainStop) as exc:
+            say(f"not resumed: {agent}: {one_line(exc, 150)}")
+            continue
+        say(f"resumed: {agent} was an idle slice worker with no PR; sent it one prompt")
+
+
+SLICE_PROMPT = (
+    "Unattended drain: you are idle with no PR and your spec run is waiting on you. A "
+    "background command you were waiting on may be hung, or have ended without a notice: "
+    "read its output, stop it if it is hung, and finish /implement for your ticket, "
+    "reporting to your controller as your brief says."
+)
 
 
 # What a worker with no PR yet is told to finish, by anchor kind.
