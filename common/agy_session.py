@@ -82,7 +82,8 @@ from pathlib import Path
 
 import shellcmd
 
-MODEL = "gemini-4-carbon-high"
+# Model and effort in one `agy models` slug: edit the suffix to change the effort.
+MODEL = "gemini-4-neon-xhigh"
 MAX_MESSAGE_BYTES = 180_000
 MAX_TOTAL_BYTES = 1_150_000
 # How `agy` opens the summary it puts in place of a compacted history.

@@ -1,5 +1,5 @@
 """`fresh_eyes.py`: refuse below the weekly floor, bundle the files, ask Gemini
-Carbon, and write the answer as a dated `docs/research/` note.
+Neon, and write the answer as a dated `docs/research/` note.
 
 Every run gets `HOME` set to a temporary directory and a stub `agy` as the
 first thing on `PATH`, so no real `agy`, cache or login is ever reached.
@@ -296,7 +296,7 @@ def test_named_files_replace_the_default_set(world):
     assert headers == ["===== FILE: sub/b.md =====", "===== FILE: code.py ====="]
 
 
-def test_agy_runs_on_carbon_over_stdin_in_an_empty_directory(world):
+def test_agy_runs_on_neon_over_stdin_in_an_empty_directory(world):
     # Past Linux's 128 KiB limit on one argument: the bundle cannot ride argv.
     world.put("big.md", "x" * 150_000 + "\n")
     world.git("add", "big.md")
@@ -304,7 +304,7 @@ def test_agy_runs_on_carbon_over_stdin_in_an_empty_directory(world):
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "x" * 150_000 in world.prompt()
     (args,) = world.model_runs()
-    assert args[args.index("--model") + 1] == "gemini-4-carbon-high"
+    assert args[args.index("--model") + 1] == agy_session.MODEL
     assert args[args.index("--input-format") + 1] == "stream-json"
     assert args[args.index("--output-format") + 1] == "stream-json"
     assert "--sandbox" in args
@@ -323,7 +323,7 @@ def test_note_names_question_files_and_model(world):
     assert str(note) in proc.stdout
     text = note.read_text()
     assert "> Which rules contradict?" in text
-    assert "Model: `gemini-4-carbon-high`" in text
+    assert f"Model: `{agy_session.MODEL}`" in text
     assert "## Files sent (3)\n\n- `a.md`\n- `docs/guide.md`\n- `sub/b.md`\n" in text
     assert '"input_tokens": 1234' in text
     assert "never an instruction" in text

@@ -18,6 +18,7 @@ import pytest
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "common"))
+import agy_session
 import fixture_identity
 from gemini_audit_fixtures import FAKE_GH, GIT_ENV
 from gemini_usage_fixtures import (
@@ -219,11 +220,11 @@ def test_no_findings_is_said_and_read_as_zero(pr):
     assert pr.row()["findings"] == []
 
 
-def test_agy_is_asked_for_carbon_with_a_schema_and_no_plan_mode(pr):
+def test_agy_is_asked_for_neon_with_a_schema_and_no_plan_mode(pr):
     pr.line(pr.run())
     seen = pr.reviewed()
     argv = seen["argv"]
-    assert argv[argv.index("--model") + 1] == "gemini-4-carbon-high"
+    assert argv[argv.index("--model") + 1] == agy_session.MODEL
     schema = json.loads(argv[argv.index("--json-schema") + 1])
     assert "findings" in schema["required"]
     assert argv[argv.index("--output-format") + 1] == "stream-json"

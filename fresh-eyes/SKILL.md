@@ -1,7 +1,7 @@
 ---
 name: fresh-eyes
 description: >-
-  Ask Gemini Carbon, a model from another family, for a second view and keep the answer in docs/research. Use on your own for a design question with a real choice in it, a spec before it is sliced into tickets, or a question about a whole corpus (contradictions, gaps, duplicated rules).
+  Ask Gemini Neon, a model from another family, for a second view and keep the answer in docs/research. Use on your own for a design question with a real choice in it, a spec before it is sliced into tickets, or a question about a whole corpus (contradictions, gaps, duplicated rules).
 ---
 
 # Fresh eyes

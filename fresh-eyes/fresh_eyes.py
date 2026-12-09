@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ask Gemini Carbon for a second view and keep the answer as a research note.
+"""Ask Gemini Neon for a second view and keep the answer as a research note.
 
     fresh_eyes.py --question-file <path> --slug <name> [--budget <points>] [--floor <percent>] [file ...]
     fresh_eyes.py --question-file <path> --slug <name> [--budget <points>] [--floor <percent>] --walk
