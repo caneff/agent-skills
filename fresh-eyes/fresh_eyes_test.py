@@ -150,9 +150,13 @@ def usage(weekly, **kw):
     [
         (usage(70.5), 20, "29.5% weekly remaining"),
         (usage(100), 20, " 0% weekly remaining"),
-        ("", 30, "no weekly reading"),
-        ("not json", 30, "no weekly reading"),
-        (usage(5, resets=EPOCH_ZERO), 30, "no weekly reading"),
+        ("", 30, "no weekly reading: `agy -p /usage` exited 1"),
+        ("not json", 30, "no weekly reading: `agy -p /usage` gave an unparseable"),
+        (
+            usage(5, resets=EPOCH_ZERO),
+            30,
+            "no weekly reading: no current reading in gemini-weekly",
+        ),
     ],
     ids=["below-floor", "capped", "no-reply", "not-json", "1970-reset"],
 )
@@ -709,6 +713,7 @@ def test_no_login_starts_no_agy_and_says_so(world):
     proc = world.run()
     assert proc.returncode == 30, proc.stdout + proc.stderr
     assert "agy not logged in: no refresh token in" in proc.stderr, proc.stderr
+    assert "launch refused" not in proc.stderr, proc.stderr  # the plain login line
     assert world.calls() == []
     assert world.notes() == []
 

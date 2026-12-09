@@ -38,11 +38,12 @@ The kill switch is `~/.config/agent-skills/gemini-reviews-off`, any content:
 while it exists every check is 20, answered before the size check or any
 cache read or `agy` call. Removing the file turns Gemini reviews on.
 
-A live reading that fails raises `agy_session.UsageUnread` naming the case (launch
-error, refused launch, timeout, non-zero exit, non-SUCCESS status, unparseable
-reply, no weekly bucket, or one with no current reading), for `reading(live_only=True)`
-and `live_windows`; `reading()` on the cached path answers None instead. `--percent`
-puts the reason on stderr, `--refresh` in its line.
+A live reading that fails raises `agy_session.UsageUnread` naming the case
+(launch error, refused launch, timeout, non-zero exit, non-SUCCESS status,
+unparseable reply, no weekly bucket, or one with no current reading), for
+`reading(live_only=True)` and `live_windows`; `reading()` on the cached path
+answers None instead. `--percent` puts the reason on stderr, `--refresh` in its
+line.
 
 A missing, stale or malformed weekly reading is 30, never 0: it is not headroom.
 That includes a missing `gemini-weekly` bucket, a missing fraction and a
@@ -141,7 +142,7 @@ def load_helper():
 
 
 def parse_reply(text: str) -> dict:
-    """The buckets by id of an `agy -p /usage` JSON reply, or UsageUnread when it is not a
+    """The buckets by id of an `agy -p /usage` JSON reply. Raises UsageUnread when it is not a
     successful one."""
     unread = agy_session().UsageUnread
     try:
@@ -161,8 +162,9 @@ def parse_reply(text: str) -> dict:
 
 
 def fetch_live() -> dict:
-    """The buckets of a fresh `agy -p /usage`, or UsageUnread. Costs no model turn. Without a
-    login `agy` is never started (`agy_session.launch_env`): it would open a sign-in page."""
+    """The buckets of a fresh `agy -p /usage`; raises UsageUnread without them. Costs no model
+    turn. Without a login `agy` is never started (`agy_session.launch_env`): it would open a
+    sign-in page."""
     session = agy_session()  # outside the try: a failed import is its own error
     try:
         with session.launch_env() as env:
@@ -197,7 +199,8 @@ def fetch_live() -> dict:
 
 
 def fetch_weekly(helper, now: float) -> tuple[dict, tuple[float, float]]:
-    """(the buckets of one `fetch_live`, their weekly reading), or UsageUnread."""
+    """(the buckets of one `fetch_live`, their weekly reading); raises UsageUnread without
+    both."""
     buckets = fetch_live()
     weekly = helper.window(buckets, helper.WEEKLY, now)
     if weekly is not None:
@@ -231,15 +234,16 @@ def reading(live_only: bool = False) -> tuple[float, float] | None:
     helper = load_helper()
     now = time.time()
     buckets = None if live_only else helper.read_cache(now)
-    if helper.window(buckets, helper.WEEKLY, now) is None:
+    weekly = helper.window(buckets, helper.WEEKLY, now)
+    if weekly is None:
         try:
-            buckets, _ = fetch_weekly(helper, now)
+            buckets, weekly = fetch_weekly(helper, now)
         except agy_session().UsageUnread:
             if live_only:
                 raise
             return None
         write_cache(helper.CACHE_PATH, buckets, now)
-    return helper.window(buckets, helper.WEEKLY, now)
+    return weekly
 
 
 def live_windows() -> tuple[tuple[float, float], tuple[float, float] | None]:
@@ -389,7 +393,7 @@ def refresh() -> Verdict:
     except agy_session().UsageUnread as exc:
         return Verdict(
             UNKNOWN,
-            f"gemini usage unknown: `agy -p /usage` gave no fresh weekly reading: {exc}",
+            f"gemini usage unknown: no fresh weekly reading: {exc}",
             "unmeasured",
         )
     write_cache(helper.CACHE_PATH, buckets, now)

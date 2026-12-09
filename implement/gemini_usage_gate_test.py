@@ -874,7 +874,7 @@ def test_a_refresh_agy_cannot_answer_is_30_and_leaves_the_cache_alone(newdir):
     status, out, calls, cache_path = run_login(
         newdir, "r", "--refresh", live={"status": "ERROR"}
     )
-    assert status == 30 and "gave no fresh weekly reading" in out, out
+    assert status == 30 and "no fresh weekly reading" in out, out
     assert len(calls) == 1 and not cache_path.exists()
 
 
@@ -995,10 +995,9 @@ FAILURES = {
 }
 
 
-def failure_of(call):
-    with pytest.raises(Exception) as caught:
+def failure_of(gate, call):
+    with pytest.raises(gate.agy_session().UsageUnread) as caught:
         call()
-    assert type(caught.value).__name__ == "UsageUnread", repr(caught.value)
     return str(caught.value)
 
 
@@ -1009,7 +1008,7 @@ def test_live_reading_names_its_failure(monkeypatch, tmp_path, case):
     gate = gate_module()
     gate.AGY_TIMEOUT = 0.5 if case == "timeout" else 30
     for call in (lambda: gate.reading(live_only=True), gate.live_windows):
-        why = failure_of(call)
+        why = failure_of(gate, call)
         assert want in why, f"{case}: {why!r}"
         others = [text for name, (_, text) in FAILURES.items() if name != case]
         assert not [t for t in others if t in why], f"{case} reads as another: {why!r}"
