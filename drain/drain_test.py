@@ -2945,9 +2945,8 @@ def session(tmp_path, ws, body):
 
 # How the harness starts a Bash tool shell: its snapshot is in the command line. The trailing
 # `:` keeps bash from exec'ing `sleep` over itself.
-SHELL = (
-    "bash -c 'touch READY; sleep 30; :' /h/.claude/shell-snapshots/snapshot-bash-1.sh &"
-)
+SNAPSHOT = "/h/.claude/shell-snapshots/snapshot-bash-1.sh"
+SHELL = f"bash -c 'touch READY; sleep 30; :' {SNAPSHOT} &"
 
 
 @pytest.mark.parametrize("move", ["", "cd / && "])
@@ -2956,7 +2955,7 @@ def test_a_workers_background_shell_is_found_wherever_it_has_cd_ed_2350(
 ):
     ws = tmp_path / "ws"
     with session(tmp_path, ws, SHELL.replace("touch", move + "touch")):
-        assert d.live_shell(str(ws)) is not None
+        assert d.live_shell(str(ws)) is True
 
 
 @pytest.mark.parametrize("case", ["other-workspace", "not-a-harness-shell", "too-old"])
@@ -2968,11 +2967,11 @@ def test_a_process_that_is_not_live_shell_work_is_not_found_2350(
     if case == "not-a-harness-shell":
         body = "bash -c 'touch READY; sleep 30; :' &"
     if case == "too-old":
-        monkeypatch.setattr(d, "BACKGROUND_SHELL_SECONDS", 0)
+        monkeypatch.setattr(d, "BACKGROUND_SHELL_SECONDS", -1)
     with session(tmp_path, ws, body):
         asked = tmp_path / "ws0" if case == "other-workspace" else ws
         asked.mkdir(exist_ok=True)
-        assert d.live_shell(str(asked)) is None, case
+        assert d.live_shell(str(asked)) is False, case
 
 
 def test_a_young_subshell_does_not_keep_a_hung_shell_alive_2350(
@@ -2980,12 +2979,9 @@ def test_a_young_subshell_does_not_keep_a_hung_shell_alive_2350(
 ):
     monkeypatch.setattr(d, "BACKGROUND_SHELL_SECONDS", 1)
     ws = tmp_path / "ws"
-    body = (
-        "bash -c 'sleep 1.5; (touch READY; sleep 30; :); :' "
-        "/h/.claude/shell-snapshots/snapshot-bash-1.sh &"
-    )
+    body = f"bash -c 'sleep 1.5; (touch READY; sleep 30; :); :' {SNAPSHOT} &"
     with session(tmp_path, ws, body):
-        assert d.live_shell(str(ws)) is None
+        assert d.live_shell(str(ws)) is False
 
 
 def test_an_idle_worker_beside_a_background_shell_is_not_resumed_until_it_ends_2350(
@@ -3097,6 +3093,7 @@ class ResumeRig:
         monkeypatch.setattr(d, "agent_status", lambda name: "idle")
         monkeypatch.setattr(d, "slices_working", lambda ctx, spec: False)
         monkeypatch.setattr(d, "live_job", lambda ws: None)
+        monkeypatch.setattr(d, "live_shell", lambda ws: False)
         monkeypatch.setattr(d, "say", self.said.append)
         monkeypatch.setattr(
             d,
@@ -3173,7 +3170,7 @@ def test_a_plain_worker_idle_beside_a_live_job_is_not_resumed_2151(d, ctx, monke
 
 
 def spec_with_slices(d, ctx, monkeypatch, statuses, with_pr=()):
-    """A `ResumeRig` whose spec #1 holds slices 2, 3 and 4, each in the named status."""
+    """A `ResumeRig` whose spec #1 holds the slices of `statuses`, each in the named status."""
     rig = ResumeRig(d, ctx, monkeypatch)
     names = {d.agent_name(ctx, n, d.TICKET): s for n, s in statuses.items()}
     monkeypatch.setattr(d, "claimed_slices", lambda ctx, spec: list(statuses))
@@ -3182,7 +3179,9 @@ def spec_with_slices(d, ctx, monkeypatch, statuses, with_pr=()):
         d,
         "open_pr",
         lambda ctx, branch: (
-            {"number": 9} if branch in {f"implement-{n}" for n in with_pr} else None
+            {"number": 9}
+            if branch in {d.branch_of(n, d.TICKET) for n in with_pr}
+            else None
         ),
     )
     monkeypatch.setattr(
@@ -3223,6 +3222,39 @@ def test_a_slice_prompt_that_fails_is_said_and_the_spec_is_still_resumed_2350(
         d.wait_for_worker(ctx, "spec-1", "repo-spec-1", [1], spec=1)
     assert [cmd[3] for cmd in rig.prompts] == [slice_agent, "repo-spec-1"]
     assert [t for t in rig.said if "no such pane" in t], rig.said
+
+
+def test_a_slice_already_merged_into_the_spec_branch_is_not_prompted_2350(
+    d, ctx, monkeypatch
+):
+    import tracker
+
+    rig = spec_with_slices(d, ctx, monkeypatch, {2: "idle", 3: "idle"})
+    ctx.tracker = tracker.MemoryTracker(merged={"spec-1": ["Closes #2"]})
+    with pytest.raises(d.IdleAfterResume):
+        d.wait_for_worker(ctx, "spec-1", "repo-spec-1", [1], spec=1)
+    assert [cmd[3] for cmd in rig.prompts] == [
+        d.agent_name(ctx, 3, d.TICKET),
+        "repo-spec-1",
+    ]
+
+
+def test_a_herdr_that_stops_answering_for_a_slice_still_resumes_the_spec_2350(
+    d, ctx, monkeypatch
+):
+    rig = spec_with_slices(d, ctx, monkeypatch, {2: "idle"})
+    slice_agent = d.agent_name(ctx, 2, d.TICKET)
+
+    def status(name):
+        if name == slice_agent:
+            raise d.DrainStop("herdr did not answer")
+        return "idle"
+
+    monkeypatch.setattr(d, "agent_status", status)
+    with pytest.raises(d.IdleAfterResume):
+        d.wait_for_worker(ctx, "spec-1", "repo-spec-1", [1], spec=1)
+    assert [cmd[3] for cmd in rig.prompts] == ["repo-spec-1"]
+    assert [t for t in rig.said if "herdr did not answer" in t], rig.said
 
 
 def test_a_blocked_spec_run_is_not_resumed(d, ctx, monkeypatch):
