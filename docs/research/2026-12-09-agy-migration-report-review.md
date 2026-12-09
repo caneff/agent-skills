@@ -40,9 +40,8 @@ leans on hook features `agy` does not have.
    `Agent(isolation: "worktree")`, `run_in_background` with completion
    notices, and a `Workflow` tool with `agent`/`parallel`/`pipeline`.
    `flow/claude/settings.json` sets `worktree.bgIsolation: "worktree"` and
-   `disableWorkflows: false`. Whatever `herdr` buys (visible panes,
-   long-lived workers), it is not a missing primitive. So "rewrite onto
-   native primitives" is open on Claude too. It is not a reason to switch.
+   `disableWorkflows: false`. `herdr` is the interface
+   (see section 5), not a missing primitive.
 2. **"Delete `worker-dirty-stop.sh` as a Claude/herdr quirk."** Wrong.
    `flow/claude/hooks/worker-dirty-stop.sh` 2-9 enforces "a worker may not stop
    with uncommitted work" (#1907) through `implement/pre-report-gate.sh`. That
@@ -133,31 +132,33 @@ leans on hook features `agy` does not have.
 | Area | Better | Why |
 |---|---|---|
 | Unattended multi-repo `drain` | Claude, today | Proven `claude -p` path. On `agy`, headless permissions are all or nothing (`command(*)`) and the sandbox lifts itself. |
-| Multi-slice `implement-spec` | Even | `agy` workflows are cleaner than `herdr`, but sibling-cancel, ask-to-deny and no box caps need wrappers. Claude's own `Workflow` + `Agent(worktree)` offers the same de-`herdr` path without a switch. |
+| Multi-slice `implement-spec` | Even | `agy` workflows are cleaner than `herdr`, but sibling-cancel, ask-to-deny and no box caps need wrappers. |
 | Live OBS/Playwright gates | Claude | Ask-gates survive. In an `agy` workflow they become denies. |
 | Quota/cost | Unknown | No per-slice measurement on either side. `agy` publishes no caps. |
 | Safety guardrails | Claude | Classifier plus exit-2 opt-in. `agy` keeps the explicit deny but loses the classifier and context injection. |
 | Native fan-out ergonomics | `agy` | `schema` + `finish` gives typed results, workspaces are built in, `/swarm` has a board, live model switching. |
-| De-`herdr` | Neither, by itself | It's a refactor on either harness. |
 
 ## 5. Counter-plan: one pilot experiment
 
-Decouple first. Most of the report's wins come from dropping `herdr`, which
-Claude Code allows today.
+Correction (Chris, same day): `herdr` is the interface, so neither
+harness drops it. `herdr` 0.9.5 ships an `antigravity-cli` integration
+(`herdr integration status`: not installed, target
+`~/.gemini/config/hooks/herdr-agent-state.sh`; `claude` is installed, v9 < v11).
+So `agy` panes can show in `herdr`. Moving to `agy` does not cure the
+`resolve-controller` friction either: that is our addressing layer over
+`herdr`, and it would need porting from `SendMessage` to `agy`'s
+`send_message`.
 
-Highest-signal test: pick a ready 3-4 slice spec with a Claude baseline run
-of similar size. Run it in `agy` as a `run_workflow` supervisor over
-`loop.py`/`frontier.py`, with `workspace="branch"` and four hooks ported:
+Highest-signal test: install the `antigravity-cli` integration. Run a ready
+3-4 slice spec, one with a Claude baseline run of similar size, with an `agy`
+controller and `agy` workers in `herdr` panes. Port four hooks:
 `block-dangerous-git`, `worker-dirty-stop` as `Stop`, `fast-forward-primary`,
-and one `teach-*`.
+and one `teach-*`. Measure slices landed with the gate green, human
+interventions, weekly quota % and wall time against the baseline. Add two
+canaries: one slice that fails on purpose, and one guard broken on purpose.
 
-Measure the same things on both runs: slices landed with the gate green,
-human interventions, weekly quota % used, and wall time. Add two canaries:
-make one slice fail on purpose, and break one guard (lib missing, invalid
-JSON).
-
-- **Go**: every slice lands, the failed slice does not cancel the others (or a
-  wrapper fixes that in under a day), both canaries block, interventions are
-  no worse than the baseline, and quota allows at least 3 such specs a week.
-- **No-go**: any guard lets a forbidden git command through, sibling-cancel
-  costs landed work, or one spec takes over a third of weekly quota.
+- **Go**: every slice lands, both canaries block, controller-worker messaging
+  is no worse than the #2050 rate, interventions are no worse than the
+  baseline, and quota allows at least 3 such specs a week.
+- **No-go**: any guard lets a forbidden git command through, worker reports go
+  missing, or one spec takes over a third of weekly quota.
