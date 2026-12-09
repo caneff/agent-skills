@@ -224,9 +224,7 @@ def test_agy_is_asked_for_neon_with_a_schema_and_no_plan_mode(pr):
     pr.line(pr.run())
     seen = pr.reviewed()
     argv = seen["argv"]
-    # The family only: the effort suffix is `agy_session.MODEL`'s one-line knob.
     assert argv[argv.index("--model") + 1] == agy_session.MODEL
-    assert agy_session.MODEL.startswith("gemini-4-neon-")
     schema = json.loads(argv[argv.index("--json-schema") + 1])
     assert "findings" in schema["required"]
     assert argv[argv.index("--output-format") + 1] == "stream-json"

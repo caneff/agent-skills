@@ -494,3 +494,8 @@ def test_walk_settings_deny_a_directory_the_scan_cannot_read(home, tmp_path):
     finally:
         (repo / "locked").chmod(0o755)
     assert f"read_file({repo}/locked)" in deny
+
+
+def test_the_model_is_neon_at_whatever_effort():
+    # The family only: the effort suffix is `MODEL`'s one-line knob.
+    assert agy_session.MODEL.startswith("gemini-4-neon-")

@@ -304,9 +304,7 @@ def test_agy_runs_on_neon_over_stdin_in_an_empty_directory(world):
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "x" * 150_000 in world.prompt()
     (args,) = world.model_runs()
-    # The family only: the effort suffix is `agy_session.MODEL`'s one-line knob.
     assert args[args.index("--model") + 1] == agy_session.MODEL
-    assert agy_session.MODEL.startswith("gemini-4-neon-")
     assert args[args.index("--input-format") + 1] == "stream-json"
     assert args[args.index("--output-format") + 1] == "stream-json"
     assert "--sandbox" in args
