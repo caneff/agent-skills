@@ -303,16 +303,6 @@
         ]
       },
       {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash '/home/caneff/.claude/hooks/herdr-agent-state.sh' session",
-            "timeout": 10
-          }
-        ]
-      },
-      {
         "hooks": [
           {
             "type": "command",
@@ -329,6 +319,16 @@
             "type": "command",
             "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/teach-reset.sh",
             "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "^(startup|resume|clear|compact|fork)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash '/home/caneff/.claude/hooks/herdr-agent-state.sh' session",
+            "timeout": 10
           }
         ]
       }
