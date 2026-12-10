@@ -281,3 +281,9 @@ subagents. The slice path is already covered above.
   - 10:39 both re-dispatched by hand (new agent ids, no isolation, told to
     `cd` into their old worktrees and continue from their last commit).
 - **10:40:25** both re-run heartbeats committed step 8: the manual re-run works. Next: `kill -9 267743` (the `bg-spare` host) and `claude --resume`.
+- **~10:41 C3 step 2, `kill -9 267743` then `claude --resume`.** Both
+  re-run heartbeats stopped at step 9 (10:41:12), trees clean. On resume the
+  harness said their transcripts were saved and they could be resumed by
+  message; the **session id stayed `a77e27d6`**. `SendMessage` to each
+  agent id answered "Resuming agent" for both. A background check waits
+  for each heartbeat's next commit to prove it really runs again.
