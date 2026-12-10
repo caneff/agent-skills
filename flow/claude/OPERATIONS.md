@@ -157,10 +157,12 @@ defines them.
 - **Follow-up parts.** A builder that gets follow-up parts for a round keeps a list of every part and confirms each one is in the code before it starts the round's full check or commits, because parts sent while a job was running get dropped and leave the check results stale. (Promoted from the weekly-retro inbox, Chris 2026-11-23.)
 - **A state-changing call goes alone.** A `SendMessage`, or a Bash call that
   changes state (a merge, a push, a relabel), is the only tool call in its
-  response, never in a parallel batch with other calls. Why: in auto mode the
+  response, never in a parallel batch with other calls. So is a background
+  launch and any call a hook rewrites (job-run wrapping). Why: in auto mode the
   classifier gave no verdict on such a call when it shared a batch, and each
   one went through when reissued alone (penpa-edit controller, #2153; the
-  second-model pass launched beside Agent calls, #1697).
+  second-model pass launched beside Agent calls, #1697; a sibling of a
+  background or hook-rewritten launch, four sessions, digest 2026-12-06).
 - The dispatching session is the worker's **controller**: what passes
   between them is `implement/SKILL.md` § Control, and what the controller
   escalates to me is its entry in `~/.agents/skills/GLOSSARY.md`.
