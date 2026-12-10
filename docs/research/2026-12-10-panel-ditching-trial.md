@@ -72,6 +72,24 @@ All times 2026-12-10, -05:00.
   base `spec-1687`, CLEAN, fix-check 0 (slice). Skip rule failed on
   `seam-section: differs` (the PR rewords the seam's "Blind to" line), so the
   controller reruns the slice line on the merge tree.
+- **~06:52 #1703 and #1701 interim stops**: each ended its turn "waiting
+  on its own background work" (its suite run). A job-wake alert fired at
+  06:50 on a failing test in #1701's own run
+  (`build-stream-rig.bat deploy removes the exe's source stamp before it
+  builds`); the worker owns it, so the controller did nothing.
+- **06:58 #1702 rerun green**: slice line on the merge tree, 4632 pass,
+  0 fail (widened: `.audit-ignore.md` reached by no test), about 3.5 min.
+- **06:59 #1702 merged** into `spec-1687` as `02734237`, base unchanged
+  since the rerun. `runfile.py land` recorded it.
+- **07:00 #1702 cleanup**: `merge-cleanup implement-1702` refused:
+  `cannot remove a locked working tree, lock reason: claude agent
+  agent-a8cbf76fd34332d0e (pid 2705204 ...)`. Claude Code locks each
+  isolation worktree under the controller's own pid and keeps the lock after
+  the subagent returns. The controller ran `git worktree unlock`, and the
+  second run removed the worktree and both branches. **Trial finding:
+  `merge-cleanup` has to unlock a returned subagent's worktree** (or the
+  controller does it by hand, as here). #1702 stays open until the
+  integration PR, as a slice should.
 
 ## Canary results
 
