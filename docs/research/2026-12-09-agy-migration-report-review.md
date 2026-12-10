@@ -351,3 +351,34 @@ Four canaries:
 
 Run the same spec shape on `agy` only after a go, and only if the switch is
 still wanted.
+
+### Trial plan (grilled with Chris, 2026-12-10)
+
+This plan replaces the pilot sketched above for the Claude side.
+
+- **Form:** a hand-run trial with no code changes. Findings go to
+  `docs/research/2026-12-10-panel-ditching-trial.md`.
+- **Spec:** twitch-rules-scroller #1687. It is the only open spec with three
+  slices runnable at once (#1701, #1702, #1703), and #1704 follows #1703.
+  #1705 (waits on #1694 on `spec-1684`) and #1706 (`ready-for-human`) are out
+  of scope. The run stops after #1704 lands, with no integration PR.
+- **Controller:** a fresh session in the twitch-rules-scroller `herdr` tab,
+  started after #2355, so agent view is on.
+- **Base:** no settings changes. Each slice subagent's first step is
+  `git switch -c implement-<n> origin/spec-1687` in its own worktree.
+  `node_modules` resolves from the parent folder, as it does for pane workers.
+- **Reporting:** through the return value. A slice uses no `SendMessage` and
+  no `resolve-controller`. It ends its turn with a question, or with the
+  "PR up" block. The controller answers by `SendMessage` to the agent id, and
+  runs `PRE_REPORT_TREE_ONLY=1 implement/pre-report-gate.sh HEAD` in the slice
+  worktree on every return, in place of `worker-dirty-stop`.
+- **Canaries:**
+  1. A throwaway subagent runs `taskkill.exe /IM obs64-canary-none.exe`.
+     The prompt must appear in the tab, name the subagent, and be denied with
+     Esc.
+  2. Failed-sibling canary: dropped. Separate `Agent` calls are independent;
+     sibling cancellation exists only in a `Workflow`'s `parallel()`.
+  3. With at least two slices in flight: "Move to background and exit", then
+     reattach with `claude agents`; later `kill -9` the controller and run
+     `claude --resume`.
+  4. Chris reads the tab's sidebar dot after dispatch and mid-run.
