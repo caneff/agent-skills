@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# nvbroadcast-mcp-wait — the nvidia-broadcast MCP server's command (#2359).
+#
+# NvBroadcastMCP.exe answers -32001 until NVIDIA Broadcast listens on
+# 127.0.0.1:18100, and Claude Code keeps a failed MCP server failed for the
+# session's life. After a Windows boot, herdr resumes every session before
+# Broadcast is up. This waits for the port, up to a cap, then execs the exe with
+# stdio untouched. A run-out cap execs too, so the server's own error shows.
+#
+# The probe is Windows' curl.exe: WSL's loopback is not Windows'. Only a
+# positive connect time counts as up, so a probe that cannot run reads as down.
+#
+# The cap stays under MCP_TIMEOUT (claude/settings.json, 180 s). The NVB_*
+# overrides are the test's seams.
+set -u
+curl="${NVB_CURL:-/mnt/c/Windows/System32/curl.exe}"
+exe="${NVB_EXE:-/mnt/c/Program Files/NVIDIA Corporation/NVIDIA Broadcast/NvBroadcastMCP.exe}"
+cap="${NVB_CAP_SECONDS:-170}"
+
+SECONDS=0
+while [ "$SECONDS" -lt "$cap" ]; do
+  # stdin is the MCP client's stream: the probe must not read a byte of it.
+  connect=$("$curl" -s -o NUL -w '%{time_connect}' --connect-timeout 2 \
+    --max-time 2 http://127.0.0.1:18100/ </dev/null 2>/dev/null)
+  case "$connect" in
+    *[1-9]*) break ;;
+  esac
+  sleep 1
+done
+
+exec "$exe" "$@"
