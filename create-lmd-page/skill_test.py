@@ -444,3 +444,12 @@ def test_hand_off_open_fails_when_the_tab_cannot_be_brought_forward(tmp_path):
     with FakeStreamBrowser(activate_status=500) as browser:
         r = open_the_page(tmp_path, browser)
     assert r.returncode != 0 and "json/activate" in r.stderr, r
+
+
+# ---- § Inputs: free tags (#2378) ----
+
+
+def test_free_tags_stay_empty_unless_chris_names_one():
+    inputs = " ".join(section("Inputs").split())
+    assert 'Send `""` unless Chris names a tag; never suggest one.' in inputs
+    assert "suggestions from the research note" not in inputs
