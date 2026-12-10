@@ -675,7 +675,9 @@ def script_records(command, ident="-", flags="", shell="", depth=0, ids=None):
             continue
         name, opts, script = call
         got = "p" if hardened or "pipefail" in opts else ""
-        if "errexit" in opts or any(re.fullmatch(r"-[A-Za-z]*e[A-Za-z]*", o) for o in opts):
+        if "errexit" in opts or any(
+            re.fullmatch(r"-[A-Za-z]*e[A-Za-z]*", o) for o in opts
+        ):
             got += "e"
         child = str(ids[0])
         ids[0] += 1
@@ -703,13 +705,13 @@ def starts_job_run(command, depth=0):
         rest = strip_prefix(words)
         if not rest or rest[0] == "cd":
             continue
-        if Path(rest[0]).name == "job-run":
-            if first or all("=" in w for w in words[: len(words) - len(rest)]):
-                return True
+        if Path(rest[0]).name == "job-run" and (
+            first or all("=" in w for w in words[: len(words) - len(rest)])
+        ):
+            return True
         call = shell_c_call(rest)
-        if first and call and depth < MAX_DEPTH:
-            if starts_job_run(call[2], depth + 1):
-                return True
+        if first and call and depth < MAX_DEPTH and starts_job_run(call[2], depth + 1):
+            return True
         first = False
     return False
 
