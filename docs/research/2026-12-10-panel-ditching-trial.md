@@ -287,3 +287,8 @@ subagents. The slice path is already covered above.
   message; the **session id stayed `a77e27d6`**. `SendMessage` to each
   agent id answered "Resuming agent" for both. A background check waits
   for each heartbeat's next commit to prove it really runs again.
+- **10:54 heartbeat A finished**: 25 commits past `b00444b7`, no step
+  twice, clean tree. After the resume it committed step 10 at 10:42:30,
+  about 45 s after the message, and ran on to step 25. **`kill -9` and
+  `claude --resume` lost no committed work and resumed the subagent by
+  message** (it lost only the step in progress).
