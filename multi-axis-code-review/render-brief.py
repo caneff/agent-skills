@@ -158,6 +158,13 @@ def parse_first_ids(a):
 
 def check(a):
     """Validate every input; raise BadInput on the first bad one, write nothing."""
+    # `review_ledger.py` and the findings filenames key on a plain ticket number; anything
+    # else puts an `append` that cannot run, or splits its rows, in the brief (#2393).
+    if not re.fullmatch(r"[1-9][0-9]*", a.ticket):
+        raise BadInput(
+            f"--ticket {a.ticket!r} is not a ticket number (digits, no leading zero): "
+            "pass the issue or PR number"
+        )
     if not a.worktree or not Path(a.worktree).is_dir():
         raise BadInput(f"worktree {a.worktree} is not a directory")
     if a.round < 1:
@@ -325,7 +332,6 @@ def render(a):
 def write_brief(text, repo, ticket, axis, rnd=1):
     """Write `text` to a ticket-numbered file of `repo`'s (folded) review cache directory that no
     earlier wave holds, and return its path (`-2`, `-3` when the name is taken)."""
-    # SKILL.md allows a branch name for `--ticket`; `write_cache_file` keeps a `/` in it from naming a directory.
     return review_cache.write_cache_file(
         repo, f"brief-{ticket}-{axis}" + (f"-r{rnd}" if rnd > 1 else ""), text
     )
