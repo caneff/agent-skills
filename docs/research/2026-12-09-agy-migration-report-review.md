@@ -269,3 +269,85 @@ subagent's workspace is deleted. Gemini's warning against splitting coding
 workers across both worlds is right. One correction: the review axes are not
 read-only, since they run Bash and mutation checks. They still never need
 their own worktree or `ask` gates, which is the property that matters.
+
+## 7. One `herdr` tab per repo, with native subagents inside (both harnesses)
+
+Chris (same day): what matters in `herdr` is the left sidebar with one tab per
+repo, not a pane per slice worker. So the question is whether to move the
+workers inside the tab, on Claude Code and on `agy`. The Claude Code facts
+below come from the official docs as read on 2026-12-09:
+`code.claude.com/docs/en/{sub-agents,worktrees,workflows,hooks,agent-view,settings-reference}.md`.
+
+### What goes, what stays (either harness)
+
+- **Deleted, about 3,930 lines:** `implement_dispatch.rs` (2,789),
+  `controller_restore.rs` (435), `sessions.rs` (310), `herdr.rs` (156),
+  `resolve_controller.rs` (127) and `controller_adopt.rs` (113). Also the
+  `worker-send-*` hooks and the whole #2050 naming class. Parts of `workers.rs`
+  (912) and the `herdr` guard in `merge_cleanup.rs` (490-560) go too.
+- **Kept, with changes:**
+  - `loop.py box` and `agents.py` count processes, `herdr` agents and session
+    files (`agents.py` 2-5). Subagents run inside one process, so those counts
+    miss them. The cap has to count the run file's live clumps instead.
+  - `runfile.py` records each clump's `herdr` agent name, and `resume` splits
+    clumps against live agents (header, lines 12-22). Both move to subagent
+    or task ids.
+  - `worker-dirty-stop.sh` recognises a worker by its session transcript
+    opening with an `/implement` brief (lines 4-6). A subagent stop needs the
+    rule moved to `SubagentStop` on Claude, and to `agy`'s `Stop` (if it fires
+    for subagents, which is undocumented).
+  - `merge-cleanup`'s worktree removal stays.
+
+### Where it breaks or hurts
+
+| Concern | Claude Code | `agy` |
+|---|---|---|
+| Ask gates (OBS, `--main-monitor`) | Survive. A background subagent's prompt "surfaces … in your main session and names the subagent"; Esc denies one call without stopping it (sub-agents.md). Workflow runs pause for prompts (workflows.md). | `run_workflow` denies them (`agy:run-workflow/SKILL.md` 133-134). Undocumented for `invoke_subagent` and `/swarm`. |
+| Controller dies with slices in flight | Compaction leaves subagents alone. On exit, background work stops unless it is moved to the supervisor, and `disableAgentView: true` (`flow/claude/settings.json`) turns that option off. Resuming the session resumes the subagents. Worktrees that hold work stay until the sweep. No crash behaviour is documented. Today's panes survive a dead controller, and `controller-restore` re-adopts them. This is the real loss. | A restart leaves members `stopped`, and naming one revives it with its conversation (`agy:native_swarm/SKILL.md` 148-149; `native_swarm_coordination/SKILL.md` 289-291). But `kill` deletes the workspace (230-235). |
+| Sidebar status | Both `herdr` hooks are session-only, so state comes from reading the screen. Whether Claude's footer reads `working` while background subagents run is untested. | Documented false `idle` (`agy.toml` 25-27; `herdr --skill` 59). The integration doesn't fix it (hook lines 8-9). |
+| One slice stuck | The subagent panel and `/tasks` show it, and you can type into its transcript. | The swarm board, or the transcript under `brain/<id>/`. |
+| Failed slice | `parallel()` puts `null` in its slot and carries on (workflows.md). | `parallel` cancels the siblings (`run-workflow/SKILL.md` 67). |
+| `node_modules` / `.venv` | Worktrees stay under `.claude/worktrees/`, so every path assumption holds. `worktree.symlinkDirectories` links directories into each worktree. Slices need `worktree.baseRef: "head"` with the controller on the spec branch, because `"fresh"` branches from the default branch. | Workspace location is undocumented. Path assumptions break (section 3). |
+| Ported hooks | Fire for subagent tool calls, with `agent_id`/`agent_type` (hooks.md). Nothing to port. | Every hook ports, as in sections 2-3. |
+
+### Verdict
+
+- **On Claude Code: yes, if the crash test passes.** It deletes about 3,900
+  lines and the #2050 class, and keeps ask gates, hooks, worktree paths and
+  failure isolation. It costs survival of a dead controller. Turning agent
+  view back on (the supervisor) may recover that, but
+  `ptyhost-orphan-watchdog-lost-wakes.md` 180-184 records why it is off.
+- **On `agy`: not yet.** Three unknowns: whether a subagent can raise an ask
+  gate, where workspaces live, and the documented false `idle`. Each could sink
+  it, and the hook port is still owed on top.
+- **Order:** test the architecture on Claude first. That separates "tab plus
+  subagents" from "change harness".
+
+### The 1-spec pilot
+
+On Claude Code, in one repo tab: take a ready 3-4 slice spec in a Node repo
+that has a pane-per-worker baseline run.
+- The controller starts each slice with `Agent(isolation: "worktree",
+  run_in_background: true)`.
+- Settings: `worktree.baseRef: "head"` and
+  `worktree.symlinkDirectories: ["node_modules"]`.
+- Copy the `worker-dirty-stop` rule to `SubagentStop`.
+- The box cap counts the run file's live clumps.
+- No `implement-dispatch`, no `resolve-controller`.
+
+Four canaries:
+1. A slice runs an ask-gated command, `e2e.sh --main-monitor`.
+2. One slice fails on purpose.
+3. Kill the controller's process mid-run, then `claude --resume`.
+4. Watch the repo tab's sidebar dot while only subagents are working.
+
+- **Go**: every slice lands with the gate green. Canary 1 prompts in the tab
+  and names the slice. Canary 2 leaves the other slices running. After
+  canary 3, resume continues every live slice and no worktree is lost.
+  Canary 4 shows `working`. Interventions are no worse than the baseline.
+- **No-go**: an ask is auto-denied or lost, a slice's work is lost on the
+  crash, or the sidebar shows `idle` while slices work and no `herdr`
+  detection rule can fix it.
+
+Run the same spec shape on `agy` only after a go, and only if the switch is
+still wanted.
