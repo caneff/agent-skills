@@ -149,6 +149,10 @@ All times 2026-12-10, -05:00.
   its own rerun on the merge tree.
 - **No slice in flight from here.** Chris did not start C3 while two (or
   one) slices ran: the window closed at 07:08.
+- **~07:13 #1701 rerun green**: 4652 pass, 0 fail (widened:
+  `build-stream-rig.bat` is not a script or doc). Base unchanged.
+- **~07:14 #1701 merged** into `spec-1687` as `6156ffd0`; unlock, then
+  `merge-cleanup` clean. #1737's rerun on the new merge tree started.
 
 ## Canary results
 
