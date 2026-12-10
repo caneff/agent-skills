@@ -26,7 +26,7 @@ WRAPPERS=" env time sudo nohup exec command if then else elif do while until ! b
 MASKERS=" tail head grep egrep fgrep rg sed awk cat wc tee sort uniq cut less more tr nl "
 
 set -f   # a word like tests/*.sh must stay a word
-SHELL_GATE=0
+GATE_SCRIPTS=()   # script id -> "<shell> -c", for the scripts holding a gate
 
 # command_words <stage>: split the stage into CW and set CI to the index of its
 # command word, past assignments, wrappers, their flags and numeric arguments
@@ -45,18 +45,25 @@ command_words() {
   done
 }
 
-# gate_word <stage>: print the gate command word of a stage, or nothing.
+# gate_word <stage>: print the gate command word of a stage, or nothing. A
+# stage running a `-c` script that holds a gate (its `__script<id>__` is in
+# GATE_SCRIPTS) is a gate itself.
 gate_word() {
+  local found
+  found=$(named_gate "$1")
+  if [ -z "$found" ] && [[ "$1" =~ __script([0-9]+)__ ]]; then
+    found=${GATE_SCRIPTS[${BASH_REMATCH[1]}]-}
+  fi
+  printf '%s' "$found"
+}
+
+named_gate() {
   local x w1 k
   command_words "$1"
-  # `bash -c '<script holding a gate>'`: the quoted script is gone from the view.
-  if [ "$SHELL_GATE" = 1 ] && [[ " $1 " =~ [[:space:]/](ba|z|da|k)?sh([[:space:]]+-[A-Za-z]+)*[[:space:]]+-[A-Za-z]*c[[:space:]] ]]; then
-    printf 'bash -c'; return 0
-  fi
   [ "$CI" -lt "${#CW[@]}" ] || return 0
   x=${CW[CI]##*/}; w1=${CW[CI+1]-}
   case "$x" in
-    all.sh|job-run|pr_settle.py|pre-report-gate.sh|fix-check.sh|pytest|vitest|jest|*.test.sh) printf '%s' "$x" ;;
+    all.sh|run-narrowed.mjs|job-run|pr_settle.py|pre-report-gate.sh|fix-check.sh|pytest|vitest|jest|*.test.sh) printf '%s' "$x" ;;
     npm|pnpm|yarn) { [ "$w1" = test ] || { [ "$w1" = run ] && [[ "${CW[CI+2]-}" == test* ]]; }; } && printf '%s test' "$x" ;;
     cargo|go|pants) [ "$w1" = test ] && printf '%s test' "$x" ;;
     just|make)
@@ -74,15 +81,15 @@ first_word() {
   return 0
 }
 
-# analyse <command> <script?> <shell flags>: flag a masked gate in one shell text.
-# <script?> is 1 for the script of a `bash -c`: reading `$?` into a log there
-# saves nothing, only `exit` hands the status on. <shell flags> holds `p` and
+# analyse <command> <shell> <shell flags>: flag a masked gate in one shell text.
+# <shell> is set for a `-c` script: reading `$?` into a log there saves nothing,
+# only `exit` hands the status on. <shell flags> holds `p` and
 # `e` when the shell running the text already has pipefail or errexit. Sets
 # SAW_GATE.
 analyse() {
-  local text=$1 script=$2 BARE EXPANDS
+  local text=$1 shell=$2 final_arg BARE EXPANDS
   local view line pending pipefail=0 errexit=0 reads_status=0 stmts=() seps=()
-  local i j last stages gate gate_before g pipe_msg="" trail_msg="" chain_gate="" in_c="" final
+  local i j last stages gate gate_before g pipe_msg="" trail_msg="" chain_gate="" in_c=""
   SAW_GATE=0
   [[ "$3" == *p* ]] && pipefail=1
   [[ "$3" == *e* ]] && errexit=1
@@ -118,13 +125,20 @@ analyse() {
   [[ "$EXPANDS" == *PIPESTATUS* ]] && pipefail=1 reads_status=1
   [[ "$EXPANDS" =~ (^|[[:space:];\&])set[[:space:]]+(-[A-Za-z]*e|-o[[:space:]]+errexit) ]] && errexit=1
   [[ "$EXPANDS" == *'$?'* ]] && reads_status=1
-  if [ "$script" = 1 ]; then
-    # A script ending `exit <something but 0>` hands a saved status on.
+  if [ -n "$shell" ]; then
+    # A script hands a status on only through its closing `exit`: of a saved
+    # variable, or of `$?` (bare `exit` too) straight after the gate.
     reads_status=0
-    final=${stmts[${#stmts[@]}-1]}
-    [[ "$final" =~ ^[[:space:]]*exit([[:space:]]|$) ]] \
-      && ! [[ "$final" =~ ^[[:space:]]*exit[[:space:]]+0[[:space:]]*$ ]] && reads_status=1
-    in_c=" inside the \`bash -c\` script"
+    if [[ "$EXPANDS" =~ (^|[\;\&$'\n'])[[:space:]]*exit([[:space:]]+[^\;\&\|$'\n']*)?[[:space:]\;]*$ ]]; then
+      final_arg=${BASH_REMATCH[2]//[[:space:]\"]/}
+      if [[ "$final_arg" =~ ^\$\{?[A-Za-z_] ]]; then
+        reads_status=1
+      elif [[ -z "$final_arg" || "$final_arg" == '$?' ]] && [ "${#stmts[@]}" -ge 2 ] \
+           && [ -n "$(gate_word "${stmts[${#stmts[@]}-2]##*|}")" ]; then
+        reads_status=1
+      fi
+    fi
+    in_c=" inside the \`$shell -c\` script"
   fi
 
   for i in "${!stmts[@]}"; do
@@ -158,23 +172,25 @@ analyse() {
 }
 
 # Cheap word gate before the scan.
-if [[ "$TEACH_COMMAND" =~ (all\.sh|job-run|pr_settle|pre-report-gate|fix-check|pytest|\.test\.sh|test|check) ]] \
+if [[ "$TEACH_COMMAND" =~ (all\.sh|run-narrowed|job-run|pr_settle|pre-report-gate|fix-check|pytest|\.test\.sh|test|check) ]] \
    && [[ "$TEACH_COMMAND" =~ (\||;|$'\n') ]]; then
-  # The quoted `-c` scripts first (#2362): the outer view drops them. A gate in
-  # one makes the shell running it a gate of the outer command too.
+  # The quoted `-c` scripts (#2362): the plain view drops them, so a reader
+  # hands out each one, and the command with a placeholder where it stood.
+  records=()
   if [[ "$TEACH_COMMAND" =~ sh[[:space:]].*-[A-Za-z]*c[[:space:]] ]]; then
-    scripts=()
-    mapfile -d '' -t scripts < <(printf '%s' "$TEACH_COMMAND" \
+    mapfile -d '' -t records < <(printf '%s' "$TEACH_COMMAND" \
       | python3 "$teach_dir/block-footguns.py" --c-scripts 2>/dev/null || printf 'error\0')
-    if [ "${scripts[-1]-}" = error ]; then
+    if [ "${#records[@]}" -eq 0 ] || [ "${records[${#records[@]}-1]}" = error ]; then
       teach_add "Flag hook error: could not read the \`bash -c\` script (block-footguns.py --c-scripts failed), so a masked exit status inside it is not flagged."
-    else
-      for ((n = 0; n + 1 < ${#scripts[@]}; n += 2)); do
-        analyse "${scripts[n+1]}" 1 "${scripts[n]}"
-        [ "$SAW_GATE" = 1 ] && SHELL_GATE=1
-      done
+      records=()
     fi
   fi
-  analyse "$TEACH_COMMAND" 0 ""
+  [ "${#records[@]}" -gt 0 ] || records=(- "" "" "$TEACH_COMMAND")
+  # Records come inner script first, the command itself (id `-`) last.
+  for ((n = 0; n + 3 < ${#records[@]}; n += 4)); do
+    analyse "${records[n+3]}" "${records[n+2]}" "${records[n+1]}"
+    [ "$SAW_GATE" = 1 ] && [[ "${records[n]}" =~ ^[0-9]+$ ]] \
+      && GATE_SCRIPTS[records[n]]="${records[n+2]} -c"
+  done
 fi
 teach_emit

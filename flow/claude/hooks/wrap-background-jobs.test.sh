@@ -174,7 +174,9 @@ mentions_wrapped skipped "cd /x && TESTS_JOBS=4 job-run --name x -- true"
 mentions_wrapped skipped 'command -v job-run >/dev/null && JOB_RUN_TIMEOUT=0 job-run --name x -- true'
 mentions_wrapped skipped "bash -c 'job-run --name x -- true'"
 mentions_wrapped skipped "bash -lc 'cd /x; TESTS_JOBS=4 job-run --name x -- true'"
-mentions_wrapped skipped 'cd /x && bash -c "command -v job-run && job-run --name x -- true"'
+mentions_wrapped skipped 'cd /x && bash -c "command -v job-run && X=1 job-run --name x -- true"'
+mentions_wrapped skipped "git pull && TESTS_JOBS=4 job-run --name x -- true"
+mentions_wrapped skipped "false || exit 1; TESTS_JOBS=4 job-run --name x -- true"
 mentions_wrapped wrapped "bash -c 'echo job-run --name x'"
 mentions_wrapped wrapped "TESTS_JOBS=4 bash tests/all.sh"
 mentions_wrapped wrapped "command -v job-run && python3 hunt.py"
@@ -214,6 +216,28 @@ for loop in 'until [ "$(gh run list -q .[0].status)" = completed ]; do sleep 5; 
     && ok "a poll loop is denied naming pr_settle.py and gh run watch: $loop" \
     || no "a poll loop is denied naming pr_settle.py and gh run watch: $loop" "rc=$rc body=$body"
 done
+
+# An already-wrapped command still gets the poll-loop deny (#1705) for what
+# follows job-run, which no job-run would judge.
+for loop in 'TESTS_JOBS=4 job-run --name x -- true; until gh pr checks 5; do sleep 30; done' \
+            "bash -c 'job-run --name x -- true; until gh pr checks 5; do sleep 30; done'" \
+            'job-run --name x -- true; until gh pr checks 5; do sleep 30; done'; do
+  pj=$(jq -nc --arg c "$loop" '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_use_id:"toolu_01AbCdEfGhIjKlMnOp",tool_input:{command:$c,run_in_background:true}}')
+  got=$(fire withjr "$pj"); body=${got#*|}
+  [ "$(printf '%s' "$body" | jq -r '.hookSpecificOutput.permissionDecision' 2>/dev/null)" = deny ] \
+    && ok "a poll loop behind job-run is denied: $loop" || no "a poll loop behind job-run is denied: $loop" "$body"
+done
+amp='{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_use_id":"toolu_01AbCdEfGhIjKlMnOp","tool_input":{"command":"TESTS_JOBS=4 job-run --name x -- true; sleep 9 &","run_in_background":true}}'
+got=$(fire withjr "$amp"); body=${got#*|}
+printf '%s' "$body" | jq -e '.systemMessage | test("trailing &")' >/dev/null 2>&1 \
+  && ok "a wrapped command ending in & says why" || no "a wrapped command ending in & says why" "$body"
+# The reader failing wraps the call and says so.
+mkdir -p "$tmp/nopy"; cp -P "$tmp/withjr"/* "$tmp/nopy/"; rm "$tmp/nopy/python3"
+printf '#!/bin/bash\nexit 1\n' > "$tmp/nopy/python3"; chmod +x "$tmp/nopy/python3"
+nopy=$(jq -nc '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_use_id:"toolu_01AbCdEfGhIjKlMnOp",tool_input:{command:"TESTS_JOBS=4 job-run --name x -- true",run_in_background:true}}')
+got=$(fire nopy "$nopy"); body=${got#*|}
+printf '%s' "$body" | jq -e '(.systemMessage | test("could not tell")) and .hookSpecificOutput.updatedInput' >/dev/null 2>&1 \
+  && ok "a failed reader wraps the call and says so" || no "a failed reader wraps the call and says so" "$body"
 
 blocked=0
 for j in "$bg" "$fg" "$noflag" "$wrapped" "$other" "$nocmd" \

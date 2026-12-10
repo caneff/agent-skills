@@ -59,11 +59,12 @@ outer shell.
   (`~/.cache/test-runs/runs.jsonl`, its `status`) is the check.
 
 The hook flags the seam, `job-run`, `pr_settle.py`, `pre-report-gate.sh`,
-`fix-check.sh`, `pytest`, `vitest`, `jest`, a `*.test.sh` suite, and
+`fix-check.sh`, `run-narrowed.mjs`, `pytest`, `vitest`, `jest`, a `*.test.sh`
+suite, and
 `npm|pnpm|yarn test`, `cargo|go|pants test`, `just|make test|check|check-full`.
 It reads the call's text only: a `for` loop over suites, or a gate behind a
 `$VAR` command, is not seen. It is silent when the call sets `pipefail` or
 `errexit`, or reads `$?` or `PIPESTATUS`. The quoted script of `bash -c` is
 read the same way, except that reading `$?` there saves nothing unless the
-script ends in `exit`; a pipe under `job-run -- bash -c` is not flagged, since
+script ends by exiting a saved variable, or `exit $?` straight after the gate; a pipe under `job-run -- bash -c` is not flagged, since
 `job-run` runs that shell with `pipefail`.
