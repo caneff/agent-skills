@@ -103,6 +103,12 @@ if [ -L "$tmp/home/.claude/settings.json" ] \
 else
   echo "FAIL claude/settings.json not symlinked under the scratch HOME: $(ls -la "$tmp/home/.claude/settings.json" 2>&1)"; fails=1
 fi
+if [ -L "$tmp/home/.gemini/config/plugins/chris-flow" ] \
+   && [ "$(readlink "$tmp/home/.gemini/config/plugins/chris-flow")" = "$repo/flow/agy" ]; then
+  echo "PASS agy plugin symlinked under the scratch HOME"
+else
+  echo "FAIL agy plugin not symlinked under the scratch HOME: $(ls -la "$tmp/home/.gemini/config/plugins/chris-flow" 2>&1)"; fails=1
+fi
 dispatch_out=$(HOME="$tmp/home" "$tmp/home/.local/bin/implement-dispatch" --repo "$tmp/nowhere" 1 2>&1)
 if [ -x "$tmp/home/.local/bin/implement-dispatch" ] && [ ! -L "$tmp/home/.local/bin/implement-dispatch" ] \
    && [ ! -e "$tmp/home/.local/bin/lane-fake" ] \
@@ -367,6 +373,34 @@ if [ "$rc" -eq 0 ] && printf '%s' "$link_out" | grep -q '^refusing: ' && printf 
   echo "PASS a second real file is refused, not moved over the first backup, and the install carries on"
 else
   echo "FAIL the existing .pre-flow backup was clobbered, the second file lost, or the refusal was fatal (rc=$rc): $link_out"; fails=1
+fi
+
+# A real directory at ~/.gemini/config/plugins/chris-flow must be moved outside
+# plugins/ (to ~/.gemini/config/chris-flow.pre-flow) so agy does not scan the
+# backup as a colliding plugin; a second real directory is refused.
+agy_block=$(sed -n '/^agy_plugin_dest=/,/^fi$/p' "$repo/flow/install.sh")
+mkdir -p "$lh/.gemini/config/plugins/chris-flow"
+printf 'old\n' > "$lh/.gemini/config/plugins/chris-flow/marker"
+link_out=$(run_link "$agy_block") || { echo "FAIL agy plugin move-aside failed: $link_out"; fails=1; }
+if [ -L "$lh/.gemini/config/plugins/chris-flow" ] \
+   && [ "$(readlink "$lh/.gemini/config/plugins/chris-flow")" = "$repo/flow/agy" ] \
+   && [ "$(cat "$lh/.gemini/config/chris-flow.pre-flow/marker" 2>/dev/null)" = "old" ] \
+   && [ ! -e "$lh/.gemini/config/plugins/chris-flow.pre-flow" ]; then
+  echo "PASS a real agy plugin dir is backed up outside plugins/ and replaced by the link"
+else
+  echo "FAIL agy plugin move-aside did not back up outside plugins/: $link_out"; fails=1
+fi
+rm "$lh/.gemini/config/plugins/chris-flow"
+mkdir -p "$lh/.gemini/config/plugins/chris-flow"
+printf 'second\n' > "$lh/.gemini/config/plugins/chris-flow/marker"
+link_out=$(run_link "$agy_block; echo \"link_refused=\$link_refused\""); rc=$?
+if [ "$rc" -eq 0 ] && printf '%s' "$link_out" | grep -q '^refusing: ' \
+   && printf '%s' "$link_out" | grep -q '^link_refused=1$' \
+   && [ "$(cat "$lh/.gemini/config/chris-flow.pre-flow/marker")" = "old" ] \
+   && [ "$(cat "$lh/.gemini/config/plugins/chris-flow/marker")" = "second" ]; then
+  echo "PASS a second real agy plugin dir is refused without clobbering the first backup"
+else
+  echo "FAIL second real agy plugin dir was not refused cleanly (rc=$rc): $link_out"; fails=1
 fi
 
 # The interop repoint: ~/.bashrc is in no repo, so install.sh carries the line

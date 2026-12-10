@@ -46,6 +46,21 @@ link claude/CLAUDE.md           "$HOME/.claude/CLAUDE.md"
 # regular file.
 link claude/settings.json       "$HOME/.claude/settings.json"
 link claude/settings.local.json "$HOME/.claude/settings.local.json"
+# A real directory moved aside inside plugins/ would still be scanned by agy
+# and collide on plugin.json's "name": move it out of plugins/ first.
+agy_plugin_dest="$HOME/.gemini/config/plugins/chris-flow"
+if [ -e "$agy_plugin_dest" ] && [ ! -L "$agy_plugin_dest" ]; then
+  if [ -e "$HOME/.gemini/config/chris-flow.pre-flow" ] || [ -L "$HOME/.gemini/config/chris-flow.pre-flow" ]; then
+    echo "refusing: $agy_plugin_dest is a real path and $HOME/.gemini/config/chris-flow.pre-flow already exists; move one aside" >&2
+    link_refused=1
+  else
+    mv "$agy_plugin_dest" "$HOME/.gemini/config/chris-flow.pre-flow"
+    echo "backed up existing $agy_plugin_dest -> $HOME/.gemini/config/chris-flow.pre-flow"
+    link agy "$agy_plugin_dest"
+  fi
+else
+  link agy "$agy_plugin_dest"
+fi
 # shellcheck source=hooks-manifest.sh
 . "$here/hooks-manifest.sh"
 # Hooks are not linked: settings.json calls each by its repo path (#1942).
