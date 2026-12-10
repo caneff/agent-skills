@@ -33,11 +33,12 @@ launching and resizing. Install it on the Windows side with
 claude mcp add windows-mcp --transport stdio -s user -- env -u WSL_INTEROP "BASH_ENV=$HOME/.agents/skills/flow/bin/wsl-interop-repoint.sh" bash -c "exec $HOME/.agents/skills/flow/bin/mcp-exit-log windows-mcp /mnt/c/Users/<user>/.local/bin/windows-mcp.exe serve"
 ```
 
-**When a call fails with `Connection closed`**, the server has ended. Read the
-last line of `~/.cache/mcp-exit/windows-mcp.log` before reconnecting: it holds
-the time, the exit code or signal and the last stderr lines
-(`flow/bin/mcp-exit-log`'s docstring names the fields). No line for that death
-means the wrapper itself was killed or never ran.
+**When a call fails with `Connection closed`**, the server has ended. Read
+`~/.cache/mcp-exit/windows-mcp.log` before reconnecting. Every session appends
+to it, so take the line whose `client` is your Claude process (`echo $PPID` in
+a Bash call). It holds the time, the exit code or signal and the last stderr
+lines (`flow/bin/mcp-exit-log`'s docstring names the fields). No line for that
+death means the wrapper was killed, never ran or could not write the log.
 
 It also ships `PowerShell`, `Registry`, `Process` and `FileSystem` tools — a
 wide grant. Treat those four as arbitrary-code-execution-on-Windows; don't

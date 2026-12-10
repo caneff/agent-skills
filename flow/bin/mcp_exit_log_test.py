@@ -11,6 +11,7 @@ import select
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("mcp-exit-log")
@@ -48,7 +49,7 @@ def test_a_clean_exit_is_logged_and_stdio_passes_through(tmp_path):
     assert done.stderr == b"bye\n"
     [record] = records(tmp_path)
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", record.pop("time"))
-    assert record == {"exit": 0, "stderr": ["bye"]}
+    assert record == {"exit": 0, "client": os.getpid(), "stderr": ["bye"]}
 
 
 def test_a_failing_exit_is_logged_with_its_code_and_last_stderr_lines(tmp_path):
@@ -149,3 +150,74 @@ def test_an_unwritable_log_keeps_the_server_exit_code_and_says_so(tmp_path):
 
     assert done.returncode == 5
     assert b"mcp-exit-log: cannot write" in done.stderr
+
+
+def test_a_signal_after_the_server_has_exited_is_not_blamed_for_the_end(tmp_path):
+    # The sleeping child holds stderr, so the wrapper is still draining it.
+    server = (
+        "import os, subprocess, sys; "
+        "p = subprocess.Popen(['sleep', '20'], stdout=subprocess.DEVNULL); "
+        "print(os.getpid(), p.pid, flush=True); sys.exit(4)"
+    )
+    wrapper = start(tmp_path, server)
+    server_pid, orphan_pid = map(int, wrapper.stdout.readline().split())
+    try:
+        deadline = time.monotonic() + 10
+        while Path(f"/proc/{server_pid}").exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        wrapper.send_signal(signal.SIGTERM)
+
+        assert wrapper.wait(timeout=10) == 4
+        [record] = records(tmp_path)
+        assert record["exit"] == 4
+        assert "received" not in record
+    finally:
+        os.kill(orphan_pid, signal.SIGKILL)
+
+
+def test_stderr_written_just_after_the_server_exits_is_recorded(tmp_path):
+    late = (
+        "import subprocess; "
+        "subprocess.Popen(['sh', '-c', 'sleep 0.3; echo late >&2'], "
+        "stdout=subprocess.DEVNULL)"
+    )
+    done = run(tmp_path, late)
+
+    assert done.stderr == b"late\n"
+    assert records(tmp_path)[0]["stderr"] == ["late"]
+
+
+# Sends the wrapper a signal in the gap between its handlers going in and the
+# server existing, which no outside sender can hit on purpose.
+SIGNAL_DURING_START = """
+import runpy, signal, subprocess, sys
+real = subprocess.Popen
+def late(*args, **kwargs):
+    signal.raise_signal(signal.SIGTERM)
+    return real(*args, **kwargs)
+subprocess.Popen = late
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
+
+def test_a_signal_while_the_server_is_starting_still_reaches_it(tmp_path):
+    command = argv("import time; time.sleep(20)")[1:]
+    done = subprocess.run(
+        [sys.executable, "-c", SIGNAL_DURING_START, *command],
+        capture_output=True,
+        env={**os.environ, "HOME": str(tmp_path)},
+        timeout=10,
+    )
+
+    assert done.returncode == 128 + signal.SIGTERM
+    assert records(tmp_path)[0]["received"] == "SIGTERM"
+
+
+def test_a_client_that_closed_stderr_still_gets_a_record(tmp_path):
+    wrapper = start(tmp_path, "import sys; sys.stdin.read(); sys.stderr.write('x\\n')")
+    wrapper.stderr.close()
+    wrapper.stdin.close()
+
+    assert wrapper.wait(timeout=10) == 0
+    assert records(tmp_path)[0]["stderr"] == ["x"]
