@@ -140,25 +140,132 @@ leans on hook features `agy` does not have.
 
 ## 5. Counter-plan: one pilot experiment
 
-Correction (Chris, same day): `herdr` is the interface, so neither
-harness drops it. `herdr` 0.9.5 ships an `antigravity-cli` integration
-(`herdr integration status`: not installed, target
-`~/.gemini/config/hooks/herdr-agent-state.sh`; `claude` is installed, v9 < v11).
-So `agy` panes can show in `herdr`. Moving to `agy` does not cure the
-`resolve-controller` friction either: that is our addressing layer over
-`herdr`, and it would need porting from `SendMessage` to `agy`'s
-`send_message`.
+`herdr` is the interface (Chris, same day), so it stays on either harness.
+The `antigravity-cli` integration is installed (v4, 2026-12-09). The earlier
+draft of this section said the messaging layer would port from `SendMessage`
+to `agy`'s `send_message`. That was wrong; see section 6, item 1.
 
-Highest-signal test: install the `antigravity-cli` integration. Run a ready
-3-4 slice spec, one with a Claude baseline run of similar size, with an `agy`
-controller and `agy` workers in `herdr` panes. Port four hooks:
-`block-dangerous-git`, `worker-dirty-stop` as `Stop`, `fast-forward-primary`,
-and one `teach-*`. Measure slices landed with the gate green, human
-interventions, weekly quota % and wall time against the baseline. Add two
-canaries: one slice that fails on purpose, and one guard broken on purpose.
+Topology: the narrow hybrid (section 6, item 3). The controller and each slice
+worker run in their own `herdr` pane. Only the review axes run as native
+subagents.
 
-- **Go**: every slice lands, both canaries block, controller-worker messaging
-  is no worse than the #2050 rate, interventions are no worse than the
+### Plumbing the pilot needs, and nothing more
+
+1. **Worker to controller: outbox file plus doorbell.** The worker writes its
+   report to `~/.cache/spec-run/<run-id>/inbox/<clump>-<n>.json`, using an
+   atomic write (temp file, then `mv`). Then it runs
+   `herdr agent prompt <controller> "inbox: <clump>"` without `--wait`. On
+   `agent_blocked` it retries every 30 s for up to 10 minutes, under
+   `job-run`. The file is the message; the prompt only wakes the controller.
+   A lost doorbell costs a delay, not the report. On each turn the controller
+   reads `inbox/`, acts, and moves what it has read to `inbox/read/`.
+   `runfile.py` stays controller-only (its header, lines 22-23). The
+   controller to worker direction is `herdr agent prompt <worker>` with the
+   same retry. `herdr` routes by live agent name, so `resolve-controller` is
+   not used on this path.
+2. **Sandbox access to `herdr.sock`.** Either allow
+   `/home/caneff/.config/herdr` in `agy`'s sandbox, or run the doorbell
+   unsandboxed. This is unverified (section 6, item 2), so test it first.
+3. **Liveness that sees `agy`.** Before the pilot's first merge,
+   `merge-cleanup` and `drain` need a check that sees `agy`, because both
+   currently miss it (section 6, item 2). For the pilot, do the merges and
+   cleanups by hand and run neither tool on `agy` worktrees.
+4. **Hooks, in `~/.gemini/config/hooks.json`.** Port `block-dangerous-git`
+   (emit a `deny` decision in JSON on every refusal path, including a missing
+   lib), `worker-dirty-stop` as a `Stop` hook returning `continue`, and the
+   doorbell-retry wrapper. That's three in total; the `teach-*` and
+   `fast-forward-primary` ports wait until after the pilot.
+5. **Review axes.** Run the three `diff-reviewer` axes through
+   `invoke_subagent` in the controller pane with `Workspace="inherit"`. They
+   need Bash: `witness-check.sh` runs mutations
+   (`flow/claude/agents/diff-reviewer.md` 5).
+
+### The run
+
+Take a ready 3-4 slice spec that has a Claude baseline run of similar size.
+Add three canaries:
+- a slice that fails on purpose;
+- a guard broken on purpose;
+- a worker that ends its turn on a background test run, which is the
+  false-`idle` case.
+
+Measure on both runs: slices landed with the gate green, interventions,
+weekly quota %, wall time, and how many reports reached the controller.
+
+- **Go**: every report arrives (doorbell retries allowed), every slice lands,
+  every canary blocks or is detected, interventions are no worse than the
   baseline, and quota allows at least 3 such specs a week.
-- **No-go**: any guard lets a forbidden git command through, worker reports go
-  missing, or one spec takes over a third of weekly quota.
+- **No-go**: a report is lost, a guard lets a forbidden git command through,
+  a worktree with live work is removed, or one spec takes over a third of
+  weekly quota.
+
+## 6. Gemini follow-up check (`2026-12-09-agy-herdr-integration-analysis.md`)
+
+### 1. Cross-pane messaging: confirmed, with one gap
+
+- `ConversationService` has only Create, List, Get, Update and Delete
+  (`agy:conversations/SKILL.md` 50, 92, 121, 149, 181). There is no call that
+  adds a message to a live conversation, and lines 20-22 point in-turn
+  messaging at `invoke_subagent`/`send_message`. That `send_message` cannot
+  reach another process's conversation is likely but undocumented; nothing
+  here tested it.
+- `herdr agent prompt` refuses with `agent_blocked` at a dialog, and a
+  successful submit "does not prove the agent started a turn"
+  (`herdr --skill` 145). With `--wait`, an agent that is already working may
+  satisfy the wait with its current turn (147). What `agy` does with text
+  typed during a turn is undocumented. The pilot's doorbell design avoids
+  depending on it.
+- What Gemini missed: Claude's `SendMessage` is a real out-of-band inbox. Each
+  session has a `messagingSocketPath` (`flow/lane/src/sessions.rs` 17-18).
+  This is a Claude advantage the switch gives up. The #2050 failures were in
+  naming, not delivery.
+- The options compared:
+  - `herdr agent prompt` alone: reports are lost on `agent_blocked`, with
+    unknown behaviour mid-turn.
+  - A file dropbox with polling: an idle controller would have to spin
+    (`CLAUDE.md` forbids poll loops).
+  - Native subagents: they need Option 2's topology.
+  - Dropbox plus doorbell, as in section 5: wins.
+
+### 2. False `idle` and the sandbox: confirmed, and worse than stated
+
+- The idle rule: `agy.toml` 25-27 and `herdr --skill` 59, as Gemini quoted.
+- `merge-cleanup` is the real danger. An idle or done agent in the worktree
+  gets its pane closed and the removal proceeds
+  (`flow/lane/src/bin/merge_cleanup.rs` 523-525, 556; `herdr.rs` 62-64).
+  Gemini missed the second guard, the Claude session registry
+  (`merge_cleanup.rs` 514). It reads `~/.claude/sessions/*.json` and returns
+  empty when that directory has nothing (`sessions.rs` 47-48). An `agy`
+  session never appears there, so both guards pass, and a worktree with live
+  background work or subagents is removed. That is defect class 1.
+- `drain` already looks past `idle` with `live_work` (`drain/drain.py`
+  1414-1416). Gemini says it doesn't, which is wrong. But `live_shell` matches
+  Claude's `/shell-snapshots/snapshot-` (`drain.py` 339) and so sees no `agy`
+  shell. For an `agy` worker the result is resume prompts and a false
+  `IdleAfterResume`. If a PR is already open it returns `"pr"` while
+  background work still runs (1523-1525).
+- `implement-dispatch` treats an idle agent as still counting
+  (`implement_dispatch.rs` 1606-1607), so false `idle` does no harm there.
+- The `herdr.sock` sandbox block is unverified. The socket is
+  `/home/caneff/.config/herdr/herdr.sock`. `agy`'s docs say only that the
+  sandbox can refuse local HTTP to its own server (`conversations/SKILL.md`
+  43-46).
+- Gemini item 4 is wrong: installing the integration does not move state
+  detection onto hooks. The v4 hook is session-only: "Lifecycle state comes
+  from Herdr's screen detection" (`~/.gemini/config/hooks/herdr-agent-state.sh`
+  8-9). The `agy.toml` manifest dates from 1.2.17 (line 7) and stays the only
+  state source.
+- Gemini's line 14 is half right. `ANTIGRAVITY_CONVERSATION_ID` gives a worker
+  its own id (`conversations/SKILL.md` 40). `merge-cleanup` needs every live
+  session in a worktree, which only `herdr agent list` session ids can give,
+  and only for sessions inside `herdr`.
+
+### 3. Topology verdict: the narrow hybrid
+
+It has the lowest cost, because it is today's shape: coding workers in
+`herdr` panes, and review axes as in-process subagents (the `diff-reviewer`
+agent). Option 2 hides workers from the interface Chris uses, and a killed
+subagent's workspace is deleted. Gemini's warning against splitting coding
+workers across both worlds is right. One correction: the review axes are not
+read-only, since they run Bash and mutation checks. They still never need
+their own worktree or `ask` gates, which is the property that matters.
