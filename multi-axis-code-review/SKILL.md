@@ -193,7 +193,7 @@ reviewers each defaulting to 8 workers is 24 cores for one diff.
 
 Every prompt carries only the **diff, the commit list, the spec/standards sources, the settled decisions and the id prefix** — never this session's plan, reasoning, or messages. When this session authored the change, leaked rationale makes the reviewer read your *intent* instead of the code, recreating the same-context blindness the parallel sub-agents exist to remove. Feed the artifacts, not the thinking behind them.
 
-The brief carries its own report path, `<dir>/review-<axis>-<n>.md` (`render-brief.py` writes it into the brief; append nothing to the prompt for it), `<axis>` being `standards`, `spec` or `correctness`, `<n>` the issue number from step 2 (or the branch name if there is none). `/tmp` is wiped at every boot here and herdr workers never set `$CLAUDE_JOB_DIR`, so these reports — the only record of what each reviewer said — need a home that survives: `~/.cache/agent-reviews/<repo>/`. Never point the report at `./.scratch/` or anywhere under the repo — an untracked file there blocks `git worktree remove` (and so `ship`).
+The brief carries its own report path, `<dir>/review-<axis>-<n>.md` (`render-brief.py` writes it into the brief; append nothing to the prompt for it), `<axis>` being `standards`, `spec` or `correctness`, `<n>` the issue or PR number (§ 4, *`<n>` is always a number*). `/tmp` is wiped at every boot here and herdr workers never set `$CLAUDE_JOB_DIR`, so these reports — the only record of what each reviewer said — need a home that survives: `~/.cache/agent-reviews/<repo>/`. Never point the report at `./.scratch/` or anywhere under the repo — an untracked file there blocks `git worktree remove` (and so `ship`).
 
 A finding whose failure cannot occur here is disputed under
 `implement/SKILL.md` § Review's reachability bar, whatever its rating. Every
@@ -279,6 +279,12 @@ correctness row. An `unknown` stays `unknown`. A refusal is reported like the
 review's own: the script exits 4 and the reviewer puts the stderr on the first
 line of its summary.
 
+**`<n>` is always a number** (#2393): the issue number from step 2, else the
+number of the PR under review (a repo numbers both from one sequence, so they
+never collide). Never a branch name: `review_ledger.py` and the sidecar
+filenames key on the number, and `render-brief.py` refuses anything else. With
+neither an issue nor a PR, file the ticket first (`/file-ticket`).
+
 **Expand `<dir>` yourself before writing the prompt**, and prune anything
 untouched for 14 days, the same folder style and retention `job-run` gives
 `~/.cache/agent-jobs` — this sidecar lives in the same directory as the
@@ -294,7 +300,7 @@ with the ledger's `fold_repo`, so a checkout named `agent-skills` writes
 dir=$(python3 ~/.agents/skills/multi-axis-code-review/review_ledger.py cache-dir) || exit 1
 mkdir -p "$dir"
 find "$dir" -maxdepth 1 -type f -mtime +13 -delete  # +13, not +14: find's -mtime +N means "older than N+1 days"
-n=<issue number from step 2, or the branch name>
+n=<issue number from step 2, else the PR number>
 worktree=<the worktree under review>
 # Declared generated paths (#1218): the reviewed tree's own
 # docs/agents/review-generated-paths.txt, one git pathspec per line, blank lines

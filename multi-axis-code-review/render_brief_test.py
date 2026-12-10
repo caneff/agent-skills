@@ -457,28 +457,14 @@ def test_a_bad_input_writes_no_brief_and_prints_no_line(wt, tmp_path, home):
     assert not (home / "skills").exists()
 
 
-def test_a_branch_name_given_as_the_ticket_cannot_name_a_directory(wt, diff, home):
-    args = [
-        "python3",
-        RENDER,
-        "--axis",
-        "standards",
-        "--repo",
-        "skills",
-        "--worktree",
-        wt,
-        "--ticket",
-        "feature/x",
-        "--base",
-        "origin/main",
-        "--diff",
-        diff,
-        "--diff-command",
-        "d",
-    ]
-    done = subprocess.run(args, capture_output=True, text=True)
-    assert done.returncode == 0, done.stderr
-    assert (home / "skills" / "brief-feature-x-standards.md").is_file()
+@pytest.mark.parametrize("ticket", ["pr2385", "feature/x", "975-983", "0", " 7"])
+def test_a_ticket_the_ledger_cannot_key_on_is_refused_with_no_brief(
+    wt, diff, home, ticket
+):
+    code, line, err = render_line(wt, diff, "--ticket", ticket)
+    assert code == 2 and line == "", (line, err)
+    assert "--ticket" in err and "issue or PR number" in err, err
+    assert not (home / "skills").exists()
 
 
 # A second review round names its own files and continues the first round's finding ids.
