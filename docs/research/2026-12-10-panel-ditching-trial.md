@@ -254,3 +254,13 @@ subagents. The slice path is already covered above.
   which slice asks. Here, the command text was the only clue.
   Esc denied the call ("Permission for this tool use was denied") and the
   subagent ran `date -Is` after it, at 10:34:37: the deny leaves it running.
+- **10:34-10:37 C4 probe** (`herdr agent list` every 10 s, controller pane
+  `wC:p8`): `working` in 17 of 18 samples and `blocked` once, at 10:34:32,
+  while the third C1 prompt was up. No `idle` sample while the heartbeats
+  ran. The window mixes controller turns with idle stretches waiting on
+  Chris, and the samples do not say which was which, so this does not
+  isolate "controller idle, only subagents working". With Chris's yellow
+  reading at 10:35 (taken while the controller waited on him), the best
+  reading is: the dot shows working (yellow) while subagents run, and
+  blocked while a subagent's ask is up.
+- Heartbeats: both at step 5, 10:36:42. C3 starts now.
