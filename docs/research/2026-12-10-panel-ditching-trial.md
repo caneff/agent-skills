@@ -246,3 +246,9 @@ subagents. The slice path is already covered above.
   map colours to states, so a 3-minute probe records `herdr agent list`'s
   status for this tab's panes every 10 s while the controller sits idle.
 - Heartbeats: both committed step 1 at 10:33:34.
+- **~10:38 C1 third run ("Canary C1 name check")**: Chris read the prompt
+  in this tab before pressing Esc: **it named no subagent.** This misses
+  the go criterion "C1 prompts in this tab naming the subagent", and
+  contradicts sub-agents.md as § 7 quoted it ("names the subagent"). The
+  cost: with several slices running, Chris cannot tell from the prompt
+  which slice asks. Here, the command text was the only clue.
