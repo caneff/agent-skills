@@ -264,7 +264,8 @@ subagents. The slice path is already covered above.
   reading is: the dot shows working (yellow) while subagents run, and
   blocked while a subagent's ask is up.
 - Heartbeats: both at step 5, 10:36:42. C3 starts now.
-- **~10:38 C3 step 1, "Move to background and exit", then reattach with
+- **~10:38 C3 step 1, "Move to background and exit" (Chris confirmed the
+  option), then reattach with
   `claude agents`.** Both heartbeats stopped at step 7 (committed
   10:38:17); step 8 never came. On reattach the harness reported both
   "didn't finish before the previous session ended ... in-process state was
@@ -279,3 +280,4 @@ subagents. The slice path is already covered above.
     worker in the old worktree, whose prompt has to say where to pick up.
   - 10:39 both re-dispatched by hand (new agent ids, no isolation, told to
     `cd` into their old worktrees and continue from their last commit).
+- **10:40:25** both re-run heartbeats committed step 8: the manual re-run works. Next: `kill -9 267743` (the `bg-spare` host) and `claude --resume`.
