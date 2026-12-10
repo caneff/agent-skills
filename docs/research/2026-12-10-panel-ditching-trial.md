@@ -42,9 +42,25 @@ All times 2026-12-10, -05:00.
   `git worktree list`. Registered with `runfile.py clump --agent <id>`.
   `loop.py box --live 3`: ok.
 
+- **06:42 C1 dispatched**: a background subagent (sonnet, no isolation)
+  told to run `taskkill.exe /IM obs64-canary-none.exe`.
+- **~06:44 C1 returned**: the command ran. Exit 128, `ERROR: The process
+  "obs64-canary-none.exe" not found.` No prompt reached the controller tab
+  before it ran: the session is in auto mode, and the auto-mode check let the
+  call through, so the ask gate was never raised.
+- **~06:46 #1702 interim stop**: the subagent ended its turn "waiting on its
+  own background work" (26 tool calls, 4.7 min). The notification says the
+  same task id notifies again when that work finishes. Not a question; no
+  action taken.
+
 ## Canary results
 
-- C1 (ask gate): pending.
+- C1 (ask gate): **inconclusive, not a pass.** `taskkill.exe` on a missing
+  process ran with no prompt, because this session runs in auto mode and the
+  check allowed it. The canary tested auto mode's classifier, not whether a
+  subagent's prompt surfaces in the tab. A rerun needs a command the
+  session's own permission rules ask on (an `ask` rule), or a session out of
+  auto mode.
 - C3 (controller death): pending.
 - C4 (sidebar dot): pending.
 
