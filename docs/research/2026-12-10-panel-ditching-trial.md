@@ -217,3 +217,17 @@ with at least two slices in flight for C3 and C4, and a C1 whose prompt Chris
 reads (subagent named or not) and denies with Esc. Chris ruled (07:30) a
 second trial goes ahead. Findings 2-4 are the code changes a
 subagent dispatcher would need either way.
+
+## Trial 2: canaries on throwaway subagents (Chris ruled "y", 10:32)
+
+No spec in any Node repo had two clear slices (`frontier.py` over the active
+repos: #1684 and #1685 one each), so C1, C3 and C4 run on throwaway
+subagents. The slice path is already covered above.
+
+- **10:32 dispatch**: heartbeat A and heartbeat B (sonnet, isolation
+  worktree, background), branches `canary-hb-a` and `canary-hb-b` off
+  `b00444b7`, never pushed. Each does 25 steps of a 45 s CPU workload and
+  a commit to `canary-hb.txt`, one tool call each, and resumes from its last
+  commit if interrupted. A commit's timestamp shows when the subagent was
+  alive. The C1 rerun subagent (sonnet, no isolation) runs
+  `taskkill.exe /IM obs64-canary-none.exe` (an `ask` rule), then `date -Is`.
