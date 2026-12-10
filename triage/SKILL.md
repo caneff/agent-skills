@@ -47,7 +47,7 @@ State transitions: an unlabeled issue normally goes to `needs-triage` first; fro
 
 ## Invocation
 
-The maintainer invokes `/triage` and describes what they want in natural language. Interpret the request and act. A bare `/triage`, with nothing else said, means **prep as much as possible for drain**: the round's goal is to move every ticket it can to `ready-for-agent` with an agent brief, because `drain` works only that queue (`drain/drain.py`, `READY, HUMAN, CLAIMED =`). Run § Show what needs attention, offer the batch option, and take each item as far toward `ready-for-agent` as its evidence allows. Examples:
+The maintainer invokes `/triage` and describes what they want in natural language. Interpret the request and act. A bare `/triage`, with nothing else said, means **prep as much as possible for drain**: the round's goal is to move every ticket it can to `ready-for-agent` with an agent brief, because `drain` works only that queue (`drain/drain.py`, `READY, HUMAN, CLAIMED =`). Run § Show what needs attention, offer the batch option, and take each item as far toward `ready-for-agent` as its evidence allows, grilling the maintainer's own `needs-info` tickets in the same round (§ Show what needs attention). Examples:
 
 - "Show me anything that needs my attention"
 - "Let's look at #42" (issue or PR)
@@ -72,7 +72,15 @@ Query the issue tracker and present five buckets, oldest first:
 2. **`needs-triage`** — evaluation in progress.
 3. **`needs-info` with reporter activity since the last triage notes** — needs re-evaluation.
 4. **`backlog` whose gate has since closed** — the blocking issue is closed, or the named condition has passed. Read each one's gate comment; a parked issue nobody re-reads is a forgotten issue with better labelling.
-5. **Every other open `needs-info`** — each one bucket 3 does not already list. A ticket the maintainer or their agents filed waits on grilling (`docs/agents/triage-labels.md` defines `needs-info` for it as "Needs grilling"), not on a reporter, so no reporter activity ever surfaces it in bucket 3. Each of those needs grilling before it has a route, so it is contested and the batch option asks these one at a time (this file, § Offer the batch option). An outside reporter's issue that is still waiting on the reporter stays as it is: list it, do not grill it.
+5. **Every other open `needs-info`** — each one bucket 3 does not already list. A ticket the maintainer or their agents filed waits on grilling (`docs/agents/triage-labels.md` defines `needs-info` for it as "Needs grilling"), not on a reporter, so no reporter activity ever surfaces it in bucket 3. Each of those needs grilling before it has a route, so it is contested (this file, § Offer the batch option). An outside reporter's issue that is still waiting on the reporter stays as it is: list it, do not grill it.
+
+**A bare `/triage` grills the maintainer's own `needs-info` tickets** in the same
+round, whether bucket 3 or bucket 5 lists them. Take them one ticket at a time:
+gather context and verify the claim, then go straight to step 4 and grill until
+the ticket has a route. Starting the grilling is how its contested question is
+asked, so never ask first whether to grill. A ticket whose notes name an event
+it waits on, with no question left for the maintainer (a bot-filed nightly
+failure waiting on the next run), is listed as it is.
 
 When PRs are in scope, include external PRs in these buckets and tag each line `[PR]` or `[issue]`. Discovery surfaces only *external* PRs (the tracker config defines who counts as external) — a collaborator's in-flight PR is not triage work. This filter is discovery-only; an explicitly named PR is always triaged regardless of author.
 
@@ -144,7 +152,8 @@ decided by the agent:
 - an item that resembles an existing `.out-of-scope/` entry, or reverses one;
 - an item whose claim did not verify, or whose evidence is thin, so the route
   rests on a guess;
-- an item that needs grilling (step 4) before it has a route;
+- an item that needs grilling (step 4) before it has a route: the grilling is
+  its question;
 - an item whose route depends on a contested item;
 - an item whose state roles conflict (§ Roles), a design or scope decision
   (large-list bucket 1), or a transition that looks unusual.
@@ -160,7 +169,7 @@ rejection decided by the maintainer's answer is applied then, not before.
 
 2. **Verify the claim.** Before recommending or grilling, check that the claim holds up. For a bug, reproduce it from the reporter's steps. For a PR, confirm the diff does what it claims — check it out, run the relevant tests or commands. Record what happened: confirmed (with code path), failed, or insufficient detail (a strong `needs-info` signal). A confirmed verification makes a much stronger agent brief.
 
-3. **Recommend.** Tell the maintainer your category and state recommendation with reasoning, the verification result, and a brief codebase summary relevant to the request — including whether it's already implemented. Wait for direction.
+3. **Recommend.** Tell the maintainer your category and state recommendation with reasoning, the verification result, and a brief codebase summary relevant to the request — including whether it's already implemented. Wait for direction, except on a ticket a bare `/triage` grills (§ Show what needs attention).
 
 4. **Grill (if needed).** If the request needs fleshing out, call the Skill tool twice, for "grilling" and "domain-modeling", and grill it into shape a round of questions at a time, sharpening domain terms and updating `GLOSSARY.md`/ADRs inline as decisions land.
 
