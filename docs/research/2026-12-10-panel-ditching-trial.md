@@ -137,6 +137,18 @@ All times 2026-12-10, -05:00.
 - **07:08 #1701 gate**: tree-only gate clean; label `ready-for-agent`, base
   `spec-1687`, CLEAN, fix-check 0, base in head. Rerun started.
   C3 not yet run by Chris; from here only #1704 is in flight.
+- **~07:08 #1704 return: "PR up"**, PR #1737, head `5a7d73fb`, 55 tool
+  calls, about 10 min. Not a question. Adds eslint 10.16.0 and neostandard
+  0.14.2 (pinned), removes standard; the spec's C2 ruling covers the swap.
+  Rule differences listed in the PR body and `docs/agents/lint.md`. The
+  worker ran the main-based narrowed line (`origin/main`), which widened to
+  the full suite: 4645 pass, 0 fail. Its `live-switch-gate.mjs` printed
+  "skipped, a branch is checked out" rather than exit 75.
+- **07:09 #1704 gate**: tree-only gate clean; label `ready-for-agent`, base
+  `spec-1687`, CLEAN, fix-check 0. Its merge waits on #1736's, then gets
+  its own rerun on the merge tree.
+- **No slice in flight from here.** Chris did not start C3 while two (or
+  one) slices ran: the window closed at 07:08.
 
 ## Canary results
 
