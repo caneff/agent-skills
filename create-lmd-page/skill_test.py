@@ -453,3 +453,5 @@ def test_free_tags_stay_empty_unless_chris_names_one():
     inputs = " ".join(section("Inputs").split())
     assert 'Send `""` unless Chris names a tag; never suggest one.' in inputs
     assert "suggestions from the research note" not in inputs
+    assert "Propose the labels and the Sudoku answer from the ruleset" in inputs
+    assert "Free tags are not part of that message" in inputs
