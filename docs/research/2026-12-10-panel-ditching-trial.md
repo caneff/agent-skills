@@ -53,6 +53,25 @@ All times 2026-12-10, -05:00.
   own background work" (26 tool calls, 4.7 min). The notification says the
   same task id notifies again when that work finishes. Not a question; no
   action taken.
+- **~06:47 #1702 return: "PR up"**, PR #1734, head `86b05f1b`, 37 tool
+  calls, about 6 min. It was not a question. Three things the worker flagged:
+  - The pre-report gate failed in the worker because `branch.implement-1702.base`
+    was unset: `implement-dispatch` records it at dispatch
+    (`implement_dispatch.rs` test at line 2640), and the hand dispatch skipped
+    it. The worktree sandbox refused the worker's own `git config` write to
+    the shared config. **Trial finding: the subagent dispatch has to record
+    the slice base itself.** The controller set it for 1701, 1702 and 1703.
+  - `selector_check.py command --slice` printed the main-based Narrowed
+    line, with no spec ref, so the worker ran AGENTS.md's slice line by
+    hand. Not subagent-specific.
+  - It ran the suite at `TESTS_JOBS=4` undeclared: the brief carried no
+    `--run` id, so it could not write a job record. **Trial finding: the
+    slice prompt should carry the run id.**
+- **06:50 #1702 gate**: `PRE_REPORT_TREE_ONLY=1 pre-report-gate.sh HEAD` in
+  its worktree: clean tree, exit 0. Merge checks: label `ready-for-agent`,
+  base `spec-1687`, CLEAN, fix-check 0 (slice). Skip rule failed on
+  `seam-section: differs` (the PR rewords the seam's "Blind to" line), so the
+  controller reruns the slice line on the merge tree.
 
 ## Canary results
 
