@@ -264,3 +264,18 @@ subagents. The slice path is already covered above.
   reading is: the dot shows working (yellow) while subagents run, and
   blocked while a subagent's ask is up.
 - Heartbeats: both at step 5, 10:36:42. C3 starts now.
+- **~10:38 C3 step 1, "Move to background and exit", then reattach with
+  `claude agents`.** Both heartbeats stopped at step 7 (committed
+  10:38:17); step 8 never came. On reattach the harness reported both
+  "didn't finish before the previous session ended ... in-process state was
+  lost". Work committed before the exit was all there: 7 commits each,
+  clean trees, worktrees still locked under the old pid.
+  - The reattached conversation runs under a **new session id**
+    (`a77e27d6`, old `e0bce5db`) in a `claude bg-spare` process under
+    `bg-pty-host` and `claude daemon run`. The subagent transcripts stayed
+    under the old id, so `SendMessage` to either agent id failed: "No
+    transcript found". **Neither subagent kept running and neither could be
+    resumed: both need a manual re-run.** For a slice that means a new
+    worker in the old worktree, whose prompt has to say where to pick up.
+  - 10:39 both re-dispatched by hand (new agent ids, no isolation, told to
+    `cd` into their old worktrees and continue from their last commit).
