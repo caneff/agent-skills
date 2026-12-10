@@ -651,12 +651,31 @@ def c_scripts(command, depth=0):
         yield from c_scripts(body, depth + 1)
 
 
+def starts_job_run(command, depth=0):
+    """True when the first real command of `command` is `job-run`: past
+    assignments, `cd`, `command -v` checks and into a `bash -c` (#2372)."""
+    for words, _, _ in commands(tokenize(strip_heredocs(command), [])):
+        if words[:2] == ["command", "-v"]:
+            continue
+        words = strip_prefix(words)
+        if not words or words[0] == "cd":
+            continue
+        call = shell_c_call(words)
+        if call and depth < 5:
+            return starts_job_run(call[2], depth + 1)
+        return Path(words[0]).name == "job-run"
+    return False
+
+
 def main():
     if sys.argv[1:] == ["--c-scripts"]:
         # stdin: a command. stdout: "<flags>\0<script>\0" per script.
         for flags, script in c_scripts(sys.stdin.read()):
             sys.stdout.write(f"{flags}\0{script}\0")
         return 0
+    if sys.argv[1:] == ["--starts-job-run"]:
+        # stdin: a command. Exit 0 when it is already under job-run, else 3.
+        return 0 if starts_job_run(sys.stdin.read()) else 3
     try:
         data = json.load(sys.stdin)
         if data.get("tool_name") != "Bash":

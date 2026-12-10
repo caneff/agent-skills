@@ -82,6 +82,16 @@ case "$cmd" in
   "job-run "*|*[\;\&\|]" job-run "*|*[\;\&\|]"job-run "*|*"
 job-run "*) exit 0 ;;
 esac
+# So is one whose first real command is job-run, past assignments, `cd`,
+# `command -v` checks and `bash -c` (#2372). block-footguns.py reads it with its
+# tokenizer; when that cannot run, the call is wrapped, which costs a second
+# record and never loses one.
+case "$cmd" in
+  *job-run*)
+    printf '%s' "$cmd" \
+      | python3 "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/block-footguns.py" --starts-job-run 2>/dev/null \
+      && exit 0 ;;
+esac
 
 skip() { # skip <why> — pass the call through, and say a record will not exist
   jq -nc --arg m "job-run: $1, so this background job runs unwrapped and will leave no record. \`job-run --status\` will not find it." \

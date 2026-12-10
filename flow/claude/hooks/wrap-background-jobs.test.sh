@@ -14,7 +14,7 @@ no() { echo "FAIL $1"; [ $# -gt 1 ] && printf '  %s\n' "$2"; fails=1; }
 
 # Two PATHs: one where job-run exists, one where it does not.
 mkdir -p "$tmp/withjr" "$tmp/nojr"
-for t in cat jq tr cut sed; do
+for t in cat jq tr cut sed python3 readlink dirname; do
   p=$(command -v "$t") && { ln -sf "$p" "$tmp/withjr/$t"; ln -sf "$p" "$tmp/nojr/$t"; }
 done
 # `--check` is job-run's own test, so the stub hands it to the real script.
@@ -167,6 +167,18 @@ mentions_wrapped wrapped "grep -r 'job-run --name ' flow/"
 mentions_wrapped wrapped "echo 'use job-run --name x'"
 mentions_wrapped skipped "job-run --name x -- true"
 mentions_wrapped skipped "echo a; job-run --name x -- true"
+# #2372: the first real command word, past assignments, `cd`, `command -v`
+# checks and `bash -c`.
+mentions_wrapped skipped "TESTS_JOBS=4 job-run --name x -- bash tests/all.sh"
+mentions_wrapped skipped "cd /x && TESTS_JOBS=4 job-run --name x -- true"
+mentions_wrapped skipped 'command -v job-run >/dev/null && JOB_RUN_TIMEOUT=0 job-run --name x -- true'
+mentions_wrapped skipped "bash -c 'job-run --name x -- true'"
+mentions_wrapped skipped "bash -lc 'cd /x; TESTS_JOBS=4 job-run --name x -- true'"
+mentions_wrapped skipped 'cd /x && bash -c "command -v job-run && job-run --name x -- true"'
+mentions_wrapped wrapped "bash -c 'echo job-run --name x'"
+mentions_wrapped wrapped "TESTS_JOBS=4 bash tests/all.sh"
+mentions_wrapped wrapped "command -v job-run && python3 hunt.py"
+mentions_wrapped wrapped "cd /x && make test"
 # job-run refuses a trailing top-level & (#1901); wrapping one would fail the call.
 mentions_wrapped skipped "sleep 5 &"
 mentions_wrapped wrapped "true && true"
