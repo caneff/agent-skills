@@ -3,9 +3,9 @@
 
 Mirrors `flow/claude/hooks/worker-dirty-stop.sh` (#1907) for Antigravity CLI:
 - Triggers only on normal turn completion (`terminationReason == "NO_TOOL_CALL"`).
-- Triggers in a linked git worktree (worker checkout), when `lastUserInput`
-  opens with `/implement` or `/implement-spec`, or when the session transcript
-  records a `/implement` or `/implement-spec` invocation.
+- Triggers for a worker only: the user's own message, `lastUserInput` or one in
+  the transcript, opens with an `/implement` or `/implement-spec` brief
+  carrying `--controller "<name>"`.
 - Respects `continuationActive` so a Stop hook never loops infinitely; logs
   second-pass dirty stops and hook faults to `~/.gemini/worker-dirty-stop.log`.
 """
@@ -22,8 +22,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 GATE = Path(__file__).resolve().parents[3] / "implement" / "pre-report-gate.sh"
-WORKER_PROMPT_RE = re.compile(r"^\s*/implement(?:-spec)?(?:\s|$)")
-TRANSCRIPT_WORKER_RE = re.compile(r"(?:^|[\s\"'])/implement(?:-spec)?(?:[\s\"'\\]|$)")
+# The brief `flow/claude/hooks/worker-alert-lib.sh` reads, in `agy`'s wrapper.
+# `[^<]` keeps `--controller` inside the request, not in what follows it.
+WORKER_BRIEF_RE = re.compile(
+    r"^\s*(?:<USER_REQUEST>\s*)?/implement(?:-spec)?\s+[0-9]+\b"
+    r'[^<]*--controller "[^"<]+"'
+)
 
 
 def _log(kind: str, detail: str) -> None:
@@ -35,57 +39,42 @@ def _log(kind: str, detail: str) -> None:
             fh.write(f"{stamp}\t{kind}\t{detail}\n")
 
 
-def _is_linked_worktree(cwd: Path) -> bool:
-    try:
-        res = subprocess.run(
-            [
-                "git",
-                "-C",
-                str(cwd),
-                "rev-parse",
-                "--path-format=absolute",
-                "--git-dir",
-                "--git-common-dir",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        detail = f"{cwd}: {exc}"
-        sys.stderr.write(f"worker_dirty_stop: git worktree probe failed ({detail})\n")
-        _log("git-probe-error", detail)
-        return False
-    if res.returncode != 0:
-        err = res.stderr.strip()
-        if err and "not a git repository" not in err.lower():
-            sys.stderr.write(
-                f"worker_dirty_stop: git probe exit {res.returncode}: {err}\n"
-            )
-            _log("git-probe-error", f"{cwd}: exit {res.returncode}: {err}")
-        return False
-    lines = res.stdout.splitlines()
-    if len(lines) < 2:
-        return False
-    return lines[0].strip() != lines[1].strip()
+def _warn(kind: str, detail: str) -> None:
+    sys.stderr.write(f"worker_dirty_stop: {kind}: {detail}\n")
+    _log(kind, detail)
+
+
+def _is_brief(text: object) -> bool:
+    return isinstance(text, str) and WORKER_BRIEF_RE.match(text) is not None
 
 
 def _has_worker_prompt(event: dict) -> bool:
-    last_input = event.get("lastUserInput")
-    if isinstance(last_input, str) and WORKER_PROMPT_RE.match(last_input):
+    """True when the user's own message is a worker brief.
+
+    Only what the user typed counts. Tool output, file text and system
+    messages in the transcript can all quote a brief (#2392).
+    """
+    if _is_brief(event.get("lastUserInput")):
         return True
     transcript = event.get("transcriptPath")
-    if isinstance(transcript, str) and transcript:
-        try:
-            path = Path(transcript)
-            if path.is_file():
-                with path.open("r", encoding="utf-8", errors="replace") as fh:
-                    head = fh.read(131_072)
-                if TRANSCRIPT_WORKER_RE.search(head):
+    if not isinstance(transcript, str) or not transcript:
+        return False
+    try:
+        with Path(transcript).open("r", encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                try:
+                    step = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if (
+                    isinstance(step, dict)
+                    and step.get("source") == "USER_EXPLICIT"
+                    and step.get("type") == "USER_INPUT"
+                    and _is_brief(step.get("content"))
+                ):
                     return True
-        except (OSError, ValueError) as exc:
-            sys.stderr.write(f"worker_dirty_stop: unreadable transcript ({exc})\n")
+    except (OSError, ValueError) as exc:
+        _warn("transcript-unreadable", f"{transcript}: {exc}")
     return False
 
 
@@ -93,8 +82,11 @@ def evaluate(event: dict, *, gate: Path = GATE) -> dict:
     reason = event.get("terminationReason")
     if reason and reason != "NO_TOOL_CALL":
         return {}
+    if not reason:
+        _warn("no-termination-reason", "checking the tree as for a normal stop")
 
-    prompt_worker = _has_worker_prompt(event)
+    if not _has_worker_prompt(event):
+        return {}
     active = bool(event.get("continuationActive"))
 
     cwd_raw = event.get("cwd")
@@ -113,21 +105,16 @@ def evaluate(event: dict, *, gate: Path = GATE) -> dict:
             cwd_err = f"unreadable cwd ({exc})"
 
     if cwd is None:
-        if prompt_worker:
-            if active:
-                _log("cwd-missing", cwd_err or "unknown")
-                return {}
-            return {
-                "decision": "continue",
-                "reason": (
-                    f"worker-dirty-stop: cannot check tree ({cwd_err}); "
-                    "verify git status before stopping."
-                ),
-            }
-        return {}
-
-    if not (prompt_worker or _is_linked_worktree(cwd)):
-        return {}
+        if active:
+            _log("cwd-missing", cwd_err or "unknown")
+            return {}
+        return {
+            "decision": "continue",
+            "reason": (
+                f"worker-dirty-stop: cannot check tree ({cwd_err}); "
+                "verify git status before stopping."
+            ),
+        }
 
     if not gate.is_file():
         if active:
@@ -178,7 +165,8 @@ def evaluate(event: dict, *, gate: Path = GATE) -> dict:
             "reason": (
                 "You are stopping with uncommitted work. Commit it (a WIP commit "
                 "is fine); delete only what you created and no longer need, and "
-                f"ask before deleting anything else. {out}"
+                "ask before deleting anything else. If you already sent your "
+                f"report, send a corrected one naming the new sha. {out}"
             ).strip(),
         }
     return {
@@ -192,18 +180,18 @@ def evaluate(event: dict, *, gate: Path = GATE) -> dict:
 
 def main() -> int:
     raw = sys.stdin.read()
+    if not raw.strip():
+        _warn("empty-stdin", "no Stop event to check; allowing the stop")
+        sys.stdout.write("{}\n")
+        return 0
     try:
-        event = json.loads(raw) if raw.strip() else {}
+        event = json.loads(raw)
     except json.JSONDecodeError as exc:
-        detail = f"invalid stdin JSON ({exc})"
-        sys.stderr.write(f"worker_dirty_stop: {detail}\n")
-        _log("invalid-json", detail)
+        _warn("invalid-json", f"invalid stdin JSON ({exc})")
         sys.stdout.write("{}\n")
         return 0
     if not isinstance(event, dict):
-        detail = "stdin JSON was not an object"
-        sys.stderr.write(f"worker_dirty_stop: {detail}\n")
-        _log("invalid-json", detail)
+        _warn("invalid-json", "stdin JSON was not an object")
         event = {}
     sys.stdout.write(json.dumps(evaluate(event)) + "\n")
     return 0
