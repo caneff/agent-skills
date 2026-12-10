@@ -396,11 +396,14 @@ export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 SCOPE=(systemd-run --user --scope --quiet -p MemoryMax="$cap" -p MemorySwapMax=0)
 
 # Asks the kernel what a capped scope really holds: a box with no delegated
-# memory controller accepts the property and enforces nothing.
+# memory controller accepts the property and enforces nothing. The cap must be
+# read in a cgroup of its own, since a caller that is itself a capped job would
+# otherwise answer with the cap it inherited.
 require_cap() {
-  local got
-  got=$("${SCOPE[@]}" -- sh -c 'd=/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup); cat "$d/memory.max" "$d/memory.swap.max"' 2>&1)
-  [ "$got" = "$cap"$'\n0' ] \
+  local got own
+  own=$(sed -n 's/^0:://p' /proc/self/cgroup)
+  got=$("${SCOPE[@]}" -- sh -c 'g=$(sed -n "s/^0:://p" /proc/self/cgroup); cat "/sys/fs/cgroup$g/memory.max" "/sys/fs/cgroup$g/memory.swap.max"; echo "$g"' 2>&1)
+  [ "${got%$'\n'*}" = "$cap"$'\n0' ] && [ "${got##*$'\n'}" != "$own" ] \
     || die "cannot cap this job's memory at $memory (systemd-run --user --scope answered: ${got//$'\n'/ }). To run it uncapped, pass --memory 0"
 }
 

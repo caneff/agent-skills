@@ -786,8 +786,10 @@ out=$(admit --name no-meminfo -- echo ran); rc=$?
 [ "$rc" = 1 ] && [[ "$out" == *MemAvailable* ]] \
   && ok "unreadable free memory refuses the launch" || no "unreadable free memory refuses the launch" "rc=$rc out=$out"
 
+# Uncapped means no scope of its own: the job reads what this suite reads, which
+# is itself a cap when the suite runs inside a job.
 out=$(admit --name uncapped --memory 0 -- bash -c "$own_cap"); rc=$?
-[ "$rc" = 0 ] && [[ "$out" != "$((4 * G)) 0" ]] \
+[ "$rc" = 0 ] && [ "$out" = "$(bash -c "$own_cap" 2>&1)" ] \
   && ok "--memory 0 runs uncapped and unchecked" || no "--memory 0 runs uncapped and unchecked" "rc=$rc out=$out"
 
 for bad in 8 4g 1.5G abc -1 ""; do
@@ -796,6 +798,15 @@ for bad in 8 4g 1.5G abc -1 ""; do
     && ok "--memory '$bad' is refused" || no "--memory '$bad' is refused" "rc=$rc out=$out"
 done
 refuse "--memory needs a value" --memory
+
+# The cap probe is not satisfied by a cap the caller inherited: here the fake
+# runs the probe in the outer job's own 4G scope.
+printf '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n' > "$tmp/passthru"
+chmod +x "$tmp/passthru"; mkdir -p "$tmp/inherit"; cp "$tmp/passthru" "$tmp/inherit/systemd-run"
+out=$("$job_run" --name outer -- env PATH="$tmp/inherit:$PATH" "$job_run" --name inner -- echo ran 2>&1); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *"--memory 0"* ]] && [ ! -d "$jobs_dir/inner" ] \
+  && ok "an inherited cap does not pass for one this launch applied" \
+  || no "an inherited cap does not pass for one this launch applied" "rc=$rc out=$out"
 
 # A cap that cannot be applied is a refusal, never a silent uncapped run.
 mkdir -p "$tmp/nobus" "$tmp/nocap"

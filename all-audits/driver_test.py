@@ -4539,14 +4539,15 @@ def test_the_skill_states_the_size_of_the_audits_data_and_performance_is_long():
 def test_the_skills_sweep_launch_line_runs_with_no_time_limit():
     """#2339: all-audits/SKILL.md § Run gives the in-session launch whole.
     It starts with `job-run`, so the background-job hook does not wrap it a
-    second time under the 3600 s default; it lifts that limit; and `driver.py`
-    accepts the arguments it names."""
+    second time under the 3600 s default; it lifts that limit, raises the
+    memory cap its parallel audits share (#2367); and `driver.py` accepts the
+    arguments it names."""
     skill = Path(Path(__file__).absolute().parent, "SKILL.md").read_text()
     run = skill.split("\n## Run\n")[1].split("\n## ")[0]
     spans = [" ".join(s.split()) for s in re.findall(r"`([^`]+)`", run)]
     [line] = [s for s in spans if s.startswith("job-run --name all-audits-<repo> ")]
     wrapper, command = line.split(" -- ")
-    assert wrapper.split()[3:] == ["--timeout", "0"]
+    assert wrapper.split()[3:] == ["--timeout", "0", "--memory", "12G"]
     env, jobs, python, script, *args = command.split()
     assert (env, jobs, python) == ("env", "SWEEP_JOBS=<k>", "python3")
     assert script == "~/.agents/skills/all-audits/driver.py"
