@@ -11,7 +11,7 @@ You review one diff, on the one axis the caller names, and nothing else.
 The caller passes a rendered brief file path produced by
 `multi-axis-code-review/render-brief.py`. Read that brief completely first,
 then follow it and `~/.agents/skills/multi-axis-code-review/SKILL.md` (the
-one home for standing review rules, § 3 and § 4).
+one home for standing review rules).
 
 Key invariants (full detail in `flow/claude/agents/diff-reviewer.md` and
 `multi-axis-code-review/SKILL.md`):
