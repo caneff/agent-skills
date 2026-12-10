@@ -45,11 +45,12 @@ def put(home, content):
     return path
 
 
-def run(home):
+def run(home, payload="{}"):
     """The cell the helper prints; fails if the render reached the `agy` stub."""
+    stdin_text = payload if isinstance(payload, str) else json.dumps(payload)
     p = subprocess.run(
         [sys.executable, str(HELPER)],
-        input="{}",
+        input=stdin_text,
         env={"HOME": str(home), "PATH": str(home / "bin")},
         capture_output=True,
         text=True,
@@ -187,3 +188,58 @@ def test_a_render_starts_no_process(tmp_path, monkeypatch, capsys, content):
     monkeypatch.setattr(sys, "stdin", type("S", (), {"buffer": io.BytesIO(b"{}")})())
     helper.main()
     assert capsys.readouterr().out and spawned == [], spawned
+
+
+def _iso(epoch):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(epoch))
+
+
+def test_stdin_quota_renders_without_cache_or_token(home):
+    token_path(home).unlink()
+    now = time.time()
+    payload = {
+        "product": "antigravity",
+        "quota": {
+            "gemini-weekly": {
+                "remaining_fraction": 0.88,
+                "reset_time": _iso(now + 5 * DAY + 600),
+            },
+            "gemini-5h": {
+                "remaining_fraction": 0.96,
+                "reset_time": _iso(now + 2 * 3600),
+            },
+        },
+    }
+    assert run(home, payload) == "5h 4% · 7d 12% 5d"
+
+
+def test_stdin_quota_prefers_live_over_cached_and_falls_back_per_bucket(home):
+    now = time.time()
+    put(home, cache(40, resets=now + 6 * DAY + 600, five_hour=9))
+    payload = {
+        "product": "antigravity",
+        "quota": {
+            "gemini-weekly": {
+                "remaining_fraction": 0.55,
+                "reset_time": _iso(now + 4 * DAY + 600),
+            },
+        },
+    }
+    assert run(home, payload) == "5h 9% · 7d 45% 4d"
+
+
+def test_malformed_stdin_bucket_falls_back_to_cache_or_unknown(home):
+    now = time.time()
+    bad = {
+        "product": "antigravity",
+        "quota": {"gemini-weekly": {"remaining_fraction": "bad", "reset_time": "nope"}},
+    }
+    assert run(home, bad) == "?"
+    put(home, cache(12, resets=now + 6 * DAY + 600, five_hour=3))
+    assert run(home, bad) == "5h 3% · 7d 12% 6d"
+
+
+def test_non_json_or_non_object_stdin_falls_back_to_cache(home):
+    put(home, fresh())
+    assert run(home, "not json") == "5h 3% · 7d 12% 6d"
+    assert run(home, "[1, 2]") == "5h 3% · 7d 12% 6d"

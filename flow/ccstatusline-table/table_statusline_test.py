@@ -512,3 +512,175 @@ def test_run_does_not_swallow_programming_errors(monkeypatch):
     monkeypatch.setattr(ts.subprocess, "run", raise_type_error)
     with pytest.raises(TypeError):
         ts.run(["x"], b"")
+
+
+# --- Antigravity CLI (agy) payloads -----------------------------------------
+
+
+def test_main_agy_context_from_context_window(env, repo):
+    session = {
+        "product": "antigravity",
+        "cwd": str(repo),
+        "context_window": {
+            "context_window_size": 1_048_576,
+            "current_usage": {
+                "input_tokens": 63_382,
+                "output_tokens": 346,
+                "cache_creation_input_tokens": 0,
+                "cache_read_input_tokens": 20_857,
+            },
+        },
+    }
+    out = render_raw(env, json.dumps(session), repo)
+    assert "Ctx 84.2k" in cells(plain(out))
+    assert out.startswith(frame_top(ts.GREEN))
+
+
+@pytest.mark.parametrize(
+    "tokens,color",
+    [
+        (145_000, ts.YELLOW),
+        (185_000, ts.RED),
+    ],
+)
+def test_main_agy_keeps_140k_and_180k_frame_thresholds(env, repo, tokens, color):
+    session = {
+        "product": "antigravity",
+        "cwd": str(repo),
+        "context_window": {
+            "context_window_size": 1_048_576,
+            "current_usage": {"input_tokens": tokens},
+        },
+    }
+    out = render_raw(env, json.dumps(session), repo)
+    assert out.startswith(frame_top(color))
+
+
+def test_main_agy_null_current_usage_is_new_session(env, repo, tmp_path):
+    session = {
+        "product": "antigravity",
+        "cwd": str(repo),
+        "transcript_path": str(tmp_path),  # ignored when context_window is present
+        "context_window": {"context_window_size": 1_048_576, "current_usage": None},
+    }
+    out = render_raw(env, json.dumps(session), repo)
+    assert "Ctx —" in cells(plain(out))
+    assert out.startswith(frame_top(ts.PURPLE))
+
+
+@pytest.mark.parametrize(
+    "cw",
+    [
+        "bad",
+        {"current_usage": "bad"},
+        {"current_usage": {"input_tokens": "bad"}},
+        {"current_usage": {"input_tokens": True}},
+        {"current_usage": {"input_tokens": -5}},
+    ],
+)
+def test_main_agy_malformed_context_window_is_unknown_orange(env, repo, cw):
+    session = {"product": "antigravity", "cwd": str(repo), "context_window": cw}
+    out = render_raw(env, json.dumps(session), repo)
+    assert "Ctx ?" in cells(plain(out))
+    assert out.startswith(frame_top(ts.ORANGE))
+
+
+@pytest.mark.parametrize(
+    "display_name,effort,expected",
+    [
+        ("Gemini 4 Neon (High)", "high", "G 4 Neon (H)"),
+        ("Gemini 4 Argon (Medium)", "medium", "G 4 Argon (M)"),
+        ("Gemini 3.1 Pro (Low)", "low", "G 3.1 Pro (L)"),
+        ("Gemini 2.5 Flash", None, "G 2.5 Flash"),
+    ],
+)
+def test_main_agy_model_preserves_variant_and_effort(
+    env, repo, display_name, effort, expected
+):
+    model = {"display_name": display_name}
+    if effort is not None:
+        model["effort"] = effort
+    session = {"product": "antigravity", "cwd": str(repo), "model": model}
+    out = render(env, session, repo)
+    assert cells(out)[0] == expected
+
+
+def test_main_claude_model_parenthetical_stays_compact(env, repo):
+    session = {
+        "cwd": str(repo),
+        "model": {"display_name": "Opus 4.8 (1M context)"},
+        "effort": {"level": "medium"},
+    }
+    out = render(env, session, repo)
+    assert cells(out)[0] == "O 4.8 (M)"
+
+
+def _iso(epoch):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(epoch))
+
+
+def test_main_agy_full_row_drops_gem_prefix_and_uses_pink_quota_color(env, repo):
+    now = time.time()
+    session = {
+        "product": "antigravity",
+        "model": {"display_name": "Gemini 4 Neon (High)", "effort": "high"},
+        "workspace": {"current_dir": str(repo)},
+        "context_window": {
+            "context_window_size": 1_048_576,
+            "current_usage": {
+                "input_tokens": 63_382,
+                "cache_read_input_tokens": 20_857,
+                "cache_creation_input_tokens": 0,
+            },
+        },
+        "quota": {
+            "gemini-weekly": {
+                "remaining_fraction": 0.88,
+                "reset_time": _iso(now + 5 * 86400 + 600),
+            },
+            "gemini-5h": {
+                "remaining_fraction": 0.96,
+                "reset_time": _iso(now + 2 * 3600),
+            },
+        },
+    }
+    raw_out = render_raw(env, json.dumps(session), repo)
+    assert cells(plain(raw_out)) == [
+        "G 4 Neon (H)",
+        "proj",
+        "Ctx 84.2k",
+        "5h 4% · 7d 12% 5d",
+        "⎇ main +0,-0",
+    ]
+    data_line = raw_out.splitlines()[1]
+    assert ts.paint("G 4 Neon (H)", ts.PURPLE) in data_line
+    assert ts.paint("proj", ts.CYAN) in data_line
+    assert ts.paint("Ctx 84.2k", ts.ORANGE) in data_line
+    assert ts.paint("5h 4% · 7d 12% 5d", ts.PINK) in data_line
+    assert ts.paint("⎇ main +0,-0", ts.GREEN) in data_line
+
+
+def test_main_agy_omits_claude_usage_even_if_rate_limits_present(env, repo):
+    now = time.time()
+    session = {
+        "product": "antigravity",
+        "cwd": str(repo),
+        "rate_limits": {
+            "five_hour": {"used_percentage": 55, "resets_at": now + 3600},
+            "seven_day": {"used_percentage": 80, "resets_at": now + 2 * 86400},
+        },
+    }
+    out = render(env, session, repo)
+    assert "55%" not in out and "80%" not in out
+    assert "?" in cells(out)
+    assert "Gem ?" not in cells(out)
+    assert not (Path(env["HOME"]) / ".cache/agent-skills/claude-usage.json").exists()
+
+
+def test_main_claude_keeps_gem_prefix_and_yellow_color(env, repo):
+    path = Path(env["HOME"]) / CACHE_REL
+    path.parent.mkdir(parents=True)
+    now = time.time()
+    path.write_text(json.dumps(cache(12, resets=now + 3 * 86400 + 600, five_hour=4)))
+    raw_out = render_raw(env, json.dumps({"cwd": str(repo)}), repo)
+    assert ts.paint("Gem 5h 4% · 7d 12% 3d", ts.YELLOW) in raw_out.splitlines()[1]

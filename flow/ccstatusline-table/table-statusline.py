@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Bordered ASCII-table statusline for Claude Code.
+"""Bordered ASCII-table statusline for Claude Code and Antigravity CLI (agy).
 
-Reads the session JSON on stdin (the same blob ccstatusline segments get) and
-draws a real box-drawing grid: two data rows sharing one set of column
-dividers, so the ``│`` lines up top-to-bottom like a table.
+Reads the session JSON on stdin and draws a real box-drawing grid: data rows
+sharing one set of column dividers, so the ``│`` lines up top-to-bottom like
+a table.
 
-Data comes from the JSON directly (model, session, git) plus the existing
+Data comes from the JSON directly (model, context_window, git) plus the
 segment helper scripts, which each read the same JSON on stdin and print one
 value. We fan the raw stdin bytes out to each.
 """
@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import math
 import re
 import subprocess
 import sys
@@ -150,6 +151,45 @@ def context_tokens(transcript: str) -> int | None:
     return total
 
 
+def context_window_tokens(data: dict) -> tuple[bool, int | None]:
+    """Read context tokens from stdin's `context_window.current_usage` (agy).
+
+    Returns ``(handled, tokens)``. ``handled`` is False when `context_window`
+    is absent so callers fall back to `transcript_path`. A malformed block or
+    count returns ``(True, None)`` rather than looking like a new session.
+    """
+    if "context_window" not in data or data["context_window"] is None:
+        return False, None
+    cw = data["context_window"]
+    if not isinstance(cw, dict):
+        return True, None
+    if "current_usage" not in cw:
+        return (True, 0) if data.get("product") == "antigravity" else (False, None)
+    usage = cw["current_usage"]
+    if usage is None:
+        return True, 0
+    if not isinstance(usage, dict):
+        return True, None
+    total = 0
+    for key in (
+        "input_tokens",
+        "cache_read_input_tokens",
+        "cache_creation_input_tokens",
+    ):
+        if key not in usage or usage[key] is None:
+            continue
+        v = usage[key]
+        if (
+            isinstance(v, bool)
+            or not isinstance(v, (int, float))
+            or not math.isfinite(v)
+            or v < 0
+        ):
+            return True, None
+        total += int(v)
+    return True, total
+
+
 def frame_color(tokens: int | None) -> str:
     """Green → yellow (≥140k) → red (≥180k) by absolute context size.
 
@@ -217,15 +257,25 @@ def main() -> None:
         data = json.loads(raw or b"{}")
     except ValueError:
         data = {}
+    if not isinstance(data, dict):
+        data = {}
 
-    write_usage_cache(data)
+    is_agy = data.get("product") == "antigravity"
+    if not is_agy:
+        write_usage_cache(data)
 
-    model = (data.get("model") or {}).get("display_name", "")
-    cwd = (data.get("workspace") or {}).get("current_dir") or data.get("cwd") or "."
+    model_obj = data.get("model")
+    raw_model = model_obj.get("display_name", "") if isinstance(model_obj, dict) else ""
+    model = raw_model if isinstance(raw_model, str) else ""
+    ws = data.get("workspace")
+    ws_dir = ws.get("current_dir") if isinstance(ws, dict) else None
+    cwd = ws_dir or data.get("cwd") or "."
     transcript = data.get("transcript_path", "")
 
     branch, changes, root = git(cwd)
-    tokens = context_tokens(transcript)
+    handled, tokens = context_window_tokens(data)
+    if not handled:
+        tokens = context_tokens(transcript)
     frame = frame_color(tokens)
 
     # Two windows, "percent reset" each (reset = leading unit), 7d then 5h:
@@ -238,10 +288,21 @@ def main() -> None:
         return " ".join(x for x in (pct, lead(reset)) if x)
 
     def model_cell() -> str:
-        # "Opus 4.8" -> "O 4.8"; keep the effort suffix, e.g. "O 4.8 (M)"
+        # "Opus 4.8" -> "O 4.8"; "Gemini 4 Neon (High)" -> "G 4 Neon (H)"
         effort = run(["python3", str(CFG / "effort-abbrev.py")], raw)
-        ver = re.search(r"\d[\d.]*", model)
-        short = (f"{model[:1]} {ver.group()}") if model and ver else model
+        m = re.search(r"(\d[\d.]*)(?:\s+([A-Za-z][A-Za-z0-9.-]*))?", model)
+        if model and m:
+            ver, variant = m.group(1), m.group(2)
+            short = f"{model[:1]} {ver}" + (f" {variant}" if variant else "")
+        elif effort:
+            short = re.sub(
+                r"\s*\((?:none|low|medium|high|xhigh|max)\)\s*$",
+                "",
+                model,
+                flags=re.IGNORECASE,
+            )
+        else:
+            short = model
         return f"{short} {effort}".strip()
 
     def usage_cell() -> str:
@@ -266,11 +327,15 @@ def main() -> None:
         return f"Ctx {tokens / 1000:.1f}k" if tokens else "Ctx —"
 
     def gemini_cell() -> str:
-        # Gemini's quota, labelled because the unlabelled percentages next to it
-        # are Claude's. A helper that printed nothing is unknown, not absent.
-        got = run(["python3", str(CFG / "gemini-usage.py")], raw)
-        return f"Gem {got or '?'}"
+        # Gemini's quota: labelled in Claude because the unlabelled cell next to
+        # it is Claude's; unlabelled in agy where it is the only quota cell. A
+        # helper that printed nothing is unknown, not absent.
+        got = run(["python3", str(CFG / "gemini-usage.py")], raw) or "?"
+        return got if is_agy else f"Gem {got}"
 
+    quota_cells = (
+        [(PINK, gemini_cell)] if is_agy else [(PINK, usage_cell), (YELLOW, gemini_cell)]
+    )
     cells = [
         (PURPLE, model_cell),
         # Project name only, matching the blind-test toast's `Path(cwd).name`
@@ -278,8 +343,7 @@ def main() -> None:
         # project name too, not the worktree's.
         (CYAN, lambda: Path(root or cwd).name),
         (ORANGE, ctx_cell),
-        (PINK, usage_cell),
-        (YELLOW, gemini_cell),
+        *quota_cells,
         (GREEN, lambda: f"{branch} {changes}".strip()),
     ]
     row = [(text, color) for color, build in cells if (text := build())]
@@ -288,7 +352,7 @@ def main() -> None:
 
     # ponytail: graft's own statusline (graph size / stale count) as one extra
     # line under the table, only in repos where `graft init` wired it.
-    proj = (data.get("workspace") or {}).get("project_dir") or cwd
+    proj = (ws.get("project_dir") if isinstance(ws, dict) else None) or cwd
     graft = Path(proj) / ".claude" / "helpers" / "graft-statusline.cjs"
     if graft.exists():
         line = run(["node", str(graft)], raw, cwd=proj)
