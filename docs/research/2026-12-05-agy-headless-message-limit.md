@@ -5,6 +5,8 @@ toward the first `fresh-eyes` contradiction audit: a single message (below), a
 two-message canary and an eleven-message audit
 (§ The multi-message route). None produced the audit; it is ticket #2262.
 
+Summary of all headless findings: [`agy` headless reference](agy-headless-cli-reference.md).
+
 ## The first run: one message
 
 - Command: `agy --input-format stream-json --output-format stream-json

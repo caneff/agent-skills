@@ -3,6 +3,8 @@
 Ticket #2263. Chris ruled option (a) on 2026-12-06: user-wide deny rules in
 `~/.gemini/antigravity-cli/settings.json`, then one real turn to show they hold.
 
+Summary of all headless findings: [`agy` headless reference](agy-headless-cli-reference.md).
+
 **Verdict: deny rules block shell, write and edit tools in headless `agy`;
 `search_web` is not covered by any rule category.**
 

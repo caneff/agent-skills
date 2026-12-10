@@ -53,6 +53,11 @@ The shapes, the checks and every instance: `docs/agents/defect-classes.md`.
 A `§ <Heading>` cross-reference in Markdown is checked by
 `tests/check-section-references.py`. The grammar: `docs/agents/section-references.md`.
 
+### `agy` headless CLI
+
+Before fetching Antigravity's headless docs, or writing code that starts `agy`, read
+`docs/research/agy-headless-cli-reference.md`.
+
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.

@@ -1,0 +1,147 @@
+# `agy` headless CLI: reference note
+
+Read this before fetching https://antigravity.google/docs/cli/headless/ (ticket #2379).
+Fetch the page only for what is not here, or when the installed `agy` has moved on, and
+put what you learn back here.
+
+- **Docs** claims are the headless page as read on 2026-12-10, unless another page is named.
+- **Observed** claims are our runs on `agy` 1.5.25, from the dated notes linked in each section.
+- `agy --version` on this box on 2026-12-10: 1.5.27. The observed behaviour was not re-run on it.
+- The code that applies all this is `common/agy_session.py`. Its constants and docstring are
+  current when this note is not.
+
+## 1. Stream-json input
+
+Docs:
+
+- `--input-format stream-json` requires `--output-format stream-json`.
+- One JSON object per line on stdin:
+  `{"event":"user","message":{"content":"..."}}`.
+- `content` is a string or a list of `{"type":"text","text":"..."}` blocks. `text` is the only
+  block type; there is no file or attachment block.
+- Each message is one turn with its own `result` event. Closing stdin ends the session after
+  the current turn.
+- A prompt passed with `-p` is dropped in this mode.
+
+| Bad input | Result | Exit |
+|---|---|---|
+| unknown `event` name | warning on stderr, line skipped | session goes on |
+| `control_request` / `control_response` | `ERROR` result | 2 |
+| slash command the CLI answers (`/model`, `/usage`) | `ERROR` result | 2 |
+| no `event` field, invalid JSON, non-`text` block | `ERROR` result | 1 |
+
+Run `/usage` and `/model` as their own `agy -p` call.
+
+## 2. Stream-json and json output
+
+Docs:
+
+- `--output-format` is `text` (default), `json` or `stream-json`. The response goes to
+  stdout; errors, auth prompts and permission notices go to stderr.
+- `stream-json` is one JSON object per line: one `init`, then `step_update` events, then a
+  `result` per turn. The payload sits under the key named by `event`.
+- `init`: `cwd`, `tools`, `permission_mode`, and `model`, `agent`, `json_schema` when set.
+- `step_update`: `conversation_id`, `step_index`, `state` (`ACTIVE` or `DONE`; our runs also
+  saw `ERROR` and `CANCELED`), `step_type` (`user_input`, `agent_response`, `tool`,
+  `checkpoint`), `tool_name`, `text_delta`, `duration_seconds`, `usage`, `tool_info`
+  (`name`, `parameters`, `output`, `error`), `subagent_info`.
+- `result`, and the single object of `json`: `conversation_id`, `status`, `response`,
+  `error`, `duration_seconds`, `num_turns`, `usage`, plus `structured_output` and
+  `json_schema` with a schema.
+- `status`: `SUCCESS`, `ERROR`, `CANCELED`, `INTERRUPTED`, `INVALID`, `WAITING`, `RUNNING`.
+- `usage`: `input_tokens`, `output_tokens`, `thinking_tokens`, `cache_read_tokens`,
+  `total_tokens`. On a `result`, `usage`, `num_turns` and `duration_seconds` are cumulative
+  for the session; `response` is that turn's only.
+- An unknown `--model` exits 1 with an `ERROR` result; there is no silent fallback.
+- `--print-timeout` defaults to `0s`, no limit.
+
+Observed
+([message-limit note](2026-12-05-agy-headless-message-limit.md)):
+
+- At its print timeout `agy` cancels the turn and still reports `SUCCESS`, exit 0, with an
+  empty or cut response. Compare wall time with the timeout.
+- `SUCCESS` says nothing about whether the model saw the whole prompt (section 4).
+
+## 3. `--json-schema`
+
+Docs:
+
+- Takes a schema string, a path to a `.json` file, or a primitive type name (`string`,
+  `number`, `integer`, `boolean`).
+- The parsed value is in `structured_output`; `response` holds the same payload as a string.
+- Works with `json` and `stream-json`. In `stream-json` it applies to the `result` event.
+  `agy --help` (1.5.27) says "only applicable to the final result".
+
+Our use: `implement/gemini-gate-run.py` passes the schema inline over a multi-message
+session and reads `structured_output` from the last result only. A missing or wrong-shaped
+value is a refused pass.
+
+## 4. The message cut at about 192,000 bytes
+
+Not in the docs we read. Observed
+([message-limit note](2026-12-05-agy-headless-message-limit.md), model
+`gemini-4-carbon-high`):
+
+- One 1,797,093-byte stream-json message kept its first 192,000 bytes, then
+  `<truncated 1605513 bytes>`. Nothing in the result event said so.
+- Eleven messages, each under 180,000 bytes, all arrived whole (1,790,497 bytes). `agy`
+  then compacted the session, and the model read its own transcript back with tools.
+- So `agy_session.py` caps a message at `MAX_MESSAGE_BYTES` (180,000) and a session at
+  `MAX_TOTAL_BYTES` (1,150,000). No real run has shown the session cap fits; the largest
+  that passed was 271,211 bytes.
+- `agy -p` was not tried (Linux caps one argument at 128 KiB). Whether the cut depends on
+  the model is not tested.
+
+The transcript is `~/.gemini/antigravity-cli/brain/<conversation_id>/.system_generated/logs/transcript_full.jsonl`.
+It is the record of what reached the model.
+
+## 5. Permissions
+
+Docs (headless page, and https://antigravity.google/docs/permissions as read 2026-12-06):
+
+- Rules are `action(target)` under `permissions.allow` / `ask` / `deny` in
+  `~/.gemini/antigravity-cli/settings.json`. Deny beats Ask beats Allow, in every mode.
+  `--settings` (`agy --help`) takes the same keys for one session.
+- Actions: `read_file`, `write_file`, `read_url`, `execute_url`, `command`, `unsandboxed`
+  (business and enterprise accounts only), `mcp`.
+- A call that needs approval headless cannot get is soft-denied: the run goes on, exits 0,
+  and names the tool on stderr.
+- Since 1.5.7, with no `agentMode` set, `agy -p` runs in `auto` mode where available, else
+  `default`. In `default` mode shell commands are Ask.
+- `--dangerously-skip-permissions` approves every call.
+
+Observed:
+
+- With no `permissions` block and no `--mode`, headless `agy` ran shell commands, wrote and
+  edited files, and re-ran a failed `curl` with `BypassSandbox: true` unasked, under
+  `--sandbox` ([deny-rules note](2026-12-06-agy-deny-rules-headless.md)). `init` read
+  `request-review`. This does not match the docs' Ask default; the cause is not known.
+- `command(*)`, `write_file(*)` and `mcp(*)` denies held. `search_web` ran anyway, and no
+  rule category names it.
+- `--mode plan` is a prompt prefix, not an enforced limit
+  ([plan-mode note](gemini-agy-plan-mode-write-check-2026-12-05.md)).
+- Per-session `--settings` allow and deny of `read_file` both held
+  ([walk-permissions note](2026-12-07-agy-walk-session-permissions.md)).
+- Current ruling (2026-12-09, #2351): `agy_session.py` asks for no deny rule and refuses no
+  run for which tool it called.
+
+## 6. Sign-in suppression
+
+Docs: headless uses cached credentials. Sign in once in an interactive `agy`. With no
+terminal and no login, a run exits with `authentication required` instead of hanging. The
+page names no flag or variable that stops a browser from opening.
+
+Observed: a logged-out `agy` opened Google sign-in pages on the Windows desktop (about 11 on
+2026-12-05, from a test run under a temporary `HOME`; recorded in `common/agy_session.py`).
+About 4 more were seen during runs whose logs showed silent auth succeeding; that cause is
+not proven ([plan-mode note](gemini-agy-plan-mode-write-check-2026-12-05.md)).
+
+So never start `agy` directly from code. `agy_session.launch_env`:
+
+- refuses unless `~/.gemini/antigravity-cli/antigravity-oauth-token` holds a non-empty
+  `token.refresh_token`;
+- puts stubs for `xdg-open`, `wslview`, `rundll32` and `rundll32.exe`, each exiting 1,
+  first on `PATH`;
+- drops every `HERDR_*` variable, so the child cannot claim the caller's pane (#2354).
+
+A test that runs under a temporary `HOME` puts a stub `agy` first on `PATH`.
