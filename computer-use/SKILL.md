@@ -21,16 +21,23 @@ can't see. Never `wsl --shutdown`.
 ## Backends
 
 **1. Windows-MCP — primary.** MCP server (CursorTouch, MIT, pinned `0.8.5`)
-reached over the `powershell.exe` bridge. Covers both native windows and, via
+run as `windows-mcp.exe` over WSL interop. Covers both native windows and, via
 `use_dom=True`, the DOM of a real Chrome/Edge/Firefox window — the one thing
 PowerShell UI Automation can't do. Tools: `Snapshot`/`Screenshot` for state,
 `Click`/`Type`/`Scroll`/`Move`/`Shortcut`/`WaitFor` for input, `App` for
-launching and resizing. Registered with (get `<user>` from WSL with
-`powershell.exe -NoProfile -Command '$env:USERNAME'`):
+launching and resizing. Install it on the Windows side with
+`uv.exe tool install windows-mcp==0.8.5`, then register it from WSL (get
+`<user>` with `powershell.exe -NoProfile -Command '$env:USERNAME'`):
 
 ```
-claude mcp add windows-mcp --transport stdio -s user -- powershell.exe -Command "C:/Users/<user>/.local/bin/uvx.exe windows-mcp@0.8.5 serve"
+claude mcp add windows-mcp --transport stdio -s user -- env -u WSL_INTEROP "BASH_ENV=$HOME/.agents/skills/flow/bin/wsl-interop-repoint.sh" bash -c "exec $HOME/.agents/skills/flow/bin/mcp-exit-log windows-mcp /mnt/c/Users/<user>/.local/bin/windows-mcp.exe serve"
 ```
+
+**When a call fails with `Connection closed`**, the server has ended. Read the
+last line of `~/.cache/mcp-exit/windows-mcp.log` before reconnecting: it holds
+the time, the exit code or signal and the last stderr lines
+(`flow/bin/mcp-exit-log`'s docstring names the fields). No line for that death
+means the wrapper itself was killed or never ran.
 
 It also ships `PowerShell`, `Registry`, `Process` and `FileSystem` tools — a
 wide grant. Treat those four as arbitrary-code-execution-on-Windows; don't
