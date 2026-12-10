@@ -164,18 +164,21 @@ All times 2026-12-10, -05:00.
 
 ## Canary results
 
-- C1 (ask gate): **not a pass yet.** The plan wanted the call denied with
-  Esc; it ran instead. Open: did a prompt appear in the tab, did it name the
-  subagent, and was it approved by hand or let through by the auto-mode
-  check? If no prompt appeared, the canary tested auto mode's check, not
-  whether a subagent's prompt surfaces, and a rerun needs a command the
-  session's permission rules ask on, or a session out of auto mode.
+- C1 (ask gate): **the prompt surfaced in the controller tab; the deny path
+  is untested.** Chris (07:30): he got a permission prompt in this tab during
+  the run and approved it; he does not remember what it named.
+  `taskkill*obs64*` is an `ask` rule in `~/.claude/settings.json`, which
+  outranks auto mode, and the canary's one tool call took 326 s: the prompt
+  was almost certainly the canary's, held until Chris answered. So a
+  background subagent's ask does reach the tab and waits rather than being
+  auto-denied. Not shown: whether it named the subagent, and whether Esc
+  denies the call and leaves the subagent running.
 - C3 (controller death): **not run.** "CANARY 3 READY" went out at 06:52
   (two slices in flight) and 06:57 (#1701 and #1704); Chris had not started
   it when the last slice returned at 07:08. No evidence either way on
   survival of a dead or backgrounded controller.
-- C4 (sidebar dot): **not observed** as of run end; Chris did not report
-  the dot.
+- C4 (sidebar dot): **not observed.** Chris (07:30) does not remember
+  what the dot showed.
 
 ## Findings from the run itself
 
@@ -206,9 +209,11 @@ All times 2026-12-10, -05:00.
 **No go yet, because the trial is incomplete, not because anything failed.**
 The slice path itself passed: four slices landed green, no work was lost,
 no ask was lost, and Chris intervened zero times. But the three canaries
-that carry the go criteria did not produce evidence: C1 ran the command
-without the Esc deny the plan wanted (whether a prompt surfaced is open),
+that carry the go criteria did not produce evidence: C1 showed the ask reaching the tab and
+waiting, but was approved rather than denied, and nobody recorded whether it
+named the subagent,
 C3 was not run, and C4 was not observed. A go needs a second run on a spec
-with at least two slices in flight for C3 and C4, and a C1 on a command the
-session's permission rules prompt for. Findings 2-4 are the code changes a
+with at least two slices in flight for C3 and C4, and a C1 whose prompt Chris
+reads (subagent named or not) and denies with Esc. Chris ruled (07:30) a
+second trial goes ahead. Findings 2-4 are the code changes a
 subagent dispatcher would need either way.
