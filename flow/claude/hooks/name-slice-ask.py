@@ -29,7 +29,9 @@ import runfile
 
 def shell_reader():
     """block-footguns.py as a module; its name is not an identifier."""
-    spec = importlib.util.spec_from_file_location("footguns", HERE / "block-footguns.py")
+    spec = importlib.util.spec_from_file_location(
+        "footguns", HERE / "block-footguns.py"
+    )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
