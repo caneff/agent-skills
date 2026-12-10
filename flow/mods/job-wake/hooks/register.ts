@@ -37,8 +37,38 @@ const NO_RUN = 12
 // session is woken once for all the runs of a group, not once per run.
 type Run = { name: string; pid: string; group?: string }
 
+// Per-repo expected lines (#2373): a repo declares harmless signature-like
+// output it knows its jobs print, one plain substring per line in
+// `<cwd>/.job-wake-expected` (`#` comments and blanks ignored). A matched
+// line containing any declared substring never wakes. Absent file = the
+// pre-#2373 behaviour, unchanged. Read fresh each tick (cheap, small file)
+// so editing it takes effect without a reload.
+const EXPECTED_FILE = '.job-wake-expected'
+
+// An echoed source line (pytest echoes the failing source with its path):
+// text like `tests/test_x.py:42: assert ...` or a quoted `>` frame carries
+// the signature as *code being shown*, not as output. Such lines never wake.
+const ECHOED_SOURCE = /^(?:[\w./-]+\.(?:py|js|ts|tsx|jsx):\d+:|>\s)/
+
+const expectedLines = async ($: EngineInterface): Promise<string[]> => {
+  if (repoCwd === undefined) return []
+  const text = await $.fs.read(`${repoCwd}/${EXPECTED_FILE}`).catch(() => undefined)
+  if (typeof text !== 'string') return []
+  return text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l !== '' && !l.startsWith('#'))
+}
+
+const isExpectedOrEchoed = (line: string, expected: string[]): boolean => {
+  const text = line.replace(/^\S+[ \t]+/, '')
+  if (ECHOED_SOURCE.test(text)) return true
+  return expected.some((needle) => text.includes(needle))
+}
+
 // Module state: a reload starts it over, and the next scan refills it from
 // the job directories, where the `woken-*` markers say what was already sent.
+let repoCwd: string | undefined
 const runs = new Map<string, Run>()
 const logged = new Set<string>()
 let timer: { cancel: () => void } | undefined
@@ -93,10 +123,23 @@ const statusOf = async ($: EngineInterface, run: Run): Promise<{ code: number; l
 }
 
 const failureLine = async ($: EngineInterface, run: Run): Promise<string | undefined> => {
-  const out = await $.process.run(['grep', '-m1', '-P', SIGNATURE, `${await jobsDir($)}/${run.name}/progress`])
-  if (out.exitCode === 0) return out.stdout.trim()
+  const progressPath = `${await jobsDir($)}/${run.name}/progress`
+  const expected = await expectedLines($)
+  if (expected.length === 0 && repoCwd === undefined) {
+    const out = await $.process.run(['grep', '-m1', '-P', SIGNATURE, progressPath])
+    if (out.exitCode === 0) return out.stdout.trim()
+    if (out.exitCode === 1) return undefined
+    throw new Error(`could not search ${run.name}'s progress: ${out.stderr.trim()}`)
+  }
+  // #2373: with expectations (or a known cwd) scan every match and return
+  // the first that is neither declared-expected nor echoed source.
+  const out = await $.process.run(['grep', '-P', SIGNATURE, progressPath])
   if (out.exitCode === 1) return undefined
-  throw new Error(`could not search ${run.name}'s progress: ${out.stderr.trim()}`)
+  if (out.exitCode !== 0) throw new Error(`could not search ${run.name}'s progress: ${out.stderr.trim()}`)
+  for (const line of out.stdout.split('\n')) {
+    if (line.trim() !== '' && !isExpectedOrEchoed(line, expected)) return line.trim()
+  }
+  return undefined
 }
 
 // True when the prompt entered the session. A wake that did not is left
@@ -209,6 +252,8 @@ export const register: Register = on => {
   // A reload, or a session picked up again, finds its unreported runs here.
   on('session.start', async ($, e, next) => {
     const result = await next(e)
+    // #2373: remember the repo root so `.job-wake-expected` resolves there.
+    repoCwd = (e as { cwd?: string }).cwd ?? repoCwd
     scanUntil = (await $.clock.now()) + SCAN_WINDOW_MS
     arm($)
     return result

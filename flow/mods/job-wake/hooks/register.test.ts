@@ -20,6 +20,8 @@ const world = (on: any) => {
   const at = (name: string): Job => jobs[name] ?? (() => { throw new Error(`no job ${name}`) })()
   const wakes: string[] = []
   const logs: string[] = []
+  // #2373: per-repo expected-lines file content (undefined = file absent).
+  const expectedFile: { text?: string } = { text: undefined }
   const faults = { statusThrows: false, progressGrepCode: undefined as number | undefined, drop: undefined as string | undefined }
   const tool: { run: () => void; deny?: string } = { run: () => {} }
   const clock = mock.clock(on)
@@ -32,6 +34,9 @@ const world = (on: any) => {
   })
   const file = (path: string) => new RegExp(`^${JOBS}/([^/]+)/([^/]+)$`).exec(path)
   on('fs.read', (_$: any, e: any) => {
+    if (String(e.path).endsWith('/.job-wake-expected')) {
+      return expectedFile.text === undefined ? { deny: `ENOENT ${e.path}` } : { value: `${expectedFile.text}\n` }
+    }
     const m = file(e.path)
     const j = m === null ? undefined : jobs[m[1]!]
     const text = j === undefined ? undefined : m![2] === 'pid' ? j.pid : m![2] === 'group' ? j.group : j.markers[m![2]!]
@@ -57,11 +62,13 @@ const world = (on: any) => {
       const hits = Object.keys(jobs).filter(n => jobs[n]!.session === id).map(n => `${JOBS}/${n}/session`)
       return hits.length === 0 ? out(1, '') : out(0, `${hits.join('\n')}\n`)
     }
-    if (cmd === 'grep' && args[0] === '-m1') {
+    if (cmd === 'grep' && (args[0] === '-m1' || args[0] === '-P')) {
       if (faults.progressGrepCode !== undefined) return out(faults.progressGrepCode, '', 'grep: progress: Permission denied\n')
       const name = /agent-jobs\/([^/]+)\/progress$/.exec(args[args.length - 1])?.[1] ?? ''
-      const hit = (jobs[name]?.progress ?? []).find(l => new RegExp(args[args.indexOf('-P') + 1]).test(l))
-      return hit === undefined ? out(1, '') : out(0, `${hit}\n`)
+      const re = new RegExp(args[args.indexOf('-P') + 1])
+      const hits = (jobs[name]?.progress ?? []).filter(l => re.test(l))
+      if (args[0] === '-m1') return hits.length === 0 ? out(1, '') : out(0, `${hits[0]}\n`)
+      return hits.length === 0 ? out(1, '') : out(0, `${hits.join('\n')}\n`)
     }
     return out(127, '')
   })
@@ -74,7 +81,7 @@ const world = (on: any) => {
     tool.run()
     return tool.deny === undefined ? { result: 'ran' } : { deny: tool.deny }
   })
-  return { jobs, at, wakes, logs, faults, clock, tool }
+  return { jobs, at, wakes, logs, faults, clock, tool, expectedFile }
 }
 
 // Runs one Bash call through the mod; `during` is what the command did to the
@@ -600,3 +607,43 @@ test('after a reload a group whose wake was sent stays quiet, and one never sent
   expect(w.wakes.length).toBe(1)
   expect(w.wakes[0]).toContain('group N: all 2 jobs ended')
 })
+
+test('a line declared expected in .job-wake-expected does not wake (#2373)', async ($, on) => {
+  const w = world(on)
+  w.expectedFile.text = '# harmless by design\npuzz.link pin error: no menuconfig on the page\n'
+  await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
+  await bash($, w, START, () => {
+    w.jobs.hunt = job('100', ALIVE, { progress: ['t puzz.link pin error: no menuconfig on the page (retry 3)'] })
+  })
+  await w.clock.advance(POLL * 2)
+  expect(w.wakes).toEqual([])
+})
+
+test('echoed Python source does not wake (#2373)', async ($, on) => {
+  const w = world(on)
+  await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
+  await bash($, w, START, () => {
+    w.jobs.hunt = job('100', ALIVE, { progress: ['t tests/test_x.py:42: assert resp.status_code == 200  # Error handling'] })
+  })
+  await w.clock.advance(POLL * 2)
+  expect(w.wakes).toEqual([])
+})
+
+test('a real failure still wakes past expected and echoed lines (#2373)', async ($, on) => {
+  const w = world(on)
+  w.expectedFile.text = 'pen-tool-extras: colors skipped because SudokuPad changed'
+  await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
+  await bash($, w, START, () => {
+    w.jobs.hunt = job('100', ALIVE, {
+      progress: [
+        't pen-tool-extras: colors skipped because SudokuPad changed: Error: same',
+        't tests/test_x.py:42: raise Error("boom")',
+        't Traceback (most recent call last):',
+      ],
+    })
+  })
+  await w.clock.advance(POLL)
+  expect(w.wakes.length).toBe(1)
+  expect(w.wakes[0]).toContain('matched line: t Traceback (most recent call last):')
+})
+
