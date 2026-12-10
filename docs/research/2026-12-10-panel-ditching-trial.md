@@ -292,3 +292,34 @@ subagents. The slice path is already covered above.
   about 45 s after the message, and ran on to step 25. **`kill -9` and
   `claude --resume` lost no committed work and resumed the subagent by
   message** (it lost only the step in progress).
+- **10:54 heartbeat B finished** the same way: 25 commits, step 10 at
+  10:42:30, no step twice, clean tree, nothing pushed. Both canary worktrees
+  removed; branches `canary-hb-a` and `canary-hb-b` are local only, and the
+  force delete they need is left to Chris by the git guard.
+
+## Verdict after trial 2
+
+**No-go on the stated criteria, on two counts; everything else passed.**
+
+| Criterion | Result |
+|---|---|
+| Every slice lands with its gate green | Pass: four of four (trial 1) |
+| C1: ask prompts in the tab, naming the subagent | **Miss**: prompts in the tab, Esc denies one call, the subagent keeps running; but the prompt names no subagent |
+| C3: controller death loses no work | **Split**: `kill -9` then `claude --resume` keeps the session id, and `SendMessage` resumes each subagent from its transcript, losing only the step in flight. "Move to background and exit" stops every subagent, moves the conversation to a new session id, and leaves no transcript to resume: each needs a manual re-run. Committed and on-disk work survived both. |
+| C4: sidebar shows working | Pass: yellow, `working` in herdr, `blocked` while an ask is up |
+| Chris intervenes no more than a pane run | Pass: no slice needed him (trial 1) |
+
+The two misses, and what each would take:
+
+1. **Unnamed asks.** With three slices out, Chris cannot tell from the prompt
+   which slice is asking. A pane per worker answers that by where the prompt
+   appears. A go would need a harness that names the subagent in the prompt,
+   or a rule that a slice names itself in the command it asks on.
+2. **Background-and-exit kills the slices.** § 7 expected agent view's
+   supervisor to recover a dead controller. It does not: the move itself ends
+   every subagent unresumably. A crash and `--resume` recovers. So a
+   subagent controller must never be backgrounded with slices in flight,
+   a rule a person has to remember at exit time. Today's panes survive both.
+
+Findings 2-4 from trial 1 (slice base, worktree lock, run id) stand as the
+code a subagent dispatcher would need whatever the verdict.
