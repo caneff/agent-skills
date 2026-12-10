@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Run a stdio MCP server and record how it ended (#2349).
+
+Usage: mcp-exit-log <name> <command> [args...]
+
+stdin and stdout are the server's own: the wrapper never touches them. stderr
+is copied through as it arrives. SIGHUP, SIGINT and SIGTERM are passed on to
+the server. When it ends, one JSON line is appended to
+~/.cache/mcp-exit/<name>.log:
+
+  time      UTC
+  client    the pid of the process that ran the wrapper (the MCP client):
+            every session's server appends to the same file
+  exit      its exit code (127: it could not be started, see `error`), or
+  signal    the name of the signal that killed it
+  received  the signal the wrapper itself got first, when the server was
+            still running: the client asked for the end
+  stderr    its last lines
+
+The wrapper exits with the server's code, or 128 plus the signal number. A
+SIGKILL of the wrapper cannot be caught, so it leaves no line.
+"""
+
+import json
+import os
+import select
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+TAIL_BYTES = 8192
+TAIL_LINES = 20
+# How long stderr is still read after the server has gone: a child it left
+# behind can hold the pipe open for ever.
+DRAIN_SECONDS = 1.0
+POLL_SECONDS = 0.1
+
+
+def signal_name(number):
+    try:
+        return signal.Signals(number).name
+    except ValueError:  # a real-time signal has no name
+        return str(number)
+
+
+def write_record(name, ending, tail):
+    record = {"time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **ending}
+    record["stderr"] = tail.decode("utf-8", "replace").splitlines()[-TAIL_LINES:]
+    log = Path.home() / ".cache" / "mcp-exit" / f"{name}.log"
+    try:
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with log.open("a", encoding="utf-8") as out:
+            out.write(json.dumps(record) + "\n")
+    except OSError as err:
+        to_stderr(f"mcp-exit-log: cannot write {log}: {err}\n".encode())
+
+
+def to_stderr(data):
+    try:
+        while data:
+            data = data[os.write(2, data) :]
+    except OSError:  # the client has closed stderr; the record still matters
+        pass
+
+
+def pump(server):
+    """Copy the server's stderr through; return the last of it."""
+    pipe = server.stderr.fileno()
+    tail = bytearray()
+    deadline = None
+    while deadline is None or time.monotonic() < deadline:
+        if select.select([pipe], [], [], POLL_SECONDS)[0]:
+            chunk = os.read(pipe, 65536)
+            if not chunk:
+                break
+            to_stderr(chunk)
+            tail += chunk
+            del tail[:-TAIL_BYTES]
+        if deadline is None and server.poll() is not None:
+            deadline = time.monotonic() + DRAIN_SECONDS
+    return tail
+
+
+def main(argv):
+    if len(argv) < 3:
+        sys.exit("usage: mcp-exit-log <name> <command> [args...]")
+    name, command = argv[1], argv[2:]
+    client = os.getppid()  # now: a client that goes away re-parents us
+    received = []
+    server = None
+
+    def forward(number, _frame):
+        # A server already gone for another reason was not ended by this. One
+        # that died of this same signal got it with us, from the process group.
+        if server is not None and server.poll() not in (None, -number):
+            return
+        received.append(number)
+        if server is not None:
+            server.send_signal(number)
+
+    for number in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+        signal.signal(number, forward)
+    try:
+        server = subprocess.Popen(command, stderr=subprocess.PIPE)
+    except OSError as err:
+        to_stderr(f"mcp-exit-log: cannot start {command[0]}: {err}\n".encode())
+        ending = {"exit": 127, "client": client, "error": str(err)}
+        write_record(name, ending, bytearray())
+        return 127
+    if received:  # it came while the server was starting
+        server.send_signal(received[0])
+
+    tail = pump(server)
+    code = server.wait()
+    ending = {"signal": signal_name(-code)} if code < 0 else {"exit": code}
+    ending["client"] = client
+    if received:
+        ending["received"] = signal_name(received[0])
+    write_record(name, ending, tail)
+    return 128 - code if code < 0 else code
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -14,6 +14,7 @@ every commit here is a backup.
 | `bin/repo-hygiene` | `~/.local/bin/repo-hygiene` | What a repo's tracker and checkout have left lying around: dirty worktrees with no PR, stale branches, red scheduled runs, unlabelled and unread bot tickets, big ignored folders. Lists, never deletes; a check that cannot run says so and exits 3 (#2013) |
 | `bin/automode-entry` | `~/.local/bin/automode-entry` | Add, edit or remove autoMode entries in `claude/settings.json` in place, then commit and push (`add`, or `open` then `apply`) |
 | `bin/wsl-interop-repoint.sh` | not linked: `env.BASH_ENV` in `claude/settings.json` and a line in `~/.bashrc` source it | Moves a dead `WSL_INTEROP` to a socket reaching a user session in each new shell (#1625) |
+| `bin/mcp-exit-log` | not linked: the `windows-mcp` registration in `~/.claude.json` runs it (`computer-use/SKILL.md`) | Runs a stdio MCP server and appends how it ended to `~/.cache/mcp-exit/<name>.log` (#2349) |
 | `claude/CLAUDE.md` | `~/.claude/CLAUDE.md` | Global instructions (hard rules, the two gates) |
 | `claude/settings.json` | `~/.claude/settings.json` | Harness config: hooks, permissions |
 | `claude/settings.local.json` | `~/.claude/settings.local.json` | Machine-local overrides |
