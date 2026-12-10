@@ -59,15 +59,9 @@ python3 implement-spec/runfile.py resume   <run-id> --live a,b [--controller <ag
   already sits in *another* clump is refused too, because one ticket in two
   clumps is two workers in the same files.
 - **A waiver** (#2364) is a ruling that dispatch goes past one hold on one
-  ticket, with its reason on one line. `shared-file` is read by `loop.py
-  dispatch`: that clump is not held by a live workspace or by an earlier pick
-  of the same tick, and each hold it went past prints as a `waived` line. A
-  waiver on any ticket of a clump covers the clump, since it is one worker over
-  one set of files. It never frees another clump held by the waived one.
-  `open-blocker` is read by `implement-dispatch --run <run-id>`: it dispatches
-  that ticket despite its open blockers and says which. A blocker that cannot
-  be *read* still refuses. Recording the same ticket and hold again replaces
-  the reason. There is no command to withdraw one.
+  ticket, with its reason on one line. Recording the same ticket and hold again
+  replaces the reason. Who reads each hold and what it does:
+  `implement-spec/SKILL.md` § Waiving a hold.
 - **A ticket list** is digits: `901,902` or `901 902`. `9_01` and `+901` are
   refused rather than read as 901.
 - **`landed`** is the clump's squash sha, or `null`. It must be a git object

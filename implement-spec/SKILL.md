@@ -307,11 +307,18 @@ python3 implement-spec/runfile.py waive <run-id> --ticket <n> --hold shared-file
 ```
 
 - `shared-file`: `loop.py dispatch` picks the ticket although its closure
-  shares a file with a live workspace or an earlier pick, and prints `waived`.
+  shares a file with a live workspace or an earlier pick, and prints a `waived`
+  line per hold. A waiver on any ticket of a clump covers the clump, since it
+  is one worker over one set of files. It frees no other clump held by the
+  waived one.
 - `open-blocker`: put the `blocked` ticket into the candidates file as step 2
   adds one. `implement-dispatch --run <run-id>` dispatches it despite its open
-  blockers. A slice branches from `origin/spec-<n>`, which holds none of an
-  unlanded blocker's work, so the ruling has to say what to build on.
+  blockers, and puts the reason in the worker's brief. A slice branches from
+  `origin/spec-<n>`, which holds none of an unlanded blocker's work, so the
+  reason has to say what to build on. A blocker that cannot be *read* still
+  refuses.
+
+There is no command to withdraw a waiver.
 
 Never waive on your own judgment: a hold you think is wrong goes to whoever
 rules.

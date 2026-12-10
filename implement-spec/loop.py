@@ -160,13 +160,15 @@ def key_of(clump):
 
 def waiver_for(clump, waivers):
     """The shared-file waiver covering this clump, or None. A clump is one
-    worker over one set of files, so a waiver on any of its tickets covers it."""
+    worker over one set of files, so a waiver on any of its tickets covers
+    it."""
     return next((waivers[n] for n in sorted(clump["tickets"]) if n in waivers), None)
 
 
-def frontier(candidates, in_flight, waivers=()):
-    """`(candidates, in_flight, waivers) -> {dispatchable, held}`: which clumps may be
-    dispatched right now, and which are held by a live workspace and by what.
+def frontier(candidates, in_flight, waivers=None):
+    """`(candidates, in_flight, waivers) -> {dispatchable, held, waived}`:
+    which clumps may be dispatched right now, and which are held by a live
+    workspace and by what.
 
     `candidates` are already open, labelled, unclaimed and unblocked — that
     is `frontier.py`'s answer, not this one's — and already clumped by
@@ -175,9 +177,11 @@ def frontier(candidates, in_flight, waivers=()):
     frontier, because dispatching it puts two workers in one file. Held
     clumps carry the workspace and what they overlap, so a controller can
     say which worker is holding what. A clump with a shared-file waiver
-    (`waivers`, ticket to reason) is never held.
+    (`waivers`, ticket to reason) is never held: its collisions go in
+    `waived`, each with the reason.
     """
-    dispatchable, held = [], []
+    waivers = waivers or {}
+    dispatchable, held, waived = [], [], []
     for clump in sorted(candidates, key=key_of):
         # Before the inner loop, so a clump whose closure failed to resolve
         # is refused with nothing in flight too — where there is no live
@@ -196,14 +200,16 @@ def frontier(candidates, in_flight, waivers=()):
                         "over": over,
                     }
                 )
-        if collisions and not waiver_for(clump, dict(waivers)):
+        reason = waiver_for(clump, waivers)
+        if collisions and reason is None:
             held.extend(collisions)
         else:
             dispatchable.append(clump)
-    return {"dispatchable": dispatchable, "held": held}
+            waived.extend({**entry, "waived": reason} for entry in collisions)
+    return {"dispatchable": dispatchable, "held": held, "waived": waived}
 
 
-def picks(state, free, waivers=()):
+def picks(state, free, waivers=None):
     """`(picked, held)`: the clumps to dispatch, taken from a frontier
     already read — widest closure first, ties broken by lowest ticket, every
     free slot at once — and every clump the same-tick guard skipped, each
@@ -218,6 +224,7 @@ def picks(state, free, waivers=()):
     """
     if free <= 0:
         return [], []
+    waivers = waivers or {}
     picked, held = [], []
     # The tie-break is this sort's own key, not borrowed from `frontier`'s
     # pre-sort: a `state` built by some other caller must not silently lose
@@ -234,41 +241,30 @@ def picks(state, free, waivers=()):
         # another candidate picked this same tick, so the held entry is
         # tagged `same_tick` explicitly rather than distinguished by which
         # keys it happens to carry.
-        blocker = next((earlier for earlier in picked if overlap(clump, earlier)), None)
-        if blocker is not None and not waiver_for(clump, dict(waivers)):
-            held.append(
-                {
-                    "clump": clump,
-                    "holder": key_of(blocker),
-                    "over": overlap(clump, blocker),
-                    "same_tick": True,
-                }
-            )
+        collisions = [
+            {
+                "clump": clump,
+                "holder": key_of(earlier),
+                "over": overlap(clump, earlier),
+                "same_tick": True,
+            }
+            for earlier in picked
+            if overlap(clump, earlier)
+        ]
+        reason = waiver_for(clump, waivers)
+        if collisions and reason is None:
+            held.append(collisions[0])
             continue
         # Past the free-slot cut the walk goes on so a collision with a pick
         # is still named; a clump that collides with nothing is only out
         # of slots, not held.
         if len(picked) < free:
             picked.append(clump)
+            # Past a hold only once it is picked, from a live workspace or
+            # an earlier pick: said, so no dispatch does it silently.
+            held.extend(e for e in state.get("waived", []) if e["clump"] is clump)
+            held.extend({**e, "waived": reason} for e in collisions)
     return picked, held
-
-
-def waived_lines(picked, in_flight, waivers):
-    """One line per hold a waiver took a picked clump past, so no dispatch
-    goes past a hold silently."""
-    lines = []
-    for i, clump in enumerate(picked):
-        reason = waiver_for(clump, waivers)
-        if reason is None:
-            continue
-        for other in [*in_flight, *picked[:i]]:
-            over = overlap(clump, other)
-            if over:
-                lines.append(
-                    f"waived    #{key_of(clump)}  shared-file hold by "
-                    f"#{key_of(other)}  over {', '.join(over)}: {reason}"
-                )
-    return lines
 
 
 def hubs(clumps):
@@ -793,6 +789,13 @@ def render_dispatch(picked, held, run_id, repo):
         # `same_tick` names the other candidate this tick picked ahead of it;
         # otherwise the holder is a live workspace.
         where = "this tick" if entry.get("same_tick") else f"in {entry['workspace']}"
+        if "waived" in entry:
+            lines.append(
+                f"waived    #{key_of(entry['clump'])}  shared-file hold by "
+                f"#{entry['holder']} {where}  over {', '.join(entry['over'])}: "
+                f"{entry['waived']}"
+            )
+            continue
         lines.append(
             f"held      #{key_of(entry['clump'])}  by #{entry['holder']} "
             f"{where}  over {', '.join(entry['over'])}"
@@ -895,7 +898,6 @@ def cmd_dispatch(args):
     state = frontier(candidates, unsettled, waivers)
     picked, same_tick_held = picks(state, room, waivers)
     lines = render_dispatch(picked, state["held"] + same_tick_held, args.run, repo)
-    lines = "\n".join([*waived_lines(picked, unsettled, waivers), lines])
     if room < cores["room"]:
         lines = f"box: room for {room} of {cores['room']}\n{lines}"
     print(lines)

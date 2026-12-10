@@ -1415,3 +1415,11 @@ def test_load_refuses_a_waiver_it_cannot_read_2364(cache, waiver):
     write_run(cache, "run-w", {**run, "waivers": [waiver]})
     with pytest.raises(runfile.RunFileError, match=r"waiver|hold|ticket|reason"):
         runfile.load("run-w", cache)
+
+
+@pytest.mark.parametrize("reason", ["", "a\rb"])
+def test_waive_refuses_a_reason_that_would_poison_the_run_file_2364(cache, reason):
+    runfile.start("run-w", root=cache, repo=str(Path(__file__).resolve().parent))
+    with pytest.raises(runfile.RunFileError, match="waiver reason"):
+        runfile.waive("run-w", 901, "shared-file", reason, root=cache)
+    assert runfile.load("run-w", cache)["waivers"] == []

@@ -3289,12 +3289,17 @@ def waived_dispatch(tmp, candidates, live_closure, waived, free="4"):
     clump["closure"] = live_closure
     del clump["job"]
     live.write_text(json.dumps([clump]))
+    return dispatch_waived_run(tmp, free)
+
+
+def dispatch_waived_run(tmp, free="4"):
+    """The same tick again over the files `waived_dispatch` wrote."""
     return loop_py(
         "dispatch",
         "--candidates",
-        str(cand),
+        str(Path(tmp, "candidates.json")),
         "--in-flight",
-        str(live),
+        str(Path(tmp, "live.json")),
         "--run",
         "run-t",
         "--free",
@@ -3304,7 +3309,7 @@ def waived_dispatch(tmp, candidates, live_closure, waived, free="4"):
         "--committed-gb",
         "4",
         "--no-workspace-diff",
-        env={"SPEC_RUN_CACHE_DIR": cache},
+        env={"SPEC_RUN_CACHE_DIR": str(Path(tmp, "cache"))},
     )
 
 
@@ -3321,7 +3326,7 @@ def test_a_shared_file_waiver_dispatches_past_a_live_workspace_hold_2364(tmp):
     assert got.returncode == 0, got
     assert "dispatch  #500" in got.stdout, got.stdout
     assert (
-        "waived    #500  shared-file hold by #351  over desk.js: rebase is cheap"
+        "waived    #500  shared-file hold by #351 in /w/351  over desk.js: rebase is cheap"
     ) in got.stdout, got.stdout
     # The waiver is per ticket: the unwaived neighbour stays held.
     assert "held      #501  by #351" in got.stdout, got.stdout
@@ -3342,7 +3347,7 @@ def test_a_shared_file_waiver_dispatches_past_a_same_tick_hold_2364(tmp):
     assert "dispatch  #500" in got.stdout, got.stdout
     assert "dispatch  #501" in got.stdout, got.stdout
     assert (
-        "waived    #501  shared-file hold by #500  over desk.js: rebase is cheap"
+        "waived    #501  shared-file hold by #500 this tick  over desk.js: rebase is cheap"
     ) in got.stdout, got.stdout
     assert "held" not in got.stdout, got.stdout
 
@@ -3352,22 +3357,6 @@ def test_an_open_blocker_waiver_does_not_waive_shared_files_2364(tmp):
         tmp, [{"tickets": [500], "closure": ["desk.js"]}], ["desk.js"], []
     )
     runfile.waive("run-t", 500, "open-blocker", "ruled", root=str(Path(tmp, "cache")))
-    again = loop_py(
-        "dispatch",
-        "--candidates",
-        str(Path(tmp, "candidates.json")),
-        "--in-flight",
-        str(Path(tmp, "live.json")),
-        "--run",
-        "run-t",
-        "--free",
-        "4",
-        "--processes",
-        "4",
-        "--committed-gb",
-        "4",
-        "--no-workspace-diff",
-        env={"SPEC_RUN_CACHE_DIR": str(Path(tmp, "cache"))},
-    )
+    again = dispatch_waived_run(tmp)
     assert "held      #500  by #351" in got.stdout, got.stdout
     assert "held      #500  by #351" in again.stdout, again.stdout

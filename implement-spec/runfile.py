@@ -781,8 +781,7 @@ def render(run):
             f"{render_pr_up(entry.get('pr_up'))}"
         )
     lines.extend(
-        f"waived #{w['ticket']}  {w['hold']}  {w['reason']}"
-        for w in run.get("waivers", [])
+        f"waived #{w['ticket']}  {w['hold']}  {w['reason']}" for w in run["waivers"]
     )
     return "\n".join(lines)
 

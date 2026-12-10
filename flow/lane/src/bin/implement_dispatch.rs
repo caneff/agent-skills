@@ -169,7 +169,7 @@ heavy-and-label-kept reading and is checked on GitHub's edges alone.
 With --run, an `open-blocker` waiver on a ticket in that run file (`runfile.py
 waive`, a controller's ruling) dispatches it despite its open blockers: the
 report prints a `waived:` line naming them and the reason, and the brief tells
-the worker not to park on them. It waives only blockers that were read: a
+the worker the reason and not to park on them. It waives only blockers that were read: a
 failed read still refuses, and so does a run file whose waivers cannot be read.
 
 A worktree whose root holds a package-lock.json gets `npm ci` right after it is
@@ -1005,6 +1005,10 @@ fn open_blocker_waiver(run_id: &str, n: &str) -> Result<Option<String>, String> 
         let (Some(ticket), Some(hold), Some(reason)) = (w["ticket"].as_u64(), w["hold"].as_str(), w["reason"].as_str()) else {
             return Err(bad(format!("not a waiver: {w}")));
         };
+        // The reason rides in the one-line brief.
+        if reason.contains(['\n', '\r']) {
+            return Err(bad(format!("not a one-line reason: {w}")));
+        }
         if hold == "open-blocker" && ticket.to_string() == n {
             return Ok(Some(reason.to_string()));
         }
@@ -2292,7 +2296,7 @@ fn run() -> Result<(), ExitCode> {
                 return Err(die(format!("#{t} is blocked by open {}", each.join(", "))));
             };
             waived_lines.push(format!("waived: #{t} dispatched past open {} ({reason})", each.join(", ")));
-            waived_note.push_str(&format!(" -- Waived: #{t} is dispatched ahead of open {} by a controller's ruling; do not park on it.", each.join(", ")));
+            waived_note.push_str(&format!(" -- Waived: #{t} is dispatched ahead of open {} by ruling: {reason}. Do not park on it.", each.join(", ")));
         }
     }
     // The clump lands as one diff. Light is the docs-only tier, so one
