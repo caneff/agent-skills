@@ -1,7 +1,8 @@
 """The one stub `agy` every test installs (`gemini_usage_fixtures.install_agy`); never run real.
 
 Every call appends its argv, as one JSON line, to `$HOME/agy-called`: the marker each "a render
-called agy" assertion reads. `-p /usage --output-format json` prints `$FAKE_AGY`, or fails when it
+called agy" assertion reads. It also writes the names of the `HERDR_*` variables it was given,
+as a JSON list, to `$HOME/agy-herdr`. `-p /usage --output-format json` prints `$FAKE_AGY`, or fails when it
 is unset; `$FAKE_AGY_SEQ`, a JSON list of such replies, answers the k-th `/usage` call with
 its k-th entry instead ("" fails; the last repeats). A stream-json session records
 `$HOME/agy-review.json` (its argv, cwd, the messages and what the cwd held), keeps a transcript under `$HOME` as the real one does, and answers one result
@@ -86,6 +87,8 @@ def main():
     argv = sys.argv[1:]
     with (home / "agy-called").open("a") as f:
         f.write(json.dumps(argv) + "\n")
+    herdr = sorted(k for k in os.environ if k.startswith("HERDR_"))
+    (home / "agy-herdr").write_text(json.dumps(herdr))
     if argv == USAGE:
         text = usage_reply()
         print(text)

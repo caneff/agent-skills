@@ -84,6 +84,28 @@ def test_the_launch_path_starts_with_stubs_that_exit_1(home):
     assert not Path(first).exists(), "the stub directory is removed afterwards"
 
 
+@pytest.mark.parametrize("given", [True, False], ids=["env-passed", "env-default"])
+def test_no_herdr_variable_reaches_the_child(home, monkeypatch, given):
+    write_token(home)
+    herdr = {
+        "HERDR_ENV": "1",
+        "HERDR_SOCKET_PATH": "/run/herdr.sock",
+        "HERDR_PANE_ID": "w1:p1",
+        "HERDR_ADDED_LATER": "x",
+    }
+    for name, value in herdr.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("KEPT", "yes")
+    passed = dict(os.environ) if given else None
+    with agy_session.launch_env(passed) as env:
+        # a real child, so the claim is about what a launched process sees
+        child = subprocess.run(
+            ["/usr/bin/env"], env=env, capture_output=True, text=True, check=True
+        ).stdout.splitlines()
+    assert [line for line in child if line.startswith("HERDR_")] == []
+    assert "KEPT=yes" in child
+
+
 def test_launch_env_without_a_login_refuses_before_making_stubs(home):
     with (
         pytest.raises(agy_session.Refused, match="not logged in"),
@@ -481,6 +503,23 @@ def test_run_passes_session_settings_to_agy(home, tmp_path, monkeypatch):
     assert json.loads(argv[argv.index("--settings") + 1]) == {
         "permissions": {"deny": ["a(*)"]}
     }
+
+
+def test_run_starts_agy_without_herdr_variables(home, tmp_path, monkeypatch):
+    write_token(home)
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    (bindir / "agy").write_text(
+        f"#!{sys.executable}\nimport json,os\n"
+        "open(os.environ['HOME']+'/herdr','w').write("
+        "json.dumps([k for k in os.environ if k.startswith('HERDR_')]))\n"
+        "print(json.dumps({'event':'result','result':{'status':'SUCCESS','response':'x'}}))\n"
+    )
+    (bindir / "agy").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bindir}:{os.environ['PATH']}")
+    monkeypatch.setenv("HERDR_PANE_ID", "w1:p1")
+    agy_session.run(["hi"], str(home), 5)
+    assert json.loads((home / "herdr").read_text()) == []
 
 
 def test_walk_settings_skip_source_files_named_after_secrets_and_cache_trees(

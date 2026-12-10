@@ -8,8 +8,9 @@ The one home of `agy`'s headless limits and their evidence
   11 of them on 2026-12-05, from a test run under a temporary HOME). Every launch goes through
   `launch_env`, which refuses unless `~/.gemini/antigravity-cli/antigravity-oauth-token` holds a
   non-empty `token.refresh_token` (`login_problem`), and puts a directory of `xdg-open`,
-  `wslview` and `rundll32` stubs that exit 1 first on the child's PATH. `run` and the usage
-  gate's `fetch_live` are the only places that start `agy`.
+  `wslview` and `rundll32` stubs that exit 1 first on the child's PATH. It also drops every
+  `HERDR_*` variable (see its docstring). `run` and the usage gate's `fetch_live` are the only
+  places that start `agy`.
 - A message over MAX_MESSAGE_BYTES is cut by `agy`, which says nothing and still reports
   SUCCESS: it kept 192,000 bytes of 1.8 MB. So material goes in as several messages, each
   under the limit, as stream-json lines on stdin (Linux caps one argument at 128 KiB anyway).
@@ -184,13 +185,16 @@ def login_problem() -> str | None:
 
 @contextlib.contextmanager
 def launch_env(env: dict[str, str] | None = None):
-    """The environment for one `agy` launch: `env` (default: this process's) with PATH led by a
-    temporary directory of browser-opener stubs that exit 1. Raises Refused without a login,
+    """The environment for one `agy` launch: `env` (default: this process's) less every `HERDR_*`
+    variable, with PATH led by a temporary directory of browser-opener stubs that exit 1.
+    herdr's `agy` hook reports the conversation for the pane `HERDR_PANE_ID` names, so an
+    inherited one would claim the caller's own pane (#2354). Raises Refused without a login,
     before anything is made (status 127: `agy` was not started); the directory is removed on exit."""
     problem = login_problem()
     if problem:
         raise Refused(problem, 127)
-    env = dict(os.environ if env is None else env)
+    env = os.environ if env is None else env
+    env = {k: v for k, v in env.items() if not k.startswith("HERDR_")}
     with tempfile.TemporaryDirectory(prefix="agy-stubs-") as stubs:
         for name in BROWSER_OPENERS:
             stub = Path(stubs) / name
