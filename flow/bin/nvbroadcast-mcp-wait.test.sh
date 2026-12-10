@@ -70,8 +70,37 @@ else
   fails=1
 fi
 
+# A probe that hangs (interop stalling) does not outlast the cap.
+printf '#!/usr/bin/env bash\nexec sleep 15\n' >"$tmp/hung-curl"
+chmod +x "$tmp/hung-curl"
+SECONDS=0
+run 0 3 "$tmp/hung-curl"
+check "a hung probe: the server still runs" "server " "$log"
+if [ "$SECONDS" -le 6 ]; then
+  echo "PASS a hung probe is cut off at the cap"
+else
+  echo "FAIL a hung probe held the exec for ${SECONDS}s, cap 3s"
+  fails=1
+fi
+
+# The default cap leaves the server time to start inside Claude Code's limit.
+# shellcheck disable=SC2016 # the pattern is literal text of the script
+cap=$(sed -n 's/^cap="\${NVB_CAP_SECONDS:-\([0-9]*\)}"$/\1/p' "$script")
+limit_ms=$(sed -n 's/.*"MCP_TIMEOUT": *"\([0-9]*\)".*/\1/p' "$here/../claude/settings.json")
+if [ -n "$cap" ] && [ -n "$limit_ms" ] && [ "$((cap + 10))" -le "$((limit_ms / 1000))" ]; then
+  echo "PASS the default cap is at least 10 s under MCP_TIMEOUT"
+else
+  echo "FAIL default cap '${cap}' s is not 10 s under MCP_TIMEOUT '${limit_ms}' ms"
+  fails=1
+fi
+
 # A probe that cannot run at all (dead interop) is not an open port.
+SECONDS=0
 run 0 2 "$tmp/no-such-curl"
+if [ "$SECONDS" -lt 2 ]; then
+  echo "FAIL a probe that cannot run was read as up: execd after ${SECONDS}s, cap 2s"
+  fails=1
+fi
 check "a probe that cannot run waits out the cap, then execs" "server " "$log"
 check "its stdout is still the server's alone" "request line" "$out"
 
