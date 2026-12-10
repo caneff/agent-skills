@@ -58,6 +58,10 @@ Print the proposed breakdown as a numbered list, then go straight on to step 5 a
 
 ### 5. Publish the tickets to the configured tracker
 
+**A slice cut from a sweep audit carries the audit's findings.** Copy and re-check them for every slice before you publish the first one. Copy every finding the slice acts on from the sweep's `findings.jsonl` (the audit's report when it writes none), or from the audit record when the run folder is gone, into the ticket's `Audit findings` section: verbatim, each with the path of the file it names, inside a fence longer than any fence the finding holds. A row number, a finding id, "see the audit" or a pointer to a transcript is not a copy: the worker has only the ticket. Where your ruling on a finding differs from its recommendation, `What to build` states the ruling, and says it overrides the finding.
+
+Then re-check each named file against the current tree: `git fetch origin`, and read the file as it stands on `origin/<default>`, the tree the worker branches from. A path missing there may be a rename: take the last commit that touched it (`git log -1 --format=%H origin/<default> -- <path>`) and read `git show -M --name-status <sha>`. A renamed file keeps its finding verbatim, with the new path beside it. A finding whose file was deleted, or that the file no longer shows, leaves the slice. A slice left with no finding and no other work is not published, and a ticket it blocked takes its blockers instead. A finding you cannot read from its source, or a fetch or file read that fails for any reason but a missing path, is not "gone": publish nothing and report it. Never write a finding from memory.
+
 Publish the tickets. **How** depends on the tracker `/setup-matt-pocock-skills` configured — the tickets are the same either way, only the shape of the blocking edges changes:
 
 - **Local files** → write one file per ticket under `.tickets/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01` in dependency order (blockers first). Each file's "Blocked by" lists the numbers/titles it depends on. Use the per-ticket file template below — one ticket per file, never a single combined file.
@@ -89,6 +93,8 @@ When the source was a tracker issue — a spec or plan these tickets now decompo
 
 **Files:** the files and hub files this slice touches, by path.
 
+**Audit findings:** each finding, verbatim in a fence, with its file path (a slice cut from a sweep audit only; step 5).
+
 **Status:** the triage role step 5 chose — ready-for-agent, ready-for-human, or needs-info
 
 - [ ] Acceptance criterion 1
@@ -115,6 +121,10 @@ The end-to-end behaviour this ticket makes work, from the user's perspective —
 
 - The files and hub files this slice touches, by path.
 
+## Audit findings
+
+Each finding, verbatim in a fence, with its file path (a slice cut from a sweep audit only, otherwise omit this section; step 5).
+
 ## Acceptance criteria
 
 - [ ] Criterion 1
@@ -133,12 +143,12 @@ The end-to-end behaviour this ticket makes work, from the user's perspective —
 
 A live or by-eye check the user or the spec asks for is written as a "Live check after merge" item on the slice that makes it true, in those words: the run close collects only that form (`~/.agents/skills/implement-spec/references/run-close-live.md`).
 
-In either form, name the files and hub files the slice touches: a spec run reads the paths a ticket names to keep colliding tickets apart. A hub file is a shared file the change reaches past one include hop; the closure stops after one hop, so a ticket that reaches one names it as a target (`~/.agents/skills/implement-spec/references/closure.md` § One hop). Give no line numbers and no code snippets — they go stale fast. Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it and note briefly that it came from a prototype. Trim to the decision-rich parts — not a working demo, just the important bits.
+In either form, name the files and hub files the slice touches: a spec run reads the paths a ticket names to keep colliding tickets apart. A hub file is a shared file the change reaches past one include hop; the closure stops after one hop, so a ticket that reaches one names it as a target (`~/.agents/skills/implement-spec/references/closure.md` § One hop). Give no line numbers and no code snippets — they go stale fast. A copied audit finding (step 5) stays as the audit wrote it, line numbers and snippets included. Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it and note briefly that it came from a prototype. Trim to the decision-rich parts — not a working demo, just the important bits.
 
 Publishing local ticket files, and amending them later, both change tracked files in the working checkout. Commit and push them to main before the next `/implement` — that command branches from the pushed main, so an uncommitted ticket edit is either missing inside the worktree or duplicated into it, and a duplicate that then advances on the branch conflicts when the work ships.
 
 Work the frontier one ticket at a time with `/implement`, clearing context between tickets. One exception: when the source was a tracker issue, step 5 labelled it `spec`, and its slices are never built as ordinary tickets. Dispatch the parent with `implement-dispatch --spec <n>` instead.
 
-Once the tickets are published and verified, report to the user each ticket's number (or file) and the label it carries, and for each `needs-info` slice the open question, put to them as a question. Say when the parent was given `needs-info` and so waits on those answers.
+Once the tickets are published and verified, report to the user each ticket's number (or file) and the label it carries, and for each `needs-info` slice the open question, put to them as a question. Say when the parent was given `needs-info` and so waits on those answers. Name each finding and slice the step 5 re-check dropped, with what the tree showed.
 
 This skill ends with that report: the paragraph above describes how a later session builds them, and nothing in this run dispatches, since Chris has not yet seen the tickets.
