@@ -21,6 +21,7 @@ HOOKS_DIR = AGY_DIR / "hooks"
 CLAUDE_HOOKS_DIR = AGY_DIR.parent / "claude" / "hooks"
 QUILL_SOURCE = AGY_DIR.parent / "claude" / "output-styles" / "quill.md"
 RULES_FILE = AGY_DIR / "rules" / "AGENTS.md"
+CLAUDE_RULES = AGY_DIR.parent / "claude" / "CLAUDE.md"
 DIFF_REVIEWER_AGENT = AGY_DIR / "agents" / "diff-reviewer.md"
 HOOKS_JSON = AGY_DIR / "hooks.json"
 PLUGIN_JSON = AGY_DIR / "plugin.json"
@@ -90,6 +91,41 @@ def test_plugin_manifest_rules_parity_and_agent_definition() -> None:
     assert "subagent: true" in agent_text
     assert "mainAgent: false" in agent_text
     assert "edit_file" not in agent_text.split("---", 2)[1]
+
+
+# Lines of CLAUDE.md that name a Claude tool or guard `agy` does not have. Each
+# is replaced in the agy copy; every other line must match word for word.
+AGY_REWORDINGS = (
+    (
+        "- Every Agent call passes `model`; the agent-model guard enforces it. Never a\n"
+        "  permission-skipping flag.\n",
+        "- Every `invoke_subagent` call passes `Model`. Never a permission-skipping\n"
+        "  flag.\n",
+    ),
+    (
+        "turn; completion wakes you. A long job runs under `job-run`; the\n"
+        "  background-job guard wraps one you forget.\n",
+        "turn; completion wakes you. A long job runs under `job-run`.\n",
+    ),
+)
+
+
+def test_shared_rules_match_claude_global_rules() -> None:
+    claude = CLAUDE_RULES.read_text(encoding="utf-8")
+    shared, vault = claude.split("# Vault memory\n")
+    for old, new in AGY_REWORDINGS:
+        assert shared.count(old) == 1, f"CLAUDE.md no longer carries {old!r}"
+        shared = shared.replace(old, new)
+    expected = re.sub(r"^# ", "## ", shared, flags=re.MULTILINE)
+
+    rules_text = RULES_FILE.read_text(encoding="utf-8")
+    start = rules_text.index("## Hard rules")
+    end = rules_text.index("## Antigravity CLI differences")
+    assert rules_text[start:end] == expected, "rules drifted from CLAUDE.md"
+
+    # CLAUDE.md's `@path` import, in agy's include syntax: always in effect.
+    imported = vault.strip().removeprefix("@")
+    assert f"\n@[RULES]({imported})\n" in rules_text
 
 
 def test_hooks_json_wiring_and_script_contract() -> None:
@@ -296,6 +332,62 @@ def test_claude_adapter_footgun_and_post_execution(
     assert not marker.exists()
 
 
+@pytest.mark.parametrize(
+    "verdict",
+    [
+        {"decision": "block", "reason": "stub says no"},
+        {
+            "hookSpecificOutput": {
+                "permissionDecision": "deny",
+                "permissionDecisionReason": "stub says no",
+            }
+        },
+    ],
+)
+def test_claude_adapter_denies_on_an_exit_zero_json_verdict(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    verdict: dict,
+) -> None:
+    monkeypatch.syspath_prepend(str(HOOKS_DIR))
+    import claude_hook_adapter
+
+    stub = tmp_path / "stub-pre.sh"
+    stub.write_text(f"echo '{json.dumps(verdict)}'\n", encoding="utf-8")
+    monkeypatch.setattr(claude_hook_adapter, "CLAUDE_HOOKS_DIR", tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("BASH_ENV", raising=False)
+    payload = {
+        "toolCall": {"name": "run_command", "args": {"CommandLine": "ls"}},
+        "cwd": str(tmp_path),
+    }
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+    assert claude_hook_adapter.main(["pre", "stub-pre.sh"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out == {"decision": "deny", "reason": "stub says no"}
+
+
+@pytest.mark.parametrize("cwd", [None, "/no/such/dir"])
+def test_claude_adapter_names_a_bad_cwd_when_it_does_not_fail_closed(
+    tmp_path: Path, cwd: str | None
+) -> None:
+    payload: dict = {
+        "toolCall": {"name": "run_command", "args": {"CommandLine": "ls"}}
+    }
+    if cwd is not None:
+        payload["cwd"] = cwd
+    out, err = _run_hook(
+        HOOKS_DIR / "claude_hook_adapter.py",
+        payload,
+        "pre",
+        "block-footguns.sh",
+        home=tmp_path,
+    )
+    assert out == {"decision": "allow"}
+    assert "block-footguns.sh runs outside the agent's cwd" in err
+
+
 def test_ask_host_hazards_blocks_hazards_and_malformed_inputs(tmp_path: Path) -> None:
     hook = HOOKS_DIR / "ask_host_hazards.py"
     for dangerous in (
@@ -305,6 +397,7 @@ def test_ask_host_hazards_blocks_hazards_and_malformed_inputs(tmp_path: Path) ->
         "powershell.exe -c 'Stop-Process -Name obs -Force'",
         "powershell.exe -c 'Stop-Process -Name obs64 -Force'",
         "powershell.exe -c 'Stop-Process -Name stream-rig -Force'",
+        "powershell.exe -c 'Get-Process obs64 | Stop-Process -Force'",
     ):
         out, _ = _run_hook(
             hook,
@@ -329,6 +422,39 @@ def test_ask_host_hazards_blocks_hazards_and_malformed_inputs(tmp_path: Path) ->
             home=tmp_path,
         )
         assert out == {"decision": "allow"}, f"expected allow for {safe!r}"
+
+
+def _step(source: str, kind: str, content: str) -> dict:
+    return {"source": source, "type": kind, "content": content}
+
+
+def _write_transcript(path: Path, *steps: dict) -> None:
+    path.write_text("".join(json.dumps(s) + "\n" for s in steps), encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("payload", "logged"),
+    [
+        ("", "empty-stdin"),
+        ({"cwd": "/no/such/dir"}, "no-termination-reason"),
+        (
+            {
+                "cwd": "/no/such/dir",
+                "terminationReason": "NO_TOOL_CALL",
+                "transcriptPath": "/no/such/transcript.jsonl",
+            },
+            "transcript-unreadable",
+        ),
+    ],
+)
+def test_worker_dirty_stop_names_what_it_could_not_read(
+    tmp_path: Path, payload: dict | str, logged: str
+) -> None:
+    out, err = _run_hook(HOOKS_DIR / "worker_dirty_stop.py", payload, home=tmp_path)
+    assert out == {}
+    log = (tmp_path / ".gemini" / "worker-dirty-stop.log").read_text(encoding="utf-8")
+    assert logged in log
+    assert err.strip()
 
 
 def test_worker_dirty_stop_continues_on_dirty_worktree_and_stops_on_loop(
@@ -403,7 +529,7 @@ def test_worker_dirty_stop_continues_on_dirty_worktree_and_stops_on_loop(
             "cwd": str(tmp_path / "gone"),
             "terminationReason": "NO_TOOL_CALL",
             "continuationActive": False,
-            "lastUserInput": "/implement\n#123",
+            "lastUserInput": '/implement 123 --controller "drain"',
         },
         home=tmp_path,
     )
@@ -424,7 +550,16 @@ def test_worker_dirty_stop_continues_on_dirty_worktree_and_stops_on_loop(
     assert non_worker == {}
 
     transcript = tmp_path / "transcript.jsonl"
-    transcript.write_text('{"text": "/implement #42"}\n', encoding="utf-8")
+    brief = '/implement 42 --tier heavy --controller "drain"'
+    _write_transcript(
+        transcript,
+        _step("SYSTEM", "SYSTEM_MESSAGE", "a message"),
+        _step(
+            "USER_EXPLICIT",
+            "USER_INPUT",
+            f"<USER_REQUEST>\n{brief}\n</USER_REQUEST>",
+        ),
+    )
     turn2_worker, _ = _run_hook(
         hook,
         {
@@ -438,6 +573,32 @@ def test_worker_dirty_stop_continues_on_dirty_worktree_and_stops_on_loop(
     )
     assert turn2_worker["decision"] == "continue"
     assert "uncommitted work" in turn2_worker["reason"]
+    assert "send a corrected one naming the new sha" in turn2_worker["reason"]
+
+    # A mention that is not the user's brief does not make a worker (#2392).
+    for mention in (
+        _step("MODEL", "VIEW_FILE", f"<USER_REQUEST>\n{brief}\n</USER_REQUEST>"),
+        _step("SYSTEM", "SYSTEM_MESSAGE", brief),
+        _step("USER_EXPLICIT", "USER_INPUT", "should I run /implement 42 later?"),
+        _step("USER_EXPLICIT", "USER_INPUT", "/implement 42"),
+        _step(
+            "USER_EXPLICIT",
+            "USER_INPUT",
+            '<USER_REQUEST>\n/implement 42\n</USER_REQUEST>\n--controller "x"',
+        ),
+    ):
+        _write_transcript(transcript, mention)
+        passed, _ = _run_hook(
+            hook,
+            {
+                "cwd": str(primary),
+                "terminationReason": "NO_TOOL_CALL",
+                "lastUserInput": "thanks, done",
+                "transcriptPath": str(transcript),
+            },
+            home=tmp_path,
+        )
+        assert passed == {}, f"{mention} read as a worker brief"
 
 
 def test_session_start_main_runs_housekeeping_and_logs_failures(

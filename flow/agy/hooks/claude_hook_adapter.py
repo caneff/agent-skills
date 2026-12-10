@@ -112,6 +112,11 @@ def _run_pre(
             phase="pre",
             msg=f"claude_hook_adapter: {script.name} cannot run ({cwd_err})",
         )
+    if run_cwd is None:
+        sys.stderr.write(
+            f"claude_hook_adapter: {script.name} runs outside the agent's cwd "
+            f"({cwd_err})\n"
+        )
 
     claude_event = {
         "tool_name": "Bash",
@@ -178,7 +183,7 @@ def _run_post(script: Path, event: dict, *, timeout: int) -> dict:
         )
         return {}
 
-    # agy PostToolUse stdin does not include command stdout/stderr (hooks.md § 2),
+    # agy PostToolUse stdin does not include command stdout/stderr (its hooks docs),
     # so `event.get("error")` above is the failure signal and `tool_response`
     # carries empty strings for Claude hook compatibility.
     claude_event = {
