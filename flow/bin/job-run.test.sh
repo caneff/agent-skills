@@ -12,6 +12,11 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 export HOME="$tmp/home"; mkdir -p "$HOME"
+# Free memory is an input too: fixed here, so no case depends on how much this
+# box has free. The admission cases write their own.
+unset JOB_RUN_MEMORY JOB_RUN_TIMEOUT
+printf 'MemAvailable:   %s kB\n' $((64 * 1024 * 1024)) > "$tmp/meminfo-roomy"
+export JOB_RUN_MEMINFO="$tmp/meminfo-roomy"
 jobs_dir="$HOME/.cache/agent-jobs"
 fails=0
 ok() { echo "PASS $1"; }
@@ -811,6 +816,53 @@ out=$("$job_run" --name literal -- printf '%s|' '$HOME' '${PATH}' '$$' '%h' 'a b
 [ "$out" = '$HOME|${PATH}|$$|%h|a b||' ] && ok "arguments reach the job unexpanded" || no "arguments reach the job unexpanded" "$out"
 "$job_run" --name no-program -- notarealtool-2367 >/dev/null 2>&1; rc=$?
 [ "$rc" = 127 ] && ok "a missing program still records rc=127" || no "a missing program still records rc=127" "rc=$rc"
+
+# A first word that is no program on PATH is capped like any other.
+out=$("$job_run" --name builtin --memory 1G -- eval "$own_cap" 2>&1)
+[ "$out" = "$G 0" ] && ok "a builtin first word runs under the cap too" || no "a builtin first word runs under the cap too" "$out"
+
+# A size past what shell arithmetic holds would wrap to an uncapped run.
+for bad in 17179869184G 9000000000000M; do
+  out=$("$job_run" --name hugemem --memory "$bad" -- echo ran 2>&1); rc=$?
+  [ "$rc" = 1 ] && [[ "$out" == *"--memory"* ]] \
+    && ok "--memory '$bad' is refused" || no "--memory '$bad' is refused" "rc=$rc out=$out"
+done
+
+# The cause follows what the job returned: a job that outlived the kill of one of
+# its processes is not recorded as killed.
+"$job_run" --name oom-survived --memory 100M -- bash -c 'trap "" TERM; python3 -c "x = bytearray(300 * 1024 * 1024)"; sleep 1; exit 0' >/dev/null 2>&1; rc=$?
+line=$("$job_run" --status oom-survived)
+[ "$rc" = 0 ] && [[ "$line" == finished*"rc=0 cause=exit"*"a process in it went over"* ]] \
+  && ok "a job that exits 0 after an OOM kill records its exit and notes the kill" \
+  || no "a job that exits 0 after an OOM kill records its exit and notes the kill" "rc=$rc $line"
+
+# A systemd that cannot say how the scope ended is said, not read as no kill.
+mkdir -p "$tmp/nosystemctl"
+printf '#!/bin/sh\nexit 1\n' > "$tmp/nosystemctl/systemctl"; chmod +x "$tmp/nosystemctl/systemctl"
+PATH="$tmp/nosystemctl:$PATH" "$job_run" --name no-verdict -- false >/dev/null 2>&1
+line=$("$job_run" --status no-verdict)
+[[ "$line" == *"could not ask systemd"* ]] \
+  && ok "an unanswered OOM question is noted on a failed job" || no "an unanswered OOM question is noted on a failed job" "$line"
+
+# A live run whose recorded cap cannot be read is not a run holding nothing.
+pid=$(start_bg garbled)
+echo junk > "$jobs_dir/garbled/memory"
+out=$("$job_run" --name beside-garbled -- echo ran 2>&1); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *garbled/memory* ]] \
+  && ok "an unreadable cap on a live run refuses the launch" || no "an unreadable cap on a live run refuses the launch" "rc=$rc out=$out"
+kill -TERM "$pid" 2>/dev/null; await "$jobs_dir/garbled/exit"
+
+# Two launches at once must not both pass admission: it runs under a lock, so a
+# launch waits while another holds it and starts once it is free.
+exec 8> "$jobs_dir/.lock"; flock 8
+"$job_run" --name locked-out -- true >"$tmp/locked.out" 2>&1 8>&- &
+lpid=$!
+sleep 1
+held=$([ -d "$jobs_dir/locked-out" ] && echo ran || echo waiting)
+exec 8>&-
+wait "$lpid"; rc=$?
+[ "$held" = waiting ] && [ "$rc" = 0 ] && [ -d "$jobs_dir/locked-out" ] \
+  && ok "a launch waits for the admission lock" || no "a launch waits for the admission lock" "held=$held rc=$rc $(cat "$tmp/locked.out")"
 
 [ "$fails" = 0 ] && echo "ALL PASS"
 exit "$fails"

@@ -17,7 +17,8 @@ for `caneff/grid-hunts` (that repo's #748), so one copy serves every repo.
   so a hunt built on that protocol and launched with no `--workers` at all is
   already box-safe.
 - Long runs go under `job-run --name <n> --timeout <s>` (a run past one hour
-  needs it or `--timeout 0`, else the default limit kills it) and append to a progress file, so a
+  needs it or `--timeout 0`, else the default limit kills it; one that needs
+  more than the default memory cap takes `--memory <n>G`) and append to a progress file, so a
   kill does not lose the result. A multi-case job prints one line per case as
   it finishes (case, verdict, seconds), in completion order, so the progress
   file answers a status check. Why: a 51-minute enumeration hid finished

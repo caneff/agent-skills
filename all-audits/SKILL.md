@@ -214,7 +214,7 @@ When you are invoked in-session as `/all-audits [path]`:
    is how many audits run at once (default 4): set `<k>`, at least 1, from that
    check, lower on a busy box. Then launch under `job-run` and end the turn per
    `flow/claude/OPERATIONS.md` § Wait:
-   `job-run --name all-audits-<repo> --timeout 0 -- env SWEEP_JOBS=<k> python3 ~/.agents/skills/all-audits/driver.py sweep [--short] <repo>`.
+   `job-run --name all-audits-<repo> --timeout 0 --memory 12G -- env SWEEP_JOBS=<k> python3 ~/.agents/skills/all-audits/driver.py sweep [--short] <repo>`.
    In `--name`, `<repo>` is the repo's folder name, with each character other
    than a letter, digit, dot, dash or underscore replaced by `-`. Keep
    `job-run` first, so the background-job hook does not wrap the call again.
@@ -264,7 +264,7 @@ each repo finishes): <path>`, and last, as `index: <path>`.
    `skipped:` repos, and take the user's final list. This is the only
    question of the run.
 3. **Launch it under `job-run`, then end the turn.**
-   `job-run --name all-audits-multi --timeout 0 -- driver.py multi <path> <path>…`.
+   `job-run --name all-audits-multi --timeout 0 --memory 12G -- driver.py multi <path> <path>…`.
    Do not poll or sleep; the job's completion wakes the session.
 4. **On wake, report from the page.** Read the pass's `index:` line, the last
    line of the job's progress (`job-run --status all-audits-multi`), and give

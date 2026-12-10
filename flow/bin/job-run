@@ -30,7 +30,8 @@
 #            Start every member in the same step: the mod counts the members it
 #            has seen, so one that ends before the next is launched is a group
 #            of its own. A name is the group; use another for another run.
-#   exit     written only when the wrapper observes the job end: rc, cause, ended
+#   exit     written only when the wrapper observes the job end: rc, cause, ended,
+#            and a note when there is something to say
 #   memory   the job's memory cap in bytes, absent for an uncapped run
 #   unit     the systemd scope the job runs in, beside `memory`
 #
@@ -82,7 +83,8 @@
 # and no swap (#2367): DEFAULT_MEMORY (4G), set per run with `--memory <n>M|<n>G`
 # or for the shell with $JOB_RUN_MEMORY; `0` means no cap. The cap covers the
 # job and every process under it. Over it, the kernel kills, the whole scope is
-# stopped and the run records `cause=memory`. A cap, not `ulimit -v`: that one is
+# stopped and the run records `cause=memory`. The stop is not instant, so a job
+# that still exits 0 records `cause=exit` with a note naming the kill. A cap, not `ulimit -v`: that one is
 # per process and counts address space, which node and others reserve freely.
 #
 # A launch is refused when its cap, plus what each live run may still claim (its
@@ -343,7 +345,8 @@ esac
 cap=0
 case "$memory" in
   0) ;;
-  *) [[ $memory =~ ^([1-9][0-9]*)([MG])$ ]] || die "--memory (or JOB_RUN_MEMORY) must be <n>M or <n>G, or 0 for no cap: '$memory'"
+  # Seven digits at most: more would wrap shell arithmetic to a cap of 0 or less.
+  *) [[ $memory =~ ^([1-9][0-9]{0,6})([MG])$ ]] || die "--memory (or JOB_RUN_MEMORY) must be <n>M or <n>G (up to 7 digits), or 0 for no cap: '$memory'"
      cap=$((BASH_REMATCH[1] * 1024 * 1024))
      [ "${BASH_REMATCH[2]}" = G ] && cap=$((cap * 1024)) ;;
 esac
@@ -389,15 +392,14 @@ prune() {
 # systemd-run reaches the user manager through this directory; cron and a
 # scrubbed environment leave it unset.
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-scoped() { # scoped [systemd-run options] -- <command...> ; runs it under the cap
-  systemd-run --user --scope --quiet -p MemoryMax="$cap" -p MemorySwapMax=0 "$@"
-}
+# The one spelling of a capped scope: require_cap checks what the launch runs.
+SCOPE=(systemd-run --user --scope --quiet -p MemoryMax="$cap" -p MemorySwapMax=0)
 
 # Asks the kernel what a capped scope really holds: a box with no delegated
 # memory controller accepts the property and enforces nothing.
 require_cap() {
   local got
-  got=$(scoped -- sh -c 'd=/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup); cat "$d/memory.max" "$d/memory.swap.max"' 2>&1)
+  got=$("${SCOPE[@]}" -- sh -c 'd=/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup); cat "$d/memory.max" "$d/memory.swap.max"' 2>&1)
   [ "$got" = "$cap"$'\n0' ] \
     || die "cannot cap this job's memory at $memory (systemd-run --user --scope answered: ${got//$'\n'/ }). To run it uncapped, pass --memory 0"
 }
@@ -408,6 +410,7 @@ require_cap() {
 unclaimed() { # unclaimed <run dir>
   local c cg used=0 left
   c=$(cat "$1/memory")
+  case "$c" in ''|*[!0-9]*) die "cannot read the cap of a live run from $1/memory: '$c'" ;; esac
   cg=$(systemctl --user show -p ControlGroup --value "$(cat "$1/unit")" 2>/dev/null)
   [ -n "$cg" ] && used=$(awk '$1 == "anon" { print $2 }' "/sys/fs/cgroup$cg/memory.stat" 2>/dev/null)
   left=$((c - ${used:-0}))
@@ -422,7 +425,7 @@ admit() {
   for d in "$jobs_dir"/*/; do
     d=${d%/}
     [ -s "$d/memory" ] && [ ! -e "$d/exit" ] && alive "$d" || continue
-    left=$(unclaimed "$d")
+    left=$(unclaimed "$d") || exit 1
     reserved=$((reserved + left))
     held="$held ${d##*/}($((left >> 20))M)"
   done
@@ -443,10 +446,8 @@ if [ -d "$dir" ] && alive "$dir"; then
   die "run '$name' is already live (pid $(cat "$dir/pid"), progress $dir/progress). Choose another --name; job-run never picks one for you."
 fi
 
-# A program that does not resolve runs unscoped, so bash still answers 127 or
-# 126 for it; systemd-run would flatten both to 1.
 unit=""
-if [ "$cap" -gt 0 ] && [ -n "$(type -P -- "$1")" ]; then
+if [ "$cap" -gt 0 ]; then
   require_cap
   admit
   unit="job-run-$$-${name:0:100}.scope"
@@ -505,7 +506,7 @@ pipe="$dir/.pipe"
 rm -f "$pipe"
 mkfifo "$pipe" || die "cannot create $pipe"
 
-rc=0 child="" recorded=0 timed_out=0 over_memory=0
+rc=0 child="" recorded=0 timed_out=0 over_memory=0 unasked=0
 
 record() {
   [ "$recorded" = 1 ] && return
@@ -517,7 +518,7 @@ record() {
   local cause=exit signame
   if [ "$timed_out" = 1 ]; then
     cause=timeout
-  elif [ "$over_memory" = 1 ]; then
+  elif [ "$over_memory" = 1 ] && [ "$rc" != 0 ]; then
     cause=memory
   elif [ "$rc" -gt 128 ] 2>/dev/null; then
     signame=$(kill -l $((rc - 128)) 2>/dev/null) && [ -n "$signame" ] && cause="$signame"
@@ -542,7 +543,15 @@ record() {
     done
   fi
   [ -z "$note" ] && [ "$rc" = 141 ] && note="stopped by SIGPIPE (rc 141)"
-  [ "$over_memory" = 1 ] && note="went over its $memory memory cap and was killed; raise it with --memory"
+  if [ "$over_memory" = 1 ]; then
+    if [ "$rc" = 0 ]; then
+      note="a process in it went over the $memory memory cap and was killed; the job still exited 0"
+    else
+      note="went over its $memory memory cap and was killed; raise it with --memory"
+    fi
+  elif [ "$unasked" = 1 ] && [ "$rc" != 0 ]; then
+    note="${note:+$note; }could not ask systemd whether the memory cap killed it"
+  fi
   [ -n "$note" ] && printf '%s [job-run] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$note" >> "$JOB_PROGRESS"
   printf 'rc=%s\ncause=%s\nended=%s\n' "$rc" "$cause" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$dir/exit"
   [ -n "$note" ] && printf 'note=%s\n' "$note" >> "$dir/exit"
@@ -564,7 +573,13 @@ cap_pid=$!
 if [ "$pass_stdin" = 1 ]; then exec 3<&0; else exec 3</dev/null; fi
 # systemd-run --scope execs the command, so $child is the job itself and signals,
 # stdin and the exit status are its own.
-[ -n "$unit" ] && HARD=(systemd-run --user --scope --quiet --unit="$unit" -p MemoryMax="$cap" -p MemorySwapMax=0 -- "${HARD[@]}")
+if [ -n "$unit" ]; then
+  # A first word that is no program on PATH (a builtin, a typo) runs through
+  # bash inside the scope, which runs it or answers 127 or 126; systemd-run
+  # would flatten both to 1.
+  [ -n "$(type -P -- "${HARD[0]}")" ] || HARD=(bash -c '"$@"' job-run "${HARD[@]}")
+  HARD=("${SCOPE[@]}" --unit="$unit" -- "${HARD[@]}")
+fi
 "${HARD[@]}" > "$pipe" 2>&1 <&3 &
 child=$!
 exec 3<&-
@@ -603,9 +618,13 @@ while :; do
 done
 # An OOM kill leaves the scope failed with Result=oom-kill; it stays loaded
 # until reset.
-if [ -n "$unit" ] && [ "$(systemctl --user show -p Result --value "$unit" 2>/dev/null)" = oom-kill ]; then
-  over_memory=1
-  systemctl --user reset-failed "$unit" 2>/dev/null
+if [ -n "$unit" ]; then
+  if ! result=$(systemctl --user show -p Result --value "$unit" 2>/dev/null); then
+    unasked=1
+  elif [ "$result" = oom-kill ]; then
+    over_memory=1
+    systemctl --user reset-failed "$unit" 2>/dev/null
+  fi
 fi
 if [ -n "$wd" ]; then
   # The watchdog's sleep first, so killing the subshell leaves no orphan; the
