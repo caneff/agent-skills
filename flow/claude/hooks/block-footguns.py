@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """Footgun guard (PreToolUse, Bash): refuse four command shapes that destroy,
 hang or get denied, and say what to run instead. Exit 2 with the reason on
-stderr blocks; every other path exits 0.
+stderr blocks; every other path of the guard exits 0.
+
+It is also the shell reader for two other hooks, each reading a command on
+stdin: `--c-scripts` prints the `-c` scripts for flag-masked-exit.sh
+(`script_records` gives the format), and `--starts-job-run` exits 0 or 3 for
+wrap-background-jobs.sh (`starts_job_run`).
 
 1. A bare `rg` (#1860). `rg <pattern>` with no path reads stdin when stdin is
    not a tty, and the harness's stdin is neither a tty nor /dev/null, so the
@@ -112,6 +117,10 @@ def close_paren(s, start):
     return n
 
 
+class Word(str):
+    """A word token, with the (start, end) of its source text in `span`."""
+
+
 def tokenize(s, nested, ticks=None):
     """[(kind, text)], kind 'w' (a word, quotes removed) or 'o' (an operator;
     a newline outside quotes is the operator '\\n'). A `$(...)` or backtick
@@ -119,16 +128,20 @@ def tokenize(s, nested, ticks=None):
     and is appended to `nested` as text to scan as commands of its own; an
     backtick body, unquoted or inside double quotes, is also appended to
     `ticks`, when given."""
-    out, cur, n, i = [], None, len(s), 0
+    out, cur, n, i, start = [], None, len(s), 0, 0
 
     def flush():
         nonlocal cur
         if cur is not None:
-            out.append(("w", cur))
+            word = Word(cur)
+            word.span = (start, min(i, n))
+            out.append(("w", word))
             cur = None
 
     while i < n:
         c = s[i]
+        if cur is None:
+            start = i
         if c in " \t\r":
             flush()
         elif c == "\n":
@@ -311,12 +324,17 @@ NO_SEARCH = {
 WRAPPERS = {"timeout", "nice", "stdbuf", "ionice"}
 WRAPPER_ARG = re.compile(r"-.*|\d+[smhd]?$")
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
+MAX_DEPTH = 5  # how deep a script inside a script is followed
 
 
 def strip_prefix(words):
     while words:
         w = words[0]
-        if w in PREFIX or re.match(r"[A-Za-z_][A-Za-z0-9_]*=", w):
+        if Path(w).name == "env":
+            words = words[1:]
+            while words and (words[0].startswith("-") or "=" in words[0]):
+                words = words[2 if words[0] in ("-u", "-C", "-S") else 1 :]
+        elif w in PREFIX or re.match(r"[A-Za-z_][A-Za-z0-9_]*=", w):
             words = words[1:]
         elif Path(w).name in WRAPPERS:
             words = words[1:]
@@ -325,6 +343,25 @@ def strip_prefix(words):
         else:
             break
     return words
+
+
+def shell_c_call(words):
+    """(shell name, option words, script) when `words` run `sh|bash|... -c`,
+    else None. The `-c` may sit in a cluster (`-lc`, `-ec`)."""
+    if not words or Path(words[0]).name not in SHELLS:
+        return None
+    opts, i, wants_script = [], 1, False
+    while i < len(words) and words[i][:1] in ("-", "+"):
+        w = words[i]
+        opts.append(w)
+        wants_script |= bool(re.fullmatch(r"-[A-Za-z]*c", w))
+        if re.fullmatch(r"[-+][A-Za-z]*[oO]", w):  # `-o pipefail` takes a word
+            i += 1
+            opts += words[i : i + 1]
+        i += 1
+    if not wants_script or i >= len(words):
+        return None
+    return Path(words[0]).name, opts, words[i]
 
 
 def rg_is_bare(args):
@@ -361,15 +398,10 @@ def scan_commands(scan, depth=0, ticks=None):
     nested = []
     for cmd in commands(tokenize(scan, nested, ticks)):
         yield cmd
-        words = strip_prefix(cmd[0])
-        if (
-            depth < 5
-            and words
-            and Path(words[0]).name in SHELLS
-            and "-c" in words[1:-1]
-        ):
-            nested.append(words[words.index("-c", 1) + 1])
-    if depth < 5:
+        call = shell_c_call(strip_prefix(cmd[0]))
+        if call and depth < MAX_DEPTH:
+            nested.append(call[2])
+    if depth < MAX_DEPTH:
         for body in nested:
             yield from scan_commands(body, depth + 1, ticks)
 
@@ -606,7 +638,96 @@ def replaces_settings_link(scan):
 # ---- main ----
 
 
+# ---- readers for the other hooks ----
+
+# The prefixes job-run's own `cmd_index` skips: behind any other, its `bash -c`
+# job gets no pipefail.
+JOB_PREFIXES = {"env", "nohup", "time", "command", "exec", "nice", "timeout"}
+
+
+def job_hardens(words):
+    """True when `job-run -- <words>` adds pipefail: bash behind JOB_PREFIXES."""
+    rest = strip_prefix(words)
+    skipped = words[: len(words) - len(rest)]
+    other = (PREFIX | WRAPPERS) - JOB_PREFIXES
+    return bool(rest) and Path(rest[0]).name == "bash" and not other & set(skipped)
+
+
+def script_records(command, ident="-", flags="", shell="", depth=0, ids=None):
+    """(id, flags, shell, text) for every `-c` script `command` runs and, last,
+    for `command` itself under id `-`. Each text has its own `-c` script words
+    replaced by `__script<id>__`, and a script comes before the text that runs
+    it. `flags` holds `p` when the shell gets pipefail from its own options or
+    from `job-run`, which adds it to a `bash -c` job (#1703), and `e` when its
+    options set errexit."""
+    ids = [0] if ids is None else ids
+    command, nested, spans = strip_heredocs(command), [], []
+    for words, _, _ in commands(tokenize(command, nested)):
+        words = strip_prefix(words)
+        job = bool(words) and Path(words[0]).name == "job-run" and "--" in words
+        hardened = False
+        if job:
+            words = words[words.index("--") + 1 :]
+            hardened = job_hardens(words)
+            words = strip_prefix(words)
+        call = shell_c_call(words)
+        if not call or depth >= MAX_DEPTH:
+            continue
+        name, opts, script = call
+        got = "p" if hardened or "pipefail" in opts else ""
+        if "errexit" in opts or any(
+            re.fullmatch(r"-[A-Za-z]*e[A-Za-z]*", o) for o in opts
+        ):
+            got += "e"
+        child = str(ids[0])
+        ids[0] += 1
+        spans.append((script.span, child))
+        yield from script_records(script, child, got, name, depth + 1, ids)
+    for body in nested if depth < MAX_DEPTH else ():
+        # A `$(...)` body's own text is already part of `command`: only the
+        # scripts inside it are new.
+        for record in script_records(body, "", "", "", depth + 1, ids):
+            if record[0]:
+                yield record
+    for (start, end), child in sorted(spans, reverse=True):
+        command = command[:start] + f"__script{child}__" + command[end:]
+    yield ident, flags, shell, command
+
+
+def starts_job_run(command, depth=0):
+    """True when `command` is already under job-run (#2372): its first real
+    command word, past assignments, `cd`, `command -v` checks and into a
+    `bash -c`, is `job-run`; or a later command is `VAR=x job-run`."""
+    first = True
+    for words, _, _ in commands(tokenize(strip_heredocs(command), [])):
+        if words[:2] == ["command", "-v"]:
+            continue
+        rest = strip_prefix(words)
+        if not rest or rest[0] == "cd":
+            continue
+        if Path(rest[0]).name == "job-run" and (
+            first or all("=" in w for w in words[: len(words) - len(rest)])
+        ):
+            return True
+        call = shell_c_call(rest)
+        if first and call and depth < MAX_DEPTH and starts_job_run(call[2], depth + 1):
+            return True
+        first = False
+    return False
+
+
+# ---- main ----
+
+
 def main():
+    if sys.argv[1:] == ["--c-scripts"]:
+        # stdout: "<id>\0<flags>\0<shell>\0<text>\0" per record.
+        for record in script_records(sys.stdin.read()):
+            sys.stdout.write("".join(f"{field}\0" for field in record))
+        return 0
+    if sys.argv[1:] == ["--starts-job-run"]:
+        # Exit 0 when the command is already under job-run, else 3.
+        return 0 if starts_job_run(sys.stdin.read()) else 3
     try:
         data = json.load(sys.stdin)
         if data.get("tool_name") != "Bash":

@@ -78,9 +78,28 @@ esac
 # a command can start — the head of the line, or after a separator — so a job
 # that merely mentions or quotes the phrase (`grep -r 'job-run --name ' .`) is an
 # ordinary job and deserves its record.
+wrapped=0
 case "$cmd" in
   "job-run "*|*[\;\&\|]" job-run "*|*[\;\&\|]"job-run "*|*"
-job-run "*) exit 0 ;;
+job-run "*) wrapped=1 ;;
+esac
+# So is one whose first real command is job-run, past assignments, `cd`,
+# `command -v` checks and `bash -c`, or a later `VAR=x job-run` (#2372).
+# block-footguns.py reads it with its tokenizer, answering 0 or 3; when it
+# cannot run, the call is wrapped, which costs a second record and never loses
+# one, and says so.
+unread=""
+case "$cmd" in
+  *job-run*)
+    if [ "$wrapped" = 0 ]; then
+      printf '%s' "$cmd" \
+        | python3 "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/block-footguns.py" --starts-job-run 2>/dev/null
+      case $? in
+        0) wrapped=1 ;;
+        3) ;;
+        *) unread="job-run: could not tell whether this call already runs job-run (block-footguns.py --starts-job-run failed), so it is wrapped and may record twice." ;;
+      esac
+    fi ;;
 esac
 
 skip() { # skip <why> — pass the call through, and say a record will not exist
@@ -89,12 +108,16 @@ skip() { # skip <why> — pass the call through, and say a record will not exist
   exit 0
 }
 
-[ -n "$cmd" ] || skip "this call carries no command to wrap"
-command -v job-run >/dev/null 2>&1 || skip "job-run is not on PATH (run flow/install.sh)"
+if [ "$wrapped" = 0 ]; then
+  [ -n "$cmd" ] || skip "this call carries no command to wrap"
+  command -v job-run >/dev/null 2>&1 || skip "job-run is not on PATH (run flow/install.sh)"
+fi
+command -v job-run >/dev/null 2>&1 || exit 0
 # job-run refuses a script ending in a top-level `&` (#1901) and one that polls
 # (#1705); wrapping either would fail the call, so the hook asks job-run
 # (--check). A trailing & passes the call through with the reason; a poll loop
-# denies it (below).
+# denies it (below), in an already-wrapped command too, since no job-run judges
+# what follows the one it names.
 refusal=$(job-run --check -- bash -c "$cmd" 2>&1); check_rc=$?
 # Exit 2 is the one refusal that denies (#1705): a poll loop in a job is the spin
 # the no-poll rule bans, and passing it through would run it. Any other non-zero
@@ -102,6 +125,11 @@ refusal=$(job-run --check -- bash -c "$cmd" 2>&1); check_rc=$?
 if [ "$check_rc" = 2 ]; then
   jq -nc --arg r "${refusal#job-run: }" \
     '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
+  exit 0
+fi
+if [ "$wrapped" = 1 ]; then
+  [ "$check_rc" = 0 ] \
+    || jq -nc --arg m "job-run: this call already runs job-run, but ${refusal#job-run: }" '{systemMessage:$m}'
   exit 0
 fi
 [ "$check_rc" = 0 ] || skip "${refusal#job-run: }"
@@ -136,14 +164,15 @@ name="$slug-$(printf '%s' "$id" | tr -c 'A-Za-z0-9' '-')"
 
 # The rewrite edits the original tool_input rather than replacing it, so a
 # description or a timeout the caller set survives the wrapping.
-out=$(printf '%s' "$INPUT" | jq -c --arg n "$name" --arg c "$cmd" '
+out=$(printf '%s' "$INPUT" | jq -c --arg n "$name" --arg c "$cmd" --arg u "$unread" '
   { hookSpecificOutput: {
       hookEventName: "PreToolUse",
       permissionDecisionReason: "job-run: recording as \($n); read it with `job-run --status \($n)`",
       updatedInput: (.tool_input + {
         command: ("job-run --name \($n) -- bash -c " + ($c | @sh)),
         run_in_background: true
-      }) } }' 2>/dev/null)
+      }) } }
+  + (if $u == "" then {} else {systemMessage: $u} end)' 2>/dev/null)
 # A rewrite that could not be built is a pass-through that says so, never a
 # silent one — silence is the hole this hook exists to close.
 [ -n "$out" ] || skip "the rewrite could not be built for this call"

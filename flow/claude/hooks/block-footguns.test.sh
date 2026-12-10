@@ -81,6 +81,8 @@ blocks "rg under timeout" 'timeout 30 rg foo' "Pass a path"
 blocks "rg under nice -n" 'nice -n 5 rg foo' "Pass a path"
 blocks "rg under stdbuf" 'stdbuf -oL rg foo' "Pass a path"
 blocks "rg in a bash -c script" "bash -c 'rg foo'" "Pass a path"
+blocks "rg in a bash -lc script" "bash -lc 'rg foo'" "Pass a path"
+blocks "rg in a script behind env -i" "env -i bash -ec 'rg foo'" "Pass a path"
 allows "rg with a path in a bash -c script" "bash -c 'rg foo .'"
 allows "timeout rg with a path" 'timeout 30 rg foo .'
 # A `<<` inside `$(( ))` is a shift: stripping from it would hide the rg below.
