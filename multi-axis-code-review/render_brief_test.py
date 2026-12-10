@@ -467,6 +467,11 @@ def test_a_ticket_the_ledger_cannot_key_on_is_refused_with_no_brief(
     assert not (home / "skills").exists()
 
 
+def test_a_ticket_number_holding_a_zero_is_accepted(wt, diff, home):
+    code, line, err = render_line(wt, diff, "--ticket", "2400")
+    assert code == 0 and "brief-2400-standards.md" in line, (line, err)
+
+
 # A second review round names its own files and continues the first round's finding ids.
 def cache_dir(home, repo="skills"):
     path = home / repo

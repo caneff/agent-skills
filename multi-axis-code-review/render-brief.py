@@ -158,12 +158,12 @@ def parse_first_ids(a):
 
 def check(a):
     """Validate every input; raise BadInput on the first bad one, write nothing."""
-    # `review_ledger.py` and the findings filenames key on a number, so any other ticket would
-    # put an `append` that cannot run into the brief (#2393).
+    # `review_ledger.py` and the findings filenames key on a plain ticket number; anything
+    # else puts an `append` that cannot run, or splits its rows, in the brief (#2393).
     if not re.fullmatch(r"[1-9][0-9]*", a.ticket):
         raise BadInput(
-            f"--ticket {a.ticket!r} is not a number: pass the issue or PR number, "
-            "never a branch name"
+            f"--ticket {a.ticket!r} is not a ticket number (digits, no leading zero): "
+            "pass the issue or PR number"
         )
     if not a.worktree or not Path(a.worktree).is_dir():
         raise BadInput(f"worktree {a.worktree} is not a directory")
