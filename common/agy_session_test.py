@@ -84,6 +84,28 @@ def test_the_launch_path_starts_with_stubs_that_exit_1(home):
     assert not Path(first).exists(), "the stub directory is removed afterwards"
 
 
+@pytest.mark.parametrize("given", [True, False], ids=["env-passed", "env-default"])
+def test_no_herdr_variable_reaches_the_child(home, monkeypatch, given):
+    write_token(home)
+    herdr = {
+        "HERDR_ENV": "1",
+        "HERDR_SOCKET_PATH": "/run/herdr.sock",
+        "HERDR_PANE_ID": "w1:p1",
+        "HERDR_ADDED_LATER": "x",
+    }
+    for name, value in herdr.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("KEPT", "yes")
+    passed = dict(os.environ) if given else None
+    with agy_session.launch_env(passed) as env:
+        # a real child, so the claim is about what a launched process sees
+        child = subprocess.run(
+            ["/usr/bin/env"], env=env, capture_output=True, text=True, check=True
+        ).stdout.splitlines()
+    assert [line for line in child if line.startswith("HERDR_")] == []
+    assert "KEPT=yes" in child
+
+
 def test_launch_env_without_a_login_refuses_before_making_stubs(home):
     with (
         pytest.raises(agy_session.Refused, match="not logged in"),

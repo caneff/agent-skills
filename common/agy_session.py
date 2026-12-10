@@ -184,13 +184,16 @@ def login_problem() -> str | None:
 
 @contextlib.contextmanager
 def launch_env(env: dict[str, str] | None = None):
-    """The environment for one `agy` launch: `env` (default: this process's) with PATH led by a
-    temporary directory of browser-opener stubs that exit 1. Raises Refused without a login,
+    """The environment for one `agy` launch: `env` (default: this process's) less every `HERDR_*`
+    variable, with PATH led by a temporary directory of browser-opener stubs that exit 1.
+    herdr's `agy` hook reports the conversation for the pane `HERDR_PANE_ID` names, so an
+    inherited one would claim the caller's own pane (#2354). Raises Refused without a login,
     before anything is made (status 127: `agy` was not started); the directory is removed on exit."""
     problem = login_problem()
     if problem:
         raise Refused(problem, 127)
-    env = dict(os.environ if env is None else env)
+    env = os.environ if env is None else env
+    env = {k: v for k, v in env.items() if not k.startswith("HERDR_")}
     with tempfile.TemporaryDirectory(prefix="agy-stubs-") as stubs:
         for name in BROWSER_OPENERS:
             stub = Path(stubs) / name
