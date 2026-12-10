@@ -12,6 +12,11 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 export HOME="$tmp/home"; mkdir -p "$HOME"
+# Free memory is an input too: fixed here, so no case depends on how much this
+# box has free. The admission cases write their own.
+unset JOB_RUN_MEMORY JOB_RUN_TIMEOUT
+printf 'MemAvailable:   %s kB\n' $((64 * 1024 * 1024)) > "$tmp/meminfo-roomy"
+export JOB_RUN_MEMINFO="$tmp/meminfo-roomy"
 jobs_dir="$HOME/.cache/agent-jobs"
 fails=0
 ok() { echo "PASS $1"; }
@@ -711,6 +716,164 @@ refuse "--group cannot be combined with --wait" --wait a --group b
 [ ! -e "$jobs_dir/g3" ] \
   && ok "a refused --group creates no run directory" \
   || no "a refused --group creates no run directory"
+
+# #2367: every job runs in its own cgroup with a memory cap. A job reads its own
+# cap, so the check is on what the kernel holds, not on what job-run passed.
+own_cap='d=/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup); echo "$(cat "$d/memory.max") $(cat "$d/memory.swap.max")"'
+G=$((1024 * 1024 * 1024))
+out=$("$job_run" --name cap-default -- bash -c "$own_cap" 2>&1)
+[ "$out" = "$((4 * G)) 0" ] \
+  && ok "a job gets a 4G memory cap and no swap by default" \
+  || no "a job gets a 4G memory cap and no swap by default" "$out"
+out=$("$job_run" --name cap-raised --memory 6G -- bash -c "$own_cap" 2>&1)
+[ "$out" = "$((6 * G)) 0" ] && ok "--memory raises the cap" || no "--memory raises the cap" "$out"
+out=$(JOB_RUN_MEMORY=512M "$job_run" --name cap-env -- bash -c "$own_cap" 2>&1)
+[ "$out" = "$((G / 2)) 0" ] && ok "JOB_RUN_MEMORY sets the default cap" || no "JOB_RUN_MEMORY sets the default cap" "$out"
+
+"$job_run" --name oom --memory 100M -- python3 -c 'x = bytearray(300 * 1024 * 1024); print("survived")' >"$tmp/oom.out" 2>&1; rc=$?
+line=$("$job_run" --status oom)
+[ "$rc" != 0 ] && ! grep -q survived "$tmp/oom.out" && [[ "$line" == finished*cause=memory*"--memory"* ]] \
+  && ok "a job over its cap is killed and recorded as cause=memory" \
+  || no "a job over its cap is killed and recorded as cause=memory" "rc=$rc $line"
+
+# A grandchild over the cap takes the whole job, not just itself.
+"$job_run" --name oom-tree --memory 100M -- bash -c 'python3 -c "x = bytearray(300 * 1024 * 1024)"; sleep 5; echo carried-on' >"$tmp/oomt.out" 2>&1; rc=$?
+line=$("$job_run" --status oom-tree)
+[ "$rc" != 0 ] && ! grep -q carried-on "$tmp/oomt.out" && [[ "$line" == *cause=memory* ]] \
+  && ok "a child over the cap stops the whole job" \
+  || no "a child over the cap stops the whole job" "rc=$rc $line $(cat "$tmp/oomt.out")"
+
+# Admission: the caps live runs have yet to use, plus the new one, must fit in
+# MemAvailable. The meminfo file is the one input faked.
+mem() { printf 'MemAvailable:   %s kB\n' "$(($1 * 1024))" > "$tmp/meminfo"; }
+admit() { JOB_RUN_MEMINFO="$tmp/meminfo" "$job_run" "$@" 2>&1; }
+
+mem 300
+out=$(admit --name solo-big --memory 400M -- echo ran); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *"--memory"* ]] && [ ! -d "$jobs_dir/solo-big" ] \
+  && ok "a cap past free memory is refused, creating no run" \
+  || no "a cap past free memory is refused, creating no run" "rc=$rc out=$out"
+
+mem 1000
+"$job_run" --name holder --memory 600M -- sh -c 'echo started; sleep 6' >/dev/null 2>&1 &
+hpid=$!
+await_started holder
+out=$(admit --name second --memory 500M -- echo ran); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *holder* ]] && [ ! -d "$jobs_dir/second" ] \
+  && ok "a parallel launch whose summed cap exceeds free memory is refused, naming the live run" \
+  || no "a parallel launch whose summed cap exceeds free memory is refused, naming the live run" "rc=$rc out=$out"
+out=$(admit --name third --memory 300M -- echo ran); rc=$?
+[ "$rc" = 0 ] && [ "$out" = ran ] \
+  && ok "a parallel launch that fits beside the live run starts" \
+  || no "a parallel launch that fits beside the live run starts" "rc=$rc out=$out"
+kill -TERM "$hpid" 2>/dev/null; wait "$hpid" 2>/dev/null
+out=$(admit --name second --memory 500M -- echo ran); rc=$?
+[ "$rc" = 0 ] && ok "an ended run holds no reservation" || no "an ended run holds no reservation" "rc=$rc out=$out"
+
+# Memory a live job already holds is out of MemAvailable, so only its unused
+# headroom is reserved: 400M cap, ~250M held, 300M free admits another 100M.
+"$job_run" --name eater --memory 400M -- python3 -c 'import time; x = bytearray(250 * 1024 * 1024); print("started", flush=True); time.sleep(6)' >/dev/null 2>&1 &
+epid=$!
+await_started eater
+mem 300
+out=$(admit --name beside-eater --memory 100M -- echo ran); rc=$?
+[ "$rc" = 0 ] && ok "memory a live job already holds is not counted twice" \
+  || no "memory a live job already holds is not counted twice" "rc=$rc out=$out"
+kill -TERM "$epid" 2>/dev/null; wait "$epid" 2>/dev/null
+
+: > "$tmp/meminfo"
+out=$(admit --name no-meminfo -- echo ran); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *MemAvailable* ]] \
+  && ok "unreadable free memory refuses the launch" || no "unreadable free memory refuses the launch" "rc=$rc out=$out"
+
+# Uncapped means no scope of its own: the job reads what this suite reads, which
+# is itself a cap when the suite runs inside a job.
+out=$(admit --name uncapped --memory 0 -- bash -c "$own_cap"); rc=$?
+[ "$rc" = 0 ] && [ "$out" = "$(bash -c "$own_cap" 2>&1)" ] \
+  && ok "--memory 0 runs uncapped and unchecked" || no "--memory 0 runs uncapped and unchecked" "rc=$rc out=$out"
+
+for bad in 8 4g 1.5G abc -1 ""; do
+  out=$("$job_run" --name badmem --memory "$bad" -- true 2>&1); rc=$?
+  [ "$rc" = 1 ] && [[ "$out" == *"--memory"* ]] \
+    && ok "--memory '$bad' is refused" || no "--memory '$bad' is refused" "rc=$rc out=$out"
+done
+refuse "--memory needs a value" --memory
+
+# The cap probe is not satisfied by a cap the caller inherited: here the fake
+# runs the probe in the outer job's own 4G scope.
+printf '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n' > "$tmp/passthru"
+chmod +x "$tmp/passthru"; mkdir -p "$tmp/inherit"; cp "$tmp/passthru" "$tmp/inherit/systemd-run"
+out=$("$job_run" --name outer -- env PATH="$tmp/inherit:$PATH" "$job_run" --name inner -- echo ran 2>&1); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *"--memory 0"* ]] && [ ! -d "$jobs_dir/inner" ] \
+  && ok "an inherited cap does not pass for one this launch applied" \
+  || no "an inherited cap does not pass for one this launch applied" "rc=$rc out=$out"
+
+# A cap that cannot be applied is a refusal, never a silent uncapped run.
+mkdir -p "$tmp/nobus" "$tmp/nocap"
+printf '#!/bin/sh\necho "Failed to connect to bus" >&2\nexit 1\n' > "$tmp/nobus/systemd-run"
+printf '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n' > "$tmp/nocap/systemd-run"
+chmod +x "$tmp/nobus/systemd-run" "$tmp/nocap/systemd-run"
+for fake in nobus nocap; do
+  out=$(PATH="$tmp/$fake:$PATH" "$job_run" --name "$fake" -- echo ran 2>&1); rc=$?
+  [ "$rc" = 1 ] && [[ "$out" == *"--memory 0"* && "$out" != ran ]] && [ ! -d "$jobs_dir/$fake" ] \
+    && ok "a systemd-run that cannot cap ($fake) refuses the launch" \
+    || no "a systemd-run that cannot cap ($fake) refuses the launch" "rc=$rc out=$out"
+done
+out=$(env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS "$job_run" --name no-env -- echo ran 2>&1)
+[ "$out" = ran ] && ok "a caller with no XDG_RUNTIME_DIR is still capped" || no "a caller with no XDG_RUNTIME_DIR is still capped" "$out"
+
+# The scope changes nothing about the command: its words and a missing program.
+out=$("$job_run" --name literal -- printf '%s|' '$HOME' '${PATH}' '$$' '%h' 'a b' '' 2>&1)
+[ "$out" = '$HOME|${PATH}|$$|%h|a b||' ] && ok "arguments reach the job unexpanded" || no "arguments reach the job unexpanded" "$out"
+"$job_run" --name no-program -- notarealtool-2367 >/dev/null 2>&1; rc=$?
+[ "$rc" = 127 ] && ok "a missing program still records rc=127" || no "a missing program still records rc=127" "rc=$rc"
+
+# A first word that is no program on PATH is capped like any other.
+out=$("$job_run" --name builtin --memory 1G -- eval "$own_cap" 2>&1)
+[ "$out" = "$G 0" ] && ok "a builtin first word runs under the cap too" || no "a builtin first word runs under the cap too" "$out"
+
+# A size past what shell arithmetic holds would wrap to an uncapped run.
+for bad in 17179869184G 9000000000000M; do
+  out=$("$job_run" --name hugemem --memory "$bad" -- echo ran 2>&1); rc=$?
+  [ "$rc" = 1 ] && [[ "$out" == *"--memory"* ]] \
+    && ok "--memory '$bad' is refused" || no "--memory '$bad' is refused" "rc=$rc out=$out"
+done
+
+# The cause follows what the job returned: a job that outlived the kill of one of
+# its processes is not recorded as killed.
+"$job_run" --name oom-survived --memory 100M -- bash -c 'trap "" TERM; python3 -c "x = bytearray(300 * 1024 * 1024)"; sleep 1; exit 0' >/dev/null 2>&1; rc=$?
+line=$("$job_run" --status oom-survived)
+[ "$rc" = 0 ] && [[ "$line" == finished*"rc=0 cause=exit"*"a process in it went over"* ]] \
+  && ok "a job that exits 0 after an OOM kill records its exit and notes the kill" \
+  || no "a job that exits 0 after an OOM kill records its exit and notes the kill" "rc=$rc $line"
+
+# A systemd that cannot say how the scope ended is said, not read as no kill.
+mkdir -p "$tmp/nosystemctl"
+printf '#!/bin/sh\nexit 1\n' > "$tmp/nosystemctl/systemctl"; chmod +x "$tmp/nosystemctl/systemctl"
+PATH="$tmp/nosystemctl:$PATH" "$job_run" --name no-verdict -- false >/dev/null 2>&1
+line=$("$job_run" --status no-verdict)
+[[ "$line" == *"could not ask systemd"* ]] \
+  && ok "an unanswered OOM question is noted on a failed job" || no "an unanswered OOM question is noted on a failed job" "$line"
+
+# A live run whose recorded cap cannot be read is not a run holding nothing.
+pid=$(start_bg garbled)
+echo junk > "$jobs_dir/garbled/memory"
+out=$("$job_run" --name beside-garbled -- echo ran 2>&1); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *garbled/memory* ]] \
+  && ok "an unreadable cap on a live run refuses the launch" || no "an unreadable cap on a live run refuses the launch" "rc=$rc out=$out"
+kill -TERM "$pid" 2>/dev/null; await "$jobs_dir/garbled/exit"
+
+# Two launches at once must not both pass admission: it runs under a lock, so a
+# launch waits while another holds it and starts once it is free.
+exec 8> "$jobs_dir/.lock"; flock 8
+"$job_run" --name locked-out -- true >"$tmp/locked.out" 2>&1 8>&- &
+lpid=$!
+sleep 1
+held=$([ -d "$jobs_dir/locked-out" ] && echo ran || echo waiting)
+exec 8>&-
+wait "$lpid"; rc=$?
+[ "$held" = waiting ] && [ "$rc" = 0 ] && [ -d "$jobs_dir/locked-out" ] \
+  && ok "a launch waits for the admission lock" || no "a launch waits for the admission lock" "held=$held rc=$rc $(cat "$tmp/locked.out")"
 
 [ "$fails" = 0 ] && echo "ALL PASS"
 exit "$fails"
