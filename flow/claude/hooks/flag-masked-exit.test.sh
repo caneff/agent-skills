@@ -91,6 +91,31 @@ EOF2")"
 expect_none "pytest is not pytestfoo" "$(context "$hook" s4 "echo pytestfoo | tail -1")"
 expect_none "gate then || then pipe is a handler, not a mask" "$(context "$hook" s4 "bash tests/all.sh || echo red | tail -1")"
 
+# #2362: the quoted script of `bash -c` is scanned too.
+expect_has "incident #2362: exit status echoed into a log inside job-run bash -c" \
+  "$(context "$hook" q1 'job-run --name seam -- bash -c "node live/run-narrowed.mjs > log; bash tests/all.sh > log; echo \"exit=\$?\" >> log"')" "${trail[@]}"
+expect_has "single-quoted script, exit=\$? appended to a log" \
+  "$(context "$hook" q1 "job-run --name seam -- bash -c 'bash tests/all.sh > log 2>&1; echo exit=\$? >> log'")" "${trail[@]}"
+expect_has "| tail inside a bare bash -c" "$(context "$hook" q1 "bash -c 'bash tests/all.sh 2>&1 | tail -5'")" "${pipe[@]}"
+expect_has "| tail inside sh -c under job-run, which gets no pipefail" \
+  "$(context "$hook" q1 "job-run --name x -- sh -c 'pytest | tail -5'")" "${pipe[@]}"
+expect_none "| tail inside job-run bash -c keeps its status under job-run's pipefail" \
+  "$(context "$hook" q1 "job-run --name x -- env TESTS_JOBS=4 bash -c 'bash tests/all.sh | tail -5'")"
+expect_has "trailing echo inside bash -c" "$(context "$hook" q1 "bash -lc 'bash tests/all.sh; echo done'")" "${trail[@]}"
+expect_has "trailing echo after a job-run that can be refused" \
+  "$(context "$hook" q1 "job-run --name x -- bash -c 'sleep 5 &'
+echo started")" "${trail[@]}"
+expect_has "a nested bash -c" "$(context "$hook" q1 "bash -c \"bash -c 'pytest; uptime'\"")" "${trail[@]}"
+expect_has "script ending exit 0 masks the gate" "$(context "$hook" q1 "bash -c 'pytest; exit 0'")" "${trail[@]}"
+expect_has "bash -c holding a gate, piped outside it" "$(context "$hook" q1 "bash -c 'bash tests/all.sh' | tail -3")" "${pipe[@]}"
+expect_none "script ending exit \$rc keeps the status" \
+  "$(context "$hook" q2 "job-run --name x -- bash -c 'bash tests/all.sh > log; rc=\$?; echo exit=\$rc >> log; exit \$rc'")"
+expect_none "set -e inside the script" "$(context "$hook" q2 "bash -c 'set -e; pytest; uptime'")"
+expect_none "bash -eo pipefail -c" "$(context "$hook" q2 "bash -eo pipefail -c 'pytest | tail; uptime'")"
+expect_none "the gate is the script's last status" "$(context "$hook" q2 "job-run --name x -- bash -c 'cd repo; bash tests/all.sh'")"
+expect_none "a bash -c script with no gate" "$(context "$hook" q2 "bash -c 'git log | tail -3; echo test'")"
+expect_none "a quoted mention of bash -c is data" "$(context "$hook" q2 "rg \"bash -c 'pytest | tail'\" docs/")"
+
 # A missing lib is said, never silence.
 copy_tree
 rm "$tmp/tree/claude/hooks/command-scan-lib.sh"
@@ -101,6 +126,11 @@ expect_has "missing lib is reported" \
 # test driver hides (it shows stderr only on a non-zero exit).
 err=$(printf '%s' '{"session_id":"e1","tool_input":{"command":"(cd r && bash tests/all.sh) | tail -3; { ls; }"}}' | bash "$hook" 2>&1 >/dev/null)
 expect_none "no stderr noise on grouped commands" "$err"
+
+copy_tree
+rm -f "$tmp/tree/claude/hooks/block-footguns.py"
+expect_has "an unreadable bash -c script is reported" \
+  "$(context "$tmp/tree/claude/hooks/flag-masked-exit.sh" l3 "bash -c 'pytest | tail'")" "could not read the \`bash -c\` script"
 
 copy_tree
 rm "$tmp/tree/claude/hooks/teach-lib.sh"

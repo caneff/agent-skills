@@ -606,7 +606,57 @@ def replaces_settings_link(scan):
 # ---- main ----
 
 
+# ---- reader for the other hooks: the script of a `bash -c` ----
+
+
+def shell_c_call(words):
+    """(shell name, option words, script) when `words` run `sh|bash|... -c`,
+    else None. The `-c` may sit in a cluster (`-lc`, `-ec`)."""
+    if not words or Path(words[0]).name not in SHELLS:
+        return None
+    opts, i, wants_script = [], 1, False
+    while i < len(words) and words[i][:1] in ("-", "+"):
+        w = words[i]
+        opts.append(w)
+        wants_script |= bool(re.fullmatch(r"-[A-Za-z]*c", w))
+        if re.fullmatch(r"[-+][A-Za-z]*[oO]", w):  # `-o pipefail` takes a word
+            i += 1
+            opts += words[i : i + 1]
+        i += 1
+    if not wants_script or i >= len(words):
+        return None
+    return Path(words[0]).name, opts, words[i]
+
+
+def c_scripts(command, depth=0):
+    """(flags, script) for every `-c` script `command` runs, nested ones
+    included. `flags` holds `p` when the shell gets pipefail from its own
+    options or from `job-run`, which adds it to a `bash -c` job (#1703), and
+    `e` when its options set errexit."""
+    nested = []
+    for words, _, _ in commands(tokenize(strip_heredocs(command), nested)):
+        words = strip_prefix(words)
+        job = bool(words) and Path(words[0]).name == "job-run" and "--" in words
+        if job:
+            words = strip_prefix(words[words.index("--") + 1 :])
+        call = shell_c_call(words)
+        if call and depth < 5:
+            shell, opts, script = call
+            flags = "p" if (job and shell == "bash") or "pipefail" in opts else ""
+            if "errexit" in opts or any(re.fullmatch(r"-[A-Za-z]*e[A-Za-z]*", o) for o in opts):
+                flags += "e"
+            yield flags, script
+            yield from c_scripts(script, depth + 1)
+    for body in nested if depth < 5 else ():
+        yield from c_scripts(body, depth + 1)
+
+
 def main():
+    if sys.argv[1:] == ["--c-scripts"]:
+        # stdin: a command. stdout: "<flags>\0<script>\0" per script.
+        for flags, script in c_scripts(sys.stdin.read()):
+            sys.stdout.write(f"{flags}\0{script}\0")
+        return 0
     try:
         data = json.load(sys.stdin)
         if data.get("tool_name") != "Bash":
