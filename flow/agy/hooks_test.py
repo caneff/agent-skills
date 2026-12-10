@@ -372,9 +372,7 @@ def test_claude_adapter_denies_on_an_exit_zero_json_verdict(
 def test_claude_adapter_names_a_bad_cwd_when_it_does_not_fail_closed(
     tmp_path: Path, cwd: str | None
 ) -> None:
-    payload: dict = {
-        "toolCall": {"name": "run_command", "args": {"CommandLine": "ls"}}
-    }
+    payload: dict = {"toolCall": {"name": "run_command", "args": {"CommandLine": "ls"}}}
     if cwd is not None:
         payload["cwd"] = cwd
     out, err = _run_hook(
@@ -579,6 +577,9 @@ def test_worker_dirty_stop_continues_on_dirty_worktree_and_stops_on_loop(
     for mention in (
         _step("MODEL", "VIEW_FILE", f"<USER_REQUEST>\n{brief}\n</USER_REQUEST>"),
         _step("SYSTEM", "SYSTEM_MESSAGE", brief),
+        # One wrong field each, so each filter has its own witness.
+        _step("SYSTEM", "USER_INPUT", brief),
+        _step("USER_EXPLICIT", "SYSTEM_MESSAGE", brief),
         _step("USER_EXPLICIT", "USER_INPUT", "should I run /implement 42 later?"),
         _step("USER_EXPLICIT", "USER_INPUT", "/implement 42"),
         _step(
