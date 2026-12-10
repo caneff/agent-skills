@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ./hooks/claude_hook_adapter.py pre --fail-closed block-dangerous-git.sh",
+            "command": "python3 ./hooks/claude_hook_adapter.py pre --fail-closed --timeout 16 block-dangerous-git.sh",
             "timeout": 20
           }
         ]
@@ -20,8 +20,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ./hooks/claude_hook_adapter.py pre block-footguns.sh",
-            "timeout": 10
+            "command": "python3 ./hooks/claude_hook_adapter.py pre --timeout 10 block-footguns.sh",
+            "timeout": 15
           }
         ]
       }
@@ -48,13 +48,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ./hooks/claude_hook_adapter.py post fast-forward-primary.sh",
-            "timeout": 15
+            "command": "python3 ./hooks/claude_hook_adapter.py post --timeout 15 fast-forward-primary.sh",
+            "timeout": 20
           },
           {
             "type": "command",
-            "command": "python3 ./hooks/claude_hook_adapter.py post refresh-landed.sh",
-            "timeout": 10
+            "command": "python3 ./hooks/claude_hook_adapter.py post --timeout 10 refresh-landed.sh",
+            "timeout": 15
           }
         ]
       }
@@ -74,7 +74,7 @@
       {
         "type": "command",
         "command": "python3 ./hooks/session_start.py",
-        "timeout": 20
+        "timeout": 40
       }
     ]
   }

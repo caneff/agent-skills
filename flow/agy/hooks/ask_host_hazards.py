@@ -14,19 +14,26 @@ import sys
 
 HAZARDS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
-        re.compile(r"\be2e\.sh\b.*--main-monitor\b|--main-monitor\b.*\be2e\.sh\b", re.IGNORECASE | re.DOTALL),
+        re.compile(
+            r"\be2e\.sh\b.*--main-monitor\b|--main-monitor\b.*\be2e\.sh\b",
+            re.IGNORECASE | re.DOTALL,
+        ),
         "Host desktop hazard: e2e.sh --main-monitor takes over Chris's main monitor.",
     ),
     (
-        re.compile(r"\btaskkill(?:\.exe)?\b.*\b(obs64|stream-rig)\b", re.IGNORECASE | re.DOTALL),
-        "Host desktop hazard: taskkill on obs64 or stream-rig requires Chris's approval.",
+        re.compile(
+            r"\btaskkill(?:\.exe)?\b.*\b(obs(?:64)?|stream-rig)\b",
+            re.IGNORECASE | re.DOTALL,
+        ),
+        "Host desktop hazard: taskkill on OBS or stream-rig requires Chris's approval.",
     ),
     (
         re.compile(
-            r"\bStop-Process\b.*\b(obs64?|stream-rig)\b|\b(obs64?|stream-rig)\b.*\bStop-Process\b",
+            r"\bStop-Process\b.*\b(obs(?:64)?|stream-rig)\b"
+            r"|\b(obs(?:64)?|stream-rig)\b.*\bStop-Process\b",
             re.IGNORECASE | re.DOTALL,
         ),
-        "Host desktop hazard: Stop-Process on OBS or stream-rig requires Chris's approval.",
+        "Host desktop hazard: Stop-Process on OBS or stream-rig requires approval.",
     ),
 )
 
@@ -42,11 +49,17 @@ def main() -> int:
     raw = sys.stdin.read()
     try:
         event = json.loads(raw) if raw.strip() else {}
-    except json.JSONDecodeError:
+    except json.JSONDecodeError as exc:
+        sys.stderr.write(f"ask_host_hazards: invalid stdin JSON: {exc}\n")
         sys.stdout.write('{"decision": "allow"}\n')
         return 0
 
-    tool_call = event.get("toolCall") if isinstance(event, dict) else None
+    if not isinstance(event, dict):
+        sys.stderr.write("ask_host_hazards: stdin JSON was not an object\n")
+        sys.stdout.write('{"decision": "allow"}\n')
+        return 0
+
+    tool_call = event.get("toolCall")
     args = tool_call.get("args") if isinstance(tool_call, dict) else None
     command = ""
     if isinstance(args, dict):
@@ -55,6 +68,9 @@ def main() -> int:
             if isinstance(val, str):
                 command = val
                 break
+
+    if not command:
+        sys.stderr.write("ask_host_hazards: missing command in toolCall.args\n")
 
     sys.stdout.write(json.dumps(check_command(command)) + "\n")
     return 0
