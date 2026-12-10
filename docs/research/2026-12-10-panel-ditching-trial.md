@@ -237,3 +237,12 @@ subagents. The slice path is already covered above.
   leaves the subagent running. Open: whether Chris pressed Esc on a prompt
   in the tab, or the call was denied with no prompt (auto-denied). The
   latter would be a no-go signal.
+- **10:35 C1 from Chris**: he got the prompt in this tab and pressed Esc.
+  So the ask surfaced in the controller tab, Esc denied the one call, and the
+  subagent kept running (its `date -Is` ran after). Whether the prompt named
+  the subagent was not reported.
+- **10:35 C4 from Chris**: the tab's dot read **yellow** with both
+  heartbeats running and the controller idle. herdr's docs and config do not
+  map colours to states, so a 3-minute probe records `herdr agent list`'s
+  status for this tab's panes every 10 s while the controller sits idle.
+- Heartbeats: both committed step 1 at 10:33:34.
