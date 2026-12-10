@@ -20,8 +20,8 @@ there, then here (`flow/agy/hooks_test.py` pins the two).
 - **Gate 2 — code or not:** code (executed, imported or wired into the
   harness; a `SKILL.md`; any mixed diff) takes the code lane in its own
   workspace, never the primary checkout; the rest auto-ships on the default
-  branch. A repo's declared one-off lane (`WORKFLOW.md` § Gate 2) also
-  auto-ships.
+  branch. A repo's declared one-off lane, in
+  `~/.agents/skills/flow/claude/WORKFLOW.md`, also auto-ships.
 - A denied step is reported verbatim and stops; never reach it another way.
 - **Commit identity comes from the checkout:** never `-c user.email` or
   `-c user.name`. The commit-identity guard enforces it.
@@ -100,6 +100,9 @@ doc-vs-code contradiction is mine to rule on: report both sides.
 ## Vault memory
 
 @[RULES](/home/caneff/src/second-brain-v2/Memory/RULES.md)
+
+Those rules apply in every session. If their text is not shown here, read
+`/home/caneff/src/second-brain-v2/Memory/RULES.md` before your first action.
 
 ---
 

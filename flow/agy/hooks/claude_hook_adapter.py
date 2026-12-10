@@ -183,7 +183,8 @@ def _run_post(script: Path, event: dict, *, timeout: int) -> dict:
         )
         return {}
 
-    # agy PostToolUse stdin does not include command stdout/stderr (its hooks docs),
+    # agy PostToolUse stdin does not include command stdout/stderr (agy's builtin
+    # `agy-customizations/docs/hooks.md`),
     # so `event.get("error")` above is the failure signal and `tool_response`
     # carries empty strings for Claude hook compatibility.
     claude_event = {

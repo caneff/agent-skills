@@ -96,6 +96,13 @@ def test_plugin_manifest_rules_parity_and_agent_definition() -> None:
 # Lines of CLAUDE.md that name a Claude tool or guard `agy` does not have. Each
 # is replaced in the agy copy; every other line must match word for word.
 AGY_REWORDINGS = (
+    # agy reads this file from its plugin, where a bare `WORKFLOW.md` is nothing.
+    (
+        "  branch. A repo's declared one-off lane (`WORKFLOW.md` § Gate 2) also\n"
+        "  auto-ships.\n",
+        "  branch. A repo's declared one-off lane, in\n"
+        "  `~/.agents/skills/flow/claude/WORKFLOW.md`, also auto-ships.\n",
+    ),
     (
         "- Every Agent call passes `model`; the agent-model guard enforces it. Never a\n"
         "  permission-skipping flag.\n",
@@ -126,6 +133,8 @@ def test_shared_rules_match_claude_global_rules() -> None:
     # CLAUDE.md's `@path` import, in agy's include syntax: always in effect.
     imported = vault.strip().removeprefix("@")
     assert f"\n@[RULES]({imported})\n" in rules_text
+    # Include expansion is unproven for a plugin rule, so the text asks too.
+    assert f"read\n`{imported}` before your first action" in rules_text
 
 
 def test_hooks_json_wiring_and_script_contract() -> None:
@@ -422,6 +431,9 @@ def test_ask_host_hazards_blocks_hazards_and_malformed_inputs(tmp_path: Path) ->
         assert out == {"decision": "allow"}, f"expected allow for {safe!r}"
 
 
+WORKER_BRIEF = '/implement 42 --tier heavy --controller "drain"'
+
+
 def _step(source: str, kind: str, content: str) -> dict:
     return {"source": source, "type": kind, "content": content}
 
@@ -484,6 +496,7 @@ def test_worker_dirty_stop_continues_on_dirty_worktree_and_stops_on_loop(
         {
             "cwd": str(wt),
             "terminationReason": "NO_TOOL_CALL",
+            "lastUserInput": WORKER_BRIEF,
             "continuationActive": False,
         },
         home=tmp_path,
@@ -497,6 +510,7 @@ def test_worker_dirty_stop_continues_on_dirty_worktree_and_stops_on_loop(
         {
             "cwd": str(wt),
             "terminationReason": "NO_TOOL_CALL",
+            "lastUserInput": WORKER_BRIEF,
             "continuationActive": False,
         },
         home=tmp_path,
@@ -511,6 +525,7 @@ def test_worker_dirty_stop_continues_on_dirty_worktree_and_stops_on_loop(
         {
             "cwd": str(wt),
             "terminationReason": "NO_TOOL_CALL",
+            "lastUserInput": WORKER_BRIEF,
             "continuationActive": True,
         },
         home=tmp_path,
@@ -519,6 +534,14 @@ def test_worker_dirty_stop_continues_on_dirty_worktree_and_stops_on_loop(
     log_file = tmp_path / ".gemini" / "worker-dirty-stop.log"
     assert log_file.is_file()
     assert "passed-dirty" in log_file.read_text(encoding="utf-8")
+
+    # A dirty linked worktree alone does not make a worker.
+    bystander, _ = _run_hook(
+        hook,
+        {"cwd": str(wt), "terminationReason": "NO_TOOL_CALL"},
+        home=tmp_path,
+    )
+    assert bystander == {}
 
     # Worker prompt with missing cwd forces continuation instead of silently passing.
     missing_cwd, _ = _run_hook(
@@ -548,7 +571,7 @@ def test_worker_dirty_stop_continues_on_dirty_worktree_and_stops_on_loop(
     assert non_worker == {}
 
     transcript = tmp_path / "transcript.jsonl"
-    brief = '/implement 42 --tier heavy --controller "drain"'
+    brief = WORKER_BRIEF
     _write_transcript(
         transcript,
         _step("SYSTEM", "SYSTEM_MESSAGE", "a message"),
@@ -582,6 +605,8 @@ def test_worker_dirty_stop_continues_on_dirty_worktree_and_stops_on_loop(
         _step("USER_EXPLICIT", "SYSTEM_MESSAGE", brief),
         _step("USER_EXPLICIT", "USER_INPUT", "should I run /implement 42 later?"),
         _step("USER_EXPLICIT", "USER_INPUT", "/implement 42"),
+        _step("USER_EXPLICIT", "USER_INPUT", f"should I run {brief} later?"),
+        _step("USER_EXPLICIT", "USER_INPUT", '/implement next --controller "x"'),
         _step(
             "USER_EXPLICIT",
             "USER_INPUT",
