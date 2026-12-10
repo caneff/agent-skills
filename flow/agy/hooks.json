@@ -1,0 +1,81 @@
+{
+  "git-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./hooks/claude_hook_adapter.py pre --fail-closed block-dangerous-git.sh",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  },
+  "footguns": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./hooks/claude_hook_adapter.py pre block-footguns.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "host-hazards": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./hooks/ask_host_hazards.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "post-push-sync": {
+    "PostToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./hooks/claude_hook_adapter.py post fast-forward-primary.sh",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "python3 ./hooks/claude_hook_adapter.py post refresh-landed.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "worker-dirty-stop": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 ./hooks/worker_dirty_stop.py",
+        "timeout": 15
+      }
+    ]
+  },
+  "session-housekeeping": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python3 ./hooks/session_start.py",
+        "timeout": 20
+      }
+    ]
+  }
+}

@@ -103,6 +103,12 @@ if [ -L "$tmp/home/.claude/settings.json" ] \
 else
   echo "FAIL claude/settings.json not symlinked under the scratch HOME: $(ls -la "$tmp/home/.claude/settings.json" 2>&1)"; fails=1
 fi
+if [ -L "$tmp/home/.gemini/config/plugins/chris-flow" ] \
+   && [ "$(readlink "$tmp/home/.gemini/config/plugins/chris-flow")" = "$repo/flow/agy" ]; then
+  echo "PASS agy plugin symlinked under the scratch HOME"
+else
+  echo "FAIL agy plugin not symlinked under the scratch HOME: $(ls -la "$tmp/home/.gemini/config/plugins/chris-flow" 2>&1)"; fails=1
+fi
 dispatch_out=$(HOME="$tmp/home" "$tmp/home/.local/bin/implement-dispatch" --repo "$tmp/nowhere" 1 2>&1)
 if [ -x "$tmp/home/.local/bin/implement-dispatch" ] && [ ! -L "$tmp/home/.local/bin/implement-dispatch" ] \
    && [ ! -e "$tmp/home/.local/bin/lane-fake" ] \

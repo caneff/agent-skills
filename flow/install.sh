@@ -46,6 +46,7 @@ link claude/CLAUDE.md           "$HOME/.claude/CLAUDE.md"
 # regular file.
 link claude/settings.json       "$HOME/.claude/settings.json"
 link claude/settings.local.json "$HOME/.claude/settings.local.json"
+link agy                        "$HOME/.gemini/config/plugins/chris-flow"
 # shellcheck source=hooks-manifest.sh
 . "$here/hooks-manifest.sh"
 # Hooks are not linked: settings.json calls each by its repo path (#1942).
