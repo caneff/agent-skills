@@ -86,17 +86,18 @@ The driver refuses a code with a character LMD would strip; the allowed set is i
 
 ### Tags, and the Sudoku question
 
-Propose all three from the ruleset and show them in **one** message for the user to
-confirm or change (tag list and field names: the research note's *Labels* and *Free
-tags*):
+Propose the labels and the Sudoku answer from the ruleset and show them in **one**
+message for Chris to confirm or change (label list and field names: the research
+note's *Labels*):
 
 - **Labels** — the fixed checkboxes `label_<n>` (62 of them, e.g. `3` Puzzle variant,
   `131` Latin Square). Send the numbers. **Never propose label `25` (Online solving
   tool)**: the driver refuses it.
-- **Free tags** — the `freetags` text, suggestions from the research note's list
-  (e.g. `Sudoku`, `Killer (Variant)`).
 - **Sudoku_JaNein** — "Is your puzzle in essence a Sudoku (this includes variants)?"
-  Default `Ja`; the user may flip it to `Nein`.
+  Default `Ja`; Chris may flip it to `Nein`.
+
+Free tags are not part of that message. They are the `freetags` text.
+Send `""` unless Chris names a tag; never suggest one.
 
 ## Output
 
