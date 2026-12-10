@@ -123,7 +123,8 @@ slices) and take the resume path below, never `runfile.py start`.
    message however its agent looks; a vanished one gets none either, and is
    reconciled or re-dispatched by hand.
 2. Read the frontier (§ The frontier) and clump **only the slices of this spec
-   it reports clear** (§ Clumping): `closure.py --json` into the candidates
+   it reports clear, or reports `blocked` and a ruling waives** (§ Clumping,
+   § Waiving a hold): `closure.py --json` into the candidates
    file, never built by hand. `loop.py dispatch` reads no blocked-by edge, so a
    blocked slice in the candidates file is dispatched as if clear (#1542). That
    exploration is the run's **frozen** candidate set: a ticket filed while the
@@ -294,6 +295,26 @@ blockers cannot be resolved is `unresolved`: never dispatched on the
 assumption that it is clear. A ticket with no `Blocked by` of any form reads
 as `unblocked`. The grammar and the sources:
 [`references/frontier.md`](references/frontier.md).
+
+## Waiving a hold
+
+Dispatch holds a ticket for two reasons, and a ruling by Chris or the parent
+controller may waive either, per ticket (#2364). Record it before you
+dispatch; a ruling that lives only in your context is lost at a restart:
+
+```
+python3 implement-spec/runfile.py waive <run-id> --ticket <n> --hold shared-file|open-blocker --reason <text>
+```
+
+- `shared-file`: `loop.py dispatch` picks the ticket although its closure
+  shares a file with a live workspace or an earlier pick, and prints `waived`.
+- `open-blocker`: put the `blocked` ticket into the candidates file as step 2
+  adds one. `implement-dispatch --run <run-id>` dispatches it despite its open
+  blockers. A slice branches from `origin/spec-<n>`, which holds none of an
+  unlanded blocker's work, so the ruling has to say what to build on.
+
+Never waive on your own judgment: a hold you think is wrong goes to whoever
+rules.
 
 ## Clumping
 

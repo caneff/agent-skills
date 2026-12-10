@@ -3272,3 +3272,104 @@ def test_live_jobs_refuses_an_unresolvable_session_or_a_failed_ps():
         agents.live_jobs(
             session_answer("s"), sessions=lambda: {"s": 5}, ps=lambda cmd: (1, "")
         )
+
+
+def waived_dispatch(tmp, candidates, live_closure, waived, free="4"):
+    """`loop.py dispatch` over a run file holding a shared-file waiver per
+    ticket in `waived`, with one live clump #351 over `live_closure`."""
+    cache = str(Path(tmp, "cache"))
+    Path(cache).mkdir(parents=True)
+    runfile.start("run-t", 5, None, root=cache, repo=REPO)
+    runfile.clump("run-t", [351], "/w/351", "sm-351", root=cache)
+    for ticket in waived:
+        runfile.waive("run-t", ticket, "shared-file", "rebase is cheap", root=cache)
+    cand, live = Path(tmp, "candidates.json"), Path(tmp, "live.json")
+    cand.write_text(json.dumps(candidates))
+    clump = in_flight_clumps()[0]
+    clump["closure"] = live_closure
+    del clump["job"]
+    live.write_text(json.dumps([clump]))
+    return loop_py(
+        "dispatch",
+        "--candidates",
+        str(cand),
+        "--in-flight",
+        str(live),
+        "--run",
+        "run-t",
+        "--free",
+        free,
+        "--processes",
+        "4",
+        "--committed-gb",
+        "4",
+        "--no-workspace-diff",
+        env={"SPEC_RUN_CACHE_DIR": cache},
+    )
+
+
+def test_a_shared_file_waiver_dispatches_past_a_live_workspace_hold_2364(tmp):
+    got = waived_dispatch(
+        tmp,
+        [
+            {"tickets": [500], "closure": ["desk.js"]},
+            {"tickets": [501], "closure": ["desk.js"]},
+        ],
+        ["desk.js"],
+        [500],
+    )
+    assert got.returncode == 0, got
+    assert "dispatch  #500" in got.stdout, got.stdout
+    assert (
+        "waived    #500  shared-file hold by #351  over desk.js: rebase is cheap"
+    ) in got.stdout, got.stdout
+    # The waiver is per ticket: the unwaived neighbour stays held.
+    assert "held      #501  by #351" in got.stdout, got.stdout
+
+
+def test_a_shared_file_waiver_dispatches_past_a_same_tick_hold_2364(tmp):
+    got = waived_dispatch(
+        tmp,
+        [
+            {"tickets": [500], "closure": ["desk.js", "a.js"]},
+            # Waived by its second ticket: one worker, one set of files.
+            {"tickets": [501, 502], "closure": ["desk.js"]},
+        ],
+        ["other.js"],
+        [502],
+    )
+    assert got.returncode == 0, got
+    assert "dispatch  #500" in got.stdout, got.stdout
+    assert "dispatch  #501" in got.stdout, got.stdout
+    assert (
+        "waived    #501  shared-file hold by #500  over desk.js: rebase is cheap"
+    ) in got.stdout, got.stdout
+    assert "held" not in got.stdout, got.stdout
+
+
+def test_an_open_blocker_waiver_does_not_waive_shared_files_2364(tmp):
+    got = waived_dispatch(
+        tmp, [{"tickets": [500], "closure": ["desk.js"]}], ["desk.js"], []
+    )
+    runfile.waive(
+        "run-t", 500, "open-blocker", "ruled", root=str(Path(tmp, "cache"))
+    )
+    again = loop_py(
+        "dispatch",
+        "--candidates",
+        str(Path(tmp, "candidates.json")),
+        "--in-flight",
+        str(Path(tmp, "live.json")),
+        "--run",
+        "run-t",
+        "--free",
+        "4",
+        "--processes",
+        "4",
+        "--committed-gb",
+        "4",
+        "--no-workspace-diff",
+        env={"SPEC_RUN_CACHE_DIR": str(Path(tmp, "cache"))},
+    )
+    assert "held      #500  by #351" in got.stdout, got.stdout
+    assert "held      #500  by #351" in again.stdout, again.stdout

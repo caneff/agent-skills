@@ -134,6 +134,12 @@ its files, so a collision the closure would have named surfaces in the merge
 tail instead. Candidates and live clumps are both capped. When git cannot count
 the source files, the line says the cap was not applied.
 
+**A waiver** (#2364) is the way past this hold, per ticket and only on a
+ruling: `implement-spec/SKILL.md` § Waiving a hold. The standing ruling is
+never to hold work to dodge a rebase or a small conflict, and the hold above
+did that when one shared file or one wide include directive kept most of a
+spec's slices off the free slots.
+
 Both consequences are stated in the skill because neither is visible from the
 frontier's own definition:
 

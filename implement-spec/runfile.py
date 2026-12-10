@@ -7,6 +7,7 @@
     python3 implement-spec/runfile.py land     <run-id> --clump 901 --sha <sha>
     python3 implement-spec/runfile.py close    <run-id> --clump 901 --reason <text>
     python3 implement-spec/runfile.py pr-up    <run-id> --clump 901 --pr 950 | --clear
+    python3 implement-spec/runfile.py waive    <run-id> --ticket 902 --hold shared-file|open-blocker --reason <text>
     python3 implement-spec/runfile.py show     <run-id>
     python3 implement-spec/runfile.py resume   <run-id> --live a,b [--controller <agent>]
 
@@ -16,7 +17,10 @@ run works on, which `loop.py dispatch` prints into every `implement-dispatch`
 command and `counts.py --repo` is checked against), and one entry per
 clump — its ticket list, its workspace, its worker's **herdr agent name**, and
 its squash sha once it lands — or, for a clump that closed with no landing
-of its own, the reason it closed. `resume`
+of its own, the reason it closed. It also holds the **waivers**: per ticket, a
+ruling that dispatch goes past that ticket's shared-file hold
+(`loop.py dispatch` reads it) or its open-blocker hold (`implement-dispatch
+--run` reads it). `resume`
 reads it back and splits the clumps against the agents that are alive: the
 live workers to re-announce the controller to, the vanished ones to
 reconcile by hand, the landings already banked, and the clumps closed with no
@@ -86,6 +90,10 @@ NEW_CLUMP_JOB = {"state": "none", "cores": 0}
 # the merge check never accepts them.
 SIDECAR_OUTCOMES = ("fixed", "moved", "disputed")
 LEGACY_OUTCOMES = ("filed", "handed-back", "leftover")
+
+
+# The two holds a ruling may waive.
+HOLDS = ("shared-file", "open-blocker")
 
 
 def checkout_top(where):
@@ -341,6 +349,11 @@ def load(run_id, root=None):
                 f"holds a target repo that is not an absolute path: {repo!r}"
             )
         run["repo"] = repo
+        # Filled in the same way: a run file from before waivers has none.
+        waivers = run.get("waivers", [])
+        if not isinstance(waivers, list):
+            raise RunFileError(f"holds waivers as {type(waivers).__name__}")
+        run["waivers"] = [waiver_record(w) for w in waivers]
     except RunFileError as exc:
         raise RunFileError(f"{target}: {exc}") from None
     return run
@@ -373,6 +386,7 @@ def start(run_id, slots=DEFAULT_SLOTS, controller=None, root=None, repo=None):
             "controller": controller,
             "repo": repo,
             "clumps": [],
+            "waivers": [],
         }
         save(run, root)
     return run
@@ -654,6 +668,42 @@ def close(run_id, lowest, reason, root=None):
         return run
 
 
+def waiver_record(value):
+    """One waiver as the run file holds it: the ticket, which hold, and the
+    ruling's reason on one line."""
+    if not isinstance(value, dict):
+        raise RunFileError(f"not a waiver: {value!r}")
+    hold, reason = value.get("hold"), value.get("reason")
+    if hold not in HOLDS:
+        raise RunFileError(f"not a hold: {hold!r} — one of {', '.join(HOLDS)}")
+    if (
+        not isinstance(reason, str)
+        or not reason.strip()
+        or "\n" in reason
+        or "\r" in reason
+    ):
+        raise RunFileError(f"not a waiver reason: {reason!r}")
+    return {
+        "ticket": positive_int(value.get("ticket"), "ticket number"),
+        "hold": hold,
+        "reason": reason,
+    }
+
+
+def waive(run_id, ticket, hold, reason, root=None):
+    """Record a ruling that dispatch goes past one hold on one ticket. The
+    same ticket and hold again replaces the reason."""
+    record = waiver_record({"ticket": ticket, "hold": hold, "reason": reason})
+    with locked(run_id, root):
+        run = load(run_id, root)
+        kept = [
+            w for w in run["waivers"] if (w["ticket"], w["hold"]) != (ticket, hold)
+        ]
+        run["waivers"] = sorted(kept + [record], key=lambda w: (w["ticket"], w["hold"]))
+        save(run, root)
+        return run
+
+
 def settled(entry):
     """A clump that has finished in this run, landed or closed: no worker
     to reach, no workspace holding files, no slot held."""
@@ -732,6 +782,10 @@ def render(run):
             f"{render_job(entry.get('job'))}  "
             f"{render_pr_up(entry.get('pr_up'))}"
         )
+    lines.extend(
+        f"waived #{w['ticket']}  {w['hold']}  {w['reason']}"
+        for w in run.get("waivers", [])
+    )
     return "\n".join(lines)
 
 
@@ -875,6 +929,14 @@ def main(argv):
         help='the controller handed findings back; the next "PR up" records it again',
     )
 
+    past = subs.add_parser(
+        "waive", help="record a ruling to dispatch past a hold on one ticket"
+    )
+    past.add_argument("run_id")
+    past.add_argument("--ticket", type=int, required=True)
+    past.add_argument("--hold", choices=HOLDS, required=True)
+    past.add_argument("--reason", required=True, help="the ruling, on one line")
+
     out = subs.add_parser("show", help="print the run file")
     out.add_argument("run_id")
 
@@ -917,6 +979,12 @@ def main(argv):
             print(render(job(args.run_id, args.clump, state, args.cores or 0, root)))
         elif args.command == "pr-up":
             print(render(pr_up(args.run_id, args.clump, args.pr, root)))
+        elif args.command == "waive":
+            print(
+                render(
+                    waive(args.run_id, args.ticket, args.hold, args.reason, root)
+                )
+            )
         elif args.command == "show":
             print(render(load(args.run_id, root)))
         elif args.command == "resume":

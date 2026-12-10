@@ -166,6 +166,12 @@ ticket declaring its blockers twice refuse; so does a body that cannot be
 read, except on a documentation-labelled ticket, which keeps its
 heavy-and-label-kept reading and is checked on GitHub's edges alone.
 
+With --run, an `open-blocker` waiver on a ticket in that run file (`runfile.py
+waive`, a controller's ruling) dispatches it despite its open blockers: the
+report prints a `waived:` line naming them and the reason, and the brief tells
+the worker not to park on them. It waives only blockers that were read: a
+failed read still refuses, and so does a run file whose waivers cannot be read.
+
 A worktree whose root holds a package-lock.json gets `npm ci` right after it is
 created (`common/scratch_run.py install`). A failed install fails the dispatch
 non-zero with npm's last lines and the command to re-run, leaving the
@@ -983,6 +989,27 @@ fn run_file_path(id: &str) -> PathBuf {
         _ => format!("{home}/.cache/spec-run"),
     };
     Path::new(&dir).join(format!("{id}.json"))
+}
+
+/// The reason of the run file's `open-blocker` waiver for ticket `n`, if it
+/// records one (`implement-spec/runfile.py waive`). A file with no `waivers`
+/// key has none. A list that cannot be read is an `Err`, never "no waiver".
+fn open_blocker_waiver(run_id: &str, n: &str) -> Result<Option<String>, String> {
+    let file = run_file_path(run_id);
+    let bad = |why: String| format!("could not read the waivers in {}: {why}", file.display());
+    let text = std::fs::read_to_string(&file).map_err(|e| bad(e.to_string()))?;
+    let run: Value = serde_json::from_str(&text).map_err(|e| bad(e.to_string()))?;
+    let Some(waivers) = run.get("waivers") else { return Ok(None) };
+    let waivers = waivers.as_array().ok_or_else(|| bad("`waivers` is not a list".to_string()))?;
+    for w in waivers {
+        let (Some(ticket), Some(hold), Some(reason)) = (w["ticket"].as_u64(), w["hold"].as_str(), w["reason"].as_str()) else {
+            return Err(bad(format!("not a waiver: {w}")));
+        };
+        if hold == "open-blocker" && ticket.to_string() == n {
+            return Ok(Some(reason.to_string()));
+        }
+    }
+    Ok(None)
 }
 
 fn valid_slug(s: &str) -> bool {
@@ -2251,11 +2278,21 @@ fn run() -> Result<(), ExitCode> {
         Base::Slice { spec } => landed_on(&slug, spec).map_err(die_read_failed)?,
         _ => Vec::new(),
     };
+    // What a waiver let past: the report's line and the brief's note.
+    let (mut waived_lines, mut waived_note) = (Vec::new(), String::new());
     for (t, body) in &bodies {
         let blockers = open_blockers(&slug, t, body.as_deref(), &ns, &landed).map_err(die_refusal)?;
         if !blockers.is_empty() {
             let each: Vec<String> = blockers.iter().map(|b| if b.contains('#') { b.clone() } else { format!("#{b}") }).collect();
-            return Err(die(format!("#{t} is blocked by open {}", each.join(", "))));
+            let waiver = match &args.run {
+                Some(id) => open_blocker_waiver(id, t).map_err(die)?,
+                None => None,
+            };
+            let Some(reason) = waiver else {
+                return Err(die(format!("#{t} is blocked by open {}", each.join(", "))));
+            };
+            waived_lines.push(format!("waived: #{t} dispatched past open {} ({reason})", each.join(", ")));
+            waived_note.push_str(&format!(" -- Waived: #{t} is dispatched ahead of open {} by a controller's ruling; do not park on it.", each.join(", ")));
         }
     }
     // The clump lands as one diff. Light is the docs-only tier, so one
@@ -2494,7 +2531,7 @@ fn run() -> Result<(), ExitCode> {
                 _ => (String::new(), String::new()),
             };
             (
-                format!("/implement {} --tier {tier} --controller \"{controller}\"{marker}{run_flag}{base_note}{note}", ns.join(" ")),
+                format!("/implement {} --tier {tier} --controller \"{controller}\"{marker}{run_flag}{base_note}{note}{waived_note}", ns.join(" ")),
                 format!("{tier} tier{strip_note}{merger}{run_note}{base_desc}"),
             )
         }
@@ -2624,6 +2661,9 @@ fn run() -> Result<(), ExitCode> {
     safe_println!("agent:    {agent}");
     safe_println!("{}", send_to_line(session.as_deref(), mode.branch_prefix(), &n));
     safe_println!("cleanup:  {cleanup}");
+    for line in &waived_lines {
+        safe_println!("{line}");
+    }
     match (&base, mode) {
         (Base::Integration { created }, _) => {
             safe_println!("integration branch: {branch} ({})", if *created { "created" } else { "reused" });

@@ -12,6 +12,7 @@ python3 implement-spec/runfile.py job      <run-id> --clump 901 --cores 8 | --no
 python3 implement-spec/runfile.py land     <run-id> --clump 901 --sha <sha>
 python3 implement-spec/runfile.py close    <run-id> --clump 901 --reason <text>
 python3 implement-spec/runfile.py pr-up    <run-id> --clump 901 --pr 950 | --clear
+python3 implement-spec/runfile.py waive    <run-id> --ticket 902 --hold shared-file|open-blocker --reason <text>
 python3 implement-spec/runfile.py show     <run-id>
 python3 implement-spec/runfile.py resume   <run-id> --live a,b [--controller <agent>]
 ```
@@ -32,6 +33,9 @@ python3 implement-spec/runfile.py resume   <run-id> --live a,b [--controller <ag
      "agent": "implement-905-7", "job": {"state": "none", "cores": 0},
      "pr_up": 950,
      "landed": "0123456789abcdef0123456789abcdef01234567", "closed": null}
+  ],
+  "waivers": [
+    {"ticket": 906, "hold": "open-blocker", "reason": "ruled: build it on the stub"}
   ]
 }
 ```
@@ -54,6 +58,16 @@ python3 implement-spec/runfile.py resume   <run-id> --live a,b [--controller <ag
   the run: this file is what answers "which tickets are out". A ticket that
   already sits in *another* clump is refused too, because one ticket in two
   clumps is two workers in the same files.
+- **A waiver** (#2364) is a ruling that dispatch goes past one hold on one
+  ticket, with its reason on one line. `shared-file` is read by `loop.py
+  dispatch`: that clump is not held by a live workspace or by an earlier pick
+  of the same tick, and each hold it went past prints as a `waived` line. A
+  waiver on any ticket of a clump covers the clump, since it is one worker over
+  one set of files. It never frees another clump held by the waived one.
+  `open-blocker` is read by `implement-dispatch --run <run-id>`: it dispatches
+  that ticket despite its open blockers and says which. A blocker that cannot
+  be *read* still refuses. Recording the same ticket and hold again replaces
+  the reason. There is no command to withdraw one.
 - **A ticket list** is digits: `901,902` or `901 902`. `9_01` and `+901` are
   refused rather than read as 901.
 - **`landed`** is the clump's squash sha, or `null`. It must be a git object

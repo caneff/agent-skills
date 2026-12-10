@@ -158,8 +158,14 @@ def key_of(clump):
     return min(clump["tickets"])
 
 
-def frontier(candidates, in_flight):
-    """`(candidates, in_flight) -> {dispatchable, held}`: which clumps may be
+def waiver_for(clump, waivers):
+    """The shared-file waiver covering this clump, or None. A clump is one
+    worker over one set of files, so a waiver on any of its tickets covers it."""
+    return next((waivers[n] for n in sorted(clump["tickets"]) if n in waivers), None)
+
+
+def frontier(candidates, in_flight, waivers=()):
+    """`(candidates, in_flight, waivers) -> {dispatchable, held}`: which clumps may be
     dispatched right now, and which are held by a live workspace and by what.
 
     `candidates` are already open, labelled, unclaimed and unblocked — that
@@ -168,7 +174,8 @@ def frontier(candidates, in_flight):
     clump that `overlap`s a **live workspace's** closure is off the
     frontier, because dispatching it puts two workers in one file. Held
     clumps carry the workspace and what they overlap, so a controller can
-    say which worker is holding what.
+    say which worker is holding what. A clump with a shared-file waiver
+    (`waivers`, ticket to reason) is never held.
     """
     dispatchable, held = [], []
     for clump in sorted(candidates, key=key_of):
@@ -189,14 +196,14 @@ def frontier(candidates, in_flight):
                         "over": over,
                     }
                 )
-        if collisions:
+        if collisions and not waiver_for(clump, dict(waivers)):
             held.extend(collisions)
         else:
             dispatchable.append(clump)
     return {"dispatchable": dispatchable, "held": held}
 
 
-def picks(state, free):
+def picks(state, free, waivers=()):
     """`(picked, held)`: the clumps to dispatch, taken from a frontier
     already read — widest closure first, ties broken by lowest ticket, every
     free slot at once — and every clump the same-tick guard skipped, each
@@ -228,7 +235,7 @@ def picks(state, free):
         # tagged `same_tick` explicitly rather than distinguished by which
         # keys it happens to carry.
         blocker = next((earlier for earlier in picked if overlap(clump, earlier)), None)
-        if blocker is not None:
+        if blocker is not None and not waiver_for(clump, dict(waivers)):
             held.append(
                 {
                     "clump": clump,
@@ -244,6 +251,24 @@ def picks(state, free):
         if len(picked) < free:
             picked.append(clump)
     return picked, held
+
+
+def waived_lines(picked, in_flight, waivers):
+    """One line per hold a waiver took a picked clump past, so no dispatch
+    goes past a hold silently."""
+    lines = []
+    for i, clump in enumerate(picked):
+        reason = waiver_for(clump, waivers)
+        if reason is None:
+            continue
+        for other in [*in_flight, *picked[:i]]:
+            over = overlap(clump, other)
+            if over:
+                lines.append(
+                    f"waived    #{key_of(clump)}  shared-file hold by "
+                    f"#{key_of(other)}  over {', '.join(over)}: {reason}"
+                )
+    return lines
 
 
 def hubs(clumps):
@@ -828,6 +853,9 @@ def cmd_dispatch(args):
     else:
         in_flight = with_workspace_diffs(in_flight)
     free = max(args.free, 0)
+    waivers = {
+        w["ticket"]: w["reason"] for w in run["waivers"] if w["hold"] == "shared-file"
+    }
     # Measured before any early return: a broken herdr or `ps` must
     # refuse here too, not hide behind "nothing to dispatch".
     count, counter, working, unlisted = agents.agent_count(args)
@@ -852,9 +880,8 @@ def cmd_dispatch(args):
         # live workspace holds which candidate whatever stopped the
         # dispatch.
         print("nothing to dispatch: every free slot is held by a declared job")
-        print(
-            render_dispatch([], frontier(candidates, unsettled)["held"], args.run, repo)
-        )
+        held = frontier(candidates, unsettled, waivers)["held"]
+        print(render_dispatch([], held, args.run, repo))
         return 0
     live = len(unsettled)
     room, refusals = agents.box_room(
@@ -865,9 +892,10 @@ def cmd_dispatch(args):
             print(f"loop.py: {refusal}", file=sys.stderr)
         return 1
     print(agents.render_peak(count, live, room, working, unlisted))
-    state = frontier(candidates, unsettled)
-    picked, same_tick_held = picks(state, room)
+    state = frontier(candidates, unsettled, waivers)
+    picked, same_tick_held = picks(state, room, waivers)
     lines = render_dispatch(picked, state["held"] + same_tick_held, args.run, repo)
+    lines = "\n".join([*waived_lines(picked, unsettled, waivers), lines])
     if room < cores["room"]:
         lines = f"box: room for {room} of {cores['room']}\n{lines}"
     print(lines)
