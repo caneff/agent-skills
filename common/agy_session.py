@@ -8,8 +8,9 @@ The one home of `agy`'s headless limits and their evidence
   11 of them on 2026-12-05, from a test run under a temporary HOME). Every launch goes through
   `launch_env`, which refuses unless `~/.gemini/antigravity-cli/antigravity-oauth-token` holds a
   non-empty `token.refresh_token` (`login_problem`), and puts a directory of `xdg-open`,
-  `wslview` and `rundll32` stubs that exit 1 first on the child's PATH. `run` and the usage
-  gate's `fetch_live` are the only places that start `agy`.
+  `wslview` and `rundll32` stubs that exit 1 first on the child's PATH. It also drops every
+  `HERDR_*` variable (see its docstring). `run` and the usage gate's `fetch_live` are the only
+  places that start `agy`.
 - A message over MAX_MESSAGE_BYTES is cut by `agy`, which says nothing and still reports
   SUCCESS: it kept 192,000 bytes of 1.8 MB. So material goes in as several messages, each
   under the limit, as stream-json lines on stdin (Linux caps one argument at 128 KiB anyway).

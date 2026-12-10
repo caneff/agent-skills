@@ -299,6 +299,18 @@ def test_refresh_reads_live(newdir):
     assert time.time() - after["fetchedAt"] < 60, f"fetchedAt not renewed: {after}"
 
 
+def test_the_live_read_starts_agy_without_herdr_variables(newdir):
+    d = newdir()
+    bindir = d / "bin"
+    bindir.mkdir()
+    install_agy(bindir)
+    write_agy_token(d)
+    env = {"HOME": str(d), "PATH": str(bindir), "HERDR_PANE_ID": "w1:p1"}
+    env["FAKE_AGY"] = json.dumps(reply(buckets(5)))
+    subprocess.run([sys.executable, GATE, "--percent"], env=env, capture_output=True)
+    assert json.loads((d / "agy-herdr").read_text()) == []
+
+
 @pytest.mark.parametrize(
     "live",
     [

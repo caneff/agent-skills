@@ -505,6 +505,23 @@ def test_run_passes_session_settings_to_agy(home, tmp_path, monkeypatch):
     }
 
 
+def test_run_starts_agy_without_herdr_variables(home, tmp_path, monkeypatch):
+    write_token(home)
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    (bindir / "agy").write_text(
+        f"#!{sys.executable}\nimport json,os\n"
+        "open(os.environ['HOME']+'/herdr','w').write("
+        "json.dumps([k for k in os.environ if k.startswith('HERDR_')]))\n"
+        "print(json.dumps({'event':'result','result':{'status':'SUCCESS','response':'x'}}))\n"
+    )
+    (bindir / "agy").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bindir}:{os.environ['PATH']}")
+    monkeypatch.setenv("HERDR_PANE_ID", "w1:p1")
+    agy_session.run(["hi"], str(home), 5)
+    assert json.loads((home / "herdr").read_text()) == []
+
+
 def test_walk_settings_skip_source_files_named_after_secrets_and_cache_trees(
     home, tmp_path
 ):
