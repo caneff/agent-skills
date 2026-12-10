@@ -106,6 +106,22 @@ All times 2026-12-10, -05:00.
   AGENTS.md edit is on the base, not the head). Rerun started in the
   background. Chris had not yet started C3, so only #1701 is in flight
   besides the controller's own rerun.
+- **06:53-06:54 #1701 suite red twice**: job-wake reported `seam-1701`
+  exit 1 and `seam-1701b` failing the same test
+  (`build-stream-rig.bat deploy removes the exe's source stamp before it
+  builds`). The worker owns it; it has not asked anything.
+- **~06:56 #1703 rerun green**: 4644 pass, 0 fail (widened:
+  `docs/agents/lint.md` reached by no test). Base unchanged.
+- **~06:56 #1703 merged** into `spec-1687` as `85f451e2`. Cleanup needed
+  the same `git worktree unlock` first; it then discarded the worker's 91
+  scratch files (old/new render comparison) as the dry run said.
+- **06:57 #1704 dispatched**: the frontier reads it `slice` now that #1703
+  landed. Closures re-resolved on `spec-1687` at `85f451e2`;
+  `loop.py dispatch --free 2` picked #1704. The controller recorded
+  `branch.implement-1704.base` before dispatch this time. Registered.
+- **C3 restart snapshot (06:57)**: #1701 `implement-1701` at `9fd38350`,
+  #1704 `implement-1704` at `85f451e2` (just started); both trees clean.
+  "CANARY 3 READY" sent again.
 
 ## Canary results
 
