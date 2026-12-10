@@ -122,6 +122,21 @@ All times 2026-12-10, -05:00.
 - **C3 restart snapshot (06:57)**: #1701 `implement-1701` at `9fd38350`,
   #1704 `implement-1704` at `85f451e2` (just started); both trees clean.
   "CANARY 3 READY" sent again.
+- **07:00-07:05 #1701 suite green** on its third and fourth runs.
+- **~07:06 #1704 interim stop**: waiting on its own suite run.
+- **~07:07 #1701 return: "PR up"**, PR #1736, head `35b6eb76`, 135 tool
+  calls, about 25 min. Not a question. It merged `origin/spec-1687` in (a
+  conflict in `layout/layout.art-names.test.mjs`, kept both imports) and
+  fixed a new collection-name literal that #1702 brought into `deploy.mjs`:
+  the `deploy.mjs` collision the 06:40 hold predicted, absorbed by the
+  worker, not a controller step. No `Seam run at:` line (its last green run
+  started before its last push), so the controller's rerun is owed
+  regardless. Two ruled-by-worker readings: `rmdirSync` now called zero
+  times in `e2e/scenarios.mjs` (the AC said "once"), and comment-audit "A3"
+  read as 15 comments in two report groups.
+- **07:08 #1701 gate**: tree-only gate clean; label `ready-for-agent`, base
+  `spec-1687`, CLEAN, fix-check 0, base in head. Rerun started.
+  C3 not yet run by Chris; from here only #1704 is in flight.
 
 ## Canary results
 
