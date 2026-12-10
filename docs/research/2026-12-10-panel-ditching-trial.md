@@ -90,6 +90,10 @@ All times 2026-12-10, -05:00.
   `merge-cleanup` has to unlock a returned subagent's worktree** (or the
   controller does it by hand, as here). #1702 stays open until the
   integration PR, as a slice should.
+- **C3 start, pre-exit snapshot**: #1701 `implement-1701` at `91e26e92`,
+  #1703 `implement-1703` at `5e914635`; both trees clean, neither branch
+  pushed yet. Both subagents are waiting on their own suite runs.
+  "CANARY 3 READY" sent.
 
 ## Canary results
 
