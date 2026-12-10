@@ -696,10 +696,8 @@ def waive(run_id, ticket, hold, reason, root=None):
     record = waiver_record({"ticket": ticket, "hold": hold, "reason": reason})
     with locked(run_id, root):
         run = load(run_id, root)
-        kept = [
-            w for w in run["waivers"] if (w["ticket"], w["hold"]) != (ticket, hold)
-        ]
-        run["waivers"] = sorted(kept + [record], key=lambda w: (w["ticket"], w["hold"]))
+        kept = [w for w in run["waivers"] if (w["ticket"], w["hold"]) != (ticket, hold)]
+        run["waivers"] = sorted([*kept, record], key=lambda w: (w["ticket"], w["hold"]))
         save(run, root)
         return run
 
@@ -980,11 +978,7 @@ def main(argv):
         elif args.command == "pr-up":
             print(render(pr_up(args.run_id, args.clump, args.pr, root)))
         elif args.command == "waive":
-            print(
-                render(
-                    waive(args.run_id, args.ticket, args.hold, args.reason, root)
-                )
-            )
+            print(render(waive(args.run_id, args.ticket, args.hold, args.reason, root)))
         elif args.command == "show":
             print(render(load(args.run_id, root)))
         elif args.command == "resume":

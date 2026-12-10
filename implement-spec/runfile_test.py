@@ -1413,5 +1413,5 @@ def test_waive_records_the_ruling_per_ticket_and_hold_2364(cache, cli):
 def test_load_refuses_a_waiver_it_cannot_read_2364(cache, waiver):
     run = runfile.start("run-w", root=cache, repo=str(Path(__file__).resolve().parent))
     write_run(cache, "run-w", {**run, "waivers": [waiver]})
-    with pytest.raises(runfile.RunFileError, match="waiver|hold|ticket|reason"):
+    with pytest.raises(runfile.RunFileError, match=r"waiver|hold|ticket|reason"):
         runfile.load("run-w", cache)

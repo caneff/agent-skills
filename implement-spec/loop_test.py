@@ -3351,9 +3351,7 @@ def test_an_open_blocker_waiver_does_not_waive_shared_files_2364(tmp):
     got = waived_dispatch(
         tmp, [{"tickets": [500], "closure": ["desk.js"]}], ["desk.js"], []
     )
-    runfile.waive(
-        "run-t", 500, "open-blocker", "ruled", root=str(Path(tmp, "cache"))
-    )
+    runfile.waive("run-t", 500, "open-blocker", "ruled", root=str(Path(tmp, "cache")))
     again = loop_py(
         "dispatch",
         "--candidates",
