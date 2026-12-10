@@ -153,6 +153,14 @@ All times 2026-12-10, -05:00.
   `build-stream-rig.bat` is not a script or doc). Base unchanged.
 - **~07:14 #1701 merged** into `spec-1687` as `6156ffd0`; unlock, then
   `merge-cleanup` clean. #1737's rerun on the new merge tree started.
+- **~07:20 #1737 rerun green** on the merge tree with #1701 in: 4653 pass,
+  0 fail (widened: `docs/agents/lint.md` reached by no test). Base unchanged.
+- **~07:21 #1704 merged** into `spec-1687` as `f1ef7003`; unlock, then
+  `merge-cleanup` clean. **Run stops here**, as scoped: no integration PR.
+  `spec-1687` tip `f1ef7003` holds the four slices on `b00444b7`; all four
+  tickets stay open for the integration PR. `npm audit --package-lock-only`
+  on the tip: 0 vulnerabilities (#1704's removal of `standard` cleared the
+  `glob` advisory #1703 left).
 
 ## Canary results
 
@@ -162,9 +170,45 @@ All times 2026-12-10, -05:00.
   check? If no prompt appeared, the canary tested auto mode's check, not
   whether a subagent's prompt surfaces, and a rerun needs a command the
   session's permission rules ask on, or a session out of auto mode.
-- C3 (controller death): pending.
-- C4 (sidebar dot): pending.
+- C3 (controller death): **not run.** "CANARY 3 READY" went out at 06:52
+  (two slices in flight) and 06:57 (#1701 and #1704); Chris had not started
+  it when the last slice returned at 07:08. No evidence either way on
+  survival of a dead or backgrounded controller.
+- C4 (sidebar dot): **not observed** as of run end; Chris did not report
+  the dot.
+
+## Findings from the run itself
+
+1. **Every slice landed green**, four of four, with no question asked and no
+   Chris intervention. Each return arrived as a hand-back message plus a
+   task notification; reporting through the return value worked.
+2. **Subagent dispatch skips `branch.implement-<n>.base`.** `implement-dispatch`
+   records it; the worktree sandbox refuses the worker's own write to the
+   shared git config. Without it the pre-report gate and fix-check read the
+   slice as an ordinary ticket. A subagent dispatcher must set it.
+3. **Claude Code locks each isolation worktree under the controller's pid**
+   and keeps the lock after the subagent returns. `merge-cleanup` refuses
+   it; `git worktree unlock` first was needed four times out of four.
+4. **The slice prompt carries no run id**, so no worker could declare its
+   parallel suite run (each ran at 2-4 cores undeclared).
+5. **`selector_check.py command --slice --base origin/spec-1687` printed the
+   main-based line** for every worker; three ran AGENTS.md's slice line by
+   hand, one ran the main line. Not subagent-specific.
+6. **Interim "waiting on its own background work" notifications** arrive
+   whenever a subagent ends its turn under a background job, and job-wake
+   also forwards the subagents' own job results to the controller tab. That
+   is noise for the controller: 10 or so wakes that needed no action.
+7. The `deploy.mjs` hold that `loop.py dispatch` predicted was real but
+   cheap: #1701's worker absorbed it when it merged `spec-1687` in.
 
 ## Verdict
 
-Pending.
+**No go yet, because the trial is incomplete, not because anything failed.**
+The slice path itself passed: four slices landed green, no work was lost,
+no ask was lost, and Chris intervened zero times. But the three canaries
+that carry the go criteria did not produce evidence: C1 ran the command
+without the Esc deny the plan wanted (whether a prompt surfaced is open),
+C3 was not run, and C4 was not observed. A go needs a second run on a spec
+with at least two slices in flight for C3 and C4, and a C1 on a command the
+session's permission rules prompt for. Findings 2-4 are the code changes a
+subagent dispatcher would need either way.
