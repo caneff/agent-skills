@@ -3,10 +3,11 @@
 
 Mirrors `flow/claude/hooks/worker-dirty-stop.sh` (#1907) for Antigravity CLI:
 - Triggers only on normal turn completion (`terminationReason == "NO_TOOL_CALL"`).
-- Triggers only in a linked git worktree (worker checkout) or when `lastUserInput`
-  opens with `/implement` or `/implement-spec`.
+- Triggers in a linked git worktree (worker checkout), when `lastUserInput`
+  opens with `/implement` or `/implement-spec`, or when the session transcript
+  records a `/implement` or `/implement-spec` invocation.
 - Respects `continuationActive` so a Stop hook never loops infinitely; logs
-  second-pass dirty stops to `~/.gemini/worker-dirty-stop.log`.
+  second-pass dirty stops and hook faults to `~/.gemini/worker-dirty-stop.log`.
 """
 
 from __future__ import annotations
@@ -22,14 +23,11 @@ from pathlib import Path
 
 GATE = Path(__file__).resolve().parents[3] / "implement" / "pre-report-gate.sh"
 WORKER_PROMPT_RE = re.compile(r"^\s*/implement(?:-spec)?(?:\s|$)")
-
-
-def _log_path() -> Path:
-    return Path.home() / ".gemini" / "worker-dirty-stop.log"
+TRANSCRIPT_WORKER_RE = re.compile(r"(?:^|[\s\"'])/implement(?:-spec)?(?:[\s\"'\\]|$)")
 
 
 def _log(kind: str, detail: str) -> None:
-    log_file = _log_path()
+    log_file = Path.home() / ".gemini" / "worker-dirty-stop.log"
     with contextlib.suppress(OSError):
         log_file.parent.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -39,20 +37,14 @@ def _log(kind: str, detail: str) -> None:
 
 def _is_linked_worktree(cwd: Path) -> bool:
     try:
-        git_dir = subprocess.run(
-            ["git", "-C", str(cwd), "rev-parse", "--path-format=absolute", "--git-dir"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
-        )
-        common_dir = subprocess.run(
+        res = subprocess.run(
             [
                 "git",
                 "-C",
                 str(cwd),
                 "rev-parse",
                 "--path-format=absolute",
+                "--git-dir",
                 "--git-common-dir",
             ],
             capture_output=True,
@@ -61,16 +53,40 @@ def _is_linked_worktree(cwd: Path) -> bool:
             check=False,
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        sys.stderr.write(f"worker_dirty_stop: git worktree probe failed ({exc})\n")
+        detail = f"{cwd}: {exc}"
+        sys.stderr.write(f"worker_dirty_stop: git worktree probe failed ({detail})\n")
+        _log("git-probe-error", detail)
         return False
-    if git_dir.returncode != 0 or common_dir.returncode != 0:
+    if res.returncode != 0:
+        err = res.stderr.strip()
+        if err and "not a git repository" not in err.lower():
+            sys.stderr.write(
+                f"worker_dirty_stop: git probe exit {res.returncode}: {err}\n"
+            )
+            _log("git-probe-error", f"{cwd}: exit {res.returncode}: {err}")
         return False
-    return git_dir.stdout.strip() != common_dir.stdout.strip()
+    lines = res.stdout.splitlines()
+    if len(lines) < 2:
+        return False
+    return lines[0].strip() != lines[1].strip()
 
 
 def _has_worker_prompt(event: dict) -> bool:
     last_input = event.get("lastUserInput")
-    return isinstance(last_input, str) and bool(WORKER_PROMPT_RE.match(last_input))
+    if isinstance(last_input, str) and WORKER_PROMPT_RE.match(last_input):
+        return True
+    transcript = event.get("transcriptPath")
+    if isinstance(transcript, str) and transcript:
+        try:
+            path = Path(transcript)
+            if path.is_file():
+                with path.open("r", encoding="utf-8", errors="replace") as fh:
+                    head = fh.read(131_072)
+                if TRANSCRIPT_WORKER_RE.search(head):
+                    return True
+        except (OSError, ValueError) as exc:
+            sys.stderr.write(f"worker_dirty_stop: unreadable transcript ({exc})\n")
+    return False
 
 
 def evaluate(event: dict, *, gate: Path = GATE) -> dict:
@@ -179,11 +195,15 @@ def main() -> int:
     try:
         event = json.loads(raw) if raw.strip() else {}
     except json.JSONDecodeError as exc:
-        sys.stderr.write(f"worker_dirty_stop: invalid stdin JSON ({exc})\n")
+        detail = f"invalid stdin JSON ({exc})"
+        sys.stderr.write(f"worker_dirty_stop: {detail}\n")
+        _log("invalid-json", detail)
         sys.stdout.write("{}\n")
         return 0
     if not isinstance(event, dict):
-        sys.stderr.write("worker_dirty_stop: stdin JSON was not an object\n")
+        detail = "stdin JSON was not an object"
+        sys.stderr.write(f"worker_dirty_stop: {detail}\n")
+        _log("invalid-json", detail)
         event = {}
     sys.stdout.write(json.dumps(evaluate(event)) + "\n")
     return 0

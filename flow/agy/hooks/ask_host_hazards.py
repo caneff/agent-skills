@@ -38,6 +38,12 @@ HAZARDS: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
+def _force_ask(reason: str) -> int:
+    sys.stderr.write(f"ask_host_hazards: {reason}\n")
+    sys.stdout.write(json.dumps({"decision": "force_ask", "reason": reason}) + "\n")
+    return 0
+
+
 def check_command(command: str) -> dict:
     for pattern, reason in HAZARDS:
         if pattern.search(command):
@@ -47,17 +53,16 @@ def check_command(command: str) -> dict:
 
 def main() -> int:
     raw = sys.stdin.read()
+    if not raw.strip():
+        return _force_ask("empty hook stdin payload; cannot inspect host hazards")
+
     try:
-        event = json.loads(raw) if raw.strip() else {}
+        event = json.loads(raw)
     except json.JSONDecodeError as exc:
-        sys.stderr.write(f"ask_host_hazards: invalid stdin JSON: {exc}\n")
-        sys.stdout.write('{"decision": "allow"}\n')
-        return 0
+        return _force_ask(f"invalid stdin JSON ({exc}); cannot inspect host hazards")
 
     if not isinstance(event, dict):
-        sys.stderr.write("ask_host_hazards: stdin JSON was not an object\n")
-        sys.stdout.write('{"decision": "allow"}\n')
-        return 0
+        return _force_ask("stdin JSON was not an object; cannot inspect host hazards")
 
     tool_call = event.get("toolCall")
     args = tool_call.get("args") if isinstance(tool_call, dict) else None
@@ -70,7 +75,7 @@ def main() -> int:
                 break
 
     if not command:
-        sys.stderr.write("ask_host_hazards: missing command in toolCall.args\n")
+        return _force_ask("missing command in toolCall.args; cannot inspect hazards")
 
     sys.stdout.write(json.dumps(check_command(command)) + "\n")
     return 0

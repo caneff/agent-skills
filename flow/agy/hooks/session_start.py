@@ -11,10 +11,11 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
-def run_housekeeping(repo_root: Path = REPO_ROOT) -> None:
+def run_housekeeping(repo_root: Path | None = None) -> None:
+    root = REPO_ROOT if repo_root is None else repo_root
     commands = (
-        (["bash", str(repo_root / "skills-sync" / "skills-sync.sh"), "--fix"], 10),
-        (["bash", str(repo_root / "flow" / "backup-sync.sh"), "--commit"], 25),
+        (["bash", str(root / "skills-sync" / "skills-sync.sh"), "--fix"], 10),
+        (["bash", str(root / "flow" / "backup-sync.sh"), "--commit"], 25),
     )
     for cmd, timeout in commands:
         script = Path(cmd[1])

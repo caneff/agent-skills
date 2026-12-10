@@ -375,6 +375,34 @@ else
   echo "FAIL the existing .pre-flow backup was clobbered, the second file lost, or the refusal was fatal (rc=$rc): $link_out"; fails=1
 fi
 
+# A real directory at ~/.gemini/config/plugins/chris-flow must be moved outside
+# plugins/ (to ~/.gemini/config/chris-flow.pre-flow) so agy does not scan the
+# backup as a colliding plugin; a second real directory is refused.
+agy_block=$(sed -n '/^agy_plugin_dest=/,/^fi$/p' "$repo/flow/install.sh")
+mkdir -p "$lh/.gemini/config/plugins/chris-flow"
+printf 'old\n' > "$lh/.gemini/config/plugins/chris-flow/marker"
+link_out=$(run_link "$agy_block") || { echo "FAIL agy plugin move-aside failed: $link_out"; fails=1; }
+if [ -L "$lh/.gemini/config/plugins/chris-flow" ] \
+   && [ "$(readlink "$lh/.gemini/config/plugins/chris-flow")" = "$repo/flow/agy" ] \
+   && [ "$(cat "$lh/.gemini/config/chris-flow.pre-flow/marker" 2>/dev/null)" = "old" ] \
+   && [ ! -e "$lh/.gemini/config/plugins/chris-flow.pre-flow" ]; then
+  echo "PASS a real agy plugin dir is backed up outside plugins/ and replaced by the link"
+else
+  echo "FAIL agy plugin move-aside did not back up outside plugins/: $link_out"; fails=1
+fi
+rm "$lh/.gemini/config/plugins/chris-flow"
+mkdir -p "$lh/.gemini/config/plugins/chris-flow"
+printf 'second\n' > "$lh/.gemini/config/plugins/chris-flow/marker"
+link_out=$(run_link "$agy_block; echo \"link_refused=\$link_refused\""); rc=$?
+if [ "$rc" -eq 0 ] && printf '%s' "$link_out" | grep -q '^refusing: ' \
+   && printf '%s' "$link_out" | grep -q '^link_refused=1$' \
+   && [ "$(cat "$lh/.gemini/config/chris-flow.pre-flow/marker")" = "old" ] \
+   && [ "$(cat "$lh/.gemini/config/plugins/chris-flow/marker")" = "second" ]; then
+  echo "PASS a second real agy plugin dir is refused without clobbering the first backup"
+else
+  echo "FAIL second real agy plugin dir was not refused cleanly (rc=$rc): $link_out"; fails=1
+fi
+
 # The interop repoint: ~/.bashrc is in no repo, so install.sh carries the line
 # a new herdr pane shell needs, keeps a backup of what it edits, and adds the
 # line once. A real interactive bash reading that file is the proof.

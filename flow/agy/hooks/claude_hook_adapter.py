@@ -22,6 +22,13 @@ def _emit(payload: dict) -> None:
     sys.stdout.write(json.dumps(payload) + "\n")
 
 
+def _fail_or_allow(*, fail_closed: bool, phase: str, msg: str) -> dict:
+    if phase == "pre" and fail_closed:
+        return {"decision": "deny", "reason": msg}
+    sys.stderr.write(f"{msg}\n")
+    return {"decision": "allow"} if phase == "pre" else {}
+
+
 def _extract_command(event: dict) -> str:
     tool_call = event.get("toolCall")
     if not isinstance(tool_call, dict):
@@ -84,26 +91,27 @@ def _run_pre(
     timeout: int,
 ) -> dict:
     if not script.is_file():
-        msg = f"claude_hook_adapter: missing hook {script}"
-        if fail_closed:
-            return {"decision": "deny", "reason": msg}
-        sys.stderr.write(f"{msg}\n")
-        return {"decision": "allow"}
+        return _fail_or_allow(
+            fail_closed=fail_closed,
+            phase="pre",
+            msg=f"claude_hook_adapter: missing hook {script}",
+        )
 
     command = _extract_command(event)
     if not command:
-        msg = f"claude_hook_adapter: missing command for {script.name}"
-        if fail_closed:
-            return {"decision": "deny", "reason": msg}
-        sys.stderr.write(f"{msg}\n")
-        return {"decision": "allow"}
+        return _fail_or_allow(
+            fail_closed=fail_closed,
+            phase="pre",
+            msg=f"claude_hook_adapter: missing command for {script.name}",
+        )
 
     run_cwd, cwd_err = _resolve_cwd(event)
-    if run_cwd is None:
-        msg = f"claude_hook_adapter: {script.name} cannot run ({cwd_err})"
-        if fail_closed:
-            return {"decision": "deny", "reason": msg}
-        sys.stderr.write(f"{msg}\n")
+    if run_cwd is None and fail_closed:
+        return _fail_or_allow(
+            fail_closed=True,
+            phase="pre",
+            msg=f"claude_hook_adapter: {script.name} cannot run ({cwd_err})",
+        )
 
     claude_event = {
         "tool_name": "Bash",
@@ -123,11 +131,11 @@ def _run_pre(
             check=False,
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        msg = f"claude_hook_adapter: {script.name} failed to run ({exc})"
-        if fail_closed:
-            return {"decision": "deny", "reason": msg}
-        sys.stderr.write(f"{msg}\n")
-        return {"decision": "allow"}
+        return _fail_or_allow(
+            fail_closed=fail_closed,
+            phase="pre",
+            msg=f"claude_hook_adapter: {script.name} failed to run ({exc})",
+        )
 
     if res.returncode == 2:
         reason = (
@@ -137,11 +145,11 @@ def _run_pre(
 
     if res.returncode != 0:
         detail = (res.stderr or res.stdout).strip() or f"exit {res.returncode}"
-        msg = f"claude_hook_adapter: {script.name} errored ({detail})"
-        if fail_closed:
-            return {"decision": "deny", "reason": msg}
-        sys.stderr.write(f"{msg}\n")
-        return {"decision": "allow"}
+        return _fail_or_allow(
+            fail_closed=fail_closed,
+            phase="pre",
+            msg=f"claude_hook_adapter: {script.name} errored ({detail})",
+        )
 
     if res.stdout.strip():
         reason = _parse_claude_block(res.stdout, "")
@@ -170,6 +178,9 @@ def _run_post(script: Path, event: dict, *, timeout: int) -> dict:
         )
         return {}
 
+    # agy PostToolUse stdin does not include command stdout/stderr (hooks.md § 2),
+    # so `event.get("error")` above is the failure signal and `tool_response`
+    # carries empty strings for Claude hook compatibility.
     claude_event = {
         "tool_name": "Bash",
         "tool_input": {"command": command},
@@ -192,6 +203,11 @@ def _run_post(script: Path, event: dict, *, timeout: int) -> dict:
             detail = (res.stderr or res.stdout).strip() or f"exit {res.returncode}"
             sys.stderr.write(
                 f"claude_hook_adapter: post hook {script.name} errored ({detail})\n"
+            )
+        elif res.stdout.strip():
+            # agy PostToolUse has no additionalContext field; log notices to stderr.
+            sys.stderr.write(
+                f"claude_hook_adapter: post hook {script.name}: {res.stdout.strip()}\n"
             )
     except (OSError, subprocess.SubprocessError) as exc:
         sys.stderr.write(
@@ -217,46 +233,35 @@ def main(argv: list[str] | None = None) -> int:
     )
     raw = sys.stdin.read()
     if not raw.strip():
-        if args.phase == "pre" and args.fail_closed:
-            _emit(
-                {
-                    "decision": "deny",
-                    "reason": "claude_hook_adapter: empty hook stdin payload",
-                }
+        _emit(
+            _fail_or_allow(
+                fail_closed=args.fail_closed,
+                phase=args.phase,
+                msg="claude_hook_adapter: empty hook stdin payload",
             )
-            return 0
-        sys.stderr.write("claude_hook_adapter: empty hook stdin payload\n")
-        _emit({"decision": "allow"} if args.phase == "pre" else {})
+        )
         return 0
 
     try:
         event = json.loads(raw)
     except json.JSONDecodeError as exc:
-        if args.phase == "pre" and args.fail_closed:
-            _emit(
-                {
-                    "decision": "deny",
-                    "reason": (
-                        f"claude_hook_adapter: unreadable hook stdin JSON ({exc})"
-                    ),
-                }
+        _emit(
+            _fail_or_allow(
+                fail_closed=args.fail_closed,
+                phase=args.phase,
+                msg=f"claude_hook_adapter: unreadable hook stdin JSON ({exc})",
             )
-            return 0
-        sys.stderr.write(f"claude_hook_adapter: unreadable stdin JSON ({exc})\n")
-        _emit({"decision": "allow"} if args.phase == "pre" else {})
+        )
         return 0
 
     if not isinstance(event, dict):
-        if args.phase == "pre" and args.fail_closed:
-            _emit(
-                {
-                    "decision": "deny",
-                    "reason": "claude_hook_adapter: hook stdin JSON was not an object",
-                }
+        _emit(
+            _fail_or_allow(
+                fail_closed=args.fail_closed,
+                phase=args.phase,
+                msg="claude_hook_adapter: hook stdin JSON was not an object",
             )
-            return 0
-        sys.stderr.write("claude_hook_adapter: stdin JSON was not an object\n")
-        _emit({"decision": "allow"} if args.phase == "pre" else {})
+        )
         return 0
 
     script = CLAUDE_HOOKS_DIR / args.script

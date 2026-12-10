@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "common"))
@@ -15,11 +19,14 @@ import fixture_identity
 AGY_DIR = Path(__file__).resolve().parent
 HOOKS_DIR = AGY_DIR / "hooks"
 CLAUDE_HOOKS_DIR = AGY_DIR.parent / "claude" / "hooks"
+QUILL_SOURCE = AGY_DIR.parent / "claude" / "output-styles" / "quill.md"
 RULES_FILE = AGY_DIR / "rules" / "AGENTS.md"
+DIFF_REVIEWER_AGENT = AGY_DIR / "agents" / "diff-reviewer.md"
 HOOKS_JSON = AGY_DIR / "hooks.json"
 PLUGIN_JSON = AGY_DIR / "plugin.json"
 
-GIT_ENV_SCRUB = (
+ENV_SCRUB = (
+    "BASH_ENV",
     "GIT_DIR",
     "GIT_WORK_TREE",
     "GIT_INDEX_FILE",
@@ -30,8 +37,9 @@ GIT_ENV_SCRUB = (
 
 
 def _isolated_env(home: Path) -> dict[str, str]:
-    env = {k: v for k, v in os.environ.items() if k not in GIT_ENV_SCRUB}
+    env = {k: v for k, v in os.environ.items() if k not in ENV_SCRUB}
     env["HOME"] = str(home)
+    env["XDG_CACHE_HOME"] = str(home / ".cache")
     return env
 
 
@@ -40,7 +48,7 @@ def _run_hook(
     payload: dict | str,
     *args: str,
     home: Path,
-) -> tuple[int, dict, str]:
+) -> tuple[dict, str]:
     raw_in = payload if isinstance(payload, str) else json.dumps(payload)
     res = subprocess.run(
         [sys.executable, str(script), *args],
@@ -53,19 +61,67 @@ def _run_hook(
         check=False,
     )
     assert res.returncode == 0, f"{script.name} exited {res.returncode}: {res.stderr}"
-    return res.returncode, json.loads(res.stdout), res.stderr
+    return json.loads(res.stdout), res.stderr
 
 
-def test_plugin_manifest_and_rules_size() -> None:
+def test_plugin_manifest_rules_parity_and_agent_definition() -> None:
     manifest = json.loads(PLUGIN_JSON.read_text(encoding="utf-8"))
     assert manifest["name"] == "chris-flow"
     size = RULES_FILE.stat().st_size
     assert 1000 < size < 24_000, f"AGENTS.md size {size} exceeds agy 24,000-byte cap"
 
+    rules_text = RULES_FILE.read_text(encoding="utf-8")
+    assert "implement/SKILL.md" in rules_text
+    assert "/multi-axis-code-review" in rules_text
+    assert "implement/fix-check.sh" in rules_text
 
-def test_hooks_json_references_existing_scripts() -> None:
+    # Parity check: Quill section in AGENTS.md must stay verbatim with quill.md.
+    quill_raw = QUILL_SOURCE.read_text(encoding="utf-8")
+    marker = "These rules govern conversational prose only"
+    assert marker in quill_raw
+    expected_quill = quill_raw[quill_raw.index(marker) :]
+    expected_quill = re.sub(r"^# ", "### ", expected_quill, flags=re.MULTILINE)
+    assert marker in rules_text
+    actual_quill = rules_text[rules_text.index(marker) :]
+    assert actual_quill == expected_quill, "Quill section drifted from quill.md"
+
+    agent_text = DIFF_REVIEWER_AGENT.read_text(encoding="utf-8")
+    assert "name: diff-reviewer" in agent_text
+    assert "subagent: true" in agent_text
+    assert "mainAgent: false" in agent_text
+    assert "edit_file" not in agent_text.split("---", 2)[1]
+
+
+def test_hooks_json_wiring_and_script_contract() -> None:
     hooks_cfg = json.loads(HOOKS_JSON.read_text(encoding="utf-8"))
-    assert hooks_cfg
+    assert {
+        "git-guard",
+        "footguns",
+        "host-hazards",
+        "post-push-sync",
+        "worker-dirty-stop",
+        "session-housekeeping",
+    } <= set(hooks_cfg)
+
+    git_pre = hooks_cfg["git-guard"]["PreToolUse"]
+    assert git_pre[0]["matcher"] == "run_command"
+    git_cmd = git_pre[0]["hooks"][0]["command"].split()
+    assert "--fail-closed" in git_cmd
+    assert git_cmd[-1] == "block-dangerous-git.sh"
+
+    footguns_pre = hooks_cfg["footguns"]["PreToolUse"]
+    assert footguns_pre[0]["matcher"] == "run_command"
+    assert footguns_pre[0]["hooks"][0]["command"].split()[-1] == "block-footguns.sh"
+
+    hazards_pre = hooks_cfg["host-hazards"]["PreToolUse"]
+    assert hazards_pre[0]["matcher"] == "run_command"
+    assert hazards_pre[0]["hooks"][0]["command"].endswith("ask_host_hazards.py")
+
+    post_sync = hooks_cfg["post-push-sync"]["PostToolUse"]
+    assert post_sync[0]["matcher"] == "run_command"
+    post_targets = [h["command"].split()[-1] for h in post_sync[0]["hooks"]]
+    assert post_targets == ["fast-forward-primary.sh", "refresh-landed.sh"]
+
     for spec in hooks_cfg.values():
         for event_name, entries in spec.items():
             if event_name == "enabled":
@@ -84,6 +140,9 @@ def test_hooks_json_references_existing_scripts() -> None:
                     if script_path.name == "claude_hook_adapter.py":
                         target = CLAUDE_HOOKS_DIR / parts[-1]
                         assert target.is_file(), f"missing wrapped hook {target}"
+                        if "--timeout" in parts:
+                            inner_t = int(parts[parts.index("--timeout") + 1])
+                            assert inner_t < handler["timeout"]
 
 
 def test_claude_adapter_denies_dangerous_git_and_passes_benign(
@@ -94,7 +153,7 @@ def test_claude_adapter_denies_dangerous_git_and_passes_benign(
     subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True)
     adapter = HOOKS_DIR / "claude_hook_adapter.py"
 
-    _, blocked, _ = _run_hook(
+    blocked, _ = _run_hook(
         adapter,
         {
             "toolCall": {
@@ -111,7 +170,7 @@ def test_claude_adapter_denies_dangerous_git_and_passes_benign(
     assert blocked["decision"] == "deny"
     assert blocked.get("reason")
 
-    _, safe, _ = _run_hook(
+    safe, _ = _run_hook(
         adapter,
         {
             "toolCall": {
@@ -149,7 +208,7 @@ def test_claude_adapter_fails_closed_on_malformed_or_missing_inputs(
         },
     )
     for payload in bad_payloads:
-        _, out, _ = _run_hook(
+        out, _ = _run_hook(
             adapter,
             payload,
             "pre",
@@ -160,7 +219,7 @@ def test_claude_adapter_fails_closed_on_malformed_or_missing_inputs(
         assert out["decision"] == "deny", f"expected deny for {payload!r}, got {out}"
         assert out.get("reason")
 
-    _, missing_script, _ = _run_hook(
+    missing_script, _ = _run_hook(
         adapter,
         {
             "toolCall": {"name": "run_command", "args": {"CommandLine": "git status"}},
@@ -174,11 +233,13 @@ def test_claude_adapter_fails_closed_on_malformed_or_missing_inputs(
     assert missing_script["decision"] == "deny"
 
 
-def test_claude_adapter_denies_footgun_bare_rg_and_post_returns_empty(
+def test_claude_adapter_footgun_and_post_execution(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     adapter = HOOKS_DIR / "claude_hook_adapter.py"
-    _, out, _ = _run_hook(
+    out, _ = _run_hook(
         adapter,
         {
             "toolCall": {"name": "run_command", "args": {"CommandLine": "rg pattern"}},
@@ -191,20 +252,51 @@ def test_claude_adapter_denies_footgun_bare_rg_and_post_returns_empty(
     assert out["decision"] == "deny"
     assert "rg" in out["reason"]
 
-    _, post_out, _ = _run_hook(
-        adapter,
-        {
-            "toolCall": {"name": "run_command", "args": {"CommandLine": "echo hi"}},
-            "cwd": str(tmp_path),
-        },
-        "post",
-        "refresh-landed.sh",
-        home=tmp_path,
+    # Exercise main(["post", ...]) -> _run_post with a stub script to witness execution.
+    sys.path.insert(0, str(HOOKS_DIR))
+    import claude_hook_adapter
+
+    marker = tmp_path / "post_called.json"
+    stub = tmp_path / "stub-post.sh"
+    stub.write_text(
+        f"#!/usr/bin/env bash\ncat > {marker}\necho 'notice from post'\n",
+        encoding="utf-8",
     )
-    assert post_out == {}
+    monkeypatch.setattr(claude_hook_adapter, "CLAUDE_HOOKS_DIR", tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / ".cache"))
+    monkeypatch.delenv("BASH_ENV", raising=False)
+
+    payload = json.dumps(
+        {
+            "toolCall": {"name": "run_command", "args": {"CommandLine": "git push"}},
+            "cwd": str(tmp_path),
+        }
+    )
+    monkeypatch.setattr(sys, "stdin", io.StringIO(payload))
+    assert claude_hook_adapter.main(["post", "stub-post.sh"]) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == {}
+    assert "notice from post" in captured.err
+    recorded = json.loads(marker.read_text(encoding="utf-8"))
+    assert recorded["tool_input"]["command"] == "git push"
+    assert recorded["cwd"] == str(tmp_path)
+
+    # Erroring tool calls skip post hooks without running the script.
+    marker.unlink()
+    err_payload = json.dumps(
+        {
+            "toolCall": {"name": "run_command", "args": {"CommandLine": "git push"}},
+            "cwd": str(tmp_path),
+            "error": "exit status 1",
+        }
+    )
+    monkeypatch.setattr(sys, "stdin", io.StringIO(err_payload))
+    assert claude_hook_adapter.main(["post", "stub-post.sh"]) == 0
+    assert not marker.exists()
 
 
-def test_ask_host_hazards_blocks_main_monitor_and_obs_kills(tmp_path: Path) -> None:
+def test_ask_host_hazards_blocks_hazards_and_malformed_inputs(tmp_path: Path) -> None:
     hook = HOOKS_DIR / "ask_host_hazards.py"
     for dangerous in (
         "./e2e.sh --main-monitor",
@@ -214,18 +306,24 @@ def test_ask_host_hazards_blocks_main_monitor_and_obs_kills(tmp_path: Path) -> N
         "powershell.exe -c 'Stop-Process -Name obs64 -Force'",
         "powershell.exe -c 'Stop-Process -Name stream-rig -Force'",
     ):
-        _, out, _ = _run_hook(
+        out, _ = _run_hook(
             hook,
             {"toolCall": {"name": "run_command", "args": {"CommandLine": dangerous}}},
             home=tmp_path,
         )
         assert out["decision"] == "force_ask", f"expected force_ask for {dangerous!r}"
 
+    for malformed in ("", "{bad-json", "null", "[]", {"toolCall": {"args": {}}}):
+        out, err = _run_hook(hook, malformed, home=tmp_path)
+        assert out["decision"] == "force_ask", f"expected force_ask for {malformed!r}"
+        assert out.get("reason")
+        assert err.strip()
+
     for safe in (
         "./e2e.sh --only penpa",
         "git status",
     ):
-        _, out, _ = _run_hook(
+        out, _ = _run_hook(
             hook,
             {"toolCall": {"name": "run_command", "args": {"CommandLine": safe}}},
             home=tmp_path,
@@ -257,7 +355,7 @@ def test_worker_dirty_stop_continues_on_dirty_worktree_and_stops_on_loop(
     hook = HOOKS_DIR / "worker_dirty_stop.py"
 
     # Clean worktree passes.
-    _, clean, _ = _run_hook(
+    clean, _ = _run_hook(
         hook,
         {
             "cwd": str(wt),
@@ -268,9 +366,9 @@ def test_worker_dirty_stop_continues_on_dirty_worktree_and_stops_on_loop(
     )
     assert clean == {}
 
-    # Dirty worktree forces continuation and names the dirty file.
+    # Dirty worktree forces continuation with the exit-1 uncommitted-work message.
     (wt / "a.txt").write_text("dirty\n", encoding="utf-8")
-    _, dirty, _ = _run_hook(
+    dirty, _ = _run_hook(
         hook,
         {
             "cwd": str(wt),
@@ -280,10 +378,11 @@ def test_worker_dirty_stop_continues_on_dirty_worktree_and_stops_on_loop(
         home=tmp_path,
     )
     assert dirty["decision"] == "continue"
+    assert "uncommitted work" in dirty["reason"]
     assert "a.txt" in dirty["reason"]
 
     # Second consecutive stop passes and logs under the isolated scratch HOME.
-    _, looped, _ = _run_hook(
+    looped, _ = _run_hook(
         hook,
         {
             "cwd": str(wt),
@@ -298,7 +397,7 @@ def test_worker_dirty_stop_continues_on_dirty_worktree_and_stops_on_loop(
     assert "passed-dirty" in log_file.read_text(encoding="utf-8")
 
     # Worker prompt with missing cwd forces continuation instead of silently passing.
-    _, missing_cwd, _ = _run_hook(
+    missing_cwd, _ = _run_hook(
         hook,
         {
             "cwd": str(tmp_path / "gone"),
@@ -310,9 +409,9 @@ def test_worker_dirty_stop_continues_on_dirty_worktree_and_stops_on_loop(
     )
     assert missing_cwd["decision"] == "continue"
 
-    # Dirty primary checkout with non-worker prompt passes.
+    # Dirty primary checkout with non-worker prompt passes unless transcript has /implement.
     (primary / "a.txt").write_text("primary dirty\n", encoding="utf-8")
-    _, non_worker, _ = _run_hook(
+    non_worker, _ = _run_hook(
         hook,
         {
             "cwd": str(primary),
@@ -324,10 +423,35 @@ def test_worker_dirty_stop_continues_on_dirty_worktree_and_stops_on_loop(
     )
     assert non_worker == {}
 
+    transcript = tmp_path / "transcript.jsonl"
+    transcript.write_text('{"text": "/implement #42"}\n', encoding="utf-8")
+    turn2_worker, _ = _run_hook(
+        hook,
+        {
+            "cwd": str(primary),
+            "terminationReason": "NO_TOOL_CALL",
+            "continuationActive": False,
+            "lastUserInput": "continue",
+            "transcriptPath": str(transcript),
+        },
+        home=tmp_path,
+    )
+    assert turn2_worker["decision"] == "continue"
+    assert "uncommitted work" in turn2_worker["reason"]
 
-def test_session_start_runs_housekeeping_and_logs_failures(tmp_path: Path) -> None:
+
+def test_session_start_main_runs_housekeeping_and_logs_failures(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     sys.path.insert(0, str(HOOKS_DIR))
     import session_start
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / ".cache"))
+    monkeypatch.delenv("BASH_ENV", raising=False)
+    monkeypatch.setattr(session_start, "REPO_ROOT", tmp_path)
 
     marker = tmp_path / "ran.log"
     (tmp_path / "skills-sync").mkdir()
@@ -338,9 +462,22 @@ def test_session_start_runs_housekeeping_and_logs_failures(tmp_path: Path) -> No
     )
     backup_sh = tmp_path / "flow" / "backup-sync.sh"
     backup_sh.write_text(
-        f"#!/usr/bin/env bash\necho backup >> {marker}\n", encoding="utf-8"
+        "#!/usr/bin/env bash\necho 'sync boom' >&2\nexit 1\n",
+        encoding="utf-8",
     )
 
-    session_start.run_housekeeping(tmp_path)
-    lines = marker.read_text(encoding="utf-8").splitlines()
-    assert lines == ["sync", "backup"]
+    monkeypatch.setattr(sys, "stdin", io.StringIO("{}"))
+    assert session_start.main() == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == {}
+    assert marker.read_text(encoding="utf-8").splitlines() == ["sync"]
+    assert "backup-sync.sh exited 1: sync boom" in captured.err
+
+    # Missing script logs loudly to stderr and still emits {}.
+    sync_sh.unlink()
+    backup_sh.unlink()
+    monkeypatch.setattr(sys, "stdin", io.StringIO("{}"))
+    assert session_start.main() == 0
+    missing_cap = capsys.readouterr()
+    assert json.loads(missing_cap.out) == {}
+    assert "missing script" in missing_cap.err
