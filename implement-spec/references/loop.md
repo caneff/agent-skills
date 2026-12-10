@@ -84,7 +84,7 @@ because the file they all close over just moved. A landing that touched no
 hub changes no other candidate's answer, so re-exploring after it spends the
 exploration budget for an answer that is already on file.
 
-`loop.hubs` reads a hub as a file in two or more closures. A file in exactly
+`holds.hubs` reads a hub as a file in two or more closures. A file in exactly
 one closure is not a hub however central it looks: nothing else in the queue
 closes over it.
 
@@ -93,7 +93,7 @@ closes over it.
 A clump whose closure overlaps a live workspace's closure is **off the
 frontier**. A controller reading only "open, unblocked, unclaimed" would
 dispatch straight into a collision — two workers editing one file, which is a
-merge conflict the controller caused. Overlap (`loop.overlap`) is one rule
+merge conflict the controller caused. Overlap (`holds.overlap`) is one rule
 for a live workspace and for a clump picked earlier the same tick: a shared
 file, or a file under a directory the other clump names.
 
@@ -133,6 +133,12 @@ for about two hours. The cost: a capped clump no longer holds the importers of
 its files, so a collision the closure would have named surfaces in the merge
 tail instead. Candidates and live clumps are both capped. When git cannot count
 the source files, the line says the cap was not applied.
+
+**A waiver** (#2364) is the way past this hold, per ticket and only on a
+ruling: `implement-spec/SKILL.md` § Waiving a hold. The standing ruling is
+never to hold work to dodge a rebase or a small conflict, and the hold above
+did that when one shared file or one wide include directive kept most of a
+spec's slices off the free slots.
 
 Both consequences are stated in the skill because neither is visible from the
 frontier's own definition:

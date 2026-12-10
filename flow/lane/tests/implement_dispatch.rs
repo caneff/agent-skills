@@ -4121,3 +4121,59 @@ fn a_dispatch_counts_sessions_only_under_the_box_wide_cap_lock() {
     let _ = holder.wait();
     assert!(refused(&out, &f.calls(), &repo, "395", ".implement-dispatch-cap.lock"), "{}", out_text(&out));
 }
+
+// #2364: a ruling recorded in the run file waives one ticket's open-blocker hold.
+
+fn seed_waiver(f: &Fixture, id: &str, waivers: &str) {
+    let dir = f.home().join(".cache/spec-run");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(format!("{id}.json")), format!(r#"{{"waivers":{waivers}}}"#)).unwrap();
+}
+
+fn blocked_dispatch(waivers: &str, run: bool) -> (Fixture, std::process::Output, std::path::PathBuf) {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    seed_waiver(&f, "run-w", waivers);
+    let scenario = with(&default_scenario(), &[("GH_BODY_395", BLOCKED_BODY), ("GH_ISSUE_77", "OPEN\tenhancement\t")]);
+    let mut args = vec!["--repo", repo.to_str().unwrap()];
+    if run {
+        args.extend(["--run", "run-w"]);
+    }
+    args.push("395");
+    let out = f.dispatch(&args, &scenario);
+    (f, out, repo)
+}
+
+#[test]
+fn an_open_blocker_waiver_in_the_run_file_dispatches_past_the_blocker() {
+    let (f, out, _) = blocked_dispatch(r#"[{"ticket":395,"hold":"open-blocker","reason":"build on the stub"}]"#, true);
+    assert!(out.status.success(), "{}", out_text(&out));
+    assert!(out_text(&out).contains("waived: #395 dispatched past open #77 (build on the stub)"), "{}", out_text(&out));
+    assert!(prompt_line(&f).contains("#395 is dispatched ahead of open #77 by ruling: build on the stub."), "{}", prompt_line(&f));
+}
+
+#[test]
+fn a_waiver_for_another_ticket_hold_or_no_run_leaves_the_blocker_refusal() {
+    for (waivers, run) in [
+        (r#"[{"ticket":396,"hold":"open-blocker","reason":"x"}]"#, true),
+        (r#"[{"ticket":395,"hold":"shared-file","reason":"x"}]"#, true),
+        (r#"[{"ticket":395,"hold":"open-blocker","reason":"x"}]"#, false),
+        ("[]", true),
+    ] {
+        let (f, out, repo) = blocked_dispatch(waivers, run);
+        assert!(refused(&out, &f.calls(), &repo, "395", "blocked by open #77"), "{waivers} {run}: {}", out_text(&out));
+    }
+}
+
+#[test]
+fn a_waiver_list_that_cannot_be_read_is_a_refusal_that_says_so() {
+    for waivers in [
+        r#"{"ticket":395}"#,
+        r#"[{"ticket":"395","hold":"open-blocker","reason":"x"}]"#,
+        r#"[{"ticket":395,"hold":"open-blocker","reason":"a\nb"}]"#,
+    ] {
+        let (f, out, repo) = blocked_dispatch(waivers, true);
+        assert!(refused(&out, &f.calls(), &repo, "395", "waivers"), "{waivers}: {}", out_text(&out));
+    }
+}
