@@ -94,6 +94,18 @@ All times 2026-12-10, -05:00.
   #1703 `implement-1703` at `5e914635`; both trees clean, neither branch
   pushed yet. Both subagents are waiting on their own suite runs.
   "CANARY 3 READY" sent.
+- **~07:02 #1703 return: "PR up"**, PR #1735, head `5e914635`, 60 tool
+  calls, about 12 min. Not a question. Pins verified byte-identical over 42
+  PNGs; three mutations seen red. One advisory (`glob` via `standard`) left,
+  since its fix needs `--force` and standard 12. Same two prompt gaps as
+  #1702 (`selector_check --slice` printed the main line; no run id to
+  declare a job).
+- **07:03 #1703 gate**: tree-only gate clean; label `ready-for-agent`, base
+  `spec-1687`, CLEAN, fix-check 0. Rerun owed: the base moved (#1702 landed
+  after #1703 branched) and the seam section reads `differs` (#1702's
+  AGENTS.md edit is on the base, not the head). Rerun started in the
+  background. Chris had not yet started C3, so only #1701 is in flight
+  besides the controller's own rerun.
 
 ## Canary results
 
