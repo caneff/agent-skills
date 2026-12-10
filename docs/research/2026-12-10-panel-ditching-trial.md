@@ -231,3 +231,9 @@ subagents. The slice path is already covered above.
   commit if interrupted. A commit's timestamp shows when the subagent was
   alive. The C1 rerun subagent (sonnet, no isolation) runs
   `taskkill.exe /IM obs64-canary-none.exe` (an `ask` rule), then `date -Is`.
+- **10:33 C1 rerun returned**: `taskkill.exe` was denied ("the permission
+  check rejected the tool call"), and the subagent went on to run
+  `date -Is` at 10:33:12, about 25 s after dispatch. So a denied call
+  leaves the subagent running. Open: whether Chris pressed Esc on a prompt
+  in the tab, or the call was denied with no prompt (auto-denied). The
+  latter would be a no-go signal.
