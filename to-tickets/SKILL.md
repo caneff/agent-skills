@@ -58,6 +58,10 @@ Print the proposed breakdown as a numbered list, then go straight on to step 5 a
 
 ### 5. Publish the tickets to the configured tracker
 
+**A slice cut from a sweep audit carries the audit's entries.** Before publishing it, copy every entry the slice acts on out of the audit's own record (its `findings.jsonl`, or its report when it writes none) into the ticket's `Audit entries` section: verbatim, each with the path of the file it names, inside a fence longer than any fence the entry holds. A row number, an entry id, "see the audit" or a pointer to a transcript is not a copy: the worker has only the ticket. Where the ruling on a finding differs from the entry's recommendation, `What to build` states the ruling, and says it overrides the entry.
+
+Then re-check each named file against the current tree: `git fetch origin`, and read the file as it stands on `origin/<default>`, the tree the worker branches from. A file that moved keeps its entry verbatim, with the new path beside it. An entry whose file is gone, or whose finding the file no longer shows, leaves the slice, and the report names it with what the tree showed. An entry you cannot read from the record, or a fetch or file read that fails for any reason but a missing path, is not "gone": publish nothing and report it. Never write an entry from memory.
+
 Publish the tickets. **How** depends on the tracker `/setup-matt-pocock-skills` configured — the tickets are the same either way, only the shape of the blocking edges changes:
 
 - **Local files** → write one file per ticket under `.tickets/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01` in dependency order (blockers first). Each file's "Blocked by" lists the numbers/titles it depends on. Use the per-ticket file template below — one ticket per file, never a single combined file.
@@ -89,6 +93,8 @@ When the source was a tracker issue — a spec or plan these tickets now decompo
 
 **Files:** the files and hub files this slice touches, by path.
 
+**Audit entries:** each entry, verbatim in a fence, with its file path (a slice cut from a sweep audit only; step 5).
+
 **Status:** the triage role step 5 chose — ready-for-agent, ready-for-human, or needs-info
 
 - [ ] Acceptance criterion 1
@@ -115,6 +121,10 @@ The end-to-end behaviour this ticket makes work, from the user's perspective —
 
 - The files and hub files this slice touches, by path.
 
+## Audit entries
+
+Each entry, verbatim in a fence, with its file path (a slice cut from a sweep audit only, otherwise omit this section; step 5).
+
 ## Acceptance criteria
 
 - [ ] Criterion 1
@@ -133,7 +143,7 @@ The end-to-end behaviour this ticket makes work, from the user's perspective —
 
 A live or by-eye check the user or the spec asks for is written as a "Live check after merge" item on the slice that makes it true, in those words: the run close collects only that form (`~/.agents/skills/implement-spec/references/run-close-live.md`).
 
-In either form, name the files and hub files the slice touches: a spec run reads the paths a ticket names to keep colliding tickets apart. A hub file is a shared file the change reaches past one include hop; the closure stops after one hop, so a ticket that reaches one names it as a target (`~/.agents/skills/implement-spec/references/closure.md` § One hop). Give no line numbers and no code snippets — they go stale fast. Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it and note briefly that it came from a prototype. Trim to the decision-rich parts — not a working demo, just the important bits.
+In either form, name the files and hub files the slice touches: a spec run reads the paths a ticket names to keep colliding tickets apart. A hub file is a shared file the change reaches past one include hop; the closure stops after one hop, so a ticket that reaches one names it as a target (`~/.agents/skills/implement-spec/references/closure.md` § One hop). Give no line numbers and no code snippets — they go stale fast. A copied audit entry (step 5) stays as the audit wrote it, line numbers and snippets included. Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it and note briefly that it came from a prototype. Trim to the decision-rich parts — not a working demo, just the important bits.
 
 Publishing local ticket files, and amending them later, both change tracked files in the working checkout. Commit and push them to main before the next `/implement` — that command branches from the pushed main, so an uncommitted ticket edit is either missing inside the worktree or duplicated into it, and a duplicate that then advances on the branch conflicts when the work ships.
 
