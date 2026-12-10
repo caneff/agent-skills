@@ -303,9 +303,10 @@ defines them.
   completion notice, so one job's end can start two turns: they are the same
   event. A sharded run of several `job-run` processes starts each with the
   same `--group <name>` (rule: `flow/bin/job-run` header), not once per member.
-  `job-run` closes the job's stdin, kills it at a default time limit and
-  refuses a `sh -c` script ending in `&` (rules and overrides: `flow/bin/job-run`
-  header). A job meant to run longer than that limit is launched as its own
+  `job-run` closes the job's stdin, kills it at a default time limit or over
+  a default memory cap, refuses a launch whose cap does not fit in free memory,
+  and refuses a `sh -c` script ending in `&` (rules and overrides:
+  `flow/bin/job-run` header). A job meant to run longer than that limit is launched as its own
   `job-run --name <n> --timeout 0 -- <cmd>`, which the background-job hook leaves
   alone; a hook-wrapped call cannot be given another limit.
   Why: a plain background run loses its output and exit code when its

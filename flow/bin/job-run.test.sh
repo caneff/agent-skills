@@ -712,5 +712,105 @@ refuse "--group cannot be combined with --wait" --wait a --group b
   && ok "a refused --group creates no run directory" \
   || no "a refused --group creates no run directory"
 
+# #2367: every job runs in its own cgroup with a memory cap. A job reads its own
+# cap, so the check is on what the kernel holds, not on what job-run passed.
+own_cap='d=/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup); echo "$(cat "$d/memory.max") $(cat "$d/memory.swap.max")"'
+G=$((1024 * 1024 * 1024))
+out=$("$job_run" --name cap-default -- bash -c "$own_cap" 2>&1)
+[ "$out" = "$((4 * G)) 0" ] \
+  && ok "a job gets a 4G memory cap and no swap by default" \
+  || no "a job gets a 4G memory cap and no swap by default" "$out"
+out=$("$job_run" --name cap-raised --memory 6G -- bash -c "$own_cap" 2>&1)
+[ "$out" = "$((6 * G)) 0" ] && ok "--memory raises the cap" || no "--memory raises the cap" "$out"
+out=$(JOB_RUN_MEMORY=512M "$job_run" --name cap-env -- bash -c "$own_cap" 2>&1)
+[ "$out" = "$((G / 2)) 0" ] && ok "JOB_RUN_MEMORY sets the default cap" || no "JOB_RUN_MEMORY sets the default cap" "$out"
+
+"$job_run" --name oom --memory 100M -- python3 -c 'x = bytearray(300 * 1024 * 1024); print("survived")' >"$tmp/oom.out" 2>&1; rc=$?
+line=$("$job_run" --status oom)
+[ "$rc" != 0 ] && ! grep -q survived "$tmp/oom.out" && [[ "$line" == finished*cause=memory*"--memory"* ]] \
+  && ok "a job over its cap is killed and recorded as cause=memory" \
+  || no "a job over its cap is killed and recorded as cause=memory" "rc=$rc $line"
+
+# A grandchild over the cap takes the whole job, not just itself.
+"$job_run" --name oom-tree --memory 100M -- bash -c 'python3 -c "x = bytearray(300 * 1024 * 1024)"; sleep 5; echo carried-on' >"$tmp/oomt.out" 2>&1; rc=$?
+line=$("$job_run" --status oom-tree)
+[ "$rc" != 0 ] && ! grep -q carried-on "$tmp/oomt.out" && [[ "$line" == *cause=memory* ]] \
+  && ok "a child over the cap stops the whole job" \
+  || no "a child over the cap stops the whole job" "rc=$rc $line $(cat "$tmp/oomt.out")"
+
+# Admission: the caps live runs have yet to use, plus the new one, must fit in
+# MemAvailable. The meminfo file is the one input faked.
+mem() { printf 'MemAvailable:   %s kB\n' "$(($1 * 1024))" > "$tmp/meminfo"; }
+admit() { JOB_RUN_MEMINFO="$tmp/meminfo" "$job_run" "$@" 2>&1; }
+
+mem 300
+out=$(admit --name solo-big --memory 400M -- echo ran); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *"--memory"* ]] && [ ! -d "$jobs_dir/solo-big" ] \
+  && ok "a cap past free memory is refused, creating no run" \
+  || no "a cap past free memory is refused, creating no run" "rc=$rc out=$out"
+
+mem 1000
+"$job_run" --name holder --memory 600M -- sh -c 'echo started; sleep 6' >/dev/null 2>&1 &
+hpid=$!
+await_started holder
+out=$(admit --name second --memory 500M -- echo ran); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *holder* ]] && [ ! -d "$jobs_dir/second" ] \
+  && ok "a parallel launch whose summed cap exceeds free memory is refused, naming the live run" \
+  || no "a parallel launch whose summed cap exceeds free memory is refused, naming the live run" "rc=$rc out=$out"
+out=$(admit --name third --memory 300M -- echo ran); rc=$?
+[ "$rc" = 0 ] && [ "$out" = ran ] \
+  && ok "a parallel launch that fits beside the live run starts" \
+  || no "a parallel launch that fits beside the live run starts" "rc=$rc out=$out"
+kill -TERM "$hpid" 2>/dev/null; wait "$hpid" 2>/dev/null
+out=$(admit --name second --memory 500M -- echo ran); rc=$?
+[ "$rc" = 0 ] && ok "an ended run holds no reservation" || no "an ended run holds no reservation" "rc=$rc out=$out"
+
+# Memory a live job already holds is out of MemAvailable, so only its unused
+# headroom is reserved: 400M cap, ~250M held, 300M free admits another 100M.
+"$job_run" --name eater --memory 400M -- python3 -c 'import time; x = bytearray(250 * 1024 * 1024); print("started", flush=True); time.sleep(6)' >/dev/null 2>&1 &
+epid=$!
+await_started eater
+mem 300
+out=$(admit --name beside-eater --memory 100M -- echo ran); rc=$?
+[ "$rc" = 0 ] && ok "memory a live job already holds is not counted twice" \
+  || no "memory a live job already holds is not counted twice" "rc=$rc out=$out"
+kill -TERM "$epid" 2>/dev/null; wait "$epid" 2>/dev/null
+
+: > "$tmp/meminfo"
+out=$(admit --name no-meminfo -- echo ran); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *MemAvailable* ]] \
+  && ok "unreadable free memory refuses the launch" || no "unreadable free memory refuses the launch" "rc=$rc out=$out"
+
+out=$(admit --name uncapped --memory 0 -- bash -c "$own_cap"); rc=$?
+[ "$rc" = 0 ] && [[ "$out" != "$((4 * G)) 0" ]] \
+  && ok "--memory 0 runs uncapped and unchecked" || no "--memory 0 runs uncapped and unchecked" "rc=$rc out=$out"
+
+for bad in 8 4g 1.5G abc -1 ""; do
+  out=$("$job_run" --name badmem --memory "$bad" -- true 2>&1); rc=$?
+  [ "$rc" = 1 ] && [[ "$out" == *"--memory"* ]] \
+    && ok "--memory '$bad' is refused" || no "--memory '$bad' is refused" "rc=$rc out=$out"
+done
+refuse "--memory needs a value" --memory
+
+# A cap that cannot be applied is a refusal, never a silent uncapped run.
+mkdir -p "$tmp/nobus" "$tmp/nocap"
+printf '#!/bin/sh\necho "Failed to connect to bus" >&2\nexit 1\n' > "$tmp/nobus/systemd-run"
+printf '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n' > "$tmp/nocap/systemd-run"
+chmod +x "$tmp/nobus/systemd-run" "$tmp/nocap/systemd-run"
+for fake in nobus nocap; do
+  out=$(PATH="$tmp/$fake:$PATH" "$job_run" --name "$fake" -- echo ran 2>&1); rc=$?
+  [ "$rc" = 1 ] && [[ "$out" == *"--memory 0"* && "$out" != ran ]] && [ ! -d "$jobs_dir/$fake" ] \
+    && ok "a systemd-run that cannot cap ($fake) refuses the launch" \
+    || no "a systemd-run that cannot cap ($fake) refuses the launch" "rc=$rc out=$out"
+done
+out=$(env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS "$job_run" --name no-env -- echo ran 2>&1)
+[ "$out" = ran ] && ok "a caller with no XDG_RUNTIME_DIR is still capped" || no "a caller with no XDG_RUNTIME_DIR is still capped" "$out"
+
+# The scope changes nothing about the command: its words and a missing program.
+out=$("$job_run" --name literal -- printf '%s|' '$HOME' '${PATH}' '$$' '%h' 'a b' '' 2>&1)
+[ "$out" = '$HOME|${PATH}|$$|%h|a b||' ] && ok "arguments reach the job unexpanded" || no "arguments reach the job unexpanded" "$out"
+"$job_run" --name no-program -- notarealtool-2367 >/dev/null 2>&1; rc=$?
+[ "$rc" = 127 ] && ok "a missing program still records rc=127" || no "a missing program still records rc=127" "rc=$rc"
+
 [ "$fails" = 0 ] && echo "ALL PASS"
 exit "$fails"

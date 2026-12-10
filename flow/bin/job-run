@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # job-run — run a job so that its death leaves a record.
 #
-#   job-run --name <name> [--group <group>] [--timeout <seconds>] [--stdin] -- <command> [args...]
+#   job-run --name <name> [--group <group>] [--timeout <seconds>] [--memory <size>] [--stdin] -- <command> [args...]
 #   job-run --check -- <command> [args...]
 #   job-run --status <name>
 #   job-run --wait <name>
@@ -31,6 +31,8 @@
 #            has seen, so one that ends before the next is launched is a group
 #            of its own. A name is the group; use another for another run.
 #   exit     written only when the wrapper observes the job end: rc, cause, ended
+#   memory   the job's memory cap in bytes, absent for an uncapped run
+#   unit     the systemd scope the job runs in, beside `memory`
 #
 # The wrapper traps EXIT, TERM and INT. SIGKILL cannot be trapped, so a killed
 # run simply leaves no `exit` file, and that absence is the signal `--status`
@@ -76,6 +78,22 @@
 # The clock runs while the job is paused (SIGSTOP), so a hunt reprioritised that
 # way still counts toward its limit.
 #
+# Each job runs in its own `systemd-run --user --scope` cgroup with a memory cap
+# and no swap (#2367): DEFAULT_MEMORY (4G), set per run with `--memory <n>M|<n>G`
+# or for the shell with $JOB_RUN_MEMORY; `0` means no cap. The cap covers the
+# job and every process under it. Over it, the kernel kills, the whole scope is
+# stopped and the run records `cause=memory`. A cap, not `ulimit -v`: that one is
+# per process and counts address space, which node and others reserve freely.
+#
+# A launch is refused when its cap, plus what each live run may still claim (its
+# cap less the anonymous memory it already holds), exceeds MemAvailable
+# ($JOB_RUN_MEMINFO, default /proc/meminfo). A lock makes two launches at once
+# see each other. A launch is also refused when the cap cannot be applied (no
+# user systemd, or no delegated memory controller): an uncapped run happens only
+# on `--memory 0`, which skips both checks. Not counted: `--memory 0` runs, runs
+# under another HOME, and a job whose wrapper was SIGKILLed. A job-run inside a
+# job gets a sibling scope with its own cap, not a share of the outer one.
+#
 # A shell run as `sh|bash|dash|zsh|ksh -c '<script>'` whose script ends in a
 # top-level `&` is refused: the wrapper waits on its direct child only, so that
 # child returns at once and the wake fires before the work ends (#1901). Drop the
@@ -105,6 +123,7 @@ PROGRESS_CAP=$((10 * 1024 * 1024))
 WAIT_INTERVAL=3
 DEFAULT_TIMEOUT=3600
 KILL_GRACE=${JOB_RUN_KILL_GRACE:-5}
+DEFAULT_MEMORY=4G
 
 die() { echo "job-run: $*" >&2; exit 1; }
 
@@ -115,12 +134,13 @@ alive() { # alive <run dir>
   [ -n "$p" ] && kill -0 "$p" 2>/dev/null
 }
 
-name="" status="" wait_for="" group="" group_given=0 timeout="${JOB_RUN_TIMEOUT:-$DEFAULT_TIMEOUT}" pass_stdin=0 check_only=0
+name="" status="" wait_for="" group="" group_given=0 timeout="${JOB_RUN_TIMEOUT:-$DEFAULT_TIMEOUT}" pass_stdin=0 check_only=0 memory="${JOB_RUN_MEMORY-$DEFAULT_MEMORY}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --name)    [ $# -ge 2 ] || die "--name needs a value"; name="$2"; shift 2 ;;
     --group)   [ $# -ge 2 ] || die "--group needs a value"; group="$2"; group_given=1; shift 2 ;;
     --timeout) [ $# -ge 2 ] || die "--timeout needs a value"; timeout="$2"; shift 2 ;;
+    --memory)  [ $# -ge 2 ] || die "--memory needs a value"; memory="$2"; shift 2 ;;
     --stdin)   pass_stdin=1; shift ;;
     --check)   check_only=1; shift ;;
     --status)  [ $# -ge 2 ] || die "--status needs a value"; status="$2"; shift 2 ;;
@@ -320,6 +340,13 @@ check_name "$name"
 case "$timeout" in
   ''|*[!0-9]*) die "--timeout (or JOB_RUN_TIMEOUT) must be a whole number of seconds, 0 for none: '$timeout'" ;;
 esac
+cap=0
+case "$memory" in
+  0) ;;
+  *) [[ $memory =~ ^([1-9][0-9]*)([MG])$ ]] || die "--memory (or JOB_RUN_MEMORY) must be <n>M or <n>G, or 0 for no cap: '$memory'"
+     cap=$((BASH_REMATCH[1] * 1024 * 1024))
+     [ "${BASH_REMATCH[2]}" = G ] && cap=$((cap * 1024)) ;;
+esac
 refuse_script "$@"
 dir="$jobs_dir/$name"
 
@@ -358,26 +385,90 @@ prune() {
   return 0
 }
 
+# --- the memory cap -----------------------------------------------------------
+# systemd-run reaches the user manager through this directory; cron and a
+# scrubbed environment leave it unset.
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+scoped() { # scoped [systemd-run options] -- <command...> ; runs it under the cap
+  systemd-run --user --scope --quiet -p MemoryMax="$cap" -p MemorySwapMax=0 "$@"
+}
+
+# Asks the kernel what a capped scope really holds: a box with no delegated
+# memory controller accepts the property and enforces nothing.
+require_cap() {
+  local got
+  got=$(scoped -- sh -c 'd=/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup); cat "$d/memory.max" "$d/memory.swap.max"' 2>&1)
+  [ "$got" = "$cap"$'\n0' ] \
+    || die "cannot cap this job's memory at $memory (systemd-run --user --scope answered: ${got//$'\n'/ }). To run it uncapped, pass --memory 0"
+}
+
+# What a live run may still claim: its cap less the anonymous memory it already
+# holds, which MemAvailable no longer counts. A scope that cannot be read holds
+# nothing, so the whole cap stays reserved.
+unclaimed() { # unclaimed <run dir>
+  local c cg used=0 left
+  c=$(cat "$1/memory")
+  cg=$(systemctl --user show -p ControlGroup --value "$(cat "$1/unit")" 2>/dev/null)
+  [ -n "$cg" ] && used=$(awk '$1 == "anon" { print $2 }' "/sys/fs/cgroup$cg/memory.stat" 2>/dev/null)
+  left=$((c - ${used:-0}))
+  echo $((left > 0 ? left : 0))
+}
+
+admit() {
+  local free d left reserved=0 held=""
+  free=$(awk '$1 == "MemAvailable:" { print $2 }' "${JOB_RUN_MEMINFO:-/proc/meminfo}" 2>/dev/null)
+  case "$free" in ''|*[!0-9]*) die "cannot read MemAvailable from ${JOB_RUN_MEMINFO:-/proc/meminfo}, so free memory is unknown. To run anyway, pass --memory 0" ;; esac
+  free=$((free * 1024))
+  for d in "$jobs_dir"/*/; do
+    d=${d%/}
+    [ -s "$d/memory" ] && [ ! -e "$d/exit" ] && alive "$d" || continue
+    left=$(unclaimed "$d")
+    reserved=$((reserved + left))
+    held="$held ${d##*/}($((left >> 20))M)"
+  done
+  [ $((cap + reserved)) -le "$free" ] \
+    || die "not enough free memory: this job's cap $memory ($((cap >> 20))M) plus $((reserved >> 20))M still claimable by live runs (${held:- none}) exceeds $((free >> 20))M free. Wait for a run to end (job-run --wait <name>), or pass a smaller --memory"
+}
+
 # A name collision against a live pid is a refusal, never a quietly different
 # name: the path the caller predicted has to be the path that exists. Against a
 # dead pid the directory is reused, because a rerun after a kill is the common
 # case and must just work.
+# The lock spans the name check, the admission and the new run's own record, so
+# two launches at once cannot both be admitted into the same free memory.
+mkdir -p "$jobs_dir" || die "cannot create $jobs_dir"
+exec 9> "$jobs_dir/.lock" || die "cannot open $jobs_dir/.lock"
+flock -w 60 9 || die "another launch has held $jobs_dir/.lock for 60 s"
 if [ -d "$dir" ] && alive "$dir"; then
   die "run '$name' is already live (pid $(cat "$dir/pid"), progress $dir/progress). Choose another --name; job-run never picks one for you."
+fi
+
+# A program that does not resolve runs unscoped, so bash still answers 127 or
+# 126 for it; systemd-run would flatten both to 1.
+unit=""
+if [ "$cap" -gt 0 ] && [ -n "$(type -P -- "$1")" ]; then
+  require_cap
+  admit
+  unit="job-run-$$-${name:0:100}.scope"
 fi
 
 mkdir -p "$dir" || die "cannot create $dir"
 
 # The previous run's pid and exit record go together, then the new pid lands: a
 # `--wait` racing this start sees `starting`, never the old run's verdict.
-rm -f "$dir/exit" "$dir/pid" "$dir/group" "$dir/timed_out"
+rm -f "$dir/exit" "$dir/pid" "$dir/group" "$dir/timed_out" "$dir/memory" "$dir/unit"
 # Everything a reader pairs with the pid lands before it, so a new pid never
 # sits beside the previous run's output or owner.
 : > "$dir/progress"
 printf '%s\n' "${CLAUDE_CODE_SESSION_ID:-}" > "$dir/session"
 [ -n "$group" ] && printf '%s\n' "$group" > "$dir/group"
+if [ -n "$unit" ]; then
+  printf '%s\n' "$cap" > "$dir/memory"
+  printf '%s\n' "$unit" > "$dir/unit"
+fi
 printf '%s\n' "$$" > "$dir/pid"
 printf '%s\n' "$*" > "$dir/cmd"
+exec 9>&-
 # Pruned only now that this run is recorded alive, so the directory a waiter is
 # looking at is complete before the sweep's time is spent.
 prune >/dev/null 2>&1 || true
@@ -414,7 +505,7 @@ pipe="$dir/.pipe"
 rm -f "$pipe"
 mkfifo "$pipe" || die "cannot create $pipe"
 
-rc=0 child="" recorded=0 timed_out=0
+rc=0 child="" recorded=0 timed_out=0 over_memory=0
 
 record() {
   [ "$recorded" = 1 ] && return
@@ -426,6 +517,8 @@ record() {
   local cause=exit signame
   if [ "$timed_out" = 1 ]; then
     cause=timeout
+  elif [ "$over_memory" = 1 ]; then
+    cause=memory
   elif [ "$rc" -gt 128 ] 2>/dev/null; then
     signame=$(kill -l $((rc - 128)) 2>/dev/null) && [ -n "$signame" ] && cause="$signame"
   fi
@@ -449,6 +542,7 @@ record() {
     done
   fi
   [ -z "$note" ] && [ "$rc" = 141 ] && note="stopped by SIGPIPE (rc 141)"
+  [ "$over_memory" = 1 ] && note="went over its $memory memory cap and was killed; raise it with --memory"
   [ -n "$note" ] && printf '%s [job-run] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$note" >> "$JOB_PROGRESS"
   printf 'rc=%s\ncause=%s\nended=%s\n' "$rc" "$cause" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$dir/exit"
   [ -n "$note" ] && printf 'note=%s\n' "$note" >> "$dir/exit"
@@ -468,6 +562,9 @@ cap_pid=$!
 # this shell's own (bash would give an async command /dev/null regardless), so a
 # job fed through a pipe sees what the unwrapped job would.
 if [ "$pass_stdin" = 1 ]; then exec 3<&0; else exec 3</dev/null; fi
+# systemd-run --scope execs the command, so $child is the job itself and signals,
+# stdin and the exit status are its own.
+[ -n "$unit" ] && HARD=(systemd-run --user --scope --quiet --unit="$unit" -p MemoryMax="$cap" -p MemorySwapMax=0 -- "${HARD[@]}")
 "${HARD[@]}" > "$pipe" 2>&1 <&3 &
 child=$!
 exec 3<&-
@@ -504,6 +601,12 @@ while :; do
   rc=$w
   break
 done
+# An OOM kill leaves the scope failed with Result=oom-kill; it stays loaded
+# until reset.
+if [ -n "$unit" ] && [ "$(systemctl --user show -p Result --value "$unit" 2>/dev/null)" = oom-kill ]; then
+  over_memory=1
+  systemctl --user reset-failed "$unit" 2>/dev/null
+fi
 if [ -n "$wd" ]; then
   # The watchdog's sleep first, so killing the subshell leaves no orphan; the
   # subshell treats a killed sleep as "job ended" and exits quietly.
