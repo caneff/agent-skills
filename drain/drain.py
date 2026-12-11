@@ -1939,8 +1939,8 @@ def verify_pr(ctx, branch, anchor, kind):
     """The PR's settled view: not draft and CLEAN, waited for rather than
     refused on UNKNOWN or a check still running (`pr_settle.py` has the
     limits), then its closures and the seam."""
-    try:
-        view = pr_settle.settle(
+    def settle():
+        return pr_settle.settle(
             pr_settle.gh_reader(
                 branch,
                 ctx.repo,
@@ -1949,6 +1949,14 @@ def verify_pr(ctx, branch, anchor, kind):
             ),
             ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker),
         )
+
+    try:
+        try:
+            view = settle()
+        except pr_settle.FailedCheckError as exc:
+            if not rerun_failed_checks(ctx, branch, exc):
+                raise
+            view = settle()  # the one re-run is spent: a second red is the PR's
     except pr_settle.SettleError as exc:
         url = (exc.view or {}).get("url")
         raise DrainError(f"{url} {exc}" if url else str(exc)) from exc
@@ -1981,6 +1989,27 @@ def verify_pr(ctx, branch, anchor, kind):
     check_merge(ctx, branch, view)
     visual_check(ctx, branch, view)
     return view
+
+
+def rerun_failed_checks(ctx, branch, exc):
+    """Re-run the Actions runs behind a failed check, once per settle (#2403): a
+    runner fault (a failed apt fetch) is a red check with no code failure, and
+    handing the PR to Chris for it costs a human turn. True when a re-run was
+    started, so the caller settles again; False when no failed check has a run
+    to re-run, or a re-run call failed (the failure is then the original one)."""
+    runs = exc.failed_runs
+    if not runs:
+        return False
+    try:
+        for run_id in runs:
+            ctx.tracker.rerun_failed(run_id)
+    except tracker.TrackerError:
+        return False
+    say(
+        f"re-ran failed checks on {(exc.view or {}).get('url') or branch}: "
+        f"run {', '.join(map(str, runs))} ({exc})"
+    )
+    return True
 
 
 def check_merge(ctx, branch, view):
