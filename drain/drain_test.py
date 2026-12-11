@@ -5331,8 +5331,6 @@ def test_a_subagent_slices_shell_is_found_though_its_session_sits_elsewhere(
 def test_a_subagent_clump_that_is_not_this_runs_live_work_is_not_working(
     d, ctx, subagent_run, tmp_path, monkeypatch, case
 ):
-    import runfile
-
     monkeypatch.setattr(d, "live_job", lambda ws: "tests-2")
     if case == "landed":
         record = json.loads((subagent_run.cache / "run-1.json").read_text())
@@ -5340,7 +5338,7 @@ def test_a_subagent_clump_that_is_not_this_runs_live_work_is_not_working(
         (subagent_run.cache / "run-1.json").write_text(json.dumps(record))
     else:
         ctx.root = str(tmp_path / "other")
-    assert d.slices_working(ctx, 1) is False, runfile.load("run-1", str(subagent_run.cache))
+    assert d.slices_working(ctx, 1) is False, case
 
 
 @pytest.mark.parametrize("text", ["{", '{"repo": "ROOT"}'])
@@ -5348,7 +5346,9 @@ def test_a_run_file_that_cannot_be_read_is_a_failed_look_not_an_idle_slice(
     d, ctx, subagent_run, monkeypatch, text
 ):
     monkeypatch.setattr(d, "claimed_slices", lambda ctx, spec: [3])
-    (subagent_run.cache / "run-2.json").write_text(text.replace("ROOT", subagent_run.root))
+    (subagent_run.cache / "run-2.json").write_text(
+        text.replace("ROOT", subagent_run.root)
+    )
     (subagent_run.cache / "run-2.json.lock").write_text("")
     with pytest.raises(d.DrainError, match="run-2"):
         d.slices_working(ctx, 1)
