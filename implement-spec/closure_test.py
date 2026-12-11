@@ -262,8 +262,13 @@ def test_the_json_output_round_trips_through_read_clumps(repo):
     assert out.stderr.startswith("clumping: include closure"), out.stderr
 
 
+# A hold request on every ticket these tests use (#2357): an overlap holds a
+# clump only when a ruling asked for it.
+RULED = {n: "ruled: wait" for n in range(1, 1000)}
+
+
 def test_a_live_clump_holds_those_sharing_its_files_and_another_dispatches(repo):
-    # `loop.py dispatch` holds a clump sharing a file with a live workspace,
+    # `loop.py dispatch`, given a hold request, holds a clump sharing a file with a live workspace,
     # from the closure `closure.py --json` hands it. #1 is live; #2 and #3
     # share the hub with it, and #4 shares nothing. Were `closure.py` to stop
     # emitting the files, nothing would be held and #2 and #3 would dispatch.
@@ -276,11 +281,11 @@ def test_a_live_clump_holds_those_sharing_its_files_and_another_dispatches(repo)
     listed = loop.read_clumps(path)
     live = [dict(c, workspace="/w/implement-1") for c in listed if c["tickets"] == [1]]
     rest = [c for c in listed if c["tickets"] != [1]]
-    state = loop.frontier(rest, live)
+    state = loop.frontier(rest, live, RULED)
     assert [c["tickets"] for c in state["dispatchable"]] == [[4]], state
     assert sorted(h["clump"]["tickets"] for h in state["held"]) == [[2], [3]], state
     assert all(h["over"] == ["hub.md"] for h in state["held"]), state
-    assert [c["tickets"] for c in loop.picks(loop.frontier(rest, live), 3)[0]] == [[4]]
+    assert [c["tickets"] for c in loop.picks(loop.frontier(rest, live, RULED), 3, RULED)[0]] == [[4]]
 
 
 def test_the_hold_reads_a_closure_the_named_files_do_not_show(repo):
@@ -301,7 +306,7 @@ def test_the_hold_reads_a_closure_the_named_files_do_not_show(repo):
         dict(c, workspace="/w/implement-451") for c in listed if c["tickets"] == [451]
     ]
     rest = [c for c in listed if c["tickets"] != [451]]
-    state = loop.frontier(rest, live)
+    state = loop.frontier(rest, live, RULED)
     assert state["dispatchable"] == [], state
     assert [h["clump"]["tickets"] for h in state["held"]] == [[455]], state
 

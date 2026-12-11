@@ -1379,26 +1379,54 @@ def test_read_dispositions_refuses_a_second_line_with_the_same_id_naming_both_li
 
 def test_waive_records_the_ruling_per_ticket_and_hold_2364(cache, cli):
     runfile.start("run-w", root=cache, repo=str(Path(__file__).resolve().parent))
-    got = cli(
-        "waive",
-        "run-w",
-        "--ticket",
-        "901",
-        "--hold",
-        "shared-file",
-        "--reason",
-        "ruled: a rebase is cheap",
-    )
-    assert got.returncode == 0, got
     cli("waive", "run-w", "--ticket", "901", "--hold", "open-blocker", "--reason", "a")
     # The same ticket and hold again replaces the reason, never doubles it.
     cli("waive", "run-w", "--ticket", "901", "--hold", "open-blocker", "--reason", "b")
     assert runfile.load("run-w", cache)["waivers"] == [
         {"ticket": 901, "hold": "open-blocker", "reason": "b"},
-        {"ticket": 901, "hold": "shared-file", "reason": "ruled: a rebase is cheap"},
     ]
     shown = cli("show", "run-w").stdout
-    assert "waived #901  shared-file  ruled: a rebase is cheap" in shown, shown
+    assert "waived #901  open-blocker  b" in shown, shown
+
+
+def test_waive_refuses_the_shared_file_hold_2357(cache, cli):
+    runfile.start("run-w", root=cache, repo=str(Path(__file__).resolve().parent))
+    got = cli("waive", "run-w", "--ticket", "901", "--hold", "shared-file", "--reason", "x")
+    assert got.returncode != 0, got
+    assert runfile.load("run-w", cache)["waivers"] == []
+
+
+def test_hold_records_the_ruling_per_ticket_2357(cache, cli):
+    runfile.start("run-w", root=cache, repo=str(Path(__file__).resolve().parent))
+    got = cli("hold", "run-w", "--ticket", "902", "--reason", "ruled: a")
+    assert got.returncode == 0, got
+    cli("hold", "run-w", "--ticket", "901", "--reason", "ruled: b")
+    # The same ticket again replaces the reason, never doubles it.
+    cli("hold", "run-w", "--ticket", "902", "--reason", "ruled: c")
+    assert runfile.load("run-w", cache)["holds"] == [
+        {"ticket": 901, "reason": "ruled: b"},
+        {"ticket": 902, "reason": "ruled: c"},
+    ]
+    shown = cli("show", "run-w").stdout
+    assert "hold #902  shared-file  ruled: c" in shown, shown
+
+
+def test_a_run_file_from_before_hold_requests_loads_with_none_2357(cache):
+    run = runfile.start("run-w", root=cache, repo=str(Path(__file__).resolve().parent))
+    run.pop("holds")
+    write_run(cache, "run-w", run)
+    assert runfile.load("run-w", cache)["holds"] == []
+
+
+@pytest.mark.parametrize(
+    "hold_request",
+    [{"ticket": "901", "reason": "x"}, {"ticket": 901, "reason": ""}, "901"],
+)
+def test_load_refuses_a_hold_request_it_cannot_read_2357(cache, hold_request):
+    run = runfile.start("run-w", root=cache, repo=str(Path(__file__).resolve().parent))
+    write_run(cache, "run-w", {**run, "holds": [hold_request]})
+    with pytest.raises(runfile.RunFileError, match=r"hold|ticket|reason"):
+        runfile.load("run-w", cache)
 
 
 @pytest.mark.parametrize(
@@ -1417,12 +1445,27 @@ def test_load_refuses_a_waiver_it_cannot_read_2364(cache, waiver):
         runfile.load("run-w", cache)
 
 
+def test_load_reads_a_shared_file_waiver_written_before_2357(cache):
+    run = runfile.start("run-w", root=cache, repo=str(Path(__file__).resolve().parent))
+    old = {"ticket": 901, "hold": "shared-file", "reason": "rebase is cheap"}
+    write_run(cache, "run-w", {**run, "waivers": [old]})
+    assert runfile.load("run-w", cache)["waivers"] == [old]
+
+
 @pytest.mark.parametrize("reason", ["", "a\rb"])
 def test_waive_refuses_a_reason_that_would_poison_the_run_file_2364(cache, reason):
     runfile.start("run-w", root=cache, repo=str(Path(__file__).resolve().parent))
     with pytest.raises(runfile.RunFileError, match="waiver reason"):
-        runfile.waive("run-w", 901, "shared-file", reason, root=cache)
+        runfile.waive("run-w", 901, "open-blocker", reason, root=cache)
     assert runfile.load("run-w", cache)["waivers"] == []
+
+
+@pytest.mark.parametrize("reason", ["", "a\rb"])
+def test_hold_refuses_a_reason_that_would_poison_the_run_file_2357(cache, reason):
+    runfile.start("run-w", root=cache, repo=str(Path(__file__).resolve().parent))
+    with pytest.raises(runfile.RunFileError, match="hold reason"):
+        runfile.hold("run-w", 901, reason, root=cache)
+    assert runfile.load("run-w", cache)["holds"] == []
 
 
 AGENT_ID = "a503d30c019106b32"

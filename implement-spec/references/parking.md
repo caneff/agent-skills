@@ -28,13 +28,13 @@ replace.
 
 ## Why a parked clump keeps everything
 
-A park is not a release. The clump keeps its workspace, and its include
-closure stays off the frontier while it is parked, because a second worker
-dispatched into those files is the collision `implement-spec/SKILL.md` § The loop
-step 5 exists to prevent — and the parked worker may still be holding uncommitted work in
-that workspace. The cost is stated out loud in the loop: one parked worker
-can hold a whole include family off the frontier until it lands. That is
-starvation, it is correct, and the fix is to land or reconcile the holder.
+A park is not a release. The clump keeps its workspace, and its worker may
+still be holding uncommitted work in it. A second worker dispatched into the
+same files is no longer held off (#2357: `implement-spec/SKILL.md` § The loop
+step 5): it goes out and its later lander merges the parked one's work. The
+cost is stated out loud in the loop: a park that never lands leaves a
+conflict for whoever lands second, and the fix is to land or reconcile the
+holder.
 
 **Two consecutive parks with no landing between them stop the run.** A run
 that has stopped landing has stopped working; carrying on dispatches fresh

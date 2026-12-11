@@ -1,6 +1,6 @@
 """What holds a clump off a free slot: the files it owns, what it shares with
-a live workspace or an earlier pick, the waivers that take it past that, and
-the hub files two closures share. `loop.py` imports these and runs them.
+a live workspace or an earlier pick, the hold a ruling can ask for on that,
+and the hub files two closures share. `loop.py` imports these and runs them.
 
 Why each rule reads the way it does: `references/loop.md`.
 """
@@ -75,30 +75,30 @@ def key_of(clump):
     return min(clump["tickets"])
 
 
-def waiver_for(clump, waivers):
-    """The shared-file waiver covering this clump, or None. A clump is one
-    worker over one set of files, so a waiver on any of its tickets covers
-    it."""
-    return next((waivers[n] for n in sorted(clump["tickets"]) if n in waivers), None)
+def hold_for(clump, holds):
+    """The reason a ruling asked this clump held on a shared file, or None. A
+    clump is one worker over one set of files, so a hold request on any of its
+    tickets covers it."""
+    return next((holds[n] for n in sorted(clump["tickets"]) if n in holds), None)
 
 
-def frontier(candidates, in_flight, waivers=None):
-    """`(candidates, in_flight, waivers) -> {dispatchable, held, waived}`:
-    which clumps may be dispatched right now, and which are held by a live
-    workspace and by what.
+def frontier(candidates, in_flight, holds=None):
+    """`(candidates, in_flight, holds) -> {dispatchable, held, overlapped}`:
+    which clumps may be dispatched right now, which a ruling holds off a live
+    workspace, and which overlap one and are dispatched past it.
 
     `candidates` are already open, labelled, unclaimed and unblocked — that
     is `frontier.py`'s answer, not this one's — and already clumped by
-    `closure.py`. What this adds is the rule neither of those can see: a
-    clump that `overlap`s a **live workspace's** closure is off the
-    frontier, because dispatching it puts two workers in one file. Held
-    clumps carry the workspace and what they overlap, so a controller can
-    say which worker is holding what. A clump with a shared-file waiver
-    (`waivers`, ticket to reason) is never held: its collisions go in
-    `waived`, each with the reason.
+    `closure.py`. A clump that `overlap`s a **live workspace's** closure is
+    still dispatchable: two workers in one file cost the later lander a merge,
+    which is cheaper than an idle slot (#2357; `references/loop.md`). The
+    overlap is returned in `overlapped` so `loop.py` can say it. Only a hold
+    request (`holds`, ticket to reason, from `runfile.py hold`) on one of the
+    clump's tickets keeps it off the frontier: its collisions go in `held`,
+    each carrying the workspace, what they overlap and the reason.
     """
-    waivers = waivers or {}
-    dispatchable, held, waived = [], [], []
+    holds = holds or {}
+    dispatchable, held, overlapped = [], [], []
     for clump in sorted(candidates, key=key_of):
         # Before the inner loop, so a clump whose closure failed to resolve
         # is refused with nothing in flight too — where there is no live
@@ -117,32 +117,33 @@ def frontier(candidates, in_flight, waivers=None):
                         "over": over,
                     }
                 )
-        reason = waiver_for(clump, waivers)
-        if collisions and reason is None:
-            held.extend(collisions)
+        reason = hold_for(clump, holds)
+        if collisions and reason is not None:
+            held.extend({**entry, "reason": reason} for entry in collisions)
         else:
             dispatchable.append(clump)
-            waived.extend({**entry, "waived": reason} for entry in collisions)
-    return {"dispatchable": dispatchable, "held": held, "waived": waived}
+            overlapped.extend(collisions)
+    return {"dispatchable": dispatchable, "held": held, "overlapped": overlapped}
 
 
-def picks(state, free, waivers=None):
-    """`(picked, held)`: the clumps to dispatch, taken from a frontier
+def picks(state, free, holds=None):
+    """`(picked, notes)`: the clumps to dispatch, taken from a frontier
     already read — widest closure first, ties broken by lowest ticket, every
-    free slot at once — and every clump the same-tick guard skipped, each
-    naming the earlier pick it `overlap`s. The walk goes past the free
-    slots, so a clump beyond the cut that collides with a pick is held too;
-    one that collides with nothing is in neither list. Sorted before the
+    free slot at once — and what `loop.py` says about the rest: a clump the
+    same-tick guard held (a hold request, entry carries `reason`) naming the
+    earlier pick it `overlap`s, and a picked clump that overlaps a live
+    workspace or an earlier pick, tagged `dispatched`. Without a hold request
+    two overlapping candidates both go out in one tick. Sorted before the
     guard runs: why widest-first, and what it costs: `references/loop.md`.
 
     A caller reads the frontier once and passes it here, so the picks and
-    what is holding the rest come from one read: two reads of one question
+    what is said about the rest come from one read: two reads of one question
     can disagree while a worker lands between them.
     """
     if free <= 0:
         return [], []
-    waivers = waivers or {}
-    picked, held = [], []
+    holds = holds or {}
+    picked, notes = [], []
     # The tie-break is this sort's own key, not borrowed from `frontier`'s
     # pre-sort: a `state` built by some other caller must not silently lose
     # it.
@@ -151,13 +152,11 @@ def picks(state, free, waivers=None):
     )
     for clump in widest_first:
         # A clump picked a moment ago is in flight by the time the next one
-        # starts, so the same exclusion applies inside one tick. Candidates
-        # that collide with each other are normally one clump already — this
-        # is the guard for the case where they are not. Unlike a frontier
-        # collision, there is no live workspace to name: the holder is
-        # another candidate picked this same tick, so the held entry is
-        # tagged `same_tick` explicitly rather than distinguished by which
-        # keys it happens to carry.
+        # starts, so the same overlap rule applies inside one tick. Unlike a
+        # frontier collision, there is no live workspace to name: the holder
+        # is another candidate picked this same tick, so the entry is tagged
+        # `same_tick` explicitly rather than distinguished by which keys it
+        # happens to carry.
         collisions = [
             {
                 "clump": clump,
@@ -168,20 +167,23 @@ def picks(state, free, waivers=None):
             for earlier in picked
             if overlap(clump, earlier)
         ]
-        reason = waiver_for(clump, waivers)
-        if collisions and reason is None:
-            held.append(collisions[0])
+        reason = hold_for(clump, holds)
+        if collisions and reason is not None:
+            notes.append({**collisions[0], "reason": reason})
             continue
-        # Past the free-slot cut the walk goes on so a collision with a pick
-        # is still named; a clump that collides with nothing is only out
-        # of slots, not held.
+        # Past the free-slot cut the walk goes on so a held clump's collision
+        # with a pick is still named; a clump that is not held is only out
+        # of slots.
         if len(picked) < free:
             picked.append(clump)
-            # Past a hold only once it is picked, from a live workspace or
-            # an earlier pick: said, so no dispatch does it silently.
-            held.extend(e for e in state.get("waived", []) if e["clump"] is clump)
-            held.extend({**e, "waived": reason} for e in collisions)
-    return picked, held
+            notes.extend(
+                {**e, "dispatched": True}
+                for e in [
+                    *(e for e in state.get("overlapped", []) if e["clump"] is clump),
+                    *collisions,
+                ]
+            )
+    return picked, notes
 
 
 def hubs(clumps):

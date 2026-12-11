@@ -138,8 +138,13 @@ def candidates_781():
     ]
 
 
-def picked_for(candidates, in_flight, free):
-    return loop.picks(loop.frontier(candidates, in_flight), free)[0]
+# A hold request on every ticket these fixtures use: the ruled case, where an
+# overlap holds a clump (#2357). Without it an overlap holds nothing.
+HOLD_ALL = {n: "ruled: wait" for n in range(1, 3000)}
+
+
+def picked_for(candidates, in_flight, free, holds=None):
+    return loop.picks(loop.frontier(candidates, in_flight, holds), free, holds)[0]
 
 
 def parked_455():
@@ -155,7 +160,7 @@ def parked_455():
 
 
 def test_a_clump_sharing_a_file_with_a_live_workspace_is_off_the_frontier():
-    state = loop.frontier(candidates_781(), parked_455())
+    state = loop.frontier(candidates_781(), parked_455(), HOLD_ALL)
     assert [c["tickets"] for c in state["dispatchable"]] == [[501]]
     held = {tuple(h["clump"]["tickets"]): h for h in state["held"]}
     assert sorted(held) == [(452,), (457,), (458,)]
@@ -167,9 +172,8 @@ def test_the_freed_slot_goes_outside_the_blocked_family():
     # One slot free, three candidates in the blocked family and one outside.
     # A controller reading only "open, unblocked, unclaimed" dispatches #452
     # into the collision; the loop takes #501.
-    assert [c["tickets"] for c in picked_for(candidates_781(), parked_455(), 1)] == [
-        [501]
-    ]
+    held = picked_for(candidates_781(), parked_455(), 1, HOLD_ALL)
+    assert [c["tickets"] for c in held] == [[501]]
 
 
 def test_picks_fills_every_free_slot_widest_first_ticket_ties():
@@ -179,7 +183,7 @@ def test_picks_fills_every_free_slot_widest_first_ticket_ties():
     # #452 and the untied #501 are what actually goes out — this fixture
     # cannot tell widest-first from lowest-ticket-first on its own; the
     # untied case is `test_picks_takes_the_widest_closure_first`.
-    picked = picked_for(candidates_781(), [], 2)
+    picked = picked_for(candidates_781(), [], 2, HOLD_ALL)
     assert [c["tickets"] for c in picked] == [[452], [501]]
 
 
@@ -188,7 +192,7 @@ def test_picks_names_a_same_tick_collision_and_its_picked_blocker():
     # 458) and one independent ticket (501) into `dispatch --free 4` with
     # nothing in flight. #452 is picked first and takes the hub file; #457
     # and #458 collide with it this same tick and must not vanish silently.
-    picked, held = loop.picks(loop.frontier(candidates_781(), []), 4)
+    picked, held = loop.picks(loop.frontier(candidates_781(), [], HOLD_ALL), 4, HOLD_ALL)
     assert [c["tickets"] for c in picked] == [[452], [501]]
     by_ticket = {tuple(h["clump"]["tickets"]): h for h in held}
     assert sorted(by_ticket) == [(457,), (458,)]
@@ -203,7 +207,7 @@ def test_picks_names_a_same_tick_collision_past_the_free_slot_cut():
     # so a controller saw one pick and no held line. Both collide with the
     # pick and must be named; #501 collides with nothing, so it is simply
     # out of slots, not held.
-    picked, held = loop.picks(loop.frontier(candidates_781(), []), 1)
+    picked, held = loop.picks(loop.frontier(candidates_781(), [], HOLD_ALL), 1, HOLD_ALL)
     assert [c["tickets"] for c in picked] == [[452]]
     by_ticket = {tuple(h["clump"]["tickets"]): h for h in held}
     assert sorted(by_ticket) == [(457,), (458,)]
@@ -233,7 +237,7 @@ def test_picks_still_holds_a_shared_file():
         {"tickets": [1], "files": ["d/a.py", "d/b.py"]},
         {"tickets": [2], "files": ["d/b.py"]},
     ]
-    picked, held = loop.picks(loop.frontier(c, []), 2)
+    picked, held = loop.picks(loop.frontier(c, [], HOLD_ALL), 2, HOLD_ALL)
     assert [x["tickets"] for x in picked] == [[1]]
     assert held[0]["over"] == ["d/b.py"] and held[0]["same_tick"] is True
 
@@ -252,7 +256,7 @@ def test_picks_holds_a_clump_under_a_directory_an_earlier_pick_names():
         {"tickets": [1], "files": ["examples/hit-counts", "a.md"]},
         {"tickets": [2], "files": ["examples/hit-counts/build_size.py"]},
     ]
-    picked, held = loop.picks(loop.frontier(c, []), 2)
+    picked, held = loop.picks(loop.frontier(c, [], HOLD_ALL), 2, HOLD_ALL)
     assert [x["tickets"] for x in picked] == [[1]]
     assert held[0]["over"] == ["examples/hit-counts/build_size.py"]
 
@@ -266,7 +270,7 @@ def test_picks_holds_a_directory_naming_clump_beside_an_earlier_pick_in_it():
         },
         {"tickets": [2], "files": ["examples/hit-counts"]},
     ]
-    picked, held = loop.picks(loop.frontier(c, []), 2)
+    picked, held = loop.picks(loop.frontier(c, [], HOLD_ALL), 2, HOLD_ALL)
     assert [x["tickets"] for x in picked] == [[1]]
     assert held[0]["over"] == ["examples/hit-counts/a.py", "examples/hit-counts/b.py"]
 
@@ -280,7 +284,7 @@ def test_a_live_workspace_naming_a_directory_holds_a_clump_under_it():
         }
     ]
     state = loop.frontier(
-        [{"tickets": [666], "files": ["examples/hit-counts/x.py"]}], live
+        [{"tickets": [666], "files": ["examples/hit-counts/x.py"]}], live, HOLD_ALL
     )
     assert state["dispatchable"] == [] and state["held"][0]["holder"] == 655
 
@@ -333,7 +337,7 @@ def test_a_live_workspace_holds_a_clump_naming_its_directory():
             "files": ["examples/hit-counts/build_size.py"],
         }
     ]
-    state = loop.frontier(candidates, live)
+    state = loop.frontier(candidates, live, HOLD_ALL)
     assert [c["tickets"] for c in state["dispatchable"]] == [[700]]
     assert len(state["held"]) == 1, state["held"]
     assert state["held"][0]["holder"] == 655
@@ -364,7 +368,7 @@ def test_a_wide_clump_held_by_a_live_workspace_stays_off_the_frontier():
         {"tickets": [20], "closure": ["b.js", "c.js", "d.js", HOT]},
         {"tickets": [30], "closure": ["f.js", "g.js"]},
     ]
-    picked = picked_for(candidates, parked_455(), 2)
+    picked = picked_for(candidates, parked_455(), 2, HOLD_ALL)
     assert [c["tickets"] for c in picked] == [[30]]
 
 
@@ -508,8 +512,31 @@ def test_the_cli_names_a_same_tick_collision_as_a_held_line(tmp):
     assert got.returncode == 0, got
     assert "dispatch  #452" in got.stdout, got.stdout
     assert "dispatch  #501" in got.stdout, got.stdout
-    assert "held      #457  by #452 this tick" in got.stdout, got.stdout
-    assert "held      #458  by #452 this tick" in got.stdout, got.stdout
+    # No hold requested: the overlap is said, and both still go out (#2357).
+    assert "dispatch  #457" in got.stdout, got.stdout
+    assert "dispatch  #458" in got.stdout, got.stdout
+    assert (
+        f"overlap   #457  dispatched past #452 this tick  over {HOT}"
+    ) in got.stdout, got.stdout
+    assert "held" not in got.stdout, got.stdout
+
+
+def test_the_cli_holds_a_same_tick_collision_when_a_hold_was_requested(tmp):
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    Path(cand).write_text(json.dumps(candidates_781()))
+    Path(live).write_text("[]")
+    got = loop_py(
+        "dispatch", "--candidates", cand, "--in-flight", live, "--free", "4",
+        "--processes", "4", "--committed-gb", "4", holds=(457,),
+    )  # fmt: skip
+    assert got.returncode == 0, got
+    assert "dispatch  #452" in got.stdout and "dispatch  #458" in got.stdout
+    assert "dispatch  #457" not in got.stdout, got.stdout
+    assert (
+        "held      #457  by #452 this tick  over "
+        f"{HOT}: ruled: wait for the live worker"
+    ) in got.stdout, got.stdout
 
 
 def test_picks_takes_nothing_when_no_slot_is_free():
@@ -521,9 +548,9 @@ def test_a_landing_frees_its_slot_without_waiting_for_the_other_clump():
     # blocked family, so the freed slot stays empty rather than colliding —
     # and the run drains out of ticket order.
     left = [c for c in candidates_781() if c["tickets"] != [501]]
-    assert picked_for(left, parked_455(), 1) == []
+    assert picked_for(left, parked_455(), 1, HOLD_ALL) == []
     # #455 lands too, and the same call now fills from the family it held.
-    assert [c["tickets"] for c in picked_for(left, [], 1)] == [[452]]
+    assert [c["tickets"] for c in picked_for(left, [], 1, HOLD_ALL)] == [[452]]
 
 
 def test_a_clump_clumped_by_subtree_is_checked_on_its_named_files():
@@ -538,7 +565,7 @@ def test_a_clump_clumped_by_subtree_is_checked_on_its_named_files():
             "files": ["examples/thermo.js"],
         }
     ]
-    assert picked_for(candidates, live, 1) == []
+    assert picked_for(candidates, live, 1, HOLD_ALL) == []
 
 
 def test_the_hot_shared_file_is_the_only_hub():
@@ -718,7 +745,7 @@ def empty_live(tmp_path):
     return str(path)
 
 
-def loop_py(*args, cwd=None, env=None, real_workspaces=False):
+def loop_py(*args, cwd=None, env=None, real_workspaces=False, holds=()):
     """Runs loop.py. `dispatch` requires --run, so a call that gives none gets
     a run file built from the `job` fields of its --in-flight file — the
     fixture's own record of each worker's job, moved to where dispatch reads
@@ -730,7 +757,10 @@ def loop_py(*args, cwd=None, env=None, real_workspaces=False):
     if args[:1] == ["dispatch"] and "--run" not in args and "--in-flight" in args:
         tmp = tempfile.TemporaryDirectory()
         env = {**(env or {}), "SPEC_RUN_CACHE_DIR": tmp.name}
-        args += ["--run", fixture_run(tmp.name, args[args.index("--in-flight") + 1])]
+        args += [
+            "--run",
+            fixture_run(tmp.name, args[args.index("--in-flight") + 1], holds),
+        ]
     try:
         return subprocess.run(
             [sys.executable, LOOP, *args],
@@ -745,7 +775,7 @@ def loop_py(*args, cwd=None, env=None, real_workspaces=False):
             tmp.cleanup()
 
 
-def fixture_run(cache, in_flight_path):
+def fixture_run(cache, in_flight_path, holds=()):
     """A run file in `cache` holding each in-flight fixture entry as a clump,
     with its `job` recorded when the fixture carries one, else left unrecorded."""
     import runfile
@@ -776,6 +806,8 @@ def fixture_run(cache, in_flight_path):
             # A malformed entry is the test's subject: dispatch's own reader
             # refuses it before the run file is consulted.
             continue
+    for ticket in holds:
+        runfile.hold("fixture", ticket, "ruled: wait for the live worker", root=cache)
     return "fixture"
 
 
@@ -856,6 +888,7 @@ def test_the_cli_dispatch_prints_the_picks_and_what_holds_the_rest(tmp):
         "6",
         "--committed-gb",
         "4",
+        holds=(452, 457, 458),
     )
     assert got.returncode == 0, got.stderr
     assert "dispatch  #501" in got.stdout, got.stdout
@@ -897,7 +930,7 @@ def test_the_exclusion_reads_the_closure_and_not_the_named_files():
             "closure": ["examples/renban.js", HOT],
         }
     ]
-    assert picked_for(candidates, live, 1) == []
+    assert picked_for(candidates, live, 1, HOLD_ALL) == []
 
 
 def test_picks_takes_nothing_for_a_free_count_below_zero():
@@ -2114,6 +2147,7 @@ def test_a_held_clump_is_still_named_when_declared_jobs_hold_every_slot(tmp):
         "4",
         "--committed-gb",
         "4",
+        holds=(500,),
     )
     assert got.returncode == 0, got
     assert "held      #500  by #351 in /w/351  over verify.py" in got.stdout, got.stdout
@@ -2637,7 +2671,7 @@ def test_an_undeclared_file_in_the_diff_holds_a_candidate_off_the_frontier():
         lambda ws: ["docs/obs-layout.md"],
     )
     cand = [{"tickets": [442], "closure": ["docs/obs-layout.md"]}]
-    state = loop.frontier(cand, live)
+    state = loop.frontier(cand, live, HOLD_ALL)
     assert state["dispatchable"] == [], state
     assert state["held"][0]["over"] == ["docs/obs-layout.md"], state
 
@@ -2876,7 +2910,7 @@ def test_the_cli_dispatch_holds_a_candidate_on_a_file_only_the_diff_reaches(tmp)
         "--committed-gb",
         "4",
     )
-    got = loop_py(*args, real_workspaces=True)
+    got = loop_py(*args, real_workspaces=True, holds=(442,))
     assert got.returncode == 0, got.stderr
     assert "dispatch  #442" not in got.stdout, got.stdout
     assert "b.txt" in got.stdout, got.stdout
@@ -3008,7 +3042,7 @@ def test_cap_closures_keeps_a_closure_at_a_quarter_exactly():
     assert kept == [small] and notes == [], (kept, notes)
 
 
-def cap_dispatch(tmp, live_closure):
+def cap_dispatch(tmp, live_closure, holds=()):
     cand = str(Path(tmp, "candidates.json"))
     live = str(Path(tmp, "live.json"))
     with Path(cand).open("w") as fh:
@@ -3041,6 +3075,7 @@ def cap_dispatch(tmp, live_closure):
         "4",
         "--committed-gb",
         "4",
+        holds=holds,
     )
 
 
@@ -3052,7 +3087,7 @@ def test_a_live_closure_over_the_cap_holds_only_its_own_files(tmp):
 
 
 def test_a_live_closure_under_the_cap_holds_as_before(tmp):
-    got = cap_dispatch(tmp, ["own.py", "shared.py"])
+    got = cap_dispatch(tmp, ["own.py", "shared.py"], holds=(500,))
     assert got.returncode == 0, got
     assert "dispatch  #500" not in got.stdout, got.stdout
     assert "closure cap" not in got.stdout, got.stdout
@@ -3309,26 +3344,28 @@ def test_live_jobs_refuses_an_unresolvable_session_or_a_failed_ps():
         )
 
 
-def waived_dispatch(tmp, candidates, live_closure, waived, free="4"):
-    """`loop.py dispatch` over a run file holding a shared-file waiver per
-    ticket in `waived`, with one live clump #351 over `live_closure`."""
+def ruled_dispatch(tmp, candidates, live_closure, holds, free="4", setup=None):
+    """`loop.py dispatch` over a run file holding a hold request per ticket in
+    `holds`, with one live clump #351 over `live_closure`."""
     cache = str(Path(tmp, "cache"))
     Path(cache).mkdir(parents=True)
     runfile.start("run-t", 5, None, root=cache, repo=REPO)
     runfile.clump("run-t", [351], "/w/351", "sm-351", root=cache)
-    for ticket in waived:
-        runfile.waive("run-t", ticket, "shared-file", "rebase is cheap", root=cache)
+    for ticket in holds:
+        runfile.hold("run-t", ticket, "ruled: wait for #351", root=cache)
+    if setup:
+        setup(cache)
     cand, live = Path(tmp, "candidates.json"), Path(tmp, "live.json")
     cand.write_text(json.dumps(candidates))
     clump = in_flight_clumps()[0]
     clump["closure"] = live_closure
     del clump["job"]
     live.write_text(json.dumps([clump]))
-    return dispatch_waived_run(tmp, free)
+    return dispatch_ruled_run(tmp, free)
 
 
-def dispatch_waived_run(tmp, free="4"):
-    """The same tick again over the files `waived_dispatch` wrote."""
+def dispatch_ruled_run(tmp, free="4"):
+    """The same tick again over the files `ruled_dispatch` wrote."""
     return loop_py(
         "dispatch",
         "--candidates",
@@ -3348,8 +3385,38 @@ def dispatch_waived_run(tmp, free="4"):
     )
 
 
-def test_a_shared_file_waiver_dispatches_past_a_live_workspace_hold_2364(tmp):
-    got = waived_dispatch(
+def test_a_shared_file_dispatches_past_a_live_workspace_by_default_2357(tmp):
+    got = ruled_dispatch(
+        tmp, [{"tickets": [500], "closure": ["desk.js"]}], ["desk.js"], []
+    )
+    assert got.returncode == 0, got
+    assert "dispatch  #500" in got.stdout, got.stdout
+    assert (
+        "overlap   #500  dispatched past #351 in /w/351  over desk.js: "
+        "the later lander merges the integration branch"
+    ) in got.stdout, got.stdout
+    assert "held" not in got.stdout, got.stdout
+
+
+def test_two_overlapping_candidates_both_go_out_in_one_tick_2357(tmp):
+    got = ruled_dispatch(
+        tmp,
+        [
+            {"tickets": [500], "closure": ["desk.js", "a.js"]},
+            {"tickets": [501], "closure": ["desk.js"]},
+        ],
+        ["other.js"],
+        [],
+        free="2",
+    )
+    assert got.returncode == 0, got
+    assert "dispatch  #500" in got.stdout and "dispatch  #501" in got.stdout
+    assert "overlap   #501  dispatched past #500 this tick  over desk.js" in got.stdout
+    assert "held" not in got.stdout, got.stdout
+
+
+def test_a_hold_request_holds_a_live_overlap_and_names_the_reason_2357(tmp):
+    got = ruled_dispatch(
         tmp,
         [
             {"tickets": [500], "closure": ["desk.js"]},
@@ -3359,40 +3426,58 @@ def test_a_shared_file_waiver_dispatches_past_a_live_workspace_hold_2364(tmp):
         [500],
     )
     assert got.returncode == 0, got
-    assert "dispatch  #500" in got.stdout, got.stdout
     assert (
-        "waived    #500  shared-file hold by #351 in /w/351  over desk.js: rebase is cheap"
+        "held      #500  by #351 in /w/351  over desk.js: ruled: wait for #351"
     ) in got.stdout, got.stdout
-    # The waiver is per ticket: the unwaived neighbour stays held.
-    assert "held      #501  by #351" in got.stdout, got.stdout
+    # The request is per ticket: the neighbour dispatches past the same overlap.
+    assert "dispatch  #501" in got.stdout, got.stdout
+    assert "dispatch  #500" not in got.stdout, got.stdout
 
 
-def test_a_shared_file_waiver_dispatches_past_a_same_tick_hold_2364(tmp):
-    got = waived_dispatch(
+def test_a_hold_request_without_an_overlap_dispatches_2357(tmp):
+    got = ruled_dispatch(
+        tmp, [{"tickets": [500], "closure": ["desk.js"]}], ["other.js"], [500]
+    )
+    assert "dispatch  #500" in got.stdout, got.stdout
+    assert "held" not in got.stdout and "overlap" not in got.stdout, got.stdout
+
+
+def test_a_hold_request_on_a_second_ticket_holds_the_clump_2357(tmp):
+    got = ruled_dispatch(
+        tmp, [{"tickets": [501, 502], "closure": ["desk.js"]}], ["desk.js"], [502]
+    )
+    assert "held      #501" in got.stdout, got.stdout
+
+
+def test_a_run_file_with_a_shared_file_waiver_loads_and_dispatches_2357(tmp):
+    # Written before #2357: the waiver is on record and waives nothing.
+    def old_waiver(cache):
+        path = Path(cache, "run-t.json")
+        run = json.loads(path.read_text())
+        run.pop("holds")
+        run["waivers"] = [
+            {"ticket": 500, "hold": "shared-file", "reason": "rebase is cheap"}
+        ]
+        path.write_text(json.dumps(run))
+
+    got = ruled_dispatch(
         tmp,
-        [
-            {"tickets": [500], "closure": ["desk.js", "a.js"]},
-            # Waived by its second ticket: one worker, one set of files.
-            {"tickets": [501, 502], "closure": ["desk.js"]},
-        ],
-        ["other.js"],
-        [502],
+        [{"tickets": [500], "closure": ["desk.js"]}],
+        ["desk.js"],
+        [],
+        setup=old_waiver,
     )
     assert got.returncode == 0, got
     assert "dispatch  #500" in got.stdout, got.stdout
-    assert "dispatch  #501" in got.stdout, got.stdout
-    assert (
-        "waived    #501  shared-file hold by #500 this tick  over desk.js: rebase is cheap"
-    ) in got.stdout, got.stdout
-    assert "held" not in got.stdout, got.stdout
+    assert "overlap   #500" in got.stdout, got.stdout
 
 
-def test_an_open_blocker_waiver_does_not_waive_shared_files_2364(tmp):
-    got = waived_dispatch(
-        tmp, [{"tickets": [500], "closure": ["desk.js"]}], ["desk.js"], []
+def test_an_open_blocker_waiver_does_not_lift_a_requested_hold_2357(tmp):
+    got = ruled_dispatch(
+        tmp, [{"tickets": [500], "closure": ["desk.js"]}], ["desk.js"], [500]
     )
     runfile.waive("run-t", 500, "open-blocker", "ruled", root=str(Path(tmp, "cache")))
-    again = dispatch_waived_run(tmp)
+    again = dispatch_ruled_run(tmp)
     assert "held      #500  by #351" in got.stdout, got.stdout
     assert "held      #500  by #351" in again.stdout, again.stdout
 

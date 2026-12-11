@@ -183,20 +183,18 @@ slices) and take the resume path below, never `runfile.py start`.
    its untracked files into that closure (#1212, #1486), so a file the worker
    reached that no candidate list named still holds the clumps that share it;
    a diff it cannot read refuses the tick. A clump sharing a file with a
-   live workspace, or with a clump picked earlier the same
-   tick, is **off the frontier**
-   (`references/loop.md` § The exclusion rule and what it costs):
-   `loop.py dispatch` picks from what is left, **widest
-   closure first** so a wide clump does not sit behind narrow ones and block
-   them later (#1026), and prints a `held` line for the rest naming its live
-   workspace or the earlier pick. That hold is what keeps clumps that
-   share a file apart: clumps sharing no file run at
-   once. Two consequences,
-   because neither is visible from the frontier's own definition — a run drains
-   **out of ticket order**, and one parked worker can hold every clump
-   sharing its files off the frontier until it lands. A controller reading
-   only "open,
-   unblocked, unclaimed" would dispatch into the collision.
+   live workspace, or with a clump picked earlier the same tick, is
+   **dispatched anyway** (#2357, reversing the shared-file hold;
+   `references/loop.md` § The exclusion rule and what it costs):
+   `loop.py dispatch` picks **widest closure first** so a wide clump does not
+   sit behind narrow ones (#1026), and prints one `overlap` line per overlap
+   naming the clump, the live workspace or earlier pick and the shared paths.
+   The cost is more conflicts in the merge tail, resolved by the later lander:
+   when you see an `overlap` line, tell the later lander's worker the integration
+   branch will move under it, and it merges and reruns as `implement/SKILL.md`
+   already has it. Only a hold request holds a clump (this file's
+   § Holding a clump on a shared file); it prints a `held` line with the reason. A run drains
+   **out of ticket order**, because widest closure goes first.
 6. **Full re-exploration fires on one trigger**: a landing whose diff touched
    a **hub** — a file two or more candidates' closures share
    (`loop.py hub`). Every other landing gets step 5 and nothing more.
@@ -339,19 +337,15 @@ as `unblocked`. The grammar and the sources:
 
 ## Waiving a hold
 
-Dispatch holds a ticket for two reasons, and a ruling by Chris or the parent
-controller may waive either, per ticket (#2364). Record it before you
-dispatch; a ruling that lives only in your context is lost at a restart:
+Dispatch holds a ticket for one reason by default: an open blocker. A ruling
+by Chris or the parent controller may waive it, per ticket (#2364). Record it
+before you dispatch; a ruling that lives only in your context is lost at a
+restart:
 
 ```
-python3 implement-spec/runfile.py waive <run-id> --ticket <n> --hold shared-file|open-blocker --reason <text>
+python3 implement-spec/runfile.py waive <run-id> --ticket <n> --hold open-blocker --reason <text>
 ```
 
-- `shared-file`: `loop.py dispatch` picks the ticket although its closure
-  shares a file with a live workspace or an earlier pick, and prints a `waived`
-  line per hold. A waiver on any ticket of a clump covers the clump, since it
-  is one worker over one set of files. It frees no other clump held by the
-  waived one.
 - `open-blocker`: put the `blocked` ticket into the candidates file as step 2
   adds one. `implement-dispatch --run <run-id>` dispatches it despite its open
   blockers, and puts the reason in the worker's brief. A slice branches from
@@ -363,6 +357,25 @@ There is no command to withdraw a waiver.
 
 Never waive on your own judgment: a hold you think is wrong goes to whoever
 rules.
+
+A shared file is no longer a hold to waive (#2357): a run file written before
+it may carry `shared-file` waivers, which still load and waive nothing.
+
+## Holding a clump on a shared file
+
+A shared file holds nothing by default. Chris or the parent controller may
+still rule that one named ticket waits while its clump overlaps a live
+workspace or an earlier pick; record it before you dispatch:
+
+```
+python3 implement-spec/runfile.py hold <run-id> --ticket <n> --reason <text>
+```
+
+A hold request on any ticket of a clump holds the clump, since it is one
+worker over one set of files. `loop.py dispatch` then prints
+`held      #<n>  by #<holder> ...  over <paths>: <reason>` for it and picks the
+next clump; with no overlap the clump dispatches. There is no command to
+withdraw a hold request.
 
 ## Clumping
 
