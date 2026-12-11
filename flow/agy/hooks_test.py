@@ -100,27 +100,26 @@ REPO_PREFIX = "/home/caneff/.agents/skills/"
 CLAUDE_IMPORT = "@~/.agents/skills/flow/RULES.md"
 AGY_INCLUDE = re.compile(r"^@\[[^\]]+\]\(([^)]+)\)$", re.MULTILINE)
 # Names of a tool or guard one harness has and the other does not.
-HARNESS_ONLY_WORDS = ("Agent call", "agent-model guard", "background-job guard", "invoke_subagent")
-
-
-def _sentences(text: str) -> list[str]:
-    """Each sentence of five words or more outside headings and comments, bullet
-    markers dropped and whitespace collapsed, so a re-wrapped copy still matches."""
-    text = re.sub(r"<!--.*?-->", " ", text, flags=re.DOTALL)
-    body = " ".join(
-        re.sub(r"^- ", "", line.strip())
-        for line in text.splitlines()
-        if not line.startswith("#")
-    )
-    flat = " ".join(body.split())
-    return [s for s in re.split(r"(?<=[.!?])\s+", flat) if len(s.split()) >= 5]
+HARNESS_ONLY_WORDS = (
+    "Agent call",
+    "agent-model guard",
+    "background-job guard",
+    "invoke_subagent",
+)
 
 
 def _flat(text: str) -> str:
-    """The whole text on one line, bullet markers dropped, whitespace collapsed."""
-    return " ".join(
-        " ".join(re.sub(r"^- ", "", line.strip()) for line in text.splitlines()).split()
-    )
+    """The whole text on one line, bullet markers and bold dropped, whitespace
+    collapsed, so a re-wrapped or re-bolded copy still matches."""
+    lines = (re.sub(r"^- ", "", line.strip()) for line in text.splitlines())
+    return " ".join(" ".join(lines).replace("**", "").split())
+
+
+def _sentences(text: str) -> list[str]:
+    """Each sentence of five words or more outside headings and comments."""
+    text = re.sub(r"<!--.*?-->", " ", text, flags=re.DOTALL)
+    body = "\n".join(line for line in text.splitlines() if not line.startswith("#"))
+    return [s for s in re.split(r"(?<=[.!?])\s+", _flat(body)) if len(s.split()) >= 5]
 
 
 def test_both_harnesses_import_the_shared_rules_and_restate_none() -> None:

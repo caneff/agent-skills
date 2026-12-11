@@ -17,7 +17,8 @@ flow/agy/rules/AGENTS.md. Wording that names one harness's tool goes there. -->
 - **Gate 2 — code or not:** code (executed, imported or wired into the
   harness; a `SKILL.md`; any mixed diff) takes the code lane in its own
   workspace, never the primary checkout; the rest auto-ships on the default
-  branch.
+  branch. A repo's declared one-off lane (`claude/WORKFLOW.md` § Gate 2)
+  also auto-ships.
 - A denied step is reported verbatim and stops; never reach it another way.
 - **Commit identity comes from the checkout:** never `-c user.email` or
   `-c user.name`. The commit-identity guard enforces it.

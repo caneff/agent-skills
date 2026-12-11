@@ -7,9 +7,10 @@ no commit here. Fails when an import cannot be read (an unread import is not
 zero words), and when a pointer line names a path that does not exist or names
 no action: those are this repo's own text.
 
-A pointer line is any line naming a backticked absolute or `~/` path to a
-Markdown doc, in CLAUDE.md or a file it imports from this repo; it must read "Before you <action>: read `<path>`". Every
-backticked absolute or `~/` path must exist. `~/.agents/skills/` is this repo,
+A pointer line is any line, in CLAUDE.md or a file it imports from this
+repo, naming a backticked absolute or `~/` path to a Markdown doc; it must
+read "Before you <action>: read `<path>`". Every backticked absolute or `~/`
+path must exist. `~/.agents/skills/` is this repo,
 so those paths resolve into the checkout under test (--root): a doc a branch
 adds is found before it merges, and one a branch deletes is missed before it
 merges. Words are counted as `wc -w` counts them.

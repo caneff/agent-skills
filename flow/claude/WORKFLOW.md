@@ -1,7 +1,7 @@
 # Workflow detail (read when landing work, touching issues, or choosing a lane)
 
-Pointer target for `flow/RULES.md` § Hard rules. The one-line rules there are the
-invariants; this file holds their exceptions and mechanics.
+Pointer target for `flow/RULES.md` § Hard rules. The one-line rules there
+are the invariants; this file holds their exceptions and mechanics.
 
 ## Gate 1 — whose repo
 

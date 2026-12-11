@@ -10,8 +10,6 @@ pins both).
 
 ## Antigravity CLI differences
 
-- **Gate 2, continued:** a repo's declared one-off lane, in
-  `~/.agents/skills/flow/claude/WORKFLOW.md`, also auto-ships.
 - Every `invoke_subagent` call passes `Model`.
 - **Gate 2's code lane** runs via `implement/SKILL.md`: TDD,
   `/multi-axis-code-review` with 3 parallel `diff-reviewer` axes,
