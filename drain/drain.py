@@ -1999,26 +1999,45 @@ def verify_pr(ctx, branch, anchor, kind):
 RERAN_HEADS = set()  # `(repo, head sha)` whose failed checks were re-run: one re-run per head
 
 
+RERUN_SETTLE_STATES = {"UNSTABLE", "BLOCKED", "CLEAN"}  # a red check is the only fault
+RERUN_WAIT_SECONDS = 120  # how long GitHub may keep showing the failed run
+
+
 def rerun_failed_checks(ctx, branch, exc):
     """Re-run the Actions runs behind a failed check, once per head sha (#2403): a
     runner fault (a failed apt fetch) is a red check with no code failure, and
-    handing the PR to Chris for it costs a human turn. True when a re-run was
-    started, so the caller settles again; False when no failed check has a run
-    to re-run, or a re-run call failed (the failure is then the original one)."""
+    handing the PR to Chris for it costs a human turn. Then wait until the PR no
+    longer reads the old failure, so the caller's settle sees the re-run, not the
+    red it replaced. True when a re-run was started; False when the PR has a
+    fault besides the red check (a conflict), a failed check has no run to
+    re-run, the head was re-run already, or a re-run call failed."""
     runs = exc.failed_runs
-    key = (ctx.repo, (exc.view or {}).get("headRefOid"))
-    if not runs or key in RERAN_HEADS:  # the worker's retry reads the same red head
+    view = exc.view or {}
+    key = (ctx.repo, view.get("headRefOid"))
+    if (
+        not runs
+        or not key[1]
+        or view.get("mergeStateStatus") not in RERUN_SETTLE_STATES
+        or key in RERAN_HEADS  # the worker's retry reads the same red head
+    ):
         return False
     RERAN_HEADS.add(key)
     try:
         for run_id in runs:
             ctx.tracker.rerun_failed(run_id)
-    except tracker.TrackerError:
+    except tracker.TrackerError as err:
+        say(f"re-run of failed checks refused on {view.get('url') or branch}: {err}")
         return False
     say(
-        f"re-ran failed checks on {(exc.view or {}).get('url') or branch}: "
+        f"re-ran failed checks on {view.get('url') or branch}: "
         f"run {', '.join(map(str, runs))} ({exc})"
     )
+    read = pr_settle.gh_reader(branch, ctx.repo, tracker=ctx.tracker)
+    deadline = time.monotonic() + RERUN_WAIT_SECONDS
+    while time.monotonic() < deadline:
+        if not pr_settle.classify(read()["statusCheckRollup"])[1]:
+            break
+        time.sleep(pr_settle.POLL_SECONDS)
     return True
 
 

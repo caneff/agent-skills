@@ -275,9 +275,13 @@ def test_a_failed_check_names_the_runs_behind_it():
         dict(run_check("COMPLETED", "SUCCESS", "c"), detailsUrl=url % 12),
         dict(run_check("COMPLETED", "FAILURE", "d"), detailsUrl="https://x.test/ci"),
     ]
-    assert pr_settle.failed_run_ids(checks) == [11]
-    exc, _, _ = settle_seq([view("UNSTABLE", checks=checks)])
+    assert pr_settle.failed_run_ids(checks[:3]) == [11]
+    # one failed check with no run behind it: re-running the rest cannot help
+    assert pr_settle.failed_run_ids(checks) == []
+    exc, _, _ = settle_seq([view("UNSTABLE", checks=checks[:3])])
     assert exc.failed_runs == [11]
+    status = {"__typename": "StatusContext", "context": "ext", "state": "FAILURE"}
+    assert pr_settle.failed_run_ids(checks[:1] + [status]) == []
 
 
 def test_a_failed_check_fails_at_once_even_with_others_running():

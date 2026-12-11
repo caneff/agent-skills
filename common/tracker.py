@@ -659,7 +659,6 @@ class MemoryTracker:
         self.edges = []  # (issue number, blocker as written) per native blocked-by edge added
         self.comments = []
         self.merges = []
-        self.reruns = []  # run ids `rerun_failed` was asked for
 
     def _check(self, op, key=None):
         for name in (f"{op}:{key}", op):
@@ -738,7 +737,6 @@ class MemoryTracker:
 
     def rerun_failed(self, run_id):
         self._check("rerun_failed", run_id)
-        self.reruns.append(run_id)
 
     def create_issue(self, title, body, labels, blockers=()):
         self._check("create_issue")

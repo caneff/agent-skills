@@ -148,14 +148,18 @@ elif args[:2] == ["pr", "view"]:
         pr["status"] = seq[min(pr.get("reads", 0), len(seq) - 1)]
         pr["reads"] = pr.get("reads", 0) + 1
         save()
-    if state.get("reruns") and not os.environ.get("RERUN_FAILS"):
+    lag = int(os.environ.get("RERUN_LAG", 0))  # reads that still show the replaced red run
+    if state.get("reruns") and pr.get("lagged", 0) < lag:
+        pr["lagged"] = pr.get("lagged", 0) + 1
+        save()
+        state["reruns"] = []  # shown as before the re-run, for this read only
+    green = state.get("reruns") and not os.environ.get("RERUN_FAILS")
+    if green:
         pr["status"] = "CLEAN"  # the re-run went green, so GitHub reads the PR CLEAN
     out({"isDraft": pr["draft"], "mergeStateStatus": pr["status"], "state": "OPEN",
          "statusCheckRollup": [dict(__typename="CheckRun", name="gate", status="COMPLETED",
                                     detailsUrl=os.environ.get("CHECK_URL", "https://github.com/o/r/actions/runs/777/job/1"),
-                                    conclusion=(os.environ.get("CHECK_CONCLUSION", "SUCCESS")
-                                                if not state.get("reruns") or os.environ.get("RERUN_FAILS")
-                                                else "SUCCESS"))],
+                                    conclusion="SUCCESS" if green else os.environ.get("CHECK_CONCLUSION", "SUCCESS"))],
          "headRefOid": pr["head"], "url": pr["url"], "number": pr["number"],
          "closingIssuesReferences": [dict(number=n) for n in pr["closes"]], "body": pr.get("body", ""),
          "mergeCommit": {"oid": "m" + pr["head"]}})
@@ -1030,8 +1034,20 @@ def test_a_check_still_red_after_its_rerun_is_handed_over(sb):
     assert "has a failed check: gate" in sb.handed_comment(1)[0]
 
 
+def test_a_rerun_is_waited_on_while_github_still_shows_the_old_red(sb):
+    sb.write_state({1: {}})
+    sb.drain("--once", env=dict(RED, RERUN_LAG="2", PR_SETTLE_POLL="0"))
+    assert [m[0] for m in sb.state()["merged"]] == [[1]]
+    assert sb.state()["reruns"] == ["777"]
+
+
 @pytest.mark.parametrize(
-    "env", [{"CHECK_URL": "https://example.com/ci/9"}, {"RERUN_REFUSED": "1"}]
+    "env",
+    [
+        {"CHECK_URL": "https://example.com/ci/9"},
+        {"RERUN_REFUSED": "1"},
+        {"STATUS": "DIRTY"},  # a conflict is no runner fault
+    ],
 )
 def test_a_failed_check_with_nothing_to_rerun_is_handed_over_as_before(sb, env):
     sb.write_state({1: {}})

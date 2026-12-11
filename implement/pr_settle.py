@@ -128,16 +128,23 @@ RUN_URL = re.compile(r"/actions/runs/(\d+)(?:/|$)")
 
 
 def failed_run_ids(rollup):
-    """The Actions run ids of the CheckRuns in `rollup` that completed badly,
-    each once, in order. A failed check with no run URL (a commit status, an
-    external app) has no run to re-run and contributes none."""
+    """The Actions run ids behind the failed checks in `rollup`, each once, in
+    order; empty when any failed check has no run URL (a commit status, an
+    external app), since re-running the others cannot make the PR pass."""
+    failed = [
+        c
+        for c in rollup
+        if c.get("status") == "COMPLETED" and c.get("conclusion") not in PASSING
+    ]  # a commit status has no `status`, so it never counts here
     ids = []
-    for check in rollup:
-        if check.get("status") != "COMPLETED" or check.get("conclusion") in PASSING:
-            continue  # a commit status has no `status`, so it never gets here
+    for check in failed:
         match = RUN_URL.search(check.get("detailsUrl") or "")
-        if match and int(match.group(1)) not in ids:
+        if not match:
+            return []
+        if int(match.group(1)) not in ids:
             ids.append(int(match.group(1)))
+    if len(failed) != len(classify(rollup)[1]):
+        return []  # a failed commit status beside them
     return ids
 
 
