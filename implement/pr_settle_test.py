@@ -281,7 +281,7 @@ def test_a_failed_check_names_the_runs_behind_it():
     exc, _, _ = settle_seq([view("UNSTABLE", checks=checks[:3])])
     assert exc.failed_runs == [11]
     status = {"__typename": "StatusContext", "context": "ext", "state": "FAILURE"}
-    assert pr_settle.failed_run_ids(checks[:1] + [status]) == []
+    assert pr_settle.failed_run_ids([*checks[:1], status]) == []
 
 
 def test_a_failed_check_fails_at_once_even_with_others_running():

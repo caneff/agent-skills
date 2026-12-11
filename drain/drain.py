@@ -1944,6 +1944,7 @@ def verify_pr(ctx, branch, anchor, kind):
     """The PR's settled view: not draft and CLEAN, waited for rather than
     refused on UNKNOWN or a check still running (`pr_settle.py` has the
     limits), then its closures and the seam."""
+
     def settle():
         return pr_settle.settle(
             pr_settle.gh_reader(
@@ -1996,7 +1997,8 @@ def verify_pr(ctx, branch, anchor, kind):
     return view
 
 
-RERAN_HEADS = set()  # `(repo, head sha)` whose failed checks were re-run: one re-run per head
+# `(repo, head sha)` whose failed checks were re-run: one re-run per head
+RERAN_HEADS = set()
 
 
 RERUN_SETTLE_STATES = {"UNSTABLE", "BLOCKED", "CLEAN"}  # a red check is the only fault
