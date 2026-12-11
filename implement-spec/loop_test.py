@@ -1974,6 +1974,41 @@ def test_the_cli_sweep_refuses_a_box_with_no_herdr_rather_than_reporting_death(t
     assert "unreachable" not in got.stdout, got.stdout
 
 
+def test_the_cli_sweep_reads_a_subagent_in_a_workers_file_as_the_run_file_does(tmp):
+    """A clump with no `kind` whose workspace is its own agent's isolation worktree
+    is a subagent, so herdr is never asked and it is not read as vanished."""
+    bindir = str(Path(tmp, "bin"))
+    Path(bindir).mkdir()
+    stub = str(Path(bindir, "herdr"))
+    with Path(stub).open("w") as fh:
+        fh.write(HERDR_STUB)
+    Path(stub).chmod(0o755)
+    workers = str(Path(tmp, "workers.json"))
+    calls = str(Path(tmp, "calls"))
+    with Path(workers).open("w") as fh:
+        json.dump(
+            [
+                {
+                    "tickets": [5],
+                    "workspace": "/r/.claude/worktrees/agent-ab12",
+                    "agent": "ab12",
+                }
+            ],
+            fh,
+        )
+    env = dict(os.environ, PATH=bindir + os.pathsep + os.environ["PATH"], CALLS=calls)
+    got = subprocess.run(
+        [sys.executable, LOOP, "sweep", "--workers", workers],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env=env,
+    )
+    assert got.returncode == 0, got
+    assert "not probed" in got.stdout, got.stdout
+    assert "vanished" not in got.stdout, got.stdout
+
+
 @pytest.mark.parametrize(
     "content",
     ['{"tickets": [1]}', '[{"tickets": []}]', '[{"tickets": ["1"]}]', "not json"],
@@ -3360,3 +3395,28 @@ def test_an_open_blocker_waiver_does_not_waive_shared_files_2364(tmp):
     again = dispatch_waived_run(tmp)
     assert "held      #500  by #351" in got.stdout, got.stdout
     assert "held      #500  by #351" in again.stdout, again.stdout
+
+
+def test_the_sweep_does_not_probe_a_subagent_and_never_calls_it_vanished():
+    asked = []
+
+    def get(agent, timeout):
+        asked.append(agent)
+        return {"error": {"code": "agent_not_found", "message": "no such agent"}}
+
+    clumps = [
+        {
+            "tickets": [901],
+            "agent": "a503d30c019106b32",
+            "kind": "subagent",
+            "workspace": "/w/.claude/worktrees/agent-a503d30c019106b32",
+        },
+        {"tickets": [902], "agent": "repo-902", "kind": "pane", "workspace": "/w/b"},
+    ]
+    state = loop.sweep(clumps, get)
+    assert asked == ["repo-902"], asked
+    assert state["calls"] == 1, state
+    assert [w["verdict"] for w in state["workers"]] == ["not probed", "vanished"]
+    assert [w["tickets"] for w in state["vanished"]] == [[902]], state
+    first = loop.render_sweep(state).splitlines()[0]
+    assert first.startswith("not probed") and "#901" in first, first

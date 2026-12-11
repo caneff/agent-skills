@@ -975,6 +975,8 @@ fn help_documents_both_modes() {
         "for the lowest number named",
         "Integration branch: a spec with more than one slice",
         "git config branch.implement-<n>.base reads spec-<p>",
+        "--subagent --run <run-id>",
+        "Subagent mode (--subagent)",
     ] {
         assert!(text.contains(want), "help lacks {want:?}:\n{text}");
     }
@@ -4175,5 +4177,112 @@ fn a_waiver_list_that_cannot_be_read_is_a_refusal_that_says_so() {
     ] {
         let (f, out, repo) = blocked_dispatch(waivers, true);
         assert!(refused(&out, &f.calls(), &repo, "395", "waivers"), "{waivers}: {}", out_text(&out));
+    }
+}
+
+/// A dispatch of slice #395 of spec #500 in `--subagent` mode, run `run-1`.
+fn subagent_slice(extra: &[(&'static str, &'static str)], args: &[&str]) -> (Fixture, std::path::PathBuf, std::process::Output) {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    push_integration_branch(&repo, "spec-500");
+    seed_run_file(&f, None, "run-1");
+    let scenario = with(&with(&default_scenario(), &[("GH_PARENT_395", "500"), ("GH_PARENT_396", "500")]), extra);
+    let mut argv = vec!["--repo", repo.to_str().unwrap(), "--subagent"];
+    argv.extend(args);
+    let out = f.dispatch(&argv, &scenario);
+    (f, repo, out)
+}
+
+/// The slice prompt `--subagent` prints: the report's last line.
+fn printed_prompt(out: &std::process::Output) -> String {
+    support::stdout(out).lines().last().unwrap_or("").to_string()
+}
+
+#[test]
+fn subagent_mode_claims_records_the_base_and_prints_the_slice_prompt() {
+    let (f, repo, out) = subagent_slice(&[], &["--run", "run-1", "395"]);
+    assert!(out.status.success(), "{}", out_text(&out));
+    let calls = f.calls();
+    assert!(
+        calls.contains("issue edit 395 --repo caneff/sudokumaker-custom-constraints --remove-label ready-for-agent --add-label in-progress --add-assignee @me"),
+        "not claimed as pane mode claims: {calls}"
+    );
+    assert_eq!(git_out(&repo, &["config", "--get", "branch.implement-395.base"]), "spec-500");
+    let prompt = printed_prompt(&out);
+    assert!(prompt.starts_with("/implement 395 --tier heavy --controller subagent --run run-1 -- Slice of spec #500: "), "{prompt}");
+    assert!(prompt.contains("selector_check.py command --root . --slice --base origin/spec-500"), "no slice note: {prompt}");
+    assert!(prompt.contains("git switch -c implement-395 origin/spec-500"), "{prompt}");
+}
+
+#[test]
+fn subagent_mode_makes_no_worktree_branch_or_pane() {
+    let (f, repo, out) = subagent_slice(&[], &["--run", "run-1", "395"]);
+    assert!(out.status.success(), "{}", out_text(&out));
+    assert!(!repo.join(".claude/worktrees/implement-395").exists());
+    assert_eq!(git_out(&repo, &["rev-parse", "--verify", "-q", "refs/heads/implement-395"]), "");
+    // The reflog's oldest entry is the fork point once the slice switches in;
+    // a sha recorded now would be a guess at where it will start.
+    assert_eq!(git_out(&repo, &["config", "--get", "branch.implement-395.forkpoint"]), "");
+    let calls = f.calls();
+    for banned in ["herdr worktree", "herdr pane", "herdr agent start", "herdr agent prompt"] {
+        assert!(!calls.contains(banned), "{banned}: {calls}");
+    }
+}
+
+#[test]
+fn subagent_mode_ignores_the_worktree_claude_code_makes_for_it() {
+    // The subagent's worktree is `.claude/worktrees/agent-<id>`, made by
+    // Claude Code after the prep: the prep is the last chance to ignore it.
+    let (_f, repo, out) = subagent_slice(&[], &["--run", "run-1", "395"]);
+    assert!(out.status.success(), "{}", out_text(&out));
+    std::fs::create_dir_all(repo.join(".claude/worktrees/agent-a1b2")).unwrap();
+    std::fs::write(repo.join(".claude/worktrees/agent-a1b2/f"), "x").unwrap();
+    assert_eq!(git_out(&repo, &["status", "--porcelain"]), "", "the subagent's worktree shows in git status");
+}
+
+#[test]
+fn subagent_mode_reports_a_stripped_documentation_label() {
+    let (_f, _repo, out) = subagent_slice(
+        &[("GH_LABELS", "documentation,ready-for-agent"), ("GH_BODY", "Reword the step in `multi-axis-code-review/SKILL.md` § 6.")],
+        &["--run", "run-1", "395"],
+    );
+    assert!(out.status.success(), "{}", out_text(&out));
+    let prepared = support::stdout(&out).lines().find(|l| l.starts_with("prepared ")).unwrap_or("").to_string();
+    assert!(
+        prepared.contains("documentation label stripped: #395 names multi-axis-code-review/SKILL.md"),
+        "{prepared}"
+    );
+}
+
+#[test]
+fn subagent_mode_carries_the_clump_and_chris_merges() {
+    let (_f, _repo, out) = subagent_slice(&[("GH_LABELS", "ready-for-human")], &["--run", "run-1", "--clump", "396", "395"]);
+    assert!(out.status.success(), "{}", out_text(&out));
+    let prompt = printed_prompt(&out);
+    assert!(prompt.starts_with("/implement 395 396 --tier heavy --controller subagent --chris-merges --run run-1 -- Slice of spec #500"), "{prompt}");
+    assert!(prompt.contains("-- Clump: "), "{prompt}");
+}
+
+#[test]
+fn subagent_mode_refuses_a_ticket_that_is_no_slice_before_the_claim() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    seed_run_file(&f, None, "run-1");
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--subagent", "--run", "run-1", "395"], &default_scenario());
+    assert!(refused(&out, &f.calls(), &repo, "395", "--subagent dispatches only a slice"), "{}", out_text(&out));
+}
+
+#[test]
+fn subagent_mode_refuses_the_flags_that_cannot_go_with_it() {
+    for (args, want) in [
+        (vec!["395"], "--subagent needs --run"),
+        (vec!["--run", "run-1", "--controller", "x", "395"], "--subagent takes no --controller"),
+        (vec!["--spec", "395"], "--subagent only goes with a plain dispatch"),
+        (vec!["--await-slot"], "--await-slot takes only"),
+    ] {
+        let (f, repo, out) = subagent_slice(&[], &args);
+        assert!(refused(&out, &f.calls(), &repo, "395", want), "{args:?}: {}", out_text(&out));
     }
 }

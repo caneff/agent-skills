@@ -15,14 +15,15 @@ It holds the run id, the slot budget, the controller's herdr agent name, the
 **target repo** (the absolute path of the primary checkout of the repo the
 run works on, which `loop.py dispatch` prints into every `implement-dispatch`
 command and `counts.py --repo` is checked against), and one entry per
-clump — its ticket list, its workspace, its worker's **herdr agent name**, and
-its squash sha once it lands — or, for a clump that closed with no landing
-of its own, the reason it closed. It also holds the **waivers**: per ticket, a
-ruling that dispatch goes past that ticket's shared-file hold
-(`loop.py dispatch` reads it) or its open-blocker hold (`implement-dispatch
---run` reads it). `resume`
-reads it back and splits the clumps against the agents that are alive: the
-live workers to re-announce the controller to, the vanished ones to
+clump — its ticket list, its workspace, its worker's kind (a `herdr`
+**pane** or a background **subagent**) and name (the herdr agent name, or the
+subagent's agent id), and its squash sha once it lands — or, for a clump that
+closed with no landing of its own, the reason it closed. It also holds the
+**waivers**: per ticket, a ruling that dispatch goes past that ticket's
+shared-file hold (`loop.py dispatch` reads it) or its open-blocker hold
+(`implement-dispatch --run` reads it). `resume` reads it back and splits the
+clumps against the agents that are alive: the live workers to re-announce the
+controller to, the subagents to resume by message, the vanished ones to
 reconcile by hand, the landings already banked, and the clumps closed with no
 landing. Only the controller writes.
 
@@ -90,6 +91,14 @@ NEW_CLUMP_JOB = {"state": "none", "cores": 0}
 # the merge check never accepts them.
 SIDECAR_OUTCOMES = ("fixed", "moved", "disputed")
 LEGACY_OUTCOMES = ("filed", "handed-back", "leftover")
+
+
+# What a clump's worker is: a `herdr` pane, or a background subagent of the
+# controller's session, which herdr never lists.
+PANE, SUBAGENT = "pane", "subagent"
+# The directory name Claude Code gives an isolation worktree: this, then the
+# agent id.
+_AGENT_TREE = "agent-"
 
 
 # The two holds a ruling may waive.
@@ -324,6 +333,14 @@ def load(run_id, root=None):
             ticket_numbers(entry["tickets"])
             named(entry["workspace"], "workspace path")
             named(entry["agent"], "herdr agent name")
+            # Filled in from the worktree's name: a run file written before
+            # kinds were recorded.
+            kind = entry.get("kind")
+            if kind is None:
+                kind = worker_kind(entry["workspace"], entry["agent"])
+            elif kind not in (PANE, SUBAGENT):
+                raise RunFileError(f"has a clump of no known kind: {kind!r}")
+            entry["kind"] = kind
             # Filled in rather than demanded: a run file written before jobs
             # were recorded is still that controller's run.
             entry["job"] = job_record(entry.get("job"))
@@ -536,10 +553,20 @@ def named(value, what):
     return value
 
 
+def worker_kind(workspace, agent):
+    """`SUBAGENT` when `workspace` is the isolation worktree of `agent`
+    (`.claude/worktrees/agent-<id>`), else `PANE`. Read from the path
+    `git worktree list` gives, so no flag has to be remembered."""
+    return SUBAGENT if Path(workspace).name == _AGENT_TREE + agent else PANE
+
+
 def clump(run_id, tickets, workspace, agent, root=None):
     """Register a clump under its lowest ticket: its ticket list, its
     workspace, and the **herdr agent name** its worker answers to. A session
-    name does not survive a restart; the herdr agent name does.
+    name does not survive a restart; the herdr agent name does. A subagent
+    worker is named by its agent id and registered with its own worktree,
+    which is what records its kind (`worker_kind`); another agent's worktree
+    is refused, since it would read as a pane herdr has lost.
 
     Registering the same lowest ticket again moves the workspace and the agent
     and keeps the landing sha — a clump redispatched after a park is the same
@@ -550,6 +577,12 @@ def clump(run_id, tickets, workspace, agent, root=None):
     tickets = ticket_numbers(tickets)
     workspace = named(workspace, "workspace path")
     agent = named(agent, "herdr agent name")
+    kind = worker_kind(workspace, agent)
+    if kind == PANE and Path(workspace).name.startswith(_AGENT_TREE):
+        raise RunFileError(
+            f"{workspace} is a subagent's worktree, but not of agent {agent!r}: "
+            f"--agent is the id after `{_AGENT_TREE}`"
+        )
     with locked(run_id, root):
         run = load(run_id, root)
         same = next((c for c in run["clumps"] if c["tickets"][0] == tickets[0]), None)
@@ -572,6 +605,7 @@ def clump(run_id, tickets, workspace, agent, root=None):
             "tickets": tickets,
             "workspace": workspace,
             "agent": agent,
+            "kind": kind,
             "landed": same["landed"] if same else None,
             # A closed clump registered again is dispatched again.
             "closed": None,
@@ -709,19 +743,23 @@ def settled(entry):
 
 
 def reconcile(run, live_agents):
-    """Split a run's clumps four ways against the agents that are alive:
-    the live workers to re-announce to, the vanished ones a controller has to
-    reconcile by hand, the landings, and the clumps closed with no landing. A
+    """Split a run's clumps five ways against the agents that are alive:
+    the live workers to re-announce to, the subagents to resume by message
+    (herdr lists none, so `live_agents` says nothing about one), the vanished
+    ones a controller has to reconcile by hand, the landings, and the clumps
+    closed with no landing. A
     landed or closed clump is in neither working bucket however its worker
     looks — its slot is free and its outcome is final.
     """
     live = set(live_agents)
-    announce, vanished, landed, closed = [], [], [], []
+    announce, message, vanished, landed, closed = [], [], [], [], []
     for entry in run["clumps"]:
         if entry["landed"]:
             landed.append(entry)
         elif entry["closed"]:
             closed.append(entry)
+        elif entry["kind"] == SUBAGENT:
+            message.append(entry)
         elif entry["agent"] in live:
             announce.append(entry)
         else:
@@ -730,7 +768,7 @@ def reconcile(run, live_agents):
     # worker may still be holding its tickets, so refilling its slot before
     # anyone has reconciled it puts a second worker in the same files. Only a
     # landing or a close frees a slot for certain.
-    held = len(announce) + len(vanished)
+    held = len(announce) + len(message) + len(vanished)
     return {
         "run_id": run["run_id"],
         "slots": run["slots"],
@@ -738,6 +776,7 @@ def reconcile(run, live_agents):
         "free": max(0, run["slots"] - held),
         "held": held,
         "announce": announce,
+        "message": message,
         "vanished": vanished,
         "landed": landed,
         "closed": closed,
@@ -776,7 +815,7 @@ def render(run):
         )
         lines.append(
             f"clump #{entry['tickets'][0]}  {tickets_of(entry)}  "
-            f"{entry['agent']}  {entry['workspace']}  {state}  "
+            f"{entry['kind']} {entry['agent']}  {entry['workspace']}  {state}  "
             f"{render_job(entry.get('job'))}  "
             f"{render_pr_up(entry.get('pr_up'))}"
         )
@@ -806,8 +845,9 @@ def tickets_of(entry):
 
 def render_resume(state):
     """What resume owes the controller: the slot budget it recovered, the live
-    workers to re-announce itself to, the vanished ones to reconcile by hand,
-    the landings already banked, and the clumps closed with no landing."""
+    workers to re-announce itself to, the subagents to resume by message, the
+    vanished ones to reconcile by hand, the landings already banked, and the
+    clumps closed with no landing."""
     lines = [
         f"run {state['run_id']}  slots {state['slots']}  "
         f"held {state['held']}  free {state['free']}  "
@@ -816,6 +856,12 @@ def render_resume(state):
     lines.extend(
         f"re-announce  {entry['agent']}  {tickets_of(entry)}  {entry['workspace']}"
         for entry in state["announce"]
+    )
+    if state["message"]:
+        lines.append("resume by `SendMessage` to the agent id:")
+    lines.extend(
+        f"  subagent   {entry['agent']}  {tickets_of(entry)}  {entry['workspace']}"
+        for entry in state["message"]
     )
     lines.extend(
         f"vanished     {entry['agent']}  {tickets_of(entry)}  {entry['workspace']}"
@@ -874,7 +920,8 @@ def main(argv):
     reg.add_argument(
         "--agent",
         required=True,
-        help="the worker's herdr agent name, not its session name",
+        help="the worker's herdr agent name, not its session name; a "
+        "subagent's agent id, with its own worktree as --workspace",
     )
 
     done = subs.add_parser("land", help="record a clump's squash sha")

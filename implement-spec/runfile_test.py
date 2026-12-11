@@ -1423,3 +1423,66 @@ def test_waive_refuses_a_reason_that_would_poison_the_run_file_2364(cache, reaso
     with pytest.raises(runfile.RunFileError, match="waiver reason"):
         runfile.waive("run-w", 901, "shared-file", reason, root=cache)
     assert runfile.load("run-w", cache)["waivers"] == []
+
+
+AGENT_ID = "a503d30c019106b32"
+AGENT_TREE = f"/w/.claude/worktrees/agent-{AGENT_ID}"
+
+
+def test_a_subagent_worktree_registers_its_clump_as_a_subagent(cache):
+    runfile.start("run-1", slots=3, root=cache, repo=REPO)
+    runfile.clump("run-1", [901], AGENT_TREE, AGENT_ID, root=cache)
+    runfile.clump("run-1", [902], "/w/implement-902", "repo-902", root=cache)
+    got = runfile.load("run-1", root=cache)["clumps"]
+    assert [c["kind"] for c in got] == ["subagent", "pane"], got
+    assert got[0]["agent"] == AGENT_ID and got[0]["workspace"] == AGENT_TREE, got
+
+
+def test_a_subagent_worktree_of_another_agent_is_refused(cache):
+    runfile.start("run-1", slots=3, root=cache, repo=REPO)
+    with pytest.raises(runfile.RunFileError, match="agent-"):
+        runfile.clump("run-1", [901], AGENT_TREE, "a8cbf76fd34332d0e", root=cache)
+    assert runfile.load("run-1", root=cache)["clumps"] == []
+
+
+def test_a_clump_written_before_kinds_reads_back_as_a_pane(
+    three_clumps, hand_edit_clump
+):
+    hand_edit_clump(0, kind=...)
+    got = runfile.load("run-1", root=three_clumps)["clumps"]
+    assert got[0]["kind"] == "pane", got
+
+
+def test_a_subagent_clump_written_before_kinds_reads_back_as_a_subagent(
+    cache, hand_edit_clump
+):
+    runfile.start("run-1", slots=3, root=cache, repo=REPO)
+    runfile.clump("run-1", [901], AGENT_TREE, AGENT_ID, root=cache)
+    hand_edit_clump(0, kind=...)
+    assert runfile.load("run-1", root=cache)["clumps"][0]["kind"] == "subagent"
+
+
+def test_a_clump_kind_the_code_does_not_know_is_refused(three_clumps, hand_edit_clump):
+    hand_edit_clump(0, kind="tab")
+    with pytest.raises(runfile.RunFileError, match="tab"):
+        runfile.load("run-1", root=three_clumps)
+
+
+def test_resume_lists_subagents_apart_from_pane_workers(three_clumps, cli):
+    runfile.clump("run-1", [907], AGENT_TREE, AGENT_ID, root=three_clumps)
+    out = cli("resume", "run-1", "--live", "agent-a").stdout.splitlines()
+    head = out.index("resume by `SendMessage` to the agent id:")
+    assert out[head + 1] == f"  subagent   {AGENT_ID}  #907  {AGENT_TREE}", out
+    others = [line for line in out if line.startswith(("re-announce", "vanished"))]
+    assert not any(AGENT_ID in line for line in others), out
+    # It still holds its slot until it lands or closes.
+    assert "held 3  free 0" in out[0], out
+
+
+def test_show_names_each_clumps_kind(cache, cli):
+    runfile.start("run-1", slots=3, root=cache, repo=REPO)
+    runfile.clump("run-1", [901], AGENT_TREE, AGENT_ID, root=cache)
+    runfile.clump("run-1", [902], "/w/implement-902", "repo-902", root=cache)
+    out = cli("show", "run-1").stdout
+    assert f"subagent {AGENT_ID}  {AGENT_TREE}" in out, out
+    assert "pane repo-902  /w/implement-902" in out, out

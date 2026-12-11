@@ -27,10 +27,10 @@ python3 implement-spec/runfile.py resume   <run-id> --live a,b [--controller <ag
   "repo": "/home/c/src/x",
   "clumps": [
     {"tickets": [901, 902], "workspace": "/home/c/src/x/.claude/worktrees/implement-901",
-     "agent": "implement-901-42", "job": {"state": "running", "cores": 8},
+     "agent": "implement-901-42", "kind": "pane", "job": {"state": "running", "cores": 8},
      "pr_up": null, "landed": null, "closed": null},
     {"tickets": [905], "workspace": "/home/c/src/x/.claude/worktrees/implement-905",
-     "agent": "implement-905-7", "job": {"state": "none", "cores": 0},
+     "agent": "implement-905-7", "kind": "pane", "job": {"state": "none", "cores": 0},
      "pr_up": 950,
      "landed": "0123456789abcdef0123456789abcdef01234567", "closed": null}
   ],
@@ -50,6 +50,13 @@ python3 implement-spec/runfile.py resume   <run-id> --live a,b [--controller <ag
   landing or a close frees a slot for certain.
 - **The controller** is the controller's own **herdr agent name**, rewritten
   by `resume --controller <name>` on every resume.
+- **A clump's kind** is `pane` or `subagent`. A subagent is registered with
+  its agent id as `--agent` and its isolation worktree
+  (`.claude/worktrees/agent-<id>`, from `git worktree list`) as
+  `--workspace`; that path is what records the kind, and another agent's
+  worktree is refused. A run file from before kinds reads the same way.
+  `resume` lists subagent clumps apart, to be resumed by `SendMessage` to the
+  agent id, and `loop.py sweep` does not probe herdr for them.
 - **A clump** is keyed by its **lowest ticket** — the same number its branch
   and its workspace are named for. Registering the same lowest again moves the
   workspace and the agent, keeps the landing sha and reopens a closed clump

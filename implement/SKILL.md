@@ -201,6 +201,19 @@ that would carry it reaches no one. A slice that ran no suite (a repo whose CI
 runs the seam, § Review) carries neither.
 Everything else in this skill applies unchanged.
 
+**A controller named `subagent` is whoever spawned you, and takes no message**
+(`implement-dispatch --subagent`, #2381: you are a background subagent in the
+controller's session, and your workspace is the worktree you started in, on
+the branch the brief's first step switches to). Resolve nothing and send
+nothing: no `resolve-controller`, no `SendMessage`, no job notice. To ask, end
+your turn with the question as your final message; the controller resumes you
+with the answer. When the work is done your final message is the "PR up" block
+(§ The PR). The brief carries `--run <run-id>`, so before your suite run you
+declare it under that run with `runfile.py job` (below), and `--done` after
+it. If `runfile.py` refuses, end your turn with the refusal and the job's core
+count, and launch when the controller resumes you. Everything else in this
+skill applies unchanged.
+
 **Your turn ends mid-lane only on a message to the controller**: a question,
 a job declaration, or "PR up". A summary in your own pane reaches no one.
 herdr shows such a pane `done` while review, the fix round and the PR sit

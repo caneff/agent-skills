@@ -22,6 +22,7 @@ import signal
 import subprocess
 import sys
 import time
+import types
 from pathlib import Path
 
 import pytest
@@ -617,6 +618,14 @@ class Sandbox:
         self.set_seam(
             f'test -d {Path(where, "node_modules")!s} && echo seam >> "$SEAM_LOG"'
         )
+
+
+@pytest.fixture(autouse=True)
+def no_spec_runs(tmp_path_factory, monkeypatch):
+    """An empty spec-run cache for every test: `slices_working` reads the run files, and
+    the real `~/.cache/spec-run` holds hundreds, one parse each per poll. A test that
+    needs a run file sets its own."""
+    monkeypatch.setenv("SPEC_RUN_CACHE_DIR", str(tmp_path_factory.mktemp("spec-run")))
 
 
 @pytest.fixture
@@ -2989,7 +2998,7 @@ def test_an_idle_worker_beside_a_background_shell_is_not_resumed_until_it_ends_2
 ):
     rig = ResumeRig(d, ctx, monkeypatch, pr_at=8)
     monkeypatch.setattr(
-        d, "live_shell", lambda ws: 4242 if rig.clock.tick < 6 else None
+        d, "live_shell", lambda ws, own_cwd=False: 4242 if rig.clock.tick < 6 else None
     )
     assert d.wait_for_worker(ctx, "implement-1", "repo-1", [1]) == "pr"
     assert rig.prompts == []
@@ -3001,7 +3010,7 @@ def test_a_slice_idle_beside_its_background_shell_counts_as_working_2350(
     monkeypatch.setattr(d, "claimed_slices", lambda ctx, spec: [2, 3])
     monkeypatch.setattr(d, "agent_status", lambda name: "idle")
     live = {d.workspace_path(ctx, 3, d.TICKET): 4242}
-    monkeypatch.setattr(d, "live_shell", lambda ws: live.get(ws))
+    monkeypatch.setattr(d, "live_shell", lambda ws, own_cwd=False: live.get(ws))
     assert d.slices_working(ctx, 1) is True
     live.clear()
     assert d.slices_working(ctx, 1) is False
@@ -3093,7 +3102,7 @@ class ResumeRig:
         monkeypatch.setattr(d, "agent_status", lambda name: "idle")
         monkeypatch.setattr(d, "slices_working", lambda ctx, spec: False)
         monkeypatch.setattr(d, "live_job", lambda ws: None)
-        monkeypatch.setattr(d, "live_shell", lambda ws: False)
+        monkeypatch.setattr(d, "live_shell", lambda ws, own_cwd=False: False)
         monkeypatch.setattr(d, "say", self.said.append)
         monkeypatch.setattr(
             d,
@@ -5279,3 +5288,109 @@ def test_a_move_that_fails_puts_the_branch_back_and_says_so_2317(sb):
     branches = sb.git(sb.repo, "branch", "--list")
     assert "implement-1" in branches and "attempt-1-1" not in branches
     assert sb.dispatch_runs() == []
+
+
+AGENT_ID = "a503d30c019106b32"
+
+
+@pytest.fixture
+def subagent_run(d, ctx, tmp_path, monkeypatch):
+    """A spec run whose slice #2 is a subagent: a real run file naming this checkout, and
+    the agent's isolation worktree. herdr knows no pane for any slice."""
+    import runfile
+
+    root = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    ctx.root = os.path.realpath(root)
+    cache = tmp_path / "spec-run"
+    monkeypatch.setenv("SPEC_RUN_CACHE_DIR", str(cache))
+    tree = Path(ctx.root, ".claude", "worktrees", f"agent-{AGENT_ID}")
+    tree.mkdir(parents=True)
+    runfile.start("run-1", root=str(cache), repo=ctx.root)
+    runfile.clump("run-1", [2], str(tree), AGENT_ID, root=str(cache))
+    monkeypatch.setattr(d, "claimed_slices", lambda ctx, spec: [2])
+    monkeypatch.setattr(d, "agent_status", lambda name: None)
+    return types.SimpleNamespace(cache=cache, tree=str(tree), root=ctx.root)
+
+
+def test_a_subagent_slice_with_a_live_job_in_its_worktree_is_working(
+    d, ctx, subagent_run, monkeypatch
+):
+    live = {subagent_run.tree: "tests-2"}
+    monkeypatch.setattr(d, "live_job", lambda ws: live.get(ws))
+    assert d.slices_working(ctx, 1) is True
+    live.clear()
+    assert d.slices_working(ctx, 1) is False
+
+
+def test_a_subagent_slices_shell_is_found_though_its_session_sits_elsewhere(
+    d, ctx, subagent_run, tmp_path
+):
+    # The subagent's session is the controller's own process: only the shell is in the
+    # worktree.
+    body = f"(cd {subagent_run.tree} && exec {SHELL.removesuffix(' &')}) &"
+    with session(tmp_path, tmp_path / "controller", body):
+        assert d.live_shell(subagent_run.tree) is False
+        assert d.slices_working(ctx, 1) is True
+    assert d.slices_working(ctx, 1) is False
+
+
+@pytest.mark.parametrize("case", ["landed", "another-repo"])
+def test_a_subagent_clump_that_is_not_this_runs_live_work_is_not_working(
+    d, ctx, subagent_run, tmp_path, monkeypatch, case
+):
+    monkeypatch.setattr(d, "live_job", lambda ws: "tests-2")
+    if case == "landed":
+        record = json.loads((subagent_run.cache / "run-1.json").read_text())
+        record["clumps"][0]["landed"] = "a" * 40
+        (subagent_run.cache / "run-1.json").write_text(json.dumps(record))
+    else:
+        ctx.root = str(tmp_path / "other")
+    assert d.slices_working(ctx, 1) is False, case
+
+
+@pytest.mark.parametrize("text", ["{", '{"repo": "ROOT"}'])
+def test_a_run_file_that_cannot_be_read_is_a_failed_look_not_an_idle_slice(
+    d, ctx, subagent_run, monkeypatch, text
+):
+    monkeypatch.setattr(d, "claimed_slices", lambda ctx, spec: [3])
+    (subagent_run.cache / "run-2.json").write_text(
+        text.replace("ROOT", subagent_run.root)
+    )
+    (subagent_run.cache / "run-2.json.lock").write_text("")
+    with pytest.raises(d.DrainError, match="run-2"):
+        d.slices_working(ctx, 1)
+
+
+def test_a_landed_subagent_slice_beside_an_unread_run_file_is_not_working(
+    d, ctx, subagent_run
+):
+    """A landed slice stays claimed until the integration PR and has no pane: another
+    run file failing to parse is no reason to fail the look at it."""
+    import fixture_identity
+    import runfile
+
+    subprocess.run(
+        ["git", "-C", subagent_run.root, "commit", "-q", "--allow-empty", "-m", "x"],
+        check=True,
+        env={**os.environ, **fixture_identity.env()},
+    )
+    sha = subprocess.run(
+        ["git", "-C", subagent_run.root, "rev-parse", "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    runfile.land("run-1", 2, sha, root=str(subagent_run.cache))
+    (subagent_run.cache / "run-2.json").write_text("{")
+    (subagent_run.cache / "run-2.json.lock").write_text("")
+    assert d.slices_working(ctx, 1) is False
+
+
+def test_a_candidates_file_beside_the_run_files_is_not_read_as_a_run(
+    d, ctx, subagent_run, monkeypatch
+):
+    # Slice #3 has no pane and no worktree, so an unread run file would raise for it.
+    monkeypatch.setattr(d, "claimed_slices", lambda ctx, spec: [2, 3])
+    (subagent_run.cache / "run-1.candidates.json").write_text("[")
+    assert d.slices_working(ctx, 1) is False

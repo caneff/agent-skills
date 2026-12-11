@@ -15,6 +15,9 @@ pub struct Worktree {
     /// The local branch checked out there, without `refs/heads/`; `None` on
     /// a detached HEAD or a bare entry.
     pub branch: Option<String>,
+    /// `Some` when the worktree is locked: the lock's reason, empty when it
+    /// was locked with none.
+    pub lock: Option<String>,
 }
 
 /// A successful listing. Never empty: the first entry is the primary
@@ -26,18 +29,22 @@ pub struct Worktrees {
 
 impl Worktrees {
     /// The one porcelain parser. `None` when the text names no worktree.
-    /// Lines other than `worktree` and `branch` (`HEAD`, `detached`,
-    /// `locked`, `prunable`, a stderr warning appended by the caller) say
-    /// nothing either reader needs and are skipped.
+    /// Lines other than `worktree`, `branch` and `locked` (`HEAD`,
+    /// `detached`, `prunable`, a stderr warning appended by the caller) say
+    /// nothing a reader needs and are skipped.
     pub fn parse(porcelain: &str) -> Option<Self> {
         let mut entries: Vec<Worktree> = Vec::new();
         for line in porcelain.lines() {
             if let Some(path) = line.strip_prefix("worktree ") {
-                entries.push(Worktree { path: path.to_string(), branch: None });
+                entries.push(Worktree { path: path.to_string(), branch: None, lock: None });
             } else if let Some(b) = line.strip_prefix("branch refs/heads/")
                 && let Some(last) = entries.last_mut()
             {
                 last.branch = Some(b.to_string());
+            } else if (line == "locked" || line.starts_with("locked "))
+                && let Some(last) = entries.last_mut()
+            {
+                last.lock = Some(line["locked".len()..].trim_start().to_string());
             }
         }
         (!entries.is_empty()).then_some(Self { entries })
@@ -108,7 +115,7 @@ worktree /src/repo/.scratch/verify\nHEAD 333333333333333333333333333333333333333
 worktree /elsewhere/locked\nHEAD 4444444444444444444444444444444444444444\nbranch refs/heads/spec-9\nlocked\n";
 
     fn wt(path: &str, branch: Option<&str>) -> Worktree {
-        Worktree { path: path.into(), branch: branch.map(Into::into) }
+        Worktree { path: path.into(), branch: branch.map(Into::into), lock: None }
     }
 
     #[test]
@@ -120,7 +127,7 @@ worktree /elsewhere/locked\nHEAD 4444444444444444444444444444444444444444\nbranc
                 wt("/src/repo", Some("main")),
                 wt("/src/repo/.claude/worktrees/implement-7", Some("implement-7")),
                 wt("/src/repo/.scratch/verify", None),
-                wt("/elsewhere/locked", Some("spec-9")),
+                Worktree { lock: Some(String::new()), ..wt("/elsewhere/locked", Some("spec-9")) },
             ]
         );
         assert_eq!(w.primary(), "/src/repo");

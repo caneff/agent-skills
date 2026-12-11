@@ -255,6 +255,9 @@ def sweep(clumps, get, budget=SWEEP_BUDGET, clock=time.monotonic, jobs=None):
     It is the backstop under the wake, not a substitute for it, and it is
     never a timer: a controller inside a tool call hears no worker at all.
 
+    A subagent clump is `not probed`: herdr never lists one, so asking would
+    read a live slice as vanished.
+
     A vanished pane — herdr has no agent by that name — is the one failure
     only this sweep can find, and it is reported as its own verdict rather
     than as an idle worker. What the sweep cannot see is the other shape: a
@@ -286,6 +289,19 @@ def sweep(clumps, get, budget=SWEEP_BUDGET, clock=time.monotonic, jobs=None):
                     "verdict": "unnamed",
                     "detail": "the run file names no herdr agent for this "
                     "clump, and the sweep probes by name",
+                }
+            )
+            continue
+        if clump.get("kind") == runfile.SUBAGENT:
+            read.append(
+                {
+                    "agent": agent,
+                    "tickets": clump["tickets"],
+                    "workspace": clump.get("workspace", ""),
+                    "verdict": "not probed",
+                    "detail": "a subagent, which herdr has no pane for: it "
+                    "returns to the controller, and a lost one is resumed by "
+                    "`SendMessage` to this id",
                 }
             )
             continue
@@ -757,6 +773,10 @@ def cmd_sweep(args):
         workers = load_run(args.run, runfile.env_root())["clumps"]
     else:
         workers = read_clumps(args.workers, closure=False)
+        # The run file fills in a clump's kind; a hand-written list is read the same way.
+        for c in workers:
+            if "kind" not in c and isinstance(c.get("workspace"), str):
+                c["kind"] = runfile.worker_kind(c["workspace"], c.get("agent") or "")
     print(
         render_sweep(
             sweep(workers, agents.herdr_get, budget=budget, jobs=agents.live_jobs)
