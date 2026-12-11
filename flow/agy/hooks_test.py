@@ -22,6 +22,7 @@ CLAUDE_HOOKS_DIR = AGY_DIR.parent / "claude" / "hooks"
 QUILL_SOURCE = AGY_DIR.parent / "claude" / "output-styles" / "quill.md"
 RULES_FILE = AGY_DIR / "rules" / "AGENTS.md"
 CLAUDE_RULES = AGY_DIR.parent / "claude" / "CLAUDE.md"
+SHARED_RULES = AGY_DIR.parent / "RULES.md"
 DIFF_REVIEWER_AGENT = AGY_DIR / "agents" / "diff-reviewer.md"
 HOOKS_JSON = AGY_DIR / "hooks.json"
 PLUGIN_JSON = AGY_DIR / "plugin.json"
@@ -93,48 +94,57 @@ def test_plugin_manifest_rules_parity_and_agent_definition() -> None:
     assert "edit_file" not in agent_text.split("---", 2)[1]
 
 
-# Lines of CLAUDE.md that name a Claude tool or guard `agy` does not have. Each
-# is replaced in the agy copy; every other line must match word for word.
-AGY_REWORDINGS = (
-    # agy reads this file from its plugin, where a bare `WORKFLOW.md` is nothing.
-    (
-        "  branch. A repo's declared one-off lane (`WORKFLOW.md` § Gate 2) also\n"
-        "  auto-ships.\n",
-        "  branch. A repo's declared one-off lane, in\n"
-        "  `~/.agents/skills/flow/claude/WORKFLOW.md`, also auto-ships.\n",
-    ),
-    (
-        "- Every Agent call passes `model`; the agent-model guard enforces it. Never a\n"
-        "  permission-skipping flag.\n",
-        "- Every `invoke_subagent` call passes `Model`. Never a permission-skipping\n"
-        "  flag.\n",
-    ),
-    (
-        "turn; completion wakes you. A long job runs under `job-run`; the\n"
-        "  background-job guard wraps one you forget.\n",
-        "turn; completion wakes you. A long job runs under `job-run`.\n",
-    ),
-)
+# The rules both harnesses share live once, in SHARED_RULES; each harness's own
+# file imports it in its own syntax and carries only its harness's wording.
+REPO_PREFIX = "/home/caneff/.agents/skills/"
+CLAUDE_IMPORT = "@~/.agents/skills/flow/RULES.md"
+AGY_INCLUDE = re.compile(r"^@\[[^\]]+\]\(([^)]+)\)$", re.MULTILINE)
+# Names of a tool or guard one harness has and the other does not.
+HARNESS_ONLY_WORDS = ("Agent call", "agent-model guard", "background-job guard", "invoke_subagent")
 
 
-def test_shared_rules_match_claude_global_rules() -> None:
+def _sentences(text: str) -> list[str]:
+    """Each sentence of five words or more outside headings and comments, bullet
+    markers dropped and whitespace collapsed, so a re-wrapped copy still matches."""
+    text = re.sub(r"<!--.*?-->", " ", text, flags=re.DOTALL)
+    body = " ".join(
+        re.sub(r"^- ", "", line.strip())
+        for line in text.splitlines()
+        if not line.startswith("#")
+    )
+    flat = " ".join(body.split())
+    return [s for s in re.split(r"(?<=[.!?])\s+", flat) if len(s.split()) >= 5]
+
+
+def _flat(text: str) -> str:
+    """The whole text on one line, bullet markers dropped, whitespace collapsed."""
+    return " ".join(
+        " ".join(re.sub(r"^- ", "", line.strip()) for line in text.splitlines()).split()
+    )
+
+
+def test_both_harnesses_import_the_shared_rules_and_restate_none() -> None:
+    shared = SHARED_RULES.read_text(encoding="utf-8")
+    assert "# Hard rules" in shared and len(_sentences(shared)) > 30, (
+        "flow/RULES.md no longer carries the shared rules"
+    )
+    for word in HARNESS_ONLY_WORDS:
+        assert word not in shared, f"flow/RULES.md names a one-harness tool: {word!r}"
+
     claude = CLAUDE_RULES.read_text(encoding="utf-8")
-    shared, vault = claude.split("# Vault memory\n")
-    for old, new in AGY_REWORDINGS:
-        assert shared.count(old) == 1, f"CLAUDE.md no longer carries {old!r}"
-        shared = shared.replace(old, new)
-    expected = re.sub(r"^# ", "## ", shared, flags=re.MULTILINE)
+    assert claude.splitlines().count(CLAUDE_IMPORT) == 1, (
+        f"CLAUDE.md does not import the shared rules as a bare {CLAUDE_IMPORT!r} line"
+    )
+    agy = RULES_FILE.read_text(encoding="utf-8")
+    targets = [t for t in AGY_INCLUDE.findall(agy) if t.startswith(REPO_PREFIX)]
+    assert [REPO_ROOT / t[len(REPO_PREFIX) :] for t in targets] == [SHARED_RULES], (
+        f"agy rules do not include flow/RULES.md exactly once: {targets}"
+    )
 
-    rules_text = RULES_FILE.read_text(encoding="utf-8")
-    start = rules_text.index("## Hard rules")
-    end = rules_text.index("## Antigravity CLI differences")
-    assert rules_text[start:end] == expected, "rules drifted from CLAUDE.md"
-
-    # CLAUDE.md's `@path` import, in agy's include syntax: always in effect.
-    imported = vault.strip().removeprefix("@")
-    assert f"\n@[RULES]({imported})\n" in rules_text
-    # Include expansion is unproven for a plugin rule, so the text asks too.
-    assert f"read\n`{imported}` before your first action" in rules_text
+    for name, text in (("CLAUDE.md", claude), ("agy AGENTS.md", agy)):
+        flat = _flat(text)
+        restated = [s for s in _sentences(shared) if s in flat]
+        assert not restated, f"{name} restates shared rules: {restated}"
 
 
 def test_hooks_json_wiring_and_script_contract() -> None:

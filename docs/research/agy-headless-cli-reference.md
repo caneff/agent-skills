@@ -145,3 +145,17 @@ So never start `agy` directly from code. `agy_session.launch_env`:
 - drops every `HERDR_*` variable, so the child cannot claim the caller's pane (#2354).
 
 A test that runs under a temporary `HOME` puts a stub `agy` first on `PATH`.
+
+## 7. Includes in a plugin rule file
+
+Observed on `agy` 1.5.28, 2026-12-11 (#2411): a headless `agy -p` started in a directory
+outside every repo, with `read_file`, `write_file`, `command`, `mcp`, `read_url` and
+`execute_url` all denied in `--settings`, quoted word for word a line of
+`/home/caneff/src/second-brain-v2/Memory/RULES.md` that its prompt did not contain. The plugin
+rule `flow/agy/rules/AGENTS.md` names that file only as `@[RULES](<absolute path>)`. Its
+transcript (conversation `39c1c8ca-6ac5-47e9-9034-0dc996b28171`) holds two steps, the user
+input and the model's answer, and no tool step.
+
+So an `@[name](<absolute path>)` line in a plugin rule puts the file's text in the
+session's context, and the rule needs no "read it yourself" fallback. A `~/` path in the
+include was not tried.

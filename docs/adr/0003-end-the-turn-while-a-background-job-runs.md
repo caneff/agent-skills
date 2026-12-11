@@ -41,7 +41,7 @@ signature's exact lines are the mod's (`SIGNATURE` in
 - The mod is `flow/mods/job-wake/` (#1371). The section now names it, and keeps
   `job-run --wait` for a session the mod is not loaded in.
 - The rule the Context quotes from `Memory/RULES.md` has since moved to
-  `flow/claude/CLAUDE.md` § Work.
+  `flow/RULES.md` § Work.
 - `job-run` records the session that started each run, in the run
   directory's `session` file, which is how the mod knows a job is its own.
 - Unverified when ruled: whether a mod's `$.prompt.submit` wakes an idle

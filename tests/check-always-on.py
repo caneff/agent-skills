@@ -8,7 +8,7 @@ zero words), and when a pointer line names a path that does not exist or names
 no action: those are this repo's own text.
 
 A pointer line is any line naming a backticked absolute or `~/` path to a
-Markdown doc; it must read "Before you <action>: read `<path>`". Every
+Markdown doc, in CLAUDE.md or a file it imports from this repo; it must read "Before you <action>: read `<path>`". Every
 backticked absolute or `~/` path must exist. `~/.agents/skills/` is this repo,
 so those paths resolve into the checkout under test (--root): a doc a branch
 adds is found before it merges, and one a branch deletes is missed before it
@@ -54,7 +54,7 @@ def count(
     file: Path, label: str, root: Path, depth: int, rows: list, errors: list
 ) -> None:
     text = file.read_text()
-    rows.append((label, len(text.split())))
+    rows.append((label, len(text.split()), file))
     if depth >= MAX_IMPORT_DEPTH:
         return
     for name in IMPORT.findall(text):
@@ -101,7 +101,7 @@ def main() -> int:
     claude_md = args.claude_md or args.root / "flow" / "claude" / "CLAUDE.md"
     rows, errors = [], []
     count(claude_md, "CLAUDE.md", args.root, 0, rows, errors)
-    total = sum(w for _, w in rows)
+    total = sum(w for _, w, _ in rows)
     if args.summary:
         print(
             f"always-on: total {total} words"
@@ -109,8 +109,13 @@ def main() -> int:
             + (f", over its budget of {BUDGET}" if total > BUDGET else "")
         )
         return 0
-    check_pointers(claude_md, args.root, errors)
-    for label, words in rows:
+    # Pointers are checked in this repo's own text: CLAUDE.md and every file it
+    # imports from the checkout (the shared rules, #2411), not the vault's.
+    root = args.root.resolve()
+    for _, _, file in rows:
+        if file == claude_md or file.resolve().is_relative_to(root):
+            check_pointers(file, args.root, errors)
+    for label, words, _ in rows:
         print(f"  {words:5d}  {label}")
     for e in errors:
         print(f"FAIL {e}")

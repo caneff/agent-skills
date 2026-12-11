@@ -115,6 +115,20 @@ def test_wrapped_pointer_is_read_as_one_line(fx):
     assert code == 0, out
 
 
+def test_dead_pointer_in_an_imported_repo_file_fails(fx):
+    # The shared rules sit behind an import (#2411): a pointer there is this
+    # repo's own text, checked as if it were in CLAUDE.md.
+    (fx.root / "flow" / "RULES.md").write_text(
+        "- Before you land work: read `~/.agents/skills/flow/claude/NOPE.md`.\n"
+    )
+    code, out = fx.check("@~/.agents/skills/flow/RULES.md\n")
+    assert code != 0, out
+    assert (
+        "RULES.md:1: names a path that does not exist: ~/.agents/skills/flow/claude/NOPE.md"
+        in out
+    )
+
+
 def test_pointer_without_an_action_fails(fx):
     code, out = fx.check("Detail: `~/.agents/skills/flow/claude/WORKFLOW.md`.\n")
     assert code != 0, out
