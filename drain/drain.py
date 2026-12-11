@@ -221,6 +221,7 @@ import collections
 import contextlib
 import ctypes
 import fcntl
+import json
 import os
 import re
 import resource
@@ -239,6 +240,7 @@ import extra_runs
 import frontier
 import owners
 import pr_settle
+import runfile
 import scratch_run
 import selector_check
 import shellcmd
@@ -1399,9 +1401,17 @@ def spec_waiting_on(ctx, spec):
 def slices_working(ctx, spec):
     """Whether any slice worker of `spec` is `working`, or idle beside live work in its
     workspace (`live_work`, #2227, #2350): the spec run's pane sits idle while it waits
-    on them, which is no failed build."""
+    on them, which is no failed build. A subagent slice has no pane: it is working when
+    there is live work in its worktree, which the run file names."""
+    trees, unread = subagent_trees(ctx)
     for n in claimed_slices(ctx, spec):
+        if any(live_work(tree, subagent=True) for tree in trees.get(n, ())):
+            return True
         status = agent_status(agent_name(ctx, n, TICKET))
+        # A slice with neither a pane nor a subagent worktree may be the subagent of
+        # a run file that could not be read: a failed look, never "not working".
+        if status is None and n not in trees and unread:
+            raise DrainError(f"a run file cannot be read: {unread}")
         if status is None or status in STALLED:
             continue
         if status not in IDLE:
@@ -1411,23 +1421,62 @@ def slices_working(ctx, spec):
     return False
 
 
-def live_work(workspace):
-    """Whether a `job-run` job or a young background shell is alive in `workspace`."""
-    return live_job(workspace) is not None or live_shell(workspace)
+def subagent_trees(ctx):
+    """`({ticket: [worktree]}, unread)`: the worktrees of the unsettled subagent clumps in
+    every run file whose target is this checkout, and why the first run file that could not
+    be read could not, else `None`. A run file is a `.json` with its `.lock` beside it, which
+    leaves out the candidates and in-flight files a controller keeps there."""
+    cache = Path(runfile.cache_root(runfile.env_root()))
+    here = os.path.realpath(ctx.root)
+    trees, unread = {}, None
+    try:
+        names = sorted(p.name for p in cache.iterdir())
+    except FileNotFoundError:  # no run has started
+        return trees, unread
+    except OSError as exc:
+        raise DrainError(f"the run files in {cache} cannot be listed: {exc}") from None
+    for name in names:
+        if not name.endswith(".json") or f"{name}.lock" not in names:
+            continue
+        run_id = name.removesuffix(".json")
+        try:
+            raw = json.loads((cache / name).read_text())
+            # A run file from before `repo` names no checkout, so it is not this one's.
+            if raw.get("repo") != here:
+                continue
+            clumps = runfile.load(run_id, str(cache))["clumps"]
+        except (OSError, ValueError, AttributeError, runfile.RunFileError) as exc:
+            unread = unread or f"{name}: {one_line(exc, 150)}"
+            continue
+        for entry in clumps:
+            if entry["kind"] == runfile.SUBAGENT and not runfile.settled(entry):
+                for n in entry["tickets"]:
+                    trees.setdefault(n, []).append(entry["workspace"])
+    return trees, unread
+
+
+def live_work(workspace, subagent=False):
+    """Whether a `job-run` job or a young background shell is alive in `workspace`, a
+    subagent's worktree when `subagent`."""
+    if live_job(workspace) is not None:
+        return True
+    return live_shell(workspace, own_cwd=True) if subagent else live_shell(workspace)
 
 
 def inside(path, root):
     return path == root or path.startswith(root + os.sep)
 
 
-def live_shell(workspace):
+def live_shell(workspace, own_cwd=False):
     """Whether a Bash tool shell, at most `BACKGROUND_SHELL_SECONDS` old, has a session
     running in `workspace` (or below it) (#2350). A worker that ended its turn to
     wait on a `run_in_background` call, or on a call the harness moved to the background at
     its timeout, sits idle with no `job-run` record. The shell is the one carrying
     `SHELL_MARKER` whose parent does not: a subshell it forked carries it too, and a young
     one must not keep a hung shell alive. The parent is the session, so its directory is
-    asked, not the shell's, which may have `cd`ed elsewhere."""
+    asked, not the shell's, which may have `cd`ed elsewhere. A subagent's session is the
+    controller's own process, which sits outside the subagent's worktree, so `own_cwd` asks
+    the shell's directory as well."""
     root = os.path.realpath(workspace)
     try:
         uptime = float(Path("/proc/uptime").read_text().split()[0])
@@ -1444,11 +1493,13 @@ def live_shell(workspace):
             parent = stat[1]
             if SHELL_MARKER in Path(f"/proc/{parent}/cmdline").read_bytes():
                 continue
-            cwd = os.path.realpath(Path(f"/proc/{parent}/cwd").readlink())
+            cwds = [os.path.realpath(Path(f"/proc/{parent}/cwd").readlink())]
+            if own_cwd:
+                cwds.append(os.path.realpath(Path(f"/proc/{pid}/cwd").readlink()))
         except OSError:  # it ended while we looked, or is not ours to read
             continue
         if (
-            inside(cwd, root)
+            any(inside(cwd, root) for cwd in cwds)
             and uptime - int(stat[19]) / ticks <= BACKGROUND_SHELL_SECONDS
         ):
             return True
