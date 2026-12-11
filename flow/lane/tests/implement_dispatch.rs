@@ -4231,6 +4231,31 @@ fn subagent_mode_makes_no_worktree_branch_or_pane() {
 }
 
 #[test]
+fn subagent_mode_ignores_the_worktree_claude_code_makes_for_it() {
+    // The subagent's worktree is `.claude/worktrees/agent-<id>`, made by
+    // Claude Code after the prep: the prep is the last chance to ignore it.
+    let (_f, repo, out) = subagent_slice(&[], &["--run", "run-1", "395"]);
+    assert!(out.status.success(), "{}", out_text(&out));
+    std::fs::create_dir_all(repo.join(".claude/worktrees/agent-a1b2")).unwrap();
+    std::fs::write(repo.join(".claude/worktrees/agent-a1b2/f"), "x").unwrap();
+    assert_eq!(git_out(&repo, &["status", "--porcelain"]), "", "the subagent's worktree shows in git status");
+}
+
+#[test]
+fn subagent_mode_reports_a_stripped_documentation_label() {
+    let (_f, _repo, out) = subagent_slice(
+        &[("GH_LABELS", "documentation,ready-for-agent"), ("GH_BODY", "Reword the step in `multi-axis-code-review/SKILL.md` § 6.")],
+        &["--run", "run-1", "395"],
+    );
+    assert!(out.status.success(), "{}", out_text(&out));
+    let prepared = support::stdout(&out).lines().find(|l| l.starts_with("prepared ")).unwrap_or("").to_string();
+    assert!(
+        prepared.contains("documentation label stripped: #395 names multi-axis-code-review/SKILL.md"),
+        "{prepared}"
+    );
+}
+
+#[test]
 fn subagent_mode_carries_the_clump_and_chris_merges() {
     let (_f, _repo, out) = subagent_slice(&[("GH_LABELS", "ready-for-human")], &["--run", "run-1", "--clump", "396", "395"]);
     assert!(out.status.success(), "{}", out_text(&out));

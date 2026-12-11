@@ -114,10 +114,11 @@ has origin/spec-<p> is a slice: its workspace branches from origin/spec-<p>,
 git config branch.implement-<n>.base reads spec-<p>, and the brief names
 spec-<p> as its PR base and merge-in base, names the per-change command
 selector_check.py prints as its run, as for any ticket, and says it runs no
-review wave. Every dispatch that creates a branch records the sha it branched from as git config
-branch.implement-<n>.forkpoint, which merge-cleanup reads (#1464). A clump split between bases, or a parent that cannot be read
-while some origin/spec-* exists, refuses. Every other ticket branches from
-origin/<default> with no base recorded, as before.
+review wave. Every dispatch that creates a branch records the sha it
+branched from as git config branch.implement-<n>.forkpoint, which
+merge-cleanup reads (#1464). A clump split between bases, or a parent that
+cannot be read while some origin/spec-* exists, refuses. Every other ticket
+branches from origin/<default> with no base recorded, as before.
 
 The controller is --controller, else the herdr agent name of the Claude
 session running this (the nearest ancestor process whose
@@ -517,6 +518,20 @@ fn path_is_ignored(primary: &str, path: &str) -> Result<bool, String> {
     } else {
         Err(format!("git check-ignore {path} in {primary} failed: {}", out.combined.trim()))
     }
+}
+
+/// The report's notes on how the claim treated each ticket's label: a
+/// documentation label stripped because the body names code, and a body that
+/// could not be read, dispatched heavy. Empty when neither applies.
+fn ticket_notes(tickets: &[Ticket]) -> String {
+    let stripped: Vec<String> =
+        tickets.iter().filter_map(|t| t.stripped_for.as_ref().map(|p| format!("#{} names {p}", t.n))).collect();
+    let mut note = if stripped.is_empty() { String::new() } else { format!(", documentation label stripped: {}", stripped.join("; ")) };
+    let unread: Vec<String> = tickets.iter().filter(|t| t.body_unreadable).map(|t| format!("#{}", t.n)).collect();
+    if !unread.is_empty() {
+        note.push_str(&format!(", body unreadable, dispatched heavy: {}", unread.join(" ")));
+    }
+    note
 }
 
 /// Keeps `.claude/worktrees/` out of `git status` in the primary checkout.
@@ -2350,7 +2365,7 @@ fn run() -> Result<(), ExitCode> {
     };
     if args.subagent && !matches!(base, Base::Slice { .. }) {
         return Err(die(format!(
-            "--subagent dispatches only a slice: #{n}'s spec parent has no integration branch on origin; dispatch it without --subagent"
+            "--subagent dispatches only a slice: #{n} is not one (it has no spec parent, or its spec has no spec-<n> integration branch on origin); dispatch it without --subagent"
         )));
     }
     // Blockers, now that the base is known: on a slice, a blocker that landed
@@ -2477,8 +2492,18 @@ fn run() -> Result<(), ExitCode> {
     // and the base key are all there is to prepare.
     if let (true, Base::Slice { spec }) = (args.subagent, &base) {
         claim.step("recording the slice's base", record_base(&primary, &branch, spec), None)?;
+        // Claude Code makes the subagent's worktree under .claude/worktrees too.
+        if let Err(why) = ensure_workspaces_ignored(&primary, "agent") {
+            return Err(claim.fail("ignoring the workspace path", &why));
+        }
         let brief = plain_brief(&args, &ns, &tickets, tier, &controller, &base, &waived_note);
-        safe_println!("prepared {} ({model}, {tier} tier, run {}, slice of #{spec} on spec-{spec}, subagent)", numbered(&ns), args.run.as_deref().unwrap_or_default());
+        let notes = ticket_notes(&tickets);
+        let merger = if chris_merges { ", Chris merges" } else { "" };
+        safe_println!(
+            "prepared {} ({model}, {tier} tier{notes}{merger}, run {}, slice of #{spec} on spec-{spec}, subagent)",
+            numbered(&ns),
+            args.run.as_deref().unwrap_or_default()
+        );
         safe_println!("branch:   {branch} (not created; the subagent switches to it)");
         for line in &waived_lines {
             safe_println!("{line}");
@@ -2605,13 +2630,7 @@ fn run() -> Result<(), ExitCode> {
     let (brief, described) = match mode {
         Mode::Plain => {
             let merger = if chris_merges { ", Chris merges" } else { "" };
-            let stripped: Vec<String> =
-                tickets.iter().filter_map(|t| t.stripped_for.as_ref().map(|p| format!("#{} names {p}", t.n))).collect();
-            let mut strip_note = if stripped.is_empty() { String::new() } else { format!(", documentation label stripped: {}", stripped.join("; ")) };
-            let unread: Vec<String> = tickets.iter().filter(|t| t.body_unreadable).map(|t| format!("#{}", t.n)).collect();
-            if !unread.is_empty() {
-                strip_note.push_str(&format!(", body unreadable, dispatched heavy: {}", unread.join(" ")));
-            }
+            let strip_note = ticket_notes(&tickets);
             let run_note = args.run.as_ref().map_or_else(String::new, |id| format!(", run {id}"));
             let base_desc = match &base {
                 Base::Slice { spec } => format!(", slice of #{spec} on spec-{spec}"),

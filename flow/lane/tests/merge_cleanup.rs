@@ -1151,8 +1151,8 @@ fn unlock_agent_unlocks_and_removes_the_worktree_that_agent_locked() {
 /// The lock's reason as git lists it, `None` for an unlocked worktree.
 fn lock_of(c: &Cleanup, r: &std::path::Path, wt: &std::path::Path) -> Option<String> {
     let listing = c.git_out(&["-C", s(r), "worktree", "list", "--porcelain"]);
-    let entry = listing.split("\n\n").find(|e| e.lines().next() == Some(&format!("worktree {}", wt.display()))).unwrap();
-    entry.lines().find_map(|l| l.strip_prefix("locked")).map(|l| l.trim().to_string())
+    let all = lane::worktree::Worktrees::parse(&listing).unwrap();
+    all.all().iter().find(|w| w.path == wt.display().to_string()).unwrap().lock.clone()
 }
 
 #[test]
