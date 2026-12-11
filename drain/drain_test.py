@@ -2990,7 +2990,7 @@ def test_an_idle_worker_beside_a_background_shell_is_not_resumed_until_it_ends_2
 ):
     rig = ResumeRig(d, ctx, monkeypatch, pr_at=8)
     monkeypatch.setattr(
-        d, "live_shell", lambda ws: 4242 if rig.clock.tick < 6 else None
+        d, "live_shell", lambda ws, own_cwd=False: 4242 if rig.clock.tick < 6 else None
     )
     assert d.wait_for_worker(ctx, "implement-1", "repo-1", [1]) == "pr"
     assert rig.prompts == []
@@ -3002,7 +3002,7 @@ def test_a_slice_idle_beside_its_background_shell_counts_as_working_2350(
     monkeypatch.setattr(d, "claimed_slices", lambda ctx, spec: [2, 3])
     monkeypatch.setattr(d, "agent_status", lambda name: "idle")
     live = {d.workspace_path(ctx, 3, d.TICKET): 4242}
-    monkeypatch.setattr(d, "live_shell", lambda ws: live.get(ws))
+    monkeypatch.setattr(d, "live_shell", lambda ws, own_cwd=False: live.get(ws))
     assert d.slices_working(ctx, 1) is True
     live.clear()
     assert d.slices_working(ctx, 1) is False
@@ -3094,7 +3094,7 @@ class ResumeRig:
         monkeypatch.setattr(d, "agent_status", lambda name: "idle")
         monkeypatch.setattr(d, "slices_working", lambda ctx, spec: False)
         monkeypatch.setattr(d, "live_job", lambda ws: None)
-        monkeypatch.setattr(d, "live_shell", lambda ws: False)
+        monkeypatch.setattr(d, "live_shell", lambda ws, own_cwd=False: False)
         monkeypatch.setattr(d, "say", self.said.append)
         monkeypatch.setattr(
             d,
