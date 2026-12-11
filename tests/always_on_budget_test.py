@@ -82,6 +82,15 @@ def test_nested_import_is_counted(fx):
     assert "total 7 words" in out
 
 
+def test_absolute_import_under_home_skills_maps_into_the_checkout(fx):
+    # CLAUDE.md imports the shared rules by absolute path, the form the vault
+    # import already proves (#2411): it must count the checkout's copy.
+    (fx.root / "flow" / "RULES.md").write_text("x y z w\n")
+    code, out = fx.check(f"@{fx.home}/.agents/skills/flow/RULES.md\n")
+    assert code == 0, out
+    assert "total 5 words" in out
+
+
 def test_missing_import_fails(fx):
     # An import that cannot be read must not count as zero words.
     code, out = fx.check("@~/mem/Gone.md\n")
@@ -113,6 +122,20 @@ def test_wrapped_pointer_is_read_as_one_line(fx):
         "- Before you land work:\n  read `~/.agents/skills/flow/claude/WORKFLOW.md`.\n"
     )
     assert code == 0, out
+
+
+def test_dead_pointer_in_an_imported_repo_file_fails(fx):
+    # The shared rules sit behind an import (#2411): a pointer there is this
+    # repo's own text, checked as if it were in CLAUDE.md.
+    (fx.root / "flow" / "RULES.md").write_text(
+        "- Before you land work: read `~/.agents/skills/flow/claude/NOPE.md`.\n"
+    )
+    code, out = fx.check("@~/.agents/skills/flow/RULES.md\n")
+    assert code != 0, out
+    assert (
+        "RULES.md:1: names a path that does not exist: ~/.agents/skills/flow/claude/NOPE.md"
+        in out
+    )
 
 
 def test_pointer_without_an_action_fails(fx):

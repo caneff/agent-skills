@@ -1,7 +1,7 @@
 # Workflow detail (read when landing work, touching issues, or choosing a lane)
 
-Pointer target for `CLAUDE.md` § Hard rules. The one-line rules there are the
-invariants; this file holds their exceptions and mechanics.
+Pointer target for `flow/RULES.md` § Hard rules. The one-line rules there
+are the invariants; this file holds their exceptions and mechanics.
 
 ## Gate 1 — whose repo
 
@@ -73,7 +73,7 @@ its reason stated in the commit (Chris, 2026-12-11, #2380).
 ## Gate 2 — the two lanes
 
 **Code file**: examples are `.py/.ts/.js/.sh/.rs`, hooks and CI config; the
-test itself is Gate 2 in `CLAUDE.md` § Hard rules.
+test itself is Gate 2 in `flow/RULES.md` § Hard rules.
 **Not code** = `AGENTS.md`, `CLAUDE.md`, `CODING_STANDARDS.md`,
 `Memory/RULES.md`, `settings.json` (Chris, 2026-10-03: never the code
 lane on its own; a hook script it wires in is still code), and research notes
