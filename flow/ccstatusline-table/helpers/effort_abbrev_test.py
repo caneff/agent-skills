@@ -116,3 +116,54 @@ def test_get_level_settings_not_an_object_is_none(home, monkeypatch):
     (home / ".claude/settings.json").write_text("[1]")
     stdin(monkeypatch, "{}")
     assert ea.get_level() is None
+
+
+def test_get_level_reads_agy_model_effort(home, monkeypatch):
+    (home / ".claude/settings.json").write_text(json.dumps({"effortLevel": "low"}))
+    stdin(
+        monkeypatch,
+        json.dumps({"product": "antigravity", "model": {"effort": "high"}}),
+    )
+    assert ea.get_level() == "high"
+
+
+def test_get_level_prefers_effort_level_over_model_effort(home, monkeypatch):
+    stdin(
+        monkeypatch,
+        json.dumps({"effort": {"level": "medium"}, "model": {"effort": "high"}}),
+    )
+    assert ea.get_level() == "medium"
+
+
+def test_get_level_agy_does_not_leak_claude_settings(home, monkeypatch):
+    (home / ".claude/settings.json").write_text(json.dumps({"effortLevel": "low"}))
+    stdin(monkeypatch, json.dumps({"product": "antigravity", "model": {}}))
+    assert ea.get_level() is None
+
+
+def test_get_level_non_object_stdin_or_fields(home, monkeypatch):
+    stdin(monkeypatch, json.dumps({"product": "antigravity", "model": "bad"}))
+    assert ea.get_level() is None
+    stdin(monkeypatch, "[1]")
+    assert ea.get_level() is None
+
+
+def test_cell_as_process_for_agy_ignores_claude_settings(home):
+    (home / ".claude/settings.json").write_text(json.dumps({"effortLevel": "low"}))
+    p = subprocess.run(
+        [sys.executable, str(SCRIPT)],
+        input=json.dumps({"product": "antigravity", "model": {"effort": "high"}}),
+        capture_output=True,
+        text=True,
+        env={"HOME": str(home), "PATH": "/usr/bin"},
+    )
+    assert p.stdout == "(H)"
+
+    p_none = subprocess.run(
+        [sys.executable, str(SCRIPT)],
+        input=json.dumps({"product": "antigravity", "model": {"id": "Gemini 4"}}),
+        capture_output=True,
+        text=True,
+        env={"HOME": str(home), "PATH": "/usr/bin"},
+    )
+    assert p_none.stdout == ""

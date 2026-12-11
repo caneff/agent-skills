@@ -23,7 +23,9 @@ When there is no fresh reading and the token file holds no refresh token
 (`common/agy_session.py` `login_problem`, which only reads that file), the cell is `login`: no
 refresh can work until `agy` is signed in again. A fresh cache is shown whatever the token says.
 
-Stdin is ignored (the table fans the session JSON out to every helper).
+When stdin carries `quota` buckets (as Antigravity CLI pipes on every render), valid buckets
+there take precedence per bucket, with `~/.cache/agent-skills/gemini-usage.json` as fallback.
+Otherwise stdin is ignored (the table fans the session JSON out to every helper).
 
 A second consumer: `implement/gemini-usage-gate.py` imports this file for `read_cache`, `window`,
 `CACHE_PATH` and `WEEKLY`; the `agy` fetch and the cache write are the gate's own. Renaming or
@@ -117,10 +119,33 @@ def login_problem() -> str | None:
     return agy_session.login_problem()
 
 
+def stdin_quota(raw: bytes) -> dict | None:
+    """The session JSON's `quota` bucket map, or None when absent or malformed."""
+    try:
+        data = json.loads(raw or b"{}")
+    except ValueError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    quota = data.get("quota")
+    return quota if isinstance(quota, dict) else None
+
+
+def merge_buckets(live: dict | None, cached: dict | None, now: float) -> dict | None:
+    """Prefer each valid live bucket from stdin; fall back per bucket to cache."""
+    merged = dict(cached) if isinstance(cached, dict) else {}
+    if isinstance(live, dict):
+        for bucket_id in (WEEKLY, FIVE_HOUR):
+            if window(live, bucket_id, now) is not None:
+                merged[bucket_id] = live[bucket_id]
+    return merged or None
+
+
 def main() -> None:
-    sys.stdin.buffer.read()
+    raw = sys.stdin.buffer.read()
     now = time.time()
-    text = cell(read_cache(now), now)
+    buckets = merge_buckets(stdin_quota(raw), read_cache(now), now)
+    text = cell(buckets, now)
     if text == "?" and login_problem():
         text = "login"
     sys.stdout.write(text)

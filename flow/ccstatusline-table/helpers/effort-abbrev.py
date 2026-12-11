@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Emits abbreviated thinking effort for ccstatusline, wrapped in parens: e.g. "(M)".
-# Source order matches ccstatusline: stdin effort.level -> settings.json effortLevel.
+# Source order: stdin effort.level -> stdin model.effort (agy) ->
+# ~/.claude/settings.json effortLevel (skipped for product == "antigravity").
 import json
 import sys
 from pathlib import Path
@@ -13,13 +14,23 @@ def get_level():
         data = json.load(sys.stdin)
     except ValueError:
         data = {}
-    lvl = (data.get("effort") or {}).get("level")
-    if lvl:
+    if not isinstance(data, dict):
+        data = {}
+    effort = data.get("effort")
+    lvl = effort.get("level") if isinstance(effort, dict) else None
+    if isinstance(lvl, str) and lvl:
         return lvl
+    model = data.get("model")
+    lvl = model.get("effort") if isinstance(model, dict) else None
+    if isinstance(lvl, str) and lvl:
+        return lvl
+    if data.get("product") == "antigravity":
+        return None
     try:
         p = Path("~/.claude/settings.json").expanduser()
         with p.open() as f:
-            return json.load(f).get("effortLevel")
+            lvl = json.load(f).get("effortLevel")
+            return lvl if isinstance(lvl, str) and lvl else None
     except (OSError, ValueError, AttributeError):
         return None
 
