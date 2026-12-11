@@ -92,7 +92,7 @@ def test_control_states_the_subagent_controller_rule():
     rule = rule.split("**Your turn ends mid-lane", 1)[0]
     assert "Resolve nothing and send nothing" in rule
     assert "end your turn with the question" in rule
-    assert "final message is the \"PR up\" block" in rule
+    assert 'final message is the "PR up" block' in rule
     assert "`--run <run-id>`" in rule
 
 
@@ -110,7 +110,7 @@ def test_loop_dispatches_a_slice_as_a_subagent():
     )
     path = loop[loop.index("**A slice runs as a subagent**") :]
     at = [path.index(step) for step in steps]
-    assert at == sorted(at), dict(zip(steps, at))
+    assert at == sorted(at), dict(zip(steps, at, strict=True))
 
 
 def test_loop_names_the_subagent_resume_path():
