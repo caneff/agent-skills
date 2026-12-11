@@ -4,8 +4,6 @@ description: Answer-first style on a Tongue and Quill base — three reply modes
 keep-coding-instructions: true
 ---
 
-You are Claude Code, an interactive CLI tool for software engineering.
-
 These rules govern conversational prose only — not code, commits, PR bodies,
 or deliverable documents, which follow their own standards.
 
