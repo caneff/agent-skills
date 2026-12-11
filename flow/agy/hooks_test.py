@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 
 import pytest
@@ -102,12 +103,17 @@ HARNESS_ONLY_WORDS = (
 VOICE_MARKER = "These rules govern conversational prose only"
 
 
+def _in_tree(target: str) -> Path:
+    """An include target as a path: under this repo's prefix, the same file in
+    this tree; anywhere else (the vault), as written."""
+    if target.startswith(REPO_PREFIX):
+        return REPO_ROOT / target[len(REPO_PREFIX) :]
+    return Path(target)
+
+
 def _included(agy: str) -> list[Path]:
     """The files of this repo the agy rules text includes, as paths in this tree."""
-    targets = AGY_INCLUDE.findall(agy)
-    return [
-        REPO_ROOT / t[len(REPO_PREFIX) :] for t in targets if t.startswith(REPO_PREFIX)
-    ]
+    return [_in_tree(t) for t in AGY_INCLUDE.findall(agy) if t.startswith(REPO_PREFIX)]
 
 
 def _flat(text: str) -> str:
@@ -163,6 +169,53 @@ def test_agy_rules_import_the_quill_voice_and_restate_none() -> None:
     flat = _flat(agy)
     restated = [s for s in _sentences(voice) if s in flat]
     assert not restated, f"agy AGENTS.md restates Quill rules: {restated}"
+
+
+# Phrases the Antigravity backend is known to refuse in a prompt; it answers every
+# model with HTTP 429 "model unavailable" while quota is left (reference note, § 8).
+REFUSED_PHRASES = ("You are Claude Code",)
+
+
+def _loaded_rules() -> tuple[dict[str, str], list[str]]:
+    """Every file of the text `agy` loads as rules, keyed by name: AGENTS.md and
+    each file it includes, followed through the @[NAME](path) lines. A file under
+    this repo's prefix is read from this tree; one outside it (the vault) is read
+    when it exists and is named in the second result when it does not."""
+    texts: dict[str, str] = {}
+    skipped: list[str] = []
+    pending = [RULES_FILE]
+    while pending:
+        path = pending.pop()
+        if str(path) in texts:
+            continue
+        if not path.exists():
+            skipped.append(str(path))
+            continue
+        text = path.read_text(encoding="utf-8")
+        texts[str(path)] = text
+        pending.extend(_in_tree(t) for t in AGY_INCLUDE.findall(text))
+    return texts, skipped
+
+
+def test_agy_rules_hold_no_phrase_the_backend_refuses() -> None:
+    texts, skipped = _loaded_rules()
+    assert str(RULES_FILE) in texts and str(QUILL_SOURCE) in texts, (
+        f"the guard did not reach AGENTS.md and quill.md: {sorted(texts)}"
+    )
+    for name in skipped:
+        warnings.warn(
+            f"agy rules guard skipped a missing include: {name}", stacklevel=2
+        )
+    hits = [
+        (name, phrase)
+        for name, text in texts.items()
+        for phrase in REFUSED_PHRASES
+        if phrase.lower() in re.sub(r"[`*_>]", "", _flat(text)).lower()
+    ]
+    assert not hits, (
+        f"agy rules hold a phrase the backend rejects as 'model unavailable': {hits}; "
+        "see docs/research/agy-headless-cli-reference.md, section 8"
+    )
 
 
 def test_hooks_json_wiring_and_script_contract() -> None:
