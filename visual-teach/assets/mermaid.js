@@ -97,20 +97,98 @@
     return null;
   }
 
-  // Normalize to plain rgb()/hex via canvas — mermaid's color lib throws on
-  // color-mix's color(srgb ...) syntax, which breaks flowchart rendering.
+  function clamp01(x) {
+    return x < 0 ? 0 : x > 1 ? 1 : x;
+  }
+
+  function parseUnit(tok, pctScale) {
+    if (!tok) return NaN;
+    if (tok === "none") return 0;
+    var pct = tok.endsWith("%");
+    var raw = pct ? tok.slice(0, -1) : tok;
+    if (!raw) return NaN;
+    var n = Number(raw);
+    if (!Number.isFinite(n)) return NaN;
+    return pct ? (n / 100) * pctScale : n;
+  }
+
+  function parseAngleRad(tok) {
+    if (!tok) return NaN;
+    if (tok === "none") return 0;
+    var m = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(deg|rad|grad|turn)?$/i.exec(
+      tok
+    );
+    if (!m) return NaN;
+    var n = Number(m[1]);
+    var unit = (m[2] || "deg").toLowerCase();
+    if (unit === "rad") return n;
+    if (unit === "grad") return (n * Math.PI) / 200;
+    if (unit === "turn") return n * 2 * Math.PI;
+    return (n * Math.PI) / 180;
+  }
+
+  function srgbEncode(x) {
+    var c = clamp01(x);
+    return c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+  }
+
+  function formatRgb(r, g, b, alpha) {
+    var R = Math.round(clamp01(r) * 255);
+    var G = Math.round(clamp01(g) * 255);
+    var B = Math.round(clamp01(b) * 255);
+    if (alpha >= 1) return "rgb(" + R + "," + G + "," + B + ")";
+    return "rgba(" + R + "," + G + "," + B + "," + clamp01(alpha) + ")";
+  }
+
+  // Normalize CSS Color 4 color(srgb ...), oklab(...), and oklch(...) strings
+  // to plain rgb()/rgba() in pure JS — mermaid's color lib throws on them, and
+  // a canvas getImageData readback stalls headless Chromium (~30s) on WSL.
   function toRgb(c) {
-    if (typeof document === "undefined") return c;
-    var cv = document.createElement("canvas");
-    cv.width = cv.height = 1;
-    var ctx = cv.getContext("2d");
-    if (!ctx) return c;
-    ctx.fillStyle = c;
-    ctx.fillRect(0, 0, 1, 1);
-    var d = ctx.getImageData(0, 0, 1, 1).data;
-    return d[3] === 255
-      ? "rgb(" + d[0] + "," + d[1] + "," + d[2] + ")"
-      : "rgba(" + d[0] + "," + d[1] + "," + d[2] + "," + d[3] / 255 + ")";
+    if (typeof c !== "string") return null;
+    var s = c.trim();
+    var m = /^(color|oklab|oklch)\(([^)]+)\)$/i.exec(s);
+    if (!m) return s;
+    var fn = m[1].toLowerCase();
+    var parts = m[2].split("/");
+    if (parts.length > 2) return null;
+    var alpha = parts.length === 2 ? parseUnit(parts[1].trim(), 1) : 1;
+    if (!Number.isFinite(alpha)) return null;
+    var args = parts[0].trim().split(/\s+/);
+    if (fn === "color") {
+      if (args.length !== 4 || args[0].toLowerCase() !== "srgb") return null;
+      var sr = parseUnit(args[1], 1);
+      var sg = parseUnit(args[2], 1);
+      var sb = parseUnit(args[3], 1);
+      if (!Number.isFinite(sr) || !Number.isFinite(sg) || !Number.isFinite(sb)) {
+        return null;
+      }
+      return formatRgb(sr, sg, sb, alpha);
+    }
+    if (args.length !== 3) return null;
+    var L = parseUnit(args[0], 1);
+    var a, b;
+    if (fn === "oklab") {
+      a = parseUnit(args[1], 0.4);
+      b = parseUnit(args[2], 0.4);
+    } else {
+      var C = parseUnit(args[1], 0.4);
+      var H = parseAngleRad(args[2]);
+      a = C * Math.cos(H);
+      b = C * Math.sin(H);
+    }
+    if (!Number.isFinite(L) || !Number.isFinite(a) || !Number.isFinite(b)) {
+      return null;
+    }
+    var l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+    var m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+    var s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+    var l = l_ * l_ * l_;
+    var mv = m_ * m_ * m_;
+    var sv = s_ * s_ * s_;
+    var lr = +4.0767416621 * l - 3.3077115913 * mv + 0.2309699292 * sv;
+    var lg = -1.2684380046 * l + 2.6097574011 * mv - 0.3413193965 * sv;
+    var lb = -0.0041960863 * l - 0.7034186147 * mv + 1.7076147010 * sv;
+    return formatRgb(srgbEncode(lr), srgbEncode(lg), srgbEncode(lb), alpha);
   }
 
   function isDark(docEl, mm) {
@@ -197,5 +275,5 @@
     doc.head.appendChild(script);
   }
 
-  return { init: init, isDark: isDark };
+  return { init: init, isDark: isDark, toRgb: toRgb };
 });
