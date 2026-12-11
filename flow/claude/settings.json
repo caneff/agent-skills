@@ -243,6 +243,11 @@
             "type": "command",
             "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/teach-filing.sh",
             "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/name-slice-ask.sh",
+            "timeout": 10
           }
         ]
       }
@@ -377,7 +382,7 @@
   "worktree": {
     "bgIsolation": "worktree"
   },
-  "disableAgentView": false,
+  "disableAgentView": true,
   "disableRemoteControl": true,
   "disableWorkflows": false,
   "bashEditDiffEnabled": false,
