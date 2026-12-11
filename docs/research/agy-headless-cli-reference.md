@@ -120,6 +120,14 @@ Observed:
   rule category names it.
 - `--mode plan` is a prompt prefix, not an enforced limit
   ([plan-mode note](gemini-agy-plan-mode-write-check-2026-12-05.md)).
+- A `PreToolUse` hook of the `chris-flow` plugin (`flow/agy/hooks.json`) denies a command
+  headless: on 2026-12-11, `agy` 1.5.28, `gemini-4-neon-xhigh`, in an untrusted scratch repo,
+  `git -C <repo> reset --hard HEAD` and `git reset --hard HEAD` both came back
+  `TOOL_ERROR: tool call denied by pre-tool hook: BLOCKED: ... matches protected pattern`,
+  the dirty file was left as it was, and `git -C <repo> status --short` ran. The hook answered
+  before the `ask` rule `command(git reset --hard)` did. Not run interactively. Since that
+  run `~/.gemini/antigravity-cli/settings.json` allows `command(*)`, with the guards carried
+  by these hooks and the `ask` list.
 - Per-session `--settings` allow and deny of `read_file` both held
   ([walk-permissions note](2026-12-07-agy-walk-session-permissions.md)).
 - Current ruling (2026-12-09, #2351): `agy_session.py` asks for no deny rule and refuses no
