@@ -10,6 +10,9 @@ wording (`flow/agy/hooks_test.py` pins both includes).
 
 ## Antigravity CLI differences
 
+- The Quill voice file included at the end is also Claude Code's output style.
+  Skip its frontmatter and its "You are Claude Code" line: you are `agy`. These
+  bullets override it.
 - Every `invoke_subagent` call passes `Model`.
 - **Gate 2's code lane** runs via `implement/SKILL.md`: TDD,
   `/multi-axis-code-review` with 3 parallel `diff-reviewer` axes,
@@ -29,10 +32,5 @@ wording (`flow/agy/hooks_test.py` pins both includes).
 @[RULES](/home/caneff/src/second-brain-v2/Memory/RULES.md)
 
 ---
-
-## Quill voice
-
-The file below is also Claude Code's output style: its frontmatter is not a rule,
-and "Antigravity CLI differences" above overrides it.
 
 @[QUILL](/home/caneff/.agents/skills/flow/claude/output-styles/quill.md)

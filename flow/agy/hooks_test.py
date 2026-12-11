@@ -66,11 +66,14 @@ def _run_hook(
     return json.loads(res.stdout), res.stderr
 
 
-def test_plugin_manifest_rules_parity_and_agent_definition() -> None:
+def test_plugin_manifest_rules_and_agent_definition() -> None:
     manifest = json.loads(PLUGIN_JSON.read_text(encoding="utf-8"))
     assert manifest["name"] == "chris-flow"
-    size = RULES_FILE.stat().st_size
-    assert 1000 < size < 24_000, f"AGENTS.md size {size} exceeds agy 24,000-byte cap"
+    own = RULES_FILE.stat().st_size
+    included = _included(RULES_FILE.read_text(encoding="utf-8"))
+    size = own + sum(path.stat().st_size for path in included)
+    assert own > 1000, f"AGENTS.md is only {own} bytes"
+    assert size < 24_000, f"AGENTS.md and its includes, {size} bytes, exceed 24,000"
 
     rules_text = RULES_FILE.read_text(encoding="utf-8")
     assert "implement/SKILL.md" in rules_text
@@ -97,6 +100,16 @@ HARNESS_ONLY_WORDS = (
     "invoke_subagent",
 )
 VOICE_MARKER = "These rules govern conversational prose only"
+
+
+def _included(agy: str) -> list[Path]:
+    """The files of this repo the agy rules text includes, as paths in this tree."""
+    targets = AGY_INCLUDE.findall(agy)
+    return [
+        REPO_ROOT / t[len(REPO_PREFIX) :]
+        for t in targets
+        if t.startswith(REPO_PREFIX)
+    ]
 
 
 def _flat(text: str) -> str:
@@ -126,10 +139,9 @@ def test_both_harnesses_import_the_shared_rules_and_restate_none() -> None:
         f"CLAUDE.md does not import the shared rules as a bare {CLAUDE_IMPORT!r} line"
     )
     agy = RULES_FILE.read_text(encoding="utf-8")
-    targets = [t for t in AGY_INCLUDE.findall(agy) if t.startswith(REPO_PREFIX)]
-    included = [REPO_ROOT / t[len(REPO_PREFIX) :] for t in targets]
+    included = _included(agy)
     assert included.count(SHARED_RULES) == 1, (
-        f"agy rules do not include flow/RULES.md exactly once: {targets}"
+        f"agy rules do not include flow/RULES.md exactly once: {included}"
     )
 
     for name, text in (("CLAUDE.md", claude), ("agy AGENTS.md", agy)):
@@ -143,15 +155,11 @@ def test_agy_rules_import_the_quill_voice_and_restate_none() -> None:
     assert VOICE_MARKER in quill, "quill.md no longer carries the voice"
     voice = quill[quill.index(VOICE_MARKER) :]
     assert len(_sentences(voice)) > 30, "quill.md no longer carries the voice"
-    # agy reads the whole file, so none of it may be addressed to one harness.
-    for word in (*HARNESS_ONLY_WORDS, "Claude Code"):
-        assert word not in quill, f"quill.md names a one-harness tool: {word!r}"
 
     agy = RULES_FILE.read_text(encoding="utf-8")
-    targets = [t for t in AGY_INCLUDE.findall(agy) if t.startswith(REPO_PREFIX)]
-    included = [REPO_ROOT / t[len(REPO_PREFIX) :] for t in targets]
+    included = _included(agy)
     assert included.count(QUILL_SOURCE) == 1, (
-        f"agy rules do not include quill.md exactly once: {targets}"
+        f"agy rules do not include quill.md exactly once: {included}"
     )
 
     flat = _flat(agy)
