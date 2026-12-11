@@ -3360,3 +3360,28 @@ def test_an_open_blocker_waiver_does_not_waive_shared_files_2364(tmp):
     again = dispatch_waived_run(tmp)
     assert "held      #500  by #351" in got.stdout, got.stdout
     assert "held      #500  by #351" in again.stdout, again.stdout
+
+
+def test_the_sweep_does_not_probe_a_subagent_and_never_calls_it_vanished():
+    asked = []
+
+    def get(agent, timeout):
+        asked.append(agent)
+        return {"error": {"code": "agent_not_found", "message": "no such agent"}}
+
+    clumps = [
+        {
+            "tickets": [901],
+            "agent": "a503d30c019106b32",
+            "kind": "subagent",
+            "workspace": "/w/.claude/worktrees/agent-a503d30c019106b32",
+        },
+        {"tickets": [902], "agent": "repo-902", "kind": "pane", "workspace": "/w/b"},
+    ]
+    state = loop.sweep(clumps, get)
+    assert asked == ["repo-902"], asked
+    assert state["calls"] == 1, state
+    assert [w["verdict"] for w in state["workers"]] == ["not probed", "vanished"]
+    assert [w["tickets"] for w in state["vanished"]] == [[902]], state
+    first = loop.render_sweep(state).splitlines()[0]
+    assert first.startswith("not probed") and "#901" in first, first
