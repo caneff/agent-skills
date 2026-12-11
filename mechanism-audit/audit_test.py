@@ -103,6 +103,15 @@ def test_a_dot_claude_instruction_file_is_read(tmp_path):
     ]
 
 
+def test_the_shared_rules_file_is_read(tmp_path):
+    # The global rules both harnesses import live in flow/RULES.md (#2411).
+    (tmp_path / "flow").mkdir()
+    (tmp_path / "flow" / "RULES.md").write_text("Never skip this.\n", encoding="utf-8")
+    assert [(c["file"], c["line"]) for c in candidates(str(tmp_path))] == [
+        ("flow/RULES.md", 1)
+    ]
+
+
 def test_flow_claude_docs_are_instruction_files_only_on_a_path_boundary(tmp_path):
     for d in ("flow/claude", "myflow/claude"):
         (tmp_path / d).mkdir(parents=True)

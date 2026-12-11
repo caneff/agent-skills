@@ -16,7 +16,8 @@ every commit here is a backup.
 | `bin/wsl-interop-repoint.sh` | not linked: `env.BASH_ENV` in `claude/settings.json` and a line in `~/.bashrc` source it | Moves a dead `WSL_INTEROP` to a socket reaching a user session in each new shell (#1625) |
 | `bin/nvbroadcast-mcp-wait` | not linked: the `nvidia-broadcast` entry in `~/.claude.json` names it | Waits, up to a cap, for NVIDIA Broadcast's port on the Windows side, then execs its MCP server, so a post-boot resume does not fail it for the session's life (#2359) |
 | `bin/mcp-exit-log` | not linked: the `windows-mcp` registration in `~/.claude.json` runs it (`computer-use/SKILL.md`) | Runs a stdio MCP server and appends how it ended to `~/.cache/mcp-exit/<name>.log` (#2349) |
-| `claude/CLAUDE.md` | `~/.claude/CLAUDE.md` | Global instructions (hard rules, the two gates) |
+| `RULES.md` | not linked: `claude/CLAUDE.md` and `agy/rules/AGENTS.md` import it in place | The global rules both harnesses share (hard rules, the two gates); each harness file adds only its own tools' wording (#2411) |
+| `claude/CLAUDE.md` | `~/.claude/CLAUDE.md` | Claude Code's global instructions: imports `RULES.md`, then Claude-only wording and the vault rules |
 | `claude/settings.json` | `~/.claude/settings.json` | Harness config: hooks, permissions |
 | `claude/settings.local.json` | `~/.claude/settings.local.json` | Machine-local overrides |
 | `mods/*` | loaded in place via `CLAUDE_CODE_PLUGIN_DIRS` (`settings.json` `env`) and `--plugin-dir` (`implement-dispatch`) | Claude Code mods (hooks plugins), tested by `tests/all.sh` through `claude plugin test` |

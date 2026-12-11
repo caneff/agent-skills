@@ -2,8 +2,8 @@
 """Pass one of mechanism-audit, and the check on its findings log.
 
 `candidates(root)` lists the lines that state a rule: every line of an
-instruction file (`SKILL.md`, `AGENTS.md`, `CLAUDE.md`, a `.md` under
-`flow/claude/`) that carries an imperative word, and every comment or docstring
+instruction file (`SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `RULES.md`, a `.md`
+under `flow/claude/`) that carries an imperative word, and every comment or docstring
 line in source that carries one of the class doc's trigger words
 (`docs/agents/defect-classes.md` § 2). It judges nothing: whether a rule has a
 mechanism is the model's pass in SKILL.md, reading these rows.
@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "all-audits" / "harness"))
 import auditlib
 import findings_log
 
-INSTRUCTION_NAMES = ("SKILL.md", "AGENTS.md", "CLAUDE.md")
+INSTRUCTION_NAMES = ("SKILL.md", "AGENTS.md", "CLAUDE.md", "RULES.md")
 CODE_SUFFIXES = (".py", ".sh", ".js", ".mjs", ".ts", ".rs")
 TRIGGER = re.compile(
     r"\botherwise\b|\bfalls? back\b|\bif absent\b|\brefuses?\b|\bevery\b.*\bmust\b",

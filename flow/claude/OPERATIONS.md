@@ -1,6 +1,6 @@
 # Operations detail (read when dispatching agents, running long jobs, or merging)
 
-Pointer target for `CLAUDE.md` § Work, for a session doing this with no
+Pointer target for `flow/RULES.md` § Work, for a session doing this with no
 `implement` or `implement-spec` skill loaded; those skills carry the dispatch,
 review and merge procedure themselves. One lane: dispatch, control, wait,
 status, merge preconditions, end. Terms as `~/.agents/skills/GLOSSARY.md`
@@ -55,7 +55,7 @@ defines them.
   absolute paths and `git -C`, pass `--repo` to every `gh` call. Why: an
   EnterWorktree that lands in a path that already exists is someone else's
   tree. (A worker's own `pwd` and branch check is `implement/SKILL.md`'s.)
-- No agent launch carries a permission-skipping flag (`CLAUDE.md` § Work).
+- No agent launch carries a permission-skipping flag (`flow/RULES.md` § Work).
   Why: the permission prompt is the only stop between an agent and an
   irreversible command.
 - Before every launch on this box, check `uptime` and `free -g`. Background
@@ -317,7 +317,7 @@ defines them.
   minutes and about 15 re-arms over one multi-hour hunt).
 - Append a completion line to a progress file (e.g. `PROGRESS.md`) after
   every step and read it on wake; never stage or commit it. End the turn
-  instead of blocking (`CLAUDE.md` § Work): a block-in-turn wait spins on
+  instead of blocking (`flow/RULES.md` § Work): a block-in-turn wait spins on
   no-op calls. If a notification is lost, the next real
   event — a message, the progress file on wake — catches it. Why: a spin is
   invisible; every liveness signal reads healthy while it burns.
