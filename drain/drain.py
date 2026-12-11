@@ -2000,7 +2000,9 @@ RERAN_HEADS = set()  # `(repo, head sha)` whose failed checks were re-run: one r
 
 
 RERUN_SETTLE_STATES = {"UNSTABLE", "BLOCKED", "CLEAN"}  # a red check is the only fault
-RERUN_WAIT_SECONDS = 120  # how long GitHub may keep showing the failed run
+RERUN_WAIT_SECONDS = float(
+    os.environ.get("DRAIN_RERUN_WAIT", 120)
+)  # how long GitHub may keep showing the failed run; a test sets it low
 
 
 def rerun_failed_checks(ctx, branch, exc):
@@ -2021,18 +2023,25 @@ def rerun_failed_checks(ctx, branch, exc):
         or key in RERAN_HEADS  # the worker's retry reads the same red head
     ):
         return False
-    RERAN_HEADS.add(key)
+    read = pr_settle.gh_reader(branch, ctx.repo, tracker=ctx.tracker)
+    # `gh run rerun --failed` is refused while the run still has a job going, and
+    # `settle` fails on the first red check: wait for the siblings to finish.
+    deadline = time.monotonic() + pr_settle.CHECKS_SECONDS
+    while pr_settle.classify(read()["statusCheckRollup"])[0]:
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(pr_settle.POLL_SECONDS)
     try:
         for run_id in runs:
             ctx.tracker.rerun_failed(run_id)
     except tracker.TrackerError as err:
         say(f"re-run of failed checks refused on {view.get('url') or branch}: {err}")
         return False
+    RERAN_HEADS.add(key)  # only a re-run that started is the head's one
     say(
         f"re-ran failed checks on {view.get('url') or branch}: "
         f"run {', '.join(map(str, runs))} ({exc})"
     )
-    read = pr_settle.gh_reader(branch, ctx.repo, tracker=ctx.tracker)
     deadline = time.monotonic() + RERUN_WAIT_SECONDS
     while time.monotonic() < deadline:
         if not pr_settle.classify(read()["statusCheckRollup"])[1]:

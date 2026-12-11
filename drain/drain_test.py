@@ -156,8 +156,13 @@ elif args[:2] == ["pr", "view"]:
     green = state.get("reruns") and not os.environ.get("RERUN_FAILS")
     if green:
         pr["status"] = "CLEAN"  # the re-run went green, so GitHub reads the PR CLEAN
+    sibling = []  # `SIBLING_READS`: a second job still running for this many reads
+    if pr.get("sib", 0) < int(os.environ.get("SIBLING_READS", 0)) and not state.get("reruns"):
+        pr["sib"] = pr.get("sib", 0) + 1
+        save()
+        sibling = [dict(__typename="CheckRun", name="slow", status="IN_PROGRESS", conclusion="")]
     out({"isDraft": pr["draft"], "mergeStateStatus": pr["status"], "state": "OPEN",
-         "statusCheckRollup": [dict(__typename="CheckRun", name="gate", status="COMPLETED",
+         "statusCheckRollup": sibling + [dict(__typename="CheckRun", name="gate", status="COMPLETED",
                                     detailsUrl=os.environ.get("CHECK_URL", "https://github.com/o/r/actions/runs/777/job/1"),
                                     conclusion="SUCCESS" if green else os.environ.get("CHECK_CONCLUSION", "SUCCESS"))],
          "headRefOid": pr["head"], "url": pr["url"], "number": pr["number"],
@@ -169,6 +174,7 @@ elif args[:2] == ["run", "rerun"]:
         sys.stderr.write("fake gh: rerun refused\n"); sys.exit(1)
     assert "--failed" in args
     state.setdefault("reruns", []).append(args[2])
+    state.setdefault("sib_at_rerun", state["prs"][next(iter(state["prs"]))].get("sib", 0))
     save()
 elif args[:2] == ["pr", "merge"]:
     branch = next(b for b, p in state["prs"].items() if str(p["number"]) == args[2])
@@ -1007,15 +1013,17 @@ def test_an_unknown_pr_is_waited_on_until_clean(sb):
 
 def test_a_failed_check_is_a_failed_build_without_a_wait(sb):
     sb.write_state({1: {}})
-    sb.drain(
-        "--once",
-        env={"STATUS": "UNSTABLE", "CHECK_CONCLUSION": "FAILURE", "RERUN_FAILS": "1"},
-    )
+    sb.drain("--once", env=dict(RED, RERUN_FAILS="1"))
     assert "merged" not in sb.state()
     assert "has a failed check: gate" in sb.handed_comment(1)[0]
 
 
-RED = {"STATUS": "UNSTABLE", "CHECK_CONCLUSION": "FAILURE"}
+RED = {
+    "STATUS": "UNSTABLE",
+    "CHECK_CONCLUSION": "FAILURE",
+    "DRAIN_RERUN_WAIT": "0.3",  # the wait for a replaced red run, short
+    "PR_SETTLE_POLL": "0",
+}
 
 
 def test_a_failed_check_is_rerun_once_and_a_green_rerun_merges(sb):
@@ -1023,6 +1031,14 @@ def test_a_failed_check_is_rerun_once_and_a_green_rerun_merges(sb):
     r = sb.drain("--once", env=RED)
     assert sb.state()["reruns"] == ["777"]
     assert "re-ran failed checks" in r.stdout and "run 777" in r.stdout
+    assert [m[0] for m in sb.state()["merged"]] == [[1]]
+
+
+def test_a_rerun_waits_for_the_sibling_jobs_still_running(sb):
+    # GitHub refuses `rerun --failed` on a run with a job going; `settle` fails on the first red
+    sb.write_state({1: {}})
+    sb.drain("--once", env=dict(RED, SIBLING_READS="3"))
+    assert sb.state()["sib_at_rerun"] == 3
     assert [m[0] for m in sb.state()["merged"]] == [[1]]
 
 
@@ -1051,8 +1067,10 @@ def test_a_rerun_is_waited_on_while_github_still_shows_the_old_red(sb):
 )
 def test_a_failed_check_with_nothing_to_rerun_is_handed_over_as_before(sb, env):
     sb.write_state({1: {}})
-    sb.drain("--once", env=dict(RED, **env))
+    r = sb.drain("--once", env=dict(RED, **env))
     assert "reruns" not in sb.state()
+    assert "re-ran failed checks" not in r.stdout
+    assert ("refused" in r.stdout) == ("RERUN_REFUSED" in env)
     assert "merged" not in sb.state()
     assert "has a failed check: gate" in sb.handed_comment(1)[0]
 
@@ -1067,7 +1085,7 @@ def test_a_base_branch_modified_refusal_is_retried(sb):
     "env",
     [
         {"STATUS": "DIRTY"},
-        {"STATUS": "UNSTABLE", "CHECK_CONCLUSION": "FAILURE", "RERUN_FAILS": "1"},
+        dict(RED, RERUN_FAILS="1"),
     ],
 )
 def test_a_pr_the_wait_refuses_never_reaches_the_seam(sb, env):
