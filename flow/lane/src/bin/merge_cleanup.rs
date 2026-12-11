@@ -20,7 +20,7 @@ workspace down, delete the branch local and remote, fast-forward the primary
 checkout. This runs after the merge has already happened, and it refuses any
 branch the tracker does not report as merged unless --force.
 
-  merge-cleanup [--repo <path>] <branch|PR number|PR URL> [--force] [--discard] [--keep-e2e-artifacts] [--dry-run] [--quiet]
+  merge-cleanup [--repo <path>] <branch|PR number|PR URL> [--force] [--discard] [--keep-e2e-artifacts] [--unlock-agent <id>] [--dry-run] [--quiet]
   merge-cleanup --sweep [--root <dir>] [--yes] [--dry-run]
   merge-cleanup --reap [--repo <path>] [--yes] [--dry-run]
 
@@ -114,6 +114,15 @@ destination file already exists. A failure while moving says how many files
 had moved already. A nested worktree's files are never kept. --dry-run says
 "would keep" and moves nothing; the blockers it lists leave out what would be
 kept.
+
+--unlock-agent <id> (single-branch form only) lifts a subagent's lock. Claude
+Code locks each isolation worktree with the reason
+`claude agent agent-<id> (pid ...)` and keeps the lock after the subagent
+returns. With the flag, a worktree whose lock reason names <id> is unlocked
+once every other guard has passed, and the cleanup goes on; an unlocked
+worktree is cleaned up as usual. Any other lock, naming another agent or
+none, refuses and stays, --discard or not. Without the flag nothing is
+unlocked, and a locked worktree is refused.
 
 A branch the merged check refuses is deleted unasked, by the single-branch
 form and by --reap, when its ticket implement-<n> is closed and neither the
@@ -223,6 +232,7 @@ struct Args {
     force: bool,
     discard: bool,
     keep_e2e: bool,
+    unlock_agent: Option<String>,
     yes: bool,
     quiet: bool,
 }
@@ -251,6 +261,15 @@ fn parse_args(argv: impl IntoIterator<Item = String>) -> Parsed {
             "--force" => a.force = true,
             "--discard" => a.discard = true,
             "--keep-e2e-artifacts" => a.keep_e2e = true,
+            "--unlock-agent" => {
+                // A following flag is not an id, and a missing one must not
+                // read as the flag left off.
+                let id = value(&mut it);
+                if id.is_empty() || id.starts_with('-') {
+                    return Parsed::Err("--unlock-agent needs an agent id".into());
+                }
+                a.unlock_agent = Some(id);
+            }
             "--yes" => a.yes = true,
             "--dry-run" => a.dry = true,
             "--quiet" => a.quiet = true,
@@ -308,6 +327,8 @@ struct Cleanup {
     dry: bool,
     force: bool,
     discard: bool,
+    /// `--unlock-agent`: the subagent whose worktree lock this run may lift.
+    unlock_agent: Option<String>,
     keep_e2e: bool,
     home: String,
     /// Worktrees this run passed the guard for, dry runs included.
@@ -517,6 +538,26 @@ impl Cleanup {
             .map(|s| format!("pid {}", s.pid))
             .collect();
         Occupancy { unresolved, herdr }
+    }
+
+    /// The lock guard, for `--unlock-agent`: `Some(true)` when `wt` is
+    /// locked by that agent, so the lock may be lifted once every other guard
+    /// has passed; any other lock refuses. Without the flag git's own refusal
+    /// of a locked worktree stands.
+    fn guard_lock(&self, wt: &str, listing: &Worktrees) -> Option<bool> {
+        let Some(id) = &self.unlock_agent else {
+            return Some(false);
+        };
+        let Some(reason) = listing.linked().iter().find(|w| w.path == wt).and_then(|w| w.lock.as_deref()) else {
+            return Some(false);
+        };
+        // Claude Code's reason: `claude agent agent-<id> (pid ...)`.
+        let holder = reason.strip_prefix("claude agent agent-").and_then(|r| r.split_whitespace().next());
+        if holder == Some(id.as_str()) {
+            return Some(true);
+        }
+        eprintln!("merge-cleanup: refusing to remove {wt} — it is locked and the lock does not name agent {id} (lock reason: {reason:?}); left locked");
+        None
     }
 
     /// The live-session guard. An unresolved registry session refuses. A
@@ -1394,6 +1435,9 @@ impl Cleanup {
             let Some(mut approved) = self.guard_files(&wt, primary, merged.is_some()) else {
                 return false;
             };
+            let Some(unlock) = self.guard_lock(&wt, listing) else {
+                return false;
+            };
             let Some(closed) = self.guard_live(&wt) else {
                 return false;
             };
@@ -1408,6 +1452,10 @@ impl Cleanup {
                 return false;
             }
             if !approved.kept.is_empty() && !self.keep_files(&wt, primary, &approved.kept) {
+                return false;
+            }
+            if unlock && !self.step(&format!("unlocking the worktree at {wt}"), "git", &["-C", path, "worktree", "unlock", &wt]) {
+                eprintln!("merge-cleanup: refusing to remove {wt} — could not unlock it");
                 return false;
             }
             let scratch_names = collapse_nested_worktrees(&wt, &approved.scratch);
@@ -2059,6 +2107,7 @@ fn main() -> ExitCode {
         force: a.force,
         discard: a.discard,
         keep_e2e: a.keep_e2e,
+        unlock_agent: a.unlock_agent.clone(),
         home: env::var("HOME").unwrap_or_default(),
         removal_targets: Vec::new(),
         removed_worktrees: Vec::new(),
@@ -2081,6 +2130,9 @@ fn main() -> ExitCode {
         }
         if a.keep_e2e {
             return die("--keep-e2e-artifacts takes one branch, not --sweep");
+        }
+        if a.unlock_agent.is_some() {
+            return die("--unlock-agent takes one branch, not --sweep");
         }
         let root = if a.root.is_empty() { format!("{}/src", c.home) } else { a.root.clone() };
         if !Path::new(&root).is_dir() {
@@ -2106,6 +2158,9 @@ fn main() -> ExitCode {
         }
         if a.keep_e2e {
             return die("--keep-e2e-artifacts takes one branch, not --reap");
+        }
+        if a.unlock_agent.is_some() {
+            return die("--unlock-agent takes one branch, not --reap");
         }
         if a.force {
             return die("--force takes one branch, not --reap");
