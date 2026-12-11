@@ -261,9 +261,23 @@ def test_pending_checks_at_the_limit_raise_the_pending_error_a_subclass_of_settl
 def test_a_failed_check_and_a_draft_are_not_pending_errors():
     bad = view("UNSTABLE", checks=[run_check("COMPLETED", "FAILURE", "x")])
     exc, _, _ = settle_seq([bad])
-    assert type(exc) is pr_settle.SettleError
+    assert isinstance(exc, pr_settle.FailedCheckError)
+    assert not isinstance(exc, pr_settle.PendingError)
     exc, _, _ = settle_seq([view("CLEAN", draft=True)])
     assert type(exc) is pr_settle.SettleError
+
+
+def test_a_failed_check_names_the_runs_behind_it():
+    url = "https://github.com/o/r/actions/runs/%d/job/5"
+    checks = [
+        dict(run_check("COMPLETED", "FAILURE", "a"), detailsUrl=url % 11),
+        dict(run_check("COMPLETED", "FAILURE", "b"), detailsUrl=url % 11),
+        dict(run_check("COMPLETED", "SUCCESS", "c"), detailsUrl=url % 12),
+        dict(run_check("COMPLETED", "FAILURE", "d"), detailsUrl="https://x.test/ci"),
+    ]
+    assert pr_settle.failed_run_ids(checks) == [11]
+    exc, _, _ = settle_seq([view("UNSTABLE", checks=checks)])
+    assert exc.failed_runs == [11]
 
 
 def test_a_failed_check_fails_at_once_even_with_others_running():

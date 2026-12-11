@@ -162,6 +162,11 @@ run to reopen its run file (`runfile.py resume`), and waits for it as for any ru
 restart is the one try the resume gets: if it fails to start it stops the drain (the
 bundle stays resumable, and counts toward no handoff), and a restarted run that then
 ends with no PR is handed over as any failed build is.
+A PR whose settle fails only on a failed check first has that check's Actions runs
+re-run once (`gh run rerun <run> --failed`, #2403), since a runner fault (a failed apt
+fetch) is a red check with no code failure: drain logs `re-ran failed checks on <pr>: run
+<id>` and settles again, and only a check still red is a failed bundle. One re-run per
+head sha; a failed check with no Actions run behind it is a failed bundle at once.
 A bundle that fails, other than idle or blocked with no PR (the resume was its try),
 is given one more try by prompting the same worker with
 the reason (waiting for it to start working before it looks again); a second
@@ -1991,15 +1996,20 @@ def verify_pr(ctx, branch, anchor, kind):
     return view
 
 
+RERAN_HEADS = set()  # `(repo, head sha)` whose failed checks were re-run: one re-run per head
+
+
 def rerun_failed_checks(ctx, branch, exc):
-    """Re-run the Actions runs behind a failed check, once per settle (#2403): a
+    """Re-run the Actions runs behind a failed check, once per head sha (#2403): a
     runner fault (a failed apt fetch) is a red check with no code failure, and
     handing the PR to Chris for it costs a human turn. True when a re-run was
     started, so the caller settles again; False when no failed check has a run
     to re-run, or a re-run call failed (the failure is then the original one)."""
     runs = exc.failed_runs
-    if not runs:
+    key = (ctx.repo, (exc.view or {}).get("headRefOid"))
+    if not runs or key in RERAN_HEADS:  # the worker's retry reads the same red head
         return False
+    RERAN_HEADS.add(key)
     try:
         for run_id in runs:
             ctx.tracker.rerun_failed(run_id)
