@@ -101,7 +101,7 @@
     return x < 0 ? 0 : x > 1 ? 1 : x;
   }
 
-  function parseUnit(tok, pctScale) {
+  function parseChannel(tok, pctScale) {
     if (tok === "none") return 0;
     var pct = tok.endsWith("%");
     var raw = pct ? tok.slice(0, -1) : tok;
@@ -111,18 +111,11 @@
     return pct ? (n / 100) * pctScale : n;
   }
 
-  function parseAngleRad(tok) {
+  function parseHueRad(tok) {
     if (tok === "none") return 0;
-    var m = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(deg|rad|grad|turn)?$/i.exec(
-      tok
-    );
-    if (!m) return NaN;
-    var n = Number(m[1]);
-    var unit = (m[2] || "deg").toLowerCase();
-    if (unit === "rad") return n;
-    if (unit === "grad") return (n * Math.PI) / 200;
-    if (unit === "turn") return n * 2 * Math.PI;
-    return (n * Math.PI) / 180;
+    if (!tok) return NaN;
+    var n = Number(tok);
+    return Number.isFinite(n) ? (n * Math.PI) / 180 : NaN;
   }
 
   function srgbEncode(x) {
@@ -134,59 +127,69 @@
     var R = Math.round(clamp01(r) * 255);
     var G = Math.round(clamp01(g) * 255);
     var B = Math.round(clamp01(b) * 255);
-    if (alpha >= 1) return "rgb(" + R + "," + G + "," + B + ")";
-    return "rgba(" + R + "," + G + "," + B + "," + clamp01(alpha) + ")";
+    var a = Math.round(clamp01(alpha) * 10000) / 10000;
+    if (a >= 1) return "rgb(" + R + "," + G + "," + B + ")";
+    return "rgba(" + R + "," + G + "," + B + "," + a + ")";
+  }
+
+  function oklabToRgb(L, a, b, alpha) {
+    var l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+    var m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+    var s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+    var l = l_ * l_ * l_;
+    var m = m_ * m_ * m_;
+    var s = s_ * s_ * s_;
+    var lr = +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+    var lg = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+    var lb = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
+    return formatRgb(srgbEncode(lr), srgbEncode(lg), srgbEncode(lb), alpha);
   }
 
   // Normalize CSS Color 4 color(srgb ...), oklab(...), and oklch(...) strings
   // to plain rgb()/rgba() in pure JS — mermaid's color lib throws on them, and
   // a canvas getImageData readback stalls headless Chromium (~30s) on WSL.
+  // Fail closed to null on unsupported or malformed formats so bgBehind falls
+  // back to the theme paper color instead of crashing mermaid.
   function toRgb(c) {
     if (typeof c !== "string") return null;
-    var s = c.trim();
-    var m = /^(color|oklab|oklch)\(([^)]+)\)$/i.exec(s);
-    if (!m) return s;
-    var fn = m[1].toLowerCase();
-    var parts = m[2].split("/");
+    var trimmed = c.trim();
+    if (/^#[0-9a-f]{3,8}$/i.test(trimmed) || /^rgba?\([^)]+\)$/i.test(trimmed)) {
+      return trimmed;
+    }
+    var match = /^(color|oklab|oklch)\(([^)]+)\)$/i.exec(trimmed);
+    if (!match) return null;
+    var fn = match[1].toLowerCase();
+    var parts = match[2].split("/");
     if (parts.length > 2) return null;
-    var alpha = parts.length === 2 ? parseUnit(parts[1].trim(), 1) : 1;
+    var alpha = parts.length === 2 ? parseChannel(parts[1].trim(), 1) : 1;
     if (!Number.isFinite(alpha)) return null;
     var args = parts[0].trim().split(/\s+/);
     if (fn === "color") {
       if (args.length !== 4 || args[0].toLowerCase() !== "srgb") return null;
-      var sr = parseUnit(args[1], 1);
-      var sg = parseUnit(args[2], 1);
-      var sb = parseUnit(args[3], 1);
+      var sr = parseChannel(args[1], 1);
+      var sg = parseChannel(args[2], 1);
+      var sb = parseChannel(args[3], 1);
       if (!Number.isFinite(sr) || !Number.isFinite(sg) || !Number.isFinite(sb)) {
         return null;
       }
       return formatRgb(sr, sg, sb, alpha);
     }
     if (args.length !== 3) return null;
-    var L = parseUnit(args[0], 1);
+    var L = parseChannel(args[0], 1);
     var a, b;
     if (fn === "oklab") {
-      a = parseUnit(args[1], 0.4);
-      b = parseUnit(args[2], 0.4);
+      a = parseChannel(args[1], 0.4);
+      b = parseChannel(args[2], 0.4);
     } else {
-      var C = parseUnit(args[1], 0.4);
-      var H = parseAngleRad(args[2]);
+      var C = parseChannel(args[1], 0.4);
+      var H = parseHueRad(args[2]);
       a = C * Math.cos(H);
       b = C * Math.sin(H);
     }
     if (!Number.isFinite(L) || !Number.isFinite(a) || !Number.isFinite(b)) {
       return null;
     }
-    var l_ = L + 0.3963377774 * a + 0.2158037573 * b;
-    var m_ = L - 0.1055613458 * a - 0.0638541728 * b;
-    var s_ = L - 0.0894841775 * a - 1.2914855480 * b;
-    var l = l_ * l_ * l_;
-    var mv = m_ * m_ * m_;
-    var sv = s_ * s_ * s_;
-    var lr = +4.0767416621 * l - 3.3077115913 * mv + 0.2309699292 * sv;
-    var lg = -1.2684380046 * l + 2.6097574011 * mv - 0.3413193965 * sv;
-    var lb = -0.0041960863 * l - 0.7034186147 * mv + 1.7076147010 * sv;
-    return formatRgb(srgbEncode(lr), srgbEncode(lg), srgbEncode(lb), alpha);
+    return oklabToRgb(L, a, b, alpha);
   }
 
   function isDark(docEl, mm) {

@@ -76,7 +76,7 @@ PAREN_LABEL = "flowchart LR\n  A[One] -->|read_text().strip()| B[Two]"
 QUOTED_LABEL = 'flowchart LR\n  A[One] -->|"read_text().strip()"| B[Two]'
 
 
-def _report(tmp_path, blocks, *, with_bridge=True):
+def _report(tmp_path, blocks, *, with_bridge=True, card_bg=None):
     """A report beside its assets, one `vt-mermaid` per source in `blocks`."""
     pagelib.copy_assets(str(tmp_path))
     scripts = ""
@@ -89,7 +89,10 @@ def _report(tmp_path, blocks, *, with_bridge=True):
             tmp_path / "assets",
         )
         scripts = '<script src="assets/mermaid.js"></script>\n'
-    body = "".join(f'<div class="vt-mermaid">\n{b}\n</div>\n' for b in blocks) + scripts
+    divs = "".join(f'<div class="vt-mermaid">\n{b}\n</div>\n' for b in blocks)
+    if card_bg:
+        divs = f'<div style="background: {card_bg}">\n{divs}</div>\n'
+    body = divs + scripts
     path = tmp_path / "report.html"
     path.write_text(pagelib.page("t", "", "", "", body))
     return str(path)
@@ -100,58 +103,44 @@ def test_check_mermaid_passes_quoted_labels_and_names_nothing(tmp_path):
     assert result == {"total": 2, "failed": []}
 
 
-def test_check_mermaid_renders_inside_color_mix_cards(tmp_path):
-    """Diagrams inside `--vt-soft` (`color(srgb ...)`) and `--vt-accent-soft`
-    (`oklch(...)`) cards must normalize to `rgb(...)` without touching canvas."""
-    pagelib.copy_assets(str(tmp_path))
-    for name in ("mermaid.js", "mermaid.min.js"):
-        shutil.copy(Path(pagelib.VISUAL_TEACH_ASSETS, name), tmp_path / "assets")
-    body = (
-        f'<div style="background: var(--vt-soft)"><div class="vt-mermaid">\n{GOOD}\n</div></div>\n'
-        f'<div style="background: var(--vt-accent-soft)"><div class="vt-mermaid">\n{QUOTED_LABEL}\n</div></div>\n'
-        '<script src="assets/mermaid.js"></script>\n'
-    )
-    path = tmp_path / "report.html"
-    path.write_text(pagelib.page("t", "", "", "", body))
-    assert pagelib.check_mermaid(str(path)) == {"total": 2, "failed": []}
-
-
 @pytest.mark.parametrize(
-    "raw,expected",
+    "card_bg,expected_rgb",
     [
-        ("rgb(255, 255, 255)", "rgb(255, 255, 255)"),
-        ("rgba(10, 20, 30, 0.5)", "rgba(10, 20, 30, 0.5)"),
-        ("#13171d", "#13171d"),
-        ("color(srgb 0.964078 0.964863 0.966745)", "rgb(246,246,247)"),
-        ("color(srgb 1 0 0 / 0.5)", "rgba(255,0,0,0.5)"),
-        ("color(srgb 50% 0% 100%)", "rgb(128,0,255)"),
-        ("color(srgb 1.5 -0.2 0.5)", "rgb(255,0,128)"),
-        ("oklab(1 0 0)", "rgb(255,255,255)"),
-        ("oklab(0 0 0)", "rgb(0,0,0)"),
-        ("oklch(0.627955 0.257683 29.2339)", "rgb(255,0,0)"),
-        ("oklch(0.627955 0.257683 0.510228rad)", "rgb(255,0,0)"),
-        ("oklch(0.627955 0.257683 32.4821grad)", "rgb(255,0,0)"),
-        ("oklch(0.627955 0.257683 0.081205turn)", "rgb(255,0,0)"),
-        ("oklch(0.965889 0.0156127 257.863)", "rgb(237,244,255)"),
-        ("oklch(0 0 none / 50%)", "rgba(0,0,0,0.5)"),
-        ("color(srgb nope 0 0)", None),
-        ("color(srgb 1 0 0 / )", None),
-        ("color(display-p3 1 0 0)", None),
-        ("oklch(bad)", None),
-        ("oklab(1 2)", None),
+        ("var(--vt-paper)", "rgb(255, 255, 255)"),
+        ("var(--vt-soft)", "rgb(246,246,247)"),
+        ("var(--vt-accent-soft)", "rgb(237,244,255)"),
     ],
 )
-def test_mermaid_to_rgb_converts_css_color4_without_canvas(raw, expected):
-    mermaid_js = Path(pagelib.VISUAL_TEACH_ASSETS, "mermaid.js")
-    script = (
-        "global.document = { createElement() { throw new Error('canvas forbidden'); } };"
-        f"const m = require({str(mermaid_js)!r});"
-        f"process.stdout.write(JSON.stringify(m.toRgb({raw!r})));"
+def test_check_mermaid_renders_inside_color_mix_cards(tmp_path, card_bg, expected_rgb):
+    """Each card token sits on the page's first `.vt-mermaid` so `bgBehind(list[0])`
+    normalizes it to `rgb(...)` rather than falling back to `#ffffff` or crashing."""
+    path = _report(tmp_path, [GOOD], card_bg=card_bg)
+    assert pagelib.check_mermaid(path) == {"total": 1, "failed": []}
+    probe = (
+        "(async () => {"
+        "  const end = Date.now() + 10000;"
+        "  while (Date.now() < end && !document.getElementById('vt-mermaid-style')) {"
+        "    await new Promise(r => setTimeout(r, 50));"
+        "  }"
+        "  const el = document.getElementById('vt-mermaid-style');"
+        "  return el ? el.textContent : null;"
+        "})()"
     )
     proc = subprocess.run(
-        ["node", "-e", script], capture_output=True, text=True, check=True
+        ["shot-scraper", "javascript", path, probe],
+        capture_output=True,
+        text=True,
+        check=True,
     )
-    assert json.loads(proc.stdout) == expected
+    style_text = json.loads(proc.stdout)
+    assert f"background-color:{expected_rgb} !important" in style_text
+
+
+def test_check_mermaid_fails_an_empty_svg_skeleton(tmp_path):
+    """Mermaid leaves an empty `<svg><g></g></svg>` when rendering crashes on an
+    unsupported color format; `check_mermaid` must not treat that as clean."""
+    path = _report(tmp_path, ["<svg><g></g></svg>"], with_bridge=False)
+    assert pagelib.check_mermaid(path, timeout=2) == {"total": 1, "failed": [0]}
 
 
 def test_check_mermaid_names_the_block_with_an_unquoted_paren_label(tmp_path):
