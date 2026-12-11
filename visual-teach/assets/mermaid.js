@@ -102,7 +102,6 @@
   }
 
   function parseUnit(tok, pctScale) {
-    if (!tok) return NaN;
     if (tok === "none") return 0;
     var pct = tok.endsWith("%");
     var raw = pct ? tok.slice(0, -1) : tok;
@@ -113,7 +112,6 @@
   }
 
   function parseAngleRad(tok) {
-    if (!tok) return NaN;
     if (tok === "none") return 0;
     var m = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(deg|rad|grad|turn)?$/i.exec(
       tok
