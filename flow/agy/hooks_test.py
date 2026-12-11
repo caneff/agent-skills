@@ -103,11 +103,18 @@ HARNESS_ONLY_WORDS = (
 VOICE_MARKER = "These rules govern conversational prose only"
 
 
+def _in_tree(target: str) -> Path:
+    """An include target as a path: under this repo's prefix, the same file in
+    this tree; anywhere else (the vault), as written."""
+    if target.startswith(REPO_PREFIX):
+        return REPO_ROOT / target[len(REPO_PREFIX) :]
+    return Path(target)
+
+
 def _included(agy: str) -> list[Path]:
     """The files of this repo the agy rules text includes, as paths in this tree."""
-    targets = AGY_INCLUDE.findall(agy)
     return [
-        REPO_ROOT / t[len(REPO_PREFIX) :] for t in targets if t.startswith(REPO_PREFIX)
+        _in_tree(t) for t in AGY_INCLUDE.findall(agy) if t.startswith(REPO_PREFIX)
     ]
 
 
@@ -189,11 +196,7 @@ def _loaded_rules() -> tuple[dict[str, str], list[str]]:
         text = path.read_text(encoding="utf-8")
         texts[str(path)] = text
         for target in AGY_INCLUDE.findall(text):
-            pending.append(
-                REPO_ROOT / target[len(REPO_PREFIX) :]
-                if target.startswith(REPO_PREFIX)
-                else Path(target)
-            )
+            pending.append(_in_tree(target))
     return texts, skipped
 
 
@@ -208,7 +211,7 @@ def test_agy_rules_hold_no_phrase_the_backend_refuses() -> None:
         (name, phrase)
         for name, text in texts.items()
         for phrase in REFUSED_PHRASES
-        if phrase.lower() in _flat(text).lower()
+        if phrase.lower() in re.sub(r"[`*_>]", "", _flat(text)).lower()
     ]
     assert not hits, (
         f"agy rules hold a phrase the backend rejects as 'model unavailable': {hits}; "
