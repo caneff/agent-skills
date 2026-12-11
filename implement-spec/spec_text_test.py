@@ -83,3 +83,38 @@ def test_friction_log_points_at_workflow_filing_rule():
     log = section(text("SKILL.md"), "## The friction log")
     assert "WORKFLOW.md" in log
     assert "~/.claude/CLAUDE.md" not in log
+
+
+def test_control_states_the_subagent_controller_rule():
+    control = section(text("../implement/SKILL.md"), "## Control")
+    drain = control.index("**A controller named `drain` is no session**")
+    rule = control[control.index("**A controller named `subagent`", drain) :]
+    rule = rule.split("**Your turn ends mid-lane", 1)[0]
+    assert "Resolve nothing and send nothing" in rule
+    assert "end your turn with the question" in rule
+    assert "final message is the \"PR up\" block" in rule
+    assert "`--run <run-id>`" in rule
+
+
+def test_loop_dispatches_a_slice_as_a_subagent():
+    loop = section(text("SKILL.md"), "## The loop")
+    steps = (
+        "--subagent",
+        'isolation: "worktree"',
+        "run_in_background: true",
+        "git worktree list",
+        "--agent <agent id>",
+        "PRE_REPORT_TREE_ONLY=1 bash ~/.agents/skills/implement/pre-report-gate.sh HEAD",
+        "`implement/SKILL.md` § The merge",
+        "--unlock-agent <agent id>",
+    )
+    path = loop[loop.index("**A slice runs as a subagent**") :]
+    at = [path.index(step) for step in steps]
+    assert at == sorted(at), dict(zip(steps, at))
+
+
+def test_loop_names_the_subagent_resume_path():
+    loop = section(text("SKILL.md"), "## The loop")
+    path = loop[loop.index("**A slice runs as a subagent**") :]
+    for step in ("claude --resume", "runfile.py resume", "`SendMessage` to each"):
+        assert step in path, step
