@@ -10,10 +10,10 @@ no action: those are this repo's own text.
 A pointer line is any line, in CLAUDE.md or a file it imports from this
 repo, naming a backticked absolute or `~/` path to a Markdown doc; it must
 read "Before you <action>: read `<path>`". Every backticked absolute or `~/`
-path must exist. `~/.agents/skills/` is this repo,
-so those paths resolve into the checkout under test (--root): a doc a branch
-adds is found before it merges, and one a branch deletes is missed before it
-merges. Words are counted as `wc -w` counts them.
+path must exist. `~/.agents/skills/`, spelled so or as `$HOME/.agents/skills/`,
+is this repo, so those paths resolve into the checkout under test (--root): a
+doc a branch adds is found before it merges, and one a branch deletes is
+missed before it merges. Words are counted as `wc -w` counts them.
 
 Usage: check-always-on.py [--root <repo>] [--summary] [<CLAUDE.md>]
 
@@ -43,8 +43,10 @@ POINTER = re.compile(r"Before you [^:]+: read `")
 
 
 def resolve(path: str, root: Path, base: Path) -> Path:
-    if path.startswith(SKILLS_PREFIX):
-        return root / path[len(SKILLS_PREFIX) :]
+    home_skills = os.environ["HOME"] + SKILLS_PREFIX[1:]
+    for prefix in (SKILLS_PREFIX, home_skills):
+        if path.startswith(prefix):
+            return root / path[len(prefix) :]
     if path.startswith("~/"):
         return Path(os.environ["HOME"]) / path[2:]
     p = Path(path)

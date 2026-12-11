@@ -1,4 +1,4 @@
-@~/.agents/skills/flow/RULES.md
+@/home/caneff/.agents/skills/flow/RULES.md
 
 # Claude Code wording of the shared rules
 

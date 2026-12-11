@@ -97,7 +97,7 @@ def test_plugin_manifest_rules_parity_and_agent_definition() -> None:
 # The rules both harnesses share live once, in SHARED_RULES; each harness's own
 # file imports it in its own syntax and carries only its harness's wording.
 REPO_PREFIX = "/home/caneff/.agents/skills/"
-CLAUDE_IMPORT = "@~/.agents/skills/flow/RULES.md"
+CLAUDE_IMPORT = "@/home/caneff/.agents/skills/flow/RULES.md"
 AGY_INCLUDE = re.compile(r"^@\[[^\]]+\]\(([^)]+)\)$", re.MULTILINE)
 # Names of a tool or guard one harness has and the other does not.
 HARNESS_ONLY_WORDS = (

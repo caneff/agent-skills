@@ -82,6 +82,15 @@ def test_nested_import_is_counted(fx):
     assert "total 7 words" in out
 
 
+def test_absolute_import_under_home_skills_maps_into_the_checkout(fx):
+    # CLAUDE.md imports the shared rules by absolute path, the form the vault
+    # import already proves (#2411): it must count the checkout's copy.
+    (fx.root / "flow" / "RULES.md").write_text("x y z w\n")
+    code, out = fx.check(f"@{fx.home}/.agents/skills/flow/RULES.md\n")
+    assert code == 0, out
+    assert "total 5 words" in out
+
+
 def test_missing_import_fails(fx):
     # An import that cannot be read must not count as zero words.
     code, out = fx.check("@~/mem/Gone.md\n")

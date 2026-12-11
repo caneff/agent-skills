@@ -17,3 +17,18 @@ instruction files whose contents its context showed:
 So a `~/` import shows the file's text, and a user-level `~/.claude/CLAUDE.md`
 import of a file outside `~/.claude` (the vault rules) shows without approval. A
 probe of a project-level import must keep its target inside the project.
+
+## The user-level `~/` form could not be measured before merge
+
+Two probes tried to load a user-level `CLAUDE.md` holding the `~/` import. One set
+`CLAUDE_CONFIG_DIR` to a scratch directory, the other set `HOME` to a scratch home
+whose `.claude/CLAUDE.md` and `.agents/skills` linked into the worktree. Both
+sessions reported no instruction file at all, not even lines written directly in
+that `CLAUDE.md`, so neither says anything about the import. The cause is not
+known.
+
+So `flow/claude/CLAUDE.md` imports the shared rules as
+`@/home/caneff/.agents/skills/flow/RULES.md`: a user-level import of an absolute
+path outside `~/.claude`, the form the vault import has shown in every session.
+`tests/check-always-on.py` maps `$HOME/.agents/skills/` into the checkout as it
+maps `~/.agents/skills/`.
