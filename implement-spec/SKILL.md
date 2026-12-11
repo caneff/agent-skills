@@ -272,8 +272,12 @@ slices) and take the resume path below, never `runfile.py start`.
    **A slice runs as a subagent** (#2381), inside this session and with no
    pane. The pane path above is the fallback: a one-slice spec's slice (it has
    no integration branch, so `--subagent` refuses it), and a slice whose
-   subagent path fails. For every other slice, step 8's lines change like
-   this:
+   subagent path fails. The prep has already claimed that slice, and
+   `implement-dispatch` refuses a claimed ticket, so release the claim before
+   the pane dispatch: `gh issue edit <n> --repo <owner/name> --remove-label
+   in-progress --add-label ready-for-agent --remove-assignee @me` (a
+   `ready-for-human` slice kept its own label at the claim: leave out
+   `--add-label`). For every other slice, step 8's lines change like this:
 
    - **Prep.** Run the pick's `command` line with `--subagent` added. It
      claims the clump, records the slice base and prints the slice prompt; it
