@@ -76,9 +76,11 @@ Each Claude render also writes the session JSON's `rate_limits` block to
 which `multi-axis-code-review/claude-usage-gate.py` reads before the review axes
 spawn. An absent or malformed block never replaces a good reading.
 
-Git branch/changes and context tokens (`context_window.current_usage` when
-present on stdin, else `transcript_path`) are computed in-script, using the
-same 140k/180k frame thresholds for both CLIs.
+Git branch/changes, model names (`O 4.8 (M)` in Claude; variant + effort such
+as `Neon (H)` or `Carbon (M)` in `agy`), and context tokens
+(`context_window.current_usage` when present on stdin, else `transcript_path`)
+are computed in-script, using the same 140k/180k frame thresholds for both
+CLIs.
 
 ## Test
 

@@ -22,6 +22,7 @@ from gemini_usage_fixtures import (
     cache,
     install_agy,
     reply,
+    stamp,
     token_path,
     write_agy_token,
 )
@@ -190,10 +191,6 @@ def test_a_render_starts_no_process(tmp_path, monkeypatch, capsys, content):
     assert capsys.readouterr().out and spawned == [], spawned
 
 
-def _iso(epoch):
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(epoch))
-
-
 def test_stdin_quota_renders_without_cache_or_token(home):
     token_path(home).unlink()
     now = time.time()
@@ -202,11 +199,11 @@ def test_stdin_quota_renders_without_cache_or_token(home):
         "quota": {
             "gemini-weekly": {
                 "remaining_fraction": 0.88,
-                "reset_time": _iso(now + 5 * DAY + 600),
+                "reset_time": stamp(now + 5 * DAY + 600),
             },
             "gemini-5h": {
                 "remaining_fraction": 0.96,
-                "reset_time": _iso(now + 2 * 3600),
+                "reset_time": stamp(now + 2 * 3600),
             },
         },
     }
@@ -221,7 +218,7 @@ def test_stdin_quota_prefers_live_over_cached_and_falls_back_per_bucket(home):
         "quota": {
             "gemini-weekly": {
                 "remaining_fraction": 0.55,
-                "reset_time": _iso(now + 4 * DAY + 600),
+                "reset_time": stamp(now + 4 * DAY + 600),
             },
         },
     }

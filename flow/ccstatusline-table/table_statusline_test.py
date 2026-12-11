@@ -25,6 +25,7 @@ from gemini_usage_fixtures import (
     CACHE_REL,
     cache,
     install_agy,
+    stamp,
     token_path,
     write_agy_token,
 )
@@ -526,13 +527,13 @@ def test_main_agy_context_from_context_window(env, repo):
             "current_usage": {
                 "input_tokens": 63_382,
                 "output_tokens": 346,
-                "cache_creation_input_tokens": 0,
+                "cache_creation_input_tokens": 1_000,
                 "cache_read_input_tokens": 20_857,
             },
         },
     }
     out = render_raw(env, json.dumps(session), repo)
-    assert "Ctx 84.2k" in cells(plain(out))
+    assert "Ctx 85.2k" in cells(plain(out))
     assert out.startswith(frame_top(ts.GREEN))
 
 
@@ -560,7 +561,7 @@ def test_main_agy_null_current_usage_is_new_session(env, repo, tmp_path):
     session = {
         "product": "antigravity",
         "cwd": str(repo),
-        "transcript_path": str(tmp_path),  # ignored when context_window is present
+        "transcript_path": str(tmp_path),  # ignored when agy sends null current_usage
         "context_window": {"context_window_size": 1_048_576, "current_usage": None},
     }
     out = render_raw(env, json.dumps(session), repo)
@@ -568,11 +569,41 @@ def test_main_agy_null_current_usage_is_new_session(env, repo, tmp_path):
     assert out.startswith(frame_top(ts.PURPLE))
 
 
+def test_main_absent_current_usage_falls_back_to_transcript(env, repo, tmp_path):
+    t = tmp_path / "t.jsonl"
+    t.write_text(_usage_line(50_000, 0, 0) + "\n")
+    session = {
+        "product": "antigravity",
+        "cwd": str(repo),
+        "transcript_path": str(t),
+        "context_window": {"context_window_size": 1_048_576},
+    }
+    out = render_raw(env, json.dumps(session), repo)
+    assert "Ctx 50.0k" in cells(plain(out))
+    assert out.startswith(frame_top(ts.GREEN))
+
+
+def test_main_claude_null_current_usage_falls_back_to_transcript(env, repo, tmp_path):
+    t = tmp_path / "t.jsonl"
+    t.write_text(_usage_line(40_000, 0, 0) + "\n")
+    session = {
+        "cwd": str(repo),
+        "transcript_path": str(t),
+        "context_window": {"current_usage": None},
+    }
+    out = render_raw(env, json.dumps(session), repo)
+    assert "Ctx 40.0k" in cells(plain(out))
+    assert out.startswith(frame_top(ts.GREEN))
+
+
 @pytest.mark.parametrize(
     "cw",
     [
         "bad",
         {"current_usage": "bad"},
+        {"current_usage": {}},
+        {"current_usage": {"prompt_tokens": 500}},
+        {"current_usage": {"input_tokens": None}},
         {"current_usage": {"input_tokens": "bad"}},
         {"current_usage": {"input_tokens": True}},
         {"current_usage": {"input_tokens": -5}},
@@ -585,16 +616,25 @@ def test_main_agy_malformed_context_window_is_unknown_orange(env, repo, cw):
     assert out.startswith(frame_top(ts.ORANGE))
 
 
+@pytest.mark.parametrize("bad_val", [float("nan"), float("inf"), float("-inf")])
+def test_context_window_tokens_rejects_non_finite_counts(bad_val):
+    data = {"context_window": {"current_usage": {"input_tokens": bad_val}}}
+    assert ts.context_window_tokens(data) == (True, None)
+
+
 @pytest.mark.parametrize(
     "display_name,effort,expected",
     [
-        ("Gemini 4 Neon (High)", "high", "G 4 Neon (H)"),
-        ("Gemini 4 Argon (Medium)", "medium", "G 4 Argon (M)"),
-        ("Gemini 3.1 Pro (Low)", "low", "G 3.1 Pro (L)"),
-        ("Gemini 2.5 Flash", None, "G 2.5 Flash"),
+        ("Gemini 4 Neon (High)", "high", "Neon (H)"),
+        ("Gemini 4 Carbon (Medium)", "medium", "Carbon (M)"),
+        ("Gemini 4 Argon (Medium)", "medium", "Argon (M)"),
+        ("Gemini 3.1 Pro (Low)", "low", "Pro (L)"),
+        ("Gemini 2.5 Flash Lite (Low)", "low", "Flash Lite (L)"),
+        ("Gemini 2.5 Flash", None, "Flash"),
+        ("Gemini 4", "high", "G 4 (H)"),
     ],
 )
-def test_main_agy_model_preserves_variant_and_effort(
+def test_main_agy_model_shows_variant_and_effort(
     env, repo, display_name, effort, expected
 ):
     model = {"display_name": display_name}
@@ -615,10 +655,6 @@ def test_main_claude_model_parenthetical_stays_compact(env, repo):
     assert cells(out)[0] == "O 4.8 (M)"
 
 
-def _iso(epoch):
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(epoch))
-
-
 def test_main_agy_full_row_drops_gem_prefix_and_uses_pink_quota_color(env, repo):
     now = time.time()
     session = {
@@ -630,32 +666,32 @@ def test_main_agy_full_row_drops_gem_prefix_and_uses_pink_quota_color(env, repo)
             "current_usage": {
                 "input_tokens": 63_382,
                 "cache_read_input_tokens": 20_857,
-                "cache_creation_input_tokens": 0,
+                "cache_creation_input_tokens": 1_000,
             },
         },
         "quota": {
             "gemini-weekly": {
                 "remaining_fraction": 0.88,
-                "reset_time": _iso(now + 5 * 86400 + 600),
+                "reset_time": stamp(now + 5 * 86400 + 600),
             },
             "gemini-5h": {
                 "remaining_fraction": 0.96,
-                "reset_time": _iso(now + 2 * 3600),
+                "reset_time": stamp(now + 2 * 3600),
             },
         },
     }
     raw_out = render_raw(env, json.dumps(session), repo)
     assert cells(plain(raw_out)) == [
-        "G 4 Neon (H)",
+        "Neon (H)",
         "proj",
-        "Ctx 84.2k",
+        "Ctx 85.2k",
         "5h 4% · 7d 12% 5d",
         "⎇ main +0,-0",
     ]
     data_line = raw_out.splitlines()[1]
-    assert ts.paint("G 4 Neon (H)", ts.PURPLE) in data_line
+    assert ts.paint("Neon (H)", ts.PURPLE) in data_line
     assert ts.paint("proj", ts.CYAN) in data_line
-    assert ts.paint("Ctx 84.2k", ts.ORANGE) in data_line
+    assert ts.paint("Ctx 85.2k", ts.ORANGE) in data_line
     assert ts.paint("5h 4% · 7d 12% 5d", ts.PINK) in data_line
     assert ts.paint("⎇ main +0,-0", ts.GREEN) in data_line
 

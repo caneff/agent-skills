@@ -155,8 +155,10 @@ def context_window_tokens(data: dict) -> tuple[bool, int | None]:
     """Read context tokens from stdin's `context_window.current_usage` (agy).
 
     Returns ``(handled, tokens)``. ``handled`` is False when `context_window`
-    is absent so callers fall back to `transcript_path`. A malformed block or
-    count returns ``(True, None)`` rather than looking like a new session.
+    or `current_usage` is absent (or when a non-agy payload passes null
+    `current_usage`) so callers fall back to `transcript_path`. A malformed
+    block, empty/unrecognized usage dict, or invalid count returns
+    ``(True, None)`` rather than looking like a new session.
     """
     if "context_window" not in data or data["context_window"] is None:
         return False, None
@@ -164,13 +166,14 @@ def context_window_tokens(data: dict) -> tuple[bool, int | None]:
     if not isinstance(cw, dict):
         return True, None
     if "current_usage" not in cw:
-        return (True, 0) if data.get("product") == "antigravity" else (False, None)
+        return False, None
     usage = cw["current_usage"]
     if usage is None:
-        return True, 0
+        return (True, 0) if data.get("product") == "antigravity" else (False, None)
     if not isinstance(usage, dict):
         return True, None
     total = 0
+    seen = False
     for key in (
         "input_tokens",
         "cache_read_input_tokens",
@@ -187,6 +190,9 @@ def context_window_tokens(data: dict) -> tuple[bool, int | None]:
         ):
             return True, None
         total += int(v)
+        seen = True
+    if not seen:
+        return True, None
     return True, total
 
 
@@ -288,21 +294,16 @@ def main() -> None:
         return " ".join(x for x in (pct, lead(reset)) if x)
 
     def model_cell() -> str:
-        # "Opus 4.8" -> "O 4.8"; "Gemini 4 Neon (High)" -> "G 4 Neon (H)"
+        # Claude: "Opus 4.8" -> "O 4.8 (M)".
+        # agy: "Gemini 4 Neon (High)" -> "Neon (H)" (drop "Gemini <ver>").
         effort = run(["python3", str(CFG / "effort-abbrev.py")], raw)
-        m = re.search(r"(\d[\d.]*)(?:\s+([A-Za-z][A-Za-z0-9.-]*))?", model)
-        if model and m:
-            ver, variant = m.group(1), m.group(2)
-            short = f"{model[:1]} {ver}" + (f" {variant}" if variant else "")
-        elif effort:
-            short = re.sub(
-                r"\s*\((?:none|low|medium|high|xhigh|max)\)\s*$",
-                "",
-                model,
-                flags=re.IGNORECASE,
-            )
-        else:
-            short = model
+        if is_agy:
+            bare = re.sub(r"\s*\([^)]*\)\s*$", "", model).strip()
+            m = re.match(r"Gemini\s+\d[\d.]*\s+(.+)", bare, re.IGNORECASE)
+            if m:
+                return f"{m.group(1).strip()} {effort}".strip()
+        ver = re.search(r"\d[\d.]*", model)
+        short = (f"{model[:1]} {ver.group()}") if model and ver else model
         return f"{short} {effort}".strip()
 
     def usage_cell() -> str:
