@@ -11,8 +11,10 @@ wording (`flow/agy/hooks_test.py` pins both includes).
 ## Antigravity CLI differences
 
 - The Quill voice file included at the end is also Claude Code's output style.
-  Skip its frontmatter and its "You are Claude Code" line: you are `agy`. These
-  bullets override it.
+  Skip its frontmatter. These bullets override it. Neither file may state an
+  agent's identity in the second person: the backend rejects the prompt and
+  `agy` shows it as "model unavailable"
+  (`docs/research/agy-headless-cli-reference.md`, section 8).
 - Every `invoke_subagent` call passes `Model`.
 - **Gate 2's code lane** runs via `implement/SKILL.md`: TDD,
   `/multi-axis-code-review` with 3 parallel `diff-reviewer` axes,

@@ -167,3 +167,26 @@ input and the model's answer, and no tool step.
 So an `@[name](<absolute path>)` line in a plugin rule puts the file's text in the
 session's context, and the rule needs no "read it yourself" fallback. A `~/` path in the
 include was not tried.
+
+## 8. Prompt rejections
+
+Observed on `agy` 1.5.29, 2026-12-11:
+
+- The backend refuses a turn whose rules contain the phrase `You are Claude Code`. It
+  answers `streamGenerateContent` with HTTP 429 `RESOURCE_EXHAUSTED`, "Resource has been
+  exhausted (e.g. check quota)", the same text as spent quota. `agy` retries eight times
+  with backoff; the TUI shows "Model unavailable, retrying". Every model fails the same
+  way, Gemini and Claude alike, and logging out and in changes nothing.
+- Tell the two apart with `agy -p /usage`: quota left in every bucket and a 429 on every
+  model means a rejected prompt, not quota.
+- The phrase alone is enough: a rules file holding one sentence that quotes it failed, and
+  the full rules with the phrase removed passed. It reached the rules through the shared
+  Quill voice file (#2419), whose first body line it was, and through a bullet in
+  `flow/agy/rules/AGENTS.md` that quoted it.
+- Bisect without touching the live install: copy `antigravity-oauth-token`,
+  `settings.json` and `config/config.json` into a scratch `HOME`, link a copy of the
+  plugin under `.gemini/config/plugins/`, and run
+  `HOME=<scratch> agy -p "Reply with the single word ok" --output-format json --print-timeout 30s`.
+  A healthy turn returns in under 2 s; a rejected one is still retrying at the timeout.
+- Not tested: which other identity phrases are refused. An outside report names
+  `You are omp's trusted coding assistant.` as refused the same way.
