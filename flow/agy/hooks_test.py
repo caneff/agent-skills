@@ -106,9 +106,7 @@ def _included(agy: str) -> list[Path]:
     """The files of this repo the agy rules text includes, as paths in this tree."""
     targets = AGY_INCLUDE.findall(agy)
     return [
-        REPO_ROOT / t[len(REPO_PREFIX) :]
-        for t in targets
-        if t.startswith(REPO_PREFIX)
+        REPO_ROOT / t[len(REPO_PREFIX) :] for t in targets if t.startswith(REPO_PREFIX)
     ]
 
 
