@@ -86,16 +86,20 @@ def _replace_tree(src, dest):
 
 # Polls until every `.vt-mermaid` holds an svg (mermaid renders async) or the
 # budget runs out, then reports each block that is not a clean render. A block
-# with no svg counts as failed: a bridge that never ran must not read as clean.
+# with no svg, an empty `<svg><g></g></svg>` skeleton left after a mermaid
+# runtime crash, or Mermaid's "Syntax error" box counts as failed.
 _MERMAID_JS = """(async () => {
   const blocks = [...document.querySelectorAll('.vt-mermaid')];
   const end = Date.now() + %d;
   while (Date.now() < end && blocks.some(b => !b.querySelector('svg'))) {
     await new Promise(r => setTimeout(r, 100));
   }
+  const hasMarks = b => !!b.querySelector(
+    'svg path, svg rect, svg circle, svg ellipse, svg polygon, svg polyline, svg line, svg text, svg foreignObject'
+  );
   return {total: blocks.length,
           failed: blocks.flatMap((b, i) =>
-            !b.querySelector('svg') || b.textContent.includes('Syntax error') ? [i] : [])};
+            !b.querySelector('svg') || !hasMarks(b) || b.textContent.includes('Syntax error') ? [i] : [])};
 })()"""
 
 

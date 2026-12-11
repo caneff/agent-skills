@@ -2,6 +2,7 @@
 returns, and the assets `copy_assets()` puts on disk in a tmp dir."""
 
 import datetime
+import json
 import re
 import shutil
 import subprocess
@@ -75,7 +76,7 @@ PAREN_LABEL = "flowchart LR\n  A[One] -->|read_text().strip()| B[Two]"
 QUOTED_LABEL = 'flowchart LR\n  A[One] -->|"read_text().strip()"| B[Two]'
 
 
-def _report(tmp_path, blocks, *, with_bridge=True):
+def _report(tmp_path, blocks, *, with_bridge=True, card_bg=None):
     """A report beside its assets, one `vt-mermaid` per source in `blocks`."""
     pagelib.copy_assets(str(tmp_path))
     scripts = ""
@@ -88,7 +89,10 @@ def _report(tmp_path, blocks, *, with_bridge=True):
             tmp_path / "assets",
         )
         scripts = '<script src="assets/mermaid.js"></script>\n'
-    body = "".join(f'<div class="vt-mermaid">\n{b}\n</div>\n' for b in blocks) + scripts
+    divs = "".join(f'<div class="vt-mermaid">\n{b}\n</div>\n' for b in blocks)
+    if card_bg:
+        divs = f'<div style="background: {card_bg}">\n{divs}</div>\n'
+    body = divs + scripts
     path = tmp_path / "report.html"
     path.write_text(pagelib.page("t", "", "", "", body))
     return str(path)
@@ -97,6 +101,46 @@ def _report(tmp_path, blocks, *, with_bridge=True):
 def test_check_mermaid_passes_quoted_labels_and_names_nothing(tmp_path):
     result = pagelib.check_mermaid(_report(tmp_path, [GOOD, QUOTED_LABEL]))
     assert result == {"total": 2, "failed": []}
+
+
+@pytest.mark.parametrize(
+    "card_bg,expected_rgb",
+    [
+        ("var(--vt-paper)", "rgb(255, 255, 255)"),
+        ("var(--vt-soft)", "rgb(246,246,247)"),
+        ("var(--vt-accent-soft)", "rgb(237,244,255)"),
+    ],
+)
+def test_check_mermaid_renders_inside_color_mix_cards(tmp_path, card_bg, expected_rgb):
+    """Each card token sits on the page's first `.vt-mermaid` so `bgBehind(list[0])`
+    normalizes it to `rgb(...)` rather than falling back to `#ffffff` or crashing."""
+    path = _report(tmp_path, [GOOD], card_bg=card_bg)
+    assert pagelib.check_mermaid(path) == {"total": 1, "failed": []}
+    probe = (
+        "(async () => {"
+        "  const end = Date.now() + 10000;"
+        "  while (Date.now() < end && !document.getElementById('vt-mermaid-style')) {"
+        "    await new Promise(r => setTimeout(r, 50));"
+        "  }"
+        "  const el = document.getElementById('vt-mermaid-style');"
+        "  return el ? el.textContent : null;"
+        "})()"
+    )
+    proc = subprocess.run(
+        ["shot-scraper", "javascript", path, probe],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    style_text = json.loads(proc.stdout)
+    assert f"background-color:{expected_rgb} !important" in style_text
+
+
+def test_check_mermaid_fails_an_empty_svg_skeleton(tmp_path):
+    """Mermaid leaves an empty `<svg><g></g></svg>` when rendering crashes on an
+    unsupported color format; `check_mermaid` must not treat that as clean."""
+    path = _report(tmp_path, ["<svg><g></g></svg>"], with_bridge=False)
+    assert pagelib.check_mermaid(path, timeout=2) == {"total": 1, "failed": [0]}
 
 
 def test_check_mermaid_names_the_block_with_an_unquoted_paren_label(tmp_path):
