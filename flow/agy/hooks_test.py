@@ -113,9 +113,7 @@ def _in_tree(target: str) -> Path:
 
 def _included(agy: str) -> list[Path]:
     """The files of this repo the agy rules text includes, as paths in this tree."""
-    return [
-        _in_tree(t) for t in AGY_INCLUDE.findall(agy) if t.startswith(REPO_PREFIX)
-    ]
+    return [_in_tree(t) for t in AGY_INCLUDE.findall(agy) if t.startswith(REPO_PREFIX)]
 
 
 def _flat(text: str) -> str:
@@ -195,8 +193,7 @@ def _loaded_rules() -> tuple[dict[str, str], list[str]]:
             continue
         text = path.read_text(encoding="utf-8")
         texts[str(path)] = text
-        for target in AGY_INCLUDE.findall(text):
-            pending.append(_in_tree(target))
+        pending.extend(_in_tree(t) for t in AGY_INCLUDE.findall(text))
     return texts, skipped
 
 
@@ -206,7 +203,9 @@ def test_agy_rules_hold_no_phrase_the_backend_refuses() -> None:
         f"the guard did not reach AGENTS.md and quill.md: {sorted(texts)}"
     )
     for name in skipped:
-        warnings.warn(f"agy rules guard skipped a missing include: {name}")
+        warnings.warn(
+            f"agy rules guard skipped a missing include: {name}", stacklevel=2
+        )
     hits = [
         (name, phrase)
         for name, text in texts.items()
