@@ -1,0 +1,192 @@
+"""End-to-end test for a spec-run slice worked by a background subagent.
+
+One subagent slice's life through the run file, which is the one record every
+reader of a slice shares, in a throwaway checkout with the run cache under
+`SPEC_RUN_CACHE_DIR` and a fake HOME for the hook's settings:
+
+- `runfile.py clump` registers a slice whose workspace is the isolation
+  worktree Claude Code made for it (`.claude/worktrees/agent-<id>`) as a
+  **subagent** clump, beside an ordinary pane clump, and refuses another
+  agent's worktree;
+- `runfile.py resume` lists it under "resume by `SendMessage` to the agent
+  id", apart from the pane worker it re-announces to;
+- `loop.sweep` reports it `not probed` and never asks herdr for it;
+- `drain.subagent_trees` finds its worktree for each of its tickets, so
+  `slices_working` can look for live work there;
+- the named-ask hook, fed a `PreToolUse` event carrying that agent id and an
+  ask-gated command, answers `ask` naming the slice's tickets and run id, and
+  answers nothing for the main session's call;
+- once the slice lands, resume, the sweep and drain all drop it.
+
+What a green run does NOT cover (the seam is blind to it):
+- `implement-dispatch --subagent` and `merge-cleanup --unlock-agent`: they
+  are the Rust lane's, driven by `flow/lane/tests/implement_dispatch.rs` and
+  `merge_cleanup.rs` under the same `bash tests/all.sh`, not here;
+- Claude Code itself: that the `Agent` call makes the `agent-<id>` worktree,
+  that the hook's `ask` reason reaches the permission prompt, and that a
+  subagent resumes after `claude --resume`. Those are checked by opening the
+  real thing (Chris, 2026-12-10, after #2402);
+- whether a controller or a slice worker follows the prose in
+  `implement-spec/SKILL.md` and `implement/SKILL.md`.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import types
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "common"))
+sys.path.insert(0, str(ROOT / "implement-spec"))
+sys.path.insert(0, str(ROOT / "drain"))
+import fixture_identity
+import loop
+import runfile
+
+import drain
+
+RUNFILE = ROOT / "implement-spec" / "runfile.py"
+HOOK = ROOT / "flow" / "claude" / "hooks" / "name-slice-ask.sh"
+RUN = "spec-7-run"
+AGENT = "a1b2c3d4e5f6"
+ASK_RULE = "Bash(taskkill*obs64*)"
+ASK_COMMAND = "taskkill.exe /IM obs64-canary-none.exe"
+
+
+@pytest.fixture
+def life(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(fixture_identity.env())
+    env["SPEC_RUN_CACHE_DIR"] = str(tmp_path / "cache")
+    env["HOME"] = str(tmp_path / "home")
+    settings = tmp_path / "home" / ".claude" / "settings.json"
+    settings.parent.mkdir(parents=True)
+    settings.write_text(json.dumps({"permissions": {"ask": [ASK_RULE]}}))
+
+    def git(*args):
+        return subprocess.run(
+            ["git", "-C", str(repo), *args],
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    repo.mkdir()
+    git("init", "-q", "-b", "main")
+    git("commit", "-q", "--allow-empty", "-m", "root")
+    tree = repo / ".claude" / "worktrees" / f"agent-{AGENT}"
+    git("worktree", "add", "-q", "--detach", str(tree))
+    monkeypatch.setenv("SPEC_RUN_CACHE_DIR", env["SPEC_RUN_CACHE_DIR"])
+
+    def cli(*args, ok=True):
+        done = subprocess.run(
+            [sys.executable, str(RUNFILE), *args],
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        assert (done.returncode == 0) == ok, done.stdout + done.stderr
+        return done.stdout + done.stderr
+
+    def hook(event):
+        return subprocess.run(
+            ["bash", str(HOOK)],
+            input=json.dumps(event),
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+
+    cli("start", RUN, "--slots", "3", "--controller", "ctl", "--repo", str(repo))
+    return types.SimpleNamespace(
+        repo=repo, tree=tree, cli=cli, hook=hook, sha=git("rev-parse", "HEAD")
+    )
+
+
+def clumps():
+    return runfile.load(RUN, runfile.env_root())["clumps"]
+
+
+def test_a_subagent_slice_is_read_the_same_way_by_every_reader(life):
+    pane = life.repo / ".claude" / "worktrees" / "implement-9"
+    life.cli(
+        "clump",
+        RUN,
+        "--tickets",
+        "7,8",
+        "--workspace",
+        str(life.tree),
+        "--agent",
+        AGENT,
+    )
+    life.cli(
+        "clump", RUN, "--tickets", "9", "--workspace", str(pane), "--agent", "skills-9"
+    )
+    refused = life.cli(
+        "clump",
+        RUN,
+        "--tickets",
+        "10",
+        "--workspace",
+        str(life.tree),
+        "--agent",
+        "someone-else",
+        ok=False,
+    )
+    assert "not of agent 'someone-else'" in refused
+
+    shown = life.cli("show", RUN)
+    assert f"subagent {AGENT}" in shown
+    assert "pane skills-9" in shown
+
+    resumed = life.cli("resume", RUN, "--live", "skills-9", "--controller", "ctl")
+    lines = resumed.splitlines()
+    header = lines.index("resume by `SendMessage` to the agent id:")
+    assert any(AGENT in line for line in lines[header + 1 :])
+    assert not any(AGENT in line for line in lines[:header])
+    assert any(line.startswith("re-announce  skills-9") for line in lines)
+
+    asked = []
+
+    def get(agent, timeout):
+        asked.append(agent)
+        return {"result": {"agent": {"agent_status": "working"}}}
+
+    verdicts = {r["agent"]: r["verdict"] for r in loop.sweep(clumps(), get)["workers"]}
+    assert verdicts[AGENT] == "not probed"
+    assert AGENT not in asked
+
+    trees, unread = drain.subagent_trees(types.SimpleNamespace(root=str(life.repo)))
+    assert unread is None
+    assert trees == {7: [str(life.tree)], 8: [str(life.tree)]}
+
+    out = json.loads(
+        life.hook(
+            {
+                "agent_id": AGENT,
+                "tool_name": "Bash",
+                "tool_input": {"command": ASK_COMMAND},
+            }
+        )
+    )
+    decision = out["hookSpecificOutput"]
+    assert decision["permissionDecision"] == "ask"
+    assert f"slice #7 #8 of run {RUN}" in decision["permissionDecisionReason"]
+    assert ASK_RULE in decision["permissionDecisionReason"]
+    assert (
+        life.hook({"tool_name": "Bash", "tool_input": {"command": ASK_COMMAND}}) == ""
+    )
+
+    life.cli("land", RUN, "--clump", "7", "--sha", life.sha)
+    resumed = life.cli("resume", RUN, "--live", "skills-9", "--controller", "ctl")
+    assert "resume by `SendMessage`" not in resumed
+    assert AGENT not in [r["agent"] for r in loop.sweep(clumps(), get)["workers"]]
+    trees, _ = drain.subagent_trees(types.SimpleNamespace(root=str(life.repo)))
+    assert trees == {}
