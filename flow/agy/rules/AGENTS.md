@@ -97,6 +97,13 @@ doc-vs-code contradiction is mine to rule on: report both sides.
   `implement/fix-check.sh`, and a PR. Never hand-roll a single-subagent review.
 - Prefer plain-text questions over `ask_question` popups for simple choices
   (matching my Claude setup, where `AskUserQuestion` is off).
+- **Handed-over shell commands:** omit the leading `! ` prefix (in `agy`, `!`
+  must be typed first in an empty prompt box to enter bash mode; pasting `! `
+  sends literal chat text) and keep the command under ~70 characters on one bare
+  line so the TUI never wraps it into hard newlines on copy. When a command
+  exceeds ~70 characters (such as `gh pr merge` with `--match-head-commit`),
+  write the exact command to `/tmp/<name>.sh`, print what it runs, and hand me
+  `bash /tmp/<name>.sh` instead.
 
 ## Vault memory
 
