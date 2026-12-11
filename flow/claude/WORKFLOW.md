@@ -30,8 +30,9 @@ and cannot be taken back.
 
 STOP and ask is for what cannot be undone: an untracked or uncommitted file,
 evidence artifacts from an earlier run, a history-rewriting git op, a new
-dependency, a database schema change. The bar is "can I undo it", not "is it
-a deletion".
+runtime dependency, a database schema change. The bar is "can I undo it", not
+"is it a deletion". A dev or tooling dependency in my own repos proceeds with
+its reason stated in the commit (Chris, 2026-12-11, #2380).
 
 - A *tracked* file removed in a commit is undoable: delete it in place, no
   ask.

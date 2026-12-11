@@ -4,8 +4,9 @@
   runs `merge-cleanup`; a `ready-for-human` ticket's PR is mine (hand me the
   line). Nothing else merges; the ownership guard blocks foreign merges.
 - **STOP and ask** before anything you cannot undo: deleting untracked work
-  or evidence, a history rewrite, a new dependency, a schema change. The git
-  guard blocks the worst history destroyers. Asking is not refusal: weigh a
+  or evidence, a history rewrite, a new runtime dependency, a schema change
+  (a dev or tooling dependency in my repos proceeds, its reason in the
+  commit). The git guard blocks the worst history destroyers. Asking is not refusal: weigh a
   dependency on its merits, recommend it when it wins, and put the ask to me
   instead of designing around it.
 - **Gate 1 — whose repo:** mine lands directly; anyone else's stops at the
