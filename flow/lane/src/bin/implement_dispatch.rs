@@ -54,6 +54,8 @@ waits on the worker.
                      [--run <run-id>] --clump <issue number> <issue number>...
   implement-dispatch [--repo <path>] [--model sonnet|opus] [--controller <name>]
                      --spec <n> [--slots <k>] [--resume]
+  implement-dispatch [--repo <path>] [--model sonnet|opus] --subagent --run <run-id>
+                     <issue number> | --clump <issue number> <issue number>...
   implement-dispatch [--repo <path>] --await-slot [--spec <n>]
 
 Plain mode: the brief is `/implement <n>... --tier light|heavy --controller
@@ -76,6 +78,18 @@ follows implement-spec/runfile.py's grammar and must name a run file that exists
 <id>.json under $SPEC_RUN_CACHE_DIR or else ~/.cache/spec-run, as runfile.py
 reads it; either failing is refused before the claim. Spec mode
 refuses --run, since a spec run keeps its own run file.
+
+Subagent mode (--subagent): prepares a slice for a spec run's controller to
+start itself, as a background subagent. It refuses and claims as plain mode
+does, records git config branch.implement-<n>.base as spec-<p> (the worktree
+sandbox refuses the worker's own write), creates no worktree, branch or pane,
+and prints the slice prompt as the last line of its report: the plain brief
+with `--controller subagent`, `--run <run-id>`, the slice note, and the first
+step `git switch -c implement-<n> origin/spec-<p>`. No herdr agent is started,
+so the subagent counts toward none of the caps below, though a dispatch at a
+cap is still refused; and no fork point is recorded, so merge-cleanup reads it
+from the branch's reflog. It takes only slices, needs --run, and refuses
+--controller and --spec.
 
 Several issue numbers are one clump: one worker, one workspace, one branch
 and one PR that closes all of them. They need --clump, so a stray second
@@ -100,7 +114,7 @@ has origin/spec-<p> is a slice: its workspace branches from origin/spec-<p>,
 git config branch.implement-<n>.base reads spec-<p>, and the brief names
 spec-<p> as its PR base and merge-in base, names the per-change command
 selector_check.py prints as its run, as for any ticket, and says it runs no
-review wave. Every dispatch records the sha it branched from as git config
+review wave. Every dispatch that creates a branch records the sha it branched from as git config
 branch.implement-<n>.forkpoint, which merge-cleanup reads (#1464). A clump split between bases, or a parent that cannot be read
 while some origin/spec-* exists, refuses. Every other ticket branches from
 origin/<default> with no base recorded, as before.
@@ -315,6 +329,9 @@ struct Args {
     resume: bool,
     /// `--await-slot`: wait until the caps have room, dispatching nothing.
     await_slot: bool,
+    /// `--subagent`: claim a slice and print its prompt for the controller to
+    /// start itself, making no workspace and no pane.
+    subagent: bool,
 }
 
 /// Which run the worker is briefed for: a plain `/implement` ticket, or a
@@ -358,6 +375,7 @@ fn parse_args(argv: Vec<String>) -> Parsed {
     let mut clump = false;
     let mut resume = false;
     let mut await_slot = false;
+    let mut subagent = false;
     let mut it = argv.into_iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -392,6 +410,7 @@ fn parse_args(argv: Vec<String>) -> Parsed {
             "--clump" => clump = true,
             "--resume" => resume = true,
             "--await-slot" => await_slot = true,
+            "--subagent" => subagent = true,
             "-h" | "--help" => return Parsed::Help,
             s if s.starts_with('-') => return Parsed::Err(format!("unknown flag: {s}")),
             _ => {
@@ -404,7 +423,7 @@ fn parse_args(argv: Vec<String>) -> Parsed {
             }
         }
     }
-    Parsed::Args(Args { repo, model, controller, run, ns, spec, slots, clump, resume, await_slot })
+    Parsed::Args(Args { repo, model, controller, run, ns, spec, slots, clump, resume, await_slot, subagent })
 }
 
 /// Handles the hidden `--seed-trust <claude.json path> <workspace path>`
@@ -1130,6 +1149,36 @@ run what python3 ~/.agents/skills/implement/selector_check.py command --root . -
 (it prints none in a repo that declares its CI runs the seam), as any ticket does, open the PR with gh pr create --base spec-{spec}; \
 a slice runs no review wave, since the spec is reviewed once on spec-{spec}."
     )
+}
+
+/// The clump as a report names it: `#395 #396`.
+fn numbered(ns: &[String]) -> String {
+    ns.iter().map(|n| format!("#{n}")).collect::<Vec<_>>().join(" ")
+}
+
+/// Records `spec-<spec>` as the base of the slice's `branch`, in the primary
+/// checkout's config; the branch need not exist yet.
+fn record_base(primary: &str, branch: &str, spec: &str) -> std::io::Result<CommandOutput> {
+    run_timeout("git", &["-C", primary, "config", &format!("branch.{branch}.base"), &format!("spec-{spec}")], git_query_timeout())
+}
+
+/// A plain dispatch's one-line brief, what a pane is prompted with and what
+/// `--subagent` prints. A subagent's controller is the bare word `subagent`;
+/// a session name is quoted, since it can hold spaces.
+fn plain_brief(args: &Args, ns: &[String], tickets: &[Ticket], tier: &str, controller: &str, base: &Base, waived_note: &str) -> String {
+    let controller = if args.subagent { controller.to_string() } else { format!("\"{controller}\"") };
+    // The whole clump, lowest first: the worker builds every ticket in it and
+    // its one PR closes them all.
+    let marker = if tickets.iter().any(|t| t.chris_merges) { " --chris-merges" } else { "" };
+    let run_flag = args.run.as_ref().map_or_else(String::new, |id| format!(" --run {id}"));
+    let base_note = match base {
+        Base::Slice { spec } => slice_note(spec),
+        _ => String::new(),
+    };
+    // Only a clump carries the note: a lone ticket has no internal blockers,
+    // no sibling shas and one report already.
+    let note = if ns.len() > 1 { CLUMP_NOTE } else { "" };
+    format!("/implement {} --tier {tier} --controller {controller}{marker}{run_flag}{base_note}{note}{waived_note}", ns.join(" "))
 }
 
 /// How many slices spec `#<n>` has: its sub-issues, open or closed, the
@@ -1889,6 +1938,32 @@ fn resolve_controller_pid(home: &Path, controller_session: &str, controller: &st
     sessions::find_live_by_session_id(home, agent.session()).map(|s| s.pid)
 }
 
+/// What must hold before a pane can be briefed: a herdr server, an onboarded
+/// claude and a free agent name.
+fn pane_preconditions(claude_json_path: &str, agent: &str) -> Result<(), ExitCode> {
+    let status_out = quiet_stdout_timeout("herdr", &["status", "--json"], HERDR_QUERY_TIMEOUT).unwrap_or_default();
+    let running = serde_json::from_str::<Value>(&status_out)
+        .ok()
+        .and_then(|v| v.get("server").and_then(|s| s.get("running")).and_then(Value::as_bool))
+        .unwrap_or(false);
+    if !running {
+        return Err(die("no herdr server is running (herdr status)"));
+    }
+    let onboarded = std::fs::read_to_string(claude_json_path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .and_then(|v| v.get("hasCompletedOnboarding").and_then(Value::as_bool))
+        .unwrap_or(false);
+    if !onboarded {
+        return Err(die(format!("claude onboarding is not complete in {claude_json_path}; a brief would land in its dialog")));
+    }
+
+    if quiet_ok_timeout("herdr", &["agent", "get", agent], HERDR_QUERY_TIMEOUT) {
+        return Err(die(format!("herdr agent {agent} already exists")));
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
@@ -1926,7 +2001,7 @@ fn run() -> Result<(), ExitCode> {
         } else {
             args.ns.is_empty()
         };
-        let extra = args.model.is_some() || args.controller.is_some() || args.run.is_some() || args.slots.is_some() || args.clump || args.resume;
+        let extra = args.model.is_some() || args.controller.is_some() || args.run.is_some() || args.slots.is_some() || args.clump || args.resume || args.subagent;
         if !numbered || extra {
             return Err(die("--await-slot takes only --repo <path> and --spec <issue number>"));
         }
@@ -1973,6 +2048,17 @@ fn run() -> Result<(), ExitCode> {
     }
     if args.resume && !args.spec {
         return Err(die("--resume only goes with --spec"));
+    }
+    if args.subagent {
+        if args.spec {
+            return Err(die("--subagent only goes with a plain dispatch, not --spec"));
+        }
+        if args.run.is_none() {
+            return Err(die("--subagent needs --run <run-id>: the subagent records its parallel jobs in that run file"));
+        }
+        if args.controller.is_some() {
+            return Err(die("--subagent takes no --controller: a subagent reports through its return value"));
+        }
     }
     let mode = match (&args.slots, args.spec) {
         (None, false) => Mode::Plain,
@@ -2130,7 +2216,9 @@ fn run() -> Result<(), ExitCode> {
     let home = env::var("HOME").unwrap_or_default();
     // An empty --controller counts as absent, not as a literal empty name,
     // so it still falls through to the session lookup.
-    let controller_flag = args.controller.as_deref().filter(|c| !c.is_empty());
+    // A subagent resolves no controller: `subagent` is the word its contract
+    // reads, so the session lookup below is never run for it.
+    let controller_flag = if args.subagent { Some("subagent") } else { args.controller.as_deref().filter(|c| !c.is_empty()) };
     let mut controller_session = String::new();
     let controller = match controller_flag {
         Some(c) => c.to_string(),
@@ -2154,13 +2242,10 @@ fn run() -> Result<(), ExitCode> {
         return Err(die(format!("controller name cannot hold a double quote or newline: {controller}")));
     }
 
-    let status_out = quiet_stdout_timeout("herdr", &["status", "--json"], HERDR_QUERY_TIMEOUT).unwrap_or_default();
-    let running = serde_json::from_str::<Value>(&status_out)
-        .ok()
-        .and_then(|v| v.get("server").and_then(|s| s.get("running")).and_then(Value::as_bool))
-        .unwrap_or(false);
-    if !running {
-        return Err(die("no herdr server is running (herdr status)"));
+    let claude_json_path = format!("{home}/.claude.json");
+    // A subagent has no pane, so nothing below that only a pane needs binds it.
+    if !args.subagent {
+        pane_preconditions(&claude_json_path, &agent)?;
     }
     // A derived controller is briefed by its herdr agent name when it has one:
     // a restart renames the session, not the agent, and the worker resolves the
@@ -2195,19 +2280,6 @@ fn run() -> Result<(), ExitCode> {
         controller
     };
 
-    let claude_json_path = format!("{home}/.claude.json");
-    let onboarded = std::fs::read_to_string(&claude_json_path)
-        .ok()
-        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-        .and_then(|v| v.get("hasCompletedOnboarding").and_then(Value::as_bool))
-        .unwrap_or(false);
-    if !onboarded {
-        return Err(die(format!("claude onboarding is not complete in {claude_json_path}; a brief would land in its dialog")));
-    }
-
-    if quiet_ok_timeout("herdr", &["agent", "get", &agent], HERDR_QUERY_TIMEOUT) {
-        return Err(die(format!("herdr agent {agent} already exists")));
-    }
     let fetch_timeout = fetch_timeout();
     if !quiet_ok_timeout("git", &["-C", &primary, "fetch", "-q", "--prune", "origin"], fetch_timeout) {
         return Err(die(format!("git fetch failed or exceeded its {fetch_timeout:?} bound in {primary}")));
@@ -2242,7 +2314,7 @@ fn run() -> Result<(), ExitCode> {
         if let Some(why) = why {
             return Err(die_at_cap(why));
         }
-        take_slot(&agent).map_err(die)?
+        if args.subagent { None } else { Some(take_slot(&agent).map_err(die)?) }
     };
     // Where the workspace branches from, settled before the claim so a
     // refusal here still leaves nothing claimed.
@@ -2276,6 +2348,11 @@ fn run() -> Result<(), ExitCode> {
         }
         Mode::Plain => slice_base(&primary, &slug, &ns).map_err(die)?,
     };
+    if args.subagent && !matches!(base, Base::Slice { .. }) {
+        return Err(die(format!(
+            "--subagent dispatches only a slice: #{n}'s spec parent has no integration branch on origin; dispatch it without --subagent"
+        )));
+    }
     // Blockers, now that the base is known: on a slice, a blocker that landed
     // on the integration branch is met though its issue stays open.
     let landed = match &base {
@@ -2396,6 +2473,21 @@ fn run() -> Result<(), ExitCode> {
     drop(claim_lock);
     let claim = Claim { tickets: claim_set, slug: &slug, wt: &wt };
 
+    // The subagent's own harness makes its workspace and branch, so the claim
+    // and the base key are all there is to prepare.
+    if let (true, Base::Slice { spec }) = (args.subagent, &base) {
+        claim.step("recording the slice's base", record_base(&primary, &branch, spec), None)?;
+        let brief = plain_brief(&args, &ns, &tickets, tier, &controller, &base, &waived_note);
+        safe_println!("prepared {} ({model}, {tier} tier, run {}, slice of #{spec} on spec-{spec}, subagent)", numbered(&ns), args.run.as_deref().unwrap_or_default());
+        safe_println!("branch:   {branch} (not created; the subagent switches to it)");
+        for line in &waived_lines {
+            safe_println!("{line}");
+        }
+        safe_println!("slice prompt:");
+        safe_println!("{brief} -- First step, before anything else: git switch -c {branch} origin/spec-{spec}");
+        return Ok(());
+    }
+
     // A resumed spec has its workspace, fork point and integration branch.
     if !args.resume {
         let start = match &base {
@@ -2446,8 +2538,7 @@ fn run() -> Result<(), ExitCode> {
             // review are to read a slice's base from, never a missing file or a
             // gh call.
             Base::Slice { spec } => {
-                let set = run_timeout("git", &["-C", &primary, "config", &format!("branch.{branch}.base"), &format!("spec-{spec}")], git_query_timeout());
-                claim.step("recording the slice's base", set, None)?;
+                claim.step("recording the slice's base", record_base(&primary, &branch, spec), None)?;
             }
             // A plain push, never forced: a branch someone pushed since the
             // fetch is refused here rather than overwritten.
@@ -2513,12 +2604,7 @@ fn run() -> Result<(), ExitCode> {
     drop(slot);
     let (brief, described) = match mode {
         Mode::Plain => {
-            let (marker, merger) = if chris_merges { (" --chris-merges", ", Chris merges") } else { ("", "") };
-            // The whole clump, lowest first: the worker builds every ticket
-            // in it and its one PR closes them all.
-            // Only a clump carries the note: a lone ticket has no internal
-            // blockers, no sibling shas and one report already.
-            let note = if ns.len() > 1 { CLUMP_NOTE } else { "" };
+            let merger = if chris_merges { ", Chris merges" } else { "" };
             let stripped: Vec<String> =
                 tickets.iter().filter_map(|t| t.stripped_for.as_ref().map(|p| format!("#{} names {p}", t.n))).collect();
             let mut strip_note = if stripped.is_empty() { String::new() } else { format!(", documentation label stripped: {}", stripped.join("; ")) };
@@ -2526,16 +2612,13 @@ fn run() -> Result<(), ExitCode> {
             if !unread.is_empty() {
                 strip_note.push_str(&format!(", body unreadable, dispatched heavy: {}", unread.join(" ")));
             }
-            let (run_flag, run_note) = match &args.run {
-                Some(id) => (format!(" --run {id}"), format!(", run {id}")),
-                None => (String::new(), String::new()),
-            };
-            let (base_note, base_desc) = match &base {
-                Base::Slice { spec } => (slice_note(spec), format!(", slice of #{spec} on spec-{spec}")),
-                _ => (String::new(), String::new()),
+            let run_note = args.run.as_ref().map_or_else(String::new, |id| format!(", run {id}"));
+            let base_desc = match &base {
+                Base::Slice { spec } => format!(", slice of #{spec} on spec-{spec}"),
+                _ => String::new(),
             };
             (
-                format!("/implement {} --tier {tier} --controller \"{controller}\"{marker}{run_flag}{base_note}{note}{waived_note}", ns.join(" ")),
+                plain_brief(&args, &ns, &tickets, tier, &controller, &base, &waived_note),
                 format!("{tier} tier{strip_note}{merger}{run_note}{base_desc}"),
             )
         }
@@ -2658,8 +2741,7 @@ fn run() -> Result<(), ExitCode> {
         None => eprintln!("implement-dispatch: could not resolve the controller to a live session; a /clear there will not restore this worker"),
     }
 
-    let dispatched: Vec<String> = ns.iter().map(|n| format!("#{n}")).collect();
-    safe_println!("dispatched {} ({model}, {described}, controller {controller})", dispatched.join(" "));
+    safe_println!("dispatched {} ({model}, {described}, controller {controller})", numbered(&ns));
     safe_println!("worktree: {}", wt.display());
     safe_println!("branch:   {branch}");
     safe_println!("agent:    {agent}");
