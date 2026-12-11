@@ -773,6 +773,10 @@ def cmd_sweep(args):
         workers = load_run(args.run, runfile.env_root())["clumps"]
     else:
         workers = read_clumps(args.workers, closure=False)
+        # The run file fills in a clump's kind; a hand-written list is read the same way.
+        for c in workers:
+            if "kind" not in c and isinstance(c.get("workspace"), str):
+                c["kind"] = runfile.worker_kind(c["workspace"], c.get("agent") or "")
     print(
         render_sweep(
             sweep(workers, agents.herdr_get, budget=budget, jobs=agents.live_jobs)

@@ -18,10 +18,15 @@ reader of a slice shares, in a throwaway checkout with the run cache under
   answers nothing for the main session's call;
 - once the slice lands, resume, the sweep and drain all drop it.
 
+Not driven here, though the same `bash tests/all.sh` runs them:
+`implement-dispatch --subagent` and `merge-cleanup --unlock-agent` are the
+Rust lane's, each driven through its own CLI by
+`flow/lane/tests/implement_dispatch.rs` and
+`flow/lane/tests/merge_cleanup.rs`. They meet this test's chain
+at the run file only through the controller's own steps (the `Agent` call
+between the prep and `runfile.py clump`), which no test can drive.
+
 What a green run does NOT cover (the seam is blind to it):
-- `implement-dispatch --subagent` and `merge-cleanup --unlock-agent`: they
-  are the Rust lane's, driven by `flow/lane/tests/implement_dispatch.rs` and
-  `merge_cleanup.rs` under the same `bash tests/all.sh`, not here;
 - Claude Code itself: that the `Agent` call makes the `agent-<id>` worktree,
   that the hook's `ask` reason reaches the permission prompt, and that a
   subagent resumes after `claude --resume`. Those are checked by opening the
@@ -163,9 +168,12 @@ def test_a_subagent_slice_is_read_the_same_way_by_every_reader(life):
     assert verdicts[AGENT] == "not probed"
     assert AGENT not in asked
 
-    trees, unread = drain.subagent_trees(types.SimpleNamespace(root=str(life.repo)))
+    trees, settled, unread = drain.subagent_trees(
+        types.SimpleNamespace(root=str(life.repo))
+    )
     assert unread is None
     assert trees == {7: [str(life.tree)], 8: [str(life.tree)]}
+    assert settled == set()
 
     out = json.loads(
         life.hook(
@@ -188,5 +196,6 @@ def test_a_subagent_slice_is_read_the_same_way_by_every_reader(life):
     resumed = life.cli("resume", RUN, "--live", "skills-9", "--controller", "ctl")
     assert "resume by `SendMessage`" not in resumed
     assert AGENT not in [r["agent"] for r in loop.sweep(clumps(), get)["workers"]]
-    trees, _ = drain.subagent_trees(types.SimpleNamespace(root=str(life.repo)))
+    trees, settled, _ = drain.subagent_trees(types.SimpleNamespace(root=str(life.repo)))
     assert trees == {}
+    assert settled == {7, 8}

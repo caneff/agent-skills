@@ -1403,14 +1403,14 @@ def slices_working(ctx, spec):
     workspace (`live_work`, #2227, #2350): the spec run's pane sits idle while it waits
     on them, which is no failed build. A subagent slice has no pane: it is working when
     there is live work in its worktree, which the run file names."""
-    trees, unread = subagent_trees(ctx)
+    trees, settled, unread = subagent_trees(ctx)
     for n in claimed_slices(ctx, spec):
         if any(live_work(tree, subagent=True) for tree in trees.get(n, ())):
             return True
         status = agent_status(agent_name(ctx, n, TICKET))
         # A slice with neither a pane nor a subagent worktree may be the subagent of
         # a run file that could not be read: a failed look, never "not working".
-        if status is None and n not in trees and unread:
+        if status is None and n not in trees and n not in settled and unread:
             raise DrainError(f"a run file cannot be read: {unread}")
         if status is None or status in STALLED:
             continue
@@ -1422,17 +1422,19 @@ def slices_working(ctx, spec):
 
 
 def subagent_trees(ctx):
-    """`({ticket: [worktree]}, unread)`: the worktrees of the unsettled subagent clumps in
-    every run file whose target is this checkout, and why the first run file that could not
-    be read could not, else `None`. A run file is a `.json` with its `.lock` beside it, which
-    leaves out the candidates and in-flight files a controller keeps there."""
+    """`({ticket: [worktree]}, settled, unread)`: the worktrees of the unsettled subagent
+    clumps in every run file whose target is this checkout, the tickets of the ones that
+    landed or closed (a landed slice stays claimed until the integration PR, and has no
+    pane), and why the first run file that could not be read could not, else `None`. A run
+    file is a `.json` with its `.lock` beside it, which leaves out the candidates and
+    in-flight files a controller keeps there."""
     cache = Path(runfile.cache_root(runfile.env_root()))
     here = os.path.realpath(ctx.root)
-    trees, unread = {}, None
+    trees, settled, unread = {}, set(), None
     try:
         names = sorted(p.name for p in cache.iterdir())
     except FileNotFoundError:  # no run has started
-        return trees, unread
+        return trees, settled, unread
     except OSError as exc:
         raise DrainError(f"the run files in {cache} cannot be listed: {exc}") from None
     for name in names:
@@ -1449,18 +1451,20 @@ def subagent_trees(ctx):
             unread = unread or f"{name}: {one_line(exc, 150)}"
             continue
         for entry in clumps:
-            if entry["kind"] == runfile.SUBAGENT and not runfile.settled(entry):
-                for n in entry["tickets"]:
-                    trees.setdefault(n, []).append(entry["workspace"])
-    return trees, unread
+            if entry["kind"] != runfile.SUBAGENT:
+                continue
+            if runfile.settled(entry):
+                settled.update(entry["tickets"])
+                continue
+            for n in entry["tickets"]:
+                trees.setdefault(n, []).append(entry["workspace"])
+    return trees, settled, unread
 
 
 def live_work(workspace, subagent=False):
     """Whether a `job-run` job or a young background shell is alive in `workspace`, a
     subagent's worktree when `subagent`."""
-    if live_job(workspace) is not None:
-        return True
-    return live_shell(workspace, own_cwd=True) if subagent else live_shell(workspace)
+    return live_job(workspace) is not None or live_shell(workspace, own_cwd=subagent)
 
 
 def inside(path, root):

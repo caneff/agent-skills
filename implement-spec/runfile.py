@@ -15,17 +15,15 @@ It holds the run id, the slot budget, the controller's herdr agent name, the
 **target repo** (the absolute path of the primary checkout of the repo the
 run works on, which `loop.py dispatch` prints into every `implement-dispatch`
 command and `counts.py --repo` is checked against), and one entry per
-clump — its ticket list, its workspace, its worker's kind (a `herdr` **pane**
-or a background **subagent**) and name (the herdr agent name, or the subagent's
-agent id), and
-its squash sha once it lands — or, for a clump that closed with no landing
-of its own, the reason it closed. It also holds the **waivers**: per ticket, a
-ruling that dispatch goes past that ticket's shared-file hold
-(`loop.py dispatch` reads it) or its open-blocker hold (`implement-dispatch
---run` reads it). `resume`
-reads it back and splits the clumps against the agents that are alive: the
-live workers to re-announce the controller to, the subagents to resume by
-message, the vanished ones to
+clump — its ticket list, its workspace, its worker's kind (a `herdr`
+**pane** or a background **subagent**) and name (the herdr agent name, or the
+subagent's agent id), and its squash sha once it lands — or, for a clump that
+closed with no landing of its own, the reason it closed. It also holds the
+**waivers**: per ticket, a ruling that dispatch goes past that ticket's
+shared-file hold (`loop.py dispatch` reads it) or its open-blocker hold
+(`implement-dispatch --run` reads it). `resume` reads it back and splits the
+clumps against the agents that are alive: the live workers to re-announce the
+controller to, the subagents to resume by message, the vanished ones to
 reconcile by hand, the landings already banked, and the clumps closed with no
 landing. Only the controller writes.
 
@@ -747,8 +745,9 @@ def settled(entry):
 def reconcile(run, live_agents):
     """Split a run's clumps five ways against the agents that are alive:
     the live workers to re-announce to, the subagents to resume by message
-    (herdr lists none, so `live_agents` says nothing about one), the vanished ones a controller has to
-    reconcile by hand, the landings, and the clumps closed with no landing. A
+    (herdr lists none, so `live_agents` says nothing about one), the vanished
+    ones a controller has to reconcile by hand, the landings, and the clumps
+    closed with no landing. A
     landed or closed clump is in neither working bucket however its worker
     looks — its slot is free and its outcome is final.
     """
@@ -847,8 +846,8 @@ def tickets_of(entry):
 def render_resume(state):
     """What resume owes the controller: the slot budget it recovered, the live
     workers to re-announce itself to, the subagents to resume by message, the
-    vanished ones to reconcile by hand,
-    the landings already banked, and the clumps closed with no landing."""
+    vanished ones to reconcile by hand, the landings already banked, and the
+    clumps closed with no landing."""
     lines = [
         f"run {state['run_id']}  slots {state['slots']}  "
         f"held {state['held']}  free {state['free']}  "

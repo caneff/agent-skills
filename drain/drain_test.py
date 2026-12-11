@@ -5354,8 +5354,35 @@ def test_a_run_file_that_cannot_be_read_is_a_failed_look_not_an_idle_slice(
         d.slices_working(ctx, 1)
 
 
-def test_a_candidates_file_beside_the_run_files_is_not_read_as_a_run(
+def test_a_landed_subagent_slice_beside_an_unread_run_file_is_not_working(
     d, ctx, subagent_run
 ):
+    """A landed slice stays claimed until the integration PR and has no pane: another
+    run file failing to parse is no reason to fail the look at it."""
+    import fixture_identity
+    import runfile
+
+    subprocess.run(
+        ["git", "-C", subagent_run.root, "commit", "-q", "--allow-empty", "-m", "x"],
+        check=True,
+        env={**os.environ, **fixture_identity.env()},
+    )
+    sha = subprocess.run(
+        ["git", "-C", subagent_run.root, "rev-parse", "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    runfile.land("run-1", 2, sha, root=str(subagent_run.cache))
+    (subagent_run.cache / "run-2.json").write_text("{")
+    (subagent_run.cache / "run-2.json.lock").write_text("")
+    assert d.slices_working(ctx, 1) is False
+
+
+def test_a_candidates_file_beside_the_run_files_is_not_read_as_a_run(
+    d, ctx, subagent_run, monkeypatch
+):
+    # Slice #3 has no pane and no worktree, so an unread run file would raise for it.
+    monkeypatch.setattr(d, "claimed_slices", lambda ctx, spec: [2, 3])
     (subagent_run.cache / "run-1.candidates.json").write_text("[")
     assert d.slices_working(ctx, 1) is False

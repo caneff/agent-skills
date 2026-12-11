@@ -1974,6 +1974,41 @@ def test_the_cli_sweep_refuses_a_box_with_no_herdr_rather_than_reporting_death(t
     assert "unreachable" not in got.stdout, got.stdout
 
 
+def test_the_cli_sweep_reads_a_subagent_in_a_workers_file_as_the_run_file_does(tmp):
+    """A clump with no `kind` whose workspace is its own agent's isolation worktree
+    is a subagent, so herdr is never asked and it is not read as vanished."""
+    bindir = str(Path(tmp, "bin"))
+    Path(bindir).mkdir()
+    stub = str(Path(bindir, "herdr"))
+    with Path(stub).open("w") as fh:
+        fh.write(HERDR_STUB)
+    Path(stub).chmod(0o755)
+    workers = str(Path(tmp, "workers.json"))
+    calls = str(Path(tmp, "calls"))
+    with Path(workers).open("w") as fh:
+        json.dump(
+            [
+                {
+                    "tickets": [5],
+                    "workspace": "/r/.claude/worktrees/agent-ab12",
+                    "agent": "ab12",
+                }
+            ],
+            fh,
+        )
+    env = dict(os.environ, PATH=bindir + os.pathsep + os.environ["PATH"], CALLS=calls)
+    got = subprocess.run(
+        [sys.executable, LOOP, "sweep", "--workers", workers],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env=env,
+    )
+    assert got.returncode == 0, got
+    assert "not probed" in got.stdout, got.stdout
+    assert "vanished" not in got.stdout, got.stdout
+
+
 @pytest.mark.parametrize(
     "content",
     ['{"tickets": [1]}', '[{"tickets": []}]', '[{"tickets": ["1"]}]', "not json"],
