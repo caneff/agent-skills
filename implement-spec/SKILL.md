@@ -181,19 +181,22 @@ slices) and take the resume path below, never `runfile.py start`.
    diff (`git diff --name-only` against `origin/spec-<n>`, or
    `origin/<default>` for a one-slice spec), its uncommitted edits and
    its untracked files into that closure (#1212, #1486), so a file the worker
-   reached that no candidate list named still holds the clumps that share it;
-   a diff it cannot read refuses the tick. A clump sharing a file with a
+   reached that no candidate list named still counts as an overlap; a diff it
+   cannot read refuses the tick. A clump sharing a file with a
    live workspace, or with a clump picked earlier the same tick, is
    **dispatched anyway** (#2357, reversing the shared-file hold;
-   `references/loop.md` § The exclusion rule and what it costs):
+   `references/loop.md` § The overlap rule and what it costs):
    `loop.py dispatch` picks **widest closure first** so a wide clump does not
    sit behind narrow ones (#1026), and prints one `overlap` line per overlap
    naming the clump, the live workspace or earlier pick and the shared paths.
-   The cost is more conflicts in the merge tail, resolved by the later lander:
-   when you see an `overlap` line, tell the later lander's worker the integration
-   branch will move under it, and it merges and reruns as `implement/SKILL.md`
-   already has it. Only a hold request holds a clump (this file's
-   § Holding a clump on a shared file); it prints a `held` line with the reason. A run drains
+   Why it reversed (#2357): the hold left slots empty, 16 friction-log entries
+   against one costly conflict, and Chris's standing rule is never to hold
+   work back to avoid a rebase. The cost is more conflicts in the merge tail,
+   resolved by the later lander: on an `overlap` line, tell the later
+   lander's worker the integration branch will move under it; it merges and
+   reruns as `implement/SKILL.md` already has it. Only a hold request holds
+   a clump (this file's § Holding a clump on a shared file), with a `held`
+   line giving the reason. A run drains
    **out of ticket order**, because widest closure goes first.
 6. **Full re-exploration fires on one trigger**: a landing whose diff touched
    a **hub** — a file two or more candidates' closures share
@@ -358,9 +361,6 @@ There is no command to withdraw a waiver.
 Never waive on your own judgment: a hold you think is wrong goes to whoever
 rules.
 
-A shared file is no longer a hold to waive (#2357): a run file written before
-it may carry `shared-file` waivers, which still load and waive nothing.
-
 ## Holding a clump on a shared file
 
 A shared file holds nothing by default. Chris or the parent controller may
@@ -372,7 +372,11 @@ python3 implement-spec/runfile.py hold <run-id> --ticket <n> --reason <text>
 ```
 
 A hold request on any ticket of a clump holds the clump, since it is one
-worker over one set of files. `loop.py dispatch` then prints
+worker over one set of files. It binds the clump that carries it when that
+clump would go out after the other: a requested clump that widest-first picks
+before an overlapping one still goes out, and the other goes past it. To
+keep a clump apart from a named live worker, request the hold on the later
+ticket. `loop.py dispatch` then prints
 `held      #<n>  by #<holder> ...  over <paths>: <reason>` for it and picks the
 next clump; with no overlap the clump dispatches. There is no command to
 withdraw a hold request.
@@ -381,15 +385,14 @@ withdraw a hold request.
 
 Each slice is its own clump — one worker, one workspace, one PR (#1542, ruling
 d; #1634, ruling 1). `closure.py` groups nothing. It resolves the files each
-clump holds off the
-frontier, from the include closure and not from the tickets' declared seams:
+clump overlaps, from the include closure and not from the tickets' declared seams:
 `python3 implement-spec/closure.py <repo-root> <n>=<path>[,<path>]...` prints
 the mode and each clump with its **include closure**
 (`references/closure.md` § Every candidate is its own clump); `--json` prints
 the clump list `loop.py dispatch --candidates` reads. The repo declares its
 include directive and its generator command in `AGENTS.md`; the resolver
 follows that declaration one hop and **never runs the generator**. In a repo
-that declares nothing the hold reads only the files each candidate names, and
+that declares nothing the overlap reads only the files each candidate names, and
 the run's **opening report carries the announcement line** the reader returns,
 so a controller can see which of the three modes it got. An in-flight clump's
 file set is wider than its closure by the time a dispatch reads it: § The loop

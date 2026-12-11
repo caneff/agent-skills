@@ -585,14 +585,15 @@ def with_run_jobs(in_flight, run):
     return with_jobs
 
 
-def render_dispatch(picked, held, run_id, repo):
+def render_dispatch(picked, notes, run_id, repo):
     """One `dispatch` line per pick and the `implement-dispatch` command
     under it — carrying `--run <run-id>`, so
     the flag a run owes every plain dispatch (`implement-spec/SKILL.md` § The
     loop step 8) is in the line the controller runs rather than in prose, and
     `--repo <checkout>`, the run's recorded target: `implement-dispatch`
     resolves issue numbers against a checkout, and the controller's cwd may be
-    another repo's (#1190)."""
+    another repo's (#1190). `notes` are the `held` lines and the `overlap`
+    lines of clumps dispatched past an overlap."""
     lines = []
     for c in picked:
         lines.append(
@@ -606,7 +607,7 @@ def render_dispatch(picked, held, run_id, repo):
             + clump
             + f" --run {run_id} --repo {shlex.quote(repo)}"
         )
-    for entry in held:
+    for entry in notes:
         # `same_tick` names the other candidate this tick picked ahead of it;
         # otherwise the holder is a live workspace.
         where = "this tick" if entry.get("same_tick") else f"in {entry['workspace']}"
@@ -715,8 +716,8 @@ def cmd_dispatch(args):
         return 1
     print(agents.render_peak(count, live, room, working, unlisted))
     state = frontier(candidates, unsettled, holds)
-    picked, same_tick_held = picks(state, room, holds)
-    lines = render_dispatch(picked, state["held"] + same_tick_held, args.run, repo)
+    picked, notes = picks(state, room, holds)
+    lines = render_dispatch(picked, state["held"] + notes, args.run, repo)
     if room < cores["room"]:
         lines = f"box: room for {room} of {cores['room']}\n{lines}"
     print(lines)

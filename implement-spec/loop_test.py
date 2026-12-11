@@ -19,6 +19,7 @@ import agents
 import loop
 import runfile
 from run_fixtures import (
+    HOLD_ALL,
     SHA_A,
     drop_job,
     drop_repo_field,
@@ -138,11 +139,6 @@ def candidates_781():
     ]
 
 
-# A hold request on every ticket these fixtures use: the ruled case, where an
-# overlap holds a clump (#2357). Without it an overlap holds nothing.
-HOLD_ALL = {n: "ruled: wait" for n in range(1, 3000)}
-
-
 def picked_for(candidates, in_flight, free, holds=None):
     return loop.picks(loop.frontier(candidates, in_flight, holds), free, holds)[0]
 
@@ -171,17 +167,17 @@ def test_a_clump_sharing_a_file_with_a_live_workspace_is_off_the_frontier():
 def test_the_freed_slot_goes_outside_the_blocked_family():
     # One slot free, three candidates in the blocked family and one outside.
     # A controller reading only "open, unblocked, unclaimed" dispatches #452
-    # into the collision; the loop takes #501.
-    held = picked_for(candidates_781(), parked_455(), 1, HOLD_ALL)
-    assert [c["tickets"] for c in held] == [[501]]
+    # into the collision; with a hold requested the loop takes #501.
+    picked = picked_for(candidates_781(), parked_455(), 1, HOLD_ALL)
+    assert [c["tickets"] for c in picked] == [[501]]
 
 
 def test_picks_fills_every_free_slot_widest_first_ticket_ties():
     # No wave: two slots free and nothing in flight, so both go at once.
     # #452, #457 and #458 tie at closure size 2 (widest); #501 is narrower at
-    # 1. The same-tick guard holds #457 and #458 over #452's shared file, so
-    # #452 and the untied #501 are what actually goes out — this fixture
-    # cannot tell widest-first from lowest-ticket-first on its own; the
+    # 1. With a hold requested, the same-tick guard holds #457 and #458 over
+    # #452's shared file, so #452 and the untied #501 are what goes out —
+    # this fixture cannot tell widest-first from lowest-ticket-first on its own; the
     # untied case is `test_picks_takes_the_widest_closure_first`.
     picked = picked_for(candidates_781(), [], 2, HOLD_ALL)
     assert [c["tickets"] for c in picked] == [[452], [501]]
@@ -192,7 +188,9 @@ def test_picks_names_a_same_tick_collision_and_its_picked_blocker():
     # 458) and one independent ticket (501) into `dispatch --free 4` with
     # nothing in flight. #452 is picked first and takes the hub file; #457
     # and #458 collide with it this same tick and must not vanish silently.
-    picked, held = loop.picks(loop.frontier(candidates_781(), [], HOLD_ALL), 4, HOLD_ALL)
+    picked, held = loop.picks(
+        loop.frontier(candidates_781(), [], HOLD_ALL), 4, HOLD_ALL
+    )
     assert [c["tickets"] for c in picked] == [[452], [501]]
     by_ticket = {tuple(h["clump"]["tickets"]): h for h in held}
     assert sorted(by_ticket) == [(457,), (458,)]
@@ -207,7 +205,9 @@ def test_picks_names_a_same_tick_collision_past_the_free_slot_cut():
     # so a controller saw one pick and no held line. Both collide with the
     # pick and must be named; #501 collides with nothing, so it is simply
     # out of slots, not held.
-    picked, held = loop.picks(loop.frontier(candidates_781(), [], HOLD_ALL), 1, HOLD_ALL)
+    picked, held = loop.picks(
+        loop.frontier(candidates_781(), [], HOLD_ALL), 1, HOLD_ALL
+    )
     assert [c["tickets"] for c in picked] == [[452]]
     by_ticket = {tuple(h["clump"]["tickets"]): h for h in held}
     assert sorted(by_ticket) == [(457,), (458,)]

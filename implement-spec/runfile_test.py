@@ -1391,8 +1391,18 @@ def test_waive_records_the_ruling_per_ticket_and_hold_2364(cache, cli):
 
 def test_waive_refuses_the_shared_file_hold_2357(cache, cli):
     runfile.start("run-w", root=cache, repo=str(Path(__file__).resolve().parent))
-    got = cli("waive", "run-w", "--ticket", "901", "--hold", "shared-file", "--reason", "x")
+    got = cli(
+        "waive", "run-w", "--ticket", "901", "--hold", "shared-file", "--reason", "x"
+    )
     assert got.returncode != 0, got
+    assert runfile.load("run-w", cache)["waivers"] == []
+
+
+def test_waive_refuses_the_shared_file_hold_called_directly_2357(cache):
+    # The CLI's `choices` refuses it first; this is the check inside `waive`.
+    runfile.start("run-w", root=cache, repo=str(Path(__file__).resolve().parent))
+    with pytest.raises(runfile.RunFileError, match="no hold a ruling waives"):
+        runfile.waive("run-w", 901, "shared-file", "x", root=cache)
     assert runfile.load("run-w", cache)["waivers"] == []
 
 

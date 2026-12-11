@@ -21,9 +21,8 @@ clump — its ticket list, its workspace, its worker's kind (a `herdr`
 subagent's agent id), and its squash sha once it lands — or, for a clump that
 closed with no landing of its own, the reason it closed. It also holds the
 **waivers**: per ticket, a ruling that dispatch goes past that ticket's
-open-blocker hold (`implement-dispatch --run` reads it). A shared-file waiver
-from an older run file still loads and waives nothing: a shared file holds no
-clump by default (#2357). The **holds** are the reverse: per ticket, a ruling
+open-blocker hold (`implement-dispatch --run` reads it). The **holds** are the
+reverse: per ticket, a ruling
 that its clump is held off a slot while it overlaps a live workspace or an
 earlier pick (`loop.py dispatch` reads it). `resume` reads it back and splits the
 clumps against the agents that are alive: the live workers to re-announce the
@@ -105,8 +104,8 @@ PANE, SUBAGENT = "pane", "subagent"
 _AGENT_TREE = "agent-"
 
 
-# The two holds a ruling could waive. `shared-file` stays readable so a run
-# file written before #2357 loads; the `waive` command takes only the second.
+# The holds a ruling could waive; `references/run-file.md` says why
+# `shared-file` is still read and `waive` takes only the second.
 HOLDS = ("shared-file", "open-blocker")
 WAIVABLE = ("open-blocker",)
 
@@ -771,7 +770,11 @@ def waive(run_id, ticket, hold, reason, root=None):
     if hold not in WAIVABLE:
         raise RunFileError(
             f"{hold!r} is no hold a ruling waives: {', '.join(WAIVABLE)}"
-            + (" (a shared file holds nothing unless `hold` asks)" if hold == "shared-file" else "")
+            + (
+                " (a shared file holds nothing unless `hold` asks)"
+                if hold == "shared-file"
+                else ""
+            )
         )
     record = waiver_record({"ticket": ticket, "hold": hold, "reason": reason})
     with locked(run_id, root):
@@ -868,7 +871,9 @@ def render(run):
     lines.extend(
         f"waived #{w['ticket']}  {w['hold']}  {w['reason']}" for w in run["waivers"]
     )
-    lines.extend(f"hold #{h['ticket']}  shared-file  {h['reason']}" for h in run["holds"])
+    lines.extend(
+        f"hold #{h['ticket']}  shared-file  {h['reason']}" for h in run["holds"]
+    )
     return "\n".join(lines)
 
 

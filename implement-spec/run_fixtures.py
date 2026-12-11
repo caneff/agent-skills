@@ -101,3 +101,20 @@ def commit_in(repo):
         text=True,
         check=True,
     ).stdout.strip()
+
+
+class HoldAll(dict):
+    """A hold-request map that covers every ticket: the ruled case, where an
+    overlap holds a clump (#2357). Without a request an overlap holds nothing."""
+
+    def __bool__(self):
+        return True
+
+    def __contains__(self, ticket):
+        return True
+
+    def __getitem__(self, ticket):
+        return "ruled: wait"
+
+
+HOLD_ALL = HoldAll()

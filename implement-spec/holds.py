@@ -64,7 +64,7 @@ def overlap(a, b):
     and the files of one under a directory the other names. A shared parent
     directory holds nothing (#1695): disjoint files under one directory ran
     one slice at a time with the other slots idle. One rule for a live
-    workspace and a same-tick pick: `references/loop.md` § The exclusion rule
+    workspace and a same-tick pick: `references/loop.md` § The overlap rule
     and what it costs."""
     return sorted(paths(a) & paths(b) | _contained(a, b) | _contained(b, a))
 

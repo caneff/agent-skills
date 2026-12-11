@@ -88,7 +88,7 @@ exploration budget for an answer that is already on file.
 one closure is not a hub however central it looks: nothing else in the queue
 closes over it.
 
-## The exclusion rule and what it costs
+## The overlap rule and what it costs
 
 A clump whose closure overlaps a live workspace's closure is **dispatched
 anyway** (#2357). It used to be held off the frontier, so no worker would edit
@@ -122,10 +122,10 @@ over the wide clump's file until the next landing.
 
 A shared **parent directory** does not hold (#1695, reversing #1342's
 directory hold): it ran spec runs one slice at a time on 3 to 5 slots, the
-worst about 7½ hours serially with four slots idle. Only a shared file holds,
-and a directory a ticket *names* holds the files under it (#1406): a clump
-listing `examples/hit-counts` must not go out beside a live worker editing
-`examples/hit-counts/build_size.py` (spec-649-smcc). The cost: a ticket body
+worst about 7½ hours serially with four slots idle. Only a shared file
+overlaps, and a directory a ticket *names* overlaps the files under it
+(#1406): a clump listing `examples/hit-counts` beside a live worker editing
+`examples/hit-counts/build_size.py` is named as an overlap (spec-649-smcc). The cost: a ticket body
 names fewer files than its diff reaches, so two clumps naming disjoint files
 in one directory can still collide in the merge tail, as #1342 saw. That
 conflict is the worker's to resolve on rebase; the idle slots were the larger
@@ -144,11 +144,11 @@ the source files, the line says the cap was not applied.
 **A waiver** (#2364) was the way past the old hold, per ticket and only on a
 ruling. #2357 made the pass the default, because the hold kept most of a
 spec's slices off the free slots when one shared file or one wide include
-directive sat in many closures. A `shared-file` waiver in an older run file
-loads and waives nothing; the open-blocker waiver is unchanged
-(`implement-spec/SKILL.md` § Waiving a hold).
+directive sat in many closures. The open-blocker waiver is unchanged
+(`implement-spec/SKILL.md` § Waiving a hold); `references/run-file.md` says
+what becomes of an older `shared-file` waiver.
 
-Two consequences of the old hold, kept for a run with hold requests:
+Two consequences, which a run with hold requests still has:
 
 - **A run drains out of ticket order.** From the #781 burn: after `#453`
   landed, the obvious next candidates were `#452`, `#457` and `#458` — all
@@ -156,11 +156,10 @@ Two consequences of the old hold, kept for a run with hold requests:
   family holding parked `#455`. The slot went to `#501` instead, outside
   `examples/` entirely. A reader who expects ascending ticket numbers reads
   that as a bug.
-- **One parked worker can hold a whole family.** On a repo with one hot
-  shared file, every candidate in that family stays off the frontier until
-  the worker holding it lands. That is starvation, it is the correct
-  behaviour, and the fix is to land or park-and-reconcile the holder — never
-  to dispatch into it.
+- **One parked worker can hold a whole family.** With hold requests on a
+  repo with one hot shared file, every requested candidate in that family
+  stays off the frontier until the worker holding it lands. The fix is to
+  land or park-and-reconcile the holder, or drop the request by ruling.
 
 ## The box check
 
