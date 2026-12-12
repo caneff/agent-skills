@@ -27,3 +27,16 @@ each ticket's body.
 
 Files from 20 to 50 KB with no ticket here are held at no growth by #2430 and
 leave the exception list one at a time through the ratchet ticket.
+
+## Readers a split can silently blind
+
+A move can leave these green while they cover nothing. Each affected ticket
+names its own.
+
+- `tests/spec_1730_e2e_test.py` `NAMED_CALLERS`: a fixed list of Python paths.
+- `flow/lane/tests/implement_dispatch.rs`: asserts calls are absent from the
+  text of `src/bin/implement_dispatch.rs`.
+- `tests/audit_harness_e2e_test.py`: asserts a name is absent from
+  `all-audits/driver.py`.
+- `flow/claude/hooks/worker-stop-alert.sh`: calls `drain.live_job` and only logs
+  when the import or call fails.
