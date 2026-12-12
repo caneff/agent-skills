@@ -9,7 +9,7 @@ const ME = 'S1'
 // One run as `job-run` leaves it on disk: who started it, the pid file's
 // text, the code and line `job-run --status` answers, the progress lines and
 // the mod's own markers.
-type Job = { session: string; pid: string; status: [number, string]; progress: string[]; markers: Record<string, string>; group?: string; launcher?: string }
+type Job = { session: string; pid: string; status: [number, string]; progress: string[]; markers: Record<string, string>; group?: string; launcher?: string; serve?: string }
 const job = (pid: string, status: [number, string], more: Partial<Job> = {}): Job => ({ session: ME, pid, status, progress: [], markers: {}, ...more })
 
 const ALIVE: [number, string] = [10, 'alive hunt pid=100 last=x']
@@ -41,7 +41,7 @@ const world = (on: any) => {
   on('fs.read', (_$: any, e: any) => {
     const m = file(e.path)
     const j = m === null ? undefined : jobs[m[1]!]
-    const text = j === undefined ? undefined : m![2] === 'pid' ? j.pid : m![2] === 'group' ? j.group : m![2] === 'launcher' ? j.launcher : j.markers[m![2]!]
+    const text = j === undefined ? undefined : m![2] === 'pid' ? j.pid : m![2] === 'group' ? j.group : m![2] === 'launcher' ? j.launcher : m![2] === 'serve' ? j.serve : j.markers[m![2]!]
     return text === undefined ? { deny: `ENOENT ${e.path}` } : { value: `${text}\n` }
   })
   on('fs.write', (_$: any, e: any) => {
@@ -781,4 +781,36 @@ test('job-run named only as text, or behind a heredoc, is left as typed; one ins
     `bash -c "job-run --agent 'a-builder' --name a -- x"`,
     `FOO=1 nohup "$HOME/.local/bin/job-run" --agent 'a-builder' --stdin --name b -- y`,
   ])
+})
+
+// A serve job (`job-run --serve`, #2150) leaves a `serve` file holding its port.
+const SERVE_START = { command: 'job-run --serve 8793 --name hunt -- python3 -m http.server 8793', run_in_background: true }
+
+test('a serve job stopped by --stop ends its watch without a wake', async ($, on) => {
+  const w = world(on)
+  await bash($, w, SERVE_START, () => {
+    w.jobs.hunt = job('100', ALIVE, { serve: '8793' })
+  })
+  w.at('hunt').status = [0, 'stopped hunt rc=143 cause=stopped ended=t']
+  await w.clock.advance(POLL * 3)
+  expect(w.wakes).toEqual([])
+  expect(w.at('hunt').markers['woken-end']).toBe('100')
+})
+
+test('a live serve job is not woken by a failure-looking log line, and wakes when it exits on its own', async ($, on) => {
+  const w = world(on)
+  await bash($, w, SERVE_START, () => {
+    w.jobs.hunt = job('100', ALIVE, { serve: '8793', progress: ['2026-10-13T00:00:00Z Error: favicon not found'] })
+  })
+  await w.clock.advance(POLL * 3)
+  expect(w.wakes).toEqual([])
+  w.at('hunt').status = [0, 'finished hunt rc=0 cause=exit ended=t']
+  await w.clock.advance(POLL)
+  expect(w.wakes).toEqual([`job-wake: job hunt: finished hunt rc=0 cause=exit ended=t\nprogress: ${JOBS}/hunt/progress`])
+})
+
+test("a subagent's job-run --stop is left as typed, since --stop takes nothing else", async ($, on) => {
+  const w = world(on)
+  await bash($, w, { command: 'job-run --stop hunt', agentId: 'a-builder' })
+  expect(w.tool.commands).toEqual(['job-run --stop hunt'])
 })

@@ -40,7 +40,7 @@ const ANNOUNCE_GAP_MS = 250
 // `;`, `&`, `|` or `(`, past `VAR=x` assignments, `nohup`, `env`, `time`,
 // `exec` or `command`, and inside a `bash -c` / `sh -c` string; spelled bare,
 // by path, or quoted. It must be followed by an option other than `--status`,
-// `--wait`, `--check` or `--agent`, which start no run or name one already. So
+// `--wait`, `--check`, `--stop` or `--agent`, which start no run or name one already. So
 // `job-run --name` as text in an argument (`git commit -m "... job-run
 // --name"`, `echo`) is left as typed, and a command holding a heredoc (`<<`)
 // is left whole, since a body line can start with `job-run`. What it misses —
@@ -50,7 +50,7 @@ const ANNOUNCE_GAP_MS = 250
 // all, so that run also wakes the lead. flow/claude/hooks/wrap-background-jobs.sh
 // holds the same rule for the calls it wraps.
 const LAUNCH =
-  /(^|[;&|(\n])([ \t]*(?:(?:[A-Za-z_]\w*=\S*|nohup|env|time|exec|command)[ \t]+)*(?:(?:bash|sh)[ \t]+-c[ \t]+["'])?(?:["']?[\w./~${}-]*\/)?job-run["']?)(?=[ \t]+--(?!(?:status|wait|check|agent)\b)[a-z])/g
+  /(^|[;&|(\n])([ \t]*(?:(?:[A-Za-z_]\w*=\S*|nohup|env|time|exec|command)[ \t]+)*(?:(?:bash|sh)[ \t]+-c[ \t]+["'])?(?:["']?[\w./~${}-]*\/)?job-run["']?)(?=[ \t]+--(?!(?:status|wait|check|agent|stop)\b)[a-z])/g
 const PLAIN_ID = /^[A-Za-z0-9@._-]+$/
 // An agent the session lists but whose loop failed or was stopped: gone, so
 // its wake goes to the lead. `completed` is not among them: a subagent that
@@ -67,9 +67,12 @@ const NO_RUN = 12
 // the run directory's `session` file. A rerun under the same name has another
 // pid, so it is another run. `group` is what `job-run --group` recorded: the
 // session is woken once for all the runs of a group, not once per run.
+// `isServe` is a `job-run --serve` server: its log lines are never read as
+// failures, and one ended by `job-run --stop` wakes nobody (#2150). It takes
+// no group.
 // `launcher` is what `job-run --agent` recorded: the subagent or teammate whose
 // Bash call started the run, which this mod named on that call (#1902).
-type Run = { name: string; pid: string; group?: string; launcher?: string }
+type Run = { name: string; pid: string; group?: string; launcher?: string; isServe?: boolean }
 
 // Module state: a reload starts it over, and the next scan refills it from
 // the job directories, where the `woken-*` markers say what was already sent.
@@ -113,8 +116,10 @@ const scan = async ($: EngineInterface): Promise<Run[]> => {
     if (name === undefined) continue
     const pid = await firstLine($, `${dir}/${name}/pid`)
     if (pid === undefined || runs.has(runKey({ name, pid }))) continue
+    const isServe = (await firstLine($, `${dir}/${name}/serve`)) !== undefined
     const run: Run = {
       name,
+      isServe,
       pid,
       group: await firstLine($, `${dir}/${name}/group`),
       launcher: await firstLine($, `${dir}/${name}/launcher`),
@@ -194,7 +199,12 @@ const check = async ($: EngineInterface, run: Run) => {
   const state = await readState($, run)
   if (state === undefined) return
   const { line, hasEnded } = state
-  const matched = (await isMarked($, run, 'woken-line')) ? undefined : await failureLine($, run)
+  // The session asked for this end itself.
+  if (line.startsWith('stopped ')) {
+    await mark($, run, 'woken-end')
+    return void runs.delete(key)
+  }
+  const matched = run.isServe || (await isMarked($, run, 'woken-line')) ? undefined : await failureLine($, run)
   if (!hasEnded && matched === undefined) return
   const status = hasEnded ? line : 'still running, and its output matched a failure signature'
   if (!(await wake($, run, status, matched))) return

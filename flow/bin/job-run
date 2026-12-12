@@ -2,6 +2,8 @@
 # job-run — run a job so that its death leaves a record.
 #
 #   job-run --name <name> [--group <group>] [--agent <id>] [--timeout <seconds>] [--memory <size>] [--stdin] -- <command> [args...]
+#   job-run --serve <port> --name <n> [--memory <size>] -- <command> [args...]
+#   job-run --stop <name>
 #   job-run --check -- <command> [args...]
 #   job-run --status <name>
 #   job-run --wait <name>
@@ -37,6 +39,8 @@
 #            of its own. A name is the group; use another for another run.
 #   exit     written only when the wrapper observes the job end: rc, cause, ended,
 #            and a note when there is something to say
+#   serve    a serve job's port; `url` its tailnet URL, `published` while
+#            `tailscale serve` holds an entry for it, `stop` once --stop asked
 #   memory   the job's memory cap in bytes, absent for an uncapped run
 #   unit     the systemd scope the job runs in, beside `memory`
 #
@@ -80,6 +84,20 @@
 # KILL after KILL_GRACE seconds; the run records `rc=124 cause=timeout`, so the
 # job-wake mod names it as timed out. A long job, a drain run among them, passes
 # `--timeout 0` or its own bound.
+#
+# `--serve <port>` (#2150) runs a server: no time limit, so no --timeout, and
+# no --group. The command must listen on 127.0.0.1:<port> itself; job-run
+# passes it nothing. Once that port is listening, Windows `tailscale.exe serve`
+# publishes it on the same HTTPS port, to the tailnet only, and the URL is
+# printed on its own line (and by --status). A port already listening, already
+# published, or held by another live serve job is refused. A publish that fails
+# is reported in Tailscale's own words, with no URL, and the server keeps
+# running on localhost. The entry is withdrawn when the server ends. `--stop
+# <name>` withdraws it, ends the whole job (TERM, then KILL after the grace)
+# and records `cause=stopped`, which --status prints as `stopped`, exit 0. It
+# also withdraws what a SIGKILLed serve job left published. job-wake wakes on a
+# server only when it ends on its own. A serve job holds its memory cap like
+# any other; lower it with --memory.
 #
 # The clock runs while the job is paused (SIGSTOP), so a hunt reprioritised that
 # way still counts toward its limit.
@@ -134,6 +152,13 @@ DEFAULT_MEMORY=4G
 
 die() { echo "job-run: $*" >&2; exit 1; }
 
+# Windows Tailscale, which publishes a --serve port to the tailnet (#2150).
+TAILSCALE=${JOB_RUN_TAILSCALE:-$(command -v tailscale.exe || echo '/mnt/c/Program Files/Tailscale/tailscale.exe')}
+# The timeout bounds a tailnet with Serve switched off, where `serve` waits for
+# a click in the admin console.
+TS_TIMEOUT=${JOB_RUN_TAILSCALE_TIMEOUT:-30}
+ts() { timeout "$TS_TIMEOUT" "$TAILSCALE" "$@" </dev/null | tr -d '\r'; }
+
 # The one place "is this run still running" is asked; prune, the name-collision
 # refusal and --status all read it here.
 alive() { # alive <run dir>
@@ -141,13 +166,15 @@ alive() { # alive <run dir>
   [ -n "$p" ] && kill -0 "$p" 2>/dev/null
 }
 
-name="" status="" wait_for="" group="" group_given=0 agent="" timeout="${JOB_RUN_TIMEOUT:-$DEFAULT_TIMEOUT}" pass_stdin=0 check_only=0 memory="${JOB_RUN_MEMORY-$DEFAULT_MEMORY}"
+name="" status="" wait_for="" group="" group_given=0 agent="" timeout="${JOB_RUN_TIMEOUT:-$DEFAULT_TIMEOUT}" pass_stdin=0 check_only=0 port="" timeout_given=0 stop_name="" argc=$# memory="${JOB_RUN_MEMORY-$DEFAULT_MEMORY}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --name)    [ $# -ge 2 ] || die "--name needs a value"; name="$2"; shift 2 ;;
     --group)   [ $# -ge 2 ] || die "--group needs a value"; group="$2"; group_given=1; shift 2 ;;
     --agent)   [ $# -ge 2 ] || die "--agent needs a value"; agent="$2"; shift 2 ;;
-    --timeout) [ $# -ge 2 ] || die "--timeout needs a value"; timeout="$2"; shift 2 ;;
+    --timeout) [ $# -ge 2 ] || die "--timeout needs a value"; timeout="$2"; timeout_given=1; shift 2 ;;
+    --serve)   [ $# -ge 2 ] && [ -n "$2" ] || die "--serve needs a port"; port="$2"; shift 2 ;;
+    --stop)    [ $# -ge 2 ] && [ -n "$2" ] || die "--stop needs a value"; stop_name="$2"; shift 2 ;;
     --memory)  [ $# -ge 2 ] || die "--memory needs a value"; memory="$2"; shift 2 ;;
     --stdin)   pass_stdin=1; shift ;;
     --check)   check_only=1; shift ;;
@@ -172,15 +199,53 @@ check_name() { # check_name <value> [<flag>]
   esac
 }
 
+# A line from job-run itself, to the caller and to progress.
+say() { # say <line>
+  printf '%s\n' "$1"
+  TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T [job-run] %s\n' -1 "$1" >> "$dir/progress"
+}
+# Is $port already an entry of `tailscale serve`, as the https port or as a
+# proxy target? 0 yes, 1 no, 2 it could not say (STATE_SAID holds why), so an
+# unanswered question is never read as a free port.
+published_state() {
+  local out jrc
+  STATE_SAID=""
+  out=$(ts serve status --json 2>&1) || { STATE_SAID=$out; return 2; }
+  printf '%s' "$out" | jq -e --arg p "$port" \
+    '([.. | objects | .TCP? // empty | keys[]] | index($p)) != null
+     or ([.. | .Proxy? // empty] | any(test(":" + $p + "(/|$)")))' >/dev/null 2>&1; jrc=$?
+  case "$jrc" in 0|1) return "$jrc" ;; esac
+  STATE_SAID=$out
+  return 2
+}
+# The addresses listening on $port, one per line; fails when ss cannot say.
+listeners() {
+  local out
+  out=$(ss -ltnH "sport = :$port" 2>/dev/null) || return 1
+  awk '{print $4}' <<< "$out"
+}
+withdraw() { # withdraw ; removes $port's entry, the run dir's record of it with it
+  local out
+  if ! out=$(ts serve --https="$port" off 2>&1); then
+    published_state
+    if [ $? != 1 ]; then
+      say "could not withdraw port $port from tailscale serve: $out"
+      return 1
+    fi
+  fi
+  rm -f "$dir/published" "$dir/url"
+}
+
 # --- --status and --wait ----------------------------------------------------
 # One line, and an exit status a caller can branch on without parsing it:
-#   0 finished (an exit record exists)  10 alive  11 killed  12 no such run
+#   0 finished or stopped (an exit record exists)
+#   10 alive  11 killed  12 no such run
 # The three live above the range bash and `die` use for their own failures, so a
 # caller's `case $?` cannot read "the interpreter fell over" as "still running".
 # --wait adds 13: interrupted while waiting, the run's state not known.
 # `verdict` is the one place that line and code are produced; --wait loops on it.
 verdict() { # verdict <name> ; prints the line, returns the code
-  local n="$1" dir="$jobs_dir/$1" up=0 rc cause ended pid last note
+  local n="$1" dir="$jobs_dir/$1" up=0 rc cause ended pid last note url
   [ -d "$dir" ] || { echo "unknown $n: no run directory at $dir"; return 12; }
   # Liveness is read before the exit record: a wrapper writes `exit` and only
   # then dies, so a pid seen dead has its record on disk already. Reading them
@@ -191,7 +256,9 @@ verdict() { # verdict <name> ; prints the line, returns the code
     cause=$(sed -n 's/^cause=//p' "$dir/exit")
     ended=$(sed -n 's/^ended=//p' "$dir/exit")
     note=$(sed -n 's/^note=//p' "$dir/exit")
-    echo "finished $n rc=$rc cause=$cause ended=$ended${note:+ $note}"
+    local word=finished
+    [ "$cause" = stopped ] && word=stopped
+    echo "$word $n rc=$rc cause=$cause ended=$ended${note:+ $note}"
     return 0
   fi
   pid=$(cat "$dir/pid" 2>/dev/null)
@@ -203,8 +270,9 @@ verdict() { # verdict <name> ; prints the line, returns the code
     return 10
   fi
   if [ "$up" = 1 ]; then
+    url=$(cat "$dir/url" 2>/dev/null)
     # started is the pid file's write time, written once when the run begins.
-    echo "alive $n pid=$pid last=$(tail -n 1 "$dir/progress" 2>/dev/null | cut -d' ' -f1) started=$(date -u -r "$dir/pid" +%FT%TZ 2>/dev/null)"
+    echo "alive $n pid=$pid last=$(tail -n 1 "$dir/progress" 2>/dev/null | cut -d' ' -f1) started=$(date -u -r "$dir/pid" +%FT%TZ 2>/dev/null)${url:+ url=$url}"
     return 10
   fi
   last=$(tail -n 1 "$dir/progress" 2>/dev/null)
@@ -218,6 +286,43 @@ verdict() { # verdict <name> ; prints the line, returns the code
 if [ -n "$wait_for" ]; then
   [ -n "$name" ] && die "--wait cannot be combined with --name"
   [ $# -eq 0 ] || die "--wait cannot be combined with a command"
+fi
+
+# --- --stop ------------------------------------------------------------------
+# Withdraws the serve job's tailnet entry, then asks its wrapper to end it. The
+# `stop` file is what tells the wrapper's TERM trap to end the whole tree and
+# to record the run as stopped. A run whose wrapper is gone has only its entry
+# left.
+if [ -n "$stop_name" ]; then
+  check_name "$stop_name" --stop
+  [ "$argc" = 2 ] || die "--stop takes a name and nothing else"
+  dir="$jobs_dir/$stop_name"
+  [ -d "$dir" ] || die "no run '$stop_name' at $dir"
+  port=$(cat "$dir/serve" 2>/dev/null)
+  [ -n "$port" ] || die "'$stop_name' is not a serve job; --stop ends only those"
+  pid=$(cat "$dir/pid" 2>/dev/null)
+  up=0
+  if [ ! -e "$dir/exit" ] && alive "$dir"; then
+    argv=$(tr '\0' '\n' < "/proc/$pid/cmdline" 2>/dev/null)
+    grep -qxF -- --serve <<< "$argv" && grep -qxF -- "$stop_name" <<< "$argv" && up=1
+  fi
+  [ "$up" = 1 ] && : > "$dir/stop"
+  failed=0
+  if [ -e "$dir/published" ]; then withdraw || failed=1; fi
+  if [ "$up" = 1 ]; then
+    kill -TERM "$pid" 2>/dev/null
+    # The wrapper writes `exit` last. Before that it may wait out its grace, a
+    # publish in flight and its own withdraw.
+    timeout $((KILL_GRACE + 3 * TS_TIMEOUT + 10)) tail --pid="$pid" -f /dev/null
+    [ -e "$dir/exit" ] || die "'$stop_name' (pid $pid) has not ended"
+  fi
+  verdict "$stop_name"
+  if ! held=$(listeners); then
+    echo "job-run: cannot ask ss whether port $port is still listening" >&2
+  elif [ -n "$held" ]; then
+    echo "job-run: port $port is still listening" >&2
+  fi
+  exit "$failed"
 fi
 
 if [ -n "$status" ]; then
@@ -346,6 +451,14 @@ fi
 check_name "$name"
 [ "$group_given" = 1 ] && { [ -n "$group" ] || die "--group may not be empty"; check_name "$group" --group; }
 [ $# -gt 0 ] || die "no command: put it after --"
+# A server has no wall-clock limit; the shell's JOB_RUN_TIMEOUT does not apply.
+if [ -n "$port" ]; then
+  case "$port" in *[!0-9]*|0*) die "--serve needs a port number, 1 to 65535: '$port'" ;; esac
+  [ "$port" -le 65535 ] || die "--serve needs a port number, 1 to 65535: '$port'"
+  [ "$timeout_given" = 0 ] || die "--serve has no time limit, so it takes no --timeout"
+  [ "$group_given" = 0 ] || die "--serve cannot be combined with --group"
+  timeout=0
+fi
 case "$timeout" in
   ''|*[!0-9]*) die "--timeout (or JOB_RUN_TIMEOUT) must be a whole number of seconds, 0 for none: '$timeout'" ;;
 esac
@@ -456,6 +569,21 @@ if [ -d "$dir" ] && alive "$dir"; then
   die "run '$name' is already live (pid $(cat "$dir/pid"), progress $dir/progress). Choose another --name; job-run never picks one for you."
 fi
 
+# A serve job's previous entry is withdrawn by --stop before the name is
+# reused, or nothing would remember it.
+[ -e "$dir/published" ] && die "run '$name' left port $(cat "$dir/serve" 2>/dev/null) published on the tailnet. Run job-run --stop $name first"
+# Refused before anything starts. A tailscale that cannot answer refuses
+# nothing here: the publish step asks again and says so.
+if [ -n "$port" ]; then
+  held=$(listeners) || die "cannot ask ss whether port $port is listening"
+  [ -z "$held" ] || die "port $port is already listening; choose another --serve port"
+  published_state && die "port $port is already published by tailscale serve; choose another (if a serve job left it, job-run --stop that job)"
+  for d in "$jobs_dir"/*/; do
+    [ "$(cat "$d/serve" 2>/dev/null)" = "$port" ] && alive "${d%/}" \
+      && die "port $port belongs to the live serve job '$(basename "$d")'"
+  done
+fi
+
 unit=""
 if [ "$cap" -gt 0 ]; then
   require_cap
@@ -467,7 +595,7 @@ mkdir -p "$dir" || die "cannot create $dir"
 
 # The previous run's pid and exit record go together, then the new pid lands: a
 # `--wait` racing this start sees `starting`, never the old run's verdict.
-rm -f "$dir/exit" "$dir/pid" "$dir/group" "$dir/launcher" "$dir/timed_out" "$dir/memory" "$dir/unit"
+rm -f "$dir/exit" "$dir/pid" "$dir/group" "$dir/launcher" "$dir/timed_out" "$dir/memory" "$dir/unit" "$dir/serve" "$dir/url" "$dir/published" "$dir/stop"
 # Everything a reader pairs with the pid lands before it, so a new pid never
 # sits beside the previous run's output or owner.
 : > "$dir/progress"
@@ -478,6 +606,7 @@ if [ -n "$unit" ]; then
   printf '%s\n' "$cap" > "$dir/memory"
   printf '%s\n' "$unit" > "$dir/unit"
 fi
+[ -n "$port" ] && printf '%s\n' "$port" > "$dir/serve"
 printf '%s\n' "$$" > "$dir/pid"
 printf '%s\n' "$*" > "$dir/cmd"
 exec 9>&-
@@ -527,7 +656,9 @@ record() {
   # job that exited. rc above 128 is a death by signal, named rather than left
   # as arithmetic for the reader.
   local cause=exit signame
-  if [ "$timed_out" = 1 ]; then
+  if [ -e "$dir/stop" ]; then
+    cause=stopped
+  elif [ "$timed_out" = 1 ]; then
     cause=timeout
   elif [ "$over_memory" = 1 ] && [ "$rc" != 0 ]; then
     cause=memory
@@ -572,8 +703,21 @@ record() {
 # the wrapper alive, which is the truth: a signal sent to the wrapper is only
 # forwarded. The one thing job-run enforces is the time limit below.
 stop() { [ -n "$child" ] && kill -"$1" "$child" 2>/dev/null; }
+# `--stop` ends the whole tree, not the direct child alone: TERM, then KILL
+# after the grace. The pids are taken before the TERM, since a process whose
+# parent died is no longer found under it.
+doomed="" killer=""
+stop_tree() {
+  local p
+  [ -n "$child" ] && [ -z "$killer" ] || return 0
+  doomed=$(tree "$child")
+  for p in $doomed; do kill -TERM "$p" 2>/dev/null; done
+  ( sleep "$KILL_GRACE"; for p in $doomed; do kill -KILL "$p" 2>/dev/null; done ) >/dev/null 2>&1 </dev/null &
+  killer=$!
+}
+any_doomed() { local p; for p in $doomed; do kill -0 "$p" 2>/dev/null && return 0; done; return 1; }
 trap 'stop INT' INT
-trap 'stop TERM' TERM
+trap 'if [ -e "$dir/stop" ]; then stop_tree; else stop TERM; fi' TERM
 trap 'rm -f "$pipe"; record' EXIT
 
 tee_through < "$pipe" &
@@ -594,6 +738,63 @@ fi
 "${HARD[@]}" > "$pipe" 2>&1 <&3 &
 child=$!
 exec 3<&-
+
+# --- serve mode: publishing to the tailnet -----------------------------------
+unpublished() { # unpublished <what tailscale or job-run said>
+  say "publish failed; the server is still on http://127.0.0.1:$port. tailscale said:"
+  say "${1:-<nothing>}"
+}
+publish() {
+  local out url asked prc
+  published_state; asked=$?
+  case "$asked" in
+    0) unpublished "port $port is already published by tailscale serve"; return 0 ;;
+    2) unpublished "$STATE_SAID"; return 0 ;;
+  esac
+  : > "$dir/published"
+  out=$(ts serve --bg --https="$port" "http://127.0.0.1:$port" 2>&1); prc=$?
+  url=$(grep -m1 -oE 'https://[A-Za-z0-9.-]+\.ts\.net(:[0-9]+)?[^[:space:]]*' <<< "$out")
+  if [ "$prc" != 0 ] || [ -z "$url" ]; then
+    # The port was free a moment ago, so an entry there now is this run's. A
+    # status that cannot answer keeps the record, for --stop or the run's end.
+    # Cleared before it is reported, so a reader of the report sees the result.
+    published_state
+    case $? in
+      0) withdraw ;;
+      1) rm -f "$dir/published" ;;
+    esac
+    unpublished "(exit $prc) $out"
+    return 0
+  fi
+  [ -e "$dir/stop" ] && { withdraw; return 0; }
+  printf '%s\n' "$url" > "$dir/url"
+  say "$url"
+}
+# Publishes once the port answers on 127.0.0.1, and only while the job runs. A
+# server that 127.0.0.1 cannot reach is named once, and waited for still.
+publish_when_listening() {
+  local held said=0
+  while kill -0 "$child" 2>/dev/null; do
+    if ! held=$(listeners); then
+      say "cannot ask ss whether port $port is listening; not published"
+      return 0
+    fi
+    if grep -qE '^(127\.0\.0\.1|0\.0\.0\.0|\*):' <<< "$held"; then
+      publish
+      return 0
+    fi
+    if [ -n "$held" ] && [ "$said" = 0 ]; then
+      say "port $port is listening on ${held//$'\n'/ }, not on 127.0.0.1; not published"
+      said=1
+    fi
+    sleep 0.2
+  done
+}
+publisher=""
+if [ -n "$port" ]; then
+  publish_when_listening </dev/null &
+  publisher=$!
+fi
 
 # Wall-clock limit. The watchdog is a subshell that sleeps, then signals the
 # job's whole tree; `timed_out` is its only report. It is killed, sleep and all,
@@ -627,6 +828,14 @@ while :; do
   rc=$w
   break
 done
+if [ -n "$killer" ]; then
+  # A survivor of the TERM is waited for until the KILL lands.
+  any_doomed || { pkill -P "$killer" 2>/dev/null; kill "$killer" 2>/dev/null; }
+  wait "$killer" 2>/dev/null
+fi
+# A publish in flight finishes before the run is recorded ended.
+[ -n "$publisher" ] && wait "$publisher" 2>/dev/null
+[ -e "$dir/published" ] && withdraw
 # An OOM kill leaves the scope failed with Result=oom-kill; it stays loaded
 # until reset.
 if [ -n "$unit" ]; then
