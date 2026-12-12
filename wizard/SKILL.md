@@ -16,7 +16,7 @@ A wizard is ephemeral by default — built for one run, saved to a scratch or `s
 
 ### 1. Check that a wizard is needed
 
-For each step, look for an API or CLI that can do it (read the service's docs). Do those steps yourself, or script them. Only what needs a human's hands becomes a stage.
+For each step, look for an API or CLI that can do it (read the service's docs). Do those steps yourself, or script them, holding the bar a stage holds: no secret reaches your output, and the human confirms before anything irreversible. Only what needs a human's hands becomes a stage.
 
 **Done when:** every step left for the human has no API or CLI route. If none is left, say so and write no wizard.
 
@@ -49,9 +49,10 @@ Hold the bar the template sets: open the URL before asking for its value, use `a
 - `chmod +x <script>`.
 - Don't run it end-to-end yourself — it opens browsers and blocks on human input. Trace it statically instead: every value from step 2 is captured and lands where step 2 said, and every `set_secret` name exactly matches a `secrets.*` reference in CI.
 - Tell the user how to run it. If it's a repeatable setup path, commit it and link it from the README so the next person runs the script instead of asking an AI.
+- Ask the human to tell you when the script has run.
 
 ### 6. Confirm the captured values
 
-After the human says they ran the script, check that each captured value works, by a real call or else a format check. Read it from where the wizard wrote it straight into the check, so the value never reaches your output. A GitHub secret cannot be read back: where it is the only copy, confirm it by a run that uses it.
+After the human says they ran the script, check that each captured value works, by a real call, or by a format check where no call exists. Read it from where the wizard wrote it straight into the check, so the value never reaches your output. A GitHub secret cannot be read back: where it is the only copy, confirm it by a run that uses it and changes nothing else (never a deploy); with no such run, it is unchecked.
 
-**Done when:** every captured value is reported by name as working, failing or unchecked.
+**Done when:** every captured value is reported by name as working, failing, format-checked only or unchecked.
