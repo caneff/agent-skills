@@ -124,7 +124,7 @@ code and the `--one-each` flag are gone (the flag is refused, exit 2), and a
 candidate is a clump in every mode, identical closures included. The
 closure stays because `loop.py dispatch` holds a clump sharing a file with a
 live workspace or an earlier pick
-(`loop.md` § The exclusion rule and what it costs), and it reads each
+(`loop.md` § The overlap rule and what it costs), and it reads each
 clump's `closure` for that. The invariant is "no two live workspaces share a
 file", within what the hold can see: a closure and a workspace's diff. A shared
 parent directory is no collision (#1695), so two candidates naming different

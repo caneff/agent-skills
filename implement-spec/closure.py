@@ -3,9 +3,9 @@
 
 A **clump** — one worker, one workspace, one PR — is one candidate: each
 candidate is its own clump, in every mode. What the closure is for is
-`loop.py dispatch`'s hold, which keeps a clump off the frontier while a live
-workspace shares a file with it. Read from each candidate's *declared seams*
-— prose typed by whoever filed the ticket — that file set lies. On one
+`loop.py dispatch`'s overlap, which names a clump that shares a file with a
+live workspace (held only when a ruling asks, #2357). Read from each
+candidate's *declared seams* — prose typed by whoever filed the ticket — that file set lies. On one
 earlier spec run a ticket named each component's `update` and `validate` and
 nothing about skyscraper; its diff touched 41 files across six example
 families through a shared `#include ../_shared/line-kind.js`, and collided
@@ -601,10 +601,10 @@ def clumps(root, candidates, decl=None):
     the clumps, because a controller reading them has to know whether the
     closures were resolved precisely or not at all.
 
-    Two candidates that share a file are two clumps: `loop.py dispatch` holds
-    one off the frontier while the other's workspace is live, and that hold
-    reads the `closure` each clump carries here. In `subtree` mode no closure
-    is resolved and a clump carries only its files.
+    Two candidates that share a file are two clumps: `loop.py dispatch` reports
+    the overlap while the other's workspace is live, and that reads the
+    `closure` each clump carries here. In `subtree` mode no closure is
+    resolved and a clump carries only its files.
 
     The whole queue is resolved against one repo scan, not one per
     candidate: that scan is the entire reason the declaration exists.

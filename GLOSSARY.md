@@ -39,7 +39,7 @@ One live worker a run may hold. `--slots` caps a run's slots; the box rule bound
 _Avoid_: builder, lane, parallelism
 
 **Family**:
-Retired with the grouping code (spec #1634, ruling 1): `closure.py` no longer computes connected components. Prose that says "family" means the clumps one hot file holds off the frontier together.
+Retired with the grouping code (spec #1634, ruling 1): `closure.py` no longer computes connected components. Prose that says "family" means the clumps that share one hot file.
 _Avoid_: component (the graph term), cluster
 
 **Clump**:
