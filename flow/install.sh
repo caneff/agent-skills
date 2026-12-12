@@ -46,6 +46,10 @@ link claude/CLAUDE.md           "$HOME/.claude/CLAUDE.md"
 # regular file.
 link claude/settings.json       "$HOME/.claude/settings.json"
 link claude/settings.local.json "$HOME/.claude/settings.local.json"
+# Linked (#2449): a copy went stale, and backup-sync.sh --commit would write it
+# back over the repo file. Probed 2026-12-12 with `claude -p`: an output style
+# that is a symlink loads, from a project's .claude/output-styles and from
+# ~/.claude/output-styles.
 link claude/output-styles/quill.md "$HOME/.claude/output-styles/quill.md"
 # A real directory moved aside inside plugins/ would still be scanned by agy
 # and collide on plugin.json's "name": move it out of plugins/ first.
