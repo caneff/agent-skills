@@ -5,7 +5,6 @@
 # process starts. Sets tmp (removed on exit) and fails.
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-# shellcheck disable=SC2034 # read by the suite that sources this file
 fails=0
 pass() { echo "PASS: $1"; }
 fail() { echo "FAIL: $1"; fails=1; }
