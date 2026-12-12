@@ -712,3 +712,89 @@ def test_cli_refuses_a_checks_limit_that_is_not_a_finite_positive_number(cli, ba
     r, _ = cli([running], ((0, ""),), "--checks-seconds", bad)
     assert r.returncode == 2, r.stderr
     assert "--checks-seconds" in r.stderr
+
+
+# --- a cancelled run superseded by a later passing one (#2376) ---
+
+EARLY, LATE = "2026-12-12T10:00:00Z", "2026-12-12T10:05:00Z"
+
+
+def timed_run(conclusion, completed, workflow="ci", status="COMPLETED", name="gate"):
+    check = run_check(status=status, conclusion=conclusion, name=name)
+    check.update(workflowName=workflow, completedAt=completed)
+    return check
+
+
+@pytest.mark.parametrize("conclusion", sorted(pr_settle.PASSING))
+def test_a_cancelled_run_with_a_later_passing_twin_is_not_failed(conclusion):
+    rollup = [timed_run("CANCELLED", EARLY), timed_run(conclusion, LATE)]
+    assert pr_settle.classify(rollup) == ([], [])
+    assert pr_settle.classify(rollup[::-1]) == ([], [])
+
+
+@pytest.mark.parametrize(
+    "twins",
+    [
+        [],
+        [timed_run("SUCCESS", EARLY)],
+        [timed_run("SUCCESS", LATE, workflow="other")],
+        [timed_run("SUCCESS", LATE, name="other")],
+    ],
+    ids=["alone", "earlier", "other-workflow", "other-name"],
+)
+def test_a_cancelled_run_without_a_later_passing_twin_is_failed(twins):
+    cancelled = timed_run("CANCELLED", "2026-12-12T10:02:00Z")
+    assert pr_settle.classify([cancelled, *twins]) == ([], ["gate"])
+
+
+@pytest.mark.parametrize("conclusion", ["FAILURE", "CANCELLED"])
+def test_a_cancelled_run_and_a_later_bad_one_are_both_failed(conclusion):
+    rollup = [timed_run("CANCELLED", EARLY), timed_run(conclusion, LATE)]
+    assert pr_settle.classify(rollup) == ([], ["gate", "gate"])
+
+
+def test_a_cancelled_run_stays_failed_while_its_twin_runs():
+    running = timed_run(None, LATE, status="IN_PROGRESS")
+    rollup = [timed_run("CANCELLED", EARLY), running]
+    assert pr_settle.classify(rollup) == (["gate"], ["gate"])
+
+
+@pytest.mark.parametrize("entry", [0, 1], ids=["cancelled", "twin"])
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("workflowName", None),
+        ("workflowName", ""),
+        ("completedAt", None),
+        ("completedAt", ""),
+        ("completedAt", "not a time"),
+        ("completedAt", "0001-01-01T00:00:00Z"),
+        ("completedAt", "2026-12-12T10:05:00"),
+        ("name", None),
+    ],
+)
+def test_a_missing_field_never_supersedes(entry, field, value):
+    rollup = [timed_run("CANCELLED", EARLY), timed_run("SUCCESS", LATE)]
+    if value is None:
+        del rollup[entry][field]
+    else:
+        rollup[entry][field] = value
+    assert pr_settle.classify(rollup)[1], rollup
+
+
+def test_a_failure_with_a_later_passing_twin_is_still_failed():
+    rollup = [timed_run("FAILURE", EARLY), timed_run("SUCCESS", LATE)]
+    assert pr_settle.classify(rollup) == ([], ["gate"])
+
+
+def test_cli_passes_a_cancelled_run_superseded_by_a_passing_one(cli):
+    rollup = [timed_run("CANCELLED", EARLY), timed_run("SUCCESS", LATE)]
+    r, _ = cli([view("CLEAN", checks=rollup)], ((0, ""),))
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == f"draft=false state=CLEAN head={SHA}"
+
+
+def test_cli_fails_on_a_cancelled_run_with_no_passing_twin(cli):
+    r, _ = cli([view("UNSTABLE", checks=[timed_run("CANCELLED", EARLY)])], ((0, ""),))
+    assert r.returncode == 1
+    assert "has a failed check: gate" in r.stderr
