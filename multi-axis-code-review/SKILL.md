@@ -274,6 +274,14 @@ the reviewer's transcript (`unknown` when none can be attributed, never
 zero), and rebuilds it on every later `harvest`. A sidecar is pruned after 13
 days, and a review outside a spec run has no closing report, so that row is gone.
 
+**The Standards reviewer also writes the rules it wanted** (#2422):
+`<dir>/rules-wanted-<n>.jsonl`, one line per rule it looked for and did not
+find, each with the hunk that prompted it. They are not findings: no
+disposition and no ledger row. The prune never deletes one that holds a line. A
+candidate becomes a standard only on its second occurrence
+(`docs/agents/process-redesign.md`, the "7. Learn" row). No reader counts them
+yet: caneff/second-brain-v2#175 adds it to the weekly retro.
+
 **A witness check ends with one `append` per mutation** (#1270). The script
 under *Isolation* below runs `review_ledger.py append --type witness-mutation`
 (`call-site-mutation` for a call passed `--call-site`, `worker-mutation` for one passed
@@ -305,7 +313,9 @@ with the ledger's `fold_repo`, so a checkout named `agent-skills` writes
 ```
 dir=$(python3 ~/.agents/skills/multi-axis-code-review/review_ledger.py cache-dir) || exit 1
 mkdir -p "$dir"
-find "$dir" -maxdepth 1 -type f -mtime +13 -delete  # +13, not +14: find's -mtime +N means "older than N+1 days"
+# +13, not +14: find's -mtime +N means "older than N+1 days". A rules-wanted file with a line
+# stays (#2422): a rule counts on its second occurrence, which can come weeks later.
+find "$dir" -maxdepth 1 -type f \( ! -name 'rules-wanted-*' -o -empty \) -mtime +13 -delete
 n=<issue number from step 2, else the PR number>
 worktree=<the worktree under review>
 # Declared generated paths (#1218): the reviewed tree's own

@@ -12,7 +12,8 @@ byte-identical. This drives the shipped scripts as subprocesses, from a linked w
   2. fanout-brief and render-brief load without the ledger (#1774).
   3. render-brief's three axis briefs are byte-identical to what the renderer wrote before
      the split (#1777): `review_cache_e2e_golden/` was written by render-brief at 84c70295,
-     with the temp directory masked as `<TMP>`.
+     with the temp directory masked as `<TMP>`. A deliberate change to a brief's text
+     rewrites them.
   4. The ledger report over every row family is byte-identical to the pre-refactor ledger's
      (#1775, #1776): `docs/research/review_ledger_golden/families.*`, also written at
      84c70295. The harvest-fixture pin beside it covers the harvest path.
