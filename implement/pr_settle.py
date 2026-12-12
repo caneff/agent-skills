@@ -95,6 +95,16 @@ class SettleError(Exception):
         self.view = view
 
 
+class FailedCheckError(SettleError):
+    """A check completed badly and nothing else is wrong yet. `failed_runs` is
+    the Actions run ids behind the failed checks (`failed_run_ids`), what a
+    caller that re-runs a failed job needs."""
+
+    def __init__(self, message, view=None, failed_runs=()):
+        super().__init__(message, view)
+        self.failed_runs = list(failed_runs)
+
+
 class PendingError(SettleError):
     """The wait's limit ran out with checks still running and none failed: the
     PR may yet settle, so the CLI gives it `PENDING_EXIT`, not exit 1."""
@@ -184,6 +194,30 @@ def classify(rollup):
     return pending, failed
 
 
+RUN_URL = re.compile(r"/actions/runs/(\d+)(?:/|$)")
+
+
+def failed_run_ids(rollup):
+    """The Actions run ids behind the failed checks in `rollup`, each once, in
+    order; empty when any failed check has no run URL (a commit status, an
+    external app), since re-running the others cannot make the PR pass."""
+    failed = [
+        c
+        for c in rollup
+        if c.get("status") == "COMPLETED" and c.get("conclusion") not in PASSING
+    ]  # a commit status has no `status`, so it never counts here
+    ids = []
+    for check in failed:
+        match = RUN_URL.search(check.get("detailsUrl") or "")
+        if not match:
+            return []
+        if int(match.group(1)) not in ids:
+            ids.append(int(match.group(1)))
+    if len(failed) != len(classify(rollup)[1]):
+        return []  # a failed commit status beside them
+    return ids
+
+
 PULL_REQUEST_TRIGGER = re.compile(r"(?<![\w-])pull_request(?:_target)?(?![\w-])")
 ON_KEY = re.compile(r"""^["']?on["']?\s*:""")
 
@@ -256,8 +290,10 @@ def settle(
             raise SettleError("is still a draft", view)
         pending, failed = classify(view["statusCheckRollup"])
         if failed:
-            raise SettleError(
-                f"has a failed check: {', '.join(failed)} (state {state})", view
+            raise FailedCheckError(
+                f"has a failed check: {', '.join(failed)} (state {state})",
+                view,
+                failed_run_ids(view["statusCheckRollup"]),
             )
         if head and view["headRefOid"] != head:
             raise SettleError(f"head moved from {head} to {view['headRefOid']}", view)

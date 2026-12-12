@@ -167,6 +167,11 @@ run to reopen its run file (`runfile.py resume`), and waits for it as for any ru
 restart is the one try the resume gets: if it fails to start it stops the drain (the
 bundle stays resumable, and counts toward no handoff), and a restarted run that then
 ends with no PR is handed over as any failed build is.
+A PR whose settle fails only on a failed check first has that check's Actions runs
+re-run once (`gh run rerun <run> --failed`, #2403), since a runner fault (a failed apt
+fetch) is a red check with no code failure: drain logs `re-ran failed checks on <pr>: run
+<id>` and settles again, and only a check still red is a failed bundle. One re-run per
+head sha; a failed check with no Actions run behind it is a failed bundle at once.
 A bundle that fails, other than idle or blocked with no PR (the resume was its try),
 is given one more try by prompting the same worker with
 the reason (waiting for it to start working before it looks again); a second
@@ -1964,8 +1969,9 @@ def verify_pr(ctx, branch, anchor, kind):
     """The PR's settled view: not draft and CLEAN, waited for rather than
     refused on UNKNOWN or a check still running (`pr_settle.py` has the
     limits), then its closures and the seam."""
-    try:
-        view = pr_settle.settle(
+
+    def settle():
+        return pr_settle.settle(
             pr_settle.gh_reader(
                 branch,
                 ctx.repo,
@@ -1974,6 +1980,14 @@ def verify_pr(ctx, branch, anchor, kind):
             ),
             ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker),
         )
+
+    try:
+        try:
+            view = settle()
+        except pr_settle.FailedCheckError as exc:
+            if not rerun_failed_checks(ctx, branch, exc):
+                raise
+            view = settle()  # the one re-run is spent: a second red is the PR's
     except pr_settle.SettleError as exc:
         url = (exc.view or {}).get("url")
         raise DrainError(f"{url} {exc}" if url else str(exc)) from exc
@@ -2006,6 +2020,61 @@ def verify_pr(ctx, branch, anchor, kind):
     check_merge(ctx, branch, view)
     visual_check(ctx, branch, view)
     return view
+
+
+# `(repo, head sha)` whose failed checks were re-run: one re-run per head
+RERAN_HEADS = set()
+
+
+RERUN_SETTLE_STATES = {"UNSTABLE", "BLOCKED", "CLEAN"}  # a red check is the only fault
+RERUN_WAIT_SECONDS = float(
+    os.environ.get("DRAIN_RERUN_WAIT", 120)
+)  # how long GitHub may keep showing the failed run; a test sets it low
+
+
+def rerun_failed_checks(ctx, branch, exc):
+    """Re-run the Actions runs behind a failed check, once per head sha (#2403): a
+    runner fault (a failed apt fetch) is a red check with no code failure, and
+    handing the PR to Chris for it costs a human turn. Then wait until the PR no
+    longer reads the old failure, so the caller's settle sees the re-run, not the
+    red it replaced. True when a re-run was started; False when the PR has a
+    fault besides the red check (a conflict), a failed check has no run to
+    re-run, the head was re-run already, or a re-run call failed."""
+    runs = exc.failed_runs
+    view = exc.view or {}
+    key = (ctx.repo, view.get("headRefOid"))
+    if (
+        not runs
+        or not key[1]
+        or view.get("mergeStateStatus") not in RERUN_SETTLE_STATES
+        or key in RERAN_HEADS  # the worker's retry reads the same red head
+    ):
+        return False
+    read = pr_settle.gh_reader(branch, ctx.repo, tracker=ctx.tracker)
+    # `gh run rerun --failed` is refused while the run still has a job going, and
+    # `settle` fails on the first red check: wait for the siblings to finish.
+    deadline = time.monotonic() + pr_settle.CHECKS_SECONDS
+    while pr_settle.classify(read()["statusCheckRollup"])[0]:
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(pr_settle.POLL_SECONDS)
+    try:
+        for run_id in runs:
+            ctx.tracker.rerun_failed(run_id)
+    except tracker.TrackerError as err:
+        say(f"re-run of failed checks refused on {view.get('url') or branch}: {err}")
+        return False
+    RERAN_HEADS.add(key)  # only a re-run that started is the head's one
+    say(
+        f"re-ran failed checks on {view.get('url') or branch}: "
+        f"run {', '.join(map(str, runs))} ({exc})"
+    )
+    deadline = time.monotonic() + RERUN_WAIT_SECONDS
+    while time.monotonic() < deadline:
+        if not pr_settle.classify(read()["statusCheckRollup"])[1]:
+            break
+        time.sleep(pr_settle.POLL_SECONDS)
+    return True
 
 
 def check_merge(ctx, branch, view):
