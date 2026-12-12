@@ -774,9 +774,7 @@ Write the body to `~/.cache/agent-reviews/<repo>/pr-body-<n>.md` first
 the repo's own name, folded: the last component of
 `python3 ~/.agents/skills/multi-axis-code-review/review_ledger.py cache-dir`,
 not the worktree's directory name), never under
-this workspace's `.scratch/`. The file's content is already the PR body on
-GitHub. A
-`gh pr edit` reuses the same file.
+this workspace's `.scratch/`. A `gh pr edit` reuses the same file.
 
 ```
 git push -u origin implement-<n>
@@ -808,6 +806,10 @@ The body has these sections and nothing else:
   Code reads only the `Door:` value; the reason and the size are for the
   reader. A PR with no bare `Door: two-way` line, or with any other `Door:`
   value, is Chris's to merge (§ The merge).
+- **Summary** — only on a PR a person reads before merge (another owner's
+  repo, a `--chris-merges` brief, or `Door: one-way`): the change's shape as
+  the smallest of a call tree, file tree, pseudocode or shaped diff. No other
+  PR carries one.
 - **What changed** — three lines.
 - **Shots** — on a visual PR only: the before and after images, linked by
   commit sha. The format:
@@ -1281,10 +1283,7 @@ A finding that needs its own design has no ticket to name there
 gave it, goes in that same message, one per finding beside its id, so Chris
 can file it after he has seen the work. Nothing files it before then.
 
-A handover once pointed `--body-file` at a scratchpad file that did not
-exist: the push succeeded, the create failed, and Chris merged by hand
-(#1908). The `gh pr create` line you hand over carries `--body-file` pointing
-at the durable body file of § The PR. Run `test -s <that path>` before you print the
-`gh pr create` line, and print it only when that exits 0. A missing or empty
-file means no line goes out: write the body there, then run the check
-again.
+The `gh pr create` line you hand over carries `--body-file` pointing at the
+durable body file of § The PR. Print it only when `test -s <that path>` exits
+0; else write the body there and check again (#1908: a missing body file
+failed the create).
