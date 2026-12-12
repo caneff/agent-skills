@@ -875,5 +875,52 @@ wait "$lpid"; rc=$?
 [ "$held" = waiting ] && [ "$rc" = 0 ] && [ -d "$jobs_dir/locked-out" ] \
   && ok "a launch waits for the admission lock" || no "a launch waits for the admission lock" "held=$held rc=$rc $(cat "$tmp/locked.out")"
 
+# --- serve mode (#2150) -------------------------------------------------------
+# Every case runs against a stub tailscale.exe first on PATH: the real one would
+# publish on this box's tailnet. The stub logs its arguments and keeps its
+# serve entries in $TS_STATE, one https port per file.
+stub="$tmp/ts"; mkdir -p "$stub"; export TS_STATE="$tmp/ts-state"; mkdir -p "$TS_STATE"
+cat > "$stub/tailscale.exe" <<'STUB'
+#!/usr/bin/env bash
+echo "$*" >> "$TS_STATE/log"
+if [ "$*" = "serve status --json" ]; then
+  printf '{"TCP":{'
+  sep=""; for f in "$TS_STATE"/port-*; do [ -e "$f" ] && { printf '%s"%s":{"HTTPS":true}' "$sep" "${f##*-}"; sep=,; }; done
+  printf '}}\r\n'
+  exit 0
+fi
+https=""; for a in "$@"; do case "$a" in --https=*) https=${a#--https=} ;; esac; done
+if [ "${*: -1}" = off ]; then rm -f "$TS_STATE/port-$https"; exit 0; fi
+[ -e "$TS_STATE/fail" ] && { echo "Serve is not enabled on your tailnet."; exit 1; }
+: > "$TS_STATE/port-$https"
+printf 'Available within your tailnet:\r\n\r\nhttps://stub.tail0.ts.net:%s/\r\n|-- proxy http://127.0.0.1:%s\r\n' "$https" "$https"
+STUB
+chmod +x "$stub/tailscale.exe"
+export PATH="$stub:$PATH"
+free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
+server() { echo python3 -u -m http.server "$1" --bind 127.0.0.1; }
+listening() { [ -n "$(ss -ltnH "sport = :$1")" ]; }
+await_line() { # await_line <file> <fixed string> — up to ~15s
+  local i; for i in $(seq 1 300); do grep -qsF -- "$2" "$1" && return 0; sleep 0.05; done; return 1
+}
+
+port=$(free_port)
+JOB_RUN_TIMEOUT=1 "$job_run" --serve "$port" --name served -- $(server "$port") >"$tmp/served.out" 2>&1 &
+spid=$!
+await_line "$tmp/served.out" "ts.net"
+grep -qxF "https://stub.tail0.ts.net:$port/" "$tmp/served.out" \
+  && ok "--serve prints the tailnet URL on its own line" \
+  || no "--serve prints the tailnet URL on its own line" "$(cat "$tmp/served.out")"
+grep -qxF "serve --bg --https=$port http://127.0.0.1:$port" "$TS_STATE/log" \
+  && ok "--serve publishes its own port on that https port" \
+  || no "--serve publishes its own port on that https port" "$(cat "$TS_STATE/log" 2>&1)"
+sleep 2.5
+kill -0 "$spid" 2>/dev/null && listening "$port" \
+  && ok "a serve job outlives JOB_RUN_TIMEOUT" \
+  || no "a serve job outlives JOB_RUN_TIMEOUT" "$("$job_run" --status served)"
+[[ "$("$job_run" --status served)" == "alive served "*" url=https://stub.tail0.ts.net:$port/" ]] \
+  && ok "--status of a live serve job names its URL" \
+  || no "--status of a live serve job names its URL" "$("$job_run" --status served)"
+
 [ "$fails" = 0 ] && echo "ALL PASS"
 exit "$fails"
