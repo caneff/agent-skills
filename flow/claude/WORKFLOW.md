@@ -142,7 +142,10 @@ searched. When one exists, the item goes onto it as a comment
 (`gh issue comment <n>`) instead of a new issue. Work under about two minutes
 is done on the spot, never ticketed. A proposed class check (a lint rule or
 structural test for a whole class of mistake) is its own ticket: only an open ticket for
-that same check takes it, as a comment. Why: a ticket per observation floods
+that same check takes it, as a comment. A valid review finding's
+`Class check:` line, fixed or moved, is filed this way, and the PR's Decisions
+made line names the ticket; on a repo that is not Chris's, the command
+`/file-ticket` hands back goes in "PR up" instead. Why: a ticket per observation floods
 the queue with one-paragraph items on components that already have an open
 ticket (`docs/research/2026-10-04-agent-ticket-inflation.md`). The teaching hook
 `hooks/teach-filing.sh` shows this section on the first `gh issue create` of
