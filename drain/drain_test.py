@@ -28,6 +28,8 @@ from pathlib import Path
 import pytest
 
 HERE = str(Path(__file__).absolute().parent)
+# What `drain` ends every issue comment with, so the worker brief's ticket render skips it.
+STATUS_TAIL = "\n\n<!-- agent-status -->"
 DRAIN = str(Path(HERE, "drain.py"))
 sys.path.insert(0, HERE)
 
@@ -503,6 +505,15 @@ class Sandbox:
         write(self.state_path, json.dumps(st))
 
     def state(self):
+        """The fake tracker's state, each issue comment without the status marker it ends
+        with; `raw_state` keeps it."""
+        st = self.raw_state()
+        st["comments"] = [
+            [n, b.removesuffix(STATUS_TAIL)] for n, b in st.get("comments", [])
+        ]
+        return st
+
+    def raw_state(self):
         return json.loads(read(self.state_path))
 
     def drain_env(self, env=None):
@@ -881,6 +892,61 @@ def test_a_chooser_pick_that_was_not_offered_or_is_below_the_anchor_is_dropped(s
     sb.drain("--anchor", "2", "--once", env={"CHOOSER_SAY": "drain bundle: 2 1 9 3 3"})
     assert sb.dispatch_runs()[0]["tickets"] == ["2", "3"]
     assert sb.labels(1) == ["ready-for-agent"]
+
+
+def rendered(comments):
+    """`implement/SKILL.md`'s ticket render of an issue carrying `comments`, all the owner's."""
+    skill = Path(HERE).parent / "implement" / "SKILL.md"
+    program = re.search(
+        r"--json body,comments --jq '(.*?)'\n", skill.read_text(), re.DOTALL
+    ).group(1)
+    issue = {
+        "body": "BODY",
+        "comments": [
+            {
+                "author": {"login": "me"},
+                "authorAssociation": "OWNER",
+                "createdAt": "2026-09-19T09:00:00Z",
+                "isMinimized": False,
+                "body": b,
+            }
+            for b in comments
+        ],
+    }
+    return subprocess.run(
+        ["jq", "-r", program],
+        input=json.dumps(issue),
+        text=True,
+        capture_output=True,
+        check=True,
+    ).stdout
+
+
+@pytest.mark.parametrize(
+    "env",
+    [{"TAKE": "2"}, {"CHOOSER_FAIL": "1"}],
+    ids=["bundle", "chooser-failed"],
+)
+def test_the_notes_drain_posts_never_render_as_ticket_text(sb, env):
+    sb.write_state({1: {}, 2: {}})
+    sb.drain("--once", env=env)
+    posted = [b for _, b in sb.raw_state()["comments"]]
+    assert any(b.startswith("drain anchor:") for b in posted), posted
+    assert any(b.startswith("drain bundle:") for b in posted), posted
+    assert rendered(posted) == "BODY\n"
+
+
+def test_a_hand_over_note_never_renders_as_ticket_text(sb):
+    sb.write_state(
+        {1: {"labels": ["in-progress"]}},
+        comments=[["1", "drain anchor: implement-1" + STATUS_TAIL]],
+    )
+    sb.drain("--once", env={"HERDR_GONE": "1"})
+    posted = [b for _, b in sb.raw_state()["comments"]]
+    assert any(b.startswith("drain could not land") for b in posted), (
+        "a marked anchor note is still resumed, then handed over"
+    )
+    assert rendered(posted) == "BODY\n"
 
 
 def test_a_chooser_past_its_wall_clock_bundles_the_anchor_alone_and_says_why(sb):
@@ -3654,8 +3720,8 @@ def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(
     ]
     assert mem.merges == [(101, view["headRefOid"])]
     assert [body for n, body in mem.comments if n == 1] == [
-        "drain anchor: implement-1",
-        "drain bundle: 1 (of 0 candidates)",
+        "drain anchor: implement-1" + STATUS_TAIL,
+        "drain bundle: 1 (of 0 candidates)" + STATUS_TAIL,
     ]
     assert result.passed == []  # #1 left the ready listing when it was claimed
     assert Path(ctx.log_dir, f"{branch}-seam.log").exists(), (

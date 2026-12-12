@@ -265,6 +265,16 @@ CHOOSER_NOTE = "drain chooser:"  # never `BUNDLE_NOTE`: its digits would read as
 # The count a `drain bundle:` note ends with, which is not a ticket.
 # `count_note` writes it and `CANDIDATES` strips it: change the two together.
 CANDIDATES = re.compile(r"\(of \d+ candidates\)")
+# The hidden line every issue comment of drain's ends with: `implement/SKILL.md` § The brief
+# skips a comment ending in it, so a status note never reads as ticket text on the next run.
+STATUS_MARKER = "<!-- agent-status -->"
+
+
+def status(note):
+    """`note` as drain posts it on an issue."""
+    return f"{note}\n\n{STATUS_MARKER}"
+
+
 # What the chooser's answer may be once `CANDIDATES` is cut: ticket numbers, with `#`,
 # commas, semicolons, `and` and a closing period as separators, and nothing else
 # (prose beside a number is no pick).
@@ -979,7 +989,7 @@ def anchor_kind(note, n):
     """`SPEC` or `TICKET` for the issue `n`'s own anchor note, `None` for a note
     that is not exactly what `note_anchor` writes: an unreadable note is never
     resumed as a ticket by default."""
-    m = _ANCHOR_NOTE.fullmatch(note.strip())
+    m = _ANCHOR_NOTE.fullmatch(note.strip().removesuffix(STATUS_MARKER).strip())
     return (
         {"implement": TICKET, "spec": SPEC}[m.group(1)]
         if m and int(m.group(2)) == n
@@ -1002,7 +1012,8 @@ def note_anchor(ctx, anchor, kind):
             or CLAIMED in labels_of(view)
         ):
             return False
-        asked(ctx.tracker.comment, anchor, f"{ANCHOR_NOTE} {branch_of(anchor, kind)}")
+        note = status(f"{ANCHOR_NOTE} {branch_of(anchor, kind)}")
+        asked(ctx.tracker.comment, anchor, note)
     return True
 
 
@@ -1017,9 +1028,8 @@ def withdraw_anchor(ctx, anchor):
     try:
         with claim_lock(ctx):
             if CLAIMED not in labels_of(issue_view(ctx, anchor, "labels")):
-                asked(
-                    ctx.tracker.comment, anchor, f"{WITHDRAWN_NOTE} no claim followed"
-                )
+                note = status(f"{WITHDRAWN_NOTE} no claim followed")
+                asked(ctx.tracker.comment, anchor, note)
     except DrainError as exc:
         say(
             f"warning: #{anchor}'s drain anchor note was not withdrawn ({one_line(exc, 150)}); "
@@ -2561,12 +2571,14 @@ def work(ctx, anchor, others, resumed, started, kind):
                         asked(
                             ctx.tracker.comment,
                             anchor,
-                            f"{CHOOSER_NOTE} #{anchor} alone: {why}",
+                            status(f"{CHOOSER_NOTE} #{anchor} alone: {why}"),
                         )
                     asked(
                         ctx.tracker.comment,
                         anchor,
-                        f"{BUNDLE_NOTE} {' '.join(str(n) for n in bundle)} {count_note(len(others))}",
+                        status(
+                            f"{BUNDLE_NOTE} {' '.join(str(n) for n in bundle)} {count_note(len(others))}"
+                        ),
                     )
                 try:
                     dispatch(ctx, bundle, kind)
@@ -2695,9 +2707,11 @@ def hand_to_chris(ctx, anchor, reason, kind):
         asked(
             ctx.tracker.comment,
             n,
-            f"{HANDED_NOTE} this ticket (bundle {refs(bundle)}). "
-            f"Last failure: {reason} The worktree {branch} is kept for inspection and {pane}; "
-            "drain skips this ticket until that worktree is removed." + unread,
+            status(
+                f"{HANDED_NOTE} this ticket (bundle {refs(bundle)}). "
+                f"Last failure: {reason} The worktree {branch} is kept for inspection and {pane}; "
+                "drain skips this ticket until that worktree is removed." + unread
+            ),
         )
     return bundle
 

@@ -136,6 +136,7 @@ def test_the_brief_renders_every_audited_ticket_then_the_controller_appendix(dry
     dry.issues["14"]["comments"] = [
         {
             "author": {"login": "caneff"},
+            "authorAssociation": "OWNER",
             "createdAt": "2026-09-28T00:00:00Z",
             "isMinimized": False,
             "body": "Also cover d.",
