@@ -49,6 +49,18 @@ The `--commit` path is scoped to the manifest paths, so it never sweeps an
 unrelated edit into its commit. It copies each file **whole**, so keep secrets
 out of the listed files.
 
+## Unattended cron jobs
+
+`cron-check.sh` (a SessionStart hook) prints one line per failed cron job: a
+non-zero exit, a kill, no `job-run` record, or no run within twice the declared
+interval (#1424). A healthy crontab prints nothing, and the next clean run
+clears a line. It reads `crontab -l`, and a line is a job only when it is in
+this form:
+
+```
+<schedule> <abs path>/job-run --name cron-<tag> -- <cmd>  # job:<tag> every:<n><m|h|d|w>
+```
+
 ## Restore on a fresh machine
 
 ```sh
