@@ -1,6 +1,8 @@
 """The standing ratchet ticket (#2430): `ratchet_ticket.py` against the
 in-memory tracker, from a temp directory holding its own exception list."""
 
+import fcntl
+import subprocess
 import sys
 from pathlib import Path
 
@@ -9,6 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent / "../common"))
 import ratchet_ticket
+from tracked_scan import GIT_ENV
 from tracker import MemoryTracker
 
 
@@ -74,7 +77,49 @@ def test_a_truncated_issue_list_files_nothing(monkeypatch, capsys):
     )
     ratchet_ticket.run(tracker)
     assert open_ratchets(tracker) == []
-    assert "owed: ratchet ticket not filed" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "owed: ratchet ticket not filed" in out
+    assert "may be incomplete" in out
+
+
+def test_the_list_stays_locked_while_the_tracker_is_asked(listed):
+    class Probe(MemoryTracker):
+        def create_issue(self, *args, **kwargs):
+            with listed.open() as other, pytest.raises(BlockingIOError):
+                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return super().create_issue(*args, **kwargs)
+
+    tracker = Probe()
+    ratchet_ticket.run(tracker)
+    assert len(open_ratchets(tracker)) == 1
+
+
+@pytest.mark.parametrize(
+    ("origin", "why"),
+    [
+        ("https://example.invalid/x/y.git", "not a github.com remote"),
+        (None, "origin"),
+    ],
+)
+def test_the_script_owes_the_ticket_when_origin_names_no_repo(tmp_path, origin, why):
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, env=GIT_ENV, check=True)
+    if origin:
+        subprocess.run(
+            ["git", "remote", "add", "origin", origin],
+            cwd=tmp_path,
+            env=GIT_ENV,
+            check=True,
+        )
+    run = subprocess.run(
+        [sys.executable, ratchet_ticket.__file__],
+        cwd=tmp_path,
+        env={**GIT_ENV, "PATH": "/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+    )
+    assert run.returncode == 0, run.stderr
+    assert run.stdout.startswith("owed: ratchet ticket not filed: ")
+    assert why in run.stdout
 
 
 def test_a_missing_list_is_reported_as_owed(listed, capsys):

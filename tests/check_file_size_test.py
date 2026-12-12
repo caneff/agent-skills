@@ -38,13 +38,15 @@ def repo(tmp_path):
     git(tmp_path, "init", "-q", "-b", "main")
     write(tmp_path, "big.py", CAP + 100)
     write(tmp_path, "small.py", 100)
-    write(tmp_path, LIST, 0)
+    (tmp_path / LIST).parent.mkdir()
     (tmp_path / LIST).write_text("# why\nbig.py\n")
     (tmp_path / "docs/agents").mkdir(parents=True)
     (tmp_path / "docs/agents/review-generated-paths.txt").write_text("vendored/\n")
     commit(tmp_path)
     git(tmp_path, "update-ref", "refs/remotes/origin/main", "HEAD")
-    git(tmp_path, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+    git(
+        tmp_path, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"
+    )
     return tmp_path
 
 
@@ -162,6 +164,9 @@ def test_exempt_files_are_not_capped(repo, path):
         ("x/run.test.sh", "", "split by behaviour"),
         ("docs/research/probe.py", "", "deep modules"),
         ("x/notes.md", "", "linked file"),
+        ("x/driver.mjs", "", "deep modules"),
+        ("tests/all.sh", "", "sourced file"),
+        ("tests/check-refs.py", "", "deep modules"),
         ("x/tool", "#!/usr/bin/env bash\n", "sourced file"),
     ],
 )
@@ -206,3 +211,27 @@ def test_a_missing_exception_list_fails_the_check(repo):
     code, out = check(repo)
     assert code == 1
     assert LIST in out
+
+
+def test_recipe_prints_the_split_recipe_of_a_file_that_is_not_failing(repo):
+    code, out = check(repo, "--recipe", "big.py")
+    assert code == 0, out
+    assert "deep modules" in out
+
+
+WRAPPER = CHECK.parent / "file-size.test.sh"
+
+
+def test_the_gate_suite_runs_the_check_against_the_base_it_is_handed(repo):
+    write(repo, "big.py", CAP + 200)
+    commit(repo)
+    git(repo, "update-ref", "refs/heads/later", "HEAD")
+    for base, code in (("later", 0), ("origin/main", 1)):
+        run = subprocess.run(
+            ["bash", str(WRAPPER)],
+            cwd=repo,
+            env={**GIT_ENV, "TESTS_CHANGED_BASE": base},
+            capture_output=True,
+            text=True,
+        )
+        assert run.returncode == code, run.stdout + run.stderr

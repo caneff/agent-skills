@@ -4,6 +4,7 @@
 and a file already over it may not grow.
 
     check-file-size.py [--changed <base>]
+    check-file-size.py --recipe <path>    print how to split that file
 
 Run from the repo root (`tests/file-size.test.sh` does). Two checks:
 
@@ -14,7 +15,8 @@ Run from the repo root (`tests/file-size.test.sh` does). Two checks:
   `tests/file-size-exceptions.txt` fails, and so does a listed path with no
   over-cap file behind it, so the list only shrinks.
 
-Code is a file with a suffix in `CODE`, or no suffix and a `#!` first line.
+Capped are code and Markdown: a suffix in `CAPPED`, or no suffix and a `#!`
+first line.
 Exempt: generated and vendored files
 (`docs/agents/review-generated-paths.txt`), anything under a `fixtures` or
 `*_golden` directory, `docs/research/` notes (its code is not exempt) and
@@ -31,15 +33,16 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
+sys.path.insert(0, str(HERE))
 import shellcmd
+from ratchet_ticket import LIST, entries
 
 PREFIX = "check-file-size"
 CAP = 20 * 1024
-LIST = "tests/file-size-exceptions.txt"
 GENERATED = "docs/agents/review-generated-paths.txt"
 LOGS = ("docs/agents/friction-log.md",)
 NOTES = "docs/research/"
-CODE = frozenset(
+CAPPED = frozenset(
     ".md .py .sh .bash .bats .rs .js .mjs .cjs .jsx .ts .tsx .ps1 .vbs .css .html".split()
 )
 
@@ -53,7 +56,8 @@ SOURCE_RECIPE = (
 )
 TEST_RECIPE = "split by behaviour, following the split of the source it tests"
 MARKDOWN_RECIPE = "move a section read only sometimes into a linked file of its own"
-SHELL_RECIPE = "move one responsibility into a sourced file or a script of its own"
+OTHER_RECIPE = "move one responsibility into a sourced file or a script of its own"
+SOURCE = (".py", ".rs", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx")
 
 
 def git(*args):
@@ -66,19 +70,23 @@ def recipe(path):
     p = Path(path)
     if p.name == "SKILL.md":
         return SKILL_RECIPE
-    if "tests" in p.parts or p.stem.endswith(("_test", ".test")):
+    # A `tests` directory also holds the runner and its tooling; only Rust's
+    # integration tests are tests by where they sit.
+    if p.stem.endswith(("_test", ".test")) or (
+        p.suffix == ".rs" and "tests" in p.parts
+    ):
         return TEST_RECIPE
     if p.suffix == ".md":
         return MARKDOWN_RECIPE
-    if p.suffix in (".py", ".rs"):
+    if p.suffix in SOURCE:
         return SOURCE_RECIPE
-    return SHELL_RECIPE
+    return OTHER_RECIPE
 
 
-def is_code(path):
+def is_capped_kind(path):
     suffix = Path(path).suffix
     if suffix:
-        return suffix in CODE
+        return suffix in CAPPED
     with Path(path).open("rb") as f:
         return f.read(2) == b"#!"
 
@@ -102,14 +110,14 @@ def generated_excludes():
 
 
 def over_cap():
-    """`{path: bytes}` of the tracked files the cap applies to and is passed by."""
+    """`{path: bytes}` of the tracked files the cap applies to that exceed it."""
     listed = git("ls-files", "-z", "--", ".", *generated_excludes()).split("\0")
     found = {}
     for path in filter(None, listed):
         if is_exempt(path) or os.path.islink(path) or not os.path.isfile(path):
             continue
         size = os.path.getsize(path)
-        if size > CAP and is_code(path):
+        if size > CAP and is_capped_kind(path):
             found[path] = size
     return found
 
@@ -136,11 +144,7 @@ def base_sizes(base):
 
 
 def problems(base):
-    exceptions = [
-        line.strip()
-        for line in Path(LIST).read_text().splitlines()
-        if line.strip() and not line.startswith("#")
-    ]
+    exceptions = entries(Path(LIST).read_text())
     big = over_cap()
     sizes, renames = base_sizes(base)
     for path, size in sorted(big.items()):
@@ -165,7 +169,11 @@ def problems(base):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--changed", metavar="BASE")
+    ap.add_argument("--recipe", metavar="PATH")
     args = ap.parse_args()
+    if args.recipe:
+        print(f"To split {args.recipe}: {recipe(args.recipe)}.")
+        return 0
     try:
         found = list(problems(args.changed or shellcmd.default_branch(".")))
     except (OSError, subprocess.CalledProcessError, shellcmd.CmdError) as exc:

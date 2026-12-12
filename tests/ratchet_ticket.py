@@ -28,8 +28,8 @@ BODY = f"""{MARKER}
 
 **What.** Remove one entry from `{LIST}`: split that file so every piece is
 under the cap, delete its line, change nothing else. Take the smallest listed
-file that no other open ticket names. `python3 tests/check-file-size.py` gives
-the split recipe for a file's kind.
+file that no other open ticket names.
+`python3 tests/check-file-size.py --recipe <path>` says how to split it.
 
 **Why.** `docs/agents/ratchet.md`: the list only shrinks, one entry per
 ticket, and this ticket is refiled after it closes.
@@ -40,11 +40,16 @@ ticket, and this ticket is refiled after it closes.
 """
 
 
+def entries(text):
+    """The paths an exception list names: its lines but blanks and `#` ones."""
+    return [x.strip() for x in text.splitlines() if x.strip() and not x.startswith("#")]
+
+
 def file_if_none_open(tracker):
     """What was done, in one line."""
     with open(LIST) as f:
         fcntl.flock(f, fcntl.LOCK_EX)
-        if not any(x.strip() and not x.startswith("#") for x in f):
+        if not entries(f.read()):
             return "ratchet: the exception list is empty, no ticket owed"
         issues = tracker.open_issues("number,body", LIMIT)
         for issue in issues:
@@ -52,7 +57,7 @@ def file_if_none_open(tracker):
                 return f"ratchet: #{issue['number']} is already open"
         if len(issues) >= LIMIT:
             raise issue_tracker.TrackerError(
-                f"more than {LIMIT} open issues, so none open cannot be shown"
+                f"the open-issue listing reached {LIMIT} and may be incomplete"
             )
         url = tracker.create_issue(TITLE, BODY, ["ready-for-agent"])
         return f"ratchet: filed {url}"
