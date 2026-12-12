@@ -679,9 +679,17 @@ def test_check_step_validates_without_rendering(tmp_path):
 
 @pytest.mark.parametrize(
     "round_flags, name",
-    [((), "rules-wanted-1395.jsonl"), (("--round", "2", "--first-id", "S1", "--first-id", "OE1"), "rules-wanted-1395-r2.jsonl")],
+    [
+        ((), "rules-wanted-1395.jsonl"),
+        (
+            ("--round", "2", "--first-id", "S1", "--first-id", "OE1"),
+            "rules-wanted-1395-r2.jsonl",
+        ),
+    ],
 )
-def test_the_standards_brief_names_its_own_rules_wanted_sidecar(wt, diff, home, round_flags, name):
+def test_the_standards_brief_names_its_own_rules_wanted_sidecar(
+    wt, diff, home, round_flags, name
+):
     """#2422: a file of its own, never the findings sidecar, whose every line owes a disposition."""
     code, brief, err = render(wt, diff, *round_flags)
     assert code == 0, err
