@@ -40,6 +40,10 @@ What it waits for:
   covers a 22-minute CI.
 - A "Base branch was modified" refusal at `gh pr merge`: re-settled and
   retried, up to 3 times.
+
+A cancelled check run with a later passing run of the same check on the head
+is not a failed check (`superseded`).
+
 It does not wait for a failed check, a draft, a closed or merged PR, or any
 state but the three above (`BEHIND`, `DIRTY`, ...): nothing waited on resolves
 those, even with a check running.
@@ -50,6 +54,7 @@ import os
 import re
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
@@ -85,9 +90,43 @@ class PendingError(SettleError):
     PR may yet settle, so the CLI gives it `PENDING_EXIT`, not exit 1."""
 
 
+def identity_and_end(check):
+    """`((name, workflow), completion time)` of a completed check run, or None
+    when any of the three is absent or unreadable."""
+    name, workflow = check.get("name"), check.get("workflowName")
+    if check.get("status") != "COMPLETED" or not name or not workflow:
+        return None
+    try:
+        end = datetime.fromisoformat(check.get("completedAt") or "")
+    except ValueError:
+        return None
+    if end.year == 1 or end.tzinfo is None:  # GitHub's zero time, or no zone
+        return None
+    return (name, workflow), end
+
+
+def superseded(check, rollup):
+    """Whether `check` was cancelled and the same check (name and workflow) has
+    a passing run on this head that completed later (#2376). Who cancelled it
+    is not judged. A field either run lacks reads as not superseded."""
+    mine = identity_and_end(check)
+    if check.get("conclusion") != "CANCELLED" or mine is None:
+        return False
+    identity, end = mine
+    for other in rollup:
+        theirs = identity_and_end(other)
+        if theirs is None or other.get("conclusion") not in PASSING:
+            continue
+        their_identity, their_end = theirs
+        if their_identity == identity and their_end > end:
+            return True
+    return False
+
+
 def classify(rollup):
     """`(pending, failed)`: the names of the checks still running and of those
-    that completed badly, read from a `statusCheckRollup`."""
+    that completed badly, read from a `statusCheckRollup`. A cancelled check
+    run that a later passing run supersedes (`superseded`) is in neither."""
     pending, failed = [], []
     for check in rollup:
         if check.get("__typename") == "StatusContext" or (
@@ -109,7 +148,7 @@ def classify(rollup):
         name = check.get("name") or "?"
         if check.get("status") != "COMPLETED":
             pending.append(name)
-        elif check.get("conclusion") not in PASSING:
+        elif check.get("conclusion") not in PASSING and not superseded(check, rollup):
             failed.append(name)
     return pending, failed
 
