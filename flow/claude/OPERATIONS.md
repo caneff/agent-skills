@@ -415,7 +415,7 @@ two preconditions sit here as well so the teaching hook
 
 Answer these before you add a timer, a scheduled job or a tool that files
 tickets. Put the answers where the loop is described: its ticket or spec, or
-its header. A question with no mechanism behind its answer is still open.
+its header.
 
 1. What triggers it?
 2. What does it read, and what does it write?
@@ -424,5 +424,5 @@ its header. A question with no mechanism behind its answer is still open.
 5. What stops two runs doing the same work?
 6. For a ticket source: what stops it filing the same ticket twice?
 
-Why: `backstop` and the Gemini audit each had to answer the duplicate question
-on their own.
+Why: `backstop` and the Gemini audit each answered the duplicate question
+separately, after a failure.
