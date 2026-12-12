@@ -37,7 +37,6 @@ writes. So they're plain snapshots, and `install.sh` only runs
 | Repo path | Live location | What it is |
 |---|---|---|
 | `vscode/settings.json` | `/mnt/c/Users/<you>/AppData/Roaming/Code/User/settings.json` | Windows VS Code user settings (incl. GitHub-issue queries) |
-| `claude/output-styles/quill.md` | `~/.claude/output-styles/quill.md` | The Quill output style |
 | `agy/settings.json` | `~/.gemini/antigravity-cli/settings.json` | `agy` settings and persisted permission grants; a repo edit does not reach `agy` by itself |
 
 `backup-sync.sh` walks a manifest of these repo↔live pairs (one line per file,
