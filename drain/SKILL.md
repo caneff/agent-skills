@@ -27,6 +27,9 @@ the same way (`implement/SKILL.md` § Review step 3 and § The merge step 3,
 #2038). Every other non-zero exit is a failed build. A repo's step that
 cannot run now, such as a live check while OBS streams, exits 75 and prints
 why as its last line, which becomes the PR's `deferred:` note.
+A PR that changes the skills repo's own run scripts (`run_hold.MACHINERY`) is
+deferred the same way while another drain or a spec run is alive (#2426,
+`implement/run_hold.py`).
 
 ## Start
 

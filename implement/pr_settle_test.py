@@ -382,7 +382,7 @@ def test_the_error_carries_the_last_view():
     assert exc.view["mergeStateStatus"] == "UNKNOWN" and exc.view["headRefOid"] == SHA
 
 
-def merge_with(outcomes, views=None, ci=lambda: False):
+def merge_with(outcomes, views=None, ci=lambda: False, hold=lambda: None):
     """`merge` where the n-th `gh pr merge` returns `outcomes[n]` as (code, text)."""
     clock, calls = Clock(), []
     seq = list(views or [view("CLEAN")])
@@ -398,11 +398,30 @@ def merge_with(outcomes, views=None, ci=lambda: False):
 
     try:
         pr_settle.merge(
-            read, gh_merge, SHA, sleep=clock.sleep, now=clock.now, poll=5, ci=ci
+            read,
+            gh_merge,
+            SHA,
+            sleep=clock.sleep,
+            now=clock.now,
+            poll=5,
+            ci=ci,
+            hold=hold,
         )
     except pr_settle.SettleError as exc:
         return exc, calls, reads
     return None, calls, reads
+
+
+def test_a_held_merge_is_not_merged_and_says_why():
+    exc, calls, _ = merge_with([(0, "")], hold=lambda: "waits on drain (pid 1)")
+    assert isinstance(exc, pr_settle.BusyError) and not calls
+    assert "waits on drain (pid 1)" in str(exc)
+
+
+def test_the_hold_is_asked_again_before_each_merge_attempt():
+    answers = iter([None, "a run started"])
+    exc, calls, _ = merge_with([BASE, (0, "")], hold=lambda: next(answers))
+    assert isinstance(exc, pr_settle.BusyError) and calls == [SHA]
 
 
 BASE = (
@@ -564,6 +583,7 @@ def cli(tmp_path):
             PATH=f"{bindir}:{os.environ['PATH']}",
             FAKE_STATE=str(state),
             PR_SETTLE_POLL="0",
+            RUN_HOLD_REPO="no/machinery",
         )
         r = subprocess.run(
             [
@@ -866,3 +886,22 @@ def test_cli_merge_of_a_one_way_pr_exits_four_and_merges_nothing(cli):
 def test_cli_without_merge_does_not_judge_the_door(cli):
     r, _ = cli([view(body="Closes #1")])
     assert r.returncode == 0, r.stderr
+
+
+def test_the_command_line_exits_75_on_a_held_machinery_merge(monkeypatch, capsys):
+    monkeypatch.setattr(pr_settle, "gh_reader", lambda *a, **k: lambda: view())
+    monkeypatch.setattr(pr_settle, "require_own_repo", lambda repo: None)
+    monkeypatch.setattr(pr_settle, "runs_on_pull_request", lambda gh: False)
+    merged = []
+    monkeypatch.setattr(
+        pr_settle,
+        "gh_merger",
+        lambda *a, **k: lambda head: (merged.append(head), (0, ""))[1],
+    )
+    monkeypatch.setattr(
+        pr_settle.run_hold, "reason", lambda pr, repo: f"waits for {repo}#{pr}"
+    )
+    code = pr_settle.main(["7", "--repo", "o/r", "--head", SHA, "--merge"])
+    out = capsys.readouterr()
+    assert code == 75 and not merged
+    assert "deferred: waits for o/r#7" in out.err

@@ -125,6 +125,10 @@ listed under `deferred:` in the summary, and the next drain resumes it as it
 resumes any anchored ticket. A drain that ends on a reached limit (`--once`,
 `--max`) leaves its deferred PRs to the next drain without that retry, and a
 deferred PR merged or closed by hand before the summary is dropped from it.
+A merge that would change the lane's own scripts under a live run is deferred the same way
+(#2426): `implement/run_hold.py` answers for a PR of this skills repo that touches
+the machinery paths (`run_hold.MACHINERY`), while another drain or a spec run is alive. drain holds a lock for as long as it runs, so it counts for
+everyone else's merges, never its own.
 A repo that declares a `Visual` command and `Visual paths` in that section (#2087; grammar in
 `implement-spec/references/closing-ticket.md`, read from current main, never the PR's tree)
 gets a visual check after the seam is green and before the merge, on a PR whose diff touches
@@ -226,6 +230,7 @@ import collections
 import contextlib
 import ctypes
 import fcntl
+import functools
 import json
 import os
 import re
@@ -245,6 +250,7 @@ import extra_runs
 import frontier
 import owners
 import pr_settle
+import run_hold
 import runfile
 import scratch_run
 import selector_check
@@ -2003,6 +2009,9 @@ def verify_pr(ctx, branch, anchor, kind):
                 f"{view['url']} closes {len(closed)} tickets, over --bundle-max {ctx.bundle_max}"
             )
     view["closes"] = sorted(closed)
+    held = run_hold.reason(view["number"], ctx.repo, ctx.tracker)
+    if held:  # asked again at the merge; here so a held PR runs no seam
+        raise Deferred(held, view)
     check_merge(ctx, branch, view)
     visual_check(ctx, branch, view)
     return view
@@ -2582,6 +2591,8 @@ def work(ctx, anchor, others, resumed, started, kind):
         [anchor],
     )
     resumed_agents = set()
+    if kind == SPEC:  # its idle pane is this drain's own, and holds no merge of it
+        run_hold.own(agent)
     # The worker's branch and agent are named for the lowest ticket in the
     # bundle, so every ticket bundled with the anchor is a higher number.
     others = [t for t in others if t[0] > anchor]
@@ -2658,7 +2669,12 @@ def work(ctx, anchor, others, resumed, started, kind):
                     pr_settle.gh_merger(view["number"], ctx.repo, tracker=ctx.tracker),
                     view["headRefOid"],
                     ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker),
+                    hold=functools.partial(
+                        run_hold.reason, view["number"], ctx.repo, ctx.tracker
+                    ),
                 )
+            except pr_settle.BusyError as exc:
+                raise Deferred(exc.line, view) from exc
             except pr_settle.OneWayError as exc:
                 raise DoorHold(
                     f"{view['url']} {exc}. {chris_lines(ctx, branch, view)}"
@@ -3206,11 +3222,12 @@ def main(argv):
         return 1
     limit = 1 if args.once else (args.max or sys.maxsize)
     limit_name = "--once" if args.once else f"--max {args.max}"
-    run_ = drain(
-        Ctx(root, repo, default, log_dir, args.bundle_max, args.anchor, issues),
-        limit,
-        limit_name,
-    )
+    with run_hold.drain_mark():  # a machinery merge elsewhere waits on this drain
+        run_ = drain(
+            Ctx(root, repo, default, log_dir, args.bundle_max, args.anchor, issues),
+            limit,
+            limit_name,
+        )
     say(summary(run_))
     return 1 if run_.stop else 0
 

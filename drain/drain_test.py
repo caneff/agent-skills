@@ -62,6 +62,8 @@ elif args[:3] == ["api", "-X", "PATCH"]:
         sys.stderr.write("fake gh: pr comment refused\n"); sys.exit(1)
     state["pr_comments"][int(re.search(r"comments/(\d+)$", args[3]).group(1))][1] = opt("-f")[len("body="):]
     save()
+elif args[:1] == ["api"] and re.search(r"/pulls/\d+/files", args[-1]):
+    out([[dict(filename="drain/drain.py")]])
 elif args[0] == "api":
     url = args[-1]
     m = re.search(r"/issues/(\d+)(/parent)?$", url)
@@ -156,7 +158,7 @@ elif args[:2] == ["pr", "view"]:
                                     conclusion=os.environ.get("CHECK_CONCLUSION", "SUCCESS"))],
          "headRefOid": pr["head"], "url": pr["url"], "number": pr["number"],
          "closingIssuesReferences": [dict(number=n) for n in pr["closes"]], "body": pr.get("body", ""),
-         "mergeCommit": {"oid": "m" + pr["head"]}})
+         "baseRefName": "main", "mergeCommit": {"oid": "m" + pr["head"]}})
 elif args[:2] == ["pr", "merge"]:
     branch = next(b for b, p in state["prs"].items() if str(p["number"]) == args[2])
     pr = state["prs"][branch]
@@ -350,6 +352,8 @@ if args[:2] == ["agent", "prompt"] and env.get("PR_ON_PROMPT"):
     st = json.load(open(env["FAKE_STATE"]))
     st["prs"].update(st.pop("held_prs", {}))
     json.dump(st, open(env["FAKE_STATE"], "w"))
+if args[:2] == ["agent", "list"]:
+    print(json.dumps({"result": {"agents": json.loads(env.get("HERDR_AGENTS", "[]"))}}))
 if args[:2] == ["agent", "get"]:
     if env.get("HERDR_HANG"):
         import time; time.sleep(60)
@@ -414,6 +418,8 @@ class Sandbox:
             "GIT_CONFIG_GLOBAL": str(Path(self.home, ".gitconfig")),
             "GIT_CONFIG_NOSYSTEM": "1",
             "XDG_CONFIG_HOME": str(Path(self.home, "xdg")),
+            # no test reads the real checkout's origin; `machinery()` overrides
+            "RUN_HOLD_REPO": "no/machinery",
         }
         self.bin = str(Path(t, "bin"))
         Path(self.bin).mkdir()
@@ -1402,6 +1408,63 @@ def test_the_bundle_is_announced_while_its_worker_is_still_building(sb):
     for part in ("#1 first", "#2 second", "repo-1"):
         assert part in line
     assert proc.returncode == 0
+
+
+def machinery(sb, agent=None):
+    """Env that makes the sandbox the machinery repo (every fake PR touches `drain/`), with
+    herdr listing the idle agent `agent`, if any."""
+    env = {
+        "RUN_HOLD_REPO": "me/repo",
+        "SPEC_RUN_CACHE_DIR": str(Path(sb.tmp, "runs")),
+    }
+    if agent:
+        cwd = Path(DRAIN).parent.parent / ".claude" / "worktrees" / "spec-1"
+        env["HERDR_AGENTS"] = json.dumps(
+            [{"name": agent, "agent_status": "idle", "cwd": str(cwd)}]
+        )
+    return env
+
+
+def test_a_machinery_pr_is_deferred_while_a_spec_run_is_alive_and_merged_once_it_ends(
+    sb,
+):
+    sb.write_state({1: {}})
+    sb.set_seam(f"echo ran >> {sb.seam_log}")
+    r = sb.drain(env=machinery(sb, "other-spec-9"))
+    assert r.returncode == 0, r.stderr
+    assert "merged" not in sb.state()
+    assert "in-progress" in sb.labels(1) and sb.handed_comment(1) == []
+    assert deferred_notes(sb) == [
+        "deferred: machinery merge (drain/drain.py) waits on spec run (agent other-spec-9)"
+    ]
+    assert not Path(sb.seam_log).exists(), "a held PR runs no seam"
+    r = sb.drain(env=machinery(sb))
+    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout + r.stderr
+
+
+def test_a_drain_alone_merges_its_own_machinery_pr(sb):
+    sb.write_state({1: {}})
+    r = sb.drain(env=machinery(sb))
+    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout + r.stderr
+
+
+def test_a_drain_merges_its_own_spec_runs_machinery_pr_over_that_runs_idle_pane(sb):
+    sb.spec_state()
+    r = sb.drain("--once", env={"SPEC_SLICES": "2 3", **machinery(sb, "repo-spec-1")})
+    assert r.returncode == 0, r.stderr
+    assert "merged" in sb.state(), r.stdout
+
+
+def test_a_running_drain_holds_its_mark_so_other_merges_wait_on_it(sb):
+    sb.write_state({1: {}})
+    seen = Path(sb.tmp, "held")
+    sb.set_seam(
+        'for f in "$HOME"/.cache/drain/alive/*.lock; do '
+        f'test -e "$f" && ! flock -n "$f" true && echo held >> {seen}; done; true'
+    )
+    r = sb.drain()
+    assert seen.exists(), r.stdout + r.stderr
+    assert read(seen) == "held\n"
 
 
 def test_a_merged_bundle_gets_an_end_line_with_its_pr_and_sha(sb):

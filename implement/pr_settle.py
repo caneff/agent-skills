@@ -11,6 +11,9 @@ a PR that is not a draft, reads CLEAN and
 `--merge` also reads the body's door line (`door_refusal`, #2424): a PR that
 is not two-way is one-way, is not merged and exits 4 (`ONE_WAY_EXIT`), and its
 merge is Chris's to run.
+`--merge` also asks `run_hold.reason` (#2426): a PR that changes the lane's own
+scripts is not merged while a drain or spec run is alive, and exits 75
+(`HOLD_EXIT`, the seam's "not now"), so the same line is rerun later.
 Exit 1 is a refusal or the UNKNOWN limit, named on stderr with the last state
 read; exit 3 (`PENDING_EXIT`) is checks still running when `--checks-seconds`
 ran out, none failed, so the caller waits again rather than fixing anything;
@@ -60,6 +63,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import run_hold
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import owners
 import tracker as issue_tracker
@@ -71,6 +76,7 @@ UNKNOWN_SECONDS = 60
 CHECKS_SECONDS = 30 * 60  # penpa-edit CI runs 13-22 min; the 2026-10-08 gate ran 7
 PENDING_EXIT = 3  # checks still running at the limit: not a refusal, wait again
 ONE_WAY_EXIT = 4  # no two-way door line: not a failure, the merge is Chris's
+HOLD_EXIT = 75  # a live run holds the merge: not a failure, merge later (#2426)
 ONE_WAY = "one-way door:"  # opens every `OneWayError` message
 DOOR_LINE = re.compile(r"^Door:(.*)$")
 TWO_WAY = re.compile(r"\s*two-way\s*(:.*)?")
@@ -102,6 +108,14 @@ class PendingError(SettleError):
 
 class OneWayError(SettleError):
     """The PR's body does not call it two-way, so `merge` leaves it to Chris."""
+
+
+class BusyError(SettleError):
+    """A live drain or spec run holds this merge; `line` says which and why."""
+
+    def __init__(self, line, view=None):
+        super().__init__(f"deferred: {line}", view)
+        self.line = line
 
 
 def door_refusal(body):
@@ -303,12 +317,15 @@ def merge(
     poll=POLL_SECONDS,
     *,
     ci,
+    hold,
     checks_seconds=CHECKS_SECONDS,
 ):
     """Settle, then `gh_merge(head)` -> `(exit code, output)`; a "Base branch
     was modified" refusal settles again and retries, up to `MERGE_RETRIES`
     times. The merge is bound to `head`: a PR whose head moved is refused.
-    A settled view whose body is not two-way raises `OneWayError` (#2424)."""
+    A settled view whose body is not two-way raises `OneWayError` (#2424), and
+    one `hold()` gives a reason to wait on raises `BusyError` (#2426), asked
+    before each attempt."""
     refusal = ""
     for _attempt in range(MERGE_RETRIES + 1):
         view = settle(
@@ -323,6 +340,9 @@ def merge(
         refused = door_refusal(view["body"])
         if refused:
             raise OneWayError(refused, view)
+        busy = hold()
+        if busy:
+            raise BusyError(busy, view)
         code, text = gh_merge(head)
         if code == 0:
             return view
@@ -449,6 +469,7 @@ def main(argv):
                 args.head,
                 poll=POLL_SECONDS,
                 ci=ci,
+                hold=lambda: run_hold.reason(int(args.pr), args.repo),
                 checks_seconds=args.checks_seconds,
             )
         else:
@@ -466,6 +487,8 @@ def main(argv):
         print(f"pr-settle: {args.pr}: {exc}", file=sys.stderr)
         if isinstance(exc, OneWayError):
             return ONE_WAY_EXIT
+        if isinstance(exc, BusyError):
+            return HOLD_EXIT
         return PENDING_EXIT if isinstance(exc, PendingError) else 1
     print(line(view))
     return 0
