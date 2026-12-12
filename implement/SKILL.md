@@ -803,7 +803,9 @@ The body has these sections and nothing else:
   reader. A PR that is one-way, or has no `Door:` line, is Chris's to merge
   (§ The merge).
 - **What changed** — three lines.
-- **Tests run** — the command and its result line.
+- **Tests run** — the command and its result line. For a bug fix or a
+  behaviour change, also the new test's name and the failing line it printed
+  before the fix.
 - **Decisions made** — each with its reason. On a heavy build,
   every finding of the wave, each with its disposition: fixed, with the
   fixing commit's sha; `moved`, with the ticket it went onto; `disputed`, with
