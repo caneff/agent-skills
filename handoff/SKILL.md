@@ -18,6 +18,13 @@ All modes share these rules:
 
 Write the summary to `~/.cache/handoff/handoff-<slug>.md` with the file-write tool (it creates the directory), where `<slug>` is a short kebab-case name for the work. Keep the word `handoff` in the filename so `/pickup` finds it. Why not `/tmp`: a WSL restart wipes it (`~/.agents/skills/flow/claude/OPERATIONS.md`, the scratch convention).
 
+Open the file with these two lines, before anything else. Take the date and time from `date '+%Y-%m-%d %H:%M %Z'`, run now, never from memory:
+
+```
+Written: <date and time>
+Every claim below about branches, PRs and issues was true at that moment and may have changed since: check its live state (`git`, `gh`) before you act on it.
+```
+
 Below, `<handoff>` is that file's absolute path, `~` expanded.
 
 ## Then, depending on mode
