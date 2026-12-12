@@ -2,7 +2,7 @@
 # job-run — run a job so that its death leaves a record.
 #
 #   job-run --name <name> [--group <group>] [--timeout <seconds>] [--memory <size>] [--stdin] -- <command> [args...]
-#   job-run --serve <port> --name <name> [--memory <size>] -- <command> [args...]
+#   job-run --serve <port> --name <n> [--memory <size>] -- <command> [args...]
 #   job-run --stop <name>
 #   job-run --check -- <command> [args...]
 #   job-run --status <name>
@@ -80,18 +80,19 @@
 # job-wake mod names it as timed out. A long job, a drain run among them, passes
 # `--timeout 0` or its own bound.
 #
-# `--serve <port>` (#2150) runs a server: no time limit, so no --timeout, and no
-# --group. The command must listen on 127.0.0.1:<port> itself; job-run passes it
-# nothing. Once that port is listening, Windows `tailscale.exe serve` publishes
-# it on the same HTTPS port, to the tailnet only, and the URL is printed on its
-# own line (and by --status). A port already listening, already published, or
-# held by another live serve job is refused. A publish that fails is reported in
-# Tailscale's own words, with no URL, and the server keeps running on localhost.
-# The entry is withdrawn when the server ends. `--stop <name>` withdraws it, ends
-# the whole job (TERM, then KILL after the grace) and records `cause=stopped`,
-# which --status prints as `stopped`, exit 0. It also withdraws what a SIGKILLed
-# serve job left published. job-wake wakes on a server only when it ends on its
-# own. A serve job holds its memory cap like any other; lower it with --memory.
+# `--serve <port>` (#2150) runs a server: no time limit, so no --timeout, and
+# no --group. The command must listen on 127.0.0.1:<port> itself; job-run
+# passes it nothing. Once that port is listening, Windows `tailscale.exe serve`
+# publishes it on the same HTTPS port, to the tailnet only, and the URL is
+# printed on its own line (and by --status). A port already listening, already
+# published, or held by another live serve job is refused. A publish that fails
+# is reported in Tailscale's own words, with no URL, and the server keeps
+# running on localhost. The entry is withdrawn when the server ends. `--stop
+# <name>` withdraws it, ends the whole job (TERM, then KILL after the grace)
+# and records `cause=stopped`, which --status prints as `stopped`, exit 0. It
+# also withdraws what a SIGKILLed serve job left published. job-wake wakes on a
+# server only when it ends on its own. A serve job holds its memory cap like
+# any other; lower it with --memory.
 #
 # The clock runs while the job is paused (SIGSTOP), so a hunt reprioritised that
 # way still counts toward its limit.
@@ -280,10 +281,11 @@ if [ -n "$wait_for" ]; then
   [ $# -eq 0 ] || die "--wait cannot be combined with a command"
 fi
 
-# --- --stop -------------------------------------------------------------------
+# --- --stop ------------------------------------------------------------------
 # Withdraws the serve job's tailnet entry, then asks its wrapper to end it. The
-# `stop` file is what tells the wrapper's TERM trap to end the whole tree and to
-# record the run as stopped. A run whose wrapper is gone has only its entry left.
+# `stop` file is what tells the wrapper's TERM trap to end the whole tree and
+# to record the run as stopped. A run whose wrapper is gone has only its entry
+# left.
 if [ -n "$stop_name" ]; then
   check_name "$stop_name" --stop
   [ "$argc" = 2 ] || die "--stop takes a name and nothing else"
@@ -560,8 +562,8 @@ if [ -d "$dir" ] && alive "$dir"; then
   die "run '$name' is already live (pid $(cat "$dir/pid"), progress $dir/progress). Choose another --name; job-run never picks one for you."
 fi
 
-# A serve job's previous entry is withdrawn by --stop before the name is reused,
-# or nothing would remember it.
+# A serve job's previous entry is withdrawn by --stop before the name is
+# reused, or nothing would remember it.
 [ -e "$dir/published" ] && die "run '$name' left port $(cat "$dir/serve" 2>/dev/null) published on the tailnet. Run job-run --stop $name first"
 # Refused before anything starts. A tailscale that cannot answer refuses
 # nothing here: the publish step asks again and says so.
@@ -693,9 +695,9 @@ record() {
 # the wrapper alive, which is the truth: a signal sent to the wrapper is only
 # forwarded. The one thing job-run enforces is the time limit below.
 stop() { [ -n "$child" ] && kill -"$1" "$child" 2>/dev/null; }
-# `--stop` ends the whole tree, not the direct child alone: TERM, then KILL after
-# the grace. The pids are taken before the TERM, since a process whose parent
-# died is no longer found under it.
+# `--stop` ends the whole tree, not the direct child alone: TERM, then KILL
+# after the grace. The pids are taken before the TERM, since a process whose
+# parent died is no longer found under it.
 doomed="" killer=""
 stop_tree() {
   local p
@@ -729,7 +731,7 @@ fi
 child=$!
 exec 3<&-
 
-# --- serve mode: publishing to the tailnet ------------------------------------
+# --- serve mode: publishing to the tailnet -----------------------------------
 unpublished() { # unpublished <what tailscale or job-run said>
   say "publish failed; the server is still on http://127.0.0.1:$port. tailscale said:"
   say "${1:-<nothing>}"
@@ -745,14 +747,15 @@ publish() {
   out=$(ts serve --bg --https="$port" "http://127.0.0.1:$port" 2>&1); prc=$?
   url=$(grep -m1 -oE 'https://[A-Za-z0-9.-]+\.ts\.net(:[0-9]+)?[^[:space:]]*' <<< "$out")
   if [ "$prc" != 0 ] || [ -z "$url" ]; then
-    unpublished "(exit $prc) $out"
     # The port was free a moment ago, so an entry there now is this run's. A
     # status that cannot answer keeps the record, for --stop or the run's end.
+    # Cleared before it is reported, so a reader of the report sees the result.
     published_state
     case $? in
       0) withdraw ;;
       1) rm -f "$dir/published" ;;
     esac
+    unpublished "(exit $prc) $out"
     return 0
   fi
   [ -e "$dir/stop" ] && { withdraw; return 0; }

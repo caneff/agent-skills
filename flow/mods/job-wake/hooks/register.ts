@@ -41,9 +41,10 @@ const NO_RUN = 12
 // One run of a job this session started: `job-run` wrote this session's id to
 // the run directory's `session` file. A rerun under the same name has another
 // pid, so it is another run. `group` is what `job-run --group` recorded: the
-// session is woken once for all the runs of a group, not once per run. `isServe`
-// is a `job-run --serve` server: its log lines are never read as failures, and
-// one ended by `job-run --stop` wakes nobody (#2150). It takes no group.
+// session is woken once for all the runs of a group, not once per run.
+// `isServe` is a `job-run --serve` server: its log lines are never read as
+// failures, and one ended by `job-run --stop` wakes nobody (#2150). It takes
+// no group.
 type Run = { name: string; pid: string; group?: string; isServe?: boolean }
 
 // Module state: a reload starts it over, and the next scan refills it from
