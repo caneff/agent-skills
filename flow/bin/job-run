@@ -134,6 +134,28 @@ TAILSCALE=${JOB_RUN_TAILSCALE:-$(command -v tailscale.exe || echo '/mnt/c/Progra
 # The timeout bounds a tailnet with Serve switched off, where `serve` waits for
 # a click in the admin console.
 ts() { timeout "${JOB_RUN_TAILSCALE_TIMEOUT:-30}" "$TAILSCALE" "$@" </dev/null; }
+# Is $port already an entry of `tailscale serve`, as the https port or as a
+# proxy target? 0 yes, 1 no, 2 it could not say (STATE_SAID holds why), so an
+# unanswered question is never read as a free port.
+published_state() {
+  local out jrc
+  STATE_SAID=""
+  out=$(ts serve status --json 2>&1) || { STATE_SAID=${out//$'\r'/}; return 2; }
+  printf '%s' "$out" | jq -e --arg p "$port" \
+    '([.. | objects | .TCP? // empty | keys[]] | index($p)) != null
+     or ([.. | .Proxy? // empty] | any(test(":" + $p + "(/|$)")))' >/dev/null 2>&1; jrc=$?
+  case "$jrc" in 0|1) return "$jrc" ;; esac
+  STATE_SAID=${out//$'\r'/}
+  return 2
+}
+withdraw() { # withdraw ; removes $port's entry, the run dir's record of it with it
+  local out
+  if ! out=$(ts serve --https="$port" off 2>&1); then
+    say "could not withdraw port $port from tailscale serve: ${out//$'\r'/}"
+    return 1
+  fi
+  rm -f "$dir/published" "$dir/url"
+}
 
 # The one place "is this run still running" is asked; prune, the name-collision
 # refusal and --status all read it here.
@@ -465,6 +487,22 @@ if [ -d "$dir" ] && alive "$dir"; then
   die "run '$name' is already live (pid $(cat "$dir/pid"), progress $dir/progress). Choose another --name; job-run never picks one for you."
 fi
 
+# A serve job's previous entry is withdrawn by --stop before the name is reused,
+# or nothing would remember it.
+[ -e "$dir/published" ] && die "run '$name' left port $(cat "$dir/serve" 2>/dev/null) published on the tailnet. Run job-run --stop $name first"
+# Refused before anything starts. A tailscale that cannot answer refuses
+# nothing here: the publish step asks again and says so.
+if [ -n "$port" ]; then
+  port_listeners() { ss -ltnH "sport = :$port" || die "cannot ask ss whether port $port is listening"; }
+  held=$(port_listeners) || exit 1
+  [ -z "$held" ] || die "port $port is already listening; choose another --serve port"
+  published_state && die "port $port is already published by tailscale serve; choose another, or job-run --stop the run that holds it"
+  for d in "$jobs_dir"/*/; do
+    [ "$(cat "$d/serve" 2>/dev/null)" = "$port" ] && alive "${d%/}" \
+      && die "port $port belongs to the live serve job '$(basename "$d")'"
+  done
+fi
+
 unit=""
 if [ "$cap" -gt 0 ]; then
   require_cap
@@ -611,7 +649,15 @@ say() { # say <line>
   TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T [job-run] %s\n' -1 "$1" >> "$JOB_PROGRESS"
 }
 publish() {
-  local out url
+  local out url asked
+  published_state; asked=$?
+  if [ "$asked" != 1 ]; then
+    if [ "$asked" = 0 ]; then out="port $port is already published by tailscale serve"
+    else out=$STATE_SAID; fi
+    say "publish failed; the server is still on http://127.0.0.1:$port. tailscale said:"
+    say "${out:-<nothing>}"
+    return 0
+  fi
   : > "$dir/published"
   out=$(ts serve --bg --https="$port" "http://127.0.0.1:$port" 2>&1); local prc=$?
   out=${out//$'\r'/}
@@ -675,6 +721,7 @@ while :; do
 done
 # A publish in flight finishes before the run is recorded ended.
 [ -n "$publisher" ] && wait "$publisher" 2>/dev/null
+[ -e "$dir/published" ] && withdraw
 # An OOM kill leaves the scope failed with Result=oom-kill; it stays loaded
 # until reset.
 if [ -n "$unit" ]; then

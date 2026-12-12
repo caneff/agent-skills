@@ -922,5 +922,46 @@ kill -0 "$spid" 2>/dev/null && listening "$port" \
   && ok "--status of a live serve job names its URL" \
   || no "--status of a live serve job names its URL" "$("$job_run" --status served)"
 
+# A second serve on the same port, and a port held by something else, are
+# refused before the command starts.
+out=$("$job_run" --serve "$port" --name twice -- touch "$tmp/started" 2>&1); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *"port $port is already listening"* ]] && [ ! -e "$tmp/started" ] && [ ! -d "$jobs_dir/twice" ] \
+  && ok "a port already listening is refused before the command starts" \
+  || no "a port already listening is refused before the command starts" "rc=$rc out=$out"
+taken=$(free_port); : > "$TS_STATE/port-$taken"
+out=$("$job_run" --serve "$taken" --name published -- touch "$tmp/started" 2>&1); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *"port $taken is already published by tailscale serve"* ]] && [ ! -e "$tmp/started" ] \
+  && ok "a port already published by tailscale serve is refused" \
+  || no "a port already published by tailscale serve is refused" "rc=$rc out=$out"
+rm -f "$TS_STATE/port-$taken"
+
+out=$("$job_run" --serve "$taken" --timeout 5 --name timed -- true 2>&1); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *"--timeout"* ]] \
+  && ok "--serve takes no --timeout" || no "--serve takes no --timeout" "rc=$rc out=$out"
+
+# A failed publish leaves the server running, says why, and prints no URL.
+for how in fails missing; do
+  p=$(free_port)
+  if [ "$how" = fails ]; then : > "$TS_STATE/fail"; said="Serve is not enabled on your tailnet."; ts_bin="$stub/tailscale.exe"
+  else said="No such file or directory"; ts_bin="$tmp/no-such/tailscale.exe"; fi
+  JOB_RUN_TAILSCALE="$ts_bin" "$job_run" --serve "$p" --name "pub-$how" -- $(server "$p") >"$tmp/$how.out" 2>&1 &
+  hpid=$!
+  await_line "$tmp/$how.out" "$said"
+  grep -q "publish failed" "$tmp/$how.out" && grep -qF "$said" "$tmp/$how.out" && ! grep -q 'ts\.net' "$tmp/$how.out" \
+    && listening "$p" && kill -0 "$hpid" 2>/dev/null \
+    && ok "a tailscale.exe that $how leaves the server running and prints no URL" \
+    || no "a tailscale.exe that $how leaves the server running and prints no URL" "$(cat "$tmp/$how.out")"
+  pkill -P "$hpid" -f http.server 2>/dev/null; wait "$hpid" 2>/dev/null
+  rm -f "$TS_STATE/fail"
+done
+
+# A server that exits on its own takes its tailnet entry with it and keeps its rc.
+p=$(free_port)
+"$job_run" --serve "$p" --name crashes -- python3 -c 'import socket,sys,time; s=socket.socket(); s.bind(("127.0.0.1",int(sys.argv[1]))); s.listen(); time.sleep(2); sys.exit(3)' "$p" >"$tmp/crash.out" 2>&1; rc=$?
+[ "$rc" = 3 ] && grep -q ts.net "$tmp/crash.out" && [ ! -e "$TS_STATE/port-$p" ] \
+  && [[ "$("$job_run" --status crashes)" == "finished crashes rc=3 cause=exit"* ]] \
+  && ok "a server that exits on its own is withdrawn and keeps its rc" \
+  || no "a server that exits on its own is withdrawn and keeps its rc" "rc=$rc $(cat "$tmp/crash.out") $(ls "$TS_STATE")"
+
 [ "$fails" = 0 ] && echo "ALL PASS"
 exit "$fails"
