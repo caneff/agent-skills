@@ -3,7 +3,9 @@
 # link install.sh makes, every settings hook command is a repo path (#1942, not
 # a ~/.claude/hooks link that waits on install.sh), every repo hook is
 # registered in settings.json or named in hooks-manifest.sh as unregistered by
-# design, and both carriers of the interop repoint are in place (#1625). Prints one line per problem and exits 1 on any;
+# design, both carriers of the interop repoint are in place, `claude` repoints
+# at launch and every Windows MCP server starts through windows-session-exec
+# (#1625). Prints one line per problem and exits 1 on any;
 # exit 0 means all of it holds.
 # --quiet prints nothing when all of it holds (for a SessionStart hook).
 # Usage: install-check.sh [--quiet] [--home <dir>] [--flow <dir>]
@@ -54,6 +56,39 @@ bash_env=$(jq -r '.env.BASH_ENV // empty' "$settings") ||
   { echo "cannot read env.BASH_ENV from $settings" >&2; exit 2; }
 [ "$bash_env" = "$want_bash_env" ] ||
   problem "$settings has env.BASH_ENV [$bash_env], not $want_bash_env, so a Claude Code Bash call can start on a dead WSL_INTEROP"
+
+# `claude` repoints at launch (wsl-interop-repoint.sh says why). It is checked
+# where herdr starts it: an interactive shell reading ~/.bashrc, which an alias
+# or a later definition can override. No claude there is nothing to wrap.
+claude_kind=$(HOME="$home" timeout 5 bash -ic \
+  'printf "\n@kind=%s\n" "$(type -t claude)"; declare -f claude | grep -q __wsl_interop_repoint && echo "@repoints"' \
+  </dev/null 2>/dev/null)
+kind=$(printf '%s\n' "$claude_kind" | sed -n 's/^@kind=//p')
+if ! printf '%s\n' "$claude_kind" | grep -q '^@kind='; then
+  problem "could not ask an interactive shell what claude is, so the launch repoint is unchecked"
+elif [ "$kind" = function ]; then
+  printf '%s\n' "$claude_kind" | grep -qx '@repoints' ||
+    problem "claude in an interactive shell is a function that skips the interop repoint, so a claude started in an old herdr pane keeps a dead WSL_INTEROP (check $home/.bashrc after the repoint line)"
+elif [ -n "$kind" ]; then
+  problem "claude in an interactive shell is $( [ "$kind" = alias ] && echo an || echo a) $kind, not the interop repoint's function, so a claude started in an old herdr pane keeps a dead WSL_INTEROP (check $home/.bashrc)"
+fi
+
+# A Windows MCP server starts through windows-session-exec (its header says
+# why), user scope and project scope alike. A server is a Windows one when its
+# command line names an .exe; ~/.claude.json is Claude Code's, not the repo's.
+want_launcher="${primary:-${flow%/flow}}/flow/bin/windows-session-exec"
+claude_json="$home/.claude.json"
+if [ -e "$claude_json" ]; then
+  bare=$(jq -r --arg wrap "$want_launcher" '
+    [.mcpServers // {}, (.projects // {} | .[] | .mcpServers // {})] | .[] | to_entries[]
+    | select(([.value.command // ""] + (.value.args // [])) | join(" ") | test("\\.exe\\b"; "i"))
+    | select(.value.command != $wrap) | .key' "$claude_json") ||
+    { echo "cannot read MCP servers from $claude_json" >&2; exit 2; }
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    problem "MCP server $name starts a Windows program outside $want_launcher, so it can land in session 0 with no desktop: make that its command, with the old command line as its args (header of windows-session-exec)"
+  done <<< "$bare"
+fi
 
 # A hook the working settings.json lost since HEAD (#2004); see
 # settings-hook-drops.sh for why this check carries the notice.

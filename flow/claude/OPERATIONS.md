@@ -111,8 +111,9 @@ defines them.
   bindings: prefix keys, sidebar clicks, Shift+Enter, Wispr Flow dictation
   and Ctrl+V image paste into Claude Code were all checked working on Zed
   1.20.2. Image paste needs a live `WSL_INTEROP` in the Claude process itself:
-  `wsl-interop-repoint.sh` fixes shells and Bash tool calls, not a Claude
-  already running on a dead socket, whose clipboard then reads empty.
+  `wsl-interop-repoint.sh` fixes shells, Bash tool calls and each `claude`
+  launch from a pane shell, not a Claude already running on a dead socket,
+  whose clipboard then reads empty.
   The fix that needs no restart is in `VISUAL-INSPECTION.md` § Getting a
   pasted image to an agent as a file; until it is applied the controller
   reads the clipboard. herdr takes one client at a time — attaching from
