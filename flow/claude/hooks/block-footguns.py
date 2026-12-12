@@ -416,8 +416,10 @@ def changes_bash_env(words):
     if all(ASSIGNMENT.match(w) for w in words):
         return any(w.startswith(LOSING) for w in words)
     rest = strip_prefix(words)
-    return bool(rest) and rest[0] in ("unset", "export") and any(
-        w.split("=")[0] in ("BASH_ENV", "POSIXLY_CORRECT") for w in rest[1:]
+    return (
+        bool(rest)
+        and rest[0] in ("unset", "export")
+        and any(w.split("=")[0] in ("BASH_ENV", "POSIXLY_CORRECT") for w in rest[1:])
     )
 
 
