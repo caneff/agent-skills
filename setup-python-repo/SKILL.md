@@ -103,11 +103,12 @@ Pattern: upstream isolated hooks (ruff, hygiene) + one `local` system hook for
 `ty` (ty needs your venv to resolve imports). **pytest is NOT a hook** — too
 slow for every commit; it runs in the merge gate (`just check`) only.
 
-**Hook budget: 10 seconds.** Time a second run, after the hook environments are
-installed; a hook that puts it over moves into `just check`.
+**Hook budget: 10 seconds.** It bounds one commit, so time
+`uv run pre-commit run --files <one .py file>`, on a second run, after the hook
+environments are installed. A hook that puts it over moves into `just check`.
 
-**Done when:** `uv run pre-commit run --all-files` executes end to end within
-the budget.
+**Done when:** `uv run pre-commit run --all-files` executes end to end, and the
+one-file run is within the budget.
 
 ## 6. Gates: merge gate
 

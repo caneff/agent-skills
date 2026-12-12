@@ -94,8 +94,10 @@ Use the detected package manager and drop each script package.json lacks,
 telling the user which. With no `test` and no `build` script and no typecheck,
 declare no section and say the repo has no merge gate.
 
-**Done when:** `python3 ~/.agents/skills/implement/selector_check.py command --root .`
-prints a command that runs every test and build script the repo has.
+**Done when:** the `**Seam**` line names every typecheck, test and build script
+the repo has, and
+`python3 ~/.agents/skills/implement/selector_check.py command --root .` exits 0.
+A repo with none of the three has nothing to check.
 
 ### 8. Verify
 
