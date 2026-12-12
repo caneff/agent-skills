@@ -28,7 +28,7 @@ def queue(event: dict, text: str) -> None:
     path = _queue_file(event)
     try:
         if path is None:
-            raise OSError("the payload names no artifact directory")
+            raise OSError("the payload lacks artifactDirectoryPath or conversationId")
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as out:
             out.write(json.dumps(text) + "\n")

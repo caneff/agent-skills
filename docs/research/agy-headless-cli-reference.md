@@ -218,6 +218,14 @@ Observed on `agy` 1.5.30, `gemini-4-neon-xhigh`, 2026-12-12: headless `agy -p` u
   `allow`, and with hooks exiting 1, `command(touch)` in `ask` still stopped `touch` and
   `command(mkdir)` in `deny` still stopped `mkdir`. So `permissions.ask` and `deny` are the
   backstop. Headless, a call that must prompt is denied and ends the run.
+- **What has no native rule behind it** (live `settings.json`, read 2026-12-12). Its `ask`
+  list names `git reset --hard`, `git clean`, `rm -rf`, `sudo`, `gh pr merge`, `uv
+  add`/`remove`/`publish` and `merge-cleanup --sweep`/`--reap`; its `deny` list names only
+  MCP tools. So nothing covers these if a guard never answers: the git guard's `git branch
+  -D`, bare force-push, `checkout .`/`restore .`, stash changes, `gh repo set-default`, and
+  pushes or PRs on a repo that is not Chris's; every footguns block; and every host hazard
+  (`e2e.sh --main-monitor`, a `taskkill` or `Stop-Process` on OBS). Adding rules is Chris's
+  edit, outside this repo.
 
 ## 10. Porting the other Claude hooks (#2415)
 

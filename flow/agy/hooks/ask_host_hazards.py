@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse(run_command) hook: ask on host desktop/OBS hazards.
+"""PreToolUse(run_command) hook: force_ask on host desktop/OBS hazards.
 
 Mirrors the `permissions.ask` host guards in `flow/claude/settings.json`:
 - `e2e.sh` with `--main-monitor`

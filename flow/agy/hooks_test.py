@@ -219,6 +219,29 @@ def test_agy_rules_hold_no_phrase_the_backend_refuses() -> None:
     )
 
 
+# The ported Claude hooks (#2415). `agy` puts no hook text on an allowed call in
+# front of the model except a `PreInvocation` `injectSteps` (reference note,
+# section 10), so the adapter queues what a Claude hook says and
+# `inject_context.py` hands it over before the next model call.
+ADVISORY = {
+    "flag-masked-exit": "flag-masked-exit.sh",
+    "teach-filing": "teach-filing.sh",
+    "teach-merge": "teach-merge.sh",
+    "teach-process-kill": "teach-process-kill.sh",
+    "teach-visual": "teach-visual.sh",
+    "zz-wrap-background-jobs": "wrap-background-jobs.sh",
+}
+
+
+def _targets(cfg: dict, name: str, event: str) -> list[str]:
+    return [h["command"].split()[-1] for e in cfg[name][event] for h in e["hooks"]]
+
+
+def _argv(command: str) -> list[str]:
+    """A hook command's words, less a guard's `|| printf` fallback."""
+    return command.split(" || ")[0].split()
+
+
 def test_hooks_json_wiring_and_script_contract() -> None:
     hooks_cfg = json.loads(HOOKS_JSON.read_text(encoding="utf-8"))
     assert {
@@ -232,25 +255,35 @@ def test_hooks_json_wiring_and_script_contract() -> None:
 
     git_pre = hooks_cfg["git-guard"]["PreToolUse"]
     assert git_pre[0]["matcher"] == "run_command"
-    git_cmd = git_pre[0]["hooks"][0]["command"].split(" || ")[0].split()
+    git_cmd = _argv(git_pre[0]["hooks"][0]["command"])
     assert "--fail-closed" in git_cmd
     assert git_cmd[-1] == "block-dangerous-git.sh"
 
     footguns_pre = hooks_cfg["footguns"]["PreToolUse"]
     assert footguns_pre[0]["matcher"] == "run_command"
-    footguns_cmd = footguns_pre[0]["hooks"][0]["command"].split(" || ")[0].split()
+    footguns_cmd = _argv(footguns_pre[0]["hooks"][0]["command"])
     assert footguns_cmd[-1] == "block-footguns.sh"
     assert "--fail-closed" in footguns_cmd
 
     hazards_pre = hooks_cfg["host-hazards"]["PreToolUse"]
     assert hazards_pre[0]["matcher"] == "run_command"
-    hazards_cmd = hazards_pre[0]["hooks"][0]["command"].split(" || ")[0]
-    assert hazards_cmd.endswith("ask_host_hazards.py")
+    hazards_cmd = _argv(hazards_pre[0]["hooks"][0]["command"])
+    assert hazards_cmd[-1].endswith("ask_host_hazards.py")
 
     post_sync = hooks_cfg["post-push-sync"]["PostToolUse"]
     assert post_sync[0]["matcher"] == "run_command"
     post_targets = [h["command"].split()[-1] for h in post_sync[0]["hooks"]]
     assert post_targets == ["fast-forward-primary.sh", "refresh-landed.sh"]
+
+    for name, script in ADVISORY.items():
+        assert hooks_cfg[name]["PreToolUse"][0]["matcher"] == "run_command", name
+        assert _targets(hooks_cfg, name, "PreToolUse") == [script]
+    assert _targets(hooks_cfg, "warn-ci-download", "PostToolUse") == ["warn-ci-download.sh"]
+    matcher = hooks_cfg["warn-ci-download"]["PostToolUse"][0]["matcher"]
+    for tool in ("write_file", "write_to_file", "edit_file", "replace_file_content"):
+        assert re.fullmatch(matcher, tool), tool
+    inject = hooks_cfg["context-inject"]["PreInvocation"][0]["command"]
+    assert inject.split()[-1] == "./hooks/inject_context.py"
 
     for spec in hooks_cfg.values():
         for event_name, entries in spec.items():
@@ -263,7 +296,7 @@ def test_hooks_json_wiring_and_script_contract() -> None:
                     else [entry]
                 )
                 for handler in handlers:
-                    parts = handler["command"].split(" || ")[0].split()
+                    parts = _argv(handler["command"])
                     if parts[:2] == ["sh", "./hooks/guard.sh"]:
                         parts = parts[3:]
                     assert parts[0] == "python3"
@@ -809,8 +842,8 @@ BROKEN_GUARD = {
     "prints no decision": "print('{}')\n",
     "prints an unknown decision": "print('{\\\"decision\\\": \\\"maybe\\\"}')\n",
     "prints two answers": "print('{\\\"decision\\\": \\\"allow\\\"}\\n{}')\n",
-    "denies and exits non-zero": "import sys\nprint('{\\\"decision\\\": \\\"allow\\\"}')\nsys.exit(3)\n",
-    "runs past its time limit": "import subprocess\nsubprocess.run(['sleep', '20'])\n",
+    "denies and exits non-zero": "import sys\nprint('{\\\"decision\\\": \\\"deny\\\"}')\nsys.exit(3)\n",
+    "runs past its time limit": "import subprocess\nsubprocess.run(['sleep', '5'])\nprint('{\\\"decision\\\": \\\"allow\\\"}')\n",
     "does not parse": "def (\n",
 }
 
@@ -850,7 +883,7 @@ def test_every_healthy_guard_allows_a_benign_command(
 @pytest.mark.parametrize("name", GUARDS)
 def test_guard_time_limits_nest_inside_the_agy_timeout(name: str) -> None:
     handler = _guard_handler(name)
-    parts = handler["command"].split()
+    parts = _argv(handler["command"])
     limit = int(parts[parts.index("./hooks/guard.sh") + 1])
     # guard.sh kills one second after its limit; agy kills at `timeout` and allows.
     assert limit + 1 < handler["timeout"]
@@ -876,37 +909,6 @@ def test_footguns_guard_that_did_not_run_denies(
     out = json.loads(res.stdout)
     assert out["decision"] == "deny", out
     assert "did not run" in out["reason"]
-
-
-# The ported Claude hooks (#2415). `agy` puts no hook text on an allowed call in
-# front of the model except a `PreInvocation` `injectSteps` (reference note,
-# section 10), so the adapter queues what a Claude hook says and
-# `inject_context.py` hands it over before the next model call.
-ADVISORY = {
-    "flag-masked-exit": "flag-masked-exit.sh",
-    "teach-filing": "teach-filing.sh",
-    "teach-merge": "teach-merge.sh",
-    "teach-process-kill": "teach-process-kill.sh",
-    "teach-visual": "teach-visual.sh",
-    "zz-wrap-background-jobs": "wrap-background-jobs.sh",
-}
-
-
-def _targets(cfg: dict, name: str, event: str) -> list[str]:
-    return [h["command"].split()[-1] for e in cfg[name][event] for h in e["hooks"]]
-
-
-def test_hooks_json_wires_every_ported_claude_hook() -> None:
-    cfg = json.loads(HOOKS_JSON.read_text(encoding="utf-8"))
-    for name, script in ADVISORY.items():
-        assert cfg[name]["PreToolUse"][0]["matcher"] == "run_command", name
-        assert _targets(cfg, name, "PreToolUse") == [script]
-    assert _targets(cfg, "warn-ci-download", "PostToolUse") == ["warn-ci-download.sh"]
-    matcher = cfg["warn-ci-download"]["PostToolUse"][0]["matcher"]
-    for tool in ("write_file", "write_to_file", "edit_file", "replace_file_content"):
-        assert re.fullmatch(matcher, tool), tool
-    inject = cfg["context-inject"]["PreInvocation"][0]["command"]
-    assert inject.split()[-1] == "./hooks/inject_context.py"
 
 
 def test_the_background_wrapper_runs_after_every_other_pre_hook() -> None:
@@ -1105,3 +1107,18 @@ def test_the_wrapped_job_drops_the_memory_cap_where_there_is_no_user_bus(
         check=True,
     )
     assert res.stdout.startswith("--memory 0 --name "), res.stdout
+
+
+def test_an_edit_that_names_no_file_is_said_to_be_unchecked(tmp_path: Path) -> None:
+    """`sed_file` and the other edit tools' arguments were never seen."""
+    payload = _agy_event(tmp_path, "")
+    payload["toolCall"] = {"name": "sed_file", "args": {"Unknown": "x.yml"}}
+    _run_hook(
+        HOOKS_DIR / "claude_hook_adapter.py",
+        payload,
+        "post",
+        "warn-ci-download.sh",
+        home=tmp_path,
+    )
+    texts = _injected(tmp_path)
+    assert len(texts) == 1 and "was not checked" in texts[0], texts

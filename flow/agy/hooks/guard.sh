@@ -13,10 +13,11 @@ deny() {
   exit 0
 }
 
+command -v jq >/dev/null 2>&1 || deny "jq is not on PATH, so no answer can be checked."
 out=$(timeout -k 1 "$limit" "$@")
 rc=$?
-[ "$rc" = 0 ] || deny "the hook exited $rc (124 is its time limit)."
+[ "$rc" = 0 ] || deny "the hook exited $rc (124 and 137 are its time limit)."
 printf '%s' "$out" | jq -es 'length == 1 and (.[0] | type == "object"
   and (.decision | IN("allow", "deny", "ask", "force_ask")))' >/dev/null 2>&1 \
-  || deny "the hook printed no single valid decision, or jq is missing."
+  || deny "the hook printed no single valid decision."
 printf '%s\n' "$out"

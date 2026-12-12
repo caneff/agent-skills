@@ -148,27 +148,17 @@ def _resolve_cwd(event: dict) -> tuple[str | None, str | None]:
     return None, f"cwd is not a directory ({cwd!r})"
 
 
-def _parse_claude_block(stdout: str, stderr: str) -> str | None:
-    text = stdout.strip()
-    if text:
-        try:
-            data = json.loads(text)
-        except json.JSONDecodeError:
-            data = None
-        if isinstance(data, dict):
-            if data.get("decision") == "block":
-                return str(data.get("reason") or "Blocked by Claude hook.")
-            hook_out = data.get("hookSpecificOutput")
-            if isinstance(hook_out, dict) and (
-                hook_out.get("permissionDecision") == "deny"
-            ):
-                return str(
-                    hook_out.get("permissionDecisionReason")
-                    or hook_out.get("reason")
-                    or "Denied by Claude hook."
-                )
-    if stderr.strip():
-        return stderr.strip()
+def _block_reason(answer: dict) -> str | None:
+    """Why a Claude hook's answer blocks the call, or None when it does not."""
+    if answer.get("decision") == "block":
+        return str(answer.get("reason") or "Blocked by Claude hook.")
+    hook_out = answer.get("hookSpecificOutput")
+    if isinstance(hook_out, dict) and hook_out.get("permissionDecision") == "deny":
+        return str(
+            hook_out.get("permissionDecisionReason")
+            or hook_out.get("reason")
+            or "Denied by Claude hook."
+        )
     return None
 
 
@@ -228,7 +218,9 @@ def _run_pre(
 
     if res.returncode == 2:
         reason = (
-            _parse_claude_block(res.stdout, res.stderr) or f"Blocked by {script.name}."
+            _block_reason(_claude_answer(res.stdout))
+            or res.stderr.strip()
+            or f"Blocked by {script.name}."
         )
         return {"decision": "deny", "reason": reason}
 
@@ -241,12 +233,10 @@ def _run_pre(
         )
 
     out: dict = {"decision": "allow"}
-    if not res.stdout.strip():
-        return out
-    reason = _parse_claude_block(res.stdout, "")
+    answer = _claude_answer(res.stdout)
+    reason = _block_reason(answer)
     if reason is not None:
         return {"decision": "deny", "reason": reason}
-    answer = _claude_answer(res.stdout)
     message = answer.get("systemMessage")
     # A guard says "I did not run" as a systemMessage and exit 0.
     if fail_closed and isinstance(message, str) and message.strip():
@@ -280,6 +270,13 @@ def _run_post(script: Path, event: dict, *, timeout: int) -> dict:
     command = _extract_command(event)
     file_path = _extract_path(event)
     if not command and not file_path:
+        tool = (event.get("toolCall") or {}).get("name")
+        if tool and tool != "run_command":
+            context_queue.queue(
+                event,
+                f"`{tool}` named no file path the adapter reads, so this edit "
+                f"was not checked by {script.name}.",
+            )
         return {}
 
     run_cwd, cwd_err = _resolve_cwd(event)
