@@ -150,7 +150,8 @@ die() { echo "job-run: $*" >&2; exit 1; }
 TAILSCALE=${JOB_RUN_TAILSCALE:-$(command -v tailscale.exe || echo '/mnt/c/Program Files/Tailscale/tailscale.exe')}
 # The timeout bounds a tailnet with Serve switched off, where `serve` waits for
 # a click in the admin console.
-ts() { timeout "${JOB_RUN_TAILSCALE_TIMEOUT:-30}" "$TAILSCALE" "$@" </dev/null; }
+TS_TIMEOUT=${JOB_RUN_TAILSCALE_TIMEOUT:-30}
+ts() { timeout "$TS_TIMEOUT" "$TAILSCALE" "$@" </dev/null | tr -d '\r'; }
 
 # The one place "is this run still running" is asked; prune, the name-collision
 # refusal and --status all read it here.
@@ -159,14 +160,14 @@ alive() { # alive <run dir>
   [ -n "$p" ] && kill -0 "$p" 2>/dev/null
 }
 
-name="" status="" wait_for="" group="" group_given=0 timeout="${JOB_RUN_TIMEOUT:-$DEFAULT_TIMEOUT}" pass_stdin=0 check_only=0 port="" timeout_given=0 stop_name="" memory="${JOB_RUN_MEMORY-$DEFAULT_MEMORY}"
+name="" status="" wait_for="" group="" group_given=0 timeout="${JOB_RUN_TIMEOUT:-$DEFAULT_TIMEOUT}" pass_stdin=0 check_only=0 port="" timeout_given=0 stop_name="" argc=$# memory="${JOB_RUN_MEMORY-$DEFAULT_MEMORY}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --name)    [ $# -ge 2 ] || die "--name needs a value"; name="$2"; shift 2 ;;
     --group)   [ $# -ge 2 ] || die "--group needs a value"; group="$2"; group_given=1; shift 2 ;;
     --timeout) [ $# -ge 2 ] || die "--timeout needs a value"; timeout="$2"; timeout_given=1; shift 2 ;;
-    --serve)   [ $# -ge 2 ] || die "--serve needs a port"; port="$2"; shift 2 ;;
-    --stop)    [ $# -ge 2 ] || die "--stop needs a value"; stop_name="$2"; shift 2 ;;
+    --serve)   [ $# -ge 2 ] && [ -n "$2" ] || die "--serve needs a port"; port="$2"; shift 2 ;;
+    --stop)    [ $# -ge 2 ] && [ -n "$2" ] || die "--stop needs a value"; stop_name="$2"; shift 2 ;;
     --memory)  [ $# -ge 2 ] || die "--memory needs a value"; memory="$2"; shift 2 ;;
     --stdin)   pass_stdin=1; shift ;;
     --check)   check_only=1; shift ;;
@@ -202,26 +203,36 @@ say() { # say <line>
 published_state() {
   local out jrc
   STATE_SAID=""
-  out=$(ts serve status --json 2>&1) || { STATE_SAID=${out//$'\r'/}; return 2; }
+  out=$(ts serve status --json 2>&1) || { STATE_SAID=$out; return 2; }
   printf '%s' "$out" | jq -e --arg p "$port" \
     '([.. | objects | .TCP? // empty | keys[]] | index($p)) != null
      or ([.. | .Proxy? // empty] | any(test(":" + $p + "(/|$)")))' >/dev/null 2>&1; jrc=$?
   case "$jrc" in 0|1) return "$jrc" ;; esac
-  STATE_SAID=${out//$'\r'/}
+  STATE_SAID=$out
   return 2
+}
+# The addresses listening on $port, one per line; fails when ss cannot say.
+listeners() {
+  local out
+  out=$(ss -ltnH "sport = :$port" 2>/dev/null) || return 1
+  awk '{print $4}' <<< "$out"
 }
 withdraw() { # withdraw ; removes $port's entry, the run dir's record of it with it
   local out
   if ! out=$(ts serve --https="$port" off 2>&1); then
-    say "could not withdraw port $port from tailscale serve: ${out//$'\r'/}"
-    return 1
+    published_state
+    if [ $? != 1 ]; then
+      say "could not withdraw port $port from tailscale serve: $out"
+      return 1
+    fi
   fi
   rm -f "$dir/published" "$dir/url"
 }
 
 # --- --status and --wait ----------------------------------------------------
 # One line, and an exit status a caller can branch on without parsing it:
-#   0 finished or stopped (an exit record exists)  10 alive  11 killed  12 no such run
+#   0 finished or stopped (an exit record exists)
+#   10 alive  11 killed  12 no such run
 # The three live above the range bash and `die` use for their own failures, so a
 # caller's `case $?` cannot read "the interpreter fell over" as "still running".
 # --wait adds 13: interrupted while waiting, the run's state not known.
@@ -275,24 +286,33 @@ fi
 # record the run as stopped. A run whose wrapper is gone has only its entry left.
 if [ -n "$stop_name" ]; then
   check_name "$stop_name" --stop
-  [ -z "$name$status$wait_for$port" ] && [ $# -eq 0 ] || die "--stop takes a name and nothing else"
+  [ "$argc" = 2 ] || die "--stop takes a name and nothing else"
   dir="$jobs_dir/$stop_name"
   [ -d "$dir" ] || die "no run '$stop_name' at $dir"
   port=$(cat "$dir/serve" 2>/dev/null)
   [ -n "$port" ] || die "'$stop_name' is not a serve job; --stop ends only those"
   pid=$(cat "$dir/pid" 2>/dev/null)
-  up=0; [ ! -e "$dir/exit" ] && alive "$dir" && up=1
+  up=0
+  if [ ! -e "$dir/exit" ] && alive "$dir"; then
+    argv=$(tr '\0' '\n' < "/proc/$pid/cmdline" 2>/dev/null)
+    grep -qxF -- --serve <<< "$argv" && grep -qxF -- "$stop_name" <<< "$argv" && up=1
+  fi
   [ "$up" = 1 ] && : > "$dir/stop"
   failed=0
   if [ -e "$dir/published" ]; then withdraw || failed=1; fi
   if [ "$up" = 1 ]; then
     kill -TERM "$pid" 2>/dev/null
-    # The wrapper writes `exit` last; the bound covers its grace and a slow publish.
-    timeout $((KILL_GRACE + 40)) tail --pid="$pid" -f /dev/null
+    # The wrapper writes `exit` last. Before that it may wait out its grace, a
+    # publish in flight and its own withdraw.
+    timeout $((KILL_GRACE + 3 * TS_TIMEOUT + 10)) tail --pid="$pid" -f /dev/null
     [ -e "$dir/exit" ] || die "'$stop_name' (pid $pid) has not ended"
   fi
   verdict "$stop_name"
-  [ -z "$(ss -ltnH "sport = :$port")" ] || echo "job-run: port $port is still listening" >&2
+  if ! held=$(listeners); then
+    echo "job-run: cannot ask ss whether port $port is still listening" >&2
+  elif [ -n "$held" ]; then
+    echo "job-run: port $port is still listening" >&2
+  fi
   exit "$failed"
 fi
 
@@ -546,10 +566,9 @@ fi
 # Refused before anything starts. A tailscale that cannot answer refuses
 # nothing here: the publish step asks again and says so.
 if [ -n "$port" ]; then
-  port_listeners() { ss -ltnH "sport = :$port" || die "cannot ask ss whether port $port is listening"; }
-  held=$(port_listeners) || exit 1
+  held=$(listeners) || die "cannot ask ss whether port $port is listening"
   [ -z "$held" ] || die "port $port is already listening; choose another --serve port"
-  published_state && die "port $port is already published by tailscale serve; choose another, or job-run --stop the run that holds it"
+  published_state && die "port $port is already published by tailscale serve; choose another (if a serve job left it, job-run --stop that job)"
   for d in "$jobs_dir"/*/; do
     [ "$(cat "$d/serve" 2>/dev/null)" = "$port" ] && alive "${d%/}" \
       && die "port $port belongs to the live serve job '$(basename "$d")'"
@@ -711,36 +730,51 @@ child=$!
 exec 3<&-
 
 # --- serve mode: publishing to the tailnet ------------------------------------
+unpublished() { # unpublished <what tailscale or job-run said>
+  say "publish failed; the server is still on http://127.0.0.1:$port. tailscale said:"
+  say "${1:-<nothing>}"
+}
 publish() {
-  local out url asked
+  local out url asked prc
   published_state; asked=$?
-  if [ "$asked" != 1 ]; then
-    if [ "$asked" = 0 ]; then out="port $port is already published by tailscale serve"
-    else out=$STATE_SAID; fi
-    say "publish failed; the server is still on http://127.0.0.1:$port. tailscale said:"
-    say "${out:-<nothing>}"
-    return 0
-  fi
+  case "$asked" in
+    0) unpublished "port $port is already published by tailscale serve"; return 0 ;;
+    2) unpublished "$STATE_SAID"; return 0 ;;
+  esac
   : > "$dir/published"
-  out=$(ts serve --bg --https="$port" "http://127.0.0.1:$port" 2>&1); local prc=$?
-  out=${out//$'\r'/}
+  out=$(ts serve --bg --https="$port" "http://127.0.0.1:$port" 2>&1); prc=$?
   url=$(grep -m1 -oE 'https://[A-Za-z0-9.-]+\.ts\.net(:[0-9]+)?[^[:space:]]*' <<< "$out")
   if [ "$prc" != 0 ] || [ -z "$url" ]; then
-    rm -f "$dir/published"
-    say "publish failed (tailscale serve exit $prc); the server is still on http://127.0.0.1:$port. tailscale said:"
-    say "${out:-<nothing>}"
+    unpublished "(exit $prc) $out"
+    # The port was free a moment ago, so an entry there now is this run's. A
+    # status that cannot answer keeps the record, for --stop or the run's end.
+    published_state
+    case $? in
+      0) withdraw ;;
+      1) rm -f "$dir/published" ;;
+    esac
     return 0
   fi
   [ -e "$dir/stop" ] && { withdraw; return 0; }
   printf '%s\n' "$url" > "$dir/url"
   say "$url"
 }
-# Publishes once the port answers on 127.0.0.1, and only while the job runs.
+# Publishes once the port answers on 127.0.0.1, and only while the job runs. A
+# server that 127.0.0.1 cannot reach is named once, and waited for still.
 publish_when_listening() {
+  local held said=0
   while kill -0 "$child" 2>/dev/null; do
-    if ss -ltnH "sport = :$port" 2>/dev/null | awk '{print $4}' | grep -qE '^(127\.0\.0\.1|0\.0\.0\.0|\*):'; then
+    if ! held=$(listeners); then
+      say "cannot ask ss whether port $port is listening; not published"
+      return 0
+    fi
+    if grep -qE '^(127\.0\.0\.1|0\.0\.0\.0|\*):' <<< "$held"; then
       publish
       return 0
+    fi
+    if [ -n "$held" ] && [ "$said" = 0 ]; then
+      say "port $port is listening on ${held//$'\n'/ }, not on 127.0.0.1; not published"
+      said=1
     fi
     sleep 0.2
   done
