@@ -533,10 +533,9 @@ owners_are_owned() {
 # quoted subject can only block. Read from the whole command, heredoc bodies
 # included when a shell is handed the text.
 command_owners_are_owned() {
-  local owners text=$SCAN
-  command_views
-  [ "$cmd_handed" = 1 ] && text=$COMMAND
-  owners=$(named_owners "$text")
+  local owners
+  read_command_text
+  owners=$(named_owners "$COMMAND_TEXT")
   [ -z "$owners" ] || owners_are_owned "$owners"
 }
 # Returns as base_is_owned does: 0 owned, 1 not owned, 2 gh could not answer.
@@ -545,24 +544,30 @@ merge_is_owned() {
   # The checkout is already verified; what is left unread is the named repo.
   command_owners_are_owned
 }
-# Does a repo the create names hold a shell expansion (#2374)? `--repo` and
-# `-R` are read in the create's own segments, GH_REPO= anywhere, since an
-# earlier export reaches gh. A quoted string that holds a separator and no
-# expansion is dropped first, so a `;` in a title cannot cut the flag off the
-# create.
-repo_is_expanded() {
-  local text=$SCAN
+# A repo value: everything up to a space or a separator.
+repo_value='[^[:space:];&|)]'
+# The command a repo name is read from, into COMMAND_TEXT: heredoc bodies
+# stripped, unless a shell is handed the text.
+read_command_text() {
   command_views
-  [ "$cmd_handed" = 1 ] && text=$COMMAND
-  printf '%s\n' "$text" | tr -d "'\"" | grep -qE 'GH_REPO=[^[:space:];&|)]*[$`]' && return 0
-  text=$(printf '%s\n' "$text" \
-    | sed -E -e 's/"[^"$`]*[;&|][^"$`]*"//g' -e "s/'[^'\$\`]*[;&|][^'\$\`]*'//g")
-  split_segments "$text" | tr -d "'\"" | grep -E "$create_re" \
-    | grep -qE '(--repo([[:space:]]+|=)|-R[[:space:]]*)[^[:space:];&|)]*[$`]'
+  COMMAND_TEXT=$SCAN
+  [ "$cmd_handed" != 1 ] || COMMAND_TEXT=$COMMAND
 }
-# Every repo gh could take as a PR's default base in the checkout $1: each github remote as
-# itself and, when it is a fork, its parent, plus a repo `gh repo set-default`
-# names outright. gh orders the remotes (`upstream`, `github`, `origin`) and
+# Does a repo flag anywhere in the command hold a shell expansion (#2374)? Read
+# from the whole command, quotes dropped and continued lines joined, never cut
+# at a separator or a line: a quoted title or body holds both, and would carry
+# the flag out of what was read. An expansion on another command's flag refuses
+# too.
+repo_is_expanded() {
+  local text
+  read_command_text
+  text=${COMMAND_TEXT//\\$'\n'/ }
+  printf '%s\n' "$text" | tr -d "'\"" \
+    | grep -qE "(--repo([[:space:]]+|=)|(^|[[:space:]])-R[[:space:]]*|GH_REPO=)${repo_value}*[\$\`]"
+}
+# Every repo gh could take as a PR's default base in the checkout $1: each
+# github remote as itself and, when it is a fork, its parent, plus a repo
+# `gh repo set-default` names outright. gh orders the remotes (`upstream`, `github`, `origin`) and
 # honours set-default, so judging them all blocks whatever it picks. Outside a
 # checkout gh has no default, so 2.
 default_bases_are_owned() { # <dir>
@@ -595,8 +600,9 @@ pr_create_is_owned() {
   if echo "$SCAN" | grep -qE "$cd_re"; then
     # A shell handed text can cd again inside quotes, and a lone `&` runs the
     # leading cd in a background shell, leaving gh in the session directory.
-    PR_WHY="a cd beside text handed to a shell or a background '&'"
+    PR_WHY="a cd beside text handed to a shell"
     [ "$cmd_handed" = 1 ] && return 3
+    PR_WHY="a cd beside a background '&'"
     printf '%s\n' "$CMD_BARE" | sed -E 's/&&|\|&|[<>]&|&>//g' | grep -q '&' && return 3
     git_target "" || { PR_WHY=$TARGET_WHY; return 3; }
     dir=$TARGET_TOP

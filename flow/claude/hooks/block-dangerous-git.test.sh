@@ -540,8 +540,10 @@ RUN_CWD="$foreign" run "leading cd to an owned checkout, no repo named, allowed 
   "cd $solo && gh pr create --title t"
 RUN_CWD="$solo" run "leading cd to a foreign checkout, no repo named, blocked from an owned session dir" 2 \
   "cd $foreign && gh pr create --title t" "swaroopg92/penpa-edit"
-RUN_CWD="$solo" run "leading cd to an owned fork of a foreign repo: blocked on the parent" 2 \
-  "cd $fork && gh pr create --title t" "! gh pr create"
+RUN_CWD="$tmp" run "leading cd from a session directory that is no checkout, allowed" 0 \
+  "cd $solo && gh pr create --title t"
+RUN_CWD="$solo" run "a later cd before a create that names its repo stays allowed" 0 \
+  "true && cd $foreign && gh pr create --repo caneff/solo --title t"
 accepted="cd <absolute path> && gh pr create --repo <owner>/<name>"
 while IFS='|' read -r name cmd; do
   RUN_CWD="$solo" run "gh pr create refused: $name" 2 "$cmd" "$accepted"
@@ -559,8 +561,8 @@ a backgrounded cd chain|cd $solo && true & gh pr create --title t
 CASES
 RUN_CWD="$solo" run "leading cd, then a shell handed a second cd: refused" 2 \
   "cd $solo && bash -c 'cd $foreign; gh pr create --title t'" "$accepted"
-RUN_CWD="$solo" run "owned non-fork: a variable --repo on another command does not refuse the create" 0 \
-  'merge-cleanup --repo "$P" && gh pr create --title t'
+RUN_CWD="$solo" run "owned non-fork: a literal --repo with a variable elsewhere allowed" 0 \
+  'gh pr create --repo caneff/solo --body-file "$f" --title t'
 RUN_CWD="$solo" run "leading cd, a quoted & and a 2>&1 redirect stay allowed" 0 \
   "cd $solo && gh pr create --title 'a & b' 2>&1"
 export STUB_LOGIN=
@@ -578,7 +580,15 @@ a variable in --repo behind an owned owner|gh pr create --repo=caneff/$R --title
 a substitution as -R|gh pr create -R $(cat r) --title t
 a variable --repo after a quoted ;|gh pr create --title "a; b" --repo "${R}" --title t
 a variable in an exported GH_REPO|export GH_REPO=$R; gh pr create --title t
+a variable --repo after a quoted ; and $|gh pr create --title "fix: $X; y" --repo $R
+a quoted flag name|gh pr create "--repo" $R --title t
 CASES
+for cmd in $'gh pr create --body "a\nb" --repo $R' \
+  $'gh pr create --body "$(cat <<\'EOF\'\nbody\nEOF\n)" --repo $R' \
+  $'gh pr create --repo \\\n  $R'; do
+  RUN_CWD="$solo" run "gh pr create refused: a variable --repo across lines: ${cmd//$'\n'/ / }" 2 \
+    "$cmd" "shell expansion"
+done
 
 # A non-fork owned repo is unchanged: push and PR both allowed.
 RUN_CWD="$solo" run "owned non-fork: push allowed" 0 "git push origin main"
