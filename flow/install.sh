@@ -46,6 +46,11 @@ link claude/CLAUDE.md           "$HOME/.claude/CLAUDE.md"
 # regular file.
 link claude/settings.json       "$HOME/.claude/settings.json"
 link claude/settings.local.json "$HOME/.claude/settings.local.json"
+# Linked (#2449): a copy went stale, and backup-sync.sh --commit would write it
+# back over the repo file. Probed 2026-12-12 with `claude -p`: an output style
+# that is a symlink loads, from a project's .claude/output-styles and from
+# ~/.claude/output-styles.
+link claude/output-styles/quill.md "$HOME/.claude/output-styles/quill.md"
 # A real directory moved aside inside plugins/ would still be scanned by agy
 # and collide on plugin.json's "name": move it out of plugins/ first.
 agy_plugin_dest="$HOME/.gemini/config/plugins/chris-flow"
@@ -112,7 +117,7 @@ if [ -L "$git_common_dir/hooks/pre-push" ]; then
 fi
 
 # Lay down the copy-only backups (files a symlink can't hold): the Windows VS
-# Code settings and the quill output-style copy.
+# Code settings.
 bash "$here/backup-sync.sh" --restore
 
 # herdr-toast-install links the toast scripts and registers the herdrfocus:

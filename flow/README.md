@@ -21,6 +21,7 @@ every commit here is a backup.
 | `claude/CLAUDE.md` | `~/.claude/CLAUDE.md` | Claude Code's global instructions: imports `RULES.md`, then Claude-only wording and the vault rules |
 | `claude/settings.json` | `~/.claude/settings.json` | Harness config: hooks, permissions |
 | `claude/settings.local.json` | `~/.claude/settings.local.json` | Machine-local overrides |
+| `claude/output-styles/quill.md` | `~/.claude/output-styles/quill.md` | The Quill output style |
 | `mods/*` | loaded in place via `CLAUDE_CODE_PLUGIN_DIRS` (`settings.json` `env`) and `--plugin-dir` (`implement-dispatch`) | Claude Code mods (hooks plugins), tested by `tests/all.sh` through `claude plugin test` |
 | `claude/hooks/*` | called in place by `settings.json` (no link) | git guardrail, landed-refresh hooks; `warn-cwd-drift.sh` warns when a Bash call leaves the cwd in a worktree or scratch checkout that is not the session's own (#1626) |
 | `agy/` | `~/.gemini/config/plugins/chris-flow` | Antigravity CLI (`agy`) plugin: global rules + Quill voice (`rules/AGENTS.md`), `diff-reviewer` subagent (`agents/diff-reviewer.md`), and hook adapters (`hooks.json`, `hooks/*.py`) reusing `claude/hooks/*` |

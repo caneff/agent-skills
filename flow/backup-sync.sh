@@ -22,7 +22,6 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # and never copied here.
 declare -A COPIES=(
   ["vscode/settings.json"]="/mnt/c/Users/*/AppData/Roaming/Code/User/settings.json"
-  ["claude/output-styles/quill.md"]="$HOME/.claude/output-styles/quill.md"
 )
 
 mode=${1:-}
