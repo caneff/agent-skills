@@ -91,3 +91,13 @@ read in the code.
 Judging `found` and `built_by` is the pass's own work — reading code against
 prose is not a parser's job. What the reader owns is what that judgment then
 does: which verdict it earns, and whether it reaches Chris.
+
+## The posted summary
+
+`--comment <sha>` wraps the summary as the comment the spec issue gets: a
+heading naming the commit, "The code wins over this summary.", the lines, the
+`<!-- exploration-summary <sha> -->` line `implement-dispatch` finds it by, and
+last the `<!-- agent-status -->` line. That last line keeps it out of every
+rendered ticket (`implement/SKILL.md` § The brief): a reading of the code at
+one commit is not a requirement the spec review should judge a diff against.
+An exploration with an `error` line prints no comment, so it is never posted.

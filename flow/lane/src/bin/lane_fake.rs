@@ -279,6 +279,17 @@ fn run_gh(args: &[String]) -> ExitCode {
             println!("{body}");
             return ExitCode::SUCCESS;
         }
+        // `--json comments` is a spec's exploration-summary lookup:
+        // GH_COMMENTS_<n>, else an issue with no comment;
+        // GH_COMMENTS_FAIL_<n> fails the read.
+        if args.iter().any(|a| a == "comments") {
+            if env::var(format!("GH_COMMENTS_FAIL_{n}")).is_ok() {
+                eprintln!("comment read failed");
+                return ExitCode::FAILURE;
+            }
+            println!("{}", env::var(format!("GH_COMMENTS_{n}")).unwrap_or_else(|_| "{\"comments\":[]}".into()));
+            return ExitCode::SUCCESS;
+        }
         // `--json subIssuesSummary` is a spec's slice count:
         // GH_SUBISSUES_<n>, else GH_SUBISSUES, else 0, as gh answers an
         // issue with none; GH_SUBISSUES_FAIL_<n> fails the read.

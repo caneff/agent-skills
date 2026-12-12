@@ -166,3 +166,43 @@ def test_a_ticket_list_entry_that_is_not_a_number_is_refused():
     with pytest.raises(C.SpecError) as exc:
         C.check([BUILT_BY_A_SLICE], [366, "three-six-seven", 368])
     assert "not a ticket number" in str(exc.value), exc.value
+
+
+SHA = "0123456789abcdef0123456789abcdef01234567"
+
+
+def run_comment(tmp_path, decisions, sha):
+    path = tmp_path / "exploration.json"
+    path.write_text(json.dumps({"tickets": TICKETS, "decisions": decisions}))
+    return subprocess.run(
+        [sys.executable, CHECKER, str(path), "--comment", sha],
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_the_comment_is_stamped_with_its_commit_and_says_the_code_wins(tmp_path):
+    out = run_comment(tmp_path, [BUILT_BY_A_SLICE], SHA)
+    assert out.returncode == 0, out.stderr
+    lines = out.stdout.rstrip("\n").splitlines()
+    assert lines[0] == f"## Exploration summary, as of commit `{SHA}`", out.stdout
+    assert "The code wins over this summary." in lines, out.stdout
+    assert "1 decisions checked, 0 contradictions for Chris" in lines, out.stdout
+    # implement-dispatch finds the comment by this line, and the ticket render
+    # drops a comment whose last line is the status marker.
+    assert lines[-2:] == [
+        f"<!-- exploration-summary {SHA} -->",
+        "<!-- agent-status -->",
+    ], out.stdout
+
+
+@pytest.mark.parametrize("sha", ["", "0123456", "main", SHA.upper()])
+def test_the_comment_refuses_a_stamp_that_is_not_a_full_commit_sha(tmp_path, sha):
+    out = run_comment(tmp_path, [BUILT_BY_A_SLICE], sha)
+    assert out.returncode != 0 and out.stdout == "", out.stdout
+    assert "40" in out.stderr, out.stderr
+
+
+def test_no_comment_is_printed_for_an_exploration_with_an_unread_decision(tmp_path):
+    out = run_comment(tmp_path, [{"id": "D9"}, BUILT_BY_A_SLICE], SHA)
+    assert out.returncode == 1 and out.stdout == "", out.stdout

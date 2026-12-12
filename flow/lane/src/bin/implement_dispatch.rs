@@ -128,6 +128,14 @@ merge-cleanup reads (#1464). A clump split between bases, or a parent that
 cannot be read while some origin/spec-* exists, refuses. Every other ticket
 branches from origin/<default> with no base recorded, as before.
 
+A slice's brief also links the spec run's exploration summary: the newest
+comment on spec #<p>, by an owner, member or collaborator and not minimized,
+holding the `<!-- exploration-summary <sha> -->` line that
+implement-spec/contradictions.py --comment writes. The brief stamps it "as of
+commit <sha>" and says the code wins over it. The report says which was
+found: its url, `none on #<p>`, or `not read from #<p> (why)`; neither of the
+last two refuses the dispatch.
+
 The controller is --controller, else the herdr agent name of the Claude
 session running this (the nearest ancestor process whose
 ~/.claude/sessions/<pid>.json is live, its procStart matching; its sessionId
@@ -1238,6 +1246,27 @@ fn numbered(ns: &[String]) -> String {
     ns.iter().map(|n| format!("#{n}")).collect::<Vec<_>>().join(" ")
 }
 
+/// The newest exploration summary posted on spec `#<spec>`, as (commit sha,
+/// comment url): a comment by a trusted author, not minimized, holding the
+/// `<!-- exploration-summary <sha> -->` line `contradictions.py --comment`
+/// writes. `Ok(None)` is a spec read and found without one.
+fn exploration_summary(slug: &str, spec: &str) -> Result<Option<(String, String)>, String> {
+    let raw = stdout_bounded("gh", &["issue", "view", spec, "--repo", slug, "--json", "comments"], gh_query_timeout())?;
+    let json: Value = serde_json::from_str(&raw).map_err(|_| format!("gh answered {raw:?}, not JSON"))?;
+    let comments = json.get("comments").and_then(Value::as_array).ok_or_else(|| "gh answered no comments list".to_string())?;
+    Ok(comments.iter().rev().find_map(|c| {
+        let trusted = matches!(json_str(c, &["authorAssociation"]), Some("OWNER" | "MEMBER" | "COLLABORATOR"));
+        if !trusted || c.get("isMinimized").and_then(Value::as_bool) == Some(true) {
+            return None;
+        }
+        let sha = json_str(c, &["body"])?.lines().find_map(|l| {
+            let sha = l.trim_end().strip_prefix("<!-- exploration-summary ")?.strip_suffix(" -->")?;
+            (sha.len() == 40 && sha.chars().all(|c| c.is_ascii_hexdigit())).then(|| sha.to_string())
+        })?;
+        Some((sha, json_str(c, &["url"])?.to_string()))
+    }))
+}
+
 /// Records `spec-<spec>` as the base of the slice's `branch`, in the primary
 /// checkout's config; the branch need not exist yet.
 fn record_base(primary: &str, branch: &str, spec: &str) -> std::io::Result<CommandOutput> {
@@ -1247,7 +1276,7 @@ fn record_base(primary: &str, branch: &str, spec: &str) -> std::io::Result<Comma
 /// A plain dispatch's one-line brief, what a pane is prompted with and what
 /// `--subagent` prints. A subagent's controller is the bare word `subagent`;
 /// a session name is quoted, since it can hold spaces.
-fn plain_brief(args: &Args, ns: &[String], tickets: &[Ticket], tier: &str, controller: &str, base: &Base, waived_note: &str) -> String {
+fn plain_brief(args: &Args, ns: &[String], tickets: &[Ticket], tier: &str, controller: &str, base: &Base, summary_note: &str, waived_note: &str) -> String {
     let controller = if args.subagent { controller.to_string() } else { format!("\"{controller}\"") };
     // The whole clump, lowest first: the worker builds every ticket in it and
     // its one PR closes them all.
@@ -1260,7 +1289,7 @@ fn plain_brief(args: &Args, ns: &[String], tickets: &[Ticket], tier: &str, contr
     // Only a clump carries the note: a lone ticket has no internal blockers,
     // no sibling shas and one report already.
     let note = if ns.len() > 1 { CLUMP_NOTE } else { "" };
-    format!("/implement {} --tier {tier} --controller {controller}{marker}{run_flag}{base_note}{note}{waived_note}", ns.join(" "))
+    format!("/implement {} --tier {tier} --controller {controller}{marker}{run_flag}{base_note}{summary_note}{note}{waived_note}", ns.join(" "))
 }
 
 /// How many slices spec `#<n>` has: its sub-issues, open or closed, the
@@ -2530,6 +2559,20 @@ fn run() -> Result<(), ExitCode> {
         Base::Slice { spec } => landed_on(&slug, spec).map_err(die_read_failed)?,
         _ => Vec::new(),
     };
+    // The spec run's exploration summary, linked into a slice's brief. An aid,
+    // so a failed read never refuses the dispatch; the report says which of
+    // the three answers it got.
+    let (summary_line, summary_note) = match &base {
+        Base::Slice { spec } => match exploration_summary(&slug, spec) {
+            Ok(Some((sha, url))) => (
+                Some(format!("exploration summary: {url} (as of commit {sha})")),
+                format!(" -- Exploration summary of spec #{spec}, as of commit {sha}: {url} -- read it before you explore; the code wins over the summary."),
+            ),
+            Ok(None) => (Some(format!("exploration summary: none on #{spec}")), String::new()),
+            Err(why) => (Some(format!("exploration summary: not read from #{spec} ({why})")), String::new()),
+        },
+        _ => (None, String::new()),
+    };
     // What a waiver let past: the report's line and the brief's note.
     let (mut waived_lines, mut waived_note) = (Vec::new(), String::new());
     for (t, body) in &bodies {
@@ -2652,7 +2695,7 @@ fn run() -> Result<(), ExitCode> {
         if let Err(why) = ensure_workspaces_ignored(&primary, "agent") {
             return Err(claim.fail("ignoring the workspace path", &why));
         }
-        let brief = plain_brief(&args, &ns, &tickets, tier, &controller, &base, &waived_note);
+        let brief = plain_brief(&args, &ns, &tickets, tier, &controller, &base, &summary_note, &waived_note);
         let notes = ticket_notes(&tickets);
         let merger = if chris_merges { ", Chris merges" } else { "" };
         safe_println!(
@@ -2662,6 +2705,9 @@ fn run() -> Result<(), ExitCode> {
         );
         safe_println!("branch:   {branch} (not created; the subagent switches to it)");
         for line in &waived_lines {
+            safe_println!("{line}");
+        }
+        if let Some(line) = &summary_line {
             safe_println!("{line}");
         }
         safe_println!("slice prompt:");
@@ -2797,7 +2843,7 @@ fn run() -> Result<(), ExitCode> {
                 _ => String::new(),
             };
             (
-                plain_brief(&args, &ns, &tickets, tier, &controller, &base, &waived_note),
+                plain_brief(&args, &ns, &tickets, tier, &controller, &base, &summary_note, &waived_note),
                 format!("{tier} tier{strip_note}{merger}{run_note}{base_desc}"),
             )
         }
@@ -2927,6 +2973,9 @@ fn run() -> Result<(), ExitCode> {
     safe_println!("{}", send_to_line(session.as_deref(), mode.branch_prefix(), &n));
     safe_println!("cleanup:  {cleanup}");
     for line in &waived_lines {
+        safe_println!("{line}");
+    }
+    if let Some(line) = &summary_line {
         safe_println!("{line}");
     }
     // No sub-issue is refused and more than one is an integration branch, so a

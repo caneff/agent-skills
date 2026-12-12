@@ -20,6 +20,7 @@ The grammar, the three verdicts and the evidence:
 
 import collections
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -168,9 +169,40 @@ def render(results):
     return "\n".join(lines)
 
 
+def comment(summary, sha):
+    """The summary as the comment posted on the spec issue, stamped with the
+    commit the pass read. `implement-dispatch` finds it by the
+    `exploration-summary` line, and the ticket render drops a comment whose last
+    line is the status marker, so it never reads as ticket text."""
+    return "\n".join(
+        [
+            f"## Exploration summary, as of commit `{sha}`",
+            "",
+            "The code wins over this summary.",
+            "",
+            summary,
+            "",
+            f"<!-- exploration-summary {sha} -->",
+            "<!-- agent-status -->",
+        ]
+    )
+
+
 def main(argv):
-    if len(argv) != 2:
-        print("usage: contradictions.py <exploration.json>", file=sys.stderr)
+    sha = None
+    if len(argv) == 4 and argv[2] == "--comment":
+        sha = argv[3]
+        if not re.fullmatch(r"[0-9a-f]{40}", sha):
+            print(
+                f"contradictions.py: --comment takes a full 40-character commit sha, not {sha!r}",
+                file=sys.stderr,
+            )
+            return 2
+    elif len(argv) != 2:
+        print(
+            "usage: contradictions.py <exploration.json> [--comment <sha>]",
+            file=sys.stderr,
+        )
         return 2
     try:
         with Path(argv[1]).open() as fh:
@@ -178,7 +210,11 @@ def main(argv):
         if not isinstance(payload, dict):
             raise SpecError("the exploration file is not a JSON object")
         results = check(payload.get("decisions") or [], payload.get("tickets") or [])
-        print(render(results))
+        # A summary with an unread decision is never posted.
+        if sha is None:
+            print(render(results))
+        elif not errors(results):
+            print(comment(render(results), sha))
     except (OSError, ValueError, SpecError) as exc:
         # A malformed file, or a malformed ticket list — the list every
         # defence is checked against, so nothing below it can be read.
