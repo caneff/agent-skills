@@ -49,7 +49,7 @@ Report — per file/hunk where relevant — (a) every place the diff violates a 
 - Full report: `~/.cache/agent-reviews/skills/review-standards-9.md`
 - Findings sidecar: `~/.cache/agent-reviews/skills/findings-standards-9.jsonl`, one line per finding: `{"id": "S<n>" or "OE<n>", "axis": "standards", "severity": "hard" or "judgement", "file": "<path>", "title": "<short title>"}`. Empty file when you found nothing.
 - Rules-wanted sidecar: `~/.cache/agent-reviews/skills/rules-wanted-9.jsonl`, one line per rule under "Rules wanted": `{"rule": "<the rule you looked for>", "file": "<path>", "hunk": "<quoted hunk>"}`. Empty file when you wanted none.
-- Then the empty completion marker `~/.cache/agent-reviews/skills/findings-standards-9.done`, last, once the sidecar is complete.
+- Then the empty completion marker `~/.cache/agent-reviews/skills/findings-standards-9.done`, last, once both sidecars are complete.
 - Then `python3 ~/.agents/skills/multi-axis-code-review/review_ledger.py append --repo skills --ticket 9 --type standards`.
 
 ## Limits

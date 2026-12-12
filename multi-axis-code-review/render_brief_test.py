@@ -688,6 +688,7 @@ def test_the_standards_brief_names_its_own_rules_wanted_sidecar(wt, diff, home, 
     output = brief.split("## Output")[1]
     assert f"~/.cache/agent-reviews/skills/{name}" in output, output
     assert output.index(name) < output.index(".done"), "the marker is written last"
+    assert "once both sidecars are complete" in output, "the marker must cover both"
 
 
 @pytest.mark.parametrize("axis", ["spec", "correctness"])

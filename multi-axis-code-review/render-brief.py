@@ -248,7 +248,8 @@ def output_section(a, ids):
             "Empty file when you found nothing.",
             *id_lines,
             *rules_wanted_lines(out_dir, axis, n, suffix),
-            f"- Then the empty completion marker `{out_dir}/{sidecar_name(axis, n, rnd, 'done')}`, last, once the sidecar is complete.",
+            f"- Then the empty completion marker `{out_dir}/{sidecar_name(axis, n, rnd, 'done')}`, last, once "
+            f"{'both sidecars are' if axis == 'standards' else 'the sidecar is'} complete.",
             f"- Then `python3 ~/.agents/skills/multi-axis-code-review/review_ledger.py append --repo {a.repo} "
             f"--ticket {n} --type {axis}"
             + (f" --round {rnd}" if rnd > 1 else "")

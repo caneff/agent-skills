@@ -109,7 +109,9 @@ mkdir -p "$scratch/home"
 # second occurrence, which can be weeks later. The control file shows the prune ran.
 cache="$(cd "$repo" && HOME="$scratch/home" python3 "$here/review_ledger.py" cache-dir)" || { echo "FAIL: cache-dir" >&2; exit 1; }
 mkdir -p "$cache"
-touch -d '40 days ago' "$cache/rules-wanted-1.jsonl" "$cache/review-standards-1.md"
+echo '{"rule": "r"}' >"$cache/rules-wanted-1.jsonl"
+: >"$cache/rules-wanted-2.jsonl"
+touch -d '40 days ago' "$cache/rules-wanted-1.jsonl" "$cache/rules-wanted-2.jsonl" "$cache/review-standards-1.md"
 first_path="$(run_block "$rev_b")"
 [ -n "$first_path" ] && [ -f "$first_path" ] || {
   echo "FAIL: § 4's block published no capture at $rev_b" >&2; fail=1; }
@@ -120,6 +122,7 @@ second_path="$(run_block "$rev_c")"
   echo "FAIL: § 4's block published no capture at $rev_c" >&2; fail=1; }
 
 [ -f "$cache/rules-wanted-1.jsonl" ] || { echo "FAIL: § 4's prune removed a rules-wanted file" >&2; fail=1; }
+[ ! -e "$cache/rules-wanted-2.jsonl" ] || { echo "FAIL: § 4's prune kept an empty rules-wanted file" >&2; fail=1; }
 [ ! -e "$cache/review-standards-1.md" ] || { echo "FAIL: § 4's prune did not run over an old report" >&2; fail=1; }
 
 if [ "$first_path" = "$second_path" ]; then
