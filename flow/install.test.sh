@@ -103,6 +103,14 @@ if [ -L "$tmp/home/.claude/settings.json" ] \
 else
   echo "FAIL claude/settings.json not symlinked under the scratch HOME: $(ls -la "$tmp/home/.claude/settings.json" 2>&1)"; fails=1
 fi
+# The output style is linked too (#2449): a copy goes stale, and backup-sync.sh
+# then commits the stale copy back over the repo file.
+if [ -L "$tmp/home/.claude/output-styles/quill.md" ] \
+   && [ "$(readlink "$tmp/home/.claude/output-styles/quill.md")" = "$repo/flow/claude/output-styles/quill.md" ]; then
+  echo "PASS claude/output-styles/quill.md symlinked under the scratch HOME"
+else
+  echo "FAIL claude/output-styles/quill.md not symlinked under the scratch HOME: $(ls -la "$tmp/home/.claude/output-styles/quill.md" 2>&1)"; fails=1
+fi
 if [ -L "$tmp/home/.gemini/config/plugins/chris-flow" ] \
    && [ "$(readlink "$tmp/home/.gemini/config/plugins/chris-flow")" = "$repo/flow/agy" ]; then
   echo "PASS agy plugin symlinked under the scratch HOME"
