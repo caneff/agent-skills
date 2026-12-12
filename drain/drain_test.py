@@ -5485,6 +5485,7 @@ def test_a_pr_without_a_two_way_door_goes_to_chris_and_is_not_merged_2424(sb, do
     assert "handed to Chris: https://example.test/pull/101 one-way door:" in r.stdout
     assert "merged  " not in r.stdout
     assert "ready-for-human" in sb.labels(1)
+    assert not [c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]]
 
 
 def test_one_way_prs_in_a_row_do_not_stop_the_loop_2424(sb):

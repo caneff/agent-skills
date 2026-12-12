@@ -77,7 +77,7 @@ building another ticket (#2301).
 tickets); `--once` stops after one bundle.
 
 A PR whose body does not call its door two-way (`pr_settle.door_refusal`, #2424)
-is not merged: once the other checks pass it is handed to Chris with that
+is not merged: once the checks below pass it is handed to Chris with that
 reason, with no retry, and counts toward no run of failures.
 
 Then it checks (the PR is not draft, CLEAN once `implement/pr_settle.py` has
@@ -2000,9 +2000,6 @@ def verify_pr(ctx, branch, anchor, kind):
     view["closes"] = sorted(closed)
     check_merge(ctx, branch, view)
     visual_check(ctx, branch, view)
-    refused = pr_settle.door_refusal(view["body"])
-    if refused:  # after the checks, so Chris gets a PR they have passed
-        raise DoorHold(f"{view['url']} {refused}")
     return view
 
 
@@ -2642,7 +2639,7 @@ def work(ctx, anchor, others, resumed, started, kind):
                     view["headRefOid"],
                     ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker),
                 )
-            except pr_settle.OneWayError as exc:  # the body changed since the check
+            except pr_settle.OneWayError as exc:
                 raise DoorHold(f"{view['url']} {exc}") from exc
             except pr_settle.SettleError as exc:
                 raise DrainError(f"{view['url']} {exc}") from exc
