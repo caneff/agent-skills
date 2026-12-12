@@ -32,7 +32,8 @@ catch, and leave the rest: some mutants cannot change behavior.
 ## How it mutates
 
 - **Python**: cosmic-ray, narrowed by `cr-filter-git`, in a throwaway worktree
-  of `HEAD`, one mutant at a time. It runs
+  of `HEAD` (the checkout's `.venv` and `node_modules` linked in), one mutant
+  at a time. It runs
   `python -m pytest -x -q <sibling tests>` from the skills repo's `.venv`, so a
   mutant only another file's test would kill shows as a survivor.
 - **JavaScript**: StrykerJS with `--mutate <file>:<from>-<to>` per changed

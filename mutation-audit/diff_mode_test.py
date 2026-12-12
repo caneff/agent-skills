@@ -186,3 +186,26 @@ def test_python_is_never_mutated_in_the_callers_checkout(tmp_path):
     assert run.returncode == 0, run.stderr
     ran_in = set(seen.read_text().splitlines())
     assert ran_in and str(repo.resolve()) not in ran_in
+
+
+def test_the_repos_installed_dependencies_reach_the_throwaway_worktree(tmp_path):
+    test = (
+        "from pathlib import Path\n\nimport mod\n\n\n"
+        "def test_new():\n"
+        "    assert Path('node_modules/dep').exists()\n"
+        "    assert Path('.venv/dep').exists()\n"
+        "    assert mod.new(50)\n"
+    )
+    base = _repo(
+        tmp_path,
+        {"mod.py": OLD, "mod_test.py": test, ".gitignore": "node_modules\n.venv\n"},
+        {"mod.py": NEW},
+    )
+    for folder in ("node_modules", ".venv"):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "dep").write_text("")
+    run, _ = _diff(tmp_path, base)
+    assert run.returncode == 0, run.stderr
+    # Removing the worktree removes the links, not what they point at.
+    assert (tmp_path / "node_modules" / "dep").exists()
+    assert (tmp_path / ".venv" / "dep").exists()

@@ -82,6 +82,10 @@ def _head_worktree(top):
         tree = str(Path(tmp) / "tree")
         _git("-C", top, "worktree", "add", "-q", "--detach", tree, "HEAD")
         try:
+            # Untracked installs the tests may need; a worktree has neither.
+            for name in (".venv", "node_modules"):
+                if Path(top, name).is_dir() and not Path(tree, name).exists():
+                    Path(tree, name).symlink_to(Path(top, name))
             yield tree
         finally:
             os.chdir(top)
