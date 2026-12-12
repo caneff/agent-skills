@@ -836,7 +836,13 @@ def starts_job_run(command, depth=0):
 # `--git-hook-bypass` (#2421): the commit-identity guard is a git hook.
 
 # git's global options whose value is the next word.
-GIT_GLOBAL_TAKES_VALUE = {"-C", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
+GIT_GLOBAL_TAKES_VALUE = {
+    "-C",
+    "--git-dir",
+    "--work-tree",
+    "--namespace",
+    "--exec-path",
+}
 # `git commit` options whose value is the next word, so a `-n` there is text.
 # The short ones: a required value (`-m x`, `-mx`), or an optional one that
 # can only be attached (`-Skey`).
