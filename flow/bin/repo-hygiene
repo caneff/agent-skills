@@ -143,13 +143,18 @@ def check_worktrees(repo, slug, args):
     return found
 
 
+def stale_before(args):
+    """The epoch second a last change must be older than to count as --stale-days old."""
+    return time.time() - args.stale_days * 86400
+
+
 def check_branches(repo, slug, args):
     base = f"origin/{default_branch(repo)}"
     heads, tips = open_pr_heads(need(slug)), merged_pr_tips(slug)
     in_use = {b for _, b in worktrees(repo) if b}
     current = git(repo, "branch", "--show-current").strip()
     merged = set(git(repo, "branch", "--merged", base, "--format=%(refname:short)").split())
-    found, cutoff = [], time.time() - args.stale_days * 86400
+    found, cutoff = [], stale_before(args)
     skip = {base.removeprefix("origin/"), current} | in_use
     for line in git(repo, "for-each-ref", "refs/heads",
                     "--format=%(refname:short) %(objectname) %(committerdate:unix)").splitlines():
@@ -175,12 +180,12 @@ def check_open_prs(repo, slug, args):
     if any(p["mergeable"] == "UNKNOWN" for p in prs):
         time.sleep(MERGEABLE_WAIT_S)
         prs = gh_list(slug, "pr", fields, "--state", "open")
-    found = []
+    found, cutoff = [], stale_before(args)
     for p in prs:
         why = []
-        days = int((time.time() - datetime.fromisoformat(p["updatedAt"]).timestamp()) // 86400)
-        if days >= args.stale_days:
-            why.append(f"untouched for {days} days")
+        updated = datetime.fromisoformat(p["updatedAt"]).timestamp()
+        if updated < cutoff:
+            why.append(f"untouched for {int((time.time() - updated) // 86400)} days")
         if p["mergeable"] == "CONFLICTING":
             why.append("in conflict")
         elif p["mergeable"] != "MERGEABLE":

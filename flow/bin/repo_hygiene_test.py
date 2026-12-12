@@ -24,7 +24,9 @@ STUB_GH = """#!PYTHON
 # Answers `gh <noun> list` from $HYG_FIX/<noun>.json; $HYG_FIX/fail-<noun> makes it fail
 # with a valid-looking empty list on stdout, so only its exit status says it failed.
 # `workflow` is derived from run.json; `run --workflow W` is that workflow's runs, newest
-# first, cut to --limit; `pr --state merged` reads prmerged.json.
+# first, cut to --limit; `pr --state merged` reads prmerged.json. $HYG_FIX/pr-next.json
+# replaces pr.json after the first `pr list` that asks for `mergeable`, as GitHub's answer
+# changes once it has been asked to work mergeability out.
 import json, os, sys
 a = sys.argv[1:]
 noun = a[0]
@@ -45,7 +47,6 @@ elif noun == "pr" and arg("--state") == "merged":
     print(open(f"{fix}/prmerged.json").read())
 else:
     print(open(f"{fix}/{noun}.json").read())
-    # `pr-next.json` is what GitHub answers once asked about mergeability before
     if noun == "pr" and "mergeable" in arg("--json") and os.path.exists(f"{fix}/pr-next.json"):
         os.replace(f"{fix}/pr-next.json", f"{fix}/pr.json")
 """
@@ -519,6 +520,12 @@ def test_stale_days_sets_how_long_an_open_pr_may_sit(world):
     world.gh(pr=[open_pr(3, days=5)])
     assert "#3" in section(world.run("--stale-days", "4").stdout, "open PRs")
     assert section(world.run().stdout, "open PRs").strip() == "none"
+
+
+def test_open_pr_exactly_stale_days_old_is_stale(world):
+    world.gh(pr=[open_pr(3, days=5)])
+    assert "#3" in section(world.run("--stale-days", "5").stdout, "open PRs")
+    assert section(world.run("--stale-days", "6").stdout, "open PRs").strip() == "none"
 
 
 def test_conflict_state_github_has_not_computed_yet_is_asked_again(world):
