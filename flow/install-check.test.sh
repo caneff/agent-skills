@@ -21,7 +21,12 @@ fixture() { # fixture <name> -> sets FLOW and HOME_DIR
   printf 'EXTERNAL_HOOKS=(ext.sh)\nUNREGISTERED_BY_DESIGN=(quiet.sh)\nSOURCED_LIBS=(a-lib.sh)\n' > "$FLOW/hooks-manifest.sh"
   declare -f repoint_bashrc_line >> "$FLOW/hooks-manifest.sh"
   for h in a.sh a-lib.sh b.sh quiet.sh a.test.sh; do : > "$FLOW/claude/hooks/$h"; done
-  mkdir -p "$FLOW/bin"; : > "$FLOW/bin/wsl-interop-repoint.sh"
+  mkdir -p "$FLOW/bin"
+  # The live script, so its `claude` function is what the check reads; no socket
+  # directory, so sourcing it starts no Windows process.
+  printf 'WSL_INTEROP_SOCKET_DIR=%q\n. %q\n' "$tmp/no-sockets" "$here/bin/wsl-interop-repoint.sh" \
+    > "$FLOW/bin/wsl-interop-repoint.sh"
+  mkdir -p "$HOME_DIR/bin"; printf '#!/bin/sh\n' > "$HOME_DIR/bin/claude"; chmod +x "$HOME_DIR/bin/claude"
   printf '# theirs\n%s\n' "$(repoint_bashrc_line "$FLOW/bin/wsl-interop-repoint.sh")" > "$HOME_DIR/.bashrc"
   cat > "$FLOW/claude/settings.json" <<JSON
 {"env":{"BASH_ENV":"$FLOW/bin/wsl-interop-repoint.sh"},"hooks":{"PreToolUse":[{"hooks":[
@@ -32,7 +37,7 @@ JSON
 }
 case_() {
   local name=$1 want=$2 needle=$3 out rc
-  out=$(bash "$check" --home "$HOME_DIR" --flow "$FLOW" 2>&1); rc=$?
+  out=$(PATH="$HOME_DIR/bin:$PATH" bash "$check" --home "$HOME_DIR" --flow "$FLOW" 2>&1); rc=$?
   if [ "$rc" != "$want" ]; then echo "FAIL: $name — want exit $want, got $rc"; echo "  out: $out"; fails=1; return; fi
   if [ -n "$needle" ] && [[ "$out" != *"$needle"* ]]; then echo "FAIL: $name — output missing '$needle'"; echo "  out: $out"; fails=1; return; fi
   echo "PASS: $name"
@@ -112,6 +117,53 @@ case_ "a BASH_ENV with the right name in the wrong checkout fails" 1 "env.BASH_E
 fixture bad-settings
 printf '{nope' > "$FLOW/claude/settings.json"
 case_ "settings.json jq cannot read is not reported as a missing key" 2 "cannot read env.BASH_ENV"
+
+# A `claude` launched from a pane shell must repoint first (#1625): an alias,
+# a later definition, or the plain binary bypasses it.
+fixture claude-alias
+printf 'alias claude="command claude"\n' >> "$HOME_DIR/.bashrc"
+case_ "a claude alias in ~/.bashrc fails, naming the launch repoint" 1 "claude in an interactive shell resolves to [alias]"
+fixture claude-redefined
+printf 'claude() { command claude "$@"; }\n' >> "$HOME_DIR/.bashrc"
+case_ "a later claude function that skips the repoint fails" 1 "claude in an interactive shell is a function that skips"
+fixture claude-plain
+printf '# theirs\n' > "$HOME_DIR/.bashrc"
+case_ "with the repoint not sourced, claude is the plain binary and fails" 1 "claude in an interactive shell resolves to [file]"
+fixture claude-unanswered
+printf 'exit 3\n' > "$HOME_DIR/.bashrc"
+case_ "an interactive shell that never answers fails, not reads as no claude" 1 "could not ask an interactive shell"
+fixture claude-absent
+printf 'PATH=/usr/bin:/bin\n%s\n' "$(repoint_bashrc_line "$FLOW/bin/wsl-interop-repoint.sh")" > "$HOME_DIR/.bashrc"
+case_ "with no claude on an interactive PATH there is nothing to wrap" 0 ""
+
+# A Windows MCP server started outside windows-session-exec can land in
+# session 0 (#2201): BASH_ENV never reaches an .exe, and a live boot socket does.
+mcp() { # mcp <jq filter building .claude.json>
+  jq -n --arg wrap "$FLOW/bin/windows-session-exec" "$1" > "$HOME_DIR/.claude.json"
+}
+fixture mcp-bare-exe
+mcp '{mcpServers: {win: {command: "/mnt/c/x/win.exe", args: ["serve"]}}}'
+case_ "an MCP server run as a bare .exe fails, naming it" 1 "MCP server win starts a Windows program"
+fixture mcp-bash-exe
+mcp '{mcpServers: {win: {command: "env", args: ["bash", "-c", "exec /mnt/c/x/Win.EXE serve"]}}}'
+case_ "an .exe reached through a shell, outside the launcher, fails" 1 "MCP server win starts a Windows program"
+fixture mcp-project-exe
+mcp '{projects: {"/p": {mcpServers: {pw: {command: "powershell.exe", args: []}}}}}'
+case_ "a project-scoped Windows MCP server fails too" 1 "MCP server pw starts a Windows program"
+fixture mcp-script-exe
+printf '#!/bin/sh\nexec "/mnt/c/x/Thing.exe" "$@"\n' > "$FLOW/bin/thing-wait"; chmod +x "$FLOW/bin/thing-wait"
+mcp '{mcpServers: {thing: {command: "'"$FLOW/bin/thing-wait"'", args: []}}}'
+case_ "a script command that execs an .exe itself fails" 1 "MCP server thing starts a Windows program"
+fixture mcp-script-launched
+printf '#!/bin/sh\nexec windows-session-exec "/mnt/c/x/Thing.exe" "$@"\n' > "$FLOW/bin/thing-wait"; chmod +x "$FLOW/bin/thing-wait"
+mcp '{mcpServers: {thing: {command: "'"$FLOW/bin/thing-wait"'", args: []}}}'
+case_ "a script command that starts its .exe through the launcher passes" 0 ""
+fixture mcp-wrapped
+mcp '{mcpServers: {win: {command: $wrap, args: ["/mnt/c/x/win.exe", "serve"]}, docs: {command: "uvx", args: ["docs-mcp"]}, web: {type: "http", url: "https://x"}}, projects: {"/p": {}}}'
+case_ "a launched-through Windows server and non-Windows servers pass" 0 ""
+fixture mcp-unreadable
+printf '{nope' > "$HOME_DIR/.claude.json"
+case_ "a ~/.claude.json jq cannot read is not read as no servers" 2 "cannot read MCP servers"
 
 fixture dropped-hook
 # The repo root is the fixture's parent, as in the real tree: the BASH_ENV check

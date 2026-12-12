@@ -85,8 +85,10 @@ inserts text, while a Claude in a new window pastes fine), check the socket
 first: read `WSL_INTEROP` from `/proc/<claude pid>/environ` and test it with
 `[ -S ... ]`. Claude reads the image through `powershell.exe`, and on a dead
 socket that lands in Windows session 0, where the clipboard reads empty.
-`wsl-interop-repoint.sh` repairs shells and Bash tool calls, never a running
-Claude, and restarting in the same pane inherits the pane shell's dead socket.
+`wsl-interop-repoint.sh` repairs shells, Bash tool calls and each `claude`
+launch from a pane shell (its `claude` function, #1625), never a Claude already
+running. A pane shell started before that function existed lacks it, so a
+restart there inherits the dead socket until the shell sources the script again.
 **Preferred fix, no restart (worked 2026-11-11):** the dead path is a file
 path Claude resolves on each paste, and `/run/WSL/<pid>_interop` for a dead
 pid is simply gone. Point it at a live socket and every stuck Claude pastes
@@ -96,7 +98,9 @@ again: `sudo ln -s /run/WSL/<live>_interop /run/WSL/<dead>_interop`, where
 links `1_interop -> 2_interop` this way. It lasts until WSL restarts or the
 live socket's process dies; undo with `sudo rm`.
 
-The restart fix, tried 2026-11-03: `/exit`, then at that pane's shell:
+The restart fix: `/exit`, then `claude --resume <session id>` at that pane's
+shell; the `claude` function repoints before the binary starts. In a pane shell
+older than the function (`type -t claude` prints `file`), source it first:
 
 ```
 source ~/.agents/skills/flow/bin/wsl-interop-repoint.sh && cd <dir> && claude --resume <session id>
@@ -180,10 +184,13 @@ after launch, and the clipboard with `Get-Clipboard`. To tell this failure, read
 A live socket does not settle it either, since some live sockets reach session 0.
 
 `flow/bin/wsl-interop-repoint.sh` (its header names what carries it) moves a
-dead `WSL_INTEROP` to a socket reaching a user session, in each new shell. A
-shell already running when its socket died, a Claude session started before
-`BASH_ENV` landed, and a live socket reaching session 0 all miss it; for those,
-run the one call through a new shell, which treats unset as dead:
+dead `WSL_INTEROP` to a socket reaching a user session, in each new shell and at
+each `claude` launch. A Windows MCP server starts through
+`flow/bin/windows-session-exec`, which also passes over a live socket reaching
+session 0, such as the boot-time `/run/WSL/2_interop`. A shell already running
+when its socket died, a Claude already running on a dead socket, and a live
+socket reaching session 0 all miss the shell repoint; for those, run the one
+call through a new shell, which treats unset as dead:
 
 ```
 env -u WSL_INTEROP BASH_ENV="$HOME/.agents/skills/flow/bin/wsl-interop-repoint.sh" bash -c '<the call>'

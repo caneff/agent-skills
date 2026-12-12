@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# windows-session-exec <program> [args...] — run a program that starts Windows
+# processes (an MCP server's .exe) on a WSL_INTEROP socket reaching a signed-in
+# Windows session, then exec it with stdio untouched (#1625, #2201).
+#
+# Why not the shell repoint alone: a server whose command is an .exe never runs
+# bash, so BASH_ENV never reaches it; and that repoint keeps any live socket,
+# while the boot-time /init socket (/run/WSL/2_interop) is live and reaches
+# session 0, which has no desktop. So this drops the inherited socket and lets
+# wsl-interop-repoint.sh choose, by its rules and time limit (its header). When
+# nothing reaches a user session the inherited value comes back and the
+# program runs unchanged.
+#
+# The registration command, and the install check that names a Windows MCP
+# server started without this: computer-use/SKILL.md § Backends.
+[ $# -gt 0 ] || { echo "usage: windows-session-exec <program> [args...]" >&2; exit 2; }
+inherited_set=${WSL_INTEROP+1}
+inherited=${WSL_INTEROP-}
+unset WSL_INTEROP
+# shellcheck source=wsl-interop-repoint.sh
+. "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/wsl-interop-repoint.sh"
+if [ -z "${WSL_INTEROP-}" ] && [ -n "$inherited_set" ]; then
+  export WSL_INTEROP="$inherited"
+fi
+exec "$@"
