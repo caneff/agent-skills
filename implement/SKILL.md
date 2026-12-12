@@ -475,9 +475,12 @@ round follows steps 2–3 below keyed on the spec number:
      can read. A finding whose failure cannot occur here is disputed under the
      reachability bar below, whatever its rating.
 
-   A `fixed` finding that carries a `Class check:` line also gets that check
-   filed as its own ticket (`/file-ticket`, after the same open-issue search
-   as `moved`), and its Decisions made line names the ticket.
+   Every valid finding that carries a `Class check:` line, fixed or moved
+   (the foreign-repo `disputed` below included), also gets that check filed
+   with `/file-ticket`, as a class check under
+   `~/.agents/skills/flow/claude/WORKFLOW.md` § Before filing a ticket, and its
+   Decisions made line names the ticket. On a repo that is not Chris's, the
+   command it hands back goes in "PR up" (§ Someone else's repo).
 
    Fanning the fixes out across sub-workers: the Build bullet on fanning out sub-workers (§ Build) renders it with `fanout-brief.py`,
    `--finding` per id (#1620), never a hand-typed task.

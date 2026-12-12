@@ -122,9 +122,9 @@ honest count and the report's absolute path.
 - **NOT RUN** — a `vt-callout warn` naming everything you could not check. Never a
   clean bill you did not earn.
 
-**One ticket per CHECK.** Search the repo's open issues for the rule or the check first,
-and cite an open one that already covers it. Otherwise file it with `/file-ticket`, one
-ticket per check, its body holding the rule's text, the replacement and the violation
+**One ticket per CHECK**, each a class check under
+`~/.agents/skills/flow/claude/WORKFLOW.md` § Before filing a ticket. File it with
+`/file-ticket`, its body holding the rule's text, the replacement and the violation
 count. In an `/all-audits` sweep (the prompt names a manifest path) file nothing: the sweep
 writes to the tracker only after its one approval, so each CHECK row reads `ticket: not
 filed` and stays one ticket of its own when the sweep lands it.

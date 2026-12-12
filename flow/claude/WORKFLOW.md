@@ -140,7 +140,9 @@ Before any ticket is filed — a review follow-up, a controller observation, a
 retro digest item — the open issues on the same file or component are
 searched. When one exists, the item goes onto it as a comment
 (`gh issue comment <n>`) instead of a new issue. Work under about two minutes
-is done on the spot, never ticketed. Why: a ticket per observation floods
+is done on the spot, never ticketed. A proposed class check (a lint rule or
+structural test for a whole class of mistake) is its own ticket: only an open ticket for
+that same check takes it, as a comment. Why: a ticket per observation floods
 the queue with one-paragraph items on components that already have an open
 ticket (`docs/research/2026-10-04-agent-ticket-inflation.md`). The teaching hook
 `hooks/teach-filing.sh` shows this section on the first `gh issue create` of

@@ -241,6 +241,8 @@ An area closes on its own.
   review and, on a repo with a live gate, a live run. A draft sliced per
   finding came to 47 tickets where the same scope fit in 21, and past sweeps
   filed 23 to 36 (Chris, 2026-12-06: "group like that in the future").
+  One exception: each `audit-instructions` CHECK ruled ACT is its own ticket,
+  never merged with another and not counted toward the twenty.
 - **A ticket that crosses areas** goes in the spec of the area whose code it
   changes most, with a native blocker edge to the other area's ticket. The two
   areas do not merge.
