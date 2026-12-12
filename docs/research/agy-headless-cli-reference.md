@@ -278,3 +278,21 @@ adds `--memory 0` only without one, so a background job under `agy` has no memor
 `agy` has no way to set the text of a pending prompt without deciding it: `ask` is swallowed
 by the `command(*)` allow, and `force_ask` adds prompts Claude's hook never adds (headless,
 each one ends the run). It also names the slice by a run file's Claude agent id.
+
+## 11. `settings.json` behind a symlink
+
+Observed on `agy` 1.5.29, 2026-12-12 (#2413): interactive `agy` in a scratch `HOME` whose
+`.gemini/antigravity-cli/settings.json` was a symlink to a file in another directory. The
+link was restored before each step.
+
+| Write | Link after | Link target |
+|---|---|---|
+| first-run screens finished | regular file | unchanged |
+| "Yes, I trust this folder" | regular file, with the new `trustedWorkspaces` | unchanged |
+| "always allow ... (Persist to settings.json)" | regular file, with the new `permissions.allow` entry | unchanged |
+| `/quit` with no setting to add | still a link | unchanged |
+
+So every write replaced the link and left the repo file stale: linking this file the way
+`flow/install.sh` links Claude's does not work. The system calls behind the write were not
+traced. A `/config` change and an `altScreenMode` write on quit were not probed. A symlinked
+parent directory was not tried.
