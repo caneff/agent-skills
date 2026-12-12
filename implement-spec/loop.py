@@ -585,14 +585,15 @@ def with_run_jobs(in_flight, run):
     return with_jobs
 
 
-def render_dispatch(picked, held, run_id, repo):
+def render_dispatch(picked, notes, run_id, repo):
     """One `dispatch` line per pick and the `implement-dispatch` command
     under it — carrying `--run <run-id>`, so
     the flag a run owes every plain dispatch (`implement-spec/SKILL.md` § The
     loop step 8) is in the line the controller runs rather than in prose, and
     `--repo <checkout>`, the run's recorded target: `implement-dispatch`
     resolves issue numbers against a checkout, and the controller's cwd may be
-    another repo's (#1190)."""
+    another repo's (#1190). `notes` are the `held` lines and the `overlap`
+    lines of clumps dispatched past an overlap."""
     lines = []
     for c in picked:
         lines.append(
@@ -606,20 +607,20 @@ def render_dispatch(picked, held, run_id, repo):
             + clump
             + f" --run {run_id} --repo {shlex.quote(repo)}"
         )
-    for entry in held:
+    for entry in notes:
         # `same_tick` names the other candidate this tick picked ahead of it;
         # otherwise the holder is a live workspace.
         where = "this tick" if entry.get("same_tick") else f"in {entry['workspace']}"
-        if "waived" in entry:
+        if entry.get("dispatched"):
             lines.append(
-                f"waived    #{key_of(entry['clump'])}  shared-file hold by "
+                f"overlap   #{key_of(entry['clump'])}  dispatched past "
                 f"#{entry['holder']} {where}  over {', '.join(entry['over'])}: "
-                f"{entry['waived']}"
+                "the later lander merges the integration branch"
             )
             continue
         lines.append(
             f"held      #{key_of(entry['clump'])}  by #{entry['holder']} "
-            f"{where}  over {', '.join(entry['over'])}"
+            f"{where}  over {', '.join(entry['over'])}: {entry['reason']}"
         )
     return "\n".join(lines) or "nothing to dispatch"
 
@@ -677,9 +678,7 @@ def cmd_dispatch(args):
     else:
         in_flight = with_workspace_diffs(in_flight)
     free = max(args.free, 0)
-    waivers = {
-        w["ticket"]: w["reason"] for w in run["waivers"] if w["hold"] == "shared-file"
-    }
+    holds = {h["ticket"]: h["reason"] for h in run["holds"]}
     # Measured before any early return: a broken herdr or `ps` must
     # refuse here too, not hide behind "nothing to dispatch".
     count, counter, working, unlisted = agents.agent_count(args)
@@ -704,7 +703,7 @@ def cmd_dispatch(args):
         # live workspace holds which candidate whatever stopped the
         # dispatch.
         print("nothing to dispatch: every free slot is held by a declared job")
-        held = frontier(candidates, unsettled, waivers)["held"]
+        held = frontier(candidates, unsettled, holds)["held"]
         print(render_dispatch([], held, args.run, repo))
         return 0
     live = len(unsettled)
@@ -716,9 +715,9 @@ def cmd_dispatch(args):
             print(f"loop.py: {refusal}", file=sys.stderr)
         return 1
     print(agents.render_peak(count, live, room, working, unlisted))
-    state = frontier(candidates, unsettled, waivers)
-    picked, same_tick_held = picks(state, room, waivers)
-    lines = render_dispatch(picked, state["held"] + same_tick_held, args.run, repo)
+    state = frontier(candidates, unsettled, holds)
+    picked, notes = picks(state, room, holds)
+    lines = render_dispatch(picked, state["held"] + notes, args.run, repo)
     if room < cores["room"]:
         lines = f"box: room for {room} of {cores['room']}\n{lines}"
     print(lines)

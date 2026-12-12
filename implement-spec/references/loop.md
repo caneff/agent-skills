@@ -88,14 +88,25 @@ exploration budget for an answer that is already on file.
 one closure is not a hub however central it looks: nothing else in the queue
 closes over it.
 
-## The exclusion rule and what it costs
+## The overlap rule and what it costs
 
-A clump whose closure overlaps a live workspace's closure is **off the
-frontier**. A controller reading only "open, unblocked, unclaimed" would
-dispatch straight into a collision — two workers editing one file, which is a
-merge conflict the controller caused. Overlap (`holds.overlap`) is one rule
-for a live workspace and for a clump picked earlier the same tick: a shared
-file, or a file under a directory the other clump names.
+A clump whose closure overlaps a live workspace's closure is **dispatched
+anyway** (#2357). It used to be held off the frontier, so no worker would edit
+a file another held; that left slots empty. `docs/agents/friction-log.md` has
+16 entries where a hold idled slots and one where a conflict between slices
+cost real time, and the standing rule is never to hold work back to avoid a
+rebase or a small conflict. The cost of the new default: more conflicts in the
+merge tail, resolved by the later lander, whose worker merges the integration
+branch and reruns. `loop.py dispatch` says each overlap with an `overlap` line
+(clump, the live workspace or earlier pick, the shared paths), so the
+controller can tell that worker. Overlap (`holds.overlap`) is one rule for a
+live workspace and for a clump picked earlier the same tick: a shared file, or
+a file under a directory the other clump names.
+
+**A hold request** is the only thing that holds a clump on an overlap: a
+ruling asks for it per ticket (`implement-spec/SKILL.md` § Holding a clump on
+a shared file), and the clump is then held exactly as every clump used to be,
+its `held` line naming the reason.
 
 Among what is left, `picks` offers the free slots **widest closure first**
 (#1026, grill Q12): a sweep ticket touching many files would otherwise go out
@@ -104,21 +115,17 @@ files for its whole run. Sorted before the same-tick guard walks the list, so
 a wide clump is offered a slot ahead of narrower ones instead of sitting
 behind them in ticket order.
 
-The cost: a slot can go unfilled that ticket order would have filled. Two
-free slots, nothing in flight, a wide clump sharing a file with two narrower
-ones — widest-first picks the wide one, and the same-tick guard then holds
-both narrower ones over its file, leaving the second slot idle until the
-next landing. Ticket order would have filled it from whichever narrower
-clump came first. That is the same-tick guard's ordinary behaviour, not a
-bug in the sort — the run drains a slot behind schedule rather than into a
-collision.
+The cost: a run drains out of ticket order, because the wide clump goes
+first. With a hold requested on the narrower clumps, a slot can also go
+unfilled that ticket order would have filled: the same-tick guard holds them
+over the wide clump's file until the next landing.
 
 A shared **parent directory** does not hold (#1695, reversing #1342's
 directory hold): it ran spec runs one slice at a time on 3 to 5 slots, the
-worst about 7½ hours serially with four slots idle. Only a shared file holds,
-and a directory a ticket *names* holds the files under it (#1406): a clump
-listing `examples/hit-counts` must not go out beside a live worker editing
-`examples/hit-counts/build_size.py` (spec-649-smcc). The cost: a ticket body
+worst about 7½ hours serially with four slots idle. Only a shared file
+overlaps, and a directory a ticket *names* overlaps the files under it
+(#1406): a clump listing `examples/hit-counts` beside a live worker editing
+`examples/hit-counts/build_size.py` is named as an overlap (spec-649-smcc). The cost: a ticket body
 names fewer files than its diff reaches, so two clumps naming disjoint files
 in one directory can still collide in the merge tail, as #1342 saw. That
 conflict is the worker's to resolve on rebase; the idle slots were the larger
@@ -134,14 +141,14 @@ its files, so a collision the closure would have named surfaces in the merge
 tail instead. Candidates and live clumps are both capped. When git cannot count
 the source files, the line says the cap was not applied.
 
-**A waiver** (#2364) is the way past this hold, per ticket and only on a
-ruling: `implement-spec/SKILL.md` § Waiving a hold. The standing ruling is
-never to hold work to dodge a rebase or a small conflict, and the hold above
-did that when one shared file or one wide include directive kept most of a
-spec's slices off the free slots.
+**A waiver** (#2364) was the way past the old hold, per ticket and only on a
+ruling. #2357 made the pass the default, because the hold kept most of a
+spec's slices off the free slots when one shared file or one wide include
+directive sat in many closures. The open-blocker waiver is unchanged
+(`implement-spec/SKILL.md` § Waiving a hold); `references/run-file.md` says
+what becomes of an older `shared-file` waiver.
 
-Both consequences are stated in the skill because neither is visible from the
-frontier's own definition:
+Two consequences, which a run with hold requests still has:
 
 - **A run drains out of ticket order.** From the #781 burn: after `#453`
   landed, the obvious next candidates were `#452`, `#457` and `#458` — all
@@ -149,11 +156,10 @@ frontier's own definition:
   family holding parked `#455`. The slot went to `#501` instead, outside
   `examples/` entirely. A reader who expects ascending ticket numbers reads
   that as a bug.
-- **One parked worker can hold a whole family.** On a repo with one hot
-  shared file, every candidate in that family stays off the frontier until
-  the worker holding it lands. That is starvation, it is the correct
-  behaviour, and the fix is to land or park-and-reconcile the holder — never
-  to dispatch into it.
+- **One parked worker can hold a whole family.** With hold requests on a
+  repo with one hot shared file, every requested candidate in that family
+  stays off the frontier until the worker holding it lands. The fix is to
+  land or park-and-reconcile the holder, or drop the request by ruling.
 
 ## The box check
 
