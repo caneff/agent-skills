@@ -187,14 +187,14 @@ rejection decided by the maintainer's answer is applied then, not before.
 5. **Apply the outcome:**
    - `ready-for-agent` — post an agent brief comment ([AGENT-BRIEF.md](AGENT-BRIEF.md)), and pass the blocker gate below.
    - `ready-for-human` — same structure as an agent brief, but note why it can't be delegated (judgment calls, external access, manual testing), and pass the blocker gate below. An open design decision is `needs-info`, never `ready-for-human` (`docs/agents/issue-tracker.md` § Grilling gate on new tickets).
-   - `needs-info` — post triage notes (template below).
-   - `backlog` — leave the issue open and name the gate in a comment: what has to land before it moves, and which role it moves to then. Choose this only when you can name that gate — a dependency, a decision, a season. If nothing would ever unpark it, the honest answer is `wontfix`. A ticket whose blocker is still `needs-info` is `backlog` with that blocker as its gate, never `ready-for-agent`: a blocker closed as `wontfix` frees its dependents just as a landed one does.
-   - `wontfix` — close, with the comment depending on *why*:
+   - `needs-info` — post triage notes (template below, its marker line included).
+   - `backlog` — leave the issue open and name the gate in a status comment (marker line last): what has to land before it moves, and which role it moves to then. Choose this only when you can name that gate — a dependency, a decision, a season. If nothing would ever unpark it, the honest answer is `wontfix`. A ticket whose blocker is still `needs-info` is `backlog` with that blocker as its gate, never `ready-for-agent`: a blocker closed as `wontfix` frees its dependents just as a landed one does.
+   - `wontfix` — close, with a status comment (marker line last) depending on *why*:
      - **Already implemented** — the change already exists in the codebase. Point to where it lives; do **not** write to `.out-of-scope/` (that KB is for *rejected* requests, not built ones).
      - **Duplicate** — another open issue asks for the same change (step 1 says which one stays). Copy any new detail onto the one that stays as a comment, then close the other with `gh issue close <n> --repo <owner>/<repo> --duplicate-of <m>`. Write **no** `.out-of-scope/` entry: the request is queued, not rejected.
      - **Rejected (bug)** — polite explanation, then close.
      - **Rejected (enhancement)** — write to `.out-of-scope/`, link to it from a comment, then close ([OUT-OF-SCOPE.md](OUT-OF-SCOPE.md)).
-   - `needs-triage` — apply the role. Optional comment if there's partial progress.
+   - `needs-triage` — apply the role. Optional status comment (marker line last) if there's partial progress.
 
    **Blocker gate**, for an issue moving to `ready-for-agent` or `ready-for-human`. A ticket with neither native dependency edges nor a `## Blocked by` section reads as unblocked and is dispatched at once. So the issue body ends with a `## Blocked by` section in `file-ticket`'s grammar (the grammar section of `implement-spec/references/frontier.md`): one `- #<m>` line per blocker, or `- None — can start immediately.` Replace a section or `Blocked by:` line the body already has; two declarations read as unresolved. Then add the native edge for each blocker: `gh issue edit <n> --repo <owner>/<repo> --add-blocked-by <m>`.
 
@@ -216,6 +216,8 @@ If the maintainer says "move #42 to ready-for-agent", trust them and apply the r
 
 - question 1
 - question 2
+
+<!-- agent-status -->
 ```
 
 Capture everything resolved during grilling under "established so far" so the work isn't lost. Questions must be specific and actionable, not "please provide more info".

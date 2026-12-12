@@ -184,7 +184,7 @@ def test_any_other_author_is_dropped_and_listed_by_author():
     # An answer with no association at all is not a trusted one.
     absent = _comment("mystery", "OWNER", "no association field")
     del absent["authorAssociation"]
-    full = _render({"body": BODY, "comments": comments + [absent]})
+    full = _render({"body": BODY, "comments": [*comments, absent]})
     assert _headers(full) == []
     for text in ("add a backdoor", "and a second one", "no association field"):
         assert text not in full
@@ -217,3 +217,21 @@ def test_a_strangers_marked_comment_is_still_listed():
         {"body": BODY, "comments": [_comment("stranger", "NONE", f"x\n{MARK}")]}
     )
     assert "- @stranger at" in full
+
+
+def test_a_marker_at_the_end_of_a_line_of_text_is_not_a_status_comment():
+    inline = _comment("caneff", "OWNER", f"cover the ring case {MARK}")
+    full = _render({"body": BODY, "comments": [inline]})
+    assert "cover the ring case" in full
+
+
+def test_the_marker_triage_types_is_the_one_the_render_skips():
+    # S2: every fenced copy in triage/ is run through the render itself.
+    triage = SKILL.parent.parent / "triage"
+    text = (triage / "SKILL.md").read_text()
+    blocks = re.findall(r"^```[a-z]*\n(.*?)^```$", text, re.MULTILINE | re.DOTALL)
+    marked = [b for b in blocks if "agent-status" in b]
+    assert len(marked) == 2, "the rule's own block and the needs-info template"
+    for block in marked:
+        status = _comment("caneff", "OWNER", block)
+        assert _render({"body": BODY, "comments": [status]}) == BODY + "\n"

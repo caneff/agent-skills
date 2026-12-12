@@ -12,6 +12,7 @@ ticket.
 """
 
 import contextlib
+import importlib.util
 import json
 import os
 import pathlib
@@ -894,12 +895,21 @@ def test_a_chooser_pick_that_was_not_offered_or_is_below_the_anchor_is_dropped(s
     assert sb.labels(1) == ["ready-for-agent"]
 
 
+def gemini_audit_module():
+    """`implement/gemini-audit.py`, whose `FETCH_RE` finds the ticket render in the skill."""
+    spec = importlib.util.spec_from_file_location(
+        "gemini_audit", Path(HERE).parent / "implement" / "gemini-audit.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def rendered(comments):
     """`implement/SKILL.md`'s ticket render of an issue carrying `comments`, all the owner's."""
+    assert shutil.which("jq"), "jq must be on PATH: this runs the skill's jq program"
     skill = Path(HERE).parent / "implement" / "SKILL.md"
-    program = re.search(
-        r"--json body,comments --jq '(.*?)'\n", skill.read_text(), re.DOTALL
-    ).group(1)
+    program = gemini_audit_module().FETCH_RE.search(skill.read_text())["program"]
     issue = {
         "body": "BODY",
         "comments": [
@@ -4844,6 +4854,9 @@ def test_anchor_on_a_downstream_spec_is_refused_before_a_resumable_bundle_is_tak
 def test_a_failed_wait_for_a_slot_withdraws_the_anchor_note_2301(sb):
     sb.write_state({1: {}})
     sb.drain("--once", env={"AT_CAP_TIMES": "9", "AWAIT_FAIL": "1"})
+    posted = [b for _, b in sb.raw_state()["comments"]]
+    assert any(b.startswith("drain anchor withdrawn:") for b in posted), posted
+    assert rendered(posted) == "BODY\n"
     hand_dispatch(sb, 1)
     sb.drain("--once", env={"HERDR_GONE": "1"})
     assert sb.labels(1) == ["in-progress"] and sb.handed_comment(1) == []
