@@ -16,5 +16,6 @@ Take the first move that fits:
    this session needs back.
 5. **`/compact`**, last: when none of the above fits.
 
-Every move but continue swaps this session's context for a lossy summary of
-it, so each needs a reason to beat the one above it.
+Every move but continue leaves context behind: the next phase starts from a
+lossy summary of this session, or, after `/clear`, from no summary at all. Each
+move needs a reason to beat the one above it.
