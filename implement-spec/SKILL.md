@@ -35,7 +35,17 @@ only bound across runs.
   as its stop.
 - **Started by typing `/implement-spec` in a session.** No controller sits
   above it. That session merges the integration PR by
-  `implement/SKILL.md` § The merge, and reports to Chris directly.
+  `implement/SKILL.md` § The merge, and reports to Chris directly. Its first
+  step, before the exploration pass and `runfile.py start`, is the
+  integration-branch command:
+
+  ```
+  implement-dispatch --repo <primary checkout> --spec <n> --branch-only
+  ```
+
+  It leaves `origin/spec-<n>` as `implement-dispatch --spec` would
+  (§ The integration branch), starting no session, and says which it did. A non-zero
+  exit stops the run: report its reason.
 
 Toward its slices it is a controller in every case: what a controller rules
 on is `implement/SKILL.md` § Control, and the merge is that file's § The merge.
@@ -555,13 +565,30 @@ new ticket.
    help text. Help text compresses; a conjunction reads as a disjunction and
    the ticket filed from it is wrong.
 
+## After a ruled spec change
+
+A ruling that changes what the spec says leaves slices cut from the old text on
+the frontier. In this order, dispatching no further slice until the last step:
+
+1. Keep the merged code. A slice already merged into `spec-<n>` stays open for
+   the integration PR to close; what the ruling makes wrong in it is work for
+   the new slices.
+2. Close every other open slice, its worker stopped first, with a comment
+   pointing at the ruling: `gh issue close <slice> --repo <owner/name> --reason
+   "not planned" --comment "Superseded by the ruled spec change: <url of the
+   ruling>"`.
+3. Edit the spec so its body says what was ruled.
+4. Re-run `/to-tickets <n>` from the code as it stands on `origin/spec-<n>`,
+   naming the ruling: its step 1 slices an already-sliced spec only then.
+
 ## The integration branch
 
 A spec with more than one slice is built on its **integration branch**,
 `spec-<n>`, and reaches the default branch in one PR (#1457, rulings 1a, 2a,
 4y, 5y; ADR 0006). `implement-dispatch --spec <n>` pushes `spec-<n>` off
-`origin/<default>`, or reuses an `origin/spec-<n>` already there, and this
-run's own workspace is on it. Each slice is dispatched onto it: its workspace
+`origin/<default>`, or reuses an `origin/spec-<n>` already there (a typed run
+gets the same from `--branch-only`, § The dispatcher), and a dispatched run's
+own workspace is on it. Each slice is dispatched onto it: its workspace
 branches from `origin/spec-<n>`, and it builds with TDD, its narrowed seam and
 the pre-report gate but no review wave (`implement/SKILL.md` § Review). This
 run merges each slice PR into `spec-<n>` by `implement/SKILL.md` § The merge
