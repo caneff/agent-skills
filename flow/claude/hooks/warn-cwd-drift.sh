@@ -36,12 +36,19 @@ case "$here/" in
 esac
 
 own_top=$(git -C "$own" rev-parse --show-toplevel 2>/dev/null) || own_top=$own
-if here_top=$(git -C "$here" rev-parse --show-toplevel 2>/dev/null); then
-  [ "$here_top" != "$own_top" ] || exit 0
-else
-  case "$here/" in "$own_top"/*) exit 0 ;; esac
-fi
+# Nothing under the own checkout's .claude/worktrees/ is part of it, whatever
+# git says there: a removed worktree's leftover directory resolves to the
+# checkout around it.
+case "$here/" in
+  "$own_top"/.claude/worktrees/*) ;;
+  *)
+    if here_top=$(git -C "$here" rev-parse --show-toplevel 2>/dev/null); then
+      [ "$here_top" != "$own_top" ] || exit 0
+    else
+      case "$here/" in "$own_top"/*) exit 0 ;; esac
+    fi ;;
+esac
 
-jq -n --arg c "warn-cwd-drift: that call left the session's cwd in $cwd, outside the worktree it started in ($start). Relative paths now resolve there; cd back or use absolute paths." \
+jq -n --arg c "warn-cwd-drift: that call left the session's cwd in $cwd, which is not part of the session's own checkout (the session started in $start). Relative paths now resolve there; cd back or use absolute paths." \
   '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext: $c}}'
 exit 0
