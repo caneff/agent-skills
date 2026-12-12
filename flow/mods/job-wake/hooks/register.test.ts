@@ -9,7 +9,7 @@ const ME = 'S1'
 // One run as `job-run` leaves it on disk: who started it, the pid file's
 // text, the code and line `job-run --status` answers, the progress lines and
 // the mod's own markers.
-type Job = { session: string; pid: string; status: [number, string]; progress: string[]; markers: Record<string, string>; group?: string }
+type Job = { session: string; pid: string; status: [number, string]; progress: string[]; markers: Record<string, string>; group?: string; launcher?: string }
 const job = (pid: string, status: [number, string], more: Partial<Job> = {}): Job => ({ session: ME, pid, status, progress: [], markers: {}, ...more })
 
 const ALIVE: [number, string] = [10, 'alive hunt pid=100 last=x']
@@ -19,9 +19,16 @@ const world = (on: any) => {
   const jobs: Record<string, Job> = {}
   const at = (name: string): Job => jobs[name] ?? (() => { throw new Error(`no job ${name}`) })()
   const wakes: string[] = []
+  // The session's agents as `$.agent.list()` gives them, and each message the
+  // mod sent one through `$.session.send`. `refuse` names an agent whose inbox
+  // turns the message away, with the reason.
+  const agents: { id: string; name?: string }[] = []
+  const sends: { to: string; text: string }[] = []
+  const refuse: Record<string, string> = {}
   const logs: string[] = []
   const faults = { statusThrows: false, progressGrepCode: undefined as number | undefined, drop: undefined as string | undefined }
-  const tool: { run: () => void; deny?: string } = { run: () => {} }
+  // `commands` is each Bash command as it reached the tool, after the mod.
+  const tool: { run: () => void; deny?: string; commands: string[] } = { run: () => {}, commands: [] }
   const clock = mock.clock(on)
   mock.env(on, { HOME: '/home/test' })
   on('session.id', () => ({ value: ME }))
@@ -34,7 +41,7 @@ const world = (on: any) => {
   on('fs.read', (_$: any, e: any) => {
     const m = file(e.path)
     const j = m === null ? undefined : jobs[m[1]!]
-    const text = j === undefined ? undefined : m![2] === 'pid' ? j.pid : m![2] === 'group' ? j.group : j.markers[m![2]!]
+    const text = j === undefined ? undefined : m![2] === 'pid' ? j.pid : m![2] === 'group' ? j.group : m![2] === 'launcher' ? j.launcher : j.markers[m![2]!]
     return text === undefined ? { deny: `ENOENT ${e.path}` } : { value: `${text}\n` }
   })
   on('fs.write', (_$: any, e: any) => {
@@ -70,11 +77,18 @@ const world = (on: any) => {
     wakes.push(e.text)
     return { text: e.text }
   })
-  on('tool.call', { tool: 'Bash' }, () => {
+  on('agent.list', () => ({ value: agents.map(a => ({ ...a })) }))
+  on('session.send', (_$: any, e: any) => {
+    if (refuse[e.to] !== undefined) return { isDelivered: false, reason: refuse[e.to] }
+    sends.push({ to: e.to, text: e.text })
+    return { isDelivered: true }
+  })
+  on('tool.call', { tool: 'Bash' }, (_$: any, e: any) => {
+    tool.commands.push(e.command)
     tool.run()
     return tool.deny === undefined ? { result: 'ran' } : { deny: tool.deny }
   })
-  return { jobs, at, wakes, logs, faults, clock, tool }
+  return { jobs, at, wakes, agents, sends, refuse, logs, faults, clock, tool }
 }
 
 // Runs one Bash call through the mod; `during` is what the command did to the
@@ -623,4 +637,96 @@ test('after a reload a group whose wake was sent stays quiet, and one never sent
   await w.clock.advance(POLL)
   expect(w.wakes.length).toBe(1)
   expect(w.wakes[0]).toContain('group N: all 2 jobs ended')
+})
+
+// A subagent's or teammate's job: its `launcher` file names the agent (#1902).
+test('a run whose launcher names a live agent wakes that agent, not the lead', async ($, on) => {
+  const w = world(on)
+  w.agents.push({ id: 'a-builder', name: 'variant-l' })
+  await bash($, w, START, () => {
+    w.jobs.hunt = job('100', ALIVE, { launcher: 'a-builder' })
+  })
+  w.at('hunt').status = DONE
+  await w.clock.advance(POLL)
+  expect(w.wakes).toEqual([])
+  expect(w.sends).toEqual([{ to: 'a-builder', text: `job-wake: job hunt: ${DONE[1]}\nprogress: ${JOBS}/hunt/progress` }])
+  expect(w.at('hunt').markers['woken-end']).toBe('100')
+  await w.clock.advance(POLL * 3)
+  expect(w.sends.length).toBe(1)
+})
+
+test('a run whose launcher has gone wakes the lead, naming the launcher', async ($, on) => {
+  const w = world(on)
+  await bash($, w, START, () => {
+    w.jobs.hunt = job('100', DONE, { launcher: 'a-gone' })
+  })
+  await w.clock.advance(POLL)
+  expect(w.sends).toEqual([])
+  expect(w.wakes).toEqual([
+    `job-wake: job hunt: ${DONE[1]}\nprogress: ${JOBS}/hunt/progress\nlaunched by agent a-gone, which is no longer in this session; the wake comes here instead`,
+  ])
+  expect(w.at('hunt').markers['woken-end']).toBe('100')
+})
+
+test('a launcher that turns the message away is named in the lead wake with its reason', async ($, on) => {
+  const w = world(on)
+  w.agents.push({ id: 'a-builder' })
+  w.refuse['a-builder'] = 'recipient refuses messages'
+  await bash($, w, START, () => {
+    w.jobs.hunt = job('100', DONE, { launcher: 'a-builder' })
+  })
+  await w.clock.advance(POLL)
+  expect(w.sends).toEqual([])
+  expect(w.wakes.length).toBe(1)
+  expect(w.wakes[0]).toContain('launched by agent a-builder, which did not take the message (recipient refuses messages)')
+})
+
+test('a run with no launcher wakes the lead exactly as before, with no launcher line', async ($, on) => {
+  const w = world(on)
+  w.agents.push({ id: 'a-builder' })
+  await bash($, w, START, () => {
+    w.jobs.hunt = job('100', DONE)
+  })
+  await w.clock.advance(POLL)
+  expect(w.sends).toEqual([])
+  expect(w.wakes).toEqual([`job-wake: job hunt: ${DONE[1]}\nprogress: ${JOBS}/hunt/progress`])
+})
+
+test('a group one agent launched wakes that agent once; a group of mixed launchers wakes the lead naming each', async ($, on) => {
+  const w = world(on)
+  w.agents.push({ id: 'a-builder' })
+  const fin = (n: string): [number, string] => [0, `finished ${n} rc=0 cause=exit ended=t`]
+  await bash($, w, { command: 'job-run ...', run_in_background: true }, () => {
+    w.jobs.m0 = job('10', fin('m0'), { group: 'mine', launcher: 'a-builder' })
+    w.jobs.m1 = job('11', fin('m1'), { group: 'mine', launcher: 'a-builder' })
+    w.jobs.x0 = job('20', fin('x0'), { group: 'mixed', launcher: 'a-builder' })
+    w.jobs.x1 = job('21', fin('x1'), { group: 'mixed' })
+  })
+  await w.clock.advance(POLL)
+  expect(w.sends.length).toBe(1)
+  expect(w.sends[0]!.to).toBe('a-builder')
+  expect(w.sends[0]!.text).toContain('group mine: all 2 jobs ended')
+  expect(w.wakes.length).toBe(1)
+  expect(w.wakes[0]).toContain('group mixed: all 2 jobs ended')
+  expect(w.wakes[0]).toContain('launched by: x0 a-builder, x1 this session')
+})
+
+test("a subagent's or teammate's job-run launch is named with its agent id; the lead's is left as typed", async ($, on) => {
+  const w = world(on)
+  await bash($, w, { ...START, agentId: 'a-builder' })
+  await bash($, w, { command: 'cd x && job-run --group g --name h1 -- a & job-run --name h2 -- b; job-run --status h1', agentId: 'a-builder' })
+  await bash($, w, START)
+  await bash($, w, { command: 'grep -r "job-run --name" .', agentId: 'a-builder' })
+  expect(w.tool.commands).toEqual([
+    "job-run --agent 'a-builder' --name hunt -- python3 hunt.py",
+    "cd x && job-run --agent 'a-builder' --group g --name h1 -- a & job-run --agent 'a-builder' --name h2 -- b; job-run --status h1",
+    START.command,
+    'grep -r "job-run --name" .',
+  ])
+})
+
+test('an agent id that is not a plain word is left off the command, so the wake falls back to the lead', async ($, on) => {
+  const w = world(on)
+  await bash($, w, { ...START, agentId: "a'; rm -rf ~; '" })
+  expect(w.tool.commands).toEqual([START.command])
 })

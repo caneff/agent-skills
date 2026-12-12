@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # job-run — run a job so that its death leaves a record.
 #
-#   job-run --name <name> [--group <group>] [--timeout <seconds>] [--memory <size>] [--stdin] -- <command> [args...]
+#   job-run --name <name> [--group <group>] [--agent <id>] [--timeout <seconds>] [--memory <size>] [--stdin] -- <command> [args...]
 #   job-run --check -- <command> [args...]
 #   job-run --status <name>
 #   job-run --wait <name>
@@ -21,6 +21,11 @@
 #            ($CLAUDE_CODE_SESSION_ID), empty when none did; the job-wake mod
 #            (flow/mods/job-wake/) finds a session's own jobs by it, and keeps
 #            its own `woken-*` markers beside it
+#   launcher the subagent or teammate that launched the run, present only when
+#            --agent named one. A subagent's or teammate's Bash call carries the
+#            session's id and nothing that names the agent, so the job-wake mod
+#            adds `--agent <its id>` to that call's job-run, and sends the
+#            run's wake to that agent rather than to the lead (#1902)
 #   group    the run's job group, present only when --group named one. The
 #            job-wake mod wakes the session once for a group — when the last
 #            member ends, or the first one fails (killed, rc not 0) — instead of
@@ -136,11 +141,12 @@ alive() { # alive <run dir>
   [ -n "$p" ] && kill -0 "$p" 2>/dev/null
 }
 
-name="" status="" wait_for="" group="" group_given=0 timeout="${JOB_RUN_TIMEOUT:-$DEFAULT_TIMEOUT}" pass_stdin=0 check_only=0 memory="${JOB_RUN_MEMORY-$DEFAULT_MEMORY}"
+name="" status="" wait_for="" group="" group_given=0 agent="" timeout="${JOB_RUN_TIMEOUT:-$DEFAULT_TIMEOUT}" pass_stdin=0 check_only=0 memory="${JOB_RUN_MEMORY-$DEFAULT_MEMORY}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --name)    [ $# -ge 2 ] || die "--name needs a value"; name="$2"; shift 2 ;;
     --group)   [ $# -ge 2 ] || die "--group needs a value"; group="$2"; group_given=1; shift 2 ;;
+    --agent)   [ $# -ge 2 ] || die "--agent needs a value"; agent="$2"; shift 2 ;;
     --timeout) [ $# -ge 2 ] || die "--timeout needs a value"; timeout="$2"; shift 2 ;;
     --memory)  [ $# -ge 2 ] || die "--memory needs a value"; memory="$2"; shift 2 ;;
     --stdin)   pass_stdin=1; shift ;;
@@ -460,12 +466,13 @@ mkdir -p "$dir" || die "cannot create $dir"
 
 # The previous run's pid and exit record go together, then the new pid lands: a
 # `--wait` racing this start sees `starting`, never the old run's verdict.
-rm -f "$dir/exit" "$dir/pid" "$dir/group" "$dir/timed_out" "$dir/memory" "$dir/unit"
+rm -f "$dir/exit" "$dir/pid" "$dir/group" "$dir/launcher" "$dir/timed_out" "$dir/memory" "$dir/unit"
 # Everything a reader pairs with the pid lands before it, so a new pid never
 # sits beside the previous run's output or owner.
 : > "$dir/progress"
 printf '%s\n' "${CLAUDE_CODE_SESSION_ID:-}" > "$dir/session"
 [ -n "$group" ] && printf '%s\n' "$group" > "$dir/group"
+[ -n "$agent" ] && printf '%s\n' "$agent" > "$dir/launcher"
 if [ -n "$unit" ]; then
   printf '%s\n' "$cap" > "$dir/memory"
   printf '%s\n' "$unit" > "$dir/unit"

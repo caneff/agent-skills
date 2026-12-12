@@ -300,7 +300,9 @@ defines them.
   however the command was spelled. When the Bash result carries a
   `job-wake: watching <n>` line, end the turn: the mod submits a prompt when
   the job ends, is killed or prints a failure line, naming the job, its
-  `--status` line and the matched line. When the result carries no such
+  `--status` line and the matched line. A subagent's or teammate's run
+  wakes that agent, by message, and the lead only when the agent is gone
+  or refuses it, the wake then naming the agent (#1902). When the result carries no such
   line, the mod is not loaded or has not seen the run yet: launch
   `job-run --wait <n>` as a `run_in_background` Bash call right after
   starting the job. It blocks until the run ends, prints the `--status` line
