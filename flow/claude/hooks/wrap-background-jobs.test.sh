@@ -38,6 +38,28 @@ cmd=$(printf '%s' "$body" | jq -r '.hookSpecificOutput.updatedInput.command // "
 [ "$rc" = 0 ] && [[ "$cmd" == job-run\ * ]] && [[ "$cmd" == *"sleep 30; echo done"* ]] \
   && ok "a background Bash call comes back running under job-run" \
   || no "a background Bash call comes back running under job-run" "rc=$rc cmd=$cmd"
+
+# A subagent's call names it to job-run, so its wake reaches it, not the lead
+# (#1902); the main thread's carries no agent_id and its command no --agent.
+sub=$(printf '%s' "$bg" | jq -c '. + {agent_id: "a-builder"}')
+got=$(fire withjr "$sub"); body=${got#*|}
+cmd=$(printf '%s' "$body" | jq -r '.hookSpecificOutput.updatedInput.command // ""' 2>/dev/null)
+[[ "$cmd" == "job-run --agent 'a-builder' --name "* ]] && [[ "$cmd" == *"sleep 30; echo done"* ]] \
+  && ok "a subagent's wrapped call names the agent with --agent" \
+  || no "a subagent's wrapped call names the agent with --agent" "cmd=$cmd"
+got=$(fire withjr "$bg"); body=${got#*|}
+cmd=$(printf '%s' "$body" | jq -r '.hookSpecificOutput.updatedInput.command // ""' 2>/dev/null)
+[[ "$cmd" == "job-run --name "* ]] \
+  && ok "the main thread's wrapped call carries no --agent" \
+  || no "the main thread's wrapped call carries no --agent" "cmd=$cmd"
+# An id that is not a plain word never reaches the command line: that run
+# records no launcher, and its wake goes to the lead.
+bad=$(printf '%s' "$bg" | jq -c '. + {agent_id: "a b; touch /tmp/x"}')
+got=$(fire withjr "$bad"); body=${got#*|}
+cmd=$(printf '%s' "$body" | jq -r '.hookSpecificOutput.updatedInput.command // ""' 2>/dev/null)
+[[ "$cmd" == "job-run --name "* ]] && [[ "$cmd" != *touch* ]] \
+  && ok "an agent_id that is not a plain word is left off the command" \
+  || no "an agent_id that is not a plain word is left off the command" "cmd=$cmd"
 [ "$(printf '%s' "$body" | jq -r '.hookSpecificOutput.updatedInput.run_in_background' 2>/dev/null)" = true ] \
   && ok "the rewritten call is still a background call" \
   || no "the rewritten call is still a background call" "$body"

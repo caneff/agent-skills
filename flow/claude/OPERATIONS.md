@@ -300,8 +300,16 @@ defines them.
   however the command was spelled. When the Bash result carries a
   `job-wake: watching <n>` line, end the turn: the mod submits a prompt when
   the job ends, is killed or prints a failure line, naming the job, its
-  `--status` line and the matched line. When the result carries no such
-  line, the mod is not loaded or has not seen the run yet: launch
+  `--status` line and the matched line. A run a subagent or teammate
+  started with `job-run` in its own Bash command, or as a background call
+  the hook wraps, wakes that agent by message (#1902). The lead gets the
+  wake, naming the agent and why, when the agent is gone, failed, was
+  killed, refuses the message or cannot be looked up. A `job-run` a script
+  starts, or a spelling the mod does not read, names no agent, and its
+  run wakes the lead as before (`LAUNCH` in
+  `flow/mods/job-wake/hooks/register.ts`).
+  When the result carries no such line, the mod is not loaded or has not
+  seen the run yet: launch
   `job-run --wait <n>` as a `run_in_background` Bash call right after
   starting the job. It blocks until the run ends, prints the `--status` line
   and wakes the session; exit 13 means the wait was interrupted, not that
