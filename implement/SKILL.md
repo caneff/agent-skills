@@ -470,12 +470,15 @@ round follows steps 2–3 below keyed on the spec number:
      `~/.agents/skills/flow/claude/WORKFLOW.md` § Before filing a ticket. An
      `in-progress` issue takes no finding, since its worker has already read
      it. Only when no open issue can take the finding does `/file-ticket` file
-     one. Work that takes under about two minutes is fixed now, never moved.
+     one.
    - `disputed: <why>`: the finding is wrong or cannot occur, in a reason Chris
      can read. A finding whose failure cannot occur here is disputed under the
      reachability bar below, whatever its rating.
 
-   Fanning the fixes out across sub-workers: the Build bullet on fanning out sub-workers (§ Build) renders it with `fanout-brief.py`,
+   A valid finding's `Class check:` line is filed too
+   (`flow/claude/WORKFLOW.md` § Before filing a ticket).
+
+   Fanning the fixes out: render with `fanout-brief.py` (§ Build),
    `--finding` per id (#1620), never a hand-typed task.
 
    **The reachability bar.** Stated here once, applied before a finding is
