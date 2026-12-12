@@ -3,8 +3,8 @@
 Pointer target for `flow/RULES.md` § Work, for a session doing this with no
 `implement` or `implement-spec` skill loaded; those skills carry the dispatch,
 review and merge procedure themselves. One lane: dispatch, control, wait,
-status, merge preconditions, end. § Adding a loop stands apart from the lane
-and applies with any skill loaded. Terms as `~/.agents/skills/GLOSSARY.md`
+status, merge preconditions, end. § Adding a loop, unlike the lane,
+applies with any skill loaded. Terms as `~/.agents/skills/GLOSSARY.md`
 defines them.
 
 ## Dispatch
