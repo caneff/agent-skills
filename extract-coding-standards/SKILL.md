@@ -157,11 +157,12 @@ in review. For every rule step 4 added or edited, search the whole codebase, not
 only the history range of step 1, and list each site that breaks it. Then either
 fix every listed site in the same change as the rule, or, when the sweep is too
 large to review alongside it, file one ticket with `/file-ticket` that covers
-all the rules and lists their sites.
+all the rules, then post the full site list as a comment on it, since the
+ticket body is capped at a few sentences.
 
 Done when every rule written has its list of breaking sites (or "none found",
 with the search that found none), and each listed site is fixed or in that
-ticket.
+ticket's comment.
 
 ### 6. Report
 
