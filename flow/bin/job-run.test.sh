@@ -992,7 +992,8 @@ JOB_RUN_KILL_GRACE=1 "$job_run" --serve "$p" --name stubborn -- sh -c 'trap "" T
 hpid=$!
 await_line "$tmp/stubborn.out" ts.net
 JOB_RUN_KILL_GRACE=1 timeout 30 "$job_run" --stop stubborn >/dev/null 2>&1; rc=$?
-wait "$hpid" 2>/dev/null
+# Bounded: a server nothing KILLs would otherwise hang the suite, not fail it.
+timeout 10 tail --pid="$hpid" -f /dev/null
 [ "$rc" = 0 ] && ! listening "$p" && [[ "$("$job_run" --status stubborn)" == stopped* ]] \
   && ok "--stop KILLs a server that ignores TERM" \
   || no "--stop KILLs a server that ignores TERM" "rc=$rc $("$job_run" --status stubborn)"
