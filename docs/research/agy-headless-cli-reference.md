@@ -218,3 +218,55 @@ Observed on `agy` 1.5.30, `gemini-4-neon-xhigh`, 2026-12-12: headless `agy -p` u
   `allow`, and with hooks exiting 1, `command(touch)` in `ask` still stopped `touch` and
   `command(mkdir)` in `deny` still stopped `mkdir`. So `permissions.ask` and `deny` are the
   backstop. Headless, a call that must prompt is denied and ends the run.
+
+## 10. Porting the other Claude hooks (#2415)
+
+Observed on `agy` 1.5.30, `gemini-4-neon-xhigh`, 2026-12-12, headless, the same way as section 9.
+
+**Text for the model on an allowed call**
+
+| Hook output | Reaches the model |
+|---|---|
+| `PreToolUse` `allow` with `reason` | no |
+| `PreToolUse` with `injectSteps` | no |
+| `PreInvocation` `injectSteps` `systemMessage` | **yes**, before the next model call |
+
+`PostToolUse` has only `overwriteResult`, which replaces a result the hook never sees. So
+`claude_hook_adapter.py` queues a Claude hook's `additionalContext` and `systemMessage`
+(`hooks/context_queue.py`) and `hooks/inject_context.py`, a `PreInvocation` hook, hands them
+over.
+
+**Tools and arguments**
+
+- `run_command`: `CommandLine`, `WaitMsBeforeAsync` (500 to 10000), `IsDaemon`,
+  `NotificationTimeoutSeconds`, `BypassSandbox`, `toolSummary`. There is no background flag:
+  a command still running at `WaitMsBeforeAsync` goes to the background, and the tool's own
+  description says to send 500 for one meant to run there. The adapter reads 500 or less,
+  or `IsDaemon`, as Claude's `run_in_background`.
+- File edits arrive as `write_file` (`Path`, `Content`) and `edit_file` (`Path`, `Target`,
+  `Replacement`). `init` also lists `write_to_file`, `replace_file_content`,
+  `multi_replace_file_content` and `sed_file`; their arguments were not seen.
+- A subagent's payload has its own `conversationId`, and `rootConversationId` names the
+  parent. There is no `agent_id`.
+
+**Order and rewriting**
+
+- Hooks run in the alphabetical order of their names, not file order.
+- `overwrite` works, and a later hook reads the rewritten command. So the one rewriting hook
+  is named `zz-wrap-background-jobs`.
+- A `deny` from any hook holds whatever the others answer. `force_ask` holds over a later
+  `allow`. `ask` does not prompt while `command(*)` is allowed.
+- **Native rules are matched against the rewritten command.** `bash -c 'mkdir x'` passed a
+  `command(mkdir)` deny. So the adapter leaves unwrapped any command that an `ask` or `deny`
+  rule of `~/.gemini/antigravity-cli/settings.json` names, and every command when that file
+  cannot be read. Rules saved per project are not read.
+
+**`job-run` under `agy`.** A command sees no `XDG_RUNTIME_DIR` and no
+`/run/user/<uid>/bus`, so `job-run`'s default 4G memory cap refuses the job.
+`job-run --memory 0` runs and records it. The rewritten command looks for the bus itself and
+adds `--memory 0` only without one, so a background job under `agy` has no memory cap.
+
+**Left out: `name-slice-ask.sh`.** It renames a prompt Claude was already going to show.
+`agy` has no way to set the text of a pending prompt without deciding it: `ask` is swallowed
+by the `command(*)` allow, and `force_ask` adds prompts Claude's hook never adds (headless,
+each one ends the run). It also names the slice by a run file's Claude agent id.

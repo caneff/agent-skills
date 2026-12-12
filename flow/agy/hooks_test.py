@@ -876,3 +876,232 @@ def test_footguns_guard_that_did_not_run_denies(
     out = json.loads(res.stdout)
     assert out["decision"] == "deny", out
     assert "did not run" in out["reason"]
+
+
+# The ported Claude hooks (#2415). `agy` puts no hook text on an allowed call in
+# front of the model except a `PreInvocation` `injectSteps` (reference note,
+# section 10), so the adapter queues what a Claude hook says and
+# `inject_context.py` hands it over before the next model call.
+ADVISORY = {
+    "flag-masked-exit": "flag-masked-exit.sh",
+    "teach-filing": "teach-filing.sh",
+    "teach-merge": "teach-merge.sh",
+    "teach-process-kill": "teach-process-kill.sh",
+    "teach-visual": "teach-visual.sh",
+    "zz-wrap-background-jobs": "wrap-background-jobs.sh",
+}
+
+
+def _targets(cfg: dict, name: str, event: str) -> list[str]:
+    return [h["command"].split()[-1] for e in cfg[name][event] for h in e["hooks"]]
+
+
+def test_hooks_json_wires_every_ported_claude_hook() -> None:
+    cfg = json.loads(HOOKS_JSON.read_text(encoding="utf-8"))
+    for name, script in ADVISORY.items():
+        assert cfg[name]["PreToolUse"][0]["matcher"] == "run_command", name
+        assert _targets(cfg, name, "PreToolUse") == [script]
+    assert _targets(cfg, "warn-ci-download", "PostToolUse") == ["warn-ci-download.sh"]
+    matcher = cfg["warn-ci-download"]["PostToolUse"][0]["matcher"]
+    for tool in ("write_file", "write_to_file", "edit_file", "replace_file_content"):
+        assert re.fullmatch(matcher, tool), tool
+    inject = cfg["context-inject"]["PreInvocation"][0]["command"]
+    assert inject.split()[-1] == "./hooks/inject_context.py"
+
+
+def test_the_background_wrapper_runs_after_every_other_pre_hook() -> None:
+    """`agy` runs hooks in name order and a later hook sees an earlier one's
+    `overwrite`, so a guard after the wrapper would read the wrapped command."""
+    cfg = json.loads(HOOKS_JSON.read_text(encoding="utf-8"))
+    pre = [name for name, spec in cfg.items() if "PreToolUse" in spec]
+    assert max(pre) == "zz-wrap-background-jobs", sorted(pre)
+
+
+def _agy_event(tmp_path: Path, command: str, **args: object) -> dict:
+    return {
+        "toolCall": {
+            "id": "call_1234567890",
+            "name": "run_command",
+            "args": {"CommandLine": command, "WaitMsBeforeAsync": 5000, **args},
+        },
+        "conversationId": "conv-1",
+        "rootConversationId": "conv-1",
+        "artifactDirectoryPath": str(tmp_path / "artifacts"),
+        "cwd": str(tmp_path),
+    }
+
+
+def _pre(tmp_path: Path, script: str, command: str, **args: object) -> dict:
+    env = _isolated_env(tmp_path)
+    env["PATH"] = f"{AGY_DIR.parent / 'bin'}{os.pathsep}{env['PATH']}"
+    res = subprocess.run(
+        [sys.executable, str(HOOKS_DIR / "claude_hook_adapter.py"), "pre", script],
+        input=json.dumps(_agy_event(tmp_path, command, **args)),
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=20,
+        check=False,
+    )
+    assert res.returncode == 0, res.stderr
+    return json.loads(res.stdout)
+
+
+def _injected(tmp_path: Path, conversation: str = "conv-1") -> list[str]:
+    out, _ = _run_hook(
+        HOOKS_DIR / "inject_context.py",
+        {
+            "conversationId": conversation,
+            "artifactDirectoryPath": str(tmp_path / "artifacts"),
+        },
+        home=tmp_path,
+    )
+    return [s["systemMessage"]["systemMessage"] for s in out.get("injectSteps", [])]
+
+
+@pytest.mark.parametrize(
+    ("script", "command", "expected"),
+    [
+        ("flag-masked-exit.sh", "bash tests/all.sh | tail -5", "Exit-status flag"),
+        ("teach-process-kill.sh", "ps aux", "Killing a process"),
+        ("teach-merge.sh", "gh pr view 1", "Merge preconditions"),
+        ("teach-visual.sh", "shot-scraper x.html", "Reading a rendered page"),
+    ],
+)
+def test_a_claude_hooks_context_reaches_the_next_model_call(
+    tmp_path: Path, script: str, command: str, expected: str
+) -> None:
+    assert _pre(tmp_path, script, command) == {"decision": "allow"}
+    texts = _injected(tmp_path)
+    assert len(texts) == 1 and expected in texts[0], texts
+    assert _injected(tmp_path) == [], "the queue was not emptied"
+
+
+def test_queued_context_stays_with_its_conversation(tmp_path: Path) -> None:
+    _pre(tmp_path, "teach-process-kill.sh", "ps aux")
+    assert _injected(tmp_path, "conv-2") == []
+    assert len(_injected(tmp_path)) == 1
+
+
+def test_a_teaching_section_is_shown_once_per_conversation(tmp_path: Path) -> None:
+    for _ in range(2):
+        _pre(tmp_path, "teach-process-kill.sh", "ps aux")
+    assert len(_injected(tmp_path)) == 1
+
+
+@pytest.mark.parametrize(
+    "args", [{"WaitMsBeforeAsync": 500}, {"IsDaemon": True}], ids=["wait", "daemon"]
+)
+def test_a_background_command_is_rewritten_to_run_under_job_run(
+    tmp_path: Path, args: dict
+) -> None:
+    out = _pre(tmp_path, "wrap-background-jobs.sh", "sleep 30", **args)
+    assert out["decision"] == "allow"
+    rewritten = out["overwrite"]["CommandLine"]
+    assert rewritten.startswith("job-run ") and " --name " in rewritten
+    assert rewritten.endswith("-- bash -c 'sleep 30'")
+
+
+def test_a_waited_for_command_is_not_rewritten(tmp_path: Path) -> None:
+    out = _pre(tmp_path, "wrap-background-jobs.sh", "sleep 30")
+    assert out == {"decision": "allow"}
+
+
+def test_a_background_poll_loop_is_denied(tmp_path: Path) -> None:
+    out = _pre(
+        tmp_path,
+        "wrap-background-jobs.sh",
+        "while true; do gh pr checks 1; sleep 30; done",
+        WaitMsBeforeAsync=500,
+    )
+    assert out["decision"] == "deny", out
+
+
+def _agy_settings(tmp_path: Path, text: str) -> None:
+    path = tmp_path / ".gemini" / "antigravity-cli" / "settings.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(text, encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        json.dumps({"permissions": {"ask": ["command(git  reset --hard)"]}}),
+        json.dumps({"permissions": {"deny": ["command(git reset --hard)"]}}),
+        "{not json",
+    ],
+    ids=["ask", "deny", "unreadable"],
+)
+def test_a_command_a_native_rule_names_is_not_wrapped(
+    tmp_path: Path, settings: str
+) -> None:
+    """`agy` matches its rules against the rewritten command, and `job-run --
+    bash -c '...'` matches none of them."""
+    _agy_settings(tmp_path, settings)
+    out = _pre(
+        tmp_path,
+        "wrap-background-jobs.sh",
+        "git  reset   --hard HEAD",
+        WaitMsBeforeAsync=500,
+    )
+    assert out == {"decision": "allow"}
+    assert "not wrapped" in _injected(tmp_path)[0]
+
+
+def test_a_command_no_native_rule_names_is_still_wrapped(tmp_path: Path) -> None:
+    _agy_settings(
+        tmp_path,
+        json.dumps({"permissions": {"ask": ["command(sudo)", "mcp(x/y)"]}}),
+    )
+    out = _pre(tmp_path, "wrap-background-jobs.sh", "sleep 30", WaitMsBeforeAsync=500)
+    assert "overwrite" in out, out
+
+
+@pytest.mark.parametrize("key", ["Path", "TargetFile"])
+def test_a_ci_download_in_an_edited_workflow_is_warned_about(
+    tmp_path: Path, key: str
+) -> None:
+    workflow = tmp_path / ".github" / "workflows" / "ci.yml"
+    workflow.parent.mkdir(parents=True)
+    workflow.write_text(
+        "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n"
+        "      - run: wget https://example.com/tool.tar.gz\n",
+        encoding="utf-8",
+    )
+    payload = _agy_event(tmp_path, "")
+    payload["toolCall"] = {"name": "write_file", "args": {key: str(workflow)}}
+    out, _ = _run_hook(
+        HOOKS_DIR / "claude_hook_adapter.py",
+        payload,
+        "post",
+        "warn-ci-download.sh",
+        home=tmp_path,
+    )
+    assert out == {}
+    texts = _injected(tmp_path)
+    assert len(texts) == 1 and "downloads a tool on every run" in texts[0], texts
+
+
+def test_the_wrapped_job_drops_the_memory_cap_where_there_is_no_user_bus(
+    tmp_path: Path,
+) -> None:
+    """`agy` runs commands with no user systemd bus, where `job-run`'s default
+    cap refuses the job (reference note, section 10)."""
+    out = _pre(tmp_path, "wrap-background-jobs.sh", "sleep 30", IsDaemon=True)
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    # A uid with no /run/user directory stands in for the missing bus.
+    for name, body in (("id", "echo 999999"), ("job-run", 'echo "$@"')):
+        (stubs / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+        (stubs / name).chmod(0o755)
+    env = _isolated_env(tmp_path)
+    env["PATH"] = f"{stubs}{os.pathsep}{env['PATH']}"
+    res = subprocess.run(
+        ["bash", "-c", out["overwrite"]["CommandLine"]],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=10,
+        check=True,
+    )
+    assert res.stdout.startswith("--memory 0 --name "), res.stdout

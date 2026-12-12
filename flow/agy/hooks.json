@@ -41,6 +41,113 @@
       }
     ]
   },
+  "flag-masked-exit": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./hooks/claude_hook_adapter.py pre --timeout 5 flag-masked-exit.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "teach-filing": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./hooks/claude_hook_adapter.py pre --timeout 15 teach-filing.sh",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  },
+  "teach-merge": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./hooks/claude_hook_adapter.py pre --timeout 5 teach-merge.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "teach-process-kill": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./hooks/claude_hook_adapter.py pre --timeout 5 teach-process-kill.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "teach-visual": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./hooks/claude_hook_adapter.py pre --timeout 5 teach-visual.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "warn-ci-download": {
+    "PostToolUse": [
+      {
+        "matcher": "write_file|write_to_file|edit_file|replace_file_content|multi_replace_file_content|sed_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./hooks/claude_hook_adapter.py post --timeout 15 warn-ci-download.sh",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  },
+  "context-inject": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 ./hooks/inject_context.py",
+        "timeout": 10
+      }
+    ]
+  },
+  "zz-wrap-background-jobs": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./hooks/claude_hook_adapter.py pre --timeout 10 wrap-background-jobs.sh",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  },
   "post-push-sync": {
     "PostToolUse": [
       {
