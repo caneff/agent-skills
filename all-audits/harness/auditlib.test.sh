@@ -6,7 +6,7 @@
 #
 # The second fixture covers `walk_source`'s `skip=` predicate: passing
 # `auditlib.is_test_or_fixture` filters out test files, `__init__.py`, and a
-# `fixtures/` dir the same way mutation-audit's `_sibling_tests` used to by
+# `fixtures/` dir the same way mutation-audit's `sibling_tests` used to by
 # hand.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
