@@ -753,13 +753,16 @@ def test_a_cancelled_run_and_a_later_bad_one_are_both_failed(conclusion):
     assert pr_settle.classify(rollup) == ([], ["gate", "gate"])
 
 
-def test_a_cancelled_run_stays_failed_while_its_twin_runs():
-    running = timed_run(None, LATE, status="IN_PROGRESS")
+@pytest.mark.parametrize("conclusion", [None, "SUCCESS"], ids=["none", "stale"])
+def test_a_cancelled_run_stays_failed_while_its_twin_runs(conclusion):
+    running = timed_run(conclusion, LATE, status="IN_PROGRESS")
     rollup = [timed_run("CANCELLED", EARLY), running]
     assert pr_settle.classify(rollup) == (["gate"], ["gate"])
 
 
-@pytest.mark.parametrize("entry", [0, 1], ids=["cancelled", "twin"])
+@pytest.mark.parametrize(
+    "entries", [(0,), (1,), (0, 1)], ids=["cancelled", "twin", "both"]
+)
 @pytest.mark.parametrize(
     "field,value",
     [
@@ -773,12 +776,13 @@ def test_a_cancelled_run_stays_failed_while_its_twin_runs():
         ("name", None),
     ],
 )
-def test_a_missing_field_never_supersedes(entry, field, value):
+def test_a_missing_field_never_supersedes(entries, field, value):
     rollup = [timed_run("CANCELLED", EARLY), timed_run("SUCCESS", LATE)]
-    if value is None:
-        del rollup[entry][field]
-    else:
-        rollup[entry][field] = value
+    for entry in entries:
+        if value is None:
+            del rollup[entry][field]
+        else:
+            rollup[entry][field] = value
     assert pr_settle.classify(rollup)[1], rollup
 
 
