@@ -3,12 +3,16 @@
 
   repo-hygiene [--repo <checkout>] [--stale-days N] [--min-ignored-mb N]
 
-Runs on one repo (default: the current directory's) and prints six sections:
+Runs on one repo (default: the current directory's) and prints seven sections:
 
   worktrees           linked worktrees with uncommitted work and no open PR
   branches            local branches merged into origin/<default> or whose PR
                       merged at this exact tip (a squash merge), and branches
                       with no commit for --stale-days (default 30) and no open PR
+  open PRs            open PRs not updated for --stale-days, or in conflict with
+                      their base. A PR whose conflict state GitHub has still not
+                      computed on a second ask is listed as unknown. Nothing is
+                      rebased or closed
   scheduled runs      the latest scheduled workflow run of each workflow, when red
   unlabelled tickets  open tickets with no label
   bot tickets         open tickets a bot filed that have no comment and no assignee
@@ -34,9 +38,12 @@ import re
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 NOT_RUN_EXIT = 3
+# GitHub works out `mergeable` only once asked, and answers UNKNOWN until it has.
+MERGEABLE_WAIT_S = 3
 RED = {"failure", "timed_out", "startup_failure", "cancelled", "action_required"}
 
 
@@ -162,6 +169,27 @@ def check_branches(repo, slug, args):
     return found
 
 
+def check_open_prs(repo, slug, args):
+    fields = "number,title,url,updatedAt,mergeable"
+    prs = gh_list(slug, "pr", fields, "--state", "open")
+    if any(p["mergeable"] == "UNKNOWN" for p in prs):
+        time.sleep(MERGEABLE_WAIT_S)
+        prs = gh_list(slug, "pr", fields, "--state", "open")
+    found = []
+    for p in prs:
+        why = []
+        days = int((time.time() - datetime.fromisoformat(p["updatedAt"]).timestamp()) // 86400)
+        if days >= args.stale_days:
+            why.append(f"untouched for {days} days")
+        if p["mergeable"] == "CONFLICTING":
+            why.append("in conflict")
+        elif p["mergeable"] != "MERGEABLE":
+            why.append("conflict state unknown")
+        if why:
+            found.append(f"#{p['number']} {p['title']}  ({', '.join(why)}) {p['url']}")
+    return found
+
+
 def check_runs(repo, slug, args):
     found = []
     for wf in gh_list(slug, "workflow", "name,state"):
@@ -222,6 +250,7 @@ def check_ignored(repo, slug, args):
 CHECKS = [
     ("worktrees", check_worktrees),
     ("branches", check_branches),
+    ("open PRs", check_open_prs),
     ("scheduled runs", check_runs),
     ("unlabelled tickets", check_unlabelled),
     ("bot tickets", check_bot),
