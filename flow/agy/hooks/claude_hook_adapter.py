@@ -67,9 +67,7 @@ def _claude_event(event: dict, command: str, cwd: str) -> dict:
     # `agy` has no background flag: a command it is not asked to wait for gets
     # the smallest wait, 500 ms, or `IsDaemon`.
     wait = args.get("WaitMsBeforeAsync")
-    background = args.get("IsDaemon") is True or (
-        isinstance(wait, int) and wait <= 500
-    )
+    background = args.get("IsDaemon") is True or (isinstance(wait, int) and wait <= 500)
     return {
         "tool_name": "Bash",
         "tool_input": {

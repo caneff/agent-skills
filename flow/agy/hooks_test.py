@@ -278,7 +278,9 @@ def test_hooks_json_wiring_and_script_contract() -> None:
     for name, script in ADVISORY.items():
         assert hooks_cfg[name]["PreToolUse"][0]["matcher"] == "run_command", name
         assert _targets(hooks_cfg, name, "PreToolUse") == [script]
-    assert _targets(hooks_cfg, "warn-ci-download", "PostToolUse") == ["warn-ci-download.sh"]
+    assert _targets(hooks_cfg, "warn-ci-download", "PostToolUse") == [
+        "warn-ci-download.sh"
+    ]
     matcher = hooks_cfg["warn-ci-download"]["PostToolUse"][0]["matcher"]
     for tool in ("write_file", "write_to_file", "edit_file", "replace_file_content"):
         assert re.fullmatch(matcher, tool), tool
@@ -840,9 +842,9 @@ BROKEN_GUARD = {
     "prints malformed JSON": "print('{not json')\n",
     "prints nothing": "",
     "prints no decision": "print('{}')\n",
-    "prints an unknown decision": "print('{\\\"decision\\\": \\\"maybe\\\"}')\n",
-    "prints two answers": "print('{\\\"decision\\\": \\\"allow\\\"}\\n{}')\n",
-    "denies and exits non-zero": "import sys\nprint('{\\\"decision\\\": \\\"deny\\\"}')\nsys.exit(3)\n",
+    "prints an unknown decision": 'print(\'{\\"decision\\": \\"maybe\\"}\')\n',
+    "prints two answers": 'print(\'{\\"decision\\": \\"allow\\"}\\n{}\')\n',
+    "denies and exits non-zero": 'import sys\nprint(\'{\\"decision\\": \\"deny\\"}\')\nsys.exit(3)\n',
     "runs past its time limit": "import subprocess\nsubprocess.run(['sleep', '5'])\nprint('{\\\"decision\\\": \\\"allow\\\"}')\n",
     "does not parse": "def (\n",
 }
@@ -850,9 +852,7 @@ BROKEN_GUARD = {
 
 @pytest.mark.parametrize("name", GUARDS)
 @pytest.mark.parametrize("case", BROKEN_GUARD)
-def test_every_guard_denies_when_it_fails(
-    tmp_path: Path, name: str, case: str
-) -> None:
+def test_every_guard_denies_when_it_fails(tmp_path: Path, name: str, case: str) -> None:
     plugin = _plugin_copy(tmp_path)
     command = _guard_handler(name)["command"]
     script = re.search(r"\./(hooks/\w+\.py)", command).group(1)
@@ -873,9 +873,7 @@ def test_every_guard_denies_when_its_wrapper_is_missing(
 
 
 @pytest.mark.parametrize("name", GUARDS)
-def test_every_healthy_guard_allows_a_benign_command(
-    tmp_path: Path, name: str
-) -> None:
+def test_every_healthy_guard_allows_a_benign_command(tmp_path: Path, name: str) -> None:
     res = _run_handler(_guard_handler(name)["command"], AGY_DIR, tmp_path)
     assert json.loads(res.stdout) == {"decision": "allow"}, res.stderr
 
@@ -902,7 +900,7 @@ def test_footguns_guard_that_did_not_run_denies(
     else:
         # The guard's own crash handler: a systemMessage and exit 0.
         py.write_text(
-            "print('{\\\"systemMessage\\\": \\\"guard did not run\\\"}')\n",
+            'print(\'{\\"systemMessage\\": \\"guard did not run\\"}\')\n',
             encoding="utf-8",
         )
     res = _run_handler(_guard_handler("footguns")["command"], plugin, tmp_path)
