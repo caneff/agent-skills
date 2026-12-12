@@ -92,7 +92,9 @@ Write a `README.md` **in the packages folder** (`<packages-root>/README.md`) —
 
 Then add a **context pointer** to it from the repo's agent-instructions file — `CLAUDE.md` if present, else `AGENTS.md` (create `AGENTS.md` if neither exists). One line is enough, e.g. `Packages are deep modules — see [src/packages/README.md](./src/packages/README.md) before adding or importing one.` This is what makes an agent discover the boundary rule instead of tripping over it.
 
-**Done when:** `<packages-root>/README.md` exists and discourages barrels, and the repo's `CLAUDE.md`/`AGENTS.md` links to it.
+Then write each boundary rule into `CODING_STANDARDS.md` at the repo root (create it if absent; if it exists, keep every rule already there). Code review reads the standards file and not the linter config, so this entry is what catches a diff that comments a rule out to get past it. Write one entry per rule in the config's `forbidden` array that this skill added: its `name`, what it forbids in import terms, and that it stays enabled at `error` severity in the config file. These entries follow the config's list, which splits the rules differently from the README's four.
+
+**Done when:** `<packages-root>/README.md` exists and discourages barrels, the repo's `CLAUDE.md`/`AGENTS.md` links to it, and `CODING_STANDARDS.md` has an entry naming every such rule.
 
 ## Notes
 
