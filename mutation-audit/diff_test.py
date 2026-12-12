@@ -169,3 +169,20 @@ def test_a_base_that_does_not_exist_is_inconclusive(tmp_path):
     run, _ = _diff(tmp_path, "no-such-ref")
     assert run.returncode == 3
     assert "git merge-base failed" in run.stderr
+
+
+def test_python_is_never_mutated_in_the_callers_checkout(tmp_path):
+    repo, seen = tmp_path / "repo", tmp_path / "seen"
+    repo.mkdir()
+    test = (
+        "from pathlib import Path\n\nimport mod\n\n\n"
+        "def test_new():\n"
+        f"    with open({str(seen)!r}, 'a') as log:\n"
+        "        log.write(f'{Path(mod.__file__).parent}\\n')\n"
+        "    assert mod.new(50)\n"
+    )
+    base = _repo(repo, {"mod.py": OLD, "mod_test.py": test}, {"mod.py": NEW})
+    run, _ = _diff(repo, base)
+    assert run.returncode == 0, run.stderr
+    ran_in = set(seen.read_text().splitlines())
+    assert ran_in and str(repo.resolve()) not in ran_in
