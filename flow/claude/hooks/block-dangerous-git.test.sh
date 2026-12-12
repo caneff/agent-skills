@@ -999,7 +999,6 @@ export STUB_LOGIN=caneff STUB_OWNER=caneff
 
 # Git hook bypass (#2421): the commit-identity guard is a git hook, and one
 # flag skips it.
-export STUB_LOGIN=caneff STUB_OWNER=caneff
 bypass="skips the git hooks"
 run "bypass: commit --no-verify blocked" 2 "git commit --no-verify -m x" "$bypass"
 run "bypass: push --no-verify blocked" 2 "git push --no-verify origin main" "$bypass"
@@ -1029,6 +1028,22 @@ run "bypass: another command's -n allowed" 0 "git commit -m x && head -n 3 f"
 run "bypass: reading core.hooksPath allowed" 0 "git config --get core.hooksPath"
 run "bypass: unsetting core.hooksPath allowed" 0 "git config --unset core.hooksPath"
 run "bypass: a heredoc naming the flag allowed" 0 $'cat > f <<EOF\ngit commit --no-verify\nEOF'
+run "bypass: partly quoted flag blocked" 2 'git commit --no-ver"ify" -m x' "$bypass"
+run "bypass: quoted -n blocked" 2 'git commit -"n" -m x' "$bypass"
+run "bypass: partly quoted hooksPath blocked" 2 'git -c core.hooks"Path"=/dev/null commit -m x' "$bypass"
+run "bypass: escaped flag blocked" 2 'git commit --no-ver\ify -m x' "$bypass"
+run "bypass: git.exe blocked" 2 "git.exe commit --no-verify -m x" "$bypass"
+run "bypass: merge --no-verify blocked" 2 "git merge --no-verify topic" "$bypass"
+run "bypass: a -c alias blocked" 2 "git -c alias.ci='commit -n' ci -m x" "$bypass"
+run "bypass: a shell -c alias blocked" 2 "git -c 'alias.p=!git push --no-verify' p" "$bypass"
+run "bypass: writing an alias blocked" 2 "git config alias.ci 'commit --no-verify'" "$bypass"
+run "bypass: config set subcommand blocked" 2 "git config set core.hooksPath /dev/null" "$bypass"
+run "bypass: log -S for the flag allowed" 0 "git log -S '--no-verify'"
+run "bypass: grep -e for the flag allowed" 0 "git grep -n -e '--no-verify'"
+run "bypass: a read with a value pattern allowed" 0 "git config --get core.hooksPath husky"
+run "bypass: config get subcommand allowed" 0 "git config get core.hooksPath --show-origin"
+run "bypass: -n after a long option that takes it allowed" 0 "git commit --message -n"
+run "bypass: an ordinary alias allowed" 0 "git config alias.st 'status -sb'"
 # A tokenizer that cannot run is not an answer of "no bypass".
 printf '#!/bin/sh\nexit 1\n' > "$tmp/bin/python3"; chmod +x "$tmp/bin/python3"
 run "bypass: a broken python3 blocks" 2 "git log -n 3" "could not scan"

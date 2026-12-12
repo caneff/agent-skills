@@ -687,12 +687,20 @@ const PUSH_GUARD: &str = include_str!("../../hooks/commit-identity-guard-pre-pus
 const PUSH_GUARD_NAME: &str = "commit-identity-guard-pre-push";
 const PRE_PUSH_FOREIGN: &str = "pre-push.foreign";
 
-/// (slot, foreign_name, guard_name, guard_content, buffer_stdin): one row per
-/// hook slot the lane owns. `buffer_stdin` is true only for pre-push, whose
+/// One hook slot the lane owns: its wrapper, the foreign hook moved aside, and
+/// the guard the wrapper runs. `buffer_stdin` is true only for pre-push, whose
 /// ref list arrives on stdin; see `hook_wrapper`.
-const HOOK_SLOTS: [(&str, &str, &str, &str, bool); 2] = [
-    ("pre-commit", PRE_COMMIT_FOREIGN, GUARD_NAME, IDENTITY_GUARD, false),
-    ("pre-push", PRE_PUSH_FOREIGN, PUSH_GUARD_NAME, PUSH_GUARD, true),
+struct HookSlot {
+    slot: &'static str,
+    foreign_name: &'static str,
+    guard_name: &'static str,
+    guard_content: &'static str,
+    buffer_stdin: bool,
+}
+
+const HOOK_SLOTS: [HookSlot; 2] = [
+    HookSlot { slot: "pre-commit", foreign_name: PRE_COMMIT_FOREIGN, guard_name: GUARD_NAME, guard_content: IDENTITY_GUARD, buffer_stdin: false },
+    HookSlot { slot: "pre-push", foreign_name: PRE_PUSH_FOREIGN, guard_name: PUSH_GUARD_NAME, guard_content: PUSH_GUARD, buffer_stdin: true },
 ];
 
 /// What the lane installs as a hook slot (`pre-commit`, `pre-push`). Never a
@@ -989,26 +997,37 @@ fn check_worktree_hooks(wt: &str) -> Result<(), String> {
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .ok_or_else(|| with_hooks_path_hint(format!("cannot resolve the hooks dir of {wt}"), wt))?;
-    let runs = |name: &str, is_it: &dyn Fn(&[u8]) -> bool| {
+    let fault = |name: &str, is_it: &dyn Fn(&[u8]) -> bool| {
         let path = Path::new(&dir).join(name);
-        let executable = std::fs::metadata(&path).is_ok_and(|m| m.permissions().mode() & 0o111 != 0);
-        executable && std::fs::read(&path).is_ok_and(|b| is_it(&b))
+        match (std::fs::metadata(&path), std::fs::read(&path)) {
+            (Ok(m), Ok(_)) if m.permissions().mode() & 0o111 == 0 => Some("is not executable".to_string()),
+            (Ok(_), Ok(b)) if !is_it(&b) => Some("is not the lane's".to_string()),
+            (Ok(_), Ok(_)) => None,
+            (Err(e), _) | (_, Err(e)) => Some(format!("cannot be read ({e})")),
+        }
     };
-    for (slot, foreign_name, guard_name, guard_content, buffer_stdin) in HOOK_SLOTS {
+    for &HookSlot { slot, foreign_name, guard_name, guard_content, buffer_stdin } in &HOOK_SLOTS {
         let wrapper = hook_wrapper(guard_name, foreign_name, buffer_stdin);
-        let found = if !runs(slot, &|b| is_this_wrapper(b, &wrapper)) {
-            slot
-        } else if !runs(guard_name, &|b| b == guard_content.as_bytes()) {
-            guard_name
-        } else {
-            continue;
-        };
-        return Err(with_hooks_path_hint(
-            format!("{dir}/{found} is not the commit-identity guard, so a commit in {wt} would go unchecked"),
-            wt,
-        ));
+        let found = fault(slot, &|b| is_this_wrapper(b, &wrapper))
+            .map(|why| (slot, why))
+            .or_else(|| fault(guard_name, &|b| b == guard_content.as_bytes()).map(|why| (guard_name, why)));
+        if let Some((name, why)) = found {
+            let msg = format!("{dir}/{name} {why}, so the commit-identity guard would not check a commit in {wt}");
+            return Err(match relative_hooks_path(wt) {
+                Some(value) => format!("{msg} — core.hooksPath is relative ({value}), so each worktree has its own hooks dir"),
+                None => with_hooks_path_hint(msg, wt),
+            });
+        }
     }
     Ok(())
+}
+
+/// The `core.hooksPath` git reads in `dir` when it is relative: it then names a
+/// different dir in every worktree.
+fn relative_hooks_path(dir: &str) -> Option<String> {
+    let value = quiet_stdout_bounded("git", &["-C", dir, "config", "--get", "core.hooksPath"], git_query_timeout()).ok()??;
+    let value = value.trim();
+    (!value.is_empty() && !value.starts_with('/') && !value.starts_with('~')).then(|| value.to_string())
 }
 
 /// Installs both halves of the commit-identity guard: pre-commit and
@@ -1032,14 +1051,14 @@ fn install_identity_guard(primary: &str) -> Result<(), String> {
     if with_config {
         // Every slot is checked before any is written, so a refusal on pre-push
         // does not leave pre-commit half installed.
-        for (slot, foreign_name, guard_name, _, buffer_stdin) in HOOK_SLOTS {
+        for &HookSlot { slot, foreign_name, guard_name, buffer_stdin, .. } in &HOOK_SLOTS {
             if let Some(refusal) = pre_commit_takeover(&dir, slot) {
                 return Err(refusal);
             }
             check_pre_commit_runner(&dir, slot, foreign_name, guard_name, buffer_stdin)?;
         }
     }
-    for (slot, foreign_name, guard_name, guard_content, buffer_stdin) in HOOK_SLOTS {
+    for &HookSlot { slot, foreign_name, guard_name, guard_content, buffer_stdin } in &HOOK_SLOTS {
         if with_config {
             install_pre_commit_runner(&dir, slot, foreign_name, guard_name, buffer_stdin)?;
         } else {
@@ -2490,6 +2509,16 @@ fn run() -> Result<(), ExitCode> {
         }
         Mode::Plain => slice_base(&primary, &slug, &ns).map_err(die)?,
     };
+    // The harness makes a subagent's worktree after this run, so there is
+    // nothing to check yet: refuse the one config that would give it other
+    // hooks than the primary's.
+    if args.subagent {
+        if let Some(value) = relative_hooks_path(&primary) {
+            return Err(die(format!(
+                "core.hooksPath is relative ({value}), so a subagent's worktree would not run the commit-identity guard; dispatch without --subagent"
+            )));
+        }
+    }
     if args.subagent && !matches!(base, Base::Slice { .. }) {
         return Err(die(format!(
             "--subagent dispatches only a slice: #{n} is not one (it has no spec parent, or its spec has no spec-<n> integration branch on origin); dispatch it without --subagent"
@@ -2912,6 +2941,36 @@ fn run() -> Result<(), ExitCode> {
 
 #[cfg(test)]
 mod tests {
+    /// Each way a hook in the worktree can be there and still not be the guard
+    /// (#2421).
+    #[test]
+    fn the_worktree_check_refuses_every_hook_that_is_not_the_guard() {
+        use std::os::unix::fs::PermissionsExt;
+        let repo = std::env::temp_dir().join(format!("lane-hooks-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&repo);
+        let dir = repo.to_str().unwrap().to_string();
+        assert!(std::process::Command::new("git").args(["init", "-q", &dir]).status().unwrap().success());
+        let hooks = repo.join(".git/hooks");
+        super::install_identity_guard(&dir).unwrap();
+        super::check_worktree_hooks(&dir).unwrap();
+
+        for name in ["pre-commit", "pre-push", "commit-identity-guard", "commit-identity-guard-pre-push"] {
+            let path = hooks.join(name);
+            let good = std::fs::read(&path).unwrap();
+            std::fs::write(&path, "#!/bin/sh\nexit 0\n").unwrap();
+            let why = super::check_worktree_hooks(&dir).unwrap_err();
+            assert!(why.contains(&format!("{name} is not the lane's")), "{why}");
+            std::fs::write(&path, good).unwrap();
+
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+            let why = super::check_worktree_hooks(&dir).unwrap_err();
+            assert!(why.contains(&format!("{name} is not executable")), "{why}");
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        super::check_worktree_hooks(&dir).unwrap();
+        std::fs::remove_dir_all(&repo).unwrap();
+    }
+
 
     use super::*;
     use std::time::{Duration, Instant};

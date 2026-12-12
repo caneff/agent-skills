@@ -1448,7 +1448,8 @@ fn a_worktree_whose_hooks_are_not_the_guard_gets_no_worker() {
     let text = out_text(&out);
     assert!(!out.status.success(), "a worker started without the guard: {text}");
     let slot = repo.join(".claude/worktrees/implement-395/.githooks/pre-commit");
-    assert!(text.contains(&format!("{} is not the commit-identity guard", slot.display())), "{text}");
+    assert!(text.contains(&format!("{} cannot be read", slot.display())), "{text}");
+    assert!(text.contains("core.hooksPath is relative (.githooks)"), "{text}");
     assert!(!f.calls().contains("agent start"), "{}", f.calls());
 }
 
@@ -4212,6 +4213,18 @@ fn subagent_slice(extra: &[(&'static str, &'static str)], args: &[&str]) -> (Fix
     argv.extend(args);
     let out = f.dispatch(&argv, &scenario);
     (f, repo, out)
+}
+
+#[test]
+fn subagent_mode_refuses_a_relative_hooks_path() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    set_local_hooks_path(std::path::Path::new(".githooks"), &repo);
+    seed_run_file(&f, None, "run-1");
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--subagent", "--run", "run-1", "395"], &default_scenario());
+    assert!(!out.status.success(), "{}", out_text(&out));
+    assert!(out_text(&out).contains("a subagent's worktree would not run the commit-identity guard"), "{}", out_text(&out));
 }
 
 /// The slice prompt `--subagent` prints: the report's last line.

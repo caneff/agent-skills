@@ -46,7 +46,9 @@ defines them.
   After the workspace is made and before the worker starts, dispatch checks
   that the hooks git runs *there* are these two wrappers and guards, and
   refuses otherwise: a relative `core.hooksPath` resolves per worktree
-  (#2421). `block-dangerous-git.sh` refuses the flags that skip hooks.
+  (#2421). A `--subagent` dispatch has no worktree yet, so it refuses a
+  relative `core.hooksPath` instead. `block-dangerous-git.sh` refuses the
+  flags that skip hooks.
 - **The agent-model guard.** A bare Agent call inherits the session's model,
   so explore/lookup passes `sonnet` and review/diagnosis `opus`. The guard is
   the `agent-model` mod (`flow/mods/agent-model/`): it rewrites a bare or non-`sonnet`/`haiku` Explore
