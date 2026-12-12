@@ -43,8 +43,9 @@ copied on its own.
 
 ## Page shell
 
-Copy this `<main>` skeleton when starting a new lesson. It is the structural
-frame only — not a complete lesson with fixed slots to fill.
+Copy this `<main>` skeleton when starting a new page. It is the bare frame:
+lessons, exercises and audit reports all start from it. Add a block only when
+the page needs it, from § Opt-in shell blocks.
 
 > **Start every lesson file with `<!DOCTYPE html>`.** Without it, file://
 > delivery renders in quirks mode — KaTeX's `render()` (the auto-render
@@ -59,57 +60,84 @@ frame only — not a complete lesson with fixed slots to fill.
   <h1>Lesson title</h1>
   <p class="vt-lede">One-sentence promise of the lesson.</p>
 
-  <!-- Meta bar: time / prereqs / difficulty / lesson position -->
-  <div class="vt-metabar">
-    <span class="item">⏱ <strong>~15 min</strong></span>
-    <span class="item">Needs: <strong>Lesson 1 complete</strong></span>
-    <span class="item"
-      ><span class="vt-level intermediate">Intermediate</span></span
-    >
-    <span class="item">Lesson <strong>3</strong> of 9</span>
-  </div>
-
-  <!-- Intro card: whatever sets up the lesson — objectives, why-it-matters,
-       a hook. Any prose/list inside; <p class="h"> gives a bold lead line. -->
-  <div class="vt-objectives">…</div>
-
   <!-- h2 sections: JS auto-adds id (slug of text) + hover "#" anchor -->
   <h2><span class="vt-num">1</span>Section heading</h2>
   …prose: plain p / ul / code / a, auto-themed…
-
-  <!-- Recap + up-next teaser -->
-  <div class="vt-recap">
-    <p class="h">✦ What you earned</p>
-    One-sentence summary.
-  </div>
-
-  <!-- Optional teacher-box: invite questions AFTER the recap, just before the
-       up-next teaser. Closing order is recap → teacher → up-next: earn it,
-       offer help on it, then point forward. -->
-  <div class="vt-teacher">
-    <div>
-      <p class="h">I'm your teacher — ask me anything</p>
-      <p>Write this fresh each lesson; never reuse the template wording.</p>
-    </div>
-  </div>
-
-  <!-- Optional forward teaser. Omit on the final lesson — nothing comes next. -->
-  <p class="vt-upnext"><em>Up next:</em> next topic.</p>
 </main>
+```
+
+## Opt-in shell blocks
+
+None of these is part of the frame. A page that closes on several of them
+orders them recap → teacher → up-next: earn it, offer help on it, then point
+forward.
+
+**Metabar** (`vt-metabar`), under the lede. Use it on a lesson that is one of a
+series, or one the learner must budget time or prerequisites for, and on a
+report for its summary counts.
+
+```html
+<div class="vt-metabar">
+  <span class="item">⏱ <strong>~15 min</strong></span>
+  <span class="item">Needs: <strong>Lesson 1 complete</strong></span>
+  <span class="item"
+    ><span class="vt-level intermediate">Intermediate</span></span
+  >
+  <span class="item">Lesson <strong>3</strong> of 9</span>
+</div>
+```
+
+**Objectives card** (`vt-objectives`), before the first section. Use it when the
+reader needs the goals, the why-it-matters or a hook before the content.
+Any prose or list goes inside; `<p class="h">` gives a bold lead line.
+
+```html
+<div class="vt-objectives">…</div>
+```
+
+**Recap** (`vt-recap`), after the last section. Use it when the page taught
+enough separate things that one sentence pulling them together helps.
+
+```html
+<div class="vt-recap">
+  <p class="h">✦ What you earned</p>
+  One-sentence summary.
+</div>
+```
+
+**Teacher box** (`vt-teacher`, the teacher-box component). Use it only where a
+learner is invited to ask a question. Write it fresh each time; never reuse the
+template wording.
+
+```html
+<div class="vt-teacher">
+  <div>
+    <p class="h">I'm your teacher — ask me anything</p>
+    <p>Write this fresh each lesson.</p>
+  </div>
+</div>
+```
+
+**Up-next line** (`vt-upnext`), last. Use it on a lesson that is one of a
+series. Omit it on the final lesson: nothing comes next.
+
+```html
+<p class="vt-upnext"><em>Up next:</em> next topic.</p>
 ```
 
 ## Component catalog
 
 Open only the component demos this lesson needs — loading all of them at once
 produces stamped, same-chrome-every-lesson output. Most lessons use 2–4
-components, not all of them.
+components, not all of them. The metabar, objectives card, recap, teacher box
+and up-next line are in § Opt-in shell blocks.
 
 | Component   | Reach for when…                                                                                                                                                                                                                                                          | Demo                                                                 |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
 | callout     | you need a tip, warning, insight, success, or risk box                                                                                                                                                                                                                   | [components/callout/demo.html](components/callout/demo.html)         |
 | code        | showing code snippets, shell output, or input→output pairs                                                                                                                                                                                                               | [components/code/demo.html](components/code/demo.html)               |
 | table       | comparing options, listing key-value pairs, or status grids                                                                                                                                                                                                              | [components/table/demo.html](components/table/demo.html)             |
-| chip        | labeling status, steps, or keyboard shortcuts (.vt-pill / .vt-badge / .vt-kbd) — difficulty `.vt-level` is shell, always available                                                                                                                                       | [components/chip/demo.html](components/chip/demo.html)               |
+| chip        | labeling status, steps, or keyboard shortcuts (.vt-pill / .vt-badge / .vt-kbd) — difficulty `.vt-level` is in base.css, no chip file                                                                                                                                       | [components/chip/demo.html](components/chip/demo.html)               |
 | quiz        | a knowledge check (single or multi-select, retry-until-correct)                                                                                                                                                                                                          | [components/quiz/demo.html](components/quiz/demo.html)               |
 | reveal      | free-recall prompt with a click-to-reveal answer (active recall, self-graded — vs quiz's recognition)                                                                                                                                                                    | [components/reveal/demo.html](components/reveal/demo.html)           |
 | checklist   | a step-by-step procedure with persisted progress                                                                                                                                                                                                                         | [components/checklist/demo.html](components/checklist/demo.html)     |
@@ -117,7 +145,7 @@ components, not all of them.
 | bpmn        | the lesson explains who-hands-what-to-whom across actors (request lifecycles, auth flows, producer/queue/consumer, CI pipelines, branch-with-consequences) — not for single-actor pipelines (diagram's vt-flow), state machines (mermaid state), or >5 lanes / >12 nodes | [components/bpmn/demo.html](components/bpmn/demo.html)               |
 | math        | equations, formulas, or symbolic notation (KaTeX)                                                                                                                                                                                                                        | [components/math/demo.html](components/math/demo.html)               |
 | sandbox     | the win is to **produce or manipulate** something live — type a regex, enter a value, see an instant result (free-input tester)                                                                                                                                          | [components/sandbox/demo.html](components/sandbox/demo.html)         |
-| teacher-box | inviting the learner to ask a question (write fresh each time — never reuse template)                                                                                                                                                                                    | [components/teacher-box/demo.html](components/teacher-box/demo.html) |
+| teacher-box | the teacher box, an opt-in shell block (§ Opt-in shell blocks)                                                                                                                                                                                                           | [components/teacher-box/demo.html](components/teacher-box/demo.html) |
 
 ## Automatic breakout — wide tables, code, and diagrams
 
@@ -141,6 +169,13 @@ there; only blocks whose content actually overflows break out.
 Keep option text to roughly equal visible length. Use uniform inline `<code>` so
 options stay scannable. Don't spell out punctuation: write `git merge` not
 "run 'git merge'".
+
+Vary the position of the correct answer from question to question. `quiz.js`
+shows options in the order written and does not shuffle them.
+
+Formatting and order give no clue to the correct answer: no option is styled or
+phrased to stand out, and no habit of placing it (first, last, most detailed)
+marks it.
 
 ## Footer / sources
 
