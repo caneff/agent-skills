@@ -6,11 +6,10 @@ import json
 import os
 import subprocess
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-
 from driver_test import _multi_fixture
 
 SCRIPT = str(Path(__file__).absolute().parent / "scheduled.py")
@@ -27,7 +26,7 @@ export function plan(usage: any, queue: string, t: typeof DEFAULT_THRESHOLDS) {
 
 
 def _snapshot(weekly=10, age_hours=0):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     return json.dumps(
         {
             "capturedAt": (now - timedelta(hours=age_hours)).isoformat(),
@@ -154,7 +153,7 @@ def test_runs_rotate_through_repos_and_each_repos_audits(tmp_path):
         Path(env["FAKE_CLAUDE_STARTS"]).unlink(missing_ok=True)
         r = _run(env)
         assert r.returncode == 0, r.stdout + r.stderr
-        ran.append((r.stdout.split("scheduled audit: ", 1)[1].split()[:2]))
+        ran.append(r.stdout.split("scheduled audit: ", 1)[1].split()[:2])
     assert ran == [
         ["dead-code", "on"],
         ["dead-code", "on"],
