@@ -276,6 +276,11 @@
             "type": "command",
             "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/fast-forward-primary.sh",
             "statusMessage": "Syncing primary checkout"
+          },
+          {
+            "type": "command",
+            "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/warn-cwd-drift.sh",
+            "timeout": 10
           }
         ]
       },
