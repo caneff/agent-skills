@@ -1433,6 +1433,25 @@ fn assert_names_the_hooks_path(bad_path: &std::path::Path, scope: &str, unset: &
     assert!(text.contains(&format!("unset it: {unset}")), "{text}");
 }
 
+/// A relative `core.hooksPath` resolves per worktree, so the guard the
+/// dispatch installs under the primary checkout is not what the worker's
+/// commits run (#2421).
+#[test]
+fn a_worktree_whose_hooks_are_not_the_guard_gets_no_worker() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    set_local_hooks_path(std::path::Path::new(".githooks"), &repo);
+
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+
+    let text = out_text(&out);
+    assert!(!out.status.success(), "a worker started without the guard: {text}");
+    let slot = repo.join(".claude/worktrees/implement-395/.githooks/pre-commit");
+    assert!(text.contains(&format!("{} is not the commit-identity guard", slot.display())), "{text}");
+    assert!(!f.calls().contains("agent start"), "{}", f.calls());
+}
+
 #[test]
 fn a_hooks_path_that_cannot_be_created_is_reported_with_the_unset_command() {
     // /proc takes no new directories, the way /home/agent/... failed on this box.

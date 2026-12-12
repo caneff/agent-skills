@@ -36,6 +36,8 @@
 #     loosens the merge check, so it is the user's call (#1716).
 #   - `git stash` that adds or takes an entry is refused in a linked worktree
 #     (#1529): the stack is shared by every worktree and session.
+#   - Skipping the git hooks (`--no-verify`, `commit -n`, a `core.hooksPath`
+#     override or write) is refused (#2421).
 #   - History/worktree destroyers and bare force-pushes stay blocked; those
 #     guard against losing work, not against skipping a review lane.
 # The user lands anything via the `!` prefix, which runs in the user's own
@@ -242,6 +244,24 @@ for pattern in "${DANGEROUS_PATTERNS[@]}"; do
     exit 2
   fi
 done
+
+# --- Skipping the git hooks (#2421). ---
+# The commit-identity guard is a git hook, so `--no-verify`, `commit -n` and a
+# `core.hooksPath` override each turn it off. Read by words, quotes removed, by
+# the tokenizer of block-footguns.py, since a quoted flag is still a flag and a
+# message naming one is not. A scan that does not answer 0 or 3 blocks. The
+# raw gate keeps python off the common path.
+if printf '%s\n' "$COMMAND" | grep -qiE 'no-veri|hookspath|(^|[[:space:]])-[a-zA-Z]*n'; then
+  scanner="$(dirname "$lib")/block-footguns.py"
+  found=$(printf '%s' "$COMMAND" | python3 "$scanner" --git-hook-bypass 2>/dev/null); rc=$?
+  if [ "$rc" = 3 ]; then
+    echo "BLOCKED: '$COMMAND' skips the git hooks ($found), and the commit-identity guard is one. Run it without that; if a hook refuses, fix what it names. A legitimate other identity: COMMIT_IDENTITY_OVERRIDE=\"<why>\". Anything else is the user's: hand them the exact '! ' line." >&2
+    exit 2
+  elif [ "$rc" != 0 ]; then
+    echo "BLOCKED: could not scan '$COMMAND' for a git hook bypass (python3 $scanner exited $rc)." >&2
+    exit 2
+  fi
+fi
 
 # --- Setting the gh default (#1716). ---
 # The gh default on origin is what makes a fork standalone (WORKFLOW.md

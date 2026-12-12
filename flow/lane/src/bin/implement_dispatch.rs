@@ -687,6 +687,14 @@ const PUSH_GUARD: &str = include_str!("../../hooks/commit-identity-guard-pre-pus
 const PUSH_GUARD_NAME: &str = "commit-identity-guard-pre-push";
 const PRE_PUSH_FOREIGN: &str = "pre-push.foreign";
 
+/// (slot, foreign_name, guard_name, guard_content, buffer_stdin): one row per
+/// hook slot the lane owns. `buffer_stdin` is true only for pre-push, whose
+/// ref list arrives on stdin; see `hook_wrapper`.
+const HOOK_SLOTS: [(&str, &str, &str, &str, bool); 2] = [
+    ("pre-commit", PRE_COMMIT_FOREIGN, GUARD_NAME, IDENTITY_GUARD, false),
+    ("pre-push", PRE_PUSH_FOREIGN, PUSH_GUARD_NAME, PUSH_GUARD, true),
+];
+
 /// What the lane installs as a hook slot (`pre-commit`, `pre-push`). Never a
 /// substring or a text match on the *foreign* hook it replaces (a hook that
 /// only echoed the guard's name, called it on an unreachable branch, or
@@ -972,6 +980,37 @@ fn has_pre_commit_config(primary: &str) -> bool {
         })
 }
 
+/// Proves the hooks git runs in the worktree `wt` are the guard (#2421). The
+/// install goes to the hooks dir the primary checkout resolves; a relative
+/// `core.hooksPath` or a config that differs by worktree sends the worker's
+/// commits to another one, where nothing checks them.
+fn check_worktree_hooks(wt: &str) -> Result<(), String> {
+    let dir = quiet_stdout_bounded("git", &["-C", wt, "rev-parse", "--path-format=absolute", "--git-path", "hooks"], git_query_timeout())?
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| with_hooks_path_hint(format!("cannot resolve the hooks dir of {wt}"), wt))?;
+    let runs = |name: &str, is_it: &dyn Fn(&[u8]) -> bool| {
+        let path = Path::new(&dir).join(name);
+        let executable = std::fs::metadata(&path).is_ok_and(|m| m.permissions().mode() & 0o111 != 0);
+        executable && std::fs::read(&path).is_ok_and(|b| is_it(&b))
+    };
+    for (slot, foreign_name, guard_name, guard_content, buffer_stdin) in HOOK_SLOTS {
+        let wrapper = hook_wrapper(guard_name, foreign_name, buffer_stdin);
+        let found = if !runs(slot, &|b| is_this_wrapper(b, &wrapper)) {
+            slot
+        } else if !runs(guard_name, &|b| b == guard_content.as_bytes()) {
+            guard_name
+        } else {
+            continue;
+        };
+        return Err(with_hooks_path_hint(
+            format!("{dir}/{found} is not the commit-identity guard, so a commit in {wt} would go unchecked"),
+            wt,
+        ));
+    }
+    Ok(())
+}
+
 /// Installs both halves of the commit-identity guard: pre-commit and
 /// pre-push. The pre-commit guard alone never fires on a rebase or
 /// cherry-pick that replays a commit under a different identity, and the
@@ -989,25 +1028,18 @@ fn install_identity_guard(primary: &str) -> Result<(), String> {
     std::fs::create_dir_all(&dir)
         .and_then(|()| hooks_dir_is_writable(&dir))
         .map_err(|e| with_hooks_path_hint(format!("cannot use {dir} as the hooks dir: {e}"), primary))?;
-    // (slot, foreign_name, guard_name, guard_content, buffer_stdin) — one row
-    // per hook slot the lane owns. `buffer_stdin` is true only for pre-push,
-    // whose ref list arrives on stdin; see `hook_wrapper`.
-    let slots: [(&str, &str, &str, &str, bool); 2] = [
-        ("pre-commit", PRE_COMMIT_FOREIGN, GUARD_NAME, IDENTITY_GUARD, false),
-        ("pre-push", PRE_PUSH_FOREIGN, PUSH_GUARD_NAME, PUSH_GUARD, true),
-    ];
     let with_config = has_pre_commit_config(primary);
     if with_config {
         // Every slot is checked before any is written, so a refusal on pre-push
         // does not leave pre-commit half installed.
-        for (slot, foreign_name, guard_name, _, buffer_stdin) in slots {
+        for (slot, foreign_name, guard_name, _, buffer_stdin) in HOOK_SLOTS {
             if let Some(refusal) = pre_commit_takeover(&dir, slot) {
                 return Err(refusal);
             }
             check_pre_commit_runner(&dir, slot, foreign_name, guard_name, buffer_stdin)?;
         }
     }
-    for (slot, foreign_name, guard_name, guard_content, buffer_stdin) in slots {
+    for (slot, foreign_name, guard_name, guard_content, buffer_stdin) in HOOK_SLOTS {
         if with_config {
             install_pre_commit_runner(&dir, slot, foreign_name, guard_name, buffer_stdin)?;
         } else {
@@ -2668,6 +2700,10 @@ fn run() -> Result<(), ExitCode> {
             }
             _ => {}
         }
+    }
+
+    if let Err(why) = check_worktree_hooks(&wt.to_string_lossy()) {
+        return Err(claim.fail("checking the workspace's git hooks", &why));
     }
 
     let lock = format!("{home}/.claude.json.implement-dispatch.lock");

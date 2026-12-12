@@ -997,4 +997,41 @@ else echo "FAIL: org-c off the list — want exit 2, got $rc: $out"; fails=1; fi
 rm -rf "$XDG_CACHE_HOME"
 export STUB_LOGIN=caneff STUB_OWNER=caneff
 
+# Git hook bypass (#2421): the commit-identity guard is a git hook, and one
+# flag skips it.
+export STUB_LOGIN=caneff STUB_OWNER=caneff
+bypass="skips the git hooks"
+run "bypass: commit --no-verify blocked" 2 "git commit --no-verify -m x" "$bypass"
+run "bypass: push --no-verify blocked" 2 "git push --no-verify origin main" "$bypass"
+run "bypass: abbreviated --no-veri blocked" 2 "git commit --no-veri -m x" "$bypass"
+run "bypass: quoted flag blocked" 2 "git commit '--no-verify' -m x" "$bypass"
+run "bypass: commit -n blocked" 2 "git commit -n -m x" "$bypass"
+run "bypass: -n in a cluster blocked" 2 "git -C /x commit -anm 'note'" "$bypass"
+run "bypass: -n after the message blocked" 2 "git commit -m 'note' -n" "$bypass"
+run "bypass: commit -n after && blocked" 2 "git add -A && git commit -n -m x" "$bypass"
+run "bypass: commit -n in bash -c blocked" 2 "bash -c 'git commit -n -m x'" "$bypass"
+run "bypass: commit -n in eval blocked" 2 "eval 'git commit -n -m x'" "$bypass"
+run "bypass: commit -n in a substitution blocked" 2 'echo "$(git commit -n -m x)"' "$bypass"
+run "bypass: commit -n in a heredoc into a shell blocked" 2 $'bash <<EOF\ngit commit -n -m x\nEOF' "$bypass"
+run "bypass: -c core.hooksPath on commit blocked" 2 "git -c core.hooksPath=/dev/null commit -m x" "$bypass"
+run "bypass: -c core.hooksPath on push blocked" 2 "git -c 'CORE.HOOKSPATH=' push origin main" "$bypass"
+run "bypass: --config-env core.hooksPath blocked" 2 "git --config-env=core.hooksPath=NOHOOKS commit -m x" "$bypass"
+run "bypass: GIT_CONFIG_KEY override blocked" 2 "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit -m x" "$bypass"
+run "bypass: exported GIT_CONFIG_PARAMETERS blocked" 2 "export GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/dev/null'\"; git push origin main" "$bypass"
+run "bypass: writing core.hooksPath blocked" 2 "git config core.hooksPath /dev/null && git commit -m x" "$bypass"
+run "bypass: push -n is a dry run, allowed" 0 "git push -n origin main"
+run "bypass: -n as an attached message allowed" 0 "git commit -mnote"
+run "bypass: the flag named in a message allowed" 0 "git commit -m 'refuse --no-verify and core.hooksPath'"
+run "bypass: -n as a message value allowed" 0 "git commit -m -n"
+run "bypass: searching for the flag allowed" 0 "rg -n -e '--no-verify|core.hooksPath' flow"
+run "bypass: git log -n allowed" 0 "git log -n 3 --grep commit"
+run "bypass: another command's -n allowed" 0 "git commit -m x && head -n 3 f"
+run "bypass: reading core.hooksPath allowed" 0 "git config --get core.hooksPath"
+run "bypass: unsetting core.hooksPath allowed" 0 "git config --unset core.hooksPath"
+run "bypass: a heredoc naming the flag allowed" 0 $'cat > f <<EOF\ngit commit --no-verify\nEOF'
+# A tokenizer that cannot run is not an answer of "no bypass".
+printf '#!/bin/sh\nexit 1\n' > "$tmp/bin/python3"; chmod +x "$tmp/bin/python3"
+run "bypass: a broken python3 blocks" 2 "git log -n 3" "could not scan"
+rm "$tmp/bin/python3"
+
 [ "$fails" = 0 ] && echo "ALL PASS" || { echo "FAILURES"; exit 1; }
