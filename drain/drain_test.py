@@ -1448,6 +1448,18 @@ def test_a_drain_merges_its_own_spec_runs_machinery_pr_over_that_runs_idle_pane(
     assert "merged" in sb.state(), r.stdout
 
 
+def test_a_running_drain_holds_its_mark_so_other_merges_wait_on_it(sb):
+    sb.write_state({1: {}})
+    seen = Path(sb.tmp, "held")
+    sb.set_seam(
+        'for f in "$HOME"/.cache/drain/alive/*.lock; do '
+        f'flock -n "$f" true || echo held >> {seen}; done'
+    )
+    r = sb.drain()
+    assert seen.exists(), r.stdout + r.stderr
+    assert read(seen) == "held\n"
+
+
 def test_a_merged_bundle_gets_an_end_line_with_its_pr_and_sha(sb):
     sb.write_state({1: {}})
     r = sb.drain("--once")
