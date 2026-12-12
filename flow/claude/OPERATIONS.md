@@ -306,7 +306,8 @@ defines them.
   wake, naming the agent and why, when the agent is gone, failed, was
   killed, refuses the message or cannot be looked up. A `job-run` a script
   starts, or a spelling the mod does not read, names no agent, and its
-  run wakes the lead as before (`LAUNCH` in the mod's `hooks/register.ts`).
+  run wakes the lead as before (`LAUNCH` in
+  `flow/mods/job-wake/hooks/register.ts`).
   When the result carries no such line, the mod is not loaded or has not
   seen the run yet: launch
   `job-run --wait <n>` as a `run_in_background` Bash call right after
