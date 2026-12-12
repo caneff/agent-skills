@@ -101,8 +101,8 @@ A ticket with no comments renders as the bare body, exactly as it always did.
 Only a comment whose author is an `OWNER`, `MEMBER` or `COLLABORATOR` renders;
 every other one is listed by author under `Comments dropped`, never silently,
 and its text is not part of the ticket: on a public repo anyone can comment.
-A comment ending in the line `<!-- agent-status -->` is a status note that
-`drain` or `triage` posted, and renders nowhere.
+A comment ending in the line `<!-- agent-status -->` is a status note or a
+spec run's summary, and renders nowhere.
 Each comment's own text is quoted line by line (`> `), so a comment that
 contains the header above renders inside the quote rather than as a block of
 its own — without that, a comment's text could forge a requirement
