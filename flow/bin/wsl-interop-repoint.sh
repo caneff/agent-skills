@@ -1,5 +1,8 @@
 # shellcheck shell=bash
-# Sourced, never run: moves WSL_INTEROP off a dead socket. A process tree
+# Sourced, never run. Two jobs: it moves WSL_INTEROP off a dead socket, below,
+# and it defines the `rg` function at the end of the file (#2377).
+#
+# The first: moves WSL_INTEROP off a dead socket. A process tree
 # outliving its Windows session keeps a WSL_INTEROP whose socket is gone, and
 # every Windows call from it then lands in session 0 with no error: nothing
 # appears on the desktop and the clipboard reads empty.
@@ -11,7 +14,8 @@
 #
 # BASH_ENV runs this before every non-interactive bash, including `bash -u`
 # scripts and ones whose stdout or stdin is another program's. So it prints
-# nothing, survives -u, keeps stdin from its probes, leaves no name behind. Bash
+# nothing, survives -u, keeps stdin from its probes, leaves no name behind but
+# `rg`. Bash
 # does not apply -e while it reads this file, so a failed test here is harmless.
 #
 # What each case costs:
@@ -92,3 +96,20 @@ __wsl_interop_repoint() {
 }
 __wsl_interop_repoint
 unset -f __wsl_interop_repoint
+
+# `rg <pattern>` with no path reads stdin when stdin is readable, and the
+# harness's stdin is a socket nobody closes, so the call hangs (#1860). On a
+# socket the real rg gets /dev/null and searches the current directory; a pipe,
+# a file or a tty reaches it untouched. claude/hooks/block-footguns.py refuses
+# the bare calls a shell function cannot reach. Defined only where rg is on
+# PATH, so `command -v rg` still answers honestly. `function`, not `rg()`: an
+# `rg` alias in an interactive shell would break that spelling.
+if type -P rg >/dev/null; then
+  function rg {
+    if [ -S /dev/stdin ]; then
+      command rg "$@" </dev/null
+    else
+      command rg "$@"
+    fi
+  }
+fi

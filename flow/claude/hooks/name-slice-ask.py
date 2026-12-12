@@ -42,7 +42,7 @@ def candidates(command):
     shell = shell_reader()
     scan = shell.strip_heredocs(command)
     yield scan.strip()
-    for words, _, _ in shell.scan_commands(scan):
+    for words, _, _, _ in shell.scan_commands(scan):
         yield " ".join(words)
         yield " ".join(shell.strip_prefix(words))
 

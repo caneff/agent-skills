@@ -213,11 +213,11 @@ names_after() { # names_after <command starting bash>: names only it holds
 }
 fixture clean 10='1\r\n'
 want "the script leaves no name behind when it repoints" "" \
-  "$(WSL_INTEROP="$DIR/gone" names_after with_fixture bash | grep -vE '^(BASH_ENV|STUB_DIR|WSL_INTEROP_[A-Z_]+)$')"
+  "$(WSL_INTEROP="$DIR/gone" names_after with_fixture bash | grep -vE '^(BASH_ENV|STUB_DIR|WSL_INTEROP_[A-Z_]+|declare -f rg)$')"
 fixture clean-record 10='1\r\n'
 start "$DIR/gone" >/dev/null
 want "the script leaves no name behind when it reads the record" "" \
-  "$(WSL_INTEROP="$DIR/gone" names_after with_fixture bash | grep -vE '^(BASH_ENV|STUB_DIR|WSL_INTEROP_[A-Z_]+)$')"
+  "$(WSL_INTEROP="$DIR/gone" names_after with_fixture bash | grep -vE '^(BASH_ENV|STUB_DIR|WSL_INTEROP_[A-Z_]+|declare -f rg)$')"
 
 # The guard's own job: with no socket directory there is nothing to record.
 fixture no-wsl 10='1\r\n'
@@ -225,5 +225,47 @@ SOCKETS="$DIR/not-wsl"
 want "outside WSL nothing changes" "$DIR/gone" "$(start "$DIR/gone")"
 want "outside WSL nothing probes" "" "$(calls)"
 want "outside WSL nothing is recorded" "" "$(record)"
+
+# ---- rg searches the directory when stdin is a socket (#2377) ----
+# The harness gives a Bash call a socket as stdin. The other end stays open and
+# silent, so an rg that reads it blocks until the timeout, which exits 124.
+on_socket() { # on_socket <script> -> its stdout; the exit status, 124 on a hang
+  with_fixture python3 -c '
+import socket, subprocess, sys
+ours, theirs = socket.socketpair()
+try:
+    sys.exit(subprocess.run(["bash", "-c", sys.argv[1]], stdin=theirs, timeout=5).returncode)
+except subprocess.TimeoutExpired:
+    sys.exit(124)
+' "$1"
+}
+fixture rg
+SOCKETS="$DIR/not-wsl"
+tree="$DIR/tree"
+mkdir -p "$tree"
+echo needle-here > "$tree/a.txt"
+echo "needle in the file" > "$DIR/input"
+got=$(cd "$tree" && on_socket 'rg needle'); rc=$?
+want "a bare rg on a socket searches the current directory" "a.txt:needle-here" "$got"
+want "a bare rg on a socket exits 0" "0" "$rc"
+want "a nested bash -c gets the function too" "a.txt:needle-here" \
+  "$(cd "$tree" && on_socket 'bash -c "rg needle"')"
+want "a piped rg searches the piped text" "a" \
+  "$(cd "$tree" && on_socket 'printf "a\nb\n" | rg a')"
+want "rg with stdin from a file searches the file" "needle in the file" \
+  "$(cd "$tree" && on_socket "rg needle < '$DIR/input'")"
+(cd "$tree" && on_socket 'rg no-such-text' >/dev/null); want "no match exits 1" "1" "$?"
+(cd "$tree" && on_socket 'rg "("' >/dev/null 2>&1); want "a bad pattern exits 2" "2" "$?"
+want "rg --files lists the directory" "a.txt" "$(cd "$tree" && on_socket 'rg --files')"
+want "rg --version still answers" "$(command rg --version | head -1)" \
+  "$(on_socket 'rg --version' | head -1)"
+want "rg with a path searches that path" "$tree/a.txt:needle-here" \
+  "$(on_socket "rg needle '$tree'")"
+want "an argument with spaces and a glob stays one argument" "needle in the file" \
+  "$(on_socket "rg --no-filename 'needle in the *' '$DIR/input'")"
+want "bash -u reads the function silently" "" "$(on_socket 'set -u; true' 2>&1)"
+mkdir -p "$DIR/no-rg"
+want "with no rg on PATH there is no rg name to find" "none" \
+  "$(PATH="$DIR/no-rg" with_fixture "$BASH" -c 'command -v rg || echo none' </dev/null)"
 
 exit "$fails"

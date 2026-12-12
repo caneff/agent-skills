@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Contract test for block-footguns.py: synthetic PreToolUse JSON on stdin ->
 # exit 0 (allow) or exit 2 + message on stderr (block). Four guards:
-#   #1860 a bare `rg` (no path, stdin not supplied) hangs on the harness stdin;
+#   #1860/#2377 a bare `rg` (no path, stdin not supplied) that the `rg` shell
+#         function cannot reach hangs on the harness stdin;
 #   #1704 a Python `open(p,'w')` that reads p in the same statement empties p;
 #   #1923 a backtick command substitution trips Claude Code's built-in rm check;
 #   #2047 mv/install/ln/cp --remove-destination/sed -i/perl -i onto
@@ -13,6 +14,9 @@ hook="$here/block-footguns.py"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fails=0
+# The hook allows a bare rg only where this script's `rg` function exists
+# (#2377); tests/all.sh unsets BASH_ENV, so name the real one.
+export BASH_ENV="$here/../../bin/wsl-interop-repoint.sh"
 
 # run <command> -> sets rc and err
 run() {
@@ -31,18 +35,48 @@ allows() { # allows <name> <command>
 }
 
 # ---- bare rg (#1860) ----
-blocks "rg pattern, no path" 'rg foo' "rg <pattern> ."
-blocks "the spec-1206 shape" "python3 - <<'PY'
-print(1)
-PY
-rg -n \"warnings-dock-seen|<<<<<<<|>>>>>>>\" --glob '!node_modules'" "git grep"
-blocks "rg with flags and a value flag, no path" 'rg -n -g "*.py" -A 3 foo' "Pass a path"
-blocks "rg -e pattern, no path" 'rg -e foo -e bar' "Pass a path"
-blocks "rg after a separator" 'cd x && rg foo | head' "Pass a path"
-blocks "rg in a subshell" 'echo $(rg foo)' "Pass a path"
-blocks "rg under sudo/env prefix" 'FOO=1 rg foo' "Pass a path"
+# A plain command word of a bash command reaches the `rg` function (#2377).
+allows "rg pattern, no path" 'rg foo'
+allows "rg after cd" 'cd /x && rg foo'
+allows "rg in a bash -c script" "bash -c 'rg foo'"
+allows "rg in a bash -lc script" "bash -lc 'rg foo'"
+allows "rg with flags and a value flag, no path" 'rg -n -g "*.py" -A 3 foo'
+allows "rg after an assignment" 'FOO=1 rg foo'
+allows "rg after shell keywords" 'if ! rg -q foo; then echo no; fi'
+allows "rg under time" 'time rg foo'
+allows "rg in a subshell" 'echo $(rg foo)'
+allows "rg inside a double-quoted dollar-paren" 'echo "$(rg foo)"'
+allows "bash -c under another program still reads BASH_ENV" "timeout 5 bash -c 'rg foo'"
+allows "bash inside sh still reads BASH_ENV" "sh -c \"bash -c 'rg foo'\""
+# Another program starts it, or the shell reads no BASH_ENV.
+blocks "xargs rg" 'xargs rg foo' "Pass a path"
+blocks "xargs with flags" 'xargs -0 -n 1 rg foo' "Pass a path"
+blocks "timeout rg" 'timeout 5 rg foo' "Pass a path"
+blocks "env rg" 'env rg foo' "Pass a path"
+blocks "command rg" 'command rg foo' "Pass a path"
+blocks "nohup rg" 'nohup rg foo' "Pass a path"
+blocks "sudo rg" 'sudo rg foo' "Pass a path"
+blocks "exec rg" 'exec rg foo' "Pass a path"
+blocks "job-run rg" 'job-run --name x -- rg foo' "Pass a path"
 blocks "path-qualified rg" '/usr/bin/rg foo' "Pass a path"
-blocks "rg fed only by a stderr redirect" 'rg foo 2>&1' "Pass a path"
+blocks "rg under nice -n" 'nice -n 5 rg foo' "Pass a path"
+blocks "rg under stdbuf" 'stdbuf -oL rg foo' "Pass a path"
+blocks "sh -c rg" "sh -c 'rg foo'" "Pass a path"
+blocks "dash -c rg" "dash -c 'rg foo'" "Pass a path"
+blocks "zsh -c rg" "zsh -c 'rg foo'" "Pass a path"
+blocks "bash -p reads no BASH_ENV" "bash -pc 'rg foo'" "Pass a path"
+blocks "bash --posix reads no BASH_ENV" "bash --posix -c 'rg foo'" "Pass a path"
+blocks "env -i drops BASH_ENV" "env -i bash -ec 'rg foo'" "Pass a path"
+blocks "env -u BASH_ENV drops it" "env -u BASH_ENV bash -c 'rg foo'" "Pass a path"
+blocks "an emptied BASH_ENV" "BASH_ENV= bash -c 'rg foo'" "Pass a path"
+blocks "sudo drops BASH_ENV" "sudo bash -c 'rg foo'" "Pass a path"
+blocks "a lost BASH_ENV stays lost further down" "env -i bash -c \"bash -c 'rg foo'\"" "Pass a path"
+blocks "a substitution inside sh -c" "sh -c 'echo \$(rg foo)'" "Pass a path"
+allows "xargs rg fed by a pipe" 'git ls-files | xargs rg foo'
+# A harness whose BASH_ENV brings no function (Antigravity) keeps the refusal.
+BASH_ENV='' blocks "no BASH_ENV, no function" 'rg foo' "Pass a path"
+BASH_ENV=/nonexistent blocks "a missing BASH_ENV script" 'rg foo' "Pass a path"
+BASH_ENV=/dev/null blocks "a BASH_ENV script without the function" 'rg foo' "Pass a path"
 allows "rg with a path" 'rg foo .'
 allows "rg with two paths" 'rg foo src tests'
 allows "rg -e with a path" 'rg -e foo docs/'
@@ -73,21 +107,15 @@ rg foo ."
 # Findings of the review wave (C2, C5, C6/P3).
 allows "rg with a path from a substitution" 'rg -n foo $(git ls-files)'
 blocks "rg with a path from backticks hits the backtick guard" 'rg -n foo `git ls-files`' '$(git ls-files)'
-blocks "rg inside a substitution, no path" 'echo "x: $(rg foo)"; echo $(rg foo | head)' "Pass a path"
-blocks "rg inside a backtick substitution, no path" 'echo `rg foo`' "Pass a path"
+blocks "rg inside a substitution, no path" 'echo "x: $(command rg foo)"; echo $(command rg foo | head)' "Pass a path"
+blocks "rg inside a backtick substitution, no path" 'echo `command rg foo`' "Pass a path"
 # Only comment handling keeps this quiet: the `;` would split off a bare rg.
 allows "separator inside a comment" 'ls # x; rg foo'
-blocks "rg under timeout" 'timeout 30 rg foo' "Pass a path"
-blocks "rg under nice -n" 'nice -n 5 rg foo' "Pass a path"
-blocks "rg under stdbuf" 'stdbuf -oL rg foo' "Pass a path"
-blocks "rg in a bash -c script" "bash -c 'rg foo'" "Pass a path"
-blocks "rg in a bash -lc script" "bash -lc 'rg foo'" "Pass a path"
-blocks "rg in a script behind env -i" "env -i bash -ec 'rg foo'" "Pass a path"
 allows "rg with a path in a bash -c script" "bash -c 'rg foo .'"
 allows "timeout rg with a path" 'timeout 30 rg foo .'
 # A `<<` inside `$(( ))` is a shift: stripping from it would hide the rg below.
 blocks "arithmetic shift is not a heredoc" 'echo $((1<<x))
-rg foo' "Pass a path"
+command rg foo' "Pass a path"
 
 # ---- truncate-then-read open() (#1704) ----
 msg="reads it in the same statement"
@@ -154,9 +182,9 @@ allows "backtick in a single-quoted gh body" "gh pr comment 5 --body 'the \`rg\`
 allows "escaped backtick" 'echo \`date\`'
 allows "single-quoted backtick in a dollar-paren inside double quotes" "gh pr create --body \"\$(printf 'the \`shellcheck\` step')\""
 blocks "backtick in a dollar-paren inside double quotes" 'echo "now $(echo `date`)"' "$bt"
-blocks "rg after a double-quoted dollar-paren holding a quoted paren" "n=\"\$(grep -c 'def tokenize(' hook.py)\"; rg close_paren" "Pass a path"
-blocks "rg after a double-quoted printf of a lone paren" "echo \"\$(printf '(')\" && rg foo" "Pass a path"
-blocks "rg inside a double-quoted dollar-paren" 'echo "$(rg foo)"' "Pass a path"
+blocks "rg after a double-quoted dollar-paren holding a quoted paren" "n=\"\$(grep -c 'def tokenize(' hook.py)\"; command rg close_paren" "Pass a path"
+blocks "rg after a double-quoted printf of a lone paren" "echo \"\$(printf '(')\" && command rg foo" "Pass a path"
+blocks "rg inside a double-quoted dollar-paren" 'echo "$(command rg foo)"' "Pass a path"
 blocks "real backtick after a double-quoted lone paren" "echo \"\$(printf ':(')\" && echo \"it's \`date\`\"" "$bt"
 allows "quoted paren in a double-quoted dollar-paren, then a single-quoted backtick" "git commit -m \"\$(printf 'fix: handle :( input')\" && gh pr comment 5 --body 'the \`rg\` flag'"
 allows "close paren in an inner double-quoted string" "echo \"\$(printf \"1) a\")\" && gh pr comment 5 --body 'the \`rg\` flag'"
@@ -244,10 +272,10 @@ else echo "FAIL: missing command — got $rc: $out"; fails=1; fi
 # The shim is what settings.json registers: with its script missing it says so
 # and lets the call through (python3 on a missing path exits 2, which blocks).
 cp "$here/block-footguns.sh" "$tmp/shim.sh"
-out=$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"rg foo"}}' | bash "$tmp/shim.sh" 2>&1); rc=$?
+out=$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"command rg foo"}}' | bash "$tmp/shim.sh" 2>&1); rc=$?
 if [ "$rc" = 0 ] && [[ "$out" == *"guard did not run"* ]]; then echo "PASS: shim without its script passes through, saying so"
 else echo "FAIL: shim without script — got $rc: $out"; fails=1; fi
-out=$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"rg foo"}}' | bash "$here/block-footguns.sh" 2>&1); rc=$?
+out=$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"command rg foo"}}' | bash "$here/block-footguns.sh" 2>&1); rc=$?
 if [ "$rc" = 2 ] && [[ "$out" == *"Pass a path"* ]]; then echo "PASS: shim runs the guard"
 else echo "FAIL: shim — got $rc: $out"; fails=1; fi
 # Input that is not JSON is the harness's fault, not a command to judge.
