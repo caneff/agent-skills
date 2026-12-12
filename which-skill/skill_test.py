@@ -1,7 +1,8 @@
 # all.sh: repo-wide (parking or removing any skill can break the router)
 """Tests for `which-skill/SKILL.md`, the router over our own skills. It writes
-every skill it names as `/name`; each must be a skill directory that exists and
-is not parked, as `AGENTS.md` § Skill frontmatter defines parked.
+every skill it names as `/name`; each such name must be a skill directory that
+exists and is not parked, as `AGENTS.md` § Skill frontmatter defines parked. A
+name written as a plain word in prose is not read.
 """
 
 import re
@@ -69,3 +70,10 @@ def test_no_skill_is_named_without_its_slash():
     """A code span that is one bare word would dodge the check above."""
     spans = re.findall(r"`([^`\n]+)`", split(ROUTER)[1])
     assert [span for span in spans if re.fullmatch(r"[a-z][a-z0-9-]*", span)] == []
+
+
+def test_the_pattern_reads_every_slash_span_whole():
+    """A pattern that reads only some names would leave the rest unchecked."""
+    spans = re.findall(r"`(/[^`\n]+)`", split(ROUTER)[1])
+    assert spans, "no `/name` span in the router"
+    assert [span for span in spans if not NAMED.fullmatch(span)] == []

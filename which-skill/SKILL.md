@@ -6,17 +6,20 @@ disable-model-invocation: true
 
 Find the situation below and answer with the skill to type and why it fits.
 Before you describe what a skill does, read its
-`~/.agents/skills/<name>/SKILL.md`: the lines here only say where to look. Most
-of these are user-invoked, so name the command for the user to type.
+`~/.agents/skills/<name>/SKILL.md`: the lines here only say where to look.
+Most of these are user-invoked, so name the command for the user to type.
 
 ## Main flow
 
-Non-trivial work runs these in order:
+Non-trivial work runs these in order (the rule is
+`~/.agents/skills/flow/RULES.md` § Work):
 
-1. `/grill-with-docs`: sharpen the plan, writing the glossary and ADRs as it goes.
+1. `/grill-with-docs`: sharpen the plan, writing the glossary and ADRs as it
+   goes.
 2. `/to-spec`: publish the conversation as a spec.
 3. `/to-tickets`: slice the spec into tickets with blocking edges.
-4. `/implement`: build a ticket. `/implement-spec` drives a whole sliced spec as one run.
+4. `/implement`: build a ticket. `/implement-spec` drives a whole sliced spec
+   as one run.
 
 ## On-ramps, by situation
 
@@ -25,15 +28,21 @@ Non-trivial work runs these in order:
 - The work is too big for one session and the route is unclear: `/wayfinder`.
 - Tickets are ready and should be worked unattended: `/drain`.
 - One finding or conclusion should become a ticket: `/file-ticket`.
-- A repo needs a health check: `/all-audits` runs them together, or pick one under Audits.
+- A repo needs a health check: `/all-audits` runs them together, or pick one
+  under Audits.
 
 ## Audits
 
-- Comments, tests and test strength: `/comment-audit`, `/test-audit`, `/mutation-audit`.
-- Dead weight: `/dead-code`, `/orphan-files`, `/duplication`, `/dependencies`, `/ponytail-audit`.
-- Code quality: `/crap-audit`, `/error-handling`, `/type-tightness`, `/docstring-coverage`, `/thermo-nuclear-code-quality-review`.
-- Names, stated rules and instruction text: `/domain-drift`, `/mechanism-audit`, `/audit-instructions`, `/skill-audit`.
-- Speed, CI and shipped products: `/performance`, `/ci-downloads`, `/polish-audit`.
+- Comments, tests and test strength: `/comment-audit`, `/test-audit`,
+  `/mutation-audit`.
+- Dead weight: `/dead-code`, `/orphan-files`, `/duplication`, `/dependencies`,
+  `/ponytail-audit`.
+- Code quality: `/crap-audit`, `/error-handling`, `/type-tightness`,
+  `/docstring-coverage`, `/thermo-nuclear-code-quality-review`.
+- Names, stated rules and instruction text: `/domain-drift`,
+  `/mechanism-audit`, `/audit-instructions`, `/skill-audit`.
+- Speed, CI and shipped products: `/performance`, `/ci-downloads`,
+  `/polish-audit`.
 
 ## By job
 
@@ -48,7 +57,8 @@ Non-trivial work runs these in order:
 ### Design and build
 
 - `/codebase-design`, `/improve-codebase-architecture`: deeper modules.
-- `/domain-modeling`, `/prune-domain-docs`: grow or prune the glossary and ADRs.
+- `/domain-modeling`, `/prune-domain-docs`: grow or prune the glossary and
+  ADRs.
 - `/prototype`: throwaway code that answers a design question.
 - `/tdd`, `/python-testing-patterns`: tests first, and tests worth keeping.
 
@@ -72,18 +82,22 @@ Non-trivial work runs these in order:
 ### Skills and agent instructions
 
 - `/writing-for-agents`, `/prompt-master`: write instructions or prompts.
-- `/find-skills`, `/skills-safe-update`, `/skills-sync`: find, update and relink skills.
-- `/extract-coding-standards`: write down the standards a repo already enforces.
+- `/find-skills`, `/skills-safe-update`, `/skills-sync`: find, update and
+  relink skills.
+- `/extract-coding-standards`: write down the standards a repo already
+  enforces.
 
 ### Writing and learning
 
-- `/writing-fragments`, `/writing-shape`, `/writing-beats`: mine raw material, then shape it.
+- `/writing-fragments`, `/writing-shape`, `/writing-beats`: mine raw material,
+  then shape it.
 - `/humanizer`: take the AI tells out of prose.
 - `/teach`, `/visual-teach`: lessons, and the styling under them.
 
 ### Repo and machine setup
 
-- `/setup-python-repo`, `/setup-matt-pocock-skills`, `/setup-pre-commit`, `/setup-ts-deep-modules`, `/setup-peacock-color`.
+- `/setup-python-repo`, `/setup-matt-pocock-skills`, `/setup-pre-commit`,
+  `/setup-ts-deep-modules`, `/setup-peacock-color`.
 - `/wizard`: a bash walkthrough for steps only a person can do.
 - `/computer-use`: drive or read a Windows window.
 
@@ -95,7 +109,10 @@ Non-trivial work runs these in order:
 
 ### Marimo notebooks
 
-- `/marimo-notebook`, `/marimo-pair`, `/marimo-batch`: write, pair on, or schedule one.
+- `/marimo-notebook`, `/marimo-pair`, `/marimo-batch`: write, pair on, or
+  schedule one.
 - `/jupyter-to-marimo`, `/streamlit-to-marimo`: convert to one.
-- `/anywidget-generator`, `/wasm-compatibility`, `/add-molab-badge`: widgets, WASM check, molab badge.
-- `/implement-paper`, `/implement-paper-auto`, `/auto-paper-demo`: a paper as a notebook.
+- `/anywidget-generator`, `/wasm-compatibility`, `/add-molab-badge`: widgets,
+  WASM check, molab badge.
+- `/implement-paper`, `/implement-paper-auto`, `/auto-paper-demo`: a paper as
+  a notebook.
