@@ -5,6 +5,7 @@
 //! command uses it, never ahead of one.
 
 pub mod atomic;
+pub mod exploration;
 pub mod git_origin;
 pub mod herdr;
 pub mod io_safe;
@@ -13,6 +14,7 @@ pub mod proc_info;
 pub mod runner;
 pub mod sessions;
 pub mod targets;
+pub mod ticket_body;
 pub mod workers;
 pub mod worktree;
 pub mod worktree_files;

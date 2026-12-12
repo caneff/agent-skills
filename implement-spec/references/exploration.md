@@ -94,6 +94,20 @@ does: which verdict it earns, and whether it reaches Chris.
 
 ## The posted summary
 
+Post it on the spec issue before the first dispatch, and again after a full
+re-exploration (`implement-spec/SKILL.md` § The loop step 6). `<sha>` is the
+full sha of the commit the pass read, `git rev-parse HEAD` in that tree:
+
+```
+python3 implement-spec/contradictions.py <exploration.json> --comment <sha> > .scratch/exploration-comment.md \
+  && gh issue comment <n> --repo <owner/name> --body-file .scratch/exploration-comment.md
+```
+
+`implement-dispatch` links it into every slice's brief and reports
+`exploration summary: ...` (`implement-dispatch --help`). A line reading `none`
+or `not read` after you posted is a summary no worker got: fix the cause before
+the next dispatch.
+
 `--comment <sha>` wraps the summary as the comment the spec issue gets: a
 heading naming the commit, "The code wins over this summary.", the lines, the
 `<!-- exploration-summary <sha> -->` line that finds it (which comment counts:
