@@ -52,7 +52,7 @@ A lesson should be **beautiful**, with clean, readable typography and layout, so
 
 The lesson should be short, and completable very quickly. Learners' working memory is very small, and we need to stay within it. But each lesson should give the user a single tangible win that they can build on. It should be directly tied to the mission, and should be in the user's zone of proximal development.
 
-A page that explains one concept builds its core section from one worked example with real numbers, before any general statement. Add a shell block (metabar, objectives card, recap, teacher box, up-next line) only when the page needs it.
+A page that explains one concept builds its core section from one worked example with real numbers, before any general statement. Shell blocks are added on purpose, never by default: `visual-teach`'s `assets/visual-teach.md` says when each one earns its place.
 
 Open the lesson file for the user with a CLI command.
 
@@ -60,7 +60,7 @@ Each lesson should link via HTML anchors to other lessons and reference document
 
 Each lesson should recommend a primary source for the user to read or watch. This should be the most high-quality, high-trust resource you found on the topic.
 
-Each lesson should contain a reminder to ask followup questions to the agent. The agent is their teacher, and can assist with anything that's unclear.
+Each lesson should contain a reminder to ask followup questions to the agent. The agent is their teacher, and can assist with anything that's unclear. One plain sentence does it; the teacher box is opt-in.
 
 ## Assets
 

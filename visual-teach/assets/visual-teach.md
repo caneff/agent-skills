@@ -44,8 +44,8 @@ copied on its own.
 ## Page shell
 
 Copy this `<main>` skeleton when starting a new page. It is the bare frame:
-lessons, exercises and audit reports all start from it. Add a block from
-§ Opt-in shell blocks only when the page needs it.
+lessons, exercises and audit reports all start from it. Add a block only when
+the page needs it, from § Opt-in shell blocks.
 
 > **Start every lesson file with `<!DOCTYPE html>`.** Without it, file://
 > delivery renders in quirks mode — KaTeX's `render()` (the auto-render
@@ -73,7 +73,8 @@ orders them recap → teacher → up-next: earn it, offer help on it, then point
 forward.
 
 **Metabar** (`vt-metabar`), under the lede. Use it on a lesson that is one of a
-series, or one the learner must budget time or prerequisites for.
+series, or one the learner must budget time or prerequisites for, and on a
+report for its summary counts.
 
 ```html
 <div class="vt-metabar">
@@ -87,7 +88,7 @@ series, or one the learner must budget time or prerequisites for.
 ```
 
 **Objectives card** (`vt-objectives`), before the first section. Use it when the
-reader needs the goals or the why-it-matters before the content makes sense.
+reader needs the goals, the why-it-matters or a hook before the content.
 Any prose or list goes inside; `<p class="h">` gives a bold lead line.
 
 ```html
@@ -136,7 +137,7 @@ and up-next line are in § Opt-in shell blocks.
 | callout     | you need a tip, warning, insight, success, or risk box                                                                                                                                                                                                                   | [components/callout/demo.html](components/callout/demo.html)         |
 | code        | showing code snippets, shell output, or input→output pairs                                                                                                                                                                                                               | [components/code/demo.html](components/code/demo.html)               |
 | table       | comparing options, listing key-value pairs, or status grids                                                                                                                                                                                                              | [components/table/demo.html](components/table/demo.html)             |
-| chip        | labeling status, steps, or keyboard shortcuts (.vt-pill / .vt-badge / .vt-kbd) — difficulty `.vt-level` is shell, always available                                                                                                                                       | [components/chip/demo.html](components/chip/demo.html)               |
+| chip        | labeling status, steps, or keyboard shortcuts (.vt-pill / .vt-badge / .vt-kbd) — difficulty `.vt-level` is in base.css, no chip file                                                                                                                                       | [components/chip/demo.html](components/chip/demo.html)               |
 | quiz        | a knowledge check (single or multi-select, retry-until-correct)                                                                                                                                                                                                          | [components/quiz/demo.html](components/quiz/demo.html)               |
 | reveal      | free-recall prompt with a click-to-reveal answer (active recall, self-graded — vs quiz's recognition)                                                                                                                                                                    | [components/reveal/demo.html](components/reveal/demo.html)           |
 | checklist   | a step-by-step procedure with persisted progress                                                                                                                                                                                                                         | [components/checklist/demo.html](components/checklist/demo.html)     |
@@ -144,7 +145,7 @@ and up-next line are in § Opt-in shell blocks.
 | bpmn        | the lesson explains who-hands-what-to-whom across actors (request lifecycles, auth flows, producer/queue/consumer, CI pipelines, branch-with-consequences) — not for single-actor pipelines (diagram's vt-flow), state machines (mermaid state), or >5 lanes / >12 nodes | [components/bpmn/demo.html](components/bpmn/demo.html)               |
 | math        | equations, formulas, or symbolic notation (KaTeX)                                                                                                                                                                                                                        | [components/math/demo.html](components/math/demo.html)               |
 | sandbox     | the win is to **produce or manipulate** something live — type a regex, enter a value, see an instant result (free-input tester)                                                                                                                                          | [components/sandbox/demo.html](components/sandbox/demo.html)         |
-| teacher-box | inviting the learner to ask a question (write fresh each time — never reuse template)                                                                                                                                                                                    | [components/teacher-box/demo.html](components/teacher-box/demo.html) |
+| teacher-box | the teacher box, an opt-in shell block (§ Opt-in shell blocks)                                                                                                                                                                                                           | [components/teacher-box/demo.html](components/teacher-box/demo.html) |
 
 ## Automatic breakout — wide tables, code, and diagrams
 
@@ -172,8 +173,9 @@ options stay scannable. Don't spell out punctuation: write `git merge` not
 Vary the position of the correct answer from question to question. `quiz.js`
 shows options in the order written and does not shuffle them.
 
-Formatting and order give no clue to the correct answer: style every option the
-same, and order them by a rule that does not depend on which one is right.
+Formatting and order give no clue to the correct answer: no option is styled or
+phrased to stand out, and no habit of placing it (first, last, most detailed)
+marks it.
 
 ## Footer / sources
 
