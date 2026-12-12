@@ -3,7 +3,8 @@
 Pointer target for `flow/RULES.md` § Work, for a session doing this with no
 `implement` or `implement-spec` skill loaded; those skills carry the dispatch,
 review and merge procedure themselves. One lane: dispatch, control, wait,
-status, merge preconditions, end. Terms as `~/.agents/skills/GLOSSARY.md`
+status, merge preconditions, end. § Adding a loop stands apart from the lane
+and applies with any skill loaded. Terms as `~/.agents/skills/GLOSSARY.md`
 defines them.
 
 ## Dispatch
@@ -409,3 +410,19 @@ two preconditions sit here as well so the teaching hook
   `--force`: a workspace holding work, a live session, or an unmerged branch
   is named and skipped. Why: nothing else reaps after a dead controller, and
   a reaper that could override a guard would be a sweep.
+
+## Adding a loop
+
+Answer these before you add a timer, a scheduled job or a tool that files
+tickets. Put the answers where the loop is described: its ticket or spec, or
+its header. A question with no mechanism behind its answer is still open.
+
+1. What triggers it?
+2. What does it read, and what does it write?
+3. What does it trigger next?
+4. Where does a human re-enter?
+5. What stops two runs doing the same work?
+6. For a ticket source: what stops it filing the same ticket twice?
+
+Why: `backstop` and the Gemini audit each had to answer the duplicate question
+on their own.

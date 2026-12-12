@@ -82,5 +82,7 @@ doc-vs-code contradiction is mine to rule on: report both sides.
   `~/.agents/skills/flow/claude/VISUAL-INSPECTION.md`.
 - Before you dispatch, wait on, merge or clean up after a worker with no
   skill loaded: read `~/.agents/skills/flow/claude/OPERATIONS.md`.
+- Before you add a timer, a scheduled job or a tool that files tickets: read
+  `~/.agents/skills/flow/claude/OPERATIONS.md` § Adding a loop.
 - Before you look for, open or change another repo of mine: read
   `~/.agents/skills/flow/claude/REPOS.md`.
