@@ -126,9 +126,17 @@ and start at its step 1** — the grill that names the destination. Do not chart
 stub from inside this mode: hand-rolling questions instead of running `/grilling`
 is exactly the failure this routing prevents.
 
+**A charted map with no open tickets is at its end**, so this session finishes it
+instead of taking a ticket. While **Not yet specified** holds patches, grill that
+section, calling the Skill tool for "grilling" and "domain-modeling". Each patch
+ends as one of three things: a new ticket, an **Out of scope** line, or a
+decision recorded in **Decisions so far** (the line holds the decision, since no
+ticket does). Once the section is empty and no ticket is open, hand the map off
+to its destination (`/to-spec` when the destination is a spec) and close the map.
+
 1. Load the **map** — the low-res view, not every ticket body.
 2. Choose the ticket. If the user named one, use it. Otherwise take the first frontier ticket in order. **Claim it**: assign it to yourself before any work.
-3. Resolve it as the type its `wayfinder:<type>` label names (see [Ticket Types](#ticket-types)). Read the label, not just the body: the body never states the type. **Zoom as needed**: fetch the full body of any related or closed ticket on demand; call the Skill tool for whichever skills the `## Notes` block names. Every HITL ticket resolves through the Skill tool, called for "grilling" and "domain-modeling": load both, never improvise the questions yourself.
+3. Resolve it as the type its `wayfinder:<type>` label names (see [Ticket Types](#ticket-types)). Read the label, not just the body: the body never states the type. **Zoom as needed**: fetch the full body of any related or closed ticket on demand; call the Skill tool for whichever skills the `## Notes` block names. Every HITL ticket resolves through the Skill tool, called for "grilling" and "domain-modeling": load both, never improvise the questions yourself. A grilling ticket that talk cannot settle resolves as **rerouted**: on the human's call, or their yes when you offer it as your recommended answer, open a `prototype`, `research` or `task` ticket that carries the decision (moving onto it whatever the original blocks), and close the original with the human's interim lean in its resolution comment.
 4. Record the resolution: post the answer as a **resolution comment**, **close** the issue, and **append a context pointer** to the map's Decisions-so-far.
 5. Add newly-surfaced tickets (create-then-wire); graduate any fog the answer has made specifiable, clearing each graduated patch from **Not yet specified** so it lives only as its new ticket. If the answer reveals a ticket — this one or another — sits beyond the destination, **rule it out of scope** rather than resolving it on the route. If the decision invalidates other parts of the map, update or delete those tickets.
 
