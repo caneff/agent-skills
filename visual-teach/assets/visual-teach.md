@@ -169,6 +169,12 @@ Keep option text to roughly equal visible length. Use uniform inline `<code>` so
 options stay scannable. Don't spell out punctuation: write `git merge` not
 "run 'git merge'".
 
+Vary the position of the correct answer from question to question. `quiz.js`
+shows options in the order written and does not shuffle them.
+
+Formatting and order give no clue to the correct answer: style every option the
+same, and order them by a rule that does not depend on which one is right.
+
 ## Footer / sources
 
 Source types for `data-type`: `spec` `doc` `video` `forum` `book`
