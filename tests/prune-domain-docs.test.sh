@@ -11,9 +11,7 @@ f="$root/prune-domain-docs/SKILL.md"
 fail=0
 awk '/^---$/{n++; next} n==1' "$f" | grep -qx 'disable-model-invocation: true' ||
   { echo "FAIL: frontmatter does not set disable-model-invocation: true"; fail=1; }
-for s in grilling domain-modeling; do
-  grep -F 'Call the Skill tool' "$f" | grep -qF "\"$s\"" ||
-    { echo "FAIL: no Skill tool call for $s"; fail=1; }
-done
+grep -qxF 'Call the Skill tool twice, for "grilling" and "domain-modeling".' "$f" ||
+  { echo "FAIL: no line calling the Skill tool for grilling and domain-modeling"; fail=1; }
 [ "$fail" = 0 ] || exit 1
 echo "ok: prune-domain-docs is hand-run and loads grilling and domain-modeling"
