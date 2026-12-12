@@ -57,6 +57,7 @@ waits on the worker.
   implement-dispatch [--repo <path>] [--model sonnet|opus] --subagent --run <run-id>
                      <issue number> | --clump <issue number> <issue number>...
   implement-dispatch [--repo <path>] --await-slot [--spec <n>]
+  implement-dispatch [--repo <path>] --spec <n> --branch-only
 
 Plain mode: the brief is `/implement <n>... --tier light|heavy --controller
 "<name>"`, light when one issue is named and it carries the documentation
@@ -108,6 +109,13 @@ closed) has spec-<n> pushed to origin off origin/<default> as its integration
 branch; an origin/spec-<n> already there is reused unmoved and the spec run's
 workspace starts from it. A one-slice spec gets none. A slice count that
 cannot be read refuses.
+
+--branch-only (with --spec) runs that integration-branch step alone, for a spec
+run started by typing /implement-spec: it claims nothing, starts no session,
+worktree or pane, and prints one line, `integration branch: spec-<n> (created)`,
+`(reused)` or `none (1 slice)`. It refuses an issue that is not open and
+labelled spec, one with no sub-issue, and a failed push, and takes no other
+argument but --repo.
 
 A plain dispatch whose tickets' spec parent <p> (the sub-issue parent link)
 has origin/spec-<p> is a slice: its workspace branches from origin/spec-<p>,
@@ -333,6 +341,8 @@ struct Args {
     /// `--subagent`: claim a slice and print its prompt for the controller to
     /// start itself, making no workspace and no pane.
     subagent: bool,
+    /// `--branch-only`: run a spec's integration-branch step and nothing else.
+    branch_only: bool,
 }
 
 /// Which run the worker is briefed for: a plain `/implement` ticket, or a
@@ -377,6 +387,7 @@ fn parse_args(argv: Vec<String>) -> Parsed {
     let mut resume = false;
     let mut await_slot = false;
     let mut subagent = false;
+    let mut branch_only = false;
     let mut it = argv.into_iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -412,6 +423,7 @@ fn parse_args(argv: Vec<String>) -> Parsed {
             "--resume" => resume = true,
             "--await-slot" => await_slot = true,
             "--subagent" => subagent = true,
+            "--branch-only" => branch_only = true,
             "-h" | "--help" => return Parsed::Help,
             s if s.starts_with('-') => return Parsed::Err(format!("unknown flag: {s}")),
             _ => {
@@ -424,7 +436,7 @@ fn parse_args(argv: Vec<String>) -> Parsed {
             }
         }
     }
-    Parsed::Args(Args { repo, model, controller, run, ns, spec, slots, clump, resume, await_slot, subagent })
+    Parsed::Args(Args { repo, model, controller, run, ns, spec, slots, clump, resume, await_slot, subagent, branch_only })
 }
 
 /// Handles the hidden `--seed-trust <claude.json path> <workspace path>`
@@ -1270,6 +1282,84 @@ fn remote_branch_exists(primary: &str, branch: &str) -> Result<bool, String> {
     quiet_ok_bounded("git", &["-C", primary, "show-ref", "-q", "--verify", &format!("refs/remotes/origin/{branch}")], git_query_timeout())
 }
 
+/// The slice count of spec `#<n>`, never zero.
+fn sliced_count(slug: &str, n: &str) -> Result<u64, String> {
+    match slice_count(slug, n)? {
+        // A spec is labelled when /to-tickets slices it, so no sub-issue
+        // means slices it never linked, not a spec with none.
+        0 => Err(format!(
+            "#{n} has no sub-issues; run /to-tickets to slice it, or link slices already filed (gh issue edit {n} --repo {slug} --add-sub-issue <slice>), and dispatch again"
+        )),
+        slices => Ok(slices),
+    }
+}
+
+/// What a spec of `slices` slices builds on, as of this run's fetch: the
+/// `branch` already on origin, a new one for more than one slice, else the
+/// default branch.
+fn integration_base(primary: &str, branch: &str, slices: u64) -> Result<Base, String> {
+    Ok(if remote_branch_exists(primary, branch)? {
+        Base::Integration { created: false }
+    } else if slices > 1 {
+        Base::Integration { created: true }
+    } else {
+        Base::Default
+    })
+}
+
+/// Pushes `src` to origin as `branch`. A plain push, never forced: a branch
+/// someone pushed since the fetch is refused here rather than overwritten.
+fn push_integration_branch(primary: &str, src: &str, branch: &str, timeout: Duration) -> std::io::Result<CommandOutput> {
+    run_timeout("git", &["-C", primary, "push", "-q", "origin", &format!("{src}:refs/heads/{branch}")], timeout)
+}
+
+/// The line that says what a spec run's integration branch is.
+fn integration_line(branch: &str, base: &Base) -> Option<String> {
+    match base {
+        Base::Integration { created } => Some(format!("integration branch: {branch} ({})", if *created { "created" } else { "reused" })),
+        Base::Default => Some("integration branch: none (1 slice)".to_string()),
+        Base::Slice { .. } => None,
+    }
+}
+
+/// `--spec <n> --branch-only`: leaves spec `#<n>`'s integration branch on
+/// origin as a spec dispatch would, and does nothing else.
+fn branch_step(repo: &str, n: &str) -> Result<(), ExitCode> {
+    let listing = worktree::list_timeout(repo, git_query_timeout()).map_err(die)?;
+    let primary = listing.primary().to_string();
+    let slug = git_origin::origin_slug_timeout(Path::new(&primary), git_query_timeout()).map_err(die)?.unwrap_or_default();
+    if !valid_slug(&slug) {
+        return Err(die(format!("origin in {primary} names no GitHub owner/name")));
+    }
+    let issue = match lane::issue_state::read_timeout(&slug, n, gh_query_timeout()) {
+        Ok(Some(issue)) if issue.state == "OPEN" => issue,
+        Ok(_) => return Err(die(format!("#{n} is not an open issue"))),
+        Err(e) => return Err(die_read_failed(e)),
+    };
+    if !issue.has_label("spec") {
+        return Err(die(format!("#{n} is not labelled spec")));
+    }
+    let slices = sliced_count(&slug, n).map_err(die)?;
+    let fetch_timeout = fetch_timeout();
+    if !quiet_ok_timeout("git", &["-C", &primary, "fetch", "-q", "--prune", "origin"], fetch_timeout) {
+        return Err(die(format!("git fetch failed or exceeded its {fetch_timeout:?} bound in {primary}")));
+    }
+    let branch = format!("spec-{n}");
+    let base = integration_base(&primary, &branch, slices).map_err(die)?;
+    if let Base::Integration { created: true } = base {
+        let default = git_origin::default_branch_timeout(Path::new(&primary), git_query_timeout()).map_err(die)?;
+        match push_integration_branch(&primary, &format!("refs/remotes/origin/{default}"), &branch, fetch_timeout) {
+            Ok(o) if o.success => {}
+            Ok(o) => return Err(die(format!("pushing the integration branch failed: {}", o.combined))),
+            Err(e) => return Err(die(format!("pushing the integration branch failed: {e}"))),
+        }
+    }
+    if let Some(line) = integration_line(&branch, &base) {
+        safe_println!("{line}");
+    }
+    Ok(())
+}
+
 /// The parent issue of `#<n>` by the sub-issue link, `None` for gh's own 404
 /// (no parent). Any other failure refuses: a call that did not answer is not
 /// an answer of "no parent".
@@ -2008,6 +2098,15 @@ fn run() -> Result<(), ExitCode> {
         Parsed::Args(a) => a,
     };
 
+    if args.branch_only {
+        let numbered = args.spec && args.ns.len() == 1 && args.ns[0].chars().all(|c| c.is_ascii_digit());
+        let extra = args.model.is_some() || args.controller.is_some() || args.run.is_some() || args.slots.is_some() || args.clump || args.resume || args.subagent || args.await_slot;
+        if !numbered || extra {
+            return Err(die("--branch-only takes only --repo <path> and --spec <issue number>"));
+        }
+        let repo = args.repo.clone().unwrap_or_else(|| env::current_dir().map(|p| p.display().to_string()).unwrap_or_default());
+        return branch_step(&repo, &args.ns[0]);
+    }
     if args.await_slot {
         // `--spec <n>` asks about a spec run's room. Anything that only means
         // something to a dispatch is refused, never silently dropped.
@@ -2335,14 +2434,7 @@ fn run() -> Result<(), ExitCode> {
     // refusal here still leaves nothing claimed.
     let base = match mode {
         Mode::Spec { .. } => {
-            let slices = slice_count(&slug, &n).map_err(die)?;
-            // A spec is labelled when /to-tickets slices it, so no sub-issue
-            // means slices it never linked, not a spec with none.
-            if slices == 0 {
-                return Err(die(format!(
-                    "#{n} has no sub-issues; run /to-tickets to slice it, or link slices already filed (gh issue edit {n} --repo {slug} --add-sub-issue <slice>), and dispatch again"
-                )));
-            }
+            let slices = sliced_count(&slug, &n).map_err(die)?;
             // The run never dispatches a needs-info slice, and its integration
             // PR would close it unbuilt (#2333). A resume is past this gate:
             // refusing it would stop the drain that resumes it.
@@ -2353,13 +2445,7 @@ fn run() -> Result<(), ExitCode> {
                     return Err(die(format!("#{n} has open slices labelled needs-info: {}", each.join(", "))));
                 }
             }
-            if remote_branch_exists(&primary, &branch).map_err(die)? {
-                Base::Integration { created: false }
-            } else if slices > 1 {
-                Base::Integration { created: true }
-            } else {
-                Base::Default
-            }
+            integration_base(&primary, &branch, slices).map_err(die)?
         }
         Mode::Plain => slice_base(&primary, &slug, &ns).map_err(die)?,
     };
@@ -2568,7 +2654,7 @@ fn run() -> Result<(), ExitCode> {
             // A plain push, never forced: a branch someone pushed since the
             // fetch is refused here rather than overwritten.
             Base::Integration { created: true } => {
-                let push = run_timeout("git", &["-C", &primary, "push", "-q", "origin", &format!("refs/heads/{branch}:refs/heads/{branch}")], fetch_timeout);
+                let push = push_integration_branch(&primary, &format!("refs/heads/{branch}"), &branch, fetch_timeout);
                 claim.step("pushing the integration branch", push, None)?;
             }
             _ => {}
@@ -2769,13 +2855,10 @@ fn run() -> Result<(), ExitCode> {
     for line in &waived_lines {
         safe_println!("{line}");
     }
-    match (&base, mode) {
-        (Base::Integration { created }, _) => {
-            safe_println!("integration branch: {branch} ({})", if *created { "created" } else { "reused" });
-        }
-        // No sub-issue is refused and more than one is an integration branch.
-        (Base::Default, Mode::Spec { .. }) => safe_println!("integration branch: none (1 slice)"),
-        _ => {}
+    // No sub-issue is refused and more than one is an integration branch, so a
+    // spec run on the default branch has one slice. A plain run says nothing.
+    if let (Some(line), true) = (integration_line(&branch, &base), matches!(mode, Mode::Spec { .. })) {
+        safe_println!("{line}");
     }
     Ok(())
 }
