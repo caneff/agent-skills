@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""PreToolUse(run_command) hook: force_ask on host desktop/OBS hazards.
+"""PreToolUse(run_command) hook: ask on host desktop/OBS hazards.
 
 Mirrors the `permissions.ask` host guards in `flow/claude/settings.json`:
 - `e2e.sh` with `--main-monitor`
 - `taskkill` or `Stop-Process` targeting `obs64` / `obs` / `stream-rig`
+
+Input it cannot inspect is denied, never asked about: `hooks/guard.sh` does the
+same for a crash or a hang of this process.
 """
 
 from __future__ import annotations
@@ -38,9 +41,9 @@ HAZARDS: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
-def _force_ask(reason: str) -> int:
+def _deny(reason: str) -> int:
     sys.stderr.write(f"ask_host_hazards: {reason}\n")
-    sys.stdout.write(json.dumps({"decision": "force_ask", "reason": reason}) + "\n")
+    sys.stdout.write(json.dumps({"decision": "deny", "reason": reason}) + "\n")
     return 0
 
 
@@ -54,15 +57,15 @@ def check_command(command: str) -> dict:
 def main() -> int:
     raw = sys.stdin.read()
     if not raw.strip():
-        return _force_ask("empty hook stdin payload; cannot inspect host hazards")
+        return _deny("empty hook stdin payload; cannot inspect host hazards")
 
     try:
         event = json.loads(raw)
     except json.JSONDecodeError as exc:
-        return _force_ask(f"invalid stdin JSON ({exc}); cannot inspect host hazards")
+        return _deny(f"invalid stdin JSON ({exc}); cannot inspect host hazards")
 
     if not isinstance(event, dict):
-        return _force_ask("stdin JSON was not an object; cannot inspect host hazards")
+        return _deny("stdin JSON was not an object; cannot inspect host hazards")
 
     tool_call = event.get("toolCall")
     args = tool_call.get("args") if isinstance(tool_call, dict) else None
@@ -75,7 +78,7 @@ def main() -> int:
                 break
 
     if not command:
-        return _force_ask("missing command in toolCall.args; cannot inspect hazards")
+        return _deny("missing command in toolCall.args; cannot inspect hazards")
 
     sys.stdout.write(json.dumps(check_command(command)) + "\n")
     return 0

@@ -190,3 +190,31 @@ Observed on `agy` 1.5.29, 2026-12-11:
   A healthy turn returns in under 2 s; a rejected one is still retrying at the timeout.
 - Not tested: which other identity phrases are refused. An outside report names
   `You are omp's trusted coding assistant.` as refused the same way.
+
+## 9. `PreToolUse` hooks: what fails open (#2414)
+
+Observed on `agy` 1.5.30, `gemini-4-neon-xhigh`, 2026-12-12: headless `agy -p` under a scratch
+`HOME` holding a probe plugin, `permissions.allow` `command(*)`. Each call was
+`echo probe-<case> > marker-<case>`; "ran" means the marker file was there afterwards.
+
+| The hook | The call |
+|---|---|
+| exits 1 or 2, no output | ran |
+| prints malformed JSON | ran |
+| prints nothing, or `{}` | ran |
+| runs past its `timeout` | ran |
+| prints a valid `deny`, then exits 1 | ran |
+| prints a valid `deny`, then runs past its `timeout` | ran |
+| prints a valid `deny`, exits 0 | **denied** |
+
+- Only exit 0 with a valid `deny`, inside the `timeout`, blocks. So each guard in
+  `flow/agy/hooks.json` runs under `flow/agy/hooks/guard.sh`, which turns every failure of
+  the guard into that answer, and the `hooks.json` command has its own `|| printf` deny for a
+  `guard.sh` that does not run.
+- **`agy` still allows the call** when no answer reaches it: the plugin is unlinked or
+  disabled, `hooks.json` does not parse, `sh` cannot start, or `guard.sh` itself does not
+  finish inside `agy`'s `timeout` (a badly loaded box). Only a native rule covers these.
+- **Native rules hold under a hook's failure and under its `allow`.** With hooks answering
+  `allow`, and with hooks exiting 1, `command(touch)` in `ask` still stopped `touch` and
+  `command(mkdir)` in `deny` still stopped `mkdir`. So `permissions.ask` and `deny` are the
+  backstop. Headless, a call that must prompt is denied and ends the run.

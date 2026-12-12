@@ -6,8 +6,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ./hooks/claude_hook_adapter.py pre --fail-closed --timeout 16 block-dangerous-git.sh",
-            "timeout": 20
+            "command": "sh ./hooks/guard.sh 18 python3 ./hooks/claude_hook_adapter.py pre --fail-closed --timeout 16 block-dangerous-git.sh || printf '%s\\n' '{\"decision\": \"deny\", \"reason\": \"agy guard failed closed: guard.sh did not run.\"}'",
+            "timeout": 22
           }
         ]
       }
@@ -20,8 +20,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ./hooks/claude_hook_adapter.py pre --timeout 10 block-footguns.sh",
-            "timeout": 15
+            "command": "sh ./hooks/guard.sh 12 python3 ./hooks/claude_hook_adapter.py pre --fail-closed --timeout 10 block-footguns.sh || printf '%s\\n' '{\"decision\": \"deny\", \"reason\": \"agy guard failed closed: guard.sh did not run.\"}'",
+            "timeout": 16
           }
         ]
       }
@@ -34,8 +34,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ./hooks/ask_host_hazards.py",
-            "timeout": 5
+            "command": "sh ./hooks/guard.sh 5 python3 ./hooks/ask_host_hazards.py || printf '%s\\n' '{\"decision\": \"deny\", \"reason\": \"agy guard failed closed: guard.sh did not run.\"}'",
+            "timeout": 10
           }
         ]
       }

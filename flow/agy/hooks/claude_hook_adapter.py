@@ -75,12 +75,22 @@ def _parse_claude_block(stdout: str, stderr: str) -> str | None:
                     or hook_out.get("reason")
                     or "Denied by Claude hook."
                 )
-            sys_msg = data.get("systemMessage")
-            if isinstance(sys_msg, str) and sys_msg.strip():
-                sys.stderr.write(f"claude_hook_adapter: {sys_msg.strip()}\n")
     if stderr.strip():
         return stderr.strip()
     return None
+
+
+def _system_message(stdout: str) -> str | None:
+    """The `systemMessage` of a Claude hook's answer, which also goes to stderr."""
+    try:
+        data = json.loads(stdout)
+    except json.JSONDecodeError:
+        return None
+    message = data.get("systemMessage") if isinstance(data, dict) else None
+    if not isinstance(message, str) or not message.strip():
+        return None
+    sys.stderr.write(f"claude_hook_adapter: {message.strip()}\n")
+    return message.strip()
 
 
 def _run_pre(
@@ -160,8 +170,11 @@ def _run_pre(
         reason = _parse_claude_block(res.stdout, "")
         if reason is not None:
             return {"decision": "deny", "reason": reason}
+        warning = _system_message(res.stdout)
+        # A guard says "I did not run" as a systemMessage and exit 0.
+        if warning and fail_closed:
+            return {"decision": "deny", "reason": warning}
 
-    # agy PreToolUse requires an explicit `decision`; empty `{}` denies.
     return {"decision": "allow"}
 
 
