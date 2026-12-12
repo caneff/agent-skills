@@ -311,6 +311,11 @@
             "type": "command",
             "command": "bash /home/caneff/.agents/skills/flow/install-check.sh --quiet 2>&1 || true",
             "statusMessage": "Checking the flow install"
+          },
+          {
+            "type": "command",
+            "command": "bash /home/caneff/.agents/skills/flow/cron-check.sh --hook",
+            "statusMessage": "Checking cron jobs"
           }
         ]
       },
