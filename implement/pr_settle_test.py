@@ -583,6 +583,7 @@ def cli(tmp_path):
             PATH=f"{bindir}:{os.environ['PATH']}",
             FAKE_STATE=str(state),
             PR_SETTLE_POLL="0",
+            RUN_HOLD_REPO="no/machinery",
         )
         r = subprocess.run(
             [
@@ -895,7 +896,9 @@ def test_the_command_line_exits_75_on_a_held_machinery_merge(
     monkeypatch.setattr(pr_settle, "runs_on_pull_request", lambda gh: False)
     merged = []
     monkeypatch.setattr(
-        pr_settle, "gh_merger", lambda *a, **k: lambda head: merged.append(head)
+        pr_settle,
+        "gh_merger",
+        lambda *a, **k: lambda head: (merged.append(head), (0, ""))[1],
     )
     monkeypatch.setattr(
         pr_settle.run_hold, "reason", lambda pr, repo: f"waits for {repo}#{pr}"

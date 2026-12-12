@@ -25,6 +25,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -36,7 +37,8 @@ import tracker as issue_tracker
 
 MACHINERY = ("implement/", "implement-spec/", "drain/", "flow/lane/")
 DRAIN_DIR = "~/.cache/drain/alive"
-SPEC_NAME = re.compile(r".+-spec-[0-9]+")
+SPEC_NAME = re.compile(r".+-spec-([0-9]+)")
+RUN_FILE_HOURS = 48  # past a spec run's 12 h clock: an abandoned run stops holding
 
 
 class Unknown(Exception):
@@ -53,28 +55,13 @@ def default_name():
     return shellcmd.default_branch(str(ROOT)).split("/", 1)[1]
 
 
-_mark = None  # this process's `Mark`, when it is a drain
+_mark = None  # this process's lock file, when it is a drain
 
 
 def own(name):
     """Record that the running drain started the spec agent `name`; nothing outside a drain."""
     if _mark:
-        _mark.own(name)
-
-
-class Mark:
-    """A live drain's lock file: the spec agents it started, readable by every merge."""
-
-    def __init__(self, file):
-        self.file, self.names = file, []
-
-    def own(self, name):
-        if name not in self.names:
-            self.names.append(name)
-            self.file.seek(0)
-            self.file.truncate()
-            json.dump(self.names, self.file)
-            self.file.flush()
+        print(name, file=_mark, flush=True)
 
 
 def _drain_dir():
@@ -83,22 +70,22 @@ def _drain_dir():
 
 @contextlib.contextmanager
 def drain_mark(pid=None):
-    """Held by `drain.py` for as long as it runs; yields its `Mark`."""
+    """Held by `drain.py` for as long as it runs."""
     global _mark
     path = _drain_dir() / f"{pid or os.getpid()}.lock"
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w") as file:
         fcntl.flock(file, fcntl.LOCK_EX)
-        _mark = Mark(file)
+        _mark = file
         try:
-            yield _mark
+            yield
         finally:
             _mark = None
             path.unlink(missing_ok=True)
 
 
 def _live_drains():
-    """`{pid: names it owns}` for every drain mark somebody holds locked."""
+    """`{pid: names it started}` for every drain mark somebody holds locked."""
     live = {}
     try:
         paths = list(_drain_dir().iterdir())
@@ -110,35 +97,30 @@ def _live_drains():
                 try:
                     fcntl.flock(file, fcntl.LOCK_SH | fcntl.LOCK_NB)
                 except BlockingIOError:
-                    try:
-                        names = json.loads(file.read() or "[]")
-                    except ValueError:
-                        names = []  # caught mid-write: it still holds, only owns nothing
-                    live[path.stem] = names
+                    live[path.stem] = file.read().split()
         except FileNotFoundError:
             continue  # its drain ended between the listing and the look
     return live
 
 
 def _agents():
-    """`[(name, status, session id)]` of every named herdr agent."""
+    """The herdr record of every named agent."""
     out = shellcmd.herdr(["agent", "list"]).stdout
-    return [
-        (a["name"], a["agent_status"], (a.get("agent_session") or {}).get("value"))
-        for a in json.loads(out)["result"]["agents"]
-        if a.get("name")
-    ]
+    return [a for a in json.loads(out)["result"]["agents"] if a.get("name")]
 
 
 def _run_controllers():
-    """The controller names of the run files that still have a clump to finish."""
+    """The controller names of the recent run files that still have a clump to finish."""
     root = Path(runfile.cache_root(runfile.env_root()))
     try:
         paths = [p for p in root.iterdir() if p.suffix == ".json"]
     except FileNotFoundError:
         return set()
     found = set()
+    oldest = time.time() - RUN_FILE_HOURS * 3600
     for path in paths:
+        if not Path(f"{path}.lock").exists() or path.stat().st_mtime < oldest:
+            continue
         try:
             run = json.loads(path.read_text())
             if any(not runfile.settled(c) for c in run["clumps"]):
@@ -148,13 +130,28 @@ def _run_controllers():
     return found
 
 
-def live_runs():
-    """What is alive and holds a merge by this process, one short phrase each."""
+def _awaits_merge(agent, tracker):
+    """Whether `agent` is a spec run of this checkout with nothing left but its merge."""
+    name = SPEC_NAME.fullmatch(agent["name"])
+    if not name or agent["agent_status"] != "idle":
+        return False
+    branch = f"spec-{name[1]}"
+    here = ROOT / ".claude" / "worktrees" / branch
+    return Path(agent.get("cwd") or "") == here and bool(tracker.open_prs(branch))
+
+
+def live_runs(tracker):
+    """What is alive and holds a merge by this process, one short phrase each. `tracker` is
+    this repo's."""
     agents = _agents()
     session = os.environ.get("CLAUDE_CODE_SESSION_ID")
-    mine = {name for name, _, sid in agents if session and sid == session}
+    mine = {
+        a["name"]
+        for a in agents
+        if session and (a.get("agent_session") or {}).get("value") == session
+    }
     drains = _live_drains()
-    started = set(drains.pop(str(os.getpid()), []))
+    drains.pop(str(os.getpid()), None)
     found = [
         f"drain (pid {pid})"
         for pid, names in sorted(drains.items())
@@ -162,12 +159,12 @@ def live_runs():
     ]
     controllers = _run_controllers()
     found += [
-        f"spec run (agent {name})"
-        for name, status, _ in agents
-        if status != "done"
-        and name not in mine
-        and name not in started
-        and (SPEC_NAME.fullmatch(name) or name in controllers)
+        f"spec run (agent {a['name']})"
+        for a in agents
+        if a["agent_status"] != "done"
+        and a["name"] not in mine
+        and (SPEC_NAME.fullmatch(a["name"]) or a["name"] in controllers)
+        and not _awaits_merge(a, tracker)
     ]
     return found
 
@@ -189,7 +186,7 @@ def reason(pr, repo, tracker=None):
         )
         if not touched:
             return None
-        alive = live_runs()
+        alive = live_runs(tracker)
     except (
         Unknown,
         shellcmd.CmdError,
@@ -199,8 +196,8 @@ def reason(pr, repo, tracker=None):
         KeyError,
         TypeError,
     ) as exc:
-        why = " ".join(str(exc).split())[:150]
-        return f"cannot tell whether a run is alive under this machinery merge: {why}"
+        why = " ".join(f"{type(exc).__name__}: {exc}".split())[:200]
+        return f"cannot tell whether this merge must wait on a run: {why}"
     if not alive:
         return None
     return f"machinery merge ({touched[0]}) waits on {', '.join(alive)}"

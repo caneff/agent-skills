@@ -127,8 +127,7 @@ resumes any anchored ticket. A drain that ends on a reached limit (`--once`,
 deferred PR merged or closed by hand before the summary is dropped from it.
 A merge that would change the lane's own scripts under a live run is deferred the same way
 (#2426): `implement/run_hold.py` answers for a PR of this skills repo that touches
-`implement/`, `implement-spec/`, `drain/` or `flow/lane/`, while another drain or a spec run
-drain did not start is alive. drain holds a lock for as long as it runs, so it counts for
+the machinery paths (`run_hold.MACHINERY`), while another drain or a spec run is alive. drain holds a lock for as long as it runs, so it counts for
 everyone else's merges, never its own.
 A repo that declares a `Visual` command and `Visual paths` in that section (#2087; grammar in
 `implement-spec/references/closing-ticket.md`, read from current main, never the PR's tree)
@@ -2009,6 +2008,9 @@ def verify_pr(ctx, branch, anchor, kind):
                 f"{view['url']} closes {len(closed)} tickets, over --bundle-max {ctx.bundle_max}"
             )
     view["closes"] = sorted(closed)
+    held = run_hold.reason(view["number"], ctx.repo, ctx.tracker)
+    if held:  # asked again at the merge; here so a held PR runs no seam
+        raise Deferred(held, view)
     check_merge(ctx, branch, view)
     visual_check(ctx, branch, view)
     return view

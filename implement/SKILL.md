@@ -1212,15 +1212,15 @@ closed.
    atomically if the head moved since. It refuses a repo that is not
    Chris's (`flow/claude/WORKFLOW.md` § Gate 1), as the ownership hook does
    for a bare `gh pr merge`. The
-   **Exit 75 from the merge line is a live run** (#2426): the PR changes
-   scripts this repo's runs read in place (`implement/`, `implement-spec/`,
-   `drain/`, `flow/lane/`, into the default branch), and a drain or spec run is
-   alive (`run_hold.py`'s docstring says what counts). Nothing merged. Treat it
-   as the other exit 75 above: leave the PR open, tell Chris
-   `deferred: <the printed reason>`, and rerun step 3 once that run has ended.
-   The
    `ready-for-human` merge line, in the `--chris-merges` report block of
    § The PR, is a bare `gh pr merge` with the same flag, which Chris runs.
+
+   **Exit 75 from the merge line is a live run** (#2426): the PR changes
+   scripts that runs read in place (`run_hold.MACHINERY`, into the default
+   branch of the skills repo), and a drain or spec run is alive
+   (`implement/run_hold.py`'s docstring says what counts). Nothing merged. Leave
+   the PR open and tell Chris `deferred: <the printed reason>`. Nothing wakes
+   you when that run ends: step 3 is rerun when Chris asks.
 
    No `--delete-branch`: git refuses to delete a branch a worktree has
    checked out, and the merge fails on it; `merge-cleanup` removes the

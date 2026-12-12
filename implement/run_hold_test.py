@@ -5,7 +5,9 @@ HOME and run-file dir, and real drain locks.
 """
 
 import json
+import os
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -41,13 +43,24 @@ def box(tmp_path, monkeypatch):
     return box
 
 
-def agent(name, status="working", session="s-other"):
-    return {"name": name, "agent_status": status, "agent_session": {"value": session}}
+def agent(name, status="working", session="s-other", cwd="/elsewhere"):
+    return {
+        "name": name,
+        "agent_status": status,
+        "agent_session": {"value": session},
+        "cwd": cwd,
+    }
 
 
-def reason(files=("drain/drain.py",), base="main", repo=REPO, **kw):
+def own_spec(n):
+    """The workspace of spec #n's run in the machinery checkout."""
+    return str(run_hold.ROOT / ".claude" / "worktrees" / f"spec-{n}")
+
+
+def reason(files=("drain/drain.py",), base="main", repo=REPO, prs=(), **kw):
     t = tracker.MemoryTracker(
         repo=repo,
+        prs=prs,
         pr_views={7: {"baseRefName": base}},
         pr_files={7: [{"filename": f} for f in files]},
     )
@@ -56,6 +69,7 @@ def reason(files=("drain/drain.py",), base="main", repo=REPO, **kw):
 
 def run_file(box, controller, landed=None):
     box.runs.mkdir(exist_ok=True)
+    (box.runs / "r1.json.lock").touch()
     (box.runs / "r1.json").write_text(
         json.dumps({"controller": controller, "clumps": [{"landed": landed}]})
     )
@@ -127,6 +141,40 @@ def test_a_run_file_with_every_clump_settled_holds_nothing(box):
     assert reason() is None
 
 
+def test_a_file_that_is_no_run_file_holds_nothing(box):
+    box.runs.mkdir()
+    (box.runs / "r1.inflight.json").write_text("[]")
+    (box.runs / "ws-9.json").write_text("{}")
+    assert reason() is None
+
+
+def test_a_run_file_nobody_has_written_for_two_days_holds_nothing(box):
+    box.agents = [agent("repo-ctl")]
+    run_file(box, "repo-ctl")
+    old = time.time() - 49 * 3600
+    os.utime(box.runs / "r1.json", (old, old))
+    assert reason() is None
+
+
+@pytest.mark.parametrize("status", ["idle"])
+def test_a_spec_run_waiting_only_on_its_integration_pr_holds_nothing(box, status):
+    box.agents = [agent("repo-spec-9", status, cwd=own_spec(9))]
+    assert reason(prs=[{"number": 7, "url": "u", "head": "spec-9"}]) is None
+
+
+@pytest.mark.parametrize(
+    "status,cwd,prs",
+    [
+        ("working", own_spec, [{"number": 7, "url": "u", "head": "spec-9"}]),
+        ("idle", own_spec, []),
+        ("idle", None, [{"number": 7, "url": "u", "head": "spec-9"}]),
+    ],
+)
+def test_a_spec_run_not_finished_here_still_holds(box, status, cwd, prs):
+    box.agents = [agent("repo-spec-9", status, cwd=cwd(9) if cwd else "/other/spec-9")]
+    assert "repo-spec-9" in reason(prs=prs)
+
+
 def test_a_live_drain_holds_and_a_released_one_does_not(box):
     with run_hold.drain_mark(pid=111):
         assert "drain (pid 111)" in reason()
@@ -141,15 +189,8 @@ def test_a_drain_does_not_hold_its_own_merge(box):
 def test_a_spec_run_does_not_wait_on_the_drain_that_started_it(box, monkeypatch):
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-me")
     box.agents = [agent("repo-spec-9", session="s-me")]
-    with run_hold.drain_mark(pid=111) as mark:
-        mark.own("repo-spec-9")
-        assert reason() is None
-
-
-def test_a_drain_ignores_the_spec_panes_it_started(box):
-    box.agents = [agent("repo-spec-9", "idle")]
-    with run_hold.drain_mark() as mark:
-        mark.own("repo-spec-9")
+    with run_hold.drain_mark(pid=111):
+        run_hold.own("repo-spec-9")
         assert reason() is None
 
 
@@ -159,6 +200,7 @@ def test_an_unreadable_answer_holds_the_merge(box, broken):
         box.herdr_down = True
     if broken == "run file":
         box.runs.mkdir()
+        (box.runs / "r1.json.lock").touch()
         (box.runs / "r1.json").write_text("{")
     t = tracker.MemoryTracker(
         repo=REPO,

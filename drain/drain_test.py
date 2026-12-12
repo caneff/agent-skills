@@ -418,6 +418,8 @@ class Sandbox:
             "GIT_CONFIG_GLOBAL": str(Path(self.home, ".gitconfig")),
             "GIT_CONFIG_NOSYSTEM": "1",
             "XDG_CONFIG_HOME": str(Path(self.home, "xdg")),
+            # no test reads the real checkout's origin; `machinery()` overrides
+            "RUN_HOLD_REPO": "no/machinery",
         }
         self.bin = str(Path(t, "bin"))
         Path(self.bin).mkdir()
@@ -1416,7 +1418,10 @@ def machinery(sb, agent=None):
         "SPEC_RUN_CACHE_DIR": str(Path(sb.tmp, "runs")),
     }
     if agent:
-        env["HERDR_AGENTS"] = json.dumps([{"name": agent, "agent_status": "idle"}])
+        cwd = Path(DRAIN).parent.parent / ".claude" / "worktrees" / "spec-1"
+        env["HERDR_AGENTS"] = json.dumps(
+            [{"name": agent, "agent_status": "idle", "cwd": str(cwd)}]
+        )
     return env
 
 
@@ -1424,6 +1429,7 @@ def test_a_machinery_pr_is_deferred_while_a_spec_run_is_alive_and_merged_once_it
     sb,
 ):
     sb.write_state({1: {}})
+    sb.set_seam(f"echo ran >> {sb.seam_log}")
     r = sb.drain(env=machinery(sb, "other-spec-9"))
     assert r.returncode == 0, r.stderr
     assert "merged" not in sb.state()
@@ -1431,6 +1437,7 @@ def test_a_machinery_pr_is_deferred_while_a_spec_run_is_alive_and_merged_once_it
     assert deferred_notes(sb) == [
         "deferred: machinery merge (drain/drain.py) waits on spec run (agent other-spec-9)"
     ]
+    assert not Path(sb.seam_log).exists(), "a held PR runs no seam"
     r = sb.drain(env=machinery(sb))
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout + r.stderr
 
