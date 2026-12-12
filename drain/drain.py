@@ -76,6 +76,10 @@ building another ticket (#2301).
 `--max` stops the loop after that many tickets (a bundle counts all of its
 tickets); `--once` stops after one bundle.
 
+A PR whose body does not call its door two-way (`pr_settle.door_refusal`, #2424)
+is not merged: once the other checks pass it is handed to Chris with that
+reason, with no retry, and counts toward no run of failures.
+
 Then it checks (the PR is not draft, CLEAN once `implement/pr_settle.py` has
 waited out UNKNOWN and running checks (#1526), closes the anchor within the
 bundle cap, and the repo's per-change command passes on the PR merged into
@@ -395,6 +399,12 @@ class Deferred(Exception):
 
 class Hold(DrainError):
     """A failure the worker cannot fix: the PR goes to Chris at once, with no retry."""
+
+
+class DoorHold(Hold):
+    """The PR body does not call the change two-way (#2424): the merge is Chris's,
+    as a `ready-for-human` ticket's is. The build did not fail, so it counts
+    toward no run of failures."""
 
 
 class VisualHold(Hold):
@@ -1954,7 +1964,7 @@ def verify_pr(ctx, branch, anchor, kind):
             pr_settle.gh_reader(
                 branch,
                 ctx.repo,
-                "number,url,closingIssuesReferences,body",
+                "number,url,closingIssuesReferences",
                 tracker=ctx.tracker,
             ),
             ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker),
@@ -1990,6 +2000,9 @@ def verify_pr(ctx, branch, anchor, kind):
     view["closes"] = sorted(closed)
     check_merge(ctx, branch, view)
     visual_check(ctx, branch, view)
+    refused = pr_settle.door_refusal(view["body"])
+    if refused:  # after the checks, so Chris gets a PR they have passed
+        raise DoorHold(f"{view['url']} {refused}")
     return view
 
 
@@ -2629,6 +2642,8 @@ def work(ctx, anchor, others, resumed, started, kind):
                     view["headRefOid"],
                     ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker),
                 )
+            except pr_settle.OneWayError as exc:  # the body changed since the check
+                raise DoorHold(f"{view['url']} {exc}") from exc
             except pr_settle.SettleError as exc:
                 raise DrainError(f"{view['url']} {exc}") from exc
         except Deferred as exc:
@@ -2915,7 +2930,9 @@ def record_bundle(ctx, prog, anchor, kind, results, reason):
     say(f"bundle ended: {refs(bundle)}  handed to Chris: {reason}")
     prog.started.clear()
     prog.handed.append((bundle, reason))
-    prog.done, prog.failures = prog.done + len(bundle), prog.failures + 1
+    door = pr_settle.ONE_WAY in reason  # a built PR waiting on Chris, not a failure
+    prog.done = prog.done + len(bundle)
+    prog.failures = 0 if door else prog.failures + 1
     return consecutive_failure_stop(ctx, prog.failures)
 
 

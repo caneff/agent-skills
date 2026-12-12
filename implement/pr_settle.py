@@ -8,6 +8,9 @@ Prints one line, `draft=<bool> state=<mergeStateStatus> head=<sha>` (the last
 view read, on a failure too; none when no view was read), and exits 0 only on
 a PR that is not a draft, reads CLEAN and
 (with `--head`) still has that head; with `--merge` it has then been merged.
+`--merge` also reads the body's door line (`door_refusal`, #2424): a PR that
+is not two-way is one-way, is not merged and exits 4 (`ONE_WAY_EXIT`), and its
+merge is Chris's to run.
 Exit 1 is a refusal or the UNKNOWN limit, named on stderr with the last state
 read; exit 3 (`PENDING_EXIT`) is checks still running when `--checks-seconds`
 ran out, none failed, so the caller waits again rather than fixing anything;
@@ -61,13 +64,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import owners
 import tracker as issue_tracker
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "implement-spec"))
+from frontier import visible
+
 UNKNOWN_SECONDS = 60
 CHECKS_SECONDS = 30 * 60  # penpa-edit CI runs 13-22 min; the 2026-10-08 gate ran 7
 PENDING_EXIT = 3  # checks still running at the limit: not a refusal, wait again
+ONE_WAY_EXIT = 4  # no two-way door line: not a failure, the merge is Chris's
+ONE_WAY = "one-way door:"  # opens every `OneWayError` message
+DOOR_LINE = re.compile(r"^Door:(.*)$")
+TWO_WAY = re.compile(r"\s*two-way\s*(:.*)?")
 MERGE_RETRIES = 3
 POLL_SECONDS = float(os.environ.get("PR_SETTLE_POLL", 5))  # a test sets it to 0
 BASE_MODIFIED = "Base branch was modified"
-FIELDS = "isDraft,mergeStateStatus,headRefOid,state,statusCheckRollup"
+FIELDS = "isDraft,mergeStateStatus,headRefOid,state,statusCheckRollup,body"
 # A completed CheckRun's conclusions that are not failures. Anything else, a
 # value this table has never seen included, is a failure, never a pass.
 PASSING = {"SUCCESS", "NEUTRAL", "SKIPPED"}
@@ -88,6 +98,27 @@ class SettleError(Exception):
 class PendingError(SettleError):
     """The wait's limit ran out with checks still running and none failed: the
     PR may yet settle, so the CLI gives it `PENDING_EXIT`, not exit 1."""
+
+
+class OneWayError(SettleError):
+    """The PR's body does not call it two-way, so `merge` leaves it to Chris."""
+
+
+def door_refusal(body):
+    """Why the PR body `body` keeps this process from merging, else `None`
+    (#2424). Only a body with a `Door: two-way` line, and no `Door:` line of
+    any other value, is two-way; a missing line counts as one-way. Only the
+    value is read: the reason after it is prose. A line in a fence, a quote,
+    an indented block or an HTML comment says nothing."""
+    text = re.sub(r"<!--.*?(-->|\Z)", "", body or "", flags=re.DOTALL)
+    found = [DOOR_LINE.match(ln) for _, ln in visible(text.splitlines())]
+    values = [m.group(1) for m in found if m]
+    if not values:
+        return f"{ONE_WAY} the PR body has no `Door:` line"
+    for value in values:
+        if not TWO_WAY.fullmatch(value):
+            return f"{ONE_WAY} the PR body says `Door:{value.rstrip()}`"
+    return None
 
 
 def identity_and_end(check):
@@ -276,7 +307,8 @@ def merge(
 ):
     """Settle, then `gh_merge(head)` -> `(exit code, output)`; a "Base branch
     was modified" refusal settles again and retries, up to `MERGE_RETRIES`
-    times. The merge is bound to `head`: a PR whose head moved is refused."""
+    times. The merge is bound to `head`: a PR whose head moved is refused.
+    A settled view whose body is not two-way raises `OneWayError` (#2424)."""
     refusal = ""
     for _attempt in range(MERGE_RETRIES + 1):
         view = settle(
@@ -288,6 +320,9 @@ def merge(
             ci=ci,
             checks_seconds=checks_seconds,
         )
+        refused = door_refusal(view["body"])
+        if refused:
+            raise OneWayError(refused, view)
         code, text = gh_merge(head)
         if code == 0:
             return view
@@ -429,6 +464,8 @@ def main(argv):
         if shown.get("mergeStateStatus"):
             print(line(shown))
         print(f"pr-settle: {args.pr}: {exc}", file=sys.stderr)
+        if isinstance(exc, OneWayError):
+            return ONE_WAY_EXIT
         return PENDING_EXIT if isinstance(exc, PendingError) else 1
     print(line(view))
     return 0

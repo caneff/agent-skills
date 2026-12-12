@@ -227,7 +227,8 @@ print(env.get("CHOOSER_SAY") or "thinking...\ndrain bundle: " + " ".join([anchor
 # the commit before main's tip), SPEC_SLICES (what a `--spec` dispatch's run
 # claims and its PR closes beside the spec), PR_AGENTS (the `AGENTS.md` the PR
 # commits in place of main's), SEAM_AT (the PR body's lines after its
-# `Closes`, `{head}` standing for the PR's head; unset, the body is bare).
+# `Closes`, `{head}` standing for the PR's head), DOOR (the body's door line,
+# two-way unless set; empty leaves it out).
 STUB_DISPATCH = r"""#!/usr/bin/env python3
 import json, os, subprocess, sys
 env, argv = os.environ, sys.argv[1:]
@@ -321,8 +322,8 @@ st = json.load(open(env["FAKE_STATE"]))
 st["prs"][branch] = {"number": 100 + int(n), "url": "https://example.test/pull/%d" % (100 + int(n)),
                      "head": head, "closes": closes, "draft": n in env.get("DRAFT_TICKETS", "").split(),
                      "status": env.get("STATUS", "CLEAN")}
-if env.get("SEAM_AT"):
-    st["prs"][branch]["body"] = "Closes #%s\n\n%s\n" % (n, env["SEAM_AT"].replace("{head}", head))
+st["prs"][branch]["body"] = "Closes #%s\n\n%s\n%s\n" % (
+    n, env.get("DOOR", "Door: two-way: nothing"), env.get("SEAM_AT", "").replace("{head}", head))
 if env.get("PR_ON_PROMPT"):  # built, but the PR is not up until the worker is prompted
     st.setdefault("held_prs", {})[branch] = st["prs"].pop(branch)
 json.dump(st, open(env["FAKE_STATE"], "w"))
@@ -1567,6 +1568,7 @@ def test_a_rerun_checks_an_open_pr_without_rebuilding(sb):
         "head": sb.git(wt, "rev-parse", "HEAD"),
         "draft": False,
         "status": "CLEAN",
+        "body": "Door: two-way: nothing",
     }
     sb.save(st)
     r = sb.drain("--once")
@@ -3688,6 +3690,7 @@ def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(
         "mergeStateStatus": "CLEAN",
         "statusCheckRollup": [],
         "closingIssuesReferences": [{"number": 1}],
+        "body": "Door: two-way: nothing",
     }
     mem = tracker.MemoryTracker(
         [mem_issue(1, ["ready-for-agent"], body="## Blocked by\n\nNone\n")],
@@ -5473,3 +5476,19 @@ def test_a_candidates_file_beside_the_run_files_is_not_read_as_a_run(
     monkeypatch.setattr(d, "claimed_slices", lambda ctx, spec: [2, 3])
     (subagent_run.cache / "run-1.candidates.json").write_text("[")
     assert d.slices_working(ctx, 1) is False
+
+
+@pytest.mark.parametrize("door", ["", "Door: one-way: a version published"])
+def test_a_pr_without_a_two_way_door_goes_to_chris_and_is_not_merged_2424(sb, door):
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env={"DOOR": door})
+    assert "handed to Chris: https://example.test/pull/101 one-way door:" in r.stdout
+    assert "merged  " not in r.stdout
+    assert "ready-for-human" in sb.labels(1)
+
+
+def test_one_way_prs_in_a_row_do_not_stop_the_loop_2424(sb):
+    sb.write_state({1: {}, 2: {}, 3: {}})
+    r = sb.drain(env={"DOOR": ""})
+    assert "bundles in a row" not in r.stdout
+    assert r.stdout.count("handed to Chris: https://") == 3, r.stdout

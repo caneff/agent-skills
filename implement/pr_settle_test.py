@@ -26,8 +26,14 @@ import tracker
 SHA = "a" * 40
 
 
-def view(state="CLEAN", draft=False, checks=(), pr_state="OPEN", head=SHA):
+TWO_WAY = "Closes #1\n\nDoor: two-way: nothing\n"
+
+
+def view(
+    state="CLEAN", draft=False, checks=(), pr_state="OPEN", head=SHA, body=TWO_WAY
+):
     return {
+        "body": body,
         "isDraft": draft,
         "mergeStateStatus": state,
         "headRefOid": head,
@@ -806,3 +812,57 @@ def test_cli_fails_on_a_cancelled_run_with_no_passing_twin(cli):
     r, _ = cli([view("UNSTABLE", checks=[timed_run("CANCELLED", EARLY)])], ((0, ""),))
     assert r.returncode == 1
     assert "has a failed check: gate" in r.stderr
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Door: two-way: nothing",
+        "Door: two-way: writes ~/.cache\r\nSize: medium\r\n",
+        "Door: two-way",
+    ],
+)
+def test_a_two_way_door_line_merges(body):
+    exc, calls, _ = merge_with([(0, "")], views=[view(body=body)])
+    assert exc is None and calls == [SHA]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        None,
+        "",
+        "Closes #1\n\nSize: small",
+        "Door: one-way: a version published",
+        "Door: two-way: nothing\nDoor: one-way: money spent",
+        "Door: two-way or one-way",
+        "Door: two-wayish",
+        "```\nDoor: two-way: nothing\n```",
+        "    Door: two-way: nothing",
+        "> Door: two-way: nothing",
+        "<!--\nDoor: two-way: nothing\n-->",
+        "- Door: two-way: nothing",
+    ],
+)
+def test_anything_but_a_two_way_door_line_is_one_way_and_is_not_merged(body):
+    exc, calls, _ = merge_with([(0, "")], views=[view(body=body)])
+    assert isinstance(exc, pr_settle.OneWayError), exc
+    assert str(exc).startswith(pr_settle.ONE_WAY) and calls == []
+
+
+def test_a_one_way_refusal_names_the_cause_the_body_gives():
+    exc, _, _ = merge_with(
+        [(0, "")], views=[view(body="Door: one-way: a message sent")]
+    )
+    assert "a message sent" in str(exc)
+
+
+def test_cli_merge_of_a_one_way_pr_exits_four_and_merges_nothing(cli):
+    r, st = cli([view(body="Closes #1")], ((0, ""),), "--head", SHA, "--merge")
+    assert r.returncode == pr_settle.ONE_WAY_EXIT == 4, r.stderr
+    assert "one-way door" in r.stderr and not st.get("merge_calls")
+
+
+def test_cli_without_merge_does_not_judge_the_door(cli):
+    r, _ = cli([view(body="Closes #1")])
+    assert r.returncode == 0, r.stderr
