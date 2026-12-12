@@ -9,11 +9,12 @@ Audit instruction text — a `CLAUDE.md`, a skill's `SKILL.md`, a hook prompt, a
 prompt — against what Anthropic publishes **today**, and report what to cut.
 
 Targets: the paths in `$ARGUMENTS`, else every instruction file in the repo
-(`CLAUDE.md`, `AGENTS.md`, `SKILL.md` files, hook prompts) plus the
-`CLAUDE.md` chain in scope. Whole-repo is the rule of
+(`CLAUDE.md`, `AGENTS.md`, `CODING_STANDARDS.md`, `SKILL.md` files, hook prompts) plus
+the `CLAUDE.md` chain in scope. Whole-repo is the rule of
 `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` § Scope.
 
-Read-only. Report the verdicts; the user applies them.
+Read-only on the tree. Report the verdicts; the user applies them. The one write outside
+the report is the ticket each CHECK files (section 5).
 
 ## 1. Fetch the receipts
 
@@ -26,8 +27,19 @@ Done when every source is fetched or named NOT RUN.
 
 ## 2. One verdict per instruction
 
-Go line by line. Every instruction gets one **verdict** — DELETE, KEEP, REWRITE, or
-ASK — with the reason in plain English.
+Go line by line. Every instruction gets one **verdict** — DELETE, KEEP, REWRITE, ASK, or
+CHECK — with the reason in plain English.
+
+**CHECK moves a rule out of prose.** It fits a rule that a program could pass or fail
+without judgement, and that no program enforces yet. A CHECK names two things:
+
+- the **replacement**: the hook, lint or test that would enforce the rule, and where it
+  would live;
+- the **violation count** in the tree today, with the command that produced it. A count you
+  could not take reads `not counted: <why>`, never 0.
+
+The rule stays in the file until its check lands. A rule an existing check already enforces
+is no CHECK: judge the line as DELETE, KEEP or REWRITE, naming that check.
 
 **No receipt and no reason of its own to go, no delete.** A DELETE quotes either the
 sentence from the fetched guidance that justifies it, or the evidence that the line's own
@@ -98,16 +110,27 @@ this skill only differs in what the report holds. Write to
 honest count and the report's absolute path.
 
 - **Header** — a one-line verdict naming how many lines were judged, then a
-  `vt-metabar` with the **honest count**: "4 delete · 4 rewrite · 2 ask · 0
+  `vt-metabar` with the **honest count**: "4 delete · 4 rewrite · 2 ask · 3 check · 0
   additions." `keep` is not actionable (`findings-schema.md`,
   *Actionable only*).
 - **Verdict rows** — one per instruction, in a `vt-table`: my line | verdict | why |
   Anthropic's line. Color the verdict `vt-pill bad` for DELETE, `vt-pill warn` for
-  REWRITE and ASK, `vt-pill good` for KEEP.
+  REWRITE, ASK and CHECK, `vt-pill good` for KEEP. A CHECK row's "why" holds the
+  replacement, the violation count and its ticket.
 - **Missing** — a section giving the **exact paste-ready wording** for each repo-specific
   gap section 4 surfaced. Often there are none; say so plainly rather than padding to five.
 - **NOT RUN** — a `vt-callout warn` naming everything you could not check. Never a
   clean bill you did not earn.
+
+**One ticket per CHECK.** Search the repo's open issues for the rule or the check first,
+and cite an open one that already covers it. Otherwise file it with `/file-ticket`, one
+ticket per check, its body holding the rule's text, the replacement and the violation
+count. In an `/all-audits` sweep (the prompt names a manifest path) file nothing: the sweep
+writes to the tracker only after its one approval, so each CHECK row reads `ticket: not
+filed` and stays one ticket of its own when the sweep lands it.
+
+Done when every CHECK row names its ticket, the command handed back for a repo the user
+does not own, or `not filed` in a sweep.
 
 If most of the file should go, say so plainly in the verdict. The scaffolding the
 user is proudest of is the likeliest casualty.
