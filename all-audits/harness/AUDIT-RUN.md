@@ -52,7 +52,7 @@ one definition of the excluded-directory set; regenerate its JSON mirror
 `python3 auditlib.py --write-json-mirror excluded-dirs.json` whenever the set
 changes. `walk_source`'s optional `skip=` predicate filters out test files,
 fixtures, and `__init__.py` on top of the directory pruning; `auditlib.is_test_or_fixture`
-is the one definition of that check (mutation-audit's `_sibling_tests` uses it
+is the one definition of that check (mutation-audit's `sibling_tests` uses it
 directly rather than keeping its own copy).
 
 ## Write the findings log and render the summary — the default deliverable

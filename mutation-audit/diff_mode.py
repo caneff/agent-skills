@@ -33,21 +33,28 @@ import auditlib
 _SUFFIXES = (".py", *auditlib.JS_SUFFIXES)
 _HUNK_RE = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@")
 
-# `cr-filter-git` reads `+++ b/<path>` from a plain `git diff`: a user's
-# prefix settings would leave it matching no file, which skips every mutant.
-_GIT_PLAIN_DIFF = {
-    "GIT_CONFIG_COUNT": "2",
-    "GIT_CONFIG_KEY_0": "diff.noprefix",
-    "GIT_CONFIG_VALUE_0": "false",
-    "GIT_CONFIG_KEY_1": "diff.mnemonicprefix",
-    "GIT_CONFIG_VALUE_1": "false",
+# `cr-filter-git` parses a bare `git diff`, so the user's prefix, color and
+# path-quoting settings are overridden for every git call this process starts.
+_GIT_CONFIG = {
+    "diff.noprefix": "false",
+    "diff.mnemonicprefix": "false",
+    "color.diff": "false",
+    "color.ui": "false",
+    "core.quotePath": "false",
 }
+_GIT_PLAIN_DIFF = {"GIT_CONFIG_COUNT": str(len(_GIT_CONFIG))} | {
+    f"GIT_CONFIG_{part}_{n}": value
+    for n, pair in enumerate(_GIT_CONFIG.items())
+    for part, value in zip(("KEY", "VALUE"), pair, strict=True)
+}
+# What Stryker's `--mutate` reads as a pattern or a list, not as a file name.
+_GLOB_RE = re.compile(r"[\[\]{}()*?!,]")
 
 
 def _git(*args):
     run = subprocess.run(["git", *args], capture_output=True, text=True)
     if run.returncode != 0:
-        raise audit.Inconclusive(f"git {args[0]} failed: {run.stderr.strip()}")
+        raise audit.Inconclusive(f"git {' '.join(args)} failed: {run.stderr.strip()}")
     return run.stdout
 
 
@@ -69,10 +76,10 @@ def changed_ranges(diff):
 
 
 def _run_checked(args, target, what):
-    run = audit._run_bounded(args, target)
+    run = audit.run_bounded(args, target)
     if run.returncode != 0:
         raise audit.Inconclusive(
-            f"{what} failed (exit {run.returncode}):\n{audit._output_tail(run)}"
+            f"{what} failed (exit {run.returncode}):\n{audit.output_tail(run)}"
         )
     return run.stdout
 
@@ -93,17 +100,25 @@ def _head_worktree(top):
             _git("-C", top, "worktree", "remove", "--force", tree)
 
 
-def _cosmic_rows(path, dump):
+def judge_dump(path, dump, ranges):
     """Judge one `cosmic-ray dump`: (survivor rows, killed count). A mutant
-    neither killed nor survived, and not filtered out, raises `Inconclusive`."""
+    neither killed nor survived, and not filtered out, raises `Inconclusive`.
+    So does one filtered out although it sits on a changed line of `ranges`:
+    `cr-filter-git` then read another diff than ours."""
     rows, killed = [], 0
     for line in dump.splitlines():
         item, result = json.loads(line)
         outcome = result and result.get("worker_outcome")
+        mutation = item["mutations"][0]
+        if outcome == "skipped":
+            start, end = mutation["start_pos"][0], mutation["end_pos"][0]
+            if any(start <= last and first <= end for first, last in ranges):
+                raise audit.Inconclusive(
+                    f"cr-filter-git skipped a mutant on a changed line, {path}:{start}"
+                )
         if outcome in ("skipped", "no-test"):
             continue
         verdict = result and result.get("test_outcome")
-        mutation = item["mutations"][0]
         number, operator = mutation["start_pos"][0], mutation["operator_name"]
         mutant = f"{path}:{number}:{operator}#{mutation['occurrence']}"
         if outcome == "normal" and verdict == "killed":
@@ -124,10 +139,10 @@ def _cosmic_rows(path, dump):
             )
         else:
             raise audit.Inconclusive(f"mutant {mutant} was not judged ({outcome})")
-    return audit._stamp_counts(rows, killed, len(rows), 0), killed
+    return audit.stamp_counts(rows, killed, len(rows), 0), killed
 
 
-def _python_file(top, base, path, tests):
+def _python_file(top, base, path, tests, ranges):
     """(rows, mutants judged) for one changed Python module."""
     cosmic = auditlib.python_tool("cosmic-ray", "COSMIC_RAY_BIN")
     git_filter = auditlib.python_tool("cr-filter-git", "CR_FILTER_GIT_BIN")
@@ -137,7 +152,6 @@ def _python_file(top, base, path, tests):
         os.chdir(tree)
         # cosmic-ray reads any non-zero exit as a killed mutant, so a test
         # that is already red would report a perfect score.
-        os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
         started = time.monotonic()
         _run_checked(command, path, f"the unmutated test run ({' '.join(tests)})")
         # A timed-out mutant counts as killed, so the limit is generous.
@@ -157,12 +171,16 @@ def _python_file(top, base, path, tests):
         _run_checked([git_filter, session, "--config", config], path, "cr-filter-git")
         _run_checked([cosmic, "exec", config, session], path, "cosmic-ray exec")
         dump = _run_checked([cosmic, "dump", session], path, "cosmic-ray dump")
-    rows, killed = _cosmic_rows(path, dump)
+    rows, killed = judge_dump(path, dump, ranges)
     return rows, killed + len(rows)
 
 
 def _js_file(path, ranges):
     """(rows, mutants judged) for one changed `.mjs`/`.js` module."""
+    if _GLOB_RE.search(path):
+        raise audit.Inconclusive(
+            "Stryker reads it as a pattern, so its line ranges cannot be given"
+        )
     mutate = ",".join(f"{path}:{first}-{last}" for first, last in ranges)
     report = audit.run_stryker(path, mutate)
     # Stryker exits 0 with no file entry when the ranges hold no mutant.
@@ -200,16 +218,16 @@ def run_diff(base):
             "--src-prefix=a/", "--dst-prefix=b/", merge_base, "HEAD",
         )
     )  # fmt: skip
-    modules = [
-        p
-        for p in sorted(changed)
-        if p.endswith(_SUFFIXES) and audit._sibling_tests(p) is not None
-    ]
+    modules = [p for p in sorted(changed) if p.endswith(_SUFFIXES)]
     if not modules:
         say("no .py, .mjs or .js source module changed: nothing was mutated")
     status = 0
     for path in modules:
-        tests = sorted(t for t in audit._sibling_tests(path) if Path(t).is_file())
+        siblings = audit.sibling_tests(path)
+        if siblings is None:
+            say(f"{path}: not checked: a test, fixture or __init__ file")
+            continue
+        tests = sorted(t for t in siblings if Path(t).is_file())
         if not changed[path]:
             say(f"{path}: not checked: the change only deletes lines")
             continue
@@ -218,7 +236,7 @@ def run_diff(base):
             continue
         try:
             if path.endswith(".py"):
-                rows, judged = _python_file(top, merge_base, path, tests)
+                rows, judged = _python_file(top, merge_base, path, tests, changed[path])
             else:
                 rows, judged = _js_file(path, changed[path])
         except audit.Inconclusive as e:
@@ -246,7 +264,9 @@ def main(argv):
         return 2
     for stop in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(stop, _stop)
-    os.environ.update(_GIT_PLAIN_DIFF)
+    # A stale .pyc must not stand in for a mutated file.
+    os.environ.update(_GIT_PLAIN_DIFF, PYTHONDONTWRITEBYTECODE="1")
+    os.environ.pop("GIT_EXTERNAL_DIFF", None)
     try:
         return run_diff(argv[2])
     except audit.Inconclusive as e:

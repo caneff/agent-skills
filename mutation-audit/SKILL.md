@@ -1,6 +1,6 @@
 ---
 name: mutation-audit
-description: Point at ONE module (or, by explicit ask, every tested module in the repo) to learn which of its tests pass without actually catching a bug — run mutmut (Python) or StrykerJS (.mjs/.js), scrape the survivors, emit test-audit findings; or check ONE diff against its covering test (single-diff witness mode). Opt-in, never in the default sweep.
+description: Point at ONE module (or, by explicit ask, every tested module in the repo) to learn which of its tests pass without actually catching a bug — run mutmut (Python) or StrykerJS (.mjs/.js), scrape the survivors, emit test-audit findings; or check ONE diff against its covering test (single-diff witness mode), or mutate only a branch's changed lines. Opt-in, never in the default sweep.
 disable-model-invocation: true
 argument-hint: "<target-module.py|.mjs|.js> | --all | --diff <base> | --patch <file> --test <command>"
 ---

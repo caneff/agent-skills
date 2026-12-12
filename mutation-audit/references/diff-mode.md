@@ -23,8 +23,9 @@ catch, and leave the rest: some mutants cannot change behavior.
   a weakly asserted one in Python.
 - One `diff:` line per changed `.py`, `.mjs` or `.js` module on stderr: how
   many mutants ran, or why none did (`not checked: no sibling test file`,
-  `only deletes lines`, `no mutant on the changed lines`). None of those is a
-  clean result. Other languages and test files are not mutated.
+  `only deletes lines`, `a test, fixture or __init__ file`, `no mutant on the
+  changed lines`). None of those is a clean result. Other languages are not
+  mutated and get no line.
 - Exit 3 with `INCONCLUSIVE: <why>`: uncommitted source, a bad base, a test
   that fails unmutated, a tool not installed or failed, or
   `MUTATION_AUDIT_TIMEOUT` passed. The other modules' rows still print.

@@ -3,12 +3,17 @@ run as the worker runs it: in a small git repo, with the real pinned tools."""
 
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import audit
+import diff_mode
 
 DIFF_MODE = str(Path(__file__).resolve().parent / "diff_mode.py")
 
@@ -32,6 +37,18 @@ def test_new():
     ).stdout
     assert out.split() == ["True", "False"]
 """
+
+
+@pytest.fixture(autouse=True)
+def _own_environment(tmp_path_factory, monkeypatch):
+    """No git config, tool override or limit of the caller's reaches a run."""
+    monkeypatch.setenv("HOME", str(tmp_path_factory.mktemp("home")))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    for name in list(os.environ):
+        overridden = name.startswith("MUTATION_") or name.endswith("_BIN")
+        leaked = name.startswith("GIT_") and name != "GIT_CONFIG_NOSYSTEM"
+        if overridden or leaked or name == "XDG_CONFIG_HOME":
+            monkeypatch.delenv(name)
 
 
 def _git(root, *args):
@@ -170,7 +187,7 @@ def test_a_base_that_does_not_exist_is_inconclusive(tmp_path):
     _repo(tmp_path, {"mod.py": OLD}, {"mod.py": NEW})
     run, _ = _diff(tmp_path, "no-such-ref")
     assert run.returncode == 3
-    assert "git merge-base failed" in run.stderr
+    assert "git merge-base no-such-ref HEAD failed" in run.stderr
 
 
 def test_python_is_never_mutated_in_the_callers_checkout(tmp_path):
@@ -240,7 +257,82 @@ def test_a_terminated_run_leaves_no_worktree_and_no_test_process(tmp_path):
         assert time.monotonic() < deadline, "no mutant's test run started"
         time.sleep(0.05)
     run.terminate()
-    assert run.wait(timeout=30) != 0
+    # The interrupt itself, not a per-module INCONCLUSIVE that lets it go on.
+    assert run.wait(timeout=30) == 128 + signal.SIGTERM
     assert _git(repo, "worktree", "list").count("\n") == 1
     with pytest.raises(ProcessLookupError):
         os.kill(int(pids.read_text().split()[0]), 0)
+
+
+@pytest.mark.parametrize("key", ["color.diff", "color.ui"])
+def test_colored_git_output_does_not_filter_every_mutant_away(tmp_path, key):
+    base = _repo(tmp_path, {"mod.py": OLD, "mod_test.py": TEST}, {"mod.py": NEW})
+    _git(tmp_path, "config", key, "always")
+    run, rows = _diff(tmp_path, base)
+    assert run.returncode == 0, run.stderr
+    assert rows, run.stderr
+
+
+def test_a_non_ascii_module_name_is_mutated(tmp_path):
+    test = "import café\n\n\ndef test_new():\n    assert café.new(50)\n"
+    base = _repo(tmp_path, {"café.py": OLD, "café_test.py": test}, {"café.py": NEW})
+    run, rows = _diff(tmp_path, base)
+    assert run.returncode == 0, run.stderr
+    assert {r["file"] for r in rows} == {"café.py"}, run.stderr
+
+
+def test_a_changed_line_the_git_filter_skipped_is_inconclusive(tmp_path):
+    # git appends a tab to a spaced name, which `cr-filter-git` keeps.
+    files = {"sp ace.py": OLD, "sp ace_test.py": "def test_ok():\n    pass\n"}
+    base = _repo(tmp_path, files, {"sp ace.py": NEW})
+    run, rows = _diff(tmp_path, base)
+    assert run.returncode == 3, run.stderr
+    assert rows == []
+    assert "cr-filter-git skipped a mutant on a changed line" in run.stderr
+
+
+def test_an_uncommitted_non_ascii_module_is_refused(tmp_path):
+    base = _repo(tmp_path, {"mod.py": OLD, "mod_test.py": TEST}, {"mod.py": NEW})
+    (tmp_path / "né.py").write_text("x = 1\n")
+    run, _ = _diff(tmp_path, base)
+    assert run.returncode == 3, run.stderr
+    assert "commit first: né.py" in run.stderr
+
+
+def test_a_changed_module_that_is_never_mutated_is_named(tmp_path):
+    base = _repo(tmp_path, {"pkg/__init__.py": OLD}, {"pkg/__init__.py": NEW})
+    run, _ = _diff(tmp_path, base)
+    assert run.returncode == 0, run.stderr
+    assert "pkg/__init__.py: not checked: a test, fixture or __init__" in run.stderr
+    assert "no .py, .mjs or .js source module changed" not in run.stderr
+
+
+def test_a_js_path_stryker_would_read_as_a_pattern_is_inconclusive(tmp_path):
+    base = _repo(
+        tmp_path,
+        {"[id].mjs": "export const a = 1;\n", "[id].test.mjs": "// t\n"},
+        {"[id].mjs": "export const a = 2;\n"},
+    )
+    run, _ = _diff(tmp_path, base)
+    assert run.returncode == 3, run.stderr
+    assert "Stryker reads it as a pattern" in run.stderr
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        None,
+        {"worker_outcome": "exception", "test_outcome": "incompetent"},
+        {"worker_outcome": "abnormal", "test_outcome": None},
+        {"worker_outcome": "normal", "test_outcome": "incompetent"},
+    ],
+)
+def test_a_mutant_that_was_not_judged_is_never_counted_as_killed(result):
+    item = {
+        "mutations": [
+            {"start_pos": [2, 0], "end_pos": [2, 1], "operator_name": "op",
+             "occurrence": 0}
+        ]
+    }  # fmt: skip
+    with pytest.raises(audit.Inconclusive, match="was not judged"):
+        diff_mode.judge_dump("m.py", json.dumps([item, result]), [(2, 2)])
