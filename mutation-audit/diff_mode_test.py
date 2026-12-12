@@ -214,11 +214,16 @@ def test_the_repos_installed_dependencies_reach_the_throwaway_worktree(tmp_path)
 
 
 def test_a_terminated_run_leaves_no_worktree_and_no_test_process(tmp_path):
-    repo, pids = tmp_path / "repo", tmp_path / "pids"
+    repo, pids, first = tmp_path / "repo", tmp_path / "pids", tmp_path / "first"
     repo.mkdir()
+    # The unmutated run passes at once; a mutant's run, which cosmic-ray puts
+    # in its own session, records itself and hangs.
     test = (
-        "import os\nimport time\n\nimport mod\n\n\n"
+        "import os\nimport time\nfrom pathlib import Path\n\nimport mod\n\n\n"
         "def test_new():\n"
+        f"    if not Path({str(first)!r}).exists():\n"
+        f"        Path({str(first)!r}).touch()\n"
+        "        return\n"
         f"    with open({str(pids)!r}, 'a') as log:\n"
         "        log.write(f'{os.getpid()}\\n')\n"
         "    time.sleep(60)\n"
@@ -232,7 +237,7 @@ def test_a_terminated_run_leaves_no_worktree_and_no_test_process(tmp_path):
     )
     deadline = time.monotonic() + 30
     while not (pids.exists() and pids.read_text().strip()):
-        assert time.monotonic() < deadline, "the unmutated test run never started"
+        assert time.monotonic() < deadline, "no mutant's test run started"
         time.sleep(0.05)
     run.terminate()
     assert run.wait(timeout=30) != 0
