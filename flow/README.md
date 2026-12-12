@@ -32,13 +32,13 @@ every commit here is a backup.
 A repo symlink won't hold these: VS Code's settings live on the Windows side of
 WSL, and `agy` replaces a symlinked `settings.json` with a regular file when it
 writes. So they're plain snapshots, and `install.sh` only runs
-`backup-sync.sh --restore` over them.
+`backup-sync.sh --restore` over them (below).
 
 | Repo path | Live location | What it is |
 |---|---|---|
 | `vscode/settings.json` | `/mnt/c/Users/<you>/AppData/Roaming/Code/User/settings.json` | Windows VS Code user settings (incl. GitHub-issue queries) |
 | `claude/output-styles/quill.md` | `~/.claude/output-styles/quill.md` | The Quill output style |
-| `agy/settings.json` | `~/.gemini/antigravity-cli/settings.json` | `agy` settings and persisted permission grants; restored only where no live file exists, so a repo edit does not reach `agy` by itself |
+| `agy/settings.json` | `~/.gemini/antigravity-cli/settings.json` | `agy` settings and persisted permission grants; a repo edit does not reach `agy` by itself |
 
 `backup-sync.sh` walks a manifest of these repo↔live pairs (one line per file,
 top of the script):

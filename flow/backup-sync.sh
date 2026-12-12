@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # backup-sync — copy-only backups for files a repo symlink can't hold (the
 # live file lives on the Windows side of WSL, or its writer replaces a link
-# with a regular file). Walks a manifest of repo<->live
-# pairs; one line per file.
+# with a regular file). Walks a manifest of repo<->live pairs; one line per
+# file.
 #
 #   backup-sync.sh            repo <- live   (refresh the snapshots)
 #   backup-sync.sh --commit   repo <- live, then commit any that changed (hook use)
@@ -37,8 +37,10 @@ for rel in "${!COPIES[@]}"; do
   repo="$here/$rel"
   if [ "$mode" = --restore ] && [ -n "${SEED_ONLY[$rel]:-}" ]; then
     live=${COPIES[$rel]}
-    # -L too: a dangling link is not "no live file", and cp would follow it.
-    if [ ! -e "$live" ] && [ ! -L "$live" ]; then
+    # A dangling link is not "no live file": say so, and leave it.
+    if [ -L "$live" ] && [ ! -e "$live" ]; then
+      echo "skip $rel: $live is a dangling link, left alone" >&2
+    elif [ ! -e "$live" ]; then
       # agy keeps the file private, so the seeded one is private too.
       mkdir -p "$(dirname "$live")" && (umask 077; cp "$repo" "$live") &&
         echo "restored $rel -> live"
