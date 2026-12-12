@@ -22,7 +22,7 @@ Open the file with these two lines, before anything else. Take the date and time
 
 ```
 Written: <date and time>
-Every claim below about branches, PRs and issues was true at that moment and may have changed since.
+Every claim below about branches, PRs and issues was true at that moment and may have changed since: check its live state (`git`, `gh`) before you act on it.
 ```
 
 Below, `<handoff>` is that file's absolute path, `~` expanded.
