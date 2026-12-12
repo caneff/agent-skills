@@ -1453,7 +1453,7 @@ def test_a_running_drain_holds_its_mark_so_other_merges_wait_on_it(sb):
     seen = Path(sb.tmp, "held")
     sb.set_seam(
         'for f in "$HOME"/.cache/drain/alive/*.lock; do '
-        f'flock -n "$f" true || echo held >> {seen}; done'
+        f'test -e "$f" && ! flock -n "$f" true && echo held >> {seen}; done; true'
     )
     r = sb.drain()
     assert seen.exists(), r.stdout + r.stderr
