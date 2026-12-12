@@ -894,16 +894,23 @@ cat > "$stub/tailscale.exe" <<'STUB'
 #!/usr/bin/env bash
 echo "$*" >> "$TS_STATE/log"
 if [ "$*" = "serve status --json" ]; then
+  [ -e "$TS_STATE/status-fails" ] && { echo "status broke"; exit 1; }
   printf '{"TCP":{'
   sep=""; for f in "$TS_STATE"/port-*; do [ -e "$f" ] && { printf '%s"%s":{"HTTPS":true}' "$sep" "${f##*-}"; sep=,; }; done
   printf '}}\r\n'
   exit 0
 fi
 https=""; for a in "$@"; do case "$a" in --https=*) https=${a#--https=} ;; esac; done
-if [ "${*: -1}" = off ]; then rm -f "$TS_STATE/port-$https"; exit 0; fi
+if [ "${*: -1}" = off ]; then
+  [ -n "$(ss -ltnH "sport = :$https")" ] && echo "off-while-listening $https" >> "$TS_STATE/log"
+  [ -e "$TS_STATE/port-$https" ] || { echo "error: handler does not exist"; exit 1; }
+  rm -f "$TS_STATE/port-$https"; exit 0
+fi
 [ -e "$TS_STATE/slow" ] && { echo publishing > "$TS_STATE/publishing"; sleep 2; }
 [ -e "$TS_STATE/fail" ] && { echo "Serve is not enabled on your tailnet."; exit 1; }
 : > "$TS_STATE/port-$https"
+: > "$TS_STATE/serve-returned"
+[ -e "$TS_STATE/no-url" ] && { echo "Serve started."; exit 0; }
 printf 'Available within your tailnet:\r\n\r\nhttps://stub.tail0.ts.net:%s/\r\n|-- proxy http://127.0.0.1:%s\r\n' "$https" "$https"
 STUB
 chmod +x "$stub/tailscale.exe"
@@ -980,6 +987,9 @@ wait "$spid" 2>/dev/null
 [ "$rc" = 0 ] && grep -qxF "serve --https=$port off" "$TS_STATE/log" && [ ! -e "$TS_STATE/port-$port" ] \
   && ok "--stop withdraws the port's tailnet entry" \
   || no "--stop withdraws the port's tailnet entry" "rc=$rc out=$out $(cat "$TS_STATE/log")"
+grep -qxF "off-while-listening $port" "$TS_STATE/log" \
+  && ok "--stop withdraws the entry before it ends the server" \
+  || no "--stop withdraws the entry before it ends the server" "$(cat "$TS_STATE/log")"
 ! listening "$port" && ok "--stop ends the server" || no "--stop ends the server" "$out"
 line=$("$job_run" --status served); rc=$?
 [ "$rc" = 0 ] && [[ "$line" == "stopped served rc="*" cause=stopped "* ]] \
@@ -1017,12 +1027,15 @@ out=$("$job_run" --stop orphaned 2>&1); rc=$?
 
 # A --stop that arrives while `serve` is still running leaves no entry behind.
 p=$(free_port); : > "$TS_STATE/slow"; rm -f "$TS_STATE/publishing"
+rm -f "$TS_STATE/serve-returned"
 "$job_run" --serve "$p" --name midway -- $(server "$p") >"$tmp/midway.out" 2>&1 &
 hpid=$!
 await_line "$TS_STATE/publishing" publishing
 timeout 30 "$job_run" --stop midway >/dev/null 2>&1; rc=$?
+# --stop returns only once the publish in flight has finished.
+done_in_time=$([ -e "$TS_STATE/serve-returned" ] && echo yes || echo no)
 wait "$hpid" 2>/dev/null; rm -f "$TS_STATE/slow"
-[ "$rc" = 0 ] && [ ! -e "$TS_STATE/port-$p" ] && ! grep -q ts.net "$tmp/midway.out" \
+[ "$rc" = 0 ] && [ "$done_in_time" = yes ] && [ ! -e "$TS_STATE/port-$p" ] && ! grep -q ts.net "$tmp/midway.out" \
   && ok "a --stop during a publish leaves no entry and prints no URL" \
   || no "a --stop during a publish leaves no entry and prints no URL" "rc=$rc $(cat "$tmp/midway.out") $(ls "$TS_STATE")"
 
@@ -1031,6 +1044,67 @@ out=$("$job_run" --stop hello-none 2>&1); rc=$?
 "$job_run" --name plain -- true >/dev/null 2>&1
 out=$("$job_run" --stop plain 2>&1); rc=$?
 [ "$rc" = 1 ] && [[ "$out" == *"not a serve job"* ]] && ok "--stop of an ordinary job is refused" || no "--stop of an ordinary job is refused" "rc=$rc out=$out"
+
+# Values and combinations --serve and --stop refuse, before anything runs.
+refuse "--serve needs a port" --serve ""
+for bad in abc 0 0808 70000; do refuse "port number" --serve "$bad" --name badport -- true; done
+refuse "--group" --serve 8 --group g --name grouped -- true
+refuse "--stop needs a value" --stop ""
+for extra in "--timeout 5" "--group g" "--memory 1G" "--stdin" "--check" "--name x" "--status x"; do
+  refuse "takes a name and nothing else" --stop served $extra
+done
+
+# A serve job holds its port from the start, before anything listens on it.
+p=$(free_port)
+"$job_run" --serve "$p" --name slow-bind -- sh -c 'echo started; sleep 5' >/dev/null 2>&1 &
+hpid=$!
+await_started slow-bind
+out=$("$job_run" --serve "$p" --name second -- true 2>&1); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *"live serve job 'slow-bind'"* ]] \
+  && ok "a port another live serve job holds is refused" \
+  || no "a port another live serve job holds is refused" "rc=$rc out=$out"
+"$job_run" --stop slow-bind >/dev/null 2>&1; wait "$hpid" 2>/dev/null
+
+# A server 127.0.0.1 cannot reach is never published, and that is said.
+p=$(free_port)
+"$job_run" --serve "$p" --name six -- python3 -u -m http.server "$p" --bind ::1 >"$tmp/six.out" 2>&1 &
+hpid=$!
+await_line "$tmp/six.out" "not published"
+grep -qF "port $p is listening on [::1]:$p, not on 127.0.0.1; not published" "$tmp/six.out" && ! grep -q ts.net "$tmp/six.out" \
+  && ok "a server only on ::1 is reported as not published" \
+  || no "a server only on ::1 is reported as not published" "$(cat "$tmp/six.out")"
+"$job_run" --stop six >/dev/null 2>&1; wait "$hpid" 2>/dev/null
+
+# An entry whose URL never came back is withdrawn, not forgotten; one whose
+# state cannot be read stays on record.
+p=$(free_port); : > "$TS_STATE/no-url"
+"$job_run" --serve "$p" --name no-url -- $(server "$p") >"$tmp/nourl.out" 2>&1 &
+hpid=$!
+await_line "$tmp/nourl.out" "publish failed"
+grep -qF "publish failed" "$tmp/nourl.out" && [ ! -e "$TS_STATE/port-$p" ] && [ ! -e "$jobs_dir/no-url/published" ] \
+  && ok "a publish that names no URL leaves no entry behind" \
+  || no "a publish that names no URL leaves no entry behind" "$(cat "$tmp/nourl.out") $(ls "$TS_STATE")"
+"$job_run" --stop no-url >/dev/null 2>&1; wait "$hpid" 2>/dev/null; rm -f "$TS_STATE/no-url"
+
+# A pid recycled after a SIGKILL belongs to someone else: --stop leaves it be.
+"$job_run" --serve "$(free_port)" --name recycled -- true >/dev/null 2>&1
+rm -f "$jobs_dir/recycled/exit"
+sleep 20 & other=$!
+echo "$other" > "$jobs_dir/recycled/pid"
+"$job_run" --stop recycled >/dev/null 2>&1
+kill -0 "$other" 2>/dev/null \
+  && ok "--stop signals only its own wrapper" || no "--stop signals only its own wrapper"
+kill "$other" 2>/dev/null; wait "$other" 2>/dev/null
+
+# An ss that cannot answer is said, never read as "not listening".
+mkdir -p "$tmp/noss"; printf '#!/bin/sh\necho "ss broke" >&2\nexit 1\n' > "$tmp/noss/ss"; chmod +x "$tmp/noss/ss"
+out=$(PATH="$tmp/noss:$PATH" "$job_run" --serve "$(free_port)" --name blind -- true 2>&1); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *"cannot ask ss"* ]] \
+  && ok "a serve launch with no answer from ss is refused" || no "a serve launch with no answer from ss is refused" "rc=$rc out=$out"
+printf '#!/bin/sh\n[ -e "%s" ] && { echo "ss broke" >&2; exit 1; }\n: > "%s"\n' "$tmp/ss-once" "$tmp/ss-once" > "$tmp/noss/ss"
+out=$(PATH="$tmp/noss:$PATH" "$job_run" --serve "$(free_port)" --name blind-later -- sleep 1 2>&1)
+[[ "$out" == *"cannot ask ss"*"not published"* ]] \
+  && ok "a publish with no answer from ss is reported" || no "a publish with no answer from ss is reported" "$out"
 
 [ "$fails" = 0 ] && echo "ALL PASS"
 exit "$fails"
