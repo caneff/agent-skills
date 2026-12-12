@@ -316,6 +316,14 @@ class GhTracker:
         """`gh pr view`'s object with `fields`. `pr` may be a number, a URL or a branch."""
         return self._view("pr", pr, fields)
 
+    def pr_files(self, pr):
+        """The files PR `pr` changes, every page, as REST objects (`filename` and, on a rename,
+        `previous_filename`)."""
+        files = self._pages(self._path(f"pulls/{int(pr)}/files?per_page=100"), "files")
+        if not all(isinstance(f, dict) and "filename" in f for f in files):
+            raise TrackerError(f"PR #{pr}: a changed file came back malformed")
+        return files
+
     def pr_comments(self, pr):
         """The bodies of PR `pr`'s comments, oldest first; a comment with no body reads as ''."""
         comments = self._view("pr", pr, "comments").get("comments")
@@ -616,7 +624,8 @@ class MemoryTracker:
     and `blockers` (open native blocker numbers); `prs` are `{number, url, head}`; `merged` maps a
     base branch to its merged PR bodies; `broken` maps an operation name (`op` or `op:<key>`, the
     key a ticket number or base branch) to the message it raises.
-    `pr_views` maps a PR number to its `gh pr view` object, `pr_comments` to its comment bodies,
+    `pr_views` maps a PR number to its `gh pr view` object, `pr_files` to its changed files,
+    `pr_comments` to its comment bodies,
     `runs` is the workflow-run list and `logs` maps a run id to its failed log.
     `comments`, `merges` and the issues `create_issue` adds record what was written; a comment is
     also appended to its issue's own `comments`, as `issue_view` reads it back. An issue may carry
@@ -638,6 +647,7 @@ class MemoryTracker:
         identity=None,
         labels_defined=(),
         workflows=(),
+        pr_files=None,
     ):
         self.repo = repo
         self._issues = {i["number"]: i for i in issues}
@@ -647,6 +657,7 @@ class MemoryTracker:
         self._broken = broken or {}
         self._pr_views = pr_views or {}
         self._pr_comments = pr_comments or {}
+        self._pr_files = pr_files or {}
         self._runs = list(runs)
         self._logs = logs or {}
         self._identity = identity
@@ -714,6 +725,12 @@ class MemoryTracker:
         if pr not in self._pr_views:
             raise TrackerError(f"PR #{pr}: Not Found (HTTP 404)")
         return self._pr_views[pr]
+
+    def pr_files(self, pr):
+        self._check("pr_files", pr)
+        if pr not in self._pr_files:
+            raise TrackerError(f"PR #{pr}: Not Found (HTTP 404)")
+        return list(self._pr_files[pr])
 
     def pr_comments(self, pr):
         self._check("pr_comments", pr)
