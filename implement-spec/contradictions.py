@@ -171,9 +171,8 @@ def render(results):
 
 def comment(summary, sha):
     """The summary as the comment posted on the spec issue, stamped with the
-    commit the pass read. `implement-dispatch` finds it by the
-    `exploration-summary` line, and the ticket render drops a comment whose last
-    line is the status marker, so it never reads as ticket text."""
+    commit the pass read. Its shape: `references/exploration.md`
+    § The posted summary."""
     return "\n".join(
         [
             f"## Exploration summary, as of commit `{sha}`",

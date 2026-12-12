@@ -96,7 +96,8 @@ does: which verdict it earns, and whether it reaches Chris.
 
 `--comment <sha>` wraps the summary as the comment the spec issue gets: a
 heading naming the commit, "The code wins over this summary.", the lines, the
-`<!-- exploration-summary <sha> -->` line `implement-dispatch` finds it by, and
+`<!-- exploration-summary <sha> -->` line that finds it (which comment counts:
+`implement-dispatch --help`), and
 last the `<!-- agent-status -->` line. That last line keeps it out of every
 rendered ticket (`implement/SKILL.md` § The brief): a reading of the code at
 one commit is not a requirement the spec review should judge a diff against.

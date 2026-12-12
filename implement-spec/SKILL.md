@@ -73,11 +73,10 @@ python3 implement-spec/contradictions.py <exploration.json> --comment <sha> > .s
   && gh issue comment <n> --repo <owner/name> --body-file .scratch/exploration-comment.md
 ```
 
-`implement-dispatch` links the newest such comment into every slice's brief,
-stamped with its commit and saying the code wins over it, and reports
-`exploration summary: ...` with what it found. A line reading `none` or `not
-read` after you posted is a summary no worker got: fix the cause before the
-next dispatch.
+`implement-dispatch` links it into every slice's brief and reports
+`exploration summary: ...` (`implement-dispatch --help`). A line reading `none`
+or `not read` after you posted is a summary no worker got: fix the cause before
+the next dispatch.
 
 The check compares a decision the code does not implement against **the
 spec's own ticket list first**. A decision a ticket of this spec builds is

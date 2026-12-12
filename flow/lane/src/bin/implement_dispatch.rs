@@ -128,7 +128,8 @@ merge-cleanup reads (#1464). A clump split between bases, or a parent that
 cannot be read while some origin/spec-* exists, refuses. Every other ticket
 branches from origin/<default> with no base recorded, as before.
 
-A slice's brief also links the spec run's exploration summary: the newest
+A slice's brief also links the spec run's exploration summary (a one-slice
+spec's too, found by the ticket's parent when --run is given): the newest
 comment on spec #<p>, by an owner, member or collaborator and not minimized,
 holding the `<!-- exploration-summary <sha> -->` line that
 implement-spec/contradictions.py --comment writes. The brief stamps it "as of
@@ -1249,7 +1250,9 @@ fn numbered(ns: &[String]) -> String {
 /// The newest exploration summary posted on spec `#<spec>`, as (commit sha,
 /// comment url): a comment by a trusted author, not minimized, holding the
 /// `<!-- exploration-summary <sha> -->` line `contradictions.py --comment`
-/// writes. `Ok(None)` is a spec read and found without one.
+/// writes. The trusted authors are those of the ticket render in
+/// `implement/SKILL.md` § The brief: a change to one is a change to both.
+/// `Ok(None)` is a spec read and found without one.
 fn exploration_summary(slug: &str, spec: &str) -> Result<Option<(String, String)>, String> {
     let raw = stdout_bounded("gh", &["issue", "view", spec, "--repo", slug, "--json", "comments"], gh_query_timeout())?;
     let json: Value = serde_json::from_str(&raw).map_err(|_| format!("gh answered {raw:?}, not JSON"))?;
@@ -1276,7 +1279,13 @@ fn record_base(primary: &str, branch: &str, spec: &str) -> std::io::Result<Comma
 /// A plain dispatch's one-line brief, what a pane is prompted with and what
 /// `--subagent` prints. A subagent's controller is the bare word `subagent`;
 /// a session name is quoted, since it can hold spaces.
-fn plain_brief(args: &Args, ns: &[String], tickets: &[Ticket], tier: &str, controller: &str, base: &Base, summary_note: &str, waived_note: &str) -> String {
+/// The notes this run read, each empty or ` -- `-led, for the brief's tail.
+struct Notes<'a> {
+    summary: &'a str,
+    waived: &'a str,
+}
+
+fn plain_brief(args: &Args, ns: &[String], tickets: &[Ticket], tier: &str, controller: &str, base: &Base, notes: &Notes) -> String {
     let controller = if args.subagent { controller.to_string() } else { format!("\"{controller}\"") };
     // The whole clump, lowest first: the worker builds every ticket in it and
     // its one PR closes them all.
@@ -1289,7 +1298,8 @@ fn plain_brief(args: &Args, ns: &[String], tickets: &[Ticket], tier: &str, contr
     // Only a clump carries the note: a lone ticket has no internal blockers,
     // no sibling shas and one report already.
     let note = if ns.len() > 1 { CLUMP_NOTE } else { "" };
-    format!("/implement {} --tier {tier} --controller {controller}{marker}{run_flag}{base_note}{summary_note}{note}{waived_note}", ns.join(" "))
+    let Notes { summary, waived } = notes;
+    format!("/implement {} --tier {tier} --controller {controller}{marker}{run_flag}{base_note}{summary}{note}{waived}", ns.join(" "))
 }
 
 /// How many slices spec `#<n>` has: its sub-issues, open or closed, the
@@ -2561,9 +2571,15 @@ fn run() -> Result<(), ExitCode> {
     };
     // The spec run's exploration summary, linked into a slice's brief. An aid,
     // so a failed read never refuses the dispatch; the report says which of
-    // the three answers it got.
-    let (summary_line, summary_note) = match &base {
-        Base::Slice { spec } => match exploration_summary(&slug, spec) {
+    // the three answers it got. A one-slice spec has no integration branch to
+    // name it, so a spec run's dispatch (--run) asks for the parent.
+    let summary_spec = match (&base, mode) {
+        (Base::Slice { spec }, _) => Ok(Some(spec.clone())),
+        (_, Mode::Plain) if args.run.is_some() => parent_of(&slug, &n),
+        _ => Ok(None),
+    };
+    let (summary_line, summary_note) = match summary_spec {
+        Ok(Some(spec)) => match exploration_summary(&slug, &spec) {
             Ok(Some((sha, url))) => (
                 Some(format!("exploration summary: {url} (as of commit {sha})")),
                 format!(" -- Exploration summary of spec #{spec}, as of commit {sha}: {url} -- read it before you explore; the code wins over the summary."),
@@ -2571,7 +2587,8 @@ fn run() -> Result<(), ExitCode> {
             Ok(None) => (Some(format!("exploration summary: none on #{spec}")), String::new()),
             Err(why) => (Some(format!("exploration summary: not read from #{spec} ({why})")), String::new()),
         },
-        _ => (None, String::new()),
+        Ok(None) => (None, String::new()),
+        Err(why) => (Some(format!("exploration summary: not read ({why})")), String::new()),
     };
     // What a waiver let past: the report's line and the brief's note.
     let (mut waived_lines, mut waived_note) = (Vec::new(), String::new());
@@ -2695,7 +2712,7 @@ fn run() -> Result<(), ExitCode> {
         if let Err(why) = ensure_workspaces_ignored(&primary, "agent") {
             return Err(claim.fail("ignoring the workspace path", &why));
         }
-        let brief = plain_brief(&args, &ns, &tickets, tier, &controller, &base, &summary_note, &waived_note);
+        let brief = plain_brief(&args, &ns, &tickets, tier, &controller, &base, &Notes { summary: &summary_note, waived: &waived_note });
         let notes = ticket_notes(&tickets);
         let merger = if chris_merges { ", Chris merges" } else { "" };
         safe_println!(
@@ -2843,7 +2860,7 @@ fn run() -> Result<(), ExitCode> {
                 _ => String::new(),
             };
             (
-                plain_brief(&args, &ns, &tickets, tier, &controller, &base, &summary_note, &waived_note),
+                plain_brief(&args, &ns, &tickets, tier, &controller, &base, &Notes { summary: &summary_note, waived: &waived_note }),
                 format!("{tier} tier{strip_note}{merger}{run_note}{base_desc}"),
             )
         }
