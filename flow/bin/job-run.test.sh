@@ -9,7 +9,17 @@ set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 job_run="$here/job-run"
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+# A case that fails can leave its server up: every run still alive under this
+# suite's HOME is ended, its descendants with it, before the HOME goes.
+kill_tree() { local k; for k in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$k"; done; kill -KILL "$1" 2>/dev/null; }
+cleanup() {
+  local f
+  for f in "$tmp"/home/.cache/agent-jobs/*/serve; do
+    [ -e "$f" ] && [ ! -e "${f%serve}exit" ] && kill_tree "$(cat "${f%serve}pid")"
+  done
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 export HOME="$tmp/home"; mkdir -p "$HOME"
 # Free memory is an input too: fixed here, so no case depends on how much this
@@ -891,6 +901,7 @@ if [ "$*" = "serve status --json" ]; then
 fi
 https=""; for a in "$@"; do case "$a" in --https=*) https=${a#--https=} ;; esac; done
 if [ "${*: -1}" = off ]; then rm -f "$TS_STATE/port-$https"; exit 0; fi
+[ -e "$TS_STATE/slow" ] && { echo publishing > "$TS_STATE/publishing"; sleep 2; }
 [ -e "$TS_STATE/fail" ] && { echo "Serve is not enabled on your tailnet."; exit 1; }
 : > "$TS_STATE/port-$https"
 printf 'Available within your tailnet:\r\n\r\nhttps://stub.tail0.ts.net:%s/\r\n|-- proxy http://127.0.0.1:%s\r\n' "$https" "$https"
@@ -1002,6 +1013,17 @@ out=$("$job_run" --stop orphaned 2>&1); rc=$?
 [ "$rc" = 0 ] && [ ! -e "$TS_STATE/port-$p" ] && [ ! -e "$jobs_dir/orphaned/published" ] \
   && ok "--stop withdraws the entry of a killed serve job" \
   || no "--stop withdraws the entry of a killed serve job" "rc=$rc out=$out"
+
+# A --stop that arrives while `serve` is still running leaves no entry behind.
+p=$(free_port); : > "$TS_STATE/slow"; rm -f "$TS_STATE/publishing"
+"$job_run" --serve "$p" --name midway -- $(server "$p") >"$tmp/midway.out" 2>&1 &
+hpid=$!
+await_line "$TS_STATE/publishing" publishing
+timeout 30 "$job_run" --stop midway >/dev/null 2>&1; rc=$?
+wait "$hpid" 2>/dev/null; rm -f "$TS_STATE/slow"
+[ "$rc" = 0 ] && [ ! -e "$TS_STATE/port-$p" ] && ! grep -q ts.net "$tmp/midway.out" \
+  && ok "a --stop during a publish leaves no entry and prints no URL" \
+  || no "a --stop during a publish leaves no entry and prints no URL" "rc=$rc $(cat "$tmp/midway.out") $(ls "$TS_STATE")"
 
 out=$("$job_run" --stop hello-none 2>&1); rc=$?
 [ "$rc" = 1 ] && [[ "$out" == *"no run"* ]] && ok "--stop of an unknown name is refused" || no "--stop of an unknown name is refused" "rc=$rc out=$out"
