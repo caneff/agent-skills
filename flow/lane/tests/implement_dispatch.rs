@@ -3018,6 +3018,7 @@ fn dispatch_records_the_sha_a_lone_ticket_branched_from_as_its_fork_point() {
     assert!(out.status.success(), "{}", out_text(&out));
     let origin_main = git_out(&repo, &["rev-parse", "origin/main"]);
     assert_eq!(git_out(&repo, &["config", "--get", "branch.implement-395.forkpoint"]), origin_main, "{}", out_text(&out));
+    assert!(!out_text(&out).contains("integration branch"), "a plain dispatch reports an integration branch: {}", out_text(&out));
 }
 
 #[test]
@@ -4404,6 +4405,12 @@ fn branch_only_takes_only_a_spec_and_a_repo_2363() {
         vec!["--repo", r, "--spec", "395", "--branch-only", "--resume"],
         vec!["--repo", r, "--spec", "395", "--branch-only", "--model", "opus"],
         vec!["--repo", r, "--spec", "395", "--branch-only", "--await-slot"],
+        vec!["--repo", r, "--spec", "395", "--branch-only", "--controller", "c"],
+        vec!["--repo", r, "--spec", "395", "--branch-only", "--run", "r1"],
+        vec!["--repo", r, "--spec", "395", "--branch-only", "--clump"],
+        vec!["--repo", r, "--spec", "395", "--branch-only", "--subagent"],
+        vec!["--repo", r, "--spec", "39x", "--branch-only"],
+        vec!["--repo", r, "--spec", "", "--branch-only"],
     ] {
         let out = f.dispatch(&args, &default_scenario());
         assert!(!out.status.success() && out_text(&out).contains("--branch-only takes only"), "{args:?}: {}", out_text(&out));

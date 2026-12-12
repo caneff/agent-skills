@@ -375,6 +375,10 @@ enum Parsed {
     Err(String),
 }
 
+fn is_number(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_ascii_digit())
+}
+
 fn parse_args(argv: Vec<String>) -> Parsed {
     let mut repo = None;
     let mut model = None;
@@ -1282,8 +1286,25 @@ fn remote_branch_exists(primary: &str, branch: &str) -> Result<bool, String> {
     quiet_ok_bounded("git", &["-C", primary, "show-ref", "-q", "--verify", &format!("refs/remotes/origin/{branch}")], git_query_timeout())
 }
 
+/// The GitHub `owner/name` of `primary`'s origin.
+fn github_slug(primary: &str) -> Result<String, ExitCode> {
+    let slug = git_origin::origin_slug_timeout(Path::new(primary), git_query_timeout()).map_err(die)?.unwrap_or_default();
+    if !valid_slug(&slug) {
+        return Err(die(format!("origin in {primary} names no GitHub owner/name")));
+    }
+    Ok(slug)
+}
+
+fn fetch_origin(primary: &str) -> Result<(), ExitCode> {
+    let bound = fetch_timeout();
+    if !quiet_ok_timeout("git", &["-C", primary, "fetch", "-q", "--prune", "origin"], bound) {
+        return Err(die(format!("git fetch failed or exceeded its {bound:?} bound in {primary}")));
+    }
+    Ok(())
+}
+
 /// The slice count of spec `#<n>`, never zero.
-fn sliced_count(slug: &str, n: &str) -> Result<u64, String> {
+fn required_slice_count(slug: &str, n: &str) -> Result<u64, String> {
     match slice_count(slug, n)? {
         // A spec is labelled when /to-tickets slices it, so no sub-issue
         // means slices it never linked, not a spec with none.
@@ -1327,10 +1348,7 @@ fn integration_line(branch: &str, base: &Base) -> Option<String> {
 fn branch_step(repo: &str, n: &str) -> Result<(), ExitCode> {
     let listing = worktree::list_timeout(repo, git_query_timeout()).map_err(die)?;
     let primary = listing.primary().to_string();
-    let slug = git_origin::origin_slug_timeout(Path::new(&primary), git_query_timeout()).map_err(die)?.unwrap_or_default();
-    if !valid_slug(&slug) {
-        return Err(die(format!("origin in {primary} names no GitHub owner/name")));
-    }
+    let slug = github_slug(&primary)?;
     let issue = match lane::issue_state::read_timeout(&slug, n, gh_query_timeout()) {
         Ok(Some(issue)) if issue.state == "OPEN" => issue,
         Ok(_) => return Err(die(format!("#{n} is not an open issue"))),
@@ -1339,16 +1357,13 @@ fn branch_step(repo: &str, n: &str) -> Result<(), ExitCode> {
     if !issue.has_label("spec") {
         return Err(die(format!("#{n} is not labelled spec")));
     }
-    let slices = sliced_count(&slug, n).map_err(die)?;
-    let fetch_timeout = fetch_timeout();
-    if !quiet_ok_timeout("git", &["-C", &primary, "fetch", "-q", "--prune", "origin"], fetch_timeout) {
-        return Err(die(format!("git fetch failed or exceeded its {fetch_timeout:?} bound in {primary}")));
-    }
+    let slices = required_slice_count(&slug, n).map_err(die)?;
+    fetch_origin(&primary)?;
     let branch = format!("spec-{n}");
     let base = integration_base(&primary, &branch, slices).map_err(die)?;
     if let Base::Integration { created: true } = base {
         let default = git_origin::default_branch_timeout(Path::new(&primary), git_query_timeout()).map_err(die)?;
-        match push_integration_branch(&primary, &format!("refs/remotes/origin/{default}"), &branch, fetch_timeout) {
+        match push_integration_branch(&primary, &format!("refs/remotes/origin/{default}"), &branch, fetch_timeout()) {
             Ok(o) if o.success => {}
             Ok(o) => return Err(die(format!("pushing the integration branch failed: {}", o.combined))),
             Err(e) => return Err(die(format!("pushing the integration branch failed: {e}"))),
@@ -2099,7 +2114,7 @@ fn run() -> Result<(), ExitCode> {
     };
 
     if args.branch_only {
-        let numbered = args.spec && args.ns.len() == 1 && args.ns[0].chars().all(|c| c.is_ascii_digit());
+        let numbered = args.spec && args.ns.len() == 1 && is_number(&args.ns[0]);
         let extra = args.model.is_some() || args.controller.is_some() || args.run.is_some() || args.slots.is_some() || args.clump || args.resume || args.subagent || args.await_slot;
         if !numbered || extra {
             return Err(die("--branch-only takes only --repo <path> and --spec <issue number>"));
@@ -2111,7 +2126,7 @@ fn run() -> Result<(), ExitCode> {
         // `--spec <n>` asks about a spec run's room. Anything that only means
         // something to a dispatch is refused, never silently dropped.
         let numbered = if args.spec {
-            args.ns.len() == 1 && args.ns[0].chars().all(|c| c.is_ascii_digit())
+            args.ns.len() == 1 && is_number(&args.ns[0])
         } else {
             args.ns.is_empty()
         };
@@ -2213,10 +2228,7 @@ fn run() -> Result<(), ExitCode> {
     // registered. A listing that failed is an error, never "not registered".
     let listing = worktree::list_timeout(&repo, git_query_timeout()).map_err(die)?;
     let primary = listing.primary().to_string();
-    let slug = git_origin::origin_slug_timeout(Path::new(&primary), git_query_timeout()).map_err(die)?.unwrap_or_default();
-    if !valid_slug(&slug) {
-        return Err(die(format!("origin in {primary} names no GitHub owner/name")));
-    }
+    let slug = github_slug(&primary)?;
     let branch = format!("{}-{n}", mode.branch_prefix());
     let wt = PathBuf::from(&primary).join(".claude/worktrees").join(&branch);
     let suffix = match mode {
@@ -2394,10 +2406,7 @@ fn run() -> Result<(), ExitCode> {
         controller
     };
 
-    let fetch_timeout = fetch_timeout();
-    if !quiet_ok_timeout("git", &["-C", &primary, "fetch", "-q", "--prune", "origin"], fetch_timeout) {
-        return Err(die(format!("git fetch failed or exceeded its {fetch_timeout:?} bound in {primary}")));
-    }
+    fetch_origin(&primary)?;
     let registered_worktree = listing.all().iter().any(|w| Path::new(&w.path) == wt);
     let branch_exists = quiet_ok_bounded("git", &["-C", &primary, "show-ref", "-q", "--verify", &format!("refs/heads/{branch}")], git_query_timeout())
         .map_err(die)?;
@@ -2434,7 +2443,7 @@ fn run() -> Result<(), ExitCode> {
     // refusal here still leaves nothing claimed.
     let base = match mode {
         Mode::Spec { .. } => {
-            let slices = sliced_count(&slug, &n).map_err(die)?;
+            let slices = required_slice_count(&slug, &n).map_err(die)?;
             // The run never dispatches a needs-info slice, and its integration
             // PR would close it unbuilt (#2333). A resume is past this gate:
             // refusing it would stop the drain that resumes it.
@@ -2654,7 +2663,7 @@ fn run() -> Result<(), ExitCode> {
             // A plain push, never forced: a branch someone pushed since the
             // fetch is refused here rather than overwritten.
             Base::Integration { created: true } => {
-                let push = push_integration_branch(&primary, &format!("refs/heads/{branch}"), &branch, fetch_timeout);
+                let push = push_integration_branch(&primary, &format!("refs/heads/{branch}"), &branch, fetch_timeout());
                 claim.step("pushing the integration branch", push, None)?;
             }
             _ => {}
@@ -2857,8 +2866,10 @@ fn run() -> Result<(), ExitCode> {
     }
     // No sub-issue is refused and more than one is an integration branch, so a
     // spec run on the default branch has one slice. A plain run says nothing.
-    if let (Some(line), true) = (integration_line(&branch, &base), matches!(mode, Mode::Spec { .. })) {
-        safe_println!("{line}");
+    if matches!(mode, Mode::Spec { .. }) {
+        if let Some(line) = integration_line(&branch, &base) {
+            safe_println!("{line}");
+        }
     }
     Ok(())
 }
