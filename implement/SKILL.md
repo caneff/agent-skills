@@ -294,6 +294,9 @@ No PR and no reviewer; Chris reads the log after.
   copy is the costliest drift a PR creates. Review flags it, and unwinding it
   after merge has taken several cleanup tickets, each leaving new stale
   references behind (#1252).
+- **A visible bug fix** takes a base shot before the fix's shot and drives the
+  interaction before each: [`references/visual-prs.md`](references/visual-prs.md)
+  § The worker's shots.
 - For each acceptance criterion, write the failing test and see it red before
   the code that makes it pass. Once green, strip the constraint it verifies
   and see it fail — a test that passed with the fix reverted has shipped as
@@ -1069,36 +1072,11 @@ closed.
    Remove the worktree only after the last of them. The skip rule below skips
    an extra run the worker's report vouches for, and no other (#2066).
 
-   **Visual PRs** (#1903). A green suite has merged a visual regression at
-   least three times (a toolbar icon rendered as a solid square, a misplaced
-   checkbox, inconsistent dialog buttons), because no test reads the page. A
-   PR whose diff changes what a user script shows (its DOM, CSS, icons,
-   dialogs, or the strings it renders) gets a real-page screenshot before the
-   merge, and the merge waits for it. Load the PR's head in the page the
-   script runs on: the repo's own live-page harness when its `AGENTS.md`
-   names one, else the built script injected with `shot-scraper
-   --javascript`. `shot-scraper` the changed surface, then open the image and
-   judge it, per
-   `~/.agents/skills/flow/claude/VISUAL-INSPECTION.md` § Judging visual work;
-   a green log is not that check. **One shot per theme** (#2086): a repo whose
-   `AGENTS.md` declares more than one theme (a dark theme, a theme switch),
-   with how to switch each, gets the shot in every declared theme, each
-   judged on its own; a surface that reads in light can vanish in dark
-   (penpa-edit #496's grey coordinate labels on a canvas that stays white).
-   Switch the way the repo says, and confirm each image is in its theme
-   before naming it (a key set after the page loaded can leave a second
-   light shot). The status line names the themes shot (`themes shot: light,
-   dark`). A declared theme with no stated switch, or one whose shot fails,
-   is `theme not shot: <theme>: <why>` in the status line and handed to
-   Chris before the merge, never dropped silently. A repo that declares no
-   theme gets one shot and says `themes: none declared`. A regression (a
-   blank or solid icon, a misplaced control, a control that differs from its
-   siblings) blocks the merge and goes to the worker with the image's path.
-   A page the controller cannot load even so, because it needs a login, is
-   said in the status line as `screenshot not taken: <why>` and handed to
-   Chris before the merge, never skipped silently. A PR that changes nothing
-   a user sees says `no visual change` in the same line. The skip rule below
-   never skips the screenshot.
+   **Visual PRs** (#1903). A PR whose diff changes what a user script shows
+   gets a real-page screenshot before the merge, in every declared theme, and
+   the merge waits for it: follow
+   [`references/visual-prs.md`](references/visual-prs.md)
+   § The merge-time screenshot. The skip rule below never skips it.
 
    **Skip when the base is already in the head** (#1616, Chris 2026-10-22).
    After `git fetch origin`, skip the worktree and the run when all three
