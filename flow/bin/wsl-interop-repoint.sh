@@ -15,8 +15,8 @@
 # BASH_ENV runs this before every non-interactive bash, including `bash -u`
 # scripts and ones whose stdout or stdin is another program's. So it prints
 # nothing, survives -u, keeps stdin from its probes, leaves no name behind but
-# `rg`, `claude` and the repoint function `claude` calls. Bash does not apply -e while it reads this file, so a failed test here
-# is harmless.
+# `rg`, `claude` and the repoint function `claude` calls. Bash does not apply
+# -e while it reads this file, so a failed test here is harmless.
 #
 # What each case costs:
 # - WSL_INTEROP is a socket: one file test, no Windows process. A live socket

@@ -4,17 +4,15 @@
 # Windows session, then exec it with stdio untouched (#1625, #2201).
 #
 # Why not the shell repoint alone: a server whose command is an .exe never runs
-# bash, so BASH_ENV never reaches it; and the shell rule keeps any live socket,
+# bash, so BASH_ENV never reaches it; and that repoint keeps any live socket,
 # while the boot-time /init socket (/run/WSL/2_interop) is live and reaches
 # session 0, which has no desktop. So this drops the inherited socket and lets
-# wsl-interop-repoint.sh choose: a socket recorded this boot costs one file read,
-# otherwise it probes, with that script's 4 s limit. When nothing reaches a
-# user session the inherited value comes back and the program runs unchanged.
+# wsl-interop-repoint.sh choose, by its rules and time limit (its header). When
+# nothing reaches a user session the inherited value comes back and the
+# program runs unchanged.
 #
-# An MCP server entry in ~/.claude.json (not in the repo) runs its program
-# through this, e.g.:
-#   claude mcp add-json -s user windows-mcp '{"type":"stdio","command":"/home/caneff/.agents/skills/flow/bin/windows-session-exec","args":["/home/caneff/.agents/skills/flow/bin/mcp-exit-log","windows-mcp","/mnt/c/Users/canef/.local/bin/windows-mcp.exe","serve"],"env":{}}'
-# flow/install-check.sh names a server that starts a Windows program without it.
+# The registration command, and the install check that names a Windows MCP
+# server started without this: computer-use/SKILL.md § Backends.
 [ $# -gt 0 ] || { echo "usage: windows-session-exec <program> [args...]" >&2; exit 2; }
 inherited_set=${WSL_INTEROP+1}
 inherited=${WSL_INTEROP-}

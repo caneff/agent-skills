@@ -7,43 +7,8 @@
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 script="$here/wsl-interop-repoint.sh"
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
-fails=0
-pass() { echo "PASS: $1"; }
-fail() { echo "FAIL: $1"; fails=1; }
-want() { # want <name> <expected> <actual>
-  if [ "$2" = "$3" ]; then pass "$1"; else fail "$1 — want [$2], got [$3]"; fi
-}
-
-# Writes to stderr on every call, so a silence assertion has something to catch.
-cat > "$tmp/powershell" <<'STUB'
-#!/usr/bin/env bash
-# Answers what $STUB_DIR/answers/<socket name> holds. `hang` never answers;
-# `stubborn` never answers and ignores the TERM a timeout sends.
-name=$(basename "$WSL_INTEROP")
-echo "$name" >> "$STUB_DIR/calls"
-echo "stub stderr noise" >&2
-cat >> "$STUB_DIR/stdin-eaten" 2>/dev/null
-answer=$(cat "$STUB_DIR/answers/$name" 2>/dev/null) || exit 1
-[ "$answer" = hang ] && exec sleep 100
-if [ "$answer" = stubborn ]; then trap '' TERM; exec sleep 20; fi
-printf '%b' "$answer"
-STUB
-chmod +x "$tmp/powershell"
-
-fixture() { # fixture <name> <socket>=<answer>... (oldest first) -> sets DIR, SOCKETS, RECORD_DIR
-  DIR="$tmp/$1"; SOCKETS="$DIR/run"; RECORD_DIR="$DIR/record"; shift
-  mkdir -p "$SOCKETS" "$RECORD_DIR" "$DIR/answers"
-  local age=100 pair name
-  for pair in "$@"; do
-    name="${pair%%=*}_interop"
-    python3 -c 'import socket,sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$SOCKETS/$name"
-    touch -d "-$age seconds" "$SOCKETS/$name"
-    age=$((age - 10))
-    printf '%s' "${pair#*=}" > "$DIR/answers/$name"
-  done
-}
+# shellcheck source=interop-test-fixture.sh
+. "$here/interop-test-fixture.sh"
 with_fixture() { # with_fixture <command...>: the environment every start shares
   BASH_ENV="$script" STUB_DIR="$DIR" WSL_INTEROP_POWERSHELL="$tmp/powershell" \
     WSL_INTEROP_SOCKET_DIR="$SOCKETS" WSL_INTEROP_RECORD_DIR="$RECORD_DIR" "$@"
@@ -55,7 +20,6 @@ start() {
   [ $# -gt 0 ] || set -- -c 'printf %s "$WSL_INTEROP"'
   WSL_INTEROP="$interop" with_fixture bash "$@" </dev/null
 }
-calls() { cat "$DIR/calls" 2>/dev/null | tr '\n' ' ' | sed 's/_interop//g; s/ $//'; }
 record() { cat "$RECORD_DIR/wsl-interop-repoint" 2>/dev/null; }
 record_word() { record | cut -d' ' -f2; }
 write_record() { printf '%s\n' "$*" > "$RECORD_DIR/wsl-interop-repoint"; }

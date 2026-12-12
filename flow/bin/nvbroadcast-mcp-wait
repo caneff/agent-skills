@@ -10,6 +10,9 @@
 # The probe is Windows' curl.exe: WSL's loopback is not Windows'. Only a
 # positive connect time counts as up, so a probe that cannot run reads as down.
 #
+# The exe starts through windows-session-exec (its header says why), so it never
+# inherits a socket reaching session 0 (#1625); the probes need no desktop.
+#
 # The cap stays under MCP_TIMEOUT (claude/settings.json, 180 s). The NVB_*
 # overrides are the test's seams.
 #
@@ -35,4 +38,4 @@ while [ "$SECONDS" -lt "$cap" ]; do
   sleep 1
 done
 
-exec "$exe" "$@"
+exec "$(dirname "$(readlink -f "$0")")/windows-session-exec" "$exe" "$@"
