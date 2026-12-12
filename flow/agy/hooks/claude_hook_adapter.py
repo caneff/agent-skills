@@ -4,16 +4,21 @@
 Reuses the Claude hook scripts in place so git-ownership, footgun, and post-push
 rules never drift between harnesses. Translates `agy` camelCase protojson input
 to Claude's snake_case input, runs the target hook in the agent's `cwd`, and
-maps blocks/denies back to strict `agy` camelCase protojson on stdout.
+maps blocks/denies back to strict `agy` camelCase protojson on stdout. A
+rewritten command becomes `overwrite`, and text for the model is queued for
+`inject_context.py` (`context_queue.py`).
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
+
+import context_queue
 
 CLAUDE_HOOKS_DIR = Path(__file__).resolve().parents[2] / "claude" / "hooks"
 
@@ -43,6 +48,91 @@ def _extract_command(event: dict) -> str:
     return ""
 
 
+def _extract_path(event: dict) -> str:
+    """The file an `agy` edit tool names."""
+    tool_call = event.get("toolCall")
+    args = tool_call.get("args") if isinstance(tool_call, dict) else None
+    if not isinstance(args, dict):
+        return ""
+    for key in ("Path", "TargetFile", "AbsolutePath", "FilePath"):
+        value = args.get(key)
+        if isinstance(value, str) and value:
+            return value
+    return ""
+
+
+def _claude_event(event: dict, command: str, cwd: str) -> dict:
+    tool_call = event.get("toolCall")
+    args = tool_call.get("args", {})
+    # `agy` has no background flag: a command it is not asked to wait for gets
+    # the smallest wait, 500 ms, or `IsDaemon`.
+    wait = args.get("WaitMsBeforeAsync")
+    background = args.get("IsDaemon") is True or (isinstance(wait, int) and wait <= 500)
+    return {
+        "tool_name": "Bash",
+        "tool_input": {
+            "command": command,
+            "run_in_background": background,
+            "description": args.get("toolSummary", ""),
+        },
+        "tool_use_id": tool_call.get("id", ""),
+        "session_id": event.get("conversationId", ""),
+        "cwd": cwd,
+        "transcript_path": event.get("transcriptPath", ""),
+    }
+
+
+def _native_rule(command: str) -> str | None:
+    """Why `command` must not be rewritten: the `agy` `ask` or `deny` rule that
+    names it, or that the rules cannot be read. `agy` matches them against the
+    rewritten command, and `job-run -- bash -c '...'` matches none."""
+    path = Path.home() / ".gemini" / "antigravity-cli" / "settings.json"
+    flat = " ".join(command.split())
+    try:
+        permissions = json.loads(path.read_text(encoding="utf-8")).get(
+            "permissions", {}
+        )
+        rules = [*permissions.get("ask", []), *permissions.get("deny", [])]
+        for rule in rules:
+            found = re.fullmatch(r"command\((.*)\)", rule, re.DOTALL)
+            if found and " ".join(found[1].split("*")[0].split()) in flat:
+                return f"it matches the agy rule {rule}"
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        return f"agy's permission rules cannot be read ({exc})"
+    return None
+
+
+def _uncapped_without_bus(command: str) -> str:
+    """`agy` runs commands with no user systemd bus, where `job-run` refuses its
+    default memory cap. The command's own shell looks for the bus, since this
+    hook's environment is not the one the command runs in."""
+    if not command.startswith("job-run "):
+        return command
+    probe = '$([ -S "/run/user/$(id -u)/bus" ] || echo --memory 0)'
+    return f"job-run {probe} {command.removeprefix('job-run ')}"
+
+
+def _claude_answer(stdout: str) -> dict:
+    try:
+        data = json.loads(stdout)
+    except json.JSONDecodeError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _context(answer: dict) -> list[str]:
+    """What a Claude hook's answer says to the model or the user."""
+    hook_out = answer.get("hookSpecificOutput")
+    extra = hook_out.get("additionalContext") if isinstance(hook_out, dict) else None
+    return [
+        text
+        for text in (answer.get("systemMessage"), extra)
+        if isinstance(text, str) and text.strip()
+    ]
+
+
 def _resolve_cwd(event: dict) -> tuple[str | None, str | None]:
     """Return `(run_cwd, error_detail)` for `event['cwd']` without crashing."""
     cwd = event.get("cwd")
@@ -56,30 +146,17 @@ def _resolve_cwd(event: dict) -> tuple[str | None, str | None]:
     return None, f"cwd is not a directory ({cwd!r})"
 
 
-def _parse_claude_block(stdout: str, stderr: str) -> str | None:
-    text = stdout.strip()
-    if text:
-        try:
-            data = json.loads(text)
-        except json.JSONDecodeError:
-            data = None
-        if isinstance(data, dict):
-            if data.get("decision") == "block":
-                return str(data.get("reason") or "Blocked by Claude hook.")
-            hook_out = data.get("hookSpecificOutput")
-            if isinstance(hook_out, dict) and (
-                hook_out.get("permissionDecision") == "deny"
-            ):
-                return str(
-                    hook_out.get("permissionDecisionReason")
-                    or hook_out.get("reason")
-                    or "Denied by Claude hook."
-                )
-            sys_msg = data.get("systemMessage")
-            if isinstance(sys_msg, str) and sys_msg.strip():
-                sys.stderr.write(f"claude_hook_adapter: {sys_msg.strip()}\n")
-    if stderr.strip():
-        return stderr.strip()
+def _block_reason(answer: dict) -> str | None:
+    """Why a Claude hook's answer blocks the call, or None when it does not."""
+    if answer.get("decision") == "block":
+        return str(answer.get("reason") or "Blocked by Claude hook.")
+    hook_out = answer.get("hookSpecificOutput")
+    if isinstance(hook_out, dict) and hook_out.get("permissionDecision") == "deny":
+        return str(
+            hook_out.get("permissionDecisionReason")
+            or hook_out.get("reason")
+            or "Denied by Claude hook."
+        )
     return None
 
 
@@ -118,12 +195,7 @@ def _run_pre(
             f"({cwd_err})\n"
         )
 
-    claude_event = {
-        "tool_name": "Bash",
-        "tool_input": {"command": command},
-        "cwd": run_cwd or "",
-        "transcript_path": event.get("transcriptPath", ""),
-    }
+    claude_event = _claude_event(event, command, run_cwd or "")
 
     try:
         res = subprocess.run(
@@ -144,7 +216,9 @@ def _run_pre(
 
     if res.returncode == 2:
         reason = (
-            _parse_claude_block(res.stdout, res.stderr) or f"Blocked by {script.name}."
+            _block_reason(_claude_answer(res.stdout))
+            or res.stderr.strip()
+            or f"Blocked by {script.name}."
         )
         return {"decision": "deny", "reason": reason}
 
@@ -156,13 +230,32 @@ def _run_pre(
             msg=f"claude_hook_adapter: {script.name} errored ({detail})",
         )
 
-    if res.stdout.strip():
-        reason = _parse_claude_block(res.stdout, "")
-        if reason is not None:
-            return {"decision": "deny", "reason": reason}
+    out: dict = {"decision": "allow"}
+    answer = _claude_answer(res.stdout)
+    reason = _block_reason(answer)
+    if reason is not None:
+        return {"decision": "deny", "reason": reason}
+    message = answer.get("systemMessage")
+    # A guard says "I did not run" as a systemMessage and exit 0.
+    if fail_closed and isinstance(message, str) and message.strip():
+        return {"decision": "deny", "reason": message.strip()}
+    for note in _context(answer):
+        context_queue.queue(event, note)
 
-    # agy PreToolUse requires an explicit `decision`; empty `{}` denies.
-    return {"decision": "allow"}
+    hook_out = answer.get("hookSpecificOutput")
+    updated = hook_out.get("updatedInput") if isinstance(hook_out, dict) else None
+    rewritten = updated.get("command") if isinstance(updated, dict) else None
+    if isinstance(rewritten, str):
+        why = _native_rule(command)
+        if why is None:
+            out["overwrite"] = {"CommandLine": _uncapped_without_bus(rewritten)}
+        else:
+            context_queue.queue(
+                event,
+                f"`{command}` was not wrapped by {script.name}, because {why}, so "
+                "this background job leaves no `job-run` record.",
+            )
+    return out
 
 
 def _run_post(script: Path, event: dict, *, timeout: int) -> dict:
@@ -173,7 +266,15 @@ def _run_post(script: Path, event: dict, *, timeout: int) -> dict:
         return {}
 
     command = _extract_command(event)
-    if not command:
+    file_path = _extract_path(event)
+    if not command and not file_path:
+        tool = (event.get("toolCall") or {}).get("name")
+        if tool and tool != "run_command":
+            context_queue.queue(
+                event,
+                f"`{tool}` named no file path the adapter reads, so this edit "
+                f"was not checked by {script.name}.",
+            )
         return {}
 
     run_cwd, cwd_err = _resolve_cwd(event)
@@ -188,9 +289,10 @@ def _run_post(script: Path, event: dict, *, timeout: int) -> dict:
     # so `event.get("error")` above is the failure signal and `tool_response`
     # carries empty strings for Claude hook compatibility.
     claude_event = {
-        "tool_name": "Bash",
-        "tool_input": {"command": command},
+        "tool_name": "Bash" if command else "Edit",
+        "tool_input": {"command": command} if command else {"file_path": file_path},
         "tool_response": {"stdout": "", "stderr": ""},
+        "session_id": event.get("conversationId", ""),
         "cwd": run_cwd,
         "transcript_path": event.get("transcriptPath", ""),
     }
@@ -210,8 +312,11 @@ def _run_post(script: Path, event: dict, *, timeout: int) -> dict:
             sys.stderr.write(
                 f"claude_hook_adapter: post hook {script.name} errored ({detail})\n"
             )
+        elif notes := _context(_claude_answer(res.stdout)):
+            for note in notes:
+                context_queue.queue(event, note)
         elif res.stdout.strip():
-            # agy PostToolUse has no additionalContext field; log notices to stderr.
+            # Anything that is not a hook answer is a log line, not for the model.
             sys.stderr.write(
                 f"claude_hook_adapter: post hook {script.name}: {res.stdout.strip()}\n"
             )

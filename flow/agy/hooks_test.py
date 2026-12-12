@@ -6,6 +6,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import warnings
@@ -218,6 +219,29 @@ def test_agy_rules_hold_no_phrase_the_backend_refuses() -> None:
     )
 
 
+# The ported Claude hooks (#2415). `agy` puts no hook text on an allowed call in
+# front of the model except a `PreInvocation` `injectSteps` (reference note,
+# section 10), so the adapter queues what a Claude hook says and
+# `inject_context.py` hands it over before the next model call.
+ADVISORY = {
+    "flag-masked-exit": "flag-masked-exit.sh",
+    "teach-filing": "teach-filing.sh",
+    "teach-merge": "teach-merge.sh",
+    "teach-process-kill": "teach-process-kill.sh",
+    "teach-visual": "teach-visual.sh",
+    "zz-wrap-background-jobs": "wrap-background-jobs.sh",
+}
+
+
+def _targets(cfg: dict, name: str, event: str) -> list[str]:
+    return [h["command"].split()[-1] for e in cfg[name][event] for h in e["hooks"]]
+
+
+def _argv(command: str) -> list[str]:
+    """A hook command's words, less a guard's `|| printf` fallback."""
+    return command.split(" || ")[0].split()
+
+
 def test_hooks_json_wiring_and_script_contract() -> None:
     hooks_cfg = json.loads(HOOKS_JSON.read_text(encoding="utf-8"))
     assert {
@@ -231,22 +255,37 @@ def test_hooks_json_wiring_and_script_contract() -> None:
 
     git_pre = hooks_cfg["git-guard"]["PreToolUse"]
     assert git_pre[0]["matcher"] == "run_command"
-    git_cmd = git_pre[0]["hooks"][0]["command"].split()
+    git_cmd = _argv(git_pre[0]["hooks"][0]["command"])
     assert "--fail-closed" in git_cmd
     assert git_cmd[-1] == "block-dangerous-git.sh"
 
     footguns_pre = hooks_cfg["footguns"]["PreToolUse"]
     assert footguns_pre[0]["matcher"] == "run_command"
-    assert footguns_pre[0]["hooks"][0]["command"].split()[-1] == "block-footguns.sh"
+    footguns_cmd = _argv(footguns_pre[0]["hooks"][0]["command"])
+    assert footguns_cmd[-1] == "block-footguns.sh"
+    assert "--fail-closed" in footguns_cmd
 
     hazards_pre = hooks_cfg["host-hazards"]["PreToolUse"]
     assert hazards_pre[0]["matcher"] == "run_command"
-    assert hazards_pre[0]["hooks"][0]["command"].endswith("ask_host_hazards.py")
+    hazards_cmd = _argv(hazards_pre[0]["hooks"][0]["command"])
+    assert hazards_cmd[-1].endswith("ask_host_hazards.py")
 
     post_sync = hooks_cfg["post-push-sync"]["PostToolUse"]
     assert post_sync[0]["matcher"] == "run_command"
     post_targets = [h["command"].split()[-1] for h in post_sync[0]["hooks"]]
     assert post_targets == ["fast-forward-primary.sh", "refresh-landed.sh"]
+
+    for name, script in ADVISORY.items():
+        assert hooks_cfg[name]["PreToolUse"][0]["matcher"] == "run_command", name
+        assert _targets(hooks_cfg, name, "PreToolUse") == [script]
+    assert _targets(hooks_cfg, "warn-ci-download", "PostToolUse") == [
+        "warn-ci-download.sh"
+    ]
+    matcher = hooks_cfg["warn-ci-download"]["PostToolUse"][0]["matcher"]
+    for tool in ("write_file", "write_to_file", "edit_file", "replace_file_content"):
+        assert re.fullmatch(matcher, tool), tool
+    inject = hooks_cfg["context-inject"]["PreInvocation"][0]["command"]
+    assert inject.split()[-1] == "./hooks/inject_context.py"
 
     for spec in hooks_cfg.values():
         for event_name, entries in spec.items():
@@ -259,7 +298,9 @@ def test_hooks_json_wiring_and_script_contract() -> None:
                     else [entry]
                 )
                 for handler in handlers:
-                    parts = handler["command"].split()
+                    parts = _argv(handler["command"])
+                    if parts[:2] == ["sh", "./hooks/guard.sh"]:
+                        parts = parts[3:]
                     assert parts[0] == "python3"
                     script_path = (AGY_DIR / parts[1]).resolve()
                     assert script_path.is_file(), f"missing hook script {script_path}"
@@ -496,7 +537,7 @@ def test_ask_host_hazards_blocks_hazards_and_malformed_inputs(tmp_path: Path) ->
 
     for malformed in ("", "{bad-json", "null", "[]", {"toolCall": {"args": {}}}):
         out, err = _run_hook(hook, malformed, home=tmp_path)
-        assert out["decision"] == "force_ask", f"expected force_ask for {malformed!r}"
+        assert out["decision"] == "deny", f"expected deny for {malformed!r}"
         assert out.get("reason")
         assert err.strip()
 
@@ -749,3 +790,333 @@ def test_session_start_main_runs_housekeeping_and_logs_failures(
     missing_cap = capsys.readouterr()
     assert json.loads(missing_cap.out) == {}
     assert "missing script" in missing_cap.err
+
+
+# `agy` runs the tool call after any hook failure; only exit 0 with a `deny` blocks
+# it (docs/research/agy-headless-cli-reference.md, section 9). So each guard's own
+# hooks.json command is run here as `agy` runs it, `sh -c` from the plugin folder.
+GUARDS = ("git-guard", "footguns", "host-hazards")
+
+
+def _guard_handler(name: str) -> dict:
+    cfg = json.loads(HOOKS_JSON.read_text(encoding="utf-8"))
+    return cfg[name]["PreToolUse"][0]["hooks"][0]
+
+
+def _plugin_copy(tmp_path: Path) -> Path:
+    """This plugin beside the Claude hooks it wraps, copied where a test may break it."""
+    flow = tmp_path / "flow"
+    shutil.copytree(AGY_DIR, flow / "agy")
+    shutil.copytree(CLAUDE_HOOKS_DIR, flow / "claude" / "hooks")
+    return flow / "agy"
+
+
+def _run_handler(
+    command: str, plugin: Path, home: Path, command_line: str = "git status --short"
+) -> subprocess.CompletedProcess:
+    payload = {
+        "toolCall": {"name": "run_command", "args": {"CommandLine": command_line}},
+        "cwd": str(home),
+    }
+    return subprocess.run(
+        ["sh", "-c", command],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        cwd=plugin,
+        env=_isolated_env(home),
+        timeout=30,
+        check=False,
+    )
+
+
+def _assert_denies(res: subprocess.CompletedProcess, case: str) -> None:
+    assert res.returncode == 0, f"{case}: exit {res.returncode}, which agy allows"
+    out = json.loads(res.stdout)
+    assert out["decision"] == "deny", f"{case}: {out}"
+    assert "failed closed" in out["reason"], f"{case}: {out}"
+
+
+BROKEN_GUARD = {
+    "exits non-zero": "import sys\nsys.exit(1)\n",
+    "prints malformed JSON": "print('{not json')\n",
+    "prints nothing": "",
+    "prints no decision": "print('{}')\n",
+    "prints an unknown decision": 'print(\'{\\"decision\\": \\"maybe\\"}\')\n',
+    "prints two answers": 'print(\'{\\"decision\\": \\"allow\\"}\\n{}\')\n',
+    "denies and exits non-zero": 'import sys\nprint(\'{\\"decision\\": \\"deny\\"}\')\nsys.exit(3)\n',
+    "runs past its time limit": "import subprocess\nsubprocess.run(['sleep', '5'])\nprint('{\\\"decision\\\": \\\"allow\\\"}')\n",
+    "does not parse": "def (\n",
+}
+
+
+@pytest.mark.parametrize("name", GUARDS)
+@pytest.mark.parametrize("case", BROKEN_GUARD)
+def test_every_guard_denies_when_it_fails(tmp_path: Path, name: str, case: str) -> None:
+    plugin = _plugin_copy(tmp_path)
+    command = _guard_handler(name)["command"]
+    script = re.search(r"\./(hooks/\w+\.py)", command).group(1)
+    (plugin / script).write_text(BROKEN_GUARD[case], encoding="utf-8")
+    # One second stands in for the guard's limit, so the hang case stays short.
+    command = re.sub(r"(guard\.sh) \d+", r"\1 1", command)
+    _assert_denies(_run_handler(command, plugin, tmp_path), case)
+
+
+@pytest.mark.parametrize("name", GUARDS)
+def test_every_guard_denies_when_its_wrapper_is_missing(
+    tmp_path: Path, name: str
+) -> None:
+    plugin = _plugin_copy(tmp_path)
+    (plugin / "hooks" / "guard.sh").unlink()
+    res = _run_handler(_guard_handler(name)["command"], plugin, tmp_path)
+    _assert_denies(res, "missing guard.sh")
+
+
+@pytest.mark.parametrize("name", GUARDS)
+def test_every_healthy_guard_allows_a_benign_command(tmp_path: Path, name: str) -> None:
+    res = _run_handler(_guard_handler(name)["command"], AGY_DIR, tmp_path)
+    assert json.loads(res.stdout) == {"decision": "allow"}, res.stderr
+
+
+@pytest.mark.parametrize("name", GUARDS)
+def test_guard_time_limits_nest_inside_the_agy_timeout(name: str) -> None:
+    handler = _guard_handler(name)
+    parts = _argv(handler["command"])
+    limit = int(parts[parts.index("./hooks/guard.sh") + 1])
+    # guard.sh kills one second after its limit; agy kills at `timeout` and allows.
+    assert limit + 1 < handler["timeout"]
+    if "--timeout" in parts:
+        assert int(parts[parts.index("--timeout") + 1]) < limit
+
+
+@pytest.mark.parametrize("footguns_py", [None, "import sys\n"])
+def test_footguns_guard_that_did_not_run_denies(
+    tmp_path: Path, footguns_py: str | None
+) -> None:
+    plugin = _plugin_copy(tmp_path)
+    py = plugin.parent / "claude" / "hooks" / "block-footguns.py"
+    if footguns_py is None:
+        py.unlink()
+    else:
+        # The guard's own crash handler: a systemMessage and exit 0.
+        py.write_text(
+            'print(\'{\\"systemMessage\\": \\"guard did not run\\"}\')\n',
+            encoding="utf-8",
+        )
+    res = _run_handler(_guard_handler("footguns")["command"], plugin, tmp_path)
+    out = json.loads(res.stdout)
+    assert out["decision"] == "deny", out
+    assert "did not run" in out["reason"]
+
+
+def test_the_background_wrapper_runs_after_every_other_pre_hook() -> None:
+    """`agy` runs hooks in name order and a later hook sees an earlier one's
+    `overwrite`, so a guard after the wrapper would read the wrapped command."""
+    cfg = json.loads(HOOKS_JSON.read_text(encoding="utf-8"))
+    pre = [name for name, spec in cfg.items() if "PreToolUse" in spec]
+    assert max(pre) == "zz-wrap-background-jobs", sorted(pre)
+
+
+def _agy_event(tmp_path: Path, command: str, **args: object) -> dict:
+    return {
+        "toolCall": {
+            "id": "call_1234567890",
+            "name": "run_command",
+            "args": {"CommandLine": command, "WaitMsBeforeAsync": 5000, **args},
+        },
+        "conversationId": "conv-1",
+        "rootConversationId": "conv-1",
+        "artifactDirectoryPath": str(tmp_path / "artifacts"),
+        "cwd": str(tmp_path),
+    }
+
+
+def _pre(tmp_path: Path, script: str, command: str, **args: object) -> dict:
+    env = _isolated_env(tmp_path)
+    env["PATH"] = f"{AGY_DIR.parent / 'bin'}{os.pathsep}{env['PATH']}"
+    res = subprocess.run(
+        [sys.executable, str(HOOKS_DIR / "claude_hook_adapter.py"), "pre", script],
+        input=json.dumps(_agy_event(tmp_path, command, **args)),
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=20,
+        check=False,
+    )
+    assert res.returncode == 0, res.stderr
+    return json.loads(res.stdout)
+
+
+def _injected(tmp_path: Path, conversation: str = "conv-1") -> list[str]:
+    out, _ = _run_hook(
+        HOOKS_DIR / "inject_context.py",
+        {
+            "conversationId": conversation,
+            "artifactDirectoryPath": str(tmp_path / "artifacts"),
+        },
+        home=tmp_path,
+    )
+    return [s["systemMessage"]["systemMessage"] for s in out.get("injectSteps", [])]
+
+
+@pytest.mark.parametrize(
+    ("script", "command", "expected"),
+    [
+        ("flag-masked-exit.sh", "bash tests/all.sh | tail -5", "Exit-status flag"),
+        ("teach-process-kill.sh", "ps aux", "Killing a process"),
+        ("teach-merge.sh", "gh pr view 1", "Merge preconditions"),
+        ("teach-visual.sh", "shot-scraper x.html", "Reading a rendered page"),
+    ],
+)
+def test_a_claude_hooks_context_reaches_the_next_model_call(
+    tmp_path: Path, script: str, command: str, expected: str
+) -> None:
+    assert _pre(tmp_path, script, command) == {"decision": "allow"}
+    texts = _injected(tmp_path)
+    assert len(texts) == 1 and expected in texts[0], texts
+    assert _injected(tmp_path) == [], "the queue was not emptied"
+
+
+def test_queued_context_stays_with_its_conversation(tmp_path: Path) -> None:
+    _pre(tmp_path, "teach-process-kill.sh", "ps aux")
+    assert _injected(tmp_path, "conv-2") == []
+    assert len(_injected(tmp_path)) == 1
+
+
+def test_a_teaching_section_is_shown_once_per_conversation(tmp_path: Path) -> None:
+    for _ in range(2):
+        _pre(tmp_path, "teach-process-kill.sh", "ps aux")
+    assert len(_injected(tmp_path)) == 1
+
+
+@pytest.mark.parametrize(
+    "args", [{"WaitMsBeforeAsync": 500}, {"IsDaemon": True}], ids=["wait", "daemon"]
+)
+def test_a_background_command_is_rewritten_to_run_under_job_run(
+    tmp_path: Path, args: dict
+) -> None:
+    out = _pre(tmp_path, "wrap-background-jobs.sh", "sleep 30", **args)
+    assert out["decision"] == "allow"
+    rewritten = out["overwrite"]["CommandLine"]
+    assert rewritten.startswith("job-run ") and " --name " in rewritten
+    assert rewritten.endswith("-- bash -c 'sleep 30'")
+
+
+def test_a_waited_for_command_is_not_rewritten(tmp_path: Path) -> None:
+    out = _pre(tmp_path, "wrap-background-jobs.sh", "sleep 30")
+    assert out == {"decision": "allow"}
+
+
+def test_a_background_poll_loop_is_denied(tmp_path: Path) -> None:
+    out = _pre(
+        tmp_path,
+        "wrap-background-jobs.sh",
+        "while true; do gh pr checks 1; sleep 30; done",
+        WaitMsBeforeAsync=500,
+    )
+    assert out["decision"] == "deny", out
+
+
+def _agy_settings(tmp_path: Path, text: str) -> None:
+    path = tmp_path / ".gemini" / "antigravity-cli" / "settings.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(text, encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        json.dumps({"permissions": {"ask": ["command(git  reset --hard)"]}}),
+        json.dumps({"permissions": {"deny": ["command(git reset --hard)"]}}),
+        "{not json",
+    ],
+    ids=["ask", "deny", "unreadable"],
+)
+def test_a_command_a_native_rule_names_is_not_wrapped(
+    tmp_path: Path, settings: str
+) -> None:
+    """`agy` matches its rules against the rewritten command, and `job-run --
+    bash -c '...'` matches none of them."""
+    _agy_settings(tmp_path, settings)
+    out = _pre(
+        tmp_path,
+        "wrap-background-jobs.sh",
+        "git  reset   --hard HEAD",
+        WaitMsBeforeAsync=500,
+    )
+    assert out == {"decision": "allow"}
+    assert "not wrapped" in _injected(tmp_path)[0]
+
+
+def test_a_command_no_native_rule_names_is_still_wrapped(tmp_path: Path) -> None:
+    _agy_settings(
+        tmp_path,
+        json.dumps({"permissions": {"ask": ["command(sudo)", "mcp(x/y)"]}}),
+    )
+    out = _pre(tmp_path, "wrap-background-jobs.sh", "sleep 30", WaitMsBeforeAsync=500)
+    assert "overwrite" in out, out
+
+
+@pytest.mark.parametrize("key", ["Path", "TargetFile"])
+def test_a_ci_download_in_an_edited_workflow_is_warned_about(
+    tmp_path: Path, key: str
+) -> None:
+    workflow = tmp_path / ".github" / "workflows" / "ci.yml"
+    workflow.parent.mkdir(parents=True)
+    workflow.write_text(
+        "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n"
+        "      - run: wget https://example.com/tool.tar.gz\n",
+        encoding="utf-8",
+    )
+    payload = _agy_event(tmp_path, "")
+    payload["toolCall"] = {"name": "write_file", "args": {key: str(workflow)}}
+    out, _ = _run_hook(
+        HOOKS_DIR / "claude_hook_adapter.py",
+        payload,
+        "post",
+        "warn-ci-download.sh",
+        home=tmp_path,
+    )
+    assert out == {}
+    texts = _injected(tmp_path)
+    assert len(texts) == 1 and "downloads a tool on every run" in texts[0], texts
+
+
+def test_the_wrapped_job_drops_the_memory_cap_where_there_is_no_user_bus(
+    tmp_path: Path,
+) -> None:
+    """`agy` runs commands with no user systemd bus, where `job-run`'s default
+    cap refuses the job (reference note, section 10)."""
+    out = _pre(tmp_path, "wrap-background-jobs.sh", "sleep 30", IsDaemon=True)
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    # A uid with no /run/user directory stands in for the missing bus.
+    for name, body in (("id", "echo 999999"), ("job-run", 'echo "$@"')):
+        (stubs / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+        (stubs / name).chmod(0o755)
+    env = _isolated_env(tmp_path)
+    env["PATH"] = f"{stubs}{os.pathsep}{env['PATH']}"
+    res = subprocess.run(
+        ["bash", "-c", out["overwrite"]["CommandLine"]],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=10,
+        check=True,
+    )
+    assert res.stdout.startswith("--memory 0 --name "), res.stdout
+
+
+def test_an_edit_that_names_no_file_is_said_to_be_unchecked(tmp_path: Path) -> None:
+    """`sed_file` and the other edit tools' arguments were never seen."""
+    payload = _agy_event(tmp_path, "")
+    payload["toolCall"] = {"name": "sed_file", "args": {"Unknown": "x.yml"}}
+    _run_hook(
+        HOOKS_DIR / "claude_hook_adapter.py",
+        payload,
+        "post",
+        "warn-ci-download.sh",
+        home=tmp_path,
+    )
+    texts = _injected(tmp_path)
+    assert len(texts) == 1 and "was not checked" in texts[0], texts

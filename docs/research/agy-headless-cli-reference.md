@@ -190,3 +190,91 @@ Observed on `agy` 1.5.29, 2026-12-11:
   A healthy turn returns in under 2 s; a rejected one is still retrying at the timeout.
 - Not tested: which other identity phrases are refused. An outside report names
   `You are omp's trusted coding assistant.` as refused the same way.
+
+## 9. `PreToolUse` hooks: what fails open (#2414)
+
+Observed on `agy` 1.5.30, `gemini-4-neon-xhigh`, 2026-12-12: headless `agy -p` under a scratch
+`HOME` holding a probe plugin, `permissions.allow` `command(*)`. Each call was
+`echo probe-<case> > marker-<case>`; "ran" means the marker file was there afterwards.
+
+| The hook | The call |
+|---|---|
+| exits 1 or 2, no output | ran |
+| prints malformed JSON | ran |
+| prints nothing, or `{}` | ran |
+| runs past its `timeout` | ran |
+| prints a valid `deny`, then exits 1 | ran |
+| prints a valid `deny`, then runs past its `timeout` | ran |
+| prints a valid `deny`, exits 0 | **denied** |
+
+- Only exit 0 with a valid `deny`, inside the `timeout`, blocks. So each guard in
+  `flow/agy/hooks.json` runs under `flow/agy/hooks/guard.sh`, which turns every failure of
+  the guard into that answer, and the `hooks.json` command has its own `|| printf` deny for a
+  `guard.sh` that does not run.
+- **`agy` still allows the call** when no answer reaches it: the plugin is unlinked or
+  disabled, `hooks.json` does not parse, `sh` cannot start, or `guard.sh` itself does not
+  finish inside `agy`'s `timeout` (a badly loaded box). Only a native rule covers these.
+- **Native rules hold under a hook's failure and under its `allow`.** With hooks answering
+  `allow`, and with hooks exiting 1, `command(touch)` in `ask` still stopped `touch` and
+  `command(mkdir)` in `deny` still stopped `mkdir`. So `permissions.ask` and `deny` are the
+  backstop. Headless, a call that must prompt is denied and ends the run.
+- **What has no native rule behind it** (live `settings.json`, read 2026-12-12). Its `ask`
+  list names `git reset --hard`, `git clean`, `rm -rf`, `sudo`, `gh pr merge`, `uv
+  add`/`remove`/`publish` and `merge-cleanup --sweep`/`--reap`; its `deny` list names only
+  MCP tools. So nothing covers these if a guard never answers: the git guard's `git branch
+  -D`, bare force-push, `checkout .`/`restore .`, stash changes, `gh repo set-default`, and
+  pushes or PRs on a repo that is not Chris's; every footguns block; and every host hazard
+  (`e2e.sh --main-monitor`, a `taskkill` or `Stop-Process` on OBS). Adding rules is Chris's
+  edit, outside this repo.
+
+## 10. Porting the other Claude hooks (#2415)
+
+Observed on `agy` 1.5.30, `gemini-4-neon-xhigh`, 2026-12-12, headless, the same way as section 9.
+
+**Text for the model on an allowed call**
+
+| Hook output | Reaches the model |
+|---|---|
+| `PreToolUse` `allow` with `reason` | no |
+| `PreToolUse` with `injectSteps` | no |
+| `PreInvocation` `injectSteps` `systemMessage` | **yes**, before the next model call |
+
+`PostToolUse` has only `overwriteResult`, which replaces a result the hook never sees. So
+`claude_hook_adapter.py` queues a Claude hook's `additionalContext` and `systemMessage`
+(`hooks/context_queue.py`) and `hooks/inject_context.py`, a `PreInvocation` hook, hands them
+over.
+
+**Tools and arguments**
+
+- `run_command`: `CommandLine`, `WaitMsBeforeAsync` (500 to 10000), `IsDaemon`,
+  `NotificationTimeoutSeconds`, `BypassSandbox`, `toolSummary`. There is no background flag:
+  a command still running at `WaitMsBeforeAsync` goes to the background, and the tool's own
+  description says to send 500 for one meant to run there. The adapter reads 500 or less,
+  or `IsDaemon`, as Claude's `run_in_background`.
+- File edits arrive as `write_file` (`Path`, `Content`) and `edit_file` (`Path`, `Target`,
+  `Replacement`). `init` also lists `write_to_file`, `replace_file_content`,
+  `multi_replace_file_content` and `sed_file`; their arguments were not seen.
+- A subagent's payload has its own `conversationId`, and `rootConversationId` names the
+  parent. There is no `agent_id`.
+
+**Order and rewriting**
+
+- Hooks run in the alphabetical order of their names, not file order.
+- `overwrite` works, and a later hook reads the rewritten command. So the one rewriting hook
+  is named `zz-wrap-background-jobs`.
+- A `deny` from any hook holds whatever the others answer. `force_ask` holds over a later
+  `allow`. `ask` does not prompt while `command(*)` is allowed.
+- **Native rules are matched against the rewritten command.** `bash -c 'mkdir x'` passed a
+  `command(mkdir)` deny. So the adapter leaves unwrapped any command that an `ask` or `deny`
+  rule of `~/.gemini/antigravity-cli/settings.json` names, and every command when that file
+  cannot be read. Rules saved per project are not read.
+
+**`job-run` under `agy`.** A command sees no `XDG_RUNTIME_DIR` and no
+`/run/user/<uid>/bus`, so `job-run`'s default 4G memory cap refuses the job.
+`job-run --memory 0` runs and records it. The rewritten command looks for the bus itself and
+adds `--memory 0` only without one, so a background job under `agy` has no memory cap.
+
+**Left out: `name-slice-ask.sh`.** It renames a prompt Claude was already going to show.
+`agy` has no way to set the text of a pending prompt without deciding it: `ask` is swallowed
+by the `command(*)` allow, and `force_ask` adds prompts Claude's hook never adds (headless,
+each one ends the run). It also names the slice by a run file's Claude agent id.
