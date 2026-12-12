@@ -18,7 +18,9 @@
 #   - `gh pr create` is gated on the PR's base repo (`pr_create_is_owned`):
 #     every repo the command names, and every repo gh could default to when
 #     the create names none itself. It is what keeps an agent from opening a
-#     PR upstream from an owned fork.
+#     PR upstream from an owned fork. That default is read from the session's
+#     checkout, or from the path of one literal leading `cd <absolute path> &&`
+#     (#2374); any other cd, or an expansion in the repo named, is refused.
 #   - `gh pr merge` (and `implement/pr_settle.py ... --merge`, which runs one,
 #     #1526) is gated on the same OWNERSHIP (#790): allowed when this
 #     checkout's base (a fork's parent, except the standalone fork of
@@ -92,7 +94,7 @@ split_segments() {
 }
 # A `cd` or `pushd` anywhere in the command: git, and gh, then run somewhere
 # this hook cannot read. `git_target` accepts one literal leading
-# `cd <absolute path> &&` (`lead_cd_re`); `gh pr create` still refuses any cd.
+# `cd <absolute path> &&` (`lead_cd_re`), for a push and for `gh pr create`.
 cd_re='(^|[;&|(`[:space:]])(cd|pushd)([[:space:]]|$)'
 # A literal leading `cd <absolute path> &&` (#1900): the path bare, or in one
 # pair of quotes, with no expansion in it. Groups 2-4 are the path, 5 the rest.
@@ -531,10 +533,9 @@ owners_are_owned() {
 # quoted subject can only block. Read from the whole command, heredoc bodies
 # included when a shell is handed the text.
 command_owners_are_owned() {
-  local owners text=$SCAN
-  command_views
-  [ "$cmd_handed" = 1 ] && text=$COMMAND
-  owners=$(named_owners "$text")
+  local owners
+  read_command_text
+  owners=$(named_owners "$COMMAND_TEXT")
   [ -z "$owners" ] || owners_are_owned "$owners"
 }
 # Returns as base_is_owned does: 0 owned, 1 not owned, 2 gh could not answer.
@@ -543,26 +544,50 @@ merge_is_owned() {
   # The checkout is already verified; what is left unread is the named repo.
   command_owners_are_owned
 }
-# Every repo gh could take as a PR's default base: each github remote as
-# itself and, when it is a fork, its parent, plus a repo `gh repo set-default`
-# names outright. gh orders the remotes (`upstream`, `github`, `origin`) and
+# A repo value: everything up to a space or a separator.
+repo_value='[^[:space:];&|)]'
+# The command a repo name is read from, into COMMAND_TEXT: heredoc bodies
+# stripped, unless a shell is handed the text.
+read_command_text() {
+  command_views
+  COMMAND_TEXT=$SCAN
+  [ "$cmd_handed" != 1 ] || COMMAND_TEXT=$COMMAND
+}
+# Does a repo flag anywhere in the command hold a shell expansion (#2374)? Read
+# from the whole command, quotes dropped and continued lines joined, never cut
+# at a separator or a line: a quoted title or body holds both, and would carry
+# the flag out of what was read. An expansion on another command's flag refuses
+# too.
+repo_is_expanded() {
+  local text
+  read_command_text
+  text=${COMMAND_TEXT//\\$'\n'/ }
+  printf '%s\n' "$text" | tr -d "'\"" \
+    | grep -qE "(--repo([[:space:]]+|=)|(^|[[:space:]])-R[[:space:]]*|GH_REPO=)${repo_value}*[\$\`]"
+}
+# Every repo gh could take as a PR's default base in the checkout $1: each
+# github remote as itself and, when it is a fork, its parent, plus a repo
+# `gh repo set-default` names outright. gh orders the remotes (`upstream`, `github`, `origin`) and
 # honours set-default, so judging them all blocks whatever it picks. Outside a
 # checkout gh has no default, so 2.
-default_bases_are_owned() {
+default_bases_are_owned() { # <dir>
   local url
-  git rev-parse --git-dir >/dev/null 2>&1 || { OWNERSHIP_ERR="not inside a git checkout"; return 2; }
+  git -C "$1" rev-parse --git-dir >/dev/null 2>&1 || { OWNERSHIP_ERR="not inside a git checkout"; return 2; }
   while IFS= read -r url; do
     url_is_owned "$url" || return
     base_is_owned "$url" || return
-  done < <(git remote -v | awk '$3 == "(fetch)" { print $2 }'
-           git config --get-regexp '^remote\..*\.gh-resolved$' | awk '$2 ~ /\// { print "https://github.com/" $2 }')
+  done < <(git -C "$1" remote -v | awk '$3 == "(fetch)" { print $2 }'
+           git -C "$1" config --get-regexp '^remote\..*\.gh-resolved$' | awk '$2 ~ /\// { print "https://github.com/" $2 }')
 }
 # The base of a `gh pr create`: every repo the command names must be the
 # user's (owner_is_owned), and unless each create the shell runs names its
-# repo itself, unquoted, gh's default base must be too. 3, PR_WHY saying why, when the
-# default base is read from a checkout a `cd` moved away from.
+# repo itself, unquoted, gh's default base must be too. 3, PR_WHY saying why,
+# when a named repo is an expansion, or the default base is read from a
+# checkout this guard cannot tell (`git_target`).
 pr_create_is_owned() {
-  local segment segments
+  local segment segments dir=.
+  PR_WHY="a shell expansion in the repo it names"
+  repo_is_expanded && return 3
   command_owners_are_owned || return
   command_views
   segments=$(split_segments "$CMD_BARE" | grep -E "$create_re")
@@ -572,9 +597,17 @@ pr_create_is_owned() {
     done <<< "$segments"
   fi
   [ -n "$segments" ] && return 0
-  PR_WHY="a cd or pushd in the command, so gh picks the base in a checkout this guard cannot read"
-  echo "$SCAN" | grep -qE "$cd_re" && return 3
-  default_bases_are_owned
+  if echo "$SCAN" | grep -qE "$cd_re"; then
+    # A shell handed text can cd again inside quotes, and a lone `&` runs the
+    # leading cd in a background shell, leaving gh in the session directory.
+    PR_WHY="a cd beside text handed to a shell"
+    [ "$cmd_handed" = 1 ] && return 3
+    PR_WHY="a cd beside a background '&'"
+    printf '%s\n' "$CMD_BARE" | sed -E 's/&&|\|&|[<>]&|&>//g' | grep -q '&' && return 3
+    git_target "" || { PR_WHY=$TARGET_WHY; return 3; }
+    dir=$TARGET_TOP
+  fi
+  default_bases_are_owned "$dir"
 }
 # The two block texts every policy shares: ownership unreadable (rc 2), and
 # the gh answer behind a not-owned verdict on a repo gh cannot see.
@@ -605,7 +638,7 @@ if runs_gh "$create_re"; then
     lookup_blocked "'$COMMAND' opens a PR; "
     exit 2
   elif [ "$rc" = 3 ]; then
-    echo "BLOCKED: '$COMMAND' opens a PR, and this guard cannot tell its base ($PR_WHY). Run it from the checkout itself with '--repo <owner>/<name>' unquoted on the 'gh pr create', or hand the user the exact '! gh pr create ...' line." >&2
+    echo "BLOCKED: '$COMMAND' opens a PR, and this guard cannot tell its base ($PR_WHY). Run it from the checkout itself, or as 'cd <absolute path> && gh pr create --repo <owner>/<name> ...' with a literal path, '--repo' unquoted on the 'gh pr create' and no other cd, or hand the user the exact '! gh pr create ...' line." >&2
     exit 2
   elif [ "$rc" != 0 ]; then
     echo "BLOCKED: '$COMMAND' opens a PR on $OWNERSHIP_REPO, a repo you don't own.$(unseen_note) That part is the user's, not yours. HAND OFF: re-run the command without it, then give the user the exact '! gh pr create --repo <base> --head <owner>:<branch> --title ... --body ...' line, title and body drafted, to run in their own shell. Do not attempt it yourself." >&2

@@ -504,8 +504,8 @@ RUN_CWD="$solo" run "owned non-fork: a quoted ; does not hide a foreign --repo" 
   "gh pr create --title \"a; b\" --repo someone-else/x" "! gh pr create"
 RUN_CWD="$solo" run "owned non-fork: an exported GH_REPO naming a foreign repo blocked" 2 \
   "export GH_REPO=someone-else/x; gh pr create --title t" "! gh pr create"
-RUN_CWD="$solo" run "owned non-fork: a cd before gh pr create is refused" 2 \
-  "cd $fork && gh pr create --title t" "cannot tell its base"
+RUN_CWD="$solo" run "owned non-fork: a cd to a fork is judged by the fork's parent" 2 \
+  "cd $fork && gh pr create --title t" "swaroopg92/penpa-edit"
 git -C "$solo" remote add upstream https://github.com/swaroopg92/penpa-edit.git
 RUN_CWD="$solo" run "owned non-fork with a foreign upstream remote: default base blocked" 2 \
   "gh pr create --title t" "swaroopg92/penpa-edit"
@@ -528,6 +528,67 @@ RUN_CWD="$fork" run "owned fork: gh pr create handed to bash -c blocked" 2 \
   "bash -c 'gh pr create --title t'" "! gh pr create"
 RUN_CWD="$fork" run "gh pr create named in a commit message allowed" 0 \
   "git commit -m \"docs: then run gh pr create\""
+
+# One literal leading `cd <absolute path> &&` moves the base lookup to that
+# checkout (#2374), whatever the session directory's own ownership is.
+foreign="$tmp/foreign"
+git init -q -b main "$foreign"
+git -C "$foreign" remote add origin https://github.com/swaroopg92/penpa-edit.git
+RUN_CWD="$foreign" run "leading cd to an owned checkout, create naming its repo, allowed" 0 \
+  "cd $solo && gh pr create --repo caneff/solo --title t"
+RUN_CWD="$foreign" run "leading cd to an owned checkout, no repo named, allowed from a foreign session dir" 0 \
+  "cd $solo && gh pr create --title t"
+RUN_CWD="$solo" run "leading cd to a foreign checkout, no repo named, blocked from an owned session dir" 2 \
+  "cd $foreign && gh pr create --title t" "swaroopg92/penpa-edit"
+RUN_CWD="$tmp" run "leading cd from a session directory that is no checkout, allowed" 0 \
+  "cd $solo && gh pr create --title t"
+RUN_CWD="$solo" run "a later cd before a create that names its repo stays allowed" 0 \
+  "true && cd $foreign && gh pr create --repo caneff/solo --title t"
+accepted="cd <absolute path> && gh pr create --repo <owner>/<name>"
+while IFS='|' read -r name cmd; do
+  RUN_CWD="$solo" run "gh pr create refused: $name" 2 "$cmd" "$accepted"
+done <<CASES
+a cd after the first segment|true && cd $solo && gh pr create --title t
+a second cd after the leading one|cd $solo && cd $solo && gh pr create --title t
+a relative cd|cd ../solo && gh pr create --title t
+a pushd|pushd $solo && gh pr create --title t
+a '..' in the cd path|cd $solo/../solo && gh pr create --title t
+a variable in the cd path|cd \$D && gh pr create --title t
+a substitution in the cd path|cd \$(pwd) && gh pr create --title t
+a cd path that is no checkout|cd $tmp && gh pr create --title t
+a cd path that does not exist|cd $tmp/nope && gh pr create --title t
+a backgrounded cd chain|cd $solo && true & gh pr create --title t
+CASES
+RUN_CWD="$solo" run "leading cd, then a shell handed a second cd: refused" 2 \
+  "cd $solo && bash -c 'cd $foreign; gh pr create --title t'" "$accepted"
+RUN_CWD="$solo" run "owned non-fork: a literal --repo with a variable elsewhere allowed" 0 \
+  'gh pr create --repo caneff/solo --body-file "$f" --title t'
+RUN_CWD="$solo" run "leading cd, a quoted & and a 2>&1 redirect stay allowed" 0 \
+  "cd $solo && gh pr create --title 'a & b' 2>&1"
+export STUB_LOGIN=
+rm -rf "$XDG_CACHE_HOME"
+RUN_CWD="$solo" run "leading cd, ownership lookup failed: blocked" 2 \
+  "cd $solo && gh pr create --title t" "could not verify ownership"
+export STUB_LOGIN=caneff
+# An expansion in the repo the create names could be any repo (#2374).
+while IFS='|' read -r name cmd; do
+  RUN_CWD="$solo" run "gh pr create refused: $name" 2 "$cmd" "shell expansion"
+done <<'CASES'
+a variable as --repo|gh pr create --repo $R --title t
+a quoted variable as --repo|gh pr create --repo "$R" --title t
+a variable in --repo behind an owned owner|gh pr create --repo=caneff/$R --title t
+a substitution as -R|gh pr create -R $(cat r) --title t
+a variable --repo after a quoted ;|gh pr create --title "a; b" --repo "${R}" --title t
+a variable in an exported GH_REPO|export GH_REPO=$R; gh pr create --title t
+a variable --repo after a quoted ; and $|gh pr create --title "fix: $X; y" --repo $R
+a quoted flag name|gh pr create "--repo" $R --title t
+CASES
+for cmd in $'gh pr create --body "a\nb" --repo $R' \
+  $'gh pr create --body "$(cat <<\'EOF\'\nbody\nEOF\n)" --repo $R' \
+  $'gh pr create --repo \\\n  $R'; do
+  RUN_CWD="$solo" run "gh pr create refused: a variable --repo across lines: ${cmd//$'\n'/ / }" 2 \
+    "$cmd" "shell expansion"
+done
 
 # A non-fork owned repo is unchanged: push and PR both allowed.
 RUN_CWD="$solo" run "owned non-fork: push allowed" 0 "git push origin main"
