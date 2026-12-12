@@ -77,6 +77,12 @@ if jq -e '[.hooks.SessionStart[].hooks[].command] | any(test("install-check\\.sh
 then echo "PASS: SessionStart runs install-check.sh --quiet"
 else echo "FAIL: no SessionStart hook runs install-check.sh --quiet"; fails=1; fi
 
+# Transcripts are kept 120 days (#2427): the 30-day default deletes retro and
+# ablation evidence before the reviews ADR 0005 schedules can use it.
+if jq -e '.cleanupPeriodDays == 120' "$settings" >/dev/null 2>&1
+then echo "PASS: cleanupPeriodDays is 120"
+else echo "FAIL: cleanupPeriodDays is not 120"; fails=1; fi
+
 # Every hook script is wired: each flow/claude/hooks/*.sh that is not a
 # library (*lib.sh, which covers *-lib.sh and *-testlib.sh) or a test
 # (*.test.sh) is named by some `command` under settings.json's `hooks` key.

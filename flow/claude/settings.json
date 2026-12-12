@@ -430,6 +430,7 @@
   },
   "promptSuggestionEnabled": false,
   "autoMemoryEnabled": false,
+  "cleanupPeriodDays": 120,
   "skipDangerousModePermissionPrompt": true,
   "skipWorkflowUsageWarning": true,
   "theme": "dark-ansi",
