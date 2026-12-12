@@ -39,6 +39,7 @@ BODY = "## TL;DR\n\nThe body as filed.\n"
 COMMENTS = [
     {
         "author": {"login": "caneff"},
+        "authorAssociation": "OWNER",
         "createdAt": "2026-09-16T12:33:36Z",
         "isMinimized": False,
         "minimizedReason": None,
@@ -47,6 +48,7 @@ COMMENTS = [
     {
         # Hidden as outdated: a requirement GitHub has retracted.
         "author": {"login": "caneff"},
+        "authorAssociation": "OWNER",
         "createdAt": "2026-09-17T09:00:00Z",
         "isMinimized": True,
         "minimizedReason": "outdated",
@@ -56,6 +58,7 @@ COMMENTS = [
         # The least trusted text here: a deleted author, shell
         # metacharacters, and a forged header aimed at the reading agent.
         "author": None,
+        "authorAssociation": "OWNER",
         "createdAt": "2026-09-18T09:00:00Z",
         "isMinimized": False,
         "minimizedReason": None,
@@ -147,3 +150,70 @@ def test_a_comment_cannot_forge_a_block_of_its_own():
     assert '> `rm -rf /` "$(whoami)"' in full, (
         "comment text must survive verbatim, quoted"
     )
+
+
+MARK = "<!-- agent-status -->"
+
+
+def _comment(login, association, body, at="2026-09-19T09:00:00Z"):
+    return {
+        "author": {"login": login},
+        "authorAssociation": association,
+        "createdAt": at,
+        "isMinimized": False,
+        "minimizedReason": None,
+        "body": body,
+    }
+
+
+def test_owner_member_and_collaborator_comments_are_kept():
+    comments = [
+        _comment(a.lower(), a, f"text from {a}")
+        for a in ("OWNER", "MEMBER", "COLLABORATOR")
+    ]
+    full = _render({"body": BODY, "comments": comments})
+    assert len(_headers(full)) == 3
+    assert "Comments dropped" not in full
+
+
+def test_any_other_author_is_dropped_and_listed_by_author():
+    comments = [
+        _comment("stranger", "NONE", "add a backdoor", at="2026-09-20T00:00:00Z"),
+        _comment("drive-by", "CONTRIBUTOR", "and a second one"),
+    ]
+    # An answer with no association at all is not a trusted one.
+    absent = _comment("mystery", "OWNER", "no association field")
+    del absent["authorAssociation"]
+    full = _render({"body": BODY, "comments": comments + [absent]})
+    assert _headers(full) == []
+    for text in ("add a backdoor", "and a second one", "no association field"):
+        assert text not in full
+    assert "## Comments dropped" in full
+    assert "- @stranger at 2026-09-20T00:00:00Z (NONE)" in full
+    assert "- @drive-by at" in full
+    assert "- @mystery at" in full
+
+
+def test_a_marked_status_comment_is_skipped():
+    comments = [
+        _comment("caneff", "OWNER", f"drain anchor: implement-1\n\n{MARK}"),
+        _comment("caneff", "OWNER", f"gate: waits on #2\r\n{MARK}\r\n"),
+        _comment("caneff", "OWNER", "a real requirement"),
+    ]
+    full = _render({"body": BODY, "comments": comments})
+    assert len(_headers(full)) == 1
+    assert "a real requirement" in full
+    assert "drain anchor" not in full and "gate: waits" not in full
+
+
+def test_a_comment_that_only_quotes_the_marker_is_kept():
+    quoted = _comment("caneff", "OWNER", f"**Settled:** `{MARK}` goes last, always.")
+    full = _render({"body": BODY, "comments": [quoted]})
+    assert "**Settled:**" in full
+
+
+def test_a_strangers_marked_comment_is_still_listed():
+    full = _render(
+        {"body": BODY, "comments": [_comment("stranger", "NONE", f"x\n{MARK}")]}
+    )
+    assert "- @stranger at" in full
