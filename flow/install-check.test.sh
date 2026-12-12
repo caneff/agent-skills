@@ -21,7 +21,8 @@ fixture() { # fixture <name> -> sets FLOW and HOME_DIR
   printf 'EXTERNAL_HOOKS=(ext.sh)\nUNREGISTERED_BY_DESIGN=(quiet.sh)\nSOURCED_LIBS=(a-lib.sh)\n' > "$FLOW/hooks-manifest.sh"
   declare -f repoint_bashrc_line >> "$FLOW/hooks-manifest.sh"
   for h in a.sh a-lib.sh b.sh quiet.sh a.test.sh; do : > "$FLOW/claude/hooks/$h"; done
-  mkdir -p "$FLOW/bin"
+  mkdir -p "$FLOW/bin" "$FLOW/agy"
+  printf '{"permissions":{}}\n' > "$FLOW/agy/settings.json"
   # The live script, so its `claude` function is what the check reads; no socket
   # directory, so sourcing it starts no Windows process.
   printf 'WSL_INTEROP_SOCKET_DIR=%q\n. %q\n' "$tmp/no-sockets" "$here/bin/wsl-interop-repoint.sh" \
@@ -90,6 +91,13 @@ cat > "$FLOW/claude/settings.json" <<'JSON'
   {"type":"command","command":"bash /x/flow/claude/hooks/b.sh"}]}]}}
 JSON
 case_ "a misplaced autoMode block fails the install check" 1 "permissions.autoMode"
+
+fixture broken-agy
+printf '{nope' > "$FLOW/agy/settings.json"
+case_ "an agy settings.json that is not JSON fails the install check" 1 "agy/settings.json: not valid JSON"
+fixture no-agy
+rm "$FLOW/agy/settings.json"
+case_ "a missing agy settings.json fails the install check" 1 "agy/settings.json: cannot read"
 
 # The carriers of the interop repoint: with one missing a shell runs on
 # a dead socket, and nothing else says so.

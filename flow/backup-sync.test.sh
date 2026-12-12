@@ -22,7 +22,8 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 # copy rather than ever touching this real checkout.
 scratch_repo() { # scratch_repo <dir> -> writes a patched backup-sync.sh + fixtures, git-inits it
   local dir="$1"
-  mkdir -p "$dir/claude/output-styles" "$dir/vscode" "$dir/fake-vscode"
+  mkdir -p "$dir/claude/output-styles" "$dir/vscode" "$dir/fake-vscode" "$dir/agy"
+  printf '{"agy":"repo"}\n' > "$dir/agy/settings.json"
   printf '{"env":{}}\n' > "$dir/claude/settings.json"
   printf '# quill\n' > "$dir/claude/output-styles/quill.md"
   printf '{"vscode":true}\n' > "$dir/vscode/settings.json"
@@ -164,6 +165,44 @@ for bad in live head; do
     echo "FAIL unreadable $bad side was committed or unreported (rc=$rc): $out"; fails=1
   fi
 done
+
+# agy's settings.json (#2413): agy replaces a symlink with a regular file when
+# it writes, so it is copy-only, and --restore only seeds a missing live file.
+agy_rel=.gemini/antigravity-cli/settings.json
+seed="$tmp/seed"; scratch_repo "$seed"
+out=$(HOME="$tmp/seed-home" bash "$seed/backup-sync.sh" --restore 2>&1); rc=$?
+if [ "$rc" -eq 0 ] && [ -f "$tmp/seed-home/$agy_rel" ] && [ ! -L "$tmp/seed-home/$agy_rel" ] \
+   && [ "$(cat "$tmp/seed-home/$agy_rel")" = '{"agy":"repo"}' ] \
+   && [ "$(stat -c %a "$tmp/seed-home/$agy_rel")" = 600 ]; then
+  echo "PASS --restore seeds a missing agy settings.json as a private regular file"
+else
+  echo "FAIL --restore did not seed agy settings.json (rc=$rc): $(ls -la "$tmp/seed-home/$agy_rel" 2>&1) out=[$out]"; fails=1
+fi
+printf '{"agy":"live"}\n' > "$tmp/seed-home/$agy_rel"
+out=$(HOME="$tmp/seed-home" bash "$seed/backup-sync.sh" --restore 2>&1); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(cat "$tmp/seed-home/$agy_rel")" = '{"agy":"live"}' ]; then
+  echo "PASS --restore never overwrites a live agy settings.json"
+else
+  echo "FAIL --restore overwrote the live agy settings.json (rc=$rc): $(cat "$tmp/seed-home/$agy_rel") out=[$out]"; fails=1
+fi
+rm "$tmp/seed-home/$agy_rel"
+ln -s "$tmp/seed-home/nowhere" "$tmp/seed-home/$agy_rel"
+out=$(HOME="$tmp/seed-home" bash "$seed/backup-sync.sh" --restore 2>&1); rc=$?
+if [ "$rc" -eq 0 ] && [ -L "$tmp/seed-home/$agy_rel" ] && [ ! -e "$tmp/seed-home/nowhere" ]; then
+  echo "PASS --restore does not write through a dangling agy settings link"
+else
+  echo "FAIL --restore wrote through or replaced a dangling link (rc=$rc): out=[$out]"; fails=1
+fi
+
+agyc="$tmp/agyc"; scratch_repo "$agyc"
+mkdir -p "$tmp/agyc-home/.gemini/antigravity-cli"
+printf '{"agy":"granted"}\n' > "$tmp/agyc-home/$agy_rel"
+out=$(HOME="$tmp/agyc-home" bash "$agyc/backup-sync.sh" --commit 2>&1); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(git -C "$agyc" show HEAD:agy/settings.json)" = '{"agy":"granted"}' ]; then
+  echo "PASS --commit backs up and commits a live agy settings.json"
+else
+  echo "FAIL --commit did not commit the agy settings (rc=$rc): $out"; fails=1
+fi
 
 # install-check reads the same drop live each session start, so the notice
 # repeats until the drop is restored or committed by hand.

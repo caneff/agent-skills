@@ -478,6 +478,30 @@ else
   echo "FAIL the gemini-usage-refresh units are missing or wrong under the scratch HOME: $(ls -la "$unit_dir" 2>&1)"; fails=1
 fi
 
+# agy's settings.json (#2413) is seeded, never linked and never overwritten. The
+# real backup-sync.sh runs here, with its one absolute live path redirected.
+agys="$tmp/agys"
+scratch_repo "$agys"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$agys/flow/lane-install.sh"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$agys/flow/install-check.sh"
+sed 's#/mnt/c/Users/\*/AppData/Roaming/Code/User/settings.json#'"$tmp"'/agys-vscode/settings.json#' \
+  "$root/flow/backup-sync.sh" > "$agys/flow/backup-sync.sh"
+agy_live="$tmp/agys-home/.gemini/antigravity-cli/settings.json"
+out=$(HOME="$tmp/agys-home" bash "$agys/flow/install.sh" 2>&1); rc=$?
+if [ "$rc" -eq 0 ] && [ -f "$agy_live" ] && [ ! -L "$agy_live" ] \
+   && cmp -s "$agy_live" "$agys/flow/agy/settings.json"; then
+  echo "PASS install.sh writes a missing agy settings.json as a regular file"
+else
+  echo "FAIL install.sh did not seed agy settings.json (rc=$rc): $(ls -la "$agy_live" 2>&1) $out"; fails=1
+fi
+printf '{"agy":"live"}\n' > "$agy_live"
+out=$(HOME="$tmp/agys-home" bash "$agys/flow/install.sh" 2>&1); rc=$?
+if [ "$rc" -eq 0 ] && [ ! -L "$agy_live" ] && [ "$(cat "$agy_live")" = '{"agy":"live"}' ]; then
+  echo "PASS install.sh leaves a live agy settings.json as it is"
+else
+  echo "FAIL install.sh changed the live agy settings.json (rc=$rc): $(cat "$agy_live" 2>&1) $out"; fails=1
+fi
+
 # A failed `systemctl --user enable` fails the install and says why (a timer
 # that is not enabled never fires). Everything else is made to succeed, so the
 # non-zero exit can only come from the unit step; a working systemctl is the

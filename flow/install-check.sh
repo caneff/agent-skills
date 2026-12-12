@@ -5,8 +5,9 @@
 # registered in settings.json or named in hooks-manifest.sh as unregistered by
 # design, both carriers of the interop repoint are in place, `claude` repoints
 # at launch and every Windows MCP server starts through windows-session-exec
-# (#1625). Prints one line per problem and exits 1 on any;
-# exit 0 means all of it holds.
+# (#1625). The repo copy of agy's settings.json passes settings-lint.sh too
+# (#2413); it is copy-only, so the live file is not compared. Prints one line
+# per problem and exits 1 on any; exit 0 means all of it holds.
 # --quiet prints nothing when all of it holds (for a SessionStart hook).
 # Usage: install-check.sh [--quiet] [--home <dir>] [--flow <dir>]
 set -uo pipefail
@@ -108,7 +109,7 @@ if [ "$rc" != 0 ]; then
 fi
 
 # A misplaced autoMode block or a list missing "$defaults" is silent damage.
-lint_out=$(bash "$(dirname "${BASH_SOURCE[0]}")/settings-lint.sh" "$settings") || {
+lint_out=$(bash "$(dirname "${BASH_SOURCE[0]}")/settings-lint.sh" "$settings" "$flow/agy/settings.json") || {
   while IFS= read -r line; do problem "${line#PROBLEM: }"; done <<< "$lint_out"
 }
 

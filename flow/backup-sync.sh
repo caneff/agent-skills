@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # backup-sync — copy-only backups for files a repo symlink can't hold (the
-# live file lives on the Windows side of WSL). Walks a manifest of repo<->live
+# live file lives on the Windows side of WSL, or its writer replaces a link
+# with a regular file). Walks a manifest of repo<->live
 # pairs; one line per file.
 #
 #   backup-sync.sh            repo <- live   (refresh the snapshots)
 #   backup-sync.sh --commit   repo <- live, then commit any that changed (hook use)
-#   backup-sync.sh --restore  live <- repo   (write the snapshots onto this machine)
+#   backup-sync.sh --restore  live <- repo   (write the snapshots onto this machine;
+#                             a SEED_ONLY entry only where no live file exists)
 #
 # --commit stages the manifest paths plus claude/settings.json (symlinked by
 # install.sh: a harness write lands straight in it, so it still needs committing
@@ -23,11 +25,26 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 declare -A COPIES=(
   ["vscode/settings.json"]="/mnt/c/Users/*/AppData/Roaming/Code/User/settings.json"
   ["claude/output-styles/quill.md"]="$HOME/.claude/output-styles/quill.md"
+  ["agy/settings.json"]="$HOME/.gemini/antigravity-cli/settings.json"
 )
+# Entries --restore must never overwrite. agy writes its own grants and trusted
+# folders into settings.json, and replaces a symlink there with a regular file
+# (#2413). Each live path here is one literal path, not a glob.
+declare -A SEED_ONLY=(["agy/settings.json"]=1)
 
 mode=${1:-}
 for rel in "${!COPIES[@]}"; do
   repo="$here/$rel"
+  if [ "$mode" = --restore ] && [ -n "${SEED_ONLY[$rel]:-}" ]; then
+    live=${COPIES[$rel]}
+    # -L too: a dangling link is not "no live file", and cp would follow it.
+    if [ ! -e "$live" ] && [ ! -L "$live" ]; then
+      # agy keeps the file private, so the seeded one is private too.
+      mkdir -p "$(dirname "$live")" && (umask 077; cp "$repo" "$live") &&
+        echo "restored $rel -> live"
+    fi
+    continue
+  fi
   # The value is a deliberate glob.
   # shellcheck disable=SC2086
   live=$(ls ${COPIES[$rel]} 2>/dev/null | head -1)
