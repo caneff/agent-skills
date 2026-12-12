@@ -382,7 +382,7 @@
   "worktree": {
     "bgIsolation": "worktree"
   },
-  "disableAgentView": false,
+  "disableAgentView": true,
   "disableRemoteControl": true,
   "disableWorkflows": false,
   "bashEditDiffEnabled": false,
