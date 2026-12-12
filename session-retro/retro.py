@@ -135,15 +135,27 @@ def render(args):
     print(f"rendered: {target} ({len(text.splitlines())} lines)")
 
 
+def git(repo, *args):
+    cmd = ["git", "-C", str(repo), *args]
+    return subprocess.run(cmd, capture_output=True, text=True)
+
+
 def primary_checkout(repo):
-    listed = subprocess.run(
-        ["git", "-C", str(repo), "worktree", "list", "--porcelain"],
-        capture_output=True,
-        text=True,
-    )
+    # A worker's worktree is removed once it merges; its primary checkout stays.
+    path = str(repo)
+    if not repo.exists():
+        path = path.partition("/.claude/worktrees/")[0]
+    listed = git(path, "worktree", "list", "--porcelain")
     if listed.returncode != 0:
         raise Refused(f"{repo} is not a git repository: {listed.stderr.strip()}")
     return Path(listed.stdout.splitlines()[0].removeprefix("worktree "))
+
+
+def repo_name(root):
+    """The name `origin` gives the repo, which its folder need not share."""
+    url = git(root, "remote", "get-url", "origin")
+    name = url.stdout.strip().rstrip("/").removesuffix(".git")
+    return name.replace(":", "/").rsplit("/", 1)[-1] or root.name
 
 
 def log(args):
@@ -156,7 +168,9 @@ def log(args):
     text = path.read_text() if path.exists() else "# Friction log\n\n"
     if not text.endswith("\n"):
         text += "\n"
-    line = f"- {date.today()}, {root.name}: [{args.category}] {what}. Cost: {cost}."
+    line = (
+        f"- {date.today()}, {repo_name(root)}: [{args.category}] {what}. Cost: {cost}."
+    )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(f"{text}{line}\n")
     print(f"{path}: {line}")

@@ -2,12 +2,20 @@
 friction-log lines out."""
 
 import json
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
+import fixture_identity
+
 SCRIPT = Path(__file__).with_name("retro.py")
+# No git config of the machine's reaches the fixtures or the script under test.
+ENV = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
 CATEGORIES = [
     "navigation-pointers",
     "automated-checks",
@@ -24,6 +32,7 @@ def retro(*args):
         [sys.executable, str(SCRIPT), *map(str, args)],
         capture_output=True,
         text=True,
+        env=ENV,
     )
 
 
@@ -113,6 +122,18 @@ def test_render_cuts_a_long_result_and_says_how_long_it_was(tmp_path):
     assert "[5005 chars]" in text
 
 
+def test_render_cuts_injected_text_and_keeps_typed_text_whole(tmp_path):
+    main = tmp_path / "s.jsonl"
+    write_jsonl(
+        main,
+        [record("user", "i" * 900, isMeta=True), record("user", "t" * 900)],
+    )
+    assert retro("render", main, "--out", tmp_path / "r").returncode == 0
+    text = (tmp_path / "r").read_text()
+    assert "i" * 900 not in text
+    assert "t" * 900 in text
+
+
 def test_render_takes_a_transcript_path(tmp_path):
     _, main = session(tmp_path)
     out = retro("render", main, "--out", tmp_path / "r")
@@ -145,15 +166,15 @@ def test_render_refuses_a_transcript_with_no_turns(tmp_path):
 
 
 def git(cwd, *args):
-    subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True)
+    cmd = ["git", "-C", str(cwd), *args]
+    subprocess.run(cmd, check=True, capture_output=True, env=ENV)
 
 
 def repo(tmp_path):
     root = tmp_path / "myrepo"
     root.mkdir()
     git(root, "init", "-q")
-    git(root, "config", "user.email", "t@example.com")
-    git(root, "config", "user.name", "t")
+    fixture_identity.configure(str(root), str(tmp_path), env=ENV)
     git(root, "commit", "-q", "--allow-empty", "-m", "init")
     return root
 
@@ -198,6 +219,23 @@ def test_log_from_a_worktree_writes_to_the_primary_checkout(tmp_path):
     assert not (tree / "docs").exists()
 
 
+def test_log_names_the_repo_by_its_origin_not_its_folder(tmp_path):
+    root = repo(tmp_path)
+    git(root, "remote", "add", "origin", "git@github.com:caneff/agent-skills.git")
+    assert log(root).returncode == 0
+    text = (root / "docs" / "agents" / "friction-log.md").read_text()
+    assert ", agent-skills: [" in text
+
+
+def test_log_reaches_the_primary_checkout_of_a_removed_worktree(tmp_path):
+    root = repo(tmp_path)
+    (root / ".claude" / "worktrees").mkdir(parents=True)
+    gone = root / ".claude" / "worktrees" / "implement-9" / "sub"
+    out = log(gone)
+    assert out.returncode == 0, out.stderr
+    assert (root / "docs" / "agents" / "friction-log.md").exists()
+
+
 def test_log_takes_each_of_the_seven_categories_and_no_other(tmp_path):
     root = repo(tmp_path)
     for category in CATEGORIES:
@@ -210,14 +248,17 @@ def test_log_takes_each_of_the_seven_categories_and_no_other(tmp_path):
     assert path.read_text() == before
 
 
-def test_log_refuses_an_empty_what(tmp_path):
+@pytest.mark.parametrize("empty", [{"what": "  "}, {"cost": " . "}])
+def test_log_refuses_an_empty_what_or_cost(tmp_path, empty):
     root = repo(tmp_path)
-    out = log(root, what="  ")
+    out = log(root, **empty)
     assert out.returncode == 1
+    assert "must each say something" in out.stderr
     assert not (root / "docs").exists()
 
 
 def test_log_refuses_a_directory_that_is_no_repo(tmp_path):
     out = log(tmp_path)
     assert out.returncode == 1
+    assert "not a git repository" in out.stderr
     assert not (tmp_path / "docs").exists()
