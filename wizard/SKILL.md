@@ -14,7 +14,13 @@ A wizard is ephemeral by default — built for one run, saved to a scratch or `s
 
 ## Process
 
-### 1. Scope the procedure
+### 1. Check that a wizard is needed
+
+For each step, look for an API or CLI that can do it (read the service's docs). Do those steps yourself, or script them. Only what needs a human's hands becomes a stage.
+
+**Done when:** every step left for the human has no API or CLI route. If none is left, say so and write no wizard.
+
+### 2. Scope the procedure
 
 Work out every manual step the human must take and every value that gets captured along the way. Read the repo first — don't ask cold:
 
@@ -25,21 +31,27 @@ Then show the user the ordered list of stages and the values each produces, and 
 
 **Done when:** every stage is named in order, and for each captured value you know (a) where the human gets it, (b) where it's written (`.env`, a GitHub secret, both, or nowhere — some stages are pure actions), and (c) whether it's secret (hidden entry) or public.
 
-### 2. Map each stage's journey
+### 3. Map each stage's journey
 
 For each stage, write the precise path a human follows: which URL to open, what to do there, where a value is shown, which variable it fills — e.g. "Dashboard → Developers → API keys → Reveal test key → copy". Where you don't actually know the current UI or the exact command, say so and ask the user or check the docs — never invent steps that may not exist.
 
 **Done when:** every stage traces to concrete instructions a stranger could follow.
 
-### 3. Author the wizard
+### 4. Author the wizard
 
 Copy `template.sh` to the target path. Replace the example stage with one `stage` per step, in dependency order. Use the library helpers — `stage`, `say`/`step`, `open_url`, `ask` (`ask --secret` hides the input), `write_env`, `set_secret`/`set_var`, `pause`/`confirm` — and set `TOTAL_STAGES` to the number of stages you wrote.
 
 Hold the bar the template sets: open the URL before asking for its value, use `ask --secret` for anything secret, `write_env` every persisted value, `set_secret` only the values CI actually needs, and `confirm` before any irreversible action. Each `stage` clears the screen so only the current step is visible — keep a stage to one focused task so nothing the human needs scrolls away. Don't touch the library above the marker.
 
-### 4. Verify and hand off
+### 5. Verify and hand off
 
 - `bash -n <script>`; run `shellcheck` if available.
 - `chmod +x <script>`.
-- Don't run it end-to-end yourself — it opens browsers and blocks on human input. Trace it statically instead: every value from step 1 is captured and lands where step 1 said, and every `set_secret` name exactly matches a `secrets.*` reference in CI.
+- Don't run it end-to-end yourself — it opens browsers and blocks on human input. Trace it statically instead: every value from step 2 is captured and lands where step 2 said, and every `set_secret` name exactly matches a `secrets.*` reference in CI.
 - Tell the user how to run it. If it's a repeatable setup path, commit it and link it from the README so the next person runs the script instead of asking an AI.
+
+### 6. Confirm the captured values
+
+After the human says they ran the script, check that each captured value works, by a real call or else a format check. Read it from where the wizard wrote it straight into the check, so the value never reaches your output. A GitHub secret cannot be read back: where it is the only copy, confirm it by a run that uses it.
+
+**Done when:** every captured value is reported by name as working, failing or unchecked.
