@@ -101,11 +101,13 @@ must be on `PATH` (`uv tool install pre-commit`).
 
 Pattern: upstream isolated hooks (ruff, hygiene) + one `local` system hook for
 `ty` (ty needs your venv to resolve imports). **pytest is NOT a hook** — too
-slow for every commit; it runs in the merge gate (`just check`) only. (For a
-JS/TS repo, use `setup-pre-commit` instead — its hook does run tests, a
-reasonable tradeoff for faster JS/TS suites.)
+slow for every commit; it runs in the merge gate (`just check`) only.
 
-**Done when:** `uv run pre-commit run --all-files` executes end to end.
+**Hook budget: 10 seconds.** Time a second run, after the hook environments are
+installed; a hook that puts it over moves into `just check`.
+
+**Done when:** `uv run pre-commit run --all-files` executes end to end within
+the budget.
 
 ## 6. Gates: merge gate
 
