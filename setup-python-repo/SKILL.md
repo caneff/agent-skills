@@ -136,7 +136,12 @@ Copy these templates, filling `<pkg>` / project one-liner:
 - [`templates/LICENSE`](templates/LICENSE) → `LICENSE` — MIT, fill year + author.
 - `README.md` — stub if missing.
 
-**Done when:** AGENTS.md points at `just check` and `CODING_STANDARDS.md`.
+Fill AGENTS.md's `## Data sources` from the repo: one command per source an
+agent can read (logs, a running page, a database, the tracker). Delete the line
+of a source the repo does not have.
+
+**Done when:** AGENTS.md points at `just check` and `CODING_STANDARDS.md`, and
+every Data sources line holds a real command, with no `<command>` left.
 
 ## 8. Verify (local, before it goes public)
 
