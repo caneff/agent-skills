@@ -36,12 +36,26 @@ const ANNOUNCE_GAP_MS = 250
 // nothing in the call's environment names the agent (#1902). The mod sees it
 // as the call's `agentId`, and passes it to each `job-run` the command starts
 // as `--agent <id>`, which job-run records in the run's `launcher` file.
-// LAUNCH is `job-run` at a command position followed by a launch option, so
-// `job-run --status`, `--wait` and a quoted mention are left as typed. An id
-// that is not a plain word is not put on a command line at all: that run
-// records no launcher, and its wake goes to the lead.
-const LAUNCH = /(^|[\s;&|(])((?:[\w./~-]*\/)?job-run)(?=[ \t]+--(?:name|group|timeout|memory|stdin)\b)/g
+// LAUNCH is `job-run` where a command starts: the start of the line or after
+// `;`, `&`, `|` or `(`, past `VAR=x` assignments, `nohup`, `env`, `time`,
+// `exec` or `command`, and inside a `bash -c` / `sh -c` string; spelled bare,
+// by path, or quoted. It must be followed by an option other than `--status`,
+// `--wait`, `--check` or `--agent`, which start no run or name one already. So
+// `job-run --name` as text in an argument (`git commit -m "... job-run
+// --name"`, `echo`) is left as typed, and a command holding a heredoc (`<<`)
+// is left whole, since a body line can start with `job-run`. What it misses —
+// a job-run a script runs, a spelling it does not read — records no launcher,
+// and that run wakes the lead with no agent named: the old behaviour.
+// PLAIN_ID: an id that is not a plain word is not put on a command line at
+// all, so that run also wakes the lead. flow/claude/hooks/wrap-background-jobs.sh
+// holds the same rule for the calls it wraps.
+const LAUNCH =
+  /(^|[;&|(\n])([ \t]*(?:(?:[A-Za-z_]\w*=\S*|nohup|env|time|exec|command)[ \t]+)*(?:(?:bash|sh)[ \t]+-c[ \t]+["'])?(?:["']?[\w./~${}-]*\/)?job-run["']?)(?=[ \t]+--(?!(?:status|wait|check|agent)\b)[a-z])/g
 const PLAIN_ID = /^[A-Za-z0-9@._-]+$/
+// An agent the session lists but whose loop failed or was stopped: gone, so
+// its wake goes to the lead. `completed` is not among them: a subagent that
+// ended its turn to wait for its job is `completed`, and the message resumes it.
+const ENDED = new Set(['failed', 'killed'])
 
 // `job-run --status` exit codes (flow/bin/job-run).
 const FINISHED = 0
@@ -133,11 +147,14 @@ const deliver = async ($: EngineInterface, what: string, text: string, launcher?
   if (launcher !== undefined) {
     let why: string
     try {
-      if ((await $.agent.list()).some(a => a.id === launcher)) {
+      const agent = (await $.agent.list()).find(a => a.id === launcher)
+      if (agent === undefined) why = 'is no longer in this session'
+      else if (ENDED.has(agent.status)) why = `has ended (${agent.status})`
+      else {
         const sent = await $.session.send({ to: { agentId: launcher }, text })
         if (sent.isDelivered) return true
         why = `did not take the message (${sent.reason})`
-      } else why = 'is no longer in this session'
+      }
     } catch (err) {
       why = `could not be looked up (${String((err as Error)?.message ?? err)})`
     }
@@ -261,7 +278,10 @@ export const register: Register = on => {
   })
 
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
-    const named = e.agentId !== undefined && PLAIN_ID.test(e.agentId) ? e.command.replace(LAUNCH, `$1$2 --agent '${e.agentId}'`) : e.command
+    const named =
+      e.agentId !== undefined && PLAIN_ID.test(e.agentId) && !e.command.includes('<<')
+        ? e.command.replace(LAUNCH, `$1$2 --agent '${e.agentId}'`)
+        : e.command
     const result = await next(named === e.command ? e : { ...e, command: named })
     scanUntil = (await $.clock.now()) + SCAN_WINDOW_MS
     arm($)

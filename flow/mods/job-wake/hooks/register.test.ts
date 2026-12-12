@@ -22,11 +22,11 @@ const world = (on: any) => {
   // The session's agents as `$.agent.list()` gives them, and each message the
   // mod sent one through `$.session.send`. `refuse` names an agent whose inbox
   // turns the message away, with the reason.
-  const agents: { id: string; name?: string }[] = []
+  const agents: { id: string; name?: string; status?: string }[] = []
   const sends: { to: string; text: string }[] = []
   const refuse: Record<string, string> = {}
   const logs: string[] = []
-  const faults = { statusThrows: false, progressGrepCode: undefined as number | undefined, drop: undefined as string | undefined }
+  const faults = { statusThrows: false, progressGrepCode: undefined as number | undefined, drop: undefined as string | undefined, agentListDenied: false }
   // `commands` is each Bash command as it reached the tool, after the mod.
   const tool: { run: () => void; deny?: string; commands: string[] } = { run: () => {}, commands: [] }
   const clock = mock.clock(on)
@@ -77,7 +77,7 @@ const world = (on: any) => {
     wakes.push(e.text)
     return { text: e.text }
   })
-  on('agent.list', () => ({ value: agents.map(a => ({ ...a })) }))
+  on('agent.list', () => (faults.agentListDenied ? { deny: 'agent list unavailable' } : { value: agents.map(a => ({ status: 'idle', ...a })) }))
   on('session.send', (_$: any, e: any) => {
     if (refuse[e.to] !== undefined) return { isDelivered: false, reason: refuse[e.to] }
     sends.push({ to: e.to, text: e.text })
@@ -729,4 +729,56 @@ test('an agent id that is not a plain word is left off the command, so the wake 
   const w = world(on)
   await bash($, w, { ...START, agentId: "a'; rm -rf ~; '" })
   expect(w.tool.commands).toEqual([START.command])
+})
+
+test('a launcher that has ended in failure or was killed is gone: the lead is woken, naming it', async ($, on) => {
+  const w = world(on)
+  w.agents.push({ id: 'a-killed', status: 'killed' })
+  await bash($, w, START, () => {
+    w.jobs.hunt = job('100', DONE, { launcher: 'a-killed' })
+  })
+  await w.clock.advance(POLL)
+  expect(w.sends).toEqual([])
+  expect(w.wakes.length).toBe(1)
+  expect(w.wakes[0]).toContain('launched by agent a-killed, which has ended (killed)')
+})
+
+test('a launcher that ended its turn waiting (completed) is still sent the wake, which resumes it', async ($, on) => {
+  const w = world(on)
+  w.agents.push({ id: 'a-waiting', status: 'completed' })
+  await bash($, w, START, () => {
+    w.jobs.hunt = job('100', DONE, { launcher: 'a-waiting' })
+  })
+  await w.clock.advance(POLL)
+  expect(w.wakes).toEqual([])
+  expect(w.sends.map(s => s.to)).toEqual(['a-waiting'])
+})
+
+test('an agent list the mod cannot read wakes the lead, saying the launcher could not be looked up', async ($, on) => {
+  const w = world(on)
+  w.faults.agentListDenied = true
+  await bash($, w, START, () => {
+    w.jobs.hunt = job('100', DONE, { launcher: 'a-builder' })
+  })
+  await w.clock.advance(POLL)
+  expect(w.wakes.length).toBe(1)
+  expect(w.wakes[0]).toContain('launched by agent a-builder, which could not be looked up')
+  expect(w.at('hunt').markers['woken-end']).toBe('100')
+})
+
+test('job-run named only as text, or behind a heredoc, is left as typed; one inside bash -c is named', async ($, on) => {
+  const w = world(on)
+  const text = [
+    'git commit -m "fix: job-run --name x now wakes"',
+    'echo use job-run --name x',
+    "cat > notes.md <<'EOF'\njob-run --name x -- y\nEOF",
+  ]
+  for (const command of text) await bash($, w, { command, agentId: 'a-builder' })
+  await bash($, w, { command: 'bash -c "job-run --name a -- x"', agentId: 'a-builder' })
+  await bash($, w, { command: 'FOO=1 nohup "$HOME/.local/bin/job-run" --stdin --name b -- y', agentId: 'a-builder' })
+  expect(w.tool.commands).toEqual([
+    ...text,
+    `bash -c "job-run --agent 'a-builder' --name a -- x"`,
+    `FOO=1 nohup "$HOME/.local/bin/job-run" --agent 'a-builder' --stdin --name b -- y`,
+  ])
 })
