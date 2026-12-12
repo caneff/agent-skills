@@ -137,6 +137,7 @@ Each smell reads *what it is* → *how to fix*; match it against the diff:
 - **Message Chains** — long `a.b().c().d()` navigation the caller shouldn't depend on. → hide the walk behind one method on the first object.
 - **Middle Man** — a class or function that mostly just delegates onward. → cut it, call the real target direct.
 - **Refused Bequest** — a subclass or implementer that ignores or overrides most of what it inherits. → drop the inheritance, use composition.
+- **Restating Comment** — a comment that says what the code already says. → delete it; keep only what the code cannot say.
 
 **The over-engineering lens.** On top of the smells, the Standards axis runs an over-engineering review — the sharpest depth on "is this well-built?". It hunts what to **delete**, not what to rename. Five tags, one line each — location, what to cut, what replaces it:
 
@@ -216,9 +217,12 @@ over-engineering cut instead takes its own `OE1`, `OE2`, … series, still
 under `axis: "standards"`. A wave's ids are bare; a second round continues them
 (§ Running a second round).
 Cite the same id in the prose report next to each finding, so a reader can join the
-two. A partial write costs one line, not the file — readers of this
-sidecar must tolerate and skip a malformed line rather than fail the whole
-file on it. No cost tracking: never add tokens or wall-clock to this line,
+two. A partial write costs a re-run of the reviewer, not a silent loss:
+`implement/fix-check.sh` refuses the PR on a line that is not a finding line with
+an id, naming the file and line. Only `review_ledger.py` (`append`, `harvest`)
+may skip such a line: it skips one that is not a JSON object, or that lacks `id`,
+`severity`, `file` or `title`, records it as skipped, and marks that file's
+findings `unknown`. No cost tracking: never add tokens or wall-clock to this line,
 in the sidecar or the prose. Write the sidecar on every run, an empty file
 when it found nothing, and then create the empty file
 `<dir>/findings-<axis>-<n>.done`, the completion marker."
