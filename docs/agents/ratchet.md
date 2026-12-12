@@ -16,7 +16,7 @@ only shrinks.
   `tests/file-size.test.sh`.
 - The list: `tests/file-size-exceptions.txt`.
 - The ticket: `tests/ratchet_ticket.py`, run by the `Deploy` line of
-  `AGENTS.md` § End-to-end seam after each merge.
+  `AGENTS.md` § End-to-end seam, after each merge.
 
 A repo adopting a second rule retires the first: its list is empty and its
 standing ticket closed.

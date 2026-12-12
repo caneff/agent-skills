@@ -8,6 +8,8 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "../common"))
+import fixture_identity
 from tracked_scan import GIT_ENV
 
 CHECK = Path(__file__).resolve().parent / "check-file-size.py"
@@ -17,7 +19,7 @@ CAP = 20480
 
 def git(root, *args):
     subprocess.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+        ["git", *fixture_identity.c_args(), *args],
         cwd=root,
         env=GIT_ENV,
         check=True,
