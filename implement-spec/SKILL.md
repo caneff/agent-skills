@@ -630,7 +630,8 @@ slices on it.
    `implement/SKILL.md` § The PR's, keyed on the spec number, with a bare
    `Closes #<slice>` line for every slice and a bare `Closes #<spec>`, unless
    the spec stays open once it lands: then no `Closes #<spec>` (the closing
-   check's `--keep-spec-open`, below).
+   check's `--keep-spec-open`, below). Its `Door:` line covers every slice:
+   one-way when any slice's PR was.
    Report it to this run's own controller as "PR up" in that section's
    shape, with `fix-check.sh <spec> origin/spec-<spec>` as the controller's
    merge check. The controller merges it unchanged by
@@ -775,6 +776,6 @@ restated in full (the number, the options and the recommendation, never "as
 above"), and the one closing report. A routine reversible choice is applied on
 the controller's recommendation and listed in the closing report. A worker's
 idle or stop notice and its "PR up" are never relayed, and a duplicate idle
-notification gets no reply at all. The one hand-off is a `ready-for-human`
-ticket's merge line, which Chris merges himself (`implement/SKILL.md` §
+notification gets no reply at all. The one hand-off is the merge line of a
+`ready-for-human` ticket or a one-way PR, which Chris merges himself (`implement/SKILL.md` §
 The merge).

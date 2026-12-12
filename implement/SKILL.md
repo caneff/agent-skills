@@ -788,8 +788,24 @@ The body has these sections and nothing else:
   named: `closingIssuesReferences` is what `merge-cleanup` reads to clear a
   whole clump's claims, so a clump ticket with no line of its own neither
   closes nor gets cleared.
+- **Door** and **Size** (#2424) — two bare lines, never in a fence or a list.
+  Before you write two-way, check each one-way cause against the diff.
+  - `Door: one-way: <what a revert does not undo>`, the cause one of: data
+    deleted or rewritten, a message sent, a version published, money spent, a
+    secret or permission changed, a public interface broken.
+  - `Door: two-way: <what the change reaches outside the repo, or "nothing">`.
+  - `Size: small | medium | large`. **small** reaches this repo only;
+    **medium** reaches Chris's other repos, his machine or every agent session
+    (the rig, hooks, global settings); **large** reaches anyone or anything
+    outside (other people, a published package, an outside service).
+
+  Code reads only the `Door:` value; the reason and the size are for the
+  reader. A PR with no bare `Door: two-way` line, or with any other `Door:`
+  value, is Chris's to merge (§ The merge).
 - **What changed** — three lines.
-- **Tests run** — the command and its result line.
+- **Tests run** — the command and its result line. For a bug fix or a
+  behaviour change, also the new test's name and the failing line it printed
+  before the fix.
 - **Decisions made** — each with its reason. On a heavy build,
   every finding of the wave, each with its disposition: fixed, with the
   fixing commit's sha; `moved`, with the ticket it went onto; `disputed`, with
@@ -961,7 +977,8 @@ steps unchanged, its merge check keyed on the spec number:
 `fix-check.sh <p> origin/spec-<p>`. Step 5 confirms every slice and the spec
 closed.
 
-1. **Check who merges twice**: the live labels
+1. **Check who merges twice** (a one-way door, below step 3's merge line, is
+   a second way a PR becomes Chris's): the live labels
    (`gh issue view <n> --repo <owner/name> --json labels`) are the primary
    signal — `ready-for-human` stays on a Chris-merges ticket through its
    whole build, so it still reads even from a controller compacted or
@@ -1185,7 +1202,12 @@ closed.
    --match-head-commit <headRefOid>`, retrying GitHub's "Base branch was
    modified" refusal (#1526), and exits non-zero naming the last state on any
    limit. Exit 3 (checks still running at `--checks-seconds`) is rerun as it
-   stands, never wrapped in a wait loop of your own (#2139). `--head` is required: the match binds the merge to the
+   stands, never wrapped in a wait loop of your own (#2139). **Exit 4 is a
+   one-way door** (#2424): the PR body has no bare `Door: two-way` line, or
+   has a `Door:` line of any other value (a line in a list, fence, quote or
+   comment does not count), and nothing merged. It is not a failure: hand Chris the lines of the
+   exception below, with the refusal's own words, and never edit the body to
+   get past it. `--head` is required: the match binds the merge to the
    head the seam ran on (step 2's `headRefOid`), and GitHub refuses it
    atomically if the head moved since. It refuses a repo that is not
    Chris's (`flow/claude/WORKFLOW.md` § Gate 1), as the ownership hook does
@@ -1246,9 +1268,10 @@ closed.
    (`implement-spec/references/run-close-live.md`): it opens `scenes.html` and
    looks at every board box before the run is called green.
 
-**The one exception: a `ready-for-human` ticket** ("Chris merges"). Nothing
-merges automatically. After step 3's re-run of the seam (skipped only as it
-says; a red one goes to the worker, not to Chris), hand Chris the merge line
+**The one exception: a `ready-for-human` ticket** ("Chris merges"), or a
+one-way PR (step 3's exit 4). Nothing merges automatically. After step 3's
+re-run of the seam (skipped only as it says; a red one goes to the worker, not
+to Chris), hand Chris the merge line
 and the cleanup line, each with the `! ` prefix and paths expanded, and stop
 merging and cleaning up yourself; Chris merges, cleans up, and the `Closes`
 check is his. The hand-over carries the deploy line after the merge line
@@ -1259,7 +1282,8 @@ over: a sha at or before Chris's merge, so the deploy covers it. The line prints
 userscript (twitch-rules-scroller's `sudokupad-sync.user.js` or
 `sudokupad-sync.stub.user.js`) also gets the reminder: "reload the puzzle tab
 so it runs the new userscript".
-Why: Chris marked that work for his own hands, so he sees it before it lands.
+Why: Chris marked that work for his own hands, or a revert would not undo it,
+so he sees it before it lands.
 
 ## Someone else's repo
 
