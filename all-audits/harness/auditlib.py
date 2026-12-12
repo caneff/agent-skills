@@ -11,6 +11,7 @@ function and imports this module via a short path hook (see
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -133,6 +134,18 @@ def python_tool(name, env_var):
     """The path of the pinned Python tool `name`: `$env_var` when set, else
     the one the skills repo's lockfile installs under `.venv/bin`."""
     return _tool(_PYTHON_BIN, name, env_var)
+
+
+def kill_tree(pid):
+    """SIGKILL `pid` and every descendant of it. A group kill is not enough:
+    cosmic-ray starts each test run in its own session."""
+    try:
+        children = Path(f"/proc/{pid}/task/{pid}/children").read_text().split()
+        for child in children:
+            kill_tree(int(child))
+        os.kill(pid, signal.SIGKILL)
+    except (FileNotFoundError, ProcessLookupError):
+        pass
 
 
 def tool_failure(path, cause):

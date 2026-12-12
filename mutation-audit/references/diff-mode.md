@@ -43,6 +43,11 @@ catch, and leave the rest: some mutants cannot change behavior.
 A test that runs the installed copy of the module (an absolute path under
 `~/.agents/skills`) never sees the mutant, which then survives.
 
+**Cost.** One test run per mutant. A whole new module against a slow suite
+runs for as long as the hour limit; run it in the background. A stopped run
+(SIGINT, SIGTERM, SIGHUP) removes its worktree and test processes; a SIGKILL
+cannot, and `git worktree list` then shows the leftover.
+
 ## Against single-diff witness mode
 
 | | Diff-scoped mode | Single-diff witness mode |

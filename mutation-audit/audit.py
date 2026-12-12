@@ -173,9 +173,12 @@ def _run_bounded(args, target):
         ) from None
     try:
         out, err = proc.communicate(timeout=limit)
-    except subprocess.TimeoutExpired:
-        os.killpg(proc.pid, signal.SIGKILL)
+    except BaseException as exc:  # a timeout, or this run being interrupted
+        auditlib.kill_tree(proc.pid)
+        os.killpg(proc.pid, signal.SIGKILL)  # reparented members of the group
         proc.communicate()
+        if not isinstance(exc, subprocess.TimeoutExpired):
+            raise
         raise Inconclusive(
             f"`{' '.join(args)}` timed out after {limit:g}s (target {target})"
         ) from None

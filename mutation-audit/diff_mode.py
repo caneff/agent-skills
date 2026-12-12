@@ -18,6 +18,7 @@ import json
 import os
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import tempfile
@@ -234,10 +235,17 @@ def run_diff(base):
     return status
 
 
+def _stop(signum, _frame):
+    # An exception, so the throwaway worktree and the test runs are cleaned up.
+    sys.exit(128 + signum)
+
+
 def main(argv):
     if len(argv) != 3 or argv[1] != "--diff":
         print("usage: diff_mode.py --diff <base>", file=sys.stderr)
         return 2
+    for stop in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(stop, _stop)
     os.environ.update(_GIT_PLAIN_DIFF)
     try:
         return run_diff(argv[2])

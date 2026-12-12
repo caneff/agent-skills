@@ -2,8 +2,10 @@
 run as the worker runs it: in a small git repo, with the real pinned tools."""
 
 import json
+import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -209,3 +211,31 @@ def test_the_repos_installed_dependencies_reach_the_throwaway_worktree(tmp_path)
     # Removing the worktree removes the links, not what they point at.
     assert (tmp_path / "node_modules" / "dep").exists()
     assert (tmp_path / ".venv" / "dep").exists()
+
+
+def test_a_terminated_run_leaves_no_worktree_and_no_test_process(tmp_path):
+    repo, pids = tmp_path / "repo", tmp_path / "pids"
+    repo.mkdir()
+    test = (
+        "import os\nimport time\n\nimport mod\n\n\n"
+        "def test_new():\n"
+        f"    with open({str(pids)!r}, 'a') as log:\n"
+        "        log.write(f'{os.getpid()}\\n')\n"
+        "    time.sleep(60)\n"
+    )
+    base = _repo(repo, {"mod.py": OLD, "mod_test.py": test}, {"mod.py": NEW})
+    run = subprocess.Popen(
+        [sys.executable, DIFF_MODE, "--diff", base],
+        cwd=repo,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    deadline = time.monotonic() + 30
+    while not (pids.exists() and pids.read_text().strip()):
+        assert time.monotonic() < deadline, "the unmutated test run never started"
+        time.sleep(0.05)
+    run.terminate()
+    assert run.wait(timeout=30) != 0
+    assert _git(repo, "worktree", "list").count("\n") == 1
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pids.read_text().split()[0]), 0)
