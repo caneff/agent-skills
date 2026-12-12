@@ -155,7 +155,7 @@ search found.
 ## Pipeline notes
 
 `/wayfinder` is for work that outgrows one session — a shared map of decision
-tickets. `/grill-me` runs when scope, assumptions, or decisions are fuzzy, and
+tickets. `/grill-with-docs` runs when scope, assumptions, or decisions are fuzzy, and
 `/to-spec` only when the work needs more than one session. An existing PRD
 doesn't replace `/to-spec` if decisions changed since. Why: a PRD written
 before a decision changed builds the old decision.

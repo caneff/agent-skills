@@ -52,7 +52,7 @@ doc-vs-code contradiction is mine to rule on: report both sides.
 
 # Work
 
-- Non-trivial work goes `/grill-me` → `/to-spec` → `/to-tickets` →
+- Non-trivial work goes `/grill-with-docs` → `/to-spec` → `/to-tickets` →
   `/implement`; never shortcut to `/implement` unless told.
 - A research finding I might reuse goes into the repo before it goes into
   chat.
