@@ -675,3 +675,23 @@ def test_check_step_validates_without_rendering(tmp_path):
     assert mod.check(_args(mod, tmp_path)).lines == 1
     with pytest.raises(mod.BadInput, match="needs --spec"):
         mod.check(_args(mod, tmp_path, axis="spec"))
+
+
+@pytest.mark.parametrize(
+    "round_flags, name",
+    [((), "rules-wanted-1395.jsonl"), (("--round", "2", "--first-id", "S1", "--first-id", "OE1"), "rules-wanted-1395-r2.jsonl")],
+)
+def test_the_standards_brief_names_its_own_rules_wanted_sidecar(wt, diff, home, round_flags, name):
+    """#2422: a file of its own, never the findings sidecar, whose every line owes a disposition."""
+    code, brief, err = render(wt, diff, *round_flags)
+    assert code == 0, err
+    output = brief.split("## Output")[1]
+    assert f"~/.cache/agent-reviews/skills/{name}" in output, output
+    assert output.index(name) < output.index(".done"), "the marker is written last"
+
+
+@pytest.mark.parametrize("axis", ["spec", "correctness"])
+def test_only_the_standards_axis_is_asked_for_rules_wanted(wt, diff, axis):
+    code, brief, err = render(wt, diff, axis=axis)
+    assert code == 0, err
+    assert "rules-wanted" not in brief

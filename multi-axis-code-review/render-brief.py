@@ -217,6 +217,18 @@ def inputs_section(a, lines):
     return "\n".join(inputs)
 
 
+def rules_wanted_lines(out_dir, axis, ticket, suffix):
+    """The Standards reviewer's second sidecar (#2422). A name of its own: every line of the
+    findings sidecar owes a disposition, and a missing rule is not a finding."""
+    if axis != "standards":
+        return []
+    return [
+        f"- Rules-wanted sidecar: `{out_dir}/rules-wanted-{ticket}{suffix}.jsonl`, one line per rule under "
+        '"Rules wanted": `{"rule": "<the rule you looked for>", "file": "<path>", "hunk": "<quoted hunk>"}`. '
+        "Empty file when you wanted none."
+    ]
+
+
 def output_section(a, ids):
     out_dir = f"~/.cache/agent-reviews/{a.repo}"  # a.repo is folded in main
     n, axis, rnd = a.ticket, a.axis, a.round
@@ -235,6 +247,7 @@ def output_section(a, ids):
             f"- Findings sidecar: `{out_dir}/{sidecar_name(axis, n, rnd)}`, one line per finding: `{SIDECAR[axis]}`. "
             "Empty file when you found nothing.",
             *id_lines,
+            *rules_wanted_lines(out_dir, axis, n, suffix),
             f"- Then the empty completion marker `{out_dir}/{sidecar_name(axis, n, rnd, 'done')}`, last, once the sidecar is complete.",
             f"- Then `python3 ~/.agents/skills/multi-axis-code-review/review_ledger.py append --repo {a.repo} "
             f"--ticket {n} --type {axis}"

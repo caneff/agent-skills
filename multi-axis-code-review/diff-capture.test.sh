@@ -105,6 +105,11 @@ run_block() { # <rev> -> prints the published path
 }
 
 mkdir -p "$scratch/home"
+# #2422: the rules-wanted lines outlive the prune, since a rule counts only on its
+# second occurrence, which can be weeks later. The control file shows the prune ran.
+cache="$(cd "$repo" && HOME="$scratch/home" python3 "$here/review_ledger.py" cache-dir)" || { echo "FAIL: cache-dir" >&2; exit 1; }
+mkdir -p "$cache"
+touch -d '40 days ago' "$cache/rules-wanted-1.jsonl" "$cache/review-standards-1.md"
 first_path="$(run_block "$rev_b")"
 [ -n "$first_path" ] && [ -f "$first_path" ] || {
   echo "FAIL: § 4's block published no capture at $rev_b" >&2; fail=1; }
@@ -113,6 +118,9 @@ first_sum="$(md5sum <"$first_path")"
 second_path="$(run_block "$rev_c")"
 [ -n "$second_path" ] && [ -f "$second_path" ] || {
   echo "FAIL: § 4's block published no capture at $rev_c" >&2; fail=1; }
+
+[ -f "$cache/rules-wanted-1.jsonl" ] || { echo "FAIL: § 4's prune removed a rules-wanted file" >&2; fail=1; }
+[ ! -e "$cache/review-standards-1.md" ] || { echo "FAIL: § 4's prune did not run over an old report" >&2; fail=1; }
 
 if [ "$first_path" = "$second_path" ]; then
   echo "FAIL: two captures of issue 937 at distinct revisions share one path: $first_path" >&2
@@ -130,7 +138,7 @@ if cmp -s "$first_path" "$second_path"; then
   fail=1
 fi
 # No temp file is left behind to be handed to an axis or to stall merge-cleanup.
-leftovers="$(find "$(dirname "$first_path")" -maxdepth 1 -type f ! -name '*.patch' | wc -l)"
+leftovers="$(find "$(dirname "$first_path")" -maxdepth 1 -type f ! -name '*.patch' ! -name 'rules-wanted-*' | wc -l)"
 [ "$leftovers" -eq 0 ] || {
   echo "FAIL: the block left $leftovers non-patch file(s) beside the captures" >&2; fail=1; }
 
