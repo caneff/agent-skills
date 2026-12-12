@@ -309,7 +309,7 @@
           },
           {
             "type": "command",
-            "command": "bash /home/caneff/.agents/skills/flow/cron-check.sh --hook || true",
+            "command": "bash /home/caneff/.agents/skills/flow/cron-check.sh --hook",
             "statusMessage": "Checking cron jobs"
           }
         ]

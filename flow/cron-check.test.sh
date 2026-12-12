@@ -43,10 +43,13 @@ ran boom 0; run
 says "one clean run clears the notice"
 
 fixture unrecorded; tab "$(line never 1d)"; run
-says "a tagged job with no record prints a line" '^cron job never: no job-run record'
+says "a tagged job with no record prints a line" '^cron job never: no job-run record \(never run, record pruned after 14 days, or not wrapped'
 
 fixture stale; tab "$(line old 1d)"; ran old 0; aged old; run
 says "a clean run older than twice every: prints a line" '^cron job old: no run since 2020-01-01T00:00:00Z \(every:1d\)$'
+
+fixture garbled; tab "$(line bad 1d)"; ran bad 0; sed -i 's/^ended=.*/ended=not-a-date/' "$(record bad)/exit"; run
+says "an unreadable end time prints a line" '^cron job bad: unreadable job-run record: finished cron-bad rc=0'
 
 fixture units; tab "$(line m 5m)" "$(line h 2h)" "$(line w 1w)"
 for t in m:9:11 h:3:5 w:13:15; do
@@ -91,14 +94,16 @@ says "a crontab that cannot be read prints a line" '^cron check: crontab -l fail
 
 fixture hook; tab "$(line boom 1d)"; ran boom 3; run --hook
 if [ "$rc" = 0 ] && jq -e '(.systemMessage | test("^cron job boom: exit 3 at "))
-    and .hookSpecificOutput.hookEventName == "SessionStart"
-    and .hookSpecificOutput.additionalContext == .systemMessage' <<<"$out" >/dev/null 2>&1
-then echo "PASS: --hook shows the lines to the user and to Claude"
+    and (keys == ["systemMessage"])' <<<"$out" >/dev/null 2>&1
+then echo "PASS: --hook shows the lines to the user only"
 else echo "FAIL: --hook output: rc=$rc $out"; fails=1; fi
+printf '#!/bin/sh\nexit 1\n' > "$BIN/jq"; chmod +x "$BIN/jq"; run --hook
+says "--hook falls back to plain lines when jq fails" '^cron job boom: exit 3 at '
+rm "$BIN/jq"
 ran boom 0; run --hook
 says "--hook prints nothing when healthy"
 
-if jq -e '[.hooks.SessionStart[].hooks[].command] | any(test("/flow/cron-check\\.sh --hook"))' \
+if jq -e '[.hooks.SessionStart[].hooks[].command] | any(test("/flow/cron-check\\.sh --hook$"))' \
   "$here/claude/settings.json" >/dev/null 2>&1
 then echo "PASS: SessionStart runs cron-check.sh --hook"
 else echo "FAIL: no SessionStart hook runs cron-check.sh --hook"; fails=1; fi

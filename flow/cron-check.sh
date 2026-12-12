@@ -2,16 +2,18 @@
 # Print one line per failed unattended cron job (#1424), for a SessionStart
 # hook. `crontab -l` is the only list of jobs. A job is a line ending in
 #   # job:<tag> every:<n><m|h|d|w>
-# that runs its command through `job-run --name cron-<tag> -- <cmd>`, whose
-# record is what is read here. A line with no `# job:` comment is not a job.
+# that runs its command through `job-run --name cron-<tag> --memory 0 -- <cmd>`,
+# whose record is what is read here. --memory 0 because a launch job-run refuses
+# for memory leaves the previous clean record in place. A line with no `# job:`
+# comment is not a job.
 # A job fails on a non-zero exit, a kill (no exit record), no record at all, or
 # nothing newer than twice its `every:` (cron itself not running). The next
 # clean run clears its line. Prints nothing when all is healthy and always
 # exits 0: the lines are the report.
 # job-run drops a record 14 days old, so an `every:` of 7d or more can read as
 # "no job-run record" instead of "no run since".
-# --hook prints the lines as SessionStart hook JSON: plain stdout reaches only
-# the model, `systemMessage` is what the user sees.
+# --hook prints the lines as SessionStart hook JSON with `systemMessage`, which
+# the user sees and the model does not: a cron failure is not a session's task.
 # Usage: cron-check.sh [--hook]
 set -uo pipefail
 jobrun="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/bin/job-run"
@@ -38,12 +40,15 @@ check() {
       when="no run since $ended" ;;
     10)
       # A run holds its name, so cron's later runs are skipped while it lives.
-      local dir="$HOME/.cache/agent-jobs/$name"
-      at=$(stat -c %Y "$dir/pid" 2>/dev/null || stat -c %Y "$dir" 2>/dev/null) ||
+      # "starting" (no pid yet) has no start time and is healthy.
+      [[ $out == starting* ]] && return
+      local started
+      started=$(sed -n 's/.* started=\([^ ]*\).*/\1/p' <<<"$out")
+      at=$(date -d "${started:-unreadable}" +%s 2>/dev/null) ||
         { echo "cron job $tag: unreadable job-run record: $out"; return; }
-      when="still running since $(date -u -d "@$at" +%FT%TZ)" ;;
+      when="still running since $started" ;;
     11) echo "cron job $tag: killed (no exit record); see job-run --status $name"; return ;;
-    12) echo "cron job $tag: no job-run record (never run, or not wrapped in job-run --name $name)"; return ;;
+    12) echo "cron job $tag: no job-run record (never run, record pruned after 14 days, or not wrapped in job-run --name $name)"; return ;;
     *) echo "cron job $tag: cannot read its job-run status: $out"; return ;;
   esac
   [ $(($(date +%s) - at)) -le $((2 * 10#$n * secs)) ] || echo "cron job $tag: $when (every:$n$unit)"
@@ -71,9 +76,6 @@ report() {
 
 lines=$(report)
 [ -n "$lines" ] || exit 0
-if [ -n "$hook" ]; then
-  jq -nc --arg m "$lines" '{systemMessage: $m,
-    hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: $m}}'
-else
-  printf '%s\n' "$lines"
-fi
+# A failing jq falls back to the plain lines, never to silence.
+[ -n "$hook" ] && jq -nc --arg m "$lines" '{systemMessage: $m}' 2>/dev/null && exit 0
+printf '%s\n' "$lines"

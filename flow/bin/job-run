@@ -197,7 +197,8 @@ verdict() { # verdict <name> ; prints the line, returns the code
     return 10
   fi
   if [ "$up" = 1 ]; then
-    echo "alive $n pid=$pid last=$(tail -n 1 "$dir/progress" 2>/dev/null | cut -d' ' -f1)"
+    # started is the pid file's write time, written once when the run begins.
+    echo "alive $n pid=$pid last=$(tail -n 1 "$dir/progress" 2>/dev/null | cut -d' ' -f1) started=$(date -u -r "$dir/pid" +%FT%TZ 2>/dev/null)"
     return 10
   fi
   last=$(tail -n 1 "$dir/progress" 2>/dev/null)

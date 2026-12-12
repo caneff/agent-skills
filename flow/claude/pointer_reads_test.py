@@ -435,6 +435,31 @@ def test_install_cron_adds_the_line_once(rc):
     assert "pointer_reads.py recount" in cron
 
 
+def test_the_installed_line_is_a_job_the_cron_check_reads(rc):
+    rc.crontab_file.write_text("")
+    out = subprocess.run(
+        [sys.executable, str(SCRIPT), "install-cron"],
+        capture_output=True,
+        text=True,
+        env=rc.env,
+    )
+    assert out.returncode == 0, out.stderr
+    line = rc.crontab_file.read_text()
+    assert (
+        "/.local/bin/job-run --name cron-pointer-reads-recount --memory 0 -- python3 "
+        in line
+    )
+    check = subprocess.run(
+        ["bash", str(SCRIPT.parents[1] / "cron-check.sh")],
+        capture_output=True,
+        text=True,
+        env={**rc.env, "HOME": str(rc.tmp)},
+    )
+    assert check.stdout.startswith(
+        "cron job pointer-reads-recount: no job-run record"
+    ), check.stdout + check.stderr
+
+
 def test_install_cron_from_a_worktree_names_the_primary_checkout(rc):
     # merge-cleanup deletes the worktree the install ran from, so the line
     # must name the primary checkout: here rc.root, run from a linked

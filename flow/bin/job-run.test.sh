@@ -488,6 +488,10 @@ case "$got" in
   10\|alive*) ok "a running job reports alive, exit 10" ;;
   *) no "a running job reports alive, exit 10" "$got" ;;
 esac
+case "$got" in
+  *" started="20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]T*Z) ok "the alive line carries the start time" ;;
+  *) no "the alive line carries the start time" "$got" ;;
+esac
 kill -TERM "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
 
 oneline=1

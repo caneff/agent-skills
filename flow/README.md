@@ -51,14 +51,12 @@ out of the listed files.
 
 ## Unattended cron jobs
 
-`cron-check.sh` (a SessionStart hook) prints one line per failed cron job: a
-non-zero exit, a kill, no `job-run` record, or no run within twice the declared
-interval (#1424). A healthy crontab prints nothing, and the next clean run
-clears a line. It reads `crontab -l`, and a line is a job only when it is in
-this form:
+`cron-check.sh` (a SessionStart hook) prints one line per failed cron job
+(#1424); its header says what counts as failed. It reads `crontab -l`, and a
+line is a job only when it is in this form:
 
 ```
-<schedule> <abs path>/job-run --name cron-<tag> -- <cmd>  # job:<tag> every:<n><m|h|d|w>
+<schedule> <abs path>/job-run --name cron-<tag> --memory 0 -- <cmd>  # job:<tag> every:<n><m|h|d|w>
 ```
 
 ## Restore on a fresh machine
