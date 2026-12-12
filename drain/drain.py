@@ -76,6 +76,11 @@ building another ticket (#2301).
 `--max` stops the loop after that many tickets (a bundle counts all of its
 tickets); `--once` stops after one bundle.
 
+A PR whose body does not call its door two-way (`pr_settle.door_refusal`, #2424)
+is not merged: once the checks below pass it is handed to Chris with that
+reason and the merge, deploy and cleanup lines, with no retry. Nothing failed,
+so it ends a run of failures, as a merge does.
+
 Then it checks (the PR is not draft, CLEAN once `implement/pr_settle.py` has
 waited out UNKNOWN and running checks (#1526), closes the anchor within the
 bundle cap, and the repo's per-change command passes on the PR merged into
@@ -162,6 +167,11 @@ run to reopen its run file (`runfile.py resume`), and waits for it as for any ru
 restart is the one try the resume gets: if it fails to start it stops the drain (the
 bundle stays resumable, and counts toward no handoff), and a restarted run that then
 ends with no PR is handed over as any failed build is.
+A PR whose settle fails only on a failed check first has that check's Actions runs
+re-run once (`gh run rerun <run> --failed`, #2403), since a runner fault (a failed apt
+fetch) is a red check with no code failure: drain logs `re-ran failed checks on <pr>: run
+<id>` and settles again, and only a check still red is a failed bundle. One re-run per
+head sha; a failed check with no Actions run behind it is a failed bundle at once.
 A bundle that fails, other than idle or blocked with no PR (the resume was its try),
 is given one more try by prompting the same worker with
 the reason (waiting for it to start working before it looks again); a second
@@ -395,6 +405,16 @@ class Deferred(Exception):
 
 class Hold(DrainError):
     """A failure the worker cannot fix: the PR goes to Chris at once, with no retry."""
+
+
+class DoorHold(Hold):
+    """The PR body does not call the change two-way (#2424): the merge is Chris's,
+    as a `ready-for-human` ticket's is."""
+
+
+class DoorReason(str):
+    """The hand-off reason of a `DoorHold`. The build did not fail, so
+    `record_bundle` ends the run of failures on it, as a merge does."""
 
 
 class VisualHold(Hold):
@@ -1949,16 +1969,25 @@ def verify_pr(ctx, branch, anchor, kind):
     """The PR's settled view: not draft and CLEAN, waited for rather than
     refused on UNKNOWN or a check still running (`pr_settle.py` has the
     limits), then its closures and the seam."""
-    try:
-        view = pr_settle.settle(
+
+    def settle():
+        return pr_settle.settle(
             pr_settle.gh_reader(
                 branch,
                 ctx.repo,
-                "number,url,closingIssuesReferences,body",
+                "number,url,closingIssuesReferences",
                 tracker=ctx.tracker,
             ),
             ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker),
         )
+
+    try:
+        try:
+            view = settle()
+        except pr_settle.FailedCheckError as exc:
+            if not rerun_failed_checks(ctx, branch, exc):
+                raise
+            view = settle()  # the one re-run is spent: a second red is the PR's
     except pr_settle.SettleError as exc:
         url = (exc.view or {}).get("url")
         raise DrainError(f"{url} {exc}" if url else str(exc)) from exc
@@ -1991,6 +2020,61 @@ def verify_pr(ctx, branch, anchor, kind):
     check_merge(ctx, branch, view)
     visual_check(ctx, branch, view)
     return view
+
+
+# `(repo, head sha)` whose failed checks were re-run: one re-run per head
+RERAN_HEADS = set()
+
+
+RERUN_SETTLE_STATES = {"UNSTABLE", "BLOCKED", "CLEAN"}  # a red check is the only fault
+RERUN_WAIT_SECONDS = float(
+    os.environ.get("DRAIN_RERUN_WAIT", 120)
+)  # how long GitHub may keep showing the failed run; a test sets it low
+
+
+def rerun_failed_checks(ctx, branch, exc):
+    """Re-run the Actions runs behind a failed check, once per head sha (#2403): a
+    runner fault (a failed apt fetch) is a red check with no code failure, and
+    handing the PR to Chris for it costs a human turn. Then wait until the PR no
+    longer reads the old failure, so the caller's settle sees the re-run, not the
+    red it replaced. True when a re-run was started; False when the PR has a
+    fault besides the red check (a conflict), a failed check has no run to
+    re-run, the head was re-run already, or a re-run call failed."""
+    runs = exc.failed_runs
+    view = exc.view or {}
+    key = (ctx.repo, view.get("headRefOid"))
+    if (
+        not runs
+        or not key[1]
+        or view.get("mergeStateStatus") not in RERUN_SETTLE_STATES
+        or key in RERAN_HEADS  # the worker's retry reads the same red head
+    ):
+        return False
+    read = pr_settle.gh_reader(branch, ctx.repo, tracker=ctx.tracker)
+    # `gh run rerun --failed` is refused while the run still has a job going, and
+    # `settle` fails on the first red check: wait for the siblings to finish.
+    deadline = time.monotonic() + pr_settle.CHECKS_SECONDS
+    while pr_settle.classify(read()["statusCheckRollup"])[0]:
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(pr_settle.POLL_SECONDS)
+    try:
+        for run_id in runs:
+            ctx.tracker.rerun_failed(run_id)
+    except tracker.TrackerError as err:
+        say(f"re-run of failed checks refused on {view.get('url') or branch}: {err}")
+        return False
+    RERAN_HEADS.add(key)  # only a re-run that started is the head's one
+    say(
+        f"re-ran failed checks on {view.get('url') or branch}: "
+        f"run {', '.join(map(str, runs))} ({exc})"
+    )
+    deadline = time.monotonic() + RERUN_WAIT_SECONDS
+    while time.monotonic() < deadline:
+        if not pr_settle.classify(read()["statusCheckRollup"])[1]:
+            break
+        time.sleep(pr_settle.POLL_SECONDS)
+    return True
 
 
 def check_merge(ctx, branch, view):
@@ -2539,6 +2623,21 @@ def no_pane_no_pr(ctx, agent, branch):
         raise DrainStop(str(exc)) from exc
 
 
+def chris_lines(ctx, branch, view):
+    """The merge, deploy and cleanup lines of a PR handed to Chris to merge
+    (`implement/SKILL.md` § The merge, the one exception)."""
+    root = shlex.quote(ctx.root)
+    return (
+        "Nothing failed, the merge is yours: "
+        f"`! gh pr merge {view['number']} --repo {ctx.repo} --squash "
+        f"--match-head-commit {view['headRefOid']}` then "
+        f"`! cd {root} && git pull --ff-only && python3 "
+        "~/.agents/skills/implement/selector_check.py deploy --root . "
+        f"--before {view['before']}` then "
+        f"`! cd {root} && merge-cleanup --repo {root} {branch}`"
+    )
+
+
 def work(ctx, anchor, others, resumed, started, kind):
     """`([result, ...], None)` or `(None, the second failure's one-line reason)`;
     appends the bundle's tickets to `started` once its worker exists.
@@ -2629,6 +2728,10 @@ def work(ctx, anchor, others, resumed, started, kind):
                     view["headRefOid"],
                     ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker),
                 )
+            except pr_settle.OneWayError as exc:
+                raise DoorHold(
+                    f"{view['url']} {exc}. {chris_lines(ctx, branch, view)}"
+                ) from exc
             except pr_settle.SettleError as exc:
                 raise DrainError(f"{view['url']} {exc}") from exc
         except Deferred as exc:
@@ -2640,7 +2743,9 @@ def work(ctx, anchor, others, resumed, started, kind):
         except DrainError as exc:
             reason = one_line(
                 exc,
-                VISUAL_REASON_CHARS if isinstance(exc, VisualHold) else REASON_CHARS,
+                VISUAL_REASON_CHARS
+                if isinstance(exc, (VisualHold, DoorHold))
+                else REASON_CHARS,
             )
             if not started:  # a failure before the announce (a dispatch that failed after the claim): the bundle was still worked
                 announce(ctx, anchor, bundle, kind)
@@ -2648,7 +2753,7 @@ def work(ctx, anchor, others, resumed, started, kind):
             # no second try for an `IdleAfterResume` (the resume was one, or the worker is
             # blocked on a dialog) and a `Hold` is nothing the worker can fix
             if isinstance(exc, (IdleAfterResume, Hold)):
-                return None, reason
+                return None, DoorReason(reason) if isinstance(exc, DoorHold) else reason
         else:
             return finish(ctx, anchor, branch, view, kind), None
     return None, reason
@@ -2915,7 +3020,8 @@ def record_bundle(ctx, prog, anchor, kind, results, reason):
     say(f"bundle ended: {refs(bundle)}  handed to Chris: {reason}")
     prog.started.clear()
     prog.handed.append((bundle, reason))
-    prog.done, prog.failures = prog.done + len(bundle), prog.failures + 1
+    prog.done = prog.done + len(bundle)
+    prog.failures = 0 if isinstance(reason, DoorReason) else prog.failures + 1
     return consecutive_failure_stop(ctx, prog.failures)
 
 

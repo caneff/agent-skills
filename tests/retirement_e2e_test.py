@@ -107,7 +107,7 @@ def test_the_grouping_flag_is_gone(repo):
     assert "--one-each" in got.stderr
 
 
-def test_dispatch_holds_the_clump_a_live_workspace_overlaps(tmp_path, repo):
+def test_dispatch_goes_past_the_clump_a_live_workspace_overlaps(tmp_path, repo):
     home = tmp_path / "home"
     home.mkdir()
     assert (
@@ -163,8 +163,10 @@ def test_dispatch_holds_the_clump_a_live_workspace_overlaps(tmp_path, repo):
         home=home,
     )
     assert got.returncode == 0, got.stdout + got.stderr
-    assert "dispatch  #3" in got.stdout, got.stdout
-    assert "held      #2" in got.stdout, got.stdout
+    # A shared file holds nothing by default (#2357): #2 goes out, and the
+    # overlap is said.
+    assert "dispatch  #2" in got.stdout, got.stdout
+    assert "overlap   #2  dispatched past #1" in got.stdout, got.stdout
 
 
 def test_drain_runs_off_the_moved_frontier():

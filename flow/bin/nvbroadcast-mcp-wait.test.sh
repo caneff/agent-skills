@@ -35,7 +35,8 @@ run() {
   rm -f "$tmp/log" "$tmp/curl-stdin"
   echo "$1" >"$tmp/up_at"
   out=$(printf 'request line\n' | FAKE_DIR="$tmp" NVB_CURL="${3:-$tmp/curl}" \
-    NVB_EXE="$tmp/server" NVB_CAP_SECONDS="$2" timeout 20 bash "$script" 2>"$tmp/err")
+    NVB_EXE="$tmp/server" NVB_CAP_SECONDS="$2" WSL_INTEROP_SOCKET_DIR="$tmp/no-sockets" \
+    timeout 20 bash "$script" 2>"$tmp/err")
   rc=$?
   log=$(tr '\n' ' ' <"$tmp/log" 2>/dev/null)
 }

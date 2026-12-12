@@ -151,12 +151,34 @@ elif args[:2] == ["pr", "view"]:
         pr["status"] = seq[min(pr.get("reads", 0), len(seq) - 1)]
         pr["reads"] = pr.get("reads", 0) + 1
         save()
+    lag = int(os.environ.get("RERUN_LAG", 0))  # reads that still show the replaced red run
+    if state.get("reruns") and pr.get("lagged", 0) < lag:
+        pr["lagged"] = pr.get("lagged", 0) + 1
+        save()
+        state["reruns"] = []  # shown as before the re-run, for this read only
+    green = state.get("reruns") and not os.environ.get("RERUN_FAILS")
+    if green:
+        pr["status"] = "CLEAN"  # the re-run went green, so GitHub reads the PR CLEAN
+    sibling = []  # `SIBLING_READS`: a second job still running for this many reads
+    if pr.get("sib", 0) < int(os.environ.get("SIBLING_READS", 0)) and not state.get("reruns"):
+        pr["sib"] = pr.get("sib", 0) + 1
+        save()
+        sibling = [dict(__typename="CheckRun", name="slow", status="IN_PROGRESS", conclusion="")]
     out({"isDraft": pr["draft"], "mergeStateStatus": pr["status"], "state": "OPEN",
-         "statusCheckRollup": [dict(__typename="CheckRun", name="gate", status="COMPLETED",
-                                    conclusion=os.environ.get("CHECK_CONCLUSION", "SUCCESS"))],
+         "statusCheckRollup": sibling + [dict(__typename="CheckRun", name="gate", status="COMPLETED",
+                                    detailsUrl=os.environ.get("CHECK_URL", "https://github.com/o/r/actions/runs/777/job/1"),
+                                    conclusion="SUCCESS" if green else os.environ.get("CHECK_CONCLUSION", "SUCCESS"))],
          "headRefOid": pr["head"], "url": pr["url"], "number": pr["number"],
          "closingIssuesReferences": [dict(number=n) for n in pr["closes"]], "body": pr.get("body", ""),
          "mergeCommit": {"oid": "m" + pr["head"]}})
+elif args[:2] == ["run", "rerun"]:
+    # `RERUN_FAILS` makes the re-run red again; `RERUN_REFUSED` makes the call itself fail
+    if os.environ.get("RERUN_REFUSED"):
+        sys.stderr.write("fake gh: rerun refused\n"); sys.exit(1)
+    assert "--failed" in args
+    state.setdefault("reruns", []).append(args[2])
+    state.setdefault("sib_at_rerun", state["prs"][next(iter(state["prs"]))].get("sib", 0))
+    save()
 elif args[:2] == ["pr", "merge"]:
     branch = next(b for b, p in state["prs"].items() if str(p["number"]) == args[2])
     pr = state["prs"][branch]
@@ -227,7 +249,8 @@ print(env.get("CHOOSER_SAY") or "thinking...\ndrain bundle: " + " ".join([anchor
 # the commit before main's tip), SPEC_SLICES (what a `--spec` dispatch's run
 # claims and its PR closes beside the spec), PR_AGENTS (the `AGENTS.md` the PR
 # commits in place of main's), SEAM_AT (the PR body's lines after its
-# `Closes`, `{head}` standing for the PR's head; unset, the body is bare).
+# `Closes`, `{head}` standing for the PR's head), DOOR (the body's door line,
+# two-way unless set; empty leaves it out).
 STUB_DISPATCH = r"""#!/usr/bin/env python3
 import json, os, subprocess, sys
 env, argv = os.environ, sys.argv[1:]
@@ -321,8 +344,8 @@ st = json.load(open(env["FAKE_STATE"]))
 st["prs"][branch] = {"number": 100 + int(n), "url": "https://example.test/pull/%d" % (100 + int(n)),
                      "head": head, "closes": closes, "draft": n in env.get("DRAFT_TICKETS", "").split(),
                      "status": env.get("STATUS", "CLEAN")}
-if env.get("SEAM_AT"):
-    st["prs"][branch]["body"] = "Closes #%s\n\n%s\n" % (n, env["SEAM_AT"].replace("{head}", head))
+st["prs"][branch]["body"] = "Closes #%s\n\n%s\n%s\n" % (
+    n, env.get("DOOR", "Door: two-way: nothing"), env.get("SEAM_AT", "").replace("{head}", head))
 if env.get("PR_ON_PROMPT"):  # built, but the PR is not up until the worker is prompted
     st.setdefault("held_prs", {})[branch] = st["prs"].pop(branch)
 json.dump(st, open(env["FAKE_STATE"], "w"))
@@ -1067,7 +1090,64 @@ def test_an_unknown_pr_is_waited_on_until_clean(sb):
 
 def test_a_failed_check_is_a_failed_build_without_a_wait(sb):
     sb.write_state({1: {}})
-    sb.drain("--once", env={"STATUS": "UNSTABLE", "CHECK_CONCLUSION": "FAILURE"})
+    sb.drain("--once", env=dict(RED, RERUN_FAILS="1"))
+    assert "merged" not in sb.state()
+    assert "has a failed check: gate" in sb.handed_comment(1)[0]
+
+
+RED = {
+    "STATUS": "UNSTABLE",
+    "CHECK_CONCLUSION": "FAILURE",
+    "DRAIN_RERUN_WAIT": "0.3",  # the wait for a replaced red run, short
+    "PR_SETTLE_POLL": "0",
+}
+
+
+def test_a_failed_check_is_rerun_once_and_a_green_rerun_merges(sb):
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env=RED)
+    assert sb.state()["reruns"] == ["777"]
+    assert "re-ran failed checks" in r.stdout and "run 777" in r.stdout
+    assert [m[0] for m in sb.state()["merged"]] == [[1]]
+
+
+def test_a_rerun_waits_for_the_sibling_jobs_still_running(sb):
+    # GitHub refuses `rerun --failed` on a run with a job going; `settle` fails on the first red
+    sb.write_state({1: {}})
+    sb.drain("--once", env=dict(RED, SIBLING_READS="3"))
+    assert sb.state()["sib_at_rerun"] == 3
+    assert [m[0] for m in sb.state()["merged"]] == [[1]]
+
+
+def test_a_check_still_red_after_its_rerun_is_handed_over(sb):
+    sb.write_state({1: {}})
+    sb.drain("--once", env=dict(RED, RERUN_FAILS="1"))
+    assert sb.state()["reruns"] == ["777"]  # once, not once per try
+    assert "merged" not in sb.state()
+    assert "has a failed check: gate" in sb.handed_comment(1)[0]
+
+
+def test_a_rerun_is_waited_on_while_github_still_shows_the_old_red(sb):
+    sb.write_state({1: {}})
+    sb.drain("--once", env=dict(RED, RERUN_LAG="2", PR_SETTLE_POLL="0"))
+    assert [m[0] for m in sb.state()["merged"]] == [[1]]
+    assert sb.state()["reruns"] == ["777"]
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"CHECK_URL": "https://example.com/ci/9"},
+        {"RERUN_REFUSED": "1"},
+        {"STATUS": "DIRTY"},  # a conflict is no runner fault
+    ],
+)
+def test_a_failed_check_with_nothing_to_rerun_is_handed_over_as_before(sb, env):
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env=dict(RED, **env))
+    assert "reruns" not in sb.state()
+    assert "re-ran failed checks" not in r.stdout
+    assert ("refused" in r.stdout) == ("RERUN_REFUSED" in env)
     assert "merged" not in sb.state()
     assert "has a failed check: gate" in sb.handed_comment(1)[0]
 
@@ -1079,7 +1159,11 @@ def test_a_base_branch_modified_refusal_is_retried(sb):
 
 
 @pytest.mark.parametrize(
-    "env", [{"STATUS": "DIRTY"}, {"STATUS": "UNSTABLE", "CHECK_CONCLUSION": "FAILURE"}]
+    "env",
+    [
+        {"STATUS": "DIRTY"},
+        dict(RED, RERUN_FAILS="1"),
+    ],
 )
 def test_a_pr_the_wait_refuses_never_reaches_the_seam(sb, env):
     # `verify_pr`'s own settle, not the merge's: the seam is a full test run,
@@ -1567,6 +1651,7 @@ def test_a_rerun_checks_an_open_pr_without_rebuilding(sb):
         "head": sb.git(wt, "rev-parse", "HEAD"),
         "draft": False,
         "status": "CLEAN",
+        "body": "Door: two-way: nothing",
     }
     sb.save(st)
     r = sb.drain("--once")
@@ -3688,6 +3773,7 @@ def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(
         "mergeStateStatus": "CLEAN",
         "statusCheckRollup": [],
         "closingIssuesReferences": [{"number": 1}],
+        "body": "Door: two-way: nothing",
     }
     mem = tracker.MemoryTracker(
         [mem_issue(1, ["ready-for-agent"], body="## Blocked by\n\nNone\n")],
@@ -5473,3 +5559,39 @@ def test_a_candidates_file_beside_the_run_files_is_not_read_as_a_run(
     monkeypatch.setattr(d, "claimed_slices", lambda ctx, spec: [2, 3])
     (subagent_run.cache / "run-1.candidates.json").write_text("[")
     assert d.slices_working(ctx, 1) is False
+
+
+@pytest.mark.parametrize("door", ["", "Door: one-way: a version published"])
+def test_a_pr_without_a_two_way_door_goes_to_chris_and_is_not_merged_2424(sb, door):
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env={"DOOR": door})
+    assert "handed to Chris: https://example.test/pull/101 one-way door:" in r.stdout
+    assert "merged  " not in r.stdout
+    assert "ready-for-human" in sb.labels(1)
+    [comment] = sb.handed_comment(1)
+    assert "! gh pr merge 101 --repo " in comment and "--match-head-commit " in comment
+    assert "selector_check.py deploy --root . --before " in comment
+    assert "merge-cleanup --repo " in comment and "implement-1`" in comment
+    assert not [c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]]
+
+
+def test_one_way_prs_in_a_row_do_not_stop_the_loop_2424(sb):
+    sb.write_state({1: {}, 2: {}, 3: {}})
+    r = sb.drain(env={"DOOR": ""})
+    assert "bundles in a row" not in r.stdout
+    assert r.stdout.count("handed to Chris: https://") == 3, r.stdout
+
+
+def test_a_door_hold_ends_the_run_of_failures_and_its_words_alone_do_not_2424():
+    mod = _drain_mod()
+    mod.say = lambda text: None
+    mod.hand_to_chris = lambda ctx, anchor, reason, kind: [anchor]
+    ctx = type("Ctx", (), {"log_dir": "/logs"})()
+    prog = mod.Progress(None)
+    prog.failures = 1
+    door = mod.DoorReason("one-way door: money spent")
+    assert mod.record_bundle(ctx, prog, 1, mod.TICKET, None, door) is None
+    assert prog.failures == 0
+    said = "visual check: the page reads one-way door:"
+    assert mod.record_bundle(ctx, prog, 2, mod.TICKET, None, said) is None
+    assert prog.failures == 1

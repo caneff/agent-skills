@@ -153,6 +153,12 @@ def test_memory_tracker_answers_pr_and_issue_views_runs_logs_and_comments():
     assert t.run_failed_log(9) == "FAIL a"
 
 
+def test_rerun_failed_asks_gh_for_the_failed_jobs_only():
+    calls = []
+    tracker.GhTracker("o/r", run=lambda args: calls.append(args) or "").rerun_failed(5)
+    assert calls == [["run", "rerun", "5", "--repo", "o/r", "--failed"]]
+
+
 def test_memory_tracker_creates_an_issue_and_hands_back_its_url():
     t = tracker.MemoryTracker([issue(4)], repo="o/r")
     url = t.create_issue("title", "body", ["bug"])

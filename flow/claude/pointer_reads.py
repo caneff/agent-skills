@@ -58,10 +58,13 @@ def cron_line() -> str:
         ["-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"]
     ).stdout
     primary = Path(common.strip()).parent
+    # The closing `# job:` comment is what flow/cron-check.sh reads, so it is last.
     return (
-        f"17 9 * * * PATH={Path.home()}/.local/bin:/usr/bin:/bin python3 "
-        f"{primary}/flow/claude/pointer_reads.py recount "
-        f">> {Path.home()}/.cache/pointer-reads-recount.log 2>&1  {CRON_TAG}"
+        f"17 9 * * * PATH={Path.home()}/.local/bin:/usr/bin:/bin "
+        f"{Path.home()}/.local/bin/job-run --name cron-pointer-reads-recount --memory 0 -- "
+        f"python3 {primary}/flow/claude/pointer_reads.py recount "
+        f">> {Path.home()}/.cache/pointer-reads-recount.log 2>&1  "
+        f"{CRON_TAG} # job:pointer-reads-recount every:1d"
     )
 
 

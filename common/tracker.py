@@ -358,6 +358,10 @@ class GhTracker:
             raise TrackerError(f"run {run_id}: gh printed no log")
         return text.strip()
 
+    def rerun_failed(self, run_id):
+        """Re-run the failed jobs of Actions run `run_id` (`gh run rerun --failed`)."""
+        self._run(["run", "rerun", str(run_id), "--repo", self.repo, "--failed"])
+
     def create_issue(self, title, body, labels, blockers=()):
         """File an issue and return its URL. The body ends with a `## Blocked by` section
         (`with_blocked_by`), and each of `blockers` gets a native edge once the issue exists; an
@@ -730,6 +734,9 @@ class MemoryTracker:
         if run_id not in self._logs:
             raise TrackerError(f"run {run_id}: gh printed no log")
         return self._logs[run_id]
+
+    def rerun_failed(self, run_id):
+        self._check("rerun_failed", run_id)
 
     def create_issue(self, title, body, labels, blockers=()):
         self._check("create_issue")

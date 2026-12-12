@@ -69,6 +69,17 @@ env -u CLAUDE_CODE_SESSION_ID "$job_run" --name owned -- true >/dev/null 2>&1
   && ok "a rerun outside a session empties the previous run's session" \
   || no "a rerun outside a session empties the previous run's session" "$(cat "$jobs_dir/owned/session" 2>&1)"
 
+# The job-wake mod wakes the agent named here, not the lead (#1902); a rerun
+# without --agent is the lead's, so the previous run's launcher goes.
+"$job_run" --agent a-builder --name launched -- true >/dev/null 2>&1
+[ "$(cat "$jobs_dir/launched/launcher" 2>&1)" = "a-builder" ] \
+  && ok "--agent records the launching agent in launcher" \
+  || no "--agent records the launching agent in launcher" "$(cat "$jobs_dir/launched/launcher" 2>&1)"
+"$job_run" --name launched -- true >/dev/null 2>&1
+[ ! -e "$jobs_dir/launched/launcher" ] \
+  && ok "a rerun with no --agent leaves no launcher" \
+  || no "a rerun with no --agent leaves no launcher" "$(cat "$jobs_dir/launched/launcher" 2>&1)"
+
 mkdir -p "$jobs_dir/order"; echo "old line" > "$jobs_dir/order/progress"; echo "old-sess" > "$jobs_dir/order/session"
 CLAUDE_CODE_SESSION_ID=sess-2 "$job_run" --name order -- sh -c '
   d="$HOME/.cache/agent-jobs/order"
@@ -497,6 +508,10 @@ got=$(status_of still-going)
 case "$got" in
   10\|alive*) ok "a running job reports alive, exit 10" ;;
   *) no "a running job reports alive, exit 10" "$got" ;;
+esac
+case "$got" in
+  *" started="20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]T*Z) ok "the alive line carries the start time" ;;
+  *) no "the alive line carries the start time" "$got" ;;
 esac
 kill -TERM "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
 

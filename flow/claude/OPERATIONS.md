@@ -111,8 +111,9 @@ defines them.
   bindings: prefix keys, sidebar clicks, Shift+Enter, Wispr Flow dictation
   and Ctrl+V image paste into Claude Code were all checked working on Zed
   1.20.2. Image paste needs a live `WSL_INTEROP` in the Claude process itself:
-  `wsl-interop-repoint.sh` fixes shells and Bash tool calls, not a Claude
-  already running on a dead socket, whose clipboard then reads empty.
+  `wsl-interop-repoint.sh` fixes shells, Bash tool calls and each `claude`
+  launch from a pane shell, not a Claude already running on a dead socket,
+  whose clipboard then reads empty.
   The fix that needs no restart is in `VISUAL-INSPECTION.md` § Getting a
   pasted image to an agent as a file; until it is applied the controller
   reads the clipboard. herdr takes one client at a time — attaching from
@@ -300,8 +301,16 @@ defines them.
   however the command was spelled. When the Bash result carries a
   `job-wake: watching <n>` line, end the turn: the mod submits a prompt when
   the job ends, is killed or prints a failure line, naming the job, its
-  `--status` line and the matched line. When the result carries no such
-  line, the mod is not loaded or has not seen the run yet: launch
+  `--status` line and the matched line. A run a subagent or teammate
+  started with `job-run` in its own Bash command, or as a background call
+  the hook wraps, wakes that agent by message (#1902). The lead gets the
+  wake, naming the agent and why, when the agent is gone, failed, was
+  killed, refuses the message or cannot be looked up. A `job-run` a script
+  starts, or a spelling the mod does not read, names no agent, and its
+  run wakes the lead as before (`LAUNCH` in
+  `flow/mods/job-wake/hooks/register.ts`).
+  When the result carries no such line, the mod is not loaded or has not
+  seen the run yet: launch
   `job-run --wait <n>` as a `run_in_background` Bash call right after
   starting the job. It blocks until the run ends, prints the `--status` line
   and wakes the session; exit 13 means the wait was interrupted, not that

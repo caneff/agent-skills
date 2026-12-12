@@ -12,7 +12,8 @@ python3 implement-spec/runfile.py job      <run-id> --clump 901 --cores 8 | --no
 python3 implement-spec/runfile.py land     <run-id> --clump 901 --sha <sha>
 python3 implement-spec/runfile.py close    <run-id> --clump 901 --reason <text>
 python3 implement-spec/runfile.py pr-up    <run-id> --clump 901 --pr 950 | --clear
-python3 implement-spec/runfile.py waive    <run-id> --ticket 902 --hold shared-file|open-blocker --reason <text>
+python3 implement-spec/runfile.py waive    <run-id> --ticket 902 --hold open-blocker --reason <text>
+python3 implement-spec/runfile.py hold     <run-id> --ticket 902 --reason <text>
 python3 implement-spec/runfile.py show     <run-id>
 python3 implement-spec/runfile.py resume   <run-id> --live a,b [--controller <agent>]
 ```
@@ -36,6 +37,9 @@ python3 implement-spec/runfile.py resume   <run-id> --live a,b [--controller <ag
   ],
   "waivers": [
     {"ticket": 906, "hold": "open-blocker", "reason": "ruled: build it on the stub"}
+  ],
+  "holds": [
+    {"ticket": 907, "reason": "ruled: wait for 905 to land"}
   ]
 }
 ```
@@ -68,7 +72,14 @@ python3 implement-spec/runfile.py resume   <run-id> --live a,b [--controller <ag
 - **A waiver** (#2364) is a ruling that dispatch goes past one hold on one
   ticket, with its reason on one line. Recording the same ticket and hold again
   replaces the reason. Who reads each hold and what it does:
-  `implement-spec/SKILL.md` § Waiving a hold.
+  `implement-spec/SKILL.md` § Waiving a hold. A `shared-file` waiver written
+  before #2357 still loads and waives nothing: a shared file holds no clump by
+  default.
+- **A hold request** (#2357) is a ruling that one ticket's clump waits while it
+  overlaps a live workspace or an earlier pick, with its reason on one line.
+  Recording the same ticket again replaces the reason. A run file from before
+  hold requests has none. `implement-spec/SKILL.md` § Holding a clump on a
+  shared file.
 - **A ticket list** is digits: `901,902` or `901 902`. `9_01` and `+901` are
   refused rather than read as 901.
 - **`landed`** is the clump's squash sha, or `null`. It must be a git object

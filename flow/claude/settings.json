@@ -276,6 +276,11 @@
             "type": "command",
             "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/fast-forward-primary.sh",
             "statusMessage": "Syncing primary checkout"
+          },
+          {
+            "type": "command",
+            "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/warn-cwd-drift.sh",
+            "timeout": 10
           }
         ]
       },
@@ -306,6 +311,11 @@
             "type": "command",
             "command": "bash /home/caneff/.agents/skills/flow/install-check.sh --quiet 2>&1 || true",
             "statusMessage": "Checking the flow install"
+          },
+          {
+            "type": "command",
+            "command": "bash /home/caneff/.agents/skills/flow/cron-check.sh --hook",
+            "statusMessage": "Checking cron jobs"
           }
         ]
       },
@@ -420,6 +430,7 @@
   },
   "promptSuggestionEnabled": false,
   "autoMemoryEnabled": false,
+  "cleanupPeriodDays": 120,
   "skipDangerousModePermissionPrompt": true,
   "skipWorkflowUsageWarning": true,
   "theme": "dark-ansi",
