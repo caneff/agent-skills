@@ -776,9 +776,7 @@ committed on its own with the subject `friction: <what happened>`; the line
 itself is date, repo, what happened, what it cost (ADR 0005). The weekly retro
 reads the log; a point becomes a ticket only on its second occurrence, and
 then through the search-before-filing rule in `flow/claude/WORKFLOW.md` § Before
-filing a ticket. A second occurrence of the same error text also adds a row
-to that repo's "When something breaks" table
-(`flow/claude/SYMPTOMS.md`). The line
+filing a ticket. The line
 is a docs-only change and ships on the default branch the way any non-code
 edit does.
 
