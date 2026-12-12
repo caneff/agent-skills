@@ -12,8 +12,10 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import audit
 import diff_mode
+import fixture_identity
 
 DIFF_MODE = str(Path(__file__).resolve().parent / "diff_mode.py")
 
@@ -61,8 +63,7 @@ def _repo(root, base_files, change_files):
     """A repo with `base_files` committed, `change_files` committed on top;
     returns the base commit's sha."""
     _git(root, "init", "-q")
-    _git(root, "config", "user.name", "fixture")
-    _git(root, "config", "user.email", "fixture@example.invalid")
+    fixture_identity.configure(str(root), str(root.parent))
     for files, message in ((base_files, "base"), (change_files, "change")):
         for rel, text in files.items():
             (root / rel).parent.mkdir(parents=True, exist_ok=True)

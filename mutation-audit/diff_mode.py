@@ -27,8 +27,10 @@ from contextlib import contextmanager
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import audit
 import auditlib
+import shellcmd
 
 _SUFFIXES = (".py", *auditlib.JS_SUFFIXES)
 _HUNK_RE = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@")
@@ -87,17 +89,18 @@ def _run_checked(args, target, what):
 @contextmanager
 def _head_worktree(top):
     with tempfile.TemporaryDirectory() as tmp:
-        tree = str(Path(tmp) / "tree")
-        _git("-C", top, "worktree", "add", "-q", "--detach", tree, "HEAD")
         try:
-            # Untracked installs the tests may need; a worktree has neither.
-            for name in (".venv", "node_modules"):
-                if Path(top, name).is_dir() and not Path(tree, name).exists():
-                    Path(tree, name).symlink_to(Path(top, name))
-            yield tree
-        finally:
-            os.chdir(top)
-            _git("-C", top, "worktree", "remove", "--force", tree)
+            with shellcmd.scratch_worktree(top, "HEAD", str(Path(tmp, "tree"))) as tree:
+                # Untracked installs the tests may need; a worktree has neither.
+                for name in (".venv", "node_modules"):
+                    if Path(top, name).is_dir() and not Path(tree, name).exists():
+                        Path(tree, name).symlink_to(Path(top, name))
+                try:
+                    yield tree
+                finally:
+                    os.chdir(top)
+        except shellcmd.CmdError as e:
+            raise audit.Inconclusive(str(e)) from None
 
 
 def judge_dump(path, dump, ranges):

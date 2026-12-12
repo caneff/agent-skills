@@ -38,7 +38,7 @@ catch, and leave the rest: some mutants cannot change behavior.
   `python -m pytest -x -q <sibling tests>` from the skills repo's `.venv`, so a
   mutant only another file's test would kill shows as a survivor.
 - **JavaScript**: StrykerJS with `--mutate <file>:<from>-<to>` per changed
-  range (§ JavaScript targets in `SKILL.md`; `MUTATION_CONCURRENCY` workers).
+  range (`../SKILL.md` § JavaScript targets; `MUTATION_CONCURRENCY` workers).
   A mutant that reaches outside the changed lines is not made.
 
 A test that runs the installed copy of the module (an absolute path under
