@@ -295,8 +295,8 @@ No PR and no reviewer; Chris reads the log after.
   after merge has taken several cleanup tickets, each leaving new stale
   references behind (#1252).
 - **A visible bug fix** takes a base shot before the fix's shot and drives the
-  interaction before each: [`references/visual-prs.md`](references/visual-prs.md)
-  § The worker's shots.
+  interaction before each. Every visual PR puts its shots on the PR:
+  [`references/visual-prs.md`](references/visual-prs.md) § The worker's shots.
 - For each acceptance criterion, write the failing test and see it red before
   the code that makes it pass. Once green, strip the constraint it verifies
   and see it fail — a test that passed with the fix reverted has shipped as
@@ -809,6 +809,9 @@ The body has these sections and nothing else:
   reader. A PR with no bare `Door: two-way` line, or with any other `Door:`
   value, is Chris's to merge (§ The merge).
 - **What changed** — three lines.
+- **Shots** — on a visual PR only: the before and after images, linked by
+  commit sha, as [`references/visual-prs.md`](references/visual-prs.md)
+  § Shots on the PR gives them.
 - **Tests run** — the command and its result line. For a bug fix or a
   behaviour change, also the new test's name and the failing line it printed
   before the fix.
