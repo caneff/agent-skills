@@ -8,12 +8,20 @@ stdin: `--c-scripts` prints the `-c` scripts for flag-masked-exit.sh
 (`script_records` gives the format), and `--starts-job-run` exits 0 or 3 for
 wrap-background-jobs.sh (`starts_job_run`).
 
-1. A bare `rg` (#1860). `rg <pattern>` with no path reads stdin when stdin is
-   not a tty, and the harness's stdin is neither a tty nor /dev/null, so the
-   call hangs until its timeout (a controller sat mid-merge about 6 hours).
-   Refused when a command word `rg` has no path operand and nothing supplies
-   its stdin (a pipe into it, `<`, `<<<`, a heredoc). `--files` and the
-   version/help flags read no pattern and never stdin, so they pass.
+1. A bare `rg` the shell function cannot reach (#1860, #2377). `rg <pattern>`
+   with no path reads stdin when stdin is not a tty, and the harness's stdin is
+   a socket, so the call hangs until its timeout (a controller sat mid-merge
+   about 6 hours). The script `BASH_ENV` names defines an `rg` function that
+   gives the real rg /dev/null there, so a plain command word `rg` in a bash
+   that reads `BASH_ENV` passes. Refused, when `rg` has no path operand and
+   nothing supplies its stdin (a pipe into it, `<`, `<<<`, a heredoc): another
+   program starts it (`xargs`, `env`, `timeout`, `nohup`, `sudo`, `command`,
+   `exec`, `job-run`), it is a path (`/usr/bin/rg`), its shell reads no
+   `BASH_ENV` (`sh -c`, `dash -c`, `bash -p`, `env -i bash`, or after `unset
+   BASH_ENV` or a `POSIXLY_CORRECT=`), or this harness's
+   `BASH_ENV` defines no such function (Antigravity), which refuses every bare
+   call. `--files` and the version/help flags read no pattern and never stdin,
+   so they pass.
 
 2. A truncate-then-read `open()` (#1704). `open(p,'w').write(open(p).read())`
    empties p when the first `open` runs, before the read. Refused when a
@@ -392,32 +400,140 @@ def rg_is_bare(args):
     return positionals <= (0 if has_pattern_flag else 1)
 
 
-def scan_commands(scan, depth=0, ticks=None):
-    """Every (words, piped, stdin) in `scan`, including a `$(...)` body and the
-    script of a `bash -c`, which run as commands too."""
-    nested = []
-    for cmd in commands(tokenize(scan, nested, ticks)):
-        yield cmd
-        call = shell_c_call(strip_prefix(cmd[0]))
-        if call and depth < MAX_DEPTH:
-            nested.append(call[2])
+ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+# Set, either of these leaves a child bash without the function.
+LOSING = ("BASH_ENV=", "POSIXLY_CORRECT=")
+
+
+def prefix_of(words, rest):
+    """The words run before `rest`, a tail of `words`."""
+    return words[: len(words) - len(rest)]
+
+
+def changes_bash_env(words):
+    """True when this command leaves later child shells without `BASH_ENV`:
+    a bare assignment, or `unset` / `export` of it or of posix mode."""
+    if all(ASSIGNMENT.match(w) for w in words):
+        return any(w.startswith(LOSING) for w in words)
+    rest = strip_prefix(words)
+    return (
+        bool(rest)
+        and rest[0] in ("unset", "export")
+        and any(w.split("=")[0] in ("BASH_ENV", "POSIXLY_CORRECT") for w in rest[1:])
+    )
+
+
+def drops_bash_env(skipped):
+    """True when the words run before a shell take `BASH_ENV` away from it."""
+    names = [Path(w).name for w in skipped]
+    if "sudo" in names or any(w.startswith(LOSING) for w in skipped):
+        return True
+    if "env" not in names:
+        return False
+    args = skipped[names.index("env") + 1 :]
+    return any(
+        a in ("-", "--ignore-environment", "--unset=BASH_ENV", "-uBASH_ENV")
+        or re.fullmatch(r"-[0v]*i[0v]*", a)
+        or (a in ("-u", "--unset") and args[i + 1 : i + 2] == ["BASH_ENV"])
+        for i, a in enumerate(args)
+    )
+
+
+def reads_bash_env(name, opts):
+    """True when the `<name> <opts> -c` shell reads `BASH_ENV`: bash, outside
+    privileged and posix mode."""
+    return name == "bash" and not any(
+        o in ("--posix", "posix") or re.fullmatch(r"-[A-Za-z]*p[A-Za-z]*", o)
+        for o in opts
+    )
+
+
+def scan_commands(scan, depth=0, ticks=None, reads=True, kept=True):
+    """Every (words, piped, stdin, reads) in `scan`, including a `$(...)` body
+    and the script of a `bash -c`, which run as commands too. `reads` is true
+    when the shell running that command read `BASH_ENV`; `kept`, when the
+    variable is still in its environment."""
+    bodies, scripts = [], []
+    for words, piped, stdin in commands(tokenize(scan, bodies, ticks)):
+        yield words, piped, stdin, reads
+        kept = kept and not changes_bash_env(words)
+        rest = strip_prefix(words)
+        call = shell_c_call(rest)
+        if call:
+            name, opts, script = call
+            still = kept and not drops_bash_env(prefix_of(words, rest))
+            scripts.append((script, still and reads_bash_env(name, opts), still))
     if depth < MAX_DEPTH:
-        for body in nested:
-            yield from scan_commands(body, depth + 1, ticks)
+        scripts += [(body, reads, kept) for body in bodies]
+        for text, child_reads, child_kept in scripts:
+            yield from scan_commands(text, depth + 1, ticks, child_reads, child_kept)
+
+
+# Prefix words after which bash itself still runs the next word, so a function
+# of that name wins. Every other prefix or wrapper starts a program.
+KEYWORDS = PREFIX - {"sudo", "env", "nohup", "exec", "command"}
+# An xargs option cluster whose value is the next word.
+XARGS_VALUE = re.compile(
+    r"-[0rtpox]*[adEILnPs]|--(arg-file|delimiter|max-args|max-procs|max-chars)"
+)
+
+
+def launched(words):
+    """The command `words` finally runs, past prefixes, `xargs` and `job-run`."""
+    while True:
+        words = strip_prefix(words)
+        name = Path(words[0]).name if words else ""
+        if name == "job-run" and "--" in words:
+            words = words[words.index("--") + 1 :]
+        elif name == "xargs":
+            i = 1
+            while i < len(words) and words[i].startswith("-"):
+                i += 2 if XARGS_VALUE.fullmatch(words[i]) else 1
+            words = words[i:]
+        else:
+            return words
+
+
+def function_defined():
+    """True when the script this harness's `BASH_ENV` names defines the `rg`
+    function. Unset, unreadable or without it, no bare rg is safe."""
+    path = os.environ.get("BASH_ENV")
+    if not path:
+        return False
+    try:
+        text = Path(path).read_text(errors="replace")
+    except OSError:
+        return False
+    return bool(re.search(r"^\s*function rg\b", text, re.M))
 
 
 def bare_rg(scan):
+    """Why some bare rg in `scan` cannot reach the `rg` function, or None."""
     if not re.search(r"(^|[^A-Za-z0-9_.-])rg([^A-Za-z0-9_.-]|$)", scan):
-        return False
-    for words, piped, stdin in scan_commands(scan):
-        words = strip_prefix(words)
-        if not words or Path(words[0]).name != "rg":
+        return None
+    defined = function_defined()
+    for words, piped, stdin, reads in scan_commands(scan):
+        rest = launched(words)
+        if not rest or Path(rest[0]).name != "rg":
             continue
-        if piped or stdin:
+        if piped or stdin or not rg_is_bare(rest[1:]):
             continue
-        if rg_is_bare(words[1:]):
-            return True
-    return False
+        starters = [
+            Path(w).name
+            for w in prefix_of(words, rest)
+            if w not in KEYWORDS and not ASSIGNMENT.match(w)
+        ]
+        if not defined:
+            return "BASH_ENV here defines no `rg` function"
+        if "xargs" in starters:
+            return "xargs reads the harness's stdin, which never closes"
+        if starters:
+            return f"`{starters[0]}` starts it, so the `rg` function is skipped"
+        if rest[0] != "rg":
+            return "a path skips the `rg` function"
+        if not reads:
+            return "its shell reads no BASH_ENV, so it has no `rg` function"
+    return None
 
 
 def backtick_bodies(scan):
@@ -432,7 +548,7 @@ def runs_python(scan):
     """True when some command in `scan` is a Python interpreter (`python3 -`,
     `uv run python`): only then is text shaped like `open(p,'w')` code. A
     commit message or an issue body that quotes the shape runs nothing."""
-    for words, _, _ in scan_commands(scan):
+    for words, _, _, _ in scan_commands(scan):
         words = strip_prefix(words)
         if any(re.fullmatch(r"python[0-9.]*", Path(w).name) for w in words[:3]):
             return True
@@ -607,7 +723,7 @@ def replaces_settings_link(scan):
     """True when a command in `scan` replaces the settings.json symlink."""
     if "settings.json" not in scan:
         return False
-    for words, _, _ in scan_commands(scan):
+    for words, _, _, _ in scan_commands(scan):
         words = strip_prefix(words)
         if not words:
             continue
@@ -750,12 +866,12 @@ def main():
                 file=sys.stderr,
             )
             return 2
-        if bare_rg(scan):
+        why = bare_rg(scan)
+        if why:
             print(
-                f"BLOCKED: '{command[:200]}' runs rg with no path. The harness's "
-                "stdin is neither a tty nor /dev/null, so rg reads stdin and the "
-                "call hangs until its timeout. Pass a path (`rg <pattern> .`) or "
-                "use `git grep <pattern>`.",
+                f"BLOCKED: '{command[:200]}' runs rg with no path: {why}. rg would "
+                "read the harness's stdin and hang until its timeout. Pass a path "
+                "(`rg <pattern> .`) or use `git grep <pattern>`.",
                 file=sys.stderr,
             )
             return 2
