@@ -52,6 +52,8 @@ A lesson should be **beautiful**, with clean, readable typography and layout, so
 
 The lesson should be short, and completable very quickly. Learners' working memory is very small, and we need to stay within it. But each lesson should give the user a single tangible win that they can build on. It should be directly tied to the mission, and should be in the user's zone of proximal development.
 
+A page that explains one concept builds its core section from one worked example with real numbers, before any general statement. Add a shell block (metabar, objectives card, recap, teacher box, up-next line) only when the page needs it.
+
 Open the lesson file for the user with a CLI command.
 
 Each lesson should link via HTML anchors to other lessons and reference documents.
