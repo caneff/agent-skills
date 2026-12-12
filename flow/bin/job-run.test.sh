@@ -963,5 +963,51 @@ p=$(free_port)
   && ok "a server that exits on its own is withdrawn and keeps its rc" \
   || no "a server that exits on its own is withdrawn and keeps its rc" "rc=$rc $(cat "$tmp/crash.out") $(ls "$TS_STATE")"
 
+# --stop withdraws the entry, ends the job and records it stopped, not failed.
+out=$("$job_run" --stop served 2>&1); rc=$?
+wait "$spid" 2>/dev/null
+[ "$rc" = 0 ] && grep -qxF "serve --https=$port off" "$TS_STATE/log" && [ ! -e "$TS_STATE/port-$port" ] \
+  && ok "--stop withdraws the port's tailnet entry" \
+  || no "--stop withdraws the port's tailnet entry" "rc=$rc out=$out $(cat "$TS_STATE/log")"
+! listening "$port" && ok "--stop ends the server" || no "--stop ends the server" "$out"
+line=$("$job_run" --status served); rc=$?
+[ "$rc" = 0 ] && [[ "$line" == "stopped served rc="*" cause=stopped "* ]] \
+  && ok "--status reads a stopped serve job as stopped" \
+  || no "--status reads a stopped serve job as stopped" "rc=$rc $line"
+
+# A server that ignores TERM, under a shell that does too, is KILLed after the grace.
+p=$(free_port)
+JOB_RUN_KILL_GRACE=1 "$job_run" --serve "$p" --name stubborn -- sh -c 'trap "" TERM; '"$(server "$p")"'; true' >"$tmp/stubborn.out" 2>&1 &
+hpid=$!
+await_line "$tmp/stubborn.out" ts.net
+JOB_RUN_KILL_GRACE=1 timeout 30 "$job_run" --stop stubborn >/dev/null 2>&1; rc=$?
+wait "$hpid" 2>/dev/null
+[ "$rc" = 0 ] && ! listening "$p" && [[ "$("$job_run" --status stubborn)" == stopped* ]] \
+  && ok "--stop KILLs a server that ignores TERM" \
+  || no "--stop KILLs a server that ignores TERM" "rc=$rc $("$job_run" --status stubborn)"
+
+# A SIGKILLed wrapper leaves its entry published; --stop still withdraws it,
+# and until it has, the name is not reused.
+p=$(free_port)
+"$job_run" --serve "$p" --name orphaned -- sh -c 'echo started; sleep 4' >/dev/null 2>&1 &
+hpid=$!
+await_started orphaned
+kill -9 "$hpid"; wait "$hpid" 2>/dev/null
+: > "$jobs_dir/orphaned/published"; : > "$TS_STATE/port-$p"
+out=$("$job_run" --name orphaned -- true 2>&1); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *"--stop orphaned"* ]] \
+  && ok "a name with an entry still published is not reused" \
+  || no "a name with an entry still published is not reused" "rc=$rc out=$out"
+out=$("$job_run" --stop orphaned 2>&1); rc=$?
+[ "$rc" = 0 ] && [ ! -e "$TS_STATE/port-$p" ] && [ ! -e "$jobs_dir/orphaned/published" ] \
+  && ok "--stop withdraws the entry of a killed serve job" \
+  || no "--stop withdraws the entry of a killed serve job" "rc=$rc out=$out"
+
+out=$("$job_run" --stop hello-none 2>&1); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *"no run"* ]] && ok "--stop of an unknown name is refused" || no "--stop of an unknown name is refused" "rc=$rc out=$out"
+"$job_run" --name plain -- true >/dev/null 2>&1
+out=$("$job_run" --stop plain 2>&1); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *"not a serve job"* ]] && ok "--stop of an ordinary job is refused" || no "--stop of an ordinary job is refused" "rc=$rc out=$out"
+
 [ "$fails" = 0 ] && echo "ALL PASS"
 exit "$fails"
