@@ -294,8 +294,8 @@ No PR and no reviewer; Chris reads the log after.
   copy is the costliest drift a PR creates. Review flags it, and unwinding it
   after merge has taken several cleanup tickets, each leaving new stale
   references behind (#1252).
-- **A visible bug fix** takes a base shot before the fix's shot and drives the
-  interaction before each. Every visual PR puts its shots on the PR:
+- **A visual PR** (one that changes what a user script shows) takes shots:
+  before you finish building, read
   [`references/visual-prs.md`](references/visual-prs.md) § The worker's shots.
 - For each acceptance criterion, write the failing test and see it red before
   the code that makes it pass. Once green, strip the constraint it verifies
@@ -810,8 +810,8 @@ The body has these sections and nothing else:
   value, is Chris's to merge (§ The merge).
 - **What changed** — three lines.
 - **Shots** — on a visual PR only: the before and after images, linked by
-  commit sha, as [`references/visual-prs.md`](references/visual-prs.md)
-  § Shots on the PR gives them.
+  commit sha. The format:
+  [`references/visual-prs.md`](references/visual-prs.md) § Shots on the PR.
 - **Tests run** — the command and its result line. For a bug fix or a
   behaviour change, also the new test's name and the failing line it printed
   before the fix.
@@ -1077,9 +1077,9 @@ closed.
 
    **Visual PRs** (#1903). A PR whose diff changes what a user script shows
    gets a real-page screenshot before the merge, in every declared theme, and
-   the merge waits for it: follow
-   [`references/visual-prs.md`](references/visual-prs.md)
-   § The merge-time screenshot. The skip rule below never skips it.
+   the merge waits for it: follow the file
+   [`references/visual-prs.md`](references/visual-prs.md) § The merge-time screenshot.
+   The skip rule below never skips it.
 
    **Skip when the base is already in the head** (#1616, Chris 2026-10-22).
    After `git fetch origin`, skip the worktree and the run when all three
