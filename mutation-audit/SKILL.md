@@ -2,7 +2,7 @@
 name: mutation-audit
 description: Point at ONE module (or, by explicit ask, every tested module in the repo) to learn which of its tests pass without actually catching a bug — run mutmut (Python) or StrykerJS (.mjs/.js), scrape the survivors, emit test-audit findings; or check ONE diff against its covering test (single-diff witness mode). Opt-in, never in the default sweep.
 disable-model-invocation: true
-argument-hint: "<target-module.py|.mjs|.js> | --all | --patch <file> --test <command>"
+argument-hint: "<target-module.py|.mjs|.js> | --all | --diff <base> | --patch <file> --test <command>"
 ---
 
 Run mutmut (a `.py` target) or StrykerJS (a `.mjs`/`.js` target, § JavaScript
@@ -322,6 +322,13 @@ command runs as `bash -c`, from the worktree's top level; it never edits the
 reviewed checkout's tracked files. A linked `node_modules` is shared with it,
 though, so a tool cache written there lands in the checkout
 (`multi-axis-code-review/witness-check.sh`'s header).
+
+## Diff-scoped mode
+
+`--diff <base>` mutates only the lines the branch changed and reports
+survivors as information, never as a gate. Read
+[`references/diff-mode.md`](references/diff-mode.md) and follow it; it also
+says how this differs from single-diff witness mode.
 
 ## Verify against the fixture
 

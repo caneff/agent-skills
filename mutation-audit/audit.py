@@ -300,7 +300,7 @@ def js_test_file(target):
     )
 
 
-def run_stryker(target):
+def run_stryker(target, mutate=None):
     """Run the pinned StrykerJS (`$STRYKER_BIN`, else the skills repo's
     `node_modules`, core and tap runner alike) on one `.mjs`/`.js` target,
     from the cwd, and return its JSON report text. Raises `Inconclusive`,
@@ -335,7 +335,7 @@ def run_stryker(target):
             "--coverageAnalysis",
             "perTest",
             "--mutate",
-            target,
+            mutate or target,
             "--testFiles",
             test_file,
             "--reporters",

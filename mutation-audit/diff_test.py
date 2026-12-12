@@ -1,0 +1,171 @@
+"""Tests for mutation-audit's diff-scoped mode, `diff_mode.py --diff <base>`,
+run as the worker runs it: in a small git repo, with the real pinned tools."""
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+DIFF_MODE = str(Path(__file__).resolve().parent / "diff_mode.py")
+
+# `old` is committed at the base and never changes; `new` is the change. Its
+# test calls it through a subprocess and only far from the boundary.
+OLD = "def old(n):\n    return n + 100\n"
+NEW = OLD + "\n\ndef new(n):\n    return n > 10\n"
+TEST = """import subprocess
+import sys
+from pathlib import Path
+
+
+def test_new():
+    code = "import mod; print(mod.new(50), mod.new(1))"
+    out = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=Path(__file__).parent,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert out.split() == ["True", "False"]
+"""
+
+
+def _git(root, *args):
+    return subprocess.run(
+        ["git", "-C", str(root), *args], capture_output=True, text=True, check=True
+    ).stdout
+
+
+def _repo(root, base_files, change_files):
+    """A repo with `base_files` committed, `change_files` committed on top;
+    returns the base commit's sha."""
+    _git(root, "init", "-q")
+    _git(root, "config", "user.name", "fixture")
+    _git(root, "config", "user.email", "fixture@example.invalid")
+    for files, message in ((base_files, "base"), (change_files, "change")):
+        for rel, text in files.items():
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text(text)
+        _git(root, "add", "-A")
+        _git(root, "commit", "-q", "-m", message)
+    return _git(root, "rev-parse", "HEAD~1").strip()
+
+
+def _diff(root, base):
+    run = subprocess.run(
+        [sys.executable, DIFF_MODE, "--diff", base],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+    rows = [json.loads(line) for line in run.stdout.splitlines()]
+    return run, rows
+
+
+def test_python_mutates_only_the_changed_lines_and_survivors_exit_0(tmp_path):
+    base = _repo(tmp_path, {"mod.py": OLD, "mod_test.py": TEST}, {"mod.py": NEW})
+    run, rows = _diff(tmp_path, base)
+    assert run.returncode == 0, run.stderr
+    # `n > 10` -> `n >= 10` survives; nothing on `old`'s line 2 is mutated.
+    assert rows, run.stderr
+    assert {(r["file"], r["line"]) for r in rows} == {("mod.py", 6)}
+    assert any(">=" in r["extra"]["diff"] for r in rows)
+    assert rows[0]["extra"]["killed_count"] > 0
+    assert rows[0]["extra"]["survived_count"] == len(rows)
+    assert "information only" in run.stderr
+    # cosmic-ray edits files in place: never the caller's.
+    assert _git(tmp_path, "status", "--porcelain") == ""
+    assert _git(tmp_path, "worktree", "list").count("\n") == 1
+
+
+def test_js_mutates_only_the_changed_line(tmp_path):
+    old = "export const old = (n) => n > 100;\n"
+    test = (
+        'import test from "node:test";\n'
+        'import assert from "node:assert";\n'
+        'import { added, old } from "./m.mjs";\n'
+        'test("m", () => {\n'
+        "  assert.equal(old(500), true);\n"
+        "  assert.equal(added(50), true);\n"
+        "  assert.equal(added(1), false);\n"
+        "});\n"
+    )
+    base = _repo(
+        tmp_path,
+        {"m.mjs": old, "m.test.mjs": "// no test yet\n"},
+        {"m.mjs": old + "export const added = (n) => n > 10;\n", "m.test.mjs": test},
+    )
+    run, rows = _diff(tmp_path, base)
+    assert run.returncode == 0, run.stderr
+    assert {(r["file"], r["line"]) for r in rows} == {("m.mjs", 2)}, run.stderr
+    assert _git(tmp_path, "status", "--porcelain") == ""
+
+
+def test_a_test_that_is_red_unmutated_is_inconclusive_never_a_clean_score(tmp_path):
+    red = "def test_red():\n    assert False\n"
+    base = _repo(tmp_path, {"mod.py": OLD, "mod_test.py": red}, {"mod.py": NEW})
+    run, rows = _diff(tmp_path, base)
+    assert run.returncode == 3, run.stderr
+    assert rows == []
+    assert "mod.py: INCONCLUSIVE: the unmutated test run" in run.stderr
+
+
+@pytest.mark.parametrize(
+    "base_files,change_files,said",
+    [
+        ({"mod.py": OLD}, {"mod.py": NEW}, "mod.py: not checked: no sibling test file"),
+        (
+            {"mod.py": NEW, "mod_test.py": TEST},
+            {"mod.py": OLD},
+            "mod.py: not checked: the change only deletes lines",
+        ),
+        (
+            {"mod.py": OLD, "mod_test.py": "def test_ok():\n    pass\n"},
+            {"mod.py": OLD + "# a note\n"},
+            "mod.py: no mutant on the changed lines: nothing was checked",
+        ),
+        (
+            {"m.mjs": "export const a = 1;\n", "m.test.mjs": "// t\n"},
+            {"m.mjs": "export const a = 1;\n// a note\n"},
+            "m.mjs: no mutant on the changed lines: nothing was checked",
+        ),
+        (
+            {"note.md": "a\n"},
+            {"note.md": "b\n"},
+            "no .py, .mjs or .js source module changed",
+        ),
+    ],
+)
+def test_what_was_not_mutated_is_said(tmp_path, base_files, change_files, said):
+    base = _repo(tmp_path, base_files, change_files)
+    run, rows = _diff(tmp_path, base)
+    assert run.returncode == 0, run.stderr
+    assert rows == []
+    assert said in run.stderr
+
+
+def test_the_users_diff_prefix_settings_do_not_filter_every_mutant_away(tmp_path):
+    base = _repo(tmp_path, {"mod.py": OLD, "mod_test.py": TEST}, {"mod.py": NEW})
+    _git(tmp_path, "config", "diff.mnemonicprefix", "true")
+    _git(tmp_path, "config", "diff.noprefix", "true")
+    run, rows = _diff(tmp_path, base)
+    assert run.returncode == 0, run.stderr
+    assert rows, run.stderr
+
+
+@pytest.mark.parametrize("name", ["mod.py", "extra.py"])
+def test_uncommitted_source_is_refused(tmp_path, name):
+    base = _repo(tmp_path, {"mod.py": OLD, "mod_test.py": TEST}, {"mod.py": NEW})
+    (tmp_path / name).write_text("x = 1\n")
+    run, _ = _diff(tmp_path, base)
+    assert run.returncode == 3, run.stderr
+    assert f"commit first: {name}" in run.stderr
+
+
+def test_a_base_that_does_not_exist_is_inconclusive(tmp_path):
+    _repo(tmp_path, {"mod.py": OLD}, {"mod.py": NEW})
+    run, _ = _diff(tmp_path, "no-such-ref")
+    assert run.returncode == 3
+    assert "git merge-base failed" in run.stderr

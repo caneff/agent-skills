@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""mutation-audit's diff-scoped mode: mutate only the lines a branch changed.
+
+    diff_mode.py --diff <base>
+
+Run inside the repo. The change is `<merge base of base and HEAD>..HEAD`.
+Python files go through cosmic-ray narrowed by `cr-filter-git`, in a throwaway
+worktree of HEAD, because cosmic-ray edits the file it mutates in place; `.mjs`
+and `.js` files go through StrykerJS with `--mutate <file>:<from>-<to>`.
+
+Survivors are JSON rows on stdout, one finding each; what was and was not
+checked is on stderr, one `diff:` line per file. Survivors are information and
+exit 0. Exit 3 is INCONCLUSIVE: some file could not be judged. Why cosmic-ray
+and not mutmut: `docs/research/2026-12-12-diff-scoped-mutation-trial.md`.
+"""
+
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+import audit
+import auditlib
+
+_SUFFIXES = (".py", *auditlib.JS_SUFFIXES)
+_HUNK_RE = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@")
+
+# `cr-filter-git` reads `+++ b/<path>` from a plain `git diff`: a user's
+# prefix settings would leave it matching no file, which skips every mutant.
+_GIT_PLAIN_DIFF = {
+    "GIT_CONFIG_COUNT": "2",
+    "GIT_CONFIG_KEY_0": "diff.noprefix",
+    "GIT_CONFIG_VALUE_0": "false",
+    "GIT_CONFIG_KEY_1": "diff.mnemonicprefix",
+    "GIT_CONFIG_VALUE_1": "false",
+}
+
+
+def _git(*args):
+    run = subprocess.run(["git", *args], capture_output=True, text=True)
+    if run.returncode != 0:
+        raise audit.Inconclusive(f"git {args[0]} failed: {run.stderr.strip()}")
+    return run.stdout
+
+
+def changed_ranges(diff):
+    """{path: [(first, last), ...]} of the lines a `git diff -U0` adds or
+    rewrites, in the new file's numbering. A file whose hunks only delete maps
+    to `[]`; a deleted file is absent."""
+    files, path = {}, None
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            path = line[6:].rstrip("\t") if line.startswith("+++ b/") else None
+            if path:
+                files[path] = []
+        elif path and (m := _HUNK_RE.match(line)):
+            start, length = int(m.group(1)), int(m.group(2) or 1)
+            if length:
+                files[path].append((start, start + length - 1))
+    return files
+
+
+def _run_checked(args, target, what):
+    run = audit._run_bounded(args, target)
+    if run.returncode != 0:
+        raise audit.Inconclusive(
+            f"{what} failed (exit {run.returncode}):\n{audit._output_tail(run)}"
+        )
+    return run.stdout
+
+
+@contextmanager
+def _head_worktree(top):
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = str(Path(tmp) / "tree")
+        _git("-C", top, "worktree", "add", "-q", "--detach", tree, "HEAD")
+        try:
+            yield tree
+        finally:
+            os.chdir(top)
+            _git("-C", top, "worktree", "remove", "--force", tree)
+
+
+def _cosmic_rows(path, dump):
+    """Judge one `cosmic-ray dump`: (survivor rows, killed count). A mutant
+    neither killed nor survived, and not filtered out, raises `Inconclusive`."""
+    rows, killed = [], 0
+    for line in dump.splitlines():
+        item, result = json.loads(line)
+        outcome = result and result.get("worker_outcome")
+        if outcome in ("skipped", "no-test"):
+            continue
+        verdict = result and result.get("test_outcome")
+        mutation = item["mutations"][0]
+        number, operator = mutation["start_pos"][0], mutation["operator_name"]
+        mutant = f"{path}:{number}:{operator}#{mutation['occurrence']}"
+        if outcome == "normal" and verdict == "killed":
+            killed += 1
+        elif outcome == "normal" and verdict == "survived":
+            rows.append(
+                auditlib.finding(
+                    "rewrite",
+                    path,
+                    number,
+                    "surviving-mutant",
+                    f"mutant survives at {path}:{number} ({operator}, {mutant})",
+                    mutant=mutant,
+                    killed=False,
+                    survived=True,
+                    diff=result.get("diff") or "",
+                )
+            )
+        else:
+            raise audit.Inconclusive(f"mutant {mutant} was not judged ({outcome})")
+    return audit._stamp_counts(rows, killed, len(rows), 0), killed
+
+
+def _python_file(top, base, path, tests):
+    """(rows, mutants judged) for one changed Python module."""
+    cosmic = auditlib.python_tool("cosmic-ray", "COSMIC_RAY_BIN")
+    git_filter = auditlib.python_tool("cr-filter-git", "CR_FILTER_GIT_BIN")
+    python = str(Path(cosmic).parent / "python")
+    command = [python, "-m", "pytest", "-x", "-q", *tests]
+    with _head_worktree(top) as tree, tempfile.TemporaryDirectory() as work:
+        os.chdir(tree)
+        # cosmic-ray reads any non-zero exit as a killed mutant, so a test
+        # that is already red would report a perfect score.
+        os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+        started = time.monotonic()
+        _run_checked(command, path, f"the unmutated test run ({' '.join(tests)})")
+        # A timed-out mutant counts as killed, so the limit is generous.
+        limit = 5 * (time.monotonic() - started) + 10
+        config, session = str(Path(work, "cr.toml")), str(Path(work, "cr.sqlite"))
+        Path(config).write_text(
+            "[cosmic-ray]\n"
+            f"module-path = {json.dumps(path)}\n"
+            f"timeout = {limit:.1f}\n"
+            "excluded-modules = []\n"
+            f"test-command = {json.dumps(shlex.join(command))}\n"
+            '[cosmic-ray.distributor]\nname = "local"\n'
+            f"[cosmic-ray.filters.git-filter]\nbranch = {json.dumps(base)}\n",
+            encoding="utf-8",
+        )
+        _run_checked([cosmic, "init", config, session], path, "cosmic-ray init")
+        _run_checked([git_filter, session, "--config", config], path, "cr-filter-git")
+        _run_checked([cosmic, "exec", config, session], path, "cosmic-ray exec")
+        dump = _run_checked([cosmic, "dump", session], path, "cosmic-ray dump")
+    rows, killed = _cosmic_rows(path, dump)
+    return rows, killed + len(rows)
+
+
+def _js_file(path, ranges):
+    """(rows, mutants judged) for one changed `.mjs`/`.js` module."""
+    mutate = ",".join(f"{path}:{first}-{last}" for first, last in ranges)
+    report = audit.run_stryker(path, mutate)
+    # Stryker exits 0 with no file entry when the ranges hold no mutant.
+    files = json.loads(report).get("files")
+    if files == {}:
+        return [], 0
+    rows = audit.parse_stryker_report(report)
+    judged = sum(
+        m["status"] in ("Killed", "Timeout", "Survived", "NoCoverage")
+        for f in files.values()
+        for m in f["mutants"]
+    )
+    return rows, judged
+
+
+def run_diff(base):
+    """Mutate the change since `base` in the repo at the cwd. Prints the rows
+    and the per-file lines; returns the exit status."""
+
+    def say(text):
+        print(f"diff: {text}", file=sys.stderr)
+
+    top = _git("rev-parse", "--show-toplevel").strip()
+    os.chdir(top)
+    merge_base = _git("merge-base", base, "HEAD").strip()
+    dirty = _git("status", "--porcelain", "--untracked-files=all").splitlines()
+    dirty = [line[3:] for line in dirty if line.endswith(_SUFFIXES)]
+    if dirty:
+        raise audit.Inconclusive(
+            f"uncommitted source, which HEAD does not hold; commit first: {', '.join(dirty)}"
+        )
+    changed = changed_ranges(
+        _git(
+            "-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-ext-diff",
+            "--src-prefix=a/", "--dst-prefix=b/", merge_base, "HEAD",
+        )
+    )  # fmt: skip
+    modules = [
+        p
+        for p in sorted(changed)
+        if p.endswith(_SUFFIXES) and audit._sibling_tests(p) is not None
+    ]
+    if not modules:
+        say("no .py, .mjs or .js source module changed: nothing was mutated")
+    status = 0
+    for path in modules:
+        tests = sorted(t for t in audit._sibling_tests(path) if Path(t).is_file())
+        if not changed[path]:
+            say(f"{path}: not checked: the change only deletes lines")
+            continue
+        if not tests:
+            say(f"{path}: not checked: no sibling test file")
+            continue
+        try:
+            if path.endswith(".py"):
+                rows, judged = _python_file(top, merge_base, path, tests)
+            else:
+                rows, judged = _js_file(path, changed[path])
+        except audit.Inconclusive as e:
+            say(f"{path}: INCONCLUSIVE: {e}")
+            status = audit.INCONCLUSIVE_EXIT
+            continue
+        for row in rows:
+            print(json.dumps(row))
+        if judged:
+            say(f"{path}: {judged} mutants on the changed lines, {len(rows)} survived")
+        else:
+            say(f"{path}: no mutant on the changed lines: nothing was checked")
+    say("information only: a survivor never blocks a commit or a merge")
+    return status
+
+
+def main(argv):
+    if len(argv) != 3 or argv[1] != "--diff":
+        print("usage: diff_mode.py --diff <base>", file=sys.stderr)
+        return 2
+    os.environ.update(_GIT_PLAIN_DIFF)
+    try:
+        return run_diff(argv[2])
+    except audit.Inconclusive as e:
+        print(f"INCONCLUSIVE: {e}", file=sys.stderr)
+        return audit.INCONCLUSIVE_EXIT
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
