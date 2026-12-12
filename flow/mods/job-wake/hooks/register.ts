@@ -41,8 +41,10 @@ const NO_RUN = 12
 // One run of a job this session started: `job-run` wrote this session's id to
 // the run directory's `session` file. A rerun under the same name has another
 // pid, so it is another run. `group` is what `job-run --group` recorded: the
-// session is woken once for all the runs of a group, not once per run.
-type Run = { name: string; pid: string; group?: string }
+// session is woken once for all the runs of a group, not once per run. `isServe`
+// is a `job-run --serve` server: its log lines are never read as failures, and
+// one ended by `job-run --stop` wakes nobody (#2150). It takes no group.
+type Run = { name: string; pid: string; group?: string; isServe?: boolean }
 
 // Module state: a reload starts it over, and the next scan refills it from
 // the job directories, where the `woken-*` markers say what was already sent.
@@ -86,7 +88,8 @@ const scan = async ($: EngineInterface): Promise<Run[]> => {
     if (name === undefined) continue
     const pid = await firstLine($, `${dir}/${name}/pid`)
     if (pid === undefined || runs.has(runKey({ name, pid }))) continue
-    const run: Run = { name, pid, group: await firstLine($, `${dir}/${name}/group`) }
+    const isServe = (await firstLine($, `${dir}/${name}/serve`)) !== undefined
+    const run: Run = { name, pid, group: await firstLine($, `${dir}/${name}/group`), isServe }
     if (await isMarked($, run, 'woken-end')) continue
     runs.set(runKey(run), run)
     fresh.push(run)
@@ -138,7 +141,12 @@ const check = async ($: EngineInterface, run: Run) => {
   const state = await readState($, run)
   if (state === undefined) return
   const { line, hasEnded } = state
-  const matched = (await isMarked($, run, 'woken-line')) ? undefined : await failureLine($, run)
+  // The session asked for this end itself.
+  if (line.startsWith('stopped ')) {
+    await mark($, run, 'woken-end')
+    return void runs.delete(key)
+  }
+  const matched = run.isServe || (await isMarked($, run, 'woken-line')) ? undefined : await failureLine($, run)
   if (!hasEnded && matched === undefined) return
   const status = hasEnded ? line : 'still running, and its output matched a failure signature'
   if (!(await wake($, run, status, matched))) return

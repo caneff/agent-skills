@@ -2,6 +2,8 @@
 # job-run — run a job so that its death leaves a record.
 #
 #   job-run --name <name> [--group <group>] [--timeout <seconds>] [--memory <size>] [--stdin] -- <command> [args...]
+#   job-run --serve <port> --name <name> [--memory <size>] -- <command> [args...]
+#   job-run --stop <name>
 #   job-run --check -- <command> [args...]
 #   job-run --status <name>
 #   job-run --wait <name>
@@ -32,6 +34,8 @@
 #            of its own. A name is the group; use another for another run.
 #   exit     written only when the wrapper observes the job end: rc, cause, ended,
 #            and a note when there is something to say
+#   serve    a serve job's port; `url` its tailnet URL, `published` while
+#            `tailscale serve` holds an entry for it, `stop` once --stop asked
 #   memory   the job's memory cap in bytes, absent for an uncapped run
 #   unit     the systemd scope the job runs in, beside `memory`
 #
@@ -75,6 +79,19 @@
 # KILL after KILL_GRACE seconds; the run records `rc=124 cause=timeout`, so the
 # job-wake mod names it as timed out. A long job, a drain run among them, passes
 # `--timeout 0` or its own bound.
+#
+# `--serve <port>` (#2150) runs a server: no time limit, so no --timeout, and no
+# --group. The command must listen on 127.0.0.1:<port> itself; job-run passes it
+# nothing. Once that port is listening, Windows `tailscale.exe serve` publishes
+# it on the same HTTPS port, to the tailnet only, and the URL is printed on its
+# own line (and by --status). A port already listening, already published, or
+# held by another live serve job is refused. A publish that fails is reported in
+# Tailscale's own words, with no URL, and the server keeps running on localhost.
+# The entry is withdrawn when the server ends. `--stop <name>` withdraws it, ends
+# the whole job (TERM, then KILL after the grace) and records `cause=stopped`,
+# which --status prints as `stopped`, exit 0. It also withdraws what a SIGKILLed
+# serve job left published. job-wake wakes on a server only when it ends on its
+# own. A serve job holds its memory cap like any other; lower it with --memory.
 #
 # The clock runs while the job is paused (SIGSTOP), so a hunt reprioritised that
 # way still counts toward its limit.
@@ -204,7 +221,7 @@ withdraw() { # withdraw ; removes $port's entry, the run dir's record of it with
 
 # --- --status and --wait ----------------------------------------------------
 # One line, and an exit status a caller can branch on without parsing it:
-#   0 finished (an exit record exists)  10 alive  11 killed  12 no such run
+#   0 finished or stopped (an exit record exists)  10 alive  11 killed  12 no such run
 # The three live above the range bash and `die` use for their own failures, so a
 # caller's `case $?` cannot read "the interpreter fell over" as "still running".
 # --wait adds 13: interrupted while waiting, the run's state not known.
