@@ -14,14 +14,16 @@ hook="$here/block-footguns.py"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fails=0
-# The hook allows a bare rg only where this script's `rg` function exists
-# (#2377); tests/all.sh unsets BASH_ENV, so name the real one.
-export BASH_ENV="$here/../../bin/wsl-interop-repoint.sh"
+# The hook allows a bare rg only where its BASH_ENV defines `rg` (#2377). The
+# real script goes to the python process alone: exported, every bash this suite
+# starts would source it and probe the real WSL sockets.
+unset BASH_ENV
+real="$here/../../bin/wsl-interop-repoint.sh"
 
 # run <command> -> sets rc and err
 run() {
   printf '%s' "$1" | jq -Rs '{tool_name:"Bash",tool_input:{command:.}}' > "$tmp/in.json"
-  err=$(timeout 10 python3 -I "$hook" < "$tmp/in.json" 2>&1 >"$tmp/out"); rc=$?
+  err=$(BASH_ENV="${HOOK_BASH_ENV-$real}" timeout 10 python3 -I "$hook" < "$tmp/in.json" 2>&1 >"$tmp/out"); rc=$?
 }
 blocks() { # blocks <name> <command> <substring of the message>
   run "$2"
@@ -72,11 +74,21 @@ blocks "an emptied BASH_ENV" "BASH_ENV= bash -c 'rg foo'" "Pass a path"
 blocks "sudo drops BASH_ENV" "sudo bash -c 'rg foo'" "Pass a path"
 blocks "a lost BASH_ENV stays lost further down" "env -i bash -c \"bash -c 'rg foo'\"" "Pass a path"
 blocks "a substitution inside sh -c" "sh -c 'echo \$(rg foo)'" "Pass a path"
+blocks "an unset BASH_ENV before bash -c" "unset BASH_ENV; bash -c 'rg foo'" "Pass a path"
+blocks "an exported empty BASH_ENV before bash -c" "export BASH_ENV=; bash -c 'rg foo'" "Pass a path"
+blocks "a bare BASH_ENV assignment before bash -c" "BASH_ENV=; bash -c 'rg foo'" "Pass a path"
+blocks "posix mode by variable reads no BASH_ENV" 'POSIXLY_CORRECT=1 bash -c "rg foo"' "Pass a path"
+allows "rg in the shell that unset BASH_ENV still has the function" 'unset BASH_ENV; rg foo'
+# The refusal names the cause it found.
+blocks "the message names the wrapper" 'timeout 5 rg foo' "\`timeout\` starts it"
+blocks "the message names the path" '/usr/bin/rg foo' "a path skips the \`rg\` function"
+blocks "the message names the shell" "sh -c 'rg foo'" "its shell reads no BASH_ENV"
+blocks "the message names xargs's own stdin" 'xargs rg foo' "xargs reads"
 allows "xargs rg fed by a pipe" 'git ls-files | xargs rg foo'
 # A harness whose BASH_ENV brings no function (Antigravity) keeps the refusal.
-BASH_ENV='' blocks "no BASH_ENV, no function" 'rg foo' "Pass a path"
-BASH_ENV=/nonexistent blocks "a missing BASH_ENV script" 'rg foo' "Pass a path"
-BASH_ENV=/dev/null blocks "a BASH_ENV script without the function" 'rg foo' "Pass a path"
+HOOK_BASH_ENV='' blocks "no BASH_ENV, no function" 'rg foo' "defines no \`rg\` function"
+HOOK_BASH_ENV=/nonexistent blocks "a missing BASH_ENV script" 'rg foo' "Pass a path"
+HOOK_BASH_ENV=/dev/null blocks "a BASH_ENV script without the function" 'rg foo' "Pass a path"
 allows "rg with a path" 'rg foo .'
 allows "rg with two paths" 'rg foo src tests'
 allows "rg -e with a path" 'rg -e foo docs/'

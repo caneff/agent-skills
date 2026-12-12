@@ -263,7 +263,8 @@ want "rg with a path searches that path" "$tree/a.txt:needle-here" \
   "$(on_socket "rg needle '$tree'")"
 want "an argument with spaces and a glob stays one argument" "needle in the file" \
   "$(on_socket "rg --no-filename 'needle in the *' '$DIR/input'")"
-want "bash -u reads the function silently" "" "$(on_socket 'set -u; true' 2>&1)"
+want "bash -u reads the function silently" "function" \
+  "$(with_fixture bash -u -c 'type -t rg' 2>&1 </dev/null)"
 mkdir -p "$DIR/no-rg"
 want "with no rg on PATH there is no rg name to find" "none" \
   "$(PATH="$DIR/no-rg" with_fixture "$BASH" -c 'command -v rg || echo none' </dev/null)"

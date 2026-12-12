@@ -17,7 +17,8 @@ wrap-background-jobs.sh (`starts_job_run`).
    nothing supplies its stdin (a pipe into it, `<`, `<<<`, a heredoc): another
    program starts it (`xargs`, `env`, `timeout`, `nohup`, `sudo`, `command`,
    `exec`, `job-run`), it is a path (`/usr/bin/rg`), its shell reads no
-   `BASH_ENV` (`sh -c`, `dash -c`, `bash -p`, `env -i bash`), or this harness's
+   `BASH_ENV` (`sh -c`, `dash -c`, `bash -p`, `env -i bash`, or after `unset
+   BASH_ENV` or a `POSIXLY_CORRECT=`), or this harness's
    `BASH_ENV` defines no such function (Antigravity), which refuses every bare
    call. `--files` and the version/help flags read no pattern and never stdin,
    so they pass.
@@ -399,10 +400,31 @@ def rg_is_bare(args):
     return positionals <= (0 if has_pattern_flag else 1)
 
 
+ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+# Set, either of these leaves a child bash without the function.
+LOSING = ("BASH_ENV=", "POSIXLY_CORRECT=")
+
+
+def prefix_of(words, rest):
+    """The words run before `rest`, a tail of `words`."""
+    return words[: len(words) - len(rest)]
+
+
+def changes_bash_env(words):
+    """True when this command leaves later child shells without `BASH_ENV`:
+    a bare assignment, or `unset` / `export` of it or of posix mode."""
+    if all(ASSIGNMENT.match(w) for w in words):
+        return any(w.startswith(LOSING) for w in words)
+    rest = strip_prefix(words)
+    return bool(rest) and rest[0] in ("unset", "export") and any(
+        w.split("=")[0] in ("BASH_ENV", "POSIXLY_CORRECT") for w in rest[1:]
+    )
+
+
 def drops_bash_env(skipped):
     """True when the words run before a shell take `BASH_ENV` away from it."""
     names = [Path(w).name for w in skipped]
-    if "sudo" in names or any(w.startswith("BASH_ENV=") for w in skipped):
+    if "sudo" in names or any(w.startswith(LOSING) for w in skipped):
         return True
     if "env" not in names:
         return False
@@ -432,11 +454,12 @@ def scan_commands(scan, depth=0, ticks=None, reads=True, kept=True):
     bodies, scripts = [], []
     for words, piped, stdin in commands(tokenize(scan, bodies, ticks)):
         yield words, piped, stdin, reads
+        kept = kept and not changes_bash_env(words)
         rest = strip_prefix(words)
         call = shell_c_call(rest)
         if call:
             name, opts, script = call
-            still = kept and not drops_bash_env(words[: len(words) - len(rest)])
+            still = kept and not drops_bash_env(prefix_of(words, rest))
             scripts.append((script, still and reads_bash_env(name, opts), still))
     if depth < MAX_DEPTH:
         scripts += [(body, reads, kept) for body in bodies]
@@ -483,8 +506,9 @@ def function_defined():
 
 
 def bare_rg(scan):
+    """Why some bare rg in `scan` cannot reach the `rg` function, or None."""
     if not re.search(r"(^|[^A-Za-z0-9_.-])rg([^A-Za-z0-9_.-]|$)", scan):
-        return False
+        return None
     defined = function_defined()
     for words, piped, stdin, reads in scan_commands(scan):
         rest = launched(words)
@@ -492,13 +516,22 @@ def bare_rg(scan):
             continue
         if piped or stdin or not rg_is_bare(rest[1:]):
             continue
-        plain = rest[0] == "rg" and all(
-            w in KEYWORDS or re.match(r"[A-Za-z_][A-Za-z0-9_]*=", w)
-            for w in words[: len(words) - len(rest)]
-        )
-        if not (defined and reads and plain):
-            return True
-    return False
+        starters = [
+            Path(w).name
+            for w in prefix_of(words, rest)
+            if w not in KEYWORDS and not ASSIGNMENT.match(w)
+        ]
+        if not defined:
+            return "BASH_ENV here defines no `rg` function"
+        if "xargs" in starters:
+            return "xargs reads the harness's stdin, which never closes"
+        if starters:
+            return f"`{starters[0]}` starts it, so the `rg` function is skipped"
+        if rest[0] != "rg":
+            return "a path skips the `rg` function"
+        if not reads:
+            return "its shell reads no BASH_ENV, so it has no `rg` function"
+    return None
 
 
 def backtick_bodies(scan):
@@ -831,15 +864,12 @@ def main():
                 file=sys.stderr,
             )
             return 2
-        if bare_rg(scan):
+        why = bare_rg(scan)
+        if why:
             print(
-                f"BLOCKED: '{command[:200]}' runs rg with no path where the `rg` "
-                "shell function cannot reach it: another program starts it "
-                "(xargs, env, timeout, nohup, sudo, command), it is a path such "
-                "as /usr/bin/rg, its shell reads no BASH_ENV (sh -c), or "
-                "BASH_ENV defines no `rg`. rg then reads the harness's stdin and "
-                "the call hangs until its timeout. Pass a path (`rg <pattern> .`), "
-                "run a plain `rg`, or use `git grep <pattern>`.",
+                f"BLOCKED: '{command[:200]}' runs rg with no path: {why}. rg would "
+                "read the harness's stdin and hang until its timeout. Pass a path "
+                "(`rg <pattern> .`) or use `git grep <pattern>`.",
                 file=sys.stderr,
             )
             return 2
