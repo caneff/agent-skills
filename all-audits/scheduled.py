@@ -38,11 +38,10 @@ HERE = Path(__file__).absolute().parent
 sys.path.insert(0, str(HERE))
 import driver
 import stored_sweeps
+import tracker
 from audits_data import AUDIT_NAMES
 
 CAP = 3
-RECORD_PREFIX = "Audit record: "
-LIST_LIMIT = stored_sweeps.SPEC_LIST_LIMIT
 SNAPSHOT = "repos/caneff/research-queue/contents/usage.json?ref=usage-snapshot"
 
 
@@ -85,20 +84,27 @@ def load_repos():
     if not repos:
         raise Unreadable(f"{path}: lists no repo")
     for repo, audits in repos:
+        if not audits:
+            raise Unreadable(f"{path}: {repo}: lists no audit")
         unknown = sorted(set(audits) - set(AUDIT_NAMES))
-        if unknown or not audits:
-            raise Unreadable(f"{path}: {repo}: unknown or no audits {unknown}")
+        if unknown:
+            raise Unreadable(f"{path}: {repo}: unknown audits {unknown}")
     return repos
 
 
 def open_records(slug):
     """How many audit records are open on `slug`; raises rather than guess."""
     try:
-        issues = stored_sweeps.new_tracker(slug).open_issues("number,title", LIST_LIMIT)
-        count = sum(str(i["title"]).startswith(RECORD_PREFIX) for i in issues)
-    except (stored_sweeps.tracker.TrackerError, KeyError, TypeError) as e:
+        issues = stored_sweeps.new_tracker(slug).open_issues(
+            "number,title", stored_sweeps.SPEC_LIST_LIMIT
+        )
+        count = sum(
+            str(i["title"]).startswith(stored_sweeps.RECORD_TITLE_PREFIX)
+            for i in issues
+        )
+    except (tracker.TrackerError, KeyError, TypeError) as e:
         raise Unreadable(f"{slug}: open-record count failed ({e})") from None
-    if count < CAP and len(issues) >= LIST_LIMIT:
+    if count < CAP and len(issues) >= stored_sweeps.SPEC_LIST_LIMIT:
         raise Unreadable(f"{slug}: open-record count may be incomplete")
     return count
 
@@ -125,7 +131,14 @@ def audit_one(repo, slug, audit):
     sweep_id = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     run_root = Path(driver.cache_base(), "scheduled-" + sweep_id, driver.repo_key(repo))
     return driver._sweep_origin_default(
-        repo, slug, str(run_root), sweep_id, [audit], False, False, open_record
+        repo,
+        slug,
+        str(run_root),
+        sweep_id,
+        only=[audit],
+        short=False,
+        force=False,
+        open_record=open_record,
     )
 
 

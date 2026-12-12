@@ -127,7 +127,9 @@ def test_a_new_window_replaces_the_old_and_an_older_one_does_not(
     ), "a window older than the cached one replaced it"
 
 
-def test_each_render_feeds_the_session_to_the_usage_snapshot_publisher(tmp_path, limits):
+def test_each_render_feeds_the_session_to_the_usage_snapshot_publisher(
+    tmp_path, limits
+):
     """#2429: research-queue's publisher, when checked out, gets the session JSON."""
     scripts = tmp_path / "src/research-queue/scripts"
     scripts.mkdir(parents=True)

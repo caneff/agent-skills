@@ -265,15 +265,21 @@ def publish_usage(raw: bytes) -> None:
     if not script.is_file():
         return
     try:
-        subprocess.run(
+        done = subprocess.run(
             ["bash", str(script)],
             input=raw,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             timeout=5,
         )
+        failure = f"exit {done.returncode}" if done.returncode else ""
     except (OSError, subprocess.TimeoutExpired) as e:
-        print(f"table-statusline: usage snapshot not published: {e!r}", file=sys.stderr)
+        failure = repr(e)
+    if failure:
+        print(
+            f"table-statusline: usage snapshot not published: {failure}",
+            file=sys.stderr,
+        )
 
 
 def main() -> None:

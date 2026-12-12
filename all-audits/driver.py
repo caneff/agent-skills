@@ -59,6 +59,7 @@ from mutation_run import parse_utc
 from procs import claude_env, scrubbed_env
 from procs import run as _run
 from stored_sweeps import (
+    RECORD_TITLE_PREFIX,
     MULTI_DIR,
     OWNER,
     RECORD_FILE,
@@ -828,7 +829,7 @@ class RunDir:
         cutoff = _dt.datetime.now().timestamp() - RUN_TTL_DAYS * 86400
         for child in list(Path(base).iterdir()):
             if (
-                child.name.startswith(("run-", "multi-"))
+                child.name.startswith(("run-", "multi-", "scheduled-"))
                 and child.is_dir()
                 and str(child) != root
                 and child.stat().st_mtime < cutoff
@@ -1583,7 +1584,7 @@ def _sweep_checkout(
     meta = {"repo": slug, "checkout": repo}
     url, error = file_audit_record(
         stored,
-        f"Audit record: {name} {sweep_id}",
+        f"{RECORD_TITLE_PREFIX}{name} {sweep_id}",
         label,
         audit_record.build(model),
         meta,

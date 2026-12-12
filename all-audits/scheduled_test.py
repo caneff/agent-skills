@@ -1,7 +1,9 @@
 """`scheduled.py` as a process: the fake `gh` and `claude` of driver_test.py, a
 fixture `plan.ts` standing in for the research-queue drainer's rule."""
 
+import fcntl
 import json
+import os
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -93,7 +95,6 @@ def test_open_gate_runs_one_audit_and_files_one_needs_triage_record(tmp_path):
     "usage, reason",
     [
         (_snapshot(weekly=99), "over_weekly_tolerance"),
-        (_snapshot(age_hours=72), "stale_snapshot"),
     ],
 )
 def test_closed_gate_starts_no_audit(tmp_path, usage, reason):
@@ -104,7 +105,11 @@ def test_closed_gate_starts_no_audit(tmp_path, usage, reason):
     assert _starts(env) == [] and _calls(env, "issue create") == []
 
 
-@pytest.mark.parametrize("usage", ["", "{}", "not json"])
+@pytest.mark.parametrize(
+    "usage",
+    ["", "{}", "not json", _snapshot(age_hours=72), _snapshot(weekly="10")],
+    ids=["empty", "no-fields", "not-json", "stale", "malformed-field"],
+)
 def test_an_unreadable_snapshot_is_a_failure_and_starts_no_audit(tmp_path, usage):
     env = _fixture(tmp_path)
     r = _run(env, FAKE_GH_USAGE=usage)
@@ -141,7 +146,9 @@ def test_a_failed_issue_listing_is_never_read_as_no_open_records(tmp_path):
 
 
 def test_runs_rotate_through_repos_and_each_repos_audits(tmp_path):
-    env = _fixture(tmp_path, names=("alpha", "beta"), audits=("dead-code", "dependencies"))
+    env = _fixture(
+        tmp_path, names=("alpha", "beta"), audits=("dead-code", "dependencies")
+    )
     ran = []
     for _ in range(4):
         Path(env["FAKE_CLAUDE_STARTS"]).unlink(missing_ok=True)
@@ -172,3 +179,38 @@ def test_an_unknown_audit_in_the_config_is_refused(tmp_path):
     assert r.returncode == 1, r.stdout + r.stderr
     assert "no-such-audit" in r.stderr
     assert _starts(env) == []
+
+
+def test_a_stale_snapshot_says_it_is_stale(tmp_path):
+    r = _run(_fixture(tmp_path), FAKE_GH_USAGE=_snapshot(age_hours=72))
+    assert "stale_snapshot" in r.stderr, r.stderr
+
+
+def test_a_listing_full_to_its_limit_is_not_read_as_under_the_cap(tmp_path):
+    env = _fixture(tmp_path)
+    r = _run(env, FAKE_GH_OPEN_ISSUES=_open(1000, "Some bug"))
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "may be incomplete" in r.stderr
+    assert _starts(env) == []
+
+
+def test_a_second_run_does_nothing_while_one_holds_the_lock(tmp_path):
+    env = _fixture(tmp_path)
+    home = Path(env["XDG_DATA_HOME"], "all-audits", ".scheduled")
+    home.mkdir(parents=True)
+    with (home / "lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        r = _run(env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "already going" in r.stdout
+    assert _starts(env) == []
+
+
+def test_old_scheduled_run_folders_are_pruned(tmp_path):
+    env = _fixture(tmp_path)
+    old = Path(env["XDG_CACHE_HOME"], "all-audits", "scheduled-20200101-000000")
+    old.mkdir(parents=True)
+    os.utime(old, (0, 0))
+    r = _run(env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert not old.exists()

@@ -286,7 +286,8 @@ each repo finishes): <path>`, and last, as `index: <path>`.
 `flow/systemd/scheduled-audit.timer` runs `scheduled.py` hourly (installed by
 `flow/install.sh`). A run does nothing unless the research-queue drainer's
 leftover-quota rule says quota is left on its published usage snapshot; then it
-sweeps one repo with one audit and files the audit record. A repo with 3 open
+sweeps one repo with one audit, and files an audit record when that sweep found
+something or failed. A repo with 3 open
 audit records is skipped; a hand-typed `/all-audits` is not capped. The repos
 and each one's audits are `scheduled.json`. `scheduled.py`'s docstring holds the
 rotation, the exit codes and the loop's design answers. Its output:
