@@ -26,7 +26,6 @@ Exit 0 when it ran and found nothing, 1 otherwise, a base or a list it could
 not read included: a check that did not run is never a pass."""
 
 import argparse
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -43,7 +42,24 @@ GENERATED = "docs/agents/review-generated-paths.txt"
 LOGS = ("docs/agents/friction-log.md",)
 NOTES = "docs/research/"
 CAPPED = frozenset(
-    ".md .py .sh .bash .bats .rs .js .mjs .cjs .jsx .ts .tsx .ps1 .vbs .css .html".split()
+    {
+        ".md",
+        ".py",
+        ".sh",
+        ".bash",
+        ".bats",
+        ".rs",
+        ".js",
+        ".mjs",
+        ".cjs",
+        ".jsx",
+        ".ts",
+        ".tsx",
+        ".ps1",
+        ".vbs",
+        ".css",
+        ".html",
+    }
 )
 
 SKILL_RECIPE = (
@@ -114,9 +130,10 @@ def over_cap():
     listed = git("ls-files", "-z", "--", ".", *generated_excludes()).split("\0")
     found = {}
     for path in filter(None, listed):
-        if is_exempt(path) or os.path.islink(path) or not os.path.isfile(path):
+        file = Path(path)
+        if is_exempt(path) or file.is_symlink() or not file.is_file():
             continue
-        size = os.path.getsize(path)
+        size = file.stat().st_size
         if size > CAP and is_capped_kind(path):
             found[path] = size
     return found

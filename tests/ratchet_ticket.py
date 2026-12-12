@@ -47,7 +47,7 @@ def entries(text):
 
 def file_if_none_open(tracker):
     """What was done, in one line."""
-    with open(LIST) as f:
+    with Path(LIST).open() as f:
         fcntl.flock(f, fcntl.LOCK_EX)
         if not entries(f.read()):
             return "ratchet: the exception list is empty, no ticket owed"
