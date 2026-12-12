@@ -888,9 +888,7 @@ def test_cli_without_merge_does_not_judge_the_door(cli):
     assert r.returncode == 0, r.stderr
 
 
-def test_the_command_line_exits_75_on_a_held_machinery_merge(
-    monkeypatch, capsys
-):
+def test_the_command_line_exits_75_on_a_held_machinery_merge(monkeypatch, capsys):
     monkeypatch.setattr(pr_settle, "gh_reader", lambda *a, **k: lambda: view())
     monkeypatch.setattr(pr_settle, "require_own_repo", lambda repo: None)
     monkeypatch.setattr(pr_settle, "runs_on_pull_request", lambda gh: False)

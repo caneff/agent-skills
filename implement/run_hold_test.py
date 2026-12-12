@@ -81,7 +81,12 @@ def test_an_idle_box_holds_nothing(box):
 
 @pytest.mark.parametrize(
     "path",
-    ["implement/SKILL.md", "implement-spec/loop.py", "drain/drain.py", "flow/lane/src/lib.rs"],
+    [
+        "implement/SKILL.md",
+        "implement-spec/loop.py",
+        "drain/drain.py",
+        "flow/lane/src/lib.rs",
+    ],
 )
 def test_a_live_spec_run_holds_each_machinery_path(box, path):
     box.agents = [agent("repo-spec-9", "idle")]

@@ -230,6 +230,7 @@ import collections
 import contextlib
 import ctypes
 import fcntl
+import functools
 import json
 import os
 import re
@@ -2668,8 +2669,8 @@ def work(ctx, anchor, others, resumed, started, kind):
                     pr_settle.gh_merger(view["number"], ctx.repo, tracker=ctx.tracker),
                     view["headRefOid"],
                     ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker),
-                    hold=lambda: run_hold.reason(
-                        view["number"], ctx.repo, ctx.tracker
+                    hold=functools.partial(
+                        run_hold.reason, view["number"], ctx.repo, ctx.tracker
                     ),
                 )
             except pr_settle.BusyError as exc:
