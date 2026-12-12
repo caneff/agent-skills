@@ -95,28 +95,18 @@ if [ -e "$repo/.git/hooks/pre-push" ] || [ -L "$repo/.git/hooks/pre-push" ]; the
 else
   echo "PASS stale pre-push hook removed"
 fi
-# claude/settings.json is symlinked, not copy-only: a PR that edits the repo
-# file must take effect live without a backup-sync round trip.
-if [ -L "$tmp/home/.claude/settings.json" ] \
-   && [ "$(readlink "$tmp/home/.claude/settings.json")" = "$repo/flow/claude/settings.json" ]; then
-  echo "PASS claude/settings.json symlinked under the scratch HOME"
-else
-  echo "FAIL claude/settings.json not symlinked under the scratch HOME: $(ls -la "$tmp/home/.claude/settings.json" 2>&1)"; fails=1
-fi
-# The output style is linked too (#2449): a copy goes stale, and backup-sync.sh
-# then commits the stale copy back over the repo file.
-if [ -L "$tmp/home/.claude/output-styles/quill.md" ] \
-   && [ "$(readlink "$tmp/home/.claude/output-styles/quill.md")" = "$repo/flow/claude/output-styles/quill.md" ]; then
-  echo "PASS claude/output-styles/quill.md symlinked under the scratch HOME"
-else
-  echo "FAIL claude/output-styles/quill.md not symlinked under the scratch HOME: $(ls -la "$tmp/home/.claude/output-styles/quill.md" 2>&1)"; fails=1
-fi
-if [ -L "$tmp/home/.gemini/config/plugins/chris-flow" ] \
-   && [ "$(readlink "$tmp/home/.gemini/config/plugins/chris-flow")" = "$repo/flow/agy" ]; then
-  echo "PASS agy plugin symlinked under the scratch HOME"
-else
-  echo "FAIL agy plugin not symlinked under the scratch HOME: $(ls -la "$tmp/home/.gemini/config/plugins/chris-flow" 2>&1)"; fails=1
-fi
+# Linked, not copied: a PR that edits the repo file must take effect live with
+# no backup-sync round trip, and --commit must never write a stale copy back.
+linked() { # linked <label> <path under the scratch HOME> <path under flow/>
+  if [ -L "$tmp/home/$2" ] && [ "$(readlink "$tmp/home/$2")" = "$repo/flow/$3" ]; then
+    echo "PASS $1 symlinked under the scratch HOME"
+  else
+    echo "FAIL $1 not symlinked under the scratch HOME: $(ls -la "$tmp/home/$2" 2>&1)"; fails=1
+  fi
+}
+linked claude/settings.json .claude/settings.json claude/settings.json
+linked claude/output-styles/quill.md .claude/output-styles/quill.md claude/output-styles/quill.md
+linked "agy plugin" .gemini/config/plugins/chris-flow agy
 dispatch_out=$(HOME="$tmp/home" "$tmp/home/.local/bin/implement-dispatch" --repo "$tmp/nowhere" 1 2>&1)
 if [ -x "$tmp/home/.local/bin/implement-dispatch" ] && [ ! -L "$tmp/home/.local/bin/implement-dispatch" ] \
    && [ ! -e "$tmp/home/.local/bin/lane-fake" ] \
