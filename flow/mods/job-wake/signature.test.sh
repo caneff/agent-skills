@@ -3,8 +3,8 @@
 # lines (#2373). The mod's own suite stands a JS RegExp in for grep, so this is
 # the only run of the pattern through the engine the mod uses.
 set -uo pipefail
-cd "$(dirname "$0")/.." || exit 1
-src=flow/mods/job-wake/hooks/register.ts
+cd "$(dirname "$0")" || exit 1
+src=hooks/register.ts
 # The single-quoted literal on the line after `const SIGNATURE =`, unescaped.
 signature=$(sed -n "/^const SIGNATURE =\$/{n;s/^ *'\(.*\)'\$/\1/;s/\\\\\\\\/\\\\/g;p;}" "$src")
 [ -n "$signature" ] || { echo "FAIL: no SIGNATURE read from $src"; exit 1; }
