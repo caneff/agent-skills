@@ -774,7 +774,7 @@ Write the body to `~/.cache/agent-reviews/<repo>/pr-body-<n>.md` first
 the repo's own name, folded: the last component of
 `python3 ~/.agents/skills/multi-axis-code-review/review_ledger.py cache-dir`,
 not the worktree's directory name), never under
-this workspace's `.scratch/`. A `gh pr edit` reuses the same file.
+this workspace's `.scratch/`. It is the PR body: `gh pr edit` reuses it.
 
 ```
 git push -u origin implement-<n>
@@ -807,7 +807,7 @@ The body has these sections and nothing else:
   reader. A PR with no bare `Door: two-way` line, or with any other `Door:`
   value, is Chris's to merge (§ The merge).
 - **Summary** — only on a PR a person reads before merge (another owner's
-  repo, a `--chris-merges` brief, or `Door: one-way`): the change's shape as
+  repo, a `--chris-merges` brief, or no `Door: two-way`): the change's shape as
   the smallest of a call tree, file tree, pseudocode or shaped diff. No other
   PR carries one.
 - **What changed** — three lines.
