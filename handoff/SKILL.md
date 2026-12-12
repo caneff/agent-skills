@@ -7,6 +7,8 @@ disable-model-invocation: true
 
 Write a self-contained handoff summary of the current conversation so a fresh agent can continue with only this summary — no dependency on the current session.
 
+Where `/handoff` sits among the moves between phases: `~/.agents/skills/which-skill/references/phase-boundaries.md` § Order of moves.
+
 All modes share these rules:
 
 - **Standalone.** Reference specs, plans, ADRs, issues, commits, and diffs by path or URL — do not duplicate them, and do not lean on context only this session holds.
