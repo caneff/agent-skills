@@ -188,7 +188,10 @@ fi
 rm "$tmp/seed-home/$agy_rel"
 ln -s "$tmp/seed-home/nowhere" "$tmp/seed-home/$agy_rel"
 out=$(HOME="$tmp/seed-home" bash "$seed/backup-sync.sh" --restore 2>&1); rc=$?
-if [ "$rc" -eq 0 ] && [ -L "$tmp/seed-home/$agy_rel" ] && [ ! -e "$tmp/seed-home/nowhere" ]; then
+# GNU cp refuses a dangling link by itself; the guard is what keeps that an
+# untried write, not an error install.sh could die on.
+if [ "$rc" -eq 0 ] && [ -L "$tmp/seed-home/$agy_rel" ] && [ ! -e "$tmp/seed-home/nowhere" ] \
+   && ! printf '%s' "$out" | grep -q 'cp:'; then
   echo "PASS --restore does not write through a dangling agy settings link"
 else
   echo "FAIL --restore wrote through or replaced a dangling link (rc=$rc): out=[$out]"; fails=1
