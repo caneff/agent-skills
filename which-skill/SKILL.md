@@ -76,6 +76,8 @@ Non-trivial work runs these in order (the rule is
 ### Session
 
 - `/handoff`, `/pickup`: carry work into a fresh session.
+- What to do with the session between phases:
+  `references/phase-boundaries.md` § Order of moves.
 - `/wait-what`, `/ww`: re-pitch a message that did not land.
 - `/session-retro`: retro on one session's transcript.
 
