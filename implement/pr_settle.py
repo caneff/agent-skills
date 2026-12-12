@@ -40,6 +40,7 @@ What it waits for:
   covers a 22-minute CI.
 - A "Base branch was modified" refusal at `gh pr merge`: re-settled and
   retried, up to 3 times.
+
 A cancelled check run with a later passing run of the same check on the head
 is not a failed check (`superseded`).
 
@@ -106,19 +107,18 @@ def identity_and_end(check):
 
 def superseded(check, rollup):
     """Whether `check` was cancelled and the same check (name and workflow) has
-    a passing run on this head that completed later (#2376). Who cancelled it is
-    not judged. A field either run lacks reads as not superseded."""
+    a passing run on this head that completed later (#2376). Who cancelled it
+    is not judged. A field either run lacks reads as not superseded."""
     mine = identity_and_end(check)
     if check.get("conclusion") != "CANCELLED" or mine is None:
         return False
+    identity, end = mine
     for other in rollup:
         theirs = identity_and_end(other)
-        if (
-            theirs
-            and other.get("conclusion") in PASSING
-            and theirs[0] == mine[0]
-            and theirs[1] > mine[1]
-        ):
+        if theirs is None or other.get("conclusion") not in PASSING:
+            continue
+        their_identity, their_end = theirs
+        if their_identity == identity and their_end > end:
             return True
     return False
 

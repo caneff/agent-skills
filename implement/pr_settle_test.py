@@ -771,8 +771,10 @@ def test_a_cancelled_run_stays_failed_while_its_twin_runs(conclusion):
         ("completedAt", None),
         ("completedAt", ""),
         ("completedAt", "not a time"),
-        ("completedAt", "0001-01-01T00:00:00Z"),
-        ("completedAt", "2026-12-12T10:05:00"),
+        # Built from each run's own time, so the two stay in order: with both
+        # runs edited, only the guard stops the twin reading as later.
+        ("completedAt", lambda end: "0001-01-01" + end[10:]),
+        ("completedAt", lambda end: end.removesuffix("Z")),
         ("name", None),
     ],
 )
@@ -782,7 +784,9 @@ def test_a_missing_field_never_supersedes(entries, field, value):
         if value is None:
             del rollup[entry][field]
         else:
-            rollup[entry][field] = value
+            rollup[entry][field] = (
+                value(rollup[entry][field]) if callable(value) else value
+            )
     assert pr_settle.classify(rollup)[1], rollup
 
 
