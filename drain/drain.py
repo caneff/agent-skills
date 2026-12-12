@@ -78,7 +78,8 @@ tickets); `--once` stops after one bundle.
 
 A PR whose body does not call its door two-way (`pr_settle.door_refusal`, #2424)
 is not merged: once the checks below pass it is handed to Chris with that
-reason, with no retry, and counts toward no run of failures.
+reason and the merge, deploy and cleanup lines, with no retry. Nothing failed,
+so it ends a run of failures, as a merge does.
 
 Then it checks (the PR is not draft, CLEAN once `implement/pr_settle.py` has
 waited out UNKNOWN and running checks (#1526), closes the anchor within the
@@ -403,8 +404,12 @@ class Hold(DrainError):
 
 class DoorHold(Hold):
     """The PR body does not call the change two-way (#2424): the merge is Chris's,
-    as a `ready-for-human` ticket's is. The build did not fail, so it counts
-    toward no run of failures."""
+    as a `ready-for-human` ticket's is."""
+
+
+class DoorReason(str):
+    """The hand-off reason of a `DoorHold`. The build did not fail, so
+    `record_bundle` ends the run of failures on it, as a merge does."""
 
 
 class VisualHold(Hold):
@@ -2549,6 +2554,21 @@ def no_pane_no_pr(ctx, agent, branch):
         raise DrainStop(str(exc)) from exc
 
 
+def chris_lines(ctx, branch, view):
+    """The merge, deploy and cleanup lines of a PR handed to Chris to merge
+    (`implement/SKILL.md` § The merge, the one exception)."""
+    root = shlex.quote(ctx.root)
+    return (
+        "Nothing failed, the merge is yours: "
+        f"`! gh pr merge {view['number']} --repo {ctx.repo} --squash "
+        f"--match-head-commit {view['headRefOid']}` then "
+        f"`! cd {root} && git pull --ff-only && python3 "
+        "~/.agents/skills/implement/selector_check.py deploy --root . "
+        f"--before {view['before']}` then "
+        f"`! cd {root} && merge-cleanup --repo {root} {branch}`"
+    )
+
+
 def work(ctx, anchor, others, resumed, started, kind):
     """`([result, ...], None)` or `(None, the second failure's one-line reason)`;
     appends the bundle's tickets to `started` once its worker exists.
@@ -2640,7 +2660,9 @@ def work(ctx, anchor, others, resumed, started, kind):
                     ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker),
                 )
             except pr_settle.OneWayError as exc:
-                raise DoorHold(f"{view['url']} {exc}") from exc
+                raise DoorHold(
+                    f"{view['url']} {exc}. {chris_lines(ctx, branch, view)}"
+                ) from exc
             except pr_settle.SettleError as exc:
                 raise DrainError(f"{view['url']} {exc}") from exc
         except Deferred as exc:
@@ -2652,7 +2674,9 @@ def work(ctx, anchor, others, resumed, started, kind):
         except DrainError as exc:
             reason = one_line(
                 exc,
-                VISUAL_REASON_CHARS if isinstance(exc, VisualHold) else REASON_CHARS,
+                VISUAL_REASON_CHARS
+                if isinstance(exc, (VisualHold, DoorHold))
+                else REASON_CHARS,
             )
             if not started:  # a failure before the announce (a dispatch that failed after the claim): the bundle was still worked
                 announce(ctx, anchor, bundle, kind)
@@ -2660,7 +2684,7 @@ def work(ctx, anchor, others, resumed, started, kind):
             # no second try for an `IdleAfterResume` (the resume was one, or the worker is
             # blocked on a dialog) and a `Hold` is nothing the worker can fix
             if isinstance(exc, (IdleAfterResume, Hold)):
-                return None, reason
+                return None, DoorReason(reason) if isinstance(exc, DoorHold) else reason
         else:
             return finish(ctx, anchor, branch, view, kind), None
     return None, reason
@@ -2927,9 +2951,8 @@ def record_bundle(ctx, prog, anchor, kind, results, reason):
     say(f"bundle ended: {refs(bundle)}  handed to Chris: {reason}")
     prog.started.clear()
     prog.handed.append((bundle, reason))
-    door = pr_settle.ONE_WAY in reason  # a built PR waiting on Chris, not a failure
     prog.done = prog.done + len(bundle)
-    prog.failures = 0 if door else prog.failures + 1
+    prog.failures = 0 if isinstance(reason, DoorReason) else prog.failures + 1
     return consecutive_failure_stop(ctx, prog.failures)
 
 

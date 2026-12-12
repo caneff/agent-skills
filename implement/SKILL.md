@@ -800,8 +800,8 @@ The body has these sections and nothing else:
     outside (other people, a published package, an outside service).
 
   Code reads only the `Door:` value; the reason and the size are for the
-  reader. A PR that is one-way, or has no `Door:` line, is Chris's to merge
-  (§ The merge).
+  reader. A PR with no bare `Door: two-way` line, or with any other `Door:`
+  value, is Chris's to merge (§ The merge).
 - **What changed** — three lines.
 - **Tests run** — the command and its result line. For a bug fix or a
   behaviour change, also the new test's name and the failing line it printed
@@ -1203,8 +1203,9 @@ closed.
    modified" refusal (#1526), and exits non-zero naming the last state on any
    limit. Exit 3 (checks still running at `--checks-seconds`) is rerun as it
    stands, never wrapped in a wait loop of your own (#2139). **Exit 4 is a
-   one-way door** (#2424): the PR body says `Door: one-way` or has no `Door:`
-   line, and nothing merged. It is not a failure: hand Chris the lines of the
+   one-way door** (#2424): the PR body has no bare `Door: two-way` line, or
+   has a `Door:` line of any other value (a line in a list, fence, quote or
+   comment does not count), and nothing merged. It is not a failure: hand Chris the lines of the
    exception below, with the refusal's own words, and never edit the body to
    get past it. `--head` is required: the match binds the merge to the
    head the seam ran on (step 2's `headRefOid`), and GitHub refuses it
@@ -1268,8 +1269,9 @@ closed.
    looks at every board box before the run is called green.
 
 **The one exception: a `ready-for-human` ticket** ("Chris merges"), or a
-one-way PR (step 3's exit 4). Nothing merges automatically. After step 3's re-run of the seam (skipped only as it
-says; a red one goes to the worker, not to Chris), hand Chris the merge line
+one-way PR (step 3's exit 4). Nothing merges automatically. After step 3's
+re-run of the seam (skipped only as it says; a red one goes to the worker, not
+to Chris), hand Chris the merge line
 and the cleanup line, each with the `! ` prefix and paths expanded, and stop
 merging and cleaning up yourself; Chris merges, cleans up, and the `Closes`
 check is his. The hand-over carries the deploy line after the merge line

@@ -5485,6 +5485,10 @@ def test_a_pr_without_a_two_way_door_goes_to_chris_and_is_not_merged_2424(sb, do
     assert "handed to Chris: https://example.test/pull/101 one-way door:" in r.stdout
     assert "merged  " not in r.stdout
     assert "ready-for-human" in sb.labels(1)
+    [comment] = sb.handed_comment(1)
+    assert "! gh pr merge 101 --repo " in comment and "--match-head-commit " in comment
+    assert "selector_check.py deploy --root . --before " in comment
+    assert "merge-cleanup --repo " in comment and "implement-1`" in comment
     assert not [c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]]
 
 
@@ -5493,3 +5497,18 @@ def test_one_way_prs_in_a_row_do_not_stop_the_loop_2424(sb):
     r = sb.drain(env={"DOOR": ""})
     assert "bundles in a row" not in r.stdout
     assert r.stdout.count("handed to Chris: https://") == 3, r.stdout
+
+
+def test_a_door_hold_ends_the_run_of_failures_and_its_words_alone_do_not_2424():
+    mod = _drain_mod()
+    mod.say = lambda text: None
+    mod.hand_to_chris = lambda ctx, anchor, reason, kind: [anchor]
+    ctx = type("Ctx", (), {"log_dir": "/logs"})()
+    prog = mod.Progress(None)
+    prog.failures = 1
+    door = mod.DoorReason("one-way door: money spent")
+    assert mod.record_bundle(ctx, prog, 1, mod.TICKET, None, door) is None
+    assert prog.failures == 0
+    said = "visual check: the page reads one-way door:"
+    assert mod.record_bundle(ctx, prog, 2, mod.TICKET, None, said) is None
+    assert prog.failures == 1

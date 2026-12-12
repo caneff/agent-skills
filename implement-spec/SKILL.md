@@ -776,6 +776,6 @@ restated in full (the number, the options and the recommendation, never "as
 above"), and the one closing report. A routine reversible choice is applied on
 the controller's recommendation and listed in the closing report. A worker's
 idle or stop notice and its "PR up" are never relayed, and a duplicate idle
-notification gets no reply at all. The one hand-off is a `ready-for-human`
-ticket's merge line, which Chris merges himself (`implement/SKILL.md` §
+notification gets no reply at all. The one hand-off is the merge line of a
+`ready-for-human` ticket or a one-way PR, which Chris merges himself (`implement/SKILL.md` §
 The merge).

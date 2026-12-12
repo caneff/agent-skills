@@ -95,9 +95,10 @@ commits on the default branch by design.
   workspace. On my repos the controller merges the PR and runs
   `merge-cleanup`; I read it after via `/landed`. Why: code is cheaper to
   review than to revert, and the reviewers have already read it before the
-  merge. One exception: a `ready-for-human` ticket's PR gets handed to me
-  with the merge line, and I merge it. Why: I marked that work for my own
-  hands, so I see it before it lands.
+  merge. One exception: a `ready-for-human` ticket's PR, or a one-way PR
+  (`implement/SKILL.md` § The PR), gets handed to me with the merge line, and
+  I merge it. Why: I marked that work for my own hands, or a revert would not
+  undo it, so I see it before it lands.
 - My insight is after the fact: small honest commits, `/landed` or
   `git log -p`, revert if wrong.
 - **The one `SKILL.md` edit that auto-ships**: `flow/claude/rules/skill-files.md`,
