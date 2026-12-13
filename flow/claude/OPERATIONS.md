@@ -22,10 +22,10 @@ defines them.
   `flow/lane/hooks/commit-identity-guard-pre-push.sh`) beside the repo's hooks and
   unconditionally makes `pre-commit` *and* `pre-push` its own wrapper: a
   foreign hook at either slot is never trusted by its text, only taken
-  over — moved aside under a stable name (`pre-commit.foreign` /
+  over — moved under a stable name (`pre-commit.foreign` /
   `pre-push.foreign`), forced executable, and run by the wrapper before the
   wrapper always runs the guard itself
-  (`flow/lane/src/bin/implement_dispatch.rs`, `install_identity_guard`,
+  (`flow/lane/src/bin/implement_dispatch/guard/`, `install_identity_guard`,
   #1009). `pre-commit` alone never fires on a rebase or cherry-pick that
   replays a commit under a different identity, so `pre-push` re-checks every
   commit about to be pushed against the same checkout-configured

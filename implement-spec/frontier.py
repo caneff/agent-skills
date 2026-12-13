@@ -46,7 +46,7 @@ CLAIMED_LABEL = tracker_mod.CLAIMED_LABEL
 
 # Labels that put a ticket off the frontier by its own nature rather than by
 # a blocking relationship. `implement-dispatch` refuses each of them on the
-# label alone (`flow/lane/src/bin/implement_dispatch.rs`), so a ticket
+# label alone (`flow/lane/src/bin/implement_dispatch/run/preflight.rs`), so a ticket
 # carrying one is not work this reader may offer, however its blockers read.
 # `needs-info` waits on grilling; reporting it as `unresolved` says "a human
 # must determine this ticket's blocking state", which is the wrong question

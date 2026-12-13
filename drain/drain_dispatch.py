@@ -18,7 +18,7 @@ from scratch_run import one_line
 def agent_name(ctx, lead, kind):
     """The herdr agent `implement-dispatch` names its worker: the checkout's
     directory name cut to fit 32 characters with `-<lead>` (`-spec-<lead>` for a
-    spec run), as that command does (`implement_dispatch.rs`)."""
+    spec run), as that command does (`implement_dispatch/caps.rs`)."""
     suffix = f"-spec-{lead}" if kind == drain_config.SPEC else f"-{lead}"
     return Path(ctx.root).name[: 32 - len(suffix)] + suffix
 
