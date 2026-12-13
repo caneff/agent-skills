@@ -420,7 +420,9 @@ except shellcmd.CmdError as e:
 )
 def test_each_duplicated_piece_has_one_home(marker, what):
     homes = [
-        p for p in production_python(ROOT) if marker in (ROOT / p).read_text(errors="replace")
+        p
+        for p in production_python(ROOT)
+        if marker in (ROOT / p).read_text(errors="replace")
     ]
     assert homes == ["common/shellcmd.py"] or (
         what == "the origin-slug regex"

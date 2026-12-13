@@ -44,7 +44,9 @@ def test_a_helper_module_opts_in_with_a_marker_line(tmp_path):
     ],
 )
 def test_no_whole_marker_line_leaves_a_module_production(tmp_path, text):
-    assert not is_test_code(repo(tmp_path, {"a/run_fixtures.py": text}), "a/run_fixtures.py")
+    assert not is_test_code(
+        repo(tmp_path, {"a/run_fixtures.py": text}), "a/run_fixtures.py"
+    )
 
 
 def test_production_python_is_the_tracked_python_that_is_not_test_code(tmp_path):
