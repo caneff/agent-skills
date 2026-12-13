@@ -19,7 +19,6 @@ from audit_run import run_one
 from audits_data import (
     AUDIT_LANGUAGES,
     AUDIT_NAMES,
-    AUDIT_NEEDS_DIR,
     AUDIT_REPOS,
     GATED,
     SHORT_SET,
@@ -104,7 +103,7 @@ class Plan:
 def plan_sweep(repo, selected, force, base=None, key=None, second_opinion=False):
     """Ask the staleness cache which of `selected` still needs a run, and
     which of those list languages (`audits_data`) the repo holds none of, or
-    need a folder or a repo name it lacks."""
+    need a repo name it lacks."""
     base = base or cache_base()
     plan = Plan()
     for name in selected:
@@ -134,8 +133,6 @@ def plan_sweep(repo, selected, force, base=None, key=None, second_opinion=False)
         why = None
         if n in AUDIT_REPOS:
             why = auditlib.repo_not_applicable(repo, AUDIT_REPOS[n])
-        if not why and n in AUDIT_NEEDS_DIR:
-            why = auditlib.dir_not_applicable(repo, AUDIT_NEEDS_DIR[n])
         if why:
             plan.not_applicable[n] = why
     verdicts = {}  # one answer per distinct language list, once per sweep

@@ -74,6 +74,35 @@ slow=$(CI_DOWNLOAD_TIMEOUT=1 answer Edit "$tmp/repo/.github/workflows/good.yml" 
 check "a timed-out checker says it timed out" "$slow" "timed out after 1 s"
 silent "a data file under actions says nothing" "$(answer Write "$tmp/repo/.github/actions/a/data.yml")"
 
+# Local gates (#2584): ruff is a locked dev dependency of this repo.
+mkdir -p "$tmp/local/.git" "$tmp/local/tests" "$tmp/local/.claude/hooks" "$tmp/local/.githooks" "$tmp/local/src"
+printf '[dependency-groups]\ndev = ["ruff==0.6.9"]\n' > "$tmp/local/pyproject.toml"
+printf '[[package]]\nname = "ruff"\nversion = "0.6.9"\n' > "$tmp/local/uv.lock"
+printf 'fmt:\n    uvx ruff format .\n' > "$tmp/local/justfile"
+check "a justfile uvx warns with the line" "$(answer Edit "$tmp/local/justfile")" "justfile:2: \`uvx ruff\`"
+printf 'fmt:\n    uv run ruff format .\n' > "$tmp/local/justfile"
+silent "a justfile uv run of a locked dev dependency says nothing" "$(answer Edit "$tmp/local/justfile")"
+for gate in tests/all.sh .claude/hooks/h.sh .githooks/pre-commit x.just src/build.sh; do
+  printf 'uvx ruff\n' > "$tmp/local/$gate"
+done
+printf 'a:\n    uvx ruff\n' > "$tmp/local/x.just"
+for gate in tests/all.sh .claude/hooks/h.sh .githooks/pre-commit x.just; do
+  check "$gate warns" "$(answer Write "$tmp/local/$gate")" "\`uvx ruff\`"
+done
+# The hook's filter and gatefiles.is_gate name the same files.
+for gate in JUSTFILE .Justfile x.just .JUSTFILE X.JUST tests/a.sh tests/a.py hooks/a.sh .githooks/pre-push \
+  .githooks/README .githooks/.gitkeep .husky/commit-msg .husky/a.sh .githooks/a.md src/a.sh; do
+  mkdir -p "$tmp/parity/$(dirname "$gate")"
+  printf 'uvx ruff\n' > "$tmp/parity/$gate"
+  [[ "${gate,,}" == *just* ]] && printf 'a:\n    uvx ruff\n' > "$tmp/parity/$gate"
+  hooked=no read_by=no
+  [ -n "$(answer Edit "$tmp/parity/$gate")" ] && hooked=yes
+  python3 "$here/../../../ci-downloads/audit.py" "$tmp/parity/$gate" >/dev/null 2>&1; [ $? = 1 ] && read_by=yes
+  if [ "$hooked" = "$read_by" ]; then echo "PASS: hook and checker agree on $gate ($hooked)"
+  else echo "FAIL: $gate — hook warns: $hooked, checker reads it: $read_by"; fails=1; fi
+done
+silent "a script outside tests and hooks says nothing" "$(answer Write "$tmp/local/src/build.sh")"
+
 registered=$(jq -r '.hooks.PostToolUse[] | select(.matcher == "Edit|Write|MultiEdit") | .hooks[].command' "$here/../settings.json")
 if [[ "$registered" == *"/flow/claude/hooks/warn-ci-download.sh"* ]]; then echo "PASS: settings.json registers it on Edit, Write and MultiEdit"
 else echo "FAIL: settings.json has no PostToolUse Edit|Write|MultiEdit entry for warn-ci-download.sh"; fails=1; fi

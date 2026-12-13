@@ -4,7 +4,6 @@
 all-audits/SKILL.md
 backstop/backstop.py
 backstop/backstop_test.py
-ci-downloads/audit.py
 common/agy_session.py
 common/tracker.py
 common/tracker_test.py

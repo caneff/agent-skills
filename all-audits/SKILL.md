@@ -49,7 +49,7 @@ no log file:
 - `dependencies` — dependencies unused, undeclared, more than one major version behind, or with a known advisory; two doing one job.
 - `orphan-files` — scripts, fixtures, data files and docs nothing names; environment variables read and set nowhere, config keys set and read nowhere.
 - `performance` — the slowest tests ranked against what only they cover, and code written slowly (a process or network call in a loop, a repeated parse, a quadratic loop).
-- `ci-downloads` — CI steps that download a tool on every run with no cache guard; planned only on a repo that has a GitHub folder (#2053).
+- `ci-downloads` — CI steps and local gates that download a tool on every run.
 - `polish-audit` — what a person sees and uses in a shipped product; planned only on the repos in its `repos` field in `audits_data.py`, "not applicable" elsewhere. Its read-only lenses run in the sweep; its driven lens (clicks every control) and its designer lens (uses the product as a new user and gives opinions, #2230) are opt-in by name, never in a sweep (#2082).
 
 `skill-audit` is **not** in the set (it scans the global skills directory, not
@@ -175,10 +175,6 @@ and is not applicable. `auditlib.py --repo-applicable <audit> <repo>` is the
 standalone check, same exit codes as `--applicable`. An audit's `sweep_scope`
 line is appended to its sweep prompt, which is how `polish-audit`'s driven and
 designer lenses stay out of every sweep.
-
-An audit may also name a folder the repo root must hold (`needs_dir`:
-`ci-downloads` needs `.github`, #2053). Without it `plan_sweep` reports it not
-applicable by the same path, the reason being `no .github/`.
 
 ## Run
 
