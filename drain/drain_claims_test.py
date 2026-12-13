@@ -189,7 +189,9 @@ def test_a_ticket_another_worker_holds_is_not_touched_by_a_merge(sb):
 def test_the_lock_and_agent_names_match_implement_dispatch(sb, tmp_path, monkeypatch):
     # drain cannot import the Rust it mirrors; this pins what it copies.
     modules = sorted(
-        Path(HERE, "..", "flow", "lane", "src", "bin", "implement_dispatch").rglob("*.rs")
+        Path(HERE, "..", "flow", "lane", "src", "bin", "implement_dispatch").rglob(
+            "*.rs"
+        )
     )
     assert modules, "no implement_dispatch source to read"
     source = "\n".join(read(str(m)) for m in modules)
