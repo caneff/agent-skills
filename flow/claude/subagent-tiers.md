@@ -1,7 +1,8 @@
 # Subagent dispatch — tiers and gotchas
 
 Read this before fanning out any subagent work: which mode to launch it in, and
-which model tier to pick.
+which model tier to pick. Read it too before changing the tier a call site
+already names (§ Moving a call site).
 
 ## Fire-and-return vs. named-background
 
@@ -60,3 +61,31 @@ work to it spends the budget reserved for the live session.
 **Tie-breaker:** when unsure between two tiers, drop to the cheaper one only if
 a downstream check — a test, a build, or your own review — would catch a
 miss. If nothing downstream would catch a wrong answer, go up a tier.
+
+## Moving a call site
+
+A call site is one place that launches an agent with a named model. Before its
+tier changes, up or down, run a paired trial. A call site that keeps its tier
+is not re-tested.
+
+1. Take 3 to 5 recent real tasks that call site ran, each with the prompt it
+   was given and the commit it started from.
+2. Rerun each on both models, same prompt and commit, each run in its own
+   throwaway worktree, told to return what it would have written outside that
+   worktree (comment, ticket, push, message) as text instead.
+3. Judge blind: an `opus` agent that did none of the runs gets the task and the
+   two results as A and B, in an order shuffled per task, with model names
+   removed. It answers A, B or tie, with the failure that decided it.
+4. Move down only if the cheaper model loses no task. Move up only if the
+   dearer model wins at least one.
+5. Add a row to § Trials, whichever way it went.
+
+The trial runs on leftover quota: it waits while Chris is saving quota
+(`~/.agents/skills/flow/claude/QUOTA.md`).
+
+The move is ready when § Trials holds its row, with every task judged.
+
+### Trials
+
+| Date | Call site | Tiers compared | Wins / losses / ties of the new tier | Moved |
+|---|---|---|---|---|
