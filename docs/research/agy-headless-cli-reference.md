@@ -315,3 +315,11 @@ and cannot reach the network, both of which an audit needs.
   with `denied_actions: [command]` in its JSON. So the audit prompt tells the child to
   delete nothing and run no confirmation-gated command (`all-audits/agy_half.py`
   `AGY_PROMPT_INSTRUCTION`). The driver reports such a run as `no manifest`.
+- Subagents work headless (probe, 2026-12-13, `agy` 1.5.30, through `agy_audit.audit` in a
+  scratch directory). Told to start two subagents and wait for both, the run made two
+  `invoke_subagent` calls with `Model: inherit`, got both replies, wrote the file it was asked
+  for and exited `SUCCESS` after 50 s and one turn. The calls are in
+  `~/.gemini/antigravity-cli/brain/<conversation_id>/.system_generated/logs/transcript_full.jsonl`.
+  So the parent waits for its subagents in print mode. Until #2593 lands,
+  `AGY_PROMPT_INSTRUCTION` forbids them and its comment wrongly says `agy` has none. Not
+  checked: a soft-denied call inside a subagent, and whether `--settings` reach one.

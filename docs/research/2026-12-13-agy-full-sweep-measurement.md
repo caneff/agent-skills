@@ -186,3 +186,13 @@ What the reading shows, on this one repo:
 - `agy`'s unmatched findings are mostly local defects read from the code,
   and four of them look real.
 - Counts alone would have hidden both points.
+
+## Correction: `agy` can fan out
+
+Every `agy` run above was one pass in one context because the sweep prompt
+told it to start no subagent, on a code comment saying `agy` has none. That
+is false: a headless probe the same day started two subagents and waited for
+both (`agy-headless-cli-reference.md` § 12). So the one-pass shape of these
+runs was our instruction, not a limit of `agy`, and the comparison above
+measures `agy` with fan-out forbidden and reads outside the workspace denied.
+#2593 lifts both; the sweep should be measured again after it lands.
