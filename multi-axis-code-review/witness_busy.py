@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Print the box's headroom under the agent cap, for `witness-check.sh`'s
-bound (SKILL.md § 4 *The bound*): `PROCESS_CAP` less the agents
+bound (witness.md *The bound*): `PROCESS_CAP` less the agents
 `count_working_herdr_agents` counts, both `implement-spec/agents.py`'s.
 Exit 1, with the reason on stderr, when the count cannot be taken."""
 

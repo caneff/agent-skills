@@ -11,24 +11,21 @@
 set -euo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-skill="$here/SKILL.md"
+skill="$here/references/capture.md"
 
 [ -f "$skill" ] || { echo "FAIL: missing $skill" >&2; exit 1; }
 
-# § 4 scoped to itself: needles this generic must not be satisfied by prose
-# in another step. Runs from the step-4 heading to the next `### `.
-spawn="$(sed -n '/^###[[:space:]]*4\./,/^###[[:space:]]/{/^###[[:space:]]*4\./d; /^###[[:space:]]/d; p}' "$skill")"
-[ -n "$spawn" ] || { echo "FAIL: multi-axis-code-review/SKILL.md has no § 4 step" >&2; exit 1; }
+spawn="$(cat "$skill")"
 
 fail=0
 
 # Rule 5 (PR #943 round 2): run the documented block itself, twice, for the
 # same issue number at two distinct revisions, and prove the second capture
-# does not disturb the first. Extracting the fenced block out of SKILL.md
+# does not disturb the first. Extracting the fenced block out of capture.md
 # rather than retyping it here is what makes this a witness of the shell a
 # caller actually pastes; a copy in this file would pass forever while the
 # doc drifted.
-fenced() { # <needle> -> every fenced block of § 4 containing the needle, fences dropped
+fenced() { # <needle> -> every fenced block of capture.md containing the needle, fences dropped
   awk -v m="$1" '
     /^```/ { if (inb) { if (index(buf, m)) printf "%s", buf; buf = ""; inb = 0 } else inb = 1; next }
     inb { buf = buf $0 "\n" }
@@ -43,9 +40,9 @@ preamble="${preamble//"$installed"/$here}"
 block="$(fenced 'diff "$fixed_point"...HEAD')"
 case "$preamble" in
   *'capture-lib.sh'*) ;;
-  *) echo "FAIL: could not extract § 4's report-directory preamble from multi-axis-code-review/SKILL.md" >&2; exit 1 ;;
+  *) echo "FAIL: could not extract the report-directory preamble from multi-axis-code-review/references/capture.md" >&2; exit 1 ;;
 esac
-[ -n "$block" ] || { echo "FAIL: could not extract § 4's capture block from multi-axis-code-review/SKILL.md" >&2; exit 1; }
+[ -n "$block" ] || { echo "FAIL: could not extract the capture block from multi-axis-code-review/references/capture.md" >&2; exit 1; }
 
 # The two capture modes share one publish protocol, stated once in the
 # preamble (#948). Run end-to-end, each suite only catches a break inside its
@@ -55,7 +52,7 @@ esac
 # protocol, and both must call it.
 range_mode="$block"
 sha_mode="$(fenced 'sha-list review: the commit list is empty')"
-[ -n "$sha_mode" ] || { echo "FAIL: could not extract § 4's sha-list capture block from multi-axis-code-review/SKILL.md" >&2; exit 1; }
+[ -n "$sha_mode" ] || { echo "FAIL: could not extract the sha-list capture block from multi-axis-code-review/references/capture.md" >&2; exit 1; }
 for mode in range_mode sha_mode; do
   body="${!mode}"
   for step in 'mktemp' 'mv ' 'wc -l' 'find ' '-mtime'; do
@@ -114,16 +111,16 @@ echo '{"rule": "r"}' >"$cache/rules-wanted-1.jsonl"
 touch -d '40 days ago' "$cache/rules-wanted-1.jsonl" "$cache/rules-wanted-2.jsonl" "$cache/review-standards-1.md"
 first_path="$(run_block "$rev_b")"
 [ -n "$first_path" ] && [ -f "$first_path" ] || {
-  echo "FAIL: § 4's block published no capture at $rev_b" >&2; fail=1; }
+  echo "FAIL: capture.md's block published no capture at $rev_b" >&2; fail=1; }
 first_sum="$(md5sum <"$first_path")"
 
 second_path="$(run_block "$rev_c")"
 [ -n "$second_path" ] && [ -f "$second_path" ] || {
-  echo "FAIL: § 4's block published no capture at $rev_c" >&2; fail=1; }
+  echo "FAIL: capture.md's block published no capture at $rev_c" >&2; fail=1; }
 
-[ -f "$cache/rules-wanted-1.jsonl" ] || { echo "FAIL: § 4's prune removed a rules-wanted file" >&2; fail=1; }
-[ ! -e "$cache/rules-wanted-2.jsonl" ] || { echo "FAIL: § 4's prune kept an empty rules-wanted file" >&2; fail=1; }
-[ ! -e "$cache/review-standards-1.md" ] || { echo "FAIL: § 4's prune did not run over an old report" >&2; fail=1; }
+[ -f "$cache/rules-wanted-1.jsonl" ] || { echo "FAIL: capture.md's prune removed a rules-wanted file" >&2; fail=1; }
+[ ! -e "$cache/rules-wanted-2.jsonl" ] || { echo "FAIL: capture.md's prune kept an empty rules-wanted file" >&2; fail=1; }
+[ ! -e "$cache/review-standards-1.md" ] || { echo "FAIL: capture.md's prune did not run over an old report" >&2; fail=1; }
 
 if [ "$first_path" = "$second_path" ]; then
   echo "FAIL: two captures of issue 937 at distinct revisions share one path: $first_path" >&2

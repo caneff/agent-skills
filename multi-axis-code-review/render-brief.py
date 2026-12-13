@@ -33,7 +33,7 @@ that drifted have one home each:
   sidecar and marker names beside it. `--round K` (K >= 2, #1549) gives all three
   and the brief file the `-rK` suffix `review_ledger.py` reads, adds `--round K`
   to the ledger line, and gives the reviewer the id each series starts from
-  (SKILL.md § Running a second round). An earlier round whose sidecar or
+  (sidecar.md § Running a second round). An earlier round whose sidecar or
   marker is missing, or holds a line with no id, is refused, never read as
   "start at 1"; `--first-id S12 --first-id OE3` states every series then;
 - the worker count and wall-clock ceiling any test run is held to, and that a
