@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(Path(__file__).absolute().parent.parent / "common"))
 import fixture_identity
 import mutation_run
 import procs

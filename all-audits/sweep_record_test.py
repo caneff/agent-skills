@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(Path(__file__).absolute().parent.parent / "common"))
 import fixture_identity
 import sweep_record
 from driver_testlib import (  # noqa: F401

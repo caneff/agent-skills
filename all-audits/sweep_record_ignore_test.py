@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(Path(__file__).absolute().parent.parent / "common"))
 import audit_run
 import audits_data
 import fixture_identity

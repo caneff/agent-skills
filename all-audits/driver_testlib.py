@@ -13,6 +13,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent / "harness"))
+sys.path.insert(0, str(Path(Path(__file__).absolute().parent, "../common")))
 os.environ.setdefault("AUDITS_NO_OPEN", "1")
 # A test that lifts AUDITS_NO_OPEN must never reach the real Chrome.
 os.environ["AUDITS_CHROME"] = "/nonexistent/chrome"
@@ -21,8 +22,6 @@ import fixture_identity
 import procs
 import stored_sweeps
 import sweep
-
-sys.path.insert(0, str(Path(Path(__file__).absolute().parent, "../common")))
 
 
 @pytest.fixture(autouse=True)
