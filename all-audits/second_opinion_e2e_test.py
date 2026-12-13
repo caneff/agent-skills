@@ -1,4 +1,5 @@
-"""End-to-end test for spec #2476: an agy second opinion in audit sweeps.
+"""The second opinion end to end: an agy second opinion in audit sweeps
+(from spec #2476).
 
 The spec's acceptance criteria, driven through the entry points a person
 reaches (`driver.py sweep`, `multi`, `load` and `index`, each a subprocess) with
@@ -33,8 +34,9 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "all-audits"))
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "common"))
 import agy_session
 import second_opinion
@@ -48,7 +50,7 @@ from driver_test import (
     _sweep_with_fake_claude,
 )
 
-AUDITS = ROOT / "all-audits"
+AUDITS = HERE
 ONLY = "dead-code,mechanism-audit,orphan-files"
 
 WRAPPER = """#!/usr/bin/env bash
