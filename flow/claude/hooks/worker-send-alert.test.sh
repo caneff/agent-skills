@@ -148,17 +148,20 @@ run "no key file" "$transcript" "$(send_event tu-12 skills-b6 "$failed")"
 if [ -z "$got" ] && grep -q 'not-sent.*no key file' "$log"; then pass "a controller with no key file is logged not-sent naming the cause"; else fail "no key — log: $(cat "$log" 2>/dev/null)"; fi
 wa_key "$home/.claude/sessions" "$$"; rm -f "$tmp/key.bak"
 
+# A hook on this path exits without reading stdin, so the event is fed by
+# here-string: a piped writer dies of SIGPIPE and pipefail reports 141 (#2507).
+# The padding, past the pipe buffer, makes a reintroduced pipe fail every time.
 reset_log
 mkdir -p "$tmp/nolib" && cp "$hook" "$tmp/nolib/"
-out=$(jq -c --arg t "$transcript" '. + {transcript_path:$t}' <<<"$(send_event tu-13 skills-b6 "$failed")" \
-      | HOME="$home" PATH="$stubdir:$PATH" bash "$tmp/nolib/worker-send-alert.sh" 2>&1); rc=$?
+event=$(jq -c --arg t "$transcript" '. + {transcript_path:$t} | .tool_input.message = "x" * 200000' <<<"$(send_event tu-13 skills-b6 "$failed")")
+out=$(HOME="$home" PATH="$stubdir:$PATH" bash "$tmp/nolib/worker-send-alert.sh" 2>&1 <<<"$event"); rc=$?
 if [ "$rc" = 0 ] && grep -q 'lib-missing' "$log"; then pass "a hook with no sibling lib logs lib-missing and exits 0"; else fail "lib-missing — rc $rc log: $(cat "$log" 2>/dev/null) out: $out"; fi
 
 reset_log
 partial="$tmp/partial-deliver"; mkdir -p "$partial"; cp "$hook" "$partial/"
 sed '/^worker_alert_deliver() {/,/^}/d' "$here/worker-alert-lib.sh" > "$partial/worker-alert-lib.sh"
-out=$(jq -c --arg t "$transcript" '. + {transcript_path:$t}' <<<"$(send_event tu-14 skills-b6 "$failed")" \
-      | HOME="$home" PATH="$stubdir:$PATH" bash "$partial/worker-send-alert.sh" 2>&1); rc=$?
+event=$(jq -c --arg t "$transcript" '. + {transcript_path:$t} | .tool_input.message = "x" * 200000' <<<"$(send_event tu-14 skills-b6 "$failed")")
+out=$(HOME="$home" PATH="$stubdir:$PATH" bash "$partial/worker-send-alert.sh" 2>&1 <<<"$event"); rc=$?
 if [ "$rc" = 0 ] && grep -q $'lib-missing\tnot-sent.*worker_alert_deliver' "$log"; then pass "a lib without worker_alert_deliver is named as the missing symbol"; else fail "lib without deliver — rc $rc log: $(cat "$log" 2>/dev/null) out: $out"; fi
 
 [ "$fails" = 0 ] && echo "ALL PASS" || { echo "FAILURES"; exit 1; }
