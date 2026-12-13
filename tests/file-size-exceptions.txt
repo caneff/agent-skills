@@ -28,7 +28,6 @@ flow/lane/src/bin/lane_fake.rs
 flow/lane/src/runner.rs
 flow/lane/src/workers.rs
 flow/lane/src/worktree_files.rs
-flow/lane/tests/support/cleanup.rs
 flow/mods/job-wake/hooks/register.test.ts
 fresh-eyes/fresh_eyes_test.py
 humanizer/SKILL.md
