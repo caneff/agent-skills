@@ -39,6 +39,9 @@ reason: past rulings, ADRs, git history, and who uses it.
 The cost of a change (saved data, people's habits, a large rewrite) is a fair
 reason to keep something when the audit names that cost.
 
+An audit whose `SKILL.md` names its own verdict for one of these cases logs that
+one: `comment-audit` logs an unverified workaround comment as `excuse`.
+
 Past rulings and ignore-file entries: `IGNORE-FILE.md` § New evidence.
 
 ## Shared code
