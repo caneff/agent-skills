@@ -1,7 +1,7 @@
 //! What the dispatcher runs for the `/implement` lane: turn a ticket
 //! number into a worker running in its own workspace inside herdr,
 //! report, and stop. It never waits on the worker. The contract is
-//! `--help` below.
+//! the `--help` text, `help.txt`.
 
 mod args;
 mod base;

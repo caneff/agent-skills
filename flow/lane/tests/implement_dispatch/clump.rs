@@ -2,6 +2,10 @@
 
 use super::*;
 
+fn claim_line(n: &str) -> String {
+    format!("gh issue edit {n} --repo {SLUG} --remove-label ready-for-agent --add-label in-progress --add-assignee @me")
+}
+
 #[test]
 fn a_clump_claims_every_ticket_and_names_one_workspace_for_the_lowest() {
     let f = Fixture::new();

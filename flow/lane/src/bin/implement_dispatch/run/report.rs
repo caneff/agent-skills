@@ -5,7 +5,7 @@ use super::*;
 /// `--subagent`: records the slice's base and prints its prompt.
 pub(super) fn subagent(dispatch: &Dispatch, claim: &Claim, spec: &str) -> Result<(), ExitCode> {
     let Dispatch { args, request, site, tickets, controller, base, facts } = dispatch;
-    let Request { n: _, ns, model, .. } = *request;
+    let Request { ns, model, .. } = *request;
     let Site { primary, branch, .. } = *site;
     let controller = &controller.name;
     let Facts { tier, summary_line, summary_note, waived_lines, waived_note, .. } = *facts;
@@ -32,7 +32,7 @@ pub(super) fn subagent(dispatch: &Dispatch, claim: &Claim, spec: &str) -> Result
     }
     safe_println!("slice prompt:");
     safe_println!("{brief} -- First step, before anything else: git switch -c {branch} origin/spec-{spec}");
-    return Ok(());
+    Ok(())
 }
 
 pub(super) fn dispatched(dispatch: &Dispatch, described: &str) {

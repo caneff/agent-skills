@@ -2,6 +2,22 @@
 
 use super::*;
 
+/// Rewrites the stand-in controller's registry record with a sessionId, so a
+/// herdr agent's `agent_session.value` can name it.
+fn give_controller_a_session_id(f: &Fixture, id: &str) {
+    let pid = std::process::id() as i32;
+    let stat = lane::proc_info::read_stat(pid).unwrap();
+    std::fs::write(
+        f.session_file(),
+        format!(r#"{{"pid":{pid},"sessionId":"{id}","procStart":"{}","name":"skills-ctl"}}"#, stat.start),
+    )
+    .unwrap();
+}
+
+fn workers_file(f: &Fixture) -> std::path::PathBuf {
+    f.home().join(".claude/sessions").join(format!("{}.workers.jsonl", std::process::id()))
+}
+
 #[test]
 fn a_derived_controller_that_is_a_named_herdr_agent_is_briefed_by_that_name() {
     let f = Fixture::new();

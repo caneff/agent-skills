@@ -2,6 +2,23 @@
 
 use super::*;
 
+/// Installs a `git` on `f`'s scratch PATH, ahead of the real one, that hangs
+/// forever on `fetch` and delegates every other subcommand to the real git —
+/// so the claim lock's own git calls (rev-parse, worktree list, branch
+/// checks) still work and only the fetch stalls.
+fn install_hanging_fetch_git(f: &Fixture) {
+    let real_git = which("git");
+    let script = format!(
+        "#!/bin/sh\nfor a in \"$@\"; do\n  if [ \"$a\" = fetch ]; then\n    sleep 30\n    exit 1\n  fi\ndone\nexec {} \"$@\"\n",
+        real_git.display()
+    );
+    let path = f.tmp.path().join("bin/git");
+    std::fs::write(&path, script).unwrap();
+    let mut perms = std::fs::metadata(&path).unwrap().permissions();
+    std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o755);
+    std::fs::set_permissions(&path, perms).unwrap();
+}
+
 #[test]
 fn a_stalled_fetch_fails_fast_under_the_bound_instead_of_pinning_the_claim_lock() {
     let f = Fixture::new();
@@ -34,14 +51,13 @@ fn no_unbounded_git_or_gh_call_remains_in_implement_dispatchs_reach() {
     // implement-dispatch's own source, plus the two shared modules it calls
     // into for every git/gh subprocess it runs one hop removed
     // (git_origin.rs, issue_state.rs, worktree.rs) — widened past
-    // implement-dispatch's
-    // own source alone (controller ruling on #849) so this witnesses "no unbounded
-    // git/gh call in implement-dispatch" rather than passing because the
-    // calls live one file over. Those two modules still expose their
-    // plain, unbounded functions for merge-cleanup, which is untouched and
-    // out of scope here (a sibling clump owns merge_cleanup.rs) — this test
-    // checks only what implement-dispatch's own source calls, never what
-    // those modules also expose for another caller.
+    // implement-dispatch's own source alone (controller ruling on #849) so
+    // this witnesses "no unbounded git/gh call in implement-dispatch" rather
+    // than passing because the calls live one file over. Those two modules
+    // still expose their plain, unbounded functions for merge-cleanup, which
+    // is untouched and out of scope here (a sibling clump owns
+    // merge_cleanup.rs) — this test checks only what implement-dispatch's own
+    // source calls, never what those modules also expose for another caller.
     // Every module of the binary is read, never `main.rs` alone, and reading
     // none of them fails.
     let manifest = env!("CARGO_MANIFEST_DIR");

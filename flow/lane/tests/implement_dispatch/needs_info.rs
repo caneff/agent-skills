@@ -2,6 +2,21 @@
 
 use super::*;
 
+/// One page of `issues/<n>/sub_issues`, as `gh api --paginate --slurp` prints it.
+fn sub_issues(rows: &[(u32, &str, &str)]) -> String {
+    let rows: Vec<String> = rows
+        .iter()
+        .map(|(n, state, label)| format!("{{\"number\":{n},\"state\":\"{state}\",\"labels\":[{{\"name\":\"{label}\"}}]}}"))
+        .collect();
+    format!("[[{}]]", rows.join(","))
+}
+
+/// One page of the open needs-info listing, as `gh api --paginate --slurp` prints it.
+fn needs_info_list(rows: &[(u32, &str)]) -> String {
+    let rows: Vec<String> = rows.iter().map(|(n, body)| format!("{{\"number\":{n},\"body\":{}}}", serde_json::to_string(body).unwrap())).collect();
+    format!("[[{}]]", rows.join(","))
+}
+
 #[test]
 fn spec_mode_refuses_a_spec_with_an_open_needs_info_slice_naming_it_2333() {
     let f = Fixture::new();

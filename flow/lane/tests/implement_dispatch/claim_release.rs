@@ -2,6 +2,22 @@
 
 use super::*;
 
+/// A step past the claim that fails through `Claim::fail`: a git whose
+/// `worktree add` errors and delegates everything else to the real one. The
+/// dispatch then prints the release line for every ticket.
+fn failed_workspace_add(f: &Fixture, repo: &std::path::Path, n: &str, extra: &[(&str, &str)]) -> std::process::Output {
+    let script = format!(
+        "#!/bin/sh\ncase \"$*\" in *\"worktree add\"*) echo 'fatal: cannot add worktree' >&2; exit 1;; esac\nexec {} \"$@\"\n",
+        which("git").display()
+    );
+    let path = f.tmp.path().join("bin/git");
+    std::fs::write(&path, script).unwrap();
+    let mut perms = std::fs::metadata(&path).unwrap().permissions();
+    std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o755);
+    std::fs::set_permissions(&path, perms).unwrap();
+    f.dispatch(&["--repo", repo.to_str().unwrap(), n], &with(&default_scenario(), extra))
+}
+
 #[test]
 fn a_stalled_prompt_that_persists_releases_the_claim_closes_the_pane_and_keeps_the_workspace() {
     let f = Fixture::new();

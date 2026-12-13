@@ -2,6 +2,29 @@
 
 use super::*;
 
+const BLOCKED_BODY: &str = "Do the thing.\n\n## Blocked by\n\n- #77\n";
+
+fn seed_waiver(f: &Fixture, id: &str, waivers: &str) {
+    let dir = f.home().join(".cache/spec-run");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(format!("{id}.json")), format!(r#"{{"waivers":{waivers}}}"#)).unwrap();
+}
+
+fn blocked_dispatch(waivers: &str, run: bool) -> (Fixture, std::process::Output, std::path::PathBuf) {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    seed_waiver(&f, "run-w", waivers);
+    let scenario = with(&default_scenario(), &[("GH_BODY_395", BLOCKED_BODY), ("GH_ISSUE_77", "OPEN\tenhancement\t")]);
+    let mut args = vec!["--repo", repo.to_str().unwrap()];
+    if run {
+        args.extend(["--run", "run-w"]);
+    }
+    args.push("395");
+    let out = f.dispatch(&args, &scenario);
+    (f, out, repo)
+}
+
 #[test]
 fn a_ticket_whose_blocked_by_section_names_an_open_issue_is_refused() {
     let f = Fixture::new();

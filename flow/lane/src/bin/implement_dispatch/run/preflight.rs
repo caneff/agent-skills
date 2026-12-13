@@ -1,4 +1,5 @@
-//! The repository and workspace a dispatch is about, and the tickets it may claim.
+//! The repository and workspace a dispatch is about, and the tickets it may
+//! claim.
 
 use super::*;
 
@@ -55,9 +56,11 @@ pub(super) fn site(args: &Args, request: &Request) -> Result<(Site, ClaimLock), 
     Ok((Site { listing, primary, slug, branch, wt, agent }, claim_lock))
 }
 
+/// Each ticket's number and its body, where the body could be read.
+pub(super) type Bodies = Vec<(String, Option<String>)>;
+
 /// Every ticket's refusals, and each ticket's body as it was read once.
-#[allow(clippy::type_complexity)]
-pub(super) fn tickets(args: &Args, request: &Request, site: &Site) -> Result<(Vec<Ticket>, Vec<(String, Option<String>)>), ExitCode> {
+pub(super) fn tickets(args: &Args, request: &Request, site: &Site) -> Result<(Vec<Ticket>, Bodies), ExitCode> {
     let Request { ns, mode, .. } = request;
     let mode = *mode;
     let slug = site.slug.clone();

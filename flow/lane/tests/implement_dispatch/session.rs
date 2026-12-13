@@ -2,6 +2,14 @@
 
 use super::*;
 
+const AGENT_395: &str = "sudokumaker-custom-constrain-395";
+
+/// A real, live child process — what a real Claude session's pid would be,
+/// so the registry file's alive check has something real to check.
+fn spawn_live() -> std::process::Child {
+    std::process::Command::new("sleep").arg("30").spawn().unwrap()
+}
+
 #[test]
 fn the_report_names_the_workers_claude_session_beside_the_herdr_agent() {
     let f = Fixture::new();

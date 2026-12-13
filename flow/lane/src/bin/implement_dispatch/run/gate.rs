@@ -1,8 +1,9 @@
-//! What is settled after the fetch and before the claim: caps, base, blockers and tier.
+//! What is settled after the fetch and before the claim: caps, base,
+//! blockers and tier.
 
 use super::*;
 
-/// What the gate found that the brief and the report repeat.
+/// What the gate found that the stages past the claim read.
 pub(super) struct Facts {
     pub(super) default: String,
     pub(super) tier: &'static str,

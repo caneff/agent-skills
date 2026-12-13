@@ -2,6 +2,25 @@
 
 use super::*;
 
+/// A `core.hooksPath` that cannot be used is reported with its value, its
+/// scope and the command that unsets it, not as a bare permission error.
+/// Returns the refusal text; `set` installs the bad value and returns its path.
+fn dispatch_on_a_bad_hooks_path(set: impl Fn(&Fixture, &std::path::Path) -> std::path::PathBuf) -> (std::path::PathBuf, std::path::PathBuf, String) {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    let bad_path = set(&f, &repo);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    assert!(!out.status.success(), "dispatch went ahead on an unusable hooksPath: {}", out_text(&out));
+    (repo, bad_path, out_text(&out))
+}
+
+fn assert_names_the_hooks_path(bad_path: &std::path::Path, scope: &str, unset: &str, text: &str) {
+    assert!(text.contains(&format!("core.hooksPath is set to {}", bad_path.display())), "{text}");
+    assert!(text.contains(&format!("({scope}, ")), "{text}");
+    assert!(text.contains(&format!("unset it: {unset}")), "{text}");
+}
+
 #[test]
 fn dispatch_installs_the_identity_guard_and_a_worktree_commit_is_refused() {
     let f = Fixture::new();

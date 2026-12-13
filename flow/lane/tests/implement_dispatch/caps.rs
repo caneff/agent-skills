@@ -2,6 +2,38 @@
 
 use super::*;
 
+/// `spec` spec runs and `workers` implement workers of `repo`, all `working`.
+fn sessions_of(repo: &str, spec: usize, workers: usize) -> String {
+    let specs = (0..spec).map(|i| format!("{repo}-spec-{}", 900 + i));
+    let plain = (0..workers).map(|i| format!("{repo}-{}", 700 + i));
+    let rows: Vec<String> = specs.chain(plain).map(|n| format!(r#"{{"name":"{n}","agent_status":"working"}}"#)).collect();
+    format!("[{}]", rows.join(","))
+}
+
+/// A held slot is a dispatch that passed the count and has no agent yet: its
+/// file is locked, as the running dispatch holds it.
+fn hold_slot(f: &Fixture, agent: &str) -> std::process::Child {
+    let dir = f.home().join(".implement-dispatch-slots");
+    std::fs::create_dir_all(&dir).unwrap();
+    let holder = std::process::Command::new("flock").arg(dir.join(agent)).args(["sleep", "5"]).spawn().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    holder
+}
+
+const DECLARED: &str = "# Dispatching workers\n\n- **Dispatch cap** (Chris, 2026-11-08): a controller has at most 2 workers out at once, and at most 1 whose tickets change the\n  same `*.user.js`; a new ticket waits for a slot.\n- **Other**: at most 99 workers.\n";
+
+/// Commits `docs/agents/dispatch.md` on origin/main, the tree dispatch reads.
+fn declare_cap(repo: &std::path::Path, text: &str) {
+    let git = |a: &[&str]| assert!(std::process::Command::new("git").arg("-C").arg(repo).args(a).status().unwrap().success(), "git {a:?}");
+    git(&["fetch", "-q", "origin"]);
+    git(&["reset", "-q", "--hard", "origin/main"]);
+    std::fs::create_dir_all(repo.join("docs/agents")).unwrap();
+    std::fs::write(repo.join("docs/agents/dispatch.md"), text).unwrap();
+    git(&["add", "docs/agents/dispatch.md"]);
+    git(&["commit", "-qm", "cap"]);
+    git(&["push", "-q", "origin", "main"]);
+}
+
 #[test]
 fn a_plain_dispatch_at_the_session_cap_is_refused() {
     let f = Fixture::new();

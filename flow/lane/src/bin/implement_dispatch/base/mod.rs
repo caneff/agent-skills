@@ -1,4 +1,5 @@
-//! Where the workspace branches from: parent, spec, slice and the integration branch.
+//! Where the workspace branches from: parent, spec, slice and the
+//! integration branch.
 
 mod blockers;
 

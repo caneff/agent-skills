@@ -2,6 +2,43 @@
 
 use super::*;
 
+// #2363: `--spec <n> --branch-only` is the integration-branch step on its own,
+// for a run started by typing `/implement-spec`.
+const BRANCH_REPO: &str = "sudokumaker-custom-constraints";
+
+/// A `--branch-only` run over spec #395 with `extra` over the multi-slice
+/// spec scenario.
+fn branch_only(f: &Fixture, repo: &std::path::Path, extra: &[(&str, &str)]) -> std::process::Output {
+    let base = with(&default_scenario(), &[("GH_LABELS", SPEC), ("GH_SUBISSUES_395", "3")]);
+    f.dispatch(&["--repo", repo.to_str().unwrap(), "--spec", "395", "--branch-only"], &with(&base, extra))
+}
+
+/// The head of `spec-395` on origin, empty when origin has none.
+fn origin_spec_head(f: &Fixture) -> String {
+    git_out(&origin_of(f, BRANCH_REPO), &["rev-parse", "--verify", "-q", "refs/heads/spec-395"])
+}
+
+fn assert_started_nothing(f: &Fixture, repo: &std::path::Path) {
+    let calls = f.calls();
+    assert!(!calls.lines().any(|l| l.starts_with("herdr ") || l.starts_with("gh issue edit")), "started or claimed something:\n{calls}");
+    assert!(!repo.join(".claude/worktrees/spec-395").exists(), "a worktree was made");
+    assert_eq!(git_out(repo, &["branch", "--list", "spec-395"]), "", "a local branch was made");
+}
+
+/// A `--branch-only` run that must refuse, naming `want`, leaving origin with
+/// no spec-395.
+fn branch_only_refuses(extra: &[(&str, &str)], want: &str) {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture(BRANCH_REPO, "main");
+    let out = branch_only(&f, &repo, extra);
+    let text = out_text(&out);
+    assert!(!out.status.success() && text.contains(want), "{want}: {text}");
+    assert!(!text.contains("integration branch:"), "a refusal reads as success: {text}");
+    assert_eq!(origin_spec_head(&f), "");
+    assert_started_nothing(&f, &repo);
+}
+
 #[test]
 fn branch_only_creates_the_integration_branch_at_origin_defaults_head_2363() {
     let f = Fixture::new();

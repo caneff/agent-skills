@@ -2,6 +2,14 @@
 
 use super::*;
 
+fn claim_lock(f: &Fixture) -> std::path::PathBuf {
+    f.home().join(".implement-dispatch-claim-caneff__claimrace.lock")
+}
+
+fn claim_edits(calls: &str, n: &str) -> usize {
+    calls.lines().filter(|l| l.starts_with(&format!("gh issue edit {n} ")) && l.contains("--add-label in-progress")).count()
+}
+
 #[test]
 fn two_overlapping_dispatches_of_one_ticket_claim_it_once() {
     let f = Fixture::new();

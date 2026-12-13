@@ -92,12 +92,12 @@ pub(crate) fn run() -> Result<(), ExitCode> {
     let pane = workspace::start_agent(&request.model, &site, &controller.home, &claim)?;
 
     drop(slot);
-    let described = brief::deliver(&dispatch, claim_set, &claim, &pane)?;
+    let described = brief::deliver(&dispatch, &claim, &pane)?;
     report::dispatched(&dispatch, &described);
     Ok(())
 }
 
-/// What every stage past the claim reads.
+/// What the brief and report stages read.
 struct Dispatch<'a> {
     args: &'a Args,
     request: &'a Request,

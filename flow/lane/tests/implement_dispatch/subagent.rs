@@ -2,6 +2,20 @@
 
 use super::*;
 
+/// A dispatch of slice #395 of spec #500 in `--subagent` mode, run `run-1`.
+fn subagent_slice(extra: &[(&'static str, &'static str)], args: &[&str]) -> (Fixture, std::path::PathBuf, std::process::Output) {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    push_integration_branch(&repo, "spec-500");
+    seed_run_file(&f, None, "run-1");
+    let scenario = with(&with(&default_scenario(), &[("GH_PARENT_395", "500"), ("GH_PARENT_396", "500")]), extra);
+    let mut argv = vec!["--repo", repo.to_str().unwrap(), "--subagent"];
+    argv.extend(args);
+    let out = f.dispatch(&argv, &scenario);
+    (f, repo, out)
+}
+
 #[test]
 fn subagent_mode_refuses_a_relative_hooks_path() {
     let f = Fixture::new();

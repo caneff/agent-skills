@@ -2,6 +2,10 @@
 
 use super::*;
 
+fn with_fast_retry<'a>(base: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
+    with(base, &[("LANE_READ_RETRY_PAUSE_MS", "10")])
+}
+
 #[test]
 fn a_body_read_that_fails_once_is_retried_and_the_dispatch_goes_ahead_2133() {
     let f = Fixture::new();

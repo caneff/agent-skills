@@ -3,7 +3,7 @@
 use super::*;
 
 /// Returns the report's description of what was dispatched.
-pub(super) fn deliver(dispatch: &Dispatch, claim_set: &[Ticket], claim: &Claim, pane: &str) -> Result<String, ExitCode> {
+pub(super) fn deliver(dispatch: &Dispatch, claim: &Claim, pane: &str) -> Result<String, ExitCode> {
     let Dispatch { args, request, site, tickets, controller, base, facts } = dispatch;
     let Request { n, ns, mode, .. } = *request;
     let mode = *mode;
@@ -44,7 +44,7 @@ pub(super) fn deliver(dispatch: &Dispatch, claim_set: &[Ticket], claim: &Claim, 
             Ok(o) if o.success
         );
         if !working {
-            let to_release: Vec<&Ticket> = claim_set.iter().collect();
+            let to_release: Vec<&Ticket> = claim.tickets.iter().collect();
             let released = release_claimed(&to_release, &slug);
             let closed = matches!(run_timeout("herdr", &["pane", "close", &pane], HERDR_MUTATION_TIMEOUT), Ok(o) if o.success);
             eprintln!("implement-dispatch: herdr agent prompt failed: {}", stall_text.trim());
