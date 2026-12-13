@@ -299,7 +299,7 @@ parent directory was not tried.
 
 ## 12. The unsandboxed audit launch (#2478)
 
-`agy_session.audit(prompt, repo, log, timeout)` starts one long audit session: `agy -p <prompt>
+`agy_audit.audit(prompt, repo, log, timeout)` (`common/agy_audit.py`, beside the size-capped `agy_session.py`) starts one long audit session: `agy -p <prompt>
 --model MODEL --output-format json --print-timeout <t>s`, cwd the repo, stdout and stderr to
 `log`, through `launch_env` (login check, opener stubs, no `HERDR_*`). Unlike `run` it passes
 no `--sandbox` and leaves slash commands on.
