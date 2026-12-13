@@ -29,7 +29,7 @@ the biggest-improvements and applied-calls lists. A finding the batch mode
 decides without asking is labelled where it is listed, not asked about.
 
 An audit with no findings log has no comparison (the index cell says `not
-compared: no findings log`). Read both audits' reports in full, as § Grilling
-a report says for an audit that renders HTML, and label each finding by
-whether the other model's report names the same issue. When you cannot tell,
+compared: no findings log`). Read both audits' reports in full (`GRILLING.md` § Grilling a report),
+and label each finding by whether the other model's report names the same
+issue. When you cannot tell,
 label it with the one model whose report you read it in.
