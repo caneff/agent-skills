@@ -340,8 +340,8 @@ spec**, and every other line belongs to something else. A slice with an open
 blocker stays `blocked` until a landing clears it; or
 `upstream` if all landed on other specs' branches. A slice whose stated
 blockers cannot be resolved is `unresolved`: never assumed
-clear. A ticket with no `Blocked by` of any form reads
-as `unblocked`. Grammar and sources:
+clear. No `Blocked by` at all reads
+as `unblocked`. Grammar:
 [`references/frontier.md`](references/frontier.md).
 
 ## Waiving a hold
