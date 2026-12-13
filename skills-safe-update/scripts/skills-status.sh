@@ -17,12 +17,16 @@
 # Covers lockfile skills AND hand-installed skills registered in
 # .extra-skills.json (name -> {repo, path, treeSha}); extras print an [extra] tag.
 #
+# A landed or in-branch sync record (.skill-sync.json) is read as the lock hash.
+# A WARNING line follows the rows for a skill whose lock hash is behind content
+# that already matches upstream (#2548); a warning, not a gate.
+#
 # Pairs with safe-update.sh: this only REPORTS (mutates nothing); run it before
 # updating to see what's stale and what'll need a hand-merge. Needs git + gh + python3.
 set -euo pipefail
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SKILLS="${SKILLS_DIR:-$HOME/.agents/skills}"
-LOCK="${SKILL_LOCK:-$(dirname "$SKILLS")/.skill-lock.json}"
+# shellcheck source=safe-update.sh
+. "$(dirname "${BASH_SOURCE[0]}")/safe-update.sh"   # SCRIPT_DIR, SKILLS, lock_path
+LOCK="$(lock_path)"
 cd "$SKILLS"
 [ -f "$LOCK" ] || { echo "no lockfile at $LOCK"; exit 1; }
 git rev-parse --git-dir >/dev/null 2>&1 || { echo "$SKILLS is not a git repo — run safe-update.sh once to init the buffer"; exit 1; }

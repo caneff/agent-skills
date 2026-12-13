@@ -14,10 +14,20 @@ that gets the head commit sha.
 
 Subcommands: `status` (skills-status.sh's report), `prelock` (safe-update.sh's
 pre-update hash dump), `sync-extras` (safe-update.sh's hand-installed-skill
-sync). Tests: `upstream_test.py`.
+sync).
+
+One skill synced on a ticket branch (`safe-update.sh sync`) must not move the
+live lock until the branch lands, so `record` writes the new hash to a tracked
+`.skill-sync.json` ({name: {"replaces": [hashes], "treeSha": hash}}) and
+`apply-synced` moves the lock from it in the primary checkout. A recorded hash
+counts only while the lock still holds a hash it replaces. Extras need no
+record: their manifest is tracked. `sync-plan` checks a sync before it starts.
+
+Tests: `upstream_test.py`, `sync_test.py`.
 """
 
 import argparse
+import base64
 import io
 import json
 import os
@@ -26,6 +36,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 from pathlib import Path
 
 
@@ -49,7 +60,25 @@ def gh(*args):
     return _gh_runner(*args)
 
 
-def load_items(lock_path, extras_path):
+SYNCED = ".skill-sync.json"
+
+
+def read_synced(path):
+    """The synced-hash record, or {} when there is none. A malformed one raises:
+    read as empty it would pass for "nothing was synced"."""
+    if path and Path(path).exists():
+        return json.loads(Path(path).read_text())
+    return {}
+
+
+def effective_hash(name, locked, synced):
+    """The hash `name` is installed from: the recorded one while the lock still
+    holds a hash the record replaces, else the lock's own."""
+    entry = synced.get(name)
+    return entry["treeSha"] if entry and locked in entry["replaces"] else locked
+
+
+def load_items(lock_path, extras_path, synced_path=None):
     """Read the lockfile and .extra-skills.json into one unified item list.
 
     Each item: {"name", "owner", "repo", "dir", "hash", "tag"}. `owner`/`repo`
@@ -57,6 +86,7 @@ def load_items(lock_path, extras_path):
     Lock items come first, then extras, each tagged " [extra]".
     """
     items = []
+    synced = read_synced(synced_path)
     if lock_path and Path(lock_path).exists():
         lock = json.loads(Path(lock_path).read_text()).get("skills", {})
         for name, e in lock.items():
@@ -69,7 +99,7 @@ def load_items(lock_path, extras_path):
                     "owner": owner,
                     "repo": repo,
                     "dir": skill_dir,
-                    "hash": e.get("skillFolderHash", ""),
+                    "hash": effective_hash(name, e.get("skillFolderHash", ""), synced),
                     "tag": "",
                 }
             )
@@ -145,10 +175,175 @@ def upstream_dir(t, path):
     return True, t["tree"].get(path)
 
 
-def status_rows(base, lock_path, extras_path):
+def tree_listing(owner, repo, sha):
+    """{path: (mode, object sha)} of every non-directory under a tree, from the
+    local git database when it holds it, else from upstream; None when neither
+    can serve it."""
+    r = subprocess.run(["git", "ls-tree", "-r", "-z", sha], capture_output=True)
+    if r.returncode == 0:
+        listing = {}
+        for line in r.stdout.split(b"\0"):
+            if line:
+                meta, path = line.split(b"\t", 1)
+                mode, _, oid = meta.decode().split()
+                listing[os.fsdecode(path)] = (mode, oid)
+        return listing
+    r = gh("api", f"repos/{owner}/{repo}/git/trees/{sha}?recursive=1")
+    if r.returncode != 0:
+        return None
+    body = json.loads(r.stdout)
+    if body.get("truncated"):
+        return None
+    return {
+        t["path"]: (t["mode"], t["sha"]) for t in body["tree"] if t["type"] != "tree"
+    }
+
+
+def _git(*args, **kwargs):
+    return subprocess.run(["git", *args], capture_output=True, check=True, **kwargs)
+
+
+def fetch_tree(owner, repo, sha):
+    """Make upstream tree `sha` an object of this repo and pin it under
+    refs/skill-bases/, so it is a merge base after the branch that fetched it
+    is squashed and deleted. Raises RuntimeError when upstream cannot serve it."""
+    present = subprocess.run(
+        ["git", "cat-file", "-e", f"{sha}^{{tree}}"], capture_output=True
+    )
+    if present.returncode != 0:
+        listing = tree_listing(owner, repo, sha)
+        if listing is None:
+            raise RuntimeError(f"cannot read tree {sha} from {owner}/{repo}")
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {**os.environ, "GIT_INDEX_FILE": os.path.join(tmp, "index")}
+            for path, (mode, oid) in listing.items():
+                if mode != "160000":
+                    r = gh("api", f"repos/{owner}/{repo}/git/blobs/{oid}")
+                    if r.returncode != 0:
+                        raise RuntimeError(f"cannot read {path} from {owner}/{repo}")
+                    data = base64.b64decode(json.loads(r.stdout)["content"])
+                    _git("hash-object", "-w", "--stdin", "--no-filters", input=data)
+                _git("update-index", "--add", "--cacheinfo", mode, oid, path, env=env)
+            built = _git("write-tree", env=env).stdout.decode().strip()
+        if built != sha:
+            raise RuntimeError(f"tree {sha} from {owner}/{repo} rebuilt as {built}")
+    _git("update-ref", f"refs/skill-bases/{sha}", sha)
+
+
+def _find(name, lock_path, extras_path, synced_path=None):
+    for it in load_items(lock_path, extras_path, synced_path):
+        if it["name"] == name and it["owner"]:
+            return it
+    raise RuntimeError(f"{name} is not tracked from a github source")
+
+
+def record(name, sha, lock_path, extras_path, synced_path):
+    """Record that `name` now holds upstream tree `sha`, without touching the
+    live lock."""
+    item = _find(name, lock_path, extras_path)
+    fetch_tree(item["owner"], item["repo"], sha)
+    if item["tag"]:
+        manifest = json.loads(Path(extras_path).read_text())
+        manifest[name]["treeSha"] = sha
+        Path(extras_path).write_text(json.dumps(manifest, indent=2) + "\n")
+        return
+    synced = read_synced(synced_path)
+    old = synced.get(name, {"replaces": [], "treeSha": None})
+    replaces = [*old["replaces"], old["treeSha"], item["hash"]]
+    replaces = list(dict.fromkeys(h for h in replaces if h and h != sha))
+    if not replaces:
+        return
+    synced[name] = {"replaces": replaces, "treeSha": sha}
+    Path(synced_path).write_text(json.dumps(synced, indent=2, sort_keys=True) + "\n")
+
+
+def apply_synced(lock_path, synced_path):
+    """Move the live lock to every recorded hash that replaces what it holds.
+    Returns one report line per skill moved."""
+    synced = read_synced(synced_path)
+    if not synced or not Path(lock_path).exists():
+        return []
+    text = Path(lock_path).read_text()
+    lock = json.loads(text)
+    out = []
+    for name, e in lock.get("skills", {}).items():
+        have = e.get("skillFolderHash", "")
+        want = effective_hash(name, have, synced)
+        if want == have:
+            continue
+        item = _find(name, lock_path, None)
+        fetch_tree(item["owner"], item["repo"], want)
+        e["skillFolderHash"] = want
+        out.append(f"  {name}: lock moved to the synced tree {want[:9]}")
+    if out:
+        end = "\n" if text.endswith("\n") else ""
+        new = json.dumps(lock, indent=2, ensure_ascii=False) + end
+        # replace, not truncate: a write cut short must not leave half a lock
+        tmp = Path(f"{lock_path}.tmp")
+        tmp.write_text(new)
+        tmp.replace(lock_path)
+    return out
+
+
+def sync_plan(name, lock_path, extras_path, synced_path):
+    """(installed-from hash, current upstream hash) for one skill, both fetched
+    into git. Raises RuntimeError when either cannot be had."""
+    item = _find(name, lock_path, extras_path, synced_path)
+    t = upstream_tree(item["owner"], item["repo"], {})
+    known, up = (False, None) if t is None else upstream_dir(t, item["dir"])
+    if not known:
+        raise RuntimeError(f"{name}: upstream fetch failed")
+    if not up:
+        raise RuntimeError(f"{name}: gone from upstream (ORPHAN)")
+    for sha in (item["hash"], up):
+        fetch_tree(item["owner"], item["repo"], sha)
+    return item["hash"], up
+
+
+def stale_lock_warnings(base, lock_path, extras_path, synced_path, cache):
+    """One line per lock-tracked skill whose recorded hash is behind its
+    content (#2548): a file differing from that base already equals current
+    upstream. A skill that cannot be checked says so."""
+    out = []
+    for it in load_items(lock_path, extras_path, synced_path):
+        name = it["name"]
+        if it["tag"] or not it["owner"]:
+            continue
+        r = subprocess.run(
+            ["git", "rev-parse", f"{base}:{name}"], capture_output=True, text=True
+        )
+        if r.returncode != 0 or r.stdout.strip() == it["hash"]:
+            continue
+        t = upstream_tree(it["owner"], it["repo"], cache)
+        known, up = (False, None) if t is None else upstream_dir(t, it["dir"])
+        if not up or up == it["hash"]:
+            continue  # status_rows already says UNKNOWN, ORPHAN or on latest
+        trees = [
+            tree_listing(it["owner"], it["repo"], sha)
+            for sha in (r.stdout.strip(), it["hash"], up)
+        ]
+        if None in trees:
+            out.append(f"WARNING: {name}: not checked for a stale lock hash")
+            continue
+        local, old, new = trees
+        synced_files = sorted(
+            p
+            for p in {*local, *old, *new}
+            if local.get(p) != old.get(p) and local.get(p) == new.get(p)
+        )
+        if synced_files:
+            out.append(
+                f"WARNING: {name}: lock hash is behind the content; already at "
+                f"upstream: {', '.join(synced_files)}. Record it on a branch: "
+                f"safe-update.sh record {name} {up}"
+            )
+    return out
+
+
+def status_rows(base, lock_path, extras_path, synced_path=None, cache=None):
     """[(status, display-name), ...] sorted the way skills-status.sh prints them."""
-    items = load_items(lock_path, extras_path)
-    cache = {}
+    items = load_items(lock_path, extras_path, synced_path)
+    cache = {} if cache is None else cache
     rows = []
     for it in items:
         r = subprocess.run(
@@ -247,6 +442,7 @@ def build_parser():
     )
     sp.add_argument("--lock", required=True, help="path to .skill-lock.json")
     sp.add_argument("--extras", default=".extra-skills.json")
+    sp.add_argument("--synced", default=SYNCED)
 
     sp = sub.add_parser("prelock", help="dump name<TAB>hash for every tracked skill")
     sp.add_argument("--lock", required=True)
@@ -257,20 +453,56 @@ def build_parser():
     )
     sp.add_argument("--extras", required=True)
 
+    sp = sub.add_parser("apply-synced", help="move the live lock to synced hashes")
+    sp.add_argument("--lock", required=True)
+    sp.add_argument("--synced", default=SYNCED)
+
+    for name, text in (
+        ("record", "record a skill's new upstream hash on a branch"),
+        ("sync-plan", "print a skill's installed and upstream hashes"),
+    ):
+        sp = sub.add_parser(name, help=text)
+        sp.add_argument("name")
+        if name == "record":
+            sp.add_argument("sha")
+        sp.add_argument("--lock", required=True)
+        sp.add_argument("--extras", default=".extra-skills.json")
+        sp.add_argument("--synced", default=SYNCED)
+
     return p
 
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
     if args.cmd == "status":
-        for status, name in status_rows(args.base, args.lock, args.extras):
+        cache = {}
+        paths = (args.base, args.lock, args.extras, args.synced)
+        for status, name in status_rows(*paths, cache):
             print(f"{name:<32}{status}")
+        for line in stale_lock_warnings(*paths, cache):
+            print(line)
     elif args.cmd == "prelock":
         for line in prelock_lines(args.lock, args.extras):
             print(line)
     elif args.cmd == "sync-extras":
         for line in sync_extras(args.extras):
             print(line)
+    elif args.cmd in ("apply-synced", "record", "sync-plan"):
+        try:
+            if args.cmd == "apply-synced":
+                for line in apply_synced(args.lock, args.synced):
+                    print(line)
+            elif args.cmd == "record":
+                record(args.name, args.sha, args.lock, args.extras, args.synced)
+            else:
+                print(
+                    "\t".join(
+                        sync_plan(args.name, args.lock, args.extras, args.synced)
+                    )
+                )
+        except RuntimeError as err:
+            print(err, file=sys.stderr)
+            return 1
     else:
         build_parser().print_help()
         return 2

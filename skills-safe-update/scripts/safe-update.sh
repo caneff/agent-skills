@@ -4,12 +4,37 @@
 # with upstream instead of being silently overwritten (or silently frozen).
 # Hand-installed skills registered in .extra-skills.json (name -> {repo, path,
 # treeSha}) are synced from their github upstreams in the same run.
+# `sync <skill>` merges one skill on a ticket branch and `record <skill> <sha>`
+# records a hand sync; both leave the live lock for the update run that follows
+# the branch landing (upstream.py's header).
 # Sourceable: defining the helpers runs nothing, so tests can call them.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILLS="${SKILLS_DIR:-$HOME/.agents/skills}"
 # where npx links each installed skill for Claude Code
 CLAUDE_SKILLS="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"
+
+# lock_path — the live lockfile. It sits beside the primary checkout, so a
+# worktree of it resolves the same file.
+lock_path(){
+  local common
+  if [ -n "${SKILL_LOCK:-}" ]; then echo "$SKILL_LOCK"; return; fi
+  common=$(git -C "$SKILLS" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || common=
+  case $common in */.git) echo "$(dirname "${common%/.git}")/.skill-lock.json" ;;
+                       *) echo "$(dirname "$SKILLS")/.skill-lock.json" ;;
+  esac
+}
+
+# on_default_branch — is $SKILLS on the branch a synced skill has to land on?
+on_default_branch(){
+  local cur default
+  cur=$(git -C "$SKILLS" symbolic-ref -q --short HEAD) || return 1
+  if default=$(git -C "$SKILLS" symbolic-ref -q --short refs/remotes/origin/HEAD); then
+    [ "$cur" = "${default#origin/}" ]
+  else
+    [ "$cur" = main ] || [ "$cur" = master ]
+  fi
+}
 
 # commit_staged <message> — commit what is staged, with the checkout's own
 # identity (no `-c user.*` override: the commit-identity guard refuses one).
@@ -269,7 +294,67 @@ keep_deleted(){
   done < "$prelock"
 }
 
+# branch_ready — the checks sync and record share: a ticket branch of $SKILLS
+# with nothing uncommitted.
+branch_ready(){
+  cd "$SKILLS" || return 1
+  if ! git symbolic-ref -q HEAD >/dev/null || on_default_branch; then
+    echo "refused: $SKILLS is detached or on the default branch; run this in a ticket branch's workspace (SKILLS_DIR=...)" >&2; return 1
+  fi
+  local dirty; dirty=$(git status --porcelain) || return 1
+  [ -z "$dirty" ] || { echo "refused: $SKILLS has uncommitted changes" >&2; return 1; }
+}
+
+# record_sync <skill> <tree-sha> — write the new hash into the branch.
+record_sync(){
+  python3 "$SCRIPT_DIR/upstream.py" record "$1" "$2" --lock "$(lock_path)" \
+    --extras "$SKILLS/.extra-skills.json" --synced "$SKILLS/.skill-sync.json"
+}
+
+# sync_skill <skill> — update one skill on this branch: commit upstream's
+# current folder with the new hash recorded, then three-way merge your edits
+# back over it (protect_skills). The live lock is not touched.
+sync_skill(){
+  local skill=$1 plan from to PRE POST one rc=0
+  branch_ready || return 1
+  plan=$(python3 "$SCRIPT_DIR/upstream.py" sync-plan "$skill" --lock "$(lock_path)" \
+    --extras "$SKILLS/.extra-skills.json" --synced "$SKILLS/.skill-sync.json") || return 1
+  IFS=$'\t' read -r from to <<<"$plan"
+  [ -d "$skill" ] || { echo "refused: no $skill folder here" >&2; return 1; }
+  PRE=$(git rev-parse HEAD) || return 1
+  if [ "$from" != "$to" ]; then
+    git rm -rqf -- "$skill" && git read-tree --prefix="$skill/" -u "$to" || return 1
+    record_sync "$skill" "$to" || return 1
+  fi
+  git add -A || return 1
+  commit_staged "upstream: sync $skill" || rc=$?
+  case $rc in
+    0) ;;
+    "$NOTHING_STAGED") echo "$skill: already at upstream $to"; return 0 ;;
+    *) echo "upstream commit failed (exit $rc); undo: git -C $SKILLS reset --hard $PRE" >&2; return "$rc" ;;
+  esac
+  POST=$(git rev-parse HEAD) || return 1
+  one=$(mktemp) || return 1
+  printf '%s\t%s\n' "$skill" "$from" > "$one"
+  protect_skills "$PRE" "$POST" "$one" || { rc=$?; rm -f "$one"; return "$rc"; }
+  rm -f "$one"
+  printf '%s' "$report"
+  if [ ${#nobase[@]} -gt 0 ]; then echo "kept your version whole-file: ${nobase[*]}"; fi
+  echo "DIGEST_PRE=$PRE"
+  echo "DIGEST_POST=$POST"
+  echo "DIGEST_CONFLICTED=${conflicted[*]:-}"
+  [ ${#conflicted[@]} -eq 0 ] || { echo "resolve every marker, then: git -C $SKILLS add -A && git -C $SKILLS commit" >&2; return 1; }
+}
+
 main(){
+case ${1:-} in
+  "") ;;
+  sync) [ $# -eq 2 ] || { echo "usage: safe-update.sh sync <skill>" >&2; return 2; }
+        sync_skill "$2"; return ;;
+  record) [ $# -eq 3 ] || { echo "usage: safe-update.sh record <skill> <tree-sha>" >&2; return 2; }
+        branch_ready && record_sync "$2" "$3"; return ;;
+  *) echo "usage: safe-update.sh [sync <skill> | record <skill> <tree-sha>]" >&2; return 2 ;;
+esac
 cd "$SKILLS"
 
 if ! git rev-parse --git-dir >/dev/null 2>&1; then
@@ -282,7 +367,12 @@ fi
 # snapshot — PRE holds the old lock, POST the new — so the remote fully
 # reconstructs a run. Kept as a plain tracked copy (not a symlink: npx's
 # atomic-rename writes would clobber a symlink with a regular file silently).
-LOCK="${SKILL_LOCK:-$(dirname "$SKILLS")/.skill-lock.json}"
+LOCK="$(lock_path)"
+# a sync that has landed moves the lock first, so the snapshot, the merge bases
+# and npx all see it (#2547)
+if on_default_branch; then
+  python3 "$SCRIPT_DIR/upstream.py" apply-synced --lock "$LOCK" --synced "$SKILLS/.skill-sync.json"
+fi
 snap_lock(){ [ -f "$LOCK" ] && cp "$LOCK" "$SKILLS/.skill-lock.json"; }
 
 # snapshot current state, so PRE holds your edits
