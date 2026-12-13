@@ -33,16 +33,20 @@ import shutil
 import subprocess
 import sys
 import threading
+from functools import partial
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent / "harness"))
+import agy_half
+import agy_record
 import audit_record
 import auditlib
 import findings_log
 import ignore_match
 import mutation_run
 import pagelib
+import second_opinion
 import shellcmd
 import sweep_numbers
 import tracker
@@ -55,9 +59,11 @@ from audits_data import (
     SHORT_SET,
     SWEEP_SCOPE,
 )
+from index_page import _INDEX_CSS, IndexModel, build_index
 from mutation_run import parse_utc
-from procs import claude_env, scrubbed_env
+from procs import CLAUDE_BACKEND, CLAUDE_FLAGS, audit_failure, claude_env, scrubbed_env
 from procs import run as _run
+from staleness import DEFAULT_BACKSTOP_DAYS, DEFAULT_THRESHOLD, should_run
 from stored_sweeps import (
     MULTI_DIR,
     OWNER,
@@ -78,51 +84,7 @@ from stored_sweeps import (
     write_json,
 )
 
-DEFAULT_THRESHOLD = 10
 PLAN_FILE = "plan.json"  # <run>/plan.json: the audits a sweep starts
-DEFAULT_BACKSTOP_DAYS = 30
-CLAUDE_FLAGS = ["-p", "--permission-mode", "auto"]
-
-
-def should_run(audit, cache_record, git_state):
-    """Return (run: bool, reason: str). Pure — no git/filesystem/clock calls.
-
-    audit: {"threshold", "backstop_days", "ground_truth": [prefix]}.
-    cache_record: {"last_sha", "age_days"} or None when the audit never ran.
-    git_state: {"dirty": bool, "changed_files": [path]} since last_sha.
-    """
-    if cache_record is None:
-        return True, "no cached run"
-    if git_state["dirty"]:
-        return True, "dirty working tree"
-
-    hit = None
-    for f in git_state["changed_files"]:
-        for src in audit.get("ground_truth", []):
-            if f == src or f.startswith(src.rstrip("/") + "/"):
-                hit = f
-                break
-        if hit:
-            break
-    if hit:
-        return True, f"ground-truth change: {hit}"
-
-    backstop = audit.get("backstop_days", DEFAULT_BACKSTOP_DAYS)
-    if cache_record["age_days"] > backstop:
-        return (
-            True,
-            f"last run older than backstop ({cache_record['age_days']:g}d > {backstop}d)",
-        )
-
-    threshold = audit.get("threshold", DEFAULT_THRESHOLD)
-    changed = len(git_state["changed_files"])
-    if changed >= threshold:
-        return True, f"{changed} files changed >= threshold {threshold}"
-
-    return (
-        False,
-        f"unchanged: {changed} files < threshold {threshold}, clean, within backstop",
-    )
 
 
 def cache_base():
@@ -237,11 +199,14 @@ def decide(
     backstop=DEFAULT_BACKSTOP_DAYS,
     base=None,
     key=None,
+    backend=None,
 ):
     """The cache decision as a structured result. `key` names the record when
-    `repo` is a throwaway checkout; git still reads `repo`."""
+    `repo` is a throwaway checkout; git still reads `repo`. `backend` names
+    the second opinion's (`agy`); Claude's entry is the bare audit name, so a
+    record with no backend entries reads as "that backend never ran"."""
     record = load_record(_record_file(key or repo, base))
-    entry = record.get(name)
+    entry = record.get(entry_key(name, backend))
     cache_record = None
     if entry and {"last_sha", "timestamp", "report_dir"} <= entry.keys():
         try:
@@ -267,10 +232,15 @@ def decide(
     )
 
 
-def update_cache(repo, name, report_dir, base=None, key=None):
+def entry_key(name, backend=None):
+    """The record key of `name`'s cached run on `backend` (None is Claude)."""
+    return f"{backend}/{name}" if backend else name
+
+
+def update_cache(repo, name, report_dir, base=None, key=None, backend=None):
     path = _record_file(key or repo, base)
     record = load_record(path)
-    record[name] = {
+    record[entry_key(name, backend)] = {
         "last_sha": head_sha(repo),
         "timestamp": now_iso(),
         "report_dir": report_dir,
@@ -324,7 +294,7 @@ EXISTENCE_RULE_INSTRUCTION = (
 )
 
 
-def audit_prompt(name, repo, manifest_path=None):
+def audit_prompt(name, repo, manifest_path=None, backend=CLAUDE_BACKEND):
     ignore_file = str(Path(repo, ignore_match.IGNORE_FILE))
     ignore_block = ""
     if Path(ignore_file).is_file():
@@ -342,6 +312,8 @@ def audit_prompt(name, repo, manifest_path=None):
     )
     if name in SWEEP_SCOPE:
         override += " " + SWEEP_SCOPE[name]
+    if backend.name == agy_half.AGY_DIR:
+        override += " " + agy_half.AGY_PROMPT_INSTRUCTION
     manifest_block = manifest_instruction(manifest_path) if manifest_path else ""
     if manifest_path and ignore_block:
         manifest_block += (
@@ -511,12 +483,6 @@ def clear_manifest(manifest):
         Path(manifest).unlink()
 
 
-def audit_failure(returncode, manifest_check):
-    """Why one audit's `claude` run failed, or None: a nonzero exit, else
-    what `manifest_check()` finds wrong with its manifest."""
-    return f"exit {returncode}" if returncode != 0 else manifest_check()
-
-
 def report_failure(label, reason, log_path):
     print(f"[{label}] FAILED: {reason} — see {log_path}")
 
@@ -569,12 +535,15 @@ def collected_not_applicable(collection, name):
         return f.read().strip() or "unknown language"
 
 
-def run_one(name, repo, outlogs, manifests_dir, not_applicable=None):
-    """Run one audit. Returns None on success, else the failure reason —
-    a nonzero `claude` exit, no manifest or a manifest naming a missing
-    report; `done` prints only on success. With `not_applicable` (a
-    language, from the plan) no `claude` starts."""
-    print(f"[{name}] starting")
+def run_one(
+    name, repo, outlogs, manifests_dir, not_applicable=None, backend=CLAUDE_BACKEND
+):
+    """Run one audit through `backend`. Returns None on success, else the
+    failure reason — a nonzero exit, no manifest or a manifest naming a
+    missing report; `done` prints only on success. With `not_applicable` (a
+    language, from the plan) no child starts."""
+    label = name if backend is CLAUDE_BACKEND else f"{name}:{backend.name}"
+    print(f"[{label}] starting")
     log_path = str(Path(outlogs, f"{name}.log"))
     manifest = manifest_path_for(manifests_dir, name)
     Path(manifest).parent.mkdir(parents=True, exist_ok=True)
@@ -583,129 +552,17 @@ def run_one(name, repo, outlogs, manifests_dir, not_applicable=None):
         write_not_applicable(name, not_applicable, manifest)
         with Path(log_path).open("w", encoding="utf-8") as log:
             log.write(f"not applicable: {not_applicable}\n")
-        print(f"[{name}] not applicable: {not_applicable}")
+        print(f"[{label}] not applicable: {not_applicable}")
         return None
-    with Path(log_path).open("w", encoding="utf-8") as log:
-        r = subprocess.run(
-            ["claude", *CLAUDE_FLAGS, audit_prompt(name, repo, manifest)],
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            check=False,
-            env=claude_env(),
-        )
-    reason = audit_failure(r.returncode, lambda: manifest_failure(manifests_dir, name))
+    Path(log_path).write_text("", encoding="utf-8")
+    prompt = audit_prompt(name, repo, manifest, backend)
+    reason = backend.launch(prompt, repo, log_path)
+    reason = reason or manifest_failure(manifests_dir, name)
     if reason:
-        report_failure(name, reason, log_path)
+        report_failure(label, reason, log_path)
         return reason
-    print(f"[{name}] done")
+    print(f"[{label}] done")
     return None
-
-
-_INDEX_CSS = """main { --vt-measure: 1080px; }
-.audit-table { width:100%; border-collapse:collapse; }
-.audit-table th, .audit-table td { border:1px solid var(--vt-rule); padding:.6rem .8rem; text-align:left; vertical-align:top; }
-.audit-table th { background:var(--vt-soft); font-weight:600; }
-.audit-table tr:nth-child(even) td { background:var(--vt-stripe); }"""
-
-
-@dataclasses.dataclass
-class IndexModel:
-    """Everything the sweep index renders — one value the collect step fills
-    in, so the renderer takes a model instead of nine positionals."""
-
-    collection: str
-    repo: str
-    report_link: dict
-    skip_note: dict
-    synthesis: str = ""
-    numbers: list = dataclasses.field(
-        default_factory=list
-    )  # sweep_numbers.rows: (label, value, change or None)
-    mutation_modules: list = dataclasses.field(default_factory=list)
-    mutation_survivors_sum: int = 0
-    mutation_inconclusive: int = 0
-    mutation_corrupt: int = 0
-    notest_count: int = 0
-    notest_error: str = None
-    diagram_note: dict = dataclasses.field(
-        default_factory=dict
-    )  # audit -> diagram-check status
-
-
-def _numbers_table(rows):
-    """The sweep numbers (#2081). The change column exists only when an
-    earlier stored sweep of the repo does."""
-    with_change = rows[0][2] is not None
-    head = "<th>Number</th><th>This sweep</th>" + (
-        "<th>Change since the last sweep</th>" if with_change else ""
-    )
-    body = "".join(
-        f"<tr><td>{html.escape(label)}</td><td>{html.escape(value)}</td>"
-        + (f"<td>{html.escape(change)}</td>" if with_change else "")
-        + "</tr>\n"
-        for label, value, change in rows
-    )
-    return (
-        f'<h2>Sweep numbers</h2><div class="vt-table-wrap"><table class="audit-table">\n'
-        f"<thead><tr>{head}</tr></thead><tbody>\n{body}</tbody></table></div>\n"
-    )
-
-
-def build_index(model):
-    out = ['<h2>Reports</h2><div class="vt-table-wrap"><table class="audit-table">\n']
-    out.append(
-        "<thead><tr><th>Audit</th><th>Report</th><th>Status</th></tr></thead><tbody>\n"
-    )
-    for name in AUDIT_NAMES:
-        link = model.report_link.get(name, "")
-        note = " ".join(
-            n
-            for n in (
-                model.skip_note.get(name, ""),
-                html.escape(model.diagram_note.get(name, "")),
-            )
-            if n
-        )
-        if link:
-            out.append(
-                f'<tr><td>{name}</td><td><a href="{link}">open report</a></td><td>{note}</td></tr>\n'
-            )
-        else:
-            out.append(
-                f'<tr><td>{name}</td><td style="color:var(--vt-muted)">no report</td><td>{note}</td></tr>\n'
-            )
-    if model.mutation_modules or model.notest_count > 0 or model.notest_error:
-        measured = (
-            len(model.mutation_modules)
-            - model.mutation_inconclusive
-            - model.mutation_corrupt
-        )
-        verdict = f"{measured} modules measured, {model.mutation_survivors_sum} total survivors"
-        if model.mutation_inconclusive:
-            verdict += f", {model.mutation_inconclusive} INCONCLUSIVE (not measured)"
-        if model.mutation_corrupt:
-            verdict += f", {model.mutation_corrupt} CORRUPT (findings.jsonl unreadable, not measured)"
-        if model.notest_error:
-            verdict += " · no-tests count could not be determined"
-        elif model.notest_count > 0:
-            verdict += f" · {model.notest_count} with no tests"
-        out.append(
-            f'<tr><td>mutation</td><td><a href="mutation/index.html">open report</a></td><td>{verdict}</td></tr>\n'
-        )
-    out.append("</tbody></table></div>\n")
-    if model.numbers:
-        out.append(_numbers_table(model.numbers))
-    with Path(model.collection, "index.html").open("w", encoding="utf-8") as f:
-        f.write(
-            pagelib.page(
-                title="All-audits index",
-                kicker="All-audits sweep",
-                h1=f'{html.escape(model.repo)} <span style="color:var(--vt-muted)">· {len(AUDIT_NAMES)}-audit sweep</span>',
-                lede=html.escape(model.synthesis) if model.synthesis else "",
-                body="".join(out),
-                extra_css=_INDEX_CSS,
-            )
-        )
 
 
 def inconclusive_reason(collection, base):
@@ -856,6 +713,10 @@ class Plan:
     Deciding this spawns no audit."""
 
     to_run: list = dataclasses.field(default_factory=list)
+    agy_to_run: list = dataclasses.field(default_factory=list)  # second opinion (#2479)
+    agy_reused: dict = dataclasses.field(
+        default_factory=dict
+    )  # {audit: (dir, sha)} (#2480)
     reused: dict = dataclasses.field(default_factory=dict)
     skip_note: dict = dataclasses.field(default_factory=dict)
     skip_sha: dict = dataclasses.field(default_factory=dict)
@@ -864,7 +725,7 @@ class Plan:
     )  # {audit: language} (#1751)
 
 
-def plan_sweep(repo, selected, force, base=None, key=None):
+def plan_sweep(repo, selected, force, base=None, key=None, second_opinion=False):
     """Ask the staleness cache which of `selected` still needs a run, and
     which of those list languages (`audits_data`) the repo holds none of, or
     need a folder or a repo name it lacks."""
@@ -886,7 +747,14 @@ def plan_sweep(repo, selected, force, base=None, key=None):
                     f"[{name}] cache says skip but cached report is gone — running fresh"
                 )
         plan.to_run.append(name)
-    for n in plan.to_run:
+    if second_opinion:
+        agy_half.plan(
+            plan, selected, force, GATED, partial(decide, repo, base=base, key=key)
+        )
+    either = list(
+        dict.fromkeys([*plan.to_run, *plan.agy_to_run])
+    )  # what a backend runs
+    for n in either:
         why = None
         if n in AUDIT_REPOS:
             why = auditlib.repo_not_applicable(repo, AUDIT_REPOS[n])
@@ -895,7 +763,7 @@ def plan_sweep(repo, selected, force, base=None, key=None):
         if why:
             plan.not_applicable[n] = why
     verdicts = {}  # one answer per distinct language list, once per sweep
-    for n in plan.to_run:
+    for n in either:
         if n in AUDIT_LANGUAGES:
             languages = tuple(AUDIT_LANGUAGES[n])
             if languages not in verdicts:
@@ -925,16 +793,34 @@ def sweep_jobs():
     return _jobs_from_env("SWEEP_JOBS")
 
 
-def execute(repo, plan, run, jobs):
+def agy_limits():
+    """`(SWEEP_AGY_JOBS, SWEEP_AGY_TIMEOUT)`, each validated as `SWEEP_JOBS`
+    is: the second opinion's pool size (default 1) and print timeout in
+    seconds (default 3000)."""
+    return (
+        _jobs_from_env("SWEEP_AGY_JOBS", "1"),
+        _jobs_from_env("SWEEP_AGY_TIMEOUT", agy_half.PRINT_TIMEOUT_DEFAULT),
+    )
+
+
+def execute(repo, plan, run, jobs, agy=None):
     """Run the planned audits — the only place a sweep spawns a process.
 
     The first audit runs alone as a smoke test: if the `-p` slash invocation
     is rejected by the model-invocation guard, every audit would fail the
     same way, so the sweep aborts instead of fanning every audit's failure out.
-    Returns the names of the audits that failed (#1278).
+    With `agy` (`agy_limits()`), the plan's `agy_to_run` also runs on `agy`,
+    in a pool of its own that starts once the smoke test ends (#2479).
+    Returns the names of the audits that failed (#1278) and the `agy`
+    outcomes, which never fail a sweep.
     """
+    half = (
+        agy_half.Half(repo, plan.agy_to_run, plan.not_applicable, run, run_one, *agy)
+        if plan.agy_to_run and agy
+        else None
+    )
     if not plan.to_run:
-        return []
+        return [], half.finish() if half else {}
     # Which audits this sweep starts, for an audit that waits on another's
     # output: performance reads crap-audit's suite run, and must not wait
     # for one that was never started (#2012).
@@ -975,13 +861,15 @@ def execute(repo, plan, run, jobs):
             else f"smoke audit {smoke} failed (not the guard); fanning out the rest anyway\n"
         )
     rest = [n for n in plan.to_run if n != smoke]
+    if half:
+        half.start()
     if rest:
         with concurrent.futures.ThreadPoolExecutor(
             max_workers=min(jobs, len(rest))
         ) as ex:
             results = list(ex.map(one, rest))
         failed += [n for n, reason in zip(rest, results, strict=True) if reason]
-    return failed
+    return failed, half.finish() if half else {}
 
 
 MutationScan = collections.namedtuple(
@@ -996,7 +884,7 @@ def scan_mutation(collection):
     mutation_modules = []
     for entry in sorted(c.name for c in Path(collection).iterdir()):
         d = str(Path(collection, entry))
-        if not Path(d).is_dir() or entry in AUDIT_NAMES:
+        if not Path(d).is_dir() or entry in AUDIT_NAMES or entry == agy_half.AGY_DIR:
             continue
         if (
             Path(d, findings_log.LOG_FILE).is_file()
@@ -1091,22 +979,22 @@ def collect(
     recompute_numbers=True,
     time_seam=False,
     matches=(),
+    agy=None,
 ):
     """Assemble the collection from what is on disk and render the index.
 
-    Reports arrive two ways — through the manifest each audit that ran wrote,
-    or copied from the cache for a skipped one — and this is the only step
-    that reads either. Returns the index path. The `index` mode calls it directly
-    over an existing collection, which is why it never touches the run
-    branch: an empty `Plan` collects a finished folder just as well.
+    Reports arrive through each audit's manifest, or copied from the cache for
+    a skipped one; this is the only step that reads either. Returns the index
+    path. `index` calls it over an existing collection: an empty `Plan`
+    collects a finished folder just as well.
 
-    The sweep's numbers (#2081) are gathered here, from the checkout `repo`,
-    the collection and the manifests, unless `recompute_numbers` is False
-    (`index`, `load`): then the collection's own `sweep-numbers.json` is
-    shown as it was. The full seam is timed only with `time_seam`, a default
-    full sweep. `failed` is the audits that failed; `stored_name` and
-    `sweep_id` name the repo's stored sweeps the change is read against, none
-    for a standalone sweep.
+    The sweep's numbers (#2081) are gathered here unless `recompute_numbers`
+    is False (`index`, `load`): then the collection's own `sweep-numbers.json`
+    is shown as it was. The full seam is timed only with `time_seam`.
+    `failed` is the audits that failed; `stored_name` and `sweep_id` name the
+    repo's stored sweeps the change is read against, none for a standalone sweep.
+    `agy` is the second opinion's outcomes from `execute`: None for `load` and
+    `index` (and a sweep without the flag), which show what is stored.
     """
     base = base or cache_base()
     collection = run.collection
@@ -1130,7 +1018,7 @@ def collect(
             replace_dir(str(Path(collection, name)), str(Path(stable, name)))
             update_cache(repo, name, str(Path(stable, name)), base=base, key=key)
 
-    # Read from the collection, not the plan, so `index --out` and `load` show it too.
+    # Read from the collection, not the plan: `index --out` and `load` too.
     na_note = {
         n: f"NOT APPLICABLE: {lang}"
         for n in AUDIT_NAMES
@@ -1138,6 +1026,22 @@ def collect(
     }
     report_link = report_links(collection)
     mut = scan_mutation(collection)
+    if agy is not None and (agy or plan.agy_reused or plan.agy_to_run):
+        outcomes = agy  # a second-opinion sweep with something to show
+        second = agy_half.collect(
+            run.manifests, collection, outcomes, collect_from_manifest, plan.agy_reused
+        )
+        if outcomes:
+            agy_half.cache(
+                outcomes,
+                collection,
+                stable,
+                GATED,
+                partial(update_cache, repo, base=base, key=key),
+                replace_dir,
+            )
+    else:  # `load`, `index`, or no second opinion: as stored
+        outcomes, second = agy_half.stored(collection)
 
     diagram_note = {
         n: note
@@ -1167,11 +1071,10 @@ def collect(
             with Path(synthesis_path).open("w", encoding="utf-8") as f:
                 f.write(synthesis)
 
-    # After the gated reports are cached, so the cache stays unfiltered and a
-    # deleted entry brings its rows back; before the numbers, so a dropped row
-    # reaches no part of the record. `index` and `load` pass no matches: their
-    # collection was filtered when it was swept.
+    # After the gated cache copy (it stays unfiltered), before the numbers and
+    # the comparison. `index`/`load` pass no matches: already filtered.
     drop_ignored(matches, collection, [*plan.to_run, *plan.reused])
+    compared = second_opinion.compare_collection(collection, outcomes, matches)
 
     numbers = sweep_numbers_of(
         run,
@@ -1186,6 +1089,11 @@ def collect(
     )
 
     pagelib.copy_assets(collection, components=INDEX_COMPONENTS)
+    if any(link for link, _ in (second or {}).values()):
+        # an agy report links `../assets/`, one folder further down
+        pagelib.copy_assets(
+            str(Path(collection, agy_half.AGY_DIR)), components=INDEX_COMPONENTS
+        )
 
     build_index(
         IndexModel(
@@ -1202,6 +1110,8 @@ def collect(
             notest_count=len(mut.notest_modules),
             notest_error=mut.notest_error,
             numbers=sweep_numbers.rows(numbers) if numbers else [],
+            second_opinion=second,
+            comparisons=compared,
         )
     )
     render_mutation_subindex(collection, repo, mut)
@@ -1261,6 +1171,7 @@ class SweepResult:
     run: RunDir
     plan: Plan
     failed: list
+    agy: dict = dataclasses.field(default_factory=dict)  # second opinion, never failed
 
 
 def load_ignore(repo):
@@ -1279,20 +1190,21 @@ def run_sweep(
     standalone=True,
     stored_name=None,
     sweep_id=None,
+    second_opinion=False,
 ):
     """Plan, execute and collect one sweep. Standalone, it prints its index as
-    `index:` and opens it; one repo of a `multi` pass prints `repo index:`
-    and opens nothing, since the pass's own page is its `index:`. Returns
-    what happened: the audit record is built from it."""
+    `index:` and opens it; a `multi` repo prints `repo index:` and opens
+    nothing. Returns what happened: the audit record is built from it."""
     repo = _abspath(repo)
     selected = only if only is not None else (SHORT_SET if short else list(AUDIT_NAMES))
     jobs = sweep_jobs()  # before the run dir exists, as mutation_mode does
+    agy = agy_limits() if second_opinion else None
     run = RunDir.create(out)
     _announce(run, repo)
     for error in ignore.errors:
         print(f"{ignore_match.IGNORE_FILE} {error}: drops nothing")
-    plan = plan_sweep(repo, selected, force, key=key)
-    failed = execute(repo, plan, run, jobs)
+    plan = plan_sweep(repo, selected, force, key=key, second_opinion=second_opinion)
+    failed, second = execute(repo, plan, run, jobs, agy)
     index = collect(
         run,
         repo,
@@ -1304,16 +1216,19 @@ def run_sweep(
         sweep_id=sweep_id,
         time_seam=only is None and not short,
         matches=ignore.matches,
+        agy=second,
     )
     if standalone:
         open_index(index)
-    return SweepResult(run, plan, failed)
+    return SweepResult(run, plan, failed, second)
 
 
-def sweep(repo, out, only, short, force):
+def sweep(repo, out, only, short, force, second_opinion=False):
     prune_closed_sweeps(RUN_TTL_DAYS)
     ignore = load_ignore(_abspath(repo))
-    failed = run_sweep(repo, out, only, short, force, ignore).failed
+    failed = run_sweep(
+        repo, out, only, short, force, ignore, second_opinion=second_opinion
+    ).failed
     if failed:
         print(f"FAILED audits: {', '.join(failed)}", file=sys.stderr)
         sys.exit(1)
@@ -1373,9 +1288,8 @@ def _report_headings(collection, name):
 def record_model(
     result, sweep_id, sha, clean, stored, has_ignore_file, open_record="", earlier=""
 ):
-    """What the sweep left on disk, as the audit record's inputs. An audit that
-    failed contributes a failure and no findings; one reused from the cache
-    contributes its earlier sha and no findings."""
+    """The audit record's inputs from what the sweep left on disk. A failed audit
+    gives a failure and no findings; a cached one, its earlier sha."""
     run, plan = result.run, result.plan
     failed = {
         n: f"{manifest_failure(run.manifests, n) or 'nonzero exit'}\n{log_tail(str(Path(run.logs, n + '.log')))}"
@@ -1412,6 +1326,7 @@ def record_model(
         sha=sha,
         clean=clean,
         stored_path=stored,
+        **agy_record.fields(run.collection, result.agy),
         ran=list(plan.to_run),
         skipped=dict(plan.skip_sha),
         failed=failed,
@@ -1468,7 +1383,15 @@ SWEEP_STATE_FILE = "sweep-state.json"
 
 
 def _sweep_origin_default(
-    repo, slug, run_root, sweep_id, only, short, force, open_record=""
+    repo,
+    slug,
+    run_root,
+    sweep_id,
+    only,
+    short,
+    force,
+    open_record="",
+    second_opinion=False,
 ):
     """Sweep a fresh worktree of `repo`'s default branch (`origin/<default>`, as
     its `origin/HEAD` records it, #2288), store the result, and file the audit
@@ -1499,6 +1422,7 @@ def _sweep_origin_default(
                 short,
                 force,
                 open_record,
+                second_opinion,
             )
     except shellcmd.CmdError as e:
         if added:  # the body or the cleanup failed, not the add
@@ -1507,7 +1431,17 @@ def _sweep_origin_default(
 
 
 def _sweep_checkout(
-    repo, slug, name, wt, run_root, sweep_id, only, short, force, open_record
+    repo,
+    slug,
+    name,
+    wt,
+    run_root,
+    sweep_id,
+    only,
+    short,
+    force,
+    open_record,
+    second_opinion=False,
 ):
     """The body of `_sweep_origin_default` once its worktree `wt` exists."""
     label = triage_label(wt)
@@ -1529,6 +1463,7 @@ def _sweep_checkout(
             standalone=False,
             stored_name=name,
             sweep_id=sweep_id,
+            second_opinion=second_opinion,
         )
     except SystemExit as e:
         if e.code not in (0, None):
@@ -1632,7 +1567,7 @@ def _path_label(repo):
     return Path(repo.rstrip("/")).name or repo
 
 
-def _multi_one(repo, base, sweep_id, only, short, force, seen):
+def _multi_one(repo, base, sweep_id, only, short, force, seen, second_opinion=False):
     """One repo of a multi-repo sweep: (its RepoRow, whether it failed)."""
     slug, refusal = repo_identity(repo)
     label = slug.split("/", 1)[1] if slug else _path_label(repo)
@@ -1670,6 +1605,7 @@ def _multi_one(repo, base, sweep_id, only, short, force, seen):
         short,
         force,
         open_record,
+        second_opinion,
     )
     if o.status == "refused":
         return RepoRow(label, "refused", o.reason), False
@@ -1678,12 +1614,14 @@ def _multi_one(repo, base, sweep_id, only, short, force, seen):
     ), o.status == "failed"
 
 
-def multi_mode(repos, out, only, short, force):
+def multi_mode(repos, out, only, short, force, second_opinion=False):
     """Sweep each repo in turn (never overlapping); one summary line per repo.
     Exits 1 if any repo failed; a refused repo is reported, not a failure. A
     repo that crashes is that repo's failure, and the rest still run. The
     multi-repo index is rewritten after each repo and opened once, at the end."""
     sweep_jobs()  # a bad SWEEP_JOBS stops the run before any repo is touched
+    if second_opinion:
+        agy_limits()
     prune_closed_sweeps(RUN_TTL_DAYS)
     sweep_id = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     base = _abspath(out) if out else str(Path(cache_base(), "multi-" + sweep_id))
@@ -1695,7 +1633,9 @@ def multi_mode(repos, out, only, short, force):
     page_ok, seen = bool(page), {}
     for i, repo in enumerate(paths):
         try:
-            rows[i], bad = _multi_one(repo, base, sweep_id, only, short, force, seen)
+            rows[i], bad = _multi_one(
+                repo, base, sweep_id, only, short, force, seen, second_opinion
+            )
         except Exception as e:  # reported by name, never swallowed
             rows[i], bad = RepoRow(_path_label(repo), "failed", f"crashed: {e!r}"), True
         failed = failed or bad
@@ -1728,7 +1668,7 @@ SWEEP_ID = re.compile(r"\d{8}-\d{6}")
 
 
 class MultiIndexError(Exception):
-    """The multi-repo index cannot be rendered truthfully; the message says why."""
+    """The multi-repo index cannot be rendered truthfully."""
 
 
 def read_json(path):
@@ -1841,16 +1781,18 @@ def _row_reports(stored, page_dir):
     audit marked with the note its stored sweep recorded."""
     collection = str(Path(stored, "collection"))
     failed, skipped, why = sweep_marks(stored)
-    links = report_links(collection)
+    links, agy = report_links(collection), agy_half.report_links(collection)
     items = []
     for name in AUDIT_NAMES:
-        if not (links[name] or name in failed or name in skipped):
+        if not (links[name] or name in failed or name in skipped or name in agy):
             continue
         item = (
             _link(os.path.relpath(str(Path(collection, links[name])), page_dir), name)
             if links[name]
             else html.escape(name)
         )
+        if name in agy:
+            item += agy_record.link(collection, agy[name], page_dir)
         if name in failed:
             item += f' <strong class="mark-failed">FAILED: {html.escape(str(failed[name]))}</strong>'
         if name in skipped:
@@ -2384,6 +2326,11 @@ def _sweep_flags(p):
         action="store_true",
         help="run only the short set (see audits_data.py)",
     )
+    p.add_argument(
+        "--second-opinion",
+        action="store_true",
+        help="also run every audit on agy and show both reports (spends agy quota; never fails the sweep)",
+    )
 
 
 def _parser():
@@ -2411,7 +2358,9 @@ def _parser():
         action="store_true",
         help="bypass the staleness cache, run everything",
     )
-    m.set_defaults(run=lambda a: sweep(a.repo, a.out, a.only, a.short, a.force))
+    m.set_defaults(
+        run=lambda a: sweep(a.repo, a.out, a.only, a.short, a.force, a.second_opinion)
+    )
 
     m = modes.add_parser(
         "index",
@@ -2446,7 +2395,11 @@ def _parser():
         help="bypass the staleness cache, run everything, and sweep a repo whose earlier audit record "
         "is still open (the new record links the open one) (#1681)",
     )
-    m.set_defaults(run=lambda a: multi_mode(a.repos, a.out, a.only, a.short, a.force))
+    m.set_defaults(
+        run=lambda a: multi_mode(
+            a.repos, a.out, a.only, a.short, a.force, a.second_opinion
+        )
+    )
 
     m = modes.add_parser(
         "multi-index",

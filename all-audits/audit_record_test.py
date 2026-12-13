@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent / "harness"))
+import agy_record
 import audit_record
 
 
@@ -78,3 +79,24 @@ def test_build_renders_a_finding_row():
         and "Problem: breaks" in body
         and "Suggestion: fix" in body
     )
+
+
+def test_a_skipped_quota_audit_is_filed_with_the_status_once():
+    outcome = {"status": "skipped", "reason": "skipped: agy quota reached"}
+    assert agy_record.status_line(outcome) == "skipped: agy quota reached"
+    assert agy_record.status_line({"status": "failed", "reason": "x"}) == "failed: x"
+    assert agy_record.status_line({"status": "done", "reason": ""}) == "done"
+
+
+def test_an_audit_whose_logs_were_not_compared_is_filed_not_compared_never_0(tmp_path):
+    outcomes = {"x": {"status": "done", "reason": ""}}  # no findings logs at all
+    got = agy_record.fields(str(tmp_path), outcomes)
+    assert got["agy_only"] == {}
+    body = audit_record.build(_model(**got))[0]
+    assert "- x: done, agy-only findings: not compared" in body
+    assert "agy-only findings: 0" not in body
+
+
+def test_a_compared_audit_is_filed_with_its_agy_only_count():
+    body = audit_record.build(_model(agy={"x": "done"}, agy_only={"x": 0}))[0]
+    assert "- x: done, agy-only findings: 0" in body
