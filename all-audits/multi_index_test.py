@@ -73,6 +73,7 @@ def test_multi_page_marks_a_failed_audit_beside_the_report_of_one_that_ran(tmp_p
         [a], env, "--only", "dead-code,duplication", **_record_env(tmp, [_finding(1)])
     )
     assert r.returncode == 1, r.stdout + r.stderr  # duplication writes no manifest
+    assert r.stderr == "", r.stderr
     (page_dir,) = _multi_page_dirs(tmp)
     status, row = _page_rows(Path(page_dir, "index.html").read_text())["alpha"]
     assert status == "failed", row

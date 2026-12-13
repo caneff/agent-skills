@@ -1,8 +1,8 @@
 """`implement/pr_settle.py`: wait for a PR to read CLEAN, then merge it.
 
-Seam: `settle` and `merge` in-process with a fake clock (the 60 s and 15 min
-limits have no real-time witness), and the command line against a fake `gh`
-for the exit status and the printed line, which is the contract both callers
+Seam: `settle` and `merge` in-process with a fake clock (no real-time witness
+for the 60 s and 15 min limits), and the command line against a fake `gh`
+for the exit status and printed line, the contract both callers
 (`drain`, `implement/references/merge.md`) read.
 """
 
@@ -52,7 +52,7 @@ def run_check(status="COMPLETED", conclusion="SUCCESS", name="gate"):
 
 
 class Clock:
-    """A fake clock: `sleep` is the only thing that moves time."""
+    """A fake clock only `sleep` moves."""
 
     def __init__(self):
         self.t = 0.0
@@ -62,15 +62,14 @@ class Clock:
         return self.t
 
     def sleep(self, seconds):
-        self.t += max(
-            seconds, 1
-        )  # a zero poll must still advance, or a limit never fires
+        # a zero poll must still advance, or a limit never fires
+        self.t += max(seconds, 1)
         self.sleeps += 1
 
 
 def settle_seq(views, poll=5, ci=lambda: False, **kw):
     """Settle against `views` in order, the last one repeating; `ci()` says whether the repo runs
-    workflows on pull_request (none, unless a test says so)."""
+    workflows on pull_request (none by default)."""
     clock, reads = Clock(), []
 
     def read():
@@ -329,7 +328,7 @@ def test_a_settled_non_clean_state_fails_at_once():
 
 
 def test_blocked_with_no_checks_yet_gets_the_unknown_window():
-    # The push just landed and the rollup has not registered its checks.
+    # Just pushed: the rollup has no checks yet.
     out, clock, _ = settle_seq([view("BLOCKED"), view("BLOCKED"), view("CLEAN")])
     assert out["mergeStateStatus"] == "CLEAN"
     exc, clock, _ = settle_seq([view("BLOCKED")])
@@ -459,7 +458,7 @@ def test_merge_binds_to_the_head_it_was_given():
     assert "moved" in str(exc)
 
 
-# -- the gh edges, over the issue module's in-memory adapter (#1786) -----------
+# -- the gh edges, over the issue module's in-memory adapter (#1786)
 
 
 def test_the_reader_reads_the_view_through_the_tracker_with_the_extra_fields():
@@ -650,7 +649,11 @@ def test_cli_merge_takes_only_an_owner_slash_name_repo(cli):
     r, st = cli(
         [view("CLEAN")], ((0, ""),), "--head", SHA, "--merge", repo="github.com/o/r"
     )
-    assert r.returncode == 1 and "merge_calls" not in st
+    assert (
+        r.returncode == 1
+        and "merge_calls" not in st
+        and r.stderr.startswith("pr-settle: 7: refusing")
+    )
 
 
 def test_cli_merge_needs_head(cli):
@@ -727,7 +730,7 @@ def test_cli_a_failed_check_keeps_exit_one_beside_the_pending_code(cli):
         "--checks-seconds",
         "0.001",
     )
-    assert r.returncode == 1
+    assert r.returncode == 1 and r.stderr.startswith("pr-settle: 7: has a failed")
 
 
 @pytest.mark.parametrize("bad", ["nan", "-5", "0", "inf", "soon"])
@@ -738,7 +741,7 @@ def test_cli_refuses_a_checks_limit_that_is_not_a_finite_positive_number(cli, ba
     assert "--checks-seconds" in r.stderr
 
 
-# --- a cancelled run superseded by a later passing one (#2376) ---
+# --- a cancelled run superseded by a later passing one (#2376)
 
 EARLY, LATE = "2026-12-12T10:00:00Z", "2026-12-12T10:05:00Z"
 
@@ -795,8 +798,7 @@ def test_a_cancelled_run_stays_failed_while_its_twin_runs(conclusion):
         ("completedAt", None),
         ("completedAt", ""),
         ("completedAt", "not a time"),
-        # Built from each run's own time, so the two stay in order: with both
-        # runs edited, only the guard stops the twin reading as later.
+        # Each run's own time keeps the order; only the guard stops the twin.
         ("completedAt", lambda end: "0001-01-01" + end[10:]),
         ("completedAt", lambda end: end.removesuffix("Z")),
         ("name", None),

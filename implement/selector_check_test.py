@@ -556,6 +556,11 @@ def seam_section_run(root, a="HEAD~1", b="HEAD"):
     )
 
 
+def assert_differs(root):
+    r = seam_section_run(root)
+    assert r.returncode == 1 and r.stdout == "differs\n", r.stderr
+
+
 def test_an_edit_outside_the_seam_section_keeps_the_skip(tmp_path):
     base = "# Rules\n\n- one\n\n" + declared()
     root = two_revs(
@@ -580,7 +585,7 @@ def test_a_prose_line_in_the_seam_section_counts_as_a_change(tmp_path):
         declared(),
         declared() + "\nA puzzle update runs only that puzzle's tests.\n",
     )
-    assert seam_section_run(root).returncode == 1
+    assert_differs(root)
 
 
 @pytest.mark.parametrize(
@@ -637,7 +642,7 @@ def test_command_base_says_so_when_the_command_takes_its_ref_another_way(tmp_pat
 def test_an_edit_in_a_subsection_of_the_seam_section_is_a_change(tmp_path):
     before = declared() + "\n### Scope\n\nA doc edit runs all suites.\n\n## Next\n\nx\n"
     root = two_revs(tmp_path, before, before.replace("all suites", "one suite"))
-    assert seam_section_run(root).returncode == 1
+    assert_differs(root)
 
 
 # --- #1975: only the commands the merge would run are compared --------------
@@ -671,19 +676,19 @@ def test_a_changed_seam_command_reads_differs(tmp_path):
         declared(),
         declared().replace("`bash tests/all.sh`", "`bash tests/other.sh`"),
     )
-    assert seam_section_run(root).returncode == 1
+    assert_differs(root)
 
 
 def test_an_added_extra_run_sentence_reads_differs(tmp_path):
     extra = "\nA change to `package.json` also runs `npm run test:live`.\n"
     root = two_revs(tmp_path, declared(), declared() + extra)
-    assert seam_section_run(root).returncode == 1
+    assert_differs(root)
 
 
 def test_a_removed_extra_run_sentence_reads_differs(tmp_path):
     extra = "\nA change to `package.json` also runs `npm run test:live`.\n"
     root = two_revs(tmp_path, declared() + extra, declared())
-    assert seam_section_run(root).returncode == 1
+    assert_differs(root)
 
 
 # --- #1975 review round: blocks, fences, and what counts as gate text -------
@@ -697,7 +702,7 @@ def test_an_edit_on_the_wrapped_second_line_of_a_run_sentence_reads_differs(tmp_
         declared() + EXTRA,
         declared() + EXTRA.replace("puzzles/<name>/", "puzzles/ or rules/"),
     )
-    assert seam_section_run(root).returncode == 1
+    assert_differs(root)
 
 
 def test_a_rerun_sentence_counts_as_gate_text(tmp_path):
@@ -706,13 +711,13 @@ def test_a_rerun_sentence_counts_as_gate_text(tmp_path):
         declared() + "\nA lib edit reruns the live suite.\n",
         declared() + "\nA lib edit reruns the full live suite.\n",
     )
-    assert seam_section_run(root).returncode == 1
+    assert_differs(root)
 
 
 def test_an_edit_to_a_command_inside_a_fence_reads_differs(tmp_path):
     before = declared() + "\n```sh\nnpm test live\n```\n"
     root = two_revs(tmp_path, before, before.replace("live", "e2e"))
-    assert seam_section_run(root).returncode == 1
+    assert_differs(root)
 
 
 def test_a_blind_to_edit_that_mentions_running_reads_same(tmp_path):
@@ -926,7 +931,7 @@ def test_editing_the_never_skip_sentence_reads_differs_though_it_says_nothing_ru
         NEVER_ALONE,
         NEVER_ALONE.replace("never skips it", "skips it when the report names it"),
     )
-    assert seam_section_run(root).returncode == 1
+    assert_differs(root)
 
 
 # --- `visual_in` (#2087): the optional visual-check lines drain reads ---
@@ -1213,7 +1218,7 @@ def test_ci_subcommand_exits_0_declared_and_1_not_declared_with_why(tmp_path):
 
 def test_adding_the_ci_line_reads_differs_for_the_seam_skip(tmp_path):
     root = two_revs(tmp_path, declared(), with_ci())
-    assert seam_section_run(root).returncode == 1
+    assert_differs(root)
 
 
 def test_ci_subcommand_with_no_agents_file_is_not_declared(tmp_path):
@@ -1244,7 +1249,7 @@ def test_rewording_the_ci_line_reads_differs_whatever_its_words(tmp_path):
     root = two_revs(
         tmp_path, declared() + "- **CI**: nightly\n", declared() + "- **CI**: weekly\n"
     )
-    assert seam_section_run(root).returncode == 1
+    assert_differs(root)
 
 
 # --- `deploy` (#2296): /implement's merge runs the repo's Deploy line ---

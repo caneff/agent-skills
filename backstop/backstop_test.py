@@ -340,8 +340,7 @@ def test_red_night_prints_the_overruns_of_the_suites_that_ran(sb):
     )
     sb.git(sb.repo, "commit", "-qam", "seam")
     sb.git(sb.repo, "push", "-q", "origin", "HEAD:main")
-    out = sb.run("red")
-    assert out.returncode == 1, out.stderr
+    out = failed_night(sb)
     assert "a/a_test.py: 30.1s cpu over its 25s budget" in out.stdout
 
 
@@ -387,10 +386,16 @@ def red_night(sb):
     return green, merges
 
 
+def failed_night(box, night="red", said="b/b.test.sh failing at", **kw):
+    """A night that exits 1, saying so: a traceback exits 1 too."""
+    out = box.run(night, **kw)
+    assert out.returncode == 1 and said in out.stdout, out.stdout + out.stderr
+    return out
+
+
 def test_red_files_one_ticket_naming_suites_and_merges_and_notifies(sb):
     green, merges = red_night(sb)
-    out = sb.run("red")
-    assert out.returncode == 1, out.stderr
+    failed_night(sb)
     assert sb.last_green() == green, "a red night never advances the record"
     (ticket,) = sb.tickets()
     assert sorted(ticket["labels"]) == ["bug", "ready-for-agent"]
@@ -404,8 +409,8 @@ def test_red_files_one_ticket_naming_suites_and_merges_and_notifies(sb):
 
 def test_repeat_red_on_open_backstop_ticket_files_nothing_new(sb):
     red_night(sb)
-    assert sb.run("red").returncode == 1
-    assert sb.run("red").returncode == 1
+    failed_night(sb)
+    failed_night(sb, said="still red: b/b.test.sh")
     assert len(sb.tickets()) == 1
     assert (
         len(sb.notes()) == 2 and "#1" in sb.notes()[1] and "still red" in sb.notes()[1]
@@ -414,19 +419,19 @@ def test_repeat_red_on_open_backstop_ticket_files_nothing_new(sb):
 
 def test_red_with_a_new_failing_suite_files_again(sb):
     red_night(sb)
-    assert sb.run("red").returncode == 1
-    assert sb.run("red2").returncode == 1
+    failed_night(sb)
+    failed_night(sb, "red2", "a/a_test.py, b/b.test.sh failing at")
     _first, second = sb.tickets()
     assert "a/a_test.py" in second["body"] and "b/b.test.sh" in second["body"]
 
 
 def test_closed_backstop_ticket_does_not_hold_a_new_one(sb):
     red_night(sb)
-    assert sb.run("red").returncode == 1
+    failed_night(sb)
     state = sb.gh_state()
     state["issues"][0]["state"] = "closed"
     sb.save(state)
-    assert sb.run("red").returncode == 1
+    failed_night(sb)
     assert len(sb.tickets()) == 2
 
 
@@ -512,7 +517,7 @@ def test_suite_in_a_merged_listing_is_a_hit(sb):
             "8": ["selector: not checked: x", listed("b/b.test.sh")],
         }
     )
-    assert sb.run("red").returncode == 1
+    failed_night(sb)
     (ticket,) = sb.tickets()
     assert verdict_lines(ticket["body"]) == ["- `b/b.test.sh`: hit, selected by #8"]
     assert sb.misses() == []
@@ -523,8 +528,7 @@ def test_suite_in_no_merged_listing_is_a_miss_and_counted(sb):
     sb.set(
         prs={"7": [listed("a/a_test.py")], "8": [listed("c/c_test.py", "a/a_test.py")]}
     )
-    out = sb.run("red")
-    assert out.returncode == 1, out.stderr
+    failed_night(sb)
     (ticket,) = sb.tickets()
     assert verdict_lines(ticket["body"]) == [
         "- `b/b.test.sh`: miss, selected by none of #7, #8"
@@ -536,8 +540,8 @@ def test_suite_in_no_merged_listing_is_a_miss_and_counted(sb):
 def test_repeat_red_night_counts_its_miss_once(sb):
     red_night(sb)
     sb.set(prs={"7": [listed("a/a_test.py")], "8": [listed("a/a_test.py")]})
-    assert sb.run("red").returncode == 1
-    assert sb.run("red").returncode == 1
+    failed_night(sb)
+    failed_night(sb, said="still red: b/b.test.sh")
     assert sb.misses() == ["b/b.test.sh"]
 
 
@@ -561,7 +565,7 @@ def test_repeat_red_night_counts_its_miss_once(sb):
 def test_a_merge_with_no_readable_listing_makes_an_absent_suite_unknown(sb, prs, why):
     red_night(sb)
     sb.set(prs=prs)
-    assert sb.run("red").returncode == 1
+    failed_night(sb)
     (ticket,) = sb.tickets()
     (line,) = verdict_lines(ticket["body"])
     assert line.startswith("- `b/b.test.sh`: unknown") and why in line, line
@@ -571,7 +575,7 @@ def test_a_merge_with_no_readable_listing_makes_an_absent_suite_unknown(sb, prs,
 def test_unreadable_pr_comments_make_the_suite_unknown(sb):
     red_night(sb)
     sb.set(prs={"7": [listed("a/a_test.py")]}, pr_errors=["8"])
-    assert sb.run("red").returncode == 1
+    failed_night(sb)
     (line,) = verdict_lines(sb.tickets()[0]["body"])
     assert line.startswith("- `b/b.test.sh`: unknown") and "#8" in line, line
 
@@ -579,7 +583,7 @@ def test_unreadable_pr_comments_make_the_suite_unknown(sb):
 def test_no_green_on_record_makes_every_suite_unknown(sb):
     sb.commit("feature (#7)", {"f": "x\n"})
     sb.set(prs={"7": [listed("a/a_test.py")]})
-    assert sb.run("red").returncode == 1
+    failed_night(sb)
     (line,) = verdict_lines(sb.tickets()[0]["body"])
     assert (
         line.startswith("- `b/b.test.sh`: unknown") and "no green run on record" in line
@@ -721,7 +725,7 @@ def test_direct_commits_do_not_make_a_suite_unknown_and_are_listed(sb):
     _green, merges = red_night(sb)
     direct = sb.commit("friction: a note", {"n.md": "x\n"})
     sb.set(prs={"7": [listed("a/a_test.py")], "8": [listed("a/a_test.py")]})
-    assert sb.run("red").returncode == 1
+    failed_night(sb)
     (ticket,) = sb.tickets()
     assert verdict_lines(ticket["body"]) == [
         "- `b/b.test.sh`: miss, selected by none of #7, #8"
@@ -735,7 +739,7 @@ def test_direct_commits_do_not_make_a_suite_unknown_and_are_listed(sb):
 def test_only_direct_commits_since_green_make_the_suite_unknown(sb):
     assert sb.run("green").returncode == 0
     sb.commit("friction: a note", {"n.md": "x\n"})
-    assert sb.run("red").returncode == 1
+    failed_night(sb)
     (line,) = verdict_lines(sb.tickets()[0]["body"])
     assert line.startswith("- `b/b.test.sh`: unknown") and "no PR merge" in line, line
     assert sb.misses() == []
@@ -816,8 +820,7 @@ def test_an_unrelated_scheduled_success_cannot_certify_the_gate(ci):
     run_id = ci_run(ci, ci.ci_sha, "failure")
     ci.set(logs={str(run_id): gh_log("FAIL b/b.test.sh")})
     ci_run(ci, ci.ci_sha, "success", workflow="stale.yml")
-    out = ci.run("green", flags=GATE)
-    assert out.returncode == 1, out.stderr
+    failed_night(ci, "green", flags=GATE)
     assert ci.last_green() is None
 
 
@@ -838,8 +841,7 @@ def test_ci_repo_red_names_the_runs_failed_suites_with_verdicts(ci):
         },
         prs={"7": [listed("c/c_test.py")]},
     )
-    out = ci.run("green", flags=GATE)
-    assert out.returncode == 1, out.stderr
+    failed_night(ci, "green", "b/b.test.sh, c/c_test.py failing at", flags=GATE)
     assert ci.last_green() == ci.ci_sha
     (ticket,) = ci.tickets()
     assert verdict_lines(ticket["body"]) == [
@@ -865,7 +867,7 @@ def test_a_red_run_already_reported_is_not_reported_again(ci):
         logs={str(run_id): gh_log("FAIL b/b.test.sh")},
         prs={"7": [listed("a/a_test.py")]},
     )
-    assert ci.run("green", flags=GATE).returncode == 1
+    failed_night(ci, "green", flags=GATE)
     state = ci.gh_state()
     state["issues"][0]["state"] = "closed"
     ci.save(state)

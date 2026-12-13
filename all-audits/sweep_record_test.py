@@ -123,6 +123,7 @@ def test_record_lists_an_unchanged_audit_with_the_earlier_sha_and_copies_none_of
     only = ("--only", "domain-drift,duplication", "--out", out)
     first = _multi([a], env, *only, **_record_env(tmp, [_finding(1)]))
     assert first.returncode == 1, first.stdout + first.stderr
+    assert first.stderr == "", first.stderr
     assert "unused helper number 1" in _bodies(env).split("### domain-drift", 1)[1]
     Path(tmp, "bodies.log").write_text("")
     time.sleep(1.1)  # the sweep id is a second-resolution timestamp

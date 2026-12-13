@@ -80,7 +80,8 @@ def test_the_launch_path_starts_with_stubs_that_exit_1(home):
         }
         for name in agy_session.BROWSER_OPENERS:
             stub = Path(first) / name
-            assert subprocess.run([str(stub), "https://x"]).returncode == 1
+            r = subprocess.run([str(stub), "https://x"], capture_output=True, text=True)
+            assert r.returncode == 1 and r.stderr == "", r.stderr
     assert not Path(first).exists(), "the stub directory is removed afterwards"
 
 

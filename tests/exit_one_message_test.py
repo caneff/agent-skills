@@ -1,0 +1,113 @@
+"""A test that asserts a subprocess exited 1 also asserts what it said.
+
+# all.sh: repo-wide (reads every tracked *_test.py)
+
+An uncaught traceback exits 1 too, so `returncode == 1` alone stays green on a
+crash (#2542; in #2444 a refusal test passed on an `IndexError`).
+"""
+
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+from exit_one_message import bare_exit_ones
+from tracked_scan import GIT_ENV, tracked
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def offenders(root):
+    """`path:line` for each bare exit-1 assert in a tracked `*_test.py` under `root`.
+    A listing git cannot give, or an empty one, raises: nothing read is not nothing found."""
+    paths = [os.fsdecode(raw) for raw in tracked(root, "*_test.py")]
+    return [
+        f"{path}:{line}"
+        for path in paths
+        for line in bare_exit_ones(Path(root, path).read_text(encoding="utf-8"))
+    ]
+
+
+def test_every_exit_one_assert_in_the_tree_also_asserts_the_message():
+    bad = offenders(ROOT)
+    assert bad == [], (
+        "these assert returncode == 1 and nothing the run said, so a traceback passes; "
+        "assert on stderr or stdout too:\n" + "\n".join(bad)
+    )
+
+
+def body(*lines):
+    return "def test_x():\n" + "".join(f"    {line}\n" for line in lines)
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["assert r.returncode == 1"],
+        ["assert 1 == r.returncode"],
+        ["assert r.returncode == 1, r.stderr"],
+        ["assert run().returncode == 1"],
+        ["assert r.returncode == 1", "assert r.stderr"],
+        ["assert r.returncode == 1", "assert not r.stdout"],
+        ["assert r.returncode == 1", "assert r.stdout == ''"],
+        ["assert r.returncode == 1", "assert 'ok' not in r.stdout"],
+        ["assert r.returncode == 1", "assert r.stderr != ''"],
+        ["assert r.returncode == 1", "assert other.stderr == 'no'"],
+        ["assert r.returncode == 1 and r.stderr"],
+        ["assert r.returncode == 1", "assert len(r.stdout) == 0"],
+        ["assert r.returncode == 1", "assert r.stdout.splitlines() == []"],
+        ["assert r.returncode == 1", "assert 'Traceback' not in r.stdout"],
+        ["assert r.returncode == 1", "assert bool(r.stderr)"],
+        ["assert r.returncode == 1", "assert '' == r.stdout == r.stderr"],
+        ["assert run(1).returncode == 1", "assert 'no' in run(1).stderr"],
+        # the name is bound again before the message is read
+        ["assert r.returncode == 1", "r, st = run()", "assert 'no' in r.stderr"],
+        ["assert r.returncode == 1", "for r in runs:", "    assert 'no' in r.stderr"],
+        ["assert r.returncode == 1", "with run() as r:", "    assert 'no' in r.stderr"],
+        ["assert r.returncode == 1", "if (r := run()):", "    assert 'no' in r.stderr"],
+        ["assert r.returncode == 1", "r = run()", "assert 'no' in r.stderr"],
+        ["assert 'no' in r.stderr", "r = run()", "assert r.returncode == 1"],
+    ],
+)
+def test_an_exit_one_with_no_message_assert_is_reported(lines):
+    assert bare_exit_ones(body(*lines)) != []
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["assert r.returncode == 1 and 'no repo' in r.stderr"],
+        ["assert r.returncode == 1", "assert 'no repo' in r.stdout"],
+        ["assert 'no repo' in r.stderr", "assert r.returncode == 1"],
+        ["assert r.returncode == 1", "assert r.stderr == 'no repo'"],
+        ["assert r.returncode == 1", "assert r.stderr.startswith('x: ')"],
+        ["assert r.returncode == 1", "assert 'Traceback' not in r.stderr"],
+        ["assert r.returncode == 1", "out = r.stdout.split()", "assert out == ['a']"],
+        ["assert r.returncode == 1 and r.stderr == ''"],
+        ["assert r.returncode == 0"],
+        ["assert code == 1"],
+    ],
+)
+def test_an_exit_one_with_a_message_assert_passes(lines):
+    assert bare_exit_ones(body(*lines)) == []
+
+
+def test_the_report_names_the_line_of_the_exit_assert():
+    assert bare_exit_ones(body("r = run()", "assert r.returncode == 1")) == [3]
+
+
+def test_a_helper_that_is_not_a_test_is_read_too():
+    assert bare_exit_ones("def refused(r):\n    assert r.returncode == 1\n") == [2]
+
+
+def test_a_tree_with_no_test_file_is_refused(tmp_path):
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, env=GIT_ENV, check=True)
+    with pytest.raises(RuntimeError, match="lists nothing"):
+        offenders(tmp_path)
+
+
+def test_a_tracked_file_with_a_bare_exit_one_is_named_with_its_line(tmp_path):
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, env=GIT_ENV, check=True)
+    (tmp_path / "a_test.py").write_text(body("assert r.returncode == 1"))
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path, env=GIT_ENV, check=True)
+    assert offenders(tmp_path) == ["a_test.py:2"]

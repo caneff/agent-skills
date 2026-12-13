@@ -44,12 +44,10 @@ def repo(tmp_path):
 
 
 def test_git_ok_contract(repo):
-    assert (
-        shellcmd.git(
-            ["rev-parse", "--verify", "--quiet", "nope"], ok=(0, 1), cwd=repo
-        ).returncode
-        == 1
+    missing = shellcmd.git(
+        ["rev-parse", "--verify", "--quiet", "nope"], ok=(0, 1), cwd=repo
     )
+    assert missing.returncode == 1 and missing.stderr == "", missing.stderr
     with pytest.raises(shellcmd.CmdError, match="rev-parse"):
         shellcmd.git(["rev-parse", "--verify", "--quiet", "nope"], cwd=repo)
 

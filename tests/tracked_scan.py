@@ -13,12 +13,11 @@ GIT_ENV = {
 }
 
 
-def hits(root, word):
-    """(path, line number, line) for each tracked line under `root` that holds `word` (lower-case
-    bytes) in any case. A path that holds it counts as line 0. A listing git cannot give, or an
-    empty one, raises: nothing scanned is not nothing found."""
+def tracked(root, *pathspecs):
+    """The tracked paths under `root`, as bytes. A listing git cannot give, or an empty one,
+    raises: nothing scanned is not nothing found."""
     listed = subprocess.run(
-        ["git", "ls-files", "-z"],
+        ["git", "ls-files", "-z", "--", *pathspecs],
         cwd=root,
         check=True,
         env=GIT_ENV,
@@ -27,8 +26,14 @@ def hits(root, word):
     paths = [raw for raw in listed if raw]
     if not paths:
         raise RuntimeError(f"git ls-files lists nothing under {root}")
+    return paths
+
+
+def hits(root, word):
+    """(path, line number, line) for each tracked line under `root` that holds `word` (lower-case
+    bytes) in any case. A path that holds it counts as line 0."""
     found = []
-    for raw in paths:
+    for raw in tracked(root):
         path = os.fsdecode(raw)
         if word in raw.lower():
             found.append((path, 0, raw))

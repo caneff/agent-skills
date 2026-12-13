@@ -141,6 +141,7 @@ def test_the_cli_dispatch_refuses_when_ps_cannot_be_run(tmp, empty_live):
         env={"PATH": nobin},
     )
     assert got.returncode == 1, got
+    assert "could not count the agent processes" in got.stderr, got.stderr
     assert "dispatch  #" not in got.stdout, got.stdout
     assert_refused_without_traceback(got)
 
@@ -155,6 +156,7 @@ def test_the_cli_refuses_when_ps_cannot_be_run(tmp):
         env=env,
     )
     assert got.returncode == 1, got
+    assert "could not count the agent processes" in got.stderr, got.stderr
     assert_refused_without_traceback(got)
     assert "box ok" not in got.stdout, got.stdout
 

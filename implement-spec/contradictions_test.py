@@ -206,3 +206,4 @@ def test_the_comment_refuses_a_stamp_that_is_not_a_full_commit_sha(tmp_path, sha
 def test_no_comment_is_printed_for_an_exploration_with_an_unread_decision(tmp_path):
     out = run_comment(tmp_path, [{"id": "D9"}, BUILT_BY_A_SLICE], SHA)
     assert out.returncode == 1 and out.stdout == "", out.stdout
+    assert out.stderr.startswith("contradictions.py: D9 EXPLORATION ERROR"), out.stderr
