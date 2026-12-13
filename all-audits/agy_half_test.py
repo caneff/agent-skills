@@ -103,7 +103,9 @@ def test_flag_on_runs_each_audit_once_and_links_its_report(tmp_path):
     # A command needing confirmation ends a headless `agy` turn with no manifest:
     # live check of 2026-12-13, a refused `rm -rf .venv` ended `test-audit`.
     for line in (
-        "start no `claude` process or subagent",
+        "Start no `claude` process.",
+        "fan its shards out with your own subagent tool",
+        "wait for every subagent before you write the manifest",
         "run no command that asks for confirmation",
     ):
         assert Path(agy_prompts).read_text().count(line) == 2, line
@@ -140,6 +142,29 @@ def test_an_agy_failure_is_named_in_its_row_and_never_fails_the_sweep(
     assert outcome["status"] == "failed" and reason in outcome["reason"], outcome
     assert reason in _index(out)
     assert 'href="agy/' not in _index(out)
+
+
+@pytest.mark.parametrize(
+    "said, env, status, reason",
+    [
+        (["read_file"], {"FAKE_AGY_NOOP": "1"}, "failed", "denied: read_file"),
+        (
+            ["mcp", "read_file"],
+            {"FAKE_AGY_NOOP": "1"},
+            "failed",
+            "denied: mcp, read_file",
+        ),
+        ([], {"FAKE_AGY_NOOP": "1"}, "failed", "no manifest"),
+        (["read_file"], {}, "done", ""),
+    ],
+)
+def test_a_denied_action_is_the_reason_only_when_no_manifest_was_written(
+    tmp_path, said, env, status, reason
+):
+    answer = {"status": "SUCCESS", "denied_actions": [{"action": a} for a in said]}
+    r, _, out = _sweep(tmp_path, "dead-code", FAKE_AGY_SAYS=json.dumps(answer), **env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _outcomes(out)["dead-code"] == {"status": status, "reason": reason}
 
 
 def test_logged_out_starts_no_agy_and_each_row_says_why(tmp_path):

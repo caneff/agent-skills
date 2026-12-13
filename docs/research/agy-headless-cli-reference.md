@@ -101,7 +101,8 @@ Docs (headless page, and https://antigravity.google/docs/permissions as read 202
 
 - Rules are `action(target)` under `permissions.allow` / `ask` / `deny` in
   `~/.gemini/antigravity-cli/settings.json`. Deny beats Ask beats Allow, in every mode.
-  `--settings` (`agy --help`) takes the same keys for one session.
+  `--settings` (`agy --help`) takes the same keys for one session; each `permissions` list it
+  names replaces the user's (§ 12 The audit's permissions).
 - Actions: `read_file`, `write_file`, `read_url`, `execute_url`, `command`, `unsandboxed`
   (business and enterprise accounts only), `mcp`.
 - A call that needs approval headless cannot get is soft-denied: the run goes on, exits 0,
@@ -314,12 +315,41 @@ and cannot reach the network, both of which an audit needs.
   after 371 s, and no manifest was written. `agy` still reported `SUCCESS` and exited 0,
   with `denied_actions: [command]` in its JSON. So the audit prompt tells the child to
   delete nothing and run no confirmation-gated command (`all-audits/agy_half.py`
-  `AGY_PROMPT_INSTRUCTION`). The driver reports such a run as `no manifest`.
+  `AGY_PROMPT_INSTRUCTION`). A run with no manifest and a `denied_actions` list is reported as
+  `denied: <action>` (`agy_half.denied_reason`), otherwise as `no manifest`.
 - Subagents work headless (probe, 2026-12-13, `agy` 1.5.30, through `agy_audit.audit` in a
   scratch directory). Told to start two subagents and wait for both, the run made two
   `invoke_subagent` calls with `Model: inherit`, got both replies, wrote the file it was asked
   for and exited `SUCCESS` after 50 s and one turn. The calls are in
   `~/.gemini/antigravity-cli/brain/<conversation_id>/.system_generated/logs/transcript_full.jsonl`.
-  So the parent waits for its subagents in print mode. Until #2593 lands,
-  `AGY_PROMPT_INSTRUCTION` forbids them and its comment wrongly says `agy` has none. Not
-  checked: a soft-denied call inside a subagent, and whether `--settings` reach one.
+  So the parent waits for its subagents in print mode, and `AGY_PROMPT_INSTRUCTION` tells the
+  child to fan out where the skill does (#2593). Not checked: a soft-denied call inside a
+  subagent.
+
+### The audit's permissions (#2593)
+
+`agy_audit.audit_settings` passes `--settings` with the user's own `allow`, `deny` and `ask`
+rules, plus `read_file(*)` and `mcp(*)` allowed and `agy_session.secret_rules([repo])` denied.
+A settings file that cannot be read refuses the run. `secret_rules` finds secret-named files
+only under the audited repo: the fixed stores (`~/.ssh`, `~/.config/gh` and the rest) are
+denied wherever the run reads, and a secret-named file in a sibling repo is not denied by
+rule. `~/.gemini` is one of those stores, so the child is also refused the MCP tool schema files
+under `~/.gemini/antigravity-cli/mcp/`; it called the tools without them.
+
+Probed 2026-12-13, `agy` 1.5.30, `gemini-4-neon-xhigh`, headless, against a user file that
+denies `mcp(c4ai/ask)` and allows `mcp(c4ai/md)` and no `nvidia-broadcast` tool:
+
+| `--settings` `permissions` | `c4ai/ask` | `c4ai/md` | `nvidia-broadcast` |
+|---|---|---|---|
+| none | user's deny: tool error, run goes on | ran | soft-denied, turn ended |
+| `allow: [read_file(*)]` | user's deny: tool error | soft-denied, turn ended | not reached |
+| `allow: [read_file(*), mcp(*)]`, `deny: [mcp(c4ai/md)]` | **ran** | session's deny | ran |
+| `walk_settings` plus `mcp(*)` allowed | **ran** | not called | ran |
+
+So **a `--settings` list replaces the user's list of the same name; it is not added to it**,
+and a list left out keeps the user's. "Deny beats Allow" holds inside what is loaded, not
+across a list the session replaced. That is why the audit sends the user's three lists back.
+In the same probe a per-session `mcp(*)` held in the parent and in a subagent, so the
+session's settings reach subagents. A deny rule returns a tool error and the run goes on; it
+is not listed in `denied_actions`. Not checked: whether `command` rules replace the same way
+(a `python3 -c` command ran with and without a session `allow`).

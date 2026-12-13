@@ -28,17 +28,35 @@ DONE, REUSED, FAILED = "done", "reused", "failed"
 SKIPPED, NOT_APPLICABLE = "skipped", "not applicable"
 QUOTA_REASON = "agy quota reached"
 SKIPPED_QUOTA = "skipped: agy quota reached"
-# Claude fans an audit's shards out to subagents; `agy` has none to start. A
-# command the user's agy settings put under `ask` is refused in a headless run
+# A command the user's agy settings put under `ask` is refused in a headless run
 # and ends the turn before the manifest is written (a `rm -rf .venv` did, live
-# check of 2026-12-13), so the child deletes nothing.
+# check of 2026-12-13), so the child deletes nothing. `agy` does have subagents,
+# and waits for them in print mode (docs/research/agy-headless-cli-reference.md
+# § 12), so an audit's shards fan out as on Claude.
 AGY_PROMPT_INSTRUCTION = (
-    "Do every shard yourself, one after another, and start no `claude` process or subagent."
+    "Where the skill says to fan out, fan its shards out with your own subagent tool,"
+    " and wait for every subagent before you write the manifest. Start no `claude` process."
     " Delete nothing, and run no command that asks for confirmation (`rm -rf`, `sudo`,"
     " `git clean`, `git reset --hard`): this run cannot answer, so such a command is"
     " refused and ends your session before the manifest is written. Leave any file"
     " your tools create, `.venv` included."
 )
+
+
+def denied_reason(log_path):
+    """ "denied: <actions>" from the JSON answer in an `agy` log, or None when it
+    names none. `agy` soft-denies a call, ends the turn and still reports
+    `SUCCESS`, so this is the only place the cause is written."""
+    text = Path(log_path).read_text(encoding="utf-8", errors="replace")
+    for line in text.splitlines():
+        try:
+            denied = json.loads(line)["denied_actions"]
+            actions = dict.fromkeys(str(d["action"]) for d in denied)
+        except (ValueError, KeyError, TypeError):
+            continue
+        if actions:
+            return "denied: " + ", ".join(actions)
+    return None
 
 
 def backend(timeout):

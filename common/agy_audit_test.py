@@ -160,3 +160,77 @@ def test_audit_returns_a_non_zero_exit_code(home, on_path):
     write_token(home)
     on_path(fake_agy(home, "print('boom')\nsys.exit(3)\n"))
     assert "exited 3" in agy_audit.audit("p", str(home), str(home / "log"), 5)
+
+
+# --- audit: the per-session permissions (#2593) --------------------------------------------------
+
+
+def user_settings(home, text):
+    path = home / ".gemini/antigravity-cli/settings.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def sent_permissions(home, on_path, repo):
+    write_token(home)
+    on_path(fake_agy(home, RECORD))
+    assert agy_audit.audit("p", str(repo), str(home / "log"), 5) is None
+    argv = json.loads((home / "seen").read_text())["argv"]
+    return json.loads(argv[argv.index("--settings") + 1])["permissions"]
+
+
+def test_audit_allows_every_read_and_mcp_and_denies_the_secrets(home, on_path):
+    repo = home / "repo"
+    repo.mkdir()
+    (repo / ".env").write_text("x")
+    got = sent_permissions(home, on_path, repo)
+    assert got["allow"] == ["read_file(*)", "mcp(*)"]
+    assert got["ask"] == []
+    assert got["deny"] == agy_session.secret_rules([str(repo)])
+    assert f"read_file({repo / '.env'})" in got["deny"]
+
+
+def test_audit_carries_the_users_own_rules_which_a_session_list_would_replace(
+    home, on_path
+):
+    user_settings(
+        home,
+        json.dumps(
+            {
+                "permissions": {
+                    "allow": ["command(*)"],
+                    "deny": ["mcp(c4ai/crawl)"],
+                    "ask": ["command(rm -rf)"],
+                }
+            }
+        ),
+    )
+    got = sent_permissions(home, on_path, home)
+    assert got["allow"] == ["command(*)", "read_file(*)", "mcp(*)"]
+    assert got["deny"][0] == "mcp(c4ai/crawl)"
+    assert got["ask"] == ["command(rm -rf)"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["{not json", "[]", '{"permissions": []}', '{"permissions": {"deny": "mcp(x)"}}'],
+)
+def test_audit_refuses_user_settings_it_cannot_read_and_starts_no_agy(
+    home, on_path, text
+):
+    write_token(home)
+    user_settings(home, text)
+    on_path(fake_agy(home, "open(os.environ['HOME']+'/called','w')\n"))
+    why = agy_audit.audit("p", str(home), str(home / "log"), 5)
+    assert "settings.json" in why, why
+    assert not (home / "called").exists()
+
+
+def test_audit_refuses_settings_too_big_for_one_argument(home, on_path):
+    write_token(home)
+    rules = ["command(" + "x" * 1000 + ")"] * 200
+    user_settings(home, json.dumps({"permissions": {"allow": rules}}))
+    on_path(fake_agy(home, "open(os.environ['HOME']+'/called','w')\n"))
+    why = agy_audit.audit("p", str(home), str(home / "log"), 5)
+    assert "over" in why and "bytes" in why, why
+    assert not (home / "called").exists()
