@@ -85,8 +85,6 @@ NAMED_CALLERS = [
     "implement-spec/frontier_fetch.py",
     "implement-spec/loop.py",
     "implement-spec/runfile.py",
-    "implement/gemini-audit.py",
-    "implement/gemini-audit-range.py",
     "implement/fix_check.py",
     "implement/pr_settle.py",
     "implement/selector_check.py",

@@ -174,8 +174,8 @@ rather than taking them as optional flags: an optional one is the step a
 controller forgets.
 
 The process cap charges a slot at its **peak** — one worker plus its review
-fan-out, `SLOT_PEAK_PROCESSES` (5) — not the one process it is between
-reviews (#933): each new worker costs 5, each live worker keeps 4 in reserve.
+fan-out, `SLOT_PEAK_PROCESSES` (4) — not the one process it is between
+reviews (#933): each new worker costs 4, each live worker keeps 3 in reserve.
 
 The count that gates the cap is herdr's **working panes plus unlisted
 claude pids** (`herdr agent list`; every `agent_status` counts except

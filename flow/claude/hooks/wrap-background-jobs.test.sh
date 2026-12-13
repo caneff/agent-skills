@@ -310,27 +310,6 @@ pipe_line=$(HOME="$tmp/pipe-home" PATH="$here/../../bin:$PATH" job-run --status 
   && ok "a hook-wrapped call fails on a failed pipe stage and names the stage" \
   || no "a hook-wrapped call fails on a failed pipe stage and names the stage" "rc=$pipe_rc $pipe_line cmd=$rewritten"
 
-# #1697: a rewritten background call sent beside Agent calls leaves those Agent
-# calls with no auto-mode verdict, so the review wave starts the Gemini pass as an
-# explicit job-run call the hook leaves alone. The command under test is read
-# out of implement/SKILL.md, so the skill text and the hook cannot drift apart.
-skill="$here/../../../implement/SKILL.md"
-gemini_launch=$(awk '/^job-run --name gemini-<n> -- /{on=1} on{print} on&&!/\\$/{exit}' "$skill" \
-  | sed 's/<n>/1697/g; s/<default>/main/g; s/<[^>]*>/X/g')
-gemini_json=$(jq -nc --arg c "$gemini_launch" \
-  '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_use_id:"toolu_01GeminiLaunchX",tool_input:{command:$c,run_in_background:true}}')
-got=$(fire withjr "$gemini_json"); rc=${got%%|*}; body=${got#*|}
-[ -n "$gemini_launch" ] && [[ "$gemini_launch" == job-run\ --name\ gemini-1697\ --\ python3\ *gemini-gate-run.py* ]] \
-  && ok "implement/SKILL.md gives the Gemini launch as an explicit job-run call" \
-  || no "implement/SKILL.md gives the Gemini launch as an explicit job-run call" "launch=$gemini_launch"
-[ "$rc" = 0 ] && ! printf '%s' "$body" | grep -q updatedInput \
-  && ok "the skill's Gemini launch passes the hook with no updatedInput" \
-  || no "the skill's Gemini launch passes the hook with no updatedInput" "rc=$rc body=$body"
-bare_gemini=$(jq -nc '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_use_id:"toolu_01GeminiBareXxY",tool_input:{command:"python3 ~/.agents/skills/implement/gemini-gate-run.py --ticket 1 --body-file b --base origin/main",run_in_background:true}}')
-got=$(fire withjr "$bare_gemini"); body=${got#*|}
-[[ "$(printf '%s' "$body" | jq -r '.hookSpecificOutput.updatedInput.command // ""')" == job-run\ --name\ *"gemini-gate-run.py"* ]] \
-  && ok "a bare background Gemini call is still wrapped" \
-  || no "a bare background Gemini call is still wrapped" "$body"
 # #1929: a background witness-check.sh call is denied, naming the foreground.
 wc_bg='{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_use_id":"toolu_01AbCdEfGhIjKlMnOp","tool_input":{"command":"bash ~/.agents/skills/multi-axis-code-review/witness-check.sh --id m1 --file a","run_in_background":true}}'
 wc_fg='{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_use_id":"toolu_01AbCdEfGhIjKlMnOp","tool_input":{"command":"bash ~/.agents/skills/multi-axis-code-review/witness-check.sh --id m1 --file a","run_in_background":false}}'
@@ -367,16 +346,6 @@ got=$(fire withjr "$wc_chain"); body=${got#*|}
 [ "$(printf '%s' "$body" | jq -r '.hookSpecificOutput.permissionDecision' 2>/dev/null)" = deny ] \
   && ok "a background witness-check.sh run after && is denied" \
   || no "a background witness-check.sh run after && is denied" "$body"
-
-# No doc may show the pass launched bare: a Markdown line (any indent) holding a
-# `python3 ... gemini-gate-run.py` command must hold `job-run` as well. A line that
-# only names the script (a prose mention) is not a command.
-repo_root="$(cd "$here/../../.." && pwd)"
-bare_docs=$(cd "$repo_root" && git ls-files '*.md' | grep -v '^docs/research/' \
-  | xargs grep -n -E 'python3 [^ ]*gemini-gate-run\.py' 2>/dev/null | grep -v 'job-run ')
-[ -z "$bare_docs" ] \
-  && ok "no doc shows the Gemini pass launched as a bare background call" \
-  || no "no doc shows the Gemini pass launched as a bare background call" "$bare_docs"
 
 [ "$fails" = 0 ] && echo "ALL PASS"
 exit "$fails"

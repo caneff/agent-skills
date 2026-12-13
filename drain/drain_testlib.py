@@ -17,10 +17,10 @@ import drain_worker
 from drain_sandbox import HERE, SPEC, write
 
 
-def gemini_audit_module():
-    """`implement/gemini-audit.py`, whose `FETCH_RE` finds the ticket render in the skill."""
+def ticket_render_module():
+    """`implement/ticket_render_program.py`, whose `FETCH_RE` finds the ticket render in the skill."""
     spec = importlib.util.spec_from_file_location(
-        "gemini_audit", Path(HERE).parent / "implement" / "gemini-audit.py"
+        "ticket_render_program", Path(HERE).parent / "implement" / "ticket_render_program.py"
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -31,7 +31,7 @@ def rendered(comments):
     """`implement/SKILL.md`'s ticket render of an issue carrying `comments`, all the owner's."""
     assert shutil.which("jq"), "jq must be on PATH: this runs the skill's jq program"
     skill = Path(HERE).parent / "implement" / "SKILL.md"
-    program = gemini_audit_module().FETCH_RE.search(skill.read_text())["program"]
+    program = ticket_render_module().FETCH_RE.search(skill.read_text())["program"]
     issue = {
         "body": "BODY",
         "comments": [

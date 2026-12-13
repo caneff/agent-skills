@@ -146,12 +146,10 @@ the task that never reaches an opener.
   signed with it, and the only fix is a gated history rewrite.
 - **A file whose contents become public lives under your own workspace's
   `.scratch/`.** That is any file you author and then hand to a command —
-  never `/tmp`, never a shared scratchpad path. Two exceptions live in the
-  review cache, `~/.cache/agent-reviews/<repo>/`, under a ticket-named file.
-  The Gemini pass's record and output (§ The Gemini pass), which must outlive
-  the discarding of `.scratch/` (§ Before the PR step 3). And
-  the PR body, `pr-body-<n>.md` (§ The PR), kept beside the Gemini record.
-  The name is
+  never `/tmp`, never a shared scratchpad path. One exception lives in the
+  review cache, `~/.cache/agent-reviews/<repo>/`, under a ticket-named file:
+  the PR body, `pr-body-<n>.md` (§ The PR), which must outlive the
+  discarding of `.scratch/` (§ Before the PR step 3). The name is
   ticket-specific because a shared `pr-body.md` can be overwritten by
   another session between the write and `gh pr create`, and the PR then
   goes up with another ticket's body and closes that ticket instead.
@@ -399,7 +397,7 @@ run selects the slice's own changes and not what earlier slices landed there
 (#1895). A command with no `--changed <ref>` runs as declared, as wide as it
 is, and the resolver says so on stderr: a wider run than the slice alone,
 never a narrower one. It passes § Before the PR step 5's pre-report gate.
-No review wave, no Gemini pass, no `dispositions-<n>.jsonl`, and no
+No review wave, no `dispositions-<n>.jsonl`, and no
 review row in the review ledger, not even a skip row: a skip row would read as
 an ablated review in the escape count. Rows typed `worker-mutation` (§ Build)
 are not review rows and are still written. A slice's base is `origin/spec-<p>`
@@ -442,17 +440,13 @@ round follows steps 2–3 below keyed on the spec number:
    standards, spec and correctness, all three waited for
    (`multi-axis-code-review/SKILL.md` § Why separate axes, which says why
    the built-in `/code-review` is not run here; `/code-review low` only when
-   the owner asks) — and the Gemini pass (§ The Gemini pass, below) run in
-   parallel on the same commit. Start the Gemini pass first, in the
-   background, since it outlasts the axes; the axes are subagents and return
-   to you. Nothing is fixed until every reviewer you started has finished. A
-   Gemini pass still running when the axes return is waited on by ending the
-   turn: its completion wakes you.
+   the owner asks) — run in parallel on the same commit. The axes are
+   subagents and return to you. Nothing is fixed until every reviewer you
+   started has finished.
 
    `render-brief.py --spec` is passed the rendered ticket: body plus quoted
    comments, every ticket of a clump, rendered as in § The brief. Write it
-   with your file-write tool to its own file under `.scratch/`, separate from
-   the Gemini pass's body file, so it carries no context appendix.
+   with your file-write tool to its own file under `.scratch/`.
 
    Pass the reviewers every ruled or other-ticket item as settled
    (`multi-axis-code-review/SKILL.md` § 4's Settled decisions). A choice you
@@ -501,8 +495,7 @@ round follows steps 2–3 below keyed on the spec number:
 3. **Write the dispositions, then run the seam.** You write
    `~/.cache/agent-reviews/<repo>/dispositions-<n>.jsonl` (`<repo>` as in
    § The PR), one JSON object per line, one line per finding, joined to the finding
-   by its `id` — `S1`/`P2`/`C3` from the axes' sidecars, and
-   `gemini-gate-<k>` for the Gemini pass's k-th finding:
+   by its `id` — `S1`/`P2`/`C3` from the axes' sidecars:
 
    - `{"id": "<id>", "outcome": "fixed", "sha": "<sha>"}`
    - `{"id": "<id>", "outcome": "moved", "ticket": <n>}`
@@ -542,8 +535,8 @@ round follows steps 2–3 below keyed on the spec number:
    `TESTS_JOBS` in a linked worktree (#1808); a cap is not a declaration, and
    the run file charges zero until you write the record.
    `fix-check.sh <n>` (and the pre-report gate that runs it) checks the
-   rest mechanically: every finding id in the three findings sidecars and the
-   Gemini output has exactly one disposition, every `fixed` sha is a commit on
+   rest mechanically: every finding id in the three findings sidecars has
+   exactly one disposition, every `fixed` sha is a commit on
    this branch past `origin/<default>`, every `moved` ticket is open and is not one this PR
    closes, and every review that ran left its sidecar beside its completion marker
    and its `review_ledger.py append` row, a skip row not counting
@@ -566,102 +559,6 @@ No second pass. Commits after the wave are checked by the seam and by the
 mechanical check, not re-reviewed; the PR body's last reviewed sha says where
 review stopped.
 
-#### The Gemini pass
-
-Part of the wave for a heavy PR: `agy`, on the model that
-`common/agy_session.py` `MODEL` names, reads this one branch against
-`origin/<default>`. It ships off: while
-`~/.config/agent-skills/gemini-reviews-off` exists every pass is a recorded
-skip. One command does the whole pass, so run it on every heavy PR, switch or
-no switch.
-
-Fetch the ticket yourself, body and comments both, rendered as in § The brief,
-since a requirement added in a comment is part of what Gemini must judge the
-diff against. Write the rendered ticket to a file under this workspace's
-`.scratch/` with your file-write tool.
-Never interpolate it into a shell string, quoted or not, since a body or
-comment containing `"`, `` ` ``, or `$(` would then run as shell instead of
-reading as text; a comment is the less trusted half of the two, since anyone
-with repo access can add one.
-
-**The brief ends with a context appendix** (#941), two required lines,
-appended to `body_file` after the rendered ticket and marked as the worker's
-context rather than ticket text. Gemini gets that file, this branch's diff
-against `origin/<default>` and a copy of the tree, nothing else, so anything
-the ticket knows that the tree does not say is invisible to it — and what it
-cannot see, a split onto a sibling branch, a parked skill a map lands into, it
-reports as a missing requirement. Both facts come from the ticket and its
-comments and the brief. Write both lines with your file-write tool, into the
-same file, never interpolated into a shell string — a branch name or a ticket
-title reaching the shell is the same injection the ticket render above is
-already protected from:
-
-```
-## Context from the worker's brief — not part of the ticket
-
-**Open sibling branches.** <each open sibling branch, the files it
-holds, and what of this PR's ask is split onto it: which file, which
-line, which PR> — or: No sibling branch is open, and nothing in this PR
-is split.
-
-**Posture.** <the code under review is parked, feature-flagged off, or
-otherwise landing ahead of its own activation, and the ticket that
-activates it> — or: The code under review is live in the tree; its
-posture is what the tree implies.
-```
-
-Both lines are written even when there is nothing to report. An omitted line
-and a "nothing is split" line read identically to Gemini.
-
-**One recorded run.** It is a parallel job of one core: declare it first, per
-§ Control, and say `job done` when it ends. It runs in the background of your
-own shell (`run_in_background`), which is what lets the axes run beside it.
-Launch it as this explicit `job-run` call, never as the bare `python3` command
-(#1697): the background-job hook rewrites a bare background call, and Agent
-calls sent in the same response as a rewritten call get no auto-mode verdict,
-so all three axes would be reissued. The hook leaves a call that already
-starts with `job-run` unchanged. When `command -v job-run` finds nothing, run
-`bash ~/.agents/skills/flow/install.sh` first (the hook's own pass-through
-message names it), since the call exits 127 and no pass runs without it:
-
-```
-job-run --name gemini-<n> -- python3 ~/.agents/skills/implement/gemini-gate-run.py --ticket <n> --tickets <n>... \
-  --body-file <absolute path you wrote the ticket body, comments and appendix to> \
-  --base origin/<default>
-```
-
-`--ticket` is the lowest ticket of the clump and `--tickets` all of them. Run
-it from this workspace after `git fetch origin`, and **commit nothing while it
-runs**: the fix round starts after the pass has finished, and a branch that
-moved under the pass refuses it. `implement/gemini-gate-run.py`'s docstring is
-the contract: what it runs, the disposable copy `agy` reads in, the record, and
-exit status.
-
-The command writes the findings record and the ledger row itself, and its last
-line is the PR body's, copied as it stands:
-
-- `Gemini pass: ran, <k> findings`.
-- `Gemini pass: skipped: <why>`: the usage gate stopped it (the kill switch,
-  the 70% reserve ceiling, under 300 lines of counted churn with no
-  `needs-gemini` label on any ticket of the clump, or no reading), or `agy`
-  answered that the quota is reached, which counts as capped.
-- `Gemini pass: refused: <why>`: it ran and gave no reading. There is no
-  retry. A refused pass's findings are never reported as current, and it is
-  never "0 findings".
-
-Exit 1 prints no line: nothing is recorded, so send the controller its stderr
-in "PR up", never skipped. The audit of the PRs that skipped the pass, and what
-the controller running it owes: [`gemini-audit.md`](gemini-audit.md).
-
-A pass that ran is its `.out` in `~/.cache/agent-reviews/<repo>/`, outside
-this workspace so it outlives it: each `- [severity] title (file:lines)` line
-under `Findings:` is a finding, and the k-th is `gemini-gate-<k>`, the id
-`review_ledger.py` reads it under. You dispose of each one under step 2.
-`fix-check.sh` reads the same record and treats a refused one the same way,
-said in its output; an `.out` whose findings it cannot parse is a refusal of
-the check, never an empty pass. The `.out` is posted to the PR as a comment
-after the PR exists (§ The PR).
-
 ### Before the PR
 
 1. **`pwd` and `git branch --show-current` match this workspace before every
@@ -675,9 +572,7 @@ after the PR exists (§ The PR).
    reusable finding into `docs/research/` (or the relevant note) and commit
    it. Do not delete `.scratch/`: `merge-cleanup` discards it, and lists
    each file, once the branch is confirmed landed (#1699), so the deletion
-   is not a step a worker has to remember or run. (The Gemini pass's record
-   and output live in `~/.cache/agent-reviews/<repo>/`, outside the
-   workspace, for the same reason.)
+   is not a step a worker has to remember or run.
 4. **Read your own diff against the three recurring defect classes** named
    in `AGENTS.md` § Recurring defect classes;
    `docs/agents/defect-classes.md` carries the checks and every instance.
@@ -820,12 +715,9 @@ The body has these sections and nothing else:
 - **Decisions made** — each with its reason. On a heavy build,
   every finding of the wave, each with its disposition: fixed, with the
   fixing commit's sha; `moved`, with the ticket it went onto; `disputed`, with
-  the why. Cite each finding by the id its sidecar gave it (`S1`/`P2`/`C3`,
-  `gemini-gate-<k>` for Gemini's), open each line with its id and put the
-  disposition word right after the first colon (`- S1, P2: fixed, <sha>.`). The
-  Gemini pass's own line is the one its run printed (§ The Gemini pass):
-  `Gemini pass: ran, <k> findings`, `skipped: <why>` or `refused: <why>`. On
-  any other build, the disputed and moved findings.
+  the why. Cite each finding by the id its sidecar gave it (`S1`/`P2`/`C3`),
+  open each line with its id and put the disposition word right after the
+  first colon (`- S1, P2: fixed, <sha>.`). On any other build, the disputed and moved findings.
 - **Extra run at: \<sha\> | \<command\> | \<k\> pass, \<f\> fail** — one bare
   line per extra run the diff triggered (§ Review step 3), the full
   40-character sha the run covered, the command exactly as the seam section
@@ -847,10 +739,6 @@ The body has these sections and nothing else:
   re-reviewed. A slice ran no wave (§ Review) and writes `n/a — slice of
   spec-<p>, no review wave` here.
 
-Once the PR exists and a Gemini pass ran, post its output as a PR
-comment from the cache directory, so the verdict is readable by anyone but you:
-`gh pr comment <pr> --repo <owner/name> --body-file ~/.cache/agent-reviews/<repo>/gemini-adversarial-<n>-gate.out`.
-
 Send the controller "PR up" in this shape:
 
 ```
@@ -866,8 +754,6 @@ Seam run at: <sha> — the commit the worker's green suite run covered (§ Revie
   "Seam deferred at: <sha> | <the run's last output line>"
 Extra run at: <sha> | <command> | <k> pass, <f> fail — one line per extra run
   the diff triggered (§ Review step 3); omit when it triggered none
-Gemini pass: <"ran, <k> findings", "skipped: <the printed reason>" or
-  "refused: <why>"; a slice writes "n/a — slice of spec-<p>, no review wave">
 Mutation check: <the change that made it fail, that you saw it fail, and
   the throwaway worktree the mutation ran in — or "n/a, deliverable is not a
   test or a gate">
@@ -934,11 +820,11 @@ Controller: Chris merges this PR; you dispatched me, so hand him the merge
   load you observed.
 
   **A parallel job is any process you caused to exist beyond yourself** — a
-  background command, a test run still going, the Gemini pass, and **every
+  background command, a test run still going, and **every
   subagent**: a review axis is one. A subagent is a Claude session on the same
   shared box, counting against the same 28-session cap as any other. So `none`
-  means none, not "none of the kind I had in mind": three review axes plus the
-  Gemini pass are four parallel jobs.
+  means none, not "none of the kind I had in mind": three review axes are
+  three parallel jobs.
 - **The cleanup blockers** (#1032, folding in #831) — what `merge-cleanup`
   would refuse the workspace's removal over, named while you can still act
   on it rather than found in the refusal after the merge.
@@ -1022,9 +908,7 @@ closed.
    ruled on now, while the worker is alive to commit or move it, bar a
    `scratch` line (§ Before the PR step 7) — kept
    evidence moved out, or Chris asked whether `--discard` may take it — never
-   discovered from `merge-cleanup`'s refusal after the merge. Read the
-   report's `Gemini pass` line too: a refused pass names a refusal, and the
-   merge does not wait on it.
+   discovered from `merge-cleanup`'s refusal after the merge.
 3. Merge. GitHub's CLEAN is a textual-merge verdict, not a test verdict, and
    two PRs sharing no file each pass their own gate and can break `<default>`
    together even though neither PR's own gate saw the other's change (#1145).
