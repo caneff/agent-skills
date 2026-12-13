@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# job-run's reading of the command: what it refuses, and how it hardens `bash -c`. Sourced by job-run, never run.
+# job-run's reading of the command: what it refuses, and how it hardens
+# `bash -c`. Sourced by job-run, never run.
 
 cmd_index() { # cmd_index <command> [args...] ; sets CMD_I, the index of the command proper
   local a=("$@") i=0 n=$#

@@ -20,7 +20,10 @@ out=$("$tmp/installed/job-run" --help 2>&1); rc=$?
 # A part that is not there, or lost its functions, is a refusal before anything
 # runs: a job started without its admission or check functions would be
 # uncapped and unchecked.
-parts=("$here"/job-run-{status,checks,admit,serve,record}.sh)
+# The parts are read off job-run's own `load` lines, so a new one is covered.
+mapfile -t parts < <(sed -n "s|^load \([a-z]*\) .*|$here/job-run-\1.sh|p" "$job_run")
+[ "${#parts[@]}" -ge 4 ] && ok "job-run's parts are read from its load lines" \
+  || no "job-run's parts are read from its load lines" "found: ${parts[*]}"
 for part in "${parts[@]}"; do
   p=$(basename "$part")
   for how in absent empty; do

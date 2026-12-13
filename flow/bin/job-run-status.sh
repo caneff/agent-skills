@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# job-run's liveness and status line (--status, --wait, --stop). Sourced by job-run, never run.
+# job-run's liveness and status line (--status, --wait, --stop). Sourced by
+# job-run, never run.
 
 # The one place "is this run still running" is asked; prune, the name-collision
 # refusal and --status all read it here.
@@ -35,8 +36,8 @@ verdict() { # verdict <name> ; prints the line, returns the code
   fi
   pid=$(cat "$dir/pid" 2>/dev/null)
   # A run directory with neither a pid nor an exit record is a run between its
-  # `mkdir` and its pid write (in job-run), not a dead one: answering `killed` would
-  # end a --wait on a job that has not yet started.
+  # `mkdir` and its pid write (in job-run), not a dead one: answering `killed`
+  # would end a --wait on a job that has not yet started.
   if [ ! -e "$dir/pid" ]; then
     echo "starting $n: run directory exists, no pid recorded yet"
     return 10

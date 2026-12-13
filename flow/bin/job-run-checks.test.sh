@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Contract test for job-run: the scripts it refuses, and `bash -c` under pipefail.
+# Contract test for job-run: the scripts it refuses, and `bash -c` under
+# pipefail.
 # Run: bash flow/bin/job-run-checks.test.sh
 set -uo pipefail
 # shellcheck source=flow/bin/job-run-testlib.sh

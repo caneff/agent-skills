@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# job-run's serve mode: the tailnet entry and the port's listeners. Sourced by job-run, never run.
+# job-run's serve mode: the tailnet entry and the port's listeners. Sourced
+# by job-run, never run.
 
 # Windows Tailscale, which publishes a --serve port to the tailnet (#2150).
 TAILSCALE=${JOB_RUN_TAILSCALE:-$(command -v tailscale.exe || echo '/mnt/c/Program Files/Tailscale/tailscale.exe')}
@@ -40,7 +41,6 @@ withdraw() { # withdraw ; removes $port's entry, the run dir's record of it with
   rm -f "$dir/published" "$dir/url"
 }
 
-# --- serve mode: publishing to the tailnet -----------------------------------
 unpublished() { # unpublished <what tailscale or job-run said>
   say "publish failed; the server is still on http://127.0.0.1:$port. tailscale said:"
   say "${1:-<nothing>}"

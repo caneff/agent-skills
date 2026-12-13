@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Contract test for job-run: what a run records, its arguments, stdin and the time limit.
+# Contract test for job-run: what a run records, its arguments, stdin and
+# the time limit.
 # Run: bash flow/bin/job-run.test.sh
 set -uo pipefail
 # shellcheck source=flow/bin/job-run-testlib.sh

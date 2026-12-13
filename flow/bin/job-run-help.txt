@@ -52,7 +52,7 @@ staleness.
 $JOB_PROGRESS is exported into the job, naming the progress file, so a job can
 append its own structured lines beside the tee'd output.
 
-Progress capture is capped at about 10 MiB (PROGRESS_CAP below; counted per
+Progress capture is capped at about 10 MiB (PROGRESS_CAP in job-run; counted per
 line as its length plus the timestamp, so the bound is close, not exact).
 Past the cap one
 notice line is written and further output is dropped; the job keeps running and
@@ -123,7 +123,7 @@ top-level `&` is refused: the wrapper waits on its direct child only, so that
 child returns at once and the wake fires before the work ends (#1901). Drop the
 `&`. Only that shape is read: an `&` in another program's argument is data, and
 `& disown` is not seen. The same shape of script is also refused when it polls
-(#1705; `refuse_poll_loop` says which shapes). `--check -- <command>` runs these
+(#1705; `refuse_poll_loop` in job-run-checks.sh says which shapes). `--check -- <command>` runs these
 two tests and nothing else (exit 0 fine, 1 trailing &, 2 poll loop, message on
 stderr), so the wrap hook asks job-run instead of keeping a copy.
 

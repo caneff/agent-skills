@@ -1,9 +1,11 @@
 # shellcheck shell=bash
-# job-run's retention and the memory cap: what a launch may claim. Sourced by job-run, never run.
+# job-run's retention and the memory cap: what a launch may claim. Sourced
+# by job-run, never run.
 
 # Retention, on every start, so nobody has to remember it: a run directory
 # nothing has touched for 14 days goes — measured on the newest file inside the
-# run, because appending to progress never updates the directory's own mtime and
+# run, because appending to progress never updates the directory's own mtime
+# and
 # keying on that would prune the killed records first. That kills the stale-read
 # directly: an agent reading a progress file a job left under this name weeks ago.
 # A live run is never pruned however old, and a prune that cannot finish must
@@ -19,7 +21,6 @@ prune() {
   return 0
 }
 
-# --- the memory cap -----------------------------------------------------------
 # Asks the kernel what a capped scope really holds: a box with no delegated
 # memory controller accepts the property and enforces nothing. The cap must be
 # read in a cgroup of its own, since a caller that is itself a capped job would

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Contract test for job-run: --status and --wait, signals, retention and groups.
+# Contract test for job-run: --status and --wait, signals, retention and
+# groups.
 # Run: bash flow/bin/job-run-status.test.sh
 set -uo pipefail
 # shellcheck source=flow/bin/job-run-testlib.sh
