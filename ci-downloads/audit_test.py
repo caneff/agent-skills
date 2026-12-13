@@ -412,9 +412,9 @@ def test_a_download_in_a_local_gate_is_a_finding(tmp_path, rel, text, line):
     for target in (path, tmp_path):
         result = _run(target)
         assert result.returncode == 1, (result.stdout, result.stderr)
+        assert "every run" in result.stdout, result.stdout
         (found,) = _findings(result)
         assert found.startswith(f"{path}:{line}: "), result.stdout
-        assert "every run" in found
 
 
 @pytest.mark.parametrize(
@@ -483,6 +483,7 @@ def test_a_gate_in_any_case_or_recipe_header_is_read(tmp_path, rel, text):
     _gate(tmp_path, rel, text)
     result = _run(tmp_path)
     assert result.returncode == 1, (result.stdout, result.stderr)
+    assert "`uvx ruff`" in result.stdout, result.stdout
 
 
 def test_a_folder_scan_skips_dangling_links_and_non_hooks(tmp_path):

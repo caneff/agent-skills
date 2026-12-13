@@ -54,6 +54,22 @@ def _source_fetches(source):
     ]
 
 
+# ci-downloads' scanner names `uvx` because it looks for it in other people's
+# scripts. It starts no process, which the test below holds it to.
+_READS_COMMANDS = "ci-downloads/shellscan.py"
+
+
+def test_the_exempt_scanner_starts_no_process():
+    source = (ROOT / _READS_COMMANDS).read_text(encoding="utf-8")
+    imported = {
+        alias.name
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, (ast.Import, ast.ImportFrom))
+        for alias in node.names
+    }
+    assert imported == {"re", "Path"}, imported
+
+
 def _audit_modules():
     tracked = subprocess.run(
         ["git", "-C", str(ROOT), "ls-files", "-z"],
@@ -69,6 +85,7 @@ def _audit_modules():
         and f.endswith((".py", ".mjs", ".js", ".sh"))
         and not re.search(r"(?:_test\.py|\.test\.\w+)$", f)
         and "fixtures" not in f.split("/")
+        and f != _READS_COMMANDS
     ]
 
 

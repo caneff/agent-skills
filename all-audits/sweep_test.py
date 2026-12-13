@@ -8,7 +8,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import audits_data
-import procs
 import records
 import sweep
 from driver_testlib import (

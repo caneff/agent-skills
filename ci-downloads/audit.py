@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 import gatefiles
-from shellscan import downloads
+from shellscan import LOCAL_FINDINGS, LOCAL_ONLY_FINDINGS, downloads
 
 PREFIX = "ci-download-ok"
 MARKER = re.compile(rf"#\s*{re.escape(PREFIX)}(?![\w-])(?P<rest>.*)$")
@@ -36,11 +36,6 @@ KNOWN_BINS = {
     "@biomejs/biome": ("biome",),
     "@angular/cli": ("ng",),
 }
-# Which findings apply where. A local gate keeps these: its `setup` recipe may
-# well install a browser or a binary once, which a CI step must not do on every
-# run. A CI step has every finding but `uvx`.
-LOCAL_FINDINGS = {"uvx-fetch", "npx-fetch", "pip-install", "curl-pipe-shell"}
-LOCAL_ONLY_FINDINGS = {"uvx-fetch"}
 DEPENDENCY_KEYS = (
     "dependencies",
     "devDependencies",

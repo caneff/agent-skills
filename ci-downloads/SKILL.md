@@ -16,7 +16,7 @@ The same holds in a local gate: install the tool once, as a pinned dev
 dependency in the lock run with `uv run` or `npm exec` from the installed copy,
 or a `uv tool install` or system package. `uvx`, `npx` of an unlisted package
 and `pip install` in a justfile, gate script or hook download it again on each
-run (grid-hunts, 2026-12-13: `uvx ruff` in the gate).
+run (grid-hunts, 2026-12-13: its gate fetched ruff with `uvx`).
 
 `audit.py` in this skill's directory carries it out, mechanically. Two things
 run it: the `warn-ci-download.sh` hook after an Edit or Write of a workflow or
