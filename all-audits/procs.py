@@ -1,6 +1,7 @@
 """How the sweep driver and its modules start a child process: never with
 a leaked git-redirecting variable in its environment."""
 
+import dataclasses
 import subprocess
 import sys
 from pathlib import Path
@@ -16,6 +17,34 @@ def claude_env():
     default wait ceiling, which terminates the process with no report; `0`
     waits forever."""
     return {**scrubbed_env(), "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "0"}
+
+
+CLAUDE_FLAGS = ["-p", "--permission-mode", "auto"]
+
+
+@dataclasses.dataclass(frozen=True)
+class Backend:
+    """What runs an audit: a name and one `launch(prompt, repo, log_path)`
+    that runs the child and returns a failure reason or None. It judges the
+    exit only; `run_one` checks the manifest."""
+
+    name: str
+    launch: object
+
+
+def _claude_launch(prompt, repo, log_path):
+    with Path(log_path).open("a", encoding="utf-8") as log:
+        r = subprocess.run(
+            ["claude", *CLAUDE_FLAGS, prompt],
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            check=False,
+            env=claude_env(),
+        )
+    return f"exit {r.returncode}" if r.returncode != 0 else None
+
+
+CLAUDE_BACKEND = Backend("claude", _claude_launch)
 
 
 def run(cmd, cwd=None, env=None):
