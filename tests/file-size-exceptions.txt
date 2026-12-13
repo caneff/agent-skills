@@ -21,8 +21,6 @@ docs/research/review_ledger_support.py
 docs/research/review_ledger_test.py
 docs/research/tally_review_axes.py
 docs/research/tally_review_axes_test.py
-drain/drain.py
-drain/drain_test.py
 flow/agy/hooks_test.py
 flow/bin/job-run
 flow/bin/job-run.test.sh

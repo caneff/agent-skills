@@ -11,7 +11,7 @@ reader of a slice shares, in a throwaway checkout with the run cache under
 - `runfile.py resume` lists it under "resume by `SendMessage` to the agent
   id", apart from the pane worker it re-announces to;
 - `loop.sweep` reports it `not probed` and never asks herdr for it;
-- `drain.subagent_trees` finds its worktree for each of its tickets, so
+- `drain_worker.subagent_trees` finds its worktree for each of its tickets, so
   `slices_working` can look for live work there;
 - the named-ask hook, fed a `PreToolUse` event carrying that agent id and an
   ask-gated command, answers `ask` naming the slice's tickets and run id, and
@@ -52,7 +52,7 @@ import fixture_identity
 import loop
 import runfile
 
-import drain
+import drain_worker
 
 RUNFILE = ROOT / "implement-spec" / "runfile.py"
 HOOK = ROOT / "flow" / "claude" / "hooks" / "name-slice-ask.sh"
@@ -168,7 +168,7 @@ def test_a_subagent_slice_is_read_the_same_way_by_every_reader(life):
     assert verdicts[AGENT] == "not probed"
     assert AGENT not in asked
 
-    trees, settled, unread = drain.subagent_trees(
+    trees, settled, unread = drain_worker.subagent_trees(
         types.SimpleNamespace(root=str(life.repo))
     )
     assert unread is None
@@ -196,6 +196,8 @@ def test_a_subagent_slice_is_read_the_same_way_by_every_reader(life):
     resumed = life.cli("resume", RUN, "--live", "skills-9", "--controller", "ctl")
     assert "resume by `SendMessage`" not in resumed
     assert AGENT not in [r["agent"] for r in loop.sweep(clumps(), get)["workers"]]
-    trees, settled, _ = drain.subagent_trees(types.SimpleNamespace(root=str(life.repo)))
+    trees, settled, _ = drain_worker.subagent_trees(
+        types.SimpleNamespace(root=str(life.repo))
+    )
     assert trees == {}
     assert settled == {7, 8}

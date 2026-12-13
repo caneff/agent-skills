@@ -1,0 +1,201 @@
+"""The `claude`, `implement-dispatch`, `herdr` and `merge-cleanup` stubs of the `drain` suites."""
+
+# The visual judge (#2087) is the same `claude -p` stub, told apart by its prompt:
+# JUDGE_SAY (the whole answer, verbatim), JUDGE_FAIL (exit 1); by default `pass` for every pair.
+# The bundle chooser: one `claude -p` turn. Answers `drain bundle:` with the
+# anchor and the tickets in TAKE. Knobs: CHOOSER_FAIL (exit 1), CHOOSER_SAY (the
+# whole answer, verbatim), CHOOSER_SLEEP.
+STUB_CLAUDE = r"""#!/usr/bin/env python3
+import json, os, re, sys, time
+prompt = sys.argv[sys.argv.index("-p") + 1]
+env = os.environ
+if "visual judge" in prompt:  # the merge's visual check (#2087): one verdict per pair
+    with open(env["JUDGE_LOG"], "a") as f:
+        f.write(json.dumps({"prompt": prompt, "argv": sys.argv[1:]}) + "\n")
+    if env.get("JUDGE_SLEEP"):
+        time.sleep(30)
+    if env.get("JUDGE_FAIL"):
+        sys.exit(1)
+    names = re.findall(r"^- (\S+): base ", prompt, re.M)
+    print(env.get("JUDGE_SAY") or "looked.\n" + "\n".join("verdict %s: pass" % n for n in names))
+    sys.exit(0)
+if "extra runs judge" in prompt:  # the merge's extra runs (#2211): which ones the diff triggers
+    with open(env["EXTRA_JUDGE_LOG"], "a") as f:
+        f.write(json.dumps({"prompt": prompt, "argv": sys.argv[1:]}) + "\n")
+    if env.get("EXTRA_JUDGE_FAIL"):
+        sys.exit(1)
+    print(env.get("EXTRA_SAY") or "read it.\nextra runs: 0")
+    sys.exit(0)
+anchor = re.search(r"#(\d+) is the anchor", prompt).group(1)
+with open(env["CHOOSER_LOG"], "a") as f:
+    f.write(json.dumps({"n": anchor, "prompt": prompt, "argv": sys.argv[1:]}) + "\n")
+if env.get("CHOOSER_SLEEP"):
+    time.sleep(30)
+if env.get("CHOOSER_FAIL"):
+    sys.exit(1)
+print(env.get("CHOOSER_SAY") or "thinking...\ndrain bundle: " + " ".join([anchor] + env.get("TAKE", "").split()))
+"""
+
+
+# Acts as `implement-dispatch` and then as the worker it starts: claims every
+# ticket named, makes the worktree and branch (refusing, like the real one, when
+# either exists), then builds and opens the PR. Knobs: FAIL_TICKETS (the lead
+# ticket gets a worker that never opens a PR), LIGHT (it lands directly: tickets
+# closed, no PR), DISPATCH_REFUSE, DRAFT_TICKETS, STATUS (merge state),
+# NO_ANCHOR / UNCLOSED (what the PR's closing keywords leave out), EXTRA_CLOSE
+# (tickets the PR closes that were never in the bundle), RESET_TO_OLD (build on
+# the commit before main's tip), SPEC_SLICES (what a `--spec` dispatch's run
+# claims and its PR closes beside the spec), PR_AGENTS (the `AGENTS.md` the PR
+# commits in place of main's), SEAM_AT (the PR body's lines after its
+# `Closes`, `{head}` standing for the PR's head), DOOR (the body's door line,
+# two-way unless set; empty leaves it out).
+STUB_DISPATCH = r"""#!/usr/bin/env python3
+import json, os, subprocess, sys
+env, argv = os.environ, sys.argv[1:]
+repo = argv[argv.index("--repo") + 1]
+spec = "--spec" in argv
+if "--await-slot" in argv:  # waits for room, dispatching nothing
+    with open(env["DISPATCH_LOG"] + ".await", "a") as f:
+        f.write(json.dumps(argv) + "\n")
+    if int(env.get("AWAIT_BOUND_TIMES", "0")) >= open(env["DISPATCH_LOG"] + ".await").read().count("\n"):
+        sys.stderr.write("implement-dispatch: still no room after 1800s: 28 implement sessions are live\n"); sys.exit(69)
+    if env.get("AWAIT_FAIL"):
+        sys.stderr.write("implement-dispatch: herdr agent list failed or timed out, so the live implement sessions cannot be counted\n"); sys.exit(1)
+    sys.exit(0)
+if spec:  # a spec run: the spec itself, then the slices (SPEC_SLICES) its run claims
+    n = argv[argv.index("--spec") + 1]
+    tickets = [n] + env.get("SPEC_SLICES", "").split()
+else:
+    tickets = [a for a in argv if a.isdigit()]
+    n = str(min(int(t) for t in tickets))
+with open(env["DISPATCH_LOG"], "a") as f:
+    f.write(json.dumps({"n": n, "tickets": tickets, "argv": argv}) + "\n")
+if int(env.get("AT_CAP_TIMES", "0")) >= open(env["DISPATCH_LOG"]).read().count("\n"):
+    sys.stderr.write("implement-dispatch: 28 implement sessions are live, at the cap of 28; dispatch again when one lands\n"); sys.exit(69)
+if env.get("DISPATCH_REFUSE"):
+    sys.stderr.write("implement-dispatch: no herdr server is running (herdr status)\n"); sys.exit(1)
+branch = ("spec-" if spec else "implement-") + n
+wt = os.path.join(repo, ".claude", "worktrees", branch)
+resume = "--resume" in argv
+if resume and (not os.path.isdir(wt) or env.get("RESUME_REFUSE")):
+    sys.stderr.write("implement-dispatch: no kept workspace to resume: %s\n" % wt); sys.exit(1)
+if os.path.exists(wt) and not resume:
+    sys.stderr.write("implement-dispatch: %s already exists\n" % wt); sys.exit(1)
+if env.get("READ_FAIL_TICKETS") and n in env["READ_FAIL_TICKETS"].split():
+    left = int(env.get("READ_FAIL_TIMES", "99"))
+    seen = open(env["DISPATCH_LOG"]).read().count('"n": "%s"' % n)
+    if seen <= left:  # the first READ_FAIL_TIMES dispatches of this ticket fail their read
+        sys.stderr.write("implement-dispatch: could not read #%s's body to check its blockers: timed out after 15s (after 3 tries)\n" % n)
+        sys.exit(75)
+st = json.load(open(env["FAKE_STATE"]))
+for t in tickets + env.get("EXTRA_CLOSE", "").split():
+    issue = st["issues"][t]
+    if "ready-for-agent" in issue["labels"]:
+        issue["labels"].remove("ready-for-agent")
+    if "in-progress" not in issue["labels"]:
+        issue["labels"].append("in-progress")
+    issue.setdefault("assignees", []).append("me")
+if env.get("LIGHT"):
+    for t in tickets:
+        st["issues"][t]["state"] = "closed"
+if env.get("NOTE_EXTRA"):
+    st.setdefault("comments", []).append([n, env["NOTE_EXTRA"]])
+json.dump(st, open(env["FAKE_STATE"], "w"))
+if not resume:
+    subprocess.run(["git", "worktree", "add", "-q", "--no-track", "-b", branch, wt, "origin/main"], cwd=repo, check=True)
+if env.get("DISPATCH_FAIL_AFTER_CLAIM"):
+    sys.stderr.write("herdr agent start failed after the workspace exists\n"); sys.exit(1)
+if env.get("LIGHT"):  # the light tier pushes to main; MOOT tickets are closed by hand, with no commit
+    open(os.path.join(wt, "light-%s.txt" % n), "w").write("landed\n")
+    subprocess.run(["git", "add", "."], cwd=wt, check=True)
+    # A commit carries `Closes #t` for every ticket it landed; a MOOT ticket has none.
+    trailers = "".join("\nCloses #%s" % t for t in tickets if t not in env.get("MOOT", "").split())
+    subprocess.run(["git", "commit", "-q", "-m", "light %s\n%s" % (n, trailers)], cwd=wt, check=True)
+    subprocess.run(["git", "push", "-q", "origin", "HEAD:" + ("refs/heads/side" if env.get("OFF_MAIN") else "main")],
+                   cwd=wt, check=True)
+    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=wt, text=True).strip()
+    st = json.load(open(env["FAKE_STATE"]))
+    for t in tickets:  # HAND: the trailer did not fire, so a hand closed it: no commit on its closed event
+        if t not in env.get("MOOT", "").split() and t not in env.get("HAND", "").split():
+            st["issues"][t]["closed_by"] = "1" * 40 if env.get("BOGUS") else sha
+    json.dump(st, open(env["FAKE_STATE"], "w"))
+    if env.get("LATER"):  # another ticket's commit lands after this one's
+        open(os.path.join(wt, "later.txt"), "w").write("later\n")
+        subprocess.run(["git", "add", "."], cwd=wt, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "later"], cwd=wt, check=True)
+        subprocess.run(["git", "push", "-q", "origin", "HEAD:main"], cwd=wt, check=True)
+if env.get("LIGHT") or n in env.get("FAIL_TICKETS", "").split():
+    sys.exit(0)
+os.chdir(wt)
+if env.get("RESET_TO_OLD"):
+    subprocess.run(["git", "reset", "-q", "--hard", "HEAD~1"], check=True)
+open("work-%s.txt" % n, "w").write("built\n")
+if env.get("PR_AGENTS"):
+    open("AGENTS.md", "w").write(env["PR_AGENTS"])
+subprocess.run(["git", "add", "."], check=True)
+subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "build %s" % n], check=True)
+subprocess.run(["git", "push", "-q", "-f", "origin", "HEAD:" + branch], check=True)
+head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+closes = ([] if env.get("NO_ANCHOR") else [int(n)]) + [int(t) for t in tickets if t != n and not env.get("UNCLOSED")]
+closes += [int(t) for t in env.get("EXTRA_CLOSE", "").split()]
+st = json.load(open(env["FAKE_STATE"]))
+st["prs"][branch] = {"number": 100 + int(n), "url": "https://example.test/pull/%d" % (100 + int(n)),
+                     "head": head, "closes": closes, "draft": n in env.get("DRAFT_TICKETS", "").split(),
+                     "status": env.get("STATUS", "CLEAN")}
+st["prs"][branch]["body"] = "Closes #%s\n\n%s\n%s\n" % (
+    n, env.get("DOOR", "Door: two-way: nothing"), env.get("SEAM_AT", "").replace("{head}", head))
+if env.get("PR_ON_PROMPT"):  # built, but the PR is not up until the worker is prompted
+    st.setdefault("held_prs", {})[branch] = st["prs"].pop(branch)
+json.dump(st, open(env["FAKE_STATE"], "w"))
+for t in env.get("TAKE_AFTER_BUILD", "").split():  # another worker claims it while this one builds
+    st = json.load(open(env["FAKE_STATE"]))
+    st["issues"][t]["labels"] = ["ready-for-agent", "in-progress"]
+    json.dump(st, open(env["FAKE_STATE"], "w"))
+"""
+
+
+# Stands in for herdr. `agent get` answers for the worker: HERDR_STATUS (default
+# idle), HERDR_WORKING_POLLS (that many `working` answers first), HERDR_GONE
+# (agent_not_found), HERDR_DOWN (any other failure), HERDR_FLAKY (that many
+# failures first), HERDR_HANG (`agent get` sleeps past the timeout),
+# HERDR_HOLD_FILE (`working` for as long as that file exists), CLOSE_AT / CLOSE_ISSUES (the
+# issues named close when that many polls have been answered, as a spec run closing them does).
+# Every call is logged.
+STUB_HERDR = r"""#!/usr/bin/env python3
+import json, os, sys
+args = sys.argv[1:]
+env = os.environ
+with open(env["HERDR_LOG"], "a") as f:
+    f.write(json.dumps(args) + "\n")
+if args[:2] == ["agent", "prompt"] and env.get("PR_ON_PROMPT"):
+    st = json.load(open(env["FAKE_STATE"]))
+    st["prs"].update(st.pop("held_prs", {}))
+    json.dump(st, open(env["FAKE_STATE"], "w"))
+if args[:2] == ["agent", "get"]:
+    if env.get("HERDR_HANG"):
+        import time; time.sleep(60)
+    flaky = env["HERDR_LOG"] + ".flaky"
+    failed = int(open(flaky).read()) if os.path.exists(flaky) else 0
+    if env.get("HERDR_DOWN") or failed < int(env.get("HERDR_FLAKY", 0)):
+        open(flaky, "w").write(str(failed + 1))
+        sys.stderr.write("herdr: no server\n"); sys.exit(1)
+    if env.get("HERDR_GONE"):
+        sys.stderr.write(json.dumps({"error": {"code": "agent_not_found", "message": "not found"}}) + "\n"); sys.exit(1)
+    counter = env["HERDR_LOG"] + ".polls"
+    seen = int(open(counter).read()) if os.path.exists(counter) else 0
+    open(counter, "w").write(str(seen + 1))
+    if env.get("CLOSE_AT") and seen == int(env["CLOSE_AT"]):  # the spec run finishes: these issues close
+        st = json.load(open(env["FAKE_STATE"]))
+        for t in env.get("CLOSE_ISSUES", "").split():
+            st["issues"][t]["state"] = "closed"
+        json.dump(st, open(env["FAKE_STATE"], "w"))
+    held = os.path.exists(env.get("HERDR_HOLD_FILE", "/nonexistent"))
+    status = "working" if held or seen < int(env.get("HERDR_WORKING_POLLS", 0)) else env.get("HERDR_STATUS", "idle")
+    print(json.dumps({"result": {"agent": {"agent_status": status, "pane_id": "w9:p1"}}}))
+"""
+
+
+STUB_CLEANUP = """#!/bin/sh
+echo "$@" >> "$CLEANUP_LOG"
+[ -z "$CLEANUP_FAIL" ] || { echo "cleanup exploded" >&2; exit 1; }
+"""

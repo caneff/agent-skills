@@ -200,7 +200,7 @@ way. When the ticket asks for that step (an acceptance criterion, a gate Chris
 looks at), put no PR up, even when drain's prompt asks for one: it merges a PR
 unattended and the ticket closes with the step undone. Commit what you have,
 say in one line what blocks it, and go idle; `drain` reads that as a failed
-build, after one resume prompt (`drain/drain.py`'s docstring), and hands it to
+build, after one resume prompt (`drain/CONTRACT.md`), and hands it to
 Chris. When the ticket does not ask for it, name it under Decisions made and
 put the PR up. The `Stop` hook `worker-stop-alert.sh` sends a heavy worker back
 to this paragraph once when it stops with nothing running, no open PR and a
@@ -1120,7 +1120,7 @@ closed.
    the worktree is made for the unvouched runs alone. `drain` does the same
    from the PR body's lines (§ The PR), with a headless judge reading which
    extra runs the diff triggers, and names each run it made or skipped in a PR
-   comment (#2211; `drain/drain.py`'s docstring).
+   comment (#2211; `drain/CONTRACT.md`).
 
    **A slice under a slice scope runs no extra run here either** (§ Review,
    the slice paragraph): a PR into `spec-<p>`, when the seam section names a
