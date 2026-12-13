@@ -231,19 +231,3 @@ def test_domain_drift_is_gated_on_the_glossary_file():
     assert "CONTEXT.md" not in audits_data.GATED["domain-drift"], audits_data.GATED[
         "domain-drift"
     ]
-
-
-def test_ci_downloads_is_planned_only_for_a_repo_with_a_github_folder(tmp_path):
-    """A repo with no `.github/` has no CI step to read, so ci-downloads is
-    reported not applicable there, never run to a clean "nothing" (#2053)."""
-    repo, cache_dir = _mkdirs(tmp_path, "repo", "cache_dir")
-    subprocess.run(
-        ["git", "-C", repo, "init", "-q"], check=True, env=procs.scrubbed_env()
-    )
-    plan = sweep.plan_sweep(repo, ["ci-downloads"], force=False, base=cache_dir)
-    assert plan.to_run == ["ci-downloads"]
-    assert plan.not_applicable == {"ci-downloads": "no .github/"}
-
-    Path(repo, ".github").mkdir()
-    plan = sweep.plan_sweep(repo, ["ci-downloads"], force=False, base=cache_dir)
-    assert plan.not_applicable == {}

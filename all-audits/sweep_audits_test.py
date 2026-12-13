@@ -142,10 +142,9 @@ def test_mechanism_audit_is_in_the_default_sweep_and_not_the_short_one(tmp_path)
     py_plan = sweep.plan_sweep(
         py_repo, list(audits_data.AUDIT_NAMES), force=True, base=cache_dir
     )
-    assert set(py_plan.not_applicable) <= {"polish-audit", "ci-downloads"}, (
+    assert set(py_plan.not_applicable) <= {"polish-audit"}, (
         "a Python repo is in every listed audit's languages; polish-audit is "
-        "ruled by repo name (#2082) and ci-downloads by its .github/ folder "
-        "(#2053), and this fixture has neither an origin nor that folder"
+        "ruled by repo name (#2082), and this fixture has no origin"
     )
     assert {"dead-code", "type-tightness", "docstring-coverage"} <= set(py_plan.to_run)
     assert "mechanism-audit" not in plan.not_applicable
