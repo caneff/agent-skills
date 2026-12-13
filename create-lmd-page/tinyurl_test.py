@@ -15,7 +15,6 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
-
 from lmd_driver_test import HERE, TEMPLATE, endpoint, lmd, run_driver  # noqa: F401
 
 # `&`, `#`, `%`, `+`, `=` and `/`: each changes the link if it is not encoded whole.
@@ -53,7 +52,7 @@ class FakeTinyUrl:
                 if url.path != "/yz5abc" or mode == "no-redirect":
                     return self._send(200, "a page")
                 to = outer.asked[-1] + ("x" if mode == "other-target" else "")
-                self._send(301, headers=[("Location", to)])
+                return self._send(301, headers=[("Location", to)])
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
@@ -66,10 +65,12 @@ class FakeTinyUrl:
         self.server.shutdown()
 
 
-def shorten(endpoint, tiny, *args):
+def shorten(cdp, tiny, *args):
     return subprocess.run(
-        ["node", str(HERE / "tinyurl.mjs"), "--endpoint", endpoint]
-        + ["--base-url", tiny.base, "--timeout-ms", "15000", *args],
+        [
+            *("node", str(HERE / "tinyurl.mjs"), "--endpoint", cdp),
+            *("--base-url", tiny.base, "--timeout-ms", "15000", *args),
+        ],
         capture_output=True,
         text=True,
         timeout=60,
