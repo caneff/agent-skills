@@ -1,0 +1,214 @@
+# shellcheck shell=bash
+# Sourced by block-dangerous-git.sh, never run: the tree and history discards,
+# `git stash`, hook skipping, the gh default and the bare force-push. It reads
+# the hook's COMMAND, SCAN, command views, split_segments, git_target and
+# hooks_dir. Each check_* either returns or exits 2.
+
+# --- Always-blocked: history/worktree destroyers. ---
+DANGEROUS_PATTERNS=(
+  "git ctm"
+  "git-ctm"
+  "git reset --hard"
+  "reset --hard"
+  "git clean -fd"
+  "git clean -f"
+  "git branch -D"
+)
+# `git checkout .` / `git restore .` throw away every uncommitted change in the
+# tree. Match on the whole command, not on the two words being adjacent:
+# `git restore --worktree .` and `git checkout -- .` are the same destruction
+# with a flag in between, and an adjacency pattern misses both.
+#
+# The one safe form is `git restore --staged` without `--worktree`: that only
+# unstages, and leaves the working tree alone.
+# `has_dot_pathspec`, `restore_is_unstage_only` and `git_verb` read one command
+# segment, so a chain is blocked when any one of its discards is. `git_verb`
+# takes the verb first, then the segment.
+has_dot_pathspec() { echo "$1" | grep -qE '(^|[[:space:]])\.([[:space:])]|$)'; }
+restore_is_unstage_only() {
+  echo "$1" | grep -q -- '--staged' && ! echo "$1" | grep -q -- '--worktree'
+}
+git_verb() {
+  echo "$2" | grep -qE "(^|[[:space:](])git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--[a-z-]+(=[^[:space:]]+)?))*[[:space:]]+$1([[:space:]]|\$)"
+}
+
+# A discard aimed at a linked worktree under `.scratch/` is the point of that
+# worktree (#1387, widened from `mutation-*` by #1539): `.scratch/` is
+# throwaway by convention, a disposable copy a reviewer or worker plants a
+# mutation or a spike in, and a prefix list refuses the next new name. Its top
+# level must itself sit under `.scratch/` and be a linked one: a plain
+# directory under `.scratch/`, or one inside another worktree, is not one.
+is_scratch_worktree() {
+  git_target "$1" || return 1
+  case "$TARGET_TOP" in */.scratch/*) ;; *) return 1 ;; esac
+  [ "$TARGET_LINKED" = 1 ]
+}
+discards_worktree() {
+  has_dot_pathspec "$1" || return 1
+  git_verb checkout "$1" || { git_verb restore "$1" && ! restore_is_unstage_only "$1"; } || return 1
+  # `git commit -m "... git checkout -- . ..."` names a discard without
+  # running one (#1539): the verb and the dot must both be words the shell
+  # runs, unless a shell is handed the text. The unquoted words are only a
+  # gate, so a quoted `-C` path cannot hide the target from the check above.
+  command_views
+  if [ "$cmd_handed" != 1 ]; then
+    quote_views "$1"
+    has_dot_pathspec "$BARE" && echo "$BARE" | grep -qwE 'checkout|restore' || return 1
+  fi
+  ! is_scratch_worktree "$1"
+}
+
+# The two segment loops fork several greps per segment, so each is fed only the
+# segments that hold the verb it looks for: a long command of other words costs
+# one grep, not a fork per line (#1423).
+
+check_dot_discards() {
+while IFS= read -r segment; do
+  if discards_worktree "$segment"; then
+    echo "BLOCKED: '$COMMAND' discards every uncommitted change under '.'. That part is the user's, not yours. HAND OFF: re-run the command without it, then give the user the exact line to run themselves. Do not attempt it yourself." >&2
+    exit 2
+  fi
+done < <(split_segments "$SCAN" | grep -e checkout -e restore)
+}
+
+# A destroyer is matched in the command run, not in text an argument carries
+# (#1539): `rg -n 'reset --hard' docs` and a commit message naming one are
+# data. A pattern must be in the raw command (heredoc bodies included) before
+# anything else is read, which keeps the lexer's views off the common path.
+# It then blocks when it is a word the shell runs (CMD_BARE), when a shell is
+# handed the text (`cmd_handed`, above: the raw text is read, heredoc body
+# included), or when it sits inside a `$(...)` or backtick body, the only
+# quoted text that still runs. A `$(...)` elsewhere in the command does not
+# make the rest of it code.
+
+check_destroyers() {
+for pattern in "${DANGEROUS_PATTERNS[@]}"; do
+  printf '%s\n' "$COMMAND" | grep -qE "$pattern" || continue
+  command_views
+  if printf '%s\n' "$CMD_BARE" | grep -qE "$pattern" || [ "$cmd_handed" = 1 ] \
+     || printf '%s\n' "$cmd_substitutions" | grep -qE "$pattern"; then
+    hint=""
+    [ "$pattern" = "git branch -D" ] && hint=" FIRST try 'git branch -d' (lowercase), which is allowed: git itself refuses it on an unmerged branch, so it deletes the safe ones and needs no hand-off. Hand off only what -d refuses."
+    echo "BLOCKED: '$COMMAND' matches protected pattern '$pattern'. That part is the user's, not yours.${hint} HAND OFF: re-run the command without it, then give the user the exact '! $pattern ...' line to run themselves. Do not attempt it yourself." >&2
+    exit 2
+  fi
+done
+}
+
+# --- Skipping the git hooks (#2421). ---
+# The commit-identity guard is a git hook, so `--no-verify`, `commit -n` and a
+# `core.hooksPath` override each turn it off. Read by words, quotes removed, by
+# the tokenizer of block-footguns.py, since a quoted flag is still a flag and a
+# message naming one is not. A scan that does not answer 0 or 3 blocks. The
+# raw gate keeps python off the common path; it reads with quotes and
+# backslashes dropped, so `--no-ver"ify"` still reaches the scan.
+
+check_hook_bypass() {
+if printf '%s\n' "$COMMAND" | tr -d "'\"\\\\" | grep -qiE 'no-veri|hookspath|alias\.|(^|[[:space:]])-[a-zA-Z]*n'; then
+  scanner="$hooks_dir/block-footguns.py"
+  found=$(printf '%s' "$COMMAND" | python3 "$scanner" --git-hook-bypass 2>&1); rc=$?
+  if [ "$rc" = 3 ]; then
+    echo "BLOCKED: '$COMMAND' skips the git hooks ($found), and the commit-identity guard is one. Run it without that; if a hook refuses, fix what it names. A legitimate other identity: COMMIT_IDENTITY_OVERRIDE=\"<why>\". Anything else is the user's: hand them the exact '! ' line." >&2
+    exit 2
+  elif [ "$rc" != 0 ]; then
+    echo "BLOCKED: could not scan '$COMMAND' for a git hook bypass (python3 $scanner exited $rc): $found" >&2
+    exit 2
+  fi
+fi
+}
+
+# --- Setting the gh default (#1716). ---
+# The gh default on origin is what makes a fork standalone (WORKFLOW.md
+# § Gate 1), so an agent setting it would loosen the merge check on its own
+# say-so; gh's "run gh repo set-default" error invites exactly that. Judged per
+# segment, so a read (`--view`, `git config --get`) exempts only itself. The
+# key is read with quotes dropped, since `git config "remote.x.gh-resolved"`
+# is the same key, while the verb must be a word the shell runs, so a commit
+# message naming one is data. A shell handed the text, or a `$(...)` body, is
+# read whole and blocks.
+
+sets_gh_default='gh[[:space:]]+repo[[:space:]]+set-default|git[[:space:]]([^;&|]*[[:space:]])?config[[:space:]][^;&|]*gh-resolved'
+reads_gh_default='set-default[[:space:]]+(-v|--view)([[:space:]]|$)|config[[:space:]]+(--get|--get-regexp)[[:space:]][^;&|]*gh-resolved'
+gh_default_verb='(^|[[:space:](])(gh[[:space:]]+repo|git[[:space:]]([^;&|]*[[:space:]])?config)([[:space:]]|$)'
+writes_gh_default() { # <segment>
+  local plain
+  plain=$(printf '%s' "$1" | tr -d "'\"")
+  printf '%s\n' "$plain" | grep -qE "$sets_gh_default" || return 1
+  printf '%s\n' "$plain" | grep -qE "$reads_gh_default" && return 1
+  quote_views "$1"
+  printf '%s\n' "$BARE" | grep -qE "$gh_default_verb"
+}
+
+check_gh_default() {
+if printf '%s\n' "$COMMAND" | grep -qE "$sets_gh_default"; then
+  command_views
+  gh_default_set=0
+  { [ "$cmd_handed" = 1 ] || printf '%s\n' "$cmd_substitutions" | grep -qE "$sets_gh_default"; } && gh_default_set=1
+  while IFS= read -r segment; do
+    writes_gh_default "$segment" && gh_default_set=1
+  done < <(split_segments "$SCAN" | grep -e set-default -e gh-resolved)
+  if [ "$gh_default_set" = 1 ]; then
+    echo "BLOCKED: '$COMMAND' sets the gh default repo, which is what declares a fork standalone and loosens the merge check (WORKFLOW.md § Gate 1). That part is the user's, not yours. HAND OFF: re-run the command without it, then give the user the exact '! gh repo set-default <owner/name>' line to run themselves." >&2
+    exit 2
+  fi
+fi
+}
+
+# --- `git stash` in a linked worktree (#1529). ---
+# The stash stack lives in the common git dir: a push from a worker's worktree
+# lands on the stack every worktree and session shares, and a pop takes
+# whichever entry is on top, which may be another session's. Refused there:
+# set work aside with a WIP commit. Allowed are the verbs that only read the
+# stack or remove a named entry (`list`, `show`, `apply`, `drop`, `create`),
+# so an entry found there can be read and removed; every other form is refused,
+# bare `git stash` and one led by an option (an implicit push) included. The
+# primary checkout keeps its stash. Each segment is read for its own target,
+# with its quoted text dropped, so a verb inside quotes is data; a verb
+# handed to a shell (`sh -c`) is not read, as this guard stops a drifting
+# agent, not a determined one. A target that cannot be told is refused, since
+# the guard cannot say the stack is safe.
+stash_opt='(-[^[:space:]]+[[:space:]]+([^-[:space:]][^[:space:]]*[[:space:]]+)?)*'
+stash_ok='(list|show|apply|drop|create)'
+stash_mutates() { # <segment, quoted text dropped>
+  echo "$1" | grep -qE "(^|[[:space:](])git[[:space:]]+${stash_opt}stash([[:space:]]|\$|\))" \
+    && ! echo "$1" | grep -qE "(^|[[:space:](])git[[:space:]]+${stash_opt}stash[[:space:]]+${stash_ok}([[:space:]]|\$|\))"
+}
+stash_handoff() {
+  echo "BLOCKED: '$COMMAND' $1. The stash stack is shared by every worktree and session, so a worker never changes it. Set the work aside with a WIP commit instead ('git add -A && git commit -m wip' takes untracked files too) and stack the fix commits on it. 'git stash list', 'show', 'apply' and 'drop' are allowed." >&2
+  exit 2
+}
+
+check_stash() {
+if printf '%s\n' "$COMMAND" | grep -q stash; then
+  while IFS= read -r segment; do
+    quote_views "$segment"
+    stash_mutates "$BARE" || continue
+    if ! git_target "$segment"; then
+      stash_handoff "changes the stash stack, and this guard cannot tell which checkout git runs in (${TARGET_WHY}). Give 'git -C <absolute path> stash ...' with none of those"
+    elif [ "$TARGET_LINKED" = 1 ]; then
+      stash_handoff "changes the stash stack from a linked worktree"
+    fi
+  done < <(split_segments "$SCAN" | grep stash)
+fi
+}
+
+# --- Bare force-push: blocked. `--force-with-lease` is fine (the lease refuses
+# to clobber commits this clone hasn't seen), and still goes through the
+# ownership gate below like any other push. Judged per command segment: a
+# `--force` that belongs to another command in the chain (`worktree rm
+# --force`) or a `push` that is only a word in a path (`hooks/pre-push`) is
+# not a force-push (#637). ---
+is_force_push_segment() {
+  echo "$1" | grep -qE "$push_re" \
+    && echo "$1" | grep -qE '[[:space:]](--force([[:space:]]|$)|-f([[:space:]]|$))' \
+    && ! echo "$1" | grep -q 'force-with-lease'
+}
+
+check_force_push() {
+while IFS= read -r segment; do
+  if is_force_push_segment "$segment"; then
+    echo "BLOCKED: bare force-push in '$COMMAND' can destroy commits on origin. Use '--force-with-lease', or hand the user the exact '! git push --force ...' line." >&2
+    exit 2
+  fi
+done < <(split_segments "$SCAN" | grep -e push)
+}
