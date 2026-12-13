@@ -77,14 +77,43 @@ git -C "$repo" worktree add -q --detach "$wts/broken"
 printf 'junk' > "$(git -C "$wts/broken" rev-parse --absolute-git-dir)/index"
 run "a failed git status" 2 "git worktree remove -f $wts/broken" "$unread"
 
+# A removal the finder could miss is still a removal (C1, C2).
+run "find -exec runs it" 2 "find $wts -maxdepth 0 -exec git worktree remove --force {} \;" "$unread"
+run "find -execdir runs it" 2 "find $wts -maxdepth 0 -execdir git worktree remove -f $wts/clean +" "$unread"
+run "an expanded verb" 2 "R=remove; git worktree \$R -f $wts/dirty" "$unread"
+run "an expanded subcommand" 2 "W=worktree; git \$W remove -f $wts/dirty" "$unread"
+run "a defaulted subcommand" 2 "git \${V:-worktree} remove -f $wts/dirty" "$unread"
+
+# git looks a relative name up among its worktrees before reading it as a path,
+# so ./dirty that belongs to another repo is not what git removes (C3).
+other="$tmp/other"
+git init -q -b main "$other"
+git -C "$other" commit -q --allow-empty -m init
+git -C "$other" worktree add -q --detach "$repo/dirty"
+run "another repo's worktree does not vouch for this one's" 2 "git worktree remove -f dirty" "$unread"
+git -C "$other" worktree remove "$repo/dirty"
+
+# Each of these exists and reads clean, so only its own check refuses it (C4, C5).
+RUN_CWD="$tmp" run "a path relative to -C, from another cwd" 2 \
+  "git -C $repo worktree remove -f .claude/worktrees/dirty" "$line"
+git -C "$repo" worktree add -q --detach "$wts/clean[1]"
+run "a clean worktree whose name the shell would glob" 2 \
+  "git worktree remove -f $wts/clean[1]" "the shell expands"
+mkdir "$wts/clean/sub"
+run "a directory inside a clean worktree" 2 "git worktree remove -f $wts/clean/sub" "$unread"
+rmdir "$wts/clean/sub"
+run "an unreadable target still gets its line (P1)" 2 "git worktree remove -f $wts/nope" \
+  "! git worktree remove --force $wts/nope"
+
 # Only the command is matched, never quoted text.
 run "commit message quoting it allowed" 0 "git commit -m 'git worktree remove --force $wts/dirty'"
 run "grep pattern quoting it allowed" 0 "rg -n \"git worktree remove --force\" flow"
 run "heredoc body naming it allowed" 0 $'cat > notes <<EOF\ngit worktree remove --force x\nEOF'
 
 # A finder that cannot run is not an answer of "no forced removal".
-printf '#!/bin/sh\nexit 1\n' > "$stubdir/python3"; chmod +x "$stubdir/python3"
+printf '#!/bin/sh\necho boom >&2\nexit 1\n' > "$stubdir/python3"; chmod +x "$stubdir/python3"
 run "a broken python3 blocks" 2 "git worktree remove $wts/clean" "could not scan"
+run "and says why" 2 "git worktree remove $wts/clean" "exited 1): boom"
 rm "$stubdir/python3"
 
 finish

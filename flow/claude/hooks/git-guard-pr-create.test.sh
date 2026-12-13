@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The PR-create policy, and a fork's cached verdict and merge (git-guard-ownership-lib.sh).
+# The PR-create policy, and a fork's cached verdict and merge
+# (git-guard-ownership-lib.sh).
 # Run: bash flow/claude/hooks/git-guard-pr-create.test.sh
 set -uo pipefail
 # shellcheck source=git-guard-testlib.sh

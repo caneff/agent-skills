@@ -7,12 +7,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from hooks_test import (
-    AGY_DIR,
-    _guard_handler,
-    _isolated_env,
-    _run_handler,
-)
+from hooks_testlib import AGY_DIR, guard_handler, isolated_env, run_handler
 
 
 def test_the_git_guard_refuses_a_forced_removal_of_a_dirty_worktree(
@@ -20,7 +15,7 @@ def test_the_git_guard_refuses_a_forced_removal_of_a_dirty_worktree(
 ) -> None:
     """Through the command `hooks.json` wires, so an unwired guard fails it."""
     repo, worktree = tmp_path / "repo", tmp_path / "wt"
-    env = _isolated_env(tmp_path)
+    env = isolated_env(tmp_path)
     git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t.invalid"]
     subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True)
     for args in (
@@ -30,8 +25,8 @@ def test_the_git_guard_refuses_a_forced_removal_of_a_dirty_worktree(
         subprocess.run([*git, *args], env=env, check=True)
     (worktree / "untracked").write_text("work\n", encoding="utf-8")
 
-    res = _run_handler(
-        _guard_handler("git-guard")["command"],
+    res = run_handler(
+        guard_handler("git-guard")["command"],
         AGY_DIR,
         tmp_path,
         f"git -C {repo} worktree remove --force {worktree}",

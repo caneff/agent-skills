@@ -47,7 +47,8 @@
 #
 # This file reads the event, holds what the checks share and runs them in order.
 # The checks are sourced siblings: git-guard-destroyers-lib.sh (tree and history
-# discards, stash, hook skipping, gh default, force-push),
+# discards, forced worktree removal, stash, hook skipping, gh default,
+# force-push),
 # git-guard-ownership-lib.sh (owner lookup and cache, merge, PR create) and
 # git-guard-push-lib.sh (push target and push policy).
 

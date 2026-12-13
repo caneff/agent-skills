@@ -4,7 +4,7 @@ git-guard-destroyers-lib.sh (#2491). Reads the command on stdin; quoted text
 and heredoc bodies are data, as block-footguns.py's tokenizer reads them.
 
 Writes NUL-ended fields: per forced removal `C<dir>` for each `git -C`, `T<path>`
-for each target, `X` when a prefix changes directory, then `E`. A last `OK`
+for each target, `X<why>` when the target cannot be told, then `E`. A last `OK`
 says the scan finished, so a scan that did not run is never "no removal".
 """
 
@@ -36,30 +36,57 @@ def forced(args):
     return targets if force else None
 
 
+def removal_args(verb, args):
+    """(args after `worktree remove`, why the call cannot be told) when
+    `git <verb> <args>` is, or through an expansion may be, a removal."""
+    if verb == "worktree" and args[:1] == ["remove"]:
+        return args[1:], None
+    expanded_sub = verb == "worktree" and args and "$" in args[0]
+    expanded_verb = "$" in verb and args[:1] == ["remove"]
+    if expanded_sub or expanded_verb:
+        return args[1:], "a subcommand the shell expands"
+    return None
+
+
+def runs(words):
+    """(command words, why its target cannot be told): `words` itself, and
+    each command a `find -exec` in it runs."""
+    yield words, None
+    run = footguns.launched(words)
+    if run and Path(run[0]).name == "find":
+        for i, word in enumerate(run):
+            if word in ("-exec", "-execdir", "-ok", "-okdir"):
+                yield run[i + 1 :], "find runs it"
+
+
 def removals(command):
     nested = []
     tokens = footguns.tokenize(footguns.strip_heredocs(command), nested)
-    for words, _, _ in footguns.commands(tokens):
-        call = footguns.git_call(words)
-        if not call or call[1] != "worktree" or call[2][:1] != ["remove"]:
-            continue
-        targets = forced(call[2][1:])
-        if targets is None:
-            continue
-        run = footguns.launched(words)
-        prefix = words[: max(len(words) - len(run), 0)]
-        git_options = run[1 : len(run) - len(call[2]) - 1]
-        dirs = [b for a, b in pairwise(git_options) if a == "-C"]
-        # `env -C` and `sudo -D` move git where this scan does not follow.
-        moved = any(w.startswith(("-C", "-D", "--chdir")) for w in prefix)
-        yield dirs, targets, moved
+    for simple, _, _ in footguns.commands(tokens):
+        for words, why in runs(simple):
+            call = footguns.git_call(words)
+            found = call and removal_args(call[1], call[2])
+            if not found:
+                continue
+            args, expanded = found
+            targets = forced(args)
+            if targets is None:
+                continue
+            run = footguns.launched(words)
+            prefix = words[: max(len(words) - len(run), 0)]
+            git_options = run[1 : len(run) - len(call[2]) - 1]
+            dirs = [b for a, b in pairwise(git_options) if a == "-C"]
+            # `env -C` and `sudo -D` move git where this scan does not follow.
+            if any(w.startswith(("-C", "-D", "--chdir")) for w in prefix):
+                why = why or "a prefix that changes directory"
+            yield dirs, targets, why or expanded
 
 
 def main():
     out = []
-    for dirs, targets, moved in removals(sys.stdin.read()):
+    for dirs, targets, why in removals(sys.stdin.read()):
         out += [f"C{d}" for d in dirs] + [f"T{t}" for t in targets]
-        out += ["X"] * moved + ["E"]
+        out += ([f"X{why}"] if why else []) + ["E"]
     sys.stdout.write("".join(f"{field}\0" for field in [*out, "OK"]))
 
 
