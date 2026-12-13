@@ -1,0 +1,143 @@
+job-run — run a job so that its death leaves a record.
+
+  job-run --name <name> [--group <group>] [--agent <id>] [--timeout <seconds>] [--memory <size>] [--stdin] -- <command> [args...]
+  job-run --serve <port> --name <n> [--memory <size>] -- <command> [args...]
+  job-run --stop <name>
+  job-run --check -- <command> [args...]
+  job-run --status <name>
+  job-run --wait <name>
+
+A background job that is SIGKILLed cannot report anything on the way down, so
+the only survivable account of it is what reached disk before it died. job-run
+owns a directory per run under ~/.cache/agent-jobs/<name>/ — never inside a
+repo — holding:
+
+  cmd      the command as invoked
+  progress the job's stdout and stderr, tee'd through, one timestamped line each
+           — tee'd, so the job's own output still reaches the caller unchanged;
+           stderr is merged into stdout on the way, as it is for any job whose
+           output is read back as one stream
+  pid      the wrapper's pid, so a later reader can ask whether it is still alive
+  session  the id of the Claude Code session that started the run
+           ($CLAUDE_CODE_SESSION_ID), empty when none did; the job-wake mod
+           (flow/mods/job-wake/) finds a session's own jobs by it, and keeps
+           its own `woken-*` markers beside it
+  launcher the subagent or teammate that launched the run, present only when
+           --agent named one. A subagent's or teammate's Bash call carries the
+           session's id and nothing that names the agent, so the job-wake mod
+           adds `--agent <its id>` to that call's job-run, and sends the
+           run's wake to that agent rather than to the lead (#1902)
+  group    the run's job group, present only when --group named one. The
+           job-wake mod wakes the session once for a group — when the last
+           member ends, or the first one fails (killed, rc not 0) — instead of
+           once per member. A failure line in a running member's output wakes
+           it too, and the group still wakes at its end, as an ungrouped run
+           does.
+           Start every member in the same step: the mod counts the members it
+           has seen, so one that ends before the next is launched is a group
+           of its own. A name is the group; use another for another run.
+  exit     written only when the wrapper observes the job end: rc, cause, ended,
+           and a note when there is something to say
+  serve    a serve job's port; `url` its tailnet URL, `published` while
+           `tailscale serve` holds an entry for it, `stop` once --stop asked
+  memory   the job's memory cap in bytes, absent for an uncapped run
+  unit     the systemd scope the job runs in, beside `memory`
+
+The wrapper traps EXIT, TERM and INT. SIGKILL cannot be trapped, so a killed
+run simply leaves no `exit` file, and that absence is the signal `--status`
+reads. There is deliberately no heartbeat process: it would be killed by the
+same event that kills the job, and the progress timestamps already show
+staleness.
+
+$JOB_PROGRESS is exported into the job, naming the progress file, so a job can
+append its own structured lines beside the tee'd output.
+
+Progress capture is capped at about 10 MiB (PROGRESS_CAP below; counted per
+line as its length plus the timestamp, so the bound is close, not exact).
+Past the cap one
+notice line is written and further output is dropped; the job keeps running and
+its output keeps flowing to the caller. Readers use `--status` or a tail, not
+the whole file.
+
+`--wait <name>` blocks until the run is no longer alive, then prints the line
+`--status` would print and exits with the same code — never 10. Launch it as a
+`run_in_background` Bash call right after starting the job: the harness wakes
+the session when it returns, and a Monitor's expiry never applies. It rechecks
+the run directory every WAIT_INTERVAL seconds and writes nothing. A TERM or INT
+while waiting prints `interrupted <name>` and exits 13, so an interrupted wait
+is never read as an ended run. Two gaps, stated so nobody reads them as
+guarantees: a wait that runs before job-run has recorded its start answers
+from the state it finds (`unknown`, 12, for a new name; the previous run's
+verdict for a reused one), so start the job first; and a recycled pid keeps
+`alive` true, so a wait on a run whose pid was reused blocks until that
+process ends.
+
+The job's stdin is /dev/null by default: a job that reads it sees EOF at once
+instead of waiting on a pipe nothing will close (a probe stalled 33 minutes
+that way, #1698). `--stdin` hands the job the caller's stdin, for a job that
+is fed through a pipe.
+
+A job also has a wall-clock limit, DEFAULT_TIMEOUT seconds (3600), set per run
+with `--timeout <seconds>` or for the shell with $JOB_RUN_TIMEOUT; `0` means no
+limit. A job still running at the limit gets TERM (its descendants too), and
+KILL after KILL_GRACE seconds; the run records `rc=124 cause=timeout`, so the
+job-wake mod names it as timed out. A long job, a drain run among them, passes
+`--timeout 0` or its own bound.
+
+`--serve <port>` (#2150) runs a server: no time limit, so no --timeout, and
+no --group. The command must listen on 127.0.0.1:<port> itself; job-run
+passes it nothing. Once that port is listening, Windows `tailscale.exe serve`
+publishes it on the same HTTPS port, to the tailnet only, and the URL is
+printed on its own line (and by --status). A port already listening, already
+published, or held by another live serve job is refused. A publish that fails
+is reported in Tailscale's own words, with no URL, and the server keeps
+running on localhost. The entry is withdrawn when the server ends. `--stop
+<name>` withdraws it, ends the whole job (TERM, then KILL after the grace)
+and records `cause=stopped`, which --status prints as `stopped`, exit 0. It
+also withdraws what a SIGKILLed serve job left published. job-wake wakes on a
+server only when it ends on its own. A serve job holds its memory cap like
+any other; lower it with --memory.
+
+The clock runs while the job is paused (SIGSTOP), so a hunt reprioritised that
+way still counts toward its limit.
+
+Each job runs in its own `systemd-run --user --scope` cgroup with a memory cap
+and no swap (#2367): DEFAULT_MEMORY (4G), set per run with `--memory <n>M|<n>G`
+or for the shell with $JOB_RUN_MEMORY; `0` means no cap. The cap covers the
+job and every process under it. Over it, the kernel kills, the whole scope is
+stopped and the run records `cause=memory`. The stop is not instant, so a job
+that still exits 0 records `cause=exit` with a note naming the kill. A cap, not `ulimit -v`: that one is
+per process and counts address space, which node and others reserve freely.
+
+A launch is refused when its cap, plus what each live run may still claim (its
+cap less the anonymous memory it already holds), exceeds MemAvailable
+($JOB_RUN_MEMINFO, default /proc/meminfo). A lock makes two launches at once
+see each other. A launch is also refused when the cap cannot be applied (no
+user systemd, or no delegated memory controller): an uncapped run happens only
+on `--memory 0`, which skips both checks. Not counted: `--memory 0` runs, runs
+under another HOME, and a job whose wrapper was SIGKILLed. A job-run inside a
+job gets a sibling scope with its own cap, not a share of the outer one.
+
+A shell run as `sh|bash|dash|zsh|ksh -c '<script>'` whose script ends in a
+top-level `&` is refused: the wrapper waits on its direct child only, so that
+child returns at once and the wake fires before the work ends (#1901). Drop the
+`&`. Only that shape is read: an `&` in another program's argument is data, and
+`& disown` is not seen. The same shape of script is also refused when it polls
+(#1705; `refuse_poll_loop` says which shapes). `--check -- <command>` runs these
+two tests and nothing else (exit 0 fine, 1 trailing &, 2 poll loop, message on
+stderr), so the wrap hook asks job-run instead of keeping a copy.
+
+A `bash -c '<script>'` job (behind the same `env`, `nohup`, `time`, `timeout`
+prefixes) runs as `bash -o pipefail -c`, with an ERR trap that saves the
+failing pipeline's PIPESTATUS (#1703). A job whose exit comes from a stage
+other than the last then says which: the `exit` file's `note=` line, the
+`--status` line (`pipeline stage 1 of 2 failed (PIPESTATUS=1 0)`) and a
+progress line. An rc of 141 is noted as a SIGPIPE stop, not a failure: usually
+a reader that closed its pipe early (`yes | head -1`). Only bash is touched, since sh has no
+ERR trap; foreground Bash calls are not touched at all. The trap sits on the
+script's first line, so line numbers in its errors do not shift. Limit: the
+saved status is the last failing pipeline, so a tolerated `false | cat`
+followed by a bare `exit 1` is named as the cause.
+
+Otherwise job-run records and does not prevent. No setsid, no detaching, no
+keep-alive.
