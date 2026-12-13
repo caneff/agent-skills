@@ -410,7 +410,6 @@ def test_source_total_is_none_for_a_directory_git_cannot_list(tmp):
 def test_dispatch_says_so_when_the_source_files_cannot_be_counted(
     tmp, monkeypatch, capsys
 ):
-
     cand = str(Path(tmp, "candidates.json"))
     live = str(Path(tmp, "live.json"))
     with Path(cand).open("w") as fh:

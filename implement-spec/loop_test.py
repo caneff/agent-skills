@@ -435,7 +435,6 @@ def test_each_subcommand_parses_to_its_own_handler_1769():
 
 
 def test_cmd_dispatch_runs_alone_without_the_parser_1769(tmp, monkeypatch, capsys):
-
     cand = str(Path(tmp, "candidates.json"))
     live = str(Path(tmp, "live.json"))
     with Path(cand).open("w") as fh:
