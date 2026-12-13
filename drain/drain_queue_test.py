@@ -80,6 +80,7 @@ def test_a_barren_spec_names_each_blocked_slice_with_its_blockers_and_its_own_wo
     buckets = {
         "slice": [],
         "blocked": [{"number": 2, "blockers": [], "why": "native dependencies"}],
+        "upstream": [],
         "unresolved": [{"number": 3, "blockers": [], "why": "no Blocked by"}],
     }
     why = drain_queue.barren_specs(ctx, by_number, buckets, {1})
@@ -95,6 +96,7 @@ def test_a_passed_over_blocked_entry_with_no_listed_blockers_names_its_native_bl
     ctx = _barren_ctx(issues)
     buckets = {
         "blocked": [{"number": 1, "blockers": [], "why": "native dependencies"}],
+        "upstream": [],
         "unresolved": [],
     }
     why = dict(drain_queue.passed_over(ctx, {i["number"]: i for i in issues}, buckets))
@@ -109,6 +111,7 @@ def test_a_barren_spec_whose_slice_parents_cannot_be_read_does_not_claim_it_has_
     buckets = {
         "slice": [],
         "blocked": [{"number": 2, "blockers": [3], "why": ""}],
+        "upstream": [],
         "unresolved": [],
     }
     why = drain_queue.barren_specs(ctx, {i["number"]: i for i in issues}, buckets, {1})
@@ -132,3 +135,19 @@ def test_anchor_naming_a_barren_spec_is_refused_with_the_pass_over_reason(sb):
         r.stdout + r.stderr
     )
     assert sb.dispatch_runs() == []
+
+
+def test_an_upstream_entry_is_held_and_named_like_a_blocked_one_2485(d):
+    issues = [mem_issue(1, ["spec"]), mem_issue(2, [], parent=1)]
+    ctx = _barren_ctx(issues)
+    by_number = {i["number"]: i for i in issues}
+    buckets = {
+        "slice": [],
+        "blocked": [],
+        "upstream": [{"number": 2, "blockers": [7], "why": ""}],
+        "unresolved": [],
+    }
+    assert drain_queue.barren_specs(ctx, by_number, buckets, {1}) == {
+        1: "spec with no dispatchable slice: #2 blocked by #7"
+    }
+    assert dict(drain_queue.passed_over(ctx, by_number, buckets))[2] == "blocked by #7"

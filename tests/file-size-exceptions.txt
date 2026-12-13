@@ -51,8 +51,6 @@ implement-spec/agents.py
 implement-spec/closing_ticket_test.py
 implement-spec/closure.py
 implement-spec/closure_test.py
-implement-spec/frontier.py
-implement-spec/frontier_test.py
 implement-spec/loop.py
 implement-spec/loop_test.py
 implement-spec/runfile.py

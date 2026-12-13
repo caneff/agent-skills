@@ -192,7 +192,7 @@ window and does not close it.
 
 A ticket with an open blocker is refused: GitHub's own blocked-by edges (every
 page), and each #<n> in the ticket's `Blocked by` (the heading or the inline
-form, read as implement-spec/frontier.py reads them). A blocker that is
+form, read as body_grammar.py reads them). A blocker that is
 another ticket of the clump, or that landed on the slice's integration branch,
 is not one. A blocker that cannot be read, a blocker in another repo, and a
 ticket declaring its blockers twice refuse; so does a body that cannot be
@@ -1472,7 +1472,7 @@ enum BodyParent {
 /// a `Part of #<n>` line, a `Part of` line linking this repo's issue, or a
 /// `#<n>` or such link under a `Parent` heading. Quoted lines are skipped.
 ///
-/// `Here` is the number `implement-spec/frontier.py`'s `_parent_number`
+/// `Here` is the number `body_grammar.py`'s `_parent_number`
 /// returns: a change to one is a change to both. The other two split
 /// differently from its `None` and its raise: an empty or prose `Parent`
 /// section is `Absent` here and raises there, and a prose `Part of` line
@@ -1571,7 +1571,7 @@ fn slice_base(primary: &str, slug: &str, ns: &[String]) -> Result<Base, String> 
 }
 
 /// The ticket numbers whose PR merged into `spec-<p>`: each merged PR's bare
-/// `Closes #<n>` body lines, as `implement-spec/frontier.py`'s `fetch_landed`
+/// `Closes #<n>` body lines, as `frontier_fetch.py`'s `fetch_landed`
 /// reads them (GitHub's closing references stay empty for a PR into a
 /// non-default branch). A slice merged there stays open until the
 /// integration PR closes it, so open alone would stall every dependent slice

@@ -129,7 +129,7 @@ create`. One exception: a skill that publishes its own issues (`/to-spec`,
 `/to-tickets`, `/wayfinder`) creates them as its `SKILL.md` says, and a
 wayfinder map and its tickets carry only `wayfinder:` labels. Why:
 `/file-ticket` writes the `## Blocked by` section the frontier reader
-(`implement-spec/frontier.py`) parses. A body without one reads as
+(`body_grammar.py`) parses. A body without one reads as
 `unblocked`, as if it said `None` (#2060), so a ticket that has a blocker and
 omits the section is dispatched early; one whose section is declared twice or
 unreadable is `unresolved`, never dispatched until someone resolves it by hand.

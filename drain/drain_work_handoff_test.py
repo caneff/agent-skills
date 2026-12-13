@@ -106,18 +106,28 @@ def test_a_spec_run_with_an_unresolved_slice_is_not_waiting_2317(sb):
 @pytest.mark.parametrize(
     "buckets, human, expect",
     [
-        ({"slice": [{"spec": 1}], "blocked": [], "unresolved": []}, [], []),
+        (
+            {"slice": [{"spec": 1}], "blocked": [], "upstream": [], "unresolved": []},
+            [],
+            [],
+        ),
         (
             {
                 "slice": [],
                 "blocked": [{"number": 3, "blockers": [4]}],
+                "upstream": [],
                 "unresolved": [],
             },
             [3],
             [],
         ),
         (
-            {"slice": [], "blocked": [{"number": 3, "blockers": []}], "unresolved": []},
+            {
+                "slice": [],
+                "blocked": [{"number": 3, "blockers": []}],
+                "upstream": [],
+                "unresolved": [],
+            },
             [],
             [],
         ),
@@ -128,12 +138,17 @@ def test_a_spec_run_with_an_unresolved_slice_is_not_waiting_2317(sb):
                     {"number": 3, "blockers": [4]},
                     {"number": 5, "blockers": []},
                 ],
+                "upstream": [],
                 "unresolved": [],
             },
             [],
             [],
         ),
-        ({"slice": [], "blocked": [], "unresolved": [{"number": 3}]}, [], []),
+        (
+            {"slice": [], "blocked": [], "upstream": [], "unresolved": [{"number": 3}]},
+            [],
+            [],
+        ),
         (
             {
                 "slice": [],
@@ -141,10 +156,21 @@ def test_a_spec_run_with_an_unresolved_slice_is_not_waiting_2317(sb):
                     {"number": 3, "blockers": [4]},
                     {"number": 5, "blockers": [6, 4]},
                 ],
+                "upstream": [],
                 "unresolved": [],
             },
             [],
             [4, 6],
+        ),
+        (
+            {
+                "slice": [],
+                "blocked": [],
+                "upstream": [{"number": 3, "blockers": [8]}],
+                "unresolved": [],
+            },
+            [],
+            [8],
         ),
     ],
 )

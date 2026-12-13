@@ -101,7 +101,8 @@ def _upstream_issues():
 
 
 _UPSTREAM_BUCKETS = {
-    "blocked": [{"number": 2, "blockers": [], "why": "native dependencies"}]
+    "upstream": [],
+    "blocked": [{"number": 2, "blockers": [], "why": "native dependencies"}],
 }
 
 
