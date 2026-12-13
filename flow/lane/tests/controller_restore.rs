@@ -5,7 +5,7 @@
 //! invocations unexercised. These tests run the real binary as a subprocess
 //! against the fake `gh`/`herdr` from `lane-fake` and a scratch
 //! `~/.claude/sessions`, the same seam `resolve_controller.rs` and
-//! `merge_cleanup.rs` test at.
+//! `merge_cleanup/` tests at.
 
 mod support;
 use support::{dead_pid, out_text, stdout, worker_record, Fixture, LiveProc};

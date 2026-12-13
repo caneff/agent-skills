@@ -56,7 +56,7 @@ fn no_unbounded_git_or_gh_call_remains_in_implement_dispatchs_reach() {
     // than passing because the calls live one file over. Those two modules
     // still expose their plain, unbounded functions for merge-cleanup, which
     // is untouched and out of scope here (a sibling clump owns
-    // merge_cleanup.rs) — this test checks only what implement-dispatch's own
+    // merge_cleanup/) — this test checks only what implement-dispatch's own
     // source calls, never what those modules also expose for another caller.
     // Every module of the binary is read, never `main.rs` alone, and reading
     // none of them fails.

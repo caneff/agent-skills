@@ -15,7 +15,7 @@ path = "src/bin/implement_dispatch/main.rs"
 
 [[bin]]
 name = "merge-cleanup"
-path = "src/bin/merge_cleanup.rs"
+path = "src/bin/merge_cleanup/main.rs"
 
 [[bin]]
 name = "resolve-controller"

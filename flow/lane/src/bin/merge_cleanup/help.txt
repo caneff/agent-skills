@@ -1,0 +1,179 @@
+The tail the controller runs after squash-merging a worker's PR: tear the
+workspace down, delete the branch local and remote, fast-forward the primary
+checkout. This runs after the merge has already happened, and it refuses any
+branch the tracker does not report as merged unless --force.
+
+  merge-cleanup [--repo <path>] <branch|PR number|PR URL> [--force] [--discard] [--keep-e2e-artifacts] [--unlock-agent <id>] [--dry-run] [--quiet]
+  merge-cleanup --sweep [--root <dir>] [--yes] [--dry-run]
+  merge-cleanup --reap [--repo <path>] [--yes] [--dry-run]
+
+--dry-run on this form first names what would block the workspace's
+removal, one "blocker: <category> <detail>" line per category — live-session,
+modified, untracked, ignored, scratch (ignored files under .scratch/) or
+unreadable — or "blockers: none". It prints them before the merged check, so
+a worker can run it at PR-up, while the branch is still unmerged.
+
+--quiet prints only the actions taken, refusals and errors: no skipped-step
+lines, no pruning or fast-forward lines, no git output on stdout, and no
+stale report.
+
+After the fast-forward, in the skills repo's primary checkout (the one holding
+flow/lane-install.sh), it rebuilds the lane binaries when flow/lane changed
+since the recorded build, and installs the audits' locked tools: `uv sync
+--locked` when uv.lock differs from the one last installed there, `npm ci`
+when package-lock.json does, each on its own. The record is a copy of the
+lockfile inside the installed tree (.venv, node_modules), written only after
+that install succeeds, so a missing tree installs again. A failed install is
+reported with the tool's output, is retried by the next run and does not fail
+the cleanup. Concurrent runs install one at a time, and one that has to wait
+says so. --dry-run installs nothing; --quiet still prints that wait and an
+install that ran or failed.
+
+--sweep walks every git repo one level under <dir> (default ~/src), prints
+the merged local branches it would clean — each with what proved it merged,
+how many commits sit past that proof (0 is healthy), and the modified,
+untracked, ignored and cache file counts of the worktree holding it — and
+asks before touching anything: --yes answers for you, --dry-run never asks.
+Then it runs the same six steps for each and prints a summary table with the
+same count.
+
+--reap cleans up one repo's own implement-* workspaces — the linked worktrees
+under <repo>/.claude/worktrees/ holding a branch named implement-*, and
+nothing else on the machine: the --repo path, else the repo holding the cwd.
+Each goes through the single-branch form above unchanged, so a branch the
+tracker does not report merged (bar the closed-ticket, no-commit-ahead branch
+described below), a worktree holding work and a live session each refuse
+exactly as they do there. It prints one line per workspace with
+its disposition, and a summary count. Unlike the two forms above, it is a
+dry run by default: it removes nothing without --yes, and it has
+no --discard and no --force to override a refusal with — a workspace those
+guards refuse is named and skipped, which is the point of it. The workspace
+this run's own directory is in is skipped the same way.
+
+A linked worktree with modified, untracked or ignored files is never removed
+— bar an ignored directory holding no file at all, which loses nothing and is
+covered below. The single-branch form refuses, naming them, and
+--discard removes it anyway (--force only skips the merged check); --sweep
+lists it "dirty, not removed" even with --yes. Ignored files include every
+ignored name except .scratch/ on a landed branch (below) and the regenerable
+caches: an ignored entry is one only when a path component of it is named
+{cache_names} and, unless that component is the
+entry itself, that directory's own .gitignore is `*`. Both are required: a `*`
+.gitignore alone makes nothing a cache. A cache never refuses — it is removed with the
+worktree, and its count and first names are printed as cache file(s), distinct
+from the ignored file(s) count above: the two never share a label, so a name
+Chris approved losing under one count is never misread as counted by the
+other. The list is fixed on purpose: an unknown ignored name is kept, since
+a wrongly kept cache costs a --discard and a discarded note cannot be undone.
+The single-branch refusal over an ignored name outside .scratch/ names the
+standing fix: the `**Discardable**:` line below.
+
+.scratch/ is evidence only until the branch lands (#1699). Once the branch is
+confirmed merged (the check above; --force and a no-commit branch do not
+count), its ignored files are discarded without --discard, and the output
+lists "discarding <n> scratch file(s)" with each file on its own line
+(nested worktrees collapsed to one entry). Before that, .scratch/ is a
+refusal and a --dry-run "scratch" blocker, as any ignored file is.
+
+A repo may declare more ignored paths discardable (#1326): a line of its
+primary checkout's AGENTS.md starting `**Discardable**:` whose backtick spans
+name them, e.g. **Discardable**: `out/`, `*.egg-info`. Each is one path
+component, with at most a leading or trailing `*`; an ignored entry with a
+component matching one is removed with the worktree unasked, counted as
+declared-discardable file(s) apart from caches. The list holds only what git
+ignores, so a modified or untracked file never counts, nothing at or beneath
+`.git` or `.scratch` is ever matched, and a bare `*` is never honoured. A
+registered worktree found beneath a declared path is removed as one, and its
+uncommitted work refuses. Anything outside the list still refuses.
+
+--keep-e2e-artifacts (single-branch form only) keeps a worktree's ignored
+e2e evidence instead of refusing over it or discarding it (#2141): each ignored
+file under e2e-artifacts/ moves into the primary checkout at
+e2e-artifacts/<worktree directory>-worktree/<its path below e2e-artifacts/>,
+after every guard has passed, and the removal goes on. Any other ignored file,
+and every modified or untracked one, refuses as before (--discard still
+discards them; the evidence is kept first). It refuses, moving nothing, when a
+destination file already exists. A failure while moving says how many files
+had moved already. A nested worktree's files are never kept. --dry-run says
+"would keep" and moves nothing; the blockers it lists leave out what would be
+kept.
+
+--unlock-agent <id> (single-branch form only) lifts a subagent's lock. Claude
+Code locks each isolation worktree with the reason
+`claude agent agent-<id> (pid ...)` and keeps the lock after the subagent
+returns. With the flag, a worktree whose lock reason names <id> is unlocked
+once every other guard has passed, and the cleanup goes on; an unlocked
+worktree is cleaned up as usual. Any other lock, naming another agent or
+none, refuses and stays, --discard or not. Without the flag nothing is
+unlocked, and a locked worktree is refused.
+
+A branch the merged check refuses is deleted unasked, by the single-branch
+form and by --reap, when its ticket implement-<n> is closed and neither the
+local branch nor its fetched origin copy holds a commit past its base (#1545):
+origin/<default>, or the recorded spec base. A closed ticket whose branch holds
+a commit ahead keeps the refusal and --force. The worktree guards above still
+apply. --sweep, which lists merged branches only, does not take this path.
+
+A linked worktree registered with any repo and nested beneath the one being
+removed — a timing or verification checkout under .scratch/ — is removed
+first, each against its own repo, so none is left registered; a locked one
+refuses until --discard. A directory that merely copies a worktree is not
+registered, so it is plain files. What git does
+not hold in it (modified, untracked or ignored files) refuses as ignored files
+under its path and takes --discard like any other; a clean one is not a
+blocker.
+
+An ignored directory is judged by what it holds, never by its entry: git
+collapses one to a single line whether it is empty or holds hundreds. A
+directory with no file anywhere beneath it loses nothing, so it never
+refuses — it goes with the worktree, and the run prints one line naming it.
+One holding files refuses with their true count and their real names, so
+--discard is never approved against a number that understates the loss. A
+directory the walk cannot read is not known to be empty, so it still
+refuses.
+
+Merged means landed on the default branch, by a merged PR whose head is the
+tip or has the tip as an ancestor (#2140: `gh pr update-branch` moves the
+remote head past the local tip; the fork-point and own-commit rules below
+apply to it) or, without gh, the tip being an ancestor of origin/<default>.
+A slice of a spec — a branch whose recorded base, `git config branch.<branch>.base`, is
+spec-<p> — also counts as merged once it has landed on spec-<p> the same way.
+A PR into any other base is not a landing: a branch with no recorded base
+merged only into some spec-* branch is refused.
+
+The ancestor test never counts a branch still at its fork point (#1464): a
+fresh workspace is an ancestor of any base that moved past it, and has landed
+nothing. The fork point is `git config branch.<branch>.forkpoint`, recorded by
+implement-dispatch, else the oldest entry of the branch's reflog. With neither,
+the branch is not merged.
+
+Nor does it count a branch with no commit of its own (#1470): a worker that
+syncs onto a moved base before its first commit fast-forwards off the fork
+point. The branch's reflog must hold a `commit` entry; a fast-forward or
+rebase sync writes none, and an unreadable reflog is not merged. Work that
+reached the branch only by cherry-pick, revert or a merge commit writes other
+entries, so such a branch is refused too: clean it up by hand.
+
+The claim clears with the merge: every ticket the branch's merged PR closes
+in this repo, plus the branch's own implement-<n> (or a spec's integration
+branch spec-<p>, for the spec issue <p>), loses its in-progress label and its
+assignees once that issue is closed. A clump lands as one PR
+closing several tickets, and its closingIssuesReferences is that list. A
+slice landed on spec-<p> clears its own ticket's claim while the ticket is
+still open, and leaves it open: the spec's integration PR closes it.
+
+Every local branch delete first records the tip under
+refs/deleted/<branch>@<short sha>, which
+`git branch <branch> refs/deleted/<branch>@<short sha>` restores.
+
+A linked worktree is never removed while a live session is in it: a sessions
+registry session refuses unless its sessionId equals a herdr agent's
+agent_session.value for that worktree, in which case the herdr agent's own
+status decides it instead — working or blocked (or herdr cannot classify it)
+refuses, idle (or done) this run closes its pane and the removal proceeds. A
+registry session with no matching herdr agent always refuses. Both guards
+read again immediately before the removal: a file or a live session that
+appeared after they passed refuses, and --discard never covers it. Other idle
+entries under .claude/worktrees are listed as "stale, not removed", bar a
+directory that is not a worktree but holds one. The
+herdr workspaces of removed worktrees close at exit, after everything else.
