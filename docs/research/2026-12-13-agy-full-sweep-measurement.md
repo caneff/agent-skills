@@ -76,3 +76,51 @@ overlap.
 - Reading the Claude-only and `agy`-only findings to grade them.
 - Finding the denied path, and rerunning the nine failures in a plain clone.
 - Mutation mode, the synthesis pass, and `agy` as the orchestrating session.
+
+## Rerun of the nine failures in a plain clone (same day)
+
+The nine audits `agy` failed were run again, `agy` only, two at a time, in a
+plain `git clone` of sudoku-kit at the same commit (`5d48667`). The clone sat
+under the same scratch directory as the linked worktree, so the only thing
+changed was linked worktree versus plain clone. The driver has no `agy`-only
+mode; a scratch script called the sweep's own `run_one` with
+`agy_half.backend`. The run took 55 minutes.
+
+Seven of the nine finished. No run reported a denied `read_file`. So the
+linked worktree was the cause of the seven `read_file` denials, and on a
+plain clone `agy` finishes 16 of the 18 applicable audits.
+
+| audit | Claude count | `agy` count | both | Claude only | `agy` only |
+| --- | --- | --- | --- | --- | --- |
+| ponytail-audit | 8 | 8 | no findings log on either side | | |
+| thermo-nuclear-code-quality-review | 7 | 10 | no findings log on either side | | |
+| improve-codebase-architecture | 6 | 5 | no findings log on either side | | |
+| mechanism-audit | 2 | 1 | 1 | 1 | 0 |
+| dependencies | 5 | 1 | 0 | 5 | 1 |
+| orphan-files | 1 | 1 | 1 | 0 | 0 |
+| performance | 10 | 7 | 1 | 9 | 6 |
+
+The three structural audits write a prose report and no `findings.jsonl`, so
+`second_opinion.compare` has nothing to match; their counts come from the
+manifests. Nobody has read the two sides' reports against each other.
+
+The two that still fail:
+
+- `audit-instructions`: `denied_actions: [mcp]` again, after 70 seconds and
+  one turn, status `SUCCESS`. The audit fetches guidance sources through an
+  MCP tool that a headless `agy` run may not call.
+- `dead-code`: no denial. `agy` stopped on purpose and wrote no manifest,
+  for two reasons it gave. The repo tracks a JavaScript file and has no
+  `package.json`, which `dead-code/SKILL.md` says fails the audit. And its
+  shell could not open `/home/caneff/.agents/skills/all-audits/harness/auditlib.py`
+  ("No such file or directory"), though the file exists; it said the path is
+  not mounted in its shell sandbox. Claude's run of the same audit reported
+  3 findings and a headline saying the JavaScript pass could not run, which
+  is the partial pass the skill forbids. The sandbox claim is `agy`'s own
+  and is not checked here; the other audits that finished also need files
+  under that path.
+
+What this changes: `multi` already sweeps each repo "from a fresh worktree of
+its default branch", which is the linked-worktree shape that failed here. An
+`agy` half under `multi` should be expected to fail the same seven audits
+until that is checked or the `agy` side is given a plain clone.
