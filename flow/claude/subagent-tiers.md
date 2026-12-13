@@ -83,7 +83,7 @@ is not re-tested.
 The trial runs on leftover quota: it waits while Chris is saving quota
 (`~/.agents/skills/flow/claude/QUOTA.md`).
 
-The move is ready when § Trials holds its row, with every task judged.
+The move is ready once every task is judged and the row is in § Trials.
 
 ### Trials
 
