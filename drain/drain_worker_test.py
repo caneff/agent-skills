@@ -11,7 +11,7 @@ import drain_work
 import drain_worker
 import pytest
 from drain_sandbox import read
-from drain_testlib import ResumeRig, mem_issue
+from drain_testlib import ResumeRig, mem_issue, wait_outcome
 
 
 def test_a_worker_still_working_is_waited_for_until_it_goes_idle(sb):
@@ -116,7 +116,7 @@ def test_a_spec_run_idle_while_its_slice_workers_work_is_not_a_failed_build(
     monkeypatch.setattr(
         drain_worker, "slices_working", lambda ctx, spec: rig.clock.tick < 6
     )
-    assert rig.wait(ctx, "spec-1", "repo-spec-1", [1], spec=1) == "pr"
+    assert wait_outcome(ctx, "spec-1", "repo-spec-1", [1], spec=1) == "pr"
     assert rig.prompts == []
 
 

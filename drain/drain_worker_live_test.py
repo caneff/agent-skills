@@ -14,7 +14,7 @@ import drain_errors
 import drain_shell
 import drain_worker
 import pytest
-from drain_testlib import SHELL, SNAPSHOT, ResumeRig, session
+from drain_testlib import SHELL, SNAPSHOT, ResumeRig, session, wait_outcome
 
 
 def _job(jobs, name, pid, ended=False):
@@ -125,7 +125,7 @@ def test_an_idle_worker_beside_a_background_shell_is_not_resumed_until_it_ends_2
         "live_shell",
         lambda ws, own_cwd=False: 4242 if rig.clock.tick < 6 else None,
     )
-    assert rig.wait(ctx, "implement-1", "repo-1", [1]) == "pr"
+    assert wait_outcome(ctx, "implement-1", "repo-1", [1]) == "pr"
     assert rig.prompts == []
 
 
@@ -173,7 +173,7 @@ def test_an_idle_worker_with_a_live_job_is_not_done_until_the_job_ends(
     monkeypatch.setattr(
         drain_worker, "live_job", lambda ws: "sweep-1" if rig.clock.tick < 6 else None
     )
-    assert rig.wait(ctx, "implement-1", "repo-1", [1]) == "pr"
+    assert wait_outcome(ctx, "implement-1", "repo-1", [1]) == "pr"
     assert rig.prompts == []
 
 

@@ -151,7 +151,8 @@ SHELL = f"bash -c 'touch READY; sleep 30; :' {SNAPSHOT} &"
 
 
 class ResumeRig:
-    """A spec run idle with no PR on a stepped clock, `herdr agent prompt` recorded, not run."""
+    """An idle worker or spec run with no PR on a stepped clock, `herdr agent prompt`
+    recorded, not run."""
 
     def __init__(self, d, ctx, monkeypatch, grace=3, pr_at=None):
         self.clock, self.prompts, self.said = SteppedClock(), [], []
@@ -181,13 +182,14 @@ class ResumeRig:
             ),
         )
 
-    def wait(self, ctx, branch, agent, bundle, spec=None):
-        """`wait_for_worker`'s outcome, a failed build returned as its error text, so a
-        test's own `== "pr"` is what goes red (#2573)."""
-        try:
-            return drain_worker.wait_for_worker(ctx, branch, agent, bundle, spec=spec)
-        except drain_errors.DrainError as exc:
-            return f"{type(exc).__name__}: {exc}"
+
+def wait_outcome(ctx, branch, agent, bundle, spec=None):
+    """`wait_for_worker`'s outcome, a failed build returned as its error text, so a
+    test's own `== "pr"` is what goes red (#2573)."""
+    try:
+        return drain_worker.wait_for_worker(ctx, branch, agent, bundle, spec=spec)
+    except drain_errors.DrainError as exc:
+        return f"{type(exc).__name__}: {exc}"
 
 
 def _barren_ctx(issues, broken=None):
