@@ -1,4 +1,6 @@
-"""Tests for `drain`, `drain_claims_spec` cases. The seam and the sandbox: `drain/drain_sandbox.py`."""
+"""Tests for `drain`: resume of a spec run. The seam and the sandbox:
+`drain/drain_sandbox.py`.
+"""
 
 from pathlib import Path
 

@@ -1,4 +1,6 @@
-"""`drain`'s git, tracker and process calls, and its progress line. The contract: `drain/CONTRACT.md`."""
+"""`drain`'s git, tracker and process calls, and its progress line. The contract:
+`drain/CONTRACT.md`.
+"""
 
 import ctypes
 import resource

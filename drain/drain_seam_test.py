@@ -1,4 +1,6 @@
-"""Tests for `drain`, `drain_seam` cases. The seam and the sandbox: `drain/drain_sandbox.py`."""
+"""Tests for `drain`: the per-change run. The seam and the sandbox:
+`drain/drain_sandbox.py`.
+"""
 
 import os
 import subprocess

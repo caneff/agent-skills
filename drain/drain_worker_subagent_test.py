@@ -1,4 +1,6 @@
-"""Tests for `drain`, `drain_worker_subagent` cases. The seam and the sandbox: `drain/drain_sandbox.py`."""
+"""Tests for `drain`: liveness of subagent slices. The seam and the sandbox:
+`drain/drain_sandbox.py`.
+"""
 
 import json
 import os

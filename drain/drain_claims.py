@@ -1,4 +1,6 @@
-"""`drain`'s claims: anchors, handed-over tickets and resume of claimed work. The contract: `drain/CONTRACT.md`."""
+"""`drain`'s claims: anchors, handed-over tickets and resume of claimed work. The contract:
+`drain/CONTRACT.md`.
+"""
 
 import contextlib
 import fcntl

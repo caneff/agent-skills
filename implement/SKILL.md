@@ -186,7 +186,7 @@ replaces the brief's. Send it every question and your finish notice with
 `SendMessage` to that resolved name — never to Chris. An ordinary call you
 make yourself, under an assumption you state, and list under Decisions made.
 
-**A controller named `drain` is no session** (`drain/drain.py` names it in
+**A controller named `drain` is no session** (`drain` names it in
 every brief it dispatches). Resolve nothing and send nothing: no question, no
 job notice, and the "PR up" report goes into your pane and no further. The run
 ends when the PR is up (heavy tier) or the ticket has landed (light tier) and

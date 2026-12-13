@@ -1,4 +1,6 @@
-"""Tests for `drain`, `drain_work_handoff` cases. The seam and the sandbox: `drain/drain_sandbox.py`."""
+"""Tests for `drain`: waiting specs and tickets handed over then readied again. The seam
+and the sandbox: `drain/drain_sandbox.py`.
+"""
 
 import types
 from pathlib import Path

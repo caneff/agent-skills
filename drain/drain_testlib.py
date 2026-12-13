@@ -14,14 +14,7 @@ import drain_config
 import drain_dispatch
 import drain_shell
 import drain_worker
-from drain_sandbox import DRAIN, HERE, SPEC, write
-
-
-def _drain_mod():
-    spec = importlib.util.spec_from_file_location("drain_under_test", DRAIN)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+from drain_sandbox import HERE, SPEC, write
 
 
 def gemini_audit_module():
@@ -200,9 +193,6 @@ def pr_comments(sb):
     return [b for _, b in sb.state().get("pr_comments", [])]
 
 
-# --- The in-memory tracker -------------------------------------------------
-
-
 def mem_issue(n, labels, body="", parent=None, **extra):
     return {
         "number": n,
@@ -216,8 +206,6 @@ def mem_issue(n, labels, body="", parent=None, **extra):
         **extra,
     }
 
-
-# --- #1949: the merge rerun skips a head the worker's run already covered ---------------------
 
 AT_HEAD = "Seam run at: {head}"
 

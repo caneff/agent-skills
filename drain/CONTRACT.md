@@ -182,8 +182,9 @@ moves on. A ticket whose workspace is kept is never picked again until that
 workspace is removed. Two bundles in a row handed to Chris stop the loop
 instead: that is the environment failing (auth, quota, herdr), not the tickets.
 The worker's brief names the controller `drain`, which no session bears;
-`implement/SKILL.md` § Control says what a worker does then (no messages, no
-job notices, "PR up" is its stop), and `drain` waits for that stop.
+what a worker does then is in
+`implement/SKILL.md` § Control: no messages, no job notices, "PR up" is its stop. `drain`
+waits for that stop.
 
 Progress is one flushed line per event on stdout, which `job-run` copies into
 the run's progress file as it happens: `bundle started: #<n> <title>; ...

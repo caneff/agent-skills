@@ -1,4 +1,6 @@
-"""Tests for `drain`, `drain_finish_spec` cases. The seam and the sandbox: `drain/drain_sandbox.py`."""
+"""Tests for `drain`: a spec run that fails. The seam and the sandbox:
+`drain/drain_sandbox.py`.
+"""
 
 from drain_sandbox import read
 

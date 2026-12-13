@@ -1,4 +1,6 @@
-"""Tests for `drain`, `drain_seam_defer` cases. The seam and the sandbox: `drain/drain_sandbox.py`."""
+"""Tests for `drain`: a run that defers the PR. The seam and the sandbox:
+`drain/drain_sandbox.py`.
+"""
 
 from pathlib import Path
 

@@ -1,4 +1,6 @@
-"""Tests for `drain`, `drain_claims_2301` cases. The seam and the sandbox: `drain/drain_sandbox.py`."""
+"""Tests for `drain`: which tickets drain may claim, relabel or record, and in what order
+(#2301, #2302). The seam and the sandbox: `drain/drain_sandbox.py`.
+"""
 
 import drain_claims
 import drain_config

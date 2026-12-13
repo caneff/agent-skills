@@ -1,4 +1,6 @@
-"""Tests for `drain`, `drain_seam_skip` cases. The seam and the sandbox: `drain/drain_sandbox.py`."""
+"""Tests for `drain`: the skip of a run the worker already made. The seam and the sandbox:
+`drain/drain_sandbox.py`.
+"""
 
 import subprocess
 import sys

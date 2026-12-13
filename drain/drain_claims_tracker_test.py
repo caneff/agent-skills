@@ -1,4 +1,6 @@
-"""Tests for `drain`, `drain_claims_tracker` cases. The seam and the sandbox: `drain/drain_sandbox.py`."""
+"""Tests for `drain`: claims and merges on the in-memory tracker. The seam and the sandbox:
+`drain/drain_sandbox.py`.
+"""
 
 from pathlib import Path
 

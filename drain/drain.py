@@ -459,10 +459,8 @@ def main(argv):
     return 1 if run_.stop else 0
 
 
-# `flow/claude/hooks/worker-stop-alert.sh` and its test import these off `drain`.
+# `flow/claude/hooks/worker-stop-alert.sh` imports this off `drain`.
 live_job = drain_worker.live_job
-nudge_text = drain_work.nudge_text
-TICKET = drain_config.TICKET
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))

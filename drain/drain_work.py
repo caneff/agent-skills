@@ -1,4 +1,6 @@
-"""One bundle's run: resume, nudge, `work` and the hand-off to Chris. The contract: `drain/CONTRACT.md`."""
+"""One bundle's run (resume, nudge, `work`, the hand-off to Chris), and the queue survey
+and lines the top loop prints around it. The contract: `drain/CONTRACT.md`.
+"""
 
 import collections
 import shlex

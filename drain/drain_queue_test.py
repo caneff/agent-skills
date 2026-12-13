@@ -1,4 +1,6 @@
-"""Tests for `drain`, `drain_queue` cases. The seam and the sandbox: `drain/drain_sandbox.py`."""
+"""Tests for `drain`: what is ready and what is passed over. The seam and the sandbox:
+`drain/drain_sandbox.py`.
+"""
 
 import drain_queue
 from drain_sandbox import SPEC

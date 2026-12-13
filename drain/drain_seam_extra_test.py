@@ -1,4 +1,4 @@
-"""Tests for `drain`, `drain_seam_extra` cases. The seam and the sandbox: `drain/drain_sandbox.py`."""
+"""Tests for `drain`: extra runs. The seam and the sandbox: `drain/drain_sandbox.py`."""
 
 import json
 from pathlib import Path

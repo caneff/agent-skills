@@ -1,4 +1,6 @@
-"""Tests for `drain`, `drain_queue_held` cases. The seam and the sandbox: `drain/drain_sandbox.py`."""
+"""Tests for `drain`: specs held by a slice that waits on a person. The seam and the
+sandbox: `drain/drain_sandbox.py`.
+"""
 
 import drain_errors
 import drain_queue

@@ -1,4 +1,6 @@
-"""What a merged or closed bundle is recorded as, and the deploy after it. The contract: `drain/CONTRACT.md`."""
+"""What a merged or closed bundle is recorded as, and the deploy after it. The contract:
+`drain/CONTRACT.md`.
+"""
 
 import sys
 from pathlib import Path

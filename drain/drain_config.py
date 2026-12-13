@@ -1,4 +1,6 @@
-"""The names, env knobs and limits `drain` runs on. The contract: `drain/CONTRACT.md`."""
+"""The names, env knobs and limits the `drain_*` modules share; a knob only one step reads
+sits with that step. The contract: `drain/CONTRACT.md`.
+"""
 
 import collections
 import os

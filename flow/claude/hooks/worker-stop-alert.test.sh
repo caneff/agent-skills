@@ -1103,7 +1103,7 @@ esac
 STUB
 chmod +x "$stubdir/gh"
 # drain's own prompt, from drain itself: the hook tells it from a person's.
-nudge=$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import drain; print(drain.nudge_text("idle", False, drain.TICKET))' "$here/../../../drain")
+nudge=$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); from drain_work import *; print(nudge_text("idle",0,"ticket"))' "$here/../../../drain")
 # drain_case <transcript> [stop_hook_active] [cwd] -> sets $out (the hook's stdout)
 drain_case() {
   rm -f "$tmp/gh.called"

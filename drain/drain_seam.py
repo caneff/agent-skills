@@ -1,4 +1,6 @@
-"""The merge's run: scratch tree, skip rule, per-change run, extra runs. The contract: `drain/CONTRACT.md`."""
+"""The merge's run: scratch tree, skip rule, per-change run, extra runs. The contract:
+`drain/CONTRACT.md`.
+"""
 
 import contextlib
 import os
@@ -108,8 +110,8 @@ def skip_reason(ctx, head, body, main):
     worker's green run, else `None`. These are #1616's three checks
     (`implement/SKILL.md` § The merge step 3): current main (`main`, read
     after the fetch) is in `head`, the body's `Seam run at:` sha is `head`,
-    and the seam section is the same at both. A fourth keeps the module
-    rule in `drain/CONTRACT.md` that a section declaring no command merges nothing:
+    and the seam section is the same at both. A fourth keeps the
+    rule, in `drain/CONTRACT.md`, that a section declaring no command merges nothing:
     main's section must resolve a command. Any check that cannot answer
     keeps the rerun. The skip never passes over a step that would defer
     (`DEFER_EXIT`): the worker's run is the same command on the same tree,

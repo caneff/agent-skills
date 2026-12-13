@@ -159,7 +159,7 @@ def drain_python(code, tmp_path, **env):
         f"import importlib.util as u\n"
         f"s = u.spec_from_file_location('drain_e2e', {str(DRAIN)!r})\n"
         f"d = u.module_from_spec(s); s.loader.exec_module(d)\n"
-        f"import drain_dispatch, drain_errors\n{code}",
+        f"import drain_dispatch, drain_errors, drain_work\n{code}",
         env=full,
         cwd=tmp_path,
     )
@@ -168,7 +168,7 @@ def drain_python(code, tmp_path, **env):
 def test_drain_prompts_say_drain(tmp_path):
     p = drain_python(
         "print(drain_dispatch.chooser_prompt(5, [], 3)); print('---');"
-        " print(d.nudge_text('stuck', False, 'build'))",
+        " print(drain_work.nudge_text('stuck', False, 'build'))",
         tmp_path,
     )
     assert p.returncode == 0, p.stderr

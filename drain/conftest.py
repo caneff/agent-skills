@@ -21,10 +21,6 @@ def sb(tmp_path):
     return Sandbox(tmp_path)
 
 
-# `wait_for_worker`'s wall clock, in-process: a three-hour clock has no
-# command-line witness.
-
-
 @pytest.fixture
 def d(monkeypatch, tmp_path):
     """The drain module with every wait knob shortened for one test; monkeypatch restores them.

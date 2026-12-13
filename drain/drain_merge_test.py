@@ -1,4 +1,6 @@
-"""Tests for `drain`, `drain_merge` cases. The seam and the sandbox: `drain/drain_sandbox.py`."""
+"""Tests for `drain`: the checks on a PR before it merges. The seam and the sandbox:
+`drain/drain_sandbox.py`.
+"""
 
 from pathlib import Path
 

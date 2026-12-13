@@ -1,4 +1,4 @@
-"""Tests for `drain`, `drain_merge_visual` cases. The seam and the sandbox: `drain/drain_sandbox.py`."""
+"""Tests for `drain`: the visual check. The seam and the sandbox: `drain/drain_sandbox.py`."""
 
 import json
 import os

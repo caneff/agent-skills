@@ -1,4 +1,6 @@
-"""Tests for `drain`, `drain_work` cases. The seam and the sandbox: `drain/drain_sandbox.py`."""
+"""Tests for `drain`: resume and nudge of an idle worker. The seam and the sandbox:
+`drain/drain_sandbox.py`.
+"""
 
 import time
 

@@ -1,4 +1,6 @@
-"""Tests for `drain`, `drain_finish` cases. The seam and the sandbox: `drain/drain_sandbox.py`."""
+"""Tests for `drain`: what a closed or handed-over bundle is recorded as. The seam and the
+sandbox: `drain/drain_sandbox.py`.
+"""
 
 import drain_errors
 import drain_finish

@@ -1,4 +1,6 @@
-"""Tests for `drain`, `drain_dispatch` cases. The seam and the sandbox: `drain/drain_sandbox.py`."""
+"""Tests for `drain`: the bundle chooser and the dispatch. The seam and the sandbox:
+`drain/drain_sandbox.py`.
+"""
 
 from pathlib import Path
 

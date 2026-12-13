@@ -1,4 +1,6 @@
-"""Tests for `drain`, `drain_worker_live` cases. The seam and the sandbox: `drain/drain_sandbox.py`."""
+"""Tests for `drain`: the live jobs and shells that keep an idle worker working. The seam
+and the sandbox: `drain/drain_sandbox.py`.
+"""
 
 import contextlib
 import pathlib

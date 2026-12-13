@@ -1,6 +1,6 @@
 """The pure parts of drain's extra runs before a merge (#2211): which blocks
 of a seam section name one, what the judge is asked, and how its answer is
-read. `drain.py` runs the judge and the commands and owns every side effect.
+read. `drain` runs the judge and the commands and owns every side effect.
 
 What an extra run is and how a section words one:
 `implement-spec/references/closing-ticket.md`. Its trigger is prose ("a header

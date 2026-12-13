@@ -409,6 +409,7 @@ def tracked_python():
         and not p.endswith("_test.py")
         and not p.startswith("tests/")
         and "fixtures" not in Path(p).name
+        and p != "drain/drain_stubs.py"  # the drain suites' fake herdr
     ]
 
 

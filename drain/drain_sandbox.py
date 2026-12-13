@@ -1,4 +1,7 @@
-"""The sandbox the `drain` suites run in: a repo, a bare origin, stubs on PATH and an isolated HOME."""
+"""The sandbox the `drain` suites run in: a repo, a bare origin, stubs on PATH and an
+isolated HOME. The seam is the command line, `drain.py`, run as a subprocess against it;
+a last few cases run in-process, where a clock-long wait has no command-line witness.
+"""
 
 import json
 import os

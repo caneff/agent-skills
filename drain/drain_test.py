@@ -1,4 +1,6 @@
-"""Tests for `drain`, `drain` cases. The seam and the sandbox: `drain/drain_sandbox.py`."""
+"""Tests for `drain`: the top loop: limits, progress lines and the closing summary. The
+seam and the sandbox: `drain/drain_sandbox.py`.
+"""
 
 import os
 import select

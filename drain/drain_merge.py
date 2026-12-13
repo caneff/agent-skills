@@ -1,4 +1,6 @@
-"""The checks on a PR before it merges: `verify_pr`, CI rerun, visual check. The contract: `drain/CONTRACT.md`."""
+"""The checks on a PR before it merges: `verify_pr`, CI rerun, visual check. The contract:
+`drain/CONTRACT.md`.
+"""
 
 import os
 import shlex

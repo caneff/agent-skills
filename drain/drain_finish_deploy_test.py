@@ -1,4 +1,6 @@
-"""Tests for `drain`, `drain_finish_deploy` cases. The seam and the sandbox: `drain/drain_sandbox.py`."""
+"""Tests for `drain`: the deploy after a merge. The seam and the sandbox:
+`drain/drain_sandbox.py`.
+"""
 
 import os
 from pathlib import Path

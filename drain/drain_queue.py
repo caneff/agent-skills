@@ -1,4 +1,6 @@
-"""The frontier and queue read: what is ready, what is passed over, `pick`. The contract: `drain/CONTRACT.md`."""
+"""The frontier and queue read: what is ready and what is passed over. The contract:
+`drain/CONTRACT.md`.
+"""
 
 import collections
 import sys
@@ -356,7 +358,3 @@ def passed_over(ctx, issues, buckets):
             else:
                 why[n] = "left off the frontier, reason not read"
     return sorted(why.items())
-
-
-def pick(ctx):
-    return read_frontier(ctx)[0]

@@ -1,4 +1,6 @@
-"""Tests for `drain`, `drain_claims` cases. The seam and the sandbox: `drain/drain_sandbox.py`."""
+"""Tests for `drain`: anchors, resume of claimed work and what drain never adopts. The seam
+and the sandbox: `drain/drain_sandbox.py`.
+"""
 
 import sys
 import types

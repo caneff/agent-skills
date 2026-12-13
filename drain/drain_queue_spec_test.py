@@ -1,4 +1,6 @@
-"""Tests for `drain`, `drain_queue_spec` cases. The seam and the sandbox: `drain/drain_sandbox.py`."""
+"""Tests for `drain`: which spec parents are picked. The seam and the sandbox:
+`drain/drain_sandbox.py`.
+"""
 
 from pathlib import Path
 

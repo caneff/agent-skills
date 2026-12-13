@@ -1,4 +1,6 @@
-"""Tests for `drain`, `drain_worker` cases. The seam and the sandbox: `drain/drain_sandbox.py`."""
+"""Tests for `drain`: the wait on a worker. The seam and the sandbox:
+`drain/drain_sandbox.py`.
+"""
 
 import drain_claims
 import drain_config
