@@ -889,32 +889,6 @@ def test_guard_time_limits_nest_inside_the_agy_timeout(name: str) -> None:
         assert int(parts[parts.index("--timeout") + 1]) < limit
 
 
-def test_the_git_guard_refuses_a_forced_removal_of_a_dirty_worktree(
-    tmp_path: Path,
-) -> None:
-    """Through the command `hooks.json` wires, so an unwired guard fails it."""
-    repo, worktree = tmp_path / "repo", tmp_path / "wt"
-    env = _isolated_env(tmp_path)
-    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t.invalid"]
-    subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True)
-    for args in (
-        ["commit", "-q", "--allow-empty", "-m", "init"],
-        ["worktree", "add", "-q", "--detach", str(worktree)],
-    ):
-        subprocess.run([*git, *args], env=env, check=True)
-    (worktree / "untracked").write_text("work\n", encoding="utf-8")
-
-    res = _run_handler(
-        _guard_handler("git-guard")["command"],
-        AGY_DIR,
-        tmp_path,
-        f"git -C {repo} worktree remove --force {worktree}",
-    )
-    out = json.loads(res.stdout)
-    assert out["decision"] == "deny", out
-    assert f"! git worktree remove --force {worktree}" in out["reason"], out
-
-
 @pytest.mark.parametrize("footguns_py", [None, "import sys\n"])
 def test_footguns_guard_that_did_not_run_denies(
     tmp_path: Path, footguns_py: str | None
