@@ -145,7 +145,9 @@ merged. The verdicts go on the PR as one `visual check:` comment and into the pr
 `visual #<n>: <name>: <verdict>; ...`. A repo with no `Visual` line, or a PR touching no visual
 path, merges as before and says `visual #<n>: no visual check declared` or `no visual path
 touched`. Main is not re-read after the check, so a merge onto a main that moved since was
-judged against the older one. `implement/SKILL.md` § The merge, Visual PRs, is the interactive
+judged against the older one.
+`implement/references/merge-visual.md` § The merge-time screenshot gate, is
+the interactive
 lanes' version, which a controller judges by eye.
 After each merge, before the next bundle starts, a repo that declares a
 `- **Deploy**: `<command>`` line in that section (#1726; `{before}` is
@@ -183,7 +185,8 @@ workspace is removed. Two bundles in a row handed to Chris stop the loop
 instead: that is the environment failing (auth, quota, herdr), not the tickets.
 The worker's brief names the controller `drain`, which no session bears;
 what a worker does then is in
-`implement/SKILL.md` § Control: no messages, no job notices, "PR up" is its stop. `drain`
+`implement/references/controller-variants.md` § Controller variants: no
+messages, no job notices, "PR up" is its stop. `drain`
 waits for that stop.
 
 Progress is one flushed line per event on stdout, which `job-run` copies into

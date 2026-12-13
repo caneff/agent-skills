@@ -8,7 +8,8 @@ use super::*;
 pub(crate) const SPEC_RUN_CAP: usize = 8;
 
 /// How many implement sessions, spec runs and workers of any mode alike, the
-/// box may hold: the session cap `implement/SKILL.md` § The PR names (#2152).
+/// box may hold: the session cap `implement/references/pr.md` § The PR names
+/// (#2152).
 /// `IMPLEMENT_SESSION_CAP` overrides it for tests.
 pub(crate) const SESSION_CAP: usize = 28;
 

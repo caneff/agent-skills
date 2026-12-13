@@ -34,7 +34,8 @@ _JOB_STATES = ("running", "none", "done")
 NEW_CLUMP_JOB = {"state": "none", "cores": 0}
 
 
-# The outcomes `implement/SKILL.md` § Review's dispositions sidecar can carry;
+# The outcomes `implement/references/review.md` § Review 's dispositions
+# sidecar can carry;
 # why any other is refused, not skipped: `references/run-file.md`. The
 # LEGACY_OUTCOMES are what workers wrote before this set: `counts.py` still
 # reads them, so a run that was running when the set changed can close, and

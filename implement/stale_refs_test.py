@@ -1,5 +1,5 @@
-"""Tests for the stale-reference check (implement/SKILL.md § Before the
-PR runs it). Seam: the command line — a repo and a base in, one line per
+"""Tests for the stale-reference check (implement/references/pr.md
+runs it). Seam: the command line — a repo and a base in, one line per
 stale reference and an exit status out.
 
 Each case builds a fixture repo whose `main` holds the base state and whose

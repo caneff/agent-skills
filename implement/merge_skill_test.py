@@ -1,4 +1,4 @@
-"""#2296: every `selector_check.py deploy` line `implement/SKILL.md` hands a
+"""#2296: every `selector_check.py deploy` line `implement/references/` hands a
 controller or Chris at a merge runs the repo's `Deploy` line as written.
 
 The hand-over's reload reminder and the shared run-close live step are prose
@@ -14,7 +14,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from selector_check_test import SEAM_HEAD, deploy_repo
 
-IMPLEMENT = (HERE / "SKILL.md").read_text()
+IMPLEMENT = "".join(
+    path.read_text() for path in [HERE / "SKILL.md", *HERE.glob("references/*.md")]
+)
 DEPLOY_LINE = (
     "- **Deploy**: `sh -c 'echo since {before}; "
     "echo Still owed, by eye: the scroller overlay; echo noise'`\n"

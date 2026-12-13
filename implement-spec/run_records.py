@@ -74,7 +74,7 @@ def clump_entry(run, lowest):
 
 
 def read_dispositions(sidecar_path, legacy=False):
-    """Every line of a dispositions sidecar (`implement/SKILL.md` § Review),
+    """Every line of a dispositions sidecar (`implement/references/review.md` § Review),
     in order, as `(line number, object)`. A line that is not a JSON object
     with one of the three sidecar outcomes is refused by file and line, and
     so is a second line carrying an id an earlier line already used: every

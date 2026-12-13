@@ -86,10 +86,11 @@ def test_friction_log_points_at_workflow_filing_rule():
 
 
 def test_control_states_the_subagent_controller_rule():
-    control = section(text("../implement/SKILL.md"), "## Control")
+    control = section(
+        text("../implement/references/controller-variants.md"), "## Controller variants"
+    )
     drain = control.index("**A controller named `drain` is no session**")
     rule = control[control.index("**A controller named `subagent`", drain) :]
-    rule = rule.split("**Your turn ends mid-lane", 1)[0]
     assert "Resolve nothing and send nothing" in rule
     assert "end your turn with the question" in rule
     assert 'final message is the "PR up" block' in rule
@@ -105,7 +106,7 @@ def test_loop_dispatches_a_slice_as_a_subagent():
         "git worktree list",
         "--agent <agent id>",
         "PRE_REPORT_TREE_ONLY=1 bash ~/.agents/skills/implement/pre-report-gate.sh HEAD",
-        "`implement/SKILL.md` § The merge",
+        "Merge by `implement/references/merge.md`",
         "--unlock-agent <agent id>",
     )
     path = loop[loop.index("**A slice runs as a subagent**") :]
@@ -118,3 +119,9 @@ def test_loop_names_the_subagent_resume_path():
     path = loop[loop.index("**A slice runs as a subagent**") :]
     for step in ("claude --resume", "runfile.py resume", "`SendMessage` to each"):
         assert step in path, step
+
+
+def test_the_stop_hook_names_a_file_that_holds_the_drain_rule():
+    hook = text("../flow/claude/hooks/worker-stop-alert.sh")
+    named = re.search(r"~/\.agents/skills/(implement/\S+?\.md) and act on it", hook)
+    assert "**A controller named `drain` is no session**" in text("../" + named[1])

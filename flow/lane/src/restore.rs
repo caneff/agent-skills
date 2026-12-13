@@ -130,7 +130,7 @@ fn describe_pr(pr: &Asked<Option<PrStatus>>) -> String {
         Asked::Answered(None) => "no PR yet — check on the worker".to_string(),
         Asked::Answered(Some(p)) => match p.state.as_str() {
             "MERGED" => format!("PR #{} merged — run cleanup", p.number),
-            "OPEN" => format!("PR #{} open, not merged — follow implement/SKILL.md \u{a7} The merge", p.number),
+            "OPEN" => format!("PR #{} open, not merged — follow implement/references/merge.md \u{a7} The merge", p.number),
             "CLOSED" => format!("PR #{} closed without merging — check on the worker", p.number),
             other => format!("PR #{} state {other}", p.number),
         },
@@ -162,7 +162,8 @@ fn ask_pr(repo: &str, branch: &str, deadline: Instant) -> Asked<Option<PrStatus>
 
 /// One restore line for `record`, e.g.:
 /// `You control implement-143 (sudokupad-art-143, agent working): PR #152
-/// open, not merged — follow implement/SKILL.md § The merge; cleanup: <line>`
+/// open, not merged — follow implement/references/merge.md § The merge;
+/// cleanup: <line>`
 fn restore_line(record: &WorkerRecord, agent: &Asked<Option<&str>>, pr: &Asked<Option<PrStatus>>) -> String {
     let merges = if record.chris_merges { ", Chris merges" } else { "" };
     format!("You control {} ({}{merges}): {}; cleanup: {}", record.branch, describe_agent(&record.agent, agent), describe_pr(pr), record.cleanup)
@@ -325,7 +326,7 @@ mod tests {
         let line = restore_line(&record(), &Asked::Answered(Some("working")), &Asked::Answered(Some(PrStatus { number: "152".into(), state: "OPEN".into() })));
         assert_eq!(
             line,
-            "You control implement-143 (sudokupad-art-143, agent working): PR #152 open, not merged — follow implement/SKILL.md \u{a7} The merge; cleanup: cd /repo && merge-cleanup implement-143 --repo /repo"
+            "You control implement-143 (sudokupad-art-143, agent working): PR #152 open, not merged — follow implement/references/merge.md \u{a7} The merge; cleanup: cd /repo && merge-cleanup implement-143 --repo /repo"
         );
     }
 

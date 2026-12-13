@@ -145,7 +145,8 @@ the pane settles it.
 ## Dispositions and counts
 
 The run file holds no review findings: a worker fixes every valid finding in
-its own PR (`implement/SKILL.md` § Review), so nothing is carried from a
+its own PR (`implement/references/review.md` § Review), so nothing is carried
+from a
 landed PR into the run. What a landed PR records is its dispositions sidecar,
 `dispositions-<n>.jsonl` in the review cache, one line per finding with the
 outcome `fixed` (a sha), `moved` (the open ticket it was added to) or

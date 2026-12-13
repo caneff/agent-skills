@@ -3,7 +3,7 @@
 Seam: `settle` and `merge` in-process with a fake clock (the 60 s and 15 min
 limits have no real-time witness), and the command line against a fake `gh`
 for the exit status and the printed line, which is the contract both callers
-(`drain`, `implement/SKILL.md` § The merge) read.
+(`drain`, `implement/references/merge.md`) read.
 """
 
 import json

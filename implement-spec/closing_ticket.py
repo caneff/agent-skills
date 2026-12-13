@@ -375,7 +375,7 @@ def body(
             f"spec #{spec} and every slice, bodies and comments. The findings "
             f"sidecars, `dispositions-{spec}.jsonl` and the review-ledger "
             f"rows are keyed on #{spec}. One fix worker disposes of every "
-            "finding (steps 2–3 of `implement/SKILL.md` § Review) and runs "
+            "finding (steps 2–3 of `implement/references/review.md` § Review) and runs "
             "what `python3 ~/.agents/skills/implement/selector_check.py "
             f"command --root .` prints on `{branch}` with `origin/{default}` "
             "merged in again, the repo's per-change command; the closing "
