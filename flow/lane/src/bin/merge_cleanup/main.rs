@@ -1,16 +1,13 @@
 //! The tail the controller runs after squash-merging a worker's PR: tear
 //! the workspace down, delete the branch local and remote, fast-forward the
-//! primary checkout. The contract is the
-//! `--help` text, `help.txt`.
+//! primary checkout. The contract is the `--help` text, `help.txt`.
 
 mod args;
 mod branch;
 mod claims;
-mod help;
 mod keep;
 mod merged;
 mod occupancy;
-mod reap;
 mod sweep;
 mod tidy;
 
@@ -28,7 +25,6 @@ use std::process::ExitCode;
 use std::time::Duration;
 use args::*;
 use branch::*;
-use help::*;
 use keep::*;
 use merged::*;
 use tidy::*;
