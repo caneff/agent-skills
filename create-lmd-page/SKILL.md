@@ -104,18 +104,19 @@ Send `""` unless Chris names a tag; never suggest one.
 Work in `~/lmd-pages/work/<slug>/`; `<slug>` comes from the puzzle/rule name, e.g.
 `scell-squish`. Create the directory. Then, in order:
 
-1. **Shorten any Penpa+ link, then fill the template.** A Penpa+ link the page will carry goes on
-   it as a TinyURL, never long in an `href`: LMD saves a long one as an empty `href`, and the driver
-   refuses it. Run steps 3 and 4 below (stream gate, stream browser), then once per link, the link in
-   single quotes:
+1. **Shorten any Penpa+ link, then fill the template.** A Penpa+ link the page will carry
+   goes on it as a TinyURL, never long in an `href`: LMD saves a long one as an empty
+   `href`, and the driver refuses it. Run steps 3 and 4 below (stream gate, stream
+   browser), then once per link, the link in single quotes:
 
    ```
    node.exe "$(wslpath -w ~/.agents/skills/create-lmd-page/tinyurl.mjs)" --endpoint http://127.0.0.1:9334 --url '<penpa-url>'
    ```
 
-   It prints the short link only once that link's `Location` header is the Penpa+ URL exactly; a
-   non-zero exit is a failure. Then fill the template (§ Template, formatting rules below) with `{{IMAGE_ID}}` left as
-   the literal text `{{IMAGE_ID}}`, and write it to `~/lmd-pages/work/<slug>/page.html`.
+   It prints the short link only once that link's `Location` header is the Penpa+ URL
+   exactly; a non-zero exit is a failure. Then fill the template (§ Template, formatting
+   rules below) with `{{IMAGE_ID}}` left as the literal text `{{IMAGE_ID}}`, and write it
+   to `~/lmd-pages/work/<slug>/page.html`.
 2. **Render the board image** that fits inside 800×800. The `<img:ID>` display width stays
    420 (two-column) or 600 (one-column), whatever the file's size:
 

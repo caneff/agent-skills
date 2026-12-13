@@ -11,9 +11,7 @@
 // short link, alone on one line, only when `Location` is the long link exactly. Anything else exits 1 with
 // "tinyurl: <error>" on stderr and prints no link; a usage error exits 2.
 import { parseArgs } from "node:util";
-import { DriverError, fail, withTab } from "./cdp.mjs";
-
-class UsageError extends Error {}
+import { DriverError, fail, timeoutFrom, UsageError, withTab } from "./cdp.mjs";
 
 async function main() {
   const { values: a } = parseArgs({
@@ -24,8 +22,7 @@ async function main() {
     },
   });
   for (const k of ["endpoint", "url"]) if (!a[k]) throw new UsageError(`--${k} is required`);
-  const timeoutMs = Number(a["timeout-ms"]);
-  if (!(timeoutMs > 0)) throw new UsageError(`--timeout-ms must be a positive number, got ${a["timeout-ms"]}`);
+  const timeoutMs = timeoutFrom(a["timeout-ms"]);
   const base = a["base-url"].replace(/\/+$/, "");
 
   const answer = await withTab(a.endpoint.replace(/\/+$/, ""), timeoutMs, async (tab) => {

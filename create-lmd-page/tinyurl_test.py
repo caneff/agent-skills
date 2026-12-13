@@ -1,6 +1,7 @@
 """`tinyurl.mjs` turns a Penpa+ link into a TinyURL through a Chrome it drives: what a fake
-tinyurl.com receives, what the script prints, and when it prints nothing. Also the two rules that
-keep a long Penpa+ link off a page: `lmd_driver.mjs` refuses one in an `href`.
+tinyurl.com receives, what the script prints, and when it prints nothing. Also the two halves that
+keep a long Penpa+ link off a page: the page links what `tinyurl.mjs` prints, and `lmd_driver.mjs`
+refuses a Penpa+ link in an `href`.
 
 Chromium and the fake LMD are `lmd_driver_test.py`'s. Blind to: tinyurl.com itself (its
 `api-create.php` answer and its redirect), the real stream browser and Windows `node.exe`.
@@ -128,19 +129,23 @@ def test_a_missing_url_is_a_usage_error(endpoint):  # noqa: F811
 
 
 @pytest.mark.parametrize(
-    "href",
+    "link",
     [
-        LONG.replace("&", "&amp;"),
-        "https://opt-pan.github.io/penpa-edit/?m=solve&amp;p=abc",
+        f'href="{LONG.replace("&", "&amp;")}"',
+        'href="https://opt-pan.github.io/penpa-edit/?m=solve&amp;p=abc"',
+        'href="https://swaroopg92.github.io/penpa-edit/index.html#m=solve"',
+        "href='https://swaroopg92.github.io/penpa-edit#m=solve'",
+        "href=https://swaroopg92.github.io/penpa-edit/#m=solve",
     ],
+    ids=["long", "query", "index-html", "no-slash", "unquoted"],
 )
 def test_the_driver_refuses_a_page_linking_a_long_penpa_url(
     endpoint,  # noqa: F811
     lmd,  # noqa: F811
     tmp_path,
-    href,
+    link,
 ):
-    template = TEMPLATE + f'<a href="{href}">Penpa+</a>\n'
+    template = TEMPLATE + f"<a {link}>Penpa+</a>\n"
     r = run_driver(endpoint, lmd, tmp_path, template=template)
     assert r.returncode == 1 and "Penpa+ link in an href" in r.stderr, r
     assert lmd.requests == []

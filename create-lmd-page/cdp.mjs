@@ -3,6 +3,13 @@
 // dismissed and is a failure; the tab is closed on every exit. Node builtins only.
 export class DriverError extends Error {}
 export const fail = (msg) => { throw new DriverError(msg); };
+// A bad command line, which the scripts exit 2 on.
+export class UsageError extends Error {}
+export function timeoutFrom(raw) {
+  const ms = Number(raw);
+  if (!(ms > 0)) throw new UsageError(`--timeout-ms must be a positive number, got ${raw}`);
+  return ms;
+}
 
 // One HTTP call to Chrome's CDP endpoint, with the deadline; the body is read inside it too.
 async function cdpHttp(endpoint, url, timeoutMs, init = {}) {

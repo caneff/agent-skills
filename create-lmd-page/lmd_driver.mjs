@@ -45,7 +45,7 @@
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { DriverError, fail, withTab } from "./cdp.mjs";
+import { DriverError, fail, timeoutFrom, UsageError, withTab } from "./cdp.mjs";
 
 const IMAGE_PLACEHOLDER = "{{IMAGE_ID}}";
 const UPLOAD_DESCRIPTION = "author created";
@@ -61,7 +61,6 @@ const DATE_FIELDS = ["day", "month", "year", "hour", "min", "sec"];
 const EDIT_KEYS = ["title", "code", "difficulty", "labels", "freetags", "codedescr_en", "comment"];
 const VALUE_KEYS = ["slug", "title", "code", "difficulty", "sudoku", "labels", "freetags", "codedescr_en"];
 
-class UsageError extends Error {}
 
 function readText(file, what) {
   try { return readFileSync(file, "utf8"); } catch (e) { fail(`cannot read the ${what} ${file}: ${e.message}`); }
@@ -119,12 +118,14 @@ function readInputs(argv) {
     if (!/^[0-9A-Z]+$/.test(a.edit)) throw new UsageError(`--edit must be an LMD puzzle id (digits and capital letters), got ${JSON.stringify(a.edit)}`);
     if (a.png !== undefined && a["image-id"] !== undefined) throw new UsageError("--png and --image-id do not go together with --edit: give the one image the page shows");
   }
-  const timeoutMs = Number(a["timeout-ms"]);
-  if (!(timeoutMs > 0)) throw new UsageError(`--timeout-ms must be a positive number, got ${a["timeout-ms"]}`);
+  const timeoutMs = timeoutFrom(a["timeout-ms"]);
   const common = { endpoint: a.endpoint.replace(/\/+$/, ""), base: a["base-url"].replace(/\/+$/, ""), timeoutMs };
   const template = readText(a.template, edit ? "page file" : "page template");
-  // LMD saves a long Penpa+ href as an empty one, so the page links its TinyURL (tinyurl.mjs).
-  if (/href\s*=\s*["'][^"'>]*\/penpa-edit\/[#?]/i.test(template)) fail("the page has a Penpa+ link in an href, which LMD would empty: link its TinyURL (tinyurl.mjs)");
+  // LMD saves a long Penpa+ href as an empty one, and which part sets that off is not known, so the page
+  // links a TinyURL (tinyurl.mjs) however the Penpa+ address is written: any path, quoted or not.
+  if (/href\s*=\s*["']?[^"'>\s]*\/penpa-edit(?:\/[^"'>\s]*?)?[#?]/i.test(template)) {
+    fail("the page has a Penpa+ link in an href, where LMD has emptied a long one: link its TinyURL (tinyurl.mjs)");
+  }
   const readPng = () => {
     const png = path.resolve(a.png);
     let size;
