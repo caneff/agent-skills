@@ -220,7 +220,8 @@ def refresh() -> Verdict:
         written = False
     if not written:
         return Verdict(
-            UNKNOWN, f"gemini usage unknown: the cache {helper.CACHE_PATH} was not written"
+            UNKNOWN,
+            f"gemini usage unknown: the cache {helper.CACHE_PATH} was not written",
         )
     return Verdict(PROCEED, "gemini usage cache refreshed")
 

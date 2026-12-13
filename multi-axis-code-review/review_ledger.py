@@ -8,10 +8,6 @@
                              --mutation-id ID --seconds S --status-file PATH
                              [--mutated-file F --old-sha256 H] [--output-file PATH] [--tokens I,O,CW,CR]
                              [--round K] [--ledger PATH]
-    review_ledger.py append  --repo R --ticket N --type gemini-gate
-                             [--skip-reason WHY | --refusal WHY] [--cache DIR] [--ledger PATH]
-    review_ledger.py append  --repo R --type gemini-audit (--record PATH [--refusal WHY] | --skip-reason WHY)
-                             [--ledger PATH]
     review_ledger.py append  --repo R --ticket N --type standards|spec|correctness --skip-reason WHY [--ledger PATH]
     review_ledger.py correct --repo R --ticket N --row ROW_ID --outcome red|green|unknown --reason WHY
                              [--ledger PATH]
@@ -67,27 +63,20 @@ finding's number, or its severity's initial and number among that severity; a sp
 row: no findings, counted in `report`'s `refused` column and never in `clean passes`. A `.out` whose
 findings cannot be read is `unknown`, never empty.
 
-Gemini rows from `append` are the ones `implement/gemini-gate-run.py` writes from the worker's wave, one per pass. The pass's
-record's `tokens` (the session's totals, `unknown` where `agy` gave no figure) go into the row's
-`session_tokens`, an audit record's too. The
-record carries `usage_before` and `usage_after`, each `<percent> <resetsAt>` as `implement/gemini-usage-gate.py
---percent` prints it from a live read, taken just before the launch and just after the run. `append --type
-gemini-gate` and `harvest` both read them into the row's usage change, the percentage points between the two
-readings of one window (the reset time names the window). A reading that is missing, unreadable or failed, two
-readings of different windows, and a percentage that fell are `unknown` with the reason, never zero; usage is
-per account, so other Gemini use during the pass is counted in it. A pass not launched (the weekly limit, a
-spent budget) is appended with `--skip-reason` and no record: zero wall clock and a known zero change, findings
-status `skipped`, counted in `report`'s `skipped` column and never in `clean passes`. A run the gate refuses
-as raced or stale is appended with `--refusal WHY`: its findings describe a diff the PR no longer has, so
-the row holds none and counts as refused, and a later `harvest` keeps it.
-
-An audit row (#1361) is the weekly audit's one run over the merged PRs that skipped the
-gate: `append --type gemini-audit --record PATH`, no ticket. The
-record is a JSON object holding `prs` (the PR numbers), `range` (the diff range reviewed), `status`,
-`started`, `completed`, `usage_before` and `usage_after`; findings come from the `.out` beside it.
-Its usage change, refusal and skip follow the pass rows' rules above. Its findings' outcomes are
-`unknown`: the controller confirms each by reading the code and files a ticket, which this row does
-not join. `report` gives it its own row and counts its PRs under `audited PRs`.
+The Gemini pass and its weekly audit were retired (#2582): no `append` writes a `gemini-gate` or
+`gemini-audit` row now, and every reader still reads the rows already written. Those rows hold what
+the record of each run held: `session_tokens` (the session's totals, `unknown` where `agy` gave
+no figure), and a usage change computed from `usage_before` and `usage_after`, each `<percent>
+<resetsAt>` as `implement/gemini-usage-gate.py --percent` prints it, taken just before the launch
+and just after the run. The change is the percentage points between the two readings of one
+window (the reset time names the window). A reading that is missing, unreadable or failed, two
+readings of different windows, and a percentage that fell are `unknown` with the reason, never
+zero; `harvest` reads a pass record's readings the same way. A pass not launched was written with
+`--skip-reason` and no record: zero wall clock and a known zero change, findings status `skipped`,
+counted in `report`'s `skipped` column and never in `clean passes`. A run refused as raced or stale
+carries `refusal`: the row holds no findings and counts as refused, and a later `harvest` keeps it.
+An audit row covers the merged PRs that skipped the pass, no ticket: `prs`, `range`, findings
+whose outcomes are `unknown`; `report` gives it its own row and counts its PRs under `audited PRs`.
 
 A row type the ledger does not know stops every reader and writer with a non-zero exit naming it: a
 skipped row would read as a review that never ran. `migrate` is the one-time move of the retired pass's
@@ -2248,76 +2237,6 @@ def _usage_delta(before_text, after_text) -> dict:
     }
 
 
-def cmd_append_gate(args) -> int:
-    """Write the row of the Gemini pass that just ran, or of one that was skipped. A pass's row is
-    what `harvest` writes for its record, usage change included: the record carries the two
-    readings `implement/gemini-gate-run.py` took around the pass. `--refusal` marks a run the gate refused
-    (raced, stale): it cost usage but its findings describe a diff the PR no longer has."""
-    repo = fold_repo(args.repo)
-    if args.skip_reason is not None:
-        if (
-            not args.skip_reason.strip()
-            or args.refusal is not None
-            or args.cache is not None
-        ):
-            print(
-                "review_ledger append: --skip-reason is a non-empty reason, alone: a pass not launched has "
-                "no record to read",
-                file=sys.stderr,
-            )
-            return 2
-        stem = f"gemini-skipped-{args.ticket}-{_GEMINI_PHASE}"
-        mine = [
-            new_row(
-                f"{repo}/{args.ticket}/{args.type}/1/{stem}",
-                repo,
-                [args.ticket],
-                args.type,
-                1,
-                stem,
-                [],
-                {"status": "skipped", "reason": args.skip_reason},
-                [],
-                cost=not_launched_cost("pass"),
-                own_keys={"skip_reason": args.skip_reason},
-            )
-        ]
-    else:
-        try:
-            rows, _ = harvest_cache(
-                args.cache or REVIEWS_ROOT, None, only=(args.repo, args.ticket)
-            )
-        except (FileNotFoundError, ValueError) as e:
-            print(f"review_ledger append: {e}", file=sys.stderr)
-            return 2
-        mine = [
-            r
-            for r in rows
-            if r["type"] == args.type
-            and r["run_id"].endswith(
-                f"gemini-adversarial-{args.ticket}-{_GEMINI_PHASE}"
-            )
-        ]
-        if len(mine) != 1:
-            print(
-                f"review_ledger append: {len(mine)} Gemini record(s) for {args.type} of {args.repo} #{args.ticket} "
-                f"under {args.cache or REVIEWS_ROOT}: expected exactly one",
-                file=sys.stderr,
-            )
-            return 2
-        if args.refusal is not None:
-            if not args.refusal.strip():
-                print(
-                    "review_ledger append: --refusal needs the reason", file=sys.stderr
-                )
-                return 2
-            row = mine[0]
-            row["findings"] = []
-            _set_findings_field(row, {"status": "refused", "reason": args.refusal})
-            row["refusal"] = args.refusal
-    return _write_appended(args, mine)
-
-
 def cmd_append_axis_skip(args) -> int:
     """Write the row of a review axis that was switched off for this PR (the ablation), so the
     escape measure can attribute a later bug to the missing review. It reads no cache and costs
@@ -2345,112 +2264,6 @@ def cmd_append_axis_skip(args) -> int:
         own_keys={"skip_reason": args.skip_reason},
     )
     return _write_appended(args, [row])
-
-
-def cmd_append_audit(args) -> int:
-    """Write the row of the weekly Gemini audit that just ran, or of one not launched. It covers many
-    PRs and no one ticket, so it carries `prs` and `range` from its record in place of a ticket."""
-
-    def refuse(why: str) -> int:
-        print(f"review_ledger append: {AUDIT_TYPE}: {why}", file=sys.stderr)
-        return 2
-
-    if (args.record is None) == (args.skip_reason is None):
-        return refuse("give exactly one of --record and --skip-reason")
-    repo = fold_repo(args.repo)
-    if args.skip_reason is not None:
-        if not args.skip_reason.strip() or args.refusal is not None:
-            return refuse(
-                "--skip-reason is a non-empty reason, alone: an audit not launched has no record"
-            )
-        stem = f"gemini-audit-skipped-{datetime.now(UTC).strftime('%Y%m%dT%H%M%S%fZ')}"
-        row = new_row(
-            f"{repo}/audit/{AUDIT_TYPE}/1/{stem}",
-            repo,
-            [],
-            AUDIT_TYPE,
-            1,
-            stem,
-            [],
-            {"status": "skipped", "reason": args.skip_reason},
-            [],
-            cost=not_launched_cost("audit"),
-            origin="append",
-            own_keys={"skip_reason": args.skip_reason, "prs": [], "range": None},
-        )
-    else:
-        try:
-            rec = json.loads(args.record.read_text())
-        except (OSError, ValueError) as e:
-            return refuse(f"record {args.record}: {e}")
-        if (
-            not isinstance(rec, dict)
-            or not isinstance(rec.get("prs"), list)
-            or not all(isinstance(n, int) for n in rec["prs"])
-            or not isinstance(rec.get("range"), str)
-        ):
-            return refuse(
-                f"record {args.record} needs `prs`, a list of PR numbers, and `range`, a string"
-            )
-        findings = []
-        out = args.record.with_suffix(".out")
-        parsed, fstatus = _gemini_run_status(
-            rec.get("status"),
-            out.read_text(errors="replace") if out.is_file() else None,
-        )
-        if fstatus["status"] != "refused" and args.refusal is not None:
-            if not args.refusal.strip():
-                return refuse("--refusal needs the reason")
-            parsed, fstatus = None, {"status": "refused", "reason": args.refusal}
-        unconfirmed = Joined.unknown(
-            "the controller confirms an audit finding by reading the code; not joined here"
-        )
-        for k, f in enumerate(parsed or [], 1):
-            findings.append(
-                {
-                    **_finding_entry(
-                        f"{AUDIT_TYPE}-{k}",
-                        f["severity"],
-                        unconfirmed,
-                        f["file"],
-                        f["title"],
-                    ),
-                    "overlap": "unique",
-                    "k": 1,
-                }
-            )
-        stem = args.record.stem
-        row = new_row(
-            f"{repo}/audit/{AUDIT_TYPE}/1/{stem}",
-            repo,
-            [],
-            AUDIT_TYPE,
-            1,
-            stem,
-            findings,
-            fstatus,
-            [str(args.record)],
-            cost={
-                "tokens": dict(_GEMINI_TOKENS),
-                "wall_clock": _gemini_wall(rec),
-                "usage_delta": _usage_delta(
-                    rec.get("usage_before"), rec.get("usage_after")
-                ),
-            },
-            origin="append",
-            own_keys={
-                "prs": rec["prs"],
-                "range": rec["range"],
-                **_session_tokens(rec),
-                **({"refusal": args.refusal} if args.refusal else {}),
-            },
-        )
-    try:
-        update_ledger(args.ledger, lambda ledger: ledger.update({row["row_id"]: row}))
-    except ValueError as e:
-        return refuse(str(e))
-    print(f"appended 1 row to {args.ledger}: {row['row_id']}")
-    return 0
 
 
 def _write_appended(args, mine: list[dict], refresh: list[dict] = ()) -> int:
@@ -2523,14 +2336,10 @@ def cmd_append(args) -> int:
     own `append --type verification` refilled them; the type is still accepted, for that
     history.)"""
     family = append_family(args.type)
-    if family == "audit":
-        return cmd_append_audit(args)
     if family == "axis" and args.skip_reason is not None:
         return cmd_append_axis_skip(args)
     if family == "mutation":
         return cmd_append_mutation(args)
-    if family == "gate":
-        return cmd_append_gate(args)
     args.cache = args.cache or REVIEWS_ROOT
     try:
         rows = _harvest_for_append(args)
@@ -3313,10 +3122,6 @@ def append_family(row_type: str) -> str:
     """Which `append` writer a type goes to, and so which flags it takes (`_APPEND_FLAGS`)."""
     if row_type in MUTATION_TYPES:
         return "mutation"
-    if row_type == AUDIT_TYPE:
-        return "audit"
-    if row_type == GATE_TYPE:
-        return "gate"
     return "axis" if row_type in SKIPPABLE_AXES else "verification"
 
 
@@ -3325,12 +3130,12 @@ def append_family(row_type: str) -> str:
 _APPEND_ARGS = {
     "--ticket": (
         {"type": int, "required": True},
-        ("axis", "verification", "mutation", "gate"),
+        ("axis", "verification", "mutation"),
     ),
     "--round": ({"type": int, "default": 1}, ("axis", "verification", "mutation")),
     "--cache": (
         {"type": Path, "help": f"default {REVIEWS_ROOT}"},
-        ("axis", "verification", "gate"),
+        ("axis", "verification"),
     ),
     "--transcripts": (
         {"type": Path, "help": f"default {DEFAULT_TRANSCRIPTS}"},
@@ -3360,20 +3165,13 @@ _APPEND_ARGS = {
         {"help": f"a worker's mutation-pass tokens: {','.join(TOKEN_KINDS)}"},
         ("mutation",),
     ),
-    "--refusal": (
-        {"help": "the run was refused (raced, stale), and why; its usage still counts"},
-        ("gate", "audit"),
-    ),
     "--skip-reason": (
         {"help": "the run was not launched, and why; nothing is read"},
-        ("axis", "gate", "audit"),
-    ),
-    "--record": (
-        {"type": Path, "help": "the audit run's record; its .out sits beside it"},
-        ("audit",),
+        ("axis",),
     ),
 }
-APPEND_CHOICES = APPEND_TYPES + MUTATION_TYPES + (GATE_TYPE, AUDIT_TYPE)
+# `gemini-gate` and `gemini-audit` rows are still read; #2582 retired the pass, so none is appended.
+APPEND_CHOICES = APPEND_TYPES + MUTATION_TYPES
 
 
 def parse_append(argv: list[str]) -> argparse.Namespace:

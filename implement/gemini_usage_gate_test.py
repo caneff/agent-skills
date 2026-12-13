@@ -18,9 +18,6 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
-import fixture_identity
-
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from gemini_usage_fixtures import (
@@ -132,7 +129,9 @@ def test_a_five_hour_bucket_with_no_reading_still_reads(monkeypatch, tmp_path, m
     live_home(monkeypatch, tmp_path)
     put_cache(tmp_path, make())
     assert gate_module().reading() is not None
-    assert not (tmp_path / "agy-called").exists(), "a fresh weekly reading needs no refresh"
+    assert not (tmp_path / "agy-called").exists(), (
+        "a fresh weekly reading needs no refresh"
+    )
 
 
 # Q15 (spec #2241): `agy` reports a week nothing has drawn on as a fraction of exactly 1 with a

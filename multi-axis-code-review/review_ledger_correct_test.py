@@ -171,9 +171,9 @@ def test_refuses_a_row_that_is_not_a_mutation_row(tmp_path):
         "--ticket",
         7,
         "--type",
-        "gemini-gate",
+        "standards",
         "--skip-reason",
-        "size",
+        "ablation",
         "--ledger",
         ledger,
     )

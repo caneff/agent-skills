@@ -20,7 +20,8 @@ from drain_sandbox import HERE, SPEC, write
 def ticket_render_module():
     """`implement/ticket_render_program.py`, whose `FETCH_RE` finds the ticket render in the skill."""
     spec = importlib.util.spec_from_file_location(
-        "ticket_render_program", Path(HERE).parent / "implement" / "ticket_render_program.py"
+        "ticket_render_program",
+        Path(HERE).parent / "implement" / "ticket_render_program.py",
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
