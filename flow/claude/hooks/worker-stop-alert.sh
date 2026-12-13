@@ -339,7 +339,7 @@ IFS=$'\t' read -r verdict stop turn < <(entries | jq -r --arg c "$controller" \
 # it and the transcript alone reads its worker as silent. The mark goes in the
 # log before the decision goes out, so a log that cannot be written holds nobody
 # rather than looping. The message names the rule and does not restate it:
-# implement/SKILL.md § Control is its home.
+# controller-variants.md is its home.
 hold_without_pr() {
   local key="$session"$'\t'"no-pr" cwd ws branch job prs state open t
   grep -qF -- "$key"$'\t'"held" "$log" 2>/dev/null && return 0
@@ -368,7 +368,7 @@ print(drain.live_job(sys.argv[2]) or "")' "$hook_dir/../../../drain" "$ws" 2>/de
   done
   [ -n "$open" ] || return 0
   worker_alert_logline "$log" "$key" held "#$n: stopped with nothing running and no open PR on $branch" || return 0
-  jq -nc --arg r "You are stopping with nothing running, no open PR on $branch and #$open open. Your controller is drain, so nobody answers a question left in this pane. Read the paragraph that starts 'A controller named drain is no session' in ~/.agents/skills/implement/SKILL.md § Control and act on it now: it says which stops you decide yourself and finish with a PR, and which end with no PR. You are sent back once only." \
+  jq -nc --arg r "You are stopping with nothing running, no open PR on $branch and #$open open. Your controller is drain, so nobody answers here. Read the paragraph that starts 'A controller named drain is no session' in ~/.agents/skills/implement/references/controller-variants.md and act on it now: it says which stops you decide yourself and finish with a PR, and which end with no PR. You are sent back once only." \
     '{decision:"block", reason:$r}'
 }
 

@@ -23,7 +23,8 @@ Exit 0 merges.
 **Exit 75** (`EX_TEMPFAIL`, "try again later") says "not now": drain defers
 the PR and tries it again later, as `drain/CONTRACT.md` states
 (#2035). A worker's own run and a session controller's merge run read it
-the same way (`implement/SKILL.md` § Review step 3 and § The merge step 3,
+the same way (`implement/references/review.md` § Review step 3 and
+`implement/references/merge.md` § The merge step 3,
 #2038). Every other non-zero exit is a failed build. A repo's step that
 cannot run now, such as a live check while OBS streams, exits 75 and prints
 why as its last line, which becomes the PR's `deferred:` note.

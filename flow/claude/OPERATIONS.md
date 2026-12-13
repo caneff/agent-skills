@@ -10,7 +10,7 @@ defines them.
 ## Dispatch
 
 - A ticket becomes a worker through `implement-dispatch`
-  (`implement/SKILL.md` § Dispatch). Why from the dispatcher: a claim made
+  (`implement/references/dispatch.md`). Why: a claim made
   from inside the workspace let two sessions dispatch the same ticket, and a
   brief sent before the trust dialog is accepted lands in the dialog.
 - **The commit-identity guard.** The harness states my email so you can tell
@@ -204,7 +204,7 @@ defines them.
   the remaining workers' agents are still alive and `gh pr list --head
   <branch>` whether each has an open or merged PR, and prints one line per
   worker: `You control implement-143 (sudokupad-art-143, agent working): PR
-  #152 open, not merged — follow implement/SKILL.md § The merge; cleanup:
+  #152 open, not merged — follow implement/references/merge.md § The merge; cleanup:
   <line>`. Both queries share one 12s deadline (under the hook's own 15s
   timeout in `settings.json`), so a worker whose query never got its turn is
   printed `unchecked` rather than silently dropped or misread as `herdr`/`gh`

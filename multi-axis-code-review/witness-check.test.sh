@@ -590,7 +590,7 @@ rc=0; out="$(shim="$scratch/bin-noflock" timeout 20 bash -c "$(declare -f run); 
 # Dated records under docs/research/ describe history and stay.
 doc_files=( "$repo_root/multi-axis-code-review/SKILL.md" "$repo_root"/multi-axis-code-review/briefs/*.md
   "$repo_root/multi-axis-code-review/render-brief.py" "$repo_root/multi-axis-code-review/witness-check.sh"
-  "$repo_root/implement/SKILL.md" "$repo_root"/implement/briefs/*.md "$repo_root/implement/fanout-brief.py"
+  "$repo_root"/implement/{SKILL,references/*,briefs/*}.md "$repo_root/implement/fanout-brief.py"
   "$repo_root/flow/claude/agents/diff-reviewer.md"
   "$repo_root/mutation-audit/witness.sh" "$repo_root"/tests/review_cache_e2e_golden/*.md )
 left="$(grep -nE -e '--mutate <|--mutate "|--mutate \$|defines? `mutate`|defining `mutate`|write one file, outside the checkout|a file outside the checkout defining|worktree add --detach [^ ]*mutation' "${doc_files[@]}" 2>/dev/null | cut -c1-200 || true)"

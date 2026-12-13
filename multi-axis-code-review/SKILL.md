@@ -196,9 +196,9 @@ Every prompt carries only the **diff, the commit list, the spec/standards source
 The brief carries its own report path, `<dir>/review-<axis>-<n>.md` (`render-brief.py` writes it into the brief; append nothing to the prompt for it), `<axis>` being `standards`, `spec` or `correctness`, `<n>` the issue or PR number (§ 4, *`<n>` is always a number*). `/tmp` is wiped at every boot here and herdr workers never set `$CLAUDE_JOB_DIR`, so these reports — the only record of what each reviewer said — need a home that survives: `~/.cache/agent-reviews/<repo>/`. Never point the report at `./.scratch/` or anywhere under the repo — an untracked file there blocks `git worktree remove` (and so `ship`).
 
 A finding whose failure cannot occur here is disputed under
-`implement/SKILL.md` § Review's reachability bar, whatever its rating. Every
+`implement/references/review.md` § Review's reachability bar, whatever its rating. Every
 valid finding is fixed in the PR the review covers, as
-`implement/SKILL.md` § Review, so a reviewer rates in its own axis's words
+that file says, so a reviewer rates in its own axis's words
 and no rating decides whether a finding is fixed.
 
 **Alongside the prose, each reviewer also writes a sidecar** so counting a

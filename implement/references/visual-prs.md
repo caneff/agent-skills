@@ -35,13 +35,13 @@ keeps serving after the merge and the branch's deletion
 image before you commit it: a signed-in name, a token, a private tab or
 someone's chat keeps it out.
 
-On a repo that is not Chris's (`implement/SKILL.md` § Someone else's repo),
+On a repo that is not Chris's (`pr.md` § Someone else's repo),
 commit none. Keep the files in `~/.cache/agent-reviews/<repo>/pr-shots-<n>/`,
 outside the workspace, write `shots not taken: not Chris's repo, files at
 <that path>` in the body's Shots section, and send the controller that line.
 
 Do this after the fix round and the merge of the base, and before the
-`implement/SKILL.md` § Review step 3 suite run, so that run covers the tip you
+`review.md` § Review step 3 suite run, so that run covers the tip you
 report:
 
 ```
@@ -95,7 +95,7 @@ path. A page the controller cannot load even so, because it needs a login, is
 said in the status line as `screenshot not taken: <why>` and handed to Chris
 before the merge, never skipped silently. A PR that changes nothing a user sees
 says `no visual change` in the same line. The seam-rerun skip
-(`implement/SKILL.md` § The merge step 3) never skips the screenshot.
+(`merge-seam.md` § The seam at merge) never skips the screenshot.
 
 **A bug fix** drives the interaction before this shot too, as
 § The worker's shots describes.

@@ -19,7 +19,7 @@ own worker can move.
 
 **A slice's base is `origin/spec-<p>`, not the default branch**, and the
 branch that lands second there is moved by the slice lane's own merge
-(`implement/SKILL.md` § Review), not the rebase below, which would drop the
+(`implement/references/review.md` § Review), not the rebase below, which would drop the
 work already landed on `spec-<p>`. A slice's worker runs:
 
 1. `git fetch origin && git merge --no-edit origin/spec-<p>`.
@@ -33,7 +33,7 @@ work already landed on `spec-<p>`. A slice's worker runs:
 4. Report as step 6 says.
 
 **A branch with dispositions never rebases** either: its `fixed` lines name
-shas that a rebase would rewrite (`implement/SKILL.md` § Review). It has them
+shas that a rebase would rewrite (`implement/references/review.md` § Review). It has them
 when `~/.cache/agent-reviews/<repo>/dispositions-<n>.jsonl` exists or its PR
 body names a last reviewed sha; either one is enough, so a cleared cache does
 not send a reviewed branch to the rebase. Its worker merges
@@ -66,7 +66,7 @@ The losing branch's worker runs these steps, in its own workspace:
    disposable by design.
 6. Report the new tip to the controller, with the commits past the last
    reviewed sha named and classed as any "PR up" does
-   (`implement/SKILL.md` § The PR, *The tip, accounted for*).
+   (`implement/references/pr.md` § The PR, *The tip, accounted for*).
 
 Why step 3 names its paths: `git add -A` stages every tracked modification
 and every untracked file the workspace happens to hold — a diagnostic script,
@@ -170,7 +170,7 @@ question whose answer is "this is filed, build it as it stands". A ruling the
 worker never receives is not a ruling.
 
 The same ordering is the single-ticket lane's, at the step that runs cleanup:
-[`implement/SKILL.md`](~/.agents/skills/implement/SKILL.md) § The merge.
+[`implement/references/merge.md`](~/.agents/skills/implement/references/merge.md) § The merge.
 
 ## The slice gate
 
@@ -182,7 +182,7 @@ its workflow files.
 |---|---|---|
 | Worker before the PR | no local suite run: `selector_check.py command --slice` prints none | the suite run `selector_check.py command --slice --base origin/spec-<p>` prints |
 | "PR up" | no `Seam run at:` line | `Seam run at: <sha>` |
-| Controller at merge | `selector_check.py ci --root . --rev origin/spec-<p>` exits 0 and the head has at least one check; merge on CI green at the approved head (`pr_settle.py`), no rerun when the base moved | the seam rerun, or its skip when the base is already in the head (`implement/SKILL.md` § The merge step 3) |
+| Controller at merge | `selector_check.py ci --root . --rev origin/spec-<p>` exits 0 and the head has at least one check; merge on CI green at the approved head (`pr_settle.py`), no rerun when the base moved | the seam rerun, or its skip when the base is already in the head (`implement/references/merge.md` § The merge step 3) |
 
 A repo that is not declared (the grammar and what counts as one:
 `closing-ticket.md`) keeps the local run and the rerun, with or without CI, so

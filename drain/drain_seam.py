@@ -108,7 +108,7 @@ def worker_ran_on(body):
 def skip_reason(ctx, head, body, main):
     """The `seam rerun skipped:` comment when the rerun would repeat the
     worker's green run, else `None`. These are #1616's three checks
-    (`implement/SKILL.md` § The merge step 3): current main (`main`, read
+    (`implement/references/merge.md` § The merge step 3): current main (`main`, read
     after the fetch) is in `head`, the body's `Seam run at:` sha is `head`,
     and the seam section is the same at both. A fourth keeps the
     rule, in `drain/CONTRACT.md`, that a section declaring no command merges nothing:

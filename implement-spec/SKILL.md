@@ -30,12 +30,12 @@ only bound across runs.
   Chris goes to that session, which rules or relays.
 - **Started by `drain`.** A controller named `drain` is no session
   (`drain` dispatches spec runs too, #1477):
-  `implement/SKILL.md` § Control's rule for it governs, with the integration
+  `implement/references/controller-variants.md` governs it, with the integration
   PR up and this run idle
   as its stop.
 - **Started by typing `/implement-spec` in a session.** No controller sits
   above it. That session merges the integration PR by
-  `implement/SKILL.md` § The merge, and reports to Chris directly. Its first
+  `implement/references/merge.md`, and reports to Chris directly. Its first
   step, before the exploration pass and `runfile.py start`, is the
   integration-branch command:
 
@@ -47,8 +47,9 @@ only bound across runs.
   (§ The integration branch), starting no session, and says which it did.
   A non-zero exit stops the run: report its reason.
 
-Toward its slices it is a controller in every case: what a controller rules
-on is `implement/SKILL.md` § Control, and the merge is that file's § The merge.
+Toward its slices it is always a controller: what one rules on
+is `implement/SKILL.md` § Control, and the merge is
+`implement/references/merge.md`.
 
 ## The exploration pass
 
@@ -199,7 +200,7 @@ slices) and take the resume path below, never `runfile.py start`.
    work back to avoid a rebase. The cost is more conflicts in the merge tail,
    resolved by the later lander: on an `overlap` line, tell the later
    lander's worker the integration branch will move under it; it merges and
-   reruns as `implement/SKILL.md` already has it. Only a hold request holds
+   reruns as `implement` has it. Only a hold request holds
    a clump (this file's § Holding a clump on a shared file), with a `held`
    line giving the reason. A run drains
    **out of ticket order**, because widest closure goes first.
@@ -242,11 +243,11 @@ slices) and take the resume path below, never `runfile.py start`.
    `peak:` line that goes in the status line below. `loop.py box` takes
    `--live <n>`, the workers already running; omitting it is refused.
 8. Dispatch and merge through
-   [`implement`](~/.agents/skills/implement/SKILL.md) § Dispatch, which
+   `implement/references/dispatch.md` § Dispatch, which
    claims the clump and starts the worker, passing `--run <run-id>` on
    every `implement-dispatch`: run the `command` line `loop.py
    dispatch` prints under each pick, which carries it;
-   `implement/SKILL.md` § The merge,
+   `implement/references/merge.md` § The merge,
    which merges and cleans up, is the controller's own step there. The loop
    restates neither grammar. A dispatch that exits **69** is at a cap (the
    box's session cap, or the repo's declared worker cap), not a failure:
@@ -302,7 +303,7 @@ slices) and take the resume path below, never `runfile.py start`.
      A refusal goes back to the subagent with the gate's own lines. Answers,
      findings and refusals all reach it by `SendMessage` to its agent id,
      which resumes it.
-   - **Merge and clean up.** Merge by `implement/SKILL.md` § The merge.
+   - **Merge and clean up.** Merge by `implement/references/merge.md`.
      Its slice substitutions apply. A returned subagent is already stopped, so
      step 4 waits for no idle notice, and its cleanup line is
      `merge-cleanup --repo <primary checkout> --unlock-agent <agent id>
@@ -603,8 +604,8 @@ A spec with more than one slice is built on its **integration branch**,
 gets the same from `--branch-only`, § The dispatcher), and a dispatched run's
 own workspace is on it. Each slice is dispatched onto it: its workspace
 branches from `origin/spec-<n>`, and it builds with TDD, its narrowed seam and
-the pre-report gate but no review wave (`implement/SKILL.md` § Review). This
-run merges each slice PR into `spec-<n>` by `implement/SKILL.md` § The merge
+the pre-report gate but no review wave (`implement/references/slice.md`). This
+run merges each slice PR into `spec-<n>` by `implement/references/merge.md`
 with its slice substitutions; a slice ticket stays open until the
 integration PR closes it.
 
@@ -627,25 +628,25 @@ slices on it.
 4. **One fix round.** This run is the spec's one fix worker, in its own
    workspace on `spec-<n>`: git refuses a second checkout of a branch a
    workspace already holds. It follows steps 2–3 of
-   `implement/SKILL.md` § Review, with the spec number for `<n>`: every finding gets one disposition in
+   `implement/references/review.md`, with the spec number for `<n>`: every finding gets one disposition in
    `dispositions-<spec>.jsonl`, and the run is what
    `python3 ~/.agents/skills/implement/selector_check.py command --root .`
    prints from `spec-<n>`, with `origin/<default>` merged in again: the
-   repo's per-change command, as `implement/SKILL.md` § Review step 3 runs
+   repo's per-change command, as `implement/references/review.md` § Review step 3 runs
    it, the narrowed run and not a full one. The pre-report gate runs the merge
    check on `spec-<n>` keyed on the spec number, so
    `fix-check.sh <spec> spec-<spec>` must exit 0 before the PR goes up.
 5. **The integration PR.** Run step 1's block once more, and open it:
    `gh pr create --base <default> --head spec-<n>`. Its body is
-   `implement/SKILL.md` § The PR's, keyed on the spec number, with a bare
+   `implement/references/pr.md` § The PR's, keyed on the spec number, with a bare
    `Closes #<slice>` line for every slice and a bare `Closes #<spec>`, unless
    the spec stays open once it lands: then no `Closes #<spec>` (the closing
-   check's `--keep-spec-open`, below). Its `Door:` line covers every slice:
+   check's `--keep-spec-open`). Its `Door:` line covers every slice:
    one-way when any slice's PR was.
    Report it to this run's own controller as "PR up" in that section's
    shape, with `fix-check.sh <spec> origin/spec-<spec>` as the controller's
    merge check. The controller merges it unchanged by
-   `implement/SKILL.md` § The merge, with step 5's check that each `Closes`
+   `implement/references/merge.md` § The merge, with step 5's check that each `Closes`
    issue closed; a `ready-for-human` spec hands Chris the merge line.
 
 A one-slice spec gets no integration branch (ruling 3a): its slice branches
@@ -717,7 +718,7 @@ slices recorded no review rows at all, not skip rows.
 
 A run ends with one report, and no sweep ticket: every valid review
 finding was fixed in the PR that raised it, or moved onto the open ticket for
-its component (`implement/SKILL.md` § Review), so no run carries findings
+its component (`implement/references/review.md`), so no run carries findings
 forward. It goes where a message for Chris goes
 (§ The dispatcher, in this file), and a run under `drain` leaves it in its
 pane. Before writing it, run `python3
@@ -785,5 +786,4 @@ above"), and the one closing report. A routine reversible choice is applied on
 the controller's recommendation and listed in the closing report. A worker's
 idle or stop notice and its "PR up" are never relayed, and a duplicate idle
 notification gets no reply at all. The one hand-off is the merge line of a
-`ready-for-human` ticket or a one-way PR, which Chris merges himself (`implement/SKILL.md` §
-The merge).
+`ready-for-human` ticket or a one-way PR, which Chris merges himself (`implement/references/merge.md`).
