@@ -236,8 +236,8 @@ class GhTracker:
         return answer
 
     def native_blockers(self, ticket):
-        """The numbers of `ticket`'s open native blockers, every page. A blocker outside this repo
-        or a malformed entry raises: its number could collide with a local one."""
+        """`ticket`'s open native blockers, every page. An unclosed one elsewhere or a malformed
+        one raises: numbers could collide."""
         out = []
         for b in self._pages(
             self._path(
@@ -247,7 +247,9 @@ class GhTracker:
         ):
             if not isinstance(b, dict) or not isinstance(b.get("number"), int):
                 raise TrackerError("a native blocker came back malformed")
-            if not str(b.get("repository_url") or "").endswith(f"/repos/{self.repo}"):
+            url = str(b.get("repository_url") or "")
+            ours = url.endswith(f"/repos/{self.repo}")
+            if not ours and b.get("state") != "closed":  # closed is met
                 raise TrackerError(
                     f"native blocker #{b['number']} is outside {self.repo}"
                 )

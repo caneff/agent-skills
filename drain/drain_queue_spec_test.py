@@ -144,7 +144,7 @@ def test_a_native_blocker_landed_on_the_slices_own_spec_branch_is_not_an_upstrea
     ]
     ctx = _barren_ctx(issues)
     ctx.tracker._merged = {"spec-1": ["Closes #2"]}
-    buckets = {"blocked": [{"number": 3, "blockers": [], "why": "native dependencies"}]}
+    buckets = {"upstream": [], "blocked": [{"number": 3, "blockers": [], "why": "native dependencies"}]}
     assert drain_queue.upstream_specs(
         ctx, {i["number"]: i for i in issues}, buckets, {1}
     ) == (

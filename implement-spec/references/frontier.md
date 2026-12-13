@@ -166,9 +166,12 @@ into `spec-<parent>` (`gh pr list --base spec-<parent> --state merged`; GitHub's
 closing references stay empty off the default branch, so the body is the
 record, and a clump's PR names every ticket it closes). A ticket with no
 `spec` parent is never freed this way, and neither is one whose blocker
-landed on another spec's branch. Native blockers are listed, every page, from
-`issues/<n>/dependencies/blocked_by`; one outside this repo, or a malformed
-entry, is a list that cannot be read. Every lookup fails closed: a call that
+landed on another spec's branch. A ticket whose open blockers **all** landed
+on other specs' branches is its own state, `upstream` (#2485): still not
+freed, and its entry names each blocker and the branch. Native blockers are listed, every page, from
+`issues/<n>/dependencies/blocked_by`; an unclosed one outside this repo, or a
+malformed entry, is a list that cannot be read. A closed one is met wherever
+it lives (#2485). Every lookup fails closed: a call that
 did not answer leaves the ticket `blocked`, its entry saying `landing lookup
 failed`.
 

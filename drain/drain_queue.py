@@ -101,7 +101,7 @@ def barren_specs(ctx, issues, buckets, specs):
         return {}
     blocked = {
         t["number"]: (name, t)
-        for name in ("blocked", "unresolved")
+        for name in ("blocked", "upstream", "unresolved")
         for t in buckets[name]
     }
     held, unread = {n: [] for n in barren}, []
@@ -156,7 +156,7 @@ def upstream_specs(ctx, issues, buckets, specs):
             else None
         )
 
-    for t in buckets["blocked"]:
+    for t in [*buckets["blocked"], *buckets["upstream"]]:
         issue = issues[t["number"]]
         try:
             spec = parent_spec(issue)
@@ -317,7 +317,7 @@ UNRESOLVED = "blocker state unresolved:"  # opens `held_reason`'s wording for an
 
 
 def held_reason(bucket, entry, native=()):
-    """Why a `blocked` or `unresolved` frontier entry is held, the one wording `passed_over`
+    """Why a `blocked`, `upstream` or `unresolved` frontier entry is held, the one wording `passed_over`
     and `barren_specs` share. `native` is the open native blockers read for an entry whose
     own list is empty (a native dependency)."""
     if bucket == "unresolved":
@@ -332,7 +332,7 @@ def passed_over(ctx, issues, buckets):
     """`[(number, why)]` for each open ready ticket that is not in the queue and
     not a slice (its spec run builds it, or `waiting:` / `stranded:` name it)."""
     why = {}
-    for name in ("blocked", "unresolved"):
+    for name in ("blocked", "upstream", "unresolved"):
         for t in buckets[name]:
             # only an entry with no listed blocker is held by a native dependency
             unlisted = name == "blocked" and not t["blockers"]

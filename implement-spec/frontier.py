@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """The frontier of a ticket queue: `python3 implement-spec/frontier.py <owner/repo>
-<label>` prints the open, unclaimed, dispatchable tickets split six ways —
+<label>` prints the open, unclaimed, dispatchable tickets split seven ways —
 
     unblocked   <n> <title>
     blocked     <n> <title>  (blocked by #a, #b)
+    upstream    <n> <title>  (blocked by #a, landed on another spec's branch)
     unresolved  <n> <title>  (<why>)
     spec        <n> <title>  (a spec parent: dispatch with ... --spec <n> ...)
     slice       <n> <title>  (a slice of spec #<p>: hand off with ... --spec <p> ...)
@@ -306,13 +307,27 @@ def _is_clear(name, stated):
 
 
 # The buckets `classify` fills, in the order `render` prints them.
-BUCKETS = ("unblocked", "blocked", "unresolved", "spec", "slice", "stranded")
+BUCKETS = (
+    "unblocked",
+    "blocked",
+    "upstream",
+    "unresolved",
+    "spec",
+    "slice",
+    "stranded",
+)
 
 
 def classify(
-    issues, state_of, parent_of, landed_of=None, native_blockers_of=None, repo=None
+    issues,
+    state_of,
+    parent_of,
+    landed_of=None,
+    native_blockers_of=None,
+    repo=None,
+    issue_of=None,
 ):
-    """`{unblocked, blocked, unresolved, spec, slice, stranded}` over
+    """`{unblocked, blocked, upstream, unresolved, spec, slice, stranded}` over
     GitHub issue objects. `state_of(number) -> "open" | "closed" | None` reads a blocker's
     state; `None` means it could not be read, which is unresolved rather than
     a guess. `parent_of(ticket) -> issue | None` reads the ticket's parent
@@ -326,6 +341,8 @@ def classify(
     `native_blockers_of(ticket) -> [numbers]` carry the landed-blocker rule,
     stated in `references/frontier.md`; either raises `TrackerError` when it
     cannot answer, and neither supplied means no blocker has landed.
+    `issue_of(number) -> issue` reads a blocker to find its own spec; without
+    it nothing is `upstream`.
 
     `stranded` is a slice whose parent spec cannot run it: the spec is
     closed, or lives in a repo other than `repo`, where `implement-dispatch
@@ -346,6 +363,39 @@ def classify(
             return landed_of(f"spec-{parent['number']}"), ""
         except tracker_mod.TrackerError as exc:
             return set(), f" (landing lookup failed: {exc})"
+
+    def spec_of(issue):
+        parent = parent_of(issue)
+        if parent and SPEC_LABEL in tracker_mod.labels(parent):
+            return parent["number"]
+        return None
+
+    def landed_elsewhere(issue, open_blockers):
+        """`({blocker: spec}, why)` when every open blocker landed on the branch
+        of a spec that is not this ticket's own, else `(None, why)`: the ticket
+        is still blocked, and `why` names a lookup that failed."""
+        if landed_of is None or issue_of is None or not open_blockers:
+            return None, ""
+        try:
+            own = spec_of(issue)
+            found = {}
+            for n in open_blockers:
+                spec = spec_of(issue_of(n))
+                if spec in (None, own) or n not in landed_of(f"spec-{spec}"):
+                    return None, ""
+                found[n] = spec
+        except tracker_mod.TrackerError as exc:
+            return None, f" (landing lookup failed: {exc})"
+        return found, ""
+
+    def upstream(entry, found):
+        entry["blockers"] = list(found)
+        entry["why"] = (
+            "blocked by "
+            + ", ".join(f"#{n} landed on spec-{s}" for n, s in found.items())
+            + ", not on this ticket's own spec branch: that spec's PR frees it"
+        )
+        return "upstream", True
 
     def native_open(issue, landed):
         """`(open native blockers not landed, why)`. The list is `None` when
@@ -378,7 +428,10 @@ def classify(
                     entry["why"] += ", all landed on the integration branch"
                     native = False
                 else:
-                    entry["why"] += failed + unread
+                    found, other = landed_elsewhere(issue, open_native)
+                    if found:
+                        return upstream(entry, found)
+                    entry["why"] += failed + unread + (other if other != failed else "")
             return ("blocked" if native else "unblocked"), True
         section = blocked_by_section(issue.get("body"))
         if section is None:
@@ -412,6 +465,10 @@ def classify(
             landed, failed = landed_numbers(issue)
             open_blockers = [n for n in open_blockers if n not in landed]
         if open_blockers:
+            found, other = landed_elsewhere(issue, open_blockers)
+            if found:
+                return upstream(entry, found)
+            failed += other if other != failed else ""
             entry["blockers"] = open_blockers
             entry["why"] = "`Blocked by` names an open ticket" + failed
             return "blocked", True
@@ -590,7 +647,7 @@ def settled_listing(tracker, label):
 
 
 def frontier(repo, label, tracker=None):
-    """`(repo, label) -> {unblocked, blocked, unresolved, spec, slice}`, read
+    """`(repo, label) -> {bucket: entries}` over `BUCKETS`, read
     through `tracker` (default: `gh`). Each blocker's state is read once
     however many tickets name it, and so is each parent issue a `Part of`
     line names: slices of one spec share it. The sub-issue link call itself
@@ -608,6 +665,7 @@ def frontier(repo, label, tracker=None):
         landed,
         tracker.native_blockers,
         repo=repo,
+        issue_of=issue_of,
     )
 
 
@@ -638,7 +696,11 @@ def main(argv):
     except tracker_mod.TrackerError as exc:
         print(f"frontier.py: {exc}", file=sys.stderr)
         return 1
-    print(render(buckets))
+    print(
+        render(buckets)
+        or f"nothing on the frontier for label `{argv[2]}` in {argv[1]}: no open "
+        "issue carries it, or each one is claimed, `needs-info` or a PR"
+    )
     return 0
 
 

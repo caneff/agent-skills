@@ -42,7 +42,7 @@ def spec_waiting_on(ctx, spec):
         ) or drain_queue.human_held_specs(ctx, {spec}):
             return []
         blockers = set()
-        for name in ("blocked", "unresolved"):
+        for name in ("blocked", "upstream", "unresolved"):
             for t in buckets[name]:
                 try:
                     if drain_claims.parent_number(ctx, issues[t["number"]]) != spec:
@@ -52,7 +52,7 @@ def spec_waiting_on(ctx, spec):
                 named = (
                     t["blockers"]
                     or drain_queue.native_blockers(ctx, issues[t["number"]])
-                    if name == "blocked"
+                    if name != "unresolved"
                     else ()
                 )
                 if not named:

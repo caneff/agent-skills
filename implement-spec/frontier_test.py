@@ -163,6 +163,7 @@ def numbers(bucket):
 EMPTY = {
     "unblocked": [],
     "blocked": [],
+    "upstream": [],
     "unresolved": [],
     "spec": [],
     "slice": [],
@@ -1709,3 +1710,85 @@ def test_the_pause_between_the_two_listings_is_three_seconds_unless_the_environm
     # drain runs paid 3 s per frontier read.
     assert _settle_seconds(None) == "3.0"
     assert _settle_seconds("0.05") == "0.05"
+
+
+def test_a_closed_blocker_in_another_repo_does_not_hide_the_landed_one_2485():
+    """sudokupad-scripts #1531: its blocker #1530 had landed on spec-1529, and its other blocker
+    was closed, in agent-skills. The list was refused whole, so the ticket stayed blocked."""
+    parent = {"number": 1529, "state": "open", "labels": [{"name": "spec"}],
+              "repository_url": "https://api.github.com/repos/owner/repo"}
+
+    def run(args):
+        path = next(a for a in args if a.startswith("repos/"))
+        if path.endswith("/parent"):
+            return parent
+        return [[blocker(1530), blocker(2251, "closed", repo="other/skills")]]
+
+    got = gh_frontier(
+        [issue(1531, blocked_by=1, total_blocked_by=2)],
+        run=run,
+        landed=lambda base: ["Closes #1530\n"] if base == "spec-1529" else [],
+    )
+    assert numbers(got["slice"]) == [1531], got
+
+
+# -- a blocker landed on another spec's branch (#2485) -------------------------
+
+TWO_SPECS = {2: spec_parent(483), 1: spec_parent(999)}
+
+
+def test_a_blocker_landed_on_another_specs_branch_is_its_own_state_2485():
+    got = read(
+        [issue(2, body=SECTION_ON_1)],
+        states={1: "open"},
+        landed={"spec-999": {1}},
+        parents=TWO_SPECS,
+    )
+    assert numbers(got["upstream"]) == [2], got
+    assert got["blocked"] == got["slice"] == [], got
+    assert got["upstream"][0]["blockers"] == [1], got
+    assert "#1 landed on spec-999" in F.render(got), got
+
+
+def test_a_ticket_with_no_spec_parent_waiting_on_a_landed_slice_is_upstream_2485():
+    got = read(
+        [issue(2, blocked_by=1, total_blocked_by=1)],
+        native={2: [1]},
+        landed={"spec-999": {1}},
+        parents={1: spec_parent(999)},
+    )
+    assert numbers(got["upstream"]) == [2], got
+
+
+def test_one_blocker_landed_elsewhere_beside_an_open_one_stays_blocked_2485():
+    got = read(
+        [issue(2, body="## Blocked by\n\n- #1\n- #3\n")],
+        states={1: "open", 3: "open"},
+        landed={"spec-999": {1}},
+        parents=TWO_SPECS,
+    )
+    assert numbers(got["blocked"]) == [2], got
+    assert got["upstream"] == [], got
+
+
+def test_an_unreadable_other_spec_landing_stays_blocked_and_says_so_2485():
+    got = read(
+        [issue(2, body=SECTION_ON_1)],
+        states={1: "open"},
+        landed={"spec-999": T.TrackerError("boom")},
+        parents=TWO_SPECS,
+    )
+    assert numbers(got["blocked"]) == [2], got
+    assert "landing lookup failed: boom" in got["blocked"][0]["why"], got
+
+
+@pytest.mark.parametrize(
+    "listing",
+    [[], [issue(1, assignees=("me",))]],
+    ids=["empty", "all-claimed"],
+)
+def test_an_empty_frontier_names_the_label_2485(monkeypatch, capsys, listing):
+    monkeypatch.setattr(T, "GhTracker", lambda repo: T.MemoryTracker(listing))
+    monkeypatch.setattr(F, "SETTLE_SECONDS", 0)
+    assert F.main(["frontier.py", "owner/repo", "ready-for-agent"]) == 0
+    assert "`ready-for-agent`" in capsys.readouterr().out
