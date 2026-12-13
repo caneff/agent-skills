@@ -1,6 +1,8 @@
-"""Loading a run file, and each live workspace's real diff."""
+"""What `dispatch` reads and prints: the run file, each live workspace's
+diff, and the dispatch lines."""
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -10,8 +12,139 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dispatch_view
 import holds as holds_mod
 import runfile
-from loop_testlib import REPO, loop_py, make_workspace, run_in
+from loop_testlib import REPO, loop_py, make_workspace, run_file_dispatch, run_in
 from run_fixtures import HOLD_ALL
+
+
+def test_the_cli_dispatch_names_the_widest_clump_first(tmp):
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    with Path(cand).open("w") as fh:
+        json.dump(
+            [
+                {"tickets": [10], "closure": ["a.js"]},
+                {"tickets": [20], "closure": ["b.js", "c.js", "d.js", "e.js"]},
+                {"tickets": [30], "closure": ["f.js", "g.js"]},
+            ],
+            fh,
+        )
+    with Path(live).open("w") as fh:
+        json.dump([], fh)
+    got = loop_py(
+        "dispatch",
+        "--candidates",
+        cand,
+        "--in-flight",
+        live,
+        "--free",
+        "2",
+        "--processes",
+        "4",
+        "--committed-gb",
+        "4",
+    )
+    assert got.returncode == 0, got.stderr
+    lines = [line for line in got.stdout.splitlines() if line.startswith("dispatch")]
+    assert lines == ["dispatch  #20  #20", "dispatch  #30  #30"], got.stdout
+
+
+def test_each_pick_prints_its_implement_dispatch_command_carrying_the_run(tmp):
+    # A run's --run on every plain dispatch was prose only: the command the
+    # controller runs is printed here, with the run id dispatch was itself
+    # given. It also carries the run's recorded target checkout, not the
+    # cwd's: `implement-dispatch` resolves issue numbers against a
+    # checkout, and the cwd may be another repo.
+    target = str(Path(tmp, "target").resolve())
+    Path(target).mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", target], check=True)
+    cand, live, env = run_file_dispatch(tmp, ("none",), repo=target)
+    with Path(cand).open("w") as fh:
+        json.dump([{"tickets": [500, 502], "closure": ["fresh.py"]}], fh)
+    got = loop_py(
+        "dispatch",
+        "--candidates",
+        cand,
+        "--in-flight",
+        live,
+        "--run",
+        "run-t",
+        "--free",
+        "2",
+        "--processes",
+        "4",
+        "--committed-gb",
+        "4",
+        env=env,
+    )
+    assert got.returncode == 0, got
+    commands = [line for line in got.stdout.splitlines() if line.startswith("command")]
+    assert commands == [
+        f"command   implement-dispatch 500 502 --clump --run run-t --repo {target}"
+    ], got.stdout
+
+
+def test_the_printed_command_shell_quotes_a_target_path_with_a_space_1190(tmp):
+    target = str(Path(tmp, "a repo").resolve())
+    Path(target).mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", target], check=True)
+    cand, live, env = run_file_dispatch(tmp, ("none",), repo=target)
+    got = loop_py(
+        "dispatch",
+        "--candidates",
+        cand,
+        "--in-flight",
+        live,
+        "--run",
+        "run-t",
+        "--free",
+        "2",
+        "--processes",
+        "4",
+        "--committed-gb",
+        "4",
+        env=env,
+    )
+    assert got.returncode == 0, got
+    assert f"--run run-t --repo '{target}'" in got.stdout, got.stdout
+
+
+def test_dispatch_refuses_a_run_file_that_names_no_target_repo_1190(tmp):
+    # A run file from before the field loads, but a command printed without
+    # `--repo` would claim against the cwd's origin: refuse, never omit.
+    cand, live, env = run_file_dispatch(tmp, ("none",), legacy=True)
+    got = loop_py(
+        "dispatch",
+        "--candidates",
+        cand,
+        "--in-flight",
+        live,
+        "--run",
+        "run-t",
+        "--free",
+        "2",
+        "--processes",
+        "4",
+        "--committed-gb",
+        "4",
+        env=env,
+    )
+    assert got.returncode == 1, got
+    assert "names no target repo" in got.stderr, got.stderr
+    assert "implement-dispatch" not in got.stdout, got.stdout
+
+
+def test_a_closed_clump_is_not_diffed():
+    asked = []
+    live = [
+        {
+            "tickets": [9],
+            "workspace": "/w/9",
+            "closure": ["a"],
+            "closed": "nested spec run",
+        }
+    ]
+    got = dispatch_view.with_workspace_diffs(live, lambda ws: asked.append(ws) or ["z"])
+    assert asked == [] and holds_mod.paths(got[0]) == {"a"}, (asked, got)
 
 
 def test_load_run_reads_a_run_file_and_wraps_its_refusal_as_a_loop_error(tmp):

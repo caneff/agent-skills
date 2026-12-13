@@ -8,7 +8,6 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import holds as holds_mod
 import runfile
 from run_fixtures import drop_job, drop_repo_field
 
@@ -40,12 +39,6 @@ def candidates_781():
         {"tickets": [458], "closure": ["examples/whisper.js", HOT]},
         {"tickets": [501], "closure": ["tests/all.sh"]},
     ]
-
-
-def picked_for(candidates, in_flight, free, holds=None):
-    return holds_mod.picks(
-        holds_mod.frontier(candidates, in_flight, holds), free, holds
-    )[0]
 
 
 def parked_455():
@@ -186,19 +179,6 @@ def in_flight_clumps(job=None, other=None):
             "job": other,
         },
     ]
-
-
-def dispatch_files(tmp, job, candidate_closure="fresh.py"):
-    """The two files `loop.py dispatch` reads: one fresh candidate, and the
-    live clumps as the run file holds them — each with its worker's job
-    state, and its closure re-resolved at dispatch."""
-    cand = str(Path(tmp, "candidates.json"))
-    live = str(Path(tmp, "live.json"))
-    with Path(cand).open("w") as fh:
-        json.dump([{"tickets": [500], "closure": [candidate_closure]}], fh)
-    with Path(live).open("w") as fh:
-        json.dump(in_flight_clumps(job=job, other=NO_JOB), fh)
-    return cand, live
 
 
 def run_file_dispatch(tmp, recorded, repo=REPO, legacy=False):

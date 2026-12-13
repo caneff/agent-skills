@@ -8,7 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import holds as holds_mod
 import seat_box
-from loop_testlib import NO_JOB, in_flight_clumps
+from loop_testlib import NO_JOB, in_flight_clumps, make_workspace, run_in
 
 
 def git_stub(
@@ -31,10 +31,10 @@ def git_stub(
 
 
 def seat(run):
-    """`seat_box.seat` with the default branch the stub answers (`git_stub`'s `head`)."""
-    return seat_box.seat(
-        run, default=getattr(run, "default", None) or seat_box.origin_default
-    )
+    """`seat_box.seat` with the default branch the stub answers
+    (`git_stub`'s `head`)."""
+    default = getattr(run, "default", None) or seat_box.origin_default
+    return seat_box.seat(run, default=default)
 
 
 def test_seat_accepts_a_primary_checkout_on_its_default_branch():
@@ -145,3 +145,22 @@ def test_a_job_record_that_is_not_one_is_refused(record):
     with pytest.raises(holds_mod.LoopError) as exc:
         seat_box.core_room(2, in_flight_clumps(job=record, other=NO_JOB))
     assert "#351" in str(exc.value)
+
+
+def test_origin_default_reads_the_repo_it_is_given_and_never_assumes_main(tmp):
+    work = make_workspace(tmp, [], default="trunk")
+    assert seat_box.origin_default(work) == "origin/trunk"
+    run_in(work, "git", "remote", "set-head", "origin", "-d")
+    with pytest.raises(holds_mod.LoopError) as exc:
+        seat_box.origin_default(work)
+    assert "git remote set-head origin -a" in str(exc.value)
+
+
+def test_a_leaked_git_dir_does_not_repoint_the_loops_git(tmp, monkeypatch):
+    work = make_workspace(tmp, [], default="trunk")
+    want = run_in(work, "git", "branch", "--show-current").strip()
+    other = str(Path(tmp, "other"))
+    run_in(tmp, "git", "init", "-q", "-b", "elsewhere", other)
+    monkeypatch.setenv("GIT_DIR", str(Path(other, ".git")))
+    assert want != "elsewhere"
+    assert seat_box.git(["branch", "--show-current"], cwd=work).strip() == want

@@ -195,8 +195,9 @@ def with_run_jobs(in_flight, run):
     holds no record for is refused here by name, `runfile.py clump` being the
     fix — unless its tickets overlap a clump registered under another key,
     which `runfile.py clump` would refuse, so that refusal names the overlap
-    instead; a registered clump with no `job` gets `None`, which `job_cores`
-    refuses naming `runfile.py job`. `run` is the loaded run file."""
+    instead; a registered clump with no `job` gets `None`, which
+    `seat_box.job_cores` refuses naming `runfile.py job`. `run` is the loaded
+    run file."""
     run_id = run["run_id"]
     entries = {min(entry["tickets"]): entry for entry in run["clumps"]}
     owner = {

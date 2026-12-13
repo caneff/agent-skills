@@ -414,8 +414,9 @@ def body(
 
 
 def default_branch(root):
-    """`<default>` off the repo's `origin/HEAD` by `seat_box.origin_default`, the
-    run's own reader, or None when git cannot say."""
+    """`<default>` off the repo's `origin/HEAD` by
+    `seat_box.origin_default`, the run's own reader, or None when git cannot
+    say."""
     try:
         ref = origin_default(root)
     except LoopError:

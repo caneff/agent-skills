@@ -1,13 +1,22 @@
-"""The frontier and the picks: which clumps are dispatchable."""
+"""The frontier and the picks: which clumps are dispatchable, hub files
+and what the hold reads of a closure."""
 
 import json
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import holds as holds_mod
-from loop_testlib import HOT, candidates_781, loop_py, parked_455, picked_for
+from loop_testlib import HOT, NO_JOB, candidates_781, loop_py, parked_455
 from run_fixtures import HOLD_ALL
+
+
+def picked_for(candidates, in_flight, free, holds=None):
+    return holds_mod.picks(
+        holds_mod.frontier(candidates, in_flight, holds), free, holds
+    )[0]
 
 
 def test_a_clump_sharing_a_file_with_a_live_workspace_is_off_the_frontier():
@@ -197,3 +206,264 @@ def test_a_live_workspace_holds_a_clump_naming_its_directory():
     assert len(state["held"]) == 1, state["held"]
     assert state["held"][0]["holder"] == 655
     assert state["held"][0]["over"] == ["examples/hit-counts/build_size.py"]
+
+
+def test_picks_takes_the_widest_closure_first():
+    # Two free slots, three independent candidates (no collisions) with
+    # closure sizes 1, 4 and 2 in ticket order — the widest goes out first,
+    # then the next-widest, ahead of ticket order.
+    candidates = [
+        {"tickets": [10], "closure": ["a.js"]},
+        {"tickets": [20], "closure": ["b.js", "c.js", "d.js", "e.js"]},
+        {"tickets": [30], "closure": ["f.js", "g.js"]},
+    ]
+    picked, held = holds_mod.picks(holds_mod.frontier(candidates, []), 2)
+    assert [c["tickets"] for c in picked] == [[20], [30]]
+    assert held == []
+
+
+def test_a_wide_clump_held_by_a_live_workspace_stays_off_the_frontier():
+    # The widest-first sort runs inside `picks`, on what `frontier` already
+    # filtered — a regression that moved the sort above the frontier's
+    # exclusion would dispatch #20 straight into #455's collision. #20 is
+    # the widest candidate here and still held; #30, the narrower one, is
+    # what goes out.
+    candidates = [
+        {"tickets": [20], "closure": ["b.js", "c.js", "d.js", HOT]},
+        {"tickets": [30], "closure": ["f.js", "g.js"]},
+    ]
+    picked = picked_for(candidates, parked_455(), 2, HOLD_ALL)
+    assert [c["tickets"] for c in picked] == [[30]]
+
+
+def test_the_cli_names_a_same_tick_collision_as_a_held_line(tmp):
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    with Path(cand).open("w") as fh:
+        json.dump(candidates_781(), fh)
+    with Path(live).open("w") as fh:
+        json.dump([], fh)
+    got = loop_py(
+        "dispatch",
+        "--candidates",
+        cand,
+        "--in-flight",
+        live,
+        "--free",
+        "4",
+        "--processes",
+        "4",
+        "--committed-gb",
+        "4",
+    )
+    assert got.returncode == 0, got
+    assert "dispatch  #452" in got.stdout, got.stdout
+    assert "dispatch  #501" in got.stdout, got.stdout
+    # No hold requested: the overlap is said, and both still go out (#2357).
+    assert "dispatch  #457" in got.stdout, got.stdout
+    assert "dispatch  #458" in got.stdout, got.stdout
+    assert (
+        f"overlap   #457  dispatched past #452 this tick  over {HOT}"
+    ) in got.stdout, got.stdout
+    assert "held" not in got.stdout, got.stdout
+
+
+def test_the_cli_holds_a_same_tick_collision_when_a_hold_was_requested(tmp):
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    Path(cand).write_text(json.dumps(candidates_781()))
+    Path(live).write_text("[]")
+    got = loop_py(
+        "dispatch", "--candidates", cand, "--in-flight", live, "--free", "4",
+        "--processes", "4", "--committed-gb", "4", holds=(457,),
+    )  # fmt: skip
+    assert got.returncode == 0, got
+    assert "dispatch  #452" in got.stdout and "dispatch  #458" in got.stdout
+    assert "dispatch  #457" not in got.stdout, got.stdout
+    assert (
+        "held      #457  by #452 this tick  over "
+        f"{HOT}: ruled: wait for the live worker"
+    ) in got.stdout, got.stdout
+
+
+def test_picks_takes_nothing_when_no_slot_is_free():
+    assert picked_for(candidates_781(), [], 0) == []
+
+
+def test_a_landing_frees_its_slot_without_waiting_for_the_other_clump():
+    # #501 lands while #455 is still parked: the recomputed frontier is the
+    # blocked family, so the freed slot stays empty rather than colliding —
+    # and the run drains out of ticket order.
+    left = [c for c in candidates_781() if c["tickets"] != [501]]
+    assert picked_for(left, parked_455(), 1, HOLD_ALL) == []
+    # #455 lands too, and the same call now fills from the family it held.
+    assert [c["tickets"] for c in picked_for(left, [], 1, HOLD_ALL)] == [[452]]
+
+
+def test_a_clump_clumped_by_subtree_is_checked_on_its_named_files():
+    # Subtree mode resolves no closure, so `closure.py` emits `files` and no
+    # `closure` key. The exclusion still has to read something.
+    candidates = [{"tickets": [601], "files": ["examples/thermo.js"]}]
+    live = [
+        {
+            "tickets": [455],
+            "workspace": "/w/implement-455",
+            "agent": "run-455",
+            "files": ["examples/thermo.js"],
+        }
+    ]
+    assert picked_for(candidates, live, 1, HOLD_ALL) == []
+
+
+def test_the_hot_shared_file_is_the_only_hub():
+    # A hub is a file in two or more candidates' closures. `tests/all.sh` sits
+    # in one, so it is not a hub however central it looks.
+    assert holds_mod.hubs(candidates_781() + parked_455()) == {HOT}
+
+
+def test_a_landing_that_touched_a_hub_asks_for_full_re_exploration():
+    assert (
+        holds_mod.hub_landing(
+            ["examples/renban.js", HOT], holds_mod.hubs(candidates_781())
+        )
+        is True
+    )
+
+
+def test_a_landing_that_touched_no_hub_does_not():
+    assert (
+        holds_mod.hub_landing(["tests/all.sh"], holds_mod.hubs(candidates_781()))
+        is False
+    )
+    assert holds_mod.hub_landing([], holds_mod.hubs(candidates_781())) is False
+
+
+def test_the_exclusion_reads_the_closure_and_not_the_named_files():
+    # `closure.py` in closure mode emits both keys, and the closure is the
+    # wider one: a candidate whose *named* files miss the live workspace
+    # entirely still collides through the file that includes them. Reading
+    # `files` here would under-detect exactly the collision the rule exists
+    # to stop.
+    candidates = [
+        {
+            "tickets": [452],
+            "files": ["examples/thermo.js"],
+            "closure": ["examples/thermo.js", HOT],
+        }
+    ]
+    live = [
+        {
+            "tickets": [455],
+            "workspace": "/w/implement-455",
+            "agent": "run-455",
+            "files": ["examples/renban.js"],
+            "closure": ["examples/renban.js", HOT],
+        }
+    ]
+    assert picked_for(candidates, live, 1, HOLD_ALL) == []
+
+
+def test_picks_takes_nothing_for_a_free_count_below_zero():
+    # A miscounted budget reads as a negative free count, and "fill every
+    # free slot" must not read that as "fill them all".
+    assert picked_for(candidates_781(), [], -1) == []
+
+
+# A closure that failed to resolve is not an empty closure. Refused with
+# nothing in flight too, where there is no live workspace to compare it
+# against and the refusal would otherwise never fire.
+@pytest.mark.parametrize("in_flight", [[], parked_455()])
+def test_a_clump_with_no_files_is_refused_whatever_is_in_flight(in_flight):
+    with pytest.raises(holds_mod.LoopError) as exc:
+        picked_for([{"tickets": [452]}], in_flight, 1)
+    assert "#452" in str(exc.value) and "files" in str(exc.value)
+
+
+def test_the_frontier_itself_refuses_a_clump_with_no_files():
+    # `picks` would also refuse it later; the frontier's own
+    # check is what refuses it to a caller reading only the frontier.
+    with pytest.raises(holds_mod.LoopError) as exc:
+        holds_mod.frontier([{"tickets": [452]}], [])
+    assert "#452" in str(exc.value) and "files" in str(exc.value)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        '[{"closure": ["a"]}]',
+        "[[452]]",
+        '{"tickets": [452]}',
+        "not json at all",
+        '[{"tickets": ["452"], "closure": ["a"]}]',
+    ],
+)
+def test_a_malformed_clump_file_is_one_line_and_not_a_traceback(
+    tmp, empty_live, content
+):
+    bad = str(Path(tmp, "candidates.json"))
+    with Path(bad).open("w") as fh:
+        fh.write(content)
+    got = loop_py(
+        "dispatch",
+        "--in-flight",
+        empty_live,
+        "--candidates",
+        bad,
+        "--free",
+        "1",
+        "--processes",
+        "2",
+        "--committed-gb",
+        "0",
+    )
+    assert got.returncode == 1, got
+    assert "Traceback" not in got.stderr, got.stderr
+    assert got.stderr.startswith("loop.py: "), got.stderr
+    assert len(got.stderr.strip().splitlines()) == 1, got.stderr
+
+
+# `set("shared.py")` is a set of six letters, which intersects no real
+# path set — so a malformed closure would read as a clump that collides
+# with nobody and dispatch a second worker into a held file.
+@pytest.mark.parametrize("closure", ["shared.py", {"a": 1}, ["shared.py", 7], [""], []])
+def test_a_closure_that_is_not_a_list_of_paths_is_refused(closure):
+    with pytest.raises(holds_mod.LoopError) as exc:
+        holds_mod.paths({"tickets": [1], "closure": closure})
+    assert "#1" in str(exc.value)
+
+
+@pytest.mark.parametrize("closure", ["shared.py", {"a": 1}, ["shared.py", 7]])
+def test_a_malformed_closure_reaches_the_cli_as_one_line(tmp, closure):
+    cand = str(Path(tmp, "candidates.json"))
+    live = str(Path(tmp, "live.json"))
+    with Path(live).open("w") as fh:
+        json.dump(
+            [
+                {
+                    "tickets": [2],
+                    "workspace": "/w/2",
+                    "closure": ["shared.py"],
+                    "job": NO_JOB,
+                }
+            ],
+            fh,
+        )
+    with Path(cand).open("w") as fh:
+        json.dump([{"tickets": [1], "closure": closure}], fh)
+    got = loop_py(
+        "dispatch",
+        "--candidates",
+        cand,
+        "--in-flight",
+        live,
+        "--free",
+        "1",
+        "--processes",
+        "4",
+        "--committed-gb",
+        "4",
+    )
+    assert got.returncode == 1, got
+    assert "dispatch" not in got.stdout, got.stdout
+    assert "Traceback" not in got.stderr, got.stderr
+    assert len(got.stderr.strip().splitlines()) == 1, got.stderr

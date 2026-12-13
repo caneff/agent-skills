@@ -149,7 +149,7 @@ learns, and each run pays this tail again.
 
 Every outstanding worker question is answered **before cleanup**, and
 **cleanup is the last act** of a landing. The merge may come before or after
-the answer. `loop.landing_steps` lists the answers, then the merge, then
+the answer. `landing.landing_steps` lists the answers, then the merge, then
 cleanup, and `python3 implement-spec/loop.py landing --clump <n> --agent <name>
 [--outstanding <question>]` prints what is owed and refuses cleanup while
 anything is.
