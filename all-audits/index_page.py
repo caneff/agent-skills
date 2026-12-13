@@ -71,7 +71,9 @@ def _second_cell(second, name, comparisons=None):
     if second is None:
         return ""
     link, status = second.get(name, ("", ""))
-    note = second_opinion.render(comparisons[name]) if name in (comparisons or {}) else ""
+    note = (
+        second_opinion.render(comparisons[name]) if name in (comparisons or {}) else ""
+    )
     if link:
         return f'<td><a href="{link}">open report</a>{note}</td>'
     return f"<td>{html.escape(status)}{note}</td>"

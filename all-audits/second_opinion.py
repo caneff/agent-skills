@@ -44,11 +44,7 @@ def _load(path, kept):
     """(rows to compare, unreadable count) of the log at `path`; a missing
     log raises `OSError`."""
     log = findings_log.read(path)
-    rows = [
-        r
-        for r in log.rows
-        if str(r.get("bucket", "")).lower() not in kept
-    ]
+    rows = [r for r in log.rows if str(r.get("bucket", "")).lower() not in kept]
     good = [r for r in rows if _readable(r)]
     return good, len(log.corrupt) + len(rows) - len(good)
 
