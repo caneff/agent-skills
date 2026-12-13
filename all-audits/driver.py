@@ -45,6 +45,7 @@ import findings_log
 import ignore_match
 import mutation_run
 import pagelib
+import second_opinion
 import shellcmd
 import sweep_numbers
 import tracker
@@ -1065,7 +1066,7 @@ def collect(
             replace_dir(str(Path(collection, name)), str(Path(stable, name)))
             update_cache(repo, name, str(Path(stable, name)), base=base, key=key)
 
-    # Read from the collection, not the plan, so `index --out` and `load` show it too.
+    # Read from the collection, not the plan: `index --out` and `load` too.
     na_note = {
         n: f"NOT APPLICABLE: {lang}"
         for n in AUDIT_NAMES
@@ -1118,11 +1119,10 @@ def collect(
             with Path(synthesis_path).open("w", encoding="utf-8") as f:
                 f.write(synthesis)
 
-    # After the gated reports are cached, so the cache stays unfiltered and a
-    # deleted entry brings its rows back; before the numbers, so a dropped row
-    # reaches no part of the record. `index` and `load` pass no matches: their
-    # collection was filtered when it was swept.
+    # After the gated cache copy (it stays unfiltered), before the numbers and
+    # the comparison. `index`/`load` pass no matches: already filtered.
     drop_ignored(matches, collection, [*plan.to_run, *plan.reused])
+    compared = second_opinion.compare_collection(collection, agy or {}, matches)
 
     numbers = sweep_numbers_of(
         run,
@@ -1159,6 +1159,7 @@ def collect(
             notest_error=mut.notest_error,
             numbers=sweep_numbers.rows(numbers) if numbers else [],
             second_opinion=second,
+            comparisons=compared,
         )
     )
     render_mutation_subindex(collection, repo, mut)
