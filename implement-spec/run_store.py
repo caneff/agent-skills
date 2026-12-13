@@ -39,8 +39,8 @@ def checkout_top(where):
     either, a trailing slash included — or a `RunFileError` when `where` is
     not in a git checkout. Comparing primary checkouts, not spellings, is
     what makes a subdirectory, `path/` or a linked worktree the same target.
-    A blank `where` is refused: `git -C ""` stays in the cwd, so an unset shell variable would
-    record whatever repo the controller stands in."""
+    A blank `where` is refused: `git -C ""` stays in the cwd, so an unset shell
+    variable would record whatever repo the controller stands in."""
     if not isinstance(where, str) or not where.strip():
         raise RunFileError("no checkout named: the path is blank")
     try:

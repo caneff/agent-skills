@@ -2,6 +2,7 @@
 # ruff: noqa: F811  (a test parameter naming an imported fixture)
 
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -11,6 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import runfile
 from run_fixtures import drop_repo_field
 from runfile_testlib import (  # noqa: F401  (fixtures are requested by name)
+    AGENT_ID,
+    AGENT_TREE,
     REPO,
     cache,
     hand_edit_clump,
@@ -19,9 +22,6 @@ from runfile_testlib import (  # noqa: F401  (fixtures are requested by name)
     three_clumps,
     write_run,
 )
-
-AGENT_ID = "a503d30c019106b32"
-AGENT_TREE = f"/w/.claude/worktrees/agent-{AGENT_ID}"
 
 
 def test_a_run_file_written_before_the_repo_field_loads_and_names_no_target(cache):
@@ -231,3 +231,11 @@ def test_a_clump_kind_the_code_does_not_know_is_refused(three_clumps, hand_edit_
     hand_edit_clump(0, kind="tab")
     with pytest.raises(runfile.RunFileError, match="tab"):
         runfile.load("run-1", root=three_clumps)
+
+
+def test_a_run_file_that_names_another_run_is_refused_on_load(cache):
+    runfile.start("run-1", root=cache, repo=REPO)
+    shutil.copy(runfile.path("run-1", cache), runfile.path("run-2", cache))
+
+    with pytest.raises(runfile.RunFileError, match="says it is run 'run-1'"):
+        runfile.load("run-2", cache)

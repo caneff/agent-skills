@@ -11,15 +11,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import runfile
 from run_fixtures import SHA_A, SHA_B, drop_repo_field
 from runfile_testlib import (  # noqa: F401  (fixtures are requested by name)
+    AGENT_ID,
+    AGENT_TREE,
     REPO,
     RUNFILE,
     cache,
     cli,
     three_clumps,
 )
-
-AGENT_ID = "a503d30c019106b32"
-AGENT_TREE = f"/w/.claude/worktrees/agent-{AGENT_ID}"
 
 
 def test_show_prints_the_recorded_target_repo_and_says_when_there_is_none(cache, cli):

@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import shellcmd
 from run_schema import (
-    _AGENT_TREE,
+    AGENT_TREE_PREFIX,
     DEFAULT_SLOTS,
     LEGACY_OUTCOMES,
     NEW_CLUMP_JOB,
@@ -175,10 +175,10 @@ def clump(run_id, tickets, workspace, agent, root=None):
     workspace = named(workspace, "workspace path")
     agent = named(agent, "herdr agent name")
     kind = worker_kind(workspace, agent)
-    if kind == PANE and Path(workspace).name.startswith(_AGENT_TREE):
+    if kind == PANE and Path(workspace).name.startswith(AGENT_TREE_PREFIX):
         raise RunFileError(
             f"{workspace} is a subagent's worktree, but not of agent {agent!r}: "
-            f"--agent is the id after `{_AGENT_TREE}`"
+            f"--agent is the id after `{AGENT_TREE_PREFIX}`"
         )
     with locked(run_id, root):
         run = load(run_id, root)

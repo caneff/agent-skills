@@ -22,6 +22,9 @@ RUNFILE = str(Path(__file__).resolve().parent / "runfile.py")
 # (this suite may run from a linked worktree).
 REPO = runfile.checkout_top(str(Path(__file__).resolve().parent / ".."))
 
+AGENT_ID = "a503d30c019106b32"
+AGENT_TREE = f"/w/.claude/worktrees/agent-{AGENT_ID}"
+
 
 @pytest.fixture
 def cache(tmp_path, monkeypatch):

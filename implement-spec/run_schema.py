@@ -17,8 +17,6 @@ _SHA = re.compile(r"[0-9a-f]{7,40}\Z")
 # not recognise says so here rather than raising a KeyError three calls later,
 # inside the first read a resumed controller does.
 _KEYS = ("run_id", "slots", "controller", "clumps")
-
-
 _CLUMP_KEYS = ("tickets", "workspace", "agent", "landed")
 
 
@@ -42,8 +40,6 @@ NEW_CLUMP_JOB = {"state": "none", "cores": 0}
 # reads them, so a run that was running when the set changed can close, and
 # the merge check never accepts them.
 SIDECAR_OUTCOMES = ("fixed", "moved", "disputed")
-
-
 LEGACY_OUTCOMES = ("filed", "handed-back", "leftover")
 
 
@@ -54,14 +50,12 @@ PANE, SUBAGENT = "pane", "subagent"
 
 # The directory name Claude Code gives an isolation worktree: this, then the
 # agent id.
-_AGENT_TREE = "agent-"
+AGENT_TREE_PREFIX = "agent-"
 
 
 # The holds a ruling could waive; `references/run-file.md` says why
 # `shared-file` is still read and `waive` takes only the second.
 HOLDS = ("shared-file", "open-blocker")
-
-
 WAIVABLE = ("open-blocker",)
 
 
@@ -136,7 +130,7 @@ def worker_kind(workspace, agent):
     """`SUBAGENT` when `workspace` is the isolation worktree of `agent`
     (`.claude/worktrees/agent-<id>`), else `PANE`. Read from the path
     `git worktree list` gives, so no flag has to be remembered."""
-    return SUBAGENT if Path(workspace).name == _AGENT_TREE + agent else PANE
+    return SUBAGENT if Path(workspace).name == AGENT_TREE_PREFIX + agent else PANE
 
 
 def checked_sha(sha):

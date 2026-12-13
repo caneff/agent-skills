@@ -53,7 +53,6 @@ from run_records import (
 )
 from run_schema import (
     DEFAULT_SLOTS,
-    PANE,
     SUBAGENT,
     WAIVABLE,
     RunFileError,
@@ -62,6 +61,7 @@ from run_schema import (
 )
 from run_store import (
     cache_root,
+    checked_run_id,
     checkout_top,
     env_root,
     load,
@@ -73,11 +73,11 @@ from run_store import (
 
 __all__ = [
     "DEFAULT_SLOTS",
-    "PANE",
     "SUBAGENT",
     "WAIVABLE",
     "RunFileError",
     "cache_root",
+    "checked_run_id",
     "checkout_top",
     "close",
     "clump",

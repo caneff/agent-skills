@@ -12,15 +12,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import runfile
 from run_fixtures import SHA_A, SHA_B
 from runfile_testlib import (  # noqa: F401  (fixtures are requested by name)
+    AGENT_ID,
+    AGENT_TREE,
     REPO,
     cache,
     cli,
     git_checkout,
     three_clumps,
 )
-
-AGENT_ID = "a503d30c019106b32"
-AGENT_TREE = f"/w/.claude/worktrees/agent-{AGENT_ID}"
 
 
 def test_start_writes_the_run_id_and_slot_budget_and_load_reads_them_back(cache):

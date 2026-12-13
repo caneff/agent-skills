@@ -1,4 +1,5 @@
-"""Tests for the run file: the writes: jobs, PR-up, rulings and the dispositions sidecar."""
+"""Tests for the run file: the writes that record worker reports (jobs, PR-up,
+dispositions) and controller rulings (waive, hold)."""
 # ruff: noqa: F811  (a test parameter naming an imported fixture)
 
 import json
