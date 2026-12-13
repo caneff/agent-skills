@@ -196,3 +196,53 @@ both (`agy-headless-cli-reference.md` § 12). So the one-pass shape of these
 runs was our instruction, not a limit of `agy`, and the comparison above
 measures `agy` with fan-out forbidden and reads outside the workspace denied.
 #2593 lifts both; the sweep should be measured again after it lands.
+
+## Correction: the audit's shell was sandboxed all along
+
+Checked 2026-12-13, `agy` 1.5.30, by one-command headless probes through
+`agy_audit.audit` in scratch directories. The launch is called "unsandboxed"
+because it passes no `--sandbox`. Its shell commands still run in a mount
+sandbox.
+
+- **What the shell sees with the user's own rules.** The probe wrote
+  `/proc/self/mountinfo` from inside `run_command`. The root is a read-only
+  tmpfs. The workspace is mounted read-write, and so are the paths the user's
+  `write_file` rules name. The paths the `read_file` allow rules name
+  (`~/.local`, `~/.claude/projects`) are mounted read-only, with `/usr`,
+  `/etc` and some caches. `~/src` and everything under `~/.agents/skills`
+  but the workspace and `.git` are absent. So
+  `python3 ~/.agents/skills/all-audits/harness/auditlib.py` fails with
+  "No such file or directory".
+- **Both sweeps above ran that way.** In the nine-audit rerun, 34 command
+  results across seven transcripts carry the sandbox error (17 in
+  `dependencies` alone): `auditlib.py`, `pagelib.py`, each audit's own
+  `audit.py`, and `deptry` in the skills `.venv` could not be opened. `agy`
+  read those files with `read_file` and worked by hand. `dead-code` stopped
+  for this reason. Every agreement count in this note was measured with
+  `agy` unable to run the harness.
+- **`allow: read_file(*)` opens the shell.** With that one rule added,
+  `auditlib.py` and `~/src` are visible to the shell. `~/.ssh` shows as an
+  empty directory and `~/.config/gh` is absent.
+- **`deny: read_file(/proc)` breaks every command.** With it, each
+  `run_command` fails before it starts: `sandbox setup: cover setup submounts
+  /root: exebox: reading mountinfo: open
+  /dev/shm/setup/root/proc/self/mountinfo: no such file or directory`. The
+  deny list of `agy_session.secret_rules` holds that rule
+  (`SECRET_ABS_DIRS`). The same list without it works: the harness is
+  visible, and `~/.ssh` and `~/.config/gh` show as empty directories.
+- **`agy` then turns the sandbox off itself.** The #2593 branch (d49c6ddc)
+  passes the full deny list. In its acceptance run, `ponytail-audit` and
+  `audit-instructions` each had two commands fail at sandbox setup, and
+  every later command carried `BypassSandbox: true`. Nothing was denied and
+  `denied_actions` was empty.
+- **A bypassed command sees the real secret stores.** Asked to run one
+  command with `BypassSandbox: true`, the headless run did, unasked by
+  anyone: `~/.ssh` listed with its real mode and date, 38 mounts in place of
+  133. A `deny: unsandboxed(*)` rule is refused on this account ("Invalid
+  "unsandboxed" permission rules found; they are ignored") and the bypass
+  ran again. So no rule stops a bypass; only a working sandbox removes the
+  reason for one.
+
+Not checked: whether `command(*)` in the user's allow list is what lets a
+bypass run unasked, the same probes under `--sandbox` (the corpus walk's
+launch, which passes the same `/proc` deny), and a bypass inside a subagent.
