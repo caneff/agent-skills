@@ -1,11 +1,14 @@
-"""No suite runs `review_ledger.py append --type <t>` with a `<t>` that `append` refuses, unless
-it asserts the refusal (#2586). #2582 retired two types and three suites kept appending them.
+"""No suite runs `review_ledger.py append --type <t>` with a `<t>` that
+`append` refuses, unless it asserts the refusal (#2586). #2582 retired two
+types and three suites kept appending them.
 
-A type is read off the word after `--type`, in a Python call, list or tuple and on a shell
-line. A Python value that is a name is followed back to the literals its helper is called with,
-its `parametrize` list, its loop or `map`. A value that cannot be read that way is reported too:
-a type nobody can read is not a type known to be accepted. The refusal counts as asserted when
-the function holding the literal says `invalid choice: '<t>'` (or interpolates the name)."""
+A type is read off the word after `--type`, in a Python call, list or tuple
+and on a shell line holding `append`. A Python value that is a name is
+followed back to the literals it is assigned or its helper is called with,
+its `parametrize` list, its loop or `map`. A value that cannot be read that
+way is reported too: a type nobody can read is not a type known to be
+accepted. The refusal counts as asserted when the function holding the
+literal says `invalid choice: '<t>'` (or interpolates the name)."""
 
 # all.sh: repo-wide (reads every suite)
 
@@ -29,7 +32,8 @@ FUNCS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
 def asserted(text, value, name=None):
-    """Whether `text` expects `append`'s refusal of `value`, spelled out or by `name`."""
+    """Whether `text` expects `append` to refuse `value`, said by value or
+    by `name`."""
     wanted = [f"invalid choice: '{value}'"]
     if name:
         wanted.append(f"invalid choice: '{{{name}}}'")
@@ -63,7 +67,8 @@ class Module:
             yield node
 
     def types(self):
-        """The node after each `--type` word, or the word itself for `--type=<t>`."""
+        """The node after each `--type` word, or the word itself for
+        `--type=<t>`."""
         for node in ast.walk(self.tree):
             if isinstance(node, ast.Call):
                 words = node.args
@@ -74,10 +79,13 @@ class Module:
             for i, word in enumerate(words):
                 if not (isinstance(word, ast.Constant) and isinstance(word.value, str)):
                     continue
+                typed = word.value.removeprefix("--type=")
                 if word.value == "--type" and i + 1 < len(words):
                     yield words[i + 1]
-                elif word.value.startswith("--type=") and word.value != "--type=":
-                    yield ast.copy_location(ast.Constant(word.value[7:]), word)
+                elif typed and typed != word.value:
+                    literal = ast.copy_location(ast.Constant(typed), word)
+                    self.parents[literal] = word
+                    yield literal
 
     def segment(self, node):
         """The source of the function holding `node`, or of `node` at module level."""
@@ -85,16 +93,19 @@ class Module:
         return ast.get_source_segment(self.text, owner)
 
 
+def positional(func):
+    return [p.arg for p in func.args.posonlyargs + func.args.args]
+
+
 def parameters(func):
-    a = func.args
-    return [p.arg for p in a.posonlyargs + a.args + a.kwonlyargs]
+    return positional(func) + [p.arg for p in func.args.kwonlyargs]
 
 
 def default_of(func, name):
     a = func.args
-    positional = a.posonlyargs + a.args
+    ordered = a.posonlyargs + a.args
     pairs = dict(
-        zip(positional[len(positional) - len(a.defaults) :], a.defaults, strict=True)
+        zip(ordered[len(ordered) - len(a.defaults) :], a.defaults, strict=True)
     )
     pairs.update(zip(a.kwonlyargs, a.kw_defaults, strict=True))
     return next((d for p, d in pairs.items() if p.arg == name), None)
@@ -108,7 +119,8 @@ def row_cells(row, width):
 
 
 def parametrized(func, name):
-    """The nodes a `parametrize` mark on `func` gives `name`, or None when there is none."""
+    """The nodes a `parametrize` mark on `func` gives `name`, or None when
+    there is none."""
     for mark in func.decorator_list:
         if not (
             isinstance(mark, ast.Call)
@@ -134,8 +146,8 @@ def parametrized(func, name):
 
 
 def call_sites(module, modules, func):
-    """(module, node) for the argument each call of `func` passes it, in its own module and in
-    those that import from it. A call too short to bind a required parameter is a namesake."""
+    """(module, call) for each call of `func`'s name, in its own module and in
+    those that import from it."""
     stem = Path(module.path).stem
     users = [module] + [
         m
@@ -155,90 +167,122 @@ def call_sites(module, modules, func):
 
 
 def argument(call, func, name):
-    """The node `call` binds to `name`, or `func`'s default, or None."""
+    """The node `call` binds to `name`, or `func`'s default, or None: a call
+    too short to bind a required parameter is a namesake."""
     for keyword in call.keywords:
         if keyword.arg == name:
             return keyword.value
-    positional = [p.arg for p in func.args.posonlyargs + func.args.args]
-    if positional[:1] in (["self"], ["cls"]):
-        positional = positional[1:]
-    if name in positional and positional.index(name) < len(call.args):
-        return call.args[positional.index(name)]
+    ordered = positional(func)
+    if ordered[:1] in (["self"], ["cls"]):
+        ordered = ordered[1:]
+    if name in ordered and ordered.index(name) < len(call.args):
+        return call.args[ordered.index(name)]
     return default_of(func, name)
 
 
-def values(module, modules, node, seen=()):
-    """(module, node, value, name) for each literal `node` can be; `value` is None where
-    that cannot be read. `name` is the variable it was read through, if any."""
-    unread = [(module, node, None, None)]
-    if isinstance(node, ast.Constant):
-        return [(module, node, node.value, None)]
-    if not isinstance(node, ast.Name) or (module.path, node.id, node.lineno) in seen:
-        return unread
-    name = node.id
-    seen = (*seen, (module.path, name, node.lineno))
+def elements(node):
+    """What iterating `node` gives: its items when written out, else itself."""
+    return getattr(node, "elts", [node])
 
-    def each(user, nodes):
-        found = [v for n in nodes for v in values(user, modules, n, seen)]
-        return [(m, n, v, name) for m, n, v, _ in found]
 
-    for scope in module.above(node):
-        if isinstance(scope, ast.For) and getattr(scope.target, "id", None) == name:
-            return each(module, getattr(scope.iter, "elts", [scope.iter]))
-        if isinstance(
-            scope, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)
+def assigned(scope, name):
+    """The values `scope`'s own statements assign `name`, every one of them."""
+    pending = list(scope.body)
+    while pending:
+        node = pending.pop()
+        if isinstance(node, (*FUNCS, ast.ClassDef, ast.Lambda)):
+            continue
+        targets = getattr(node, "targets", [getattr(node, "target", None)])
+        if isinstance(node, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) and any(
+            getattr(t, "id", None) == name for t in targets
         ):
-            for loop in scope.generators:
-                if getattr(loop.target, "id", None) == name:
-                    return each(module, getattr(loop.iter, "elts", [loop.iter]))
+            yield node.value
+        pending += ast.iter_child_nodes(node)
+
+
+def looped(scope, name):
+    """The iterable a `for` or a comprehension at `scope` draws `name` from."""
+    loops = [scope] if isinstance(scope, ast.For) else []
+    for loop in loops + getattr(scope, "generators", []):
+        if getattr(loop.target, "id", None) == name:
+            return loop.iter
+    return None
+
+
+def mapped(module, scope):
+    """The iterable `map` feeds the lambda `scope`, or None."""
+    call = module.parents.get(scope)
+    if not isinstance(call, ast.Call) or len(call.args) != 2:
+        return None
+    called = getattr(call.func, "attr", getattr(call.func, "id", None))
+    return call.args[1] if called == "map" else None
+
+
+def sources_of(module, modules, node):
+    """(module, node) for what the name `node` can hold, found in the nearest
+    scope that binds it; nothing when that cannot be read."""
+    name = node.id
+    for scope in module.above(node):
+        loop = looped(scope, name)
+        if loop is not None:
+            return [(module, n) for n in elements(loop)]
         if isinstance(scope, ast.Lambda) and name in parameters(scope):
-            mapping = module.parents.get(scope)
-            if (
-                isinstance(mapping, ast.Call)
-                and getattr(mapping.func, "attr", getattr(mapping.func, "id", None))
-                == "map"
-                and len(mapping.args) == 2
-            ):
-                return each(module, getattr(mapping.args[1], "elts", [mapping.args[1]]))
-            return unread
+            fed = mapped(module, scope)
+            return [] if fed is None else [(module, n) for n in elements(fed)]
+        if not isinstance(scope, (*FUNCS, ast.Module)):
+            continue
+        local = [(module, n) for n in assigned(scope, name)]
         if isinstance(scope, FUNCS) and name in parameters(scope):
+            # A parameter the body rebinds holds more than its callers pass.
+            if local:
+                return []
             marked = parametrized(scope, name)
             if marked is not None:
-                return each(module, marked)
-            found = []
-            for user, call in call_sites(module, modules, scope):
-                passed = argument(call, scope, name)
-                if passed is not None:
-                    found += each(user, [passed])
-            return found or unread
-    for statement in module.tree.body:
-        if isinstance(statement, ast.Assign) and name in (
-            getattr(t, "id", None) for t in statement.targets
-        ):
-            return each(module, [statement.value])
-    return unread
+                return [(module, n) for n in marked]
+            passed = (
+                (user, argument(call, scope, name))
+                for user, call in call_sites(module, modules, scope)
+            )
+            return [(user, n) for user, n in passed if n is not None]
+        if local:
+            return local
+    return []
+
+
+def values(module, modules, node, seen=()):
+    """(module, node, value, name) for each literal `node` can be; `value` is
+    None where that cannot be read. `name` is the variable it came through."""
+    if isinstance(node, ast.Constant):
+        return [(module, node, node.value, None)]
+    unread = [(module, node, None, None)]
+    if not isinstance(node, ast.Name) or (module.path, node.id, node.lineno) in seen:
+        return unread
+    seen = (*seen, (module.path, node.id, node.lineno))
+    found = [
+        (user, literal, value, node.id)
+        for user, source in sources_of(module, modules, node)
+        for user, literal, value, _ in values(user, modules, source, seen)
+    ]
+    return found or unread
 
 
 def refused(sources):
-    """[(path, line, value)] for each type a suite appends that `append` refuses and the suite
-    does not expect it to; `value` is None when the type cannot be read. `sources` maps a path
-    to its text."""
+    """[(path, line, value)] for each type a suite appends that `append`
+    refuses and the suite does not expect it to; `value` is None when the type
+    cannot be read. `sources` maps a path to its text."""
     found = set()
     for path, text in sources.items():
-        if path.endswith(".test.sh") and "review_ledger" in text:
+        if path.endswith(".test.sh"):
             found |= {
                 (path, line, value)
                 for line, value in shell_types(text)
                 if value not in APPEND_CHOICES and not asserted(text, value)
             }
     modules = [Module(p, t) for p, t in sources.items() if p.endswith(".py")]
-    ledger = {m.path for m in modules if "review_ledger" in m.text}
-    stems = {Path(p).stem for p in ledger}
     for module in modules:
-        imports = {
-            n.module for n in ast.walk(module.tree) if isinstance(n, ast.ImportFrom)
-        }
-        if module.path not in ledger and not imports & stems:
+        # Every ledger append says `append`; another tool's `--type` in a file
+        # that never does is not this test's business.
+        if "append" not in module.text:
             continue
         for node in module.types():
             for user, literal, value, name in values(module, modules, node):
@@ -251,8 +295,8 @@ def refused(sources):
 
 
 def suite_sources():
-    """path -> text of every suite `tests/all.sh` discovers, and of the Python test helpers,
-    where a helper that appends may live."""
+    """path -> text of every suite `tests/all.sh` discovers, and of the
+    Python test helpers, where a helper that appends may live."""
     listed = subprocess.run(
         ["bash", "tests/all.sh", "--list"],
         cwd=ROOT,
@@ -272,6 +316,7 @@ def suite_sources():
 def test_no_suite_appends_a_refused_type():
     sources = suite_sources()
     assert "docs/research/review_ledger_escapes_test.py" in sources
+    assert "multi-axis-code-review/witness-check.test.sh" in sources
     assert refused(sources) == []
 
 
@@ -342,6 +387,30 @@ def test_x(repo):
             id="module-name",
         ),
         pytest.param(
+            'T = "spec"\ndef test_x():\n    T = "gemini-gate"\n'
+            '    run("append", "--type", T)\n',
+            "gemini-gate",
+            id="local-shadows-module",
+        ),
+        pytest.param(
+            'T = "spec"\nT = "gemini-gate"\ndef test_x():\n'
+            '    run("append", "--type", T)\n',
+            "gemini-gate",
+            id="module-reassigned",
+        ),
+        pytest.param(
+            'T = "spec"\ndef test_x():\n'
+            '    [run("append", "--type", T) for T in ("gemini-gate",)]\n',
+            "gemini-gate",
+            id="comprehension",
+        ),
+        pytest.param(
+            'def add(t):\n    t = t or "spec"\n    run("append", "--type", t)\n'
+            'def test_x():\n    add("gemini-gate")\n',
+            None,
+            id="parameter-rebound",
+        ),
+        pytest.param(
             'def test_x(e):\n    e.run("append", "--type", pick())\n',
             None,
             id="unreadable-call",
@@ -393,6 +462,11 @@ def test_a_refused_or_unreadable_type_is_reported(source, value):
             id="a-namesake-too-short-to-bind",
         ),
         pytest.param(
+            'def test_x(e):\n    r = e.run("append", "--type=gemini-gate")\n'
+            "    assert \"invalid choice: 'gemini-gate'\" in r.stderr\n",
+            id="asserted-equals-spelling",
+        ),
+        pytest.param(
             'def test_x(w):\n    assert not w.startswith("--type=")\n',
             id="a-bare-prefix",
         ),
@@ -400,6 +474,13 @@ def test_a_refused_or_unreadable_type_is_reported(source, value):
 )
 def test_an_accepted_or_asserted_type_passes(source):
     assert refused({"a_test.py": "# review_ledger\n" + source}) == []
+
+
+def test_a_suite_is_scanned_whether_or_not_it_names_the_ledger():
+    source = 'def test_x(env):\n    env.run("append", "--type", "gemini-gate")\n'
+    assert refused({"a_test.py": source}) == [("a_test.py", 2, "gemini-gate")]
+    script = "ledger append --type gemini-gate\n"
+    assert refused({"a.test.sh": script}) == [("a.test.sh", 1, "gemini-gate")]
 
 
 def test_a_helper_in_another_module_is_followed_to_its_callers():
