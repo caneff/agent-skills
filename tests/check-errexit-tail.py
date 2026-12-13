@@ -4,10 +4,15 @@ statement of a function or loop body leaves status 1 when the test is false:
 errexit ignores the `&&` list itself, then the caller of the function exits on
 that status and says nothing.
 
-Flagged, in every tracked shell file that turns errexit on: an `&&` list that
-holds a test (`[`, `[[`, `test`, `((`) left of its last `&&`, sitting where its
-status becomes the body's, through `if` branches, `case` arms and groups. A
-list that ends in a test is a predicate (`[ -d x ] && [ -f x/y ]`), whose
+Checked: every tracked shell file that turns errexit on, and every file one of
+them sources, matched by the file name at the end of the `.` or `source` path
+(a path held wholly in a variable is not followed).
+
+Flagged there: an `&&` list that holds a test (`[`, `[[`, `test`, `((`) left of
+its last `&&`, sitting where its status becomes a function's or a loop body's,
+through `if` branches, `case` arms and groups. A loop in the middle of a body
+is flagged too: its status goes unread only until it becomes the last
+statement. A list that ends in a test is a predicate (`[ -d x ] && [ -f x/y ]`), whose
 status is the answer, and passes.
 
 Fix with `if`, or `|| true`, or a following statement. Where the status is
@@ -117,8 +122,6 @@ def tails(stmt):
     elif kind == "CaseClause":
         for item in cmd.get("Items", []):
             yield from last(item.get("Stmts"))
-    elif kind == "TimeClause" and cmd.get("Stmt"):
-        yield from tails(cmd["Stmt"])
 
 
 def last(stmts):
@@ -136,8 +139,22 @@ def findings(tree):
             yield from last(node.get("Do"))
 
 
-def check(shfmt, path):
-    """`path:line: ...` for each unwaived finding in `path`."""
+def sourced_names(tree):
+    """The file names this file's `.` and `source` commands end in."""
+    for node in nodes(tree):
+        if node.get("Type") != "CallExpr" or words(node)[:1] not in (
+            ["."],
+            ["source"],
+        ):
+            continue
+        for arg in node["Args"][1:2]:
+            literals = [n["Value"] for n in nodes(arg) if n.get("Type") == "Lit"]
+            if literals:
+                yield Path(literals[-1]).name
+
+
+def parse(shfmt, path):
+    """(tree, text) of `path`."""
     data = Path(path).read_bytes()
     r = subprocess.run(
         [shfmt, "-ln", "bash", "--to-json"], input=data, capture_output=True
@@ -147,14 +164,30 @@ def check(shfmt, path):
             f"{PREFIX}: shfmt cannot parse {path}, so it was not checked: "
             f"{r.stderr.decode(errors='replace').strip()}"
         )
-    tree = json.loads(r.stdout)
-    text = data.decode(errors="replace")
-    if not sets_errexit(tree, text):
-        return []
+    return json.loads(r.stdout), data.decode(errors="replace")
+
+
+def under_errexit(parsed):
+    """The paths that turn errexit on, and the paths those source."""
+    reached = {
+        path for path, (tree, text) in parsed.items() if sets_errexit(tree, text)
+    }
+    queue = sorted(reached)
+    while queue:
+        names = set(sourced_names(parsed[queue.pop()][0]))
+        for path in parsed:
+            if path not in reached and Path(path).name in names:
+                reached.add(path)
+                queue.append(path)
+    return reached
+
+
+def check(path, tree, text):
+    """`path:line: ...` for each unwaived finding in `path`."""
     lines = text.split("\n")
     flagged = {(stmt["Pos"]["Line"], stmt["End"]["Line"]) for stmt in findings(tree)}
     return [
-        f"{path}:{start}: a false test here ends the function or loop with status 1 "
+        f"{path}:{start}: a false test here leaves the function or loop with status 1 "
         f"under set -e: {lines[start - 1].strip()}"
         for start, end in sorted(flagged)
         if not any(WAIVER.search(line) for line in lines[start - 1 : end])
@@ -163,21 +196,26 @@ def check(shfmt, path):
 
 def main():
     files = pinned_gate.scope(
-        PREFIX,
-        auditlib.tracked_source("."),
-        None,
-        (),
-        "shell",
-        functools.partial(pinned_gate.is_shell, PREFIX),
+        prefix=PREFIX,
+        tracked=auditlib.tracked_source("."),
+        base=None,
+        widening=(),
+        kind="shell",
+        keep=functools.partial(pinned_gate.is_shell, PREFIX),
     )
     project = os.environ.get("CHECK_ERREXIT_TAIL_PROJECT") or str(HERE.parent)
     shfmt = pinned_gate.pinned(PREFIX, "shfmt", project)
-    found = [line for path in files for line in check(shfmt, path)]
+    parsed = {path: parse(shfmt, path) for path in files}
+    checked = under_errexit(parsed)
+    found = [line for path in sorted(checked) for line in check(path, *parsed[path])]
     if found:
         print("\n".join(found))
         print(f"{PREFIX}: fix with `if`, or waive with `# errexit-tail: <why>`")
         return 1
-    print(f"{PREFIX}: {len(files)} files: clean")
+    print(
+        f"{PREFIX}: {len(checked)} errexit files clean, "
+        f"{len(files) - len(checked)} without errexit"
+    )
     return 0
 
 

@@ -117,7 +117,7 @@ check "unborn HEAD recovers with a root commit" 0 "$RC"
 check "unborn HEAD now has a commit" 1 "$(git -C "$d" rev-list --count HEAD 2>/dev/null)"
 
 # 7. no lockfile to mirror: the snapshot skips it and the run goes on (#2559)
-d=$(fixture no-lock); rm "$WORK/no-lock/.skill-lock.json"
+d=$(fixture no-lock); rm "$d/../.skill-lock.json"
 run "$d" none
 check "a run with no lockfile exits 0" 0 "$RC"
 [ -e "$d/../npx-ran" ] && ok "a run with no lockfile reaches npx" || bad "a run with no lockfile never reached npx: $OUT"

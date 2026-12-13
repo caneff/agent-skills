@@ -3,13 +3,15 @@ in a scratch repo that holds the gate's files and the shell under test.
 
 Every red asserts the checker's own `file:line` message (defect class 3)."""
 
+import os
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gate_fixture import bare_project, commit, make_repo, path_without_uv
+from gate_fixture import ROOT, bare_project, commit, make_repo, path_without_uv
 from gate_fixture import seam as gate_seam
 
 GATE_FILES = (
@@ -138,3 +140,38 @@ def test_a_project_without_shfmt_is_not_a_pass(repo, tmp_path):
     code, out = seam(repo, env={"CHECK_ERREXIT_TAIL_PROJECT": str(project)})
     assert code != 0, out
     assert "shfmt did not run" in out, out
+
+
+@pytest.mark.parametrize(
+    "line",
+    ['. "$(dirname "$0")/lib.sh"', 'source "${here}/lib.sh" 2>/dev/null || exit 1'],
+)
+def test_a_library_sourced_by_an_errexit_script_is_checked(repo, line):
+    (repo / "lib.sh").write_text("#!/bin/bash\nf() { [ a ] && echo y; }\n")
+    code, out = run_with(repo, f"{line}\n")
+    assert code != 0, out
+    assert "lib.sh:2: a false test here" in out, out
+
+
+def test_a_library_sourced_through_a_library_is_checked(repo):
+    (repo / "lib.sh").write_text('. "$d/deep.sh"\n')
+    (repo / "deep.sh").write_text("f() { [ a ] && echo y; }\n")
+    code, out = run_with(repo, '. "$d/lib.sh"\n')
+    assert code != 0, out
+    assert "deep.sh:1: a false test here" in out, out
+
+
+def test_the_clean_report_counts_only_the_files_checked(repo):
+    (repo / "off.sh").write_text("#!/bin/bash\necho off\n")
+    commit(repo, "a script with errexit off")
+    r = subprocess.run(
+        ["bash", "tests/errexit-tail.test.sh"],
+        cwd=repo,
+        env={**os.environ, "CHECK_ERREXIT_TAIL_PROJECT": str(ROOT)},
+        capture_output=True,
+        text=True,
+    )
+    out = r.stdout + r.stderr
+    assert r.returncode == 0, out
+    # clean.sh and the gate's suite turn errexit on; off.sh and all.sh do not.
+    assert "check-errexit-tail: 2 errexit files clean, 2 without errexit" in out, out
