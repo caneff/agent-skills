@@ -48,11 +48,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "common"))
 sys.path.insert(0, str(ROOT / "implement-spec"))
 sys.path.insert(0, str(ROOT / "drain"))
+import drain_worker
 import fixture_identity
 import loop
 import runfile
-
-import drain_worker
 
 RUNFILE = ROOT / "implement-spec" / "runfile.py"
 HOOK = ROOT / "flow" / "claude" / "hooks" / "name-slice-ask.sh"
