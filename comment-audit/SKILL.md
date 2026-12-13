@@ -20,8 +20,8 @@ Applying the cuts is a separate, opt-in step the user asks for by name.
 cannot.** Default is CUT: the burden of proof is on the comment, so when you
 are unsure whether one earns its place, it does not. One case is not a cut: a
 comment that names a constraint or ruling you can find no record of, so you
-cannot tell whether it still holds (a workaround comment takes § The
-workaround check instead). Log it as
+cannot tell whether it still holds (not a workaround comment: see
+§ The workaround check). Log it as
 `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` § Whether it should exist
 says for no reason found.
 

@@ -101,7 +101,9 @@ def test_three_mis_cuts_are_keyed():
 def test_workaround_is_keyed_both_ways():
     by_comment = {_comment(n, ln).strip(): (b, c) for n, ln, b, c, _ in ROWS}
     verified = "# time.sleep rejects a negative delay, so clamp the jitter at zero"
-    unverified = "# the storage gateway truncates names over 64 characters, so cut them here"
+    unverified = (
+        "# the storage gateway truncates names over 64 characters, so cut them here"
+    )
     assert by_comment[verified] == ("keep", "workaround")
     assert by_comment[unverified] == ("excuse", "workaround")
 
