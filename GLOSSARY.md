@@ -105,3 +105,7 @@ _Avoid_: report (one audit's HTML), manifest (one audit's `claude -p` answer), f
 **Mechanism**:
 The code, hook, test, scheduled job, or reliably triggered skill step that carries out a stated rule. A skill step counts only when something invokes that skill on the rule's occasion (a slash command the flow runs, a calling skill, a hook); a rule whose only carrier is someone remembering has none.
 _Avoid_: enforcement, backing, guard (a guard is one kind of mechanism)
+
+**Second opinion**:
+Every selected audit run a second time on `agy` by `driver.py sweep --second-opinion`, in a pool of its own, its report and status shown beside Claude's on the sweep index. It never fails the sweep: the failed list, the exit status and the sweep numbers read Claude alone. Where it runs and what it spends: `all-audits/SKILL.md` § Run.
+_Avoid_: agy sweep, shadow run, backup audit
