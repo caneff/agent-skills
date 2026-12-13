@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # This repo's docs/agents/review-generated-paths.txt (#1437): present, and every
 # pathspec in it matches a tracked file. The capture in
-# multi-axis-code-review/references/capture.md excludes a pathspec that matches nothing
-# without complaint, so a typo or a deleted lockfile would leave the declaration
+# multi-axis-code-review/references/capture.md excludes a pathspec that matches
+# nothing without complaint, so a typo or a deleted lockfile would leave the declaration
 # excluding nothing while the file looks fine.
 set -u
 root=$(git rev-parse --show-toplevel) || exit 1

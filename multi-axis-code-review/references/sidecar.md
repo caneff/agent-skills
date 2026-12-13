@@ -75,7 +75,7 @@ days, and a review outside a spec run has no closing report, so that row is gone
 **The Standards reviewer also writes the rules it wanted** (#2422):
 `<dir>/rules-wanted-<n>.jsonl`, one line per rule it looked for and did not
 find, each with the hunk that prompted it. They are not findings: no
-disposition and no ledger row. The prune never deletes one that holds a line. A
+disposition and no ledger row. The prune in [`capture.md`](capture.md) never deletes one that holds a line. A
 candidate becomes a standard only on its second occurrence
 (`docs/agents/process-redesign.md`, the "7. Learn" row). No reader counts them
 yet: caneff/second-brain-v2#175 adds it to the weekly retro.

@@ -15,8 +15,6 @@ skill="$here/references/capture.md"
 
 [ -f "$skill" ] || { echo "FAIL: missing $skill" >&2; exit 1; }
 
-spawn="$(cat "$skill")"
-
 fail=0
 
 # Rule 5 (PR #943 round 2): run the documented block itself, twice, for the
@@ -29,7 +27,7 @@ fenced() { # <needle> -> every fenced block of capture.md containing the needle,
   awk -v m="$1" '
     /^```/ { if (inb) { if (index(buf, m)) printf "%s", buf; buf = ""; inb = 0 } else inb = 1; next }
     inb { buf = buf $0 "\n" }
-  ' <<<"$spawn"
+  ' "$skill"
 }
 preamble="$(fenced 'review_ledger.py cache-dir')"
 # The preamble names the installed script (`~/.agents/skills/...`), and HOME is

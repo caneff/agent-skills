@@ -14,7 +14,7 @@ neither an issue nor a PR, file the ticket first (`/file-ticket`).
 
 **Expand `<dir>` yourself before writing the prompt**, and prune anything
 untouched for 14 days, the same folder style and retention `job-run` gives
-`~/.cache/agent-jobs` — this sidecar lives in the same directory as the
+`~/.cache/agent-jobs` — the findings sidecar lives in the same directory as the
 prose report, so the same expansion and pruning cover it with no extra
 step. `<repo>` must be the repo's own name, not the worktree's — reviews
 always run from a task worktree, and `git rev-parse --show-toplevel` there
@@ -91,7 +91,7 @@ way.
 
 **Sha-list mode captures the union** (§ Sha-list mode). Run the `$dir` preamble above
 first, in the same shell — same directory, same 14-day sweep — then this block instead of the
-`git diff` one. § Sha-list mode, has the semantics; what is specific to the block is the
+`git diff` one. The semantics are in § Sha-list mode. What is specific to the block is the
 key — a digest of the resolved list rather than a single `HEAD`, since there is
 no single revision under review:
 
