@@ -1715,8 +1715,12 @@ def test_the_pause_between_the_two_listings_is_three_seconds_unless_the_environm
 def test_a_closed_blocker_in_another_repo_does_not_hide_the_landed_one_2485():
     """sudokupad-scripts #1531: its blocker #1530 had landed on spec-1529, and its other blocker
     was closed, in agent-skills. The list was refused whole, so the ticket stayed blocked."""
-    parent = {"number": 1529, "state": "open", "labels": [{"name": "spec"}],
-              "repository_url": "https://api.github.com/repos/owner/repo"}
+    parent = {
+        "number": 1529,
+        "state": "open",
+        "labels": [{"name": "spec"}],
+        "repository_url": "https://api.github.com/repos/owner/repo",
+    }
 
     def run(args):
         path = next(a for a in args if a.startswith("repos/"))

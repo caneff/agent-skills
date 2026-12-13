@@ -106,7 +106,11 @@ def test_a_spec_run_with_an_unresolved_slice_is_not_waiting_2317(sb):
 @pytest.mark.parametrize(
     "buckets, human, expect",
     [
-        ({"slice": [{"spec": 1}], "blocked": [], "upstream": [], "unresolved": []}, [], []),
+        (
+            {"slice": [{"spec": 1}], "blocked": [], "upstream": [], "unresolved": []},
+            [],
+            [],
+        ),
         (
             {
                 "slice": [],
@@ -118,7 +122,12 @@ def test_a_spec_run_with_an_unresolved_slice_is_not_waiting_2317(sb):
             [],
         ),
         (
-            {"slice": [], "blocked": [{"number": 3, "blockers": []}], "upstream": [], "unresolved": []},
+            {
+                "slice": [],
+                "blocked": [{"number": 3, "blockers": []}],
+                "upstream": [],
+                "unresolved": [],
+            },
             [],
             [],
         ),
@@ -135,7 +144,11 @@ def test_a_spec_run_with_an_unresolved_slice_is_not_waiting_2317(sb):
             [],
             [],
         ),
-        ({"slice": [], "blocked": [], "upstream": [], "unresolved": [{"number": 3}]}, [], []),
+        (
+            {"slice": [], "blocked": [], "upstream": [], "unresolved": [{"number": 3}]},
+            [],
+            [],
+        ),
         (
             {
                 "slice": [],
@@ -148,6 +161,16 @@ def test_a_spec_run_with_an_unresolved_slice_is_not_waiting_2317(sb):
             },
             [],
             [4, 6],
+        ),
+        (
+            {
+                "slice": [],
+                "blocked": [],
+                "upstream": [{"number": 3, "blockers": [8]}],
+                "unresolved": [],
+            },
+            [],
+            [8],
         ),
     ],
 )
