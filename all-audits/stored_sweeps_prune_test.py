@@ -1,4 +1,4 @@
-"""Tests for the sweep driver: sweep record prune."""
+"""Tests for `stored_sweeps.prune_closed_sweeps`, as the driver reaches it."""
 
 import json
 import os
@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
 import stored_sweeps
-from driver_testlib import _multi, _multi_fixture, _sandboxed_home, _single, _stored  # noqa: F401
+from driver_testlib import _multi, _multi_fixture, _single, _stored
 
 
 def test_closed_record_sweep_is_deleted_open_and_unreadable_are_kept_on_a_multi_sweep(

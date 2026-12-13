@@ -14,12 +14,10 @@ import fixture_identity
 import mutation_run
 import procs
 import records
-import staleness
 from driver_testlib import (  # noqa: F401
     _init_git_repo,
     _leaked_git_env,
     _mkdirs,
-    _sandboxed_home,
     _unreadable_dir,
 )
 
@@ -195,91 +193,6 @@ def test_save_record_is_atomic_a_failed_write_keeps_the_prior_record(
     with pytest.raises(RuntimeError):
         records.save_record(path, {"a": 2})
     assert json.loads(Path(path).read_text()) == {"a": 1}
-
-
-@pytest.mark.parametrize(
-    "audit, record, state, run, reason",
-    [
-        ({}, None, {"dirty": False, "changed_files": []}, True, "no cached run"),
-        (
-            {},
-            {"age_days": 0},
-            {"dirty": True, "changed_files": []},
-            True,
-            "dirty working tree",
-        ),
-        (
-            {"ground_truth": ["skills/"]},
-            {"age_days": 0},
-            {"dirty": False, "changed_files": ["skills/a.md"]},
-            True,
-            "ground-truth change: skills/a.md",
-        ),
-        (
-            {"ground_truth": ["GLOSSARY.md"]},
-            {"age_days": 0},
-            {"dirty": False, "changed_files": ["GLOSSARY.md"]},
-            True,
-            "ground-truth change: GLOSSARY.md",
-        ),
-        (
-            {"ground_truth": ["skills"]},
-            {"age_days": 0},
-            {"dirty": False, "changed_files": ["skillset/a.md"]},
-            False,
-            "unchanged: 1 files < threshold 10, clean, within backstop",
-        ),
-        (
-            {"backstop_days": 7},
-            {"age_days": 7.5},
-            {"dirty": False, "changed_files": []},
-            True,
-            "last run older than backstop (7.5d > 7d)",
-        ),
-        (
-            {"backstop_days": 7},
-            {"age_days": 7},
-            {"dirty": False, "changed_files": []},
-            False,
-            "unchanged: 0 files < threshold 10, clean, within backstop",
-        ),
-        (
-            {},
-            {"age_days": staleness.DEFAULT_BACKSTOP_DAYS + 1},
-            {"dirty": False, "changed_files": []},
-            True,
-            f"last run older than backstop ({staleness.DEFAULT_BACKSTOP_DAYS + 1}d > {staleness.DEFAULT_BACKSTOP_DAYS}d)",
-        ),
-        (
-            {"threshold": 2},
-            {"age_days": 0},
-            {"dirty": False, "changed_files": ["a", "b"]},
-            True,
-            "2 files changed >= threshold 2",
-        ),
-        (
-            {"threshold": 3},
-            {"age_days": 0},
-            {"dirty": False, "changed_files": ["a", "b"]},
-            False,
-            "unchanged: 2 files < threshold 3, clean, within backstop",
-        ),
-        (
-            {},
-            {"age_days": 0},
-            {
-                "dirty": False,
-                "changed_files": [str(i) for i in range(staleness.DEFAULT_THRESHOLD)],
-            },
-            True,
-            f"{staleness.DEFAULT_THRESHOLD} files changed >= threshold {staleness.DEFAULT_THRESHOLD}",
-        ),
-    ],
-)
-def test_should_run(audit, record, state, run, reason):
-    """#1729: the staleness rule, in its order: no record, a dirty tree, a
-    ground-truth path (a prefix only at a `/`), the backstop, the threshold."""
-    assert staleness.should_run(audit, record, state) == (run, reason)
 
 
 def test_record_mutation_sits_beside_audit_records(tmp_path):

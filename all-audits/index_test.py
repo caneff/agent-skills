@@ -12,12 +12,11 @@ import audit_run
 import index
 import pagelib
 import sweep
-from driver_testlib import (  # noqa: F401
+from driver_testlib import (
     DRIVER,
     _index_repo,
     _mkdirs,
     _run_index,
-    _sandboxed_home,
     _seed_run_dir,
     _sweep_with_fake_claude,
 )

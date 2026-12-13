@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from driver_testlib import (  # noqa: F401
+from driver_testlib import (
     DRIVER,
     _fake_openers,
     _finding,
@@ -21,7 +21,6 @@ from driver_testlib import (  # noqa: F401
     _page_rows,
     _pages_opened,
     _record_env,
-    _sandboxed_home,
     _single,
     _stored,
     _stored_sweeps,

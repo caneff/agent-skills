@@ -9,7 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import procs
 import suggest
-from driver_testlib import DRIVER, _sandboxed_home, _unreadable_dir  # noqa: F401
+from driver_testlib import DRIVER, _unreadable_dir  # noqa: F401
 
 
 def _suggest_fixture(tmp, clones):

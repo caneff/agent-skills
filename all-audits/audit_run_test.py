@@ -14,7 +14,7 @@ import audits_data
 import index
 import pagelib
 import sweep
-from driver_testlib import _mkdirs, _sandboxed_home, _seed_run_dir  # noqa: F401
+from driver_testlib import _mkdirs, _seed_run_dir
 
 
 def test_collect_from_manifest_mutation_style(tmp_path):

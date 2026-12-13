@@ -14,7 +14,7 @@ import fixture_identity
 import ignore_match
 import index
 import sweep
-from driver_testlib import (  # noqa: F401
+from driver_testlib import (
     _bodies,
     _finding,
     _findings_file,
@@ -24,7 +24,6 @@ from driver_testlib import (  # noqa: F401
     _multi,
     _multi_fixture,
     _record_env,
-    _sandboxed_home,
 )
 
 

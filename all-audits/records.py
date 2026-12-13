@@ -1,5 +1,9 @@
 """The sweep driver's records: the cache base, the repo key, the per-repo
-staleness record, git state and the cache decision."""
+staleness record, git state and the cache decision.
+
+Also the small path and clock helpers the other driver modules share
+(`_abspath`, `_probe`, `_html_files`, `replace_dir`, `now_iso`): every one of
+those modules already imports this one."""
 
 import dataclasses
 import datetime as _dt

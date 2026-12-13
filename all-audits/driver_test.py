@@ -10,7 +10,6 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent))
 import driver
 import suggest
-from driver_testlib import _sandboxed_home  # noqa: F401
 
 MODE_ENTRIES = (
     "sweep",
@@ -169,6 +168,11 @@ def test_each_mode_refuses_a_flag_it_does_not_take_through_argparse(
                 ),
                 {},
             ),
+        ),
+        (
+            ["sweep", "/r", "--short"],
+            "sweep",
+            (("/r", None, None, True, False, False), {}),
         ),
         (
             ["mutation", "/r", "--modules", "a.py,b.py", "--out", "/o"],

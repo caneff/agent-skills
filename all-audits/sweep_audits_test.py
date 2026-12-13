@@ -14,11 +14,10 @@ import audits_data
 import driver
 import procs
 import sweep
-from driver_testlib import (  # noqa: F401
+from driver_testlib import (
     _git_init_tracking,
     _mkdirs,
     _run_driver,
-    _sandboxed_home,
     _sweep_with_fake_claude,
 )
 

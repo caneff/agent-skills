@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import mutation
 import procs
-from driver_testlib import (  # noqa: F401
+from driver_testlib import (
     DRIVER,
     _fake_tools_env,
     _init_git_repo,
@@ -22,7 +22,6 @@ from driver_testlib import (  # noqa: F401
     _mutation_with_fake_claude,
     _repo_with_env_manifest,
     _run_index,
-    _sandboxed_home,
     _seed_run_dir,
     _sweep_with_fake_claude,
 )

@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).absolute().parent.parent / "common"))
 import fixture_identity
 import sweep_record
-from driver_testlib import (  # noqa: F401
+from driver_testlib import (
     _bodies,
     _finding,
     _gh_calls,
@@ -18,7 +18,6 @@ from driver_testlib import (  # noqa: F401
     _multi,
     _multi_fixture,
     _record_env,
-    _sandboxed_home,
     _stored_sweeps,
 )
 

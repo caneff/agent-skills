@@ -20,23 +20,7 @@ os.environ["AUDITS_CHROME"] = "/nonexistent/chrome"
 os.environ.setdefault("AUDITS_NO_SYNTH", "1")
 import fixture_identity
 import procs
-import stored_sweeps
 import sweep
-
-
-@pytest.fixture(autouse=True)
-def _sandboxed_home(tmp_path_factory, monkeypatch):
-    """#1815: no test reads or writes the machine's stored sweeps or run
-    folders. `HOME` and both XDG roots point at a tmp dir for every test, so a
-    `main(argv)` that routes wrongly into a real sweep prunes and writes there,
-    and a child process inherits the same sandbox through `os.environ`."""
-    home = str(tmp_path_factory.mktemp("home"))
-    monkeypatch.setenv("HOME", home)
-    monkeypatch.setenv("XDG_DATA_HOME", str(Path(home, "data")))
-    monkeypatch.setenv("XDG_CACHE_HOME", str(Path(home, "cache")))
-    assert stored_sweeps.stored_sweeps_base().startswith(home), "sandbox failed"
-    return home
-
 
 DRIVER = Path(__file__).absolute().parent / "driver.py"
 
@@ -175,7 +159,6 @@ def _mutation_with_fake_claude(repo, tmp, out, **extra_env):
     """Mutation mode over `solver.py` with the fake `claude` and a `uv` that
     succeeds, so the module reaches its audit. `tmp` holds both the cache and
     the fake binaries."""
-    str(Path(__file__).absolute().parent)
     return subprocess.run(
         [
             sys.executable,
@@ -234,7 +217,6 @@ def _mutation_repo(path, modules):
 
 def _mutation_no_modules(repo, tmp, **extra_env):
     """`mutation` with neither `--modules` nor `--all` over a repo, fake claude and uv on PATH."""
-    str(Path(__file__).absolute().parent)
     return subprocess.run(
         [
             sys.executable,

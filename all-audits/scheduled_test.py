@@ -1,5 +1,6 @@
-"""`scheduled.py` as a process: the fake `gh` and `claude` of driver_testlib.py, a
-fixture `plan.ts` standing in for the research-queue drainer's rule."""
+"""`scheduled.py` as a process: the fake `gh` and `claude` of
+driver_testlib.py, a fixture `plan.ts` standing in for the research-queue
+drainer's rule."""
 
 import fcntl
 import json

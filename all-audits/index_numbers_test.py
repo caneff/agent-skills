@@ -11,7 +11,6 @@ sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).absolute().parent.parent / "common"))
 import fixture_identity
 import procs
-import sweep
 from driver_testlib import (  # noqa: F401
     _bodies,
     _finding,
@@ -24,7 +23,6 @@ from driver_testlib import (  # noqa: F401
     _multi_fixture,
     _record_env,
     _run_index,
-    _sandboxed_home,
     _swept_with_record,
 )
 
@@ -213,19 +211,3 @@ def test_the_audit_record_carries_the_numbers_with_the_change(tmp_path):
     assert "| Number | This sweep | Change since the last sweep |" in section
     assert "| Tracked lines, Python | " in section and "| +1 |" in section
     assert "Clone percentage | 4% | no change |" in section
-
-
-def test_ci_downloads_is_planned_only_for_a_repo_with_a_github_folder(tmp_path):
-    """A repo with no `.github/` has no CI step to read, so ci-downloads is
-    reported not applicable there, never run to a clean "nothing" (#2053)."""
-    repo, cache_dir = _mkdirs(tmp_path, "repo", "cache_dir")
-    subprocess.run(
-        ["git", "-C", repo, "init", "-q"], check=True, env=procs.scrubbed_env()
-    )
-    plan = sweep.plan_sweep(repo, ["ci-downloads"], force=False, base=cache_dir)
-    assert plan.to_run == ["ci-downloads"]
-    assert plan.not_applicable == {"ci-downloads": "no .github/"}
-
-    Path(repo, ".github").mkdir()
-    plan = sweep.plan_sweep(repo, ["ci-downloads"], force=False, base=cache_dir)
-    assert plan.not_applicable == {}

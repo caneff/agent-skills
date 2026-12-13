@@ -14,7 +14,7 @@ import mutation
 import mutation_run
 import procs
 import records
-from driver_testlib import (  # noqa: F401
+from driver_testlib import (
     DRIVER,
     _commit_all,
     _fake_openers,
@@ -27,7 +27,6 @@ from driver_testlib import (  # noqa: F401
     _pages_opened,
     _repo_with_env_manifest,
     _run_index,
-    _sandboxed_home,
 )
 
 
@@ -226,7 +225,6 @@ def _repo_with_two_tested_modules(path):
 
 
 def _mutation_all(repo, tmp, out, *flags, **extra_env):
-    str(Path(__file__).absolute().parent)
     return subprocess.run(
         [
             sys.executable,
