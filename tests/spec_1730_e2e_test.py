@@ -65,7 +65,16 @@ REDIRECTS = (
 # The callers spec #1730 and its slices (#1778-#1786) move onto the helper and
 # the tracker. Each asks git, gh and herdr through them; none runs a bare one.
 NAMED_CALLERS = [
+    "all-audits/audit_run.py",
     "all-audits/driver.py",
+    "all-audits/index.py",
+    "all-audits/multi.py",
+    "all-audits/multi_index.py",
+    "all-audits/mutation.py",
+    "all-audits/records.py",
+    "all-audits/suggest.py",
+    "all-audits/sweep.py",
+    "all-audits/sweep_record.py",
     "backstop/backstop.py",
     "drain/drain.py",
     "drain/drain_claims.py",

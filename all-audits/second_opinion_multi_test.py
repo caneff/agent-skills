@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).parent / "harness"))
 import audit_record
 from agy_half_test import _home, _lines
 from audit_record_test import _model
-from driver_test import (
+from driver_testlib import (
     _bodies,
     _findings_file,
     _gh_calls,

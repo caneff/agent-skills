@@ -1,5 +1,6 @@
-"""`scheduled.py` as a process: the fake `gh` and `claude` of driver_test.py, a
-fixture `plan.ts` standing in for the research-queue drainer's rule."""
+"""`scheduled.py` as a process: the fake `gh` and `claude` of
+driver_testlib.py, a fixture `plan.ts` standing in for the research-queue
+drainer's rule."""
 
 import fcntl
 import json
@@ -10,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from driver_test import _multi_fixture
+from driver_testlib import _multi_fixture
 
 SCRIPT = str(Path(__file__).absolute().parent / "scheduled.py")
 

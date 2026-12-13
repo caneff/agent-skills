@@ -93,7 +93,7 @@ back in scope on the next sweep — that's the whole undo mechanism.
 Every audit in a sweep runs as its own non-interactive `claude -p` process
 that never reads this skill's instructions, which is why `driver.py`
 already appends a whole-repo scope override to each audit's prompt (see
-`audit_prompt()` in `all-audits/driver.py`). When the audited repo has an
+`audit_prompt()` in `all-audits/audit_run.py`). When the audited repo has an
 ignore file, its raw contents ride along on that same prompt, appended after
 the override — not instead of it. The prompt is not filtered per audit: every
 audit sees the whole file, `match` lines included. The one filter is the

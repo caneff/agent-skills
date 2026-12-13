@@ -170,8 +170,10 @@ def test_crap_audit_scores_a_class_method_once(tmp_path):
 def test_mutation_audit_plan_is_the_one_planning_interface(tmp_path):
     plan = _load("mutation-audit/audit.py").plan(str(tmp_path))
     assert set(plan) == {"candidates", "no_tests", "total", "siblings"}
-    driver_source = (ROOT / "all-audits/driver.py").read_text(encoding="utf-8")
-    assert "sibling_tests(" not in driver_source
+    modules = "driver records audit_run index sweep sweep_record multi multi_index suggest mutation"
+    for module in modules.split():
+        source = (ROOT / f"all-audits/{module}.py").read_text(encoding="utf-8")
+        assert "sibling_tests(" not in source, module
 
 
 def test_comment_audit_answer_key_carries_the_three_mis_cuts():
