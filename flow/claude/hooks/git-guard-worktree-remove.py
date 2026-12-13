@@ -10,6 +10,7 @@ says the scan finished, so a scan that did not run is never "no removal".
 
 import importlib.util
 import sys
+from itertools import pairwise
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
@@ -48,7 +49,7 @@ def removals(command):
         run = footguns.launched(words)
         prefix = words[: max(len(words) - len(run), 0)]
         git_options = run[1 : len(run) - len(call[2]) - 1]
-        dirs = [b for a, b in zip(git_options, git_options[1:]) if a == "-C"]
+        dirs = [b for a, b in pairwise(git_options) if a == "-C"]
         # `env -C` and `sudo -D` move git where this scan does not follow.
         moved = any(w.startswith(("-C", "-D", "--chdir")) for w in prefix)
         yield dirs, targets, moved
@@ -59,7 +60,7 @@ def main():
     for dirs, targets, moved in removals(sys.stdin.read()):
         out += [f"C{d}" for d in dirs] + [f"T{t}" for t in targets]
         out += ["X"] * moved + ["E"]
-    sys.stdout.write("".join(f"{field}\0" for field in out + ["OK"]))
+    sys.stdout.write("".join(f"{field}\0" for field in [*out, "OK"]))
 
 
 if __name__ == "__main__":
