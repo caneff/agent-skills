@@ -21,7 +21,7 @@ Word each question so "yes" accepts your recommended answer.
 
 Each round the user answers reshapes the tree: settled decisions push the frontier outward and unblock questions that depended on them. Recompute the frontier and ask the next round. A question whose answer depends on another question still open in this round belongs to a _later_ round, not this one.
 
-**Batch accept.** After a round in which the user accepted every recommendation, the next round lists the whole remaining frontier in one block, each question with its recommendation, for the user to veto by number; a number they leave out is accepted. A question that depends on an unanswered one still waits. A veto or a different answer puts the following round back to a few questions.
+**Batch accept.** After a round in which the user accepted every recommendation, the next round lists the whole remaining frontier in one block, each question with its recommendation, for the user to veto by number. In a reply that answers the block, a number they leave out is accepted; a reply that answers nothing in it, such as a question back, accepts nothing. A question that depends on an unanswered one still waits. A veto or a different answer puts the following round back to a few questions.
 
 Finding _facts_ is your job, never the user's. When a frontier question needs a fact from the environment (filesystem, tools, etc.), dispatch a sub-agent with a fresh context window to find it; don't ask the user for anything you could look up yourself. Don't block on it: a running exploration is an unsettled prerequisite, so only the questions downstream of it wait for the sub-agent to report; ask the rest of the frontier now. The _decisions_ are the user's: put each to them and wait.
 
