@@ -1,6 +1,6 @@
 """Tests for agent counting: the box's caps, the process, herdr and
 session-file counts behind them, and `_proc_start`'s read of a fake `/proc`.
-The `loop.py box` CLI that reads them is tested in `loop_test.py`.
+The `loop.py box` CLI that reads them is tested in `loop_box_test.py`.
 """
 
 import json

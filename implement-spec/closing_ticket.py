@@ -31,7 +31,8 @@ from pathlib import Path
 # has — the readers it imports live beside it in `implement-spec`.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from frontier import HEADING, key_line, unfenced, visible
-from loop import LoopError, origin_default
+from holds import LoopError
+from seat_box import origin_default
 
 # A list item's marker: a bare `**Key**:` line also matches `key_line`, by
 # its first `*`, but is no list item.
@@ -413,7 +414,7 @@ def body(
 
 
 def default_branch(root):
-    """`<default>` off the repo's `origin/HEAD` by `loop.origin_default`, the
+    """`<default>` off the repo's `origin/HEAD` by `seat_box.origin_default`, the
     run's own reader, or None when git cannot say."""
     try:
         ref = origin_default(root)
