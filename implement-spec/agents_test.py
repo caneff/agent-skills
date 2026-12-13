@@ -406,3 +406,49 @@ def test_herdr_get_reads_both_answer_shapes_as_working(tmp_path, monkeypatch, an
     herdr.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
     assert agents.verdict(agents.herdr_get("w", timeout=10)) == ("working", "working")
+
+
+def ps_table(*rows):
+    return (
+        0,
+        "".join(f"{pid} {ppid} {comm} {args}\n" for pid, ppid, comm, args in rows),
+    )
+
+
+def session_answer(sid):
+    return {
+        "result": {"agent": {"agent_status": "idle", "agent_session": {"value": sid}}}
+    }
+
+
+def test_live_jobs_reads_shell_children_of_the_session_and_ignores_mcp_servers():
+    table = ps_table(
+        (100, 1, "claude", "claude"),
+        (101, 100, "uv", "uv tool uvx google-docs-mcp"),
+        (102, 100, "bash", "/bin/bash -c source snap && node --test"),
+        (103, 102, "node", "node --test suites"),
+        (200, 1, "claude", "claude"),
+        (201, 200, "uv", "uv tool uvx google-docs-mcp"),
+    )
+    sessions = lambda: {"sid-1": 100, "sid-2": 200}
+    assert (
+        agents.live_jobs(
+            session_answer("sid-2"), sessions=sessions, ps=lambda cmd: table
+        )
+        == []
+    )
+    found = agents.live_jobs(
+        session_answer("sid-1"), sessions=sessions, ps=lambda cmd: table
+    )
+    assert len(found) == 1 and "node --test suites" in found[0], found
+
+
+def test_live_jobs_refuses_an_unresolvable_session_or_a_failed_ps():
+    with pytest.raises(agents.AgentError):
+        agents.live_jobs(
+            session_answer("nope"), sessions=dict, ps=lambda cmd: (0, "1 0 a b\n")
+        )
+    with pytest.raises(agents.AgentError):
+        agents.live_jobs(
+            session_answer("s"), sessions=lambda: {"s": 5}, ps=lambda cmd: (1, "")
+        )
