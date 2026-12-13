@@ -14,7 +14,7 @@ import drain_errors
 import drain_shell
 import drain_worker
 import pytest
-from drain_testlib import SHELL, SNAPSHOT, ResumeRig, SteppedClock, session
+from drain_testlib import SHELL, SNAPSHOT, ResumeRig, session, wait_outcome
 
 
 def _job(jobs, name, pid, ended=False):
@@ -125,7 +125,7 @@ def test_an_idle_worker_beside_a_background_shell_is_not_resumed_until_it_ends_2
         "live_shell",
         lambda ws, own_cwd=False: 4242 if rig.clock.tick < 6 else None,
     )
-    assert drain_worker.wait_for_worker(ctx, "implement-1", "repo-1", [1]) == "pr"
+    assert wait_outcome(ctx, "implement-1", "repo-1", [1]) == "pr"
     assert rig.prompts == []
 
 
@@ -169,19 +169,12 @@ def test_an_idle_worker_with_a_live_job_is_not_done_until_the_job_ends(
 ):
     # Idle from tick 0, grace 3: with the job alive until tick 6 the grace starts at tick 6, and
     # the PR appears at tick 8. Without the job check the wait fails at tick 3.
-    clock = SteppedClock()
-    monkeypatch.setattr(drain_worker, "time", clock)
-    monkeypatch.setattr(drain_config, "IDLE_GRACE_SECONDS", 3)
-    monkeypatch.setattr(drain_dispatch, "agent_status", lambda name: "idle")
+    rig = ResumeRig(d, ctx, monkeypatch, pr_at=8)
     monkeypatch.setattr(
-        drain_worker, "live_job", lambda ws: "sweep-1" if clock.tick < 6 else None
+        drain_worker, "live_job", lambda ws: "sweep-1" if rig.clock.tick < 6 else None
     )
-    monkeypatch.setattr(
-        drain_worker,
-        "open_pr",
-        lambda ctx, branch: {"number": 1} if clock.tick >= 8 else None,
-    )
-    assert drain_worker.wait_for_worker(ctx, "implement-1", "repo-1", [1]) == "pr"
+    assert wait_outcome(ctx, "implement-1", "repo-1", [1]) == "pr"
+    assert rig.prompts == []
 
 
 def test_a_live_job_does_not_outlast_the_wall_clock(d, ctx, monkeypatch):
