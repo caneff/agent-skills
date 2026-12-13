@@ -1,10 +1,10 @@
 #!/bin/bash
 # PostToolUse hook on Edit, Write and MultiEdit: run ci-downloads' checker on
-# an edited workflow, action or local gate file, in any repo, and answer its
-# findings as additionalContext (#2053, #2584). It warns and never blocks: always exit 0, and
-# never a permission decision. A check that could not run is said too, so
-# silence only ever means the file was read and is clean, or is not one this
-# hook reads.
+# an edited workflow, action or local gate file, in any repo, and answer
+# its findings as additionalContext (#2053, #2584). It warns and never
+# blocks: always exit 0, and never a permission decision. A check that could
+# not run is said too, so silence only ever means the file was read and is
+# clean, or is not one this hook reads.
 
 say() { jq -n --arg c "$1" '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext: $c}}'; exit 0; }
 command -v jq >/dev/null 2>&1 || {
@@ -19,14 +19,15 @@ case "$path" in
   # Under actions/ GitHub runs steps from an `action.yml` alone.
   */.github/actions/*/action.yml | */.github/actions/*/action.yaml) ;;
   # Local gates, as ci-downloads/gatefiles.py's `is_gate` names them.
-  */[Jj]ustfile | */.justfile | *.just) ;;
+  *.just) ;;
   *)
     folder=${path%/*}
-    case "${folder##*/}/${path##*/}" in
+    name=${path##*/}
+    case "${folder##*/}/$name" in
       tests/*.sh | hooks/*.sh | .githooks/*.sh | .husky/*.sh) ;;
-      .githooks/*.* | .husky/*.*) exit 0 ;;
-      .githooks/* | .husky/*) ;;
-      *) exit 0 ;;
+      .githooks/* | .husky/*)
+        [[ $name =~ ^((pre|post|prepare)-[a-z-]+|commit-msg|applypatch-msg|update)$ ]] || exit 0 ;;
+      *) [[ ${name,,} == justfile || ${name,,} == .justfile ]] || exit 0 ;;
     esac
     ;;
 esac

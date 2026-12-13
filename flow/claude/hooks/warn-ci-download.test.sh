@@ -89,6 +89,18 @@ printf 'a:\n    uvx ruff\n' > "$tmp/local/x.just"
 for gate in tests/all.sh .claude/hooks/h.sh .githooks/pre-commit x.just; do
   check "$gate warns" "$(answer Write "$tmp/local/$gate")" "\`uvx ruff\`"
 done
+# The hook's filter and gatefiles.is_gate name the same files.
+for gate in JUSTFILE .Justfile x.just .JUSTFILE X.JUST tests/a.sh tests/a.py hooks/a.sh .githooks/pre-push \
+  .githooks/README .githooks/.gitkeep .husky/commit-msg .husky/a.sh .githooks/a.md src/a.sh; do
+  mkdir -p "$tmp/parity/$(dirname "$gate")"
+  printf 'uvx ruff\n' > "$tmp/parity/$gate"
+  [[ "${gate,,}" == *just* ]] && printf 'a:\n    uvx ruff\n' > "$tmp/parity/$gate"
+  hooked=no read_by=no
+  [ -n "$(answer Edit "$tmp/parity/$gate")" ] && hooked=yes
+  python3 "$here/../../../ci-downloads/audit.py" "$tmp/parity/$gate" >/dev/null 2>&1; [ $? = 1 ] && read_by=yes
+  if [ "$hooked" = "$read_by" ]; then echo "PASS: hook and checker agree on $gate ($hooked)"
+  else echo "FAIL: $gate — hook warns: $hooked, checker reads it: $read_by"; fails=1; fi
+done
 silent "a script outside tests and hooks says nothing" "$(answer Write "$tmp/local/src/build.sh")"
 
 registered=$(jq -r '.hooks.PostToolUse[] | select(.matcher == "Edit|Write|MultiEdit") | .hooks[].command' "$here/../settings.json")

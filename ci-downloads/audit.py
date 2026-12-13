@@ -36,6 +36,11 @@ KNOWN_BINS = {
     "@biomejs/biome": ("biome",),
     "@angular/cli": ("ng",),
 }
+# Which findings apply where. A local gate keeps these: its `setup` recipe may
+# well install a browser or a binary once, which a CI step must not do on every
+# run. A CI step has every finding but `uvx`.
+LOCAL_FINDINGS = {"uvx-fetch", "npx-fetch", "pip-install", "curl-pipe-shell"}
+LOCAL_ONLY_FINDINGS = {"uvx-fetch"}
 DEPENDENCY_KEYS = (
     "dependencies",
     "devDependencies",
@@ -140,6 +145,11 @@ def _provided(folder):
     return names | bins
 
 
+def _listed(folders):
+    """`listed()` for `downloads`: read only when a script calls `npx`."""
+    return lambda: set().union(*map(_provided, folders))
+
+
 def _repo_root(path):
     resolved = path.resolve()
     for parent in resolved.parents:
@@ -214,11 +224,8 @@ def _step_findings(step, caches, folders, markers):
     run_key = next(k for k, _ in step.value if k.value == "run")
     cached_browser = any(PLAYWRIGHT_CACHE in p for p in caches.values())
 
-    def listed():
-        return set().union(*map(_provided, folders))
-
-    for offset, category, reason in downloads(run.value, listed):
-        if category == "uvx-fetch":  # a local-gate finding only
+    for offset, category, reason in downloads(run.value, _listed(folders)):
+        if category in LOCAL_ONLY_FINDINGS:
             continue
         # `install-deps` is apt packages, which no cache restores: it passes
         # beside a cached browser.
@@ -244,23 +251,21 @@ def _gate_findings(path):
     lines = _read(path).split("\n")
     markers = _markers(lines)
     findings = _bare_markers(markers)
-    folders = gatefiles.ancestors(path)
-
-    def listed():
-        return set().union(*map(_provided, folders))
-
+    listed = _listed(gatefiles.ancestors(path))
     for start, script in gatefiles.scripts(path, lines):
         for offset, category, reason in downloads(script, listed):
             line = start + offset
-            if category in gatefiles.CATEGORIES and not _allowed(markers, line):
+            if category in LOCAL_FINDINGS and not _allowed(markers, line):
                 findings.append((line, category, reason))
     return sorted(findings)
 
 
 def check_file(path):
     """`[(line, category, reason), ...]` for one file."""
-    if path.suffix not in (".yml", ".yaml"):
+    if gatefiles.is_gate(path):
         return _gate_findings(path)
+    if path.suffix not in (".yml", ".yaml"):
+        raise Unreadable(f"{path}: not a workflow, action or local gate file")
     root, lines = _parse(path)
     markers = _markers(lines)
     findings = _bare_markers(markers)

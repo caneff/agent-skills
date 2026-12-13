@@ -470,3 +470,35 @@ def test_run_mode_reads_local_gates_without_a_github_folder(tmp_path):
     assert result.returncode == 0, (result.stdout, result.stderr)
     (row,) = [json.loads(line) for line in result.stdout.splitlines()]
     assert (row["file"], row["line"], row["category"]) == ("justfile", 2, "uvx-fetch")
+
+
+@pytest.mark.parametrize(
+    "rel, text",
+    [
+        ("JUSTFILE", "fmt:\n    uvx ruff\n"),
+        ("justfile", "fmt arg=`uvx ruff`:\n    echo {{arg}}\n"),
+    ],
+)
+def test_a_gate_in_any_case_or_recipe_header_is_read(tmp_path, rel, text):
+    _gate(tmp_path, rel, text)
+    result = _run(tmp_path)
+    assert result.returncode == 1, (result.stdout, result.stderr)
+
+
+def test_a_folder_scan_skips_dangling_links_and_non_hooks(tmp_path):
+    _gate(tmp_path, "justfile", "fmt:\n    echo ok\n")
+    _gate(tmp_path, ".githooks/README", "npx husky install\n")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "old.sh").symlink_to(tmp_path / "gone.sh")
+    workflows = tmp_path / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "old.yml").symlink_to(tmp_path / "gone.yml")
+    result = _run("--run", tmp_path)
+    assert (result.returncode, result.stdout) == (0, ""), result.stderr
+
+
+def test_a_named_file_that_is_no_gate_is_not_called_clean(tmp_path):
+    path = _gate(tmp_path, "NOTES.md", "uvx ruff\n")
+    result = _run(path)
+    assert result.returncode == 2, (result.stdout, result.stderr)
+    assert "NOTES.md: not a workflow, action or local gate file" in result.stderr

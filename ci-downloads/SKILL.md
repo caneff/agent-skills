@@ -20,8 +20,8 @@ run (grid-hunts, 2026-12-13: `uvx ruff` in the gate).
 
 `audit.py` in this skill's directory carries it out, mechanically. Two things
 run it: the `warn-ci-download.sh` hook after an Edit or Write of a workflow or
-action file or a local gate file in any repo (it warns and never blocks), and this audit, in the
-`/all-audits` sweep.
+action file or a local gate file in any repo (it warns and never blocks), and
+this audit, in the `/all-audits` sweep.
 
 ## What it reads
 
@@ -52,10 +52,11 @@ finding but `uvx`.
 - `pip install`, `go install`, `cargo install`
 - `npm install <package>`, `-g` included
 - `pnpm dlx` and `yarn dlx`
-- `npx <tool>` (`bunx` and `npm exec` alike) where no `package.json` dependency (repo root or the step's
-  `working-directory`; for a local gate, its folder or one above it) provides the tool, by name or by a bin the lock file or
-  `node_modules` lists for it (`tsc` of a listed `typescript` is known without
-  either)
+- `npx <tool>` (`bunx` and `npm exec` alike) where no `package.json`
+  dependency (repo root or the step's `working-directory`; for a local gate, its
+  folder or one above it) provides the tool, by name or by a bin the lock file
+  or `node_modules` lists for it (`tsc` of a listed `typescript` is known
+  without either)
 - a `# ci-download-ok` comment with no reason
 
 **It passes:**
@@ -84,8 +85,9 @@ found.
 ## Run
 
 0. **Applicable?** Step 2 answers it: exit 3 prints `not applicable: no
-   .github/ or local gate file`. Stop there, write no findings log, and report that line as the
-   headline with a manifest `"not_applicable": "no .github/ or local gate file"` (count 0).
+   .github/ or local gate file`. Stop there, write no findings log, and report
+   that line as the headline with a manifest
+   `"not_applicable": "no .github/ or local gate file"` (count 0).
 
 1. **Scope.** The repo `$ARGUMENTS` names, else per
    `~/.agents/skills/all-audits/SKILL.md`'s Scope section. The repo root is the
