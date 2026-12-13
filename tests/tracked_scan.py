@@ -1,7 +1,15 @@
-"""Where a word appears in a repo's tracked files, for the suites that keep a retired name out."""
+"""What the scanners in `tests/` share: the tracked-file listing, where a word appears in it,
+and which Python is test code.
 
+A Python file is test code by its path (`*_test.py`, `conftest.py`, under `tests/` or a
+`fixtures/` directory) or by opting in with a line of its own, `# test-only: <whose helper>`.
+A helper module split out of a test file takes the line."""
+
+import io
 import os
+import re
 import subprocess
+import tokenize
 from pathlib import Path
 
 # A leaked GIT_DIR would point these at the caller's index; a home of ours keeps
@@ -27,6 +35,41 @@ def tracked(root, *pathspecs):
     if not paths:
         raise RuntimeError(f"git ls-files lists nothing under {root}")
     return paths
+
+
+MARKER = re.compile(rb"^# test-only: \S", re.MULTILINE)
+
+
+def opted_in(root, path):
+    """Whether the module at `path` under `root` carries the `# test-only:` line,
+    as a comment of its own and not as text in a string. An unreadable file
+    raises."""
+    source = Path(root, path).read_bytes()
+    if not MARKER.search(source):
+        return False
+    return any(
+        token.start[1] == 0 and MARKER.match(token.string.encode())
+        for token in tokenize.tokenize(io.BytesIO(source).readline)
+    )
+
+
+def is_suite_code(root, path):
+    """Whether `path` is a suite, a `conftest.py` or an opted-in helper,
+    whichever directory it sits in."""
+    name = path.rsplit("/", 1)[-1]
+    return name.endswith("_test.py") or name == "conftest.py" or opted_in(root, path)
+
+
+def is_test_code(root, path):
+    """Whether the tracked Python file `path` under `root` is test code."""
+    dirs = path.split("/")[:-1]
+    return dirs[:1] == ["tests"] or "fixtures" in dirs or is_suite_code(root, path)
+
+
+def production_python(root):
+    """The tracked `*.py` paths under `root` that are not test code."""
+    paths = [os.fsdecode(raw) for raw in tracked(root, "*.py")]
+    return [p for p in paths if not is_test_code(root, p)]
 
 
 def hits(root, word):

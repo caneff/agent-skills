@@ -6,6 +6,7 @@ its own `GIT_AUTHOR_*` set, has put `t <t@t>` on a real worker's commit.
 `env` and `c_args` hand out the same identity for the env and `-c` forms.
 `tests/fixture-identity-sites.test.sh` fails any other writer.
 """
+# test-only: the fixture git identity of the suites
 
 import os
 import subprocess

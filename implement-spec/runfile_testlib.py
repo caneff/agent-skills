@@ -1,6 +1,7 @@
 """Setup the split run-file suites share; not a suite itself. Each suite
 points `SPEC_RUN_CACHE_DIR` at a per-test directory through the `cache`
 fixture, which keeps every case off the real `~/.cache/spec-run`."""
+# test-only: the run-file suites'
 
 import json
 import os

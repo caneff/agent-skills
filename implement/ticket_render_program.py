@@ -4,6 +4,7 @@
 which ends the last line of the snippet. The suites that run the skill's own program, rather than
 a copy of it, take it from here (`implement/ticket_comment_render_test.py`, `drain/drain_testlib.py`).
 """
+# test-only: the ticket-render suites'
 
 import re
 

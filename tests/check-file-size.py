@@ -35,6 +35,7 @@ sys.path.insert(0, str(HERE.parent / "common"))
 sys.path.insert(0, str(HERE))
 import shellcmd
 from ratchet_ticket import LIST, entries
+from tracked_scan import is_suite_code
 
 PREFIX = "check-file-size"
 CAP = 20 * 1024
@@ -88,8 +89,10 @@ def recipe(path):
         return SKILL_RECIPE
     # A `tests` directory also holds the runner and its tooling; only Rust's
     # integration tests are tests by where they sit.
-    if p.stem.endswith(("_test", ".test")) or (
-        p.suffix == ".rs" and "tests" in p.parts
+    if (
+        p.stem.endswith(("_test", ".test"))
+        or (p.suffix == ".rs" and "tests" in p.parts)
+        or (p.suffix == ".py" and p.is_file() and is_suite_code(".", path))
     ):
         return TEST_RECIPE
     if p.suffix == ".md":

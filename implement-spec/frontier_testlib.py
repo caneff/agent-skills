@@ -1,6 +1,7 @@
 """Shared fixtures of the frontier and body-grammar tests: ticket objects and the
 `frontier(repo, label)` seam with its tracker faked. No network.
 """
+# test-only: the frontier suites'
 
 import json
 import sys

@@ -1,6 +1,7 @@
 """The `claude`, `implement-dispatch`, `herdr` and `merge-cleanup` stubs of the `drain`
 suites.
 """
+# test-only: the drain suites' stubs
 
 # The visual judge (#2087) is the same `claude -p` stub, told apart by its prompt:
 # JUDGE_SAY (the whole answer, verbatim), JUDGE_FAIL (exit 1); by default `pass` for every pair.

@@ -1,4 +1,5 @@
 """What the agy hook suites share: an isolated env and one wired guard's run."""
+# test-only: the agy hook suites'
 
 from __future__ import annotations
 

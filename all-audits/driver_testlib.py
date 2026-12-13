@@ -1,4 +1,5 @@
 """Setup and helpers shared by the sweep driver's test files."""
+# test-only: the sweep driver suites'
 
 import contextlib
 import json
