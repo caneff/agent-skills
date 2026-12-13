@@ -3,7 +3,7 @@ prompt it started before `run_one` took a backend."""
 
 from pathlib import Path
 
-from driver_test import _mkdirs, _sweep_with_fake_claude
+from driver_testlib import _mkdirs, _sweep_with_fake_claude
 
 HARNESS = Path(__file__).resolve().parent / "harness"
 
@@ -52,10 +52,10 @@ def test_sweep_starts_exactly_todays_claude_argv_and_prompt(tmp_path):
 def test_scan_mutation_skips_the_second_opinion_folder_even_with_a_findings_log(
     tmp_path,
 ):
-    import driver
+    import index
 
     for name in ("solver.py", "agy"):
         d = Path(tmp_path, name)
         d.mkdir()
         (d / "findings.jsonl").write_text("")
-    assert driver.scan_mutation(str(tmp_path)).modules == ["solver.py"]
+    assert index.scan_mutation(str(tmp_path)).modules == ["solver.py"]

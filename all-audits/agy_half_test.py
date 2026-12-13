@@ -13,10 +13,10 @@ sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent.parent / "common"))
 import agy_half
 import agy_session
-import driver
-import driver_test
+import driver_testlib
+import index
 import second_opinion
-from driver_test import _git_init_tracking, _mkdirs, _sweep_with_fake_claude
+from driver_testlib import _git_init_tracking, _mkdirs, _sweep_with_fake_claude
 
 HERE = Path(__file__).absolute().parent
 
@@ -200,7 +200,7 @@ def test_findings_of_both_halves_make_no_mutation_module(tmp_path):
     )
     assert r.returncode == 0, r.stdout + r.stderr
     assert Path(out, "collection", "agy", "dead-code", "findings.jsonl").is_file()
-    assert driver.scan_mutation(str(Path(out, "collection"))).modules == []
+    assert index.scan_mutation(str(Path(out, "collection"))).modules == []
 
 
 def test_a_failing_claude_audit_still_exits_1_and_an_all_failing_agy_half_exits_0(
@@ -227,7 +227,7 @@ def test_the_agy_pool_and_timeout_are_validated_like_sweep_jobs(tmp_path):
 def _cached(tmp_path):
     """A clean committed repo whose own sweep output stays out of `git status`,
     and a runner of `sweep --second-opinion --only domain-drift` over it."""
-    from driver_test import _init_git_repo
+    from driver_testlib import _init_git_repo
 
     tmp, cache_dir, bin_dir = _mkdirs(tmp_path, "tmp", "cache_dir", "bin_dir")
     Path(bin_dir, "agy").symlink_to(HERE / "fake_agy_fixture.sh")
@@ -338,7 +338,7 @@ def test_index_reads_a_reused_agy_report_back_as_stored(tmp_path):
     assert _outcomes(out)["domain-drift"]["status"] == "reused"
     index = Path(out, "collection", "index.html")
     index.unlink()
-    r = driver_test._run_driver("index", tmp, "--out", out)
+    r = driver_testlib._run_driver("index", tmp, "--out", out)
     assert r.returncode == 0, r.stdout + r.stderr
     assert 'href="agy/domain-drift/report.html"' in _index(out)
     assert _outcomes(out)["domain-drift"]["status"] == "reused"

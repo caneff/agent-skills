@@ -2,8 +2,6 @@
 # never grow. Entries only leave: the standing ratchet ticket splits one at a
 # time (docs/agents/ratchet.md). Checked by tests/check-file-size.py.
 all-audits/SKILL.md
-all-audits/driver.py
-all-audits/driver_test.py
 backstop/backstop.py
 backstop/backstop_test.py
 ci-downloads/audit.py

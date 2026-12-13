@@ -42,7 +42,7 @@ import agy_half
 import second_opinion
 from agy_half_test import _home, _index, _lines, _outcomes
 from backend_test import CLAUDE_PROMPT, HARNESS
-from driver_test import (
+from driver_testlib import (
     _init_git_repo,
     _load,
     _mkdirs,

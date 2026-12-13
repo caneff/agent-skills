@@ -66,6 +66,10 @@ REDIRECTS = (
 # the tracker. Each asks git, gh and herdr through them; none runs a bare one.
 NAMED_CALLERS = [
     "all-audits/driver.py",
+    "all-audits/mutation.py",
+    "all-audits/records.py",
+    "all-audits/suggest.py",
+    "all-audits/sweep_record.py",
     "backstop/backstop.py",
     "drain/drain.py",
     "drain/drain_claims.py",

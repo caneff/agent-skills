@@ -108,8 +108,8 @@ Nothing is gated on them.
 **Staleness cache.** The two expensive LLM passes — `domain-drift` and
 `type-tightness` — are gated: while the repo is materially unchanged since their
 last run, they are skipped and their cached report is reused in the index, marked
-"unchanged since `<sha>`". `should_run()` in `driver.py` owns the skip/run
-decision; `driver.decide`/`driver.update_cache` gather git state, read/write the
+"unchanged since `<sha>`". `should_run()` in `staleness.py` owns the skip/run
+decision; `records.decide`/`update_cache` gather git state, read/write the
 per-repo record at `~/.cache/all-audits/<repo-key>.json`, and persist each gated
 report where it survives the run-dir TTL prune (`RunDir` owns that folder layout
 and the 3-day prune, for the sweep and mutation mode). Skip holds only when the
