@@ -11,7 +11,7 @@ path = "src/lib.rs"
 
 [[bin]]
 name = "implement-dispatch"
-path = "src/bin/implement_dispatch.rs"
+path = "src/bin/implement_dispatch/main.rs"
 
 [[bin]]
 name = "merge-cleanup"

@@ -188,12 +188,14 @@ def test_a_ticket_another_worker_holds_is_not_touched_by_a_merge(sb):
 
 def test_the_lock_and_agent_names_match_implement_dispatch(sb, tmp_path, monkeypatch):
     # drain cannot import the Rust it mirrors; this pins what it copies.
-    source = read(
-        str(Path(HERE, "..", "flow", "lane", "src", "bin", "implement_dispatch.rs"))
+    modules = sorted(
+        Path(HERE, "..", "flow", "lane", "src", "bin", "implement_dispatch").rglob("*.rs")
     )
+    assert modules, "no implement_dispatch source to read"
+    source = "\n".join(read(str(m)) for m in modules)
     sys.path.insert(0, HERE)
 
-    # The lock drain takes is the path implement_dispatch.rs formats, not a
+    # The lock drain takes is the path implement-dispatch formats, not a
     # name only the test knows: run drain's own lock under a scratch HOME and
     # compare the file it creates with the Rust format string.
     assert "{}/.implement-dispatch-claim-{}.lock" in source
