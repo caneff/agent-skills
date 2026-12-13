@@ -106,7 +106,7 @@ def test_loop_dispatches_a_slice_as_a_subagent():
         "git worktree list",
         "--agent <agent id>",
         "PRE_REPORT_TREE_ONLY=1 bash ~/.agents/skills/implement/pre-report-gate.sh HEAD",
-        "`implement/references/merge.md` § The merge",
+        "Merge by `implement/references/merge.md`",
         "--unlock-agent <agent id>",
     )
     path = loop[loop.index("**A slice runs as a subagent**") :]
