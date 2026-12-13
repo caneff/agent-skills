@@ -76,7 +76,7 @@ class Module:
                     continue
                 if word.value == "--type" and i + 1 < len(words):
                     yield words[i + 1]
-                elif word.value.startswith("--type="):
+                elif word.value.startswith("--type=") and word.value != "--type=":
                     yield ast.copy_location(ast.Constant(word.value[7:]), word)
 
     def segment(self, node):
@@ -391,6 +391,10 @@ def test_a_refused_or_unreadable_type_is_reported(source, value):
             'def add(a, t):\n    run("append", "--type", t)\n'
             'def test_x(rows):\n    add(1, "spec")\n    rows.add("x")\n',
             id="a-namesake-too-short-to-bind",
+        ),
+        pytest.param(
+            'def test_x(w):\n    assert not w.startswith("--type=")\n',
+            id="a-bare-prefix",
         ),
     ],
 )
