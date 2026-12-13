@@ -12,6 +12,7 @@ from pathlib import Path
 
 import drain_config
 import drain_dispatch
+import drain_errors
 import drain_shell
 import drain_worker
 from drain_sandbox import HERE, SPEC, write
@@ -179,6 +180,14 @@ class ResumeRig:
                 else None
             ),
         )
+
+    def wait(self, ctx, branch, agent, bundle, spec=None):
+        """`wait_for_worker`'s outcome, a failed build returned as its error text, so a
+        test's own `== "pr"` is what goes red (#2573)."""
+        try:
+            return drain_worker.wait_for_worker(ctx, branch, agent, bundle, spec=spec)
+        except drain_errors.DrainError as exc:
+            return f"{type(exc).__name__}: {exc}"
 
 
 def _barren_ctx(issues, broken=None):

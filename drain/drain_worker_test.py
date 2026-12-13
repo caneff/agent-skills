@@ -11,7 +11,7 @@ import drain_work
 import drain_worker
 import pytest
 from drain_sandbox import read
-from drain_testlib import ResumeRig, SteppedClock, mem_issue
+from drain_testlib import ResumeRig, mem_issue
 
 
 def test_a_worker_still_working_is_waited_for_until_it_goes_idle(sb):
@@ -112,21 +112,12 @@ def test_a_spec_run_idle_while_its_slice_workers_work_is_not_a_failed_build(
     # A stepped clock: one tick per poll, so no real time decides the outcome. Slices work for
     # ticks 0-5, the grace (3) starts at tick 6 and would end at 9, the PR appears at tick 8.
     # With no slice-work reset the grace would have ended at tick 3.
-    clock = SteppedClock()
-    monkeypatch.setattr(drain_worker, "time", clock)
-    monkeypatch.setattr(drain_config, "IDLE_GRACE_SECONDS", 3)
-    monkeypatch.setattr(drain_dispatch, "agent_status", lambda name: "idle")
+    rig = ResumeRig(d, ctx, monkeypatch, pr_at=8)
     monkeypatch.setattr(
-        drain_worker, "slices_working", lambda ctx, spec: clock.tick < 6
+        drain_worker, "slices_working", lambda ctx, spec: rig.clock.tick < 6
     )
-    monkeypatch.setattr(
-        drain_worker,
-        "open_pr",
-        lambda ctx, branch: {"number": 1} if clock.tick >= 8 else None,
-    )
-    assert (
-        drain_worker.wait_for_worker(ctx, "spec-1", "repo-spec-1", [1], spec=1) == "pr"
-    )
+    assert rig.wait(ctx, "spec-1", "repo-spec-1", [1], spec=1) == "pr"
+    assert rig.prompts == []
 
 
 @pytest.mark.parametrize(
