@@ -353,3 +353,14 @@ In the same probe a per-session `mcp(*)` held in the parent and in a subagent, s
 session's settings reach subagents. A deny rule returns a tool error and the run goes on; it
 is not listed in `denied_actions`. Not checked: whether `command` rules replace the same way
 (a `python3 -c` command ran with and without a session `allow`).
+
+Under those settings, on a linked worktree of this repo (2026-12-13):
+
+- `driver.py sweep --second-opinion --only ponytail-audit,audit-instructions` finished both on
+  `agy` with no `denied_actions` (31 and 28 minutes), calling `invoke_subagent` 8 and 6 times.
+- The child is refused its own large tool outputs, which `agy` saves under
+  `~/.gemini/antigravity-cli/brain/<conversation_id>/.system_generated/steps/`: one refusal in
+  `ponytail-audit`, two in `audit-instructions`. The runs went on.
+- `comment-audit` on `agy` alone made 20 `invoke_subagent` calls and reached the 3000 s print
+  timeout with 13 of its 21 shards validated and no manifest. No subagent met a permission
+  error. `SWEEP_AGY_TIMEOUT` raises the limit.
