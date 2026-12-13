@@ -34,7 +34,7 @@ nothing: no `resolve-controller`, no `SendMessage`, no job notice. To ask, end
 your turn with the question as your final message; the controller resumes you
 with the answer. When the work is done your final message is the "PR up" block
 (`pr.md` § The PR). The brief carries `--run <run-id>`, so before your suite run you
-declare it under that run with `runfile.py job` (below), and `--done` after
+declare it under that run with `runfile.py job` (`implement/SKILL.md` § Control), and `--done` after
 it. If `runfile.py` refuses, end your turn with the refusal and the job's core
 count, and launch when the controller resumes you. Everything else in this
 skill applies unchanged.

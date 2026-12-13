@@ -122,7 +122,7 @@ in and rerun once before "PR up" (`review.md` § Review step 3 already merges it
 does not rerun itself: the cost is one run, not two. A slice reads
 `origin/spec-<p>` for `origin/<default>`, and the integration PR's `Seam
 run at:` is its spec run's `review.md` § Review step 3 run. The
-final `git fetch origin` below compares against the sha this check read:
+final `git fetch origin` of `merge.md` step 3 compares against the sha this check read:
 a base that moved since is a moved base. `drain` gets no "PR up" report, so
 it reads the `Seam run at:` line from the PR body instead (`pr.md` § The PR) and
 applies the same three checks and comment (#1949); a body without the

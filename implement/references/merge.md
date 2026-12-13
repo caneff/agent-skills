@@ -17,11 +17,11 @@ substitutions:
   unreviewed. Fix-check reads the same base off GitHub and refuses such a
   PR too. It goes back to the worker for
   `gh pr edit <pr> --repo <owner/name> --base spec-<p>`.
-- **The seam rerun starts from `origin/spec-<p>`**: step 3's worktree start
+- **The seam rerun starts from `origin/spec-<p>`**: `merge-seam.md`'s worktree start
   point and its merge of the head name it, and the run is step 3's own: the
   scope the repo's `AGENTS.md` names, else the resolver's command. Step 3's skip
   rule (`merge-seam.md`) applies to it. In a repo that declares its CI runs the seam there is no
-  rerun: step 3's paragraph on it replaces this.
+  rerun: `merge-seam.md`'s paragraph on it replaces this.
 - **`closingIssuesReferences` is not required.** GitHub fills it only for a
   PR into the default branch, so a slice PR's reads empty and blocks nothing.
   The slice ticket stays open until the spec's integration PR closes it, so
@@ -69,6 +69,7 @@ closed.
    ruled on now, while the worker is alive to commit or move it, bar a
    `scratch` line (`pr.md` § Before the PR step 7) — kept
    evidence moved out, or Chris asked whether `--discard` may take it — never
+   discovered from `merge-cleanup`'s refusal after the merge.
 3. Merge. First read `merge-seam.md` § The seam at merge. It holds the
    seam rerun on the merged PR, its extra runs, and when each is skipped. A PR
    that changes what a user script shows also reads `merge-visual.md` § The merge-time screenshot gate. The merge waits on both.
