@@ -284,12 +284,12 @@ kept="$(printf '%s\n' "$out" | sed -n 's/.*keeping \([^ ]*\) -.*/\1/p' | head -1
 if [ -z "$kept" ] || [ ! -d "$kept" ]; then
   echo "FAIL: the failed-removal run did not keep its root directory for a by-hand cleanup" >&2; fail=1
 else
-  for w in "$kept"/worktrees/*/; do [ -d "$w" ] && git -C "$repo" worktree remove --force "${w%/}" 2>/dev/null; done
+  for w in "$kept"/worktrees/*/; do if [ -d "$w" ]; then git -C "$repo" worktree remove --force "${w%/}" 2>/dev/null; fi; done
   rm -rf "$kept"
 fi
 check "after the by-hand cleanup worktrees are still registered" [ "$(trees)" -eq 2 ]
 
-# The EXIT/INT/TERM trap, witnessed: only an interrupted run proves it is wired, and a covering
+# The EXIT/INT/TERM trap: only an interrupted run proves it is wired, and a covering
 # command still running after its worktree was force-removed holds the box.
 ( cd "$repo" && exec env HOME="$home" PATH="$scratch/bin:$PATH" bash "$checker" --worktree "$repo" --id kill1 "${break_m1[@]}" \
     --test "echo \$\$ >'$scratch/kill1.pid'; : >'$scratch/kill1.up'; sleep 8; : >'$scratch/kill1.late'" --no-ledger ) >/dev/null 2>&1 &

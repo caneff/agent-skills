@@ -193,7 +193,7 @@ protect_skills(){
       [ -z "$name" ] && continue
       cur=$(git rev-parse "$PRE:$name" 2>/dev/null) || continue
       BASEHASH[$name]=$hash
-      [ "$cur" != "$hash" ] && PROT[$name]=1
+      if [ "$cur" != "$hash" ]; then PROT[$name]=1; fi
     done < "$prelock"
   fi
   if [ -f .protected-skills ]; then
@@ -302,7 +302,7 @@ LOCK="$(lock_path)"
 if on_default_branch; then
   python3 "$SCRIPT_DIR/synced.py" apply-synced --lock "$LOCK" --synced "$SKILLS/.skill-sync.json"
 fi
-snap_lock(){ [ -f "$LOCK" ] && cp "$LOCK" "$SKILLS/.skill-lock.json"; }
+snap_lock(){ if [ -f "$LOCK" ]; then cp "$LOCK" "$SKILLS/.skill-lock.json"; fi; }
 
 # snapshot current state, so PRE holds your edits
 snap_lock
@@ -356,7 +356,7 @@ rm -f "$PRELOCK"
 # reported by name below, so exclude them from the plain "updated" list.
 changed=$(git --no-pager diff --name-only "$PRE" "$POST" | cut -d/ -f1 | sort -u | grep -vE '^\.(skill-lock|extra-skills)\.json$' || true)
 declare -A PROTECTED_SET
-for s in "${merged[@]:-}" "${conflicted[@]:-}" "${nobase[@]:-}"; do [ -n "$s" ] && PROTECTED_SET[$s]=1; done
+for s in "${merged[@]:-}" "${conflicted[@]:-}" "${nobase[@]:-}"; do if [ -n "$s" ]; then PROTECTED_SET[$s]=1; fi; done
 
 echo
 echo "=== update summary ==="
@@ -365,7 +365,7 @@ for s in $changed; do
   [ -n "${PROTECTED_SET[$s]:-}" ] || updated+=("$s")
 done
 echo "Updated from upstream (${#updated[@]}):"
-for s in "${updated[@]:-}"; do [ -n "$s" ] && echo "  $s"; done
+for s in "${updated[@]:-}"; do if [ -n "$s" ]; then echo "  $s"; fi; done
 if [ ${#kept_deleted[@]} -gt 0 ]; then
   echo "Kept deleted (${#kept_deleted[@]}): ${kept_deleted[*]}"
 fi
