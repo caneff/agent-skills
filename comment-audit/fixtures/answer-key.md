@@ -37,4 +37,4 @@ Rows 9 and 10 are the two sides of the workaround check:
 - **9, a verified constraint.** `time.sleep(-1)` raises `ValueError`, so the
   clamp is still needed. A keep.
 - **10, an unverified constraint.** Nothing in the fixtures shows the gateway
-  or its 64-byte limit, so the comment may be excusing a bug. An `excuse`.
+  or its 64-character limit, so the comment may be excusing a bug. An `excuse`.

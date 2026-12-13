@@ -26,5 +26,5 @@ def backoff(delay):
 
 
 def remote_name(path):
-    # the storage gateway truncates names over 64 bytes, so cut them here
+    # the storage gateway truncates names over 64 characters, so cut them here
     return path[:64]
