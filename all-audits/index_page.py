@@ -6,6 +6,7 @@ import html
 from pathlib import Path
 
 import pagelib
+import second_opinion
 from audits_data import AUDIT_NAMES
 
 _INDEX_CSS = """main { --vt-measure: 1080px; }
@@ -40,6 +41,9 @@ class IndexModel:
     second_opinion: dict = (
         None  # audit -> (agy report link or "", status); None: no column
     )
+    comparisons: dict = dataclasses.field(
+        default_factory=dict
+    )  # audit -> second_opinion.Comparison, or None for "not compared" (#2481)
 
 
 def _numbers_table(rows):
@@ -61,15 +65,16 @@ def _numbers_table(rows):
     )
 
 
-def _second_cell(second, name):
+def _second_cell(second, name, comparisons=None):
     """One row's second-opinion cell (#2479): the agy report link, else the
     named status; none when the sweep ran no second opinion."""
     if second is None:
         return ""
     link, status = second.get(name, ("", ""))
+    note = second_opinion.render(comparisons[name]) if name in (comparisons or {}) else ""
     if link:
-        return f'<td><a href="{link}">open report</a></td>'
-    return f"<td>{html.escape(status)}</td>"
+        return f'<td><a href="{link}">open report</a>{note}</td>'
+    return f"<td>{html.escape(status)}{note}</td>"
 
 
 def build_index(model):
@@ -90,7 +95,7 @@ def build_index(model):
             )
             if n
         )
-        cell = _second_cell(second, name)
+        cell = _second_cell(second, name, model.comparisons)
         if link:
             out.append(
                 f'<tr><td>{name}</td><td><a href="{link}">open report</a></td><td>{note}</td>{cell}</tr>\n'
