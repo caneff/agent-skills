@@ -38,6 +38,7 @@
     "command": "python3 /home/caneff/.agents/skills/flow/ccstatusline-table/table-statusline.py"
   },
   "trustedWorkspaces": [
-    "/home/caneff/.agents/skills"
+    "/home/caneff/.agents/skills",
+    "/home/caneff/src/second-brain-v2"
   ]
 }
