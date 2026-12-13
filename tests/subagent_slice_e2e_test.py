@@ -22,7 +22,7 @@ Not driven here, though the same `bash tests/all.sh` runs them:
 `implement-dispatch --subagent` and `merge-cleanup --unlock-agent` are the
 Rust lane's, each driven through its own CLI by
 `flow/lane/tests/implement_dispatch/` and
-`flow/lane/tests/merge_cleanup.rs`. They meet this test's chain
+`flow/lane/tests/merge_cleanup/`. They meet this test's chain
 at the run file only through the controller's own steps (the `Agent` call
 between the prep and `runfile.py clump`), which no test can drive.
 

@@ -95,7 +95,7 @@ import tracker as issue_tracker
 
 AXES = ("standards", "spec", "correctness")
 RATINGS = ("CONFIRMED", "PLAUSIBLE")
-# The same shape flow/lane/src/bin/merge_cleanup.rs `recorded_spec_base` accepts;
+# The same shape flow/lane merge_cleanup/merged.rs `recorded_spec_base` accepts;
 # a change to one is a change to both.
 SPEC_BASE = re.compile(r"spec-\d+\Z")
 SHA = re.compile(r"[0-9a-f]{7,40}\Z")
