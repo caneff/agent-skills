@@ -1112,6 +1112,11 @@ def collect(
     )
 
     pagelib.copy_assets(collection, components=INDEX_COMPONENTS)
+    if any(link for link, _ in (second or {}).values()):
+        # an agy report links `../assets/`, one folder further down
+        pagelib.copy_assets(
+            str(Path(collection, agy_half.AGY_DIR)), components=INDEX_COMPONENTS
+        )
 
     build_index(
         IndexModel(

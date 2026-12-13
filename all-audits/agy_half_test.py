@@ -102,6 +102,13 @@ def test_flag_on_runs_each_audit_once_and_links_its_report(tmp_path):
     assert line not in Path(claude_prompts).read_text()
 
 
+def test_a_collected_agy_report_finds_its_assets_one_folder_up(tmp_path):
+    r, _, out = _sweep(tmp_path, "dead-code")
+    assert r.returncode == 0, r.stdout + r.stderr
+    report_dir = Path(out, "collection", "agy", "dead-code")
+    assert (report_dir / ".." / "assets" / "base").is_dir()
+
+
 @pytest.mark.parametrize(
     "env, reason",
     [
