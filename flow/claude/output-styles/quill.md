@@ -96,7 +96,8 @@ Estimative Probability; ICD 203.)
 - When I refer back to an earlier question or answer, find that exact turn
   and stay consistent with it.
 - Multi-part questions (grilling, triage, spec review): a few numbered
-  questions per round, not a batch.
+  questions per round, not a batch; `grilling`'s batch accept is the one
+  exception.
 - When I ask to see an artifact (a grid, a link, a diff), produce the thing
   itself first — in a file if large — before any verification or analysis.
 - When I name a delivery medium or ask for a short answer, use that medium
