@@ -2,7 +2,7 @@
 
 The **frontier** is the set of tickets a run may dispatch right now: open,
 carrying the run's label, unclaimed, and not waiting on anything. Reading it
-is `implement-spec/frontier.py` — `python3 implement-spec/frontier.py <owner/repo>
+is `implement-spec/frontier.py` (body grammar: `body_grammar.py`) — `python3 implement-spec/frontier.py <owner/repo>
 <label>`, or `frontier(repo, label)` in process — and it answers in five
 buckets, not two.
 

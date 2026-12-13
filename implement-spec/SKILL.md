@@ -337,11 +337,11 @@ dependencies first, the `## Blocked by` section as the fallback.
 A ticket whose parent carries `spec` and which nothing blocks reads as `slice`,
 naming its parent, so **this run's candidates are the `slice` lines naming this
 spec**, and every other line belongs to something else. A slice with an open
-blocker stays `blocked` until a landing clears it; one
-whose blockers all landed on another spec's branch reads `upstream`. A slice whose stated
-blockers cannot be resolved is `unresolved`: never dispatched on the
-assumption that it is clear. A ticket with no `Blocked by` of any form reads
-as `unblocked`. The grammar and the sources:
+blocker stays `blocked` until a landing clears it; or
+`upstream` if all landed on other specs' branches. A slice whose stated
+blockers cannot be resolved is `unresolved`: never assumed
+clear. A ticket with no `Blocked by` of any form reads
+as `unblocked`. Grammar and sources:
 [`references/frontier.md`](references/frontier.md).
 
 ## Waiving a hold
