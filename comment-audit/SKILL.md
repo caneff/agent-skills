@@ -20,7 +20,8 @@ Applying the cuts is a separate, opt-in step the user asks for by name.
 cannot.** Default is CUT: the burden of proof is on the comment, so when you are
 unsure whether one earns its place, it does not. One case is not a cut: a
 comment that names a constraint or ruling you can find no record of, so you
-cannot tell whether it still holds. Log it as
+cannot tell whether it still holds (a workaround comment takes § The workaround
+check instead). Log it as
 `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` § Whether it should exist
 says for no reason found.
 
@@ -115,8 +116,8 @@ first. A good comment is a note, not a paragraph.
   this order matters. `# retry 3x — upstream 404s the first cold read`.
 - **The warning.** A non-obvious consequence, a sharp edge, a "do not touch
   unless you also change X."
-- **The workaround and the reason for it.** The constraint that forces the
-  code's shape, stated so the reader never leaves the file:
+- **The workaround and the reason for it**, once § The workaround check
+  verifies it. The constraint that forces the code's shape, stated so the reader never leaves the file:
   `// upstream truncates payloads over 64KB — chunk first`. Keep the reason;
   never keep an issue number in its place — a `#123` promises the reason lives
   elsewhere, and this audit puts it here instead (a durable `ADR-NNNN` is the
@@ -130,6 +131,26 @@ first. A good comment is a note, not a paragraph.
   callers depend on. A Rust `///` line is a doc comment, not narration. A
   docstring that only restates the signature is no contract; cut it like any
   other restatement.
+
+## The workaround check
+
+A **workaround comment** says the code has its shape because of a fault or a
+limit somewhere else: a bug, a library, a platform, an upstream service. Kept on
+its word, it can excuse a bug that was never fixed. So before one survives,
+whatever category it reads as, check that its stated constraint still holds.
+
+- **Verified:** you saw evidence that it holds today: a read-only run that
+  reproduces it, the source or current docs of the version the repo pins, or an
+  open upstream issue covering that version. It takes the verdict the one test
+  gives it, keep or salvage, under the category that fits.
+- **Unverified:** the evidence says it is gone, or you found none either way.
+  Log it as bucket `excuse`, category `workaround`, in place of the keep or the
+  salvage, for triage. The comment's own claim is not evidence, and neither is
+  the code that obeys it. `failure` names the constraint, what you checked, and
+  what would settle it.
+
+A constraint that is gone is an `excuse`, not a `stale` cut: the code still
+carries the workaround. A comment the one test cuts whole needs no check.
 
 ## The audit, worked
 
@@ -191,7 +212,8 @@ answer.
    seen so far; `fixtures_test.py` checks the key against the fixtures.
 
 3. **Judge each into one bucket** against the one test: load-bearing (never
-   touch), keep (earns its place), or cut (default). For every keeper, write one
+   touch), keep (earns its place), cut (default), or excuse (§ The workaround
+   check). For every keeper, write one
    sentence naming the concrete mistake a reader makes once it is gone — a
    specific wrong action (*"a reader assumes the retry is optional and deletes
    it"*), not "adds context" or "explains the why." If you cannot name the
@@ -221,14 +243,16 @@ opening, and the final print). This skill's own bucket names, category
 vocabulary, and metabar:
 
 - **Log** — one JSONL line per judged comment. `bucket` is `cut` / `keep` /
-  `load-bearing`. `category` is the reason that named it — `restatement`,
+  `excuse` / `load-bearing`. `category` is the reason that named it — `restatement`,
   `banner`, `historical`, `citation`, `inferable-why`, `filler`,
   `commented-out-code`, `stale` for cuts; `why`, `warning`, `workaround`,
-  `domain-rule`, `api-contract` for keepers. A cut carries `before`/`after`
+  `domain-rule`, `api-contract` for keepers; `workaround` for an excuse, which
+  carries no `before`/`after`. A cut carries `before`/`after`
   (`"— gone —"` for a whole delete, the tightened clause for a salvage).
-- **Summary** — the verdict, the `M cut` metabar, and the findings grouped by
+- **Summary** — the verdict, the `M cut · E excuse` metabar, and the findings grouped by
   category with counts (the shape a reader wants: "80 restatement, 21 banner,
-  11 citation"). The one actionable bucket is `cut`; `keep` and `load-bearing`
+  11 citation"). The actionable buckets are `cut` and `excuse`; `keep` and
+  `load-bearing`
   are not (`findings-schema.md`, *Actionable only*). The number of comments
   judged may appear as coverage wording. No per-comment cards. Close
   with a `vt-callout` for the load-bearing lines left untouched (directives,
@@ -248,7 +272,8 @@ audit's recorded `after` where it has one) and the line "apply per
 comment-audit's Applying the cuts". It retypes none of the rules below; a
 brief that does is the drift this list exists to end.
 
-Apply: delete the cuts. For every keeper, tighten the prose to the fewest
+Apply: delete the cuts. An `excuse` row is never applied: it waits for triage,
+and its comment stays as it stands. For every keeper, tighten the prose to the fewest
 words that still read clearly. The standing rules:
 
 1. **Locate each row by its comment's text, never its line number.** Earlier
