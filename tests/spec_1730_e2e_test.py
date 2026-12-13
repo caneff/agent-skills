@@ -94,6 +94,8 @@ NAMED_CALLERS = [
     "implement-spec/frontier.py",
     "implement-spec/frontier_fetch.py",
     "implement-spec/loop.py",
+    "implement-spec/run_records.py",
+    "implement-spec/run_store.py",
     "implement-spec/runfile.py",
     "implement-spec/seat_box.py",
     "implement/fix_check.py",

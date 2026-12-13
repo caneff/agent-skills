@@ -41,8 +41,6 @@ implement-spec/agents.py
 implement-spec/closing_ticket_test.py
 implement-spec/closure.py
 implement-spec/closure_test.py
-implement-spec/runfile.py
-implement-spec/runfile_test.py
 implement/SKILL.md
 implement/fix_check.py
 implement/fix_check_test.py
