@@ -99,9 +99,14 @@ def test_flag_on_runs_each_audit_once_and_links_its_report(tmp_path):
         assert f'href="agy/{name}/report.html"' in _index(out)
     assert {o["status"] for o in _outcomes(out).values()} == {"done"}
     assert "Second opinion" in _index(out)
-    line = "start no `claude` process or subagent"
-    assert "".join(Path(agy_prompts).read_text()).count(line) == 2
-    assert line not in Path(claude_prompts).read_text()
+    # A command needing confirmation ends a headless `agy` turn with no manifest:
+    # live check of 2026-12-13, a refused `rm -rf .venv` ended `test-audit`.
+    for line in (
+        "start no `claude` process or subagent",
+        "run no command that asks for confirmation",
+    ):
+        assert Path(agy_prompts).read_text().count(line) == 2, line
+        assert line not in Path(claude_prompts).read_text(), line
 
 
 def test_a_collected_agy_report_finds_its_assets_one_folder_up(tmp_path):

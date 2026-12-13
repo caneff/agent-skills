@@ -26,8 +26,17 @@ OUTCOMES_FILE = "outcomes.json"
 PRINT_TIMEOUT_DEFAULT = "3000"  # seconds; SWEEP_AGY_TIMEOUT overrides
 QUOTA_REASON = "agy quota reached"
 SKIPPED_QUOTA = "skipped: agy quota reached"
-# Claude fans an audit's shards out to subagents; `agy` has none to start.
-NO_SUBAGENT_INSTRUCTION = "Do every shard yourself, one after another, and start no `claude` process or subagent."
+# Claude fans an audit's shards out to subagents; `agy` has none to start. A
+# command the user's agy settings put under `ask` is refused in a headless run
+# and ends the turn before the manifest is written (a `rm -rf .venv` did, live
+# check of 2026-12-13), so the child deletes nothing.
+NO_SUBAGENT_INSTRUCTION = (
+    "Do every shard yourself, one after another, and start no `claude` process or subagent."
+    " Delete nothing, and run no command that asks for confirmation (`rm -rf`, `sudo`,"
+    " `git clean`, `git reset --hard`): this run cannot answer, so such a command is"
+    " refused and ends your session before the manifest is written. Leave any file"
+    " your tools create, `.venv` included."
+)
 
 
 def backend(timeout):

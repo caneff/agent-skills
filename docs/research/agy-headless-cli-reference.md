@@ -312,3 +312,12 @@ and cannot reach the network, both of which an audit needs.
   returns "reached the print timeout". The process group is killed at `timeout + 30` s.
 - Output matching `QUOTA` returns "agy quota reached"; any other non-zero exit returns its code.
 - No usage reading and no `Budget`: this launch has no budget gate (ruled 2026-12-11).
+- A command matching an `ask` rule in `~/.gemini/antigravity-cli/settings.json` (`rm -rf`,
+  `sudo`, `git clean`, `git reset --hard`, ...) ends the session in print mode (live check,
+  2026-12-13, sudoku-kit at `5d48667`, `test-audit`). The child ran `uv run`, which made a
+  `.venv`, and then tried `rm -rf .venv && git status`. The CLI log said `Print mode:
+  soft-denying tool confirmation "Bash" at step 114`. Step 114 was the transcript's last,
+  after 371 s, and no manifest was written. `agy` still reported `SUCCESS` and exited 0,
+  with `denied_actions: [command]` in its JSON. So the audit prompt tells the child to
+  delete nothing and run no confirmation-gated command (`all-audits/agy_half.py`
+  `NO_SUBAGENT_INSTRUCTION`). The driver reports such a run as `no manifest`.
