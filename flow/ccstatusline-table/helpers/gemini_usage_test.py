@@ -134,7 +134,7 @@ def test_unused_windows_show_zero_and_no_countdown(home):
     assert run(home) == "5h 0% · 7d 0%"
 
 
-def test_the_cell_shows_the_reading_a_gate_run_cached(home):
+def test_the_cell_shows_the_reading_a_refresh_cached(home):
     """The cell's only writer is the usage reader: with no cache, one `--refresh` reads `agy` and
     the next render shows that reading without calling `agy` itself."""
     now = time.time()

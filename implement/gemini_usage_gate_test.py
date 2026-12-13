@@ -441,7 +441,11 @@ def test_a_refresh_whose_cache_write_failed_is_30_even_beside_an_older_cache(new
 
 def test_refresh_takes_no_other_flag(newdir):
     status, out, calls, _ = run_login(newdir, "r", "--refresh", "--percent")
-    assert status == 30 and "unsupported combination" in out and calls == []
+    assert (
+        status == 30
+        and "give exactly one of --percent and --refresh" in out
+        and calls == []
+    )
 
 
 def test_a_fresh_cache_answers_even_without_a_login(monkeypatch, tmp_path):

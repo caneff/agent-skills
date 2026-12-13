@@ -41,16 +41,17 @@ def test_box_check_refuses_when_the_committed_caps_break_the_budget():
 
 def test_box_check_refuses_at_the_process_cap_boundary():
     # The cap is the box's, so the reading it is checked against counts
-    # agent processes on the box — a new worker is charged at its peak of 4, so 24
-    # leaves room for one more and 25 does not.
+    # agent processes on the box — a new worker is charged at its peak of 4,
+    # so 24 leaves room for one more and 25 does not.
     assert agents.box_check(processes=24, committed_gb=0)["ok"] is True
     assert agents.box_check(processes=25, committed_gb=0)["ok"] is False
 
 
 def test_a_live_worker_keeps_its_fan_out_headroom_against_the_cap():
-    # A live worker is one process now and four at its review peak (itself and
-    # three axes), so 2 live workers on a box measured at 18 project 18+6+4=28
-    # and fit; a 3rd live worker projects 31 against the cap of 28 and is refused.
+    # A live worker is one process now and four at its review peak (itself
+    # and three axes), so 2 live workers on a box measured at 18 project
+    # 18+6+4=28 and fit; a 3rd live worker projects 31 against the cap of 28
+    # and is refused.
     assert agents.box_check(18, 0, live=2)["ok"] is True
     got = agents.box_check(18, 0, live=3)
     assert got["ok"] is False

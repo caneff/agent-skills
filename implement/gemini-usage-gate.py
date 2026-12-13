@@ -227,8 +227,6 @@ def refresh() -> Verdict:
 
 
 USAGE = "usage: gemini-usage-gate.py --percent | --refresh"
-# The flag sets one invocation may carry.
-MODES = ({"percent"}, {"refresh"})
 
 
 class UsageError(Exception):
@@ -257,9 +255,8 @@ def parse(argv: list[str]) -> argparse.Namespace:
     for flag in ("percent", "refresh"):
         p.add_argument(f"--{flag}", action=Once, nargs=0, default=False)
     args = p.parse_args(argv)
-    given = {k for k, v in vars(args).items() if v}
-    if given not in MODES:
-        raise UsageError(f"unsupported combination: {sorted(given)}")
+    if args.percent == args.refresh:
+        raise UsageError("give exactly one of --percent and --refresh")
     return args
 
 

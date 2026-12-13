@@ -106,7 +106,8 @@ def test_migrate_with_no_ledger_fails(env):
 
 # The Gemini pass and its audit are retired (#2582): their rows are read, never appended.
 @pytest.mark.parametrize(
-    "rtype", ["codex-gate", "codex-audit", "gemini-second", "gemini-gate", "gemini-audit"]
+    "rtype",
+    ["codex-gate", "codex-audit", "gemini-second", "gemini-gate", "gemini-audit"],
 )
 def test_append_refuses_any_other_model_type(env, rtype):
     r = env.run(

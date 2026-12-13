@@ -216,7 +216,8 @@ _GEMINI_TOKENS = {
 
 
 def not_launched_cost(what: str) -> dict:
-    """The cost of a Gemini run that never started: zero wall clock and a known zero usage change."""
+    """The cost of a review that never started (an axis skip, and the retired Gemini pass's skip
+    rows before it): zero wall clock and a known zero usage change."""
     return {
         "tokens": dict(_GEMINI_TOKENS),
         "wall_clock": {"status": "known", "seconds": 0},
@@ -2538,12 +2539,8 @@ def _row_dollars(row: dict, prices: dict | None) -> float | None:
 
 def _findings_field(row: dict) -> dict | None:
     """The row's status record for its findings: `_keep_known`, `summarise` and the escapes count
-    read it by this name, and `_set_findings_field` is its one writer outside `_keep_known`'s merge."""
+    read it by this name."""
     return row["status"]["fields"].get("findings")
-
-
-def _set_findings_field(row: dict, record: dict) -> None:
-    row["status"]["fields"]["findings"] = record
 
 
 def _findings_state(row: dict) -> str:

@@ -717,7 +717,8 @@ The body has these sections and nothing else:
   fixing commit's sha; `moved`, with the ticket it went onto; `disputed`, with
   the why. Cite each finding by the id its sidecar gave it (`S1`/`P2`/`C3`),
   open each line with its id and put the disposition word right after the
-  first colon (`- S1, P2: fixed, <sha>.`). On any other build, the disputed and moved findings.
+  first colon (`- S1, P2: fixed, <sha>.`). On any other build, the disputed
+  and moved findings.
 - **Extra run at: \<sha\> | \<command\> | \<k\> pass, \<f\> fail** — one bare
   line per extra run the diff triggered (§ Review step 3), the full
   40-character sha the run covered, the command exactly as the seam section
@@ -820,11 +821,11 @@ Controller: Chris merges this PR; you dispatched me, so hand him the merge
   load you observed.
 
   **A parallel job is any process you caused to exist beyond yourself** — a
-  background command, a test run still going, and **every
-  subagent**: a review axis is one. A subagent is a Claude session on the same
-  shared box, counting against the same 28-session cap as any other. So `none`
-  means none, not "none of the kind I had in mind": three review axes are
-  three parallel jobs.
+  background command, a test run still going, and **every subagent**: a
+  review axis is one. A subagent is a Claude session on the same shared box,
+  counting against the same 28-session cap as any other. So `none` means
+  none, not "none of the kind I had in mind": three review axes are three
+  parallel jobs.
 - **The cleanup blockers** (#1032, folding in #831) — what `merge-cleanup`
   would refuse the workspace's removal over, named while you can still act
   on it rather than found in the refusal after the merge.

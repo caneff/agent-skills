@@ -79,26 +79,46 @@ class Repo(Env):
     def history_skip(self, ticket, rtype, reason):
         """A skip row as `append --skip-reason` wrote it for a type since retired (#2582): no
         `append` writes one now, and the ledger still reads it."""
-        unknown = {"reason": "not in the sidecars or the transcripts", "status": "unknown"}
+        unknown = {
+            "reason": "not in the sidecars or the transcripts",
+            "status": "unknown",
+        }
         stem = f"gemini-skipped-{ticket}-gate"
         row = {
             "cost": {
-                "tokens": {"reason": "Gemini is costed in wall clock and usage share",
-                           "status": "not-applicable"},
-                "usage_delta": {"delta": 0, "reason": "the pass was not launched",
-                                "status": "known"},
+                "tokens": {
+                    "reason": "Gemini is costed in wall clock and usage share",
+                    "status": "not-applicable",
+                },
+                "usage_delta": {
+                    "delta": 0,
+                    "reason": "the pass was not launched",
+                    "status": "known",
+                },
                 "wall_clock": {"seconds": 0, "status": "known"},
             },
-            "findings": [], "model": None, "origin": "append", "pr": None,
-            "repo": "skills", "round": 1, "row_id": f"skills/{ticket}/{rtype}/1/{stem}",
-            "run_id": stem, "skip_reason": reason,
+            "findings": [],
+            "model": None,
+            "origin": "append",
+            "pr": None,
+            "repo": "skills",
+            "round": 1,
+            "row_id": f"skills/{ticket}/{rtype}/1/{stem}",
+            "run_id": stem,
+            "skip_reason": reason,
             "status": {
-                "fields": {"findings": {"reason": reason, "status": "skipped"},
-                           "model": unknown, "pr": unknown},
-                "mappings": [], "sources": [],
+                "fields": {
+                    "findings": {"reason": reason, "status": "skipped"},
+                    "model": unknown,
+                    "pr": unknown,
+                },
+                "mappings": [],
+                "sources": [],
             },
-            "ticket": ticket, "tickets": [ticket], "type": rtype,
-        }  # fmt: skip
+            "ticket": ticket,
+            "tickets": [ticket],
+            "type": rtype,
+        }
         with self.ledger.open("a") as fh:
             fh.write(json.dumps(row) + "\n")
 

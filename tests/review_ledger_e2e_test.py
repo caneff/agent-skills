@@ -12,12 +12,13 @@ fixture, never read back from the module:
      #1266, #1267). The ledger already holds one row of the retired pass, so
      the harvest refuses it by name until `migrate` has archived it (#2244).
   2. `append` writes the forward rows a review step writes when it ends: a spec
-     axis (702), a verification pass (701) and every mutation type (#1268, #1269,
-     #1270). Beside them the ledger holds the Gemini rows `append` wrote before the
-     pass was retired (#2582), copied from `fixtures/review_ledger_e2e_gemini_rows.jsonl`: a pass with
-     its usage change (701), a pass skipped at the limit (702) and the weekly audit.
-     An `append` whose cost source is missing exits non-zero and leaves the ledger as
-     it was.
+     axis (702), a verification pass (701) and every mutation type (#1268,
+     #1269, #1270). Beside them the ledger holds the Gemini rows `append` wrote
+     before the pass was retired (#2582), copied from
+     `fixtures/review_ledger_e2e_gemini_rows.jsonl`: a pass with its usage
+     change (701), a pass skipped at the limit (702) and the weekly audit. An
+     `append` whose cost source is missing exits non-zero and leaves the ledger
+     as it was.
   3. `harvest` over the finished cache and every `append` a second time leave the
      same rows: a run is keyed, so it cannot count twice.
   4. `report` prints the per-type table: weighted value, the 1/k overlap split,

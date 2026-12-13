@@ -66,7 +66,7 @@ in `helpers/` (versioned here):
   never calls `agy` and starts no process, since `agy` with no login opens a
   Google sign-in page. The cache is written by `implement/gemini-usage-gate.py`
   (`--refresh`, run every 15 minutes by
-  `flow/systemd/gemini-usage-refresh.timer`, or a gate run). With no reading
+  `flow/systemd/gemini-usage-refresh.timer`). With no reading
   under 30 minutes old the cell is `Gem ?` (`?` in `agy`), or `Gem login`
   (`login` in `agy`) when the token file holds no refresh token and no refresh
   can work.

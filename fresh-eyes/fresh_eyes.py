@@ -9,8 +9,7 @@ tracked Markdown file outside `docs/research`; named files replace that set.
 Each file goes in under a `===== FILE: <path> =====` header.
 
 The weekly Gemini reading comes first, read live through the usage gate's own
-reader (`implement/gemini-usage-gate.py`). The gate's kill switch is not read:
-it rations reviews, and this is a question.
+reader (`implement/gemini-usage-gate.py`).
 
 The run may spend `--budget` points of the weekly window (default 15), read
 with that same reader every `--budget-check-seconds` while the session runs and
