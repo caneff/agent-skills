@@ -1122,7 +1122,10 @@ def collect(
     # After the gated cache copy (it stays unfiltered), before the numbers and
     # the comparison. `index`/`load` pass no matches: already filtered.
     drop_ignored(matches, collection, [*plan.to_run, *plan.reused])
-    compared = second_opinion.compare_collection(collection, agy or {}, matches)
+    reused = {n: {"status": "reused"} for n in plan.agy_reused}  # compared too (#2480)
+    compared = second_opinion.compare_collection(
+        collection, {**(agy or {}), **reused}, matches
+    )
 
     numbers = sweep_numbers_of(
         run,

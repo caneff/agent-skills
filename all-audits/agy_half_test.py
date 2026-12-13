@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent.parent / "common"))
 import agy_session
 import driver
+import second_opinion
 from driver_test import _git_init_tracking, _mkdirs, _sweep_with_fake_claude
 
 HERE = Path(__file__).absolute().parent
@@ -272,6 +273,9 @@ def test_a_rerun_at_the_same_sha_starts_neither_backend_and_collects_both(tmp_pa
     assert (collection / "agy" / "domain-drift" / "report.html").is_file()
     outcome = _outcomes(str(Path(tmp, "out")))["domain-drift"]
     assert outcome["status"] == "reused" and "unchanged since" in outcome["reason"]
+    assert second_opinion.NOT_COMPARED in _index(str(Path(tmp, "out"))), (
+        "a reused report is compared"
+    )
     assert 'href="agy/domain-drift/report.html"' in _index(str(Path(tmp, "out")))
 
 
