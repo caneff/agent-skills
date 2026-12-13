@@ -9,8 +9,8 @@ The one home of `agy`'s headless limits and their evidence
   `launch_env`, which refuses unless `~/.gemini/antigravity-cli/antigravity-oauth-token` holds a
   non-empty `token.refresh_token` (`login_problem`), and puts a directory of `xdg-open`,
   `wslview` and `rundll32` stubs that exit 1 first on the child's PATH. It also drops every
-  `HERDR_*` variable (see its docstring). `run` and the usage gate's `fetch_live` are the only
-  places that start `agy`.
+  `HERDR_*` variable (see its docstring). `run`, `audit` (the unsandboxed audit launch) and the
+  usage gate's `fetch_live` are the only places that start `agy`.
 - A message over MAX_MESSAGE_BYTES is cut by `agy`, which says nothing and still reports
   SUCCESS: it kept 192,000 bytes of 1.8 MB. So material goes in as several messages, each
   under the limit, as stream-json lines on stdin (Linux caps one argument at 128 KiB anyway).
@@ -90,6 +90,8 @@ import shellcmd
 MODEL = "gemini-4-neon-xhigh"
 MAX_MESSAGE_BYTES = 180_000
 MAX_TOTAL_BYTES = 1_150_000
+MAX_AUDIT_PROMPT_BYTES = 120_000
+KILL_GRACE = 30
 # How `agy` opens the summary it puts in place of a compacted history.
 COMPACTED = "# Resuming from a compaction"
 # Where `agy` keeps each conversation's own record of what reached the model.
@@ -553,6 +555,64 @@ def run(
         if budget:
             budget.settle()
         return results
+
+
+def audit(prompt: str, repo: str, log: str, timeout: int) -> str | None:
+    """Start one unsandboxed `agy` audit session in `repo`; None on success, else why it failed.
+
+    argv is `agy -p <prompt> --model MODEL --output-format json --print-timeout <timeout>s`: no
+    `--sandbox` (a sandboxed `agy` cannot read ~/.agents/skills or reach the network, probed
+    2026-12-11) and slash commands left on. stdout and stderr go to the file `log`. It runs inside
+    `launch_env`, so no login means no `agy` process. There is no usage reading and no Budget
+    (ruled 2026-12-11). `agy` cancels a turn at its print timeout and still exits 0, so a run
+    whose wall time reached `timeout` is a failure; its process group is killed at
+    `timeout + KILL_GRACE`, as `run` does. `run` is unchanged."""
+    if len(prompt.encode()) > MAX_AUDIT_PROMPT_BYTES:
+        return f"prompt over {MAX_AUDIT_PROMPT_BYTES} bytes: `agy` was not started"
+    argv = [
+        "agy", "-p", prompt,
+        "--model", MODEL,
+        "--output-format", "json",
+        "--print-timeout", f"{timeout}s",
+    ]  # fmt: skip
+    try:
+        with launch_env({**shellcmd.scrubbed_env(), "PWD": repo}) as env:
+            with open(log, "w+", errors="replace") as out:
+                started = time.monotonic()
+                proc = subprocess.Popen(
+                    argv,
+                    cwd=repo,
+                    env=env,
+                    stdin=subprocess.DEVNULL,
+                    stdout=out,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+                hung = False
+                try:
+                    proc.wait(timeout=timeout + KILL_GRACE)
+                except subprocess.TimeoutExpired:
+                    hung = True
+                finally:
+                    elapsed = time.monotonic() - started
+                    with contextlib.suppress(OSError):  # whatever it started goes with it
+                        os.killpg(proc.pid, signal.SIGKILL)
+                    proc.wait()
+                out.seek(0)
+                said = out.read()
+    except Refused as e:
+        return str(e)
+    except OSError as e:
+        return f"cannot run `agy`: {e}"
+    if QUOTA.search(said):
+        return "agy quota reached"
+    if hung:
+        return f"`agy` did not finish in {timeout + KILL_GRACE}s"
+    if elapsed >= timeout:
+        return "reached the print timeout"
+    if proc.returncode != 0:
+        return f"`agy` exited {proc.returncode}"
+    return None
 
 
 # Tool calls name their target in one of these `args` (what `agy` 2026-12-06 writes: `Path`).
