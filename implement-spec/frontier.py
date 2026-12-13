@@ -23,10 +23,7 @@ parses, are in `references/frontier.md`.
 """
 
 import functools
-import os
-import re
 import sys
-import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
@@ -36,7 +33,6 @@ from body_grammar import (  # noqa: F401 (re-exported: importers read them here)
     AMBIGUOUS,
     HEADING,
     MalformedParent,
-    _parent_number,
     blocked_by_section,
     key_line,
     section,
@@ -44,6 +40,7 @@ from body_grammar import (  # noqa: F401 (re-exported: importers read them here)
     unfenced,
     visible,
 )
+from frontier_fetch import fetch_landed, fetch_parent, settled_listing
 
 CLAIMED_LABEL = tracker_mod.CLAIMED_LABEL
 
@@ -175,6 +172,12 @@ def classify(
     and drain names it instead of leaving it behind."""
     buckets = {name: [] for name in BUCKETS}
 
+    def spec_of(issue):
+        parent = parent_of(issue)
+        if parent and SPEC_LABEL in tracker_mod.labels(parent):
+            return parent["number"]
+        return None
+
     def landed_numbers(issue):
         """`(numbers, why)`: the blockers landed on the integration branch of
         this ticket's own parent spec. `why` names a lookup that failed, and the
@@ -182,45 +185,47 @@ def classify(
         if landed_of is None:
             return set(), ""
         try:
-            parent = parent_of(issue)
-            if not parent or SPEC_LABEL not in tracker_mod.labels(parent):
-                return set(), ""
-            return landed_of(f"spec-{parent['number']}"), ""
+            spec = spec_of(issue)
+            return (set() if spec is None else landed_of(f"spec-{spec}")), ""
         except tracker_mod.TrackerError as exc:
             return set(), f" (landing lookup failed: {exc})"
 
-    def spec_of(issue):
-        parent = parent_of(issue)
-        if parent and SPEC_LABEL in tracker_mod.labels(parent):
-            return parent["number"]
-        return None
-
     def landed_elsewhere(issue, open_blockers):
-        """`({blocker: spec}, why)` when every open blocker landed on the branch
-        of a spec that is not this ticket's own, else `(None, why)`: the ticket
-        is still blocked, and `why` names a lookup that failed."""
-        if landed_of is None or issue_of is None or not open_blockers:
-            return None, ""
+        """`({blocker: spec}, why)`: the open blockers that landed on the branch
+        of a spec other than this ticket's own. `why` names a failed lookup."""
+        found = {}
+        if landed_of is None or issue_of is None:
+            return found, ""
         try:
             own = spec_of(issue)
-            found = {}
             for n in open_blockers:
                 spec = spec_of(issue_of(n))
-                if spec in (None, own) or n not in landed_of(f"spec-{spec}"):
-                    return None, ""
-                found[n] = spec
+                if spec not in (None, own) and n in landed_of(f"spec-{spec}"):
+                    found[n] = spec
         except tracker_mod.TrackerError as exc:
-            return None, f" (landing lookup failed: {exc})"
+            return {}, f" (landing lookup failed: {exc})"
         return found, ""
 
-    def upstream(entry, found):
-        entry["blockers"] = list(found)
-        entry["why"] = (
-            "blocked by "
-            + ", ".join(f"#{n} landed on spec-{s}" for n, s in found.items())
-            + ", not on this ticket's own spec branch: that spec's PR frees it"
-        )
-        return "upstream", True
+    def still_blocked(issue, entry, open_blockers, failed):
+        """The bucket of a ticket with open blockers: `upstream` when every one
+        landed on another spec's branch, else `blocked`, its entry naming any
+        that did and any lookup that failed."""
+        found = {}
+        if not failed:
+            found, failed = landed_elsewhere(issue, open_blockers)
+        landed = ", ".join(f"#{n} landed on spec-{s}" for n, s in found.items())
+        if found and len(found) == len(open_blockers):
+            entry["blockers"] = list(found)
+            entry["why"] = (
+                f"blocked by {landed}, not on this ticket's own spec branch: "
+                "that spec's PR frees it"
+            )
+            return "upstream"
+        if found:
+            entry["elsewhere"] = landed
+            entry["why"] += f"; {landed}"
+        entry["why"] += failed
+        return "blocked"
 
     def native_open(issue, landed):
         """`(open native blockers not landed, why)`. The list is `None` when
@@ -253,10 +258,9 @@ def classify(
                     entry["why"] += ", all landed on the integration branch"
                     native = False
                 else:
-                    found, other = landed_elsewhere(issue, open_native)
-                    if found:
-                        return upstream(entry, found)
-                    entry["why"] += failed + unread + (other if other != failed else "")
+                    bucket = still_blocked(issue, entry, open_native or [], failed)
+                    entry["why"] += unread
+                    return bucket, True
             return ("blocked" if native else "unblocked"), True
         stated = blocked_by_section(issue.get("body"))
         if stated is None:
@@ -290,13 +294,9 @@ def classify(
             landed, failed = landed_numbers(issue)
             open_blockers = [n for n in open_blockers if n not in landed]
         if open_blockers:
-            found, other = landed_elsewhere(issue, open_blockers)
-            if found:
-                return upstream(entry, found)
-            failed += other if other != failed else ""
             entry["blockers"] = open_blockers
-            entry["why"] = "`Blocked by` names an open ticket" + failed
-            return "blocked", True
+            entry["why"] = "`Blocked by` names an open ticket"
+            return still_blocked(issue, entry, open_blockers, failed), True
         entry["why"] = "`Blocked by` names only closed or landed tickets"
         return "unblocked", True
 
@@ -352,70 +352,6 @@ def classify(
     return buckets
 
 
-_CLOSES = re.compile(r"^[ \t]*Closes[ \t]+#(\d+)[ \t]*$", re.IGNORECASE | re.MULTILINE)
-
-
-def fetch_landed(tracker, integration_branch):
-    """The ticket numbers whose PR merged into `integration_branch`: each
-    merged PR's bare `Closes #<n>` body lines, which a clump's PR carries
-    once per ticket. GitHub's own closing references stay empty for a PR
-    into a non-default branch, so the body is the record. Raises
-    `TrackerError` when the list cannot be read."""
-    return {
-        int(n)
-        for body in tracker.merged_bodies(integration_branch)
-        for n in _CLOSES.findall(body)
-    }
-
-
-def fetch_parent(tracker, ticket, issue_of=None):
-    """The parent issue of `ticket`, `None` when it has none. The tracker's
-    sub-issue link first; none there means the body's parent line
-    (`_parent_number`) is the fallback the tree writes where sub-issues are
-    not enabled. Any other failure raises `TrackerError`: a call that did
-    not answer is not an answer of "no parent". `issue_of` reads the issue a
-    body line names (default `tracker.issue`)."""
-    link = tracker.parent_link(ticket)
-    if link is not None:
-        return link
-    parent = _parent_number(ticket.get("body") or "", tracker.repo)
-    return None if parent is None else (issue_of or tracker.issue)(parent)
-
-
-# Pause between the two listing reads: the lag #1897 saw was seconds long,
-# so an immediate second read could meet the same stale listing.
-# `FRONTIER_SETTLE_SECONDS` lets a test shorten it (drain's suite does, #1954:
-# the pause cost every drain case 3 s per frontier read, ~17 min for the file).
-SETTLE_SECONDS = float(os.environ.get("FRONTIER_SETTLE_SECONDS", 3.0))
-
-
-def settled_listing(tracker, label):
-    """The queue's issues, read twice (#1897): a listing taken right after a
-    label edit has dropped a clear ticket from every bucket, then listed it
-    seconds later. The reads are `SETTLE_SECONDS` apart. The second read wins for every ticket it lists. A ticket
-    only the first listed is read on its own: it stays when still open and
-    carrying `label`, and is dropped when it left the queue between the
-    reads. A read that fails raises, so an unreadable ticket is never an
-    absent one."""
-    first = tracker.issues(label)
-    time.sleep(SETTLE_SECONDS)
-    second = tracker.issues(label)
-    listed = {i["number"] for i in second}
-    kept = list(second)
-    for issue in first:
-        if issue["number"] in listed:
-            continue
-        now = tracker.issue(issue["number"])
-        state = now.get("state")
-        if state not in ("open", "closed"):
-            raise tracker_mod.TrackerError(
-                f"issue #{issue['number']}: re-read answered state {state!r}"
-            )
-        if state == "open" and label in tracker_mod.labels(now):
-            kept.append(now)
-    return sorted(kept, key=lambda i: i["number"])
-
-
 def frontier(repo, label, tracker=None):
     """`(repo, label) -> {bucket: entries}` over `BUCKETS`, read
     through `tracker` (default: `gh`). Each blocker's state is read once
@@ -428,10 +364,18 @@ def frontier(repo, label, tracker=None):
     landed = functools.cache(
         lambda integration_branch: fetch_landed(tracker, integration_branch)
     )
+    parents = {}  # by ticket number; a failed read raises and is not kept
+
+    def parent_of(ticket):
+        n = ticket["number"]
+        if n not in parents:
+            parents[n] = fetch_parent(tracker, ticket, issue_of)
+        return parents[n]
+
     return classify(
         settled_listing(tracker, label),
         state_of,
-        lambda ticket: fetch_parent(tracker, ticket, issue_of),
+        parent_of,
         landed,
         tracker.native_blockers,
         repo=repo,
@@ -445,12 +389,14 @@ def render(buckets):
         for entry in buckets[name]:
             note = ""
             if name == "blocked":
+                said = []
                 if entry["blockers"]:
-                    note = (
-                        "  (blocked by "
-                        + ", ".join(f"#{n}" for n in entry["blockers"])
-                        + ")"
-                    )
+                    named = ", ".join(f"#{n}" for n in entry["blockers"])
+                    said.append(f"blocked by {named}")
+                if "elsewhere" in entry:
+                    said.append(entry["elsewhere"])
+                if said:
+                    note = f"  ({'; '.join(said)})"
             elif name != "unblocked":
                 note = f"  ({entry['why']})"
             lines.append(f"{name:<11} {entry['number']} {entry['title']}{note}")
@@ -461,16 +407,20 @@ def main(argv):
     if len(argv) != 3:
         print("usage: frontier.py <owner/repo> <label>", file=sys.stderr)
         return 2
+    tracker = tracker_mod.GhTracker(argv[1])
     try:
-        buckets = frontier(argv[1], argv[2])
+        said = render(frontier(argv[1], argv[2], tracker))
+        if not said:
+            why = (
+                "each open issue carrying it is claimed, `needs-info` or a PR"
+                if tracker.issues(argv[2])
+                else "no open issue carries it"
+            )
+            said = f"nothing on the frontier for label `{argv[2]}` in {argv[1]}: {why}"
     except tracker_mod.TrackerError as exc:
         print(f"frontier.py: {exc}", file=sys.stderr)
         return 1
-    print(
-        render(buckets)
-        or f"nothing on the frontier for label `{argv[2]}` in {argv[1]}: no open "
-        "issue carries it, or each one is claimed, `needs-info` or a PR"
-    )
+    print(said)
     return 0
 
 

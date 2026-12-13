@@ -12,6 +12,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import frontier as F
+import frontier_fetch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import tracker as T
@@ -19,7 +20,6 @@ from frontier_testlib import (
     blocker,
     gh_tracker,
     issue,
-    no_settle_pause,  # noqa: F401 (autouse)
     numbers,
     ticket,
 )
@@ -150,8 +150,8 @@ class Flaky(T.MemoryTracker):
 
 def test_the_two_listing_reads_are_a_pause_apart(monkeypatch):
     slept = []
-    monkeypatch.setattr(F.time, "sleep", slept.append)
-    monkeypatch.setattr(F, "SETTLE_SECONDS", 3.0)
+    monkeypatch.setattr(frontier_fetch.time, "sleep", slept.append)
+    monkeypatch.setattr(frontier_fetch, "SETTLE_SECONDS", 3.0)
     F.frontier("owner/repo", "ready-for-agent", tracker=Flaky([ticket(1)], [[1]]))
     assert slept == [3.0], slept
 
@@ -213,7 +213,7 @@ def _settle_seconds(env_value):
     env = {k: v for k, v in os.environ.items() if k != "FRONTIER_SETTLE_SECONDS"}
     if env_value is not None:
         env["FRONTIER_SETTLE_SECONDS"] = env_value
-    code = f"import sys; sys.path.insert(0, {str(Path(F.__file__).parent)!r}); import frontier; print(frontier.SETTLE_SECONDS)"
+    code = f"import sys; sys.path.insert(0, {str(Path(F.__file__).parent)!r}); import frontier_fetch; print(frontier_fetch.SETTLE_SECONDS)"
     return subprocess.run(
         [sys.executable, "-c", code],
         env=env,

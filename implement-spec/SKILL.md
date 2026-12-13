@@ -328,21 +328,19 @@ slices) and take the resume path below, never `runfile.py start`.
 ## The frontier
 
 Which slices a run may dispatch next — open, labelled, unclaimed, waiting on
-nothing — is read by `frontier.py`, not by a regex at the call site:
-`python3 implement-spec/frontier.py <owner/repo> <label>` prints the
-`unblocked`,
-`blocked`, `upstream`, `unresolved`, `spec`, `slice` and `stranded` buckets. Native tracker
-dependencies first, the `## Blocked by` section as the fallback.
+nothing — is read by `frontier.py`, not by a regex at the call site: `python3
+implement-spec/frontier.py <owner/repo> <label>` prints the `unblocked`,
+`blocked`, `upstream`, `unresolved`, `spec`, `slice` and `stranded` buckets.
+Native tracker dependencies first, the `## Blocked by` section as the
+fallback.
 
-A ticket whose parent carries `spec` and which nothing blocks reads as `slice`,
-naming its parent, so **this run's candidates are the `slice` lines naming this
-spec**, and every other line belongs to something else. A slice with an open
-blocker stays `blocked` until a landing clears it; or
-`upstream` if all landed on other specs' branches. A slice whose stated
-blockers cannot be resolved is `unresolved`: never assumed
-clear. No `Blocked by` at all reads
-as `unblocked`. Grammar:
-[`references/frontier.md`](references/frontier.md).
+A ticket whose parent carries `spec` and which nothing blocks reads as
+`slice`, naming its parent, so **this run's candidates are the `slice` lines
+naming this spec**, and every other line belongs to something else. A slice
+with an open blocker stays `blocked` until a landing clears it; or `upstream`
+if all landed on other specs' branches. A slice whose stated blockers cannot
+be resolved is `unresolved`: never assumed clear. No `Blocked by` at all reads
+as `unblocked`. Grammar: [`references/frontier.md`](references/frontier.md).
 
 ## Waiving a hold
 

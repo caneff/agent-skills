@@ -82,6 +82,7 @@ NAMED_CALLERS = [
     "flow/claude/pointer_reads.py",
     "implement-spec/closing_ticket.py",
     "implement-spec/frontier.py",
+    "implement-spec/frontier_fetch.py",
     "implement-spec/loop.py",
     "implement-spec/runfile.py",
     "implement/gemini-audit.py",

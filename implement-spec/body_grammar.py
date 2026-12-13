@@ -73,7 +73,7 @@ _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
 _FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 
 
-# A slice is the other half of that verb. The spec parent need not carry the
+# A slice is a ticket a spec run hands out (`frontier.py`'s `slice` bucket). The spec parent need not carry the
 # queried label — it may carry `spec` alone — so the parent never reaches
 # this reader as a candidate, and its slices would read as ordinary
 # unblocked tickets and be built one by one. The slice is found from its

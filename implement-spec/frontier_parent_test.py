@@ -16,7 +16,6 @@ from frontier_testlib import (
     gh_frontier,
     gh_tracker,
     issue,
-    no_settle_pause,  # noqa: F401 (autouse)
     numbers,
     read,
     spec_parent,

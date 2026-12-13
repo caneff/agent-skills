@@ -13,7 +13,6 @@ from frontier_testlib import (
     blocker,
     gh_frontier,
     issue,
-    no_settle_pause,  # noqa: F401 (autouse)
     numbers,
     read,
     spec_parent,
@@ -229,6 +228,7 @@ def test_one_blocker_landed_elsewhere_beside_an_open_one_stays_blocked_2485():
     )
     assert numbers(got["blocked"]) == [2], got
     assert got["upstream"] == [], got
+    assert "(blocked by #1, #3; #1 landed on spec-999)" in F.render(got), got
 
 
 def test_an_unreadable_other_spec_landing_stays_blocked_and_says_so_2485():
@@ -240,3 +240,31 @@ def test_an_unreadable_other_spec_landing_stays_blocked_and_says_so_2485():
     )
     assert numbers(got["blocked"]) == [2], got
     assert "landing lookup failed: boom" in got["blocked"][0]["why"], got
+
+
+def test_a_failed_other_spec_lookup_on_native_blockers_says_so_2485():
+    got = read(
+        [issue(2, blocked_by=1, total_blocked_by=1)],
+        native={2: [1]},
+        landed={"spec-999": T.TrackerError("boom")},
+        parents=TWO_SPECS,
+    )
+    assert "landing lookup failed: boom" in got["blocked"][0]["why"], got
+
+
+def test_a_blockers_parent_is_read_once_however_many_tickets_wait_on_it_2485(
+    monkeypatch,
+):
+    asked = []
+    real = F.fetch_parent
+
+    def counted(tracker, ticket, issue_of=None):
+        asked.append(ticket["number"])
+        return real(tracker, ticket, issue_of)
+
+    monkeypatch.setattr(F, "fetch_parent", counted)
+    got = read(
+        [issue(2, body=SECTION_ON_1), issue(3, body=SECTION_ON_1)], states={1: "open"}
+    )
+    assert numbers(got["blocked"]) == [2, 3], got
+    assert asked.count(1) == 1, asked

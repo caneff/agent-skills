@@ -6,8 +6,6 @@ import json
 import sys
 from pathlib import Path
 
-import pytest
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import frontier as F
@@ -181,11 +179,6 @@ def blocker(number, state="open", repo="owner/repo"):
         "state": state,
         "repository_url": f"https://api.github.com/repos/{repo}",
     }
-
-
-@pytest.fixture(autouse=True)
-def no_settle_pause(monkeypatch):
-    monkeypatch.setattr(F, "SETTLE_SECONDS", 0)
 
 
 def ticket(number, **kw):

@@ -317,8 +317,8 @@ UNRESOLVED = "blocker state unresolved:"  # opens `held_reason`'s wording for an
 
 
 def held_reason(bucket, entry, native=()):
-    """Why a `blocked`, `upstream` or `unresolved` frontier entry is held, the one wording `passed_over`
-    and `barren_specs` share. `native` is the open native blockers read for an entry whose
+    """Why a `blocked`, `upstream` or `unresolved` frontier entry is held, the
+    one wording `passed_over` and `barren_specs` share. `native` is the open native blockers read for an entry whose
     own list is empty (a native dependency)."""
     if bucket == "unresolved":
         return f"{UNRESOLVED} {entry['why']}"

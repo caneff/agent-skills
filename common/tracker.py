@@ -236,7 +236,7 @@ class GhTracker:
         return answer
 
     def native_blockers(self, ticket):
-        """`ticket`'s open native blockers; a stray or malformed one raises."""
+        """Open native blockers. A foreign one (numbers collide) or bad entry raises."""
         out = []
         for b in self._pages(
             self._path(

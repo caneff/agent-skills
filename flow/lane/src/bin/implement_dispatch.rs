@@ -1571,7 +1571,7 @@ fn slice_base(primary: &str, slug: &str, ns: &[String]) -> Result<Base, String> 
 }
 
 /// The ticket numbers whose PR merged into `spec-<p>`: each merged PR's bare
-/// `Closes #<n>` body lines, as `implement-spec/frontier.py`'s `fetch_landed`
+/// `Closes #<n>` body lines, as `frontier_fetch.py`'s `fetch_landed`
 /// reads them (GitHub's closing references stay empty for a PR into a
 /// non-default branch). A slice merged there stays open until the
 /// integration PR closes it, so open alone would stall every dependent slice

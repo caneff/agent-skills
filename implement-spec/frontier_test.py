@@ -20,7 +20,6 @@ from frontier_testlib import (
     EMPTY,
     gh_tracker,
     issue,
-    no_settle_pause,  # noqa: F401 (autouse)
     numbers,
     read,
 )
@@ -469,12 +468,15 @@ def test_the_cli_reports_a_failed_gh_call_on_one_line():
 
 
 @pytest.mark.parametrize(
-    "listing",
-    [[], [issue(1, assignees=("me",))]],
+    "listing, why",
+    [
+        ([], "no open issue carries it"),
+        ([issue(1, assignees=("me",))], "is claimed, `needs-info` or a PR"),
+    ],
     ids=["empty", "all-claimed"],
 )
-def test_an_empty_frontier_names_the_label_2485(monkeypatch, capsys, listing):
+def test_an_empty_frontier_names_the_label_2485(monkeypatch, capsys, listing, why):
     monkeypatch.setattr(T, "GhTracker", lambda repo: T.MemoryTracker(listing))
-    monkeypatch.setattr(F, "SETTLE_SECONDS", 0)
     assert F.main(["frontier.py", "owner/repo", "ready-for-agent"]) == 0
-    assert "`ready-for-agent`" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "`ready-for-agent`" in said and why in said, said

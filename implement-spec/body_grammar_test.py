@@ -10,13 +10,12 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import frontier as F
+import body_grammar as G
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 
 from frontier_testlib import (
     issue,
-    no_settle_pause,  # noqa: F401 (autouse)
     numbers,
     read,
 )
@@ -316,17 +315,17 @@ def test_an_indented_closer_does_not_end_an_unindented_fence_early():
 # from opening or ending a section: the same body must read the same in all
 # three.
 def test_heading_rule_allows_three_spaces_and_refuses_four():
-    assert F.HEADING.match("   ## Blocked by")
-    assert not F.HEADING.match("    ## Blocked by")
-    assert not F.HEADING.match("\t## Blocked by")
+    assert G.HEADING.match("   ## Blocked by")
+    assert not G.HEADING.match("    ## Blocked by")
+    assert not G.HEADING.match("\t## Blocked by")
 
 
 def test_section_reads_to_next_heading():
     body = "## A\n\none\ntwo\n\n  ## B\n\nthree\n"
     assert (
-        F.section(body, re.compile(r"^ {0,3}#{1,6}[ \t]+a[ \t]*$", re.I)) == "one\ntwo"
+        G.section(body, re.compile(r"^ {0,3}#{1,6}[ \t]+a[ \t]*$", re.I)) == "one\ntwo"
     )
-    assert F.section(body, re.compile(r"^ {0,3}#{1,6}[ \t]+nope$", re.I)) is None
+    assert G.section(body, re.compile(r"^ {0,3}#{1,6}[ \t]+nope$", re.I)) is None
 
 
 def test_three_readers_agree_on_an_indented_heading():
@@ -342,7 +341,7 @@ def test_three_readers_agree_on_an_indented_heading():
         f"## End-to-end seam\n\n- **Seam**: `make`\n{code}# wrapped\n"
         "- **Blind to**: x\n"
     )
-    assert F.visible([f"{code}# x"]) == [(0, f"{code}# x")]
-    assert F.blocked_by_section(body) == f"- #7\n{code}# ends nothing\nmore"
+    assert G.visible([f"{code}# x"]) == [(0, f"{code}# x")]
+    assert G.blocked_by_section(body) == f"- #7\n{code}# ends nothing\nmore"
     assert C.declaration_section(body) == f"- None\n{code}# ends nothing\nmore"
     assert T.declaration(body) == {"seam": "`make` # wrapped", "blind to": "x"}
