@@ -701,16 +701,14 @@ The declaration grammar and the evidence:
 
 One wave, after the last slice lands and `origin/<default>` is merged in,
 over `origin/<default>...spec-<n>` from this run's workspace on `spec-<n>`:
-the three axes of `/multi-axis-code-review origin/<default>` and one Gemini
-pass (`implement/SKILL.md` § The Gemini pass), whose usage gate answers the
-kill switch, the reserve ceiling and the size threshold. The integration
+the three axes of `/multi-axis-code-review origin/<default>`. The integration
 branch holds this spec's slices and merges of `<default>`, nothing else, so
 the range is the review's own; the merge-sha list and the cherry-picked
 comparison a spec landing slice by slice needed are gone.
 
 The ticket text the review judges against is the spec and every slice,
 bodies and comments, each rendered as `implement/SKILL.md` § The brief
-renders a ticket. The findings sidecars, the Gemini record, the review-ledger
+renders a ticket. The findings sidecars, the review-ledger
 rows and `dispositions-<spec>.jsonl` are all keyed on the spec number, so
 the escape count attributes a later bug to the review that missed it. The
 slices recorded no review rows at all, not skip rows.

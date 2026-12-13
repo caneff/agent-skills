@@ -1,8 +1,8 @@
 """One headless `agy` session over stream-json, and the checks that the model saw all of it.
 
 The one home of `agy`'s headless limits and their evidence
-(docs/research/2026-12-05-agy-headless-message-limit.md); `fresh-eyes/fresh_eyes.py` and
-`implement/gemini-gate-run.py` (and the weekly audit, through it) both send through here.
+(docs/research/2026-12-05-agy-headless-message-limit.md); `fresh-eyes/fresh_eyes.py` sends
+through here.
 
 - No launch without a login: a logged-out `agy` opens a Google sign-in page on the desktop (about
   11 of them on 2026-12-05, from a test run under a temporary HOME). Every launch goes through
@@ -166,7 +166,7 @@ class QuotaReached(Refused):
 
 class UsageUnread(Exception):
     """A live `agy -p /usage` gave no weekly reading; the message says which failure it was.
-    Raised by the usage gate (`implement/gemini-usage-gate.py`)."""
+    Raised by the usage reader (`implement/gemini-usage-gate.py`)."""
 
 
 NOT_LOGGED_IN = "agy not logged in: no refresh token in ~/.gemini/antigravity-cli/antigravity-oauth-token"

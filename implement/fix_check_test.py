@@ -98,7 +98,6 @@ class World:
         self.tickets = {}
         self.prs = []
         self.write_gh()
-        self.ledger_skip("gemini-gate")  # no Gemini record unless a case writes one
 
     def git(self, cwd, *args):
         done = subprocess.run(
@@ -985,12 +984,9 @@ def test_a_mutation_correction_row_in_the_ledger_is_no_row_for_a_review(clean):
     assert_fix_check(clean, 0, "0 findings")
 
 
-def test_no_gemini_record_and_no_ledger_row_saying_why_the_pass_neither_ran_nor_was_skipped_on_record(
-    clean,
-):
-    ledger = str(Path(clean.home) / ".cache" / "agent-reviews" / "ledger.jsonl")
-    Path(ledger).rename(ledger + ".off")
-    assert_fix_check(clean, 1, "no gemini-gate row")
+def test_no_gemini_record_and_no_gemini_gate_row_passes(clean):  # retired, #2582
+    assert not list(Path(clean.reviews).glob("gemini-*"))
+    assert_fix_check(clean, 0, "0 findings")
 
 
 # From the primary checkout, as the controller runs it: the branch is named, never HEAD.

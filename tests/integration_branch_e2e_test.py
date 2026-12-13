@@ -98,22 +98,6 @@ class SpecLife:
             Path(home, ".claude", "projects")
         )  # empty: no cost attributable
         Path(self.transcripts).mkdir(parents=True)
-        # The Gemini pass skipped by the size gate, on record, for the spec's review.
-        code, out = self.run_tool(
-            self.primary,
-            "python3",
-            LEDGER,
-            "append",
-            "--repo",
-            "repo",
-            "--ticket",
-            "3",
-            "--type",
-            "gemini-gate",
-            "--skip-reason",
-            "size",
-        )
-        assert code == 0, out
 
     def git(self, cwd, *args):
         done = subprocess.run(

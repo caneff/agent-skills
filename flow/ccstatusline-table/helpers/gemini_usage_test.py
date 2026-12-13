@@ -134,8 +134,8 @@ def test_unused_windows_show_zero_and_no_countdown(home):
     assert run(home) == "5h 0% · 7d 0%"
 
 
-def test_the_cell_shows_the_reading_a_gate_run_cached(home):
-    """The cell's only writer is the usage gate: with no cache, one gate run reads `agy` and
+def test_the_cell_shows_the_reading_a_refresh_cached(home):
+    """The cell's only writer is the usage reader: with no cache, one `--refresh` reads `agy` and
     the next render shows that reading without calling `agy` itself."""
     now = time.time()
     live = reply(
@@ -145,7 +145,7 @@ def test_the_cell_shows_the_reading_a_gate_run_cached(home):
         ]
     )
     gate = subprocess.run(
-        [sys.executable, str(GATE)],
+        [sys.executable, str(GATE), "--refresh"],
         env={
             "HOME": str(home),
             "PATH": str(home / "bin"),

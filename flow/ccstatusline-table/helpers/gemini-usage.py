@@ -17,7 +17,7 @@ fresh cache the whole cell is `?`.
 A render only reads the cache: it never calls `agy` and starts no process. `agy` with no login
 opens a Google sign-in page on the desktop, and a statusline redraws unasked. The cache is written
 by `implement/gemini-usage-gate.py` (`--refresh`, run every 15 minutes by
-`flow/systemd/gemini-usage-refresh.timer`, or a gate run), so `?` means no reading is fresh.
+`flow/systemd/gemini-usage-refresh.timer`), so `?` means no reading is fresh.
 
 When there is no fresh reading and the token file holds no refresh token
 (`common/agy_session.py` `login_problem`, which only reads that file), the cell is `login`: no
@@ -28,9 +28,9 @@ there take precedence per bucket, with `~/.cache/agent-skills/gemini-usage.json`
 Otherwise stdin is ignored (the table fans the session JSON out to every helper).
 
 A second consumer: `implement/gemini-usage-gate.py` imports this file for `read_cache`, `window`,
-`CACHE_PATH` and `WEEKLY`; the `agy` fetch and the cache write are the gate's own. Renaming or
-changing the contract of any of them breaks that gate, which fails closed (exit 30) and skips
-every Gemini pass.
+`CACHE_PATH` and `WEEKLY`; the `agy` fetch and the cache write are its own. Renaming or
+changing the contract of any of them breaks that reader, which fails closed (exit 30): the cell
+stops refreshing and fresh-eyes gets no reading.
 """
 
 from __future__ import annotations

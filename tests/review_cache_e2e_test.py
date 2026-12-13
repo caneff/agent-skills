@@ -7,8 +7,8 @@ byte-identical. This drives the shipped scripts as subprocesses, from a linked w
 
   1. Every importer of the key names one directory for that checkout,
      `<HOME>/.cache/agent-reviews/skills`: `review_ledger.py cache-dir`, counts'
-     `default_reviews_dir`, fix-check's `reviews_dir`, gemini-audit's `repo_name` under
-     `REVIEWS_ROOT`, and the directory render-brief writes its brief into (#1774).
+     `default_reviews_dir`, fix-check's `reviews_dir`, and the directory render-brief writes
+     its brief into (#1774).
   2. fanout-brief and render-brief load without the ledger (#1774).
   3. render-brief's three axis briefs are byte-identical to what the renderer wrote before
      the split (#1777): `review_cache_e2e_golden/` was written by render-brief at 84c70295,
@@ -126,11 +126,6 @@ def render(tmp, wt, env, axis):
 def test_every_importer_of_the_key_names_one_directory(box):
     tmp, wt, env = box
     want = str(tmp / "home" / ".cache" / "agent-reviews" / "skills")
-    load_gemini_audit = (
-        "import importlib.util; s = importlib.util.spec_from_file_location('ga', "
-        f"{str(ROOT / 'implement' / 'gemini-audit.py')!r}); m = importlib.util.module_from_spec(s); "
-        "s.loader.exec_module(m)"
-    )
     got = {
         "cache-dir": run(wt, env, MACR / "review_ledger.py", "cache-dir"),
         "counts": python(
@@ -140,9 +135,6 @@ def test_every_importer_of_the_key_names_one_directory(box):
         ),
         "fix-check": python(
             wt, env, "import fix_check; print(fix_check.reviews_dir())"
-        ),
-        "gemini-audit": python(
-            wt, env, f"{load_gemini_audit}; print(m.REVIEWS_ROOT / m.repo_name())"
         ),
         "render-brief": str(Path(render(tmp, wt, env, "standards").split()[1]).parent),
     }

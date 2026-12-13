@@ -593,7 +593,7 @@ def test_the_cli_dispatch_charges_live_workers_at_their_peak(tmp):
         json.dump(candidates_781(), fh)
     with Path(live).open("w") as fh:
         json.dump(parked_455(), fh)
-    # 1 live worker, 16 measured: 16 + 4 + 5 = 25 fits.
+    # 1 live worker, 16 measured: 16 + 3 + 4 = 23 fits.
     ok = loop_py(
         "dispatch",
         "--candidates",
@@ -609,10 +609,10 @@ def test_the_cli_dispatch_charges_live_workers_at_their_peak(tmp):
     )
     assert ok.returncode == 0, ok.stderr
     assert (
-        "peak: 16 agent processes measured, 1 live worker holding 4 of fan-out headroom"
+        "peak: 16 agent processes measured, 1 live worker holding 3 of fan-out headroom"
     ) in ok.stdout, ok.stdout
-    assert "1 more at 5 each projects 25" in ok.stdout, ok.stdout
-    # 20 measured: 20 + 4 + 5 = 29 is over the cap of 28.
+    assert "1 more at 4 each projects 23" in ok.stdout, ok.stdout
+    # 22 measured: 22 + 3 + 4 = 29 is over the cap of 28.
     refused = loop_py(
         "dispatch",
         "--candidates",
@@ -622,12 +622,12 @@ def test_the_cli_dispatch_charges_live_workers_at_their_peak(tmp):
         "--free",
         "1",
         "--processes",
-        "20",
+        "22",
         "--committed-gb",
         "0",
     )
     assert refused.returncode == 1
-    assert "4 of review fan-out headroom for 1 live" in refused.stderr
+    assert "3 of review fan-out headroom for 1 live" in refused.stderr
 
 
 def test_an_idle_boxs_os_process_count_is_not_the_cap_reading(tmp, empty_live):
@@ -820,12 +820,12 @@ def test_the_cli_box_check_exits_nonzero_on_a_refusal():
 
 
 def test_the_cli_box_charges_live_workers_and_demands_the_count():
-    # 12 measured + 2 live x 4 + 1 new x 5 = 25 fits; 3 live makes 29.
-    ok = loop_py("box", "--processes", "12", "--committed-gb", "0", "--live", "2")
+    # 18 measured + 2 live x 3 + 1 new x 4 = 28 fits; 3 live makes 31.
+    ok = loop_py("box", "--processes", "18", "--committed-gb", "0", "--live", "2")
     assert ok.returncode == 0, ok.stderr
-    refused = loop_py("box", "--processes", "12", "--committed-gb", "0", "--live", "3")
+    refused = loop_py("box", "--processes", "18", "--committed-gb", "0", "--live", "3")
     assert refused.returncode == 1
-    assert "12 of review fan-out headroom for 3 live" in refused.stderr
+    assert "9 of review fan-out headroom for 3 live" in refused.stderr
 
 
 # Absent or negative is refused, never read as zero live workers.

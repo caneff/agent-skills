@@ -16,7 +16,6 @@ create-lmd-page/SKILL.md
 create-lmd-page/lmd_driver.mjs
 create-lmd-page/lmd_driver_test.py
 docs/research/review_ledger_append_test.py
-docs/research/review_ledger_gemini_append_test.py
 docs/research/review_ledger_support.py
 docs/research/review_ledger_test.py
 docs/research/tally_review_axes.py
@@ -53,7 +52,6 @@ implement-spec/runfile_test.py
 implement/SKILL.md
 implement/fix_check.py
 implement/fix_check_test.py
-implement/gemini-audit.py
 implement/gemini_usage_gate_test.py
 implement/pr_settle_test.py
 implement/selector_check.py
