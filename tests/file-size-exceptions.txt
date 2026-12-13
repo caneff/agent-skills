@@ -16,7 +16,6 @@ create-lmd-page/SKILL.md
 create-lmd-page/lmd_driver.mjs
 create-lmd-page/lmd_driver_test.py
 docs/research/review_ledger_append_test.py
-docs/research/review_ledger_gemini_append_test.py
 docs/research/review_ledger_support.py
 docs/research/review_ledger_test.py
 docs/research/tally_review_axes.py

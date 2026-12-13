@@ -104,18 +104,10 @@ def test_migrate_with_no_ledger_fails(env):
     assert "no ledger" in r.stderr
 
 
-@pytest.mark.parametrize("rtype", ["gemini-gate", "gemini-audit"])
-def test_append_accepts_the_gemini_types(env, rtype):
-    ticket = [] if rtype == "gemini-audit" else ["--ticket", 5]
-    r = env.run(
-        "append", "--repo", "skills", "--ledger", env.ledger,
-        "--type", rtype, "--skip-reason", "ablation", *ticket,
-    )  # fmt: skip
-    assert r.returncode == 0, r.stderr
-    assert [row["type"] for row in env.rows().values()] == [rtype]
-
-
-@pytest.mark.parametrize("rtype", ["codex-gate", "codex-audit", "gemini-second"])
+# The Gemini pass and its audit are retired (#2582): their rows are read, never appended.
+@pytest.mark.parametrize(
+    "rtype", ["codex-gate", "codex-audit", "gemini-second", "gemini-gate", "gemini-audit"]
+)
 def test_append_refuses_any_other_model_type(env, rtype):
     r = env.run(
         "append", "--repo", "skills", "--ledger", env.ledger,
