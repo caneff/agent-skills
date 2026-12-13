@@ -27,9 +27,7 @@ PRINT_TIMEOUT_DEFAULT = "3000"  # seconds; SWEEP_AGY_TIMEOUT overrides
 QUOTA_REASON = "agy quota reached"
 SKIPPED_QUOTA = "skipped: agy quota reached"
 # Claude fans an audit's shards out to subagents; `agy` has none to start.
-NO_SUBAGENT_INSTRUCTION = (
-    "Do every shard yourself, one after another, and start no `claude` process or subagent."
-)
+NO_SUBAGENT_INSTRUCTION = "Do every shard yourself, one after another, and start no `claude` process or subagent."
 
 
 def backend(timeout):

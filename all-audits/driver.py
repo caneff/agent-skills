@@ -783,7 +783,9 @@ def plan_sweep(repo, selected, force, base=None, key=None, second_opinion=False)
         plan.to_run.append(name)
     if second_opinion:
         plan.agy_to_run = list(selected)
-    either = list(dict.fromkeys([*plan.to_run, *plan.agy_to_run]))  # what a backend runs
+    either = list(
+        dict.fromkeys([*plan.to_run, *plan.agy_to_run])
+    )  # what a backend runs
     for n in either:
         why = None
         if n in AUDIT_REPOS:
@@ -1057,7 +1059,11 @@ def collect(
     }
     report_link = report_links(collection)
     mut = scan_mutation(collection)
-    second = agy_half.collect(run.manifests, collection, agy, collect_from_manifest) if agy else None
+    second = (
+        agy_half.collect(run.manifests, collection, agy, collect_from_manifest)
+        if agy
+        else None
+    )
 
     diagram_note = {
         n: note
@@ -1395,7 +1401,15 @@ SWEEP_STATE_FILE = "sweep-state.json"
 
 
 def _sweep_origin_default(
-    repo, slug, run_root, sweep_id, only, short, force, open_record="", second_opinion=False
+    repo,
+    slug,
+    run_root,
+    sweep_id,
+    only,
+    short,
+    force,
+    open_record="",
+    second_opinion=False,
 ):
     """Sweep a fresh worktree of `repo`'s default branch (`origin/<default>`, as
     its `origin/HEAD` records it, #2288), store the result, and file the audit
@@ -1435,7 +1449,17 @@ def _sweep_origin_default(
 
 
 def _sweep_checkout(
-    repo, slug, name, wt, run_root, sweep_id, only, short, force, open_record, second_opinion=False
+    repo,
+    slug,
+    name,
+    wt,
+    run_root,
+    sweep_id,
+    only,
+    short,
+    force,
+    open_record,
+    second_opinion=False,
 ):
     """The body of `_sweep_origin_default` once its worktree `wt` exists."""
     label = triage_label(wt)
@@ -2350,7 +2374,9 @@ def _parser():
         action="store_true",
         help="bypass the staleness cache, run everything",
     )
-    m.set_defaults(run=lambda a: sweep(a.repo, a.out, a.only, a.short, a.force, a.second_opinion))
+    m.set_defaults(
+        run=lambda a: sweep(a.repo, a.out, a.only, a.short, a.force, a.second_opinion)
+    )
 
     m = modes.add_parser(
         "index",
@@ -2385,7 +2411,11 @@ def _parser():
         help="bypass the staleness cache, run everything, and sweep a repo whose earlier audit record "
         "is still open (the new record links the open one) (#1681)",
     )
-    m.set_defaults(run=lambda a: multi_mode(a.repos, a.out, a.only, a.short, a.force, a.second_opinion))
+    m.set_defaults(
+        run=lambda a: multi_mode(
+            a.repos, a.out, a.only, a.short, a.force, a.second_opinion
+        )
+    )
 
     m = modes.add_parser(
         "multi-index",

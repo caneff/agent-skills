@@ -8,7 +8,6 @@ from pathlib import Path
 import pagelib
 from audits_data import AUDIT_NAMES
 
-
 _INDEX_CSS = """main { --vt-measure: 1080px; }
 .audit-table { width:100%; border-collapse:collapse; }
 .audit-table th, .audit-table td { border:1px solid var(--vt-rule); padding:.6rem .8rem; text-align:left; vertical-align:top; }
@@ -38,7 +37,9 @@ class IndexModel:
     diagram_note: dict = dataclasses.field(
         default_factory=dict
     )  # audit -> diagram-check status
-    second_opinion: dict = None  # audit -> (agy report link or "", status); None: no column
+    second_opinion: dict = (
+        None  # audit -> (agy report link or "", status); None: no column
+    )
 
 
 def _numbers_table(rows):

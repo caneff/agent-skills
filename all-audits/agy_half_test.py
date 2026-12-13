@@ -4,7 +4,6 @@ under a temporary HOME holding a fake agy token file, unless it is the
 logged-out test."""
 
 import json
-import os
 import sys
 from pathlib import Path
 
