@@ -39,8 +39,8 @@ ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "common"))
 import agy_half
-import agy_session
 import second_opinion
+from agy_half_test import _home, _index, _lines, _outcomes
 from backend_test import CLAUDE_PROMPT, HARNESS
 from driver_test import (
     _init_git_repo,
@@ -107,20 +107,6 @@ def _per_audit(tmp_path):
     return str(d)
 
 
-def _home(tmp_path, token=True):
-    home = tmp_path / "home"
-    home.mkdir(exist_ok=True)
-    if token:
-        path = home / agy_session.TOKEN
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"token": {"refresh_token": "t"}}))
-    return str(home)
-
-
-def _lines(path):
-    return Path(path).read_text().splitlines() if Path(path).exists() else []
-
-
 def _sweep(tmp_path, only=ONLY, flag=True, token=True, **env):
     """One sweep of an empty directory; returns (result, out dir, logs)."""
     tmp, cache_dir = _mkdirs(tmp_path, "tmp", "cache_dir")
@@ -139,14 +125,6 @@ def _sweep(tmp_path, only=ONLY, flag=True, token=True, **env):
         **env,
     )
     return r, Path(tmp, "out"), logs
-
-
-def _index(out):
-    return Path(out, "collection", "index.html").read_text()
-
-
-def _outcomes(out):
-    return json.loads(Path(out, "collection", "agy", "outcomes.json").read_text())
 
 
 def _norm(path, base):
