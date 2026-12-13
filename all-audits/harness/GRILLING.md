@@ -83,6 +83,12 @@ that turns a written DROP into an ACT deletes that entry, and its ADR if it
 got one (`IGNORE-FILE.md` § Reversing a rejection) — otherwise every later
 sweep keeps hiding the finding its ticket is about.
 
+## Name each finding's backend
+
+When `collection/agy/` exists (a second-opinion sweep), read
+[`FINDING-BACKENDS.md`](FINDING-BACKENDS.md) and label each finding raised by
+both, Claude only or agy only, in both modes. No `collection/agy/`: skip it.
+
 ## Grilling a report
 
 Grill every report the sweep produced, one after another. Start at the top of
