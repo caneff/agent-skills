@@ -63,6 +63,8 @@ h2 { font:500 .85rem/1 'Fira Code',Consolas,'Courier New',monospace; text-transf
 .hash { color:var(--accent); text-decoration:none; background:var(--chip); padding:.2rem .4rem; border-radius:4px; }
 .hash:hover, .issue:hover { text-decoration:underline; }
 .badge { color:var(--accent); border:1px solid var(--accent); border-radius:99px; padding:.15rem .5rem; }
+.mark { color:var(--bg); background:var(--accent); border-radius:99px; padding:.15rem .5rem; }
+.commit.marked { border-color:var(--accent); }
 .issue { color:var(--mut); text-decoration:none; }
 .bar { display:inline-flex; height:8px; border-radius:2px; overflow:hidden; }
 .ba { background:var(--add); } .br { background:var(--rem); }
@@ -126,6 +128,7 @@ OUT = HOME / ".claude" / "landed.html"
 ROOTS = sorted(p for p in HOME.glob("src/*") if (p / ".git").exists())
 ROOTS.append(HOME / ".agents" / "skills")
 CAP = 50
+READ_ONE_IN = 10
 
 
 @dataclass
@@ -212,6 +215,13 @@ def collect(repo, range_arg):
 esc = html.escape
 
 
+def read_this_one(full_hash):
+    """A random sample of commits to read, whatever their size. Drawn from the hash, so
+    a rebuild of the page marks the same commits. One-way commits stay in the sample: a commit
+    carries no door line."""
+    return int(full_hash, 16) % READ_ONE_IN == 0
+
+
 def link(gh, path, text, cls=""):
     if not gh:
         return f'<span class="{cls}">{text}</span>' if cls else ""
@@ -243,6 +253,8 @@ def render_commit(c, gh, maxtotal):
     aw = round(w * c.add / (c.add + c.rem)) if c.add + c.rem else 0
     hash_ = link(gh, f"/commit/{c.full_hash}", c.short_hash, "hash")
     badge = '<span class="badge">agent-built</span>' if c.agent else ""
+    marked = read_this_one(c.full_hash)
+    mark = '<span class="mark">read this one</span>' if marked else ""
     closes = " ".join(link(gh, f"/issues/{n}", f"#{n}", "issue") for n in c.closes)
     flist = "".join(
         f'<tr><td class="fp">{esc(f)}</td><td class="fa">+{a}</td><td class="fr">−{r}</td></tr>'
@@ -267,9 +279,9 @@ def render_commit(c, gh, maxtotal):
         if c.body
         else '<span class="preview nobody">(no description)</span>'
     )
-    return f'''<details class="commit" data-dt="{c.date}" data-day="{c.date[:10]}"><summary>
+    return f'''<details class="commit{" marked" if marked else ""}" data-dt="{c.date}" data-day="{c.date[:10]}"><summary>
 <span class="lhs"><span class="subj">{esc(c.subject)}</span>
-<span class="meta">{hash_} <span class="when">{c.date}</span>{badge}{closes}
+<span class="meta">{hash_} <span class="when">{c.date}</span>{mark}{badge}{closes}
 <span class="bar"><i class="ba" style="width:{aw}px"></i><i class="br" style="width:{w - aw}px"></i></span>
 <span class="counts">+{c.add} −{c.rem}</span></span></span>
 {preview}</summary>

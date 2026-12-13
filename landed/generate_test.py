@@ -3,6 +3,7 @@ couple of commits and checks the rendered page, not by running the CLI
 against the real ~/src workspace.
 """
 
+import hashlib
 import os
 import subprocess
 import sys
@@ -205,3 +206,28 @@ def test_render_commit_oversize_diff_without_github_has_no_link():
 def test_render_commit_zero_change_commit_does_not_divide_by_zero():
     html = generate.render_commit(_commit(add=0, rem=0, files=[], diff=""), None, 1)
     assert "+0 −0" in html
+
+
+def test_render_commit_marks_about_one_in_ten_by_hash():
+    pages = [
+        generate.render_commit(
+            _commit(full_hash=hashlib.sha1(str(i).encode()).hexdigest()), None, 4
+        )
+        for i in range(2000)
+    ]
+    assert 150 <= sum("read this one" in p for p in pages) <= 250
+    for p in pages:  # the border class and the label go together
+        assert ('class="commit marked"' in p) == ("read this one" in p)
+
+
+def test_render_commit_mark_ignores_diff_size_and_holds_across_runs():
+    # A rebuild on every push must not move the mark, and size must not earn it.
+    for i in range(50):
+        h = hashlib.sha1(str(i).encode()).hexdigest()
+        small = generate.render_commit(_commit(full_hash=h), None, 5000)
+        big = generate.render_commit(
+            _commit(full_hash=h, add=5000, rem=0, diff=None), None, 5000
+        )
+        again = generate.render_commit(_commit(full_hash=h), None, 5000)
+        assert ("read this one" in small) == ("read this one" in big)
+        assert small == again
