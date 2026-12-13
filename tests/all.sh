@@ -540,7 +540,7 @@ cpu_budget() { # <label>: prints the suite's budget in seconds
     flow/lane/Cargo.toml) echo 150 ;; # compiles the lane crate and runs 140+ process-spawning tests (74s on a quiet box with a warm target dir; 129-157s at load 38, #1950, which is sys time from the tests, so it stays 150: an overrun is only a warning, #1606)
     flow/install.test.sh) echo 120 ;; # runs install.sh, which cargo-builds the lane binaries into a scratch HOME; the dependencies sit in the shared target dir (#1950), the lane crate itself still rebuilds per scratch repo (measured 89-102s warm at load 38, 110s cold)
     flow/claude/hooks/block-dangerous-git.test.sh) echo 45 ;; # every case spawns jq, the hook, git and a gh stub: 9.2s CPU on a quiet box, 14-18s at load average 10-16 (2026-10-13, #1571); 17.3s alone after #1717's per-target cases, 19-21s alone with #1716's at load 5-7 and 32.1s in a parallel all.sh run (2026-11-13)
-    drain/drain*_test.py) echo 40 ;; # git repo, bare origin and stubs per case; per file 0.4-19.7s CPU, 0.4-26s wall alone at load ~1 (393 cases, #2484)
+    drain/drain*_test.py) echo 40 ;; # git repo, bare origin and stubs per case; per file 0.2-20.7s CPU, 0.2-26s wall in a 4-job full run (393 cases, #2484)
     all-audits/driver_test.py) echo 45 ;; # each --multi case builds bare origins, clones and worktrees and spawns the driver, fake claude and fake gh: 30.3s CPU alone on origin/main c245fc48 already, 30.1s with #1721's 139 cases (2026-11-13)
     *) echo "$default_cpu_budget" ;;
   esac
