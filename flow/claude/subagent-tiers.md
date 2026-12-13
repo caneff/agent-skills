@@ -69,7 +69,10 @@ tier changes, up or down, run a paired trial. A call site that keeps its tier
 is not re-tested.
 
 1. Take 3 to 5 recent real tasks that call site ran, each with the prompt it
-   was given and the commit it started from.
+   was given, any file that prompt names, and the commit it started from. The
+   transcripts under `~/.claude/projects/` hold the prompt, branch and time (a
+   subagent's are in `<session>/subagents/`). A task whose commit or files are
+   gone does not count. With fewer than 3 left, the tier stays.
 2. Rerun each on both models, same prompt and commit, each run in its own
    throwaway worktree, told to return what it would have written outside that
    worktree (comment, ticket, push, message) as text instead.
@@ -77,8 +80,9 @@ is not re-tested.
    two results as A and B, in an order shuffled per task, with model names
    removed. It answers A, B or tie, with the failure that decided it.
 4. Move down only if the cheaper model loses no task. Move up only if the
-   dearer model wins at least one.
-5. Add a row to § Trials, whichever way it went.
+   dearer model wins more tasks than it loses.
+5. Add a row to § Trials, whichever way it went, and write the trial's date
+   beside the tier at the call site.
 
 The trial runs on leftover quota: it waits while Chris is saving quota
 (`~/.agents/skills/flow/claude/QUOTA.md`).
