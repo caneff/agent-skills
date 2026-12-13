@@ -57,18 +57,18 @@ this repo), nor is `mutation-audit` (opt-in, one module); invoke it by name, or 
 `driver.py mutation <repo> --modules a.py,b.py` for the scripted per-module
 form. The whole repo is a separate explicit ask, never part of this sweep:
 `driver.py mutation <repo> --all` (`mutation-audit/SKILL.md` § Whole-repo mode).
-Mutation mode runs up to `MUTATION_JOBS` modules at once (default 4). Each
-module gets its own worktree: a `.mjs`/`.js` one runs `npm ci` there only when
-it has a `package-lock.json` and no `node_modules`; any other needs `uv.lock`
-or `pyproject.toml` there and runs `uv sync`. No module's run opens its report;
+Mutation mode runs up to `MUTATION_JOBS` modules at once (default 4), each in
+its own worktree: a `.mjs`/`.js` one runs `npm ci` there only when it has a
+`package-lock.json` and no `node_modules`; any other needs `uv.lock` or
+`pyproject.toml` there and runs `uv sync`. No module's run opens its report;
 the driver opens the mutation index (`collection/mutation/index.html`, printed
 as `index:`) once, when the run finishes, and nothing when no page exists. A
-standalone `/mutation-audit <module>` still opens its own. With neither
+standalone `/mutation-audit <module>` opens its own. With neither
 `--modules` nor `--all`, `mutation` takes its candidates from
 `mutation-audit/audit.py`'s `plan` (the list `suggest` prints; the model's
 prepass only ranks it) and orders them never-run first, then changed since
-their recorded sha, then oldest run first, before `MUTATION_MAX` cuts. Each finished module is recorded under `mutation_modules`
-in the per-repo cache file.
+their recorded sha, then oldest run first, before `MUTATION_MAX` cuts. Each
+finished module is recorded under `mutation_modules` in the per-repo cache file.
 
 ## Opt-in edits
 
@@ -82,12 +82,13 @@ direct commit to main. Carry this into any new audit skill.
 `claude -p "/name"` process and collects the reports. Each mode is a
 subcommand with only its own flags — `sweep`, `index`, `multi`,
 `multi-index`, `load`, `suggest`, `mutation` — and argparse refuses a flag
-its mode does not take. `driver.py --help` lists the modes and `driver.py <mode> --help` is that
-mode's flag reference; this doc doesn't restate them, so they can't drift apart. The stored sweeps and
-their audit records on GitHub belong to `stored_sweeps.py`. A sweep is three
-steps: `plan_sweep` asks the staleness cache what still needs running, `execute`
-spawns the audits (the only step that does), and `collect` assembles the
-collection and renders the index — the `index` mode calls `collect` alone.
+its mode does not take. `driver.py --help` lists the modes, from the module
+docstring, and `driver.py <mode> --help` is that mode's flag reference; this doc
+doesn't restate them, so they can't drift apart. Stored sweeps and their audit
+records on GitHub belong to `stored_sweeps.py`. A sweep is three steps:
+`plan_sweep` asks the staleness cache what still needs running, `execute` spawns
+the audits (the only step that does), and `collect` assembles the collection
+and renders the index — the `index` mode calls `collect` alone.
 `audits_data.py` holds the audit set — adding an audit is one entry there.
 
 **Sweep numbers (#2081).** `collect` also gathers tracked lines by language, test
@@ -101,25 +102,25 @@ as missing, never 0. A test count that met a kind of test file it cannot count
 (`*.test.sh`) is shown as partial, naming the kinds. The full seam is timed only
 on a default sweep (never with `--only` or `--short`) and not when the 1-minute
 load is above `performance/audit.py`'s `MAX_LOAD`; that load is shown beside
-the seconds. `index` and `load` recompute none. Nothing is gated on them.
+the seconds. `index` and `load` show the stored numbers, recompute none.
+Nothing is gated on them.
 
 **Staleness cache.** The two expensive LLM passes — `domain-drift` and
 `type-tightness` — are gated: while the repo is materially unchanged since their
 last run, they are skipped and their cached report is reused in the index, marked
 "unchanged since `<sha>`". `should_run()` in `driver.py` owns the skip/run
-decision; `driver.decide`/`driver.update_cache` gather git state, read/write the per-repo record at
-`~/.cache/all-audits/<repo-key>.json`, and persists each gated report to a stable
-location that survives the run-dir TTL prune (`RunDir` owns that folder layout
-and the 3-day prune, for both the sweep and mutation mode). Skip holds only when the tree is
-clean, fewer than `N` files (default 10) changed since the last-run SHA, no
-change touched `domain-drift`'s ground-truth (`GLOSSARY.md`, `docs/adr/`), and the
-last run is within the time backstop (default 30 days).
+decision; `driver.decide`/`driver.update_cache` gather git state, read/write the
+per-repo record at `~/.cache/all-audits/<repo-key>.json`, and persist each gated
+report where it survives the run-dir TTL prune (`RunDir` owns that folder layout
+and the 3-day prune, for the sweep and mutation mode). Skip holds only when the
+tree is clean, fewer than `N` files (default 10) changed since the last-run SHA,
+no change touched `domain-drift`'s ground-truth (`GLOSSARY.md`, `docs/adr/`),
+and the last run is within the time backstop (default 30 days).
 
 **Ignore file.** A repo can carry `.audit-ignore.md` at its root to suppress
-findings it has already reviewed and rejected, so a sweep stops re-raising
-them: every audit gets the file on its prompt, and the driver itself drops the
-findings an entry's `match` line names. An audit may question an entry only
-with new evidence. Opt-in per repo — see
+findings it has reviewed and rejected: every audit gets the file on its prompt,
+and the driver drops the findings an entry's `match` line names. An audit may
+question an entry only with new evidence. Opt-in per repo — see
 [`harness/IGNORE-FILE.md`](harness/IGNORE-FILE.md).
 
 ## Pinned tools
@@ -129,11 +130,10 @@ repo's own installs (`~/.agents/skills/.venv/bin`,
 `~/.agents/skills/node_modules/.bin`), pinned by `uv.lock` and
 `package-lock.json`, and never fetches them. A missing one is a failed audit:
 report it, naming `uv sync` or `npm ci` in `~/.agents/skills`, and stop.
-Never run the install yourself mid-audit and never borrow another copy.
-The same holds for `test-audit`'s `@babel/parser`, locked in
-`test-audit/package-lock.json`: the command to name is `npm ci` in
-`~/.agents/skills/test-audit`. The one install an audit makes itself is
-`crap-audit`'s `istanbul-lib-instrument` (its `SKILL.md`).
+Never run the install yourself mid-audit or borrow another copy. The same holds
+for `test-audit`'s `@babel/parser` (locked in `test-audit/package-lock.json`):
+name `npm ci` in `~/.agents/skills/test-audit`. The one install an audit makes itself is
+`crap-audit`'s `istanbul-lib-instrument` into a scratch tools dir (its `SKILL.md`).
 
 ## Not applicable
 
@@ -151,7 +151,7 @@ pass (#1751). The rule, stated once here:
   prints `not applicable: <language>` and exits 3. It counts the files git
   tracks under `<scope>` (minus vendored and excluded trees), so an untracked
   stray `.py` or a report folder's `.js` assets never change the answer; a
-  folder outside any git repo is walked instead. A repo with no recognised
+  folder outside git is walked instead. A repo with no recognised
   source at all is `applicable`.
 - **Run on its own** (step 0 of each skill that lists its languages): on exit
   3 the audit stops there. Write no findings log, and report `not applicable:
@@ -164,7 +164,8 @@ pass (#1751). The rule, stated once here:
   `load`) reads that file, so the Status column says `NOT APPLICABLE:
   <language>` beside "open report", never an empty Status that reads as a
   clean pass, and the report is never cached as a clean result. The smoke
-  test is the first audit that starts `claude`; with none, there is none.
+  test is the first audit that starts `claude`; with none, there is none and
+  the sweep says so.
 
 An audit may also list `repos` (`polish-audit`, #2082): the repo names
 (`name` of the origin's `owner/name`) it is planned for. Elsewhere `plan_sweep`
@@ -183,11 +184,11 @@ applicable by the same path, the reason being `no .github/`.
 
 Two front doors, one engine. `driver.py` runs the whole sweep: each audit as its
 own `claude -p "/name"` process, the report folders collected, `index.html`
-built with the synthesis lede. Both doors call it.
+built with the synthesis lede. Both call it.
 
 The script, not a subagent, runs the audits: several set
 `disable-model-invocation`, so the `Skill` tool refuses them from any agent and
-a subagent fan-out silently loses them; a `-p "/name"` process is an explicit
+a subagent fan-out loses them; a `-p "/name"` process is an explicit
 slash invocation the gate honors.
 
 From a terminal, run `driver.py` directly for its flags and the cache.
@@ -195,9 +196,11 @@ From a terminal, run `driver.py` directly for its flags and the cache.
 `--second-opinion` (`sweep`, `multi`) also runs every selected audit on `agy`
 and shows both reports: an index column, files under `agy/` in `manifests/`,
 `logs/` and `collection/` (`collection/agy/outcomes.json`: each status).
-`SWEEP_AGY_JOBS` (default 1) sizes its pool; `SWEEP_AGY_TIMEOUT` (default 3000 s)
-is its print timeout; both are checked as `SWEEP_JOBS` is. It spends `agy` quota
-and has no budget gate. It cannot fail the sweep: a logged-out `agy`, a quota
+`SWEEP_AGY_JOBS` (default 1) sizes its pool, which starts when Claude's smoke
+test ends, whatever its result; `SWEEP_AGY_TIMEOUT` (default 3000 s) is its print
+timeout; both are checked as `SWEEP_JOBS` is. It spends `agy` quota, has no
+budget gate, and may leave files its tools create (a `.venv`) in the swept
+checkout. It cannot fail the sweep: a logged-out `agy`, a quota
 refusal (the audits not yet started are skipped), a timeout or a missing report
 is that audit's named status; the exit status and numbers read Claude alone.
 
@@ -219,24 +222,21 @@ When you are invoked in-session as `/all-audits [path]`:
    `job-run` first, so the background-job hook does not wrap the call again.
    The script does the fan-out, collection, `index.html` and lede. It reports
    only: it applies nothing and opens no PR. Do not fan out subagents yourself
-   or invoke any audit through the `Skill` tool; that is the broken path this
-   replaces.
+   or invoke an audit through the `Skill` tool; that path is broken.
 
 3. **Report the index, then grill.** On wake, read the job's output
    (`~/.cache/agent-jobs/all-audits-<repo>/progress`). A run that ended with no
    `index:` line failed: report its `job-run --status` line and last output
    lines, and stop. The script prints `index: <path>` and opens that page
    itself — do not open it again. Print its absolute path and list the audits,
-   then continue straight into the grill — no separate ask to start it — which
-   walks every report widest-first per
-   [`harness/GRILLING.md`](harness/GRILLING.md). It opens with one question,
-   `harness/GRILLING.md` § Offer the batch mode.
+   then go straight into the grill (no ask to start it), which walks every
+   report widest-first per [`harness/GRILLING.md`](harness/GRILLING.md). It
+   opens with one question, `harness/GRILLING.md` § Offer the batch mode.
    A non-zero exit with an index built ends on a `FAILED audits:` line. Before
    the grill, name each failed audit with its reason (its `[<name>] FAILED:`
-   line) and its log, `<run>/logs/<name>.log` (`<run>/logs` is the `logs:`
-   line). Grill the rest, and offer a re-run of the failed audits by name
-   (`--out <run> --only <a>,<b>` on the launch line above). Never retry one
-   silently.
+   line) and log, `<run>/logs/<name>.log` (`<run>/logs` is the `logs:` line).
+   Grill the rest, and offer a re-run of the failed audits by name (`--out <run>
+   --only <a>,<b>` on the launch line above). Never retry one silently.
 
 ## Multi-repo — `/all-audits multi [paths…]`
 
@@ -255,23 +255,23 @@ each repo finishes): <path>`, and last, as `index: <path>`.
 1. **Pick the repos.** With paths, use them and skip the ask. With none, run
    `driver.py suggest`. It prints one `suggest: <path>` line per owned repo
    with a PR you authored in the last 14 days and a local checkout directly
-   under `~/src` or `~/.agents` (`--roots DIR,DIR` changes that), and one `skipped:
-   <owner/name> (no local checkout)` line per repo with recent PRs and no
-   checkout. A repo with two checkouts is listed once. If the verb exits
+   under `~/src` or `~/.agents` (`--roots DIR,DIR` changes that), and one
+   `skipped: <owner/name> (no local checkout)` line per repo with recent PRs and
+   no checkout. A repo with two checkouts is listed once. If the verb exits
    non-zero, show its error and stop: do not fall back to a guessed list.
 2. **Ask once.** Show the `suggest:` paths as one pre-ticked list, name the
    `skipped:` repos, and take the user's final list. This is the only
    question of the run.
 3. **Launch it under `job-run`, then end the turn.**
    `job-run --name all-audits-multi --timeout 0 --memory 12G -- driver.py multi <path> <path>…`.
-   Do not poll or sleep; completion wakes the session.
+   Do not poll or sleep; completion wakes you.
 4. **On wake, report from the page.** Read the pass's `index:` line, the last
    line of the job's progress (`job-run --status all-audits-multi`), and give
    that page's path first: it is already open. Then give each repo's outcome
-   from the `== multi-repo summary ==` block above it, which says what the
-   page's rows say: `swept` with its audit record link (the
-   `audit record: <issue url>` on its line, or "no audit record" when it found
-   nothing), `refused` or `failed` with its reason and any record link. A failed repo is reported as failed, never as swept.
+   from the `== multi-repo summary ==` block above it (what the page's rows say): `swept` with its
+   audit record link (the `audit record: <issue url>` on its line, or "no audit
+   record" when it found nothing), `refused` or `failed` with its reason and any record link. A failed
+   repo is reported as failed, never as swept.
    `triage pending (<issue link>)` means the repo's last audit record is still
    open, so nothing was swept; say so and give the link. Only when the user
    asks, re-run that repo with `--force`: it bypasses the staleness cache too
@@ -285,10 +285,9 @@ each repo finishes): <path>`, and last, as `index: <path>`.
 `flow/install.sh`). A run does nothing unless the research-queue drainer's
 leftover-quota rule says quota is left on its published usage snapshot; then it
 sweeps one repo with one audit, and files an audit record when that sweep found
-something or failed. A repo with 3 open audit records is skipped; a hand-typed
-`/all-audits` is not capped. The repos and audits are `scheduled.json`;
-`scheduled.py`'s docstring holds the rotation, exit codes and design answers.
-Its output: `journalctl --user -u scheduled-audit`.
+something or failed. A repo with 3 open audit records is skipped; a typed `/all-audits` is not capped. The repos and audits are
+`scheduled.json`; `scheduled.py`'s docstring holds the rotation, exit codes and
+design answers. Its output: `journalctl --user -u scheduled-audit`.
 
 ## Triage — `/all-audits triage <issue>`
 
@@ -307,9 +306,9 @@ deciding on each problem, files what they accept, and closes the record.
 2. **Grill.** Continue straight into [`harness/GRILLING.md`](harness/GRILLING.md)
    over the stored collection: the batch-mode offer, the per-finding grill,
    rejections written to the audited repo's `.audit-ignore.md`, and one spec per
-   area after one confirmation. The audited repo is the record's repo, not the
-   current directory: `.audit-ignore.md` goes in the `checkout:` path, and specs
-   are filed with `--repo <owner/name>`.
+   area after one confirmation. The audited repo is the record's, not the current
+   directory: `.audit-ignore.md` goes in the `checkout:` path, specs are filed
+   with `--repo <owner/name>`.
 3. **Land the ignore file, then close the record.** Run
    `harness/GRILLING.md` § Land the ignore file; if it stops, close nothing.
    Otherwise comment on audit record `<issue>` listing the specs the
@@ -318,14 +317,15 @@ deciding on each problem, files what they accept, and closes the record.
    `gh issue close <issue> --repo <owner/name>`.
    Closing is what lets `multi` sweep that repo again. It frees the stored
    sweep for deletion only once every spec filed from it is closed too: the
-   driver lists the repo's open issues and keeps the sweep while any body has a
-   `Sweep run:` line naming it (the line every spec carries), and keeps it,
-   printing why, when that listing fails. If the grill stopped before the
+   driver keeps the sweep while any open issue's body has a `Sweep run:` line
+   naming it (every spec carries one), and keeps it, printing why, when the
+   listing fails. If the grill stopped before the
    confirmation, close nothing: the record stays open and `triage pending`.
 
 ## After the sweep
 
-The sweep never stops at the index waiting to be told to grill. For the grill's walk of every report — order, per-report grilling,
-the auto-carry rule, and how the run lands as one spec per area with its
-rejections written to `.audit-ignore.md` as they're decided — see
+The sweep never stops at the index waiting to be told to grill. For the grill's
+walk of every report — order, per-report grilling, the auto-carry rule, and how
+the run lands as one spec per area with its rejections written to
+`.audit-ignore.md` as they're decided — see
 [`harness/GRILLING.md`](harness/GRILLING.md).
