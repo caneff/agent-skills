@@ -216,6 +216,8 @@ def test_render_commit_marks_about_one_in_ten_by_hash():
         for i in range(2000)
     ]
     assert 150 <= sum("read this one" in p for p in pages) <= 250
+    for p in pages:  # the border class and the label go together
+        assert ('class="commit marked"' in p) == ("read this one" in p)
 
 
 def test_render_commit_mark_ignores_diff_size_and_holds_across_runs():

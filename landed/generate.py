@@ -217,7 +217,8 @@ esc = html.escape
 
 def read_this_one(full_hash):
     """A random sample of commits to read, whatever their size. Drawn from the hash, so
-    a rebuild of the page marks the same commits."""
+    a rebuild of the page marks the same commits. One-way commits stay in the sample: a commit
+    carries no door line."""
     return int(full_hash, 16) % READ_ONE_IN == 0
 
 
@@ -253,8 +254,7 @@ def render_commit(c, gh, maxtotal):
     hash_ = link(gh, f"/commit/{c.full_hash}", c.short_hash, "hash")
     badge = '<span class="badge">agent-built</span>' if c.agent else ""
     marked = read_this_one(c.full_hash)
-    if marked:
-        badge = '<span class="mark">read this one</span>' + badge
+    mark = '<span class="mark">read this one</span>' if marked else ""
     closes = " ".join(link(gh, f"/issues/{n}", f"#{n}", "issue") for n in c.closes)
     flist = "".join(
         f'<tr><td class="fp">{esc(f)}</td><td class="fa">+{a}</td><td class="fr">−{r}</td></tr>'
@@ -281,7 +281,7 @@ def render_commit(c, gh, maxtotal):
     )
     return f'''<details class="commit{" marked" if marked else ""}" data-dt="{c.date}" data-day="{c.date[:10]}"><summary>
 <span class="lhs"><span class="subj">{esc(c.subject)}</span>
-<span class="meta">{hash_} <span class="when">{c.date}</span>{badge}{closes}
+<span class="meta">{hash_} <span class="when">{c.date}</span>{mark}{badge}{closes}
 <span class="bar"><i class="ba" style="width:{aw}px"></i><i class="br" style="width:{w - aw}px"></i></span>
 <span class="counts">+{c.add} −{c.rem}</span></span></span>
 {preview}</summary>
