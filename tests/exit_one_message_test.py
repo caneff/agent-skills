@@ -6,12 +6,13 @@ An uncaught traceback exits 1 too, so `returncode == 1` alone stays green on a
 crash (#2542; in #2444 a refusal test passed on an `IndexError`).
 """
 
+import os
 import subprocess
 from pathlib import Path
 
 import pytest
 from exit_one_message import bare_exit_ones
-from tracked_scan import GIT_ENV
+from tracked_scan import GIT_ENV, tracked
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -19,17 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 def offenders(root):
     """`path:line` for each bare exit-1 assert in a tracked `*_test.py` under `root`.
     A listing git cannot give, or an empty one, raises: nothing read is not nothing found."""
-    listed = subprocess.run(
-        ["git", "ls-files", "-z", "--", "*_test.py"],
-        cwd=root,
-        check=True,
-        env=GIT_ENV,
-        capture_output=True,
-        text=True,
-    ).stdout.split("\0")
-    paths = [path for path in listed if path]
-    if not paths:
-        raise RuntimeError(f"git ls-files lists no *_test.py under {root}")
+    paths = [os.fsdecode(raw) for raw in tracked(root, "*_test.py")]
     return [
         f"{path}:{line}"
         for path in paths
@@ -63,7 +54,17 @@ def body(*lines):
         ["assert r.returncode == 1", "assert r.stderr != ''"],
         ["assert r.returncode == 1", "assert other.stderr == 'no'"],
         ["assert r.returncode == 1 and r.stderr"],
+        ["assert r.returncode == 1", "assert len(r.stdout) == 0"],
+        ["assert r.returncode == 1", "assert r.stdout.splitlines() == []"],
+        ["assert r.returncode == 1", "assert 'Traceback' not in r.stdout"],
+        ["assert r.returncode == 1", "assert bool(r.stderr)"],
+        ["assert r.returncode == 1", "assert '' == r.stdout == r.stderr"],
+        ["assert run(1).returncode == 1", "assert 'no' in run(1).stderr"],
         # the name is bound again before the message is read
+        ["assert r.returncode == 1", "r, st = run()", "assert 'no' in r.stderr"],
+        ["assert r.returncode == 1", "for r in runs:", "    assert 'no' in r.stderr"],
+        ["assert r.returncode == 1", "with run() as r:", "    assert 'no' in r.stderr"],
+        ["assert r.returncode == 1", "if (r := run()):", "    assert 'no' in r.stderr"],
         ["assert r.returncode == 1", "r = run()", "assert 'no' in r.stderr"],
         ["assert 'no' in r.stderr", "r = run()", "assert r.returncode == 1"],
     ],
@@ -83,7 +84,6 @@ def test_an_exit_one_with_no_message_assert_is_reported(lines):
         ["assert r.returncode == 1", "assert 'Traceback' not in r.stderr"],
         ["assert r.returncode == 1", "out = r.stdout.split()", "assert out == ['a']"],
         ["assert r.returncode == 1 and r.stderr == ''"],
-        ["assert run(1).returncode == 1", "assert 'no' in run(1).stderr"],
         ["assert r.returncode == 0"],
         ["assert code == 1"],
     ],
@@ -102,7 +102,7 @@ def test_a_helper_that_is_not_a_test_is_read_too():
 
 def test_a_tree_with_no_test_file_is_refused(tmp_path):
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, env=GIT_ENV, check=True)
-    with pytest.raises(RuntimeError, match="lists no"):
+    with pytest.raises(RuntimeError, match="lists nothing"):
         offenders(tmp_path)
 
 

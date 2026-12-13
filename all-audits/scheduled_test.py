@@ -142,7 +142,9 @@ def test_a_failed_issue_listing_is_never_read_as_no_open_records(tmp_path):
     env = _fixture(tmp_path)
     r = _run(env, FAKE_GH_ISSUE_LIST_EXIT="1")
     assert r.returncode == 1, r.stdout + r.stderr
-    assert "open-record count failed" in r.stderr, r.stderr
+    assert r.stderr.startswith(
+        "scheduled audit: caneff/alpha: open-record count failed"
+    ), r.stderr
     assert _starts(env) == []
 
 

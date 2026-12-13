@@ -3,6 +3,8 @@
 import ast
 
 STREAMS = ("stderr", "stdout")
+# calls that hold of a traceback, or of nothing at all
+VACUOUS = ("all", "bool", "isinstance", "len", "repr", "str")
 
 
 def bare_exit_ones(source):
@@ -22,7 +24,7 @@ def _in_function(function):
     assigns = [n for n in nodes if isinstance(n, ast.Assign)]
     for node in asserts:
         for run in _exit_one_runs(node.test):
-            start, end = _binding(run, node.lineno, assigns)
+            start, end = _binding(run, node.lineno, nodes)
             names = _read_from(run, assigns, start, end)
             if not any(
                 start <= other.lineno < end and _witnesses(other.test, run, names)
@@ -46,13 +48,15 @@ def _exit_one_runs(test):
                 yield run.value
 
 
-def _binding(run, line, assigns):
-    """The lines from `run`'s assignment before `line` up to its next one."""
+def _binding(run, line, nodes):
+    """The lines from where `run` was bound before `line` up to where it is next."""
     bound = [
-        a.lineno
-        for a in assigns
+        n.lineno
+        for n in nodes
         if isinstance(run, ast.Name)
-        and any(isinstance(t, ast.Name) and t.id == run.id for t in a.targets)
+        and isinstance(n, ast.Name)
+        and isinstance(n.ctx, ast.Store)
+        and n.id == run.id
     ]
     start = max((n for n in bound if n <= line), default=0)
     end = min((n for n in bound if n > line), default=float("inf"))
@@ -60,6 +64,8 @@ def _binding(run, line, assigns):
 
 
 def _is_stream(node, run):
+    if any(isinstance(n, ast.Call) for n in ast.walk(run)):
+        return False  # the same call written twice is two runs
     return (
         isinstance(node, ast.Attribute)
         and node.attr in STREAMS
@@ -92,15 +98,30 @@ def _witnesses(test, run, names):
     if not _mentions(test, run, names):
         return False
     if isinstance(test, ast.Call):
-        return True
+        return not (isinstance(test.func, ast.Name) and test.func.id in VACUOUS)
     if not isinstance(test, ast.Compare):
         return False  # truthiness: a traceback is not empty
     sides = [test.left, *test.comparators]
-    values = [s.value for s in sides if isinstance(s, ast.Constant)]
-    if isinstance(test.ops[0], ast.NotIn):
-        return "Traceback" in values  # any other absence holds on a crash
+    if isinstance(test.ops[0], ast.NotIn):  # any other absence holds on a crash
+        return _says(sides[0], "Traceback") and _is_stderr(sides[1], run)
     if isinstance(test.ops[0], (ast.NotEq, ast.IsNot)):
         return False
-    if "" in values:  # a traceback leaves stdout empty, never stderr
-        return any(_is_stream(s, run) and s.attr == "stderr" for s in sides)
+    if any(_is_empty(s) for s in sides):  # a crash leaves stdout empty, never stderr
+        return len(sides) == 2 and any(_is_stderr(s, run) for s in sides)
     return True
+
+
+def _is_stderr(node, run):
+    return _is_stream(node, run) and node.attr == "stderr"
+
+
+def _says(node, text):
+    return isinstance(node, ast.Constant) and node.value == text
+
+
+def _is_empty(node):
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        return not node.elts
+    if isinstance(node, ast.Dict):
+        return not node.keys
+    return isinstance(node, ast.Constant) and node.value in ("", b"", 0)
