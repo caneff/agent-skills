@@ -48,9 +48,7 @@ def opted_in(root, path):
     if not MARKER.search(source):
         return False
     return any(
-        token.type == tokenize.COMMENT
-        and token.start[1] == 0
-        and MARKER.match(token.string.encode())
+        token.start[1] == 0 and MARKER.match(token.string.encode())
         for token in tokenize.tokenize(io.BytesIO(source).readline)
     )
 
