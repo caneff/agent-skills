@@ -54,7 +54,7 @@
 # `ModuleNotFoundError` or `ImportError` (after pytest's `E`, if any), and no
 # line shows an assertion that fired (`FAIL:`, `AssertionError`, pytest's
 # `E assert`). With one, it stays `red`: the traceback may be a child's.
-# `review_ledger.py`'s `_LOAD_FAILURE_RE` is wider on purpose: it only declines
+# `ledger_fields.py`'s `_LOAD_FAILURE_RE` is wider on purpose: it only declines
 # to name a failing test, while this changes the outcome.
 #
 # A repo whose HEAD has a `uv.lock` gets `uv sync --frozen` run in each witness

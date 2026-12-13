@@ -10,6 +10,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "review_ledger.py"
 sys.path.insert(0, str(HERE))
+import ledger_store
 import review_ledger
 
 
@@ -231,7 +232,7 @@ def test_report_join_and_round_split(tmp_path):
         extra=["--mutated-file", "g.py", "--old-sha256", "ef" * 32],
     )
     # review rounds: ticket 7 had worker mutations and 2 rounds; ticket 8 none and 1 round
-    led = review_ledger.read_ledger_raw(ledger)
+    led = ledger_store.read_ledger_raw(ledger)
     for t, rnd in ((7, 1), (7, 2), (8, 1)):
         led.append(
             {

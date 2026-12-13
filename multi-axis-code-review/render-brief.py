@@ -381,7 +381,7 @@ def main(argv):
     except BadInput as exc:
         print(f"render-brief: {exc}", file=sys.stderr)
         return 2
-    # `review_ledger.attribute` reads "round K" from the first 120 characters of this line.
+    # `ledger_costs.attribute` reads "round K" from the first 120 characters of this line.
     lead = f"Round {a.round}: " if a.round > 1 else ""
     print(
         f"{lead}Read {path} and carry out the {a.axis} review of #{a.ticket} it describes: that file is your whole brief."

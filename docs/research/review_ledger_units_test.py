@@ -3,20 +3,21 @@ Each test drives one function directly; the output pin (`review_ledger_report_pi
 covers the whole report."""
 
 import argparse
-import importlib.util
 import json
 import sys
 
 from review_ledger_support import SCRIPT, finding, write_jsonl
 
-_spec = importlib.util.spec_from_file_location("review_ledger_under_test", SCRIPT)
-rl = importlib.util.module_from_spec(_spec)
-sys.modules[_spec.name] = rl
-_spec.loader.exec_module(rl)
+sys.path.insert(0, str(SCRIPT.parent))
+import ledger_append
+import ledger_costs
+import ledger_harvest
+import ledger_outcomes
+import ledger_store
 
 
 def test_first_text_returns_a_string_content_as_is():
-    assert rl._first_text({"message": {"content": "hello"}}) == "hello"
+    assert ledger_costs._first_text({"message": {"content": "hello"}}) == "hello"
 
 
 def test_first_text_joins_the_text_of_each_block_and_skips_non_dict_blocks():
@@ -30,13 +31,13 @@ def test_first_text_joins_the_text_of_each_block_and_skips_non_dict_blocks():
             ]
         }
     }
-    assert rl._first_text(obj) == "a  b"
+    assert ledger_costs._first_text(obj) == "a  b"
 
 
 def test_first_text_is_none_when_the_message_or_its_content_is_unusable():
-    assert rl._first_text({"message": "not a dict"}) is None
-    assert rl._first_text({"message": {"content": 5}}) is None
-    assert rl._first_text({}) is None
+    assert ledger_costs._first_text({"message": "not a dict"}) is None
+    assert ledger_costs._first_text({"message": {"content": 5}}) is None
+    assert ledger_costs._first_text({}) is None
 
 
 def test_harvest_findings_file_makes_one_row_joined_to_its_disposition(tmp_path):
@@ -46,13 +47,19 @@ def test_harvest_findings_file_makes_one_row_joined_to_its_disposition(tmp_path)
         cache / "skills" / "findings-standards-100.jsonl",
         [finding("S1", "hard", "a.py", "Dup")],
     )
-    state = rl._RepoHarvest(
+    state = ledger_outcomes._RepoHarvest(
         {"100": {"S1": {"id": "S1", "outcome": "fixed", "sha": "abc1234"}}},
-        rl.HarvestFacts(),
+        ledger_outcomes.HarvestFacts(),
     )
     name = "findings-standards-100.jsonl"
-    rows = rl._harvest_findings_file(
-        cache, "skills", "skills", name, rl.findings_name(name), state, set()
+    rows = ledger_harvest._harvest_findings_file(
+        cache,
+        "skills",
+        "skills",
+        name,
+        ledger_outcomes.findings_name(name),
+        state,
+        set(),
     )
     assert [(r["type"], r["ticket"]) for r in rows] == [("standards", 100)]
     (f,) = rows[0]["findings"]
@@ -82,8 +89,8 @@ def test_write_appended_adds_one_row_marked_as_appended(tmp_path):
         },
     }
     args = argparse.Namespace(ledger=ledger)
-    assert rl._write_appended(args, [row]) == 0
-    (written,) = rl.read_ledger(ledger)
+    assert ledger_append._write_appended(args, [row]) == 0
+    (written,) = ledger_store.read_ledger(ledger)
     assert (written["row_id"], written["origin"]) == ("skills/100/spec/1/r", "append")
 
 
@@ -100,7 +107,7 @@ def test_a_disposition_with_no_finding_is_an_orphan(tmp_path):
             {"id": "S9", "outcome": "fixed", "sha": "abc1234"},
         ],
     )
-    _, facts = rl.harvest_cache(cache, None, missing="no transcripts here")
+    _, facts = ledger_harvest.harvest_cache(cache, None, missing="no transcripts here")
     assert len(facts["orphans"]) == 1 and "S9" in facts["orphans"][0]
 
 
@@ -117,7 +124,7 @@ def test_read_transcript_reports_unknown_tokens_for_an_unreadable_line(tmp_path)
         )
         + "\n"
     )
-    t = rl.read_transcript(p)
+    t = ledger_costs.read_transcript(p)
     assert t["first"] == "hi"
     assert t["tokens"]["status"] == "unknown" and "unreadable" in t["tokens"]["reason"]
     assert t["wall_clock"]["status"] == "unknown"
