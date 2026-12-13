@@ -21,7 +21,7 @@ What a green run does NOT cover (the seam is blind to it):
 - `implement-dispatch --spec` cutting `spec-<n>`, a slice's workspace
   branching from it, and `merge-cleanup` treating a slice merged into
   `spec-<n>` as landed: those are the Rust lane's, driven by
-  `flow/lane/tests/implement_dispatch.rs` and `merge_cleanup.rs` under the
+  `flow/lane/tests/implement_dispatch/` and `merge_cleanup.rs` under the
   same `bash tests/all.sh`, not here;
 - GitHub itself: a slice PR opened with base `spec-<n>`, and the integration
   PR into `main` closing every slice and the spec. The fake `gh` stands in
