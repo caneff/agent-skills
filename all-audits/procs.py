@@ -22,6 +22,13 @@ def claude_env():
 CLAUDE_FLAGS = ["-p", "--permission-mode", "auto"]
 
 
+def audit_failure(returncode, manifest_check=lambda: None):
+    """Why one audit's child run failed, or None: a nonzero exit, else what
+    `manifest_check()` finds wrong with its manifest. The one source of
+    'exit N'."""
+    return f"exit {returncode}" if returncode != 0 else manifest_check()
+
+
 @dataclasses.dataclass(frozen=True)
 class Backend:
     """What runs an audit: a name and one `launch(prompt, repo, log_path)`
@@ -41,7 +48,7 @@ def _claude_launch(prompt, repo, log_path):
             check=False,
             env=claude_env(),
         )
-    return f"exit {r.returncode}" if r.returncode != 0 else None
+    return audit_failure(r.returncode)
 
 
 CLAUDE_BACKEND = Backend("claude", _claude_launch)

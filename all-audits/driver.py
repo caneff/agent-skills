@@ -61,7 +61,7 @@ from audits_data import (
 )
 from index_page import _INDEX_CSS, IndexModel, build_index
 from mutation_run import parse_utc
-from procs import CLAUDE_BACKEND, CLAUDE_FLAGS, claude_env, scrubbed_env
+from procs import CLAUDE_BACKEND, CLAUDE_FLAGS, audit_failure, claude_env, scrubbed_env
 from procs import run as _run
 from staleness import DEFAULT_BACKSTOP_DAYS, DEFAULT_THRESHOLD, should_run
 from stored_sweeps import (
@@ -313,7 +313,7 @@ def audit_prompt(name, repo, manifest_path=None, backend=CLAUDE_BACKEND):
     if name in SWEEP_SCOPE:
         override += " " + SWEEP_SCOPE[name]
     if backend.name == agy_half.AGY_DIR:
-        override += " " + agy_half.NO_SUBAGENT_INSTRUCTION
+        override += " " + agy_half.AGY_PROMPT_INSTRUCTION
     manifest_block = manifest_instruction(manifest_path) if manifest_path else ""
     if manifest_path and ignore_block:
         manifest_block += (
@@ -481,12 +481,6 @@ def clear_manifest(manifest):
     this sweep succeeded."""
     if Path(manifest).exists():
         Path(manifest).unlink()
-
-
-def audit_failure(returncode, manifest_check):
-    """Why one audit's `claude` run failed, or None: a nonzero exit, else
-    what `manifest_check()` finds wrong with its manifest."""
-    return f"exit {returncode}" if returncode != 0 else manifest_check()
 
 
 def report_failure(label, reason, log_path):
@@ -816,7 +810,7 @@ def execute(repo, plan, run, jobs, agy=None):
     is rejected by the model-invocation guard, every audit would fail the
     same way, so the sweep aborts instead of fanning every audit's failure out.
     With `agy` (`agy_limits()`), the plan's `agy_to_run` also runs on `agy`,
-    in a pool of its own that starts once the smoke test has passed (#2479).
+    in a pool of its own that starts once the smoke test ends (#2479).
     Returns the names of the audits that failed (#1278) and the `agy`
     outcomes, which never fail a sweep.
     """
@@ -999,6 +993,8 @@ def collect(
     is shown as it was. The full seam is timed only with `time_seam`.
     `failed` is the audits that failed; `stored_name` and `sweep_id` name the
     repo's stored sweeps the change is read against, none for a standalone sweep.
+    `agy` is the second opinion's outcomes from `execute`: None for `load` and
+    `index` (and a sweep without the flag), which show what is stored.
     """
     base = base or cache_base()
     collection = run.collection
@@ -1030,24 +1026,22 @@ def collect(
     }
     report_link = report_links(collection)
     mut = scan_mutation(collection)
-    second = (
-        agy_half.collect(
-            run.manifests, collection, agy, collect_from_manifest, plan.agy_reused
+    if agy is not None and (agy or plan.agy_reused or plan.agy_to_run):
+        outcomes = agy  # a second-opinion sweep with something to show
+        second = agy_half.collect(
+            run.manifests, collection, outcomes, collect_from_manifest, plan.agy_reused
         )
-        if agy is not None and (agy or plan.agy_reused or plan.agy_to_run)
-        else None
-    )
-    if agy:
-        agy_half.cache(
-            agy,
-            collection,
-            stable,
-            GATED,
-            partial(update_cache, repo, base=base, key=key),
-            replace_dir,
-        )
-    if second is None:  # `load`, `index`: as stored
-        agy, second = agy_half.stored(collection)
+        if outcomes:
+            agy_half.cache(
+                outcomes,
+                collection,
+                stable,
+                GATED,
+                partial(update_cache, repo, base=base, key=key),
+                replace_dir,
+            )
+    else:  # `load`, `index`, or no second opinion: as stored
+        outcomes, second = agy_half.stored(collection)
 
     diagram_note = {
         n: note
@@ -1080,7 +1074,7 @@ def collect(
     # After the gated cache copy (it stays unfiltered), before the numbers and
     # the comparison. `index`/`load` pass no matches: already filtered.
     drop_ignored(matches, collection, [*plan.to_run, *plan.reused])
-    compared = second_opinion.compare_collection(collection, agy or {}, matches)
+    compared = second_opinion.compare_collection(collection, outcomes, matches)
 
     numbers = sweep_numbers_of(
         run,

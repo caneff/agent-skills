@@ -7,7 +7,7 @@ a fake `claude` and a fake `agy` first on PATH, under a temporary HOME holding a
 fake agy token file. A thin wrapper in front of each fake picks that audit's
 findings log and failure, so one sweep carries a different case per audit:
 
-- flag off: the claude argv and prompts are the ones a flagged sweep sends, and
+- flag off: the claude argv and prompt are the literal ones of backend_test, and
   no agy starts, writes a file or shows on the index;
 - flag on: one agy start per planned audit; each row links both reports; a
   shared, a Claude-only and an agy-only finding land in their lists; an audit
@@ -38,8 +38,10 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "common"))
+import agy_half
 import agy_session
 import second_opinion
+from backend_test import CLAUDE_PROMPT, HARNESS
 from driver_test import (
     _init_git_repo,
     _load,
@@ -154,17 +156,18 @@ def _norm(path, base):
 
 
 def test_flag_off_sends_claude_the_same_commands_and_starts_no_agy(tmp_path):
-    off, on = tmp_path / "off", tmp_path / "on"
-    off.mkdir(), on.mkdir()
-    r, out, logs = _sweep(off, flag=False)
+    r, out, logs = _sweep(tmp_path, only="dead-code", flag=False)
     assert r.returncode == 0, r.stdout + r.stderr
-    _, _, on_logs = _sweep(on)
     assert _lines(logs["agy"]) == []
     assert not Path(out, "collection", "agy").exists()
     assert "Second opinion" not in _index(out)
-    assert sorted(_lines(logs["claude"])) == sorted(_lines(on_logs["claude"]))
-    for key in ("claude", "cprompts"):  # the argv and prompts, repo path aside
-        assert _norm(logs[key], off) == _norm(on_logs[key], on), key
+    # The argv and the whole prompt, stated literally (not against a flagged
+    # sweep's, which a line added to every prompt would match too).
+    assert _lines(logs["claude"]) == ["-p --permission-mode auto"]
+    manifest = Path(out, "manifests", "dead-code", "manifest.json")
+    assert Path(logs["cprompts"]).read_text() == CLAUDE_PROMPT.format(
+        repo=tmp_path / "tmp", harness=HARNESS, manifest=manifest
+    )
 
 
 def test_each_audit_row_links_both_reports_and_lists_the_disagreement(tmp_path):
@@ -180,7 +183,7 @@ def test_each_audit_row_links_both_reports_and_lists_the_disagreement(tmp_path):
     assert "<p>agy only (1)</p><ul><li>agy.py:10 c</li></ul>" in text
     assert second_opinion.NOT_COMPARED in text, "mechanism-audit has no findings log"
     failed = _outcomes(out)["orphan-files"]
-    assert failed["status"] == "failed" and "exited 3" in failed["reason"]
+    assert failed["status"] == agy_half.FAILED and "exited 3" in failed["reason"]
     assert "exited 3" in text
     assert 'href="agy/orphan-files/report.html"' not in text
     assert Path(out, "collection", "orphan-files", "report.html").is_file()
@@ -200,7 +203,9 @@ def test_logged_out_starts_no_agy_and_each_row_says_why(tmp_path):
     outcomes = _outcomes(out)
     assert set(outcomes) == set(ONLY.split(","))
     reasons = {o["reason"] for o in outcomes.values()}
-    assert len(reasons) == 1 and all(o["status"] != "done" for o in outcomes.values())
+    assert len(reasons) == 1 and all(
+        o["status"] != agy_half.DONE for o in outcomes.values()
+    )
     assert reasons.pop() in _index(out)
     assert not Path(out, "collection", "agy", "dead-code").exists()
 
@@ -227,7 +232,7 @@ def test_a_gated_audit_rerun_at_the_same_sha_starts_neither_backend(tmp_path):
     run()
     assert _lines(claude) == [] and _lines(agy) == []
     out = Path(tmp, "out")
-    assert _outcomes(out)["domain-drift"]["status"] == "reused"
+    assert _outcomes(out)["domain-drift"]["status"] == agy_half.REUSED
     assert 'href="agy/domain-drift/report.html"' in _index(out)
 
 

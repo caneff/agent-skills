@@ -13,18 +13,26 @@ import second_opinion
 
 
 def status_line(outcome):
-    """One audit's agy status for the record: `done`, or the status and why."""
-    reason = outcome.get("reason")
-    return f"{outcome['status']}: {reason}" if reason else outcome["status"]
+    """One audit's agy status for the record: `done`, or the status and why.
+    A reason that already opens with the status (`skipped: agy quota reached`)
+    is not prefixed again."""
+    status, reason = outcome["status"], outcome.get("reason")
+    if not reason:
+        return status
+    return reason if reason.startswith(f"{status}: ") else f"{status}: {reason}"
 
 
 def fields(collection, outcomes):
-    """`RecordModel` keywords: `agy` (`{audit: status line}`) and `agy_only` (`{audit: agy-only count}`) for a sweep's agy
-    `outcomes`. An audit with no comparison (failed run, no findings log) counts 0."""
+    """`RecordModel` keywords: `agy` (`{audit: status line}`) and `agy_only`
+    (`{audit: agy-only count}`) for a sweep's agy `outcomes`. An audit with no
+    comparison (failed run, no findings log, an unreadable one) has no count,
+    and the record says `not compared`, never 0."""
     compared = second_opinion.compare_collection(collection, outcomes, ())
     return {
         "agy": {n: status_line(o) for n, o in outcomes.items()},
-        "agy_only": {n: len(c.agy_only) if c else 0 for n, c in compared.items()},
+        "agy_only": {
+            n: len(c.agy_only) for n, c in compared.items() if c and not c.error
+        },
     }
 
 

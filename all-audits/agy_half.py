@@ -24,13 +24,15 @@ from procs import Backend
 AGY_DIR = "agy"
 OUTCOMES_FILE = "outcomes.json"
 PRINT_TIMEOUT_DEFAULT = "3000"  # seconds; SWEEP_AGY_TIMEOUT overrides
+DONE, REUSED, FAILED = "done", "reused", "failed"
+SKIPPED, NOT_APPLICABLE = "skipped", "not applicable"
 QUOTA_REASON = "agy quota reached"
 SKIPPED_QUOTA = "skipped: agy quota reached"
 # Claude fans an audit's shards out to subagents; `agy` has none to start. A
 # command the user's agy settings put under `ask` is refused in a headless run
 # and ends the turn before the manifest is written (a `rm -rf .venv` did, live
 # check of 2026-12-13), so the child deletes nothing.
-NO_SUBAGENT_INSTRUCTION = (
+AGY_PROMPT_INSTRUCTION = (
     "Do every shard yourself, one after another, and start no `claude` process or subagent."
     " Delete nothing, and run no command that asks for confirmation (`rm -rf`, `sudo`,"
     " `git clean`, `git reset --hard`): this run cannot answer, so such a command is"
@@ -46,26 +48,26 @@ def backend(timeout):
     )
 
 
-def plan(plan, selected, force, gated, decide):
-    """Split `selected` into `plan.agy_reused` (a gated audit whose agy report
-    is cached and unchanged, #2480) and `plan.agy_to_run`."""
+def plan(split, selected, force, gated, decide):
+    """Split `selected` into `split.agy_reused` (a gated audit whose agy report
+    is cached and unchanged, #2480) and `split.agy_to_run`."""
     for name in selected:
         if name in gated and not force:
             d = decide(name, gated[name], backend=AGY_DIR)
             if not d.run and d.report_dir and Path(d.report_dir).is_dir():
-                plan.agy_reused[name] = (d.report_dir, d.sha)
+                split.agy_reused[name] = (d.report_dir, d.sha)
                 print(
                     f"[{name}:agy] skipped (unchanged since {d.sha[:8]}), reusing cached report"
                 )
                 continue
-        plan.agy_to_run.append(name)
+        split.agy_to_run.append(name)
 
 
 def cache(outcomes, collection, stable, gated, update_cache, replace_dir):
     """Remember each gated audit's finished agy run under `stable/agy/<audit>`;
     a failed or skipped run writes no entry (#2480)."""
     for name, outcome in outcomes.items():
-        if name in gated and outcome["status"] == "done":
+        if name in gated and outcome["status"] == DONE:
             dest = str(Path(stable, AGY_DIR, name))
             Path(dest).parent.mkdir(parents=True, exist_ok=True)
             replace_dir(str(Path(collection, AGY_DIR, name)), dest)
@@ -78,7 +80,7 @@ def _outcome(status, reason=""):
 
 def status_text(outcome):
     """What a row's second-opinion cell says when there is no report to link."""
-    if outcome["status"] == "not applicable":
+    if outcome["status"] == NOT_APPLICABLE:
         return f"NOT APPLICABLE: {outcome['reason']}"
     return outcome["reason"]
 
@@ -86,7 +88,7 @@ def status_text(outcome):
 class Half:
     """One sweep's second-opinion pool. `start` begins it (once); `finish`
     waits and returns `{audit: {"status", "reason"}}`, status `done`,
-    `failed`, `skipped` or `not applicable`."""
+    `failed`, `skipped` or `not applicable` (the constants above)."""
 
     def __init__(self, repo, names, not_applicable, run, run_one, jobs, timeout):
         self.repo, self.names, self.not_applicable = repo, names, not_applicable
@@ -108,7 +110,7 @@ class Half:
     def _go(self):
         problem = agy_session.login_problem()  # once, before any `agy` starts
         if problem:
-            self.outcomes = {n: _outcome("failed", problem) for n in self.names}
+            self.outcomes = {n: _outcome(FAILED, problem) for n in self.names}
             for n in self.names:
                 print(f"[{n}:agy] FAILED: {problem}")
             return
@@ -118,9 +120,9 @@ class Half:
         def one(name):
             if name in self.not_applicable:  # no child, no report
                 print(f"[{name}:agy] not applicable: {self.not_applicable[name]}")
-                return _outcome("not applicable", self.not_applicable[name])
+                return _outcome(NOT_APPLICABLE, self.not_applicable[name])
             if quota.is_set():
-                return _outcome("skipped", SKIPPED_QUOTA)
+                return _outcome(SKIPPED, SKIPPED_QUOTA)
             try:
                 reason = self.run_one(
                     name, self.repo, self.logs, self.manifests, None, self.backend
@@ -129,7 +131,7 @@ class Half:
                 reason = f"second opinion crashed: {type(e).__name__}: {e}"
             if reason == QUOTA_REASON:
                 quota.set()
-            return _outcome("failed", reason) if reason else _outcome("done")
+            return _outcome(FAILED, reason) if reason else _outcome(DONE)
 
         with ThreadPoolExecutor(max_workers=min(self.jobs, len(self.names))) as ex:
             self.outcomes = dict(zip(self.names, ex.map(one, self.names), strict=True))
@@ -143,22 +145,35 @@ def collect(manifests, collection, outcomes, collect_one, reused=None):
     `collect_one(manifests_dir, name, collection_dir, dest)` is the driver's
     manifest reader; a report it cannot collect turns the outcome to failed.
     `reused` is `{audit: (cached report dir, sha)}` (#2480): each is copied in
-    and its outcome, added to `outcomes` itself, says it was reused."""
+    and its outcome, added to `outcomes` itself, says it was reused. The file
+    keeps an earlier sweep's outcomes for the audits this run did not plan."""
     root = Path(collection, AGY_DIR)
     root.mkdir(parents=True, exist_ok=True)
     for name, (cached, sha) in (reused or {}).items():
         shutil.rmtree(root / name, ignore_errors=True)
         shutil.copytree(cached, root / name)
-        outcomes[name] = _outcome("reused", f"unchanged since {sha[:8]}")
+        outcomes[name] = _outcome(REUSED, f"unchanged since {sha[:8]}")
     for name, outcome in outcomes.items():
-        if outcome["status"] == "done":
+        if outcome["status"] == DONE:
             why = collect_one(str(Path(manifests, AGY_DIR)), name, str(root), name)
             if why:
-                outcome.update(status="failed", reason=why)
-        if outcome["status"] not in ("done", "reused"):
+                outcome.update(status=FAILED, reason=why)
+        if outcome["status"] not in (DONE, REUSED):
             shutil.rmtree(root / name, ignore_errors=True)
-    (root / OUTCOMES_FILE).write_text(json.dumps(outcomes, indent=1), encoding="utf-8")
-    return _cells(root, outcomes)
+    path = root / OUTCOMES_FILE
+    merged = {**_earlier(path), **outcomes}  # this run's entries win (#2476)
+    path.write_text(json.dumps(merged, indent=1), encoding="utf-8")
+    return _cells(root, merged)
+
+
+def _earlier(path):
+    """The outcomes an earlier sweep into the same `--out` recorded, so a rerun
+    of a few audits leaves the others' cells alone; none when unreadable."""
+    try:
+        earlier = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return earlier if isinstance(earlier, dict) else {}
 
 
 def _cells(root, outcomes):
@@ -166,7 +181,7 @@ def _cells(root, outcomes):
     for name, outcome in outcomes.items():
         htmls = (
             sorted(p.name for p in (root / name).glob("*.html"))
-            if outcome["status"] in ("done", "reused")
+            if outcome["status"] in (DONE, REUSED)
             else []
         )
         cells[name] = (

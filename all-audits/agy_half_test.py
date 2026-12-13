@@ -11,6 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent.parent / "common"))
+import agy_half
 import agy_session
 import driver
 import driver_test
@@ -282,7 +283,10 @@ def test_a_rerun_at_the_same_sha_starts_neither_backend_and_collects_both(tmp_pa
     assert second_opinion.NOT_COMPARED in _index(str(Path(tmp, "out"))), (
         "a reused report is compared"
     )
-    assert 'href="agy/domain-drift/report.html"' in _index(str(Path(tmp, "out")))
+    link = '<a href="agy/domain-drift/report.html">open report</a>'
+    assert f"{link} (unchanged since " in _index(str(Path(tmp, "out"))), (
+        "the row says the report was reused, beside its link"
+    )
 
 
 def test_without_its_agy_entry_only_agy_starts_and_claudes_report_is_untouched(
@@ -338,3 +342,76 @@ def test_index_reads_a_reused_agy_report_back_as_stored(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     assert 'href="agy/domain-drift/report.html"' in _index(out)
     assert _outcomes(out)["domain-drift"]["status"] == "reused"
+
+
+# The outcomes file across reruns, the collect step, and the crash guard (#2476).
+
+
+def test_a_rerun_of_one_audit_keeps_the_other_audits_agy_cells(tmp_path):
+    r, tmp, out = _sweep(tmp_path, "dead-code,mechanism-audit")
+    assert r.returncode == 0, r.stdout + r.stderr
+    r = _sweep_with_fake_claude(
+        tmp,
+        str(tmp_path / "cache_dir"),
+        str(tmp_path / "bin_dir"),
+        "dead-code",
+        ("--second-opinion",),
+        HOME=_home(tmp_path),
+        FAKE_AGY_EXIT="3",
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    got = {n: o["status"] for n, o in _outcomes(out).items()}
+    assert got == {"dead-code": "failed", "mechanism-audit": "done"}, "this run wins"
+    assert Path(out, "collection", "agy", "mechanism-audit", "report.html").is_file()
+    assert 'href="agy/mechanism-audit/report.html"' in _index(out)
+
+
+def _outcome_of(status, reason=""):
+    return {"status": status, "reason": reason}
+
+
+def _collect(tmp_path, outcomes, collect_one):
+    collection = tmp_path / "collection"
+    return collection, agy_half.collect(
+        str(tmp_path / "manifests"), str(collection), outcomes, collect_one
+    )
+
+
+def test_collect_removes_a_failed_audits_report_from_an_earlier_sweep(tmp_path):
+    old = tmp_path / "collection" / "agy" / "a"
+    old.mkdir(parents=True)
+    (old / "report.html").write_text("old")
+    _, cells = _collect(
+        tmp_path, {"a": _outcome_of(agy_half.FAILED, "x")}, lambda *_: ""
+    )
+    assert not old.exists() and cells["a"][0] == ""
+
+
+def test_collect_turns_a_report_it_cannot_collect_into_a_failure(tmp_path):
+    def collect_one(manifests, name, collection, dest):
+        Path(collection, dest).mkdir()  # half a report, then the reader gives up
+        return "manifest unreadable"
+
+    collection, cells = _collect(
+        tmp_path, {"a": _outcome_of(agy_half.DONE)}, collect_one
+    )
+    stored = json.loads((collection / "agy" / "outcomes.json").read_text())
+    assert stored["a"] == _outcome_of(agy_half.FAILED, "manifest unreadable")
+    assert not (collection / "agy" / "a").exists()
+    assert cells["a"] == ("", "manifest unreadable")
+
+
+def test_a_crashed_agy_launch_is_that_rows_reason_and_the_sweep_exits_0(tmp_path):
+    hook = tmp_path / "hook"
+    hook.mkdir()
+    (hook / "sitecustomize.py").write_text(
+        f"import sys\nsys.path.insert(0, {str(HERE.parent / 'common')!r})\n"
+        "import agy_audit\n"
+        "def audit(*a):\n    raise RuntimeError('boom')\n"
+        "agy_audit.audit = audit\n"
+    )
+    r, _, out = _sweep(tmp_path, "dead-code", PYTHONPATH=str(hook))
+    assert r.returncode == 0, r.stdout + r.stderr
+    reason = "second opinion crashed: RuntimeError: boom"
+    assert _outcomes(out)["dead-code"] == {"status": "failed", "reason": reason}
+    assert reason in _index(out)

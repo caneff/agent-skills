@@ -150,7 +150,9 @@ def test_audit_reads_a_quota_refusal_and_never_asks_for_usage(home, on_path):
 
 def test_audit_exit_zero_with_a_quota_phrase_in_the_answer_succeeds(home, on_path):
     write_token(home)
-    on_path(fake_agy(home, "print('the doc says: quota exceeded, RESOURCE_EXHAUSTED')\n"))
+    on_path(
+        fake_agy(home, "print('the doc says: quota exceeded, RESOURCE_EXHAUSTED')\n")
+    )
     assert agy_audit.audit("p", str(home), str(home / "log"), 5) is None
 
 

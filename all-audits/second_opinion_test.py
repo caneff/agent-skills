@@ -135,3 +135,13 @@ def test_a_sweep_without_the_flag_renders_no_comparison(tmp_path):
     r, _, out = _sweep(tmp_path, "dead-code", flag=False, **env)
     assert r.returncode == 0, r.stdout + r.stderr
     assert "Both (" not in _index(out) and "Second opinion" not in _index(out)
+
+
+def test_a_log_that_cannot_be_read_is_not_a_missing_one(tmp_path):
+    only = _log(tmp_path, "c.jsonl", [_row()])
+    unreadable = tmp_path / "a.jsonl"
+    unreadable.mkdir()  # exists, but opening it raises IsADirectoryError
+    c = second_opinion.compare(only, unreadable, ())
+    assert c is not None and "IsADirectoryError" in c.error
+    text = second_opinion.render(c)
+    assert "IsADirectoryError" in text and second_opinion.NOT_COMPARED not in text

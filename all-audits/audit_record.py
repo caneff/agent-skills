@@ -211,7 +211,8 @@ def _blocks(model):
         out.append(
             "## Second opinion (agy)\n\n"
             + "\n".join(
-                f"- {n}: {status}, agy-only findings: {model.agy_only.get(n, 0)}"
+                f"- {n}: {status}, agy-only findings: "
+                + (str(model.agy_only[n]) if n in model.agy_only else "not compared")
                 for n, status in model.agy.items()
             )
         )

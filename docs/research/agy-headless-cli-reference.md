@@ -314,4 +314,4 @@ and cannot reach the network, both of which an audit needs.
   after 371 s, and no manifest was written. `agy` still reported `SUCCESS` and exited 0,
   with `denied_actions: [command]` in its JSON. So the audit prompt tells the child to
   delete nothing and run no confirmation-gated command (`all-audits/agy_half.py`
-  `NO_SUBAGENT_INSTRUCTION`). The driver reports such a run as `no manifest`.
+  `AGY_PROMPT_INSTRUCTION`). The driver reports such a run as `no manifest`.

@@ -118,7 +118,9 @@ def test_the_record_names_agy_status_and_agy_only_count_and_files_for_agy_alone(
 def test_an_agy_failure_is_in_the_record_but_not_its_failed_list(tmp_path):
     env = _swept(tmp_path, [_row()], [], FAKE_AGY_EXIT="3")
     body = _bodies(env)
-    assert re.search(r"- dead-code: failed: .*exited 3.*agy-only findings: 0", body)
+    assert re.search(
+        r"- dead-code: failed: .*exited 3.*agy-only findings: not compared", body
+    )
     assert "## Failed audits" not in body
 
 
