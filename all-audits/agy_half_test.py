@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent.parent / "common"))
 import agy_session
 import driver
+import driver_test
 import second_opinion
 from driver_test import _git_init_tracking, _mkdirs, _sweep_with_fake_claude
 
@@ -318,3 +319,17 @@ def test_a_sweep_without_the_flag_writes_the_record_as_before(tmp_path):
     run(flag=False)
     assert set(_record(cache_dir)) == {"domain-drift"}
     assert not (_stable(cache_dir) / "agy").exists()
+
+
+def test_index_reads_a_reused_agy_report_back_as_stored(tmp_path):
+    tmp, _, run = _cached(tmp_path)
+    run()
+    run()  # the second sweep reuses both reports
+    out = str(Path(tmp, "out"))
+    assert _outcomes(out)["domain-drift"]["status"] == "reused"
+    index = Path(out, "collection", "index.html")
+    index.unlink()
+    r = driver_test._run_driver("index", tmp, "--out", out)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert 'href="agy/domain-drift/report.html"' in _index(out)
+    assert _outcomes(out)["domain-drift"]["status"] == "reused"

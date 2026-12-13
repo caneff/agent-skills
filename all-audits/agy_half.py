@@ -134,11 +134,9 @@ def collect(manifests, collection, outcomes, collect_one, reused=None):
     `collect_one(manifests_dir, name, collection_dir, dest)` is the driver's
     manifest reader; a report it cannot collect turns the outcome to failed.
     `reused` is `{audit: (cached report dir, sha)}` (#2480): each is copied in
-    and its outcome says it was reused, as Claude's row does."""
+    and its outcome, added to `outcomes` itself, says it was reused."""
     root = Path(collection, AGY_DIR)
     root.mkdir(parents=True, exist_ok=True)
-    cells = {}
-    outcomes = dict(outcomes)
     for name, (cached, sha) in (reused or {}).items():
         shutil.rmtree(root / name, ignore_errors=True)
         shutil.copytree(cached, root / name)
@@ -150,6 +148,13 @@ def collect(manifests, collection, outcomes, collect_one, reused=None):
                 outcome.update(status="failed", reason=why)
         if outcome["status"] not in ("done", "reused"):
             shutil.rmtree(root / name, ignore_errors=True)
+    (root / OUTCOMES_FILE).write_text(json.dumps(outcomes, indent=1), encoding="utf-8")
+    return _cells(root, outcomes)
+
+
+def _cells(root, outcomes):
+    cells = {}
+    for name, outcome in outcomes.items():
         htmls = (
             sorted(p.name for p in (root / name).glob("*.html"))
             if outcome["status"] in ("done", "reused")
@@ -159,5 +164,27 @@ def collect(manifests, collection, outcomes, collect_one, reused=None):
             f"{AGY_DIR}/{name}/{htmls[0]}" if htmls else "",
             status_text(outcome),
         )
-    (root / OUTCOMES_FILE).write_text(json.dumps(outcomes, indent=1), encoding="utf-8")
     return cells
+
+
+def stored(collection):
+    """`(outcomes, cells)` of a finished collection's second opinion, read from
+    `collection/agy/outcomes.json` and its reports, starting nothing: what
+    `load` and `index` show. `({}, None)` when the sweep ran no second opinion;
+    a file that cannot be read stops the run, never reads as none."""
+    path = Path(collection, AGY_DIR, OUTCOMES_FILE)
+    if not path.is_file():
+        return {}, None
+    try:
+        outcomes = json.loads(path.read_text(encoding="utf-8"))
+        cells = _cells(path.parent, outcomes)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        sys.exit(f"all-audits: {path} unreadable ({e!r})")
+    return outcomes, cells
+
+
+def report_links(collection):
+    """{audit: agy report path relative to `collection`} for each audit that
+    has one, as the stored sweep shows it."""
+    _, cells = stored(collection)
+    return {n: link for n, (link, _) in (cells or {}).items() if link}

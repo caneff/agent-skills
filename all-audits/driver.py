@@ -39,6 +39,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent / "harness"))
 import agy_half
+import agy_record
 import audit_record
 import auditlib
 import findings_log
@@ -988,19 +989,16 @@ def collect(
 ):
     """Assemble the collection from what is on disk and render the index.
 
-    Reports arrive two ways — through the manifest each audit that ran wrote,
-    or copied from the cache for a skipped one — and this is the only step
-    that reads either. Returns the index path. The `index` mode calls it directly
-    over an existing collection, which is why it never touches the run
-    branch: an empty `Plan` collects a finished folder just as well.
+    Reports arrive through each audit's manifest, or copied from the cache for
+    a skipped one; this is the only step that reads either. Returns the index
+    path. `index` calls it over an existing collection: an empty `Plan`
+    collects a finished folder just as well.
 
-    The sweep's numbers (#2081) are gathered here, from the checkout `repo`,
-    the collection and the manifests, unless `recompute_numbers` is False
-    (`index`, `load`): then the collection's own `sweep-numbers.json` is
-    shown as it was. The full seam is timed only with `time_seam`, a default
-    full sweep. `failed` is the audits that failed; `stored_name` and
-    `sweep_id` name the repo's stored sweeps the change is read against, none
-    for a standalone sweep.
+    The sweep's numbers (#2081) are gathered here unless `recompute_numbers`
+    is False (`index`, `load`): then the collection's own `sweep-numbers.json`
+    is shown as it was. The full seam is timed only with `time_seam`.
+    `failed` is the audits that failed; `stored_name` and `sweep_id` name the
+    repo's stored sweeps the change is read against, none for a standalone sweep.
     """
     base = base or cache_base()
     collection = run.collection
@@ -1034,9 +1032,9 @@ def collect(
     mut = scan_mutation(collection)
     second = (
         agy_half.collect(
-            run.manifests, collection, agy or {}, collect_from_manifest, plan.agy_reused
+            run.manifests, collection, agy, collect_from_manifest, plan.agy_reused
         )
-        if agy or plan.agy_reused or plan.agy_to_run
+        if agy is not None and (agy or plan.agy_reused or plan.agy_to_run)
         else None
     )
     if agy:
@@ -1048,6 +1046,8 @@ def collect(
             partial(update_cache, repo, base=base, key=key),
             replace_dir,
         )
+    if second is None:  # `load`, `index`: as stored
+        agy, second = agy_half.stored(collection)
 
     diagram_note = {
         n: note
@@ -1080,10 +1080,7 @@ def collect(
     # After the gated cache copy (it stays unfiltered), before the numbers and
     # the comparison. `index`/`load` pass no matches: already filtered.
     drop_ignored(matches, collection, [*plan.to_run, *plan.reused])
-    reused = {n: {"status": "reused"} for n in plan.agy_reused}  # compared too (#2480)
-    compared = second_opinion.compare_collection(
-        collection, {**(agy or {}), **reused}, matches
-    )
+    compared = second_opinion.compare_collection(collection, agy or {}, matches)
 
     numbers = sweep_numbers_of(
         run,
@@ -1202,9 +1199,8 @@ def run_sweep(
     second_opinion=False,
 ):
     """Plan, execute and collect one sweep. Standalone, it prints its index as
-    `index:` and opens it; one repo of a `multi` pass prints `repo index:`
-    and opens nothing, since the pass's own page is its `index:`. Returns
-    what happened: the audit record is built from it."""
+    `index:` and opens it; a `multi` repo prints `repo index:` and opens
+    nothing. Returns what happened: the audit record is built from it."""
     repo = _abspath(repo)
     selected = only if only is not None else (SHORT_SET if short else list(AUDIT_NAMES))
     jobs = sweep_jobs()  # before the run dir exists, as mutation_mode does
@@ -1298,9 +1294,8 @@ def _report_headings(collection, name):
 def record_model(
     result, sweep_id, sha, clean, stored, has_ignore_file, open_record="", earlier=""
 ):
-    """What the sweep left on disk, as the audit record's inputs. An audit that
-    failed contributes a failure and no findings; one reused from the cache
-    contributes its earlier sha and no findings."""
+    """The audit record's inputs from what the sweep left on disk. A failed audit
+    gives a failure and no findings; a cached one, its earlier sha."""
     run, plan = result.run, result.plan
     failed = {
         n: f"{manifest_failure(run.manifests, n) or 'nonzero exit'}\n{log_tail(str(Path(run.logs, n + '.log')))}"
@@ -1337,6 +1332,7 @@ def record_model(
         sha=sha,
         clean=clean,
         stored_path=stored,
+        **agy_record.fields(run.collection, result.agy),
         ran=list(plan.to_run),
         skipped=dict(plan.skip_sha),
         failed=failed,
@@ -1678,7 +1674,7 @@ SWEEP_ID = re.compile(r"\d{8}-\d{6}")
 
 
 class MultiIndexError(Exception):
-    """The multi-repo index cannot be rendered truthfully; the message says why."""
+    """The multi-repo index cannot be rendered truthfully."""
 
 
 def read_json(path):
@@ -1791,16 +1787,18 @@ def _row_reports(stored, page_dir):
     audit marked with the note its stored sweep recorded."""
     collection = str(Path(stored, "collection"))
     failed, skipped, why = sweep_marks(stored)
-    links = report_links(collection)
+    links, agy = report_links(collection), agy_half.report_links(collection)
     items = []
     for name in AUDIT_NAMES:
-        if not (links[name] or name in failed or name in skipped):
+        if not (links[name] or name in failed or name in skipped or name in agy):
             continue
         item = (
             _link(os.path.relpath(str(Path(collection, links[name])), page_dir), name)
             if links[name]
             else html.escape(name)
         )
+        if name in agy:
+            item += agy_record.link(collection, agy[name], page_dir)
         if name in failed:
             item += f' <strong class="mark-failed">FAILED: {html.escape(str(failed[name]))}</strong>'
         if name in skipped:
