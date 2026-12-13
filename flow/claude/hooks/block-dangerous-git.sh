@@ -37,6 +37,9 @@
 #   - `git stash` that adds or takes an entry is refused in a linked worktree
 #     (#1529): the stack is shared by every worktree and session.
 #   - Skipping the git hooks is refused (#2421).
+#   - A forced `git worktree remove` is refused unless nothing is lost: a
+#     linked worktree under `.scratch/`, or a tree with no uncommitted and no
+#     untracked changes (#2491). A target that cannot be read is refused.
 #   - History/worktree destroyers and bare force-pushes stay blocked; those
 #     guard against losing work, not against skipping a review lane.
 # The user lands anything via the `!` prefix, which runs in the user's own
@@ -116,20 +119,13 @@ lead_cd_re='^[[:space:]]*cd[[:space:]]+("(/[^"$`\\]*)"|'"'"'(/[^'"'"'$`\\]*)'"'"
 # `-c <key=value>`, `--no-pager`).
 push_re='(^|[;&|(`[:space:]])git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+push([[:space:]]|$)'
 
-# The checkout a command segment's git runs in. Anything that can move git
-# off the directory this reads is refused rather than parsed (#1387, #1529): a
-# `cd` (but one literal leading `cd <absolute path> &&`, whose path then stands
-# for the cwd), a `GIT_DIR`-style variable or flag, a second `-C`, a comment, a
-# path that does not resolve. The target is `git -C <path>` or the cwd, resolved
-# with realpath so a `..` or a symlink cannot name another checkout; a `..` in
-# the leading cd path is refused, since bash's cd and realpath disagree on it.
-# $1 the segment; $SCAN the whole command. Returns 1, TARGET_WHY saying why,
-# when the directory cannot be told; else 0 with TARGET_TOP the checkout's top
-# level and TARGET_LINKED 1 when it is a linked worktree (git-dir differs from
-# the common dir).
-git_target() {
-  local dir real gitdir common lead rest what
-  TARGET_TOP="" TARGET_LINKED=0
+# Where a command's git runs before any `-C`: LEAD, the path of one literal
+# leading `cd <absolute path> &&`, empty without one. Returns 1, TARGET_WHY
+# saying why, when anything else can move git off the directory this reads: a
+# `cd` but that one, a `GIT_DIR`-style variable or flag. $SCAN is the whole
+# command.
+lead_dir() {
+  local rest what
   TARGET_WHY="a cd or pushd in the command"
   # A literal leading `cd <absolute path> &&` (#1900) sets the directory every
   # later segment runs in; any other cd, a path with an expansion in it (bar a
@@ -137,44 +133,65 @@ git_target() {
   # with a `..` in it stays refused: realpath resolves `link/..` through the
   # link and bash's cd drops it as text, so the two would name different
   # checkouts.
-  lead="" rest=$SCAN
+  LEAD="" rest=$SCAN
   if [[ "$SCAN" =~ $lead_cd_re ]]; then
-    lead=${BASH_REMATCH[2]}${BASH_REMATCH[3]}${BASH_REMATCH[4]}
+    LEAD=${BASH_REMATCH[2]}${BASH_REMATCH[3]}${BASH_REMATCH[4]}
     rest=${BASH_REMATCH[5]}
-    case "$lead" in
+    case "$LEAD" in
       '~' | '~/'*)
         TARGET_WHY="a leading cd ~ with no absolute \$HOME"
         case "$HOME" in /*) ;; *) return 1 ;; esac
-        lead=${HOME%/}${lead#\~}; lead=${lead:-/} ;;
+        LEAD=${HOME%/}${LEAD#\~}; LEAD=${LEAD:-/} ;;
     esac
     TARGET_WHY="a '..' in the leading cd path"
-    case "/$lead/" in */../*) return 1 ;; esac
+    case "/$LEAD/" in */../*) return 1 ;; esac
     TARGET_WHY="a cd or pushd in the command"
   fi
   echo "$rest" | grep -qE "$cd_re" && return 1
   TARGET_WHY="a GIT_DIR-style variable or flag"
   echo "$SCAN" | grep -qE 'GIT_(DIR|WORK_TREE|COMMON_DIR)=|--(git-dir|work-tree)' && return 1
+  return 0
+}
+# The checkout holding directory $1: TARGET_TOP its top level and TARGET_LINKED
+# 1 when it is a linked worktree (git-dir differs from the common dir). 1 when
+# $1 is in no checkout.
+read_checkout() { # <dir>
+  local gitdir common
+  TARGET_TOP="" TARGET_LINKED=0
+  TARGET_TOP=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) || return 1
+  gitdir=$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null) || return 1
+  common=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
+  [ "$gitdir" != "$common" ] && TARGET_LINKED=1
+  return 0
+}
+# The checkout a command segment's git runs in (#1387, #1529): `git -C <path>`
+# or the directory `lead_dir` gives, resolved with realpath so a `..` or a
+# symlink cannot name another checkout. A second `-C`, a comment or a path that
+# does not resolve is refused rather than parsed. $1 the segment. Returns 1,
+# TARGET_WHY saying why, when the directory cannot be told; else 0 with
+# `read_checkout`'s TARGET_TOP and TARGET_LINKED.
+git_target() {
+  local dir real what
+  TARGET_TOP="" TARGET_LINKED=0
+  lead_dir || return 1
   TARGET_WHY="a '#' in the command"
   case "$1" in *'#'*) return 1 ;; esac
   TARGET_WHY="more than one -C"
   [ "$(echo "$1" | grep -oE '(^|[[:space:]])-C[[:space:]]' | wc -l)" -le 1 ] || return 1
   dir=$(echo "$1" | grep -oE '(^|[[:space:]])-C[[:space:]]+[^[:space:]]+' | sed -E 's/^[[:space:]]*-C[[:space:]]+//')
   what="a -C path"
-  [ -n "$dir" ] || { dir=.; [ -z "$lead" ] || what="the leading cd path"; }
+  [ -n "$dir" ] || { dir=.; [ -z "$LEAD" ] || what="the leading cd path"; }
   dir=$(printf '%s' "$dir" | tr -d "'\"")
-  [ -z "$lead" ] || case "$dir" in /*) ;; *) dir=$lead/$dir ;; esac
+  [ -z "$LEAD" ] || case "$dir" in /*) ;; *) dir=$LEAD/$dir ;; esac
   TARGET_WHY="$what that does not resolve to a checkout ('$dir')"
   real=$(realpath -- "$dir" 2>/dev/null) || return 1
-  TARGET_TOP=$(git -C "$real" rev-parse --show-toplevel 2>/dev/null) || return 1
-  gitdir=$(git -C "$real" rev-parse --absolute-git-dir 2>/dev/null) || return 1
-  common=$(git -C "$real" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
-  [ "$gitdir" != "$common" ] && TARGET_LINKED=1
-  return 0
+  read_checkout "$real"
 }
 
 # --- The checks, in order; each exits 2 to block. Their code is in the libs.
 check_dot_discards
 check_destroyers
+check_worktree_remove
 check_hook_bypass
 check_gh_default
 check_stash

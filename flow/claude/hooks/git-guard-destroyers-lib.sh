@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 # Sourced by block-dangerous-git.sh, never run: the tree and history discards,
-# `git stash`, hook skipping, the gh default and the bare force-push. It reads
-# the hook's COMMAND, SCAN, command views, split_segments, git_target and
-# hooks_dir. Each check_* either returns or exits 2.
+# forced worktree removal, `git stash`, hook skipping, the gh default and the bare force-push. It reads
+# the hook's COMMAND, SCAN, command views, split_segments, git_target,
+# lead_dir, read_checkout and hooks_dir. Each check_* either returns or exits 2.
 
 # --- Always-blocked: history/worktree destroyers. ---
 DANGEROUS_PATTERNS=(
@@ -38,10 +38,12 @@ git_verb() {
 # mutation or a spike in, and a prefix list refuses the next new name. Its top
 # level must itself sit under `.scratch/` and be a linked one: a plain
 # directory under `.scratch/`, or one inside another worktree, is not one.
-is_scratch_worktree() {
-  git_target "$1" || return 1
+in_scratch() { # reads TARGET_TOP and TARGET_LINKED
   case "$TARGET_TOP" in */.scratch/*) ;; *) return 1 ;; esac
   [ "$TARGET_LINKED" = 1 ]
+}
+is_scratch_worktree() {
+  git_target "$1" && in_scratch
 }
 discards_worktree() {
   has_dot_pathspec "$1" || return 1
@@ -93,6 +95,69 @@ for pattern in "${DANGEROUS_PATTERNS[@]}"; do
     exit 2
   fi
 done
+}
+
+# --- Forced `git worktree remove` (#2491). ---
+# It discards whatever the worktree holds, so it is allowed only when nothing
+# is lost: a linked worktree under .scratch/, or one whose `git status` is
+# empty. Anything this cannot resolve or read is refused: an unreadable tree is
+# never a clean one. git-guard-worktree-remove.py reads the command's words, so
+# quoted text is data; a removal handed to a shell is not read, only refused.
+remove_unread() { # <why>
+  echo "BLOCKED: '$COMMAND' forces a worktree removal, and this guard cannot tell that nothing would be lost ($1). Give 'git -C <absolute path> worktree remove --force <absolute path>' as a plain command, or hand the user the exact '! ' line." >&2
+  exit 2
+}
+judge_removal() { # <moved> <number of -C> <-C values...> <targets...>
+  local moved=$1 n=$2 dir target real status untracked changed
+  shift 2
+  [ "$moved" = 0 ] || remove_unread "a prefix that changes directory"
+  lead_dir || remove_unread "$TARGET_WHY"
+  dir=${LEAD:-$PWD}
+  while [ "$n" -gt 0 ]; do
+    case "$1" in *['$`*?[{']* | '~'*) remove_unread "a -C path the shell expands, '$1'" ;; esac
+    case "$1" in /*) dir=$1 ;; *) dir=$dir/$1 ;; esac
+    shift; n=$((n - 1))
+  done
+  [ "$#" = 1 ] || remove_unread "$# targets named"
+  target=$1
+  case "$target" in *['$`*?[{']* | '~'*) remove_unread "a path the shell expands, '$target'" ;; esac
+  case "$target" in /*) ;; *) target=$dir/$target ;; esac
+  real=$(realpath -e -- "$target" 2>/dev/null) || remove_unread "no such path, '$target'"
+  read_checkout "$real" && [ "$TARGET_TOP" = "$real" ] && [ "$TARGET_LINKED" = 1 ] \
+    || remove_unread "'$real' is not a linked worktree"
+  in_scratch && return 0
+  status=$(git -C "$real" status --porcelain --untracked-files=all --ignore-submodules=none 2>/dev/null) \
+    || remove_unread "git status failed in '$real'"
+  [ -n "$status" ] || return 0
+  untracked=$(grep -c '^??' <<<"$status")
+  changed=$(grep -vc '^??' <<<"$status")
+  echo "BLOCKED: '$COMMAND' would lose $changed changed and $untracked untracked paths in $real. That part is the user's, not yours. HAND OFF: give the user this line to run themselves: ! git worktree remove --force $(printf '%q' "$real")" >&2
+  exit 2
+}
+check_worktree_remove() {
+  local plain field done_scan=0 moved=0 dirs=() targets=()
+  local forced_re='worktree[[:space:]]+remove([[:space:]][^;&|]*)?[[:space:]](-[a-z]*f[a-z]*|--f[a-z]*)([[:space:])`]|$)'
+  plain=$(printf '%s\n' "$COMMAND" | tr -d "'\"\\\\")
+  [[ "$plain" == *worktree* && "$plain" == *remove* ]] || return 0
+  command_views
+  if { [ "$cmd_handed" = 1 ] && grep -qE "$forced_re" <<<"$plain"; } \
+     || grep -qE "$forced_re" <<<"$cmd_substitutions"; then
+    remove_unread "it is handed to a shell or sits in a substitution"
+  fi
+  while IFS= read -r -d '' field; do
+    case "$field" in
+      C*) dirs+=("${field#C}") ;;
+      T*) targets+=("${field#T}") ;;
+      X) moved=1 ;;
+      E) judge_removal "$moved" "${#dirs[@]}" "${dirs[@]}" "${targets[@]}"
+         moved=0 dirs=() targets=() ;;
+      OK) done_scan=1 ;;
+    esac
+  done < <(printf '%s' "$COMMAND" | python3 "$hooks_dir/git-guard-worktree-remove.py" 2>/dev/null)
+  if [ "$done_scan" != 1 ]; then
+    echo "BLOCKED: could not scan '$COMMAND' for a forced worktree removal (python3 $hooks_dir/git-guard-worktree-remove.py failed)." >&2
+    exit 2
+  fi
 }
 
 # --- Skipping the git hooks (#2421). ---

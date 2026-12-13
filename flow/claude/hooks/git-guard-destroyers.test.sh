@@ -24,13 +24,14 @@ run "history destroyer message names its own pattern, not gh pr merge" 2 \
 run "chain blocked names the tripping segment's pattern" 2 \
   "ls -la && git branch -D foo" "protected pattern 'git branch -D'"
 
+git -C "$repo" worktree add -q --detach "$tmp/clean-wt"  # a removal #2491 allows
 # The force-push guard is per segment: a `--force` that belongs to some other
 # command in the chain, or a `push` that is only a word in a path, is not a
 # force-push (#637 — three false blocks in one burn).
 run "force on a non-push segment after a push allowed" 0 \
-  "git push -q origin b; git worktree remove --force x"
+  "git push -q origin b; git worktree remove --force $tmp/clean-wt"
 run "pre-push path plus worktree remove --force allowed" 0 \
-  "ls .git/hooks/pre-push && git worktree remove --force /tmp/x"
+  "ls .git/hooks/pre-push && git worktree remove --force $tmp/clean-wt"
 run "git -C push -f still blocked" 2 "git -C /r push -f origin main" "force-push"
 run "force-push in a later segment still blocked" 2 \
   "git fetch && git push --force origin main" "force-push"
