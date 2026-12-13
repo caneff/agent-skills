@@ -21,9 +21,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "multi-axis-code-review"))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from review_ledger import APPEND_CHOICES  # noqa: E402
-from tracked_scan import is_suite_code, tracked  # noqa: E402
-
+from review_ledger import APPEND_CHOICES
+from tracked_scan import is_suite_code, tracked
 
 SHELL_TYPE = re.compile(r"""--type[ =]+["']?([^\s"';|&)]+)""")
 FUNCS = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -94,8 +93,10 @@ def parameters(func):
 def default_of(func, name):
     a = func.args
     positional = a.posonlyargs + a.args
-    pairs = dict(zip(positional[len(positional) - len(a.defaults) :], a.defaults))
-    pairs.update(zip(a.kwonlyargs, a.kw_defaults))
+    pairs = dict(
+        zip(positional[len(positional) - len(a.defaults) :], a.defaults, strict=True)
+    )
+    pairs.update(zip(a.kwonlyargs, a.kw_defaults, strict=True))
     return next((d for p, d in pairs.items() if p.arg == name), None)
 
 
@@ -182,9 +183,8 @@ def values(module, modules, node, seen=()):
         return [(m, n, v, name) for m, n, v, _ in found]
 
     for scope in module.above(node):
-        if isinstance(scope, ast.For):
-            if getattr(scope.target, "id", None) == name:
-                return each(module, getattr(scope.iter, "elts", [scope.iter]))
+        if isinstance(scope, ast.For) and getattr(scope.target, "id", None) == name:
+            return each(module, getattr(scope.iter, "elts", [scope.iter]))
         if isinstance(
             scope, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)
         ):
