@@ -281,13 +281,12 @@ terminates "unclosed quote in a double-quoted dollar-paren" "echo \"\$(printf 'x
 out=$(printf '%s' '{"tool_name":"Bash","tool_input":{}}' | python3 -I "$hook" 2>&1); rc=$?
 if [ "$rc" = 0 ] && [[ "$out" == *"guard did not run"* ]]; then echo "PASS: missing command says the guard did not run"
 else echo "FAIL: missing command — got $rc: $out"; fails=1; fi
-# A hook on this path exits without reading stdin, so the event is fed by
-# here-string: a piped writer dies of SIGPIPE and pipefail reports 141 (#2507).
-# The padding, past the pipe buffer, makes a reintroduced pipe fail every time.
+# Padded and fed by here-string: see worker-send-alert.test.sh (#2507).
+past_pipe_buf=200000
 # The shim is what settings.json registers: with its script missing it says so
 # and lets the call through (python3 on a missing path exits 2, which blocks).
 cp "$here/block-footguns.sh" "$tmp/shim.sh"
-event=$(jq -nc '{tool_name:"Bash",tool_input:{command:"command rg foo"},pad:("x" * 200000)}')
+event=$(jq -nc --argjson pad "$past_pipe_buf" '{tool_name:"Bash",tool_input:{command:"command rg foo"},pad:("x" * $pad)}')
 out=$(bash "$tmp/shim.sh" 2>&1 <<<"$event"); rc=$?
 if [ "$rc" = 0 ] && [[ "$out" == *"guard did not run"* ]]; then echo "PASS: shim without its script passes through, saying so"
 else echo "FAIL: shim without script — got $rc: $out"; fails=1; fi

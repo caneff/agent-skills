@@ -939,16 +939,15 @@ run "socket nobody listens on" "$t"
 fail_case "a socket nobody listens on" "$tmp/dead.sock"
 ctl_record
 
-# A hook on this path exits without reading stdin, so the event is fed by
-# here-string: a piped writer dies of SIGPIPE and pipefail reports 141 (#2507).
-# The padding, past the pipe buffer, makes a reintroduced pipe fail every time.
+# Padded and fed by here-string: see worker-send-alert.test.sh (#2507).
+past_pipe_buf=200000
 # A deployment missing the sibling lib (install.sh once linked the hook but
 # not worker-alert-lib.sh) must fail loud, not join the "not a worker
 # transcript" exit 0 via a bare command-not-found on stderr — that would be
 # defect class 1 one layer up from the bug this hook exists to catch.
 reset_log
 nolib="$tmp/nolib"; mkdir -p "$nolib"; cp "$hook" "$nolib/"
-event=$(jq -n --arg t "$t" '{hook_event_name:"Stop",session_id:"w",transcript_path:$t,stop_hook_active:false,pad:("x" * 200000)}')
+event=$(jq -n --arg t "$t" --argjson pad "$past_pipe_buf" '{hook_event_name:"Stop",session_id:"w",transcript_path:$t,stop_hook_active:false,pad:("x" * $pad)}')
 out=$(HOME="$home" HERDR_PANE_ID="w2W:p1" PATH="$stubdir:$PATH" bash "$nolib/$(basename "$hook")" 2>&1 <<<"$event")
 rc=$?
 if [ "$rc" = 0 ] && grep -q $'lib-missing\tnot-sent' "$log" 2>/dev/null; then
@@ -963,7 +962,7 @@ fi
 reset_log
 partial="$tmp/partial"; mkdir -p "$partial"; cp "$hook" "$partial/"
 sed '/^worker_alert_logline() {/,/^}/d' "$here/worker-alert-lib.sh" > "$partial/worker-alert-lib.sh"
-event=$(jq -n --arg t "$t" '{hook_event_name:"Stop",session_id:"w",transcript_path:$t,stop_hook_active:false,pad:("x" * 200000)}')
+event=$(jq -n --arg t "$t" --argjson pad "$past_pipe_buf" '{hook_event_name:"Stop",session_id:"w",transcript_path:$t,stop_hook_active:false,pad:("x" * $pad)}')
 out=$(HOME="$home" HERDR_PANE_ID="w2W:p1" PATH="$stubdir:$PATH" bash "$partial/$(basename "$hook")" 2>&1 <<<"$event")
 rc=$?
 if [ "$rc" = 0 ] && grep -q $'lib-missing\tnot-sent.*worker_alert_logline' "$log" 2>/dev/null; then
@@ -977,7 +976,7 @@ fi
 reset_log
 partial="$tmp/partial-deliver"; mkdir -p "$partial"; cp "$hook" "$partial/"
 sed '/^worker_alert_deliver() {/,/^}/d' "$here/worker-alert-lib.sh" > "$partial/worker-alert-lib.sh"
-event=$(jq -n --arg t "$t" '{hook_event_name:"Stop",session_id:"w",transcript_path:$t,stop_hook_active:false,pad:("x" * 200000)}')
+event=$(jq -n --arg t "$t" --argjson pad "$past_pipe_buf" '{hook_event_name:"Stop",session_id:"w",transcript_path:$t,stop_hook_active:false,pad:("x" * $pad)}')
 out=$(HOME="$home" HERDR_PANE_ID="w2W:p1" PATH="$stubdir:$PATH" bash "$partial/$(basename "$hook")" 2>&1 <<<"$event")
 rc=$?
 if [ "$rc" = 0 ] && grep -q $'lib-missing\tnot-sent.*worker_alert_deliver' "$log" 2>/dev/null; then
