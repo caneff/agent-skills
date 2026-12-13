@@ -1,12 +1,14 @@
 # shellcheck shell=bash
-# Sourced by worker-stop-alert.sh: the transcript reader. It reads the brief,
-# where this turn started, and whether the worker reported since. The jq text
+# Sourced by worker-stop-alert.sh: the transcript reader. Where this turn
+# started and whether the worker reported since; the brief itself is read by
+# worker_alert_read_brief (worker-alert-lib.sh). `worker_stop_entries` reads
+# the hook's $transcript. The jq text
 # is the head of one program; worker-stop-outstanding-lib.sh and the hook's
 # verdict follow it.
 
 # Transcript entries, skipping any line that does not parse (a line the
 # harness is still writing).
-entries() { jq -nc '[inputs | fromjson? | objects]' -R "$transcript" 2>/dev/null; }
+worker_stop_entries() { jq -nc '[inputs | fromjson? | objects]' -R "$transcript" 2>/dev/null; }
 
 # shellcheck disable=SC2016 # jq variables, not shell ones
 worker_stop_jq_turn='

@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 # Sourced by worker-stop-alert.sh: the outstanding-work judge. What makes a
 # stop with nothing sent a wait: subagents, background shells, Monitors, live
-# dispatched workers and the controller's "wait".
+# dispatched workers and the controller's "wait". `worker_stop_live_workers`
+# reads the hook's $transcript.
 
 # Files some process holds open for writing among the harness's task outputs
 # (#2226): a running background shell holds its own one so. Read off /proc; a
@@ -153,14 +154,14 @@ worker_stop_jq_outstanding='
 # transcript.
 worker_stop_live_workers() {
   local dispatched live
-dispatched="$(grep -F 'dispatched #' "$transcript" 2>/dev/null | jq -Rr 'fromjson? | objects
-  | select(.type == "user") | .message.content | arrays[] | select(.type == "tool_result")
-  | .content | if type == "string" then . else ([.[]? | .text? // empty] | join("\n")) end
-  | select(test("(^|\n)(\\[[0-9]+\\] )?dispatched #"))
-  | split("\n")[] | capture("^(\\[[0-9]+\\] )?agent:\\s+(?<a>\\S+)\\s*$") | .a' 2>/dev/null)"
-if [ -n "$dispatched" ]; then
-  live="$(timeout 2 herdr agent list 2>/dev/null | jq -r '.result.agents[]? | .name // empty' 2>/dev/null)"
-  [ -n "$live" ] && grep -qxFf <(printf '%s\n' "$dispatched") <<<"$live" && return 0
-fi
-return 1
+  dispatched="$(grep -F 'dispatched #' "$transcript" 2>/dev/null | jq -Rr 'fromjson? | objects
+    | select(.type == "user") | .message.content | arrays[] | select(.type == "tool_result")
+    | .content | if type == "string" then . else ([.[]? | .text? // empty] | join("\n")) end
+    | select(test("(^|\n)(\\[[0-9]+\\] )?dispatched #"))
+    | split("\n")[] | capture("^(\\[[0-9]+\\] )?agent:\\s+(?<a>\\S+)\\s*$") | .a' 2>/dev/null)"
+  if [ -n "$dispatched" ]; then
+    live="$(timeout 2 herdr agent list 2>/dev/null | jq -r '.result.agents[]? | .name // empty' 2>/dev/null)"
+    [ -n "$live" ] && grep -qxFf <(printf '%s\n' "$dispatched") <<<"$live" && return 0
+  fi
+  return 1
 }

@@ -96,13 +96,17 @@ done
 # The hook's own parts, sourced and checked the same way as the shared lib.
 for part in transcript outstanding drain; do
   source "$hook_dir/worker-stop-$part-lib.sh" 2>/dev/null || \
-    lib_missing "missing or unreadable $hook_dir/worker-stop-$part-lib.sh — hook cannot judge a stop"
+    lib_missing "$hook_dir/worker-stop-$part-lib.sh is missing or failed to load — hook cannot judge a stop"
 done
-for fn in entries worker_stop_writers worker_stop_live_workers hold_without_pr; do
-  declare -F "$fn" >/dev/null || lib_missing "a worker-stop-*-lib.sh loaded but does not define $fn"
+for need in transcript:worker_stop_entries outstanding:worker_stop_writers \
+            outstanding:worker_stop_live_workers drain:hold_without_pr; do
+  declare -F "${need#*:}" >/dev/null \
+    || lib_missing "$hook_dir/worker-stop-${need%:*}-lib.sh loaded but does not define ${need#*:}"
 done
-for var in worker_stop_jq_turn worker_stop_jq_outstanding; do
-  [ -n "${!var:-}" ] || lib_missing "a worker-stop-*-lib.sh loaded but does not set $var"
+for need in transcript:worker_stop_jq_turn outstanding:worker_stop_jq_outstanding; do
+  var=${need#*:}
+  [ -n "${!var:-}" ] \
+    || lib_missing "$hook_dir/worker-stop-${need%:*}-lib.sh loaded but does not set $var"
 done
 
 event="$(cat)"
@@ -150,7 +154,7 @@ writers="$(worker_stop_writers)"
 # name), `$names` every resolved session name and `$socks` every resolved
 # `uds:` address — a report is counted against any of them, since nothing
 # here requires a worker to have resolved before sending.
-IFS=$'\t' read -r verdict stop turn < <(entries | jq -r --arg c "$controller" \
+IFS=$'\t' read -r verdict stop turn < <(worker_stop_entries | jq -r --arg c "$controller" \
   --argjson names "$(jq -nc '$ARGS.positional' --args -- ${names[@]+"${names[@]}"})" \
   --argjson socks "$(jq -nc '$ARGS.positional' --args -- ${sockets[@]+"${sockets[@]}"})" \
   --arg writers "$writers" "$worker_stop_jq_turn$worker_stop_jq_outstanding"'

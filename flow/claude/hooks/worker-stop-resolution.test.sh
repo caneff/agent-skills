@@ -257,17 +257,17 @@ for part in transcript outstanding drain; do
   reset_log; parts_dir "$tmp/no-$part"; rm "$tmp/no-$part/worker-stop-$part-lib.sh"
   lib_missing_case "a hook deployed without worker-stop-$part-lib.sh" "$tmp/no-$part" "worker-stop-$part-lib.sh"
 done
-for case in transcript:entries outstanding:worker_stop_writers outstanding:worker_stop_live_workers drain:hold_without_pr; do
+for case in transcript:worker_stop_entries outstanding:worker_stop_writers outstanding:worker_stop_live_workers drain:hold_without_pr; do
   part=${case%:*} fn=${case#*:}
   reset_log; parts_dir "$tmp/less-$fn"
   echo "unset -f $fn" >> "$tmp/less-$fn/worker-stop-$part-lib.sh"
-  lib_missing_case "a part lib without $fn" "$tmp/less-$fn" "does not define $fn"
+  lib_missing_case "a part lib without $fn" "$tmp/less-$fn" "worker-stop-$part-lib.sh loaded but does not define $fn"
 done
 for case in transcript:worker_stop_jq_turn outstanding:worker_stop_jq_outstanding; do
   part=${case%:*} var=${case#*:}
   reset_log; parts_dir "$tmp/less-$var"
   echo "unset $var" >> "$tmp/less-$var/worker-stop-$part-lib.sh"
-  lib_missing_case "a part lib without $var" "$tmp/less-$var" "does not set $var"
+  lib_missing_case "a part lib without $var" "$tmp/less-$var" "worker-stop-$part-lib.sh loaded but does not set $var"
 done
 
 # An older install left a symlink in ~/.claude/hooks/ pointing at this

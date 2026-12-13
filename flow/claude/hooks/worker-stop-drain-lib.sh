@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# Sourced by worker-stop-alert.sh: the `drain` hold.
+# Sourced by worker-stop-alert.sh: the `drain` hold. `hold_without_pr`
+# reads the hook's $session, $log, $event, $n, $tickets and $hook_dir.
 
 # Holds a silent stop of a drain worker whose PR is not up, once per session
 # (#2220). It reads what drain's `wait_for_worker` reads to call an idle
