@@ -124,3 +124,65 @@ What this changes: `multi` already sweeps each repo "from a fresh worktree of
 its default branch", which is the linked-worktree shape that failed here. An
 `agy` half under `multi` should be expected to fail the same seven audits
 until that is checked or the `agy` side is given a plain clone.
+
+## The three structural audits, read side by side
+
+Claude's reports from the first sweep and `agy`'s from the plain-clone rerun,
+all six read in full and paired by hand. "Both" means the two name the same
+change to the same code, even when the audit they filed it under differs.
+
+| audit | Claude | `agy` | both | Claude only | `agy` only |
+| --- | --- | --- | --- | --- | --- |
+| ponytail-audit | 8 | 8 | 4 | 4 | 4 |
+| thermo-nuclear-code-quality-review | 6 and 1 open question | 10 | 6 | 0 | 4 |
+| improve-codebase-architecture | 6 | 5 | 4 | 2 | 1 |
+
+**ponytail-audit.** Both: delete `guide_grids.requests`; the dead
+`PATH_COMMAND`; split `solve_guide.main`; split `_line_clues`. Claude only:
+delete the step prover's `propagation` (about 280 of its 320 lines, and it
+argues new evidence against a 2026-11-03 ruling); drop `workers` from the step
+prover; delete `Search.cache`; drop `Decoded`. `agy` only: fold `guide_state.py`
+into its callers; `AddElement` in `numbered_rooms`; the unused `held` dict in
+`guide_grids.grids`; split `guide_file._entry`. `agy` totals 42 lines; it
+missed the one large cut. Its `_entry` split is one Claude listed as
+deliberately left alone, with a reason.
+
+**thermo-nuclear-code-quality-review.** Both: a `guide_words` module; split
+`sudokupad_import.py`; split `solve_guide.main`; split the two test files
+over 1000 lines; one function for what a step removes; one `solution_digits`
+helper and the rules file read twice. One part of a Claude finding has no
+match: `rules_file.validate` raising `KeyError` and `TypeError` where its
+docstring promises `ValueError`. `agy` only, all four filed as defects
+with a fix:
+
+- A `--hint` proof that times out exits 4, the code for "not proved", where
+  every other timeout exits 5. The code returns 4 for any status but
+  `proved`.
+- `guide_file.CELL_NAME` refuses `r3c0`, though the rules file puts outside
+  cells at column -1, which `cell_name` writes as `c0`.
+- `sudokupad_codec.encoded_string` reads a `.txt` or `.scl` with no error
+  handling, so a missing file is an uncaught `FileNotFoundError`.
+- `guide_file.parse` accepts an unknown top-level field, though
+  `docs/guide-file.md` says such a field is refused.
+
+Each of the four matches the code as read; none was reproduced by running
+it. `agy` also filed `Search.cache` hiding a cached timeout as a blocker here;
+Claude raised the same bug in its ponytail report and said it belongs to a
+correctness review.
+
+**improve-codebase-architecture.** Both: move the step words out of
+`guide_html`; check and draw the guide from one replay; give the step record
+one owner; one overlay ledger inside `sudokupad_import`. Claude only: one
+entry per clue rule (with a measured 118 default grey lines on a fixture);
+settle `propagation`. `agy` only: stage `solve_guide.main`, which Claude left
+alone with a reason and `agy` itself marked speculative.
+
+What the reading shows, on this one repo:
+
+- The two agree on the main structure: 14 of Claude's 20 findings have an
+  `agy` match, and both name the same first move in two of three audits.
+- Claude's unmatched findings are the ones that weigh history: a ruling, a
+  date, callers in other repos. `agy` named no finding that reopens a ruling.
+- `agy`'s unmatched findings are mostly local defects read from the code,
+  and four of them look real.
+- Counts alone would have hidden both points.
