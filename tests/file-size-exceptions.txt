@@ -31,13 +31,11 @@ flow/claude/hooks/worker-stop-alert.sh
 flow/claude/hooks/worker-stop-alert.test.sh
 flow/claude/hooks/wrap-background-jobs.test.sh
 flow/install.test.sh
-flow/lane/src/bin/implement_dispatch.rs
 flow/lane/src/bin/lane_fake.rs
 flow/lane/src/bin/merge_cleanup.rs
 flow/lane/src/runner.rs
 flow/lane/src/workers.rs
 flow/lane/src/worktree_files.rs
-flow/lane/tests/implement_dispatch.rs
 flow/lane/tests/merge_cleanup.rs
 flow/lane/tests/support/cleanup.rs
 flow/mods/job-wake/hooks/register.test.ts
