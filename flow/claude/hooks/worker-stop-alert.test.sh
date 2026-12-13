@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Contract test for worker-stop-alert.sh: a synthetic Stop event and
 # transcript -> one peer-message frame on the controller's fake inbox (#1946),
-# or none, and never a `herdr agent prompt`. Here: the report and the turn.
+# or none, and nothing typed into a pane. Here: the report and the turn.
 # Runs offline; no real session is touched.
 # Run: bash flow/claude/hooks/worker-stop-alert.test.sh
 set -uo pipefail
