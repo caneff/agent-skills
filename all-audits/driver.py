@@ -56,7 +56,7 @@ from audits_data import (
     SWEEP_SCOPE,
 )
 from mutation_run import parse_utc
-from procs import claude_env, scrubbed_env
+from procs import CLAUDE_BACKEND, CLAUDE_FLAGS, claude_env, scrubbed_env
 from procs import run as _run
 from stored_sweeps import (
     MULTI_DIR,
@@ -81,7 +81,6 @@ from stored_sweeps import (
 DEFAULT_THRESHOLD = 10
 PLAN_FILE = "plan.json"  # <run>/plan.json: the audits a sweep starts
 DEFAULT_BACKSTOP_DAYS = 30
-CLAUDE_FLAGS = ["-p", "--permission-mode", "auto"]
 
 
 def should_run(audit, cache_record, git_state):
@@ -569,11 +568,13 @@ def collected_not_applicable(collection, name):
         return f.read().strip() or "unknown language"
 
 
-def run_one(name, repo, outlogs, manifests_dir, not_applicable=None):
-    """Run one audit. Returns None on success, else the failure reason —
-    a nonzero `claude` exit, no manifest or a manifest naming a missing
-    report; `done` prints only on success. With `not_applicable` (a
-    language, from the plan) no `claude` starts."""
+def run_one(
+    name, repo, outlogs, manifests_dir, not_applicable=None, backend=CLAUDE_BACKEND
+):
+    """Run one audit through `backend`. Returns None on success, else the
+    failure reason — a nonzero exit, no manifest or a manifest naming a
+    missing report; `done` prints only on success. With `not_applicable` (a
+    language, from the plan) no child starts."""
     print(f"[{name}] starting")
     log_path = str(Path(outlogs, f"{name}.log"))
     manifest = manifest_path_for(manifests_dir, name)
@@ -585,15 +586,9 @@ def run_one(name, repo, outlogs, manifests_dir, not_applicable=None):
             log.write(f"not applicable: {not_applicable}\n")
         print(f"[{name}] not applicable: {not_applicable}")
         return None
-    with Path(log_path).open("w", encoding="utf-8") as log:
-        r = subprocess.run(
-            ["claude", *CLAUDE_FLAGS, audit_prompt(name, repo, manifest)],
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            check=False,
-            env=claude_env(),
-        )
-    reason = audit_failure(r.returncode, lambda: manifest_failure(manifests_dir, name))
+    Path(log_path).write_text("", encoding="utf-8")
+    reason = backend.launch(audit_prompt(name, repo, manifest), repo, log_path)
+    reason = reason or manifest_failure(manifests_dir, name)
     if reason:
         report_failure(name, reason, log_path)
         return reason
