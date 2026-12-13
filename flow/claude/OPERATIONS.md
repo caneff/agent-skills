@@ -432,5 +432,5 @@ its header.
 5. What stops two runs doing the same work?
 6. For a ticket source: what stops it filing the same ticket twice?
 
-Why: `backstop` and the since-retired Gemini audit each answered the
-duplicate question separately, after a failure.
+Why: `backstop` and the Gemini audit each answered the duplicate question
+separately, after a failure.

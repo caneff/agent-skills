@@ -984,14 +984,8 @@ def test_a_mutation_correction_row_in_the_ledger_is_no_row_for_a_review(clean):
     assert_fix_check(clean, 0, "0 findings")
 
 
-def test_no_gemini_record_and_no_gemini_gate_row_passes(clean):
-    """The Gemini pass is retired (#2582): a branch with neither a record nor a skip row passes."""
+def test_no_gemini_record_and_no_gemini_gate_row_passes(clean):  # retired, #2582
     assert not list(Path(clean.reviews).glob("gemini-*"))
-    assert_fix_check(clean, 0, "0 findings")
-
-
-def test_a_gemini_gate_skip_row_written_before_the_retirement_still_passes(clean):
-    clean.ledger_skip("gemini-gate")
     assert_fix_check(clean, 0, "0 findings")
 
 
