@@ -7,9 +7,25 @@ its own failed-audit error.
 Every refusal exits through `sys.exit` with the gate's own prefix and the
 cause it found. A check that did not run is never a pass (defect class 1)."""
 
+import re
 import subprocess
 import sys
 from pathlib import Path
+
+SHEBANG = re.compile(rb"#!\s*(?:/\S*/env\s+(?:-S\s+)?|/\S*/)(?:ba|da|k)?sh(?:\s|$)")
+
+
+def is_shell(prefix, path):
+    """A `*.sh`, or a file whose first line is a `sh`, `bash`, `dash` or `ksh`
+    shebang. A file that cannot be opened to read it exits, named."""
+    if path.endswith(".sh"):
+        return True
+    try:
+        with Path(path).open("rb") as f:
+            first = f.readline(200)
+    except OSError as e:
+        sys.exit(f"{prefix}: cannot read {path} to tell whether it is shell: {e}")
+    return bool(SHEBANG.match(first))
 
 
 def changed_paths(prefix, base):

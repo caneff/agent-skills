@@ -47,7 +47,7 @@ scan() {
       tgt=$(readlink "$d")
       if [ "$tgt" != "$want" ]; then
         echo "WRONG_TARGET $n ($tgt)"
-        [ "$fix" = fix ] && ln -sfn "$want" "$d"
+        if [ "$fix" = fix ]; then ln -sfn "$want" "$d"; fi
       fi
     elif is_body "$d"; then
       echo "NOT_SYMLINK $n"
@@ -66,11 +66,9 @@ scan() {
     is_body "$d" || continue; n=$(basename "$d")
     if [ ! -e "$CLAUDE/$n" ] && [ ! -L "$CLAUDE/$n" ]; then
       echo "NO_SYMLINK $n"
-      [ "$fix" = fix ] && ln -s "../../.agents/skills/$n" "$CLAUDE/$n"
+      if [ "$fix" = fix ]; then ln -s "../../.agents/skills/$n" "$CLAUDE/$n"; fi
     fi
   done
-  # a dry run's last `[ "$fix" = fix ] &&` is false; errexit must not end the run
-  return 0
 }
 
 # A repo-local skill named like a global one can run in its place, unannounced.

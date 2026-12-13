@@ -23,7 +23,7 @@ fi
 
 mkdir -p "$dest"
 for n in $names; do
-  [ -d "$dest/$n" ] && [ ! -L "$dest/$n" ] && { echo "refusing: $dest/$n is a real directory" >&2; exit 1; }
+  if [ -d "$dest/$n" ] && [ ! -L "$dest/$n" ]; then echo "refusing: $dest/$n is a real directory" >&2; exit 1; fi
 done
 
 # Registry first: flow/bin's files exist whether or not the links do, so a

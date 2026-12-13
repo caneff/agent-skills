@@ -284,7 +284,7 @@ kept="$(printf '%s\n' "$out" | sed -n 's/.*keeping \([^ ]*\) -.*/\1/p' | head -1
 if [ -z "$kept" ] || [ ! -d "$kept" ]; then
   echo "FAIL: the failed-removal run did not keep its root directory for a by-hand cleanup" >&2; fail=1
 else
-  for w in "$kept"/worktrees/*/; do [ -d "$w" ] && git -C "$repo" worktree remove --force "${w%/}" 2>/dev/null; done
+  for w in "$kept"/worktrees/*/; do if [ -d "$w" ]; then git -C "$repo" worktree remove --force "${w%/}" 2>/dev/null; fi; done
   rm -rf "$kept"
 fi
 check "after the by-hand cleanup worktrees are still registered" [ "$(trees)" -eq 2 ]
