@@ -164,6 +164,7 @@ def test_a_bundle_cut_short_by_a_stop_gets_a_stopped_end_line(sb):
     sb.write_state({1: {}})
     r = sb.drain("--once", env={"HERDR_FLAKY": "99"})
     assert r.returncode == 1
+    assert "stopped: herdr agent get" in r.stdout, r.stdout
     ended = sb.ended_lines(r)
     assert len(ended) == 1, r.stdout
     assert "stopped" in ended[0]

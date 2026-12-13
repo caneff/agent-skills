@@ -47,6 +47,7 @@ def test_career_ops_unguarded_playwright_install_is_the_one_finding():
     path = FIX / "career-ops" / ".github" / "workflows" / "test.yml"
     result = _run(path)
     assert result.returncode == 1, result.stderr
+    assert "`playwright install`" in result.stdout, result.stdout
     assert len(_findings(result)) == 1, result.stdout
     assert _findings(result)[0].startswith(f"{path}:46: `playwright install`")
 
@@ -99,6 +100,7 @@ def test_a_per_run_download_is_a_finding(tmp_path, command):
     path = _repo(tmp_path, _steps(f"- run: |\n    {command}"))
     result = _run(path)
     assert result.returncode == 1, (result.stdout, result.stderr)
+    assert "every run" in result.stdout, result.stdout
     assert len(_findings(result)) == 1, result.stdout
     assert _findings(result)[0].startswith(f"{path}:7: "), result.stdout
 
@@ -154,7 +156,8 @@ def test_npx_of_a_bin_the_lock_file_lists_is_clean(tmp_path):
 
 def test_npx_reads_the_package_json_of_the_working_directory(tmp_path):
     path = _repo(tmp_path, _steps("- run: npx next build\n  working-directory: web"))
-    assert _run(path).returncode == 1
+    r = _run(path)
+    assert r.returncode == 1 and "`npx next`" in r.stdout, r.stdout + r.stderr
     (tmp_path / "web").mkdir()
     (tmp_path / "web" / "package.json").write_text(
         '{"dependencies": {"next": "1"}}', encoding="utf-8"
@@ -189,7 +192,8 @@ def test_a_cache_hit_guard_passes_only_for_a_cache_step(tmp_path):
 def test_install_deps_alone_is_a_finding_without_a_playwright_cache(tmp_path):
     other = "- id: c\n  uses: actions/cache@v4\n  with:\n    path: ~/.npm\n    key: k"
     path = _repo(tmp_path, _steps(other, "- run: playwright install-deps chromium"))
-    assert _run(path).returncode == 1
+    r = _run(path)
+    assert r.returncode == 1 and "`playwright install-deps`" in r.stdout, r.stdout
 
 
 @pytest.mark.parametrize(
@@ -289,6 +293,7 @@ def test_run_mode_prints_no_rows_when_a_file_cannot_be_read(tmp_path):
 def test_a_download_behind_shell_syntax_is_found(tmp_path, command):
     result = _run(_repo(tmp_path, _steps(f"- run: |\n    {command}")))
     assert result.returncode == 1, (command, result.stdout, result.stderr)
+    assert "every run" in result.stdout, result.stdout
     assert len(_findings(result)) == 1, result.stdout
 
 

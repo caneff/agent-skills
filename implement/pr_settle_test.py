@@ -2,7 +2,7 @@
 
 Seam: `settle` and `merge` in-process with a fake clock (the 60 s and 15 min
 limits have no real-time witness), and the command line against a fake `gh`
-for the exit status and the printed line, which is the contract both callers
+for the exit status and printed line, the contract both callers
 (`drain`, `implement/references/merge.md`) read.
 """
 
@@ -52,7 +52,7 @@ def run_check(status="COMPLETED", conclusion="SUCCESS", name="gate"):
 
 
 class Clock:
-    """A fake clock: `sleep` is the only thing that moves time."""
+    """A fake clock only `sleep` moves."""
 
     def __init__(self):
         self.t = 0.0
@@ -62,15 +62,14 @@ class Clock:
         return self.t
 
     def sleep(self, seconds):
-        self.t += max(
-            seconds, 1
-        )  # a zero poll must still advance, or a limit never fires
+        # a zero poll must still advance, or a limit never fires
+        self.t += max(seconds, 1)
         self.sleeps += 1
 
 
 def settle_seq(views, poll=5, ci=lambda: False, **kw):
     """Settle against `views` in order, the last one repeating; `ci()` says whether the repo runs
-    workflows on pull_request (none, unless a test says so)."""
+    workflows on pull_request (none by default)."""
     clock, reads = Clock(), []
 
     def read():
@@ -650,7 +649,7 @@ def test_cli_merge_takes_only_an_owner_slash_name_repo(cli):
     r, st = cli(
         [view("CLEAN")], ((0, ""),), "--head", SHA, "--merge", repo="github.com/o/r"
     )
-    assert r.returncode == 1 and "merge_calls" not in st
+    assert r.returncode == 1 and "merge_calls" not in st and "owner" in r.stderr
 
 
 def test_cli_merge_needs_head(cli):
@@ -727,7 +726,7 @@ def test_cli_a_failed_check_keeps_exit_one_beside_the_pending_code(cli):
         "--checks-seconds",
         "0.001",
     )
-    assert r.returncode == 1
+    assert r.returncode == 1 and "failed check" in r.stderr
 
 
 @pytest.mark.parametrize("bad", ["nan", "-5", "0", "inf", "soon"])

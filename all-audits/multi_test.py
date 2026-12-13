@@ -398,10 +398,8 @@ def test_the_next_sweep_posts_the_comments_a_record_was_missing_first(tmp_path):
     tmp = str(tmp_path)
     (a,), env = _multi_fixture(tmp, ["alpha"])
     rows = [_finding(n, summary=f"S{n:03d}-" + "x" * 900) for n in range(150)]
-    assert (
-        _multi([a], env, **_record_env(tmp, rows, FAKE_GH_COMMENT_EXIT="1")).returncode
-        == 1
-    )
+    lost = _multi([a], env, **_record_env(tmp, rows, FAKE_GH_COMMENT_EXIT="1"))
+    assert lost.returncode == 1 and lost.stderr == "", lost.stderr
     Path(tmp, "bodies.log").write_text("")
     r = _multi([a], env, **_record_env(tmp, rows))
     assert (
