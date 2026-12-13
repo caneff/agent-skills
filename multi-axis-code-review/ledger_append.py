@@ -20,12 +20,14 @@ from ledger_fields import (
 from ledger_harvest import harvest_cache
 from ledger_merge import _keep_known, rescore
 from ledger_schema import (
+    APPEND_TYPES,
     CORRECTION_TYPE,
     DEFAULT_TRANSCRIPTS,
     DISPOSITION_TYPE,
     MUTATION_TYPES,
     REVIEWER_TYPES,
     SKIPPABLE_AXES,
+    TOKEN_KINDS,
     new_row,
     not_launched_cost,
     sidecar_digest,
@@ -405,6 +407,57 @@ def cmd_disposition(args) -> int:
         f"appended 1 row to {args.ledger}: {made[0]} ({args.row} -> {args.disposition})"
     )
     return 0
+
+
+# Each `append` flag, and the families that take it beside --repo, --type and --ledger. A type's
+# parser holds only its family's flags, so argparse refuses any other by name.
+_APPEND_ARGS = {
+    "--ticket": (
+        {"type": int, "required": True},
+        ("axis", "verification", "mutation"),
+    ),
+    "--round": ({"type": int, "default": 1}, ("axis", "verification", "mutation")),
+    "--cache": (
+        {"type": Path, "help": f"default {REVIEWS_ROOT}"},
+        ("axis", "verification"),
+    ),
+    "--transcripts": (
+        {"type": Path, "help": f"default {DEFAULT_TRANSCRIPTS}"},
+        ("axis", "verification"),
+    ),
+    "--mutation-id": ({"help": "the id the mutation is reported by"}, ("mutation",)),
+    "--status-file": (
+        {"type": Path, "help": "the witness check's status file for the id"},
+        ("mutation",),
+    ),
+    "--seconds": ({"type": float, "help": "the mutation's wall clock"}, ("mutation",)),
+    "--mutated-file": ({"help": "the file the mutation changed"}, ("mutation",)),
+    "--old-sha256": (
+        {
+            "help": "sha256 of the --old text, so a reviewer's green at the same target joins"
+        },
+        ("mutation",),
+    ),
+    "--output-file": (
+        {
+            "type": Path,
+            "help": "the covering command's captured output; a red's failing test is read from it",
+        },
+        ("mutation",),
+    ),
+    "--tokens": (
+        {"help": f"a worker's mutation-pass tokens: {','.join(TOKEN_KINDS)}"},
+        ("mutation",),
+    ),
+    "--skip-reason": (
+        {"help": "the run was not launched, and why; nothing is read"},
+        ("axis",),
+    ),
+}
+
+
+# `gemini-gate` and `gemini-audit` rows are still read; #2582 retired the pass, so none is appended.
+APPEND_CHOICES = APPEND_TYPES + MUTATION_TYPES
 
 
 def append_family(row_type: str) -> str:

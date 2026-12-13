@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import re
+import sys
+from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ledger_schema import AXIS_TYPES, MUTATION_OUTCOMES, MUTATION_TYPES, TOKEN_KINDS
 
 # A mutant killed at its time limit (#1854): the status file says `red (timeout)`; the row's

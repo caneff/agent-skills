@@ -11,6 +11,7 @@ import sys
 from contextlib import contextmanager
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ledger_fields import _unknown_field, with_mutation_fields
 from ledger_schema import (
     ARCHIVED_NAME,

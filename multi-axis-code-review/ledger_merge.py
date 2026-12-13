@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ledger_harvest import harvest_cache, review_file_text
 from ledger_outcomes import mark_overlap
 from ledger_schema import (

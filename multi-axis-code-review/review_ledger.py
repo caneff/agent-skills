@@ -100,21 +100,25 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ledger_append import append_family, cmd_append, cmd_correct, cmd_disposition
+from ledger_append import (
+    _APPEND_ARGS,
+    APPEND_CHOICES,
+    append_family,
+    cmd_append,
+    cmd_correct,
+    cmd_disposition,
+)
 from ledger_escapes import ESCAPE_DAYS, FIX_PATTERN, cmd_escapes
 from ledger_gemini import parse_gemini_out
 from ledger_merge import cmd_harvest
 from ledger_outcomes import findings_name
 from ledger_report import cmd_report
 from ledger_schema import (
-    APPEND_TYPES,
     ARCHIVED_NAME,
     DEFAULT_LEDGER,
     DEFAULT_TRANSCRIPTS,
     DISPOSITIONS,
     MUTATION_OUTCOMES,
-    MUTATION_TYPES,
-    TOKEN_KINDS,
     sidecar_digest,
 )
 from ledger_store import cmd_migrate, read_ledger, update_ledger
@@ -145,57 +149,6 @@ def cmd_cache_dir(args) -> int:
         print(f"review_ledger cache-dir: {e}", file=sys.stderr)
         return 2
     return 0
-
-
-# Each `append` flag, and the families that take it beside --repo, --type and --ledger. A type's
-# parser holds only its family's flags, so argparse refuses any other by name.
-_APPEND_ARGS = {
-    "--ticket": (
-        {"type": int, "required": True},
-        ("axis", "verification", "mutation"),
-    ),
-    "--round": ({"type": int, "default": 1}, ("axis", "verification", "mutation")),
-    "--cache": (
-        {"type": Path, "help": f"default {REVIEWS_ROOT}"},
-        ("axis", "verification"),
-    ),
-    "--transcripts": (
-        {"type": Path, "help": f"default {DEFAULT_TRANSCRIPTS}"},
-        ("axis", "verification"),
-    ),
-    "--mutation-id": ({"help": "the id the mutation is reported by"}, ("mutation",)),
-    "--status-file": (
-        {"type": Path, "help": "the witness check's status file for the id"},
-        ("mutation",),
-    ),
-    "--seconds": ({"type": float, "help": "the mutation's wall clock"}, ("mutation",)),
-    "--mutated-file": ({"help": "the file the mutation changed"}, ("mutation",)),
-    "--old-sha256": (
-        {
-            "help": "sha256 of the --old text, so a reviewer's green at the same target joins"
-        },
-        ("mutation",),
-    ),
-    "--output-file": (
-        {
-            "type": Path,
-            "help": "the covering command's captured output; a red's failing test is read from it",
-        },
-        ("mutation",),
-    ),
-    "--tokens": (
-        {"help": f"a worker's mutation-pass tokens: {','.join(TOKEN_KINDS)}"},
-        ("mutation",),
-    ),
-    "--skip-reason": (
-        {"help": "the run was not launched, and why; nothing is read"},
-        ("axis",),
-    ),
-}
-
-
-# `gemini-gate` and `gemini-audit` rows are still read; #2582 retired the pass, so none is appended.
-APPEND_CHOICES = APPEND_TYPES + MUTATION_TYPES
 
 
 def parse_append(argv: list[str]) -> argparse.Namespace:
