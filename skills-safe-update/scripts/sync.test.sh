@@ -71,6 +71,10 @@ check "branch is left committed" "" "$(git -C "$W" status --porcelain)"
 has "record names the new hash" "$(cat "$W/.skill-sync.json")" "$NEW"
 check "live lock is not moved by the sync" "$LOCK_BEFORE" "$(cat "$LOCK")"
 
+run "$W"
+check "an update on the ticket branch exits 0" 0 "$RC"
+check "an update on the ticket branch does not move the lock" "$LOCK_BEFORE" "$(cat "$LOCK")"
+
 run "$W" sync foo
 check "a second sync exits 0" 0 "$RC"
 has "a second sync says there is nothing to do" "$OUT" "already at upstream"
