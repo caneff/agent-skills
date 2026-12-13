@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 from exit_one_message import bare_exit_ones
-from tracked_scan import GIT_ENV, opted_in, tracked
+from tracked_scan import GIT_ENV, is_suite_code, tracked
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -25,8 +25,7 @@ def offenders(root):
     paths += [
         path
         for path in map(os.fsdecode, tracked(root, "*.py"))
-        if not path.endswith("_test.py")
-        and (Path(path).name == "conftest.py" or opted_in(root, path))
+        if not path.endswith("_test.py") and is_suite_code(root, path)
     ]
     return [
         f"{path}:{line}"

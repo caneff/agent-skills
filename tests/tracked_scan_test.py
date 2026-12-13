@@ -40,6 +40,8 @@ def test_a_helper_module_opts_in_with_a_marker_line(tmp_path):
         'MARKER = "# test-only:"\n',
         "    # test-only: indented\n",
         "# test-only:\n",
+        "# test-only: \n",
+        'STUB = """\n# test-only: inside a string\n"""\n',
         "# test-only without a colon\n",
     ],
 )
