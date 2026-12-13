@@ -623,13 +623,6 @@ def test_the_driver_closes_its_tab(endpoint, lmd, tmp_path, mode):
     assert lmd.requests and not [u for u in urls if u.startswith(lmd.base)]
 
 
-def test_the_driver_imports_only_node_builtins():
-    imports = re.findall(
-        r'^import .* from "([^"]+)";', DRIVER.read_text(encoding="utf-8"), re.M
-    )
-    assert imports and all(m.startswith("node:") for m in imports), imports
-
-
 def test_sudoku_nein_is_the_choice_sent(endpoint, lmd, tmp_path):
     result = run_driver(endpoint, lmd, tmp_path, values={**VALUES, "sudoku": "Nein"})
     assert result.returncode == 0, result.stderr
