@@ -238,11 +238,14 @@ def decide(
     backstop=DEFAULT_BACKSTOP_DAYS,
     base=None,
     key=None,
+    backend=None,
 ):
     """The cache decision as a structured result. `key` names the record when
-    `repo` is a throwaway checkout; git still reads `repo`."""
+    `repo` is a throwaway checkout; git still reads `repo`. `backend` names
+    the second opinion's (`agy`); Claude's entry is the bare audit name, so a
+    record with no backend entries reads as "that backend never ran"."""
     record = load_record(_record_file(key or repo, base))
-    entry = record.get(name)
+    entry = record.get(entry_key(name, backend))
     cache_record = None
     if entry and {"last_sha", "timestamp", "report_dir"} <= entry.keys():
         try:
@@ -268,10 +271,15 @@ def decide(
     )
 
 
-def update_cache(repo, name, report_dir, base=None, key=None):
+def entry_key(name, backend=None):
+    """The record key of `name`'s cached run on `backend` (None is Claude)."""
+    return f"{backend}/{name}" if backend else name
+
+
+def update_cache(repo, name, report_dir, base=None, key=None, backend=None):
     path = _record_file(key or repo, base)
     record = load_record(path)
-    record[name] = {
+    record[entry_key(name, backend)] = {
         "last_sha": head_sha(repo),
         "timestamp": now_iso(),
         "report_dir": report_dir,
@@ -751,6 +759,7 @@ class Plan:
 
     to_run: list = dataclasses.field(default_factory=list)
     agy_to_run: list = dataclasses.field(default_factory=list)  # second opinion (#2479)
+    agy_reused: dict = dataclasses.field(default_factory=dict)  # {audit: (dir, sha)} (#2480)
     reused: dict = dataclasses.field(default_factory=dict)
     skip_note: dict = dataclasses.field(default_factory=dict)
     skip_sha: dict = dataclasses.field(default_factory=dict)
@@ -782,7 +791,18 @@ def plan_sweep(repo, selected, force, base=None, key=None, second_opinion=False)
                 )
         plan.to_run.append(name)
     if second_opinion:
-        plan.agy_to_run = list(selected)
+        for name in selected:
+            if name in GATED and not force:
+                d = decide(
+                    repo, name, GATED[name], base=base, key=key, backend=agy_half.AGY_DIR
+                )
+                if not d.run and d.report_dir and Path(d.report_dir).is_dir():
+                    plan.agy_reused[name] = (d.report_dir, d.sha)
+                    print(
+                        f"[{name}:agy] skipped (unchanged since {d.sha[:8]}), reusing cached report"
+                    )
+                    continue
+            plan.agy_to_run.append(name)
     either = list(
         dict.fromkeys([*plan.to_run, *plan.agy_to_run])
     )  # what a backend runs
@@ -1060,10 +1080,21 @@ def collect(
     report_link = report_links(collection)
     mut = scan_mutation(collection)
     second = (
-        agy_half.collect(run.manifests, collection, agy, collect_from_manifest)
-        if agy
+        agy_half.collect(
+            run.manifests, collection, agy or {}, collect_from_manifest, plan.agy_reused
+        )
+        if agy or plan.agy_reused or plan.agy_to_run
         else None
     )
+    if agy:  # a gated audit's agy run that finished is cached on its own
+        agy_stable = Path(stable, agy_half.AGY_DIR)
+        for name, outcome in agy.items():
+            if name in GATED and outcome["status"] == "done":
+                agy_stable.mkdir(parents=True, exist_ok=True)
+                replace_dir(str(Path(collection, agy_half.AGY_DIR, name)), str(agy_stable / name))
+                update_cache(
+                    repo, name, str(agy_stable / name), base=base, key=key, backend=agy_half.AGY_DIR
+                )
 
     diagram_note = {
         n: note

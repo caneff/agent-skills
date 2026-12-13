@@ -100,26 +100,33 @@ class Half:
             self.outcomes = dict(zip(self.names, ex.map(one, self.names), strict=True))
 
 
-def collect(manifests, collection, outcomes, collect_one):
+def collect(manifests, collection, outcomes, collect_one, reused=None):
     """Copy each finished audit's agy report into `collection/agy/<audit>`,
     write `outcomes.json`, and return `{audit: (report link relative to
     `collection` or "", status text)}` for the index. A failed or skipped run
     collects no report, and an earlier sweep's report for it is removed.
     `collect_one(manifests_dir, name, collection_dir, dest)` is the driver's
-    manifest reader; a report it cannot collect turns the outcome to failed."""
+    manifest reader; a report it cannot collect turns the outcome to failed.
+    `reused` is `{audit: (cached report dir, sha)}` (#2480): each is copied in
+    and its outcome says it was reused, as Claude's row does."""
     root = Path(collection, AGY_DIR)
     root.mkdir(parents=True, exist_ok=True)
     cells = {}
+    outcomes = dict(outcomes)
+    for name, (cached, sha) in (reused or {}).items():
+        shutil.rmtree(root / name, ignore_errors=True)
+        shutil.copytree(cached, root / name)
+        outcomes[name] = _outcome("reused", f"unchanged since {sha[:8]}")
     for name, outcome in outcomes.items():
         if outcome["status"] == "done":
             why = collect_one(str(Path(manifests, AGY_DIR)), name, str(root), name)
             if why:
                 outcome.update(status="failed", reason=why)
-        if outcome["status"] != "done":
+        if outcome["status"] not in ("done", "reused"):
             shutil.rmtree(root / name, ignore_errors=True)
         htmls = (
             sorted(p.name for p in (root / name).glob("*.html"))
-            if outcome["status"] == "done"
+            if outcome["status"] in ("done", "reused")
             else []
         )
         cells[name] = (
