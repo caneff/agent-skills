@@ -152,9 +152,7 @@ def check(shfmt, path):
     if not sets_errexit(tree, text):
         return []
     lines = text.split("\n")
-    flagged = {
-        (stmt["Pos"]["Line"], stmt["End"]["Line"]) for stmt in findings(tree)
-    }
+    flagged = {(stmt["Pos"]["Line"], stmt["End"]["Line"]) for stmt in findings(tree)}
     return [
         f"{path}:{start}: a false test here ends the function or loop with status 1 "
         f"under set -e: {lines[start - 1].strip()}"
