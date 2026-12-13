@@ -65,12 +65,12 @@ round 1 only. A second wave of one round whose sidecar is byte-identical to
 the first's (an empty one both times) still matches: the hash cannot tell
 the two waves apart.
 A review the ledger records as skipped (`review_ledger.py append --type
-<axis> --skip-reason`, the ablation) needs no sidecar; a Gemini pass needs a
-record, or a `gemini-gate` ledger row saying why it did not run (size gate,
-usage, kill switch). A Gemini record that errored, or whose branch moved under
-it, is a refused pass and its findings are not required, said in the output.
-An output the parser cannot read is a refusal of this check, never an empty
-pass.
+<axis> --skip-reason`, the ablation) needs no sidecar. The Gemini pass is
+retired (#2582) and no record of one is required; a branch reviewed before
+that, whose cache holds one, is still held to it. A Gemini record that
+errored, or whose branch moved under it, is a refused pass and its findings
+are not required, said in the output. An output the parser cannot read is a
+refusal of this check, never an empty pass.
 
 Exit 0 and one line when every finding is disposed; 1 and one line per
 problem; 2 on usage or an environment that cannot answer (git, `gh`, an
@@ -346,15 +346,12 @@ def round_findings(reviews, n, branch, axis, rnd, stem, rowed, skipped, problems
     return ids
 
 
-def gemini_findings(reviews, n, branch, skipped, problems, notes):
+def gemini_findings(reviews, n, branch, problems, notes):
+    """The finding ids of a Gemini pass recorded before the pass was retired (#2582). No record is
+    no pass: the wave has none now, so its absence asks for nothing."""
     record = str(Path(reviews) / f"gemini-adversarial-{n}-gate.json")
     out_name = f"gemini-adversarial-{n}-gate.out"
     if not Path(record).exists():
-        if "gemini-gate" not in skipped:
-            problems.append(
-                f"{Path(record).name} is missing and the ledger has no gemini-gate "
-                "row saying why the pass did not run (size gate, usage, kill switch)"
-            )
         return []
     try:
         with Path(record).open() as fh:
@@ -469,7 +466,7 @@ def check(n, branch_name):
     rowed, skipped = ledger_types(reviews, n)
     problems, notes = [], []
     ids = axis_findings(reviews, n, branch, rowed, skipped, problems)
-    ids += gemini_findings(reviews, n, branch, skipped, problems, notes)
+    ids += gemini_findings(reviews, n, branch, problems, notes)
     problems.extend(
         f"{fid} is raised twice across the findings sidecars"
         for fid in sorted({i for i in ids if ids.count(i) > 1})
