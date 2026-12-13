@@ -14,7 +14,11 @@ that gets the head commit sha.
 
 Subcommands: `status` (skills-status.sh's report), `prelock` (safe-update.sh's
 pre-update hash dump), `sync-extras` (safe-update.sh's hand-installed-skill
-sync). Tests: `upstream_test.py`.
+sync).
+
+`synced.py` owns the one-skill sync; `load_items` reads its record.
+
+Tests: `upstream_test.py`.
 """
 
 import argparse
@@ -49,7 +53,25 @@ def gh(*args):
     return _gh_runner(*args)
 
 
-def load_items(lock_path, extras_path):
+SYNCED = ".skill-sync.json"
+
+
+def read_synced(path):
+    """The synced-hash record, or {} when there is none. A malformed one raises:
+    read as empty it would pass for "nothing was synced"."""
+    if path and Path(path).exists():
+        return json.loads(Path(path).read_text())
+    return {}
+
+
+def effective_hash(name, locked, synced):
+    """The hash `name` is installed from: the recorded one while the lock still
+    holds a hash the record replaces, else the lock's own."""
+    entry = synced.get(name)
+    return entry["treeSha"] if entry and locked in entry["replaces"] else locked
+
+
+def load_items(lock_path, extras_path, synced_path=None):
     """Read the lockfile and .extra-skills.json into one unified item list.
 
     Each item: {"name", "owner", "repo", "dir", "hash", "tag"}. `owner`/`repo`
@@ -57,6 +79,7 @@ def load_items(lock_path, extras_path):
     Lock items come first, then extras, each tagged " [extra]".
     """
     items = []
+    synced = read_synced(synced_path)
     if lock_path and Path(lock_path).exists():
         lock = json.loads(Path(lock_path).read_text()).get("skills", {})
         for name, e in lock.items():
@@ -69,7 +92,7 @@ def load_items(lock_path, extras_path):
                     "owner": owner,
                     "repo": repo,
                     "dir": skill_dir,
-                    "hash": e.get("skillFolderHash", ""),
+                    "hash": effective_hash(name, e.get("skillFolderHash", ""), synced),
                     "tag": "",
                 }
             )
@@ -145,16 +168,27 @@ def upstream_dir(t, path):
     return True, t["tree"].get(path)
 
 
-def status_rows(base, lock_path, extras_path):
+def current_upstream(item, cache):
+    """(known, sha) of an item's folder in current upstream."""
+    t = upstream_tree(item["owner"], item["repo"], cache)
+    return (False, None) if t is None else upstream_dir(t, item["dir"])
+
+
+def local_hash(base, name):
+    """Tree sha of `name` in `base`, or "MISSING"."""
+    r = subprocess.run(
+        ["git", "rev-parse", f"{base}:{name}"], capture_output=True, text=True
+    )
+    return r.stdout.strip() if r.returncode == 0 else "MISSING"
+
+
+def status_rows(base, lock_path, extras_path, synced_path=None):
     """[(status, display-name), ...] sorted the way skills-status.sh prints them."""
-    items = load_items(lock_path, extras_path)
+    items = load_items(lock_path, extras_path, synced_path)
     cache = {}
     rows = []
     for it in items:
-        r = subprocess.run(
-            ["git", "rev-parse", f"{base}:{it['name']}"], capture_output=True, text=True
-        )
-        local = r.stdout.strip() if r.returncode == 0 else "MISSING"
+        local = local_hash(base, it["name"])
         if local == "MISSING" and not os.path.lexists(it["name"]):
             # Gone from the tree and from the disk: its own state, never
             # "edited". The update would reinstall it, and safe-update.sh
@@ -164,8 +198,7 @@ def status_rows(base, lock_path, extras_path):
         elif not it["owner"]:
             status = "non-github source (skip)"
         else:
-            t = upstream_tree(it["owner"], it["repo"], cache)
-            known, upstream = (False, None) if t is None else upstream_dir(t, it["dir"])
+            known, upstream = current_upstream(it, cache)
             if not known:
                 status = "upstream UNKNOWN (gh fetch failed)"
             else:
@@ -247,6 +280,7 @@ def build_parser():
     )
     sp.add_argument("--lock", required=True, help="path to .skill-lock.json")
     sp.add_argument("--extras", default=".extra-skills.json")
+    sp.add_argument("--synced", default=SYNCED)
 
     sp = sub.add_parser("prelock", help="dump name<TAB>hash for every tracked skill")
     sp.add_argument("--lock", required=True)
@@ -263,7 +297,7 @@ def build_parser():
 def main(argv=None):
     args = build_parser().parse_args(argv)
     if args.cmd == "status":
-        for status, name in status_rows(args.base, args.lock, args.extras):
+        for status, name in status_rows(args.base, args.lock, args.extras, args.synced):
             print(f"{name:<32}{status}")
     elif args.cmd == "prelock":
         for line in prelock_lines(args.lock, args.extras):

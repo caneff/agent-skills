@@ -4,12 +4,18 @@
 # with upstream instead of being silently overwritten (or silently frozen).
 # Hand-installed skills registered in .extra-skills.json (name -> {repo, path,
 # treeSha}) are synced from their github upstreams in the same run.
+# `sync <skill>` merges one skill on a ticket branch and `record <skill> <sha>`
+# records a hand sync; both leave the live lock for the update run that follows
+# the branch landing (synced.py's header).
 # Sourceable: defining the helpers runs nothing, so tests can call them.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILLS="${SKILLS_DIR:-$HOME/.agents/skills}"
 # where npx links each installed skill for Claude Code
 CLAUDE_SKILLS="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"
+
+# shellcheck source=sync-lib.sh
+. "$SCRIPT_DIR/sync-lib.sh"   # lock_path, on_default_branch, sync_skill, record
 
 # commit_staged <message> — commit what is staged, with the checkout's own
 # identity (no `-c user.*` override: the commit-identity guard refuses one).
@@ -270,6 +276,14 @@ keep_deleted(){
 }
 
 main(){
+case ${1:-} in
+  "") ;;
+  sync) [ $# -eq 2 ] || { echo "usage: safe-update.sh sync <skill>" >&2; return 2; }
+        sync_skill "$2"; return ;;
+  record) [ $# -eq 3 ] || { echo "usage: safe-update.sh record <skill> <tree-sha>" >&2; return 2; }
+        cd "$SKILLS" && branch_ready && record_sync "$2" "$3"; return ;;
+  *) echo "usage: safe-update.sh [sync <skill> | record <skill> <tree-sha>]" >&2; return 2 ;;
+esac
 cd "$SKILLS"
 
 if ! git rev-parse --git-dir >/dev/null 2>&1; then
@@ -282,7 +296,12 @@ fi
 # snapshot — PRE holds the old lock, POST the new — so the remote fully
 # reconstructs a run. Kept as a plain tracked copy (not a symlink: npx's
 # atomic-rename writes would clobber a symlink with a regular file silently).
-LOCK="${SKILL_LOCK:-$(dirname "$SKILLS")/.skill-lock.json}"
+LOCK="$(lock_path)"
+# a sync that has landed moves the lock first, so the snapshot, the merge bases
+# and npx all see it (#2547)
+if on_default_branch; then
+  python3 "$SCRIPT_DIR/synced.py" apply-synced --lock "$LOCK" --synced "$SKILLS/.skill-sync.json"
+fi
 snap_lock(){ [ -f "$LOCK" ] && cp "$LOCK" "$SKILLS/.skill-lock.json"; }
 
 # snapshot current state, so PRE holds your edits
