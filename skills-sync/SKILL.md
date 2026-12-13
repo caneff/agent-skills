@@ -42,5 +42,6 @@ skipped. Matching is by directory name only.
 removes dangling `~/.claude` symlinks (ones whose body is gone). It never
 deletes a real directory.
 
-Override `AGENTS` / `CLAUDE` / `SRC_ROOT` env vars to point at other trees (the self-test
-uses this).
+Override `AGENTS` / `CLAUDE` / `SRC_ROOT` env vars to point at other trees
+(the self-test uses this). A `SRC_ROOT` that can't be read is reported on stderr
+as `shadows not checked`.
