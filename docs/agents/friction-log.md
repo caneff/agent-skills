@@ -1,6 +1,6 @@
 # Friction log
 
-One line per friction point a controller or worker hits, instead of a prevention ticket (ADR 0005). Format: date, repo, what happened, what it cost. Read at retro; a point promoted from here becomes a ticket only on its second occurrence.
+One line per friction point a controller or worker hits, instead of a prevention ticket (ADR 0005). Format: date, repo, what happened, what it cost. Read at retro; a point promoted from here becomes a ticket only on its second occurrence. An error text's second occurrence also adds a row to that repo's "When something breaks" table (`flow/claude/SYMPTOMS.md`).
 
 - 2026-10-04, agent-skills: the frontier's cross-repo parent line drops the repo (#1288's `--spec 259` names no owner/repo), so the printed handoff command would run against the wrong repo. Cost: a hand check per cross-repo slice.
 - 2026-10-04, agent-skills: `loop.py dispatch` prints the plain `implement-dispatch` verb for a spec clump; the controller had to switch to `--spec <n>` by hand. Cost: one wrong dispatch avoided by reading.
