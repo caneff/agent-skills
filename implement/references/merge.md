@@ -2,11 +2,13 @@
 
 The controller merges on a repo Chris owns; Chris reads it after via
 `/landed`, and revert is the undo. There is no review step here: the review
-wave ran in the worker's `review.md` § Review, and what the controller checks is
+wave ran in the worker's `review.md` § Review, and what the controller checks
+is
 mechanical.
 
 **A slice merges into its spec's integration branch** (#1460). A slice
-(`slice.md` § A slice) is known by its recorded base, read in the primary checkout. The
+(`slice.md` § A slice) is known by its recorded base, read in the primary
+checkout. The
 spec run is its controller and merges it by these steps with three
 substitutions:
 
@@ -17,10 +19,12 @@ substitutions:
   unreviewed. Fix-check reads the same base off GitHub and refuses such a
   PR too. It goes back to the worker for
   `gh pr edit <pr> --repo <owner/name> --base spec-<p>`.
-- **The seam rerun starts from `origin/spec-<p>`**: `merge-seam.md`'s worktree start
+- **The seam rerun starts from `origin/spec-<p>`**: `merge-seam.md`'s worktree
+  start
   point and its merge of the head name it, and the run is step 3's own: the
   scope the repo's `AGENTS.md` names, else the resolver's command. Step 3's skip
-  rule (`merge-seam.md`) applies to it. In a repo that declares its CI runs the seam there is no
+  rule (`merge-seam.md`) applies to it. In a repo that declares its CI runs
+  the seam there is no
   rerun: `merge-seam.md`'s paragraph on it replaces this.
 - **`closingIssuesReferences` is not required.** GitHub fills it only for a
   PR into the default branch, so a slice PR's reads empty and blocks nothing.
@@ -50,7 +54,8 @@ closed.
    disagreement.
 2. **The PR is still not-draft, CLEAN, closes what it should, and every
    finding is disposed** — the
-   same check as `pr.md` § Before the PR: step 6 (`pr_settle.py` with no `--merge`
+   same check as `pr.md` § Before the PR: step 6 (`pr_settle.py` with no
+   `--merge`
    waits out `UNKNOWN` and running checks), rerun because `main` may have
    moved since "PR up". `closingIssuesReferences` empty or missing the
    ticket blocks the merge same as a draft or a conflict does — a PR that
@@ -59,7 +64,8 @@ closed.
    `bash ~/.agents/skills/implement/fix-check.sh <n> origin/implement-<n>`
    (`<n>` the clump's lowest ticket, run from the primary checkout after
    `git fetch origin`) must exit 0, or the merge waits and the worker is sent
-   back to `review.md` § Review step 3. It reads the review cache by the checkout's own
+   back to `review.md` § Review step 3. It reads the review cache by the
+   checkout's own
    key, so no repo name is filled in, and `origin/implement-<n>` is the head
    the PR merges, which the `fixed` shas must be on: the local branch can hold
    a commit that was never pushed. Exit 2 is the environment's (git, `gh`), not
@@ -72,7 +78,9 @@ closed.
    discovered from `merge-cleanup`'s refusal after the merge.
 3. Merge. First read `merge-seam.md` § The seam at merge. It holds the
    seam rerun on the merged PR, its extra runs, and when each is skipped. A PR
-   that changes what a user script shows also reads `merge-visual.md` § The merge-time screenshot gate. The merge waits on both.
+   that changes what a user script shows also reads
+   `merge-visual.md` § The merge-time screenshot gate. The merge waits on
+   both.
 
    Immediately before the merge, `git fetch origin` again: when
    `origin/<default>` is no longer the sha the seam's worktree was created
@@ -99,7 +107,8 @@ closed.
    Chris's (`flow/claude/WORKFLOW.md` § Gate 1), as the ownership hook does
    for a bare `gh pr merge`. The
    `ready-for-human` merge line, in the `--chris-merges` report block of
-   `pr.md` § The PR, is a bare `gh pr merge` with the same flag, which Chris runs.
+   `pr.md` § The PR, is a bare `gh pr merge` with the same flag, which Chris
+   runs.
 
    No `--delete-branch`: git refuses to delete a branch a worktree has
    checked out, and the merge fails on it; `merge-cleanup` removes the

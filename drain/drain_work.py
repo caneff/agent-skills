@@ -83,7 +83,8 @@ SLICE_PROMPT = (
 
 
 # What a worker with no PR yet is told to finish, by anchor kind.
-# Said once, after FINISH, in the words of `implement/references/controller-variants.md` (#2227): drain merges
+# Said once, after FINISH, in the words of
+# `implement/references/controller-variants.md` (#2227): drain merges
 # a PR unattended, so a step the ticket asks for and the worker cannot do must mean no PR.
 NO_PR_STEP = (
     "When a step the ticket asks for was denied, needs Chris's go-ahead or cannot run now, "

@@ -2,8 +2,8 @@
 """`pr_settle.py <pr> --repo <owner/name> [--head <sha>] [--merge]`: wait for a
 PR to read CLEAN, then optionally squash-merge it.
 
-One wait for both callers, `drain` and `implement/SKILL.md` § The
-merge, which used to raise on UNKNOWN and "poll a few seconds" respectively.
+One wait for both callers, `drain` and `implement/references/merge.md`,
+which used to raise on UNKNOWN and "poll a few seconds" respectively.
 Prints one line, `draft=<bool> state=<mergeStateStatus> head=<sha>` (the last
 view read, on a failure too; none when no view was read), and exits 0 only on
 a PR that is not a draft, reads CLEAN and

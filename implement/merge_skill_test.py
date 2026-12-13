@@ -14,9 +14,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from selector_check_test import SEAM_HEAD, deploy_repo
 
-# The controller's merge step and the worker's PR hand-over live in two files.
 IMPLEMENT = "".join(
-    (HERE / "references" / name).read_text() for name in ("merge.md", "pr.md")
+    path.read_text() for path in [HERE / "SKILL.md", *HERE.glob("references/*.md")]
 )
 DEPLOY_LINE = (
     "- **Deploy**: `sh -c 'echo since {before}; "

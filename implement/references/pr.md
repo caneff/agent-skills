@@ -34,7 +34,8 @@
    the sha you report — a "done" report has described work that was dirty in
    the tree, or not on the branch; it does not check `.scratch/`. It also
    runs the merge check
-   (`fix-check.sh`, `review.md` § Review step 3) on an `implement-<n>` branch, or on a
+   (`fix-check.sh`, `review.md` § Review step 3) on an `implement-<n>` branch,
+   or on a
    spec run's `spec-<n>` keyed on the spec number, and
    refuses, exit 1, naming each problem: a finding with no disposition, a
    `fixed` sha off the branch, a `moved` ticket that is closed, a missing
@@ -115,7 +116,8 @@ git push -u origin implement-<n>
 gh pr create --repo <owner/name> --title "<title>" --body-file ~/.cache/agent-reviews/<repo>/pr-body-<n>.md
 ```
 
-A slice (`slice.md` § A slice) adds `--base spec-<p>`: without it the PR opens against
+A slice (`slice.md` § A slice) adds `--base spec-<p>`: without it the PR opens
+against
 `<default>`, which the slice check refuses (`merge.md` § The merge).
 
 The body has these sections and nothing else:
@@ -159,24 +161,29 @@ The body has these sections and nothing else:
   first colon (`- S1, P2: fixed, <sha>.`). On any other build, the disputed
   and moved findings.
 - **Extra run at: \<sha\> | \<command\> | \<k\> pass, \<f\> fail** — one bare
-  line per extra run the diff triggered (`review.md` § Review step 3), the full
+  line per extra run the diff triggered (`review.md` § Review step 3), the
+  full
   40-character sha the run covered, the command exactly as the seam section
   names it, and its counts. `selector_check.py extra-ran` reads exactly this
   shape, so no prose stands in for it; a run with no such line is rerun at the
   merge. Under every controller, not only `drain`. None when the diff
   triggered none, or the repo names a slice scope for a slice.
 - **Seam run at: \<sha\>** — under a `drain` controller only (#1949): a
-  bare line, the full 40-character sha the `review.md` § Review step 3 run covered,
+  bare line, the full 40-character sha the `review.md` § Review step 3 run
+  covered,
   exactly as the "PR up" field of that name. `drain` reads it for the merge
-  step's skip (`merge.md` § The merge step 3), and a line that is missing, shortened or
+  step's skip (`merge-seam.md` § The seam at merge), and a line that is
+  missing, shortened or
   stale costs only a rerun.
 - **Seam deferred at: \<sha\> | \<last output line\>** — under every
   controller, in place of `Seam run at:` and never beside it, when the
-  `review.md` § Review step 3 run exited 75 (#2038): the full 40-character sha the run
+  `review.md` § Review step 3 run exited 75 (#2038): the full 40-character sha
+  the run
   covered and the run's last output line.
 - **Last reviewed sha** — the commit the wave read, and that the fix round's
   commits after it were checked by the seam and the mechanical check, not
-  re-reviewed. A slice ran no wave (`slice.md` § A slice) and writes `n/a — slice of
+  re-reviewed. A slice ran no wave (`slice.md` § A slice) and writes `n/a —
+  slice of
   spec-<p>, no review wave` here.
 
 Send the controller "PR up" in this shape:
@@ -231,7 +238,8 @@ Controller: Chris merges this PR; you dispatched me, so hand him the merge
 - **The sha CLEAN was observed at** — step 5's `headRefOid`, the commit
   GitHub read not-draft and `CLEAN` on, which is not always the tip by the
   time you send the report: your own last push restarts the checks, so a
-  bare "CLEAN" is a claim the controller cannot date. `merge.md` § The merge: step 2
+  bare "CLEAN" is a claim the controller cannot date. `merge.md` § The merge:
+  step 2
   re-checks and is the only authority; naming the sha makes the staleness
   explicit instead of a race this report silently loses.
 - **The tip, accounted for** — the same `headRefOid`, read after your final
@@ -285,7 +293,8 @@ The controller merges nothing there. The git hook blocks every push to a repo
 Chris does not own, and Chris sees the work before any other human does.
 
 A finding that needs its own design has no ticket to name there
-(`review.md` § Review step 2): each one's `gh issue create` command, as `/file-ticket`
+(`review.md` § Review step 2): each one's `gh issue create` command, as
+`/file-ticket`
 gave it, goes in that same message, one per finding beside its id, so Chris
 can file it after he has seen the work. Nothing files it before then.
 

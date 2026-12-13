@@ -162,7 +162,8 @@ fn ask_pr(repo: &str, branch: &str, deadline: Instant) -> Asked<Option<PrStatus>
 
 /// One restore line for `record`, e.g.:
 /// `You control implement-143 (sudokupad-art-143, agent working): PR #152
-/// open, not merged — follow implement/references/merge.md § The merge; cleanup: <line>`
+/// open, not merged — follow implement/references/merge.md § The merge;
+/// cleanup: <line>`
 fn restore_line(record: &WorkerRecord, agent: &Asked<Option<&str>>, pr: &Asked<Option<PrStatus>>) -> String {
     let merges = if record.chris_merges { ", Chris merges" } else { "" };
     format!("You control {} ({}{merges}): {}; cleanup: {}", record.branch, describe_agent(&record.agent, agent), describe_pr(pr), record.cleanup)

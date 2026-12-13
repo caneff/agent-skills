@@ -4,7 +4,8 @@
     python3 implement/fix_check.py <ticket> [<branch, default implement-<ticket>>]
 
 Run from any checkout; the review cache is keyed on the shared
-.git's parent name, as `implement/references/review.md` writes it. The controller
+.git's parent name, as `implement/references/review.md` writes it. The
+controller
 passes `origin/implement-<ticket>`, the head the PR merges. It verifies,
 mechanically, what the removed verification pass used to grade:
 

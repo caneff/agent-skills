@@ -10,9 +10,9 @@ defines them.
 ## Dispatch
 
 - A ticket becomes a worker through `implement-dispatch`
-  (`implement/references/dispatch.md`). Why: a claim made
-  from inside the workspace let two sessions dispatch the same ticket, and a
-  brief sent before the trust dialog is accepted lands in the dialog.
+  (`implement/references/dispatch.md`). Why from the dispatcher: a claim made
+  from inside the workspace let two sessions dispatch one ticket, and a
+  brief sent before the trust dialog is accepted lands in it.
 - **The commit-identity guard.** The harness states my email so you can tell
   which issues, PRs and commits are mine; that is identification, not a git
   identity, so never set `user.email`/`user.name` to it. GitHub's

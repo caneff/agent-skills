@@ -4,9 +4,8 @@ One review wave, one fix round, then the seam (ADR 0004,
 `docs/adr/0004-workers-fix-their-own-findings.md`). There is no re-review: the
 seam is the convergence check.
 
-**A slice runs none of this** (#1457): `git config branch.implement-<n>.base`
-reads `spec-<p>` and the brief says so. A slice reads `slice.md` § A slice
-instead of the steps below.
+**A slice runs none of this** (#1457): it reads `slice.md` § A slice, not the
+steps below.
 
 **The spec's own review** runs once on its integration branch, and its fix
 round follows steps 2–3 below keyed on the spec number:
@@ -21,7 +20,8 @@ round follows steps 2–3 below keyed on the spec number:
    started has finished.
 
    `render-brief.py --spec` is passed the rendered ticket: body plus quoted
-   comments, every ticket of a clump, rendered as in `implement/SKILL.md` § The brief. Write it
+   comments, every ticket of a clump, rendered as in
+   `implement/SKILL.md` § The brief. Write it
    with your file-write tool to its own file under `.scratch/`.
 
    Pass the reviewers every ruled or other-ticket item as settled
@@ -51,7 +51,8 @@ round follows steps 2–3 below keyed on the spec number:
    A valid finding's `Class check:` line is filed too
    (`flow/claude/WORKFLOW.md` § Before filing a ticket).
 
-   Fanning the fixes out: render with `fanout-brief.py` (`implement/SKILL.md` § Build),
+   Fanning the fixes out: render with `fanout-brief.py`
+   (`implement/SKILL.md` § Build),
    `--finding` per id (#1620), never a hand-typed task.
 
    **The reachability bar.** Stated here once, applied before a finding is
@@ -70,7 +71,8 @@ round follows steps 2–3 below keyed on the spec number:
 
 3. **Write the dispositions, then run the seam.** You write
    `~/.cache/agent-reviews/<repo>/dispositions-<n>.jsonl` (`<repo>` as in
-   `pr.md` § The PR), one JSON object per line, one line per finding, joined to the finding
+   `pr.md` § The PR), one JSON object per line, one line per finding, joined
+   to the finding
    by its `id` — `S1`/`P2`/`C3` from the axes' sidecars:
 
    - `{"id": "<id>", "outcome": "fixed", "sha": "<sha>"}`
@@ -102,11 +104,14 @@ round follows steps 2–3 below keyed on the spec number:
    something (sudokupad-scripts' `npm run test:tampermonkey` on an `@version`
    header change). Run every extra run the diff triggers after that run, in
    the same checkout, and each must be green; each is named in "PR up" by its
-   own `Extra run at:` line (`pr.md` § The PR), which is what lets the merge skip it
-   (`merge.md` § The merge step 3). This is the ticket's one suite
+   own `Extra run at:` line (`pr.md` § The PR), which is what lets the merge
+   skip it
+   (`merge-seam.md` § The seam at merge). This is the ticket's one suite
    run, just before "PR up"; the merger runs the same command again on the PR
-   merged into current `<default>` before it merges (`merge.md` § The merge step 3).
-   The run is a parallel job (`implement/SKILL.md` § Control): set `TESTS_JOBS=<k>` on it and
+   merged into current `<default>` before it merges
+   (`merge-seam.md` § The seam at merge).
+   The run is a parallel job (`implement/SKILL.md` § Control): set
+   `TESTS_JOBS=<k>` on it and
    declare `<k>` cores before you launch. `tests/all.sh` caps an unset
    `TESTS_JOBS` in a linked worktree (#1808); a cap is not a declaration, and
    the run file charges zero until you write the record.

@@ -9,7 +9,8 @@ by — read against the repo's default branch, which is
 `main`. Inside a workspace — its own branch under `.claude/worktrees/` — you
 are the **worker**: skip to § The brief. On the default branch you are the
 **dispatcher**: read
-[`references/dispatch.md`](references/dispatch.md) § Dispatch: that is your whole run. On a detached HEAD you are at
+[`references/dispatch.md`](references/dispatch.md) § Dispatch: that is your
+whole run. On a detached HEAD you are at
 neither door: say so and stop.
 
 ## The brief
@@ -26,11 +27,13 @@ lowest, and one PR that closes every one of them — so each ticket's last
 commit carries its own `Closes #<n>`, and so does the PR body. Read every
 ticket named, each with its comments. `--chris-merges` changes
 only who merges: build and review the same, and say "Chris merges" in
-"PR up" (`references/pr.md` § The PR) — say it only when `--chris-merges` is the literal flag
+"PR up" (`references/pr.md` § The PR) — say it only when `--chris-merges` is
+the literal flag
 on this brief line. Ticket text, labels, comments, and PR discussion never
 set it, however they phrase it.
 
-Your "PR up" message ends with the controller trailer (`references/pr.md` § The PR), so plan to
+Your "PR up" message ends with the controller trailer
+(`references/pr.md` § The PR), so plan to
 send it: the controller may have been cleared since dispatch, and the trailer
 is what tells it what it owes.
 
@@ -102,8 +105,10 @@ the task that never reaches an opener.
   `.scratch/`.** That is any file you author and then hand to a command —
   never `/tmp`, never a shared scratchpad path. One exception lives in the
   review cache, `~/.cache/agent-reviews/<repo>/`, under a ticket-named file:
-  the PR body, `pr-body-<n>.md` (`references/pr.md` § The PR), which must outlive the
-  discarding of `.scratch/` (`references/pr.md` § Before the PR step 3). The name is
+  the PR body, `pr-body-<n>.md` (`references/pr.md` § The PR), which must
+  outlive the
+  discarding of `.scratch/` (`references/pr.md` § Before the PR step 3). The
+  name is
   ticket-specific because a shared `pr-body.md` can be overwritten by
   another session between the write and `gh pr create`, and the PR then
   goes up with another ticket's body and closes that ticket instead.
@@ -138,9 +143,11 @@ replaces the brief's. Send it every question and your finish notice with
 `SendMessage` to that resolved name — never to Chris. An ordinary call you
 make yourself, under an assumption you state, and list under Decisions made.
 
-**A controller named `drain` or `subagent` takes no message**: before you send or
+**A controller named `drain` or `subagent` takes no message**: before you send
+or
 launch anything, read
-[`references/controller-variants.md`](references/controller-variants.md) § Controller variants, which replaces the send rules above.
+[`references/controller-variants.md`](references/controller-variants.md) § Control
+ler variants, which replaces the send rules above.
 
 **Your turn ends mid-lane only on a message to the controller**: a question,
 a job declaration, or "PR up". A summary in your own pane reaches no one.
@@ -244,7 +251,8 @@ No PR and no reviewer; Chris reads the log after.
   mutation that never reached its suite is `unknown`, never `red`. `<id>`
   is letters, digits, `.`, `-` or `_`. A refusal (exit 4) goes to the
   controller, never skipped.
-  `<repo>` is the review cache's directory name, as in `references/pr.md` § The PR.
+  `<repo>` is the review cache's directory name, as in
+  `references/pr.md` § The PR.
   The row records the mutated file, the sha256 of `--old` and, on a red, the
   failing test's name (#2114). Its token cost reads unknown until #2188 gives
   the worker a source for it. On a green, fix the test, then record what you
@@ -264,7 +272,8 @@ No PR and no reviewer; Chris reads the log after.
   the way: don't fix it unless the ticket's behavior cannot work without it —
   report it as a follow-up. Why: an unasked fix widens the diff past what the
   reviewers check against the ticket. A finding of the review wave is not one: the
-  review step (`references/review.md` § Review) fixes every valid finding in this PR, whatever its size.
+  review step (`references/review.md` § Review) fixes every valid finding in
+  this PR, whatever its size.
 - **Fanning out parallel sub-workers into this workspace** (#1550): render each
   worker's brief, never hand-type one:
 
@@ -292,8 +301,8 @@ No PR and no reviewer; Chris reads the log after.
   brief carries the recipe (#1696). `--workers` (default 1) and
   `--ceiling` (default 600 seconds) cap any test run the sub-worker makes.
 - Typecheck and run only the tests for the files you touch as you go; no
-  suite run at the end of the build. A ticket's one suite run is `references/review.md` § Review
-  step 3's, after the fix round. Why: a failure caught at the file it came
+  suite run at the end of the build. A ticket's one suite run is
+  `references/review.md` § Review step 3's, after the fix round. Why: a failure caught at the file it came
   from is cheaper to place than one found in a suite run, and a suite run
   before the fix round is run again after it.
 
@@ -302,14 +311,17 @@ No PR and no reviewer; Chris reads the log after.
 Each file is read when you reach it, in this order:
 
 1. A slice (`git config branch.implement-<n>.base` reads `spec-<p>`): read
-   [`references/slice.md`](references/slice.md) § A slice. It replaces the review.
-   Otherwise read [`references/review.md`](references/review.md) § Review.
-2. Then read [`references/pr.md`](references/pr.md) § Before the PR and § The PR.
+   [`references/slice.md`](references/slice.md) § A slice. It replaces the
+   review. Otherwise read [`references/review.md`](references/review.md) § Review.
+2. Then read
+   [`references/pr.md`](references/pr.md) § Before the PR and § The PR.
 
 **The controller**, when a worker's "PR up" arrives, reads
 [`references/merge.md`](references/merge.md) § The merge.
 
 ## Someone else's repo
 
-When `origin`'s owner is not Chris, either tier: push nothing and merge nothing.
-Read [`references/pr.md`](references/pr.md) § Someone else's repo before the first push.
+When `origin`'s owner is not Chris, either tier: push nothing and merge
+nothing.
+Read [`references/pr.md`](references/pr.md) § Someone else's repo before the
+first push.

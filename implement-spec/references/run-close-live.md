@@ -1,7 +1,8 @@
 # The run-close live step
 
 One step, written once, that `drain` (`drain/SKILL.md` § On completion),
-`/implement` (`implement/references/merge.md` § The merge step 7) and `/implement-spec`
+`/implement` (`implement/references/merge.md` § The merge step 7) and
+`/implement-spec`
 (`implement-spec/SKILL.md` § The closing report) each run before they call a
 run green (#2296). A run that merged work and never looked at the live layer
 has reported a 10/10 over broken-looking shots before.

@@ -1,6 +1,7 @@
 ## Controller variants
 
-Each replaces the send rules of `implement/SKILL.md` § Control; the rest of that file applies.
+Each replaces the send rules of `implement/SKILL.md` § Control; the rest of
+that file applies.
 
 **A controller named `drain` is no session** (`drain` names it in
 every brief it dispatches). Resolve nothing and send nothing: no question, no
@@ -21,10 +22,10 @@ Chris. When the ticket does not ask for it, name it under Decisions made and
 put the PR up. The `Stop` hook `worker-stop-alert.sh` sends a heavy worker back
 to this paragraph once when it stops with nothing running, no open PR and a
 ticket open (#2220). The PR body carries one more line, `Seam run at:`, or
-`Seam deferred at:` when the run exited 75 (`pr.md` § The PR), since the "PR up" report
+`Seam deferred at:` when the run exited 75 (`pr.md` § The PR), since the "PR
+up" report
 that would carry it reaches no one. A slice that ran no suite (a repo whose CI
 runs the seam, `slice.md` § A slice) carries neither.
-Everything else in this skill applies unchanged.
 
 **A controller named `subagent` is whoever spawned you, and takes no message**
 (`implement-dispatch --subagent`, #2381: you are a background subagent in the
@@ -33,8 +34,9 @@ the branch the brief's first step switches to). Resolve nothing and send
 nothing: no `resolve-controller`, no `SendMessage`, no job notice. To ask, end
 your turn with the question as your final message; the controller resumes you
 with the answer. When the work is done your final message is the "PR up" block
-(`pr.md` § The PR). The brief carries `--run <run-id>`, so before your suite run you
-declare it under that run with `runfile.py job` (`implement/SKILL.md` § Control), and `--done` after
+(`pr.md` § The PR). The brief carries `--run <run-id>`, so before your suite
+run you
+declare it under that run with `runfile.py job`
+(`implement/SKILL.md` § Control), and `--done` after
 it. If `runfile.py` refuses, end your turn with the refusal and the job's core
-count, and launch when the controller resumes you. Everything else in this
-skill applies unchanged.
+count, and launch when the controller resumes you.

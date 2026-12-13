@@ -5,7 +5,8 @@
                                 [--spec <n>]
 
 prints the closing report's two counts, fixed and moved, read from each
-landed clump's dispositions sidecar (`implement/references/review.md` § Review's
+landed clump's dispositions sidecar (`implement/references/review.md` § Review
+'s
 `dispositions-<lowest ticket>.jsonl`, the one the worker writes and
 `implement/fix-check.sh` checks), and names every clump closed with
 no landing as skipped. Nothing here writes one.

@@ -1,12 +1,14 @@
 ## The seam at merge
 
-The seam rerun, skip and extra runs of `merge.md` § The merge step 3. "Step 2" and
-"step 7" below are that list's steps.
+The seam rerun, skip and extra runs of `merge.md` § The merge step 3. "Step 2"
+and
+"step 3" below are that list's steps.
 
 GitHub's CLEAN is a textual-merge verdict, not a test verdict, and
 two PRs sharing no file each pass their own gate and can break `<default>`
 together even though neither PR's own gate saw the other's change (#1145).
-So before the merge, run the worker's per-change command (`review.md` § Review step 3)
+So before the merge, run the worker's per-change command
+(`review.md` § Review step 3)
 again on the PR merged into current `origin/<default>`. The step runs no
 full seam: the nightly backstop is the only full run, and a breakage the
 narrowing missed surfaces there (#1592). From the primary checkout, after
@@ -45,7 +47,8 @@ Remove the worktree
 after the last run that needs it (the extra runs below) with `git worktree
 remove --force`, since a conflicted merge leaves it dirty.
 
-**Extra runs** (#1898). An extra run is defined in `review.md` § Review step 3: a
+**Extra runs** (#1898). An extra run is defined in
+`review.md` § Review step 3: a
 command the repo's seam section names to run in addition, never a
 replacement for the selector or scope run above. After that run goes
 green, read the PR's changed files (`gh pr diff <pr> --name-only`)
@@ -59,7 +62,8 @@ an extra run the worker's report vouches for, and no other (#2066).
 After `git fetch origin`, skip the worktree and the run when all three
 hold: `git merge-base --is-ancestor origin/<default> <headRefOid>` exits
 0; the "PR up" `Seam run at:` line equals <headRefOid>; and
-`python3 ~/.agents/skills/implement/selector_check.py seam-section --root . --base-rev origin/<default> --head-rev <headRefOid>`
+`python3 ~/.agents/skills/implement/selector_check.py seam-section --root .
+--base-rev origin/<default> --head-rev <headRefOid>`
 exits 0 (prints `same`). The merge
 then yields the tree the worker's green run covered, so the rerun repeats
 it. The third condition keeps a PR from choosing its own gate: the
@@ -80,7 +84,8 @@ suites `unknown`. A visual PR's screenshot still happens.
 **An extra run is skipped on the same three conditions** (#2066, Chris
 2026-11-28) when the report vouches for it. Per extra run the diff
 triggered, run
-`python3 ~/.agents/skills/implement/selector_check.py extra-ran --head <headRefOid> --command "<its command>" --root . --rev origin/<default>`
+`python3 ~/.agents/skills/implement/selector_check.py extra-ran --head
+<headRefOid> --command "<its command>" --root . --rev origin/<default>`
 with the "PR up" report on stdin. Exit 0 prints its counts and the run is
 skipped; exit 1 names why and the run happens. A run the report does not
 vouch for is rerun, so a run nobody did is still caught (#1898); a seam
@@ -90,18 +95,21 @@ remembering it. The skip comment names each extra run skipped, after the
 selector line: `; extra run skipped: <command> (<k> pass, 0 fail at
 <headRefOid>)`. The selector skip stands beside an unvouched extra run, and
 the worktree is made for the unvouched runs alone. `drain` does the same
-from the PR body's lines (`pr.md` § The PR), with a headless judge reading which
+from the PR body's lines (`pr.md` § The PR), with a headless judge reading
+which
 extra runs the diff triggers, and names each run it made or skipped in a PR
 comment (#2211; `drain/CONTRACT.md`).
 
-**A slice under a slice scope runs no extra run here either** (`slice.md` § A slice): a PR into `spec-<p>`, when the seam section names a
+**A slice under a slice scope runs no extra run here either**
+(`slice.md` § A slice): a PR into `spec-<p>`, when the seam section names a
 slice scope, owes its extra runs to the integration PR, not to this merge.
 
 **A slice in a repo whose CI runs the seam** (#2277) is merged on green
 CI at its approved head, with no worktree, no seam rerun and no rerun when
 the base moved. Read the declaration the way the skip rule below reads the
 seam section, from the base the PR cannot edit:
-`python3 ~/.agents/skills/implement/selector_check.py ci --root . --rev origin/spec-<p>`
+`python3 ~/.agents/skills/implement/selector_check.py ci --root . --rev
+origin/spec-<p>`
 exits 0 printing `declared`. Exit 1 prints why not, and the slice takes
 the ordinary rerun and skip rules below. CI's verdict is
 `pr_settle.py`'s, which the merge line runs: it never returns CLEAN on a
@@ -118,13 +126,16 @@ Anything else gets the rerun: a moved base, a head past the worker's run,
 a report without the line, a PR that edits the seam section. A seam
 section edited on `<default>` after the worker's run reads `differs` for
 every PR in flight, so the controller sends the worker to merge `<default>`
-in and rerun once before "PR up" (`review.md` § Review step 3 already merges it), and
+in and rerun once before "PR up" (`review.md` § Review step 3 already merges
+it), and
 does not rerun itself: the cost is one run, not two. A slice reads
 `origin/spec-<p>` for `origin/<default>`, and the integration PR's `Seam
 run at:` is its spec run's `review.md` § Review step 3 run. The
-final `git fetch origin` of `merge.md` step 3 compares against the sha this check read:
+final `git fetch origin` of `merge.md` step 3 compares against the sha this
+check read:
 a base that moved since is a moved base. `drain` gets no "PR up" report, so
-it reads the `Seam run at:` line from the PR body instead (`pr.md` § The PR) and
+it reads the `Seam run at:` line from the PR body instead (`pr.md` § The PR)
+and
 applies the same three checks and comment (#1949); a body without the
 line keeps the rerun.
 
