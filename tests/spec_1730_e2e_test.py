@@ -68,9 +68,21 @@ NAMED_CALLERS = [
     "all-audits/driver.py",
     "backstop/backstop.py",
     "drain/drain.py",
+    "drain/drain_claims.py",
+    "drain/drain_config.py",
+    "drain/drain_dispatch.py",
+    "drain/drain_errors.py",
+    "drain/drain_finish.py",
+    "drain/drain_merge.py",
+    "drain/drain_queue.py",
+    "drain/drain_seam.py",
+    "drain/drain_shell.py",
+    "drain/drain_work.py",
+    "drain/drain_worker.py",
     "flow/claude/pointer_reads.py",
     "implement-spec/closing_ticket.py",
     "implement-spec/frontier.py",
+    "implement-spec/frontier_fetch.py",
     "implement-spec/loop.py",
     "implement-spec/runfile.py",
     "implement/gemini-audit.py",
@@ -398,6 +410,7 @@ def tracked_python():
         and not p.endswith("_test.py")
         and not p.startswith("tests/")
         and "fixtures" not in Path(p).name
+        and p != "drain/drain_stubs.py"  # the drain suites' fake herdr
     ]
 
 

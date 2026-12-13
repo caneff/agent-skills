@@ -29,7 +29,7 @@ only bound across runs.
   (`implement/SKILL.md` § Control), and a message these sections address to
   Chris goes to that session, which rules or relays.
 - **Started by `drain`.** A controller named `drain` is no session
-  (`drain/drain.py` dispatches spec runs too, #1477):
+  (`drain` dispatches spec runs too, #1477):
   `implement/SKILL.md` § Control's rule for it governs, with the integration
   PR up and this run idle
   as its stop.
@@ -63,18 +63,13 @@ What reaches him is read by
 python3 implement-spec/contradictions.py <exploration.json>
 ```
 
-The check compares a decision the code does not implement against **the
-spec's own ticket list first**. A decision a ticket of this spec builds is
-**not yet built** — a summary line naming that ticket, never a ruling for
-Chris. Only "the code does this, **differently**" escalates as a
-contradiction. A decision the code has never heard of, that no slice builds,
-is a summary line too: a gap in the slicing, for the controller to close by
-filing, not drift for Chris to rule on.
+A decision the code does not implement, that a ticket of this spec builds, is
+**not yet built**, never a ruling for Chris; only "the code does this,
+**differently**" escalates. One no slice builds is a gap in the slicing, for the
+controller to close by filing. Where both readings fit, it is the first.
 
-Which of those two a decision is — the code has not got there yet, or the
-code does it another way — is the pass's own reading, and the line between
-them is drawn in the reference. Where both readings honestly fit, it is the
-first: the channel that reaches Chris is the one that has to stay clean.
+**Post the summary on the spec issue** before the first dispatch, so no slice
+worker repeats the pass: `references/exploration.md` § The posted summary.
 
 The three verdicts, that boundary, the input the reader takes, and the run
 this rule came from: [`references/exploration.md`](references/exploration.md).
@@ -333,20 +328,19 @@ slices) and take the resume path below, never `runfile.py start`.
 ## The frontier
 
 Which slices a run may dispatch next — open, labelled, unclaimed, waiting on
-nothing — is read by `frontier.py`, not by a regex at the call site:
-`python3 implement-spec/frontier.py <owner/repo> <label>` prints the
-`unblocked`,
-`blocked`, `unresolved`, `spec`, `slice` and `stranded` buckets. Native tracker
-dependencies first, the `## Blocked by` section as the fallback.
+nothing — is read by `frontier.py`, not by a regex at the call site: `python3
+implement-spec/frontier.py <owner/repo> <label>` prints the `unblocked`,
+`blocked`, `upstream`, `unresolved`, `spec`, `slice` and `stranded` buckets.
+Native tracker dependencies first, the `## Blocked by` section as the
+fallback.
 
-A ticket whose parent carries `spec` and which nothing blocks reads as `slice`,
-naming its parent, so **this run's candidates are the `slice` lines naming this
-spec**, and every other line belongs to something else. A slice with an open
-blocker stays `blocked` until a landing clears it. A slice whose stated
-blockers cannot be resolved is `unresolved`: never dispatched on the
-assumption that it is clear. A ticket with no `Blocked by` of any form reads
-as `unblocked`. The grammar and the sources:
-[`references/frontier.md`](references/frontier.md).
+A ticket whose parent carries `spec` and which nothing blocks reads as
+`slice`, naming its parent, so **this run's candidates are the `slice` lines
+naming this spec**, and every other line belongs to something else. A slice
+with an open blocker stays `blocked` until a landing clears it; or `upstream`
+if all landed on other specs' branches. A slice whose stated blockers cannot
+be resolved is `unresolved`: never assumed clear. No `Blocked by` at all reads
+as `unblocked`. Grammar: [`references/frontier.md`](references/frontier.md).
 
 ## Waiving a hold
 

@@ -3,7 +3,8 @@
 Pointer target for `flow/RULES.md` § Work, for a session doing this with no
 `implement` or `implement-spec` skill loaded; those skills carry the dispatch,
 review and merge procedure themselves. One lane: dispatch, control, wait,
-status, merge preconditions, end. Terms as `~/.agents/skills/GLOSSARY.md`
+status, merge preconditions, end. § Adding a loop, unlike the lane,
+applies with any skill loaded. Terms as `~/.agents/skills/GLOSSARY.md`
 defines them.
 
 ## Dispatch
@@ -301,8 +302,16 @@ defines them.
   however the command was spelled. When the Bash result carries a
   `job-wake: watching <n>` line, end the turn: the mod submits a prompt when
   the job ends, is killed or prints a failure line, naming the job, its
-  `--status` line and the matched line. When the result carries no such
-  line, the mod is not loaded or has not seen the run yet: launch
+  `--status` line and the matched line. A run a subagent or teammate
+  started with `job-run` in its own Bash command, or as a background call
+  the hook wraps, wakes that agent by message (#1902). The lead gets the
+  wake, naming the agent and why, when the agent is gone, failed, was
+  killed, refuses the message or cannot be looked up. A `job-run` a script
+  starts, or a spelling the mod does not read, names no agent, and its
+  run wakes the lead as before (`LAUNCH` in
+  `flow/mods/job-wake/hooks/register.ts`).
+  When the result carries no such line, the mod is not loaded or has not
+  seen the run yet: launch
   `job-run --wait <n>` as a `run_in_background` Bash call right after
   starting the job. It blocks until the run ends, prints the `--status` line
   and wakes the session; exit 13 means the wait was interrupted, not that
@@ -409,3 +418,19 @@ two preconditions sit here as well so the teaching hook
   `--force`: a workspace holding work, a live session, or an unmerged branch
   is named and skipped. Why: nothing else reaps after a dead controller, and
   a reaper that could override a guard would be a sweep.
+
+## Adding a loop
+
+Answer these before you add a timer, a scheduled job or a tool that files
+tickets. Put the answers where the loop is described: its ticket or spec, or
+its header.
+
+1. What triggers it?
+2. What does it read, and what does it write?
+3. What does it trigger next?
+4. Where does a human re-enter?
+5. What stops two runs doing the same work?
+6. For a ticket source: what stops it filing the same ticket twice?
+
+Why: `backstop` and the Gemini audit each answered the duplicate question
+separately, after a failure.

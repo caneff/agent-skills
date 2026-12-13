@@ -1,9 +1,7 @@
 """Tests for the audit sweep driver: the hermetic index test (parses the
-index rather than grepping it, per the family's plain-assert pytest
-convention — see crap-audit/audit_test.py), plus a cache-decision test
-against a real temporary git repo, including the bad-last-run-SHA case,
-which must mean RUN.
-"""
+index, per the family's plain-assert pytest convention, see
+crap-audit/audit_test.py), plus a cache-decision test against a real
+temporary git repo, including the bad-last-run-SHA case, which must mean RUN."""
 
 import contextlib
 import json
@@ -1423,14 +1421,14 @@ def test_each_mode_refuses_a_flag_it_does_not_take_through_argparse(
         (
             ["sweep", "/r", "--only", "a,b", "--short", "--force", "--out", "/o"],
             "sweep",
-            (("/r", "/o", ["a", "b"], True, True), {}),
+            (("/r", "/o", ["a", "b"], True, True, False), {}),
         ),
-        (["sweep"], "sweep", ((str(Path.cwd()), None, None, False, False), {})),
+        (["sweep"], "sweep", ((str(Path.cwd()), None, None, False, False, False), {})),
         (["index", "/r", "--out", "/o"], "rebuild_index", (("/r", "/o"), {})),
         (
             ["multi", "/a", "/b", "--only", "x", "--force"],
             "multi_mode",
-            ((["/a", "/b"], None, ["x"], False, True), {}),
+            ((["/a", "/b"], None, ["x"], False, True, False), {}),
         ),
         (
             ["multi-index", "20990101-000000"],

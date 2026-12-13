@@ -95,20 +95,18 @@ if [ -e "$repo/.git/hooks/pre-push" ] || [ -L "$repo/.git/hooks/pre-push" ]; the
 else
   echo "PASS stale pre-push hook removed"
 fi
-# claude/settings.json is symlinked, not copy-only: a PR that edits the repo
-# file must take effect live without a backup-sync round trip.
-if [ -L "$tmp/home/.claude/settings.json" ] \
-   && [ "$(readlink "$tmp/home/.claude/settings.json")" = "$repo/flow/claude/settings.json" ]; then
-  echo "PASS claude/settings.json symlinked under the scratch HOME"
-else
-  echo "FAIL claude/settings.json not symlinked under the scratch HOME: $(ls -la "$tmp/home/.claude/settings.json" 2>&1)"; fails=1
-fi
-if [ -L "$tmp/home/.gemini/config/plugins/chris-flow" ] \
-   && [ "$(readlink "$tmp/home/.gemini/config/plugins/chris-flow")" = "$repo/flow/agy" ]; then
-  echo "PASS agy plugin symlinked under the scratch HOME"
-else
-  echo "FAIL agy plugin not symlinked under the scratch HOME: $(ls -la "$tmp/home/.gemini/config/plugins/chris-flow" 2>&1)"; fails=1
-fi
+# Linked, not copied: a PR that edits the repo file must take effect live with
+# no backup-sync round trip, and --commit must never write a stale copy back.
+linked() { # linked <label> <path under the scratch HOME> <path under flow/>
+  if [ -L "$tmp/home/$2" ] && [ "$(readlink "$tmp/home/$2")" = "$repo/flow/$3" ]; then
+    echo "PASS $1 symlinked under the scratch HOME"
+  else
+    echo "FAIL $1 not symlinked under the scratch HOME: $(ls -la "$tmp/home/$2" 2>&1)"; fails=1
+  fi
+}
+linked claude/settings.json .claude/settings.json claude/settings.json
+linked claude/output-styles/quill.md .claude/output-styles/quill.md claude/output-styles/quill.md
+linked "agy plugin" .gemini/config/plugins/chris-flow agy
 dispatch_out=$(HOME="$tmp/home" "$tmp/home/.local/bin/implement-dispatch" --repo "$tmp/nowhere" 1 2>&1)
 if [ -x "$tmp/home/.local/bin/implement-dispatch" ] && [ ! -L "$tmp/home/.local/bin/implement-dispatch" ] \
    && [ ! -e "$tmp/home/.local/bin/lane-fake" ] \
@@ -478,28 +476,15 @@ else
   echo "FAIL the gemini-usage-refresh units are missing or wrong under the scratch HOME: $(ls -la "$unit_dir" 2>&1)"; fails=1
 fi
 
-# agy's settings.json (#2413) is seeded, never linked and never overwritten. The
-# real backup-sync.sh runs here, with its one absolute live path redirected.
-agys="$tmp/agys"
-scratch_repo "$agys"
-printf '#!/usr/bin/env bash\nexit 0\n' > "$agys/flow/lane-install.sh"
-printf '#!/usr/bin/env bash\nexit 0\n' > "$agys/flow/install-check.sh"
-sed 's#/mnt/c/Users/\*/AppData/Roaming/Code/User/settings.json#'"$tmp"'/agys-vscode/settings.json#' \
-  "$root/flow/backup-sync.sh" > "$agys/flow/backup-sync.sh"
-agy_live="$tmp/agys-home/.gemini/antigravity-cli/settings.json"
-out=$(HOME="$tmp/agys-home" bash "$agys/flow/install.sh" 2>&1); rc=$?
-if [ "$rc" -eq 0 ] && [ -f "$agy_live" ] && [ ! -L "$agy_live" ] \
-   && cmp -s "$agy_live" "$agys/flow/agy/settings.json"; then
-  echo "PASS install.sh writes a missing agy settings.json as a regular file"
+# The scheduled audit (#2429): linked units, hourly, running the driver.
+if [ "$(readlink "$unit_dir/scheduled-audit.timer")" = "$repo/flow/systemd/scheduled-audit.timer" ] \
+   && [ "$(readlink "$unit_dir/scheduled-audit.service")" = "$repo/flow/systemd/scheduled-audit.service" ] \
+   && grep -q '^OnCalendar=hourly$' "$unit_dir/scheduled-audit.timer" \
+   && grep -q '^WantedBy=timers.target$' "$unit_dir/scheduled-audit.timer" \
+   && grep -q '^ExecStart=.* %h/.agents/skills/all-audits/scheduled.py$' "$unit_dir/scheduled-audit.service"; then
+  echo "PASS the scheduled-audit units are linked, hourly, running scheduled.py"
 else
-  echo "FAIL install.sh did not seed agy settings.json (rc=$rc): $(ls -la "$agy_live" 2>&1) $out"; fails=1
-fi
-printf '{"agy":"live"}\n' > "$agy_live"
-out=$(HOME="$tmp/agys-home" bash "$agys/flow/install.sh" 2>&1); rc=$?
-if [ "$rc" -eq 0 ] && [ ! -L "$agy_live" ] && [ "$(cat "$agy_live")" = '{"agy":"live"}' ]; then
-  echo "PASS install.sh leaves a live agy settings.json as it is"
-else
-  echo "FAIL install.sh changed the live agy settings.json (rc=$rc): $(cat "$agy_live" 2>&1) $out"; fails=1
+  echo "FAIL the scheduled-audit units are missing or wrong under the scratch HOME: $(ls -la "$unit_dir" 2>&1)"; fails=1
 fi
 
 # A failed `systemctl --user enable` fails the install and says why (a timer

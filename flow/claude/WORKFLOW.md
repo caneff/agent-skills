@@ -129,7 +129,7 @@ create`. One exception: a skill that publishes its own issues (`/to-spec`,
 `/to-tickets`, `/wayfinder`) creates them as its `SKILL.md` says, and a
 wayfinder map and its tickets carry only `wayfinder:` labels. Why:
 `/file-ticket` writes the `## Blocked by` section the frontier reader
-(`implement-spec/frontier.py`) parses. A body without one reads as
+(`body_grammar.py`) parses. A body without one reads as
 `unblocked`, as if it said `None` (#2060), so a ticket that has a blocker and
 omits the section is dispatched early; one whose section is declared twice or
 unreadable is `unresolved`, never dispatched until someone resolves it by hand.
@@ -140,7 +140,12 @@ Before any ticket is filed — a review follow-up, a controller observation, a
 retro digest item — the open issues on the same file or component are
 searched. When one exists, the item goes onto it as a comment
 (`gh issue comment <n>`) instead of a new issue. Work under about two minutes
-is done on the spot, never ticketed. Why: a ticket per observation floods
+is done on the spot, never ticketed. A proposed class check (a lint rule or
+structural test for a whole class of mistake) is its own ticket: only an open ticket for
+that same check takes it, as a comment. A valid review finding's
+`Class check:` line, fixed or moved, is filed this way, and the PR's Decisions
+made line names the ticket; on a repo that is not Chris's, the command
+`/file-ticket` hands back goes in "PR up" instead. Why: a ticket per observation floods
 the queue with one-paragraph items on components that already have an open
 ticket (`docs/research/2026-10-04-agent-ticket-inflation.md`). The teaching hook
 `hooks/teach-filing.sh` shows this section on the first `gh issue create` of
@@ -150,10 +155,10 @@ search found.
 ## Pipeline notes
 
 `/wayfinder` is for work that outgrows one session — a shared map of decision
-tickets. `/grill-me` runs when scope, assumptions, or decisions are fuzzy, and
-`/to-spec` only when the work needs more than one session. An existing PRD
-doesn't replace `/to-spec` if decisions changed since. Why: a PRD written
-before a decision changed builds the old decision.
+tickets. `/grill-with-docs` runs when scope, assumptions, or decisions are
+fuzzy, and `/to-spec` only when the work needs more than one session. An
+existing PRD doesn't replace `/to-spec` if decisions changed since. Why: a
+PRD written before a decision changed builds the old decision.
 Skills live in `~/.agents/skills` (symlinked into `~/.claude/skills`).
 
 ## Rulings and changes to the workflow
@@ -214,7 +219,7 @@ saved: `docs/research/2026-10-04-auto-mode-self-modification-denials.md`
 CI is local, not GitHub Actions: a repo's merge gate is the command its
 `AGENTS.md` `## End-to-end seam` section names, and new repos get no workflow
 files. Why: the Actions budget ran out on private repos. `git config
-land.testcmd` is read by no merge path (`drain/drain_test.py` pins that; Chris
+land.testcmd` is read by no merge path (`drain/drain_seam_test.py` pins that; Chris
 ruled it 2026-11-14).
 
 ## Requests with a fixed shape

@@ -17,6 +17,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "common"))
 import fixture_identity
+from hooks_testlib import guard_handler, isolated_env, run_handler
 
 AGY_DIR = Path(__file__).resolve().parent
 HOOKS_DIR = AGY_DIR / "hooks"
@@ -28,23 +29,6 @@ SHARED_RULES = AGY_DIR.parent / "RULES.md"
 DIFF_REVIEWER_AGENT = AGY_DIR / "agents" / "diff-reviewer.md"
 HOOKS_JSON = AGY_DIR / "hooks.json"
 PLUGIN_JSON = AGY_DIR / "plugin.json"
-
-ENV_SCRUB = (
-    "BASH_ENV",
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_COMMON_DIR",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-)
-
-
-def _isolated_env(home: Path) -> dict[str, str]:
-    env = {k: v for k, v in os.environ.items() if k not in ENV_SCRUB}
-    env["HOME"] = str(home)
-    env["XDG_CACHE_HOME"] = str(home / ".cache")
-    return env
 
 
 def _run_hook(
@@ -60,7 +44,7 @@ def _run_hook(
         capture_output=True,
         text=True,
         cwd=str(AGY_DIR),
-        env=_isolated_env(home),
+        env=isolated_env(home),
         timeout=15,
         check=False,
     )
@@ -316,7 +300,7 @@ def test_claude_adapter_denies_dangerous_git_and_passes_benign(
     tmp_path: Path,
 ) -> None:
     repo = tmp_path / "repo"
-    env = _isolated_env(tmp_path)
+    env = isolated_env(tmp_path)
     subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True)
     adapter = HOOKS_DIR / "claude_hook_adapter.py"
 
@@ -594,7 +578,7 @@ def test_worker_dirty_stop_continues_on_dirty_worktree_and_stops_on_loop(
 ) -> None:
     primary = tmp_path / "repo"
     wt = tmp_path / "wt"
-    env = _isolated_env(tmp_path)
+    env = isolated_env(tmp_path)
     subprocess.run(["git", "init", "-q", str(primary)], env=env, check=True)
     fixture_identity.configure(primary, tmp_path, env=env)
     (primary / "a.txt").write_text("hi\n", encoding="utf-8")
@@ -798,36 +782,12 @@ def test_session_start_main_runs_housekeeping_and_logs_failures(
 GUARDS = ("git-guard", "footguns", "host-hazards")
 
 
-def _guard_handler(name: str) -> dict:
-    cfg = json.loads(HOOKS_JSON.read_text(encoding="utf-8"))
-    return cfg[name]["PreToolUse"][0]["hooks"][0]
-
-
 def _plugin_copy(tmp_path: Path) -> Path:
     """This plugin beside the Claude hooks it wraps, copied where a test may break it."""
     flow = tmp_path / "flow"
     shutil.copytree(AGY_DIR, flow / "agy")
     shutil.copytree(CLAUDE_HOOKS_DIR, flow / "claude" / "hooks")
     return flow / "agy"
-
-
-def _run_handler(
-    command: str, plugin: Path, home: Path, command_line: str = "git status --short"
-) -> subprocess.CompletedProcess:
-    payload = {
-        "toolCall": {"name": "run_command", "args": {"CommandLine": command_line}},
-        "cwd": str(home),
-    }
-    return subprocess.run(
-        ["sh", "-c", command],
-        input=json.dumps(payload),
-        capture_output=True,
-        text=True,
-        cwd=plugin,
-        env=_isolated_env(home),
-        timeout=30,
-        check=False,
-    )
 
 
 def _assert_denies(res: subprocess.CompletedProcess, case: str) -> None:
@@ -854,12 +814,12 @@ BROKEN_GUARD = {
 @pytest.mark.parametrize("case", BROKEN_GUARD)
 def test_every_guard_denies_when_it_fails(tmp_path: Path, name: str, case: str) -> None:
     plugin = _plugin_copy(tmp_path)
-    command = _guard_handler(name)["command"]
+    command = guard_handler(name)["command"]
     script = re.search(r"\./(hooks/\w+\.py)", command).group(1)
     (plugin / script).write_text(BROKEN_GUARD[case], encoding="utf-8")
     # One second stands in for the guard's limit, so the hang case stays short.
     command = re.sub(r"(guard\.sh) \d+", r"\1 1", command)
-    _assert_denies(_run_handler(command, plugin, tmp_path), case)
+    _assert_denies(run_handler(command, plugin, tmp_path), case)
 
 
 @pytest.mark.parametrize("name", GUARDS)
@@ -868,19 +828,19 @@ def test_every_guard_denies_when_its_wrapper_is_missing(
 ) -> None:
     plugin = _plugin_copy(tmp_path)
     (plugin / "hooks" / "guard.sh").unlink()
-    res = _run_handler(_guard_handler(name)["command"], plugin, tmp_path)
+    res = run_handler(guard_handler(name)["command"], plugin, tmp_path)
     _assert_denies(res, "missing guard.sh")
 
 
 @pytest.mark.parametrize("name", GUARDS)
 def test_every_healthy_guard_allows_a_benign_command(tmp_path: Path, name: str) -> None:
-    res = _run_handler(_guard_handler(name)["command"], AGY_DIR, tmp_path)
+    res = run_handler(guard_handler(name)["command"], AGY_DIR, tmp_path)
     assert json.loads(res.stdout) == {"decision": "allow"}, res.stderr
 
 
 @pytest.mark.parametrize("name", GUARDS)
 def test_guard_time_limits_nest_inside_the_agy_timeout(name: str) -> None:
-    handler = _guard_handler(name)
+    handler = guard_handler(name)
     parts = _argv(handler["command"])
     limit = int(parts[parts.index("./hooks/guard.sh") + 1])
     # guard.sh kills one second after its limit; agy kills at `timeout` and allows.
@@ -903,7 +863,7 @@ def test_footguns_guard_that_did_not_run_denies(
             'print(\'{\\"systemMessage\\": \\"guard did not run\\"}\')\n',
             encoding="utf-8",
         )
-    res = _run_handler(_guard_handler("footguns")["command"], plugin, tmp_path)
+    res = run_handler(guard_handler("footguns")["command"], plugin, tmp_path)
     out = json.loads(res.stdout)
     assert out["decision"] == "deny", out
     assert "did not run" in out["reason"]
@@ -932,7 +892,7 @@ def _agy_event(tmp_path: Path, command: str, **args: object) -> dict:
 
 
 def _pre(tmp_path: Path, script: str, command: str, **args: object) -> dict:
-    env = _isolated_env(tmp_path)
+    env = isolated_env(tmp_path)
     env["PATH"] = f"{AGY_DIR.parent / 'bin'}{os.pathsep}{env['PATH']}"
     res = subprocess.run(
         [sys.executable, str(HOOKS_DIR / "claude_hook_adapter.py"), "pre", script],
@@ -1094,7 +1054,7 @@ def test_the_wrapped_job_drops_the_memory_cap_where_there_is_no_user_bus(
     for name, body in (("id", "echo 999999"), ("job-run", 'echo "$@"')):
         (stubs / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
         (stubs / name).chmod(0o755)
-    env = _isolated_env(tmp_path)
+    env = isolated_env(tmp_path)
     env["PATH"] = f"{stubs}{os.pathsep}{env['PATH']}"
     res = subprocess.run(
         ["bash", "-c", out["overwrite"]["CommandLine"]],

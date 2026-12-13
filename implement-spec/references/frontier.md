@@ -2,13 +2,16 @@
 
 The **frontier** is the set of tickets a run may dispatch right now: open,
 carrying the run's label, unclaimed, and not waiting on anything. Reading it
-is `implement-spec/frontier.py` — `python3 implement-spec/frontier.py <owner/repo>
-<label>`, or `frontier(repo, label)` in process — and it answers in five
-buckets, not two.
+is `implement-spec/frontier.py` — `python3 implement-spec/frontier.py
+<owner/repo> <label>`, or `frontier(repo, label)` in process — and it answers
+in seven buckets, not two. The body grammar is `body_grammar.py`, the tracker
+reads `frontier_fetch.py`. With every bucket empty it prints one line naming
+the label and whether any open issue carries it.
 
 ```
 unblocked   901 The closure resolver
 blocked     903 The dispatch loop  (blocked by #901)
+upstream    905 Board  (blocked by #12 landed on spec-9, not on this ticket's own spec branch: that spec's PR frees it)
 unresolved  907 Liveness  (`Blocked by` names #912, whose state could not be read)
 spec        885 Spec: the lane rebuilt  (a spec parent: dispatch with `implement-dispatch --spec 885 --slots <k>`)
 slice       891 Slice one  (a slice of spec #885: hand off with `implement-dispatch --spec 885 --slots <k>`, never as its own ticket)
@@ -157,20 +160,23 @@ the body, and the skills `docs/agents/issue-tracker.md` names as writers, with
 the tracker's `create_issue`, always write the section.
 
 **A blocker landed on an integration branch is met** (#1466). A slice merged
-into its spec's `spec-<p>` integration branch stays open until the integration
-PR closes it, so "open" alone would block every slice after it and stall the
-spec run. The reader therefore asks of each *open* blocker, native or
-stated, whether it landed on the branch of **the dependent ticket's own
-parent spec**: the numbers on the bare `Closes #<n>` lines of the PRs merged
-into `spec-<parent>` (`gh pr list --base spec-<parent> --state merged`; GitHub's
-closing references stay empty off the default branch, so the body is the
-record, and a clump's PR names every ticket it closes). A ticket with no
-`spec` parent is never freed this way, and neither is one whose blocker
-landed on another spec's branch. Native blockers are listed, every page, from
-`issues/<n>/dependencies/blocked_by`; one outside this repo, or a malformed
-entry, is a list that cannot be read. Every lookup fails closed: a call that
-did not answer leaves the ticket `blocked`, its entry saying `landing lookup
-failed`.
+into its spec's `spec-<p>` integration branch stays open until the
+integration PR closes it, so "open" alone would block every slice after it
+and stall the spec run. The reader therefore asks of each *open* blocker,
+native or stated, whether it landed on the branch of **the dependent ticket's
+own parent spec**: the numbers on the bare `Closes #<n>` lines of the PRs
+merged into `spec-<parent>` (`gh pr list --base spec-<parent> --state
+merged`; GitHub's closing references stay empty off the default branch, so
+the body is the record, and a clump's PR names every ticket it closes). A
+ticket with no `spec` parent is never freed this way, and neither is one
+whose blocker landed on another spec's branch. A ticket whose open blockers
+**all** landed on other specs' branches is its own state, `upstream` (#2485):
+still not freed, and its entry names each blocker and the branch. Native
+blockers are listed, every page, from `issues/<n>/dependencies/blocked_by`;
+an unclosed one outside this repo, or a malformed entry, is a list that
+cannot be read. A closed one is met wherever it lives (#2485). Every lookup
+fails closed: a call that did not answer leaves the ticket `blocked`, its
+entry saying `landing lookup failed`.
 
 ## The `## Blocked by` grammar
 

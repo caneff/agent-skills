@@ -101,8 +101,8 @@ A ticket with no comments renders as the bare body, exactly as it always did.
 Only a comment whose author is an `OWNER`, `MEMBER` or `COLLABORATOR` renders;
 every other one is listed by author under `Comments dropped`, never silently,
 and its text is not part of the ticket: on a public repo anyone can comment.
-A comment ending in the line `<!-- agent-status -->` is a status note that
-`drain` or `triage` posted, and renders nowhere.
+A comment ending in the line `<!-- agent-status -->` is a status note or a
+spec run's summary, and renders nowhere.
 Each comment's own text is quoted line by line (`> `), so a comment that
 contains the header above renders inside the quote rather than as a block of
 its own — without that, a comment's text could forge a requirement
@@ -186,7 +186,7 @@ replaces the brief's. Send it every question and your finish notice with
 `SendMessage` to that resolved name — never to Chris. An ordinary call you
 make yourself, under an assumption you state, and list under Decisions made.
 
-**A controller named `drain` is no session** (`drain/drain.py` names it in
+**A controller named `drain` is no session** (`drain` names it in
 every brief it dispatches). Resolve nothing and send nothing: no question, no
 job notice, and the "PR up" report goes into your pane and no further. The run
 ends when the PR is up (heavy tier) or the ticket has landed (light tier) and
@@ -200,7 +200,7 @@ way. When the ticket asks for that step (an acceptance criterion, a gate Chris
 looks at), put no PR up, even when drain's prompt asks for one: it merges a PR
 unattended and the ticket closes with the step undone. Commit what you have,
 say in one line what blocks it, and go idle; `drain` reads that as a failed
-build, after one resume prompt (`drain/drain.py`'s docstring), and hands it to
+build, after one resume prompt (`drain/CONTRACT.md`), and hands it to
 Chris. When the ticket does not ask for it, name it under Decisions made and
 put the PR up. The `Stop` hook `worker-stop-alert.sh` sends a heavy worker back
 to this paragraph once when it stops with nothing running, no open PR and a
@@ -294,6 +294,9 @@ No PR and no reviewer; Chris reads the log after.
   copy is the costliest drift a PR creates. Review flags it, and unwinding it
   after merge has taken several cleanup tickets, each leaving new stale
   references behind (#1252).
+- **A visual PR** (one that changes what a user script shows) takes shots:
+  before you finish building, read
+  [`references/visual-prs.md`](references/visual-prs.md) § The worker's shots.
 - For each acceptance criterion, write the failing test and see it red before
   the code that makes it pass. Once green, strip the constraint it verifies
   and see it fail — a test that passed with the fix reverted has shipped as
@@ -470,12 +473,15 @@ round follows steps 2–3 below keyed on the spec number:
      `~/.agents/skills/flow/claude/WORKFLOW.md` § Before filing a ticket. An
      `in-progress` issue takes no finding, since its worker has already read
      it. Only when no open issue can take the finding does `/file-ticket` file
-     one. Work that takes under about two minutes is fixed now, never moved.
+     one.
    - `disputed: <why>`: the finding is wrong or cannot occur, in a reason Chris
      can read. A finding whose failure cannot occur here is disputed under the
      reachability bar below, whatever its rating.
 
-   Fanning the fixes out across sub-workers: the Build bullet on fanning out sub-workers (§ Build) renders it with `fanout-brief.py`,
+   A valid finding's `Class check:` line is filed too
+   (`flow/claude/WORKFLOW.md` § Before filing a ticket).
+
+   Fanning the fixes out: render with `fanout-brief.py` (§ Build),
    `--finding` per id (#1620), never a hand-typed task.
 
    **The reachability bar.** Stated here once, applied before a finding is
@@ -768,9 +774,7 @@ Write the body to `~/.cache/agent-reviews/<repo>/pr-body-<n>.md` first
 the repo's own name, folded: the last component of
 `python3 ~/.agents/skills/multi-axis-code-review/review_ledger.py cache-dir`,
 not the worktree's directory name), never under
-this workspace's `.scratch/`. The file's content is already the PR body on
-GitHub. A
-`gh pr edit` reuses the same file.
+this workspace's `.scratch/`. It is the PR body: `gh pr edit` reuses it.
 
 ```
 git push -u origin implement-<n>
@@ -802,7 +806,14 @@ The body has these sections and nothing else:
   Code reads only the `Door:` value; the reason and the size are for the
   reader. A PR with no bare `Door: two-way` line, or with any other `Door:`
   value, is Chris's to merge (§ The merge).
+- **Summary** — only on a PR a person reads before merge (another owner's
+  repo, a `--chris-merges` brief, or no `Door: two-way`): the change's shape as
+  the smallest of a call tree, file tree, pseudocode or shaped diff. No other
+  PR carries one.
 - **What changed** — three lines.
+- **Shots** — on a visual PR only: the before and after images, linked by
+  commit sha. The format:
+  [`references/visual-prs.md`](references/visual-prs.md) § Shots on the PR.
 - **Tests run** — the command and its result line. For a bug fix or a
   behaviour change, also the new test's name and the failing line it printed
   before the fix.
@@ -1066,36 +1077,11 @@ closed.
    Remove the worktree only after the last of them. The skip rule below skips
    an extra run the worker's report vouches for, and no other (#2066).
 
-   **Visual PRs** (#1903). A green suite has merged a visual regression at
-   least three times (a toolbar icon rendered as a solid square, a misplaced
-   checkbox, inconsistent dialog buttons), because no test reads the page. A
-   PR whose diff changes what a user script shows (its DOM, CSS, icons,
-   dialogs, or the strings it renders) gets a real-page screenshot before the
-   merge, and the merge waits for it. Load the PR's head in the page the
-   script runs on: the repo's own live-page harness when its `AGENTS.md`
-   names one, else the built script injected with `shot-scraper
-   --javascript`. `shot-scraper` the changed surface, then open the image and
-   judge it, per
-   `~/.agents/skills/flow/claude/VISUAL-INSPECTION.md` § Judging visual work;
-   a green log is not that check. **One shot per theme** (#2086): a repo whose
-   `AGENTS.md` declares more than one theme (a dark theme, a theme switch),
-   with how to switch each, gets the shot in every declared theme, each
-   judged on its own; a surface that reads in light can vanish in dark
-   (penpa-edit #496's grey coordinate labels on a canvas that stays white).
-   Switch the way the repo says, and confirm each image is in its theme
-   before naming it (a key set after the page loaded can leave a second
-   light shot). The status line names the themes shot (`themes shot: light,
-   dark`). A declared theme with no stated switch, or one whose shot fails,
-   is `theme not shot: <theme>: <why>` in the status line and handed to
-   Chris before the merge, never dropped silently. A repo that declares no
-   theme gets one shot and says `themes: none declared`. A regression (a
-   blank or solid icon, a misplaced control, a control that differs from its
-   siblings) blocks the merge and goes to the worker with the image's path.
-   A page the controller cannot load even so, because it needs a login, is
-   said in the status line as `screenshot not taken: <why>` and handed to
-   Chris before the merge, never skipped silently. A PR that changes nothing
-   a user sees says `no visual change` in the same line. The skip rule below
-   never skips the screenshot.
+   **Visual PRs** (#1903). A PR whose diff changes what a user script shows
+   gets a real-page screenshot before the merge, in every declared theme, and
+   the merge waits for it: follow the file
+   [`references/visual-prs.md`](references/visual-prs.md) § The merge-time screenshot.
+   The skip rule below never skips it.
 
    **Skip when the base is already in the head** (#1616, Chris 2026-10-22).
    After `git fetch origin`, skip the worktree and the run when all three
@@ -1134,7 +1120,7 @@ closed.
    the worktree is made for the unvouched runs alone. `drain` does the same
    from the PR body's lines (§ The PR), with a headless judge reading which
    extra runs the diff triggers, and names each run it made or skipped in a PR
-   comment (#2211; `drain/drain.py`'s docstring).
+   comment (#2211; `drain/CONTRACT.md`).
 
    **A slice under a slice scope runs no extra run here either** (§ Review,
    the slice paragraph): a PR into `spec-<p>`, when the seam section names a
@@ -1297,10 +1283,7 @@ A finding that needs its own design has no ticket to name there
 gave it, goes in that same message, one per finding beside its id, so Chris
 can file it after he has seen the work. Nothing files it before then.
 
-A handover once pointed `--body-file` at a scratchpad file that did not
-exist: the push succeeded, the create failed, and Chris merged by hand
-(#1908). The `gh pr create` line you hand over carries `--body-file` pointing
-at the durable body file of § The PR. Run `test -s <that path>` before you print the
-`gh pr create` line, and print it only when that exits 0. A missing or empty
-file means no line goes out: write the body there, then run the check
-again.
+The `gh pr create` line you hand over carries `--body-file` pointing at the
+durable body file of § The PR. Print it only when `test -s <that path>` exits
+0; else write the body there and check again (#1908: a missing body file
+failed the create).

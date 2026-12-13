@@ -12,6 +12,9 @@
 #                                   FAIL makes that `issue view` exit 1
 # FAKE_GH_OPEN_ISSUES='[{"number":9,"body":".."}]'  issue list (open issues
 #                                   with their bodies; default [])
+# FAKE_GH_OPEN_ISSUES_FOR=<slug>    issue list gives FAKE_GH_OPEN_ISSUES only
+#                                   for this --repo, [] for any other
+# FAKE_GH_USAGE=<text>              api: the usage snapshot's bytes
 # FAKE_GH_ISSUE_LIST_EXIT=<n>       issue list exits n, printing nothing
 # FAKE_GH_ISSUE_URL=<url>           issue create prints it
 # FAKE_GH_BODIES=<file>             issue create / issue comment append
@@ -52,7 +55,12 @@ case "$1 ${2:-}" in
     printf '{"state":"%s"}\n' "$state" ;;
   "issue list")
     [ -z "${FAKE_GH_ISSUE_LIST_EXIT:-}" ] || { echo "fake gh: issue list failed" >&2; exit "$FAKE_GH_ISSUE_LIST_EXIT"; }
-    echo "${FAKE_GH_OPEN_ISSUES:-[]}" ;;
+    if [ -n "${FAKE_GH_OPEN_ISSUES_FOR:-}" ] && [[ " $* " != *" --repo $FAKE_GH_OPEN_ISSUES_FOR "* ]]; then
+      echo "[]"
+    else
+      echo "${FAKE_GH_OPEN_ISSUES:-[]}"
+    fi ;;
+  "api -H") printf '%s' "${FAKE_GH_USAGE:-}" ;;
   "issue create"|"issue comment")
     if [ "$2" = comment ] && [ -n "${FAKE_GH_COMMENT_EXIT:-}" ]; then
       echo "fake gh: issue comment failed" >&2

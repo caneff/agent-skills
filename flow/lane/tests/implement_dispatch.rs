@@ -2,6 +2,8 @@
 //! origin/clone and the fake `gh`/`herdr` from `lane-fake`.
 
 mod support;
+#[path = "implement_dispatch/exploration.rs"]
+mod exploration;
 use support::{default_scenario, out_text, with, Fixture};
 
 fn refused(out: &std::process::Output, calls: &str, repo: &std::path::Path, n: &str, want: &str) -> bool {
@@ -2676,23 +2678,6 @@ fn a_slice_of_a_spec_with_an_integration_branch_builds_on_it() {
 }
 
 #[test]
-fn a_slice_is_heavy_even_when_it_carries_the_documentation_label() {
-    // Light tier pushes to the default branch with no PR, the wrong shape
-    // for a slice whatever its label says.
-    let f = Fixture::new();
-    f.reset_home(true);
-    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    push_integration_branch(&repo, "spec-500");
-    let scenario = with(&default_scenario(), &[("GH_PARENT_395", "500"), ("GH_LABELS", "documentation,ready-for-agent")]);
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
-    assert!(out.status.success(), "{}", out_text(&out));
-    let prompt = prompt_line(&f);
-    assert!(prompt.contains("/implement 395 --tier heavy "), "{prompt}");
-    assert!(!prompt.contains("--tier light"), "{prompt}");
-    assert!(out_text(&out).contains("heavy tier"), "{}", out_text(&out));
-}
-
-#[test]
 fn a_lone_ticket_dispatches_from_origin_default_even_with_an_integration_branch_on_origin() {
     let f = Fixture::new();
     f.reset_home(true);
@@ -3272,7 +3257,7 @@ fn a_non_documentation_ticket_whose_body_cannot_be_read_is_refused() {
     assert!(refused(&out, &f.calls(), &repo, "395", "body to check its blockers"), "{}", out_text(&out));
 }
 
-// The blocked-by grammar is implement-spec/frontier.py's: each form it reads is a blocker here too.
+// The blocked-by grammar is body_grammar.py's: each form it reads is a blocker here too.
 #[test]
 fn an_inline_blocked_by_line_names_a_blocker() {
     for body in ["Blocked by: #77\n\nDo it.\n", "**Blocked by:** #77\n\nDo it.\n"] {

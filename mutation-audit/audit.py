@@ -115,10 +115,10 @@ def parse_mutmut_results(text):
             **extra,
         )
         rows.append(row)
-    return _stamp_counts(rows, killed_count, survived_count, no_coverage_count)
+    return stamp_counts(rows, killed_count, survived_count, no_coverage_count)
 
 
-def _stamp_counts(rows, killed_count, survived_count, no_coverage_count):
+def stamp_counts(rows, killed_count, survived_count, no_coverage_count):
     """Stamp the run's three counts on every row's `extra`, the keys the
     all-audits driver's mutation tally reads. Both parsers end here."""
     for row in rows:
@@ -150,12 +150,13 @@ def parse_or_inconclusive(text):
     return parse_mutmut_results(text)
 
 
-def _run_bounded(args, target):
+def run_bounded(args, target):
     """Run `args` to completion in its own process group and return the
     `CompletedProcess`. Past `MUTATION_AUDIT_TIMEOUT` seconds (default 3600)
-    the whole group is killed and `Inconclusive` raised: killing only the
-    direct child would leave the processes the tool started running and
-    writing into the audited checkout. A tool that cannot start is
+    the process tree and group are killed and `Inconclusive` raised; on any
+    other interruption they are killed and it is re-raised. Killing only the
+    direct child would leave the tool's processes running and writing into
+    the audited checkout. A tool that cannot start is
     `Inconclusive` too, naming the install command when it is not installed."""
     limit = float(os.environ.get("MUTATION_AUDIT_TIMEOUT", "3600"))
     try:
@@ -173,9 +174,12 @@ def _run_bounded(args, target):
         ) from None
     try:
         out, err = proc.communicate(timeout=limit)
-    except subprocess.TimeoutExpired:
-        os.killpg(proc.pid, signal.SIGKILL)
+    except BaseException as exc:  # a timeout, or this run being interrupted
+        auditlib.kill_tree(proc.pid)
+        os.killpg(proc.pid, signal.SIGKILL)  # reparented members of the group
         proc.communicate()
+        if not isinstance(exc, subprocess.TimeoutExpired):
+            raise
         raise Inconclusive(
             f"`{' '.join(args)}` timed out after {limit:g}s (target {target})"
         ) from None
@@ -194,7 +198,7 @@ def _concurrency():
     return raw
 
 
-def _output_tail(run):
+def output_tail(run):
     return "\n".join((run.stdout + run.stderr).strip().splitlines()[-5:])
 
 
@@ -207,12 +211,12 @@ def run_mutmut(target):
     `target` is for the messages only: what mutmut mutates is the
     `source_paths` config SKILL.md step 3 writes."""
     mutmut = auditlib.python_tool("mutmut", "MUTMUT_BIN")
-    run = _run_bounded([mutmut, "run", "--max-children", _concurrency()], target)
+    run = run_bounded([mutmut, "run", "--max-children", _concurrency()], target)
     if run.returncode != 0:
         raise Inconclusive(
-            f"mutmut run failed (exit {run.returncode}) (target {target}):\n{_output_tail(run)}"
+            f"mutmut run failed (exit {run.returncode}) (target {target}):\n{output_tail(run)}"
         )
-    res = _run_bounded([mutmut, "results", "--all", "true"], target)
+    res = run_bounded([mutmut, "results", "--all", "true"], target)
     if res.returncode != 0:
         raise Inconclusive(
             f"mutmut results failed (exit {res.returncode}): {res.stderr.strip()}"
@@ -289,18 +293,18 @@ def parse_stryker_report(text):
             int(r["extra"]["mutant"].rsplit("#", 1)[1]),
         )
     )
-    return _stamp_counts(rows, killed_count, survived_count, no_coverage_count)
+    return stamp_counts(rows, killed_count, survived_count, no_coverage_count)
 
 
 def js_test_file(target):
-    """The sibling test file of a `.mjs`/`.js` target (`_sibling_tests`' rule),
+    """The sibling test file of a `.mjs`/`.js` target (`sibling_tests`' rule),
     or `None` when the target is not a worthy module or none exists."""
     return next(
-        (t for t in sorted(_sibling_tests(target) or ()) if Path(t).is_file()), None
+        (t for t in sorted(sibling_tests(target) or ()) if Path(t).is_file()), None
     )
 
 
-def run_stryker(target):
+def run_stryker(target, mutate=None):
     """Run the pinned StrykerJS (`$STRYKER_BIN`, else the skills repo's
     `node_modules`, core and tap runner alike) on one `.mjs`/`.js` target,
     from the cwd, and return its JSON report text. Raises `Inconclusive`,
@@ -335,7 +339,7 @@ def run_stryker(target):
             "--coverageAnalysis",
             "perTest",
             "--mutate",
-            target,
+            mutate or target,
             "--testFiles",
             test_file,
             "--reporters",
@@ -343,10 +347,10 @@ def run_stryker(target):
             "--concurrency",
             _concurrency(),
         ]
-        run = _run_bounded(args, target)
+        run = run_bounded(args, target)
         if run.returncode != 0:
             raise Inconclusive(
-                f"stryker run failed (exit {run.returncode}) (target {target}):\n{_output_tail(run)}"
+                f"stryker run failed (exit {run.returncode}) (target {target}):\n{output_tail(run)}"
             )
         try:
             with Path(report).open(encoding="utf-8") as f:
@@ -357,7 +361,7 @@ def run_stryker(target):
             ) from None
 
 
-def _sibling_tests(p):
+def sibling_tests(p):
     """The test paths for a mutation-worthy source module `p` (beside it, or
     under a root `tests/` tree, see below), or `None` when `p` is not a worthy
     source module at all — an `__init__.py`, a test file, or anything under a
@@ -396,7 +400,7 @@ def suggest_candidates(paths):
 
     Pure: a list of repo-relative `.py`/`.mjs`/`.js` paths in, candidate module paths out
     (sorted). A path is a candidate when it's a worthy source module (see
-    `_sibling_tests`) AND one of those test files exists for it in `paths` (the
+    `sibling_tests`) AND one of those test files exists for it in `paths` (the
     mutation tool needs a test suite to mutate against; a module with no tests is not a
     useful target — `no_test_modules` reports those instead). Never errors,
     never falls back to "everything" — an empty input or a repo with no
@@ -405,7 +409,7 @@ def suggest_candidates(paths):
     pathset = set(paths)
     candidates = []
     for p in paths:
-        siblings = _sibling_tests(p)
+        siblings = sibling_tests(p)
         if siblings is not None and siblings & pathset:
             candidates.append(p)
     return sorted(candidates)
@@ -423,7 +427,7 @@ def no_test_modules(paths):
     return sorted(
         p
         for p in paths
-        if (siblings := _sibling_tests(p)) is not None and not (siblings & pathset)
+        if (siblings := sibling_tests(p)) is not None and not (siblings & pathset)
     )
 
 
@@ -432,15 +436,15 @@ def plan(repo):
     (worthy modules with a sibling test, as `suggest_candidates`), `no_tests`
     (worthy modules with none), `total` (the worthy modules), and `siblings`
     ({candidate: its possible sibling test paths, sorted}). The one public
-    entry the all-audits driver reads, so it never reaches `_sibling_tests`.
+    entry the all-audits driver reads, so it never reaches `sibling_tests`.
     """
     paths = _source_paths(repo)
     candidates = suggest_candidates(paths)
     return {
         "candidates": candidates,
         "no_tests": no_test_modules(paths),
-        "total": sum(1 for p in paths if _sibling_tests(p) is not None),
-        "siblings": {c: sorted(_sibling_tests(c)) for c in candidates},
+        "total": sum(1 for p in paths if sibling_tests(p) is not None),
+        "siblings": {c: sorted(sibling_tests(c)) for c in candidates},
     }
 
 

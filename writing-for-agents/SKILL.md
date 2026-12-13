@@ -52,6 +52,10 @@ Every step ends on a **completion criterion**, the condition that tells the agen
 
 The strongest criteria are both checkable and exhaustive.
 
+## Recipe skills
+
+When a change in a repo always spans the same several files, give that repo a **recipe** skill under its own `.claude/skills/`. Its description triggers on the file being edited, and its last line is a checkable completion criterion that names every file the change must touch.
+
 ## When to split
 
 Splitting one document into two spends one of the two loads, so split only when the cut earns it:

@@ -158,7 +158,8 @@ def drain_python(code, tmp_path, **env):
         "-c",
         f"import importlib.util as u\n"
         f"s = u.spec_from_file_location('drain_e2e', {str(DRAIN)!r})\n"
-        f"d = u.module_from_spec(s); s.loader.exec_module(d)\n{code}",
+        f"d = u.module_from_spec(s); s.loader.exec_module(d)\n"
+        f"import drain_dispatch, drain_errors, drain_work\n{code}",
         env=full,
         cwd=tmp_path,
     )
@@ -166,8 +167,8 @@ def drain_python(code, tmp_path, **env):
 
 def test_drain_prompts_say_drain(tmp_path):
     p = drain_python(
-        "print(d.chooser_prompt(5, [], 3)); print('---');"
-        " print(d.nudge_text('stuck', False, 'build'))",
+        "print(drain_dispatch.chooser_prompt(5, [], 3)); print('---');"
+        " print(drain_work.nudge_text('stuck', False, 'build'))",
         tmp_path,
     )
     assert p.returncode == 0, p.stderr
@@ -184,7 +185,7 @@ def test_a_hung_herdr_stops_drains_probe_naming_herdr(tmp_path):
     herdr.write_text("#!/bin/sh\nexec sleep 30\n")
     herdr.chmod(0o755)
     p = drain_python(
-        "try:\n    d.agent_info('skills-9')\nexcept d.DrainStop as e:\n"
+        "try:\n    drain_dispatch.agent_info('skills-9')\nexcept drain_errors.DrainStop as e:\n"
         "    print('stopped:', e)\n",
         tmp_path,
         PATH=f"{fakebin}:{os.environ['PATH']}",

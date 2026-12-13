@@ -171,7 +171,7 @@ def test_mutation_audit_plan_is_the_one_planning_interface(tmp_path):
     plan = _load("mutation-audit/audit.py").plan(str(tmp_path))
     assert set(plan) == {"candidates", "no_tests", "total", "siblings"}
     driver_source = (ROOT / "all-audits/driver.py").read_text(encoding="utf-8")
-    assert "_sibling_tests" not in driver_source
+    assert "sibling_tests(" not in driver_source
 
 
 def test_comment_audit_answer_key_carries_the_three_mis_cuts():

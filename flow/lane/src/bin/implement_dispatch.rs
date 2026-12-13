@@ -8,7 +8,8 @@ use lane::runner::{
     self, quiet_ok_bounded, quiet_ok_timeout, quiet_stdout_bounded, quiet_stdout_timeout, run_in_timeout, run_timeout, stdout_bounded,
     CommandOutput,
 };
-use lane::{git_origin, herdr, proc_info, safe_print, safe_println, sessions, worktree};
+use lane::ticket_body::{bare_refs, declared_blockers, heading_text, visible_lines, Declared};
+use lane::{exploration, git_origin, herdr, proc_info, safe_print, safe_println, sessions, worktree};
 use serde_json::Value;
 use std::env;
 use std::os::unix::fs::PermissionsExt;
@@ -128,6 +129,15 @@ merge-cleanup reads (#1464). A clump split between bases, or a parent that
 cannot be read while some origin/spec-* exists, refuses. Every other ticket
 branches from origin/<default> with no base recorded, as before.
 
+A slice's brief also links the spec run's exploration summary (a one-slice
+spec's too, found by the ticket's parent when --run is given): the newest
+comment on spec #<p>, by an owner, member or collaborator and not minimized,
+holding the `<!-- exploration-summary <sha> -->` line that
+implement-spec/contradictions.py --comment writes. The brief stamps it "as of
+commit <sha>" and says the code wins over it. The report says which was
+found: its url, `none on #<p>`, or `not read from #<p> (why)`; neither of the
+last two refuses the dispatch.
+
 The controller is --controller, else the herdr agent name of the Claude
 session running this (the nearest ancestor process whose
 ~/.claude/sessions/<pid>.json is live, its procStart matching; its sessionId
@@ -182,7 +192,7 @@ window and does not close it.
 
 A ticket with an open blocker is refused: GitHub's own blocked-by edges (every
 page), and each #<n> in the ticket's `Blocked by` (the heading or the inline
-form, read as implement-spec/frontier.py reads them). A blocker that is
+form, read as body_grammar.py reads them). A blocker that is
 another ticket of the clump, or that landed on the slice's integration branch,
 is not one. A blocker that cannot be read, a blocker in another repo, and a
 ticket declaring its blockers twice refuse; so does a body that cannot be
@@ -1247,7 +1257,13 @@ fn record_base(primary: &str, branch: &str, spec: &str) -> std::io::Result<Comma
 /// A plain dispatch's one-line brief, what a pane is prompted with and what
 /// `--subagent` prints. A subagent's controller is the bare word `subagent`;
 /// a session name is quoted, since it can hold spaces.
-fn plain_brief(args: &Args, ns: &[String], tickets: &[Ticket], tier: &str, controller: &str, base: &Base, waived_note: &str) -> String {
+/// The notes this run read, each empty or ` -- `-led, for the brief's tail.
+struct Notes<'a> {
+    summary: &'a str,
+    waived: &'a str,
+}
+
+fn plain_brief(args: &Args, ns: &[String], tickets: &[Ticket], tier: &str, controller: &str, base: &Base, notes: &Notes) -> String {
     let controller = if args.subagent { controller.to_string() } else { format!("\"{controller}\"") };
     // The whole clump, lowest first: the worker builds every ticket in it and
     // its one PR closes them all.
@@ -1260,7 +1276,8 @@ fn plain_brief(args: &Args, ns: &[String], tickets: &[Ticket], tier: &str, contr
     // Only a clump carries the note: a lone ticket has no internal blockers,
     // no sibling shas and one report already.
     let note = if ns.len() > 1 { CLUMP_NOTE } else { "" };
-    format!("/implement {} --tier {tier} --controller {controller}{marker}{run_flag}{base_note}{note}{waived_note}", ns.join(" "))
+    let Notes { summary, waived } = notes;
+    format!("/implement {} --tier {tier} --controller {controller}{marker}{run_flag}{base_note}{summary}{note}{waived}", ns.join(" "))
 }
 
 /// How many slices spec `#<n>` has: its sub-issues, open or closed, the
@@ -1455,7 +1472,7 @@ enum BodyParent {
 /// a `Part of #<n>` line, a `Part of` line linking this repo's issue, or a
 /// `#<n>` or such link under a `Parent` heading. Quoted lines are skipped.
 ///
-/// `Here` is the number `implement-spec/frontier.py`'s `_parent_number`
+/// `Here` is the number `body_grammar.py`'s `_parent_number`
 /// returns: a change to one is a change to both. The other two split
 /// differently from its `None` and its raise: an empty or prose `Parent`
 /// section is `Absent` here and raises there, and a prose `Part of` line
@@ -1553,117 +1570,8 @@ fn slice_base(primary: &str, slug: &str, ns: &[String]) -> Result<Base, String> 
     })
 }
 
-/// Fenced, indented and blockquoted lines are quotation, never a ticket's own
-/// declaration. A port of `implement-spec/frontier.py`'s `visible()`: a
-/// change to one is a change to both.
-fn visible_lines(body: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let mut fence: Option<(char, usize)> = None;
-    for line in body.lines() {
-        let t = line.trim_start_matches(' ');
-        let indent = line.len() - t.len();
-        let run = |c: char| t.chars().take_while(|x| *x == c).count();
-        let marker = if indent <= 3 { ['`', '~'].into_iter().find(|c| run(*c) >= 3).map(|c| (c, run(c))) } else { None };
-        match (fence, marker) {
-            (None, Some(m)) => fence = Some(m),
-            (None, None) => {
-                let quoted = line.starts_with("    ") || line.starts_with('\t') || (indent <= 3 && t.starts_with('>'));
-                if !quoted {
-                    out.push(line);
-                }
-            }
-            // A closer carries no info string and is at least as long.
-            (Some((c, n)), Some((mc, mn))) if mc == c && mn >= n && t[mn..].trim().is_empty() => fence = None,
-            (Some(_), _) => {}
-        }
-    }
-    out
-}
-
-/// An ATX heading (up to three spaces of indent): its text, else `None`.
-fn heading_text(line: &str) -> Option<&str> {
-    let t = line.trim_start_matches(' ');
-    let hashes = t.chars().take_while(|c| *c == '#').count();
-    ((line.len() - t.len()) <= 3 && (1..=6).contains(&hashes) && t[hashes..].starts_with([' ', '\t']) && !t[hashes..].trim().is_empty())
-        .then(|| t[hashes..].trim())
-}
-
-/// The rest of an inline `Blocked by: ...` / `**Blocked by:** ...` line.
-fn inline_blocked_by(line: &str) -> Option<String> {
-    let t = line.trim_start_matches(' ');
-    if line.len() - t.len() > 3 || t.starts_with('\t') {
-        return None;
-    }
-    let skip = |s: &'static str, t: &str| -> String { t.trim_start_matches(|c: char| s.contains(c)).to_string() };
-    let mut rest = t.strip_prefix("**").or_else(|| t.strip_prefix("__")).or_else(|| t.strip_prefix(['*', '_'])).unwrap_or(t).trim_start_matches([' ', '\t']).to_string();
-    let lower = rest.to_lowercase();
-    if !lower.starts_with("blocked by") {
-        return None;
-    }
-    rest = rest["blocked by".len()..].to_string();
-    rest = skip(" \t:*_", &rest);
-    Some(rest.trim().to_string())
-}
-
-/// What a ticket's body declares about its blockers.
-#[derive(Debug, PartialEq)]
-enum Declared {
-    /// No `Blocked by` of any form: silence, not "none".
-    Silent,
-    /// More than one declaration: which is the ticket's own cannot be told.
-    Ambiguous,
-    /// The one declaration's text.
-    Text(String),
-}
-
-/// `implement-spec/frontier.py`'s `blocked_by_section`, ported: the lines
-/// under a `## Blocked by` heading up to the next heading, or the rest of an
-/// inline `Blocked by:` line in the preamble. A change to one is a change to
-/// both.
-fn declared_blockers(body: &str) -> Declared {
-    let lines = visible_lines(body);
-    let mut answers: Vec<String> = Vec::new();
-    for (i, l) in lines.iter().enumerate() {
-        if heading_text(l).is_some_and(|h| h.trim_end_matches(':').trim().eq_ignore_ascii_case("blocked by")) {
-            let section: Vec<&str> = lines[i + 1..].iter().copied().take_while(|r| heading_text(r).is_none()).collect();
-            answers.push(section.join("\n").trim().to_string());
-        }
-    }
-    for l in &lines {
-        if heading_text(l).is_some() {
-            break;
-        }
-        if let Some(text) = inline_blocked_by(l) {
-            answers.push(text);
-        }
-    }
-    match answers.len() {
-        0 => Declared::Silent,
-        1 => Declared::Text(answers.remove(0)),
-        _ => Declared::Ambiguous,
-    }
-}
-
-/// The bare `#<n>` references in a declaration's text: not `a/b#7`, not
-/// inside a word.
-fn bare_refs(text: &str) -> Vec<String> {
-    let mut refs: Vec<String> = Vec::new();
-    let bytes = text.as_bytes();
-    for (i, b) in bytes.iter().enumerate() {
-        if *b != b'#' {
-            continue;
-        }
-        let prev_ok = i == 0 || !(bytes[i - 1].is_ascii_alphanumeric() || matches!(bytes[i - 1], b'_' | b'/' | b'#' | b'-'));
-        let digits: String = text[i + 1..].chars().take_while(char::is_ascii_digit).collect();
-        if prev_ok && !digits.is_empty() && !refs.contains(&digits) {
-            refs.push(digits);
-        }
-    }
-    refs
-}
-
 /// The ticket numbers whose PR merged into `spec-<p>`: each merged PR's bare
-/// `Closes #<n>` body lines, as `implement-spec/frontier.py`'s `fetch_landed`
+/// `Closes #<n>` body lines, as `frontier_fetch.py`'s `fetch_landed`
 /// reads them (GitHub's closing references stay empty for a PR into a
 /// non-default branch). A slice merged there stays open until the
 /// integration PR closes it, so open alone would stall every dependent slice
@@ -2530,6 +2438,14 @@ fn run() -> Result<(), ExitCode> {
         Base::Slice { spec } => landed_on(&slug, spec).map_err(die_read_failed)?,
         _ => Vec::new(),
     };
+    // A one-slice spec has no integration branch to name it, so a spec run's
+    // dispatch (--run) asks for the parent.
+    let summary_spec = match (&base, mode) {
+        (Base::Slice { spec }, _) => Ok(Some(spec.clone())),
+        (_, Mode::Plain) if args.run.is_some() => parent_of(&slug, &n),
+        _ => Ok(None),
+    };
+    let (summary_line, summary_note) = exploration::lines(&slug, summary_spec, gh_query_timeout());
     // What a waiver let past: the report's line and the brief's note.
     let (mut waived_lines, mut waived_note) = (Vec::new(), String::new());
     for (t, body) in &bodies {
@@ -2652,7 +2568,7 @@ fn run() -> Result<(), ExitCode> {
         if let Err(why) = ensure_workspaces_ignored(&primary, "agent") {
             return Err(claim.fail("ignoring the workspace path", &why));
         }
-        let brief = plain_brief(&args, &ns, &tickets, tier, &controller, &base, &waived_note);
+        let brief = plain_brief(&args, &ns, &tickets, tier, &controller, &base, &Notes { summary: &summary_note, waived: &waived_note });
         let notes = ticket_notes(&tickets);
         let merger = if chris_merges { ", Chris merges" } else { "" };
         safe_println!(
@@ -2662,6 +2578,9 @@ fn run() -> Result<(), ExitCode> {
         );
         safe_println!("branch:   {branch} (not created; the subagent switches to it)");
         for line in &waived_lines {
+            safe_println!("{line}");
+        }
+        if let Some(line) = &summary_line {
             safe_println!("{line}");
         }
         safe_println!("slice prompt:");
@@ -2797,7 +2716,7 @@ fn run() -> Result<(), ExitCode> {
                 _ => String::new(),
             };
             (
-                plain_brief(&args, &ns, &tickets, tier, &controller, &base, &waived_note),
+                plain_brief(&args, &ns, &tickets, tier, &controller, &base, &Notes { summary: &summary_note, waived: &waived_note }),
                 format!("{tier} tier{strip_note}{merger}{run_note}{base_desc}"),
             )
         }
@@ -2927,6 +2846,9 @@ fn run() -> Result<(), ExitCode> {
     safe_println!("{}", send_to_line(session.as_deref(), mode.branch_prefix(), &n));
     safe_println!("cleanup:  {cleanup}");
     for line in &waived_lines {
+        safe_println!("{line}");
+    }
+    if let Some(line) = &summary_line {
         safe_println!("{line}");
     }
     // No sub-issue is refused and more than one is an integration branch, so a

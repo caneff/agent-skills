@@ -3,13 +3,17 @@
 #   ~/.agents/skills  canonical real bodies
 #   ~/.claude/skills  symlinks -> ../../.agents/skills/<name>
 #
+# It also lists repo-local skills under $SRC_ROOT/*/{.claude,.agents}/skills
+# whose name a global skill has. Report-only: --fix never touches them.
+#
 # Usage: skills-sync.sh [--fix] [--self-test]
-# Dirs are overridable via AGENTS/CLAUDE env (used by --self-test).
+# Dirs are overridable via AGENTS/CLAUDE/SRC_ROOT env (used by --self-test).
 set -euo pipefail
 shopt -s nullglob
 
 : "${AGENTS:=$HOME/.agents/skills}"
 : "${CLAUDE:=$HOME/.claude/skills}"
+: "${SRC_ROOT:=$HOME/src}"
 
 # A body Claude Code loads from the skills dir: a skill (SKILL.md) or a
 # function-hook plugin (.claude-plugin/plugin.json).
@@ -65,11 +69,31 @@ scan() {
       [ "$fix" = fix ] && ln -s "../../.agents/skills/$n" "$CLAUDE/$n"
     fi
   done
+  # a dry run's last `[ "$fix" = fix ] &&` is false; errexit must not end the run
+  return 0
+}
+
+# A repo-local skill named like a global one can run in its place, unannounced.
+shadows() {
+  local d n g
+  if [ ! -d "$SRC_ROOT" ] || [ ! -r "$SRC_ROOT" ]; then
+    echo "shadows not checked: $SRC_ROOT is not a readable directory" >&2
+    return 0
+  fi
+  for d in "$SRC_ROOT"/*/.claude/skills/* "$SRC_ROOT"/*/.agents/skills/*; do
+    is_body "$d" || continue; n=$(basename "$d")
+    for g in "$AGENTS/$n" "$CLAUDE/$n"; do
+      is_body "$g" || continue
+      # a repo link to the global body itself runs the same skill
+      [ "$d" -ef "$g" ] || echo "SHADOWS_GLOBAL $n ($d)"
+      break
+    done
+  done
 }
 
 self_test() {
   local T; T=$(mktemp -d)
-  export AGENTS="$T/.agents/skills" CLAUDE="$T/.claude/skills"
+  export AGENTS="$T/.agents/skills" CLAUDE="$T/.claude/skills" SRC_ROOT="$T/src"
   mkdir -p "$AGENTS" "$CLAUDE"
   mk() { mkdir -p "$1"; echo 'name: x' > "$1/SKILL.md"; }
   mkplug() { mkdir -p "$1/.claude-plugin"; echo '{}' > "$1/.claude-plugin/plugin.json"; }
@@ -101,8 +125,22 @@ self_test() {
   # so this must not be swept into NOT_A_BODY
   mk "$AGENTS/misaimed"; ln -s "../../.agents/skills/typo-nonexistent" "$CLAUDE/misaimed"
 
-  local out; out=$(scan nofix)
-  local fail=0
+  # NO_SYMLINK on the body that sorts last, which ends scan's last loop
+  mk "$AGENTS/zz-last"
+  # SHADOWS_GLOBAL: a repo-local skill under either layout with a global name
+  mk "$SRC_ROOT/repo-a/.claude/skills/ok"
+  mk "$SRC_ROOT/repo-b/.agents/skills/nolink"
+  # a global name that only ~/.claude/skills holds still counts
+  mk "$SRC_ROOT/repo-b/.claude/skills/realdir"
+  # not reported: a name no global skill has, a directory that is no skill, and
+  # a repo link to the global body itself, which runs the same skill
+  mk "$SRC_ROOT/repo-a/.claude/skills/local-only"
+  mkdir -p "$SRC_ROOT/repo-a/.claude/skills/wrong"
+  mkdir -p "$SRC_ROOT/repo-c/.claude/skills"; ln -s "$AGENTS/ok" "$SRC_ROOT/repo-c/.claude/skills/ok"
+
+  local out fail=0
+  run() { bash "${BASH_SOURCE[0]}" "$@"; }
+  out=$(run) || { echo "FAIL: dry run exited $?"; fail=1; }
   check() { grep -q "^$1\$" <<<"$out" || { echo "FAIL: expected '$1'"; fail=1; }; }
   check "NO_SYMLINK nolink"
   check "NOT_SYMLINK realdir"
@@ -114,9 +152,20 @@ self_test() {
   check "NOT_A_BODY nomarker"
   check "NOT_A_BODY danglejson"
   check "BROKEN_LINK misaimed"
+  local want_shadows got_shadows
+  shadow_lines() { grep '^SHADOWS_GLOBAL ' <<<"$1" | sort; }
+  want_shadows="SHADOWS_GLOBAL nolink ($SRC_ROOT/repo-b/.agents/skills/nolink)
+SHADOWS_GLOBAL ok ($SRC_ROOT/repo-a/.claude/skills/ok)
+SHADOWS_GLOBAL realdir ($SRC_ROOT/repo-b/.claude/skills/realdir)"
+  got_shadows=$(shadow_lines "$out") || true
+  [ "$got_shadows" = "$want_shadows" ] || { echo "FAIL: shadow report was:"; echo "$got_shadows"; fail=1; }
 
-  scan fix >/dev/null
-  local out2; out2=$(scan nofix)
+  local fixed out2 missing
+  fixed=$(run --fix) || { echo "FAIL: --fix exited $?"; fail=1; }
+  out2=$(run) || { echo "FAIL: dry run after --fix exited $?"; fail=1; }
+  # no ~/src to read is said, not passed off as "no shadows"
+  missing=$(SRC_ROOT="$T/no-such-dir" run 2>&1) || { echo "FAIL: run without SRC_ROOT exited $?"; fail=1; }
+  grep -qF "shadows not checked: $T/no-such-dir " <<<"$missing" || { echo "FAIL: unreadable SRC_ROOT was not reported"; fail=1; }
   for code in "NO_SYMLINK nolink" "NOT_SYMLINK realdir" "WRONG_TARGET wrong (../../.agents/skills/ok)" "BROKEN_LINK misaimed"; do
     grep -q "^$code\$" <<<"$out2" && { echo "FAIL: '$code' survived --fix"; fail=1; }
   done
@@ -132,6 +181,9 @@ self_test() {
   grep -q "^NOT_A_BODY danglejson\$" <<<"$out2" || { echo "FAIL: 'NOT_A_BODY danglejson' missing after --fix"; fail=1; }
   [ -L "$CLAUDE/nomarker" ] || { echo "FAIL: nomarker link removed by --fix"; fail=1; }
   [ -L "$CLAUDE/danglejson" ] || { echo "FAIL: danglejson link removed by --fix"; fail=1; }
+  # shadows are report-only: --fix still lists them and moves nothing
+  [ "$(shadow_lines "$fixed")" = "$want_shadows" ] || { echo "FAIL: --fix did not list the shadows"; fail=1; }
+  [ -f "$SRC_ROOT/repo-a/.claude/skills/ok/SKILL.md" ] && [ ! -L "$SRC_ROOT/repo-a/.claude/skills/ok" ] || { echo "FAIL: --fix touched a repo-local skill"; fail=1; }
 
   rm -rf "$T"
   [ "$fail" = 0 ] && { echo "self-test OK"; return 0; } || { echo "self-test FAILED"; return 1; }
@@ -140,8 +192,8 @@ self_test() {
 main() {
   case "${1:-}" in
     --self-test) self_test ;;
-    --fix)       scan fix ;;
-    "") scan nofix ;;
+    --fix)       scan fix; shadows ;;
+    "") scan nofix; shadows ;;
     *) echo "usage: skills-sync.sh [--fix] [--self-test]" >&2; exit 2 ;;
   esac
 }

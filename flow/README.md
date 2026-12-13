@@ -11,7 +11,7 @@ every commit here is a backup.
 | Repo path | Live location | What it is |
 |---|---|---|
 | `bin/issue-counts` | `~/.local/bin/issue-counts` | Open-issue counts per wayfinder group for the current repo |
-| `bin/repo-hygiene` | `~/.local/bin/repo-hygiene` | What a repo's tracker and checkout have left lying around: dirty worktrees with no PR, stale branches, red scheduled runs, unlabelled and unread bot tickets, big ignored folders. Lists, never deletes; a check that cannot run says so and exits 3 (#2013) |
+| `bin/repo-hygiene` | `~/.local/bin/repo-hygiene` | What a repo's tracker and checkout have left lying around: dirty worktrees with no PR, stale branches, stale or conflicting open PRs, red scheduled runs, unlabelled and unread bot tickets, big ignored folders. Lists, never deletes; a check that cannot run says so and exits 3 (#2013) |
 | `bin/automode-entry` | `~/.local/bin/automode-entry` | Add, edit or remove autoMode entries in `claude/settings.json` in place, then commit and push (`add`, or `open` then `apply`) |
 | `bin/wsl-interop-repoint.sh` | not linked: `env.BASH_ENV` in `claude/settings.json` and a line in `~/.bashrc` source it | Moves a dead `WSL_INTEROP` to a socket reaching a user session in each new shell, and again at each `claude` launch through a `claude` function (#1625); defines `rg` so a bare call on a socket stdin searches the current directory (#2377) |
 | `bin/windows-session-exec` | not linked: an MCP server entry in `~/.claude.json` names it as its command | Runs a Windows MCP server on a socket reaching a user session, even when it inherits a live session-0 one (#1625, #2201) |
@@ -21,6 +21,7 @@ every commit here is a backup.
 | `claude/CLAUDE.md` | `~/.claude/CLAUDE.md` | Claude Code's global instructions: imports `RULES.md`, then Claude-only wording and the vault rules |
 | `claude/settings.json` | `~/.claude/settings.json` | Harness config: hooks, permissions |
 | `claude/settings.local.json` | `~/.claude/settings.local.json` | Machine-local overrides |
+| `claude/output-styles/quill.md` | `~/.claude/output-styles/quill.md` | The Quill output style |
 | `mods/*` | loaded in place via `CLAUDE_CODE_PLUGIN_DIRS` (`settings.json` `env`) and `--plugin-dir` (`implement-dispatch`) | Claude Code mods (hooks plugins), tested by `tests/all.sh` through `claude plugin test` |
 | `claude/hooks/*` | called in place by `settings.json` (no link) | git guardrail, landed-refresh hooks; `warn-cwd-drift.sh` warns when a Bash call leaves the cwd in a worktree or scratch checkout that is not the session's own (#1626) |
 | `agy/` | `~/.gemini/config/plugins/chris-flow` | Antigravity CLI (`agy`) plugin: global rules + Quill voice (`rules/AGENTS.md`), `diff-reviewer` subagent (`agents/diff-reviewer.md`), and hook adapters (`hooks.json`, `hooks/*.py`) reusing `claude/hooks/*` |

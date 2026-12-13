@@ -3,12 +3,16 @@
 
   repo-hygiene [--repo <checkout>] [--stale-days N] [--min-ignored-mb N]
 
-Runs on one repo (default: the current directory's) and prints six sections:
+Runs on one repo (default: the current directory's) and prints seven sections:
 
   worktrees           linked worktrees with uncommitted work and no open PR
   branches            local branches merged into origin/<default> or whose PR
                       merged at this exact tip (a squash merge), and branches
                       with no commit for --stale-days (default 30) and no open PR
+  open PRs            open PRs not updated for --stale-days, or in conflict with
+                      their base. A PR whose conflict state GitHub has still not
+                      computed on a second ask is listed as unknown. Nothing is
+                      rebased or closed
   scheduled runs      the latest scheduled workflow run of each workflow, when red
   unlabelled tickets  open tickets with no label
   bot tickets         open tickets a bot filed that have no comment and no assignee
@@ -34,9 +38,12 @@ import re
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 NOT_RUN_EXIT = 3
+# GitHub works out `mergeable` only once asked, and answers UNKNOWN until it has.
+MERGEABLE_WAIT_S = 3
 RED = {"failure", "timed_out", "startup_failure", "cancelled", "action_required"}
 
 
@@ -136,13 +143,18 @@ def check_worktrees(repo, slug, args):
     return found
 
 
+def stale_before(args):
+    """The epoch second a last change must be older than to count as --stale-days old."""
+    return time.time() - args.stale_days * 86400
+
+
 def check_branches(repo, slug, args):
     base = f"origin/{default_branch(repo)}"
     heads, tips = open_pr_heads(need(slug)), merged_pr_tips(slug)
     in_use = {b for _, b in worktrees(repo) if b}
     current = git(repo, "branch", "--show-current").strip()
     merged = set(git(repo, "branch", "--merged", base, "--format=%(refname:short)").split())
-    found, cutoff = [], time.time() - args.stale_days * 86400
+    found, cutoff = [], stale_before(args)
     skip = {base.removeprefix("origin/"), current} | in_use
     for line in git(repo, "for-each-ref", "refs/heads",
                     "--format=%(refname:short) %(objectname) %(committerdate:unix)").splitlines():
@@ -159,6 +171,27 @@ def check_branches(repo, slug, args):
         elif int(stamp) < cutoff and name not in heads:
             found.append(f"{name}: unmerged, no commit for {args.stale_days}+ days, no open PR"
                          f" (no delete proposed: its commits are on no merged PR)")
+    return found
+
+
+def check_open_prs(repo, slug, args):
+    fields = "number,title,url,updatedAt,mergeable"
+    prs = gh_list(slug, "pr", fields, "--state", "open")
+    if any(p["mergeable"] == "UNKNOWN" for p in prs):
+        time.sleep(MERGEABLE_WAIT_S)
+        prs = gh_list(slug, "pr", fields, "--state", "open")
+    found, cutoff = [], stale_before(args)
+    for p in prs:
+        why = []
+        updated = datetime.fromisoformat(p["updatedAt"]).timestamp()
+        if updated < cutoff:
+            why.append(f"untouched for {int((time.time() - updated) // 86400)} days")
+        if p["mergeable"] == "CONFLICTING":
+            why.append("in conflict")
+        elif p["mergeable"] != "MERGEABLE":
+            why.append("conflict state unknown")
+        if why:
+            found.append(f"#{p['number']} {p['title']}  ({', '.join(why)}) {p['url']}")
     return found
 
 
@@ -222,6 +255,7 @@ def check_ignored(repo, slug, args):
 CHECKS = [
     ("worktrees", check_worktrees),
     ("branches", check_branches),
+    ("open PRs", check_open_prs),
     ("scheduled runs", check_runs),
     ("unlabelled tickets", check_unlabelled),
     ("bot tickets", check_bot),

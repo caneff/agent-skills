@@ -296,3 +296,22 @@ So every write replaced the link and left the repo file stale: linking this file
 `flow/install.sh` links Claude's does not work. The system calls behind the write were not
 traced. A `/config` change and an `altScreenMode` write on quit were not probed. A symlinked
 parent directory was not tried.
+
+## 12. The unsandboxed audit launch (#2478)
+
+`agy_audit.audit` (`common/agy_audit.py`, beside the size-capped `agy_session.py`) starts one
+long audit session. Its docstring holds the launch contract: argv, no sandbox, the timeout and
+its 30 s grace, no budget, and what it returns. This section keeps the evidence.
+
+Why no sandbox (probed 2026-12-11): a sandboxed `agy` command cannot read `~/.agents/skills`
+and cannot reach the network, both of which an audit needs.
+
+- A command matching an `ask` rule in `~/.gemini/antigravity-cli/settings.json` (`rm -rf`,
+  `sudo`, `git clean`, `git reset --hard`, ...) ends the session in print mode (live check,
+  2026-12-13, sudoku-kit at `5d48667`, `test-audit`). The child ran `uv run`, which made a
+  `.venv`, and then tried `rm -rf .venv && git status`. The CLI log said `Print mode:
+  soft-denying tool confirmation "Bash" at step 114`. Step 114 was the transcript's last,
+  after 371 s, and no manifest was written. `agy` still reported `SUCCESS` and exited 0,
+  with `denied_actions: [command]` in its JSON. So the audit prompt tells the child to
+  delete nothing and run no confirmation-gated command (`all-audits/agy_half.py`
+  `AGY_PROMPT_INSTRUCTION`). The driver reports such a run as `no manifest`.

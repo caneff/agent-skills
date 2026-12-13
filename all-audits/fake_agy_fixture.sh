@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Test fixture: a fake `agy` binary for the second-opinion tests (#2479). The
+# prompt is the argument after `-p`; every audit it names writes a report and
+# the manifest the prompt asked for, so one run covers any --only list.
+# FAKE_AGY_NOOP=1: write nothing (no manifest).
+# FAKE_AGY_MISSING_REPORT=1: write a manifest whose report_path names no file.
+# FAKE_AGY_FINDINGS_FILE=<file>: copy it to findings.jsonl beside the report.
+# FAKE_AGY_EXIT=<n>: exit n after writing.
+# FAKE_AGY_SLEEP=<s>: sleep s seconds first, then exit 0 (past a short
+# --print-timeout, as agy does when it cancels a turn).
+# FAKE_AGY_QUOTA=1: print a quota refusal and exit 1, writing nothing.
+# FAKE_AGY_STARTS=<file>: every start appends its prompt's first line.
+# FAKE_AGY_FLAGS=<file>: every start appends its argv less the prompt.
+# FAKE_AGY_PROMPTS=<file>: every start appends its whole prompt.
+set -euo pipefail
+prompt="" flags=()
+while [ $# -gt 0 ]; do
+  if [ "$1" = "-p" ]; then prompt="$2"; shift 2; else flags+=("$1"); shift; fi
+done
+
+[ -z "${FAKE_AGY_STARTS:-}" ] || printf '%s\n' "$(printf '%s' "$prompt" | head -1)" >>"$FAKE_AGY_STARTS"
+[ -z "${FAKE_AGY_FLAGS:-}" ] || printf '%s\n' "${flags[*]}" >>"$FAKE_AGY_FLAGS"
+[ -z "${FAKE_AGY_PROMPTS:-}" ] || printf '%s\n' "$prompt" >>"$FAKE_AGY_PROMPTS"
+
+[ -z "${FAKE_AGY_SLEEP:-}" ] || { sleep "$FAKE_AGY_SLEEP"; exit 0; }
+[ -z "${FAKE_AGY_QUOTA:-}" ] || { echo "RESOURCE_EXHAUSTED: quota reached"; exit 1; }
+[ -z "${FAKE_AGY_NOOP:-}" ] || exit 0
+
+manifest="$(printf '%s' "$prompt" | grep -oP 'write a manifest to \K\S+' || true)"
+[ -n "$manifest" ] || exit 0
+dir="$(dirname "$manifest")/report"
+mkdir -p "$dir"
+[ -n "${FAKE_AGY_MISSING_REPORT:-}" ] || echo '<html><body>agy report</body></html>' >"$dir/report.html"
+[ -z "${FAKE_AGY_FINDINGS_FILE:-}" ] || cp "$FAKE_AGY_FINDINGS_FILE" "$dir/findings.jsonl"
+printf '{"report_path": "%s/report.html", "count": 1, "headline": "agy found one"}\n' "$dir" >"$manifest"
+exit "${FAKE_AGY_EXIT:-0}"

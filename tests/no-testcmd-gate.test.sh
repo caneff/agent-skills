@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # #1881: a repo's merge gate is the command its AGENTS.md `## End-to-end seam`
 # section names; no merge path reads `git config land.testcmd` (Chris, 2026-11-14;
-# drain/drain_test.py pins it). Only the files that state that fact may name the
+# drain/drain_seam_test.py pins it). Only the files that state that fact may name the
 # key, and each sentence there that names it must say it is not read. Both
 # `git grep` outcomes are checked: exit 1 (no match) is the only clean "none";
 # any other non-zero exit fails, never reads as an empty result.
@@ -11,7 +11,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root" || exit 1
 # Dated research notes record history and are exempt by name, so a new note
 # naming the key as the gate is caught.
-allowed='^(flow/claude/WORKFLOW\.md|drain/drain_test\.py|setup-python-repo/SKILL\.md|tests/no-testcmd-gate\.test\.sh|docs/research/2026-09-10-progressive-disclosure-split-report\.md|docs/research/2026-09-10-rule-contradictions\.md|docs/research/2026-10-08-test-smell-gaps\.md|docs/research/2026-10-09-impacted-test-selection\.md)$'
+allowed='^(flow/claude/WORKFLOW\.md|drain/drain_seam_test\.py|setup-python-repo/SKILL\.md|tests/no-testcmd-gate\.test\.sh|docs/research/2026-09-10-progressive-disclosure-split-report\.md|docs/research/2026-09-10-rule-contradictions\.md|docs/research/2026-10-08-test-smell-gaps\.md|docs/research/2026-10-09-impacted-test-selection\.md)$'
 files=$(git grep -l 'land\.testcmd'); rc=$?
 if [ "$rc" -gt 1 ]; then echo "FAIL: git grep errored (rc=$rc)" >&2; exit 1; fi
 bad=$(printf '%s\n' "$files" | grep -v '^$' | grep -Ev "$allowed" || true)

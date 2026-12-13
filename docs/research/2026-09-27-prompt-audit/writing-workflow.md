@@ -23,6 +23,8 @@ Target model for every judgment: Claude Opus 5.5. Method: the bundled `claude-ap
 
 ## `batch-5:M25` — codebase-design/SKILL.md:67-95
 
+> **Superseded by #2446** (rulings made with Chris, 2026-12-11): the section is restored verbatim from upstream. Keep it through upstream syncs.
+
 - **Confidence:** Medium · **vendored:** mattpocock/skills
 - **Pattern:** G2 explaining what the model already knows
 - **Evidence:** "Designing for testability … Accept dependencies, don't create them … Return results, don't produce side effects" (two TS examples)

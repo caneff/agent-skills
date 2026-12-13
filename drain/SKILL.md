@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 `/drain [--once] [--max <n>] [--anchor <n>] [--bundle-max <k>] [--repo <path>]`
 starts `drain`. What a drain does, picks, merges and refuses is
-the docstring of `drain/drain.py` (#1403); this skill restates none of it.
+`drain/CONTRACT.md` (#1403); this skill restates none of it.
 
 `/drain status` starts nothing: it is the `## Status` section. So is a `/drain` with
 no flags while `job-run --status drain-<repo-short>` says `alive` (that run's
@@ -21,7 +21,7 @@ drain gates each merge on the command a repo declares in its
 `AGENTS.md` § End-to-end seam, run on the PR merged into current main.
 Exit 0 merges.
 **Exit 75** (`EX_TEMPFAIL`, "try again later") says "not now": drain defers
-the PR and tries it again later, as `drain/drain.py`'s docstring states
+the PR and tries it again later, as `drain/CONTRACT.md` states
 (#2035). A worker's own run and a session controller's merge run read it
 the same way (`implement/SKILL.md` § Review step 3 and § The merge step 3,
 #2038). Every other non-zero exit is a failed build. A repo's step that
@@ -117,7 +117,7 @@ the report with every bundle this drain worked, one per
 then the summary:
 
 - **merged**: each ticket set with its PR and squash sha.
-  A repo's post-merge deploy (`drain.py`'s docstring) leaves indented
+  A repo's post-merge deploy (`drain/CONTRACT.md`) leaves indented
   `deploy: <line>` lines under its ticket set: what the deploy owes by eye. Carry
   each one into the report under that ticket set, verbatim.
 - **closed, no PR**: each ticket set with how drain recorded it, as printed:
@@ -135,7 +135,7 @@ then the summary:
   built afresh. A `kept:` line is the same ticket with an open PR, left alone.
 - **stopped**: the reason, when drain printed one.
 - **ended**: the closing `ended: <cause>` line, as printed (its causes are
-  in the `drain/drain.py` docstring), then each `passed over:` ticket with
+  in `drain/CONTRACT.md`), then each `passed over:` ticket with
   its reason. The `unresolved at start:` lines are not repeated here: the
   `passed over:` lines carry the same reasons. It is not a stop: an empty
   queue exits 0.

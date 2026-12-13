@@ -22,10 +22,9 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 # copy rather than ever touching this real checkout.
 scratch_repo() { # scratch_repo <dir> -> writes a patched backup-sync.sh + fixtures, git-inits it
   local dir="$1"
-  mkdir -p "$dir/claude/output-styles" "$dir/vscode" "$dir/fake-vscode" "$dir/agy"
+  mkdir -p "$dir/claude" "$dir/vscode" "$dir/fake-vscode" "$dir/agy"
   printf '{"agy":"repo"}\n' > "$dir/agy/settings.json"
   printf '{"env":{}}\n' > "$dir/claude/settings.json"
-  printf '# quill\n' > "$dir/claude/output-styles/quill.md"
   printf '{"vscode":true}\n' > "$dir/vscode/settings.json"
   # The real live path is a pre-existing file the glob matches; a glob over a
   # not-yet-created path matches nothing, so the redirected fake live file
@@ -110,13 +109,13 @@ with_hooks() { # scratch repo whose committed settings.json has two hooks
 }
 drop="$tmp/drop"; with_hooks "$drop"
 printf '%s\n' "$HOOKS1" > "$drop/claude/settings.json"
-printf '# quill changed\n' > "$drop/claude/output-styles/quill.md"
+printf '{"vscode":"changed"}\n' > "$drop/fake-vscode/settings.json"
 before_sha=$(git -C "$drop" rev-parse HEAD)
 out=$(HOME="$tmp/drop-home" bash "$drop/backup-sync.sh" --commit 2>&1); rc=$?
 after_sha=$(git -C "$drop" rev-parse HEAD)
 committed=$(git -C "$drop" show --name-only --format= HEAD)
 if [ "$rc" -eq 0 ] && [ "$after_sha" != "$before_sha" ] \
-   && printf '%s' "$committed" | grep -q 'quill.md' \
+   && printf '%s' "$committed" | grep -q 'vscode/settings.json' \
    && ! printf '%s' "$committed" | grep -q 'claude/settings.json' \
    && [ -n "$(git -C "$drop" status --porcelain -- claude/settings.json)" ] \
    && printf '%s' "$out" | grep -qF 'bash /x/worker-stop-alert.sh'; then

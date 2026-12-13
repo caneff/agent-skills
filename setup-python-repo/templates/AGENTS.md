@@ -14,6 +14,15 @@
 - **Seam**: `just check`
 - **Blind to**: anything a person sees using the program that no test asserts
 
+## Data sources
+
+What you can read to diagnose a failure, and the command for each:
+
+- Logs: `<command>`
+- Running page: `<command>`
+- Database: `<command>`
+- Tracker: `gh issue list`
+
 ## Where things are
 
 - Coding + testing standards → [`CODING_STANDARDS.md`](CODING_STANDARDS.md)

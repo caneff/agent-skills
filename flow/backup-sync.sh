@@ -24,7 +24,6 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # and never copied here.
 declare -A COPIES=(
   ["vscode/settings.json"]="/mnt/c/Users/*/AppData/Roaming/Code/User/settings.json"
-  ["claude/output-styles/quill.md"]="$HOME/.claude/output-styles/quill.md"
   ["agy/settings.json"]="$HOME/.gemini/antigravity-cli/settings.json"
 )
 # Entries --restore must never overwrite. agy writes its own grants and trusted

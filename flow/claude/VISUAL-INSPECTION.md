@@ -8,7 +8,7 @@ call;
 
 ## Showing me a file
 
-**On the laptop.** When Chris says they are on the laptop, hand over a URL the laptop can load (a server bound past localhost, or a published page), not a window opened on the desktop, because desktop Chrome and windows-mcp reach only the desktop and Chris never sees what they open. (Promoted from the weekly-retro inbox, Chris 2026-11-23.)
+**On the laptop.** When Chris says they are on the laptop, hand over a URL the laptop can load (for a local server, `job-run --serve <port> --name <n> -- <command binding 127.0.0.1:<port>>`, which publishes it to the tailnet and prints the URL, and `job-run --stop <n>` when Chris is done; otherwise a published page), not a window opened on the desktop, because desktop Chrome and windows-mcp reach only the desktop and Chris never sees what they open. (Promoted from the weekly-retro inbox, Chris 2026-11-23.)
 
 Open it for me; never print a path and ask me to open it. Why: that hands me
 a step your own hands can do.
