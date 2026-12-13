@@ -55,9 +55,8 @@ defines them.
   the `agent-model` mod (`flow/mods/agent-model/`): it rewrites a bare or non-`sonnet`/`haiku` Explore
   call to `sonnet`, passes `fork` and a type whose agent file sets its own
   `model`, and denies any other bare call. Rubric:
-  `~/.agents/skills/flow/claude/subagent-tiers.md`. Before changing the model a
-  call site names, read `subagent-tiers.md` § Moving a call site. Why: a bare
-  call runs a lookup on the session's own, most expensive model.
+  `~/.agents/skills/flow/claude/subagent-tiers.md`. Why: a bare call runs a
+  lookup on the session's own, most expensive model.
 - A subagent in a shared session never calls EnterWorktree: the pin is
   session-wide and re-pins everyone. Create with `git worktree add`, work via
   absolute paths and `git -C`, pass `--repo` to every `gh` call. Why: an
