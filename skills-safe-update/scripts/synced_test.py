@@ -58,7 +58,7 @@ class World:
         self.old = git(self.up, "rev-parse", "HEAD:skills/foo")
         (self.up / "skills/foo/run.sh").write_text("#!/bin/sh\n")
         (self.up / "skills/foo/run.sh").chmod(0o755)
-        os.symlink("a.md", self.up / "skills/foo/link")
+        (self.up / "skills/foo/link").symlink_to("a.md")
         commit(self.up, {"skills/foo/a.md": "a2\n", "skills/foo/b.md": "b2\n"})
         self.new = git(self.up, "rev-parse", "HEAD:skills/foo")
         commit(self.local, {f"foo/{k}": v for k, v in v1.items()})
@@ -261,7 +261,16 @@ def test_status_command_prints_the_warning(world, capsys):
     commit(world.local, {"foo/a.md": "a2\n"})
     lock, extras, record = world.paths()
     assert not synced.main(
-        ["warnings", "--base", "HEAD", "--lock", lock, "--extras", extras]
-        + ["--synced", record]
+        [
+            "warnings",
+            "--base",
+            "HEAD",
+            "--lock",
+            lock,
+            "--extras",
+            extras,
+            "--synced",
+            record,
+        ]
     )
     assert "WARNING: foo" in capsys.readouterr().out

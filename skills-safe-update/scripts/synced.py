@@ -67,7 +67,7 @@ def fetch_tree(owner, repo, sha):
         if listing is None:
             raise RuntimeError(f"cannot read tree {sha} from {owner}/{repo}")
         with tempfile.TemporaryDirectory() as tmp:
-            env = {**os.environ, "GIT_INDEX_FILE": os.path.join(tmp, "index")}
+            env = {**os.environ, "GIT_INDEX_FILE": str(Path(tmp) / "index")}
             for path, (mode, oid) in listing.items():
                 if mode != "160000":
                     r = upstream.gh("api", f"repos/{owner}/{repo}/git/blobs/{oid}")
@@ -178,7 +178,7 @@ def stale_lock_warnings(base, lock_path, extras_path, synced_path, cache):
         have = upstream.local_hash(base, name)
         if have in ("MISSING", it["hash"]):
             continue
-        known, up = upstream.current_upstream(it, cache)
+        _, up = upstream.current_upstream(it, cache)
         if not up or up == it["hash"]:
             continue  # status_rows already says UNKNOWN, ORPHAN or on latest
         trees = [
