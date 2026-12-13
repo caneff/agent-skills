@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent / "harness"))
 import audit_record
 from agy_half_test import _home, _lines
+from audit_record_test import _model
 from driver_test import (
     _bodies,
     _findings_file,
@@ -126,10 +127,15 @@ def test_a_sweep_with_nothing_from_either_model_files_no_record(tmp_path):
     assert _gh_calls(env, "issue create") == []
 
 
-def _model(**kw):
-    from audit_record_test import _model as base
-
-    return base(**kw)
+def test_a_bad_agy_pool_size_stops_multi_before_any_repo_is_touched(tmp_path):
+    tmp = str(tmp_path)
+    (a,), env = _multi_fixture(tmp, ["alpha"])
+    env = {**env, "HOME": _home(tmp_path), "SWEEP_AGY_JOBS": "0"}
+    r = _multi([a], env, "--second-opinion")
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "SWEEP_AGY_JOBS must be a positive integer" in r.stderr
+    assert "multi-repo index" not in r.stdout
+    assert not Path(tmp, "data", "all-audits").exists()
 
 
 def test_worth_filing_counts_agy_only_findings():
