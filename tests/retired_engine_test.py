@@ -29,7 +29,7 @@ EXEMPT_FILES = ("docs/agents/friction-log.md", "docs/agents/ablations.md")
 # path -> the whole lines, stripped, that may carry the name. An edited line loses
 # its allowance, and test_every_pinned_line_is_still_there drops a stale one.
 ALLOWED = {
-    "multi-axis-code-review/review_ledger.py": (f'ARCHIVED_PREFIX = "{NAME}-"',),
+    "multi-axis-code-review/ledger_schema.py": (f'ARCHIVED_PREFIX = "{NAME}-"',),
     "tests/review_ledger_e2e_test.py": (f'RETIRED = "{NAME}"',),
 }
 

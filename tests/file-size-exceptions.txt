@@ -54,7 +54,6 @@ implement/selector_check.py
 implement/selector_check_test.py
 multi-axis-code-review/SKILL.md
 multi-axis-code-review/render_brief_test.py
-multi-axis-code-review/review_ledger.py
 multi-axis-code-review/witness-check.sh
 multi-axis-code-review/witness-check.test.sh
 mutation-audit/audit_test.py
