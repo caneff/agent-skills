@@ -213,6 +213,9 @@ list is accepted is not known.
   nowhere (000WG8 Autobahn, 2026-12-08, read in the logged-in stream browser). A TinyURL to the same address
   survived (read back logged out). Not known: which part sets it off (the length, the `#`, or the characters in
   `p=`). Shorten a Penpa+ link before it goes on a page.
+  `create-lmd-page/tinyurl.mjs` does it (#2589): `https://tinyurl.com/api-create.php?url=<encoded link>`
+  answers the short link as plain text with no login (read with `curl`, 2026-12-13). The homepage's script
+  also bundles a Cloudflare Turnstile widget, so the form there was not used.
 - Nested `<span>`s with inline `position: absolute`, `border` and `background` styles survive inside a link
   and render (000W76's CSS-drawn Twitch glyph, read back and screenshotted logged out, 2026-11-23). Discord
   previews show every `og:image` (Chris pasted 000W1E: two images).

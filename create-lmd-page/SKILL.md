@@ -104,8 +104,19 @@ Send `""` unless Chris names a tag; never suggest one.
 Work in `~/lmd-pages/work/<slug>/`; `<slug>` comes from the puzzle/rule name, e.g.
 `scell-squish`. Create the directory. Then, in order:
 
-1. **Fill the template** (§ Template, formatting rules below) with `{{IMAGE_ID}}` left as
-   the literal text `{{IMAGE_ID}}`, and write it to `~/lmd-pages/work/<slug>/page.html`.
+1. **Shorten any Penpa+ link, then fill the template.** A Penpa+ link the page will carry
+   goes on it as a TinyURL, never long in an `href`: LMD saves a long one as an empty
+   `href`, and the driver refuses it. Run steps 3 and 4 below (stream gate, stream
+   browser), then once per link, the link in single quotes:
+
+   ```
+   node.exe "$(wslpath -w ~/.agents/skills/create-lmd-page/tinyurl.mjs)" --endpoint http://127.0.0.1:9334 --url '<penpa-url>'
+   ```
+
+   It prints the short link only once that link's `Location` header is the Penpa+ URL
+   exactly; a non-zero exit is a failure. Then fill the template (§ Template, formatting
+   rules below) with `{{IMAGE_ID}}` left as the literal text `{{IMAGE_ID}}`, and write it
+   to `~/lmd-pages/work/<slug>/page.html`.
 2. **Render the board image** that fits inside 800×800. The `<img:ID>` display width stays
    420 (two-column) or 600 (one-column), whatever the file's size:
 
@@ -217,23 +228,11 @@ Formatting rules:
 - Rule text is deliverable prose — write it normally, never compress it.
 - The SudokuPad link goes in **both** the image anchor and the caption anchor, **verbatim as the user gave it** — keep any `?setting-...` query (e.g. `?setting-nogrid=true`), it changes how the puzzle loads. Only the extractor strips the query, and that's just for its API fetch, not the page links.
 
-The template is styled to blend into the Logic Masters Deutschland site (logic-masters.de), whose CSS the page inherits:
-
-- No `font-family` — the site sets `sans-serif` at 90% on the page; inheriting matches the surrounding text.
-- Background `#eef` and border `#ddf` match LMD's sidebar boxes and image borders; `border-radius: 5px` matches LMD's `.box`.
-- Use `%`/`px` units like the site does, not `rem` (site font-size is 90%, so rem values don't line up).
-- `.rp_html IMG` already gets `max-width: 100%` from site CSS.
-- The whole post sits in a thin frame: `background: #fafaff; border: 1px solid #ddf; border-radius: 8px; padding: 26px 30px` on the `<section>` (both layouts). Same `#ddf`/`5px`-family hairline as the Rules card; the `#fafaff` fill is a barely-there lavender tint, deliberately lighter than the `#eef` card so the card still reads as the darker inner panel. Frame widths: 820px two-column, 840px one-column (a wide single column filled by a large centered image up top and a wide rules card below — see the gutter gotcha above for why the card can be wide).
-
 **LMD embeds pasted HTML verbatim — there is no sanitizer.** Verified by extracting a live puzzle's source (search the page source for `HTML-Code des Raetsels: Anfang`; the raw HTML follows). Divs, inline styles, `<hr>`, headings all pass through untouched. If the rendered page loses tags or text, the paste was corrupted (see Output section) — do not redesign the HTML around it. LMD's own docs recommend `<div style="clear:both;text-align:center">` as the image wrapper.
 
 The image is referenced with LMD's custom syntax `<img:XXXXXX>` where XXXXXX is the uploaded file's id, which the driver fills in for `{{IMAGE_ID}}` — beware stray spaces inside it. Extra attributes are passed through to the rendered `<img>` tag: `width="420"` (two-column) / `width="600"` (one-column) sets the display size; `max-width: 100%` keeps it from overflowing (it shrinks to full width when the columns stack on mobile).
 
-Layout — pick by the `layout` field (see the two variants under Template):
-- **Two-column** (`"two"`, shorter rulesets): a centered italic epigraph on top, then a flex row — image left (`flex: 3`), Rules card right (`flex: 2 1 280px`, `#eef`/`#ddf` with a `#ddf` header bar). The ~3:2 split keeps short rules beside the image.
-- **One-column** (`"one"`, long rulesets): epigraph, then a large centered image, then a wide full-width Rules card below — so a verbose ruleset runs across the page instead of towering as a tall side column.
-
-`flex-wrap` stacks the columns vertically on narrow screens. **Flexbox on LMD is unverified — check a real preview; if it doesn't hold, the wrap makes it degrade to stacked blocks anyway.**
+Layout: pick the template variant by the `layout` field (`reference/template.md`, which also says how the template is styled).
 
 ## Archive
 

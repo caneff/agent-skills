@@ -17,6 +17,8 @@ full-width Rules card for long rulesets — the card is wide *and*
 gutter-free because its `<ul>`/`<li>` carry `max-width: none` (see the
 gutter gotcha in SKILL.md), so the text fills the card instead of wrapping
 short. `flex-wrap` stacks both variants vertically on narrow screens.
+**Flexbox on LMD is unverified — check a real preview; if it doesn't hold,
+the wrap makes it degrade to stacked blocks anyway.**
 
 ```html
 <section style="max-width: {{SECTION_MAX_WIDTH}}; margin: 20px auto; background: #fafaff; border: 1px solid #ddf; border-radius: 8px; padding: 26px 30px;">
@@ -51,3 +53,24 @@ short. `flex-wrap` stacks both variants vertically on narrow screens.
   <div style="margin-top: 18px; text-align: center; font-size: 0.8em;"><a href="https://www.twitch.tv/chinstrap45" style="color: #889; font-weight: normal; text-decoration: none;"><span style="display: inline-block; position: relative; width: 10px; height: 12px; vertical-align: -2px; margin-right: 4px;"><span style="position: absolute; left: 0; top: 0; width: 10px; height: 9px; background: #9146FF; border-radius: 0 0 1px 0;"></span><span style="position: absolute; left: 2px; top: 9px; width: 0; height: 0; border-top: 3px solid #9146FF; border-right: 3px solid transparent;"></span><span style="position: absolute; left: 3px; top: 2px; width: 1.5px; height: 3.5px; background: #fff;"></span><span style="position: absolute; left: 6px; top: 2px; width: 1.5px; height: 3.5px; background: #fff;"></span></span>Watch me solve live</a></div>
 </section>
 ```
+
+## How the template is styled
+
+The template is styled to blend into the Logic Masters Deutschland site
+(logic-masters.de), whose CSS the page inherits:
+
+- No `font-family` — the site sets `sans-serif` at 90% on the page;
+  inheriting matches the surrounding text.
+- Background `#eef` and border `#ddf` match LMD's sidebar boxes and image
+  borders; `border-radius: 5px` matches LMD's `.box`.
+- Use `%`/`px` units like the site does, not `rem` (site font-size is 90%,
+  so rem values don't line up).
+- `.rp_html IMG` already gets `max-width: 100%` from site CSS.
+- The whole post sits in a thin frame: `background: #fafaff; border: 1px
+  solid #ddf; border-radius: 8px; padding: 26px 30px` on the `<section>`
+  (both layouts). Same `#ddf`/`5px`-family hairline as the Rules card; the
+  `#fafaff` fill is a barely-there lavender tint, deliberately lighter than
+  the `#eef` card so the card still reads as the darker inner panel. Frame
+  widths: 820px two-column, 840px one-column (a wide single column filled
+  by a large centered image up top and a wide rules card below — see the
+  gutter gotcha in SKILL.md for why the card can be wide).
