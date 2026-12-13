@@ -37,6 +37,32 @@ def backend(timeout):
     )
 
 
+def plan(plan, selected, force, gated, decide):
+    """Split `selected` into `plan.agy_reused` (a gated audit whose agy report
+    is cached and unchanged, #2480) and `plan.agy_to_run`."""
+    for name in selected:
+        if name in gated and not force:
+            d = decide(name, gated[name], backend=AGY_DIR)
+            if not d.run and d.report_dir and Path(d.report_dir).is_dir():
+                plan.agy_reused[name] = (d.report_dir, d.sha)
+                print(
+                    f"[{name}:agy] skipped (unchanged since {d.sha[:8]}), reusing cached report"
+                )
+                continue
+        plan.agy_to_run.append(name)
+
+
+def cache(outcomes, collection, stable, gated, update_cache, replace_dir):
+    """Remember each gated audit's finished agy run under `stable/agy/<audit>`;
+    a failed or skipped run writes no entry (#2480)."""
+    for name, outcome in outcomes.items():
+        if name in gated and outcome["status"] == "done":
+            dest = str(Path(stable, AGY_DIR, name))
+            Path(dest).parent.mkdir(parents=True, exist_ok=True)
+            replace_dir(str(Path(collection, AGY_DIR, name)), dest)
+            update_cache(name, dest, backend=AGY_DIR)
+
+
 def _outcome(status, reason=""):
     return {"status": status, "reason": reason}
 
@@ -100,21 +126,27 @@ class Half:
             self.outcomes = dict(zip(self.names, ex.map(one, self.names), strict=True))
 
 
-def collect(manifests, collection, outcomes, collect_one):
+def collect(manifests, collection, outcomes, collect_one, reused=None):
     """Copy each finished audit's agy report into `collection/agy/<audit>`,
     write `outcomes.json`, and return `{audit: (report link relative to
     `collection` or "", status text)}` for the index. A failed or skipped run
     collects no report, and an earlier sweep's report for it is removed.
     `collect_one(manifests_dir, name, collection_dir, dest)` is the driver's
-    manifest reader; a report it cannot collect turns the outcome to failed."""
+    manifest reader; a report it cannot collect turns the outcome to failed.
+    `reused` is `{audit: (cached report dir, sha)}` (#2480): each is copied in
+    and its outcome, added to `outcomes` itself, says it was reused."""
     root = Path(collection, AGY_DIR)
     root.mkdir(parents=True, exist_ok=True)
+    for name, (cached, sha) in (reused or {}).items():
+        shutil.rmtree(root / name, ignore_errors=True)
+        shutil.copytree(cached, root / name)
+        outcomes[name] = _outcome("reused", f"unchanged since {sha[:8]}")
     for name, outcome in outcomes.items():
         if outcome["status"] == "done":
             why = collect_one(str(Path(manifests, AGY_DIR)), name, str(root), name)
             if why:
                 outcome.update(status="failed", reason=why)
-        if outcome["status"] != "done":
+        if outcome["status"] not in ("done", "reused"):
             shutil.rmtree(root / name, ignore_errors=True)
     (root / OUTCOMES_FILE).write_text(json.dumps(outcomes, indent=1), encoding="utf-8")
     return _cells(root, outcomes)
@@ -125,7 +157,7 @@ def _cells(root, outcomes):
     for name, outcome in outcomes.items():
         htmls = (
             sorted(p.name for p in (root / name).glob("*.html"))
-            if outcome["status"] == "done"
+            if outcome["status"] in ("done", "reused")
             else []
         )
         cells[name] = (

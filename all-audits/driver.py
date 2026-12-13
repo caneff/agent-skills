@@ -33,6 +33,7 @@ import shutil
 import subprocess
 import sys
 import threading
+from functools import partial
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -62,6 +63,7 @@ from index_page import _INDEX_CSS, IndexModel, build_index
 from mutation_run import parse_utc
 from procs import CLAUDE_BACKEND, CLAUDE_FLAGS, claude_env, scrubbed_env
 from procs import run as _run
+from staleness import DEFAULT_BACKSTOP_DAYS, DEFAULT_THRESHOLD, should_run
 from stored_sweeps import (
     MULTI_DIR,
     OWNER,
@@ -82,50 +84,7 @@ from stored_sweeps import (
     write_json,
 )
 
-DEFAULT_THRESHOLD = 10
 PLAN_FILE = "plan.json"  # <run>/plan.json: the audits a sweep starts
-DEFAULT_BACKSTOP_DAYS = 30
-
-
-def should_run(audit, cache_record, git_state):
-    """Return (run: bool, reason: str). Pure — no git/filesystem/clock calls.
-
-    audit: {"threshold", "backstop_days", "ground_truth": [prefix]}.
-    cache_record: {"last_sha", "age_days"} or None when the audit never ran.
-    git_state: {"dirty": bool, "changed_files": [path]} since last_sha.
-    """
-    if cache_record is None:
-        return True, "no cached run"
-    if git_state["dirty"]:
-        return True, "dirty working tree"
-
-    hit = None
-    for f in git_state["changed_files"]:
-        for src in audit.get("ground_truth", []):
-            if f == src or f.startswith(src.rstrip("/") + "/"):
-                hit = f
-                break
-        if hit:
-            break
-    if hit:
-        return True, f"ground-truth change: {hit}"
-
-    backstop = audit.get("backstop_days", DEFAULT_BACKSTOP_DAYS)
-    if cache_record["age_days"] > backstop:
-        return (
-            True,
-            f"last run older than backstop ({cache_record['age_days']:g}d > {backstop}d)",
-        )
-
-    threshold = audit.get("threshold", DEFAULT_THRESHOLD)
-    changed = len(git_state["changed_files"])
-    if changed >= threshold:
-        return True, f"{changed} files changed >= threshold {threshold}"
-
-    return (
-        False,
-        f"unchanged: {changed} files < threshold {threshold}, clean, within backstop",
-    )
 
 
 def cache_base():
@@ -240,11 +199,14 @@ def decide(
     backstop=DEFAULT_BACKSTOP_DAYS,
     base=None,
     key=None,
+    backend=None,
 ):
     """The cache decision as a structured result. `key` names the record when
-    `repo` is a throwaway checkout; git still reads `repo`."""
+    `repo` is a throwaway checkout; git still reads `repo`. `backend` names
+    the second opinion's (`agy`); Claude's entry is the bare audit name, so a
+    record with no backend entries reads as "that backend never ran"."""
     record = load_record(_record_file(key or repo, base))
-    entry = record.get(name)
+    entry = record.get(entry_key(name, backend))
     cache_record = None
     if entry and {"last_sha", "timestamp", "report_dir"} <= entry.keys():
         try:
@@ -270,10 +232,15 @@ def decide(
     )
 
 
-def update_cache(repo, name, report_dir, base=None, key=None):
+def entry_key(name, backend=None):
+    """The record key of `name`'s cached run on `backend` (None is Claude)."""
+    return f"{backend}/{name}" if backend else name
+
+
+def update_cache(repo, name, report_dir, base=None, key=None, backend=None):
     path = _record_file(key or repo, base)
     record = load_record(path)
-    record[name] = {
+    record[entry_key(name, backend)] = {
         "last_sha": head_sha(repo),
         "timestamp": now_iso(),
         "report_dir": report_dir,
@@ -753,6 +720,9 @@ class Plan:
 
     to_run: list = dataclasses.field(default_factory=list)
     agy_to_run: list = dataclasses.field(default_factory=list)  # second opinion (#2479)
+    agy_reused: dict = dataclasses.field(
+        default_factory=dict
+    )  # {audit: (dir, sha)} (#2480)
     reused: dict = dataclasses.field(default_factory=dict)
     skip_note: dict = dataclasses.field(default_factory=dict)
     skip_sha: dict = dataclasses.field(default_factory=dict)
@@ -784,7 +754,9 @@ def plan_sweep(repo, selected, force, base=None, key=None, second_opinion=False)
                 )
         plan.to_run.append(name)
     if second_opinion:
-        plan.agy_to_run = list(selected)
+        agy_half.plan(
+            plan, selected, force, GATED, partial(decide, repo, base=base, key=key)
+        )
     either = list(
         dict.fromkeys([*plan.to_run, *plan.agy_to_run])
     )  # what a backend runs
@@ -1059,10 +1031,21 @@ def collect(
     report_link = report_links(collection)
     mut = scan_mutation(collection)
     second = (
-        agy_half.collect(run.manifests, collection, agy, collect_from_manifest)
-        if agy
+        agy_half.collect(
+            run.manifests, collection, agy, collect_from_manifest, plan.agy_reused
+        )
+        if agy is not None and (agy or plan.agy_reused or plan.agy_to_run)
         else None
     )
+    if agy:
+        agy_half.cache(
+            agy,
+            collection,
+            stable,
+            GATED,
+            partial(update_cache, repo, base=base, key=key),
+            replace_dir,
+        )
     if second is None:  # `load`, `index`: as stored
         agy, second = agy_half.stored(collection)
 
