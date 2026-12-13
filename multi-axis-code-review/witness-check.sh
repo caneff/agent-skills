@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The witness check (SKILL.md § 4, *What the witness check costs*): ONE mutation per call,
+# The witness check (references/witness.md): ONE mutation per call,
 # given by flags, applied as one literal string replacement in its own throwaway git worktree,
 # its covering command run there, and the outcome reported under its id. An unreached mutation
 # is reported `unknown`, never as a pass. This is the only way to run a mutation (#1708): no
@@ -68,7 +68,7 @@
 # output to a file instead. A command that fails having printed nothing (`grep -q`, `cmp -s`) has
 # no message to read and is `unknown` too: make it print.
 #
-# The covering command's suite runs under a time limit (#1854); SKILL.md § 4 *The time
+# The covering command's suite runs under a time limit (#1854); witness.md *The time
 # limit* gives the reason. `--baseline-seconds <s>` (the unmutated run's own
 # time) sets it to 3x that, 60 s at least; with neither flag it is 240 s, said
 # in the output; `--timeout <s>` sets it outright, and not with a baseline. A
@@ -79,12 +79,12 @@
 # `~/.cache/agent-reviews/.witness-slots/`, and waits for one rather than refusing. `k` is a third of
 # the box's headroom under the agent cap, 4 at most and 1 when the working agents cannot be
 # counted, lowered to `--slots` when that is smaller; a waiting call counts again every 5 s
-# (SKILL.md § 4 *The bound*).
+# (witness.md *The bound*).
 #
 # Each run with `--repo` first prunes the repo's cache-home `witness.*`
 # directories older than 7 days (#1547); the code below says how.
 #
-# Every call makes its own worktree and setup; SKILL.md § 4 *What a call costs* says why and what
+# Every call makes its own worktree and setup; witness.md *What a call costs* says why and what
 # that costs.
 #
 # Exit: 0 the mutation was run and reported (red, HOLLOW or unknown — read the
@@ -233,7 +233,7 @@ out="$root/output"
 echo "witness check: per-mutant limit $limit s ($limit_basis)"
 # Cleanup that reports rather than covers: an `rm -rf` over a worktree git
 # failed to deregister - a full disk is the plausible way - leaves exactly the
-# stale entry SKILL.md says never to create, and the run would exit 0 having
+# stale entry witness.md says never to create, and the run would exit 0 having
 # created it. A failed removal keeps its directory, keeps the root, and says so.
 cleanup() {
   cleanup_failed=0
@@ -269,7 +269,7 @@ stop_children() {
 }
 trap cleanup EXIT
 trap 'stop_children; cleanup; exit 130' INT TERM
-# The bound and its reason are SKILL.md's *The bound*. What the code adds is the
+# The bound and its reason are witness.md's *The bound*. What the code adds is the
 # refusal to guess: a count that cannot be taken means a full box, not an idle one.
 count_failure_said=0
 count_slots() { # sets `slots` from the box as it is now

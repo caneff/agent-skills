@@ -1,10 +1,11 @@
 # shellcheck shell=bash
-# Sourced, never run: the capture functions of multi-axis-code-review/SKILL.md § 4.
+# Sourced, never run: the capture functions of
+# multi-axis-code-review/references/capture.md.
 # They live here, not in SKILL.md, because of #1693; the reason is stated in
 # tests/skill-md-no-positional.test.sh.
 #
 # The caller's shell has set `dir`, `n`, `worktree`, `generated` and `excludes`
-# (SKILL.md's preamble) before it sources this file.
+# (capture.md's preamble) before it sources this file.
 
 capture_stat() { # <range>: the one stat line every axis prompt carries
   local gen="" count=0 list=""

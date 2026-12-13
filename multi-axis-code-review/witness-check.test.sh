@@ -588,7 +588,8 @@ rc=0; out="$(shim="$scratch/bin-noflock" timeout 20 bash -c "$(declare -f run); 
 # --- #1708: no doc shows the sourced `--mutate <file>` form, or a hand-rolled runner ---
 # The skill, the briefs, the agent file and the scripts are the docs a reviewer or worker reads.
 # Dated records under docs/research/ describe history and stay.
-doc_files=( "$repo_root/multi-axis-code-review/SKILL.md" "$repo_root"/multi-axis-code-review/briefs/*.md
+wd="$repo_root/multi-axis-code-review/references/witness.md"
+doc_files=( "$repo_root"/multi-axis-code-review/{SKILL,references/*,briefs/*}.md
   "$repo_root/multi-axis-code-review/render-brief.py" "$repo_root/multi-axis-code-review/witness-check.sh"
   "$repo_root"/implement/{SKILL,references/*,briefs/*}.md "$repo_root/implement/fanout-brief.py"
   "$repo_root/flow/claude/agents/diff-reviewer.md"
@@ -596,14 +597,14 @@ doc_files=( "$repo_root/multi-axis-code-review/SKILL.md" "$repo_root"/multi-axis
 left="$(grep -nE -e '--mutate <|--mutate "|--mutate \$|defines? `mutate`|defining `mutate`|write one file, outside the checkout|a file outside the checkout defining|worktree add --detach [^ ]*mutation' "${doc_files[@]}" 2>/dev/null | cut -c1-200 || true)"
 check "a doc still shows the sourced --mutate file form:
 $left" [ -z "$left" ]
-for f in "$repo_root/multi-axis-code-review/SKILL.md" "$repo_root/flow/claude/agents/diff-reviewer.md" \
+for f in "$wd" "$repo_root/flow/claude/agents/diff-reviewer.md" \
          "$repo_root/multi-axis-code-review/briefs/correctness.md" "$repo_root/implement/SKILL.md" \
          "$repo_root/implement/briefs/fanout-worker.md"; do
   check "$f does not show the flag form" grep -q -e '--old' "$f"
 done
 # The ban is stated once, in the skill that owns the script; the other docs show the flag form.
-check "multi-axis-code-review/SKILL.md does not say no other runner may be used" \
-  grep -qi 'no other runner may be used' "$repo_root/multi-axis-code-review/SKILL.md"
+check "witness.md does not say no other runner may be used" \
+  grep -qi 'no other runner may be used' "$wd"
 
 if [ "$fail" -eq 0 ]; then
   echo "PASS multi-axis-code-review/witness-check.test.sh"
