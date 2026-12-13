@@ -30,12 +30,15 @@ every commit here is a backup.
 
 ## Copy-only backups (not symlinked)
 
-These live on the Windows side of WSL, where a repo symlink won't hold, so
-they're plain snapshots — `install.sh` does not touch them.
+A repo symlink won't hold these: VS Code's settings live on the Windows side of
+WSL, and `agy` replaces a symlinked `settings.json` with a regular file when it
+writes. So they're plain snapshots, and `install.sh` only runs
+`backup-sync.sh --restore` over them (below).
 
 | Repo path | Live location | What it is |
 |---|---|---|
 | `vscode/settings.json` | `/mnt/c/Users/<you>/AppData/Roaming/Code/User/settings.json` | Windows VS Code user settings (incl. GitHub-issue queries) |
+| `agy/settings.json` | `~/.gemini/antigravity-cli/settings.json` | `agy` settings and persisted permission grants; a repo edit does not reach `agy` by itself |
 
 `backup-sync.sh` walks a manifest of these repo↔live pairs (one line per file,
 top of the script):
@@ -45,7 +48,8 @@ top of the script):
   A SessionStart hook runs this, so the snapshots stay fresh on their own. It
   pushes only when the checkout is on main, and a rejected push warns rather
   than failing: fix that drift by hand with `git pull --rebase`.
-- `backup-sync.sh --restore` — write the repo copies back onto a machine.
+- `backup-sync.sh --restore` — write the repo copies back onto a machine
+  (`agy`'s only where it has none).
 
 The `--commit` path is scoped to the manifest paths, so it never sweeps an
 unrelated edit into its commit. It copies each file **whole**, so keep secrets

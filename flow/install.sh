@@ -117,7 +117,8 @@ if [ -L "$git_common_dir/hooks/pre-push" ]; then
 fi
 
 # Lay down the copy-only backups (files a symlink can't hold): the Windows VS
-# Code settings.
+# Code settings, and agy's settings.json, which is written only where none exists
+# (backup-sync.sh SEED_ONLY).
 bash "$here/backup-sync.sh" --restore
 
 # herdr-toast-install links the toast scripts and registers the herdrfocus:

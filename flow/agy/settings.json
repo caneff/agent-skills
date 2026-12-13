@@ -1,0 +1,43 @@
+{
+  "allowNonWorkspaceAccess": true,
+  "altScreenMode": "always",
+  "model": "Claude Opus 5.5 (Medium)",
+  "permissions": {
+    "allow": [
+      "command(*)",
+      "mcp(c4ai/md)",
+      "write_file(/home/caneff/.cache/agent-reviews)",
+      "mcp(exa/web_search_exa)",
+      "read_file(/home/caneff/.claude/projects)",
+      "read_file(/home/caneff/.local)",
+      "mcp(c4ai/execute_js)",
+      "mcp(c4ai/screenshot)",
+      "command(rm -rf /home/caneff/.claude/projects/-home-caneff-src-talk-to-your-data-slackbot /home/caneff/.cache/claude-cli-nodejs/-home-caneff-src-talk-to-your-data-slackbot)"
+    ],
+    "deny": [
+      "mcp(c4ai/crawl)",
+      "mcp(c4ai/html)",
+      "mcp(c4ai/pdf)",
+      "mcp(c4ai/ask)"
+    ],
+    "ask": [
+      "command(gh pr merge)",
+      "command(uv add)",
+      "command(uv remove)",
+      "command(uv publish)",
+      "command(merge-cleanup --sweep)",
+      "command(merge-cleanup --reap)",
+      "command(rm -rf)",
+      "command(sudo)",
+      "command(git clean)",
+      "command(git reset --hard)"
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "python3 /home/caneff/.agents/skills/flow/ccstatusline-table/table-statusline.py"
+  },
+  "trustedWorkspaces": [
+    "/home/caneff/.agents/skills"
+  ]
+}
