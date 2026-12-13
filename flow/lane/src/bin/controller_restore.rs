@@ -91,8 +91,8 @@ fn main() {
         return;
     }
 
-    // One deadline shared across every query below, not a fixed timeout per
-    // call; `HOOK_BUDGET` says why.
+    // `Survey` shares one deadline across all its queries, not a fixed timeout
+    // per call; `HOOK_BUDGET` says why.
     let survey = Survey::start(HOOK_BUDGET);
     for record in &records {
         safe_println!("{}", survey.line(record));

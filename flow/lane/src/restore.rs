@@ -23,7 +23,8 @@ impl Survey {
         Survey { deadline, agents: ask_agents(deadline) }
     }
 
-    /// The restore line for one worker.
+    /// The restore line for one worker. Each call runs a blocking `gh pr list`
+    /// against what is left of the shared budget.
     pub fn line(&self, record: &WorkerRecord) -> String {
         let status = agent_status(&self.agents, &record.agent);
         let pr = ask_pr(&record.repo, &record.branch, self.deadline);
@@ -65,7 +66,7 @@ struct PrStatus {
 
 /// Parses one `<number> <STATE>` line — the first is the branch's most
 /// recent PR, which is all `gh pr list --head <branch>` can return (a
-/// branch carries at most one open PR, and this hook does not care about a
+/// branch carries at most one open PR, and the restore hook does not care about a
 /// closed-without-merging one past its own text). Empty output is no PR.
 /// `null null` is also no PR, not a defensive guess: the `--jq` filter below
 /// asks for `.[0] // empty`, which already turns a `null` first element into
@@ -212,13 +213,10 @@ mod tests {
 
     #[test]
     fn call_budgeted_returns_no_budget_without_running_the_command_when_the_deadline_has_passed() {
-        // The hook's own 15s timeout is shorter than the sum of one herdr
-        // call plus one gh call per worker at a fixed 10s each, so two
-        // workers on a slow gh could be killed mid-output. A single shared
-        // deadline instead: a query whose budget is already gone must never
-        // even start — proven here by pointing it at a command that would
-        // sleep for 5s and checking it returns almost instantly, not after
-        // (most of) that 5s.
+        // Why one shared deadline: the hook's `HOOK_BUDGET`. A query whose
+        // budget is already gone must never even start — proven here by
+        // pointing it at a command that would sleep for 5s and checking it
+        // returns almost instantly, not after (most of) that 5s.
         std::thread::sleep(Duration::from_millis(5));
         let past = Instant::now() - Duration::from_millis(1);
         let start = Instant::now();
@@ -276,9 +274,11 @@ mod tests {
         // be proven fresh, so the conservative reading is to drop it all
         // rather than restore into a session that cannot prove it is the
         // one that dispatched these workers.
-        let (kept, dropped) = drop_stale(vec![record()], "");
+        let mut pre_fix = record();
+        pre_fix.proc_start = String::new(); // equal to the unknown start, still not proof
+        let (kept, dropped) = drop_stale(vec![record(), pre_fix], "");
         assert!(kept.is_empty());
-        assert_eq!(dropped, 1);
+        assert_eq!(dropped, 2);
     }
 
     #[test]
