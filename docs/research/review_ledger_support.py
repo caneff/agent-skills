@@ -1,7 +1,8 @@
 """Fixture builders and command runners shared by the review_ledger and
-tally_review_axes suites. Every suite runs a subcommand's command line on a
-fixture tree and reads what comes out; every run points HOME at a temp dir so no
-default path can reach the real ~/.cache or ~/.claude."""
+tally_review_axes suites. Each
+suite reads what a subcommand prints on a fixture tree, with HOME in a temp dir
+so nothing reaches the real ~/.cache or ~/.claude."""
+# test-only: the review_ledger suites'
 
 import json
 import os

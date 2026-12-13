@@ -1,6 +1,12 @@
-"""Where a word appears in a repo's tracked files, for the suites that keep a retired name out."""
+"""What the scanners in `tests/` share: the tracked-file listing, where a word appears in it,
+and which Python is test code.
+
+A Python file is test code by its path (`*_test.py`, `conftest.py`, under `tests/` or a
+`fixtures/` directory) or by opting in with a line of its own, `# test-only: <whose helper>`.
+A helper module split out of a test file takes the line."""
 
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -27,6 +33,33 @@ def tracked(root, *pathspecs):
     if not paths:
         raise RuntimeError(f"git ls-files lists nothing under {root}")
     return paths
+
+
+MARKER = re.compile(rb"^# test-only: \S", re.MULTILINE)
+
+
+def opted_in(root, path):
+    """Whether the module at `path` under `root` carries the `# test-only:` line.
+    An unreadable file raises."""
+    return bool(MARKER.search(Path(root, path).read_bytes()))
+
+
+def is_test_code(root, path):
+    """Whether the tracked Python file `path` under `root` is test code."""
+    *dirs, name = path.split("/")
+    return (
+        name.endswith("_test.py")
+        or name == "conftest.py"
+        or dirs[:1] == ["tests"]
+        or "fixtures" in dirs
+        or opted_in(root, path)
+    )
+
+
+def production_python(root):
+    """The tracked `*.py` paths under `root` that are not test code."""
+    paths = [os.fsdecode(raw) for raw in tracked(root, "*.py")]
+    return [p for p in paths if not is_test_code(root, p)]
 
 
 def hits(root, word):

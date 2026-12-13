@@ -1,6 +1,6 @@
 """A test that asserts a subprocess exited 1 also asserts what it said.
 
-# all.sh: repo-wide (reads every tracked *_test.py)
+# all.sh: repo-wide (reads every tracked *_test.py, conftest.py and test-only helper)
 
 An uncaught traceback exits 1 too, so `returncode == 1` alone stays green on a
 crash (#2542; in #2444 a refusal test passed on an `IndexError`).
@@ -12,15 +12,22 @@ from pathlib import Path
 
 import pytest
 from exit_one_message import bare_exit_ones
-from tracked_scan import GIT_ENV, tracked
+from tracked_scan import GIT_ENV, opted_in, tracked
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
 def offenders(root):
-    """`path:line` for each bare exit-1 assert in a tracked `*_test.py` under `root`.
-    A listing git cannot give, or an empty one, raises: nothing read is not nothing found."""
+    """`path:line` for each bare exit-1 assert in a tracked suite, `conftest.py` or
+    `# test-only:` helper under `root`. A listing git cannot give, or one with no `*_test.py`,
+    raises: nothing read is not nothing found."""
     paths = [os.fsdecode(raw) for raw in tracked(root, "*_test.py")]
+    paths += [
+        path
+        for path in map(os.fsdecode, tracked(root, "*.py"))
+        if not path.endswith("_test.py")
+        and (Path(path).name == "conftest.py" or opted_in(root, path))
+    ]
     return [
         f"{path}:{line}"
         for path in paths
@@ -111,3 +118,14 @@ def test_a_tracked_file_with_a_bare_exit_one_is_named_with_its_line(tmp_path):
     (tmp_path / "a_test.py").write_text(body("assert r.returncode == 1"))
     subprocess.run(["git", "add", "-A"], cwd=tmp_path, env=GIT_ENV, check=True)
     assert offenders(tmp_path) == ["a_test.py:2"]
+
+
+def test_a_test_only_helper_and_a_conftest_are_read_too(tmp_path):
+    bare = body("assert r.returncode == 1")
+    (tmp_path / "a_test.py").write_text("")
+    (tmp_path / "conftest.py").write_text(bare)
+    (tmp_path / "lib.py").write_text(bare)
+    (tmp_path / "helper.py").write_text("# test-only: a suite's\n" + bare)
+    for args in (["init", "-q"], ["add", "."]):
+        subprocess.run(["git", *args], cwd=tmp_path, env=GIT_ENV, check=True)
+    assert offenders(tmp_path) == ["conftest.py:2", "helper.py:3"]

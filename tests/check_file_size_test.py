@@ -162,6 +162,7 @@ def test_exempt_files_are_not_capped(repo, path):
         ("x/mod.py", "", "deep modules"),
         ("x/lib.rs", "", "thin `main`"),
         ("x/mod_test.py", "", "split by behaviour"),
+        ("x/stubs.py", "# test-only: a suite's\n", "split by behaviour"),
         ("x/tests/it.rs", "", "split by behaviour"),
         ("x/run.test.sh", "", "split by behaviour"),
         ("docs/research/probe.py", "", "deep modules"),

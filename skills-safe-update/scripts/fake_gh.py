@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """A fake `gh api` for the sync tests: serves the three endpoints synced.py
 reads, from a local git repo named by $FAKE_UPSTREAM or passed to `answer`."""
+# test-only: the sync suites' fake gh
 
 import base64
 import json

@@ -1,4 +1,5 @@
 """The fake `gh` of the `drain` suites, over a JSON state file."""
+# test-only: the drain suites' fake gh
 
 FAKE_GH = r"""#!/usr/bin/env python3
 import json, os, re, sys

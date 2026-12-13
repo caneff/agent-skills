@@ -1,4 +1,5 @@
 """Setup the split loop suites share; not a suite itself."""
+# test-only: the loop suites'
 
 import json
 import os

@@ -46,6 +46,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "../common"))
 import fixture_identity
+from tracked_scan import production_python
 
 ROOT = Path(__file__).resolve().parent.parent
 LANDED = ROOT / "landed" / "generate.py"
@@ -407,25 +408,6 @@ except shellcmd.CmdError as e:
 # --- the collapse: one home for each thing the spec found duplicated --------------------------
 
 
-def tracked_python():
-    listed = subprocess.run(
-        ["git", "-C", str(ROOT), "ls-files", "-z", "--", "*.py"],
-        check=True,
-        capture_output=True,
-        text=True,
-        env=scrubbed(),
-    ).stdout
-    return [
-        p
-        for p in listed.split("\0")
-        if p
-        and not p.endswith("_test.py")
-        and not p.startswith("tests/")
-        and "fixtures" not in Path(p).name
-        and p != "drain/drain_stubs.py"  # the drain suites' fake herdr
-    ]
-
-
 @pytest.mark.parametrize(
     "marker, what",
     [
@@ -438,7 +420,7 @@ def tracked_python():
 )
 def test_each_duplicated_piece_has_one_home(marker, what):
     homes = [
-        p for p in tracked_python() if marker in (ROOT / p).read_text(errors="replace")
+        p for p in production_python(ROOT) if marker in (ROOT / p).read_text(errors="replace")
     ]
     assert homes == ["common/shellcmd.py"] or (
         what == "the origin-slug regex"

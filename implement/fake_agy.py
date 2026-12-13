@@ -17,6 +17,7 @@ its `user_input` and one `agent_response` with STEP_USAGE. Any other call fails.
 
 Not a suite: `tests/all.sh` discovers only `*_test.py`.
 """
+# test-only: the suites' stub agy
 
 import json
 import os

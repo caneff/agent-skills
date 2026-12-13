@@ -1,4 +1,5 @@
 """Helpers more than one `drain` suite uses."""
+# test-only: the drain suites'
 
 import contextlib
 import importlib.util
