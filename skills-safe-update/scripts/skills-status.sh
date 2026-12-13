@@ -41,3 +41,4 @@ BASE="${WT:-HEAD}"
 # (root-tree quirk included), and the per-repo cache all live in upstream.py —
 # shared with safe-update.sh's extras sync. This just prints its report.
 python3 "$SCRIPT_DIR/upstream.py" status --base "$BASE" --lock "$LOCK"
+python3 "$SCRIPT_DIR/synced.py" warnings --base "$BASE" --lock "$LOCK"

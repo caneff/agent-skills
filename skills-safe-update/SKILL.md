@@ -44,7 +44,9 @@ It classifies each lock-tracked skill by comparing three tree SHAs (`local` = yo
 A `WARNING:` line after the rows names a lock-tracked skill whose
 `skillFolderHash` is behind its content: files that differ from that version
 already equal current upstream, so it was synced by hand. It is a warning, not
-a gate; record the sync as the line says (see below).
+a gate; do what the line says (see below): `sync` while a file upstream changed
+is still behind, `record` once none is. It compares against current upstream
+only, so a hand sync to a version upstream has since left is not flagged.
 
 ## Sync one skill on a branch
 
@@ -189,7 +191,7 @@ A listed name is never merged, even when its lockfile hash would give a usable b
 ## Notes
 
 - This skill is hand-maintained, not installed via `npx skills`, so it has no lockfile entry and the package manager leaves it alone.
-- The live lockfile lives outside the skills repo (npx writes it to the skills-dir parent). `safe-update.sh` mirrors it into the repo as a tracked `.skill-lock.json` at each snapshot — PRE the old lock, POST the new — so a run reconstructs fully from the git remote. The live file stays authoritative; the in-repo copy is backup only. `.skill-sync.json` is the one file that moves the live lock from the repo: a recorded hash counts while the lock still holds a hash it replaces.
+- The live lockfile lives outside the skills repo (npx writes it to the skills-dir parent). `safe-update.sh` mirrors it into the repo as a tracked `.skill-lock.json` at each snapshot — PRE the old lock, POST the new — so a run reconstructs fully from the git remote. The live file stays authoritative; the in-repo copy is backup only. `.skill-sync.json` is the one file that moves the live lock from the repo, and the run that moves it drops the entry.
 - After a clean review, you're already committed — the git buffer stays current for next time.
 - Lockfile drift (entries for deleted skills, or skills you added by hand) is a separate one-time cleanup, not handled here: drop dead entries and add untracked ones in `~/.agents/.skill-lock.json`. `skills-status.sh` flags the **ORPHAN** case; [reference/renames-and-moves.md](reference/renames-and-moves.md) resolves it (rename/move/removal) instead of leaving it for hand-cleanup.
 - Distinct from `skills-sync` — that skill only reconciles `~/.agents/skills` bodies ↔ `~/.claude/skills` symlinks. It knows nothing about upstream; it's the final symlink-repair step here, not the updater.

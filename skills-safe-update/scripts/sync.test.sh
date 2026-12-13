@@ -9,6 +9,8 @@ SCRIPT="$here/safe-update.sh"
 . "$here/../../tests/fixture-identity.sh"
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/home" "$WORK/tmp" "$WORK/bin"
+unset SKILL_LOCK   # the lock must resolve from the fixture checkout
+export CLAUDE_SKILLS_DIR="$WORK/claude-skills"
 export HOME="$WORK/home" TMPDIR="$WORK/tmp" GIT_CONFIG_GLOBAL=/dev/null
 export GIT_CONFIG_NOSYSTEM=1
 fixture_env
@@ -32,12 +34,13 @@ OLD=$(git -C "$WORK/up" rev-parse HEAD:skills/foo)
 
 # the primary checkout holds v1 plus a local edit; the lock sits beside it
 P="$WORK/home/.agents/skills"; LOCK="$WORK/home/.agents/.skill-lock.json"
-mkdir -p "$P/foo"; git init -q -b main "$P"
+mkdir -p "$P/foo"; git init -q -b trunk "$P"
 cp "$WORK/up/skills/foo/SKILL.md" "$P/foo/SKILL.md"
 git -C "$P" add -A; git -C "$P" commit -qm installed
 sed -i 's/^line1$/line1 LOCAL/' "$P/foo/SKILL.md"
 printf '{"version":3,"skills":{"foo":{"sourceUrl":"https://github.com/acme/repo","skillPath":"skills/foo/SKILL.md","skillFolderHash":"%s"}}}' "$OLD" > "$LOCK"
 git -C "$P" commit -qam "local edit"
+git -C "$P" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/trunk
 LOCK_BEFORE=$(cat "$LOCK")
 
 sed -i 's/^line10$/line10 UPSTREAM/' "$WORK/up/skills/foo/SKILL.md"
@@ -50,6 +53,9 @@ run(){ OUT=$(SKILLS_DIR=$1 bash "$SCRIPT" "${@:2}" 2>&1); RC=$?; }
 run "$P" sync foo
 check "sync on the default branch is refused" 1 "$RC"
 has "refusal names the branch" "$OUT" "default branch"
+run "$P" record foo "$NEW"
+check "record on the default branch is refused" 1 "$RC"
+check "a refused record writes nothing" "" "$(git -C "$P" status --porcelain)"
 
 W="$P/.claude/worktrees/t"
 git -C "$P" worktree add -q -b ticket "$W"
@@ -83,12 +89,13 @@ run "$P"
 check "update before the branch lands exits 0" 0 "$RC"
 check "live lock still not moved before landing" "$LOCK_BEFORE" "$(cat "$LOCK")"
 
-git -C "$P" merge -q --squash ticket >/dev/null; git -C "$P" commit -qm landed
+git -C "$P" merge -q --squash ticket >/dev/null 2>&1; git -C "$P" commit -qm landed
 git -C "$P" worktree remove "$W"; git -C "$P" branch -qD ticket
 git -C "$P" reflog expire --expire=now --all; git -C "$P" gc -q --prune=now
-run "$P"
+FAKE_UPSTREAM="$WORK/gone" run "$P"
 check "update after landing exits 0" 0 "$RC"
 has "live lock moved to the new hash" "$(cat "$LOCK")" "$NEW"
+check "the landed record is consumed" "" "$(git -C "$P" ls-files .skill-sync.json)"
 check "the new base survives the squash and gc" tree "$(git -C "$P" cat-file -t "$NEW" 2>&1)"
 
 echo "$fails failure(s)"
