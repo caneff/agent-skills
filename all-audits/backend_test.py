@@ -20,4 +20,6 @@ def test_sweep_starts_exactly_todays_claude_argv_and_prompt(tmp_path):
     )
     assert r.returncode == 0, r.stdout + r.stderr
     assert flags.read_text().splitlines() == ["-p --permission-mode auto"]
-    assert prompts.read_text().startswith(f"/dead-code-audit {swept}\n"), prompts.read_text()[:120]
+    assert prompts.read_text().startswith(f"/dead-code {swept}\n"), prompts.read_text()[
+        :120
+    ]
