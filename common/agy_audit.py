@@ -30,7 +30,8 @@ def audit(prompt: str, repo: str, log: str, timeout: int) -> str | None:
     2026-12-11) and slash commands left on. stdout and stderr go to the file `log`. It runs inside
     `launch_env`, so no login means no `agy` process. There is no usage reading and no Budget
     (ruled 2026-12-11). `agy` cancels a turn at its print timeout and still exits 0, so a run
-    whose wall time reached `timeout` is a failure; its process group is killed at
+    whose wall time reached `timeout` is a failure; the quota phrases (`agy_session.QUOTA`) count
+    only on a failed exit, as in `run`, so an answer that quotes one is not a quota failure; its process group is killed at
     `timeout + KILL_GRACE`, as `run` does. `run` is unchanged."""
     if len(prompt.encode()) > MAX_AUDIT_PROMPT_BYTES:
         return f"prompt over {MAX_AUDIT_PROMPT_BYTES} bytes: `agy` was not started"
@@ -71,12 +72,12 @@ def audit(prompt: str, repo: str, log: str, timeout: int) -> str | None:
         return str(e)
     except OSError as e:
         return f"cannot run `agy`: {e}"
-    if agy_session.QUOTA.search(said):
-        return "agy quota reached"
     if hung:
         return f"`agy` did not finish in {timeout + KILL_GRACE}s"
     if elapsed >= timeout:
         return "reached the print timeout"
     if proc.returncode != 0:
+        if agy_session.QUOTA.search(said):
+            return "agy quota reached"
         return f"`agy` exited {proc.returncode}"
     return None

@@ -31,10 +31,10 @@ def home(tmp_path, monkeypatch):
 # --- audit: the unsandboxed audit launch ---------------------------------------------------------
 
 
-def fake_agy(home, body, name="agy"):
+def fake_agy(home, body):
     bindir = home / "bin"
     bindir.mkdir(exist_ok=True)
-    agy = bindir / name
+    agy = bindir / "agy"
     agy.write_text(f"#!{sys.executable}\nimport json,os,sys,time\n{body}")
     agy.chmod(0o755)
     return str(bindir)
@@ -146,6 +146,12 @@ def test_audit_reads_a_quota_refusal_and_never_asks_for_usage(home, on_path):
     calls = [json.loads(x) for x in (home / "argvs").read_text().splitlines()]
     assert len(calls) == 1
     assert "/usage" not in calls[0]
+
+
+def test_audit_exit_zero_with_a_quota_phrase_in_the_answer_succeeds(home, on_path):
+    write_token(home)
+    on_path(fake_agy(home, "print('the doc says: quota exceeded, RESOURCE_EXHAUSTED')\n"))
+    assert agy_audit.audit("p", str(home), str(home / "log"), 5) is None
 
 
 def test_audit_returns_a_non_zero_exit_code(home, on_path):
