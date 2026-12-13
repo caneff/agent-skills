@@ -2,7 +2,6 @@
 (#2482): `driver.py multi --second-opinion`, then `load` and `index`, as
 subprocesses with the fake `claude`, `agy` and `gh`."""
 
-import json
 import re
 import sys
 from pathlib import Path
@@ -21,7 +20,6 @@ from driver_test import (
     _multi_page_dirs,
     _page_rows,
     _run_index,
-    _stored_record,
 )
 
 HERE = Path(__file__).absolute().parent
