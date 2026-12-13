@@ -3257,7 +3257,7 @@ fn a_non_documentation_ticket_whose_body_cannot_be_read_is_refused() {
     assert!(refused(&out, &f.calls(), &repo, "395", "body to check its blockers"), "{}", out_text(&out));
 }
 
-// The blocked-by grammar is implement-spec/frontier.py's: each form it reads is a blocker here too.
+// The blocked-by grammar is body_grammar.py's: each form it reads is a blocker here too.
 #[test]
 fn an_inline_blocked_by_line_names_a_blocker() {
     for body in ["Blocked by: #77\n\nDo it.\n", "**Blocked by:** #77\n\nDo it.\n"] {

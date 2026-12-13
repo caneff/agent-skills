@@ -1,9 +1,9 @@
 //! What a ticket body's text declares, read the way
-//! `implement-spec/frontier.py` reads it: quotation skipped, headings, the
+//! `body_grammar.py` reads it: quotation skipped, headings, the
 //! `Blocked by` declaration and bare `#<n>` references.
 
 /// Fenced, indented and blockquoted lines are quotation, never a ticket's own
-/// declaration. A port of `implement-spec/frontier.py`'s `visible()`: a
+/// declaration. A port of `body_grammar.py`'s `visible()`: a
 /// change to one is a change to both.
 pub fn visible_lines(body: &str) -> Vec<&str> {
     let mut out = Vec::new();
@@ -65,7 +65,7 @@ pub enum Declared {
     Text(String),
 }
 
-/// `implement-spec/frontier.py`'s `blocked_by_section`, ported: the lines
+/// `body_grammar.py`'s `blocked_by_section`, ported: the lines
 /// under a `## Blocked by` heading up to the next heading, or the rest of an
 /// inline `Blocked by:` line in the preamble. A change to one is a change to
 /// both.
