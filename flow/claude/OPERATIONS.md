@@ -318,11 +318,11 @@ defines them.
   the run ended. A `run_in_background` call also raises the harness's own
   completion notice, so one job's end can start two turns: they are the same
   event. A sharded run of several `job-run` processes starts each with the
-  same `--group <name>` (rule: `flow/bin/job-run` header), not once per member.
+  same `--group <name>` (rule: `job-run --help`), not once per member.
   `job-run` closes the job's stdin, kills it at a default time limit
   or over a default memory cap, refuses a launch whose cap does not fit in
   free memory, and refuses a `sh -c` script ending in `&` (rules and
-  overrides: `flow/bin/job-run` header). A job meant to run longer than that limit is launched as its own
+  overrides: `job-run --help`). A job meant to run longer than that limit is launched as its own
   `job-run --name <n> --timeout 0 -- <cmd>`, which the background-job hook leaves
   alone; a hook-wrapped call cannot be given another limit. A job that needs
   more than the default memory cap is launched the same way, with

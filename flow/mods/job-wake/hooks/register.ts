@@ -214,7 +214,7 @@ const check = async ($: EngineInterface, run: Run) => {
   runs.delete(key)
 }
 
-// One wake for a group (the rule is in flow/bin/job-run's header). A failure
+// One wake for a group (the rule is in flow/bin/job-run-help.txt). A failure
 // line alone, in a member still running, wakes but ends no watch: the group
 // still wakes at its last end or an ended failure, as a run with no group does.
 // A matched line fails only a running member (ADR 0003).
