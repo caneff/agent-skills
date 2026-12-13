@@ -44,4 +44,8 @@ out=$(bash "$lint" "$here/claude/settings.json" 2>&1); rc=$?
 if [ "$rc" = 0 ]; then echo "PASS: this repo's settings.json is clean"
 else echo "FAIL: this repo's settings.json — $out"; fails=1; fi
 
+out=$(bash "$lint" "$here/agy/settings.json" 2>&1); rc=$?
+if [ "$rc" = 0 ]; then echo "PASS: this repo's agy settings.json is valid JSON"
+else echo "FAIL: this repo's agy settings.json — $out"; fails=1; fi
+
 [ "$fails" = 0 ] && echo "ALL PASS" || { echo "FAILURES"; exit 1; }
