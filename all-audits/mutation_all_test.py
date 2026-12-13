@@ -1,4 +1,4 @@
-"""Tests for the sweep driver: mutation 2."""
+"""Tests for the sweep driver: mutation mode across many modules (`--all`, jobs)."""
 
 import json
 import os
