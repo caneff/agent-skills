@@ -939,15 +939,21 @@ run "socket nobody listens on" "$t"
 fail_case "a socket nobody listens on" "$tmp/dead.sock"
 ctl_record
 
+# Padded and fed by here-string: see worker-send-alert.test.sh (#2507).
+past_pipe_buf=200000
+# run_copy <dir> -> sets $out $rc: one Stop event to the hook copied into <dir>
+run_copy() {
+  local event
+  event=$(jq -n --arg t "$t" --argjson pad "$past_pipe_buf" '{hook_event_name:"Stop",session_id:"w",transcript_path:$t,stop_hook_active:false,pad:("x" * $pad)}')
+  out=$(HOME="$home" HERDR_PANE_ID="w2W:p1" PATH="$stubdir:$PATH" bash "$1/$(basename "$hook")" 2>&1 <<<"$event"); rc=$?
+}
 # A deployment missing the sibling lib (install.sh once linked the hook but
 # not worker-alert-lib.sh) must fail loud, not join the "not a worker
 # transcript" exit 0 via a bare command-not-found on stderr — that would be
 # defect class 1 one layer up from the bug this hook exists to catch.
 reset_log
 nolib="$tmp/nolib"; mkdir -p "$nolib"; cp "$hook" "$nolib/"
-out=$(jq -n --arg t "$t" '{hook_event_name:"Stop",session_id:"w",transcript_path:$t,stop_hook_active:false}' \
-      | HOME="$home" HERDR_PANE_ID="w2W:p1" PATH="$stubdir:$PATH" bash "$nolib/$(basename "$hook")" 2>&1)
-rc=$?
+run_copy "$nolib"
 if [ "$rc" = 0 ] && grep -q $'lib-missing\tnot-sent' "$log" 2>/dev/null; then
   echo "PASS: a hook deployed without its sibling lib logs lib-missing and exits 0"
 else
@@ -960,9 +966,7 @@ fi
 reset_log
 partial="$tmp/partial"; mkdir -p "$partial"; cp "$hook" "$partial/"
 sed '/^worker_alert_logline() {/,/^}/d' "$here/worker-alert-lib.sh" > "$partial/worker-alert-lib.sh"
-out=$(jq -n --arg t "$t" '{hook_event_name:"Stop",session_id:"w",transcript_path:$t,stop_hook_active:false}' \
-      | HOME="$home" HERDR_PANE_ID="w2W:p1" PATH="$stubdir:$PATH" bash "$partial/$(basename "$hook")" 2>&1)
-rc=$?
+run_copy "$partial"
 if [ "$rc" = 0 ] && grep -q $'lib-missing\tnot-sent.*worker_alert_logline' "$log" 2>/dev/null; then
   echo "PASS: a hook deployed with an incomplete sibling lib names the missing symbol and exits 0"
 else
@@ -974,9 +978,7 @@ fi
 reset_log
 partial="$tmp/partial-deliver"; mkdir -p "$partial"; cp "$hook" "$partial/"
 sed '/^worker_alert_deliver() {/,/^}/d' "$here/worker-alert-lib.sh" > "$partial/worker-alert-lib.sh"
-out=$(jq -n --arg t "$t" '{hook_event_name:"Stop",session_id:"w",transcript_path:$t,stop_hook_active:false}' \
-      | HOME="$home" HERDR_PANE_ID="w2W:p1" PATH="$stubdir:$PATH" bash "$partial/$(basename "$hook")" 2>&1)
-rc=$?
+run_copy "$partial"
 if [ "$rc" = 0 ] && grep -q $'lib-missing\tnot-sent.*worker_alert_deliver' "$log" 2>/dev/null; then
   echo "PASS: a lib without worker_alert_deliver is named as the missing symbol"
 else
