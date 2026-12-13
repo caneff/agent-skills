@@ -5,8 +5,11 @@ Beside hooks_test.py, which is over the file-size cap and cannot grow.
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "common"))
+import fixture_identity
 from hooks_testlib import AGY_DIR, guard_handler, isolated_env, run_handler
 
 
@@ -16,7 +19,7 @@ def test_the_git_guard_refuses_a_forced_removal_of_a_dirty_worktree(
     """Through the command `hooks.json` wires, so an unwired guard fails it."""
     repo, worktree = tmp_path / "repo", tmp_path / "wt"
     env = isolated_env(tmp_path)
-    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t.invalid"]
+    git = ["git", "-C", str(repo), *fixture_identity.c_args()]
     subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True)
     for args in (
         ["commit", "-q", "--allow-empty", "-m", "init"],

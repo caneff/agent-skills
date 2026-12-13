@@ -3,26 +3,21 @@
 from __future__ import annotations
 
 import json
-import os
 import subprocess
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "common"))
+from shellcmd import scrubbed_env
 
 AGY_DIR = Path(__file__).resolve().parent
 HOOKS_JSON = AGY_DIR / "hooks.json"
 
-ENV_SCRUB = (
-    "BASH_ENV",
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_COMMON_DIR",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-)
-
 
 def isolated_env(home: Path) -> dict[str, str]:
-    env = {k: v for k, v in os.environ.items() if k not in ENV_SCRUB}
+    """The git-redirecting variables and `BASH_ENV` gone, HOME under `home`."""
+    env = scrubbed_env()
+    env.pop("BASH_ENV", None)
     env["HOME"] = str(home)
     env["XDG_CACHE_HOME"] = str(home / ".cache")
     return env
