@@ -278,7 +278,7 @@ def test_a_rerun_at_the_same_sha_starts_neither_backend_and_collects_both(tmp_pa
 def test_without_its_agy_entry_only_agy_starts_and_claudes_report_is_untouched(
     tmp_path,
 ):
-    tmp, cache_dir, run = _cached(tmp_path)
+    _, cache_dir, run = _cached(tmp_path)
     run()
     claude_report = _stable(cache_dir) / "domain-drift" / "report.html"
     before = claude_report.read_bytes()
@@ -293,7 +293,7 @@ def test_without_its_agy_entry_only_agy_starts_and_claudes_report_is_untouched(
 
 
 def test_a_record_with_no_agy_entries_plans_an_agy_run(tmp_path):
-    tmp, cache_dir, run = _cached(tmp_path)
+    _, cache_dir, run = _cached(tmp_path)
     run(flag=False)
     assert set(_record(cache_dir)) == {"domain-drift"}
     claude, agy = run()
@@ -301,7 +301,7 @@ def test_a_record_with_no_agy_entries_plans_an_agy_run(tmp_path):
 
 
 def test_a_failed_agy_run_of_a_gated_audit_writes_no_entry(tmp_path):
-    tmp, cache_dir, run = _cached(tmp_path)
+    _, cache_dir, run = _cached(tmp_path)
     run(FAKE_AGY_EXIT="1")
     assert "agy/domain-drift" not in _record(cache_dir)
     assert not (_stable(cache_dir) / "agy").exists()
@@ -310,7 +310,7 @@ def test_a_failed_agy_run_of_a_gated_audit_writes_no_entry(tmp_path):
 
 
 def test_a_sweep_without_the_flag_writes_the_record_as_before(tmp_path):
-    tmp, cache_dir, run = _cached(tmp_path)
+    _, cache_dir, run = _cached(tmp_path)
     run(flag=False)
     assert set(_record(cache_dir)) == {"domain-drift"}
     assert not (_stable(cache_dir) / "agy").exists()

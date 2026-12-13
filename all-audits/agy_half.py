@@ -37,6 +37,32 @@ def backend(timeout):
     )
 
 
+def plan(plan, selected, force, gated, decide):
+    """Split `selected` into `plan.agy_reused` (a gated audit whose agy report
+    is cached and unchanged, #2480) and `plan.agy_to_run`."""
+    for name in selected:
+        if name in gated and not force:
+            d = decide(name, gated[name], backend=AGY_DIR)
+            if not d.run and d.report_dir and Path(d.report_dir).is_dir():
+                plan.agy_reused[name] = (d.report_dir, d.sha)
+                print(
+                    f"[{name}:agy] skipped (unchanged since {d.sha[:8]}), reusing cached report"
+                )
+                continue
+        plan.agy_to_run.append(name)
+
+
+def cache(outcomes, collection, stable, gated, update_cache, replace_dir):
+    """Remember each gated audit's finished agy run under `stable/agy/<audit>`;
+    a failed or skipped run writes no entry (#2480)."""
+    for name, outcome in outcomes.items():
+        if name in gated and outcome["status"] == "done":
+            dest = str(Path(stable, AGY_DIR, name))
+            Path(dest).parent.mkdir(parents=True, exist_ok=True)
+            replace_dir(str(Path(collection, AGY_DIR, name)), dest)
+            update_cache(name, dest, backend=AGY_DIR)
+
+
 def _outcome(status, reason=""):
     return {"status": status, "reason": reason}
 

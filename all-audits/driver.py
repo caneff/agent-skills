@@ -33,6 +33,7 @@ import shutil
 import subprocess
 import sys
 import threading
+from functools import partial
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -759,7 +760,9 @@ class Plan:
 
     to_run: list = dataclasses.field(default_factory=list)
     agy_to_run: list = dataclasses.field(default_factory=list)  # second opinion (#2479)
-    agy_reused: dict = dataclasses.field(default_factory=dict)  # {audit: (dir, sha)} (#2480)
+    agy_reused: dict = dataclasses.field(
+        default_factory=dict
+    )  # {audit: (dir, sha)} (#2480)
     reused: dict = dataclasses.field(default_factory=dict)
     skip_note: dict = dataclasses.field(default_factory=dict)
     skip_sha: dict = dataclasses.field(default_factory=dict)
@@ -791,18 +794,9 @@ def plan_sweep(repo, selected, force, base=None, key=None, second_opinion=False)
                 )
         plan.to_run.append(name)
     if second_opinion:
-        for name in selected:
-            if name in GATED and not force:
-                d = decide(
-                    repo, name, GATED[name], base=base, key=key, backend=agy_half.AGY_DIR
-                )
-                if not d.run and d.report_dir and Path(d.report_dir).is_dir():
-                    plan.agy_reused[name] = (d.report_dir, d.sha)
-                    print(
-                        f"[{name}:agy] skipped (unchanged since {d.sha[:8]}), reusing cached report"
-                    )
-                    continue
-            plan.agy_to_run.append(name)
+        agy_half.plan(
+            plan, selected, force, GATED, partial(decide, repo, base=base, key=key)
+        )
     either = list(
         dict.fromkeys([*plan.to_run, *plan.agy_to_run])
     )  # what a backend runs
@@ -1086,15 +1080,15 @@ def collect(
         if agy or plan.agy_reused or plan.agy_to_run
         else None
     )
-    if agy:  # a gated audit's agy run that finished is cached on its own
-        agy_stable = Path(stable, agy_half.AGY_DIR)
-        for name, outcome in agy.items():
-            if name in GATED and outcome["status"] == "done":
-                agy_stable.mkdir(parents=True, exist_ok=True)
-                replace_dir(str(Path(collection, agy_half.AGY_DIR, name)), str(agy_stable / name))
-                update_cache(
-                    repo, name, str(agy_stable / name), base=base, key=key, backend=agy_half.AGY_DIR
-                )
+    if agy:
+        agy_half.cache(
+            agy,
+            collection,
+            stable,
+            GATED,
+            partial(update_cache, repo, base=base, key=key),
+            replace_dir,
+        )
 
     diagram_note = {
         n: note
