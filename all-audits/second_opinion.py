@@ -79,12 +79,12 @@ def compare(claude_log, agy_log, kept_buckets):
 
 def compare_collection(collection, outcomes, matches, agy_dir=agy_half.AGY_DIR):
     """`{audit: Comparison or None}` for each audit whose `outcomes` status is
-    `done`. The ignore file's `matches` are applied to the agy side first, so a
+    `done` or `reused`. The ignore file's `matches` are applied to the agy side first, so a
     dropped finding is in no list; the Claude side was filtered by the caller."""
     agy_root = Path(collection, agy_dir)
     result = {}
     for name, outcome in outcomes.items():
-        if outcome["status"] != "done":
+        if outcome["status"] not in ("done", "reused"):
             continue
         ignore_match.apply(str(agy_root), name, matches)
         result[name] = compare(
