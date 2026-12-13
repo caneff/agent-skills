@@ -1,6 +1,6 @@
 """The pure parts of drain's visual check before a merge (#2087): which
 images pair up, what the judge is asked, and how its answer is read.
-`drain.py` runs the screenshots and the judge and owns every side effect;
+`drain` runs the screenshots and the judge and owns every side effect;
 this file reads and writes only what its callers hand it.
 
 A **pair** is one surface rendered on current main (`base`) and on the PR

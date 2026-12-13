@@ -29,7 +29,7 @@ only bound across runs.
   (`implement/SKILL.md` § Control), and a message these sections address to
   Chris goes to that session, which rules or relays.
 - **Started by `drain`.** A controller named `drain` is no session
-  (`drain/drain.py` dispatches spec runs too, #1477):
+  (`drain` dispatches spec runs too, #1477):
   `implement/SKILL.md` § Control's rule for it governs, with the integration
   PR up and this run idle
   as its stop.

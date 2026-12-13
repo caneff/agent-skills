@@ -1,0 +1,165 @@
+"""Tests for `drain`: what a closed or handed-over bundle is recorded as. The seam and the
+sandbox: `drain/drain_sandbox.py`.
+"""
+
+import drain_errors
+import drain_finish
+import drain_merge
+import drain_shell
+from drain_sandbox import read
+
+
+def test_a_failed_bundle_hands_every_claimed_ticket_to_chris_in_one_line(sb):
+    sb.write_state({1: {}, 2: {}, 3: {}})
+    r = sb.drain("--once", env={"TAKE": "2", "DRAFT_TICKETS": "1"})
+    st = sb.state()
+    for n in (1, 2):
+        assert "ready-for-human" in sb.labels(n)
+        assert "in-progress" not in sb.labels(n)
+        assert st["issues"][str(n)]["assignees"] == []
+        assert "still a draft" in sb.handed_comment(n)[0]
+        assert "\n" not in sb.handed_comment(n)[0]
+    assert sb.labels(3) == ["ready-for-agent"]
+    assert "handed to Chris:\n  #1 #2  " in r.stdout
+
+
+def test_a_ticket_failing_twice_is_handed_over_and_the_loop_moves_on(sb):
+    sb.write_state({1: {}, 2: {}})
+    r = sb.drain("--max", "2", env={"FAIL_TICKETS": "1"})
+    assert r.returncode == 0, r.stderr
+    assert "ready-for-human" in sb.labels(1)
+    assert [m[0] for m in sb.state()["merged"]] == [[2]]
+    assert [c["n"] for c in sb.dispatch_runs()] == ["1", "2"]
+    assert any(c[:3] == ["agent", "prompt", "repo-1"] for c in sb.herdr_calls())
+
+
+def test_a_merge_cleanup_failure_is_a_note_not_a_rebuild(sb):
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env={"CLEANUP_FAIL": "1"})
+    assert r.returncode == 0, r.stderr
+    assert len(sb.dispatch_runs()) == 1
+    assert "merge-cleanup failed: cleanup exploded" in r.stdout
+    assert [m[0] for m in sb.state()["merged"]] == [[1]]
+
+
+def test_a_bundle_handed_to_chris_closes_its_workers_pane(sb):
+    sb.write_state({1: {}})
+    sb.drain("--once", env={"FAIL_TICKETS": "1"})
+    assert ["pane", "close", "w9:p1"] in sb.herdr_calls()
+
+
+def test_a_ticket_whose_workspace_is_kept_is_not_picked_and_an_anchor_naming_it_is_refused(
+    sb,
+):
+    sb.write_state({1: {}, 2: {}})
+    sb.git(
+        sb.repo,
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "implement-1",
+        sb.worktree(1),
+        "origin/main",
+    )
+    r = sb.drain("--anchor", "1")
+    assert r.returncode == 1
+    assert (
+        "--anchor #1 is not an open, ready, unblocked ticket without a kept workspace"
+        in r.stdout
+    )
+    assert sb.dispatch_runs() == []
+    sb.drain("--once")
+    assert [c["n"] for c in sb.dispatch_runs()] == ["2"]
+
+
+def test_a_ticket_closed_by_hand_is_moot_with_no_sha_and_never_landed(sb):
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env={"LIGHT": "1", "MOOT": "1"})
+    assert r.returncode == 0, r.stderr
+    assert "closed, no PR:\n  #1  moot (closed, no PR)\n" in r.stdout
+    assert "landed" not in r.stdout
+    assert "merged:" not in r.stdout
+    assert "nothing to drain" not in r.stdout
+    assert "implement-1" in read(sb.cleanup_log)
+
+
+def test_a_landed_ticket_is_recorded_with_the_commit_that_closed_it_not_mains_tip(sb):
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env={"LIGHT": "1", "LATER": "1"})
+    assert r.returncode == 0, r.stderr
+    closing = sb.state()["issues"]["1"]["closed_by"]
+    tip = sb.git(sb.origin, "rev-parse", "main")
+    assert closing != tip
+    assert f"  #1  (landed on main, no PR)  {closing}\n" in r.stdout + "\n"
+    assert tip not in r.stdout
+
+
+def test_a_bundle_of_one_landed_and_one_moot_ticket_records_each_as_what_it_was(sb):
+    sb.write_state({1: {}, 2: {}})
+    r = sb.drain("--once", env={"LIGHT": "1", "MOOT": "2", "TAKE": "2"})
+    assert r.returncode == 0, r.stderr
+    closing = sb.state()["issues"]["1"]["closed_by"]
+    assert f"merged:\n  #1  (landed on main, no PR)  {closing}" in r.stdout
+    assert "closed, no PR:\n  #2  moot (closed, no PR)" in r.stdout
+
+
+def test_a_close_whose_cause_cannot_be_read_is_not_called_landed_or_moot(sb):
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env={"LIGHT": "1", "FAIL_EVENTS": "1"})
+    assert r.returncode == 0, r.stderr
+    assert "landing not verified" in r.stdout
+    assert "(landed on main" not in r.stdout
+    assert "moot" not in r.stdout
+
+
+def test_a_ticket_closed_by_hand_whose_commit_on_main_says_closes_is_landed_not_moot(
+    sb,
+):
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env={"LIGHT": "1", "HAND": "1"})
+    assert r.returncode == 0, r.stderr
+    tip = sb.git(sb.origin, "rev-parse", "main")
+    assert f"merged:\n  #1  (landed on main, no PR)  {tip}" in r.stdout
+    assert "moot" not in r.stdout
+
+
+def test_a_closing_commit_that_is_not_on_main_is_not_called_landed(sb):
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env={"LIGHT": "1", "OFF_MAIN": "1"})
+    assert r.returncode == 0, r.stderr
+    assert "landing not verified: closing commit" in r.stdout
+    assert "is not on origin/main" in r.stdout
+    assert "(landed on main" not in r.stdout
+
+
+def test_a_closing_commit_git_cannot_find_says_it_could_not_be_checked_not_that_it_is_off_main(
+    sb,
+):
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env={"LIGHT": "1", "BOGUS": "1"})
+    assert r.returncode == 0, r.stderr
+    assert "landing not verified: could not check closing commit" in r.stdout
+    assert "is not on origin/main" not in r.stdout
+
+
+def test_a_landing_not_verified_after_a_failed_fetch_is_never_recorded_as_moot_2303(
+    d, ctx, monkeypatch
+):
+    ctx.default = "origin/main"
+    monkeypatch.setattr(drain_merge, "cleanup_notes", lambda ctx, branch: [])
+
+    def git(args, cwd=None, **kw):
+        raise drain_errors.DrainError("no route to origin")
+
+    monkeypatch.setattr(drain_shell, "git", git)
+    monkeypatch.setattr(drain_finish, "closing_commit", lambda ctx, n: None)
+    monkeypatch.setattr(drain_finish, "closes_commit", lambda ctx, n: None)
+    [result] = drain_finish.finish_closed(ctx, "implement-1", [1])
+    assert result["outcome"] == drain_finish.UNVERIFIED
+    assert "landing not verified" in result["via"] and "fetch" in result["via"]
+    monkeypatch.setattr(drain_shell, "git", lambda args, cwd=None, **kw: "")
+    [result] = drain_finish.finish_closed(ctx, "implement-1", [1])
+    assert result["outcome"] == drain_finish.CLOSED, (
+        "with a good fetch an absent commit is moot"
+    )

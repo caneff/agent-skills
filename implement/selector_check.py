@@ -113,7 +113,7 @@ import tracker as issue_tracker
 
 LISTING_SECONDS = 600
 _FAIL = re.compile(r"^FAIL (\S.*?)\s*$")
-# How `command` starts its refusal on stderr; `drain/drain.py` reads the reason
+# How `command` starts its refusal on stderr; `drain` reads the reason
 # after it.
 UNDECLARED = "selector_check.py command: "
 

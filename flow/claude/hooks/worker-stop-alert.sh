@@ -114,7 +114,7 @@ IFS=$'\t' read -r n controller tickets tier < <(worker_alert_read_brief "$transc
 controller="$(worker_alert_current_controller "$transcript" "$controller")"
 
 # `drain` is no session: drain's briefs name it on purpose and drain watches
-# the pane itself (its idle grace and wall clock, `drain/drain.py`), so there
+# the pane itself (its idle grace and wall clock, `drain`), so there
 # is nobody to alert and no socket to look up (#1945). Logged once per session,
 # so the log says why and does not fill with a `not-sent` per stop. A heavy
 # ticket worker is judged on, for `hold_without_pr`; a light one lands with no
@@ -238,7 +238,7 @@ IFS=$'\t' read -r verdict stop turn < <(entries | jq -r --arg c "$controller" \
       and ($last_starter | test("\\bmerged (as|into)\\b"; "i"))
       and ($last_starter | test("(^|[.;!>]\\s+)(go idle|end your turn)\\b"; "i"))) as $released
   # Under drain, a human prompt that is not drain'"'"'s own (`nudge_text` in
-  # drain/drain.py) is someone at the pane, who reads the answer (#2220).
+  # drain) is someone at the pane, who reads the answer (#2220).
   | ($c == "drain" and any($all[] | select(.key > $start) | .value;
       .type == "user" and .origin.kind == "human"
       and (msg_text | startswith("Unattended drain, no controller:") | not))) as $attended

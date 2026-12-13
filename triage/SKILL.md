@@ -58,7 +58,7 @@ State transitions: an unlabeled issue normally goes to `needs-triage` first; fro
 
 ## Invocation
 
-The maintainer invokes `/triage` and describes what they want in natural language. Interpret the request and act. A bare `/triage`, with nothing else said, means **prep as much as possible for drain**: the round's goal is to move every ticket it can to `ready-for-agent` with an agent brief, because `drain` works only that queue (`drain/drain.py`, `READY, HUMAN, CLAIMED =`). Run § Show what needs attention, offer the batch option, and take each item as far toward `ready-for-agent` as its evidence allows, grilling the maintainer's own `needs-info` tickets in the same round (§ Show what needs attention). Examples:
+The maintainer invokes `/triage` and describes what they want in natural language. Interpret the request and act. A bare `/triage`, with nothing else said, means **prep as much as possible for drain**: the round's goal is to move every ticket it can to `ready-for-agent` with an agent brief, because `drain` works only that queue (`drain/drain_config.py`, `READY, HUMAN, CLAIMED =`). Run § Show what needs attention, offer the batch option, and take each item as far toward `ready-for-agent` as its evidence allows, grilling the maintainer's own `needs-info` tickets in the same round (§ Show what needs attention). Examples:
 
 - "Show me anything that needs my attention"
 - "Let's look at #42" (issue or PR)
