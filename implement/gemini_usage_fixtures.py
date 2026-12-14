@@ -82,6 +82,19 @@ def cache(weekly=5, fetched=None, items=None, **kw):
     }
 
 
+def put_cache(home, content):
+    """`content` (a dict, or the file's text) as the cache file under `home`."""
+    path = Path(home) / CACHE_REL
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content if isinstance(content, str) else json.dumps(content))
+    return path
+
+
+def unused_week():
+    """A week nothing has drawn on, as `agy` reports it: a full fraction and a 1970 reset."""
+    return [bucket("gemini-weekly", 0, EPOCH_ZERO), bucket("gemini-5h", 0, EPOCH_ZERO)]
+
+
 def token_path(home):
     """Where a logged-in `agy` keeps its token under `home`: `agy_session.TOKEN`, the one place
     the name is written."""
