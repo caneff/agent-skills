@@ -73,7 +73,9 @@ def test_settings_deny_reads_of_exactly_the_secret_stores():
     have = {rule for rule in deny if rule.startswith("Read(")}
     want = expected_rules()
     assert not want - have, "settings.json lacks:\n" + "\n".join(sorted(want - have))
-    assert not have - want, "settings.json alone denies:\n" + "\n".join(sorted(have - want))
+    assert not have - want, "settings.json alone denies:\n" + "\n".join(
+        sorted(have - want)
+    )
 
 
 def test_the_globs_were_written_from_the_walks_regexes():
