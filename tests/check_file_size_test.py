@@ -44,6 +44,8 @@ def repo(tmp_path):
     (tmp_path / LIST).write_text("# why\nbig.py\n")
     (tmp_path / "docs/agents").mkdir(parents=True)
     (tmp_path / "docs/agents/review-generated-paths.txt").write_text("vendored/\n")
+    (tmp_path / ".skill-lock.json").write_text('{"skills": {"lockedskill": {}}}')
+    (tmp_path / ".extra-skills.json").write_text('{"extraskill": {}}')
     commit(tmp_path)
     git(tmp_path, "update-ref", "refs/remotes/origin/main", "HEAD")
     git(
@@ -153,6 +155,36 @@ def test_exempt_files_are_not_capped(repo, path):
     commit(repo)
     code, out = check(repo)
     assert code == 0, out
+
+
+@pytest.mark.parametrize(
+    "path", ["lockedskill/ref/big.md", "extraskill/SKILL.md", "lockedskill/a/b.py"]
+)
+def test_a_file_under_a_vendored_skill_directory_is_not_capped(repo, path):
+    write(repo, path, CAP + 1)
+    commit(repo)
+    code, out = check(repo)
+    assert code == 0, out
+
+
+def test_a_file_under_a_directory_no_lock_file_names_is_still_capped(repo):
+    write(repo, "ownskill/SKILL.md", CAP + 1)
+    commit(repo)
+    code, out = check(repo)
+    assert code == 1
+    assert "ownskill/SKILL.md" in out
+
+
+@pytest.mark.parametrize("lock", [".skill-lock.json", ".extra-skills.json"])
+@pytest.mark.parametrize("state", ["missing", "unparseable", "wrong-shape"])
+def test_a_lock_file_that_cannot_be_read_fails_the_check(repo, lock, state):
+    if state == "missing":
+        (repo / lock).unlink()
+    else:
+        (repo / lock).write_text("{nope" if state == "unparseable" else "[]")
+    code, out = check(repo)
+    assert code == 1
+    assert f"cannot judge the file sizes: {lock}" in out
 
 
 @pytest.mark.parametrize(
