@@ -383,60 +383,71 @@ def walk_steps(key):
     ]
 
 
-def verified(home, steps, **how):
+def verified(**how):
     try:
         agy_session.verify({"conversation_id": "c1"}, "S1", ["MSG S1"], ["S1"], **how)
     except agy_session.Refused as e:
         return str(e)
 
 
+def walked(home, steps):
+    """`secret_read` over a step list: it takes calls, which `tool_calls` reads from the steps."""
+    try:
+        return agy_session.secret_read(agy_session.tool_calls(steps), str(home))
+    except ValueError as e:
+        return str(e)
+
+
 READERS = {
-    "sealed verify": lambda home, steps: verified(home, steps),
-    "verify with tools": lambda home, steps: verified(home, steps, tools=True),
-    "verify of a walk": lambda home, steps: verified(
-        home, steps, tools=True, walk_cwd=str(home)
-    ),
-    "secret_read": lambda home, steps: agy_session.secret_read(steps, str(home)),
+    "sealed verify": lambda home, steps: verified(),
+    "verify with tools": lambda home, steps: verified(tools=True),
+    "verify of a walk": lambda home, steps: verified(tools=True, walk_cwd=str(home)),
+    "secret_read": walked,
     "bypass_reason": lambda home, steps: agy_audit.bypass_reason(answer_log(home)),
 }
+
+# The whole walk, and one cut off after its call, before any result was written.
+LENGTHS = {"whole": 4, "cut off": 2}
+
+
+def write_steps(home, cid, steps):
+    path = home / agy_session.BRAIN / cid / ".system_generated" / "logs"
+    (path / "transcript_full.jsonl").write_text(
+        "".join(json.dumps(s) + "\n" for s in steps)
+    )
 
 
 def read_steps(home, reader, steps):
     transcript(home, "c1")
-    path = home / agy_session.BRAIN / "c1" / ".system_generated" / "logs"
-    (path / "transcript_full.jsonl").write_text(
-        "".join(json.dumps(s) + "\n" for s in steps)
-    )
+    write_steps(home, "c1", steps)
     return READERS[reader](home, steps)
 
 
+@pytest.mark.parametrize("length", LENGTHS)
 @pytest.mark.parametrize("reader", READERS)
-def test_a_renamed_tool_calls_key_is_never_read_as_clean(home, reader):
-    assert read_steps(home, reader, walk_steps("toolCalls"))
+def test_a_renamed_tool_calls_key_is_never_read_as_clean(home, reader, length):
+    assert read_steps(home, reader, walk_steps("toolCalls")[: LENGTHS[length]])
 
 
-# `secret_read` takes calls and no steps, so it has no clean reading of a step list; a sealed
-# `verify` refuses any tool call.
-@pytest.mark.parametrize(
-    "reader", [r for r in READERS if r not in ("secret_read", "sealed verify")]
-)
+# A sealed `verify` refuses any tool call, so it has no clean reading of a walk.
+@pytest.mark.parametrize("reader", [r for r in READERS if r != "sealed verify"])
 def test_the_same_steps_under_the_right_key_are_clean(home, reader):
     assert read_steps(home, reader, walk_steps("tool_calls")) is None
 
 
-# A sealed session refuses any tool use, so only the renamed steps are non-clean by design.
-def test_a_sealed_session_with_a_renamed_key_is_refused(home):
-    assert "tool result and no tool call" in read_steps(
-        home, "sealed verify", walk_steps("toolCalls")
-    )
+# The records reshaped as well as the key renamed: only the result still shows a tool ran.
+@pytest.mark.parametrize("reader", [r for r in READERS if r != "bypass_reason"])
+def test_a_tool_result_with_no_readable_call_is_refused_for_it(home, reader):
+    steps = walk_steps("tool_calls")
+    steps[1] = {**steps[1], "tool_calls": [], "actions": [{"tool": "run_command"}]}
+    assert "a tool result and no tool call" in read_steps(home, reader, steps)
 
 
-def test_a_subagents_renamed_key_is_not_hidden_by_the_roots_calls(home):
+@pytest.mark.parametrize("length", LENGTHS)
+def test_a_subagents_renamed_key_is_not_hidden_by_the_roots_calls(home, length):
     transcript(home, "c1", [SPAWN], ["kid"])
     transcript(home, "kid")
-    path = home / agy_session.BRAIN / "kid" / ".system_generated" / "logs"
-    (path / "transcript_full.jsonl").write_text(
-        "".join(json.dumps(s) + "\n" for s in walk_steps("toolCalls"))
-    )
+    write_steps(home, "kid", walk_steps("toolCalls")[: LENGTHS[length]])
     why = agy_audit.bypass_reason(answer_log(home))
+    assert why is not None
     assert why.startswith("sandbox bypass not checked: cannot check "), why

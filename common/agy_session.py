@@ -665,9 +665,21 @@ def other_paths(args: dict) -> list[str]:
 
 
 def tool_calls(steps: list) -> list:
-    """Every tool call of a transcript's `steps`. A `GENERIC` step is a tool's result (the
-    188 transcripts read on 2026-12-14 hold one only where a call was made), so steps holding one
-    and no call raise ValueError: a renamed `tool_calls` key is never read as no tool use."""
+    """Every tool call of a transcript's `steps`, or ValueError where they show the key was
+    renamed, which is never read as no tool use: call records ({"name", "args"}) under another
+    key, which a session cut off before any result still holds, or a tool's result (a `GENERIC`
+    step; the 188 transcripts read on 2026-12-14 hold one only where a call was made) and no
+    call."""
+    for step in steps:
+        for key, value in step.items():
+            if (
+                key != "tool_calls"
+                and isinstance(value, list)
+                and any(
+                    isinstance(v, dict) and {"name", "args"} <= v.keys() for v in value
+                )
+            ):
+                raise ValueError(f"it holds tool calls under {key!r}")
     calls = [t for s in steps for t in s.get("tool_calls") or []]
     if not calls and any(s.get("type") == "GENERIC" for s in steps):
         raise ValueError("it holds a tool result and no tool call")
