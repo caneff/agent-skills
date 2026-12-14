@@ -2,11 +2,13 @@
 and the time budget. Harness and seam: `backstop_sandbox`.
 """
 
+from backstop_core import Ctx
 from backstop_sandbox import (
     FAKE_SEAM,
     failed_night,
     write,
 )
+from backstop_seamlog import seam_report
 
 
 def test_green_night_reports_every_suite_over_its_cpu_budget(sb):
@@ -120,3 +122,22 @@ def test_green_night_with_a_notifier_that_fails_exits_unsent(sb):
     out = sb.run("overbudget")
     assert out.returncode == 3 and "notification not sent" in out.stderr
     assert sb.last_green(), "the night is still green"
+
+
+def test_the_seam_report_reads_the_log_once_and_nothing_on_a_night_with_no_local_log(
+    tmp_path,
+):
+    ctx = Ctx("/x", "o/r", "origin/main", tmp_path, None)
+    write(
+        tmp_path / "full-seam-o__r.log",
+        "PASS a/a_test.py (30.1s cpu, over its 25s budget)\n"
+        "always-on: total 1109 words, over its budget of 1100\n"
+        "time budget: NOT JUDGED: load 12.3 at start\n",
+    )
+    report = seam_report(ctx, True)
+    assert report.over == [("a/a_test.py", "30.1", "25")]
+    assert report.words == ("1109", "1100") and not report.uncounted
+    assert report.count_unjudged() == (1, "load 12.3 at start")
+    empty = seam_report(ctx, False)
+    assert (empty.over, empty.words, empty.uncounted) == ([], None, False)
+    assert empty.count_unjudged() is None

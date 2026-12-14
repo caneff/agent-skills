@@ -9,9 +9,10 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "common"))
 import tracker
-from backstop_core import BackstopError, Ctx
+from backstop_core import RED, BackstopError, Ctx, Night
 from backstop_ticket import (
     Since,
+    file_red,
     file_ticket,
     open_backstop_tickets,
     pr_listing,
@@ -108,3 +109,17 @@ def test_a_prs_listing_is_read_from_its_last_selector_comment_through_the_tracke
     assert pr_listing(ctx, "7") == ({"new"}, None)
     suites, why = pr_listing(ctx, "8")
     assert suites is None and "#8's comments could not be read" in why
+
+
+def test_filing_a_red_night_files_once_then_reports_it_still_red(tmp_path):
+    t = tracker.MemoryTracker()
+    ctx = Ctx("/x", "o/r", "origin/main", tmp_path, t)
+    red = Night(RED, "a" * 40, ["a/a_test.py"], "log")
+    first = file_red(ctx, red, None)
+    assert first == (
+        f"a/a_test.py failing at {'a' * 12}; filed "
+        "https://github.com/owner/repo/issues/1; 0 selector misses on record"
+    )
+    again = file_red(ctx, red, None)
+    assert again == f"still red: a/a_test.py at {'a' * 12}, open in #1"
+    assert len(t.issues("bug")) == 1

@@ -121,24 +121,10 @@ try:
         asked,
         last_green_path,
         reported_runs_path,
-        seam_log,
     )
     from backstop_night import night
-    from backstop_seamlog import (
-        always_on_overrun,
-        always_on_uncounted,
-        count_unjudged,
-        over_budget,
-        time_budget_line,
-    )
-    from backstop_ticket import (
-        commits_since,
-        file_ticket,
-        open_backstop_tickets,
-        record_verdicts,
-        ticket_body,
-        verdicts,
-    )
+    from backstop_seamlog import seam_report
+    from backstop_ticket import file_red
     from scratch_run import one_line
 
     _IMPORT_ERROR = None
@@ -189,34 +175,7 @@ def report_red(ctx, red, notifier):
         last = None
     title = f"backstop: {ctx.repo} red"
     try:
-        named = open_backstop_tickets(ctx)
-        new = [s for s in failed if s not in named]
-        if new:
-            since = commits_since(ctx, last, tip)
-            judged = verdicts(ctx, last, since, failed)
-            url = file_ticket(
-                ctx,
-                tip,
-                failed,
-                ticket_body(ctx, tip, last, failed, judged, red.ref, since),
-            )
-            body = f"{', '.join(failed)} failing at {tip[:12]}; filed {url}"
-            try:
-                misses = record_verdicts(ctx, tip, judged, new)
-            except (OSError, ValueError) as exc:
-                print(
-                    f"backstop.py: selector verdicts not recorded: {one_line(exc, 200)}",
-                    file=sys.stderr,
-                )
-                body += "; selector verdicts not recorded"
-            else:
-                body += f"; {misses} selector {'miss' if misses == 1 else 'misses'} on record"
-        else:
-            held = sorted({named[s] for s in failed})
-            body = (
-                f"still red: {', '.join(failed)} at {tip[:12]}, open in "
-                + ", ".join(f"#{n}" for n in held)
-            )
+        body = file_red(ctx, red, last)
     except (BackstopError, ValueError, OSError) as exc:
         body = f"{', '.join(failed)} failing at {tip[:12]}; no ticket filed: {one_line(exc, 200)}"
         print(f"backstop.py: {body}", file=sys.stderr)
@@ -298,28 +257,16 @@ def backstop(args):
     # A CI night has no local log of its own (the one on disk is an earlier
     # failed run's), so it names none. A red night's seam stopped at its first
     # failure, so it names the overruns of the suites that ran before it.
-    over = (
-        []
-        if args.workflow or result.outcome not in (GREEN, RED)
-        else over_budget(seam_log(ctx))
-    )
+    report = seam_report(ctx, not args.workflow and result.outcome in (GREEN, RED))
+    over, words = report.over, report.words
     for suite, cpu, budget in over:
         print(
             f"backstop: over CPU budget: {suite}: {cpu}s cpu over its {budget}s budget"
         )
-    words = (
-        None
-        if args.workflow or result.outcome not in (GREEN, RED)
-        else always_on_overrun(seam_log(ctx))
-    )
     always = f"always-on {words[0]} words over its {words[1]} budget" if words else ""
     if words:
         print(f"backstop: always-on over budget: {words[0]} words against {words[1]}")
-    elif (
-        not args.workflow
-        and result.outcome in (GREEN, RED)
-        and always_on_uncounted(seam_log(ctx))
-    ):
+    elif report.uncounted:
         print(
             "backstop: always-on word count was not taken (the checker failed to run)"
         )
@@ -340,15 +287,13 @@ def backstop(args):
             bodies.append(
                 f"the always-on text is {words[0]} words against a budget of {words[1]}"
             )
-        verdict = None if args.workflow else time_budget_line(seam_log(ctx))
-        if verdict is not None:
-            unjudged = count_unjudged(ctx, verdict)
-            if unjudged:
-                nights = f"{unjudged} {'night' if unjudged == 1 else 'nights'} in a row"
-                why = verdict.removeprefix("NOT JUDGED: ")
-                print(f"backstop: time budget not judged, {nights}: {why}")
-                heads.append(f"time budget not judged {nights}")
-                bodies.append(f"the time budget was not judged: {why}")
+        unjudged = report.count_unjudged()
+        if unjudged:
+            count, why = unjudged
+            nights = f"{count} {'night' if count == 1 else 'nights'} in a row"
+            print(f"backstop: time budget not judged, {nights}: {why}")
+            heads.append(f"time budget not judged {nights}")
+            bodies.append(f"the time budget was not judged: {why}")
         if heads and not notify(
             args.notify,
             f"backstop: {repo} green, {', '.join(heads)}",
