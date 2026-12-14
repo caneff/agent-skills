@@ -1,7 +1,8 @@
 """table-statusline.py: `main`.
 
 Seam: the script's command line (session JSON on stdin, a temp transcript,
-a temp git repo, a temp `$HOME`); the rendered table is the observable.
+a temp git repo, a temp `$HOME`), and `ts.main` in-process; the rendered table
+is the observable.
 """
 
 import json
@@ -9,8 +10,9 @@ import time
 from pathlib import Path
 
 import pytest
-from gemini_usage_fixtures import CACHE_REL, cache, token_path
 from table_statusline_support import (
+    CACHE_REL,
+    cache,
     cells,
     frame_top,
     plain,
@@ -18,6 +20,7 @@ from table_statusline_support import (
     render,
     render_raw,
     run_main,
+    token_path,
     ts,
     usage_line,
 )
@@ -206,3 +209,9 @@ def test_helper_load_ok_is_silent(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("HOME", str(tmp_path))
     ts.write_usage_cache({})
     assert capsys.readouterr().err == ""
+
+
+def test_render_fails_when_a_render_called_agy(env, repo):
+    (Path(env["HOME"]) / "agy-called").touch()
+    with pytest.raises(AssertionError, match="a render called agy"):
+        render(env, {"cwd": str(repo)}, repo)

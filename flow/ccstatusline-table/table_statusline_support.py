@@ -1,9 +1,11 @@
 """What the `table-statusline.py` suites share: the loaded script and the helpers
 that drive it."""
+# test-only: the table-statusline suites'
 
 import importlib.util
 import io
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -12,11 +14,31 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "../../common"))
 import fixture_identity
 
+# the suites here take the `gemini_usage_fixtures` names from this module
+sys.path.insert(0, str(HERE.parents[1] / "implement"))
+from gemini_usage_fixtures import (  # noqa: F401
+    CACHE_REL,
+    cache,
+    install_agy,
+    stamp,
+    token_path,
+    write_agy_token,
+)
+
 LINE = HERE / "table-statusline.py"
 
 spec = importlib.util.spec_from_file_location("table_statusline", LINE)
 ts = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ts)
+
+
+def scrub_git_env(monkeypatch, tmp_path):
+    """No live gitconfig or exported GIT_* reaches a test's git
+    (CODING_STANDARDS.md rule 2)."""
+    for k in [k for k in os.environ if k.startswith("GIT_")]:
+        monkeypatch.delenv(k)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
 
 
 def plain(s):

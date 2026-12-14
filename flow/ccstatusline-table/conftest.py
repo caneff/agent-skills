@@ -1,29 +1,24 @@
-"""Fixtures the `table-statusline.py` suites share. `isolated_git` is asked for
-by name, so the other suite here does not get it."""
+"""Fixtures the `table-statusline.py` suites share. `isolated_git` is not
+autouse, so this directory's other suites do not get it."""
 
 import os
-import sys
-from pathlib import Path
 
 import pytest
-from table_statusline_support import git
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "implement"))
-from gemini_usage_fixtures import install_agy, write_agy_token
+from table_statusline_support import (
+    git,
+    install_agy,
+    scrub_git_env,
+    write_agy_token,
+)
 
 
 @pytest.fixture
 def isolated_git(tmp_path, monkeypatch):
-    """No live gitconfig or exported GIT_* reaches a test's git
-    (CODING_STANDARDS.md rule 2)."""
-    for k in [k for k in os.environ if k.startswith("GIT_")]:
-        monkeypatch.delenv(k)
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    scrub_git_env(monkeypatch, tmp_path)
 
 
 @pytest.fixture
-def repo(tmp_path):
+def repo(tmp_path, isolated_git):
     r = tmp_path / "proj"
     r.mkdir()
     git(r, "init", "-q", "-b", "main")
@@ -34,7 +29,7 @@ def repo(tmp_path):
 
 
 @pytest.fixture
-def env(tmp_path):
+def env(tmp_path, isolated_git):
     """Temp HOME and an `agy` that fails, so no helper reaches the network."""
     stub = tmp_path / "bin"
     stub.mkdir()

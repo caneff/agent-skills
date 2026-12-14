@@ -1,4 +1,4 @@
-"""table-statusline.py: `main` on Antigravity CLI (agy) payloads, at the
+"""table-statusline.py: Antigravity CLI (agy) payloads, mostly at the
 script's command line."""
 
 import json
@@ -6,21 +6,20 @@ import time
 from pathlib import Path
 
 import pytest
-from gemini_usage_fixtures import CACHE_REL, cache, stamp
 from table_statusline_support import (
+    CACHE_REL,
+    cache,
     cells,
     frame_top,
     plain,
     render,
     render_raw,
+    stamp,
     ts,
     usage_line,
 )
 
 pytestmark = pytest.mark.usefixtures("isolated_git")
-
-
-# --- Antigravity CLI (agy) payloads -----------------------------------------
 
 
 def test_main_agy_context_from_context_window(env, repo):

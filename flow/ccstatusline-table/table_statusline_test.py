@@ -7,10 +7,11 @@ import re
 from pathlib import Path
 
 import pytest
-from table_statusline_support import git as git_cmd
 from table_statusline_support import (
+    git,
     plain,
     raise_type_error,
+    scrub_git_env,
     ts,
     usage_line,
 )
@@ -160,14 +161,14 @@ def test_git_counts_insertions_and_deletions(repo):
 
 
 def test_git_detached_head_shows_short_sha(repo):
-    git_cmd(repo, "checkout", "-q", "--detach")
+    git(repo, "checkout", "-q", "--detach")
     branch, _, _ = ts.git(str(repo))
     assert re.fullmatch(r"⎇ [0-9a-f]{4,}", branch)
 
 
 def test_git_linked_worktree_reports_main_root(repo, tmp_path):
     wt = tmp_path / "linked"
-    git_cmd(repo, "worktree", "add", "-q", "-b", "side", str(wt))
+    git(repo, "worktree", "add", "-q", "-b", "side", str(wt))
     branch, _, root = ts.git(str(wt))
     assert branch == "⎇ side"
     assert Path(root).resolve() == repo.resolve()
@@ -179,11 +180,11 @@ def test_git_missing_binary_is_blank(monkeypatch, tmp_path):
 
 
 def test_git_non_utf8_output_is_decoded_leniently(repo):
-    git_cmd(repo, "config", "core.quotePath", "false")
+    git(repo, "config", "core.quotePath", "false")
     (
         repo / "caf\xe9.txt".encode("latin-1").decode("utf-8", "surrogateescape")
     ).write_text("x\n")
-    git_cmd(repo, "add", ".")
+    git(repo, "add", ".")
     _, changes, _ = ts.git(str(repo))
     assert changes == "+1,-0"
 
@@ -198,3 +199,9 @@ def test_run_does_not_swallow_programming_errors(monkeypatch):
     monkeypatch.setattr(ts.subprocess, "run", raise_type_error)
     with pytest.raises(TypeError):
         ts.run(["x"], b"")
+
+
+def test_scrub_git_env_drops_exported_git_vars(monkeypatch, tmp_path):
+    monkeypatch.setenv("GIT_DIR", "/nowhere")
+    scrub_git_env(monkeypatch, tmp_path)
+    assert "GIT_DIR" not in os.environ
