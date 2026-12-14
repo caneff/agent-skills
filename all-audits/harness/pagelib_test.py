@@ -318,6 +318,13 @@ def test_the_owners_own_run_still_opens(tmp_path, monkeypatch):
     assert log.read_text().startswith("chrome ")
 
 
+def test_audits_no_open_0_opens_from_a_workspace(tmp_path, monkeypatch):
+    log, report = _unset_run(tmp_path, monkeypatch, cwd="r/.claude/worktrees/w")
+    monkeypatch.setenv("AUDITS_NO_OPEN", "0")
+    assert pagelib.main(["pagelib.py", "open", report]) == 0
+    assert log.read_text().startswith("chrome ")
+
+
 def test_audits_no_open_1_opens_nothing_anywhere(tmp_path, monkeypatch, capsys):
     log, report = _unset_run(tmp_path, monkeypatch, cwd="repo")
     monkeypatch.setenv("AUDITS_NO_OPEN", "1")
