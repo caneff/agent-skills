@@ -203,7 +203,7 @@ window at or above the gate's `BLOCK_PERCENT`): spawn no axis, and treat it as
 every axis failing the way above — the line's reset time is the report's, the
 work stays pushed, and the lane stops. Exit 30 is unknown, not headroom, and
 its line names the cause (no cache, older than the helper's `CACHE_TTL`, a
-malformed or already-reset window): spawn, and say in the report that usage was
+malformed window or an already-reset seven-day window; a reset five-hour window reads as 0% used): spawn, and say in the report that usage was
 unread; the 429 path above is what covers a limit hit mid-round. The cache is
 account-wide, so any live session's status line feeds it.
 

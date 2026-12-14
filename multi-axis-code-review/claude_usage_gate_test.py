@@ -84,10 +84,22 @@ def cases():
         ),
         ("percentage out of range", cache(win(120)), 30, ""),
         (
-            "a window that has reset is not a reading",
-            cache(win(99, time.time() - 5)),
+            "a reset seven_day window is not a reading",
+            cache(win(10), win(99, time.time() - 5)),
             30,
             "",
+        ),
+        (
+            "a reset five_hour window is fresh",
+            cache(win(99, time.time() - 5)),
+            0,
+            "claude usage 0% ok, reset ",
+        ),
+        (
+            "a reset five_hour window leaves seven_day governing",
+            cache(win(99, time.time() - 5), win(50, later)),
+            0,
+            f"50% ok, resets {when(later)}",
         ),
         ("future-dated stamp", cache(win(10), age=-HOUR), 30, "future"),
         ("crash is exit 30, not 1", cache(win(10, 1e300)), 30, ""),
@@ -105,7 +117,12 @@ def cases():
         ),
         ("cause: missing", None, 30, "no cache file"),
         ("cause: stale", cache(win(10), age=11 * 60), 30, "older than"),
-        ("cause: reset window", cache(win(99, time.time() - 5)), 30, "already reset"),
+        (
+            "cause: reset window",
+            cache(seven=win(99, time.time() - 5)),
+            30,
+            "seven_day window already reset",
+        ),
         ("no fetched stamp", {"rate_limits": {"five_hour": win(10)}}, 30, ""),
     ]
 
