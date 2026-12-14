@@ -11,3 +11,6 @@ def f():
 
 
 # Read https://example.com/x/README.md § Gone for more.
+
+
+# The § Gone rule, unlike the top of target.md, is private.
