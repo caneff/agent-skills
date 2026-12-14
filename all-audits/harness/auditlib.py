@@ -51,8 +51,9 @@ KEPT_DOT_DIRS = frozenset({".github", ".claude", ".husky", ".circleci", ".gitlab
 def walk_source(root, suffix=".py", skip=None):
     """Sorted repo-relative `suffix` paths (a string or a tuple of them)
     under `root`, pruning `EXCLUDED_DIRS` and dot-dirs other than
-    `KEPT_DOT_DIRS` before descending into them. Regular files only: a
-    dangling symlink is dropped, so no reader meets it.
+    `KEPT_DOT_DIRS` before descending into them. Only paths that resolve
+    to a regular file: a dangling symlink is dropped, a live link to a file
+    is kept.
 
     `skip`, when given, is a callable taking a `/`-joined relative path and
     returning True to drop it from the result — an additional per-file

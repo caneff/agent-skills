@@ -1,4 +1,4 @@
-"""Every audit file walker returns only regular files (#2615). A dangling
+"""Every audit file walker drops a dangling symlink (#2615). A dangling
 symlink that reaches a reader ends the audit with no rows (#2584)."""
 
 import sys
@@ -34,7 +34,7 @@ WALKERS = {
 
 
 @pytest.mark.parametrize("name", WALKERS)
-def test_walker_returns_only_regular_files(tmp_path, name):
+def test_walker_drops_a_dangling_symlink(tmp_path, name):
     for rel in (*REAL, *DANGLING):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
     for rel in REAL:
