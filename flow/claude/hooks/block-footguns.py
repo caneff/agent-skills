@@ -85,7 +85,6 @@ from footgun_pkill import full_match_kill
 from footgun_records import script_records, starts_job_run
 from footgun_rg import bare_rg
 from footgun_settings import replaces_settings_link
-
 from footgun_shell import (  # noqa: F401
     launched,
     scan_commands,
