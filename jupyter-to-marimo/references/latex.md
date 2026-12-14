@@ -7,8 +7,8 @@ Jupyter uses **MathJax**. marimo uses **KaTeX** (faster, slightly narrower cover
 LaTeX lives in Python strings in marimo, so use `r"..."` to preserve backslashes:
 
 ```python
-mo.md(r"$\frac{1}{2}$")   # correct
-mo.md("$\frac{1}{2}$")    # wrong — \f is a form-feed character
+mo.md(r"$\frac{1}{2}$")  # correct
+mo.md("$\frac{1}{2}$")  # wrong — \f is a form-feed character
 ```
 
 ## Jupyter (MathJax) → marimo (KaTeX)

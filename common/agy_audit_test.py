@@ -347,7 +347,7 @@ def test_a_transcript_in_which_no_tool_call_is_found_is_not_checked(home):
 def test_audit_says_when_it_has_started_agy_and_not_before(home, on_path):
     started = []
     on_path(fake_agy(home, ""))
-    note = lambda: started.append(True)  # noqa: E731
+    note = lambda: started.append(True)
     assert agy_audit.audit("p", str(home), str(home / "log"), 5, note) == REASON
     assert started == []
     write_token(home)

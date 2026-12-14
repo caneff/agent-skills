@@ -172,9 +172,7 @@ def bypass_reason(log: str) -> str | None:
         system = Path.home() / agy_session.BRAIN / cid / ".system_generated"
         path = system / "logs" / "transcript_full.jsonl"
         try:
-            steps = [
-                json.loads(x) for x in path.read_text().splitlines() if x.strip()
-            ]
+            steps = [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
             calls = [t for s in steps for t in s.get("tool_calls") or []]
             used = [(t.get("name"), t.get("args") or {}) for t in calls]
             found += len(used)
