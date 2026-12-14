@@ -7,4 +7,4 @@ def assert_findings_schema(findings):
     for finding in findings:
         for field in ("bucket", "file", "line", "category", "summary", "failure"):
             assert finding.get(field), finding
-        assert finding["bucket"] in ("critical", "hotspot")
+        assert finding["bucket"] in ("critical", "hotspot"), finding

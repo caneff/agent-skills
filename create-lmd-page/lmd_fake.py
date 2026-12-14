@@ -151,7 +151,7 @@ def _edit_page():
 
 
 EDIT_PAGE = _edit_page()
-assert "Sudoku_JaNein" not in EDIT_PAGE
+assert "Sudoku_JaNein" not in EDIT_PAGE, "the edit page kept Sudoku_JaNein"
 
 
 def _changed_page(id_=EDIT_ID, link=True, notice_text=CHANGED):
@@ -184,7 +184,8 @@ DATE_FIELDS = ("day", "month", "year", "hour", "min", "sec")
 
 
 UPLOAD_FORM = re.compile(r'<form class="upload".*?</form>', re.S)
-assert len(UPLOAD_FORM.findall(UPLOAD_PAGE)) == 1
+_forms = len(UPLOAD_FORM.findall(UPLOAD_PAGE))
+assert _forms == 1, f"upload forms in the fixture: {_forms}"
 
 
 def _upload_page(rows, form=True):

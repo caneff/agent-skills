@@ -228,7 +228,8 @@ class Sandbox:
 def red_night(sb):
     """A green night, two merges, then a red one; the shas of the green tip
     and the two merges."""
-    assert sb.run("green").returncode == 0
+    night = sb.run("green")
+    assert night.returncode == 0, night.stdout + night.stderr
     green = sb.last_green()
     merges = [
         sb.commit("feature (#7)", {"f": "x\n"}),
