@@ -7,6 +7,7 @@ the browser-opener stubs and the `HERDR_*` drop apply as for every other launch.
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import signal
 import subprocess
@@ -20,14 +21,51 @@ import shellcmd
 
 MAX_AUDIT_PROMPT_BYTES = 120_000
 KILL_GRACE = 30
+USER_SETTINGS = ".gemini/antigravity-cli/settings.json"
+LISTS = ("allow", "deny", "ask")
+
+
+def user_permissions() -> dict:
+    """The user's own `allow`, `deny` and `ask` rules; all empty with no settings file.
+    One that cannot be read refuses the run: its deny rules would be dropped unseen."""
+    path = Path.home() / USER_SETTINGS
+    try:
+        held = json.loads(path.read_text(encoding="utf-8")).get("permissions", {})
+        lists = {key: held.get(key, []) for key in LISTS}
+        if not all(isinstance(rules, list) for rules in lists.values()):
+            raise ValueError("a permissions list is not a list")
+    except FileNotFoundError:
+        return {key: [] for key in LISTS}
+    except (OSError, ValueError, AttributeError) as e:
+        raise agy_session.Refused(f"cannot read {path}: {e}") from None
+    return lists
+
+
+def audit_settings(repo: str) -> str:
+    """This session's `--settings`: the user's rules, plus every read and every MCP tool
+    allowed and `secret_rules` denied. A `--settings` list replaces the user's list of the
+    same name (docs/research/agy-headless-cli-reference.md, section 12), so each carries theirs."""
+    mine = user_permissions()
+    permissions = {
+        "allow": [*mine["allow"], "read_file(*)", "mcp(*)"],
+        "deny": [*mine["deny"], *agy_session.secret_rules([repo])],
+        "ask": mine["ask"],
+    }
+    text = json.dumps({"permissions": permissions})
+    if len(text.encode()) > agy_session.MAX_SETTINGS_BYTES:
+        raise agy_session.Refused(
+            f"the audit's permission rules are over {agy_session.MAX_SETTINGS_BYTES} bytes:"
+            " too many user rules or secret-named files in the repo"
+        )
+    return text
 
 
 def audit(prompt: str, repo: str, log: str, timeout: int) -> str | None:
     """Start one unsandboxed `agy` audit session in `repo`; None on success, else why it failed.
 
-    argv is `agy -p <prompt> --model MODEL --output-format json --print-timeout <timeout>s`: no
-    `--sandbox` (a sandboxed `agy` cannot read ~/.agents/skills or reach the network, probed
-    2026-12-11) and slash commands left on. stdout and stderr go to the file `log`. It runs inside
+    argv is `agy -p <prompt> --model MODEL --output-format json --print-timeout <timeout>s
+    --settings <audit_settings(repo)>`: no `--sandbox` (a sandboxed `agy` cannot read
+    ~/.agents/skills or reach the network, probed 2026-12-11) and slash commands left on. stdout and stderr go to the file `log`. It runs inside
     `launch_env`, so no login means no `agy` process. There is no usage reading and no Budget
     (ruled 2026-12-11). `agy` cancels a turn at its print timeout and still exits 0, so a run
     whose wall time reached `timeout` is a failure; the quota phrases (`agy_session.QUOTA`) count
@@ -35,13 +73,14 @@ def audit(prompt: str, repo: str, log: str, timeout: int) -> str | None:
     `timeout + KILL_GRACE`, as `run` does. `run` is unchanged."""
     if len(prompt.encode()) > MAX_AUDIT_PROMPT_BYTES:
         return f"prompt over {MAX_AUDIT_PROMPT_BYTES} bytes: `agy` was not started"
-    argv = [
-        "agy", "-p", prompt,
-        "--model", agy_session.MODEL,
-        "--output-format", "json",
-        "--print-timeout", f"{timeout}s",
-    ]  # fmt: skip
     try:
+        argv = [
+            "agy", "-p", prompt,
+            "--model", agy_session.MODEL,
+            "--output-format", "json",
+            "--print-timeout", f"{timeout}s",
+            "--settings", audit_settings(repo),
+        ]  # fmt: skip
         with (
             agy_session.launch_env({**shellcmd.scrubbed_env(), "PWD": repo}) as env,
             Path(log).open("w+", errors="replace") as out,
