@@ -17,7 +17,6 @@ docs/research/tally_review_axes_test.py
 flow/agy/hooks_test.py
 flow/claude/OPERATIONS.md
 flow/claude/hooks/block-footguns.py
-flow/claude/hooks/wrap-background-jobs.test.sh
 flow/install.test.sh
 flow/lane/src/bin/lane_fake.rs
 flow/lane/src/runner.rs

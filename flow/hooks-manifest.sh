@@ -30,4 +30,5 @@ UNREGISTERED_BY_DESIGN=(worker-stop-alert.sh)
 SOURCED_LIBS=(command-scan-lib.sh git-guard-destroyers-lib.sh git-guard-ownership-lib.sh
               git-guard-push-lib.sh git-guard-testlib.sh worker-alert-lib.sh worker-alert-testlib.sh
               worker-stop-transcript-lib.sh worker-stop-outstanding-lib.sh
-              worker-stop-drain-lib.sh worker-stop-alert-testlib.sh teach-lib.sh teach-testlib.sh)
+              worker-stop-drain-lib.sh worker-stop-alert-testlib.sh teach-lib.sh teach-testlib.sh
+              wrap-background-jobs-testlib.sh)
