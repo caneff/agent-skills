@@ -305,7 +305,7 @@
           },
           {
             "type": "command",
-            "command": "bash /home/caneff/.agents/skills/flow/backup-sync.sh --commit >/dev/null 2>&1 || true",
+            "command": "bash /home/caneff/.agents/skills/flow/backup-sync.sh --commit 2>/dev/null || true",
             "statusMessage": "Backing up VS Code settings"
           },
           {
