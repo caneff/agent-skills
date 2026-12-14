@@ -55,6 +55,14 @@ The `--commit` path is scoped to the manifest paths, so it never sweeps an
 unrelated edit into its commit. It copies each file **whole**, so keep secrets
 out of the listed files.
 
+Two refusals, each a line starting `NOT ` in the SessionStart output:
+
+- **A failing or missing suite** keeps the file it reads out of the commit
+  (`SUITES` in the script; the run takes about 40 s, and only when that file
+  has something to commit).
+- **A repo copy changed since the last backup** is not overwritten by the live
+  file, nor committed. Copy the right one over the other to resume.
+
 ## Unattended cron jobs
 
 `cron-check.sh` (a SessionStart hook) prints one line per failed cron job

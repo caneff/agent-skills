@@ -17,6 +17,11 @@ fails=0
 
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
+listed=$(sed -n '/^declare -A SUITES=(/,/^)/p' "$here/backup-sync.sh" |
+  grep -oE '[A-Za-z0-9_./-]+(\.test\.sh|_test\.py)' | sort -u)
+mkdir -p "$tmp/stub-bin"; printf '#!/bin/sh\nexit 0\n' > "$tmp/stub-bin/uv"; chmod +x "$tmp/stub-bin/uv"
+PATH="$tmp/stub-bin:$PATH"
+
 # A scratch repo: backup-sync.sh's own dir doubles as the git repo `--commit`
 # operates on ($here inside the script), so each case gets its own git-init'd
 # copy rather than ever touching this real checkout.
@@ -40,8 +45,15 @@ scratch_repo() { # scratch_repo <dir> -> writes a patched backup-sync.sh + fixtu
   git -C "$dir" init -q
   . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../tests/fixture-identity.sh"
   fixture_identity "$dir" "$tmp" || exit 2
+  # Every suite the script lists exists here and passes; a case that wants a
+  # red one rewrites it. A .py suite runs under uv, so uv is a stub too.
+  local suite
+  for suite in $listed; do
+    mkdir -p "$(dirname "$dir/$suite")"; printf 'exit 0\n' > "$dir/$suite"
+  done
   git -C "$dir" add -A
-  git -C "$dir" commit -q -m base
+  # The subject --commit writes: it is what marks these repo copies as backed up.
+  git -C "$dir" commit -q -m 'chore(flow): auto-backup live settings'
 }
 
 # --restore must not touch a symlinked settings.json: it is no longer in the
@@ -205,6 +217,107 @@ if [ "$rc" -eq 0 ] && [ "$(git -C "$agyc" show HEAD:agy/settings.json)" = '{"agy
   echo "PASS --commit backs up and commits a live agy settings.json"
 else
   echo "FAIL --commit did not commit the agy settings (rc=$rc): $out"; fails=1
+fi
+
+# The suites that read a file run before it is committed (#2633). One red or
+# missing suite keeps its file out; the rest still commit.
+for case in red missing; do
+  c="$tmp/suite-$case"; scratch_repo "$c"
+  if [ "$case" = red ]; then
+    printf 'echo "FAIL: agent view"; exit 1\n' > "$c/claude/hooks/name-slice-ask.test.sh"
+  else
+    rm "$c/claude/hooks/name-slice-ask.test.sh"
+  fi
+  git -C "$c" commit -q -am suite
+  printf '{"env":{"CHANGED":true}}\n' > "$c/claude/settings.json"
+  printf '{"vscode":"changed"}\n' > "$c/fake-vscode/settings.json"
+  out=$(HOME="$tmp/suite-home" bash "$c/backup-sync.sh" --commit 2>&1); rc=$?
+  committed=$(git -C "$c" show --name-only --format= HEAD)
+  if [ "$rc" -eq 0 ] && [ "$committed" = vscode/settings.json ] \
+     && printf '%s' "$out" | grep -q '^NOT committed: claude/settings.json.*name-slice-ask'; then
+    echo "PASS --commit keeps out a settings.json whose suite is $case"
+  else
+    echo "FAIL $case suite (rc=$rc): committed=[$committed] out=[$out]"; fails=1
+  fi
+done
+
+# A repo copy that changed since the last backup is not overwritten, committed
+# or uncommitted (#2633).
+for case in committed uncommitted; do
+  c="$tmp/repo-edit-$case"; scratch_repo "$c"
+  printf '{"vscode":"repo-edit"}\n' > "$c/vscode/settings.json"
+  [ "$case" = committed ] && git -C "$c" commit -q -am 'edit the repo copy'
+  printf '{"vscode":"live-edit"}\n' > "$c/fake-vscode/settings.json"
+  before_sha=$(git -C "$c" rev-parse HEAD)
+  out=$(HOME="$tmp/edit-home" bash "$c/backup-sync.sh" --commit 2>&1); rc=$?
+  if [ "$rc" -eq 0 ] && [ "$(cat "$c/vscode/settings.json")" = '{"vscode":"repo-edit"}' ] \
+     && [ "$(git -C "$c" rev-parse HEAD)" = "$before_sha" ] \
+     && printf '%s' "$out" | grep -q '^NOT backed up: vscode/settings.json'; then
+    echo "PASS a $case repo edit is neither overwritten nor committed as a backup"
+  else
+    echo "FAIL $case repo edit (rc=$rc): repo=$(cat "$c/vscode/settings.json") out=[$out]"; fails=1
+  fi
+done
+
+# Making the two match re-arms the backup.
+c="$tmp/repo-edit-committed"
+cp "$c/vscode/settings.json" "$c/fake-vscode/settings.json"
+HOME="$tmp/edit-home" bash "$c/backup-sync.sh" --commit >/dev/null 2>&1
+printf '{"vscode":"later"}\n' > "$c/fake-vscode/settings.json"
+out=$(HOME="$tmp/edit-home" bash "$c/backup-sync.sh" --commit 2>&1)
+if [ "$(git -C "$c" show HEAD:vscode/settings.json)" = '{"vscode":"later"}' ]; then
+  echo "PASS a live change after repo and live matched is backed up again"
+else
+  echo "FAIL backup stayed refused after reconciling: $out"; fails=1
+fi
+
+# A backup its suites kept out is still the last backup: the fixed live file
+# copies over it.
+c="$tmp/retry"; scratch_repo "$c"
+printf 'grep -q bad "$(dirname "$0")/agy/settings.json" && exit 1; exit 0\n' > "$c/settings-lint.test.sh"
+git -C "$c" commit -q -am suite
+mkdir -p "$tmp/retry-home/.gemini/antigravity-cli"
+printf '{"agy":"bad"}\n' > "$tmp/retry-home/$agy_rel"
+HOME="$tmp/retry-home" bash "$c/backup-sync.sh" --commit >/dev/null 2>&1
+held=$(git -C "$c" show HEAD:agy/settings.json)
+printf '{"agy":"good"}\n' > "$tmp/retry-home/$agy_rel"
+out=$(HOME="$tmp/retry-home" bash "$c/backup-sync.sh" --commit 2>&1)
+if [ "$held" = '{"agy":"repo"}' ] && [ "$(git -C "$c" show HEAD:agy/settings.json)" = '{"agy":"good"}' ]; then
+  echo "PASS a red agy suite holds the file, and the fixed one commits"
+else
+  echo "FAIL held=$held out=[$out]"; fails=1
+fi
+
+# No record and no earlier backup commit is not "unchanged".
+c="$tmp/unrecorded"; scratch_repo "$c"
+git -C "$c" commit -q --amend -m base
+printf '{"vscode":"live-edit"}\n' > "$c/fake-vscode/settings.json"
+out=$(HOME="$tmp/unrec-home" bash "$c/backup-sync.sh" 2>&1)
+if [ "$(cat "$c/vscode/settings.json")" = '{"vscode":true}' ] && printf '%s' "$out" | grep -q '^NOT backed up'; then
+  echo "PASS a repo copy with no backup on record is not overwritten"
+else
+  echo "FAIL unrecorded copy overwritten: $(cat "$c/vscode/settings.json") out=[$out]"; fails=1
+fi
+
+# A list goes stale in silence: every suite that names a real copied file by
+# path is in it.
+unlisted=$(git -C "$here" grep -lE '(\$here(/\.\.)?|\$here/claude|\$here/agy|\$root/flow/(claude|agy)|CLAUDE / ")/?"?((claude|agy)/)?settings\.json' -- ':(top)*.test.sh' ':(top)*_test.py' |
+  while read -r f; do
+    f=$(realpath --relative-to="$here" "$here/$f")
+    grep -qxF "$f" <<<"$listed" || echo "$f"
+  done)
+if [ -n "$listed" ] && [ -z "$unlisted" ]; then
+  echo "PASS every suite that reads a copied file is listed in SUITES"
+else
+  echo "FAIL suites missing from SUITES: [$unlisted] listed=[$listed]"; fails=1
+fi
+
+# The refusals are useless unless the hook lets them out.
+hook=$(jq -r '.hooks.SessionStart[].hooks[].command | select(test("backup-sync\\.sh --commit"))' "$here/claude/settings.json")
+if [ -n "$hook" ] && ! printf '%s' "$hook" | grep -q '/dev/null'; then
+  echo "PASS the SessionStart hook does not discard what --commit refused"
+else
+  echo "FAIL the backup hook discards its output: [$hook]"; fails=1
 fi
 
 # install-check reads the same drop live each session start, so the notice
