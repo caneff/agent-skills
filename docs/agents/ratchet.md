@@ -6,9 +6,17 @@ only shrinks.
 
 1. The check fails a file that breaks the rule and is not listed, and a listed
    path that no longer needs its entry.
-2. One standing `ready-for-agent` ticket per repo removes one entry at a
-   time. It is refiled only when none is open.
-3. A repo runs one ratcheted rule at a time.
+2. One standing `ready-for-agent` ticket per repo is about one file: the
+   first owed entry in list order, named in its title and body. It is refiled
+   only when none is open.
+3. Each ticket has two ways out: a sound split that deletes the entry, or the
+   file kept whole with a written reason on its line (`path # reason`) naming
+   the seam that was tried and the names that would have crossed it. A split
+   only repoints callers to the piece that owns the name and gives a piece one
+   entry point; anything larger means keep the file whole and file a design
+   ticket.
+4. The loop ends when no owed entry remains: only kept-whole entries, or none.
+5. A repo runs one ratcheted rule at a time.
 
 ## Here: the file-size cap
 

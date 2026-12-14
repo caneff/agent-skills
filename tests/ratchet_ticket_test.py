@@ -149,3 +149,27 @@ def test_an_empty_reason_is_not_kept_whole(listed):
     tracker = MemoryTracker()
     ratchet_ticket.run(tracker)
     assert len(open_ratchets(tracker)) == 1
+
+
+def test_the_ticket_names_the_first_owed_path_in_title_and_body():
+    listed_path = Path(ratchet_ticket.LIST)
+    listed_path.write_text("k.py # reason\nfirst.py\nsecond.py\n")
+    tracker = MemoryTracker()
+    ratchet_ticket.run(tracker)
+    [ticket] = open_ratchets(tracker)
+    assert "first.py" in ticket["title"]
+    assert "second.py" not in ticket["title"] + ticket["body"]
+    assert "k.py" not in ticket["title"] + ticket["body"]
+    assert "check-file-size.py --recipe first.py" in ticket["body"]
+
+
+def test_the_body_states_both_ways_out_and_drops_the_old_rules():
+    tracker = MemoryTracker()
+    ratchet_ticket.run(tracker)
+    [ticket] = open_ratchets(tracker)
+    body = " ".join(ticket["body"].split())
+    assert "kept whole" in body.lower()
+    assert "seam that was tried" in body
+    assert "one entry point" in body
+    assert "change nothing else" not in body
+    assert "smallest listed file" not in body
