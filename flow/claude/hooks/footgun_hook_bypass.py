@@ -6,8 +6,6 @@ from pathlib import Path
 
 from footgun_shell import MAX_DEPTH, SHELLS, launched, scan_commands, strip_heredocs
 
-# `--git-hook-bypass` (#2421): the commit-identity guard is a git hook.
-
 # git's global options whose value is the next word.
 GIT_GLOBAL_TAKES_VALUE = {
     "-C",
@@ -16,17 +14,11 @@ GIT_GLOBAL_TAKES_VALUE = {
     "--namespace",
     "--exec-path",
 }
-
-
 # `git commit` options whose value is the next word, so a `-n` there is text.
 # The short ones: a required value (`-m x`, `-mx`), or an optional one that
 # can only be attached (`-Skey`).
 COMMIT_SHORT_VALUE = "mFcCt"
-
-
 COMMIT_SHORT_ATTACHED = "Su"
-
-
 COMMIT_LONG_VALUE = {
     "--message",
     "--file",
@@ -41,16 +33,10 @@ COMMIT_LONG_VALUE = {
     "--cleanup",
     "--pathspec-from-file",
 }
-
-
 # The verbs that take `--no-verify`. On any other (`log -S`, `grep -e`) the
 # word is what is being looked for.
 NO_VERIFY_VERBS = {"commit", "push", "merge", "pull", "rebase", "am"}
-
-
 HOOKS_KEY = "core.hookspath"  # git config keys are case-insensitive
-
-
 HOOKS_ENV = re.compile(
     r"GIT_CONFIG_(KEY_\d+=core\.hookspath$|PARAMETERS=.*core\.hookspath)", re.I
 )

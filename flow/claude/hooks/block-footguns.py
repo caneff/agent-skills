@@ -77,6 +77,8 @@ from pathlib import Path
 
 # The shim runs `python3 -I`, which leaves this directory off the path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+# git-guard-worktree-remove.py and name-slice-ask.py load this file and read
+# names from it, so a `noqa: F401` import below is theirs, not dead.
 from footgun_hook_bypass import git_call, hook_bypass  # noqa: F401
 from footgun_open import reads_after_truncate
 from footgun_pkill import full_match_kill
@@ -84,8 +86,6 @@ from footgun_records import script_records, starts_job_run
 from footgun_rg import bare_rg
 from footgun_settings import replaces_settings_link
 
-# git-guard-worktree-remove.py and name-slice-ask.py load this file and read
-# some of these from it.
 from footgun_shell import (  # noqa: F401
     launched,
     scan_commands,

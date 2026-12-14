@@ -27,14 +27,8 @@ PREFIX = {
 
 # Wrappers that run the next command with their own options before it.
 WRAPPERS = {"timeout", "nice", "stdbuf", "ionice"}
-
-
 WRAPPER_ARG = re.compile(r"-.*|\d+[smhd]?$")
-
-
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
-
-
 MAX_DEPTH = 5  # how deep a script inside a script is followed
 
 
@@ -76,8 +70,6 @@ def shell_c_call(words):
 
 
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
-
-
 # Set, either of these leaves a child bash without the function.
 LOSING = ("BASH_ENV=", "POSIXLY_CORRECT=")
 

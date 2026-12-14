@@ -10,8 +10,6 @@ from footgun_shell import ASSIGNMENT, PREFIX, launched, prefix_of, scan_commands
 # rg flags that take a value as their own word (the short ones, and the long
 # ones given without `=`).
 SHORT_VALUE = set("efgtTmACBjEMrd")
-
-
 LONG_VALUE = {
     "--regexp",
     "--file",
@@ -46,11 +44,7 @@ LONG_VALUE = {
     "--field-context-separator",
     "--hyperlink-format",
 }
-
-
 PATTERN_FLAGS = {"--regexp", "--file"}
-
-
 NO_SEARCH = {
     "--files",
     "--type-list",
