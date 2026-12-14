@@ -101,6 +101,15 @@ declares a `Narrowed` line gets that run's listing, or `not checked` with
 nothing run where the section names no command that only lists (#2240), as one
 `selector:` comment on the PR, posted before the command, as the lane's merge
 step does (#1593).
+A run that exits non-zero, `DEFER_EXIT` apart, is compared with the same command on main
+(#2622, `main_red.py`), the extra runs' included: a red scenario on main must not read as
+the PR's break. main's run is current main plus one commit marking each path the PR changes
+as changed, so a command narrowed by the diff selects there what it selected on the PR; a
+path the PR adds is not on main. The two outputs' `FAIL <name>` and `PASS <name>` lines
+split the PR's failures into `already red on main <sha>:`, `red only on the PR:` and
+`main's run did not report:` (red on main too, but the name on neither line). A main run
+that cannot be made or exits `DEFER_EXIT` reads `main not checked:`, never a pass. The split
+is part of the failure's reason, and nothing about the gate changes: a red PR never merges.
 A section that declares no command merges nothing. No full seam runs in
 drain: the nightly backstop (`backstop/`) is the only full run.
 A section that names an **extra run** (#2211;
@@ -182,7 +191,9 @@ failure closes the worker's pane, labels the anchor and every claimed ticket
 `ready-for-human` with a one-line comment, keeps the worktree, and the loop
 moves on. A ticket whose workspace is kept is never picked again until that
 workspace is removed. Two bundles in a row handed to Chris stop the loop
-instead: that is the environment failing (auth, quota, herdr), not the tickets.
+instead: that is the environment failing (auth, quota, herdr), not the tickets, unless one
+of those bundles' gate commands also failed on main, when the stop line names what is
+already red there.
 The worker's brief names the controller `drain`, which no session bears;
 what a worker does then is in
 `implement/references/controller-variants.md` § Controller variants: no

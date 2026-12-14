@@ -68,7 +68,7 @@ def test_a_failed_hand_off_still_prints_the_bundle_ended_line_for_the_stopped_bu
 ):
     said = []
     monkeypatch.setattr(drain_shell, "say", said.append)
-    monkeypatch.setattr(drain, "consecutive_failure_stop", lambda ctx, failures: None)
+    monkeypatch.setattr(drain, "consecutive_failure_stop", lambda *_: None)
 
     def refuse(ctx, anchor, reason, kind):
         raise drain_errors.DrainError("gh issue edit failed: HTTP 502")

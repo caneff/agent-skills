@@ -327,9 +327,19 @@ def work(ctx, anchor, others, resumed, started, kind):
             reason = one_line(
                 exc,
                 drain_config.VISUAL_REASON_CHARS
-                if isinstance(exc, (drain_errors.VisualHold, drain_errors.DoorHold))
+                if isinstance(
+                    exc,
+                    (
+                        drain_errors.VisualHold,
+                        drain_errors.DoorHold,
+                        drain_errors.SeamRed,
+                    ),
+                )
                 else drain_config.REASON_CHARS,
             )
+            if isinstance(exc, drain_errors.SeamRed) and exc.main_failed:
+                reason = drain_errors.SeamReason(reason)
+                reason.on_main = exc.on_main
             if not started:  # a failure before the announce (a dispatch that failed after the claim): the bundle was still worked
                 announce(ctx, anchor, bundle, kind)
                 started[:] = bundle

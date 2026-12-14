@@ -37,6 +37,19 @@ only on green. A merge conflict or a red run blocks the merge: send the
 worker the failure to fix, and its next "PR up" restarts at step 2, so the
 fix is read and re-run like any other commit.
 
+**Say whose red it is** (#2622). Before you send a red run back, save its
+output to a file and, from the primary checkout, run
+
+```
+python3 ~/.agents/skills/drain/main_red.py --root . --main origin/<default> --head <headRefOid> --command "$cmd" --log <that file>
+```
+
+It runs the same command on main with the PR's paths marked as changed and
+prints which failures are `already red on main` and which are `red only on the
+PR` (`drain/CONTRACT.md`). Send that line with the failure; a red on main is
+not the worker's to fix, so tell Chris. It changes no verdict: a red PR does
+not merge.
+
 **An exit 75 is not red** (#2038): the run, or an extra run below, said
 "not now" (`drain/SKILL.md` § The seam's exit codes). Never send the PR
 back to the worker for it. Leave the PR open and unmerged, tell Chris

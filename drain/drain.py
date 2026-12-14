@@ -19,6 +19,7 @@ import drain_errors
 import drain_finish
 import drain_shell
 import drain_work
+import main_red
 import drain_worker
 import owners
 import shellcmd
@@ -26,10 +27,25 @@ import tracker
 from scratch_run import one_line
 
 
-def consecutive_failure_stop(ctx, failures):
-    """The stop reason once `failures` bundles in a row went to Chris, else `None`."""
+def consecutive_failure_stop(ctx, failures, handed=()):
+    """The stop reason once `failures` bundles in a row went to Chris, else `None`. `handed`
+    is every bundle handed over so far, `(tickets, reason)`."""
     if failures < drain_config.MAX_CONSECUTIVE_FAILURES:
         return None
+    red = [
+        r for _, r in handed[-failures:] if isinstance(r, drain_errors.SeamReason)
+    ]
+    if red:
+        on_main = list(dict.fromkeys(n for r in red for n in r.on_main))
+        what = (
+            f"already red on main: {main_red.names(on_main)}"
+            if on_main
+            else "the gate command fails on main too"
+        )
+        return (
+            f"{failures} bundles in a row went to Chris; {what} (fix main first; each "
+            f"`handed to Chris:` line says which failures are the PR's). Logs in {ctx.log_dir}."
+        )
     return (
         f"{failures} bundles in a row went to Chris; the environment is the likelier "
         f"cause (auth, quota, herdr, implement-dispatch). Check `herdr agent list` and the "
@@ -186,7 +202,7 @@ def record_bundle(ctx, prog, anchor, kind, results, reason):
     prog.failures = (
         0 if isinstance(reason, drain_errors.DoorReason) else prog.failures + 1
     )
-    return consecutive_failure_stop(ctx, prog.failures)
+    return consecutive_failure_stop(ctx, prog.failures, prog.handed)
 
 
 def drain(ctx, limit, limit_name):
