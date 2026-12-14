@@ -47,6 +47,5 @@ test-audit/audit.py
 test-audit/audit.test.mjs
 test-audit/audit_test.py
 tests/all.sh
-tests/changed.test.sh
 visual-plan/SKILL.md
 visual-recap/SKILL.md
