@@ -52,9 +52,14 @@ a step your own hands can do.
   ID on an already-pinned `.lnk` makes Windows drop the pin. 2026-11-11.
 
 - A web link or rendered HTML page I should look at myself opens in my
-  **personal** Chrome profile, never through `wslview` or a bare `start`:
-  `"/mnt/c/Program Files/Google/Chrome/Application/chrome.exe"
-  --profile-directory=Default <url-or-$(wslpath -w <file>)>`. `Default` is
+  **personal** Chrome profile, never through `wslview` or a bare `start`, with
+  the one command that opens it, brings it to the front and confirms it:
+  `~/.agents/skills/computer-use/foreground-title.sh --show <url-or-file>
+  "<title-part>"`, where `<title-part>` is literal text of the page's
+  `<title>`. It runs `"/mnt/c/Program Files/Google/Chrome/Application/chrome.exe"
+  --profile-directory=Default`, then reads the foreground window title. Only
+  exit 0 means I can see it; otherwise report what it printed, not that the
+  page is open. `Default` is
   caneff@gmail.com; `Profile 4` is the mercor.expert work profile. Why:
   Chrome hands an outside link to whichever profile window was used last,
   which may be the work profile. A link I click
@@ -67,8 +72,9 @@ a step your own hands can do.
   filename** (never overwrite the one I already opened), decode it before
   opening (`python3 -c "from PIL import Image; Image.open('<f>').verify()"`,
   or `file <f>` naming the image type), and open it **once**, with one named
-  opener: my personal Chrome profile, `"/mnt/c/Program Files/Google/Chrome/Application/chrome.exe"
-  --profile-directory=Default "$(wslpath -w <f>)"`, after `ls <f>` confirms it exists. Each image
+  opener: my personal Chrome profile, through `~/.agents/skills/computer-use/foreground-title.sh
+  --show <f> "<file name>"` (it refuses a missing file and confirms by the
+  foreground window title, as above). Each image
   lands as a tab in the Chrome window I already have, so a design loop does not stack up one window
   per image (Chris, 2026-11-30). Tried and dropped: `wslview` (a new Photos window each time), `zed`
   and `zed -e` (a new Zed window each time), IrfanView `/one` (one window, but no tabs). Why: a sheet
