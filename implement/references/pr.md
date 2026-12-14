@@ -142,6 +142,13 @@ The body has these sections and nothing else:
   Code reads only the `Door:` value; the reason and the size are for the
   reader. A PR with no bare `Door: two-way` line, or with any other `Door:`
   value, is Chris's to merge (`merge.md` § The merge).
+- **A split or a keep-whole** — a PR that splits a file lists, for each new
+  piece, the names other files import from it and what varies across the seam
+  (the second adapter, language, mode or behaviour that moves on its own). A
+  PR that keeps a file whole quotes the entry's reason from
+  `tests/file-size-exceptions.txt`, and carries `Door: two-way`. No code reads
+  these lines; the reviewer's split lens does
+  (`multi-axis-code-review/references/standards-baseline.md`, the split lens).
 - **Summary** — only on a PR a person reads before merge (another owner's
   repo, a `--chris-merges` brief, or no `Door: two-way`): the change's shape as
   the smallest of a call tree, file tree, pseudocode or shaped diff. No other
