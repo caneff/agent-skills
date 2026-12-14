@@ -31,8 +31,8 @@ SKIPPED_QUOTA = "skipped: agy quota reached"
 # A command the user's agy settings put under `ask` is refused in a headless run
 # and ends the turn before the manifest is written (a `rm -rf .venv` did, live
 # check of 2026-12-13), so the child deletes nothing. `agy` does have subagents,
-# and waits for them in print mode (docs/research/agy-headless-cli-reference.md
-# § 12), so an audit's shards fan out as on Claude.
+# and waits for them in print mode (docs/research/agy-headless-cli-reference.md,
+# section 12), so an audit's shards fan out as on Claude.
 AGY_PROMPT_INSTRUCTION = (
     "Where the skill says to fan out, fan its shards out with your own subagent tool,"
     " and wait for every subagent before you write the manifest. Start no `claude` process."

@@ -44,7 +44,7 @@ def user_permissions() -> dict:
 def audit_settings(repo: str) -> str:
     """This session's `--settings`: the user's rules, plus every read and every MCP tool
     allowed and `secret_rules` denied. A `--settings` list replaces the user's list of the
-    same name (docs/research/agy-headless-cli-reference.md § 12), so each carries theirs."""
+    same name (docs/research/agy-headless-cli-reference.md, section 12), so each carries theirs."""
     mine = user_permissions()
     permissions = {
         "allow": [*mine["allow"], "read_file(*)", "mcp(*)"],
