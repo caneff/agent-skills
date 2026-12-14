@@ -1,6 +1,7 @@
 """`pr_settle.py --merge` refusing on the gh login."""
 
-from pr_settle_test import SHA, cli, view  # noqa: F401
+from pr_settle_cli_test import cli  # noqa: F401
+from pr_settle_test import SHA, view
 
 
 def test_cli_merge_refuses_a_repo_the_login_does_not_own(cli):  # noqa: F811
