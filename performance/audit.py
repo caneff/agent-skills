@@ -37,9 +37,11 @@ Every row is `bucket: unsure`; the judgment pass (SKILL.md) assigns the
 bucket. An input that cannot be read, or a lens that measured nothing, raises
 `DurationsFailed`, never an empty list (defect class 1).
 
-This file is the command line. The lenses are its sibling modules:
-`perf_cost` and `perf_record` (test cost), `perf_patterns` (code patterns),
-`perf_timing` (tool latency and shipped runtime), over `perf_base`.
+This file is the command line. The names above live in its sibling modules:
+`MAX_LOAD` and `DurationsFailed` in `perf_base`; `MAX_AGE` in `perf_cost`, the
+test-cost lens, with `perf_record` for the recording directory; the code
+patterns in `perf_patterns`; `time_command`, `tool_rows`, `runtime_rows` and
+`SHIPPING_REPOS` in `perf_timing`.
 """
 
 import argparse

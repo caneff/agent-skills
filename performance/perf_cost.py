@@ -1,5 +1,5 @@
 """The test-cost lens: a recording's tests in, `slow-test` and `slow-suite`
-rows out."""
+rows out. `run_audit` adds the code-pattern rows from `perf_patterns`."""
 
 import collections
 import os

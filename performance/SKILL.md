@@ -79,7 +79,7 @@ says in one row when there is no Python to read.
      run the suite: crap-audit's run is the recording. Pass your manifest path
      as `--sweep`. When the sweep's `plan.json` shows crap-audit was not
      started, the lens says so at once and waits for nothing; otherwise
-     `audit.py` waits up to `WAIT_SECONDS` (540 s) for
+     `audit.py` waits up to `WAIT_SECONDS` (540 s, in `perf_record.py`) for
      `.scratch/crap-audit/run.json` stamped with this sweep, reads its
      `junit.xml`, its load and its coverage contexts, and refuses a stamp from
      any other sweep. Run step 4 with a Bash timeout of 600000 ms. When no
