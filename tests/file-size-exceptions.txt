@@ -29,7 +29,6 @@ performance/audit.py
 prompt-master/SKILL.md
 test-audit/audit.mjs
 test-audit/audit.py
-test-audit/audit.test.mjs
 test-audit/audit_test.py
 tests/all.sh
 visual-plan/SKILL.md
