@@ -1,6 +1,8 @@
 """Runs the `render-brief.py` CLI and reads what it printed."""
 # test-only: the render_brief suites'
 
+import os
+import pwd
 import re
 import subprocess
 from pathlib import Path
@@ -12,6 +14,11 @@ def render_line(
     worktree, diff, *extra, axis="standards", explicit_spec=False, repo="skills"
 ):
     """Run the CLI: (exit code, stdout, stderr). On success stdout is the one dispatch line."""
+    real = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()
+    assert Path(os.environ.get("HOME") or real).resolve() != real, (
+        "this render would write the real review cache: "
+        'mark the suite usefixtures("home")'
+    )
     args = [
         "python3",
         RENDER,
