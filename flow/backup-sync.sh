@@ -39,7 +39,7 @@ declare -A SEED_ONLY=(["agy/settings.json"]=1)
 declare -A SUITES=(
   ["claude/settings.json"]="
     settings-lint.test.sh settings-rules.test.sh cron-check.test.sh
-    install-check.test.sh install.test.sh bin/nvbroadcast-mcp-wait.test.sh
+    install-check.test.sh install.test.sh install-host.test.sh bin/nvbroadcast-mcp-wait.test.sh
     backup-sync-gates.test.sh
     claude/hooks/name-slice-ask.test.sh claude/hooks/warn-ci-download.test.sh
     claude/hooks/warn-cwd-drift.test.sh claude/hooks/worker-send-refuse.test.sh

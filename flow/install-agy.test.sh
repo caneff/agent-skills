@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # agy's settings.json under install.sh (#2413): seeded where none exists, never
-# linked and never overwritten. Its own file, since install.test.sh is over the
-# file-size cap. The real backup-sync.sh runs, with its one absolute live path
+# linked and never overwritten. Its own file, since here the real backup-sync.sh
+# runs (install-test-lib.sh stubs it out), with its one absolute live path
 # redirected; the lane build and the install check are stubbed out.
 # Run: bash flow/install-agy.test.sh
 set -uo pipefail
