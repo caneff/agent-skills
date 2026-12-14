@@ -377,11 +377,11 @@ def test_a_declared_none_is_announced_as_its_own_third_answer(repo):
 
 def test_the_whole_queue_is_resolved_against_one_repo_scan(repo, monkeypatch):
     # Per-candidate resolution is the expense the declaration exists to
-    # avoid; a queue of ten candidates must not read the repo ten times.
+    # avoid; ten queued candidates must not scan it ten times.
     root = repo(SHARED)
     scans = []
-    real = C.repo_files
-    monkeypatch.setattr(C, "repo_files", lambda r: (scans.append(r), real(r))[1])
+    real = C.include_edges
+    monkeypatch.setattr(C, "include_edges", lambda *a: (scans.append(a), real(*a))[1])
     C.clumps(root, [candidate(n, "docs/notes.md") for n in range(1, 11)])
     assert len(scans) == 1, scans
 

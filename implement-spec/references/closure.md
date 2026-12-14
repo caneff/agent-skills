@@ -146,7 +146,7 @@ a ``` line in source code means nothing in particular, and reading it as a
 fence would hide the real directives after it, which is the under-clumping
 direction. A file that does not read as text, the directories in `SKIP_DIRS`
 (`.git`, `node_modules`, `__pycache__`, `.claude`) and every gitignored file
-hold no directives. The file list comes from `git ls-files` (tracked plus
+hold no directives. The scan is `repo_scan.py`; its file list comes from `git ls-files` (tracked plus
 untracked-not-ignored, #1178), so `repo_files` needs a git repository and a
 `git` on `PATH`: without either, the resolve fails rather than reading an empty
 list as an empty closure. Git's exit status decides that, not its stderr (a
@@ -201,7 +201,8 @@ running the declared generator would answer exactly, and it would cost one
 regeneration per candidate per wave — the whole queue, re-explored on every
 refill. The declaration exists so that one scan of the repo answers for every
 candidate at once. `closure.py` does run one subprocess, `git ls-files`, to
-list the tracked plus untracked-not-ignored files it scans (`repo_files`); it
+list the tracked plus untracked-not-ignored files it scans (`repo_files`, in
+`repo_scan.py`); it
 never runs
 the generator. `test_no_code_path_runs_the_declared_generator` in
 `closure_test.py` witnesses that: it declares a generator that touches a marker
