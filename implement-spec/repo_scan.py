@@ -1,0 +1,406 @@
+"""The repo scan behind the include closure (`closure.py`): the files git
+lists, the text of each, and the include or Python-import lines that make one
+file depend on another. `include_edges` is the answer; the grammar it reads:
+`references/closure.md`."""
+
+import ast
+import os
+import posixpath
+import re
+import subprocess
+import sys
+import warnings
+from pathlib import Path
+
+# `closure.py`'s fence rule, imported so there is one parser.
+from frontier import visible
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
+from shellcmd import scrubbed_env
+
+PATH_SLOT = "<path>"
+# The one directive that is not a template: a Python import names a module,
+# not a path, so the form is read by `python_references` instead of matched by
+# `directive_pattern`.
+PYTHON_IMPORTS = "python imports"
+SKIP_DIRS = {".git", "node_modules", "__pycache__", ".claude"}
+MARKDOWN = {"md", "markdown"}
+# A whole file is scanned, however long. This is only the ceiling on what one
+# file may cost in memory before the resolver refuses to answer at all: past
+# it the closure is unresolved and says so, never a partial scan reported as a
+# complete one. 32 MB clears every text file a repo plausibly tracks — this
+# repo's largest, a 3.5 MB minified bundle, is scanned whole.
+SCAN_LIMIT = 32_000_000
+
+
+class ClosureError(Exception):
+    """The closure could not be resolved from a declaration. The caller
+    decides whether that is fatal or a fall back to conservative clumping."""
+
+
+def is_python_imports(directive):
+    """Whether the declared directive is the Python-imports form, whatever its
+    case or spacing."""
+    return " ".join((directive or "").lower().split()) == PYTHON_IMPORTS
+
+
+def imported_modules(rel, text):
+    """The absolute module names a Python file imports, as dotted strings,
+    plus `module.name` for each `from module import name` so a submodule
+    import resolves to its own file. Relative imports are out of scope.
+
+    Parsed rather than matched: an import inside a string or comment is not
+    one. A file that does not parse raises, because "cannot tell" read as
+    "imports nothing" is a missing edge."""
+    try:
+        with warnings.catch_warnings():
+            # A valid file's escape-sequence warning is not an import answer,
+            # and must not reach stderr or, under -W error, fail the run.
+            warnings.simplefilter("ignore")
+            tree = ast.parse(text)
+    except (SyntaxError, ValueError, RecursionError) as exc:
+        raise ClosureError(f"cannot read imports of {rel}: {exc}") from exc
+    names = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names.extend(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
+            names.append(node.module)
+            names.extend(f"{node.module}.{a.name}" for a in node.names)
+    return names
+
+
+def python_references(rel, text):
+    """The paths an `.py` file's imports may name: for each module `a.b`,
+    `a/b.py` and `a/b/__init__.py`."""
+    out = []
+    for name in imported_modules(rel, text):
+        stem = name.replace(".", "/")
+        out += [f"{stem}.py", f"{stem}/__init__.py"]
+    return out
+
+
+def _path_value(node, rel, env):
+    """A `sys.path` argument's directory as a repo-relative posix string, or
+    `None` when this reader cannot say. Reads the forms this repo's scripts
+    use: string constants, `__file__`, names bound once at module level,
+    `os.path.dirname/abspath/realpath/normpath/join`, `str`, `Path`,
+    `.resolve()`, `.parent`, `.parents[n]` and the `/` operator. Anything
+    else is unresolved, and an unresolved insert adds no edge."""
+
+    def val(n):
+        return _path_value(n, rel, env)
+
+    if isinstance(node, ast.Constant):
+        return node.value if isinstance(node.value, str) else None
+    if isinstance(node, ast.Name):
+        return rel if node.id == "__file__" else env.get(node.id)
+    if isinstance(node, ast.Attribute) and ast.unparse(node) in (
+        "os.pardir",
+        "os.path.pardir",
+    ):
+        return ".."
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+        left, right = val(node.left), val(node.right)
+        return (
+            None
+            if left is None or right is None
+            else posixpath.normpath(posixpath.join(left, right))
+        )
+    if isinstance(node, ast.Attribute) and node.attr == "parent":
+        inner = val(node.value)
+        return None if inner is None else posixpath.dirname(inner)
+    if (
+        isinstance(node, ast.Subscript)
+        and isinstance(node.value, ast.Attribute)
+        and node.value.attr == "parents"
+        and isinstance(node.slice, ast.Constant)
+        and isinstance(node.slice.value, int)
+        and node.slice.value >= 0
+    ):
+        inner = val(node.value.value)
+        if inner is None:
+            return None
+        for _ in range(node.slice.value + 1):
+            inner = posixpath.dirname(inner)
+        return inner
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "resolve"
+        and not node.args
+    ):
+        return val(node.func.value)
+    if isinstance(node, ast.Call) and not node.keywords:
+        func = ast.unparse(node.func)
+        args = [val(a) for a in node.args]
+        if None in args or (not args and func != "os.path.join"):
+            return None
+        if (
+            func
+            in (
+                "os.path.abspath",
+                "os.path.realpath",
+                "os.path.normpath",
+                "str",
+                "Path",
+                "pathlib.Path",
+            )
+            and len(args) == 1
+        ):
+            return posixpath.normpath(args[0])
+        if func == "os.path.dirname" and len(args) == 1:
+            return posixpath.dirname(args[0])
+        if func == "os.path.join" and args:
+            return posixpath.normpath(posixpath.join(*args))
+    return None
+
+
+def path_bases(rel, text):
+    """The repo-relative directories a Python file puts on `sys.path` with
+    `sys.path.insert(i, X)` or `sys.path.append(X)`: a module the file
+    imports may live in any of them (#1981). Names bound once at module level
+    (`HERE = ...`) are followed. An insert this reader cannot evaluate, or
+    one that points outside the repo, adds nothing. Every insert in the file
+    counts, wherever it sits, as the over-matching direction is the safe one.
+    A file that does not parse is `imported_modules`' refusal, not this one's."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            tree = ast.parse(text)
+    except (SyntaxError, ValueError, RecursionError):
+        return []
+    env = {}
+    for node in tree.body:
+        if (
+            isinstance(node, ast.Assign)
+            and len(node.targets) == 1
+            and isinstance(node.targets[0], ast.Name)
+        ):
+            value = _path_value(node.value, rel, env)
+            if value is not None:
+                env[node.targets[0].id] = value
+    bases = []
+    for node in ast.walk(tree):
+        if not (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and ast.unparse(node.func) in ("sys.path.insert", "sys.path.append")
+        ):
+            continue
+        arg = None
+        if node.func.attr == "insert" and len(node.args) == 2:
+            arg = node.args[1]
+        elif node.func.attr == "append" and len(node.args) == 1:
+            arg = node.args[0]
+        base = None if arg is None else _path_value(arg, rel, env)
+        if base is not None:
+            base = posixpath.normpath(base)
+            if base != ".." and not base.startswith("../") and not base.startswith("/"):
+                bases.append("" if base == "." else base)
+    return list(dict.fromkeys(bases))
+
+
+def directive_pattern(directive):
+    """The repo's include line as a regex with the path captured. The
+    declaration is a template — `#include <path>`, `{% include "<path>" %}` —
+    so everything but `<path>` is matched literally and the repo is never
+    asked to write a regex into a doc for agents."""
+    if PATH_SLOT not in directive:
+        raise ClosureError(
+            f"the declared directive `{directive}` has no `{PATH_SLOT}` in it"
+        )
+    head, _, tail = directive.partition(PATH_SLOT)
+    # A path runs to the next literal the template names, or to whitespace
+    # when the template ends at the path.
+    slot = r"(.+?)" if tail.strip() else r"(\S+)"
+    return re.compile(re.escape(head) + slot + re.escape(tail))
+
+
+def git_listing(root):
+    """The paths git lists under `root`: tracked, plus untracked and not
+    ignored, minus `SKIP_DIRS`. A non-zero exit, or git skipping an unreadable
+    directory, raises `ClosureError`."""
+    # A caller's Git environment must not redirect this scan to its repo:
+    # `shellcmd`'s scrub, the one every caller shares. GIT_CONFIG_* survives
+    # it, and a `safe.directory` passed that way is what lets the scan read a
+    # checkout owned by another user. Not `shellcmd.git` itself: the listing
+    # is bytes (a path need not be UTF-8) and LC_ALL=C pins the warning text
+    # matched below, and that call offers neither.
+    env = {**scrubbed_env(), "LC_ALL": "C"}
+    # The --exclude arguments are not redundant with the walk's SKIP_DIRS
+    # filter: for --others they keep git from opening an unreadable
+    # node_modules/, which it warns about and the check below refuses.
+    try:
+        listed = subprocess.run(
+            [
+                "git",
+                "-C",
+                root,
+                "ls-files",
+                "--cached",
+                "--others",
+                "--exclude-standard",
+                "-z",
+                *(f"--exclude={d}/" for d in sorted(SKIP_DIRS)),
+            ],
+            capture_output=True,
+            env=env,
+        )
+    except OSError as exc:
+        raise ClosureError(f"cannot read {root}: {exc}") from exc
+    # Exit status decides; stderr is only the message. Git writes to stderr on
+    # good runs too (a config warning). The one warning that is a failure
+    # is an unreadable directory: git skips it and exits zero, and its files
+    # would silently drop out of the closure.
+    if listed.returncode or b"could not open directory" in listed.stderr:
+        raise ClosureError(
+            f"cannot read {root}: git ls-files: {os.fsdecode(listed.stderr).strip()}"
+        )
+    return {os.fsdecode(p) for p in listed.stdout.split(b"\0") if p}
+
+
+def repo_files(root):
+    """Tracked and untracked non-ignored files under `root`, minus
+    `SKIP_DIRS`, as repo-relative posix paths. Text is not filtered here —
+    `read_text` drops what does not read as text, since that needs the bytes.
+
+    A directory that cannot be read raises rather than vanishing: a dropped
+    directory is a dropped includer, and a closure short of one file clumps
+    two workers apart that belong together."""
+
+    def refuse(error):
+        raise ClosureError(f"cannot read {getattr(error, 'filename', root)}: {error}")
+
+    files = git_listing(root)
+    # The walk descends only into directories git listed a file under, so an
+    # unreadable gitignored directory never fails the resolve.
+    directories = set()
+    for path in files:
+        parent = posixpath.dirname(path)
+        while parent:
+            directories.add(parent)
+            parent = posixpath.dirname(parent)
+
+    out = []
+    for dirpath, dirnames, filenames in os.walk(root, onerror=refuse):
+        dirnames[:] = sorted(
+            d
+            for d in dirnames
+            if d not in SKIP_DIRS
+            and Path(dirpath, d).relative_to(root).as_posix() in directories
+        )
+        for name in sorted(filenames):
+            rel = Path(dirpath, name).relative_to(root).as_posix()
+            if rel in files:
+                out.append(rel)
+    return out
+
+
+def read_text(path, limit=SCAN_LIMIT):
+    """A file's whole text, or `None` when it holds no text to read.
+
+    `None` means one thing only — this file is not text, so it declares no
+    includes. A file that could not be *opened* is not that: it is "I cannot
+    tell", and it raises. The module refuses to guess about a directory it
+    cannot list (`repo_files`), and guessing about a file it cannot open would
+    be the same answer with the opposite posture.
+
+    Nothing is truncated. A directive past a cutoff read as absent is a
+    missing edge, and a missing edge is two workers in the same files — the
+    cost an earlier spec run paid. A file past `limit` therefore fails the
+    resolve rather than being read in part and reported whole."""
+    try:
+        with Path(path).open("rb") as fh:
+            raw = fh.read(limit + 1)
+    except OSError as exc:
+        raise ClosureError(f"cannot read {path}: {exc}") from exc
+    if len(raw) > limit:
+        raise ClosureError(
+            f"{path} is larger than the {limit}-byte scan limit; "
+            "a partial scan would report a closure it did not resolve"
+        )
+    if b"\0" in raw:
+        return None
+    return raw.decode("utf-8", errors="ignore")
+
+
+def scanned_lines(rel, text):
+    """The lines of one file a directive may be read from.
+
+    In Markdown a fenced block, or an indented one (CommonMark's own
+    <=3-space fence bound means 4+ spaces or a tab is a code block, not a
+    fence), is quotation by definition, so a doc that *shows* the repo's
+    include line — `references/closure.md` does, and so will any doc
+    explaining the grammar, fenced or indented — must not register as an
+    edge. Everywhere else every line counts: a ``` line in source code means
+    nothing in particular, and treating it as a fence would hide the real
+    directives after it, which is the under-clumping direction."""
+    lines = text.splitlines()
+    if rel.rsplit(".", 1)[-1].lower() in MARKDOWN:
+        return [line for _, line in visible(lines)]
+    return lines
+
+
+def include_edges(root, decl, limit=SCAN_LIMIT):
+    """`{included path: {files that include it}}` over the whole repo — one
+    scan, whatever the queue's size. Resolving this per candidate is the
+    expense the declaration exists to avoid.
+
+    Every failure here is fatal by design: a closure resolved from a scan that
+    partly failed is a precise-looking answer with a hole in it, and the hole
+    is where two workers meet."""
+    python = is_python_imports(decl.directive)
+    pattern = None if python else directive_pattern(decl.directive)
+    files = repo_files(root)
+    tracked = set(files)
+    edges = {}
+    for rel in files:
+        if python and not rel.endswith(".py"):
+            continue
+        text = read_text(str(Path(root) / rel), limit)
+        if text is None:
+            if python:
+                # A `.py` that does not read as text has imports nobody can
+                # list; "cannot tell" is not "imports nothing".
+                raise ClosureError(f"cannot read imports of {rel}: not text")
+            continue
+        if python:
+            try:
+                references = python_references(rel, text)
+            except ClosureError:
+                # A fixture may be broken on purpose (#1981); every other
+                # file that does not parse fails the resolve by name.
+                if "fixtures" in rel.split("/")[:-1]:
+                    continue
+                raise
+            inserted = path_bases(rel, text)
+        else:
+            references = [
+                m.group(1).strip()
+                for line in scanned_lines(rel, text)
+                for m in pattern.finditer(line)
+            ]
+        for reference in references:
+            targets = [resolve_reference(rel, reference, decl.relative_to)]
+            if python:
+                # Also the directories this file puts on `sys.path` (#1981).
+                targets += [
+                    posixpath.normpath(posixpath.join(b, reference)) for b in inserted
+                ]
+            for target in targets:
+                # A Python name with no tracked file is stdlib or third-party.
+                if python and target not in tracked:
+                    continue
+                edges.setdefault(target, set()).add(rel)
+    return edges
+
+
+def resolve_reference(includer, reference, relative_to):
+    """The repo-relative path an include line names, from the file that
+    wrote it. Declared `paths: repo-root` reads the reference as written;
+    the default reads it against the including file's own directory, which
+    is what `#include ../_shared/line-kind.js` means."""
+    reference = reference.strip().strip("\"'")
+    base = "" if "root" in relative_to else posixpath.dirname(includer)
+    return posixpath.normpath(posixpath.join(base, reference))
