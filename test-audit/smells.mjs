@@ -1,5 +1,5 @@
-// The smells audit.mjs reports (its header lists them): one detector each,
-// and `smellsIn`, which runs them all over one parsed file.
+// The smells audit.mjs reports: the detectors in `DETECTORS`, the whole-file
+// checks, and `smellsIn`, which runs them all over one parsed file.
 import {
   walk,
   identifierName,
@@ -209,10 +209,6 @@ const VACUOUS_SMELL = "vacuous loop assertion";
 const PASS_THROUGH_ROOTS = new Set(["Object", "Array"]);
 const VIEW_METHODS = new Set(["entries", "values", "keys"]);
 
-/** Does iterating `node` walk something the code under test returned: a call's
- * result, or a local name declared from one (`fromCall`)? A literal collection
- * or a name the test never declares (a module constant) is a fixed input and
- * is never empty by accident. */
 const LITERAL_TYPES = new Set(["ArrayExpression", "ObjectExpression", "StringLiteral", "NumericLiteral", "BooleanLiteral", "NullLiteral"]);
 
 /** A call whose result is the code under test's: not a method on a literal
@@ -223,6 +219,10 @@ function isOutputCall(call) {
   return !(call.arguments.length > 0 && call.arguments.every((a) => LITERAL_TYPES.has(a.type)));
 }
 
+/** Does iterating `node` walk something the code under test returned: a call's
+ * result, or a local name declared from one (`fromCall`)? A literal collection
+ * or a name the test never declares (a module constant) is a fixed input and
+ * is never empty by accident. */
 function isOutputIterable(node, fromCall) {
   switch (node.type) {
     case "Identifier":

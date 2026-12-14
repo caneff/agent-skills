@@ -9,14 +9,18 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
   EXIT_UNABLE,
-  LOST_DUPLICATE,
   gate,
-  isNodeTestFile,
-  isVitestFile,
   main,
-  parseSource,
   scanPath,
 } from "./audit.mjs";
+import {
+  LOST_DUPLICATE,
+} from "./smells.mjs";
+import {
+  isNodeTestFile,
+  isVitestFile,
+  parseSource,
+} from "./syntax.mjs";
 
 /** `[exitStatus, stderrText]` -- `main` with its report swallowed, so a
  * passing suite prints only `ok`. The gate reports its suppressed-fixtures

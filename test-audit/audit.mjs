@@ -32,25 +32,8 @@ import {
 } from "node:fs";
 import { join, basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  parseSource,
-  testCalls,
-  isVitestFile,
-  isNodeTestFile,
-} from "./syntax.mjs";
-import {
-  isAssertionFree,
-  isTautology,
-  isEmptyOrSkipped,
-  isMockTheWorld,
-  isInteractionOnly,
-  STUB_SMELL,
-  VACUOUS_SMELL,
-  PRIVATE_SMELL,
-  isBroadThrow,
-  LOST_DUPLICATE,
-  smellsIn,
-} from "./smells.mjs";
+import { parseSource, isVitestFile, isNodeTestFile } from "./syntax.mjs";
+import { LOST_DUPLICATE, smellsIn } from "./smells.mjs";
 
 function scanFile(path) {
   let source;
@@ -206,24 +189,4 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   process.exit(main(process.argv));
 }
 
-export {
-  EXIT_UNABLE,
-  LOST_DUPLICATE,
-  PRIVATE_SMELL,
-  STUB_SMELL,
-  VACUOUS_SMELL,
-  gate,
-  isAssertionFree,
-  isBroadThrow,
-  isEmptyOrSkipped,
-  isInteractionOnly,
-  isMockTheWorld,
-  isNodeTestFile,
-  isTautology,
-  isVitestFile,
-  main,
-  parseSource,
-  scanPath,
-  smellsIn,
-  testCalls,
-};
+export { EXIT_UNABLE, gate, main, scanPath };

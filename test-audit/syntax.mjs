@@ -240,6 +240,14 @@ const ASSERT_EQ_MATCHERS = new Set(["equal", "strictEqual", "deepEqual", "deepSt
 
 const ASSERT_MODULES = new Set(["node:assert", "node:assert/strict", "assert", "assert/strict"]);
 
+/** The name an import specifier reads from the module -- `x` in
+ * `import { x as y }`, and in its string form `import { "x" as y }` -- or null
+ * for a default or namespace import, which reads the module whole. */
+function importedName(spec) {
+  if (spec.type !== "ImportSpecifier") return null;
+  return identifierName(spec.imported) || spec.imported.value;
+}
+
 /**
  * The local names a file binds to node:assert, as `{ roots, matchers }`:
  *
@@ -257,14 +265,6 @@ const ASSERT_MODULES = new Set(["node:assert", "node:assert/strict", "assert", "
  * import admits the file, an unrecognized assertion turns a correct
  * test into a build-blocking `assertion-free` finding.
  */
-/** The name an import specifier reads from the module -- `x` in
- * `import { x as y }`, and in its string form `import { "x" as y }` -- or null
- * for a default or namespace import, which reads the module whole. */
-function importedName(spec) {
-  if (spec.type !== "ImportSpecifier") return null;
-  return identifierName(spec.imported) || spec.imported.value;
-}
-
 function assertBindings(tree) {
   const roots = new Set(["assert"]);
   const matchers = new Set();
