@@ -1,12 +1,14 @@
 """What a night reads off the seam's log besides its outcome: the CPU budget,
-always-on and time budget lines, and the count of nights not judged."""
+always-on and time budget lines, and the count of nights not judged.
+`seam_report` is the way in."""
 
+import collections
 import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
-from backstop_core import repo_slug
+from backstop_core import repo_slug, seam_log
 from scratch_run import one_line
 
 # `tests/all.sh` marks a suite that passed over its CPU budget on its PASS
@@ -108,3 +110,37 @@ def count_unjudged(ctx, verdict):
     with path.open("w") as f:
         f.write(f"{count}\n")
     return count
+
+
+class SeamReport(
+    collections.namedtuple("SeamReport", "ctx over words uncounted verdict")
+):
+    """What one night's seam log says. `over`, `words` and `verdict` are
+    `over_budget`, `always_on_overrun` and `time_budget_line`; `uncounted` is
+    `always_on_uncounted`, False when there is an overrun."""
+
+    def record_unjudged(self):
+        """`(nights, why)` when the time budget has not been judged that many
+        nights in a row, else None. It writes the count, so a green night
+        calls it once and no other night calls it; a log with no `time budget:` line leaves the count."""
+        if self.verdict is None:
+            return None
+        nights = count_unjudged(self.ctx, self.verdict)
+        return (nights, self.verdict.removeprefix("NOT JUDGED: ")) if nights else None
+
+
+def seam_report(ctx, *, read_log):
+    """The `SeamReport` of `ctx`'s seam log. `read_log` False is a night whose
+    seam did not run here to green or red, so the log on disk is not tonight's
+    result: nothing is read."""
+    if not read_log:
+        return SeamReport(ctx, [], None, False, None)
+    log = seam_log(ctx)
+    words = always_on_overrun(log)
+    return SeamReport(
+        ctx,
+        over_budget(log),
+        words,
+        words is None and always_on_uncounted(log),
+        time_budget_line(log),
+    )

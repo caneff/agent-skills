@@ -1,5 +1,6 @@
-"""A red night's ticket: the open tickets that already name a suite, the merges
-since the last green sha, their selector verdicts, the body and the filing."""
+"""A red night's ticket. `file_red` is the whole filing: the open tickets that
+already name a suite, the merges since the last green sha, their selector
+verdicts, the body, the filing and the verdict record."""
 
 import collections
 import datetime
@@ -173,3 +174,45 @@ def file_ticket(ctx, tip, failed, body):
     return asked(
         ctx.tracker.create_issue, one_line(title, 200), body, ["bug", "ready-for-agent"]
     )
+
+
+def file_red(ctx, red, last):
+    """File a ticket for the red `Night`'s suites that no open one names, or
+    name the tickets that do; the notification's body. `last` is the last
+    green sha, or None. A filing that could not be made raises `BackstopError`
+    carrying the body that says so; a verdict record that could not be written
+    is said on stderr and in the body."""
+    tip, failed = red.sha, red.detail
+    failing = f"{', '.join(failed)} failing at {tip[:12]}"
+    try:
+        return _file_or_name(ctx, red, last, failing)
+    except (BackstopError, ValueError, OSError) as exc:
+        raise BackstopError(
+            f"{failing}; no ticket filed: {one_line(exc, 200)}"
+        ) from exc
+
+
+def _file_or_name(ctx, red, last, failing):
+    tip, failed = red.sha, red.detail
+    named = open_backstop_tickets(ctx)
+    new = [s for s in failed if s not in named]
+    if not new:
+        held = sorted({named[s] for s in failed})
+        return f"still red: {', '.join(failed)} at {tip[:12]}, open in " + ", ".join(
+            f"#{n}" for n in held
+        )
+    since = commits_since(ctx, last, tip)
+    judged = verdicts(ctx, last, since, failed)
+    url = file_ticket(
+        ctx, tip, failed, ticket_body(ctx, tip, last, failed, judged, red.ref, since)
+    )
+    body = f"{failing}; filed {url}"
+    try:
+        misses = record_verdicts(ctx, tip, judged, new)
+    except (OSError, ValueError) as exc:
+        print(
+            f"backstop.py: selector verdicts not recorded: {one_line(exc, 200)}",
+            file=sys.stderr,
+        )
+        return body + "; selector verdicts not recorded"
+    return body + f"; {misses} selector {'miss' if misses == 1 else 'misses'} on record"
