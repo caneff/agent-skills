@@ -26,7 +26,6 @@ import tempfile
 import threading
 import time
 import urllib.parse
-import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -442,7 +441,7 @@ def _assert_refused(result, *needles, posted=None):
     stdout; None, none."""
     assert result.returncode == 1, (result.returncode, result.stdout, result.stderr)
     if posted is None:
-        assert result.stdout == ""
+        assert result.stdout == "", (result.stdout, result.stderr)
     else:
         record = json.loads(result.stdout)
         assert {
