@@ -3,8 +3,6 @@ out to keep that file under its size cap. Its rules are in that docstring."""
 
 import re
 
-# ---- guard 2: truncate-then-read open() ----
-
 OPEN_ARG = r"(?P<arg>[^,()]*(?:\([^()]*\)[^,()]*)*?)"
 OPEN_CALL = re.compile(r"\bopen\(\s*" + OPEN_ARG + r"\s*[,)]")
 WRITE_OPEN = re.compile(

@@ -35,6 +35,9 @@ blocks "the skip flag in bash -c" "bash -c 'agy --dangerously-skip-permissions'"
 blocks "the skip flag in a python heredoc" 'python3 - <<EOF
 subprocess.run(["claude", "--dangerously-skip-permissions"])
 EOF'
+blocks "the bypass mode as argv list items" 'python3 -c "run([\"claude\", \"--permission-mode\", \"bypassPermissions\"])"'
+blocks "the bypass mode, escaped quotes" 'bash -c "claude --permission-mode \"bypassPermissions\" -p hi"'
+blocks "the bypass mode in --settings JSON" "claude --settings '{\"permissions\":{\"defaultMode\":\"bypassPermissions\"}}'"
 allows "auto mode" 'claude -p --permission-mode auto hi'
 allows "the word alone" 'git grep -n bypassPermissions'
 allows "a command with neither" 'ls -l'

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Footgun guard (PreToolUse, Bash): refuse six command shapes that destroy,
-hang, get denied or skip permissions, and say what to run instead. Exit 2 with the reason on
-stderr blocks; every other path of the guard exits 0.
+hang, get denied or skip permissions, and say what to run instead. Exit 2
+with the reason on stderr blocks; every other path of the guard exits 0.
 
 It is also the shell reader for three other hooks, each reading a command on
 stdin: `--c-scripts` prints the `-c` scripts for flag-masked-exit.sh
@@ -59,9 +59,10 @@ wrap-background-jobs.sh (`starts_job_run`), and `--git-hook-bypass` exits 3 or
    shell. A `pgrep -f` that only lists passes.
 
 6. A permission-skipping flag (#2714): `--dangerously-skip-permissions`, or
-   `--permission-mode` set to `bypassPermissions`, anywhere in the command,
-   quoted text and heredoc bodies included. `tests/permission_flag_test.py`
-   holds the same rule for tracked code.
+   `--permission-mode` or `defaultMode` set to `bypassPermissions`, anywhere in
+   the command, quoted text and heredoc bodies included. It is checked before
+   guard 3. `tests/permission_flag_test.py` is its broader counterpart for
+   tracked code.
 
 A failure of the guard itself is said out loud (a systemMessage, exit 0): a
 guard that crashed quietly would read as a command with nothing wrong in it.
@@ -376,13 +377,6 @@ def runs_python(scan):
     return False
 
 
-# ---- guard 6: permission-skipping flags ----
-
-SKIPS_PERMISSIONS = re.compile(
-    r"""--dangerously-skip-permissions|--permission-mode[\s=]+["']?bypassPermissions"""
-)
-
-
 # ---- heredocs: a body is data, not a command ----
 
 HEREDOC = re.compile(r"""(^|[^<])<<-?\s*(["'`]?)([A-Za-z_][A-Za-z0-9_]*)""")
@@ -592,6 +586,16 @@ def full_match_kill(command, depth=0):
     if shell_stdin and body and depth < MAX_DEPTH:
         return full_match_kill(body, depth + 1)
     return None
+
+
+# ---- guard 6: permission-skipping flags ----
+
+# Between the flag and its value: a space, `=`, quoting, escapes, or the `,`
+# of an argv list; `defaultMode` is the same setting inside `--settings` JSON.
+SKIPS_PERMISSIONS = re.compile(
+    r"""--dangerously-skip-permissions"""
+    r"""|(?:--permission-mode|defaultMode)[\s=:,\\"']+bypassPermissions"""
+)
 
 
 # ---- readers for the other hooks ----
@@ -852,7 +856,7 @@ def main():
         command = (data.get("tool_input") or {}).get("command")
         if not isinstance(command, str):
             raise TypeError("tool_input.command is missing or not a string")
-        if SKIPS_PERMISSIONS.search(command.replace("\\\n", " ")):
+        if SKIPS_PERMISSIONS.search(command):
             print(
                 f"BLOCKED: '{command[:200]}' holds a permission-skipping flag "
                 "(flow/RULES.md: never pass one). Launch with `--permission-mode "
