@@ -30,8 +30,8 @@ AUDIT_PY = str(Path(__file__).resolve().parent / "audit.py")
 
 
 def _run_cli(argv, path_dirs, cwd=None, extra_env=None):
-    """Run audit.py as a subprocess with PATH limited to `path_dirs` plus the
-    interpreter's own dir; returns (returncode, stdout, stderr)."""
+    """Run audit.py as a subprocess with PATH limited to `path_dirs`; returns
+    (returncode, stdout, stderr)."""
     # PATH is exactly `path_dirs`: the interpreter is run by absolute path. The
     # tools are named through MUTMUT_BIN and STRYKER_BIN, pointed at the first
     # dir (a stub when the test put one there), so the real pinned binaries
@@ -177,9 +177,15 @@ def _stub_stryker(dirpath, report_text, exit_code=0, hang=False):
     """A stand-in `stryker` (a Python script run by this interpreter) that records
     its argv and cwd, then writes `report_text` where the config file it was
     handed says the JSON reporter should (writes no file when it is `None`).
-    `hang` leaves a grandchild running and waits, the shape of a
-    Stryker that outlives its parent; its pid goes to `child.pid`."""
+    `hang` leaves an orphaned grandchild running and waits: its parent has
+    exited, so a walk of the process tree cannot reach it and only the group
+    kill can. Its pid goes to `child.pid`."""
     stub = Path(dirpath) / "stryker"
+    orphan = (
+        "import subprocess, sys\n"
+        "sleeper = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(20)'])\n"
+        f"open({str(Path(dirpath) / 'child.pid')!r}, 'w').write(str(sleeper.pid))\n"
+    )
     with stub.open("w", encoding="utf-8") as f:
         f.write(
             f"#!{sys.executable}\n"
@@ -188,7 +194,7 @@ def _stub_stryker(dirpath, report_text, exit_code=0, hang=False):
             "conf = [a for a in sys.argv if a.endswith('.json')]\n"
             + (
                 f"import subprocess, time\n"
-                f"open({str(Path(dirpath) / 'child.pid')!r}, 'w').write(str(subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(20)']).pid))\n"
+                f"subprocess.run([sys.executable, '-c', {orphan!r}])\n"
                 "time.sleep(60)\n"
                 if hang
                 else ""
