@@ -66,6 +66,12 @@ def opted_in(root, path):
     )
 
 
+def module_names(path):
+    """Every name an import may give the file at `path`: `a/b.py` is `b` and `a.b`."""
+    parts = path.removesuffix(".py").removesuffix("/__init__").split("/")
+    return [".".join(parts[i:]) for i in range(len(parts))]
+
+
 def is_suite_code(root, path):
     """Whether `path` is a suite, a `conftest.py` or an opted-in helper,
     whichever directory it sits in."""

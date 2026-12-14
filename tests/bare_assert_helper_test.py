@@ -1,0 +1,157 @@
+"""A module a suite imports shows what failed when its `assert` does.
+
+# all.sh: repo-wide (reads every tracked *.py and who imports it)
+
+pytest rewrites the asserts of test files and `conftest.py` only. In any other
+module a suite imports, a failed assert with no message is a bare
+`AssertionError` (#2771: 14 tests failed that way out of `lmd_fake.py`).
+
+Imports are matched by name, as in `unmarked_helper_test.py`, so two files of one
+name share their importers: that errs toward reporting. A module loaded by path
+(`importlib`) is not seen. A registration counts only from a `conftest.py` above
+every suite that reaches the module; one inside a suite is not read.
+"""
+
+import ast
+import os
+import sys
+from pathlib import Path, PurePosixPath
+
+import pytest
+from tracked_scan import in_fixtures, module_names, seed_repo, tracked
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "implement-spec"))
+from repo_scan import ClosureError, imported_modules
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def rewritten(path):
+    """Whether pytest rewrites the file at `path` itself: a `conftest.py`, or a name
+    matching its default `python_files`."""
+    name = PurePosixPath(path).name
+    return name == "conftest.py" or (
+        name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py"))
+    )
+
+
+def registered(source):
+    """The module names `source` passes to `register_assert_rewrite`."""
+    return {
+        arg.value
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Call)
+        and ast.unparse(node.func).endswith("register_assert_rewrite")
+        for arg in node.args
+        if isinstance(arg, ast.Constant)
+    }
+
+
+def offenders(root):
+    """`path:line` for each assert with no message, in a module a suite imports
+    directly or through other modules and pytest will not rewrite. A file that
+    does not parse raises, unless it is a fixture."""
+    paths = [p for p in map(os.fsdecode, tracked(root, "*.py")) if not in_fixtures(p)]
+    sources = {p: Path(root, p).read_text(encoding="utf-8") for p in paths}
+    importers = {}
+    for path, source in sources.items():
+        for module in imported_modules(path, source):
+            importers.setdefault(module, set()).add(path)
+    users = {
+        p: set().union(*(importers.get(n, ()) for n in module_names(p))) for p in paths
+    }
+    # The suites that reach each module, grown until nothing changes.
+    reach = {p: {p} if rewritten(p) else set() for p in paths}
+    grew = True
+    while grew:
+        grew = False
+        for p in paths:
+            more = set().union(*(reach[u] for u in users[p])) - reach[p]
+            if more:
+                reach[p] |= more
+                grew = True
+    conftests = {
+        PurePosixPath(p).parent: registered(sources[p])
+        for p in paths
+        if PurePosixPath(p).name == "conftest.py"
+    }
+
+    def is_registered(path):
+        return all(
+            any(
+                conftests.get(above, set()) & set(module_names(path))
+                for above in PurePosixPath(suite).parents
+            )
+            for suite in reach[path]
+        )
+
+    return [
+        f"{path}:{node.lineno}"
+        for path in paths
+        if reach[path] and not rewritten(path) and not is_registered(path)
+        for node in ast.walk(ast.parse(sources[path]))
+        if isinstance(node, ast.Assert) and node.msg is None
+    ]
+
+
+BARE = "def check(x):\n    assert x\n"
+USE = "import stubs\n"
+REGISTER = "import pytest\npytest.register_assert_rewrite('stubs')\n"
+
+
+@pytest.mark.parametrize(
+    "files, expected",
+    [
+        ({"a/stubs.py": BARE, "a/x_test.py": USE}, ["a/stubs.py:2"]),
+        ({"a/stubs.py": BARE, "a/test_x.py": USE}, ["a/stubs.py:2"]),
+        ({"a/stubs.py": BARE, "a/conftest.py": USE}, ["a/stubs.py:2"]),
+        ({"a/stubs.py": "assert 1\n", "a/x_test.py": USE}, ["a/stubs.py:1"]),
+        # reached through a module that is not a suite
+        (
+            {"a/stubs.py": BARE, "a/mid.py": USE, "a/x_test.py": "import mid\n"},
+            ["a/stubs.py:2"],
+        ),
+        ({"a/stubs.py": "assert 1, 'why'\n", "a/x_test.py": USE}, []),
+        ({"a/stubs.py": BARE}, []),
+        ({"a/stubs.py": BARE, "a/use.py": USE}, []),
+        # pytest rewrites these itself
+        ({"a/stubs_test.py": BARE, "a/x_test.py": "import stubs_test\n"}, []),
+        ({"a/fixtures/stubs.py": BARE, "a/x_test.py": USE}, []),
+        ({"a/stubs.py": BARE, "a/conftest.py": REGISTER, "a/x_test.py": USE}, []),
+        ({"a/stubs.py": BARE, "conftest.py": REGISTER, "a/x_test.py": USE}, []),
+        # a conftest that one of the importing suites never loads
+        (
+            {
+                "a/stubs.py": BARE,
+                "a/conftest.py": REGISTER,
+                "a/x_test.py": USE,
+                "b/y_test.py": USE,
+            },
+            ["a/stubs.py:2"],
+        ),
+        # another module's registration
+        (
+            {
+                "a/stubs.py": BARE,
+                "a/conftest.py": REGISTER.replace("'stubs'", "'other'"),
+                "a/x_test.py": USE,
+            },
+            ["a/stubs.py:2"],
+        ),
+    ],
+)
+def test_which_asserts_are_reported(tmp_path, files, expected):
+    assert offenders(seed_repo(tmp_path, files)) == expected
+
+
+def test_a_file_that_does_not_parse_raises(tmp_path):
+    with pytest.raises(ClosureError, match=r"a/broken\.py"):
+        offenders(seed_repo(tmp_path, {"a/broken.py": "def (\n"}))
+
+
+def test_every_assert_a_suite_can_trip_says_what_failed():
+    assert offenders(ROOT) == [], (
+        "a suite imports these and pytest will not rewrite them: give each assert a "
+        "message, or call `pytest.register_assert_rewrite('<module>')` in a "
+        "`conftest.py` above every suite that imports it"
+    )

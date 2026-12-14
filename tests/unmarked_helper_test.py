@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from tracked_scan import in_fixtures, is_suite_code, seed_repo, tracked
+from tracked_scan import in_fixtures, is_suite_code, module_names, seed_repo, tracked
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "implement-spec"))
@@ -28,12 +28,6 @@ def is_program(source):
         isinstance(node, ast.If) and ast.unparse(node.test) == "__name__ == '__main__'"
         for node in ast.parse(source).body
     )
-
-
-def module_names(path):
-    """Every name an import may give the file at `path`: `a/b.py` is `b` and `a.b`."""
-    parts = path.removesuffix(".py").removesuffix("/__init__").split("/")
-    return [".".join(parts[i:]) for i in range(len(parts))]
 
 
 def unmarked(root):
