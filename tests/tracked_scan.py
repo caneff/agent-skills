@@ -21,6 +21,18 @@ GIT_ENV = {
 }
 
 
+def seed_repo(root, files):
+    """Make `root` a git repo that tracks `files`, a `{path: text}` map, and return it
+    as a string."""
+    subprocess.run(["git", "init", "-q"], cwd=root, env=GIT_ENV, check=True)
+    for rel, text in files.items():
+        p = Path(root, rel)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+    subprocess.run(["git", "add", "-A"], cwd=root, env=GIT_ENV, check=True)
+    return str(root)
+
+
 def tracked(root, *pathspecs):
     """The tracked paths under `root`, as bytes. A listing git cannot give, or an empty one,
     raises: nothing scanned is not nothing found."""
