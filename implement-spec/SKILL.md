@@ -285,7 +285,10 @@ slices) and take the resume path below, never `runfile.py start`.
    the pane dispatch: `gh issue edit <n> --repo <owner/name> --remove-label
    in-progress --add-label ready-for-agent --remove-assignee @me` (a
    `ready-for-human` slice kept its own label at the claim: leave out
-   `--add-label`). For every other slice, step 8's lines change like this:
+   `--add-label`). Before you ask the Claude Code docs how a subagent behaves,
+   read
+   `~/.agents/skills/docs/research/2026-12-13-pane-removal-feasibility.md`.
+   For every other slice, step 8's lines change like this:
 
    - **Prep.** Run the pick's `command` line with `--subagent` added. It
      claims the clump, records the slice base and prints the slice prompt; it

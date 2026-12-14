@@ -42,6 +42,32 @@ Claude Code docs, fetched 2026-12-13 as raw page markdown, on Claude Code
 - **Count.** "By default, at least 20 subagents can run at once in a
   session"; `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` changes it.
 
+## A hook's cwd
+
+Claude Code docs, fetched 2026-12-14 as raw page markdown, on Claude Code
+2.1.346: hooks and sub-agents as above, and
+`https://code.claude.com/docs/en/tools-reference.md`.
+
+- **`cwd` in hook input** is the "Current working directory when the hook is
+  invoked". It "follows Claude": "the worktree root after Claude enters a
+  worktree, and the new directory after Claude runs `cd`."
+- **`CLAUDE_PROJECT_DIR`** is "the directory the session started in, which is
+  the worktree when you start with the `--worktree` flag". Entering a worktree
+  mid-session does not move it. A desktop-app worktree session is the
+  exception: it points at the main checkout.
+- **In a subagent.** It starts in the main conversation's working directory;
+  "`cd` commands don't persist between Bash or PowerShell tool calls and don't
+  affect the main conversation's working directory". With `isolation:
+  worktree` its commands run inside its worktree.
+- **Starting directory.** `SubagentStart` input carries the common fields
+  (`cwd` among them), `agent_id` and `agent_type`; it has no separate field
+  for the subagent's starting directory.
+
+The docs do not state: what `cwd` a hook gets for a tool call inside a
+subagent, what `CLAUDE_PROJECT_DIR` is inside an `isolation: worktree`
+subagent, or whether `PostToolUse` already shows a `cd` made by that same
+call. None of the three was probed.
+
 The docs leave one point open: a background subagent gets a reduced built-in
 tool set, and they do not say whether `Agent` is in it.
 

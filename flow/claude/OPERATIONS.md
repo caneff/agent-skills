@@ -62,6 +62,10 @@ defines them.
   absolute paths and `git -C`, pass `--repo` to every `gh` call. Why: an
   EnterWorktree that lands in a path that already exists is someone else's
   tree. (A worker's own `pwd` and branch check is `implement/SKILL.md`'s.)
+- Before you ask the Claude Code docs how subagent workers behave (nesting,
+  background jobs, resume, agent view, a hook's input or `cwd`), read
+  `~/.agents/skills/docs/research/2026-12-13-pane-removal-feasibility.md`.
+  Why: the same question was dispatched three times in one week (#2634).
 - No agent launch carries a permission-skipping flag (`flow/RULES.md` § Work).
   Why: the permission prompt is the only stop between an agent and an
   irreversible command.
