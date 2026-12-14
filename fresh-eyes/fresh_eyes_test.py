@@ -899,4 +899,6 @@ def test_the_skill_points_at_a_verify_brief_with_the_note_shape_and_verdicts():
     brief = (ROOT / "fresh-eyes" / "VERIFY.md").read_text()
     assert "<raw-stem>-verified.md" in brief
     for verdict in ("CONFIRMED", "PARTIAL", "REJECTED"):
-        assert verdict in brief
+        assert f"- **{verdict}**:" in brief, f"{verdict} is not defined"
+    for check in ("**Quote check.**", "**Already fixed or already filed.**"):
+        assert check in brief, f"the brief lost {check}"
