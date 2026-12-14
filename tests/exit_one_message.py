@@ -46,8 +46,8 @@ def _in_function(function, commands):
 
 class _Commands:
     """Whether a run is a Python one, read from the source: its argv starts with
-    `sys.executable` or `python`, itself or through the helpers it was returned by,
-    in the file or in a module it imports from its own directory. A run that is not
+    `sys.executable`, `python` or `python3`, itself or through the helpers it was
+    returned by, in the file or imported with `from` from beside it. A run that is not
     read this way is not shown to be Python."""
 
     def __init__(self, tree, path):
@@ -63,28 +63,28 @@ class _Commands:
     def python(self, run, function, line):
         """True when `run`, bound at `line` of `function`, is a Python run."""
         if isinstance(run, ast.Call):
-            return self._call(run, function, frozenset()) is True
+            return self._python_call(run, function, frozenset()) is True
         if not isinstance(run, ast.Name):
             return False
         values = [a.value for a in _assigns(function, run.id) if a.lineno == line]
-        return bool(values) and self._call(values[0], function, frozenset()) is True
+        return bool(values) and self._python_call(values[0], function, frozenset()) is True
 
-    def _call(self, call, scope, seen):
+    def _python_call(self, call, scope, seen):
         """True for a Python run, False for any other, None where `call` runs nothing."""
         if not isinstance(call, ast.Call):
             return None
         func = call.func
         if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
             if func.value.id == "subprocess" and func.attr in RUNNERS:
-                return bool(call.args) and self._argv(call.args[0], scope)
+                return bool(call.args) and self._python_argv(call.args[0], scope)
         if isinstance(func, ast.Name):
-            return self._named(func.id, False, seen)
+            return self._python_named(func.id, False, seen)
         if isinstance(func, ast.Attribute):
-            return self._named(func.attr, True, seen)
+            return self._python_named(func.attr, True, seen)
         return None
 
-    def _named(self, name, method, seen):
-        """`_call` over what `name` can be: any method of that name, or the function
+    def _python_named(self, name, method, seen):
+        """`_python_call` over what `name` can be: any method of that name, or the function
         the file defines, else the one it imports."""
         trees = self.trees
         if not method:
@@ -95,45 +95,66 @@ class _Commands:
                 tree, name = self.names[name]
                 trees = [tree]
         return _all(
-            self._returns(f, seen)
+            self._python_returns(f, seen)
             for tree in trees
             for f in _definitions(tree, method)
             if f.name == name
         )
 
-    def _returns(self, function, seen):
-        """`_call` over everything `function` returns or yields, nested functions included."""
+    def _python_returns(self, function, seen):
+        """`_python_call` over everything `function` returns or yields, nested functions
+        included. False too where one branch is Python and another calls something no
+        run can be read from: that other branch may be the one the test takes."""
         if function in seen:
             return None
         seen = seen | {function}
-        answers = []
+        answers, unread = [], False
         for node in ast.walk(function):
             if not isinstance(node, (ast.Return, ast.Yield)) or node.value is None:
                 continue
-            parts = list(ast.walk(node.value))
-            for name in [n.id for n in parts if isinstance(n, ast.Name)]:
-                parts += [a.value for a in _assigns(function, name)]
-            answers += [self._call(part, function, seen) for part in parts]
-        return _all(answers)
+            branches = [node.value]
+            if isinstance(node.value, ast.Name):  # each binding is a branch
+                branches = [a.value for a in _assigns(function, node.value.id)]
+            for branch in branches:
+                parts = list(ast.walk(branch))
+                for name in [n.id for n in parts if isinstance(n, ast.Name)]:
+                    parts += [a.value for a in _assigns(function, name)]
+                answer = _all(self._python_call(p, function, seen) for p in parts)
+                if answer is None:
+                    unread = unread or any(isinstance(p, ast.Call) for p in parts)
+                else:
+                    answers.append(answer)
+        python = _all(answers)
+        return False if python and unread else python
 
-    def _argv(self, node, scope):
+    def _python_argv(self, node, scope):
         """True when the command `node` starts with a Python interpreter."""
         if isinstance(node, (ast.List, ast.Tuple)):
-            return bool(node.elts) and self._argv(node.elts[0], scope)
+            return bool(node.elts) and self._python_argv(node.elts[0], scope)
         if isinstance(node, ast.Starred):
-            return self._argv(node.value, scope)
+            return self._python_argv(node.value, scope)
         if isinstance(node, ast.BinOp):
-            return self._argv(node.left, scope)
+            return self._python_argv(node.left, scope)
         if isinstance(node, ast.Name):
-            values = [a.value for a in _assigns(scope, node.id)] or [
-                a.value for tree in self.trees for a in _assigns(tree, node.id)
-            ]
+            values = [a.value for a in _assigns(scope, node.id)]
+            if not values and node.id not in _parameters(scope):
+                values = [  # a module-level constant
+                    a.value
+                    for tree in self.trees
+                    for a in tree.body
+                    if isinstance(a, ast.Assign) and a in _assigns(tree, node.id)
+                ]
             return bool(values) and all(
-                not isinstance(v, ast.Name) and self._argv(v, scope) for v in values
+                not isinstance(v, ast.Name) and self._python_argv(v, scope)
+                for v in values
             )
         if isinstance(node, ast.Constant):
             return node.value in ("python", "python3")
         return ast.unparse(node) == "sys.executable"
+
+
+def _parameters(scope):
+    return {n.arg for n in ast.walk(scope) if isinstance(n, ast.arg)}
 
 
 def _all(answers):
@@ -172,24 +193,20 @@ def _assigns(scope, name):
     ]
 
 
-def _imported(tree, path, found=None):
-    """{name: parsed module} for what `tree` imports, directly or not, from beside `path`."""
-    found = {} if found is None else found
+def _imported(tree, path):
+    """{module name: parsed module} for each `from <name> import` of a file beside `path`."""
     if path is None:
-        return found
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom):
-            names = [node.module] if node.module else []
-        elif isinstance(node, ast.Import):
-            names = [alias.name for alias in node.names]
-        else:
-            continue
-        for name in names:
-            module = Path(path).parent / f"{name}.py"
-            if name not in found and module.is_file():
-                found[name] = ast.parse(module.read_text(encoding="utf-8"))
-                _imported(found[name], module, found)
-    return found
+        return {}
+    files = {
+        node.module: Path(path).parent / f"{node.module}.py"
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module
+    }
+    return {
+        name: ast.parse(file.read_text(encoding="utf-8"))
+        for name, file in files.items()
+        if file.is_file()
+    }
 
 
 def _failed_runs(test):

@@ -44,7 +44,9 @@ def test_every_failed_run_assert_in_the_tree_also_asserts_the_message():
         "stderr does not count: the traceback quotes the source line). Add an exact or "
         "`startswith` match, a stdout assert, or, on a Python run, "
         '`"Traceback" not in <run>.stderr`, which counts only where the command is read '
-        "as `sys.executable`: a Node or shell crash never prints it:\n" + "\n".join(bad)
+        "as starting with `sys.executable`, `python` or `python3`, through helpers "
+        "in the file or imported with `from` from beside it (a Node or shell crash "
+        "never prints it):\n" + "\n".join(bad)
     )
 
 
@@ -84,8 +86,38 @@ def guarded(bound, before=""):
             "    return subprocess.run([sys.executable, 'x.py'])\n",
         ),
         # bound again: the nearest binding is the one the assert reads
-        guarded("subprocess.run(['node'])", "").replace(
-            "    r = ", f"    {PY_RUN}\n    r = "
+        f"def test_x():\n    {PY_RUN}\n    r = subprocess.run(['node'])\n{GUARDED}",
+        # a branch that cannot be read is not dropped beside a Python one
+        guarded(
+            "go(1)",
+            "def go(n):\n"
+            "    if n:\n"
+            "        return run_hook('hook.cjs')\n"
+            "    return subprocess.run([sys.executable, 'x.py'])\n",
+        ),
+        guarded(
+            "go(1)",
+            "def go(n):\n"
+            "    if n:\n"
+            "        p = run_hook('hook.cjs')\n"
+            "    else:\n"
+            "        p = subprocess.run([sys.executable, 'x.py'])\n"
+            "    return p\n",
+        ),
+        # a parameter is not the same-named local of another function
+        guarded(
+            "go(['node'])",
+            "def other():\n    cmd = [sys.executable]\n"
+            "def go(cmd):\n    return subprocess.run(cmd)\n",
+        ),
+        # every binding of the command must be Python
+        guarded(
+            "go(1)",
+            "def go(n):\n"
+            "    args = [sys.executable]\n"
+            "    if n:\n"
+            "        args = ['bash']\n"
+            "    return subprocess.run(args)\n",
         ),
     ],
 )
@@ -100,6 +132,15 @@ def test_a_traceback_guard_on_a_run_not_shown_to_be_python_is_reported(source):
         guarded("subprocess.check_output(['python3', 'x.py'])"),
         guarded("subprocess.run(args)", "args = [sys.executable, 'x.py']\n"),
         guarded("subprocess.run([sys.executable, 'x.py'] + more)"),
+        guarded("subprocess.run([*PY, 'x.py'])", "PY = [sys.executable]\n"),
+        # a branch with no run in it is not an unread one
+        guarded(
+            "go(1)",
+            "def go(n):\n"
+            "    if n:\n"
+            "        return None\n"
+            "    return subprocess.run([sys.executable])\n",
+        ),
         guarded("go()", "def go():\n    return subprocess.run([sys.executable])\n"),
         # the helper's setup runs git, what it returns is the Python run
         guarded(
@@ -148,7 +189,7 @@ def test_the_from_import_names_which_module_s_helper_runs(tmp_path):
         (tmp_path / f"{name}.py").write_text(
             f"def go():\n    return subprocess.run([{head}])\n"
         )
-    source = guarded("go()", "import other\nfrom helplib import go\n")
+    source = guarded("go()", "from other import x\nfrom helplib import go\n")
     assert bare_failed_runs(source, tmp_path / "a_test.py") == []
 
 
