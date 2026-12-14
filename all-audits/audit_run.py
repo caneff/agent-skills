@@ -306,8 +306,8 @@ def run_one(
     prompt = audit_prompt(name, repo, manifest, backend)
     reason = backend.launch(prompt, repo, log_path)
     reason = reason or manifest_failure(manifests_dir, name)
-    if reason == NO_MANIFEST and backend.name == agy_half.AGY_DIR:
-        reason = agy_half.denied_reason(log_path) or reason
+    if reason == NO_MANIFEST:
+        reason = backend.why_no_manifest(log_path) or reason
     if reason:
         report_failure(label, reason, log_path)
         return reason

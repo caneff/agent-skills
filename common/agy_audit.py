@@ -46,16 +46,16 @@ def audit_settings(repo: str) -> str:
     allowed and `secret_rules` denied. A `--settings` list replaces the user's list of the
     same name (docs/research/agy-headless-cli-reference.md § 12), so each carries theirs."""
     mine = user_permissions()
-    walk = agy_session.walk_settings([repo])["permissions"]
     permissions = {
-        "allow": [*mine["allow"], *walk["allow"], "mcp(*)"],
-        "deny": [*mine["deny"], *walk["deny"]],
+        "allow": [*mine["allow"], "read_file(*)", "mcp(*)"],
+        "deny": [*mine["deny"], *agy_session.secret_rules([repo])],
         "ask": mine["ask"],
     }
     text = json.dumps({"permissions": permissions})
     if len(text.encode()) > agy_session.MAX_SETTINGS_BYTES:
         raise agy_session.Refused(
-            f"the audit's permission rules are over {agy_session.MAX_SETTINGS_BYTES} bytes"
+            f"the audit's permission rules are over {agy_session.MAX_SETTINGS_BYTES} bytes:"
+            " too many user rules or secret-named files in the repo"
         )
     return text
 
@@ -64,9 +64,8 @@ def audit(prompt: str, repo: str, log: str, timeout: int) -> str | None:
     """Start one unsandboxed `agy` audit session in `repo`; None on success, else why it failed.
 
     argv is `agy -p <prompt> --model MODEL --output-format json --print-timeout <timeout>s
-    --settings <audit_settings(repo)>`: no
-    `--sandbox` (a sandboxed `agy` cannot read ~/.agents/skills or reach the network, probed
-    2026-12-11) and slash commands left on. stdout and stderr go to the file `log`. It runs inside
+    --settings <audit_settings(repo)>`: no `--sandbox` (a sandboxed `agy` cannot read
+    ~/.agents/skills or reach the network, probed 2026-12-11) and slash commands left on. stdout and stderr go to the file `log`. It runs inside
     `launch_env`, so no login means no `agy` process. There is no usage reading and no Budget
     (ruled 2026-12-11). `agy` cancels a turn at its print timeout and still exits 0, so a run
     whose wall time reached `timeout` is a failure; the quota phrases (`agy_session.QUOTA`) count

@@ -62,7 +62,9 @@ def denied_reason(log_path):
 def backend(timeout):
     """The `agy` audit backend: `agy_audit.audit` with the print `timeout`."""
     return Backend(
-        AGY_DIR, lambda prompt, repo, log: agy_audit.audit(prompt, repo, log, timeout)
+        AGY_DIR,
+        lambda prompt, repo, log: agy_audit.audit(prompt, repo, log, timeout),
+        denied_reason,
     )
 
 

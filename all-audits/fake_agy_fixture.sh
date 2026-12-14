@@ -9,7 +9,8 @@
 # FAKE_AGY_SLEEP=<s>: sleep s seconds first, then exit 0 (past a short
 # --print-timeout, as agy does when it cancels a turn).
 # FAKE_AGY_QUOTA=1: print a quota refusal and exit 1, writing nothing.
-# FAKE_AGY_SAYS=<text>: print it (the JSON answer) before anything else.
+# FAKE_AGY_SAYS=<text>: print it (the JSON answer) after a line of noise, as a
+# real log mixes stderr with the answer; then carry on.
 # FAKE_AGY_STARTS=<file>: every start appends its prompt's first line.
 # FAKE_AGY_FLAGS=<file>: every start appends its argv less the prompt.
 # FAKE_AGY_PROMPTS=<file>: every start appends its whole prompt.

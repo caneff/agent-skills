@@ -33,10 +33,12 @@ def audit_failure(returncode, manifest_check=lambda: None):
 class Backend:
     """What runs an audit: a name and one `launch(prompt, repo, log_path)`
     that runs the child and returns a failure reason or None. It judges the
-    exit only; `run_one` checks the manifest."""
+    exit only; `run_one` checks the manifest, and asks `why_no_manifest(log_path)`
+    for the cause of a missing one (None when the log names none)."""
 
     name: str
     launch: object
+    why_no_manifest: object = lambda log_path: None
 
 
 def _claude_launch(prompt, repo, log_path):

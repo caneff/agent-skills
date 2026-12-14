@@ -361,6 +361,12 @@ Under those settings, on a linked worktree of this repo (2026-12-13):
 - The child is refused its own large tool outputs, which `agy` saves under
   `~/.gemini/antigravity-cli/brain/<conversation_id>/.system_generated/steps/`: one refusal in
   `ponytail-audit`, two in `audit-instructions`. The runs went on.
-- `comment-audit` on `agy` alone made 20 `invoke_subagent` calls and reached the 3000 s print
-  timeout with 13 of its 21 shards validated and no manifest. No subagent met a permission
-  error. `SWEEP_AGY_TIMEOUT` raises the limit.
+- `comment-audit` on `agy` alone made 20 `invoke_subagent` calls and ran out of the account's
+  individual quota (`RESOURCE_EXHAUSTED`, `status: ERROR`) after 2991 s, with 13 of its 21
+  shards validated and no manifest. No subagent met a permission error. The driver called it
+  `reached the print timeout`, because `agy_audit.audit` compares the wall time before it
+  looks for a quota refusal.
+- Shell commands in those two runs failed at sandbox setup twice each, and `agy` then ran
+  commands with `BypassSandbox: true`, unasked (23 and 18 such calls). #2637 traces it to the
+  `read_file(/proc)` deny and owns the fix; until it lands the secret deny list does not
+  hold for the audit's shell.
