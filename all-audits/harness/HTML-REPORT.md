@@ -49,7 +49,9 @@ written, **open it and hand off the path**:
 `python3 ~/.agents/skills/all-audits/harness/pagelib.py open <path>`, then
 tell the user the absolute path. On WSL it opens the personal Chrome profile
 (`flow/claude/VISUAL-INSPECTION.md` § Showing me a file). A non-zero exit
-means nothing was opened.
+means nothing was opened. A run from a workspace under `.claude/worktrees/`
+or in a headless session opens nothing and exits 2: hand off the path and say
+it was not opened (`AUDITS_NO_OPEN=0` opens it).
 
 **Inside a sweep, write the manifest.** When the prompt names a manifest
 path, `driver.py` finds your report there — a JSON object naming

@@ -217,6 +217,8 @@ def _opener_bin(tmp_path, monkeypatch, *, wsl):
     chrome = _stub(bin_dir / "chrome", f'echo "chrome $*" >> {log}')
     monkeypatch.setenv("PATH", str(bin_dir))
     monkeypatch.setenv("AUDITS_CHROME", str(chrome))
+    # These tests run from a workspace, which alone opens nothing (#2729).
+    monkeypatch.setenv("AUDITS_NO_OPEN", "0")
     return log
 
 
@@ -274,6 +276,65 @@ def test_open_refuses_a_missing_report(tmp_path, monkeypatch, capsys):
     assert pagelib.main(["pagelib.py", "open", str(tmp_path / "gone.html")]) == 2
     assert not log.exists()
     assert "no such report" in capsys.readouterr().err
+
+
+def _unset_run(tmp_path, monkeypatch, *, cwd, entrypoint="cli"):
+    """A run from `cwd` with AUDITS_NO_OPEN unset; returns (opener log, report)."""
+    log = _opener_bin(tmp_path, monkeypatch, wsl=True)
+    monkeypatch.delenv("AUDITS_NO_OPEN")
+    monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", entrypoint)
+    where = tmp_path / cwd
+    where.mkdir(parents=True, exist_ok=True)
+    monkeypatch.chdir(where)
+    report = tmp_path / "report.html"
+    report.write_text("x")
+    return log, str(report)
+
+
+@pytest.mark.parametrize(
+    "cwd",
+    [
+        "repo/.claude/worktrees/implement-7",
+        "repo/.claude/worktrees/implement-7/.scratch",
+    ],
+)
+def test_a_run_from_a_workspace_opens_nothing(tmp_path, monkeypatch, capsys, cwd):
+    log, report = _unset_run(tmp_path, monkeypatch, cwd=cwd)
+    assert pagelib.main(["pagelib.py", "open", report]) == 2
+    assert not log.exists(), "a worker's run opened the page"
+    err = capsys.readouterr().err
+    assert report in err and "AUDITS_NO_OPEN=0" in err
+
+
+def test_a_headless_session_opens_nothing(tmp_path, monkeypatch):
+    log, report = _unset_run(tmp_path, monkeypatch, cwd="repo", entrypoint="sdk-cli")
+    assert pagelib.main(["pagelib.py", "open", report]) == 2
+    assert not log.exists(), "a headless run opened the page"
+
+
+@pytest.mark.parametrize("cwd", ["repo/worktrees", "repo/.claude/agents"])
+def test_the_owners_own_run_still_opens(tmp_path, monkeypatch, cwd):
+    log, report = _unset_run(tmp_path, monkeypatch, cwd=cwd)
+    assert pagelib.main(["pagelib.py", "open", report]) == 0
+    assert log.read_text().startswith("chrome ")
+
+
+def test_audits_no_open_0_opens_from_a_workspace(tmp_path, monkeypatch):
+    log, report = _unset_run(tmp_path, monkeypatch, cwd="r/.claude/worktrees/w")
+    monkeypatch.setenv("AUDITS_NO_OPEN", "0")
+    assert pagelib.main(["pagelib.py", "open", report]) == 0
+    assert log.read_text().startswith("chrome ")
+
+
+@pytest.mark.parametrize("setting", ["1", "true"])
+def test_any_other_setting_opens_nothing_anywhere(
+    tmp_path, monkeypatch, capsys, setting
+):
+    log, report = _unset_run(tmp_path, monkeypatch, cwd="repo")
+    monkeypatch.setenv("AUDITS_NO_OPEN", setting)
+    assert pagelib.main(["pagelib.py", "open", report]) == 2
+    assert not log.exists()
+    assert f"AUDITS_NO_OPEN={setting}" in capsys.readouterr().err
 
 
 @pytest.fixture

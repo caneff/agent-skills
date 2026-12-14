@@ -33,6 +33,10 @@ instead of a PR queue.
    python3 ~/.agents/skills/all-audits/harness/pagelib.py open ~/.claude/landed.html
    ```
 
+   From a workspace under `.claude/worktrees/` or a headless session it opens
+   nothing and exits 2: give the path and say it was not opened
+   (`AUDITS_NO_OPEN=0` opens it).
+
 The page is a snapshot, cheap to rebuild, never appended to. Every `git push`
 also regenerates it in the background via the push-sync hook, so
 regenerating here just guarantees freshness before opening.
