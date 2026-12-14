@@ -119,20 +119,21 @@ class SeamReport(
     `over_budget`, `always_on_overrun` and `time_budget_line`; `uncounted` is
     `always_on_uncounted`, False when there is an overrun."""
 
-    def count_unjudged(self):
+    def record_unjudged(self):
         """`(nights, why)` when the time budget has not been judged that many
         nights in a row, else None. It writes the count, so a green night
-        calls it once; a log with no `time budget:` line leaves the count."""
+        calls it once and no other night calls it; a log with no `time budget:` line leaves the count."""
         if self.verdict is None:
             return None
         nights = count_unjudged(self.ctx, self.verdict)
         return (nights, self.verdict.removeprefix("NOT JUDGED: ")) if nights else None
 
 
-def seam_report(ctx, local):
-    """The `SeamReport` of `ctx`'s seam log. `local` False is a night that
-    ran no seam here, so the log on disk is an earlier run's: nothing is read."""
-    if not local:
+def seam_report(ctx, *, read_log):
+    """The `SeamReport` of `ctx`'s seam log. `read_log` False is a night whose
+    seam did not run here to green or red, so the log on disk is not tonight's
+    result: nothing is read."""
+    if not read_log:
         return SeamReport(ctx, [], None, False, None)
     log = seam_log(ctx)
     words = always_on_overrun(log)

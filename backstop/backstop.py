@@ -167,7 +167,6 @@ def notify(cmd, title, body):
 
 def report_red(ctx, red, notifier):
     """File or name the ticket for a red `Night`, notify; the exit code."""
-    tip, failed = red.sha, red.detail
     try:
         with last_green_path(ctx).open() as f:
             last = f.read().strip() or None
@@ -176,8 +175,8 @@ def report_red(ctx, red, notifier):
     title = f"backstop: {ctx.repo} red"
     try:
         body = file_red(ctx, red, last)
-    except (BackstopError, ValueError, OSError) as exc:
-        body = f"{', '.join(failed)} failing at {tip[:12]}; no ticket filed: {one_line(exc, 200)}"
+    except BackstopError as exc:
+        body = str(exc)
         print(f"backstop.py: {body}", file=sys.stderr)
         notify(notifier, title, body)
         return UNSENT
@@ -257,7 +256,9 @@ def backstop(args):
     # A CI night has no local log of its own (the one on disk is an earlier
     # failed run's), so it names none. A red night's seam stopped at its first
     # failure, so it names the overruns of the suites that ran before it.
-    report = seam_report(ctx, not args.workflow and result.outcome in (GREEN, RED))
+    report = seam_report(
+        ctx, read_log=not args.workflow and result.outcome in (GREEN, RED)
+    )
     over, words = report.over, report.words
     for suite, cpu, budget in over:
         print(
@@ -287,7 +288,7 @@ def backstop(args):
             bodies.append(
                 f"the always-on text is {words[0]} words against a budget of {words[1]}"
             )
-        unjudged = report.count_unjudged()
+        unjudged = report.record_unjudged()
         if unjudged:
             count, why = unjudged
             nights = f"{count} {'night' if count == 1 else 'nights'} in a row"

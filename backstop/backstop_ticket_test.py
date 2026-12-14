@@ -123,3 +123,21 @@ def test_filing_a_red_night_files_once_then_reports_it_still_red(tmp_path):
     again = file_red(ctx, red, None)
     assert again == f"still red: a/a_test.py at {'a' * 12}, open in #1"
     assert len(t.issues("bug")) == 1
+
+
+def test_a_verdict_record_that_cannot_be_written_is_said_in_the_body(tmp_path, capsys):
+    (tmp_path / "selector-verdicts-o__r.jsonl").mkdir()
+    ctx = Ctx("/x", "o/r", "origin/main", tmp_path, tracker.MemoryTracker())
+    body = file_red(ctx, Night(RED, "a" * 40, ["a/a_test.py"], "log"), None)
+    assert body.endswith("/issues/1; selector verdicts not recorded"), body
+    assert "selector verdicts not recorded:" in capsys.readouterr().err
+
+
+def test_a_filing_that_cannot_be_made_raises_the_whole_notification_body(tmp_path):
+    broken = tracker.MemoryTracker(broken={"issues": "gh down"})
+    ctx = Ctx("/x", "o/r", "origin/main", tmp_path, broken)
+    with pytest.raises(BackstopError) as failure:
+        file_red(ctx, Night(RED, "a" * 40, ["a", "b"], "log"), None)
+    said = str(failure.value)
+    assert said.startswith(f"a, b failing at {'a' * 12}; no ticket filed: "), said
+    assert "gh down" in said

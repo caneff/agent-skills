@@ -179,9 +179,20 @@ def file_ticket(ctx, tip, failed, body):
 def file_red(ctx, red, last):
     """File a ticket for the red `Night`'s suites that no open one names, or
     name the tickets that do; the notification's body. `last` is the last
-    green sha, or None. A filing that could not be made raises `BackstopError`,
-    `ValueError` or `OSError`; a verdict record that could not be written is
-    said on stderr and in the body."""
+    green sha, or None. A filing that could not be made raises `BackstopError`
+    carrying the body that says so; a verdict record that could not be written
+    is said on stderr and in the body."""
+    tip, failed = red.sha, red.detail
+    failing = f"{', '.join(failed)} failing at {tip[:12]}"
+    try:
+        return _file_or_name(ctx, red, last, failing)
+    except (BackstopError, ValueError, OSError) as exc:
+        raise BackstopError(
+            f"{failing}; no ticket filed: {one_line(exc, 200)}"
+        ) from exc
+
+
+def _file_or_name(ctx, red, last, failing):
     tip, failed = red.sha, red.detail
     named = open_backstop_tickets(ctx)
     new = [s for s in failed if s not in named]
@@ -195,7 +206,7 @@ def file_red(ctx, red, last):
     url = file_ticket(
         ctx, tip, failed, ticket_body(ctx, tip, last, failed, judged, red.ref, since)
     )
-    body = f"{', '.join(failed)} failing at {tip[:12]}; filed {url}"
+    body = f"{failing}; filed {url}"
     try:
         misses = record_verdicts(ctx, tip, judged, new)
     except (OSError, ValueError) as exc:
