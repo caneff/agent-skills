@@ -4,7 +4,7 @@ one HTML page."""
 from html.parser import HTMLParser
 
 import pytest
-from polish_support import _cli, _designer, _row, _write
+from polish_testlib import _cli, _designer, _row, _write
 
 
 class _Page(HTMLParser):

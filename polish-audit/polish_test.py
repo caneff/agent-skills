@@ -11,7 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import polish
-from polish_support import _cli, _designer, _row, _write
+from polish_testlib import _cli, _designer, _row, _write
 
 GITATTRIBUTES = """\
 # comment
