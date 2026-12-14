@@ -43,7 +43,7 @@ def test_a_scenario_the_diff_selects_is_selected_on_main_too(sb):
         'test "$(cat marker | head -n 1)" = m || echo "FAIL marker content"\n'
         'echo "FAIL live scene"\nexit 1\n',
     )
-    r = sb.drain("--once", env={"PR_EDIT": "marker"})
+    sb.drain("--once", env={"PR_EDIT": "marker"})
     reason = handed(sb)
     assert "already red on main " in reason and "live scene" in reason, reason
     assert "red only on the PR" not in reason, reason
@@ -54,7 +54,7 @@ def test_an_executable_file_the_pr_changed_still_runs_on_main(sb):
     write(Path(sb.repo, "run.sh"), '#!/bin/sh\necho "FAIL live scene"\nexit 1\n', 0o755)
     sb.git(sb.repo, "add", "run.sh")
     sb.set_seam("git diff --name-only origin/main | grep -qx run.sh && ./run.sh")
-    r = sb.drain("--once", env={"PR_EDIT": "run.sh"})
+    sb.drain("--once", env={"PR_EDIT": "run.sh"})
     reason = handed(sb)
     assert "already red on main " in reason and "live scene" in reason, reason
 
@@ -62,7 +62,7 @@ def test_an_executable_file_the_pr_changed_still_runs_on_main(sb):
 def test_a_command_that_passes_on_main_leaves_the_red_to_the_pr(sb):
     sb.write_state({1: {}})
     script(sb, f'if {PR}; then echo "FAIL new break"; exit 1; fi\n')
-    r = sb.drain("--once")
+    sb.drain("--once")
     reason = handed(sb)
     assert "red only on the PR: new break" in reason, reason
     assert "already red" not in reason, reason
@@ -74,7 +74,7 @@ def test_a_name_mains_red_run_never_reported_is_not_blamed_on_either(sb):
         sb,
         f'if {PR}; then echo "FAIL new break"; else echo "FAIL lint"; fi\nexit 1\n',
     )
-    r = sb.drain("--once")
+    sb.drain("--once")
     reason = handed(sb)
     assert "main's run did not report: new break" in reason, reason
     assert "red only on the PR" not in reason, reason
@@ -83,7 +83,7 @@ def test_a_name_mains_red_run_never_reported_is_not_blamed_on_either(sb):
 def test_a_red_run_that_names_nothing_says_main_fails_too(sb):
     sb.write_state({1: {}})
     script(sb, "exit 1\n")
-    r = sb.drain("--once")
+    sb.drain("--once")
     reason = handed(sb)
     assert "also fails on main " in reason, reason
     assert "no `FAIL <name>` line" in reason, reason
@@ -92,7 +92,7 @@ def test_a_red_run_that_names_nothing_says_main_fails_too(sb):
 def test_a_main_run_that_says_not_now_is_no_answer_about_main(sb):
     sb.write_state({1: {}})
     script(sb, f'if {PR}; then echo "FAIL x"; exit 1; fi\necho "obs live"\nexit 75\n')
-    r = sb.drain("--once")
+    sb.drain("--once")
     reason = handed(sb)
     assert "main not checked: " in reason, reason
     assert "red only on the PR" not in reason, reason
@@ -167,9 +167,12 @@ def test_the_command_line_prints_the_split_for_a_controllers_red_run(sb, tmp_pat
     red = tmp_path / "red.log"
     red.write_text("FAIL stale scene\n")
     r = subprocess.run(
-        [sys.executable, str(Path(DRAIN).parent / "main_red.py"), "--root", sb.repo]
-        + ["--main", "origin/main", "--head", main, "--command", "sh gate.sh"]
-        + ["--log", str(red)],
+        [
+            sys.executable,
+            str(Path(DRAIN).parent / "main_red.py"),
+            *("--root", sb.repo, "--main", "origin/main", "--head", main),
+            *("--command", "sh gate.sh", "--log", str(red)),
+        ],
         capture_output=True,
         text=True,
         env=sb.env,
@@ -181,7 +184,9 @@ def test_the_command_line_prints_the_split_for_a_controllers_red_run(sb, tmp_pat
 def test_a_gate_the_pr_adds_is_not_a_main_failure(sb):
     sb.write_state({1: {}, 2: {}})
     # `new.sh` is on neither: the PR's tree has `work-N.txt` and runs red, main cannot run it
-    script(sb, "if test -e work-1.txt || test -e work-2.txt; then exit 1; fi\n./new.sh\n")
+    script(
+        sb, "if test -e work-1.txt || test -e work-2.txt; then exit 1; fi\n./new.sh\n"
+    )
     r = sb.drain("--bundle-max", "1")
     (stop,) = [x for x in r.stdout.splitlines() if x.startswith("stopped:")]
     assert "on main" not in stop, stop

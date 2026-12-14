@@ -65,7 +65,14 @@ def marked_main(root, main, paths):
             else:
                 shellcmd.git(["update-index", "--chmod=+x", "--", path], cwd=scratch)
         shellcmd.git(
-            ["commit", "-q", "--no-verify", "--allow-empty", "-m", "main, PR paths marked"],
+            [
+                "commit",
+                "-q",
+                "--no-verify",
+                "--allow-empty",
+                "-m",
+                "main, PR paths marked",
+            ],
             cwd=scratch,
         )
         return shellcmd.git(["rev-parse", "HEAD"], cwd=scratch).stdout.strip()
@@ -164,7 +171,9 @@ def main(argv=None):
         parser.add_argument(flag, required=True)
     args = parser.parse_args(argv)
     sha = shellcmd.git(["rev-parse", args.main], cwd=args.root).stdout.strip()
-    with tempfile.NamedTemporaryFile(prefix="main-red-", suffix=".log", delete=False) as f:
+    with tempfile.NamedTemporaryFile(
+        prefix="main-red-", suffix=".log", delete=False
+    ) as f:
         main_log = f.name
     line, *_ = compare(
         args.root,

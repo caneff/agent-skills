@@ -19,8 +19,8 @@ import drain_errors
 import drain_finish
 import drain_shell
 import drain_work
-import main_red
 import drain_worker
+import main_red
 import owners
 import shellcmd
 import tracker
@@ -32,9 +32,7 @@ def consecutive_failure_stop(ctx, failures, handed=()):
     is every bundle handed over so far, `(tickets, reason)`."""
     if failures < drain_config.MAX_CONSECUTIVE_FAILURES:
         return None
-    red = [
-        r for _, r in handed[-failures:] if isinstance(r, drain_errors.SeamReason)
-    ]
+    red = [r for _, r in handed[-failures:] if isinstance(r, drain_errors.SeamReason)]
     on_main = list(dict.fromkeys(n for r in red for n in r.on_main))
     if on_main:
         only_pr = list(dict.fromkeys(n for r in red for n in r.only_pr))
