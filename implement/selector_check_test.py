@@ -25,7 +25,9 @@ import fixture_identity
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import selector_check
+import seam_declaration
+import seam_gate
+import seam_listing
 
 SCRIPT = str(HERE / "selector_check.py")
 
@@ -125,7 +127,7 @@ def test_a_blank_state_path_is_not_a_state_file_to_remove(tmp_path, monkeypatch)
     root = tmp_path / "repo"
     root.mkdir()
     (root / "AGENTS.md").write_text("# nothing declared\n")
-    assert selector_check.record_listing(str(root), "") is False
+    assert seam_listing.record_listing(str(root), "") is False
 
 
 @pytest.fixture
@@ -439,7 +441,7 @@ def test_the_resolvers_refusal_prefix_is_the_one_drain_reads(tmp_path):
 
 def test_failing_suites_reads_whole_unindented_fail_lines_once_each(tmp_path):
     sys.path.insert(0, str(HERE))
-    from selector_check import failing_suites
+    from seam_listing import failing_suites
 
     log = tmp_path / "seam.log"
     log.write_text(
@@ -459,16 +461,14 @@ def test_failing_suites_reads_whole_unindented_fail_lines_once_each(tmp_path):
 def test_post_comments_through_the_tracker_and_says_why_it_could_not():
     sys.path.insert(0, str(HERE.parent / "common"))
     sys.path.insert(0, str(HERE))
-    import selector_check
     import tracker
 
     t = tracker.MemoryTracker()
-    assert selector_check.post(42, "me/repo", "selector: x", tracker=t) is None
+    assert seam_listing.post(42, "me/repo", "selector: x", tracker=t) is None
     assert t.comments == [(42, "selector: x")]
     down = tracker.MemoryTracker(broken={"comment": "gh  down\nagain"})
     assert (
-        selector_check.post(42, "me/repo", "selector: x", tracker=down)
-        == "gh down again"
+        seam_listing.post(42, "me/repo", "selector: x", tracker=down) == "gh down again"
     )
 
 
@@ -531,7 +531,8 @@ def test_list_base_runs_the_listing_against_the_base(tmp_path):
     ]
 
 
-# --- #1911: the seam-section comparison ------------------------------------
+# Helpers the seam modules' suites share.
+SEAM_HEAD = "## End-to-end seam\n\n- **Seam**: `npm test`\n- **Blind to**: x\n"
 
 
 def two_revs(tmp_path, before, after):
@@ -560,463 +561,6 @@ def seam_section_run(root, a="HEAD~1", b="HEAD"):
 def assert_differs(root):
     r = seam_section_run(root)
     assert r.returncode == 1 and r.stdout == "differs\n", r.stderr
-
-
-def test_an_edit_outside_the_seam_section_keeps_the_skip(tmp_path):
-    base = "# Rules\n\n- one\n\n" + declared()
-    root = two_revs(
-        tmp_path,
-        base,
-        "# Rules\n\n- one\n- two\n\n" + declared() + "\n## Later\n\nnew prose\n",
-    )
-    r = seam_section_run(root)
-    assert (r.returncode, r.stdout.strip()) == (0, "same")
-
-
-def test_an_edit_inside_the_seam_section_forces_the_rerun(tmp_path):
-    base = declared()
-    root = two_revs(tmp_path, base, base.replace("origin/main", "origin/other"))
-    r = seam_section_run(root)
-    assert r.returncode == 1 and "differs" in r.stdout
-
-
-def test_a_prose_line_in_the_seam_section_counts_as_a_change(tmp_path):
-    root = two_revs(
-        tmp_path,
-        declared(),
-        declared() + "\nA puzzle update runs only that puzzle's tests.\n",
-    )
-    assert_differs(root)
-
-
-@pytest.mark.parametrize(
-    "before, after, why",
-    [
-        ("# Notes\n", declared(), "no `## End-to-end seam` section at HEAD~1"),
-        (declared(), "# Notes\n", "no `## End-to-end seam` section at HEAD"),
-        (
-            declared(),
-            "```\n" + declared() + "```\n",
-            "no `## End-to-end seam` section at HEAD",
-        ),
-    ],
-)
-def test_a_missing_section_on_either_side_keeps_the_rerun_and_says_why(
-    tmp_path, before, after, why
-):
-    r = seam_section_run(two_revs(tmp_path, before, after))
-    assert r.returncode == 2 and why in r.stderr and r.stdout == ""
-
-
-def test_an_unreadable_rev_keeps_the_rerun(tmp_path):
-    root = two_revs(tmp_path, declared(), declared())
-    r = seam_section_run(root, a="no-such-rev")
-    assert r.returncode == 2 and "no AGENTS.md could be read at no-such-rev" in r.stderr
-
-
-def test_command_base_rewrites_every_changed_ref_and_never_a_following_flag(tmp_path):
-    root = tmp_path / "repo"
-    root.mkdir()
-    (root / "AGENTS.md").write_text(
-        "## End-to-end seam\n\n- **Narrowed**: `a --changed origin/main && b --changed=origin/main`\n"
-    )
-    r = run_script("command", "--root", str(root), "--base", "origin/spec-7")
-    assert r.stdout == "a --changed origin/spec-7 && b --changed=origin/spec-7\n"
-    (root / "AGENTS.md").write_text(
-        "## End-to-end seam\n\n- **Narrowed**: `a --changed --coverage`\n"
-    )
-    r = run_script("command", "--root", str(root), "--base", "origin/spec-7")
-    assert r.stdout == "a --changed --coverage\n" and "had no effect" in r.stderr
-
-
-def test_command_base_says_so_when_the_command_takes_its_ref_another_way(tmp_path):
-    root = tmp_path / "repo"
-    root.mkdir()
-    (root / "AGENTS.md").write_text(
-        "## End-to-end seam\n\n- **Narrowed**: `node changed-tests.mjs origin/main`\n"
-    )
-    r = run_script("command", "--root", str(root), "--base", "origin/spec-7")
-    assert r.returncode == 0 and r.stdout == "node changed-tests.mjs origin/main\n"
-    assert "--base origin/spec-7 had no effect" in r.stderr
-
-
-def test_an_edit_in_a_subsection_of_the_seam_section_is_a_change(tmp_path):
-    before = declared() + "\n### Scope\n\nA doc edit runs all suites.\n\n## Next\n\nx\n"
-    root = two_revs(tmp_path, before, before.replace("all suites", "one suite"))
-    assert_differs(root)
-
-
-# --- #1975: only the commands the merge would run are compared --------------
-
-
-def test_a_prose_only_edit_to_the_seam_section_reads_same(tmp_path):
-    before = declared() + "\nThe gate is slow but thorough; see the history.\n"
-    after = (
-        declared()
-        .replace("the live editor", "the live editor and the CDN")
-        .replace("over the changed suites", "over every changed suite")
-        + "\nThe gate is thorough but slow.\n"
-    )
-    r = seam_section_run(two_revs(tmp_path, before, after))
-    assert (r.returncode, r.stdout.strip()) == (0, "same")
-
-
-def test_a_changed_narrowed_command_reads_differs(tmp_path):
-    root = two_revs(
-        tmp_path,
-        declared(),
-        declared().replace("--changed origin/main", "--changed origin/dev"),
-    )
-    r = seam_section_run(root)
-    assert r.returncode == 1 and "differs" in r.stdout
-
-
-def test_a_changed_seam_command_reads_differs(tmp_path):
-    root = two_revs(
-        tmp_path,
-        declared(),
-        declared().replace("`bash tests/all.sh`", "`bash tests/other.sh`"),
-    )
-    assert_differs(root)
-
-
-def test_an_added_extra_run_sentence_reads_differs(tmp_path):
-    extra = "\nA change to `package.json` also runs `npm run test:live`.\n"
-    root = two_revs(tmp_path, declared(), declared() + extra)
-    assert_differs(root)
-
-
-def test_a_removed_extra_run_sentence_reads_differs(tmp_path):
-    extra = "\nA change to `package.json` also runs `npm run test:live`.\n"
-    root = two_revs(tmp_path, declared() + extra, declared())
-    assert_differs(root)
-
-
-# --- #1975 review round: blocks, fences, and what counts as gate text -------
-
-EXTRA = "\nA puzzle update runs only that puzzle's tests while it is\nbuilt, for a change confined to puzzles/<name>/.\n"
-
-
-def test_an_edit_on_the_wrapped_second_line_of_a_run_sentence_reads_differs(tmp_path):
-    root = two_revs(
-        tmp_path,
-        declared() + EXTRA,
-        declared() + EXTRA.replace("puzzles/<name>/", "puzzles/ or rules/"),
-    )
-    assert_differs(root)
-
-
-def test_a_rerun_sentence_counts_as_gate_text(tmp_path):
-    root = two_revs(
-        tmp_path,
-        declared() + "\nA lib edit reruns the live suite.\n",
-        declared() + "\nA lib edit reruns the full live suite.\n",
-    )
-    assert_differs(root)
-
-
-def test_an_edit_to_a_command_inside_a_fence_reads_differs(tmp_path):
-    before = declared() + "\n```sh\nnpm test live\n```\n"
-    root = two_revs(tmp_path, before, before.replace("live", "e2e"))
-    assert_differs(root)
-
-
-def test_a_blind_to_edit_that_mentions_running_reads_same(tmp_path):
-    before = declared().replace("the live editor", "what runs only in a browser")
-    root = two_revs(tmp_path, before, before.replace("a browser", "Chrome"))
-    assert (seam_section_run(root).returncode,) == (0,)
-
-
-def test_an_edit_to_prose_naming_a_backticked_file_reads_same(tmp_path):
-    before = declared() + "\nThe helper list lives in `tests/helpers.txt`.\n"
-    root = two_revs(
-        tmp_path, before, before.replace("tests/helpers.txt", "tests/other.txt")
-    )
-    assert (seam_section_run(root).returncode,) == (0,)
-
-
-# --- `deploy_of` (#1726): the optional post-merge deploy line drain reads ---
-SEAM_HEAD = "## End-to-end seam\n\n- **Seam**: `npm test`\n- **Blind to**: x\n"
-
-
-def test_a_deploy_line_is_read_with_its_declared_and_default_owed_markers():
-    text = (
-        SEAM_HEAD
-        + "- **Deploy**: `node deploy.mjs --since {before}`\n- **Owed marker**: `Still owed, by eye:`\n"
-    )
-    deploy, why = selector_check.deploy_in(text)
-    assert why is None
-    assert deploy.command == "node deploy.mjs --since {before}"
-    assert deploy.markers == ("Still owed, by eye:", "owed:")
-
-
-def test_no_deploy_line_is_no_deploy_and_no_reason():
-    assert selector_check.deploy_in(SEAM_HEAD) == (None, None)
-
-
-def test_a_deploy_line_in_a_fence_is_an_example_not_a_declaration():
-    text = SEAM_HEAD + "\n```\n- **Deploy**: `make deploy`\n```\n"
-    assert selector_check.deploy_in(text) == (None, None)
-
-
-@pytest.mark.parametrize(
-    "text, why",
-    [
-        ("# Notes\n\nno section\n", "no `## End-to-end seam` section"),
-        (SEAM_HEAD + "- **Deploy**: **\n", "`Deploy` line names no command"),
-    ],
-)
-def test_a_deploy_that_cannot_be_read_names_why_and_is_never_no_deploy(text, why):
-    deploy, found = selector_check.deploy_in(text)
-    assert deploy is None and why in found
-
-
-def test_an_unreadable_agents_file_is_a_reason(tmp_path):
-    deploy, why = selector_check.deploy_of(str(tmp_path))
-    assert deploy is None and "no AGENTS.md could be read" in why
-
-
-def test_deploy_and_owed_marker_lines_are_not_gate_text():
-    plain = selector_check.gate_text(selector_check.seam_section(SEAM_HEAD))
-    with_deploy = (
-        SEAM_HEAD
-        + "- **Deploy**: `node deploy.mjs --run {before}`\n- **Owed marker**: `owed run:`\n"
-    )
-    assert selector_check.gate_text(selector_check.seam_section(with_deploy)) == plain
-
-
-def test_owed_markers_are_the_leading_backticked_spans_not_words_quoted_in_the_prose_after_them():
-    text = (
-        SEAM_HEAD
-        + "- **Owed marker**: `A:`, `B:` — lines `deploy.mjs` prints, carried by `drain`\n"
-    )
-    deploy, _ = selector_check.deploy_in(text + "- **Deploy**: `make deploy`\n")
-    assert deploy.markers == ("A:", "B:", "owed:")
-
-
-# --- #2066: an extra run the worker's report names ---------------------------
-
-HEAD = "a" * 40
-OTHER = "b" * 40
-NPM = "npm run test:tampermonkey"
-
-
-def extra_ran(report, command=NPM, head=HEAD):
-    r = subprocess.run(
-        [sys.executable, SCRIPT, "extra-ran", "--head", head, "--command", command],
-        input=report,
-        capture_output=True,
-        text=True,
-    )
-    return r.returncode, r.stdout.strip(), r.stderr.strip()
-
-
-def test_an_extra_run_named_at_the_head_with_passes_and_no_failure_is_covered():
-    report = f"Extra run at: {HEAD} | {NPM} | 19 pass, 0 fail\n"
-    assert extra_ran(report) == (0, "19 pass, 0 fail", "")
-
-
-def test_the_matching_line_is_found_among_other_report_lines_and_other_runs():
-    report = (
-        f"PR up: x\nSeam run at: {HEAD}\nExtra run at: {HEAD} | npm run test:fuzz:smoke | 90 pass, 0 fail\n"
-        f"Extra run at: {HEAD} | {NPM} | 19 pass, 0 fail\n"
-    )
-    assert extra_ran(report) == (0, "19 pass, 0 fail", "")
-
-
-@pytest.mark.parametrize(
-    "report, why",
-    [
-        ("", "no `Extra run at:` line"),
-        (f"Extra run at: {OTHER} | {NPM} | 19 pass, 0 fail\n", "not at"),
-        (
-            f"Extra run at: {HEAD} | npm run test:fuzz:smoke | 90 pass, 0 fail\n",
-            "no `Extra run at:` line",
-        ),
-        (f"Extra run at: {HEAD} | {NPM} | 19 pass, 1 fail\n", "failure"),
-        (f"Extra run at: {HEAD} | {NPM} | 0 pass, 0 fail\n", "no pass"),
-        (f"Extra run at: {HEAD} | {NPM} | all green\n", "no pass count"),
-        (
-            f"Extra run at: {HEAD[:7]} | {NPM} | 19 pass, 0 fail\n",
-            "not a full 40-character",
-        ),
-        (f"Extra run at: {HEAD} | {NPM} | 19 pass, 0 fail, 3 error\n", "no pass count"),
-        (
-            f"> Extra run at: {HEAD} | {NPM} | 19 pass, 0 fail\n",
-            "no `Extra run at:` line",
-        ),
-        (
-            f"Extra run at: {HEAD} | {NPM} | 19 pass, 0 fail\nExtra run at: {HEAD} | {NPM} | 19 pass, 2 fail\n",
-            "failure",
-        ),
-    ],
-)
-def test_an_extra_run_the_report_does_not_vouch_for_keeps_the_rerun(report, why):
-    code, out, err = extra_ran(report)
-    assert (code, out) == (1, "") and why in err
-
-
-def test_a_command_is_matched_whole_not_as_a_prefix():
-    report = f"Extra run at: {HEAD} | {NPM}:extra | 19 pass, 0 fail\n"
-    assert extra_ran(report)[0] == 1
-
-
-NEVER = (
-    declared()
-    + f"\nA header change also runs `{NPM}`. The merge skip rule never skips it.\n"
-)
-NEVER_ALONE = declared() + "\nThe merge rule never skips it.\n"
-
-
-def test_a_seam_section_that_never_skips_the_run_keeps_the_rerun_though_the_report_vouches(
-    tmp_path,
-):
-    root, git = init_repo(tmp_path)
-    (root / "AGENTS.md").write_text(NEVER)
-    git("add", ".")
-    git("commit", "-qm", "c")
-    r = subprocess.run(
-        [
-            sys.executable,
-            SCRIPT,
-            "extra-ran",
-            "--head",
-            HEAD,
-            "--command",
-            NPM,
-            "--root",
-            str(root),
-            "--rev",
-            "HEAD",
-        ],
-        input=f"Extra run at: {HEAD} | {NPM} | 19 pass, 0 fail\n",
-        capture_output=True,
-        text=True,
-    )
-    assert r.returncode == 1 and "never skipped" in r.stderr
-    assert "Traceback" not in r.stderr, r.stderr
-
-
-def test_a_seam_section_without_that_sentence_lets_a_vouched_run_skip(tmp_path):
-    root, git = init_repo(tmp_path)
-    (root / "AGENTS.md").write_text(
-        declared() + f"\nA header change also runs `{NPM}`.\n"
-    )
-    git("add", ".")
-    git("commit", "-qm", "c")
-    r = subprocess.run(
-        [
-            sys.executable,
-            SCRIPT,
-            "extra-ran",
-            "--head",
-            HEAD,
-            "--command",
-            NPM,
-            "--root",
-            str(root),
-            "--rev",
-            "HEAD",
-        ],
-        input=f"Extra run at: {HEAD} | {NPM} | 19 pass, 0 fail\n",
-        capture_output=True,
-        text=True,
-    )
-    assert (r.returncode, r.stdout.strip()) == (0, "19 pass, 0 fail")
-
-
-def test_editing_the_never_skip_sentence_reads_differs_though_it_says_nothing_runs(
-    tmp_path,
-):
-    root = two_revs(
-        tmp_path,
-        NEVER_ALONE,
-        NEVER_ALONE.replace("never skips it", "skips it when the report names it"),
-    )
-    assert_differs(root)
-
-
-# --- `visual_in` (#2087): the optional visual-check lines drain reads ---
-VISUAL = (
-    "- **Visual**: `node shots.mjs --out {out}`\n"
-    "- **Visual paths**: `solve.html`, `css/*.css` (what a user sees)\n"
-)
-
-
-def test_a_visual_line_is_read_with_its_command_and_its_paths():
-    visual, why = selector_check.visual_in(SEAM_HEAD + VISUAL)
-    assert why is None
-    assert visual.command == "node shots.mjs --out {out}"
-    assert visual.paths == ("solve.html", "css/*.css")
-
-
-def test_no_visual_line_is_no_visual_check_and_no_reason():
-    assert selector_check.visual_in(SEAM_HEAD) == (None, None)
-
-
-def test_a_visual_line_in_a_fence_is_an_example_not_a_declaration():
-    text = SEAM_HEAD + "\n```\n" + VISUAL + "```\n"
-    assert selector_check.visual_in(text) == (None, None)
-
-
-@pytest.mark.parametrize(
-    "text, why",
-    [
-        ("# Notes\n\nno section\n", "no `## End-to-end seam` section"),
-        (SEAM_HEAD + "- **Visual**: **\n", "`Visual` line names no command"),
-        (
-            SEAM_HEAD + "- **Visual paths**: `a.css`\n",
-            "`Visual paths` line with no `Visual` line",
-        ),
-        (
-            SEAM_HEAD + "- **Visual**: `node shots.mjs --out {out}`\n",
-            "no `Visual paths` line",
-        ),
-        (
-            SEAM_HEAD + "- **Visual**: `node shots.mjs`\n- **Visual paths**: `a.css`\n",
-            "does not name `{out}`",
-        ),
-        (
-            SEAM_HEAD
-            + "- **Visual**: `node shots.mjs --out {out}`\n- **Visual paths**: none\n",
-            "`Visual paths` line names no path",
-        ),
-    ],
-)
-def test_a_visual_declaration_that_cannot_be_read_names_why_and_is_never_no_check(
-    text, why
-):
-    visual, found = selector_check.visual_in(text)
-    assert visual is None and why in found
-
-
-def test_an_unreadable_agents_file_is_a_visual_reason(tmp_path):
-    visual, why = selector_check.visual_of(str(tmp_path))
-    assert visual is None and "no AGENTS.md could be read" in why
-
-
-def test_visual_lines_are_not_gate_text():
-    plain = selector_check.gate_text(selector_check.seam_section(SEAM_HEAD))
-    declared = SEAM_HEAD + VISUAL.replace(
-        "(what a user sees)", "(it runs on every page)"
-    )
-    assert selector_check.gate_text(selector_check.seam_section(declared)) == plain
-
-
-@pytest.mark.parametrize(
-    "changed, touches",
-    [
-        (["solve.html", "README"], True),
-        (["README", "css/sub/b.css"], True),
-        (["README", "docs/x.md"], False),
-        ([], False),
-    ],
-)
-def test_visual_paths_say_whether_a_changed_file_matches_a_declared_glob(
-    changed, touches
-):
-    visual, _ = selector_check.visual_in(SEAM_HEAD + VISUAL)
-    assert selector_check.visual_touches(visual, changed) is touches
 
 
 # --- #2240: the listing step runs only a command that lists ------------------
@@ -1082,11 +626,11 @@ def test_a_listing_line_naming_no_command_runs_nothing(w):
 
 
 def test_a_listing_line_is_not_gate_text():
-    plain = selector_check.gate_text(selector_check.seam_section(SEAM_HEAD))
+    plain = seam_gate.gate_text(seam_gate.seam_section(SEAM_HEAD))
     with_listing = (
         SEAM_HEAD + "- **Listing**: `node t.mjs --list`, which runs nothing\n"
     )
-    assert selector_check.gate_text(selector_check.seam_section(with_listing)) == plain
+    assert seam_gate.gate_text(seam_gate.seam_section(with_listing)) == plain
 
 
 # A listing that leaves a grandchild behind a shell that waits on it.
@@ -1109,10 +653,10 @@ def gone(pid_file):
 
 def test_a_listing_that_times_out_leaves_no_process_behind(w, monkeypatch):
     w.write("AGENTS.md", seam_with("true", listing=HANGS))
-    monkeypatch.setattr(selector_check, "LISTING_SECONDS", 2)
-    assert selector_check.record_listing(w.root, w.state) is True
+    monkeypatch.setattr(seam_listing, "LISTING_SECONDS", 2)
+    assert seam_listing.record_listing(w.root, w.state) is True
     assert gone(Path(w.root) / "pid")
-    assert "passed the 2s wall clock" in selector_check.record(w.state)
+    assert "passed the 2s wall clock" in seam_listing.record(w.state)
 
 
 def test_a_listing_dies_with_a_caller_whose_group_is_killed(w):
@@ -1145,7 +689,7 @@ def with_ci(line=CI_LINE):
 
 
 def test_the_ci_line_reads_declared():
-    assert selector_check.ci_in(with_ci()) == (True, None)
+    assert seam_declaration.ci_in(with_ci()) == (True, None)
 
 
 @pytest.mark.parametrize(
@@ -1163,7 +707,7 @@ def test_the_ci_line_reads_declared():
     ],
 )
 def test_no_ci_line_or_a_malformed_one_reads_not_declared_with_its_reason(agents, why):
-    declared_, reason = selector_check.ci_in(agents)
+    declared_, reason = seam_declaration.ci_in(agents)
     assert declared_ is False
     assert why in reason
 
@@ -1231,7 +775,7 @@ def test_a_declared_repo_still_prints_the_command_when_the_run_is_not_a_slices(
     ],
 )
 def test_the_ci_declaration_ignores_case_whitespace_and_a_trailing_period(value):
-    assert selector_check.ci_in(declared() + f"- **CI**: {value}\n") == (True, None)
+    assert seam_declaration.ci_in(declared() + f"- **CI**: {value}\n") == (True, None)
 
 
 def test_rewording_the_ci_line_reads_differs_whatever_its_words(tmp_path):
@@ -1239,132 +783,3 @@ def test_rewording_the_ci_line_reads_differs_whatever_its_words(tmp_path):
         tmp_path, declared() + "- **CI**: nightly\n", declared() + "- **CI**: weekly\n"
     )
     assert_differs(root)
-
-
-# --- `deploy` (#2296): /implement's merge runs the repo's Deploy line ---
-
-
-def deploy_repo(tmp_path, section, branch="main"):
-    """A checkout holding `section` as its AGENTS.md, on `branch`, with
-    `origin/HEAD` naming main; returns it and its head sha."""
-    root = tmp_path / "deploy-repo"
-    root.mkdir()
-    (root / "AGENTS.md").write_text(section)
-
-    env = {
-        "PATH": os.environ["PATH"],
-        "HOME": str(tmp_path),
-        "GIT_CONFIG_NOSYSTEM": "1",
-        **fixture_identity.env(),
-    }
-
-    def git(*args):
-        return subprocess.run(
-            ["git", "-C", str(root), *args],
-            env=env,
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout.strip()
-
-    git("init", "-q", "-b", "main")
-    git("add", "AGENTS.md")
-    git("commit", "-q", "-m", "x")
-    git("update-ref", "refs/remotes/origin/main", "HEAD")
-    git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
-    if branch != "main":
-        git("checkout", "-q", "-b", branch)
-    return root, git("rev-parse", "HEAD")
-
-
-def deploy_run(root, before, env=None):
-    return subprocess.run(
-        [sys.executable, SCRIPT, "deploy", "--root", str(root), "--before", before],
-        capture_output=True,
-        text=True,
-        env=env,
-    )
-
-
-OWED = "- **Owed marker**: `Still owed, by eye:`\n"
-
-
-def test_deploy_runs_the_declared_command_with_before_filled_and_carries_owed_lines(
-    tmp_path,
-):
-    root, sha = deploy_repo(
-        tmp_path,
-        SEAM_HEAD
-        + "- **Deploy**: `sh -c 'echo since {before}; echo Still owed, by eye: the toolbar; echo noise'`\n"
-        + OWED,
-    )
-    done = deploy_run(root, sha)
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert f"since {sha}" in done.stdout
-    assert "deploy: Still owed, by eye: the toolbar" in done.stdout.splitlines()
-    assert "deploy: noise" not in done.stdout
-
-
-def test_a_repo_with_no_deploy_line_says_none_is_declared(tmp_path):
-    root, sha = deploy_repo(tmp_path, SEAM_HEAD)
-    done = deploy_run(root, sha)
-    assert done.returncode == 0
-    assert done.stdout.strip() == "no deploy declared"
-
-
-def test_a_failing_deploy_is_reported_failed_with_its_exit_status(tmp_path):
-    root, sha = deploy_repo(tmp_path, SEAM_HEAD + "- **Deploy**: `sh -c 'exit 3'`\n")
-    done = deploy_run(root, sha)
-    assert done.returncode == 1
-    assert "deploy failed: exited 3" in done.stdout
-
-
-def test_an_unreadable_deploy_declaration_is_a_refusal_not_no_deploy(tmp_path):
-    root, sha = deploy_repo(tmp_path, "# Notes\n\nno section\n")
-    done = deploy_run(root, sha)
-    assert done.returncode == 2
-    assert "no `## End-to-end seam` section" in done.stderr
-    assert "no deploy declared" not in done.stdout
-
-
-@pytest.mark.parametrize("before", ["", "<before>", "0" * 40])
-def test_a_before_that_is_no_commit_is_refused_and_nothing_runs(tmp_path, before):
-    ran = tmp_path / "ran"
-    root, _ = deploy_repo(tmp_path, SEAM_HEAD + f"- **Deploy**: `touch {ran}`\n")
-    done = deploy_run(root, before)
-    assert done.returncode == 1
-    assert "is not a commit here" in done.stdout
-    assert not ran.exists()
-
-
-def test_a_checkout_off_the_default_branch_is_refused_and_nothing_runs(tmp_path):
-    ran = tmp_path / "ran"
-    root, sha = deploy_repo(
-        tmp_path, SEAM_HEAD + f"- **Deploy**: `touch {ran}`\n", branch="spec-9"
-    )
-    done = deploy_run(root, sha)
-    assert done.returncode == 1
-    assert "the checkout is on spec-9, not main" in done.stdout
-    assert not ran.exists()
-
-
-def test_a_timed_out_deploy_has_its_whole_process_group_killed(tmp_path):
-    pidfile = tmp_path / "child.pid"
-    root, sha = deploy_repo(
-        tmp_path,
-        SEAM_HEAD + f"- **Deploy**: `sh -c 'sleep 30 & echo $! > {pidfile}; wait'`\n",
-    )
-    done = deploy_run(root, sha, env={**os.environ, "DRAIN_DEPLOY_SECONDS": "1"})
-    assert done.returncode == 1
-    assert "timed out after 1 s (its process group was killed)" in done.stdout
-    child = int(pidfile.read_text())
-    deadline = time.monotonic() + 5
-    while time.monotonic() < deadline and Path(f"/proc/{child}").exists():
-        stat = Path(f"/proc/{child}/stat").read_text().split(") ", 1)[-1]
-        if stat.startswith("Z"):
-            break
-        time.sleep(0.05)
-    alive = Path(f"/proc/{child}").exists() and not Path(
-        f"/proc/{child}/stat"
-    ).read_text().split(") ", 1)[-1].startswith("Z")
-    assert not alive, f"the deploy's child {child} outlived the timeout"

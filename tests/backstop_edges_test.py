@@ -35,7 +35,7 @@ def suite_dirs():
     "touched",
     [
         "common/shellcmd.py",
-        "implement/selector_check.py",
+        "implement/seam_listing.py",
         "implement-spec/closing_ticket.py",
     ],
 )
@@ -64,7 +64,7 @@ def test_a_change_to_a_file_the_backstop_imports_selects_the_backstop(touched):
     "imported",
     [
         "common/shellcmd.py",
-        "implement/selector_check.py",
+        "implement/seam_listing.py",
         "implement-spec/closing_ticket.py",
     ],
 )

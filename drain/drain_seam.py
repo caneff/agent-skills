@@ -20,7 +20,8 @@ import drain_shell
 import extra_runs
 import main_red
 import scratch_run
-import selector_check
+import seam_declaration
+import seam_gate
 import shellcmd
 import tracker
 from scratch_run import one_line
@@ -260,8 +261,8 @@ def extra_runs_owed(ctx, main, head, body, log):
     headless judge reads `main`'s seam section (`extra_runs.py`), and those the
     PR `body` reports; `[]` with no judge asked when the section names none. A section that cannot be read and a judge that
     fails or answers unreadably are a `Hold`, never "none triggered"."""
-    text, why = selector_check.agents_text(ctx.root, main)
-    section = None if why else selector_check.seam_section(text)
+    text, why = seam_declaration.agents_text(ctx.root, main)
+    section = None if why else seam_gate.seam_section(text)
     if section is None:
         raise drain_errors.Hold(
             f"extra runs: {why or 'AGENTS.md has no `## End-to-end seam` section'}"

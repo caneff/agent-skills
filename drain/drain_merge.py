@@ -21,7 +21,7 @@ import drain_seam
 import drain_shell
 import pr_settle
 import scratch_run
-import selector_check
+import seam_declaration
 import tracker
 import visual
 from scratch_run import one_line
@@ -219,7 +219,7 @@ def visual_check(ctx, branch, view):
         tickets, head = drain_shell.refs(view["closes"]), view["headRefOid"]
         # No fetch: `check_merge` just confirmed this main is the one the seam ran on.
         main = drain_shell.git(["rev-parse", ctx.default], cwd=ctx.root)
-        declared, why = selector_check.visual_of(ctx.root, main)
+        declared, why = seam_declaration.visual_of(ctx.root, main)
         if why:
             raise drain_errors.VisualHold(
                 f"the visual declaration cannot be read: {why}"
@@ -230,7 +230,7 @@ def visual_check(ctx, branch, view):
         changed = drain_shell.git(
             ["diff", "--name-only", f"{main}...{head}"], cwd=ctx.root
         ).splitlines()
-        if not selector_check.visual_touches(declared, changed):
+        if not seam_declaration.visual_touches(declared, changed):
             drain_shell.say(f"visual {tickets}: no visual path touched")
             return
         out = str(Path(ctx.log_dir, "visual", branch).absolute())

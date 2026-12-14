@@ -32,7 +32,7 @@ import auditlib
 import findings_log
 import stored_sweeps
 from procs import scrubbed_env
-from selector_check import command_of, declaration
+from seam_declaration import command_of, declaration
 
 
 def _performance_audit():
