@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The forced `git worktree remove` calls in a command, for
 git-guard-destroyers-lib.sh (#2491). Reads the command on stdin; quoted text
-and heredoc bodies are data, as block-py's tokenizer reads them.
+and heredoc bodies are data, as footgun_tokenize.py reads them.
 
 Writes NUL-ended fields: per forced removal `C<dir>` for each `git -C`, `T<path>`
 for each target, `X<why>` when the target cannot be told, then `E`. A last `OK`

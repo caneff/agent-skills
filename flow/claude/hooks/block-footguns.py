@@ -67,7 +67,10 @@ wrap-background-jobs.sh (`starts_job_run`), and `--git-hook-bypass` exits 3 or
 A failure of the guard itself is said out loud (a systemMessage, exit 0): a
 guard that crashed quietly would read as a command with nothing wrong in it.
 It does not block on its own fault, since none of these shapes is a loss that
-justifies refusing every Bash call.
+justifies refusing every Bash call. A `footgun_*` module that fails to import
+is such a fault: guard 6, which needs none of them, still blocks, and the other
+guards do not run. The three reader modes exit 1 with the traceback instead,
+since their exit 0 means "nothing found".
 """
 
 import json
