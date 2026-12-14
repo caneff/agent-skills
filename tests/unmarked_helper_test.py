@@ -16,7 +16,7 @@ from tracked_scan import in_fixtures, is_suite_code, seed_repo, tracked
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "implement-spec"))
-from closure import ClosureError, imported_modules
+from repo_scan import ClosureError, imported_modules
 
 MARKED = "# test-only: a suite's\n"
 

@@ -12,6 +12,7 @@ import sys
 import warnings
 from pathlib import Path
 
+# `closure.py`'s fence rule, imported so there is one parser.
 from frontier import visible
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
@@ -19,7 +20,7 @@ from shellcmd import scrubbed_env
 
 PATH_SLOT = "<path>"
 # The one directive that is not a template: a Python import names a module,
-# not a path, so the form is read by `python_edges` instead of matched by
+# not a path, so the form is read by `python_references` instead of matched by
 # `directive_pattern`.
 PYTHON_IMPORTS = "python imports"
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".claude"}

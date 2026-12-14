@@ -41,12 +41,10 @@ from pathlib import Path
 # quoted-template bug.
 from frontier import key_line, section
 
-# `SCAN_LIMIT` and `imported_modules` are not used here: callers and tests read
-# them through this module, with the other three.
+# `SCAN_LIMIT` is not used here: tests read it through this module.
 from repo_scan import (
     SCAN_LIMIT,  # noqa: F401
     ClosureError,
-    imported_modules,  # noqa: F401
     include_edges,
     repo_files,
 )
@@ -259,7 +257,7 @@ CLOSURE_CAP = 4  # a closure may cover at most 1/CLOSURE_CAP of the source files
 
 def source_total(repo):
     """How many tracked source files `repo` holds, or `None` when git cannot
-    list them (`closure.repo_files`'s refusal)."""
+    list them (`repo_scan.repo_files`'s refusal)."""
     try:
         return sum(f.endswith(SOURCE_SUFFIXES) for f in repo_files(repo))
     except ClosureError:
