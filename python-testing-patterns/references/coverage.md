@@ -100,7 +100,6 @@ def important_function():
 
     return result
 
-
 def __repr__(self):  # pragma: no cover
     return f"<User {self.name}>"
 ```
@@ -128,12 +127,10 @@ def check_value(x):
     else:
         return "non-positive"
 
-
 # Line coverage: 100% if function called once
 # Branch coverage: 100% only if both branches tested
 def test_positive():
     assert check_value(5) == "positive"
-
 
 def test_non_positive():
     assert check_value(0) == "non-positive"

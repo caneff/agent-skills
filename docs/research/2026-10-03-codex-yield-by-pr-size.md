@@ -87,27 +87,16 @@ interactively in the same session and are not scripted):
 
 ```python
 import re, json, collections
-
-L = [
-    l
-    for l in open("docs/research/2026-09-14-codex-review-trial.md")
-    if l.startswith("|")
-]
+L = [l for l in open('docs/research/2026-09-14-codex-review-trial.md') if l.startswith('|')]
 rows = []
 for l in L[2:]:
-    c = [x.strip() for x in l.strip().strip("|").split(" | ")]
+    c = [x.strip() for x in l.strip().strip('|').split(' | ')]
     if len(c) < 6:
-        c = [x.strip() for x in re.split(r"(?<!\\)\|", l.strip().strip("|"))]
+        c = [x.strip() for x in re.split(r'(?<!\\)\|', l.strip().strip('|'))]
     rows.append(c)
-
-
 def n(r):
-    try:
-        return int(r[2])
-    except Exception:
-        return None
-
-
+    try: return int(r[2])
+    except Exception: return None
 print(collections.Counter(n(r) for r in rows))
 ```
 

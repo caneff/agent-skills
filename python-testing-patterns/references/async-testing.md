@@ -7,11 +7,9 @@
 import pytest
 import asyncio
 
-
 async def fetch_data(url: str) -> dict:
     await asyncio.sleep(0.1)
     return {"url": url, "data": "result"}
-
 
 @pytest.mark.asyncio
 async def test_fetch_data():
@@ -65,7 +63,6 @@ async def async_client():
     # Teardown
     client["connected"] = False
 
-
 @pytest.mark.asyncio
 async def test_with_async_fixture(async_client):
     """Use async fixture."""
@@ -90,7 +87,6 @@ async def test_timeout():
 async def failing_operation():
     await asyncio.sleep(0.1)
     raise ValueError("Async error")
-
 
 @pytest.mark.asyncio
 async def test_async_exception():
@@ -126,7 +122,6 @@ class AsyncResource:
 
     async def cleanup(self):
         pass
-
 
 @pytest.mark.asyncio
 async def test_async_context_manager():

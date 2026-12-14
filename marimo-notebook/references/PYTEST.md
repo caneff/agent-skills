@@ -14,12 +14,9 @@ For example:
 @app.cell
 def __():
     import pytest
-
     def inc(x):
         return x + 1
-
     return inc, pytest
-
 
 @app.cell
 def __(inc, pytest):
@@ -35,7 +32,6 @@ def __(inc, pytest):
     @pytest.mark.parametrize(("x", "y"), [(3, 4), (4, 5)])
     def test_parameterized(x, y):
         assert inc(x) == y
-
     return
 ```
 
@@ -67,7 +63,6 @@ app = marimo.App()
 def _():
     def inc(x):
         return x + 1
-
     return (inc,)
 
 
@@ -80,18 +75,15 @@ def test_fails(inc):
 def test_sanity(inc):
     assert inc(3) == 4, "This test passes"
 
-
 @app.cell
 def collection_of_tests(inc, pytest):
     @pytest.mark.parametrize(("x", "y"), [(3, 4), (4, 5)])
     def test_answer(x, y):
         assert inc(x) == y, "These tests should pass."
 
-
 @app.cell
 def imports():
     import pytest
-
     return pytest
 ```
 
@@ -149,12 +141,10 @@ marimo supports pytest fixtures, with one limitation: fixtures defined in one ce
 ```python
 # test_notebook.py
 import marimo
-
 app = marimo.App()
 
 with app.setup:
     from fixtures import db_connection, sample_data
-
 
 @app.cell
 def _(sample_data):
@@ -168,7 +158,6 @@ def _(sample_data):
 @app.cell
 def _():
     import pytest
-
     return pytest
 
 
@@ -177,7 +166,6 @@ def _(pytest):
     @pytest.fixture
     def temp_file():
         import tempfile
-
         with tempfile.NamedTemporaryFile() as f:
             yield f
 
@@ -193,7 +181,6 @@ def _(pytest):
 @app.cell
 def _():
     import pytest
-
     return pytest
 
 

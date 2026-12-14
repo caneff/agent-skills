@@ -12,7 +12,6 @@ managers or decorators. Never import `unittest.mock`
 import pytest
 import requests
 
-
 class APIClient:
     def __init__(self, base_url: str):
         self.base_url = base_url
@@ -21,7 +20,6 @@ class APIClient:
         response = requests.get(f"{self.base_url}/users/{user_id}")
         response.raise_for_status()
         return response.json()
-
 
 def test_get_user_success(mocker):
     """Test with mock response."""
@@ -84,7 +82,6 @@ def test_method(mocker):
 Patch the name the code under test imported:
 ```python
 from datetime import datetime
-
 
 def test_report_date(mocker):
     clock = mocker.patch("module.datetime")

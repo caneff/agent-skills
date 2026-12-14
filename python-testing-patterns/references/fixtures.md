@@ -7,7 +7,6 @@
 import pytest
 from typing import Generator
 
-
 class Database:
     def __init__(self, connection_string: str):
         self.connection_string = connection_string
@@ -18,7 +17,6 @@ class Database:
 
     def disconnect(self):
         self.connected = False
-
 
 @pytest.fixture
 def db() -> Generator[Database, None, None]:
@@ -32,7 +30,6 @@ def db() -> Generator[Database, None, None]:
     # Teardown
     database.disconnect()
 
-
 def test_database_connection(db):
     """Test using fixture."""
     assert db.connected is True
@@ -45,16 +42,13 @@ def test_database_connection(db):
 def per_test_resource():
     return {"data": "fresh"}
 
-
 @pytest.fixture(scope="class")  # Per test class
 def per_class_resource():
     return {"shared": "class-level"}
 
-
 @pytest.fixture(scope="module")  # Per test module
 def per_module_resource():
     return {"shared": "module-level"}
-
 
 @pytest.fixture(scope="session")  # Once per test session
 def per_session_resource():
@@ -71,20 +65,16 @@ def per_session_resource():
 def database_url():
     return "postgresql://localhost/test_db"
 
-
 @pytest.fixture
 def database_engine(database_url):
     """Depends on database_url fixture."""
     from sqlalchemy import create_engine
-
     return create_engine(database_url)
-
 
 @pytest.fixture
 def database_session(database_engine):
     """Depends on database_engine fixture."""
     from sqlalchemy.orm import sessionmaker
-
     Session = sessionmaker(bind=database_engine)
     session = Session()
     yield session
@@ -111,12 +101,14 @@ def reset_state():
 ```python
 import pytest
 
-
 @pytest.fixture(scope="session")
 def app_config():
     """Available to all tests."""
-    return {"debug": True, "api_key": "test-key", "database": "sqlite:///:memory:"}
-
+    return {
+        "debug": True,
+        "api_key": "test-key",
+        "database": "sqlite:///:memory:"
+    }
 
 @pytest.fixture
 def make_user():
@@ -167,7 +159,6 @@ result.
 def database_type(request):
     """Run tests with different database types."""
     return request.param
-
 
 def test_with_all_databases(database_type):
     """This test runs 3 times, once per database."""

@@ -9,34 +9,23 @@ Pydantic is a great way to declare a source of truth for a batch job, especially
 ```python
 from pydantic import BaseModel, Field
 
-
 class ModelParams(BaseModel):
     sample_size: int = Field(
         default=1024 * 4, description="Number of training samples per epoch."
     )
-    learning_rate: float = Field(
-        default=0.01, description="Learning rate for the optimizer."
-    )
+    learning_rate: float = Field(default=0.01, description="Learning rate for the optimizer.")
 ```
 
 You can fill these model params with two methods too, you can imagine a form in the UI. 
 
 ```python
-el = (
-    mo.md("""
+el = mo.md("""
 {sample_size} 
 {learning_rate}
-""")
-    .batch(
-        sample_size=mo.ui.slider(
-            1024, 1024 * 10, value=1024 * 4, step=1024, label="Sample size"
-        ),
-        learning_rate=mo.ui.slider(
-            0.001, 0.1, value=0.01, step=0.001, label="Learning rate"
-        ),
-    )
-    .form()
-)
+""").batch(
+    sample_size=mo.ui.slider(1024, 1024 * 10, value=1024 * 4, step=1024, label="Sample size"),
+    learning_rate=mo.ui.slider(0.001, 0.1, value=0.01, step=0.001, label="Learning rate"),
+).form()
 el
 ```
 
@@ -48,17 +37,13 @@ if mo.app_meta().mode == "script":
         print("Usage: uv run notebook.py --<name> <value> [--<name> <value> ...]")
         print()
         for name, field in ModelParams.model_fields.items():
-            default = (
-                f" (default: {field.default})"
-                if field.default is not None
-                else " (required)"
-            )
+            default = f" (default: {field.default})" if field.default is not None else " (required)"
             print(f"  --{name:12s} {field.description}{default}")
         exit()
     model_params = ModelParams(
-        **{k.replace("-", "_"): v for k, v in mo.cli_args().items()}
-    )
-else:
+        **{k.replace("-", "_"): v for k, v in mo.cli_args().items()
+    })
+else: 
     model_params = ModelParams(**el.value)
 ```
 
@@ -86,12 +71,10 @@ You may need to read environment variables for the job. Use python-dotenv to rea
 from wigglystuff import EnvConfig
 
 # With validators
-config = EnvConfig(
-    {
-        "OPENAI_API_KEY": lambda k: openai.Client(api_key=k).models.list(),
-        "WANDB_API_KEY": lambda k: wandb.login(key=k, verify=True),
-    }
-)
+config = EnvConfig({
+    "OPENAI_API_KEY": lambda k: openai.Client(api_key=k).models.list(),
+    "WANDB_API_KEY": lambda k: wandb.login(key=k, verify=True)
+})
 
 # Block until valid, useful in cell that needs the key
 config.require_valid()

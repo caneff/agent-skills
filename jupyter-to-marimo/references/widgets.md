@@ -71,12 +71,9 @@ Reactivity is automatic:
 ```python
 # Jupyter
 from ipywidgets import interact
-
-
 @interact(x=(0, 10), y=["a", "b", "c"])
 def f(x=5, y="a"):
     print(x, y)
-
 
 # marimo
 # cell 1
@@ -113,15 +110,11 @@ ipywidgets use `.observe()` to react to changes. In marimo, split across cells a
 # Jupyter
 slider = widgets.IntSlider(value=5)
 output = widgets.Output()
-
-
 def on_change(change):
     with output:
         output.clear_output()
         print(f"Value: {change['new']}")
-
-
-slider.observe(on_change, names=["value"])
+slider.observe(on_change, names=['value'])
 
 # marimo
 # cell 1
@@ -142,7 +135,7 @@ Lift shared state into `mo.state` and wire each widget's `on_change` to the sett
 
 ```python
 # Jupyter
-widgets.jslink((slider, "value"), (text, "value"))
+widgets.jslink((slider, 'value'), (text, 'value'))
 ```
 
 ```python
@@ -152,12 +145,13 @@ widgets.jslink((slider, "value"), (text, "value"))
 get_x, set_x = mo.state(0)
 
 # cell 2
-x = mo.ui.slider(0, 10, value=get_x(), on_change=set_x, label="$x$:")
+x = mo.ui.slider(
+    0, 10, value=get_x(), on_change=set_x, label="$x$:"
+)
 
 # cell 3
 x_plus_one = mo.ui.number(
-    1,
-    11,
+    1, 11,
     value=get_x() + 1,
     on_change=lambda v: set_x(v - 1),
     label="$x + 1$:",
@@ -192,7 +186,6 @@ If it is not an anywidget, let the user know they should check whether it's a ca
 ```python
 # cell 1
 from some_library import CustomWidget
-
 widget = mo.ui.anywidget(CustomWidget(param=42))
 widget
 
@@ -210,7 +203,6 @@ class Counter(anywidget.AnyWidget):
     _esm = "..."
     _css = "..."
     count = traitlets.Int(0).tag(sync=True)
-
 
 counter = Counter(count=0)
 
