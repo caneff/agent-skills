@@ -34,8 +34,9 @@ BODY = f"""{MARKER}
    every caller to the piece that owns the name, and give a piece one entry
    point instead of exporting its steps. Behaviour does not change. The PR
    lists each new piece's imported names.
-2. **Keep it whole.** The entry is kept whole: rewrite its line as `{{path}} # <reason>`. The reason
-   names the seam that was tried and the names that would have crossed it.
+2. **Keep it whole.** The entry is kept whole: rewrite its line as
+   `{{path}} # <reason>`. The reason names the seam that was tried and the
+   names that would have crossed it.
    Anything larger than the two reshapes above means keep the file whole and
    file a design ticket.
 

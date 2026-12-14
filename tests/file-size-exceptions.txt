@@ -1,9 +1,8 @@
-# Files over the 20 KB cap. A bare path is owed: it may shrink, never grow,
-# and the standing ratchet ticket splits one at a time (docs/agents/ratchet.md).
-# `path # reason` is kept whole: the written reason says why one file is the
-# right shape; it may grow and the ratchet never files for it. An empty reason
-# is not kept whole. Entries leave by a sound split or become kept whole.
-# Checked by tests/check-file-size.py.
+# Files over the 20 KB cap; the rules are docs/agents/ratchet.md's. Two forms:
+# a bare path is owed (it may not grow, and the ratchet files for it), and
+# `path # reason` is kept whole (it may grow; the ratchet never files for it).
+# A `#` with no reason after it is an error. Checked by
+# tests/check-file-size.py.
 common/agy_session.py
 create-lmd-page/SKILL.md
 create-lmd-page/lmd_driver.mjs

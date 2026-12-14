@@ -23,16 +23,18 @@ Exempt: generated and vendored files
 (`docs/agents/review-generated-paths.txt`), every file under a directory
 named in `.skill-lock.json` (its `skills` keys) or `.extra-skills.json` (its
 keys), the skills copied in from other people's repos, anything under a
-`fixtures` or `*_golden` directory, `docs/research/` notes (its code is not exempt) and
-the append-only logs in `LOGS`.
+`fixtures` or `*_golden` directory, `docs/research/` notes (its code is not
+exempt) and the append-only logs in `LOGS`.
 
-- **The split.** A change that takes an over-cap file under it and adds files
-  beside it is judged by `tests/check_split.py`: no other file may still
-  import a moved name from the old file, and no piece may import another's
-  underscore name. A split in a language it does not read prints "not judged".
+- **The split.** A change that takes an over-cap file under it, or drops its
+  entry, and adds files under its directory is judged by
+  `tests/check_split.py`: no other file may still import a moved name from
+  the old file, and no piece may import another's underscore name. A split
+  in a language it does not read prints "not judged".
 
 Exit 0 when it ran and found nothing, 1 otherwise, a base, a list or a lock
-file it could not read or parse included: a check that did not run is never a pass."""
+file it could not read or parse included: a check that did not run is never
+a pass."""
 
 import argparse
 import json
@@ -164,7 +166,7 @@ def vendored_dirs():
     return names
 
 
-def is_exempt(path, vendored=frozenset()):
+def is_exempt(path, vendored):
     dirs = path.split("/")[:-1]
     return (
         (dirs and dirs[0] in vendored)

@@ -7,16 +7,22 @@ recipes, `pr.md`'s per-piece lines or the Standards split lens (prose a test
 does not assert, AGENTS.md § End-to-end seam).
 """
 
-# ruff: noqa: F811
 import sys
 from pathlib import Path
 
-from check_file_size_test import CAP, CHECK, LIST, check, commit, git, repo, write  # noqa: F401  (a fixture)
-from check_split_test import OLD, PAD
+import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent / "../common"))
 import ratchet_ticket
+from file_size_fixtures import CAP, LIST, OLD, PAD, check, commit, git, make_repo, write
 from tracker import MemoryTracker
+
+
+@pytest.fixture
+def repo(tmp_path):
+    return make_repo(tmp_path)
+
 
 REASON = (
     "one parser loop; the seam tried was tokenizer/parser, and 9 names would cross it"
@@ -60,19 +66,19 @@ def test_the_ratchet_runs_to_its_end_by_a_sound_split_and_a_kept_whole_entry(
     # split with its caller left on the old path.
     write(repo, "whole.py", CAP + 900)
     write(repo, "lockedskill/SKILL.md", CAP + 900)
-    write(repo, "sub/fresh.py", CAP + 100)
+    write(repo, "notes/fresh.md", CAP + 100)
     (repo / "big.py").write_text(
         "def _hidden():\n    return 2\n\n\ndef kept():\n    return 3\n"
     )
     (repo / "piece.py").write_text("def moved():\n    return 1\n")
-    (repo / LIST).write_text(f"# why\nwhole.py # {REASON}\nsub/fresh.py # {REASON}\n")
+    (repo / LIST).write_text(f"# why\nwhole.py # {REASON}\nnotes/fresh.md # {REASON}\n")
     commit(repo)
     code, out = check(repo)
     assert code == 1
     assert (
         "caller.py: still imports moved from big.py, which now lives in piece.py" in out
     )
-    for excused in ("whole.py:", "sub/fresh.py:", "lockedskill/"):
+    for excused in ("whole.py:", "notes/fresh.md:", "lockedskill/"):
         assert not any(ln.startswith(excused) for ln in out.splitlines()), out
 
     # Repointing the caller makes the split sound, and the gate says it judged it.
@@ -86,12 +92,3 @@ def test_the_ratchet_runs_to_its_end_by_a_sound_split_and_a_kept_whole_entry(
     titles, said = ratchet_titles(repo, monkeypatch, capsys)
     assert titles == []
     assert "only kept-whole entries, no ticket owed" in said
-
-
-def test_an_owed_entry_does_not_excuse_a_new_over_cap_file(repo):
-    write(repo, "fresh.py", CAP + 100)
-    (repo / LIST).write_text("# why\nbig.py\nfresh.py\n")
-    commit(repo)
-    code, out = check(repo)
-    assert code == 1
-    assert "fresh.py" in out

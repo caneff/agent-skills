@@ -1,7 +1,8 @@
 """The split check of the file-size gate (#2779): when a change takes a file
-from over the cap on the base to under it (or deletes it) and adds files
-beside it, those files are the split's pieces, and two mistakes that can be
-counted are refused:
+from over the cap on the base to under it (or deletes it, or removes its list
+entry) and adds files under the old file's directory, at any depth, those
+files are the split's pieces, and two mistakes that can be counted are
+refused:
 
 1. a caller left on the old path: a name now defined in a piece is still
    imported from the old file by another file (a test file counts);
@@ -9,13 +10,17 @@ counted are refused:
    underscore-prefixed name from another.
 
 Languages read: Python only (`import`/`from ... import` and `module.name`
-attribute use, by the module's file stem and dotted path). A split of another
-language is reported as not judged, with the reason, and does not fail.
-Any other change is not judged and prints nothing."""
+attribute use, by the module's file stem and dotted path). A Python split's
+pieces are the added `.py` files; a split of a file in another language is
+reported as not judged, with its suffix, and does not fail. A file that cannot
+be parsed is named in the note, never skipped in silence. Any other change is
+not judged and prints nothing."""
 
 import ast
 import subprocess
 from pathlib import Path
+
+from ratchet_ticket import LIST, entries
 
 
 def _git(*args):
@@ -65,20 +70,15 @@ def _defined(tree):
     return names
 
 
-def _points_at(importer, node, target):
-    """Whether the `from`/`import` module of `node`, written in `importer`,
-    names the file `target`."""
-    parts = (node.module or "").split(".") if isinstance(node, ast.ImportFrom) else None
-    return parts is not None and _module_is(importer, node.level, parts, target)
-
-
 def _module_is(importer, level, parts, target):
     stem = Path(target).stem
     if level:
         base = Path(importer).parent
         for _ in range(level - 1):
             base = base.parent
-        return (base.joinpath(*parts)).with_suffix(".py").as_posix() == target
+        module = base.joinpath(*[p for p in parts if p])
+        # `from . import x` at the root names no module file (`.`).
+        return module.name != "" and module.with_suffix(".py").as_posix() == target
     dotted = Path(target).with_suffix("").parts
     return parts[-1] == stem and tuple(parts) == dotted[len(dotted) - len(parts) :]
 
@@ -89,7 +89,7 @@ def _imports(path, tree, target):
     names, aliases = [], set()
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
-            if _points_at(path, node, target):
+            if _module_is(path, node.level, (node.module or "").split("."), target):
                 names += [a.name for a in node.names]
             else:
                 # `from pkg import module`: the imported name is the module.
@@ -104,55 +104,100 @@ def _imports(path, tree, target):
     return names, aliases
 
 
+def _names_from(path, tree, target):
+    """The names `path` takes from `target`: imported by name, or read as
+    `module.name` through a local name bound to `target`."""
+    names, aliases = _imports(path, tree, target)
+    used = [
+        n.attr
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Attribute)
+        and isinstance(n.value, ast.Name)
+        and n.value.id in aliases
+    ]
+    return dict.fromkeys(names + used)
+
+
 def _parse(path, text=None):
     return ast.parse(Path(path).read_text() if text is None else text)
+
+
+def _listed_at(fork):
+    """The exception list's paths at `fork` and now; a list absent at either
+    reads as empty there."""
+    try:
+        before = entries(_git("show", f"{fork}:{LIST}"))
+    except subprocess.CalledProcessError:
+        before = {}
+    now = entries(Path(LIST).read_text()) if Path(LIST).is_file() else {}
+    return before, now
+
+
+def _within(piece, old):
+    """Whether `piece` sits under `old`'s directory, at any depth."""
+    return Path(old).parent in Path(piece).parents
 
 
 def split_report(fork, cap):
     """`(refusals, notes)` for the change from `fork` to the working tree."""
     added, gone, modified, renamed = _changes(fork)
+    listed_before, listed_now = _listed_at(fork)
     shrunk = []
     for old in dict.fromkeys([*gone, *modified]):
         before = _size_at(fork, old)
         file = Path(old)
-        if (
-            before
-            and before > cap
-            and (not file.exists() or file.stat().st_size <= cap)
-        ):
+        under = not file.exists() or file.stat().st_size <= cap
+        unlisted = old in listed_before and old not in listed_now
+        if before and before > cap and (under or unlisted):
             shrunk.append(old)
     refusals, notes = [], []
     for old in shrunk:
         pieces = [
             p
             for p in added + [n for n, o in renamed.items() if o == old]
-            if Path(p).parent == Path(old).parent and Path(p).is_file() and p != old
+            if _within(p, old) and Path(p).is_file() and p != old
         ]
         if not pieces:
             continue
-        if Path(old).suffix != ".py" or any(Path(p).suffix != ".py" for p in pieces):
+        suffix = Path(old).suffix
+        if suffix != ".py":
             notes.append(
-                f"check-file-size: the split of {old} was not judged: only Python "
-                f"splits are read, and it is {Path(old).suffix or 'not Python'}"
+                f"check-file-size: the split of {old} was not judged: only "
+                f"Python splits are read, and {old} is {suffix or 'not Python'}"
+            )
+            continue
+        pieces = [p for p in pieces if p.endswith(".py")]
+        if not pieces:
+            notes.append(
+                f"check-file-size: the split of {old} was not judged: no "
+                "Python file was added under its directory"
             )
             continue
         try:
-            found = _judge(fork, old, pieces)
-            refusals += found
-            notes.append(
-                f"check-file-size: judged the split of {old} into "
-                f"{', '.join(pieces)}: {len(found)} refusal(s)"
-            )
+            found, unread = _judge(fork, old, pieces)
         except (SyntaxError, UnicodeDecodeError) as exc:
             notes.append(
                 f"check-file-size: the split of {old} was not judged: a file "
-                f"could not be parsed ({exc})"
+                f"of the split could not be parsed ({exc})"
+            )
+            continue
+        refusals += found
+        notes.append(
+            f"check-file-size: judged the split of {old} into "
+            f"{', '.join(pieces)}: {len(found)} refusal(s)"
+        )
+        if unread:
+            notes.append(
+                f"check-file-size: the split of {old}: not read as callers, "
+                f"since they could not be parsed: {', '.join(unread)}"
             )
     return refusals, notes
 
 
 def _judge(fork, old, pieces):
-    out = []
+    """`(refusals, unread)`: the split's refusals, and the files that could
+    not be parsed and so were not read as callers."""
+    out, unread = [], []
     old_before = _defined(_parse(old, _git("show", f"{fork}:{old}")))
     old_now = _defined(_parse(old)) if Path(old).is_file() else set()
     where = {}
@@ -162,24 +207,17 @@ def _judge(fork, old, pieces):
     split = [p for p in [old, *pieces] if Path(p).is_file()]
     listed = _git("ls-files", "-co", "--exclude-standard", "-z", "--", "*.py")
     for path in filter(None, listed.split("\0")):
-        if path == old or not Path(path).is_file():
+        if path in split or not Path(path).is_file():
             continue
         try:
             tree = _parse(path)
         except (SyntaxError, UnicodeDecodeError):
+            unread.append(path)
             continue
-        names, aliases = _imports(path, tree, old)
-        used = [
-            n.attr
-            for n in ast.walk(tree)
-            if isinstance(n, ast.Attribute)
-            and isinstance(n.value, ast.Name)
-            and n.value.id in aliases
-        ]
         out.extend(
             f"{path}: still imports {name} from {old}, which now lives "
             f"in {where[name]}; import it from the piece"
-            for name in dict.fromkeys(names + used)
+            for name in _names_from(path, tree, old)
             if name in where
         )
     for path in split:
@@ -187,19 +225,11 @@ def _judge(fork, old, pieces):
         for other in split:
             if other == path:
                 continue
-            names, aliases = _imports(path, tree, other)
-            used = [
-                n.attr
-                for n in ast.walk(tree)
-                if isinstance(n, ast.Attribute)
-                and isinstance(n.value, ast.Name)
-                and n.value.id in aliases
-            ]
             out.extend(
                 f"{path}: imports the private name {name} from {other}; "
                 f"both are pieces of the split of {old}, so make it "
                 "public or keep it with its user"
-                for name in dict.fromkeys(names + used)
+                for name in _names_from(path, tree, other)
                 if name.startswith("_") and not name.endswith("__")
             )
-    return out
+    return out, unread

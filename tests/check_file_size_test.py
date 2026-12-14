@@ -9,65 +9,13 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent / "../common"))
-import fixture_identity
+from file_size_fixtures import CAP, CHECK, LIST, check, commit, git, make_repo, write
 from tracked_scan import GIT_ENV
-
-CHECK = Path(__file__).resolve().parent / "check-file-size.py"
-LIST = "tests/file-size-exceptions.txt"
-CAP = 20480
-
-
-def git(root, *args):
-    subprocess.run(
-        ["git", *fixture_identity.c_args(), *args],
-        cwd=root,
-        env=GIT_ENV,
-        check=True,
-        capture_output=True,
-    )
-
-
-def write(root, path, size, head=""):
-    full = root / path
-    full.parent.mkdir(parents=True, exist_ok=True)
-    full.write_text((head + "x\n" * size)[:size])
 
 
 @pytest.fixture
 def repo(tmp_path):
-    """A repo holding `big.py` over the cap and listed, committed as
-    `origin/main`, with `origin/HEAD` naming it."""
-    git(tmp_path, "init", "-q", "-b", "main")
-    write(tmp_path, "big.py", CAP + 100)
-    write(tmp_path, "small.py", 100)
-    (tmp_path / LIST).parent.mkdir()
-    (tmp_path / LIST).write_text("# why\nbig.py\n")
-    (tmp_path / "docs/agents").mkdir(parents=True)
-    (tmp_path / "docs/agents/review-generated-paths.txt").write_text("vendored/\n")
-    (tmp_path / ".skill-lock.json").write_text('{"skills": {"lockedskill": {}}}')
-    (tmp_path / ".extra-skills.json").write_text('{"extraskill": {}}')
-    commit(tmp_path)
-    git(tmp_path, "update-ref", "refs/remotes/origin/main", "HEAD")
-    git(
-        tmp_path, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"
-    )
-    return tmp_path
-
-
-def commit(root):
-    git(root, "add", "-A")
-    git(root, "commit", "-qm", "c")
-
-
-def check(root, *args):
-    run = subprocess.run(
-        [sys.executable, str(CHECK), *args],
-        cwd=root,
-        env=GIT_ENV,
-        capture_output=True,
-        text=True,
-    )
-    return run.returncode, run.stdout + run.stderr
+    return make_repo(tmp_path)
 
 
 def test_an_unchanged_listed_file_passes(repo):
