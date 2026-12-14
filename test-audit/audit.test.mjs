@@ -9,7 +9,6 @@ import {
   PRIVATE_SMELL,
   STUB_SMELL,
   VACUOUS_SMELL,
-  gate,
   isAssertionFree,
   isBroadThrow,
   isEmptyOrSkipped,
@@ -201,7 +200,6 @@ test('empty/skipped', () => {
     "empty/skipped negative (node:test)",
   );
 });
-
 
 test('mock-the-world', () => {
   assert(
