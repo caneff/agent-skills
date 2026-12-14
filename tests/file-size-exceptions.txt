@@ -18,5 +18,4 @@ multi-axis-code-review/witness-check.test.sh
 performance/audit.py
 test-audit/audit.mjs
 test-audit/audit.py
-test-audit/audit_test.py
 tests/all.sh
