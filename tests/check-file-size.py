@@ -10,10 +10,12 @@ Run from the repo root (`tests/file-size.test.sh` does). Two checks:
 
 - **The change.** A file over the cap that is new, or larger than it was at
   the merge base of HEAD and `<base>` (default: `origin/<default>`, from
-  `origin/HEAD`), fails, listed or not. A rename keeps its old size.
+  `origin/HEAD`), fails, unless the list keeps it whole (`path # reason`);
+  an owed (bare path) entry excuses nothing. A rename keeps its old size.
 - **The tree.** A file over the cap and not listed in
   `tests/file-size-exceptions.txt` fails, and so does a listed path with no
-  over-cap file behind it, so the list only shrinks.
+  over-cap file behind it, so the list only shrinks. An entry whose `#` has
+  no reason after it fails by name.
 
 Capped are code and Markdown: a suffix in `CAPPED`, or no suffix and a `#!`
 first line.
@@ -175,6 +177,8 @@ def problems(base):
     sizes, renames = base_sizes(base)
     for path, size in sorted(big.items()):
         before = sizes.get(renames.get(path, path))
+        if exceptions.get(path):
+            continue
         if before is None:
             why = f"{size} bytes, a new file over the {CAP}-byte cap"
         elif size > before:
@@ -184,7 +188,9 @@ def problems(base):
         else:
             continue
         yield f"{path}: {why}\n  To split it: {recipe(path)}."
-    for path in exceptions:
+    for path, reason in exceptions.items():
+        if reason == "":
+            yield f"{path}: listed in {LIST} with an empty reason; write one or drop the #"
         if path not in big:
             yield (
                 f"{path}: listed in {LIST} but no capped file over {CAP} bytes "
