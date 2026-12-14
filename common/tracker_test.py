@@ -534,5 +534,12 @@ def test_an_adapter_takes_only_public_names_from_tracker_core(adapter):
         if isinstance(node, ast.ImportFrom) and node.module == "tracker_core"
         for name in node.names
     ]
+    read = [
+        node.attr
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "tracker_core"
+    ]
     assert taken, f"{adapter} imports nothing from tracker_core: the check sees nothing"
-    assert [n for n in taken if n.startswith("_")] == []
+    assert [n for n in taken + read if n.startswith("_")] == []

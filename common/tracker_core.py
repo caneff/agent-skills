@@ -1,5 +1,5 @@
 """What `tracker.GhTracker` and `tracker_memory.MemoryTracker` share: the errors, the label reads
-and `/file-ticket`'s `Blocked by` contract. The public names are what the two adapters import.
+and `/file-ticket`'s `Blocked by` contract. The adapters take only public names from here.
 Everyone else imports from `tracker`."""
 
 import importlib
@@ -110,6 +110,7 @@ def add_edges(url, refs, add_one):
 
 
 def read_text(path):
+    """The UTF-8 text of the file at `path`; a file that cannot be read raises `TrackerError`."""
     try:
         return Path(path).read_text(encoding="utf-8")
     except OSError as exc:
