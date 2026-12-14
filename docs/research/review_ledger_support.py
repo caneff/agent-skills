@@ -10,16 +10,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-from review_ledger_transcript_support import (
-    OTHER_PROJ as _OTHER_PROJ,
-    SKILLS_PROJ as _SKILLS_PROJ,
-    add_edge_cases as _add_edge_cases,
-    finding as _finding,
-    transcript as _transcript,
-    usage as _usage,
-    write_jsonl as _write_jsonl,
-    wt as _wt,
-)
+from review_ledger_transcript_support import OTHER_PROJ as _OTHER_PROJ
+from review_ledger_transcript_support import SKILLS_PROJ as _SKILLS_PROJ
+from review_ledger_transcript_support import add_edge_cases as _add_edge_cases
+from review_ledger_transcript_support import finding as _finding
+from review_ledger_transcript_support import transcript as _transcript
+from review_ledger_transcript_support import usage as _usage
+from review_ledger_transcript_support import write_jsonl as _write_jsonl
+from review_ledger_transcript_support import wt as _wt
 
 SCRIPT = (
     Path(__file__).resolve().parent.parent.parent
