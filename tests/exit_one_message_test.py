@@ -1,9 +1,10 @@
-"""A test that asserts a subprocess exited 1 also asserts what it said.
+"""A test that asserts a subprocess failed also asserts what it said.
 
 # all.sh: repo-wide (reads every tracked *_test.py, conftest.py and test-only helper)
 
-An uncaught traceback exits 1 too, so `returncode == 1` alone stays green on a
-crash (#2542; in #2444 a refusal test passed on an `IndexError`).
+An uncaught traceback exits 1 too, so `returncode == 1`, `returncode != 0` and a
+bare `returncode` all stay green on a crash (#2542, #2603; in #2444 a refusal
+test passed on an `IndexError`).
 """
 
 import os
@@ -18,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def offenders(root):
-    """`path:line` for each bare exit-1 assert in a tracked suite, `conftest.py` or
+    """`path:line` for each bare failed-run assert in a tracked suite, `conftest.py` or
     `# test-only:` helper under `root`. A listing git cannot give, or one with no `*_test.py`,
     raises: nothing read is not nothing found."""
     paths = [os.fsdecode(raw) for raw in tracked(root, "*_test.py")]
@@ -37,7 +38,7 @@ def offenders(root):
 def test_every_exit_one_assert_in_the_tree_also_asserts_the_message():
     bad = offenders(ROOT)
     assert bad == [], (
-        "these assert returncode == 1 and nothing the run said, so a traceback passes; "
+        "these assert a run failed and nothing the run said, so a traceback passes; "
         "assert on stderr or stdout too:\n" + "\n".join(bad)
     )
 
@@ -53,6 +54,11 @@ def body(*lines):
         ["assert 1 == r.returncode"],
         ["assert r.returncode == 1, r.stderr"],
         ["assert run().returncode == 1"],
+        ["assert r.returncode != 0"],
+        ["assert 0 != r.returncode"],
+        ["assert r.returncode"],
+        ["assert r.returncode, r.stderr"],
+        ["assert r.returncode and r.stdout == ''"],
         ["assert r.returncode == 1", "assert r.stderr"],
         ["assert r.returncode == 1", "assert not r.stdout"],
         ["assert r.returncode == 1", "assert r.stdout == ''"],
@@ -92,6 +98,10 @@ def test_an_exit_one_with_no_message_assert_is_reported(lines):
         ["assert r.returncode == 1 and r.stderr == ''"],
         ["assert r.returncode == 0"],
         ["assert code == 1"],
+        ["assert r.returncode != 0", "assert 'no repo' in r.stdout"],
+        ["assert r.returncode", "assert 'no repo' in r.stdout"],
+        ["assert not r.returncode"],
+        ["assert r.returncode != 2"],
     ],
 )
 def test_an_exit_one_with_a_message_assert_passes(lines):

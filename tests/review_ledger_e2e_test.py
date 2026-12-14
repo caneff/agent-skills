@@ -393,6 +393,7 @@ def test_backfill_then_forward_rows_then_report(e2e):
     before = e2e.ledger.read_text()
     missing = e2e.append("--ticket", 799, "--type", "spec")
     assert missing.returncode != 0
+    assert missing.stderr.startswith("review_ledger append: "), missing.stderr
     assert e2e.ledger.read_text() == before, "a refused append must write nothing"
     e2e.seed_gemini_history()
     for r in e2e.append_forward_rows():

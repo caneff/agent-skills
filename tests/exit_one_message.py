@@ -1,4 +1,4 @@
-"""The reader behind `exit_one_message_test.py`: which `returncode == 1` asserts stand alone."""
+"""The reader behind `exit_one_message_test.py`: which failed-run asserts stand alone."""
 
 import ast
 
@@ -8,7 +8,7 @@ VACUOUS = ("all", "bool", "isinstance", "len", "repr", "str")
 
 
 def bare_exit_ones(source):
-    """Line numbers of the asserts in `source` that expect `<run>.returncode == 1` and are
+    """Line numbers of the asserts in `source` that expect `<run>` to have failed and are
     joined by no assert, in the same function and on the same binding of `<run>`, that a
     traceback would fail."""
     found = set()
@@ -23,7 +23,7 @@ def _in_function(function):
     asserts = [n for n in nodes if isinstance(n, ast.Assert)]
     assigns = [n for n in nodes if isinstance(n, ast.Assign)]
     for node in asserts:
-        for run in _exit_one_runs(node.test):
+        for run in _failed_runs(node.test):
             start, end = _binding(run, node.lineno, nodes)
             names = _read_from(run, assigns, start, end)
             if not any(
@@ -33,19 +33,32 @@ def _in_function(function):
                 yield node.lineno
 
 
-def _exit_one_runs(test):
+def _failed_runs(test):
+    """The `<run>`s that `test` expects to have failed: `returncode == 1`, `!= 0`, or bare."""
     for node in ast.walk(test):
-        if not (isinstance(node, ast.Compare) and isinstance(node.ops[0], ast.Eq)):
+        if not isinstance(node, ast.Compare):
             continue
-        sides = [node.left, node.comparators[0]]
-        for run, one in (sides, sides[::-1]):
-            if (
-                isinstance(run, ast.Attribute)
-                and run.attr == "returncode"
-                and isinstance(one, ast.Constant)
-                and one.value == 1
-            ):
-                yield run.value
+        for op, code in ((ast.Eq, 1), (ast.NotEq, 0)):
+            if not isinstance(node.ops[0], op):
+                continue
+            sides = [node.left, node.comparators[0]]
+            for run, other in (sides, sides[::-1]):
+                if _is_returncode(run) and _says(other, code):
+                    yield run.value
+    yield from (node.value for node in _truths(test) if _is_returncode(node))
+
+
+def _truths(test):
+    """`test` and the operands of its `and`/`or`: what is asserted for its truthiness."""
+    if isinstance(test, ast.BoolOp):
+        for value in test.values:
+            yield from _truths(value)
+    else:
+        yield test
+
+
+def _is_returncode(node):
+    return isinstance(node, ast.Attribute) and node.attr == "returncode"
 
 
 def _binding(run, line, nodes):
@@ -115,8 +128,8 @@ def _is_stderr(node, run):
     return _is_stream(node, run) and node.attr == "stderr"
 
 
-def _says(node, text):
-    return isinstance(node, ast.Constant) and node.value == text
+def _says(node, value):
+    return isinstance(node, ast.Constant) and node.value == value
 
 
 def _is_empty(node):

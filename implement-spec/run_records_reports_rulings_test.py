@@ -346,6 +346,7 @@ def test_waive_refuses_the_shared_file_hold_2357(cache, cli):
         "waive", "run-w", "--ticket", "901", "--hold", "shared-file", "--reason", "x"
     )
     assert got.returncode != 0, got
+    assert got.stderr.startswith("usage: runfile.py waive"), got.stderr
     assert runfile.load("run-w", cache)["waivers"] == []
 
 

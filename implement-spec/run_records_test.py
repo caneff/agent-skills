@@ -40,7 +40,9 @@ def test_cli_start_without_slots_records_five_and_a_named_value_wins(cache, cli)
     assert runfile.load("run-1", root=cache)["slots"] == 5
     assert cli("start", "--repo", REPO, "run-2", "--slots", "2").returncode == 0
     assert runfile.load("run-2", root=cache)["slots"] == 2
-    assert cli("start", "--repo", REPO, "run-3", "--slots", "0").returncode != 0
+    refused = cli("start", "--repo", REPO, "run-3", "--slots", "0")
+    assert refused.returncode != 0
+    assert refused.stderr.startswith("runfile.py: not a slot budget"), refused.stderr
 
 
 def test_start_records_the_absolute_top_level_of_the_target_checkout(

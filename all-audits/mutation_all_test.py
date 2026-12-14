@@ -114,6 +114,7 @@ def test_failed_module_is_not_recorded(tmp_path):
         repo, tmp, str(Path(tmp, "out")), FAKE_CLAUDE_EXIT_MUTATION="3"
     )
     assert r.returncode != 0
+    assert r.stderr.startswith("FAILED modules: solver.py"), r.stderr
     rec = _cache_record(repo, tmp)
     assert "solver.py" not in rec.get(mutation_run.MUTATION_KEY, {}), rec
 
@@ -414,6 +415,7 @@ def test_mutation_all_stale_inconclusive_from_an_earlier_run_does_not_label_a_fa
     )
     again = _mutation_all(repo, tmp, out, FAKE_CLAUDE_NOOP="1")
     assert again.returncode != 0, again.stdout + again.stderr
+    assert again.stderr.startswith("FAILED modules: "), again.stderr
     _run_index(out)
     sub = Path(out, "collection", "mutation", "index.html").read_text()
     assert "OLD REASON" not in sub, sub

@@ -1025,3 +1025,4 @@ class TestReport:
     def test_missing_ledger_fails_loud(self, env):
         result = env.run("report", "--ledger", env.tmp / "absent.jsonl")
         assert result.returncode != 0
+        assert result.stderr.startswith("review_ledger: "), result.stderr
