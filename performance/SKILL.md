@@ -199,5 +199,5 @@ the five pattern rows with their lines, the `tool_latency` rows (median and
 worst) for `fixtures/tools.json` and the `shipped_runtime` rows against
 `fixtures/baseline/perf-baseline.json`. `fixtures/contexts/` is a captured
 coverage.py run with per-test contexts (`coveragerc` names the command) and
-its JUnit file. `audit_test.py` runs the pass over them with a stubbed clock,
-a stubbed runner and a stubbed load; nothing in it times anything.
+its JUnit file. `audit_test.py` and `audit_record_test.py` run the pass over
+them; no duration they assert on comes from timing a project's suite.

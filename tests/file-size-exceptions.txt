@@ -31,7 +31,6 @@ implement/selector_check_test.py
 multi-axis-code-review/witness-check.sh
 multi-axis-code-review/witness-check.test.sh
 performance/audit.py
-performance/audit_test.py
 prompt-master/SKILL.md
 test-audit/audit.mjs
 test-audit/audit.py
