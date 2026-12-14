@@ -3,7 +3,7 @@
 
   repo-hygiene [--repo <checkout>] [--stale-days N] [--min-ignored-mb N]
 
-Runs on one repo (default: the current directory's) and prints seven sections:
+Runs on one repo (default: the current directory's) and prints eight sections:
 
   worktrees           linked worktrees with uncommitted work and no open PR
   branches            local branches merged into origin/<default> or whose PR
@@ -21,6 +21,11 @@ Runs on one repo (default: the current directory's) and prints seven sections:
                       --min-ignored-mb (default 50; 0 lists every one) MB.
                       A path that holds a worktree or a nested .git is listed
                       with its size but never with a delete line.
+  PR creation policy  public repos of this repo's owner -- every one, not just
+                      this repo -- where someone who is not a collaborator can
+                      open a PR (#2627), each with the `! <command>` that sets
+                      it to collaborators_only. Archived repos and repos with
+                      PRs turned off are skipped
 
 It lists and never deletes. A deletion it would propose is printed as a
 `! <command>` line, with what it would remove, for Chris to run or not.
@@ -228,6 +233,31 @@ def check_bot(repo, slug, args):
             if is_bot(i["author"]) and not i["comments"] and not i["assignees"]]
 
 
+def check_pr_policy(repo, slug, args):
+    owner = need(slug).split("/")[0]
+    # This endpoint lists public repos only, so there is no visibility to filter on.
+    out = run(["gh", "api", "--paginate", "--slurp", f"users/{owner}/repos?per_page=100"])
+    try:
+        pages = json.loads(out)
+        if not (isinstance(pages, list) and pages and all(isinstance(p, list) for p in pages)):
+            raise TypeError("not a list of pages")
+        rows = [(r["full_name"], r["archived"], r["has_pull_requests"], r)
+                for page in pages for r in page]
+    except (json.JSONDecodeError, KeyError, TypeError) as e:
+        raise DidNotRun(f"`gh api users/{owner}/repos` printed no repo list: {e!r}")
+    found = []
+    for name, archived, has_prs, row in rows:
+        if archived or not has_prs:
+            continue
+        policy = row.get("pull_request_creation_policy")
+        if not policy:
+            raise DidNotRun(f"GitHub gave no pull_request_creation_policy for {name}")
+        if policy != "collaborators_only":
+            found.append(f"{name}: PR creation policy is {policy}\n"
+                         f"  ! gh api -X PATCH repos/{name} -f pull_request_creation_policy=collaborators_only")
+    return found
+
+
 def check_ignored(repo, slug, args):
     top = Path(git(repo, "rev-parse", "--show-toplevel").strip())
     holds = [Path(p).resolve() for p, _ in worktrees(repo)]
@@ -260,6 +290,7 @@ CHECKS = [
     ("unlabelled tickets", check_unlabelled),
     ("bot tickets", check_bot),
     ("ignored folders", check_ignored),
+    ("PR creation policy", check_pr_policy),
 ]
 
 

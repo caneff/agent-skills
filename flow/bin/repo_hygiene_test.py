@@ -36,7 +36,12 @@ if os.path.exists(f"{fix}/fail-{noun}"):
     sys.stderr.write("gh: HTTP 401\\n")
     sys.exit(1)
 arg = lambda f: a[a.index(f) + 1] if f in a else None
-if noun == "workflow":
+if noun == "api":
+    # `gh api --paginate --slurp users/<owner>/repos`: a list of pages, from repos.json
+    if not a[-1].startswith("users/caneff/repos"):
+        sys.exit(f"unexpected api path: {a[-1]}")
+    print(open(f"{fix}/repos.json").read())
+elif noun == "workflow":
     names = sorted({r["workflowName"] for r in json.load(open(f"{fix}/run.json"))})
     print(json.dumps([{"name": n, "state": "active"} for n in names]))
 elif noun == "run":
@@ -92,7 +97,7 @@ class World:
         git(self.repo, "commit", "-q", "-m", "init")
         git(self.repo, "push", "-q", "-u", "origin", "main")
         git(self.repo, "remote", "set-head", "origin", "main")
-        self.gh(pr=[], prmerged=[], issue=[], run=[])
+        self.gh(pr=[], prmerged=[], issue=[], run=[], repos=[[]])
 
     def gh(self, **nouns):
         for noun, data in nouns.items():
@@ -167,6 +172,7 @@ def test_clean_repo_reports_every_check_as_ran_and_exits_zero(world):
         "unlabelled tickets",
         "bot tickets",
         "ignored folders",
+        "PR creation policy",
     ):
         assert section(r.stdout, name).strip() == "none", name
 
@@ -181,6 +187,7 @@ def test_no_gh_on_path_says_the_gh_checks_did_not_run_never_none(world):
         "scheduled runs",
         "unlabelled tickets",
         "bot tickets",
+        "PR creation policy",
     ):
         body = section(r.stdout, name)
         assert body.startswith("did not run:"), (name, body)
@@ -541,3 +548,64 @@ def test_conflict_state_that_stays_unknown_is_listed_never_read_as_clean(world):
     world.gh(pr=[open_pr(4, mergeable="UNKNOWN")])
     body = section(world.run().stdout, "open PRs")
     assert "#4" in body and "conflict state unknown" in body
+
+
+def public_repo(name, policy="collaborators_only", **over):
+    """One row of `GET /users/{owner}/repos`, which lists public repos only."""
+    row = {
+        "full_name": f"caneff/{name}",
+        "archived": False,
+        "has_pull_requests": True,
+        "pull_request_creation_policy": policy,
+    }
+    return {**row, **over}
+
+
+def test_public_repo_open_to_stranger_prs_is_listed_with_the_command_that_closes_it(
+    world,
+):
+    world.gh(
+        repos=[
+            [public_repo("closed"), public_repo("open-one", "all")],
+            [public_repo("on-page-two", "all")],
+        ]
+    )
+    r = world.run()
+    assert r.returncode == 0, r.stderr
+    body = section(r.stdout, "PR creation policy")
+    assert "caneff/open-one" in body and "caneff/on-page-two" in body
+    assert "caneff/closed" not in body
+    assert (
+        "! gh api -X PATCH repos/caneff/open-one"
+        " -f pull_request_creation_policy=collaborators_only"
+    ) in body
+
+
+def test_repo_that_takes_no_prs_needs_no_policy(world):
+    world.gh(
+        repos=[
+            [
+                public_repo("old", "all", archived=True),
+                public_repo("no-prs", "all", has_pull_requests=False),
+            ]
+        ]
+    )
+    assert section(world.run().stdout, "PR creation policy").strip() == "none"
+
+
+def test_answer_without_the_policy_field_did_not_run_never_none(world):
+    row = public_repo("demo")
+    del row["pull_request_creation_policy"]
+    world.gh(repos=[[row]])
+    r = world.run()
+    assert r.returncode == 3
+    body = section(r.stdout, "PR creation policy")
+    assert body.startswith("did not run:") and "caneff/demo" in body
+
+
+@pytest.mark.parametrize("answer", ["", "{}", '[{"message": "Not Found"}]'])
+def test_unreadable_repo_list_did_not_run_never_none(world, answer):
+    (world.fix / "repos.json").write_text(answer)
+    r = world.run()
+    assert r.returncode == 3
+    assert section(r.stdout, "PR creation policy").startswith("did not run:")
