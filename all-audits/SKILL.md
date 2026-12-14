@@ -224,7 +224,9 @@ When you are invoked in-session as `/all-audits [path]`:
    (`~/.cache/agent-jobs/all-audits-<repo>/progress`). A run that ended with no
    `index:` line failed: report its `job-run --status` line and last output
    lines, and stop. The script prints `index: <path>` and opens that page
-   itself — do not open it again. Print its absolute path and list the audits,
+   itself — do not open it again. Run from a workspace under
+   `.claude/worktrees/` or in a headless session, it opens nothing
+   (`AUDITS_NO_OPEN=0` opens it, `1` never does). Print its absolute path and list the audits,
    then go straight into the grill (no ask to start it), which walks every
    report widest-first per [`harness/GRILLING.md`](harness/GRILLING.md). It
    opens with one question, `harness/GRILLING.md` § Offer the batch mode.

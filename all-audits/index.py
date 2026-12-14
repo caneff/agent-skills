@@ -392,8 +392,6 @@ def sweep_numbers_of(
 
 
 def open_index(index_path):
-    if os.environ.get("AUDITS_NO_OPEN", "0") == "1":
-        return
     try:
         pagelib.open_report(index_path)
     except RuntimeError as e:  # the sweep is done; an unopened page is not its failure

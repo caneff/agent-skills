@@ -11,11 +11,14 @@ sys.path.insert(0, str(Path(__file__).absolute().parent / "harness"))
 import audit_run
 import index
 import pagelib
+import pytest
 import sweep
 from driver_testlib import (
     DRIVER,
+    _fake_openers,
     _index_repo,
     _mkdirs,
+    _pages_opened,
     _run_index,
     _seed_run_dir,
     _sweep_with_fake_claude,
@@ -346,6 +349,30 @@ def test_a_page_that_cannot_open_does_not_fail_the_sweep(tmp_path, monkeypatch, 
     index.open_index(str(page))
     assert asked == [str(page)]
     assert "no window here" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("cwd", "pages"), [(".claude/worktrees/implement-7", 0), ("checkout", 1)]
+)
+def test_a_driver_run_opens_its_page_only_outside_a_workspace(tmp_path, cwd, pages):
+    """#2729, through the driver: AUDITS_NO_OPEN unset, as a worker had it."""
+    opened, env = _fake_openers(str(tmp_path))
+    env = {**os.environ, **env, "AUDITS_NO_SYNTH": "1"}
+    env["PATH"] = f"{tmp_path}{os.pathsep}{env['PATH']}"
+    env["CLAUDE_CODE_ENTRYPOINT"] = "cli"
+    del env["AUDITS_NO_OPEN"]
+    where = tmp_path / cwd
+    where.mkdir(parents=True)
+    out = str(tmp_path / "out")
+    r = subprocess.run(
+        [sys.executable, str(DRIVER), "index", "--out", out, _index_repo(out)],
+        capture_output=True,
+        text=True,
+        cwd=where,
+        env=env,
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert len(_pages_opened(opened)) == pages
 
 
 def test_a_corrupt_mutation_log_is_not_counted_as_measured_on_the_main_index(tmp_path):
