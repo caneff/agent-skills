@@ -96,11 +96,7 @@ be sent.
 """
 
 import argparse
-import collections
-import datetime
-import json
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -108,76 +104,52 @@ from pathlib import Path
 _HERE = Path(__file__).resolve().parent
 # One line per directory, each spelled out, so `tests/suite-edges.py` sees the
 # edge and a change there runs this directory's suites.
+sys.path.insert(0, str(_HERE))
 sys.path.insert(0, str(_HERE.parent / "common"))
-sys.path.insert(0, str(_HERE.parent / "implement"))
-sys.path.insert(0, str(_HERE.parent / "implement-spec"))
-# The git and gh calls, the scratch-tree run, the origin slug and the default
-# branch come from the shared helpers; the seam section's grammar has one copy
-# too. A neighbour that no longer imports is an inconclusive night, said by
-# `main`.
+# This script's modules are the `backstop_*.py` files beside it. The git and gh
+# calls, the scratch-tree run, the origin slug and the default branch come from
+# the shared helpers; the seam section's grammar has one copy too. A neighbour
+# that no longer imports is an inconclusive night, said by `main`.
 try:
     import owners
-    import scratch_run
     import shellcmd
     import tracker as issue_tracker
-    from closing_ticket import declaration
+    from backstop_core import (
+        GREEN,
+        RED,
+        BackstopError,
+        Ctx,
+        asked,
+        last_green_path,
+        reported_runs_path,
+        seam_log,
+    )
+    from backstop_night import night
+    from backstop_seamlog import (
+        always_on_overrun,
+        always_on_uncounted,
+        count_unjudged,
+        over_budget,
+        time_budget_line,
+    )
+    from backstop_ticket import (
+        commits_since,
+        file_ticket,
+        open_backstop_tickets,
+        record_verdicts,
+        ticket_body,
+        verdicts,
+    )
     from scratch_run import one_line
-    from selector_check import command_of, failing_suites
 
     _IMPORT_ERROR = None
 except Exception as exc:  # any import failure, reported by main
     _IMPORT_ERROR = exc
 
-WALL_CLOCK_SECONDS = (
-    3 * 60 * 60
-)  # the seam's own bound; the helper's timeout is for its short calls
-Ctx = collections.namedtuple("Ctx", "root repo default log_dir tracker")
+
 NOTIFY_SEND = str(_HERE.parent / "flow" / "bin" / "notify-send")
-GREEN, RED, INCONCLUSIVE, UNSENT = 0, 1, 2, 3
-MAX_RUN_HOURS = 26
-# Echoed before the seam in its worktree: what follows it in the log is the
-# seam's own output, what precedes it `npm ci`'s.
-SEAM_BEGINS = "backstop: the seam output begins here"
-
-# `sha` is the commit the full run read, `detail` the failing suites on red,
-# else the reason, `ref` where the log is, `run` a CI run's id.
-Night = collections.namedtuple(
-    "Night", "outcome sha detail ref run", defaults=(None, None, None, None)
-)
-
-
-class BackstopError(Exception):
-    """A step failed; the message is the reason put in the night's note."""
-
-
-def repo_slug(ctx):
-    """`owner__name`: the repo as one file-name component."""
-    return ctx.repo.replace("/", "__")
-
-
-def git(args, cwd=None):
-    """Stdout of `git <args>`, stripped; `BackstopError` on any failure."""
-    try:
-        return shellcmd.git(args, cwd=cwd).stdout.strip()
-    except shellcmd.CmdError as exc:
-        raise BackstopError(str(exc)) from exc
-
-
-def asked(call, *args):
-    """`call(*args)`, a call on the tracker; its `TrackerError` is this script's one failure."""
-    try:
-        return call(*args)
-    except issue_tracker.TrackerError as exc:
-        raise BackstopError(str(exc)) from exc
-
-
-def run_in_scratch_tree(ctx, cmd, log, rev):
-    """`scratch_run.run_in_scratch_tree` on `rev` under the seam's wall clock; any failure there
-    is a `BackstopError`."""
-    try:
-        scratch_run.run_in_scratch_tree(ctx.root, rev, cmd, log, WALL_CLOCK_SECONDS)
-    except scratch_run.ScratchError as exc:
-        raise BackstopError(str(exc)) from exc
+# Exit codes a failed import still needs; green and red come from `backstop_core`.
+INCONCLUSIVE, UNSENT = 2, 3
 
 
 def positive(text):
@@ -185,480 +157,6 @@ def positive(text):
     if value < 1:
         raise argparse.ArgumentTypeError(f"must be a positive integer, got {text}")
     return value
-
-
-def seam_command(root, tip):
-    """The `**Seam**` command `AGENTS.md` declares at `tip`. Raises
-    `BackstopError` naming the gap."""
-    try:
-        text = git(["show", f"{tip}:AGENTS.md"], cwd=root)
-    except BackstopError as exc:
-        raise BackstopError(
-            f"no AGENTS.md at {tip[:12]}: {one_line(exc, 150)}"
-        ) from exc
-    found = declaration(text)
-    if found is None:
-        raise BackstopError("AGENTS.md has no `## End-to-end seam` section")
-    if "seam" not in found:
-        raise BackstopError("AGENTS.md § End-to-end seam declares no `Seam` line")
-    command = command_of(found["seam"])
-    if not command:
-        raise BackstopError("the `Seam` line names no command")
-    return command
-
-
-def seam_log(ctx):
-    return ctx.log_dir / f"full-seam-{repo_slug(ctx)}.log"
-
-
-def last_green_path(ctx):
-    return ctx.log_dir / f"last-green-{repo_slug(ctx)}"
-
-
-def reported_runs_path(ctx):
-    return ctx.log_dir / f"reported-runs-{repo_slug(ctx)}"
-
-
-def verdicts_path(ctx):
-    return ctx.log_dir / f"selector-verdicts-{repo_slug(ctx)}.jsonl"
-
-
-def reported_runs(ctx):
-    try:
-        with reported_runs_path(ctx).open() as f:
-            return {x.strip() for x in f if x.strip()}
-    except FileNotFoundError:
-        return set()
-
-
-_GH_LOG_PREFIX = re.compile(r"^[^\t]*\t[^\t]*\t(\d{4}-\d\d-\d\dT[\d:.]+Z ?)?")
-
-
-def ci_night(ctx, workflow):
-    """The `Night` of a repo with CI, read from the latest scheduled run of
-    `workflow`; the log ref is the run's URL."""
-    branch = ctx.default.split("/", 1)[-1]
-    try:
-        runs = asked(ctx.tracker.runs, workflow, branch)
-    except BackstopError as exc:
-        return Night(
-            INCONCLUSIVE,
-            None,
-            f"the scheduled run could not be read: {one_line(exc, 200)}",
-        )
-    if not runs:
-        return Night(INCONCLUSIVE, None, f"no scheduled run of {workflow} on {branch}")
-    latest = runs[0]
-    sha, url, run_id = (
-        latest.get("headSha"),
-        latest.get("url"),
-        latest.get("databaseId"),
-    )
-    if latest.get("status") != "completed":
-        return Night(
-            INCONCLUSIVE,
-            sha,
-            f"the latest scheduled run {url} is `{latest.get('status')}`, not completed",
-            url,
-        )
-    try:
-        created = datetime.datetime.fromisoformat(
-            latest["createdAt"].replace("Z", "+00:00")
-        )
-        age = datetime.datetime.now(datetime.UTC) - created
-    except (KeyError, AttributeError, ValueError):
-        return Night(
-            INCONCLUSIVE,
-            sha,
-            f"the scheduled run {url} carries no readable `createdAt`",
-            url,
-        )
-    if age > datetime.timedelta(hours=MAX_RUN_HOURS):
-        return Night(
-            INCONCLUSIVE,
-            sha,
-            f"the latest scheduled run {url} is from {latest['createdAt']}, "
-            f"over {MAX_RUN_HOURS} hours ago",
-            url,
-        )
-    try:
-        git(["merge-base", "--is-ancestor", str(sha), ctx.default], cwd=ctx.root)
-    except BackstopError:
-        return Night(
-            INCONCLUSIVE,
-            None,
-            f"the scheduled run {url} read {sha}, which is not on {ctx.default}",
-            url,
-        )
-    conclusion = latest.get("conclusion")
-    if conclusion == "success":
-        return Night(GREEN, sha, None, url)
-    if conclusion != "failure":
-        return Night(
-            INCONCLUSIVE, sha, f"the scheduled run {url} concluded `{conclusion}`", url
-        )
-    if str(run_id) in reported_runs(ctx):
-        return Night(
-            INCONCLUSIVE,
-            sha,
-            f"the latest scheduled run {url} failed and was already reported on an "
-            "earlier night; no newer run has completed",
-            url,
-        )
-    try:
-        text = asked(ctx.tracker.run_failed_log, run_id)
-    except BackstopError as exc:
-        return Night(
-            INCONCLUSIVE,
-            sha,
-            f"the scheduled run {url} failed, but its failed log could not be read: "
-            f"{one_line(exc, 150)}",
-            url,
-        )
-    log = seam_log(ctx)
-    with log.open("w") as f:
-        f.writelines(_GH_LOG_PREFIX.sub("", x) + "\n" for x in text.splitlines())
-    failed, _ = failing_suites(log)
-    if not failed:
-        return Night(
-            INCONCLUSIVE,
-            sha,
-            f"the scheduled run {url} failed, but its log names no `FAIL <suite>` line",
-            url,
-        )
-    return Night(RED, sha, failed, url, run_id)
-
-
-def seam_printed(log):
-    """Whether the seam itself wrote anything to `log`, after `SEAM_BEGINS`.
-    No marker (the seam never started) is nothing printed."""
-    try:
-        with log.open(errors="replace") as f:
-            text = f.read()
-    except OSError:
-        return False
-    _, marker, own = text.partition(SEAM_BEGINS + "\n")
-    return bool(marker) and bool(own.strip())
-
-
-# `tests/all.sh` marks a suite that passed over its CPU budget on its PASS
-# line; that line is the whole interface.
-_OVER_BUDGET = re.compile(
-    r"^PASS (\S.*?) \(([0-9.]+)s cpu, over its ([0-9.]+)s budget\)$"
-)
-
-
-def over_budget(log):
-    """`[(suite, cpu, budget)]` the seam's PASS lines in `log` mark as over
-    their CPU budget. An unreadable log names none: a green night is not
-    held back by it."""
-    try:
-        with log.open(errors="replace") as f:
-            return [
-                m.groups() for m in map(_OVER_BUDGET.match, f.read().splitlines()) if m
-            ]
-    except OSError:
-        return []
-
-
-# `tests/all.sh` prints the always-on word count on every run (#2016); an
-# overrun is read from that line.
-_ALWAYS_ON = re.compile(
-    r"^always-on: total (\d+) words(?:, incomplete: .*)?, over its budget of (\d+)$"
-)
-
-
-def always_on_overrun(log):
-    """`(words, budget)` when the seam's always-on line in `log` says the count
-    is over its budget, else None. An unreadable log or a missing line names
-    none: the count is a report, never a reason to hold a night back."""
-    try:
-        with log.open(errors="replace") as f:
-            for m in map(_ALWAYS_ON.match, f.read().splitlines()):
-                if m:
-                    return m.groups()
-    except OSError:
-        pass
-    return None
-
-
-def always_on_uncounted(log):
-    """Whether the seam's log says `tests/all.sh` could not take the always-on
-    count: a count that was never taken is not one under budget."""
-    try:
-        with log.open(errors="replace") as f:
-            return any(
-                l.startswith("always-on: not counted") for l in f.read().splitlines()
-            )
-    except OSError:
-        return False
-
-
-# `tests/all.sh` prints its time-budget verdict on a full run that passed
-# (#2071); a loaded box is not judged (Chris's ruling on #2071).
-_TIME_BUDGET = re.compile(r"^time budget: (.*)$")
-
-
-def time_budget_line(log):
-    """The verdict on the seam's `time budget:` line in `log`, or None when
-    there is none or the log cannot be read: a repo whose seam has no budget
-    prints none, so a missing line counts nothing."""
-    try:
-        with log.open(errors="replace") as f:
-            for m in map(_TIME_BUDGET.match, f.read().splitlines()):
-                if m:
-                    return m.group(1)
-    except OSError:
-        pass
-    return None
-
-
-def unjudged_path(ctx):
-    return ctx.log_dir / f"time-budget-unjudged-{repo_slug(ctx)}"
-
-
-def count_unjudged(ctx, verdict):
-    """The nights in a row, this one included, the time budget was not judged:
-    0 after a judged night, which resets the count. A record that cannot be
-    read restarts the count at this night and says so on stderr."""
-    path = unjudged_path(ctx)
-    if not verdict.startswith("NOT JUDGED"):
-        count = 0
-    else:
-        try:
-            with path.open() as f:
-                count = int(f.read().strip()) + 1
-        except FileNotFoundError:
-            count = 1
-        except (OSError, ValueError) as exc:
-            print(
-                f"backstop.py: {path} unreadable, the not-judged count restarts: "
-                f"{one_line(exc, 200)}",
-                file=sys.stderr,
-            )
-            count = 1
-    with path.open("w") as f:
-        f.write(f"{count}\n")
-    return count
-
-
-def local_night(ctx, tip, jobs):
-    try:
-        cmd = seam_command(ctx.root, tip)
-    except BackstopError as exc:
-        return Night(
-            INCONCLUSIVE, tip, f"the seam could not start: {one_line(exc, 200)}"
-        )
-    log = seam_log(ctx)
-    ref = f"`{log}` on the machine the backstop ran on"
-    os.environ["TESTS_JOBS"] = str(jobs)
-    marked = f"echo '{SEAM_BEGINS}'\n{cmd}"
-    try:
-        run_in_scratch_tree(ctx, marked, log, rev=tip)
-        exited = 0
-    except BackstopError as exc:
-        exited = one_line(str(exc).replace(marked, cmd), 200)
-    failed, _ = failing_suites(log)
-    if exited == 0:
-        if failed:
-            return Night(
-                INCONCLUSIVE,
-                tip,
-                f"`{cmd}` exited 0 but its log names failing suites "
-                f"({', '.join(failed)})",
-                ref,
-            )
-        if not seam_printed(log):
-            return Night(
-                INCONCLUSIVE, tip, f"`{cmd}` exited 0 and printed nothing", ref
-            )
-        return Night(GREEN, tip, None, ref)
-    if failed:
-        return Night(RED, tip, failed, ref)
-    return Night(
-        INCONCLUSIVE,
-        tip,
-        f"{exited}, and its log ({log}) names no `FAIL <suite>` line",
-        ref,
-    )
-
-
-def night(ctx, jobs, workflow):
-    try:
-        git(["fetch", "-q", "origin"], cwd=ctx.root)
-        tip = git(["rev-parse", ctx.default], cwd=ctx.root)
-    except BackstopError as exc:
-        return Night(
-            INCONCLUSIVE,
-            None,
-            f"the tip of {ctx.default} could not be read: {one_line(exc, 200)}",
-        )
-    if workflow:
-        return ci_night(ctx, workflow)
-    return local_night(ctx, tip, jobs)
-
-
-_MARKER = re.compile(r"<!-- backstop suites: (.*?) -->")
-
-
-def open_backstop_tickets(ctx):
-    """`{suite: ticket number}` over the open `bug` tickets carrying the
-    marker. A marker that does not parse names nothing, so its suites are
-    filed again: a duplicate ticket, never a failure left unfiled."""
-    named = {}
-    for issue in asked(ctx.tracker.issues, "bug"):
-        if "pull_request" in issue:  # the REST issue list holds pull requests too
-            continue
-        m = _MARKER.search(issue.get("body") or "")
-        try:
-            suites = json.loads(m.group(1)) if m else []
-        except ValueError:
-            suites = []
-        for suite in suites if isinstance(suites, list) else []:
-            named.setdefault(suite, issue["number"])
-    return named
-
-
-_PR = re.compile(r"\(#(\d+)\)\s*$")
-
-# The first-parent commits since the last green sha, as `<sha> <subject>`
-# lines: `merges` name a PR, `direct` do not; `why` they could not be listed.
-Since = collections.namedtuple("Since", "merges direct why")
-
-
-def commits_since(ctx, last, tip):
-    if not last:
-        return Since(
-            [], [], "no green run on record, so the merges since one cannot be listed"
-        )
-    try:
-        listed = git(
-            ["log", "--first-parent", "--reverse", "--format=%H %s", f"{last}..{tip}"],
-            cwd=ctx.root,
-        )
-    except BackstopError as exc:
-        return Since(
-            [], [], f"the merges since {last} could not be listed: {one_line(exc, 150)}"
-        )
-    lines = listed.splitlines()
-    return Since(
-        [x for x in lines if _PR.search(x)],
-        [x for x in lines if not _PR.search(x)],
-        None,
-    )
-
-
-def pr_listing(ctx, number):
-    """`(suites, None)` from the PR's last `selector:` comment, or `(None,
-    why)` when it has no readable listing."""
-    try:
-        bodies = asked(ctx.tracker.pr_comments, int(number))
-    except BackstopError as exc:
-        return None, f"#{number}'s comments could not be read ({one_line(exc, 100)})"
-    last = next((b for b in reversed(bodies) if b.startswith("selector:")), "")
-    fence = re.search(r"\n```\n(.*?)\n?```", last, re.S)
-    if not last.startswith("selector: listed ") or not fence:
-        return None, f"#{number} has no `selector:` listing"
-    return {x.strip() for x in fence.group(1).splitlines() if x.strip()}, None
-
-
-def verdicts(ctx, last, since, failed):
-    """`{suite: (verdict, detail)}` over the PR merges in `since`; its direct
-    commits owe no listing."""
-    if since.why or not since.merges:
-        why = since.why or f"no PR merge landed since the last green sha {last}"
-        return dict.fromkeys(failed, ("unknown", why))
-    listings, gaps = {}, []
-    for line in since.merges:
-        number = _PR.search(line).group(1)
-        suites, gap = pr_listing(ctx, number)
-        if gap:
-            gaps.append(gap)
-        else:
-            listings[f"#{number}"] = suites
-    out = {}
-    for suite in failed:
-        hits = [n for n, suites in listings.items() if suite in suites]
-        if hits:
-            out[suite] = ("hit", f"selected by {', '.join(hits)}")
-        elif gaps:
-            readable = (
-                f" (none of {', '.join(listings)} selected it)" if listings else ""
-            )
-            out[suite] = ("unknown", "; ".join(gaps) + readable)
-        else:
-            out[suite] = ("miss", f"selected by none of {', '.join(listings)}")
-    return out
-
-
-def record_verdicts(ctx, tip, judged, suites):
-    """Append the filed suites' verdicts; the running `miss` count."""
-    path = verdicts_path(ctx)
-    with path.open("a") as f:
-        for s in suites:
-            f.write(
-                json.dumps(
-                    {
-                        "sha": tip,
-                        "suite": s,
-                        "verdict": judged[s][0],
-                        "date": datetime.date.today().isoformat(),
-                    }
-                )
-                + "\n"
-            )
-    with path.open() as f:
-        return sum(json.loads(x).get("verdict") == "miss" for x in f if x.strip())
-
-
-def ticket_body(ctx, tip, last, failed, judged, ref, since):
-    lines = [
-        f"The nightly backstop read the full seam of `{ctx.repo}` on `{ctx.default}` at {tip} and it went red.",
-        "",
-        "## Failing suites",
-        "",
-        "Each with its selector verdict: `hit` when a merge below selected it, `miss` when every merge has a "
-        "listing and none did, `unknown` when a merge's listing is missing.",
-        "",
-    ]
-    lines += [f"- `{s}`: {judged[s][0]}, {judged[s][1]}" for s in failed]
-    lines += [
-        "",
-        f"## Merges since the last green sha ({last or 'none on record'})",
-        "",
-    ]
-    lines += [f"- {x}" for x in since.merges] or [
-        f"- ({since.why or 'none that names a PR'})"
-    ]
-    if since.direct:
-        lines += [
-            "",
-            "## Direct commits since the last green sha",
-            "",
-            "Commits naming no PR: the non-code lane, which runs no narrowed command and owes no listing.",
-            "",
-        ]
-        lines += [f"- {x}" for x in since.direct]
-    lines += [
-        "",
-        "## Log",
-        "",
-        f"{ref}.",
-        "",
-        f"<!-- backstop suites: {json.dumps(failed)} -->",
-        "",
-    ]
-    return "\n".join(lines)
-
-
-def file_ticket(ctx, tip, failed, body):
-    """The new ticket's URL."""
-    title = (
-        f"backstop: full seam red on {ctx.default.split('/')[-1]}: {', '.join(failed)}"
-    )
-    return asked(
-        ctx.tracker.create_issue, one_line(title, 200), body, ["bug", "ready-for-agent"]
-    )
 
 
 def notify(cmd, title, body):
