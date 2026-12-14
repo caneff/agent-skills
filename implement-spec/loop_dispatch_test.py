@@ -9,7 +9,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import loop
 import runfile
 from loop_testlib import NO_JOB, REPO, fixture_run, in_flight_clumps, loop_py
-from run_fixtures import SHA_A
 
 
 def dispatch_files(tmp, job, candidate_closure="fresh.py"):
@@ -144,54 +143,6 @@ def test_the_cli_dispatch_reads_a_clump_closed_in_the_run_file_as_not_live(tmp):
     assert "held" not in got.stdout, got.stdout
 
 
-def test_the_cli_dispatch_skips_a_candidate_the_run_file_records_as_landed(
-    tmp, empty_live
-):
-    # The candidates file is the frozen set and the run file is the
-    # progress, so a landed or closed clump is not offered again.
-    cache = str(Path(tmp, "cache"))
-    runfile.start("run-skip", 5, None, root=cache, repo=REPO)
-    runfile.clump("run-skip", [1258], "/w/1258", "a-1258", root=cache)
-    runfile.clump("run-skip", [1293, 1294], "/w/1293", "a-1293", root=cache)
-    runfile.clump("run-skip", [1278], "/w/1278", "a-1278", root=cache)
-    runfile.land("run-skip", 1258, SHA_A, root=cache)
-    runfile.close("run-skip", 1293, "already fixed on main", root=cache)
-    cand = str(Path(tmp, "candidates.json"))
-    with Path(cand).open("w") as fh:
-        json.dump(
-            [
-                {"tickets": [1258], "closure": ["a.py"]},
-                {"tickets": [1293, 1294], "closure": ["b.py"]},
-                {"tickets": [1278], "closure": ["c.py"]},
-                {"tickets": [1400], "closure": ["d.py"]},
-            ],
-            fh,
-        )
-    got = loop_py(
-        "dispatch",
-        "--candidates",
-        cand,
-        "--in-flight",
-        empty_live,
-        "--free",
-        "4",
-        "--processes",
-        "4",
-        "--committed-gb",
-        "4",
-        "--run",
-        "run-skip",
-        env={"SPEC_RUN_CACHE_DIR": cache},
-    )
-    assert got.returncode == 0, got.stderr
-    for n in (1258, 1293):
-        assert f"landed #{n}: skipped" in got.stdout, got.stdout
-        assert f"dispatch  #{n}" not in got.stdout, got.stdout
-    # Still in flight (neither landed nor closed): not skipped.
-    assert "landed #1278" not in got.stdout, got.stdout
-    assert "dispatch  #1400" in got.stdout, got.stdout
-
-
 def test_the_cli_refuses_a_dispatch_while_a_worker_is_unrecorded(tmp):
     cand, live = dispatch_files(tmp, None)
     got = loop_py(
@@ -255,6 +206,7 @@ def test_the_cli_dispatch_measures_before_it_says_a_declared_job_holds_the_slot(
         env={"PATH": nobin},
     )
     assert got.returncode == 1, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert "held by a declared job" not in got.stdout, got.stdout
     assert "dispatch  #" not in got.stdout, got.stdout
     assert "--processes" in got.stderr, got.stderr

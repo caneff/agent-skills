@@ -233,6 +233,7 @@ def test_a_failing_claude_audit_still_exits_1_and_an_all_failing_agy_half_exits_
 ):
     r, _, _ = _sweep(tmp_path, "duplication", FAKE_AGY_NOOP="1")
     assert r.returncode == 1 and "FAILED audits: duplication" in r.stderr, r.stderr
+    assert "Traceback" not in r.stderr, r.stderr
     (tmp_path / "again").mkdir()
     r, _, _ = _sweep(tmp_path / "again", "dead-code", FAKE_AGY_EXIT="1")
     assert r.returncode == 0, r.stdout + r.stderr

@@ -18,6 +18,7 @@ import drain_errors
 import drain_merge
 import drain_shell
 import extra_runs
+import main_red
 import scratch_run
 import selector_check
 import shellcmd
@@ -38,6 +39,8 @@ def run_in_scratch_tree(ctx, cmd, log, head, main):
     except scratch_run.ScratchError as exc:
         if exc.code == DEFER_EXIT:
             raise drain_errors.Deferred(last_line(log)) from None
+        if exc.code is not None:  # it ran and was red, so main can be asked the same
+            raise drain_errors.SeamRed(str(exc)) from None
         raise drain_errors.DrainError(str(exc)) from None
 
 
@@ -77,7 +80,7 @@ BASE_CHECKS = 3
 # The seam exit that defers a PR instead of failing it (#2035): sysexits.h's
 # `EX_TEMPFAIL`, "try again later". `drain/SKILL.md` § The seam's exit codes states it
 # for the repos that declare a seam; every other non-zero exit is a failed build.
-DEFER_EXIT = 75
+DEFER_EXIT = drain_config.DEFER_EXIT
 # What opens drain's one note on a deferred PR, kept current rather than posted again.
 DEFERRED_NOTE = "deferred:"
 # The PR body line a worker under drain writes for the commit its green run
@@ -214,10 +217,42 @@ def run_on_merged(ctx, what, cmd, log, head, main):
         Path(log).unlink()
     try:
         run_in_scratch_tree(ctx, cmd, log, head, main)
+    except drain_errors.SeamRed as exc:
+        said = f"{what} {seam_failure(log) or exc} on the PR merged into main"
+        split, *found = against_main(ctx, log, head, main)
+        raise drain_errors.SeamRed(
+            f"{said}; {split}" if split else said, *found
+        ) from exc
     except drain_errors.DrainError as exc:
         raise drain_errors.DrainError(
             f"{what} {seam_failure(log) or exc} on the PR merged into main"
         ) from exc
+
+
+def against_main(ctx, log, head, main):
+    """`main_red.compare` for the red run `log` holds, `("",)` when no command got
+    as far as running (no `RUNNING` line): the failure is then not the command's."""
+    try:
+        text = Path(log).read_text(errors="replace")
+    except OSError as exc:
+        return (f"main not checked: {one_line(exc, 150)}",)
+    lines = text.split("\n")
+    start = max((i for i, x in enumerate(lines) if x.startswith(RUNNING)), default=None)
+    if start is None:
+        return ("",)
+    command = lines[start][len(RUNNING) :]
+    env = f"export TESTS_JOBS={seam_jobs()}; "
+    drain_shell.say(f"seam red: running `{command}` on {ctx.default} to compare")
+    return main_red.compare(
+        ctx.root,
+        main,
+        head,
+        command,
+        "\n".join(lines[start + 1 :]),
+        str(Path(log).with_suffix("")) + "-main.log",
+        drain_config.WALL_CLOCK_SECONDS,
+        env,
+    )
 
 
 def extra_runs_owed(ctx, main, head, body, log):

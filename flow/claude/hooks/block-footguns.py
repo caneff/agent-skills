@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Footgun guard (PreToolUse, Bash): refuse four command shapes that destroy,
-hang or get denied, and say what to run instead. Exit 2 with the reason on
-stderr blocks; every other path of the guard exits 0.
+"""Footgun guard (PreToolUse, Bash): refuse six command shapes that destroy,
+hang, get denied or skip permissions, and say what to run instead. Exit 2
+with the reason on stderr blocks; every other path of the guard exits 0.
 
 It is also the shell reader for three other hooks, each reading a command on
 stdin: `--c-scripts` prints the `-c` scripts for flag-masked-exit.sh
@@ -51,6 +51,19 @@ wrap-background-jobs.sh (`starts_job_run`), and `--git-hook-bypass` exits 3 or
    edit of the real file under `flow/claude/` write through the link and pass.
    A relative spelling after a `cd` is not seen.
 
+5. `pkill -f` (#2626). It matches whole command lines, and the shell running
+   the call holds the pattern in its own, so it kills that shell (exit 144).
+   Refused: `-f`, alone or in a cluster, or `--full`, on a `pkill` that runs,
+   behind a launcher and its options or in a heredoc fed to a shell too; and
+   on a `pgrep` in a call that also runs `kill`, which signals the same
+   shell. A `pgrep -f` that only lists passes.
+
+6. A permission-skipping flag (#2714): `--dangerously-skip-permissions`, or
+   `--permission-mode` or `defaultMode` set to `bypassPermissions`, anywhere in
+   the command, quoted text and heredoc bodies included. It is checked before
+   guard 3. `tests/permission_flag_test.py` is its broader counterpart for
+   tracked code.
+
 A failure of the guard itself is said out loud (a systemMessage, exit 0): a
 guard that crashed quietly would read as a command with nothing wrong in it.
 It does not block on its own fault, since none of these shapes is a loss that
@@ -63,202 +76,10 @@ import re
 import sys
 from pathlib import Path
 
-# ---- shell tokenizer: words and operators, quotes and comments understood ----
-
-# Longest first, so `<<<` is not read as `<<` then `<`.
-OPERATORS = (
-    "<<<",
-    "<<-",
-    "&&",
-    "||",
-    "|&",
-    ";;",
-    "<<",
-    ">>",
-    ">&",
-    "&>",
-    "<&",
-    "|",
-    ";",
-    "&",
-    "(",
-    ")",
-    "<",
-    ">",
-)
-SEPARATORS = {"&&", "||", "|&", "|", ";", ";;", "&", "(", ")", "\n"}
-PIPES = {"|", "|&"}
-STDIN_OPS = {"<", "<<", "<<-", "<<<", "<&"}
-REDIRECTS = STDIN_OPS | {">", ">>", ">&", "&>"}
-
-
-def close_paren(s, start):
-    """The index of the `)` closing a `$(` whose body starts at `start`, or
-    len(s) when it never closes. A paren in quotes or after a backslash is
-    text, so `$(printf '(')` closes at its own `)`."""
-    depth, i, n = 1, start, len(s)
-    while i < n:
-        c = s[i]
-        if c == "\\":
-            i += 2
-            continue
-        if c == "'":
-            j = s.find("'", i + 1)
-            if j < 0:
-                return n
-            i = j + 1
-            continue
-        if c == '"':
-            j = i + 1
-            while j < n and s[j] != '"':
-                j += 2 if s[j] == "\\" else 1
-            if j >= n:
-                return n
-            i = j + 1
-            continue
-        if c == "(":
-            depth += 1
-        elif c == ")":
-            depth -= 1
-            if depth == 0:
-                return i
-        i += 1
-    return n
-
-
-class Word(str):
-    """A word token, with the (start, end) of its source text in `span`."""
-
-
-def tokenize(s, nested, ticks=None):
-    """[(kind, text)], kind 'w' (a word, quotes removed) or 'o' (an operator;
-    a newline outside quotes is the operator '\\n'). A `$(...)` or backtick
-    body is part of the word it sits in (`rg x $(git ls-files)` names a path)
-    and is appended to `nested` as text to scan as commands of its own; an
-    backtick body, unquoted or inside double quotes, is also appended to
-    `ticks`, when given."""
-    out, cur, n, i, start = [], None, len(s), 0, 0
-
-    def flush():
-        nonlocal cur
-        if cur is not None:
-            word = Word(cur)
-            word.span = (start, min(i, n))
-            out.append(("w", word))
-            cur = None
-
-    while i < n:
-        c = s[i]
-        if cur is None:
-            start = i
-        if c in " \t\r":
-            flush()
-        elif c == "\n":
-            flush()
-            out.append(("o", "\n"))
-        elif c == "#" and cur is None:
-            while i < n and s[i] != "\n":
-                i += 1
-            continue
-        elif c == "\\":
-            if i + 1 < n and s[i + 1] != "\n":
-                cur = (cur or "") + s[i + 1]
-            i += 2
-            continue
-        elif c == "'":
-            j = s.find("'", i + 1)
-            j = n if j < 0 else j
-            cur = (cur or "") + s[i + 1 : j]
-            i = j + 1
-            continue
-        elif c == '"':
-            j, buf = i + 1, ""
-            while j < n and s[j] != '"':
-                if s[j] == "\\" and j + 1 < n:
-                    j += 1
-                elif s[j] == "$" and s[j + 1 : j + 2] == "(":
-                    # A `$(...)` body is a script of its own, where quotes count
-                    # again: `"$(printf 'a `x` b')"` holds no substitution.
-                    end = close_paren(s, j + 2)
-                    if end >= n:
-                        # Never closed: read on as plain double-quoted text,
-                        # so the string still ends at its own `"`.
-                        buf += s[j]
-                        j += 1
-                        continue
-                    nested.append(s[j + 2 : end])
-                    buf += "$x"
-                    j = end + 1
-                    continue
-                elif s[j] == "`" and ticks is not None:
-                    end = s.find("`", j + 1)
-                    end = n if end < 0 else end
-                    ticks.append(s[j + 1 : end])
-                    buf += s[j : end + 1]
-                    j = end + 1
-                    continue
-                buf += s[j]
-                j += 1
-            cur = (cur or "") + buf
-            i = j + 1
-            continue
-        elif c == "`" or (c == "$" and s[i + 1 : i + 2] == "("):
-            start = i + (1 if c == "`" else 2)
-            if c == "`":
-                end = s.find("`", start)
-                end = n if end < 0 else end
-            else:
-                end = close_paren(s, start)
-            nested.append(s[start:end])
-            if c == "`" and ticks is not None:
-                ticks.append(s[start:end])
-            cur = (cur or "") + "$x"
-            i = end + 1
-            continue
-        else:
-            op = next((o for o in OPERATORS if s.startswith(o, i)), None)
-            if op:
-                # `2>&1`: the digits are a file descriptor, not an operand.
-                if cur is not None and cur.isdigit() and op[0] in "<>":
-                    cur = None
-                flush()
-                out.append(("o", op))
-                i += len(op)
-                continue
-            cur = (cur or "") + c
-        i += 1
-    flush()
-    return out
-
-
-def commands(tokens):
-    """Yield (words, piped_in, stdin_supplied) per simple command."""
-    words, piped, stdin, prev_pipe, skip = [], False, False, False, False
-
-    def done():
-        nonlocal words, piped, stdin, skip
-        if words:
-            yield (words, piped, stdin)
-        words, piped, stdin, skip = [], False, False, False
-
-    for kind, text in tokens:
-        if kind == "o" and text in SEPARATORS:
-            yield from done()
-            prev_pipe = text in PIPES
-            continue
-        if not words and not stdin:
-            piped = prev_pipe
-        if kind == "o":
-            if text in REDIRECTS:
-                skip = True  # the next word is the redirect's target
-                stdin = stdin or text in STDIN_OPS
-            continue
-        if skip:
-            skip = False
-            continue
-        words.append(text)
-    yield from done()
-
+# The shim runs `python3 -I`, which leaves this directory off the path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from footgun_open import reads_after_truncate
+from footgun_tokenize import Word, close_paren, commands, tokenize  # noqa: F401
 
 # ---- guard 1: bare rg ----
 
@@ -556,75 +377,6 @@ def runs_python(scan):
     return False
 
 
-# ---- guard 2: truncate-then-read open() ----
-
-OPEN_ARG = r"(?P<arg>[^,()]*(?:\([^()]*\)[^,()]*)*?)"
-OPEN_CALL = re.compile(r"\bopen\(\s*" + OPEN_ARG + r"\s*[,)]")
-WRITE_OPEN = re.compile(
-    r"""\bopen\(\s*"""
-    + OPEN_ARG
-    + r"""\s*,\s*(?:mode\s*=\s*)?['"](?P<mode>[^'"]*)['"]"""
-)
-MODE_LITERAL = re.compile(r"""['"]([rwaxbt+U]+)['"]""")
-
-
-def norm(arg):
-    return re.sub(r"""\s+|['"]""", "", arg)
-
-
-def statement_tail(text, start):
-    """Text from `start` to the end of its statement: a top-level `;` or a
-    newline outside brackets. A header ending in `:` (a `with`) takes the
-    lines indented deeper than the header's line."""
-    depth, i, n = 0, start, len(text)
-    while i < n:
-        c = text[i]
-        if c in "([{":
-            depth += 1
-        elif c in ")]}":
-            depth = max(0, depth - 1)
-        elif c == ";" and depth == 0:
-            return text[start:i]
-        elif c == "\n" and depth == 0:
-            break
-        i += 1
-    head = text[start:i]
-    if not head.rstrip().endswith(":"):
-        return head
-    line_start = text.rfind("\n", 0, start) + 1
-    indent = len(text[line_start:]) - len(text[line_start:].lstrip(" \t"))
-    body = [head]
-    for line in text[i + 1 :].split("\n"):
-        if line.strip() and len(line) - len(line.lstrip(" \t")) <= indent:
-            break
-        body.append(line)
-    return "\n".join(body)
-
-
-def reads_after_truncate(command):
-    if "open(" not in command:
-        return None
-    # `python3 -c "open(p,\"w\")"`: the shell's quoting layer is not python's.
-    text = command.replace('\\"', '"').replace("\\'", "'")
-    for m in WRITE_OPEN.finditer(text):
-        if "w" not in m.group("mode"):
-            continue
-        arg = norm(m.group("arg"))
-        if not arg:
-            continue
-        tail = statement_tail(text, m.end())
-        for r in OPEN_CALL.finditer(tail):
-            if norm(r.group("arg")) != arg:
-                continue
-            call_end = tail.find(")", r.start())
-            call = tail[r.start() : call_end + 1 if call_end >= 0 else None]
-            mode = MODE_LITERAL.search(call)
-            if mode and re.search(r"[wax]", mode.group(1)):
-                continue
-            return m.group("arg").strip()
-    return None
-
-
 # ---- heredocs: a body is data, not a command ----
 
 HEREDOC = re.compile(r"""(^|[^<])<<-?\s*(["'`]?)([A-Za-z_][A-Za-z0-9_]*)""")
@@ -752,7 +504,98 @@ def replaces_settings_link(scan):
     return False
 
 
-# ---- main ----
+# ---- guard 5: pkill -f ----
+
+# pkill's short options whose value is the rest of the word, else the next one.
+PKILL_VALUE = set("dFgGPrstuU")
+
+
+def matches_full_line(args):
+    """True when these pkill arguments hold `-f` or `--full`."""
+    i = 0
+    while i < len(args):
+        a = args[i]
+        i += 1
+        if a == "--":
+            return False
+        if a.startswith("--"):
+            if len(a) > 2 and "--full".startswith(a):
+                return True
+        # `-HUP` is a signal, not a cluster with `-U` in it.
+        elif a.startswith("-") and not re.fullmatch(r"-[A-Z0-9+]{2,}", a):
+            for k, ch in enumerate(a[1:], 1):
+                if ch == "f":
+                    return True
+                if ch in PKILL_VALUE:
+                    if k == len(a) - 1:
+                        i += 1
+                    break
+    return False
+
+
+# Programs and keywords that run the command named after their options.
+LAUNCHERS = PREFIX | WRAPPERS | {"setsid", "watch", "xargs", "job-run"}
+
+
+def args_of(words, name):
+    """The arguments of `name` when this simple command runs it, else None.
+    Every word before it must be a launcher, an option, the word after an
+    option (taken as its value), a number or an assignment, so
+    `sudo -u root pkill` runs pkill and `timeout 5 grep pkill` does not."""
+    after_option = False
+    for i, w in enumerate(words):
+        if Path(w).name == name:
+            return words[i + 1 :]
+        if w.startswith("-"):
+            after_option = True
+            continue
+        if not (
+            after_option
+            or Path(w).name in LAUNCHERS
+            or WRAPPER_ARG.match(w)
+            or ASSIGNMENT.match(w)
+        ):
+            return None
+        after_option = False
+    return None
+
+
+def full_match_kill(command, depth=0):
+    """The lister that kills the shell: "pkill" when `command` runs `pkill -f`,
+    "pgrep" when it runs `pgrep -f` beside a `kill`, else None."""
+    if "pkill" not in (bare := re.sub(r"""[\\'"]""", "", command)) and (
+        "pgrep" not in bare
+    ):
+        return None
+    listed, kills, shell_stdin = False, False, False
+    for words, _, stdin, _ in scan_commands(strip_heredocs(command)):
+        args = args_of(words, "pkill")
+        if args is not None and matches_full_line(args):
+            return "pkill"
+        args = args_of(words, "pgrep")
+        listed = listed or (args is not None and matches_full_line(args))
+        kills = kills or args_of(words, "kill") is not None
+        rest = launched(words)
+        shell_stdin = shell_stdin or (
+            stdin and bool(rest) and Path(rest[0]).name in SHELLS
+        )
+    if listed and kills:
+        return "pgrep"
+    # A heredoc fed to a shell is commands, not data.
+    body = command.partition("\n")[2]
+    if shell_stdin and body and depth < MAX_DEPTH:
+        return full_match_kill(body, depth + 1)
+    return None
+
+
+# ---- guard 6: permission-skipping flags ----
+
+# Between the flag and its value: a space, `=`, quoting, escapes, or the `,`
+# of an argv list; `defaultMode` is the same setting inside `--settings` JSON.
+SKIPS_PERMISSIONS = re.compile(
+    r"""--dangerously-skip-permissions"""
+    r"""|(?:--permission-mode|defaultMode)[\s=:,\\"']+bypassPermissions"""
+)
 
 
 # ---- readers for the other hooks ----
@@ -1013,6 +856,15 @@ def main():
         command = (data.get("tool_input") or {}).get("command")
         if not isinstance(command, str):
             raise TypeError("tool_input.command is missing or not a string")
+        if SKIPS_PERMISSIONS.search(command):
+            print(
+                f"BLOCKED: '{command[:200]}' holds a permission-skipping flag "
+                "(flow/RULES.md: never pass one). Launch with `--permission-mode "
+                "auto`. To only mention the flag, put the text in a file with "
+                "the Write tool and pass the file.",
+                file=sys.stderr,
+            )
+            return 2
         expanded = []
         scan = strip_heredocs(command, expanded)
         # The heredoc body of `python3 - <<EOF` is the code guard 2 must read,
@@ -1045,6 +897,18 @@ def main():
                 "there detaches the live config from the repo. Edit it in place "
                 "instead: the Edit tool on the file, `cp` or a redirect "
                 "(both write through the link), or `sed -i --follow-symlinks`.",
+                file=sys.stderr,
+            )
+            return 2
+        lister = full_match_kill(command)
+        if lister:
+            what = "pkill -f" if lister == "pkill" else "pgrep -f and kill"
+            print(
+                f"BLOCKED: '{command[:200]}' runs {what}: -f matches the "
+                "shell running this call (its command line holds the pattern), "
+                "so the kill takes it out. List first, in its own Bash call: `ps -eo "
+                "pid,args --no-headers | grep '[p]attern'`. Then `kill <pid>` "
+                "in another.",
                 file=sys.stderr,
             )
             return 2

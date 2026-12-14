@@ -143,6 +143,7 @@ def test_suggest_with_a_failed_gh_search_exits_nonzero_with_the_error_never_an_e
         roots, env, FAKE_GH_EXIT="4", FAKE_GH_STDERR="HTTP 401: bad credentials"
     )
     assert r.returncode != 0
+    assert "Traceback" not in r.stderr, r.stderr
     assert "HTTP 401: bad credentials" in r.stderr
     assert "suggest:" not in r.stdout
 
@@ -152,6 +153,7 @@ def test_suggest_with_an_unreadable_gh_reply_exits_nonzero(tmp_path):
     roots, env = _suggest_fixture(tmp, {"alpha": "https://github.com/caneff/alpha.git"})
     r = _suggest(roots, env, FAKE_GH_PRS="not json")
     assert r.returncode != 0
+    assert "Traceback" not in r.stderr, r.stderr
     assert "suggest:" not in r.stdout
     assert "JSONDecodeError" in r.stderr and "not json" in r.stderr, r.stderr
 
@@ -161,6 +163,7 @@ def test_suggest_names_the_missing_field_of_a_reply_with_the_wrong_shape(tmp_pat
     roots, env = _suggest_fixture(tmp, {"alpha": "https://github.com/caneff/alpha.git"})
     r = _suggest(roots, env, FAKE_GH_PRS='[{"repo": 1}]')
     assert r.returncode != 0
+    assert "Traceback" not in r.stderr, r.stderr
     assert "KeyError" in r.stderr and "repository" in r.stderr, r.stderr
 
 
@@ -214,3 +217,4 @@ def test_suggest_refuses_a_search_cut_off_at_its_limit(tmp_path):
     roots, env = _suggest_fixture(tmp, {})
     r = _suggest(roots, env, FAKE_GH_PRS=_prs(*["caneff/x"] * suggest.SEARCH_LIMIT))
     assert r.returncode != 0 and "cut off" in r.stderr, r.stdout + r.stderr
+    assert "Traceback" not in r.stderr, r.stderr

@@ -9,6 +9,12 @@ use crate::runner::quiet_stdout;
 use crate::worktree::Worktrees;
 use std::path::Path;
 
+mod entry;
+use entry::{IgnoredEntry, declared_discardable, is_cache, is_declared, unquote};
+pub use entry::CACHE_DIRS;
+mod names;
+pub use names::{DirtyKind, NAMES_SHOWN, collapse_nested_worktrees, first_names, names_shown};
+
 /// What `git worktree remove --force` would throw away: a worktree's
 /// `git status --porcelain --ignored` entries, by kind. Git collapses an
 /// untracked or ignored directory to one entry; `file_ignored` expands
@@ -52,148 +58,9 @@ pub struct NestedWorktree {
     primary: String,
 }
 
-/// One `!!` or `??` porcelain entry, decoded once at the boundary in
-/// `WorktreeFiles::read`: the path git means, with the trailing `/` git
-/// appends to a directory taken off and recorded as `is_dir`. Nothing
-/// downstream re-derives either from the shape of a string — a quoted
-/// directory ends in `"` on the wire, so a slash test on the raw text
-/// misread it as a file.
-struct IgnoredEntry {
-    path: String,
-    is_dir: bool,
-}
-
-impl IgnoredEntry {
-    /// `raw` is the text after the status code, quoted or not.
-    fn parse(raw: &str) -> Self {
-        let decoded = unquote(raw);
-        match decoded.strip_suffix('/') {
-            Some(dir) => Self { path: dir.to_string(), is_dir: true },
-            None => Self { path: decoded, is_dir: false },
-        }
-    }
-
-    /// The name as printed: a directory keeps its trailing slash.
-    fn shown(&self) -> String {
-        if self.is_dir { format!("{}/", self.path) } else { self.path.clone() }
-    }
-}
-
 /// Whether an `ignored` entry sits under the workspace's `.scratch/`.
 pub fn is_scratch(name: &str) -> bool {
     name == ".scratch/" || name.starts_with(".scratch/")
-}
-
-pub const NAMES_SHOWN: usize = 5;
-
-/// The ignored directory names a removal may discard unasked. Deny by
-/// default: an unknown ignored name is kept, because a wrongly kept cache
-/// costs a --discard and a wrongly discarded note cannot be undone.
-pub const CACHE_DIRS: &[&str] = &["node_modules", "__pycache__", "target", ".venv", ".pytest_cache", ".ruff_cache", ".mypy_cache", ".hypothesis", ".pants.d"];
-
-/// An ignored entry in worktree `wt` is a cache when its own name is in
-/// `CACHE_DIRS` (a directory, or a symlink git lists with no trailing
-/// slash), or when it sits inside a directory so named that marks itself
-/// wholly ignored with a `*` .gitignore — pytest, ruff, mypy and venv write
-/// one, so git lists their contents rather than the directory. A file under
-/// a directory merely named `target/` is not a cache.
-fn is_cache(wt: &str, entry: &IgnoredEntry) -> bool {
-    let parts: Vec<&str> = entry.path.split('/').collect();
-    let last = parts.len() - 1;
-    parts.iter().enumerate().any(|(i, name)| {
-        CACHE_DIRS.contains(name) && (i == last || ignores_all(&Path::new(wt).join(parts[..=i].join("/"))))
-    })
-}
-
-/// Git quotes a porcelain path holding a non-ASCII byte, a `"`, a backslash
-/// or a control character (`core.quotePath`, on by default): it wraps the
-/// path in `"` and C-escapes the inside, so a quoted directory entry ends
-/// with `"` rather than `/` and reads as a plain file to anything matching on
-/// the slash. Left encoded, an ignored `café/` holding hundreds of files was
-/// never walked and still refused as "1 ignored file(s)" — both failures
-/// persisting for every name git quotes. Decode once here, at the
-/// boundary, so `is_cache`, the walk and every printed name see the path git
-/// means rather than its transport encoding. Bytes that are not UTF-8 decode
-/// lossily: the replacement character names no file on disk, so the walk
-/// cannot open it and the entry stays `ignored` — fail closed, the same
-/// answer deny-by-default wants for any directory we cannot read. A string
-/// git did not quote is returned untouched.
-fn unquote(entry: &str) -> String {
-    let Some(inner) = entry.strip_prefix('"').and_then(|s| s.strip_suffix('"')) else {
-        return entry.to_string();
-    };
-    let mut out: Vec<u8> = Vec::with_capacity(inner.len());
-    let mut bytes = inner.bytes().peekable();
-    while let Some(b) = bytes.next() {
-        if b != b'\\' {
-            out.push(b);
-            continue;
-        }
-        match bytes.next() {
-            Some(b'n') => out.push(b'\n'),
-            Some(b't') => out.push(b'\t'),
-            Some(b'r') => out.push(b'\r'),
-            Some(b'b') => out.push(0x08),
-            Some(b'f') => out.push(0x0c),
-            Some(b'v') => out.push(0x0b),
-            Some(b'a') => out.push(0x07),
-            // Up to three octal digits: how git writes any byte it has to
-            // escape, one escape per byte of a multi-byte character.
-            Some(d @ b'0'..=b'7') => {
-                let mut v = u32::from(d - b'0');
-                for _ in 0..2 {
-                    let Some(n @ b'0'..=b'7') = bytes.peek().copied() else { break };
-                    bytes.next();
-                    v = v * 8 + u32::from(n - b'0');
-                }
-                out.push(v as u8);
-            }
-            Some(c) => out.push(c),
-            // A trailing backslash is malformed; keep it rather than guess.
-            None => out.push(b'\\'),
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-/// `dir/.gitignore` has a `*` line: the tool that made `dir` ignores it whole.
-fn ignores_all(dir: &Path) -> bool {
-    std::fs::read_to_string(dir.join(".gitignore")).is_ok_and(|s| s.lines().any(|l| l.trim() == "*"))
-}
-
-/// The names the repo declares discardable: the backtick spans on the
-/// `**Discardable**:` line of `primary`'s AGENTS.md, a trailing `/`
-/// dropped. One path component each, with at most a leading or trailing `*`;
-/// `.git`, `.scratch` and a bare `*` are never honoured, since a declaration
-/// that reached them would discard the evidence this guard exists to keep.
-/// An unreadable file or a missing line declares nothing.
-fn declared_discardable(primary: &str) -> Vec<String> {
-    let Ok(text) = std::fs::read_to_string(Path::new(primary).join("AGENTS.md")) else { return Vec::new() };
-    let Some(line) = text.lines().find_map(|l| l.strip_prefix("**Discardable**:")) else { return Vec::new() };
-    line.split('`')
-        .skip(1)
-        .step_by(2)
-        .map(|n| n.trim_end_matches('/').to_string())
-        .filter(|n| !n.is_empty() && !n.contains('/') && !matches!(n.as_str(), ".git" | ".scratch" | "*" | "." | ".."))
-        .collect()
-}
-
-/// A path component of `entry` matches a declared name, which covers
-/// everything beneath it. Unlike a cache, no `.gitignore` is required: the
-/// repo's own word is the approval.
-fn is_declared(names: &[String], entry: &IgnoredEntry) -> bool {
-    // A glob can match a name the parse refused (`.*` matches `.scratch`), so
-    // the evidence and git directories are excluded here too, at any depth.
-    if entry.path.split('/').any(|c| matches!(c, ".git" | ".scratch")) {
-        return false;
-    }
-    entry.path.split('/').any(|c| {
-        names.iter().any(|n| match (n.strip_prefix('*'), n.strip_suffix('*')) {
-            (Some(suffix), _) => c.ends_with(suffix),
-            (_, Some(prefix)) => c.starts_with(prefix),
-            _ => c == n,
-        })
-    })
 }
 
 /// `dir` is the root of a linked worktree registered with some repo: its
@@ -390,11 +257,20 @@ impl WorktreeFiles {
     }
 
     /// "1 modified, 2 untracked file(s) would be lost: f, a, b" — the kinds
-    /// that are present, then their first names. Ignored names are never
-    /// capped, and lead the list: `--discard` destroys them unseen, so none
-    /// may fall into `first_names`' "and N more" (including the six-or-more
-    /// case). Modified and untracked are capped.
+    /// that are present, then their names as `names_shown` shows them.
+    /// Ignored ones lead the list: `--discard` destroys them unseen, so
+    /// modified and untracked names must never push them out.
     pub fn dirty_text(&self) -> String {
+        self.text_with(names_shown(DirtyKind::Ignored, &self.ignored))
+    }
+
+    /// `dirty_text` naming every ignored file, for the `--discard` line: it
+    /// is the only record of what the removal destroyed.
+    pub fn discarded_text(&self) -> String {
+        self.text_with(self.ignored.join(", "))
+    }
+
+    fn text_with(&self, ignored: String) -> String {
         let kinds: Vec<String> = [("modified", &self.modified), ("untracked", &self.untracked), ("ignored", &self.ignored)]
             .iter()
             .filter(|(_, v)| !v.is_empty())
@@ -403,7 +279,7 @@ impl WorktreeFiles {
         // One list of modified and untracked names, capped as `Modified` is.
         let others: Vec<String> = self.modified.iter().chain(&self.untracked).cloned().collect();
         let names: Vec<String> = (!self.ignored.is_empty())
-            .then(|| names_shown(DirtyKind::Ignored, &self.ignored))
+            .then_some(ignored)
             .into_iter()
             .chain((!others.is_empty()).then(|| names_shown(DirtyKind::Modified, &others)))
             .collect();
@@ -434,90 +310,4 @@ fn files_under(dir: &Path, skip: &mut dyn FnMut(&Path) -> bool) -> Option<Vec<St
     }
     out.sort();
     Some(out)
-}
-
-/// `names`, relative to `wt`, with every file under a nested git worktree
-/// replaced by that directory once, as `dir/`: a verification subagent's
-/// checkout is one fact, not thousands. The outermost `.git` wins. A bare
-/// `.git` stat, not `is_worktree_root`'s `git rev-parse` per directory: this
-/// runs on every prefix of every scratch file, and a wrong guess only
-/// changes how a name is shown, never whether it blocks.
-pub fn collapse_nested_worktrees(wt: &str, names: &[String]) -> Vec<String> {
-    let mut seen = std::collections::HashSet::new();
-    let mut out = Vec::new();
-    for name in names {
-        let parts: Vec<&str> = name.split('/').collect();
-        let nested = (1..parts.len()).map(|n| parts[..n].join("/")).find(|dir| Path::new(wt).join(dir).join(".git").exists());
-        let shown = nested.map_or_else(|| name.clone(), |dir| format!("{dir}/"));
-        if seen.insert(shown.clone()) {
-            out.push(shown);
-        }
-    }
-    out
-}
-
-/// A kind of file a removal would lose, as the refusal and the dry run's
-/// blocker lines name it. An enum, not a string, so a new call site cannot
-/// misspell `Ignored` into the capped branch.
-#[derive(Clone, Copy)]
-pub enum DirtyKind {
-    Modified,
-    Untracked,
-    Ignored,
-    Scratch,
-}
-
-impl DirtyKind {
-    pub fn label(self) -> &'static str {
-        match self {
-            DirtyKind::Modified => "modified",
-            DirtyKind::Untracked => "untracked",
-            DirtyKind::Ignored => "ignored",
-            DirtyKind::Scratch => "scratch",
-        }
-    }
-
-    /// Whether `names_shown` may cut this kind's names to "and N more".
-    /// Ignored names never are: `--discard` destroys them unseen. No
-    /// wildcard arm, so a new kind must answer this before it compiles.
-    fn capped(self) -> bool {
-        match self {
-            DirtyKind::Ignored => false,
-            DirtyKind::Modified | DirtyKind::Untracked | DirtyKind::Scratch => true,
-        }
-    }
-}
-
-/// How the refusal and the dry run's blocker lines show the `names` of one
-/// `kind` of dirty file — the one place the capping rule lives: a capped kind
-/// shows its first `NAMES_SHOWN`, an uncapped one all of them.
-pub fn names_shown(kind: DirtyKind, names: &[String]) -> String {
-    if kind.capped() { first_names(names) } else { names.join(", ") }
-}
-
-/// The first `NAMES_SHOWN` names, comma-separated, then "and <n> more".
-pub fn first_names(names: &[String]) -> String {
-    let shown = names[..names.len().min(NAMES_SHOWN)].join(", ");
-    match names.len().saturating_sub(NAMES_SHOWN) {
-        0 => shown,
-        more => format!("{shown} and {more} more"),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn names(n: usize) -> Vec<String> {
-        (1..=n).map(|i| format!("f{i}")).collect()
-    }
-
-    #[test]
-    fn names_shown_caps_every_kind_but_ignored() {
-        let seven = names(NAMES_SHOWN + 2);
-        assert_eq!(names_shown(DirtyKind::Ignored, &seven), "f1, f2, f3, f4, f5, f6, f7");
-        for kind in [DirtyKind::Modified, DirtyKind::Untracked, DirtyKind::Scratch] {
-            assert_eq!(names_shown(kind, &seven), "f1, f2, f3, f4, f5 and 2 more", "{}", kind.label());
-        }
-    }
 }

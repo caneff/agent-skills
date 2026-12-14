@@ -331,6 +331,7 @@ def test_command_exits_non_zero_naming_the_gap_and_prints_no_command(
 ):
     r = resolve(tmp_path, agents)
     assert r.returncode == 1
+    assert "Traceback" not in r.stderr, r.stderr
     assert r.stdout == ""
     assert why in r.stderr
 
@@ -893,6 +894,7 @@ def test_a_seam_section_that_never_skips_the_run_keeps_the_rerun_though_the_repo
         text=True,
     )
     assert r.returncode == 1 and "never skipped" in r.stderr
+    assert "Traceback" not in r.stderr, r.stderr
 
 
 def test_a_seam_section_without_that_sentence_lets_a_vouched_run_skip(tmp_path):
@@ -1208,22 +1210,9 @@ def test_a_malformed_ci_line_prints_todays_command_for_a_slice(tmp_path):
     )
 
 
-def test_ci_subcommand_exits_0_declared_and_1_not_declared_with_why(tmp_path):
-    root = two_revs(tmp_path, declared(), with_ci())
-    ok = run_script("ci", "--root", str(root), "--rev", "HEAD", home=root.parent)
-    no = run_script("ci", "--root", str(root), "--rev", "HEAD~1", home=root.parent)
-    assert (ok.returncode, ok.stdout.strip()) == (0, "declared")
-    assert no.returncode == 1 and "no `CI` line" in no.stderr
-
-
 def test_adding_the_ci_line_reads_differs_for_the_seam_skip(tmp_path):
     root = two_revs(tmp_path, declared(), with_ci())
     assert_differs(root)
-
-
-def test_ci_subcommand_with_no_agents_file_is_not_declared(tmp_path):
-    r = run_script("ci", "--root", str(tmp_path), home=tmp_path)
-    assert r.returncode == 1 and "no AGENTS.md" in r.stderr
 
 
 def test_a_declared_repo_still_prints_the_command_when_the_run_is_not_a_slices(

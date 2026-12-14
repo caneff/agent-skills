@@ -27,6 +27,27 @@ def is_malformed_parent(exc):
     return isinstance(exc, frontier.MalformedParent) or "(HTTP 404)" in str(exc)
 
 
+class SeamRed(DrainError):
+    """The merge's command ran and exited non-zero. `on_main` names the failures already red on
+    main, `only_pr` those red only on the PR; `main_failed` says main's run of the same command
+    was red at all (#2622)."""
+
+    def __init__(self, message, on_main=(), only_pr=(), main_failed=False):
+        super().__init__(message)
+        self.on_main, self.only_pr = list(on_main), list(only_pr)
+        self.main_failed = main_failed
+
+
+class SeamReason(str):
+    """The hand-off reason of a `SeamRed`, carrying what the stop line says of main."""
+
+    def __new__(cls, text, red):
+        reason = super().__new__(cls, text)
+        reason.on_main, reason.only_pr = red.on_main, red.only_pr
+        reason.main_failed = red.main_failed
+        return reason
+
+
 class Deferred(Exception):
     """The seam exited `DEFER_EXIT`: the PR waits, open and queued, for a later pass (#2035).
     `line` is the seam's last output line; `view` is the PR, set by `check_merge`."""

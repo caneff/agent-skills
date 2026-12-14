@@ -203,8 +203,8 @@ window at or above the gate's `BLOCK_PERCENT`): spawn no axis, and treat it as
 every axis failing the way above — the line's reset time is the report's, the
 work stays pushed, and the lane stops. Exit 30 is unknown, not headroom, and
 its line names the cause (no cache, older than the helper's `CACHE_TTL`, a
-malformed or already-reset window): spawn, and say in the report that usage was
-unread; the 429 path above is what covers a limit hit mid-round. The cache is
+malformed window; a reset window is not unknown, it reads as 0% used): spawn,
+and say in the report that usage was unread; the 429 path above is what covers a limit hit mid-round. The cache is
 account-wide, so any live session's status line feeds it.
 
 **Wait for every axis.** Each reviewer ends with a completion notification; do nothing with the round until every one you spawned has arrived. Never send a reviewer a "report now" or "wrap up" message — a reviewer hurried mid-pass returns what it has and its unread work is the round's biggest cost (agent-skills #732: eight finder reports, none read). Only when an axis's notification has arrived empty *and* its fallback file is absent do you report that axis in step 5 as `## Standards — NO REPORT RECEIVED` (or `## Spec — …`, `## Correctness — …`); a reviewer that is merely slow is waited on, not replaced.

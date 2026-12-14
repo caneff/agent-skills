@@ -13,7 +13,7 @@ import dispatch_view
 import holds as holds_mod
 import runfile
 from loop_testlib import REPO, loop_py, make_workspace, run_file_dispatch, run_in
-from run_fixtures import HOLD_ALL
+from run_fixtures import HOLD_ALL, SHA_A
 
 
 def test_the_cli_dispatch_names_the_widest_clump_first(tmp):
@@ -129,6 +129,7 @@ def test_dispatch_refuses_a_run_file_that_names_no_target_repo_1190(tmp):
         env=env,
     )
     assert got.returncode == 1, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert "names no target repo" in got.stderr, got.stderr
     assert "implement-dispatch" not in got.stdout, got.stdout
 
@@ -403,4 +404,96 @@ def test_the_cli_dispatch_holds_a_candidate_on_a_file_only_the_diff_reaches(tmp)
         )
     refused = loop_py(*args, real_workspaces=True)
     assert refused.returncode == 1, refused.stdout
+    assert "Traceback" not in refused.stderr, refused.stderr
     assert "431" in refused.stderr, refused.stderr
+
+
+def test_the_cli_dispatch_skips_a_candidate_the_run_file_records_as_landed(
+    tmp, empty_live
+):
+    # The candidates file is the frozen set and the run file is the
+    # progress, so a landed or closed clump is not offered again.
+    cache = str(Path(tmp, "cache"))
+    runfile.start("run-skip", 5, None, root=cache, repo=REPO)
+    runfile.clump("run-skip", [1258], "/w/1258", "a-1258", root=cache)
+    runfile.clump("run-skip", [1293, 1294], "/w/1293", "a-1293", root=cache)
+    runfile.clump("run-skip", [1278], "/w/1278", "a-1278", root=cache)
+    runfile.land("run-skip", 1258, SHA_A, root=cache)
+    runfile.close("run-skip", 1293, "already fixed on main", root=cache)
+    cand = str(Path(tmp, "candidates.json"))
+    with Path(cand).open("w") as fh:
+        json.dump(
+            [
+                {"tickets": [1258], "closure": ["a.py"]},
+                {"tickets": [1293, 1294], "closure": ["b.py"]},
+                {"tickets": [1278], "closure": ["c.py"]},
+                {"tickets": [1290, 1294], "closure": ["e.py"]},
+                {"tickets": [1400], "closure": ["d.py"]},
+            ],
+            fh,
+        )
+    got = loop_py(
+        "dispatch",
+        "--candidates",
+        cand,
+        "--in-flight",
+        empty_live,
+        "--free",
+        "4",
+        "--processes",
+        "4",
+        "--committed-gb",
+        "4",
+        "--run",
+        "run-skip",
+        env={"SPEC_RUN_CACHE_DIR": cache},
+    )
+    assert got.returncode == 0, got.stderr
+    for n in (1258, 1290, 1293):
+        assert f"landed #{n}: skipped" in got.stdout, got.stdout
+        assert f"dispatch  #{n}" not in got.stdout, got.stdout
+    # In flight (neither landed nor closed): skipped, and not as landed.
+    assert "in flight #1278: skipped" in got.stdout, got.stdout
+    assert "dispatch  #1278" not in got.stdout, got.stdout
+    assert "landed #1278" not in got.stdout, got.stdout
+    assert "dispatch  #1400" in got.stdout, got.stdout
+
+
+def test_the_cli_dispatch_skips_a_candidate_already_in_flight_2623(tmp, empty_live):
+    # A live clump in the run file is claimed, whether or not --in-flight lists
+    # it, and so is any ticket it holds under another candidate key.
+    cache = str(Path(tmp, "cache"))
+    runfile.start("run-live", 5, None, root=cache, repo=REPO)
+    runfile.clump("run-live", [2480], "/w/2480", "a-2480", root=cache)
+    runfile.clump("run-live", [2482, 2483], "/w/2482", "a-2482", root=cache)
+    cand = str(Path(tmp, "candidates.json"))
+    with Path(cand).open("w") as fh:
+        json.dump(
+            [
+                {"tickets": [2480], "closure": ["a.py"]},
+                {"tickets": [2481, 2483], "closure": ["b.py"]},
+                {"tickets": [2490], "closure": ["c.py"]},
+            ],
+            fh,
+        )
+    got = loop_py(
+        "dispatch",
+        "--candidates",
+        cand,
+        "--in-flight",
+        empty_live,
+        "--free",
+        "4",
+        "--processes",
+        "4",
+        "--committed-gb",
+        "4",
+        "--run",
+        "run-live",
+        env={"SPEC_RUN_CACHE_DIR": cache},
+    )
+    assert got.returncode == 0, got.stderr
+    for n in (2480, 2481):
+        assert f"in flight #{n}: skipped" in got.stdout, got.stdout
+        assert f"dispatch  #{n}" not in got.stdout, got.stdout
+    assert "dispatch  #2490" in got.stdout, got.stdout

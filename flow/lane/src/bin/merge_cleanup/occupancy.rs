@@ -321,7 +321,7 @@ impl Cleanup {
                 eprintln!("merge-cleanup: refusing to remove {wt} — {} (--discard overrides){}", files.dirty_text(), files.declare_hint());
                 return None;
             }
-            safe_println!("--discard: {wt} — {}", files.dirty_text());
+            safe_println!("--discard: {wt} — {}", files.discarded_text());
         }
         let would = if self.dry { "would discard" } else { "discarding" };
         for (kind, names) in [("cache", &files.caches), ("declared-discardable", &files.declared)] {

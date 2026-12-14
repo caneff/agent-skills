@@ -102,8 +102,8 @@ def unknown_cost(reason: str) -> dict:
 
 def sidecar_digest(path: Path | str) -> str:
     """The sha256 of a findings sidecar's bytes: what an appended axis row records as
-    `sidecar_sha256`, and what `implement/fix_check.py` matches against the file on
-    disk."""
+    `sidecar_sha256`, and what `implement/fix_check_findings.py` matches against the
+    file on disk."""
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 

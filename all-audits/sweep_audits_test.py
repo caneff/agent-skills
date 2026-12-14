@@ -222,7 +222,7 @@ def test_the_skill_states_the_size_of_the_audits_data_and_performance_is_long():
 
 
 def test_the_skills_sweep_launch_line_runs_with_no_time_limit():
-    """#2339: all-audits/SKILL.md § Run gives the in-session launch whole.
+    """#2339: the in-session launch is whole (all-audits/SKILL.md § Run).
     It starts with `job-run`, so the background-job hook does not wrap it a
     second time under the 3600 s default; it lifts that limit, raises the
     memory cap its parallel audits share (#2367); and `driver.py` accepts the
@@ -367,3 +367,4 @@ def test_the_repo_check_cli_answers_by_exit_code(tmp_path):
     ), r
     r = run("dead-code", named)
     assert r.returncode == 1 and "dead-code lists no repos" in r.stderr, r
+    assert "Traceback" not in r.stderr, r.stderr

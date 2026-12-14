@@ -29,8 +29,9 @@ CHOOSER_NOTE = "drain chooser:"  # never `BUNDLE_NOTE`: its digits would read as
 # The count a `drain bundle:` note ends with, which is not a ticket.
 # `count_note` writes it and `CANDIDATES` strips it: change the two together.
 CANDIDATES = re.compile(r"\(of \d+ candidates\)")
-# The hidden line every issue comment of drain's ends with: `implement/SKILL.md` § The brief
-# skips a comment ending in it, so a status note never reads as ticket text on the next run.
+# The hidden line every issue comment of drain's ends with. A comment ending in it
+# is skipped (`implement/SKILL.md` § The brief), so a status note never reads as
+# ticket text on the next run.
 STATUS_MARKER = "<!-- agent-status -->"
 
 
@@ -50,6 +51,8 @@ def count_note(k):
 
 
 BUNDLE_MAX = 8
+# The merge command's "not now" exit (#2035), sysexits.h's `EX_TEMPFAIL`.
+DEFER_EXIT = 75
 MAX_CONSECUTIVE_FAILURES = 2
 
 

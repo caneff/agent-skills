@@ -86,6 +86,23 @@ tags behind the repo's `v0.24.32`) rather than `@latest` — the skew is the
 whole reason this is second choice, and `@latest` would silently outrun the
 number this file cites.
 
+## Before each Type
+
+Keystrokes land in whatever window has focus, and Chris may be using the
+desktop. Before **each** `Type` (and each `Shortcut` or `SendKeys` that sends
+keys), whichever backend sends it, read the foreground window title and
+compare it with the window you mean to type into:
+
+```bash
+~/.agents/skills/computer-use/foreground-title.sh "<part of the target's title>"
+```
+
+Type only on exit 0. **On any other exit, stop**: send no keys, and tell Chris
+which window the command says is in front. Exit 2 means the title could not be
+read, which is not a match. Give the most specific part of the title (the page
+or file name, not `Chrome`), and run the check again before the next `Type`:
+an earlier pass says nothing about focus now.
+
 ## What doesn't apply here
 
 - **Claude Code's built-in `computer-use` MCP server** — macOS only, absent

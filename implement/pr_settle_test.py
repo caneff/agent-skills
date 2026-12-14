@@ -1,14 +1,10 @@
-"""`implement/pr_settle.py`: wait for a PR to read CLEAN, then merge it.
+"""`implement/pr_settle.py`: wait for a PR to read CLEAN.
 
-Seam: `settle` and `merge` in-process with a fake clock (no real-time witness
-for the 60 s and 15 min limits), and the command line against a fake `gh`
-for the exit status and printed line, the contract both callers
-(`drain`, `implement/references/merge.md`) read.
+Seam: `settle` and `classify` in-process with a fake clock (no real-time witness
+for the 60 s and 15 min limits). Most `merge` tests are in `pr_settle_merge_test.py`, the
+command line in `pr_settle_cli_test.py`.
 """
 
-import json
-import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -18,53 +14,20 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import pr_settle
+from pr_settle_testlib import (
+    EARLY,
+    LATE,
+    SHA,
+    WF_PR,
+    WF_PUSH,
+    Clock,
+    run_check,
+    timed_run,
+    view,
+)
 
 sys.path.insert(0, str(HERE.parent / "common"))
-import owners
 import tracker
-
-SHA = "a" * 40
-
-
-TWO_WAY = "Closes #1\n\nDoor: two-way: nothing\n"
-
-
-def view(
-    state="CLEAN", draft=False, checks=(), pr_state="OPEN", head=SHA, body=TWO_WAY
-):
-    return {
-        "body": body,
-        "isDraft": draft,
-        "mergeStateStatus": state,
-        "headRefOid": head,
-        "state": pr_state,
-        "statusCheckRollup": list(checks),
-    }
-
-
-def run_check(status="COMPLETED", conclusion="SUCCESS", name="gate"):
-    return {
-        "__typename": "CheckRun",
-        "name": name,
-        "status": status,
-        "conclusion": conclusion,
-    }
-
-
-class Clock:
-    """A fake clock only `sleep` moves."""
-
-    def __init__(self):
-        self.t = 0.0
-        self.sleeps = 0
-
-    def now(self):
-        return self.t
-
-    def sleep(self, seconds):
-        # a zero poll must still advance, or a limit never fires
-        self.t += max(seconds, 1)
-        self.sleeps += 1
 
 
 def settle_seq(views, poll=5, ci=lambda: False, **kw):
@@ -151,33 +114,11 @@ def test_clean_with_a_check_running_past_the_limit_fails_naming_it():
     assert clock.t >= pr_settle.CHECKS_SECONDS
 
 
-def test_merge_waits_for_a_check_to_register_in_a_pull_request_repo():
-    exc, calls, reads = merge_with(
-        [(0, "")],
-        views=[view("CLEAN"), view("CLEAN", checks=[run_check()])],
-        ci=lambda: True,
-    )
-    assert exc is None and calls == [SHA] and len(reads) == 2
-
-
-def test_merge_refuses_when_no_check_ever_registers_in_a_pull_request_repo():
-    exc, calls, _ = merge_with([(0, "")], views=[view("CLEAN")], ci=lambda: True)
-    assert (
-        isinstance(exc, pr_settle.SettleError)
-        and "no check registered" in str(exc)
-        and not calls
-    )
-
-
 def test_settle_and_merge_require_the_ci_answer():
     with pytest.raises(TypeError):
         pr_settle.settle(lambda: view())
     with pytest.raises(TypeError):
         pr_settle.merge(lambda: view(), lambda head: (0, ""), SHA)
-
-
-WF_PR = "name: ci\non:\n  pull_request:\n    branches: [main]\njobs: {}\n"
-WF_PUSH = "name: ci\non:\n  push:\n    branches: [main]\n# pull_request is not a trigger here\njobs: {}\n"
 
 
 @pytest.mark.parametrize(
@@ -399,357 +340,7 @@ def test_the_error_carries_the_last_view():
     assert exc.view["mergeStateStatus"] == "UNKNOWN" and exc.view["headRefOid"] == SHA
 
 
-def merge_with(outcomes, views=None, ci=lambda: False):
-    """`merge` where the n-th `gh pr merge` returns `outcomes[n]` as (code, text)."""
-    clock, calls = Clock(), []
-    seq = list(views or [view("CLEAN")])
-    reads = []
-
-    def read():
-        reads.append(1)
-        return seq[min(len(reads), len(seq)) - 1]
-
-    def gh_merge(head):
-        calls.append(head)
-        return outcomes[min(len(calls), len(outcomes)) - 1]
-
-    try:
-        pr_settle.merge(
-            read, gh_merge, SHA, sleep=clock.sleep, now=clock.now, poll=5, ci=ci
-        )
-    except pr_settle.SettleError as exc:
-        return exc, calls, reads
-    return None, calls, reads
-
-
-BASE = (
-    1,
-    "GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)",
-)
-
-
-def test_merge_succeeds_first_time():
-    exc, calls, _ = merge_with([(0, "")])
-    assert exc is None and calls == [SHA]
-
-
-def test_merge_retries_a_base_branch_modified_refusal_then_succeeds():
-    exc, calls, reads = merge_with([BASE, BASE, (0, "")])
-    assert exc is None and len(calls) == 3
-    assert len(reads) >= 3  # settled again before each retry
-
-
-def test_merge_gives_up_after_three_retries():
-    exc, calls, _ = merge_with([BASE])
-    assert isinstance(exc, pr_settle.SettleError)
-    assert len(calls) == 4  # the first try and three retries
-    assert "Base branch was modified" in str(exc)
-
-
-def test_merge_does_not_retry_another_refusal():
-    exc, calls, _ = merge_with([(1, "GraphQL: Pull request is not mergeable")])
-    assert isinstance(exc, pr_settle.SettleError) and len(calls) == 1
-    assert "not mergeable" in str(exc)
-
-
-def test_merge_binds_to_the_head_it_was_given():
-    exc, calls, _ = merge_with([(0, "")], views=[view("CLEAN", head="b" * 40)])
-    assert isinstance(exc, pr_settle.SettleError) and calls == []
-    assert "moved" in str(exc)
-
-
-# -- the gh edges, over the issue module's in-memory adapter (#1786)
-
-
-def test_the_reader_reads_the_view_through_the_tracker_with_the_extra_fields():
-    t = tracker.MemoryTracker(pr_views={7: view("CLEAN")})
-    assert pr_settle.gh_reader(7, "o/r", "number", tracker=t)() == view("CLEAN")
-
-
-def test_a_reader_whose_tracker_cannot_answer_is_a_settle_error_not_a_view():
-    t = tracker.MemoryTracker(broken={"pr_view": "gh down"})
-    with pytest.raises(pr_settle.SettleError, match="gh pr view failed: gh down"):
-        pr_settle.gh_reader(7, "o/r", tracker=t)()
-
-
-def test_the_merger_squashes_at_the_head_and_reports_zero():
-    t = tracker.MemoryTracker()
-    assert pr_settle.gh_merger(7, "o/r", tracker=t)(SHA) == (0, "")
-    assert t.merges == [(7, SHA)]
-
-
-def test_the_merger_hands_back_the_refusal_text_the_retry_reads():
-    t = tracker.MemoryTracker(broken={"merge": BASE[1]})
-    code, text = pr_settle.gh_merger(7, "o/r", tracker=t)(SHA)
-    assert code == 1 and pr_settle.BASE_MODIFIED in text
-
-
-def test_the_ownership_check_passes_the_owner_and_refuses_anyone_else():
-    pr_settle.require_own_repo("Me/r", tracker=tracker.MemoryTracker(viewer="me"))
-    with pytest.raises(pr_settle.SettleError, match="not the gh login"):
-        pr_settle.require_own_repo("o/r", tracker=tracker.MemoryTracker(viewer="me"))
-
-
-def test_the_ownership_check_passes_an_owner_on_the_owned_list_and_no_other_org():
-    pr_settle.require_own_repo(
-        "ChinStrap45/r", tracker=tracker.MemoryTracker(viewer="caneff")
-    )
-    with pytest.raises(pr_settle.SettleError, match="nor on the owned-owners list"):
-        pr_settle.require_own_repo(
-            "chinstrap46/r", tracker=tracker.MemoryTracker(viewer="caneff")
-        )
-
-
-def test_the_ownership_check_refuses_when_the_owned_list_cannot_be_read(
-    monkeypatch, tmp_path
-):
-    monkeypatch.setattr(owners, "OWNERS_FILE", str(tmp_path / "missing"))
-    with pytest.raises(
-        pr_settle.SettleError, match=r"owned-owners list .* cannot be read"
-    ):
-        pr_settle.require_own_repo(
-            "chinstrap45/r", tracker=tracker.MemoryTracker(viewer="caneff")
-        )
-
-
-def test_the_ownership_check_refuses_when_the_login_cannot_be_read():
-    with pytest.raises(pr_settle.SettleError, match="could not read the gh login"):
-        pr_settle.require_own_repo(
-            "o/r", tracker=tracker.MemoryTracker(broken={"viewer_login": "no auth"})
-        )
-
-
-FAKE_GH = r"""#!/usr/bin/env python3
-import json, os, sys
-st_path = os.environ["FAKE_STATE"]
-st = json.load(open(st_path))
-a = sys.argv[1:]
-if a[:2] == ["api", "user"]:
-    if st.get("login") is None:
-        sys.stderr.write("gh: not logged in\n"); sys.exit(1)
-    print(st["login"])
-elif a[:1] == ["api"] and a[-1].endswith("contents/.github/workflows"):
-    if st.get("workflows") is None:
-        sys.stderr.write("gh: Not Found (HTTP 404)\n"); sys.exit(1)
-    print(json.dumps([{"type": "file", "name": "ci.yml", "path": ".github/workflows/ci.yml"}]))
-elif a[:1] == ["api"] and a[-1].startswith("repos/") and a[-1].count("/") == 2:
-    print(json.dumps({"full_name": a[-1][6:]}))
-elif a[:1] == ["api"] and a[-1].endswith("contents/.github/workflows/ci.yml"):
-    print(st["workflows"])
-elif a[:2] == ["pr", "view"]:
-    reads = st["views"]
-    v = reads[min(st["n"], len(reads) - 1)]
-    st["n"] += 1
-    json.dump(st, open(st_path, "w"))
-    print(json.dumps(v))
-elif a[:2] == ["pr", "merge"]:
-    st.setdefault("merge_calls", []).append(a)
-    code, text = st["merge"][min(len(st["merge_calls"]), len(st["merge"])) - 1]
-    json.dump(st, open(st_path, "w"))
-    sys.stderr.write(text)
-    sys.exit(code)
-else:
-    sys.exit(2)
-"""
-
-
-@pytest.fixture
-def cli(tmp_path):
-    bindir = tmp_path / "bin"
-    bindir.mkdir()
-    gh = bindir / "gh"
-    gh.write_text(FAKE_GH)
-    gh.chmod(0o755)
-    state = tmp_path / "state.json"
-
-    def call(
-        views, merge=((0, ""),), *args, login="o", pr="7", repo="o/r", workflows=None
-    ):
-        state.write_text(
-            json.dumps(
-                {
-                    "n": 0,
-                    "views": views,
-                    "merge": merge,
-                    "login": login,
-                    "workflows": workflows,
-                }
-            )
-        )
-        env = dict(
-            os.environ,
-            PATH=f"{bindir}:{os.environ['PATH']}",
-            FAKE_STATE=str(state),
-            PR_SETTLE_POLL="0",
-        )
-        r = subprocess.run(
-            [
-                sys.executable,
-                str(HERE / "pr_settle.py"),
-                pr,
-                "--repo",
-                repo,
-                *args,
-            ],
-            capture_output=True,
-            text=True,
-            env=env,
-        )
-        return r, json.loads(state.read_text())
-
-    return call
-
-
-def test_cli_prints_draft_state_and_head_and_exits_zero_on_clean(cli):
-    r, _ = cli([view("UNKNOWN"), view("CLEAN")])
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.strip() == f"draft=false state=CLEAN head={SHA}"
-
-
-def test_cli_exits_non_zero_on_a_failed_check_and_still_prints_the_line(cli):
-    r, _ = cli([view("UNSTABLE", checks=[run_check("COMPLETED", "FAILURE", "check")])])
-    assert r.returncode == 1
-    assert r.stdout.strip() == f"draft=false state=UNSTABLE head={SHA}"
-    assert "check" in r.stderr
-
-
-def test_cli_merge_squashes_at_the_head(cli):
-    r, st = cli([view("CLEAN")], ((0, ""),), "--head", SHA, "--merge")
-    assert r.returncode == 0, r.stderr
-    call = st["merge_calls"][0]
-    assert call[:3] == ["pr", "merge", "7"] and "--squash" in call
-    assert call[call.index("--match-head-commit") + 1] == SHA
-    assert call[call.index("--repo") + 1] == "o/r"
-
-
-def test_cli_merge_retries_base_modified(cli):
-    r, st = cli([view("CLEAN")], (BASE, (0, "")), "--head", SHA, "--merge")
-    assert r.returncode == 0, r.stderr
-    assert len(st["merge_calls"]) == 2
-
-
-def test_cli_without_merge_still_refuses_a_moved_head(cli):
-    r, _ = cli([view("CLEAN", head="b" * 40)], ((0, ""),), "--head", SHA)
-    assert r.returncode == 1 and "head moved" in r.stderr
-
-
-def test_cli_merge_takes_only_a_pr_number(cli):
-    r, st = cli(
-        [view("CLEAN")],
-        ((0, ""),),
-        "--head",
-        SHA,
-        "--merge",
-        pr="https://github.com/other/x/pull/3",
-    )
-    assert r.returncode == 2 and "merge_calls" not in st
-
-
-def test_cli_merge_takes_only_an_owner_slash_name_repo(cli):
-    r, st = cli(
-        [view("CLEAN")], ((0, ""),), "--head", SHA, "--merge", repo="github.com/o/r"
-    )
-    assert (
-        r.returncode == 1
-        and "merge_calls" not in st
-        and r.stderr.startswith("pr-settle: 7: refusing")
-    )
-
-
-def test_cli_merge_needs_head(cli):
-    r, st = cli([view("CLEAN")], ((0, ""),), "--merge")
-    assert r.returncode == 2 and "merge_calls" not in st
-
-
-def test_cli_merge_refuses_a_repo_the_login_does_not_own(cli):
-    r, st = cli(
-        [view("CLEAN")], ((0, ""),), "--head", SHA, "--merge", login="someone-else"
-    )
-    assert r.returncode == 1 and "merge_calls" not in st
-    assert "not the gh login" in r.stderr
-
-
-def test_cli_merge_refuses_when_the_login_cannot_be_read(cli):
-    r, st = cli([view("CLEAN")], ((0, ""),), "--head", SHA, "--merge", login=None)
-    assert r.returncode == 1 and "merge_calls" not in st
-    assert "could not read the gh login" in r.stderr
-
-
-def test_cli_accepts_clean_with_no_check_when_the_repo_has_no_workflows(cli):
-    r, _ = cli([view("CLEAN")])
-    assert r.returncode == 0, r.stderr
-
-
-def test_cli_accepts_clean_with_no_check_when_the_workflows_do_not_run_on_pull_request(
-    cli,
-):
-    r, _ = cli([view("CLEAN")], workflows=WF_PUSH)
-    assert r.returncode == 0, r.stderr
-
-
-def test_cli_waits_for_a_check_to_register_in_a_pull_request_repo(cli):
-    r, st = cli([view("CLEAN"), view("CLEAN", checks=[run_check()])], workflows=WF_PR)
-    assert r.returncode == 0, r.stderr
-    assert st["n"] == 2
-
-
-def test_cli_merge_waits_for_a_check_to_register_in_a_pull_request_repo(cli):
-    r, st = cli(
-        [view("CLEAN"), view("CLEAN", checks=[run_check()])],
-        ((0, ""),),
-        "--merge",
-        "--head",
-        SHA,
-        workflows=WF_PR,
-    )
-    assert r.returncode == 0, r.stderr
-    assert st["n"] >= 2 and len(st["merge_calls"]) == 1
-
-
-def test_cli_exits_with_the_pending_code_when_checks_outlast_the_limit(cli):
-    running = view("UNSTABLE", checks=[run_check("IN_PROGRESS", "", "gate")])
-    r, _ = cli([running], ((0, ""),), "--checks-seconds", "0.001")
-    assert r.returncode == pr_settle.PENDING_EXIT == 3, r.stderr
-    assert r.stdout.strip() == f"draft=false state=UNSTABLE head={SHA}"
-    assert "gate" in r.stderr and "pending" in r.stderr
-
-
-def test_cli_merge_exits_with_the_pending_code_too(cli):
-    running = view("UNSTABLE", checks=[run_check("IN_PROGRESS", "", "gate")])
-    r, st = cli(
-        [running], ((0, ""),), "--merge", "--head", SHA, "--checks-seconds", "0.001"
-    )
-    assert r.returncode == pr_settle.PENDING_EXIT, r.stderr
-    assert "merge_calls" not in st
-
-
-def test_cli_a_failed_check_keeps_exit_one_beside_the_pending_code(cli):
-    r, _ = cli(
-        [view("UNSTABLE", checks=[run_check("COMPLETED", "FAILURE", "c")])],
-        ((0, ""),),
-        "--checks-seconds",
-        "0.001",
-    )
-    assert r.returncode == 1 and r.stderr.startswith("pr-settle: 7: has a failed")
-
-
-@pytest.mark.parametrize("bad", ["nan", "-5", "0", "inf", "soon"])
-def test_cli_refuses_a_checks_limit_that_is_not_a_finite_positive_number(cli, bad):
-    running = view("UNSTABLE", checks=[run_check("IN_PROGRESS", "", "gate")])
-    r, _ = cli([running], ((0, ""),), "--checks-seconds", bad)
-    assert r.returncode == 2, r.stderr
-    assert "--checks-seconds" in r.stderr
-
-
 # --- a cancelled run superseded by a later passing one (#2376)
-
-EARLY, LATE = "2026-12-12T10:00:00Z", "2026-12-12T10:05:00Z"
-
-
-def timed_run(conclusion, completed, workflow="ci", status="COMPLETED", name="gate"):
-    check = run_check(status=status, conclusion=conclusion, name=name)
-    check.update(workflowName=workflow, completedAt=completed)
-    return check
 
 
 @pytest.mark.parametrize("conclusion", sorted(pr_settle.PASSING))
@@ -819,70 +410,3 @@ def test_a_missing_field_never_supersedes(entries, field, value):
 def test_a_failure_with_a_later_passing_twin_is_still_failed():
     rollup = [timed_run("FAILURE", EARLY), timed_run("SUCCESS", LATE)]
     assert pr_settle.classify(rollup) == ([], ["gate"])
-
-
-def test_cli_passes_a_cancelled_run_superseded_by_a_passing_one(cli):
-    rollup = [timed_run("CANCELLED", EARLY), timed_run("SUCCESS", LATE)]
-    r, _ = cli([view("CLEAN", checks=rollup)], ((0, ""),))
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.strip() == f"draft=false state=CLEAN head={SHA}"
-
-
-def test_cli_fails_on_a_cancelled_run_with_no_passing_twin(cli):
-    r, _ = cli([view("UNSTABLE", checks=[timed_run("CANCELLED", EARLY)])], ((0, ""),))
-    assert r.returncode == 1
-    assert "has a failed check: gate" in r.stderr
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        "Door: two-way: nothing",
-        "Door: two-way: writes ~/.cache\r\nSize: medium\r\n",
-        "Door: two-way",
-    ],
-)
-def test_a_two_way_door_line_merges(body):
-    exc, calls, _ = merge_with([(0, "")], views=[view(body=body)])
-    assert exc is None and calls == [SHA]
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        None,
-        "",
-        "Closes #1\n\nSize: small",
-        "Door: one-way: a version published",
-        "Door: two-way: nothing\nDoor: one-way: money spent",
-        "Door: two-way or one-way",
-        "Door: two-wayish",
-        "```\nDoor: two-way: nothing\n```",
-        "    Door: two-way: nothing",
-        "> Door: two-way: nothing",
-        "<!--\nDoor: two-way: nothing\n-->",
-        "- Door: two-way: nothing",
-    ],
-)
-def test_anything_but_a_two_way_door_line_is_one_way_and_is_not_merged(body):
-    exc, calls, _ = merge_with([(0, "")], views=[view(body=body)])
-    assert isinstance(exc, pr_settle.OneWayError), exc
-    assert str(exc).startswith(pr_settle.ONE_WAY) and calls == []
-
-
-def test_a_one_way_refusal_names_the_cause_the_body_gives():
-    exc, _, _ = merge_with(
-        [(0, "")], views=[view(body="Door: one-way: a message sent")]
-    )
-    assert "a message sent" in str(exc)
-
-
-def test_cli_merge_of_a_one_way_pr_exits_four_and_merges_nothing(cli):
-    r, st = cli([view(body="Closes #1")], ((0, ""),), "--head", SHA, "--merge")
-    assert r.returncode == pr_settle.ONE_WAY_EXIT == 4, r.stderr
-    assert "one-way door" in r.stderr and not st.get("merge_calls")
-
-
-def test_cli_without_merge_does_not_judge_the_door(cli):
-    r, _ = cli([view(body="Closes #1")])
-    assert r.returncode == 0, r.stderr

@@ -11,7 +11,7 @@ every commit here is a backup.
 | Repo path | Live location | What it is |
 |---|---|---|
 | `bin/issue-counts` | `~/.local/bin/issue-counts` | Open-issue counts per wayfinder group for the current repo |
-| `bin/repo-hygiene` | `~/.local/bin/repo-hygiene` | What a repo's tracker and checkout have left lying around: dirty worktrees with no PR, stale branches, stale or conflicting open PRs, red scheduled runs, unlabelled and unread bot tickets, big ignored folders. Lists, never deletes; a check that cannot run says so and exits 3 (#2013) |
+| `bin/repo-hygiene` | `~/.local/bin/repo-hygiene` | What a repo's tracker and checkout have left lying around: dirty worktrees with no PR, stale branches, stale or conflicting open PRs, red scheduled runs, unlabelled and unread bot tickets, big ignored folders, and the owner's public repos where a non-collaborator can open a PR (#2627). Lists, never deletes; a check that cannot run says so and exits 3 (#2013) |
 | `bin/automode-entry` | `~/.local/bin/automode-entry` | Add, edit or remove autoMode entries in `claude/settings.json` in place, then commit and push (`add`, or `open` then `apply`) |
 | `bin/wsl-interop-repoint.sh` | not linked: `env.BASH_ENV` in `claude/settings.json` and a line in `~/.bashrc` source it | Moves a dead `WSL_INTEROP` to a socket reaching a user session in each new shell, and again at each `claude` launch through a `claude` function (#1625); defines `rg` so a bare call on a socket stdin searches the current directory (#2377) |
 | `bin/windows-session-exec` | not linked: an MCP server entry in `~/.claude.json` names it as its command | Runs a Windows MCP server on a socket reaching a user session, even when it inherits a live session-0 one (#1625, #2201) |
@@ -54,6 +54,14 @@ top of the script):
 The `--commit` path is scoped to the manifest paths, so it never sweeps an
 unrelated edit into its commit. It copies each file **whole**, so keep secrets
 out of the listed files.
+
+Two refusals, each a line starting `NOT ` in the SessionStart output:
+
+- **A failing or missing suite** keeps the file it reads out of the commit
+  (`SUITES` in the script; `settings.json`'s take about 40 s, and they run only
+  when that file has something to commit).
+- **A repo copy changed since the last backup** is not overwritten by the live
+  file, nor committed. Copy the right one over the other to resume.
 
 ## Unattended cron jobs
 

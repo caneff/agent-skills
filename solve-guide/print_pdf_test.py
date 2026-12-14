@@ -81,6 +81,7 @@ def test_a_printer_that_leaves_no_pdf_fails_and_publishes_nothing(tmp_path):
     out = tmp_path / "out" / "guide.pdf"
     r = run_with(fake_tool(tmp_path, "shot-scraper", NOT_A_PDF), page(tmp_path), out)
     assert r.returncode == 1
+    assert "Traceback" not in r.stderr, r.stderr
     assert "left no PDF" in r.stderr
     assert list(out.parent.iterdir()) == []
 

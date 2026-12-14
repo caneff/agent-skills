@@ -62,6 +62,7 @@ def test_the_cli_dispatch_charges_live_workers_at_their_peak(tmp):
         "0",
     )
     assert refused.returncode == 1
+    assert "Traceback" not in refused.stderr, refused.stderr
     assert "3 of review fan-out headroom for 1 live" in refused.stderr
 
 
@@ -101,6 +102,7 @@ def test_an_idle_boxs_os_process_count_is_not_the_cap_reading(tmp, empty_live):
         "0",
     )
     assert full.returncode == 1
+    assert "Traceback" not in full.stderr, full.stderr
     assert "28 agent processes" in full.stderr, full.stderr
     assert "not OS processes" in full.stderr, full.stderr
 
@@ -113,6 +115,7 @@ def test_an_idle_boxs_os_process_count_is_not_the_cap_reading(tmp, empty_live):
 def test_the_cli_refuses_a_negative_processes_override(cmd):
     got = loop_py(*cmd, "--processes", "-1", "--committed-gb", "0")
     assert got.returncode != 0, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert "box ok" not in got.stdout and "dispatch" not in got.stdout
     assert "--processes" in got.stderr and "negative" in got.stderr, got.stderr
 
@@ -141,9 +144,10 @@ def test_the_cli_dispatch_refuses_when_ps_cannot_be_run(tmp, empty_live):
         env={"PATH": nobin},
     )
     assert got.returncode == 1, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert "could not count the agent processes" in got.stderr, got.stderr
     assert "dispatch  #" not in got.stdout, got.stdout
-    assert_refused_without_traceback(got)
+    assert_refusal_shape(got)
 
 
 def test_the_cli_refuses_when_ps_cannot_be_run(tmp):
@@ -156,16 +160,16 @@ def test_the_cli_refuses_when_ps_cannot_be_run(tmp):
         env=env,
     )
     assert got.returncode == 1, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert "could not count the agent processes" in got.stderr, got.stderr
-    assert_refused_without_traceback(got)
+    assert_refusal_shape(got)
     assert "box ok" not in got.stdout, got.stdout
 
 
 # The count's refusal is an `agents.AgentError`, raised outside `loop.py`: an
 # uncaught one also exits 1 and its traceback also names `--processes`, so
 # only the refusal's own shape tells a handled refusal from a crash.
-def assert_refused_without_traceback(got):
-    assert "Traceback" not in got.stderr, got.stderr
+def assert_refusal_shape(got):
     assert got.stderr.startswith("loop.py: "), got.stderr
     assert "--processes" in got.stderr, got.stderr
 
@@ -175,6 +179,7 @@ def test_the_cli_box_check_exits_nonzero_on_a_refusal():
     assert ok.returncode == 0, ok.stderr
     refused = loop_py("box", "--processes", "40", "--committed-gb", "0", "--live", "0")
     assert refused.returncode == 1
+    assert "Traceback" not in refused.stderr, refused.stderr
     assert "agent processes" in refused.stderr, refused.stderr
 
 
@@ -184,6 +189,7 @@ def test_the_cli_box_charges_live_workers_and_demands_the_count():
     assert ok.returncode == 0, ok.stderr
     refused = loop_py("box", "--processes", "18", "--committed-gb", "0", "--live", "3")
     assert refused.returncode == 1
+    assert "Traceback" not in refused.stderr, refused.stderr
     assert "9 of review fan-out headroom for 3 live" in refused.stderr
 
 
@@ -198,6 +204,7 @@ def test_the_cli_box_charges_live_workers_and_demands_the_count():
 def test_the_cli_box_refuses_an_absent_or_negative_live_count(extra, said):
     got = loop_py("box", "--processes", "27", "--committed-gb", "0", *extra)
     assert got.returncode != 0 and "box ok" not in got.stdout, got
+    assert "Traceback" not in got.stderr, got.stderr
     for word in said:
         assert word in got.stderr, got.stderr
 
@@ -285,6 +292,7 @@ def test_the_cli_dispatch_refuses_when_the_box_has_no_room(tmp, empty_live):
         "0",
     )
     assert got.returncode == 1, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert "dispatch" not in got.stdout, got.stdout
     assert "agent processes" in got.stderr, got.stderr
 
@@ -308,6 +316,7 @@ def test_the_cli_refuses_a_seat_in_a_worktree_it_makes_itself(tmp):
     )
     got = loop_py("seat", cwd=linked)
     assert got.returncode == 1, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert "worktree" in got.stderr and "worker" in got.stderr, got.stderr
     subprocess.run(
         ["git", "-C", primary, "worktree", "remove", "--force", linked],

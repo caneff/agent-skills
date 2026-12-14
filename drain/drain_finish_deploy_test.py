@@ -14,8 +14,8 @@ from drain_sandbox import read, write
 
 # --- the declared post-merge deploy (#1726) ---
 def set_deploy(sb, deploy_line, owed_line=""):
-    """Commit to main an `AGENTS.md` whose § End-to-end seam also carries the given
-    `Deploy` (and `Owed marker`) lines, beside the fixture's `Seam`."""
+    """Commit to main the given `Deploy` (and `Owed marker`) lines, beside the
+    fixture's `Seam` (`AGENTS.md` § End-to-end seam)."""
     sb.set_seam("true")
     text = read(Path(sb.repo, "AGENTS.md")) + deploy_line + "\n" + owed_line
     write(Path(sb.repo, "AGENTS.md"), text)

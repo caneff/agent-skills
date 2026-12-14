@@ -36,7 +36,21 @@ if os.path.exists(f"{fix}/fail-{noun}"):
     sys.stderr.write("gh: HTTP 401\\n")
     sys.exit(1)
 arg = lambda f: a[a.index(f) + 1] if f in a else None
-if noun == "workflow":
+if noun == "api":
+    # `gh api --paginate --slurp users/<owner>/repos`: a list of pages, from repos.json
+    if not a[-1].startswith("users/caneff/repos"):
+        sys.exit(f"unexpected api path: {a[-1]}")
+    # As gh does: one page without --paginate, concatenated arrays without --slurp.
+    raw = open(f"{fix}/repos.json").read()
+    if "--slurp" in a and "--paginate" not in a:
+        sys.exit("--paginate required when passing --slurp")
+    if "--slurp" in a:
+        print(raw)
+    elif "--paginate" in a:
+        print("".join(json.dumps(p) for p in json.loads(raw)))
+    else:
+        print(json.dumps(json.loads(raw)[0]))
+elif noun == "workflow":
     names = sorted({r["workflowName"] for r in json.load(open(f"{fix}/run.json"))})
     print(json.dumps([{"name": n, "state": "active"} for n in names]))
 elif noun == "run":
@@ -92,7 +106,7 @@ class World:
         git(self.repo, "commit", "-q", "-m", "init")
         git(self.repo, "push", "-q", "-u", "origin", "main")
         git(self.repo, "remote", "set-head", "origin", "main")
-        self.gh(pr=[], prmerged=[], issue=[], run=[])
+        self.gh(pr=[], prmerged=[], issue=[], run=[], repos=[[]])
 
     def gh(self, **nouns):
         for noun, data in nouns.items():
@@ -167,6 +181,7 @@ def test_clean_repo_reports_every_check_as_ran_and_exits_zero(world):
         "unlabelled tickets",
         "bot tickets",
         "ignored folders",
+        "PR creation policy",
     ):
         assert section(r.stdout, name).strip() == "none", name
 
@@ -181,6 +196,7 @@ def test_no_gh_on_path_says_the_gh_checks_did_not_run_never_none(world):
         "scheduled runs",
         "unlabelled tickets",
         "bot tickets",
+        "PR creation policy",
     ):
         body = section(r.stdout, name)
         assert body.startswith("did not run:"), (name, body)

@@ -25,7 +25,9 @@ the PR and tries it again later, as `drain/CONTRACT.md` states
 (#2035). A worker's own run and a session controller's merge run read it
 the same way (`implement/references/review.md` § Review step 3 and
 `implement/references/merge-seam.md` § The seam at merge,
-#2038). Every other non-zero exit is a failed build. A repo's step that
+#2038). Every other non-zero exit is a failed build, and `FAIL <name>` and
+`PASS <name>` output lines are what let drain say which failures were already red
+on main (`drain/CONTRACT.md`). A repo's step that
 cannot run now, such as a live check while OBS streams, exits 75 and prints
 why as its last line, which becomes the PR's `deferred:` note.
 

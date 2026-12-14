@@ -61,20 +61,26 @@ def read_clumps(path, live=False, closure=True):
     return clumps
 
 
-def without_settled(candidates, run):
-    """`(kept, skipped)`: the candidates minus those whose lowest ticket is a
-    clump this run has landed or closed, and those lowest tickets in the
-    candidates' order. The candidates file is the frozen set and the run file
-    is the progress, so a finished clump is not offered again (#1313)."""
-    done = {entry["tickets"][0] for entry in run["clumps"] if runfile.settled(entry)}
-    kept, skipped = [], []
+def without_claimed(candidates, run):
+    """`(kept, landed, in_flight)`: the candidates the run has not claimed,
+    then the lowest tickets of the ones skipped, each list in the candidates'
+    order. The candidates file is the frozen set and the run file is the
+    progress, so a finished clump is not offered again (#1313). `landed` is
+    the candidates sharing any ticket with a clump landed or closed;
+    `in_flight` is those sharing one with an unsettled clump, which has a
+    worker already (#2623)."""
+    done, live = set(), set()
+    for entry in run["clumps"]:
+        (done if runfile.settled(entry) else live).update(entry["tickets"])
+    kept, landed, in_flight = [], [], []
     for candidate in candidates:
-        lowest = key_of(candidate)
-        if lowest in done:
-            skipped.append(lowest)
+        if done.intersection(candidate["tickets"]):
+            landed.append(key_of(candidate))
+        elif live.intersection(candidate["tickets"]):
+            in_flight.append(key_of(candidate))
         else:
             kept.append(candidate)
-    return kept, skipped
+    return kept, landed, in_flight
 
 
 def load_run(run_id, root=None):

@@ -3,7 +3,8 @@ and which Python is test code.
 
 A Python file is test code by its path (`*_test.py`, `conftest.py`, under `tests/` or a
 `fixtures/` directory) or by opting in with a line of its own, `# test-only: <whose helper>`.
-A helper module split out of a test file takes the line."""
+A helper module split out of a test file takes the line; `unmarked_helper_test.py` fails one
+that only suites import and that lacks it."""
 
 import io
 import os
@@ -19,6 +20,18 @@ GIT_ENV = {
     "HOME": "/nonexistent",
     "GIT_CONFIG_NOSYSTEM": "1",
 }
+
+
+def seed_repo(root, files):
+    """Make `root` a git repo that tracks `files`, a `{path: text}` map, and return it
+    as a string."""
+    subprocess.run(["git", "init", "-q"], cwd=root, env=GIT_ENV, check=True)
+    for rel, text in files.items():
+        p = Path(root, rel)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+    subprocess.run(["git", "add", "-A"], cwd=root, env=GIT_ENV, check=True)
+    return str(root)
 
 
 def tracked(root, *pathspecs):
@@ -60,10 +73,14 @@ def is_suite_code(root, path):
     return name.endswith("_test.py") or name == "conftest.py" or opted_in(root, path)
 
 
+def in_fixtures(path):
+    """Whether `path` sits under a `fixtures/` directory."""
+    return "fixtures" in path.split("/")[:-1]
+
+
 def is_test_code(root, path):
     """Whether the tracked Python file `path` under `root` is test code."""
-    dirs = path.split("/")[:-1]
-    return dirs[:1] == ["tests"] or "fixtures" in dirs or is_suite_code(root, path)
+    return path.startswith("tests/") or in_fixtures(path) or is_suite_code(root, path)
 
 
 def production_python(root):

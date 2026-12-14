@@ -10,8 +10,8 @@ full gate on GitHub on a daily schedule, so no seam runs locally and the night
 is the latest scheduled run of that workflow on `<default>` (`gh run list
 --workflow <file> --event schedule`), whatever its status. Without
 `--workflow` the repo runs locally, whatever its workflows hold: its `**Seam**`
-command, as `AGENTS.md` § End-to-end seam declares it, runs on the tip in a
-throwaway worktree. Either way the night is one of three outcomes:
+command (`AGENTS.md` § End-to-end seam), runs on the tip in a throwaway
+worktree. Either way the night is one of three outcomes:
 
     green          the seam exited 0, printed something itself (`npm ci`'s
                    output before it does not count), and no line starts

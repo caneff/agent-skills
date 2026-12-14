@@ -100,6 +100,7 @@ def test_anchor_on_a_spec_that_waits_on_an_upstream_spec_is_refused_2301(sb):
     _cross_spec_state(sb, SPEC)
     r = sb.drain("--anchor", "10", "--once")
     assert r.returncode == 1
+    assert "Traceback" not in r.stderr, r.stderr
     assert "--anchor #10 waits on spec #20" in r.stdout + r.stderr
     assert sb.dispatch_runs() == []
 

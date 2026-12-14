@@ -247,7 +247,15 @@ def test_work_hands_a_spec_over_after_the_resume_without_a_second_try(d, monkeyp
         )
 
     ctx = type(
-        "Ctx", (), {"repo": "o/r", "root": "/x", "log_dir": "/l", "tracker": None}
+        "Ctx",
+        (),
+        {
+            "repo": "o/r",
+            "root": "/x",
+            "default": "main",
+            "log_dir": "/l",
+            "tracker": None,
+        },
     )()
     monkeypatch.setattr(drain_worker, "wait_for_worker", wait)
     monkeypatch.setattr(drain_dispatch, "dispatch", lambda ctx, bundle, kind: None)

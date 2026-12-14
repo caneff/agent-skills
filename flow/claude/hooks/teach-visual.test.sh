@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Contract test for teach-visual.sh: the first `zed` or image-opener call
-# (`wslview` and its kin) answers with VISUAL-INSPECTION.md § Showing me a
+# (`wslview` and its kin) answers with ../VISUAL-INSPECTION.md § Showing me a
 # file, the first `shot-scraper` call with § Reading a rendered page yourself,
 # each once per session.
 # Run: bash flow/claude/hooks/teach-visual.test.sh

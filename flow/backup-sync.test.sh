@@ -15,34 +15,8 @@ set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fails=0
 
-tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-
-# A scratch repo: backup-sync.sh's own dir doubles as the git repo `--commit`
-# operates on ($here inside the script), so each case gets its own git-init'd
-# copy rather than ever touching this real checkout.
-scratch_repo() { # scratch_repo <dir> -> writes a patched backup-sync.sh + fixtures, git-inits it
-  local dir="$1"
-  mkdir -p "$dir/claude" "$dir/vscode" "$dir/fake-vscode" "$dir/agy"
-  printf '{"agy":"repo"}\n' > "$dir/agy/settings.json"
-  printf '{"env":{}}\n' > "$dir/claude/settings.json"
-  printf '{"vscode":true}\n' > "$dir/vscode/settings.json"
-  # The real live path is a pre-existing file the glob matches; a glob over a
-  # not-yet-created path matches nothing, so the redirected fake live file
-  # has to already exist too, or every case below silently skips it. Starts
-  # identical to the repo copy (already "synced") so a case that only cares
-  # about claude/settings.json doesn't pick up a spurious vscode commit too.
-  printf '{"vscode":true}\n' > "$dir/fake-vscode/settings.json"
-  # Redirect the one entry whose live path is absolute and machine-real.
-  sed 's#/mnt/c/Users/\*/AppData/Roaming/Code/User/settings.json#'"$dir"'/fake-vscode/settings.json#' \
-    "$here/backup-sync.sh" > "$dir/backup-sync.sh"
-  chmod +x "$dir/backup-sync.sh"
-  cp "$here/settings-hook-drops.sh" "$dir/settings-hook-drops.sh"
-  git -C "$dir" init -q
-  . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../tests/fixture-identity.sh"
-  fixture_identity "$dir" "$tmp" || exit 2
-  git -C "$dir" add -A
-  git -C "$dir" commit -q -m base
-}
+# shellcheck source=backup-sync-fixture.sh
+. "$here/backup-sync-fixture.sh"
 
 # --restore must not touch a symlinked settings.json: it is no longer in the
 # manifest, install.sh owns the link, and a copy through it would clobber

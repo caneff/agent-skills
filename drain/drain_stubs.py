@@ -135,6 +135,8 @@ if env.get("RESET_TO_OLD"):
 open("work-%s.txt" % n, "w").write("built\n")
 if env.get("PR_AGENTS"):
     open("AGENTS.md", "w").write(env["PR_AGENTS"])
+if env.get("PR_EDIT"):  # the PR changes a file main already has
+    open(env["PR_EDIT"], "a").write("# pr\n")
 subprocess.run(["git", "add", "."], check=True)
 subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "build %s" % n], check=True)
 subprocess.run(["git", "push", "-q", "-f", "origin", "HEAD:" + branch], check=True)

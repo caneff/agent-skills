@@ -263,8 +263,10 @@ def test_pr_up_takes_a_pr_or_clear_but_not_both_and_not_neither(cache, cli):
     )
     both = cli("pr-up", "r-pr8", "--clump", "1095", "--pr", "1160", "--clear")
     assert both.returncode != 0 and "not allowed with" in both.stderr, both
+    assert "Traceback" not in both.stderr, both.stderr
     neither = cli("pr-up", "r-pr8", "--clump", "1095")
     assert neither.returncode != 0 and "required" in neither.stderr, neither
+    assert "Traceback" not in neither.stderr, neither.stderr
     assert runfile.load("r-pr8", cache)["clumps"][0]["pr_up"] is None
 
 
@@ -346,6 +348,7 @@ def test_waive_refuses_the_shared_file_hold_2357(cache, cli):
         "waive", "run-w", "--ticket", "901", "--hold", "shared-file", "--reason", "x"
     )
     assert got.returncode != 0, got
+    assert got.stderr.startswith("usage: runfile.py waive"), got.stderr
     assert runfile.load("run-w", cache)["waivers"] == []
 
 

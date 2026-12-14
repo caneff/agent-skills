@@ -7,11 +7,10 @@ reads file contents and paths, case-insensitively, over `git ls-files`.
 Exempt: the dated records (`docs/research`, `docs/adr`, the friction log).
 """
 
-import subprocess
 from pathlib import Path
 
 import pytest
-from tracked_scan import GIT_ENV, hits
+from tracked_scan import hits, seed_repo
 
 ROOT = str(Path(__file__).resolve().parent.parent)
 WORD = b"burn" + b"down"
@@ -37,16 +36,7 @@ def test_no_live_file_names_the_retired_skill():
 
 @pytest.fixture
 def repo(tmp_path):
-    def make(files):
-        subprocess.run(["git", "init", "-q"], cwd=tmp_path, env=GIT_ENV, check=True)
-        for rel, text in files.items():
-            p = tmp_path / rel
-            p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_text(text)
-        subprocess.run(["git", "add", "-A"], cwd=tmp_path, env=GIT_ENV, check=True)
-        return str(tmp_path)
-
-    return make
+    return lambda files: seed_repo(tmp_path, files)
 
 
 def test_the_word_in_a_live_file_is_found_in_any_case(repo):

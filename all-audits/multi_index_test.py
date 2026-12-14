@@ -187,8 +187,10 @@ def test_multi_index_with_nothing_stored_or_a_bad_id_exits_nonzero(tmp_path):
     assert (
         r.returncode == 1 and "20990101-000000" in r.stderr and "state.json" in r.stderr
     ), r.stderr
+    assert "Traceback" not in r.stderr, r.stderr
     r = _multi_index(env, "../alpha")
     assert r.returncode == 1 and "not a sweep id" in r.stderr, r.stderr
+    assert "Traceback" not in r.stderr, r.stderr
 
 
 def _old_multi_page(tmp, sweep_id):

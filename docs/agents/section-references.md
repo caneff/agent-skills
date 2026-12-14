@@ -1,6 +1,7 @@
 # Section references
 
-A cross-reference to a heading in Markdown prose is written `§ <Heading>`.
+A cross-reference to a heading is written `§ <Heading>`, in Markdown prose and
+in a code comment or docstring.
 `tests/check-section-references.py` checks every tracked Markdown file except
 `docs/research/`, `tests/fixtures/`, `docs/agents/friction-log.md` and
 `docs/agents/ablations.md`, and fails the suite on a reference that does not
@@ -10,6 +11,49 @@ resolves here. The ablations log is dated history too: it names sections as
 they were when each entry was written, and is kept as written. Neither is
 read for references; a reference from another file into one still resolves
 against its headings.
+
+Comments and docstrings in tracked source files are checked too (#2597), under
+Comments and docstrings. The section after it is Markdown's rule for the target
+file; the name and step locator rules are shared.
+
+## Comments and docstrings
+
+- **What is read.** Python comments and module, class and function docstrings;
+  whole-line `#` comments in shell; whole-line `//` comments (`///` and `//!`
+  too) in Rust and JavaScript. The files are `.py`, `.sh`, `.rs`, `.js`, `.mjs`
+  and scripts with no suffix whose shebang names one of those languages. String
+  literals are data; a `#` line in a shell heredoc body is read as a comment. A
+  Python file that does not parse fails. `docs/research/` and `tests/fixtures/`
+  are skipped.
+- **Wrapping.** A block (consecutive comment lines, or a docstring paragraph)
+  is folded to one line, so a pointer may wrap anywhere. The name therefore
+  runs on into the next line: put punctuation right after it.
+- **Which file.** Only a pointer whose sentence names a `.md` file is checked:
+  the last one before the sign. With none before it, `<sign> <Heading> of
+  <file>.md` names it. The path resolves as in Markdown, and one that resolves
+  to no tracked file fails, so write more than a bare file name when the file is
+  in another directory. A URL is not a path. A pointer naming no file is not
+  read.
+- **Quoted names.** `<file>.md "<Heading>"` is checked too (#2694), with an
+  optional comma after the file name. The quoted name must start a heading of
+  that file or a bold lead-in (bold that opens a paragraph, list item or
+  quote), matched as in § The name, with no ambiguity failure. The path
+  resolves as above. Any comment in that shape is read as a pointer, a usage
+  line quoting an argument after a `.md` file included: reword it.
+- **Known limits.** Only the name is checked: text that moves out from under a
+  heading or lead-in that stays is not caught. Trailing comments in shell, Rust and JavaScript, and
+  `/* */` comments, are not read. A file in another repo cannot be named.
+
+## Quoted pointers
+
+A heading of the same file may also be named in quotes: `see "<Heading>" below`
+or `above`, with an optional `the` and `section`. The checker fails one whose
+file has no heading that starts with the name, matched as in § The name,
+with no ambiguity failure. The pointer may wrap across lines. Only `see` makes
+a quoted phrase a pointer, so a quoted label or message before `below` is not
+read, and neither is a pointer written as code. The same files are exempt as
+for the section sign. This form is not read in comments and docstrings (they have
+Quoted names), and it cannot name another file: use the section sign for that.
 
 ## Which file a reference points at
 

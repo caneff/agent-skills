@@ -162,6 +162,7 @@ def test_the_cli_sweep_refuses_a_box_with_no_herdr_rather_than_reporting_death(t
         env=env,
     )
     assert got.returncode == 1, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert "herdr is not on PATH" in got.stderr, got.stderr
     assert "unreachable" not in got.stdout, got.stdout
 

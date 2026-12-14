@@ -18,7 +18,7 @@ def test_a_failed_bundle_hands_every_claimed_ticket_to_chris_in_one_line(sb):
         assert "in-progress" not in sb.labels(n)
         assert st["issues"][str(n)]["assignees"] == []
         assert "still a draft" in sb.handed_comment(n)[0]
-        assert "\n" not in sb.handed_comment(n)[0]
+        assert "\n" not in sb.handed_comment(n)[0].split("\n\nWhat was tried:")[0]
     assert sb.labels(3) == ["ready-for-agent"]
     assert "handed to Chris:\n  #1 #2  " in r.stdout
 

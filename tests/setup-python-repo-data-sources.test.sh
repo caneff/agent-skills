@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # #2438: the AGENTS.md template carries a `## Data sources` slot (logs, running
-# page, database, tracker, a command each) and setup-python-repo § 7 fills it.
+# page, database, tracker, a command each), filled by
+# setup-python-repo/SKILL.md § 7.
 # all.sh: prose-check (reads setup-python-repo)
 #
 # Blind to: whether a model fills the slot with commands that work.

@@ -37,6 +37,7 @@ def test_dispatch_without_an_in_flight_snapshot_is_refused(tmp):
         timeout=60,
     )
     assert got.returncode != 0, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert "--in-flight" in got.stderr, got.stderr
     assert "dispatch  #" not in got.stdout, got.stdout
 
@@ -83,6 +84,7 @@ def test_dispatch_refuses_a_clump_the_run_file_has_no_job_for_1107(tmp):
         env=env,
     )
     assert got.returncode == 1, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert "#351 is live with no job record" in got.stderr, got.stderr
 
 
@@ -208,6 +210,7 @@ def test_dispatch_names_runfile_clump_for_an_unregistered_clump_1126(tmp):
         env=env,
     )
     assert got.returncode == 1, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert "#777" in got.stderr and "runfile.py clump" in got.stderr, got.stderr
     assert "no job record" not in got.stderr, got.stderr
     # A registered clump with no job still names `job`.
@@ -233,6 +236,7 @@ def test_dispatch_names_runfile_clump_for_an_unregistered_clump_1126(tmp):
         env=env,
     )
     assert got.returncode == 1, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert "#888 is live with no job record" in got.stderr, got.stderr
     assert "not registered" not in got.stderr, got.stderr
 
@@ -264,6 +268,7 @@ def test_dispatch_names_the_overlap_when_an_unregistered_key_shares_tickets(tmp)
         env=env,
     )
     assert got.returncode == 1, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert "#300" in got.stderr and "#351" in got.stderr, got.stderr
     assert "overlaps" in got.stderr, got.stderr
     assert "runfile.py clump" not in got.stderr, got.stderr
@@ -295,6 +300,7 @@ def test_dispatch_refuses_when_only_the_in_flight_file_carries_the_job_1107(tmp)
         env=env,
     )
     assert got.returncode == 1, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert "#351 is live with no job record" in got.stderr, got.stderr
 
 
@@ -370,6 +376,7 @@ def test_dispatch_requires_a_run_id_1107(tmp, empty_live):
         timeout=60,
     )
     assert got.returncode != 0, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert "--run" in got.stderr, got.stderr
     assert "dispatch  #500" not in got.stdout, got.stdout
 

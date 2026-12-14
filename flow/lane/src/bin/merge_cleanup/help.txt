@@ -127,10 +127,13 @@ An ignored directory is judged by what it holds, never by its entry: git
 collapses one to a single line whether it is empty or holds hundreds. A
 directory with no file anywhere beneath it loses nothing, so it never
 refuses — it goes with the worktree, and the run prints one line naming it.
-One holding files refuses with their true count and their real names, so
---discard is never approved against a number that understates the loss. A
-directory the walk cannot read is not known to be empty, so it still
-refuses.
+One holding files refuses with their true count, so --discard is never
+approved against a number that understates the loss. A directory the walk
+cannot read is not known to be empty, so it still refuses.
+
+A refusal, a --dry-run blocker and a --sweep skip name a few ignored files;
+past that they print counts per top directory and some example names. The
+--discard line names every ignored file it destroys.
 
 Merged means landed on the default branch, by a merged PR whose head is the
 tip or has the tip as an ancestor (#2140: `gh pr update-branch` moves the

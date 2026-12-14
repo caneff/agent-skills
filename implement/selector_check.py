@@ -3,9 +3,9 @@
 the repo's per-change command, and the evidence a merge leaves on its PR.
 
 `command --root <dir>` prints the command every per-change run uses: the
-`**Narrowed**` command of `<dir>/AGENTS.md` § End-to-end seam when one is
-declared, otherwise its `**Seam**` command. It exits 1, printing nothing on
-stdout and the gap on stderr, when there is no `AGENTS.md` or no such section,
+`**Narrowed**` command in `<dir>` (AGENTS.md § End-to-end seam) if one is
+declared, else its `**Seam**` command. It exits
+1, printing nothing on stdout and the gap on stderr, when there is no `AGENTS.md` or no such section,
 when the section declares neither line, or when the line it would use names no
 command: a guessed command is the absent answer read as a benign one
 (`AGENTS.md` § Recurring defect classes, class 1). With `--rev <rev>` it reads
