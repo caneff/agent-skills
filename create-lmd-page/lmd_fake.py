@@ -184,7 +184,8 @@ DATE_FIELDS = ("day", "month", "year", "hour", "min", "sec")
 
 
 UPLOAD_FORM = re.compile(r'<form class="upload".*?</form>', re.S)
-assert len(UPLOAD_FORM.findall(UPLOAD_PAGE)) == 1, "one upload form in the fixture"
+_forms = len(UPLOAD_FORM.findall(UPLOAD_PAGE))
+assert _forms == 1, f"upload forms in the fixture: {_forms}"
 
 
 def _upload_page(rows, form=True):

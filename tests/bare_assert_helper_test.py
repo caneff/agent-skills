@@ -20,19 +20,31 @@ from pathlib import Path, PurePosixPath
 import pytest
 from tracked_scan import in_fixtures, module_names, seed_repo, tracked
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "implement-spec"))
-from repo_scan import ClosureError, imported_modules
-
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "implement-spec"))
+from repo_scan import ClosureError, imported_modules
 
 
 def rewritten(path):
     """Whether pytest rewrites the file at `path` itself: a `conftest.py`, or a name
     matching its default `python_files`."""
     name = PurePosixPath(path).name
-    return name == "conftest.py" or (
-        name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py"))
+    return (
+        name == "conftest.py" or name.startswith("test_") or name.endswith("_test.py")
     )
+
+
+def relative_imports(path, source):
+    """The modules the file at `path` imports relatively, named from the repo root.
+    `imported_modules` reads absolute imports only."""
+    names = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.ImportFrom) and node.level:
+            parts = list(PurePosixPath(path).parts[: -node.level])
+            parts += node.module.split(".") if node.module else []
+            names += [".".join([*parts, alias.name]) for alias in node.names]
+            names.append(".".join(parts))
+    return names
 
 
 def registered(source):
@@ -55,7 +67,7 @@ def offenders(root):
     sources = {p: Path(root, p).read_text(encoding="utf-8") for p in paths}
     importers = {}
     for path, source in sources.items():
-        for module in imported_modules(path, source):
+        for module in imported_modules(path, source) + relative_imports(path, source):
             importers.setdefault(module, set()).add(path)
     users = {
         p: set().union(*(importers.get(n, ()) for n in module_names(p))) for p in paths
@@ -77,9 +89,15 @@ def offenders(root):
     }
 
     def is_registered(path):
+        # A registered package covers its submodules, as pytest reads it.
+        covering = {
+            ".".join(parts[:end])
+            for parts in (name.split(".") for name in module_names(path))
+            for end in range(1, len(parts) + 1)
+        }
         return all(
             any(
-                conftests.get(above, set()) & set(module_names(path))
+                conftests.get(above, set()) & covering
                 for above in PurePosixPath(suite).parents
             )
             for suite in reach[path]
@@ -136,6 +154,27 @@ REGISTER = "import pytest\npytest.register_assert_rewrite('stubs')\n"
                 "a/x_test.py": USE,
                 "b/y_test.py": USE,
             },
+            ["a/stubs.py:2"],
+        ),
+        # a registered package covers its submodules
+        (
+            {
+                "a/stubs.py": BARE,
+                "conftest.py": REGISTER.replace("'stubs'", "'a'"),
+                "x_test.py": "from a import stubs\n",
+            },
+            [],
+        ),
+        (
+            {"a/stubs.py": BARE, "a/x_test.py": "from . import stubs\n"},
+            ["a/stubs.py:2"],
+        ),
+        (
+            {"a/stubs.py": BARE, "a/x_test.py": "from .stubs import check\n"},
+            ["a/stubs.py:2"],
+        ),
+        (
+            {"a/stubs.py": BARE, "a/b/x_test.py": "from .. import stubs\n"},
             ["a/stubs.py:2"],
         ),
         # another module's registration
