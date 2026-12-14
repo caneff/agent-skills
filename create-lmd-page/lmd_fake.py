@@ -1,3 +1,4 @@
+# test-only: the lmd_driver and tinyurl suites' fake LMD
 """The fake LMD that `lmd_driver.mjs`'s suites (`lmd_driver_test.py`, `lmd_driver_edit_test.py`) and
 `tinyurl_test.py` drive: the served pages, the headless Chromium and the driver run. It holds no tests.
 
