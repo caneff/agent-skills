@@ -24,7 +24,6 @@ implement-spec/agents.py
 implement-spec/closure.py
 implement-spec/closure_test.py
 implement/fix_check_test.py
-implement/pr_settle_test.py
 implement/selector_check.py
 implement/selector_check_test.py
 multi-axis-code-review/witness-check.sh
