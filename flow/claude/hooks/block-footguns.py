@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Footgun guard (PreToolUse, Bash): refuse four command shapes that destroy,
+"""Footgun guard (PreToolUse, Bash): refuse five command shapes that destroy,
 hang or get denied, and say what to run instead. Exit 2 with the reason on
 stderr blocks; every other path of the guard exits 0.
 
@@ -50,6 +50,11 @@ wrap-background-jobs.sh (`starts_job_run`), and `--git-hook-bypass` exits 3 or
    directory a `settings.json` is moved into. Plain `cp`, a redirect, and any
    edit of the real file under `flow/claude/` write through the link and pass.
    A relative spelling after a `cd` is not seen.
+
+5. `pkill -f` (#2626). It matches whole command lines, and the shell running
+   the call holds the pattern in its own, so it kills that shell (exit 144).
+   Refused: `-f`, alone or in a cluster, or `--full`, on a `pkill` that runs.
+   `pgrep -f` kills nothing and passes.
 
 A failure of the guard itself is said out loud (a systemMessage, exit 0): a
 guard that crashed quietly would read as a command with nothing wrong in it.
@@ -752,7 +757,44 @@ def replaces_settings_link(scan):
     return False
 
 
-# ---- main ----
+# ---- guard 5: pkill -f ----
+
+# pkill's short options whose value is the rest of the word, else the next one.
+PKILL_VALUE = set("dFgGPrstuU")
+
+
+def matches_full_line(args):
+    """True when these pkill arguments hold `-f` or `--full`."""
+    i = 0
+    while i < len(args):
+        a = args[i]
+        i += 1
+        if a == "--":
+            return False
+        if a.startswith("--"):
+            if len(a) > 2 and "--full".startswith(a):
+                return True
+        # `-HUP` is a signal, not a cluster with `-U` in it.
+        elif a.startswith("-") and not re.fullmatch(r"-[A-Z0-9+]{2,}", a):
+            for k, ch in enumerate(a[1:], 1):
+                if ch == "f":
+                    return True
+                if ch in PKILL_VALUE:
+                    if k == len(a) - 1:
+                        i += 1
+                    break
+    return False
+
+
+def pkill_full(scan):
+    """True when some command in `scan` runs `pkill -f`."""
+    if "pkill" not in scan:
+        return False
+    for words, _, _, _ in scan_commands(scan):
+        rest = launched(words)
+        if rest and Path(rest[0]).name == "pkill" and matches_full_line(rest[1:]):
+            return True
+    return False
 
 
 # ---- readers for the other hooks ----
@@ -1045,6 +1087,16 @@ def main():
                 "there detaches the live config from the repo. Edit it in place "
                 "instead: the Edit tool on the file, `cp` or a redirect "
                 "(both write through the link), or `sed -i --follow-symlinks`.",
+                file=sys.stderr,
+            )
+            return 2
+        if pkill_full(scan):
+            print(
+                f"BLOCKED: '{command[:200]}' runs pkill -f, which matches the "
+                "shell running this call (its command line holds the pattern) "
+                "and kills it. List first, in its own Bash call: `ps -eo "
+                "pid,args --no-headers | grep '[p]attern'`. Then `kill <pid>` "
+                "in another.",
                 file=sys.stderr,
             )
             return 2

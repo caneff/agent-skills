@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Contract test for block-footguns.py: synthetic PreToolUse JSON on stdin ->
-# exit 0 (allow) or exit 2 + message on stderr (block). Four guards:
+# exit 0 (allow) or exit 2 + message on stderr (block). Five guards:
 #   #1860/#2377 a bare `rg` (no path, stdin not supplied) that the `rg` shell
 #         function cannot reach hangs on the harness stdin;
 #   #1704 a Python `open(p,'w')` that reads p in the same statement empties p;
 #   #1923 a backtick command substitution trips Claude Code's built-in rm check;
 #   #2047 mv/install/ln/cp --remove-destination/sed -i/perl -i onto
-#         ~/.claude/settings.json replaces its symlink.
+#         ~/.claude/settings.json replaces its symlink;
+#   #2626 `pkill -f` matches the session's own shell and kills it.
 # Run: bash flow/claude/hooks/block-footguns.test.sh
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -265,6 +266,32 @@ allows "sed -e script containing an i" "sed -es/i/x/ ~/.claude/settings.json"
 allows "perl -Mstrict reads" "perl -Mstrict -ne 'print' ~/.claude/settings.json"
 allows "perl -I path reads" "perl -I/usr/lib -ne 'print' ~/.claude/settings.json"
 export HOME="$real_home"
+
+# ---- pkill -f (#2626) ----
+kp="kill <pid>"
+blocks "pkill -f" 'pkill -f "zb.py hunt"' "$kp"
+blocks "pkill -f names the listing" 'pkill -f foo' "ps -eo pid,args"
+blocks "pkill --full" 'pkill --full foo' "$kp"
+blocks "pkill -f in a cluster" 'pkill -9f foo' "$kp"
+blocks "pkill -f after a signal" 'pkill -TERM -f foo' "$kp"
+blocks "pkill -f after the pattern" 'pkill foo -f' "$kp"
+blocks "pkill -f after a value flag" 'pkill -u me -f foo' "$kp"
+blocks "pkill -f under sudo" 'sudo pkill -f foo' "$kp"
+blocks "pkill -f under timeout" 'timeout 5 pkill -f foo' "$kp"
+blocks "pkill -f by path" '/usr/bin/pkill -f foo' "$kp"
+blocks "pkill -f later in the command" 'cd /x && pkill -f foo; echo done' "$kp"
+blocks "pkill -f in bash -c" "bash -c 'pkill -f foo'" "$kp"
+blocks "pkill -f in a substitution" 'echo $(pkill -f foo)' "$kp"
+allows "pkill by name" 'pkill foo'
+allows "pkill by parent with a signal" 'pkill -TERM -P 123'
+allows "pkill -F pidfile" 'pkill -F /run/x.pid'
+allows "pkill value flag holding an f" 'pkill -ufred foo'
+allows "pkill -f after --" 'pkill -- -f'
+allows "pgrep -f kills nothing" 'pgrep -f foo'
+allows "pkill -f quoted as text" 'git commit -m "never pkill -f"'
+allows "pkill -f in a heredoc body" 'cat > n.md <<EOF
+pkill -f foo
+EOF'
 
 terminates() { # terminates <name> <command>: the guard answers, whatever its verdict
   run "$2"
