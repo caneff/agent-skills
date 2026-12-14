@@ -119,14 +119,14 @@ pub fn quiet_code_bounded(program: &str, args: &[&str], timeout: Duration) -> Re
     }
 }
 
-/// [`super::status`], bounded: stdin, stderr and (unless `drop_stdout`) stdout are
-/// this process's own, so the operator sees the command's output as it runs,
-/// and the child's process group is killed past `timeout`. Its own group
-/// means a command reading the terminal (a credential prompt) is stopped
+/// [`super::status`], bounded: stdin, stderr and (unless `drop_stdout`)
+/// stdout are this process's own, so the operator sees the command's output as
+/// it runs, and the child's process group is killed past `timeout`. Its own
+/// group means a command reading the terminal (a credential prompt) is stopped
 /// rather than answered, and so fails at the bound; and Ctrl-C reaches this
-/// process but not the child, which is left running. Both are accepted
-/// costs of a bound that can kill the whole group. `Err` names the command
-/// and why: it timed out, or it could not be spawned.
+/// process but not the child, which is left running. Both are accepted costs
+/// of a bound that can kill the whole group. `Err` names the command and why:
+/// it timed out, or it could not be spawned.
 pub fn status_bounded(program: &str, args: &[&str], drop_stdout: bool, timeout: Duration) -> Result<bool, String> {
     let command = format!("{program} {}", args.join(" "));
     let mut cmd = Command::new(program);
@@ -144,6 +144,9 @@ pub fn status_bounded(program: &str, args: &[&str], drop_stdout: bool, timeout: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // The hang tests exec `sleep` directly; the note above the hang tests in
+    // `bounded.rs` says why.
 
     #[test]
     fn quiet_stdout_timeout_returns_none_on_a_hang_rather_than_the_bound_never_firing() {
