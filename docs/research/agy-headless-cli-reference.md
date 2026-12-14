@@ -388,15 +388,28 @@ dependencies,ponytail-audit` on a plain clone of sudoku-kit at `5d48667` finishe
 Neither transcript holds `sandbox setup:`, "There were sandbox errors" or a `BypassSandbox`
 call, and `auditlib.py --applicable` exited 0 from the shell.
 
-No setting turns the shell sandbox off (probed 2026-12-14, `agy -p` three times in a scratch
-directory under `/tmp`, one command each: write `/tmp`, `curl` a URL, count `~/.ssh`).
-With no `--settings`, and with `--settings '{"enableTerminalSandbox":false}'`, the result was
-the same: no network (`Could not resolve host`), `~/.ssh` listed as empty, and both answers said
-the command ran in the sandbox. `agy` accepted that key and ignored it.
-`--settings '{"disableSandbox":true}'` was refused: `unknown setting "disableSandbox"`. Both
-names came from strings in the `agy` binary. The write to `/tmp` succeeded in both runs, which
-may be because the workspace was under `/tmp`. So the only way a command leaves the sandbox on
-this account is `BypassSandbox` on that command.
+The sandbox is on because headless `agy` runs in `auto` mode, and `auto` mode turns the
+terminal sandbox on whatever `enableTerminalSandbox` says (docs:
+https://antigravity.google/docs/cli/sandbox and https://antigravity.google/docs/cli/settings,
+read 2026-12-14; `enableTerminalSandbox` defaults to `false`). Outside `auto` mode the sandbox
+is off unless that key or `--sandbox` turns it on.
+
+Probed 2026-12-14 on `agy` 1.5.30, one `agy -p` each in a scratch directory, one command:
+`curl` a URL, count `~/.ssh`, write `~/.cache`.
+
+| Launch | Network | `~/.ssh` entries | `~/.cache` write |
+|---|---|---|---|
+| no mode flag (`auto`) | `Could not resolve host` | 0 | not tried |
+| `--settings '{"enableTerminalSandbox":false}'` | `Could not resolve host` | 0 | not tried |
+| `--mode accept-edits` | HTTP 200 | 5 | written |
+| `--settings '{"agentMode":""}'` | HTTP 200 | 5 | written |
+| `--settings '{"toolPermission":"always-proceed"}'` | HTTP 200 | 5 | written |
+
+`agy_audit.bypass_reason` found no `BypassSandbox` call in the last three transcripts, so the
+commands ran unsandboxed by mode, not by bypass. `--settings '{"disableSandbox":true}'` is
+refused: `unknown setting "disableSandbox"`. Outside `auto` mode commands follow
+`toolPermission` (`request-review` by default), so a headless run needs an allow rule for each
+tool it uses; these probes ran under the user's `command(*)` allow.
 
 ### The bypass check (#2637)
 
