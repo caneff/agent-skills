@@ -20,8 +20,9 @@ turning the ranking into a report.
 `audit.py`'s `normalize`. **TypeScript** repos (Vitest or Jest): a single
 tool, `@barney-media/crap-typescript-core`, via its `npx`-invoked CLI
 (`@barney-media/crap-typescript`), read by `audit.py`'s `normalize_ts`. Its
-coverage rule was verified to match this skill's exactly — see "TypeScript
-path" below — so both languages feed the same unmodified `score()`.
+coverage rule was verified to match this skill's exactly (see
+[`references/typescript.md`](references/typescript.md)), so both languages
+feed the same unmodified `score()`.
 
 **One pass, not two.** Unlike the vulture/mutmut/jscpd-backed audits in this
 family, CRAP's arithmetic is fully deterministic — there's no judgment call
@@ -64,9 +65,10 @@ suite isn't watching it at all.
    TypeScript if the scope has a `package.json` plus a `tsconfig.json` or
    `.ts`/`.tsx` source files and no Python project marker takes priority;
    a JavaScript-only repo (`package.json`, `.js`/`.mjs` sources, tests on
-   `node --test`) takes [`references/plain-node.md`](references/plain-node.md); Python
-   (`pyproject.toml`/`setup.py`/`.py` sources) otherwise. A mixed
-   repo audits both, one pass each, same report.
+   `node --test`) takes
+   [`references/plain-node.md`](references/plain-node.md); Python
+   (`pyproject.toml`/`setup.py`/`.py` sources) otherwise. A mixed repo audits
+   both, one pass each, same report.
 
    - **Python:** a `Makefile` target named `test`/`coverage`, a
      `test`/`coverage` script in `package.json` (a Python subproject driven
@@ -96,8 +98,9 @@ suite isn't watching it at all.
      start and end, and the coverage data. That stamp is `performance`'s
      recording: inside an all-audits sweep, pass your manifest path as
      `--sweep`, and `performance` reads this run instead of starting a second
-     suite. A sweep run that writes no JUnit file ([`references/typescript.md`](references/typescript.md))
-     still stamps why, so `performance` does not wait for one:
+     suite. A sweep run that writes no JUnit file
+     ([`references/typescript.md`](references/typescript.md)) still stamps
+     why, so `performance` does not wait for one:
      ```sh
      python3 ~/.agents/skills/performance/audit.py --record .scratch/crap-audit \
        --sweep <manifest path> --why "crap-typescript drives the run: no JUnit file"
