@@ -388,6 +388,16 @@ dependencies,ponytail-audit` on a plain clone of sudoku-kit at `5d48667` finishe
 Neither transcript holds `sandbox setup:`, "There were sandbox errors" or a `BypassSandbox`
 call, and `auditlib.py --applicable` exited 0 from the shell.
 
+No setting turns the shell sandbox off (probed 2026-12-14, `agy -p` three times in a scratch
+directory under `/tmp`, one command each: write `/tmp`, `curl` a URL, count `~/.ssh`).
+With no `--settings`, and with `--settings '{"enableTerminalSandbox":false}'`, the result was
+the same: no network (`Could not resolve host`), `~/.ssh` listed as empty, and both answers said
+the command ran in the sandbox. `agy` accepted that key and ignored it.
+`--settings '{"disableSandbox":true}'` was refused: `unknown setting "disableSandbox"`. Both
+names came from strings in the `agy` binary. The write to `/tmp` succeeded in both runs, which
+may be because the workspace was under `/tmp`. So the only way a command leaves the sandbox on
+this account is `BypassSandbox` on that command.
+
 ### The bypass check (#2637)
 
 No rule stops a bypass on this account (`deny: unsandboxed(*)` is refused as invalid), so the
