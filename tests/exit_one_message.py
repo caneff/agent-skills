@@ -1,5 +1,7 @@
 """The reader behind `exit_one_message_test.py`: which failed-run asserts stand alone."""
 
+# test-only: exit_one_message_test.py's reader
+
 import ast
 from pathlib import Path
 

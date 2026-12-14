@@ -3,7 +3,8 @@ and which Python is test code.
 
 A Python file is test code by its path (`*_test.py`, `conftest.py`, under `tests/` or a
 `fixtures/` directory) or by opting in with a line of its own, `# test-only: <whose helper>`.
-A helper module split out of a test file takes the line."""
+A helper module split out of a test file takes the line; `unmarked_helper_test.py` fails one
+that only suites import and that lacks it."""
 
 import io
 import os
