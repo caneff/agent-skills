@@ -35,12 +35,12 @@ declare -A COPIES=(
 # (#2413). Each live path here is one literal path, not a glob.
 declare -A SEED_ONLY=(["agy/settings.json"]=1)
 # The suites that read each file --commit stages, relative to this directory;
-# backup-sync.test.sh holds the list to the suites that name or scan each one.
+# backup-sync-gates.test.sh holds the list to the suites that name or scan each one.
 declare -A SUITES=(
   ["claude/settings.json"]="
     settings-lint.test.sh settings-rules.test.sh cron-check.test.sh
     install-check.test.sh install.test.sh bin/nvbroadcast-mcp-wait.test.sh
-    backup-sync.test.sh
+    backup-sync-gates.test.sh
     claude/hooks/name-slice-ask.test.sh claude/hooks/warn-ci-download.test.sh
     claude/hooks/warn-cwd-drift.test.sh claude/hooks/worker-send-refuse.test.sh
     ../tests/disclosure_levels_e2e_test.py
