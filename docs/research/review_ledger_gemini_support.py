@@ -3,7 +3,7 @@
 
 import json
 
-from review_ledger_support import finding, write_jsonl
+from review_ledger_transcript_support import finding, write_jsonl
 
 OUT_TWO = """[gemini] Starting Gemini task thread.
 # Gemini Adversarial Review
