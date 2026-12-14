@@ -18,16 +18,17 @@ status describes, on every call it sees (#2135).
 
 ## Killing a process
 
-A kill gets its own Bash call and nothing else. Never `pkill -f`/`pgrep -f`
-in a command line that names the target anywhere else — a heredoc writing the
-script, or a relaunch after the kill, both match and kill your shell (exit
-143/144); the footgun guard refuses `pkill -f`. Default: kill by PID from a separate
-`ps -eo pid,args --no-headers | grep '[p]attern'` listing. Bracketing
-(`'zb[.]py hunt'`) only stops the pattern matching itself — second line of
-defence, not the rule. Why: the kill takes out the shell running the rest
-of the step. When the shell dies mid-compound-command the later
-steps never ran: a file you "just wrote" may still hold its old contents, so
-re-read it before debugging what it does.
+A kill gets its own Bash call and nothing else. The footgun guard
+refuses `pkill -f`, and `pgrep -f` in a call that also kills. Never
+`pgrep -f` in a command line that names the target anywhere else — a
+heredoc writing the script, or a relaunch after the kill, both match
+(exit 143/144 when your shell is then killed). Default: kill by PID from
+a separate `ps -eo pid,args --no-headers | grep '[p]attern'` listing.
+Bracketing (`'zb[.]py hunt'`) only stops the pattern matching itself —
+second line of defence, not the rule. Why: the kill takes out the shell
+running the rest of the step. When the shell dies mid-compound-command
+the later steps never ran: a file you "just wrote" may still hold its
+old contents, so re-read it before debugging what it does.
 
 When Chris says stop, report it stopped only after the process table on both
 the WSL and the Windows side (`ps`, and `tasklist.exe` / `Get-Process` via

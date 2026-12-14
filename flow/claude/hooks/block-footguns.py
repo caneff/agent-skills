@@ -53,8 +53,10 @@ wrap-background-jobs.sh (`starts_job_run`), and `--git-hook-bypass` exits 3 or
 
 5. `pkill -f` (#2626). It matches whole command lines, and the shell running
    the call holds the pattern in its own, so it kills that shell (exit 144).
-   Refused: `-f`, alone or in a cluster, or `--full`, on a `pkill` that runs.
-   `pgrep -f` kills nothing and passes.
+   Refused: `-f`, alone or in a cluster, or `--full`, on a `pkill` that runs,
+   behind a launcher and its options or in a heredoc fed to a shell too; and
+   on a `pgrep` in a call that also runs `kill`, which signals the same
+   shell. A `pgrep -f` that only lists passes.
 
 A failure of the guard itself is said out loud (a systemMessage, exit 0): a
 guard that crashed quietly would read as a command with nothing wrong in it.
@@ -786,15 +788,59 @@ def matches_full_line(args):
     return False
 
 
-def pkill_full(scan):
-    """True when some command in `scan` runs `pkill -f`."""
-    if "pkill" not in scan:
-        return False
-    for words, _, _, _ in scan_commands(scan):
+# Programs and keywords that run the command named after their options.
+LAUNCHERS = PREFIX | WRAPPERS | {"setsid", "watch", "xargs", "job-run"}
+
+
+def args_of(words, name):
+    """The arguments of `name` when this simple command runs it, else None.
+    Every word before it must be a launcher, an option, the word after an
+    option (taken as its value), a number or an assignment, so
+    `sudo -u root pkill` runs pkill and `timeout 5 grep pkill` does not."""
+    after_option = False
+    for i, w in enumerate(words):
+        if Path(w).name == name:
+            return words[i + 1 :]
+        if w.startswith("-"):
+            after_option = True
+            continue
+        if not (
+            after_option
+            or Path(w).name in LAUNCHERS
+            or WRAPPER_ARG.match(w)
+            or ASSIGNMENT.match(w)
+        ):
+            return None
+        after_option = False
+    return None
+
+
+def full_match_kill(command, depth=0):
+    """"pkill" or "pgrep" when `command` runs `pkill -f`, or `pgrep -f` beside
+    a `kill`, else None."""
+    if "pkill" not in (bare := re.sub(r"""[\\'"]""", "", command)) and (
+        "pgrep" not in bare
+    ):
+        return None
+    listed, kills, shell_stdin = False, False, False
+    for words, _, stdin, _ in scan_commands(strip_heredocs(command)):
+        args = args_of(words, "pkill")
+        if args is not None and matches_full_line(args):
+            return "pkill"
+        args = args_of(words, "pgrep")
+        listed = listed or (args is not None and matches_full_line(args))
+        kills = kills or args_of(words, "kill") is not None
         rest = launched(words)
-        if rest and Path(rest[0]).name == "pkill" and matches_full_line(rest[1:]):
-            return True
-    return False
+        shell_stdin = shell_stdin or (
+            stdin and bool(rest) and Path(rest[0]).name in SHELLS
+        )
+    if listed and kills:
+        return "pgrep"
+    # A heredoc fed to a shell is commands, not data.
+    body = command.partition("\n")[2]
+    if shell_stdin and body and depth < MAX_DEPTH:
+        return full_match_kill(body, depth + 1)
+    return None
 
 
 # ---- readers for the other hooks ----
@@ -1090,11 +1136,13 @@ def main():
                 file=sys.stderr,
             )
             return 2
-        if pkill_full(scan):
+        lister = full_match_kill(command)
+        if lister:
+            what = "pkill -f" if lister == "pkill" else "pgrep -f and kill"
             print(
-                f"BLOCKED: '{command[:200]}' runs pkill -f, which matches the "
-                "shell running this call (its command line holds the pattern) "
-                "and kills it. List first, in its own Bash call: `ps -eo "
+                f"BLOCKED: '{command[:200]}' runs {what}: -f matches the "
+                "shell running this call (its command line holds the pattern), "
+                "so the kill takes it out. List first, in its own Bash call: `ps -eo "
                 "pid,args --no-headers | grep '[p]attern'`. Then `kill <pid>` "
                 "in another.",
                 file=sys.stderr,
