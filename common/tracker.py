@@ -13,10 +13,10 @@ from urllib.parse import quote
 
 import shellcmd
 import tracker_core
-from tracker_core import (  # noqa: F401  (this module's public names)
+from tracker_core import (
     CLAIMED_LABEL,
-    NONE_BLOCKERS,
-    BlockedByEdgeError,
+    NONE_BLOCKERS,  # noqa: F401  (re-export)
+    BlockedByEdgeError,  # noqa: F401  (re-export)
     TrackerError,
     _add_edges,
     _blocker_refs,
