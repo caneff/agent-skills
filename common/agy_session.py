@@ -29,18 +29,14 @@ through here.
   writes files and lifts `--sandbox` on its own
   (docs/research/2026-12-06-agy-deny-rules-headless.md).
 
-- A walk (`fresh-eyes --walk`, #2304) reads with tools anywhere on the box, minus a list of
-  secret stores (`secret_why`, its constants `SECRET_*` and `secret_name`). The list is used
-  twice. Before the launch, `walk_settings` hands `agy` per-session `permissions`: an allow of
-  every read, and a `read_file` deny for each store of the lists (each home's, the Windows
-  homes', `/proc`) and for each secret-named file or directory found under the roots the caller
-  names. After it, `verify(walk_cwd=...)` refuses a transcript with a tool call or command line
-  that names a secret (symlinks followed) or a directory with one beneath it. Only the first
-  stops a read, only for what it lists, and only through `read_file`: a command, a secret-named
-  file outside the roots, or one made after the launch is caught by the second, after the model
-  read it (docs/research/2026-12-07-agy-walk-session-permissions.md). The second reads a command
-  line's words, not the shell: a secret a command reads without naming it (a script, a glob that
-  hides the name, `cd x && cat credentials`) is not seen.
+- A walk (`fresh-eyes --walk`, #2304) reads with tools anywhere on the box. `walk_settings`
+  hands `agy` per-session `permissions` that allow every read and deny nothing (ruled
+  2026-12-14, #2637), so no read is stopped. After the run, `verify(walk_cwd=...)` refuses a
+  transcript with a tool call or command line that names a secret store (`secret_why`, its
+  constants `SECRET_*` and `secret_name`; symlinks followed) or a directory with one beneath
+  it, after the model read it. It reads a command line's words, not the shell: a secret a
+  command reads without naming it (a script, a glob that hides the name,
+  `cd x && cat credentials`) is not seen.
 
 Tokens: each `step_update` event carries one step's `usage`
 (https://antigravity.google/docs/cli/headless/). `run` fills `turns`, one dict per message sent,
@@ -142,9 +138,6 @@ SECRET_NAME = re.compile(
 )
 # The tools that read: in a walk each call must name what it read, or the secret check never ran.
 READING_TOOLS = ("read_file", "list_dir", "grep_search", "find_by_name")
-MAX_SETTINGS_BYTES = 100_000
-# Directories `walk_settings` does not descend into when it looks for secret-named files.
-SKIP_DIRS = (".git", "node_modules", ".venv", "__pycache__", ".cache", "site-packages")
 # A source file named after what it handles (`auth/token.py`) holds code, not a credential. Not
 # `.txt` or `.sh`: a `token.txt` is a token, and a `.env.py` stays a dotenv file (`secret_name`).
 NOT_A_SECRET_SUFFIX = (".py", ".js", ".ts", ".md", ".rs", ".go", ".html", ".css")
@@ -620,53 +613,10 @@ def spans_secret(path: str, cwd: str) -> str | None:
     return None
 
 
-def secret_rules(roots: list[str]) -> list[str]:
-    """`read_file` deny rules for every secret directory and file of each home, `SECRET_ABS_DIRS`,
-    and every secret-named file or directory under `roots` (`SKIP_DIRS` and the stores already
-    denied are not entered; a directory the scan cannot read is denied whole). Only what lies
-    under `roots` is found: a secret-named file elsewhere is caught after the fact, by `verify`."""
-    stores = [
-        *map(Path, SECRET_ABS_DIRS),
-        *(h / rel for h in homes() for rel in (*SECRET_HOME_DIRS, *SECRET_HOME_FILES)),
-    ]
-    rules = [f"read_file({store})" for store in stores]
-    denied = set(stores)
-
-    def unreadable(error: OSError) -> None:
-        rules.append(f"read_file({error.filename})")
-
-    for root in roots:
-        for here, dirs, names in os.walk(root, onerror=unreadable):
-            rules += [
-                f"read_file({Path(here) / d})" for d in dirs if SECRET_DIR_NAME.match(d)
-            ]
-            dirs[:] = [
-                d
-                for d in dirs
-                if d not in SKIP_DIRS
-                and not SECRET_DIR_NAME.match(d)
-                and Path(here) / d not in denied
-            ]
-            rules += [f"read_file({Path(here) / n})" for n in names if secret_name(n)]
-    return rules
-
-
-def walk_settings(roots: list[str]) -> dict:
-    """The `--settings` of a walk: every read allowed, `secret_rules(roots)` denied (Deny beats
-    Allow, https://antigravity.google/docs/permissions)."""
-    settings = {
-        "permissions": {
-            "allow": ["read_file(*)"],
-            "deny": secret_rules(roots),
-        }
-    }
-    size = len(json.dumps(settings).encode())
-    if size > MAX_SETTINGS_BYTES:  # one argv string is capped at 128 KiB
-        raise Refused(
-            f"the walk's permission rules are {size} bytes, over the {MAX_SETTINGS_BYTES} "
-            "that fit in one argument: too many secret-named files under the roots"
-        )
-    return settings
+def walk_settings() -> dict:
+    """The `--settings` of a walk: every read allowed. No `deny`, so the user's own stays
+    (docs/research/agy-headless-cli-reference.md, section 12)."""
+    return {"permissions": {"allow": ["read_file(*)"]}}
 
 
 def command_paths(line: str, cwd: str) -> list[str]:

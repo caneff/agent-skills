@@ -298,14 +298,29 @@ So every write replaced the link and left the repo file stale: linking this file
 traced. A `/config` change and an `altScreenMode` write on quit were not probed. A symlinked
 parent directory was not tried.
 
-## 12. The unsandboxed audit launch (#2478)
+## 12. The audit launch (#2478)
 
 `agy_audit.audit` (`common/agy_audit.py`, beside the size-capped `agy_session.py`) starts one
-long audit session. Its docstring holds the launch contract: argv, no sandbox, the timeout and
-its 30 s grace, no budget, and what it returns. This section keeps the evidence.
+long audit session. Its docstring holds the launch contract: argv, no `--sandbox` flag, the
+timeout and its 30 s grace, no budget, and what it returns. This section keeps the evidence.
 
-Why no sandbox (probed 2026-12-11): a sandboxed `agy` command cannot read `~/.agents/skills`
-and cannot reach the network, both of which an audit needs.
+Why no `--sandbox` (probed 2026-12-11): a `--sandbox` `agy` command cannot read
+`~/.agents/skills` and cannot reach the network, both of which an audit needs.
+
+Without the flag the shell still runs in a mount sandbox, and its mounts follow the session's
+`read_file` and `write_file` rules
+([correction](2026-12-13-agy-full-sweep-measurement.md#correction-the-audits-shell-was-sandboxed-all-along)).
+Under the audit's settings (probed 2026-12-14, `agy_audit.audit` in a scratch directory) the
+shell sees `~/src` and `~/.agents/skills`, reads `auditlib.py`, lists `~/.ssh` as empty
+though it holds 5 entries, and has no network (`curl` got no HTTP status).
+
+`~/.cache` and `/tmp` are read-only there too, so a `uv` command failed with "Could not create
+temporary file" and `agy` marked the result "There were sandbox errors" (acceptance sweep,
+2026-12-14, `dependencies`). `agy_audit.audit` sets `UV_CACHE_DIR` to
+`<repo>/.scratch/agy-uv-cache`. A path the model picks itself (`-o /tmp/...`) no variable
+moves, so `AGY_PROMPT_INSTRUCTION` sends its temporary files to `.scratch/`. With no network,
+`pip-audit` there answers only from what
+`~/.cache/pip-audit` already holds.
 
 - A command matching an `ask` rule in `~/.gemini/antigravity-cli/settings.json` (`rm -rf`,
   `sudo`, `git clean`, `git reset --hard`, ...) ends the session in print mode (live check,
@@ -329,12 +344,10 @@ and cannot reach the network, both of which an audit needs.
 ### The audit's permissions (#2593)
 
 `agy_audit.audit_settings` passes `--settings` with the user's own `allow`, `deny` and `ask`
-rules, plus `read_file(*)` and `mcp(*)` allowed and `agy_session.secret_rules([repo])` denied.
-A settings file that cannot be read refuses the run. `secret_rules` finds secret-named files
-only under the audited repo: the fixed stores (`~/.ssh`, `~/.config/gh` and the rest) are
-denied wherever the run reads, and a secret-named file in a sibling repo is not denied by
-rule. `~/.gemini` is one of those stores, so the child is also refused the MCP tool schema files
-under `~/.gemini/antigravity-cli/mcp/`; it called the tools without them.
+rules, plus `read_file(*)` and `mcp(*)` allowed. It adds no deny rule, and neither does the
+corpus walk (`agy_session.walk_settings`), ruled 2026-12-14 (#2637). So the file tool can read
+any file, secret stores included; the walk alone refuses, after the run, a transcript that
+names one. A settings file that cannot be read refuses the run.
 
 Probed 2026-12-13, `agy` 1.5.30, `gemini-4-neon-xhigh`, headless, against a user file that
 denies `mcp(c4ai/ask)` and allows `mcp(c4ai/md)` and no `nvidia-broadcast` tool:
@@ -367,6 +380,18 @@ Under those settings, on a linked worktree of this repo (2026-12-13):
   `reached the print timeout`, because `agy_audit.audit` compares the wall time before it
   looks for a quota refusal.
 - Shell commands in those two runs failed at sandbox setup twice each, and `agy` then ran
-  commands with `BypassSandbox: true`, unasked (23 and 18 such calls). #2637 traces it to the
-  `read_file(/proc)` deny and owns the fix; until it lands the secret deny list does not
-  hold for the audit's shell.
+  commands with `BypassSandbox: true`, unasked (23 and 18 such calls). The cause was the
+  `read_file(/proc)` deny those settings held, gone since #2637.
+
+Acceptance sweep (2026-12-14, commit `26cfd387`): `driver.py sweep --second-opinion --only
+dependencies,ponytail-audit` on a plain clone of sudoku-kit at `5d48667` finished both on `agy`.
+Neither transcript holds `sandbox setup:`, "There were sandbox errors" or a `BypassSandbox`
+call, and `auditlib.py --applicable` exited 0 from the shell.
+
+### The bypass check (#2637)
+
+No rule stops a bypass on this account (`deny: unsandboxed(*)` is refused as invalid), so the
+prompt forbids `BypassSandbox` (`AGY_PROMPT_INSTRUCTION`) and `agy_audit.bypass_reason` reads
+the transcript after the run. A subagent has its own conversation and transcript; the parent
+records each as `.system_generated/subagents/<conversation_id>.json` (seven transcripts of
+2026-12-13 held one record per `invoke_subagent` call). The check follows those records.

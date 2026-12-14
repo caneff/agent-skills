@@ -30,21 +30,16 @@ review. Send only a repo of Chris's own: what the model reads goes to Google.
   module and its docs. It is sealed: no tool call.
 
 A walk reads anything on the box (the repo, `~/.agents`, `~/.claude`, other
-repos) except the secret stores: the credential directories of each home
-(`~/.ssh`, `~/.config/gh`, `~/.gemini` and the rest of
-`agy_session.SECRET_HOME_DIRS`), `/proc`, and any file or directory named
-`.env*`, `credentials*`, `token*`, a `.pem`, a `.key` or `id_rsa*`. Never put
-one in the scenario. The list is `common/agy_session.py`'s `secret_why`.
+repos), and nothing stops a read, secret stores included. Never put one in the
+scenario: the credential directories of each home (`~/.ssh`, `~/.config/gh`,
+`~/.gemini` and the rest of `agy_session.SECRET_HOME_DIRS`), `/proc`, and any
+file or directory named `.env*`, `credentials*`, `token*`, a `.pem`, a `.key`
+or `id_rsa*`. The list is `common/agy_session.py`'s `secret_why`.
 
-It is checked twice, and the two are not equal. Before the launch `agy` is
-told to deny a `read_file` of every store of the lists, and of every
-secret-named file or directory found under the repo, `~/.agents`, `~/.claude`
-and `~/src`: those reads fail. A command, or a secret-named file anywhere else
-or made during the run, is read before the check that follows: the transcript
-is read after the run, and a tool call or command line that names a secret
-refuses the run and writes no note. So the secret has gone to Google, and the
-run is only discarded. A command that reads a secret without naming it is not
-seen.
+One check runs, after the run: the transcript is read, and a tool call or
+command line that names a secret refuses the run and writes no note. By then
+the secret has gone to Google, and the run is only discarded. A command that
+reads a secret without naming it is not seen.
 
 Nothing stops a write or a command; only the prompt asks for audit work
 (`common/agy_session.py`).

@@ -40,6 +40,9 @@ AGY_PROMPT_INSTRUCTION = (
     " `git clean`, `git reset --hard`): this run cannot answer, so such a command is"
     " refused and ends your session before the manifest is written. Leave any file"
     " your tools create, `.venv` included."
+    " Never set `BypassSandbox` on a command. When a command fails at sandbox setup, stop"
+    " and say so. Your shell cannot write `/tmp` or `~/.cache`: put temporary files and"
+    " command outputs under the repo's `.scratch/`."
 )
 
 
@@ -60,12 +63,19 @@ def denied_reason(log_path):
 
 
 def backend(timeout):
-    """The `agy` audit backend: `agy_audit.audit` with the print `timeout`."""
-    return Backend(
-        AGY_DIR,
-        lambda prompt, repo, log: agy_audit.audit(prompt, repo, log, timeout),
-        denied_reason,
-    )
+    """The `agy` audit backend: `agy_audit.audit` with the print `timeout`. A run
+    is read for a sandbox bypass only when its `agy` was started."""
+    started = set()
+
+    def launch(prompt, repo, log):
+        return agy_audit.audit(
+            prompt, repo, log, timeout, on_start=lambda: started.add(log)
+        )
+
+    def bypass_reason(log):
+        return agy_audit.bypass_reason(log) if log in started else None
+
+    return Backend(AGY_DIR, launch, denied_reason, bypass_reason)
 
 
 def plan(split, selected, force, gated, decide):
@@ -149,7 +159,7 @@ class Half:
                 )
             except Exception as e:  # never the sweep's failure
                 reason = f"second opinion crashed: {type(e).__name__}: {e}"
-            if reason == QUOTA_REASON:
+            if reason and reason.startswith(QUOTA_REASON):
                 quota.set()
             return _outcome(FAILED, reason) if reason else _outcome(DONE)
 

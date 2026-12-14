@@ -1,4 +1,4 @@
-"""The unsandboxed audit launch (`common/agy_audit.py`). HOME is a temporary directory and `agy`
+"""The audit launch (`common/agy_audit.py`). HOME is a temporary directory and `agy`
 a recording stub; no test starts the real `agy`."""
 
 import json
@@ -28,7 +28,7 @@ def home(tmp_path, monkeypatch):
     return tmp_path
 
 
-# --- audit: the unsandboxed audit launch ---------------------------------------------------------
+# --- audit: the audit launch ---------------------------------------------------------------------
 
 
 def fake_agy(home, body):
@@ -61,7 +61,7 @@ def test_audit_without_a_login_never_starts_agy(home, on_path):
     assert not (home / "called").exists()
 
 
-def test_audit_runs_agy_unsandboxed_with_the_prompt_in_the_repo(
+def test_audit_runs_agy_without_the_sandbox_flag_with_the_prompt_in_the_repo(
     home, on_path, tmp_path
 ):
     write_token(home)
@@ -179,15 +179,10 @@ def sent_permissions(home, on_path, repo):
     return json.loads(argv[argv.index("--settings") + 1])["permissions"]
 
 
-def test_audit_allows_every_read_and_mcp_and_denies_the_secrets(home, on_path):
-    repo = home / "repo"
-    repo.mkdir()
-    (repo / ".env").write_text("x")
-    got = sent_permissions(home, on_path, repo)
-    assert got["allow"] == ["read_file(*)", "mcp(*)"]
-    assert got["ask"] == []
-    assert got["deny"] == agy_session.secret_rules([str(repo)])
-    assert f"read_file({repo / '.env'})" in got["deny"]
+def test_audit_allows_every_read_and_mcp_and_denies_nothing_of_its_own(home, on_path):
+    (home / ".env").write_text("x")
+    got = sent_permissions(home, on_path, home)
+    assert got == {"allow": ["read_file(*)", "mcp(*)"], "deny": [], "ask": []}
 
 
 def test_audit_carries_the_users_own_rules_which_a_session_list_would_replace(
@@ -207,7 +202,7 @@ def test_audit_carries_the_users_own_rules_which_a_session_list_would_replace(
     )
     got = sent_permissions(home, on_path, home)
     assert got["allow"] == ["command(*)", "read_file(*)", "mcp(*)"]
-    assert got["deny"][0] == "mcp(c4ai/crawl)"
+    assert got["deny"] == ["mcp(c4ai/crawl)"]
     assert got["ask"] == ["command(rm -rf)"]
 
 
@@ -234,3 +229,141 @@ def test_audit_refuses_settings_too_big_for_one_argument(home, on_path):
     why = agy_audit.audit("p", str(home), str(home / "log"), 5)
     assert "over" in why and "bytes" in why, why
     assert not (home / "called").exists()
+
+
+# --- bypass_reason: a command that left the mount sandbox (#2637) --------------------------------
+
+
+def transcript(home, cid, calls=(), children=()):
+    """`cid`'s transcript holding `calls`, and a subagent record for each of `children`."""
+    system = home / agy_session.BRAIN / cid / ".system_generated"
+    (system / "logs").mkdir(parents=True, exist_ok=True)
+    step = {"type": "PLANNER_RESPONSE", "tool_calls": list(calls)}
+    (system / "logs" / "transcript_full.jsonl").write_text(json.dumps(step) + "\n")
+    for child in children:
+        (system / "subagents").mkdir(exist_ok=True)
+        (system / "subagents" / f"{child}.json").write_text("{}")
+
+
+def command(bypass=None):
+    args = {"CommandLine": "ls"}
+    if bypass is not None:
+        args["BypassSandbox"] = bypass
+    return {"name": "run_command", "args": args}
+
+
+SPAWN = {"name": "invoke_subagent", "args": {"Prompt": "p"}}
+
+
+def answer_log(home, cid="c1"):
+    log = home / "log"
+    said = json.dumps({"conversation_id": cid, "status": "SUCCESS"})
+    log.write_text(f"root agent idle\n{said}\n")
+    return str(log)
+
+
+@pytest.mark.parametrize("bypass", [None, False, "false"])
+def test_a_run_whose_commands_stayed_sandboxed_has_no_bypass_reason(home, bypass):
+    transcript(home, "c1", [command(bypass)])
+    assert agy_audit.bypass_reason(answer_log(home)) is None
+
+
+@pytest.mark.parametrize("bypass", [True, "true"])
+def test_a_command_with_bypass_sandbox_is_named(home, bypass):
+    transcript(home, "c1", [command(), command(bypass), command(bypass)])
+    why = agy_audit.bypass_reason(answer_log(home))
+    assert why == "bypassed the sandbox (BypassSandbox on 2 `run_command` calls)"
+
+
+def test_a_bypass_in_a_subagents_subagent_is_named(home):
+    transcript(home, "c1", [SPAWN], ["kid"])
+    transcript(home, "kid", [SPAWN], ["grandkid"])
+    transcript(home, "grandkid", [command(True)])
+    why = agy_audit.bypass_reason(answer_log(home))
+    assert why == "bypassed the sandbox (BypassSandbox on 1 `run_command` calls)"
+
+
+@pytest.mark.parametrize(
+    "written",
+    [None, "", "{not json\n", "[1]\n", '{"tool_calls": [3]}\n'],
+    ids=["missing", "empty", "not json", "not a step", "not a call"],
+)
+def test_a_transcript_that_cannot_be_read_is_never_no_bypass(home, written):
+    if written is not None:
+        transcript(home, "c1")
+        logs = home / agy_session.BRAIN / "c1" / ".system_generated" / "logs"
+        (logs / "transcript_full.jsonl").write_text(written)
+    why = agy_audit.bypass_reason(answer_log(home))
+    assert why.startswith("sandbox bypass not checked: cannot check "), why
+    assert "transcript_full.jsonl" in why
+
+
+def test_a_subagent_transcript_that_is_missing_is_not_checked(home):
+    transcript(home, "c1", [SPAWN], ["kid"])
+    why = agy_audit.bypass_reason(answer_log(home))
+    assert why.startswith("sandbox bypass not checked: cannot check "), why
+    assert "kid" in why
+
+
+def test_a_subagent_call_with_no_record_is_not_checked(home):
+    transcript(home, "c1", [SPAWN, SPAWN], ["kid"])
+    transcript(home, "kid")
+    why = agy_audit.bypass_reason(answer_log(home))
+    assert why == (
+        "sandbox bypass not checked: conversation c1 made 2 `invoke_subagent` calls"
+        " and records 1 subagents"
+    )
+
+
+def test_a_bypass_is_still_named_when_another_transcript_cannot_be_read(home):
+    transcript(home, "c1", [command(True), SPAWN], ["kid"])
+    why = agy_audit.bypass_reason(answer_log(home))
+    assert why.startswith("bypassed the sandbox (BypassSandbox on 1 "), why
+    assert "; sandbox bypass not checked: cannot check " in why
+
+
+@pytest.mark.parametrize(
+    "text", ["", "noise\n", '{"status": "SUCCESS"}\n', '{"conversation_id": ""}\n']
+)
+def test_a_log_that_names_no_conversation_is_not_checked(home, text):
+    (home / "log").write_text(text)
+    why = agy_audit.bypass_reason(str(home / "log"))
+    assert why == "sandbox bypass not checked: the log names no conversation"
+
+
+def test_a_run_with_no_log_is_not_checked(home):
+    why = agy_audit.bypass_reason(str(home / "log"))
+    assert why.startswith("sandbox bypass not checked: cannot read "), why
+
+
+def test_a_transcript_in_which_no_tool_call_is_found_is_not_checked(home):
+    transcript(home, "c1")
+    why = agy_audit.bypass_reason(answer_log(home))
+    assert why == (
+        "sandbox bypass not checked: no tool call found in the transcript of c1"
+    )
+
+
+def test_audit_says_when_it_has_started_agy_and_not_before(home, on_path):
+    started = []
+    on_path(fake_agy(home, ""))
+    note = lambda: started.append(True)
+    assert agy_audit.audit("p", str(home), str(home / "log"), 5, note) == REASON
+    assert started == []
+    write_token(home)
+    assert agy_audit.audit("p", str(home), str(home / "log"), 5, note) is None
+    assert started == [True]
+
+
+def test_audit_gives_the_shell_a_uv_cache_it_can_write(home, on_path, tmp_path):
+    write_token(home)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    on_path(
+        fake_agy(
+            home,
+            "open(os.environ['HOME']+'/uv','w').write(os.environ['UV_CACHE_DIR'])\n",
+        )
+    )
+    assert agy_audit.audit("p", str(repo), str(home / "log"), 5) is None
+    assert (home / "uv").read_text() == str(repo / ".scratch" / "agy-uv-cache")

@@ -50,11 +50,7 @@ def test_a_walk_runs_in_an_empty_directory_with_session_permissions(world):
     assert not Path(seen["cwd"]).is_relative_to(world.repo)
     assert seen["files"] == []
     perms = json.loads(args[args.index("--settings") + 1])["permissions"]
-    assert perms["allow"] == ["read_file(*)"]
-    deny = perms["deny"]
-    assert all(r.startswith("read_file(") for r in deny)
-    assert f"read_file({world.home}/.ssh)" in deny
-    assert f"read_file({world.repo.resolve()}/.env)" in deny
+    assert perms == {"allow": ["read_file(*)"]}
 
 
 def test_a_walk_may_read_outside_the_repo(world):
@@ -93,7 +89,8 @@ def test_the_walk_note_says_what_the_model_was_given_and_what_it_was_denied(worl
     (path,) = world.notes()
     text = path.read_text()
     assert "Mode: walk" in text
-    assert "secret stores" in text
+    assert "name no secret store" in " ".join(text.split())
+    assert "except" not in text  # nothing stops a read before the run
     assert SCENARIO in text
     assert "## Files sent" not in text
     assert "no tool call" not in text  # the bundle note's claim is false here
