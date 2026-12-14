@@ -8,7 +8,6 @@ create-lmd-page/lmd_driver_test.py
 docs/research/review_ledger_test.py
 flow/agy/hooks_test.py
 flow/claude/OPERATIONS.md
-flow/lane/src/bin/lane_fake.rs
 flow/lane/src/workers.rs
 implement-spec/SKILL.md
 implement-spec/agents.py
