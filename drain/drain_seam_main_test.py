@@ -176,3 +176,13 @@ def test_the_command_line_prints_the_split_for_a_controllers_red_run(sb, tmp_pat
     )
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines()[0] == f"already red on main {main[:12]}: stale scene"
+
+
+def test_a_gate_the_pr_adds_is_not_a_main_failure(sb):
+    sb.write_state({1: {}, 2: {}})
+    # `new.sh` is on neither: the PR's tree has `work-N.txt` and runs red, main cannot run it
+    script(sb, "if test -e work-1.txt || test -e work-2.txt; then exit 1; fi\n./new.sh\n")
+    r = sb.drain("--bundle-max", "1")
+    (stop,) = [x for x in r.stdout.splitlines() if x.startswith("stopped:")]
+    assert "on main" not in stop, stop
+    assert "main not checked: its command could not run" in handed(sb, 1)

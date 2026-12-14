@@ -27,6 +27,8 @@ from scratch_run import one_line
 _RESULT = re.compile(r"^(FAIL|PASS):?[ \t]+(.+?)[ \t]*$", re.MULTILINE)
 _TIMING = re.compile(r"\s*\([^()]*\d(?:\.\d+)?m?s\b[^()]*\)$")
 NAMES_SHOWN = 8
+# the shell's "cannot execute" and "not found": the command did not run
+_UNRUNNABLE = (126, 127)
 # main's runs already made by this process, so a second try does not pay for one again
 _RUNS = {}
 
@@ -81,6 +83,9 @@ def split(failed, main_code, main_text, main):
     sha = main[:12]
     if main_code == drain_config.DEFER_EXIT:
         why = f"its run at {sha} exited {main_code} (not now)"
+        return f"main not checked: {why}", [], []
+    if main_code in _UNRUNNABLE:  # a script only the PR adds is not there to run
+        why = f"its command could not run at {sha} (exit {main_code})"
         return f"main not checked: {why}", [], []
     main_failed, main_passed = results(main_text)
     if not main_code:
@@ -149,7 +154,8 @@ def compare(root, main, head, command, pr_text, log, timeout, env=""):
     except (scratch_run.ScratchError, shellcmd.CmdError, OSError) as exc:
         return f"main not checked: {one_line(exc, 150)}", [], [], False
     line, on_main, only_pr = split(failed, code, text, main)
-    return line, on_main, only_pr, code not in (0, drain_config.DEFER_EXIT)
+    answered = code not in (0, drain_config.DEFER_EXIT, *_UNRUNNABLE)
+    return line, on_main, only_pr, answered
 
 
 def main(argv=None):
