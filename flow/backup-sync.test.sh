@@ -17,8 +17,17 @@ fails=0
 
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
-listed=$(sed -n '/^declare -A SUITES=(/,/^)/p' "$here/backup-sync.sh" |
-  grep -oE '[A-Za-z0-9_./-]+(\.test\.sh|_test\.py)' | sort -u)
+# How a suite names each real file. vscode's is read only by the whole-tree
+# scans, so its path pattern matches nothing.
+declare -A COPIED_PATHS=(
+  [claude/settings.json]='(\$here/(\.\./)?(claude/)?|\$(root|repo)/flow/claude/|CLAUDE / ")settings\.json'
+  [agy/settings.json]='\$(here|root/flow|repo/flow)/agy/settings\.json'
+  [vscode/settings.json]='\$(here|root/flow|repo/flow)/vscode/settings\.json'
+)
+# The script's own list and commit subject, so neither is typed twice.
+eval "$(sed -n '/^declare -A SUITES=(/,/^)/p' "$here/backup-sync.sh")"
+subject=$(sed -n 's/^SUBJECT="\(.*\)"$/\1/p' "$here/backup-sync.sh")
+listed=$(printf '%s\n' "${SUITES[@]}" | tr -s ' \n' '\n' | grep . | sort -u)
 mkdir -p "$tmp/stub-bin"; printf '#!/bin/sh\nexit 0\n' > "$tmp/stub-bin/uv"; chmod +x "$tmp/stub-bin/uv"
 PATH="$tmp/stub-bin:$PATH"
 
@@ -53,7 +62,7 @@ scratch_repo() { # scratch_repo <dir> -> writes a patched backup-sync.sh + fixtu
   done
   git -C "$dir" add -A
   # The subject --commit writes: it is what marks these repo copies as backed up.
-  git -C "$dir" commit -q -m 'chore(flow): auto-backup live settings'
+  git -C "$dir" commit -q -m "$subject"
 }
 
 # --restore must not touch a symlinked settings.json: it is no longer in the
@@ -221,9 +230,9 @@ fi
 
 # The suites that read a file run before it is committed (#2633). One red or
 # missing suite keeps its file out; the rest still commit.
-for case in red missing; do
+for case in failed missing; do
   c="$tmp/suite-$case"; scratch_repo "$c"
-  if [ "$case" = red ]; then
+  if [ "$case" = failed ]; then
     printf 'echo "FAIL: agent view"; exit 1\n' > "$c/claude/hooks/name-slice-ask.test.sh"
   else
     rm "$c/claude/hooks/name-slice-ask.test.sh"
@@ -234,7 +243,7 @@ for case in red missing; do
   out=$(HOME="$tmp/suite-home" bash "$c/backup-sync.sh" --commit 2>&1); rc=$?
   committed=$(git -C "$c" show --name-only --format= HEAD)
   if [ "$rc" -eq 0 ] && [ "$committed" = vscode/settings.json ] \
-     && printf '%s' "$out" | grep -q '^NOT committed: claude/settings.json.*name-slice-ask'; then
+     && printf '%s' "$out" | grep -q "^NOT committed: claude/settings.json.*name-slice-ask.test.sh ($case)"; then
     echo "PASS --commit keeps out a settings.json whose suite is $case"
   else
     echo "FAIL $case suite (rc=$rc): committed=[$committed] out=[$out]"; fails=1
@@ -293,32 +302,74 @@ c="$tmp/unrecorded"; scratch_repo "$c"
 git -C "$c" commit -q --amend -m base
 printf '{"vscode":"live-edit"}\n' > "$c/fake-vscode/settings.json"
 out=$(HOME="$tmp/unrec-home" bash "$c/backup-sync.sh" 2>&1)
-if [ "$(cat "$c/vscode/settings.json")" = '{"vscode":true}' ] && printf '%s' "$out" | grep -q '^NOT backed up'; then
+if [ "$(cat "$c/vscode/settings.json")" = '{"vscode":true}' ] && printf '%s' "$out" | grep -q '^NOT backed up: vscode/settings.json has no backup on record'; then
   echo "PASS a repo copy with no backup on record is not overwritten"
 else
   echo "FAIL unrecorded copy overwritten: $(cat "$c/vscode/settings.json") out=[$out]"; fails=1
 fi
 
-# A list goes stale in silence: every suite that names a real copied file by
-# path is in it.
-unlisted=$(git -C "$here" grep -lE '(\$here(/\.\.)?|\$here/claude|\$here/agy|\$root/flow/(claude|agy)|CLAUDE / ")/?"?((claude|agy)/)?settings\.json' -- ':(top)*.test.sh' ':(top)*_test.py' |
-  while read -r f; do
-    f=$(realpath --relative-to="$here" "$here/$f")
-    grep -qxF "$f" <<<"$listed" || echo "$f"
-  done)
-if [ -n "$listed" ] && [ -z "$unlisted" ]; then
-  echo "PASS every suite that reads a copied file is listed in SUITES"
+# Every file held: nothing is committed, least of all what else sits staged.
+c="$tmp/all-held"; scratch_repo "$c"
+printf 'exit 1\n' > "$c/settings-lint.test.sh"
+printf '{"vscode":"repo-edit"}\n' > "$c/vscode/settings.json"
+git -C "$c" commit -q -am suite
+printf '{"env":{"CHANGED":true}}\n' > "$c/claude/settings.json"
+printf '{"vscode":"live-edit"}\n' > "$c/fake-vscode/settings.json"
+mkdir -p "$tmp/held-home/.gemini/antigravity-cli"
+printf '{"agy":"live"}\n' > "$tmp/held-home/$agy_rel"
+printf 'other work\n' > "$c/unrelated"; git -C "$c" add unrelated
+before_sha=$(git -C "$c" rev-parse HEAD)
+out=$(HOME="$tmp/held-home" bash "$c/backup-sync.sh" --commit 2>&1); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(git -C "$c" rev-parse HEAD)" = "$before_sha" ]; then
+  echo "PASS --commit with every file held commits nothing that was staged"
 else
-  echo "FAIL suites missing from SUITES: [$unlisted] listed=[$listed]"; fails=1
+  echo "FAIL all held (rc=$rc): $(git -C "$c" show --name-only --format=%s HEAD) out=[$out]"; fails=1
 fi
 
-# The refusals are useless unless the hook lets them out.
-hook=$(jq -r '.hooks.SessionStart[].hooks[].command | select(test("backup-sync\\.sh --commit"))' "$here/claude/settings.json")
-if [ -n "$hook" ] && ! printf '%s' "$hook" | grep -q '/dev/null'; then
-  echo "PASS the SessionStart hook does not discard what --commit refused"
+# A write that lands while the suites run was not the content they passed.
+c="$tmp/raced"; scratch_repo "$c"
+printf 'echo "{\\"env\\":{\\"LATE\\":1}}" > "$(dirname "$0")/claude/settings.json"\n' > "$c/settings-lint.test.sh"
+git -C "$c" commit -q -am suite
+printf '{"env":{"CHANGED":true}}\n' > "$c/claude/settings.json"
+before_sha=$(git -C "$c" rev-parse HEAD)
+out=$(HOME="$tmp/raced-home" bash "$c/backup-sync.sh" --commit 2>&1)
+if [ "$(git -C "$c" rev-parse HEAD)" = "$before_sha" ] \
+   && printf '%s' "$out" | grep -q '^NOT committed: claude/settings.json changed while its suites ran'; then
+  echo "PASS --commit holds a file rewritten while its suites ran"
 else
-  echo "FAIL the backup hook discards its output: [$hook]"; fails=1
+  echo "FAIL raced write committed: out=[$out]"; fails=1
 fi
+
+# stdout is what the SessionStart hook shows the session: refusals only.
+c="$tmp/quiet"; scratch_repo "$c"
+printf '{"vscode":"changed"}\n' > "$c/fake-vscode/settings.json"
+routine=$(HOME="$tmp/quiet-home" bash "$c/backup-sync.sh" --commit 2>/dev/null)
+printf 'exit 1\n' > "$c/settings-lint.test.sh"
+printf '{"env":{"CHANGED":true}}\n' > "$c/claude/settings.json"
+refused=$(HOME="$tmp/quiet-home" bash "$c/backup-sync.sh" --commit 2>/dev/null)
+hook=$(jq -r '.hooks.SessionStart[].hooks[].command | select(test("backup-sync\\.sh --commit"))' "$here/claude/settings.json")
+if [ -z "$routine" ] && grep -q '^NOT committed' <<<"$refused" \
+   && [[ $hook == *"--commit 2>/dev/null || true" ]]; then
+  echo "PASS the SessionStart hook shows the refusals and nothing else"
+else
+  echo "FAIL routine=[$routine] refused=[$refused] hook=[$hook]"; fails=1
+fi
+
+# A list goes stale in silence: a suite that names a real copied file by path,
+# or scans every tracked file, is in that file's entry.
+for rel in "${!COPIED_PATHS[@]}"; do
+  unlisted=$( { git -C "$here" grep -lE "${COPIED_PATHS[$rel]}" -- ':(top)*.test.sh' ':(top)*_test.py'
+      git -C "$here" grep -l '^# all\.sh: repo-wide (scans every tracked file)' -- ':(top)*_test.py'
+    } | while read -r f; do
+      f=$(realpath --relative-to="$here" "$here/$f")
+      grep -qwF -- "$f" <<<"${SUITES[$rel]:-}" || echo "$f"
+    done)
+  if [ -z "$unlisted" ]; then
+    echo "PASS every suite that reads $rel is in its SUITES entry"
+  else
+    echo "FAIL suites missing from SUITES[$rel]: [$unlisted]"; fails=1
+  fi
+done
 
 # install-check reads the same drop live each session start, so the notice
 # repeats until the drop is restored or committed by hand.
