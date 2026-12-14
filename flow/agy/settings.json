@@ -12,7 +12,8 @@
       "read_file(/home/caneff/.local)",
       "mcp(c4ai/execute_js)",
       "mcp(c4ai/screenshot)",
-      "command(rm -rf /home/caneff/.claude/projects/-home-caneff-src-talk-to-your-data-slackbot /home/caneff/.cache/claude-cli-nodejs/-home-caneff-src-talk-to-your-data-slackbot)"
+      "command(rm -rf /home/caneff/.claude/projects/-home-caneff-src-talk-to-your-data-slackbot /home/caneff/.cache/claude-cli-nodejs/-home-caneff-src-talk-to-your-data-slackbot)",
+      "mcp(exa/web_fetch_exa)"
     ],
     "deny": [
       "mcp(c4ai/crawl)",
