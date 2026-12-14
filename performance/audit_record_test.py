@@ -1,7 +1,8 @@
 """Tests for performance's recording directory, per-test coverage contexts and the
 CLI's `NODE_OPTIONS` check.
 
-The clock and the load are stubs, except in the CLI `NODE_OPTIONS` test."""
+Tests that call `record()` stub the clock and the load; the `--record` CLI tests
+read the real ones."""
 
 import json
 import os
