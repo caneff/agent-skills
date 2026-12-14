@@ -147,7 +147,7 @@ def test_the_cli_dispatch_refuses_when_ps_cannot_be_run(tmp, empty_live):
     assert "Traceback" not in got.stderr, got.stderr
     assert "could not count the agent processes" in got.stderr, got.stderr
     assert "dispatch  #" not in got.stdout, got.stdout
-    assert_refused_without_traceback(got)
+    assert_refusal_shape(got)
 
 
 def test_the_cli_refuses_when_ps_cannot_be_run(tmp):
@@ -162,15 +162,14 @@ def test_the_cli_refuses_when_ps_cannot_be_run(tmp):
     assert got.returncode == 1, got
     assert "Traceback" not in got.stderr, got.stderr
     assert "could not count the agent processes" in got.stderr, got.stderr
-    assert_refused_without_traceback(got)
+    assert_refusal_shape(got)
     assert "box ok" not in got.stdout, got.stdout
 
 
 # The count's refusal is an `agents.AgentError`, raised outside `loop.py`: an
 # uncaught one also exits 1 and its traceback also names `--processes`, so
 # only the refusal's own shape tells a handled refusal from a crash.
-def assert_refused_without_traceback(got):
-    assert "Traceback" not in got.stderr, got.stderr
+def assert_refusal_shape(got):
     assert got.stderr.startswith("loop.py: "), got.stderr
     assert "--processes" in got.stderr, got.stderr
 

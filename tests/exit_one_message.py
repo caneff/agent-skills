@@ -7,11 +7,13 @@ STREAMS = ("stderr", "stdout")
 VACUOUS = ("all", "bool", "isinstance", "len", "repr", "str")
 
 
-def bare_exit_ones(source):
+def bare_failed_runs(source):
     """Line numbers of the asserts in `source` that expect `<run>` to have failed and are
     joined by no assert, in the same function and on the same binding of `<run>`, that a
     traceback would fail. An `in` match on stderr is not one: a traceback prints the failing
-    source line, so it can hold the word; `"Traceback" not in <run>.stderr` beside it is."""
+    source line, so it can hold the word; `"Traceback" not in <run>.stderr` beside it is.
+    That guard speaks only for a Python run, which this reader cannot tell: a Node or shell
+    crash never prints "Traceback", so anchor those with `startswith`."""
     found = set()
     for function in ast.walk(ast.parse(source)):
         if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -136,8 +138,7 @@ def _witnesses(test, run, names, errors):
         return False  # truthiness: a traceback is not empty
     sides = [test.left, *test.comparators]
     if isinstance(test.ops[0], ast.NotIn):  # any other absence holds on a crash
-        said = any(_says(sides[0], word) for word in ("Traceback", b"Traceback"))
-        return said and _is_stderr(sides[1], run)
+        return _says(sides[0], "Traceback") and _is_stderr(sides[1], run)
     if isinstance(test.ops[0], (ast.NotEq, ast.IsNot)):
         return False
     if any(_is_empty(s) for s in sides):  # a crash leaves stdout empty, never stderr

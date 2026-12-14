@@ -97,7 +97,7 @@ def test_a_link_that_is_not_proven_is_not_printed(endpoint, mode, said):  # noqa
     with FakeTinyUrl(mode) as tiny:
         r = shorten(endpoint, tiny, "--url", LONG)
     assert r.returncode == 1 and r.stdout == "", r
-    assert "Traceback" not in r.stderr, r.stderr
+    assert r.stderr.startswith("tinyurl: "), r.stderr
     assert said in r.stderr, r.stderr
 
 
@@ -150,7 +150,7 @@ def test_the_driver_refuses_a_page_linking_a_long_penpa_url(
     template = TEMPLATE + f"<a {link}>Penpa+</a>\n"
     r = run_driver(endpoint, lmd, tmp_path, template=template)
     assert r.returncode == 1 and "Penpa+ link in an href" in r.stderr, r
-    assert "Traceback" not in r.stderr, r.stderr
+    assert r.stderr.startswith("lmd_driver: the page has a Penpa+"), r.stderr
     assert lmd.requests == []
 
 

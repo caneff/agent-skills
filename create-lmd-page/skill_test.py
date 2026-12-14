@@ -231,7 +231,7 @@ def test_post_refuses_when_driver_json_holds_an_earlier_puzzle(tmp_path):
     (tmp_path / "driver.json").write_text(earlier)
     r = post_with_a_fake_driver(tmp_path)
     assert r.returncode != 0 and "already holds puzzle 12345" in r.stderr, r.stderr
-    assert "Traceback" not in r.stderr, r.stderr
+    assert r.stderr.startswith("refusing to post: driver.json already"), r.stderr
     assert (tmp_path / "driver.json").read_text() == earlier
 
 
@@ -259,7 +259,7 @@ def test_post_refuses_after_an_earlier_failure_past_the_upload(
     (tmp_path / "driver.json").write_text(earlier)
     r = post_with_a_fake_driver(tmp_path)
     assert r.returncode != 0, r
-    assert "Traceback" not in r.stderr, r.stderr
+    assert r.stderr.startswith("refusing to post: an earlier run"), r.stderr
     assert (
         f"an earlier run failed with {image} on LMD{clicked}: no puzzle id" in r.stderr
     ), r.stderr
@@ -448,4 +448,4 @@ def test_hand_off_open_fails_when_the_tab_cannot_be_brought_forward(tmp_path):
     with FakeStreamBrowser(activate_status=500) as browser:
         r = open_the_page(tmp_path, browser)
     assert r.returncode != 0 and "json/activate" in r.stderr, r
-    assert "Traceback" not in r.stderr, r.stderr
+    assert r.stderr.startswith("json/activate: 500"), r.stderr
