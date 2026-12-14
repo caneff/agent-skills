@@ -22,16 +22,26 @@ import tracker as issue_tracker
 
 LIST = "tests/file-size-exceptions.txt"
 MARKER = "<!-- ratchet -->"
-TITLE = "Ratchet: remove one file-size exception"
+TITLE = "Ratchet: {path}"
 LIMIT = 1000
 BODY = f"""{MARKER}
 
-**What.** Remove one entry from `{LIST}`: split that file so every piece is
-under the cap, delete its line, change nothing else. Take the smallest listed
-file that no other open ticket names.
-`python3 tests/check-file-size.py --recipe <path>` says how to split it.
+**What.** `{{path}}` is over the file-size cap and is the first owed entry in
+`{LIST}`. This ticket is about that one file. There are two ways out.
 
-**Why.** `docs/agents/ratchet.md`: the list only shrinks, one entry per
+1. **A sound split.** Split it so every piece is under the cap and delete its
+   line from `{LIST}`. A split may make two reshapes and no others: repoint
+   every caller to the piece that owns the name, and give a piece one entry
+   point instead of exporting its steps. Behaviour does not change. The PR
+   lists each new piece's imported names.
+2. **Keep it whole.** The entry is kept whole: rewrite its line as `{{path}} # <reason>`. The reason
+   names the seam that was tried and the names that would have crossed it.
+   Anything larger than the two reshapes above means keep the file whole and
+   file a design ticket.
+
+`python3 tests/check-file-size.py --recipe {{path}}` says how to split it.
+
+**Why.** `docs/agents/ratchet.md`: the list only shrinks, one named file per
 ticket, and this ticket is refiled after it closes.
 
 ## Blocked by
@@ -75,7 +85,10 @@ def file_if_none_open(tracker):
             raise issue_tracker.TrackerError(
                 f"the open-issue listing reached {LIMIT} and may be incomplete"
             )
-        url = tracker.create_issue(TITLE, BODY, ["ready-for-agent"])
+        path = owed(listed)[0]
+        url = tracker.create_issue(
+            TITLE.format(path=path), BODY.format(path=path), ["ready-for-agent"]
+        )
         return f"ratchet: filed {url}"
 
 
