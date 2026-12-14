@@ -6,7 +6,9 @@ import argparse
 import json
 import sys
 
-from review_ledger_support import SCRIPT, finding, write_jsonl
+import review_ledger_support
+from review_ledger_support import SCRIPT
+from review_ledger_transcript_support import finding, write_jsonl
 
 sys.path.insert(0, str(SCRIPT.parent))
 import ledger_append
@@ -128,3 +130,9 @@ def test_read_transcript_reports_unknown_tokens_for_an_unreadable_line(tmp_path)
     assert t["first"] == "hi"
     assert t["tokens"]["status"] == "unknown" and "unreadable" in t["tokens"]["reason"]
     assert t["wall_clock"]["status"] == "unknown"
+
+
+def test_the_fixture_layer_does_not_re_serve_the_transcript_helpers():
+    served = vars(review_ledger_support).keys()
+    layer = {"add_edge_cases", "finding", "transcript", "usage", "write_jsonl", "wt"}
+    assert served & (layer | {"OTHER_PROJ", "SKILLS_PROJ"}) == set()

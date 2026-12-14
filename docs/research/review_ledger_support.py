@@ -10,16 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from review_ledger_transcript_support import (
-    OTHER_PROJ,
-    SKILLS_PROJ,
-    add_edge_cases,
-    finding,
-    transcript,
-    usage,
-    write_jsonl,
-    wt,
-)
+import review_ledger_transcript_support as layer
 
 SCRIPT = (
     Path(__file__).resolve().parent.parent.parent
@@ -34,37 +25,53 @@ def build_cache(root: Path) -> None:
     disposition with no severity. 101 has a findings sidecar and no dispositions
     file. 102 is a verification pass. 103 sits under the alias repo directory."""
     skills = root / "skills"
-    write_jsonl(
+    layer.write_jsonl(
         skills / "findings-standards-100.jsonl",
         [
-            finding("S1", "hard", "a.py", "Duplicated helper loader"),
-            finding("S2", "judgement", "b.py", "Long function"),
-            finding("OE1", "judgement", "c.py", "Unneeded wrapper class"),
+            layer.finding("S1", "hard", "a.py", "Duplicated helper loader"),
+            layer.finding("S2", "judgement", "b.py", "Long function"),
+            layer.finding("OE1", "judgement", "c.py", "Unneeded wrapper class"),
         ],
     )
-    write_jsonl(
+    layer.write_jsonl(
         skills / "findings-spec-100.jsonl",
         [
-            finding("P1", "hard", "./a.py", "duplicated loader helper", axis="spec"),
-            finding("P2", "judgement", "d.py", "Missing test", axis="spec"),
+            layer.finding(
+                "P1", "hard", "./a.py", "duplicated loader helper", axis="spec"
+            ),
+            layer.finding("P2", "judgement", "d.py", "Missing test", axis="spec"),
         ],
     )
-    write_jsonl(
+    layer.write_jsonl(
         skills / "findings-correctness-100.jsonl",
         [
-            finding("C1", "hard", "e.py", "Crash on empty input", axis="correctness"),
-            finding("C2", "judgement", "f.py", "Stale docstring", axis="correctness"),
-            finding("C3", "judgement", "f.py", "Overflow moved", axis="correctness"),
-            finding("C4", "judgement", "f.py", "Second drift one", axis="correctness"),
-            finding("C5", "judgement", "f.py", "Second drift two", axis="correctness"),
-            finding(
+            layer.finding(
+                "C1", "hard", "e.py", "Crash on empty input", axis="correctness"
+            ),
+            layer.finding(
+                "C2", "judgement", "f.py", "Stale docstring", axis="correctness"
+            ),
+            layer.finding(
+                "C3", "judgement", "f.py", "Overflow moved", axis="correctness"
+            ),
+            layer.finding(
+                "C4", "judgement", "f.py", "Second drift one", axis="correctness"
+            ),
+            layer.finding(
+                "C5", "judgement", "f.py", "Second drift two", axis="correctness"
+            ),
+            layer.finding(
                 "C6", "judgement", "f.py", "Second drift three", axis="correctness"
             ),
-            finding("C7", "judgement", "f.py", "Second drift four", axis="correctness"),
-            finding("C8", "judgement", "f.py", "Second drift five", axis="correctness"),
+            layer.finding(
+                "C7", "judgement", "f.py", "Second drift four", axis="correctness"
+            ),
+            layer.finding(
+                "C8", "judgement", "f.py", "Second drift five", axis="correctness"
+            ),
         ],
     )
-    write_jsonl(
+    layer.write_jsonl(
         skills / "dispositions-100.jsonl",
         [
             {"id": "S1", "outcome": "fixed", "sha": "aaa1111"},
@@ -105,45 +112,45 @@ def build_cache(root: Path) -> None:
             },
         ],
     )
-    write_jsonl(
+    layer.write_jsonl(
         skills / "findings-standards-101.jsonl",
         [
-            finding("S1", "hard", "g.py", "No dispositions file for this one"),
+            layer.finding("S1", "hard", "g.py", "No dispositions file for this one"),
         ],
     )
-    write_jsonl(
+    layer.write_jsonl(
         skills / "findings-verify-102.jsonl",
         [
-            finding("V1", "judgement", "h.py", "Hollow witness", axis="verify"),
+            layer.finding("V1", "judgement", "h.py", "Hollow witness", axis="verify"),
         ],
     )
-    write_jsonl(
+    layer.write_jsonl(
         skills / "dispositions-102.jsonl",
         [
             {"id": "V1", "outcome": "not-fixed"},
         ],
     )
-    write_jsonl(
+    layer.write_jsonl(
         root / "agent-skills" / "findings-spec-103.jsonl",
         [
-            finding("P1", "judgement", "i.py", "Wrong flag", axis="spec"),
+            layer.finding("P1", "judgement", "i.py", "Wrong flag", axis="spec"),
         ],
     )
-    write_jsonl(
+    layer.write_jsonl(
         root / "agent-skills" / "dispositions-103.jsonl",
         [
             {"id": "P1", "outcome": "fixed-partial", "sha": "ddd4444"},
         ],
     )
     # 104: an OE finding whose file and title match a standards finding of its own run.
-    write_jsonl(
+    layer.write_jsonl(
         skills / "findings-standards-104.jsonl",
         [
-            finding("S1", "judgement", "x.py", "Dead branch"),
-            finding("OE1", "judgement", "x.py", "dead branch"),
+            layer.finding("S1", "judgement", "x.py", "Dead branch"),
+            layer.finding("OE1", "judgement", "x.py", "dead branch"),
         ],
     )
-    write_jsonl(
+    layer.write_jsonl(
         skills / "dispositions-104.jsonl",
         [
             {"id": "S1", "outcome": "fixed", "sha": "e"},
@@ -151,15 +158,15 @@ def build_cache(root: Path) -> None:
         ],
     )
     # 105: same title, different files: not the same finding.
-    write_jsonl(
+    layer.write_jsonl(
         skills / "findings-standards-105.jsonl",
-        [finding("S1", "judgement", "y.py", "Same title here")],
+        [layer.finding("S1", "judgement", "y.py", "Same title here")],
     )
-    write_jsonl(
+    layer.write_jsonl(
         skills / "findings-spec-105.jsonl",
-        [finding("P1", "judgement", "z.py", "Same title here", axis="spec")],
+        [layer.finding("P1", "judgement", "z.py", "Same title here", axis="spec")],
     )
-    write_jsonl(
+    layer.write_jsonl(
         skills / "dispositions-105.jsonl",
         [
             {"id": "S1", "outcome": "fixed", "sha": "e"},
@@ -167,14 +174,14 @@ def build_cache(root: Path) -> None:
         ],
     )
     # 106: a round-2 file, its ids round-prefixed, one of them an OE.
-    write_jsonl(
+    layer.write_jsonl(
         skills / "findings-standards-106-r2.jsonl",
         [
-            finding("r2-S1", "judgement", "k.py", "Round two thing"),
-            finding("r2-OE1", "judgement", "k.py", "Round two cut"),
+            layer.finding("r2-S1", "judgement", "k.py", "Round two thing"),
+            layer.finding("r2-OE1", "judgement", "k.py", "Round two cut"),
         ],
     )
-    write_jsonl(
+    layer.write_jsonl(
         skills / "dispositions-106.jsonl",
         [
             {"id": "r2-S1", "outcome": "fixed", "sha": "e"},
@@ -182,47 +189,49 @@ def build_cache(root: Path) -> None:
         ],
     )
     # 107-108: a multi-ticket clump, dispositions named for the whole clump.
-    write_jsonl(
+    layer.write_jsonl(
         skills / "findings-spec-107-108.jsonl",
-        [finding("P1", "hard", "m.py", "Clump finding", axis="spec")],
+        [layer.finding("P1", "hard", "m.py", "Clump finding", axis="spec")],
     )
-    write_jsonl(
+    layer.write_jsonl(
         skills / "dispositions-107-108.jsonl",
         [{"id": "P1", "outcome": "fixed", "sha": "e"}],
     )
     # 109: off-pattern names, listed and not harvested.
-    write_jsonl(
+    layer.write_jsonl(
         skills / "findings-spec2-109.jsonl",
-        [finding("P1", "hard", "n.py", "Misnamed", axis="spec")],
+        [layer.finding("P1", "hard", "n.py", "Misnamed", axis="spec")],
     )
-    write_jsonl(
+    layer.write_jsonl(
         skills / "dispositions-109-v2.jsonl",
         [{"id": "P1", "outcome": "fixed", "sha": "e"}],
     )
     # 110: an empty sidecar. 111: one good line and one truncated line.
     (skills / "findings-correctness-110.jsonl").write_text("")
     (skills / "findings-spec-111.jsonl").write_text(
-        json.dumps(finding("P1", "judgement", "q.py", "Half written", axis="spec"))
+        json.dumps(
+            layer.finding("P1", "judgement", "q.py", "Half written", axis="spec")
+        )
         + '\n{"id": "P2", "sev'
     )
-    write_jsonl(
+    layer.write_jsonl(
         skills / "dispositions-111.jsonl",
         [{"id": "P1", "outcome": "fixed", "sha": "e"}],
     )
     # 112: a plainly named file whose every id is round 2 holds no round-1 run.
-    write_jsonl(
+    layer.write_jsonl(
         skills / "findings-spec-112.jsonl",
-        [finding("r2-P1", "judgement", "w.py", "Later round", axis="spec")],
+        [layer.finding("r2-P1", "judgement", "w.py", "Later round", axis="spec")],
     )
-    write_jsonl(
+    layer.write_jsonl(
         skills / "dispositions-112.jsonl",
         [{"id": "r2-P1", "outcome": "fixed", "sha": "e"}],
     )
     # A scratch directory is not a review directory.
-    write_jsonl(
+    layer.write_jsonl(
         root / "scratch-9" / "findings-spec-999.jsonl",
         [
-            finding("P1", "hard", "x.py", "scratch", axis="spec"),
+            layer.finding("P1", "hard", "x.py", "scratch", axis="spec"),
         ],
     )
 
@@ -284,109 +293,109 @@ def build_cost_fixture(root: Path) -> tuple[Path, Path]:
     cache, tr = root / "cache", root / "projects"
     skills, other = cache / "skills", cache / "otherrepo"
     for n in (401, 402):
-        write_jsonl(
+        layer.write_jsonl(
             skills / f"findings-standards-{n}.jsonl",
-            [finding("S1", "hard", "a.py", f"Thing {n}")],
+            [layer.finding("S1", "hard", "a.py", f"Thing {n}")],
         )
-        write_jsonl(
+        layer.write_jsonl(
             skills / f"dispositions-{n}.jsonl",
             [{"id": "S1", "outcome": "fixed", "sha": "e"}],
         )
-    write_jsonl(
+    layer.write_jsonl(
         skills / "findings-spec-405.jsonl",
-        [finding("P1", "hard", "a.py", "Thing 405", axis="spec")],
+        [layer.finding("P1", "hard", "a.py", "Thing 405", axis="spec")],
     )
-    write_jsonl(
+    layer.write_jsonl(
         skills / "dispositions-405.jsonl",
         [{"id": "P1", "outcome": "fixed", "sha": "e"}],
     )
-    write_jsonl(
+    layer.write_jsonl(
         skills / "findings-standards-400.jsonl",
         [
-            finding("S1", "hard", "a.py", "Thing 400"),
-            finding("OE1", "judgement", "c.py", "Wrapper"),
+            layer.finding("S1", "hard", "a.py", "Thing 400"),
+            layer.finding("OE1", "judgement", "c.py", "Wrapper"),
         ],
     )
-    write_jsonl(
+    layer.write_jsonl(
         skills / "findings-spec-400.jsonl",
-        [finding("P1", "judgement", "d.py", "Spec thing", axis="spec")],
+        [layer.finding("P1", "judgement", "d.py", "Spec thing", axis="spec")],
     )
-    write_jsonl(
+    layer.write_jsonl(
         skills / "findings-correctness-400.jsonl",
-        [finding("C1", "judgement", "e.py", "Corr thing", axis="correctness")],
+        [layer.finding("C1", "judgement", "e.py", "Corr thing", axis="correctness")],
     )
-    write_jsonl(
+    layer.write_jsonl(
         skills / "dispositions-400.jsonl",
         [{"id": i, "outcome": "fixed", "sha": "e"} for i in ("S1", "OE1", "P1", "C1")],
     )
-    write_jsonl(
+    layer.write_jsonl(
         skills / "findings-verify-403.jsonl",
-        [finding("V1", "judgement", "v.py", "Hollow", axis="verify")],
+        [layer.finding("V1", "judgement", "v.py", "Hollow", axis="verify")],
     )
-    write_jsonl(
+    layer.write_jsonl(
         skills / "dispositions-403.jsonl",
         [{"id": "V1", "outcome": "fixed", "sha": "e"}],
     )
-    write_jsonl(
+    layer.write_jsonl(
         skills / "findings-standards-404-r2.jsonl",
-        [finding("r2-S1", "hard", "r.py", "Round two")],
+        [layer.finding("r2-S1", "hard", "r.py", "Round two")],
     )
-    write_jsonl(
+    layer.write_jsonl(
         skills / "dispositions-404.jsonl",
         [{"id": "r2-S1", "outcome": "fixed", "sha": "e"}],
     )
-    write_jsonl(
+    layer.write_jsonl(
         other / "findings-standards-400.jsonl",
-        [finding("S1", "hard", "o.py", "Other repo")],
+        [layer.finding("S1", "hard", "o.py", "Other repo")],
     )
-    write_jsonl(
+    layer.write_jsonl(
         other / "dispositions-400.jsonl", [{"id": "S1", "outcome": "fixed", "sha": "e"}]
     )
-    p400 = wt(SKILLS_PROJ, 400)
+    p400 = layer.wt(layer.SKILLS_PROJ, 400)
     # Standards: one streamed message (two lines, the second final) and one more; 330 s.
-    transcript(
+    layer.transcript(
         tr,
         p400,
         "std",
         "Standards axis review of #400 diff",
         "Axis: **Standards**. Repo: x",
         [
-            ("2026-09-20T10:00:00.000Z", "m1", usage(2, 1, 100, 10)),
-            ("2026-09-20T10:00:05.000Z", "m1", usage(2, 50, 100, 10)),
-            ("2026-09-20T10:05:30.000Z", "m2", usage(3, 70, 20, 200)),
+            ("2026-09-20T10:00:00.000Z", "m1", layer.usage(2, 1, 100, 10)),
+            ("2026-09-20T10:00:05.000Z", "m1", layer.usage(2, 50, 100, 10)),
+            ("2026-09-20T10:05:30.000Z", "m2", layer.usage(3, 70, 20, 200)),
         ],
     )
-    transcript(
+    layer.transcript(
         tr,
         p400,
         "spec",
         "Spec review #400",
         "Repo: x",
         [
-            ("2026-09-20T10:00:00.000Z", "m1", usage(10, 20, 30, 40)),
-            ("2026-09-20T10:01:00.000Z", "m2", usage(0, 0, 0, 0)),
+            ("2026-09-20T10:00:00.000Z", "m1", layer.usage(10, 20, 30, 40)),
+            ("2026-09-20T10:01:00.000Z", "m2", layer.usage(0, 0, 0, 0)),
         ],
     )
     # A generic description: the axis comes from the first message.
-    transcript(
+    layer.transcript(
         tr,
         p400,
         "cor",
         "Reviewer",
         "Axis: correctness. Repo: x",
-        [("2026-09-20T10:00:00.000Z", "m1", usage(1, 2, 3, 4))],
+        [("2026-09-20T10:00:00.000Z", "m1", layer.usage(1, 2, 3, 4))],
     )
-    transcript(
+    layer.transcript(
         tr,
-        wt(OTHER_PROJ, 400),
+        layer.wt(layer.OTHER_PROJ, 400),
         "oth",
         "Standards review #400",
         "Repo: y",
-        [("2026-09-21T09:00:00.000Z", "m1", usage(7, 7, 7, 7))],
+        [("2026-09-21T09:00:00.000Z", "m1", layer.usage(7, 7, 7, 7))],
     )
-    transcript(
+    layer.transcript(
         tr,
-        wt(SKILLS_PROJ, 402),
+        layer.wt(layer.SKILLS_PROJ, 402),
         "nou",
         "Standards review #402",
         "Repo: x",
@@ -395,69 +404,69 @@ def build_cost_fixture(root: Path) -> tuple[Path, Path]:
             ("2026-09-20T11:02:00.000Z", "m2", None),
         ],
     )
-    transcript(
+    layer.transcript(
         tr,
-        wt(SKILLS_PROJ, 403),
+        layer.wt(layer.SKILLS_PROJ, 403),
         "ver",
         "Verification pass",
         "Verification of round 1",
-        [("2026-09-20T12:00:00.000Z", "m1", usage(5, 5, 5, 5))],
+        [("2026-09-20T12:00:00.000Z", "m1", layer.usage(5, 5, 5, 5))],
     )
-    transcript(
+    layer.transcript(
         tr,
-        wt(SKILLS_PROJ, 404),
+        layer.wt(layer.SKILLS_PROJ, 404),
         "rnd",
         "Standards review round-2 #404",
         "Repo: x",
-        [("2026-09-20T13:00:00.000Z", "m1", usage(6, 6, 6, 6))],
+        [("2026-09-20T13:00:00.000Z", "m1", layer.usage(6, 6, 6, 6))],
     )
-    transcript(
+    layer.transcript(
         tr,
-        wt(SKILLS_PROJ, 405),
+        layer.wt(layer.SKILLS_PROJ, 405),
         "sp1",
         "Spec review #405",
         "Repo: x",
-        [("2026-09-20T14:00:00.000Z", "m1", usage(1, 1, 1, 1))],
+        [("2026-09-20T14:00:00.000Z", "m1", layer.usage(1, 1, 1, 1))],
     )
-    transcript(
+    layer.transcript(
         tr,
-        wt(SKILLS_PROJ, 405),
+        layer.wt(layer.SKILLS_PROJ, 405),
         "sp2",
         "Spec review #405 retry",
         "Repo: x",
-        [("2026-09-20T14:10:00.000Z", "m1", usage(2, 2, 2, 2))],
+        [("2026-09-20T14:10:00.000Z", "m1", layer.usage(2, 2, 2, 2))],
         session="s2",
     )
     # A verification pass whose findings sidecar was never written: still a run.
-    transcript(
+    layer.transcript(
         tr,
-        wt(SKILLS_PROJ, 406),
+        layer.wt(layer.SKILLS_PROJ, 406),
         "vno",
         "Verify dispositions #406",
         "Repo: x",
-        [("2026-09-20T15:00:00.000Z", "m1", usage(9, 9, 9, 9))],
+        [("2026-09-20T15:00:00.000Z", "m1", layer.usage(9, 9, 9, 9))],
     )
     # Not attributable: no ticket anywhere.
-    transcript(
+    layer.transcript(
         tr,
-        SKILLS_PROJ,
+        layer.SKILLS_PROJ,
         "lost",
         "Standards review",
         "Repo: x",
-        [("2026-09-20T16:00:00.000Z", "m1", usage(99, 99, 99, 99))],
+        [("2026-09-20T16:00:00.000Z", "m1", layer.usage(99, 99, 99, 99))],
     )
     # Not a diff-reviewer: ignored.
-    transcript(
+    layer.transcript(
         tr,
         p400,
         "gp",
         "Standards review #400",
         "Repo: x",
-        [("2026-09-20T16:00:00.000Z", "m1", usage(500, 500, 500, 500))],
+        [("2026-09-20T16:00:00.000Z", "m1", layer.usage(500, 500, 500, 500))],
         agent_type="general-purpose",
     )
     (tr / p400 / "s1" / "subagents" / "agent-bad.meta.json").write_text("")
-    add_edge_cases(cache, tr)
+    layer.add_edge_cases(cache, tr)
     return cache, tr
 
 

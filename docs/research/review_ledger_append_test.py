@@ -11,8 +11,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from review_ledger_appender import Appender
-from review_ledger_support import (
-    SCRIPT,
+from review_ledger_support import SCRIPT
+from review_ledger_transcript_support import (
     SKILLS_PROJ,
     finding,
     transcript,
