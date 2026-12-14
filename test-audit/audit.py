@@ -260,7 +260,7 @@ def _stubbed_receivers(func):
 def has_called_stub(func):
     """11. stub asserted called -- the same mock gets a `return_value` or
     `side_effect` and is also checked with `assert_called*` or `.called`.
-    `is_interaction_only` misses this mixed form (SKILL.md: stub asserted
+    `is_interaction_only` misses this mixed form (scan.md: stub asserted
     called)."""
     stubbed = _stubbed_receivers(func)
     return any(_interaction_check(n)[1] in stubbed for n in ast.walk(func))
@@ -967,7 +967,7 @@ def scan_path(root):
 
 
 # The smells a build gates on, each with the label its fixtures-suppression
-# count is reported under. SKILL.md "Gate mode" says why these two and no other.
+# count is reported under. gates.md "Gate mode" says why these two and no other.
 GATE_SMELLS = {
     "assertion-free test": "assertion-free",
     LOST_DUPLICATE: "duplicate-name",

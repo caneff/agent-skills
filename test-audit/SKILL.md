@@ -22,122 +22,12 @@ the syntactically detectable smells and the `prose-assertion` smell.
 node:test. Run both first; their combined candidate list feeds the judgment
 sweep below instead of starting from a blank page.
 
-Pass one's smells, by the label each prints:
+Before you read a scanner's output, read
+[`references/scan.md`](references/scan.md): the label each smell prints, what it
+matches, and which JS/TS test runners `audit.mjs` reaches.
 
-- **assertion-free test** — no assertion, or only a trivial one.
-- **tautology** — a value asserted against itself.
-- **mock-the-world** — many mocks, little real code.
-- **interaction-only assertion** — every check is that a mock was called.
-- **empty/skipped test** — an empty body, or a skip with no reason.
-- **prose-assertion** — every assertion is that a prose file holds a string.
-- **dead assertion in an expect-exception block** (`audit.py`) — a statement
-  after the first call inside `with pytest.raises(...)` never runs, so it can
-  never fail. Any statement counts, not only an `assert`: `with raises(E):
-  setup(); target()` is a candidate too, and the judgment pass tells the setup
-  that belongs outside the block from the target.
-- **lost test (duplicate name)** — a second `def test_x` at the same module or
-  class scope replaces the first (`audit.py`, reported at the shadowed
-  definition, a `unittest.TestCase` class included); two `it`/`test` calls
-  with a body in one `describe` of a vitest file with the same literal title
-  (`audit.mjs`, reported at the repeat). `audit.mjs` looks only inside a
-  `describe`, not at file scope. Vitest runs both tests of a repeated title,
-  so there it is a naming defect the gate still treats as one.
-- **lost test (uncollected class)** (`audit.py`) — a `Test*` class that defines
-  `__init__` and a test method: pytest never collects it.
-- **broad exception expectation** — `pytest.raises(Exception)` or
-  `BaseException` with no `match=` (`audit.py`); `toThrow()` or `toThrowError()`
-  with no argument, `.not` excluded (`audit.mjs`). It passes on the wrong
-  error.
-- **non-strict xfail** (`audit.py`) — `@pytest.mark.xfail` without
-  `strict=True`, when the nearest pytest config does not set `xfail_strict`
-  (or `strict_xfail`, or the umbrella `strict`). The test stays green whether
-  the bug is fixed or not. The config is the first of `pytest.toml`,
-  `.pytest.toml`, `pytest.ini`, `.pytest.ini`, `pyproject.toml`, `tox.ini`,
-  `setup.cfg` that configures pytest, walking up from the test file to the repo
-  root; one that cannot be read counts as not strict. A non-literal `strict=`
-  is not flagged. Decorators on a test function or a class are read; a
-  module-level `pytestmark = pytest.mark.xfail` is not.
-- **private-API access** — a test reaches past the public surface. Python
-  (`audit.py`): `x._name` on a receiver other than `self` or `cls`, reported at
-  the test, and `from mod import _name`, reported at the import; dunders such as
-  `__class__` do not count. TS/JS (`audit.mjs`): `(x as any).name`, `x["_name"]`,
-  or a member access on the line under `@ts-ignore` / `@ts-expect-error`; an
-  `expect(...).toX` chain under one is not a member access. A candidate only:
-  `sys._getframe` reads the same, and the judgment pass tells them apart.
-- **stub asserted called** — the same mock gets a `return_value` or
-  `side_effect` and is also checked with `assert_called*` or `.called`
-  (`audit.py`; the stub set by assignment, `Mock(return_value=...)`, `with
-  patch(..., return_value=...) as m` or `@patch(..., return_value=...)`); a
-  `mockReturnValue` / `mockResolvedValue` / `mockRejectedValue` /
-  `mockImplementation` mock, a `vi.fn(impl)`, `vi.mocked(fn)` or a
-  `vi.spyOn(obj, "m")` spy given one, is also under `toHaveBeenCalled*`
-  (`audit.mjs`, vitest). A stub built outside the test body, in a fixture or
-  `beforeEach`, is not seen. `interaction-only assertion` needs
-  every check to be a call check, so this mixed form, with a real outcome
-  assertion beside it, gets through there.
-- **vacuous loop assertion** — every assertion sits in a `for` (Python) or a
-  `for...of` / `for...in` / `.forEach` (JS) over what the code under test
-  returned, so an empty result runs none of them. An assertion outside such a
-  loop, a length or non-empty check included, clears it, and so does
-  `expect.hasAssertions()` / `expect.assertions(n)` and a loop over a literal, a
-  call on literals only, or a name the test never assigns.
-
-**JS/TS reach.** `audit.mjs` recognizes vitest and node:test — nothing else.
-A file identifies as **vitest** by importing `vitest`, or by naming tests
-(`describe`/`it`/`test`) and calling `expect`. A file identifies as
-**node:test** by importing `node:test`, and only that way — `assert.*` alone
-is not a signal, so a node:test file that reaches its runner some other way is
-out of reach. A file it can't identify as one of those two is skipped, never
-flagged, so a homegrown or non-standard harness doesn't flood pass one with
-false assertion-free findings. Playwright
-`.spec` files are out of scope — they're e2e/visual specs, not unit tests, and
-auditing them by this yardstick would misjudge them. jest, mocha, ava, and
-chai are likewise out of scope. A missing `@babel/parser` prints a `run npm
-ci` message and exits: a failed audit. Report it per
-`~/.agents/skills/all-audits/SKILL.md` § Pinned tools.
-
-**Gate mode.** `audit.py --gate [path]` and `audit.mjs --gate [path]` are the
-build-gate form of pass one: they report **only** the assertion-free and
-duplicate-name smells and skip anything under a `fixtures/` directory. Those
-two gate because a test that has no assertion, or that a later definition of
-the same name replaced, cannot fail at all — a machine can call that a defect
-without reading anything. Every other smell still runs and still fails when
-the behavior breaks, so blocking a merge on one costs more than it buys; they
-stay report-only. That includes the uncollected-class case of lost test.
-
-Three exit statuses: **0** clean, **1** hollow tests found, **2** unable to
-check. Only gate mode ever returns 1 — a report never fails a build — but 0 and
-2 mean the same thing in both modes. A path that does not exist gets 2, never 0
-— a gate that reports success while it scanned nothing is a lie, and a typo in
-a repo's wiring would otherwise make that repo's gate permanently green.
-`audit.mjs` also exits 2 when `@babel/parser` is missing.
-
-The `fixtures/` exemption matches a directory of that name at any depth, so the
-gate prints how many findings it suppressed, per gated smell (`N assertion-free
-finding(s) suppressed under fixtures/.`, `N duplicate-name finding(s) suppressed
-under fixtures/.`) even when it passes — otherwise a repo could park hollow
-tests under a directory it named `fixtures` and never notice.
-
-**Prose gate.** `audit.py --prose-gate [path]` is a separate gate for the
-prose-assertion smell alone (#1959): it fails, naming the file and the test, on
-a test whose only assertions are containment checks on a prose file, including
-one that reads the file through a helper of its own module that does nothing
-else. Fixtures are skipped; `PROSE_BASELINE` in `audit.py` is empty
-(#1963), fails when an entry goes stale, and gets no new entry. Exit 2,
-never 0, when it crashes or reads no test file. In this repo
-`test-audit/prose-gate.test.sh` runs it on every seam run, narrowed or not.
-
-Wire it into a repo by adding it to the command that repo's `AGENTS.md`
-`## End-to-end seam` section names. In this repo that is
-`test-audit/assertion-free-gate.test.sh`,
-picked up automatically by `tests/all.sh`'s `*.test.sh` discovery.
-
-**The JS gate's remaining blind spot.** A file whose every test is
-assertion-free has no assertion to be recognized by, so the runner *import* is
-what identifies it — which leaves one case uncovered: a vitest file run
-in globals mode, importing nothing, whose every test is assertion-free. It is
-invisible to both signals. `audit.py` has no equivalent limit; it audits any
-`test_*.py` outright.
+Before you run, change or wire in a build gate (`--gate`, `--prose-gate`), read
+[`references/gates.md`](references/gates.md).
 
 **Name collision.** This is `test-audit` — test-*file* quality. It is not
 `ponytail-audit` (production-code over-engineering) or `skill-audit`
@@ -392,7 +282,7 @@ each smell beside its nearest negative.
    ~/.agents/skills/test-audit/audit.mjs <scope>` scans
    vitest and node:test files. Run both and concatenate their output into one
    `file:line: <smell>` candidate list for the mechanically detectable smells
-   listed above. This is a candidate list, not a verdict — every
+   in `references/scan.md`. This is a candidate list, not a verdict — every
    line still needs the judgment pass below to confirm it and assign a
    bucket.
 
