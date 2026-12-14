@@ -106,6 +106,10 @@ def test_every_helper_only_suites_import_is_marked():
             [],
         ),
         ({"a/lib.py": "import lib\n"}, []),
+        (
+            {"a/stubs.py": "import stubs\n", "a/x_test.py": "import stubs\n"},
+            ["a/stubs.py"],
+        ),
         ({"a/fixtures/s.py": "", "a/x_test.py": "import s\n"}, []),
     ],
 )
