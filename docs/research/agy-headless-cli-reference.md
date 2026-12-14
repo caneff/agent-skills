@@ -411,6 +411,12 @@ refused: `unknown setting "disableSandbox"`. Outside `auto` mode commands follow
 `toolPermission` (`request-review` by default), so a headless run needs an allow rule for each
 tool it uses; these probes ran under the user's `command(*)` allow.
 
+Since 2026-12-14 `~/.gemini/antigravity-cli/settings.json` on this box sets
+`"agentMode": "accept-edits"`, so every `agy` run that names no mode is unsandboxed: a plain
+`agy -p` and one through `agy_audit.audit` both got HTTP 200 and counted 5 `~/.ssh` entries,
+with no `BypassSandbox` call. A run that passes `--sandbox` (`agy_session.run`, used by
+`fresh-eyes`) is still sandboxed. #2800 puts the mode in the audit's own argv.
+
 ### The bypass check (#2637)
 
 No rule stops a bypass on this account (`deny: unsandboxed(*)` is refused as invalid), so the
