@@ -61,11 +61,9 @@ defines them.
   session-wide and re-pins everyone. Create with `git worktree add`, work via
   absolute paths and `git -C`, pass `--repo` to every `gh` call. Why: an
   EnterWorktree that lands in a path that already exists is someone else's
-  tree. (A worker's own `pwd` and branch check is `implement/SKILL.md`'s.)
-- Before you ask the Claude Code docs how subagent workers behave (nesting,
-  background jobs, resume, agent view, a hook's input or `cwd`), read
-  `~/.agents/skills/docs/research/2026-12-13-pane-removal-feasibility.md`.
-  Why: the same question was dispatched three times in one week (#2634).
+  tree.
+- Subagent or hook `cwd` question: before the docs, read
+  `docs/research/2026-12-13-pane-removal-feasibility.md`.
 - No agent launch carries a permission-skipping flag (`flow/RULES.md` § Work).
   Why: the permission prompt is the only stop between an agent and an
   irreversible command.
@@ -112,9 +110,8 @@ defines them.
   denies it as self-modification). Ruled 2026-09-13, #725.
 - **herdr's host is Zed's integrated terminal** (Windows Zed over its WSL
   remote, ruled 2026-09-17), in the same window as the file viewer
-  (`zed <path>:<line>`, see `VISUAL-INSPECTION.md`). It needs no custom
-  bindings: prefix keys, sidebar clicks, Shift+Enter, Wispr Flow dictation
-  and Ctrl+V image paste into Claude Code were all checked working on Zed
+  (`zed <path>:<line>`, see `VISUAL-INSPECTION.md`). Prefix keys, sidebar clicks, Shift+Enter, Wispr
+  Flow dictation and Ctrl+V image paste into Claude Code were all checked working on Zed
   1.20.2. Image paste needs a live `WSL_INTEROP` in the Claude process itself:
   `wsl-interop-repoint.sh` fixes shells, Bash tool calls and each `claude`
   launch from a pane shell, not a Claude already running on a dead socket,
@@ -124,9 +121,8 @@ defines them.
   reads the clipboard. herdr takes one client at a time — attaching from
   another terminal drops the current one; the server and panes keep
   running, so re-running `herdr` is the whole recovery.
-- **Zed's terminal attaches herdr by itself.** The hook is in `~/.bashrc`,
-  right after the `herdr()` wrapper: `ZED_TERM` is set only in a Zed
-  terminal, so an interactive login shell there runs `herdr && exit`. It is
+- **Zed's terminal attaches herdr by itself.** The hook is in `~/.bashrc`:
+  `ZED_TERM` is set only in a Zed terminal, so an interactive login shell there runs `herdr && exit`. It is
   guarded on `HERDR_PANE_ID` (unset only outside a herdr pane -- without it
   the shells herdr starts in its own panes re-attach forever), on `$-`
   containing `i` (never an agent Bash tool), and on `HERDR_NO_AUTOATTACH=1`,
