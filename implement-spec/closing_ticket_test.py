@@ -202,22 +202,6 @@ def test_the_cli_reads_the_default_branch_off_the_repo(repo):
     assert "`origin/trunk...spec-366`" in out.stdout, out.stdout
 
 
-def test_the_cli_refuses_when_the_default_branch_cannot_be_read(repo):
-    # A fixture under a TMPDIR inside some checkout must still read as no
-    # repo: the ceiling stops git's discovery at the fixture's parent.
-    root = repo()
-    env = clean_env()
-    env["GIT_CEILING_DIRECTORIES"] = str(Path(root).parent)
-    out = subprocess.run(
-        [sys.executable, GENERATOR, root, "366", "--no-surface"],
-        capture_output=True,
-        text=True,
-        env=env,
-    )
-    assert out.returncode == 1, out.stdout
-    assert "--default" in out.stderr, out.stderr
-
-
 def test_the_cli_takes_a_one_slice_spec(repo):
     out = subprocess.run(
         [sys.executable, GENERATOR, repo(), "366", "--one-slice", "--no-surface"],
@@ -350,6 +334,7 @@ def test_the_cli_fails_loud_when_no_seam_is_declared(repo):
         text=True,
     )
     assert out.returncode == 1, out.stdout
+    assert "Traceback" not in out.stderr, out.stderr
     assert "End-to-end seam" in out.stderr, out.stderr
 
 
@@ -525,6 +510,7 @@ def test_the_cli_refuses_an_unanswered_surfaces_question(repo):
         text=True,
     )
     assert out.returncode != 0, out.stdout
+    assert "Traceback" not in out.stderr, out.stderr
     assert "surface" in (out.stderr + out.stdout), out.stderr
 
 

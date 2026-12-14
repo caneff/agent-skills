@@ -367,3 +367,4 @@ def test_the_repo_check_cli_answers_by_exit_code(tmp_path):
     ), r
     r = run("dead-code", named)
     assert r.returncode == 1 and "dead-code lists no repos" in r.stderr, r
+    assert "Traceback" not in r.stderr, r.stderr

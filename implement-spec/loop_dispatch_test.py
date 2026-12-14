@@ -255,6 +255,7 @@ def test_the_cli_dispatch_measures_before_it_says_a_declared_job_holds_the_slot(
         env={"PATH": nobin},
     )
     assert got.returncode == 1, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert "held by a declared job" not in got.stdout, got.stdout
     assert "dispatch  #" not in got.stdout, got.stdout
     assert "--processes" in got.stderr, got.stderr

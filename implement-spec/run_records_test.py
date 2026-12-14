@@ -40,7 +40,9 @@ def test_cli_start_without_slots_records_five_and_a_named_value_wins(cache, cli)
     assert runfile.load("run-1", root=cache)["slots"] == 5
     assert cli("start", "--repo", REPO, "run-2", "--slots", "2").returncode == 0
     assert runfile.load("run-2", root=cache)["slots"] == 2
-    assert cli("start", "--repo", REPO, "run-3", "--slots", "0").returncode != 0
+    refused = cli("start", "--repo", REPO, "run-3", "--slots", "0")
+    assert refused.returncode != 0
+    assert refused.stderr.startswith("runfile.py: not a slot budget"), refused.stderr
 
 
 def test_start_records_the_absolute_top_level_of_the_target_checkout(
@@ -87,6 +89,7 @@ def test_start_refuses_a_blank_repo_instead_of_recording_the_cwds_repo(cache, bl
 def test_cli_start_refuses_a_blank_repo(cache, cli):
     got = cli("start", "run-2", "--repo", "")
     assert got.returncode == 1 and "blank" in got.stderr, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert not Path(runfile.path("run-2", cache)).exists()
 
 
@@ -233,6 +236,7 @@ def test_the_cli_refuses_a_landing_sha_that_is_no_commit(cache, cli):
     )
     got = cli("land", "run-1", "--clump", "901", "--sha", "7c4a36c" + "0" * 33)
     assert got.returncode != 0 and "7c4a36c" in got.stderr, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert runfile.load("run-1", root=cache)["clumps"][0]["landed"] is None
 
 

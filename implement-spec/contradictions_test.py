@@ -156,6 +156,7 @@ def test_the_cli_fails_loud_on_a_malformed_exploration_file(tmp_path):
         {"tickets": TICKETS, "decisions": [{"id": "D9"}, IMPLEMENTED_DIFFERENTLY]},
     )
     assert out.returncode == 1, out.stdout
+    assert "Traceback" not in out.stderr, out.stderr
     assert "is missing" in out.stderr and "D9" in out.stderr, out.stderr
 
 
@@ -200,6 +201,7 @@ def test_the_comment_is_stamped_with_its_commit_and_says_the_code_wins(tmp_path)
 def test_the_comment_refuses_a_stamp_that_is_not_a_full_commit_sha(tmp_path, sha):
     out = run_comment(tmp_path, [BUILT_BY_A_SLICE], sha)
     assert out.returncode != 0 and out.stdout == "", out.stdout
+    assert "Traceback" not in out.stderr, out.stderr
     assert "40" in out.stderr, out.stderr
 
 

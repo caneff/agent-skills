@@ -153,6 +153,7 @@ def test_render_refuses_a_session_it_cannot_find(tmp_path):
     projects, _ = session(tmp_path)
     out = retro("render", "nope", "--projects", projects, "--out", tmp_path / "r")
     assert out.returncode == 1
+    assert "Traceback" not in out.stderr, out.stderr
     assert "no transcript" in out.stderr
     assert not (tmp_path / "r").exists()
 
@@ -162,6 +163,7 @@ def test_render_refuses_a_transcript_with_no_turns(tmp_path):
     write_jsonl(empty, [{"type": "mode", "mode": "x"}])
     out = retro("render", empty, "--out", tmp_path / "r")
     assert out.returncode == 1
+    assert "Traceback" not in out.stderr, out.stderr
     assert "no turns" in out.stderr
 
 
@@ -244,6 +246,7 @@ def test_log_takes_each_of_the_seven_categories_and_no_other(tmp_path):
     before = path.read_text()
     out = log(root, category="misc")
     assert out.returncode != 0
+    assert "Traceback" not in out.stderr, out.stderr
     assert "invalid choice" in out.stderr
     assert path.read_text() == before
 
@@ -253,6 +256,7 @@ def test_log_refuses_an_empty_what_or_cost(tmp_path, empty):
     root = repo(tmp_path)
     out = log(root, **empty)
     assert out.returncode == 1
+    assert "Traceback" not in out.stderr, out.stderr
     assert "must each say something" in out.stderr
     assert not (root / "docs").exists()
 
@@ -260,5 +264,6 @@ def test_log_refuses_an_empty_what_or_cost(tmp_path, empty):
 def test_log_refuses_a_directory_that_is_no_repo(tmp_path):
     out = log(tmp_path)
     assert out.returncode == 1
+    assert "Traceback" not in out.stderr, out.stderr
     assert "not a git repository" in out.stderr
     assert not (tmp_path / "docs").exists()

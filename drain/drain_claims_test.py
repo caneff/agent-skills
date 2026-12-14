@@ -224,5 +224,6 @@ def test_refuses_a_repo_the_user_does_not_own(sb):
     sb.set_origin("someone-else/repo")
     r = sb.drain("--once")
     assert r.returncode != 0
+    assert "Traceback" not in r.stderr, r.stderr
     assert sb.dispatch_runs() == []
     assert "someone-else" in r.stderr

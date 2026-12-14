@@ -1,4 +1,4 @@
-"""The reader behind `exit_one_message_test.py`: which `returncode == 1` asserts stand alone."""
+"""The reader behind `exit_one_message_test.py`: which failed-run asserts stand alone."""
 
 import ast
 
@@ -7,10 +7,13 @@ STREAMS = ("stderr", "stdout")
 VACUOUS = ("all", "bool", "isinstance", "len", "repr", "str")
 
 
-def bare_exit_ones(source):
-    """Line numbers of the asserts in `source` that expect `<run>.returncode == 1` and are
+def bare_failed_runs(source):
+    """Line numbers of the asserts in `source` that expect `<run>` to have failed and are
     joined by no assert, in the same function and on the same binding of `<run>`, that a
-    traceback would fail."""
+    traceback would fail. An `in` match on stderr is not one: a traceback prints the failing
+    source line, so it can hold the word; `"Traceback" not in <run>.stderr` beside it is.
+    That guard speaks only for a Python run, which this reader cannot tell: a Node or shell
+    crash never prints "Traceback", so anchor those with `startswith`."""
     found = set()
     for function in ast.walk(ast.parse(source)):
         if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -23,29 +26,44 @@ def _in_function(function):
     asserts = [n for n in nodes if isinstance(n, ast.Assert)]
     assigns = [n for n in nodes if isinstance(n, ast.Assign)]
     for node in asserts:
-        for run in _exit_one_runs(node.test):
+        for run in _failed_runs(node.test):
             start, end = _binding(run, node.lineno, nodes)
             names = _read_from(run, assigns, start, end)
+            errors = _read_from(run, assigns, start, end, ("stderr",))
             if not any(
-                start <= other.lineno < end and _witnesses(other.test, run, names)
+                start <= other.lineno < end
+                and _witnesses(other.test, run, names, errors)
                 for other in asserts
             ):
                 yield node.lineno
 
 
-def _exit_one_runs(test):
+def _failed_runs(test):
+    """The `<run>`s that `test` expects to have failed: `returncode == 1`, `!= 0`, or bare."""
     for node in ast.walk(test):
-        if not (isinstance(node, ast.Compare) and isinstance(node.ops[0], ast.Eq)):
+        if not isinstance(node, ast.Compare):
             continue
-        sides = [node.left, node.comparators[0]]
-        for run, one in (sides, sides[::-1]):
-            if (
-                isinstance(run, ast.Attribute)
-                and run.attr == "returncode"
-                and isinstance(one, ast.Constant)
-                and one.value == 1
-            ):
-                yield run.value
+        for op, code in ((ast.Eq, 1), (ast.NotEq, 0)):
+            if not isinstance(node.ops[0], op):
+                continue
+            sides = [node.left, node.comparators[0]]
+            for run, other in (sides, sides[::-1]):
+                if _is_returncode(run) and _says(other, code):
+                    yield run.value
+    yield from (node.value for node in _truths(test) if _is_returncode(node))
+
+
+def _truths(test):
+    """`test` and the operands of its `and`/`or`: what is asserted for its truthiness."""
+    if isinstance(test, ast.BoolOp):
+        for value in test.values:
+            yield from _truths(value)
+    else:
+        yield test
+
+
+def _is_returncode(node):
+    return isinstance(node, ast.Attribute) and node.attr == "returncode"
 
 
 def _binding(run, line, nodes):
@@ -63,39 +81,56 @@ def _binding(run, line, nodes):
     return start, end
 
 
-def _is_stream(node, run):
+def _is_stream(node, run, streams=STREAMS):
     if any(isinstance(n, ast.Call) for n in ast.walk(run)):
         return False  # the same call written twice is two runs
     return (
         isinstance(node, ast.Attribute)
-        and node.attr in STREAMS
+        and node.attr in streams
         and ast.dump(node.value) == ast.dump(run)
     )
 
 
-def _mentions(tree, run, names):
+def _mentions(tree, run, names, streams=STREAMS):
     return any(
-        _is_stream(n, run) or (isinstance(n, ast.Name) and n.id in names)
+        _is_stream(n, run, streams) or (isinstance(n, ast.Name) and n.id in names)
         for n in ast.walk(tree)
     )
 
 
-def _read_from(run, assigns, start, end):
+def _read_from(run, assigns, start, end, streams=STREAMS):
     """Names holding something cut from `run`'s output."""
     names = set()
     for a in sorted(assigns, key=lambda a: a.lineno):
-        if start <= a.lineno < end and _mentions(a.value, run, names):
+        if start <= a.lineno < end and _mentions(a.value, run, names, streams):
             names.update(
                 n.id for t in a.targets for n in ast.walk(t) if isinstance(n, ast.Name)
             )
     return names
 
 
-def _witnesses(test, run, names):
+def _searches_stderr(test, run, errors):
+    """True when `test` is an `in` match over what `run` wrote to stderr, `any()` included."""
+
+    def read(node):
+        return _mentions(node, run, errors, ("stderr",))
+
+    if isinstance(test, ast.Compare):
+        return isinstance(test.ops[0], ast.In) and read(test.comparators[0])
+    return (
+        isinstance(test, ast.Call)
+        and isinstance(test.func, ast.Name)
+        and test.func.id == "any"
+        and any(isinstance(n, ast.In) for n in ast.walk(test))
+        and read(test)
+    )
+
+
+def _witnesses(test, run, names, errors):
     """True when `test` holds only if the run's output says something a traceback would not."""
     if isinstance(test, ast.BoolOp):
-        return any(_witnesses(value, run, names) for value in test.values)
-    if not _mentions(test, run, names):
+        return any(_witnesses(value, run, names, errors) for value in test.values)
+    if _searches_stderr(test, run, errors) or not _mentions(test, run, names):
         return False
     if isinstance(test, ast.Call):
         return not (isinstance(test.func, ast.Name) and test.func.id in VACUOUS)
@@ -115,8 +150,8 @@ def _is_stderr(node, run):
     return _is_stream(node, run) and node.attr == "stderr"
 
 
-def _says(node, text):
-    return isinstance(node, ast.Constant) and node.value == text
+def _says(node, value):
+    return isinstance(node, ast.Constant) and node.value == value
 
 
 def _is_empty(node):

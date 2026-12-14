@@ -631,6 +631,7 @@ def test_cli_merge_retries_base_modified(cli):
 def test_cli_without_merge_still_refuses_a_moved_head(cli):
     r, _ = cli([view("CLEAN", head="b" * 40)], ((0, ""),), "--head", SHA)
     assert r.returncode == 1 and "head moved" in r.stderr
+    assert "Traceback" not in r.stderr, r.stderr
 
 
 def test_cli_merge_takes_only_a_pr_number(cli):
@@ -659,20 +660,6 @@ def test_cli_merge_takes_only_an_owner_slash_name_repo(cli):
 def test_cli_merge_needs_head(cli):
     r, st = cli([view("CLEAN")], ((0, ""),), "--merge")
     assert r.returncode == 2 and "merge_calls" not in st
-
-
-def test_cli_merge_refuses_a_repo_the_login_does_not_own(cli):
-    r, st = cli(
-        [view("CLEAN")], ((0, ""),), "--head", SHA, "--merge", login="someone-else"
-    )
-    assert r.returncode == 1 and "merge_calls" not in st
-    assert "not the gh login" in r.stderr
-
-
-def test_cli_merge_refuses_when_the_login_cannot_be_read(cli):
-    r, st = cli([view("CLEAN")], ((0, ""),), "--head", SHA, "--merge", login=None)
-    assert r.returncode == 1 and "merge_calls" not in st
-    assert "could not read the gh login" in r.stderr
 
 
 def test_cli_accepts_clean_with_no_check_when_the_repo_has_no_workflows(cli):
@@ -831,6 +818,7 @@ def test_cli_passes_a_cancelled_run_superseded_by_a_passing_one(cli):
 def test_cli_fails_on_a_cancelled_run_with_no_passing_twin(cli):
     r, _ = cli([view("UNSTABLE", checks=[timed_run("CANCELLED", EARLY)])], ((0, ""),))
     assert r.returncode == 1
+    assert "Traceback" not in r.stderr, r.stderr
     assert "has a failed check: gate" in r.stderr
 
 

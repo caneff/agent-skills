@@ -222,6 +222,7 @@ def test_load_missing_stored_sweep_exits_nonzero_naming_the_issue_and_the_path(
     env = _swept_with_record(tmp)
     r = _load(env, "7")
     assert r.returncode != 0
+    assert "Traceback" not in r.stderr, r.stderr
     assert "#7" in r.stderr and str(Path(tmp, "data", "all-audits")) in r.stderr, (
         r.stderr
     )
@@ -236,6 +237,7 @@ def test_load_with_the_record_but_no_collection_exits_nonzero_naming_the_path(tm
     shutil.rmtree(str(Path(stored, "collection")))
     r = _load(env, "42")
     assert r.returncode != 0
+    assert "Traceback" not in r.stderr, r.stderr
     assert "#42" in r.stderr and str(Path(stored, "collection")) in r.stderr, r.stderr
 
 
@@ -255,6 +257,7 @@ def test_load_two_repos_sharing_an_issue_number_needs_the_repo_name(tmp_path):
         assert r.returncode == 0, r.stdout + r.stderr
     r = _load(env, "42")
     assert r.returncode != 0 and "alpha" in r.stderr and "beta" in r.stderr, r.stderr
+    assert "Traceback" not in r.stderr, r.stderr
     r = _load(env, "42", "beta")
     assert r.returncode == 0, r.stdout + r.stderr
     assert "beta/" in r.stdout

@@ -107,6 +107,7 @@ def test_cli_exits_non_zero_when_the_tool_fails(tmp_path):
         env={**os.environ, "KNIP_BIN": str(tmp_path / "missing")},
     )
     assert r.returncode != 0 and r.stdout == "", r.stdout + r.stderr
+    assert r.stderr.startswith("dead-code: "), r.stderr
 
 
 def _installed_knip():
