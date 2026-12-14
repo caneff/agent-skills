@@ -11,11 +11,10 @@ A `from runfile import` is not read.
 
 import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 
-from tracked_scan import GIT_ENV, tracked
+from tracked_scan import seed_repo, tracked
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "implement-spec"))
@@ -38,7 +37,10 @@ def test_every_runfile_name_a_tracked_file_writes_resolves():
     found = accesses(ROOT)
     # The caller this test exists for: a scan that stops reading it finds nothing wrong.
     blockers = "flow/lane/src/bin/implement_dispatch/base/blockers.rs"
-    assert blockers in found.get("checked_run_id", []), "the scan missed blockers.rs"
+    assert blockers in found.get("checked_run_id", []), (
+        "no runfile.checked_run_id read from blockers.rs: the scan stopped reading it, "
+        "or blockers.rs no longer calls it"
+    )
     missing = {
         name: sorted(set(paths))
         for name, paths in found.items()
@@ -56,10 +58,7 @@ def test_the_scan_reads_embedded_snippets_and_skips_the_file_name(tmp_path):
         "c.py": f"# see {mod}.py\n{mod}.in_python\n{mod}_testlib.other\n",
         "d.md": f"{mod}.in_markdown\n",
     }
-    subprocess.run(["git", "init", "-q"], cwd=tmp_path, env=GIT_ENV, check=True)
-    for rel, text in files.items():
-        (tmp_path / rel).write_text(text)
-    subprocess.run(["git", "add", "-A"], cwd=tmp_path, env=GIT_ENV, check=True)
+    seed_repo(tmp_path, files)
     assert accesses(tmp_path) == {
         "in_rust": ["a.rs"],
         "in_shell": ["b.sh"],

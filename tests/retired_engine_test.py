@@ -9,11 +9,10 @@ those, ALLOWED pins whole lines: the review ledger's one-time `migrate` has to
 spell the row prefix it archives, and so do the tests that feed it an old row.
 """
 
-import subprocess
 from pathlib import Path
 
 import pytest
-from tracked_scan import GIT_ENV, hits
+from tracked_scan import hits, seed_repo
 
 ROOT = str(Path(__file__).resolve().parent.parent)
 NAME = "co" + "dex"
@@ -78,16 +77,7 @@ def test_every_pinned_line_is_still_there():
 
 @pytest.fixture
 def repo(tmp_path):
-    def make(files):
-        subprocess.run(["git", "init", "-q"], cwd=tmp_path, env=GIT_ENV, check=True)
-        for rel, text in files.items():
-            p = tmp_path / rel
-            p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_text(text)
-        subprocess.run(["git", "add", "-A"], cwd=tmp_path, env=GIT_ENV, check=True)
-        return str(tmp_path)
-
-    return make
+    return lambda files: seed_repo(tmp_path, files)
 
 
 def test_a_mention_is_reported_with_its_line_in_any_case(repo):
