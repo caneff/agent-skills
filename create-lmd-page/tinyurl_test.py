@@ -3,7 +3,7 @@ tinyurl.com receives, what the script prints, and when it prints nothing. Also t
 keep a long Penpa+ link off a page: the page links what `tinyurl.mjs` prints, and `lmd_driver.mjs`
 refuses a Penpa+ link in an `href`.
 
-Chromium and the fake LMD are `lmd_driver_test.py`'s. Blind to: tinyurl.com itself (its
+Chromium and the fake LMD are `lmd_fake.py`'s. Blind to: tinyurl.com itself (its
 `api-create.php` answer and its redirect), the real stream browser and Windows `node.exe`.
 """
 
@@ -15,7 +15,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
-from lmd_driver_test import HERE, TEMPLATE, endpoint, lmd, run_driver  # noqa: F401
+from lmd_fake import HERE, TEMPLATE, endpoint, lmd, run_driver  # noqa: F401
 
 # `&`, `#`, `%`, `+`, `=` and `/`: each changes the link if it is not encoded whole.
 LONG = "https://swaroopg92.github.io/penpa-edit/#m=solve&p=1Vbd+b9s/2EH%3D&a=RZBR" + (
