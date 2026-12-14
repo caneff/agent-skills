@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Sourced by witness-check.sh. Reads `top` and `worktree`, and `witness` when
-# `carry_working_tree` runs. Sets `nm_missing`, which witness-check.sh hands to `witness_outcome`, and defines
-# `prepare` and `carry_working_tree`.
+# `carry_working_tree` runs. Sets `nm_missing`, which witness-check.sh hands to
+# `witness_outcome`, and defines `prepare` and `carry_working_tree`.
 #
 # Before the mutation lands, the witness gets the setup a fresh worktree lacks
 # (#1219): PYTHONDONTWRITEBYTECODE=1 and no `__pycache__` (why: at the export
