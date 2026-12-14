@@ -128,7 +128,9 @@ def vendored_dirs():
             if not isinstance(data, dict):
                 raise TypeError("not an object")
         except (OSError, ValueError, KeyError, TypeError) as exc:
-            raise shellcmd.CmdError(f"{lock} cannot be read as a lock file: {exc}")
+            raise shellcmd.CmdError(
+                f"{lock} cannot be read as a lock file: {exc}"
+            ) from exc
         names.update(data)
     return names
 
