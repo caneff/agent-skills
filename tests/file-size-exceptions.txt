@@ -15,7 +15,6 @@ flow/claude/hooks/block-footguns.py
 flow/lane/src/bin/lane_fake.rs
 flow/lane/src/workers.rs
 flow/mods/job-wake/hooks/register.test.ts
-fresh-eyes/fresh_eyes_test.py
 humanizer/SKILL.md
 implement-spec/SKILL.md
 implement-spec/agents.py
