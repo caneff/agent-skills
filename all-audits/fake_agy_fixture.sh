@@ -9,6 +9,8 @@
 # FAKE_AGY_SLEEP=<s>: sleep s seconds first, then exit 0 (past a short
 # --print-timeout, as agy does when it cancels a turn).
 # FAKE_AGY_QUOTA=1: print a quota refusal and exit 1, writing nothing.
+# FAKE_AGY_SAYS=<text>: print it (the JSON answer) after a line of noise, as a
+# real log mixes stderr with the answer; then carry on.
 # FAKE_AGY_STARTS=<file>: every start appends its prompt's first line.
 # FAKE_AGY_FLAGS=<file>: every start appends its argv less the prompt.
 # FAKE_AGY_PROMPTS=<file>: every start appends its whole prompt.
@@ -22,6 +24,7 @@ done
 [ -z "${FAKE_AGY_FLAGS:-}" ] || printf '%s\n' "${flags[*]}" >>"$FAKE_AGY_FLAGS"
 [ -z "${FAKE_AGY_PROMPTS:-}" ] || printf '%s\n' "$prompt" >>"$FAKE_AGY_PROMPTS"
 
+[ -z "${FAKE_AGY_SAYS:-}" ] || { echo "a stderr line"; printf '%s\n' "$FAKE_AGY_SAYS"; }
 [ -z "${FAKE_AGY_SLEEP:-}" ] || { sleep "$FAKE_AGY_SLEEP"; exit 0; }
 [ -z "${FAKE_AGY_QUOTA:-}" ] || { echo "RESOURCE_EXHAUSTED: quota reached"; exit 1; }
 [ -z "${FAKE_AGY_NOOP:-}" ] || exit 0

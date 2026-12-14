@@ -124,6 +124,9 @@ def read_manifest(manifests_dir, name):
     return data
 
 
+NO_MANIFEST = "no manifest"
+
+
 def manifest_failure(manifests_dir, name):
     """Why `name`'s manifest does not prove success, or None: "no manifest",
     or a manifest naming a missing report. What success means for an audit,
@@ -131,7 +134,7 @@ def manifest_failure(manifests_dir, name):
     reaches it through."""
     manifest = read_manifest(manifests_dir, name)
     if manifest is None:
-        return "no manifest"
+        return NO_MANIFEST
     report = manifest["report_path"]
     if not Path(report).is_file():
         return f"manifest names a missing report: {report}"
@@ -303,6 +306,8 @@ def run_one(
     prompt = audit_prompt(name, repo, manifest, backend)
     reason = backend.launch(prompt, repo, log_path)
     reason = reason or manifest_failure(manifests_dir, name)
+    if reason == NO_MANIFEST:
+        reason = backend.why_no_manifest(log_path) or reason
     if reason:
         report_failure(label, reason, log_path)
         return reason
