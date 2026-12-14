@@ -1,8 +1,8 @@
-"""The command in sp-link/SKILL.md, run as written against a fake sudokupad_render.
+"""The command in sp-link/SKILL.md, run against a fake sudokupad_render.
 
-The codec (sudokupad_render) is not installed in this repo's test env and a real
-`shorten` makes a public record, so the fake stands in for both. Under test is
-the command's own logic: what it mints, what it checks and what it prints.
+The codec (sudokupad_render) is not installed in this repo's test env, and a
+real `shorten` makes a public record, so the fake stands in for both. Under
+test is the command's own logic: what it mints, checks and prints.
 Blind to: sudokupad.app and the real codec.
 """
 
@@ -29,6 +29,10 @@ def encoded_string(src):
     return src
 
 
+def dump_scl(puzzle):
+    return "scl" + puzzle["puzzle"]
+
+
 def shorten(scl):
     with open(os.environ["MINTED"], "a") as f:
         f.write(scl + "\\n")
@@ -41,13 +45,14 @@ def load(src):
             src = f.read().split()[-1]
         if os.environ.get("MANGLE"):
             src += "-other"
-    return {"puzzle": src}
+    src = urllib.parse.unquote(src)
+    return {"puzzle": src.removeprefix("scl").removeprefix("fpuz")}
 '''
 
 
 @pytest.fixture
 def run(tmp_path):
-    """Run the skill's command on `link`; returns the process and what was minted."""
+    """Run the skill's command on `link`: the process and what was minted."""
     package = tmp_path / "sudokupad_render"
     package.mkdir()
     (package / "__init__.py").write_text("")
@@ -96,10 +101,16 @@ def test_a_short_link_that_loads_another_puzzle_is_not_handed_over(run):
     assert "different puzzle" in result.stderr
 
 
-def test_a_payload_that_is_not_scl_mints_nothing(run):
+def test_a_payload_that_is_not_scl_is_minted_as_scl(run):
     result, minted = run("https://sudokupad.app/fpuzABC")
 
-    assert result.returncode == 1
-    assert result.stdout == ""
-    assert "nothing minted" in result.stderr
-    assert minted == []
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "https://sudokupad.app/abc123\n"
+    assert minted == ["sclABC"]
+
+
+def test_setting_queries_are_carried_to_the_short_url(run):
+    result, _ = run("https://sudokupad.app/sclABC?setting-nogrid=1&utm=x")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "https://sudokupad.app/abc123?setting-nogrid=1\n"
