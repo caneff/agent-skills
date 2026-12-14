@@ -9,8 +9,11 @@
 > **Quoted lead.** In a quote.
 
 **A wrapped
-lead-in.** Text with **mid-line bold** in it.
+lead-in.** Text.
+
+Some text with **mid-line bold** in it.
 
 ```
+
 **Fenced lead.**
 ```

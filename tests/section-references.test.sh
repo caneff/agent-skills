@@ -99,6 +99,7 @@ for pair in \
   'source-quoted-missing-path-invalid|bad.py:1: "Build" names moved.md, which is no tracked Markdown file' \
   'source-quoted-docstring-end-invalid|bad.py:2: target.md "Gone": no such heading or bold lead-in' \
   'source-quoted-docstring-start-invalid|bad.py:2: target.md "Gone": no such heading or bold lead-in' \
+  'source-quoted-docstring-close-invalid|bad.py:2: target.md "Gone": no such heading or bold lead-in' \
   'friction-log-other-file-invalid|§ Build typo not found in docs/agents/target.md'; do
   fixture=${pair%%|*}
   want=${pair#*|}
