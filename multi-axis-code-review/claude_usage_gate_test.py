@@ -84,10 +84,10 @@ def cases():
         ),
         ("percentage out of range", cache(win(120)), 30, ""),
         (
-            "a reset seven_day window is not a reading",
+            "a reset seven_day window is fresh",
             cache(win(10), win(99, time.time() - 5)),
-            30,
-            "",
+            0,
+            "claude usage 10% ok",
         ),
         (
             "a reset five_hour window is fresh",
@@ -118,10 +118,10 @@ def cases():
         ("cause: missing", None, 30, "no cache file"),
         ("cause: stale", cache(win(10), age=11 * 60), 30, "older than"),
         (
-            "cause: reset window",
-            cache(seven=win(99, time.time() - 5)),
+            "a reset time of zero is malformed, not a reset",
+            cache(win(99, 0)),
             30,
-            "seven_day window already reset",
+            "five_hour window malformed",
         ),
         ("no fetched stamp", {"rate_limits": {"five_hour": win(10)}}, 30, ""),
     ]

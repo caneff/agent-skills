@@ -9,8 +9,9 @@ OAuth usage endpoint. One line on stdout, and an exit status the caller branches
   20  capped — the worst window is at or above BLOCK_PERCENT; spawn no axis. The line
       carries the reset time of the last blocking window, which goes into the report
   30  unknown — the line names why (no cache, older than the helper's CACHE_TTL, a
-      malformed window or a reset seven_day window); this is not headroom. The caller still spawns (the 429
-      path in `SKILL.md` covers a limit hit mid-round) and says the usage was unread
+      malformed window); this is not headroom. A reset window is not unknown: it
+      reads as 0%. The caller still spawns (the 429 path in `SKILL.md` covers a
+      limit hit mid-round) and says the usage was unread
 
 BLOCK_PERCENT leaves a few points because a three-axis round spends several percent of a
 window; at 100 it would start axes that die on their first turn.
@@ -55,7 +56,7 @@ def check() -> tuple[int, str]:
         resets = max(r for p, r in windows if p == pct)
         verdict, status = "ok", PROCEED
     when = time.strftime("%Y-%m-%d %H:%M", time.localtime(resets))
-    word = "resets" if resets > now else "reset"  # past: a fresh five_hour window
+    word = "resets" if resets > now else "reset"  # past: a reset window
     return status, f"claude usage {pct:g}% {verdict}, {word} {when}"
 
 

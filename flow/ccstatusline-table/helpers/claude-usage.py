@@ -18,9 +18,8 @@ keeps the higher percentage, so an idle session re-rendering an old, lower readi
 lower a newer session's; a later `resets_at` is a new window and replaces it; an earlier
 one is a stale session and is ignored. `fetched` is when a render wrote, not the age of
 the reading, which is why the merge exists. `read_windows` raises `Unreadable`, naming
-the cause, for a missing, unparseable, future-dated or older-than-`CACHE_TTL` file, a
-malformed window or a reset `seven_day` window: unknown, never headroom. A reset
-`five_hour` window reads as 0% used.
+the cause, for a missing, unparseable, future-dated or older-than-`CACHE_TTL` file or a
+malformed window: unknown, never headroom. A reset window reads as 0% used.
 """
 
 from __future__ import annotations
@@ -52,7 +51,7 @@ def valid_window(win: object) -> tuple[float, float] | None:
             or not math.isfinite(v)
         ):
             return None
-    if not 0 <= pct <= 100:
+    if not 0 <= pct <= 100 or resets <= 0:
         return None
     return float(pct), float(resets)
 
@@ -102,11 +101,9 @@ class Unreadable(Exception):
 def read_windows(now: float) -> list[tuple[float, float]]:
     """[(used_percentage, resets_at)] per cached window, or raise Unreadable.
 
-    A present but malformed window voids the whole reading, as does a `seven_day`
-    window whose reset has passed (its percentage describes a window that no longer
-    exists). A `five_hour` window whose reset has passed comes back as 0% with that
-    past `resets_at`. An absent window is simply not there, and no window at all is
-    unreadable.
+    A present but malformed window voids the whole reading. A window whose reset has
+    passed comes back as 0% with that past `resets_at`. An absent window is simply
+    not there, and no window at all is unreadable.
     """
     try:
         data = json.loads(cache_path().read_text())
@@ -132,10 +129,7 @@ def read_windows(now: float) -> list[tuple[float, float]]:
         if parsed is None:
             raise Unreadable(f"{key} window malformed")
         if parsed[1] <= now:
-            # A five-hour window that has reset is fresh usage (#2621).
-            if key != "five_hour":
-                raise Unreadable(f"{key} window already reset")
-            parsed = (0.0, parsed[1])
+            parsed = (0.0, parsed[1])  # a window that has reset is fresh (#2621)
         out.append(parsed)
     if not out:
         raise Unreadable("cache holds no window")
