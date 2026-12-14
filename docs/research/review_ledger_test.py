@@ -1,6 +1,6 @@
-"""Tests for review_ledger.py's harvest subcommand. Every test runs a subcommand's command line on a fixture tree and reads what
-comes out: ledger rows, the review file, or the report. Nothing here calls the module's functions, and every run
-points HOME at a temp dir so no default path can reach the real ~/.cache."""
+"""Tests for review_ledger.py's harvest subcommand. Every test runs a subcommand's command line on a fixture tree
+and reads what comes out: ledger rows, the review file, or the report. Nothing here calls the module's functions,
+and every run points HOME at a temp dir so no default path can reach the real ~/.cache."""
 
 import json
 

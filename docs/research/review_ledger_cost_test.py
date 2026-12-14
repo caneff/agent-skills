@@ -1,6 +1,5 @@
-"""Tests for the cost review_ledger.py's harvest reads from transcripts. Every test runs a subcommand's command line on a fixture tree and reads what
-comes out: ledger rows, the review file, or the report. Nothing here calls the module's functions, and every run
-points HOME at a temp dir so no default path can reach the real ~/.cache."""
+"""Tests for how review_ledger.py's harvest attributes cost from transcripts, read from the ledger rows and the
+review file. The run conventions are those of review_ledger_test.py."""
 
 import json
 
