@@ -41,16 +41,32 @@ ticket, and this ticket is refiled after it closes.
 
 
 def entries(text):
-    """The paths an exception list names: its lines but blanks and `#` ones."""
-    return [x.strip() for x in text.splitlines() if x.strip() and not x.startswith("#")]
+    """`{path: reason}` for an exception list's lines but blanks and `#` ones,
+    in list order. An owed entry is a bare path, its reason `None`; a
+    kept-whole entry is `path # reason`. A `#` with nothing after it gives the
+    reason `""`, which is not kept whole."""
+    found = {}
+    for line in text.splitlines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        path, hash_, reason = line.partition("#")
+        found[path.strip()] = reason.strip() if hash_ else None
+    return found
+
+
+def owed(listed):
+    """The paths of `entries` that are not kept whole, in list order."""
+    return [path for path, reason in listed.items() if not reason]
 
 
 def file_if_none_open(tracker):
     """What was done, in one line."""
     with Path(LIST).open() as f:
         fcntl.flock(f, fcntl.LOCK_EX)
-        if not entries(f.read()):
-            return "ratchet: the exception list is empty, no ticket owed"
+        listed = entries(f.read())
+        if not owed(listed):
+            kind = "only kept-whole entries" if listed else "empty"
+            return f"ratchet: the exception list is {kind}, no ticket owed"
         issues = tracker.open_issues("number,body", LIMIT)
         for issue in issues:
             if MARKER in (issue.get("body") or ""):
