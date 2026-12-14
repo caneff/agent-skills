@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from tracked_scan import is_suite_code, seed_repo, tracked
+from tracked_scan import in_fixtures, is_suite_code, seed_repo, tracked
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "implement-spec"))
@@ -23,19 +23,26 @@ MARKED = "# test-only: a suite's\n"
 
 def is_program(source):
     """Whether the file is run as well as imported: a shebang, or a top-level
-    `__name__` guard. A CLI that only its suite imports is still production."""
+    `if __name__ == "__main__":` guard. A CLI that only its suite imports is still production."""
     return source.startswith("#!") or any(
-        isinstance(node, ast.If) and "__name__" in ast.unparse(node.test)
+        isinstance(node, ast.If) and ast.unparse(node.test) == "__name__ == '__main__'"
         for node in ast.parse(source).body
     )
 
 
+def module_names(path):
+    """Every name an import may give the file at `path`: `a/b.py` is `b` and `a.b`."""
+    parts = path.removesuffix(".py").removesuffix("/__init__").split("/")
+    return [".".join(parts[i:]) for i in range(len(parts))]
+
+
 def unmarked(root):
     """The tracked helpers under `root` that suites import and nothing else does,
-    with no marker. An import is matched by the module's own name, whatever
-    `sys.path` reaches it, so two files of one name share their importers: that
-    errs toward not reporting. A helper loaded by path (`importlib`) is not seen.
-    A file that does not parse raises, unless it is a fixture."""
+    with no marker. A plain import is matched by the module's own name and a
+    dotted one by its trailing path, whatever `sys.path` reaches it, so two
+    files of one name share their importers: that errs toward not reporting.
+    A helper loaded by path (`importlib`) is not seen. A file that does not parse
+    raises, unless it is a fixture."""
     paths = [os.fsdecode(raw) for raw in tracked(root, "*.py")]
     importers, sources = {}, {}
     for path in paths:
@@ -43,11 +50,11 @@ def unmarked(root):
         try:
             modules = imported_modules(path, sources[path])
         except ClosureError:
-            if "fixtures" in path.split("/")[:-1]:
+            if in_fixtures(path):
                 continue
             raise
         for module in modules:
-            importers.setdefault(module.rsplit(".", 1)[-1], set()).add(path)
+            importers.setdefault(module, set()).add(path)
     suite = {p for p in paths if is_suite_code(root, p)}
     found = set()
     # A helper's own helper is suite-only too, once the first one is.
@@ -55,8 +62,10 @@ def unmarked(root):
         p
         for p in paths
         if p not in suite | found
-        and "fixtures" not in p.split("/")[:-1]
-        and (users := importers.get(Path(p).stem, set()) - {p})
+        and not in_fixtures(p)
+        and (
+            users := set().union(*(importers.get(n, ()) for n in module_names(p))) - {p}
+        )
         and users <= suite | found
         and not is_program(sources[p])
     }:
@@ -66,7 +75,8 @@ def unmarked(root):
 
 def test_every_helper_only_suites_import_is_marked():
     assert unmarked(ROOT) == [], (
-        "only suites import these: add a `# test-only: <whose helper>` line to each"
+        "only suites import these: add a `# test-only: <whose helper>` line to each, "
+        "or a shebang or `__main__` guard to one that is also run as a program"
     )
 
 
@@ -106,6 +116,14 @@ def test_every_helper_only_suites_import_is_marked():
             [],
         ),
         ({"a/lib.py": "import lib\n"}, []),
+        ({"a/util.py": "", "b/x_test.py": "from c import util\n"}, []),
+        (
+            {
+                "a/stubs.py": "if __name__ != '__main__':\n    pass\n",
+                "a/x_test.py": "import stubs\n",
+            },
+            ["a/stubs.py"],
+        ),
         (
             {"a/stubs.py": "import stubs\n", "a/x_test.py": "import stubs\n"},
             ["a/stubs.py"],
