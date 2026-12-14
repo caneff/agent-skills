@@ -1,4 +1,4 @@
-"""`implement/seam_gate.py`, moved out of `selector_check_test.py` with the module."""
+"""`implement/seam_gate.py`: the seam section's gate text and the extra runs a report vouches for."""
 
 import subprocess
 import sys
@@ -9,7 +9,6 @@ from selector_check_test import (
     assert_differs,
     declared,
     init_repo,
-    run_script,
     seam_section_run,
     two_revs,
 )
@@ -67,32 +66,6 @@ def test_an_unreadable_rev_keeps_the_rerun(tmp_path):
     root = two_revs(tmp_path, declared(), declared())
     r = seam_section_run(root, a="no-such-rev")
     assert r.returncode == 2 and "no AGENTS.md could be read at no-such-rev" in r.stderr
-
-
-def test_command_base_rewrites_every_changed_ref_and_never_a_following_flag(tmp_path):
-    root = tmp_path / "repo"
-    root.mkdir()
-    (root / "AGENTS.md").write_text(
-        "## End-to-end seam\n\n- **Narrowed**: `a --changed origin/main && b --changed=origin/main`\n"
-    )
-    r = run_script("command", "--root", str(root), "--base", "origin/spec-7")
-    assert r.stdout == "a --changed origin/spec-7 && b --changed=origin/spec-7\n"
-    (root / "AGENTS.md").write_text(
-        "## End-to-end seam\n\n- **Narrowed**: `a --changed --coverage`\n"
-    )
-    r = run_script("command", "--root", str(root), "--base", "origin/spec-7")
-    assert r.stdout == "a --changed --coverage\n" and "had no effect" in r.stderr
-
-
-def test_command_base_says_so_when_the_command_takes_its_ref_another_way(tmp_path):
-    root = tmp_path / "repo"
-    root.mkdir()
-    (root / "AGENTS.md").write_text(
-        "## End-to-end seam\n\n- **Narrowed**: `node changed-tests.mjs origin/main`\n"
-    )
-    r = run_script("command", "--root", str(root), "--base", "origin/spec-7")
-    assert r.returncode == 0 and r.stdout == "node changed-tests.mjs origin/main\n"
-    assert "--base origin/spec-7 had no effect" in r.stderr
 
 
 def test_an_edit_in_a_subsection_of_the_seam_section_is_a_change(tmp_path):

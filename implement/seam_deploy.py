@@ -1,5 +1,9 @@
 """The seam section's `Deploy` line: reading it, running it and carrying what it
 leaves owed. The CLI over it is `selector_check.py deploy`.
+
+`deploy_of` reads the optional `- **Deploy**: `<command>`` line and its
+`- **Owed marker**:` line (#1726) for `drain`'s post-merge step; neither is gate
+text, so editing them never forces a seam rerun.
 """
 
 import collections
@@ -8,8 +12,6 @@ import sys
 from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
-# The seam section's reader, imported as `closing_ticket.py` imports its own
-# fence reader: a second copy of the grammar is a second place for its bugs.
 sys.path.insert(0, str(_HERE.parent / "implement-spec"))
 from closing_ticket import declaration
 from seam_declaration import agents_text, command_of, leading_spans

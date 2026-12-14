@@ -1,4 +1,4 @@
-"""`implement/seam_deploy.py`, moved out of `selector_check_test.py` with the module."""
+"""`implement/seam_deploy.py`: reading and running the `Deploy` line."""
 
 import os
 import subprocess

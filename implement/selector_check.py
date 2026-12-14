@@ -50,9 +50,10 @@ is never skipped (`never_skipped`): a repo that wants an unconditional rerun
 says so there, and the skip honours it. Only a vouched run may be skipped at
 the merge; every other answer keeps the rerun (class 1).
 
-`deploy_of` reads the optional `- **Deploy**: `<command>`` line and its
-`- **Owed marker**:` line (#1726) for `drain`'s post-merge step; neither is gate
-text, so editing them never forces a seam rerun.
+`list --root <dir> --state <file>` runs the listing command in `<dir>` and
+records its exit status and output in `<file>`, after removing whatever an
+earlier run left there. `comment --root <dir> --state <file> [--pr <n>
+--repo <owner/name>]` prints the record and, given a PR, posts it.
 
 The declaration is read by `seam_declaration.py`, the listing and its comment are
 `seam_listing.py` (which says what `list` and `comment` record), the gate text and

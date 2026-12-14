@@ -1,9 +1,9 @@
-"""`implement/seam_declaration.py`, moved out of `selector_check_test.py` with the module."""
+"""`implement/seam_declaration.py`: the `Visual` lines and the `--base` ref."""
 
 import pytest
 import seam_declaration
 import seam_gate
-from selector_check_test import SEAM_HEAD
+from selector_check_test import SEAM_HEAD, run_script
 
 # --- `visual_in` (#2087): the optional visual-check lines drain reads ---
 VISUAL = (
@@ -86,3 +86,29 @@ def test_visual_paths_say_whether_a_changed_file_matches_a_declared_glob(
 ):
     visual, _ = seam_declaration.visual_in(SEAM_HEAD + VISUAL)
     assert seam_declaration.visual_touches(visual, changed) is touches
+
+
+def test_command_base_rewrites_every_changed_ref_and_never_a_following_flag(tmp_path):
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "AGENTS.md").write_text(
+        "## End-to-end seam\n\n- **Narrowed**: `a --changed origin/main && b --changed=origin/main`\n"
+    )
+    r = run_script("command", "--root", str(root), "--base", "origin/spec-7")
+    assert r.stdout == "a --changed origin/spec-7 && b --changed=origin/spec-7\n"
+    (root / "AGENTS.md").write_text(
+        "## End-to-end seam\n\n- **Narrowed**: `a --changed --coverage`\n"
+    )
+    r = run_script("command", "--root", str(root), "--base", "origin/spec-7")
+    assert r.stdout == "a --changed --coverage\n" and "had no effect" in r.stderr
+
+
+def test_command_base_says_so_when_the_command_takes_its_ref_another_way(tmp_path):
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "AGENTS.md").write_text(
+        "## End-to-end seam\n\n- **Narrowed**: `node changed-tests.mjs origin/main`\n"
+    )
+    r = run_script("command", "--root", str(root), "--base", "origin/spec-7")
+    assert r.returncode == 0 and r.stdout == "node changed-tests.mjs origin/main\n"
+    assert "--base origin/spec-7 had no effect" in r.stderr

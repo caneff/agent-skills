@@ -7,8 +7,6 @@ import sys
 from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
-# The seam section's reader, imported as `closing_ticket.py` imports its own
-# fence reader: a second copy of the grammar is a second place for its bugs.
 sys.path.insert(0, str(_HERE.parent / "implement-spec"))
 from closing_ticket import SEAM_HEADING
 from frontier import HEADING, key_line, unfenced

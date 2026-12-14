@@ -26,11 +26,6 @@ nothing runs (#2240; which is which:
 `LISTING_SECONDS` has its whole process group killed, and so does one whose
 caller dies.
 
-`list --root <dir> --state <file>` runs the listing command in `<dir>` and
-records its exit status and output in `<file>`, after removing whatever an
-earlier run left there. `comment --root <dir> --state <file> [--pr <n>
---repo <owner/name>]` prints the record and, given a PR, posts it.
-
 An absent listing is `not checked`, never an empty selection (class 1): a
 listing that exited non-zero, printed nothing, was never run or whose state
 file is gone. A suite is a whole line: the runner labels a suite with its
@@ -46,8 +41,6 @@ import sys
 from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
-# The seam section's reader, imported as `closing_ticket.py` imports its own
-# fence reader: a second copy of the grammar is a second place for its bugs.
 sys.path.insert(0, str(_HERE.parent / "implement-spec"))
 from closing_ticket import declaration
 from seam_declaration import against, agents_text, command_of
