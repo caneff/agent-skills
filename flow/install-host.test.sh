@@ -17,8 +17,8 @@ printf '#!/usr/bin/env bash\nexit 0\n' > "$repo/flow/install-check.sh"
 out=$(HOME="$tmp/home" bash "$repo/flow/install.sh" 2>&1) || { echo "FAIL install.sh exited non-zero with a working systemctl: $out"; fails=1; }
 
 # The nightly backstop's user service and timer are written under the scratch
-# HOME. The systemctl stub above keeps the install from touching the live user
-# manager.
+# HOME. The systemctl stub in install-test-lib.sh keeps the install from
+# touching the live user manager.
 unit_dir="$tmp/home/.config/systemd/user"
 if grep -q '^ExecStart=%h/.local/bin/backstop-nightly$' "$unit_dir/backstop.service" 2>/dev/null \
    && grep -q '^Type=oneshot$' "$unit_dir/backstop.service" \
