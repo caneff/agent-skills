@@ -15,18 +15,18 @@ def bare_failed_runs(source, path=None):
     joined by no assert, in the same function and on the same binding of `<run>`, that a
     traceback would fail. An `in` match on stderr is not one: a traceback prints the failing
     source line, so it can hold the word; `"Traceback" not in <run>.stderr` beside it is,
-    where `<run>` is shown to be a Python run (`_Commands`): a Node or shell crash never
+    where `<run>` is shown to be a Python run (`_PythonRuns`): a Node or shell crash never
     prints "Traceback". `path` is where `source` lives; without it no import is followed."""
     found = set()
     tree = ast.parse(source)
-    commands = _Commands(tree, path)
+    python_runs = _PythonRuns(tree, path)
     for function in ast.walk(tree):
         if isinstance(function, FUNCTIONS):
-            found.update(_in_function(function, commands))
+            found.update(_in_function(function, python_runs))
     return sorted(found)
 
 
-def _in_function(function, commands):
+def _in_function(function, python_runs):
     nodes = list(ast.walk(function))
     asserts = [n for n in nodes if isinstance(n, ast.Assert)]
     assigns = [n for n in nodes if isinstance(n, ast.Assign)]
@@ -35,7 +35,7 @@ def _in_function(function, commands):
             start, end = _binding(run, node.lineno, nodes)
             names = _read_from(run, assigns, start, end)
             errors = _read_from(run, assigns, start, end, ("stderr",))
-            python = commands.python(run, function, start)
+            python = python_runs.python(run, function, start)
             if not any(
                 start <= other.lineno < end
                 and _witnesses(other.test, run, names, errors, python)
@@ -44,7 +44,7 @@ def _in_function(function, commands):
                 yield node.lineno
 
 
-class _Commands:
+class _PythonRuns:
     """Whether a run is a Python one, read from the source: its argv starts with
     `sys.executable`, `python` or `python3`, itself or through the helpers it was
     returned by, in the file or imported with `from` from beside it. A run that is not
