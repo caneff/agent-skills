@@ -17,7 +17,7 @@ import pytest
 SKILL = Path(__file__).parent / "SKILL.md"
 UV = "uv run --directory ~/src/sudokupad-render python"
 
-FAKE_CODEC = '''
+FAKE_CODEC = """
 import os, urllib.parse
 
 BASE_URL = "https://sudokupad.app/"
@@ -47,7 +47,7 @@ def load(src):
             src += "-other"
     src = urllib.parse.unquote(src)
     return {"puzzle": src.removeprefix("scl").removeprefix("fpuz")}
-'''
+"""
 
 
 @pytest.fixture
@@ -98,7 +98,7 @@ def test_a_short_link_that_loads_another_puzzle_is_not_handed_over(run):
 
     assert result.returncode == 1
     assert result.stdout == ""
-    assert "different puzzle" in result.stderr
+    assert result.stderr.startswith("abc123 loads back a different puzzle")
 
 
 def test_a_payload_that_is_not_scl_is_minted_as_scl(run):
