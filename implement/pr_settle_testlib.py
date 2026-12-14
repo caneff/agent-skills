@@ -1,4 +1,5 @@
 """Fakes and builders the `pr_settle_*_test.py` suites share."""
+# test-only: the pr_settle suites'
 
 import json
 import os
