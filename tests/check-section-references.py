@@ -18,13 +18,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from section_markdown import (
+    bold_leads,
     code_spans,
     heading_text,
     inside_code_span,
     line_code_spans,
     prose_lines,
 )
-from section_quoted import quoted_pointers
+from section_quoted import named_pointers, quoted_pointers
 from section_sources import (
     POSTFIX_PATH,
     SENTENCE_END,
@@ -308,6 +309,28 @@ def check_pointer(
     return None
 
 
+# <file>.md "<Heading>" in a comment or docstring (#2694).
+def quoted_failures(
+    block: list[tuple[int, str]],
+    source: Path,
+    tracked: set[Path],
+    headings: dict[Path, list[tuple[str, str]]],
+) -> list[str]:
+    failures = []
+    for number, named, name in named_pointers(block, PATH):
+        target = resolve(named, source, tracked)
+        if target is None:
+            problem = f'"{name}" names {named}, which is no tracked Markdown file'
+        else:
+            names = [heading for heading, _ in headings[target]]
+            names += bold_leads(target.read_text().splitlines())
+            if any(matches_heading(name, heading) for heading in names):
+                continue
+            problem = f'{named} "{name}": no such heading or bold lead-in'
+        failures.append(f"{source.relative_to(ROOT)}:{number}: {problem}")
+    return failures
+
+
 # Comments and docstrings (#2597). Each block of them is folded to one line, so
 # a pointer wrapped across a line break is read; only a pointer whose sentence
 # names a Markdown file is checked.
@@ -386,6 +409,7 @@ def source_failures(
             blocks = line_comment_blocks(text, kind)
         for block in blocks:
             failures += block_failures(block, source, tracked, headings)
+            failures += quoted_failures(block, source, tracked, headings)
     return failures
 
 

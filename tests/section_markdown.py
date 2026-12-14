@@ -24,6 +24,7 @@ LIST_INTERRUPT = re.compile(r"^\s*([-*+]|1[.)])\s+\S")
 # paragraph text.
 TABLE_DELIMITER = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
 UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
+QUOTE_MARKER = re.compile(r"^\s*(>\s?)+")
 
 
 def cell_count(row: str) -> int:
@@ -142,6 +143,20 @@ def paragraphs(lines: list[str], prose: list[bool]) -> Iterator[tuple[int, int]]
         end = paragraph_end(lines, index, boundary)
         yield index, end
         index = end
+
+
+# A lead-in opens its paragraph, list item or quote in bold: "**Gate mode.**".
+BOLD_LEAD = re.compile(r"^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)?\*\*(.+?)\*\*")
+
+
+def bold_leads(lines: list[str]) -> list[str]:
+    """The text of each bold lead-in outside fences; it may wrap."""
+    lines = [QUOTE_MARKER.sub("", line) for line in lines]
+    return [
+        lead.group(1)
+        for start, end in paragraphs(lines, prose_lines(lines))
+        if (lead := BOLD_LEAD.match(" ".join(t.strip() for t in lines[start:end])))
+    ]
 
 
 def line_code_spans(lines: list[str]) -> list[list[tuple[int, int]]]:

@@ -37,6 +37,7 @@ run_fixture comma-cut-valid
 run_fixture comma-step-heading-valid
 run_fixture source-comment-valid
 run_fixture quoted-pointer-valid
+run_fixture source-quoted-name-valid
 
 # Each invalid fixture is rejected for its own reason: a fixture that fails on
 # a crash or a setup error would otherwise count as "rejected". Pairs of
@@ -92,6 +93,12 @@ for pair in \
   'quoted-other-file-invalid|source.md:3: see "Python path" below: no such heading in this file' \
   'quoted-later-line-invalid|source.md:4: see "Gone" below: no such heading in this file' \
   'quoted-empty-name-invalid|source.md:3: see "." below: no such heading in this file' \
+  'source-quoted-name-invalid|bad.mjs:1: target.md "Gone reach": no such heading or bold lead-in' \
+  'source-quoted-midline-invalid|bad.sh:1: target.md "mid-line bold": no such heading or bold lead-in' \
+  'source-quoted-fenced-invalid|bad.sh:1: target.md "Fenced lead": no such heading or bold lead-in' \
+  'source-quoted-missing-path-invalid|bad.py:1: "Build" names moved.md, which is no tracked Markdown file' \
+  'source-quoted-docstring-end-invalid|bad.py:2: target.md "Gone": no such heading or bold lead-in' \
+  'source-quoted-docstring-start-invalid|bad.py:2: target.md "Gone": no such heading or bold lead-in' \
   'friction-log-other-file-invalid|§ Build typo not found in docs/agents/target.md'; do
   fixture=${pair%%|*}
   want=${pair#*|}

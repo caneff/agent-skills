@@ -34,6 +34,11 @@ file; the name and step locator rules are shared.
   to no tracked file fails, so write more than a bare file name when the file is
   in another directory. A URL is not a path. A pointer naming no file is not
   read.
+- **Quoted names.** `<file>.md "<Heading>"` is checked too (#2694), with an
+  optional comma after the file name. The quoted name must start a heading of
+  that file or a bold lead-in (bold that opens a paragraph, list item or
+  quote), matched as in § The name, with no ambiguity failure. The path
+  resolves as above.
 - **Known limits.** Trailing comments in shell, Rust and JavaScript, and
   `/* */` comments, are not read. A file in another repo cannot be named.
 

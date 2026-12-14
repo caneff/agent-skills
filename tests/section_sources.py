@@ -19,6 +19,7 @@ COMMENT_LINE[".js"] = COMMENT_LINE[".mjs"] = COMMENT_LINE[".rs"]
 SENTENCE_END = re.compile(
     r"(?<=[.!?])(?<![a-z]\.[a-z]\.)(?<!\bvs\.)(?<!\bcf\.)\s+(?=[A-Z`(\[])"
 )
+DOCSTRING_OPEN = re.compile(r"""^[rRuU]?(\"\"\"|'''|"|')""")
 # "<sign> Build of target.md": the file named after the section.
 POSTFIX_PATH = re.compile(r"\s+of\s+`?([~\w./-]+\.md)\b")
 
@@ -68,9 +69,16 @@ def python_blocks(text: str) -> list[list[tuple[int, str]]]:
             and isinstance(first.value.value, str)
         ):
             numbered = [
-                (number, lines[number - 1].strip().strip("\"'"))
+                (number, lines[number - 1].strip())
                 for number in range(first.lineno, first.end_lineno + 1)
             ]
+            # Only the docstring's own delimiters come off: a quote that ends
+            # or starts a line inside it is part of a quoted name.
+            if opening := DOCSTRING_OPEN.match(numbered[0][1]):
+                number, line = numbered[0]
+                numbered[0] = (number, line[opening.end() :])
+                number, line = numbered[-1]
+                numbered[-1] = (number, line.removesuffix(opening.group(1)))
             blocks += numbered_blocks(numbered)
     return blocks
 
