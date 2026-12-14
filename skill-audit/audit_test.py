@@ -409,19 +409,34 @@ def test_scan_reads_nested_logs_and_skips_dot_named_paths(env):
     (logs / ".dot" / "b.jsonl").write_text(
         _log_line("real", "2027-01-01T00:00:00Z"), encoding="utf-8"
     )
-    last = audit.last_used_by_skill(logs, {"real"})
+    last, read = audit.last_used_by_skill(logs, {"real"})
+    assert read == 1
     assert last["real"].year == 2026
 
 
+def _bad_read(args, created_at="2021-05-06T07:08:09Z"):
+    call = {"name": "read_file", "args": args}
+    return json.dumps({"created_at": created_at, "tool_calls": [call]}) + "\n"
+
+
 @pytest.mark.parametrize(
-    "bad",
+    "bad,cause",
     [
-        "{cut off\n",
+        ("{cut off\n", "Expecting property name"),
         # tool calls under a renamed key: never read as no use
-        '{"type": "PLANNER_RESPONSE", "calls": [{"name": "read_file", "args": {}}]}\n',
+        (
+            '{"type": "PLANNER_RESPONSE", "calls": [{"name": "read_file", "args": {}}]}\n',
+            "tool calls under 'calls'",
+        ),
+        ("[]\n", "AttributeError"),
+        (_bad_read("x"), "AttributeError"),
+        # a renamed or re-encoded argument is not a read of nothing
+        (_bad_read({"File": '"/a/SKILL.md"'}), "KeyError: 'Path'"),
+        (_bad_read({"Path": "/a/SKILL.md"}), "Expecting value"),
+        (_bad_read({"Path": '"/a/SKILL.md"'}, "2021-05-06T07:08:09"), "no UTC offset"),
     ],
 )
-def test_cli_names_an_agy_transcript_it_could_not_read(env, capsys, bad):
+def test_cli_names_an_agy_transcript_it_could_not_read(env, capsys, bad, cause):
     import audit
 
     skills, _ = env
@@ -432,4 +447,5 @@ def test_cli_names_an_agy_transcript_it_could_not_read(env, capsys, bad):
     assert audit.main([]) == 0
     out = capsys.readouterr().out
     assert "Transcripts read: 0 Claude Code, 1 agy" in out
-    assert f"UNREAD (their skill use is not counted): {log}" in out
+    assert f"UNREAD (their skill use is not counted): {log}: " in out
+    assert cause in out.split(f"{log}: ")[1].splitlines()[0]

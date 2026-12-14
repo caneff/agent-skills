@@ -2,7 +2,7 @@
 """Audit ~/.agents/skills: which model-invocable skills cost context but go unused.
 
 Cross-references each skill's frontmatter (model-invocable?) against the last time
-it was used in a Claude Code or an `agy` (Antigravity) transcript. Prints a table plus a numbered list of
+it was used in a Claude Code or `agy` (Antigravity) transcript. Prints a table plus a numbered list of
 stale model-invocable skills. Staleness is a signal, not a verdict — "unused" is
 not "useless" (read-the-damn-docs fires only when you hit an unfamiliar API), so
 the list is yours to pick from. Re-run with `--flip <nums> --skills-dir
@@ -159,29 +159,23 @@ def parse_log_line(line, known):
 
 
 def last_used_by_skill(logs_dir, known):
-    """Map each known skill name to its newest timestamp across the logs."""
-    last = {}
+    """Return (last, read): each known skill name's newest timestamp across the
+    logs, and how many logs were read."""
+    last, read = {}, 0
     for log in _visible_glob(logs_dir, LOGS_PATTERN):
+        read += 1
         with log.open(encoding="utf-8", errors="replace") as f:
             for line in f:
                 for name, ts in parse_log_line(line, known):
                     if name not in last or ts > last[name]:
                         last[name] = ts
-    return last
-
-
-def _agy_value(encoded):
-    """A tool argument of an `agy` transcript, stored as a JSON-encoded string."""
-    try:
-        return str(json.loads(encoded))
-    except ValueError:
-        return encoded
+    return last, read
 
 
 def parse_agy_log(text):
     """Yield (SKILL.md path, timestamp) for each skill use in one `agy` transcript:
     a slash command, which names the file in the user's message, or a `read_file`
-    of it. ValueError on a transcript it cannot read."""
+    of it. A transcript of another shape raises rather than yield nothing."""
     steps = [json.loads(line) for line in text.splitlines() if line.strip()]
     agy_transcript.tool_calls(steps)  # refuses a transcript whose calls moved
     for step in steps:
@@ -190,16 +184,23 @@ def parse_agy_log(text):
             paths = AGY_SLASH_RE.findall(step.get("content", ""))
         for call in step.get("tool_calls") or []:
             if call.get("name") == "read_file":
-                paths.append(_agy_value(call.get("args", {}).get("Path", "")))
+                # agy stores each argument value as a JSON-encoded string
+                args = call["args"]
+                if not isinstance(args, dict):
+                    raise AttributeError("a tool call's args are not an object")
+                paths.append(json.loads(args["Path"]))
         for path in paths:
             if path.endswith("/SKILL.md"):
                 stamp = str(step.get("created_at")).replace("Z", "+00:00")
-                yield path, datetime.fromisoformat(stamp)
+                ts = datetime.fromisoformat(stamp)
+                if ts.tzinfo is None:
+                    raise ValueError(f"a timestamp with no UTC offset: {stamp}")
+                yield path, ts
 
 
 def last_used_in_agy(logs, skill_paths):
     """Return (last, unread): each skill's newest use across the `agy` transcripts
-    `logs`, and the transcripts that could not be read. A path counts only when it
+    `logs`, and (transcript, cause) for each that could not be read. A path counts only when it
     is the skill's own file, so a workspace's copy of one does not."""
     names = {Path(p).resolve(): n for n, p in skill_paths.items()}
     last, unread = {}, []
@@ -208,8 +209,8 @@ def last_used_in_agy(logs, skill_paths):
             uses = list(
                 parse_agy_log(log.read_text(encoding="utf-8", errors="replace"))
             )
-        except ValueError:
-            unread.append(log)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+            unread.append((log, f"{type(e).__name__}: {e}"))
             continue
         for path, ts in uses:
             name = names.get(Path(path).resolve())
@@ -309,7 +310,7 @@ def main(argv=None):
         sys.argv[1:] if argv is None else argv
     )
     paths, model_inv = scan_skills(SKILLS_DIR)
-    last = last_used_by_skill(LOGS_DIR, model_inv)
+    last, claude_count = last_used_by_skill(LOGS_DIR, model_inv)
     agy_logs = sorted(AGY_LOGS_DIR.glob(AGY_LOGS_PATTERN))
     agy_last, unread = last_used_in_agy(agy_logs, paths)
     for name, ts in agy_last.items():
@@ -319,12 +320,11 @@ def main(argv=None):
     targets = [r for r in rows if r.stale]
     if flip_nums is not None:
         return 0 if flip_picked(targets, flip_nums, skills_dir) else 1
-    claude_count = sum(1 for _ in _visible_glob(LOGS_DIR, LOGS_PATTERN))
     print(
         f"\nTranscripts read: {claude_count} Claude Code, {len(agy_logs) - len(unread)} agy"
     )
-    for log in unread:
-        print(f"  UNREAD (their skill use is not counted): {log}")
+    for log, cause in unread:
+        print(f"  UNREAD (their skill use is not counted): {log}: {cause}")
     print_table(rows, stale_days)
     print_stale_list(targets, stale_days)
     return 0
