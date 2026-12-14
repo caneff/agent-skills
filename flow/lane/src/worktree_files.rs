@@ -394,6 +394,16 @@ impl WorktreeFiles {
     /// Ignored ones lead the list: `--discard` destroys them unseen, so
     /// modified and untracked names must never push them out.
     pub fn dirty_text(&self) -> String {
+        self.text_with(names_shown(DirtyKind::Ignored, &self.ignored))
+    }
+
+    /// `dirty_text` naming every ignored file, for the `--discard` line: it
+    /// is the only record of what the removal destroyed.
+    pub fn discarded_text(&self) -> String {
+        self.text_with(self.ignored.join(", "))
+    }
+
+    fn text_with(&self, ignored: String) -> String {
         let kinds: Vec<String> = [("modified", &self.modified), ("untracked", &self.untracked), ("ignored", &self.ignored)]
             .iter()
             .filter(|(_, v)| !v.is_empty())
@@ -402,7 +412,7 @@ impl WorktreeFiles {
         // One list of modified and untracked names, capped as `Modified` is.
         let others: Vec<String> = self.modified.iter().chain(&self.untracked).cloned().collect();
         let names: Vec<String> = (!self.ignored.is_empty())
-            .then(|| names_shown(DirtyKind::Ignored, &self.ignored))
+            .then_some(ignored)
             .into_iter()
             .chain((!others.is_empty()).then(|| names_shown(DirtyKind::Modified, &others)))
             .collect();
@@ -507,6 +517,7 @@ fn by_directory(names: &[String]) -> String {
     let top: Vec<String> = groups.iter().take(NAMES_SHOWN).map(|(dir, held)| format!("{dir} {}", held.len())).collect();
     let more = match groups.len().saturating_sub(NAMES_SHOWN) {
         0 => String::new(),
+        1 => " and 1 more directory".to_string(),
         n => format!(" and {n} more directories"),
     };
     let firsts = groups.iter().map(|(_, held)| held[0]);

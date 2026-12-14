@@ -107,8 +107,12 @@ fn six_or_more_ignored_names_are_summarised_by_directory() {
     ignored_dirs(&r, &wt, &["z1", "z2", "z3", "z4", "z5", "z6"]);
     let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one"], &[]);
     let want = format!(
-        "merge-cleanup: refusing to remove {} — 6 ignored file(s) would be lost: [in z1/ 1, z2/ 1, z3/ 1, z4/ 1, z5/ 1 and 1 more directories; e.g. z1/x, z2/x, z3/x] (--discard overrides)",
+        "merge-cleanup: refusing to remove {} — 6 ignored file(s) would be lost: [in z1/ 1, z2/ 1, z3/ 1, z4/ 1, z5/ 1 and 1 more directory; e.g. z1/x, z2/x, z3/x] (--discard overrides)",
         wt.display()
     );
     assert!(!run.ok && run.stderr.contains(&want), "{}", run.text());
+    // The --discard line is the only record of what was destroyed: every name.
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", "--discard"], &[]);
+    let want = format!("--discard: {} — 6 ignored file(s) would be lost: z1/x, z2/x, z3/x, z4/x, z5/x, z6/x", wt.display());
+    assert!(run.ok && run.has(&want), "{}", run.text());
 }
