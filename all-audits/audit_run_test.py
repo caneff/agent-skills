@@ -1,5 +1,6 @@
 """Tests for the sweep driver: audit run."""
 
+import dataclasses
 import json
 import subprocess
 import sys
@@ -9,10 +10,12 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).absolute().parent / "harness"))
+import agy_half
 import audit_run
 import audits_data
 import index
 import pagelib
+import procs
 import sweep
 from driver_testlib import _mkdirs, _seed_run_dir
 
@@ -206,3 +209,29 @@ def test_sweep_prompt_carries_the_shared_no_open_instruction():
     assert audit_run.NO_OPEN_INSTRUCTION in audit_run.audit_prompt(
         "dead-code", "/some/repo"
     )
+
+
+# Every `Backend` field that is a hook, read off the class so a new one is
+# checked without an edit here.
+HOOKS = [
+    f.name
+    for f in dataclasses.fields(procs.Backend)
+    if f.name not in ("name", "launch")
+]
+
+
+@pytest.mark.parametrize("hook", HOOKS)
+def test_a_reason_from_before_the_child_started_is_the_whole_outcome(tmp_path, hook):
+    """#2731: `run_one` creates the log before `launch`, so a hook that reads
+    the log of a child that never ran can append a false clause (#2637)."""
+    outlogs, manifests = _mkdirs(tmp_path, "outlogs", "manifests")
+    real = getattr(agy_half.backend("1"), hook)
+    assert real is not getattr(procs.Backend, hook), f"agy supplies no {hook}"
+    reason = "`agy` was not started"
+    backend = procs.Backend("agy", lambda prompt, repo, log: reason, **{hook: real})
+
+    got = audit_run.run_one(
+        "dead-code", str(tmp_path), outlogs, manifests, backend=backend
+    )
+
+    assert got == "`agy` was not started"
