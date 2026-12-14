@@ -19,6 +19,7 @@ import drain_merge
 import drain_queue
 import drain_seam
 import drain_shell
+import drain_tries
 import drain_worker
 import frontier
 import pr_settle
@@ -195,12 +196,13 @@ def chris_lines(ctx, branch, view):
     )
 
 
-def work(ctx, anchor, others, resumed, started, kind):
+def work(ctx, anchor, others, resumed, started, kind, tries=None):
     """`([result, ...], None)` or `(None, the second failure's one-line reason)`;
     appends the bundle's tickets to `started` once its worker exists.
     Attempt 1 starts the worker (a resumed bundle finds it or its PR already
     there); attempt 2 prompts the same worker with the first failure's reason,
-    since its workspace exists and a second dispatch would refuse it."""
+    since its workspace exists and a second dispatch would refuse it. Each
+    failed try appends its line to `tries`, for the hand-over comment."""
     branch, agent, reason, bundle = (
         drain_claims.branch_of(anchor, kind),
         drain_dispatch.agent_name(ctx, anchor, kind),
@@ -211,7 +213,17 @@ def work(ctx, anchor, others, resumed, started, kind):
     # The worker's branch and agent are named for the lowest ticket in the
     # bundle, so every ticket bundled with the anchor is a higher number.
     others = [t for t in others if t[0] > anchor]
+    tries = [] if tries is None else tries
     for attempt in (1, 2):
+        did = (
+            "prompted with try 1's failure"
+            if attempt == 2
+            else "resumed the worker already there"
+            if resumed
+            else "started the worker"
+        )
+        since = drain_tries.head(ctx, branch)
+        prompted, reran = len(resumed_agents), len(drain_merge.RERAN_HEADS)
         try:
             if attempt == 2:
                 nudge(ctx, agent, branch, reason, kind)
@@ -340,6 +352,20 @@ def work(ctx, anchor, others, resumed, started, kind):
             if isinstance(exc, drain_errors.SeamRed) and exc.main_failed:
                 reason = drain_errors.SeamReason(reason)
                 reason.on_main = exc.on_main
+            also = []
+            if len(resumed_agents) > prompted:
+                also.append("prompted it to continue while idle with no PR")
+            if len(drain_merge.RERAN_HEADS) > reran:
+                also.append("re-ran its failed checks")
+            tries.append(
+                drain_tries.line(
+                    attempt,
+                    did,
+                    drain_tries.commits(ctx, branch, since),
+                    also,
+                    one_line(reason, drain_config.REASON_CHARS),
+                )
+            )
             if not started:  # a failure before the announce (a dispatch that failed after the claim): the bundle was still worked
                 announce(ctx, anchor, bundle, kind)
                 started[:] = bundle
@@ -378,7 +404,7 @@ def defer(ctx, tickets, exc):
     }
 
 
-def hand_to_chris(ctx, anchor, reason, kind):
+def hand_to_chris(ctx, anchor, reason, kind, tries=()):
     branch = drain_claims.branch_of(anchor, kind)
     closed = [drain_dispatch.stop_worker(drain_dispatch.agent_name(ctx, anchor, kind))]
     unread = ""
@@ -419,7 +445,9 @@ def hand_to_chris(ctx, anchor, reason, kind):
             drain_config.status(
                 f"{drain_config.HANDED_NOTE} this ticket (bundle {drain_shell.refs(bundle)}). "
                 f"Last failure: {reason} The worktree {branch} is kept for inspection and {pane}; "
-                "drain skips this ticket until that worktree is removed." + unread
+                "drain skips this ticket until that worktree is removed."
+                + unread
+                + drain_tries.section(tries)
             ),
         )
     return bundle

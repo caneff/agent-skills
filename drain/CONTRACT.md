@@ -188,8 +188,10 @@ A bundle that fails, other than idle or blocked with no PR (the resume was its t
 is given one more try by prompting the same worker with
 the reason (waiting for it to start working before it looks again); a second
 failure closes the worker's pane, labels the anchor and every claimed ticket
-`ready-for-human` with a one-line comment, keeps the worktree, and the loop
-moves on. A ticket whose workspace is kept is never picked again until that
+`ready-for-human`, keeps the worktree, and the loop moves on. The comment gives the last
+failure and, under `What was tried:`, one line per try (#2631): how it was run, the commits
+the worker added in it, drain's resume prompt or re-run of a failed check, and what it
+ended on. A ticket whose workspace is kept is never picked again until that
 workspace is removed. Two bundles in a row handed to Chris stop the loop
 instead: that is the environment failing (auth, quota, herdr), not the tickets, unless one
 of those bundles' gate commands also failed on main, when the stop line names what is

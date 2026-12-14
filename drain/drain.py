@@ -70,6 +70,7 @@ class Progress:
         self.skipped = {}
         self.failures, self.done, self.want = 0, 0, want
         self.preflight = False  # the `unresolved at start:` lines are out
+        self.tries = []  # the failed tries of the bundle in flight, for its hand-over
         self.started = []  # the tickets of a bundle whose start line is out and whose end line is not
         self.told = set()  # stranded slices already named this drain
         # the anchors this drain has taken up: added before `work()`, so none is taken twice, bar a
@@ -192,7 +193,7 @@ def record_bundle(ctx, prog, anchor, kind, results, reason):
         # A failed deploy stops the run after the merges already made (#1726).
         stops = [drain_finish.say_deploy(result) for result in results]
         return next((stop for stop in stops if stop), None)
-    bundle = drain_work.hand_to_chris(ctx, anchor, reason, kind)
+    bundle = drain_work.hand_to_chris(ctx, anchor, reason, kind, prog.tries)
     drain_shell.say(
         f"bundle ended: {drain_shell.refs(bundle)}  handed to Chris: {reason}"
     )
@@ -232,9 +233,10 @@ def drain(ctx, limit, limit_name):
                 break
             anchor, kind, resumed, others = pick
             prog.ended.add(anchor)
+            prog.tries.clear()
             try:
                 results, reason = drain_work.work(
-                    ctx, anchor, others, resumed, prog.started, kind
+                    ctx, anchor, others, resumed, prog.started, kind, prog.tries
                 )
             except drain_errors.ReadFailed as exc:
                 if (
