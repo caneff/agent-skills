@@ -124,7 +124,7 @@ from ledger_schema import (
 from ledger_store import cmd_migrate, read_ledger, update_ledger
 from review_cache import REVIEWS_ROOT, CacheDirError, cache_dir_for, fold_repo
 
-# Re-exported for `implement/fix_check.py`, and `update_ledger` for the ledger-rewrite rule in
+# Re-exported for `implement/fix_check_findings.py`, and `update_ledger` for the ledger-rewrite rule in
 # `flow/claude/settings.json`.
 __all__ = [
     "DEFAULT_LEDGER",

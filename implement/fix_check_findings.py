@@ -16,7 +16,8 @@ RATINGS = ("CONFIRMED", "PLAUSIBLE")
 
 
 class Unanswerable(Exception):
-    """The environment cannot answer (git, gh or the cache): exit 2, not a verdict."""
+    """The environment cannot answer (git, gh or the cache): exit 2, not a verdict.
+    Defined here so these readers and `fix_check.py`, which imports them, share one."""
 
 
 def read_lines(path):
