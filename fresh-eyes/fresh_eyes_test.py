@@ -370,6 +370,7 @@ def test_a_failed_run_writes_no_note(world, env, said):
     world.env.update(env)
     proc = world.run()
     assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "Traceback" not in proc.stderr, proc.stderr
     assert said in proc.stderr
     assert world.notes() == []
 
@@ -384,6 +385,7 @@ def test_a_failed_run_writes_no_note(world, env, said):
 def test_bad_input_calls_no_model(world, args, question, said):
     proc = world.run(*args, question=question)
     assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "Traceback" not in proc.stderr, proc.stderr
     assert said in proc.stderr
     assert world.model_runs() == []
 
@@ -426,6 +428,7 @@ def test_a_run_the_model_may_not_have_seen_whole_writes_no_note(world, fault, sa
     world.env["FAKE_MODE"] = fault
     proc = world.run()
     assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "Traceback" not in proc.stderr, proc.stderr
     assert said in proc.stderr
     assert world.notes() == []
 
@@ -436,6 +439,7 @@ def test_a_turn_with_no_result_writes_no_note(world):
     world.env["FAKE_MODE"] = "missing-turn"
     proc = world.run()
     assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "Traceback" not in proc.stderr, proc.stderr
     assert "answered 1 of 2 messages" in proc.stderr
     assert world.notes() == []
 
@@ -466,6 +470,7 @@ def test_an_answer_cut_off_by_the_print_timeout_writes_no_note(world):
     world.env["FAKE_ANSWER"] = "half an answ"
     proc = world.run("--timeout-seconds", "1")
     assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "Traceback" not in proc.stderr, proc.stderr
     assert "1s print timeout" in proc.stderr
     assert world.notes() == []
 
@@ -521,6 +526,7 @@ def test_a_result_with_no_step_events_is_unknown_never_zero(world):
     world.env["FAKE_STREAM"] = stream(status="ERROR", error="model overloaded")
     proc = world.run()
     assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "Traceback" not in proc.stderr, proc.stderr
     assert ROW.format(1, *("unknown",) * 4) in proc.stderr
 
 
@@ -847,6 +853,7 @@ def test_a_walk_may_read_outside_the_repo(world):
 def test_a_walk_that_reads_a_secret_writes_no_note(world):
     proc = walked(world, "read-secret")
     assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "Traceback" not in proc.stderr, proc.stderr
     assert "a secret store" in proc.stderr
     assert world.notes() == []
 
@@ -861,6 +868,7 @@ def test_a_bundle_run_still_refuses_any_tool_call(world):
     world.env["FAKE_MODE"] = "read-elsewhere"
     proc = world.run()
     assert proc.returncode == 1 and "used a tool" in proc.stderr
+    assert "Traceback" not in proc.stderr, proc.stderr
     assert world.notes() == []
 
 

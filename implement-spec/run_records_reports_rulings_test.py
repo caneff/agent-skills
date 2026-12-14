@@ -263,8 +263,10 @@ def test_pr_up_takes_a_pr_or_clear_but_not_both_and_not_neither(cache, cli):
     )
     both = cli("pr-up", "r-pr8", "--clump", "1095", "--pr", "1160", "--clear")
     assert both.returncode != 0 and "not allowed with" in both.stderr, both
+    assert "Traceback" not in both.stderr, both.stderr
     neither = cli("pr-up", "r-pr8", "--clump", "1095")
     assert neither.returncode != 0 and "required" in neither.stderr, neither
+    assert "Traceback" not in neither.stderr, neither.stderr
     assert runfile.load("r-pr8", cache)["clumps"][0]["pr_up"] is None
 
 

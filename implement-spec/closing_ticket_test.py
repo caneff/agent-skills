@@ -215,6 +215,7 @@ def test_the_cli_refuses_when_the_default_branch_cannot_be_read(repo):
         env=env,
     )
     assert out.returncode == 1, out.stdout
+    assert "Traceback" not in out.stderr, out.stderr
     assert "--default" in out.stderr, out.stderr
 
 
@@ -350,6 +351,7 @@ def test_the_cli_fails_loud_when_no_seam_is_declared(repo):
         text=True,
     )
     assert out.returncode == 1, out.stdout
+    assert "Traceback" not in out.stderr, out.stderr
     assert "End-to-end seam" in out.stderr, out.stderr
 
 
@@ -525,6 +527,7 @@ def test_the_cli_refuses_an_unanswered_surfaces_question(repo):
         text=True,
     )
     assert out.returncode != 0, out.stdout
+    assert "Traceback" not in out.stderr, out.stderr
     assert "surface" in (out.stderr + out.stdout), out.stderr
 
 

@@ -341,6 +341,7 @@ def test_backfill_then_forward_rows_then_report(e2e):
     ):
         refused = e2e.run(*args, "--ledger", e2e.ledger)
         assert refused.returncode != 0, args
+        assert "Traceback" not in refused.stderr, refused.stderr
         assert f"unknown row type '{RETIRED}-gate'" in refused.stderr, args
         assert e2e.ledger.read_bytes() == old
     e2e.ok("migrate", "--ledger", e2e.ledger)

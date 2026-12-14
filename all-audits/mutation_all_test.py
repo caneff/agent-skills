@@ -457,6 +457,7 @@ def test_parallel_modules_keep_one_log_each_and_a_failed_one_is_listed(tmp_path)
         FAKE_CLAUDE_EXIT_MUTATION="3",
     )
     assert r.returncode != 0, r.stdout + r.stderr
+    assert "Traceback" not in r.stderr, r.stderr
     assert "FAILED modules: alpha.py, beta.py" in r.stderr, r.stderr
     for module in ("alpha.py", "beta.py"):
         log = Path(tmp, "out", "logs", f"mutation-{module}.log").read_text()

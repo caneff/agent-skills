@@ -114,6 +114,7 @@ def test_an_unreadable_snapshot_is_a_failure_and_starts_no_audit(tmp_path, usage
     env = _fixture(tmp_path)
     r = _run(env, FAKE_GH_USAGE=usage)
     assert r.returncode == 1, r.stdout + r.stderr
+    assert "Traceback" not in r.stderr, r.stderr
     assert "quota gate unreadable" in r.stderr
     assert _starts(env) == []
 
@@ -180,6 +181,7 @@ def test_an_unknown_audit_in_the_config_is_refused(tmp_path):
     env = _fixture(tmp_path, audits=("no-such-audit",))
     r = _run(env)
     assert r.returncode == 1, r.stdout + r.stderr
+    assert "Traceback" not in r.stderr, r.stderr
     assert "no-such-audit" in r.stderr
     assert _starts(env) == []
 
@@ -193,6 +195,7 @@ def test_a_listing_full_to_its_limit_is_not_read_as_under_the_cap(tmp_path):
     env = _fixture(tmp_path)
     r = _run(env, FAKE_GH_OPEN_ISSUES=_open(1000, "Some bug"))
     assert r.returncode == 1, r.stdout + r.stderr
+    assert "Traceback" not in r.stderr, r.stderr
     assert "may be incomplete" in r.stderr
     assert _starts(env) == []
 

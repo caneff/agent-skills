@@ -771,6 +771,7 @@ class TestHarvestRerun:
             env.tmp / "r.md",
         )
         assert result.returncode != 0
+        assert "Traceback" not in result.stderr, result.stderr
         assert str(env.home) in result.stderr
 
 

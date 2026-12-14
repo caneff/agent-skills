@@ -89,6 +89,7 @@ def test_start_refuses_a_blank_repo_instead_of_recording_the_cwds_repo(cache, bl
 def test_cli_start_refuses_a_blank_repo(cache, cli):
     got = cli("start", "run-2", "--repo", "")
     assert got.returncode == 1 and "blank" in got.stderr, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert not Path(runfile.path("run-2", cache)).exists()
 
 
@@ -235,6 +236,7 @@ def test_the_cli_refuses_a_landing_sha_that_is_no_commit(cache, cli):
     )
     got = cli("land", "run-1", "--clump", "901", "--sha", "7c4a36c" + "0" * 33)
     assert got.returncode != 0 and "7c4a36c" in got.stderr, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert runfile.load("run-1", root=cache)["clumps"][0]["landed"] is None
 
 

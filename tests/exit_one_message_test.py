@@ -59,6 +59,16 @@ def body(*lines):
         ["assert r.returncode"],
         ["assert r.returncode, r.stderr"],
         ["assert r.returncode and r.stdout == ''"],
+        # a traceback prints the failing source line, so a match on stderr can hit it
+        ["assert r.returncode == 1", "assert 'no repo' in r.stderr"],
+        ["assert r.returncode == 1 and 'no repo' in r.stderr"],
+        ["assert r.returncode == 1", "assert 'no repo' in r.stderr.lower()"],
+        ["assert r.returncode == 1", "assert 'no repo' in r.stdout + r.stderr"],
+        ["assert r.returncode == 1", "err = r.stderr", "assert 'no repo' in err"],
+        [
+            "assert r.returncode == 1",
+            "assert any('no' in l for l in r.stderr.splitlines())",
+        ],
         ["assert r.returncode == 1", "assert r.stderr"],
         ["assert r.returncode == 1", "assert not r.stdout"],
         ["assert r.returncode == 1", "assert r.stdout == ''"],
@@ -88,9 +98,17 @@ def test_an_exit_one_with_no_message_assert_is_reported(lines):
 @pytest.mark.parametrize(
     "lines",
     [
-        ["assert r.returncode == 1 and 'no repo' in r.stderr"],
+        ["assert r.returncode == 1 and 'no repo' in r.stdout"],
         ["assert r.returncode == 1", "assert 'no repo' in r.stdout"],
-        ["assert 'no repo' in r.stderr", "assert r.returncode == 1"],
+        ["assert 'no repo' in r.stdout", "assert r.returncode == 1"],
+        [
+            "assert r.returncode == 1",
+            "assert 'no repo' in r.stderr",
+            "assert 'Traceback' not in r.stderr",
+        ],
+        ["assert r.returncode == 1", "assert b'Traceback' not in r.stderr"],
+        ["assert r.returncode == 1", "out = r.stdout", "assert 'no repo' in out"],
+        ["assert r.returncode == 1", "assert any('no' in l for l in r.stdout.split())"],
         ["assert r.returncode == 1", "assert r.stderr == 'no repo'"],
         ["assert r.returncode == 1", "assert r.stderr.startswith('x: ')"],
         ["assert r.returncode == 1", "assert 'Traceback' not in r.stderr"],

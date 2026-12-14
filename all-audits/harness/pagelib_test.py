@@ -164,6 +164,7 @@ def test_check_mermaid_cli_exits_nonzero_on_a_failed_block(tmp_path):
         text=True,
     )
     assert proc.returncode == 1
+    assert "Traceback" not in proc.stderr, proc.stderr
     assert "block 1" in proc.stdout + proc.stderr
 
 

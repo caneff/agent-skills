@@ -218,6 +218,7 @@ def test_spec_counts_still_refuse_when_the_specs_own_sidecar_is_missing(root, re
     write_sidecar(reviews, 901, [{"id": "S1", "outcome": "fixed", "sha": "a"}])
     got = cli(root, "run-t", "--reviews-dir", reviews, "--spec", "500")
     assert got.returncode == 1, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert "#500" in got.stderr and "refused" in got.stderr, got.stderr
 
 
@@ -249,6 +250,7 @@ def test_counts_refuses_a_malformed_sidecar_line_rather_than_count_low(
         fh.write(bad + "\n")
     got = cli(root, "run-m", "--reviews-dir", reviews)
     assert got.returncode == 1, (bad, got)
+    assert "Traceback" not in got.stderr, got.stderr
     assert "dispositions-901.jsonl:2" in got.stderr, (bad, got.stderr)
 
 
@@ -326,6 +328,7 @@ def test_cli_counts_refuses_with_neither_repo_nor_reviews_dir(root, home, git_re
     runfile.start("run-y", slots=1, root=root, repo=REPO)
     got = cli(root, "run-y", cwd=git_repo(home, "any"))
     assert got.returncode == 1, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert "--repo" in got.stderr, got.stderr
 
 
@@ -351,6 +354,7 @@ def test_cli_counts_refuses_a_repo_other_than_the_runs_target_1190(
     write_sidecar(d, 901, [{"id": "S1", "outcome": "fixed", "sha": "a"}])
     got = cli(root, "run-o", "--repo", other, home=home)
     assert got.returncode == 1, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert os.path.realpath(target) in got.stderr, got.stderr
     assert os.path.realpath(other) in got.stderr, got.stderr
     assert got.stdout == "", got.stdout  # a refusal prints no counts
@@ -381,6 +385,7 @@ def test_cli_counts_refuses_a_run_file_that_names_no_target_repo_1190(
     drop_repo_field("run-l", root)
     got = cli(root, "run-l", "--repo", target, home=home)
     assert got.returncode == 1, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert "names no target repo" in got.stderr, got.stderr
     # `--reviews-dir` is the explicit escape and is not checked.
     d = str(Path(home, "sidecars"))

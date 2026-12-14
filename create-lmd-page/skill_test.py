@@ -231,6 +231,7 @@ def test_post_refuses_when_driver_json_holds_an_earlier_puzzle(tmp_path):
     (tmp_path / "driver.json").write_text(earlier)
     r = post_with_a_fake_driver(tmp_path)
     assert r.returncode != 0 and "already holds puzzle 12345" in r.stderr, r.stderr
+    assert "Traceback" not in r.stderr, r.stderr
     assert (tmp_path / "driver.json").read_text() == earlier
 
 
@@ -258,6 +259,7 @@ def test_post_refuses_after_an_earlier_failure_past_the_upload(
     (tmp_path / "driver.json").write_text(earlier)
     r = post_with_a_fake_driver(tmp_path)
     assert r.returncode != 0, r
+    assert "Traceback" not in r.stderr, r.stderr
     assert (
         f"an earlier run failed with {image} on LMD{clicked}: no puzzle id" in r.stderr
     ), r.stderr
@@ -436,7 +438,9 @@ def test_hand_off_open_fails_without_a_puzzle_url_and_sends_nothing(tmp_path):
         r = run_in(
             tmp_path, command.replace("127.0.0.1:9334", f"127.0.0.1:{browser.port}")
         )
-    assert r.returncode != 0 and "KeyError" in r.stderr, r
+    assert r.returncode != 0, r
+    # the command is a bare `python3 -c`, so its refusal is the traceback's last line
+    assert r.stderr.rstrip().endswith("KeyError: 'puzzle_url'"), r.stderr
     assert browser.requests == []
 
 
@@ -444,3 +448,4 @@ def test_hand_off_open_fails_when_the_tab_cannot_be_brought_forward(tmp_path):
     with FakeStreamBrowser(activate_status=500) as browser:
         r = open_the_page(tmp_path, browser)
     assert r.returncode != 0 and "json/activate" in r.stderr, r
+    assert "Traceback" not in r.stderr, r.stderr

@@ -98,6 +98,7 @@ def test_instrument_error_fails_loud_naming_the_file(project):
     (root / "bad.mjs").write_text("// FORCE_INSTRUMENT_ERROR\nconsole.log('ran')\n")
     r = _run(project, ["bad.mjs"], str(root / "bad.mjs"))
     assert r.returncode != 0
+    assert "Traceback" not in r.stderr, r.stderr
     assert "ran" not in r.stdout
     assert "bad.mjs" in r.stderr
     assert "boom from stub" in r.stderr
@@ -203,6 +204,7 @@ def test_capped_run_refuses_a_missing_cap_command_or_separator(tmp_path):
             ["bash", CAPPED, *args], env=env, capture_output=True, text=True
         )
         assert r.returncode != 0, args
+        assert "Traceback" not in r.stderr, r.stderr
         assert "usage" in r.stderr.lower()
     assert not log.exists(), "systemd-run was started despite a refused call"
 
@@ -218,6 +220,7 @@ def test_capped_run_fails_loud_without_running_when_systemd_run_is_absent(tmp_pa
         text=True,
     )
     assert r.returncode != 0
+    assert "Traceback" not in r.stderr, r.stderr
     assert "systemd-run" in r.stderr
     assert not ran.exists(), "the command ran uncapped"
 
@@ -247,6 +250,7 @@ def test_hook_names_a_missing_variable(project, missing):
         timeout=60,
     )
     assert r.returncode != 0
+    assert "Traceback" not in r.stderr, r.stderr
     assert missing in r.stderr
     assert "ran" not in r.stdout
 
@@ -256,6 +260,7 @@ def test_hook_refuses_a_file_list_naming_a_missing_file(project):
     (project["root"] / "a.mjs").write_text("console.log('ran')\n")
     r = _run(project, ["a.mjs", "nope.js"], str(project["root"] / "a.mjs"))
     assert r.returncode != 0
+    assert "Traceback" not in r.stderr, r.stderr
     assert "nope.js" in r.stderr
 
 
@@ -294,5 +299,6 @@ def test_merge_sums_counters_across_processes(tmp_path):
 def test_merge_fails_loud_on_an_empty_hits_dir(tmp_path):
     r = _merge(tmp_path)
     assert r.returncode != 0
+    assert "Traceback" not in r.stderr, r.stderr
     assert "no coverage dumps" in r.stderr
     assert r.stdout == ""

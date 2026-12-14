@@ -129,6 +129,7 @@ def test_dispatch_refuses_a_run_file_that_names_no_target_repo_1190(tmp):
         env=env,
     )
     assert got.returncode == 1, got
+    assert "Traceback" not in got.stderr, got.stderr
     assert "names no target repo" in got.stderr, got.stderr
     assert "implement-dispatch" not in got.stdout, got.stdout
 
@@ -403,4 +404,5 @@ def test_the_cli_dispatch_holds_a_candidate_on_a_file_only_the_diff_reaches(tmp)
         )
     refused = loop_py(*args, real_workspaces=True)
     assert refused.returncode == 1, refused.stdout
+    assert "Traceback" not in refused.stderr, refused.stderr
     assert "431" in refused.stderr, refused.stderr
