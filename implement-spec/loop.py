@@ -41,7 +41,7 @@ from dispatch_view import (
     run_target,
     with_run_jobs,
     with_workspace_diffs,
-    without_settled,
+    without_claimed,
 )
 from holds import LoopError, frontier, hub_landing, hubs, picks
 from landing import cleanup_ready, landing_steps
@@ -88,9 +88,11 @@ def cmd_dispatch(args):
         for note in notes + live_notes:
             print(note)
     in_flight = with_run_jobs(in_flight, run)
-    candidates, skipped = without_settled(candidates, run)
-    for lowest in skipped:
+    candidates, landed, claimed = without_claimed(candidates, run)
+    for lowest in landed:
         print(f"landed #{lowest}: skipped")
+    for lowest in claimed:
+        print(f"in flight #{lowest}: skipped")
     if args.no_workspace_diff:
         # Said, not silent: this run's exclusion reads only the named
         # closures, and its output must not read like one that also

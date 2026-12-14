@@ -187,9 +187,49 @@ def test_the_cli_dispatch_skips_a_candidate_the_run_file_records_as_landed(
     for n in (1258, 1293):
         assert f"landed #{n}: skipped" in got.stdout, got.stdout
         assert f"dispatch  #{n}" not in got.stdout, got.stdout
-    # Still in flight (neither landed nor closed): not skipped.
+    # In flight (neither landed nor closed): skipped, and not as landed.
     assert "landed #1278" not in got.stdout, got.stdout
     assert "dispatch  #1400" in got.stdout, got.stdout
+
+
+def test_the_cli_dispatch_skips_a_candidate_already_in_flight_2623(tmp, empty_live):
+    # A live clump in the run file is claimed, whether or not --in-flight lists
+    # it, and so is any ticket it holds under another candidate key.
+    cache = str(Path(tmp, "cache"))
+    runfile.start("run-live", 5, None, root=cache, repo=REPO)
+    runfile.clump("run-live", [2480], "/w/2480", "a-2480", root=cache)
+    runfile.clump("run-live", [2482, 2483], "/w/2482", "a-2482", root=cache)
+    cand = str(Path(tmp, "candidates.json"))
+    with Path(cand).open("w") as fh:
+        json.dump(
+            [
+                {"tickets": [2480], "closure": ["a.py"]},
+                {"tickets": [2481, 2483], "closure": ["b.py"]},
+                {"tickets": [2490], "closure": ["c.py"]},
+            ],
+            fh,
+        )
+    got = loop_py(
+        "dispatch",
+        "--candidates",
+        cand,
+        "--in-flight",
+        empty_live,
+        "--free",
+        "4",
+        "--processes",
+        "4",
+        "--committed-gb",
+        "4",
+        "--run",
+        "run-live",
+        env={"SPEC_RUN_CACHE_DIR": cache},
+    )
+    assert got.returncode == 0, got.stderr
+    for n in (2480, 2481):
+        assert f"in flight #{n}: skipped" in got.stdout, got.stdout
+        assert f"dispatch  #{n}" not in got.stdout, got.stdout
+    assert "dispatch  #2490" in got.stdout, got.stdout
 
 
 def test_the_cli_refuses_a_dispatch_while_a_worker_is_unrecorded(tmp):
