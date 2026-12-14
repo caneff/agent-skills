@@ -90,6 +90,8 @@ for pair in \
   'quoted-wrapped-invalid|source.md:3: see "TypeScript path" below: no such heading in this file' \
   'quoted-above-invalid|source.md:4: see "Gone" above: no such heading in this file' \
   'quoted-other-file-invalid|source.md:3: see "Python path" below: no such heading in this file' \
+  'quoted-later-line-invalid|source.md:4: see "Gone" below: no such heading in this file' \
+  'quoted-empty-name-invalid|source.md:3: see "." below: no such heading in this file' \
   'friction-log-other-file-invalid|§ Build typo not found in docs/agents/target.md'; do
   fixture=${pair%%|*}
   want=${pair#*|}

@@ -18,3 +18,7 @@ see "Gone" below
 ## TypeScript path
 
 ## Output widget
+
+> The first quoted paragraph ends: see "Gone"
+>
+> below the fold starts the next one.

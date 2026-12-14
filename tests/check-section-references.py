@@ -211,7 +211,9 @@ def matches_heading(label: str, heading: str) -> bool:
         return heading.startswith(f"{label}.")
     if isinstance(label, CommaCut):
         return normalize(heading.split(",", 1)[0]) == normalize(label)
-    return normalize(heading).startswith(normalize(label))
+    # A label of nothing but punctuation would be a prefix of every heading.
+    name = normalize(label)
+    return bool(name) and normalize(heading).startswith(name)
 
 
 def resolve_heading(
