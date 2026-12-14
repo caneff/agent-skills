@@ -18,7 +18,7 @@ SKILL = Path(__file__).parent / "SKILL.md"
 UV = "uv run --directory ~/src/sudokupad-render python"
 
 FAKE_CODEC = """
-import os, urllib.parse
+import io, os, urllib.parse, urllib.request
 
 BASE_URL = "https://sudokupad.app/"
 
@@ -36,15 +36,23 @@ def dump_scl(puzzle):
 def shorten(scl):
     with open(os.environ["MINTED"], "a") as f:
         f.write(scl + "\\n")
-    return "abc123"
+    return os.environ.get("SHORT", "abc123")
+
+
+def fetch(url):
+    short = os.environ.get("SHORT", "abc123")
+    assert url == BASE_URL + "api/puzzle/" + short, url
+    with open(os.environ["MINTED"]) as f:
+        stored = f.read().split()[-1]
+    if os.environ.get("MANGLE"):
+        stored += "-other"
+    return io.BytesIO(stored.encode())
+
+
+urllib.request.urlopen = fetch
 
 
 def load(src):
-    if src == "abc123":
-        with open(os.environ["MINTED"]) as f:
-            src = f.read().split()[-1]
-        if os.environ.get("MANGLE"):
-            src += "-other"
     src = urllib.parse.unquote(src)
     return {"puzzle": src.removeprefix("scl").removeprefix("fpuz")}
 """
@@ -84,6 +92,13 @@ def test_a_long_link_becomes_a_bare_short_url(run):
     assert result.returncode == 0, result.stderr
     assert result.stdout == "https://sudokupad.app/abc123\n"
     assert minted == ["sclABC+/="]
+
+
+def test_an_id_that_looks_like_a_payload_is_still_fetched(run):
+    result, _ = run("sclABC", SHORT="sclq1")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "https://sudokupad.app/sclq1\n"
 
 
 def test_a_percent_encoded_link_is_minted_decoded(run):

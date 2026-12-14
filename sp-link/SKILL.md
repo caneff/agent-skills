@@ -25,14 +25,17 @@ directory).
 
 ```
 uv run --directory ~/src/sudokupad-render python -c '
-import sys, urllib.parse
+import sys, urllib.parse, urllib.request
 from sudokupad_render import codec
 src = sys.argv[1]
 payload = urllib.parse.unquote(codec.encoded_string(src))
 puzzle = codec.load(payload)
 scl = payload if payload.startswith("scl") else codec.dump_scl(puzzle)
 short = codec.shorten(scl)
-if codec.load(short) != puzzle:
+# fetched here: codec.load reads an id starting scl/ctc/fpuz as a payload
+with urllib.request.urlopen(f"{codec.BASE_URL}api/puzzle/{short}") as r:
+    back = r.read().decode().strip()
+if codec.load(back) != puzzle:
     sys.exit(f"{short} loads back a different puzzle: hand over no link")
 query = urllib.parse.urlsplit(src).query if "://" in src else ""
 settings = "&".join(p for p in query.split("&") if p.startswith("setting-"))
@@ -40,8 +43,8 @@ print(codec.BASE_URL + short + ("?" + settings if settings else ""))
 ' '<link-or-file>'
 ```
 
-It prints the short URL only after `codec.load` of the new id returns the same
-puzzle, with the long link's `?setting-…` queries carried over. A non-zero exit
+It prints the short URL only after `codec.load` of what the new id serves gives
+the same puzzle, with the long link's `?setting-…` queries carried over. A non-zero exit
 prints the reason: report it, and hand over no link for that source. Each mint
 leaves a public record, so never re-run a failed source on your own, and never
 type a short link from memory.
