@@ -19,7 +19,7 @@ deciding on each problem, files what they accept, and closes the record.
    directory: `.audit-ignore.md` goes in the `checkout:` path, specs are filed
    with `--repo <owner/name>`.
 3. **Land the ignore file, then close the record.** Run
-   `harness/GRILLING.md` § Land the ignore file; if it stops, close nothing.
+   `../harness/GRILLING.md` § Land the ignore file; if it stops, close nothing.
    Otherwise comment on audit record `<issue>` listing the specs the
    grill filed (links), or saying none were filed, then close it:
    `gh issue comment <issue> --repo <owner/name> --body-file …` and
