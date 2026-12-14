@@ -966,8 +966,9 @@ def scan_path(root):
     return findings
 
 
-# The smells a build gates on, each with the label its fixtures-suppression
-# count is reported under. gates.md "Gate mode" says why these two and no other.
+# Gated smells, each with the label its fixtures-suppression
+# count is reported under. references/gates.md "Gate mode" says why only
+# these two.
 GATE_SMELLS = {
     "assertion-free test": "assertion-free",
     LOST_DUPLICATE: "duplicate-name",

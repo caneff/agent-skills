@@ -190,9 +190,9 @@ function testCalls(tree) {
   return found;
 }
 
-// A file is audited only when it identifies as one of the two runners in
-// scope (vitest and node:test) -- rule: scan.md "JS/TS reach";
-// remaining blind spot: gates.md.
+// A file is audited only when it identifies as vitest or node:test, the
+// runners in scope -- rule: references/scan.md "JS/TS reach";
+// remaining blind spot: references/gates.md.
 //
 // Importing the runner is the signal that matters. The older guard was the
 // assertion vocabulary alone, which costs exactly the file the gate most
@@ -883,9 +883,9 @@ function scanPath(root) {
   return findings;
 }
 
-// The smells a build gates on -- the Python side's GATE_SMELLS, each with the
-// label its fixtures-suppression count is reported under. gates.md "Gate mode"
-// says why these two and no other.
+// The gated smells -- the Python side's GATE_SMELLS, each with its
+// fixtures-suppression count's label. references/gates.md "Gate mode"
+// says why only these two.
 const GATE_SMELLS = new Map([
   ["assertion-free test", "assertion-free"],
   [LOST_DUPLICATE, "duplicate-name"],

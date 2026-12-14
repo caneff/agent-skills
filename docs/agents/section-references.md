@@ -34,7 +34,14 @@ file; the name and step locator rules are shared.
   to no tracked file fails, so write more than a bare file name when the file is
   in another directory. A URL is not a path. A pointer naming no file is not
   read.
-- **Known limits.** Trailing comments in shell, Rust and JavaScript, and
+- **Quoted names.** `<file>.md "<Heading>"` is checked too (#2694), with an
+  optional comma after the file name. The quoted name must start a heading of
+  that file or a bold lead-in (bold that opens a paragraph, list item or
+  quote), matched as in § The name, with no ambiguity failure. The path
+  resolves as above. Any comment in that shape is read as a pointer, a usage
+  line quoting an argument after a `.md` file included: reword it.
+- **Known limits.** Only the name is checked: text that moves out from under a
+  heading or lead-in that stays is not caught. Trailing comments in shell, Rust and JavaScript, and
   `/* */` comments, are not read. A file in another repo cannot be named.
 
 ## Quoted pointers
@@ -45,8 +52,8 @@ file has no heading that starts with the name, matched as in § The name,
 with no ambiguity failure. The pointer may wrap across lines. Only `see` makes
 a quoted phrase a pointer, so a quoted label or message before `below` is not
 read, and neither is a pointer written as code. The same files are exempt as
-for the section sign. Comments and docstrings are not read for this form, and
-it cannot name another file: use the section sign for that.
+for the section sign. This form is not read in comments and docstrings (they have
+Quoted names), and it cannot name another file: use the section sign for that.
 
 ## Which file a reference points at
 

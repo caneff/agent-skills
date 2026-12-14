@@ -12,22 +12,24 @@ import re
 import subprocess
 import sys
 import tokenize
-from bisect import bisect_right
-from itertools import accumulate, pairwise
+from functools import cache
+from itertools import pairwise
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from section_markdown import (
+    bold_leads,
     code_spans,
     heading_text,
     inside_code_span,
     line_code_spans,
     prose_lines,
 )
-from section_quoted import quoted_pointers
+from section_quoted import named_pointers, quoted_pointers
 from section_sources import (
     POSTFIX_PATH,
     SENTENCE_END,
+    fold,
     line_comment_blocks,
     python_blocks,
     source_kind,
@@ -308,6 +310,33 @@ def check_pointer(
     return None
 
 
+@cache
+def lead_ins(path: Path) -> list[str]:
+    return bold_leads(path.read_text().splitlines())
+
+
+# <file>.md "<Heading>" in a comment or docstring (#2694).
+def quoted_failures(
+    block: list[tuple[int, str]],
+    source: Path,
+    tracked: set[Path],
+    headings: dict[Path, list[tuple[str, str]]],
+) -> list[str]:
+    failures = []
+    for number, named, name in named_pointers(block, PATH):
+        target = resolve(named, source, tracked)
+        if target is None:
+            problem = f'"{name}" names {named}, which is no tracked Markdown file'
+        else:
+            names = [heading for heading, _ in headings[target]]
+            names += lead_ins(target)
+            if any(matches_heading(name, heading) for heading in names):
+                continue
+            problem = f'{named} "{name}": no such heading or bold lead-in'
+        failures.append(f"{source.relative_to(ROOT)}:{number}: {problem}")
+    return failures
+
+
 # Comments and docstrings (#2597). Each block of them is folded to one line, so
 # a pointer wrapped across a line break is read; only a pointer whose sentence
 # names a Markdown file is checked.
@@ -317,8 +346,7 @@ def block_failures(
     tracked: set[Path],
     headings: dict[Path, list[tuple[str, str]]],
 ) -> list[str]:
-    folded = " ".join(text for _, text in block)
-    starts = [0, *accumulate(len(text) + 1 for _, text in block[:-1])]
+    folded, line_of = fold(block)
     spans = code_spans(folded)
     failures = []
     edges = [0, *(m.end() for m in SENTENCE_END.finditer(folded)), len(folded)]
@@ -344,7 +372,7 @@ def block_failures(
                 pointer = found
             if named is None or pointer is None:
                 continue
-            number = block[bisect_right(starts, found.start()) - 1][0]
+            number = line_of(found.start())
             readings = reference_targets(pointer)
             target = resolve(named, source, tracked)
             if target is None:
@@ -386,6 +414,7 @@ def source_failures(
             blocks = line_comment_blocks(text, kind)
         for block in blocks:
             failures += block_failures(block, source, tracked, headings)
+            failures += quoted_failures(block, source, tracked, headings)
     return failures
 
 
