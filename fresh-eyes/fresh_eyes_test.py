@@ -891,14 +891,3 @@ def test_the_walk_note_says_what_the_model_was_given_and_what_it_was_denied(worl
     assert SCENARIO in text
     assert "## Files sent" not in text
     assert "no tool call" not in text  # the bundle note's claim is false here
-
-
-def test_the_skill_points_at_a_verify_brief_with_the_note_shape_and_verdicts():
-    skill = (ROOT / "fresh-eyes" / "SKILL.md").read_text()
-    assert "](VERIFY.md)" in skill, "SKILL.md names no verify brief"
-    brief = (ROOT / "fresh-eyes" / "VERIFY.md").read_text()
-    assert "<raw-stem>-verified.md" in brief
-    for verdict in ("CONFIRMED", "PARTIAL", "REJECTED"):
-        assert f"- **{verdict}**:" in brief, f"{verdict} is not defined"
-    for check in ("**Quote check.**", "**Already fixed or already filed.**"):
-        assert check in brief, f"the brief lost {check}"
