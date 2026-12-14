@@ -5,7 +5,10 @@ import collections
 import datetime
 import json
 import re
+import sys
+from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 from backstop_core import BackstopError, asked, git, verdicts_path
 from scratch_run import one_line
 

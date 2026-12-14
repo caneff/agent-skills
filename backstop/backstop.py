@@ -106,10 +106,9 @@ _HERE = Path(__file__).resolve().parent
 # edge and a change there runs this directory's suites.
 sys.path.insert(0, str(_HERE))
 sys.path.insert(0, str(_HERE.parent / "common"))
-# This script's modules are the `backstop_*.py` files beside it. The git and gh
-# calls, the scratch-tree run, the origin slug and the default branch come from
-# the shared helpers; the seam section's grammar has one copy too. A neighbour
-# that no longer imports is an inconclusive night, said by `main`.
+# This script's modules are the `backstop_*.py` files beside it. The origin slug
+# and the default branch come from the shared helpers. A neighbour that no longer
+# imports is an inconclusive night, said by `main`.
 try:
     import owners
     import shellcmd

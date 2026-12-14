@@ -3,7 +3,9 @@ always-on and time budget lines, and the count of nights not judged."""
 
 import re
 import sys
+from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 from backstop_core import repo_slug
 from scratch_run import one_line
 

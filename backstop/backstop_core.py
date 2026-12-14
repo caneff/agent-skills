@@ -2,7 +2,10 @@
 git and tracker calls and the per-repo file names."""
 
 import collections
+import sys
+from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import shellcmd
 import tracker as issue_tracker
 
