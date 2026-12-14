@@ -9,7 +9,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import pr_settle
-from pr_settle_test import SHA, Clock, run_check, view
+from pr_settle_testlib import BASE, SHA, Clock, run_check, view
 
 sys.path.insert(0, str(HERE.parent / "common"))
 import owners
@@ -37,12 +37,6 @@ def merge_with(outcomes, views=None, ci=lambda: False):
     except pr_settle.SettleError as exc:
         return exc, calls, reads
     return None, calls, reads
-
-
-BASE = (
-    1,
-    "GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)",
-)
 
 
 def test_merge_waits_for_a_check_to_register_in_a_pull_request_repo():

@@ -1,7 +1,7 @@
 """`implement/pr_settle.py`: wait for a PR to read CLEAN.
 
 Seam: `settle` and `classify` in-process with a fake clock (no real-time witness
-for the 60 s and 15 min limits). `merge` is in `pr_settle_merge_test.py`, the
+for the 60 s and 15 min limits). Most `merge` tests are in `pr_settle_merge_test.py`, the
 command line in `pr_settle_cli_test.py`.
 """
 
@@ -14,52 +14,20 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import pr_settle
+from pr_settle_testlib import (
+    EARLY,
+    LATE,
+    SHA,
+    WF_PR,
+    WF_PUSH,
+    Clock,
+    run_check,
+    timed_run,
+    view,
+)
 
 sys.path.insert(0, str(HERE.parent / "common"))
 import tracker
-
-SHA = "a" * 40
-
-
-TWO_WAY = "Closes #1\n\nDoor: two-way: nothing\n"
-
-
-def view(
-    state="CLEAN", draft=False, checks=(), pr_state="OPEN", head=SHA, body=TWO_WAY
-):
-    return {
-        "body": body,
-        "isDraft": draft,
-        "mergeStateStatus": state,
-        "headRefOid": head,
-        "state": pr_state,
-        "statusCheckRollup": list(checks),
-    }
-
-
-def run_check(status="COMPLETED", conclusion="SUCCESS", name="gate"):
-    return {
-        "__typename": "CheckRun",
-        "name": name,
-        "status": status,
-        "conclusion": conclusion,
-    }
-
-
-class Clock:
-    """A fake clock only `sleep` moves."""
-
-    def __init__(self):
-        self.t = 0.0
-        self.sleeps = 0
-
-    def now(self):
-        return self.t
-
-    def sleep(self, seconds):
-        # a zero poll must still advance, or a limit never fires
-        self.t += max(seconds, 1)
-        self.sleeps += 1
 
 
 def settle_seq(views, poll=5, ci=lambda: False, **kw):
@@ -151,10 +119,6 @@ def test_settle_and_merge_require_the_ci_answer():
         pr_settle.settle(lambda: view())
     with pytest.raises(TypeError):
         pr_settle.merge(lambda: view(), lambda head: (0, ""), SHA)
-
-
-WF_PR = "name: ci\non:\n  pull_request:\n    branches: [main]\njobs: {}\n"
-WF_PUSH = "name: ci\non:\n  push:\n    branches: [main]\n# pull_request is not a trigger here\njobs: {}\n"
 
 
 @pytest.mark.parametrize(
@@ -377,14 +341,6 @@ def test_the_error_carries_the_last_view():
 
 
 # --- a cancelled run superseded by a later passing one (#2376)
-
-EARLY, LATE = "2026-12-12T10:00:00Z", "2026-12-12T10:05:00Z"
-
-
-def timed_run(conclusion, completed, workflow="ci", status="COMPLETED", name="gate"):
-    check = run_check(status=status, conclusion=conclusion, name=name)
-    check.update(workflowName=workflow, completedAt=completed)
-    return check
 
 
 @pytest.mark.parametrize("conclusion", sorted(pr_settle.PASSING))
