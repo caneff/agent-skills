@@ -17,7 +17,6 @@ implement-spec/SKILL.md
 implement-spec/agents.py
 implement-spec/closure_test.py
 implement/fix_check_test.py
-implement/selector_check_test.py
 multi-axis-code-review/witness-check.test.sh
 performance/audit.py
 test-audit/audit.mjs
