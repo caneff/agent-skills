@@ -127,7 +127,9 @@ An ignored directory is judged by what it holds, never by its entry: git
 collapses one to a single line whether it is empty or holds hundreds. A
 directory with no file anywhere beneath it loses nothing, so it never
 refuses — it goes with the worktree, and the run prints one line naming it.
-One holding files refuses with their true count and their real names, so
+One holding files refuses with their true count and their real names (past
+five, ignored files are shown as counts per top directory and three
+examples), so
 --discard is never approved against a number that understates the loss. A
 directory the walk cannot read is not known to be empty, so it still
 refuses.
