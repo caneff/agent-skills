@@ -3,7 +3,8 @@ and which Python is test code.
 
 A Python file is test code by its path (`*_test.py`, `conftest.py`, under `tests/` or a
 `fixtures/` directory) or by opting in with a line of its own, `# test-only: <whose helper>`.
-A helper module split out of a test file takes the line."""
+A helper module split out of a test file takes the line; `unmarked_helper_test.py` fails one
+that only suites import and that lacks it."""
 
 import io
 import os
@@ -72,10 +73,14 @@ def is_suite_code(root, path):
     return name.endswith("_test.py") or name == "conftest.py" or opted_in(root, path)
 
 
+def in_fixtures(path):
+    """Whether `path` sits under a `fixtures/` directory."""
+    return "fixtures" in path.split("/")[:-1]
+
+
 def is_test_code(root, path):
     """Whether the tracked Python file `path` under `root` is test code."""
-    dirs = path.split("/")[:-1]
-    return dirs[:1] == ["tests"] or "fixtures" in dirs or is_suite_code(root, path)
+    return path.startswith("tests/") or in_fixtures(path) or is_suite_code(root, path)
 
 
 def production_python(root):

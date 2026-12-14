@@ -6,6 +6,8 @@ The scratch repo has no uv project of its own: the gate's project variable
 points its `uv run --locked` at this checkout, whose lockfile pins the tool, so
 no test downloads one."""
 
+# test-only: the pinned-tool gate suites'
+
 import os
 import shutil
 import subprocess
