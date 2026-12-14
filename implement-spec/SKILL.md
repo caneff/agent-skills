@@ -181,9 +181,8 @@ slices) and take the resume path below, never `runfile.py start`.
    `--run <run-id>` is required, and dispatch reads it from the run file by
    the clump's lowest ticket, ignoring any `job` in the in-flight file.
    `loop.py dispatch` reads a clump the run file records as closed as not
-   live, drops any candidate whose lowest ticket is a clump the run file
-   records as landed or closed (printing `landed #<n>: skipped` for each)
-   and any candidate sharing a ticket with an unsettled clump there
+   live, drops any candidate sharing a ticket with a clump there: one landed
+   or closed (printing `landed #<n>: skipped`), or one still unsettled
    (`in flight #<n>: skipped`),
    so the candidates file stays the frozen set and the run file is the
    progress, and then unions each unsettled in-flight workspace's real

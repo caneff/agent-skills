@@ -66,23 +66,18 @@ def without_claimed(candidates, run):
     then the lowest tickets of the ones skipped, each list in the candidates'
     order. The candidates file is the frozen set and the run file is the
     progress, so a finished clump is not offered again (#1313). `landed` is
-    the candidates whose lowest ticket is a clump landed or closed;
-    `in_flight` is those sharing any ticket with an unsettled clump, which
-    `runfile.py clump` would refuse to register a second time (#2623)."""
-    done = {entry["tickets"][0] for entry in run["clumps"] if runfile.settled(entry)}
-    live = {
-        n
-        for entry in run["clumps"]
-        if not runfile.settled(entry)
-        for n in entry["tickets"]
-    }
+    the candidates sharing any ticket with a clump landed or closed;
+    `in_flight` is those sharing one with an unsettled clump, which has a
+    worker already (#2623)."""
+    done, live = set(), set()
+    for entry in run["clumps"]:
+        (done if runfile.settled(entry) else live).update(entry["tickets"])
     kept, landed, in_flight = [], [], []
     for candidate in candidates:
-        lowest = key_of(candidate)
-        if lowest in done:
-            landed.append(lowest)
+        if done.intersection(candidate["tickets"]):
+            landed.append(key_of(candidate))
         elif live.intersection(candidate["tickets"]):
-            in_flight.append(lowest)
+            in_flight.append(key_of(candidate))
         else:
             kept.append(candidate)
     return kept, landed, in_flight

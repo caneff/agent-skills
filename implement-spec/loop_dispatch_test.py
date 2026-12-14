@@ -163,6 +163,7 @@ def test_the_cli_dispatch_skips_a_candidate_the_run_file_records_as_landed(
                 {"tickets": [1258], "closure": ["a.py"]},
                 {"tickets": [1293, 1294], "closure": ["b.py"]},
                 {"tickets": [1278], "closure": ["c.py"]},
+                {"tickets": [1294], "closure": ["e.py"]},
                 {"tickets": [1400], "closure": ["d.py"]},
             ],
             fh,
@@ -184,10 +185,12 @@ def test_the_cli_dispatch_skips_a_candidate_the_run_file_records_as_landed(
         env={"SPEC_RUN_CACHE_DIR": cache},
     )
     assert got.returncode == 0, got.stderr
-    for n in (1258, 1293):
+    for n in (1258, 1293, 1294):
         assert f"landed #{n}: skipped" in got.stdout, got.stdout
         assert f"dispatch  #{n}" not in got.stdout, got.stdout
     # In flight (neither landed nor closed): skipped, and not as landed.
+    assert "in flight #1278: skipped" in got.stdout, got.stdout
+    assert "dispatch  #1278" not in got.stdout, got.stdout
     assert "landed #1278" not in got.stdout, got.stdout
     assert "dispatch  #1400" in got.stdout, got.stdout
 
