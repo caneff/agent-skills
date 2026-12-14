@@ -105,7 +105,7 @@ fi
 # The merge check: on an implement-<n> branch the gate runs fix-check.sh,
 # so a finding with no disposition, or a `fixed` sha off the branch,
 # stops the worker before "PR up". The check itself has its own suite
-# (fix_check_test.py); what is pinned here is that the gate runs it, from
+# (fix_check*_test.py); what is pinned here is that the gate runs it, from
 # a linked worktree, and quotes its answer.
 git -C "$repo" remote add origin "$repo"
 git -C "$repo" fetch -q origin

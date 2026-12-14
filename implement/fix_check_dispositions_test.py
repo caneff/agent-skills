@@ -1,6 +1,7 @@
 """The merge check over the sidecars: one disposition per finding, `fixed` and
 `moved` judged, ratings and completion markers, and the retired Gemini record
-(#2582). Seam and world: `fix_check_test.py`."""
+(#2582). Seam: `fix_check_test.py`;
+world: `fix_check_testlib.py`."""
 # ruff: noqa: F811 (a test takes an imported fixture by name)
 
 import json
@@ -308,27 +309,6 @@ def test_an_unreadable_gemini_record_is_refused_not_read_as_no_pass(clean):
 
 def test_a_gemini_run_with_no_findings_needs_no_dispositions(clean):
     clean.gemini(out="No material findings\n")
-    assert_fix_check(clean, 0, "0 findings")
-
-
-def test_a_mutation_correction_row_in_the_ledger_is_no_row_for_a_review(clean):
-    """A `correction` row has no `status`; the check reads the folded ledger, not the raw one."""
-    clean.ledger_row(
-        "worker-mutation",
-        "known",
-        top={"row_id": "r/5/worker-mutation/1/m", "outcome": "red"},
-    )
-    clean.ledger_row(
-        "correction",
-        "known",
-        top={
-            "row_id": "r/5/worker-mutation/1/m/correction/1",
-            "corrects": "r/5/worker-mutation/1/m",
-            "outcome": "green",
-            "target_sha256": "stale",
-            "status": None,
-        },
-    )
     assert_fix_check(clean, 0, "0 findings")
 
 

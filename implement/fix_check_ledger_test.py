@@ -1,6 +1,6 @@
 """The merge check over the review ledger: a row or a skip per axis, matched to
-the sidecar on disk, and later review rounds. Seam and world:
-`fix_check_test.py`."""
+the sidecar on disk, and later review rounds. Seam: `fix_check_test.py`;
+world: `fix_check_testlib.py`."""
 # ruff: noqa: F811 (a test takes an imported fixture by name)
 
 import json
@@ -158,6 +158,27 @@ def test_a_skip_row_needs_no_hash_and_no_sidecar(make_world):
     (Path(w.reviews) / f"findings-spec-{w.n}.done").unlink()
     w.dispositions()
     assert_fix_check(w, 0, "0 findings")
+
+
+def test_a_mutation_correction_row_in_the_ledger_is_no_row_for_a_review(clean):
+    """A `correction` row has no `status`; the check reads the folded ledger, not the raw one."""
+    clean.ledger_row(
+        "worker-mutation",
+        "known",
+        top={"row_id": "r/5/worker-mutation/1/m", "outcome": "red"},
+    )
+    clean.ledger_row(
+        "correction",
+        "known",
+        top={
+            "row_id": "r/5/worker-mutation/1/m/correction/1",
+            "corrects": "r/5/worker-mutation/1/m",
+            "outcome": "green",
+            "target_sha256": "stale",
+            "status": None,
+        },
+    )
+    assert_fix_check(clean, 0, "0 findings")
 
 
 # A later round's sidecar is read like round 1's.
