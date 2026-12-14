@@ -1,0 +1,84 @@
+# shellcheck shell=bash
+# Sourced by witness-check.sh. Reads `top` and `worktree`, and `witness` when
+# `carry_working_tree` runs. Sets `nm_missing`, which witness-report.sh reads, and defines
+# `prepare` and `carry_working_tree`.
+#
+# Before the mutation lands, the witness gets the setup a fresh worktree lacks
+# (#1219): PYTHONDONTWRITEBYTECODE=1 and no `__pycache__` (why: at the export
+# below), and, when the witness has no `node_modules`, a symlink to the one Node
+# would find from the reviewed tree (#1969): the nearest `node_modules` walking
+# up from its top level, else the primary checkout's (the git common dir's
+# parent), so a review run from a worktree under `.claude/worktrees/` still finds
+# the checkout's. A Node suite then fails on the mutation, not a missing module.
+# When none exists and HEAD's `package.json` declares dependencies, a mutation
+# whose output says the module failed to load (ERR_MODULE_NOT_FOUND, Cannot
+# find module) is `unknown`, never `red`. The link is shared with the reviewed
+# tree, not a copy: a
+# workspace package that `node_modules` links back into the tree resolves to
+# the reviewed tree's files, a tool cache written through it lands there, and
+# the link shows as untracked where `.gitignore` says `node_modules/`
+# (docs/research/2026-10-04-witness-node-modules-symlink.md).
+#
+# A repo whose HEAD has a `uv.lock` gets `uv sync --frozen` run in each witness
+# (#1528): its own `.venv`, never a link to the reviewed tree's, whose editable
+# install would import the reviewed tree's code. With no `uv.lock` at HEAD the
+# `.venv` stays unset and the run says so. `vendor` is not set up.
+
+# Never write bytecode in a witness. Python trusts a .pyc whose recorded source
+# mtime (to the second) and size match, so a body that runs its suite, makes a
+# same-size edit and runs it again inside one second reads the first run's
+# bytecode and reports HOLLOW for a test that would have gone red.
+export PYTHONDONTWRITEBYTECODE=1
+# The witness setup a fresh worktree lacks. Any failure leaves the mutation
+# unreached, so it is reported `unknown`.
+# The `node_modules` Node would find for the reviewed tree (#1969), or empty: the nearest one
+# walking up from its top level, else the primary checkout's.
+nm_source=""
+dir="$top"
+while :; do
+  if [ -d "$dir/node_modules" ]; then nm_source="$dir/node_modules"; break; fi
+  [ "$dir" != / ] || break
+  dir=$(dirname "$dir")
+done
+if [ -z "$nm_source" ] && common=$(git -C "$worktree" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) &&
+   [ -d "$(dirname "$common")/node_modules" ]; then
+  nm_source="$(dirname "$common")/node_modules"
+fi
+# A tree that declares dependencies and has no `node_modules` to link: a Node suite in it
+# cannot load its modules, which witness-report.sh reads.
+nm_missing=0
+if [ -z "$nm_source" ] && git -C "$worktree" cat-file -e HEAD:package.json 2>/dev/null &&
+   git -C "$worktree" show HEAD:package.json | grep -Eq '"(dependencies|devDependencies)"'; then
+  nm_missing=1
+  echo "witness check: package.json declares dependencies but no node_modules was found from $top or the primary checkout - a mutation that cannot load a module reads unknown" >&2
+fi
+prepare() { # <witness>
+  find "$1" -name __pycache__ -type d -prune -exec rm -rf {} + || {
+    echo "witness check: could not clear __pycache__ in $1" >&2; return 1; }
+  if [ -n "$nm_source" ] && [ ! -e "$1/node_modules" ] && [ ! -L "$1/node_modules" ]; then
+    ln -s "$nm_source" "$1/node_modules" || {
+      echo "witness check: could not link node_modules into $1" >&2; return 1; }
+  fi
+  # `uv sync` in the witness itself (#1528); the header says why never a link.
+  # `--frozen` installs the lock as committed and never rewrites it, and an
+  # inherited UV_PROJECT_ENVIRONMENT is dropped so the `.venv` is the witness's
+  # own. A failed sync leaves the mutation unreached: `unknown`, never a pass.
+  if [ -f "$1/uv.lock" ]; then
+    (cd "$1" && env -u UV_PROJECT_ENVIRONMENT uv sync --frozen --quiet) || {
+      echo "witness check: uv sync failed in $1" >&2; return 1; }
+  fi
+}
+# Said once per run and read from HEAD, the tree the witness is built from, so it agrees with
+# the sync: a Python suite that needs a `.venv` fails for that reason, and the reviewer should be
+# told it was never set up.
+git -C "$worktree" cat-file -e HEAD:uv.lock 2>/dev/null ||
+  echo "witness check: no uv.lock at HEAD - .venv is left unset in the witness" >&2
+
+# `--with-working-tree`: the committed HEAD is already checked out, so carry the uncommitted
+# edits over (deletions and renames included, binary-safe) and then the untracked files that
+# are not ignored, `.scratch/` excepted, as the fan-out recipe this replaced did.
+carry_working_tree() {
+  git -C "$top" diff HEAD --binary | git -C "$witness" apply || return 1
+  git -C "$top" ls-files -o --exclude-standard -z -- . ':!.scratch' |
+    (cd "$top" && xargs -0 -r -I% cp --parents % "$witness/")
+}

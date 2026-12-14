@@ -321,7 +321,7 @@ outside one. A mutation that is a string replacement, not a patch, and several m
 command runs as `bash -c`, from the worktree's top level; it never edits the
 reviewed checkout's tracked files. A linked `node_modules` is shared with it,
 though, so a tool cache written there lands in the checkout
-(`multi-axis-code-review/witness-check.sh`'s header).
+(`multi-axis-code-review/witness-setup.sh`'s header).
 
 ## Diff-scoped mode
 
