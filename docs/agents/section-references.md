@@ -12,26 +12,30 @@ they were when each entry was written, and is kept as written. Neither is
 read for references; a reference from another file into one still resolves
 against its headings.
 
-Comments and docstrings in tracked `.py`, `.sh` and `.rs` files are checked
-too (#2597), under Comments and docstrings. The next section is Markdown's rule
-for the target file; the name and step locator rules are shared.
+Comments and docstrings in tracked source files are checked too (#2597), under
+Comments and docstrings. The section after it is Markdown's rule for the target
+file; the name and step locator rules are shared.
 
 ## Comments and docstrings
 
 - **What is read.** Python comments and module, class and function docstrings;
-  whole-line `#` comments in shell; whole-line `//`, `///` and `//!` comments in
-  Rust. String literals are data; a `#` line in a shell heredoc body is read as a comment. A Python file that does
-  not parse fails. `docs/research/` and `tests/fixtures/` are skipped.
+  whole-line `#` comments in shell; whole-line `//` comments (`///` and `//!`
+  too) in Rust and JavaScript. The files are `.py`, `.sh`, `.rs`, `.js`, `.mjs`
+  and scripts with no suffix whose shebang names one of those languages. String
+  literals are data; a `#` line in a shell heredoc body is read as a comment. A
+  Python file that does not parse fails. `docs/research/` and `tests/fixtures/`
+  are skipped.
 - **Wrapping.** A block (consecutive comment lines, or a docstring paragraph)
   is folded to one line, so a pointer may wrap anywhere. The name therefore
   runs on into the next line: put punctuation right after it.
 - **Which file.** Only a pointer whose sentence names a `.md` file is checked:
-  the last one before the sign, or `<sign> <Heading> of <file>.md`. The path
-  resolves as in Markdown, and one that resolves to no tracked file fails, so
-  write more than a bare file name when the file is in another directory. A
-  pointer naming no file is not read.
-- **Known limits.** Trailing comments in shell and Rust, and Rust `/* */`
-  comments, are not read.
+  the last one before the sign. With none before it, `<sign> <Heading> of
+  <file>.md` names it. The path resolves as in Markdown, and one that resolves
+  to no tracked file fails, so write more than a bare file name when the file is
+  in another directory. A URL is not a path. A pointer naming no file is not
+  read.
+- **Known limits.** Trailing comments in shell, Rust and JavaScript, and
+  `/* */` comments, are not read. A file in another repo cannot be named.
 
 ## Which file a reference points at
 

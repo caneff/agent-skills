@@ -79,6 +79,13 @@ for pair in \
   'source-missing-path-invalid|bad.py:1: § Build names moved.md, which is no tracked Markdown file' \
   'source-step-invalid|bad.py:1: § Before the PR steps [3] not all numbered items in target.md' \
   'source-second-pointer-invalid|bad.py:1: § Gone not found in target.md' \
+  'source-of-later-invalid|bad.py:1: § Gone not found in target.md' \
+  'source-of-later-unpunctuated-invalid|bad.py:1: § Gone and the end of other not found in target.md' \
+  'source-abbreviation-invalid|bad.py:1: § Gone not found in target.md' \
+  'source-trailing-continued-invalid|bad.py:1: § Before the PR steps [9] not all numbered items in target.md' \
+  'source-unparseable-invalid|bad.py: does not parse' \
+  'source-mjs-invalid|bad.mjs:1: § Gone not found in target.md' \
+  'source-shebang-invalid|tool:2: § Gone not found in target.md' \
   'friction-log-other-file-invalid|§ Build typo not found in docs/agents/target.md'; do
   fixture=${pair%%|*}
   want=${pair#*|}

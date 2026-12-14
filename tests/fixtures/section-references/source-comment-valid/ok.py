@@ -8,3 +8,6 @@ PROMPT = "read target.md § Gone"
 def f():
     """Run § Build of target.md."""
     x = 1  # trailing: target.md § Build
+
+
+# Read https://example.com/x/README.md § Gone for more.

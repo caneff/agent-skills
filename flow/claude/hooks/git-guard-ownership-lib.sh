@@ -138,10 +138,10 @@ base_is_owned() {
   mkdir -p "$cache_dir/base" 2>/dev/null && printf '%s\n' "$GH_ANSWER" > "$map" 2>/dev/null
   return 0
 }
-# This checkout's origin, as a merge judges it: 2 outside a checkout. The
-# standalone fork of flow/claude/WORKFLOW.md § Gate 1: it is judged as itself (#1716); its
-# verdict is the push cache's, keyed on its own slug, so removing the marker
-# sends the next merge back to the parent.
+# This checkout's origin, as a merge judges it: 2 outside a checkout. A
+# standalone fork (flow/claude/WORKFLOW.md § Gate 1) is judged as itself
+# (#1716); its verdict is the push cache's, keyed on its own slug, so removing
+# the marker sends the next merge back to the parent.
 origin_base_is_owned() {
   git rev-parse --show-toplevel >/dev/null 2>&1 || { OWNERSHIP_ERR="not inside a git checkout"; return 2; }
   if [ "$(git config --get remote.origin.gh-resolved 2>/dev/null)" = base ]; then

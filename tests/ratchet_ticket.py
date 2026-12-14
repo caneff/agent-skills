@@ -2,8 +2,8 @@
 """Keeps the repo's one standing ratchet ticket open (#2430,
 `docs/agents/ratchet.md`). Run from the checkout root.
 
-The loop (`flow/claude/OPERATIONS.md` § Adding a loop): the `Deploy` line of
-`AGENTS.md` § End-to-end seam, triggers it after each merge. It reads the
+The loop (`flow/claude/OPERATIONS.md` § Adding a loop): the `Deploy` line
+(`AGENTS.md` § End-to-end seam) triggers it after each merge. It reads the
 exception list and the open issues, and writes at most one `ready-for-agent`
 issue, which `drain` or a dispatch picks up; a human re-enters at that
 ticket's PR, or at an `owed:` line. A lock on the list stops two runs on this

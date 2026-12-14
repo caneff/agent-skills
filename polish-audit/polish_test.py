@@ -164,7 +164,8 @@ def test_a_suspected_finding_may_cite_one_side(tmp_path):
 
 
 def test_a_no_reason_found_item_is_a_suspected_row(tmp_path):
-    """all-audits/harness/AUDIT-RUN.md § Whether it should exist, names this bucket for the audit."""
+    """The audit's name for this bucket comes from
+    all-audits/harness/AUDIT-RUN.md § Whether it should exist."""
     row = _row(
         bucket="suspected",
         category="no-reason-found",

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Verify section references point at headings that still exist, from Markdown
-and from comments and docstrings in Python, shell and Rust.
+and from comments and docstrings in Python, shell, Rust and JavaScript.
 
 The grammar this enforces is written down in docs/agents/section-references.md.
 """
@@ -456,19 +456,25 @@ def check_pointer(
 # Comments and docstrings (#2597). Each block of them is folded to one line, so
 # a pointer wrapped across a line break is read; only a pointer whose sentence
 # names a Markdown file is checked.
-SOURCE_PATTERNS = ("*.py", "*.sh", "*.rs")
+SOURCE_SUFFIXES = (".py", ".sh", ".rs", ".js", ".mjs")
 COMMENT_LINE = {
     ".sh": re.compile(r"^\s*#+!?(.*)$"),
     ".rs": re.compile(r"^\s*//[/!]?(.*)$"),
 }
-SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z`(\[])")
+COMMENT_LINE[".js"] = COMMENT_LINE[".mjs"] = COMMENT_LINE[".rs"]
+# The stop of "e.g.", "i.e.", "vs." and "cf." ends no sentence.
+SENTENCE_END = re.compile(
+    r"(?<=[.!?])(?<![a-z]\.[a-z]\.)(?<!\bvs\.)(?<!\bcf\.)\s+(?=[A-Z`(\[])"
+)
 # "<sign> Build of target.md": the file named after the section.
 POSTFIX_PATH = re.compile(r"\s+of\s+`?([~\w./-]+\.md)\b")
 
 
-def numbered_blocks(numbered: list[tuple[int, str]]) -> list[list[tuple[int, str]]]:
+def numbered_blocks(
+    numbered: list[tuple[int, str]], starts: frozenset[int] = frozenset()
+) -> list[list[tuple[int, str]]]:
     """Runs of consecutive (line number, text) with text in them: a gap in the
-    numbers or an empty text ends a block."""
+    numbers or an empty text ends a block, and a number in `starts` begins one."""
     blocks: list[list[tuple[int, str]]] = []
     previous = None
     for number, text in numbered:
@@ -476,7 +482,7 @@ def numbered_blocks(numbered: list[tuple[int, str]]) -> list[list[tuple[int, str
         if not text:
             previous = None
             continue
-        if previous != number - 1:
+        if previous != number - 1 or number in starts:
             blocks.append([])
         blocks[-1].append((number, text))
         previous = number
@@ -487,16 +493,15 @@ def python_blocks(text: str) -> list[list[tuple[int, str]]]:
     """Comment and docstring blocks. Raises SyntaxError or TokenError on a file
     that does not parse, so it is never read as holding no pointer."""
     comments: list[tuple[int, str]] = []
-    trailing: list[list[tuple[int, str]]] = []
+    trailing: set[int] = set()
     for token in tokenize.generate_tokens(io.StringIO(text).readline):
         if token.type != tokenize.COMMENT:
             continue
-        entry = (token.start[0], token.string.lstrip("#!").strip())
+        comments.append((token.start[0], token.string.lstrip("#!").strip()))
         if token.line[: token.start[1]].strip():
-            trailing.append([entry])
-        else:
-            comments.append(entry)
-    blocks = numbered_blocks(comments) + trailing
+            trailing.add(token.start[0])
+    # A trailing comment starts a block, which the lines under it may continue.
+    blocks = numbered_blocks(comments, frozenset(trailing))
     lines = text.splitlines()
     for node in ast.walk(ast.parse(text)):
         if not isinstance(
@@ -518,8 +523,8 @@ def python_blocks(text: str) -> list[list[tuple[int, str]]]:
 
 
 def line_comment_blocks(text: str, suffix: str) -> list[list[tuple[int, str]]]:
-    """Blocks of whole-line comments in shell or Rust. A "#" line in a heredoc
-    body is read too: telling one from a quoted "<<" takes a shell parser, and a
+    """Blocks of whole-line comments in shell, Rust or JavaScript. A "#" line
+    in a heredoc body is read too: telling one from a quoted "<<" takes a shell parser, and a
     wrong skip would drop the rest of the file with nothing red."""
     return numbered_blocks(
         [
@@ -543,14 +548,22 @@ def block_failures(
     edges = [0, *(m.end() for m in SENTENCE_END.finditer(folded)), len(folded)]
     for begin, end in pairwise(edges):
         for found in SECTION.finditer(folded, begin, end):
+            before = [
+                m.group(1)
+                for m in PATH.finditer(folded, begin, found.start())
+                if not m.group(1).startswith("//")  # the tail of a URL
+            ]
+            # "of <file>.md" names the target only right after the name, with no
+            # punctuation between, and no file named ahead of the sign.
             postfix = POSTFIX_PATH.search(found.group(0))
-            if postfix:
+            if (
+                postfix
+                and not before
+                and not CUT_MARK.search(found.group(0), 0, postfix.start())
+            ):
                 named = postfix.group(1)
                 pointer = SECTION.match(found.group(0)[: postfix.start()])
             else:
-                before = [
-                    m.group(1) for m in PATH.finditer(folded, begin, found.start())
-                ]
                 named = before[-1] if before else None
                 pointer = found
             if named is None or pointer is None:
@@ -578,21 +591,38 @@ def block_failures(
     return failures
 
 
+def source_kind(path: Path) -> str | None:
+    """The suffix whose comment rules read this file, or None. A script with no
+    suffix is read by what its shebang names."""
+    if path.suffix:
+        return path.suffix if path.suffix in SOURCE_SUFFIXES else None
+    with path.open("rb") as handle:
+        first = handle.readline()
+    if not first.startswith(b"#!"):
+        return None
+    for name, kind in ((b"python", ".py"), (b"node", ".js"), (b"sh", ".sh")):
+        if name in first:
+            return kind
+    return None
+
+
 def source_failures(
     tracked: set[Path], headings: dict[Path, list[tuple[str, str]]]
 ) -> list[str]:
     failures: list[str] = []
-    for source in tracked_files(*SOURCE_PATTERNS):
+    for source in tracked_files():
+        if not source.is_file() or (kind := source_kind(source)) is None:
+            continue
         source = source.resolve()
         text = source.read_text()
-        if source.suffix == ".py":
+        if kind == ".py":
             try:
                 blocks = python_blocks(text)
             except (SyntaxError, tokenize.TokenError) as error:
                 failures.append(f"{source.relative_to(ROOT)}: does not parse: {error}")
                 continue
         else:
-            blocks = line_comment_blocks(text, source.suffix)
+            blocks = line_comment_blocks(text, kind)
         for block in blocks:
             failures += block_failures(block, source, tracked, headings)
     return failures
