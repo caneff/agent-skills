@@ -4,11 +4,11 @@ world: `fix_check_testlib.py`."""
 # ruff: noqa: F811 (a test takes an imported fixture by name)
 
 import json
-import sys
 from pathlib import Path
 
 import fix_check_findings
 import pytest
+import review_ledger
 from fix_check_testlib import (  # noqa: F401 (fixtures are taken by name)
     age,
     assert_fix_check,
@@ -18,11 +18,6 @@ from fix_check_testlib import (  # noqa: F401 (fixtures are taken by name)
     make_world,
     world,
 )
-
-sys.path.insert(
-    0, str(Path(__file__).resolve().parent.parent / "multi-axis-code-review")
-)
-import review_ledger
 
 
 # The ablation: a review the ledger records as skipped needs no sidecar.
@@ -311,16 +306,14 @@ def test_a_ledger_row_with_a_malformed_round_vouches_for_nothing(world):
     assert_fix_check(world, 1, "no ledger row for the correctness review of #5")
 
 
-def test_findings_is_the_one_entry_point_and_returns_ids_problems_and_notes(
+def test_findings_returns_the_ids_problems_and_notes_of_the_whole_sequence(
     world, monkeypatch
 ):
     world.findings(standards=["S1"], spec=["S1"], correctness=["C1"], ledger=False)
     world.ledger_ran("standards")
     world.ledger_ran("spec")
     world.gemini(status=1)
-    monkeypatch.setattr(
-        review_ledger, "DEFAULT_LEDGER", Path(world.reviews).parent / "ledger.jsonl"
-    )
+    monkeypatch.setattr(review_ledger, "DEFAULT_LEDGER", world.ledger_path)
     ids, problems, notes = fix_check_findings.findings(
         world.reviews, world.n, lambda path: None
     )

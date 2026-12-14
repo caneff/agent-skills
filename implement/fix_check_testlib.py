@@ -159,6 +159,10 @@ class World:
             if ledger:
                 self.ledger_ran(axis)
 
+    @property
+    def ledger_path(self):
+        return Path(self.home) / ".cache" / "agent-reviews" / "ledger.jsonl"
+
     def ledger_row(self, rtype, status, ticket=None, repo=None, top=None, **fields):
         """One ledger row: review `rtype` of `ticket` in `repo` (the checkout's key by default)."""
         ticket = self.n if ticket is None else ticket
@@ -171,8 +175,7 @@ class World:
             "status": {"fields": {"findings": {"status": status, **fields}}},
             **top,
         }
-        path = str(Path(self.home) / ".cache" / "agent-reviews" / "ledger.jsonl")
-        with Path(path).open("a") as fh:
+        with self.ledger_path.open("a") as fh:
             fh.write(json.dumps(row) + "\n")
 
     def ledger_skip(self, rtype, ticket=None):
