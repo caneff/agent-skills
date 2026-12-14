@@ -4,15 +4,17 @@
 `common/agy_session.py`'s constants: a store either list gains or loses alone fails.
 
 Name patterns are a regex there and gitignore globs here, which cannot say "except a source
-file". So the `credentials` / `token` names are denied only bare or with a `DATA_SUFFIXES`
-suffix, and `.env.example` stays denied (a `!` carve-out cannot reach a `//**/` rule).
+file". So a `credentials` / `token` name is denied only bare or with a `DATA_SUFFIXES` suffix
+(`token_prod` and `tokens.db` stay readable), and `.env.example` stays denied (a `!` carve-out
+cannot reach a `//**/` rule). Claude Code 2.1.346 matches these rules ignoring case (probed
+2026-12-13), as the walk does.
 """
 
 from __future__ import annotations
 
 import itertools
 import json
-import os
+import re
 import sys
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -22,7 +24,7 @@ sys.path.insert(0, str(ROOT / "common"))
 
 import agy_session
 
-SETTINGS = Path(os.environ.get("SECRET_DENY_SETTINGS") or ROOT / "flow/claude/settings.json")
+SETTINGS = ROOT / "flow/claude/settings.json"
 
 # The regexes the globs below were written from: a change to either means rewriting the globs.
 NAME_REGEX = (
@@ -34,7 +36,7 @@ NAME_REGEX = (
 DIR_NAME_REGEX = r"^(\.env.*|credentials?|tokens?)$"
 
 STEMS = ("credential", "credentials", "token", "tokens")
-DATA_SUFFIXES = ("json", "txt", "yaml", "yml", "toml")
+DATA_SUFFIXES = ("json", "txt", "yaml", "yml", "toml", "sh", "ini", "env", "cfg", "csv")
 # A directory a glob matches is denied with all under it, so these also carry `DIR_NAME_REGEX`.
 NAME_GLOBS = (
     ".env*",
@@ -53,13 +55,14 @@ NAME_GLOBS = (
 
 
 def expected_rules() -> set[str]:
-    """Every `Read` deny rule. `SECRET_ABS_DIRS` (`/proc`) is left out: hooks and skills read it."""
+    """Every `Read` deny rule. `/proc` alone has none: hooks and skills read it."""
     homes = ("~", f"/{agy_session.WINDOWS_USERS}/*")
     return {
         f"Read({pattern})"
         for pattern in (
             *(f"{h}/{d}/**" for h in homes for d in agy_session.SECRET_HOME_DIRS),
             *(f"{h}/{f}" for h in homes for f in agy_session.SECRET_HOME_FILES),
+            *(f"/{top}/**" for top in agy_session.SECRET_ABS_DIRS if top != "/proc"),
             *(f"//**/{glob}" for glob in NAME_GLOBS),
         )
     }
@@ -76,16 +79,19 @@ def test_settings_deny_reads_of_exactly_the_secret_stores():
 def test_the_globs_were_written_from_the_walks_regexes():
     assert agy_session.SECRET_NAME.pattern == NAME_REGEX
     assert agy_session.SECRET_DIR_NAME.pattern == DIR_NAME_REGEX
+    for regex in (agy_session.SECRET_NAME, agy_session.SECRET_DIR_NAME):
+        assert regex.flags & re.IGNORECASE
 
 
 def denied_by_name(name: str) -> bool:
-    return any(fnmatchcase(name, glob) for glob in NAME_GLOBS)
+    return any(fnmatchcase(name.lower(), glob) for glob in NAME_GLOBS)
 
 
 def test_no_glob_denies_a_name_the_walk_reads():
     """Sources named after what they handle (`token.py`, `token_utils.ts`) stay readable."""
     leads = ("", "api_", "my-", "x.", "not")
-    # `id_rsa*` is left broader than the walk: it denies an `id_rsa.py`, so that `id_rsa_work` stays denied.
+    # `id_rsa*` is left broader than the walk: it denies an `id_rsa.py`, so that
+    # `id_rsa_work` stays denied.
     stems = (*STEMS, "tokenizer", "env", ".env", "key", "pem")
     tails = ("", "s", "_prod", "-v2", ".old", "izer")
     suffixes = ("", *agy_session.NOT_A_SECRET_SUFFIX, ".json", ".txt", ".pem", ".key")
@@ -109,6 +115,17 @@ def test_the_globs_deny_the_secret_names():
         "credentials-prod.yml",
         "token",
         "tokens.txt",
+        "credential",
+        "token.sh",
+        "credentials.ini",
+        "credentials.env",
+        "token.cfg",
+        "aws_credentials.csv",
+        "Credentials.json",
+        "GITHUB_TOKEN",
+        "server.PEM",
+        "ID_RSA",
+        ".ENV",
         "github_token",
         "my-token_cache.json",
         "server.pem",
@@ -119,4 +136,3 @@ def test_the_globs_deny_the_secret_names():
     )
     assert [n for n in names if not agy_session.secret_name(n)] == []
     assert [n for n in names if not denied_by_name(n)] == []
-    assert [n for n in ("token", "tokens", "credential", "credentials") if not denied_by_name(n)] == []
