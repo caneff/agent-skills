@@ -31,7 +31,7 @@ path = "src/bin/controller_adopt.rs"
 
 [[bin]]
 name = "lane-fake"
-path = "src/bin/lane_fake.rs"
+path = "src/bin/lane_fake/main.rs"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
