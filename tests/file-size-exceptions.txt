@@ -9,7 +9,6 @@ common/tracker_test.py
 create-lmd-page/SKILL.md
 create-lmd-page/lmd_driver.mjs
 create-lmd-page/lmd_driver_test.py
-docs/research/review_ledger_support.py
 docs/research/review_ledger_test.py
 flow/agy/hooks_test.py
 flow/claude/OPERATIONS.md

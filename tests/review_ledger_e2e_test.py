@@ -53,12 +53,11 @@ GEMINI_HISTORY = (
     Path(__file__).resolve().parent / "fixtures" / "review_ledger_e2e_gemini_rows.jsonl"
 )
 sys.path.insert(0, str(RESEARCH))
+from review_ledger_gemini_support import OUT_TWO, put
 from review_ledger_support import (
-    OUT_TWO,
     SKILLS_PROJ,
     Env,
     finding,
-    put,
     transcript,
     usage,
     write_jsonl,
