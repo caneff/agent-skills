@@ -126,3 +126,26 @@ def test_a_missing_list_is_reported_as_owed(listed, capsys):
     listed.unlink()
     assert ratchet_ticket.run(MemoryTracker()) == 0
     assert capsys.readouterr().out.startswith("owed: ratchet ticket not filed")
+
+
+def test_only_kept_whole_entries_file_nothing_and_say_so(listed, capsys):
+    listed.write_text("# why\nbig.py # one reader top to bottom\n")
+    tracker = MemoryTracker()
+    assert ratchet_ticket.run(tracker) == 0
+    assert open_ratchets(tracker) == []
+    assert "only kept-whole entries, no ticket owed" in capsys.readouterr().out
+
+
+def test_an_owed_entry_beside_a_kept_whole_one_still_files(listed):
+    listed.write_text("a.py # reason\nb.py\n")
+    tracker = MemoryTracker()
+    ratchet_ticket.run(tracker)
+    assert len(open_ratchets(tracker)) == 1
+
+
+def test_an_empty_reason_is_not_kept_whole(listed):
+    listed.write_text("a.py #\n")
+    assert ratchet_ticket.entries(listed.read_text()) == {"a.py": ""}
+    tracker = MemoryTracker()
+    ratchet_ticket.run(tracker)
+    assert len(open_ratchets(tracker)) == 1

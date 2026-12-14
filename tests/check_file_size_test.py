@@ -238,3 +238,48 @@ def test_the_gate_suite_runs_the_check_against_the_base_it_is_handed(repo):
             text=True,
         )
         assert run.returncode == code, run.stdout + run.stderr
+
+
+def test_a_kept_whole_file_may_grow_but_an_owed_one_may_not(repo):
+    (repo / LIST).write_text("big.py # one state machine, read top to bottom\n")
+    write(repo, "big.py", CAP + 500)
+    commit(repo)
+    code, out = check(repo)
+    assert code == 0, out
+
+
+def test_a_kept_whole_entry_with_no_over_cap_file_must_be_removed(repo):
+    (repo / LIST).write_text("big.py\nsmall.py # reason\n")
+    commit(repo)
+    code, out = check(repo)
+    assert code == 1
+    assert f"small.py: listed in {LIST} but" in out
+
+
+def test_a_new_over_cap_file_passes_only_with_a_kept_whole_entry(repo):
+    write(repo, "new.py", CAP + 1)
+    (repo / LIST).write_text("big.py\nnew.py # the reason\n")
+    commit(repo)
+    code, out = check(repo)
+    assert code == 0, out
+    (repo / LIST).write_text("big.py\nnew.py\n")
+    commit(repo)
+    code, out = check(repo)
+    assert code == 1
+    assert "new.py: 20481 bytes, a new file over" in out
+
+
+def test_an_unlisted_file_that_grows_past_the_cap_passes_when_kept_whole(repo):
+    write(repo, "small.py", CAP + 1)
+    (repo / LIST).write_text("big.py\nsmall.py # reason\n")
+    commit(repo)
+    code, out = check(repo)
+    assert code == 0, out
+
+
+def test_an_entry_with_an_empty_reason_fails_by_name(repo):
+    (repo / LIST).write_text("big.py #  \n")
+    commit(repo)
+    code, out = check(repo)
+    assert code == 1
+    assert "big.py: listed in tests/file-size-exceptions.txt with an empty reason" in out
