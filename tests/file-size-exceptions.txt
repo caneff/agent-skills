@@ -57,6 +57,5 @@ test-audit/audit.test.mjs
 test-audit/audit_test.py
 tests/all.sh
 tests/changed.test.sh
-tests/check-section-references.py
 visual-plan/SKILL.md
 visual-recap/SKILL.md
