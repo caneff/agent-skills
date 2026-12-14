@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 # Sourced by the two suites of tests/all.sh, changed.test.sh and runner.test.sh:
 # a shadow repo of fake suites, so no case reads this repo, and the helpers that
-# build it and judge a run. Sets $root, $shadow and $fail.
+# build it and judge a run. Sets $root, $shadow and $fail, and fresh() sets $base
+# (the commit before a case's change); has() and has_pass() read the caller's $out.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 # The cases set these themselves; a caller's value would change what the inner
 # tests/all.sh runs do.
@@ -15,7 +16,6 @@ check() { # <name> <0|1 condition status>
 }
 has() { grep -qxF "$1" <<<"$out"; }
 has_pass() { grep -qE "^PASS $1 \(" <<<"$out"; } # a PASS line ends in the suite's CPU time
-
 
 # A fresh shadow: suites a/ and b/ (one each), tests/ (one), c/ with no suite.
 # `base` is the commit before any case's change.
