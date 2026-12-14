@@ -1,5 +1,6 @@
 """Tests for skill-audit's frontmatter helpers."""
 
+import json
 import shutil
 import sys
 from datetime import UTC, datetime
@@ -96,7 +97,108 @@ def env(tmp_path, monkeypatch):
     logs.mkdir()
     monkeypatch.setattr(audit, "SKILLS_DIR", str(skills))
     monkeypatch.setattr(audit, "LOGS_DIR", logs)
+    monkeypatch.setattr(audit, "AGY_LOGS_DIR", tmp_path / "agy")
     return skills, logs
+
+
+def _agy_log(skills, conversation, *records):
+    """One agy conversation's transcript, beside the `env` skills tree."""
+    log = skills.parent / "agy" / conversation / ".system_generated" / "logs"
+    log.mkdir(parents=True)
+    (log / "transcript.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in records), encoding="utf-8"
+    )
+
+
+def _agy_slash(path, ts, *, source="USER_EXPLICIT", kind="USER_INPUT"):
+    content = f"<SKILL>The path to the skill file is:\n{path}\nHere are its contents"
+    return {"source": source, "type": kind, "created_at": ts, "content": content}
+
+
+def _agy_call(tool, ts, **args):
+    # agy stores each argument value as a JSON-encoded string
+    encoded = {k: json.dumps(v) for k, v in args.items()}
+    return {
+        "source": "MODEL",
+        "type": "PLANNER_RESPONSE",
+        "created_at": ts,
+        "tool_calls": [{"name": tool, "args": encoded}],
+    }
+
+
+def _last_used_column(out):
+    table = out.split("-" * 62)[1].split("model-invocable skill(s)")[0]
+    rows = (ln.split() for ln in table.strip().splitlines())
+    return {r[0]: r[2] for r in rows if len(r) > 2}
+
+
+@pytest.mark.parametrize("record", ["slash", "read"])
+def test_cli_counts_an_agy_invocation(env, capsys, record):
+    import audit
+
+    skills, _ = env
+    path = str(_make_skill(skills, "used"))
+    ts = "2021-05-06T07:08:09Z"
+    entry = (
+        _agy_slash(path, ts)
+        if record == "slash"
+        else _agy_call("read_file", ts, Path=path)
+    )
+    _agy_log(skills, "c1", entry)
+    assert audit.main([]) == 0
+    assert _last_used_column(capsys.readouterr().out) == {"used": "2021-05-06"}
+
+
+@pytest.mark.parametrize(
+    "claude,agy,newest",
+    [
+        ("2022-01-01", "2023-01-01", "2023-01-01"),
+        ("2023-01-01", "2022-01-01", "2023-01-01"),
+    ],
+)
+def test_cli_takes_the_newest_date_across_both_log_roots(
+    env, capsys, claude, agy, newest
+):
+    import audit
+
+    skills, logs = env
+    path = str(_make_skill(skills, "both"))
+    (logs / "a.jsonl").write_text(
+        _log_line("both", f"{claude}T00:00:00Z"), encoding="utf-8"
+    )
+    _agy_log(skills, "c1", _agy_call("read_file", f"{agy}T00:00:00Z", Path=path))
+    audit.main([])
+    assert _last_used_column(capsys.readouterr().out) == {"both": newest}
+
+
+def test_cli_ignores_agy_lines_that_name_a_skill_without_using_it(env, capsys):
+    import audit
+
+    skills, _ = env
+    path = str(_make_skill(skills, "named"))
+    ts = "2021-05-06T07:08:09Z"
+    copy = str(skills.parent / "workspace" / "named" / "SKILL.md")
+    _agy_log(
+        skills,
+        "c1",
+        _agy_slash(path, ts, source="MODEL", kind="GENERIC"),  # quoted output
+        _agy_call("read_file", ts, Path=copy),  # a workspace's copy
+        _agy_call("write_file", ts, Path=path),
+        _agy_call("run_command", ts, CommandLine=f"rg x {path}"),
+    )
+    audit.main([])
+    assert _last_used_column(capsys.readouterr().out) == {"named": "NEVER"}
+
+
+def test_cli_says_how_many_transcripts_each_harness_gave(env, capsys):
+    import audit
+
+    skills, logs = env
+    (logs / "a.jsonl").write_text("", encoding="utf-8")
+    _agy_log(skills, "c1")
+    _agy_log(skills, "c2")
+    audit.main([])
+    assert "Transcripts read: 1 Claude Code, 2 agy" in capsys.readouterr().out
 
 
 def test_cli_report_lists_stale_model_invocable_skills(env, capsys):
@@ -309,3 +411,25 @@ def test_scan_reads_nested_logs_and_skips_dot_named_paths(env):
     )
     last = audit.last_used_by_skill(logs, {"real"})
     assert last["real"].year == 2026
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "{cut off\n",
+        # tool calls under a renamed key: never read as no use
+        '{"type": "PLANNER_RESPONSE", "calls": [{"name": "read_file", "args": {}}]}\n',
+    ],
+)
+def test_cli_names_an_agy_transcript_it_could_not_read(env, capsys, bad):
+    import audit
+
+    skills, _ = env
+    _agy_log(skills, "good")
+    _agy_log(skills, "bad")
+    log = skills.parent / "agy/bad/.system_generated/logs/transcript.jsonl"
+    log.write_text(bad, encoding="utf-8")
+    assert audit.main([]) == 0
+    out = capsys.readouterr().out
+    assert "Transcripts read: 0 Claude Code, 1 agy" in out
+    assert f"UNREAD (their skill use is not counted): {log}" in out
