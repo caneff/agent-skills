@@ -1,11 +1,10 @@
-"""Spec #2773's closing check: the file-size ratchet's two ways out, driven
-end to end on one throwaway repo the way a worker meets them.
+"""The file-size ratchet's two ways out, a sound split or a kept-whole entry,
+driven end to end on one throwaway repo the way a worker meets them.
 
 `check-file-size.py` is run as a command and `ratchet_ticket.run` against a
 `MemoryTracker`, as their callers do. Blind to: whether a model follows the
 recipes, `pr.md`'s per-piece lines or the Standards split lens (prose a test
-does not assert, AGENTS.md § End-to-end seam), and the first ratchet ticket
-filed on the real tracker once the spec closes (an open of the real thing).
+does not assert, AGENTS.md § End-to-end seam).
 """
 
 # ruff: noqa: F811
