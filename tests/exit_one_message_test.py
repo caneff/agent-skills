@@ -143,6 +143,15 @@ def test_a_helper_imported_from_a_sibling_is_followed(tmp_path, head, clean):
     assert (bare_failed_runs(source, tmp_path / "a_test.py") == []) is clean
 
 
+def test_the_from_import_names_which_module_s_helper_runs(tmp_path):
+    for name, head in (("other", "'node'"), ("helplib", "sys.executable")):
+        (tmp_path / f"{name}.py").write_text(
+            f"def go():\n    return subprocess.run([{head}])\n"
+        )
+    source = guarded("go()", "import other\nfrom helplib import go\n")
+    assert bare_failed_runs(source, tmp_path / "a_test.py") == []
+
+
 @pytest.mark.parametrize(
     "lines",
     [

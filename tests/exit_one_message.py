@@ -102,19 +102,16 @@ class _Commands:
         )
 
     def _returns(self, function, seen):
-        """`_call` over everything `function` returns or yields."""
+        """`_call` over everything `function` returns or yields, nested functions included."""
         if function in seen:
             return None
         seen = seen | {function}
-        inner = {f.name: f for f in ast.walk(function) if isinstance(f, FUNCTIONS)}
         answers = []
         for node in ast.walk(function):
             if not isinstance(node, (ast.Return, ast.Yield)) or node.value is None:
                 continue
             parts = list(ast.walk(node.value))
             for name in [n.id for n in parts if isinstance(n, ast.Name)]:
-                if name in inner:
-                    answers.append(self._returns(inner[name], seen))
                 parts += [a.value for a in _assigns(function, name)]
             answers += [self._call(part, function, seen) for part in parts]
         return _all(answers)
