@@ -74,7 +74,7 @@ for pair in \
   'source-py-trailing-invalid|bad.py:1: § Gone not found in target.md' \
   'source-sh-invalid|bad.sh:2: § Gone not found in target.md' \
   'source-rs-invalid|bad.rs:2: § Gone not found in target.md' \
-  'source-sh-quoted-heredoc-invalid|bad.sh:2: § Gone not found in target.md' \
+  'source-sh-quoted-heredoc-invalid|bad.sh:3: § Gone not found in target.md' \
   'source-of-path-invalid|bad.py:1: § Gone not found in target.md' \
   'source-missing-path-invalid|bad.py:1: § Build names moved.md, which is no tracked Markdown file' \
   'source-step-invalid|bad.py:1: § Before the PR steps [3] not all numbered items in target.md' \
