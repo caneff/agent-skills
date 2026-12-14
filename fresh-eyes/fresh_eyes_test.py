@@ -132,7 +132,7 @@ class World:
 
 def assert_refused(proc):
     assert proc.returncode == 1, proc.stdout + proc.stderr
-    assert "Traceback" not in proc.stderr, proc.stderr
+    assert proc.stderr.startswith("fresh-eyes: "), proc.stderr
 
 
 @pytest.fixture

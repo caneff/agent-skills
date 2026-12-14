@@ -31,7 +31,9 @@ def offenders(root):
     return [
         f"{path}:{line}"
         for path in paths
-        for line in bare_failed_runs(Path(root, path).read_text(encoding="utf-8"))
+        for line in bare_failed_runs(
+            Path(root, path).read_text(encoding="utf-8"), Path(root, path)
+        )
     ]
 
 
@@ -41,12 +43,104 @@ def test_every_failed_run_assert_in_the_tree_also_asserts_the_message():
         "these assert a run failed and nothing a traceback would fail (an `in` match on "
         "stderr does not count: the traceback quotes the source line). Add an exact or "
         "`startswith` match, a stdout assert, or, on a Python run, "
-        '`"Traceback" not in <run>.stderr`:\n' + "\n".join(bad)
+        '`"Traceback" not in <run>.stderr`, which counts only where the command is read '
+        "as `sys.executable`: a Node or shell crash never prints it:\n" + "\n".join(bad)
     )
 
 
 def body(*lines):
     return "def test_x():\n" + "".join(f"    {line}\n" for line in lines)
+
+
+PY_RUN = "r = subprocess.run([sys.executable, 'x.py'])"
+GUARDED = (
+    "    assert r.returncode == 1\n"
+    "    assert 'Traceback' not in r.stderr\n"
+)
+
+
+def guarded(bound, before=""):
+    """A test whose only message assert is the `Traceback` guard, on `r = <bound>`."""
+    return f"{before}def test_x():\n    r = {bound}\n{GUARDED}"
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        guarded("subprocess.run(['node', 'hook.cjs'])"),
+        guarded("subprocess.run(['bash', 'x.sh'])"),
+        guarded("subprocess.run([HOOK, 'a'])", "HOOK = 'hooks/x.sh'\n"),
+        guarded("subprocess.run(command)"),
+        guarded("run_somewhere_else()"),
+        # no binding to read the interpreter from
+        "def refused(r):\n" + GUARDED,
+        guarded("go()", "def go():\n    return subprocess.run(['node', 'x.mjs'])\n"),
+        # one path of the helper is not Python
+        guarded(
+            "go(1)",
+            "def go(n):\n"
+            "    if n:\n"
+            "        return subprocess.run(['bash', 'x.sh'])\n"
+            "    return subprocess.run([sys.executable, 'x.py'])\n",
+        ),
+        # bound again: the nearest binding is the one the assert reads
+        guarded("subprocess.run(['node'])", "").replace(
+            "    r = ", f"    {PY_RUN}\n    r = "
+        ),
+    ],
+)
+def test_a_traceback_guard_on_a_run_not_shown_to_be_python_is_reported(source):
+    assert bare_failed_runs(source) != []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        guarded("subprocess.run([sys.executable, 'x.py'])"),
+        guarded("subprocess.check_output(['python3', 'x.py'])"),
+        guarded("subprocess.run(args)", "args = [sys.executable, 'x.py']\n"),
+        guarded("subprocess.run([sys.executable, 'x.py'] + more)"),
+        guarded("go()", "def go():\n    return subprocess.run([sys.executable])\n"),
+        # the helper's setup runs git, what it returns is the Python run
+        guarded(
+            "go()",
+            "def go():\n"
+            "    subprocess.run(['git', 'init'])\n"
+            "    p = subprocess.run([sys.executable, 'x.py'])\n"
+            "    return p, str(1)\n",
+        ),
+        guarded(
+            "outer()",
+            "def inner():\n    return subprocess.run([sys.executable])\n"
+            "def outer():\n    return inner()\n",
+        ),
+        guarded(
+            "cli()",
+            "@pytest.fixture\n"
+            "def cli():\n"
+            "    def call():\n"
+            "        return subprocess.run([sys.executable])\n"
+            "    return call\n",
+        ),
+        guarded(
+            "box.go()",
+            "class Box:\n"
+            "    def go(self):\n"
+            "        return subprocess.run([sys.executable])\n",
+        ),
+    ],
+)
+def test_a_traceback_guard_on_a_python_run_passes(source):
+    assert bare_failed_runs(source) == []
+
+
+@pytest.mark.parametrize("head, clean", [("sys.executable", True), ("'node'", False)])
+def test_a_helper_imported_from_a_sibling_is_followed(tmp_path, head, clean):
+    (tmp_path / "helplib.py").write_text(
+        f"def go():\n    return subprocess.run([{head}, 'x'])\n"
+    )
+    source = guarded("go()", "from helplib import go\n")
+    assert (bare_failed_runs(source, tmp_path / "a_test.py") == []) is clean
 
 
 @pytest.mark.parametrize(
@@ -104,6 +198,7 @@ def test_a_failed_run_with_no_message_assert_is_reported(lines):
         ["assert r.returncode == 1", "assert 'no repo' in r.stdout"],
         ["assert 'no repo' in r.stdout", "assert r.returncode == 1"],
         [
+            PY_RUN,
             "assert r.returncode == 1",
             "assert 'no repo' in r.stderr",
             "assert 'Traceback' not in r.stderr",
@@ -112,7 +207,7 @@ def test_a_failed_run_with_no_message_assert_is_reported(lines):
         ["assert r.returncode == 1", "assert any('no' in l for l in r.stdout.split())"],
         ["assert r.returncode == 1", "assert r.stderr == 'no repo'"],
         ["assert r.returncode == 1", "assert r.stderr.startswith('x: ')"],
-        ["assert r.returncode == 1", "assert 'Traceback' not in r.stderr"],
+        [PY_RUN, "assert r.returncode == 1", "assert 'Traceback' not in r.stderr"],
         ["assert r.returncode == 1", "out = r.stdout.split()", "assert out == ['a']"],
         ["assert r.returncode == 1 and r.stderr == ''"],
         ["assert r.returncode == 0"],

@@ -1,27 +1,32 @@
 """The reader behind `exit_one_message_test.py`: which failed-run asserts stand alone."""
 
 import ast
+from pathlib import Path
 
+FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
+RUNNERS = ("Popen", "call", "check_call", "check_output", "run")
 STREAMS = ("stderr", "stdout")
 # calls that hold of a traceback, or of nothing at all
 VACUOUS = ("all", "bool", "isinstance", "len", "repr", "str")
 
 
-def bare_failed_runs(source):
+def bare_failed_runs(source, path=None):
     """Line numbers of the asserts in `source` that expect `<run>` to have failed and are
     joined by no assert, in the same function and on the same binding of `<run>`, that a
     traceback would fail. An `in` match on stderr is not one: a traceback prints the failing
-    source line, so it can hold the word; `"Traceback" not in <run>.stderr` beside it is.
-    That guard speaks only for a Python run, which this reader cannot tell: a Node or shell
-    crash never prints "Traceback", so anchor those with `startswith`."""
+    source line, so it can hold the word; `"Traceback" not in <run>.stderr` beside it is,
+    where `<run>` is shown to be a Python run (`_Commands`): a Node or shell crash never
+    prints "Traceback". `path` is where `source` lives; without it no import is followed."""
     found = set()
-    for function in ast.walk(ast.parse(source)):
-        if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            found.update(_in_function(function))
+    tree = ast.parse(source)
+    commands = _Commands(tree, path)
+    for function in ast.walk(tree):
+        if isinstance(function, FUNCTIONS):
+            found.update(_in_function(function, commands))
     return sorted(found)
 
 
-def _in_function(function):
+def _in_function(function, commands):
     nodes = list(ast.walk(function))
     asserts = [n for n in nodes if isinstance(n, ast.Assert)]
     assigns = [n for n in nodes if isinstance(n, ast.Assign)]
@@ -30,12 +35,164 @@ def _in_function(function):
             start, end = _binding(run, node.lineno, nodes)
             names = _read_from(run, assigns, start, end)
             errors = _read_from(run, assigns, start, end, ("stderr",))
+            python = commands.python(run, function, start)
             if not any(
                 start <= other.lineno < end
-                and _witnesses(other.test, run, names, errors)
+                and _witnesses(other.test, run, names, errors, python)
                 for other in asserts
             ):
                 yield node.lineno
+
+
+class _Commands:
+    """Whether a run is a Python one, read from the source: its argv starts with
+    `sys.executable` or `python`, itself or through the helpers it was returned by,
+    in the file or in a module it imports from its own directory. A run that is not
+    read this way is not shown to be Python."""
+
+    def __init__(self, tree, path):
+        imported = _imported(tree, path)
+        self.trees = [tree, *imported.values()]
+        self.names = {  # name -> the module `source` imports it from
+            alias.asname or alias.name: (imported[node.module], alias.name)
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom) and node.module in imported
+            for alias in node.names
+        }
+
+    def python(self, run, function, line):
+        """True when `run`, bound at `line` of `function`, is a Python run."""
+        if isinstance(run, ast.Call):
+            return self._call(run, function, frozenset()) is True
+        if not isinstance(run, ast.Name):
+            return False
+        values = [a.value for a in _assigns(function, run.id) if a.lineno == line]
+        return bool(values) and self._call(values[0], function, frozenset()) is True
+
+    def _call(self, call, scope, seen):
+        """True for a Python run, False for any other, None where `call` runs nothing."""
+        if not isinstance(call, ast.Call):
+            return None
+        func = call.func
+        if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+            if func.value.id == "subprocess" and func.attr in RUNNERS:
+                return bool(call.args) and self._argv(call.args[0], scope)
+        if isinstance(func, ast.Name):
+            return self._named(func.id, False, seen)
+        if isinstance(func, ast.Attribute):
+            return self._named(func.attr, True, seen)
+        return None
+
+    def _named(self, name, method, seen):
+        """`_call` over what `name` can be: any method of that name, or the function
+        the file defines, else the one it imports."""
+        trees = self.trees
+        if not method:
+            own = [f for f in _definitions(trees[0], False) if f.name == name]
+            if own:
+                trees = trees[:1]
+            elif name in self.names:
+                tree, name = self.names[name]
+                trees = [tree]
+        return _all(
+            self._returns(f, seen)
+            for tree in trees
+            for f in _definitions(tree, method)
+            if f.name == name
+        )
+
+    def _returns(self, function, seen):
+        """`_call` over everything `function` returns or yields."""
+        if function in seen:
+            return None
+        seen = seen | {function}
+        inner = {f.name: f for f in ast.walk(function) if isinstance(f, FUNCTIONS)}
+        answers = []
+        for node in ast.walk(function):
+            if not isinstance(node, (ast.Return, ast.Yield)) or node.value is None:
+                continue
+            parts = list(ast.walk(node.value))
+            for name in [n.id for n in parts if isinstance(n, ast.Name)]:
+                if name in inner:
+                    answers.append(self._returns(inner[name], seen))
+                parts += [a.value for a in _assigns(function, name)]
+            answers += [self._call(part, function, seen) for part in parts]
+        return _all(answers)
+
+    def _argv(self, node, scope):
+        """True when the command `node` starts with a Python interpreter."""
+        if isinstance(node, (ast.List, ast.Tuple)):
+            return bool(node.elts) and self._argv(node.elts[0], scope)
+        if isinstance(node, ast.Starred):
+            return self._argv(node.value, scope)
+        if isinstance(node, ast.BinOp):
+            return self._argv(node.left, scope)
+        if isinstance(node, ast.Name):
+            values = [a.value for a in _assigns(scope, node.id)] or [
+                a.value for tree in self.trees for a in _assigns(tree, node.id)
+            ]
+            return bool(values) and all(
+                not isinstance(v, ast.Name) and self._argv(v, scope) for v in values
+            )
+        if isinstance(node, ast.Constant):
+            return node.value in ("python", "python3")
+        return ast.unparse(node) == "sys.executable"
+
+
+def _all(answers):
+    """False if any is False, True if one is True and none False, else None."""
+    answers = [a for a in answers if a is not None]
+    return all(answers) if answers else None
+
+
+def _definitions(tree, method):
+    """The methods of `tree`'s classes, or every other function in it."""
+    methods = [
+        f
+        for c in ast.walk(tree)
+        if isinstance(c, ast.ClassDef)
+        for f in c.body
+        if isinstance(f, FUNCTIONS)
+    ]
+    if method:
+        return methods
+    return [
+        f for f in ast.walk(tree) if isinstance(f, FUNCTIONS) and f not in methods
+    ]
+
+
+def _assigns(scope, name):
+    """The assignments in `scope` that bind `name`, alone or in a tuple."""
+    return [
+        a
+        for a in ast.walk(scope)
+        if isinstance(a, ast.Assign)
+        and any(
+            isinstance(n, ast.Name) and n.id == name
+            for t in a.targets
+            for n in ast.walk(t)
+        )
+    ]
+
+
+def _imported(tree, path, found=None):
+    """{name: parsed module} for what `tree` imports, directly or not, from beside `path`."""
+    found = {} if found is None else found
+    if path is None:
+        return found
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            names = [node.module] if node.module else []
+        elif isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        else:
+            continue
+        for name in names:
+            module = Path(path).parent / f"{name}.py"
+            if name not in found and module.is_file():
+                found[name] = ast.parse(module.read_text(encoding="utf-8"))
+                _imported(found[name], module, found)
+    return found
 
 
 def _failed_runs(test):
@@ -126,10 +283,12 @@ def _searches_stderr(test, run, errors):
     )
 
 
-def _witnesses(test, run, names, errors):
+def _witnesses(test, run, names, errors, python):
     """True when `test` holds only if the run's output says something a traceback would not."""
     if isinstance(test, ast.BoolOp):
-        return any(_witnesses(value, run, names, errors) for value in test.values)
+        return any(
+            _witnesses(value, run, names, errors, python) for value in test.values
+        )
     if _searches_stderr(test, run, errors) or not _mentions(test, run, names):
         return False
     if isinstance(test, ast.Call):
@@ -138,7 +297,7 @@ def _witnesses(test, run, names, errors):
         return False  # truthiness: a traceback is not empty
     sides = [test.left, *test.comparators]
     if isinstance(test.ops[0], ast.NotIn):  # any other absence holds on a crash
-        return _says(sides[0], "Traceback") and _is_stderr(sides[1], run)
+        return python and _says(sides[0], "Traceback") and _is_stderr(sides[1], run)
     if isinstance(test.ops[0], (ast.NotEq, ast.IsNot)):
         return False
     if any(_is_empty(s) for s in sides):  # a crash leaves stdout empty, never stderr
