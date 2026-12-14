@@ -20,8 +20,9 @@ turning the ranking into a report.
 `audit.py`'s `normalize`. **TypeScript** repos (Vitest or Jest): a single
 tool, `@barney-media/crap-typescript-core`, via its `npx`-invoked CLI
 (`@barney-media/crap-typescript`), read by `audit.py`'s `normalize_ts`. Its
-coverage rule was verified to match this skill's exactly — see "TypeScript
-path" below — so both languages feed the same unmodified `score()`.
+coverage rule was verified to match this skill's exactly (see
+[`references/typescript.md`](references/typescript.md)), so both languages
+feed the same unmodified `score()`.
 
 **One pass, not two.** Unlike the vulture/mutmut/jscpd-backed audits in this
 family, CRAP's arithmetic is fully deterministic — there's no judgment call
@@ -64,9 +65,10 @@ suite isn't watching it at all.
    TypeScript if the scope has a `package.json` plus a `tsconfig.json` or
    `.ts`/`.tsx` source files and no Python project marker takes priority;
    a JavaScript-only repo (`package.json`, `.js`/`.mjs` sources, tests on
-   `node --test`) takes "Plain Node path" below; Python
-   (`pyproject.toml`/`setup.py`/`.py` sources) otherwise. A mixed
-   repo audits both, one pass each, same report.
+   `node --test`) takes
+   [`references/plain-node.md`](references/plain-node.md); Python
+   (`pyproject.toml`/`setup.py`/`.py` sources) otherwise. A mixed repo audits
+   both, one pass each, same report.
 
    - **Python:** a `Makefile` target named `test`/`coverage`, a
      `test`/`coverage` script in `package.json` (a Python subproject driven
@@ -96,8 +98,9 @@ suite isn't watching it at all.
      start and end, and the coverage data. That stamp is `performance`'s
      recording: inside an all-audits sweep, pass your manifest path as
      `--sweep`, and `performance` reads this run instead of starting a second
-     suite. A sweep run that writes no JUnit file (the TypeScript path below)
-     still stamps why, so `performance` does not wait for one:
+     suite. A sweep run that writes no JUnit file
+     ([`references/typescript.md`](references/typescript.md)) still stamps
+     why, so `performance` does not wait for one:
      ```sh
      python3 ~/.agents/skills/performance/audit.py --record .scratch/crap-audit \
        --sweep <manifest path> --why "crap-typescript drives the run: no JUnit file"
@@ -113,8 +116,8 @@ suite isn't watching it at all.
      tool falls back to no coverage and every function scores `cov: null`);
      Jest's default `coverageProvider: "babel"` already produces this shape,
      nothing to add. If neither config is present and the repo can't be
-     changed, use the ESLint/Istanbul fallback in "TypeScript path" below
-     instead.
+     changed, use the ESLint/Istanbul fallback in
+     [`references/typescript.md`](references/typescript.md) instead.
 
 3. **Run fresh, every time.** Never reuse a stale `coverage.json` /
    `.coverage` / `coverage-final.json` file lying around in the repo —
@@ -176,8 +179,8 @@ suite isn't watching it at all.
    default gate, unrelated to this skill's floor/gates) — not a failure of
    the run; still read `<report-dir>/crap_typescript.json`, it's valid. Exit code
    `1` is a real failure (bad args, IO, parse error) — fail loudly per step
-   3. See "TypeScript path" below for the fallback if the package can't run
-   at all.
+   3. See [`references/typescript.md`](references/typescript.md) for the
+   fallback if the package can't run at all.
 
 5. **Score.** Feed the captured JSON to the tested pure core — same
    `score()` either way:
@@ -266,80 +269,6 @@ suite isn't watching it at all.
    names a manifest path in its prompt to write to (see
    `~/.agents/skills/all-audits/harness/AUDIT-RUN.md#the-manifest`)
    and says not to open anything.
-
-## Plain Node path (`node --test`, no vitest/jest)
-
-A JavaScript repo whose tests run on `node --test` (no vitest, no jest) has no
-`crap-typescript` runner. Never write your own coverage hook; use the shipped,
-tested one. It needs Node 22.15+ (`module.registerHooks`) and fails with a
-message saying so on an older Node.
-
-- `node-coverage-hook.cjs` instruments the listed source files through
-  `istanbul-lib-instrument` as Node loads them and dumps Istanbul counters per
-  process. It takes `esModules` from the format Node resolved
-  (`result.format === 'module'`), never the extension: an ES module saved as
-  `.js` is a module. It fails the import loudly, naming the file, on an
-  instrument error, a missing variable or a listed file that does not exist.
-- `capped-run.sh <cap> -- <cmd>` runs the suite in a memory-capped systemd
-  unit with no swap, so a runaway suite is an OOM kill of its own unit, not a
-  dead VM. It passes `PATH`, `HOME`, `NODE_OPTIONS` and `CRAP_*` through to the
-  unit and refuses to run uncapped when `systemd-run` is absent: do not fall
-  back to an uncapped run.
-- `merge-hits.cjs <hits-dir>` sums the per-process dumps into one
-  `coverage-final.json` on stdout, and exits non-zero when there are none.
-
-1. Install `istanbul-lib-instrument` into a scratch tools dir (not the repo).
-   Write the in-scope source files, repo-root-relative, one per line, to a
-   list file.
-2. Export `CRAP_TOOLS` (that dir), `CRAP_ROOT` (repo root), `CRAP_FILES` (the
-   list), `CRAP_HITS` (an empty scratch dir) and
-   `NODE_OPTIONS="--require $HOME/.agents/skills/crap-audit/node-coverage-hook.cjs"`.
-3. Run the suite capped, with a low `--test-concurrency` (the cap is per unit,
-   so concurrent files share it):
-   `bash ~/.agents/skills/crap-audit/capped-run.sh 6G -- node --test <files>`.
-   **This run is instrumented, so its durations are not timings.** Inside a
-   sweep, wrap it in `python3 ~/.agents/skills/performance/audit.py --record
-   .scratch/crap-audit --sweep <manifest path> -- <that command>`: the stamp
-   records `instrumented` (the hook is in `NODE_OPTIONS`), and `performance`
-   reports its test-cost lens not run for it, so a slow
-   `sudokupad-sync.user.js` under the hook is never ranked as a slow test. A
-   timing of such a repo comes from `performance` outside a sweep
-   (`performance/SKILL.md`); crap-audit keeps instrumenting every listed file.
-4. `node ~/.agents/skills/crap-audit/merge-hits.cjs "$CRAP_HITS" >
-   <report-dir>/coverage-final.json`, then feed that to the Istanbul fallback
-   join under "TypeScript path" below.
-
-## TypeScript path
-
-`@barney-media/crap-typescript-core`'s coverage rule was verified against
-this skill's `coverage = min(statement%, branch%) / 100` by reading the
-published package's source (`coverageNormalization.js`): its
-`combineCoverageMetrics` takes `Math.min(...measuredPercents)` over
-statement and branch, same rule, and its `crapScore.js` computes
-`complexity² × (1 − coverage)³ + complexity`, the same formula. **Verdict:
-matches — no fallback needed for the arithmetic.** The one real gap is
-shape, not math: the CLI's `--format json` report exposes only the
-already-combined `cov`/`covKind` per method (which axis was lower), never
-both raw percentages — `normalize_ts` (`~/.agents/skills/crap-audit/audit.py`) fills the
-non-dominant axis with `100.0` (can't be the minimum), so the unmodified `score()`
-still reproduces the package's own `crap` value
-exactly. See `~/.agents/skills/crap-audit/fixtures/ts_sample_project/answer-key.md` for the
-full worked verification, including both `covKind: "N/A"` cases (missing
-coverage data vs. structural_na).
-
-**Fallback**, only if the package itself can't run against a repo (parse
-failure, unsupported config): ESLint's `complexity` rule at `max: 0` with
-`--format json` for per-function complexity (the rule always computes the
-real value; `max: 0` forces every function into the report, and the number
-is embedded in the message string), plus a hand-rolled spatial join of
-Istanbul's `coverage-final.json` (`fnMap` for function ranges,
-`statementMap`/`s` and `branchMap`/`b` for per-function statement/branch
-coverage — Istanbul does not provide this join itself) — worked in full,
-including the exact Vitest/Jest commands and known gaps (arrow-function
-`fnMap` attribution, TS source-map coordinate space, `v8`/`istanbul`
-provider non-equivalence), in the note at
-`git show 2bb412b:docs/research/crap-ts-tooling.md`
-(`research/crap-ts-tooling` branch).
 
 ## Verify against the fixtures
 
