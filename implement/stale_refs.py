@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """List every place the tracked tree still spells something the branch
-renamed or deleted (implement/references/pr.md § Before the PR runs it).
+renamed or deleted (run from implement/references/pr.md § Before the PR).
 
     stale_refs.py [--repo <worktree>] [--base <ref>]
 

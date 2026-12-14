@@ -175,8 +175,8 @@ def _kinds(uncounted):
 
 
 def declared_seam(checkout):
-    """The command the `**Seam**` line of AGENTS.md § End-to-end seam names,
-    or None."""
+    """The command on the `**Seam**` line (AGENTS.md § End-to-end seam), or
+    None."""
     try:
         text = Path(checkout, "AGENTS.md").read_text(encoding="utf-8", errors="replace")
     except OSError:

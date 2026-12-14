@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The run loop's mechanical steps, so the prose in `implement-spec/SKILL.md`
-§ The loop has a reader behind it instead of a rule a controller applies from
+"""The run loop's mechanical steps, so the prose (`implement-spec/SKILL.md`
+§ The loop) has a reader behind it instead of a rule a controller applies from
 memory:
 
     python3 implement-spec/loop.py seat

@@ -195,7 +195,7 @@ fi
 }
 
 # --- Setting the gh default (#1716). ---
-# The gh default on origin is what makes a fork standalone (WORKFLOW.md
+# The gh default on origin is what makes a fork standalone (../WORKFLOW.md
 # § Gate 1), so an agent setting it would loosen the merge check on its own
 # say-so; gh's "run gh repo set-default" error invites exactly that. Judged per
 # segment, so a read (`--view`, `git config --get`) exempts only itself. The

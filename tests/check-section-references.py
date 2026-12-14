@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Verify Markdown section references point at headings that still exist.
+"""Verify section references point at headings that still exist, from Markdown
+and from comments and docstrings in Python, shell, Rust and JavaScript.
 
 The grammar this enforces is written down in docs/agents/section-references.md.
 """
@@ -10,8 +11,26 @@ import os
 import re
 import subprocess
 import sys
-from itertools import accumulate
+import tokenize
+from bisect import bisect_right
+from itertools import accumulate, pairwise
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from section_markdown import (
+    code_spans,
+    heading_text,
+    inside_code_span,
+    line_code_spans,
+    prose_lines,
+)
+from section_sources import (
+    POSTFIX_PATH,
+    SENTENCE_END,
+    line_comment_blocks,
+    python_blocks,
+    source_kind,
+)
 
 ROOT = Path(
     os.environ.get("SECTION_REFERENCES_ROOT", Path(__file__).resolve().parent.parent)
@@ -51,186 +70,24 @@ STEP_LOCATOR = re.compile(
     rf"^([^.,;:!?)}}\]]+?):?\s+steps?\s+{STEP_NUMBER}(?:\s*[-\u2013\u2014]\s*{STEP_NUMBER})?\b",
     re.IGNORECASE,
 )
-# A fence closes on its own character, at least as long as the one that
-# opened it, with nothing after it: "~~~" inside a longer backtick fence is text.
-FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 LOOSE_STEP_LOCATOR = re.compile(
     STEP_LOCATOR.pattern.replace("[^.,;:!?)}\\]]+?", ".+?"), re.IGNORECASE
 )
 HEADING_STEP = re.compile(r"^(step\s+\d+)\b", re.IGNORECASE)
-BACKTICK_RUN = re.compile(r"`+")
-# Paragraph boundaries a code span cannot cross (CommonMark, GFM tables).
-# A list item starts a paragraph its continuation lines join; inside a list
-# any marker starts the next item, but in other prose only a non-empty bullet
-# or an item numbered 1 interrupts, so a wrapped "2. ..." line continues it.
-# A paragraph that starts on a marker or indented is read as inside a list.
-# Indentation is not measured against a container, so a nested item counts.
-LIST_ITEM = re.compile(r"^\s*([-*+]|\d{1,9}[.)])(\s|$)")
-LIST_INTERRUPT = re.compile(r"^\s*([-*+]|1[.)])\s+\S")
-# A table is a header row followed by this delimiter row, with the same
-# number of cells (GFM); a "|" line with no such row under it is ordinary
-# paragraph text.
-TABLE_DELIMITER = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
-UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
-
-
-def cell_count(row: str) -> int:
-    """GFM cells in a table row: split on unescaped pipes, one leading and
-    one trailing pipe being the row's edges rather than separators."""
-    row = row.strip()
-    if row.startswith("|"):
-        row = row[1:]
-    if row.endswith("|") and not row.endswith("\\|"):
-        row = row[:-1]
-    return len(UNESCAPED_PIPE.split(row))
-
-
-def code_spans(text: str) -> list[tuple[int, int]]:
-    """(content_start, content_end) for each inline code span in the text (one
-    line, or several joined by newlines),
-    per the CommonMark rule: a span opens on a backtick run and closes on
-    the next run of exactly the same length, not on any lone backtick — so
-    `` `§ Build` `` is one span (an outer double-backtick run around a
-    single one would leave the single run as plain text)."""
-    runs = [(m.start(), m.end()) for m in BACKTICK_RUN.finditer(text)]
-    spans = []
-    index = 0
-    while index < len(runs):
-        open_start, open_end = runs[index]
-        length = open_end - open_start
-        closer = next(
-            (
-                later
-                for later in range(index + 1, len(runs))
-                if runs[later][1] - runs[later][0] == length
-            ),
-            None,
-        )
-        if closer is None:
-            index += 1
-            continue
-        close_start, _ = runs[closer]
-        spans.append((open_end, close_start))
-        index = closer + 1
-    return spans
-
-
-def prose_lines(lines: list[str]) -> list[bool]:
-    """Per line, False for a fence marker or a line inside a fence."""
-    fence = None  # (character, length) of the fence that is open
-    prose = []
-    for line in lines:
-        marker = FENCE.match(line)
-        if marker and (
-            fence is None
-            or (
-                marker.group(1)[0] == fence[0]
-                and len(marker.group(1)) >= fence[1]
-                and not marker.group(2).strip()
-            )
-        ):
-            fence = None if fence else (marker.group(1)[0], len(marker.group(1)))
-            prose.append(False)
-            continue
-        prose.append(fence is None)
-    return prose
-
-
-def standalone_rows(lines: list[str], prose: list[bool]) -> set[int]:
-    """Lines no paragraph runs through: fenced lines, and prose lines that
-    are a paragraph of their own — a heading, and each row of a table from
-    its header down to a blank line, a heading or a fence."""
-    rows = {
-        index
-        for index, line in enumerate(lines)
-        if not prose[index] or heading_text(line)
-    }
-    for index in range(len(lines) - 1):
-        below = lines[index + 1]
-        if (
-            lines[index].strip()
-            and "|" in below
-            and TABLE_DELIMITER.match(below)
-            and cell_count(lines[index]) == cell_count(below)
-        ):
-            row = index
-            while row < len(lines) and lines[row].strip() and row not in rows:
-                rows.add(row)
-                row += 1
-    return rows
-
-
-def paragraph_end(lines: list[str], index: int, boundary: set[int]) -> int:
-    """The index after the last line of the paragraph starting at index: it
-    ends at a blank line, a boundary row and the start of a list item
-    (LIST_ITEM, LIST_INTERRUPT), and a boundary row is a paragraph alone."""
-    if index in boundary:
-        return index + 1
-    in_list = LIST_ITEM.match(lines[index]) or lines[index][:1].isspace()
-    starts_item = LIST_ITEM if in_list else LIST_INTERRUPT
-    end = index + 1
-    while (
-        end < len(lines)
-        and lines[end].strip()
-        and end not in boundary
-        and not starts_item.match(lines[end])
-    ):
-        end += 1
-    return end
-
-
-def line_code_spans(lines: list[str]) -> list[list[tuple[int, int]]]:
-    """Per line, the code-span content ranges in that line's own offsets. A
-    span may cross a line break but not a paragraph boundary
-    (paragraph_end), so spans are found over each paragraph's joined text
-    and cut back to the lines they cover. A fenced line is code throughout."""
-    result: list[list[tuple[int, int]]] = [[] for _ in lines]
-    prose = prose_lines(lines)
-    boundary = standalone_rows(lines, prose)
-    index = 0
-    while index < len(lines):
-        if not prose[index]:
-            result[index].append((0, len(lines[index])))
-            index += 1
-            continue
-        if not lines[index].strip():
-            index += 1
-            continue
-        end = paragraph_end(lines, index, boundary)
-        starts = [0, *accumulate(len(line) + 1 for line in lines[index : end - 1])]
-        for span_start, span_end in code_spans("\n".join(lines[index:end])):
-            for row, line_start in enumerate(starts, index):
-                start = max(span_start, line_start) - line_start
-                stop = min(span_end, line_start + len(lines[row])) - line_start
-                if start < stop:
-                    result[row].append((start, stop))
-        index = end
-    return result
-
-
-def inside_code_span(spans: list[tuple[int, int]], position: int) -> bool:
-    return any(start <= position < end for start, end in spans)
-
-
 # Dated records never read as a source of references (#1970); still valid targets.
 # Why they are exempt: docs/agents/section-references.md.
 EXEMPT_SOURCES = ("docs/agents/friction-log.md", "docs/agents/ablations.md")
 
 
-def tracked_markdown() -> list[Path]:
+def tracked_files(*patterns: str) -> list[Path]:
     output = subprocess.check_output(
-        ["git", "ls-files", "--", "*.md"], cwd=ROOT, text=True
+        ["git", "ls-files", "--", *patterns], cwd=ROOT, text=True
     )
     return [
         ROOT / name
         for name in output.splitlines()
         if not name.startswith(("docs/research/", "tests/fixtures/"))
     ]
-
-
-def heading_text(line: str) -> str | None:
-    match = re.match(r"^#{1,6}\s+(.+?)\s*#*\s*$", line)
-    return match.group(1).strip() if match else None
 
 
 def sections(path: Path) -> list[tuple[str, str]]:
@@ -391,8 +248,146 @@ def resolve_heading(
     return [], [heading for heading, _ in matches]
 
 
+def check_pointer(
+    pointer: re.Match[str],
+    cut_at_backtick: bool,
+    inside_span: bool,
+    readings: list[tuple[str, list[int]]],
+    target: Path,
+    headings: dict[Path, list[tuple[str, str]]],
+) -> str | None:
+    """What is wrong with one pointer at `target`, or None if it resolves."""
+    # The name stops at a backtick. That is the close of a code
+    # span only when the sign sits inside one; anywhere else it is
+    # inline code in the name, and cutting there would let a prefix
+    # of the heading match after the code part is renamed.
+    # A name is "cut" at the backtick only when nothing but
+    # ordinary sentence punctuation (PUNCTUATION_TRIMMER) sits
+    # between it and the backtick: that punctuation already ends
+    # the reference on its own, so a code span right after it is
+    # unrelated prose, not part of the name — same as a step
+    # locator matching first, which legitimately ends the name at
+    # its own boundary well before the backtick ("step 3's Gemini
+    # pass ... `.scratch/`" reads as step 3, the rest is prose).
+    # A prose trimmer (possessive, conjunction) does not count as
+    # ending it — applying that first, ahead of this guard, is
+    # what let "Build's `release`" and "Build and `release`" read
+    # as the already-shortened name "Build" and skip the guard
+    # (#1005).
+    raw_name = pointer.group(1).strip()
+    has_step_locator = len(readings) > 1
+    if (
+        cut_at_backtick
+        and not inside_span
+        and not has_step_locator
+        and PUNCTUATION_TRIMMER[1](raw_name) == raw_name
+    ):
+        return (
+            f"§ {raw_name} is cut at inline code: inline code in a heading "
+            "name is unsupported, write the plain heading"
+        )
+
+    ambiguous: list[str] = []
+    # The loop's last reading is used after it: `break` keeps the one that matched.
+    for label, steps in readings:  # noqa: B007
+        candidates, ambiguous = resolve_heading(label, headings[target])
+        if candidates or ambiguous:
+            break
+    where = target.relative_to(ROOT)
+    if ambiguous:
+        return f"§ {label} is ambiguous in {where}: matches {', '.join(ambiguous)}"
+    if not candidates:
+        return f"§ {label} not found in {where}"
+    if steps != sorted(steps):
+        return f"§ {label} steps {steps} run backwards"
+    if not any(section_has_steps(body, steps) for body in candidates):
+        return f"§ {label} steps {steps} not all numbered items in {where}"
+    return None
+
+
+# Comments and docstrings (#2597). Each block of them is folded to one line, so
+# a pointer wrapped across a line break is read; only a pointer whose sentence
+# names a Markdown file is checked.
+def block_failures(
+    block: list[tuple[int, str]],
+    source: Path,
+    tracked: set[Path],
+    headings: dict[Path, list[tuple[str, str]]],
+) -> list[str]:
+    folded = " ".join(text for _, text in block)
+    starts = [0, *accumulate(len(text) + 1 for _, text in block[:-1])]
+    spans = code_spans(folded)
+    failures = []
+    edges = [0, *(m.end() for m in SENTENCE_END.finditer(folded)), len(folded)]
+    for begin, end in pairwise(edges):
+        for found in SECTION.finditer(folded, begin, end):
+            before = [
+                m.group(1)
+                for m in PATH.finditer(folded, begin, found.start())
+                if not m.group(1).startswith("//")  # the tail of a URL
+            ]
+            # "of <file>.md" names the target only right after the name, with no
+            # punctuation between, and no file named ahead of the sign.
+            postfix = POSTFIX_PATH.search(found.group(0))
+            if (
+                postfix
+                and not before
+                and not CUT_MARK.search(found.group(0), 0, postfix.start())
+            ):
+                named = postfix.group(1)
+                pointer = SECTION.match(found.group(0)[: postfix.start()])
+            else:
+                named = before[-1] if before else None
+                pointer = found
+            if named is None or pointer is None:
+                continue
+            number = block[bisect_right(starts, found.start()) - 1][0]
+            readings = reference_targets(pointer)
+            target = resolve(named, source, tracked)
+            if target is None:
+                problem = (
+                    f"§ {readings[-1][0]} names {named}, which is no tracked "
+                    "Markdown file"
+                )
+            else:
+                stop = found.start() + len(pointer.group(0))
+                problem = check_pointer(
+                    pointer,
+                    folded[stop : stop + 1] == "`",
+                    inside_code_span(spans, found.start()),
+                    readings,
+                    target,
+                    headings,
+                )
+            if problem:
+                failures.append(f"{source.relative_to(ROOT)}:{number}: {problem}")
+    return failures
+
+
+def source_failures(
+    tracked: set[Path], headings: dict[Path, list[tuple[str, str]]]
+) -> list[str]:
+    failures: list[str] = []
+    for source in tracked_files():
+        if not source.is_file() or (kind := source_kind(source)) is None:
+            continue
+        source = source.resolve()
+        text = source.read_text()
+        if kind == ".py":
+            try:
+                blocks = python_blocks(text)
+            except (SyntaxError, tokenize.TokenError) as error:
+                failures.append(f"{source.relative_to(ROOT)}: does not parse: {error}")
+                continue
+        else:
+            blocks = line_comment_blocks(text, kind)
+        for block in blocks:
+            failures += block_failures(block, source, tracked, headings)
+    return failures
+
+
 def main() -> int:
-    files = tracked_markdown()
+    files = tracked_files("*.md")
     tracked = {path.resolve() for path in files}
     headings = {path.resolve(): sections(path) for path in files}
     failures: list[str] = []
@@ -431,68 +426,16 @@ def main() -> int:
                         continue
                     target = source
 
-                # The name stops at a backtick. That is the close of a code
-                # span only when the sign sits inside one; anywhere else it is
-                # inline code in the name, and cutting there would let a prefix
-                # of the heading match after the code part is renamed.
-                # A name is "cut" at the backtick only when nothing but
-                # ordinary sentence punctuation (PUNCTUATION_TRIMMER) sits
-                # between it and the backtick: that punctuation already ends
-                # the reference on its own, so a code span right after it is
-                # unrelated prose, not part of the name — same as a step
-                # locator matching first, which legitimately ends the name at
-                # its own boundary well before the backtick ("step 3's Gemini
-                # pass ... `.scratch/`" reads as step 3, the rest is prose).
-                # A prose trimmer (possessive, conjunction) does not count as
-                # ending it — applying that first, ahead of this guard, is
-                # what let "Build's `release`" and "Build and `release`" read
-                # as the already-shortened name "Build" and skip the guard
-                # (#1005).
-                raw_name = pointer.group(1).strip()
-                cut_at_backtick = line[pointer.end() : pointer.end() + 1] == "`"
-                inside_span = inside_code_span(
-                    spans_by_line[number - 1], pointer.start()
+                problem = check_pointer(
+                    pointer,
+                    line[pointer.end() : pointer.end() + 1] == "`",
+                    inside_code_span(spans_by_line[number - 1], pointer.start()),
+                    readings,
+                    target,
+                    headings,
                 )
-                has_step_locator = len(readings) > 1
-                if (
-                    cut_at_backtick
-                    and not inside_span
-                    and not has_step_locator
-                    and PUNCTUATION_TRIMMER[1](raw_name) == raw_name
-                ):
-                    failures.append(
-                        f"{source.relative_to(ROOT)}:{number}: § {raw_name} "
-                        "is cut at inline code: inline code in a heading name is "
-                        "unsupported, write the plain heading"
-                    )
-                    continue
-
-                ambiguous: list[str] = []
-                # The loop's last reading is used after it: `break` keeps the one that matched.
-                for label, steps in readings:  # noqa: B007
-                    candidates, ambiguous = resolve_heading(label, headings[target])
-                    if candidates or ambiguous:
-                        break
-                where = target.relative_to(ROOT)
-                if ambiguous:
-                    failures.append(
-                        f"{source.relative_to(ROOT)}:{number}: § {label} is ambiguous in "
-                        f"{where}: matches {', '.join(ambiguous)}"
-                    )
-                elif not candidates:
-                    failures.append(
-                        f"{source.relative_to(ROOT)}:{number}: § {label} not found in {where}"
-                    )
-                elif steps != sorted(steps):
-                    failures.append(
-                        f"{source.relative_to(ROOT)}:{number}: § {label} steps "
-                        f"{steps} run backwards"
-                    )
-                elif not any(section_has_steps(body, steps) for body in candidates):
-                    failures.append(
-                        f"{source.relative_to(ROOT)}:{number}: § {label} steps "
-                        f"{steps} not all numbered items in {where}"
-                    )
+                if problem:
+                    failures.append(f"{source.relative_to(ROOT)}:{number}: {problem}")
 
             named_on_line = [
                 resolve(path.group(1), source, tracked) for path in PATH.finditer(line)
@@ -502,6 +445,7 @@ def main() -> int:
             )
             latest_named_file = previous_line_named_file or latest_named_file
 
+    failures += source_failures(tracked, headings)
     if failures:
         print("\n".join(failures), file=sys.stderr)
         return 1

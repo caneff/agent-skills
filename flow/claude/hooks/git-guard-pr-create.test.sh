@@ -139,8 +139,9 @@ RUN_CWD="$fork" run "old fork->parent cache entry does not clear a push to the f
 export STUB_LOGIN=caneff
 RUN_CWD="$fork" run "someone else's fork of an owned repo: push blocked" 2 \
   "git push theirs master" "someone-else/fork"
-# A merge judges origin's base, a fork's parent, except the standalone fork of
-# WORKFLOW.md § Gate 1 (#1716): origin made the gh default, so origin decides.
+# A merge judges origin's base, a fork's parent, except a standalone fork
+# (flow/claude/WORKFLOW.md § Gate 1). Here origin is made the gh default (#1716),
+# so origin decides.
 notmine="merges a PR on a repo you don't own."
 rm -rf "$XDG_CACHE_HOME"
 RUN_CWD="$fork" run "fork without the gh-default marker: merge judged as the parent's" 2 \

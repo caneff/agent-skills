@@ -1,7 +1,7 @@
 #!/bin/bash
 # Teaching hook (PreToolUse, Bash): `gh issue create` answers with the open
 # issues whose title matches the new ticket's component, from a search this
-# hook runs on every filing, and, once per session, with WORKFLOW.md § Before
+# hook runs on every filing, and, once per session, with ../WORKFLOW.md § Before
 # filing a ticket.
 # Shared mechanics: teach-lib.sh.
 #
