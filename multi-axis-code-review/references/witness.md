@@ -141,8 +141,8 @@ Measured at #1708 on this repo (923 tracked files, a `uv.lock`): 0.35 s per
 call on an idle box and 0.75 s under review load, worktree, link and sync
 together, so the setup is noise beside any covering suite.
 
-Each witness gets the setup a fresh worktree lacks (#1219), which the script's
-header states: no Python bytecode, no `__pycache__`, and a link to the
+Each witness gets the setup a fresh worktree lacks (#1219), which
+`witness-setup.sh`'s header states: no Python bytecode, no `__pycache__`, and a link to the
 `node_modules` Node would find from the reviewed tree: the nearest one walking up
 from its top level, else the primary checkout's (#1969). A tree whose `package.json`
 declares dependencies and has none anywhere leaves every mutation `unknown`. The

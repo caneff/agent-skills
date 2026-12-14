@@ -1,6 +1,6 @@
-# Sourced by witness-check.sh: what a fresh witness worktree gets before the mutation lands.
-# Reads `top` and `worktree`, and `witness` when `carry_working_tree` runs. Sets `nm_missing`,
-# which the report reads, and defines `prepare` and `carry_working_tree`.
+# Sourced by witness-check.sh. Reads `top` and `worktree`, and `witness` when
+# `carry_working_tree` runs. Sets `nm_missing`, which witness-report.sh reads, and defines
+# `prepare` and `carry_working_tree`.
 #
 # Before the mutation lands, the witness gets the setup a fresh worktree lacks
 # (#1219): PYTHONDONTWRITEBYTECODE=1 and no `__pycache__` (why: at the export
@@ -44,7 +44,7 @@ if [ -z "$nm_source" ] && common=$(git -C "$worktree" rev-parse --path-format=ab
   nm_source="$(dirname "$common")/node_modules"
 fi
 # A tree that declares dependencies and has no `node_modules` to link: a Node suite in it
-# cannot load its modules, which the report below reads.
+# cannot load its modules, which witness-report.sh reads.
 nm_missing=0
 if [ -z "$nm_source" ] && git -C "$worktree" cat-file -e HEAD:package.json 2>/dev/null &&
    git -C "$worktree" show HEAD:package.json | grep -Eq '"(dependencies|devDependencies)"'; then
