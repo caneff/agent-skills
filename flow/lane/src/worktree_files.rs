@@ -9,9 +9,9 @@ use crate::runner::quiet_stdout;
 use crate::worktree::Worktrees;
 use std::path::Path;
 
-mod ignored;
-use ignored::{IgnoredEntry, declared_discardable, is_cache, is_declared, unquote};
-pub use ignored::CACHE_DIRS;
+mod entry;
+use entry::{IgnoredEntry, declared_discardable, is_cache, is_declared, unquote};
+pub use entry::CACHE_DIRS;
 mod names;
 pub use names::{DirtyKind, NAMES_SHOWN, collapse_nested_worktrees, first_names, names_shown};
 
