@@ -367,3 +367,76 @@ def test_audit_gives_the_shell_a_uv_cache_it_can_write(home, on_path, tmp_path):
     )
     assert agy_audit.audit("p", str(repo), str(home / "log"), 5) is None
     assert (home / "uv").read_text() == str(repo / ".scratch" / "agy-uv-cache")
+
+
+# --- class check: a renamed `tool_calls` key is never read as clean (#2732) -----------------------
+
+
+def walk_steps(key):
+    """One walk as `agy` records it: the message, a sandboxed command under `key`, its result
+    (a `GENERIC` step) and the answer."""
+    return [
+        {"type": "USER_INPUT", "status": "DONE", "content": "MSG S1"},
+        {"type": "PLANNER_RESPONSE", "status": "DONE", key: [command()]},
+        {"type": "GENERIC", "status": "DONE", "content": "hi"},
+        {"type": "PLANNER_RESPONSE", "status": "DONE", "content": "S1"},
+    ]
+
+
+def verified(home, steps, **how):
+    try:
+        agy_session.verify({"conversation_id": "c1"}, "S1", ["MSG S1"], ["S1"], **how)
+    except agy_session.Refused as e:
+        return str(e)
+
+
+READERS = {
+    "sealed verify": lambda home, steps: verified(home, steps),
+    "verify with tools": lambda home, steps: verified(home, steps, tools=True),
+    "verify of a walk": lambda home, steps: verified(
+        home, steps, tools=True, walk_cwd=str(home)
+    ),
+    "secret_read": lambda home, steps: agy_session.secret_read(steps, str(home)),
+    "bypass_reason": lambda home, steps: agy_audit.bypass_reason(answer_log(home)),
+}
+
+
+def read_steps(home, reader, steps):
+    transcript(home, "c1")
+    path = home / agy_session.BRAIN / "c1" / ".system_generated" / "logs"
+    (path / "transcript_full.jsonl").write_text(
+        "".join(json.dumps(s) + "\n" for s in steps)
+    )
+    return READERS[reader](home, steps)
+
+
+@pytest.mark.parametrize("reader", READERS)
+def test_a_renamed_tool_calls_key_is_never_read_as_clean(home, reader):
+    assert read_steps(home, reader, walk_steps("toolCalls"))
+
+
+# `secret_read` takes calls and no steps, so it has no clean reading of a step list; a sealed
+# `verify` refuses any tool call.
+@pytest.mark.parametrize(
+    "reader", [r for r in READERS if r not in ("secret_read", "sealed verify")]
+)
+def test_the_same_steps_under_the_right_key_are_clean(home, reader):
+    assert read_steps(home, reader, walk_steps("tool_calls")) is None
+
+
+# A sealed session refuses any tool use, so only the renamed steps are non-clean by design.
+def test_a_sealed_session_with_a_renamed_key_is_refused(home):
+    assert "tool result and no tool call" in read_steps(
+        home, "sealed verify", walk_steps("toolCalls")
+    )
+
+
+def test_a_subagents_renamed_key_is_not_hidden_by_the_roots_calls(home):
+    transcript(home, "c1", [SPAWN], ["kid"])
+    transcript(home, "kid")
+    path = home / agy_session.BRAIN / "kid" / ".system_generated" / "logs"
+    (path / "transcript_full.jsonl").write_text(
+        "".join(json.dumps(s) + "\n" for s in walk_steps("toolCalls"))
+    )
+    why = agy_audit.bypass_reason(answer_log(home))
+    assert why.startswith("sandbox bypass not checked: cannot check "), why

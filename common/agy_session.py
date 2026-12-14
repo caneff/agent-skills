@@ -664,6 +664,16 @@ def other_paths(args: dict) -> list[str]:
     ]
 
 
+def tool_calls(steps: list) -> list:
+    """Every tool call of a transcript's `steps`. A `GENERIC` step is a tool's result (the
+    188 transcripts read on 2026-12-14 hold one only where a call was made), so steps holding one
+    and no call raise ValueError: a renamed `tool_calls` key is never read as no tool use."""
+    calls = [t for s in steps for t in s.get("tool_calls") or []]
+    if not calls and any(s.get("type") == "GENERIC" for s in steps):
+        raise ValueError("it holds a tool result and no tool call")
+    return calls
+
+
 def secret_read(calls: list, cwd: str) -> str | None:
     """Why some tool call of a walk ({"name", "args"} dicts from the transcript) is not shown to
     stay out of every secret store, or None. No tool is refused for its name (#2351). A path
@@ -736,8 +746,6 @@ def verify(
         steps = [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
         heard = [str(s["content"]) for s in steps if s.get("type") == "USER_INPUT"]
         kinds = [(str(s.get("type")), str(s.get("status"))) for s in steps]
-        calls = [t for s in steps for t in s.get("tool_calls") or []]
-        used = [str(t.get("name")) for t in calls]
         # At the start only: a message may quote the heading.
         resumed = [
             str(s.get("type"))
@@ -758,6 +766,11 @@ def verify(
         raise Refused(
             f"the transcript shows a compaction in a {resumed[0]} step: {path}"
         )
+    try:
+        calls = tool_calls(steps)
+        used = [str(t.get("name")) for t in calls]
+    except (ValueError, TypeError, AttributeError) as e:
+        raise Refused(f"cannot check the transcript {path}: {e}") from None
     # A tool can read the transcript back, sentinels and all.
     if used and not tools:
         names = ", ".join(sorted(set(used)))
