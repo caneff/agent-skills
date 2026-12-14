@@ -1,5 +1,6 @@
 """Tests for the sweep driver: audit run."""
 
+import dataclasses
 import json
 import subprocess
 import sys
@@ -9,10 +10,12 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).absolute().parent / "harness"))
+import agy_half
 import audit_run
 import audits_data
 import index
 import pagelib
+import procs
 import sweep
 from driver_testlib import _mkdirs, _seed_run_dir
 
@@ -206,3 +209,36 @@ def test_sweep_prompt_carries_the_shared_no_open_instruction():
     assert audit_run.NO_OPEN_INSTRUCTION in audit_run.audit_prompt(
         "dead-code", "/some/repo"
     )
+
+
+# One case per `Backend` hook, each with the answer that can witness its guard.
+PRE_START_HOOKS = {
+    # `run_one` asks this only for a missing manifest, so the guard is
+    # `run_one`'s: a hook that always answers witnesses it. agy's own says
+    # nothing on an empty log.
+    "why_no_manifest": lambda log_path: "denied: mcp",
+    # `run_one` asks this after every run, so the guard is the hook's own.
+    "also_wrong": agy_half.backend("1").also_wrong,
+}
+
+
+def test_every_backend_hook_has_a_pre_start_case():
+    hooks = {f.name for f in dataclasses.fields(procs.Backend)} - {"name", "launch"}
+    assert set(PRE_START_HOOKS) == hooks
+
+
+@pytest.mark.parametrize("hook", PRE_START_HOOKS)
+def test_a_reason_from_before_the_child_started_is_the_whole_outcome(tmp_path, hook):
+    """#2731: `run_one` creates the log before `launch`, so a hook that reads
+    the log of a child that never ran can append a false clause (#2637)."""
+    outlogs, manifests = _mkdirs(tmp_path, "outlogs", "manifests")
+    reason = "`agy` was not started"
+    backend = procs.Backend(
+        "agy", lambda prompt, repo, log: reason, **{hook: PRE_START_HOOKS[hook]}
+    )
+
+    got = audit_run.run_one(
+        "dead-code", str(tmp_path), outlogs, manifests, backend=backend
+    )
+
+    assert got == reason
