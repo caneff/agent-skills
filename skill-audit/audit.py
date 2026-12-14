@@ -2,11 +2,11 @@
 """Audit ~/.agents/skills: which model-invocable skills cost context but go unused.
 
 Cross-references each skill's frontmatter (model-invocable?) against the last time
-it was used in a Claude Code or `agy` (Antigravity) transcript. Prints a table plus a numbered list of
-stale model-invocable skills. Staleness is a signal, not a verdict — "unused" is
-not "useless" (read-the-damn-docs fires only when you hit an unfamiliar API), so
-the list is yours to pick from. Re-run with `--flip <nums> --skills-dir
-<workspace>` to flip the ones you actually call by hand to
+it was used in a Claude Code or `agy` (Antigravity) transcript. Prints a table
+plus a numbered list of stale model-invocable skills. Staleness is a signal, not
+a verdict — "unused" is not "useless" (read-the-damn-docs fires only when you hit
+an unfamiliar API), so the list is yours to pick from. Re-run with `--flip <nums>
+--skills-dir <workspace>` to flip the ones you actually call by hand to
 `disable-model-invocation: true` (keeps /slash, drops them from the context
 window). The flip is written in that workspace only, and ships from there.
 """
