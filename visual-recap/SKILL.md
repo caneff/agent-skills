@@ -147,10 +147,9 @@ file list) that forces the reviewer back into the raw diff anyway.
 ## UI Impact Needs Wireframes — read `references/ui-impact.md`
 
 When the diff changes rendered UI, layout, density, visual state, interaction
-affordances, navigation, controls, menus, dialogs, or design tokens, the recap
-MUST include one or more wireframes. Before choosing them, read
-`references/ui-impact.md` in this skill directory: the coverage pass and which
-states to show.
+affordances, navigation, controls, menus, dialogs, or design tokens, read
+`references/ui-impact.md` in this skill directory before authoring: it says
+which wireframes the recap must carry.
 
 ## Wireframe Quality — read `references/wireframe.md`
 
@@ -195,20 +194,18 @@ assume it used the legacy kit path and replace it with an HTML screen.
 ## Open And Report The Recap — read `references/report.md`
 
 Once the recap exists, read `references/report.md` in this skill directory before
-linking or reporting it. Report the absolute URL the create tool returns (in
-local-files mode, the local bridge URL), never a guessed origin or a local
-`plan.mdx` path.
+linking or reporting it: which URL to give the reviewer.
 
 ## Diff → Block Mapping — read `references/blocks.md`
 
 Before authoring any block, read `references/blocks.md` in this skill directory:
 which block carries each kind of change.
 
-## Block reference — call `get-plan-blocks`, do not memorize tags
+## Block reference — read `references/blocks.md`
 
 Before writing any structured plan content, fetch the block catalog with
-`get-plan-blocks`; `references/blocks.md`, under Block reference, has the local-files
-route and the authoring rules the catalog cannot encode.
+`get-plan-blocks`; `references/blocks.md`, under Block reference, has the
+local-files route and the authoring rules the catalog cannot encode.
 
 ## Before / After Is The Headline
 

@@ -1,6 +1,7 @@
 # UI Impact
 
-Read this when the diff changes rendered UI. Paths named below are relative to the skill directory.
+Read this when the diff changes rendered UI. Paths named below are relative to
+the skill directory.
 
 ## UI Impact Needs Wireframes
 

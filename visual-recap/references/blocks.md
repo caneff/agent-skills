@@ -1,6 +1,7 @@
 # Blocks
 
-Read this before authoring any recap block. Paths named below are relative to the skill directory.
+Read this before authoring any recap block. Paths named below are relative to
+the skill directory.
 
 ## Diff → Block Mapping
 
@@ -122,7 +123,7 @@ when the hosted Plan UI is reachable or a local Plan app is already running.
 
 The catalog returns the authoritative, always-current block vocabulary generated
 live from the app's own block registry — the same config the renderer and MDX
-round-trip use — so it can never be stale even if this SKILL.md is an old
+round-trip use — so it can never be stale even if this skill is an old
 installed copy:
 
 - `get-plan-blocks` (default `format: "reference"`) → a compact table of every

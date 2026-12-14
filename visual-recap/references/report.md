@@ -1,6 +1,7 @@
 # Open And Report
 
-Read this once the recap exists, before linking or reporting it. Paths named below are relative to the skill directory.
+Read this once the recap exists, before linking or reporting it. Paths named
+below are relative to the skill directory.
 
 ## Open And Report The Recap
 
