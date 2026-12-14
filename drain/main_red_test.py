@@ -4,6 +4,7 @@ about main. Every such way through `main_red.compare`, the call drain makes, rea
 """
 
 import drain_seam
+import fixture_identity
 import main_red
 import pytest
 import shellcmd
@@ -21,8 +22,7 @@ def repo(tmp_path):
     root = tmp_path / "repo"
     root.mkdir()
     git(root, "init", "-q")
-    git(root, "config", "user.name", "t")
-    git(root, "config", "user.email", "t@example.invalid")
+    fixture_identity.configure(str(root), str(tmp_path))
     git(root, "commit", "-q", "--allow-empty", "-m", "main")
     main = git(root, "rev-parse", "HEAD")
     (root / "only_pr.py").write_text("raise SystemExit(1)\n")
