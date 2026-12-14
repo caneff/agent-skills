@@ -42,6 +42,9 @@ import repo_scan
 # it. Imported rather than copied — a second parser is a second place for the
 # quoted-template bug.
 from frontier import key_line, section
+
+# The repo scan. `repo_files` is called as `repo_scan.repo_files`, so one patch
+# there covers this module too.
 from repo_scan import ClosureError, include_edges
 
 _CLOSURE_HEADING = re.compile(
