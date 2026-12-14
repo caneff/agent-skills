@@ -1,4 +1,4 @@
-"""What a `Tracker` writes: comments, notes, and filed tickets with their blockers."""
+"""A `Tracker`'s comment-from-file and upsert writes, and filed tickets with their blockers."""
 
 import json
 import sys
