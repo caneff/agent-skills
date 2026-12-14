@@ -923,7 +923,7 @@ function gate(root) {
 }
 
 // A function returning its exit status rather than calling process.exit, so
-// audit.test.mjs can assert on that status -- mirrors audit.py's `main(argv)`.
+// its tests can assert on that status -- mirrors audit.py's `main(argv)`.
 function main(argv) {
   const arg = argv[2];
   const gateMode = arg === "--gate";
