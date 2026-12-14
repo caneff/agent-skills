@@ -1,10 +1,9 @@
 """The split check (#2779) of `check-file-size.py`: a change that splits an
 over-cap file, judged on throwaway repos built on `check_file_size_test`'s."""
 
-from pathlib import Path
-
+# ruff: noqa: F811
 import pytest
-from check_file_size_test import CAP, LIST, check, commit, git, repo  # noqa: F401
+from check_file_size_test import CAP, LIST, check, commit, git, repo  # noqa: F401  (a fixture)
 
 PAD = "# pad\n" * (CAP // 6 + 10)
 OLD = "def moved():\n    return 1\n\n\ndef _hidden():\n    return 2\n\n\ndef kept():\n    return 3\n"
@@ -23,7 +22,9 @@ def based(root, caller="from big import moved\n", extra=None):
 
 
 def split(root, piece="def moved():\n    return 1\n", piece_name="piece.py"):
-    (root / "big.py").write_text("def _hidden():\n    return 2\n\n\ndef kept():\n    return 3\n")
+    (root / "big.py").write_text(
+        "def _hidden():\n    return 2\n\n\ndef kept():\n    return 3\n"
+    )
     (root / piece_name).write_text(piece)
     (root / LIST).write_text("# none\n")
     commit(root)
@@ -34,7 +35,9 @@ def test_a_caller_left_on_the_old_path_is_named_with_all_four_parts(repo):
     split(repo)
     code, out = check(repo)
     assert code == 1
-    assert "caller.py: still imports moved from big.py, which now lives in piece.py" in out
+    assert (
+        "caller.py: still imports moved from big.py, which now lives in piece.py" in out
+    )
 
 
 def test_a_test_file_importing_the_old_path_is_a_caller(repo):
@@ -57,7 +60,9 @@ def test_a_split_whose_callers_import_from_the_pieces_passes(repo):
 
 def test_a_private_name_imported_across_pieces_names_both_files(repo):
     based(repo, caller="")
-    split(repo, piece="from big import _hidden\n\n\ndef moved():\n    return _hidden()\n")
+    split(
+        repo, piece="from big import _hidden\n\n\ndef moved():\n    return _hidden()\n"
+    )
     code, out = check(repo)
     assert code == 1
     assert "piece.py: imports the private name _hidden from big.py" in out

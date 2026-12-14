@@ -94,7 +94,7 @@ def _imports(path, tree, target):
             else:
                 # `from pkg import module`: the imported name is the module.
                 for a in node.names:
-                    parts = (node.module or "").split(".") + [a.name]
+                    parts = [*(node.module or "").split("."), a.name]
                     if _module_is(path, node.level, [p for p in parts if p], target):
                         aliases.add(a.asname or a.name)
         elif isinstance(node, ast.Import):
@@ -115,7 +115,11 @@ def split_report(fork, cap):
     for old in dict.fromkeys([*gone, *modified]):
         before = _size_at(fork, old)
         file = Path(old)
-        if before and before > cap and (not file.exists() or file.stat().st_size <= cap):
+        if (
+            before
+            and before > cap
+            and (not file.exists() or file.stat().st_size <= cap)
+        ):
             shrunk.append(old)
     refusals, notes = [], []
     for old in shrunk:
@@ -165,27 +169,37 @@ def _judge(fork, old, pieces):
         except (SyntaxError, UnicodeDecodeError):
             continue
         names, aliases = _imports(path, tree, old)
-        used = [n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)
-                and isinstance(n.value, ast.Name) and n.value.id in aliases]
-        for name in dict.fromkeys(names + used):
-            if name in where:
-                out.append(
-                    f"{path}: still imports {name} from {old}, which now lives "
-                    f"in {where[name]}; import it from the piece"
-                )
+        used = [
+            n.attr
+            for n in ast.walk(tree)
+            if isinstance(n, ast.Attribute)
+            and isinstance(n.value, ast.Name)
+            and n.value.id in aliases
+        ]
+        out.extend(
+            f"{path}: still imports {name} from {old}, which now lives "
+            f"in {where[name]}; import it from the piece"
+            for name in dict.fromkeys(names + used)
+            if name in where
+        )
     for path in split:
         tree = _parse(path)
         for other in split:
             if other == path:
                 continue
             names, aliases = _imports(path, tree, other)
-            used = [n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)
-                    and isinstance(n.value, ast.Name) and n.value.id in aliases]
-            for name in dict.fromkeys(names + used):
-                if name.startswith("_") and not name.endswith("__"):
-                    out.append(
-                        f"{path}: imports the private name {name} from {other}; "
-                        f"both are pieces of the split of {old}, so make it "
-                        "public or keep it with its user"
-                    )
+            used = [
+                n.attr
+                for n in ast.walk(tree)
+                if isinstance(n, ast.Attribute)
+                and isinstance(n.value, ast.Name)
+                and n.value.id in aliases
+            ]
+            out.extend(
+                f"{path}: imports the private name {name} from {other}; "
+                f"both are pieces of the split of {old}, so make it "
+                "public or keep it with its user"
+                for name in dict.fromkeys(names + used)
+                if name.startswith("_") and not name.endswith("__")
+            )
     return out
