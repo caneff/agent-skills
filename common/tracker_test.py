@@ -1,3 +1,4 @@
+import ast
 import json
 import os
 import sys
@@ -521,3 +522,17 @@ def test_gh_adapter_raises_on_a_workflow_entry_with_no_path():
 
     with pytest.raises(tracker.TrackerError, match="no path"):
         tracker.GhTracker("o/r", run=run).workflow_texts()
+
+
+@pytest.mark.parametrize("adapter", ["tracker.py", "tracker_memory.py"])
+def test_an_adapter_takes_only_public_names_from_tracker_core(adapter):
+    """What crosses from `tracker_core` is its interface; a private name there is not one."""
+    tree = ast.parse((Path(__file__).parent / adapter).read_text(encoding="utf-8"))
+    taken = [
+        name.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module == "tracker_core"
+        for name in node.names
+    ]
+    assert taken, f"{adapter} imports nothing from tracker_core: the check sees nothing"
+    assert [n for n in taken if n.startswith("_")] == []

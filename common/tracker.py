@@ -15,13 +15,12 @@ import shellcmd
 import tracker_core
 from tracker_core import (
     CLAIMED_LABEL,
-    NONE_BLOCKERS,  # noqa: F401  (re-export)
     BlockedByEdgeError,  # noqa: F401  (re-export)
     TrackerError,
-    _add_edges,
-    _blocker_refs,
-    _edge_target,
-    _read_text,
+    add_edges,
+    blocker_refs,
+    edge_target,
+    read_text,
     with_blocked_by,
 )
 from tracker_memory import MemoryTracker  # noqa: F401
@@ -258,7 +257,7 @@ class GhTracker:
         """File an issue and return its URL. The body ends with a `## Blocked by` section
         (`with_blocked_by`), and each of `blockers` gets a native edge once the issue exists; an
         edge that fails raises `BlockedByEdgeError` and the issue stays."""
-        refs = _blocker_refs(blockers, self.repo)
+        refs = blocker_refs(blockers, self.repo)
         body = with_blocked_by(body, refs, self.repo)
         args = [
             "issue",
@@ -275,7 +274,7 @@ class GhTracker:
         url = self._run(args).strip()
         if not url:
             raise TrackerError("gh issue create printed no URL")
-        _add_edges(
+        add_edges(
             url,
             refs,
             lambda number, ref: self._run(
@@ -286,7 +285,7 @@ class GhTracker:
                     "--repo",
                     self.repo,
                     "--add-blocked-by",
-                    _edge_target(ref),
+                    edge_target(ref),
                 ]
             ),
         )
@@ -294,7 +293,7 @@ class GhTracker:
 
     def create_issue_from_file(self, title, body_file, labels, blockers=()):
         """`create_issue` with the body read from `body_file`; returns the URL."""
-        return self.create_issue(title, _read_text(body_file), labels, blockers)
+        return self.create_issue(title, read_text(body_file), labels, blockers)
 
     def comment_from_file(self, number, body_file):
         """`comment` with the body read by gh from `body_file`."""
