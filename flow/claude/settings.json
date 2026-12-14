@@ -1,4 +1,5 @@
 {
+  "cleanupPeriodDays": 120,
   "env": {
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
     "ENABLE_TOOL_SEARCH": "true",
@@ -158,7 +159,7 @@
     ],
     "defaultMode": "auto"
   },
-  "model": "fable",
+  "model": "opus",
   "disableClaudeAiConnectors": true,
   "skillOverrides": {
     "dataviz": "off",
@@ -430,7 +431,6 @@
   },
   "promptSuggestionEnabled": false,
   "autoMemoryEnabled": false,
-  "cleanupPeriodDays": 120,
   "skipDangerousModePermissionPrompt": true,
   "skipWorkflowUsageWarning": true,
   "theme": "dark-ansi",
