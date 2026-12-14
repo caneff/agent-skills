@@ -3,10 +3,13 @@ Each test drives one function directly; the output pin (`review_ledger_report_pi
 covers the whole report."""
 
 import argparse
+import inspect
 import json
 import sys
+from pathlib import Path
 
 import review_ledger_support
+import review_ledger_transcript_support
 from review_ledger_support import SCRIPT
 from review_ledger_transcript_support import finding, write_jsonl
 
@@ -133,6 +136,18 @@ def test_read_transcript_reports_unknown_tokens_for_an_unreadable_line(tmp_path)
 
 
 def test_the_fixture_layer_does_not_re_serve_the_transcript_helpers():
-    served = vars(review_ledger_support).keys()
-    layer = {"add_edge_cases", "finding", "transcript", "usage", "write_jsonl", "wt"}
-    assert served & (layer | {"OTHER_PROJ", "SKILLS_PROJ"}) == set()
+    helpers = {
+        name
+        for name, value in vars(review_ledger_transcript_support).items()
+        if not name.startswith("_")
+        and not inspect.ismodule(value)
+        and value is not Path
+    }
+    served = {
+        name: value
+        for name, value in vars(review_ledger_support).items()
+        if not name.startswith("_")
+    }
+    assert "finding" in helpers
+    assert served.keys() & helpers == set()
+    assert review_ledger_transcript_support not in served.values()
