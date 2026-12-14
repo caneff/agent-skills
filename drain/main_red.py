@@ -84,28 +84,41 @@ def names(items):
     return f"{shown} (+{more} more)" if more > 0 else shown
 
 
+def _unchecked(why):
+    """`split`'s answer for a main run that says nothing about main."""
+    return f"main not checked: {why}", [], [], False
+
+
 def split(failed, main_code, main_text, main):
-    """`(line, on_main, only_pr)`: what a red run whose output named `failed` owes to main, whose
-    run of the same command exited `main_code` printing `main_text`."""
+    """`(line, on_main, only_pr, main_failed)`: what a red run whose output named `failed` owes
+    to main, whose run of the same command exited `main_code` printing `main_text`. A run that
+    could not run, or said nothing, answers nothing: `main not checked:` and `main_failed`
+    false."""
     sha = main[:12]
     if main_code == drain_config.DEFER_EXIT:
-        why = f"its run at {sha} exited {main_code} (not now)"
-        return f"main not checked: {why}", [], []
+        return _unchecked(f"its run at {sha} exited {main_code} (not now)")
     if main_code in _UNRUNNABLE:  # a script only the PR adds is not there to run
-        why = f"its command could not run at {sha} (exit {main_code})"
-        return f"main not checked: {why}", [], []
+        return _unchecked(f"its command could not run at {sha} (exit {main_code})")
     main_failed, main_passed = results(main_text)
+    # an exit status alone cannot tell a red main from a command that never got going
+    # (`python3` on a script only the PR adds exits 2), so it is no answer (#2653)
+    if main_code and not (main_failed or main_passed):
+        return _unchecked(
+            f"its run at {sha} exited {main_code} and printed no `FAIL` or `PASS` "
+            "line, so main may be red"
+        )
     if not main_code:
         if not failed:
-            return f"the same command passes on main {sha}", [], []
+            return f"the same command passes on main {sha}", [], [], False
         line = f"red only on the PR: {names(failed)} (main's run at {sha} passed)"
-        return line, [], failed
+        return line, [], failed, False
     if not failed:
         return (
             f"the command also fails on main {sha}; the PR's run prints no `FAIL <name>` "
             "line to compare",
             [],
             [],
+            True,
         )
     on_main = [n for n in failed if n in main_failed]
     only_pr = [n for n in failed if n not in main_failed and n in main_passed]
@@ -119,7 +132,7 @@ def split(failed, main_code, main_text, main):
         )
         if found
     ]
-    return "; ".join(parts), on_main, only_pr
+    return "; ".join(parts), on_main, only_pr, True
 
 
 def run_main(root, main, paths, command, log, timeout, env):
@@ -159,10 +172,8 @@ def compare(root, main, head, command, pr_text, log, timeout, env=""):
             env,
         )
     except (scratch_run.ScratchError, shellcmd.CmdError, OSError) as exc:
-        return f"main not checked: {one_line(exc, 150)}", [], [], False
-    line, on_main, only_pr = split(failed, code, text, main)
-    answered = code not in (0, drain_config.DEFER_EXIT, *_UNRUNNABLE)
-    return line, on_main, only_pr, answered
+        return _unchecked(one_line(exc, 150))
+    return split(failed, code, text, main)
 
 
 def main(argv=None):

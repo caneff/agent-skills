@@ -82,7 +82,7 @@ def test_a_name_mains_red_run_never_reported_is_not_blamed_on_either(sb):
 
 def test_a_red_run_that_names_nothing_says_main_fails_too(sb):
     sb.write_state({1: {}})
-    script(sb, "exit 1\n")
+    script(sb, f'if {PR}; then exit 1; fi\necho "FAIL lint"\nexit 1\n')
     sb.drain("--once")
     reason = handed(sb)
     assert "also fails on main " in reason, reason
@@ -133,7 +133,7 @@ def test_a_main_that_passes_is_not_said_to_fail_on_the_stop_line(sb):
 
 def test_a_main_that_fails_with_no_names_keeps_the_environment_in_the_stop_line(sb):
     sb.write_state({1: {}, 2: {}})
-    script(sb, "exit 1\n")
+    script(sb, 'echo "PASS lint"\nexit 1\n')
     r = sb.drain("--bundle-max", "1")
     (stop,) = [x for x in r.stdout.splitlines() if x.startswith("stopped:")]
     assert "environment" in stop, stop
