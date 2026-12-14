@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Contract test for wrap-background-jobs.sh, the calls it does not simply wrap:
-# passed through, denied, or wrapped with a warning. The stub PATHs make the
-# job-run-absent branch reachable. The rewrite is wrap-background-jobs.test.sh.
+# Contract test for wrap-background-jobs.sh, the wrap/skip/deny decision: which
+# calls are passed through, denied or wrapped, with the contrast cases beside
+# them. The stub PATHs make the job-run-absent branch reachable. What a wrapped
+# call looks like and records is wrap-background-jobs.test.sh.
 # Run: bash flow/claude/hooks/wrap-background-jobs-gate.test.sh
 set -uo pipefail
 # shellcheck source=wrap-background-jobs-testlib.sh
