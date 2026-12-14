@@ -36,6 +36,7 @@ run_fixture friction-log-target-valid
 run_fixture comma-cut-valid
 run_fixture comma-step-heading-valid
 run_fixture source-comment-valid
+run_fixture quoted-pointer-valid
 
 # Each invalid fixture is rejected for its own reason: a fixture that fails on
 # a crash or a setup error would otherwise count as "rejected". Pairs of
@@ -86,6 +87,11 @@ for pair in \
   'source-unparseable-invalid|bad.py: does not parse' \
   'source-mjs-invalid|bad.mjs:1: § Gone not found in target.md' \
   'source-shebang-invalid|tool:2: § Gone not found in target.md' \
+  'quoted-wrapped-invalid|source.md:3: see "TypeScript path" below: no such heading in this file' \
+  'quoted-above-invalid|source.md:4: see "Gone" above: no such heading in this file' \
+  'quoted-other-file-invalid|source.md:3: see "Python path" below: no such heading in this file' \
+  'quoted-later-line-invalid|source.md:4: see "Gone" below: no such heading in this file' \
+  'quoted-empty-name-invalid|source.md:3: see "." below: no such heading in this file' \
   'friction-log-other-file-invalid|§ Build typo not found in docs/agents/target.md'; do
   fixture=${pair%%|*}
   want=${pair#*|}

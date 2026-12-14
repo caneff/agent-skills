@@ -4,6 +4,7 @@ headings, table rows, paragraphs and code spans."""
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from itertools import accumulate
 
 # A fence closes on its own character, at least as long as the one that
@@ -130,6 +131,19 @@ def paragraph_end(lines: list[str], index: int, boundary: set[int]) -> int:
     return end
 
 
+def paragraphs(lines: list[str], prose: list[bool]) -> Iterator[tuple[int, int]]:
+    """(start, end) line indexes of each paragraph outside fences."""
+    boundary = standalone_rows(lines, prose)
+    index = 0
+    while index < len(lines):
+        if not prose[index] or not lines[index].strip():
+            index += 1
+            continue
+        end = paragraph_end(lines, index, boundary)
+        yield index, end
+        index = end
+
+
 def line_code_spans(lines: list[str]) -> list[list[tuple[int, int]]]:
     """Per line, the code-span content ranges in that line's own offsets. A
     span may cross a line break but not a paragraph boundary
@@ -137,17 +151,10 @@ def line_code_spans(lines: list[str]) -> list[list[tuple[int, int]]]:
     and cut back to the lines they cover. A fenced line is code throughout."""
     result: list[list[tuple[int, int]]] = [[] for _ in lines]
     prose = prose_lines(lines)
-    boundary = standalone_rows(lines, prose)
-    index = 0
-    while index < len(lines):
-        if not prose[index]:
-            result[index].append((0, len(lines[index])))
-            index += 1
-            continue
-        if not lines[index].strip():
-            index += 1
-            continue
-        end = paragraph_end(lines, index, boundary)
+    for row, is_prose in enumerate(prose):
+        if not is_prose:
+            result[row].append((0, len(lines[row])))
+    for index, end in paragraphs(lines, prose):
         starts = [0, *accumulate(len(line) + 1 for line in lines[index : end - 1])]
         for span_start, span_end in code_spans("\n".join(lines[index:end])):
             for row, line_start in enumerate(starts, index):
@@ -155,7 +162,6 @@ def line_code_spans(lines: list[str]) -> list[list[tuple[int, int]]]:
                 stop = min(span_end, line_start + len(lines[row])) - line_start
                 if start < stop:
                     result[row].append((start, stop))
-        index = end
     return result
 
 

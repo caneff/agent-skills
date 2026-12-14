@@ -36,8 +36,8 @@ failing loudly rather than scoring on stale or partial data.
 - **`critical`** — CRAP ≥ 30 (Uncle Bob's classic gate).
 - **`hotspot`** — CRAP ≥ the floor (15) but below 30.
 
-Below the floor, a function isn't reported as a finding at all — see
-"Under-floor" below.
+Below the floor, a function isn't reported as a finding at all; the report
+shows only a sample (§ Run).
 
 `category` names which term dominates the score: **`low-coverage`** when the
 coverage penalty (`complexity² × (1 − coverage)³`) is at least as large as
