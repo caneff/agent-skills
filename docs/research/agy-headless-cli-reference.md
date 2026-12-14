@@ -382,6 +382,11 @@ Under those settings, on a linked worktree of this repo (2026-12-13):
   commands with `BypassSandbox: true`, unasked (23 and 18 such calls). The cause was the
   `read_file(/proc)` deny those settings held, gone since #2637.
 
+Acceptance sweep (2026-12-14, commit `26cfd387`): `driver.py sweep --second-opinion --only
+dependencies,ponytail-audit` on a plain clone of sudoku-kit at `5d48667` finished both on `agy`.
+Neither transcript holds `sandbox setup:`, "There were sandbox errors" or a `BypassSandbox`
+call, and `auditlib.py --applicable` exited 0 from the shell.
+
 ### The bypass check (#2637)
 
 No rule stops a bypass on this account (`deny: unsandboxed(*)` is refused as invalid), so the
