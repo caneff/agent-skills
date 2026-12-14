@@ -326,6 +326,21 @@ fi
 seconds=$(( $(date +%s) - started ))
 
 . "$here/witness-report.sh" || exit 1
+{ outcome=$(witness_outcome "$id" "$out" "$reached" "$status" "$timed_out" "$limit" "$nm_missing" 3>&4); } 4>&1 || exit 1
+# One ledger row (#1270), before cleanup removes its files.
+append_ok=1
+if [ "$no_ledger" -eq 0 ]; then
+  printf '%s\n' "$outcome" >"$root/outcome"
+  target_args=()
+  if [ -z "$patch" ]; then
+    target_args=( --mutated-file "$file" --old-sha256 "$(printf '%s' "$old" | sha256sum | cut -d' ' -f1)" )
+  fi
+  [ -z "$tokens" ] || target_args+=( --tokens "$tokens" )
+  [ ! -f "$out" ] || target_args+=( --output-file "$out" )
+  python3 "$here/review_ledger.py" append "${ledger_args[@]}" --type "$kind" \
+    --mutation-id "$id" --status-file "$root/outcome" --seconds "$seconds" \
+    "${target_args[@]}" || append_ok=0
+fi
 cleanup || exit 3
 trap - EXIT INT TERM
 [ "$append_ok" -eq 1 ] || { echo "witness check: the mutation row was not appended - put the refusal above on the first line of your summary" >&2; exit 4; }
