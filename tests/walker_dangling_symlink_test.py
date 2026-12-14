@@ -40,7 +40,9 @@ def test_walker_returns_only_regular_files(tmp_path, name):
     for rel in REAL:
         (tmp_path / rel).write_text("")
     for rel in DANGLING:
-        (tmp_path / rel).symlink_to(tmp_path / "gone")
+        # The target sits beside the link: `audit._files` resolves a path to
+        # decide it is a workflow, so a target elsewhere would hide the link.
+        (tmp_path / rel).symlink_to("gone")
 
     walk, expected = WALKERS[name]
 
