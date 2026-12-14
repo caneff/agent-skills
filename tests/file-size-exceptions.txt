@@ -1,7 +1,6 @@
 # Files over the 20 KB cap when it was switched on (#2430); each may shrink,
 # never grow. Entries only leave: the standing ratchet ticket splits one at a
 # time (docs/agents/ratchet.md). Checked by tests/check-file-size.py.
-backstop/backstop_test.py
 common/agy_session.py
 create-lmd-page/SKILL.md
 create-lmd-page/lmd_driver.mjs
