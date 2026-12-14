@@ -1,4 +1,3 @@
-// Serve jobs (`job-run --serve`).
 import { test, expect } from 'claude-code/testing'
 import { JOBS, POLL, ALIVE, job, world, bash } from './harness'
 

@@ -5,7 +5,7 @@ import { mock } from 'claude-code/testing'
 
 export const JOBS = '/home/test/.cache/agent-jobs'
 export const POLL = 5000
-export const ME = 'S1'
+const ME = 'S1'
 
 // One run as `job-run` leaves it on disk: who started it, the pid file's
 // text, the code and line `job-run --status` answers, the progress lines and
