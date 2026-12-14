@@ -3,7 +3,8 @@
 
   repo-hygiene [--repo <checkout>] [--stale-days N] [--min-ignored-mb N]
 
-Runs on one repo (default: the current directory's) and prints eight sections:
+Runs on one repo (default: the current directory's) and prints eight sections,
+the last of which covers every public repo of that repo's owner:
 
   worktrees           linked worktrees with uncommitted work and no open PR
   branches            local branches merged into origin/<default> or whose PR
@@ -239,14 +240,16 @@ def check_pr_policy(repo, slug, args):
     out = run(["gh", "api", "--paginate", "--slurp", f"users/{owner}/repos?per_page=100"])
     try:
         pages = json.loads(out)
-        if not (isinstance(pages, list) and pages and all(isinstance(p, list) for p in pages)):
-            raise TypeError("not a list of pages")
-        rows = [(r["full_name"], r["archived"], r["has_pull_requests"], r)
-                for page in pages for r in page]
-    except (json.JSONDecodeError, KeyError, TypeError) as e:
-        raise DidNotRun(f"`gh api users/{owner}/repos` printed no repo list: {e!r}")
+    except json.JSONDecodeError as e:
+        raise DidNotRun(f"`gh api users/{owner}/repos` printed unreadable JSON: {e}")
+    if not (isinstance(pages, list) and pages and all(isinstance(p, list) for p in pages)):
+        raise DidNotRun(f"`gh api users/{owner}/repos` did not print a list of pages")
     found = []
-    for name, archived, has_prs, row in rows:
+    for row in (r for page in pages for r in page):
+        try:
+            name, archived, has_prs = row["full_name"], row["archived"], row["has_pull_requests"]
+        except (KeyError, TypeError) as e:
+            raise DidNotRun(f"a row of `gh api users/{owner}/repos` lacks a field: {e!r}")
         if archived or not has_prs:
             continue
         policy = row.get("pull_request_creation_policy")

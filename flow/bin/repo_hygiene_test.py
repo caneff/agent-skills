@@ -40,7 +40,16 @@ if noun == "api":
     # `gh api --paginate --slurp users/<owner>/repos`: a list of pages, from repos.json
     if not a[-1].startswith("users/caneff/repos"):
         sys.exit(f"unexpected api path: {a[-1]}")
-    print(open(f"{fix}/repos.json").read())
+    # As gh does: one page without --paginate, concatenated arrays without --slurp.
+    raw = open(f"{fix}/repos.json").read()
+    if "--slurp" in a and "--paginate" not in a:
+        sys.exit("--paginate required when passing --slurp")
+    if "--slurp" in a:
+        print(raw)
+    elif "--paginate" in a:
+        print("".join(json.dumps(p) for p in json.loads(raw)))
+    else:
+        print(json.dumps(json.loads(raw)[0]))
 elif noun == "workflow":
     names = sorted({r["workflowName"] for r in json.load(open(f"{fix}/run.json"))})
     print(json.dumps([{"name": n, "state": "active"} for n in names]))
@@ -603,9 +612,19 @@ def test_answer_without_the_policy_field_did_not_run_never_none(world):
     assert body.startswith("did not run:") and "caneff/demo" in body
 
 
-@pytest.mark.parametrize("answer", ["", "{}", "[]", '[{"message": "Not Found"}]'])
+@pytest.mark.parametrize("answer", ["", "{}", "[]", "[{}]", '[{"message": "Not Found"}]'])
 def test_unreadable_repo_list_did_not_run_never_none(world, answer):
     (world.fix / "repos.json").write_text(answer)
     r = world.run()
     assert r.returncode == 3
     assert section(r.stdout, "PR creation policy").startswith("did not run:")
+
+
+def test_repo_row_missing_a_field_names_the_field(world):
+    row = public_repo("demo")
+    del row["archived"]
+    world.gh(repos=[[row]])
+    r = world.run()
+    assert r.returncode == 3
+    body = section(r.stdout, "PR creation policy")
+    assert body.startswith("did not run:") and "'archived'" in body
