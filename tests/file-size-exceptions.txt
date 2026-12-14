@@ -6,7 +6,6 @@ backstop/backstop_test.py
 common/agy_session.py
 common/tracker.py
 common/tracker_test.py
-crap-audit/audit_test.py
 create-lmd-page/SKILL.md
 create-lmd-page/lmd_driver.mjs
 create-lmd-page/lmd_driver_test.py
