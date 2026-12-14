@@ -281,6 +281,27 @@ terminates "unclosed quote in a double-quoted dollar-paren" "echo \"\$(printf 'x
 out=$(printf '%s' '{"tool_name":"Bash","tool_input":{}}' | python3 -I "$hook" 2>&1); rc=$?
 if [ "$rc" = 0 ] && [[ "$out" == *"guard did not run"* ]]; then echo "PASS: missing command says the guard did not run"
 else echo "FAIL: missing command — got $rc: $out"; fails=1; fi
+# A sibling module that fails to import is a guard fault like any other (#2789).
+mkdir "$tmp/broken"
+cp "$here"/block-footguns.py "$here"/footgun_*.py "$tmp/broken/"
+printf 'raise ImportError("planted")\n' > "$tmp/broken/footgun_rg.py"
+# broken <command> [mode] -> sets rc, out (stdout) and err
+broken() {
+  out=$(jq -nc --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c}}' | python3 -I "$tmp/broken/block-footguns.py" ${2+"$2"} 2>"$tmp/err"); rc=$?
+  err=$(cat "$tmp/err")
+}
+broken 'ls'
+if [ "$rc" = 0 ] && [[ "$out" == *'"systemMessage"'*"guard did not run: ImportError: planted"* ]] && [ -z "$err" ]; then echo "PASS: broken sibling module says the guard did not run"
+else echo "FAIL: broken sibling module — got $rc: $out $err"; fails=1; fi
+broken 'claude --dangerously-skip-permissions'
+if [ "$rc" = 2 ] && [[ "$err" == *"permission-skipping flag"* ]]; then echo "PASS: permission guard needs no sibling module"
+else echo "FAIL: permission guard with a broken sibling — got $rc: $out $err"; fails=1; fi
+# A reader mode's 0 means "nothing found", so it must fail instead.
+for mode in --git-hook-bypass --starts-job-run --c-scripts; do
+  broken 'ls' "$mode"
+  if [ "$rc" = 1 ] && [[ "$err" == *"ImportError: planted"* ]]; then echo "PASS: $mode fails on a broken sibling module"
+  else echo "FAIL: $mode with a broken sibling — got $rc: $out $err"; fails=1; fi
+done
 # Padded and fed by here-string: see worker-send-alert.test.sh (#2507).
 past_pipe_buf=200000
 # The shim is what settings.json registers: with its script missing it says so

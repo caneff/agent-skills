@@ -77,21 +77,20 @@ from pathlib import Path
 
 # The shim runs `python3 -I`, which leaves this directory off the path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-# git-guard-worktree-remove.py and name-slice-ask.py load this file and read
-# names from it, so a `noqa: F401` import below is theirs, not dead.
-from footgun_hook_bypass import git_call, hook_bypass  # noqa: F401
-from footgun_open import reads_after_truncate
-from footgun_pkill import full_match_kill
-from footgun_records import script_records, starts_job_run
-from footgun_rg import bare_rg
-from footgun_settings import replaces_settings_link
-from footgun_shell import (  # noqa: F401
-    launched,
-    scan_commands,
-    strip_heredocs,
-    strip_prefix,
-)
-from footgun_tokenize import commands, tokenize  # noqa: F401
+# A module that fails to import is held for `main` to report, not left to exit
+# 1 with a traceback, which Claude Code reads as a hook that does not block.
+try:
+    from footgun_hook_bypass import hook_bypass
+    from footgun_open import reads_after_truncate
+    from footgun_pkill import full_match_kill
+    from footgun_records import script_records, starts_job_run
+    from footgun_rg import bare_rg
+    from footgun_settings import replaces_settings_link
+    from footgun_shell import scan_commands, strip_heredocs, strip_prefix
+except Exception as e:  # SyntaxError too
+    BROKEN = e
+else:
+    BROKEN = None
 
 
 def backtick_bodies(scan):
@@ -125,6 +124,9 @@ SKIPS_PERMISSIONS = re.compile(
 
 
 def main():
+    # A reader mode's exit 0 means "nothing found", so it fails instead.
+    if BROKEN and sys.argv[1:]:
+        raise BROKEN
     if sys.argv[1:] == ["--c-scripts"]:
         # stdout: "<id>\0<flags>\0<shell>\0<text>\0" per record.
         for record in script_records(sys.stdin.read()):
@@ -157,6 +159,8 @@ def main():
                 file=sys.stderr,
             )
             return 2
+        if BROKEN:
+            raise BROKEN
         expanded = []
         scan = strip_heredocs(command, expanded)
         # The heredoc body of `python3 - <<EOF` is the code guard 2 must read,
