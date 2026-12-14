@@ -196,7 +196,7 @@ def seam_command(seam):
         0,
         str(Path(__file__).resolve().parent.parent / "implement"),
     )
-    from selector_check import command_of
+    from seam_declaration import command_of
 
     command = command_of(seam)
     if command is None:

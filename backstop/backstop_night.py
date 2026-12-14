@@ -25,7 +25,8 @@ from backstop_core import (
 )
 from closing_ticket import declaration
 from scratch_run import one_line
-from selector_check import command_of, failing_suites
+from seam_declaration import command_of
+from seam_listing import failing_suites
 
 WALL_CLOCK_SECONDS = (
     3 * 60 * 60

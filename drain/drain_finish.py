@@ -14,7 +14,7 @@ import drain_errors
 import drain_merge
 import drain_shell
 import scratch_run
-import selector_check
+import seam_deploy
 import shellcmd
 from scratch_run import one_line
 
@@ -165,7 +165,7 @@ def finish(ctx, anchor, branch, view, kind):
 
 # How long a deploy may run, and how many of its last output lines the progress
 # file keeps.
-DEPLOY_SECONDS = selector_check.DEPLOY_SECONDS
+DEPLOY_SECONDS = seam_deploy.DEPLOY_SECONDS
 DEPLOY_TAIL = 15
 
 
@@ -205,7 +205,7 @@ def deploy_after_merge(ctx, before):
         drain_shell.git(["fetch", "-q", "origin"], cwd=ctx.root)
     except drain_errors.DrainError as exc:
         fetched = f"git fetch failed: {one_line(exc, 150)}"
-    deploy, why = selector_check.deploy_of(ctx.root, ctx.default)
+    deploy, why = seam_deploy.deploy_of(ctx.root, ctx.default)
     if why:
         return failed(f"the deploy declaration cannot be read: {why}")
     if (
@@ -252,7 +252,7 @@ def deploy_after_merge(ctx, before):
         "command": command,
         "status": status,
         "tail": lines[-DEPLOY_TAIL:],
-        "owed": selector_check.owed_lines(deploy, lines),
+        "owed": seam_deploy.owed_lines(deploy, lines),
         "why": f"exited {status}" if status else "",
     }
 

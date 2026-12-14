@@ -8,7 +8,7 @@ from pathlib import Path
 import drain_errors
 import drain_finish
 import drain_shell
-import selector_check
+import seam_deploy
 from drain_sandbox import read, write
 
 
@@ -149,7 +149,7 @@ def test_a_failed_fetch_is_a_deploy_failure_even_when_the_stale_main_declares_no
         return ""
 
     monkeypatch.setattr(drain_shell, "git", git)
-    monkeypatch.setattr(selector_check, "deploy_of", lambda root, default: (None, None))
+    monkeypatch.setattr(seam_deploy, "deploy_of", lambda root, default: (None, None))
     result = drain_finish.deploy_after_merge(ctx, "abc")
     assert result is not None, "a failed fetch must not read as no deploy"
     assert "git fetch failed" in result["why"]

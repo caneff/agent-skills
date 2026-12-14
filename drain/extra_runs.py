@@ -15,7 +15,7 @@ names an extra run holds it whole in backticks.
 
 import re
 
-import selector_check
+import seam_gate
 
 # The words an extra-run sentence carries. "no extra run" names none.
 _NAMED = re.compile(r"(?<!\bno )\bextra\s+runs?\b", re.IGNORECASE)
@@ -29,7 +29,7 @@ def extra_blocks(section):
     line) that speak of an extra run."""
     return [
         block
-        for fenced, block in selector_check.gate_blocks(section)
+        for fenced, block in seam_gate.gate_blocks(section)
         if not fenced and _NAMED.search(block)
     ]
 
@@ -54,7 +54,7 @@ def reported(body, section):
     block holds: the worker found them triggered, so drain owes them whatever
     the judge says."""
     known = commands_in(section)
-    return [c for c in selector_check.reported_extra_runs(body) if c in known]
+    return [c for c in seam_gate.reported_extra_runs(body) if c in known]
 
 
 def judge_prompt(section, main, head, changed):
