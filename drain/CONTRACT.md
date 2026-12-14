@@ -113,8 +113,10 @@ PR's failures into `already red on main <sha>:`, `red only on the PR:` and
 `main's run did not report:` (main is red, and the name is on neither line). A
 main run that cannot be made, exits `DEFER_EXIT`, 126 or 127, or exits non-zero
 with no `FAIL` or `PASS` line at all, reads `main not checked:`, never a pass
-and never a red main, and a second try reuses a run already made. The split is part of
-the failure's reason, and nothing about the gate changes: a red PR never
+and never a red main; the last of these says main may be red, since a gate that
+prints neither word (pytest's `FAILED`) lands there. An exit 0 is main passing,
+result lines or none. A second try reuses a run already made. The split is part
+of the failure's reason, and nothing about the gate changes: a red PR never
 merges.
 A section that declares no command merges nothing. No full seam runs in
 drain: the nightly backstop (`backstop/`) is the only full run.

@@ -3,19 +3,16 @@ about main. Every such way through `main_red.compare`, the call drain makes, rea
 `main not checked:`, blames no side and leaves the main-failed flag unset.
 """
 
-import subprocess
-
 import drain_seam
 import main_red
 import pytest
+import shellcmd
 
 PR_TEXT = "FAIL new break\n"
 
 
 def git(repo, *args):
-    return subprocess.run(
-        ["git", *args], cwd=repo, check=True, capture_output=True, text=True
-    ).stdout.strip()
+    return shellcmd.git(list(args), cwd=repo).stdout.strip()
 
 
 @pytest.fixture
@@ -66,6 +63,12 @@ def test_a_main_run_that_could_not_run_or_said_nothing_is_no_answer(
     repo, tmp_path, command, pr_text
 ):
     assert_no_answer(compare(repo, tmp_path, command, pr_text))
+
+
+def test_a_non_zero_run_with_no_result_line_says_main_may_be_red(repo, tmp_path):
+    # pytest prints `FAILED x`, not `FAIL x`: its red main must not go quiet
+    line, *_ = compare(repo, tmp_path, "echo 'FAILED t.py::t'; exit 1")
+    assert "main may be red" in line, line
 
 
 def test_a_main_run_past_the_wall_clock_is_no_answer(repo, tmp_path):
