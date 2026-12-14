@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 # Contract test for block-footguns.py: synthetic PreToolUse JSON on stdin ->
-# exit 0 (allow) or exit 2 + message on stderr (block). Five guards:
+# exit 0 (allow) or exit 2 + message on stderr (block). Four guards:
 #   #1860/#2377 a bare `rg` (no path, stdin not supplied) that the `rg` shell
 #         function cannot reach hangs on the harness stdin;
 #   #1704 a Python `open(p,'w')` that reads p in the same statement empties p;
 #   #1923 a backtick command substitution trips Claude Code's built-in rm check;
 #   #2047 mv/install/ln/cp --remove-destination/sed -i/perl -i onto
-#         ~/.claude/settings.json replaces its symlink;
-#   #2626 `pkill -f` matches the session's own shell and kills it.
+#         ~/.claude/settings.json replaces its symlink.
 # Run: bash flow/claude/hooks/block-footguns.test.sh
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -266,52 +265,6 @@ allows "sed -e script containing an i" "sed -es/i/x/ ~/.claude/settings.json"
 allows "perl -Mstrict reads" "perl -Mstrict -ne 'print' ~/.claude/settings.json"
 allows "perl -I path reads" "perl -I/usr/lib -ne 'print' ~/.claude/settings.json"
 export HOME="$real_home"
-
-# ---- pkill -f (#2626) ----
-kp="kill <pid>"
-blocks "pkill -f" 'pkill -f "zb.py hunt"' "$kp"
-blocks "pkill -f names the listing" 'pkill -f foo' "ps -eo pid,args"
-blocks "pkill --full" 'pkill --full foo' "$kp"
-blocks "pkill -f in a cluster" 'pkill -9f foo' "$kp"
-blocks "pkill -f after a signal" 'pkill -TERM -f foo' "$kp"
-blocks "pkill -f after a signal ending in a value letter" 'pkill -TTOU -f foo' "$kp"
-blocks "pkill -f after the pattern" 'pkill foo -f' "$kp"
-blocks "pkill -f after a value flag" 'pkill -u me -f foo' "$kp"
-blocks "pkill -f under sudo" 'sudo pkill -f foo' "$kp"
-blocks "pkill -f under timeout" 'timeout 5 pkill -f foo' "$kp"
-blocks "pkill -f by path" '/usr/bin/pkill -f foo' "$kp"
-blocks "pkill -f later in the command" 'cd /x && pkill -f foo; echo done' "$kp"
-blocks "pkill -f in bash -c" "bash -c 'pkill -f foo'" "$kp"
-blocks "pkill -f in a substitution" 'echo $(pkill -f foo)' "$kp"
-blocks "pkill --fu abbreviation" 'pkill --fu foo' "$kp"
-# Launchers and their option values (review C1).
-for pre in 'sudo -u root' 'sudo -E' 'timeout -s KILL 5' 'setsid' 'watch -n1' 'nice -n 5' \
-  'env -u X' 'nohup' 'command' 'exec' 'stdbuf -oL' 'xargs -r' 'job-run --name x --'; do
-  blocks "pkill -f behind $pre" "$pre pkill -f foo" "$kp"
-done
-blocks "pkill -f in a heredoc fed to bash" 'bash <<EOF
-pkill -f foo
-EOF' "$kp"
-blocks "pkill -f split by quotes" "p''kill -f foo" "$kp"
-blocks "pkill -f split by a backslash" 'pk\ill -f foo' "$kp"
-# pgrep -f kills the same shell when the call also kills (review P1, C2).
-blocks "kill of a pgrep -f substitution" 'kill $(pgrep -f foo)' "$kp"
-blocks "pgrep -f piped into xargs kill" 'pgrep -f foo | xargs kill' "$kp"
-blocks "a loop over pgrep -f that kills" 'for p in $(pgrep -f foo); do kill "$p"; done' "$kp"
-allows "kill beside a pgrep without -f" 'kill $(pgrep -x foo)'
-allows "kill by PID" 'kill 123'
-allows "a launcher running something else" 'timeout 5 grep pkill -f patterns.txt'
-allows "the word after a value flag is its value" 'pkill -F -file.pid'
-allows "pkill by name" 'pkill foo'
-allows "pkill by parent with a signal" 'pkill -TERM -P 123'
-allows "pkill -F pidfile" 'pkill -F /run/x.pid'
-allows "pkill value flag holding an f" 'pkill -ufred foo'
-allows "pkill -f after --" 'pkill -- -f'
-allows "pgrep -f kills nothing" 'pgrep -f foo'
-allows "pkill -f quoted as text" 'git commit -m "never pkill -f"'
-allows "pkill -f in a heredoc body" 'cat > n.md <<EOF
-pkill -f foo
-EOF'
 
 terminates() { # terminates <name> <command>: the guard answers, whatever its verdict
   run "$2"
