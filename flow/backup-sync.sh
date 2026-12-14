@@ -44,12 +44,15 @@ declare -A SUITES=(
     claude/hooks/name-slice-ask.test.sh claude/hooks/warn-ci-download.test.sh
     claude/hooks/warn-cwd-drift.test.sh claude/hooks/worker-send-refuse.test.sh
     ../tests/disclosure_levels_e2e_test.py
-    ../tests/retired_name_test.py ../tests/retired_engine_test.py"
+    ../tests/retired_name_test.py ../tests/retired_engine_test.py
+    ../tests/permission_flag_test.py"
   ["agy/settings.json"]="
     settings-lint.test.sh install-check.test.sh install-agy.test.sh
-    ../tests/retired_name_test.py ../tests/retired_engine_test.py"
+    ../tests/retired_name_test.py ../tests/retired_engine_test.py
+    ../tests/permission_flag_test.py"
   ["vscode/settings.json"]="
-    ../tests/retired_name_test.py ../tests/retired_engine_test.py"
+    ../tests/retired_name_test.py ../tests/retired_engine_test.py
+    ../tests/permission_flag_test.py"
 )
 
 # "Since the last backup": the blob each repo copy held when it last matched the
