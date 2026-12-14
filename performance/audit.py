@@ -53,7 +53,9 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+# Appended: `all-audits/sweep_numbers.py` loads this file by path, and this
+# directory ahead of its own would shadow its same-named test modules.
+sys.path.append(str(Path(__file__).resolve().parent))
 from perf_base import (
     MAX_LOAD,
     DurationsFailed,
