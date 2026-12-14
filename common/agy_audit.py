@@ -25,6 +25,9 @@ KILL_GRACE = 30
 MAX_SETTINGS_BYTES = 100_000  # one argv string is capped at 128 KiB
 USER_SETTINGS = ".gemini/antigravity-cli/settings.json"
 LISTS = ("allow", "deny", "ask")
+# The shell's mount sandbox holds `~/.cache` and `/tmp` read-only, so `uv` needs a cache in
+# the workspace; `.scratch/` is where an audit already writes.
+UV_CACHE = ".scratch/agy-uv-cache"
 
 
 def user_permissions() -> dict:
@@ -96,7 +99,13 @@ def audit(
             "--settings", audit_settings(),
         ]  # fmt: skip
         with (
-            agy_session.launch_env({**shellcmd.scrubbed_env(), "PWD": repo}) as env,
+            agy_session.launch_env(
+                {
+                    **shellcmd.scrubbed_env(),
+                    "PWD": repo,
+                    "UV_CACHE_DIR": str(Path(repo, UV_CACHE)),
+                }
+            ) as env,
             Path(log).open("w+", errors="replace") as out,
         ):
             started = time.monotonic()
