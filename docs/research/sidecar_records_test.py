@@ -2,16 +2,8 @@
 and line parsers the tally reads."""
 
 import json
-from pathlib import Path
 
 import sidecar_records as records
-
-SHARED_SIDECAR_FIXTURE = (
-    Path(__file__).resolve().parents[2]
-    / "implement"
-    / "fixtures"
-    / "dispositions-sidecar.jsonl"
-)
 
 
 def test_parses_a_findings_sidecar_filename():
@@ -116,11 +108,11 @@ def test_parses_a_valid_handed_back_disposition_line():
     )
 
 
-def test_every_line_of_the_shared_sidecar_fixture_parses():
+def test_every_line_of_the_shared_sidecar_fixture_parses(shared_sidecar_fixture):
     # The fixture is the one example of every outcome the worker
     # writes; a line the tally cannot parse would be counted
     # undisposed.
-    fixture = SHARED_SIDECAR_FIXTURE
+    fixture = shared_sidecar_fixture
     lines = [ln for ln in fixture.read_text().splitlines() if ln.strip()]
     parsed = [records.parse_disposition_line(ln) for ln in lines]
     assert None not in parsed, [

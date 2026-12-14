@@ -9,7 +9,6 @@ import json
 
 import pytest
 import tally_review_axes as t
-from sidecar_records_test import SHARED_SIDECAR_FIXTURE
 
 
 def test_parses_plain_round1_report():
@@ -206,8 +205,10 @@ def test_load_issue_to_pr_override_raises_a_clear_error_on_malformed_json(tmp_pa
     assert "bad.json" in str(e.value)
 
 
-def test_tally_sidecars_counts_the_shared_fixture_with_no_undisposed(tmp_path):
-    fixture = SHARED_SIDECAR_FIXTURE
+def test_tally_sidecars_counts_the_shared_fixture_with_no_undisposed(
+    tmp_path, shared_sidecar_fixture
+):
+    fixture = shared_sidecar_fixture
     ids = [
         json.loads(ln)["id"] for ln in fixture.read_text().splitlines() if ln.strip()
     ]

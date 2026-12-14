@@ -7,8 +7,8 @@ Two jobs, kept separate on purpose:
    join issues to their merged PR (via `gh`, matching a `Closes #N` keyword
    or, when that's absent — the common case in this dataset — the PR's
    `implement-<n>`/`issue-<n>` branch name). All of this is pure and
-   unit-tested in tally_review_axes_test.py and sidecar_records_test.py except the thin `gh` subprocess
-   call itself.
+   unit-tested in tally_review_axes_test.py and sidecar_records_test.py except
+   the thin `gh` subprocess call itself.
 2. Judgement (not here): reading each finding's prose and its disposition in
    the verify report / PR body to classify severity and outcome. That pass
    is done by hand (an agent reading, not a regex) and its results are
