@@ -20,6 +20,9 @@ invoke type (model / slash-only), last-used date, age. Below the table it prints
 **numbered list** of the model-invocable skills unused past the threshold — the
 stale candidates, nothing auto-decided.
 
+In `agy`, run this command and the `--flip` one below with `BypassSandbox: true`:
+its shell sandbox can hide `~/.agents`, depending on the session's read rules.
+
 ## Flip the ones you pick
 
 Staleness is a signal, not a verdict, so the report never flips anything on its own.
@@ -41,11 +44,22 @@ the live tree, so it lists a flipped skill until the workspace merges.
 
 ## How it reads usage
 
-Skill invocations log as `"skill":"<name>"` in Claude Code transcripts under
-`~/.claude/projects/**/*.jsonl` — **including subagent logs nested two dirs deeper**,
-which is why the scan recurses. Last-used = newest timestamp on any line naming the skill.
-"NEVER" means no invocation in retained transcript history (logs get pruned, so treat
-NEVER as "not lately", not "not ever").
+Both harnesses are scanned, and each skill takes the newest timestamp of the
+two.
+
+- **Claude Code**: invocations log as `"skill":"<name>"` under
+  `~/.claude/projects/**/*.jsonl`, **including subagent logs nested two dirs
+  deeper**, which is why the scan recurses.
+- **agy**: the `.system_generated/logs/transcript.jsonl` of each conversation
+  under `~/.gemini/antigravity-cli/brain/`. A slash command names the skill's
+  `SKILL.md` in the user's message; a model invocation is a `read_file` of it.
+  Any such read counts, an audit's included, so an agy date can be newer than
+  the last real use. A read of a workspace's copy does not count.
+
+The line above the table says how many transcripts each gave, and names any
+`agy` one it could not read, with the cause. "NEVER" means no use in retained
+transcript history (logs get pruned, so treat NEVER as "not lately", not "not
+ever").
 
 ## Which numbers to pick
 
