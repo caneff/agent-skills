@@ -133,7 +133,12 @@ def split_report(fork, cap):
             )
             continue
         try:
-            refusals += _judge(fork, old, pieces)
+            found = _judge(fork, old, pieces)
+            refusals += found
+            notes.append(
+                f"check-file-size: judged the split of {old} into "
+                f"{', '.join(pieces)}: {len(found)} refusal(s)"
+            )
         except (SyntaxError, UnicodeDecodeError) as exc:
             notes.append(
                 f"check-file-size: the split of {old} was not judged: a file "

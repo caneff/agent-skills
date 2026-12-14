@@ -52,6 +52,7 @@ def test_a_split_whose_callers_import_from_the_pieces_passes(repo):
     commit(repo)
     code, out = check(repo)
     assert code == 0, out
+    assert "judged the split of big.py into piece.py: 0 refusal(s)" in out
 
 
 def test_a_private_name_imported_across_pieces_names_both_files(repo):
