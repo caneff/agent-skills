@@ -288,4 +288,6 @@ def test_an_entry_with_an_empty_reason_fails_by_name(repo):
     commit(repo)
     code, out = check(repo)
     assert code == 1
-    assert "big.py: listed in tests/file-size-exceptions.txt with an empty reason" in out
+    assert (
+        "big.py: listed in tests/file-size-exceptions.txt with an empty reason" in out
+    )

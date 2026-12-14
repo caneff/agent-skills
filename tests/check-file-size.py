@@ -91,8 +91,7 @@ TEST_RECIPE = (
 )
 MARKDOWN_RECIPE = (
     "move a section read only sometimes into a linked file of its own, one "
-    "whose reader arrives by a condition that is not true on every read"
-    + KEEP_WHOLE
+    "whose reader arrives by a condition that is not true on every read" + KEEP_WHOLE
 )
 OTHER_RECIPE = (
     "move one responsibility into a sourced file or a script of its own, "
