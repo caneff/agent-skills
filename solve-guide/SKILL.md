@@ -296,11 +296,12 @@ The HTML page is the guide. Look at every key idea before handing it over:
 screenshot the copy
 (`shot-scraper <copy> -o ~/.cache/solve-guide/<slug>/guide-check.png --silent`)
 and open the image (`flow/claude/VISUAL-INSPECTION.md` § Judging visual work).
-Then open the copy for Chris in his personal Chrome profile and say which
-key ideas it has:
+Then open the copy for Chris and say which key ideas it has
+(`flow/claude/VISUAL-INSPECTION.md` § Showing me a file; anything but exit 0
+means he does not see it):
 
 ```
-"/mnt/c/Program Files/Google/Chrome/Application/chrome.exe" --profile-directory=Default "$(wslpath -w <copy>)"
+~/.agents/skills/computer-use/foreground-title.sh --show <copy> "<part of the copy's <title>>"
 ```
 
 **A printout only when Chris asks for one.** Add `--pdf` before the `--`:
