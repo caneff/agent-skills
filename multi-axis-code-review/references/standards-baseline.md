@@ -41,3 +41,14 @@ findings ([`sidecar.md`](sidecar.md)), `axis` still `"standards"` and `severity`
 the **Always a judgement call** rule above already says nothing here can be
 `hard`. The caller's disposition joins an `OE` id exactly as it joins an `S`,
 `P`, or `C` one — nothing about the id format is axis-specific.
+
+**The split lens.** When the diff splits a file, or adds a kept-whole entry to a size-exception list, the Standards axis also asks the following, in the terms of [`codebase-design/SKILL.md`](../../codebase-design/SKILL.md). It is a judgement call like the smells; evidence for each question is the five shapes in `docs/research/2026-12-14-ratchet-split-audit.md`.
+
+For each new piece:
+
+- **Few names against much hidden.** Are the names other files import from it few against what it hides? A piece whose interface is nearly as large as its body is shallow.
+- **The deletion test.** Folded back into the original, would any complexity move? If none does, the piece was a pass-through.
+- **A seam that varies.** Does the cut follow something that varies on its own (a second adapter, a retired pass, a language path, a mode entered by a literal command, a behaviour under test)? One adapter is a hypothetical seam.
+- **Import-time state.** Did state set at import become an ordering rule between files (one must load first)? That is interface the split added.
+
+For a kept-whole entry: the reason must name the seam that was tried and the names that would have crossed it. A reason that only says the file is cohesive or large fails the check.

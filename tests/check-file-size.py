@@ -10,22 +10,34 @@ Run from the repo root (`tests/file-size.test.sh` does). Two checks:
 
 - **The change.** A file over the cap that is new, or larger than it was at
   the merge base of HEAD and `<base>` (default: `origin/<default>`, from
-  `origin/HEAD`), fails, listed or not. A rename keeps its old size.
+  `origin/HEAD`), fails, unless the list keeps it whole (`path # reason`);
+  an owed (bare path) entry excuses nothing. A rename keeps its old size.
 - **The tree.** A file over the cap and not listed in
   `tests/file-size-exceptions.txt` fails, and so does a listed path with no
-  over-cap file behind it, so the list only shrinks.
+  over-cap file behind it, so the list only shrinks. An entry whose `#` has
+  no reason after it fails by name.
 
 Capped are code and Markdown: a suffix in `CAPPED`, or no suffix and a `#!`
 first line.
 Exempt: generated and vendored files
-(`docs/agents/review-generated-paths.txt`), anything under a `fixtures` or
-`*_golden` directory, `docs/research/` notes (its code is not exempt) and
-the append-only logs in `LOGS`.
+(`docs/agents/review-generated-paths.txt`), every file under a directory
+named in `.skill-lock.json` (its `skills` keys) or `.extra-skills.json` (its
+keys), the skills copied in from other people's repos, anything under a
+`fixtures` or `*_golden` directory, `docs/research/` notes (its code is not
+exempt) and the append-only logs in `LOGS`.
 
-Exit 0 when it ran and found nothing, 1 otherwise, a base or a list it could
-not read included: a check that did not run is never a pass."""
+- **The split.** A change that takes an over-cap file under it, or drops its
+  entry, and adds files under its directory is judged by
+  `tests/check_split.py`: no other file may still import a moved name from
+  the old file, and no piece may import another's underscore name. A split
+  in a language it does not read prints "not judged".
+
+Exit 0 when it ran and found nothing, 1 otherwise, a base, a list or a lock
+file it could not read or parse included: a check that did not run is never
+a pass."""
 
 import argparse
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -33,6 +45,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
 sys.path.insert(0, str(HERE))
+import check_split
 import shellcmd
 from ratchet_ticket import LIST, entries
 from tracked_scan import is_suite_code
@@ -41,6 +54,8 @@ PREFIX = "check-file-size"
 CAP = 20 * 1024
 GENERATED = "docs/agents/review-generated-paths.txt"
 LOGS = ("docs/agents/friction-log.md",)
+SKILL_LOCK = ".skill-lock.json"
+EXTRA_LOCK = ".extra-skills.json"
 NOTES = "docs/research/"
 CAPPED = frozenset(
     {
@@ -63,17 +78,38 @@ CAPPED = frozenset(
     }
 )
 
+KEEP_WHOLE = (
+    "; or keep it whole: give its line in tests/file-size-exceptions.txt a "
+    "`# reason` naming the seam you tried and the names that would have crossed it"
+)
+SOUND = (
+    "cut only where something varies on its own: a second adapter, a retired "
+    "pass, a separate `AGENTS.md` key with its own callers, a language path, a "
+    "mode entered by a literal command, a behaviour under test"
+)
 SKILL_RECIPE = (
     "move the sections only one branch reads into `references/` files loaded on "
-    "demand, as `implement-spec/references/` does"
+    "demand, as `implement-spec/references/` does; a reference needs a "
+    "condition that is not true on every run, or it is the same text in two "
+    "files; " + SOUND + KEEP_WHOLE
 )
 SOURCE_RECIPE = (
     "split it into deep modules along existing responsibilities (a binary keeps "
-    "a thin `main`), its tests with it"
+    "a thin `main`), its tests with it; " + SOUND + "; the names other files "
+    "import from a piece should be few against what it hides" + KEEP_WHOLE
 )
-TEST_RECIPE = "split by behaviour, following the split of the source it tests"
-MARKDOWN_RECIPE = "move a section read only sometimes into a linked file of its own"
-OTHER_RECIPE = "move one responsibility into a sourced file or a script of its own"
+TEST_RECIPE = (
+    "split by behaviour, following the split of the source it tests; shared "
+    "names go in a helper module, never imported from another test file" + KEEP_WHOLE
+)
+MARKDOWN_RECIPE = (
+    "move a section read only sometimes into a linked file of its own, one "
+    "whose reader arrives by a condition that is not true on every read" + KEEP_WHOLE
+)
+OTHER_RECIPE = (
+    "move one responsibility into a sourced file or a script of its own, "
+    "entered by a mode or command of its own" + KEEP_WHOLE
+)
 SOURCE = (".py", ".rs", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx")
 
 
@@ -110,10 +146,31 @@ def is_capped_kind(path):
         return f.read(2) == b"#!"
 
 
-def is_exempt(path):
+def vendored_dirs():
+    """The directories copied in from other repos, named by the two lock files.
+    A lock file that is missing or unparseable raises, so the check fails
+    instead of reading it as "nothing is vendored"."""
+    names = set()
+    for lock, key in ((SKILL_LOCK, "skills"), (EXTRA_LOCK, None)):
+        try:
+            data = json.loads(Path(lock).read_text())
+            if key:
+                data = data[key]
+            if not isinstance(data, dict):
+                raise TypeError("not an object")
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise shellcmd.CmdError(
+                f"{lock} cannot be read as a lock file: {exc}"
+            ) from exc
+        names.update(data)
+    return names
+
+
+def is_exempt(path, vendored):
     dirs = path.split("/")[:-1]
     return (
-        path in LOGS
+        (dirs and dirs[0] in vendored)
+        or path in LOGS
         or (path.startswith(NOTES) and path.endswith(".md"))
         or any(d == "fixtures" or d.endswith("_golden") for d in dirs)
     )
@@ -132,9 +189,10 @@ def over_cap():
     """`{path: bytes}` of the tracked files the cap applies to that exceed it."""
     listed = git("ls-files", "-z", "--", ".", *generated_excludes()).split("\0")
     found = {}
+    vendored = vendored_dirs()
     for path in filter(None, listed):
         file = Path(path)
-        if is_exempt(path) or file.is_symlink() or not file.is_file():
+        if is_exempt(path, vendored) or file.is_symlink() or not file.is_file():
             continue
         size = file.stat().st_size
         if size > CAP and is_capped_kind(path):
@@ -169,6 +227,8 @@ def problems(base):
     sizes, renames = base_sizes(base)
     for path, size in sorted(big.items()):
         before = sizes.get(renames.get(path, path))
+        if exceptions.get(path):
+            continue
         if before is None:
             why = f"{size} bytes, a new file over the {CAP}-byte cap"
         elif size > before:
@@ -178,12 +238,19 @@ def problems(base):
         else:
             continue
         yield f"{path}: {why}\n  To split it: {recipe(path)}."
-    for path in exceptions:
+    for path, reason in exceptions.items():
+        if reason == "":
+            yield f"{path}: listed in {LIST} with an empty reason; write one or drop the #"
         if path not in big:
             yield (
                 f"{path}: listed in {LIST} but no capped file over {CAP} bytes "
                 "is there; remove the entry"
             )
+
+
+def split_report(base):
+    """`(refusals, notes)` of the split check against the merge base."""
+    return check_split.split_report(git("merge-base", base, "HEAD").strip(), CAP)
 
 
 def main():
@@ -195,13 +262,18 @@ def main():
         print(f"To split {args.recipe}: {recipe(args.recipe)}.")
         return 0
     try:
-        found = list(problems(args.changed or shellcmd.default_branch(".")))
+        base = args.changed or shellcmd.default_branch(".")
+        found = list(problems(base))
+        refusals, notes = split_report(base)
+        found += refusals
     except (OSError, subprocess.CalledProcessError, shellcmd.CmdError) as exc:
         why = getattr(exc, "stderr", None) or exc
         if isinstance(why, bytes):
             why = why.decode(errors="replace").strip()
         print(f"{PREFIX}: cannot judge the file sizes: {why}", file=sys.stderr)
         return 1
+    for line in notes:
+        print(line)
     for line in found:
         print(line, file=sys.stderr)
     if found:
