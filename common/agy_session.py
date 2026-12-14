@@ -20,9 +20,9 @@ through here.
   wall time reached the timeout is refused.
 - Every message ends its material with a random sentinel line, and the model is asked for all of
   them back. A compacted model read its own transcript back with tools and recovered every
-  sentinel, so `verify` also reads `agy`'s transcript: each message whole, no cancelled or
-  compaction step, no step opening with the compaction heading, and, unless the caller allows
-  them, no tool call.
+  sentinel, so `agy_transcript.verify` also reads `agy`'s transcript: each message whole, no
+  cancelled or compaction step, no step opening with the compaction heading, and, unless the
+  caller allows them, no tool call.
 - `agy` runs its tools as it wants (ruled 2026-12-09, #2351): this module asks for no deny rule
   and refuses no run for which tool it called. What holds it to audit work is the callers'
   prompts and where they start it. Without a user-wide deny block headless `agy` runs commands,
@@ -31,9 +31,9 @@ through here.
 
 - A walk (`fresh-eyes --walk`, #2304) reads with tools anywhere on the box. `walk_settings`
   hands `agy` per-session `permissions` that allow every read and deny nothing (ruled
-  2026-12-14, #2637), so no read is stopped. After the run, `verify(walk_cwd=...)` refuses a
-  transcript with a tool call or command line that names a secret store (`secret_why`, its
-  constants `SECRET_*` and `secret_name`; symlinks followed) or a directory with one beneath
+  2026-12-14, #2637), so no read is stopped. After the run, `agy_transcript.verify(walk_cwd=...)`
+  refuses a transcript with a tool call or command line that names a secret store
+  (`secret_why`, its constants `SECRET_*` and `secret_name`; symlinks followed) or a directory with one beneath
   it, after the model read it. It reads a command line's words, not the shell: a secret a
   command reads without naming it (a script, a glob that hides the name,
   `cd x && cat credentials`) is not seen.
@@ -87,7 +87,6 @@ MODEL = "gemini-4-neon-xhigh"
 MAX_MESSAGE_BYTES = 180_000
 MAX_TOTAL_BYTES = 1_150_000
 # How `agy` opens the summary it puts in place of a compacted history.
-COMPACTED = "# Resuming from a compaction"
 # Where `agy` keeps each conversation's own record of what reached the model.
 BRAIN = Path(".gemini") / "antigravity-cli" / "brain"
 TOKEN = Path(".gemini") / "antigravity-cli" / "antigravity-oauth-token"
@@ -102,7 +101,7 @@ QUOTA = re.compile(
 
 # Under each home (HOME, and each Windows user's under WINDOWS_USERS): directories and files
 # holding a login, a key or a token. `~/.gemini` also holds the conversation transcripts,
-# which hold the sentinels `verify` checks.
+# which hold the sentinels `agy_transcript.verify` checks.
 SECRET_HOME_DIRS = (
     ".ssh",
     ".gnupg",
@@ -698,70 +697,3 @@ def secret_read(calls: list, cwd: str) -> str | None:
             if why:
                 return f"a {name} call names {path}, a secret store ({why})"
     return None
-
-
-def verify(
-    result: dict,
-    seen: str,
-    sent: list[str],
-    sentinels: list[str],
-    tools: bool = False,
-    walk_cwd: str | None = None,
-) -> None:
-    """Refuse unless the model saw all of `sent`: every sentinel in `seen` (what its answer
-    listed), and each message whole in `agy`'s transcript with no cancelled or compaction step
-    and, unless `tools`, no tool call. With `walk_cwd` too (a walk, the session's cwd) a tool
-    call may do anything but read a secret store (`secret_read`)."""
-    if walk_cwd is not None and not tools:
-        raise ValueError("verify takes a walk_cwd only with tools")
-    cid = str(result.get("conversation_id") or "")
-    missing = [s for s in sentinels if s not in seen]
-    if missing:
-        raise Refused(
-            f"the answer lists {len(sentinels) - len(missing)} of {len(sentinels)} sentinels, "
-            f"missing {', '.join(missing)}: the model did not see everything "
-            f"(conversation {cid or 'unnamed'})"
-        )
-    if not cid:
-        raise Refused("cannot check the transcript: the result names no conversation")
-    path = (
-        Path.home()
-        / BRAIN
-        / cid
-        / ".system_generated"
-        / "logs"
-        / "transcript_full.jsonl"
-    )
-    try:
-        steps = [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
-        heard = [str(s["content"]) for s in steps if s.get("type") == "USER_INPUT"]
-        kinds = [(str(s.get("type")), str(s.get("status"))) for s in steps]
-        calls = [t for s in steps for t in s.get("tool_calls") or []]
-        used = [str(t.get("name")) for t in calls]
-        # At the start only: a message may quote the heading.
-        resumed = [
-            str(s.get("type"))
-            for s in steps
-            if str(s.get("content") or "").startswith(COMPACTED)
-        ]
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
-        raise Refused(f"cannot check the transcript {path}: {e}") from None
-    for k, message in enumerate(sent, 1):
-        if not any(message in content for content in heard):
-            raise Refused(f"the transcript does not hold message {k} whole: {path}")
-    for kind, status in kinds:
-        if re.search("CHECKPOINT|COMPACT|TRUNCAT", kind) or status == "CANCELED":
-            raise Refused(
-                f"the transcript has a {kind} step with status {status}: {path}"
-            )
-    if resumed:
-        raise Refused(
-            f"the transcript shows a compaction in a {resumed[0]} step: {path}"
-        )
-    # A tool can read the transcript back, sentinels and all.
-    if used and not tools:
-        names = ", ".join(sorted(set(used)))
-        raise Refused(f"the model used a tool ({names}): {path}")
-    problem = None if walk_cwd is None else secret_read(calls, walk_cwd)
-    if problem:
-        raise Refused(f"{problem}: {path}")

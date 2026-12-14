@@ -58,6 +58,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
 import agy_session
+import agy_transcript
 import shellcmd
 from agy_session import MAX_MESSAGE_BYTES, MODEL
 
@@ -284,7 +285,7 @@ def ask(
             result = agy_session.run(
                 sent, work, timeout, turns=turns, budget=budget, settings=settings
             )[-1]
-            agy_session.verify(
+            agy_transcript.verify(
                 result,
                 str(result["response"]),
                 sent,

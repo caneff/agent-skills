@@ -11,6 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agy_session
+import agy_transcript
 
 REASON = (
     "agy not logged in: no refresh token in "
@@ -143,7 +144,7 @@ def transcript(home, calls, cid="c1", sent=("MSG",)):
 def verify(home, calls):
     """None when `verify` accepts the calls: returned so a pass test can assert on it."""
     transcript(home, calls)
-    return agy_session.verify(
+    return agy_transcript.verify(
         {"conversation_id": "c1"}, "S1", ["MSG"], ["S1"], tools=True
     )
 
@@ -176,7 +177,7 @@ def test_a_session_with_tools_is_not_refused_for_what_it_called(home, call):
 
 def walk_verify(home, calls, cwd="/tmp/fresh-eyes-x"):
     transcript(home, calls)
-    return agy_session.verify(
+    return agy_transcript.verify(
         {"conversation_id": "c1"},
         "S1",
         ["MSG"],
@@ -453,13 +454,13 @@ def test_walk_never_reads_an_unreadable_call_as_clean(home, call, why):
 def test_a_sealed_session_does_not_get_walk_reads(home):
     transcript(home, [read("/etc/hostname")])
     with pytest.raises(agy_session.Refused, match="used a tool"):
-        agy_session.verify({"conversation_id": "c1"}, "S1", ["MSG"], ["S1"])
+        agy_transcript.verify({"conversation_id": "c1"}, "S1", ["MSG"], ["S1"])
 
 
 def test_a_walk_cwd_without_tools_is_a_programming_error(home):
     transcript(home, [])
     with pytest.raises(ValueError, match="walk_cwd"):
-        agy_session.verify(
+        agy_transcript.verify(
             {"conversation_id": "c1"}, "S1", ["MSG"], ["S1"], walk_cwd="/tmp/x"
         )
 
