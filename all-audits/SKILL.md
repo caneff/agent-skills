@@ -101,7 +101,7 @@ change column on a repo's first sweep). A number whose source did not run is sho
 as missing, never 0. A test count that met a kind of test file it cannot count
 (`*.test.sh`) is shown as partial, naming the kinds. The full seam is timed only
 on a default sweep (never with `--only` or `--short`) and not when the 1-minute
-load is above `performance/audit.py`'s `MAX_LOAD`; that load is shown beside
+load is above `performance/perf_base.py`'s `MAX_LOAD`; that load is shown beside
 the seconds. `index` and `load` show the stored numbers, recompute none.
 Nothing is gated on them.
 
