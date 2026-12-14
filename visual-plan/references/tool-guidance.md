@@ -15,7 +15,7 @@
 - `create-visual-questions`: use only when the user explicitly asks for a visual
   intake questionnaire, not as `/visual-plan` preflight.
 - `update-visual-plan`: revise content, status, or comments with targeted
-  `contentPatches` (see Core Workflow steps 6-7). Use
+  `contentPatches` (see `SKILL.md` Core Workflow steps 6-7). Use
   `set-visual-render-mode` with `renderMode: "design"` when promoting an
   existing plan to high fidelity, together with deliberate screen HTML/CSS;
   render mode alone only removes sketch treatment. `replace-blocks` and full
@@ -32,7 +32,7 @@
   annotations, and `plan.updatedAt`; it also returns the MDX folder for source
   workflows. Re-read immediately before a destructive write for its concurrency
   fence and again after every write to verify persisted state.
-- `get-plan-feedback`: read unconsumed human feedback (Core Workflow step 5 says when); it
+- `get-plan-feedback`: read unconsumed human feedback (`SKILL.md` Core Workflow step 5 says when); it
   returns grouped threads, exact anchor details, expected resolver, and recent
   review-event payloads so agents can act only on the comments meant for them.
 - `get-plan-blocks`: resolve block tags before authoring — do not memorize tags;

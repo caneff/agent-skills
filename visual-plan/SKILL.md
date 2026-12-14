@@ -212,8 +212,8 @@ forward only the code-research and plan-composition guidance here.
 
 ## Self-Review Before Handoff — read `references/self-review.md`
 
-Run it only for a high-stakes plan (irreversible migration, security-sensitive work)
-or when the user asks for extra rigor. Before running it, read
+Run it only for a high-stakes plan (irreversible migration, security-sensitive
+work) or when the user asks for extra rigor. Before running it, read
 `references/self-review.md` in this skill directory.
 
 ## Visual Surface Choice — read `references/visual-surface.md`
@@ -221,7 +221,7 @@ or when the user asks for extra rigor. Before running it, read
 Before creating a plan, or after reading the source plan, and before changing a
 plan's fidelity, read `references/visual-surface.md` in this skill directory. It
 decides between no visual surface, canvas only, canvas + prototype,
-prototype-first and design-first. Do not add visual chrome by default.
+prototype-first and design-first.
 
 ## Wireframe quality — read `references/wireframe.md`
 
@@ -309,10 +309,13 @@ guidance from Core Workflow; everything hosted is replaced by the local bridge.
 Before acting on any comment from `get-plan-feedback`, read
 `references/comment-anchors.md` in this skill directory.
 
-## Visibility & Sharing — read `references/sharing.md`
+## Visibility & Sharing
 
-Before changing who can see a plan or sharing one, read `references/sharing.md`
-in this skill directory.
+Use `set-resource-visibility` to change who can see a plan (e.g. public, login,
+or org-scoped). Use `share-resource` to grant specific users or roles access
+by email or role. Gate visibility before sharing any plan that covers
+unreleased or private work — default to the narrowest scope that meets the
+review need.
 
 ## Setup & Authentication — read `references/setup.md`
 
