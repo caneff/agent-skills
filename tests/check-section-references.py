@@ -24,6 +24,7 @@ from section_markdown import (
     line_code_spans,
     prose_lines,
 )
+from section_quoted import quoted_pointers
 from section_sources import (
     POSTFIX_PATH,
     SENTENCE_END,
@@ -444,6 +445,13 @@ def main() -> int:
                 (path for path in reversed(named_on_line) if path), None
             )
             latest_named_file = previous_line_named_file or latest_named_file
+
+        for number, name, direction in quoted_pointers(lines):
+            if not any(matches_heading(name, h) for h, _ in headings[source]):
+                failures.append(
+                    f'{source.relative_to(ROOT)}:{number}: see "{name}" {direction}: '
+                    "no such heading in this file"
+                )
 
     failures += source_failures(tracked, headings)
     if failures:

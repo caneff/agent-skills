@@ -37,6 +37,17 @@ file; the name and step locator rules are shared.
 - **Known limits.** Trailing comments in shell, Rust and JavaScript, and
   `/* */` comments, are not read. A file in another repo cannot be named.
 
+## Quoted pointers
+
+A heading of the same file may also be named in quotes: `see "<Heading>" below`
+or `above`, with an optional `the` and `section`. The checker fails one whose
+file has no heading that starts with the name (The name's matching, without the
+ambiguity rule). The pointer may wrap across lines. Only `see` makes a quoted
+phrase a pointer, so a quoted label or message before `below` is not read, and
+neither is a pointer written as code. The same files are exempt as for the
+section sign. Comments and docstrings are not read for this form, and it cannot
+name another file: use the section sign for that.
+
 ## Which file a reference points at
 
 - A `.md` path on the same line names the target; the last one that resolves
