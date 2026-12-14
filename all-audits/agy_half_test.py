@@ -12,6 +12,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent.parent / "common"))
 import agy_half
+import agy_audit
 import agy_session
 import driver_testlib
 import index
@@ -433,7 +434,7 @@ def test_a_crashed_agy_launch_is_that_rows_reason_and_the_sweep_exits_0(tmp_path
     (hook / "sitecustomize.py").write_text(
         f"import sys\nsys.path.insert(0, {str(HERE.parent / 'common')!r})\n"
         "import agy_audit\n"
-        "def audit(*a):\n    raise RuntimeError('boom')\n"
+        "def audit(*a, **k):\n    raise RuntimeError('boom')\n"
         "agy_audit.audit = audit\n"
     )
     r, _, out = _sweep(tmp_path, "dead-code", PYTHONPATH=str(hook))
@@ -473,7 +474,7 @@ def test_a_run_with_no_transcript_is_failed_as_not_checked(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     outcome = _outcomes(out)["dead-code"]
     assert outcome["status"] == "failed", outcome
-    assert outcome["reason"].startswith("sandbox bypass not checked: cannot read ")
+    assert outcome["reason"].startswith("sandbox bypass not checked: cannot check ")
 
 
 def test_a_quota_refusal_that_also_bypassed_still_stops_the_queue(tmp_path):
@@ -495,3 +496,15 @@ def test_the_agy_prompt_forbids_bypassing_the_sandbox(tmp_path):
     sent = " ".join(prompts.read_text().split())
     assert "Never set `BypassSandbox`" in sent
     assert "fails at sandbox setup" in sent
+
+
+def test_a_run_whose_agy_never_started_says_nothing_about_a_bypass(tmp_path):
+    settings = tmp_path / "agyhome" / agy_audit.USER_SETTINGS
+    settings.parent.mkdir(parents=True)
+    settings.write_text("{not json")
+    starts = str(tmp_path / "starts")
+    r, _, out = _sweep(tmp_path, "dead-code", FAKE_AGY_STARTS=starts)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _lines(starts) == []
+    reason = _outcomes(out)["dead-code"]["reason"]
+    assert reason.startswith("cannot read ") and "bypass" not in reason, reason

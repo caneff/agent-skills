@@ -35,13 +35,13 @@ class Backend:
     that runs the child and returns a failure reason or None. It judges the
     exit only; `run_one` checks the manifest, and asks `why_no_manifest(log_path)`
     for the cause of a missing one (None when the log names none). Every run, passed or
-    failed, then goes to `also_wrong(log_path, reason)`, whose answer is reported beside
-    `reason`."""
+    failed, then goes to `also_wrong(log_path)`, whose answer is reported beside its
+    reason."""
 
     name: str
     launch: object
     why_no_manifest: object = lambda log_path: None
-    also_wrong: object = lambda log_path, reason: None
+    also_wrong: object = lambda log_path: None
 
 
 def _claude_launch(prompt, repo, log_path):

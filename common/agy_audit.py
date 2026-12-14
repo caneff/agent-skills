@@ -13,6 +13,7 @@ import signal
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -62,7 +63,13 @@ def audit_settings() -> str:
     return text
 
 
-def audit(prompt: str, repo: str, log: str, timeout: int) -> str | None:
+def audit(
+    prompt: str,
+    repo: str,
+    log: str,
+    timeout: int,
+    on_start: Callable[[], None] = lambda: None,
+) -> str | None:
     """Start one `agy` audit session in `repo`; None on success, else why it failed.
 
     argv is `agy -p <prompt> --model MODEL --output-format json --print-timeout <timeout>s
@@ -70,14 +77,14 @@ def audit(prompt: str, repo: str, log: str, timeout: int) -> str | None:
     ~/.agents/skills or reach the network, probed 2026-12-11) and slash commands left on.
     Its shell commands still run in a mount sandbox, whose mounts follow the session's
     `read_file` and `write_file` rules: with `read_file(*)` allowed and no deny, the shell
-    sees `~/src` and `~/.agents`, shows `~/.ssh` as an empty directory and has no network
-    (probed 2026-12-14). A command can leave the sandbox with `BypassSandbox`, which
+    sees `~/src` and `~/.agents`, shows `~/.ssh` as an empty directory and has no network. A command can leave the sandbox with `BypassSandbox`, which
     `bypass_reason` names. stdout and stderr go to the file `log`. It runs inside
     `launch_env`, so no login means no `agy` process. There is no usage reading and no Budget
     (ruled 2026-12-11). `agy` cancels a turn at its print timeout and still exits 0, so a run
     whose wall time reached `timeout` is a failure; the quota phrases (`agy_session.QUOTA`) count
     only on a failed exit, as in `run`, so an answer that quotes one is not a quota failure; its process group is killed at
-    `timeout + KILL_GRACE`, as `run` does. `run` is unchanged."""
+    `timeout + KILL_GRACE`, as `run` does. `on_start` is called once `agy` is running, so a caller
+    can tell a failed run from one that never started."""
     if len(prompt.encode()) > MAX_AUDIT_PROMPT_BYTES:
         return f"prompt over {MAX_AUDIT_PROMPT_BYTES} bytes: `agy` was not started"
     try:
@@ -102,6 +109,7 @@ def audit(prompt: str, repo: str, log: str, timeout: int) -> str | None:
                 stderr=subprocess.STDOUT,
                 start_new_session=True,
             )
+            on_start()
             hung = False
             try:
                 proc.wait(timeout=timeout + KILL_GRACE)
@@ -146,7 +154,7 @@ def bypass_reason(log: str) -> str | None:
                 pending = [cid]
     if not pending:
         return "sandbox bypass not checked: the log names no conversation"
-    seen, bypassed, unchecked = set(), 0, []
+    root, seen, bypassed, found, unchecked = pending[0], set(), 0, 0, []
     while pending:
         cid = pending.pop()
         if cid in seen:
@@ -160,6 +168,7 @@ def bypass_reason(log: str) -> str | None:
             ]
             calls = [t for s in steps for t in s.get("tool_calls") or []]
             used = [(t.get("name"), t.get("args") or {}) for t in calls]
+            found += len(used)
             bypassed += sum(
                 name == "run_command"
                 and args.get("BypassSandbox") not in (None, False, "false")
@@ -169,7 +178,7 @@ def bypass_reason(log: str) -> str | None:
                 raise ValueError("it holds no step")
             children = [p.stem for p in (system / "subagents").glob("*.json")]
         except (OSError, ValueError, TypeError, AttributeError) as e:
-            unchecked.append(f"cannot read {path}: {e}")
+            unchecked.append(f"cannot check {path}: {e}")
             continue
         spawned = sum(name == "invoke_subagent" for name, _ in used)
         if spawned > len(children):
@@ -178,6 +187,8 @@ def bypass_reason(log: str) -> str | None:
                 f" and records {len(children)} subagents"
             )
         pending += children
+    if not (found or unchecked):  # a renamed key would read as every command sandboxed
+        unchecked.append(f"no tool call found in the transcript of {root}")
     reasons = []
     if bypassed:
         reasons.append(

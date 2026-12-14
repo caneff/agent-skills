@@ -308,7 +308,7 @@ def run_one(
     reason = reason or manifest_failure(manifests_dir, name)
     if reason == NO_MANIFEST:
         reason = backend.why_no_manifest(log_path) or reason
-    also = backend.also_wrong(log_path, reason)
+    also = backend.also_wrong(log_path)
     reason = "; ".join(filter(None, [reason, also])) or None
     if reason:
         report_failure(label, reason, log_path)

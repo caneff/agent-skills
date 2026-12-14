@@ -304,14 +304,14 @@ parent directory was not tried.
 long audit session. Its docstring holds the launch contract: argv, no `--sandbox` flag, the
 timeout and its 30 s grace, no budget, and what it returns. This section keeps the evidence.
 
-Why no `--sandbox` (probed 2026-12-11): a `--sandbox` `agy` command cannot read `~/.agents/skills`
-and cannot reach the network, both of which an audit needs.
+Why no `--sandbox` (probed 2026-12-11): a `--sandbox` `agy` command cannot read
+`~/.agents/skills` and cannot reach the network, both of which an audit needs.
 
 Without the flag the shell still runs in a mount sandbox, and its mounts follow the session's
 `read_file` and `write_file` rules
 ([correction](2026-12-13-agy-full-sweep-measurement.md#correction-the-audits-shell-was-sandboxed-all-along)).
 Under the audit's settings (probed 2026-12-14, `agy_audit.audit` in a scratch directory) the
-shell sees `~/src` and `~/.agents/skills`, runs `auditlib.py`'s file, lists `~/.ssh` as empty
+shell sees `~/src` and `~/.agents/skills`, reads `auditlib.py`, lists `~/.ssh` as empty
 though it holds 5 entries, and has no network (`curl` got no HTTP status).
 
 - A command matching an `ask` rule in `~/.gemini/antigravity-cli/settings.json` (`rm -rf`,

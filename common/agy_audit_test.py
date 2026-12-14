@@ -294,14 +294,14 @@ def test_a_transcript_that_cannot_be_read_is_never_no_bypass(home, written):
         logs = home / agy_session.BRAIN / "c1" / ".system_generated" / "logs"
         (logs / "transcript_full.jsonl").write_text(written)
     why = agy_audit.bypass_reason(answer_log(home))
-    assert why.startswith("sandbox bypass not checked: cannot read "), why
+    assert why.startswith("sandbox bypass not checked: cannot check "), why
     assert "transcript_full.jsonl" in why
 
 
 def test_a_subagent_transcript_that_is_missing_is_not_checked(home):
     transcript(home, "c1", [SPAWN], ["kid"])
     why = agy_audit.bypass_reason(answer_log(home))
-    assert why.startswith("sandbox bypass not checked: cannot read "), why
+    assert why.startswith("sandbox bypass not checked: cannot check "), why
     assert "kid" in why
 
 
@@ -319,7 +319,7 @@ def test_a_bypass_is_still_named_when_another_transcript_cannot_be_read(home):
     transcript(home, "c1", [command(True), SPAWN], ["kid"])
     why = agy_audit.bypass_reason(answer_log(home))
     assert why.startswith("bypassed the sandbox (BypassSandbox on 1 "), why
-    assert "; sandbox bypass not checked: cannot read " in why
+    assert "; sandbox bypass not checked: cannot check " in why
 
 
 @pytest.mark.parametrize(
@@ -334,3 +334,22 @@ def test_a_log_that_names_no_conversation_is_not_checked(home, text):
 def test_a_run_with_no_log_is_not_checked(home):
     why = agy_audit.bypass_reason(str(home / "log"))
     assert why.startswith("sandbox bypass not checked: cannot read "), why
+
+
+def test_a_transcript_in_which_no_tool_call_is_found_is_not_checked(home):
+    transcript(home, "c1")
+    why = agy_audit.bypass_reason(answer_log(home))
+    assert why == (
+        "sandbox bypass not checked: no tool call found in the transcript of c1"
+    )
+
+
+def test_audit_says_when_it_has_started_agy_and_not_before(home, on_path):
+    started = []
+    on_path(fake_agy(home, ""))
+    note = lambda: started.append(True)  # noqa: E731
+    assert agy_audit.audit("p", str(home), str(home / "log"), 5, note) == REASON
+    assert started == []
+    write_token(home)
+    assert agy_audit.audit("p", str(home), str(home / "log"), 5, note) is None
+    assert started == [True]

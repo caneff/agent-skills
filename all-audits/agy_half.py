@@ -61,22 +61,20 @@ def denied_reason(log_path):
     return None
 
 
-def bypass_reason(log_path, reason):
-    """`agy_audit.bypass_reason`, silent for a run already failed with no log: its `agy`
-    was never started."""
-    if reason and not Path(log_path).exists():
-        return None
-    return agy_audit.bypass_reason(log_path)
-
-
 def backend(timeout):
-    """The `agy` audit backend: `agy_audit.audit` with the print `timeout`."""
-    return Backend(
-        AGY_DIR,
-        lambda prompt, repo, log: agy_audit.audit(prompt, repo, log, timeout),
-        denied_reason,
-        bypass_reason,
-    )
+    """The `agy` audit backend: `agy_audit.audit` with the print `timeout`. A run
+    is read for a sandbox bypass only when its `agy` was started."""
+    started = set()
+
+    def launch(prompt, repo, log):
+        return agy_audit.audit(
+            prompt, repo, log, timeout, on_start=lambda: started.add(log)
+        )
+
+    def bypass_reason(log):
+        return agy_audit.bypass_reason(log) if log in started else None
+
+    return Backend(AGY_DIR, launch, denied_reason, bypass_reason)
 
 
 def plan(split, selected, force, gated, decide):
@@ -160,7 +158,7 @@ class Half:
                 )
             except Exception as e:  # never the sweep's failure
                 reason = f"second opinion crashed: {type(e).__name__}: {e}"
-            if reason and reason.split("; ")[0] == QUOTA_REASON:
+            if reason and reason.startswith(QUOTA_REASON):
                 quota.set()
             return _outcome(FAILED, reason) if reason else _outcome(DONE)
 
