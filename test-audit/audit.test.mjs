@@ -15,11 +15,13 @@ import {
   isInteractionOnly,
   isMockTheWorld,
   isTautology,
+  smellsIn,
+} from "./smells.mjs";
+import {
   isVitestFile,
   parseSource,
-  smellsIn,
   testCalls,
-} from "./audit.mjs";
+} from "./syntax.mjs";
 
 function testCallFrom(src) {
   const tree = parseSource(src, "snippet.test.js");

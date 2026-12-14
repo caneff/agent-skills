@@ -12,6 +12,5 @@ implement-spec/agents.py
 implement-spec/closure_test.py
 implement/fix_check_test.py
 multi-axis-code-review/witness-check.test.sh
-test-audit/audit.mjs
 test-audit/audit.py
 tests/all.sh
