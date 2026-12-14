@@ -2,15 +2,13 @@
 how much of a key line is the value.
 """
 
-# ruff: noqa: F811 -- every test takes the imported `repo` fixture by name
-
 from pathlib import Path
 
 import closing_ticket as T
 import closure
 import frontier
 import pytest
-from closing_ticket_test import body, repo  # noqa: F401
+from closing_ticket_testlib import body
 
 
 def test_a_repo_that_declares_no_seam_is_refused(repo):

@@ -4,10 +4,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-from closing_ticket_test import GENERATOR, clean_env, repo  # noqa: F401
+from closing_ticket_testlib import GENERATOR, clean_env
 
 
-def test_the_cli_refuses_when_the_default_branch_cannot_be_read(repo):  # noqa: F811
+def test_the_cli_refuses_when_the_default_branch_cannot_be_read(repo):
     # A fixture under a TMPDIR inside some checkout must still read as no
     # repo: the ceiling stops git's discovery at the fixture's parent.
     root = repo()
