@@ -104,6 +104,18 @@ def guarded(bound, before=""):
             "        p = subprocess.run([sys.executable, 'x.py'])\n"
             "    return p\n",
         ),
+        # nor is any other shape of unread call beside a Python branch
+        *[
+            guarded(
+                "go(1)",
+                "from elsewhere import away\n"
+                "def go(n):\n"
+                "    if n:\n"
+                f"        return {unread}\n"
+                "    return subprocess.run([sys.executable])\n",
+            )
+            for unread in ("away()", "hook.launch()", "launch(args=['node'])")
+        ],
         # a parameter is not the same-named module constant
         guarded(
             "go(['node'])",
