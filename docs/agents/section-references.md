@@ -20,7 +20,7 @@ for the target file; the name and step locator rules are shared.
 
 - **What is read.** Python comments and module, class and function docstrings;
   whole-line `#` comments in shell; whole-line `//`, `///` and `//!` comments in
-  Rust. String literals and heredoc bodies are data. A Python file that does
+  Rust. String literals are data; a `#` line in a shell heredoc body is read as a comment. A Python file that does
   not parse fails. `docs/research/` and `tests/fixtures/` are skipped.
 - **Wrapping.** A block (consecutive comment lines, or a docstring paragraph)
   is folded to one line, so a pointer may wrap anywhere. The name therefore

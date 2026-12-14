@@ -461,7 +461,6 @@ COMMENT_LINE = {
     ".sh": re.compile(r"^\s*#+!?(.*)$"),
     ".rs": re.compile(r"^\s*//[/!]?(.*)$"),
 }
-HEREDOC = re.compile(r"(?<!<)<<(-?)\s*\\?([\"']?)([A-Za-z_]\w*)\2")
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z`(\[])")
 # "<sign> Build of target.md": the file named after the section.
 POSTFIX_PATH = re.compile(r"\s+of\s+`?([~\w./-]+\.md)\b")
@@ -519,21 +518,16 @@ def python_blocks(text: str) -> list[list[tuple[int, str]]]:
 
 
 def line_comment_blocks(text: str, suffix: str) -> list[list[tuple[int, str]]]:
-    """Blocks of whole-line comments in shell or Rust. A heredoc body is data."""
-    numbered = []
-    pending: list[tuple[bool, str]] = []  # (tabs stripped, terminator)
-    for number, line in enumerate(text.splitlines(), 1):
-        if pending:
-            strip_tabs, word = pending[0]
-            if (line.lstrip("\t") if strip_tabs else line) == word:
-                pending.pop(0)
-            continue
-        comment = COMMENT_LINE[suffix].match(line)
-        if comment:
-            numbered.append((number, comment.group(1)))
-        elif suffix == ".sh":
-            pending = [(bool(m.group(1)), m.group(3)) for m in HEREDOC.finditer(line)]
-    return numbered_blocks(numbered)
+    """Blocks of whole-line comments in shell or Rust. A "#" line in a heredoc
+    body is read too: telling one from a quoted "<<" takes a shell parser, and a
+    wrong skip would drop the rest of the file with nothing red."""
+    return numbered_blocks(
+        [
+            (number, comment.group(1))
+            for number, line in enumerate(text.splitlines(), 1)
+            if (comment := COMMENT_LINE[suffix].match(line))
+        ]
+    )
 
 
 def block_failures(
