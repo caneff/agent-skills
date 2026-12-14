@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Sourced by witness-check.sh. Reads `top` and `worktree`, and `witness` when
 # `carry_working_tree` runs. Sets `nm_missing`, which witness-report.sh reads, and defines
 # `prepare` and `carry_working_tree`.

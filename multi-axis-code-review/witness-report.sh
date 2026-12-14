@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Sourced by witness-check.sh after the covering command: reports the outcome under its id and
 # writes the ledger row. Reads `id`, `out`, `root`, `here`, `reached`, `status`, `timed_out`,
 # `limit`, `seconds`, `nm_missing`, `no_ledger`, `ledger_args`, `kind`, `patch`, `file`, `old`
