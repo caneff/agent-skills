@@ -1,5 +1,6 @@
 """What `tracker.GhTracker` and `tracker_memory.MemoryTracker` share: the errors, the label reads
-and `/file-ticket`'s `Blocked by` contract. Callers import these names from `tracker`."""
+and `/file-ticket`'s `Blocked by` contract. The adapters take only public names from here.
+Everyone else imports from `tracker`."""
 
 import importlib
 import re
@@ -43,7 +44,7 @@ def _blocker_ref(blocker, repo=None):
     raise TrackerError(f"blocker {blocker!r} is neither a number nor owner/repo#number")
 
 
-def _blocker_refs(blockers, repo=None):
+def blocker_refs(blockers, repo=None):
     """`blockers` (a list) as `_blocker_ref` writes them; a bare string is refused, not split."""
     if isinstance(blockers, (str, bytes)):
         raise TrackerError("blockers must be a list of numbers or owner/repo#number")
@@ -66,7 +67,7 @@ def with_blocked_by(body, blockers=(), repo=None):
     a call that also passes `blockers` is refused: the body and the edges could then disagree.
     The result is read back by the frontier reader, and a section it cannot read (appended inside
     a code fence the body never closed) is refused, never filed as "no blockers"."""
-    refs = _blocker_refs(blockers, repo)
+    refs = blocker_refs(blockers, repo)
     if _declares_blocked_by(body):
         if refs:
             raise TrackerError(
@@ -84,7 +85,7 @@ def with_blocked_by(body, blockers=(), repo=None):
     return filed
 
 
-def _edge_target(ref):
+def edge_target(ref):
     """What `gh issue edit --add-blocked-by` takes for `ref`: the number, or the URL cross-repo."""
     if ref.startswith("#"):
         return ref[1:]
@@ -92,7 +93,7 @@ def _edge_target(ref):
     return f"https://github.com/{slug}/issues/{number}"
 
 
-def _add_edges(url, refs, add_one):
+def add_edges(url, refs, add_one):
     """Call `add_one(number, ref)` per blocker ref of the issue at `url`; every failure is
     collected and raised together as a `BlockedByEdgeError`."""
     match = re.search(r"/issues/(\d+)\s*$", url.splitlines()[-1])
@@ -108,7 +109,8 @@ def _add_edges(url, refs, add_one):
         raise BlockedByEdgeError(url, failed)
 
 
-def _read_text(path):
+def read_text(path):
+    """The UTF-8 text of the file at `path`; a file that cannot be read raises `TrackerError`."""
     try:
         return Path(path).read_text(encoding="utf-8")
     except OSError as exc:

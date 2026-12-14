@@ -10,7 +10,6 @@ sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent / ".." / "implement-spec"))
 import frontier
 import tracker
-import tracker_core
 from tracker_support import NONE_SECTION, issue, recording
 
 
@@ -324,7 +323,7 @@ def test_a_section_the_frontier_reader_cannot_read_is_refused_not_filed():
     assert calls == []
 
 
-def test_declares_blocked_by_finds_frontier_without_the_test_having_put_it_on_the_path(
+def test_with_blocked_by_finds_frontier_without_the_test_having_put_it_on_the_path(
     monkeypatch,
 ):
     here = Path(tracker.__file__).resolve().parent
@@ -333,5 +332,8 @@ def test_declares_blocked_by_finds_frontier_without_the_test_having_put_it_on_th
         sys, "path", [p for p in sys.path if str(Path(p).resolve()) != spec_dir]
     )
     monkeypatch.delitem(sys.modules, "frontier")
-    assert tracker_core._declares_blocked_by("## Blocked by\n\n- #1\n")
-    assert not tracker_core._declares_blocked_by("no section here\n")
+    declared = "## Blocked by\n\n- #1\n"
+    assert tracker.with_blocked_by(declared) == declared
+    assert tracker.with_blocked_by("no section here\n") == (
+        "no section here\n\n" + NONE_SECTION
+    )

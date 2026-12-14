@@ -6,10 +6,10 @@ import datetime
 from tracker_core import (
     CLAIMED_LABEL,
     TrackerError,
-    _add_edges,
-    _blocker_refs,
-    _read_text,
+    add_edges,
+    blocker_refs,
     labels,
+    read_text,
     with_blocked_by,
 )
 
@@ -139,7 +139,7 @@ class MemoryTracker:
 
     def create_issue(self, title, body, labels, blockers=()):
         self._check("create_issue")
-        refs = _blocker_refs(blockers, self.repo)
+        refs = blocker_refs(blockers, self.repo)
         number = max(self._issues, default=0) + 1
         self._issues[number] = {
             "number": number,
@@ -149,7 +149,7 @@ class MemoryTracker:
             "labels": [{"name": x} for x in labels],
         }
         url = f"https://github.com/{self.repo}/issues/{number}"
-        _add_edges(
+        add_edges(
             url,
             refs,
             lambda n, ref: (
@@ -201,10 +201,10 @@ class MemoryTracker:
             posted[-1]["body"] = body
 
     def create_issue_from_file(self, title, body_file, labels, blockers=()):
-        return self.create_issue(title, _read_text(body_file), labels, blockers)
+        return self.create_issue(title, read_text(body_file), labels, blockers)
 
     def comment_from_file(self, number, body_file):
-        self.comment(number, _read_text(body_file))
+        self.comment(number, read_text(body_file))
 
     def relabel(self, number, add, remove, unassign=None):
         self._check("relabel", number)
