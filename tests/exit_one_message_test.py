@@ -104,11 +104,16 @@ def guarded(bound, before=""):
             "        p = subprocess.run([sys.executable, 'x.py'])\n"
             "    return p\n",
         ),
-        # a parameter is not the same-named local of another function
+        # a parameter is not the same-named module constant
         guarded(
             "go(['node'])",
+            "cmd = [sys.executable]\ndef go(cmd):\n    return subprocess.run(cmd)\n",
+        ),
+        # nor is a global the same-named local of another function
+        guarded(
+            "go()",
             "def other():\n    cmd = [sys.executable]\n"
-            "def go(cmd):\n    return subprocess.run(cmd)\n",
+            "def go():\n    return subprocess.run(cmd)\n",
         ),
         # every binding of the command must be Python
         guarded(
