@@ -14,7 +14,6 @@ create-lmd-page/lmd_driver_test.py
 docs/research/review_ledger_append_test.py
 docs/research/review_ledger_support.py
 docs/research/review_ledger_test.py
-docs/research/tally_review_axes.py
 docs/research/tally_review_axes_test.py
 flow/agy/hooks_test.py
 flow/ccstatusline-table/table_statusline_test.py

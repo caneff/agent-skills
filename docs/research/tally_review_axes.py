@@ -7,7 +7,7 @@ Two jobs, kept separate on purpose:
    join issues to their merged PR (via `gh`, matching a `Closes #N` keyword
    or, when that's absent — the common case in this dataset — the PR's
    `implement-<n>`/`issue-<n>` branch name). All of this is pure and
-   unit-tested in tally_review_axes_test.py except the thin `gh` subprocess
+   unit-tested in tally_review_axes_test.py and sidecar_records_test.py except the thin `gh` subprocess
    call itself.
 2. Judgement (not here): reading each finding's prose and its disposition in
    the verify report / PR body to classify severity and outcome. That pass
@@ -34,9 +34,18 @@ sys.path.insert(
     0, str(Path(__file__).resolve().parent.parent.parent / "multi-axis-code-review")
 )
 from review_cache import REVIEWS_ROOT, fold_repo
-
-ALL_AXES = ("standards", "spec", "correctness")
-AXIS_ALTS = "|".join(ALL_AXES)
+from sidecar_records import (
+    ALL_AXES,
+    AXIS_ALTS,
+    OUTCOME_DETAIL_FIELD,
+    Disposition,
+    Finding,
+    load_jsonl,
+    parse_disposition_line,
+    parse_disposition_sidecar_filename,
+    parse_finding_line,
+    parse_finding_sidecar_filename,
+)
 
 # The `gh` repo each folded repo name lives in, for the merged-PR lookup.
 GH_REPO_FOR = {
@@ -63,66 +72,12 @@ _CLOSES_RE = re.compile(
 )
 _BRANCH_ISSUE_RE = re.compile(r"(?:implement|issue)-(\d+)\b")
 
-# findings-<axis>-<n>.jsonl — one round-1 axis's sidecar.
-_FINDING_SIDECAR_RE = re.compile(rf"^findings-({AXIS_ALTS})-(\d+)\.jsonl$")
-# dispositions-<n>.jsonl — the worker's sidecar, one per issue (the verification
-# pass's, in a legacy sidecar), joining the review's findings across all
-# axes by id.
-_DISPOSITION_SIDECAR_RE = re.compile(r"^dispositions-(\d+)\.jsonl$")
-
-_VALID_SEVERITIES = {"hard", "judgement"}
-# outcome -> the field on that outcome's line that carries its detail
-# (the fixing commit sha / the dispute reason / the ticket a finding was
-# moved onto). `filed`, `handed-back` and `leftover` are the legacy
-# outcomes, still read so their sidecars tally.
-OUTCOME_DETAIL_FIELD = {
-    "fixed": "sha",
-    "disputed": "reason",
-    "moved": "ticket",
-    "filed": "ticket",
-    "handed-back": "command",
-    "leftover": "text",
-}
-# outcome -> the JSON type its detail field must actually be. `filed`'s
-# `ticket` is written unquoted (`"ticket": <n>`) per implement/SKILL.md, so
-# it and `moved`'s are int; every other detail is prose and must be a non-empty str.
-# A str/dict/list slipping through as a "ticket" or a non-str slipping
-# through as a `command`/`sha`/`reason` still tallied under Codex's gate
-# finding — `str(detail)` on a list or dict "worked" and hid the malformed
-# line as if it had parsed cleanly.
-_OUTCOME_DETAIL_TYPE = {
-    "fixed": str,
-    "disputed": str,
-    "moved": int,
-    "filed": int,
-    "handed-back": str,
-    "leftover": str,
-}
-
 
 @dataclass(frozen=True)
 class ReportInfo:
     kind: str  # "round1" | "verify"
     axes: tuple[str, ...]
     issue: int
-
-
-@dataclass(frozen=True)
-class Finding:
-    id: str
-    axis: str
-    severity: str  # "hard" | "judgement"
-    file: str
-    title: str
-
-
-@dataclass(frozen=True)
-class Disposition:
-    id: str
-    # "fixed" | "disputed" | "moved", or a legacy "filed" | "handed-back" |
-    # "leftover"
-    outcome: str
-    detail: str  # the outcome's field per OUTCOME_DETAIL_FIELD, always as str
 
 
 def parse_report_filename(filename: str) -> ReportInfo | None:
@@ -143,99 +98,6 @@ def parse_report_filename(filename: str) -> ReportInfo | None:
         return ReportInfo(kind="verify", axes=axes, issue=int(m.group(2)))
 
     return None
-
-
-def parse_finding_sidecar_filename(filename: str) -> tuple[str, int] | None:
-    """Parse one findings-<axis>-<n>.jsonl basename into (axis, issue)."""
-    m = _FINDING_SIDECAR_RE.match(filename)
-    if not m:
-        return None
-    return m.group(1), int(m.group(2))
-
-
-def parse_disposition_sidecar_filename(filename: str) -> int | None:
-    """Parse one dispositions-<n>.jsonl basename into its issue number."""
-    m = _DISPOSITION_SIDECAR_RE.match(filename)
-    if not m:
-        return None
-    return int(m.group(1))
-
-
-def parse_finding_line(raw: str) -> Finding | None:
-    """Parse one findings-*.jsonl line. Never raises — a malformed or
-    incomplete line returns None instead, so a partial write costs one
-    line, not the file (the sidecar's whole reason to exist)."""
-    try:
-        obj = json.loads(raw)
-    except json.JSONDecodeError:
-        return None
-    if not isinstance(obj, dict):
-        return None
-    fid, axis, severity, file_, title = (
-        obj.get("id"),
-        obj.get("axis"),
-        obj.get("severity"),
-        obj.get("file"),
-        obj.get("title"),
-    )
-    if not all(isinstance(v, str) and v for v in (fid, axis, severity, file_, title)):
-        return None
-    if severity not in _VALID_SEVERITIES:
-        return None
-    return Finding(id=fid, axis=axis, severity=severity, file=file_, title=title)
-
-
-def parse_disposition_line(raw: str) -> Disposition | None:
-    """Parse one dispositions-*.jsonl line. Never raises, same reason as
-    parse_finding_line."""
-    try:
-        obj = json.loads(raw)
-    except json.JSONDecodeError:
-        return None
-    if not isinstance(obj, dict):
-        return None
-    fid, outcome = obj.get("id"), obj.get("outcome")
-    if not (isinstance(fid, str) and fid) or outcome not in OUTCOME_DETAIL_FIELD:
-        return None
-    # Severity is checked for presence only, not against _VALID_SEVERITIES: a
-    # leftover's severity is the reviewer's own word, and Codex and correctness
-    # findings carry `PLAUSIBLE`, `medium` and `low`.
-    if outcome == "leftover" and not all(
-        isinstance(obj.get(key), str) and obj[key]
-        for key in ("file", "title", "severity")
-    ):
-        return None
-    detail = obj.get(OUTCOME_DETAIL_FIELD[outcome])
-    expected = _OUTCOME_DETAIL_TYPE[outcome]
-    if expected is str:
-        if not (isinstance(detail, str) and detail):
-            return None
-    else:  # int — `filed`'s ticket number
-        if not isinstance(detail, int):
-            return None
-    return Disposition(id=fid, outcome=outcome, detail=str(detail))
-
-
-def load_jsonl(path: Path, parse_line) -> list:
-    """Read a sidecar file line by line, skipping blank lines and any line
-    `parse_line` rejects, rather than failing the whole file on one bad
-    write. A file truncated mid multibyte character fails decoding before
-    any line is even seen — that costs this one file, logged to stderr,
-    never the rest of the tally."""
-    try:
-        text = path.read_text()
-    except UnicodeDecodeError as e:
-        print(f"warning: skipping undecodable sidecar {path}: {e}", file=sys.stderr)
-        return []
-    out = []
-    for line in text.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        parsed = parse_line(line)
-        if parsed is not None:
-            out.append(parsed)
-    return out
 
 
 def find_sidecar_files(root: Path = REVIEWS_ROOT) -> list[tuple[str, str]]:
