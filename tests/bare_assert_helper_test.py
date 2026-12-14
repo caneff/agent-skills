@@ -111,6 +111,15 @@ REGISTER = "import pytest\npytest.register_assert_rewrite('stubs')\n"
             {"a/stubs.py": BARE, "a/mid.py": USE, "a/x_test.py": "import mid\n"},
             ["a/stubs.py:2"],
         ),
+        # the chain's far end sorts first, so one pass over the files does not reach it
+        (
+            {
+                "a/aaa.py": BARE,
+                "a/zzz.py": "import aaa\n",
+                "a/x_test.py": "import zzz\n",
+            },
+            ["a/aaa.py:2"],
+        ),
         ({"a/stubs.py": "assert 1, 'why'\n", "a/x_test.py": USE}, []),
         ({"a/stubs.py": BARE}, []),
         ({"a/stubs.py": BARE, "a/use.py": USE}, []),
