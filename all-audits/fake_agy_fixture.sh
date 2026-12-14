@@ -14,6 +14,10 @@
 # FAKE_AGY_STARTS=<file>: every start appends its prompt's first line.
 # FAKE_AGY_FLAGS=<file>: every start appends its argv less the prompt.
 # FAKE_AGY_PROMPTS=<file>: every start appends its whole prompt.
+# Every start prints a JSON answer naming a conversation and writes that
+# conversation's transcript under HOME, as agy does.
+# FAKE_AGY_BYPASS=1: the transcript holds a run_command with BypassSandbox true.
+# FAKE_AGY_NO_TRANSCRIPT=1: write no transcript.
 set -euo pipefail
 prompt="" flags=()
 while [ $# -gt 0 ]; do
@@ -23,6 +27,17 @@ done
 [ -z "${FAKE_AGY_STARTS:-}" ] || printf '%s\n' "$(printf '%s' "$prompt" | head -1)" >>"$FAKE_AGY_STARTS"
 [ -z "${FAKE_AGY_FLAGS:-}" ] || printf '%s\n' "${flags[*]}" >>"$FAKE_AGY_FLAGS"
 [ -z "${FAKE_AGY_PROMPTS:-}" ] || printf '%s\n' "$prompt" >>"$FAKE_AGY_PROMPTS"
+
+conversation="fake-$$"
+printf '{"conversation_id": "%s", "status": "SUCCESS"}\n' "$conversation"
+if [ -z "${FAKE_AGY_NO_TRANSCRIPT:-}" ]; then
+  logs="$HOME/.gemini/antigravity-cli/brain/$conversation/.system_generated/logs"
+  mkdir -p "$logs"
+  bypass=false
+  [ -z "${FAKE_AGY_BYPASS:-}" ] || bypass=true
+  printf '{"tool_calls": [{"name": "run_command", "args": {"CommandLine": "ls", "BypassSandbox": %s}}]}\n' \
+    "$bypass" >"$logs/transcript_full.jsonl"
+fi
 
 [ -z "${FAKE_AGY_SAYS:-}" ] || { echo "a stderr line"; printf '%s\n' "$FAKE_AGY_SAYS"; }
 [ -z "${FAKE_AGY_SLEEP:-}" ] || { sleep "$FAKE_AGY_SLEEP"; exit 0; }

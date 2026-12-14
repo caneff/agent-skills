@@ -1,4 +1,4 @@
-"""The unsandboxed `agy` audit launch (#2478), the long-run counterpart of `agy_session.run`.
+"""The `agy` audit launch (#2478), the long-run counterpart of `agy_session.run`.
 
 Kept beside `agy_session.py`, not in it: that file is over the size cap and may not grow
 (`tests/file-size-exceptions.txt`). It goes through `agy_session.launch_env`, so the login check,
@@ -21,6 +21,7 @@ import shellcmd
 
 MAX_AUDIT_PROMPT_BYTES = 120_000
 KILL_GRACE = 30
+MAX_SETTINGS_BYTES = 100_000  # one argv string is capped at 128 KiB
 USER_SETTINGS = ".gemini/antigravity-cli/settings.json"
 LISTS = ("allow", "deny", "ask")
 
@@ -41,31 +42,37 @@ def user_permissions() -> dict:
     return lists
 
 
-def audit_settings(repo: str) -> str:
+def audit_settings() -> str:
     """This session's `--settings`: the user's rules, plus every read and every MCP tool
-    allowed and `secret_rules` denied. A `--settings` list replaces the user's list of the
-    same name (docs/research/agy-headless-cli-reference.md, section 12), so each carries theirs."""
+    allowed, and no deny rule of its own (ruled 2026-12-14, #2637). A `--settings` list
+    replaces the user's list of the same name
+    (docs/research/agy-headless-cli-reference.md, section 12), so each carries theirs."""
     mine = user_permissions()
     permissions = {
         "allow": [*mine["allow"], "read_file(*)", "mcp(*)"],
-        "deny": [*mine["deny"], *agy_session.secret_rules([repo])],
+        "deny": mine["deny"],
         "ask": mine["ask"],
     }
     text = json.dumps({"permissions": permissions})
-    if len(text.encode()) > agy_session.MAX_SETTINGS_BYTES:
+    if len(text.encode()) > MAX_SETTINGS_BYTES:
         raise agy_session.Refused(
-            f"the audit's permission rules are over {agy_session.MAX_SETTINGS_BYTES} bytes:"
-            " too many user rules or secret-named files in the repo"
+            f"the audit's permission rules are over {MAX_SETTINGS_BYTES} bytes:"
+            " too many user rules"
         )
     return text
 
 
 def audit(prompt: str, repo: str, log: str, timeout: int) -> str | None:
-    """Start one unsandboxed `agy` audit session in `repo`; None on success, else why it failed.
+    """Start one `agy` audit session in `repo`; None on success, else why it failed.
 
     argv is `agy -p <prompt> --model MODEL --output-format json --print-timeout <timeout>s
-    --settings <audit_settings(repo)>`: no `--sandbox` (a sandboxed `agy` cannot read
-    ~/.agents/skills or reach the network, probed 2026-12-11) and slash commands left on. stdout and stderr go to the file `log`. It runs inside
+    --settings <audit_settings()>`: no `--sandbox` (a `--sandbox` `agy` cannot read
+    ~/.agents/skills or reach the network, probed 2026-12-11) and slash commands left on.
+    Its shell commands still run in a mount sandbox, whose mounts follow the session's
+    `read_file` and `write_file` rules: with `read_file(*)` allowed and no deny, the shell
+    sees `~/src` and `~/.agents`, shows `~/.ssh` as an empty directory and has no network
+    (probed 2026-12-14). A command can leave the sandbox with `BypassSandbox`, which
+    `bypass_reason` names. stdout and stderr go to the file `log`. It runs inside
     `launch_env`, so no login means no `agy` process. There is no usage reading and no Budget
     (ruled 2026-12-11). `agy` cancels a turn at its print timeout and still exits 0, so a run
     whose wall time reached `timeout` is a failure; the quota phrases (`agy_session.QUOTA`) count
@@ -79,7 +86,7 @@ def audit(prompt: str, repo: str, log: str, timeout: int) -> str | None:
             "--model", agy_session.MODEL,
             "--output-format", "json",
             "--print-timeout", f"{timeout}s",
-            "--settings", audit_settings(repo),
+            "--settings", audit_settings(),
         ]  # fmt: skip
         with (
             agy_session.launch_env({**shellcmd.scrubbed_env(), "PWD": repo}) as env,
@@ -120,3 +127,62 @@ def audit(prompt: str, repo: str, log: str, timeout: int) -> str | None:
             return "agy quota reached"
         return f"`agy` exited {proc.returncode}"
     return None
+
+
+def bypass_reason(log: str) -> str | None:
+    """Why the run whose `log` this is cannot be shown to have kept every command in its
+    sandbox, or None: a `run_command` call with `BypassSandbox` true in the transcript of the
+    conversation the log's JSON answer names, or of any subagent of it. A transcript that
+    cannot be read, or a subagent with no record, is said to be unchecked, never clean."""
+    try:
+        said = Path(log).read_text(encoding="utf-8", errors="replace")
+    except OSError as e:
+        return f"sandbox bypass not checked: cannot read {log}: {e}"
+    pending = []
+    for line in said.splitlines():
+        with contextlib.suppress(ValueError, KeyError, TypeError):
+            cid = json.loads(line)["conversation_id"]
+            if isinstance(cid, str) and cid:
+                pending = [cid]
+    if not pending:
+        return "sandbox bypass not checked: the log names no conversation"
+    seen, bypassed, unchecked = set(), 0, []
+    while pending:
+        cid = pending.pop()
+        if cid in seen:
+            continue
+        seen.add(cid)
+        system = Path.home() / agy_session.BRAIN / cid / ".system_generated"
+        path = system / "logs" / "transcript_full.jsonl"
+        try:
+            steps = [
+                json.loads(x) for x in path.read_text().splitlines() if x.strip()
+            ]
+            calls = [t for s in steps for t in s.get("tool_calls") or []]
+            used = [(t.get("name"), t.get("args") or {}) for t in calls]
+            bypassed += sum(
+                name == "run_command"
+                and args.get("BypassSandbox") not in (None, False, "false")
+                for name, args in used
+            )
+            if not steps:
+                raise ValueError("it holds no step")
+            children = [p.stem for p in (system / "subagents").glob("*.json")]
+        except (OSError, ValueError, TypeError, AttributeError) as e:
+            unchecked.append(f"cannot read {path}: {e}")
+            continue
+        spawned = sum(name == "invoke_subagent" for name, _ in used)
+        if spawned > len(children):
+            unchecked.append(
+                f"conversation {cid} made {spawned} `invoke_subagent` calls"
+                f" and records {len(children)} subagents"
+            )
+        pending += children
+    reasons = []
+    if bypassed:
+        reasons.append(
+            f"bypassed the sandbox (BypassSandbox on {bypassed} `run_command` calls)"
+        )
+    if unchecked:
+        reasons.append(f"sandbox bypass not checked: {unchecked[0]}")
+    return "; ".join(reasons) or None

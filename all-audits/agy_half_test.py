@@ -441,3 +441,57 @@ def test_a_crashed_agy_launch_is_that_rows_reason_and_the_sweep_exits_0(tmp_path
     reason = "second opinion crashed: RuntimeError: boom"
     assert _outcomes(out)["dead-code"] == {"status": "failed", "reason": reason}
     assert reason in _index(out)
+
+
+def test_a_run_that_bypassed_the_sandbox_is_failed_by_that_name(tmp_path):
+    r, _, out = _sweep(tmp_path, "dead-code", FAKE_AGY_BYPASS="1")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _outcomes(out)["dead-code"] == {
+        "status": "failed",
+        "reason": "bypassed the sandbox (BypassSandbox on 1 `run_command` calls)",
+    }
+    assert not Path(out, "collection", "agy", "dead-code").exists()
+
+
+def test_a_bypass_is_reported_beside_the_denied_action(tmp_path):
+    answer = {"denied_actions": [{"action": "mcp"}]}
+    r, _, out = _sweep(
+        tmp_path,
+        "dead-code",
+        FAKE_AGY_BYPASS="1",
+        FAKE_AGY_NOOP="1",
+        FAKE_AGY_SAYS=json.dumps(answer),
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _outcomes(out)["dead-code"]["reason"] == (
+        "denied: mcp; bypassed the sandbox (BypassSandbox on 1 `run_command` calls)"
+    )
+
+
+def test_a_run_with_no_transcript_is_failed_as_not_checked(tmp_path):
+    r, _, out = _sweep(tmp_path, "dead-code", FAKE_AGY_NO_TRANSCRIPT="1")
+    assert r.returncode == 0, r.stdout + r.stderr
+    outcome = _outcomes(out)["dead-code"]
+    assert outcome["status"] == "failed", outcome
+    assert outcome["reason"].startswith("sandbox bypass not checked: cannot read ")
+
+
+def test_a_quota_refusal_that_also_bypassed_still_stops_the_queue(tmp_path):
+    r, _, out = _sweep(
+        tmp_path,
+        "dead-code,mechanism-audit,performance",
+        FAKE_AGY_QUOTA="1",
+        FAKE_AGY_BYPASS="1",
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    statuses = sorted(o["status"] for o in _outcomes(out).values())
+    assert statuses == ["failed", "skipped", "skipped"]
+
+
+def test_the_agy_prompt_forbids_bypassing_the_sandbox(tmp_path):
+    prompts = tmp_path / "prompts"
+    r, _, _ = _sweep(tmp_path, "dead-code", FAKE_AGY_PROMPTS=str(prompts))
+    assert r.returncode == 0, r.stdout + r.stderr
+    sent = " ".join(prompts.read_text().split())
+    assert "Never set `BypassSandbox`" in sent
+    assert "fails at sandbox setup" in sent

@@ -171,7 +171,7 @@ def test_a_session_with_tools_is_not_refused_for_what_it_called(home, call):
     assert verify(home, [call]) is None
 
 
-# --- walk mode: read anywhere on the box except a deny list of secret stores (#2304) -----------
+# --- walk mode: read anywhere on the box, a named secret store refused after the run (#2304) ---
 
 
 def walk_verify(home, calls, cwd="/tmp/fresh-eyes-x"):
@@ -464,28 +464,8 @@ def test_a_walk_cwd_without_tools_is_a_programming_error(home):
         )
 
 
-def test_walk_settings_allow_reads_and_deny_every_secret_dir_and_file_found(
-    home, tmp_path
-):
-    repo = tmp_path / "repo"
-    (repo / "app").mkdir(parents=True)
-    (repo / ".env").write_text("K=v")
-    (repo / "app" / "credentials.json").write_text("{}")
-    (repo / "credentials").mkdir()
-    (repo / "credentials" / "prod.json").write_text("{}")
-    (repo / "app" / "main.py").write_text("")
-    settings = agy_session.walk_settings([str(repo)])
-    allow, deny = settings["permissions"]["allow"], settings["permissions"]["deny"]
-    assert allow == ["read_file(*)"]
-    assert all(r.startswith("read_file(") for r in deny)  # no tool is denied (#2351)
-    assert f"read_file({home}/.ssh)" in deny
-    assert f"read_file({home}/.config/gh)" in deny
-    assert f"read_file({home}/.gemini)" in deny
-    assert f"read_file({repo}/.env)" in deny
-    assert f"read_file({repo}/app/credentials.json)" in deny
-    assert f"read_file({repo}/credentials)" in deny  # the directory, whole
-    assert not any("main.py" in r or "prod.json" in r for r in deny)
-    assert "read_file(/proc)" in deny
+def test_walk_settings_allow_every_read_and_deny_nothing():
+    assert agy_session.walk_settings() == {"permissions": {"allow": ["read_file(*)"]}}
 
 
 def test_run_passes_session_settings_to_agy(home, tmp_path, monkeypatch):
@@ -521,51 +501,6 @@ def test_run_starts_agy_without_herdr_variables(home, tmp_path, monkeypatch):
     monkeypatch.setenv("HERDR_PANE_ID", "w1:p1")
     agy_session.run(["hi"], str(home), 5)
     assert json.loads((home / "herdr").read_text()) == []
-
-
-def test_walk_settings_skip_source_files_named_after_secrets_and_cache_trees(
-    home, tmp_path
-):
-    repo = tmp_path / "repo"
-    (repo / "lib").mkdir(parents=True)
-    (repo / ".cache" / "x").mkdir(parents=True)
-    (repo / "lib" / "token.py").write_text("")
-    (repo / "lib" / "tokens.css").write_text("")
-    (repo / "lib" / "server.key").write_text("")
-    (repo / ".cache" / "x" / ".env").write_text("")
-    deny = agy_session.walk_settings([str(repo)])["permissions"]["deny"]
-    assert f"read_file({repo}/lib/server.key)" in deny
-    assert not any("token.py" in r or "tokens.css" in r or ".cache" in r for r in deny)
-
-
-def test_walk_settings_deny_the_session_dir_whole_and_do_not_list_its_files(home):
-    sessions = home / ".claude" / "sessions"
-    sessions.mkdir(parents=True)
-    (sessions / "1.abc.key").write_text("")
-    deny = agy_session.walk_settings([str(home / ".claude")])["permissions"]["deny"]
-    assert f"read_file({sessions})" in deny
-    assert not any(r.endswith(".key)") for r in deny)
-
-
-def test_walk_settings_refuse_rules_too_big_for_one_argument(
-    home, tmp_path, monkeypatch
-):
-    monkeypatch.setattr(agy_session, "MAX_SETTINGS_BYTES", 10)
-    with pytest.raises(agy_session.Refused, match="too many secret-named files"):
-        agy_session.walk_settings([str(tmp_path)])
-
-
-def test_walk_settings_deny_a_directory_the_scan_cannot_read(home, tmp_path):
-    repo = tmp_path / "repo"
-    (repo / "locked").mkdir(parents=True)
-    (repo / "locked").chmod(0)
-    try:
-        if os.access(repo / "locked", os.R_OK):  # running as root
-            pytest.skip("root reads a mode 0 directory")
-        deny = agy_session.walk_settings([str(repo)])["permissions"]["deny"]
-    finally:
-        (repo / "locked").chmod(0o755)
-    assert f"read_file({repo}/locked)" in deny
 
 
 def test_the_model_is_neon_at_whatever_effort():

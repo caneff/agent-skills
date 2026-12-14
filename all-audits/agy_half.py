@@ -40,6 +40,8 @@ AGY_PROMPT_INSTRUCTION = (
     " `git clean`, `git reset --hard`): this run cannot answer, so such a command is"
     " refused and ends your session before the manifest is written. Leave any file"
     " your tools create, `.venv` included."
+    " Never set `BypassSandbox` on a command. When a command fails at sandbox setup, stop"
+    " and say so."
 )
 
 
@@ -59,12 +61,21 @@ def denied_reason(log_path):
     return None
 
 
+def bypass_reason(log_path, reason):
+    """`agy_audit.bypass_reason`, silent for a run already failed with no log: its `agy`
+    was never started."""
+    if reason and not Path(log_path).exists():
+        return None
+    return agy_audit.bypass_reason(log_path)
+
+
 def backend(timeout):
     """The `agy` audit backend: `agy_audit.audit` with the print `timeout`."""
     return Backend(
         AGY_DIR,
         lambda prompt, repo, log: agy_audit.audit(prompt, repo, log, timeout),
         denied_reason,
+        bypass_reason,
     )
 
 
@@ -149,7 +160,7 @@ class Half:
                 )
             except Exception as e:  # never the sweep's failure
                 reason = f"second opinion crashed: {type(e).__name__}: {e}"
-            if reason == QUOTA_REASON:
+            if reason and reason.split("; ")[0] == QUOTA_REASON:
                 quota.set()
             return _outcome(FAILED, reason) if reason else _outcome(DONE)
 

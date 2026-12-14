@@ -32,8 +32,8 @@ it makes the model draft a plan and wait for approval instead of answering.
 
 `--walk` (#2304) sends no files: the question is a scenario ("you are a slice worker on
 spec-<p>; walk implement/SKILL.md ..."), one skill per run, and the model opens what the files
-point to with its read tools, anywhere on the box except the secret stores
-(`common/agy_session.py`: the list, and how it is enforced before the launch and checked after).
+point to with its read tools, anywhere on the box. A run whose transcript names a secret store
+is refused (`common/agy_session.py`: the list, and what the check sees).
 The same `agy` empty directory, `--sandbox`, floor and budget apply. The sealed
 bundle stays for a question whose whole subject fits in it.
 
@@ -191,13 +191,6 @@ def walk_messages(question: str, root: Path) -> tuple[list[str], list[str]]:
         raise Refusal(str(exc)) from None
 
 
-def walk_roots(root: Path) -> list[str]:
-    """Where `walk_settings` looks for secret-named files: the repo and the trees a skill points
-    into."""
-    home = Path.home()
-    return [str(root), *(str(home / d) for d in (".agents", ".claude", "src"))]
-
-
 def default_files(root: Path) -> list[Path]:
     out = shellcmd.git(["ls-files", "-z", "--", "*.md"], cwd=root).stdout
     return [
@@ -278,16 +271,15 @@ def ask(
     sentinels: list[str],
     timeout: int,
     budget: agy_session.Budget,
-    roots: list[str] | None = None,
+    walk: bool = False,
 ) -> tuple[dict, list[dict]]:
     """The answer of one `agy` session over `sent`, in an empty directory, once the model is
     shown to have seen all of it and used no tool, and each message's tokens; or Refusal.
-    With `roots` (a walk, the trees `walk_settings` scans for secrets) the model reads with tools anywhere but a secret store, and the
-    transcript must show it did (`common/agy_session.py`)."""
+    With `walk` the model reads with tools, and the transcript must show it named no secret
+    store (`common/agy_session.py`)."""
     turns = []
-    walk = roots is not None
     try:
-        settings = agy_session.walk_settings(roots) if walk else None
+        settings = agy_session.walk_settings() if walk else None
         with tempfile.TemporaryDirectory(prefix="fresh-eyes-") as work:
             result = agy_session.run(
                 sent, work, timeout, turns=turns, budget=budget, settings=settings
@@ -342,8 +334,8 @@ def note(
     usage = json.dumps(result.get("usage"))
     if walk:
         mode = (
-            "- Mode: walk. The model read with its tools anywhere on the box except\n"
-            "  secret stores; the transcript's calls and command lines name none\n"
+            "- Mode: walk. The model read with its tools anywhere on the box; the\n"
+            "  transcript's calls and command lines name no secret store\n"
             "- Completeness check passed: the sentinel came back, and the transcript holds\n"
             "  the message whole, with no cancelled or compaction step\n"
         )
@@ -444,7 +436,7 @@ def run(args: argparse.Namespace) -> Path:
         sentinels,
         args.timeout_seconds,
         budget,
-        walk_roots(root) if args.walk else None,
+        args.walk,
     )
     names = [name for name, _ in files]
     text = note(

@@ -25,7 +25,7 @@ What a green run does NOT cover (the seam, `bash tests/all.sh`, is blind to it):
 - whether a model follows GRILLING.md or FINDING-BACKENDS.md, or an audit's
   prose under the no-subagent line;
 - a real agy child near its print timeout on a large repo, and the checkout it
-  leaves behind (the launch is unsandboxed);
+  leaves behind (the launch passes no `--sandbox`);
 - the harness behaviours around a run (#925).
 """
 
