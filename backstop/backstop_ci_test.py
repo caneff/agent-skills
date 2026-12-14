@@ -13,8 +13,6 @@ from backstop_sandbox import (
 
 # A repo with CI: the caller names its full-gate workflow with `--workflow`.
 WORKFLOW = "on:\n  pull_request:\n  schedule:\n    - cron: '17 3 * * *'\njobs: {}\n"
-
-
 GATE = ("--workflow", "ci.yml")
 
 

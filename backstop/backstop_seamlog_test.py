@@ -1,5 +1,5 @@
-"""What a night reports from the seam log: CPU overruns, the always-on count and
-the time budget. Harness and seam: `backstop_sandbox`.
+"""What a night reports from the seam log: CPU overruns, the always-on count
+and the time budget. Harness and seam: `backstop_sandbox`.
 """
 
 from backstop_sandbox import (
