@@ -38,20 +38,30 @@ def newdir(tmp_path_factory):
     return lambda: tmp_path_factory.mktemp("d")
 
 
+def stub_home(d, token="refresh-token"):
+    """The env of a gate run with `d` as `HOME` and a stub `agy`, the only thing on `PATH`; `agy` is
+    logged in with `token`, or has no token file when it is None."""
+    bindir = d / "bin"
+    bindir.mkdir()
+    install_agy(bindir)
+    if token is not None:
+        write_agy_token(d, token)
+    return {"HOME": str(d), "PATH": str(bindir)}
+
+
+def gate_run(env, *args):
+    return subprocess.run(
+        [sys.executable, GATE, *args], env=env, capture_output=True, text=True
+    )
+
+
 def run(newdir, cache, *args):
     """(exit status, stdout) with `cache` (a dict, a str, or None) as the cache file and a stub
     `agy`, the only thing on `PATH`, that fails."""
     d = newdir()
     if cache is not None:
         put_cache(d, cache)
-    bindir = d / "bin"
-    bindir.mkdir()
-    install_agy(bindir)
-    write_agy_token(d)
-    env = {"HOME": str(d), "PATH": str(bindir)}
-    p = subprocess.run(
-        [sys.executable, GATE, *args], env=env, capture_output=True, text=True
-    )
+    p = gate_run(stub_home(d), *args)
     return p.returncode, p.stdout
 
 
@@ -61,16 +71,10 @@ def run_live(newdir, stale_cache, live, *args):
     Returns (exit status, stdout, the cache file's content after the run)."""
     d = newdir()
     path = put_cache(d, stale_cache)
-    bindir = d / "bin"
-    bindir.mkdir()
-    install_agy(bindir)
-    write_agy_token(d)
-    env = {"HOME": str(d), "PATH": str(bindir)}
+    env = stub_home(d)
     if live is not None:
         env["FAKE_AGY"] = live if isinstance(live, str) else json.dumps(live)
-    p = subprocess.run(
-        [sys.executable, GATE, *args], env=env, capture_output=True, text=True
-    )
+    p = gate_run(env, *args)
     assert (d / "agy-called").exists(), f"the live read missed the stub: {p.stdout!r}"
     return p.returncode, p.stdout, json.loads(path.read_text())
 
@@ -89,13 +93,9 @@ def test_percent_of_an_unused_week_is_zero_at_epoch_zero(newdir):
 
 def test_the_live_read_starts_agy_without_herdr_variables(newdir):
     d = newdir()
-    bindir = d / "bin"
-    bindir.mkdir()
-    install_agy(bindir)
-    write_agy_token(d)
-    env = {"HOME": str(d), "PATH": str(bindir), "HERDR_PANE_ID": "w1:p1"}
+    env = stub_home(d) | {"HERDR_PANE_ID": "w1:p1"}
     env["FAKE_AGY"] = json.dumps(reply(buckets(5)))
-    subprocess.run([sys.executable, GATE, "--percent"], env=env, capture_output=True)
+    gate_run(env, "--percent")
     assert json.loads((d / "agy-herdr").read_text()) == []
 
 
@@ -184,16 +184,9 @@ def run_login(newdir, token, *args, live=None):
     recording stub `agy`, with a token file when `token` (the refresh token text, or None for no
     file)."""
     d = newdir()
-    bindir = d / "bin"
-    bindir.mkdir()
-    install_agy(bindir)
-    if token is not None:
-        write_agy_token(d, token)
-    env = {"HOME": str(d), "PATH": str(bindir)}
+    env = stub_home(d, token)
     env["FAKE_AGY"] = json.dumps(reply(buckets(weekly=12)) if live is None else live)
-    p = subprocess.run(
-        [sys.executable, GATE, *args], env=env, capture_output=True, text=True
-    )
+    p = gate_run(env, *args)
     called = d / "agy-called"
     calls = called.read_text().splitlines() if called.exists() else []
     return p.returncode, p.stdout, calls, d / CACHE_REL
@@ -234,20 +227,8 @@ def test_a_refresh_whose_cache_write_failed_is_30_even_beside_an_older_cache(new
         0o500
     )  # the directory takes no new file, so the atomic write fails
     try:
-        bindir = d / "bin"
-        bindir.mkdir()
-        install_agy(bindir)
-        write_agy_token(d)
-        p = subprocess.run(
-            [sys.executable, GATE, "--refresh"],
-            env={
-                "HOME": str(d),
-                "PATH": str(bindir),
-                "FAKE_AGY": json.dumps(reply(buckets())),
-            },
-            capture_output=True,
-            text=True,
-        )
+        env = stub_home(d) | {"FAKE_AGY": json.dumps(reply(buckets()))}
+        p = gate_run(env, "--refresh")
     finally:
         older.parent.chmod(0o700)
     assert (p.returncode, "was not written" in p.stdout) == (30, True), p.stdout
