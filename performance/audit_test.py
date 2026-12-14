@@ -12,14 +12,9 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
-from audit import (
-    DurationsFailed,
-    LoadTooHigh,
-    cost_rows,
-    parse_junit,
-    pattern_rows,
-    run_audit,
-)
+from perf_base import DurationsFailed, LoadTooHigh
+from perf_cost import cost_rows, parse_junit, run_audit
+from perf_patterns import pattern_rows
 from performance_audit_test_support import FIX, NOW, recorded_durations
 
 
@@ -232,7 +227,7 @@ def test_a_while_loop_that_rebinds_the_parsed_name_is_not_a_repeated_parse(tmp_p
 
 # --- tool latency and shipped runtime (#2080): stubbed clock and runner ---
 
-from audit import (
+from perf_timing import (
     repo_name,
     runtime_rows,
     time_command,

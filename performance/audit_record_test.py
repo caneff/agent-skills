@@ -14,17 +14,10 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
-from audit import (
-    DurationsFailed,
-    await_stamp,
-    context_sole_covers,
-    read_recording,
-    record,
-    sweep_id,
-)
-from audit import (
-    parse_junit as _parse_junit,
-)
+from perf_base import DurationsFailed
+from perf_cost import context_sole_covers
+from perf_cost import parse_junit as _parse_junit
+from perf_record import await_stamp, read_recording, record, sweep_id
 from performance_audit_test_support import FIX, HERE, NOW, recorded_durations
 
 # --- the recording directory: `--record` stamps it, `--recording` reads it ---

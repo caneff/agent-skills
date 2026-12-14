@@ -38,7 +38,7 @@ Not in the short set.
   over repeated runs. `extra.median`, `extra.worst`, `extra.runs`, and the load.
 - `shipped-runtime` — one metric of the repo's timing script against its
   baseline. `extra.seconds`, `extra.baseline`, `extra.ratio`, and the load.
-- `no-timing-script` — a shipping repo (`SHIPPING_REPOS` in `audit.py`, the
+- `no-timing-script` — a shipping repo (`SHIPPING_REPOS` in `perf_timing.py`, the
   list's one home) that holds no `perf-baseline.json` naming a script. One
   row, and nothing else from the shipped-runtime lens. The timing script
   itself is a ticket in that repo, never this audit's work.
@@ -69,7 +69,7 @@ says in one row when there is no Python to read.
    ```sh
    python3 ~/.agents/skills/performance/audit.py --check-load
    ```
-   Exit 3 is a refusal: the 1-minute load is above `MAX_LOAD` in `audit.py`
+   Exit 3 is a refusal: the 1-minute load is above `MAX_LOAD` in `perf_base.py`
    (the ceiling's one home), so report `performance: refused: <its line>` and
    stop. Timings from a busy box are not reported, and the audit changes no
    limit to get a number.
@@ -79,7 +79,7 @@ says in one row when there is no Python to read.
      run the suite: crap-audit's run is the recording. Pass your manifest path
      as `--sweep`. When the sweep's `plan.json` shows crap-audit was not
      started, the lens says so at once and waits for nothing; otherwise
-     `audit.py` waits up to `WAIT_SECONDS` (540 s) for
+     `audit.py` waits up to `WAIT_SECONDS` (540 s, in `perf_record.py`) for
      `.scratch/crap-audit/run.json` stamped with this sweep, reads its
      `junit.xml`, its load and its coverage contexts, and refuses a stamp from
      any other sweep. Run step 4 with a Bash timeout of 600000 ms. When no

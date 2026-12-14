@@ -36,8 +36,8 @@ from seam_declaration import command_of, declaration
 
 
 def _performance_audit():
-    """`performance/audit.py`, the one home of the load limit a timing is
-    refused above. Loaded by path: every audit's module is `audit.py`."""
+    """`performance/audit.py`, with the load check a timing is refused by.
+    Loaded by path: every audit's module is `audit.py`."""
     path = Path(_HERE, os.pardir, "performance", "audit.py")
     spec = importlib.util.spec_from_file_location("performance_audit", path)
     module = importlib.util.module_from_spec(spec)
