@@ -349,9 +349,8 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
                 )
                 else drain_config.REASON_CHARS,
             )
-            if isinstance(exc, drain_errors.SeamRed) and exc.main_failed:
-                reason = drain_errors.SeamReason(reason)
-                reason.on_main = exc.on_main
+            if isinstance(exc, drain_errors.SeamRed):
+                reason = drain_errors.SeamReason(reason, exc)
             also = []
             if len(resumed_agents) > prompted:
                 also.append("prompted it to continue while idle with no PR")

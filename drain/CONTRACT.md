@@ -101,15 +101,20 @@ declares a `Narrowed` line gets that run's listing, or `not checked` with
 nothing run where the section names no command that only lists (#2240), as one
 `selector:` comment on the PR, posted before the command, as the lane's merge
 step does (#1593).
-A run that exits non-zero, `DEFER_EXIT` apart, is compared with the same command on main
-(#2622, `main_red.py`), the extra runs' included: a red scenario on main must not read as
-the PR's break. main's run is current main plus one commit marking each path the PR changes
-as changed, so a command narrowed by the diff selects there what it selected on the PR; a
-path the PR adds is not on main. The two outputs' `FAIL <name>` and `PASS <name>` lines
-split the PR's failures into `already red on main <sha>:`, `red only on the PR:` and
-`main's run did not report:` (red on main too, but the name on neither line). A main run
-that cannot be made or exits `DEFER_EXIT` reads `main not checked:`, never a pass. The split
-is part of the failure's reason, and nothing about the gate changes: a red PR never merges.
+A run that exits non-zero, `DEFER_EXIT` apart, is compared with the same
+command on main (#2622, `main_red.py`), the extra runs' included: a red
+scenario on main must not read as the PR's break. main's run is current main
+plus one commit marking each path the PR changes as changed (the executable bit
+set, or one newline on a file that already has it), so a command narrowed by
+the diff selects there what it selected on the PR; a path the PR adds is not on
+main. A check that reads file modes or trailing blank lines can go red from the
+mark itself. The two outputs' `FAIL <name>` and `PASS <name>` lines split the
+PR's failures into `already red on main <sha>:`, `red only on the PR:` and
+`main's run did not report:` (main is red, and the name is on neither line). A
+main run that cannot be made or exits `DEFER_EXIT` reads `main not checked:`,
+never a pass, and a second try reuses a run already made. The split is part of
+the failure's reason, and nothing about the gate changes: a red PR never
+merges.
 A section that declares no command merges nothing. No full seam runs in
 drain: the nightly backstop (`backstop/`) is the only full run.
 A section that names an **extra run** (#2211;
@@ -184,18 +189,19 @@ re-run once (`gh run rerun <run> --failed`, #2403), since a runner fault (a fail
 fetch) is a red check with no code failure: drain logs `re-ran failed checks on <pr>: run
 <id>` and settles again, and only a check still red is a failed bundle. One re-run per
 head sha; a failed check with no Actions run behind it is a failed bundle at once.
-A bundle that fails, other than idle or blocked with no PR (the resume was its try),
-is given one more try by prompting the same worker with
-the reason (waiting for it to start working before it looks again); a second
-failure closes the worker's pane, labels the anchor and every claimed ticket
-`ready-for-human`, keeps the worktree, and the loop moves on. The comment gives the last
-failure and, under `What was tried:`, one line per try (#2631): how it was run, the commits
-the worker added in it, drain's resume prompt or re-run of a failed check, and what it
-ended on. A ticket whose workspace is kept is never picked again until that
+A bundle that fails, other than idle or blocked with no PR (the resume was its
+try), is given one more try by prompting the same worker with the reason
+(waiting for it to start working before it looks again); a second failure
+closes the worker's pane, labels the anchor and every claimed ticket
+`ready-for-human`, keeps the worktree, and the loop moves on. The comment gives
+the last failure and, under `What was tried:`, one line per try (#2631): how it
+was run, the commits the worker added in it, drain's resume prompt or re-run of
+a failed check, and what it ended on.
+A ticket whose workspace is kept is never picked again until that
 workspace is removed. Two bundles in a row handed to Chris stop the loop
-instead: that is the environment failing (auth, quota, herdr), not the tickets, unless one
-of those bundles' gate commands also failed on main, when the stop line names what is
-already red there.
+instead: that is the environment failing (auth, quota, herdr), not the
+tickets, unless one of those bundles has a failure already red on main, when
+the stop line names those and the PRs' own.
 The worker's brief names the controller `drain`, which no session bears;
 what a worker does then is in
 `implement/references/controller-variants.md` § Controller variants: no

@@ -68,6 +68,12 @@ def defer_seam(sb, *lines):
     )
 
 
+def handed(sb, n=1):
+    """Ticket `n`'s one hand-over comment."""
+    (comment,) = sb.handed_comment(n)
+    return comment
+
+
 def deferred_notes(sb, pr=101):
     return [
         b

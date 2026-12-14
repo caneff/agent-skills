@@ -35,21 +35,23 @@ def consecutive_failure_stop(ctx, failures, handed=()):
     red = [
         r for _, r in handed[-failures:] if isinstance(r, drain_errors.SeamReason)
     ]
-    if red:
-        on_main = list(dict.fromkeys(n for r in red for n in r.on_main))
-        what = (
-            f"already red on main: {main_red.names(on_main)}"
-            if on_main
-            else "the gate command fails on main too"
-        )
+    on_main = list(dict.fromkeys(n for r in red for n in r.on_main))
+    if on_main:
+        only_pr = list(dict.fromkeys(n for r in red for n in r.only_pr))
+        theirs = f"; red only on the PRs: {main_red.names(only_pr)}" if only_pr else ""
         return (
-            f"{failures} bundles in a row went to Chris; {what} (fix main first; each "
-            f"`handed to Chris:` line says which failures are the PR's). Logs in {ctx.log_dir}."
+            f"{failures} bundles in a row went to Chris; already red on main: "
+            f"{main_red.names(on_main)}{theirs} (fix main first). Logs in {ctx.log_dir}."
         )
+    also = (
+        " The gate command also exited non-zero on main; check main."
+        if any(r.main_failed for r in red)
+        else ""
+    )
     return (
         f"{failures} bundles in a row went to Chris; the environment is the likelier "
         f"cause (auth, quota, herdr, implement-dispatch). Check `herdr agent list` and the "
-        f"logs in {ctx.log_dir}."
+        f"logs in {ctx.log_dir}.{also}"
     )
 
 

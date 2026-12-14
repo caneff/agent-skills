@@ -5,10 +5,7 @@ By hand, from the primary checkout, after the merge-step run went red (`merge-se
 `main_red.py --root . --main origin/<default> --head <sha> --command "<cmd>" --log <red run's
 output>`, which prints the same split.
 
-main's run is not plain main: a command narrowed by the diff would select nothing there and pass.
-It is main plus one commit that marks each path the PR changes as changed without altering what it
-does (the executable bit set, or one newline on a file that already has it), so `origin/<default>`
-differs from it in the PR's paths. A path the PR adds is not on main and is left out.
+How main's run is built, and what each label means, is that file's.
 """
 
 import argparse
@@ -17,8 +14,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / "common"))
+for _dir in ("drain", "implement-spec", "implement", "common"):
+    sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / _dir))
 
+import drain_config
 import scratch_run
 import shellcmd
 from scratch_run import one_line
@@ -28,7 +27,8 @@ from scratch_run import one_line
 _RESULT = re.compile(r"^(FAIL|PASS):?[ \t]+(.+?)[ \t]*$", re.MULTILINE)
 _TIMING = re.compile(r"\s*\([^()]*\d(?:\.\d+)?m?s\b[^()]*\)$")
 NAMES_SHOWN = 8
-NOT_NOW = 75
+# main's runs already made by this process, so a second try does not pay for one again
+_RUNS = {}
 
 
 def results(text):
@@ -41,14 +41,18 @@ def results(text):
     return list(found["FAIL"]), list(found["PASS"])
 
 
-def marked_main(root, main, head):
-    """The sha of main plus one commit that marks the paths `head` changes as changed."""
-    paths = shellcmd.git(
+def changed_paths(root, main, head):
+    out = shellcmd.git(
         ["diff", "--name-only", "--no-renames", "-z", f"{main}...{head}"], cwd=root
-    ).stdout.split("\0")
+    ).stdout
+    return tuple(filter(None, out.split("\0")))
+
+
+def marked_main(root, main, paths):
+    """The sha of main plus one commit that marks `paths` as changed."""
     scratch = tempfile.mkdtemp(prefix="main-red-")
     with shellcmd.scratch_worktree(root, main, scratch):
-        for path in filter(None, paths):
+        for path in paths:
             file = Path(scratch, path)
             if file.is_symlink() or not file.is_file():
                 continue
@@ -72,20 +76,23 @@ def names(items):
 
 
 def split(failed, main_code, main_text, main):
-    """`(line, on_main)`: what a red run whose output named `failed` owes to main, whose run of
-    the same command exited `main_code` printing `main_text`."""
+    """`(line, on_main, only_pr)`: what a red run whose output named `failed` owes to main, whose
+    run of the same command exited `main_code` printing `main_text`."""
     sha = main[:12]
-    if main_code == NOT_NOW:
-        return f"main not checked: its run at {sha} exited {NOT_NOW} (not now)", []
+    if main_code == drain_config.DEFER_EXIT:
+        why = f"its run at {sha} exited {main_code} (not now)"
+        return f"main not checked: {why}", [], []
     main_failed, main_passed = results(main_text)
     if not main_code:
         if not failed:
-            return f"the same command passes on main {sha}", []
-        return f"red only on the PR: {names(failed)} (main's run at {sha} passed)", []
+            return f"the same command passes on main {sha}", [], []
+        line = f"red only on the PR: {names(failed)} (main's run at {sha} passed)"
+        return line, [], failed
     if not failed:
         return (
             f"the command also fails on main {sha}; the PR's run prints no `FAIL <name>` "
             "line to compare",
+            [],
             [],
         )
     on_main = [n for n in failed if n in main_failed]
@@ -100,31 +107,49 @@ def split(failed, main_code, main_text, main):
         )
         if found
     ]
-    return "; ".join(parts), on_main
+    return "; ".join(parts), on_main, only_pr
+
+
+def run_main(root, main, paths, command, log, timeout, env):
+    """`(exit code, output)` of `command` on the marked main, made once per process for the
+    same sha, paths and command. A run that could not be made raises, and is not kept."""
+    key = (root, main, paths, command, env)
+    if key not in _RUNS:
+        code = 0
+        try:
+            scratch_run.run_in_scratch_tree(
+                root, marked_main(root, main, paths), env + command, log, timeout
+            )
+        except scratch_run.ScratchError as exc:
+            if exc.code is None:
+                raise
+            code = exc.code
+        text = Path(log).read_text(errors="replace")
+        if code == drain_config.DEFER_EXIT:
+            return code, text  # "not now" is no answer to keep
+        _RUNS[key] = code, text
+    return _RUNS[key]
 
 
 def compare(root, main, head, command, pr_text, log, timeout, env=""):
-    """`(line, on_main, main_failed)` for a red run of `command` on `head` merged into `main`
-    whose output was `pr_text`. main's run writes to `log`; `env` is shell run before the
+    """`(line, on_main, only_pr, main_failed)` for a red run of `command` on `head` merged into
+    `main` whose output was `pr_text`. main's run writes to `log`; `env` is shell run before the
     command. A main run that cannot be made is said, never read as main passing."""
     failed, _ = results(pr_text)
-    code = 0
     try:
-        scratch_run.run_in_scratch_tree(
-            root, marked_main(root, main, head), env + command, log, timeout
+        code, text = run_main(
+            root,
+            main,
+            changed_paths(root, main, head),
+            command,
+            log,
+            timeout,
+            env,
         )
-    except scratch_run.ScratchError as exc:
-        if exc.code is None:
-            return f"main not checked: {one_line(exc, 150)}", [], False
-        code = exc.code
-    except (shellcmd.CmdError, OSError) as exc:
-        return f"main not checked: {one_line(exc, 150)}", [], False
-    try:
-        text = Path(log).read_text(errors="replace")
-    except OSError as exc:
-        return f"main not checked: {one_line(exc, 150)}", [], False
-    line, on_main = split(failed, code, text, main)
-    return line, on_main, code not in (0, NOT_NOW)
+    except (scratch_run.ScratchError, shellcmd.CmdError, OSError) as exc:
+        return f"main not checked: {one_line(exc, 150)}", [], [], False
+    line, on_main, only_pr = split(failed, code, text, main)
+    return line, on_main, only_pr, code not in (0, drain_config.DEFER_EXIT)
 
 
 def main(argv=None):
@@ -135,14 +160,14 @@ def main(argv=None):
     sha = shellcmd.git(["rev-parse", args.main], cwd=args.root).stdout.strip()
     with tempfile.NamedTemporaryFile(prefix="main-red-", suffix=".log", delete=False) as f:
         main_log = f.name
-    line, _, _ = compare(
+    line, *_ = compare(
         args.root,
         sha,
         args.head,
         args.command,
         Path(args.log).read_text(errors="replace"),
         main_log,
-        3 * 60 * 60,
+        drain_config.WALL_CLOCK_SECONDS,
     )
     print(line)
     print(f"main's run: {main_log}")

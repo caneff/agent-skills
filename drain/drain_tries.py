@@ -32,7 +32,15 @@ def commits(ctx, branch, since):
         if since is None:
             raise drain_errors.DrainError("no start sha")
         out = drain_shell.git(
-            ["log", "--reverse", "--format=%h %s", f"{since}..{branch}", "--"],
+            # not main's commits, which a worker's merge or rebase brings along
+            [
+                "log",
+                "--reverse",
+                "--format=%h %s",
+                f"{since}..{branch}",
+                f"^{ctx.default}",
+                "--",
+            ],
             cwd=ctx.root,
         )
     except (drain_errors.DrainError, OSError) as exc:

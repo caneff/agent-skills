@@ -3,11 +3,7 @@ sandbox: `drain/drain_sandbox.py`.
 """
 
 import drain_tries
-
-
-def handed(sb, n=1):
-    (comment,) = sb.handed_comment(n)
-    return comment
+from drain_testlib import handed
 
 
 def tried_lines(comment):
@@ -55,3 +51,17 @@ def test_commits_that_cannot_be_read_are_said_not_counted_as_none(sb):
     assert drain_tries.commits(ctx, "no-such-branch", "0" * 40).startswith(
         "commits unread: "
     )
+
+
+def test_mains_commits_a_worker_merged_in_are_not_listed_as_its_own(sb):
+    ctx = type("Ctx", (), {"root": sb.repo, "default": "origin/main"})()
+    sb.git(sb.repo, "checkout", "-q", "-b", "implement-1", "origin/main")
+    since = drain_tries.head(ctx, "implement-1")
+    sb.git(sb.repo, "commit", "-q", "--allow-empty", "-m", "mine")
+    sb.git(sb.repo, "checkout", "-q", "main")
+    sb.git(sb.repo, "commit", "-q", "--allow-empty", "-m", "theirs")
+    sb.git(sb.repo, "push", "-q", "origin", "main")
+    sb.git(sb.repo, "checkout", "-q", "implement-1")
+    sb.git(sb.repo, "merge", "-q", "--no-ff", "-m", "merge main", "origin/main")
+    said = drain_tries.commits(ctx, "implement-1", since)
+    assert "mine" in said and "merge main" in said and "theirs" not in said, said

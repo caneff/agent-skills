@@ -29,18 +29,23 @@ def is_malformed_parent(exc):
 
 class SeamRed(DrainError):
     """The merge's command ran and exited non-zero. `on_main` names the failures already red on
-    main; `main_failed` says main's run of the same command was red at all (#2622)."""
+    main, `only_pr` those red only on the PR; `main_failed` says main's run of the same command
+    was red at all (#2622)."""
 
-    def __init__(self, message, on_main=(), main_failed=False):
+    def __init__(self, message, on_main=(), only_pr=(), main_failed=False):
         super().__init__(message)
-        self.on_main, self.main_failed = list(on_main), main_failed
+        self.on_main, self.only_pr = list(on_main), list(only_pr)
+        self.main_failed = main_failed
 
 
 class SeamReason(str):
-    """The hand-off reason of a `SeamRed` whose command also failed on main: the stop line
-    then names that instead of blaming the environment."""
+    """The hand-off reason of a `SeamRed`, carrying what the stop line says of main."""
 
-    on_main = ()
+    def __new__(cls, text, red):
+        reason = super().__new__(cls, text)
+        reason.on_main, reason.only_pr = red.on_main, red.only_pr
+        reason.main_failed = red.main_failed
+        return reason
 
 
 class Deferred(Exception):
