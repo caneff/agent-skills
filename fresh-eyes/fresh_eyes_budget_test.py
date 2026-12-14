@@ -10,9 +10,12 @@ import importlib.util
 import json
 import re
 import subprocess
+import sys
 import threading
 import time
+from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import agy_session
 import pytest
 from fresh_eyes_support import (

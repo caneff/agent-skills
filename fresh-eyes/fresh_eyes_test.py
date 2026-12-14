@@ -8,9 +8,12 @@ Seam: the script as a command, run inside a temporary git repo
 
 import json
 import re
+import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "implement"))
 import agy_session
 import pytest
 from fresh_eyes_support import (
@@ -362,4 +365,20 @@ def test_no_login_starts_no_agy_and_says_so(world):
     assert "agy not logged in: no refresh token in" in proc.stderr, proc.stderr
     assert "launch refused" not in proc.stderr, proc.stderr  # the plain login line
     assert world.calls() == []
+    assert world.notes() == []
+
+
+def test_a_bundle_tells_the_model_its_role_is_audit_only(world):
+    world.run()
+    said = " ".join(world.sent()[0].split())
+    assert "audit and advisory role" in said
+    assert "do not write, edit or create code or files" in said
+    assert "Do not use tools" in said  # `verify` refuses a bundle run that calls one
+
+
+def test_a_bundle_run_still_refuses_any_tool_call(world):
+    world.env["FAKE_MODE"] = "read-elsewhere"
+    proc = world.run()
+    assert proc.returncode == 1 and "used a tool" in proc.stderr
+    assert "Traceback" not in proc.stderr, proc.stderr
     assert world.notes() == []

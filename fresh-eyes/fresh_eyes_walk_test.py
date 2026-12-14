@@ -9,8 +9,6 @@ from fresh_eyes_support import (
     usage,
 )
 
-# --- --walk: Gemini reads with tools, walking a scenario (#2304) ---------------------------------
-
 SCENARIO = (
     "You are a slice worker on spec-9: walk implement/SKILL.md and say where you stop."
 )
@@ -41,14 +39,6 @@ def test_a_walk_tells_the_model_to_read_with_its_tools_and_not_to_write(world):
     assert "audit and advisory role" in said
     assert "do not write, edit or create code or files" in said
     assert "may run read-only commands" in said
-
-
-def test_a_bundle_tells_the_model_its_role_is_audit_only(world):
-    world.run()
-    said = " ".join(world.sent()[0].split())
-    assert "audit and advisory role" in said
-    assert "do not write, edit or create code or files" in said
-    assert "Do not use tools" in said  # `verify` refuses a bundle run that calls one
 
 
 def test_a_walk_runs_in_an_empty_directory_with_session_permissions(world):
@@ -84,14 +74,6 @@ def test_a_walk_is_not_refused_for_the_tools_it_called(world):
     proc = walked(world, "write-tool")
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert len(world.notes()) == 1
-
-
-def test_a_bundle_run_still_refuses_any_tool_call(world):
-    world.env["FAKE_MODE"] = "read-elsewhere"
-    proc = world.run()
-    assert proc.returncode == 1 and "used a tool" in proc.stderr
-    assert "Traceback" not in proc.stderr, proc.stderr
-    assert world.notes() == []
 
 
 def test_a_walk_below_the_floor_is_refused_like_a_bundle(world):

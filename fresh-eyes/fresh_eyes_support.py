@@ -1,3 +1,4 @@
+# test-only: the fresh_eyes_*test.py suites' helper
 """The world the `fresh_eyes_*test.py` suites run `fresh_eyes.py` in.
 
 Every run gets `HOME` set to a temporary directory and a stub `agy` as the
