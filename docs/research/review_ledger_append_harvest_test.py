@@ -1,6 +1,8 @@
 """Tests for a `review_ledger.py harvest` that follows an `append`: the rows,
 costs, outcomes and credit the appended rows hold must survive it."""
 
+import pytest
+from review_ledger_appender import Appender
 from review_ledger_support import (
     SKILLS_PROJ,
     finding,
@@ -9,6 +11,11 @@ from review_ledger_support import (
     write_jsonl,
     wt,
 )
+
+
+@pytest.fixture
+def ap(tmp_path):
+    return Appender(tmp_path)
 
 
 class TestHarvestAfterAppend:

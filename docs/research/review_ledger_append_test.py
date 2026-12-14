@@ -10,6 +10,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from review_ledger_appender import Appender
 from review_ledger_support import (
     SCRIPT,
     SKILLS_PROJ,
@@ -19,6 +20,11 @@ from review_ledger_support import (
     write_jsonl,
     wt,
 )
+
+
+@pytest.fixture
+def ap(tmp_path):
+    return Appender(tmp_path)
 
 
 class TestAppendRow:
