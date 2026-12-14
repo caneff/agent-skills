@@ -171,9 +171,7 @@ def test_a_door_hold_ends_the_run_of_failures_and_its_words_alone_do_not_2424(
     monkeypatch,
 ):
     monkeypatch.setattr(drain_shell, "say", lambda text: None)
-    monkeypatch.setattr(
-        drain_work, "hand_to_chris", lambda ctx, anchor, reason, kind: [anchor]
-    )
+    monkeypatch.setattr(drain_work, "hand_to_chris", lambda ctx, anchor, *_: [anchor])
     ctx = type("Ctx", (), {"log_dir": "/logs"})()
     prog = drain.Progress(None)
     prog.failures = 1

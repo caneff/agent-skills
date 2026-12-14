@@ -20,20 +20,36 @@ import drain_finish
 import drain_shell
 import drain_work
 import drain_worker
+import main_red
 import owners
 import shellcmd
 import tracker
 from scratch_run import one_line
 
 
-def consecutive_failure_stop(ctx, failures):
-    """The stop reason once `failures` bundles in a row went to Chris, else `None`."""
+def consecutive_failure_stop(ctx, failures, handed=()):
+    """The stop reason once `failures` bundles in a row went to Chris, else `None`. `handed`
+    is every bundle handed over so far, `(tickets, reason)`."""
     if failures < drain_config.MAX_CONSECUTIVE_FAILURES:
         return None
+    red = [r for _, r in handed[-failures:] if isinstance(r, drain_errors.SeamReason)]
+    on_main = list(dict.fromkeys(n for r in red for n in r.on_main))
+    if on_main:
+        only_pr = list(dict.fromkeys(n for r in red for n in r.only_pr))
+        theirs = f"; red only on the PRs: {main_red.names(only_pr)}" if only_pr else ""
+        return (
+            f"{failures} bundles in a row went to Chris; already red on main: "
+            f"{main_red.names(on_main)}{theirs} (fix main first). Logs in {ctx.log_dir}."
+        )
+    also = (
+        " The gate command also exited non-zero on main; check main."
+        if any(r.main_failed for r in red)
+        else ""
+    )
     return (
         f"{failures} bundles in a row went to Chris; the environment is the likelier "
         f"cause (auth, quota, herdr, implement-dispatch). Check `herdr agent list` and the "
-        f"logs in {ctx.log_dir}."
+        f"logs in {ctx.log_dir}.{also}"
     )
 
 
@@ -54,6 +70,7 @@ class Progress:
         self.skipped = {}
         self.failures, self.done, self.want = 0, 0, want
         self.preflight = False  # the `unresolved at start:` lines are out
+        self.tries = []  # the failed tries of the bundle in flight, for its hand-over
         self.started = []  # the tickets of a bundle whose start line is out and whose end line is not
         self.told = set()  # stranded slices already named this drain
         # the anchors this drain has taken up: added before `work()`, so none is taken twice, bar a
@@ -176,7 +193,7 @@ def record_bundle(ctx, prog, anchor, kind, results, reason):
         # A failed deploy stops the run after the merges already made (#1726).
         stops = [drain_finish.say_deploy(result) for result in results]
         return next((stop for stop in stops if stop), None)
-    bundle = drain_work.hand_to_chris(ctx, anchor, reason, kind)
+    bundle = drain_work.hand_to_chris(ctx, anchor, reason, kind, prog.tries)
     drain_shell.say(
         f"bundle ended: {drain_shell.refs(bundle)}  handed to Chris: {reason}"
     )
@@ -186,7 +203,7 @@ def record_bundle(ctx, prog, anchor, kind, results, reason):
     prog.failures = (
         0 if isinstance(reason, drain_errors.DoorReason) else prog.failures + 1
     )
-    return consecutive_failure_stop(ctx, prog.failures)
+    return consecutive_failure_stop(ctx, prog.failures, prog.handed)
 
 
 def drain(ctx, limit, limit_name):
@@ -216,9 +233,10 @@ def drain(ctx, limit, limit_name):
                 break
             anchor, kind, resumed, others = pick
             prog.ended.add(anchor)
+            prog.tries.clear()
             try:
                 results, reason = drain_work.work(
-                    ctx, anchor, others, resumed, prog.started, kind
+                    ctx, anchor, others, resumed, prog.started, kind, prog.tries
                 )
             except drain_errors.ReadFailed as exc:
                 if (

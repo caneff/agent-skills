@@ -46,7 +46,7 @@ def test_record_bundle_files_results_resets_failures_and_hands_a_failed_bundle_t
     monkeypatch.setattr(
         drain_work,
         "hand_to_chris",
-        lambda ctx, anchor, reason, kind: [anchor, anchor + 1],
+        lambda ctx, anchor, *_: [anchor, anchor + 1],
     )
     prog = drain.Progress(None)
     prog.started.append(1)
@@ -68,9 +68,9 @@ def test_a_failed_hand_off_still_prints_the_bundle_ended_line_for_the_stopped_bu
 ):
     said = []
     monkeypatch.setattr(drain_shell, "say", said.append)
-    monkeypatch.setattr(drain, "consecutive_failure_stop", lambda ctx, failures: None)
+    monkeypatch.setattr(drain, "consecutive_failure_stop", lambda *_: None)
 
-    def refuse(ctx, anchor, reason, kind):
+    def refuse(ctx, anchor, *_):
         raise drain_errors.DrainError("gh issue edit failed: HTTP 502")
 
     monkeypatch.setattr(drain_work, "hand_to_chris", refuse)
@@ -100,7 +100,7 @@ def test_a_failed_hand_off_still_prints_the_bundle_ended_line_for_the_stopped_bu
     monkeypatch.setattr(
         drain_work,
         "work",
-        lambda ctx, anchor, others, resumed, started, kind: (
+        lambda ctx, anchor, others, resumed, started, *_: (
             started.append(1),
             (None, "red seam"),
         )[1],

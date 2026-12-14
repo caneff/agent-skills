@@ -51,6 +51,8 @@ def count_note(k):
 
 
 BUNDLE_MAX = 8
+# The merge command's "not now" exit (#2035), sysexits.h's `EX_TEMPFAIL`.
+DEFER_EXIT = 75
 MAX_CONSECUTIVE_FAILURES = 2
 
 
