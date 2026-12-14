@@ -277,6 +277,9 @@ slices) and take the resume path below, never `runfile.py start`.
    that sends it back to work), since the PR stays open through the fix round,
    and records it again on the next "PR up".
 
+   Before you ask the Claude Code docs how a subagent behaves, read
+   `~/.agents/skills/docs/research/2026-12-13-pane-removal-feasibility.md`.
+
    **A slice runs as a subagent** (#2381), inside this session and with no
    pane. The pane path above is the fallback: a one-slice spec's slice (it has
    no integration branch, so `--subagent` refuses it), and a slice whose
@@ -285,10 +288,7 @@ slices) and take the resume path below, never `runfile.py start`.
    the pane dispatch: `gh issue edit <n> --repo <owner/name> --remove-label
    in-progress --add-label ready-for-agent --remove-assignee @me` (a
    `ready-for-human` slice kept its own label at the claim: leave out
-   `--add-label`). Before you ask the Claude Code docs how a subagent behaves,
-   read
-   `~/.agents/skills/docs/research/2026-12-13-pane-removal-feasibility.md`.
-   For every other slice, step 8's lines change like this:
+   `--add-label`). For every other slice, step 8's lines change like this:
 
    - **Prep.** Run the pick's `command` line with `--subagent` added. It
      claims the clump, records the slice base and prints the slice prompt; it
