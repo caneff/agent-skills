@@ -8,6 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import frontier_fetch
+from closing_ticket_testlib import DECLARED
 
 
 @pytest.fixture(autouse=True)
@@ -29,3 +30,16 @@ def empty_live(tmp_path):
     path = tmp_path / "empty-live.json"
     path.write_text("[]")
     return str(path)
+
+
+@pytest.fixture
+def repo(tmp_path_factory):
+    """Make a fixture repo dir holding `agents` as its AGENTS.md (none if None)."""
+
+    def make(agents=DECLARED):
+        root = tmp_path_factory.mktemp("fixture")
+        if agents is not None:
+            (root / "AGENTS.md").write_text(agents)
+        return str(root)
+
+    return make

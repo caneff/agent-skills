@@ -24,7 +24,6 @@ fresh-eyes/fresh_eyes_test.py
 humanizer/SKILL.md
 implement-spec/SKILL.md
 implement-spec/agents.py
-implement-spec/closing_ticket_test.py
 implement-spec/closure.py
 implement-spec/closure_test.py
 implement/fix_check_test.py
