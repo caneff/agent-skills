@@ -14,6 +14,7 @@ from section_markdown import (
     paragraphs,
     prose_lines,
 )
+from section_sources import fold
 
 # Only "see" makes a quoted phrase a pointer: a quoted label or message
 # followed by "below" ('marked "for a PR" below') names no section.
@@ -49,10 +50,9 @@ def named_pointers(
 ) -> list[tuple[int, str, str]]:
     """(line number, file, quoted name) for each file named with a quoted name
     right after it in a block of (line number, text), folded to one line."""
-    folded = " ".join(text for _, text in block)
-    starts = [0, *accumulate(len(text) + 1 for _, text in block[:-1])]
+    folded, line_of = fold(block)
     return [
-        (block[bisect_right(starts, path.start()) - 1][0], path.group(1), quoted[1])
+        (line_of(path.start()), path.group(1), quoted[1])
         for path in path_pattern.finditer(folded)
         if not path.group(1).startswith("//")  # the tail of a URL
         and (quoted := AFTER_PATH.match(folded, path.end()))

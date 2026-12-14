@@ -7,6 +7,9 @@ import ast
 import io
 import re
 import tokenize
+from bisect import bisect_right
+from collections.abc import Callable
+from itertools import accumulate
 from pathlib import Path
 
 SOURCE_SUFFIXES = (".py", ".sh", ".rs", ".js", ".mjs")
@@ -19,7 +22,7 @@ COMMENT_LINE[".js"] = COMMENT_LINE[".mjs"] = COMMENT_LINE[".rs"]
 SENTENCE_END = re.compile(
     r"(?<=[.!?])(?<![a-z]\.[a-z]\.)(?<!\bvs\.)(?<!\bcf\.)\s+(?=[A-Z`(\[])"
 )
-DOCSTRING_OPEN = re.compile(r"""^[rRuU]?(\"\"\"|'''|"|')""")
+DOCSTRING_CLOSE = re.compile(r"""(\"\"\"|'''|["'])$""")
 # "<sign> Build of target.md": the file named after the section.
 POSTFIX_PATH = re.compile(r"\s+of\s+`?([~\w./-]+\.md)\b")
 
@@ -56,7 +59,6 @@ def python_blocks(text: str) -> list[list[tuple[int, str]]]:
             trailing.add(token.start[0])
     # A trailing comment starts a block, which the lines under it may continue.
     blocks = numbered_blocks(comments, frozenset(trailing))
-    lines = text.splitlines()
     for node in ast.walk(ast.parse(text)):
         if not isinstance(
             node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
@@ -68,18 +70,12 @@ def python_blocks(text: str) -> list[list[tuple[int, str]]]:
             and isinstance(first.value, ast.Constant)
             and isinstance(first.value.value, str)
         ):
-            numbered = [
-                (number, lines[number - 1].strip())
-                for number in range(first.lineno, first.end_lineno + 1)
-            ]
-            # Only the docstring's own delimiters come off: a quote that ends
-            # or starts a line inside it is part of a quoted name.
-            if opening := DOCSTRING_OPEN.match(numbered[0][1]):
-                number, line = numbered[0]
-                numbered[0] = (number, line[opening.end() :])
-                number, line = numbered[-1]
-                numbered[-1] = (number, line.removesuffix(opening.group(1)))
-            blocks += numbered_blocks(numbered)
+            # The string's own source, so a docstring on its "def" line is read
+            # alone. Only its closing delimiter comes off: any other quote
+            # belongs to the text, such as a quoted name ending a line.
+            segment = ast.get_source_segment(text, first.value) or ""
+            body = DOCSTRING_CLOSE.sub("", segment).split("\n")
+            blocks += numbered_blocks(list(enumerate(body, first.value.lineno)))
     return blocks
 
 
@@ -109,3 +105,10 @@ def source_kind(path: Path) -> str | None:
         if name in first:
             return kind
     return None
+
+
+def fold(block: list[tuple[int, str]]) -> tuple[str, Callable[[int], int]]:
+    """A block as one line, and the source line number of an offset in it."""
+    folded = " ".join(text for _, text in block)
+    starts = [0, *accumulate(len(text) + 1 for _, text in block[:-1])]
+    return folded, lambda offset: block[bisect_right(starts, offset) - 1][0]

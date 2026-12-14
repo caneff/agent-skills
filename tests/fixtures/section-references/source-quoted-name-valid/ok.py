@@ -10,3 +10,13 @@ def f():
     """
     # A string is data: the pointer below is not in a comment.
     return 'target.md "Gone"', "target.md", "Gone"
+
+
+class X: """See target.md § Build"""
+
+
+def g(): """Reads target.md "Build"."""  # trailing: nothing
+
+
+def h():
+    r"""Raw, target.md § Build"""

@@ -93,7 +93,9 @@ for pair in \
   'quoted-other-file-invalid|source.md:3: see "Python path" below: no such heading in this file' \
   'quoted-later-line-invalid|source.md:4: see "Gone" below: no such heading in this file' \
   'quoted-empty-name-invalid|source.md:3: see "." below: no such heading in this file' \
-  'source-quoted-name-invalid|bad.mjs:1: target.md "Gone reach": no such heading or bold lead-in' \
+  'source-quoted-name-invalid|bad.mjs:2: target.md "Gone reach": no such heading or bold lead-in' \
+  'source-quoted-comma-invalid|bad.sh:1: target.md "Gone": no such heading or bold lead-in' \
+  'source-quoted-code-span-invalid|bad.sh:1: target.md "Gone": no such heading or bold lead-in' \
   'source-quoted-midline-invalid|bad.sh:1: target.md "mid-line bold": no such heading or bold lead-in' \
   'source-quoted-fenced-invalid|bad.sh:1: target.md "Fenced lead": no such heading or bold lead-in' \
   'source-quoted-missing-path-invalid|bad.py:1: "Build" names moved.md, which is no tracked Markdown file' \
