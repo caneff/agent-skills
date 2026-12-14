@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
-"""Verify Markdown section references point at headings that still exist.
+"""Verify section references point at headings that still exist, from Markdown
+and from comments and docstrings in Python, shell and Rust.
 
 The grammar this enforces is written down in docs/agents/section-references.md.
 """
 
 from __future__ import annotations
 
+import ast
+import io
 import os
 import re
 import subprocess
 import sys
-from itertools import accumulate
+import tokenize
+from bisect import bisect_right
+from itertools import accumulate, pairwise
 from pathlib import Path
 
 ROOT = Path(
@@ -217,9 +222,9 @@ def inside_code_span(spans: list[tuple[int, int]], position: int) -> bool:
 EXEMPT_SOURCES = ("docs/agents/friction-log.md", "docs/agents/ablations.md")
 
 
-def tracked_markdown() -> list[Path]:
+def tracked_files(*patterns: str) -> list[Path]:
     output = subprocess.check_output(
-        ["git", "ls-files", "--", "*.md"], cwd=ROOT, text=True
+        ["git", "ls-files", "--", *patterns], cwd=ROOT, text=True
     )
     return [
         ROOT / name
@@ -391,8 +396,216 @@ def resolve_heading(
     return [], [heading for heading, _ in matches]
 
 
+def check_pointer(
+    pointer: re.Match[str],
+    cut_at_backtick: bool,
+    inside_span: bool,
+    readings: list[tuple[str, list[int]]],
+    target: Path,
+    headings: dict[Path, list[tuple[str, str]]],
+) -> str | None:
+    """What is wrong with one pointer at `target`, or None if it resolves."""
+    # The name stops at a backtick. That is the close of a code
+    # span only when the sign sits inside one; anywhere else it is
+    # inline code in the name, and cutting there would let a prefix
+    # of the heading match after the code part is renamed.
+    # A name is "cut" at the backtick only when nothing but
+    # ordinary sentence punctuation (PUNCTUATION_TRIMMER) sits
+    # between it and the backtick: that punctuation already ends
+    # the reference on its own, so a code span right after it is
+    # unrelated prose, not part of the name — same as a step
+    # locator matching first, which legitimately ends the name at
+    # its own boundary well before the backtick ("step 3's Gemini
+    # pass ... `.scratch/`" reads as step 3, the rest is prose).
+    # A prose trimmer (possessive, conjunction) does not count as
+    # ending it — applying that first, ahead of this guard, is
+    # what let "Build's `release`" and "Build and `release`" read
+    # as the already-shortened name "Build" and skip the guard
+    # (#1005).
+    raw_name = pointer.group(1).strip()
+    has_step_locator = len(readings) > 1
+    if (
+        cut_at_backtick
+        and not inside_span
+        and not has_step_locator
+        and PUNCTUATION_TRIMMER[1](raw_name) == raw_name
+    ):
+        return (
+            f"§ {raw_name} is cut at inline code: inline code in a heading "
+            "name is unsupported, write the plain heading"
+        )
+
+    ambiguous: list[str] = []
+    # The loop's last reading is used after it: `break` keeps the one that matched.
+    for label, steps in readings:  # noqa: B007
+        candidates, ambiguous = resolve_heading(label, headings[target])
+        if candidates or ambiguous:
+            break
+    where = target.relative_to(ROOT)
+    if ambiguous:
+        return f"§ {label} is ambiguous in {where}: matches {', '.join(ambiguous)}"
+    if not candidates:
+        return f"§ {label} not found in {where}"
+    if steps != sorted(steps):
+        return f"§ {label} steps {steps} run backwards"
+    if not any(section_has_steps(body, steps) for body in candidates):
+        return f"§ {label} steps {steps} not all numbered items in {where}"
+    return None
+
+
+# Comments and docstrings (#2597). Each block of them is folded to one line, so
+# a pointer wrapped across a line break is read; only a pointer whose sentence
+# names a Markdown file is checked.
+SOURCE_PATTERNS = ("*.py", "*.sh", "*.rs")
+COMMENT_LINE = {
+    ".sh": re.compile(r"^\s*#+!?(.*)$"),
+    ".rs": re.compile(r"^\s*//[/!]?(.*)$"),
+}
+HEREDOC = re.compile(r"(?<!<)<<(-?)\s*\\?([\"']?)([A-Za-z_]\w*)\2")
+SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z`(\[])")
+# "<sign> Build of target.md": the file named after the section.
+POSTFIX_PATH = re.compile(r"\s+of\s+`?([~\w./-]+\.md)\b")
+
+
+def numbered_blocks(numbered: list[tuple[int, str]]) -> list[list[tuple[int, str]]]:
+    """Runs of consecutive (line number, text) with text in them: a gap in the
+    numbers or an empty text ends a block."""
+    blocks: list[list[tuple[int, str]]] = []
+    previous = None
+    for number, text in numbered:
+        text = text.strip()
+        if not text:
+            previous = None
+            continue
+        if previous != number - 1:
+            blocks.append([])
+        blocks[-1].append((number, text))
+        previous = number
+    return blocks
+
+
+def python_blocks(text: str) -> list[list[tuple[int, str]]]:
+    """Comment and docstring blocks. Raises SyntaxError or TokenError on a file
+    that does not parse, so it is never read as holding no pointer."""
+    comments: list[tuple[int, str]] = []
+    trailing: list[list[tuple[int, str]]] = []
+    for token in tokenize.generate_tokens(io.StringIO(text).readline):
+        if token.type != tokenize.COMMENT:
+            continue
+        entry = (token.start[0], token.string.lstrip("#!").strip())
+        if token.line[: token.start[1]].strip():
+            trailing.append([entry])
+        else:
+            comments.append(entry)
+    blocks = numbered_blocks(comments) + trailing
+    lines = text.splitlines()
+    for node in ast.walk(ast.parse(text)):
+        if not isinstance(
+            node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+        ):
+            continue
+        first = node.body[0] if node.body else None
+        if (
+            isinstance(first, ast.Expr)
+            and isinstance(first.value, ast.Constant)
+            and isinstance(first.value.value, str)
+        ):
+            numbered = [
+                (number, lines[number - 1].strip().strip("\"'"))
+                for number in range(first.lineno, first.end_lineno + 1)
+            ]
+            blocks += numbered_blocks(numbered)
+    return blocks
+
+
+def line_comment_blocks(text: str, suffix: str) -> list[list[tuple[int, str]]]:
+    """Blocks of whole-line comments in shell or Rust. A heredoc body is data."""
+    numbered = []
+    pending: list[tuple[bool, str]] = []  # (tabs stripped, terminator)
+    for number, line in enumerate(text.splitlines(), 1):
+        if pending:
+            strip_tabs, word = pending[0]
+            if (line.lstrip("\t") if strip_tabs else line) == word:
+                pending.pop(0)
+            continue
+        comment = COMMENT_LINE[suffix].match(line)
+        if comment:
+            numbered.append((number, comment.group(1)))
+        elif suffix == ".sh":
+            pending = [(bool(m.group(1)), m.group(3)) for m in HEREDOC.finditer(line)]
+    return numbered_blocks(numbered)
+
+
+def block_failures(
+    block: list[tuple[int, str]],
+    source: Path,
+    tracked: set[Path],
+    headings: dict[Path, list[tuple[str, str]]],
+) -> list[str]:
+    folded = " ".join(text for _, text in block)
+    starts = [0, *accumulate(len(text) + 1 for _, text in block[:-1])]
+    spans = code_spans(folded)
+    failures = []
+    edges = [0, *(m.end() for m in SENTENCE_END.finditer(folded)), len(folded)]
+    for begin, end in pairwise(edges):
+        for found in SECTION.finditer(folded, begin, end):
+            postfix = POSTFIX_PATH.search(found.group(0))
+            if postfix:
+                named = postfix.group(1)
+                pointer = SECTION.match(found.group(0)[: postfix.start()])
+            else:
+                before = [
+                    m.group(1) for m in PATH.finditer(folded, begin, found.start())
+                ]
+                named = before[-1] if before else None
+                pointer = found
+            if named is None or pointer is None:
+                continue
+            number = block[bisect_right(starts, found.start()) - 1][0]
+            readings = reference_targets(pointer)
+            target = resolve(named, source, tracked)
+            if target is None:
+                problem = (
+                    f"§ {readings[-1][0]} names {named}, which is no tracked "
+                    "Markdown file"
+                )
+            else:
+                stop = found.start() + len(pointer.group(0))
+                problem = check_pointer(
+                    pointer,
+                    folded[stop : stop + 1] == "`",
+                    inside_code_span(spans, found.start()),
+                    readings,
+                    target,
+                    headings,
+                )
+            if problem:
+                failures.append(f"{source.relative_to(ROOT)}:{number}: {problem}")
+    return failures
+
+
+def source_failures(
+    tracked: set[Path], headings: dict[Path, list[tuple[str, str]]]
+) -> list[str]:
+    failures: list[str] = []
+    for source in tracked_files(*SOURCE_PATTERNS):
+        source = source.resolve()
+        text = source.read_text()
+        if source.suffix == ".py":
+            try:
+                blocks = python_blocks(text)
+            except (SyntaxError, tokenize.TokenError) as error:
+                failures.append(f"{source.relative_to(ROOT)}: does not parse: {error}")
+                continue
+        else:
+            blocks = line_comment_blocks(text, source.suffix)
+        for block in blocks:
+            failures += block_failures(block, source, tracked, headings)
+    return failures
+
+
 def main() -> int:
-    files = tracked_markdown()
+    files = tracked_files("*.md")
     tracked = {path.resolve() for path in files}
     headings = {path.resolve(): sections(path) for path in files}
     failures: list[str] = []
@@ -431,68 +644,16 @@ def main() -> int:
                         continue
                     target = source
 
-                # The name stops at a backtick. That is the close of a code
-                # span only when the sign sits inside one; anywhere else it is
-                # inline code in the name, and cutting there would let a prefix
-                # of the heading match after the code part is renamed.
-                # A name is "cut" at the backtick only when nothing but
-                # ordinary sentence punctuation (PUNCTUATION_TRIMMER) sits
-                # between it and the backtick: that punctuation already ends
-                # the reference on its own, so a code span right after it is
-                # unrelated prose, not part of the name — same as a step
-                # locator matching first, which legitimately ends the name at
-                # its own boundary well before the backtick ("step 3's Gemini
-                # pass ... `.scratch/`" reads as step 3, the rest is prose).
-                # A prose trimmer (possessive, conjunction) does not count as
-                # ending it — applying that first, ahead of this guard, is
-                # what let "Build's `release`" and "Build and `release`" read
-                # as the already-shortened name "Build" and skip the guard
-                # (#1005).
-                raw_name = pointer.group(1).strip()
-                cut_at_backtick = line[pointer.end() : pointer.end() + 1] == "`"
-                inside_span = inside_code_span(
-                    spans_by_line[number - 1], pointer.start()
+                problem = check_pointer(
+                    pointer,
+                    line[pointer.end() : pointer.end() + 1] == "`",
+                    inside_code_span(spans_by_line[number - 1], pointer.start()),
+                    readings,
+                    target,
+                    headings,
                 )
-                has_step_locator = len(readings) > 1
-                if (
-                    cut_at_backtick
-                    and not inside_span
-                    and not has_step_locator
-                    and PUNCTUATION_TRIMMER[1](raw_name) == raw_name
-                ):
-                    failures.append(
-                        f"{source.relative_to(ROOT)}:{number}: § {raw_name} "
-                        "is cut at inline code: inline code in a heading name is "
-                        "unsupported, write the plain heading"
-                    )
-                    continue
-
-                ambiguous: list[str] = []
-                # The loop's last reading is used after it: `break` keeps the one that matched.
-                for label, steps in readings:  # noqa: B007
-                    candidates, ambiguous = resolve_heading(label, headings[target])
-                    if candidates or ambiguous:
-                        break
-                where = target.relative_to(ROOT)
-                if ambiguous:
-                    failures.append(
-                        f"{source.relative_to(ROOT)}:{number}: § {label} is ambiguous in "
-                        f"{where}: matches {', '.join(ambiguous)}"
-                    )
-                elif not candidates:
-                    failures.append(
-                        f"{source.relative_to(ROOT)}:{number}: § {label} not found in {where}"
-                    )
-                elif steps != sorted(steps):
-                    failures.append(
-                        f"{source.relative_to(ROOT)}:{number}: § {label} steps "
-                        f"{steps} run backwards"
-                    )
-                elif not any(section_has_steps(body, steps) for body in candidates):
-                    failures.append(
-                        f"{source.relative_to(ROOT)}:{number}: § {label} steps "
-                        f"{steps} not all numbered items in {where}"
-                    )
+                if problem:
+                    failures.append(f"{source.relative_to(ROOT)}:{number}: {problem}")
 
             named_on_line = [
                 resolve(path.group(1), source, tracked) for path in PATH.finditer(line)
@@ -502,6 +663,7 @@ def main() -> int:
             )
             latest_named_file = previous_line_named_file or latest_named_file
 
+    failures += source_failures(tracked, headings)
     if failures:
         print("\n".join(failures), file=sys.stderr)
         return 1

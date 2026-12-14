@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Contract test for teach-merge.sh: `gh pr view` or `gh pr checks`, the reads
-# that come before a merge, answer with OPERATIONS.md § Merge preconditions
+# that come before a merge, answer with ../OPERATIONS.md § Merge preconditions,
 # once per session.
 # Run: bash flow/claude/hooks/teach-merge.test.sh
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

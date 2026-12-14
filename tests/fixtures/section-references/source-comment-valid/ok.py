@@ -1,0 +1,10 @@
+"""Module docstring naming `target.md` § Before the
+PR step 2, wrapped."""
+
+# The rule is target.md § Build. A bare § Gone names no file.
+PROMPT = "read target.md § Gone"
+
+
+def f():
+    """Run § Build of target.md."""
+    x = 1  # trailing: target.md § Build

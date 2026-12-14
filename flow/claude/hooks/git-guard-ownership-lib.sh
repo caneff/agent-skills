@@ -139,7 +139,7 @@ base_is_owned() {
   return 0
 }
 # This checkout's origin, as a merge judges it: 2 outside a checkout. The
-# standalone fork of WORKFLOW.md § Gate 1 is judged as itself (#1716); its
+# standalone fork of flow/claude/WORKFLOW.md § Gate 1: it is judged as itself (#1716); its
 # verdict is the push cache's, keyed on its own slug, so removing the marker
 # sends the next merge back to the parent.
 origin_base_is_owned() {

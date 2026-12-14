@@ -1,6 +1,6 @@
 #!/bin/bash
 # Teaching hook (PreToolUse, Bash): `gh pr view` and `gh pr checks` are the
-# reads that come before a merge, so they answer with OPERATIONS.md § Merge
+# reads that come before a merge, so they answer with ../OPERATIONS.md § Merge
 # preconditions, once per session. Shared mechanics: teach-lib.sh.
 
 # shellcheck source=teach-lib.sh

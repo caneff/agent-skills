@@ -24,7 +24,7 @@
 #   - `gh pr merge` (and `implement/pr_settle.py ... --merge`, which runs one,
 #     #1526) is gated on the same OWNERSHIP (#790): allowed when this
 #     checkout's base (a fork's parent, except the standalone fork of
-#     WORKFLOW.md § Gate 1, #1716) and every repo the line names are the
+#     flow/claude/WORKFLOW.md § Gate 1; #1716) and every repo the line names are the
 #     user's, blocked everywhere else. Only the command is matched, not the
 #     phrase: quoted text (a grep pattern, a commit message) is data unless a
 #     shell runs it. The `ready-for-human` exception —

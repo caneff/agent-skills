@@ -3,8 +3,8 @@
 //! `implement-dispatch` reads a ticket's tier off its `documentation` label,
 //! and a label a filer put on by hand is not evidence about the diff (a
 //! `SKILL.md` change can go out light and land on main with no reviewer).
-//! So the body's own targets are read too. `flow/claude/WORKFLOW.md` § Gate 2
-//! names what is code; this is the dispatcher's reading of it. A wrong heavy
+//! So the body's own targets are read too. `flow/claude/WORKFLOW.md` § Gate 2:
+//! it names what is code; this is the dispatcher's reading of it. A wrong heavy
 //! tier costs one review and a wrong light tier lands code unreviewed, so it
 //! errs toward code wherever a body's tokens let it. A token with a `/` is a
 //! path, and is code unless its extension is prose (`.md .markdown .txt

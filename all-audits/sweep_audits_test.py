@@ -222,7 +222,7 @@ def test_the_skill_states_the_size_of_the_audits_data_and_performance_is_long():
 
 
 def test_the_skills_sweep_launch_line_runs_with_no_time_limit():
-    """#2339: all-audits/SKILL.md § Run gives the in-session launch whole.
+    """#2339: all-audits/SKILL.md § Run, gives the in-session launch whole.
     It starts with `job-run`, so the background-job hook does not wrap it a
     second time under the 3600 s default; it lifts that limit, raises the
     memory cap its parallel audits share (#2367); and `driver.py` accepts the

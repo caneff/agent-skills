@@ -93,7 +93,7 @@ class Sandbox:
         self.write_state({})
 
     def set_seam(self, seam, narrowed=None, listing=None):
-        """Commit to main an `AGENTS.md` whose § End-to-end seam declares
+        """Commit to main an `AGENTS.md` whose § End-to-end seam, declares
         `seam`, and a `Narrowed` line when `narrowed` is given: what
         `selector_check.py command` reads for every merge's run."""
         text = f"## End-to-end seam\n\n- **Seam**: `{seam}`\n- **Blind to**: the live editor\n"

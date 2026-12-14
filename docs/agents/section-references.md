@@ -1,6 +1,7 @@
 # Section references
 
-A cross-reference to a heading in Markdown prose is written `§ <Heading>`.
+A cross-reference to a heading is written `§ <Heading>`, in Markdown prose and
+in a code comment or docstring.
 `tests/check-section-references.py` checks every tracked Markdown file except
 `docs/research/`, `tests/fixtures/`, `docs/agents/friction-log.md` and
 `docs/agents/ablations.md`, and fails the suite on a reference that does not
@@ -10,6 +11,27 @@ resolves here. The ablations log is dated history too: it names sections as
 they were when each entry was written, and is kept as written. Neither is
 read for references; a reference from another file into one still resolves
 against its headings.
+
+Comments and docstrings in tracked `.py`, `.sh` and `.rs` files are checked
+too (#2597), under Comments and docstrings. The next section is Markdown's rule
+for the target file; the name and step locator rules are shared.
+
+## Comments and docstrings
+
+- **What is read.** Python comments and module, class and function docstrings;
+  whole-line `#` comments in shell; whole-line `//`, `///` and `//!` comments in
+  Rust. String literals and heredoc bodies are data. A Python file that does
+  not parse fails. `docs/research/` and `tests/fixtures/` are skipped.
+- **Wrapping.** A block (consecutive comment lines, or a docstring paragraph)
+  is folded to one line, so a pointer may wrap anywhere. The name therefore
+  runs on into the next line: put punctuation right after it.
+- **Which file.** Only a pointer whose sentence names a `.md` file is checked:
+  the last one before the sign, or `<sign> <Heading> of <file>.md`. The path
+  resolves as in Markdown, and one that resolves to no tracked file fails, so
+  write more than a bare file name when the file is in another directory. A
+  pointer naming no file is not read.
+- **Known limits.** Trailing comments in shell and Rust, and Rust `/* */`
+  comments, are not read.
 
 ## Which file a reference points at
 

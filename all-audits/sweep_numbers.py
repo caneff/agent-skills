@@ -175,7 +175,7 @@ def _kinds(uncounted):
 
 
 def declared_seam(checkout):
-    """The command the `**Seam**` line of AGENTS.md § End-to-end seam names,
+    """The command the `**Seam**` line of AGENTS.md § End-to-end seam, names,
     or None."""
     try:
         text = Path(checkout, "AGENTS.md").read_text(encoding="utf-8", errors="replace")

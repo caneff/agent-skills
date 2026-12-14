@@ -1,7 +1,7 @@
 # all.sh: repo-wide (parking or removing any skill can break the router)
 """Tests for `which-skill/SKILL.md`, the router over our own skills. It writes
 every skill it names as `/name`; each such name must be a skill directory that
-exists and is not parked, as `AGENTS.md` § Skill frontmatter defines parked. A
+exists and is not parked, as `AGENTS.md` § Skill frontmatter, defines parked. A
 name written as a plain word in prose is not read.
 """
 

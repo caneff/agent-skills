@@ -149,7 +149,7 @@ def check_mermaid(report_path, *, timeout=20):
 
 
 # The personal Chrome profile `flow/claude/VISUAL-INSPECTION.md` § Showing me a
-# file names. `AUDITS_CHROME` replaces the path, so a test opens nothing real.
+# file, names. `AUDITS_CHROME` replaces the path, so a test opens nothing real.
 CHROME = "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe"
 
 
