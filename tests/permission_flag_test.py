@@ -2,7 +2,7 @@
 
 # all.sh: repo-wide (scans every tracked file)
 
-`flow/RULES.md` § Work bans the flag; `flow/claude/hooks/block-footguns.py`
+`flow/RULES.md` bans the flag; `flow/claude/hooks/block-footguns.py`
 refuses it in a Bash command, and this holds it out of files. Exempt: `docs/`,
 tests (`*_test.py`, `*.test.*`) and the guard itself, which names what it
 refuses.
@@ -52,11 +52,11 @@ def test_the_flag_in_code_is_found(repo):
     root = repo(
         {
             "a/driver.py": 'F = ["--dangerously-skip-permissions"]\n',
-            "b/settings.json": '{"defaultMode": "bypassPermissions"}\n',
+            "b/launch.json": '{"defaultMode": "bypassPermissions"}\n',
             "c.py": 'F = ["--permission-mode", "auto"]\n',
         }
     )
-    assert offenders(root) == ["a/driver.py:1", "b/settings.json:1"]
+    assert offenders(root) == ["a/driver.py:1", "b/launch.json:1"]
 
 
 def test_exempt_paths_pass(repo):
