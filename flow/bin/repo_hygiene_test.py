@@ -603,7 +603,7 @@ def test_answer_without_the_policy_field_did_not_run_never_none(world):
     assert body.startswith("did not run:") and "caneff/demo" in body
 
 
-@pytest.mark.parametrize("answer", ["", "{}", '[{"message": "Not Found"}]'])
+@pytest.mark.parametrize("answer", ["", "{}", "[]", '[{"message": "Not Found"}]'])
 def test_unreadable_repo_list_did_not_run_never_none(world, answer):
     (world.fix / "repos.json").write_text(answer)
     r = world.run()
