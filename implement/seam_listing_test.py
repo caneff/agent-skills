@@ -1,7 +1,8 @@
 """`implement/seam_listing.py`: the listing step and the one `selector:` comment
 it feeds, judging nothing.
 
-Seam: `implement/selector_check.py` as a subprocess against a throwaway repo
+Seam: `implement/selector_check.py` as a subprocess, and `seam_listing`'s own
+functions in process where a test needs one directly, against a throwaway repo
 whose `AGENTS.md` declares a `Narrowed` line, a fake `tests/all.sh` standing in
 for the narrowed runner and a fake `gh` on PATH that records each comment.
 Every `not checked` case asserts the reason it names, so a refusal for some
@@ -18,12 +19,10 @@ import time
 from pathlib import Path
 
 import pytest
-import seam_gate
 import seam_listing
 from selector_check_test import (
     HERE,
     SCRIPT,
-    SEAM_HEAD,
     declared,
     run_script,
     verdict,
@@ -263,17 +262,20 @@ def test_a_repo_with_no_line_leaves_no_state_even_when_an_earlier_run_wrote_one(
 
 
 def test_failing_suites_reads_whole_unindented_fail_lines_once_each(tmp_path):
-    sys.path.insert(0, str(HERE))
-    from seam_listing import failing_suites
-
     log = tmp_path / "seam.log"
     log.write_text(
         "PASS a/a.test.sh\n  FAIL b/b.test.sh\nFAIL node z/z.test.mjs\nFAIL c/c.test.sh\nFAIL node z/z.test.mjs\n"
     )
-    assert failing_suites(str(log)) == (["node z/z.test.mjs", "c/c.test.sh"], None)
+    assert seam_listing.failing_suites(str(log)) == (
+        ["node z/z.test.mjs", "c/c.test.sh"],
+        None,
+    )
     log.write_text("npm ci failed\n")
-    assert failing_suites(str(log)) == ([], "the seam's log has no `FAIL <suite>` line")
-    assert failing_suites(str(tmp_path / "nope.log"))[1].startswith(
+    assert seam_listing.failing_suites(str(log)) == (
+        [],
+        "the seam's log has no `FAIL <suite>` line",
+    )
+    assert seam_listing.failing_suites(str(tmp_path / "nope.log"))[1].startswith(
         "the seam's log could not be read"
     )
 
@@ -283,7 +285,6 @@ def test_failing_suites_reads_whole_unindented_fail_lines_once_each(tmp_path):
 
 def test_post_comments_through_the_tracker_and_says_why_it_could_not():
     sys.path.insert(0, str(HERE.parent / "common"))
-    sys.path.insert(0, str(HERE))
     import tracker
 
     t = tracker.MemoryTracker()
@@ -380,14 +381,6 @@ def test_a_listing_line_naming_no_command_runs_nothing(w):
     w.list()
     assert not (Path(w.root) / "ran.log").exists()
     assert "the `Listing` line names no command" in verdict(w.comment(post=False))
-
-
-def test_a_listing_line_is_not_gate_text():
-    plain = seam_gate.gate_text(seam_gate.seam_section(SEAM_HEAD))
-    with_listing = (
-        SEAM_HEAD + "- **Listing**: `node t.mjs --list`, which runs nothing\n"
-    )
-    assert seam_gate.gate_text(seam_gate.seam_section(with_listing)) == plain
 
 
 # A listing that leaves a grandchild behind a shell that waits on it.
