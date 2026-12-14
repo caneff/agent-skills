@@ -111,8 +111,9 @@ main. A check that reads file modes or trailing blank lines can go red from the
 mark itself. The two outputs' `FAIL <name>` and `PASS <name>` lines split the
 PR's failures into `already red on main <sha>:`, `red only on the PR:` and
 `main's run did not report:` (main is red, and the name is on neither line). A
-main run that cannot be made, or exits `DEFER_EXIT`, 126 or 127, reads `main
-not checked:`, never a pass, and a second try reuses a run already made. The split is part of
+main run that cannot be made, exits `DEFER_EXIT`, 126 or 127, or exits non-zero
+with no `FAIL` or `PASS` line at all, reads `main not checked:`, never a pass
+and never a red main, and a second try reuses a run already made. The split is part of
 the failure's reason, and nothing about the gate changes: a red PR never
 merges.
 A section that declares no command merges nothing. No full seam runs in
