@@ -22,6 +22,11 @@ Exempt: generated and vendored files
 `*_golden` directory, `docs/research/` notes (its code is not exempt) and
 the append-only logs in `LOGS`.
 
+- **The split.** A change that takes an over-cap file under it and adds files
+  beside it is judged by `tests/check_split.py`: no other file may still
+  import a moved name from the old file, and no piece may import another's
+  underscore name. A split in a language it does not read prints "not judged".
+
 Exit 0 when it ran and found nothing, 1 otherwise, a base or a list it could
 not read included: a check that did not run is never a pass."""
 
@@ -33,6 +38,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
 sys.path.insert(0, str(HERE))
+import check_split
 import shellcmd
 from ratchet_ticket import LIST, entries
 from tracked_scan import is_suite_code
@@ -186,6 +192,11 @@ def problems(base):
             )
 
 
+def split_report(base):
+    """`(refusals, notes)` of the split check against the merge base."""
+    return check_split.split_report(git("merge-base", base, "HEAD").strip(), CAP)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--changed", metavar="BASE")
@@ -195,13 +206,18 @@ def main():
         print(f"To split {args.recipe}: {recipe(args.recipe)}.")
         return 0
     try:
-        found = list(problems(args.changed or shellcmd.default_branch(".")))
+        base = args.changed or shellcmd.default_branch(".")
+        found = list(problems(base))
+        refusals, notes = split_report(base)
+        found += refusals
     except (OSError, subprocess.CalledProcessError, shellcmd.CmdError) as exc:
         why = getattr(exc, "stderr", None) or exc
         if isinstance(why, bytes):
             why = why.decode(errors="replace").strip()
         print(f"{PREFIX}: cannot judge the file sizes: {why}", file=sys.stderr)
         return 1
+    for line in notes:
+        print(line)
     for line in found:
         print(line, file=sys.stderr)
     if found:
