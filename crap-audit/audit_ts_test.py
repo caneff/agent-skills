@@ -12,7 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 import audit
-from crap_audit_test_support import _assert_findings_schema
+from crap_audit_test_support import assert_findings_schema
 
 TS_FIXTURES = HERE / "fixtures" / "ts_sample_project"
 
@@ -142,7 +142,7 @@ def test_ts_findings_validate_against_findings_schema():
     result = audit.score(rows)
 
     assert len(result["findings"]) == 2
-    _assert_findings_schema(result["findings"])
+    assert_findings_schema(result["findings"])
 
 
 def _assert_axis_nulled(row, measured_axis, measured_value):

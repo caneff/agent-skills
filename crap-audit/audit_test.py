@@ -14,7 +14,7 @@ import pytest
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 import audit
-from crap_audit_test_support import _assert_findings_schema
+from crap_audit_test_support import assert_findings_schema
 
 FIXTURES = HERE / "fixtures" / "sample_project"
 
@@ -361,7 +361,7 @@ def test_findings_validate_against_findings_schema():
     result = audit.score(rows)
 
     assert len(result["findings"]) == 2
-    _assert_findings_schema(result["findings"])
+    assert_findings_schema(result["findings"])
     for finding in result["findings"]:
         assert isinstance(finding["line"], int)
         assert "extra" in finding and isinstance(finding["extra"], dict)
