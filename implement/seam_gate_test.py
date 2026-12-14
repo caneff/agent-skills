@@ -4,8 +4,10 @@ import subprocess
 import sys
 
 import pytest
+import seam_gate
 from selector_check_test import (
     SCRIPT,
+    SEAM_HEAD,
     assert_differs,
     declared,
     init_repo,
@@ -303,3 +305,11 @@ def test_editing_the_never_skip_sentence_reads_differs_though_it_says_nothing_ru
         NEVER_ALONE.replace("never skips it", "skips it when the report names it"),
     )
     assert_differs(root)
+
+
+def test_a_listing_line_is_not_gate_text():
+    plain = seam_gate.gate_text(seam_gate.seam_section(SEAM_HEAD))
+    with_listing = (
+        SEAM_HEAD + "- **Listing**: `node t.mjs --list`, which runs nothing\n"
+    )
+    assert seam_gate.gate_text(seam_gate.seam_section(with_listing)) == plain
