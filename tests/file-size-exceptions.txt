@@ -36,7 +36,6 @@ implement-spec/closure.py
 implement-spec/closure_test.py
 implement/fix_check.py
 implement/fix_check_test.py
-implement/gemini_usage_gate_test.py
 implement/pr_settle_test.py
 implement/selector_check.py
 implement/selector_check_test.py
