@@ -496,6 +496,7 @@ def test_the_agy_prompt_forbids_bypassing_the_sandbox(tmp_path):
     sent = " ".join(prompts.read_text().split())
     assert "Never set `BypassSandbox`" in sent
     assert "fails at sandbox setup" in sent
+    assert "temporary files and command outputs under the repo's `.scratch/`" in sent
 
 
 def test_a_run_whose_agy_never_started_says_nothing_about_a_bypass(tmp_path):

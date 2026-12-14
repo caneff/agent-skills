@@ -317,7 +317,8 @@ though it holds 5 entries, and has no network (`curl` got no HTTP status).
 `~/.cache` and `/tmp` are read-only there too, so a `uv` command failed with "Could not create
 temporary file" and `agy` marked the result "There were sandbox errors" (acceptance sweep,
 2026-12-14, `dependencies`). `agy_audit.audit` sets `UV_CACHE_DIR` to
-`<repo>/.scratch/agy-uv-cache`. With no network, `pip-audit` there answers only from what
+`<repo>/.scratch/agy-uv-cache`. A path the model picks itself (`-o /tmp/...`) no variable
+moves, so `AGY_PROMPT_INSTRUCTION` sends its temporary files to `.scratch/`. With no network, `pip-audit` there answers only from what
 `~/.cache/pip-audit` already holds.
 
 - A command matching an `ask` rule in `~/.gemini/antigravity-cli/settings.json` (`rm -rf`,
