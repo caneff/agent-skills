@@ -21,7 +21,7 @@ from ledger_schema import (
     unknown_cost,
 )
 from review_cache import fold_repo
-from tally_review_axes import ALL_AXES
+from sidecar_records import ALL_AXES
 
 _USAGE_FIELDS = {
     "input": "input_tokens",
