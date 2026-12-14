@@ -9,6 +9,9 @@ use crate::runner::quiet_stdout;
 use crate::worktree::Worktrees;
 use std::path::Path;
 
+mod names;
+pub use names::{DirtyKind, NAMES_SHOWN, collapse_nested_worktrees, first_names, names_shown};
+
 /// What `git worktree remove --force` would throw away: a worktree's
 /// `git status --porcelain --ignored` entries, by kind. Git collapses an
 /// untracked or ignored directory to one entry; `file_ignored` expands
@@ -83,8 +86,6 @@ impl IgnoredEntry {
 pub fn is_scratch(name: &str) -> bool {
     name == ".scratch/" || name.starts_with(".scratch/")
 }
-
-pub const NAMES_SHOWN: usize = 5;
 
 /// The ignored directory names a removal may discard unasked. Deny by
 /// default: an unknown ignored name is kept, because a wrongly kept cache
@@ -390,11 +391,20 @@ impl WorktreeFiles {
     }
 
     /// "1 modified, 2 untracked file(s) would be lost: f, a, b" — the kinds
-    /// that are present, then their first names. Ignored names are never
-    /// capped, and lead the list: `--discard` destroys them unseen, so none
-    /// may fall into `first_names`' "and N more" (including the six-or-more
-    /// case). Modified and untracked are capped.
+    /// that are present, then their names as `names_shown` shows them.
+    /// Ignored ones lead the list: `--discard` destroys them unseen, so
+    /// modified and untracked names must never push them out.
     pub fn dirty_text(&self) -> String {
+        self.text_with(names_shown(DirtyKind::Ignored, &self.ignored))
+    }
+
+    /// `dirty_text` naming every ignored file, for the `--discard` line: it
+    /// is the only record of what the removal destroyed.
+    pub fn discarded_text(&self) -> String {
+        self.text_with(self.ignored.join(", "))
+    }
+
+    fn text_with(&self, ignored: String) -> String {
         let kinds: Vec<String> = [("modified", &self.modified), ("untracked", &self.untracked), ("ignored", &self.ignored)]
             .iter()
             .filter(|(_, v)| !v.is_empty())
@@ -403,7 +413,7 @@ impl WorktreeFiles {
         // One list of modified and untracked names, capped as `Modified` is.
         let others: Vec<String> = self.modified.iter().chain(&self.untracked).cloned().collect();
         let names: Vec<String> = (!self.ignored.is_empty())
-            .then(|| names_shown(DirtyKind::Ignored, &self.ignored))
+            .then_some(ignored)
             .into_iter()
             .chain((!others.is_empty()).then(|| names_shown(DirtyKind::Modified, &others)))
             .collect();
@@ -434,90 +444,4 @@ fn files_under(dir: &Path, skip: &mut dyn FnMut(&Path) -> bool) -> Option<Vec<St
     }
     out.sort();
     Some(out)
-}
-
-/// `names`, relative to `wt`, with every file under a nested git worktree
-/// replaced by that directory once, as `dir/`: a verification subagent's
-/// checkout is one fact, not thousands. The outermost `.git` wins. A bare
-/// `.git` stat, not `is_worktree_root`'s `git rev-parse` per directory: this
-/// runs on every prefix of every scratch file, and a wrong guess only
-/// changes how a name is shown, never whether it blocks.
-pub fn collapse_nested_worktrees(wt: &str, names: &[String]) -> Vec<String> {
-    let mut seen = std::collections::HashSet::new();
-    let mut out = Vec::new();
-    for name in names {
-        let parts: Vec<&str> = name.split('/').collect();
-        let nested = (1..parts.len()).map(|n| parts[..n].join("/")).find(|dir| Path::new(wt).join(dir).join(".git").exists());
-        let shown = nested.map_or_else(|| name.clone(), |dir| format!("{dir}/"));
-        if seen.insert(shown.clone()) {
-            out.push(shown);
-        }
-    }
-    out
-}
-
-/// A kind of file a removal would lose, as the refusal and the dry run's
-/// blocker lines name it. An enum, not a string, so a new call site cannot
-/// misspell `Ignored` into the capped branch.
-#[derive(Clone, Copy)]
-pub enum DirtyKind {
-    Modified,
-    Untracked,
-    Ignored,
-    Scratch,
-}
-
-impl DirtyKind {
-    pub fn label(self) -> &'static str {
-        match self {
-            DirtyKind::Modified => "modified",
-            DirtyKind::Untracked => "untracked",
-            DirtyKind::Ignored => "ignored",
-            DirtyKind::Scratch => "scratch",
-        }
-    }
-
-    /// Whether `names_shown` may cut this kind's names to "and N more".
-    /// Ignored names never are: `--discard` destroys them unseen. No
-    /// wildcard arm, so a new kind must answer this before it compiles.
-    fn capped(self) -> bool {
-        match self {
-            DirtyKind::Ignored => false,
-            DirtyKind::Modified | DirtyKind::Untracked | DirtyKind::Scratch => true,
-        }
-    }
-}
-
-/// How the refusal and the dry run's blocker lines show the `names` of one
-/// `kind` of dirty file — the one place the capping rule lives: a capped kind
-/// shows its first `NAMES_SHOWN`, an uncapped one all of them.
-pub fn names_shown(kind: DirtyKind, names: &[String]) -> String {
-    if kind.capped() { first_names(names) } else { names.join(", ") }
-}
-
-/// The first `NAMES_SHOWN` names, comma-separated, then "and <n> more".
-pub fn first_names(names: &[String]) -> String {
-    let shown = names[..names.len().min(NAMES_SHOWN)].join(", ");
-    match names.len().saturating_sub(NAMES_SHOWN) {
-        0 => shown,
-        more => format!("{shown} and {more} more"),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn names(n: usize) -> Vec<String> {
-        (1..=n).map(|i| format!("f{i}")).collect()
-    }
-
-    #[test]
-    fn names_shown_caps_every_kind_but_ignored() {
-        let seven = names(NAMES_SHOWN + 2);
-        assert_eq!(names_shown(DirtyKind::Ignored, &seven), "f1, f2, f3, f4, f5, f6, f7");
-        for kind in [DirtyKind::Modified, DirtyKind::Untracked, DirtyKind::Scratch] {
-            assert_eq!(names_shown(kind, &seven), "f1, f2, f3, f4, f5 and 2 more", "{}", kind.label());
-        }
-    }
 }

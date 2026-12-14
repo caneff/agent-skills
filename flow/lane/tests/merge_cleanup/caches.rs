@@ -99,18 +99,20 @@ fn scratch_is_never_elided_behind_bulk_modified_and_untracked_names() {
 }
 
 #[test]
-fn six_or_more_ignored_names_are_all_shown_none_elided() {
-    // Ignored names must not share the NAMES_SHOWN-capped list: six or more
-    // non-cache ignored entries would push one into
-    // "and N more". Non-cache ignored is exactly what --discard destroys
-    // unseen, so none of it may be capped; only modified/untracked names are.
+fn six_or_more_ignored_names_are_summarised_by_directory() {
+    // A refusal once printed 3,206 ignored paths (#2624): past NAMES_SHOWN
+    // they are a count, the top directories and a few examples.
     let c = Cleanup::new();
     let (r, wt) = lane_workspace(&c, "r33", "implement-33");
     ignored_dirs(&r, &wt, &["z1", "z2", "z3", "z4", "z5", "z6"]);
     let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one"], &[]);
     let want = format!(
-        "merge-cleanup: refusing to remove {} — 6 ignored file(s) would be lost: z1/x, z2/x, z3/x, z4/x, z5/x, z6/x (--discard overrides)",
+        "merge-cleanup: refusing to remove {} — 6 ignored file(s) would be lost: [in z1/ 1, z2/ 1, z3/ 1, z4/ 1, z5/ 1 and 1 more directory; e.g. z1/x, z2/x, z3/x] (--discard overrides)",
         wt.display()
     );
     assert!(!run.ok && run.stderr.contains(&want), "{}", run.text());
+    // The --discard line is the only record of what was destroyed: every name.
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", "--discard"], &[]);
+    let want = format!("--discard: {} — 6 ignored file(s) would be lost: z1/x, z2/x, z3/x, z4/x, z5/x, z6/x", wt.display());
+    assert!(run.ok && run.has(&want), "{}", run.text());
 }
