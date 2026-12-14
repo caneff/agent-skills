@@ -46,3 +46,29 @@ def run_handler(
         timeout=30,
         check=False,
     )
+
+
+def run_hook(
+    script: Path,
+    payload: dict | str,
+    *args: str,
+    home: Path,
+) -> tuple[dict, str]:
+    raw_in = payload if isinstance(payload, str) else json.dumps(payload)
+    res = subprocess.run(
+        [sys.executable, str(script), *args],
+        input=raw_in,
+        capture_output=True,
+        text=True,
+        cwd=str(AGY_DIR),
+        env=isolated_env(home),
+        timeout=15,
+        check=False,
+    )
+    assert res.returncode == 0, f"{script.name} exited {res.returncode}: {res.stderr}"
+    return json.loads(res.stdout), res.stderr
+
+
+def argv(command: str) -> list[str]:
+    """A hook command's words, less a guard's `|| printf` fallback."""
+    return command.split(" || ")[0].split()
