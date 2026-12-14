@@ -67,16 +67,21 @@ class _PythonRuns:
         if not isinstance(run, ast.Name):
             return False
         values = [a.value for a in _assigns(function, run.id) if a.lineno == line]
-        return bool(values) and self._python_call(values[0], function, frozenset()) is True
+        return (
+            bool(values) and self._python_call(values[0], function, frozenset()) is True
+        )
 
     def _python_call(self, call, scope, seen):
         """True for a Python run, False for any other, None where `call` runs nothing."""
         if not isinstance(call, ast.Call):
             return None
         func = call.func
-        if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
-            if func.value.id == "subprocess" and func.attr in RUNNERS:
-                return bool(call.args) and self._python_argv(call.args[0], scope)
+        if (
+            isinstance(func, ast.Attribute)
+            and func.attr in RUNNERS
+            and ast.unparse(func.value) == "subprocess"
+        ):
+            return bool(call.args) and self._python_argv(call.args[0], scope)
         if isinstance(func, ast.Name):
             return self._python_named(func.id, False, seen)
         if isinstance(func, ast.Attribute):
@@ -174,9 +179,7 @@ def _definitions(tree, method):
     ]
     if method:
         return methods
-    return [
-        f for f in ast.walk(tree) if isinstance(f, FUNCTIONS) and f not in methods
-    ]
+    return [f for f in ast.walk(tree) if isinstance(f, FUNCTIONS) and f not in methods]
 
 
 def _assigns(scope, name):

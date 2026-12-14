@@ -55,10 +55,7 @@ def body(*lines):
 
 
 PY_RUN = "r = subprocess.run([sys.executable, 'x.py'])"
-GUARDED = (
-    "    assert r.returncode == 1\n"
-    "    assert 'Traceback' not in r.stderr\n"
-)
+GUARDED = "    assert r.returncode == 1\n    assert 'Traceback' not in r.stderr\n"
 
 
 def guarded(bound, before=""):
