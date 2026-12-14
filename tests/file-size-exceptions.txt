@@ -41,7 +41,6 @@ multi-axis-code-review/witness-check.test.sh
 mutation-audit/audit_test.py
 performance/audit.py
 performance/audit_test.py
-prompt-master/README.md
 prompt-master/SKILL.md
 test-audit/SKILL.md
 test-audit/audit.mjs
