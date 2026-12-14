@@ -3,7 +3,7 @@ costs, outcomes and credit the appended rows hold must survive it."""
 
 import pytest
 from review_ledger_appender import Appender
-from review_ledger_support import (
+from review_ledger_transcript_support import (
     SKILLS_PROJ,
     finding,
     transcript,

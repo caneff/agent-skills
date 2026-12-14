@@ -5,12 +5,8 @@ and every run points HOME at a temp dir so no default path can reach the real ~/
 import json
 
 import pytest
-from review_ledger_support import (
-    build_cache,
-    finding,
-    section,
-    write_jsonl,
-)
+from review_ledger_support import build_cache, section
+from review_ledger_transcript_support import finding, write_jsonl
 
 
 def finding_of(env, row_id, fid):
