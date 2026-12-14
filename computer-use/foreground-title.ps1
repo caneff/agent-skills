@@ -1,7 +1,12 @@
-# Prints "<process>`t<title>" of the foreground window. With -Raise <part>,
-# first waits up to -Seconds for a Chrome window whose title holds <part> and
-# brings it to the front. foreground-title.sh is the caller and does the judging.
-param([string]$Raise = '', [int]$Seconds = 10)
+# Prints "<process>`t<title>" of the foreground window. foreground-title.sh is
+# the caller and does the judging.
+#   -List <part>   instead, prints the handles of the Chrome windows whose title
+#                  holds <part>, comma-separated.
+#   -Raise <part>  first waits for such a window and brings it to the front:
+#                  one that is not in -Old (new, or retitled by the launch),
+#                  else after 5 s the only one there is. Exit 3 when neither
+#                  turns up in 10 s or it does not come to the front.
+param([string]$Raise = '', [string]$List = '', [string]$Old = '')
 
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 Add-Type @"
@@ -53,20 +58,36 @@ function Owner($h) {
   (Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName
 }
 
+function Matching($part) {
+  @([Fg]::Windows() | Where-Object {
+    [Fg]::Title($_).IndexOf($part, [StringComparison]::OrdinalIgnoreCase) -ge 0 -and (Owner $_) -eq 'chrome'
+  })
+}
+
+if ($List) {
+  (Matching $List | ForEach-Object { $_.ToInt64() }) -join ','
+  exit 0
+}
+
+$status = 0
 if ($Raise) {
-  $until = (Get-Date).AddSeconds($Seconds)
+  $before = @($Old -split ',' | Where-Object { $_ })
+  $start = Get-Date
+  $hit = $null
   do {
-    $hit = [Fg]::Windows() | Where-Object {
-      [Fg]::Title($_).IndexOf($Raise, [StringComparison]::OrdinalIgnoreCase) -ge 0 -and (Owner $_) -eq 'chrome'
-    } | Select-Object -First 1
-    if ($hit) {
-      [Fg]::Front($hit)
-      Start-Sleep -Milliseconds 300
-      break
-    }
+    $all = @(Matching $Raise)
+    $hit = $all | Where-Object { $before -notcontains [string]$_.ToInt64() } | Select-Object -First 1
+    if (-not $hit -and $all.Count -eq 1 -and ((Get-Date) - $start).TotalSeconds -ge 5) { $hit = $all[0] }
+    if ($hit) { break }
     Start-Sleep -Milliseconds 300
-  } while ((Get-Date) -lt $until)
+  } while (((Get-Date) - $start).TotalSeconds -lt 10)
+  if ($hit) {
+    [Fg]::Front($hit)
+    Start-Sleep -Milliseconds 300
+  }
+  if (-not $hit -or [Fg]::GetForegroundWindow() -ne $hit) { $status = 3 }
 }
 
 $h = [Fg]::GetForegroundWindow()
 "{0}`t{1}" -f (Owner $h), [Fg]::Title($h)
+exit $status

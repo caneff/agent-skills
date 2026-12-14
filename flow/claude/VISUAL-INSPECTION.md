@@ -56,10 +56,8 @@ a step your own hands can do.
   the one command that opens it, brings it to the front and confirms it:
   `~/.agents/skills/computer-use/foreground-title.sh --show <url-or-file>
   "<title-part>"`, where `<title-part>` is literal text of the page's
-  `<title>`. It runs `"/mnt/c/Program Files/Google/Chrome/Application/chrome.exe"
-  --profile-directory=Default`, then reads the foreground window title. Only
-  exit 0 means I can see it; otherwise report what it printed, not that the
-  page is open. `Default` is
+  `<title>`. Only exit 0 means I can see it; otherwise report what it printed,
+  not that the page is open. The script opens profile `Default`, which is
   caneff@gmail.com; `Profile 4` is the mercor.expert work profile. Why:
   Chrome hands an outside link to whichever profile window was used last,
   which may be the work profile. A link I click

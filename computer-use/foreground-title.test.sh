@@ -20,6 +20,12 @@ has() { # has <name> <needle> <haystack>
 
 cat > "$tmp/powershell" <<'STUB'
 #!/usr/bin/env bash
+if [[ " $* " == *" -List "* ]]; then
+  # The snapshot: note whether Chrome had already been launched.
+  [ -e "$STUB_DIR/chrome-args" ] && echo late > "$STUB_DIR/list-late"
+  printf '%b' "${PS_LIST-}"
+  exit "${PS_LIST_EXIT:-0}"
+fi
 printf '%s\n' "$@" > "$STUB_DIR/ps-args"
 printf '%b' "${PS_ANSWER-}"
 exit "${PS_EXIT:-0}"
@@ -38,6 +44,7 @@ STUB
 chmod +x "$tmp/powershell" "$tmp/chrome" "$tmp/bin/wslpath"
 export STUB_DIR="$tmp" FOREGROUND_POWERSHELL="$tmp/powershell" FOREGROUND_CHROME="$tmp/chrome"
 export PATH="$tmp/bin:$PATH"
+unset PS_ANSWER PS_EXIT PS_LIST PS_LIST_EXIT
 
 run() { # run <args>... -> sets out (stdout+stderr) and rc
   rm -f "$tmp/ps-args" "$tmp/chrome-args"
@@ -63,6 +70,8 @@ PS_ANSWER='\t\r\n' run "notes"
 want "an empty title is unreadable, not a match" 2 "$rc"
 PS_ANSWER='' run "notes"
 want "no answer is unreadable, not a match" 2 "$rc"
+PS_ANSWER='some notes warning\r\n' run "notes"
+want "a line with no tab is unreadable, not a match" 2 "$rc"
 PS_EXIT=1 run "notes"
 want "a failed powershell is unreadable, whatever it printed" 2 "$rc"
 run ""
@@ -80,6 +89,14 @@ want "--show opens the url in the personal profile" \
   "$(printf -- '--profile-directory=Default\nhttps://example.com/a?b=1&c=2')" "$(chrome_args)"
 has "--show asks for that window to be raised" "$(printf -- '-Raise\nreport')" "$(cat "$tmp/ps-args")"
 : > "$tmp/page.html"
+PS_LIST='111,222\r\n' run --show "$tmp/page.html" "report"
+has "--show hands -Raise the windows that held the title before the launch" \
+  "$(printf -- '-Old\n111,222')" "$(cat "$tmp/ps-args")"
+[ -e "$tmp/list-late" ] && fail "the snapshot ran after the launch" || pass "the snapshot runs before the launch"
+PS_LIST_EXIT=1 run --show "$tmp/page.html" "report"
+want "--show without a snapshot is unreadable" 2 "$rc"
+PS_EXIT=3 run --show "$tmp/page.html" "report"
+want "--show fails when no one window could be raised, whatever title is in front" 1 "$rc"
 run --show "$tmp/page.html" "report"
 want "--show hands Chrome a file as its Windows path" \
   "$(printf -- '--profile-directory=Default\nWIN:%s' "$tmp/page.html")" "$(chrome_args)"
@@ -90,7 +107,12 @@ run --show "$tmp/page.html" "other"
 want "--show fails when another page is in front" 1 "$rc"
 PS_ANSWER='Discord\treport - Discord\r\n' run --show "$tmp/page.html" "report"
 want "--show fails when a non-Chrome window with that title is in front" 1 "$rc"
+has "that mismatch says the window is not Chrome" "not a Chrome window" "$out"
 run --show "$tmp/page.html"
 want "--show without a title part is refused" 2 "$rc"
+
+# The rule's only entry points are prose.
+has "SKILL.md's pre-Type section runs this script" "computer-use/foreground-title.sh" \
+  "$(sed -n '/^## Before each Type$/,/^## What/p' "$here/SKILL.md")"
 
 exit "$fails"

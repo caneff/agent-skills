@@ -35,24 +35,40 @@ if [ -n "$target" ]; then
       target=$(wslpath -w "$target") || die "wslpath failed for $target"
       ;;
   esac
+  script=$(wslpath -w "$here/foreground-title.ps1") || die "wslpath failed"
+  # Which windows hold the title already: the launch's own window is preferred
+  # over these, so a stale copy is not confirmed in its place.
+  old=$("$powershell" -NoProfile -ExecutionPolicy Bypass -File "$script" -List "$expected" </dev/null) ||
+    die "could not list the open windows"
+  old=${old//[$'\r\n']/}
   # Backgrounded: a chrome.exe that starts Chrome stays up as long as it does.
   # Its exit status proves nothing about a window (#1625); the title does.
   "$chrome" --profile-directory=Default "$target" >/dev/null 2>&1 &
   ps_args=(-Raise "$expected")
+  [ -z "$old" ] || ps_args+=(-Old "$old")
 fi
 
 script=$(wslpath -w "$here/foreground-title.ps1") || die "wslpath failed"
-answer=$("$powershell" -NoProfile -ExecutionPolicy Bypass -File "$script" "${ps_args[@]}" </dev/null) ||
-  die "could not read the foreground window"
+answer=$("$powershell" -NoProfile -ExecutionPolicy Bypass -File "$script" "${ps_args[@]}" </dev/null)
+status=$?
+# 3: -Raise found no single window to bring forward, or could not bring it.
+[ "$status" -eq 0 ] || [ "$status" -eq 3 ] || die "could not read the foreground window"
 answer=${answer//$'\r'/}
 process=${answer%%$'\t'*}
 title=${answer#*$'\t'}
 [[ $answer == *$'\t'* && -n $title ]] ||
-  die "no foreground window title (a session-0 shell reads none)"
+  die "no foreground window title was read"
 
-if [[ "${title,,}" != *"${expected,,}"* ]] ||
-  { [ -n "$target" ] && [ "${process,,}" != chrome ]; }; then
-  echo "foreground-title: MISMATCH: in front is \"$title\" ($process), wanted \"$expected\"" >&2
+why=""
+if [[ "${title,,}" != *"${expected,,}"* ]]; then
+  why="wanted \"$expected\""
+elif [ -n "$target" ] && [ "${process,,}" != chrome ]; then
+  why="which is not a Chrome window"
+elif [ "$status" -eq 3 ]; then
+  why="but the window just opened could not be picked out and raised"
+fi
+if [ -n "$why" ]; then
+  echo "foreground-title: MISMATCH: in front is \"$title\" ($process), $why" >&2
   exit 1
 fi
 echo "in front: $title ($process)"
