@@ -38,7 +38,6 @@ mutation-audit/audit_test.py
 performance/audit.py
 performance/audit_test.py
 prompt-master/SKILL.md
-test-audit/SKILL.md
 test-audit/audit.mjs
 test-audit/audit.py
 test-audit/audit.test.mjs
