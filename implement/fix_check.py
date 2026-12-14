@@ -88,12 +88,7 @@ sys.path.insert(0, str(HERE.parent / "multi-axis-code-review"))
 sys.path.insert(0, str(HERE.parent / "implement-spec"))
 import review_cache
 import runfile
-from fix_check_findings import (
-    Unanswerable,
-    axis_findings,
-    gemini_findings,
-    ledger_types,
-)
+from fix_check_findings import Unanswerable, findings
 
 sys.path.insert(0, str(HERE.parent / "common"))
 import shellcmd
@@ -264,14 +259,7 @@ def check(n, branch_name):
         )
     reviews = reviews_dir()
     branch = Branch(branch_name)
-    rowed, skipped = ledger_types(reviews, n)
-    problems, notes = [], []
-    ids = axis_findings(reviews, n, branch, rowed, skipped, problems)
-    ids += gemini_findings(reviews, n, branch, problems, notes)
-    problems.extend(
-        f"{fid} is raised twice across the findings sidecars"
-        for fid in sorted({i for i in ids if ids.count(i) > 1})
-    )
+    ids, problems, notes = findings(reviews, n, branch.fresh)
     sidecar = review_cache.dispositions_path(reviews, n)
     lines = []
     if not Path(sidecar).exists():

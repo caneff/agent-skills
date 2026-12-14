@@ -1,6 +1,6 @@
 """The review cache as `fix_check.py` reads it: each review round's findings sidecar and marker,
-the ledger rows behind them, and a Gemini record from before that pass was retired. The rules
-these readers enforce are stated in `fix_check.py`'s docstring."""
+the ledger rows behind them, and a Gemini record from before that pass was retired. `findings` is
+the one entry point; the rules it enforces are stated in `fix_check.py`'s docstring."""
 
 import json
 import sys
@@ -42,7 +42,22 @@ def json_object(line):
     return obj if isinstance(obj, dict) else None
 
 
-def ledger_types(reviews, n):
+def findings(reviews, n, fresh):
+    """Every finding id of ticket `n`'s review, as `(ids, problems, notes)`. An id raised twice is
+    in `ids` twice and named in `problems`. `fresh(path)` is the caller's age rule: None for a file
+    of this dispatch, else the problem with it."""
+    rowed, skipped = _ledger_types(reviews, n)
+    problems, notes = [], []
+    ids = _axis_findings(reviews, n, fresh, rowed, skipped, problems)
+    ids += _gemini_findings(reviews, n, fresh, problems, notes)
+    problems.extend(
+        f"{fid} is raised twice across the findings sidecars"
+        for fid in sorted({i for i in ids if ids.count(i) > 1})
+    )
+    return ids, problems, notes
+
+
+def _ledger_types(reviews, n):
     """What the ledger holds for ticket `n` of this repo: `(ran, skipped)`. `ran` maps each review
     `(type, round)` with a row that ran to the set of `sidecar_sha256` its rows carry (a row written
     before the digest field carries none, so adds none; a row with no
@@ -80,7 +95,7 @@ def ledger_types(reviews, n):
     return ran, skipped
 
 
-def axis_rounds(reviews, n, axis):
+def _axis_rounds(reviews, n, axis):
     """Each review round of `axis` present in the cache as `{round: [file stems]}`: round 1 always
     (its absence is the check's to report), and every later round that left a sidecar or a marker,
     read through `review_ledger.findings_name`, the one parser of the `-rK` names (#1576). A round
@@ -102,18 +117,18 @@ def axis_rounds(reviews, n, axis):
     return dict(sorted(rounds.items()))
 
 
-def axis_findings(reviews, n, branch, rowed, skipped, problems):
+def _axis_findings(reviews, n, fresh, rowed, skipped, problems):
     ids = []
     for axis in AXES:
-        for rnd, stems in axis_rounds(reviews, n, axis).items():
+        for rnd, stems in _axis_rounds(reviews, n, axis).items():
             for stem in stems:
-                ids += round_findings(
-                    reviews, n, branch, axis, rnd, stem, rowed, skipped, problems
+                ids += _round_findings(
+                    reviews, n, fresh, axis, rnd, stem, rowed, skipped, problems
                 )
     return ids
 
 
-def round_findings(reviews, n, branch, axis, rnd, stem, rowed, skipped, problems):
+def _round_findings(reviews, n, fresh, axis, rnd, stem, rowed, skipped, problems):
     """The finding ids of one round of one axis, its problems appended. Round 1 of a skipped axis
     needs no sidecar; a later round is never excused by that skip row."""
     name, marker = f"{stem}.jsonl", f"{stem}.done"
@@ -158,9 +173,9 @@ def round_findings(reviews, n, branch, axis, rnd, stem, rowed, skipped, problems
         )
         return []
     ids = []
-    for fresh in (branch.fresh(path), branch.fresh(Path(reviews) / marker)):
-        if fresh:
-            problems.append(fresh)
+    for stale in (fresh(path), fresh(Path(reviews) / marker)):
+        if stale:
+            problems.append(stale)
     for num, line in lines:
         obj = json_object(line)
         if obj is None or not isinstance(obj.get("id"), str) or not obj["id"].strip():
@@ -179,7 +194,7 @@ def round_findings(reviews, n, branch, axis, rnd, stem, rowed, skipped, problems
     return ids
 
 
-def gemini_findings(reviews, n, branch, problems, notes):
+def _gemini_findings(reviews, n, fresh, problems, notes):
     """The finding ids of a Gemini pass recorded before the pass was retired (#2582). No record is
     no pass: the wave has none now, so its absence asks for nothing."""
     record = str(Path(reviews) / f"gemini-adversarial-{n}-gate.json")
@@ -210,9 +225,9 @@ def gemini_findings(reviews, n, branch, problems, notes):
     except (OSError, UnicodeDecodeError) as exc:
         problems.append(f"{out_name} is unreadable: {exc}")
         return []
-    for fresh in (branch.fresh(record), branch.fresh(str(Path(reviews) / out_name))):
-        if fresh:
-            problems.append(fresh)
+    for stale in (fresh(record), fresh(str(Path(reviews) / out_name))):
+        if stale:
+            problems.append(stale)
     if found is None:
         problems.append(f"{out_name} cannot be read as findings: {why}")
         return []
