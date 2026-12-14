@@ -191,8 +191,8 @@ function testCalls(tree) {
 }
 
 // A file is audited only when it identifies as one of the two runners in
-// scope (vitest and node:test) -- see scan.md "JS/TS reach" for the rule
-// and its remaining blind spot.
+// scope (vitest and node:test) -- rule: scan.md "JS/TS reach";
+// remaining blind spot: gates.md.
 //
 // Importing the runner is the signal that matters. The older guard was the
 // assertion vocabulary alone, which costs exactly the file the gate most
