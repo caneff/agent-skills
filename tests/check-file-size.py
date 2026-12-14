@@ -65,17 +65,39 @@ CAPPED = frozenset(
     }
 )
 
+KEEP_WHOLE = (
+    "; or keep it whole: give its line in tests/file-size-exceptions.txt a "
+    "`# reason` naming the seam you tried and the names that would have crossed it"
+)
+SOUND = (
+    "cut only where something varies on its own: a second adapter, a retired "
+    "pass, a separate `AGENTS.md` key with its own callers, a language path, a "
+    "mode entered by a literal command, a behaviour under test"
+)
 SKILL_RECIPE = (
     "move the sections only one branch reads into `references/` files loaded on "
-    "demand, as `implement-spec/references/` does"
+    "demand, as `implement-spec/references/` does; a reference needs a "
+    "condition that is not true on every run, or it is the same text in two "
+    "files; " + SOUND + KEEP_WHOLE
 )
 SOURCE_RECIPE = (
     "split it into deep modules along existing responsibilities (a binary keeps "
-    "a thin `main`), its tests with it"
+    "a thin `main`), its tests with it; " + SOUND + "; the names other files "
+    "import from a piece should be few against what it hides" + KEEP_WHOLE
 )
-TEST_RECIPE = "split by behaviour, following the split of the source it tests"
-MARKDOWN_RECIPE = "move a section read only sometimes into a linked file of its own"
-OTHER_RECIPE = "move one responsibility into a sourced file or a script of its own"
+TEST_RECIPE = (
+    "split by behaviour, following the split of the source it tests; shared "
+    "names go in a helper module, never imported from another test file" + KEEP_WHOLE
+)
+MARKDOWN_RECIPE = (
+    "move a section read only sometimes into a linked file of its own, one "
+    "whose reader arrives by a condition that is not true on every read"
+    + KEEP_WHOLE
+)
+OTHER_RECIPE = (
+    "move one responsibility into a sourced file or a script of its own, "
+    "entered by a mode or command of its own" + KEEP_WHOLE
+)
 SOURCE = (".py", ".rs", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx")
 
 
