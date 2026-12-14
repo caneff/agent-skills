@@ -232,9 +232,8 @@ slices) and take the resume path below, never `runfile.py start`.
    scripts and hook shims and overcounts more than 2x) only when herdr
    cannot answer, or when its listing is empty or matches none of the
    box's actual claude pids while some exist — herdr's registry read as
-   broken, not the box read as idle. `--processes <n>` overrides both, and
-   the refusal names the number and the counter it used. A box it cannot
-   measure by either counter, or a process listing no `claude` at all (the
+   broken, not the box read as idle. `--processes <n>` overrides both. A box it
+   cannot measure by either counter, or a process listing no `claude` at all (the
    controller is one), is refused, never read as empty; pass `--processes`
    with a count you took. The ~**24 GB**
    ceiling is on the sum of the per-process `ulimit -v` caps. A slot the box
@@ -249,9 +248,8 @@ slices) and take the resume path below, never `runfile.py start`.
    every `implement-dispatch`: run the `command` line `loop.py
    dispatch` prints under each pick, which carries it;
    `implement/references/merge.md` § The merge,
-   which merges and cleans up, is the controller's own step there. The loop
-   restates neither grammar. A dispatch that exits **69** is at a cap (the
-   box's session cap, or the repo's declared worker cap), not a failure:
+   which merges and cleans up, is the controller's own step there. A dispatch
+   that exits **69** is at a cap (the box's session cap, or the repo's declared worker cap), not a failure:
    register nothing, park nothing, and dispatch it again on the next tick.
    With no worker of this run live nothing wakes that tick, so start the wait
    in the background and end the turn; its completion, room or 30 minutes
@@ -277,6 +275,9 @@ slices) and take the resume path below, never `runfile.py start`.
    that sends it back to work), since the PR stays open through the fix round,
    and records it again on the next "PR up".
 
+   Subagent behaviour question: before the docs, read
+   `~/.agents/skills/docs/research/2026-12-13-pane-removal-feasibility.md`.
+
    **A slice runs as a subagent** (#2381), inside this session and with no
    pane. The pane path above is the fallback: a one-slice spec's slice (it has
    no integration branch, so `--subagent` refuses it), and a slice whose
@@ -301,9 +302,8 @@ slices) and take the resume path below, never `runfile.py start`.
      clean-tree check, run in the slice worktree, since a `Stop` hook does not
      fire for a subagent: `cd <that worktree> &&
      PRE_REPORT_TREE_ONLY=1 bash ~/.agents/skills/implement/pre-report-gate.sh HEAD`.
-     A refusal goes back to the subagent with the gate's own lines. Answers,
-     findings and refusals all reach it by `SendMessage` to its agent id,
-     which resumes it.
+     Answers, findings and refusals (with the gate's own lines) reach it by
+     `SendMessage` to its agent id, which resumes it.
    - **Merge and clean up.** Merge by `implement/references/merge.md`.
      Its slice substitutions apply. A returned subagent is already stopped, so
      step 4 waits for no idle notice, and its cleanup line is
