@@ -8,6 +8,7 @@ logs its arguments. `HOME` and the global git config are the test's own. Each
 case is a night in, and the last-green record, the filed tickets, the
 notifications and the exit code out.
 """
+# test-only: the backstop suites' harness
 
 import json
 import os
