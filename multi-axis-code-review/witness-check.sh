@@ -33,21 +33,8 @@
 # and the covering output, from which the row names a red's failing test (#2114). `--worker
 # --tokens` records the worker's token cost for its mutation pass; without it that reads unknown.
 #
-# Before the mutation lands, the witness gets the setup a fresh worktree lacks
-# (#1219): PYTHONDONTWRITEBYTECODE=1 and no `__pycache__` (why: at the export
-# below), and, when the witness has no `node_modules`, a symlink to the one Node
-# would find from the reviewed tree (#1969): the nearest `node_modules` walking
-# up from its top level, else the primary checkout's (the git common dir's
-# parent), so a review run from a worktree under `.claude/worktrees/` still finds
-# the checkout's. A Node suite then fails on the mutation, not a missing module.
-# When none exists and HEAD's `package.json` declares dependencies, a mutation
-# whose output says the module failed to load (ERR_MODULE_NOT_FOUND, Cannot
-# find module) is `unknown`, never `red`. The link is shared with the reviewed
-# tree, not a copy: a
-# workspace package that `node_modules` links back into the tree resolves to
-# the reviewed tree's files, a tool cache written through it lands there, and
-# the link shows as untracked where `.gitignore` says `node_modules/`
-# (docs/research/2026-10-04-witness-node-modules-symlink.md).
+# The setup a fresh witness gets first (`node_modules`, `uv sync`, uncommitted edits) is
+# witness-setup.sh's, with its reasons.
 #
 # A Python load failure is `unknown` too (#2325), with or without
 # `node_modules`: the run failed, a line of its output starts with
@@ -56,11 +43,6 @@
 # `E assert`). With one, it stays `red`: the traceback may be a child's.
 # `ledger_fields.py`'s `_LOAD_FAILURE_RE` is wider on purpose: it only declines
 # to name a failing test, while this changes the outcome.
-#
-# A repo whose HEAD has a `uv.lock` gets `uv sync --frozen` run in each witness
-# (#1528): its own `.venv`, never a link to the reviewed tree's, whose editable
-# install would import the reviewed tree's code. With no `uv.lock` at HEAD the
-# `.venv` stays unset and the run says so. `vendor` is not set up.
 #
 # The outcome is the covering command's own exit status, `pipefail` set: a command piped
 # through `tail` reports the test's status, not the filter's (#1969). A reader that exits
@@ -306,64 +288,8 @@ while :; do
   # Count again while waiting (#2233): a queue formed on a busy box speeds up when it frees.
   if [ "$(( SECONDS - counted ))" -ge 5 ]; then count_slots; counted=$SECONDS; fi
 done
-# Never write bytecode in a witness. Python trusts a .pyc whose recorded source
-# mtime (to the second) and size match, so a body that runs its suite, makes a
-# same-size edit and runs it again inside one second reads the first run's
-# bytecode and reports HOLLOW for a test that would have gone red.
-export PYTHONDONTWRITEBYTECODE=1
-# The witness setup a fresh worktree lacks. Any failure leaves the mutation
-# unreached, so it is reported `unknown`.
-# The `node_modules` Node would find for the reviewed tree (#1969), or empty: the nearest one
-# walking up from its top level, else the primary checkout's.
-nm_source=""
-dir="$top"
-while :; do
-  if [ -d "$dir/node_modules" ]; then nm_source="$dir/node_modules"; break; fi
-  [ "$dir" != / ] || break
-  dir=$(dirname "$dir")
-done
-if [ -z "$nm_source" ] && common=$(git -C "$worktree" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) &&
-   [ -d "$(dirname "$common")/node_modules" ]; then
-  nm_source="$(dirname "$common")/node_modules"
-fi
-# A tree that declares dependencies and has no `node_modules` to link: a Node suite in it
-# cannot load its modules, which the report below reads.
-nm_missing=0
-if [ -z "$nm_source" ] && git -C "$worktree" cat-file -e HEAD:package.json 2>/dev/null &&
-   git -C "$worktree" show HEAD:package.json | grep -Eq '"(dependencies|devDependencies)"'; then
-  nm_missing=1
-  echo "witness check: package.json declares dependencies but no node_modules was found from $top or the primary checkout - a mutation that cannot load a module reads unknown" >&2
-fi
-prepare() { # <witness>
-  find "$1" -name __pycache__ -type d -prune -exec rm -rf {} + || {
-    echo "witness check: could not clear __pycache__ in $1" >&2; return 1; }
-  if [ -n "$nm_source" ] && [ ! -e "$1/node_modules" ] && [ ! -L "$1/node_modules" ]; then
-    ln -s "$nm_source" "$1/node_modules" || {
-      echo "witness check: could not link node_modules into $1" >&2; return 1; }
-  fi
-  # `uv sync` in the witness itself (#1528); the header says why never a link.
-  # `--frozen` installs the lock as committed and never rewrites it, and an
-  # inherited UV_PROJECT_ENVIRONMENT is dropped so the `.venv` is the witness's
-  # own. A failed sync leaves the mutation unreached: `unknown`, never a pass.
-  if [ -f "$1/uv.lock" ]; then
-    (cd "$1" && env -u UV_PROJECT_ENVIRONMENT uv sync --frozen --quiet) || {
-      echo "witness check: uv sync failed in $1" >&2; return 1; }
-  fi
-}
-# Said once per run and read from HEAD, the tree the witness is built from, so it agrees with
-# the sync: a Python suite that needs a `.venv` fails for that reason, and the reviewer should be
-# told it was never set up.
-git -C "$worktree" cat-file -e HEAD:uv.lock 2>/dev/null ||
-  echo "witness check: no uv.lock at HEAD - .venv is left unset in the witness" >&2
+. "$here/witness-setup.sh" || exit 1
 
-# `--with-working-tree`: the committed HEAD is already checked out, so carry the uncommitted
-# edits over (deletions and renames included, binary-safe) and then the untracked files that
-# are not ignored, `.scratch/` excepted, as the fan-out recipe this replaced did.
-carry_working_tree() {
-  git -C "$top" diff HEAD --binary | git -C "$witness" apply || return 1
-  git -C "$top" ls-files -o --exclude-standard -z -- . ':!.scratch' |
-    (cd "$top" && xargs -0 -r -I% cp --parents % "$witness/")
-}
 # The mutation lands, then the covering command runs, in that order and nowhere else. `reached`
 # is set on the line before the command starts: a witness that never got that far (a worktree
 # that failed to create, a setup that failed, a patch that did not apply) is `unknown`, whatever
@@ -399,62 +325,7 @@ if git -C "$worktree" worktree add --detach -q "$witness" HEAD && prepare "$witn
 fi
 seconds=$(( $(date +%s) - started ))
 
-# A mutation's own output, head AND tail, every line tagged with the id that produced it: pytest
-# puts the assertion text at the end, so the head alone cuts out exactly what you are reading for.
-show() {
-  n=$(wc -l <"$out" 2>/dev/null || echo 0)
-  if [ "$n" -le 50 ]; then cat "$out"
-  else head -25 "$out"
-       printf '... %s lines omitted from the middle ...\n' "$(( n - 50 ))"
-       tail -25 "$out"
-  fi 2>/dev/null | awk -v p="  $id| " '{print p $0}'
-}
-outcome=unknown
-if [ "$reached" -eq 0 ]; then
-  printf '%s: unknown — it never reached its covering command, whatever it exited with\n' "$id"
-  show   # what it said on the way: a patch that did not apply, a replacement that did not land
-elif [ "$timed_out" -eq 1 ]; then
-  printf '%s: red (timeout) — still running at the %s s limit and killed, so the tests noticed; its output so far follows\n' "$id" "$limit"
-  show; outcome="red (timeout)"
-else
-  # 126 and 127 are the kernel answering directly: the command was not executable, or was not
-  # found, so it never started. Where a real answer exists, take it instead of inferring.
-  case "$status" in
-    126|127) printf '%s: unknown — its covering command never executed (not found, or not executable)\n' "$id"; show ;;
-    0) printf '%s: HOLLOW — the assertion still passed with its constraint stripped\n' "$id"; outcome=green ;;
-    141) printf '%s: unknown — SIGPIPE: a pipe reader closed early, so the exit status is not the test'"'"'s; write the output to a file\n' "$id"; show ;;
-    [1-9]*)
-      if [ "$nm_missing" -eq 1 ] && grep -Eq 'ERR_MODULE_NOT_FOUND|Cannot find (module|package)' "$out"; then
-        printf '%s: unknown — the module failed to load and no node_modules exists to link; not a red\n' "$id"; show
-      elif grep -Eq '^(E +)?(ModuleNotFoundError|ImportError)(:|$)' "$out" &&
-           ! grep -Eq '^FAIL:|^(E +)?AssertionError|^E +assert ' "$out"; then
-        printf '%s: unknown — a Python module failed to load; not a red\n' "$id"; show
-      elif [ ! -s "$out" ]; then
-        # A red is read by its message (defect class 3); one that printed nothing has none to read.
-        printf '%s: unknown — the covering command failed (exit %s) but printed nothing, so there is no assertion to read\n' "$id" "$status"
-      else
-        printf '%s: red — its own message follows; confirm it is your assertion, not a missing file or a denied path\n' "$id"
-        show; outcome=red
-      fi ;;
-    *) printf '%s: unknown — the mutation never ran to completion; report it by name, never as a pass\n' "$id" ;;
-  esac
-fi
-# One ledger row (#1270), written here because cleanup removes the files. The outcome is the word
-# the report above wrote, so the mapping from exit status to outcome has this one home; a missing
-# outcome file or wall clock is refused by `append`, never written as a stand-in.
-append_ok=1
-if [ "$no_ledger" -eq 0 ]; then
-  printf '%s\n' "$outcome" >"$root/outcome"
-  target_args=()
-  if [ -z "$patch" ]; then
-    target_args=( --mutated-file "$file" --old-sha256 "$(printf '%s' "$old" | sha256sum | cut -d' ' -f1)" )
-  fi
-  [ -z "$tokens" ] || target_args+=( --tokens "$tokens" )
-  [ ! -f "$out" ] || target_args+=( --output-file "$out" )
-  python3 "$here/review_ledger.py" append "${ledger_args[@]}" --type "$kind" \
-    --mutation-id "$id" --status-file "$root/outcome" --seconds "$seconds" \
-    "${target_args[@]}" || append_ok=0
-fi
+. "$here/witness-report.sh" || exit 1
 cleanup || exit 3
 trap - EXIT INT TERM
 [ "$append_ok" -eq 1 ] || { echo "witness check: the mutation row was not appended - put the refusal above on the first line of your summary" >&2; exit 4; }
