@@ -20,8 +20,10 @@ Run from the repo root (`tests/file-size.test.sh` does). Two checks:
 Capped are code and Markdown: a suffix in `CAPPED`, or no suffix and a `#!`
 first line.
 Exempt: generated and vendored files
-(`docs/agents/review-generated-paths.txt`), anything under a `fixtures` or
-`*_golden` directory, `docs/research/` notes (its code is not exempt) and
+(`docs/agents/review-generated-paths.txt`), every file under a directory
+named in `.skill-lock.json` (its `skills` keys) or `.extra-skills.json` (its
+keys), the skills copied in from other people's repos, anything under a
+`fixtures` or `*_golden` directory, `docs/research/` notes (its code is not exempt) and
 the append-only logs in `LOGS`.
 
 - **The split.** A change that takes an over-cap file under it and adds files
@@ -29,10 +31,11 @@ the append-only logs in `LOGS`.
   import a moved name from the old file, and no piece may import another's
   underscore name. A split in a language it does not read prints "not judged".
 
-Exit 0 when it ran and found nothing, 1 otherwise, a base or a list it could
-not read included: a check that did not run is never a pass."""
+Exit 0 when it ran and found nothing, 1 otherwise, a base, a list or a lock
+file it could not read or parse included: a check that did not run is never a pass."""
 
 import argparse
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -49,6 +52,8 @@ PREFIX = "check-file-size"
 CAP = 20 * 1024
 GENERATED = "docs/agents/review-generated-paths.txt"
 LOGS = ("docs/agents/friction-log.md",)
+SKILL_LOCK = ".skill-lock.json"
+EXTRA_LOCK = ".extra-skills.json"
 NOTES = "docs/research/"
 CAPPED = frozenset(
     {
@@ -118,10 +123,31 @@ def is_capped_kind(path):
         return f.read(2) == b"#!"
 
 
-def is_exempt(path):
+def vendored_dirs():
+    """The directories copied in from other repos, named by the two lock files.
+    A lock file that is missing or unparseable raises, so the check fails
+    instead of reading it as "nothing is vendored"."""
+    names = set()
+    for lock, key in ((SKILL_LOCK, "skills"), (EXTRA_LOCK, None)):
+        try:
+            data = json.loads(Path(lock).read_text())
+            if key:
+                data = data[key]
+            if not isinstance(data, dict):
+                raise TypeError("not an object")
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise shellcmd.CmdError(
+                f"{lock} cannot be read as a lock file: {exc}"
+            ) from exc
+        names.update(data)
+    return names
+
+
+def is_exempt(path, vendored=frozenset()):
     dirs = path.split("/")[:-1]
     return (
-        path in LOGS
+        (dirs and dirs[0] in vendored)
+        or path in LOGS
         or (path.startswith(NOTES) and path.endswith(".md"))
         or any(d == "fixtures" or d.endswith("_golden") for d in dirs)
     )
@@ -140,9 +166,10 @@ def over_cap():
     """`{path: bytes}` of the tracked files the cap applies to that exceed it."""
     listed = git("ls-files", "-z", "--", ".", *generated_excludes()).split("\0")
     found = {}
+    vendored = vendored_dirs()
     for path in filter(None, listed):
         file = Path(path)
-        if is_exempt(path) or file.is_symlink() or not file.is_file():
+        if is_exempt(path, vendored) or file.is_symlink() or not file.is_file():
             continue
         size = file.stat().st_size
         if size > CAP and is_capped_kind(path):
