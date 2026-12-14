@@ -17,7 +17,7 @@ SM="uv run --directory $HOME/src/sudoku-kit python $HOME/.agents/skills/sm-link/
 ```
 
 SudokuMaker only. SudokuPad links (`scl` prefix, a different app) are a
-different format; `sudokupad-art/codec.py` handles those.
+different format; `sp-link` handles those.
 
 ## Inspect a link
 

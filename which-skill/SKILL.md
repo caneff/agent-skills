@@ -106,6 +106,7 @@ Non-trivial work runs these in order (the rule is
 ### Puzzles
 
 - `/sm-link`: inspect or edit a SudokuMaker link.
+- `/sp-link`: a SudokuPad short link to hand over.
 - `/solve-guide`: a solve guide page for a puzzle.
 - `/create-lmd-page`: post a puzzle to Logic Masters Deutschland.
 
