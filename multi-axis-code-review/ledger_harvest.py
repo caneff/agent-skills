@@ -27,7 +27,8 @@ from ledger_outcomes import (
 )
 from ledger_schema import _dict_line, _norm_repo, new_row
 from review_cache import fold_repo
-from tally_review_axes import find_gemini_records, find_sidecar_files, load_jsonl
+from sidecar_records import load_jsonl
+from tally_review_axes import find_gemini_records, find_sidecar_files
 
 
 def _read_sidecar(path: Path, skipped: list) -> tuple[list[dict], int]:

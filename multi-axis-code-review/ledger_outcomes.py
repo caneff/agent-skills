@@ -12,7 +12,7 @@ from typing import NamedTuple
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "docs" / "research"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ledger_schema import VALUE_OUTCOMES, is_gemini
-from tally_review_axes import ALL_AXES, OUTCOME_DETAIL_FIELD
+from sidecar_records import ALL_AXES, OUTCOME_DETAIL_FIELD
 
 # Drifted label -> canonical outcome, plus whether it flags a partial fix.
 PARTIAL_LABELS = {"partial": "fixed", "fixed-partial": "fixed"}
