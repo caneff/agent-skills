@@ -12,6 +12,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agy_audit
 import agy_session
+import agy_transcript
 
 REASON = agy_session.NOT_LOGGED_IN
 
@@ -385,7 +386,9 @@ def walk_steps(key):
 
 def verified(**how):
     try:
-        agy_session.verify({"conversation_id": "c1"}, "S1", ["MSG S1"], ["S1"], **how)
+        agy_transcript.verify(
+            {"conversation_id": "c1"}, "S1", ["MSG S1"], ["S1"], **how
+        )
     except agy_session.Refused as e:
         return str(e)
 
@@ -393,7 +396,7 @@ def verified(**how):
 def walked(home, steps):
     """`secret_read` over a step list: it takes calls, which `tool_calls` reads from the steps."""
     try:
-        return agy_session.secret_read(agy_session.tool_calls(steps), str(home))
+        return agy_session.secret_read(agy_transcript.tool_calls(steps), str(home))
     except ValueError as e:
         return str(e)
 

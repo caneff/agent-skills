@@ -18,6 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agy_session
+import agy_transcript
 import shellcmd
 
 MAX_AUDIT_PROMPT_BYTES = 120_000
@@ -173,7 +174,7 @@ def bypass_reason(log: str) -> str | None:
         path = system / "logs" / "transcript_full.jsonl"
         try:
             steps = [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
-            calls = agy_session.tool_calls(steps)
+            calls = agy_transcript.tool_calls(steps)
             used = [(t.get("name"), t.get("args") or {}) for t in calls]
             found += len(used)
             bypassed += sum(
