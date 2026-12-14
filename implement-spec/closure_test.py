@@ -21,6 +21,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import closure as C
+import repo_scan
 from run_fixtures import HOLD_ALL, reopen_permissions
 
 CLOSURE = str(Path(__file__).resolve().parent / "closure.py")
@@ -378,14 +379,13 @@ def test_a_declared_none_is_announced_as_its_own_third_answer(repo):
 def test_the_whole_queue_is_resolved_against_one_repo_scan(repo, monkeypatch):
     # One scan for the whole queue, not one per candidate.
     root = repo(SHARED)
-    scans, real = [], C.repo_files
+    scans, real = [], repo_scan.repo_files
 
     def spy(r):
         scans.append(r)
         return real(r)
 
-    for name in ("closure.repo_files", "repo_scan.repo_files"):
-        monkeypatch.setattr(name, spy)
+    monkeypatch.setattr(repo_scan, "repo_files", spy)
     C.clumps(root, [candidate(n, "docs/notes.md") for n in range(1, 11)])
     assert len(scans) == 1, scans
 
@@ -710,7 +710,7 @@ def test_gitignored_oversized_files_do_not_break_the_resolve(repo):
     )
     huge = str(Path(root, ".scratch/copycat-rsl/b14-solutions.txt"))
     with Path(huge).open("wb") as fh:
-        fh.truncate(C.SCAN_LIMIT + 1)
+        fh.truncate(repo_scan.SCAN_LIMIT + 1)
     got = C.resolve_closure(root, ["examples/_shared/line-kind.js"])
     assert got == {
         "examples/_shared/line-kind.js",

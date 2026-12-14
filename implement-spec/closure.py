@@ -31,6 +31,8 @@ import re
 import sys
 from pathlib import Path
 
+import repo_scan
+
 # The fence rule is the frontier reader's, bug-for-bug: a declaration inside
 # ``` or ~~~ is quoted material, and a fence closes CommonMark's way. Both
 # `declaration_section` here and `repo_scan.scanned_lines` read `visible()`
@@ -40,14 +42,7 @@ from pathlib import Path
 # it. Imported rather than copied — a second parser is a second place for the
 # quoted-template bug.
 from frontier import key_line, section
-
-# `SCAN_LIMIT` is not used here: tests read it through this module.
-from repo_scan import (
-    SCAN_LIMIT,  # noqa: F401
-    ClosureError,
-    include_edges,
-    repo_files,
-)
+from repo_scan import ClosureError, include_edges
 
 _CLOSURE_HEADING = re.compile(
     r"^ {0,3}#{1,6}[ \t]+include closure[ \t]*:?[ \t]*$", re.IGNORECASE
@@ -259,7 +254,7 @@ def source_total(repo):
     """How many tracked source files `repo` holds, or `None` when git cannot
     list them (`repo_scan.repo_files`'s refusal)."""
     try:
-        return sum(f.endswith(SOURCE_SUFFIXES) for f in repo_files(repo))
+        return sum(f.endswith(SOURCE_SUFFIXES) for f in repo_scan.repo_files(repo))
     except ClosureError:
         return None
 
