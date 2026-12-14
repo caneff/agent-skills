@@ -1,4 +1,4 @@
-"""The ported Claude hooks: queued context, background jobs and edit warnings (#2415)."""
+"""The ported Claude hooks: queued context, background jobs, edit warnings (#2415)."""
 
 from __future__ import annotations
 

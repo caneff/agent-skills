@@ -1,4 +1,4 @@
-"""Every agy guard's own `hooks.json` command: it fails closed, and allows when healthy."""
+"""Each agy guard's `hooks.json` command fails closed, and allows when healthy."""
 
 from __future__ import annotations
 
