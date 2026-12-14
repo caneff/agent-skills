@@ -18,7 +18,7 @@ from audit import (
     main,
     scan_path,
 )
-from audit_test_support import _func_from, _main_stderr
+from audit_test_support import func_from, main_stderr
 
 
 @pytest.mark.parametrize(
@@ -55,12 +55,12 @@ from audit_test_support import _func_from, _main_stderr
     ],
 )
 def test_is_prose_assertion(source, expected):
-    assert is_prose_assertion(_func_from(source)) is expected
+    assert is_prose_assertion(func_from(source)) is expected
 
 
 def test_is_prose_assertion_follows_a_module_constant_prose_path():
     assert is_prose_assertion(
-        _func_from("def test_x():\n    assert 'a sentence' in SKILL.read_text()\n"),
+        func_from("def test_x():\n    assert 'a sentence' in SKILL.read_text()\n"),
         {"SKILL"},
     )
 
@@ -163,7 +163,7 @@ def test_prose_gate_passes_a_test_that_runs_code_and_a_needle_that_reads_nothing
             ),
         },
     )
-    code, err = _main_stderr(["audit.py", "--prose-gate", root])
+    code, err = main_stderr(["audit.py", "--prose-gate", root])
     assert code == 0, err
     assert "read 1 test files" in err
 
@@ -192,11 +192,11 @@ def test_prose_gate_skips_fixtures_and_baselined_tests(tmp_path, monkeypatch):
             ),
         },
     )
-    assert _main_stderr(["audit.py", "--prose-gate", root])[0] == 0
+    assert main_stderr(["audit.py", "--prose-gate", root])[0] == 0
 
 
 def test_prose_gate_that_reads_no_test_file_is_unable_not_clean(tmp_path):
-    code, err = _main_stderr(
+    code, err = main_stderr(
         ["audit.py", "--prose-gate", _tree(tmp_path, {"README.md": "x"})]
     )
     assert code == EXIT_UNABLE
@@ -204,7 +204,7 @@ def test_prose_gate_that_reads_no_test_file_is_unable_not_clean(tmp_path):
 
 
 def test_prose_gate_that_cannot_parse_a_file_is_unable_not_clean(tmp_path):
-    code, err = _main_stderr(
+    code, err = main_stderr(
         ["audit.py", "--prose-gate", _tree(tmp_path, {"d/x_test.py": "def (:\n"})]
     )
     assert code == EXIT_UNABLE
@@ -213,7 +213,7 @@ def test_prose_gate_that_cannot_parse_a_file_is_unable_not_clean(tmp_path):
 
 def test_prose_gate_reaches_shell_tests(tmp_path):
     root = _tree(tmp_path, {"d/p.test.sh": "grep -q 'a sentence' SKILL.md\n"})
-    assert _main_stderr(["audit.py", "--prose-gate", root])[0] == 1
+    assert main_stderr(["audit.py", "--prose-gate", root])[0] == 1
 
 
 def test_a_test_that_goes_through_a_prose_helper_is_flagged_and_a_code_helper_is_not():

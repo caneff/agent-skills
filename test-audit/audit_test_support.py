@@ -1,4 +1,5 @@
 """Helpers shared by test-audit's pytest suites."""
+# test-only: the test-audit suites' shared helpers
 
 import ast
 import contextlib
@@ -13,11 +14,11 @@ from audit import (
 )
 
 
-def _func_from(src):
+def func_from(src):
     return next(_test_functions(ast.parse(src)))
 
 
-def _main_stderr(argv):
+def main_stderr(argv):
     """`main`'s exit status paired with what it wrote to stderr, its report
     swallowed. The gate reports its suppressed-fixtures count on stderr."""
     err = io.StringIO()
@@ -26,5 +27,5 @@ def _main_stderr(argv):
     return code, err.getvalue()
 
 
-def _quiet_main(argv):
-    return _main_stderr(argv)[0]
+def quiet_main(argv):
+    return main_stderr(argv)[0]

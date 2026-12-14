@@ -13,7 +13,7 @@ from audit import (
     gate,
     scan_path,
 )
-from audit_test_support import _main_stderr, _quiet_main
+from audit_test_support import main_stderr, quiet_main
 
 
 def test_scan_path_keeps_a_leading_dot_slash_in_the_printed_path(tmp_path, monkeypatch):
@@ -60,7 +60,7 @@ def test_gate_counts_fixture_duplicates_and_keeps_the_rest_report_only():
         findings, suppressed = gate(tmp)
         assert findings == [], findings
         assert suppressed == {"duplicate-name": 1}, suppressed
-        code, err = _main_stderr(["audit.py", "--gate", tmp])
+        code, err = main_stderr(["audit.py", "--gate", tmp])
         assert code == 0, (code, err)
         assert "1 duplicate-name finding(s) suppressed under fixtures/" in err, err
         with Path(tmp, "test_dup.py").open("w", encoding="utf-8") as f:
@@ -69,7 +69,7 @@ def test_gate_counts_fixture_duplicates_and_keeps_the_rest_report_only():
         assert [(Path(p).name, line, smell) for p, line, smell in findings] == [
             ("test_dup.py", 1, LOST_DUPLICATE)
         ], findings
-        assert _quiet_main(["audit.py", "--gate", tmp]) == 1
+        assert quiet_main(["audit.py", "--gate", tmp]) == 1
     finally:
         shutil.rmtree(tmp)
 
@@ -93,7 +93,7 @@ def test_gate_fails_assertion_free_never_a_fixture_and_refuses_a_missing_root():
         # directory of that name at any depth, so without this line a repo
         # could park hollow tests under one and never see it.
         assert gate(tmp)[1] == {"assertion-free": 1}, gate(tmp)
-        code, err = _main_stderr(["audit.py", "--gate", tmp])
+        code, err = main_stderr(["audit.py", "--gate", tmp])
         assert code == 0, (code, err)
         assert "1 assertion-free finding(s) suppressed under fixtures/" in err, err
 
@@ -103,9 +103,9 @@ def test_gate_fails_assertion_free_never_a_fixture_and_refuses_a_missing_root():
         assert len(gated) == 1, gated
         assert gated[0][0].endswith("test_hollow.py"), gated
         assert suppressed == {"assertion-free": 1}, suppressed
-        assert _quiet_main(["audit.py", "--gate", tmp]) == 1
+        assert quiet_main(["audit.py", "--gate", tmp]) == 1
         Path(tmp, "test_hollow.py").unlink()
-        assert _quiet_main(["audit.py", "--gate", tmp]) == 0
+        assert quiet_main(["audit.py", "--gate", tmp]) == 0
 
         # A root that does not exist was not checked, so the gate must not
         # report success: EXIT_UNABLE, distinct from both 0 (clean) and 1
@@ -115,12 +115,12 @@ def test_gate_fails_assertion_free_never_a_fixture_and_refuses_a_missing_root():
         # would leave the existence branch passing with its constraint
         # stripped.
         missing = str(Path(tmp, "no-such-dir"))
-        code, err = _main_stderr(["audit.py", "--gate", missing])
+        code, err = main_stderr(["audit.py", "--gate", missing])
         assert code == EXIT_UNABLE, (code, err)
         assert "no such path" in err, err
-        assert _quiet_main(["audit.py", missing]) == EXIT_UNABLE
+        assert quiet_main(["audit.py", missing]) == EXIT_UNABLE
         # An empty root is no path either: `Path("")` is the cwd, which exists.
-        code, err = _main_stderr(["audit.py", "--gate", ""])
+        code, err = main_stderr(["audit.py", "--gate", ""])
         assert code == EXIT_UNABLE and "no such path" in err, (code, err)
     finally:
         shutil.rmtree(tmp)
@@ -143,7 +143,7 @@ def test_gate_refuses_an_unreadable_root_and_skips_an_unreadable_file():
             # the walk with nothing, so both must refuse rather than report clean.
             for mode in (0o444, 0o000):
                 Path(denied).chmod(mode)
-                code, err = _main_stderr(["audit.py", "--gate", denied])
+                code, err = main_stderr(["audit.py", "--gate", denied])
                 Path(denied).chmod(0o755)
                 assert code == EXIT_UNABLE, (oct(mode), code, err)
                 assert "cannot read" in err, err
@@ -162,7 +162,7 @@ def test_gate_refuses_an_unreadable_root_and_skips_an_unreadable_file():
             with path.open("w", encoding="utf-8") as f:
                 f.write("def test_x():\n    compute()\n")
             Path(path).chmod(0o000)
-            assert _quiet_main(["audit.py", "--gate", locked]) == 0
+            assert quiet_main(["audit.py", "--gate", locked]) == 0
         finally:
             Path(path).chmod(0o644)
             shutil.rmtree(locked)

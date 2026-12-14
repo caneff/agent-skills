@@ -3,8 +3,8 @@
 One test per detector, parametrized over its positive and negative snippets,
 so a failure names the detector and the row instead of hiding behind the first
 bad assert of one long function (#1743). These were `audit.py`'s `_selfcheck`.
-Its other suites: `audit_exact_match_test.py`, `audit_gate_test.py`,
-`audit_prose_test.py`.
+The detectors' other suites are `audit_exact_match_test.py`,
+`audit_gate_test.py` and `audit_prose_test.py`.
 """
 
 import ast
@@ -26,7 +26,7 @@ from audit import (
     is_tautology,
     private_imports,
 )
-from audit_test_support import _func_from
+from audit_test_support import func_from
 
 
 @pytest.mark.parametrize(
@@ -43,7 +43,7 @@ from audit_test_support import _func_from
     ],
 )
 def test_is_assertion_free(source, expected):
-    assert is_assertion_free(_func_from(source)) is expected
+    assert is_assertion_free(func_from(source)) is expected
 
 
 @pytest.mark.parametrize(
@@ -54,7 +54,7 @@ def test_is_assertion_free(source, expected):
     ],
 )
 def test_is_tautology(source, expected):
-    assert is_tautology(_func_from(source)) is expected
+    assert is_tautology(func_from(source)) is expected
 
 
 def test_unittest_testcase_is_not_collected_as_pytest():
@@ -108,7 +108,7 @@ def test_pytest_class_methods_are_collected():
     ],
 )
 def test_is_mock_the_world(source, expected):
-    assert is_mock_the_world(_func_from(source)) is expected
+    assert is_mock_the_world(func_from(source)) is expected
 
 
 @pytest.mark.parametrize(
@@ -131,7 +131,7 @@ def test_is_mock_the_world(source, expected):
     ],
 )
 def test_is_interaction_only(source, expected):
-    assert is_interaction_only(_func_from(source)) is expected
+    assert is_interaction_only(func_from(source)) is expected
 
 
 @pytest.mark.parametrize(
@@ -144,7 +144,7 @@ def test_is_interaction_only(source, expected):
     ],
 )
 def test_is_empty_or_skipped(source, expected):
-    assert is_empty_or_skipped(_func_from(source)) is expected
+    assert is_empty_or_skipped(func_from(source)) is expected
 
 
 @pytest.mark.parametrize(
@@ -183,7 +183,7 @@ def test_is_empty_or_skipped(source, expected):
     ],
 )
 def test_has_called_stub(source, expected):
-    assert has_called_stub(_func_from(source)) is expected
+    assert has_called_stub(func_from(source)) is expected
 
 
 @pytest.mark.parametrize(
@@ -195,7 +195,7 @@ def test_has_called_stub(source, expected):
     ],
 )
 def test_has_private_access(source, expected):
-    assert has_private_access(_func_from(source)) is expected
+    assert has_private_access(func_from(source)) is expected
 
 
 def test_private_imports_flags_underscore_names_only():
@@ -235,4 +235,4 @@ def test_private_imports_flags_underscore_names_only():
     ],
 )
 def test_has_vacuous_loop_assertion(source, expected):
-    assert has_vacuous_loop_assertion(_func_from(source)) is expected
+    assert has_vacuous_loop_assertion(func_from(source)) is expected

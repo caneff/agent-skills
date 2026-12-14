@@ -20,7 +20,7 @@ from audit import (
     scan_path,
     xfail_strict_for,
 )
-from audit_test_support import _func_from
+from audit_test_support import func_from
 
 
 @pytest.mark.parametrize(
@@ -51,7 +51,7 @@ from audit_test_support import _func_from
     ],
 )
 def test_has_dead_assertion_in_raises(source, expected):
-    assert has_dead_assertion_in_raises(_func_from(source)) is expected
+    assert has_dead_assertion_in_raises(func_from(source)) is expected
 
 
 @pytest.mark.parametrize(
@@ -136,7 +136,7 @@ def test_lost_tests(source, expected):
     ],
 )
 def test_has_broad_raises(source, expected):
-    assert has_broad_raises(_func_from(source)) is expected
+    assert has_broad_raises(func_from(source)) is expected
 
 
 @pytest.mark.parametrize(
@@ -155,7 +155,7 @@ def test_has_broad_raises(source, expected):
     ],
 )
 def test_is_nonstrict_xfail(decorators, strict, expected):
-    func = _func_from(decorators + "def test_x():\n    assert 1\n")
+    func = func_from(decorators + "def test_x():\n    assert 1\n")
     assert is_nonstrict_xfail(func, strict) is expected
 
 
