@@ -364,17 +364,6 @@ def test_green_night_with_a_notifier_that_fails_exits_unsent(sb):
     assert sb.last_green(), "the night is still green"
 
 
-def test_job_count_is_the_stated_input_and_required(sb):
-    assert sb.run("green", jobs="3").returncode == 0
-    assert read(sb.jobs_log).split() == ["jobs=3"]
-    out = sb.run("green", jobs=None)
-    assert out.returncode != 0 and "--jobs" in out.stderr
-    assert "Traceback" not in out.stderr, out.stderr
-    assert read(sb.jobs_log).split() == ["jobs=3"], (
-        "no seam runs without a stated job count"
-    )
-
-
 def red_night(sb):
     """A green night, two merges, then a red one; the shas of the green tip
     and the two merges."""

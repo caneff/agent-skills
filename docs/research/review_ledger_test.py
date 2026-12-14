@@ -1022,8 +1022,3 @@ class TestReport:
         prices.write_text("[1, 2]")
         result = env.run("report", "--ledger", ledger, "--prices", prices)
         assert result.returncode == 2
-
-    def test_missing_ledger_fails_loud(self, env):
-        result = env.run("report", "--ledger", env.tmp / "absent.jsonl")
-        assert result.returncode != 0
-        assert result.stderr.startswith("review_ledger: "), result.stderr

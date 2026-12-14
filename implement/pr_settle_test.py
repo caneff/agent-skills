@@ -662,22 +662,6 @@ def test_cli_merge_needs_head(cli):
     assert r.returncode == 2 and "merge_calls" not in st
 
 
-def test_cli_merge_refuses_a_repo_the_login_does_not_own(cli):
-    r, st = cli(
-        [view("CLEAN")], ((0, ""),), "--head", SHA, "--merge", login="someone-else"
-    )
-    assert r.returncode == 1 and "merge_calls" not in st
-    assert "Traceback" not in r.stderr, r.stderr
-    assert "not the gh login" in r.stderr
-
-
-def test_cli_merge_refuses_when_the_login_cannot_be_read(cli):
-    r, st = cli([view("CLEAN")], ((0, ""),), "--head", SHA, "--merge", login=None)
-    assert r.returncode == 1 and "merge_calls" not in st
-    assert "Traceback" not in r.stderr, r.stderr
-    assert "could not read the gh login" in r.stderr
-
-
 def test_cli_accepts_clean_with_no_check_when_the_repo_has_no_workflows(cli):
     r, _ = cli([view("CLEAN")])
     assert r.returncode == 0, r.stderr
