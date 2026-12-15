@@ -55,7 +55,10 @@ slices on it.
    `Closes #<slice>` line for every slice and a bare `Closes #<spec>`, unless
    the spec stays open once it lands: then no `Closes #<spec>` (the closing
    check's `--keep-spec-open`). Its `Door:` line covers every slice:
-   one-way when any slice's PR was.
+   one-way when any slice's PR was. The hold falls here, not on the slices:
+   `pr_settle.py --merge` merges a slice PR into `spec-<n>` whatever its door,
+   and refuses this PR's `Door: two-way` over a slice PR that was not two-way,
+   naming the slice PRs (#2503).
    Report it to this run's own controller as "PR up" in that section's
    shape, with `fix-check.sh <spec> origin/spec-<spec>` as the controller's
    merge check. The controller merges it unchanged by

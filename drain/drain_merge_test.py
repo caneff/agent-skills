@@ -181,3 +181,13 @@ def test_a_door_hold_ends_the_run_of_failures_and_its_words_alone_do_not_2424(
     said = "visual check: the page reads one-way door:"
     assert drain.record_bundle(ctx, prog, 2, drain_config.TICKET, None, said) is None
     assert prog.failures == 1
+
+
+def test_a_two_way_integration_pr_over_a_one_way_slice_goes_to_chris_2503(sb):
+    sb.spec_state(slices=(2,))
+    st = sb.state()
+    st["merged_prs"] = {"spec-1": ["Closes #2\n\nDoor: one-way: a version published\n"]}
+    sb.save(st)
+    r = sb.drain("--once", env={"SPEC_SLICES": "2"})
+    assert "handed to Chris" in r.stdout and "one-way door:" in r.stdout, r.stdout
+    assert "slice PR #100" in r.stdout and "merged  " not in r.stdout

@@ -104,7 +104,7 @@ elif args[:2] == ["issue", "view"]:
          "comments": [dict(body=b) for n, b in state.get("comments", []) if n == args[2]]})
 elif args[:2] == ["pr", "list"] and opt("--base"):
     # the PRs merged into an integration branch: state["merged_prs"] maps a branch to their bodies
-    out([dict(body=b) for b in state.get("merged_prs", {}).get(opt("--base"), [])])
+    out([dict(number=100 + i, body=b) for i, b in enumerate(state.get("merged_prs", {}).get(opt("--base"), []))])
 elif args[:2] == ["pr", "list"]:
     if os.environ.get("FAIL_PR_LIST"):
         sys.stderr.write("fake gh: pr list failed\n"); sys.exit(1)
@@ -136,6 +136,7 @@ elif args[:2] == ["pr", "view"]:
                                     detailsUrl=os.environ.get("CHECK_URL", "https://github.com/o/r/actions/runs/777/job/1"),
                                     conclusion="SUCCESS" if green else os.environ.get("CHECK_CONCLUSION", "SUCCESS"))],
          "headRefOid": pr["head"], "url": pr["url"], "number": pr["number"],
+         "baseRefName": pr.get("base", "main"), "headRefName": pr.get("branch", "implement-1"),
          "closingIssuesReferences": [dict(number=n) for n in pr["closes"]], "body": pr.get("body", ""),
          "mergeCommit": {"oid": "m" + pr["head"]}})
 elif args[:2] == ["run", "rerun"]:

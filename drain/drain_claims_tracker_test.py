@@ -115,6 +115,8 @@ def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(
         "statusCheckRollup": [],
         "closingIssuesReferences": [{"number": 1}],
         "body": "Door: two-way: nothing",
+        "baseRefName": "main",
+        "headRefName": branch,
     }
     mem = tracker.MemoryTracker(
         [mem_issue(1, ["ready-for-agent"], body="## Blocked by\n\nNone\n")],

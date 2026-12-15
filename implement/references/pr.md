@@ -141,7 +141,9 @@ The body has these sections and nothing else:
 
   Code reads only the `Door:` value; the reason and the size are for the
   reader. A PR with no bare `Door: two-way` line, or with any other `Door:`
-  value, is Chris's to merge (`merge.md` § The merge).
+  value, is Chris's to merge (`merge.md` § The merge). A slice PR into
+  `spec-<p>` is not held: the integration PR carries the door
+  (`implement-spec/references/finish.md` step 5).
 - **A split or a keep-whole** — a PR that splits a file lists, for each new
   piece, the names other files import from it and what varies across the seam
   (the second adapter, language, mode or behaviour that moves on its own). A

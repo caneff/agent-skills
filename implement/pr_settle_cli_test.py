@@ -178,3 +178,33 @@ def test_cli_merge_of_a_one_way_pr_exits_four_and_merges_nothing(cli):
 def test_cli_without_merge_does_not_judge_the_door(cli):
     r, _ = cli([view(body="Closes #1")])
     assert r.returncode == 0, r.stderr
+
+
+def test_cli_merges_a_one_way_slice_pr_into_a_spec_branch(cli):
+    one_way = view(body="Door: one-way: a version", base="spec-7")
+    r, st = cli([one_way], ((0, ""),), "--head", SHA, "--merge")
+    assert r.returncode == 0, r.stderr
+    assert len(st["merge_calls"]) == 1
+
+
+def test_cli_refuses_a_two_way_integration_pr_over_a_one_way_slice(cli):
+    integration = view(body="Door: two-way: nothing", branch="spec-7")
+    slices = {"spec-7": [{"number": 12, "body": "Door: one-way: a version"}]}
+    r, st = cli([integration], ((0, ""),), "--head", SHA, "--merge", merged_prs=slices)
+    assert r.returncode == pr_settle.ONE_WAY_EXIT, r.stderr
+    assert "#12" in r.stderr and not st.get("merge_calls")
+
+
+def test_cli_merges_a_two_way_integration_pr_over_two_way_slices(cli):
+    integration = view(body="Door: two-way: nothing", branch="spec-7")
+    slices = {"spec-7": [{"number": 12, "body": "Door: two-way: nothing"}]}
+    r, st = cli([integration], ((0, ""),), "--head", SHA, "--merge", merged_prs=slices)
+    assert r.returncode == 0, r.stderr
+    assert len(st["merge_calls"]) == 1
+
+
+def test_cli_asks_gh_for_the_branch_names_the_door_rule_reads(cli):
+    integration = view(body="Door: two-way: nothing", branch="spec-7")
+    slices = {"spec-7": [{"number": 12, "body": "Door: one-way: a version"}]}
+    r, _ = cli([integration], ((0, ""),), "--head", SHA, "--merge", merged_prs=slices)
+    assert r.returncode == pr_settle.ONE_WAY_EXIT, r.stderr

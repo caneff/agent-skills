@@ -146,7 +146,7 @@ closes += [int(t) for t in env.get("EXTRA_CLOSE", "").split()]
 st = json.load(open(env["FAKE_STATE"]))
 st["prs"][branch] = {"number": 100 + int(n), "url": "https://example.test/pull/%d" % (100 + int(n)),
                      "head": head, "closes": closes, "draft": n in env.get("DRAFT_TICKETS", "").split(),
-                     "status": env.get("STATUS", "CLEAN")}
+                     "status": env.get("STATUS", "CLEAN"), "branch": branch}
 st["prs"][branch]["body"] = "Closes #%s\n\n%s\n%s\n" % (
     n, env.get("DOOR", "Door: two-way: nothing"), env.get("SEAM_AT", "").replace("{head}", head))
 if env.get("PR_ON_PROMPT"):  # built, but the PR is not up until the worker is prompted

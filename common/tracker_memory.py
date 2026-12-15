@@ -97,7 +97,15 @@ class MemoryTracker:
 
     def merged_bodies(self, base):
         self._check("merged_bodies", base)
-        return list(self._merged.get(base, []))
+        return [m["body"] for m in self.merged_prs(base)]
+
+    def merged_prs(self, base):
+        """`merged`'s entries as `{number, body}`: a bare body takes the number 1000 + its place."""
+        self._check("merged_bodies", base)
+        return [
+            m if isinstance(m, dict) else {"number": 1000 + i, "body": m}
+            for i, m in enumerate(self._merged.get(base, []))
+        ]
 
     def open_prs(self, head):
         self._check("open_prs")
