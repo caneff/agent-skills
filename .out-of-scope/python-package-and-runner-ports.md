@@ -1,7 +1,9 @@
 # Packaging agent-skills as a Python package and porting the Bash runners
 
 The repo stays `package = false`, and its scripts keep their `sys.path`
-inserts. `tests/all.sh` and `flow/bin/job-run` stay in Bash.
+inserts. `tests/all.sh` and `flow/bin/job-run` stay in Bash. The test files'
+inserts are a separate matter: pytest makes 160 of them redundant, and #2848
+removes those.
 
 ## Why this is out of scope
 
@@ -11,7 +13,10 @@ runners keep breaking on quoting, `set -e` and `ETXTBSY`. Measured on
 2026-12-15:
 
 - **Path inserts.** There are 401 `sys.path.insert` lines across 288 Python
-  files. That is widespread, but no friction-log entry or commit records a
+  files. 109 are in test files and add only the test's own folder, which
+  pytest already does. 51 more add `common/`, which one `pythonpath` setting
+  covers. #2848 removes those 160. The roughly 240 left are in scripts run as
+  `python3 script.py`, where only packaging would help. That is widespread, but no friction-log entry or commit records a
   `ModuleNotFoundError` or a shadowed import caused by one. The include-closure
   reader already follows the inserts
   (`implement-spec/references/closure.md`, #2000), so suite selection is
@@ -30,4 +35,4 @@ the same kind recurs in `all.sh` or `job-run`.
 
 ## Prior requests
 
-- #2848 — "Evaluate packaging Python properly (agent_skills.*) and retiring giant Bash runners" (closed 2026-12-15, Chris)
+- #2848 — "Evaluate packaging Python properly (agent_skills.*) and retiring giant Bash runners" (2026-12-15, Chris: packaging and runner ports rejected; reopened, narrowed to the redundant test-file inserts)
