@@ -4,9 +4,9 @@ is declared. The listing step and its PR comment are `seam_listing_test.py`'s.
 
 Seam: the real script as a subprocess against a throwaway repo whose
 `AGENTS.md` declares a `Narrowed` line. What the seam modules' suites share is
-`selector_check_testlib.py`. Every refusal case asserts the reason it names, so a refusal
-for some other cause does not pass for the one under test (`AGENTS.md`
-§ Recurring defect classes, class 3).
+`selector_check_testlib.py`. Every refusal case asserts the reason it names,
+so a refusal for some other cause does not pass for the one under test
+(`AGENTS.md` § Recurring defect classes, class 3).
 """
 
 import subprocess
