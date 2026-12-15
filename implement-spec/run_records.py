@@ -142,9 +142,9 @@ def job(run_id, lowest, state, cores=0, root=None):
 
 def pr_up(run_id, lowest, pr, root=None):
     """Record the PR a clump's worker reported "PR up" on, which the sweep
-    reads (`implement-spec/SKILL.md` § Liveness). It lives here and not in the
-    controller's context, because a resumed controller's sweep has only this
-    file. A later "PR up" naming another PR replaces it: unlike a squash sha,
+    reads (`implement-spec/references/liveness-rules.md` § Liveness). It lives
+    here and not in the controller's context, because a resumed controller's
+    sweep has only this file. A later "PR up" naming another PR replaces it: unlike a squash sha,
     a PR number is not final — a worker can close one and open another.
     `pr=None` clears it, when the controller hands findings back: the PR
     stays open through a fix round, so only the clear makes a worker that

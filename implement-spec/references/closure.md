@@ -204,3 +204,10 @@ never runs the generator. `test_no_code_path_runs_the_declared_generator` in
 `closure_test.py` witnesses that: it declares a generator that touches a
 marker file, runs `resolve_closure`, `clumps` and the CLI, and asserts the
 marker is absent.
+
+## What the overlap check cannot see
+
+An accepted cost of reading closures and diffs: two slices can reach one file
+through a path no closure and
+no diff names yet, and two candidates naming different root-level files run at
+once.

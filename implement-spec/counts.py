@@ -12,8 +12,8 @@ no landing as skipped. Nothing here writes one.
 
 `--spec <n>` is a spec run's form: a slice runs no review wave and has
 no sidecar, so the counts are read from the spec's one
-`dispositions-<n>.jsonl`, which `implement-spec/SKILL.md` keys on the spec
-number, and no per-slice sidecar is read or required.
+`dispositions-<n>.jsonl`, which `implement-spec/references/finish.md` keys
+on the spec number, and no per-slice sidecar is read or required.
 """
 
 import sys

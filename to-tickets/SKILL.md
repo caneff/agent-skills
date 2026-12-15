@@ -17,7 +17,7 @@ Work from whatever is already in the conversation context. If the user passes a 
 
 Check whether the source issue already has sub-issues before slicing it: run `gh issue view <n> --repo <owner>/<repo> --json subIssues` bare — piping it through another command (`| jq`, `| grep`) substitutes that command's exit status for `gh`'s own, which reopens the failure this guard exists to close. Its exit status and its output split into three outcomes, never two:
 
-- **Exit 0, `subIssues.nodes` a non-empty array**: already sliced — stop and list the children instead of slicing again. One exception, a re-slice after a ruled spec change (`implement-spec/SKILL.md` § After a ruled spec change): the request names the ruling, and every child is either closed or merged, by the check in that section's step 1, which you run. Slice only what the edited spec still lacks; when `origin/spec-<n>` exists, read the code there wherever this skill says `origin/<default>`.
+- **Exit 0, `subIssues.nodes` a non-empty array**: already sliced — stop and list the children instead of slicing again. One exception, a re-slice after a ruled spec change (`implement-spec/references/rulings.md` § After a ruled spec change): the request names the ruling, and every child is either closed or merged, by the check in that section's step 1, which you run. Slice only what the edited spec still lacks; when `origin/spec-<n>` exists, read the code there wherever this skill says `origin/<default>`.
 - **Exit 0, `subIssues.nodes` present and an empty array**: confirmed no children — proceed to slice.
 - **Non-zero exit, or exit 0 with `subIssues.nodes` missing or not an array** (missing `gh`, no network, an auth failure, an unexpected output shape, any other lookup error): the lookup failed, not "no children" — stop, report the error, and publish nothing. Never fall through to slicing on a failed lookup; a failure read as an empty answer is how a duplicate ticket set gets published under the same parent with nothing erroring to flag it.
 
@@ -37,7 +37,7 @@ Break the work into **tracer bullet** tickets.
 - A completed slice is demoable or verifiable on its own
 - Each slice is sized to fit in a single fresh context window
 - Any prefactoring should be done first
-- A spec's end-to-end test and spec-level review are never a ticket of their own. With more than one slice they run on the spec's integration PR, in a closing-check section the spec run generates once every slice has landed on `spec-<n>`; a one-slice spec's section goes in its only slice (`implement-spec/SKILL.md` § The closing check)
+- A spec's end-to-end test and spec-level review are never a ticket of their own. With more than one slice they run on the spec's integration PR, in a closing-check section the spec run generates once every slice has landed on `spec-<n>`; a one-slice spec's section goes in its only slice (`implement-spec/references/finish.md` § The closing check)
 
 </vertical-slice-rules>
 

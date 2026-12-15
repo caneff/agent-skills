@@ -283,7 +283,7 @@ def body(
     `keep_spec_open`: the spec stays open once it lands, so the section
     forbids `Closes #<spec>` where it would demand one and still demands the
     slices' own lines. The run file records no such ruling; the controller
-    passes the flag (`implement-spec/SKILL.md` § The closing check).
+    passes the flag (`implement-spec/references/finish.md` § The closing check).
     """
     if surfaces is None:
         # Not defaulted to none: the failure this check exists to stop

@@ -6,6 +6,8 @@ A phrase is checked after whitespace is folded, so a reflow is not a failure.
 import re
 from pathlib import Path
 
+import pytest
+
 HERE = Path(__file__).resolve().parent
 
 
@@ -27,6 +29,23 @@ def test_no_memory_rules_source_left():
     assert "OPERATIONS.md" in text("references/loop.md")
 
 
+# Each rule below is tested in the reference that holds it, so the entry file has
+# to keep saying to read that reference, where the step needs it.
+@pytest.mark.parametrize(
+    ("heading", "pointer"),
+    [
+        ("## The loop", "references/resume.md"),
+        ("## The loop", "references/subagent-slice.md"),
+        ("## The loop", "references/liveness-rules.md"),
+        ("## Holds, parks and rulings", "references/rulings.md"),
+        ("## Liveness", "references/liveness-rules.md"),
+        ("## Finishing the run", "references/finish.md"),
+    ],
+)
+def test_skill_keeps_the_pointer_to_each_reference(heading, pointer):
+    assert pointer in section(text("SKILL.md"), heading), pointer
+
+
 def test_committed_gb_is_defined():
     loop = section(text("SKILL.md"), "## The loop")
     assert "sum of the `ulimit -v` caps of the jobs now running" in loop
@@ -41,7 +60,7 @@ def test_slice_collision_merges_spec_base_not_rebase():
 
 
 def test_vanished_worker_has_a_reachable_recovery():
-    parking = section(text("SKILL.md"), "## Parking and escalation")
+    parking = section(text("references/rulings.md"), "## Parking and escalation")
     assert "run-file.md` § Resume" in parking
     assert "park" not in parking.split("vanished", 1)[1].split("Everything else")[0]
     runfile = text("references/run-file.md")
@@ -56,20 +75,20 @@ def test_closure_reads_a_fast_forwarded_workspace():
 
 
 def test_stalled_pane_without_question_has_a_next_action():
-    live = text("SKILL.md")
+    live = text("references/liveness-rules.md")
     assert "send it one `continue` message" in live
     assert "reads `stalled` again with no new commit on its branch" in live
     assert "that message parks" in live
 
 
 def test_integration_steps_run_in_the_spec_worktree():
-    branch = section(text("SKILL.md"), "## The integration branch")
+    branch = section(text("references/finish.md"), "## The integration branch")
     assert "git -C <that worktree>" in branch
     assert "never on the default branch" in branch
 
 
 def test_closing_check_is_a_step_and_its_run_is_the_full_run():
-    branch = section(text("SKILL.md"), "## The integration branch")
+    branch = section(text("references/finish.md"), "## The integration branch")
     assert "**The closing check.**" in branch
     assert "the one full run the spec owes besides the nightly backstop" in branch
 
@@ -98,7 +117,7 @@ def test_control_states_the_subagent_controller_rule():
 
 
 def test_loop_dispatches_a_slice_as_a_subagent():
-    loop = section(text("SKILL.md"), "## The loop")
+    path = text("references/subagent-slice.md")
     steps = (
         "--subagent",
         'isolation: "worktree"',
@@ -109,14 +128,14 @@ def test_loop_dispatches_a_slice_as_a_subagent():
         "Merge by `implement/references/merge.md`",
         "--unlock-agent <agent id>",
     )
-    path = loop[loop.index("**A slice runs as a subagent**") :]
     at = [path.index(step) for step in steps]
     assert at == sorted(at), dict(zip(steps, at, strict=True))
 
 
 def test_loop_names_the_subagent_resume_path():
     loop = section(text("SKILL.md"), "## The loop")
-    path = loop[loop.index("**A slice runs as a subagent**") :]
+    assert "references/subagent-slice.md" in loop
+    path = text("references/subagent-slice.md")
     for step in ("claude --resume", "runfile.py resume", "`SendMessage` to each"):
         assert step in path, step
 
