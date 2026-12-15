@@ -9,6 +9,8 @@
 tmp=$(TMPDIR=/tmp mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
+# scratch HOMEs have no ~/src, which install-check.sh reads for shadowing skills
+export SRC_ROOT="$tmp/src"; mkdir -p "$SRC_ROOT"
 
 # herdr-toast-install's happy path writes the real Windows registry via
 # reg.exe. Stub it (and the powershell.exe/wslpath it also shells out to) on
