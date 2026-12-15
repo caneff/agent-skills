@@ -412,6 +412,13 @@ Since 2026-12-14 `~/.gemini/antigravity-cli/settings.json` on this box sets
 `"agentMode": "accept-edits"`. `agy_audit.audit` and `agy_session.run` (used by `fresh-eyes`)
 pass `--mode accept-edits` themselves (#2800), so neither depends on that file for it.
 
+Acceptance (#2800, 2026-12-14, commit `97218450`): `driver.py sweep --second-opinion --only
+dependencies` on a plain clone of sudoku-kit at `5d48667` finished on `agy` with a manifest, no
+`denied_actions` and no `BypassSandbox` call; its shell got replies from pypi.org. That run
+typed no `curl`, so the same `agy_audit.audit` launch was run once more: `curl` got HTTP 200
+and `pip-audit` with an empty `--cache-dir` answered and filled it. So `pip-audit` in an audit
+reaches pypi.org (#2730). One `fresh-eyes` bundle run and one `--walk` run each wrote a note.
+
 ### The bypass check (#2637)
 
 No rule stops a bypass on this account (`deny: unsandboxed(*)` is refused as invalid), so the
