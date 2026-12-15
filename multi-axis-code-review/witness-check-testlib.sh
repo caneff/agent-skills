@@ -17,7 +17,16 @@ checker="$here/witness-check.sh"
 
 scratch="$(mktemp -d)" || { echo "FAIL: mktemp -d" >&2; exit 1; }
 fake_pids=()
-trap 'kill "${fake_pids[@]}" 2>/dev/null; git -C "$scratch/repo" worktree prune 2>/dev/null; rm -rf "$scratch"' EXIT
+finished=0
+cleanup() {
+  local rc=$?
+  kill "${fake_pids[@]}" 2>/dev/null
+  git -C "$scratch/repo" worktree prune 2>/dev/null
+  rm -rf "$scratch"
+  # `check` only records a failure: a suite that ends without `finish` would exit 0 over it.
+  [ "$finished" -eq 1 ] || [ "$rc" -ne 0 ] || { echo "FAIL: the suite ended without finish" >&2; exit 1; }
+}
+trap cleanup EXIT
 . "$here/../tests/fixture-identity.sh"
 make_repo() { # <name> <setup commands, run in the new repo> -> the reviewed worktree's path
   # The reviewed tree is a LINKED worktree, which is what every review in this lane runs on: its
@@ -67,7 +76,7 @@ print(json.dumps({"result": {"agents": [
     {"agent_status": "working" if i <= n else ("idle" if i % 2 else "done"),
      "agent_session": {"value": f"sid-{i}"}} for i in range(1, 31)]}}))' "$1"
 }
-herdr_listing 1 >"$scratch/herdr.idle"; herdr_listing 30 >"$scratch/herdr.busy"
+herdr_listing 1 >"$scratch/herdr.idle"
 printf '#!/usr/bin/env bash\ncat %q\n' "$scratch/herdr.idle" >"$scratch/bin/herdr"
 chmod +x "$scratch/bin/ps" "$scratch/bin/herdr"
 real_git="$(command -v git)"
@@ -95,12 +104,12 @@ def get(row, dotted):
 print(" ".join(str(get(hit[0], f)) for f in fields) if len(hit) == 1 else "MISSING")
 PY
 }
-rows_in() { [ -s "$1" ] && wc -l <"$1" || echo 0; }
 check() { # <description> <command...>: fails the suite with the description when the command is false
   local why="$1"; shift
   "$@" || { echo "FAIL: $why" >&2; fail=1; }
 }
 finish() { # <suite path>: the suite's verdict and exit status
+  finished=1
   if [ "$fail" -eq 0 ]; then
     echo "PASS $1"
   else

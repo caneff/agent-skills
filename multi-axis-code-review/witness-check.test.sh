@@ -33,6 +33,7 @@ out="$(run "$repo" --id pair1 "${break_m1[@]}" --test 'echo MUTANT-pair1; exit 1
 check "the message line is not tagged with its id" grep -q 'pair1|.*MUTANT-pair1' <<<"$out"
 
 # --- --old that does not occur exactly once is refused before anything runs, and no row is written ---
+rows_in() { [ -s "$1" ] && wc -l <"$1" || echo 0; }
 before_rows="$(rows_in "$ledger")"
 refused() { # <why> <message needle> <checker args...>
   local why="$1" needle="$2"; shift 2

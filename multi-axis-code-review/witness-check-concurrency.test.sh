@@ -5,7 +5,8 @@ set -euo pipefail
 # shellcheck source=witness-check-testlib.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/witness-check-testlib.sh"
 
-# --- concurrency across calls: --slots and the box bound live in the script (#957, #1325) ---
+herdr_listing 30 >"$scratch/herdr.busy"
+
 # Two calls started together. A two-phase barrier, not a timing window: only a sibling that
 # reaches the barrier too is a sibling still running, and neither passes unless both ran at once.
 pair() { # <name> <slots args...>: two concurrent calls, each noting whether it saw the other running
