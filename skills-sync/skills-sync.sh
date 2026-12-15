@@ -6,7 +6,10 @@
 # It also lists repo-local skills under $SRC_ROOT/*/{.claude,.agents}/skills
 # whose name a global skill has. Report-only: --fix never touches them.
 #
-# Usage: skills-sync.sh [--fix] [--self-test]
+# --shadows-for <dir> prints only the SHADOWS_GLOBAL lines of the repo that
+# contains <dir> (a session start names those, not every repo's) and nothing else.
+#
+# Usage: skills-sync.sh [--fix] [--self-test] [--shadows-for <dir>]
 # Dirs are overridable via AGENTS/CLAUDE/SRC_ROOT env (used by --self-test).
 set -euo pipefail
 shopt -s nullglob
@@ -73,13 +76,21 @@ scan() {
 
 # A repo-local skill named like a global one can run in its place, unannounced.
 shadows() {
-  local d n g
+  local d n g here="" repo root
+  if [ -n "${1:-}" ]; then
+    here=$(readlink -f -- "$1") || { echo "shadows not checked: cannot resolve $1" >&2; return 1; }
+  fi
   if [ ! -d "$SRC_ROOT" ] || [ ! -r "$SRC_ROOT" ]; then
     echo "shadows not checked: $SRC_ROOT is not a readable directory" >&2
     return 0
   fi
   for d in "$SRC_ROOT"/*/.claude/skills/* "$SRC_ROOT"/*/.agents/skills/*; do
     is_body "$d" || continue; n=$(basename "$d")
+    if [ -n "$here" ]; then
+      repo=${d#"$SRC_ROOT"/}; repo=${repo%%/*}
+      root=$(readlink -f -- "$SRC_ROOT/$repo") || continue
+      case "$here/" in "$root/"*) ;; *) continue ;; esac
+    fi
     for g in "$AGENTS/$n" "$CLAUDE/$n"; do
       is_body "$g" || continue
       # a repo link to the global body itself runs the same skill
@@ -183,6 +194,32 @@ SHADOWS_GLOBAL realdir ($SRC_ROOT/repo-b/.claude/skills/realdir)"
   [ "$(shadow_lines "$fixed")" = "$want_shadows" ] || { echo "FAIL: --fix did not list the shadows"; fail=1; }
   [ -f "$SRC_ROOT/repo-a/.claude/skills/ok/SKILL.md" ] && [ ! -L "$SRC_ROOT/repo-a/.claude/skills/ok" ] || { echo "FAIL: --fix touched a repo-local skill"; fail=1; }
 
+  # --shadows-for: only the repo holding the directory, nothing else printed,
+  # and a repo link to the global body still no shadow
+  mkdir -p "$SRC_ROOT/repo-a/sub/dir" "$SRC_ROOT/repo-b/x"
+  local only
+  only=$(run --shadows-for "$SRC_ROOT/repo-a/sub/dir") || { echo "FAIL: --shadows-for exited $?"; fail=1; }
+  [ "$only" = "SHADOWS_GLOBAL ok ($SRC_ROOT/repo-a/.claude/skills/ok)" ] || { echo "FAIL: --shadows-for repo-a was: $only"; fail=1; }
+  only=$(run --shadows-for "$SRC_ROOT/repo-c") || { echo "FAIL: --shadows-for repo-c exited $?"; fail=1; }
+  [ -z "$only" ] || { echo "FAIL: repo-c linking the global body printed: $only"; fail=1; }
+  only=$(run --shadows-for "$T") || { echo "FAIL: --shadows-for outside exited $?"; fail=1; }
+  [ -z "$only" ] || { echo "FAIL: a directory in no repo printed: $only"; fail=1; }
+  # repo-a must not match a sibling that merely shares its name as a prefix
+  mkdir -p "$SRC_ROOT/repo-a-other"
+  only=$(run --shadows-for "$SRC_ROOT/repo-a-other") || true
+  [ -z "$only" ] || { echo "FAIL: prefix sibling matched repo-a: $only"; fail=1; }
+  run --shadows-for >/dev/null 2>&1 && { echo "FAIL: --shadows-for with no dir exited 0"; fail=1; }
+  # an empty dir argument is refused by the guard, not read as "here"
+  only=$(run --shadows-for "" 2>&1) || true
+  grep -q "usage: skills-sync.sh --shadows-for" <<<"$only" || { echo "FAIL: --shadows-for '' was not refused with the usage line"; fail=1; }
+  # a repo that is itself a symlink still matches a session in its real path
+  mkdir -p "$T/real/linked/.claude/skills/ok/sub"; echo 'name: x' > "$T/real/linked/.claude/skills/ok/SKILL.md"
+  ln -s "$T/real/linked" "$SRC_ROOT/linked"
+  for from in "$SRC_ROOT/linked" "$T/real/linked"; do
+    only=$(run --shadows-for "$from") || true
+    [ "$only" = "SHADOWS_GLOBAL ok ($SRC_ROOT/linked/.claude/skills/ok)" ] || { echo "FAIL: symlinked repo from $from printed: $only"; fail=1; }
+  done
+
   rm -rf "$T"
   [ "$fail" = 0 ] && { echo "self-test OK"; return 0; } || { echo "self-test FAILED"; return 1; }
 }
@@ -190,9 +227,11 @@ SHADOWS_GLOBAL realdir ($SRC_ROOT/repo-b/.claude/skills/realdir)"
 main() {
   case "${1:-}" in
     --self-test) self_test ;;
+    --shadows-for) [ -n "${2:-}" ] || { echo "usage: skills-sync.sh --shadows-for <dir>" >&2; exit 2; }
+                 shadows "$2" ;;
     --fix)       scan fix; shadows ;;
     "") scan nofix; shadows ;;
-    *) echo "usage: skills-sync.sh [--fix] [--self-test]" >&2; exit 2 ;;
+    *) echo "usage: skills-sync.sh [--fix] [--self-test] [--shadows-for <dir>]" >&2; exit 2 ;;
   esac
 }
 main "$@"
