@@ -22,8 +22,9 @@ function parseSource(source, path) {
   } else {
     plugins.push("jsx");
   }
-  // No errorRecovery: an unparseable file throws, smellsInSource catches it and
-  // skips the file — the parity with audit.py's SyntaxError → skip.
+  // No errorRecovery: an unparseable file throws, smellsInSource
+  // catches it and skips the file — the parity with audit.py's
+  // SyntaxError → skip.
   return parse(source, { sourceType: "module", plugins });
 }
 
