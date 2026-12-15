@@ -79,3 +79,34 @@ those as mechanical puts the mechanical share nearer 60%.
   judgment calls would add some back. Neither was modelled.
 - Four runs, two repos. spec-2773's high controller share is partly its idle
   dispatch tick under the memory budget (friction log, 2026-12-14).
+
+## What batching mechanical steps would remove
+
+A count of the same four transcripts (722 controller turns, 17 slices) by
+recurring step:
+
+- **Removable by batching: about 5–7 turns per slice, 13–16% of turns.**
+  - Dispatch: about 5 turns today, down to 2.
+  - Merge, `merge-cleanup`, `runfile.py land` and `loop.py hub`: 2–4 turns, down to 1.
+  - The mechanical core of the PR-up check: down to 1 call.
+  - A `job-run` wake that carries its output tail: saves about 2 turns per slice.
+  - Stale wakes: 11 no-op turns.
+- **Not removable by batching:**
+  - Wakes and waits: 149 text-only turns, 21%. Job-output reads: 37 turns, 5%.
+  - Investigation: 282 turns, 39%, reading diffs, skill prose, `git` and `gh`.
+  - Spec-level review and fix rounds: about 40–50 turns per run.
+- **Tools that exist but went unused:**
+  - `loop.py sweep`, `loop.py landing`, `loop.py box`, `runfile.py resume`
+    and `resolve-controller` had zero calls. `box` was redone by hand with
+    `uptime`/`free`.
+  - `pr_settle --merge` does not print the merge sha. All 23 merges were
+    followed by a `gh pr view` to fetch it, then the sha was copied into
+    `runfile.py land`.
+  - `implement-dispatch`'s `--clump` and `--spec` went unused. The controller
+    ran `implement-dispatch` per ticket, looked up worktrees with `git
+    worktree list`, and ran `runfile.py clump` by hand.
+  - The controller re-read `implement/SKILL.md` § The merge at several
+    offsets in several slices.
+
+The counts come from heuristic step labels, ±2 per step. Loops make command
+counts slight undercounts.
