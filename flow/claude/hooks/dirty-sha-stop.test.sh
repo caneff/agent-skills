@@ -34,38 +34,61 @@ brief='<command-message>implement</command-message>
 worker="$tmp/worker.jsonl"; transcript "$worker" "PR up at $head_short" "$brief"
 
 fails=0
-run() { # <transcript> <cwd> [stop_hook_active] -> hook stdout
-  jq -nc --arg t "$1" --arg c "$2" --argjson a "${3:-false}" \
-    '{transcript_path:$t, cwd:$c, stop_hook_active:$a}' | bash "$hook" 2>/dev/null
+OUT=""
+check() { # <label> <want: block|pass> <transcript> <cwd> [stop_hook_active]
+  # Runs the hook; stdout and stderr land in $OUT. A pass is exit 0 and no
+  # output at all (acceptance criterion 3), a block is the decision JSON.
+  local res rc got=pass
+  res=$(jq -nc --arg t "$3" --arg c "$4" --argjson a "${5:-false}" \
+          '{transcript_path:$t, cwd:$c, stop_hook_active:$a}' | bash "$hook" 2>&1; echo "rc=${PIPESTATUS[1]}")
+  rc="${res##*rc=}"; OUT="${res%rc=*}"
+  jq -e '.decision == "block"' >/dev/null 2>&1 <<<"$OUT" && got=block
+  if [ "$got" = pass ] && { [ "$rc" != 0 ] || [ -n "$OUT" ]; }; then got="pass-with-rc=$rc-output=$OUT"; fi
+  if [ "$got" = "$2" ]; then echo "PASS $1"; else echo "FAIL $1: want $2, got $got"; fails=1; fi
 }
-check() { # <label> <want: block|pass> <output>
-  local got=pass
-  jq -e '.decision == "block"' >/dev/null 2>&1 <<<"$3" && got=block
-  if [ "$got" = "$2" ]; then echo "PASS $1"; else echo "FAIL $1: want $2, got $got ($3)"; fails=1; fi
-}
+reason() { jq -r '.reason // ""' <<<"$OUT"; }
 
-check "clean tree, sha named: passes, no output" pass "$(run "$short" "$repo")"
-[ -z "$(run "$short" "$repo")" ] && echo "PASS clean tree prints nothing" || { echo "FAIL clean tree printed output"; fails=1; }
+check "clean tree, sha named: passes with no output" pass "$short" "$repo"
 
 echo x > "$repo/pending.txt"
-out=$(run "$short" "$repo")
-check "dirty tree + short sha blocks" block "$out"
-grep -q 'pending.txt' <<<"$(jq -r '.reason // ""' <<<"$out")" \
-  && echo "PASS the reason names the dirty file" || { echo "FAIL reason does not name pending.txt: $out"; fails=1; }
-check "dirty tree + full 40-hex sha blocks" block "$(run "$full" "$repo")"
-check "stop_hook_active true passes" pass "$(run "$short" "$repo" true)"
-check "a reply naming another sha passes" pass "$(run "$other" "$repo")"
-check "a reply naming no sha passes" pass "$(run "$none" "$repo")"
-check "a worker transcript passes" pass "$(run "$worker" "$repo")"
+check "dirty tree + short sha blocks" block "$short" "$repo"
+grep -q 'pending.txt' <<<"$(reason)" \
+  && echo "PASS the reason names the dirty file" || { echo "FAIL reason does not name pending.txt: $OUT"; fails=1; }
+check "dirty tree + full 40-hex sha blocks" block "$full" "$repo"
+check "stop_hook_active true passes" pass "$short" "$repo" true
+check "a reply naming another sha passes" pass "$other" "$repo"
+check "a reply naming no sha passes" pass "$none" "$repo"
+check "a worker transcript passes" pass "$worker" "$repo"
 
 nogit="$tmp/nogit"; mkdir "$nogit"
-check "non-repo cwd passes" pass "$(run "$short" "$nogit")"
-check "missing cwd passes" pass "$(run "$short" "$tmp/gone")"
+check "non-repo cwd passes" pass "$short" "$nogit"
+check "missing cwd passes" pass "$short" "$tmp/gone"
+
+# A git that cannot read the tree is not a clean tree: block, say so, and let
+# a continued stop through with a log line.
+bad="$tmp/bad"; git init -q -b main "$bad"; fixture_identity "$bad" "$tmp" || exit 2
+git -C "$bad" commit -q --allow-empty -m base
+transcript "$tmp/bad.jsonl" "Landed as $(git -C "$bad" rev-parse --short HEAD)."
+echo garbage > "$bad/.git/index"
+check "a failing git status blocks, not passes as clean" block "$tmp/bad.jsonl" "$bad"
+[[ "$(reason)" == *"could not"* ]] \
+  && echo "PASS the reason says the tree could not be checked" || { echo "FAIL unjudgeable-tree reason: $OUT"; fails=1; }
+rm -f "$HOME/.claude/dirty-sha-stop.log"
+check "a failing git status on a continued stop passes" pass "$tmp/bad.jsonl" "$bad" true
+grep -q status-failed "$HOME/.claude/dirty-sha-stop.log" 2>/dev/null \
+  && echo "PASS a failing status is logged" || { echo "FAIL no status-failed log line"; fails=1; }
+
+# A transcript jq cannot read (a directory) is logged, not read as "no reply".
+rm -f "$HOME/.claude/dirty-sha-stop.log"
+mkdir "$tmp/tdir"
+check "an unreadable transcript passes" pass "$tmp/tdir" "$repo"
+grep -q transcript-unreadable "$HOME/.claude/dirty-sha-stop.log" 2>/dev/null \
+  && echo "PASS an unreadable transcript is logged" || { echo "FAIL no transcript-unreadable log line"; fails=1; }
 
 # Only the LAST reply counts: an earlier sha mention, then a later reply without.
 multi="$tmp/multi.jsonl"; transcript "$multi" "Landed as $head_short."
 jq -nc '{type:"assistant",message:{role:"assistant",content:[{type:"text",text:"All set."}]}}' >> "$multi"
-check "an earlier reply's sha does not count" pass "$(run "$multi" "$repo")"
+check "an earlier reply's sha does not count" pass "$multi" "$repo"
 
 # Without jq the hook cannot read anything: it logs, never stays silent.
 rm -f "$HOME/.claude/dirty-sha-stop.log"
@@ -79,6 +102,6 @@ grep -q jq-missing "$HOME/.claude/dirty-sha-stop.log" 2>/dev/null \
 git -C "$repo" add pending.txt; git -C "$repo" commit -q -m pending
 new_short=$(git -C "$repo" rev-parse --short HEAD)
 transcript "$tmp/new.jsonl" "Landed as $new_short."
-check "committed tree passes" pass "$(run "$tmp/new.jsonl" "$repo")"
+check "committed tree passes" pass "$tmp/new.jsonl" "$repo"
 
 exit "$fails"

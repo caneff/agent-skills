@@ -21,35 +21,45 @@ command -v jq >/dev/null 2>&1 || { note "jq-missing" "every stop passes unchecke
 event="$(cat)"
 transcript="$(jq -r '.transcript_path // ""' <<<"$event" 2>/dev/null)"
 cwd="$(jq -r '.cwd // ""' <<<"$event" 2>/dev/null)"
-[ -r "$transcript" ] && [ -d "$cwd" ] || exit 0
+[ -r "$transcript" ] || exit 0
 
 head_sha="$(git -C "$cwd" rev-parse HEAD 2>/dev/null)" || exit 0
-[ -n "$head_sha" ] || exit 0
 
-# The last assistant entry that carries text.
+# The last assistant entry that carries text. A read jq cannot finish is
+# logged, never taken for "no reply".
 reply="$(jq -nR '[inputs | fromjson? | objects
     | select(.type == "assistant")
     | [.message.content | if type == "string" then . else (.[]? | .text? // empty) end] | join("\n")
-    | select(. != "")] | last // ""' -r "$transcript" 2>/dev/null)"
+    | select(. != "")] | last // ""' -r "$transcript" 2>/dev/null)" || {
+  note "transcript-unreadable" "$transcript: jq could not read it; every stop on it passes unchecked"
+  exit 0
+}
 [ -n "$reply" ] || exit 0
 
 named=false
 while IFS= read -r tok; do
-  [ -n "$tok" ] && [[ "$head_sha" == "$tok"* ]] && { named=true; break; }
+  [[ "$head_sha" == "$tok"* ]] && { named=true; break; }
 done < <(grep -oE '\b[0-9a-f]{7,40}\b' <<<"$reply")
 [ "$named" = true ] || exit 0
 
-dirty="$(git -C "$cwd" status --porcelain 2>/dev/null)"
-[ -n "$dirty" ] || exit 0
-
 # A worker is judged by worker-dirty-stop.sh.
 source "$hook_dir/worker-alert-lib.sh" 2>/dev/null && declare -F worker_alert_read_brief >/dev/null || {
-  note "lib-missing" "$hook_dir/worker-alert-lib.sh unreadable; cannot tell a worker from a session, so passing"
+  note "lib-missing" "$hook_dir/worker-alert-lib.sh is unreadable or lacks worker_alert_read_brief; cannot tell a worker from a session, so passing"
   exit 0
 }
 [ -z "$(worker_alert_read_brief "$transcript")" ] || exit 0
 
-if jq -e '.stop_hook_active == true' >/dev/null 2>&1 <<<"$event"; then
+active=false
+jq -e '.stop_hook_active == true' >/dev/null 2>&1 <<<"$event" && active=true
+
+dirty="$(git -C "$cwd" status --porcelain 2>&1)" || {
+  if [ "$active" = true ]; then note "status-failed" "$cwd: stop already continued once; ${dirty%%$'\n'*}"; exit 0; fi
+  jq -nc --arg d "$dirty" '{decision:"block", reason:("Your last reply names HEAD, but git could not check the tree, so it was not judged clean: " + $d)}'
+  exit 0
+}
+[ -n "$dirty" ] || exit 0
+
+if [ "$active" = true ]; then
   note "passed-dirty" "$cwd: stop already continued once; ${dirty%%$'\n'*}"
   exit 0
 fi
