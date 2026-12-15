@@ -1,14 +1,16 @@
 ---
 name: session-retro
-description: Hand-run retro on one session's full transcript, tool calls and sub-agents included, that writes tagged lines to the audited repo's friction log and proposes no fix.
+description: Hand-run retro on one session's full transcript, tool calls and sub-agents included, that writes tagged lines, naming the audited repo, to the agent-skills friction log and proposes no fix.
 argument-hint: "[session id or transcript .jsonl path; default: this session]"
 disable-model-invocation: true
 ---
 
 The weekly retro reads only what Chris typed, so wasted calls and lost
 navigation are invisible unless Chris complained. This run reads one whole
-session and records what it cost. The **only** output is lines in the audited
-repo's friction log.
+session and records what it cost. The **only** output is lines in the
+agent-skills friction log (`docs/agents/friction-log.md` in `~/.agents/skills`),
+whichever repo the session audited: the line names that repo, and the weekly
+retro reads that one file.
 
 A line states what happened and what it cost, and stops there. The fix is
 decided at the weekly retro, on a second occurrence: propose none, file no
@@ -51,17 +53,17 @@ python3 ~/.agents/skills/session-retro/retro.py log --repo <cwd render printed> 
 ```
 
 The cost is something the transcript shows: calls, turns, minutes, characters.
-The repo's log is tracked and may be public, so write no secret and no quoted
+The skills repo's log is tracked and may be public, so write no secret and no quoted
 personal text. No friction point is a valid result: log nothing and say so.
 
 ## 4. Ship
 
-Read `git branch --show-current` in the checkout `log` printed. Off the
+Read `git branch --show-current` in the skills checkout `log` printed. Off the
 default branch, leave the lines uncommitted and say so. On it, commit that
 file alone after each `log` call, with the subject `friction: <what happened>`.
 Push only when `origin`'s owner is listed in `common/owned-owners.txt`;
 otherwise leave the commits and say so. Report the lines written.
 
-A run controller's own friction still goes to the skills repo's one log
-(`implement-spec/SKILL.md` § The friction log); this retro's lines go to the
-audited repo's (#2444).
+A run controller's own friction goes to the same log
+(`implement-spec/SKILL.md` § The friction log), so this retro's lines sit
+beside it (#2541).
