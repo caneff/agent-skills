@@ -104,7 +104,12 @@ way still counts toward its limit.
 Each job runs in its own `systemd-run --user --scope` cgroup with a memory cap
 and no swap (#2367): DEFAULT_MEMORY (4G), set per run with `--memory <n>M|<n>G`
 or for the shell with $JOB_RUN_MEMORY; `0` means no cap. The cap covers the
-job and every process under it. Over it, the kernel kills, the whole scope is
+job and every process under it, the browsers it starts included: size
+`--memory` for them too. The job's DBUS_SESSION_BUS_ADDRESS is set to
+unix:path=/nonexistent (#2896), so nothing in it reaches the user bus. Over
+that bus a Chromium would ask systemd for a scope of its own and leave the
+cap. A job that needs the user bus does not get it under job-run; a job-run
+inside the job still caps, through the user manager's private socket. Over it, the kernel kills, the whole scope is
 stopped and the run records `cause=memory`. The stop is not instant, so a job
 that still exits 0 records `cause=exit` with a note naming the kill. A cap, not `ulimit -v`: that one is
 per process and counts address space, which node and others reserve freely.

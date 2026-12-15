@@ -110,6 +110,25 @@ done
 out=$(env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS "$job_run" --name no-env -- echo ran 2>&1)
 [ "$out" = ran ] && ok "a caller with no XDG_RUNTIME_DIR is still capped" || no "a caller with no XDG_RUNTIME_DIR is still capped" "$out"
 
+# #2896: a job cannot reach the user bus, so a Chromium in it cannot ask systemd
+# for a scope of its own and leave the job's cap. libdbus (Chromium's client)
+# and sd-bus are both asked; each falls back to $XDG_RUNTIME_DIR/bus when the
+# address is merely unset. A nested job-run still caps through the manager's
+# private socket, which needs no bus.
+bus_probe='dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.ListNames >/dev/null 2>&1 && echo libdbus-reached; busctl --user status >/dev/null 2>&1 && echo sdbus-reached; echo end'
+if [ "$(bash -c "$bus_probe")" = $'libdbus-reached\nsdbus-reached\nend' ]; then
+  for m in 1G 0; do
+    out=$("$job_run" --name no-bus --memory "$m" -- bash -c "$bus_probe" 2>/dev/null)
+    [ "$out" = end ] && ok "a job (--memory $m) cannot reach the user bus" \
+      || no "a job (--memory $m) cannot reach the user bus" "$out"
+  done
+  out=$("$job_run" --name nest-outer --memory 1G -- "$job_run" --name nest-inner --memory 100M -- bash -c "$own_cap" 2>&1)
+  [ "$out" = "$((100 * 1024 * 1024)) 0" ] && ok "a job-run inside a job still caps with the bus out of reach" \
+    || no "a job-run inside a job still caps with the bus out of reach" "$out"
+else
+  no "the suite itself reaches the user bus, so the no-bus cases can run" "$(bash -c "$bus_probe")"
+fi
+
 # The scope changes nothing about the command: its words and a missing program.
 out=$("$job_run" --name literal -- printf '%s|' '$HOME' '${PATH}' '$$' '%h' 'a b' '' 2>&1)
 [ "$out" = '$HOME|${PATH}|$$|%h|a b||' ] && ok "arguments reach the job unexpanded" || no "arguments reach the job unexpanded" "$out"
