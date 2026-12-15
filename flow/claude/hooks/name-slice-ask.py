@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """PreToolUse hook on Bash (#2397): a subagent's permission prompt does not
-say which slice is asking, so answer `ask` with a reason that does.
+say which worker (a spec slice or a plain ticket's) is asking, so answer `ask`
+with a reason that does.
 
 Reads the event on stdin. A call with no `agent_id` is the main session's and
 gets no output. A subagent's command is matched against the `Bash(...)` rules
@@ -11,7 +12,8 @@ applies when the whole command or any subcommand matches it, past leading
 assignments and wrappers. The shell reading is footgun_shell.py's.
 
 On a match the reason names the run-file clump whose `agent` is the agent id
-(its tickets and run id), else the agent id. The answer is never `allow`.
+(its tickets and run id; a plain worker's run file is the dispatching
+session's own, outside any spec run), else the agent id. The answer is never `allow`.
 Anything unreadable (the event, the settings, a run file when no other run
 file has the clump) prints nothing and leaves Claude's own ask to apply.
 """
@@ -66,7 +68,7 @@ def matched_rule(command):
 
 
 def slice_names(agent_id):
-    """`slice #<tickets> of run <id>` for every clump `agent_id` holds. Raises
+    """`worker #<tickets> of run <id>` for every clump `agent_id` holds. Raises
     when none is found and some run file could not be read, since the clump
     may be in that one."""
     names, unread = [], None
@@ -83,7 +85,7 @@ def slice_names(agent_id):
         for clump in run["clumps"]:
             if clump["agent"] == agent_id:
                 tickets = " ".join(f"#{n}" for n in clump["tickets"])
-                names.append(f"slice {tickets} of run {run['run_id']}")
+                names.append(f"worker {tickets} of run {run['run_id']}")
     if not names and unread:
         raise unread
     return names

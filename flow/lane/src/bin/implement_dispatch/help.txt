@@ -34,16 +34,17 @@ follows implement-spec/runfile.py's grammar and must name a run file that exists
 reads it; either failing is refused before the claim. Spec mode
 refuses --run, since a spec run keeps its own run file.
 
-Subagent mode (--subagent): prepares a slice for a spec run's controller to
-start itself, as a background subagent. It refuses and claims as plain mode
-does, records git config branch.implement-<n>.base as spec-<p> (the worktree
-sandbox refuses the worker's own write), creates no worktree, branch or pane,
-and prints the slice prompt as the last line of its report: the plain brief
-with `--controller subagent`, `--run <run-id>`, the slice note, and the first
-step `git switch -c implement-<n> origin/spec-<p>`. No herdr agent is started,
+Subagent mode (--subagent): prepares a slice, a plain ticket or a clump for
+the dispatching session to start itself, as a background subagent. It refuses and claims as plain mode
+does, records, for a slice, git config branch.implement-<n>.base as spec-<p> (the
+worktree sandbox refuses the worker's own write), creates no worktree, branch or pane,
+and prints the worker prompt, under `worker prompt:`, as the last line of its
+report: the plain brief with `--controller subagent`, `--run <run-id>`, the
+slice note for a slice, and the first step `git switch -c implement-<n>
+origin/spec-<p>` (origin/<default> for a plain ticket or clump). No herdr agent is started,
 so the subagent counts toward none of the caps below, though a dispatch at a
 cap is still refused; and no fork point is recorded, so merge-cleanup reads it
-from the branch's reflog. It takes only slices, needs --run, and refuses
+from the branch's reflog. It needs --run, a run file the session started with runfile.py, and refuses
 --controller and --spec.
 
 Several issue numbers are one clump: one worker, one workspace, one branch

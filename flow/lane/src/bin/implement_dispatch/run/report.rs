@@ -2,15 +2,26 @@
 
 use super::*;
 
-/// `--subagent`: records the slice's base and prints its prompt.
-pub(super) fn subagent(dispatch: &Dispatch, claim: &Claim, spec: &str) -> Result<(), ExitCode> {
+/// `--subagent`: records a slice's base and prints the prompt of a slice, a
+/// plain ticket or a clump. Nothing is created: the session's `Agent` call
+/// makes the worktree and the prompt's first step makes the branch.
+pub(super) fn subagent(dispatch: &Dispatch, claim: &Claim) -> Result<(), ExitCode> {
     let Dispatch { args, request, site, tickets, controller, base, facts } = dispatch;
     let Request { ns, model, .. } = *request;
     let Site { primary, branch, .. } = *site;
     let controller = &controller.name;
     let Facts { tier, summary_line, summary_note, waived_lines, waived_note, .. } = *facts;
     let chris_merges = tickets.iter().any(|t| t.chris_merges);
-    claim.step("recording the slice's base", record_base(&primary, &branch, spec), None)?;
+    let Facts { default, .. } = *facts;
+    // A slice branches from its spec's integration branch; anything else
+    // from the default branch, as a pane's workspace does.
+    let (what, from) = match base {
+        Base::Slice { spec } => {
+            claim.step("recording the slice's base", record_base(&primary, &branch, spec), None)?;
+            (format!("slice of #{spec} on spec-{spec}"), format!("spec-{spec}"))
+        }
+        _ => ("plain".to_string(), default.clone()),
+    };
     // Claude Code makes the subagent's worktree under .claude/worktrees too.
     if let Err(why) = ensure_workspaces_ignored(&primary, "agent") {
         return Err(claim.fail("ignoring the workspace path", &why));
@@ -19,7 +30,7 @@ pub(super) fn subagent(dispatch: &Dispatch, claim: &Claim, spec: &str) -> Result
     let notes = ticket_notes(&tickets);
     let merger = if chris_merges { ", Chris merges" } else { "" };
     safe_println!(
-        "prepared {} ({model}, {tier} tier{notes}{merger}, run {}, slice of #{spec} on spec-{spec}, subagent)",
+        "prepared {} ({model}, {tier} tier{notes}{merger}, run {}, {what}, subagent)",
         numbered(&ns),
         args.run.as_deref().unwrap_or_default()
     );
@@ -30,8 +41,8 @@ pub(super) fn subagent(dispatch: &Dispatch, claim: &Claim, spec: &str) -> Result
     if let Some(line) = &summary_line {
         safe_println!("{line}");
     }
-    safe_println!("slice prompt:");
-    safe_println!("{brief} -- First step, before anything else: git switch -c {branch} origin/spec-{spec}");
+    safe_println!("worker prompt:");
+    safe_println!("{brief} -- First step, before anything else: git switch -c {branch} origin/{from}");
     Ok(())
 }
 
