@@ -15,6 +15,7 @@ import {
 } from "./audit.mjs";
 import {
   LOST_DUPLICATE,
+  smellsInSource,
 } from "./smells.mjs";
 import {
   isNodeTestFile,
@@ -94,6 +95,28 @@ test('recognize-or-skip gate: runner imports identify a test file (#685)', () =>
     !isVitestFile(foreignHarness) && !isNodeTestFile(foreignHarness),
     "combined gate skips a file that is neither vitest nor node:test",
   );
+});
+
+test('smellsInSource: one file in, its findings out, nothing for a non-test file', () => {
+  assert.deepEqual(
+    smellsInSource("import { it } from 'vitest';\nit('x', () => { compute(); });\n", "s.test.js"),
+    [[2, "assertion-free test"]],
+  );
+  assert.deepEqual(
+    smellsInSource("import { test } from 'node:test';\ntest('x', () => { compute(); });\n", "s.test.js"),
+    [[2, "assertion-free test"]],
+  );
+  // The extension picks the parser: a type annotation parses only as TypeScript.
+  assert.deepEqual(
+    smellsInSource("import { it } from 'vitest';\nit('x', () => { const n: number = f(); });\n", "s.test.ts"),
+    [[2, "assertion-free test"]],
+  );
+  // A homegrown harness imports neither runner: its hollow-looking test is not reported.
+  assert.deepEqual(
+    smellsInSource("import { ok } from './harness.mjs';\ntest('x', () => { ok(compute()); });\n", "s.test.mjs"),
+    [],
+  );
+  assert.deepEqual(smellsInSource("import { it } from 'vitest';\nit('x', () => {", "s.test.js"), []);
 });
 
 test('gate mode: fixtures exemption, exit statuses and a missing root (#685)', () => {

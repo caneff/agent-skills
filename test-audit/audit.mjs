@@ -32,8 +32,7 @@ import {
 } from "node:fs";
 import { join, basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseSource, isVitestFile, isNodeTestFile } from "./syntax.mjs";
-import { LOST_DUPLICATE, smellsIn } from "./smells.mjs";
+import { LOST_DUPLICATE, smellsInSource } from "./smells.mjs";
 
 function scanFile(path) {
   let source;
@@ -42,14 +41,7 @@ function scanFile(path) {
   } catch {
     return [];
   }
-  let tree;
-  try {
-    tree = parseSource(source, path);
-  } catch {
-    return [];
-  }
-  if (!isVitestFile(tree) && !isNodeTestFile(tree)) return [];
-  return smellsIn(tree, source).map(([line, smell]) => [path, line, smell]);
+  return smellsInSource(source, path).map(([line, smell]) => [path, line, smell]);
 }
 
 const EXT_RE = /\.(js|jsx|ts|tsx|mjs|cjs|mts)$/;
