@@ -9,16 +9,24 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/teach-testlib.sh"
 hook="$here/flag-masked-exit.sh"
 
-
-# denial <hook> <session id> <command> -> the permissionDecisionReason when the
-# hook denies the call, nothing when it does not (a bare context answer, or none).
-denial() {
-  local hook=$1 session=$2 cmd=$3
+# rawout <hook> <session id> <command> -> the hook's whole stdout. A hook that
+# exits non-zero or writes to stderr is a failure of its own, so a crash never
+# reads as "allowed".
+rawout() {
+  local hook=$1 session=$2 cmd=$3 out rc
   printf '%s' "$cmd" \
     | jq -Rs --arg s "$session" --arg cwd "$tmp" \
         '{session_id:$s,cwd:$cwd,hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:.}}' > "$tmp/stdin.json"
-  bash "$hook" < "$tmp/stdin.json" 2>/dev/null \
-    | jq -r 'select(.hookSpecificOutput.permissionDecision == "deny") | .hookSpecificOutput.permissionDecisionReason'
+  out=$(bash "$hook" < "$tmp/stdin.json" 2>"$tmp/stderr"); rc=$?
+  if [ "$rc" != 0 ] || [ -s "$tmp/stderr" ]; then
+    context_fail "$hook exited $rc on '${cmd:0:200}': $(head -c 300 "$tmp/stderr")"; return
+  fi
+  printf '%s' "$out"
+}
+# denial <hook> <session id> <command> -> the permissionDecisionReason when the
+# hook denies the call, nothing when it does not.
+denial() {
+  rawout "$@" | jq -r 'select(.hookSpecificOutput.permissionDecision == "deny") | .hookSpecificOutput.permissionDecisionReason'
 }
 
 pipe=("replaces the command's exit status" "set -o pipefail")
@@ -83,25 +91,25 @@ expect_has "a commented set -o pipefail is not set" "$(denial "$hook" g1 "bash t
 expect_has "a \$? only in a comment reads nothing" "$(denial "$hook" g1 "bash tests/all.sh; uptime # echo \$?")" "${trail[@]}"
 
 # Commands that keep the status.
-expect_none "PIPESTATUS read keeps the pipe honest" "$(denial "$hook" g2 'bash tests/all.sh | tail -3; echo "${PIPESTATUS[0]}"')"
-expect_none "set -euo pipefail" "$(denial "$hook" g2 "set -euo pipefail; bash tests/all.sh | tail -3")"
-expect_none "seam alone" "$(denial "$hook" s4 "bash tests/all.sh")"
-expect_none "seam with 2>&1 redirect only" "$(denial "$hook" s4 "bash tests/all.sh 2>&1")"
-expect_none "seam chained with &&" "$(denial "$hook" s4 "bash tests/all.sh && echo green")"
-expect_none "seam then || handler" "$(denial "$hook" s4 "bash tests/all.sh || echo red")"
-expect_none "set -o pipefail keeps the pipe honest" "$(denial "$hook" s4 "set -o pipefail; bash tests/all.sh 2>&1 | tail -5")"
-expect_none "set -e makes a trailing command safe" "$(denial "$hook" s4 "set -e; bash tests/all.sh; uptime")"
-expect_none "trailing command that reads \$?" "$(denial "$hook" s4 'bash tests/all.sh; echo "rc=$?"')"
-expect_none "gate is the last stage of the pipe" "$(denial "$hook" s4 "echo y | bash tests/all.sh")"
-expect_none "non-gate command piped to tail" "$(denial "$hook" s4 "git log --oneline | tail -5")"
-expect_none "gate name as an argument of grep" "$(denial "$hook" s4 "grep -n x tests/all.sh | head -3")"
-expect_none "gate name in a quoted pattern" "$(denial "$hook" s4 "rg 'bash tests/all.sh | tail' docs/")"
-expect_none "gate name in a comment" "$(denial "$hook" s4 "ls # bash tests/all.sh | tail")"
-expect_none "gate name in a heredoc body" "$(denial "$hook" s4 "cat > n.md <<'EOF2'
+expect_none "PIPESTATUS read keeps the pipe honest" "$(rawout "$hook" g2 'bash tests/all.sh | tail -3; echo "${PIPESTATUS[0]}"')"
+expect_none "set -euo pipefail" "$(rawout "$hook" g2 "set -euo pipefail; bash tests/all.sh | tail -3")"
+expect_none "seam alone" "$(rawout "$hook" s4 "bash tests/all.sh")"
+expect_none "seam with 2>&1 redirect only" "$(rawout "$hook" s4 "bash tests/all.sh 2>&1")"
+expect_none "seam chained with &&" "$(rawout "$hook" s4 "bash tests/all.sh && echo green")"
+expect_none "seam then || handler" "$(rawout "$hook" s4 "bash tests/all.sh || echo red")"
+expect_none "set -o pipefail keeps the pipe honest" "$(rawout "$hook" s4 "set -o pipefail; bash tests/all.sh 2>&1 | tail -5")"
+expect_none "set -e makes a trailing command safe" "$(rawout "$hook" s4 "set -e; bash tests/all.sh; uptime")"
+expect_none "trailing command that reads \$?" "$(rawout "$hook" s4 'bash tests/all.sh; echo "rc=$?"')"
+expect_none "gate is the last stage of the pipe" "$(rawout "$hook" s4 "echo y | bash tests/all.sh")"
+expect_none "non-gate command piped to tail" "$(rawout "$hook" s4 "git log --oneline | tail -5")"
+expect_none "gate name as an argument of grep" "$(rawout "$hook" s4 "grep -n x tests/all.sh | head -3")"
+expect_none "gate name in a quoted pattern" "$(rawout "$hook" s4 "rg 'bash tests/all.sh | tail' docs/")"
+expect_none "gate name in a comment" "$(rawout "$hook" s4 "ls # bash tests/all.sh | tail")"
+expect_none "gate name in a heredoc body" "$(rawout "$hook" s4 "cat > n.md <<'EOF2'
 bash tests/all.sh | tail -5
 EOF2")"
-expect_none "pytest is not pytestfoo" "$(denial "$hook" s4 "echo pytestfoo | tail -1")"
-expect_none "gate then || then pipe is a handler, not a mask" "$(denial "$hook" s4 "bash tests/all.sh || echo red | tail -1")"
+expect_none "pytest is not pytestfoo" "$(rawout "$hook" s4 "echo pytestfoo | tail -1")"
+expect_none "gate then || then pipe is a handler, not a mask" "$(rawout "$hook" s4 "bash tests/all.sh || echo red | tail -1")"
 
 # #2362: the quoted script of `bash -c` is scanned too.
 expect_has "incident #2362: exit status echoed into a log inside job-run bash -c" \
@@ -113,7 +121,7 @@ expect_has "| tail inside a bare bash -c" "$(denial "$hook" q1 "bash -c 'bash te
 expect_has "| tail inside sh -c under job-run, which gets no pipefail" \
   "$(denial "$hook" q1 "job-run --name x -- sh -c 'pytest | tail -5'")" "${pipe[@]}"
 expect_none "| tail inside job-run bash -c keeps its status under job-run's pipefail" \
-  "$(denial "$hook" q1 "job-run --name x -- env TESTS_JOBS=4 bash -c 'bash tests/all.sh | tail -5'")"
+  "$(rawout "$hook" q1 "job-run --name x -- env TESTS_JOBS=4 bash -c 'bash tests/all.sh | tail -5'")"
 expect_has "trailing echo inside bash -c" "$(denial "$hook" q1 "bash -lc 'bash tests/all.sh; echo done'")" "${trail[@]}"
 # Already flagged before #2362; the ticket names the shape, so it stays pinned.
 expect_has "trailing echo after a job-run that can be refused" \
@@ -123,18 +131,18 @@ expect_has "a nested bash -c" "$(denial "$hook" q1 "bash -c \"bash -c 'pytest; u
 expect_has "script ending exit 0 masks the gate" "$(denial "$hook" q1 "bash -c 'pytest; exit 0'")" "${trail[@]}"
 expect_has "bash -c holding a gate, piped outside it" "$(denial "$hook" q1 "bash -c 'bash tests/all.sh' | tail -3")" "${pipe[@]}"
 expect_none "script ending exit \$rc keeps the status" \
-  "$(denial "$hook" q2 "job-run --name x -- bash -c 'bash tests/all.sh > log; rc=\$?; echo exit=\$rc >> log; exit \$rc'")"
-expect_none "set -e inside the script" "$(denial "$hook" q2 "bash -c 'set -e; pytest; uptime'")"
-expect_none "bash -eo pipefail -c" "$(denial "$hook" q2 "bash -eo pipefail -c 'pytest | tail; uptime'")"
-expect_none "the gate is the script's last status" "$(denial "$hook" q2 "job-run --name x -- bash -c 'cd repo; bash tests/all.sh'")"
-expect_none "a bash -c script with no gate" "$(denial "$hook" q2 "bash -c 'git log | tail -3; echo test'")"
-expect_none "a quoted mention of bash -c is data" "$(denial "$hook" q2 "rg \"bash -c 'pytest | tail'\" docs/")"
+  "$(rawout "$hook" q2 "job-run --name x -- bash -c 'bash tests/all.sh > log; rc=\$?; echo exit=\$rc >> log; exit \$rc'")"
+expect_none "set -e inside the script" "$(rawout "$hook" q2 "bash -c 'set -e; pytest; uptime'")"
+expect_none "bash -eo pipefail -c" "$(rawout "$hook" q2 "bash -eo pipefail -c 'pytest | tail; uptime'")"
+expect_none "the gate is the script's last status" "$(rawout "$hook" q2 "job-run --name x -- bash -c 'cd repo; bash tests/all.sh'")"
+expect_none "a bash -c script with no gate" "$(rawout "$hook" q2 "bash -c 'git log | tail -3; echo test'")"
+expect_none "a quoted mention of bash -c is data" "$(rawout "$hook" q2 "rg \"bash -c 'pytest | tail'\" docs/")"
 
 # Review findings on #2362.
 expect_none "a gate in one script does not make another bash -c a gate" \
-  "$(denial "$hook" r1 "bash -c 'npm run build'; bash -c 'pytest -q'")"
+  "$(rawout "$hook" r1 "bash -c 'npm run build'; bash -c 'pytest -q'")"
 expect_none "a non-gate bash -c piped, beside a gate one" \
-  "$(denial "$hook" r1 "bash -c 'pytest -q' && bash -c 'git log' | tail -3")"
+  "$(rawout "$hook" r1 "bash -c 'pytest -q' && bash -c 'git log' | tail -3")"
 expect_has "a nested gate script followed by a command" \
   "$(denial "$hook" r1 "bash -c \"bash -c 'pytest'; uptime\"")" "${trail[@]}"
 expect_has "the message names the shell that ran" \
@@ -142,8 +150,8 @@ expect_has "the message names the shell that ran" \
 expect_has "echo then exit \$? hands the echo's status on" \
   "$(denial "$hook" r2 "bash -c 'pytest > log; echo \"rc=\$?\" >> log; exit \$?'")" "${trail[@]}"
 expect_has "a bare exit after another command masks" "$(denial "$hook" r2 "bash -c 'pytest; uptime; exit'")" "${trail[@]}"
-expect_none "exit \$? straight after the gate" "$(denial "$hook" r2 "bash -c 'pytest; exit \$?'")"
-expect_none "exit with a quoted saved status" "$(denial "$hook" r2 "bash -c 'pytest; rc=\$?; uptime; exit \"\$rc\"'")"
+expect_none "exit \$? straight after the gate" "$(rawout "$hook" r2 "bash -c 'pytest; exit \$?'")"
+expect_none "exit with a quoted saved status" "$(rawout "$hook" r2 "bash -c 'pytest; rc=\$?; uptime; exit \"\$rc\"'")"
 expect_has "env -i in front of bash -c" "$(denial "$hook" r3 "env -i bash -c 'pytest | tail'")" "${pipe[@]}"
 expect_has "job-run behind stdbuf adds no pipefail" \
   "$(denial "$hook" r3 "job-run --name x -- stdbuf -oL bash -c 'pytest | tail'")" "${pipe[@]}"
@@ -152,19 +160,20 @@ expect_has "job-run behind sudo adds no pipefail" \
 err=$(printf '%s' '{"session_id":"e2","tool_input":{"command":"rg \"bash -c pytest | tail\" docs/"}}' | bash "$hook" 2>&1 >/dev/null)
 expect_none "no stderr noise when no script is read" "$err"
 
-# #2628: the denial names the form that works, and the ticket's own examples.
+# #2628: the denial names the form that works, and the ticket's own example.
 redirect=("> out.log 2>&1" "tail out.log")
 expect_has "the reason names redirect-then-tail" "$(denial "$hook" d1 "bash tests/all.sh 2>&1 | tail -3")" "${redirect[@]}"
 expect_has "pr_settle then ; uptime is denied" "$(denial "$hook" d1 "python3 implement/pr_settle.py 1 --merge; uptime")" "${trail[@]}" "${redirect[@]}"
-expect_has "a gate inside bash -c '... | tail' is denied" "$(denial "$hook" d1 "bash -c 'bash tests/all.sh | tail'")" "${pipe[@]}"
-expect_none "pipefail then the pipe is allowed" "$(denial "$hook" d2 "set -o pipefail; bash tests/all.sh 2>&1 | tail -3")"
-expect_none "PIPESTATUS read is allowed" "$(denial "$hook" d2 'bash tests/all.sh | tail -3; echo "${PIPESTATUS[0]}"')"
-expect_none "a non-gate piped to tail is not denied" "$(denial "$hook" d2 "ls | tail")"
 expect_none "a non-gate piped to tail gets no context either" "$(context "$hook" d2 "ls | tail")"
 # A denial is the whole answer: no additionalContext rides beside it.
-out=$(printf '%s' '{"session_id":"d3","tool_input":{"command":"bash tests/all.sh | tail"}}' | bash "$hook" 2>/dev/null)
+out=$(rawout "$hook" d3 "bash tests/all.sh | tail")
 expect_has "the answer is a deny decision" "$(jq -r '.hookSpecificOutput.permissionDecision' <<< "$out")" "deny"
 expect_has "the deny answer names its hook event" "$(jq -r '.hookSpecificOutput.hookEventName' <<< "$out")" "PreToolUse"
+expect_none "no additionalContext beside the deny" "$(jq -r '.hookSpecificOutput.additionalContext // empty' <<< "$out")"
+# A trailing command too long for an argument list still denies (the reason
+# quotes it); a jq that cannot start must not let the masked gate run.
+long=$(head -c 140000 /dev/zero | tr '\0' a)
+expect_has "an over-long trailing command is still denied" "$(denial "$hook" d4 "bash tests/all.sh | tail; echo $long")" "${pipe[@]}"
 
 # A missing lib is said, never silence.
 copy_tree
@@ -179,6 +188,8 @@ expect_none "no stderr noise on grouped commands" "$err"
 
 copy_tree
 rm -f "$tmp/tree/claude/hooks/block-footguns.py"
+expect_has "an unreadable -c script's error rides in the deny reason" \
+  "$(denial "$tmp/tree/claude/hooks/flag-masked-exit.sh" l4 "bash tests/all.sh | tail; bash -c true")" "${pipe[@]}" "could not read the \`bash -c\` script"
 expect_has "an unreadable bash -c script is reported" \
   "$(context "$tmp/tree/claude/hooks/flag-masked-exit.sh" l3 "bash -c 'pytest | tail'")" "could not read the \`bash -c\` script"
 

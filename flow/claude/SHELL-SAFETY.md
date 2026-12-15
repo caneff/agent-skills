@@ -2,8 +2,8 @@
 
 The teaching hook `hooks/teach-process-kill.sh` shows the kill section on a
 session's first process search; `CLAUDE.md` no longer points here (#1413).
-`hooks/flag-masked-exit.sh` denies the slip that this file's § Reading a gate exit
-status describes, on every call it sees (#2135, #2628).
+`hooks/flag-masked-exit.sh` denies the slip that this file's § Reading a gate
+exit status describes, on every call it sees (#2135, #2628).
 
 ## Searching
 
@@ -59,13 +59,14 @@ outer shell.
 - **Already read through a pipe:** the run's own record
   (`~/.cache/test-runs/runs.jsonl`, its `status`) is the check.
 
-The hook denies a masked status on the seam, `job-run`, `pr_settle.py`, `pre-report-gate.sh`,
+The hook denies a masked status on the seam, `job-run`, `pr_settle.py`,
+`pre-report-gate.sh`,
 `fix-check.sh`, `run-narrowed.mjs`, `pytest`, `vitest`, `jest`, a `*.test.sh`
 suite, and
 `npm|pnpm|yarn test`, `cargo|go|pants test`, `just|make test|check|check-full`.
 It reads the call's text only: a `for` loop over suites, or a gate behind a
-`$VAR` command, is not seen. It denies, and does not just warn. It is silent when the call sets `pipefail` or
+`$VAR` command, is not seen. It is silent when the call sets `pipefail` or
 `errexit`, or reads `$?` or `PIPESTATUS`. The quoted script of `bash -c` is
 read the same way, except that reading `$?` there saves nothing unless the
-script ends by exiting a saved variable, or `exit $?` straight after the gate; a pipe under `job-run -- bash -c` is not denied, since
-`job-run` runs that shell with `pipefail`.
+script ends by exiting a saved variable, or `exit $?` straight after the gate; a pipe under
+`job-run -- bash -c` is not denied, since `job-run` runs that shell with `pipefail`.
