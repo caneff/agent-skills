@@ -125,6 +125,44 @@ def derive_phase(state, bundles, running):
     return f"worker {h.get('status', 'pane gone')}"
 
 
+REPOS_MD = Path.home() / ".agents/skills/flow/claude/REPOS.md"
+_ready = {"at": 0, "data": {}}
+
+
+def active_repos():
+    """The Active list of flow/claude/REPOS.md: (short, path)."""
+    text = REPOS_MD.read_text().split("## Archived", 1)[0]
+    out = []
+    for m in re.finditer(r"^- ([\w.-]+): `([^`]+)`", text, re.M):
+        out.append((m.group(1), os.path.expanduser(m.group(2))))
+    return out
+
+
+def ready_counts():
+    if time.time() - _ready["at"] < 90:
+        return _ready["data"]
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(item):
+        short, path = item
+        url = run(["git", "-C", path, "remote", "get-url", "origin"]).strip()
+        m = re.search(r"github\.com[:/]([^/]+/[^/.]+)", url)
+        if not m:
+            return short, {"path": path, "gh": None}
+        gh = m.group(1)
+        res = {"path": path, "gh": gh}
+        for label in ("ready-for-agent", "ready-for-human"):
+            n = run(["gh", "issue", "list", "--repo", gh, "--label", label, "--state", "open",
+                     "--limit", "300", "--json", "number", "-q", "length"]).strip()
+            res[label] = int(n) if n.isdigit() else None
+        return short, res
+
+    with ThreadPoolExecutor(8) as ex:
+        _ready["data"] = dict(ex.map(one, active_repos()))
+    _ready["at"] = time.time()
+    return _ready["data"]
+
+
 def drains():
     herdr = herdr_by_name()
     out = []
@@ -154,7 +192,8 @@ def drains():
     # alive first, then most recent activity (two stable sorts)
     out.sort(key=lambda x: x["last_event"]["ts"] if x["last_event"] else "", reverse=True)
     out.sort(key=lambda x: x["state"] != "alive")
-    return {"now": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "drains": out}
+    return {"now": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "drains": out,
+            "repos": ready_counts(), "ready_at": _ready["at"]}
 
 
 PAGE = r"""<!doctype html><html><head><meta charset=utf-8>
@@ -192,13 +231,16 @@ PAGE = r"""<!doctype html><html><head><meta charset=utf-8>
  .card{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:10px 0;background:#181b20}
  .card.need{border-left:4px solid var(--warn)} .card.red{border-left:4px solid var(--bad)}
  .chips span{display:inline-block;margin:3px 6px 0 0;padding:2px 8px;border:1px solid var(--line);border-radius:10px;font-size:12px}
+ .ctl{background:#2a3340;color:#e6e6e6;border:1px solid #3a4655;border-radius:6px;padding:4px 10px;cursor:pointer;font-weight:600}
+ .ctl:hover{background:#344255}.ctl[disabled]{opacity:.35;cursor:not-allowed}
+ #pop button{background:#2a3340;color:#e6e6e6;border:1px solid #3a4655;border-radius:6px;padding:4px 12px;margin-right:6px;cursor:pointer}
  h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:22px 0 4px}
 </style></head><body>
-<div id=stamp></div><div id=root></div>
+<div id=stamp></div><div id=pop style="display:none;position:fixed;top:80px;left:50%;transform:translateX(-50%);width:640px;background:#1d2128;border:1px solid #3a404a;border-radius:10px;padding:14px 16px;z-index:10;box-shadow:0 10px 40px #000a"></div><div id=root></div>
 <div id=bar><button id=prev>&larr;</button><span id=lab></span><button id=next>&rarr;</button></div>
 <script>
-const V=[["A","Table: one row per drain"],["B","Timeline: swimlanes over the day"],["C","Inbox: what needs you first"]];
-let cur=new URLSearchParams(location.search).get("variant")||"A", data=null, open=new Set();
+const V=[["D","C's inbox on A's table, every repo, controls"],["A","Table: one row per drain"],["B","Timeline: swimlanes over the day"],["C","Inbox: what needs you first"]];
+let cur=new URLSearchParams(location.search).get("variant")||"D", data=null, open=new Set();
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const t=s=>s?new Date(s):null;
 const ago=s=>{if(!s)return"";const d=(Date.now()-t(s))/1000;return d<60?Math.round(d)+"s":d<3600?Math.round(d/60)+"m":d<86400?(d/3600).toFixed(1)+"h":Math.round(d/86400)+"d"};
@@ -267,8 +309,43 @@ function C(){ // what needs Chris, then what's moving, then quiet drains
  if(deploys.length)h+=`<h2>Deploy lines</h2>`+deploys.slice(-8).map(([d,e])=>`<div class=mono><b>${esc(d.short)}</b> ${hm(e.ts)} ${linkify(e.text)}</div>`).join("");
  return h+"</div>"}
 
+function cmdFor(kind,short,path){return kind=="drain"
+ ?`job-run --name drain-${short} --timeout 0 --memory 8G -- drain --repo ${path}`
+ :`cd ${path} && claude "/triage"`}
+function stub(kind,short,path){ // PROTOTYPE: shows the command, runs nothing
+ pop.innerHTML=`<b>${kind=="drain"?"Start drain":"Start triage"}: ${esc(short)}</b>
+  <div class=mute style="margin:6px 0">Prototype: this button runs nothing. The real one would run:</div>
+  <pre class=mono style="white-space:pre-wrap;background:#0d0f12;padding:8px;border-radius:6px">${esc(cmdFor(kind,short,path))}</pre>
+  <button onclick="navigator.clipboard.writeText(${esc(JSON.stringify(cmdFor(kind,short,path)))});this.textContent='copied'">Copy</button>
+  <button onclick="pop.style.display='none'">Close</button>`;pop.style.display="block"}
+function D(){
+ const p2s={};for(const [k,r] of Object.entries(data.repos))p2s[r.path]=k;
+ const byRepo={};for(const d of data.drains)byRepo[p2s[d.repo]||d.short]=d;
+ const shorts=[...new Set([...Object.keys(data.repos),...Object.keys(byRepo)])];
+ const live=s=>byRepo[s]?.state=="alive";
+ shorts.sort((a,b)=>(live(b)-live(a))||((data.repos[b]?.["ready-for-agent"]||0)-(data.repos[a]?.["ready-for-agent"]||0))||a.localeCompare(b));
+ const inbox=C().split("<h2>Moving now</h2>")[0].replace("<div class=wrap>","");
+ const totalReady=Object.values(data.repos).reduce((n,r)=>n+(r["ready-for-agent"]||0),0);
+ let h=`<div class=wrap style="max-width:none">${inbox}
+  <h2>Repos &middot; ${totalReady} ready-for-agent &middot; ${data.drains.filter(d=>d.state=="alive").length} drains live <span style="text-transform:none;letter-spacing:0">(counts ${ago(new Date(data.ready_at*1000).toISOString())} old)</span></h2>
+  <table><tr><th>Repo</th><th>Ready</th><th>Drain</th><th>In flight</th><th>Phase / running now</th><th>Done this drain</th><th></th></tr>`;
+ for(const sh of shorts){const r=data.repos[sh]||{},d=byRepo[sh],b=d&&inflight(d);const ra=r["ready-for-agent"],rh=r["ready-for-human"];
+  const path=r.path||d?.repo;const ended=d?d.bundles.filter(x=>x.ended):[];
+  h+=`<tr class=row data-n="${d?d.name:""}"><td><b>${esc(sh)}</b>${r.gh?`<div class=mute style="font-size:12px"><a href="https://github.com/${r.gh}/issues?q=is%3Aopen+label%3Aready-for-agent" target=_blank>${esc(r.gh)}</a></div>`:""}</td>
+  <td><span style="font-size:18px;font-weight:700" class="${ra?"":"mute"}">${ra??"?"}</span>${rh?`<div class=warn style="font-size:12px">${rh} for you</div>`:""}</td>
+  <td>${d?`<span class="pill ${stateCls(d)}">${esc(d.state)}${d.kv.rc&&d.kv.rc!="0"?" rc="+d.kv.rc:""}</span><div class=mute style="font-size:12px">${d.last_event?ago(d.last_event.ts)+" ago":""}</div>`:'<span class=mute>never</span>'}</td>
+  <td>${b?`${esc(b.what)}<br><span class=mute>${esc(b.pane)}</span> ${herdrBadge(b)}`:'<span class=mute>-</span>'}</td>
+  <td class=mono>${b?esc(d.phase||""):""}${b&&nowRunning(d)?`<div class=mute>&#9654; ${esc(nowRunning(d).slice(0,110))}</div>`:""}</td>
+  <td>${ended.map(x=>`<span class="${outcomeCls(x.outcome)}" title="${esc(x.outcome)}">${esc(x.what.split(" ")[0])}</span>`).join(" ")}</td>
+  <td style="white-space:nowrap">${path?`<button class=ctl ${live(sh)?"disabled title='a drain is already running here'":""} onclick="event.stopPropagation();stub('drain','${esc(sh)}','${esc(path)}')">Drain</button>
+   <button class=ctl onclick="event.stopPropagation();stub('triage','${esc(sh)}','${esc(path)}')">Triage</button>`:""}</td></tr>`;
+  if(d&&open.has(d.name))h+=`<tr class=detail><td colspan=7><div class=mono>${esc(d.status_line)}</div>
+   ${ended.map(x=>`<div>${esc(x.what)} &rarr; <span class=${outcomeCls(x.outcome)}>${linkify(x.outcome)}</span></div>`).join("")}
+   <pre class=mono>${d.events.map(e=>hm(e.ts)+"  "+esc(e.text)).join("\n")}</pre></td></tr>`}
+ return h+"</table></div>"}
+
 function render(){if(!data)return;const v=V.find(x=>x[0]==cur)||V[0];lab.textContent=`${v[0]} (${v[1]})`;
- root.innerHTML={A,B,C}[v[0]]();stamp.textContent="PROTOTYPE · refreshed "+new Date().toLocaleTimeString();
+ root.innerHTML={A,B,C,D}[v[0]]();stamp.textContent="PROTOTYPE · refreshed "+new Date().toLocaleTimeString();
  document.querySelectorAll("tr.row").forEach(r=>r.onclick=()=>{const n=r.dataset.n;open.has(n)?open.delete(n):open.add(n);render()})}
 async function poll(){try{data=await (await fetch("/api/drains")).json();render()}catch(e){stamp.textContent="fetch failed "+e}}
 poll();setInterval(poll,4000);
