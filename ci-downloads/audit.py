@@ -4,6 +4,10 @@
     audit.py <path>...      one `file:line: <reason>` per finding
     audit.py --run <repo>   findings-log rows (JSONL) for ci-downloads/SKILL.md
 
+Both also report each quoted string that begins with a download command, apart
+from the findings: after them under `quoted command, check by eye:`, or as
+`check-by-eye` rows. No exit status follows from one.
+
 A path is a workflow or action YAML file, a local gate file (gatefiles.py:
 justfiles, `tests/*.sh`, hook scripts), or a folder whose `.github/workflows/`,
 `.github/actions/` and local gate files are read. Exit 0 clean, 1 on findings,
@@ -242,11 +246,11 @@ def _bare_markers(markers):
     ]
 
 
-def _gate_findings(path, scan):
-    """What `scan` finds in one local gate file."""
+def _gate_findings(path, scan, bare):
+    """What `scan` finds in one local gate file, and a bare marker if `bare`."""
     lines = _read(path).split("\n")
     markers = _markers(lines)
-    findings = _bare_markers(markers) if scan is downloads else []
+    findings = _bare_markers(markers) if bare else []
     listed = _listed(gatefiles.ancestors(path))
     for start, script in gatefiles.scripts(path, lines):
         for offset, category, reason in scan(script, listed):
@@ -256,17 +260,26 @@ def _gate_findings(path, scan):
     return sorted(findings)
 
 
-def check_file(path, scan=downloads):
-    """`[(line, category, reason), ...]` for one file. With `scan` as
-    `quoted_commands`, the quoted strings to check by eye instead, as
-    `(line, category, string)`."""
+def check_file(path):
+    """`[(line, category, reason), ...]` for one file."""
+    return _scan_file(path, downloads, True)
+
+
+def check_by_eye(path):
+    """`[(line, category, string), ...]`: the quoted strings of one file that
+    begin with a download command. Not findings; no bare marker is one here."""
+    return _scan_file(path, quoted_commands, False)
+
+
+def _scan_file(path, scan, bare):
+    """What `scan` yields for one file, and its bare markers if `bare`."""
     if gatefiles.is_gate(path):
-        return _gate_findings(path, scan)
+        return _gate_findings(path, scan, bare)
     if path.suffix not in (".yml", ".yaml"):
         raise Unreadable(f"{path}: not a workflow, action or local gate file")
     root, lines = _parse(path)
     markers = _markers(lines)
-    findings = _bare_markers(markers) if scan is downloads else []
+    findings = _bare_markers(markers) if bare else []
     repo = _repo_root(path)
     for steps, default_dir in _step_lists(root):
         caches = {}  # id -> cached paths, for the cache steps seen so far
@@ -336,6 +349,17 @@ def run_audit(repo):
                         "failure": "a rate limit or an outage at the download's host fails the check",
                     }
                 )
+            for line, _, text in check_by_eye(path):
+                rows.append(
+                    {
+                        "bucket": "check-by-eye",
+                        "file": path.relative_to(repo).as_posix(),
+                        "line": line,
+                        "category": "quoted-command",
+                        "summary": " ".join(text.split()),
+                        "failure": "if the string runs, it downloads on every run and fails the check on a rate limit or an outage at the host",
+                    }
+                )
     except Unreadable as e:
         print(f"ci-downloads: {e}", file=sys.stderr)
         return 2
@@ -359,7 +383,7 @@ def main(argv):
                 for line, _, reason in check_file(path):
                     print(f"{path}:{line}: {reason}")
                     status = max(status, 1)
-                for line, _, text in check_file(path, quoted_commands):
+                for line, _, text in check_by_eye(path):
                     by_eye.append(f"{path}:{line}: {' '.join(text.split())}")
         except Unreadable as e:
             print(f"ci-downloads: {e}", file=sys.stderr)

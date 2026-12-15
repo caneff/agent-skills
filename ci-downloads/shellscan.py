@@ -47,10 +47,9 @@ def pipelines(script):
 
 
 class Quoted(str):
-    """A word that is one whole quoted string, and the line offset it starts
-    on. `echo "a"b` has none; `echo "a b"` has one."""
-
-    line = 0
+    """A word that is one whole quoted string (`echo "a b"`, `X="a b"`; not
+    `echo "a"b`), with the line offset it starts on and the string itself,
+    which is the word less an assignment's `X=`."""
 
 
 class _Level:
@@ -63,6 +62,7 @@ class _Level:
         # How the word read so far is quoted: None (not at all), "open" (inside
         # its one quoted piece), "closed" (that piece ended it), "mixed".
         self.shape = None
+        self.prefix = 0  # the length of a `X=` the quoted piece follows
 
     def add(self, text, line, quoted=False):
         if self.word is None:
@@ -74,7 +74,9 @@ class _Level:
         self.word += text
 
     def begin_quote(self):
-        self.shape = "open" if self.word is None else "mixed"
+        assigned = re.fullmatch(r"[A-Za-z_]\w*\+?=", self.word or "")
+        self.shape = "open" if self.word is None or assigned else "mixed"
+        self.prefix = len(self.word) if assigned else 0
 
     def end_quote(self):
         if self.shape == "open":
@@ -85,9 +87,9 @@ class _Level:
             word = self.word
             if self.shape == "closed":
                 word = Quoted(word)
-                word.line = self.word_line
+                word.line, word.string = self.word_line, word[self.prefix :]
             self.words.append(word)
-            self.word, self.shape = None, None
+            self.word, self.shape, self.prefix = None, None, 0
 
     def end_command(self):
         self.end_word()
@@ -140,6 +142,7 @@ def _double_quoted(s, i, line, level):
         expanded = s.startswith("$(", i) and _expansion(s, i, line, level)
         if expanded:
             i, line = expanded
+            level.shape = "mixed"  # what it expands to is not in the text
             continue
         if s[i] == "\\":
             i += 1
@@ -430,6 +433,6 @@ def quoted_commands(script, listed):
             for word in words:
                 if not isinstance(word, Quoted):
                     continue
-                found = _download(*command(word.split()), listed)
+                found = _download(*command(word.string.split()), listed)
                 if found and not (own and own[0] == found[0]):
-                    yield word.line, found[0], word
+                    yield word.line, found[0], word.string
