@@ -54,8 +54,8 @@ order:
    --tickets <tickets> --agent <agent id> --workspace <that worktree>`.
 
 The worker reports by returning, so end the turn; its return wakes you.
-Answers, findings and the merge follow `implement/references/controller-variants.md`
-§ Controller variants (the `subagent` paragraph) and `merge.md`; a returned
+Answers and findings follow the `subagent` paragraph of
+`controller-variants.md`, and the merge follows `merge.md`; a returned
 subagent's cleanup line carries `--unlock-agent <agent id>`. `drain` still
 starts a pane worker through plain `implement-dispatch`, whose report has a
 `send to (SendMessage):` line, never the `agent:` line's herdr name.
