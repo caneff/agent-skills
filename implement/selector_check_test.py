@@ -346,3 +346,36 @@ def test_a_slice_key_is_read_at_the_rev_not_the_working_tree(tmp_path):
 def test_adding_a_slice_key_reads_differs_for_the_seam_skip(tmp_path):
     root = two_revs(tmp_path, declared(), declared() + SLICE_LINE)
     assert_differs(root)
+
+
+def test_a_slice_line_with_several_spans_is_refused_not_cut_to_its_first(tmp_path):
+    r = slice_command(
+        tmp_path, declared() + "- **Slice**: `npm test`, `npm run lint`\n"
+    )
+    assert (r.returncode, r.stdout) == (1, "")
+    assert "several backtick spans" in r.stderr
+
+
+def slice_declared(tmp_path, agents):
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "AGENTS.md").write_text(agents)
+    return run_script("slice", "--root", str(root))
+
+
+def test_the_slice_subcommand_says_declared_only_for_a_slice_key(tmp_path):
+    r = slice_declared(tmp_path, declared() + SLICE_LINE)
+    assert (r.returncode, r.stdout) == (0, "declared\n")
+
+
+def test_the_slice_subcommand_refuses_with_no_key_or_a_broken_one(tmp_path):
+    for name, agents in (
+        ("none", declared()),
+        ("empty", declared() + "- **Slice**: **\n"),
+        ("many", declared() + "- **Slice**: `a`, `b`\n"),
+    ):
+        d = tmp_path / name
+        d.mkdir()
+        r = slice_declared(d, agents)
+        assert (r.returncode, r.stdout) == (1, ""), name
+        assert "selector_check.py slice: not declared" in r.stderr, name

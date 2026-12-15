@@ -75,7 +75,8 @@ def gate_blocks(section):
 
 def gate_text(section):
     """What of a seam `section` the merge would run, as one normalised string
-    (#1975): the `Seam`, `Narrowed` and `Slice` commands (trailing prose dropped),
+    (#1975): the `Seam`, `Narrowed` and `Slice` commands (prose after
+    them dropped),
     every fenced line, and every block that says something runs (`_RUN_WORD`),
     which is a scope or extra-run sentence (#1898). Anything else is prose
     about the gate; a `Blind to` item is prose however it is worded."""
