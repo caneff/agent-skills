@@ -125,6 +125,12 @@ def test_fetch_native_blockers_meets_a_closed_blocker_in_another_repo():
     assert got == [], got
 
 
+def test_fetch_native_blockers_meets_a_closed_blocker_whose_repo_cannot_be_read():
+    done = blocker(9, "closed")
+    done["repository_url"] = "https://example.com/elsewhere"
+    assert gh_tracker(native_run([done])).native_blockers(issue(2)) == []
+
+
 def test_fetch_native_blockers_refuses_a_foreign_blocker_with_no_readable_repo():
     bad = blocker(9)
     bad["repository_url"] = "https://example.com/elsewhere"

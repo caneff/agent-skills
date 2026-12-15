@@ -306,4 +306,7 @@ def test_a_foreign_blocker_beside_an_upstream_landed_one_keeps_the_ticket_blocke
     )
     assert numbers(got["upstream"]) == [], got
     assert numbers(got["blocked"]) == [3], got
-    assert "o/other#5 (open)" in got["blocked"][0]["why"], got
+    entry = got["blocked"][0]
+    assert "o/other#5 (open)" in entry["why"], got
+    assert "frees it" not in entry["why"], got
+    assert entry["blockers"] == [], got  # the drain then names every native blocker

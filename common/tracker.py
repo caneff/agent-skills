@@ -144,16 +144,15 @@ class GhTracker:
                 continue
             url = str(b.get("repository_url") or "")
             if url.endswith(f"/repos/{self.repo}"):
-                if b.get("state") == "open":
-                    out.append(b["number"])
-                continue
-            found = re.search(r"/repos/([\w.-]+/[\w.-]+)$", url)
-            if not found:
+                name = b["number"]
+            elif found := re.search(r"/repos/([\w.-]+/[\w.-]+)$", url):
+                name = f"{found.group(1)}#{b['number']}"
+            else:
                 raise TrackerError(
                     f"native blocker #{b['number']} has no readable repo: {url!r}"
                 )
             if b.get("state") == "open":
-                out.append(f"{found.group(1)}#{b['number']}")
+                out.append(name)
         return out
 
     def merged_bodies(self, base):

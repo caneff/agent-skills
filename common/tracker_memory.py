@@ -91,8 +91,7 @@ class MemoryTracker:
         return self._issues[parent] if parent else None
 
     def native_blockers(self, ticket):
-        """The stored `blockers`: a number for one in this repo, `owner/repo#N` for one in another
-        (what `GhTracker.native_blockers` returns)."""
+        """The stored `blockers`, in the form `GhTracker.native_blockers` returns."""
         self._check("native_blockers", ticket["number"])
         return list(self._issues.get(ticket["number"], {}).get("blockers", []))
 
