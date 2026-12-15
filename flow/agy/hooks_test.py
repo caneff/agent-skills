@@ -182,8 +182,13 @@ def test_session_start_main_runs_housekeeping_and_logs_failures(
     assert session_start.main() == 0
     missing_cap = capsys.readouterr()
     # the shadow check cannot run either: said to the model, not read as clean
-    lines = [s["systemMessage"]["systemMessage"] for s in json.loads(missing_cap.out)["injectSteps"]]
-    assert len(lines) == 1 and lines[0].startswith("PROBLEM: skills-sync.sh --shadows-for"), lines
+    lines = [
+        s["systemMessage"]["systemMessage"]
+        for s in json.loads(missing_cap.out)["injectSteps"]
+    ]
+    assert len(lines) == 1 and lines[0].startswith(
+        "PROBLEM: skills-sync.sh --shadows-for"
+    ), lines
     assert "missing script" in missing_cap.err
 
 
@@ -191,7 +196,10 @@ def _shadow_fixture(tmp_path: Path) -> dict[str, str]:
     """A fixture HOME with a global `ok` and repo-a's copy of it."""
     home = tmp_path / "home"
     src = home / "src"
-    for body in (home / ".agents" / "skills" / "ok", src / "repo-a" / ".claude" / "skills" / "ok"):
+    for body in (
+        home / ".agents" / "skills" / "ok",
+        src / "repo-a" / ".claude" / "skills" / "ok",
+    ):
         body.mkdir(parents=True)
         (body / "SKILL.md").write_text("name: x\n", encoding="utf-8")
     (src / "repo-a" / "sub").mkdir()
@@ -213,7 +221,11 @@ def test_session_start_queues_a_shadow_only_for_the_sessions_own_repo(
     monkeypatch.delenv("BASH_ENV", raising=False)
 
     def event(cwd: str) -> dict:
-        return {"cwd": cwd, "conversationId": "c1", "artifactDirectoryPath": str(tmp_path / "art")}
+        return {
+            "cwd": cwd,
+            "conversationId": "c1",
+            "artifactDirectoryPath": str(tmp_path / "art"),
+        }
 
     lines = session_start.shadow_problems(event(f"{fx['src']}/repo-a/sub"))
     shadow_dir = f"{fx['src']}/repo-a/.claude/skills/ok"
@@ -225,7 +237,9 @@ def test_session_start_queues_a_shadow_only_for_the_sessions_own_repo(
     assert "names no cwd" in session_start.shadow_problems({})[0]
 
     # workspacePaths stands in when the payload has no cwd
-    assert session_start.shadow_problems({"workspacePaths": [f"{fx['src']}/repo-b"]}) == []
+    assert (
+        session_start.shadow_problems({"workspacePaths": [f"{fx['src']}/repo-b"]}) == []
+    )
 
     # an unreadable SRC_ROOT is a PROBLEM line, not a clean repo
     monkeypatch.setenv("SRC_ROOT", str(tmp_path / "no-such-dir"))
@@ -235,7 +249,9 @@ def test_session_start_queues_a_shadow_only_for_the_sessions_own_repo(
 
     # main() hands the lines to the model through SessionStart's stdout
     monkeypatch.setattr(session_start, "run_housekeeping", lambda *a, **k: None)
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(event(f"{fx['src']}/repo-a/sub"))))
+    monkeypatch.setattr(
+        sys, "stdin", io.StringIO(json.dumps(event(f"{fx['src']}/repo-a/sub")))
+    )
     assert session_start.main() == 0
     out = json.loads(capsys.readouterr().out)
     assert [s["systemMessage"]["systemMessage"] for s in out["injectSteps"]] == lines

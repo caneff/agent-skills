@@ -41,6 +41,7 @@ scratch_repo() {
   cp -r "$root/flow" "$dir/flow"
   rm -rf "$dir/flow/lane/target" # a build cache, not part of the source
   cp "$root/tests/all.sh" "$dir/tests/all.sh"
+  cp -r "$root/skills-sync" "$dir/skills-sync" # install-check.sh reads the shadow check beside flow/
   git -C "$dir" init -q
   printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/flow/backup-sync.sh"
   # The tracked BASH_ENV names the real checkout; this repo is its own.

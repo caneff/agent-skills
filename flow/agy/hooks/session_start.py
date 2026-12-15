@@ -48,23 +48,36 @@ def shadow_problems(event: dict) -> list[str]:
     cwd = event.get("cwd")
     if not isinstance(cwd, str) or not cwd:
         spaces = event.get("workspacePaths")
-        cwd = spaces[0] if isinstance(spaces, list) and spaces and isinstance(spaces[0], str) else ""
+        cwd = (
+            spaces[0]
+            if isinstance(spaces, list) and spaces and isinstance(spaces[0], str)
+            else ""
+        )
     if not cwd:
-        return ["PROBLEM: the session-start payload names no cwd, so repo-local skills that shadow a global one are unchecked"]
+        return [
+            "PROBLEM: the session-start payload names no cwd, so repo-local skills that shadow a global one are unchecked"
+        ]
     try:
         res = subprocess.run(
             ["bash", str(script), "--shadows-for", cwd],
-            capture_output=True, text=True, timeout=10, check=False,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        return [f"PROBLEM: skills-sync.sh --shadows-for {cwd} failed ({exc}), so shadowing skills are unchecked"]
+        return [
+            f"PROBLEM: skills-sync.sh --shadows-for {cwd} failed ({exc}), so shadowing skills are unchecked"
+        ]
     if res.returncode != 0:
         detail = (res.stderr or res.stdout).strip() or f"exit {res.returncode}"
-        return [f"PROBLEM: skills-sync.sh --shadows-for {cwd} exited {res.returncode}: {detail}"]
+        return [
+            f"PROBLEM: skills-sync.sh --shadows-for {cwd} exited {res.returncode}: {detail}"
+        ]
     problems = [f"PROBLEM: {line}" for line in res.stderr.splitlines() if line.strip()]
     for line in res.stdout.splitlines():
         if line.startswith("SHADOWS_GLOBAL "):
-            name, _, where = line[len("SHADOWS_GLOBAL "):].partition(" ")
+            name, _, where = line[len("SHADOWS_GLOBAL ") :].partition(" ")
             problems.append(
                 f"PROBLEM: repo-local skill {name} {where} has the name of a global skill; "
                 "which copy agy loads is not documented, so check before relying on either"
@@ -82,7 +95,9 @@ def main() -> int:
         event = {}
     run_housekeeping()
     # SessionStart's own stdout channel (docs/research/2026-12-09-migrating-claude-flow-to-agy.md)
-    steps = [{"systemMessage": {"systemMessage": line}} for line in shadow_problems(event)]
+    steps = [
+        {"systemMessage": {"systemMessage": line}} for line in shadow_problems(event)
+    ]
     sys.stdout.write(json.dumps({"injectSteps": steps} if steps else {}) + "\n")
     return 0
 
