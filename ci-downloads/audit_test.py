@@ -116,7 +116,6 @@ def test_a_per_run_download_is_a_finding(tmp_path, command):
         "npx --no-install cowsay",
         "curl -fsSL https://x.test/data.json -o data.json",
         "curl -s https://x.test | jq .name",
-        'echo "pip install ruff"',
         "# pip install ruff",
         "echo ok  # then wget it by hand",
         "cat <<'EOF'\n    pip install ruff\n    EOF",
@@ -422,7 +421,7 @@ def test_a_download_in_a_local_gate_is_a_finding(tmp_path, rel, text, line):
     [
         ("justfile", "fmt:\n    uv run ruff format .\n"),
         ("tests/all.sh", "uv run ruff check .\n"),
-        ("justfile", "# uvx ruff would fetch\nfmt:\n    echo 'uvx ruff'\n"),
+        ("justfile", "# uvx ruff would fetch\nfmt:\n    echo uvx ruff\n"),
         ("justfile", "fmt:\n    uvx --offline ruff\n"),
         ("justfile", "fmt:\n    uvx --version\n"),
         # A setup recipe's browser or binary is not one of the local findings.
@@ -503,3 +502,98 @@ def test_a_named_file_that_is_no_gate_is_not_called_clean(tmp_path):
     result = _run(path)
     assert result.returncode == 2, (result.stdout, result.stderr)
     assert "NOTES.md: not a workflow, action or local gate file" in result.stderr
+
+
+HEADING = "quoted command, check by eye:"
+
+
+def _by_eye(result):
+    """The lines under the check-by-eye heading, and the lines above it."""
+    head, _, tail = result.stdout.partition(HEADING + "\n")
+    return tail.splitlines(), head.splitlines()
+
+
+def test_a_quoted_command_is_listed_by_eye_and_is_no_finding(tmp_path):
+    path = _gate(tmp_path, "tests/all.sh", "printf '%s\\n' \"uvx ruff check src\"\n")
+    result = _run(path)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert _by_eye(result) == ([f"{path}:1: uvx ruff check src"], []), result.stdout
+
+
+def test_a_quoted_command_is_listed_apart_from_a_confirmed_finding(tmp_path):
+    path = _gate(tmp_path, "tests/all.sh", "uvx ruff\nprintf '%s\\n' 'uvx black'\n")
+    result = _run(path)
+    listed, findings = _by_eye(result)
+    assert result.returncode == 1, result.stderr
+    assert listed == [f"{path}:2: uvx black"], result.stdout
+    assert [f.split(": ")[0] for f in findings] == [f"{path}:1"], result.stdout
+
+
+def test_a_command_named_inside_a_message_is_not_listed(tmp_path):
+    command = "echo \"run 'npx playwright install chromium' first\""
+    path = _repo(tmp_path, _steps(f"- run: |\n    {command}"))
+    result = _run(path)
+    assert (result.returncode, result.stdout) == (0, ""), result.stderr
+
+
+def test_a_quoted_command_of_its_own_is_listed_beside_a_message(tmp_path):
+    command = "echo run 'npx playwright install chromium' first"
+    path = _repo(tmp_path, _steps(f"- run: |\n    {command}"))
+    result = _run(path)
+    assert result.returncode == 0, result.stderr
+    line = _line(path, "npx playwright")
+    assert _by_eye(result)[0] == [f"{path}:{line}: npx playwright install chromium"]
+
+
+def test_a_quoted_npx_of_a_listed_package_is_not_listed(tmp_path):
+    path = _gate(tmp_path, "tests/all.sh", 'printf "%s\\n" "npx standard"\n')
+    (tmp_path / "package.json").write_text(
+        json.dumps({"devDependencies": {"standard": "^17"}}), encoding="utf-8"
+    )
+    result = _run(path)
+    assert (result.returncode, result.stdout) == (0, ""), result.stderr
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'echo "uvx" ruff',
+        'echo "x uvx ruff"',
+        'echo "uvx ruff"x',
+        'echo a"uvx ruff"',
+        'echo "$(echo hi)" uvx ruff',
+    ],
+)
+def test_only_a_string_that_is_a_whole_word_is_listed(tmp_path, text):
+    path = _gate(tmp_path, "tests/all.sh", text + "\n")
+    result = _run(path)
+    assert (result.returncode, result.stdout) == (0, ""), result.stderr
+
+
+def test_a_quoted_command_is_not_repeated_when_the_command_is_the_finding(tmp_path):
+    path = _gate(tmp_path, "tests/all.sh", '"wget" https://x.test/a\n')
+    result = _run(path)
+    assert result.returncode == 0, result.stderr  # wget passes in a local gate
+    assert result.stdout == "", result.stdout
+
+
+def test_a_quoted_command_in_a_ci_step_is_listed_by_eye(tmp_path):
+    path = _repo(
+        tmp_path,
+        _steps("- run: |\n    printf '%s\\n' 'pip install ruff'\n    echo hi"),
+    )
+    result = _run(path)
+    assert result.returncode == 0, result.stderr
+    assert _by_eye(result)[0] == [f"{path}:{_line(path, 'pip install')}: pip install ruff"]
+
+
+def _line(path, needle):
+    return next(
+        n for n, t in enumerate(path.read_text().split("\n"), 1) if needle in t
+    )
+
+
+def test_a_quoted_uvx_in_a_ci_step_is_not_listed(tmp_path):
+    path = _repo(tmp_path, _steps("- run: |\n    printf '%s\\n' 'uvx ruff'"))
+    result = _run(path)
+    assert (result.returncode, result.stdout) == (0, ""), result.stderr

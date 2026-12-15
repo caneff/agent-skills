@@ -75,6 +75,18 @@ It reads no script a step calls, no `uses:` action and no quoted string handed
 to another shell (`bash -c "…"`). A download hidden in one of those is not
 found.
 
+**Quoted command, check by eye.** A gate that keeps its commands as data
+(`printf '%s\n' "uvx ruff check src"`, run later) hides them from a reader of
+commands, and a message can quote the same words (`echo 'npx playwright install
+chromium'`), so no static rule tells the two apart. The checker prints a second
+section, `quoted command, check by eye:`, with `file:line: <string>` for each
+quoted string that is a whole word of a command and whose first word is a
+download command it flags in that file (the same findings, the same local-gate
+and CI split, `npx` of a listed package passing). It is no finding: it changes
+no exit status, adds no `--run` row, and a string already reported as the
+command's own finding is not repeated. A reader decides whether each string
+runs; if it does, fix the gate or mark the line `# ci-download-ok: <reason>`.
+
 ## Buckets & categories
 
 - **`unguarded`** (actionable) — every row. `category`: `playwright-install`,

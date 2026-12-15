@@ -46,24 +46,48 @@ def pipelines(script):
     return found
 
 
+class Quoted(str):
+    """A word that is one whole quoted string, and the line offset it starts
+    on. `echo "a"b` has none; `echo "a b"` has one."""
+
+    line = 0
+
+
 class _Level:
     """The command being read at one nesting level of a script."""
 
     def __init__(self, found, line):
         self.found, self.start = found, line
         self.pipeline, self.words, self.word = [], [], None
+        self.word_line = line
+        # How the word read so far is quoted: None (not at all), "open" (inside
+        # its one quoted piece), "closed" (that piece ended it), "mixed".
+        self.shape = None
 
-    def add(self, text, line):
+    def add(self, text, line, quoted=False):
         if self.word is None:
             if not self.words:
                 self.start = line
-            self.word = ""
+            self.word, self.word_line = "", line
+        if not quoted and self.shape == "closed":
+            self.shape = "mixed"
         self.word += text
+
+    def begin_quote(self):
+        self.shape = "open" if self.word is None else "mixed"
+
+    def end_quote(self):
+        if self.shape == "open":
+            self.shape = "closed"
 
     def end_word(self):
         if self.word is not None:
-            self.words.append(self.word)
-            self.word = None
+            word = self.word
+            if self.shape == "closed":
+                word = Quoted(word)
+                word.line = self.word_line
+            self.words.append(word)
+            self.word, self.shape = None, None
 
     def end_command(self):
         self.end_word()
@@ -110,7 +134,8 @@ def _expansion(s, i, line, level):
 
 def _double_quoted(s, i, line, level):
     """Read the string whose opening quote is before `s[i]`."""
-    level.add("", line)
+    level.begin_quote()
+    level.add("", line, quoted=True)
     while i < len(s) and s[i] != '"':
         expanded = s.startswith("$(", i) and _expansion(s, i, line, level)
         if expanded:
@@ -119,8 +144,9 @@ def _double_quoted(s, i, line, level):
         if s[i] == "\\":
             i += 1
         line += s[i : i + 1] == "\n"
-        level.add(s[i : i + 1], line)
+        level.add(s[i : i + 1], line, quoted=True)
         i += 1
+    level.end_quote()
     return i + 1, line
 
 
@@ -175,7 +201,9 @@ def _scan(s, i, line, in_substitution, found):
         elif c == "'":
             end = s.find("'", i + 1)
             end = len(s) if end < 0 else end
-            level.add(s[i + 1 : end], line)
+            level.begin_quote()
+            level.add(s[i + 1 : end], line, quoted=True)
+            level.end_quote()
             line += s.count("\n", i, end)
             i = end + 1
         elif c == '"':
@@ -388,3 +416,20 @@ def downloads(script, listed):
             found = _download(name, args, listed)
             if found:
                 yield line, *found
+
+
+def quoted_commands(script, listed):
+    """`(line offset, category, string)` for each quoted string in a script
+    whose first word is a download command, the same set `downloads` flags.
+    Nothing here knows whether the string runs: it may be a message, a
+    fixture, or a command kept as data to run later. A string in a command
+    that is itself that download is `downloads`' finding, not repeated."""
+    for pipeline in pipelines(script):
+        for words, _ in pipeline:
+            own = _download(*command(words), listed)
+            for word in words:
+                if not isinstance(word, Quoted):
+                    continue
+                found = _download(*command(word.split()), listed)
+                if found and not (own and own[0] == found[0]):
+                    yield word.line, found[0], word

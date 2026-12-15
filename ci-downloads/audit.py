@@ -22,8 +22,9 @@ import sys
 from pathlib import Path
 
 import gatefiles
-from shellscan import LOCAL_FINDINGS, LOCAL_ONLY_FINDINGS, downloads
+from shellscan import LOCAL_FINDINGS, LOCAL_ONLY_FINDINGS, downloads, quoted_commands
 
+BY_EYE_HEADING = "quoted command, check by eye:"
 PREFIX = "ci-download-ok"
 MARKER = re.compile(rf"#\s*{re.escape(PREFIX)}(?![\w-])(?P<rest>.*)$")
 CACHE_ACTION = re.compile(r"actions/cache(/restore)?@", re.IGNORECASE)
@@ -211,15 +212,15 @@ def _file_line(run, offset):
     return run.start_mark.line + (2 if run.style == ">" else 1)
 
 
-def _step_findings(step, caches, folders, markers):
-    """The findings of one step's `run:`."""
+def _step_findings(step, caches, folders, markers, scan):
+    """What `scan` finds in one step's `run:`."""
     run = _get(step, "run")
     if run is None or not isinstance(run.value, str) or _on_cache_hit(step, caches):
         return
     run_key = next(k for k, _ in step.value if k.value == "run")
     cached_browser = any(PLAYWRIGHT_CACHE in p for p in caches.values())
 
-    for offset, category, reason in downloads(run.value, _listed(folders)):
+    for offset, category, reason in scan(run.value, _listed(folders)):
         if category in LOCAL_ONLY_FINDINGS:
             continue
         # `install-deps` is apt packages, which no cache restores: it passes
@@ -241,29 +242,31 @@ def _bare_markers(markers):
     ]
 
 
-def _gate_findings(path):
-    """The findings of one local gate file."""
+def _gate_findings(path, scan):
+    """What `scan` finds in one local gate file."""
     lines = _read(path).split("\n")
     markers = _markers(lines)
-    findings = _bare_markers(markers)
+    findings = _bare_markers(markers) if scan is downloads else []
     listed = _listed(gatefiles.ancestors(path))
     for start, script in gatefiles.scripts(path, lines):
-        for offset, category, reason in downloads(script, listed):
+        for offset, category, reason in scan(script, listed):
             line = start + offset
             if category in LOCAL_FINDINGS and not _allowed(markers, line):
                 findings.append((line, category, reason))
     return sorted(findings)
 
 
-def check_file(path):
-    """`[(line, category, reason), ...]` for one file."""
+def check_file(path, scan=downloads):
+    """`[(line, category, reason), ...]` for one file. With `scan` as
+    `quoted_commands`, the quoted strings to check by eye instead, as
+    `(line, category, string)`."""
     if gatefiles.is_gate(path):
-        return _gate_findings(path)
+        return _gate_findings(path, scan)
     if path.suffix not in (".yml", ".yaml"):
         raise Unreadable(f"{path}: not a workflow, action or local gate file")
     root, lines = _parse(path)
     markers = _markers(lines)
-    findings = _bare_markers(markers)
+    findings = _bare_markers(markers) if scan is downloads else []
     repo = _repo_root(path)
     for steps, default_dir in _step_lists(root):
         caches = {}  # id -> cached paths, for the cache steps seen so far
@@ -272,7 +275,7 @@ def check_file(path):
                 caches[_text(step, "id")] = _text(step, "with", "path")
             folder = _text(step, "working-directory") or default_dir
             folders = [repo] + ([repo / folder] if folder and "$" not in folder else [])
-            findings.extend(_step_findings(step, caches, folders, markers))
+            findings.extend(_step_findings(step, caches, folders, markers, scan))
     return sorted(findings)
 
 
@@ -349,15 +352,22 @@ def main(argv):
         print("usage: audit.py <path>... | --run <repo>", file=sys.stderr)
         return 2
     status = 0
+    by_eye = []
     for name in args:
         try:
             for path in targets(Path(name)):
                 for line, _, reason in check_file(path):
                     print(f"{path}:{line}: {reason}")
                     status = max(status, 1)
+                for line, _, text in check_file(path, quoted_commands):
+                    by_eye.append(f"{path}:{line}: {' '.join(text.split())}")
         except Unreadable as e:
             print(f"ci-downloads: {e}", file=sys.stderr)
             status = 2
+    if by_eye:
+        # Not findings: no exit status and no `--run` row follows from these.
+        print(BY_EYE_HEADING)
+        print(*by_eye, sep="\n")
     return status
 
 
