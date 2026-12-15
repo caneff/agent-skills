@@ -155,7 +155,10 @@ def test_the_driver_refuses_a_page_linking_a_long_penpa_url(
 
 
 def test_the_scripts_import_only_node_builtins_and_each_other():
-    for name in ("lmd_driver.mjs", "tinyurl.mjs", "cdp.mjs"):
+    for name in ("lmd_driver.mjs", "lmd_inputs.mjs", "tinyurl.mjs", "cdp.mjs"):
         source = (HERE / name).read_text(encoding="utf-8")
         for module in re.findall(r'^import .* from "([^"]+)";', source, re.M):
-            assert module.startswith("node:") or module == "./cdp.mjs", (name, module)
+            assert module.startswith("node:") or module in (
+                "./cdp.mjs",
+                "./lmd_inputs.mjs",
+            ), (name, module)
