@@ -18,6 +18,8 @@ import pytest
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "common"))
+import agy_budget
 from gemini_usage_fixtures import (
     DAY,
     EPOCH_ZERO,
@@ -297,9 +299,6 @@ def test_three_failed_readings_are_named_in_the_unmetered_refusal(
     monkeypatch, tmp_path
 ):
     gate = gate_module()
-    gate.agy_session()  # puts `common/` on the path
-    import agy_budget
-
     budget = agy_budget.Budget(
         15, (7.0, time.time() + DAY), lambda: gate.reading(live_only=True), 0
     )

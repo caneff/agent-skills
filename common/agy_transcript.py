@@ -44,7 +44,7 @@ def verify(
     """Refuse unless the model saw all of `sent`: every sentinel in `seen` (what its answer
     listed), and each message whole in `agy`'s transcript with no cancelled or compaction step
     and, unless `tools`, no tool call. With `walk_cwd` too (a walk, the session's cwd) a tool
-    call may do anything but read a secret store (`secret_read`)."""
+    call may do anything but read a secret store (`agy_walk.secret_read`)."""
     if walk_cwd is not None and not tools:
         raise ValueError("verify takes a walk_cwd only with tools")
     cid = str(result.get("conversation_id") or "")

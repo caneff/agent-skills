@@ -12,13 +12,6 @@ import agy_session
 import agy_transcript
 import agy_walk
 
-
-@pytest.fixture
-def home(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    return tmp_path
-
-
 # --- verify: which tool calls it takes (#2351: all of them, but a walk's read of a secret) -------
 
 

@@ -24,12 +24,6 @@ def write_token(home):
     path.write_text(json.dumps({"token": {"refresh_token": "r-token"}}))
 
 
-@pytest.fixture
-def home(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    return tmp_path
-
-
 # --- audit: the audit launch ---------------------------------------------------------------------
 
 

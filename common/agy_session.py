@@ -37,8 +37,8 @@ on every way out, a refusal included. A turn's figure is the sum over its steps 
 of those never reached DONE or lacks the figure, when the turn has none of them, and when no
 result closed the turn.
 
-`Refused` carries a non-zero status: 127 `agy` would not start, 124 a timeout, 40 over budget,
-50 the spend could not be read, else `agy`'s own exit or 1. `QuotaReached` is the `Refused` of
+`Refused` carries a non-zero status: 127 `agy` would not start, 124 a timeout,
+`agy_budget`'s OVER_BUDGET or UNMETERED, else `agy`'s own exit or 1. `QuotaReached` is the `Refused` of
 `agy`'s own quota error.
 """
 
@@ -261,7 +261,7 @@ def run(
 ) -> list[dict]:
     """The result events of one `agy` session over `sent` in `cwd`, one successful per message,
     the last with a non-empty response. `extra` adds flags (the pass's `--json-schema`).
-    `settings` is this session's own `--settings` (a walk's `walk_settings`). `turns`
+    `settings` is this session's own `--settings` (a walk's `agy_walk.walk_settings`). `turns`
     is filled with each message's tokens; `budget` bounds the weekly spend (`agy_budget`)."""
     turns = [] if turns is None else turns
     turns[:] = turn_tokens([], len(sent))

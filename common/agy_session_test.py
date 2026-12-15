@@ -26,12 +26,6 @@ def write_token(home, refresh="r-token", raw=None):
     )
 
 
-@pytest.fixture
-def home(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    return tmp_path
-
-
 def test_a_missing_token_file_is_not_logged_in(home):
     assert agy_session.login_problem() == REASON
 
