@@ -110,11 +110,10 @@ done
 out=$(env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS "$job_run" --name no-env -- echo ran 2>&1)
 [ "$out" = ran ] && ok "a caller with no XDG_RUNTIME_DIR is still capped" || no "a caller with no XDG_RUNTIME_DIR is still capped" "$out"
 
-# #2896: a job cannot reach the user bus, so a Chromium in it cannot ask systemd
-# for a scope of its own and leave the job's cap. libdbus (Chromium's client)
-# and sd-bus are both asked; each falls back to $XDG_RUNTIME_DIR/bus when the
-# address is merely unset. A nested job-run still caps through the manager's
-# private socket, which needs no bus.
+# #2896: a job cannot reach the user bus (why: beside NO_BUS in job-run). Both
+# libdbus (Chromium's client) and sd-bus are asked. The suite names the real bus
+# itself, since a suite run inside a job inherits the scrubbed address.
+export DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus"
 bus_probe='dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.ListNames >/dev/null 2>&1 && echo libdbus-reached; busctl --user status >/dev/null 2>&1 && echo sdbus-reached; echo end'
 if [ "$(bash -c "$bus_probe")" = $'libdbus-reached\nsdbus-reached\nend' ]; then
   for m in 1G 0; do
@@ -125,6 +124,15 @@ if [ "$(bash -c "$bus_probe")" = $'libdbus-reached\nsdbus-reached\nend' ]; then
   out=$("$job_run" --name nest-outer --memory 1G -- "$job_run" --name nest-inner --memory 100M -- bash -c "$own_cap" 2>&1)
   [ "$out" = "$((100 * 1024 * 1024)) 0" ] && ok "a job-run inside a job still caps with the bus out of reach" \
     || no "a job-run inside a job still caps with the bus out of reach" "$out"
+  # The cap probe runs without the bus too, or it could pass over the bus while
+  # the launch, denied it, fails.
+  mkdir -p "$tmp/seebus"
+  printf '#!/bin/sh\necho "$DBUS_SESSION_BUS_ADDRESS" >> %s\nexec %s "$@"\n' "$tmp/bus-seen" "$(type -P systemd-run)" > "$tmp/seebus/systemd-run"
+  chmod +x "$tmp/seebus/systemd-run"; : > "$tmp/bus-seen"
+  PATH="$tmp/seebus:$PATH" "$job_run" --name see-bus --memory 100M -- true >/dev/null 2>&1
+  [ "$(sort -u "$tmp/bus-seen")" = unix:path=/nonexistent ] && [ "$(wc -l < "$tmp/bus-seen")" = 2 ] \
+    && ok "the cap probe and the launch both run without the bus" \
+    || no "the cap probe and the launch both run without the bus" "$(cat "$tmp/bus-seen")"
 else
   no "the suite itself reaches the user bus, so the no-bus cases can run" "$(bash -c "$bus_probe")"
 fi

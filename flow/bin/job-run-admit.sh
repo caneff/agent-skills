@@ -28,7 +28,7 @@ prune() {
 require_cap() {
   local got own
   own=$(sed -n 's/^0:://p' /proc/self/cgroup)
-  got=$(DBUS_SESSION_BUS_ADDRESS=$NO_BUS "${SCOPE[@]}" -- sh -c 'g=$(sed -n "s/^0:://p" /proc/self/cgroup); cat "/sys/fs/cgroup$g/memory.max" "/sys/fs/cgroup$g/memory.swap.max"; echo "$g"' 2>&1)
+  got=$(unbussed "${SCOPE[@]}" -- sh -c 'g=$(sed -n "s/^0:://p" /proc/self/cgroup); cat "/sys/fs/cgroup$g/memory.max" "/sys/fs/cgroup$g/memory.swap.max"; echo "$g"' 2>&1)
   [ "${got%$'\n'*}" = "$cap"$'\n0' ] && [ "${got##*$'\n'}" != "$own" ] \
     || die "cannot cap this job's memory at $memory (systemd-run --user --scope answered: ${got//$'\n'/ }). To run it uncapped, pass --memory 0"
 }

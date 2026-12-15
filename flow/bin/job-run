@@ -186,6 +186,9 @@ SCOPE=(systemd-run --user --scope --quiet -p MemoryMax="$cap" -p MemorySwapMax=0
 # systemd-run and systemctl --user reach the manager through its private
 # socket, so a job-run inside the job still caps.
 NO_BUS=unix:path=/nonexistent
+# The one way a command runs without the bus: the launch and require_cap's probe,
+# so the probe tests what the launch runs.
+unbussed() { DBUS_SESSION_BUS_ADDRESS=$NO_BUS "$@"; }
 
 # A name collision against a live pid is a refusal, never a quietly different
 # name: the path the caller predicted has to be the path that exists. Against a
@@ -362,7 +365,7 @@ if [ -n "$unit" ]; then
   [ -n "$(type -P -- "${HARD[0]}")" ] || HARD=(bash -c '"$@"' job-run "${HARD[@]}")
   HARD=("${SCOPE[@]}" --unit="$unit" -- "${HARD[@]}")
 fi
-DBUS_SESSION_BUS_ADDRESS=$NO_BUS "${HARD[@]}" > "$pipe" 2>&1 <&3 &
+unbussed "${HARD[@]}" > "$pipe" 2>&1 <&3 &
 child=$!
 exec 3<&-
 
