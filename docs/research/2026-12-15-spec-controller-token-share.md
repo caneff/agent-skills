@@ -22,6 +22,25 @@ spec run's total cost pooled, 15–33% per run.
 Turn shares do not depend on the token weights; the weighted shares do and
 agree with them.
 
+## Why the volume is so large
+
+The tokens are context re-read, not work. Every controller turn re-reads the
+whole session, and the session is large from the start.
+
+| Run | Turns | Context per turn, mean | First quarter → last quarter | Output, whole run | Wall clock |
+| --- | ---: | ---: | --- | ---: | --- |
+| spec-2476 | 268 | 204k | 118k → 217k | 123k | 2h56 |
+| spec-1644 | 131 | 173k | 94k → 246k | 64k | 1h11 |
+| spec-1650 | 129 | 168k | 97k → 242k | 55k | 1h30 |
+| spec-2773 | 194 | 182k | 105k → 265k | 90k | 1h57 |
+
+The first turn already carries 59–64k (system prompt, `CLAUDE.md` chain, the
+`implement-spec` skill). All four sessions ran on Opus 5.5. Cost is therefore
+turn count × context size, and a mechanical turn (one `runfile.py` call)
+costs as much as a judgment turn. The levers are fewer turns (one call that
+does a whole mechanical step) and a smaller context (a controller that holds
+only the judgment), which is what a supervisor would do to both.
+
 ## Where the controller's tokens go (all four runs)
 
 | Category | Turns | Weighted share |
