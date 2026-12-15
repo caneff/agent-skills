@@ -10,15 +10,14 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
-from audit import (
+from audit import scan_path, xfail_strict_for
+from audit_smells import (
     LOST_DUPLICATE,
     LOST_UNCOLLECTED,
     has_broad_raises,
     has_dead_assertion_in_raises,
     is_nonstrict_xfail,
     lost_tests,
-    scan_path,
-    xfail_strict_for,
 )
 from audit_test_support import func_from
 
