@@ -167,7 +167,7 @@ Two consequences, which a run with hold requests still has:
 ## The box check
 
 Two readings, `uptime` and `free -g`, before **every** dispatch, against the
-two caps `flow/claude/OPERATIONS.md` sets and `agents.box_check` holds
+two caps `flow/claude/OPERATIONS.md` sets and `box_caps.box_check` holds
 as its constants — a process count over the shared box, and the sum of the
 per-process `ulimit -v` caps. The numbers live there, once. Two WSL crashes
 forced PC restarts when the caps summed to nearly three times the budget.
@@ -177,7 +177,7 @@ rather than taking them as optional flags: an optional one is the step a
 controller forgets.
 
 The process cap charges a slot at its **peak** — one worker plus its review
-fan-out, `SLOT_PEAK_PROCESSES` in `implement-spec/agents.py` — not the one
+fan-out, `SLOT_PEAK_PROCESSES` in `implement-spec/box_caps.py` — not the one
 process it is between reviews (#933): each new worker costs the peak, and
 each live worker keeps the peak less one in reserve.
 
