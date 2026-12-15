@@ -560,7 +560,7 @@ def test_a_quoted_npx_of_a_listed_package_is_not_listed(tmp_path):
         'echo "uvx" ruff',
         'echo "x uvx ruff"',
         'echo "uvx ruff"x',
-        'echo a"uvx ruff"',
+        'echo uvx" ruff"',
         'echo "$(echo hi)" uvx ruff',
     ],
 )
@@ -571,10 +571,11 @@ def test_only_a_string_that_is_a_whole_word_is_listed(tmp_path, text):
 
 
 def test_a_quoted_command_is_not_repeated_when_the_command_is_the_finding(tmp_path):
-    path = _gate(tmp_path, "tests/all.sh", '"wget" https://x.test/a\n')
+    path = _repo(tmp_path, _steps('- run: |\n    "wget" https://x.test/a'))
     result = _run(path)
-    assert result.returncode == 0, result.stderr  # wget passes in a local gate
-    assert result.stdout == "", result.stdout
+    assert result.returncode == 1, result.stderr
+    assert HEADING not in result.stdout, result.stdout
+    assert len(_findings(result)) == 1, result.stdout
 
 
 def test_a_quoted_command_in_a_ci_step_is_listed_by_eye(tmp_path):
