@@ -30,7 +30,7 @@ load() { # load <part> <function>...
 }
 load status alive verdict
 load checks cmd_index locate_script refuse_script refuse_poll_loop harden
-load admit prune require_cap unclaimed admit await_admit
+load admit prune require_cap unclaimed admit_measure admit_fits admit_refusal reset_record now wait_write wait_line wait_exit wait_pause wait_lock await_admit
 load serve ts published_state listeners withdraw unpublished publish publish_when_listening
 
 name="" status="" wait_for="" group="" group_given=0 agent="" timeout="${JOB_RUN_TIMEOUT:-$DEFAULT_TIMEOUT}" pass_stdin=0 check_only=0 port="" timeout_given=0 stop_name="" await="" waited=0 argc=$# memory="${JOB_RUN_MEMORY-$DEFAULT_MEMORY}"
@@ -76,6 +76,7 @@ say() { # say <line>
 
 [ "$group_given" = 1 ] && [ -n "$status" ] && die "--group cannot be combined with --status"
 [ "$group_given" = 1 ] && [ -n "$wait_for" ] && die "--group cannot be combined with --wait"
+[ -n "$await" ] && [ -n "$port" ] && die "--await-memory cannot be combined with --serve: the port checks run before the wait, not after it"
 [ -n "$await" ] && { [ -n "$status" ] || [ -n "$wait_for" ] || [ "$check_only" = 1 ]; } && die "--await-memory applies to a launch only"
 [ -n "$status" ] && [ -n "$wait_for" ] && die "--wait cannot be combined with --status"
 if [ -n "$wait_for" ]; then
@@ -219,13 +220,9 @@ mkdir -p "$dir" || die "cannot create $dir"
 
 # The previous run's pid and exit record go together, then the new pid lands: a
 # `--wait` racing this start sees `starting`, never the old run's verdict.
-rm -f "$dir/exit" "$dir/pid" "$dir/group" "$dir/launcher" "$dir/timed_out" "$dir/memory" "$dir/unit" "$dir/serve" "$dir/url" "$dir/published" "$dir/stop" "$dir/waiting"
 # Everything a reader pairs with the pid lands before it, so a new pid never
 # sits beside the previous run's output or owner.
-[ "$waited" = 1 ] || : > "$dir/progress"
-printf '%s\n' "${CLAUDE_CODE_SESSION_ID:-}" > "$dir/session"
-[ -n "$group" ] && printf '%s\n' "$group" > "$dir/group"
-[ -n "$agent" ] && printf '%s\n' "$agent" > "$dir/launcher"
+reset_record
 if [ -n "$unit" ]; then
   printf '%s\n' "$cap" > "$dir/memory"
   printf '%s\n' "$unit" > "$dir/unit"

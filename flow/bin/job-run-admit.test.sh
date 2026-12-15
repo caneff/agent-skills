@@ -176,14 +176,15 @@ if kill -0 "$wpid" 2>/dev/null && [ ! -s "$tmp/waiter.out" ]; then
 else
   no "--await-memory does not refuse at once when memory is short" "$(cat "$tmp/waiter.out")"
 fi
-# A waiting run holds no claim: another launch fits where the waiter's cap would not.
+# A waiting run holds no claim: a launch fits where the waiter's cap would not.
 out=$(admit --name beside-waiter --memory 200M -- echo ran); rc=$?
 [ "$rc" = 0 ] && [ "$out" = ran ] \
   && ok "a waiting run is not counted in another run's admission" \
   || no "a waiting run is not counted in another run's admission" "rc=$rc out=$out"
 mem 1000
+t0=$SECONDS
 wait "$wpid"; rc=$?
-[ "$rc" = 0 ] && [ "$(cat "$tmp/waiter.out")" = ran ] && grep -q '^rc=0$' "$jobs_dir/waiter/exit" \
+[ "$rc" = 0 ] && [ $((SECONDS - t0)) -le 4 ] && [ "$(cat "$tmp/waiter.out")" = ran ] && grep -q '^rc=0$' "$jobs_dir/waiter/exit" \
   && ok "a waiting run starts within one recheck once memory is enough" \
   || no "a waiting run starts within one recheck once memory is enough" "rc=$rc out=$(cat "$tmp/waiter.out")"
 [ "$(grep -c 'memory wait' "$jobs_dir/waiter/progress")" = 2 ] \
@@ -201,7 +202,7 @@ refused=$(admit --name gives-up-now --memory 400M -- echo ran)
 [ "$rc" = 1 ] && [ "$out" = "${refused/gives-up-now/gives-up}" ] && [ $((SECONDS - start)) -ge 1 ] \
   && ok "a wait that runs out refuses with today's message and exit status" \
   || no "a wait that runs out refuses with today's message and exit status" "rc=$rc out=$out refused=$refused"
-grep -q 'memory wait ended: timed out' "$jobs_dir/gives-up/progress" && grep -q '^rc=1$' "$jobs_dir/gives-up/exit" \
+grep -q 'memory wait ended: timed out' "$jobs_dir/gives-up/progress" && grep -q '^rc=1$' "$jobs_dir/gives-up/exit" && grep -q '^cause=refused$' "$jobs_dir/gives-up/exit" \
   && [ ! -e "$jobs_dir/gives-up/waiting" ] \
   && ok "a timed-out wait is recorded as ended, not left reading as waiting or killed" \
   || no "a timed-out wait is recorded as ended, not left reading as waiting or killed" "$(cat "$jobs_dir/gives-up/progress" "$jobs_dir/gives-up/exit" 2>&1)"
@@ -212,6 +213,9 @@ for bad in 7201 abc 0 -5 1.5 ""; do
     && ok "--await-memory '$bad' is a usage error" || no "--await-memory '$bad' is a usage error" "rc=$rc out=$out"
 done
 refuse "--await-memory needs a value" --await-memory
+refuse "--await-memory applies to a launch only" --await-memory 5 --status x
+refuse "--await-memory applies to a launch only" --await-memory 5 --check -- true
+refuse "cannot be combined with --serve" --await-memory 5 --serve 8123 --name srv -- true
 out=$("$job_run" --name okwait --await-memory 7200 -- echo ran 2>&1)
 [ "$out" = ran ] && ok "--await-memory 7200 is accepted, and a run that fits starts at once" || no "--await-memory 7200 is accepted, and a run that fits starts at once" "$out"
 

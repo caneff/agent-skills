@@ -127,11 +127,12 @@ waiters keep no order: whichever fits first starts. While it waits the run
 holds its name and a run directory but claims no memory, so it never blocks
 another launch's admission; `--status` prints `waiting <name> pid=<pid> for
 memory: cap=<n>M claimable=<n>M free=<n>M left=<n>` (cap this run asks for,
-what live runs can still claim, free memory, seconds left as of the last
-recheck) with exit 10, so `--wait` keeps waiting through it. Progress holds one
+what live runs can still claim and free memory as of the last recheck, seconds
+left now) with exit 10, so `--wait` keeps waiting through it. Progress holds one
 `memory wait started` line and one `memory wait ended: admitted|timed out|
-interrupted` line. A TERM or INT during the wait ends it with an exit record
-(rc 143 or 130, cause `interrupted`); a timeout records rc 1, cause `refused`.
+interrupted` line. A wait that ends without a start leaves an exit record: a TERM or
+INT is rc 143 or 130, cause `interrupted`; a timeout or any other refusal is
+rc 1, cause `refused`. It cannot be combined with `--serve`.
 Without the flag the refusal is immediate.
 
 A shell run as `sh|bash|dash|zsh|ksh -c '<script>'` whose script ends in a

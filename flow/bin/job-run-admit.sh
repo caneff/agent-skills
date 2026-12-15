@@ -47,8 +47,9 @@ unclaimed() { # unclaimed <run dir>
 }
 
 # Measures what admission compares: free memory, what live runs can still claim
-# (reserved) and who holds it (held). A run waiting for memory has no `memory`
-# file yet, so it is never among them.
+# (reserved) and who holds it (held). Sets all three in the caller's scope, so a
+# caller declares them local. A run waiting for memory has no `memory` file yet,
+# so it is never among them.
 admit_measure() {
   local d left
   reserved=0 held=""
@@ -70,10 +71,16 @@ admit_refusal() {
   echo "not enough free memory: this job's cap $memory ($((cap >> 20))M) plus $((reserved >> 20))M still claimable by live runs (${held:- none}) exceeds $((free >> 20))M free. Wait for a run to end (job-run --wait <name>), or pass a smaller --memory"
 }
 
-admit() {
-  local free reserved held
-  admit_measure
-  admit_fits || die "$(admit_refusal)"
+# The run's record up to the pid, shared by a launch and by a wait that has to
+# hold a directory before it launches: the previous run's files go, then what a
+# reader pairs with the pid lands. A wait's progress lines stay (`waited`).
+reset_record() {
+  rm -f "$dir/exit" "$dir/pid" "$dir/group" "$dir/launcher" "$dir/timed_out" "$dir/memory" "$dir/unit" "$dir/serve" "$dir/url" "$dir/published" "$dir/stop" "$dir/waiting"
+  [ "$waited" = 1 ] || : > "$dir/progress"
+  printf '%s\n' "${CLAUDE_CODE_SESSION_ID:-}" > "$dir/session"
+  [ -n "$group" ] && printf '%s\n' "$group" > "$dir/group"
+  [ -n "$agent" ] && printf '%s\n' "$agent" > "$dir/launcher"
+  return 0
 }
 
 # --await-memory: a run that does not fit waits and rechecks instead of
@@ -82,53 +89,62 @@ admit() {
 # lock is let go between rechecks, or no other launch could pass it. Runs under
 # the lock on entry and returns under it.
 now() { printf '%(%s)T' -1; }
-wait_write() { # wait_write <left, in seconds>
-  printf 'cap=%sM\nclaimable=%sM\nfree=%sM\nleft=%s\n' $((cap >> 20)) $((reserved >> 20)) $((free >> 20)) "$1" > "$dir/waiting.new" \
+# What --status reads: the numbers, and the deadline it counts down to.
+wait_write() {
+  printf 'cap=%sM\nclaimable=%sM\nfree=%sM\ndeadline=%s\n' \
+    $((cap >> 20)) $((reserved >> 20)) $((free >> 20)) "$deadline" > "$dir/waiting.new" \
     && mv "$dir/waiting.new" "$dir/waiting"
 }
 wait_line() { TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T [job-run] %s\n' -1 "$1" >> "$dir/progress"; }
 # Whatever ends a wait that did not end in a start leaves an exit record, or the
-# run would read as killed.
-wait_cause=interrupted wait_text="interrupted"
+# run would read as killed. A refusal is `refused`; only TERM and INT are
+# `interrupted`.
+wait_cause=refused wait_text="refused" wait_pids=""
 wait_exit() {
   local rc=$?
+  # shellcheck disable=SC2086
+  [ -n "$wait_pids" ] && kill $wait_pids 2>/dev/null
   [ -e "$dir/waiting" ] || return 0
   rm -f "$dir/waiting"
   wait_line "memory wait ended: $wait_text"
   printf 'rc=%s\ncause=%s\nended=%s\n' "$rc" "$wait_cause" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$dir/exit"
 }
+# A pause or a lock wait that a TERM can cut short: bash runs a trap only when
+# the foreground command returns, so both run in the background and are waited on.
+wait_pause() { sleep "$1" & wait_pids=$!; wait "$wait_pids"; wait_pids=""; }
+wait_lock() {
+  exec 9> "$jobs_dir/.lock" || die "cannot open $jobs_dir/.lock"
+  flock -w 60 9 & wait_pids=$!
+  wait "$wait_pids" || die "another launch has held $jobs_dir/.lock for 60 s"
+  wait_pids=""
+}
 await_admit() {
-  local free reserved held started deadline left t
+  local free reserved held started deadline left
   admit_measure
   admit_fits && return 0
   [ -n "$await" ] || die "$(admit_refusal)"
   mkdir -p "$dir" || die "cannot create $dir"
-  rm -f "$dir/exit" "$dir/pid" "$dir/group" "$dir/launcher" "$dir/memory" "$dir/unit" "$dir/serve" "$dir/url" "$dir/published" "$dir/stop" "$dir/waiting"
-  : > "$dir/progress"
-  printf '%s\n' "${CLAUDE_CODE_SESSION_ID:-}" > "$dir/session"
-  [ -n "$group" ] && printf '%s\n' "$group" > "$dir/group"
-  [ -n "$agent" ] && printf '%s\n' "$agent" > "$dir/launcher"
+  reset_record
   printf '%s\n' "$*" > "$dir/cmd"
   started=$(now); deadline=$((started + await))
-  wait_write "$await"
+  wait_write
   printf '%s\n' "$$" > "$dir/pid"
   trap 'wait_exit' EXIT
-  trap 'exit 143' TERM
-  trap 'exit 130' INT
+  trap 'wait_cause=interrupted wait_text=interrupted; exit 143' TERM
+  trap 'wait_cause=interrupted wait_text=interrupted; exit 130' INT
   wait_line "memory wait started: up to ${await}s for $((cap >> 20))M; $(admit_refusal)"
   while :; do
-    t=$(now); left=$((deadline - t))
+    left=$((deadline - $(now)))
     if [ "$left" -le 0 ]; then
-      wait_cause=refused wait_text="timed out after ${await}s"
+      wait_text="timed out after ${await}s"
       die "$(admit_refusal)"
     fi
     exec 9>&-
-    sleep "$((left < AWAIT_INTERVAL ? left : AWAIT_INTERVAL))"
-    exec 9> "$jobs_dir/.lock" || die "cannot open $jobs_dir/.lock"
-    flock -w 60 9 || die "another launch has held $jobs_dir/.lock for 60 s"
+    wait_pause "$((left < AWAIT_INTERVAL ? left : AWAIT_INTERVAL))"
+    wait_lock
     admit_measure
-    if admit_fits; then break; fi
-    wait_write "$((deadline - $(now)))"
+    admit_fits && break
+    wait_write
   done
   trap - EXIT TERM INT
   rm -f "$dir/waiting"
