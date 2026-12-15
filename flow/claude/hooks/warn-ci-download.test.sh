@@ -46,6 +46,9 @@ for tool in Edit Write MultiEdit; do
     "$(answer $tool "$tmp/repo/.github/workflows/bad.yml")" "bad.yml:6: \`pip install\`"
 done
 check "a composite action warns" "$(answer Edit "$tmp/repo/.github/actions/a/action.yml")" "action.yml:4: \`wget\`"
+workflow "$tmp/repo/.github/workflows/quoted.yml" "echo 'pip install ruff'"
+check "a quoted command is said apart from a finding" \
+  "$(answer Edit "$tmp/repo/.github/workflows/quoted.yml")" "quoted string below begins with a download command"
 silent "a clean workflow says nothing" "$(answer Edit "$tmp/repo/.github/workflows/good.yml")"
 silent "a path outside .github says nothing" "$(answer Edit "$tmp/repo/docs/example.yml")"
 silent "a non-YAML file under actions says nothing" "$(answer Write "$tmp/repo/.github/actions/a/a.sh")"

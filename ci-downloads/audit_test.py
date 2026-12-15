@@ -116,7 +116,6 @@ def test_a_per_run_download_is_a_finding(tmp_path, command):
         "npx --no-install cowsay",
         "curl -fsSL https://x.test/data.json -o data.json",
         "curl -s https://x.test | jq .name",
-        'echo "pip install ruff"',
         "# pip install ruff",
         "echo ok  # then wget it by hand",
         "cat <<'EOF'\n    pip install ruff\n    EOF",
@@ -422,7 +421,7 @@ def test_a_download_in_a_local_gate_is_a_finding(tmp_path, rel, text, line):
     [
         ("justfile", "fmt:\n    uv run ruff format .\n"),
         ("tests/all.sh", "uv run ruff check .\n"),
-        ("justfile", "# uvx ruff would fetch\nfmt:\n    echo 'uvx ruff'\n"),
+        ("justfile", "# uvx ruff would fetch\nfmt:\n    echo uvx ruff\n"),
         ("justfile", "fmt:\n    uvx --offline ruff\n"),
         ("justfile", "fmt:\n    uvx --version\n"),
         # A setup recipe's browser or binary is not one of the local findings.

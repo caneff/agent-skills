@@ -45,7 +45,9 @@ why=$(cat "$err" 2>/dev/null)
 # Exit 1 is also a crashed Python: only printed findings make it a warning.
 [ "$rc" = 1 ] && [ -z "$found" ] && rc="1, with no findings"
 case $rc in
-  0) exit 0 ;;
+  # Exit 0 prints only the check-by-eye list: quoted strings, no findings.
+  0) [ -z "$found" ] && exit 0
+     say "warn-ci-download: no finding, but a quoted string below begins with a download command. If it runs, it downloads on every run; a reader decides (rules: $root/ci-downloads/SKILL.md):"$'\n'"$found" ;;
   1) say "A CI step or local gate downloads a tool on every run (warn-ci-download; the edit stands). Install it as a pinned dependency (in CI, or cache it with actions/cache and an \`if:\` on its cache-hit), or mark it \`# ci-download-ok: <reason>\` (rules: $root/ci-downloads/SKILL.md):"$'\n'"$found" ;;
   *) say "warn-ci-download: $path was not checked for per-run downloads (checker exit $rc): $why" ;;
 esac

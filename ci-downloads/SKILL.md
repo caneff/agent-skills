@@ -71,11 +71,28 @@ finding but `uvx`.
 - `npm ci`, `npm install` with no package named (it installs from the lock
   file), `uv sync`, `apt-get`, `npx --no-install`
 
-It reads no script a step calls, no `uses:` action and no quoted string handed
-to another shell (`bash -c "…"`). A download hidden in one of those is not
-found.
+It reads no script a step calls and no `uses:` action. A command inside a
+quoted string handed to another shell (`bash -c "…"`) is not read as a command:
+at most it is listed by eye, below.
+
+**Quoted command, check by eye.** A gate that keeps its commands as data
+(`printf '%s\n' "pip install ruff"`, or `CMD="pip install ruff"`, run later)
+hides them from a reader of commands, and a message can quote the same words
+(`echo 'npx playwright install chromium'`), so no static rule tells the two
+apart. The checker prints a second section, `quoted command, check by eye:`,
+with `file:line: <string>` for each quoted string that is a whole word of a
+command (or of an assignment's value) and whose first word is a download
+command it flags in that file (the same findings, the same local-gate and CI
+split, `npx` of a listed package passing). A string with a `$(…)` in it is not
+listed. It is no finding: it changes no exit status, and a string already
+reported as the command's own finding is not repeated. `--run` writes each as
+a `check-by-eye` row. A reader decides whether each string runs; if it does,
+fix the gate or mark the line `# ci-download-ok: <reason>`.
 
 ## Buckets & categories
+
+- **`check-by-eye`** (not actionable until read) — a quoted string that begins
+  with a download command. `category`: `quoted-command`.
 
 - **`unguarded`** (actionable) — every row. `category`: `playwright-install`,
   `playwright-install-deps`, `curl-pipe-shell`, `wget`, `pip-install`,
@@ -106,7 +123,8 @@ found.
    `~/.agents/skills/all-audits/harness/AUDIT-RUN.md`: the rows as printed,
    less any the swept repo's `.audit-ignore.md` rejects
    (`~/.agents/skills/all-audits/harness/IGNORE-FILE.md`). The audit changes no
-   file. Metabar: `N unguarded`; findings grouped by category with counts.
+   file. Metabar: `N unguarded` (`, M check by eye` when there are any); findings
+   grouped by category with counts.
 
 The checker alone, on files or a repo folder, prints `file:line: <reason>` and
 exits 0 clean, 1 on findings, 2 on unreadable input:
