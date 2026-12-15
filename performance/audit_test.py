@@ -51,12 +51,54 @@ def test_suites_are_summed_per_file(repo):
     ]
 
 
+def _is_pattern(row):
+    return row["extra"].get("basis") == "read, not timed"
+
+
+def _expected_patterns():
+    return sorted(tuple(x) for x in _key()["patterns"])
+
+
 def test_patterns_match_the_answer_key_and_say_read_not_timed(repo):
-    rows = [r for r in _run(repo) if r["extra"].get("basis") == "read, not timed"]
-    assert sorted((r["file"], r["line"], r["category"]) for r in rows) == sorted(
-        tuple(x) for x in _key()["patterns"]
+    rows = [r for r in pattern_rows(repo) if _is_pattern(r)]
+    assert (
+        sorted((r["file"], r["line"], r["category"]) for r in rows)
+        == _expected_patterns()
     )
-    assert not any(r["file"] == "app/fine.py" for r in rows)
+
+
+def test_run_audit_returns_test_cost_rows_only(repo):
+    assert {r["category"] for r in _run(repo)} == {"slow-test", "slow-suite"}
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        ["--durations", str(FIX / "durations.json")],
+        ["--no-recording", "no JUnit reporter"],
+        ["--recording", "{out}"],
+    ],
+)
+def test_run_appends_the_pattern_rows_once_after_the_test_cost_rows(
+    repo, tmp_path, monkeypatch, capsys, source
+):
+    import audit
+
+    out = tmp_path / "rec"
+    out.mkdir()
+    (out / "run.json").write_text(
+        json.dumps({"sweep": None, "exit_code": 0, "why": "no JUnit reporter"})
+    )
+    monkeypatch.setattr(audit.time, "time", lambda: NOW)
+    monkeypatch.setattr(audit.os, "getloadavg", lambda: (2.5, 2.0, 1.0))
+    audit.main(["audit.py", "--run", repo, *(a.format(out=out) for a in source)])
+    rows = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    patterns = [r for r in rows if _is_pattern(r)]
+    assert (
+        sorted((r["file"], r["line"], r["category"]) for r in patterns)
+        == _expected_patterns()
+    )
+    assert rows[-len(patterns) :] == patterns and len(rows) > len(patterns)
 
 
 def test_a_test_with_no_measurement_emits_no_finding(repo):

@@ -4,14 +4,20 @@ import json
 import shlex
 import statistics
 import subprocess
+import sys
 from pathlib import Path
 
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent.parent / "all-audits" / "harness")
+)
+import auditlib
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
+import shellcmd
 from perf_base import (
     MAX_LOAD,
     DurationsFailed,
-    auditlib,
     is_number,
-    shellcmd,
 )
 
 # The one home of the shipping-repo list: the repos whose page or script the

@@ -3,17 +3,20 @@
 import json
 import os
 import subprocess
+import sys
 import time
 from pathlib import Path
 
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent.parent / "all-audits" / "harness")
+)
+import auditlib
 from perf_base import (
     DurationsFailed,
-    auditlib,
     is_number,
     lens_not_run,
 )
 from perf_cost import context_sole_covers, parse_junit, run_audit
-from perf_patterns import pattern_rows
 
 WAIT_SECONDS = 540  # how long `--run` waits for a sweep's recording to appear
 POLL_SECONDS = 10
@@ -137,8 +140,7 @@ def read_recording(
         return [
             lens_not_run(
                 "test cost", f"{RECORDER} is not in this sweep: no suite run to read"
-            ),
-            *pattern_rows(root),
+            )
         ]
     stamp = await_stamp(out, sweep, wait, clock, sleep)
     if stamp is None:
@@ -148,8 +150,7 @@ def read_recording(
             lens_not_run(
                 "test cost",
                 f"no recording of this sweep appeared in {out} within {wait:g} s",
-            ),
-            *pattern_rows(root),
+            )
         ]
     if stamp.get("exit_code") != 0:
         raise DurationsFailed(
@@ -161,14 +162,10 @@ def read_recording(
                 "test cost",
                 f"the recorded suite ran instrumented ({HOOK}): its durations "
                 "are inflated, not a timing",
-            ),
-            *pattern_rows(root),
+            )
         ]
     if not stamp.get("junit"):
-        return [
-            lens_not_run("test cost", stamp.get("why") or "no junit recorded"),
-            *pattern_rows(root),
-        ]
+        return [lens_not_run("test cost", stamp.get("why") or "no junit recorded")]
     started = stamp.get("started_at")
     junit_path = Path(out) / stamp["junit"]
     junit = str(junit_path)

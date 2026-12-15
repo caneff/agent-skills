@@ -102,7 +102,7 @@ def test_a_suite_run_under_crap_audits_node_hook_is_not_a_timing(repo, tmp_path)
     rows = read_recording(
         str(out), repo, SWEEP, 0, NOW + 99999, 1.0, sleep=_never_sleep
     )
-    assert not any(r["category"] == "slow-test" for r in rows)
+    assert [r["category"] for r in rows] == ["lens-not-run"], rows
     assert "ran instrumented" in str(_not_run_why(rows))
 
 
@@ -345,13 +345,11 @@ def test_a_sweep_whose_plan_leaves_out_crap_audit_waits_for_nothing(tmp_path, re
     rows = read_recording(
         str(tmp_path / "rec"), repo, str(sweep), 540, NOW, 1.0, sleep=_never_sleep
     )
-    cost = [r for r in rows if r["extra"].get("lens") == "test cost"]
-    assert [r["category"] for r in cost] == ["lens-not-run"]
-    assert "crap-audit is not in this sweep" in cost[0]["summary"]
-    assert any(r["extra"].get("basis") == "read, not timed" for r in rows), rows
+    assert [r["category"] for r in rows] == ["lens-not-run"], rows
+    assert "crap-audit is not in this sweep" in rows[0]["summary"]
 
 
-def test_a_sweep_with_no_recording_still_reports_its_code_patterns(tmp_path, repo):
+def test_a_sweep_with_no_recording_says_only_that_no_recording_appeared(tmp_path, repo):
     ticks = iter([0, 0, 10, 10])
     rows = read_recording(
         str(tmp_path / "rec"),
@@ -364,7 +362,7 @@ def test_a_sweep_with_no_recording_still_reports_its_code_patterns(tmp_path, rep
         sleep=lambda s: None,
     )
     assert "no recording of this sweep" in rows[0]["summary"]
-    assert any(r["extra"].get("basis") == "read, not timed" for r in rows), rows
+    assert [r["category"] for r in rows] == ["lens-not-run"], rows
 
 
 # --- the CLI reads NODE_OPTIONS from its own environment (#2297) ---
