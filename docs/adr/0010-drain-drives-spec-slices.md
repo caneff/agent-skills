@@ -20,8 +20,12 @@ starts a full controller session as its worker.
 ## Decision
 
 `drain/drain.py` grows to drive a spec's slices itself, the way it drives single
-tickets. The spec controller's judgment steps become headless judge calls, and
-the long-lived controller session goes away. Success is measured as weighted
+tickets, and the long-lived controller session goes away. No controller
+judgment becomes a headless judge (#2862). Each slice is an ordinary `drain`
+bundle, built one at a time. The finish (closing check, spec-level review, fix
+rounds, integration PR) is one last ordinary worker. A worker's question or
+escalation goes through `drain`'s stuck-ticket path to Chris, and a check of the
+PR body fields replaces judging a "PR up". Success is measured as weighted
 tokens per landed ticket for each lane (spec run, `drain`, standalone), against
 the baseline in the research note.
 
@@ -39,6 +43,5 @@ the glossary's **Run** entry ("`drain` … is no run") is changed with it.
 
 ## Open
 
-How each controller judgment becomes a judge, how escalations reach Chris with
-no controller session, slots in `drain`, and the order against #2583 and #2851
-are decisions on the #2356 map.
+The order against #2583 and #2851 is a decision on the #2356 map. Running
+slices in parallel is out of scope for that map (#2864).
