@@ -41,8 +41,7 @@ AGY_PROMPT_INSTRUCTION = (
     " refused and ends your session before the manifest is written. Leave any file"
     " your tools create, `.venv` included."
     " Never set `BypassSandbox` on a command. When a command fails at sandbox setup, stop"
-    " and say so. Your shell cannot write `/tmp` or `~/.cache`: put temporary files and"
-    " command outputs under the repo's `.scratch/`."
+    " and say so."
 )
 
 

@@ -57,7 +57,7 @@ def test_audit_without_a_login_never_starts_agy(home, on_path):
     assert not (home / "called").exists()
 
 
-def test_audit_runs_agy_without_the_sandbox_flag_with_the_prompt_in_the_repo(
+def test_audit_runs_agy_outside_auto_mode_with_the_prompt_in_the_repo(
     home, on_path, tmp_path
 ):
     write_token(home)
@@ -72,6 +72,7 @@ def test_audit_runs_agy_without_the_sandbox_flag_with_the_prompt_in_the_repo(
     assert argv[argv.index("--output-format") + 1] == "json"
     assert argv[argv.index("--print-timeout") + 1] == "7s"
     assert "--sandbox" not in argv
+    assert argv[argv.index("--mode") + 1] == "accept-edits"
     assert "--disable-slash-commands" not in argv
     assert Path(seen["cwd"]).resolve() == repo.resolve()
     first = seen["path"].split(os.pathsep)[0]
@@ -175,10 +176,14 @@ def sent_permissions(home, on_path, repo):
     return json.loads(argv[argv.index("--settings") + 1])["permissions"]
 
 
-def test_audit_allows_every_read_and_mcp_and_denies_nothing_of_its_own(home, on_path):
+def test_audit_allows_every_read_command_and_mcp_and_denies_nothing_of_its_own(home, on_path):
     (home / ".env").write_text("x")
     got = sent_permissions(home, on_path, home)
-    assert got == {"allow": ["read_file(*)", "mcp(*)"], "deny": [], "ask": []}
+    assert got == {
+        "allow": ["command(*)", "read_file(*)", "mcp(*)"],
+        "deny": [],
+        "ask": [],
+    }
 
 
 def test_audit_carries_the_users_own_rules_which_a_session_list_would_replace(
@@ -189,7 +194,7 @@ def test_audit_carries_the_users_own_rules_which_a_session_list_would_replace(
         json.dumps(
             {
                 "permissions": {
-                    "allow": ["command(*)"],
+                    "allow": ["command(gh pr view)"],
                     "deny": ["mcp(c4ai/crawl)"],
                     "ask": ["command(rm -rf)"],
                 }
@@ -197,7 +202,12 @@ def test_audit_carries_the_users_own_rules_which_a_session_list_would_replace(
         ),
     )
     got = sent_permissions(home, on_path, home)
-    assert got["allow"] == ["command(*)", "read_file(*)", "mcp(*)"]
+    assert got["allow"] == [
+        "command(gh pr view)",
+        "command(*)",
+        "read_file(*)",
+        "mcp(*)",
+    ]
     assert got["deny"] == ["mcp(c4ai/crawl)"]
     assert got["ask"] == ["command(rm -rf)"]
 
@@ -349,20 +359,6 @@ def test_audit_says_when_it_has_started_agy_and_not_before(home, on_path):
     write_token(home)
     assert agy_audit.audit("p", str(home), str(home / "log"), 5, note) is None
     assert started == [True]
-
-
-def test_audit_gives_the_shell_a_uv_cache_it_can_write(home, on_path, tmp_path):
-    write_token(home)
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    on_path(
-        fake_agy(
-            home,
-            "open(os.environ['HOME']+'/uv','w').write(os.environ['UV_CACHE_DIR'])\n",
-        )
-    )
-    assert agy_audit.audit("p", str(repo), str(home / "log"), 5) is None
-    assert (home / "uv").read_text() == str(repo / ".scratch" / "agy-uv-cache")
 
 
 # --- class check: a renamed `tool_calls` key is never read as clean (#2732) -----------------------

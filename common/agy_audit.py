@@ -25,9 +25,6 @@ KILL_GRACE = 30
 MAX_SETTINGS_BYTES = 100_000  # one argv string is capped at 128 KiB
 USER_SETTINGS = ".gemini/antigravity-cli/settings.json"
 LISTS = ("allow", "deny", "ask")
-# The shell's mount sandbox holds `~/.cache` and `/tmp` read-only, so `uv` needs a cache in
-# the workspace; `.scratch/` is where an audit already writes.
-UV_CACHE = ".scratch/agy-uv-cache"
 
 
 def user_permissions() -> dict:
@@ -47,13 +44,13 @@ def user_permissions() -> dict:
 
 
 def audit_settings() -> str:
-    """This session's `--settings`: the user's rules, plus every read and every MCP tool
-    allowed, and no deny rule of its own (ruled 2026-12-14, #2637). A `--settings` list
+    """This session's `--settings`: the user's rules, plus every command, every read and every
+    MCP tool allowed, and no deny rule of its own (ruled 2026-12-14, #2637). A `--settings` list
     replaces the user's list of the same name
     (docs/research/agy-headless-cli-reference.md, section 12), so each carries theirs."""
     mine = user_permissions()
     permissions = {
-        "allow": [*mine["allow"], "read_file(*)", "mcp(*)"],
+        "allow": [*mine["allow"], "command(*)", "read_file(*)", "mcp(*)"],
         "deny": mine["deny"],
         "ask": mine["ask"],
     }
@@ -76,18 +73,18 @@ def audit(
     """Start one `agy` audit session in `repo`; None on success, else why it failed.
 
     argv is `agy -p <prompt> --model MODEL --output-format json --print-timeout <timeout>s
-    --settings <audit_settings()>`: no `--sandbox` (a `--sandbox` `agy` cannot read
-    ~/.agents/skills or reach the network, probed 2026-12-11) and slash commands left on.
-    Its shell commands still run in a mount sandbox, whose mounts follow the session's
-    `read_file` and `write_file` rules: with `read_file(*)` allowed and no deny, the shell
-    sees `~/src` and `~/.agents`, shows `~/.ssh` as an empty directory and has no network. A command can leave the sandbox with `BypassSandbox`, which
-    `bypass_reason` names. stdout and stderr go to the file `log`. It runs inside
-    `launch_env`, so no login means no `agy` process. There is no usage reading and no Budget
-    (ruled 2026-12-11). `agy` cancels a turn at its print timeout and still exits 0, so a run
-    whose wall time reached `timeout` is a failure; the quota phrases (`agy_session.QUOTA`) count
-    only on a failed exit, as in `run`, so an answer that quotes one is not a quota failure; its process group is killed at
-    `timeout + KILL_GRACE`, as `run` does. `on_start` is called once `agy` is running, so a caller
-    can tell a failed run from one that never started."""
+    --mode accept-edits --settings <audit_settings()>`,
+    slash commands left on. The mode keeps the shell out of a sandbox (#2800): headless `agy`
+    with no mode runs in `auto`, which turns the terminal sandbox on, with no network and
+    `~/.cache` read-only. So a command reaches the network and every file the user can; `ask`
+    and `deny` rules still hold. Outside `auto` a tool needs an allow rule, hence `command(*)`.
+    stdout and stderr go to the file `log`. It runs inside `launch_env`, so no login means no
+    `agy` process. There is no usage reading and no Budget (ruled 2026-12-11). `agy` cancels a
+    turn at its print timeout and still exits 0, so a run whose wall time reached `timeout` is a
+    failure; the quota phrases (`agy_session.QUOTA`) count only on a failed exit, as in `run`,
+    so an answer that quotes one is not a quota failure; its process group is killed at `timeout
+    + KILL_GRACE`, as `run` does. `on_start` is called once `agy` is running, so a caller can
+    tell a failed run from one that never started."""
     if len(prompt.encode()) > MAX_AUDIT_PROMPT_BYTES:
         return f"prompt over {MAX_AUDIT_PROMPT_BYTES} bytes: `agy` was not started"
     try:
@@ -96,16 +93,11 @@ def audit(
             "--model", agy_session.MODEL,
             "--output-format", "json",
             "--print-timeout", f"{timeout}s",
+            "--mode", "accept-edits",
             "--settings", audit_settings(),
         ]  # fmt: skip
         with (
-            agy_session.launch_env(
-                {
-                    **shellcmd.scrubbed_env(),
-                    "PWD": repo,
-                    "UV_CACHE_DIR": str(Path(repo, UV_CACHE)),
-                }
-            ) as env,
+            agy_session.launch_env({**shellcmd.scrubbed_env(), "PWD": repo}) as env,
             Path(log).open("w+", errors="replace") as out,
         ):
             started = time.monotonic()

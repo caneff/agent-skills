@@ -301,26 +301,23 @@ parent directory was not tried.
 ## 12. The audit launch (#2478)
 
 `agy_audit.audit` (`common/agy_audit.py`, beside the size-capped `agy_session.py`) starts one
-long audit session. Its docstring holds the launch contract: argv, no `--sandbox` flag, the
-timeout and its 30 s grace, no budget, and what it returns. This section keeps the evidence.
+long audit session. Its docstring holds the launch contract: argv, `--mode accept-edits` and no
+`--sandbox`, the timeout and its 30 s grace, no budget, and what it returns. This section keeps
+the evidence.
 
 Why no `--sandbox` (probed 2026-12-11): a `--sandbox` `agy` command cannot read
 `~/.agents/skills` and cannot reach the network, both of which an audit needs.
 
-Without the flag the shell still runs in a mount sandbox, and its mounts follow the session's
-`read_file` and `write_file` rules
-([correction](2026-12-13-agy-full-sweep-measurement.md#correction-the-audits-shell-was-sandboxed-all-along)).
-Under the audit's settings (probed 2026-12-14, `agy_audit.audit` in a scratch directory) the
-shell sees `~/src` and `~/.agents/skills`, reads `auditlib.py`, lists `~/.ssh` as empty
-though it holds 5 entries, and has no network (`curl` got no HTTP status).
+Why `--mode accept-edits` (#2800): without a mode the shell still runs in a mount sandbox, with no
+network, `~/.ssh` shown empty and `~/.cache` and `/tmp` read-only (table under "Outside `auto`
+mode" below; the 2026-12-13
+[correction](2026-12-13-agy-full-sweep-measurement.md#correction-the-audits-shell-was-sandboxed-all-along)).
 
-`~/.cache` and `/tmp` are read-only there too, so a `uv` command failed with "Could not create
-temporary file" and `agy` marked the result "There were sandbox errors" (acceptance sweep,
-2026-12-14, `dependencies`). `agy_audit.audit` sets `UV_CACHE_DIR` to
-`<repo>/.scratch/agy-uv-cache`. A path the model picks itself (`-o /tmp/...`) no variable
-moves, so `AGY_PROMPT_INSTRUCTION` sends its temporary files to `.scratch/`. With no network,
-`pip-audit` there answers only from what
-`~/.cache/pip-audit` already holds.
+Allow rules under that mode (probed 2026-12-14, `agy` 1.5.30, a `--settings` allow list of
+`read_file(*)` and `mcp(*)` only): a workspace file write, an `exa` MCP page read, `search_web`
+and a subagent ran; `echo hi` was soft-denied (`denied_actions: [command]`). With `command(*)`
+added, `curl` got HTTP 200 from pypi.org. `agy` declared no `read_url_content` tool in that
+session. So `audit_settings` adds `command(*)`; `ask` and `deny` rules still beat it.
 
 - A command matching an `ask` rule in `~/.gemini/antigravity-cli/settings.json` (`rm -rf`,
   `sudo`, `git clean`, `git reset --hard`, ...) ends the session in print mode (live check,
@@ -344,7 +341,7 @@ moves, so `AGY_PROMPT_INSTRUCTION` sends its temporary files to `.scratch/`. Wit
 ### The audit's permissions (#2593)
 
 `agy_audit.audit_settings` passes `--settings` with the user's own `allow`, `deny` and `ask`
-rules, plus `read_file(*)` and `mcp(*)` allowed. It adds no deny rule, and neither does the
+rules, plus `command(*)`, `read_file(*)` and `mcp(*)` allowed. It adds no deny rule, and neither does the
 corpus walk (`agy_walk.walk_settings`), ruled 2026-12-14 (#2637). So the file tool can read
 any file, secret stores included; the walk alone refuses, after the run, a transcript that
 names one. A settings file that cannot be read refuses the run.
@@ -412,10 +409,8 @@ refused: `unknown setting "disableSandbox"`. Outside `auto` mode commands follow
 tool it uses; these probes ran under the user's `command(*)` allow.
 
 Since 2026-12-14 `~/.gemini/antigravity-cli/settings.json` on this box sets
-`"agentMode": "accept-edits"`, so every `agy` run that names no mode is unsandboxed: a plain
-`agy -p` and one through `agy_audit.audit` both got HTTP 200 and counted 5 `~/.ssh` entries,
-with no `BypassSandbox` call. A run that passes `--sandbox` (`agy_session.run`, used by
-`fresh-eyes`) is still sandboxed. #2800 puts the mode in the audit's own argv.
+`"agentMode": "accept-edits"`. `agy_audit.audit` and `agy_session.run` (used by `fresh-eyes`)
+pass `--mode accept-edits` themselves (#2800), so neither depends on that file for it.
 
 ### The bypass check (#2637)
 

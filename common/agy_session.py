@@ -29,6 +29,8 @@ through here.
   writes files and lifts `--sandbox` on its own
   (docs/research/2026-12-06-agy-deny-rules-headless.md). A walk's reads are checked after the run
   (`agy_walk`).
+- No `--sandbox`, and `--mode accept-edits` (#2800): with no mode headless `agy` runs in `auto`,
+  which turns the terminal sandbox on.
 
 Tokens: each `step_update` event carries one step's `usage`
 (https://antigravity.google/docs/cli/headless/). `run` fills `turns`, one dict per message sent,
@@ -271,7 +273,7 @@ def run(
         "--output-format", "stream-json",
         *extra,
         "--model", MODEL,
-        "--sandbox",
+        "--mode", "accept-edits",
         "--disable-slash-commands",
         "--print-timeout", f"{timeout}s",
     ]  # fmt: skip
