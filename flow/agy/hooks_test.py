@@ -167,20 +167,23 @@ def test_session_start_main_runs_housekeeping_and_logs_failures(
         encoding="utf-8",
     )
 
-    monkeypatch.setattr(sys, "stdin", io.StringIO("{}"))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"cwd": str(tmp_path)})))
     assert session_start.main() == 0
     captured = capsys.readouterr()
     assert json.loads(captured.out) == {}
-    assert marker.read_text(encoding="utf-8").splitlines() == ["sync"]
+    # once for --fix, once for the shadow check
+    assert marker.read_text(encoding="utf-8").splitlines() == ["sync", "sync"]
     assert "backup-sync.sh exited 1: sync boom" in captured.err
 
     # Missing script logs loudly to stderr and still emits {}.
     sync_sh.unlink()
     backup_sh.unlink()
-    monkeypatch.setattr(sys, "stdin", io.StringIO("{}"))
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"cwd": str(tmp_path)})))
     assert session_start.main() == 0
     missing_cap = capsys.readouterr()
-    assert json.loads(missing_cap.out) == {}
+    # the shadow check cannot run either: said to the model, not read as clean
+    lines = [s["systemMessage"]["systemMessage"] for s in json.loads(missing_cap.out)["injectSteps"]]
+    assert len(lines) == 1 and lines[0].startswith("PROBLEM: skills-sync.sh --shadows-for"), lines
     assert "missing script" in missing_cap.err
 
 
@@ -197,10 +200,9 @@ def _shadow_fixture(tmp_path: Path) -> dict[str, str]:
 
 
 def test_session_start_queues_a_shadow_only_for_the_sessions_own_repo(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     sys.path.insert(0, str(HOOKS_DIR))
-    import context_queue
     import session_start
 
     fx = _shadow_fixture(tmp_path)
@@ -222,11 +224,21 @@ def test_session_start_queues_a_shadow_only_for_the_sessions_own_repo(
     # a payload with no cwd is said, not read as "no shadow"
     assert "names no cwd" in session_start.shadow_problems({})[0]
 
-    # main() queues the line for the model's next call, and stdout stays {}
+    # workspacePaths stands in when the payload has no cwd
+    assert session_start.shadow_problems({"workspacePaths": [f"{fx['src']}/repo-b"]}) == []
+
+    # an unreadable SRC_ROOT is a PROBLEM line, not a clean repo
+    monkeypatch.setenv("SRC_ROOT", str(tmp_path / "no-such-dir"))
+    unread = session_start.shadow_problems(event(f"{fx['src']}/repo-a/sub"))
+    assert len(unread) == 1 and "shadows not checked" in unread[0], unread
+    monkeypatch.setenv("SRC_ROOT", fx["src"])
+
+    # main() hands the lines to the model through SessionStart's stdout
     monkeypatch.setattr(session_start, "run_housekeeping", lambda *a, **k: None)
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(event(f"{fx['src']}/repo-a/sub"))))
     assert session_start.main() == 0
-    assert context_queue.drain(event("x")) == lines
+    out = json.loads(capsys.readouterr().out)
+    assert [s["systemMessage"]["systemMessage"] for s in out["injectSteps"]] == lines
 
 
 def test_the_background_wrapper_runs_after_every_other_pre_hook() -> None:

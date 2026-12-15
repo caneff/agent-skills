@@ -76,10 +76,9 @@ scan() {
 
 # A repo-local skill named like a global one can run in its place, unannounced.
 shadows() {
-  local d n g here="" src repo
+  local d n g here="" repo root
   if [ -n "${1:-}" ]; then
     here=$(readlink -f -- "$1") || { echo "shadows not checked: cannot resolve $1" >&2; return 1; }
-    src=$(readlink -f -- "$SRC_ROOT" 2>/dev/null) || src=$SRC_ROOT
   fi
   if [ ! -d "$SRC_ROOT" ] || [ ! -r "$SRC_ROOT" ]; then
     echo "shadows not checked: $SRC_ROOT is not a readable directory" >&2
@@ -89,7 +88,8 @@ shadows() {
     is_body "$d" || continue; n=$(basename "$d")
     if [ -n "$here" ]; then
       repo=${d#"$SRC_ROOT"/}; repo=${repo%%/*}
-      case "$here/" in "$src/$repo/"*) ;; *) continue ;; esac
+      root=$(readlink -f -- "$SRC_ROOT/$repo") || continue
+      case "$here/" in "$root/"*) ;; *) continue ;; esac
     fi
     for g in "$AGENTS/$n" "$CLAUDE/$n"; do
       is_body "$g" || continue
@@ -209,6 +209,16 @@ SHADOWS_GLOBAL realdir ($SRC_ROOT/repo-b/.claude/skills/realdir)"
   only=$(run --shadows-for "$SRC_ROOT/repo-a-other") || true
   [ -z "$only" ] || { echo "FAIL: prefix sibling matched repo-a: $only"; fail=1; }
   run --shadows-for >/dev/null 2>&1 && { echo "FAIL: --shadows-for with no dir exited 0"; fail=1; }
+  # an empty dir argument is refused by the guard, not read as "here"
+  only=$(run --shadows-for "" 2>&1) || true
+  grep -q "usage: skills-sync.sh --shadows-for" <<<"$only" || { echo "FAIL: --shadows-for '' was not refused with the usage line"; fail=1; }
+  # a repo that is itself a symlink still matches a session in its real path
+  mkdir -p "$T/real/linked/.claude/skills/ok/sub"; echo 'name: x' > "$T/real/linked/.claude/skills/ok/SKILL.md"
+  ln -s "$T/real/linked" "$SRC_ROOT/linked"
+  for from in "$SRC_ROOT/linked" "$T/real/linked"; do
+    only=$(run --shadows-for "$from") || true
+    [ "$only" = "SHADOWS_GLOBAL ok ($SRC_ROOT/linked/.claude/skills/ok)" ] || { echo "FAIL: symlinked repo from $from printed: $only"; fail=1; }
+  done
 
   rm -rf "$T"
   [ "$fail" = 0 ] && { echo "self-test OK"; return 0; } || { echo "self-test FAILED"; return 1; }

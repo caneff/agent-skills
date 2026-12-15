@@ -39,7 +39,7 @@ JSON
 }
 case_() {
   local name=$1 want=$2 needle=$3 out rc
-  out=$(PATH="$HOME_DIR/bin:$PATH" SRC_ROOT="$(dirname "$FLOW")/src" bash "$check" --home "$HOME_DIR" --flow "$FLOW" --cwd "${CWD_DIR:-$tmp}" 2>&1); rc=$?
+  out=$(env -u AGENTS -u CLAUDE PATH="$HOME_DIR/bin:$PATH" SRC_ROOT="$(dirname "$FLOW")/src" bash "$check" --home "$HOME_DIR" --flow "$FLOW" --cwd "${CWD_DIR:-$tmp}" 2>&1); rc=$?
   if [ "$rc" != "$want" ]; then echo "FAIL: $name — want exit $want, got $rc"; echo "  out: $out"; fails=1; return; fi
   if [ -n "$needle" ] && [[ "$out" != *"$needle"* ]]; then echo "FAIL: $name — output missing '$needle'"; echo "  out: $out"; fails=1; return; fi
   echo "PASS: $name"

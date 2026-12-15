@@ -119,8 +119,7 @@ lint_out=$(bash "$(dirname "${BASH_SOURCE[0]}")/settings-lint.sh" "$settings" "$
 }
 
 # A repo-local skill named like a global one, in this session's own repo.
-# Claude Code runs the personal (global) copy over a project one
-# (code.claude.com/docs/en/skills, "Resolve skills that share a name").
+# Which copy Claude Code runs is skills-sync/SKILL.md's to say.
 sync="$flow/../skills-sync/skills-sync.sh"
 if [ -f "$sync" ]; then
   shadow_out=$(AGENTS="${AGENTS:-$home/.agents/skills}" CLAUDE="${CLAUDE:-$home/.claude/skills}" \
