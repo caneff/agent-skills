@@ -46,8 +46,12 @@ unclaimed() { # unclaimed <run dir>
   echo $((left > 0 ? left : 0))
 }
 
-admit() {
-  local free d left reserved=0 held=""
+# Measures what admission compares: free memory, what live runs can still claim
+# (reserved) and who holds it (held). A run waiting for memory has no `memory`
+# file yet, so it is never among them.
+admit_measure() {
+  local d left
+  reserved=0 held=""
   free=$(awk '$1 == "MemAvailable:" { print $2 }' "${JOB_RUN_MEMINFO:-/proc/meminfo}" 2>/dev/null)
   case "$free" in ''|*[!0-9]*) die "cannot read MemAvailable from ${JOB_RUN_MEMINFO:-/proc/meminfo}, so free memory is unknown. To run anyway, pass --memory 0" ;; esac
   free=$((free * 1024))
@@ -58,6 +62,76 @@ admit() {
     reserved=$((reserved + left))
     held="$held ${d##*/}($((left >> 20))M)"
   done
-  [ $((cap + reserved)) -le "$free" ] \
-    || die "not enough free memory: this job's cap $memory ($((cap >> 20))M) plus $((reserved >> 20))M still claimable by live runs (${held:- none}) exceeds $((free >> 20))M free. Wait for a run to end (job-run --wait <name>), or pass a smaller --memory"
+}
+
+admit_fits() { [ $((cap + reserved)) -le "$free" ]; }
+
+admit_refusal() {
+  echo "not enough free memory: this job's cap $memory ($((cap >> 20))M) plus $((reserved >> 20))M still claimable by live runs (${held:- none}) exceeds $((free >> 20))M free. Wait for a run to end (job-run --wait <name>), or pass a smaller --memory"
+}
+
+admit() {
+  local free reserved held
+  admit_measure
+  admit_fits || die "$(admit_refusal)"
+}
+
+# --await-memory: a run that does not fit waits and rechecks instead of
+# refusing. It holds a run directory while it waits (so --status can read it and
+# its name is taken) but no `memory` file, so it claims nothing. The admission
+# lock is let go between rechecks, or no other launch could pass it. Runs under
+# the lock on entry and returns under it.
+now() { printf '%(%s)T' -1; }
+wait_write() { # wait_write <left, in seconds>
+  printf 'cap=%sM\nclaimable=%sM\nfree=%sM\nleft=%s\n' $((cap >> 20)) $((reserved >> 20)) $((free >> 20)) "$1" > "$dir/waiting.new" \
+    && mv "$dir/waiting.new" "$dir/waiting"
+}
+wait_line() { TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T [job-run] %s\n' -1 "$1" >> "$dir/progress"; }
+# Whatever ends a wait that did not end in a start leaves an exit record, or the
+# run would read as killed.
+wait_cause=interrupted wait_text="interrupted"
+wait_exit() {
+  local rc=$?
+  [ -e "$dir/waiting" ] || return 0
+  rm -f "$dir/waiting"
+  wait_line "memory wait ended: $wait_text"
+  printf 'rc=%s\ncause=%s\nended=%s\n' "$rc" "$wait_cause" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$dir/exit"
+}
+await_admit() {
+  local free reserved held started deadline left t
+  admit_measure
+  admit_fits && return 0
+  [ -n "$await" ] || die "$(admit_refusal)"
+  mkdir -p "$dir" || die "cannot create $dir"
+  rm -f "$dir/exit" "$dir/pid" "$dir/group" "$dir/launcher" "$dir/memory" "$dir/unit" "$dir/serve" "$dir/url" "$dir/published" "$dir/stop" "$dir/waiting"
+  : > "$dir/progress"
+  printf '%s\n' "${CLAUDE_CODE_SESSION_ID:-}" > "$dir/session"
+  [ -n "$group" ] && printf '%s\n' "$group" > "$dir/group"
+  [ -n "$agent" ] && printf '%s\n' "$agent" > "$dir/launcher"
+  printf '%s\n' "$*" > "$dir/cmd"
+  started=$(now); deadline=$((started + await))
+  wait_write "$await"
+  printf '%s\n' "$$" > "$dir/pid"
+  trap 'wait_exit' EXIT
+  trap 'exit 143' TERM
+  trap 'exit 130' INT
+  wait_line "memory wait started: up to ${await}s for $((cap >> 20))M; $(admit_refusal)"
+  while :; do
+    t=$(now); left=$((deadline - t))
+    if [ "$left" -le 0 ]; then
+      wait_cause=refused wait_text="timed out after ${await}s"
+      die "$(admit_refusal)"
+    fi
+    exec 9>&-
+    sleep "$((left < AWAIT_INTERVAL ? left : AWAIT_INTERVAL))"
+    exec 9> "$jobs_dir/.lock" || die "cannot open $jobs_dir/.lock"
+    flock -w 60 9 || die "another launch has held $jobs_dir/.lock for 60 s"
+    admit_measure
+    if admit_fits; then break; fi
+    wait_write "$((deadline - $(now)))"
+  done
+  trap - EXIT TERM INT
+  rm -f "$dir/waiting"
+  waited=1
+  wait_line "memory wait ended: admitted after $(($(now) - started))s"
 }

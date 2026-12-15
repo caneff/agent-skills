@@ -163,5 +163,57 @@ wait "$lpid"; rc=$?
 [ "$held" = waiting ] && [ "$rc" = 0 ] && [ -d "$jobs_dir/locked-out" ] \
   && ok "a launch waits for the admission lock" || no "a launch waits for the admission lock" "held=$held rc=$rc $(cat "$tmp/locked.out")"
 
+# --await-memory <seconds>: a run admission would refuse waits and rechecks
+# instead, every JOB_RUN_AWAIT_INTERVAL seconds (15 unless a suite shortens it).
+export JOB_RUN_AWAIT_INTERVAL=1
+
+mem 300
+admit --name waiter --await-memory 30 --memory 400M -- echo ran >"$tmp/waiter.out" 2>&1 &
+wpid=$!
+sleep 1.5
+if kill -0 "$wpid" 2>/dev/null && [ ! -s "$tmp/waiter.out" ]; then
+  ok "--await-memory does not refuse at once when memory is short"
+else
+  no "--await-memory does not refuse at once when memory is short" "$(cat "$tmp/waiter.out")"
+fi
+# A waiting run holds no claim: another launch fits where the waiter's cap would not.
+out=$(admit --name beside-waiter --memory 200M -- echo ran); rc=$?
+[ "$rc" = 0 ] && [ "$out" = ran ] \
+  && ok "a waiting run is not counted in another run's admission" \
+  || no "a waiting run is not counted in another run's admission" "rc=$rc out=$out"
+mem 1000
+wait "$wpid"; rc=$?
+[ "$rc" = 0 ] && [ "$(cat "$tmp/waiter.out")" = ran ] && grep -q '^rc=0$' "$jobs_dir/waiter/exit" \
+  && ok "a waiting run starts within one recheck once memory is enough" \
+  || no "a waiting run starts within one recheck once memory is enough" "rc=$rc out=$(cat "$tmp/waiter.out")"
+[ "$(grep -c 'memory wait' "$jobs_dir/waiter/progress")" = 2 ] \
+  && grep -q 'memory wait started' "$jobs_dir/waiter/progress" \
+  && grep -q 'memory wait ended: admitted' "$jobs_dir/waiter/progress" \
+  && ok "the progress file holds the wait's start line and its admitted line" \
+  || no "the progress file holds the wait's start line and its admitted line" "$(cat "$jobs_dir/waiter/progress")"
+[ ! -e "$jobs_dir/waiter/waiting" ] \
+  && ok "an admitted run no longer reads as waiting" || no "an admitted run no longer reads as waiting"
+
+mem 300
+start=$SECONDS
+out=$(admit --name gives-up --await-memory 1 --memory 400M -- echo ran); rc=$?
+refused=$(admit --name gives-up-now --memory 400M -- echo ran)
+[ "$rc" = 1 ] && [ "$out" = "${refused/gives-up-now/gives-up}" ] && [ $((SECONDS - start)) -ge 1 ] \
+  && ok "a wait that runs out refuses with today's message and exit status" \
+  || no "a wait that runs out refuses with today's message and exit status" "rc=$rc out=$out refused=$refused"
+grep -q 'memory wait ended: timed out' "$jobs_dir/gives-up/progress" && grep -q '^rc=1$' "$jobs_dir/gives-up/exit" \
+  && [ ! -e "$jobs_dir/gives-up/waiting" ] \
+  && ok "a timed-out wait is recorded as ended, not left reading as waiting or killed" \
+  || no "a timed-out wait is recorded as ended, not left reading as waiting or killed" "$(cat "$jobs_dir/gives-up/progress" "$jobs_dir/gives-up/exit" 2>&1)"
+
+for bad in 7201 abc 0 -5 1.5 ""; do
+  out=$("$job_run" --name badwait --await-memory "$bad" -- echo ran 2>&1); rc=$?
+  [ "$rc" = 1 ] && [[ "$out" == *"--await-memory"* && "$out" != *"unknown flag"* ]] && [ ! -d "$jobs_dir/badwait" ] \
+    && ok "--await-memory '$bad' is a usage error" || no "--await-memory '$bad' is a usage error" "rc=$rc out=$out"
+done
+refuse "--await-memory needs a value" --await-memory
+out=$("$job_run" --name okwait --await-memory 7200 -- echo ran 2>&1)
+[ "$out" = ran ] && ok "--await-memory 7200 is accepted, and a run that fits starts at once" || no "--await-memory 7200 is accepted, and a run that fits starts at once" "$out"
+
 [ "$fails" = 0 ] && echo "ALL PASS"
 exit "$fails"

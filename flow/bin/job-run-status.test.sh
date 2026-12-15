@@ -318,4 +318,25 @@ refuse "--group cannot be combined with --wait" --wait a --group b
   || no "a refused --group creates no run directory"
 
 [ "$fails" = 0 ] && echo "ALL PASS"
+# A run waiting for memory (--await-memory) reads as waiting, not alive: its cap,
+# what live runs can still claim, free memory and the seconds left.
+printf 'MemAvailable:   %s kB\n' $((300 * 1024)) > "$tmp/meminfo-short"
+JOB_RUN_MEMINFO="$tmp/meminfo-short" JOB_RUN_AWAIT_INTERVAL=1 "$job_run" --name waits --await-memory 60 --memory 400M -- true >/dev/null 2>&1 &
+wpid=$!
+await "$jobs_dir/waits/waiting"
+got=$(status_of waits)
+case "$got" in
+  10\|"waiting waits"*"cap=400M"*"claimable=0M"*"free=300M"*"left="[0-9]*) ok "a run waiting for memory reports waiting with its four numbers, exit 10" ;;
+  *) no "a run waiting for memory reports waiting with its four numbers, exit 10" "$got" ;;
+esac
+grep -q 'memory wait started' "$jobs_dir/waits/progress" \
+  && ok "the wait's start line is in progress while it waits" \
+  || no "the wait's start line is in progress while it waits" "$(cat "$jobs_dir/waits/progress" 2>&1)"
+kill -TERM "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
+got=$(status_of waits)
+case "$got" in
+  0\|finished*"waits rc="*) ok "a wait that is interrupted ends as a finished run, not waiting or killed" ;;
+  *) no "a wait that is interrupted ends as a finished run, not waiting or killed" "$got" ;;
+esac
+
 exit "$fails"

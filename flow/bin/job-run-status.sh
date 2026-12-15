@@ -42,6 +42,13 @@ verdict() { # verdict <name> ; prints the line, returns the code
     echo "starting $n: run directory exists, no pid recorded yet"
     return 10
   fi
+  if [ "$up" = 1 ] && [ -e "$dir/waiting" ]; then
+    # --await-memory: admitted to nothing yet. `left` is the figure the wait
+    # last wrote; it is read as written, so it can trail the clock by one recheck.
+    local w; w=$(tr '\n' ' ' < "$dir/waiting")
+    echo "waiting $n pid=$pid for memory: ${w% }"
+    return 10
+  fi
   if [ "$up" = 1 ]; then
     url=$(cat "$dir/url" 2>/dev/null)
     # started is the pid file's write time, written once when the run begins.
