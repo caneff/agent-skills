@@ -320,7 +320,7 @@ refuse "--group cannot be combined with --wait" --wait a --group b
 # A run waiting for memory (--await-memory) reads as waiting, not alive: its
 # cap, what live runs can still claim, free memory and the seconds left.
 printf 'MemAvailable:   %s kB\n' $((300 * 1024)) > "$tmp/meminfo-short"
-JOB_RUN_MEMINFO="$tmp/meminfo-short" JOB_RUN_AWAIT_INTERVAL=1 "$job_run" --name waits --await-memory 60 --memory 400M -- true >/dev/null 2>&1 &
+JOB_RUN_MEMINFO="$tmp/meminfo-short" JOB_RUN_AWAIT_INTERVAL=10 "$job_run" --name waits --await-memory 60 --memory 400M -- true >/dev/null 2>&1 &
 wpid=$!
 await "$jobs_dir/waits/waiting"
 got=$(status_of waits)
