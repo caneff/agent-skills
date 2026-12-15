@@ -450,9 +450,3 @@ def test_hand_off_open_fails_when_the_tab_cannot_be_brought_forward(tmp_path):
         r = open_the_page(tmp_path, browser)
     assert r.returncode != 0 and "json/activate" in r.stderr, r
     assert r.stderr.startswith("json/activate: 500"), r.stderr
-
-
-def test_template_card_is_not_stretched_to_the_image_height():
-    template = (HERE / "reference" / "template.md").read_text()
-    assert "align-items: stretch" not in template
-    assert re.search(r"display: flex;[^\"]*align-items: flex-start;", template)

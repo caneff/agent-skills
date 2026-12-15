@@ -120,7 +120,9 @@ def main():
         sys.exit("no rules field found in puzzle data")
     out["rules"], out["dropped_rules"] = split_rules(out["rules"])
     if not out["rules"]:
-        sys.exit("every rules paragraph is about solution checking: nothing left for the page")
+        sys.exit(
+            "every rules paragraph is about solution checking: nothing left for the page"
+        )
     out["layout"] = layout_hint(out["rules"])
     print(json.dumps(out, indent=2, ensure_ascii=False))
 
