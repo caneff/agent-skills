@@ -265,3 +265,14 @@ def test_merged_prs_reads_each_merged_pr_number_and_body():
 def test_merged_prs_refuses_an_answer_that_is_not_a_list():
     with pytest.raises(T.TrackerError, match="not a list"):
         gh_tracker(lambda args: {"message": "x"}).merged_prs("spec-7")
+
+
+def test_merged_prs_refuses_an_entry_with_no_number():
+    with pytest.raises(T.TrackerError, match="no number"):
+        gh_tracker(lambda args: [{"body": "x"}]).merged_prs("spec-7")
+
+
+def test_merged_prs_refuses_a_list_that_may_be_cut_off():
+    full = [{"number": n, "body": ""} for n in range(T.MERGED_LIMIT)]
+    with pytest.raises(T.TrackerError, match="cut off"):
+        gh_tracker(lambda args: full).merged_prs("spec-7")

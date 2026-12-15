@@ -56,6 +56,9 @@ def gh_json(args):
     return _parsed(args, gh_text(args))
 
 
+MERGED_LIMIT = 200  # `gh pr list --limit` for the merged PRs of one branch
+
+
 class GhTracker:
     """The issues, PRs and runs of one repo, read and written through `gh`. Every call goes through
     `run(args)`, which returns gh's stdout and is the seam a test of this adapter replaces;
@@ -155,53 +158,42 @@ class GhTracker:
                 out.append(name)
         return out
 
+    def _merged(self, base, fields):
+        """`gh pr list`'s answer for the PRs merged into `base`, which is a list, and not as long
+        as the read's limit: a longer one may be cut off, and a caller that checks every PR must
+        not read a partial answer as a complete one."""
+        prs = self._json(
+            [
+                "pr",
+                "list",
+                "--repo",
+                self.repo,
+                "--base",
+                base,
+                "--state",
+                "merged",
+                "--json",
+                fields,
+                "--limit",
+                str(MERGED_LIMIT),
+            ]
+        )
+        if not isinstance(prs, list):
+            raise TrackerError("the merged-PR list was not a list")
+        if len(prs) >= MERGED_LIMIT:
+            raise TrackerError(f"{len(prs)} PRs merged into {base}: the list may be cut off")
+        return [pr for pr in prs if isinstance(pr, dict)]
+
     def merged_bodies(self, base):
         """The bodies of the PRs merged into `base`."""
-        prs = self._json(
-            [
-                "pr",
-                "list",
-                "--repo",
-                self.repo,
-                "--base",
-                base,
-                "--state",
-                "merged",
-                "--json",
-                "body",
-                "--limit",
-                "200",
-            ]
-        )
-        if not isinstance(prs, list):
-            raise TrackerError("the merged-PR list was not a list")
-        return [pr.get("body") or "" for pr in prs if isinstance(pr, dict)]
+        return [pr.get("body") or "" for pr in self._merged(base, "body")]
 
     def merged_prs(self, base):
-        """`[{number, body}]` for the PRs merged into `base`."""
-        prs = self._json(
-            [
-                "pr",
-                "list",
-                "--repo",
-                self.repo,
-                "--base",
-                base,
-                "--state",
-                "merged",
-                "--json",
-                "number,body",
-                "--limit",
-                "200",
-            ]
-        )
-        if not isinstance(prs, list):
-            raise TrackerError("the merged-PR list was not a list")
-        return [
-            {"number": pr["number"], "body": pr.get("body") or ""}
-            for pr in prs
-            if isinstance(pr, dict) and isinstance(pr.get("number"), int)
-        ]
+        """`[{number, body}]` for the PRs merged into `base`; an entry with no number raises."""
+        prs = self._merged(base, "number,body")
+        if not all(isinstance(pr.get("number"), int) for pr in prs):
+            raise TrackerError("the merged-PR list held an entry with no number")
+        return [{"number": pr["number"], "body": pr.get("body") or ""} for pr in prs]
 
     def open_prs(self, head):
         """`[{number, url, baseRefName}]` for the open PRs from branch `head`."""

@@ -98,7 +98,8 @@ elif a[:2] == ["pr", "view"]:
     v = reads[min(st["n"], len(reads) - 1)]
     st["n"] += 1
     json.dump(st, open(st_path, "w"))
-    print(json.dumps(v))
+    wanted = a[a.index("--json") + 1].split(",")
+    print(json.dumps({k: v[k] for k in wanted if k in v}))
 elif a[:2] == ["pr", "list"]:
     print(json.dumps(st.get("merged_prs", {}).get(a[a.index("--base") + 1], [])))
 elif a[:2] == ["pr", "merge"]:
