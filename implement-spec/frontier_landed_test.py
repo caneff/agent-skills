@@ -268,3 +268,45 @@ def test_a_blockers_parent_is_read_once_however_many_tickets_wait_on_it_2485(
     )
     assert numbers(got["blocked"]) == [2, 3], got
     assert asked.count(1) == 1, asked
+
+
+def test_an_open_native_blocker_in_another_repo_is_a_named_blocker_not_a_read_failure():
+    got = read(
+        [issue(2, blocked_by=1, total_blocked_by=1)],
+        native={2: ["caneff/sudoku-kit#179"]},
+    )
+    assert numbers(got["blocked"]) == [2], got
+    why = got["blocked"][0]["why"]
+    assert "caneff/sudoku-kit#179 (open)" in why, got
+    assert "could not be read" not in why, got
+    assert got["blocked"][0]["blockers"] == [], got
+
+
+def test_a_foreign_native_blocker_is_never_landed_nor_looked_up_in_this_repo():
+    asked = []
+    got = read(
+        [issue(3, blocked_by=2, total_blocked_by=2)],
+        landed=SPEC_483,
+        native={3: [1, "o/other#1"]},
+        parents={3: spec_parent(483)},
+        asked=asked,
+    )
+    # #1 landed on the ticket's own branch; `o/other#1` is not #1 and cannot land here.
+    assert numbers(got["blocked"]) == [3], got
+    assert "o/other#1 (open)" in got["blocked"][0]["why"], got
+
+
+def test_a_foreign_blocker_beside_an_upstream_landed_one_keeps_the_ticket_blocked():
+    got = read(
+        [issue(3, blocked_by=2, total_blocked_by=2)],
+        states={},
+        landed={"spec-7": {5}},
+        native={3: [5, "o/other#5"], 5: []},
+        parents={3: spec_parent(483), 5: spec_parent(7)},
+    )
+    assert numbers(got["upstream"]) == [], got
+    assert numbers(got["blocked"]) == [3], got
+    entry = got["blocked"][0]
+    assert "o/other#5 (open)" in entry["why"], got
+    assert "frees it" not in entry["why"], got
+    assert entry["blockers"] == [], got  # the drain then names every native blocker

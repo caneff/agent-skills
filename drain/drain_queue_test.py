@@ -151,3 +151,31 @@ def test_an_upstream_entry_is_held_and_named_like_a_blocked_one_2485(d):
         1: "spec with no dispatchable slice: #2 blocked by #7"
     }
     assert dict(drain_queue.passed_over(ctx, by_number, buckets))[2] == "blocked by #7"
+
+
+def test_a_passed_over_entry_names_a_native_blocker_in_another_repo_by_its_repo():
+    issues = [mem_issue(1, [], blockers=[7, "caneff/sudoku-kit#179"]), mem_issue(7, [])]
+    ctx = _barren_ctx(issues)
+    buckets = {
+        "blocked": [{"number": 1, "blockers": [], "why": "native dependencies"}],
+        "upstream": [],
+        "unresolved": [],
+    }
+    why = dict(drain_queue.passed_over(ctx, {i["number"]: i for i in issues}, buckets))
+    assert why[1] == "blocked by #7, caneff/sudoku-kit#179", why
+
+
+def test_the_cross_spec_walk_skips_a_foreign_native_blocker(d):
+    issues = [
+        mem_issue(1, ["spec"]),
+        mem_issue(2, [], parent=1, blockers=["caneff/sudoku-kit#179"]),
+    ]
+    ctx = _barren_ctx(issues)
+    buckets = {
+        "blocked": [{"number": 2, "blockers": [], "why": "native dependencies"}],
+        "upstream": [],
+    }
+    out, failed = drain_queue.upstream_specs(
+        ctx, {i["number"]: i for i in issues}, buckets, {1}
+    )
+    assert out == {} and failed == {}, (out, failed)

@@ -18,8 +18,10 @@ from tracker_core import (
     BlockedByEdgeError,  # noqa: F401  (re-export)
     TrackerError,
     add_edges,
+    blocker_name,  # noqa: F401  (re-export)
     blocker_refs,
     edge_target,
+    is_foreign_blocker,  # noqa: F401  (re-export)
     read_text,
     with_blocked_by,
 )
@@ -126,7 +128,9 @@ class GhTracker:
         return answer
 
     def native_blockers(self, ticket):
-        """Open native blockers. A foreign one (numbers collide) or bad entry raises."""
+        """Open native blockers: an in-repo one as its number, one in another repo as
+        `owner/repo#N` (a bare number there would name an issue here). A closed blocker in any
+        repo is met. A bad entry, or a foreign one whose repo cannot be read, raises."""
         out = []
         for b in self._pages(
             self._path(
@@ -138,12 +142,17 @@ class GhTracker:
                 raise TrackerError("a native blocker came back malformed")
             if b.get("state") == "closed":  # met, in any repo
                 continue
-            if not str(b.get("repository_url") or "").endswith(f"/repos/{self.repo}"):
+            url = str(b.get("repository_url") or "")
+            if url.endswith(f"/repos/{self.repo}"):
+                name = b["number"]
+            elif found := re.search(r"/repos/([\w.-]+/[\w.-]+)$", url):
+                name = f"{found.group(1)}#{b['number']}"
+            else:
                 raise TrackerError(
-                    f"native blocker #{b['number']} is outside {self.repo}"
+                    f"native blocker #{b['number']} has no readable repo: {url!r}"
                 )
             if b.get("state") == "open":
-                out.append(b["number"])
+                out.append(name)
         return out
 
     def merged_bodies(self, base):

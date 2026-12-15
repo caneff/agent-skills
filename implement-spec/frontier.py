@@ -161,7 +161,8 @@ def classify(
     nature, not by a blocking relationship.
 
     `landed_of(integration_branch) -> {numbers}` and
-    `native_blockers_of(ticket) -> [numbers]` carry the landed-blocker rule,
+    `native_blockers_of(ticket) -> [number or `owner/repo#N`]`
+    carry the landed-blocker rule,
     stated in `references/frontier.md`; either raises `TrackerError` when it
     cannot answer, and neither supplied means no blocker has landed.
     `issue_of(number) -> issue` reads a blocker to find its own spec; without
@@ -207,15 +208,16 @@ def classify(
             return {}, f" (landing lookup failed: {exc})"
         return found, ""
 
-    def still_blocked(issue, entry, open_blockers, failed):
+    def still_blocked(issue, entry, open_blockers, failed, foreign=()):
         """The bucket of a ticket with open blockers: `upstream` when every one
         landed on another spec's branch, else `blocked`, its entry naming any
-        that did and any lookup that failed."""
+        that did and any lookup that failed. `foreign` is the open blockers in
+        another repo: no spec here frees them, so they keep it `blocked`."""
         found = {}
         if not failed:
             found, failed = landed_elsewhere(issue, open_blockers)
         landed = ", ".join(f"#{n} landed on spec-{s}" for n, s in found.items())
-        if found and len(found) == len(open_blockers):
+        if found and len(found) == len(open_blockers) and not foreign:
             entry["blockers"] = list(found)
             entry["why"] = (
                 f"blocked by {landed}, not on this ticket's own spec branch: "
@@ -226,6 +228,10 @@ def classify(
             entry["elsewhere"] = landed
             entry["why"] += f"; {landed}"
         entry["why"] += failed
+        if foreign:
+            entry["why"] += "; blocked by " + ", ".join(
+                f"{tracker_mod.blocker_name(n)} (open)" for n in foreign
+            )
         return "blocked"
 
     def native_open(issue, landed):
@@ -241,6 +247,7 @@ def classify(
             return None, (
                 " (the summary counts an open blocker but the blocker list listed none)"
             )
+        # `landed` holds in-repo numbers: a blocker in another repo never matches
         return [n for n in listed if n not in landed], ""
 
     def rank(issue, entry):
@@ -259,7 +266,13 @@ def classify(
                     entry["why"] += ", all landed on the integration branch"
                     native = False
                 else:
-                    bucket = still_blocked(issue, entry, open_native or [], failed)
+                    foreign = [
+                        n
+                        for n in open_native or []
+                        if tracker_mod.is_foreign_blocker(n)
+                    ]
+                    local = [n for n in open_native or [] if n not in foreign]
+                    bucket = still_blocked(issue, entry, local, failed, foreign)
                     entry["why"] += unread
                     return bucket, True
             return ("blocked" if native else "unblocked"), True

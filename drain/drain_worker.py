@@ -57,7 +57,8 @@ def spec_waiting_on(ctx, spec):
                 )
                 if not named:
                     return []
-                blockers.update(named)
+                # a blocker in another repo is no ticket here to wait on (nor an int to sort)
+                blockers.update(b for b in named if not tracker.is_foreign_blocker(b))
         return sorted(blockers)
     except (drain_errors.DrainError, tracker.TrackerError):
         return []

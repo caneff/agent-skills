@@ -111,11 +111,31 @@ def test_fetch_native_blockers_reads_every_page():
     assert got == [1, 40], got
 
 
-def test_fetch_native_blockers_refuses_a_blocker_in_another_repo():
+def test_fetch_native_blockers_names_an_open_blocker_in_another_repo_by_its_repo():
+    got = gh_tracker(
+        native_run([blocker(1), blocker(179, repo="caneff/sudoku-kit")])
+    ).native_blockers(issue(2))
+    assert got == [1, "caneff/sudoku-kit#179"], got
+
+
+def test_fetch_native_blockers_meets_a_closed_blocker_in_another_repo():
+    got = gh_tracker(
+        native_run([blocker(9, "closed", repo="other/repo")])
+    ).native_blockers(issue(2))
+    assert got == [], got
+
+
+def test_fetch_native_blockers_meets_a_closed_blocker_whose_repo_cannot_be_read():
+    done = blocker(9, "closed")
+    done["repository_url"] = "https://example.com/elsewhere"
+    assert gh_tracker(native_run([done])).native_blockers(issue(2)) == []
+
+
+def test_fetch_native_blockers_refuses_a_foreign_blocker_with_no_readable_repo():
+    bad = blocker(9)
+    bad["repository_url"] = "https://example.com/elsewhere"
     with pytest.raises(T.TrackerError):
-        gh_tracker(native_run([blocker(1, repo="other/repo")])).native_blockers(
-            issue(2)
-        )
+        gh_tracker(native_run([bad])).native_blockers(issue(2))
 
 
 @pytest.mark.parametrize(

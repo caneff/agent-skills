@@ -168,6 +168,8 @@ def upstream_specs(ctx, issues, buckets, specs):
             continue
         try:
             for b in t["blockers"] or ctx.tracker.native_blockers(issue):
+                if tracker.is_foreign_blocker(b):
+                    continue  # it lives in another repo: no spec here to walk to
                 if b not in parents:
                     parents[b] = parent_spec(ctx.tracker.issue(b))
                 up = parents[b]
@@ -290,8 +292,8 @@ def human_held_specs(ctx, specs):
 
 
 def native_blockers(ctx, issue):
-    """The open native blockers of `issue` that sit in this repo, `()` when the tracker cannot
-    list them (a blocker in another repo raises): the reason then stays unnamed, not wrong."""
+    """The open native blockers of `issue` (a foreign one as `owner/repo#N`), `()` when the tracker
+    cannot list them: the reason then stays unnamed, not wrong."""
     try:
         return ctx.tracker.native_blockers(issue)
     except tracker.TrackerError:
@@ -324,7 +326,7 @@ def held_reason(bucket, entry, native=()):
         return f"{UNRESOLVED} {entry['why']}"
     named = entry["blockers"] or list(native)
     if named:
-        return "blocked by " + ", ".join(f"#{n}" for n in named)
+        return "blocked by " + ", ".join(tracker.blocker_name(n) for n in named)
     return f"blocked: {entry['why']}"
 
 
