@@ -4,6 +4,7 @@ Every case is a fixture repo written under pytest's `tmp_path`: a declaration
 in `AGENTS.md` and a few files that include each other. Nothing here runs a
 generator, because nothing in the resolver may.
 """
+# test-only: the closure suites'
 
 import os
 import subprocess

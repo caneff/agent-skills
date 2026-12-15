@@ -221,3 +221,10 @@ def test_a_directive_with_no_path_slot_is_refused_by_name(repo):
     with pytest.raises(C.ClosureError) as exc:
         C.clumps(root, [candidate(1, "docs/notes.md")])
     assert "<path>" in str(exc.value), exc.value
+
+
+def test_a_candidate_file_outside_the_repo_is_refused_not_guessed_at(repo):
+    root = repo(SHARED)
+    with pytest.raises(C.ClosureError) as exc:
+        C.resolve_closure(root, ["../elsewhere/x.js"])
+    assert "outside the repo" in str(exc.value), exc.value

@@ -9,7 +9,6 @@ import sys
 from pathlib import Path
 
 import closure as C
-import pytest
 import repo_scan
 from closure_testlib import (  # noqa: F401  (fixtures are requested by name)
     CLOSURE,
@@ -307,13 +306,6 @@ def test_an_absolute_candidate_path_is_the_file_it_names(repo):
         ],
     )
     assert numbers(got) == [[451], [455]], got
-
-
-def test_a_candidate_file_outside_the_repo_is_refused_not_guessed_at(repo):
-    root = repo(SHARED)
-    with pytest.raises(C.ClosureError) as exc:
-        C.resolve_closure(root, ["../elsewhere/x.js"])
-    assert "outside the repo" in str(exc.value), exc.value
 
 
 def test_a_subtree_clump_carries_no_closure_key(repo):
