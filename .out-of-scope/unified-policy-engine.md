@@ -15,16 +15,20 @@ cost and fragility. Neither was measured. Measured on 2026-12-15:
   Bash call. Timed on `ls -la`, median of 3 runs, they take 177 ms in
   total run one after another. The slowest, `block-dangerous-git.sh`, takes
   38 ms. That is small next to one model turn.
-- **Fragility.** Globs such as `powershell.exe*Stop-Process*obs*` are brittle
-  in principle. But no friction-log entry or ticket records a rule or hook
-  that let a bad command through or blocked a good one.
+- **Fragility.** It is real, and narrow. Session transcripts, not the
+  friction log, record the blocks. Since 2026-12-01, `block-dangerous-git.sh`
+  refused 438 pushes with "cannot tell where to (a cd …)", because it reads
+  the word `cd` inside a quoted argument as a command. #2847 now fixes that
+  one reader with the quote-aware tokenizer `block-footguns.py` already uses
+  (`footgun_tokenize.py`), and #2639 fixes the same thing in
+  `fast-forward-primary.sh`.
 
-A rewrite into one engine would touch every guard and its tests in order to
-fix a cost that hasn't shown up.
+A rewrite into one engine would touch every guard and its tests. The measured
+misfires come from one quote-blind splitter, which a shared tokenizer fixes.
 
-Revisit when a rule or hook is seen misfiring, or when hook time shows up in
-a measured session.
+Revisit if misfires still appear after the hooks share the tokenizer, or when
+hook time shows up in a measured session.
 
 ## Prior requests
 
-- #2847 — "Evaluate unifying hooks and settings.json globs into one Rust AST policy engine (flow-guard)" (closed 2026-12-15, Chris)
+- #2847 — "Evaluate unifying hooks and settings.json globs into one Rust AST policy engine (flow-guard)" (2026-12-15, Chris: engine rejected; reopened, narrowed to the git guard's quote-blind `cd` check)

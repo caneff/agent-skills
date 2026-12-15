@@ -21,10 +21,11 @@ All of that came before spec #2773 changed the rules, which landed on
 - Vendored skills are exempt (#2778). `humanizer`, `visual-plan`,
   `visual-recap` and `prompt-master` are whole again.
 
-The loop has also ended. On 2026-12-15 the exceptions list held one entry,
-`tests/all.sh`, kept whole. With nothing owed, no more split commits are
-coming. What the cap costs from here is one reasoned line for each file that
-crosses 20 KB, and it keeps flagging new files that grow past it.
+The cap still costs something inside feature work. On 2026-12-15, after the
+reform, seven files tripped it in that day's sessions, and two feature PRs
+split a test file to get under it (#2884, #2887). 56 capped files sit within
+15% of the cap. #2844 now lets such a change list the file as owed instead,
+so the split waits for the standing ratchet ticket.
 
 The real damage was the unclean splits already in the tree. #2878 (source
 modules) and #2879 (test files) repair or refold them. Deleting the cap would
@@ -35,5 +36,5 @@ kept-whole lines pile up with no reasons worth reading.
 
 ## Prior requests
 
-- #2844 — "Evaluate killing the 20 KB file-size ratchet" (closed 2026-12-15, Chris)
+- #2844 — "Evaluate killing the 20 KB file-size ratchet" (2026-12-15, Chris: deletion rejected; reopened, narrowed to listing a crossed file as owed)
 - #2841 — "Design: how to split tests/all.sh under the file-size cap" (closed 2026-12-15: kept whole is an end state)
