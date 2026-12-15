@@ -23,9 +23,9 @@ def section(doc, heading):
 
 
 def test_no_memory_rules_source_left():
-    for rel in ("SKILL.md", "agents.py", "references/loop.md"):
+    for rel in ("SKILL.md", "agents.py", "box_caps.py", "references/loop.md"):
         assert "memory" + " rules" not in text(rel), rel
-    assert "OPERATIONS.md" in text("agents.py")
+    assert "OPERATIONS.md" in text("box_caps.py")
     assert "OPERATIONS.md" in text("references/loop.md")
 
 

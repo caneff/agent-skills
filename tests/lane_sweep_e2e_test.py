@@ -7,7 +7,7 @@ drain reaches, not through a private helper:
 - `loop.py box` and `loop.py dispatch` refuse `--add-gb`, and `loop.py` has
   no `announce`, `resolve_via_binary`, `admit` or `refill` left (#1761);
 - `loop.py` dispatches each subcommand through its own handler, and the
-  agent counting it used to hold lives in `agents.py`, with `loop.py` under
+  agent counting it used to hold lives in `agents.py` and `box_caps.py`, with `loop.py` under
   1000 lines (#1769, #1770);
 - one heading rule: a heading indented up to three spaces is a heading and
   one indented four is not, read the same way by `frontier`'s blocker reader
@@ -103,9 +103,10 @@ def test_loop_keeps_no_removed_function_and_no_agent_counting():
         assert not hasattr(loop, gone), gone
     assert len(LOOP.read_text().splitlines()) < 1100
     import agents
+    import box_caps
 
+    assert hasattr(box_caps, "box_check") and not hasattr(loop, "box_check")
     for moved in (
-        "box_check",
         "_proc_start",
         "count_agent_processes",
         "count_working_herdr_agents",

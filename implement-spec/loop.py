@@ -13,7 +13,7 @@ whether a landing was a hub landing, whether the box has room for one more
 worker, which live slots still have a pane behind them, how many free slots a
 declared parallel job leaves, and which live workers a resumed controller owes
 a message. The counting and the herdr probe behind `box`, `dispatch` and
-`sweep` live in `agents.py`.
+`sweep` live in `agents.py`, and the box's caps in `box_caps.py`.
 
 The hold rules live in `holds.py`, the seat and core-room rules in
 `seat_box.py`, a landing's tail in `landing.py`, the sweep in `sweep_view.py`
@@ -32,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 
 import agents
+import box_caps
 import closure as closure_mod
 import runfile
 from dispatch_view import (
@@ -56,7 +57,7 @@ def cmd_seat(args):
 
 def cmd_box(args):
     count, counter, _working, _unlisted = agents.agent_count(args)
-    verdict = agents.box_check(
+    verdict = box_caps.box_check(
         count, args.committed_gb, counter=counter, live=args.live
     )
     if not verdict["ok"]:
@@ -133,14 +134,14 @@ def cmd_dispatch(args):
         print(render_dispatch([], held, args.run, repo))
         return 0
     live = len(unsettled)
-    room, refusals = agents.box_room(
+    room, refusals = box_caps.box_room(
         count, args.committed_gb, cores["room"], counter, live
     )
     if refusals:
         for refusal in refusals:
             print(f"loop.py: {refusal}", file=sys.stderr)
         return 1
-    print(agents.render_peak(count, live, room, working, unlisted))
+    print(box_caps.render_peak(count, live, room, working, unlisted))
     state = frontier(candidates, unsettled, holds)
     picked, notes = picks(state, room, holds)
     lines = render_dispatch(picked, state["held"] + notes, args.run, repo)
@@ -254,7 +255,7 @@ def build_parser():
     box.add_argument("--committed-gb", type=float, required=True)
     box.add_argument(
         "--live",
-        type=agents.live_count,
+        type=box_caps.live_count,
         required=True,
         help="workers already running, each held at its peak; "
         "0 is a count you took, not a default",
