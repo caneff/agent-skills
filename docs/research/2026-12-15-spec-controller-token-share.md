@@ -110,3 +110,53 @@ recurring step:
 
 The counts come from heuristic step labels, ±2 per step. Loops make command
 counts slight undercounts.
+
+## Across the whole chain
+
+The same split, run on every session kind since 2026-12-01. Two rules are
+reported:
+
+- **N:** this note's rule. An orchestration tool named anywhere in a Bash
+  command counts as mechanical.
+- **R:** stricter. The tool must be the command run; `git`/`gh` read verbs
+  count as judgment; `sed`/`cat`/`grep` of procedure docs count as mechanical.
+
+N reproduces the controller figures above.
+
+| Session kind | Sessions | Mean turns | Mean context | Mechanical weighted, N / R |
+| --- | ---: | ---: | ---: | ---: |
+| Spec controller | 4 | 131–268 | 168–204k | 44–52% |
+| Spec slice worker | 17 | 41 | 101k | 47% / 34% |
+| Spec-run diff-reviewer | 12 | 15 | 81k | 25% / 18% |
+| Spec-run fanout, fix and end-to-end workers | 7 | 29 | 101k | 17% / 16% |
+| Standalone `/implement` worker | 8 | 49 | 166k | 53% / 41% |
+| `drain` `/implement` worker | 8 | 42 | 152k | 42% / 38% |
+| Reviewers under `/implement` and `drain` | 48 | 11–13 | 45–47k | 27–37% / 26–30% |
+| `multi-axis-code-review` orchestrating window | 9 | 10 | 143k | 53% / 40% |
+| `drain` headless chooser and extra-runs judge | 16 | 2–3 | 39k | about 0% (R) |
+
+As a share of total cost:
+
+- **Spec run:** mechanical is 43% (N) or 36% (R) of the whole run. The
+  controller holds about 22 points and slice workers about 16.
+- **`drain` ticket:** 37% (N) or 34% (R).
+- **Standalone ticket:** 49% (N) or 38% (R).
+- **Review overall** is about 27% of a ticket and mostly judgment. Its
+  mechanical part is reading the brief and `review_ledger`, in short
+  low-context sessions.
+
+The top mechanical commands in workers are:
+
+- `git add`, `git fetch` and `git commit`;
+- `job-run`, `review_ledger` and `pr_settle`;
+- `SendMessage`, `Skill` loads and skill-doc reads.
+
+Each runs at 100–170k context per turn.
+
+Caveats:
+
+- Samples are 8 sessions per kind, evenly spaced by date and biased toward
+  finished sessions.
+- A reviewer reading a changed `SKILL.md` under review counts as prose
+  loading here.
+- The method and scripts were one-off, in the session scratchpad.
