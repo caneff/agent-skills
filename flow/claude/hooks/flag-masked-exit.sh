@@ -11,8 +11,8 @@
 # The same two shapes inside the quoted script of `bash -c` / `sh -c`, which
 # `block-footguns.py --c-scripts` reads out, are flagged too (#2362).
 # It denies the call (#2628): the answer is a `permissionDecision: deny` whose
-# reason names the shape and the form that works (SHELL-SAFETY.md § Reading a
-# gate exit status holds it), on every call, never once per
+# reason names the shape and the form that works (the "Reading a gate exit status"
+# section of flow/claude/SHELL-SAFETY.md holds it), on every call, never once per
 # session (the slip recurs within a session). Allowed, and silent: a pipe in a
 # call that sets `pipefail`, a call that reads `PIPESTATUS`, a trailing command
 # after `set -e` or after the status is saved, and any command that is not a
