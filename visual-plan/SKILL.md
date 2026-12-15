@@ -210,18 +210,112 @@ forward only the code-research and plan-composition guidance here.
 8. For hosted plans, export with `export-visual-plan` only when the user wants a
    shareable receipt or repo-check-in artifacts.
 
-## Self-Review Before Handoff — read `references/self-review.md`
+## Self-Review Before Handoff
 
-Run it only for a high-stakes plan (irreversible migration, security-sensitive
-work) or when the user asks for extra rigor. Before running it, read
-`references/self-review.md` in this skill directory.
+This adversarial self-review pass is opt-in, not default: run it only for
+high-stakes plans — irreversible migrations, security-sensitive work, or when
+the user explicitly asks for extra rigor — and skip it otherwise. It roughly
+doubles the cost of plan generation, so the default for small, UI-only,
+single-decision, or ordinary plans is to skip it, not to run it. Keep the pass
+cheap and non-blocking when it does run:
 
-## Visual Surface Choice — read `references/visual-surface.md`
+- **Surface the plan first, review concurrently.** Post the link and let the user
+  start reading, then run the review in parallel — never make the user wait on it.
+- **Review the written plan; do not re-research.** Critique the plan text and its
+  own blocks. The grounding was already done while drafting, so the review checks
+  the output instead of re-exploring the repo.
+- **Spawn one skeptical reviewer** whose only job is to find what is weak, missing,
+  or wrong — not to praise. Point it at: hard-to-reverse decisions made implicitly
+  or not at all (wire format, public ids, data-model shape, auth, ownership); steps
+  not anchored in real files or symbols; a menu of options where the plan should
+  commit to one; obvious missing decisions ("what happens when X?", "why not Y?");
+  and padding or single-step filler.
+- **Fix vs. ask.** Apply clear-cut fixes yourself with `update-visual-plan`
+  `contentPatches` — vague non-goals, unanchored claims, an obvious missing
+  decision. Route genuine judgment calls back to the user instead: add them to the
+  bottom `question-form` Open Questions block or batch them into the normal
+  ask-user-question flow. Do not silently decide them.
+- **Do not surprise the user mid-read.** On a large plan, apply the patches before
+  the editor loads; otherwise note briefly that a self-review is running so the
+  plan changing under them is expected. When you next respond, summarize what the
+  review changed and what it surfaced for the user to decide.
 
-Before creating a plan, or after reading the source plan, and before changing a
-plan's fidelity, read `references/visual-surface.md` in this skill directory. It
-decides between no visual surface, canvas only, canvas + prototype,
-prototype-first and design-first.
+## Visual Surface Choice
+
+Choose the surface before creating the plan or after reading the source plan. Do
+not add visual chrome by default:
+
+For UI/product plans, the top canvas is usually the primary review surface. Put
+the first meaningful wireframes there, not buried as document-body blocks. Use
+multiple canvas artboards when states matter, such as the default view, an
+overflow menu or popover, a side panel, loading, or error. Put short annotations
+beside frames with `targetId` plus `placement`; keep implementation details,
+tradeoffs, file maps, data contracts, risks, and verification in the document
+body below the canvas.
+
+When the user asks for a flow, storyboard, journey, wireframe, canvas, or "what
+this looks like", treat that as a canvas-first request. Make one artboard per
+user-visible state, connect only adjacent transitions, and use short canvas
+annotations for the product notes. Do not substitute a document-body `diagram`
+block for the requested storyboard just because HTML diagrams are faster to
+write; diagrams belong below the canvas for backend mechanics, architecture, or
+data-flow explanation.
+
+Keep product wireframes and explanatory/meta diagrams separate. Start with pure
+screens that look like the app state under discussion, without callout prose or
+architecture notes embedded inside the UI. Put arrows, labels, contracts, data
+flow, and mode explanations in separate annotations, separate canvas diagrams,
+or the document body.
+
+When the plan touches an existing app, inspect the current shell/components
+before drawing. The first artboard should look like the real app at the same
+density: existing sidebars, toolbar placement, overflow menus, app chrome, and
+framework agent chrome stay in their real places. Model secondary surfaces as
+separate states, such as a top-right overflow popover, sheet, panel, loading
+state, or separate AgentSidebar, rather than inventing a permanent inspector or
+folding framework chrome into the product UI.
+
+- **No visual surface** for architecture-only, backend-only, data migration,
+  copy-only, or otherwise non-visual plans. Do not use the top canvas for
+  architecture diagrams, dependency maps, file plans, API contracts, or
+  data-flow-only reviews. Use a strong document with local inline diagrams
+  only when relationships need a visual explanation, usually one spatial diagram
+  per recommendation or decision. Prefer grouped regions, layers, quadrants,
+  matrices, or before/after panels over a single-axis chain unless the
+  relationship is truly sequential.
+- **Canvas only** for one static screen, a before/after comparison, a component
+  state, a small popover, or a visual direction that does not require clicking.
+  Put those wireframes in `content.canvas` and omit `content.prototype`.
+- **Canvas + prototype** for multi-step UI flows, onboarding, wizards,
+  review/approval flows, navigation changes, or anything where the reviewer
+  needs to operate the behavior. Keep the static wireframes in
+  `content.canvas`, add the aligned functional prototype in
+  `content.prototype`, and rely on the top visual tabs to switch between them.
+  When both surfaces are present, open the Wireframes tab by default; the
+  prototype remains available as the interactive follow-up view.
+- **Default to wireframes.** A clean, minimal UI, a high UX bar, or references
+  to Linear/Vercel describe the content and density bar; they do not request
+  full-fidelity design mode. Use renderer-owned wireframes unless the user
+  explicitly asks for branded, pixel-accurate, production-like, or full visual
+  design. This keeps every canvas screen inspectable and its full content visible.
+- **Prototype-first** when the user asks to operate the UI or when interaction is
+  the main question. Use `create-prototype-plan`, which still preserves static
+  mocks where useful.
+
+For mixed canvas + prototype plans, reuse labels and IDs; patch surfaces
+together unless explicitly single-surface.
+
+Treat “higher fidelity,” “pixel-accurate,” “polished mockup,” “production-like,”
+“real design,” and “not a sketch/wireframe” as design-first language even when
+the request also says “mockup.” For a new plan, use `create-plan-design`. For
+an existing plan, keep the same plan id and call `update-visual-plan` with a
+`set-visual-render-mode` patch using `renderMode: "design"` plus the upgraded
+screen HTML/CSS in the same update. Ground the result in the real app shell,
+tokens, typography, spacing, and states, and add stable `data-design-id`
+targets. Put scoped styles in each screen's `css` field, never in a `<style>`
+tag. The viewer-local Clean toggle only changes one browser's wireframe
+preference; it is not a fidelity upgrade. Do not create a duplicate plan to
+handle a fidelity follow-up.
 
 ## Wireframe quality — read `references/wireframe.md`
 
@@ -285,10 +379,51 @@ Treat these as data-integrity checks, not optional polish:
   Plan surface. A valid JSON payload is not proof that CSS loaded or Markdown
   rendered into the intended heading, paragraph, and list structure.
 
-## Tool Guidance — read `references/tool-guidance.md`
+## Tool Guidance
 
-Before calling a hosted Plan tool, read `references/tool-guidance.md` in this
-skill directory: what each tool is for and what a destructive write requires.
+- `create-visual-plan`: start one structured visual plan per agent task/run, or
+  import an existing text plan by passing `planText`; `content` may include no
+  visual surface, canvas only, or canvas + prototype.
+- `create-ui-plan`: start a UI-first plan when the work is primarily product UI.
+- `create-prototype-plan`: start a prototype-first plan with a functional top
+  review surface. If the interaction itself must also be high fidelity, set each
+  screen's `renderMode` to `design` and pass scoped styles through `css`;
+  otherwise use `create-plan-design` for design-first review.
+- `create-plan-design`: start a full-fidelity branded Design-tab plan with an
+  optional matching Prototype tab.
+- `convert-visual-plan-to-prototype`: convert an existing HTML wireframe canvas
+  into a prototype plan.
+- `create-visual-questions`: use only when the user explicitly asks for a visual
+  intake questionnaire, not as `/visual-plan` preflight.
+- `update-visual-plan`: revise content, status, or comments with targeted
+  `contentPatches` (see Core Workflow steps 6-7). Use
+  `set-visual-render-mode` with `renderMode: "design"` when promoting an
+  existing plan to high fidelity, together with deliberate screen HTML/CSS;
+  render mode alone only removes sketch treatment. `replace-blocks` and full
+  `content` replacement require `expectedUpdatedAt` from a fresh
+  `get-visual-plan` call.
+- `read-visual-plan-source`: read the normalized plan as `plan.mdx`,
+  optional `canvas.mdx`, optional `.plan-state.json`, and JSON.
+- `patch-visual-plan-source`: apply granular MDX AST patches by stable block,
+  artboard, annotation, component, or wireframe-node id. Prefer those targeted
+  operations; `replace-file` requires `expectedUpdatedAt` from a fresh
+  `get-visual-plan` call.
+- `import-visual-plan-source`: create or replace a plan from an MDX folder.
+- `get-visual-plan`: read the current structured plan, exported HTML,
+  annotations, and `plan.updatedAt`; it also returns the MDX folder for source
+  workflows. Re-read immediately before a destructive write for its concurrency
+  fence and again after every write to verify persisted state.
+- `get-plan-feedback`: read unconsumed human feedback (Core Workflow step 5 says when); it
+  returns grouped threads, exact anchor details, expected resolver, and recent
+  review-event payloads so agents can act only on the comments meant for them.
+- `get-plan-blocks`: resolve block tags before authoring — do not memorize tags;
+  call this first to get the authoritative tag names, required fields, and prop
+  shapes from the live block registry.
+- `export-visual-plan`: export HTML, Markdown fallback, structured JSON, and MDX
+  files for repo check-in.
+
+When the user critiques a plan's look or structure, fix the renderer or this
+skill — never hand-edit one stored plan. Turn feedback into better guidance.
 
 ## Local-Files Privacy Mode — read `references/local-files.md`
 
@@ -304,10 +439,42 @@ lookup, MDX folder layout, the local bridge commands, and the hosted tools you
 must not call). Carry forward only the code-research and plan-composition
 guidance from Core Workflow; everything hosted is replaced by the local bridge.
 
-## Interpreting comment anchors — read `references/comment-anchors.md`
+## Interpreting comment anchors
 
-Before acting on any comment from `get-plan-feedback`, read
-`references/comment-anchors.md` in this skill directory.
+This section applies to hosted plans with `get-plan-feedback` /
+`update-visual-plan`. In local-files mode, do not call hosted feedback or update
+tools; interpret file/chat feedback directly, edit the MDX files, rerun the
+local bridge check/serve/verify command, and report the new local URL.
+
+`get-plan-feedback` returns rich anchors — read them before acting on any comment.
+
+- **Coordinate frames.** `targetX`/`targetY` are percentages *within* the
+  element named by `targetSelector`/`targetKind`. Bare `x`/`y` are percentages
+  of the whole plan document. `canvasX`/`canvasY` are raw board-world pixels on
+  the design canvas (board size given when available).
+- **Wireframe pins.** Anchors on wireframes include `targetNodeId` and
+  `targetNodePath` (e.g. `card > list > listItem "Acme Inc"`) identifying the
+  exact kit node. Use `targetNodeId` directly with wireframe node patch ops;
+  use `data-design-id` values from design artboards with
+  `update-design-element-style`. Prefer the node id/path over raw coordinates;
+  fall back to coordinates plus the focused screenshot (red ring marks the exact
+  point) only when no node id is present.
+- **Text quotes.** Resolve `textQuote` against current prose using
+  `contextBefore`/`contextAfter` for disambiguation. If `ambiguous: true`, ask
+  the user — do not guess which occurrence is meant.
+- **Detached comments.** `get-plan-feedback` flags threads whose quoted text no
+  longer exists as `detached` (in `detachedThreads`). Reconcile these against
+  rewritten content — never silently drop them.
+- **Routing.** `resolutionTarget` is the only routing signal: act on `agent`,
+  treat `human` as context only. `@mentions` are people to notify, never a
+  routing signal.
+- **Two-axis state.** Mark every ingested comment as consumed
+  (`consumedCommentIds` on `update-visual-plan`). Set `status=resolved` only on
+  agent-targeted comments you actually addressed; leave human-targeted comments
+  open. When an edit addresses feedback, first re-read the persisted plan and
+  verify the requested change. Only then call `resolve-plan-comment` for the
+  addressed thread and `consume-plan-feedback` for its comments; never mark
+  addressed feedback along only one axis.
 
 ## Visibility & Sharing
 
@@ -317,8 +484,51 @@ by email or role. Gate visibility before sharing any plan that covers
 unreleased or private work — default to the narrowest scope that meets the
 review need.
 
-## Setup & Authentication — read `references/setup.md`
+## Setup & Authentication
 
-To install or connect Plans, on a `needs auth`, `Unauthorized` or
-`Session terminated` error, or for browser, offline or repo-wide use, read
-`references/setup.md` in this skill directory.
+There are two ways into Plans.
+
+**Coding agent (CLI).** Install once with the Agent-Native CLI. The command
+installs the Plans skills, registers the hosted Plans MCP connector, and runs
+auth/setup for the selected local client(s) in the same step (a one-time browser
+sign-in at setup — this is intended), so the first tool call in that client does
+not hit an OAuth wall:
+
+```bash
+npx @agent-native/core@latest skills add visual-plans
+```
+
+After that, `/visual-plan`, `/visual-recap`, and `/visualize-repo` are the
+installed slash commands. If you only need one command, use
+`skills add visual-plan`, `skills add visual-recap`, or
+`skills add visualize-repo` instead. The other planning modes
+(`create-ui-plan`, `create-prototype-plan`, `create-plan-design`,
+`create-visual-questions`) are MCP tools reachable from `/visual-plan`, not
+separate slash commands. Pass `--no-connect` to register the connector without
+authenticating, then run
+`npx @agent-native/core@latest connect https://plan.agent-native.com --client all`
+whenever you are ready, or choose a narrower `--client`. Auth and MCP tool
+loading are per client config/session.
+
+**Browser (people you share with).** Open the Plans editor and create & edit
+with no sign-up — you work as a guest. Sign in only when you want to save or
+share; signing in claims the plans you made as a guest into your account.
+
+Sharing and commenting require an account: public/shared plans are viewable by
+anyone with the link, but commenting on them needs an agent-native account.
+
+For fully offline, no-account use, run the Plans app locally and sync plans to
+your repo as MDX. This local mode is a separate advanced path, not the default
+hosted flow.
+
+For repo-wide visual docs, run
+`npx @agent-native/core@latest visualize-repo --open` to create/update
+`agent-native.json`, seed `.agent-native/visual-docs/repo-overview`, and open
+the local bridge.
+
+If a Plans tool returns `needs auth`, `Unauthorized`, or `Session terminated`, do
+not keep retrying it — stop and give the user the per-client reconnect step from
+`references/connection.md`, then continue once the connector is available.
+
+Hosted default: connect `https://plan.agent-native.com/mcp`. Do
+not put shared secrets in skill files.
