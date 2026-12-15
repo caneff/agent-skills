@@ -455,4 +455,4 @@ def test_hand_off_open_fails_when_the_tab_cannot_be_brought_forward(tmp_path):
 def test_template_card_is_not_stretched_to_the_image_height():
     template = (HERE / "reference" / "template.md").read_text()
     assert "align-items: stretch" not in template
-    assert "gap: 20px; align-items: flex-start;" in template
+    assert re.search(r"display: flex;[^\"]*align-items: flex-start;", template)

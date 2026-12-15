@@ -319,7 +319,7 @@ def test_edit_without_a_revision_comment_is_refused_before_any_request(
 ):
     result = run_edit(endpoint, lmd, tmp_path, values=values, comment=None)
     _assert_refused(result, "values.comment", "revision comment")
-    assert lmd.requests == []  # no browser tab opened, nothing fetched
+    assert lmd.requests == []
 
 
 def test_edit_refuses_an_unfilled_image_placeholder_and_a_bad_id(

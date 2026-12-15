@@ -2,10 +2,10 @@
 """Pull title/author/rules from a SudokuPad link or id.
 
 Usage: extract_puzzle.py <sudokupad-url-or-id>
-Prints JSON {title, author, rules, dropped_rules, solution, layout} to stdout. `solution` is
-the puzzle's embedded solution string (row-major digits, as SudokuPad stores
-it), or null when the puzzle carries none. `rules` leaves out paragraphs about
-solution checking; `dropped_rules` lists them (empty when none). Exits non-zero if fetch/decode fails.
+Prints JSON {title, author, rules, dropped_rules, solution, layout} to stdout.
+`solution` is the puzzle's embedded solution string (row-major digits, as
+SudokuPad stores it), or null when the puzzle carries none. `rules` leaves out
+paragraphs about solution checking; `dropped_rules` lists them (empty when none). Exits non-zero if fetch/decode fails.
 
 The API returns an lz-string(base64) blob prefixed with a format tag ("scl").
 Two payload shapes exist: SudokuMaker exports are valid JSON with the fields
@@ -61,11 +61,15 @@ def layout_hint(rules_text):
     return "one" if h > IMG_H else "two"
 
 
-# A paragraph is about solution checking when a checking verb is followed within a few words by
-# the solution or answer (the puzzle telling solvers the grid checks their answer). Chris has the LMD page leave
-# that out (#2635): LMD's own answer box does the checking.
+# A paragraph is about solution checking when a checking word sits within a few words of the
+# solution or answer, in either order, or when it says the grid turns green. Chris keeps that
+# off the LMD page (#2635): LMD's own answer box does the checking.
+_CHECK = r"(?:check|verif|validat)\w*"
+_SOLUTION = r"(?:solution|answer)s?"
 _CHECKS_SOLUTION = re.compile(
-    r"\b(?:check|verif|validat)\w*\W+(?:\w+\W+){0,3}?(?:solution|answer)s?\b", re.I
+    rf"\b{_CHECK}\W+(?:\w+\W+){{0,3}}?{_SOLUTION}\b"
+    rf"|\b{_SOLUTION}\W+(?:\w+\W+){{0,3}}?{_CHECK}\b",
+    re.I,
 )
 _CHECK_GREEN = re.compile(r"\b(?:turns?|goes|go) green\b", re.I)
 
@@ -73,11 +77,9 @@ _CHECK_GREEN = re.compile(r"\b(?:turns?|goes|go) green\b", re.I)
 def split_rules(rules_text):
     """(kept rules text, [dropped paragraphs]): paragraphs about solution checking are dropped."""
     kept, dropped = [], []
-    for para in rules_text.split("\n\n"):
-        about_checking = bool(
-            _CHECK_GREEN.search(para) or _CHECKS_SOLUTION.search(para)
-        )
-        (dropped if about_checking else kept).append(para)
+    for para in re.split(r"\r?\n[ \t]*\r?\n", rules_text):
+        about = _CHECK_GREEN.search(para) or _CHECKS_SOLUTION.search(para)
+        (dropped if about else kept).append(para)
     return "\n\n".join(kept), dropped
 
 
@@ -117,6 +119,8 @@ def main():
     if not out["rules"]:
         sys.exit("no rules field found in puzzle data")
     out["rules"], out["dropped_rules"] = split_rules(out["rules"])
+    if not out["rules"]:
+        sys.exit("every rules paragraph is about solution checking: nothing left for the page")
     out["layout"] = layout_hint(out["rules"])
     print(json.dumps(out, indent=2, ensure_ascii=False))
 

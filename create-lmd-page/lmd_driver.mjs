@@ -26,7 +26,8 @@
 // choice and its date fields included, goes back as the form served it; it never visits the puzzle page, so
 // it never activates. --values holds any of "title", "code", "difficulty", "labels", "freetags",
 // "codedescr_en", checked as for a create, and "comment", the revision comment (a non-empty string) LMD requires
-// to change an active puzzle (#1890) and the edit therefore always needs (#2635), refused before any request; "sudoku" is refused, as the edit form has none. It prints
+// to change an active puzzle (#1890); every edit needs one, and one without is refused before any request
+// (#2635). "sudoku" is refused, as the edit form has none. It prints
 // {"puzzle_id", "puzzle_url", "image_id" (only with a new image), "html"}. A failure once an image was
 // uploaded or "Change" was clicked prints the {"failed", "uploaded", "image_id", "submitted"} record below.
 // The caller re-archives the puzzle afterwards (create-lmd-page/reference/edit-live-page.md).

@@ -142,3 +142,26 @@ def test_main_without_a_checking_paragraph_drops_nothing(monkeypatch, capsys):
 )
 def test_split_rules_keeps_a_rule_that_only_mentions_the_word(para):
     assert extract_puzzle.split_rules(para) == (para, [])
+
+
+@pytest.mark.parametrize(
+    "para",
+    [
+        "Solution checker: this puzzle has a solution checker.",
+        "Unique solution, checked by the software.",
+        "The grid turns green when it is solved.",  # only the green rule matches this
+    ],
+)
+def test_split_rules_drops_other_wordings_of_solution_checking(para):
+    assert extract_puzzle.split_rules(f"{SHORT}\n\n{para}") == (SHORT, [para])
+
+
+def test_split_rules_splits_on_crlf_blank_lines():
+    kept, dropped = extract_puzzle.split_rules(f"{SHORT}\r\n\r\n{CHECKING}")
+    assert (kept, dropped) == (SHORT, [CHECKING])
+
+
+def test_main_exits_when_every_paragraph_is_about_checking(monkeypatch, capsys):
+    blob = json.dumps({"metadata": {"title": "T", "rules": CHECKING}})
+    with pytest.raises(SystemExit, match="nothing left"):
+        _run_main(monkeypatch, capsys, blob)
