@@ -15,6 +15,7 @@ mod failed_read;
 mod git_timeouts;
 mod hooks;
 mod hooks_foreign;
+mod hooks_husky;
 mod hooks_push;
 mod integration;
 mod needs_info;

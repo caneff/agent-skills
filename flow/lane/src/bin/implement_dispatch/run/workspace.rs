@@ -21,6 +21,13 @@ pub(super) fn create(site: &Site, default: &str, base: &Base, home: &str, claim:
         git_mutation_timeout(),
     );
     claim.step("git worktree add", wa, None)?;
+    // A relative `core.hooksPath` (husky's `.husky/_`) names a different dir in
+    // every worktree, none of them guarded (#2499): point this worktree at the
+    // primary's, where the guard is installed. Scoped to the worktree, so the
+    // primary and every other worktree keep resolving as they did.
+    if relative_hooks_path(&primary).is_some() {
+        claim.step("pointing the workspace at the guarded hooks dir", share_hooks_dir(&primary, &wt.to_string_lossy()), None)?;
+    }
     // A lockfile at the worktree's root gets its own `node_modules` before
     // anyone is handed the tree (#1624): a bare worktree fails `Cannot find
     // package` or, worse, resolves the primary checkout's by walking up and
