@@ -157,7 +157,7 @@ def ready_counts():
             res[label] = int(n) if n.isdigit() else None
         return short, res
 
-    with ThreadPoolExecutor(8) as ex:
+    with ThreadPoolExecutor(4) as ex:
         _ready["data"] = dict(ex.map(one, active_repos()))
     _ready["at"] = time.time()
     return _ready["data"]
@@ -192,8 +192,41 @@ def drains():
     # alive first, then most recent activity (two stable sorts)
     out.sort(key=lambda x: x["last_event"]["ts"] if x["last_event"] else "", reverse=True)
     out.sort(key=lambda x: x["state"] != "alive")
+    repos = ready_counts()
+    by_path = {r["path"]: r.get("gh") for r in repos.values()}
+    for d in out:
+        d["gh"] = by_path.get(d["repo"])
     return {"now": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "drains": out,
-            "repos": ready_counts(), "ready_at": _ready["at"]}
+            "repos": repos, "ready_at": _ready["at"]}
+
+
+_issues = {}
+
+
+def issue(gh, n):
+    key = (gh, n)
+    hit = _issues.get(key)
+    if hit and time.time() - hit[0] < 120:
+        return hit[1]
+    raw = run(["gh", "issue", "view", str(n), "--repo", gh, "--json",
+               "number,title,state,labels,assignees,createdAt,updatedAt,body,comments,url"])
+    try:
+        j = json.loads(raw)
+    except Exception:
+        return {"error": raw[:300]}
+    last = j["comments"][-1] if j.get("comments") else None
+    blocked = re.findall(r"#(\d+)", (j.get("body") or "").split("## Blocked by", 1)[1]) \
+        if "## Blocked by" in (j.get("body") or "") else []
+    res = {"number": j["number"], "title": j["title"], "state": j["state"], "url": j["url"],
+           "labels": [l["name"] for l in j["labels"]], "created": j["createdAt"],
+           "updated": j["updatedAt"], "comments": len(j.get("comments") or []),
+           "body": re.sub(r"<!--.*?-->", "", j.get("body") or "", flags=re.S).strip()[:700],
+           "blocked_by": blocked[:8],
+           "last_comment": {"author": last["author"]["login"], "at": last["createdAt"],
+                            "body": re.sub(r"<!--.*?-->", "", last["body"], flags=re.S).strip()[:300]}
+           if last else None}
+    _issues[key] = (time.time(), res)
+    return res
 
 
 PAGE = r"""<!doctype html><html><head><meta charset=utf-8>
@@ -234,9 +267,15 @@ PAGE = r"""<!doctype html><html><head><meta charset=utf-8>
  .ctl{background:#2a3340;color:#e6e6e6;border:1px solid #3a4655;border-radius:6px;padding:4px 10px;cursor:pointer;font-weight:600}
  .ctl:hover{background:#344255}.ctl[disabled]{opacity:.35;cursor:not-allowed}
  #pop button{background:#2a3340;color:#e6e6e6;border:1px solid #3a4655;border-radius:6px;padding:4px 12px;margin-right:6px;cursor:pointer}
+ th.sortable{cursor:pointer;user-select:none} th.sortable:hover{color:var(--fg)}
+ .tk{border-bottom:1px dotted #8a919c;cursor:help}
+ #tip{display:none;position:fixed;z-index:20;width:460px;max-height:420px;overflow:hidden;background:#1d2128;border:1px solid #3a404a;
+  border-radius:10px;padding:12px 14px;box-shadow:0 10px 40px #000c;font-size:13px;pointer-events:none}
+ #tip .lbl{display:inline-block;margin:2px 4px 0 0;padding:0 6px;border-radius:8px;background:#2a3340;font-size:11.5px}
+ #tip .body{white-space:pre-wrap;color:#c8ccd2;margin-top:8px;max-height:170px;overflow:hidden;font-size:12.5px}
  h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:22px 0 4px}
 </style></head><body>
-<div id=stamp></div><div id=pop style="display:none;position:fixed;top:80px;left:50%;transform:translateX(-50%);width:640px;background:#1d2128;border:1px solid #3a404a;border-radius:10px;padding:14px 16px;z-index:10;box-shadow:0 10px 40px #000a"></div><div id=root></div>
+<div id=stamp></div><div id=tip></div><div id=pop style="display:none;position:fixed;top:80px;left:50%;transform:translateX(-50%);width:640px;background:#1d2128;border:1px solid #3a404a;border-radius:10px;padding:14px 16px;z-index:10;box-shadow:0 10px 40px #000a"></div><div id=root></div>
 <div id=bar><button id=prev>&larr;</button><span id=lab></span><button id=next>&rarr;</button></div>
 <script>
 const V=[["D","C's inbox on A's table, every repo, controls"],["A","Table: one row per drain"],["B","Timeline: swimlanes over the day"],["C","Inbox: what needs you first"]];
@@ -297,7 +336,7 @@ function C(){ // what needs Chris, then what's moving, then quiet drains
  let h=`<div class=wrap><h2>Needs you (${need.length+red.length})</h2>`;
  if(!need.length&&!red.length)h+=`<div class=mute>Nothing handed to you.</div>`;
  for(const d of red)h+=`<div class="card red"><b>${esc(d.short)}</b> drain ${esc(d.state)} <span class=mono>${esc(d.status_line)}</span><div class=mono>${esc(d.last_event?.text)}</div></div>`;
- for(const [d,b] of need)h+=`<div class="card need"><b>${esc(d.short)}</b> &middot; ${esc(b.what)} <span class=mute>${ago(b.ended)} ago</span><div>${linkify(b.outcome)}</div></div>`;
+ for(const [d,b] of need)h+=`<div class="card need"><b>${esc(d.short)}</b> &middot; ${tk(b.what,d.gh)} <span class=mute>${ago(b.ended)} ago</span><div>${linkify(b.outcome)}</div></div>`;
  h+=`<h2>Moving now</h2>`;
  for(const d of data.drains.filter(d=>d.state=="alive")){const b=inflight(d);
   h+=`<div class=card><b>${esc(d.short)}</b> <span class="pill alive">alive</span> <span class=mute>since ${hm(d.kv.started)}</span>
@@ -311,13 +350,20 @@ function C(){ // what needs Chris, then what's moving, then quiet drains
 
 function cmdFor(kind,short,path){return kind=="drain"
  ?`job-run --name drain-${short} --timeout 0 --memory 8G -- drain --repo ${path}`
- :`cd ${path} && claude "/triage"`}
+ :`herdr workspace create --cwd ${path} --label triage-${short} --focus\n# then herdr agent start (claude) in its pane and herdr agent prompt "/triage"  (sketch: exact start flags unchecked)`}
 function stub(kind,short,path){ // PROTOTYPE: shows the command, runs nothing
  pop.innerHTML=`<b>${kind=="drain"?"Start drain":"Start triage"}: ${esc(short)}</b>
   <div class=mute style="margin:6px 0">Prototype: this button runs nothing. The real one would run:</div>
   <pre class=mono style="white-space:pre-wrap;background:#0d0f12;padding:8px;border-radius:6px">${esc(cmdFor(kind,short,path))}</pre>
   <button onclick="navigator.clipboard.writeText(${esc(JSON.stringify(cmdFor(kind,short,path)))});this.textContent='copied'">Copy</button>
   <button onclick="pop.style.display='none'">Close</button>`;pop.style.display="block"}
+const tk=(str,gh)=>gh?esc(str).replace(/#(\d+)/g,`<span class=tk data-gh="${esc(gh)}" data-n="$1">#$1</span>`):esc(str);
+let sortK=null,sortDir=1;
+const SORTS={repo:(a,b)=>a.sh.localeCompare(b.sh),ready:(a,b)=>(a.ra??-1)-(b.ra??-1),
+ drain:(a,b)=>(a.rank-b.rank)||((a.last||"")<(b.last||"")?-1:1),inflight:(a,b)=>(a.b?a.b.started:"").localeCompare(b.b?b.b.started:""),
+ phase:(a,b)=>(a.phase||"").localeCompare(b.phase||""),done:(a,b)=>a.ended.length-b.ended.length};
+function sortBy(k){if(sortK==k){if(sortDir==-1){sortK=null;sortDir=1}else sortDir=-1}else{sortK=k;sortDir=1}render()}
+const th=(k,label)=>`<th class=sortable onclick="sortBy('${k}')">${label}${sortK==k?(sortDir==1?" &#9650;":" &#9660;"):""}</th>`;
 function D(){
  const p2s={};for(const [k,r] of Object.entries(data.repos))p2s[r.path]=k;
  const byRepo={};for(const d of data.drains)byRepo[p2s[d.repo]||d.short]=d;
@@ -328,15 +374,18 @@ function D(){
  const totalReady=Object.values(data.repos).reduce((n,r)=>n+(r["ready-for-agent"]||0),0);
  let h=`<div class=wrap style="max-width:none">${inbox}
   <h2>Repos &middot; ${totalReady} ready-for-agent &middot; ${data.drains.filter(d=>d.state=="alive").length} drains live <span style="text-transform:none;letter-spacing:0">(counts ${ago(new Date(data.ready_at*1000).toISOString())} old)</span></h2>
-  <table><tr><th>Repo</th><th>Ready</th><th>Drain</th><th>In flight</th><th>Phase / running now</th><th>Done this drain</th><th></th></tr>`;
- for(const sh of shorts){const r=data.repos[sh]||{},d=byRepo[sh],b=d&&inflight(d);const ra=r["ready-for-agent"],rh=r["ready-for-human"];
-  const path=r.path||d?.repo;const ended=d?d.bundles.filter(x=>x.ended):[];
+  <table><tr>${th("repo","Repo")}${th("ready","Ready")}${th("drain","Drain")}${th("inflight","In flight")}${th("phase","Phase / running now")}${th("done","Done this drain")}<th></th></tr>`;
+ const rows=shorts.map(sh=>{const r=data.repos[sh]||{},d=byRepo[sh];return{sh,r,d,b:d&&inflight(d),ra:r["ready-for-agent"],
+  rank:!d?3:d.state=="alive"?0:stateCls(d)=="failed"?1:2,last:d?.last_event?.ts,phase:d?.phase,ended:d?d.bundles.filter(x=>x.ended):[]}});
+ if(sortK)rows.sort((a,b)=>SORTS[sortK](a,b)*sortDir);
+ for(const {sh,r,d,b,ended} of rows){const ra=r["ready-for-agent"],rh=r["ready-for-human"];const gh=r.gh;
+  const path=r.path||d?.repo;
   h+=`<tr class=row data-n="${d?d.name:""}"><td><b>${esc(sh)}</b>${r.gh?`<div class=mute style="font-size:12px"><a href="https://github.com/${r.gh}/issues?q=is%3Aopen+label%3Aready-for-agent" target=_blank>${esc(r.gh)}</a></div>`:""}</td>
   <td><span style="font-size:18px;font-weight:700" class="${ra?"":"mute"}">${ra??"?"}</span>${rh?`<div class=warn style="font-size:12px">${rh} for you</div>`:""}</td>
   <td>${d?`<span class="pill ${stateCls(d)}">${esc(d.state)}${d.kv.rc&&d.kv.rc!="0"?" rc="+d.kv.rc:""}</span><div class=mute style="font-size:12px">${d.last_event?ago(d.last_event.ts)+" ago":""}</div>`:'<span class=mute>never</span>'}</td>
-  <td>${b?`${esc(b.what)}<br><span class=mute>${esc(b.pane)}</span> ${herdrBadge(b)}`:'<span class=mute>-</span>'}</td>
+  <td>${b?`${tk(b.what,gh)}<br><span class=mute>${esc(b.pane)}</span> ${herdrBadge(b)}`:'<span class=mute>-</span>'}</td>
   <td class=mono>${b?esc(d.phase||""):""}${b&&nowRunning(d)?`<div class=mute>&#9654; ${esc(nowRunning(d).slice(0,110))}</div>`:""}</td>
-  <td>${ended.map(x=>`<span class="${outcomeCls(x.outcome)}" title="${esc(x.outcome)}">${esc(x.what.split(" ")[0])}</span>`).join(" ")}</td>
+  <td>${ended.map(x=>`<span class="${outcomeCls(x.outcome)}">${tk(x.what.split(" ")[0],gh)}</span>`).join(" ")}</td>
   <td style="white-space:nowrap">${path?`<button class=ctl ${live(sh)?"disabled title='a drain is already running here'":""} onclick="event.stopPropagation();stub('drain','${esc(sh)}','${esc(path)}')">Drain</button>
    <button class=ctl onclick="event.stopPropagation();stub('triage','${esc(sh)}','${esc(path)}')">Triage</button>`:""}</td></tr>`;
   if(d&&open.has(d.name))h+=`<tr class=detail><td colspan=7><div class=mono>${esc(d.status_line)}</div>
@@ -347,6 +396,23 @@ function D(){
 function render(){if(!data)return;const v=V.find(x=>x[0]==cur)||V[0];lab.textContent=`${v[0]} (${v[1]})`;
  root.innerHTML={A,B,C,D}[v[0]]();stamp.textContent="PROTOTYPE · refreshed "+new Date().toLocaleTimeString();
  document.querySelectorAll("tr.row").forEach(r=>r.onclick=()=>{const n=r.dataset.n;open.has(n)?open.delete(n):open.add(n);render()})}
+const tipCache={};let tipKey=null;
+function placeTip(e){const w=480,h=tip.offsetHeight||300;let x=e.clientX+14,y=e.clientY+16;
+ if(x+w>innerWidth)x=e.clientX-w-10;if(y+h>innerHeight)y=Math.max(8,innerHeight-h-8);tip.style.left=x+"px";tip.style.top=y+"px"}
+function tipHtml(j){if(j.error)return`<span class=bad>${esc(j.error)}</span>`;
+ return`<div><b>#${j.number} ${esc(j.title)}</b></div>
+ <div class=mute style="margin-top:3px">${esc(j.state.toLowerCase())} · opened ${ago(j.created)} ago · updated ${ago(j.updated)} ago · ${j.comments} comments</div>
+ <div style="margin-top:4px">${j.labels.map(l=>`<span class=lbl>${esc(l)}</span>`).join("")}</div>
+ ${j.blocked_by.length?`<div class=warn style="margin-top:4px">blocked by ${j.blocked_by.map(n=>"#"+n).join(" ")}</div>`:""}
+ <div class=body>${esc(j.body)}</div>
+ ${j.last_comment?`<div class=mute style="margin-top:8px;border-top:1px solid #333;padding-top:6px"><b>${esc(j.last_comment.author)}</b> ${ago(j.last_comment.at)} ago: ${esc(j.last_comment.body)}</div>`:""}`}
+document.addEventListener("mouseout",e=>{const el=e.target.closest(".tk");if(el&&!(e.relatedTarget&&el.contains(e.relatedTarget))){tip.style.display="none";tipKey=null}});
+document.addEventListener("mouseover",async e=>{const el=e.target.closest(".tk");if(!el)return;
+ const key=el.dataset.gh+"#"+el.dataset.n;if(key==tipKey)return;tipKey=key;tip.style.display="block";placeTip(e);
+ if(!tipCache[key]){tip.innerHTML=`<span class=mute>loading #${esc(el.dataset.n)}…</span>`;
+  tipCache[key]=await (await fetch(`/api/issue?gh=${encodeURIComponent(el.dataset.gh)}&n=${el.dataset.n}`)).json()}
+ if(tipKey==key)tip.innerHTML=tipHtml(tipCache[key])});
+document.addEventListener("mousemove",e=>{if(tip.style.display=="block")placeTip(e)});
 async function poll(){try{data=await (await fetch("/api/drains")).json();render()}catch(e){stamp.textContent="fetch failed "+e}}
 poll();setInterval(poll,4000);
 </script></body></html>"""
@@ -354,7 +420,11 @@ poll();setInterval(poll,4000);
 
 class H(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path.startswith("/api/drains"):
+        if self.path.startswith("/api/issue?"):
+            from urllib.parse import parse_qs, urlparse
+            q = parse_qs(urlparse(self.path).query)
+            body, ctype = json.dumps(issue(q["gh"][0], int(q["n"][0]))).encode(), "application/json"
+        elif self.path.startswith("/api/drains"):
             body, ctype = json.dumps(drains()).encode(), "application/json"
         else:
             body, ctype = PAGE.encode(), "text/html; charset=utf-8"
