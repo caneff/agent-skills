@@ -9,6 +9,7 @@ set -uo pipefail
 
 PROGRESS_CAP=$((10 * 1024 * 1024))
 WAIT_INTERVAL=3
+# shellcheck disable=SC2034 # read by await_admit in job-run-admit.sh
 AWAIT_INTERVAL=${JOB_RUN_AWAIT_INTERVAL:-15}
 MAX_AWAIT=7200
 DEFAULT_TIMEOUT=3600
