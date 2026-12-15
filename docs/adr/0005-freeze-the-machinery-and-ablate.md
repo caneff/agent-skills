@@ -52,3 +52,17 @@ that tickets against the review and implement machinery are allowed again,
 restructures included, not only removals and bugs that block work. The friction
 log (`docs/agents/friction-log.md`) and the review ledger and its ablation stand
 unchanged, the same carve-out as the 2026-11-03 note.
+
+## Note, 2026-12-15: the ablation loop is dormant
+
+No ablation has run since 2026-11-14. `docs/agents/ablations.md` records two,
+both ended. This ADR's rule "a component with no escapes is deleted" has
+nothing behind it. Nothing records which hook block or gate failure was a real
+catch, so no component's escape count exists to test the rule against. Chris
+ruled in triage of #2853 that removal decisions are made by him, each week,
+from a cost report built from data that does exist. It gives, per hook and
+gate, blocks by reason from session transcripts, commits touching the
+component, and friction-log entries naming it (#2853, shown in the Sunday
+digest). Nothing is deleted or filed automatically. Measured the same day:
+agent-skills held 386 of about 1,022 tickets filed across Chris's repos from
+2026-12-01 to 12-15 (38%, against the Context's 77%).
