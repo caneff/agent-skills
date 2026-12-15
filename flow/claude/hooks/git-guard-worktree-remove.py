@@ -1,23 +1,22 @@
 #!/usr/bin/env python3
 """The forced `git worktree remove` calls in a command, for
 git-guard-destroyers-lib.sh (#2491). Reads the command on stdin; quoted text
-and heredoc bodies are data, as block-footguns.py's tokenizer reads them.
+and heredoc bodies are data, as footgun_tokenize.py reads them.
 
 Writes NUL-ended fields: per forced removal `C<dir>` for each `git -C`, `T<path>`
 for each target, `X<why>` when the target cannot be told, then `E`. A last `OK`
 says the scan finished, so a scan that did not run is never "no removal".
 """
 
-import importlib.util
 import sys
 from itertools import pairwise
 from pathlib import Path
 
-spec = importlib.util.spec_from_file_location(
-    "footguns", Path(__file__).resolve().with_name("block-footguns.py")
-)
-footguns = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(footguns)
+# The hook runs from another directory, maybe under `python3 -I`.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from footgun_hook_bypass import git_call
+from footgun_shell import launched, strip_heredocs
+from footgun_tokenize import commands, tokenize
 
 
 def forced(args):
@@ -52,7 +51,7 @@ def runs(words):
     """(command words, why its target cannot be told): `words` itself, and
     each command a `find -exec` in it runs."""
     yield words, None
-    run = footguns.launched(words)
+    run = launched(words)
     if run and Path(run[0]).name == "find":
         for i, word in enumerate(run):
             if word in ("-exec", "-execdir", "-ok", "-okdir"):
@@ -61,10 +60,10 @@ def runs(words):
 
 def removals(command):
     nested = []
-    tokens = footguns.tokenize(footguns.strip_heredocs(command), nested)
-    for simple, _, _ in footguns.commands(tokens):
+    tokens = tokenize(strip_heredocs(command), nested)
+    for simple, _, _ in commands(tokens):
         for words, why in runs(simple):
-            call = footguns.git_call(words)
+            call = git_call(words)
             found = call and removal_args(call[1], call[2])
             if not found:
                 continue
@@ -72,7 +71,7 @@ def removals(command):
             targets = forced(args)
             if targets is None:
                 continue
-            run = footguns.launched(words)
+            run = launched(words)
             prefix = words[: max(len(words) - len(run), 0)]
             git_options = run[1 : len(run) - len(call[2]) - 1]
             dirs = [b for a, b in pairwise(git_options) if a == "-C"]
