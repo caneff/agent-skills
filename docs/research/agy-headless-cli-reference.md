@@ -308,9 +308,9 @@ the evidence.
 Why no `--sandbox` (probed 2026-12-11): a `--sandbox` `agy` command cannot read
 `~/.agents/skills` and cannot reach the network, both of which an audit needs.
 
-Why `--mode accept-edits` (#2800): without a mode the shell still runs in a mount sandbox, with no
-network, `~/.ssh` shown empty and `~/.cache` and `/tmp` read-only (table under "Outside `auto`
-mode" below; the 2026-12-13
+Why `--mode accept-edits` (#2800): without a mode the shell still runs in a mount sandbox, with
+no network, `~/.ssh` shown empty and `~/.cache` and `/tmp` read-only (table under "Outside
+`auto` mode" below; the 2026-12-13
 [correction](2026-12-13-agy-full-sweep-measurement.md#correction-the-audits-shell-was-sandboxed-all-along)).
 
 Allow rules under that mode (probed 2026-12-14, `agy` 1.5.30, a `--settings` allow list of
@@ -341,9 +341,9 @@ session. So `audit_settings` adds `command(*)`; `ask` and `deny` rules still bea
 ### The audit's permissions (#2593)
 
 `agy_audit.audit_settings` passes `--settings` with the user's own `allow`, `deny` and `ask`
-rules, plus `command(*)`, `read_file(*)` and `mcp(*)` allowed. It adds no deny rule, and neither does the
-corpus walk (`agy_walk.walk_settings`), ruled 2026-12-14 (#2637). So the file tool can read
-any file, secret stores included; the walk alone refuses, after the run, a transcript that
+rules, plus `command(*)`, `read_file(*)` and `mcp(*)` allowed. It adds no deny rule, and
+neither does the corpus walk (`agy_walk.walk_settings`), ruled 2026-12-14 (#2637). So the file
+tool can read any file, secret stores included; the walk alone refuses, after the run, a transcript that
 names one. A settings file that cannot be read refuses the run.
 
 Probed 2026-12-13, `agy` 1.5.30, `gemini-4-neon-xhigh`, headless, against a user file that
@@ -417,7 +417,8 @@ dependencies` on a plain clone of sudoku-kit at `5d48667` finished on `agy` with
 `denied_actions` and no `BypassSandbox` call; its shell got replies from pypi.org. That run
 typed no `curl`, so the same `agy_audit.audit` launch was run once more: `curl` got HTTP 200
 and `pip-audit` with an empty `--cache-dir` answered and filled it. So `pip-audit` in an audit
-reaches pypi.org (#2730). One `fresh-eyes` bundle run and one `--walk` run each wrote a note.
+reaches pypi.org (#2730). The same launch told to create a file in `/tmp` with its file tool did
+so, with no `write_file` rule for `/tmp` (the box sets `allowNonWorkspaceAccess`). One `fresh-eyes` bundle run and one `--walk` run each wrote a note.
 
 ### The bypass check (#2637)
 

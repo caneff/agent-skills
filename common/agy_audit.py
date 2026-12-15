@@ -44,9 +44,9 @@ def user_permissions() -> dict:
 
 
 def audit_settings() -> str:
-    """This session's `--settings`: the user's rules, plus every command, every read and every
-    MCP tool allowed, and no deny rule of its own (ruled 2026-12-14, #2637). A `--settings` list
-    replaces the user's list of the same name
+    """This session's `--settings`: the user's rules, plus every read and every MCP tool allowed
+    and no deny rule of its own (ruled 2026-12-14, #2637), plus every command (#2800). A
+    `--settings` list replaces the user's list of the same name
     (docs/research/agy-headless-cli-reference.md, section 12), so each carries theirs."""
     mine = user_permissions()
     permissions = {
