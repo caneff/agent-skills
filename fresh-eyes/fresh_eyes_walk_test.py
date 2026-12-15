@@ -45,12 +45,13 @@ def test_a_walk_runs_in_an_empty_directory_with_session_permissions(world):
     proc = walked(world)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     (args,) = world.model_runs()
-    assert "--sandbox" in args and "--dangerously-skip-permissions" not in args
+    assert "--sandbox" not in args and "--dangerously-skip-permissions" not in args
+    assert args[args.index("--mode") + 1] == "accept-edits"
     seen = world.review()
     assert not Path(seen["cwd"]).is_relative_to(world.repo)
     assert seen["files"] == []
     perms = json.loads(args[args.index("--settings") + 1])["permissions"]
-    assert perms == {"allow": ["read_file(*)"]}
+    assert perms == {"allow": ["command(*)", "read_file(*)"]}
 
 
 def test_a_walk_may_read_outside_the_repo(world):

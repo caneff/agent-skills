@@ -1,9 +1,9 @@
 """What a walk may read, and the check of what it did read.
 
 A walk (`fresh-eyes --walk`, #2304) reads with tools anywhere on the box. `walk_settings`
-hands `agy` per-session `permissions` that allow every read and deny nothing (ruled
-2026-12-14, #2637), so no read is stopped. After the run, `agy_transcript.verify(walk_cwd=...)`
-refuses a transcript with a tool call or command line that names a secret store
+hands `agy` per-session `permissions` that allow every read and command (commands: #2800) and
+deny nothing (ruled 2026-12-14, #2637), so no read is stopped. After the run,
+`agy_transcript.verify(walk_cwd=...)` refuses a transcript with a tool call or command line that names a secret store
 (`secret_why`, its constants `SECRET_*` and `secret_name`; symlinks followed) or a directory with
 one beneath it, after the model read it. It reads a command line's words, not the shell: a secret a
 command reads without naming it (a script, a glob that hides the name,
@@ -128,9 +128,9 @@ def spans_secret(path: str, cwd: str) -> str | None:
 
 
 def walk_settings() -> dict:
-    """The `--settings` of a walk: every read allowed. No `deny`, so the user's own stays
-    (docs/research/agy-headless-cli-reference.md, section 12)."""
-    return {"permissions": {"allow": ["read_file(*)"]}}
+    """The `--settings` of a walk: every read and command allowed. No `deny`, so the user's own
+    stays (why `command(*)`: docs/research/agy-headless-cli-reference.md, section 12)."""
+    return {"permissions": {"allow": ["command(*)", "read_file(*)"]}}
 
 
 def command_paths(line: str, cwd: str) -> list[str]:

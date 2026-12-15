@@ -26,9 +26,11 @@ through here.
 - `agy` runs its tools as it wants (ruled 2026-12-09, #2351): this module asks for no deny rule
   and refuses no run for which tool it called. What holds it to audit work is the callers'
   prompts and where they start it. Without a user-wide deny block headless `agy` runs commands,
-  writes files and lifts `--sandbox` on its own
+  writes files, and under `--sandbox` lifts it on its own
   (docs/research/2026-12-06-agy-deny-rules-headless.md). A walk's reads are checked after the run
   (`agy_walk`).
+- No `--sandbox` is passed, and `--mode accept-edits` is (#2800; why:
+  docs/research/agy-headless-cli-reference.md, section 12).
 
 Tokens: each `step_update` event carries one step's `usage`
 (https://antigravity.google/docs/cli/headless/). `run` fills `turns`, one dict per message sent,
@@ -271,7 +273,7 @@ def run(
         "--output-format", "stream-json",
         *extra,
         "--model", MODEL,
-        "--sandbox",
+        "--mode", "accept-edits",
         "--disable-slash-commands",
         "--print-timeout", f"{timeout}s",
     ]  # fmt: skip
