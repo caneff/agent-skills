@@ -1,0 +1,296 @@
+#!/usr/bin/env python3
+"""PROTOTYPE, throwaway (branch prototype/drain-board, 2026-12-15).
+
+Question: what should a live page showing every drain on this machine look like?
+Three structurally different variants on one page, switched with ?variant=A|B|C,
+the floating bottom bar, or the arrow keys.
+
+Run:  python3 drain/prototype_drain_board.py      then open http://localhost:4790/
+Read-only: it reads ~/.cache/agent-jobs/drain-*/, `job-run --status`,
+`herdr agent list` and the drain process's children. It changes nothing.
+"""
+import json
+import os
+import re
+import subprocess
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+JOBS = Path.home() / ".cache/agent-jobs"
+PORT = int(os.environ.get("DRAIN_BOARD_PORT", "4790"))
+LINE = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) (.*)$")
+SUMMARY_HEADS = ("merged:", "closed, no PR:", "handed to Chris:", "deferred:",
+                 "spec runs waiting on blockers:", "stopped:", "nothing to drain")
+
+
+def run(cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=8).stdout
+    except Exception as e:  # prototype: show, don't handle
+        return f"ERR {e}"
+
+
+def herdr_by_name():
+    try:
+        agents = json.loads(run(["herdr", "agent", "list"]))["result"]["agents"]
+    except Exception:
+        return {}
+    return {a["name"]: a for a in agents if a.get("name")}
+
+
+def children(pid):
+    """Every descendant's args: what the drain is doing between progress lines."""
+    out = run(["ps", "-eo", "pid=,ppid=,etimes=,args="])
+    rows = []
+    for ln in out.splitlines():
+        p = ln.split(None, 3)
+        if len(p) == 4:
+            rows.append((int(p[0]), int(p[1]), int(p[2]), p[3]))
+    kids, frontier = [], {pid}
+    while frontier:
+        nxt = {r[0] for r in rows if r[1] in frontier}
+        kids += [r for r in rows if r[1] in frontier]
+        frontier = nxt
+    return [{"pid": r[0], "secs": r[2], "args": r[3][:300]} for r in kids]
+
+
+def parse_progress(text):
+    events, bundles, summary, cur_head = [], [], {}, None
+    for raw in text.splitlines():
+        m = LINE.match(raw)
+        if not m:
+            continue
+        ts, body = m.groups()
+        events.append({"ts": ts, "text": body})
+        if body.startswith("bundle started: "):
+            rest = body[len("bundle started: "):]
+            what, _, pane = rest.partition("  pane ")
+            bundles.append({"started": ts, "what": what, "pane": pane.strip(),
+                            "ended": None, "outcome": None, "events": []})
+            cur_head = None
+            continue
+        if body.startswith("bundle ended: ") and bundles:
+            parts = body[len("bundle ended: "):].split("  ", 1)
+            bundles[-1]["ended"] = ts
+            bundles[-1]["outcome"] = parts[1] if len(parts) > 1 else parts[0]
+            continue
+        head = next((h for h in SUMMARY_HEADS if body.startswith(h)), None)
+        if head:
+            cur_head = head.rstrip(":")
+            summary.setdefault(cur_head, [])
+            tail = body[len(head):].strip()
+            if tail:
+                summary[cur_head].append(tail)
+            continue
+        if body.startswith("ended: "):
+            summary["ended"] = [body[len("ended: "):]]
+            cur_head = None
+            continue
+        if body.startswith("passed over: "):
+            summary.setdefault("passed over", []).append(body[len("passed over: "):])
+            continue
+        if cur_head and raw[21:].startswith("  "):
+            summary[cur_head].append(body.strip())
+            continue
+        if bundles and bundles[-1]["ended"] is None:
+            bundles[-1]["events"].append({"ts": ts, "text": body})
+    return events, bundles, summary
+
+
+PHASES = [  # first match over the drain's live children wins
+    (r"e2e\.sh|live-switch-gate", "merge: live gate (./e2e.sh on the merged tree)"),
+    (r"deploy\.mjs|deploy #", "deploy"),
+    (r"selector_check|changed-tests|npm test|run-tests|pytest", "merge: seam on the PR merged into main"),
+    (r"merge-cleanup", "cleanup"),
+    (r"claude -p", "choosing the bundle"),
+]
+
+
+def derive_phase(state, bundles, running):
+    if state != "alive":
+        return None
+    joined = "\n".join(r["args"] for r in running)
+    for pat, label in PHASES:
+        if re.search(pat, joined):
+            return label
+    b = bundles[-1] if bundles else None
+    if not b or b["ended"]:
+        return "between bundles"
+    h = b.get("herdr") or {}
+    if h.get("status") == "working":
+        return "worker building"
+    if h.get("tokens", {}) and h["tokens"].get("pr"):
+        return f"worker done, {h['tokens']['pr']} up; drain settling the PR"
+    return f"worker {h.get('status', 'pane gone')}"
+
+
+def drains():
+    herdr = herdr_by_name()
+    out = []
+    for d in sorted(JOBS.glob("drain-*")):
+        cmd = (d / "cmd").read_text().strip() if (d / "cmd").exists() else ""
+        if not cmd.startswith("drain "):
+            continue  # job-run names that are not drains (test runs named drain-*)
+        repo = cmd.split("--repo", 1)[-1].strip().split()[0] if "--repo" in cmd else "?"
+        status_line = run(["job-run", "--status", d.name]).strip().splitlines()
+        status_line = status_line[0] if status_line else "unknown"
+        state = status_line.split()[0] if status_line else "unknown"
+        kv = dict(re.findall(r"(\w+)=(\S+)", status_line))
+        text = (d / "progress").read_text(errors="replace") if (d / "progress").exists() else ""
+        events, bundles, summary = parse_progress(text)
+        for b in bundles:
+            a = herdr.get(b["pane"])
+            b["herdr"] = ({"status": a.get("agent_status"), "title": a.get("terminal_title_stripped"),
+                           "tokens": a.get("tokens")} if a else None)
+        running = []
+        if state == "alive" and kv.get("pid"):
+            running = [c for c in children(int(kv["pid"]))
+                       if not re.match(r"^(bash|sh) .*job-run|^python3 .*drain\.py", c["args"])]
+        out.append({"phase": derive_phase(state, bundles, running), "name": d.name, "repo": repo, "short": Path(repo).name, "state": state,
+                    "status_line": status_line, "kv": kv, "bundles": bundles,
+                    "summary": summary, "last_event": events[-1] if events else None,
+                    "events": events[-40:], "running": running[-6:]})
+    # alive first, then most recent activity (two stable sorts)
+    out.sort(key=lambda x: x["last_event"]["ts"] if x["last_event"] else "", reverse=True)
+    out.sort(key=lambda x: x["state"] != "alive")
+    return {"now": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "drains": out}
+
+
+PAGE = r"""<!doctype html><html><head><meta charset=utf-8>
+<title>PROTOTYPE drain board</title>
+<style>
+ :root{color-scheme:dark;--bg:#14161a;--fg:#e6e6e6;--mute:#8a919c;--line:#2a2e35;
+  --ok:#4caf7a;--bad:#e05d5d;--warn:#e0a84a;--run:#5aa0e6}
+ body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif}
+ code,.mono{font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+ .mute{color:var(--mute)} a{color:var(--run)}
+ .pill{display:inline-block;padding:1px 7px;border-radius:9px;font-size:12px;font-weight:600}
+ .alive{background:#1e3a5a;color:#9fd0ff}.finished{background:#24302a;color:#9bd3b0}
+ .killed,.failed{background:#4a2020;color:#ffb0b0}
+ .ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+ #bar{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#f2f2f2;color:#111;
+  border-radius:20px;padding:6px 10px;box-shadow:0 4px 18px #0008;font:600 13px system-ui;
+  display:flex;gap:10px;align-items:center;z-index:9}
+ #bar button{border:0;background:#ddd;border-radius:12px;padding:3px 10px;cursor:pointer;font-weight:700}
+ #stamp{position:fixed;top:6px;right:10px;font-size:12px;color:var(--mute)}
+ /* A */
+ table{border-collapse:collapse;width:100%} th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+ th{color:var(--mute);font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+ tr.row{cursor:pointer} tr.row:hover{background:#1b1e24} tr.detail td{background:#101215}
+ /* B */
+ .lane{display:grid;grid-template-columns:230px 1fr;border-bottom:1px solid var(--line);min-height:46px}
+ .lane .lab{padding:8px 12px;border-right:1px solid var(--line)}
+ .track{position:relative}
+ .seg{position:absolute;top:9px;height:26px;border-radius:4px;font-size:11.5px;padding:4px 6px;
+  box-sizing:border-box;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:default}
+ .seg.m{background:#2c5a3e}.seg.h{background:#6a4a1c}.seg.x{background:#5a2626}.seg.r{background:#1f4c7a;
+  background-image:repeating-linear-gradient(45deg,#ffffff10 0 8px,transparent 8px 16px)}
+ .tick{position:absolute;top:0;bottom:0;border-left:1px dashed #ffffff14;font-size:10.5px;color:var(--mute);padding-left:3px}
+ /* C */
+ .wrap{max-width:1100px;margin:0 auto;padding:18px 18px 80px}
+ .card{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:10px 0;background:#181b20}
+ .card.need{border-left:4px solid var(--warn)} .card.red{border-left:4px solid var(--bad)}
+ .chips span{display:inline-block;margin:3px 6px 0 0;padding:2px 8px;border:1px solid var(--line);border-radius:10px;font-size:12px}
+ h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:22px 0 4px}
+</style></head><body>
+<div id=stamp></div><div id=root></div>
+<div id=bar><button id=prev>&larr;</button><span id=lab></span><button id=next>&rarr;</button></div>
+<script>
+const V=[["A","Table: one row per drain"],["B","Timeline: swimlanes over the day"],["C","Inbox: what needs you first"]];
+let cur=new URLSearchParams(location.search).get("variant")||"A", data=null, open=new Set();
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const t=s=>s?new Date(s):null;
+const ago=s=>{if(!s)return"";const d=(Date.now()-t(s))/1000;return d<60?Math.round(d)+"s":d<3600?Math.round(d/60)+"m":d<86400?(d/3600).toFixed(1)+"h":Math.round(d/86400)+"d"};
+const hm=s=>s?t(s).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}):"";
+const linkify=s=>esc(s).replace(/https:\/\/github\.com\/[\w.\/-]+\/(pull|issues)\/(\d+)/g,(u,k,n)=>`<a href="${u}" target=_blank>${k=="pull"?"PR":"#"}${n}</a>`);
+const inflight=d=>{const b=d.bundles.at(-1);return b&&!b.ended&&d.state=="alive"?b:null};
+const outcomeCls=o=>!o?"":o.startsWith("merged")?"ok":o.startsWith("handed")?"warn":"bad";
+const stateCls=d=>d.state=="alive"?"alive":(d.kv.rc&&d.kv.rc!="0")||d.state=="killed"?"failed":"finished";
+const phase=d=>{const b=inflight(d);const e=b&&b.events.at(-1);return (d.phase||"")+(e?" · last line: "+e.text:"")};
+const nowRunning=d=>d.running.length?d.running.at(-1).args:"";
+function setV(v){cur=v;const u=new URL(location);u.searchParams.set("variant",v);history.replaceState(null,"",u);render()}
+function step(k){const i=V.findIndex(x=>x[0]==cur);setV(V[(i+k+V.length)%V.length][0])}
+prev.onclick=()=>step(-1);next.onclick=()=>step(1);
+addEventListener("keydown",e=>{if(e.target.closest("input,textarea,[contenteditable]"))return;if(e.key=="ArrowLeft")step(-1);if(e.key=="ArrowRight")step(1)});
+
+function herdrBadge(b){if(!b||!b.herdr)return'<span class=mute>pane gone</span>';const s=b.herdr.status;
+ return `<span class="pill ${s=="working"?"alive":s=="idle"?"finished":"failed"}">${esc(s)}</span>`}
+
+function A(){ // dense table, click a row for its history
+ let h=`<div class=wrap style="max-width:none"><table><tr><th>Drain</th><th>State</th><th>In flight</th><th>Phase / running now</th><th>Last line</th><th>Done this drain</th></tr>`;
+ for(const d of data.drains){const b=inflight(d);const ended=d.bundles.filter(x=>x.ended);
+  h+=`<tr class=row data-n="${d.name}"><td><b>${esc(d.short)}</b></td>
+  <td><span class="pill ${stateCls(d)}">${esc(d.state)}${d.kv.rc&&d.kv.rc!="0"?" rc="+d.kv.rc:""}</span></td>
+  <td>${b?`${esc(b.what)}<br><span class=mute>${esc(b.pane)}</span> ${herdrBadge(b)}`:'<span class=mute>-</span>'}</td>
+  <td class=mono>${b?esc(phase(d)):""}${nowRunning(d)?`<div class=mute>&#9654; ${esc(nowRunning(d).slice(0,140))}</div>`:""}</td>
+  <td class=mute>${d.last_event?ago(d.last_event.ts)+" ago":""}</td>
+  <td>${ended.map(x=>`<span class="${outcomeCls(x.outcome)}" title="${esc(x.outcome)}">${esc(x.what.split(" ")[0])}</span>`).join(" ")}</td></tr>`;
+  if(open.has(d.name))h+=`<tr class=detail><td colspan=6><div class=mono>${esc(d.status_line)}</div>
+   ${ended.map(x=>`<div>${esc(x.what)} &rarr; <span class=${outcomeCls(x.outcome)}>${linkify(x.outcome)}</span></div>`).join("")}
+   ${Object.entries(d.summary).map(([k,v])=>`<div><b>${esc(k)}</b> ${v.map(linkify).join("<br>")}</div>`).join("")}
+   <details><summary class=mute>last ${d.events.length} progress lines</summary><pre class=mono>${d.events.map(e=>hm(e.ts)+"  "+esc(e.text)).join("\n")}</pre></details></td></tr>`}
+ return h+"</table></div>"}
+
+function B(){ // swimlanes on a 12h clock
+ const end=Date.now(),span=12*3600e3,start=end-span,x=s=>Math.max(0,(t(s)-start)/span*100);
+ let ticks="";for(let k=0;k<=12;k+=2){const at=new Date(start+k*3600e3);ticks+=`<div class=tick style="left:${k/12*100}%">${at.getHours()}:00</div>`}
+ let h=`<div style="padding:10px 0 80px">`;
+ for(const d of data.drains){let segs="";
+  for(const b of d.bundles){const e=b.ended||(d.state=="alive"?data.now:b.started);if(t(e)<start)continue;
+   const l=x(b.started),w=Math.max(.6,x(e)-l),cls=!b.ended?"r":outcomeCls(b.outcome)=="ok"?"m":outcomeCls(b.outcome)=="warn"?"h":"x";
+   segs+=`<div class="seg ${cls}" style="left:${l}%;width:${w}%" title="${esc(b.what)}\n${esc(b.outcome||phase(d))}">${esc(b.what)}</div>`}
+  const live=d.state=="alive";
+  h+=`<div class=lane><div class=lab><b>${esc(d.short)}</b> <span class="pill ${stateCls(d)}">${esc(d.state)}</span>
+   <div class="mute mono" style="font-size:11px">${live?esc((nowRunning(d)||phase(d)).slice(0,60)):"last "+ago(d.last_event?.ts)+" ago"}</div></div>
+   <div class=track>${ticks}${segs}</div></div>`}
+ return h+`<div class=mute style="padding:8px 12px">green merged &middot; amber handed to you &middot; red other &middot; striped blue in flight &middot; last 12 h</div></div>`}
+
+function C(){ // what needs Chris, then what's moving, then quiet drains
+ const need=[],red=[];
+ for(const d of data.drains){for(const b of d.bundles)if(b.ended&&b.outcome.startsWith("handed"))need.push([d,b]);
+  if(d.kv.rc&&d.kv.rc!="0"||d.state=="killed")red.push(d);
+  for(const l of d.summary["handed to Chris"]||[])need.push([d,{what:l,outcome:"handed to Chris (summary)",ended:d.last_event?.ts}])}
+ const deploys=data.drains.flatMap(d=>d.events.filter(e=>/^deploy|^  deploy:|Still owed/.test(e.text)).map(e=>[d,e]));
+ let h=`<div class=wrap><h2>Needs you (${need.length+red.length})</h2>`;
+ if(!need.length&&!red.length)h+=`<div class=mute>Nothing handed to you.</div>`;
+ for(const d of red)h+=`<div class="card red"><b>${esc(d.short)}</b> drain ${esc(d.state)} <span class=mono>${esc(d.status_line)}</span><div class=mono>${esc(d.last_event?.text)}</div></div>`;
+ for(const [d,b] of need)h+=`<div class="card need"><b>${esc(d.short)}</b> &middot; ${esc(b.what)} <span class=mute>${ago(b.ended)} ago</span><div>${linkify(b.outcome)}</div></div>`;
+ h+=`<h2>Moving now</h2>`;
+ for(const d of data.drains.filter(d=>d.state=="alive")){const b=inflight(d);
+  h+=`<div class=card><b>${esc(d.short)}</b> <span class="pill alive">alive</span> <span class=mute>since ${hm(d.kv.started)}</span>
+  ${b?`<div style="font-size:16px;margin-top:4px">${esc(b.what)}</div><div class=mute>pane ${esc(b.pane)} ${herdrBadge(b)} &middot; ${ago(b.started)} in</div>
+   <div class=mono style="margin-top:6px">${esc(phase(d))}</div>${d.running.map(r=>`<div class="mono mute">&#9654; ${esc(r.args.slice(0,160))} <i>${r.secs}s</i></div>`).join("")}`
+   :`<div class=mute>between bundles: ${esc(d.last_event?.text)}</div>`}
+  <div class=chips>${d.bundles.filter(x=>x.ended).map(x=>`<span class=${outcomeCls(x.outcome)}>${esc(x.what.split(" ")[0])} ${esc(x.outcome.split(" ")[0])}</span>`).join("")}</div></div>`}
+ h+=`<h2>Quiet</h2><div class=chips>${data.drains.filter(d=>d.state!="alive").map(d=>`<span title="${esc(d.status_line)}">${esc(d.short)} &middot; ${esc((d.summary.ended||["?"])[0])} &middot; ${ago(d.last_event?.ts)}</span>`).join("")}</div>`;
+ if(deploys.length)h+=`<h2>Deploy lines</h2>`+deploys.slice(-8).map(([d,e])=>`<div class=mono><b>${esc(d.short)}</b> ${hm(e.ts)} ${linkify(e.text)}</div>`).join("");
+ return h+"</div>"}
+
+function render(){if(!data)return;const v=V.find(x=>x[0]==cur)||V[0];lab.textContent=`${v[0]} (${v[1]})`;
+ root.innerHTML={A,B,C}[v[0]]();stamp.textContent="PROTOTYPE · refreshed "+new Date().toLocaleTimeString();
+ document.querySelectorAll("tr.row").forEach(r=>r.onclick=()=>{const n=r.dataset.n;open.has(n)?open.delete(n):open.add(n);render()})}
+async function poll(){try{data=await (await fetch("/api/drains")).json();render()}catch(e){stamp.textContent="fetch failed "+e}}
+poll();setInterval(poll,4000);
+</script></body></html>"""
+
+
+class H(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path.startswith("/api/drains"):
+            body, ctype = json.dumps(drains()).encode(), "application/json"
+        else:
+            body, ctype = PAGE.encode(), "text/html; charset=utf-8"
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *a):
+        pass
+
+
+if __name__ == "__main__":
+    print(f"PROTOTYPE drain board: http://localhost:{PORT}/?variant=A")
+    ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()
