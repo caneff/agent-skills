@@ -13,8 +13,8 @@ reader (`implement/gemini-usage-gate.py`).
 
 The run may spend `--budget` points of the weekly window (default 15), read
 with that same reader every `--budget-check-seconds` while the session runs and
-once after it. `common/agy_session.py` holds the guard, what it does when a
-reading fails, and how the per-message token figures of the note are summed. A
+once after it. `common/agy_budget.py` holds the guard and what it does when a
+reading fails; `common/agy_session.py` how the note's token figures are summed. A
 refused session prints that token table on stderr, all `unknown` when `agy`
 never started.
 
@@ -33,7 +33,7 @@ it makes the model draft a plan and wait for approval instead of answering.
 `--walk` (#2304) sends no files: the question is a scenario ("you are a slice worker on
 spec-<p>; walk implement/SKILL.md ..."), one skill per run, and the model opens what the files
 point to with its read tools, anywhere on the box. A run whose transcript names a secret store
-is refused (`common/agy_session.py`: the list, and what the check sees).
+is refused (`common/agy_walk.py`: the list, and what the check sees).
 The same `agy` empty directory, `--sandbox`, floor and budget apply. The sealed
 bundle stays for a question whose whole subject fits in it.
 
@@ -57,8 +57,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
+import agy_budget
 import agy_session
 import agy_transcript
+import agy_walk
 import shellcmd
 from agy_session import MAX_MESSAGE_BYTES, MODEL
 
@@ -271,16 +273,16 @@ def ask(
     sent: list[str],
     sentinels: list[str],
     timeout: int,
-    budget: agy_session.Budget,
+    budget: agy_budget.Budget,
     walk: bool = False,
 ) -> tuple[dict, list[dict]]:
     """The answer of one `agy` session over `sent`, in an empty directory, once the model is
     shown to have seen all of it and used no tool, and each message's tokens; or Refusal.
     With `walk` the model reads with tools, and the transcript must show it named no secret
-    store (`common/agy_session.py`)."""
+    store (`common/agy_walk.py`)."""
     turns = []
     try:
-        settings = agy_session.walk_settings() if walk else None
+        settings = agy_walk.walk_settings() if walk else None
         with tempfile.TemporaryDirectory(prefix="fresh-eyes-") as work:
             result = agy_session.run(
                 sent, work, timeout, turns=turns, budget=budget, settings=settings
@@ -294,7 +296,7 @@ def ask(
                 walk_cwd=work if walk else None,
             )
     except agy_session.Refused as exc:
-        metered = isinstance(exc, (agy_session.OverBudget, agy_session.Unmetered))
+        metered = isinstance(exc, (agy_budget.OverBudget, agy_budget.Unmetered))
         raise Refusal(
             f"{exc}\nTokens per message of the refused run:\n"
             f"{agy_session.token_table(turns)}",
@@ -327,7 +329,7 @@ def note(
     remaining: float,
     result: dict,
     turns: list[dict],
-    budget: agy_session.Budget,
+    budget: agy_budget.Budget,
     walk: bool = False,
 ) -> str:
     quoted = "\n".join(f"> {line}".rstrip() for line in question.splitlines())
@@ -426,7 +428,7 @@ def run(args: argparse.Namespace) -> Path:
         f"{len(sent)} message(s), to {MODEL}",
         flush=True,
     )
-    budget = agy_session.Budget(
+    budget = agy_budget.Budget(
         args.budget,
         (round(100 - remaining, 4), resets),
         live_reading,

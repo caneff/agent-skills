@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
-import agy_session
+import agy_budget
 import pytest
 from fresh_eyes_support import (
     RESETS,
@@ -153,14 +153,14 @@ def scripted(*answers, every=1):
             raise answer
         return answer
 
-    return agy_session.Budget(15, (7.0, RESETS), read, every)
+    return agy_budget.Budget(15, (7.0, RESETS), read, every)
 
 
 def test_the_refusal_names_each_kind_of_failed_reading_with_its_values():
     budget = scripted(None, ValueError("agy gave 'x'"), None)
     assert budget.take() is None and budget.take() is None
     refusal = budget.take()
-    assert isinstance(refusal, agy_session.Unmetered)
+    assert isinstance(refusal, agy_budget.Unmetered)
     text = str(refusal)
     assert text.count("no reading") == 2
     assert "ValueError: agy gave 'x'" in text
@@ -176,8 +176,8 @@ def test_a_reading_below_the_highest_seen_is_stale_not_failed():
 
 def test_a_stale_reading_does_not_hide_an_overspend_the_highest_showed():
     budget = scripted((30.0, RESETS), (9.0, RESETS))
-    assert isinstance(budget.take(), agy_session.OverBudget)
-    assert isinstance(budget.take(), agy_session.OverBudget)
+    assert isinstance(budget.take(), agy_budget.OverBudget)
+    assert isinstance(budget.take(), agy_budget.OverBudget)
 
 
 def test_a_lower_reading_in_a_new_window_is_not_stale():
@@ -208,7 +208,7 @@ def test_job_runs_timeout_covers_the_print_timeout_and_its_margin():
 def test_the_settling_refusal_lists_only_the_readings_that_tripped_it():
     budget = scripted(None, None, None, ValueError("x"), every=0)
     assert budget.take() is None  # one failure during the session ...
-    with pytest.raises(agy_session.Unmetered) as caught:
+    with pytest.raises(agy_budget.Unmetered) as caught:
         budget.settle()  # ... then settle's own three
     text = str(caught.value)
     assert text.count("no reading") == 2 and "ValueError: x" in text
@@ -278,7 +278,7 @@ def test_each_reading_prints_a_heartbeat_with_elapsed_limit_points_and_the_lag(c
             raise answer
         return answer
 
-    budget = agy_session.Budget(15, (7.0, RESETS), read, 0)
+    budget = agy_budget.Budget(15, (7.0, RESETS), read, 0)
     budget.watch(0, done, 1800, time.monotonic() - 100)
     lines = capsys.readouterr().out.splitlines()
     assert len(lines) == 4 and all(l.startswith("heartbeat: ") for l in lines)
@@ -296,7 +296,7 @@ def test_a_heartbeat_before_any_good_reading_says_so():
 def test_a_closed_stdout_does_not_stop_the_readings(monkeypatch):
     done = threading.Event()
     answers = iter([(9.0, RESETS), (30.0, RESETS)])
-    budget = agy_session.Budget(15, (7.0, RESETS), lambda: next(answers), 0)
+    budget = agy_budget.Budget(15, (7.0, RESETS), lambda: next(answers), 0)
 
     def closed(*args, **kwargs):
         raise BrokenPipeError
@@ -306,7 +306,7 @@ def test_a_closed_stdout_does_not_stop_the_readings(monkeypatch):
     victim = subprocess.Popen(["sleep", "60"], start_new_session=True)
     try:
         budget.watch(victim.pid, done, 1800, time.monotonic())
-        assert isinstance(budget.breach, agy_session.OverBudget)
+        assert isinstance(budget.breach, agy_budget.OverBudget)
         assert victim.wait(timeout=5) == -9
     finally:
         victim.kill()

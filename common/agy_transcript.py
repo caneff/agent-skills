@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 import agy_session
+import agy_walk
 
 COMPACTED = "# Resuming from a compaction"
 
@@ -101,6 +102,6 @@ def verify(
     if used and not tools:
         names = ", ".join(sorted(set(used)))
         raise agy_session.Refused(f"the model used a tool ({names}): {path}")
-    problem = None if walk_cwd is None else agy_session.secret_read(calls, walk_cwd)
+    problem = None if walk_cwd is None else agy_walk.secret_read(calls, walk_cwd)
     if problem:
         raise agy_session.Refused(f"{problem}: {path}")
