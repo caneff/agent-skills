@@ -121,7 +121,8 @@ Body line; with a semicolon # and a hash.
 Co-Authored-By: X\" && git push -q origin main; git status --porcelain" \
          'git commit -m "a; b" && git push origin main' \
          'git commit -m "fix #12" && git push origin main' \
-         "git commit -m 'a && b' ; git push origin main"; do
+         "git commit -m 'a && b' ; git push origin main" \
+         'git push origin main # an unclosed " quote in a comment'; do
   fresh
   git -C "$wt" push -q origin HEAD:main 2>/dev/null
   out=$(event "$wt" "$c" | bash "$hook")
