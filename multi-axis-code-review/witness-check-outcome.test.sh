@@ -90,4 +90,42 @@ check "the default limit's notice does not say no baseline was given" \
 check "baseline 10 s did not give the 60 s floor" [ "$(limit_of --baseline-seconds 10)" = 60 ]
 check "baseline 100 s did not give 300 s" [ "$(limit_of --baseline-seconds 100)" = 300 ]
 
+# --- #2904: a mutant that allocates without bound is killed at its memory cap, reads `red (oom)` ---
+# The suite grows a list only when the mutation is in place, so the unmutated rerun stays under
+# the cap. It writes its pid first, so the test can see that nothing outlived the run.
+ml="$scratch/memory.jsonl"
+grow="python3 -c 'import os; open(\"$scratch/oom.pid\", \"w\").write(str(os.getpid())); x = []
+while True: x.append(bytearray(1 << 20))'"
+oom_test="if grep -q '1 == 2' m1.py; then $grow; else echo 'unmutated: under the cap'; fi"
+t_start=$(date +%s)
+out="$(run "$repo" --id oom1 "${break_m1[@]}" --test "$oom_test" --memory 64M --timeout 60 --repo skills --ticket 5 --ledger "$ml")" ||
+  { echo "FAIL: the over-cap run exited non-zero" >&2; echo "$out" >&2; fail=1; }
+check "a 64M cap let the growing mutant run $(( $(date +%s) - t_start )) s" [ $(( $(date +%s) - t_start )) -lt 30 ]
+check "the over-cap mutant was not reported 'red (oom)': $out" grep -q '^oom1: red (oom)' <<<"$out"
+check "the over-cap mutant's ledger row is '$(row_field "$ml" oom1 outcome oom)', wanted 'red True'" [ "$(row_field "$ml" oom1 outcome oom)" = "red True" ]
+op="$(cat "$scratch/oom.pid" 2>/dev/null || true)"
+if [ -z "$op" ]; then echo "FAIL: the growing mutant never started" >&2; fail=1
+elif kill -0 "$op" 2>/dev/null; then echo "FAIL: the growing mutant $op outlived the run" >&2; kill -KILL "$op" 2>/dev/null || true; fail=1; fi
+# A suite that goes over the cap unmutated too: a cap kill then says nothing, so the check stops.
+rc=0
+out="$(run "$repo" --id oom2 "${break_m1[@]}" --test "$grow" --memory 64M --timeout 60 --repo skills --ticket 5 --ledger "$ml")" || rc=$?
+check "a suite over the cap unmutated did not stop the check with exit 5 (exit $rc): $out" [ "$rc" -eq 5 ]
+check "the stop does not name the 64M cap: $out" grep -q 'unmutated suite also goes over the 64M memory cap' <<<"$out"
+check "the over-cap baseline was reported as a red" bash -c '! grep -q "^oom2: red" <<<"$1"' _ "$out"
+check "the over-cap baseline wrote a ledger row" [ "$(row_field "$ml" oom2 outcome)" = MISSING ]
+check "the over-cap baseline left worktrees registered" [ "$(trees)" -eq 2 ]
+# job-run's admission refusing the run (a box with no free memory, faked through its meminfo) is
+# unknown, never red, though the refusal exits 1 with a message.
+printf 'MemTotal: 1000 kB\nMemFree: 1000 kB\nMemAvailable: 1000 kB\n' >"$scratch/meminfo"
+out="$(JOB_RUN_MEMINFO="$scratch/meminfo" run "$repo" --id nomem1 "${break_m1[@]}" --test 'echo RAN; exit 1' --memory 64M --repo skills --ticket 5 --ledger "$ml")" || true
+check "an admission refusal was not reported 'unknown (no memory)': $out" grep -q '^nomem1: unknown (no memory)' <<<"$out"
+check "the refused suite ran anyway" bash -c '! grep -q "| RAN" <<<"$1"' _ "$out"
+check "the refusal's ledger row is not unknown" [ "$(row_field "$ml" nomem1 outcome)" = unknown ]
+# --memory takes job-run's spelling and never 0, which would run the mutant uncapped.
+for bad in 0 4 4K abc; do
+  rc=0; run "$repo" --id badmem "${break_m1[@]}" --test 'exit 1' --no-ledger --memory "$bad" >/dev/null || rc=$?
+  check "--memory '$bad' was not refused with exit 2 (exit $rc)" [ "$rc" -eq 2 ]
+done
+check "the default cap is not 4G" bash -c 'grep -q "memory cap 4G$" <<<"$1"' _ "$(run "$repo" --id lim3 "${break_m1[@]}" --test 'exit 1' --no-ledger)"
+
 finish multi-axis-code-review/witness-check-outcome.test.sh
