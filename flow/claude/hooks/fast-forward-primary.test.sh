@@ -155,6 +155,11 @@ noawk="$tmp/noawk"; mkdir -p "$noawk"
 for t in dirname readlink cat sed jq; do ln -sf "$(command -v $t)" "$noawk/$t"; done
 out=$(event "$wt" "git push origin HEAD:main" | PATH="$noawk" /bin/bash "$hook")
 grep -q "could not run (awk is not on PATH)" <<<"$out" && pass "missing awk is named" || fail "no awk: $out"
+badawk="$tmp/badawk"; mkdir -p "$badawk"
+for t in dirname readlink cat sed jq; do ln -sf "$(command -v $t)" "$badawk/$t"; done
+printf '#!/bin/sh\nexit 1\n' > "$badawk/awk"; chmod +x "$badawk/awk"
+out=$(event "$wt" "git push origin HEAD:main" | PATH="$badawk" /bin/bash "$hook")
+grep -q "could not run (the command could not be split)" <<<"$out" && pass "a failing awk is named" || fail "failing awk: $out"
 out=$(event "$wt" 'git commit -m "m; n" && git push origin "$(echo main)"' | bash "$hook")
 grep -q "an argument expands or redirects" <<<"$(ctx <<<"$out")" && pass "expanding arg after a quoted separator still refused" || fail "expanding arg: $out"
 fresh
