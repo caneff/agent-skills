@@ -350,5 +350,7 @@ def test_a_walk_cwd_without_tools_is_a_programming_error(home):
         )
 
 
-def test_walk_settings_allow_every_read_and_deny_nothing():
-    assert agy_walk.walk_settings() == {"permissions": {"allow": ["read_file(*)"]}}
+def test_walk_settings_allow_every_read_and_command_and_deny_nothing():
+    assert agy_walk.walk_settings() == {
+        "permissions": {"allow": ["command(*)", "read_file(*)"]}
+    }

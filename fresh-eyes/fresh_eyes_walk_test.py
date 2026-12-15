@@ -51,7 +51,7 @@ def test_a_walk_runs_in_an_empty_directory_with_session_permissions(world):
     assert not Path(seen["cwd"]).is_relative_to(world.repo)
     assert seen["files"] == []
     perms = json.loads(args[args.index("--settings") + 1])["permissions"]
-    assert perms == {"allow": ["read_file(*)"]}
+    assert perms == {"allow": ["command(*)", "read_file(*)"]}
 
 
 def test_a_walk_may_read_outside_the_repo(world):
