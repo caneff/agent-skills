@@ -31,7 +31,9 @@ class BlockedByEdgeError(Exception):
 def is_foreign_blocker(blocker):
     """Whether a blocker from `native_blockers` is `owner/repo#N` (another repo) and not a bare
     number. A caller that resolves blockers in its own repo checks this first."""
-    return isinstance(blocker, str) and bool(re.fullmatch(r"[\w.-]+/[\w.-]+#\d+", blocker))
+    return isinstance(blocker, str) and bool(
+        re.fullmatch(r"[\w.-]+/[\w.-]+#\d+", blocker)
+    )
 
 
 def blocker_name(blocker):
