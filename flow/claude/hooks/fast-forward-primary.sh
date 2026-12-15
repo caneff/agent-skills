@@ -31,16 +31,51 @@ command -v jq >/dev/null 2>&1 || die "jq is not on PATH"
 cmd="$(jq -r '.tool_input.command // ""' <<<"$event" 2>/dev/null)" || die "the event is not JSON"
 case "$cmd" in *push*) ;; *) exit 0 ;; esac
 
-# Command segments of the run text (quoted text blanked) and as written. A
-# separator inside a quote makes the counts differ, and the hook says so.
-segments() { # stdin: a command -> one non-blank segment per line
-  sed -E 's/[0-9]*>&[0-9]+//g; s/[0-9]*>[[:space:]]*\/dev\/null//g; s/(&&|\|\||;|\|)/\n/g' |
-    grep -v '^[[:space:]]*$'
+# Command segments, cut only at a separator outside quotes (`;` `&&` `||` `|`
+# or a newline); a separator inside a quoted string, or a `#` comment, never
+# splits or counts (#2639). Segments come back \001-terminated, so a quoted
+# newline stays inside its segment; an unterminated quote ends the output with
+# a \002 marker.
+SEGMENT_AWK='
+function flush() { if (seg ~ /[^ \t\n]/) printf "%s\001", seg; seg = "" }
+BEGIN { q = ""; seg = ""; ws = 1; sq = "\047" }
+{
+  n = length($0); i = 1
+  while (i <= n) {
+    c = substr($0, i, 1)
+    if (q == sq) { seg = seg c; if (c == sq) q = ""; i++; continue }
+    if (q == "\"") {
+      if (c == "\\") { seg = seg c substr($0, i + 1, 1); i += 2; continue }
+      seg = seg c; if (c == "\"") q = ""; i++; continue
+    }
+    if (c == "#" && ws) break
+    if (c == sq || c == "\"") { q = c; seg = seg c; i++; ws = 0; continue }
+    if (c == "\\") {
+      if (i == n) { seg = seg " "; cont = 1; i++; continue }
+      seg = seg c substr($0, i + 1, 1); i += 2; ws = 0; continue
+    }
+    two = substr($0, i, 2)
+    if (two == "&&" || two == "||") { flush(); i += 2; ws = 1; continue }
+    if (c == ";" || c == "|") { flush(); i++; ws = 1; continue }
+    seg = seg c; ws = (c ~ /[ \t(]/); i++
+  }
+  if (q != "") seg = seg "\n"
+  else if (cont) cont = 0
+  else { flush(); ws = 1 }
+}
+END { flush(); if (q != "") printf "\002" }'
+segments() { # stdin: a command -> one non-blank segment per \001
+  sed -E 's/[0-9]*>&[0-9]+//g; s/[0-9]*>[[:space:]]*\/dev\/null//g' | LC_ALL=C awk "$SEGMENT_AWK"
 }
 stripped="$(strip_heredocs <<<"$cmd")"
-quote_views "$stripped"
-mapfile -t bare_segs < <(printf '%s\n' "$BARE" | segments)
-mapfile -t raw_segs < <(printf '%s\n' "$stripped" | segments)
+raw_segs=(); bare_segs=(); unterminated=0
+while IFS= read -r -d $'\001' s || [ -n "$s" ]; do
+  case "$s" in *$'\002') unterminated=1; s="${s%$'\002'}" ;; esac
+  [ -n "$s" ] || continue
+  raw_segs+=("$s")
+  quote_views "$s"
+  bare_segs+=("${BARE//$'\n'/ }")
+done < <(printf '%s\n' "$stripped" | segments)
 
 # `git [-C dir | -c k=v ...] push` leading a segment is a push.
 re_push='^[[:space:]]*git([[:space:]]+(-C|-c)[[:space:]]+[^[:space:]]+|[[:space:]]+-[^[:space:]]+)*[[:space:]]+push([[:space:]]|$)'
@@ -58,7 +93,7 @@ finish() { # print the notes, one line
   exit 0
 }
 
-[ "${#raw_segs[@]}" = "${#bare_segs[@]}" ] || { unparsed "a quote or comment hides a command separator"; finish; }
+[ "$unterminated" = 0 ] || { unparsed "a quote is never closed"; finish; }
 
 cwd="$(jq -r '.cwd // ""' <<<"$event" 2>/dev/null)"
 [ -n "$cwd" ] && [ -d "$cwd" ] || { note "skipped: could not read the push's working directory from the event; nothing synced."; finish; }
@@ -84,7 +119,7 @@ resolve() { # <dir> <base>: the absolute directory, or fail; a relative one is r
 # directory the command ran it from ("" when a `cd` made that unknown).
 handle_push() {
   local dir=$1; shift
-  local words=("$@") i=1 w remote="" specs=() targets=() s src dst
+  local words=("$@") i=1 w raw remote="" specs=() targets=() s src dst
   [ -n "$dir" ] || { unparsed "an earlier cd target is not an absolute plain path"; return; }
   while [ "${words[$i]:-push}" != push ]; do
     case "${words[$i]}" in
@@ -97,8 +132,12 @@ handle_push() {
   done
   [ "${words[$i]:-}" = push ] || { unparsed "no push word"; return; }
   for ((i=i+1; i<${#words[@]}; i++)); do
-    w="${words[$i]}"; w="${w#[\"\']}"; w="${w%[\"\']}"
+    w="${words[$i]}"
+    raw=$w
+    w="${w#[\"\']}"; w="${w%[\"\']}"
     plain "$w" || { unparsed "an argument expands or redirects"; return; }
+    # a quote opened and not closed in this word: a quoted argument holding a space
+    case "$raw" in [\"\']*[!\"\'] | [!\"\']*[\"\']) unparsed "a quoted argument holds a space"; return ;; esac
     case "$w" in
       --all|--mirror|--tags|--delete|-d|--prune) unparsed "$w"; return ;;
       -o|--push-option|--repo|--receive-pack|--exec) unparsed "$w takes a separate value"; return ;;
@@ -162,7 +201,7 @@ handle_push() {
 # pushes run from; any other `cd` makes it unknown.
 curdir="$cwd"
 for i in "${!raw_segs[@]}"; do
-  read -ra w <<<"${raw_segs[$i]}"
+  read -ra w <<<"${raw_segs[$i]//$'\n'/ }"
   case "${w[0]:-}" in
     cd) curdir="$(resolve "${w[1]:-}")" || curdir="" ;;
     git) [[ "${bare_segs[$i]}" =~ $re_push ]] && handle_push "$curdir" "${w[@]}" ;;

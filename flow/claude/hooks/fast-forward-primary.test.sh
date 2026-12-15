@@ -113,6 +113,34 @@ for c in 'git push origin "$(echo HEAD:main)"' 'git push --all origin' 'git -C /
 done
 [ "$(git -C "$primary" rev-parse HEAD)" = "$before" ] && pass "unparseable leaves primary" || fail "unparseable moved primary"
 
+# --- a quoted separator never hides the push (#2639)
+for c in "git commit -q -m \"Subject line
+
+Body line; with a semicolon # and a hash.
+
+Co-Authored-By: X\" && git push -q origin main; git status --porcelain" \
+         'git commit -m "a; b" && git push origin main' \
+         'git commit -m "fix #12" && git push origin main' \
+         "git commit -m 'a && b' ; git push origin main"; do
+  fresh
+  git -C "$wt" push -q origin HEAD:main 2>/dev/null
+  out=$(event "$wt" "$c" | bash "$hook")
+  [ "$(git -C "$primary" rev-parse HEAD)" = "$(git -C "$wt" rev-parse HEAD)" ] \
+    && grep -q fast-forwarded <<<"$(ctx <<<"$out")" \
+    && pass "quoted separator: primary fast-forwarded: ${c%%$'\n'*}" || fail "quoted separator '$c': $out"
+done
+fresh
+git -C "$wt" push -q origin HEAD:main 2>/dev/null
+for c in 'git push origin main && echo "oops' 'git push origin main "unterminated'; do
+  out=$(event "$wt" "$c" | bash "$hook")
+  grep -q "could not parse" <<<"$(ctx <<<"$out")" && pass "unterminated quote skips: $c" || fail "unterminated '$c': $out"
+done
+out=$(event "$wt" 'git commit -m "m; n" && git push origin "$(echo main)"' | bash "$hook")
+grep -q "an argument expands or redirects" <<<"$(ctx <<<"$out")" && pass "expanding arg after a quoted separator still refused" || fail "expanding arg: $out"
+fresh
+git -C "$wt" push -q origin HEAD:main 2>/dev/null
+before=$(git -C "$primary" rev-parse HEAD)
+
 # --- a result it cannot read, and one that was rejected
 out=$(event "$wt" "git push origin HEAD:main" 'null' | bash "$hook")
 grep -q "could not read" <<<"$(ctx <<<"$out")" && pass "missing response says so" || fail "missing response: $out"
