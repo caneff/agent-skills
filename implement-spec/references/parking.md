@@ -1,6 +1,6 @@
 # Parking, escalation and the ruling bar: where each rule came from
 
-`implement-spec/SKILL.md` § Parking and escalation, and § Before a controller
+`implement-spec/references/rulings.md` § Parking and escalation, and § Before a controller
 rules: those two are the policy. This file is the evidence — every clause below is a ruling or
 a stall that happened on #781, and the cost it carried.
 

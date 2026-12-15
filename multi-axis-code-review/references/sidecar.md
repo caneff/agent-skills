@@ -59,7 +59,7 @@ cost read from the reviewer's subagent transcript up to that call. Its
 findings' outcomes are `unknown` then, since no dispositions exist yet;
 `review_ledger.py harvest` joins them from the dispositions sidecar, and the
 controller runs it in the closing report
-(`implement-spec/SKILL.md` § The closing report). It exits non-zero,
+(`implement-spec/references/finish.md` § The closing report). It exits non-zero,
 naming what is missing, when the findings sidecar is absent, and then writes
 nothing. An axis whose subagent transcript cannot be attributed or has no usage
 is still appended, its cost marked `unknown` with the reason (#1374); `report`

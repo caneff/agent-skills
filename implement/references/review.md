@@ -9,7 +9,7 @@ steps below.
 
 **The spec's own review** runs once on its integration branch, and its fix
 round follows steps 2–3 below keyed on the spec number:
-`implement-spec/SKILL.md` § The integration branch.
+`implement-spec/references/finish.md` § The integration branch.
 
 1. **Run the wave.** The three axes of `/multi-axis-code-review` —
    standards, spec and correctness, all three waited for

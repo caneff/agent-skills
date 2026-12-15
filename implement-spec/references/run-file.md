@@ -72,13 +72,13 @@ python3 implement-spec/runfile.py resume   <run-id> --live a,b [--controller <ag
 - **A waiver** (#2364) is a ruling that dispatch goes past one hold on one
   ticket, with its reason on one line. Recording the same ticket and hold again
   replaces the reason. Who reads each hold and what it does:
-  `implement-spec/SKILL.md` § Waiving a hold. A `shared-file` waiver written
+  `implement-spec/references/rulings.md` § Waiving a hold. A `shared-file` waiver written
   before #2357 still loads and waives nothing: a shared file holds no clump by
   default.
 - **A hold request** (#2357) is a ruling that one ticket's clump waits while it
   overlaps a live workspace or an earlier pick, with its reason on one line.
   Recording the same ticket again replaces the reason. A run file from before
-  hold requests has none. `implement-spec/SKILL.md` § Holding a clump on a
+  hold requests has none. `implement-spec/references/rulings.md` § Holding a clump on a
   shared file.
 - **A ticket list** is digits: `901,902` or `901 902`. `9_01` and `+901` are
   refused rather than read as 901.
@@ -116,7 +116,7 @@ Each clump carries what parallel job its worker has out: `{"state": "none",
 nothing on record and appears only in a file written before jobs existed.
 `runfile.py job <run-id> --clump <n> --cores <k> | --none | --done` writes it.
 The worker writes it before launching its job (#1339), and who writes it when
-that is refused is `implement-spec/SKILL.md` § Liveness.
+that is refused is `implement-spec/references/liveness-rules.md` § Liveness.
 
 Three states and not a bare number. `null` and `none` are different facts: a
 worker nobody recorded and a worker that declared nothing read alike to a
@@ -137,7 +137,7 @@ Each clump carries `pr_up`: the PR number its worker's "PR up" named, or
 resets it to `null` when the controller hands findings back: the PR stays
 open through a fix round, and only the clear lets a worker that stops
 mid-fix read `stalled` again. The sweep
-reads it, and what it reads it for is `implement-spec/SKILL.md` § Liveness. A file
+reads it, and what it reads it for is `implement-spec/references/liveness-rules.md` § Liveness. A file
 written before this field existed loads with it as `null`, which reads a
 finished pane as `stalled`: the loud reading, and the controller's read of
 the pane settles it.
@@ -238,7 +238,7 @@ closed       #907  duplicate of #880, already fixed on main
    may still be holding those tickets. The controller reads the workspace,
    decides whether the work is there, and re-dispatches it — and the slot
    frees when the clump lands. A vanished worker is never parked for being
-   vanished: it is not a park cause (`implement-spec/SKILL.md` § Parking and
+   vanished: it is not a park cause (`implement-spec/references/rulings.md` § Parking and
    escalation). `implement-dispatch` refuses a ticket holding `in-progress`
    and an existing `implement-<n>` branch or workspace, so a re-dispatch
    first moves the kept branch and workspace aside, under a name not already

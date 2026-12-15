@@ -1,6 +1,6 @@
 # The closing check: the seam, and what it cannot see
 
-The policy is `implement-spec/SKILL.md` § The closing check;
+The policy is `implement-spec/references/finish.md` § The closing check;
 `implement-spec/closing_ticket.py` generates the section for the spec's
 integration PR, or for the only slice of a one-slice spec. This file is the
 declaration grammar and the evidence.

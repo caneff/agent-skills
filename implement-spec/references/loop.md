@@ -104,8 +104,8 @@ live workspace and for a clump picked earlier the same tick: a shared file, or
 a file under a directory the other clump names.
 
 **A hold request** is the only thing that holds a clump on an overlap: a
-ruling asks for it per ticket (`implement-spec/SKILL.md` § Holding a clump on
-a shared file), and the clump is then held exactly as every clump used to be,
+ruling asks for it per ticket (`implement-spec/references/rulings.md` § Holding a
+clump on a shared file), and the clump is then held exactly as every clump used to be,
 its `held` line naming the reason.
 
 Among what is left, `picks` offers the free slots **widest closure first**
@@ -145,7 +145,7 @@ the source files, the line says the cap was not applied.
 ruling. #2357 made the pass the default, because the hold kept most of a
 spec's slices off the free slots when one shared file or one wide include
 directive sat in many closures. The open-blocker waiver is unchanged
-(`implement-spec/SKILL.md` § Waiving a hold); `references/run-file.md` says
+(`implement-spec/references/rulings.md` § Waiving a hold); `references/run-file.md` says
 what becomes of an older `shared-file` waiver.
 
 Two consequences, which a run with hold requests still has:
@@ -213,6 +213,10 @@ which overcounted 2x) only when herdr or the pid match cannot be taken at
 all, and the refusal names which counter it used. The `peak:` line prints
 the working and unlisted split beside the total, so a controller can see
 what came from panes and what came from unlisted pids.
+
+`ps | wc -l` is no counter either: an idle WSL box holds about 190 OS
+processes, so it refuses every dispatch. `pgrep -f claude` also matches plugin
+scripts and hook shims.
 
 Before every dispatch, not once at the start: the box is shared, and the
 process that puts it over the cap is as likely to be another agent's as this
