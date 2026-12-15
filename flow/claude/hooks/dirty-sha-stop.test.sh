@@ -69,7 +69,8 @@ check "an earlier reply's sha does not count" pass "$(run "$multi" "$repo")"
 
 # Without jq the hook cannot read anything: it logs, never stays silent.
 rm -f "$HOME/.claude/dirty-sha-stop.log"
-mkdir -p "$tmp/nojq"; ln -s "$(command -v bash)" "$tmp/nojq/bash"
+mkdir -p "$tmp/nojq"
+for c in bash mkdir date dirname readlink; do ln -s "$(command -v "$c")" "$tmp/nojq/$c"; done
 jq -nc --arg t "$short" --arg c "$repo" '{transcript_path:$t, cwd:$c}' \
   | PATH="$tmp/nojq" "$tmp/nojq/bash" "$hook" >/dev/null 2>&1
 grep -q jq-missing "$HOME/.claude/dirty-sha-stop.log" 2>/dev/null \
