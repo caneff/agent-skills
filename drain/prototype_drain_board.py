@@ -52,7 +52,7 @@ def children(pid):
         nxt = {r[0] for r in rows if r[1] in frontier}
         kids += [r for r in rows if r[1] in frontier]
         frontier = nxt
-    return [{"pid": r[0], "secs": r[2], "args": r[3][:300]} for r in kids]
+    return [{"pid": r[0], "ppid": r[1], "secs": r[2], "args": r[3][:300]} for r in kids]
 
 
 def parse_progress(text):
@@ -105,6 +105,101 @@ PHASES = [  # first match over the drain's live children wins
     (r"merge-cleanup", "cleanup"),
     (r"claude -p", "choosing the bundle"),
 ]
+
+
+STEPS = ["choose", "build", "PR checks", "seam", "live gate", "merge + deploy"]
+IDLE_GRACE_MIN, WALL_H = 30, 3  # drain_config.IDLE_GRACE_SECONDS, WALL_CLOCK_SECONDS
+_prs = {}
+
+
+def open_pr(gh, branch):
+    hit = _prs.get((gh, branch))
+    if hit and time.time() - hit[0] < 45:
+        return hit[1]
+    raw = run(["gh", "pr", "list", "--repo", gh, "--head", branch, "--state", "all", "--json",
+               "number,url,state,mergeStateStatus,isDraft", "--limit", "1"])
+    try:
+        pr = (json.loads(raw) or [None])[0]
+    except Exception:
+        pr = None
+    _prs[(gh, branch)] = (time.time(), pr)
+    return pr
+
+
+def fmt_secs(s):
+    s = int(s)
+    return f"{s // 60}m" if s < 3600 else f"{s // 3600}h{(s % 3600) // 60:02d}m"
+
+
+def derive_story(state, bundles, running, gh):
+    """Where the drain is (a step of STEPS), and a sentence saying why and until when."""
+    if state != "alive":
+        return None
+    b = bundles[-1] if bundles and not bundles[-1]["ended"] else None
+    drain_py = next((c for c in running if re.search(r"drain\.py", c["args"])), None)
+    top = [c for c in running if drain_py and c["ppid"] == drain_py["pid"]]
+    joined = "\n".join(c["args"] for c in running)
+    last_line = b["events"][-1]["text"] if b and b["events"] else ""
+
+    def cmd_of(c):
+        m = re.search(r"sh -c (?:'|\")?(.*)", c["args"])
+        return (m.group(1) if m else c["args"]).strip("'\"")[:160]
+
+    if re.search(r"claude -p", joined) and not b:
+        c = next(c for c in running if "claude -p" in c["args"])
+        return {"step": "choose", "why": f"A one-shot Claude is choosing which ready tickets go in the next bundle "
+                f"({fmt_secs(c['secs'])} so far; drain gives it 15m)."}
+    if not b:
+        return {"step": None, "why": "Between bundles: reading the queue for the next anchor."}
+    anchor = re.search(r"#(\d+)", b["what"]).group(1)
+    pr = open_pr(gh, f"implement-{anchor}") if gh else None
+    pr_txt = f"PR #{pr['number']}" if pr else "no PR yet"
+    started = time.mktime(time.strptime(b["started"], "%Y-%m-%dT%H:%M:%SZ")) - time.timezone
+    in_for = time.time() - started
+    wall_end = time.strftime("%H:%M", time.localtime(started + WALL_H * 3600))
+    seam = next((c for c in top if "TESTS_JOBS" in c["args"]), None)
+    if seam:
+        live = next((c for c in running if re.search(r"e2e\.sh", c["args"])), None)
+        cmp = "on origin/main to compare" in last_line
+        m = re.search(r"per-change command: %s\\n' '([^']+)'", seam["args"])
+        what = m.group(1) if m else cmd_of(seam).split("; ", 1)[-1]
+        if live:
+            return {"step": "live gate", "pr": pr, "why":
+                    f"{pr_txt} passed the fast tests; the repo's gate is now driving a full live "
+                    f"`./e2e.sh` on the PR merged into main ({fmt_secs(live['secs'])} so far). "
+                    f"It merges only if that passes; a refusal (OBS live, a game running) defers it."}
+        if cmp:
+            return {"step": "seam", "pr": pr, "why":
+                    f"The seam failed on {pr_txt} merged into main. Drain is running the same command on "
+                    f"plain main ({fmt_secs(seam['secs'])} so far) to see which failures were already "
+                    f"red there; red only on the PR hands it to you."}
+        return {"step": "seam", "pr": pr, "why":
+                f"Worker finished with {pr_txt}. Drain is running the repo's per-change command on the PR "
+                f"merged into current main: `{what}` ({fmt_secs(seam['secs'])} so far). "
+                f"Pass merges; exit 75 defers; anything else is compared against main."}
+    if re.search(r"deploy\.mjs|merge-cleanup|deploy\.py", joined):
+        return {"step": "merge + deploy", "pr": pr, "why": f"{pr_txt} merged; running the repo's deploy and cleanup."}
+    if re.search(r"pr_settle", joined):
+        return {"step": "PR checks", "pr": pr, "why": f"Waiting on {pr_txt}: GitHub's mergeable state "
+                f"(up to 1m while UNKNOWN) and running CI checks (up to 30m) before the seam runs."}
+    if b.get("herdr") is None:
+        return {"step": "build", "pr": pr, "why": f"The worker pane {b['pane']} is gone ({pr_txt}). "
+                f"Drain fails the build at its next look unless a PR is open."}
+    st = b["herdr"]["status"]
+    if st == "working":
+        return {"step": "build", "pr": pr, "why": f"Worker is building in pane {b['pane']}, {fmt_secs(in_for)} in "
+                f"({pr_txt}). Drain looks every 15s; the 3h wall clock ends at {wall_end}."}
+    if st == "blocked":
+        return {"step": "build", "stuck": True, "pr": pr, "why": f"Worker is blocked on a permission or question "
+                f"dialog nobody answers in a drain. Drain fails it after {IDLE_GRACE_MIN}m blocked. Open pane {b['pane']} to unblock."}
+    # idle / done
+    if pr and pr.get("state") == "OPEN":
+        return {"step": "PR checks", "pr": pr, "why": f"Worker finished with {pr_txt} "
+                f"({(pr.get('mergeStateStatus') or '?')}). Drain is settling the PR: waiting for GitHub's "
+                f"mergeable state and CI before it runs the seam."}
+    return {"step": "build", "stuck": True, "pr": pr, "why": f"Worker went {st} with no PR, {fmt_secs(in_for)} into "
+            f"the bundle. Drain allows {IDLE_GRACE_MIN}m idle (a worker is often waiting on its reviewer), "
+            f"then nudges it once; idle {IDLE_GRACE_MIN}m more fails the build. Hard stop at {wall_end}."}
 
 
 def derive_phase(state, bundles, running):
@@ -184,11 +279,11 @@ def drains():
         running = []
         if state == "alive" and kv.get("pid"):
             running = [c for c in children(int(kv["pid"]))
-                       if not re.match(r"^(bash|sh) .*job-run|^python3 .*drain\.py", c["args"])]
+                       if not re.match(r"^(bash|sh) .*job-run", c["args"])]
         out.append({"phase": derive_phase(state, bundles, running), "name": d.name, "repo": repo, "short": Path(repo).name, "state": state,
                     "status_line": status_line, "kv": kv, "bundles": bundles,
                     "summary": summary, "last_event": events[-1] if events else None,
-                    "events": events[-40:], "running": running[-6:]})
+                    "events": events[-40:], "running": running})
     # alive first, then most recent activity (two stable sorts)
     out.sort(key=lambda x: x["last_event"]["ts"] if x["last_event"] else "", reverse=True)
     out.sort(key=lambda x: x["state"] != "alive")
@@ -196,6 +291,7 @@ def drains():
     by_path = {r["path"]: r.get("gh") for r in repos.values()}
     for d in out:
         d["gh"] = by_path.get(d["repo"])
+        d["story"] = derive_story(d["state"], d["bundles"], d["running"], d["gh"])
     return {"now": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "drains": out,
             "repos": repos, "ready_at": _ready["at"]}
 
@@ -267,6 +363,10 @@ PAGE = r"""<!doctype html><html><head><meta charset=utf-8>
  .ctl{background:#2a3340;color:#e6e6e6;border:1px solid #3a4655;border-radius:6px;padding:4px 10px;cursor:pointer;font-weight:600}
  .ctl:hover{background:#344255}.ctl[disabled]{opacity:.35;cursor:not-allowed}
  #pop button{background:#2a3340;color:#e6e6e6;border:1px solid #3a4655;border-radius:6px;padding:4px 12px;margin-right:6px;cursor:pointer}
+ .steps{display:flex;gap:2px;margin-bottom:5px}
+ .st{font-size:10.5px;padding:1px 6px;background:#20242b;color:#5d646e;border-radius:3px}
+ .st.done{color:#9bd3b0;background:#1f2d25}.st.now{color:#fff;background:#1f5d99;font-weight:700}.st.stuck{color:#1a1a1a;background:var(--warn);font-weight:700}
+ .why{font-size:13px;line-height:1.4} .why code{background:#0d0f12;padding:0 4px;border-radius:3px;font-size:12px}
  th.sortable{cursor:pointer;user-select:none} th.sortable:hover{color:var(--fg)}
  .tk{border-bottom:1px dotted #8a919c;cursor:help}
  #tip{display:none;position:fixed;z-index:20;width:460px;max-height:420px;overflow:hidden;background:#1d2128;border:1px solid #3a404a;
@@ -329,7 +429,7 @@ function B(){ // swimlanes on a 12h clock
 
 function C(){ // what needs Chris, then what's moving, then quiet drains
  const need=[],red=[];
- for(const d of data.drains){for(const b of d.bundles)if(b.ended&&b.outcome.startsWith("handed"))need.push([d,b]);
+ for(const d of data.drains.filter(d=>typeof recent!="function"||recent(d))){for(const b of d.bundles)if(b.ended&&b.outcome.startsWith("handed"))need.push([d,b]);
   if(d.kv.rc&&d.kv.rc!="0"||d.state=="killed")red.push(d);
   for(const l of d.summary["handed to Chris"]||[])need.push([d,{what:l,outcome:"handed to Chris (summary)",ended:d.last_event?.ts}])}
  const deploys=data.drains.flatMap(d=>d.events.filter(e=>/^deploy|^  deploy:|Still owed/.test(e.text)).map(e=>[d,e]));
@@ -357,11 +457,16 @@ function stub(kind,short,path){ // PROTOTYPE: shows the command, runs nothing
   <pre class=mono style="white-space:pre-wrap;background:#0d0f12;padding:8px;border-radius:6px">${esc(cmdFor(kind,short,path))}</pre>
   <button onclick="navigator.clipboard.writeText(${esc(JSON.stringify(cmdFor(kind,short,path)))});this.textContent='copied'">Copy</button>
   <button onclick="pop.style.display='none'">Close</button>`;pop.style.display="block"}
+const RECENT_DAYS=3;
+const recent=d=>d&&(d.state=="alive"||(d.last_event&&(Date.now()-t(d.last_event.ts))/864e5<RECENT_DAYS));
+const STEPS=["choose","build","PR checks","seam","live gate","merge + deploy"];
+function strip(st){if(!st||!st.step)return"";const i=STEPS.indexOf(st.step);
+ return `<div class=steps>${STEPS.map((s,k)=>`<span class="st ${k<i?"done":k==i?(st.stuck?"stuck":"now"):""}">${s}</span>`).join("")}</div>`}
 const tk=(str,gh)=>gh?esc(str).replace(/#(\d+)/g,`<span class=tk data-gh="${esc(gh)}" data-n="$1">#$1</span>`):esc(str);
 let sortK=null,sortDir=1;
 const SORTS={repo:(a,b)=>a.sh.localeCompare(b.sh),ready:(a,b)=>(a.ra??-1)-(b.ra??-1),
  drain:(a,b)=>(a.rank-b.rank)||((a.last||"")<(b.last||"")?-1:1),inflight:(a,b)=>(a.b?a.b.started:"").localeCompare(b.b?b.b.started:""),
- phase:(a,b)=>(a.phase||"").localeCompare(b.phase||""),done:(a,b)=>a.ended.length-b.ended.length};
+ phase:(a,b)=>(STEPS.indexOf(a.d?.story?.step)-STEPS.indexOf(b.d?.story?.step)),done:(a,b)=>a.ended.length-b.ended.length};
 function sortBy(k){if(sortK==k){if(sortDir==-1){sortK=null;sortDir=1}else sortDir=-1}else{sortK=k;sortDir=1}render()}
 const th=(k,label)=>`<th class=sortable onclick="sortBy('${k}')">${label}${sortK==k?(sortDir==1?" &#9650;":" &#9660;"):""}</th>`;
 function D(){
@@ -374,18 +479,18 @@ function D(){
  const totalReady=Object.values(data.repos).reduce((n,r)=>n+(r["ready-for-agent"]||0),0);
  let h=`<div class=wrap style="max-width:none">${inbox}
   <h2>Repos &middot; ${totalReady} ready-for-agent &middot; ${data.drains.filter(d=>d.state=="alive").length} drains live <span style="text-transform:none;letter-spacing:0">(counts ${ago(new Date(data.ready_at*1000).toISOString())} old)</span></h2>
-  <table><tr>${th("repo","Repo")}${th("ready","Ready")}${th("drain","Drain")}${th("inflight","In flight")}${th("phase","Phase / running now")}${th("done","Done this drain")}<th></th></tr>`;
+  <table><tr>${th("repo","Repo")}${th("ready","Ready")}${th("drain","Drain")}${th("inflight","In flight")}${th("phase","Where it is, and why")}${th("done","Done this drain")}<th></th></tr>`;
  const rows=shorts.map(sh=>{const r=data.repos[sh]||{},d=byRepo[sh];return{sh,r,d,b:d&&inflight(d),ra:r["ready-for-agent"],
-  rank:!d?3:d.state=="alive"?0:stateCls(d)=="failed"?1:2,last:d?.last_event?.ts,phase:d?.phase,ended:d?d.bundles.filter(x=>x.ended):[]}});
+  rank:!d?3:d.state=="alive"?0:stateCls(d)=="failed"?1:2,last:d?.last_event?.ts,phase:d?.phase,ended:d&&recent(d)?d.bundles.filter(x=>x.ended):[]}});
  if(sortK)rows.sort((a,b)=>SORTS[sortK](a,b)*sortDir);
  for(const {sh,r,d,b,ended} of rows){const ra=r["ready-for-agent"],rh=r["ready-for-human"];const gh=r.gh;
   const path=r.path||d?.repo;
   h+=`<tr class=row data-n="${d?d.name:""}"><td><b>${esc(sh)}</b>${r.gh?`<div class=mute style="font-size:12px"><a href="https://github.com/${r.gh}/issues?q=is%3Aopen+label%3Aready-for-agent" target=_blank>${esc(r.gh)}</a></div>`:""}</td>
   <td><span style="font-size:18px;font-weight:700" class="${ra?"":"mute"}">${ra??"?"}</span>${rh?`<div class=warn style="font-size:12px">${rh} for you</div>`:""}</td>
-  <td>${d?`<span class="pill ${stateCls(d)}">${esc(d.state)}${d.kv.rc&&d.kv.rc!="0"?" rc="+d.kv.rc:""}</span><div class=mute style="font-size:12px">${d.last_event?ago(d.last_event.ts)+" ago":""}</div>`:'<span class=mute>never</span>'}</td>
+  <td>${d&&recent(d)?`<span class="pill ${stateCls(d)}">${esc(d.state)}${d.kv.rc&&d.kv.rc!="0"?" rc="+d.kv.rc:""}</span><div class=mute style="font-size:12px">${d.last_event?ago(d.last_event.ts)+" ago":""}</div>`:d?`<span class=mute style="font-size:12px">last ran ${ago(d.last_event?.ts)} ago</span>`:'<span class=mute>never</span>'}</td>
   <td>${b?`${tk(b.what,gh)}<br><span class=mute>${esc(b.pane)}</span> ${herdrBadge(b)}`:'<span class=mute>-</span>'}</td>
-  <td class=mono>${b?esc(d.phase||""):""}${b&&nowRunning(d)?`<div class=mute>&#9654; ${esc(nowRunning(d).slice(0,110))}</div>`:""}</td>
-  <td>${ended.map(x=>`<span class="${outcomeCls(x.outcome)}">${tk(x.what.split(" ")[0],gh)}</span>`).join(" ")}</td>
+  <td style="max-width:520px">${d&&d.story?`${strip(d.story)}<div class="why ${d.story.stuck?"warn":""}">${esc(d.story.why).replace(/`([^`]+)`/g,"<code>$1</code>")}</div>`:""}</td>
+  <td>${recent(d)?ended.map(x=>`<span class="${outcomeCls(x.outcome)}">${tk(x.what.split(" ")[0],gh)}</span>`).join(" "):""}</td>
   <td style="white-space:nowrap">${path?`<button class=ctl ${live(sh)?"disabled title='a drain is already running here'":""} onclick="event.stopPropagation();stub('drain','${esc(sh)}','${esc(path)}')">Drain</button>
    <button class=ctl onclick="event.stopPropagation();stub('triage','${esc(sh)}','${esc(path)}')">Triage</button>`:""}</td></tr>`;
   if(d&&open.has(d.name))h+=`<tr class=detail><td colspan=7><div class=mono>${esc(d.status_line)}</div>
