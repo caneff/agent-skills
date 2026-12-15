@@ -10,14 +10,8 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
-from audit import (
-    EXIT_UNABLE,
-    PROSE_SMELL,
-    is_prose_assertion,
-    is_shell_prose_test,
-    main,
-    scan_path,
-)
+from audit import EXIT_UNABLE, PROSE_SMELL, main, scan_path
+from audit_prose import is_prose_assertion, is_shell_prose_test
 from audit_test_support import func_from, main_stderr
 
 
@@ -217,17 +211,18 @@ def test_prose_gate_reaches_shell_tests(tmp_path):
 
 
 def test_a_test_that_goes_through_a_prose_helper_is_flagged_and_a_code_helper_is_not():
-    import audit
+    import audit_prose
+    import audit_smells
 
     tree = ast.parse(
         PROSE_TEST
         + "\ndef run(x):\n    return subprocess.run(x)\n\ndef test_code():\n    assert 'a' in run(SKILL.read_text())\n"
     )
-    names = audit._prose_names(tree)
-    helpers = audit.prose_helpers(tree, names)
+    names = audit_prose.prose_names(tree)
+    helpers = audit_prose.prose_helpers(tree, names)
     flagged = [
         f.name
-        for f in audit._test_functions(tree)
+        for f in audit_smells.walk_test_functions(tree)
         if is_prose_assertion(f, names, helpers)
     ]
     assert flagged == ["test_says_it"]
@@ -272,6 +267,8 @@ def test_the_seam_wiring_fails_on_a_prose_test(tmp_path):
     repo = here.parent
     for rel in (
         "test-audit/audit.py",
+        "test-audit/audit_prose.py",
+        "test-audit/audit_smells.py",
         "test-audit/prose-gate.test.sh",
         "all-audits/harness/auditlib.py",
         "common/shellcmd.py",

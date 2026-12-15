@@ -3,5 +3,4 @@
 # `path # reason` is kept whole (it may grow; the ratchet never files for it).
 # A `#` with no reason after it is an error. Checked by
 # tests/check-file-size.py.
-test-audit/audit.py
 tests/all.sh

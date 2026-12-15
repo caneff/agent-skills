@@ -8,14 +8,12 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from audit import (
-    _test_functions,
-    main,
-)
+from audit import main
+from audit_smells import walk_test_functions
 
 
 def func_from(src):
-    return next(_test_functions(ast.parse(src)))
+    return next(walk_test_functions(ast.parse(src)))
 
 
 def main_stderr(argv):
