@@ -64,6 +64,13 @@ def audit_settings() -> str:
     return text
 
 
+def walk_settings() -> dict:
+    """The `--settings` of a `fresh-eyes` walk: the user's `allow` rules plus every read. The
+    list replaces the user's, and outside `auto` mode a command with no allow rule is
+    soft-denied, which ends the walk. No `deny` or `ask`, so the user's own stay."""
+    return {"permissions": {"allow": [*user_permissions()["allow"], "read_file(*)"]}}
+
+
 def audit(
     prompt: str,
     repo: str,

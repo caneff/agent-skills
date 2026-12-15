@@ -29,7 +29,7 @@ through here.
   the shell is unsandboxed, and without a user-wide deny block headless `agy` runs commands
   and writes files on its own (docs/research/2026-12-06-agy-deny-rules-headless.md).
 
-- A walk (`fresh-eyes --walk`, #2304) reads with tools anywhere on the box. `walk_settings`
+- A walk (`fresh-eyes --walk`, #2304) reads with tools anywhere on the box. `agy_audit.walk_settings`
   hands `agy` per-session `permissions` that allow every read and deny nothing (ruled
   2026-12-14, #2637), so no read is stopped. After the run, `agy_transcript.verify(walk_cwd=...)`
   refuses a transcript with a tool call or command line that names a secret store
@@ -441,7 +441,7 @@ def run(
 ) -> list[dict]:
     """The result events of one `agy` session over `sent` in `cwd`, one successful per message,
     the last with a non-empty response. `extra` adds flags (the pass's `--json-schema`).
-    `settings` is this session's own `--settings` (a walk's `walk_settings`). `turns`
+    `settings` is this session's own `--settings` (a walk's `agy_audit.walk_settings`). `turns`
     is filled with each message's tokens; `budget` bounds the weekly spend (module docstring)."""
     turns = [] if turns is None else turns
     turns[:] = turn_tokens([], len(sent))
@@ -610,12 +610,6 @@ def spans_secret(path: str, cwd: str) -> str | None:
                 if (home / rel).is_relative_to(candidate) and home / rel != candidate:
                     return f"{home / rel} lies beneath it"
     return None
-
-
-def walk_settings() -> dict:
-    """The `--settings` of a walk: every read allowed. No `deny`, so the user's own stays
-    (docs/research/agy-headless-cli-reference.md, section 12)."""
-    return {"permissions": {"allow": ["read_file(*)"]}}
 
 
 def command_paths(line: str, cwd: str) -> list[str]:

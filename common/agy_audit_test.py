@@ -441,3 +441,18 @@ def test_a_subagents_renamed_key_is_not_hidden_by_the_roots_calls(home, length):
     why = agy_audit.bypass_reason(answer_log(home))
     assert why is not None
     assert why.startswith("sandbox bypass not checked: cannot check "), why
+
+
+# --- walk_settings: a walk's `--settings` (#2800) ------------------------------------------------
+
+
+def test_walk_settings_keep_the_user_allow_rules_beside_every_read(home):
+    """An `allow` list replaces the user's, and outside `auto` mode a command with no allow
+    rule is soft-denied, which ends the walk (live run, 2026-12-14)."""
+    path = home / agy_audit.USER_SETTINGS
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rules = {"allow": ["command(*)"], "deny": ["mcp(c4ai/ask)"]}
+    path.write_text(json.dumps({"permissions": rules}))
+    assert agy_audit.walk_settings() == {
+        "permissions": {"allow": ["command(*)", "read_file(*)"]}
+    }

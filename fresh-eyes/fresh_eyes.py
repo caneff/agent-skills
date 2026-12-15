@@ -57,6 +57,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
+import agy_audit
 import agy_session
 import agy_transcript
 import shellcmd
@@ -280,7 +281,7 @@ def ask(
     store (`common/agy_session.py`)."""
     turns = []
     try:
-        settings = agy_session.walk_settings() if walk else None
+        settings = agy_audit.walk_settings() if walk else None
         with tempfile.TemporaryDirectory(prefix="fresh-eyes-") as work:
             result = agy_session.run(
                 sent, work, timeout, turns=turns, budget=budget, settings=settings

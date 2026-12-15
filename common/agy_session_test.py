@@ -465,10 +465,6 @@ def test_a_walk_cwd_without_tools_is_a_programming_error(home):
         )
 
 
-def test_walk_settings_allow_every_read_and_deny_nothing():
-    assert agy_session.walk_settings() == {"permissions": {"allow": ["read_file(*)"]}}
-
-
 def test_run_passes_session_settings_to_agy(home, tmp_path, monkeypatch):
     write_token(home)
     bindir = tmp_path / "bin"

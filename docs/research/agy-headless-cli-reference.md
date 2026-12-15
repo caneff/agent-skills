@@ -338,7 +338,7 @@ no network, `~/.ssh` shown empty, `~/.cache` and `/tmp` read-only.
 
 `agy_audit.audit_settings` passes `--settings` with the user's own `allow`, `deny` and `ask`
 rules, plus `read_file(*)` and `mcp(*)` allowed. It adds no deny rule, and neither does the
-corpus walk (`agy_session.walk_settings`), ruled 2026-12-14 (#2637). So the file tool can read
+corpus walk (`agy_audit.walk_settings`), ruled 2026-12-14 (#2637). So the file tool can read
 any file, secret stores included; the walk alone refuses, after the run, a transcript that
 names one. A settings file that cannot be read refuses the run.
 
@@ -409,6 +409,12 @@ Since 2026-12-14 `~/.gemini/antigravity-cli/settings.json` on this box sets
 `agy -p` and one through `agy_audit.audit` both got HTTP 200 and counted 5 `~/.ssh` entries,
 with no `BypassSandbox` call. #2800 put the mode in the argv of the audit and of
 `agy_session.run`, so neither depends on that file.
+
+A walk needs the same allow rules as the audit (live run, 2026-12-14, #2800). Its `--settings`
+named `allow: [read_file(*)]` alone, which replaces the user's list, so under `accept-edits` the
+model's first `ls` was soft-denied (`Print mode: soft-denying tool confirmation "Bash"`), the
+session ended and the walk failed its sentinel check. `agy_audit.walk_settings` now sends the
+user's `allow` rules with `read_file(*)`.
 
 ### The bypass check (#2637)
 
