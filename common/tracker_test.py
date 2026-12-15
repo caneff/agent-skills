@@ -543,3 +543,9 @@ def test_an_adapter_takes_only_public_names_from_tracker_core(adapter):
     ]
     assert taken, f"{adapter} imports nothing from tracker_core: the check sees nothing"
     assert [n for n in taken + read if n.startswith("_")] == []
+
+
+def test_a_foreign_blocker_ref_is_told_from_an_in_repo_number():
+    assert tracker.is_foreign_blocker("o/r#3") and not tracker.is_foreign_blocker(3)
+    assert tracker.blocker_name(3) == "#3"
+    assert tracker.blocker_name("o/r#3") == "o/r#3"

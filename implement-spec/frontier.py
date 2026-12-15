@@ -161,7 +161,7 @@ def classify(
     nature, not by a blocking relationship.
 
     `landed_of(integration_branch) -> {numbers}` and
-    `native_blockers_of(ticket) -> [numbers]` carry the landed-blocker rule,
+    `native_blockers_of(ticket) -> [numbers or `owner/repo#N`]` carry the landed-blocker rule,
     stated in `references/frontier.md`; either raises `TrackerError` when it
     cannot answer, and neither supplied means no blocker has landed.
     `issue_of(number) -> issue` reads a blocker to find its own spec; without
@@ -241,7 +241,12 @@ def classify(
             return None, (
                 " (the summary counts an open blocker but the blocker list listed none)"
             )
-        return [n for n in listed if n not in landed], ""
+        # a blocker in another repo cannot land on this repo's integration branch
+        return [
+            n
+            for n in listed
+            if tracker_mod.is_foreign_blocker(n) or n not in landed
+        ], ""
 
     def rank(issue, entry):
         """`(bucket, stated)` from this ticket's blocking state alone.
@@ -259,8 +264,19 @@ def classify(
                     entry["why"] += ", all landed on the integration branch"
                     native = False
                 else:
-                    bucket = still_blocked(issue, entry, open_native or [], failed)
+                    local = [
+                        n
+                        for n in open_native or []
+                        if not tracker_mod.is_foreign_blocker(n)
+                    ]
+                    bucket = still_blocked(issue, entry, local, failed)
                     entry["why"] += unread
+                    foreign = [n for n in open_native or [] if n not in local]
+                    if foreign:
+                        entry["why"] += "; blocked by " + ", ".join(
+                            f"{n} (open)" for n in foreign
+                        )
+                        bucket = "blocked"
                     return bucket, True
             return ("blocked" if native else "unblocked"), True
         stated = blocked_by_section(issue.get("body"))

@@ -191,6 +191,31 @@ def test_a_spec_is_waiting_only_when_every_open_slice_names_a_blocker_2317(
     assert drain_worker.spec_waiting_on(ctx, 1) == expect
 
 
+def test_a_foreign_native_blocker_is_no_ticket_to_wait_on_and_does_not_break_the_sort(
+    d, monkeypatch
+):
+    issues = [mem_issue(n, ["ready-for-agent"]) for n in (3, 5)]
+    ctx = types.SimpleNamespace(
+        repo="o/r", tracker=types.SimpleNamespace(issues=lambda label: issues)
+    )
+    buckets = {
+        "slice": [],
+        "blocked": [
+            {"number": 3, "blockers": [], "why": "native dependencies"},
+            {"number": 5, "blockers": [7], "why": ""},
+        ],
+        "upstream": [],
+        "unresolved": [],
+    }
+    monkeypatch.setattr(frontier, "frontier", lambda *a, **k: buckets)
+    monkeypatch.setattr(drain_claims, "parent_number", lambda ctx, issue: 1)
+    monkeypatch.setattr(
+        drain_queue, "native_blockers", lambda ctx, issue: ["o/other#9", 2]
+    )
+    monkeypatch.setattr(drain_queue, "human_held_specs", lambda ctx, specs: {})
+    assert drain_worker.spec_waiting_on(ctx, 1) == [2, 7]
+
+
 def test_waiting_specs_count_as_bundles_and_no_failure_2317(monkeypatch):
     monkeypatch.setattr(drain_shell, "say", lambda text: None)
     ctx = type("Ctx", (), {"log_dir": "/logs"})()
