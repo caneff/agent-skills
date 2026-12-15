@@ -255,7 +255,7 @@ def build_parser():
     box.add_argument("--committed-gb", type=float, required=True)
     box.add_argument(
         "--live",
-        type=box_caps.live_count,
+        type=agents.live_count,
         required=True,
         help="workers already running, each held at its peak; "
         "0 is a count you took, not a default",

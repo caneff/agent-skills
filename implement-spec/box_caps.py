@@ -6,8 +6,6 @@ which `agents.py` takes. `loop.py box` is the CLI over the two.
 Why each rule reads the way it does: `references/loop.md`.
 """
 
-import argparse
-
 # The box's two caps, from `flow/claude/OPERATIONS.md`, which is
 # their source: this is the one place in the repo that holds the numbers, and
 # the prose says what `loop.py box` enforces rather than restating them.
@@ -100,14 +98,3 @@ def render_peak(count, live, room, working=None, unlisted=None):
         f"fan-out headroom, cap {PROCESS_CAP} — {room} more at "
         f"{SLOT_PEAK_PROCESSES} each projects {projected}"
     )
-
-
-def live_count(text):
-    """A `--live` count: negative would subtract reserve and disarm the gate,
-    the same typo `process_count` refuses."""
-    count = int(text)
-    if count < 0:
-        raise argparse.ArgumentTypeError(
-            f"--live {count} is negative; give the live workers you counted, 0 or more"
-        )
-    return count

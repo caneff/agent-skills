@@ -259,6 +259,17 @@ def process_count(text):
     return count
 
 
+def live_count(text):
+    """A `--live` count: negative would subtract reserve and disarm the gate,
+    the same typo `process_count` refuses."""
+    count = int(text)
+    if count < 0:
+        raise argparse.ArgumentTypeError(
+            f"--live {count} is negative; give the live workers you counted, 0 or more"
+        )
+    return count
+
+
 def agent_count(args, herdr=None, ps=None, sessions=None):
     """(count, counter label, working, unlisted): the override when one was
     passed, else herdr's (working panes + unlisted claude pids) — see

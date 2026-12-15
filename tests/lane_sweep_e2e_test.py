@@ -7,8 +7,8 @@ drain reaches, not through a private helper:
 - `loop.py box` and `loop.py dispatch` refuse `--add-gb`, and `loop.py` has
   no `announce`, `resolve_via_binary`, `admit` or `refill` left (#1761);
 - `loop.py` dispatches each subcommand through its own handler, and the
-  agent counting it used to hold lives in `agents.py` and `box_caps.py`, with `loop.py` under
-  1000 lines (#1769, #1770);
+  agent counting it used to hold lives in `agents.py` and `box_caps.py`,
+  with `loop.py` under 1000 lines (#1769, #1770);
 - one heading rule: a heading indented up to three spaces is a heading and
   one indented four is not, read the same way by `frontier`'s blocker reader
   and by `closing_ticket.py`'s seam reader (#1772);
