@@ -110,8 +110,8 @@ done
 out=$(env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS "$job_run" --name no-env -- echo ran 2>&1)
 [ "$out" = ran ] && ok "a caller with no XDG_RUNTIME_DIR is still capped" || no "a caller with no XDG_RUNTIME_DIR is still capped" "$out"
 
-# #2896: a job cannot reach the user bus (why: beside NO_BUS in job-run). Both
-# libdbus (Chromium's client) and sd-bus are asked. The suite names the real bus
+# #2896: a job cannot reach the user bus (why: beside NO_BUS in
+# job-run-admit.sh). Both libdbus (Chromium's client) and sd-bus are asked. The suite names the real bus
 # itself, since a suite run inside a job inherits the scrubbed address.
 export DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus"
 bus_probe='dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.ListNames >/dev/null 2>&1 && echo libdbus-reached; busctl --user status >/dev/null 2>&1 && echo sdbus-reached; echo end'

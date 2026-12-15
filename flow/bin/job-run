@@ -180,15 +180,6 @@ harden "$@"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 # The one spelling of a capped scope: require_cap checks what the launch runs.
 SCOPE=(systemd-run --user --scope --quiet -p MemoryMax="$cap" -p MemorySwapMax=0)
-# The job's user-bus address, one that reaches nothing (#2896). Over the bus a
-# Chromium asks systemd for a scope of its own and leaves the job's cap. Unset
-# is not enough: libdbus and sd-bus then fall back to $XDG_RUNTIME_DIR/bus.
-# systemd-run and systemctl --user reach the manager through its private
-# socket, so a job-run inside the job still caps.
-NO_BUS=unix:path=/nonexistent
-# The one way a command runs without the bus: the launch and require_cap's probe,
-# so the probe tests what the launch runs.
-unbussed() { DBUS_SESSION_BUS_ADDRESS=$NO_BUS "$@"; }
 
 # A name collision against a live pid is a refusal, never a quietly different
 # name: the path the caller predicted has to be the path that exists. Against a
@@ -365,7 +356,7 @@ if [ -n "$unit" ]; then
   [ -n "$(type -P -- "${HARD[0]}")" ] || HARD=(bash -c '"$@"' job-run "${HARD[@]}")
   HARD=("${SCOPE[@]}" --unit="$unit" -- "${HARD[@]}")
 fi
-unbussed "${HARD[@]}" > "$pipe" 2>&1 <&3 &
+DBUS_SESSION_BUS_ADDRESS=$NO_BUS "${HARD[@]}" > "$pipe" 2>&1 <&3 &
 child=$!
 exec 3<&-
 
