@@ -176,7 +176,9 @@ def sent_permissions(home, on_path, repo):
     return json.loads(argv[argv.index("--settings") + 1])["permissions"]
 
 
-def test_audit_allows_every_read_command_and_mcp_and_denies_nothing_of_its_own(home, on_path):
+def test_audit_allows_every_read_command_and_mcp_and_denies_nothing_of_its_own(
+    home, on_path
+):
     (home / ".env").write_text("x")
     got = sent_permissions(home, on_path, home)
     assert got == {
