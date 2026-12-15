@@ -181,7 +181,9 @@ class GhTracker:
         if not isinstance(prs, list):
             raise TrackerError("the merged-PR list was not a list")
         if len(prs) >= MERGED_LIMIT:
-            raise TrackerError(f"{len(prs)} PRs merged into {base}: the list may be cut off")
+            raise TrackerError(
+                f"{len(prs)} PRs merged into {base}: the list may be cut off"
+            )
         return [pr for pr in prs if isinstance(pr, dict)]
 
     def merged_bodies(self, base):
