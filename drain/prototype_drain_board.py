@@ -246,10 +246,18 @@ def ready_counts():
             return short, {"path": path, "gh": None}
         gh = m.group(1)
         res = {"path": path, "gh": gh}
-        for label in ("ready-for-agent", "ready-for-human"):
-            n = run(["gh", "issue", "list", "--repo", gh, "--label", label, "--state", "open",
-                     "--limit", "300", "--json", "number", "-q", "length"]).strip()
-            res[label] = int(n) if n.isdigit() else None
+        raw = run(["gh", "issue", "list", "--repo", gh, "--state", "open", "--limit", "500",
+                   "--json", "labels"])
+        try:
+            issues = [[l["name"] for l in i["labels"]] for i in json.loads(raw)]
+        except Exception:
+            issues = None
+        for label in ("ready-for-agent", "ready-for-human", "needs-triage", "needs-info"):
+            res[label] = None if issues is None else sum(label in ls for ls in issues)
+        triage_roles = {"needs-triage", "needs-info", "ready-for-agent", "ready-for-human",
+                        "backlog", "wontfix", "in-progress"}
+        res["unlabeled"] = None if issues is None else sum(not (set(ls) & triage_roles) for ls in issues)
+        res["triage"] = None if issues is None else res["unlabeled"] + res["needs-triage"] + res["needs-info"]
         return short, res
 
     with ThreadPoolExecutor(4) as ex:
@@ -292,8 +300,10 @@ def drains():
     for d in out:
         d["gh"] = by_path.get(d["repo"])
         d["story"] = derive_story(d["state"], d["bundles"], d["running"], d["gh"])
+    mem = {k: int(v.split()[0]) // 1024 for k, v in
+           (l.split(":", 1) for l in open("/proc/meminfo")) if k == "MemAvailable"}
     return {"now": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "drains": out,
-            "repos": repos, "ready_at": _ready["at"]}
+            "repos": repos, "ready_at": _ready["at"], "mem_avail_mb": mem.get("MemAvailable")}
 
 
 _issues = {}
@@ -361,6 +371,7 @@ PAGE = r"""<!doctype html><html><head><meta charset=utf-8>
  .card.need{border-left:4px solid var(--warn)} .card.red{border-left:4px solid var(--bad)}
  .chips span{display:inline-block;margin:3px 6px 0 0;padding:2px 8px;border:1px solid var(--line);border-radius:10px;font-size:12px}
  .ctl{background:#2a3340;color:#e6e6e6;border:1px solid #3a4655;border-radius:6px;padding:4px 10px;cursor:pointer;font-weight:600}
+ .ctl.big{padding:7px 16px;font-size:14px;background:#1f5d99;border-color:#2b74bd}
  .ctl:hover{background:#344255}.ctl[disabled]{opacity:.35;cursor:not-allowed}
  #pop button{background:#2a3340;color:#e6e6e6;border:1px solid #3a4655;border-radius:6px;padding:4px 12px;margin-right:6px;cursor:pointer}
  .steps{display:flex;gap:2px;margin-bottom:5px}
@@ -375,7 +386,7 @@ PAGE = r"""<!doctype html><html><head><meta charset=utf-8>
  #tip .body{white-space:pre-wrap;color:#c8ccd2;margin-top:8px;max-height:170px;overflow:hidden;font-size:12.5px}
  h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:22px 0 4px}
 </style></head><body>
-<div id=stamp></div><div id=tip></div><div id=pop style="display:none;position:fixed;top:80px;left:50%;transform:translateX(-50%);width:640px;background:#1d2128;border:1px solid #3a404a;border-radius:10px;padding:14px 16px;z-index:10;box-shadow:0 10px 40px #000a"></div><div id=root></div>
+<div id=stamp></div><div id=tip></div><div id=pop style="display:none;position:fixed;top:80px;left:50%;transform:translateX(-50%);width:820px;max-height:80vh;overflow:auto;background:#1d2128;border:1px solid #3a404a;border-radius:10px;padding:14px 16px;z-index:10;box-shadow:0 10px 40px #000a"></div><div id=root></div>
 <div id=bar><button id=prev>&larr;</button><span id=lab></span><button id=next>&rarr;</button></div>
 <script>
 const V=[["D","C's inbox on A's table, every repo, controls"],["A","Table: one row per drain"],["B","Timeline: swimlanes over the day"],["C","Inbox: what needs you first"]];
@@ -466,9 +477,25 @@ const tk=(str,gh)=>gh?esc(str).replace(/#(\d+)/g,`<span class=tk data-gh="${esc(
 let sortK=null,sortDir=1;
 const SORTS={repo:(a,b)=>a.sh.localeCompare(b.sh),ready:(a,b)=>(a.ra??-1)-(b.ra??-1),
  drain:(a,b)=>(a.rank-b.rank)||((a.last||"")<(b.last||"")?-1:1),inflight:(a,b)=>(a.b?a.b.started:"").localeCompare(b.b?b.b.started:""),
- phase:(a,b)=>(STEPS.indexOf(a.d?.story?.step)-STEPS.indexOf(b.d?.story?.step)),done:(a,b)=>a.ended.length-b.ended.length};
+ phase:(a,b)=>(STEPS.indexOf(a.d?.story?.step)-STEPS.indexOf(b.d?.story?.step)),done:(a,b)=>a.ended.length-b.ended.length,triage:(a,b)=>(a.r.triage??-1)-(b.r.triage??-1)};
 function sortBy(k){if(sortK==k){if(sortDir==-1){sortK=null;sortDir=1}else sortDir=-1}else{sortK=k;sortDir=1}render()}
 const th=(k,label)=>`<th class=sortable onclick="sortBy('${k}')">${label}${sortK==k?(sortDir==1?" &#9650;":" &#9660;"):""}</th>`;
+const liveShorts=()=>{const p2s={};for(const [k,r] of Object.entries(data.repos))p2s[r.path]=k;
+ return new Set(data.drains.filter(d=>d.state=="alive").map(d=>p2s[d.repo]||d.short))};
+const drainable=()=>{const live=liveShorts();return Object.entries(data.repos).filter(([k,r])=>r["ready-for-agent"]>0&&!live.has(k))};
+const triagable=()=>Object.entries(data.repos).filter(([k,r])=>r.triage>0);
+function allStub(kind){const DRAIN_MB=8192;
+ const live=data.drains.filter(d=>d.state=="alive").length;
+ const list=(kind=="drain"?drainable():triagable()).sort((a,b)=>(b[1][kind=="drain"?"ready-for-agent":"triage"])-(a[1][kind=="drain"?"ready-for-agent":"triage"]));
+ const fit=Math.max(0,Math.floor((data.mem_avail_mb-live*DRAIN_MB)/DRAIN_MB));
+ const rows=list.map(([k,r],i)=>{const n=r[kind=="drain"?"ready-for-agent":"triage"];
+  const when=kind=="drain"?(i<fit?'<span class=ok>starts now</span>':'<span class=warn>queued: starts when a drain ends</span>'):'<span class=warn>opens a pane that will grill you</span>';
+  return `<tr><td><b>${esc(k)}</b></td><td>${n}</td><td>${when}</td><td class=mono style="font-size:11px">${esc(cmdFor(kind,k,r.path).split("\n")[0])}</td></tr>`}).join("");
+ pop.innerHTML=`<b>${kind=="drain"?"Drain all":"Triage all"}: ${list.length} repos</b>
+  <div class=mute style="margin:6px 0">Prototype: runs nothing. ${kind=="drain"
+   ?`Each drain claims 8G under job-run, which refuses one that does not fit. About ${Math.round(data.mem_avail_mb/1024)}G is free with ${live} drains live, so about ${fit} more fit now; the rest queue, most ready tickets first. Repos with a live drain are skipped.`
+   :`Triage is interactive: each pane walks its queue and grills you on your own needs-info tickets. Counts are unlabeled + needs-triage + needs-info.`}</div>
+  <table>${rows}</table><button onclick="pop.style.display='none'">Close</button>`;pop.style.display="block"}
 function D(){
  const p2s={};for(const [k,r] of Object.entries(data.repos))p2s[r.path]=k;
  const byRepo={};for(const d of data.drains)byRepo[p2s[d.repo]||d.short]=d;
@@ -478,8 +505,11 @@ function D(){
  const inbox=C().split("<h2>Moving now</h2>")[0].replace("<div class=wrap>","");
  const totalReady=Object.values(data.repos).reduce((n,r)=>n+(r["ready-for-agent"]||0),0);
  let h=`<div class=wrap style="max-width:none">${inbox}
+  <div style="margin:18px 0 4px;display:flex;gap:8px;align-items:center">
+   <button class="ctl big" onclick="allStub('drain')">Drain all (${drainable().length})</button>
+   <button class="ctl big" onclick="allStub('triage')">Triage all (${triagable().length})</button></div>
   <h2>Repos &middot; ${totalReady} ready-for-agent &middot; ${data.drains.filter(d=>d.state=="alive").length} drains live <span style="text-transform:none;letter-spacing:0">(counts ${ago(new Date(data.ready_at*1000).toISOString())} old)</span></h2>
-  <table><tr>${th("repo","Repo")}${th("ready","Ready")}${th("drain","Drain")}${th("inflight","In flight")}${th("phase","Where it is, and why")}${th("done","Done this drain")}<th></th></tr>`;
+  <table><tr>${th("repo","Repo")}${th("ready","Ready")}${th("triage","Triage")}${th("drain","Drain")}${th("inflight","In flight")}${th("phase","Where it is, and why")}${th("done","Done this drain")}<th></th></tr>`;
  const rows=shorts.map(sh=>{const r=data.repos[sh]||{},d=byRepo[sh];return{sh,r,d,b:d&&inflight(d),ra:r["ready-for-agent"],
   rank:!d?3:d.state=="alive"?0:stateCls(d)=="failed"?1:2,last:d?.last_event?.ts,phase:d?.phase,ended:d&&recent(d)?d.bundles.filter(x=>x.ended):[]}});
  if(sortK)rows.sort((a,b)=>SORTS[sortK](a,b)*sortDir);
@@ -487,13 +517,14 @@ function D(){
   const path=r.path||d?.repo;
   h+=`<tr class=row data-n="${d?d.name:""}"><td><b>${esc(sh)}</b>${r.gh?`<div class=mute style="font-size:12px"><a href="https://github.com/${r.gh}/issues?q=is%3Aopen+label%3Aready-for-agent" target=_blank>${esc(r.gh)}</a></div>`:""}</td>
   <td><span style="font-size:18px;font-weight:700" class="${ra?"":"mute"}">${ra??"?"}</span>${rh?`<div class=warn style="font-size:12px">${rh} for you</div>`:""}</td>
+  <td><span style="font-size:15px;font-weight:600" class="${r.triage?"":"mute"}" title="unlabeled ${r.unlabeled??"?"} · needs-triage ${r["needs-triage"]??"?"} · needs-info ${r["needs-info"]??"?"}">${r.triage??"?"}</span></td>
   <td>${d&&recent(d)?`<span class="pill ${stateCls(d)}">${esc(d.state)}${d.kv.rc&&d.kv.rc!="0"?" rc="+d.kv.rc:""}</span><div class=mute style="font-size:12px">${d.last_event?ago(d.last_event.ts)+" ago":""}</div>`:d?`<span class=mute style="font-size:12px">last ran ${ago(d.last_event?.ts)} ago</span>`:'<span class=mute>never</span>'}</td>
   <td>${b?`${tk(b.what,gh)}<br><span class=mute>${esc(b.pane)}</span> ${herdrBadge(b)}`:'<span class=mute>-</span>'}</td>
   <td style="max-width:520px">${d&&d.story?`${strip(d.story)}<div class="why ${d.story.stuck?"warn":""}">${esc(d.story.why).replace(/`([^`]+)`/g,"<code>$1</code>")}</div>`:""}</td>
   <td>${recent(d)?ended.map(x=>`<span class="${outcomeCls(x.outcome)}">${tk(x.what.split(" ")[0],gh)}</span>`).join(" "):""}</td>
   <td style="white-space:nowrap">${path?`<button class=ctl ${live(sh)?"disabled title='a drain is already running here'":""} onclick="event.stopPropagation();stub('drain','${esc(sh)}','${esc(path)}')">Drain</button>
    <button class=ctl onclick="event.stopPropagation();stub('triage','${esc(sh)}','${esc(path)}')">Triage</button>`:""}</td></tr>`;
-  if(d&&open.has(d.name))h+=`<tr class=detail><td colspan=7><div class=mono>${esc(d.status_line)}</div>
+  if(d&&open.has(d.name))h+=`<tr class=detail><td colspan=8><div class=mono>${esc(d.status_line)}</div>
    ${ended.map(x=>`<div>${esc(x.what)} &rarr; <span class=${outcomeCls(x.outcome)}>${linkify(x.outcome)}</span></div>`).join("")}
    <pre class=mono>${d.events.map(e=>hm(e.ts)+"  "+esc(e.text)).join("\n")}</pre></td></tr>`}
  return h+"</table></div>"}
