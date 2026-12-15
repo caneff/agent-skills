@@ -1,6 +1,8 @@
 // The smells audit.mjs reports: the detectors in `DETECTORS`, the whole-file
-// checks, and `smellsIn`, which runs them all over one parsed file.
+// checks, `smellsIn`, which runs them all over one parsed file, and
+// `smellsInSource`, the entry point audit.mjs calls.
 import {
+  parseSource,
   walk,
   identifierName,
   calleeName,
@@ -12,6 +14,7 @@ import {
   testCallback,
   testCalls,
   isVitestFile,
+  isNodeTestFile,
   memberPath,
   asExpectAssertion,
   assertBindings,
@@ -444,7 +447,7 @@ function lineOf(node) {
 /** `[line, smell]` for every DETECTORS hit in `tree`, plus the checks that read
  * the whole file (duplicate titles; private-API access, which needs the
  * comments) -- the one pipeline
- * scanFile and audit.test.mjs's witness checks both run, so a witness
+ * smellsInSource and audit.test.mjs's witness checks both run, so a witness
  * can't drift from what production actually does. */
 function smellsIn(tree, source) {
   const bindings = assertBindings(tree);
@@ -459,6 +462,19 @@ function smellsIn(tree, source) {
   return found;
 }
 
+/** `smellsIn` for the file at `path` holding `source`. None for a file that
+ * does not parse, or that is neither vitest nor node:test. */
+function smellsInSource(source, path) {
+  let tree;
+  try {
+    tree = parseSource(source, path);
+  } catch {
+    return [];
+  }
+  if (!isVitestFile(tree) && !isNodeTestFile(tree)) return [];
+  return smellsIn(tree, source);
+}
+
 export {
   isAssertionFree,
   isTautology,
@@ -471,4 +487,5 @@ export {
   isBroadThrow,
   LOST_DUPLICATE,
   smellsIn,
+  smellsInSource,
 };

@@ -1,4 +1,4 @@
-// How audit.mjs reads a test file: parsing, tree walking, which calls are
+// How smells.mjs reads a test file: parsing, tree walking, which calls are
 // tests, which runner the file uses, and what counts as an assertion.
 import { extname } from "node:path";
 
@@ -22,8 +22,9 @@ function parseSource(source, path) {
   } else {
     plugins.push("jsx");
   }
-  // No errorRecovery: an unparseable file throws, scanFile catches it and
-  // skips the file — the parity with audit.py's SyntaxError → skip.
+  // No errorRecovery: an unparseable file throws, smellsInSource
+  // catches it and skips the file — the parity with audit.py's
+  // SyntaxError → skip.
   return parse(source, { sourceType: "module", plugins });
 }
 
