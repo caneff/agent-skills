@@ -30,7 +30,7 @@ the wrap makes it degrade to stacked blocks anyway.**
   </p>
 
   <!-- Image left, Rules card right (or stacked, one-column). flex-wrap stacks them on narrow screens. -->
-  <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: stretch;">
+  <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start;">
     <div style="{{IMAGE_FLEX}} text-align: center;">
       <a href="{{SUDOKUPAD_LINK}}"><img:{{IMAGE_ID}} width="{{IMAGE_WIDTH}}" style="max-width: 100%; display: block; margin: 0 auto;"></a>
       <div style="margin-top: 8px;"><a href="{{SUDOKUPAD_LINK}}" style="color: #557; font-weight: bold; text-decoration: none;">Play Now! &rarr;</a></div>

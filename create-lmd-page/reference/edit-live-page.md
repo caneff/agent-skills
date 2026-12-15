@@ -21,10 +21,10 @@ was clicked means the page may have changed, so say so.
    Work in the `edit/` subfolder, so a create run's `page.html` (still holding
    `{{IMAGE_ID}}`) and `values.json` (holding `slug` and `sudoku`) are never reused: the
    driver refuses both in edit mode. Write the edited page as `edit/page.html`. Add
-   `--values "$(wslpath -w edit-values.json)"` when fields change too. An active puzzle's
-   edit needs a revision comment, which LMD shows solvers: put `"comment": "<what
-   changed>"` in `edit-values.json`, or LMD saves nothing and the driver fails with LMD's
-   "Please provide a comment" (#1890). When the board changes, render the new image as
+   `--values "$(wslpath -w edit-values.json)"` to the command: every edit needs a
+   revision comment, which LMD shows solvers, so put `"comment": "<what changed>"` in
+   `edit-values.json` (and any fields that change too). LMD saves nothing without one, so the
+   driver refuses an edit with no comment before it opens a browser (#1890, #2635). When the board changes, render the new image as
    Output step 2 of `../SKILL.md` does (into `edit/board.png`), put `{{IMAGE_ID}}` in
    `edit/page.html` where the old id was, add `"slug": "<slug>"` to `edit-values.json`,
    and add `--png "$(wslpath -w board.png)"`: the driver uploads it under that slug and

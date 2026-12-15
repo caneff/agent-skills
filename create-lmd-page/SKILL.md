@@ -64,9 +64,12 @@ After the link, run:
 ~/.agents/skills/create-lmd-page/extract_puzzle.py "<sudokupad-url-or-id>"
 ```
 
-(needs `uv`, shebang pulls `lzstring`). It prints JSON `{title, author, rules, solution,
-layout}` pulled from the puzzle's `metadata`. `rules` is the ruleset — one named rule per
-paragraph, `\n\n`-separated. `solution` is the puzzle's embedded solution (digits,
+(needs `uv`, shebang pulls `lzstring`). It prints JSON `{title, author, rules, dropped_rules,
+solution, layout}` pulled from the puzzle's `metadata`. `rules` is the ruleset — one named rule per
+paragraph, `\n\n`-separated — without any paragraph about solution checking (the puzzle
+telling solvers the grid checks their answer): those stay off the LMD page, and
+`dropped_rules` lists what was left out. Tell Chris what it dropped when it is not
+empty. `solution` is the puzzle's embedded solution (digits,
 row-major), or `null` when it carries none. `layout` (`"two"`/`"one"`) picks the template
 column count — see the Template section.
 
