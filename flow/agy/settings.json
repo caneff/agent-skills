@@ -41,6 +41,7 @@
   },
   "trustedWorkspaces": [
     "/home/caneff/.agents/skills",
-    "/home/caneff/src/second-brain-v2"
+    "/home/caneff/src/second-brain-v2",
+    "/home/caneff/src/sudokupad-scripts"
   ]
 }
