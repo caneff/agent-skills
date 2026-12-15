@@ -12,7 +12,7 @@ import drain_errors
 import drain_shell
 import pytest
 from drain_sandbox import DRAIN, read, write
-from drain_testlib import pr_comments
+from drain_testlib import handed, pr_comments
 
 
 def test_each_merge_runs_the_per_change_command_and_no_run_follows_the_last_bundle(sb):
@@ -278,3 +278,38 @@ def test_a_relative_log_dir_still_gives_the_seam_its_selector_listing(sb):
     )
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
     assert pr_comments(sb) == [LISTED]
+
+
+def test_a_red_runs_log_is_kept_beside_the_live_one_the_green_run_writes(sb):
+    # #2803: run 1 is the PR's red, run 2 main's comparison, run 3 the retry's green.
+    sb.write_state({1: {}})
+    sb.set_seam(
+        'echo run >> "$SEAM_LOG"; n=$(($(wc -l < "$SEAM_LOG"))); '
+        'echo "output of run $n"; test "$n" -gt 1'
+    )
+    logs = Path(sb.tmp, "logs")
+    logs.mkdir()
+    write(logs / "implement-1-seam-red-1.log", "an earlier drain's red\n")
+    r = sb.drain("--once")
+    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
+    kept = logs / "implement-1-seam-red-2.log"
+    assert read(logs / "implement-1-seam-red-1.log") == "an earlier drain's red\n"
+    assert "output of run 1" in read(kept).splitlines(), r.stdout
+    assert "output of run 3" in read(logs / "implement-1-seam.log").splitlines()
+    assert f"seam failed: log kept at {kept}" in r.stdout.splitlines(), r.stdout
+
+
+@pytest.mark.parametrize("failure", ["red", "install"])
+def test_a_failed_runs_hand_off_reason_names_the_kept_log(sb, failure):
+    # #2803: a red command, and an install that fails before any command runs.
+    sb.write_state({1: {}})
+    env = None
+    if failure == "red":
+        sb.set_seam("false")
+    else:
+        sb.lockfile_repo()
+        env = {"RESET_TO_OLD": "1", "NPM_RED": "1"}
+    r = sb.drain("--once", env=env)
+    kept = Path(sb.tmp, "logs", "implement-1-seam-red-1.log")
+    assert kept.exists(), r.stdout
+    assert f"(output in {kept})" in handed(sb), handed(sb)
