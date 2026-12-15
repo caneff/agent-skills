@@ -1,7 +1,5 @@
 # Herdr configuration (read before changing or debugging herdr itself)
 
-Split out of `OPERATIONS.md` § Dispatch.
-
 - Worktree path: `[worktrees]` `directory = ".claude/worktrees"` in
   `~/.config/herdr/config.toml`, so a worktree opened through herdr lands at
   `<repo>/.claude/worktrees/<branch-slug>`, where `merge-cleanup` looks.

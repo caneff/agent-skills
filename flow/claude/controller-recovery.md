@@ -1,7 +1,5 @@
 # Controller recovery (read when a controller was cleared or died)
 
-Split out of `OPERATIONS.md` § Control.
-
 - **The controller/worker pairing survives `/clear`** (#964). `/clear` wipes
   a session's context, not its process: the session's pid, and everything
   keyed to it, are still there afterward. `implement-dispatch` appends one
