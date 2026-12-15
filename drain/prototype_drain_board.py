@@ -460,7 +460,7 @@ function C(){ // what needs Chris, then what's moving, then quiet drains
  return h+"</div>"}
 
 function cmdFor(kind,short,path){return kind=="drain"
- ?`job-run --name drain-${short} --timeout 0 --memory 8G -- drain --repo ${path}`
+ ?`job-run --name drain-${path.split("/").pop()} --timeout 0 --memory 8G -- drain --repo ${path}`
  :`herdr workspace create --cwd ${path} --label triage-${short} --focus\n# then herdr agent start (claude) in its pane and herdr agent prompt "/triage"  (sketch: exact start flags unchecked)`}
 function stub(kind,short,path){ // PROTOTYPE: shows the command, runs nothing
  pop.innerHTML=`<b>${kind=="drain"?"Start drain":"Start triage"}: ${esc(short)}</b>
