@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Guards the witness check's verdict: a mutation that never reached its covering command, or
+# hung past its limit, is never read as a pass or a plain red (#1854, #2325).
+set -euo pipefail
+# shellcheck source=witness-check-testlib.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/witness-check-testlib.sh"
+
+# --- class 1: a mutation that never reached its covering command is `unknown`, never a pass ---
+out="$(run "$repo" --id sil1 "${break_m1[@]}" --test 'exit 4' --no-ledger)" || true
+check "a covering command that failed silently was not reported unknown" \
+  bash -c 'grep -q "^sil1: unknown" <<<"$1" && ! grep -q "^sil1: red" <<<"$1"' _ "$out"
+out="$(run "$repo" --id ne1 "${break_m1[@]}" --test '/nonexistent/covering-suite' --no-ledger)" || true
+check "a covering command that never executed was not reported unknown" \
+  bash -c 'grep -q "^ne1: unknown" <<<"$1" && ! grep -q "^ne1: red" <<<"$1"' _ "$out"
+# A `git worktree add` that fails (a shim refusing exactly this path) is unknown, with a row.
+mkdir -p "$scratch/bin-git"
+cat >"$scratch/bin-git/git" <<SHIM
+#!/usr/bin/env bash
+adding=0
+for a in "\$@"; do [ "\$a" = add ] && adding=1; done
+if [ "\$adding" = 1 ]; then
+  for a in "\$@"; do case "\$a" in */bad) echo "fatal: shim refuses \$a" >&2; exit 128;; esac; done
+fi
+exec "$real_git" "\$@"
+SHIM
+chmod +x "$scratch/bin-git/git"; cp "$scratch/bin/ps" "$scratch/bin-git/ps"
+uw="$scratch/unknown-wt.jsonl"
+out="$(shim="$scratch/bin-git" run "$repo" --id bad "${break_m1[@]}" --test 'echo RAN; exit 1' --repo skills --ticket 3 --ledger "$uw")" || true
+check "a mutation whose worktree could not be created was not reported unknown" grep -q '^bad: unknown' <<<"$out"
+check "its covering command ran anyway" bash -c '! grep -q RAN <<<"$1"' _ "$out"
+check "its ledger row is not unknown" [ "$(row_field "$uw" bad outcome)" = unknown ]
+check "the failed-worktree run left worktrees registered" [ "$(trees)" -eq 2 ]
+
+# --- pipes and signals: the covering command's own exit status is the outcome ---
+out="$(run "$repo" --id pp1 "${break_m1[@]}" --test 'false | tail -1; echo done-after-pipe; false | tail -1' --no-ledger)" || true
+check "a failing test piped through tail read as a pass (pipe status, not the test's)" grep -q '^pp1: red' <<<"$out"
+out="$(run "$repo" --id sp1 "${break_m1[@]}" --test 'echo x; kill -PIPE $$' --no-ledger)" || true
+check "a SIGPIPE status was not reported unknown" grep -q '^sp1: unknown' <<<"$out"
+
+# #2325: a Python module that failed to load is unknown, not a red: the assertion never ran.
+t="$(make_repo pyimport 'printf "from json import loads\nassert loads(\"1\") == 1\n" >imp.py')"
+il="$scratch/import.jsonl"
+out="$(run "$t" --id im1 --file imp.py --old 'from json' --new 'from json_gone' --repo skills --ticket 1 --ledger "$il" --test 'python3 imp.py')" || true
+check "a mutated import (ModuleNotFoundError) was not reported unknown" \
+  bash -c 'grep -q "^im1: unknown .*failed to load" <<<"$1" && ! grep -q "^im1: red" <<<"$1"' _ "$out"
+check "the load failure's ledger row is not unknown" [ "$(row_field "$il" im1 outcome)" = unknown ]
+out="$(run "$t" --id im2 --file imp.py --old 'import loads' --new 'import gone as loads' --no-ledger --test 'python3 imp.py')" || true
+check "a mutated import (ImportError) was not reported unknown" grep -q '^im2: unknown .*failed to load' <<<"$out"
+# pytest prints the exception on an `E   ` line.
+out="$(run "$t" --id im3 --file imp.py --old 'from json' --new 'from json_gone' --no-ledger --test 'echo "E   ModuleNotFoundError: No module named x"; exit 1')" || true
+check "pytest's E line for a load failure was not reported unknown" grep -q '^im3: unknown .*failed to load' <<<"$out"
+# A bare `raise ImportError` prints no colon.
+out="$(run "$t" --id im5 --file imp.py --old '== 1' --new '== 2' --no-ledger --test 'echo "ImportError"; exit 1')" || true
+check "a bare ImportError line was not reported unknown" grep -q '^im5: unknown .*failed to load' <<<"$out"
+# A line that only names the error, or a longer name that starts with it, is still a red.
+out="$(run "$t" --id im4 --file imp.py --old '== 1' --new '== 2' --no-ledger --test 'echo "handler swallowed ImportError: x"; exit 1')" || true
+check "a message that mentions ImportError was not red" grep -q '^im4: red' <<<"$out"
+out="$(run "$t" --id im6 --file imp.py --old '== 1' --new '== 2' --no-ledger --test 'echo "ImportErrorHandler failed"; exit 1')" || true
+check "a name that only starts with ImportError was not red" grep -q '^im6: red' <<<"$out"
+# An assertion that fired wins over a load failure printed beside it (a child's traceback).
+n=0
+for line in 'FAIL: the constraint under test' 'AssertionError' 'E       assert 1 == 2' 'E   AssertionError: x'; do
+  n=$((n + 1))
+  out="$(run "$t" --id "as$n" --file imp.py --old '== 1' --new '== 2' --no-ledger \
+    --test "printf '%s\n' 'ModuleNotFoundError: No module named x' '$line'; exit 1")" || true
+  check "an assertion line '$line' beside a load failure was not red" grep -q "^as$n: red" <<<"$out"
+done
+
+# --- #1854: a mutant that hangs ends at its limit, reads `red (timeout)`, and leaves no child ---
+tl="$scratch/timeout.jsonl"
+hang="echo 'MUTANT-h1: hanging'; sh -c 'echo \$\$ >$scratch/h1.gpid; exec sleep 30' & wait"
+t_start=$(date +%s)
+out="$(run "$repo" --id h1 "${break_m1[@]}" --test "$hang" --timeout 2 --repo skills --ticket 4 --ledger "$tl")" ||
+  { echo "FAIL: the timeout run exited non-zero" >&2; echo "$out" >&2; fail=1; }
+check "a 2 s limit let the hanging mutant run $(( $(date +%s) - t_start )) s" [ $(( $(date +%s) - t_start )) -lt 15 ]
+check "the hanging mutant was not reported 'red (timeout)'" grep -q '^h1: red (timeout)' <<<"$out"
+check "the hanging mutant's ledger row is '$(row_field "$tl" h1 outcome timeout)', wanted 'red True'" [ "$(row_field "$tl" h1 outcome timeout)" = "red True" ]
+gp="$(cat "$scratch/h1.gpid" 2>/dev/null || true)"
+if [ -z "$gp" ]; then echo "FAIL: the hanging mutant's grandchild never started" >&2; fail=1
+elif kill -0 "$gp" 2>/dev/null; then echo "FAIL: the hanging mutant's grandchild $gp outlived the run" >&2; kill -KILL "$gp" 2>/dev/null || true; fail=1; fi
+# C1: a suite's own exit 124 well under the limit is its own red, never a timeout.
+out="$(run "$repo" --id h3 "${break_m1[@]}" --test 'echo "MUTANT-h3: own 124"; exit 124' --timeout 30 --repo skills --ticket 4 --ledger "$tl")" || true
+check "a mutant exiting 124 under the limit was labelled a timeout" bash -c '! grep -q "red (timeout)" <<<"$1" && grep -q "^h3: red" <<<"$1"' _ "$out"
+check "h3's ledger row is not a plain red" [ "$(row_field "$tl" h3 outcome)" = red ]
+# A baseline sets the limit at 3x with a 60 s floor; with neither flag it is 240 s, and says so.
+limit_of() { run "$repo" --id lim1 "${break_m1[@]}" --test 'exit 1' --no-ledger "$@" | sed -n 's/^witness check: per-mutant limit \([0-9]*\) s.*/\1/p'; }
+check "no flags did not give the 240 s default: '$(limit_of)'" [ "$(limit_of)" = 240 ]
+check "the default limit's notice does not say no baseline was given" \
+  bash -c 'grep -q "no --baseline-seconds given" <<<"$1"' _ "$(run "$repo" --id lim2 "${break_m1[@]}" --test 'exit 1' --no-ledger)"
+check "baseline 10 s did not give the 60 s floor" [ "$(limit_of --baseline-seconds 10)" = 60 ]
+check "baseline 100 s did not give 300 s" [ "$(limit_of --baseline-seconds 100)" = 300 ]
+
+finish multi-axis-code-review/witness-check-outcome.test.sh
