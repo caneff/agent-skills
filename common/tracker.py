@@ -177,6 +177,32 @@ class GhTracker:
             raise TrackerError("the merged-PR list was not a list")
         return [pr.get("body") or "" for pr in prs if isinstance(pr, dict)]
 
+    def merged_prs(self, base):
+        """`[{number, body}]` for the PRs merged into `base`."""
+        prs = self._json(
+            [
+                "pr",
+                "list",
+                "--repo",
+                self.repo,
+                "--base",
+                base,
+                "--state",
+                "merged",
+                "--json",
+                "number,body",
+                "--limit",
+                "200",
+            ]
+        )
+        if not isinstance(prs, list):
+            raise TrackerError("the merged-PR list was not a list")
+        return [
+            {"number": pr["number"], "body": pr.get("body") or ""}
+            for pr in prs
+            if isinstance(pr, dict) and isinstance(pr.get("number"), int)
+        ]
+
     def open_prs(self, head):
         """`[{number, url, baseRefName}]` for the open PRs from branch `head`."""
         prs = self._json(

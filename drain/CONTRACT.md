@@ -78,8 +78,11 @@ building another ticket (#2301).
 tickets); `--once` stops after one bundle.
 
 A PR whose body does not call its door two-way (`pr_settle.door_refusal`, #2424)
-is not merged: once the checks below pass it is handed to Chris with that
-reason and the merge, deploy and cleanup lines, with no retry. Nothing failed,
+is not merged, except a slice PR into a spec's `spec-<p>` branch, which is
+merged whatever its door: the integration PR carries the door, and
+`pr_settle.py --merge` refuses its `Door: two-way` over a slice PR that was not
+two-way (#2503). A PR held for its door is, once the checks below pass, handed to
+Chris with that reason and the merge, deploy and cleanup lines, with no retry. Nothing failed,
 so it ends a run of failures, as a merge does.
 
 Then it checks (the PR is not draft, CLEAN once `implement/pr_settle.py` has

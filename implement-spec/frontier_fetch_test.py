@@ -248,3 +248,20 @@ def test_the_pause_between_the_two_listings_is_three_seconds_unless_the_environm
     # drain runs paid 3 s per frontier read.
     assert _settle_seconds(None) == "3.0"
     assert _settle_seconds("0.05") == "0.05"
+
+
+def test_merged_prs_reads_each_merged_pr_number_and_body():
+    seen = []
+
+    def run(args):
+        seen.append(args)
+        return [{"number": 12, "body": "Door: two-way"}, {"number": 13, "body": None}]
+
+    got = gh_tracker(run).merged_prs("spec-7")
+    assert got == [{"number": 12, "body": "Door: two-way"}, {"number": 13, "body": ""}]
+    assert "spec-7" in seen[0] and "number,body" in seen[0], seen
+
+
+def test_merged_prs_refuses_an_answer_that_is_not_a_list():
+    with pytest.raises(T.TrackerError, match="not a list"):
+        gh_tracker(lambda args: {"message": "x"}).merged_prs("spec-7")

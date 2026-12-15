@@ -16,8 +16,9 @@ import owners
 import tracker
 
 
-def merge_with(outcomes, views=None, ci=lambda: False):
-    """`merge` where the n-th `gh pr merge` returns `outcomes[n]` as (code, text)."""
+def merge_with(outcomes, views=None, ci=lambda: False, merged=None):
+    """`merge` where the n-th `gh pr merge` returns `outcomes[n]` as (code, text).
+    `merged` is `{base: [{number, body}]}`, the PRs the spec integration branches took."""
     clock, calls = Clock(), []
     seq = list(views or [view("CLEAN")])
     reads = []
@@ -32,7 +33,14 @@ def merge_with(outcomes, views=None, ci=lambda: False):
 
     try:
         pr_settle.merge(
-            read, gh_merge, SHA, sleep=clock.sleep, now=clock.now, poll=5, ci=ci
+            read,
+            gh_merge,
+            SHA,
+            sleep=clock.sleep,
+            now=clock.now,
+            poll=5,
+            ci=ci,
+            merged_prs=lambda base: (merged or {}).get(base, []),
         )
     except pr_settle.SettleError as exc:
         return exc, calls, reads
@@ -189,3 +197,72 @@ def test_a_one_way_refusal_names_the_cause_the_body_gives():
         [(0, "")], views=[view(body="Door: one-way: a message sent")]
     )
     assert "a message sent" in str(exc)
+
+
+ONE_WAY_BODY = "Closes #1\n\nDoor: one-way: a version published\n"
+
+
+def spec_view(base="main", head="implement-5", body=ONE_WAY_BODY):
+    return view(body=body, base=base, branch=head)
+
+
+def test_a_one_way_slice_pr_into_a_spec_branch_merges():
+    exc, calls, _ = merge_with([(0, "")], views=[spec_view(base="spec-7")])
+    assert exc is None and calls == [SHA]
+
+
+def test_a_body_with_no_door_line_into_a_spec_branch_merges():
+    exc, calls, _ = merge_with(
+        [(0, "")], views=[spec_view(base="spec-7", body="Closes #1")]
+    )
+    assert exc is None and calls == [SHA]
+
+
+def test_a_branch_that_only_looks_like_a_spec_branch_is_still_held():
+    for base in ("spec-x", "spec-7-old", "myspec-7"):
+        exc, calls, _ = merge_with([(0, "")], views=[spec_view(base=base)])
+        assert isinstance(exc, pr_settle.OneWayError), base
+        assert calls == []
+
+
+def test_an_ordinary_branch_pr_into_main_with_a_one_way_door_is_held():
+    exc, calls, _ = merge_with([(0, "")], views=[spec_view()])
+    assert isinstance(exc, pr_settle.OneWayError) and calls == []
+
+
+SLICES = {
+    "spec-7": [
+        {"number": 11, "body": "Door: two-way: nothing"},
+        {"number": 12, "body": ONE_WAY_BODY},
+        {"number": 13, "body": "Closes #3"},
+    ]
+}
+
+
+def test_a_two_way_integration_pr_is_refused_naming_the_one_way_slices():
+    exc, calls, _ = merge_with(
+        [(0, "")],
+        views=[spec_view(head="spec-7", body="Door: two-way: nothing")],
+        merged=SLICES,
+    )
+    assert isinstance(exc, pr_settle.OneWayError), exc
+    assert str(exc).startswith(pr_settle.ONE_WAY) and calls == []
+    assert "#12" in str(exc) and "#13" in str(exc) and "#11" not in str(exc)
+
+
+def test_a_two_way_integration_pr_over_two_way_slices_merges():
+    two = {"spec-7": [{"number": 11, "body": "Door: two-way: nothing"}]}
+    exc, calls, _ = merge_with(
+        [(0, "")],
+        views=[spec_view(head="spec-7", body="Door: two-way: nothing")],
+        merged=two,
+    )
+    assert exc is None and calls == [SHA]
+
+
+def test_a_one_way_integration_pr_is_held_on_its_own_line():
+    exc, calls, _ = merge_with(
+        [(0, "")], views=[spec_view(head="spec-7")], merged=SLICES
+    )
+    assert isinstance(exc, pr_settle.OneWayError) and calls == []
+    assert "a version published" in str(exc) and "#12" not in str(exc)

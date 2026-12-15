@@ -364,4 +364,5 @@ the controller's recommendation and listed in the closing report. A worker's
 idle or stop notice and its "PR up" are never relayed, and a duplicate idle
 notification gets no reply at all. The one hand-off is the merge line of a
 `ready-for-human` ticket or a one-way PR, which Chris merges himself
-(`implement/references/merge.md`).
+(`implement/references/merge.md`); a slice PR into `spec-<p>` is never held,
+the integration PR carries the door (#2503).

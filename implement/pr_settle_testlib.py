@@ -18,9 +18,18 @@ TWO_WAY = "Closes #1\n\nDoor: two-way: nothing\n"
 
 
 def view(
-    state="CLEAN", draft=False, checks=(), pr_state="OPEN", head=SHA, body=TWO_WAY
+    state="CLEAN",
+    draft=False,
+    checks=(),
+    pr_state="OPEN",
+    head=SHA,
+    body=TWO_WAY,
+    base="main",
+    branch="implement-1",
 ):
     return {
+        "baseRefName": base,
+        "headRefName": branch,
         "body": body,
         "isDraft": draft,
         "mergeStateStatus": state,
@@ -90,6 +99,8 @@ elif a[:2] == ["pr", "view"]:
     st["n"] += 1
     json.dump(st, open(st_path, "w"))
     print(json.dumps(v))
+elif a[:2] == ["pr", "list"]:
+    print(json.dumps(st.get("merged_prs", {}).get(a[a.index("--base") + 1], [])))
 elif a[:2] == ["pr", "merge"]:
     st.setdefault("merge_calls", []).append(a)
     code, text = st["merge"][min(len(st["merge_calls"]), len(st["merge"])) - 1]
@@ -111,7 +122,14 @@ def cli(tmp_path):
     state = tmp_path / "state.json"
 
     def call(
-        views, merge=((0, ""),), *args, login="o", pr="7", repo="o/r", workflows=None
+        views,
+        merge=((0, ""),),
+        *args,
+        login="o",
+        pr="7",
+        repo="o/r",
+        workflows=None,
+        merged_prs=None,
     ):
         state.write_text(
             json.dumps(
@@ -121,6 +139,7 @@ def cli(tmp_path):
                     "merge": merge,
                     "login": login,
                     "workflows": workflows,
+                    "merged_prs": merged_prs or {},
                 }
             )
         )

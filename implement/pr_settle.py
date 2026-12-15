@@ -74,10 +74,11 @@ ONE_WAY_EXIT = 4  # no two-way door line: not a failure, the merge is Chris's
 ONE_WAY = "one-way door:"  # opens every `OneWayError` message
 DOOR_LINE = re.compile(r"^Door:(.*)$")
 TWO_WAY = re.compile(r"\s*two-way\s*(:.*)?")
+SPEC_BRANCH = re.compile(r"spec-\d+")  # a spec's integration branch (#2503)
 MERGE_RETRIES = 3
 POLL_SECONDS = float(os.environ.get("PR_SETTLE_POLL", 5))  # a test sets it to 0
 BASE_MODIFIED = "Base branch was modified"
-FIELDS = "isDraft,mergeStateStatus,headRefOid,state,statusCheckRollup,body"
+FIELDS = "isDraft,mergeStateStatus,headRefOid,state,statusCheckRollup,body,baseRefName,headRefName"
 # A completed CheckRun's conclusions that are not failures. Anything else, a
 # value this table has never seen included, is a failure, never a pass.
 PASSING = {"SUCCESS", "NEUTRAL", "SKIPPED"}
@@ -128,6 +129,27 @@ def door_refusal(body):
     for value in values:
         if not TWO_WAY.fullmatch(value):
             return f"{ONE_WAY} the PR body says `Door:{value.rstrip()}`"
+    return None
+
+
+def merge_refusal(view, merged_prs):
+    """Why the settled `view` is not merged by this process, else `None`: its door
+    (`door_refusal`), unless its base is a spec integration branch, and, for the
+    integration PR itself (head `spec-<p>`), a two-way line over a slice PR that
+    was not two-way (#2503)."""
+    if SPEC_BRANCH.fullmatch(view.get("baseRefName") or ""):
+        return None
+    refused = door_refusal(view["body"])
+    head = view.get("headRefName") or ""
+    if refused or not SPEC_BRANCH.fullmatch(head):
+        return refused
+    held = [p["number"] for p in merged_prs(head) if door_refusal(p["body"])]
+    if held:
+        slices = ", ".join(f"#{n}" for n in held)
+        return (
+            f"{ONE_WAY} the PR body says `Door: two-way`, but slice PR {slices} "
+            f"merged into {head} did not"
+        )
     return None
 
 
@@ -340,11 +362,15 @@ def merge(
     *,
     ci,
     checks_seconds=CHECKS_SECONDS,
+    merged_prs,
 ):
     """Settle, then `gh_merge(head)` -> `(exit code, output)`; a "Base branch
     was modified" refusal settles again and retries, up to `MERGE_RETRIES`
     times. The merge is bound to `head`: a PR whose head moved is refused.
-    A settled view whose body is not two-way raises `OneWayError` (#2424)."""
+    A settled view whose body is not two-way raises `OneWayError` (#2424), except a
+    PR into a spec integration branch, which deploys nothing: the door is held on the
+    integration PR, which also raises when its body says two-way over a slice PR
+    (`merged_prs(base)` -> `[{number, body}]`) that was not (#2503)."""
     refusal = ""
     for _attempt in range(MERGE_RETRIES + 1):
         view = settle(
@@ -356,7 +382,7 @@ def merge(
             ci=ci,
             checks_seconds=checks_seconds,
         )
-        refused = door_refusal(view["body"])
+        refused = merge_refusal(view, merged_prs)
         if refused:
             raise OneWayError(refused, view)
         code, text = gh_merge(head)
@@ -486,6 +512,7 @@ def main(argv):
                 poll=POLL_SECONDS,
                 ci=ci,
                 checks_seconds=args.checks_seconds,
+                merged_prs=gh.merged_prs,
             )
         else:
             view = settle(
