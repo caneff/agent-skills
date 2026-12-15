@@ -27,12 +27,12 @@ CATEGORIES = [
 ]
 
 
-def retro(*args):
+def retro(*args, env=ENV):
     return subprocess.run(
         [sys.executable, str(SCRIPT), *map(str, args)],
         capture_output=True,
         text=True,
-        env=ENV,
+        env=env,
     )
 
 
@@ -181,18 +181,37 @@ def repo(tmp_path):
     return root
 
 
-def log(root, category="tool-economy", what="ran grep twice", cost="one turn"):
+def log(root, skills, category="tool-economy", what="ran grep twice", cost="one turn"):
+    """Run `log` with the skills repo's primary checkout pointed at `skills`."""
     return retro(
-        "log", "--repo", root, "--category", category, "--what", what, "--cost", cost
+        "log",
+        "--repo",
+        root,
+        "--category",
+        category,
+        "--what",
+        what,
+        "--cost",
+        cost,
+        env={**ENV, "SESSION_RETRO_SKILLS": str(skills)},
     )
 
 
-def test_log_appends_one_tagged_line_to_the_audited_repo(tmp_path):
+def skills_repo(tmp_path):
+    root = tmp_path / "skills"
+    root.mkdir()
+    git(root, "init", "-q")
+    fixture_identity.configure(str(root), str(tmp_path), env=ENV)
+    git(root, "commit", "-q", "--allow-empty", "-m", "init")
+    return root, root / "docs" / "agents" / "friction-log.md"
+
+
+def test_log_appends_one_tagged_line_to_the_skills_log(tmp_path):
     root = repo(tmp_path)
-    path = root / "docs" / "agents" / "friction-log.md"
+    skills, path = skills_repo(tmp_path)
     path.parent.mkdir(parents=True)
     path.write_text("# Friction log\n\n- old line")  # no trailing newline
-    out = log(root, what="ran grep\ntwice.", cost="one turn.")
+    out = log(root, what="ran grep\ntwice.", cost="one turn.", skills=skills)
     assert out.returncode == 0, out.stderr
     lines = path.read_text().splitlines()
     assert lines[:3] == ["# Friction log", "", "- old line"]
@@ -204,47 +223,83 @@ def test_log_appends_one_tagged_line_to_the_audited_repo(tmp_path):
     )
 
 
-def test_log_creates_the_log_where_the_repo_has_none(tmp_path):
+def test_log_for_another_repo_names_it_and_writes_nothing_in_it(tmp_path):
     root = repo(tmp_path)
-    assert log(root).returncode == 0
-    text = (root / "docs" / "agents" / "friction-log.md").read_text()
-    assert text.startswith("# Friction log\n")
-    assert "[tool-economy]" in text
+    git(root, "remote", "add", "origin", "git@github.com:other/thing.git")
+    skills, path = skills_repo(tmp_path)
+    out = log(root, skills=skills)
+    assert out.returncode == 0, out.stderr
+    lines = path.read_text().splitlines()
+    assert lines[:2] == ["# Friction log", ""]  # the header, then exactly one line
+    assert len(lines) == 3
+    assert ", thing: [tool-economy]" in lines[2]
+    assert [p.name for p in root.iterdir()] == [".git"]
 
 
-def test_log_from_a_worktree_writes_to_the_primary_checkout(tmp_path):
+def test_log_for_the_skills_repo_itself_appends_to_the_same_file(tmp_path):
+    skills, path = skills_repo(tmp_path)
+    git(skills, "remote", "add", "origin", "git@github.com:caneff/agent-skills.git")
+    assert log(skills, skills=skills).returncode == 0
+    assert ", agent-skills: [" in path.read_text()
+    assert len(path.read_text().splitlines()) == 3
+
+
+def test_log_creates_the_log_where_the_skills_repo_has_none(tmp_path):
     root = repo(tmp_path)
+    skills, path = skills_repo(tmp_path)
+    assert log(root, skills=skills).returncode == 0
+    assert path.read_text().startswith("# Friction log\n")
+    assert "[tool-economy]" in path.read_text()
+
+
+def test_log_from_a_worktree_writes_to_the_skills_primary_checkout(tmp_path):
+    root = repo(tmp_path)
+    skills, path = skills_repo(tmp_path)
     tree = tmp_path / "wt"
-    git(root, "worktree", "add", "-q", str(tree))
-    assert log(tree).returncode == 0
-    assert (root / "docs" / "agents" / "friction-log.md").exists()
+    git(skills, "worktree", "add", "-q", str(tree))
+    assert log(root, skills=tree).returncode == 0
+    assert path.exists()
     assert not (tree / "docs").exists()
 
 
 def test_log_names_the_repo_by_its_origin_not_its_folder(tmp_path):
     root = repo(tmp_path)
-    git(root, "remote", "add", "origin", "git@github.com:caneff/agent-skills.git")
-    assert log(root).returncode == 0
-    text = (root / "docs" / "agents" / "friction-log.md").read_text()
-    assert ", agent-skills: [" in text
+    git(root, "remote", "add", "origin", "git@github.com:caneff/sudokupad-scripts.git")
+    skills, path = skills_repo(tmp_path)
+    assert log(root, skills=skills).returncode == 0
+    assert ", sudokupad-scripts: [" in path.read_text()
 
 
-def test_log_reaches_the_primary_checkout_of_a_removed_worktree(tmp_path):
+def test_log_reaches_the_skills_checkout_of_a_removed_worktree(tmp_path):
     root = repo(tmp_path)
-    (root / ".claude" / "worktrees").mkdir(parents=True)
-    gone = root / ".claude" / "worktrees" / "implement-9" / "sub"
-    out = log(gone)
+    skills, path = skills_repo(tmp_path)
+    gone = skills / ".claude" / "worktrees" / "implement-9" / "sub"
+    out = log(root, skills=gone)
     assert out.returncode == 0, out.stderr
-    assert (root / "docs" / "agents" / "friction-log.md").exists()
+    assert path.exists()
+
+
+def test_log_defaults_to_the_checkout_the_script_lives_in(tmp_path, monkeypatch):
+    # No override, and run from a folder that is no repo: the destination is
+    # still this script's own repo, never the audited one or the cwd's.
+    monkeypatch.delenv("SESSION_RETRO_SKILLS", raising=False)
+    monkeypatch.chdir(tmp_path)
+    sys.path.insert(0, str(SCRIPT.parent))
+    try:
+        import retro as module
+    finally:
+        sys.path.pop(0)
+    expected = module.primary_checkout(SCRIPT.parent) / "docs/agents/friction-log.md"
+    assert module.skills_log() == expected
 
 
 def test_log_takes_each_of_the_seven_categories_and_no_other(tmp_path):
     root = repo(tmp_path)
+    skills, path = skills_repo(tmp_path)
     for category in CATEGORIES:
-        assert log(root, category=category).returncode == 0
-    path = root / "docs" / "agents" / "friction-log.md"
+        assert log(root, category=category, skills=skills).returncode == 0
     before = path.read_text()
-    out = log(root, category="misc")
+    out = log(root, category="misc", skills=skills)
     assert out.returncode != 0
     assert "Traceback" not in out.stderr, out.stderr
     assert "invalid choice" in out.stderr
@@ -254,16 +309,19 @@ def test_log_takes_each_of_the_seven_categories_and_no_other(tmp_path):
 @pytest.mark.parametrize("empty", [{"what": "  "}, {"cost": " . "}])
 def test_log_refuses_an_empty_what_or_cost(tmp_path, empty):
     root = repo(tmp_path)
-    out = log(root, **empty)
+    skills, path = skills_repo(tmp_path)
+    out = log(root, skills=skills, **empty)
     assert out.returncode == 1
     assert "Traceback" not in out.stderr, out.stderr
     assert "must each say something" in out.stderr
-    assert not (root / "docs").exists()
+    assert not path.exists()
 
 
 def test_log_refuses_a_directory_that_is_no_repo(tmp_path):
-    out = log(tmp_path)
+    skills, path = skills_repo(tmp_path)
+    (tmp_path / "plain").mkdir()
+    out = log(tmp_path / "plain", skills=skills)
     assert out.returncode == 1
     assert "Traceback" not in out.stderr, out.stderr
     assert "not a git repository" in out.stderr
-    assert not (tmp_path / "docs").exists()
+    assert not path.exists()

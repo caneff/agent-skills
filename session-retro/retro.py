@@ -8,12 +8,14 @@ full length beside it. `<session>` is a session id or a `.jsonl` path. `L<n>` is
 the record's line in its transcript, for reading a cut one whole. It prints the
 session's cwd, the sub-agent and unreadable-line counts and the output's length.
 
-`log` appends one tagged line to `docs/agents/friction-log.md` in the primary
-checkout of `--repo`, and writes nothing else.
+`log` appends one tagged line to the skills repo's
+`docs/agents/friction-log.md`, the one log the weekly retro reads, naming the
+repo `--repo` audited, and writes nothing else (#2541).
 """
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from datetime import date
@@ -158,13 +160,22 @@ def repo_name(root):
     return name.replace(":", "/").rsplit("/", 1)[-1] or root.name
 
 
+def skills_log():
+    """The log every line goes to: the skills repo's, wherever `--repo` points.
+
+    The skills repo is the one holding this script. `SESSION_RETRO_SKILLS`
+    stands in for it so a test never touches the real log."""
+    here = Path(os.environ.get("SESSION_RETRO_SKILLS") or Path(__file__).parent)
+    return primary_checkout(here) / LOG
+
+
 def log(args):
     what = " ".join(args.what.split()).rstrip(".")
     cost = " ".join(args.cost.split()).rstrip(".")
     if not what or not cost:
         raise Refused("--what and --cost must each say something")
     root = primary_checkout(args.repo)
-    path = root / LOG
+    path = skills_log()
     text = path.read_text() if path.exists() else "# Friction log\n\n"
     if not text.endswith("\n"):
         text += "\n"
