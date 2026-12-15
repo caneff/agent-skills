@@ -2,7 +2,7 @@
   "agentMode": "accept-edits",
   "allowNonWorkspaceAccess": true,
   "altScreenMode": "always",
-  "model": "Claude Opus 5.5 (Medium)",
+  "model": "Gemini 4 Neon (Medium)",
   "permissions": {
     "allow": [
       "command(*)",
