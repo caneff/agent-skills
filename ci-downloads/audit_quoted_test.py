@@ -27,6 +27,7 @@ def test_a_quoted_command_is_listed_apart_from_a_confirmed_finding(tmp_path):
     result = _run(path)
     listed, findings = _by_eye(result)
     assert result.returncode == 1, result.stderr
+    assert "Traceback" not in result.stderr, result.stderr
     assert listed == [f"{path}:2: uvx black"], result.stdout
     assert [f.split(": ")[0] for f in findings] == [f"{path}:1"], result.stdout
 
@@ -76,6 +77,7 @@ def test_a_quoted_command_is_not_repeated_when_the_command_is_the_finding(tmp_pa
     path = _repo(tmp_path, _steps('- run: |\n    "wget" https://x.test/a'))
     result = _run(path)
     assert result.returncode == 1, result.stderr
+    assert "Traceback" not in result.stderr, result.stderr
     assert HEADING not in result.stdout, result.stdout
     assert len(_findings(result)) == 1, result.stdout
 
@@ -139,6 +141,7 @@ def test_a_bare_marker_is_said_once_beside_a_quoted_command(tmp_path):
     result = _run(path)
     listed = _by_eye(result)[0]
     assert result.returncode == 1, result.stderr
+    assert "Traceback" not in result.stderr, result.stderr
     assert result.stdout.count("gives no reason") == 1, result.stdout
     assert "gives no reason" not in "".join(listed), result.stdout
 
