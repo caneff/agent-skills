@@ -60,7 +60,6 @@ def _injected(tmp_path: Path, conversation: str = "conv-1") -> list[str]:
 @pytest.mark.parametrize(
     ("script", "command", "expected"),
     [
-        ("flag-masked-exit.sh", "bash tests/all.sh | tail -5", "Exit-status flag"),
         ("teach-process-kill.sh", "ps aux", "Killing a process"),
         ("teach-merge.sh", "gh pr view 1", "Merge preconditions"),
         ("teach-visual.sh", "shot-scraper x.html", "Reading a rendered page"),
@@ -73,6 +72,12 @@ def test_a_claude_hooks_context_reaches_the_next_model_call(
     texts = _injected(tmp_path)
     assert len(texts) == 1 and expected in texts[0], texts
     assert _injected(tmp_path) == [], "the queue was not emptied"
+
+
+def test_a_gate_whose_exit_status_is_masked_is_denied(tmp_path: Path) -> None:
+    out = _pre(tmp_path, "flag-masked-exit.sh", "bash tests/all.sh | tail -5")
+    assert out["decision"] == "deny" and "out.log" in out["reason"], out
+    assert _pre(tmp_path, "flag-masked-exit.sh", "ls | tail -5") == {"decision": "allow"}
 
 
 def test_queued_context_stays_with_its_conversation(tmp_path: Path) -> None:
