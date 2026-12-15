@@ -278,3 +278,22 @@ def test_a_relative_log_dir_still_gives_the_seam_its_selector_listing(sb):
     )
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
     assert pr_comments(sb) == [LISTED]
+
+
+def test_a_red_runs_log_is_kept_beside_the_live_one_the_green_run_writes(sb):
+    # #2803: run 1 is the PR's red, run 2 main's comparison, run 3 the retry's green.
+    sb.write_state({1: {}})
+    sb.set_seam(
+        'echo run >> "$SEAM_LOG"; n=$(($(wc -l < "$SEAM_LOG"))); '
+        'echo "output of run $n"; test "$n" -gt 1'
+    )
+    logs = Path(sb.tmp, "logs")
+    logs.mkdir()
+    write(logs / "implement-1-seam-red-1.log", "an earlier drain's red\n")
+    r = sb.drain("--once")
+    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
+    kept = logs / "implement-1-seam-red-2.log"
+    assert read(logs / "implement-1-seam-red-1.log") == "an earlier drain's red\n"
+    assert "output of run 1" in read(kept).splitlines(), r.stdout
+    assert "output of run 3" in read(logs / "implement-1-seam.log").splitlines()
+    assert f"seam red: log kept at {kept}" in r.stdout.splitlines(), r.stdout

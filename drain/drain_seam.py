@@ -6,6 +6,7 @@ import contextlib
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -212,22 +213,41 @@ def per_change_run(ctx, head, main, log, pr):
 
 def run_on_merged(ctx, what, cmd, log, head, main):
     """`cmd` on `head` merged into `main` (`run_in_scratch_tree`), its failure
-    named as `what`'s."""
+    named as `what`'s. A failed run's log is kept (`keep_red_log`)."""
     with contextlib.suppress(FileNotFoundError):
         # a conflict writes no log, and an earlier drain's must not answer for it
         Path(log).unlink()
     try:
         run_in_scratch_tree(ctx, cmd, log, head, main)
     except drain_errors.SeamRed as exc:
-        said = f"{what} {seam_failure(log) or exc} on the PR merged into main"
+        said = f"{what} {seam_failure(keep_red_log(log)) or exc} on the PR merged into main"
         split, *found = against_main(ctx, log, head, main)
         raise drain_errors.SeamRed(
             f"{said}; {split}" if split else said, *found
         ) from exc
     except drain_errors.DrainError as exc:
         raise drain_errors.DrainError(
-            f"{what} {seam_failure(log) or exc} on the PR merged into main"
+            f"{what} {seam_failure(keep_red_log(log)) or exc} on the PR merged into main"
         ) from exc
+
+
+def keep_red_log(log):
+    """A copy of the failed run's `log` as `<stem>-red-<k>.log`, the first `k`
+    not taken, so no later run of this branch overwrites it (#2803); says where
+    and returns it. `log` itself when there is none to copy (a merge conflict)
+    or the copy fails, which is said and never replaces the run's own failure."""
+    stem, k = Path(log).with_suffix(""), 1
+    while (kept := Path(f"{stem}-red-{k}.log")).exists():
+        k += 1
+    try:
+        shutil.copyfile(log, kept)
+    except FileNotFoundError:
+        return log
+    except OSError as exc:
+        drain_shell.say(f"seam red: log not kept: {one_line(exc, 150)}")
+        return log
+    drain_shell.say(f"seam red: log kept at {kept}")
+    return str(kept)
 
 
 def against_main(ctx, log, head, main):
