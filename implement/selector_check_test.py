@@ -290,3 +290,59 @@ def test_rewording_the_ci_line_reads_differs_whatever_its_words(tmp_path):
         tmp_path, declared() + "- **CI**: nightly\n", declared() + "- **CI**: weekly\n"
     )
     assert_differs(root)
+
+
+# --- #2601: a `Slice` key declares a repo's slice scope, and `command --slice` prints it
+
+SLICE_LINE = "- **Slice**: `npm test && bash scope.sh --changed origin/main`\n"
+
+
+def test_a_slice_key_is_what_command_slice_prints_and_command_still_prints_narrowed(
+    tmp_path,
+):
+    agents = declared() + SLICE_LINE
+    r = slice_command(tmp_path, agents)
+    assert (r.returncode, r.stdout) == (
+        0,
+        "npm test && bash scope.sh --changed origin/spec-9\n",
+    )
+    plain_dir = tmp_path / "plain"
+    plain_dir.mkdir()
+    plain = resolve(plain_dir, agents)
+    assert (plain.returncode, plain.stdout) == (
+        0,
+        "bash tests/all.sh --changed origin/main\n",
+    )
+
+
+def test_a_slice_key_with_no_changed_flag_says_base_had_no_effect(tmp_path):
+    r = slice_command(tmp_path, declared() + "- **Slice**: `npm test`\n")
+    assert (r.returncode, r.stdout) == (0, "npm test\n")
+    assert "--base origin/spec-9 had no effect" in r.stderr
+
+
+def test_a_declared_ci_outranks_a_slice_key(tmp_path):
+    r = slice_command(tmp_path, with_ci(CI_LINE + SLICE_LINE))
+    assert (r.returncode, r.stdout) == (0, "")
+    assert "CI is declared" in r.stderr
+
+
+def test_a_slice_key_naming_no_command_is_refused_not_read_as_none(tmp_path):
+    r = slice_command(tmp_path, declared() + "- **Slice**: **\n")
+    assert (r.returncode, r.stdout) == (1, "")
+    assert "`Slice` line names no command" in r.stderr
+
+
+def test_a_slice_key_is_read_at_the_rev_not_the_working_tree(tmp_path):
+    root, git = init_repo(tmp_path)
+    (root / "AGENTS.md").write_text(declared() + "- **Slice**: `echo committed`\n")
+    git("add", "AGENTS.md")
+    git("commit", "-qm", "base")
+    (root / "AGENTS.md").write_text(declared() + "- **Slice**: `echo edited`\n")
+    r = run_script("command", "--root", str(root), "--slice", "--rev", "HEAD")
+    assert (r.returncode, r.stdout) == (0, "echo committed\n")
+
+
+def test_adding_a_slice_key_reads_differs_for_the_seam_skip(tmp_path):
+    root = two_revs(tmp_path, declared(), declared() + SLICE_LINE)
+    assert_differs(root)

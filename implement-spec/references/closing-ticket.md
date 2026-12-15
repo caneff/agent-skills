@@ -45,6 +45,14 @@ merge appends `--list` to the narrowed command, and only to one plain command:
 one holding none of `;`, `&`, `|`, `<`, `>`, `(`, `)` and `#`, quoted or not,
 so a redirection counts too. Any other `Narrowed` line runs nothing to list and
 is recorded `not checked` (#2240). It is not gate text.
+A further optional key, `- **Slice**: \`npm test && npm run lint\`` (#2601), declares
+a repo's slice scope: the one command line a PR into `spec-<p>` runs, with
+every scope run in it (first backtick span, same reader). `implement/selector_check.py
+command --slice` prints it, `--base` rewriting a `--changed <ref>` in it as in
+`Narrowed`; with no `Slice` line it prints the ordinary command, and a `Slice`
+line that names no command is a refusal (exit 1), never "no scope". A declared
+`CI` outranks it. The line is gate text, so adding or rewording it makes the
+merge's seam-rerun skip read `differs`.
 A further optional key, `- **CI**: runs the seam on PRs into spec-<p>` (#2277),
 declares that the repo's CI runs its seam on every PR into a spec's integration
 branch, so a slice's gate is green CI and not a local run

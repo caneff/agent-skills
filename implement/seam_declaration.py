@@ -92,6 +92,25 @@ def per_change(root, rev=None, base=None):
     )
 
 
+def slice_scope(root, rev=None, base=None):
+    """`(command, None)`: the `Slice` command the seam section declares
+    (#2601), with `base` put after its `--changed`; `(None, None)` when it
+    declares none; `(None, why)` when the section cannot be read or the line
+    names no command, never "no slice scope" (class 1)."""
+    text, why = agents_text(root, rev)
+    if why:
+        return None, why
+    found = declaration(text)
+    if found is None:
+        return None, "AGENTS.md has no `## End-to-end seam` section"
+    if "slice" not in found:
+        return None, None
+    command = command_of(found["slice"])
+    if not command:
+        return None, "the `Slice` line names no command"
+    return against(command, base), None
+
+
 # The one value a `- **CI**:` line may carry (#2277), compared lowercased with
 # whitespace runs folded and a trailing period dropped. `<p>` is literal.
 CI_DECLARATION = "runs the seam on PRs into spec-<p>"

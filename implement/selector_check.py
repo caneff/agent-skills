@@ -22,7 +22,9 @@ every later run. A command with no `--changed` is printed as declared.
 seam section carries the line `- **CI**: runs the seam on PRs into spec-<p>`,
 and 1 with the reason on stderr for anything else (`ci_in`). `command --slice`
 is a slice's run: for a declared repo it prints no command, says so on stderr
-and exits 0; for any other it prints the command as always.
+and exits 0; for any other it prints the section's `**Slice**` command when it
+declares one (#2601, `--base` rewrites its `--changed` ref as for `Narrowed`),
+else the command as always. A `Slice` line naming no command exits 1.
 
 `deploy --root <dir> --before <sha>` (#2296) runs the repo's `Deploy` line for a
 merge `drain` did not make (`run_deploy`).
@@ -63,7 +65,7 @@ extra runs are `seam_gate.py`, and the deploy is `seam_deploy.py`.
 import argparse
 import sys
 
-from seam_declaration import agents_text, ci_of, per_change, unnarrowable
+from seam_declaration import agents_text, ci_of, per_change, slice_scope, unnarrowable
 from seam_deploy import run_deploy
 from seam_gate import extra_run_vouched, never_skipped, seam_section, seam_section_same
 from seam_listing import post, read_listing, record, record_listing
@@ -159,7 +161,11 @@ def main(argv=None):
         )
         return 0
     if args.cmd == "command":
-        command, why = per_change(args.root, args.rev, args.base)
+        command, why = (
+            slice_scope(args.root, args.rev, args.base) if args.slice else (None, None)
+        )
+        if not command and not why:
+            command, why = per_change(args.root, args.rev, args.base)
         if why:
             print(f"{UNDECLARED}{why}", file=sys.stderr)
             return 1

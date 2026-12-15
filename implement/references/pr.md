@@ -174,7 +174,7 @@ The body has these sections and nothing else:
   names it, and its counts. `selector_check.py extra-ran` reads exactly this
   shape, so no prose stands in for it; a run with no such line is rerun at the
   merge. Under every controller, not only `drain`. None when the diff
-  triggered none, or the repo names a slice scope for a slice.
+  triggered none, or the repo declares a `Slice` key for a slice.
 - **Seam run at: \<sha\>** — under a `drain` controller only (#1949): a
   bare line, the full 40-character sha the `review.md` § Review step 3 run
   covered,

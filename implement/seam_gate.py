@@ -75,14 +75,14 @@ def gate_blocks(section):
 
 def gate_text(section):
     """What of a seam `section` the merge would run, as one normalised string
-    (#1975): the `Seam` and `Narrowed` commands (trailing prose dropped),
+    (#1975): the `Seam`, `Narrowed` and `Slice` commands (trailing prose dropped),
     every fenced line, and every block that says something runs (`_RUN_WORD`),
     which is a scope or extra-run sentence (#1898). Anything else is prose
     about the gate; a `Blind to` item is prose however it is worded."""
     kept = []
     for fenced, block in gate_blocks(section):
         pair = None if fenced else key_line(block)
-        if pair and pair[0] in ("seam", "narrowed"):
+        if pair and pair[0] in ("seam", "narrowed", "slice"):
             kept.append(f"{pair[0]}: {command_of(pair[1])}")
         elif pair and pair[0] == "ci":
             kept.append(

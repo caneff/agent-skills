@@ -114,8 +114,9 @@ extra runs the diff triggers, and names each run it made or skipped in a PR
 comment (#2211; `drain/CONTRACT.md`).
 
 **A slice under a slice scope runs no extra run here either**
-(`slice.md` § A slice): a PR into `spec-<p>`, when the seam section names a
-slice scope, owes its extra runs to the integration PR, not to this merge.
+(`slice.md` § A slice): a PR into `spec-<p>`, when the seam section declares
+a `Slice` key (the scope, read from the base the PR cannot edit, as the skip
+rule below reads the section), owes its extra runs to the integration PR, not to this merge.
 
 **A slice in a repo whose CI runs the seam** (#2277) is merged on green
 CI at its approved head, with no worktree, no seam rerun and no rerun when

@@ -46,9 +46,14 @@ run above and the controller's rerun when the base moves
 (`merge-seam.md` § The seam at merge). Both paths:
 `implement-spec/references/merge-tail.md` § The slice gate.
 
-**A slice scope** (#2066). A repo's seam section may name what a PR into
-`spec-<p>` runs: a sentence there that says what a slice "runs". When it
-does, the slice runs that and no extra run, and its "PR up" carries no
+**A slice scope** (#2066). A repo's seam section declares what a PR into
+`spec-<p>` runs with the key `- **Slice**: \`<command>\`` (#2601, grammar:
+`implement-spec/references/closing-ticket.md`), and `selector_check.py command
+--slice --base origin/spec-<p>` prints that command: run it whole, since it
+holds every scope run. A repo that still states the scope only as a sentence
+saying what a slice "runs" has declared none: the command prints the ordinary
+one, so the sentence reaches no worker. When a scope is named either way, the
+slice runs that and no extra run, and its "PR up" carries no
 `Extra run at:` line. The integration PR is the ordinary change: it carries
 the full gate, extra runs included, once. A section that names no slice scope
 leaves the slice on the ordinary rule above. The merge honours it
