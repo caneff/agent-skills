@@ -5,7 +5,7 @@ import sys
 
 import pytest
 import seam_gate
-from selector_check_test import (
+from selector_check_testlib import (
     SCRIPT,
     SEAM_HEAD,
     assert_differs,

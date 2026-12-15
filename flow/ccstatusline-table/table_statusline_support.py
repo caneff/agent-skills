@@ -14,17 +14,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "../../common"))
 import fixture_identity
 
-# the suites here take the `gemini_usage_fixtures` names from this module
-sys.path.insert(0, str(HERE.parents[1] / "implement"))
-from gemini_usage_fixtures import (  # noqa: F401
-    CACHE_REL,
-    cache,
-    install_agy,
-    stamp,
-    token_path,
-    write_agy_token,
-)
-
 LINE = HERE / "table-statusline.py"
 
 spec = importlib.util.spec_from_file_location("table_statusline", LINE)

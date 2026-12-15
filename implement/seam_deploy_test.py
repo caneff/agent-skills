@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import fixture_identity
 import seam_deploy
 import seam_gate
-from selector_check_test import SCRIPT, SEAM_HEAD
+from selector_check_testlib import SCRIPT, SEAM_HEAD
 
 
 # --- `deploy_of` (#1726): the optional post-merge deploy line drain reads ---

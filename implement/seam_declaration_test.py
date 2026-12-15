@@ -3,7 +3,7 @@
 import pytest
 import seam_declaration
 import seam_gate
-from selector_check_test import SEAM_HEAD, run_script
+from selector_check_testlib import SEAM_HEAD, run_script
 
 # --- `visual_in` (#2087): the optional visual-check lines drain reads ---
 VISUAL = (

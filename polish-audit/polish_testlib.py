@@ -10,8 +10,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 
 
-def _row(**over):
-    row = {
+def row(**over):
+    built = {
         "bucket": "verified",
         "file": "a.user.js",
         "line": 3,
@@ -27,18 +27,18 @@ def _row(**over):
         },
     }
     extra = over.pop("extra", {})
-    row.update(over)
-    row["extra"] = {**row["extra"], **extra}
-    return row
+    built.update(over)
+    built["extra"] = {**built["extra"], **extra}
+    return built
 
 
-def _write(tmp_path, rows):
+def write(tmp_path, rows):
     path = tmp_path / "findings.jsonl"
     path.write_text("".join(json.dumps(r) + "\n" for r in rows))
     return str(path)
 
 
-def _cli(*a):
+def cli(*a):
     return subprocess.run(
         [sys.executable, str(HERE / "polish.py"), *a],
         capture_output=True,
@@ -46,8 +46,8 @@ def _cli(*a):
     )
 
 
-def _designer(**extra):
-    return _row(
+def designer(**extra):
+    return row(
         bucket="opinion",
         category="first-open",
         line=1,

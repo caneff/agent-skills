@@ -6,13 +6,19 @@ is the observable.
 """
 
 import json
+import sys
 import time
 from pathlib import Path
 
 import pytest
-from table_statusline_support import (
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "implement"))
+from gemini_usage_fixtures import (
     CACHE_REL,
     cache,
+    token_path,
+)
+from table_statusline_support import (
     cells,
     frame_top,
     plain,
@@ -20,7 +26,6 @@ from table_statusline_support import (
     render,
     render_raw,
     run_main,
-    token_path,
     ts,
     usage_line,
 )
