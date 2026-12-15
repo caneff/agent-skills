@@ -2,13 +2,19 @@
 autouse, so this directory's other suites do not get it."""
 
 import os
+import sys
+from pathlib import Path
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "implement"))
+from gemini_usage_fixtures import (
+    install_agy,
+    write_agy_token,
+)
 from table_statusline_support import (
     git,
-    install_agy,
     scrub_git_env,
-    write_agy_token,
 )
 
 

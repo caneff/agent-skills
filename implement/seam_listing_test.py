@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 import seam_listing
-from selector_check_test import (
+from selector_check_testlib import (
     HERE,
     SCRIPT,
     declared,

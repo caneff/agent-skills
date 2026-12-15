@@ -1,10 +1,11 @@
 """`closing_ticket.py`'s command line refusing a default branch it cannot read."""
+# ruff: noqa: F811  (`repo` is a fixture imported from closing_ticket_testlib)
 
 import subprocess
 import sys
 from pathlib import Path
 
-from closing_ticket_testlib import GENERATOR, clean_env
+from closing_ticket_testlib import GENERATOR, clean_env, repo  # noqa: F401
 
 
 def test_the_cli_refuses_when_the_default_branch_cannot_be_read(repo):

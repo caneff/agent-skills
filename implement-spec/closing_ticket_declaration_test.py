@@ -1,6 +1,7 @@
 """How the closing check reads a repo's seam declaration: what it refuses, and
 how much of a key line is the value.
 """
+# ruff: noqa: F811  (`repo` is a fixture imported from closing_ticket_testlib)
 
 from pathlib import Path
 
@@ -8,7 +9,7 @@ import closing_ticket as T
 import closure
 import frontier
 import pytest
-from closing_ticket_testlib import body
+from closing_ticket_testlib import body, repo  # noqa: F401
 
 
 def test_a_repo_that_declares_no_seam_is_refused(repo):

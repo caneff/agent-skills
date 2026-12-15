@@ -2,19 +2,24 @@
 script's command line."""
 
 import json
+import sys
 import time
 from pathlib import Path
 
 import pytest
-from table_statusline_support import (
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "implement"))
+from gemini_usage_fixtures import (
     CACHE_REL,
     cache,
+    stamp,
+)
+from table_statusline_support import (
     cells,
     frame_top,
     plain,
     render,
     render_raw,
-    stamp,
     ts,
     usage_line,
 )

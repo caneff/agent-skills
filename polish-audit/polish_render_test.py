@@ -3,8 +3,8 @@ one HTML page."""
 
 from html.parser import HTMLParser
 
+import polish_testlib as lib
 import pytest
-from polish_testlib import _cli, _designer, _row, _write
 
 
 class _Page(HTMLParser):
@@ -54,16 +54,16 @@ def _sample_log(tmp_path):
     (tmp_path / "shots").mkdir()
     for name in ("a b.png", "second.png", "third.png"):
         (tmp_path / "shots" / name).write_bytes(b"png")
-    return _write(
+    return lib.write(
         tmp_path,
         [
-            _designer(
+            lib.designer(
                 round=2,
                 evidence=str(tmp_path / "shots" / "third.png"),
                 short_problem="third problem",
                 earlier="2026-12-03 run 1.4",
             ),
-            _designer(
+            lib.designer(
                 evidence="shots/a b.png",
                 short_problem="first problem <b>",
                 short_fix="first fix",
@@ -72,13 +72,13 @@ def _sample_log(tmp_path):
                 cost="cost-one",
                 ruling="ruling-one, 2026-12-03",
             ),
-            _designer(evidence="shots/second.png", short_problem="second problem"),
+            lib.designer(evidence="shots/second.png", short_problem="second problem"),
         ],
     )
 
 
 def test_the_report_is_one_row_per_finding_with_the_details_folded(tmp_path):
-    r = _cli("render", _sample_log(tmp_path))
+    r = lib.cli("render", _sample_log(tmp_path))
     assert r.returncode == 0, r
     report = tmp_path / "report.html"
     assert r.stdout.strip() == str(report)
@@ -103,7 +103,7 @@ def test_the_report_keeps_the_run_notes_folded(tmp_path):
     """What the log cannot hold: not covered, did not fit, dropped."""
     notes = tmp_path / "notes.txt"
     notes.write_text("Not covered: <zoom> was not seen\n")
-    r = _cli("render", _sample_log(tmp_path), "--notes", str(notes))
+    r = lib.cli("render", _sample_log(tmp_path), "--notes", str(notes))
     assert r.returncode == 0, r
     page = _Page((tmp_path / "report.html").read_text())
     assert "<zoom> was not seen" in " ".join(page.hidden)
@@ -113,26 +113,26 @@ def test_the_report_keeps_the_run_notes_folded(tmp_path):
 @pytest.mark.parametrize(
     "rows,fragment",
     [
-        ([_designer(short_fix="")], "short_fix"),
-        ([_row()], "not a designer finding"),
-        ([_designer(evidence="shots/gone.png")], "no screenshot"),
+        ([lib.designer(short_fix="")], "short_fix"),
+        ([lib.row()], "not a designer finding"),
+        ([lib.designer(evidence="shots/gone.png")], "no screenshot"),
     ],
 )
 def test_the_renderer_refuses_a_log_it_cannot_show_whole(tmp_path, rows, fragment):
-    r = _cli("render", _write(tmp_path, rows))
+    r = lib.cli("render", lib.write(tmp_path, rows))
     assert r.returncode == 1 and fragment in r.stdout, r
     assert not (tmp_path / "report.html").exists()
 
 
 def test_a_report_with_no_notes_says_so_unfolded(tmp_path):
     """A forgotten `--notes` never reads as a run that covered everything."""
-    assert _cli("render", _sample_log(tmp_path)).returncode == 0
+    assert lib.cli("render", _sample_log(tmp_path)).returncode == 0
     page = _Page((tmp_path / "report.html").read_text())
     assert "No run notes" in " ".join(page.shown)
 
 
 def test_the_renderer_refuses_notes_it_cannot_read(tmp_path):
-    r = _cli("render", _sample_log(tmp_path), "--notes", str(tmp_path / "gone.txt"))
+    r = lib.cli("render", _sample_log(tmp_path), "--notes", str(tmp_path / "gone.txt"))
     assert r.returncode == 1 and "cannot read the notes" in r.stdout, r
     assert "Traceback" not in r.stderr
     assert not (tmp_path / "report.html").exists()
@@ -140,7 +140,7 @@ def test_the_renderer_refuses_notes_it_cannot_read(tmp_path):
 
 def test_an_empty_log_with_no_notes_is_refused(tmp_path):
     """A run that never wrote its rows looks the same as one that found none."""
-    r = _cli("render", _write(tmp_path, []))
+    r = lib.cli("render", lib.write(tmp_path, []))
     assert r.returncode == 1 and "no findings and no notes" in r.stdout, r
     assert not (tmp_path / "report.html").exists()
 
@@ -148,7 +148,7 @@ def test_an_empty_log_with_no_notes_is_refused(tmp_path):
 def test_an_empty_log_with_notes_renders_as_no_findings(tmp_path):
     notes = tmp_path / "notes.txt"
     notes.write_text("three rounds, nothing found")
-    r = _cli("render", _write(tmp_path, []), "--notes", str(notes))
+    r = lib.cli("render", lib.write(tmp_path, []), "--notes", str(notes))
     assert r.returncode == 0, r
     page = _Page((tmp_path / "report.html").read_text())
     assert page.finding_rows() == [] and "0 findings, 0 new" in " ".join(page.shown)

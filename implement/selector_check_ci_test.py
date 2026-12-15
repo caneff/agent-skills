@@ -1,6 +1,6 @@
 """`selector_check.py ci`: whether a repo declares that its CI runs the seam."""
 
-from selector_check_test import declared, run_script, two_revs, with_ci
+from selector_check_testlib import declared, run_script, two_revs, with_ci
 
 
 def test_ci_subcommand_exits_0_declared_and_1_not_declared_with_why(tmp_path):

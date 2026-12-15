@@ -8,6 +8,7 @@ stopped and asked; the seam that existed had already diverged from the
 live editor inside that same spec, so naming it is necessary and not
 sufficient.
 """
+# ruff: noqa: F811  (`repo` is a fixture imported from closing_ticket_testlib)
 
 import re
 import subprocess
@@ -19,7 +20,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import closing_ticket as T
-from closing_ticket_testlib import DECLARED, GENERATOR, body, clean_env
+from closing_ticket_testlib import DECLARED, GENERATOR, body, clean_env, repo  # noqa: F401
 
 
 def test_the_body_is_a_section_for_the_integration_pr(repo):

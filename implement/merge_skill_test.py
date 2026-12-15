@@ -13,7 +13,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from seam_deploy_test import deploy_repo
-from selector_check_test import SEAM_HEAD
+from selector_check_testlib import SEAM_HEAD
 
 IMPLEMENT = "".join(
     path.read_text() for path in [HERE / "SKILL.md", *HERE.glob("references/*.md")]
