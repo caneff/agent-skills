@@ -160,3 +160,51 @@ Caveats:
 - A reviewer reading a changed `SKILL.md` under review counts as prose
   loading here.
 - The method and scripts were one-off, in the session scratchpad.
+
+## What batching would remove from workers
+
+The same count was run on 8 `drain` workers, 8 standalone workers and 8 spec
+slice workers. About 46–51% of worker turns are mechanical.
+
+**Sequences that repeat on every ticket:**
+
+1. **Review launch, 3–4 turns:**
+   - usage gates and `review_ledger append --type codex-gate`;
+   - diff capture;
+   - `render-brief.py` for each axis;
+   - `gh issue view`;
+   - then `Agent`.
+2. **PR tail, a median of 3–6 turns:**
+   - `stale_refs.py`, `pre-report-gate.sh` and `git push`;
+   - `gh pr create`, `pr_settle.py` and `gh pr view --json closingIssuesReferences`;
+   - `merge-cleanup --dry-run`.
+
+   22 of 24 sessions ran these in 2–3 separate turns.
+3. **Post-fix revalidation, a median of 4–6 turns, 1–3 times per ticket:**
+   - `git fetch`, merging the default branch and `selector_check command`;
+   - a `job-run` of the narrowed seam;
+   - reading the output, then the gate.
+4. **Mutation pass.** `witness-check.sh` runs once per mutation through an
+   improvised shell function, often after a `--help`, then `review_ledger
+   disposition`.
+5. **Job output reads.** 0.5–2.6 turns per ticket after a `job-run` or
+   reviewer wake.
+6. **Standalone workers only.** One `ToolSearch` per ticket to load the
+   `SendMessage` schema.
+
+**Estimated saving from one call per sequence:** about 8 turns per ticket,
+17–19% of worker turns:
+
+| Worker | Turns removed | Share of turns |
+| --- | ---: | ---: |
+| `drain` | 8–10 of 42 | about 21% |
+| Standalone | 10–13 of 49 | about 22% |
+| Slice | 5–7 of 44 | about 13% |
+
+The judgment turns stay: writing the PR body and deciding fixes.
+
+**Not measured:**
+
+- the weighted token cost of these turns;
+- whether reviewer wake turns can merge;
+- slice phase boundaries, which are approximate.
