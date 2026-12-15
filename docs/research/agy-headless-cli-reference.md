@@ -306,9 +306,7 @@ long audit session. Its docstring holds the launch contract: argv, `--mode accep
 keeps the evidence.
 
 The audit's shell is not sandboxed, as Claude's audit shell is not (ruled 2026-12-14, #2800).
-Both launches, `agy_audit.audit` and `agy_session.run` (`fresh-eyes`), pass
-`--mode accept-edits`, so neither depends on the box's `settings.json`. The evidence for the
-mode is under [The audit's permissions](#the-audits-permissions-2593).
+`agy_session.run` (`fresh-eyes`) passes the same mode. The evidence for the mode is under [The audit's permissions](#the-audits-permissions-2593).
 
 Until #2800 the shell ran in a mount sandbox whose mounts followed the session's `read_file`
 and `write_file` rules
@@ -380,6 +378,13 @@ Acceptance sweep (2026-12-14, commit `26cfd387`): `driver.py sweep --second-opin
 dependencies,ponytail-audit` on a plain clone of sudoku-kit at `5d48667` finished both on `agy`.
 Neither transcript holds `sandbox setup:`, "There were sandbox errors" or a `BypassSandbox`
 call, and `auditlib.py --applicable` exited 0 from the shell.
+
+Acceptance sweep under `--mode accept-edits` (2026-12-14, #2800, commit `eac05294`):
+`driver.py sweep --second-opinion --only dependencies` on a clone of sudoku-kit at `5d48667`
+finished on `agy` with its manifest written and no `denied_actions`. The shell fetched
+`pypi.org/pypi/<name>/json` and `pip-audit` returned its advisory answer for the locked set,
+which settles #2730. That transcript holds no `curl` call; a separate `agy_audit.audit` probe
+got HTTP 200 from `curl`.
 
 The sandbox is on because headless `agy` runs in `auto` mode, and `auto` mode turns the
 terminal sandbox on whatever `enableTerminalSandbox` says (docs:

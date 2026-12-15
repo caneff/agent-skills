@@ -42,6 +42,9 @@ def test_a_walk_tells_the_model_to_read_with_its_tools_and_not_to_write(world):
 
 
 def test_a_walk_runs_in_an_empty_directory_with_session_permissions(world):
+    settings = world.home / ".gemini" / "antigravity-cli" / "settings.json"
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    settings.write_text(json.dumps({"permissions": {"allow": ["command(*)"]}}))
     proc = walked(world)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     (args,) = world.model_runs()
@@ -51,7 +54,7 @@ def test_a_walk_runs_in_an_empty_directory_with_session_permissions(world):
     assert not Path(seen["cwd"]).is_relative_to(world.repo)
     assert seen["files"] == []
     perms = json.loads(args[args.index("--settings") + 1])["permissions"]
-    assert perms == {"allow": ["read_file(*)"]}
+    assert perms == {"allow": ["command(*)", "read_file(*)"]}
 
 
 def test_a_walk_may_read_outside_the_repo(world):

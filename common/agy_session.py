@@ -29,9 +29,10 @@ through here.
   the shell is unsandboxed, and without a user-wide deny block headless `agy` runs commands
   and writes files on its own (docs/research/2026-12-06-agy-deny-rules-headless.md).
 
-- A walk (`fresh-eyes --walk`, #2304) reads with tools anywhere on the box. `agy_audit.walk_settings`
-  hands `agy` per-session `permissions` that allow every read and deny nothing (ruled
-  2026-12-14, #2637), so no read is stopped. After the run, `agy_transcript.verify(walk_cwd=...)`
+- A walk (`fresh-eyes --walk`, #2304) reads with tools anywhere on the box. Its per-session
+  `permissions` are `agy_audit.walk_settings`: every read is allowed and no deny rule added
+  (ruled 2026-12-14, #2637), so no read is stopped. After the run,
+  `agy_transcript.verify(walk_cwd=...)`
   refuses a transcript with a tool call or command line that names a secret store
   (`secret_why`, its constants `SECRET_*` and `secret_name`; symlinks followed) or a directory with one beneath
   it, after the model read it. It reads a command line's words, not the shell: a secret a
