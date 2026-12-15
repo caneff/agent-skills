@@ -3,7 +3,6 @@
 # `path # reason` is kept whole (it may grow; the ratchet never files for it).
 # A `#` with no reason after it is an error. Checked by
 # tests/check-file-size.py.
-create-lmd-page/SKILL.md
 create-lmd-page/lmd_driver.mjs
 flow/claude/OPERATIONS.md
 flow/lane/src/workers.rs

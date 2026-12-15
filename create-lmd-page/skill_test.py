@@ -27,9 +27,12 @@ import board_png
 import extract_puzzle
 
 
-def section(name):
-    m = re.search(rf"^## {name}\n(.*?)(?=^## |\Z)", SKILL, re.S | re.M)
-    assert m, f"SKILL.md has no '## {name}' section"
+EDIT = (HERE / "reference" / "edit-live-page.md").read_text()
+
+
+def section(name, text=SKILL):
+    m = re.search(rf"^## {name}\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+    assert m, f"no '## {name}' section"
     return m.group(1)
 
 
@@ -352,20 +355,26 @@ def test_template_ends_with_a_quiet_twitch_signoff_below_the_rules():
 
 
 def test_edit_section_runs_the_stream_gate_before_the_driver():
-    edit = " ".join(section("Edit a live page").split())
+    edit = " ".join(section("Edit a live page", EDIT).split())
     assert edit.index("stream gate") < edit.index("lmd_driver.mjs")
     assert "Output steps 3 and 4" in edit
     assert "--edit <id>" in edit and "--template" in edit
 
 
 def test_edit_section_never_activates_and_reuses_the_one_archive_call():
-    raw = section("Edit a live page")
+    raw = section("Edit a live page", EDIT)
     edit = " ".join(raw.split())
     assert 'never clicks "Aktivieren"' in edit
     assert "§ Archive's command" in edit and "--lmd <id>" in edit
     assert not [
         l for l in raw.splitlines() if "lmd_archive.py" in l
     ]  # the one archive call stays in § Archive
+
+
+def test_skill_sends_an_edit_to_the_reference_and_holds_no_second_copy():
+    pointer = " ".join(SKILL.split())
+    assert "already on LMD, read `reference/edit-live-page.md`" in pointer
+    assert "--edit <id>" not in SKILL
 
 
 # ---- § Output step 9: open the posted page for Chris (#2167) ----
