@@ -9,10 +9,9 @@ writing. Then it does
 three things. It merges `origin/spec-<p>` in with
 `git fetch origin && git merge --no-edit origin/spec-<p>`. It runs what
 `python3 ~/.agents/skills/implement/selector_check.py command --root . --slice --base origin/spec-<p>`
-prints as its one suite run (none in a repo that declares its CI, below), or
-the scope the repo's seam section names for the change
-(`review.md` § Review step 3),
-exactly as an ordinary ticket does. `--base`
+prints as its one suite run (none in a repo that declares its CI, below):
+the repo's `Slice` command when it declares one (below), else the per-change
+command. `--base`
 points the narrowed command's `--changed <ref>` at `origin/spec-<p>`, so the
 run selects the slice's own changes and not what earlier slices landed there
 (#1895). A command with no `--changed <ref>` runs as declared, as wide as it
@@ -46,13 +45,14 @@ run above and the controller's rerun when the base moves
 (`merge-seam.md` § The seam at merge). Both paths:
 `implement-spec/references/merge-tail.md` § The slice gate.
 
-**A slice scope** (#2066). A repo's seam section may name what a PR into
-`spec-<p>` runs: a sentence there that says what a slice "runs". When it
-does, the slice runs that and no extra run, and its "PR up" carries no
-`Extra run at:` line. The integration PR is the ordinary change: it carries
-the full gate, extra runs included, once. A section that names no slice scope
-leaves the slice on the ordinary rule above. The merge honours it
-(`merge-seam.md` § The seam at merge: a slice under a slice scope runs no
-extra run).
+**A slice scope** (#2066, #2601). A repo declares what a PR into `spec-<p>`
+runs with the seam section's `**Slice**` key (grammar:
+`implement-spec/references/closing-ticket.md`). `command --slice` prints that
+command, which holds every scope run: run it whole. A sentence saying what a
+slice "runs" declares nothing: no command prints it and no rule honours it.
+Under a declared `Slice` key the slice runs no extra run, and its "PR up"
+carries no `Extra run at:` line. The integration PR is the ordinary change: it
+carries the full gate, extra runs included, once. The merge reads the key from
+the base (`merge-seam.md` § The seam at merge).
 A branch with no recorded base is an ordinary ticket, and a missing
 dispositions file still fails it.

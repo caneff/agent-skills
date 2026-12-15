@@ -22,7 +22,14 @@ every later run. A command with no `--changed` is printed as declared.
 seam section carries the line `- **CI**: runs the seam on PRs into spec-<p>`,
 and 1 with the reason on stderr for anything else (`ci_in`). `command --slice`
 is a slice's run: for a declared repo it prints no command, says so on stderr
-and exits 0; for any other it prints the command as always.
+and exits 0; for any other it prints the section's `**Slice**` command when it
+declares one (#2601, `--base` rewrites its `--changed` ref as for `Narrowed`),
+else the command as always. A `Slice` line naming no command exits 1.
+
+`slice --root <dir> [--rev <rev>]` (#2601) exits 0 printing `declared` when the
+seam section carries a usable `**Slice**` line, and 1 with the reason on stderr
+for anything else: the merge reads it from the base to know a slice scope is
+declared, since `command --slice` prints a command either way.
 
 `deploy --root <dir> --before <sha>` (#2296) runs the repo's `Deploy` line for a
 merge `drain` did not make (`run_deploy`).
@@ -63,7 +70,7 @@ extra runs are `seam_gate.py`, and the deploy is `seam_deploy.py`.
 import argparse
 import sys
 
-from seam_declaration import agents_text, ci_of, per_change, unnarrowable
+from seam_declaration import agents_text, ci_of, per_change, slice_scope, unnarrowable
 from seam_deploy import run_deploy
 from seam_gate import extra_run_vouched, never_skipped, seam_section, seam_section_same
 from seam_listing import post, read_listing, record, record_listing
@@ -87,6 +94,9 @@ def main(argv=None):
         help="with --rev: refuse when the seam section says the run is never skipped",
     )
     xr.add_argument("--rev")
+    sl = sub.add_parser("slice")
+    sl.add_argument("--root", required=True)
+    sl.add_argument("--rev")
     ci = sub.add_parser("ci")
     ci.add_argument("--root", required=True)
     ci.add_argument("--rev")
@@ -112,7 +122,7 @@ def main(argv=None):
     cmd.add_argument(
         "--slice",
         action="store_true",
-        help="a slice's run: print no command when the repo declares its CI runs the seam",
+        help="a slice's run: the `Slice` command when declared; no command when the repo declares its CI runs the seam",
     )
     for p in (lst, cmt):
         p.add_argument("--state", required=True)
@@ -144,6 +154,16 @@ def main(argv=None):
         return 0 if same else 1
     if args.cmd == "deploy":
         return run_deploy(args.root, args.before)
+    if args.cmd == "slice":
+        command, why = slice_scope(args.root, args.rev)
+        if not command:
+            print(
+                f"selector_check.py slice: not declared: {why or 'no `Slice` line'}",
+                file=sys.stderr,
+            )
+            return 1
+        print("declared")
+        return 0
     if args.cmd == "ci":
         ok, why = ci_of(args.root, args.rev)
         if not ok:
@@ -159,7 +179,11 @@ def main(argv=None):
         )
         return 0
     if args.cmd == "command":
-        command, why = per_change(args.root, args.rev, args.base)
+        command = why = None
+        if args.slice:
+            command, why = slice_scope(args.root, args.rev, args.base)
+        if not command and not why:
+            command, why = per_change(args.root, args.rev, args.base)
         if why:
             print(f"{UNDECLARED}{why}", file=sys.stderr)
             return 1

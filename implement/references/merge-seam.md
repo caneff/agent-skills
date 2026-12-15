@@ -114,8 +114,12 @@ extra runs the diff triggers, and names each run it made or skipped in a PR
 comment (#2211; `drain/CONTRACT.md`).
 
 **A slice under a slice scope runs no extra run here either**
-(`slice.md` § A slice): a PR into `spec-<p>`, when the seam section names a
-slice scope, owes its extra runs to the integration PR, not to this merge.
+(`slice.md` § A slice): a PR into `spec-<p>`, when the seam section declares
+a `Slice` key, owes its extra runs to the integration PR, not to this
+merge. Read the declaration from the base the PR cannot edit:
+`python3 ~/.agents/skills/implement/selector_check.py slice --root . --rev
+origin/spec-<p>` exits 0 printing `declared`; any other answer keeps the
+extra runs.
 
 **A slice in a repo whose CI runs the seam** (#2277) is merged on green
 CI at its approved head, with no worktree, no seam rerun and no rerun when

@@ -69,15 +69,23 @@ def agents_text(root, rev=None):
         )
 
 
-def per_change(root, rev=None, base=None):
-    """`(command, None)`: the repo's per-change command, the `Narrowed` one
-    else the `Seam`; or `(None, why)` naming what the section lacks."""
+def section_keys(root, rev=None):
+    """`(keys, None)`: the seam section's declared keys; or `(None, why)`."""
     text, why = agents_text(root, rev)
     if why:
         return None, why
     found = declaration(text)
     if found is None:
         return None, "AGENTS.md has no `## End-to-end seam` section"
+    return found, None
+
+
+def per_change(root, rev=None, base=None):
+    """`(command, None)`: the repo's per-change command, the `Narrowed` one
+    else the `Seam`; or `(None, why)` naming what the section lacks."""
+    found, why = section_keys(root, rev)
+    if why:
+        return None, why
     for key, name in (("narrowed", "Narrowed"), ("seam", "Seam")):
         if key in found:
             command = command_of(found[key])
@@ -90,6 +98,25 @@ def per_change(root, rev=None, base=None):
         None,
         "AGENTS.md § End-to-end seam declares neither a `Narrowed` nor a `Seam` line",
     )
+
+
+def slice_scope(root, rev=None, base=None):
+    """`(command, None)`: the `Slice` command the seam section declares
+    (#2601), with `base` put after its `--changed`; `(None, None)` when it
+    declares none; `(None, why)` when the section cannot be read or the line
+    names no command, never "no slice scope" (class 1)."""
+    found, why = section_keys(root, rev)
+    if why or "slice" not in found:
+        return None, why
+    if len(re.findall(r"`[^`]+`", found["slice"])) > 1:
+        return None, (
+            "the `Slice` line holds several backtick spans: join the scope "
+            "into one command (`a && b`), since only one would run"
+        )
+    command = command_of(found["slice"])
+    if not command:
+        return None, "the `Slice` line names no command"
+    return against(command, base), None
 
 
 # The one value a `- **CI**:` line may carry (#2277), compared lowercased with
