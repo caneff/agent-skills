@@ -220,15 +220,22 @@ def run_on_merged(ctx, what, cmd, log, head, main):
     try:
         run_in_scratch_tree(ctx, cmd, log, head, main)
     except drain_errors.SeamRed as exc:
-        said = f"{what} {seam_failure(keep_red_log(log)) or exc} on the PR merged into main"
+        said = f"{what} {kept_failure(exc, log)} on the PR merged into main"
         split, *found = against_main(ctx, log, head, main)
         raise drain_errors.SeamRed(
             f"{said}; {split}" if split else said, *found
         ) from exc
     except drain_errors.DrainError as exc:
         raise drain_errors.DrainError(
-            f"{what} {seam_failure(keep_red_log(log)) or exc} on the PR merged into main"
+            f"{what} {kept_failure(exc, log)} on the PR merged into main"
         ) from exc
+
+
+def kept_failure(exc, log):
+    """What failed in the run `log` holds, `exc` when the log does not say,
+    naming the copy `keep_red_log` made and not the log a later run overwrites."""
+    kept = keep_red_log(log)
+    return seam_failure(kept) or str(exc).replace(log, kept)
 
 
 def keep_red_log(log):
@@ -244,9 +251,9 @@ def keep_red_log(log):
     except FileNotFoundError:
         return log
     except OSError as exc:
-        drain_shell.say(f"seam red: log not kept: {one_line(exc, 150)}")
+        drain_shell.say(f"seam failed: log not kept: {one_line(exc, 150)}")
         return log
-    drain_shell.say(f"seam red: log kept at {kept}")
+    drain_shell.say(f"seam failed: log kept at {kept}")
     return str(kept)
 
 

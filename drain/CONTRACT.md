@@ -104,8 +104,8 @@ step does (#1593).
 Each run writes `<branch>-seam.log` in the log directory (an extra run,
 `<branch>-seam-extra-<i>.log`), over the last one. A failed run's log,
 `DEFER_EXIT` apart, is also copied beside it as `...-red-<k>.log`,
-the first `k` not taken (#2803); a `seam red: log kept at <path>` progress line
-and the failure's reason name the copy.
+the first `k` not taken (#2803); a `seam failed: log kept at <path>` progress
+line names the copy, and so does a failure reason that names a log.
 A run that exits non-zero, `DEFER_EXIT` apart, is compared with the same
 command on main (#2622, `main_red.py`), the extra runs' included: a red
 scenario on main must not read as the PR's break. main's run is current main
