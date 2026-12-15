@@ -42,6 +42,13 @@ skipped. Matching is by directory name only.
 removes dangling `~/.claude` symlinks (ones whose body is gone). It never
 deletes a real directory.
 
+`skills-sync.sh --shadows-for <dir>` prints only the `SHADOWS_GLOBAL` lines of the repo
+that contains `<dir>`. Both session-start checks use it with the session's cwd: Claude
+Code through `flow/install-check.sh`, agy through `flow/agy/hooks/session_start.py`. Each
+prints a `PROBLEM:` line per shadow; Claude Code runs the global copy over a repo one
+([docs](https://code.claude.com/docs/en/skills), "Resolve skills that share a name"); agy's
+precedence is undocumented.
+
 Override `AGENTS` / `CLAUDE` / `SRC_ROOT` env vars to point at other trees
 (the self-test uses this). A `SRC_ROOT` that can't be read is reported on stderr
 as `shadows not checked`.

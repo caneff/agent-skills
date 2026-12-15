@@ -184,6 +184,51 @@ def test_session_start_main_runs_housekeeping_and_logs_failures(
     assert "missing script" in missing_cap.err
 
 
+def _shadow_fixture(tmp_path: Path) -> dict[str, str]:
+    """A fixture HOME with a global `ok` and repo-a's copy of it."""
+    home = tmp_path / "home"
+    src = home / "src"
+    for body in (home / ".agents" / "skills" / "ok", src / "repo-a" / ".claude" / "skills" / "ok"):
+        body.mkdir(parents=True)
+        (body / "SKILL.md").write_text("name: x\n", encoding="utf-8")
+    (src / "repo-a" / "sub").mkdir()
+    (src / "repo-b").mkdir()
+    return {"home": str(home), "src": str(src)}
+
+
+def test_session_start_queues_a_shadow_only_for_the_sessions_own_repo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sys.path.insert(0, str(HOOKS_DIR))
+    import context_queue
+    import session_start
+
+    fx = _shadow_fixture(tmp_path)
+    monkeypatch.setenv("HOME", fx["home"])
+    monkeypatch.setenv("SRC_ROOT", fx["src"])
+    monkeypatch.setenv("AGENTS", str(Path(fx["home"]) / ".agents" / "skills"))
+    monkeypatch.setenv("CLAUDE", str(Path(fx["home"]) / ".claude" / "skills"))
+    monkeypatch.delenv("BASH_ENV", raising=False)
+
+    def event(cwd: str) -> dict:
+        return {"cwd": cwd, "conversationId": "c1", "artifactDirectoryPath": str(tmp_path / "art")}
+
+    lines = session_start.shadow_problems(event(f"{fx['src']}/repo-a/sub"))
+    shadow_dir = f"{fx['src']}/repo-a/.claude/skills/ok"
+    assert len(lines) == 1, lines
+    assert lines[0].startswith(f"PROBLEM: repo-local skill ok ({shadow_dir})")
+    assert session_start.shadow_problems(event(f"{fx['src']}/repo-b")) == []
+
+    # a payload with no cwd is said, not read as "no shadow"
+    assert "names no cwd" in session_start.shadow_problems({})[0]
+
+    # main() queues the line for the model's next call, and stdout stays {}
+    monkeypatch.setattr(session_start, "run_housekeeping", lambda *a, **k: None)
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(event(f"{fx['src']}/repo-a/sub"))))
+    assert session_start.main() == 0
+    assert context_queue.drain(event("x")) == lines
+
+
 def test_the_background_wrapper_runs_after_every_other_pre_hook() -> None:
     """`agy` runs hooks in name order and a later hook sees an earlier one's
     `overwrite`, so a guard after the wrapper would read the wrapped command."""

@@ -10,17 +10,21 @@
 # copy-only, so the live file is not compared. Prints one line per problem and
 # exits 1 on any; exit 0 means all of it holds.
 # --quiet prints nothing when all of it holds (for a SessionStart hook).
-# Usage: install-check.sh [--quiet] [--home <dir>] [--flow <dir>]
+# A repo-local skill sharing a global skill's name, in the repo that holds the
+# working directory (--cwd, default $PWD), is a problem line too (#2558).
+# Usage: install-check.sh [--quiet] [--home <dir>] [--flow <dir>] [--cwd <dir>]
 set -uo pipefail
 flow="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 home="$HOME"
 quiet=""
+cwd="$PWD"
 while [ $# -gt 0 ]; do
   case "$1" in
     --home) home="${2:?--home needs a dir}"; shift 2 ;;
     --flow) flow="${2:?--flow needs a dir}"; shift 2 ;;
+    --cwd) cwd="${2:?--cwd needs a dir}"; shift 2 ;;
     --quiet) quiet=1; shift ;;
-    *) echo "usage: install-check.sh [--quiet] [--home <dir>] [--flow <dir>]" >&2; exit 2 ;;
+    *) echo "usage: install-check.sh [--quiet] [--home <dir>] [--flow <dir>] [--cwd <dir>]" >&2; exit 2 ;;
   esac
 done
 # shellcheck source=hooks-manifest.sh
@@ -113,6 +117,29 @@ fi
 lint_out=$(bash "$(dirname "${BASH_SOURCE[0]}")/settings-lint.sh" "$settings" "$flow/agy/settings.json") || {
   while IFS= read -r line; do problem "${line#PROBLEM: }"; done <<< "$lint_out"
 }
+
+# A repo-local skill named like a global one, in this session's own repo.
+# Claude Code runs the personal (global) copy over a project one
+# (code.claude.com/docs/en/skills, "Resolve skills that share a name").
+sync="$flow/../skills-sync/skills-sync.sh"
+if [ -f "$sync" ]; then
+  shadow_out=$(AGENTS="${AGENTS:-$home/.agents/skills}" CLAUDE="${CLAUDE:-$home/.claude/skills}" \
+    bash "$sync" --shadows-for "$cwd" 2>&1); rc=$?
+  if [ "$rc" != 0 ]; then
+    problem "skills-sync.sh --shadows-for $cwd exited $rc, so repo-local skills that shadow a global one are unchecked: $shadow_out"
+  else
+    while IFS= read -r line; do
+      case "$line" in
+        "SHADOWS_GLOBAL "*) rest=${line#SHADOWS_GLOBAL }
+          problem "repo-local skill ${rest%% *} ${rest#* } has the name of a global skill; Claude Code runs the global one, so this repo's copy never loads" ;;
+        "") ;;
+        *) problem "$line" ;;
+      esac
+    done <<< "$shadow_out"
+  fi
+else
+  problem "$sync does not exist, so repo-local skills that shadow a global one are unchecked"
+fi
 
 # Only the `hooks` block counts as registration: a path in `statusLine` or an
 # `env` value is not a hook.

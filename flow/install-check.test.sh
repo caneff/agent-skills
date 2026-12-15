@@ -21,7 +21,8 @@ fixture() { # fixture <name> -> sets FLOW and HOME_DIR
   printf 'EXTERNAL_HOOKS=(ext.sh)\nUNREGISTERED_BY_DESIGN=(quiet.sh)\nSOURCED_LIBS=(a-lib.sh)\n' > "$FLOW/hooks-manifest.sh"
   declare -f repoint_bashrc_line >> "$FLOW/hooks-manifest.sh"
   for h in a.sh a-lib.sh b.sh quiet.sh a.test.sh; do : > "$FLOW/claude/hooks/$h"; done
-  mkdir -p "$FLOW/bin" "$FLOW/agy"
+  mkdir -p "$FLOW/bin" "$FLOW/agy" "$tmp/$1/skills-sync" "$HOME_DIR/.agents/skills" "$tmp/$1/src"
+  cp "$here/../skills-sync/skills-sync.sh" "$tmp/$1/skills-sync/skills-sync.sh"
   printf '{"permissions":{}}\n' > "$FLOW/agy/settings.json"
   # The live script, so its `claude` function is what the check reads; no socket
   # directory, so sourcing it starts no Windows process.
@@ -38,13 +39,18 @@ JSON
 }
 case_() {
   local name=$1 want=$2 needle=$3 out rc
-  out=$(PATH="$HOME_DIR/bin:$PATH" bash "$check" --home "$HOME_DIR" --flow "$FLOW" 2>&1); rc=$?
+  out=$(PATH="$HOME_DIR/bin:$PATH" SRC_ROOT="$(dirname "$FLOW")/src" bash "$check" --home "$HOME_DIR" --flow "$FLOW" --cwd "${CWD_DIR:-$tmp}" 2>&1); rc=$?
   if [ "$rc" != "$want" ]; then echo "FAIL: $name — want exit $want, got $rc"; echo "  out: $out"; fails=1; return; fi
   if [ -n "$needle" ] && [[ "$out" != *"$needle"* ]]; then echo "FAIL: $name — output missing '$needle'"; echo "  out: $out"; fails=1; return; fi
   echo "PASS: $name"
 }
 
 fixture ok;            case_ "healthy install passes" 0 ""
+fixture shadow-here
+sk="$HOME_DIR/.agents/skills/ok"; mkdir -p "$sk" "$tmp/shadow-here/src/repo-a/.claude/skills/ok" "$tmp/shadow-here/src/repo-a/sub" "$tmp/shadow-here/src/repo-b"
+: > "$sk/SKILL.md"; : > "$tmp/shadow-here/src/repo-a/.claude/skills/ok/SKILL.md"
+CWD_DIR="$tmp/shadow-here/src/repo-a/sub" case_ "a shadow in the session's repo is a PROBLEM line naming skill and dir" 1 "PROBLEM: repo-local skill ok ($tmp/shadow-here/src/repo-a/.claude/skills/ok)"
+CWD_DIR="$tmp/shadow-here/src/repo-b" case_ "the same shadow from another repo prints nothing" 0 ""
 fixture plain-settings
 rm "$HOME_DIR/.claude/settings.json"; cp "$FLOW/claude/settings.json" "$HOME_DIR/.claude/settings.json"
 case_ "settings.json as a plain file fails loudly" 1 "settings.json is a regular file"
