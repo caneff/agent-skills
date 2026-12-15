@@ -113,6 +113,59 @@ for c in 'git push origin "$(echo HEAD:main)"' 'git push --all origin' 'git -C /
 done
 [ "$(git -C "$primary" rev-parse HEAD)" = "$before" ] && pass "unparseable leaves primary" || fail "unparseable moved primary"
 
+# --- a quoted separator never hides the push (#2639)
+for c in "git commit -q -m \"Subject line
+
+Body line; with a semicolon # and a hash.
+
+Co-Authored-By: X\" && git push -q origin main; git status --porcelain" \
+         'git commit -m "a; b" && git push origin main' \
+         'git commit -m "fix #12" && git push origin main' \
+         "git commit -m 'a && b' ; git push origin main" \
+         'git push origin main # an unclosed " quote in a comment'; do
+  fresh
+  git -C "$wt" push -q origin HEAD:main 2>/dev/null
+  out=$(event "$wt" "$c" | bash "$hook")
+  [ "$(git -C "$primary" rev-parse HEAD)" = "$(git -C "$wt" rev-parse HEAD)" ] \
+    && grep -q fast-forwarded <<<"$(ctx <<<"$out")" \
+    && pass "quoted separator: primary fast-forwarded: ${c%%$'\n'*}" || fail "quoted separator '$c': $out"
+done
+fresh
+git -C "$wt" push -q origin HEAD:main 2>/dev/null
+out=$(event "$wt" 'git push origin main && echo "oops' | bash "$hook")
+grep -q "a quote is never closed" <<<"$(ctx <<<"$out")" && pass "unterminated quote skips, naming it" || fail "unterminated: $out"
+out=$(event "$wt" 'git push origin main "unterminated' | bash "$hook")
+grep -q "could not parse" <<<"$(ctx <<<"$out")" && pass "unterminated quote on the push itself skips" || fail "unterminated push: $out"
+# a quoted separator, newline-split commands, a mid-word # and an escaped quote each leave exactly the pushes written
+one() { # <command> <label>: one note, a fast-forward, nothing about another branch
+  fresh; git -C "$wt" push -q origin HEAD:main 2>/dev/null
+  out=$(event "$wt" "$1" | bash "$hook")
+  [ "$(git -C "$primary" rev-parse HEAD)" = "$(git -C "$wt" rev-parse HEAD)" ] \
+    && grep -q fast-forwarded <<<"$out" && ! grep -q "not the default branch" <<<"$out" \
+    && pass "$2" || fail "$2: $out"
+}
+one 'git commit -m "x && git push origin feature"; git push origin main' "a push inside double quotes is not a second push"
+one $'echo hi\ngit push origin main' "a newline separates commands"
+one 'git commit -m "say \"hi; there\"" && git push origin main' "an escaped quote does not end the string"
+fresh; git -C "$wt" push -q origin HEAD:main 2>/dev/null
+out=$(event "$wt" 'git push origin main && echo a#b ; git push origin feature' | bash "$hook")
+[ "$(grep -o 'fast-forwarded\|not the default branch' <<<"$out" | wc -l)" = 2 ] && pass "a # inside a word is not a comment" || fail "mid-word #: $out"
+# the hook cannot split without awk: a push still hears about it
+noawk="$tmp/noawk"; mkdir -p "$noawk"
+for t in dirname readlink cat sed jq; do ln -sf "$(command -v $t)" "$noawk/$t"; done
+out=$(event "$wt" "git push origin HEAD:main" | PATH="$noawk" /bin/bash "$hook")
+grep -q "could not run (awk is not on PATH)" <<<"$out" && pass "missing awk is named" || fail "no awk: $out"
+badawk="$tmp/badawk"; mkdir -p "$badawk"
+for t in dirname readlink cat sed jq; do ln -sf "$(command -v $t)" "$badawk/$t"; done
+printf '#!/bin/sh\nexit 1\n' > "$badawk/awk"; chmod +x "$badawk/awk"
+out=$(event "$wt" "git push origin HEAD:main" | PATH="$badawk" /bin/bash "$hook")
+grep -q "could not run (the command could not be split)" <<<"$out" && pass "a failing awk is named" || fail "failing awk: $out"
+out=$(event "$wt" 'git commit -m "m; n" && git push origin "$(echo main)"' | bash "$hook")
+grep -q "an argument expands or redirects" <<<"$(ctx <<<"$out")" && pass "expanding arg after a quoted separator still refused" || fail "expanding arg: $out"
+fresh
+git -C "$wt" push -q origin HEAD:main 2>/dev/null
+before=$(git -C "$primary" rev-parse HEAD)
+
 # --- a result it cannot read, and one that was rejected
 out=$(event "$wt" "git push origin HEAD:main" 'null' | bash "$hook")
 grep -q "could not read" <<<"$(ctx <<<"$out")" && pass "missing response says so" || fail "missing response: $out"
