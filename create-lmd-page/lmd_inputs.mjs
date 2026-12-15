@@ -96,6 +96,8 @@ export function readInputs(argv) {
     const keys = a.png !== undefined ? [...EDIT_KEYS, "slug"] : EDIT_KEYS;
     for (const k of Object.keys(v)) if (!keys.includes(k)) fail(`values.${k} does not apply to this edit (it takes ${keys.join(", ")})`);
     if (a.png !== undefined && !Object.hasOwn(v, "slug")) fail("an edit with --png needs values.slug, the name the image is uploaded under");
+    // LMD refuses a change to an active puzzle without a revision comment and saves nothing (#2635).
+    if (!Object.hasOwn(v, "comment")) fail("values.comment is missing: LMD needs a revision comment to save an edit");
     for (const k of Object.keys(v)) checkValue(v, k);
     const { slug, ...form } = v;
     return { ...common, edit: a.edit, template, form, png: a.png === undefined ? null : readPng(), slug, imageId: a["image-id"] ?? null };

@@ -78,6 +78,7 @@ def test_main_prints_fields_and_layout(monkeypatch, capsys):
         "title": "T",
         "author": "A",
         "rules": SHORT,
+        "dropped_rules": [],
         "solution": None,
         "layout": "two",
     }
@@ -108,3 +109,36 @@ def test_main_usage(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["extract_puzzle.py"])
     with pytest.raises(SystemExit, match="usage"):
         extract_puzzle.main()
+
+
+CHECKING = "Solution checking: the puzzle will check your solution and turn the grid green when it is right."
+
+
+def test_main_leaves_solution_checking_paragraphs_out_and_lists_them(
+    monkeypatch, capsys
+):
+    blob = json.dumps(
+        {"metadata": {"title": "T", "author": "A", "rules": f"{SHORT}\n\n{CHECKING}"}}
+    )
+    out, _ = _run_main(monkeypatch, capsys, blob)
+    assert out["rules"] == SHORT
+    assert out["dropped_rules"] == [CHECKING]
+
+
+def test_main_without_a_checking_paragraph_drops_nothing(monkeypatch, capsys):
+    blob = json.dumps({"metadata": {"title": "T", "author": "A", "rules": SHORT}})
+    out, _ = _run_main(monkeypatch, capsys, blob)
+    assert out["rules"] == SHORT
+    assert out["dropped_rules"] == []
+
+
+@pytest.mark.parametrize(
+    "para",
+    [
+        "Hit Counts: the number of cells a digit checks along its row.",
+        "Thermometers: digits increase from the bulb.",
+        "Check marks: a digit in a circle is the answer to a clue.",
+    ],
+)
+def test_split_rules_keeps_a_rule_that_only_mentions_the_word(para):
+    assert extract_puzzle.split_rules(para) == (para, [])

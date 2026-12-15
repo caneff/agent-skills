@@ -34,10 +34,15 @@ def run_edit(
     values=None,
     puzzle_id=EDIT_ID,
     extra=(),
+    comment="Test edit.",
 ):
+    """`comment` is the revision comment LMD requires (#2635); None leaves it out of the values."""
     (tmp_path / "page.html").write_text(html, encoding="utf-8")
     args = ["--edit", puzzle_id, "--template", str(tmp_path / "page.html")]
-    if values is not None:
+    values = dict(values or {})
+    if comment is not None:
+        values.setdefault("comment", comment)
+    if values:
         (tmp_path / "values.json").write_text(json.dumps(values), encoding="utf-8")
         args += ["--values", str(tmp_path / "values.json")]
     return subprocess.run(
@@ -297,6 +302,7 @@ def test_edit_whose_upload_yields_no_id_reports_the_upload_and_changes_nothing(
         ({"code": "a_b"}, "would strip"),
         ({"title": " "}, "values.title"),
         ({"comment": " "}, "values.comment"),
+        ({"comment": ""}, "values.comment"),
         ({"labels": [3, 25]}, "label 25 (Online solving tool) is never used"),
     ],
 )
@@ -305,6 +311,15 @@ def test_edit_refuses_bad_or_create_only_values_before_any_request(
 ):
     _assert_refused(run_edit(endpoint, lmd, tmp_path, values=values), message)
     assert lmd.requests == []
+
+
+@pytest.mark.parametrize("values", [None, {"title": "No Comment Title"}])
+def test_edit_without_a_revision_comment_is_refused_before_any_request(
+    endpoint, lmd, tmp_path, values
+):
+    result = run_edit(endpoint, lmd, tmp_path, values=values, comment=None)
+    _assert_refused(result, "values.comment", "revision comment")
+    assert lmd.requests == []  # no browser tab opened, nothing fetched
 
 
 def test_edit_refuses_an_unfilled_image_placeholder_and_a_bad_id(
