@@ -90,75 +90,8 @@ defines them.
 
 ### Herdr configuration
 
-- Worktree path: `[worktrees]` `directory = ".claude/worktrees"` in
-  `~/.config/herdr/config.toml`, so a worktree opened through herdr lands at
-  `<repo>/.claude/worktrees/<branch-slug>`, where `merge-cleanup` looks.
-- `herdr-reviewr` is linked; the `herdr-push` plugin (`herdr.push`, feeds
-  `herdr-remote`'s mobile approval relay) is installed pinned at `f4fdb06`
-  (2026-09-13, #726) but inert: it exits unless `HERDR_RELAY` is set in its
-  `.env`, and no relay is stood up. Reinstalling or updating it needs my own
-  hands (`--ref <sha> --yes`), since the auto-mode classifier denies it as
-  untrusted code integration.
-- **The herdr `claude` integration stays installed** (`herdr integration
-  status` shows `claude: current`). Screen detection gives idle/working/blocked
-  for free, but not the session id: its SessionStart hook
-  (`~/.claude/hooks/herdr-agent-state.sh`) is what reports each pane's Claude
-  sessionId as `agent_session.value`, and `merge-cleanup`'s live-session guard
-  matches a worker's own session against that value — without it, cleanup
-  refuses an idle worker (#745). Never uninstall it; if a herdr update drops
-  it, `herdr integration install claude` needs my own hands (the classifier
-  denies it as self-modification). Ruled 2026-09-13, #725.
-- **herdr's host is Zed's integrated terminal** (Windows Zed over its WSL
-  remote, ruled 2026-09-17), in the same window as the file viewer
-  (`zed <path>:<line>`, see `VISUAL-INSPECTION.md`). Prefix keys, sidebar clicks, Shift+Enter, Wispr
-  Flow dictation and Ctrl+V image paste into Claude Code were all checked working on Zed
-  1.20.2. Image paste needs a live `WSL_INTEROP` in the Claude process itself:
-  `wsl-interop-repoint.sh` fixes shells, Bash tool calls and each `claude`
-  launch from a pane shell, not a Claude already running on a dead socket,
-  whose clipboard then reads empty.
-  The fix that needs no restart is in `VISUAL-INSPECTION.md` § Getting a
-  pasted image to an agent as a file; until it is applied the controller
-  reads the clipboard. herdr takes one client at a time — attaching from
-  another terminal drops the current one; the server and panes keep
-  running, so re-running `herdr` is the whole recovery.
-- **Zed's terminal attaches herdr by itself.** The hook is in `~/.bashrc`:
-  `ZED_TERM` is set only in a Zed terminal, so an interactive login shell there runs `herdr && exit`. It is
-  guarded on `HERDR_PANE_ID` (unset only outside a herdr pane -- without it
-  the shells herdr starts in its own panes re-attach forever), on `$-`
-  containing `i` (never an agent Bash tool), and on `HERDR_NO_AUTOATTACH=1`,
-  which gets you a plain shell in Zed when you want one. `herdr && exit`
-  rather than `exec`, so a failed attach leaves the error on a live shell.
-  Only the first terminal attaches: with a client already attached
-  (`pgrep -u "$USER" -fx herdr`), a new Zed terminal stays a plain shell, and
-  typing `herdr` there takes over. Why: a bare `herdr` kills the attached
-  client, so every new terminal replaced the old one and Zed seemed unable to
-  open a second (Chris, 2026-11-03).
-  Zed's own `terminal.shell` setting is **not** the mechanism: it is ignored
-  over the WSL remote, both in the Windows `settings.json` and in a project
-  `.zed/settings.json` (checked 2026-09-20 on Zed 1.20.2 -- terminals still
-  came up `/bin/bash -l`). `~/.bashrc` is in no git repo; the backup from
-  this change is `~/.bashrc.bak-20260920-001302`.
-- **Toast clicks follow the host.** `[ui.toast] delivery = "system"` calls
-  `~/.local/bin/notify-send`, a shim that raises a Windows toast whose click
-  runs `herdrfocus:<pane>` → `herdr-focus.vbs` → `herdr-focus-pick.ps1`
-  (raises the host window by owning process) → `herdr-focus-latest` (focuses
-  the pane). The picker's host list is `Zed,wezterm-gui,WindowsTerminal,Code`,
-  first match wins; a host missing from it means a click raises nothing.
-  The five live in `flow/bin/`; `flow/bin/herdr-toast-install` (run from the
-  primary checkout) links them into `~/.local/bin` and points the
-  `herdrfocus` registry handler at `flow/bin`. Windows cannot follow a WSL
-  symlink over `\\wsl.localhost`, so the `.vbs` and `.ps1` are addressed by
-  their `flow/bin` path, never the `~/.local/bin` link. Test with
-  `HERDR_TOAST_PANE=<pane id> notify-send "t" "b"` from a different
-  workspace — a toast for the already-focused pane looks like a no-op.
-- **Fallback host: WezTerm nightly**, installed and configured
-  (`C:\Users\canef\.wezterm.lua`). There Wispr pastes with Ctrl+V, so
-  `CTRL+v`, `SHIFT+Insert` and a bare right click are bound to
-  `PasteFrom 'Clipboard'`, and image paste is Alt+V (forwards the raw
-  Ctrl+V). VS Code's terminal is retired as a host: it stopped delivering
-  sidebar clicks, cause never found. The WezTerm install route, the paste
-  probe, and the VS Code Shift+Insert diagnosis (2026-09-14) are in
-  `docs/research/herdr-host-terminal-and-editor.md`.
+Before you change or debug herdr itself (worktree path, plugins, the `claude`
+integration, the host terminal, toast clicks): read `herdr-config.md`.
 
 ## Control
 
@@ -186,64 +119,8 @@ defines them.
   its spawner, and the work is lost.
 - Spawning a teammate I can enter, entering one, and handing it an image
   (save a file, message the path): `docs/research/2026-09-28-teammate-attach.md`.
-- **The controller/worker pairing survives `/clear`** (#964). `/clear` wipes
-  a session's context, not its process: the session's pid, and everything
-  keyed to it, are still there afterward. `implement-dispatch` appends one
-  record per worker it starts to `~/.claude/sessions/<pid>.workers.jsonl`,
-  a sibling of that pid's own session registry file — `{agent, tickets,
-  branch, workspace, repo, cleanup, chris_merges, dispatched_at,
-  proc_start}`, `proc_start` being the controller session's own
-  `/proc/<pid>/stat` starttime at dispatch time. A `SessionStart` hook,
-  `controller-restore` (`flow/lane/src/bin/controller_restore.rs`, wired into
-  `flow/claude/settings.json`'s `SessionStart` array), reads that file for
-  the resuming session's own pid on every session start, `/clear` included,
-  drops any record whose `proc_start` does not match the resuming session's
-  own — pids are small and get reused, especially across a WSL restart, so a
-  sidecar left behind by a dead controller must never restore into whatever
-  unrelated session now holds that pid — asks `herdr agent list` which of
-  the remaining workers' agents are still alive and `gh pr list --head
-  <branch>` whether each has an open or merged PR, and prints one line per
-  worker: `You control implement-143 (sudokupad-art-143, agent working): PR
-  #152 open, not merged — follow implement/references/merge.md § The merge; cleanup:
-  <line>`. Both queries share one 12s deadline (under the hook's own 15s
-  timeout in `settings.json`), so a worker whose query never got its turn is
-  printed `unchecked` rather than silently dropped or misread as `herdr`/`gh`
-  having failed. It is read-only besides that record file — `append` and
-  `merge-cleanup`'s own removal take the same exclusive file lock on the
-  sidecar, so the two can never interleave and lose a record — never
-  re-sends a brief, and re-arms nothing: the printed line is the whole
-  recovery; act on it the same as any other worker report. A session that
-  has dispatched nothing, or whose every record is stale, gets no worker
-  lines. `merge-cleanup` removes a worker's record when it removes that
-  worker's workspace, so a landed and cleaned-up branch has nothing left to
-  restore.
-- **A dead controller's workers can be adopted** (#1098). A controller
-  whose process exits — not a `/clear` — leaves its workers with no one to
-  report to and no one allowed to merge their PRs, and `controller-restore`
-  restores only into the same process. On every session start it also
-  prints one line per orphan: a record whose controller's pid is dead, or
-  alive under another starttime (a reused pid), whose workspace still
-  exists and sits strictly under the session's cwd, so a worker's own
-  session is never offered itself — `Orphaned worker implement-345
-  (twitch-rules-scroller-345): its controller, pid 7313, is gone — adopt it
-  with: controller-adopt twitch-rules-scroller-345`. It prints only.
-  `controller-adopt <agent>`, run from the primary checkout, moves that
-  record into this session's own `<pid>.workers.jsonl` under its starttime,
-  landing it there before removing the dead copy and holding one adoption
-  lock (`~/.claude/sessions/.adopt.lock`) from its scan to its landing, so
-  of two sessions adopting one worker exactly one wins, a crash mid-adopt
-  leaves a duplicate the live copy outranks (never offered, never adopted)
-  rather than a lost worker, and a later `/clear` here restores it like a
-  dispatched worker. It refuses while the worker's controller is alive, when
-  the workspace is gone, off the primary checkout, and — before moving
-  anything — when `herdr agent list` cannot answer, since the name it
-  re-points the worker at would then be a guess. A second run on a worker
-  this session already adopted says so and succeeds. It prints `Your
-  controller is now <name>` — this session's herdr agent name, else its
-  session name — for you to `SendMessage` to the worker; that message
-  replaces the brief's controller (`implement/SKILL.md` § Control). Then the
-  worker is yours, merge included. A spec run has its own path, `runfile.py
-  resume`.
+- After a `/clear`, or on a `You control` or `Orphaned worker` line at session
+  start: read `controller-recovery.md`.
 
 ## Wait
 
