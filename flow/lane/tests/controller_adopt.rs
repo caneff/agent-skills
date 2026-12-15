@@ -184,7 +184,7 @@ fn two_sessions_adopting_one_worker_at_once_exactly_one_wins() {
     // Each `sh` records its adopt's exit status and then parks again: a
     // session that exited would be a dead controller, rightly adoptable by
     // the other, so both stay alive until both results are read. The lock
-    // that makes one of them lose is witnessed in `workers.rs`'s
+    // that makes one of them lose is witnessed in `workers/adoption.rs`'s
     // `adopt_moves_under_the_source_lock_...`; this is the end-to-end outcome.
     use std::io::Write;
     let f = Fixture::new();

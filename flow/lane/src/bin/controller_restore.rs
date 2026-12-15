@@ -17,7 +17,7 @@
 
 use lane::restore::{self, Survey};
 use lane::sessions;
-use lane::workers;
+use lane::workers::{self, adoption};
 use lane::{proc_info, safe_println};
 use serde_json::Value;
 use std::io::Read;
@@ -68,7 +68,7 @@ fn main() {
     let cwd = std::env::current_dir().map(|p| p.display().to_string()).unwrap_or_default();
     if !cwd.is_empty() {
         let cwd = workers::canonical_workspace_path(&cwd);
-        for (pid, record) in workers::orphans(home).iter().filter(|(_, r)| r.workspace != cwd && sessions::in_tree(&r.workspace, &cwd)) {
+        for (pid, record) in adoption::orphans(home).iter().filter(|(_, r)| r.workspace != cwd && sessions::in_tree(&r.workspace, &cwd)) {
             safe_println!("{}", restore::orphan_line(pid, record));
         }
     }
