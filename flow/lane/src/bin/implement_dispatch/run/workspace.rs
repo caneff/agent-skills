@@ -26,7 +26,9 @@ pub(super) fn create(site: &Site, default: &str, base: &Base, home: &str, claim:
     // primary's, where the guard is installed. Scoped to the worktree, so the
     // primary and every other worktree keep resolving as they did.
     if relative_hooks_path(&primary).is_some() {
-        claim.step("pointing the workspace at the guarded hooks dir", share_hooks_dir(&primary, &wt.to_string_lossy()), None)?;
+        if let Err(why) = share_hooks_dir(&primary, &wt.to_string_lossy()) {
+            return Err(claim.fail("pointing the workspace at the guarded hooks dir", &why));
+        }
     }
     // A lockfile at the worktree's root gets its own `node_modules` before
     // anyone is handed the tree (#1624): a bare worktree fails `Cannot find

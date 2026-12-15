@@ -27,7 +27,8 @@ fn husky_repo(f: &Fixture) -> (PathBuf, PathBuf) {
     std::fs::create_dir_all(repo.join(".husky")).unwrap();
     std::fs::write(repo.join(".husky/pre-commit"), format!("echo \"$PWD\" >> '{}'\n", marker.display())).unwrap();
     std::fs::write(repo.join(".gitignore"), ".husky/_/\n.claude/worktrees/\n").unwrap();
-    git(&["add", ".husky/pre-commit", ".gitignore"]);
+    std::fs::write(repo.join(".husky/pre-push"), format!("echo \"$PWD\" >> '{}-push'\n", marker.display())).unwrap();
+    git(&["add", ".husky/pre-commit", ".husky/pre-push", ".gitignore"]);
     git(&["commit", "-qm", "husky"]);
     git(&["push", "-q", "origin", "main"]);
     generate_husky_dir(&repo);
@@ -59,11 +60,21 @@ fn a_husky_worktree_runs_the_users_hook_and_both_halves_of_the_guard() {
     assert!(!bad.status.success(), "a foreign email committed: {}", out_text(&bad));
     assert!(String::from_utf8_lossy(&bad.stderr).contains("commit-identity guard"), "{}", out_text(&bad));
 
-    // Simulates `npm install` regenerating the worktree's own `.husky/_`.
+    // Simulates `npm install` regenerating the worktree's own `.husky/_`; the
+    // marker is emptied so only a run after it counts.
     generate_husky_dir(&wt);
+    std::fs::remove_file(&marker).unwrap();
+    let bad = commit_in(&wt, "g", &["-c", "user.email=real@gmail.com"]);
+    assert!(!bad.status.success(), "a foreign email committed after regeneration: {}", out_text(&bad));
+    assert!(String::from_utf8_lossy(&bad.stderr).contains("commit-identity guard"), "{}", out_text(&bad));
+    std::fs::remove_file(&marker).unwrap_or_default();
     let good = commit_in(&wt, "g", &[]);
     assert!(good.status.success(), "{}", out_text(&good));
     assert!(ran_in(&marker, &wt), "the user's .husky/pre-commit did not run in the worktree: {:?}", std::fs::read_to_string(&marker));
+
+    let ok = std::process::Command::new("git").arg("-C").arg(&wt).args(["push", "origin", "HEAD:refs/heads/ok"]).output().unwrap();
+    assert!(ok.status.success(), "{}", out_text(&ok));
+    assert!(ran_in(&PathBuf::from(format!("{}-push", marker.display())), &wt), "the user's .husky/pre-push did not run in the worktree");
 
     let git = |args: &[&str]| std::process::Command::new("git").arg("-C").arg(&wt).args(args).output().unwrap();
     git(&["checkout", "-qb", "replay", "HEAD~1"]);

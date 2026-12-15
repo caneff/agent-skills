@@ -61,9 +61,10 @@ pub(crate) const HOOK_SLOTS: [HookSlot; 2] = [
 /// would then read as "ours" and skip the takeover — the guard installs
 /// nowhere and never runs. A stale prior version of this text (from an
 /// earlier build of the lane) is therefore foreign too and gets displaced
-/// like any other hook; running it via the wrapper is harmless, since the
-/// earlier pre-commit wrapper's only body was `exec
-/// ".../commit-identity-guard"`. Both hook slots share this one wrapper
+/// like any other hook, except the build before #2499, whose code
+/// `legacy_hook_wrapper` keeps: displaced, it would run `<slot>.foreign`,
+/// itself. Any older text is displaced harmlessly, since the earliest
+/// pre-commit wrapper's only body was `exec ".../commit-identity-guard"`. Both hook slots share this one wrapper
 /// shape — the guard name and the foreign-displacement name are its only
 /// per-slot parameters, plus `buffer_stdin` for pre-push. A `pre-push`
 /// hook's ref list arrives on stdin, not in `"$@"` (git pre-push protocol)
@@ -76,8 +77,9 @@ pub(crate) const HOOK_SLOTS: [HookSlot; 2] = [
 /// read cannot starve the other. `pre-commit` never gets this treatment: git
 /// does not feed it anything on stdin, and reading stdin there risks hanging
 /// an interactive `git commit` on the open terminal — so its wrapper, and
-/// its exec of the guard, stay exactly the original two-argument-free shape
-/// (byte-identical to the earlier build, which matters for `is_ours` below
+/// its exec of the guard, stay the original two-argument-free shape
+/// (its code changed only in how the displaced hook is run, #2499, which is
+/// why `legacy_hook_wrapper` exists; it matters for `is_ours` below
 /// on an already-dispatched repo).
 pub(crate) fn hook_wrapper(guard_name: &str, foreign_name: &str, buffer_stdin: bool) -> String {
     let run_foreign = RUN_FOREIGN.replace("FOREIGN", foreign_name);
@@ -93,10 +95,12 @@ pub(crate) fn hook_wrapper(guard_name: &str, foreign_name: &str, buffer_stdin: b
 }
 
 /// The shell function the wrapper runs a displaced hook through (#2499): a
-/// shell script is run with `$0` and its arguments exactly as git called the
-/// slot, so a hook that reads its own name (husky's stub picks
-/// `.husky/<basename "$0">`) still finds it. A hook that is not a shell script
-/// (another interpreter, a binary, no shebang) runs from its own path as before.
+/// shell script is sourced by a shell whose `$0` and arguments are exactly
+/// what git gave the slot, so a hook that reads its own name (husky's stub
+/// picks `.husky/<basename "$0">`) still finds it. Sourced, not passed to
+/// `-c`, so a large hook does not meet the kernel's argument limit. A hook
+/// that is not a shell script (another interpreter, a binary, no shebang)
+/// runs from its own path as before and sees the foreign name.
 const RUN_FOREIGN: &str = r#"run_foreign() {
   [ "$(head -c 2 "$dir/FOREIGN")" = '#!' ] || { "$dir/FOREIGN" "$@"; return $?; }
   shebang=$(sed -n '1s/^#![[:space:]]*//p' "$dir/FOREIGN")
@@ -108,7 +112,7 @@ const RUN_FOREIGN: &str = r#"run_foreign() {
     case "$rest" in *' '*) rest=${rest#* } ;; *) rest= ;; esac
   fi
   case "${interp##*/}" in
-    sh|bash|dash|ksh|zsh) "$interp" $rest -c "$(cat "$dir/FOREIGN")" "$0" "$@" ;;
+    sh|bash|dash|ksh|zsh) "$interp" $rest -c 'f=$1; shift; . "$f"' "$0" "$dir/FOREIGN" "$@" ;;
     *) "$dir/FOREIGN" "$@" ;;
   esac
 }
@@ -119,7 +123,8 @@ const RUN_FOREIGN: &str = r#"run_foreign() {
 fn legacy_hook_wrapper(guard_name: &str, foreign_name: &str, buffer_stdin: bool) -> String {
     if buffer_stdin {
         format!(
-            "#!/bin/sh\n# lane commit-identity guard wrapper (#934, hardened against a foreign hook that only appears to call the guard — #1009). The ref list this hook receives arrives on stdin (#1006): buffered to a temp file first so a foreign hook that reads it cannot starve the guard of it. Never `exec`s the guard here (unlike the pre-commit branch below) — `exec` replaces the shell image, so the `trap ... EXIT` cleaning up the buffer would never fire on the success path and every push would leak one file in $TMPDIR. The buffering copy's own exit status is checked (#1006 review finding): a copy that fails partway (disk full, an I/O error) after writing one or more complete ref lines would otherwise hand both the foreign hook and the guard a truncated-but-nonempty ref list — the guard's zero-ref refusal never fires on that, and a replayed commit on the ref that got cut off pushes through unchecked. Fail closed instead.\ndir=\"$(dirname \"$0\")\"\nstdin_buf=\"$(mktemp)\" || exit 1\ntrap 'rm -f \"$stdin_buf\"' EXIT\ncat >\"$stdin_buf\" || {{ echo \"commit-identity-guard: could not buffer the pre-push ref list; refusing the push\" >&2; exit 1; }}\nif [ -e \"$dir/{foreign_name}\" ]; then\n  \"$dir/{foreign_name}\" \"$@\" <\"$stdin_buf\" || exit $?\nfi\n\"$dir/{guard_name}\" \"$@\" <\"$stdin_buf\"\n"
+            "#!/bin/sh\n# lane commit-identity guard wrapper (before #2499; recognised, never written)
+dir=\"$(dirname \"$0\")\"\nstdin_buf=\"$(mktemp)\" || exit 1\ntrap 'rm -f \"$stdin_buf\"' EXIT\ncat >\"$stdin_buf\" || {{ echo \"commit-identity-guard: could not buffer the pre-push ref list; refusing the push\" >&2; exit 1; }}\nif [ -e \"$dir/{foreign_name}\" ]; then\n  \"$dir/{foreign_name}\" \"$@\" <\"$stdin_buf\" || exit $?\nfi\n\"$dir/{guard_name}\" \"$@\" <\"$stdin_buf\"\n"
         )
     } else {
         format!(
@@ -307,19 +312,22 @@ pub(crate) fn relative_hooks_path(dir: &str) -> Option<String> {
 /// Points the worktree `wt` at the hooks dir the primary resolves, where the
 /// guard is installed (#2499), through a worktree-scoped absolute
 /// `core.hooksPath` (`extensions.worktreeConfig` is set in the repo first).
-/// Returns the first git call that failed, for the caller to report.
-pub(crate) fn share_hooks_dir(primary: &str, wt: &str) -> std::io::Result<CommandOutput> {
+/// Err names the step that failed, an empty answer included.
+pub(crate) fn share_hooks_dir(primary: &str, wt: &str) -> Result<(), String> {
     let t = git_query_timeout();
-    let dir = run_timeout("git", &["-C", primary, "rev-parse", "--path-format=absolute", "--git-path", "hooks"], t)?;
-    let path = dir.combined.trim().to_string();
-    if !dir.success || path.is_empty() {
-        return Ok(dir);
+    let path = quiet_stdout_bounded("git", &["-C", primary, "rev-parse", "--path-format=absolute", "--git-path", "hooks"], t)?
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| format!("cannot resolve the hooks dir of {primary}"))?;
+    for (dir, args) in [(primary, ["extensions.worktreeConfig", "true"].as_slice()), (wt, ["--worktree", "core.hooksPath", path.as_str()].as_slice())] {
+        let mut full = vec!["-C", dir, "config"];
+        full.extend_from_slice(args);
+        let out = run_timeout("git", &full, t).map_err(|e| e.to_string())?;
+        if !out.success {
+            return Err(out.combined);
+        }
     }
-    let on = run_timeout("git", &["-C", primary, "config", "extensions.worktreeConfig", "true"], t)?;
-    if !on.success {
-        return Ok(on);
-    }
-    run_timeout("git", &["-C", wt, "config", "--worktree", "core.hooksPath", &path], t)
+    Ok(())
 }
 
 /// Installs both halves of the commit-identity guard: pre-commit and

@@ -129,8 +129,8 @@ fn a_global_hooks_path_is_reported_with_the_global_unset_command() {
 /// A repo already carrying the previous build's pre-commit wrapper (before
 /// #2499) from an earlier dispatch must be recognised as the lane's own and
 /// replaced in place, not displaced (it is still rewritten so a lost
-/// executable bit is repaired, #1054). The hazard this guards (review finding C2 on #1006's own
-/// diff, reproduced as a fork bomb): the pre-commit wrapper's own body
+/// executable bit is repaired, #1054). The hazard this guards (review
+/// finding C2 on #1006's own diff, reproduced as a fork bomb): the pre-commit wrapper's own body
 /// hard-codes the name it displaces a foreign hook to (`pre-commit.foreign`)
 /// — so if a code change ever alters the wrapper's bytes without changing
 /// what it actually needs to (here: an earlier draft added `"$@"` to the
@@ -146,8 +146,8 @@ fn a_repo_carrying_the_previous_builds_pre_commit_wrapper_has_it_replaced_not_di
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     let hook = hooks_dir(&repo).join("pre-commit");
-    let current_wrapper = "#!/bin/sh\n# lane commit-identity guard wrapper (#934, hardened against a foreign hook that only appears to call the guard — #1009)\ndir=\"$(dirname \"$0\")\"\nif [ -e \"$dir/pre-commit.foreign\" ]; then\n  \"$dir/pre-commit.foreign\" \"$@\" || exit $?\nfi\nexec \"$dir/commit-identity-guard\"\n";
-    std::fs::write(&hook, current_wrapper).unwrap();
+    let previous_wrapper = "#!/bin/sh\n# lane commit-identity guard wrapper (#934, hardened against a foreign hook that only appears to call the guard — #1009)\ndir=\"$(dirname \"$0\")\"\nif [ -e \"$dir/pre-commit.foreign\" ]; then\n  \"$dir/pre-commit.foreign\" \"$@\" || exit $?\nfi\nexec \"$dir/commit-identity-guard\"\n";
+    std::fs::write(&hook, previous_wrapper).unwrap();
     let mut perms = std::fs::metadata(&hook).unwrap().permissions();
     std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o755);
     std::fs::set_permissions(&hook, perms).unwrap();
@@ -157,7 +157,7 @@ fn a_repo_carrying_the_previous_builds_pre_commit_wrapper_has_it_replaced_not_di
 
     assert_ne!(
         std::fs::read_to_string(&hook).unwrap(),
-        current_wrapper,
+        previous_wrapper,
         "the previous build's wrapper was left in place instead of replaced with this build's"
     );
     let foreign_slot = hooks_dir(&repo).join("pre-commit.foreign");
@@ -191,7 +191,29 @@ fn a_byte_identical_wrapper_that_lost_its_executable_bit_is_repaired_on_redispat
         let mode = std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(hooks_dir(&repo).join(slot)).unwrap().permissions());
         assert!(mode & 0o111 != 0, "{slot} left non-executable (mode {mode:o}) by a redispatch");
     }
+    assert!(!hooks_dir(&repo).join("pre-commit.foreign").exists(), "a redispatch displaced this build's own wrapper");
     refuses_a_foreign_email_commit(&repo, "396");
+}
+
+/// The pre-push wrapper of the build before #2499, in a repo already
+/// dispatched, is replaced in place; displaced it would call itself on every
+/// push (#1006 C2).
+#[test]
+fn a_repo_carrying_the_previous_builds_pre_push_wrapper_has_it_replaced_not_displaced_on_redispatch() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    assert!(out.status.success(), "{}", out_text(&out));
+    let hook = hooks_dir(&repo).join("pre-push");
+    let current = std::fs::read_to_string(&hook).unwrap();
+    let previous = "#!/bin/sh\n# lane commit-identity guard wrapper (before #2499)\ndir=\"$(dirname \"$0\")\"\nstdin_buf=\"$(mktemp)\" || exit 1\ntrap 'rm -f \"$stdin_buf\"' EXIT\ncat >\"$stdin_buf\" || { echo \"commit-identity-guard: could not buffer the pre-push ref list; refusing the push\" >&2; exit 1; }\nif [ -e \"$dir/pre-push.foreign\" ]; then\n  \"$dir/pre-push.foreign\" \"$@\" <\"$stdin_buf\" || exit $?\nfi\n\"$dir/commit-identity-guard-pre-push\" \"$@\" <\"$stdin_buf\"\n";
+    std::fs::write(&hook, previous).unwrap();
+
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "396"], &default_scenario());
+    assert!(out.status.success(), "{}", out_text(&out));
+    assert!(!hooks_dir(&repo).join("pre-push.foreign").exists(), "the previous build's wrapper was displaced onto itself");
+    assert_eq!(std::fs::read_to_string(&hook).unwrap(), current, "the previous build's wrapper was not replaced");
 }
 
 /// A reworded comment changes the pre-push wrapper's bytes in every repo
