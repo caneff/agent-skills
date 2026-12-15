@@ -48,22 +48,24 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent / ".." / "all-audits" / "harness"))
 import auditlib
 from audit_prose import (
-    _prose_names,
     is_prose_assertion,
     is_shell_prose_test,
     prose_helpers,
+    prose_names,
 )
 from audit_smells import (
     DETECTORS,
     LOST_DUPLICATE,
     PRIVATE_SMELL,
-    _is_unittest_testcase,
-    _test_functions,
     is_nonstrict_xfail,
+    is_unittest_testcase,
     lost_tests,
     private_imports,
+    walk_test_functions,
 )
 
+# pytest 9 renamed `xfail_strict` to `strict_xfail` and keeps the old name as an
+# alias; the umbrella `strict` option turns the strict family on together.
 XFAIL_STRICT_KEYS = ("strict_xfail", "xfail_strict")
 _TRUE_WORDS = frozenset({"1", "true", "yes", "on"})
 
@@ -160,7 +162,7 @@ def _is_pytest_file(path, tree):
     base = Path(path).name
     if not (base.startswith("test_") or base.endswith("_test.py")):
         return False
-    return any(True for _ in _test_functions(tree))
+    return any(True for _ in walk_test_functions(tree))
 
 
 def scan_file(path):
@@ -179,14 +181,14 @@ def scan_file(path):
     if not _is_pytest_file(path, tree):
         return []
     findings = []
-    prose_names = _prose_names(tree)
-    helpers = prose_helpers(tree, prose_names)
+    names = prose_names(tree)
+    helpers = prose_helpers(tree, names)
     xfail_strict = xfail_strict_for(path)
-    for func in _test_functions(tree):
+    for func in walk_test_functions(tree):
         for smell, detector in DETECTORS:
             if detector(func):
                 findings.append((path, func.lineno, smell))
-        if is_prose_assertion(func, prose_names, helpers):
+        if is_prose_assertion(func, names, helpers):
             findings.append((path, func.lineno, PROSE_SMELL))
         if is_nonstrict_xfail(func, xfail_strict):
             findings.append((path, func.lineno, "non-strict xfail"))
@@ -194,7 +196,7 @@ def scan_file(path):
         (path, cls.lineno, "non-strict xfail")
         for cls in ast.walk(tree)
         if isinstance(cls, ast.ClassDef)
-        and not _is_unittest_testcase(cls)
+        and not is_unittest_testcase(cls)
         and is_nonstrict_xfail(cls, xfail_strict)
     )
     findings.extend((path, lineno, smell) for lineno, smell in lost_tests(tree))
@@ -304,12 +306,12 @@ def prose_tests(path):
     )  # a file that cannot parse raises: the gate fails, never passes
     if not _is_pytest_file(path, tree):
         return False, []
-    prose_names = _prose_names(tree)
-    helpers = prose_helpers(tree, prose_names)
+    names = prose_names(tree)
+    helpers = prose_helpers(tree, names)
     return True, [
         (f.lineno, f.name)
-        for f in _test_functions(tree)
-        if is_prose_assertion(f, prose_names, helpers)
+        for f in walk_test_functions(tree)
+        if is_prose_assertion(f, names, helpers)
     ]
 
 

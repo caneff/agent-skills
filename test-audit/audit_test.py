@@ -15,7 +15,6 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
 from audit_smells import (
-    _test_functions,
     has_called_stub,
     has_private_access,
     has_vacuous_loop_assertion,
@@ -25,6 +24,7 @@ from audit_smells import (
     is_mock_the_world,
     is_tautology,
     private_imports,
+    walk_test_functions,
 )
 from audit_test_support import func_from
 
@@ -63,14 +63,14 @@ def test_unittest_testcase_is_not_collected_as_pytest():
     unittest_tree = ast.parse(
         "class FooTest(unittest.TestCase):\n    def test_x(self):\n        pass\n"
     )
-    assert list(_test_functions(unittest_tree)) == []
+    assert list(walk_test_functions(unittest_tree)) == []
 
 
 def test_pytest_class_methods_are_collected():
     pytest_class_tree = ast.parse(
         "class TestFoo:\n    def test_x(self):\n        assert 1 == 1\n"
     )
-    assert len(list(_test_functions(pytest_class_tree))) == 1
+    assert len(list(walk_test_functions(pytest_class_tree))) == 1
 
 
 @pytest.mark.parametrize(

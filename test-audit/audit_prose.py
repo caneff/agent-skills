@@ -4,7 +4,7 @@ assertions check that a prose file (Markdown, a SKILL.md) contains a string."""
 import ast
 import re
 
-from audit_smells import _assertion_mechanisms, _call_name, _name_of
+from audit_smells import assertion_mechanisms, call_name, name_of
 
 PROSE_FILE = re.compile(r"\.md\b")
 # A call outside this set might run code under test, so the test is not a pure
@@ -112,7 +112,7 @@ def _is_containment_assert(node):
         test = test.operand
     if isinstance(test, ast.Compare):
         return all(isinstance(op, (ast.In, ast.NotIn)) for op in test.ops)
-    return _call_name(test) in {"search", "match", "fullmatch", "findall"}
+    return call_name(test) in {"search", "match", "fullmatch", "findall"}
 
 
 def _is_prose_call(call, helpers=frozenset()):
@@ -134,12 +134,12 @@ def _is_prose_call(call, helpers=frozenset()):
             f.value, (ast.Call, ast.BinOp)
         ):
             return True
-        owner = _name_of(f.value)
+        owner = name_of(f.value)
         return f.attr in PROSE_OK_MODULE_METHODS.get(owner, ())
     return False
 
 
-def _prose_names(tree):
+def prose_names(tree):
     """Module-level names bound from an expression that spells a `.md` path."""
     names = set()
     for node in tree.body:
@@ -158,7 +158,7 @@ FILE_READS = frozenset({"open", "read", "read_text", "read_bytes"})
 
 
 def _call_names(func):
-    return [_name_of(n.func) for n in ast.walk(func) if isinstance(n, ast.Call)]
+    return [name_of(n.func) for n in ast.walk(func) if isinstance(n, ast.Call)]
 
 
 def _touches_prose(func, prose_names, touching):
@@ -218,7 +218,7 @@ def is_prose_assertion(
     the test reads a prose file (itself, or through a helper of the same
     module that only reads and handles text), and it calls nothing but file
     reads, string handling and such helpers."""
-    mechs = _assertion_mechanisms(func)
+    mechs = assertion_mechanisms(func)
     if not mechs or not all(
         isinstance(m, ast.Assert) and _is_containment_assert(m) for m in mechs
     ):

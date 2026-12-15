@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """The AST detectors of test-audit's pass one: one function per smell, each
 taking a test function's AST node. `DETECTORS` lists the per-function ones
 `audit.py` runs; the module imports nothing from its siblings."""
@@ -11,7 +10,7 @@ MOCK_NAMES = {"Mock", "MagicMock", "patch"}
 MOCK_CEILING = 3
 
 
-def _name_of(node):
+def name_of(node):
     """Attribute -> its `.attr`, Name -> its `.id`, else None."""
     if isinstance(node, ast.Attribute):
         return node.attr
@@ -20,25 +19,25 @@ def _name_of(node):
     return None
 
 
-def _call_name(node):
+def call_name(node):
     if not isinstance(node, ast.Call):
         return None
-    return _name_of(node.func)
+    return name_of(node.func)
 
 
 def _bare_name(node):
-    """`_call_name` with leading underscores stripped. `_assert_*` is the
+    """`call_name` with leading underscores stripped. `_assert_*` is the
     private-helper spelling of a delegated assertion, and every detector that
     keys off the `assert` prefix means the same thing by it."""
-    name = _call_name(node)
+    name = call_name(node)
     return name.lstrip("_") if name else name
 
 
-def _is_unittest_testcase(cls):
-    return any(_name_of(base) == "TestCase" for base in cls.bases)
+def is_unittest_testcase(cls):
+    return any(name_of(base) == "TestCase" for base in cls.bases)
 
 
-def _test_functions(tree):
+def walk_test_functions(tree):
     """Yield pytest-style test_* functions: module-level, or methods of a
     class that isn't a unittest.TestCase subclass. unittest is a different
     framework from pytest (different assertion API, different discovery) —
@@ -48,7 +47,7 @@ def _test_functions(tree):
     unittest_ranges = [
         (n.lineno, n.end_lineno)
         for n in ast.walk(tree)
-        if isinstance(n, ast.ClassDef) and _is_unittest_testcase(n)
+        if isinstance(n, ast.ClassDef) and is_unittest_testcase(n)
     ]
     for node in ast.walk(tree):
         if isinstance(
@@ -74,7 +73,7 @@ def _is_trivial_assert(node):
     return False
 
 
-def _assertion_mechanisms(func):
+def assertion_mechanisms(func):
     mechs = []
     for n in ast.walk(func):
         if isinstance(n, ast.Assert):
@@ -83,13 +82,13 @@ def _assertion_mechanisms(func):
             bare = _bare_name(n)
             # `raises` stays on the raw name: `pytest.raises` is spelled one
             # way, and there is no `_raises` private-helper convention.
-            if (bare and bare.startswith("assert")) or _call_name(n) == "raises":
+            if (bare and bare.startswith("assert")) or call_name(n) == "raises":
                 mechs.append(n)
     return mechs
 
 
 def is_assertion_free(func):
-    mechs = _assertion_mechanisms(func)
+    mechs = assertion_mechanisms(func)
     if not mechs:
         return True
     return all(isinstance(m, ast.Assert) and _is_trivial_assert(m) for m in mechs)
@@ -122,7 +121,7 @@ def is_mock_the_world(func):
     """3. mock-the-world — many mocks, little real code exercised."""
     mock_calls = real_calls = 0
     for n in ast.walk(func):
-        name = _call_name(n)
+        name = call_name(n)
         if name in MOCK_NAMES:
             mock_calls += 1
         elif name and not _bare_name(n).startswith("assert"):
@@ -183,7 +182,7 @@ def _patch_decorator_stubs(func):
     patches = [
         d
         for d in reversed(func.decorator_list)
-        if isinstance(d, ast.Call) and _call_name(d) in ("patch", "object")
+        if isinstance(d, ast.Call) and call_name(d) in ("patch", "object")
     ]
     params = [a.arg for a in func.args.args if a.arg not in ("self", "cls")]
     return {
@@ -288,7 +287,7 @@ def _is_output_iterable(node, from_call):
         return _is_output_iterable(node.value, from_call)
     if not isinstance(node, ast.Call):
         return False
-    name = _call_name(node)
+    name = call_name(node)
     if name in _PASS_THROUGH and isinstance(node.func, ast.Name):
         return any(_is_output_iterable(a, from_call) for a in node.args)
     if name in _VIEW_METHODS and isinstance(node.func, ast.Attribute):
@@ -319,7 +318,7 @@ def has_vacuous_loop_assertion(func):
             inside.update(id(n) for stmt in loop.body for n in ast.walk(stmt))
     mechs = [
         m
-        for m in _assertion_mechanisms(func)
+        for m in assertion_mechanisms(func)
         if not (isinstance(m, ast.Assert) and _is_trivial_assert(m))
     ]
     return bool(mechs) and all(id(m) in inside for m in mechs)
@@ -340,7 +339,7 @@ def is_empty_or_skipped(func):
         return True
     for dec in func.decorator_list:
         target = dec.func if isinstance(dec, ast.Call) else dec
-        attr = _name_of(target)
+        attr = name_of(target)
         if attr != "skip":
             continue
         if isinstance(dec, ast.Call):
@@ -370,7 +369,7 @@ def has_dead_assertion_in_raises(func):
     for node in ast.walk(func):
         if not isinstance(node, (ast.With, ast.AsyncWith)):
             continue
-        if not any(_call_name(item.context_expr) == "raises" for item in node.items):
+        if not any(call_name(item.context_expr) == "raises" for item in node.items):
             continue
         for i, stmt in enumerate(node.body):
             if any(isinstance(n, ast.Call) for n in ast.walk(stmt)):
@@ -393,8 +392,8 @@ def has_broad_raises(func):
     """9. broad exception expectation — `raises(Exception)` with no `match=`."""
     for node in ast.walk(func):
         if (
-            _call_name(node) == "raises"
-            and _name_of(_expected_exception(node)) in BROAD_EXCEPTIONS
+            call_name(node) == "raises"
+            and name_of(_expected_exception(node)) in BROAD_EXCEPTIONS
             and not any(kw.arg == "match" for kw in node.keywords)
         ):
             return True
@@ -409,8 +408,8 @@ def is_nonstrict_xfail(func, xfail_strict):
     for dec in func.decorator_list:
         target = dec.func if isinstance(dec, ast.Call) else dec
         if (
-            _name_of(target) != "xfail"
-            or _name_of(getattr(target, "value", None)) != "mark"
+            name_of(target) != "xfail"
+            or name_of(getattr(target, "value", None)) != "mark"
         ):
             continue
         kws = dec.keywords if isinstance(dec, ast.Call) else []
@@ -433,7 +432,7 @@ def lost_tests(tree):
     `__init__` and a test method is never collected; a TestCase is collected by
     unittest's rules, so it is exempt from that one."""
     all_classes = [n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)]
-    classes = [c for c in all_classes if not _is_unittest_testcase(c)]
+    classes = [c for c in all_classes if not is_unittest_testcase(c)]
     for body in [tree.body] + [c.body for c in all_classes]:
         by_name = {}
         for stmt in body:
@@ -457,9 +456,6 @@ def lost_tests(tree):
         ):
             yield cls.lineno, LOST_UNCOLLECTED
 
-
-# pytest 9 renamed `xfail_strict` to `strict_xfail` and keeps the old name as an
-# alias; the umbrella `strict` option turns the strict family on together.
 
 DETECTORS = [
     ("assertion-free test", is_assertion_free),

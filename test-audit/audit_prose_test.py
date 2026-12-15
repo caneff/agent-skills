@@ -218,11 +218,11 @@ def test_a_test_that_goes_through_a_prose_helper_is_flagged_and_a_code_helper_is
         PROSE_TEST
         + "\ndef run(x):\n    return subprocess.run(x)\n\ndef test_code():\n    assert 'a' in run(SKILL.read_text())\n"
     )
-    names = audit_prose._prose_names(tree)
+    names = audit_prose.prose_names(tree)
     helpers = audit_prose.prose_helpers(tree, names)
     flagged = [
         f.name
-        for f in audit_smells._test_functions(tree)
+        for f in audit_smells.walk_test_functions(tree)
         if is_prose_assertion(f, names, helpers)
     ]
     assert flagged == ["test_says_it"]
