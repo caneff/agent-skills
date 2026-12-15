@@ -18,6 +18,8 @@ import pytest
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "common"))
+import agy_budget
 from gemini_usage_fixtures import (
     DAY,
     EPOCH_ZERO,
@@ -297,8 +299,7 @@ def test_three_failed_readings_are_named_in_the_unmetered_refusal(
     monkeypatch, tmp_path
 ):
     gate = gate_module()
-    session = gate.agy_session()
-    budget = session.Budget(
+    budget = agy_budget.Budget(
         15, (7.0, time.time() + DAY), lambda: gate.reading(live_only=True), 0
     )
     cases = ["non-zero exit", "unparseable", "no weekly bucket"]
@@ -307,7 +308,7 @@ def test_three_failed_readings_are_named_in_the_unmetered_refusal(
         live_home(monkeypatch, tmp_path / str(k), **FAILURES[case][0])
         refusals.append(budget.take())
     assert refusals[:2] == [None, None], refusals
-    assert isinstance(refusals[2], session.Unmetered), refusals
+    assert isinstance(refusals[2], agy_budget.Unmetered), refusals
     text = str(refusals[2])
     at = [text.find(FAILURES[case][1]) for case in cases]
     assert -1 not in at and at == sorted(at), text

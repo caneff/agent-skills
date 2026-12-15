@@ -32,9 +32,9 @@ review. Send only a repo of Chris's own: what the model reads goes to Google.
 A walk reads anything on the box (the repo, `~/.agents`, `~/.claude`, other
 repos), and nothing stops a read, secret stores included. Never put one in the
 scenario: the credential directories of each home (`~/.ssh`, `~/.config/gh`,
-`~/.gemini` and the rest of `agy_session.SECRET_HOME_DIRS`), `/proc`, and any
+`~/.gemini` and the rest of `agy_walk.SECRET_HOME_DIRS`), `/proc`, and any
 file or directory named `.env*`, `credentials*`, `token*`, a `.pem`, a `.key`
-or `id_rsa*`. The list is `common/agy_session.py`'s `secret_why`.
+or `id_rsa*`. The list is `common/agy_walk.py`'s `secret_why`.
 
 One check runs, after the run: the transcript is read, and a tool call or
 command line that names a secret refuses the run and writes no note. By then

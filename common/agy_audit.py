@@ -1,8 +1,7 @@
 """The `agy` audit launch (#2478), the long-run counterpart of `agy_session.run`.
 
-Kept beside `agy_session.py`, not in it: that file is over the size cap and may not grow
-(`tests/file-size-exceptions.txt`). It goes through `agy_session.launch_env`, so the login check,
-the browser-opener stubs and the `HERDR_*` drop apply as for every other launch."""
+It goes through `agy_session.launch_env`, so the login check, the browser-opener stubs and the
+`HERDR_*` drop apply as for every other launch."""
 
 from __future__ import annotations
 

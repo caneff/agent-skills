@@ -345,7 +345,7 @@ moves, so `AGY_PROMPT_INSTRUCTION` sends its temporary files to `.scratch/`. Wit
 
 `agy_audit.audit_settings` passes `--settings` with the user's own `allow`, `deny` and `ask`
 rules, plus `read_file(*)` and `mcp(*)` allowed. It adds no deny rule, and neither does the
-corpus walk (`agy_session.walk_settings`), ruled 2026-12-14 (#2637). So the file tool can read
+corpus walk (`agy_walk.walk_settings`), ruled 2026-12-14 (#2637). So the file tool can read
 any file, secret stores included; the walk alone refuses, after the run, a transcript that
 names one. A settings file that cannot be read refuses the run.
 

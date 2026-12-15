@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agy_audit
 import agy_session
 import agy_transcript
+import agy_walk
 
 REASON = agy_session.NOT_LOGGED_IN
 
@@ -21,12 +22,6 @@ def write_token(home):
     path = Path(home) / agy_session.TOKEN
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"token": {"refresh_token": "r-token"}}))
-
-
-@pytest.fixture
-def home(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    return tmp_path
 
 
 # --- audit: the audit launch ---------------------------------------------------------------------
@@ -396,7 +391,7 @@ def verified(**how):
 def walked(home, steps):
     """`secret_read` over a step list: it takes calls, which `tool_calls` reads from the steps."""
     try:
-        return agy_session.secret_read(agy_transcript.tool_calls(steps), str(home))
+        return agy_walk.secret_read(agy_transcript.tool_calls(steps), str(home))
     except ValueError as e:
         return str(e)
 
