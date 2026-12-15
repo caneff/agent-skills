@@ -525,6 +525,20 @@ poll();setInterval(poll,4000);
 
 class H(BaseHTTPRequestHandler):
     def do_GET(self):
+        try:
+            self.serve()
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # the browser closed the page mid-response
+        except Exception as e:
+            print(f"request {self.path} failed: {type(e).__name__}: {e}", flush=True)
+            try:
+                self.send_response(500)
+                self.end_headers()
+                self.wfile.write(json.dumps({"error": str(e)}).encode())
+            except Exception:
+                pass
+
+    def serve(self):
         if self.path.startswith("/api/issue?"):
             from urllib.parse import parse_qs, urlparse
             q = parse_qs(urlparse(self.path).query)
