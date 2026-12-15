@@ -26,6 +26,8 @@ sys.path.insert(0, str(HERE))
 import board_png
 import extract_puzzle
 
+EDIT = (HERE / "reference" / "edit-live-page.md").read_text()
+
 
 def section(name):
     m = re.search(rf"^## {name}\n(.*?)(?=^## |\Z)", SKILL, re.S | re.M)
@@ -348,23 +350,22 @@ def test_template_ends_with_a_quiet_twitch_signoff_below_the_rules():
     )
 
 
-# ---- § Edit a live page (#1720) ----
+# ---- reference/edit-live-page.md (#1720) ----
 
 
 def test_edit_section_runs_the_stream_gate_before_the_driver():
-    edit = " ".join(section("Edit a live page").split())
+    edit = " ".join(EDIT.split())
     assert edit.index("stream gate") < edit.index("lmd_driver.mjs")
     assert "Output steps 3 and 4" in edit
     assert "--edit <id>" in edit and "--template" in edit
 
 
 def test_edit_section_never_activates_and_reuses_the_one_archive_call():
-    raw = section("Edit a live page")
-    edit = " ".join(raw.split())
+    edit = " ".join(EDIT.split())
     assert 'never clicks "Aktivieren"' in edit
     assert "§ Archive's command" in edit and "--lmd <id>" in edit
     assert not [
-        l for l in raw.splitlines() if "lmd_archive.py" in l
+        l for l in EDIT.splitlines() if "lmd_archive.py" in l
     ]  # the one archive call stays in § Archive
 
 

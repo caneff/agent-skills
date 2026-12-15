@@ -29,7 +29,7 @@
 // to change an active puzzle (#1890); "sudoku" is refused, as the edit form has none. It prints
 // {"puzzle_id", "puzzle_url", "image_id" (only with a new image), "html"}. A failure once an image was
 // uploaded or "Change" was clicked prints the {"failed", "uploaded", "image_id", "submitted"} record below.
-// The caller re-archives the puzzle afterwards (create-lmd-page/SKILL.md § Edit a live page).
+// The caller re-archives the puzzle afterwards (create-lmd-page/reference/edit-live-page.md).
 //
 // values.json, every key required: {"slug", "title", "code", "difficulty" (1-5), "sudoku" ("Ja" | "Nein"),
 //   "labels" ([<n> of label_<n>]), "freetags" (string), "codedescr_en" (string, may be empty)}.
