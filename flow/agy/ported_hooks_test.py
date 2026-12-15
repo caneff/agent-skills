@@ -77,7 +77,9 @@ def test_a_claude_hooks_context_reaches_the_next_model_call(
 def test_a_gate_whose_exit_status_is_masked_is_denied(tmp_path: Path) -> None:
     out = _pre(tmp_path, "flag-masked-exit.sh", "bash tests/all.sh | tail -5")
     assert out["decision"] == "deny" and "out.log" in out["reason"], out
-    assert _pre(tmp_path, "flag-masked-exit.sh", "ls | tail -5") == {"decision": "allow"}
+    assert _pre(tmp_path, "flag-masked-exit.sh", "ls | tail -5") == {
+        "decision": "allow"
+    }
 
 
 def test_queued_context_stays_with_its_conversation(tmp_path: Path) -> None:
