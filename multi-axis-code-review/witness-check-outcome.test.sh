@@ -92,10 +92,12 @@ check "baseline 100 s did not give 300 s" [ "$(limit_of --baseline-seconds 100)"
 
 # --- #2904: a mutant that allocates without bound is killed at its memory cap, reads `red (oom)` ---
 # The suite grows a list only when the mutation is in place, so the unmutated rerun stays under
-# the cap. It writes its pid first, so the test can see that nothing outlived the run.
+# the cap. It writes its pid first, so the test can see that nothing outlived the run, and stops
+# at 1G with a plain failure, so only a cap below that (the --memory given) reads as an oom.
 ml="$scratch/memory.jsonl"
-grow="python3 -c 'import os; open(\"$scratch/oom.pid\", \"w\").write(str(os.getpid())); x = []
-while True: x.append(bytearray(1 << 20))'"
+grow="python3 -c 'import os, sys; open(\"$scratch/oom.pid\", \"w\").write(str(os.getpid())); x = []
+while len(x) < 1024: x.append(bytearray(1 << 20))
+sys.exit(\"grew to 1G under the cap\")'"
 oom_test="if grep -q '1 == 2' m1.py; then $grow; else echo 'unmutated: under the cap'; fi"
 t_start=$(date +%s)
 out="$(run "$repo" --id oom1 "${break_m1[@]}" --test "$oom_test" --memory 64M --timeout 60 --repo skills --ticket 5 --ledger "$ml")" ||
@@ -126,6 +128,19 @@ for bad in 0 4 4K abc; do
   rc=0; run "$repo" --id badmem "${break_m1[@]}" --test 'exit 1' --no-ledger --memory "$bad" >/dev/null || rc=$?
   check "--memory '$bad' was not refused with exit 2 (exit $rc)" [ "$rc" -eq 2 ]
 done
+# Every capped run so far left no job-run directory behind in the scratch HOME.
+check "job-run run directories were left: $(ls "$home/.cache/agent-jobs" 2>&1)" \
+  bash -c '! ls "$1" 2>/dev/null | grep -q .' _ "$home/.cache/agent-jobs"
+# job-run refusing for a reason other than memory (no user systemd to apply the cap) is unknown,
+# though it exits 1 with a message, and never `(no memory)`.
+out="$(DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent XDG_RUNTIME_DIR=/nonexistent run "$repo" --id nocap1 "${break_m1[@]}" --test 'echo RAN; exit 1' --memory 64M --no-ledger)" || true
+check "a job-run refusal was not reported plain unknown: $out" \
+  bash -c 'grep -q "^nocap1: unknown — job-run did not start" <<<"$1" && ! grep -q "| RAN" <<<"$1"' _ "$out"
+# The suite sees no user bus, so a browser it starts cannot leave the cap (#2896), and no session
+# id, so job-wake never wakes the reviewing session for a mutant.
+out="$(CLAUDE_CODE_SESSION_ID=sid-witness run "$repo" --id env1 "${break_m1[@]}" --no-ledger \
+  --test 'echo "bus=${DBUS_SESSION_BUS_ADDRESS-unset} session=${CLAUDE_CODE_SESSION_ID-unset}"; exit 1')" || true
+check "the suite saw a user bus or a session id: $out" grep -q '| bus=unix:path=/nonexistent session=unset$' <<<"$out"
 check "the default cap is not 4G" bash -c 'grep -q "memory cap 4G$" <<<"$1"' _ "$(run "$repo" --id lim3 "${break_m1[@]}" --test 'exit 1' --no-ledger)"
 
 finish multi-axis-code-review/witness-check-outcome.test.sh
