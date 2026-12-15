@@ -3,4 +3,4 @@
 # `path # reason` is kept whole (it may grow; the ratchet never files for it).
 # A `#` with no reason after it is an error. Checked by
 # tests/check-file-size.py.
-tests/all.sh # kept whole: 36 KB vs the 20 KB cap, so a split must move over 16 KB, but the sourced-file seam tried (run-record writer, failure reporting, cpu budget, dispatch) would cross $tmp, $idx, $root, $changed_base, $jobs, $selection and $run_dir, which every part reads, and 10 gate fixtures cp this file alone (tests/gate-fixture.sh, all-fixture.sh, discovery.test.sh and others) and would each need the pieces copied too: more than the two permitted reshapes, so a design ticket is filed
+tests/all.sh # kept whole: a split must move a large share of the file, but the seam tried (run-record writer, failure reporting, cpu budget, dispatch) would cross $tmp, $idx, $root, $changed_base, $jobs, $selection and $run_dir, which every part reads, and the gate fixtures cp this file alone, so each would need the pieces copied too: more than the two permitted reshapes; design ticket #2841
