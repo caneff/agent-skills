@@ -241,12 +241,8 @@ def classify(
             return None, (
                 " (the summary counts an open blocker but the blocker list listed none)"
             )
-        # a blocker in another repo cannot land on this repo's integration branch
-        return [
-            n
-            for n in listed
-            if tracker_mod.is_foreign_blocker(n) or n not in landed
-        ], ""
+        # `landed` holds in-repo numbers, so a blocker in another repo (`owner/repo#N`) never matches
+        return [n for n in listed if n not in landed], ""
 
     def rank(issue, entry):
         """`(bucket, stated)` from this ticket's blocking state alone.
