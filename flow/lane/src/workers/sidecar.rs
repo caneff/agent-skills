@@ -24,7 +24,7 @@ pub(super) fn add_line(path: &Path, line: &str) -> std::io::Result<()> {
 /// swaps the sidecar's inode by rename: a lock on the old inode would not
 /// exclude a writer that opens the new one. This file is never replaced or
 /// removed, so every holder locks the same inode.
-pub(super) fn lock_path(sidecar: &Path) -> PathBuf {
+fn lock_path(sidecar: &Path) -> PathBuf {
     sibling(sidecar, "lock")
 }
 
@@ -50,7 +50,7 @@ pub(super) fn lock(sidecar: &Path) -> std::io::Result<std::fs::File> {
     Ok(f)
 }
 
-pub(super) fn read_if_present(path: &Path) -> std::io::Result<String> {
+fn read_if_present(path: &Path) -> std::io::Result<String> {
     match std::fs::read_to_string(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
         other => other,
@@ -78,7 +78,7 @@ pub(super) fn publish(path: &Path, lines: &[&str]) -> std::io::Result<()> {
 /// Test-only failpoint, absent from a release build: a process death partway
 /// through publishing the sidecar `LANE_SIDECAR_ABORT_MID_WRITE` names, after
 /// the first half of its new contents reached `f`.
-pub(super) fn abort_mid_write(path: &Path, f: &mut std::fs::File, bytes: &[u8]) {
+fn abort_mid_write(path: &Path, f: &mut std::fs::File, bytes: &[u8]) {
     #[cfg(debug_assertions)]
     if std::env::var_os("LANE_SIDECAR_ABORT_MID_WRITE").is_some_and(|name| path.file_name() == Some(name.as_os_str())) {
         let _ = f.write_all(&bytes[..bytes.len() / 2]);
