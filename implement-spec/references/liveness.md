@@ -1,6 +1,7 @@
 # Liveness: why the ranking reads the way it does
 
-`implement-spec/references/liveness-rules.md` § Liveness: that is the ranked list. This file is
+`implement-spec/references/liveness-rules.md` § Liveness: that is the ranked
+list. This file is
 the evidence
 behind it — what each source was measured at on #781, and what it costs when
 it is read the other way. `implement-spec/sweep_view.py`'s `sweep` is the reader that
@@ -108,5 +109,6 @@ same rule.
 The controller's attempted fix that day is the counter-example for how
 **not** to rule on this: it ordered the job down to one worker, applying an
 `AGENTS.md` rule to a tool that has no such knob and times out at one worker.
-That is `implement-spec/references/rulings.md` § Before a controller rules, clause 2 —
+That is `implement-spec/references/rulings.md` § Before a controller rules,
+clause 2 —
 a ruling about a tool's behaviour cites the tool's source.

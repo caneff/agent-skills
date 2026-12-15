@@ -45,7 +45,8 @@ only bound across runs.
   ```
 
   It leaves `origin/spec-<n>` as `implement-dispatch --spec` would
-  (`references/finish.md` § The integration branch), starting no session, and says which it did.
+  (`references/finish.md` § The integration branch), starting no session, and
+  says which it did.
   A non-zero exit stops the run: report its reason.
 
 Toward its slices it is always a controller: what one rules on
@@ -106,10 +107,13 @@ slices) and take the resume path, never `runfile.py start`.
    agent name, and `--repo <primary checkout>`, required: the run's target,
    which every printed `implement-dispatch` command carries and
    `counts.py --repo` is checked against (§ Run state).
-   Resuming an existing run instead: [`references/resume.md`](references/resume.md).
-2. Read the frontier (this file's § The frontier) and clump **only the slices of this spec
+   Resuming an existing run instead:
+   [`references/resume.md`](references/resume.md).
+2. Read the frontier (this file's § The frontier) and clump **only the slices
+   of this spec
    it reports clear, or reports `blocked` and a ruling waives** (§ Clumping,
-   `references/rulings.md` § Waiving a hold): `closure.py --json` into the candidates
+   `references/rulings.md` § Waiving a hold): `closure.py --json` into the
+   candidates
    file, never built by hand. `loop.py dispatch` reads no blocked-by edge, so a
    blocked slice in the candidates file is dispatched as if clear (#1542). That
    exploration is the run's **frozen** candidate set: a ticket filed while the
@@ -174,7 +178,8 @@ slices) and take the resume path, never `runfile.py start`.
    `loop.py dispatch` picks **widest closure first** so a wide clump does not
    sit behind narrow ones (#1026), and prints one `overlap` line per overlap
    naming the clump, the live workspace or earlier pick and the shared paths.
-   The cost is more conflicts in the merge tail, resolved by the later
+   Dispatching overlaps costs more conflicts in the merge tail, resolved by the
+   later
    lander: on an `overlap` line, tell that worker the branch will move under
    it, to merge and rerun per `implement/references/merge-seam.md`. Only a
    hold request holds a clump (`references/rulings.md` § Holding a clump on a
@@ -190,8 +195,7 @@ slices) and take the resume path, never `runfile.py start`.
    worker the tick would start, takes only as many as the box has room for,
    and refuses outright when that is none. The **28** cap is on **Claude
    sessions**, subagents included, across the whole shared box, not this
-   run's and **not OS processes**: an idle WSL box holds ~190 of those, so
-   `ps | wc -l` refuses every dispatch. What
+   run's and **not OS processes**. What
    `loop.py` counts as a session, and what it falls back to when herdr cannot
    answer: `references/loop.md` § The box check. `--processes <n>` overrides
    both. A box it
@@ -202,7 +206,8 @@ slices) and take the resume path, never `runfile.py start`.
    cannot afford stays empty; that is not a reason to dispatch into it
    anyway. A slot is budgeted at its **peak**, not its steady state (#933):
    `references/loop.md` § The box check, and `loop.py dispatch` prints the
-   `peak:` line that goes in the status line below. `loop.py box` takes
+   `peak:` line that goes in the status line
+   (`references/liveness-rules.md` § Liveness). `loop.py box` takes
    `--live <n>`, the workers already running; omitting it is refused.
 8. Dispatch and merge through
    `implement/references/dispatch.md` § Dispatch, which
@@ -229,7 +234,8 @@ slices) and take the resume path, never `runfile.py start`.
    `runfile.py close <run-id> --clump <n> --reason <text>`, never
    a `land` at `main`'s tip (why, and the recovery when one was recorded:
    `references/run-file.md`), and each "PR up" with `runfile.py pr-up <run-id>
-   --clump <n> --pr <n>` as it arrives, for `references/liveness-rules.md` § Liveness, so a
+   --clump <n> --pr <n>` as it arrives, for `references/liveness-rules.md` §
+   Liveness, so a
    restart can pick the run back up with nothing transcribed by hand. The
    controller clears the
    PR-up record with `runfile.py pr-up <run-id> --clump <n> --clear` whenever
@@ -254,7 +260,8 @@ slices) and take the resume path, never `runfile.py start`.
    between stops: `references/rulings.md` § Parking and escalation.
 10. **When the last slice has landed**, finish the spec
     (`references/finish.md` § The integration branch), and
-    **at run close send the closing report** (`references/finish.md` § The closing report).
+    **at run close send the closing report**
+    (`references/finish.md` § The closing report).
 
 ## The frontier
 
@@ -294,8 +301,8 @@ that declares nothing the overlap reads only the files each candidate names, and
 the run's **opening report carries the announcement line** the reader returns,
 so a controller can see which of the three modes it got. An in-flight clump's
 file set is wider than its closure by the time a dispatch reads it: § The loop
-step 5 unions in its workspace's real diff. What the hold cannot see, the
-grammar and the evidence:
+step 5 unions in its workspace's real diff. What the overlap check cannot see,
+the grammar and evidence:
 [`references/closure.md`](references/closure.md).
 
 ## Run state
@@ -310,7 +317,8 @@ primary checkout, so a linked worktree names the same target; a
 run file from before the field makes `loop.py dispatch` and `counts.py
 --repo` refuse, since a missing target must not read as no check), and
 per clump its ticket list, workspace, worker's herdr agent name, the
-parallel job its worker has out (`references/liveness-rules.md` § Liveness) and squash sha once it
+parallel job its worker has out (`references/liveness-rules.md` § Liveness) and
+squash sha once it
 lands. `runfile.py resume <run-id> --live
 <names> --controller <my agent name>` reads it back and splits the clumps into
 the live workers to **re-announce** the controller to, the vanished ones to

@@ -16,7 +16,8 @@ python3 implement-spec/runfile.py waive <run-id> --ticket <n> --hold open-blocke
 ```
 
 - `open-blocker`: put the `blocked` ticket into the candidates file as
-  `implement-spec/SKILL.md` § The loop step 2 adds one. `implement-dispatch --run <run-id>` dispatches it despite its open
+  `implement-spec/SKILL.md` § The loop step 2 adds one. `implement-dispatch
+  --run <run-id>` dispatches it despite its open
   blockers, and puts the reason in the worker's brief. A slice branches from
   `origin/spec-<n>`, which holds none of an unlanded blocker's work, so the
   reason has to say what to build on. A blocker that cannot be *read* still
@@ -80,7 +81,8 @@ does is send the closing report
 dispatch again.
 
 **Escalation.** The controller's escalation list lives in
-[`GLOSSARY.md`](../../GLOSSARY.md)'s Controller entry. Two of its shapes are this
+[`GLOSSARY.md`](../../GLOSSARY.md)'s Controller entry. Two of its shapes are
+this
 run's to recognise: *the spec is silent on something the user needs*, which is
 a gap and not a change to a ruling, and *a lane-mandated step the harness
 refuses*, the one escalation where the controller **structurally** cannot
@@ -113,7 +115,8 @@ A ruling that changes what the spec says leaves slices cut from the old text on
 the frontier. In this order, dispatching no further slice until the last step:
 
 1. Keep the merged code. A slice is merged when a PR merged into `spec-<n>`
-   carries its `Closes #<slice>` line (`gh pr list --repo <owner/name> --base spec-<n> --state merged
+   carries its `Closes #<slice>` line (`gh pr list --repo <owner/name> --base
+   spec-<n> --state merged
    --json body`); a failed
    lookup stops here. It stays open for the integration PR to close, and what
    the ruling makes wrong in it is work for the new slices.

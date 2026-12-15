@@ -1,7 +1,8 @@
 # Finishing a run: the integration branch, the closing check, the review and the report
 
 `implement-spec/SKILL.md` sends you here when the last slice has landed, when a
-run stops, and before a one-slice spec's slice is dispatched (this file's § The closing check).
+run stops, and before a one-slice spec's slice is dispatched (this file's
+§ The closing check).
 
 ## The integration branch
 
@@ -9,7 +10,7 @@ A spec with more than one slice is built on its **integration branch**,
 `spec-<n>`, and reaches the default branch in one PR (#1457, rulings 1a, 2a,
 4y, 5y; ADR 0006). `implement-dispatch --spec <n>` pushes `spec-<n>` off
 `origin/<default>`, or reuses an `origin/spec-<n>` already there (a typed run
-gets the same from `--branch-only`, 
+gets the same from `--branch-only`,
 `implement-spec/SKILL.md` § The dispatcher), and a dispatched run's
 own workspace is on it. Each slice is dispatched onto it: its workspace
 branches from `origin/spec-<n>`, and it builds with TDD, its narrowed seam and
@@ -30,7 +31,8 @@ slices on it.
    merge --no-edit origin/<default> && git push origin spec-<n>`, the block
    the closing check carries. Never a rebase: it rewrites the shas the
    dispositions name. A conflict is the fix round's first job.
-2. **The closing check.** Generate and post its section (§ The closing check). Its end-to-end run is the one full run the spec owes besides the
+2. **The closing check.** Generate and post its section (§ The closing check).
+   Its end-to-end run is the one full run the spec owes besides the
    nightly backstop.
 3. **One review.** Run the spec-level review (§ The spec-level review).
 4. **One fix round.** This run is the spec's one fix worker, in its own
@@ -132,7 +134,8 @@ A run ends with one report, and no sweep ticket: every valid review
 finding was fixed in the PR that raised it, or moved onto the open ticket for
 its component (`implement/references/review.md`), so no run carries findings
 forward. It goes where a message for Chris goes
-(`implement-spec/SKILL.md` § The dispatcher), and a run under `drain` leaves it in its
+(`implement-spec/SKILL.md` § The dispatcher), and a run under `drain` leaves it
+in its
 pane. Before writing it, run `python3
 ~/.agents/skills/multi-axis-code-review/review_ledger.py
 harvest`, which joins each

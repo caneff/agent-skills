@@ -6,6 +6,8 @@ A phrase is checked after whitespace is folded, so a reflow is not a failure.
 import re
 from pathlib import Path
 
+import pytest
+
 HERE = Path(__file__).resolve().parent
 
 
@@ -25,6 +27,23 @@ def test_no_memory_rules_source_left():
         assert "memory" + " rules" not in text(rel), rel
     assert "OPERATIONS.md" in text("agents.py")
     assert "OPERATIONS.md" in text("references/loop.md")
+
+
+# Each rule below is tested in the reference that holds it, so the entry file has
+# to keep saying to read that reference, where the step needs it.
+@pytest.mark.parametrize(
+    ("heading", "pointer"),
+    [
+        ("## The loop", "references/resume.md"),
+        ("## The loop", "references/subagent-slice.md"),
+        ("## The loop", "references/liveness-rules.md"),
+        ("## Holds, parks and rulings", "references/rulings.md"),
+        ("## Liveness", "references/liveness-rules.md"),
+        ("## Finishing the run", "references/finish.md"),
+    ],
+)
+def test_skill_keeps_the_pointer_to_each_reference(heading, pointer):
+    assert pointer in section(text("SKILL.md"), heading), pointer
 
 
 def test_committed_gb_is_defined():

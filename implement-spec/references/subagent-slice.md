@@ -26,7 +26,8 @@ in-progress --add-label ready-for-agent --remove-assignee @me` (a
 - **Return.** Every return, a question or a "PR up", first gets the
   clean-tree check, run in the slice worktree, since a `Stop` hook does not
   fire for a subagent: `cd <that worktree> &&
-  PRE_REPORT_TREE_ONLY=1 bash ~/.agents/skills/implement/pre-report-gate.sh HEAD`.
+  PRE_REPORT_TREE_ONLY=1 bash ~/.agents/skills/implement/pre-report-gate.sh
+  HEAD`.
   Answers, findings and refusals (with the gate's own lines) reach it by
   `SendMessage` to its agent id, which resumes it.
 - **Merge and clean up.** Merge by `implement/references/merge.md`.

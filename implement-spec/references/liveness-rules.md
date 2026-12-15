@@ -1,6 +1,7 @@
-# Liveness: the ranked list and job records
+# The liveness rules: ranked sources and job records
 
-`implement-spec/SKILL.md` § The loop step 9: read this when a controller waits,
+`implement-spec/SKILL.md` § The loop steps 8 and 9 send you here, as do its Run
+state and Liveness sections: read this when a controller waits,
 wakes with nothing to do, reads a stop alert or handles a worker's parallel job.
 
 ## Liveness
@@ -51,7 +52,8 @@ behind the ranking, and what each source costs when it is read the other way:
    with no new commit on its branch since that message parks (cause 3's
    shape: it will not reach CLEAN on its own). One exception (#2088): a
    live background shell under the pane's session makes it
-   **`waiting on a job`**, and the line names the job. That is a healthy worker waiting for its wake. The run
+   **`waiting on a job`**, and the line names the job. That is a healthy worker
+   waiting for its wake. The run
    file's `running` job record stands in only when the process probe could
    not run; a record the probe contradicts reads `stalled`. The record is
    the run file's `pr_up` (`run-file.md` § The PR-up record); with
