@@ -25,6 +25,7 @@ die() { # <why>: a push is announced even when the hook cannot run
   exit 0
 }
 command -v jq >/dev/null 2>&1 || die "jq is not on PATH"
+command -v awk >/dev/null 2>&1 || die "awk is not on PATH"
 # shellcheck source=command-scan-lib.sh
 . "$here/command-scan-lib.sh" 2>/dev/null || die "command-scan-lib.sh is missing beside the hook"
 
@@ -35,10 +36,11 @@ case "$cmd" in *push*) ;; *) exit 0 ;; esac
 # or a newline); a separator inside a quoted string, or a `#` comment, never
 # splits or counts (#2639). Segments come back \001-terminated, so a quoted
 # newline stays inside its segment; an unterminated quote ends the output with
-# a \002 marker.
+# a \002 marker. `wstart` is the shared lexer's `word_start`: a `#` opens a
+# comment only there; a backslash at a line's end joins the next line.
 SEGMENT_AWK='
 function flush() { if (seg ~ /[^ \t\n]/) printf "%s\001", seg; seg = "" }
-BEGIN { q = ""; seg = ""; ws = 1; sq = "\047" }
+BEGIN { q = ""; seg = ""; cont = 0; wstart = 1; sq = "\047" }
 {
   n = length($0); i = 1
   while (i <= n) {
@@ -48,34 +50,37 @@ BEGIN { q = ""; seg = ""; ws = 1; sq = "\047" }
       if (c == "\\") { seg = seg c substr($0, i + 1, 1); i += 2; continue }
       seg = seg c; if (c == "\"") q = ""; i++; continue
     }
-    if (c == "#" && ws) break
-    if (c == sq || c == "\"") { q = c; seg = seg c; i++; ws = 0; continue }
+    if (c == "#" && wstart) break
+    if (c == sq || c == "\"") { q = c; seg = seg c; i++; wstart = 0; continue }
     if (c == "\\") {
       if (i == n) { seg = seg " "; cont = 1; i++; continue }
-      seg = seg c substr($0, i + 1, 1); i += 2; ws = 0; continue
+      seg = seg c substr($0, i + 1, 1); i += 2; wstart = 0; continue
     }
     two = substr($0, i, 2)
-    if (two == "&&" || two == "||") { flush(); i += 2; ws = 1; continue }
-    if (c == ";" || c == "|") { flush(); i++; ws = 1; continue }
-    seg = seg c; ws = (c ~ /[ \t(]/); i++
+    if (two == "&&" || two == "||") { flush(); i += 2; wstart = 1; continue }
+    if (c == ";" || c == "|") { flush(); i++; wstart = 1; continue }
+    seg = seg c; wstart = (c ~ /[ \t\v\f\r;&|(]/); i++
   }
   if (q != "") seg = seg "\n"
   else if (cont) cont = 0
-  else { flush(); ws = 1 }
+  else { flush(); wstart = 1 }
 }
 END { flush(); if (q != "") printf "\002" }'
 segments() { # stdin: a command -> one non-blank segment per \001
   sed -E 's/[0-9]*>&[0-9]+//g; s/[0-9]*>[[:space:]]*\/dev\/null//g' | LC_ALL=C awk "$SEGMENT_AWK"
 }
 stripped="$(strip_heredocs <<<"$cmd")"
+segs_out="$(printf '%s\n' "$stripped" | segments)"
+# a command with text always yields a segment; none means the split itself failed
+[ -n "$segs_out" ] || die "the command could not be split"
 raw_segs=(); bare_segs=(); unterminated=0
 while IFS= read -r -d $'\001' s || [ -n "$s" ]; do
-  case "$s" in *$'\002') unterminated=1; s="${s%$'\002'}" ;; esac
+  case "$s" in *$'\002'*) unterminated=1; s="${s//$'\002'/}"; s="${s%$'\n'}" ;; esac
   [ -n "$s" ] || continue
   raw_segs+=("$s")
   quote_views "$s"
   bare_segs+=("${BARE//$'\n'/ }")
-done < <(printf '%s\n' "$stripped" | segments)
+done <<<"$segs_out"
 
 # `git [-C dir | -c k=v ...] push` leading a segment is a push.
 re_push='^[[:space:]]*git([[:space:]]+(-C|-c)[[:space:]]+[^[:space:]]+|[[:space:]]+-[^[:space:]]+)*[[:space:]]+push([[:space:]]|$)'
