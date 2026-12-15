@@ -20,7 +20,7 @@ case_() {
   echo "FAIL: witness_outcome $*: want '$want' and a '$line' line, got '$word'" >&2
   cat "$scratch/report" "$scratch/err" >&2 2>/dev/null; fail=1
 }
-#     want            report line            id out               reached status timed_out limit nm_missing capped cap
+#     want            report line            id out               reached status timed_out limit nm_missing cap_end cap
 case_ unknown         'a: unknown — it never' a  "$scratch/said"   0 ""  0 60 0 "" 4G
 case_ "red (timeout)" 'b: red (timeout)'      b  "$scratch/said"   1 124 1 60 0 "" 4G
 case_ green           'c: HOLLOW'             c  "$scratch/silent" 1 0   0 60 0 "" 4G
@@ -30,6 +30,7 @@ case_ red             'f: red —'              f  "$scratch/nomod"  1 1   0 60 
 case_ "red (oom)"     'g: red (oom)'          g  "$scratch/said"   1 137 0 60 0 oom 64M
 case_ "unknown (no memory)" 'h: unknown (no memory)' h "$scratch/said" 1 1 0 60 0 no-memory 64M
 case_ unknown         'i: unknown — job-run did not' i "$scratch/said" 1 1 0 60 0 not-started 64M
+case_ unknown         'k: unknown — the suite was killed' k "$scratch/said" 1 137 0 60 0 unattributed 64M
 case_ unknown         'j: unknown — it never' j  "$scratch/said"   0 ""  0 60 0 oom 64M
 
 [ "$fail" -eq 0 ] || exit 1

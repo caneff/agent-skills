@@ -8,7 +8,8 @@
 #   witness-check.sh --worktree <reviewed tree> --id <id> --test <command>
 #                    (--file <path> --old <string> --new <string> | --patch <file>)
 #                    (--repo <repo> --ticket <n> [--round <k>] [--ledger <path>] | --no-ledger)
-#                    [--slots <k>] [--baseline-seconds <s> | --timeout <s>] [--memory <size>]
+#                    [--slots <k>] [--baseline-seconds <s> | --timeout <s>]
+#                    [--memory <size>] [--await-memory <s>]
 #                    [--with-working-tree] [--call-site | --worker [--tokens <in,out,cache_write,cache_read>]]
 #
 # `--file` is a path inside the reviewed tree (relative, tracked at HEAD); `--old` is replaced by
@@ -16,9 +17,10 @@
 # that does not occur exactly once in HEAD's copy of the file (overlapping occurrences count) is
 # refused with exit 2 before any worktree exists and writes no ledger row. `--new ''` deletes.
 # `--patch <file>` is the same one mutation as a unified diff (`git apply` at HEAD, for
-# mutation-audit/witness.sh); one that does not apply is `unknown`. `--test` is a shell command,
-# run as a `bash -o pipefail` script from the witness's top level, for the covering suite only. Several
-# mutations are several calls (loop in your own shell; `--slots` bounds how many run at once).
+# mutation-audit/witness.sh); one that does not apply is `unknown`. `--test` is a shell
+# command, run as a `bash -o pipefail` script from the witness's top level, for the covering
+# suite only. Several mutations are several calls (loop in your own shell; `--slots` bounds
+# how many run at once).
 #
 # `--with-working-tree` builds the witness from the reviewed tree as it stands, uncommitted edits
 # and untracked files included (but not `.scratch/`), instead of from HEAD alone: for a fan-out
@@ -58,13 +60,14 @@
 # ledger row is `red` with `timeout: true`, and its process group is killed.
 #
 # It also runs under a memory cap (#2904): `flow/bin/job-run --memory`, 4G unless `--memory
-# <n>M|<n>G` says otherwise, with no user-bus address so a browser it starts stays inside the
-# cap (#2896). A mutant the cap kills is rerun unmutated under the same cap: if that run stays
-# under it, the mutant reads `red (oom)` and its ledger row is `red` with `oom: true`; if the
-# unmutated suite goes over too, the cap says nothing about the mutant, so the check stops with
-# exit 5, naming the cap, and writes no row. A suite job-run's admission refuses to start reads
-# `unknown (no memory)`; one job-run refuses for another reason (no cap can be applied) reads
-# `unknown`.
+# <n>M|<n>G` (up to 7 digits, job-run's limit) says otherwise, with no user-bus address so a
+# browser it starts stays inside the cap (#2896). A mutant the cap kills is rerun unmutated
+# under the same cap: if that run stays under it, the mutant reads `red (oom)` and its ledger
+# row is `red` with `oom: true`; if the unmutated suite goes over too, the cap says nothing about
+# the mutant, so the check stops with exit 5, naming the cap, and writes no row. A suite that
+# job-run's admission will not fit waits for memory up to `--await-memory` seconds (120 unless
+# given), then reads `unknown (no memory)`; one job-run refuses for another reason (no cap can be
+# applied), or whose kill job-run could not attribute to the cap, reads `unknown`.
 #
 # Calls run alone or side by side: each takes one of `k` slots, a flock on a file under
 # `~/.cache/agent-reviews/.witness-slots/`, and waits for one rather than refusing. `k` is a third of
@@ -79,7 +82,8 @@
 # that costs.
 #
 # Exit: 0 the mutation was run and reported (red, HOLLOW or unknown — read the
-# output); 1 setup failed before it ran; 2 bad arguments; 3 a throwaway worktree could not be
+# output); 1 setup failed before it ran, or the mutation could not be taken back out for the
+# unmutated rerun; 2 bad arguments; 3 a throwaway worktree could not be
 # removed and is still registered; 4 the ledger row was refused; 5 the unmutated suite went
 # over the memory cap; 130 interrupted.
 set -u
@@ -89,7 +93,7 @@ usage() { sed -n '/^#   witness-check.sh/,/^#$/p' "${BASH_SOURCE[0]}" | sed '$d;
 die() { echo "witness check: $*" >&2; exit 2; }
 kind=witness-mutation
 worktree="" id="" file="" old="" new="" patch="" test_cmd="" have_old=0 have_new=0 with_wt=0 worker=0 call_site=0
-no_ledger=0 repo_name="" max_slots="" limit="" baseline="" tokens="" memory=4G
+no_ledger=0 repo_name="" max_slots="" limit="" baseline="" tokens="" memory=4G await=120
 ledger_args=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -110,8 +114,12 @@ while [ $# -gt 0 ]; do
       if [ "$1" = --timeout ]; then limit="$2"; else baseline="$2"; fi; shift 2 ;;
     --memory)
       # job-run's own spelling, and never 0: an uncapped mutant is what took WSL down (#2904).
-      [[ "${2-}" =~ ^[1-9][0-9]*[MG]$ ]] || die "--memory needs a cap like 512M or 4G, got '${2-}'"
+      [[ "${2-}" =~ ^[1-9][0-9]{0,6}[MG]$ ]] || die "--memory needs a cap like 512M or 4G (up to 7 digits), got '${2-}'"
       memory="$2"; shift 2 ;;
+    --await-memory)
+      # job-run's bounds: 1 to 7200 seconds.
+      [[ "${2-}" =~ ^[1-9][0-9]{0,3}$ ]] && [ "$2" -le 7200 ] || die "--await-memory needs 1 to 7200 seconds, got '${2-}'"
+      await="$2"; shift 2 ;;
     --no-ledger) no_ledger=1; shift ;;
     --worker) worker=1; shift ;;
     --tokens) [ $# -ge 2 ] || usage; tokens="$2"; shift 2 ;;
@@ -264,6 +272,13 @@ stop_children() {
   wait 2>/dev/null
 }
 trap cleanup EXIT
+# The run's last step on every path that gets this far: the worktree goes, the traps with it, and
+# `$1`, when given, is the exit status.
+close_out() {
+  cleanup || exit 3
+  trap - EXIT INT TERM
+  [ -z "${1-}" ] || exit "$1"
+}
 trap 'stop_children; cleanup; exit 130' INT TERM
 # The bound and its reason are witness.md's *The bound*. What the code adds is the
 # refusal to guess: a count that cannot be taken means a full box, not an idle one.
@@ -308,22 +323,25 @@ done
 # is set on the line before the command starts: a witness that never got that far (a worktree
 # that failed to create, a setup that failed, a patch that did not apply) is `unknown`, whatever
 # the exit status of what did run.
-reached=0 status="" timed_out=0 capped=""
+reached=0 status="" timed_out=0 cap_end=""
 # The covering command, run in the witness under the memory cap (#2904); `$1` names the job-run
-# run, `$2` is where its output goes. Sets `status`, `timed_out` and `capped` (witness-report.sh
-# names its values). CARGO_TARGET_DIR: the worktree isolates the tree, not cargo's build, and a
-# shared target dir leaves a mutated build for the next run (#1696). `timeout` leaves this job's
-# group, so an interrupt reaches it only through the trap, which signals the group; job-run
-# passes the TERM on to it. CLAUDE_CODE_SESSION_ID goes, so the job-wake mod never wakes the
-# reviewing session for a mutant it is already waiting on. job-run's own limit is a backstop past
-# `timeout`'s, for a suite that ignores the TERM and the KILL both. The command goes to bash as a
-# script file, not `-c`: job-run reads a `bash -c` script as an agent's own job, refusing one
-# that sleeps in a loop and prepending an ERR trap, and a covering suite is neither to judge.
+# run, `$2` is where its output goes. Sets `status`, `timed_out` and `cap_end`, how the cap ended
+# the run (witness-report.sh names its values). CARGO_TARGET_DIR: the worktree isolates the tree,
+# not cargo's build, and a shared target dir leaves a mutated build for the next run (#1696).
+# `timeout` leaves this job's group, so an interrupt reaches it only through the trap, which
+# signals the group; job-run passes the TERM on to it. CLAUDE_CODE_SESSION_ID goes, so the
+# job-wake mod never wakes the reviewing session for a mutant it is already waiting on. job-run's
+# own limit is a backstop past `timeout`'s, for a suite that ignores the TERM and the KILL both.
+# The command goes to bash as a script file, not `-c`: job-run reads a `bash -c` script as an
+# agent's own job, refusing one that sleeps in a loop and prepending an ERR trap, and a covering
+# suite is neither to judge. The script writes its own output to `$2`, so a suite that prints a
+# lot is not slowed by job-run's line-by-line copy, which would count against the time limit.
 run_suite() {
   local name="$1" to="$2" started_at record
+  printf 'exec >>%q 2>&1\n%s\n' "$to" "$test_cmd" >"$root/covering" || exit 1
   started_at=$(date +%s)
   ( cd "$witness" && exec env -u CLAUDE_CODE_SESSION_ID "$job_run" --name "$name" --memory "$memory" \
-      --timeout "$(( limit + 30 ))" -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent \
+      --await-memory "$await" --timeout "$(( limit + 30 ))" -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent \
       CARGO_TARGET_DIR="$witness/target" timeout -k 5 "$limit" bash -o pipefail "$root/covering" \
       </dev/null >"$to" 2>&1 {slot_fd}>&- ) &
   tp=$!
@@ -333,20 +351,21 @@ run_suite() {
   # the whole limit: the same status earlier is the suite's own.
   timed_out=0
   case "$status" in 124|137) [ "$(( $(date +%s) - started_at ))" -ge "$limit" ] && timed_out=1 ;; esac
-  # job-run writes an exit record for every run it started, `cause=memory` when the cap killed
-  # it; a run with none never started, and its refusal is the first line of the output.
+  # job-run's exit record: `cause=memory` when the cap killed the run, `cause=refused` when the
+  # memory wait ran out, a note when it could not ask systemd what killed it, and no record at all
+  # when it refused before starting (its message is then the output). A kill it could not
+  # attribute is unknown, never a red: the cap may have been what killed it (defect class 1).
   record="$job_dir/$name/exit"
-  capped=""
-  if [ ! -f "$record" ]; then
-    if grep -q '^job-run: not enough free memory' "$to"; then capped=no-memory; else capped=not-started; fi
-  elif grep -qx 'cause=memory' "$record"; then
-    capped=oom
+  cap_end=""
+  if [ ! -f "$record" ]; then cap_end=not-started
+  elif grep -qx 'cause=refused' "$record"; then cap_end=no-memory
+  elif grep -qx 'cause=memory' "$record"; then cap_end=oom
+  elif grep -q '^note=.*could not ask systemd whether the memory cap killed it' "$record"; then cap_end=unattributed
   fi
   rm -rf "${job_dir:?}/$name"
 }
 job_run="$here/../flow/bin/job-run"
 job_dir="${HOME:?}/.cache/agent-jobs"
-printf '%s\n' "$test_cmd" >"$root/covering" || exit 1
 started=$(date +%s)
 if git -C "$worktree" worktree add --detach -q "$witness" HEAD && prepare "$witness"; then
   applied=0
@@ -357,28 +376,30 @@ if git -C "$worktree" worktree add --detach -q "$witness" HEAD && prepare "$witn
     else echo "witness check: the patch does not apply at HEAD" >>"$out"; fi
   else
     # The unmutated file is kept for the rerun a cap kill needs.
-    cp -p "$witness/$file" "$root/unmutated" &&
+    cp "$witness/$file" "$root/unmutated" &&
       python3 "$here/witness_replace.py" apply "$witness/$file" "$old" "$new" >"$out" 2>&1 && applied=1
   fi
   if [ "$applied" -eq 1 ]; then
     reached=1
     : >"$out"
     run_suite "witness-$$-$id" "$out"
-    if [ "$capped" = oom ]; then
-      # A cap kill is the tests noticing only if the unmutated suite fits under the same cap.
+    if [ "$cap_end" = oom ]; then
+      # A cap kill is the tests noticing only if the unmutated suite fits under the same cap. The
+      # file goes back with a fresh mtime, never `cp -p`: a build that compares times (make,
+      # cargo's shared target) would otherwise reuse the mutant's build for the rerun.
       mutant_status=$status
-      if [ -n "$patch" ]; then git -C "$witness" apply -R "$patch"; else cp -p "$root/unmutated" "$witness/$file"; fi ||
+      if [ -n "$patch" ]; then git -C "$witness" apply -R "$patch"; else cp "$root/unmutated" "$witness/$file"; fi ||
         { echo "witness check: could not take the mutation back out to rerun the suite unmutated" >&2; exit 1; }
       echo "witness check: $id went over the $memory memory cap; rerunning the suite unmutated under the same cap"
       run_suite "witness-$$-$id-unmutated" "$root/unmutated-output"
-      case "$capped" in
+      case "$cap_end" in
         oom)
           echo "witness check: the unmutated suite also goes over the $memory memory cap, so a cap kill says nothing about $id - pass a larger --memory and run it again (no ledger row written)" >&2
-          cleanup || exit 3
-          trap - EXIT INT TERM
-          exit 5 ;;
-        no-memory|not-started) cat "$root/unmutated-output" >>"$out" ;;
-        *) capped=oom status=$mutant_status timed_out=0 ;;
+          close_out 5 ;;
+        no-memory|not-started|unattributed)
+          echo "witness check: $id was killed at the $memory memory cap, but the unmutated rerun did not finish under it, so whether the tests noticed is unknown; the rerun's output follows" >>"$out"
+          cat "$root/unmutated-output" >>"$out" ;;
+        *) cap_end=oom status=$mutant_status timed_out=0 ;;
       esac
     fi
   fi
@@ -386,7 +407,7 @@ fi
 seconds=$(( $(date +%s) - started ))
 
 . "$here/witness-report.sh" || exit 1
-{ outcome=$(witness_outcome "$id" "$out" "$reached" "$status" "$timed_out" "$limit" "$nm_missing" "$capped" "$memory" 3>&4); } 4>&1 || exit 1
+{ outcome=$(witness_outcome "$id" "$out" "$reached" "$status" "$timed_out" "$limit" "$nm_missing" "$cap_end" "$memory" 3>&4); } 4>&1 || exit 1
 # One ledger row (#1270), before cleanup removes its files.
 append_ok=1
 if [ "$no_ledger" -eq 0 ]; then
@@ -401,7 +422,6 @@ if [ "$no_ledger" -eq 0 ]; then
     --mutation-id "$id" --status-file "$root/outcome" --seconds "$seconds" \
     "${target_args[@]}" || append_ok=0
 fi
-cleanup || exit 3
-trap - EXIT INT TERM
+close_out
 [ "$append_ok" -eq 1 ] || { echo "witness check: the mutation row was not appended - put the refusal above on the first line of your summary" >&2; exit 4; }
 exit 0

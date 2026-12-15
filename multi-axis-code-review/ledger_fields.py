@@ -16,6 +16,7 @@ KILL_WORDS = {
     "red (timeout)": ("timeout", "killed at the time limit before any test named itself"),
     "red (oom)": ("oom", "killed at the memory cap before any test named itself"),
 }
+_KILL_REASONS = dict(KILL_WORDS.values())
 
 
 _MUTATION_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -64,9 +65,8 @@ def failing_test_of(output: str | None, killed_by: str | None = None) -> dict:
     for pat in _FAILING_TEST_RES:
         if m := pat.search(output):
             return {"status": "known", "name": m.group(1).strip()}
-    for key, why in KILL_WORDS.values():
-        if key == killed_by:
-            return _unknown_field(why)
+    if killed_by in _KILL_REASONS:
+        return _unknown_field(_KILL_REASONS[killed_by])
     return _unknown_field("the output names no failing test")
 
 
