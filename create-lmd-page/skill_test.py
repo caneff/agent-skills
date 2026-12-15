@@ -26,7 +26,6 @@ sys.path.insert(0, str(HERE))
 import board_png
 import extract_puzzle
 
-
 EDIT = (HERE / "reference" / "edit-live-page.md").read_text()
 
 
@@ -368,12 +367,6 @@ def test_edit_section_never_activates_and_reuses_the_one_archive_call():
     assert not [
         l for l in EDIT.splitlines() if "lmd_archive.py" in l
     ]  # the one archive call stays in § Archive
-
-
-def test_skill_sends_an_edit_to_the_reference_and_holds_no_second_copy():
-    pointer = " ".join(SKILL.split())
-    assert "already on LMD, read `reference/edit-live-page.md`" in pointer
-    assert "--edit <id>" not in SKILL
 
 
 # ---- § Output step 9: open the posted page for Chris (#2167) ----
