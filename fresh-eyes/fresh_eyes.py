@@ -23,8 +23,8 @@ random sentinel the question asks back. `common/agy_session.py` holds the
 message and session limits, their evidence and the completeness check; this
 script allows no tool call in a bundle run.
 
-`agy` runs in an empty temporary directory under `--sandbox`: headless `agy`
-can write files
+`agy` runs in an empty temporary directory, unsandboxed (`--mode accept-edits`,
+ruled 2026-12-14, #2800): headless `agy` can write files
 (`docs/research/gemini-agy-plan-mode-write-check-2026-12-05.md`), and this one
 is started with nothing of the repo's in its directory
 (what holds it to audit work: `common/agy_session.py`). Plan mode is not used:
@@ -34,7 +34,7 @@ it makes the model draft a plan and wait for approval instead of answering.
 spec-<p>; walk implement/SKILL.md ..."), one skill per run, and the model opens what the files
 point to with its read tools, anywhere on the box. A run whose transcript names a secret store
 is refused (`common/agy_session.py`: the list, and what the check sees).
-The same `agy` empty directory, `--sandbox`, floor and budget apply. The sealed
+The same `agy` empty directory, mode, floor and budget apply. The sealed
 bundle stays for a question whose whole subject fits in it.
 
 Exit status: 0 the note is written (its path is the last stdout line), 20 under

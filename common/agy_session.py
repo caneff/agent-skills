@@ -25,9 +25,9 @@ through here.
   caller allows them, no tool call.
 - `agy` runs its tools as it wants (ruled 2026-12-09, #2351): this module asks for no deny rule
   and refuses no run for which tool it called. What holds it to audit work is the callers'
-  prompts and where they start it. Without a user-wide deny block headless `agy` runs commands,
-  writes files and lifts `--sandbox` on its own
-  (docs/research/2026-12-06-agy-deny-rules-headless.md).
+  prompts and where they start it. `run` passes `--mode accept-edits`, no `--sandbox` (#2800):
+  the shell is unsandboxed, and without a user-wide deny block headless `agy` runs commands
+  and writes files on its own (docs/research/2026-12-06-agy-deny-rules-headless.md).
 
 - A walk (`fresh-eyes --walk`, #2304) reads with tools anywhere on the box. `walk_settings`
   hands `agy` per-session `permissions` that allow every read and deny nothing (ruled
@@ -451,7 +451,7 @@ def run(
         "--output-format", "stream-json",
         *extra,
         "--model", MODEL,
-        "--sandbox",
+        "--mode", "accept-edits",
         "--disable-slash-commands",
         "--print-timeout", f"{timeout}s",
     ]  # fmt: skip

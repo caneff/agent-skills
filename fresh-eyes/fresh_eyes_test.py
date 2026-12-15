@@ -194,7 +194,8 @@ def test_agy_runs_on_neon_over_stdin_in_an_empty_directory(world):
     assert args[args.index("--model") + 1] == agy_session.MODEL
     assert args[args.index("--input-format") + 1] == "stream-json"
     assert args[args.index("--output-format") + 1] == "stream-json"
-    assert "--sandbox" in args
+    assert "--sandbox" not in args
+    assert args[args.index("--mode") + 1] == "accept-edits"
     assert "--dangerously-skip-permissions" not in args
     seen = world.review()
     assert not Path(seen["cwd"]).is_relative_to(world.repo)

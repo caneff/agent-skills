@@ -26,9 +26,6 @@ KILL_GRACE = 30
 MAX_SETTINGS_BYTES = 100_000  # one argv string is capped at 128 KiB
 USER_SETTINGS = ".gemini/antigravity-cli/settings.json"
 LISTS = ("allow", "deny", "ask")
-# The shell's mount sandbox holds `~/.cache` and `/tmp` read-only, so `uv` needs a cache in
-# the workspace; `.scratch/` is where an audit already writes.
-UV_CACHE = ".scratch/agy-uv-cache"
 
 
 def user_permissions() -> dict:
@@ -77,12 +74,12 @@ def audit(
     """Start one `agy` audit session in `repo`; None on success, else why it failed.
 
     argv is `agy -p <prompt> --model MODEL --output-format json --print-timeout <timeout>s
-    --settings <audit_settings()>`: no `--sandbox` (a `--sandbox` `agy` cannot read
-    ~/.agents/skills or reach the network, probed 2026-12-11) and slash commands left on.
-    Its shell commands still run in a mount sandbox, whose mounts follow the session's
-    `read_file` and `write_file` rules: with `read_file(*)` allowed and no deny, the shell
-    sees `~/src` and `~/.agents`, shows `~/.ssh` as an empty directory and has no network. A command can leave the sandbox with `BypassSandbox`, which
-    `bypass_reason` names. stdout and stderr go to the file `log`. It runs inside
+    --settings <audit_settings()> --mode accept-edits`, slash commands left on. The shell
+    runs unsandboxed, as Claude's audit shell does (ruled 2026-12-14, #2800): headless `agy`
+    otherwise runs in `auto` mode, which turns the terminal sandbox on. So there is no
+    `--sandbox` flag either, and a `BypassSandbox` call, which `bypass_reason` names, means
+    the launch went wrong. Each tool follows `toolPermission` (`request-review`), so it needs
+    an allow rule in the settings. stdout and stderr go to the file `log`. It runs inside
     `launch_env`, so no login means no `agy` process. There is no usage reading and no Budget
     (ruled 2026-12-11). `agy` cancels a turn at its print timeout and still exits 0, so a run
     whose wall time reached `timeout` is a failure; the quota phrases (`agy_session.QUOTA`) count
@@ -98,15 +95,10 @@ def audit(
             "--output-format", "json",
             "--print-timeout", f"{timeout}s",
             "--settings", audit_settings(),
+            "--mode", "accept-edits",
         ]  # fmt: skip
         with (
-            agy_session.launch_env(
-                {
-                    **shellcmd.scrubbed_env(),
-                    "PWD": repo,
-                    "UV_CACHE_DIR": str(Path(repo, UV_CACHE)),
-                }
-            ) as env,
+            agy_session.launch_env({**shellcmd.scrubbed_env(), "PWD": repo}) as env,
             Path(log).open("w+", errors="replace") as out,
         ):
             started = time.monotonic()
