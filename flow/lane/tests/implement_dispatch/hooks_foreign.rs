@@ -188,3 +188,19 @@ fn a_pre_commit_foreign_already_holding_a_different_hook_refuses_dispatch() {
     assert_eq!(std::fs::read_to_string(&foreign_slot).unwrap(), "#!/bin/sh\necho old-foreign\nexit 0\n", "existing foreign hook clobbered");
     assert!(!repo.join(".claude/worktrees/implement-395").exists());
 }
+
+/// A displaced shell hook past the kernel's one-argument limit (128 KiB) still
+/// runs, and the guard after it: the wrapper sources the hook, never passes
+/// its text on a command line (#2499).
+#[test]
+fn a_displaced_shell_hook_over_the_argument_limit_still_runs_and_the_guard_still_refuses() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    let hook = hooks_dir(&repo).join("pre-commit");
+    std::fs::write(&hook, format!("#!/bin/sh\n# {}\nexit 0\n", "x".repeat(200_000))).unwrap();
+    std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    assert!(out.status.success(), "{}", out_text(&out));
+    refuses_a_foreign_email_commit(&repo, "395");
+}

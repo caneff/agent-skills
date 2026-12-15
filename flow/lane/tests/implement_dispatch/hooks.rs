@@ -40,24 +40,38 @@ fn dispatch_installs_the_identity_guard_and_a_worktree_commit_is_refused() {
     assert!(good.status.success(), "configured identity refused: {}", out_text(&good));
 }
 
-/// A relative `core.hooksPath` resolves per worktree, so the guard the
-/// dispatch installs under the primary checkout is not what the worker's
-/// commits run (#2421).
+/// A relative `core.hooksPath` resolves per worktree; when the worktree
+/// cannot be pointed at the guarded dir, no worker starts (#2421, #2499).
 #[test]
-fn a_worktree_whose_hooks_are_not_the_guard_gets_no_worker() {
+fn a_worktree_that_cannot_be_pointed_at_the_guarded_hooks_gets_no_worker() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    set_local_hooks_path(std::path::Path::new(".githooks"), &repo);
+    // A held lock on the repo's config makes the `extensions.worktreeConfig` write fail.
+    std::fs::write(repo.join(".git/config.lock"), "").unwrap();
+
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+
+    let text = out_text(&out);
+    assert!(!out.status.success(), "a worker started without the guard: {text}");
+    assert!(text.contains("pointing the workspace at the guarded hooks dir"), "{text}");
+    assert!(text.contains("could not lock config file"), "{text}");
+    assert!(!f.calls().contains("agent start"), "{}", f.calls());
+}
+
+/// A relative `core.hooksPath` that is not husky's: the worktree still runs
+/// the guard the dispatch installed under the primary's copy of that dir.
+#[test]
+fn a_relative_hooks_path_worktree_runs_the_guard_in_the_primary() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     set_local_hooks_path(std::path::Path::new(".githooks"), &repo);
 
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
-
-    let text = out_text(&out);
-    assert!(!out.status.success(), "a worker started without the guard: {text}");
-    let slot = repo.join(".claude/worktrees/implement-395/.githooks/pre-commit");
-    assert!(text.contains(&format!("{} cannot be read", slot.display())), "{text}");
-    assert!(text.contains("core.hooksPath is relative (.githooks)"), "{text}");
-    assert!(!f.calls().contains("agent start"), "{}", f.calls());
+    assert!(out.status.success(), "{}", out_text(&out));
+    refuses_a_foreign_email_commit(&repo, "395");
 }
 
 #[test]
@@ -112,11 +126,11 @@ fn a_global_hooks_path_is_reported_with_the_global_unset_command() {
     assert_names_the_hooks_path(&bad, "global", "git config --global --unset core.hooksPath", &text);
 }
 
-/// A repo already carrying *this build's own* pre-commit wrapper from an
-/// earlier dispatch must be recognised as already-installed, byte-identity,
-/// and not displaced (its bytes stay stable; it is still rewritten in place
-/// so a lost executable bit is repaired, #1054). The hazard this guards (review finding C2 on #1006's own
-/// diff, reproduced as a fork bomb): the pre-commit wrapper's own body
+/// A repo already carrying the previous build's pre-commit wrapper (before
+/// #2499) from an earlier dispatch must be recognised as the lane's own and
+/// replaced in place, not displaced (it is still rewritten so a lost
+/// executable bit is repaired, #1054). The hazard this guards (review
+/// finding C2 on #1006's own diff, reproduced as a fork bomb): the pre-commit wrapper's own body
 /// hard-codes the name it displaces a foreign hook to (`pre-commit.foreign`)
 /// — so if a code change ever alters the wrapper's bytes without changing
 /// what it actually needs to (here: an earlier draft added `"$@"` to the
@@ -127,13 +141,13 @@ fn a_global_hooks_path_is_reported_with_the_global_unset_command() {
 /// `pre-commit.foreign`, i.e. itself: self-reference, then recursion, then a
 /// forked process for every commit.
 #[test]
-fn a_repo_already_carrying_this_builds_own_pre_commit_wrapper_is_not_displaced_on_redispatch() {
+fn a_repo_carrying_the_previous_builds_pre_commit_wrapper_has_it_replaced_not_displaced_on_redispatch() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     let hook = hooks_dir(&repo).join("pre-commit");
-    let current_wrapper = "#!/bin/sh\n# lane commit-identity guard wrapper (#934, hardened against a foreign hook that only appears to call the guard — #1009)\ndir=\"$(dirname \"$0\")\"\nif [ -e \"$dir/pre-commit.foreign\" ]; then\n  \"$dir/pre-commit.foreign\" \"$@\" || exit $?\nfi\nexec \"$dir/commit-identity-guard\"\n";
-    std::fs::write(&hook, current_wrapper).unwrap();
+    let previous_wrapper = "#!/bin/sh\n# lane commit-identity guard wrapper (#934, hardened against a foreign hook that only appears to call the guard — #1009)\ndir=\"$(dirname \"$0\")\"\nif [ -e \"$dir/pre-commit.foreign\" ]; then\n  \"$dir/pre-commit.foreign\" \"$@\" || exit $?\nfi\nexec \"$dir/commit-identity-guard\"\n";
+    std::fs::write(&hook, previous_wrapper).unwrap();
     let mut perms = std::fs::metadata(&hook).unwrap().permissions();
     std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o755);
     std::fs::set_permissions(&hook, perms).unwrap();
@@ -141,10 +155,10 @@ fn a_repo_already_carrying_this_builds_own_pre_commit_wrapper_is_not_displaced_o
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
 
-    assert_eq!(
+    assert_ne!(
         std::fs::read_to_string(&hook).unwrap(),
-        current_wrapper,
-        "an already-installed wrapper changed bytes instead of being recognised as ours — its bytes must stay stable across a dispatch that changes nothing pre-commit cares about"
+        previous_wrapper,
+        "the previous build's wrapper was left in place instead of replaced with this build's"
     );
     let foreign_slot = hooks_dir(&repo).join("pre-commit.foreign");
     assert!(
@@ -177,7 +191,29 @@ fn a_byte_identical_wrapper_that_lost_its_executable_bit_is_repaired_on_redispat
         let mode = std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(hooks_dir(&repo).join(slot)).unwrap().permissions());
         assert!(mode & 0o111 != 0, "{slot} left non-executable (mode {mode:o}) by a redispatch");
     }
+    assert!(!hooks_dir(&repo).join("pre-commit.foreign").exists(), "a redispatch displaced this build's own wrapper");
     refuses_a_foreign_email_commit(&repo, "396");
+}
+
+/// The pre-push wrapper of the build before #2499, in a repo already
+/// dispatched, is replaced in place; displaced it would call itself on every
+/// push (#1006 C2).
+#[test]
+fn a_repo_carrying_the_previous_builds_pre_push_wrapper_has_it_replaced_not_displaced_on_redispatch() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    assert!(out.status.success(), "{}", out_text(&out));
+    let hook = hooks_dir(&repo).join("pre-push");
+    let current = std::fs::read_to_string(&hook).unwrap();
+    let previous = "#!/bin/sh\n# lane commit-identity guard wrapper (before #2499)\ndir=\"$(dirname \"$0\")\"\nstdin_buf=\"$(mktemp)\" || exit 1\ntrap 'rm -f \"$stdin_buf\"' EXIT\ncat >\"$stdin_buf\" || { echo \"commit-identity-guard: could not buffer the pre-push ref list; refusing the push\" >&2; exit 1; }\nif [ -e \"$dir/pre-push.foreign\" ]; then\n  \"$dir/pre-push.foreign\" \"$@\" <\"$stdin_buf\" || exit $?\nfi\n\"$dir/commit-identity-guard-pre-push\" \"$@\" <\"$stdin_buf\"\n";
+    std::fs::write(&hook, previous).unwrap();
+
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "396"], &default_scenario());
+    assert!(out.status.success(), "{}", out_text(&out));
+    assert!(!hooks_dir(&repo).join("pre-push.foreign").exists(), "the previous build's wrapper was displaced onto itself");
+    assert_eq!(std::fs::read_to_string(&hook).unwrap(), current, "the previous build's wrapper was not replaced");
 }
 
 /// A reworded comment changes the pre-push wrapper's bytes in every repo

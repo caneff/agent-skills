@@ -1,9 +1,12 @@
 //! Hook slots, their wrappers and `install_identity_guard`.
 
 mod pre_commit;
+mod wrapper;
 
 use super::*;
 use pre_commit::*;
+pub(crate) use wrapper::{hook_wrapper, is_this_wrapper};
+use wrapper::legacy_hook_wrapper;
 
 pub(crate) const IDENTITY_GUARD: &str = include_str!("../../../../hooks/commit-identity-guard.sh");
 
@@ -47,50 +50,6 @@ pub(crate) const HOOK_SLOTS: [HookSlot; 2] = [
     HookSlot { slot: "pre-push", foreign_name: PRE_PUSH_FOREIGN, guard_name: PUSH_GUARD_NAME, guard_content: PUSH_GUARD, buffer_stdin: true },
 ];
 
-/// What the lane installs as a hook slot (`pre-commit`, `pre-push`). Never a
-/// substring or a text match on the *foreign* hook it replaces (a hook that
-/// only echoed the guard's name, called it on an unreachable branch, or
-/// suppressed its exit with `|| true` all read as "invokes the guard" under
-/// a substring check). The wrapper runs whatever it displaced first —
-/// preserving that hook's own behavior — then always runs the guard itself,
-/// outside the displaced hook's own text, so nothing in that text can
-/// suppress the guard's exit code. Ownership of the slot is byte-identity
-/// with this exact text — never a marker or any other text match on the
-/// *current* file either: a marker-based check reopens that very hole,
-/// since a foreign hook that merely carries the marker phrase in a comment
-/// would then read as "ours" and skip the takeover — the guard installs
-/// nowhere and never runs. A stale prior version of this text (from an
-/// earlier build of the lane) is therefore foreign too and gets displaced
-/// like any other hook; running it via the wrapper is harmless, since the
-/// earlier pre-commit wrapper's only body was `exec
-/// ".../commit-identity-guard"`. Both hook slots share this one wrapper
-/// shape — the guard name and the foreign-displacement name are its only
-/// per-slot parameters, plus `buffer_stdin` for pre-push. A `pre-push`
-/// hook's ref list arrives on stdin, not in `"$@"` (git pre-push protocol)
-/// — sharing that one stream naively between a displaced foreign hook and
-/// the guard means a foreign hook that reads stdin (a real check, not only
-/// a spoof) drains it before the guard ever sees a line, and the guard's
-/// empty `while read` then exits 0 having refused nothing (verified with a
-/// stdin-reading foreign hook: the guard saw 0 refs). `buffer_stdin` copies
-/// stdin to a temp file first and feeds that file to both, so draining one
-/// read cannot starve the other. `pre-commit` never gets this treatment: git
-/// does not feed it anything on stdin, and reading stdin there risks hanging
-/// an interactive `git commit` on the open terminal — so its wrapper, and
-/// its exec of the guard, stay exactly the original two-argument-free shape
-/// (byte-identical to the earlier build, which matters for `is_ours` below
-/// on an already-dispatched repo).
-pub(crate) fn hook_wrapper(guard_name: &str, foreign_name: &str, buffer_stdin: bool) -> String {
-    if buffer_stdin {
-        format!(
-            "#!/bin/sh\n# lane commit-identity guard wrapper (#934, hardened against a foreign hook that only appears to call the guard — #1009). The ref list this hook receives arrives on stdin (#1006): buffered to a temp file first so a foreign hook that reads it cannot starve the guard of it. Never `exec`s the guard here (unlike the pre-commit branch below) — `exec` replaces the shell image, so the `trap ... EXIT` cleaning up the buffer would never fire on the success path and every push would leak one file in $TMPDIR. The buffering copy's own exit status is checked (#1006 review finding): a copy that fails partway (disk full, an I/O error) after writing one or more complete ref lines would otherwise hand both the foreign hook and the guard a truncated-but-nonempty ref list — the guard's zero-ref refusal never fires on that, and a replayed commit on the ref that got cut off pushes through unchecked. Fail closed instead.\ndir=\"$(dirname \"$0\")\"\nstdin_buf=\"$(mktemp)\" || exit 1\ntrap 'rm -f \"$stdin_buf\"' EXIT\ncat >\"$stdin_buf\" || {{ echo \"commit-identity-guard: could not buffer the pre-push ref list; refusing the push\" >&2; exit 1; }}\nif [ -e \"$dir/{foreign_name}\" ]; then\n  \"$dir/{foreign_name}\" \"$@\" <\"$stdin_buf\" || exit $?\nfi\n\"$dir/{guard_name}\" \"$@\" <\"$stdin_buf\"\n"
-        )
-    } else {
-        format!(
-            "#!/bin/sh\n# lane commit-identity guard wrapper (#934, hardened against a foreign hook that only appears to call the guard — #1009)\ndir=\"$(dirname \"$0\")\"\nif [ -e \"$dir/{foreign_name}\" ]; then\n  \"$dir/{foreign_name}\" \"$@\" || exit $?\nfi\nexec \"$dir/{guard_name}\"\n"
-        )
-    }
-}
-
 /// Writes `text` to `path` as an executable, via temp file + rename so a
 /// commit racing the write never runs a truncated script, and never a window
 /// where `path` is briefly absent: `rename` replaces it in one step,
@@ -104,15 +63,6 @@ pub(crate) fn write_executable(path: &Path, text: &str) -> Result<(), String> {
         return Err(format!("installed {} but it is not executable (mode {mode:o})", path.display()));
     }
     Ok(())
-}
-
-/// True when `found` is `wrapper`, or differs from it only in the wording of
-/// the lane's comment on line 2: the same code, installed by a build that
-/// described it otherwise. Displacing that copy to the foreign name would make
-/// it run the foreign name, itself.
-pub(crate) fn is_this_wrapper(found: &[u8], wrapper: &str) -> bool {
-    let code = |text: &[u8]| text.split(|&b| b == b'\n').skip(2).map(<[u8]>::to_vec).collect::<Vec<_>>();
-    is_stale_lane_wrapper(found) && code(found) == code(wrapper.as_bytes())
 }
 
 /// Installs one half of the commit-identity guard (pre-commit, pre-push)
@@ -148,7 +98,10 @@ pub(crate) fn install_hook_slot(dir: &str, slot: &str, foreign_name: &str, guard
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
         Err(e) => return Err(format!("cannot read {}: {e}", path.display())),
     };
-    let is_ours = current.as_ref().is_ok_and(|b| is_this_wrapper(b, &wrapper));
+    // The wrapper of the build before #2499 is ours too: read as foreign it is
+    // displaced onto the foreign name, and its code runs that name, itself.
+    let legacy = legacy_hook_wrapper(guard_name, foreign_name, buffer_stdin);
+    let is_ours = current.as_ref().is_ok_and(|b| is_this_wrapper(b, &wrapper) || is_this_wrapper(b, &legacy));
     if exists && !is_ours {
         let foreign_bytes = current.as_ref().expect("exists implies Ok");
         match std::fs::read(&foreign_path) {
@@ -262,6 +215,27 @@ pub(crate) fn relative_hooks_path(dir: &str) -> Option<String> {
     let value = quiet_stdout_bounded("git", &["-C", dir, "config", "--get", "core.hooksPath"], git_query_timeout()).ok()??;
     let value = value.trim();
     (!value.is_empty() && !value.starts_with('/') && !value.starts_with('~')).then(|| value.to_string())
+}
+
+/// Points the worktree `wt` at the hooks dir the primary resolves, where the
+/// guard is installed (#2499), through a worktree-scoped absolute
+/// `core.hooksPath` (`extensions.worktreeConfig` is set in the repo first).
+/// Err names the step that failed, an empty answer included.
+pub(crate) fn share_hooks_dir(primary: &str, wt: &str) -> Result<(), String> {
+    let t = git_query_timeout();
+    let path = quiet_stdout_bounded("git", &["-C", primary, "rev-parse", "--path-format=absolute", "--git-path", "hooks"], t)?
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| format!("cannot resolve the hooks dir of {primary}"))?;
+    for (dir, args) in [(primary, ["extensions.worktreeConfig", "true"].as_slice()), (wt, ["--worktree", "core.hooksPath", path.as_str()].as_slice())] {
+        let mut full = vec!["-C", dir, "config"];
+        full.extend_from_slice(args);
+        let out = run_timeout("git", &full, t).map_err(|e| e.to_string())?;
+        if !out.success {
+            return Err(out.combined);
+        }
+    }
+    Ok(())
 }
 
 /// Installs both halves of the commit-identity guard: pre-commit and
