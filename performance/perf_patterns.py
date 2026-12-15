@@ -1,11 +1,15 @@
 """The code-patterns lens: Python source read, not run."""
 
 import ast
+import sys
 from pathlib import Path
 
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent.parent / "all-audits" / "harness")
+)
+import auditlib
 from perf_base import (
     DurationsFailed,
-    auditlib,
     lens_not_run,
 )
 

@@ -348,10 +348,10 @@ def test_a_sweep_whose_plan_leaves_out_crap_audit_waits_for_nothing(tmp_path, re
     cost = [r for r in rows if r["extra"].get("lens") == "test cost"]
     assert [r["category"] for r in cost] == ["lens-not-run"]
     assert "crap-audit is not in this sweep" in cost[0]["summary"]
-    assert any(r["extra"].get("basis") == "read, not timed" for r in rows), rows
+    assert [r["category"] for r in rows] == ["lens-not-run"], rows
 
 
-def test_a_sweep_with_no_recording_still_reports_its_code_patterns(tmp_path, repo):
+def test_a_sweep_with_no_recording_says_only_that_no_recording_appeared(tmp_path, repo):
     ticks = iter([0, 0, 10, 10])
     rows = read_recording(
         str(tmp_path / "rec"),
@@ -364,7 +364,7 @@ def test_a_sweep_with_no_recording_still_reports_its_code_patterns(tmp_path, rep
         sleep=lambda s: None,
     )
     assert "no recording of this sweep" in rows[0]["summary"]
-    assert any(r["extra"].get("basis") == "read, not timed" for r in rows), rows
+    assert [r["category"] for r in rows] == ["lens-not-run"], rows
 
 
 # --- the CLI reads NODE_OPTIONS from its own environment (#2297) ---

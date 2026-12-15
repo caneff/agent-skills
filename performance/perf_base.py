@@ -8,7 +8,6 @@ sys.path.insert(
     0, str(Path(__file__).resolve().parent.parent / "all-audits" / "harness")
 )
 import auditlib
-import shellcmd  # noqa: F401  (perf_timing takes it from here)
 
 # The one home of the load ceiling: flow/claude/MACHINE-LOAD.md's limit.
 MAX_LOAD = 24.0

@@ -184,9 +184,10 @@ def run_main(args, p):
             wait = args.wait if args.wait is not None else WAIT_SECONDS if sweep else 0
             rows = read_recording(args.recording, root, sweep, wait, now, load)
         elif args.no_recording:
-            rows = [lens_not_run("test cost", args.no_recording), *pattern_rows(root)]
+            rows = [lens_not_run("test cost", args.no_recording)]
         else:
             p.error("--run needs --durations, --recording or --no-recording")
+        rows += pattern_rows(root)
     except LoadTooHigh as exc:
         print(f"performance: refused: {exc}", file=sys.stderr)
         sys.exit(3)

@@ -1,21 +1,24 @@
 """The test-cost lens: a recording's tests in, `slow-test` and `slow-suite`
-rows out. `run_audit` adds the code-pattern rows from `perf_patterns`."""
+rows out."""
 
 import collections
 import os
 import re
 import sqlite3
+import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+sys.path.insert(
+    0, str(Path(__file__).resolve().parent.parent / "all-audits" / "harness")
+)
+import auditlib
 from perf_base import (
     MAX_LOAD,
     DurationsFailed,
-    auditlib,
     check_load,
     is_number,
 )
-from perf_patterns import pattern_rows
 
 MAX_AGE = 3600  # seconds: how old a recording made outside a sweep may be
 MIN_TEST_SECONDS = 1.0
@@ -275,13 +278,12 @@ def cost_rows(tests, root=None, load=None, sole=None, sole_why=None):
 
 
 def run_audit(root, recording, now, load, fresh=True, sole=None, sole_why=None):
-    """Test cost and code patterns over `root`, the recording validated first."""
+    """Test-cost rows over `root`, the recording validated first."""
     validate_recording(recording, now, load, fresh)
-    rows = cost_rows(
+    return cost_rows(
         recording["tests"],
         root=root,
         load=max(recording["load_1min"], load),
         sole=sole,
         sole_why=sole_why,
     )
-    return rows + pattern_rows(root)
