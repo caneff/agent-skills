@@ -8,9 +8,9 @@ full length beside it. `<session>` is a session id or a `.jsonl` path. `L<n>` is
 the record's line in its transcript, for reading a cut one whole. It prints the
 session's cwd, the sub-agent and unreadable-line counts and the output's length.
 
-`log` appends one tagged line to the skills repo's `docs/agents/friction-log.md`,
-the one log the weekly retro reads, naming the repo `--repo` audited, and writes
-nothing else (#2541).
+`log` appends one tagged line to the skills repo's
+`docs/agents/friction-log.md`, the one log the weekly retro reads, naming the
+repo `--repo` audited, and writes nothing else (#2541).
 """
 
 import argparse

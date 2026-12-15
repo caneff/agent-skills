@@ -27,12 +27,12 @@ CATEGORIES = [
 ]
 
 
-def retro(*args):
+def retro(*args, env=ENV):
     return subprocess.run(
         [sys.executable, str(SCRIPT), *map(str, args)],
         capture_output=True,
         text=True,
-        env=ENV,
+        env=env,
     )
 
 
@@ -181,26 +181,19 @@ def repo(tmp_path):
     return root
 
 
-def log(root, category="tool-economy", what="ran grep twice", cost="one turn", skills=None):
+def log(root, skills, category="tool-economy", what="ran grep twice", cost="one turn"):
     """Run `log` with the skills repo's primary checkout pointed at `skills`."""
-    env = {**ENV, "SESSION_RETRO_SKILLS": str(skills)} if skills else ENV
-    return subprocess.run(
-        [
-            sys.executable,
-            str(SCRIPT),
-            "log",
-            "--repo",
-            str(root),
-            "--category",
-            category,
-            "--what",
-            what,
-            "--cost",
-            cost,
-        ],
-        capture_output=True,
-        text=True,
-        env=env,
+    return retro(
+        "log",
+        "--repo",
+        root,
+        "--category",
+        category,
+        "--what",
+        what,
+        "--cost",
+        cost,
+        env={**ENV, "SESSION_RETRO_SKILLS": str(skills)},
     )
 
 
@@ -236,8 +229,11 @@ def test_log_for_another_repo_names_it_and_writes_nothing_in_it(tmp_path):
     skills, path = skills_repo(tmp_path)
     out = log(root, skills=skills)
     assert out.returncode == 0, out.stderr
-    assert ", thing: [tool-economy]" in path.read_text()
-    assert not (root / "docs").exists()
+    lines = path.read_text().splitlines()
+    assert lines[:2] == ["# Friction log", ""]  # the header, then exactly one line
+    assert len(lines) == 3
+    assert ", thing: [tool-economy]" in lines[2]
+    assert [p.name for p in root.iterdir()] == [".git"]
 
 
 def test_log_for_the_skills_repo_itself_appends_to_the_same_file(tmp_path):
@@ -283,8 +279,11 @@ def test_log_reaches_the_skills_checkout_of_a_removed_worktree(tmp_path):
     assert path.exists()
 
 
-def test_log_defaults_to_the_checkout_the_script_lives_in(tmp_path):
-    # No override: the destination is this script's own repo, never the audited one.
+def test_log_defaults_to_the_checkout_the_script_lives_in(tmp_path, monkeypatch):
+    # No override, and run from a folder that is no repo: the destination is
+    # still this script's own repo, never the audited one or the cwd's.
+    monkeypatch.delenv("SESSION_RETRO_SKILLS", raising=False)
+    monkeypatch.chdir(tmp_path)
     sys.path.insert(0, str(SCRIPT.parent))
     try:
         import retro as module

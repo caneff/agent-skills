@@ -53,8 +53,8 @@ python3 ~/.agents/skills/session-retro/retro.py log --repo <cwd render printed> 
 ```
 
 The cost is something the transcript shows: calls, turns, minutes, characters.
-The skills repo's log is tracked and may be public, so write no secret and no quoted
-personal text. No friction point is a valid result: log nothing and say so.
+The skills repo's log is tracked and may be public, so write no secret and no
+quoted personal text. No friction point is a valid result: log nothing and say so.
 
 ## 4. Ship
 
