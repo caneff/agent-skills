@@ -317,5 +317,40 @@ refuse "--group cannot be combined with --wait" --wait a --group b
   && ok "a refused --group creates no run directory" \
   || no "a refused --group creates no run directory"
 
+# A run waiting for memory (--await-memory) reads as waiting, not alive: its
+# cap, what live runs can still claim, free memory and the seconds left.
+printf 'MemAvailable:   %s kB\n' $((300 * 1024)) > "$tmp/meminfo-short"
+JOB_RUN_MEMINFO="$tmp/meminfo-short" JOB_RUN_AWAIT_INTERVAL=10 "$job_run" --name waits --await-memory 60 --memory 400M -- true >/dev/null 2>&1 &
+wpid=$!
+await "$jobs_dir/waits/waiting"
+got=$(status_of waits)
+case "$got" in
+  10\|"waiting waits"*"cap=400M"*"claimable=0M"*"free=300M"*"left="[0-9]*) ok "a run waiting for memory reports waiting with its four numbers, exit 10" ;;
+  *) no "a run waiting for memory reports waiting with its four numbers, exit 10" "$got" ;;
+esac
+grep -q 'memory wait started' "$jobs_dir/waits/progress" \
+  && ok "the wait's start line is in progress while it waits" \
+  || no "the wait's start line is in progress while it waits" "$(cat "$jobs_dir/waits/progress" 2>&1)"
+t0=$SECONDS
+kill -TERM "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null; rc=$?
+got=$(status_of waits)
+case "$got" in
+  0\|finished*"waits rc=143 cause=interrupted"*) ok "an interrupted wait ends as a finished run with rc 143, cause interrupted" ;;
+  *) no "an interrupted wait ends as a finished run with rc 143, cause interrupted" "$got" ;;
+esac
+[ "$rc" = 143 ] && [ $((SECONDS - t0)) -le 3 ] && grep -q 'memory wait ended: interrupted' "$jobs_dir/waits/progress" \
+  && ok "a TERM ends the wait at once, with its end line, not at the next recheck" \
+  || no "a TERM ends the wait at once, with its end line, not at the next recheck" "rc=$rc after $((SECONDS - t0))s"
+
+# The countdown is read off the deadline: it falls between rechecks.
+JOB_RUN_MEMINFO="$tmp/meminfo-short" JOB_RUN_AWAIT_INTERVAL=30 "$job_run" --name counts --await-memory 60 --memory 400M -- true >/dev/null 2>&1 &
+cpid=$!
+await "$jobs_dir/counts/waiting"
+a=$(status_of counts | sed -n 's/.*left=//p'); sleep 2; b=$(status_of counts | sed -n 's/.*left=//p')
+[ -n "$a" ] && [ -n "$b" ] && [ "$b" -lt "$a" ] \
+  && ok "the seconds left count down between rechecks" || no "the seconds left count down between rechecks" "a=$a b=$b"
+kill -TERM "$cpid" 2>/dev/null; wait "$cpid" 2>/dev/null
+
 [ "$fails" = 0 ] && echo "ALL PASS"
+
 exit "$fails"

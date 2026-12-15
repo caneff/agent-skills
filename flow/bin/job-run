@@ -9,6 +9,9 @@ set -uo pipefail
 
 PROGRESS_CAP=$((10 * 1024 * 1024))
 WAIT_INTERVAL=3
+# shellcheck disable=SC2034 # read by await_admit in job-run-admit.sh
+AWAIT_INTERVAL=${JOB_RUN_AWAIT_INTERVAL:-15}
+MAX_AWAIT=7200
 DEFAULT_TIMEOUT=3600
 KILL_GRACE=${JOB_RUN_KILL_GRACE:-5}
 DEFAULT_MEMORY=4G
@@ -27,10 +30,10 @@ load() { # load <part> <function>...
 }
 load status alive verdict
 load checks cmd_index locate_script refuse_script refuse_poll_loop harden
-load admit prune require_cap unclaimed admit
+load admit prune require_cap unclaimed admit_measure admit_fits admit_refusal reset_record now wait_write wait_line wait_exit wait_pause wait_lock await_admit
 load serve ts published_state listeners withdraw unpublished publish publish_when_listening
 
-name="" status="" wait_for="" group="" group_given=0 agent="" timeout="${JOB_RUN_TIMEOUT:-$DEFAULT_TIMEOUT}" pass_stdin=0 check_only=0 port="" timeout_given=0 stop_name="" argc=$# memory="${JOB_RUN_MEMORY-$DEFAULT_MEMORY}"
+name="" status="" wait_for="" group="" group_given=0 agent="" timeout="${JOB_RUN_TIMEOUT:-$DEFAULT_TIMEOUT}" pass_stdin=0 check_only=0 port="" timeout_given=0 stop_name="" await="" waited=0 argc=$# memory="${JOB_RUN_MEMORY-$DEFAULT_MEMORY}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --name)    [ $# -ge 2 ] || die "--name needs a value"; name="$2"; shift 2 ;;
@@ -40,6 +43,8 @@ while [ $# -gt 0 ]; do
     --serve)   [ $# -ge 2 ] && [ -n "$2" ] || die "--serve needs a port"; port="$2"; shift 2 ;;
     --stop)    [ $# -ge 2 ] && [ -n "$2" ] || die "--stop needs a value"; stop_name="$2"; shift 2 ;;
     --memory)  [ $# -ge 2 ] || die "--memory needs a value"; memory="$2"; shift 2 ;;
+    --await-memory) [ $# -ge 2 ] || die "--await-memory needs a value"; await="$2"; shift 2
+       [[ $await =~ ^[1-9][0-9]{0,3}$ ]] && [ "$await" -le "$MAX_AWAIT" ] || die "--await-memory needs a whole number of seconds, 1 to $MAX_AWAIT: '$await'" ;;
     --stdin)   pass_stdin=1; shift ;;
     --check)   check_only=1; shift ;;
     --status)  [ $# -ge 2 ] || die "--status needs a value"; status="$2"; shift 2 ;;
@@ -71,6 +76,8 @@ say() { # say <line>
 
 [ "$group_given" = 1 ] && [ -n "$status" ] && die "--group cannot be combined with --status"
 [ "$group_given" = 1 ] && [ -n "$wait_for" ] && die "--group cannot be combined with --wait"
+[ -n "$await" ] && [ -n "$port" ] && die "--await-memory cannot be combined with --serve: the port checks run before the wait, not after it"
+[ -n "$await" ] && { [ -n "$status" ] || [ -n "$wait_for" ] || [ "$check_only" = 1 ]; } && die "--await-memory applies to a launch only"
 [ -n "$status" ] && [ -n "$wait_for" ] && die "--wait cannot be combined with --status"
 if [ -n "$wait_for" ]; then
   [ -n "$name" ] && die "--wait cannot be combined with --name"
@@ -205,7 +212,7 @@ fi
 unit=""
 if [ "$cap" -gt 0 ]; then
   require_cap
-  admit
+  await_admit "$@"
   unit="job-run-$$-${name:0:100}.scope"
 fi
 
@@ -213,13 +220,9 @@ mkdir -p "$dir" || die "cannot create $dir"
 
 # The previous run's pid and exit record go together, then the new pid lands: a
 # `--wait` racing this start sees `starting`, never the old run's verdict.
-rm -f "$dir/exit" "$dir/pid" "$dir/group" "$dir/launcher" "$dir/timed_out" "$dir/memory" "$dir/unit" "$dir/serve" "$dir/url" "$dir/published" "$dir/stop"
 # Everything a reader pairs with the pid lands before it, so a new pid never
 # sits beside the previous run's output or owner.
-: > "$dir/progress"
-printf '%s\n' "${CLAUDE_CODE_SESSION_ID:-}" > "$dir/session"
-[ -n "$group" ] && printf '%s\n' "$group" > "$dir/group"
-[ -n "$agent" ] && printf '%s\n' "$agent" > "$dir/launcher"
+reset_record
 if [ -n "$unit" ]; then
   printf '%s\n' "$cap" > "$dir/memory"
   printf '%s\n' "$unit" > "$dir/unit"

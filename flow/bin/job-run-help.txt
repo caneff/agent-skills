@@ -1,6 +1,6 @@
 job-run — run a job so that its death leaves a record.
 
-  job-run --name <name> [--group <group>] [--agent <id>] [--timeout <seconds>] [--memory <size>] [--stdin] -- <command> [args...]
+  job-run --name <name> [--group <group>] [--agent <id>] [--timeout <seconds>] [--memory <size>] [--await-memory <seconds>] [--stdin] -- <command> [args...]
   job-run --serve <port> --name <n> [--memory <size>] -- <command> [args...]
   job-run --stop <name>
   job-run --check -- <command> [args...]
@@ -117,6 +117,23 @@ user systemd, or no delegated memory controller): an uncapped run happens only
 on `--memory 0`, which skips both checks. Not counted: `--memory 0` runs, runs
 under another HOME, and a job whose wrapper was SIGKILLed. A job-run inside a
 job gets a sibling scope with its own cap, not a share of the outer one.
+
+`--await-memory <seconds>` (#2619) makes a launch that admission would refuse
+wait instead: it rechecks every 15 seconds (JOB_RUN_AWAIT_INTERVAL) and starts
+as soon as it fits. When the seconds run out and it still does not fit it
+refuses with the same message and exit status as a launch without the flag.
+`<seconds>` is a whole number, 1 to 7200; anything else is a usage error. The
+waiters keep no order: whichever fits first starts. While it waits the run
+holds its name and a run directory but claims no memory, so it never blocks
+another launch's admission; `--status` prints `waiting <name> pid=<pid> for
+memory: cap=<n>M claimable=<n>M free=<n>M left=<n>` (cap this run asks for,
+what live runs can still claim and free memory as of the last recheck, seconds
+left now) with exit 10, so `--wait` keeps waiting through it. Progress holds one
+`memory wait started` line and one `memory wait ended: admitted|timed out|
+interrupted` line. A wait that ends without a start leaves an exit record: a TERM or
+INT is rc 143 or 130, cause `interrupted`; a timeout or any other refusal is
+rc 1, cause `refused`. It cannot be combined with `--serve`.
+Without the flag the refusal is immediate.
 
 A shell run as `sh|bash|dash|zsh|ksh -c '<script>'` whose script ends in a
 top-level `&` is refused: the wrapper waits on its direct child only, so that

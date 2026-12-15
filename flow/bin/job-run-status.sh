@@ -42,6 +42,15 @@ verdict() { # verdict <name> ; prints the line, returns the code
     echo "starting $n: run directory exists, no pid recorded yet"
     return 10
   fi
+  if [ "$up" = 1 ] && [ -e "$dir/waiting" ]; then
+    # --await-memory: admitted to nothing yet. The numbers are those of the
+    # last recheck; the seconds left are counted from the deadline now.
+    local w left
+    w=$(grep -v '^deadline=' "$dir/waiting" | tr '\n' ' ')
+    left=$(( $(sed -n 's/^deadline=//p' "$dir/waiting") - $(printf '%(%s)T' -1) ))
+    echo "waiting $n pid=$pid for memory: ${w}left=$((left > 0 ? left : 0))"
+    return 10
+  fi
   if [ "$up" = 1 ]; then
     url=$(cat "$dir/url" 2>/dev/null)
     # started is the pid file's write time, written once when the run begins.
