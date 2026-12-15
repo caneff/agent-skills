@@ -11,7 +11,9 @@ sys.path.insert(
     0, str(Path(__file__).resolve().parent.parent / "all-audits" / "harness")
 )
 import auditlib
-import shellcmd  # found on the path auditlib adds
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
+import shellcmd
 from perf_base import (
     MAX_LOAD,
     DurationsFailed,
