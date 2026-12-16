@@ -31,16 +31,61 @@ prune() {
 # shellcheck disable=SC2034 # read by job-run's launch
 NO_BUS=unix:path=/nonexistent
 
+# The one spelling of a capped scope: the check reads what the launch runs.
+scope_for() { # scope_for <bytes> ; sets SCOPE
+  SCOPE=(systemd-run --user --scope --quiet -p MemoryMax="$1" -p MemorySwapMax=0)
+}
+
+# <n>M or <n>G in bytes, or a failure for anything else. Seven digits at most:
+# more would wrap shell arithmetic to a cap of 0 or less.
+size_bytes() { # size_bytes <size>
+  local bytes
+  [[ $1 =~ ^([1-9][0-9]{0,6})([MG])$ ]] || return 1
+  bytes=$((BASH_REMATCH[1] * 1024 * 1024))
+  [ "${BASH_REMATCH[2]}" = G ] && bytes=$((bytes * 1024))
+  echo "$bytes"
+}
+
 # Asks the kernel what a capped scope really holds: a box with no delegated
 # memory controller accepts the property and enforces nothing. The cap must be
 # read in a cgroup of its own, since a caller that is itself a capped job would
-# otherwise answer with the cap it inherited.
-require_cap() {
-  local got own
+# otherwise answer with the cap it inherited. Leaves the scope's answer in got.
+capped_scope_works() { # capped_scope_works <bytes>
+  local own SCOPE
+  scope_for "$1"
   own=$(sed -n 's/^0:://p' /proc/self/cgroup)
   got=$(DBUS_SESSION_BUS_ADDRESS=$NO_BUS "${SCOPE[@]}" -- sh -c 'g=$(sed -n "s/^0:://p" /proc/self/cgroup); cat "/sys/fs/cgroup$g/memory.max" "/sys/fs/cgroup$g/memory.swap.max"; echo "$g"' 2>&1)
-  [ "${got%$'\n'*}" = "$cap"$'\n0' ] && [ "${got##*$'\n'}" != "$own" ] \
+  [ "${got%$'\n'*}" = "$1"$'\n0' ] && [ "${got##*$'\n'}" != "$own" ]
+}
+
+require_cap() {
+  local got
+  capped_scope_works "$cap" \
     || die "cannot cap this job's memory at $memory (systemd-run --user --scope answered: ${got//$'\n'/ }). To run it uncapped, pass --memory 0"
+}
+
+# MemAvailable in kB, or a failure when it cannot be read.
+mem_available_kb() {
+  local kb
+  kb=$(awk '$1 == "MemAvailable:" { print $2 }' "${JOB_RUN_MEMINFO:-/proc/meminfo}" 2>/dev/null)
+  case "$kb" in ''|*[!0-9]*) return 1 ;; esac
+  echo "$kb"
+}
+
+# Whether a launch at the default cap could be admitted: a capped scope can be
+# made and free memory can be read. Also what --can-cap answers.
+can_cap() {
+  local got
+  mem_available_kb >/dev/null && capped_scope_works "$(size_bytes "$DEFAULT_MEMORY")"
+}
+
+# No cap is the fallback for an outage, not a choice (#2903): it is refused, with
+# exit status 2, while a capped launch could be admitted. A caller that fell back
+# during an outage cannot go on passing it once capping returns.
+refuse_uncapped() {
+  can_cap || return 0
+  echo "job-run: capping works here, so this job is not run uncapped. Pass --memory <size> (as <n>M or <n>G) to run it under a cap; --memory 0 is only for when a capped scope cannot be made or free memory cannot be read" >&2
+  exit 2
 }
 
 # What a live run may still claim: its cap less the anonymous memory it already
@@ -63,8 +108,7 @@ unclaimed() { # unclaimed <run dir>
 admit_measure() {
   local d left
   reserved=0 held=""
-  free=$(awk '$1 == "MemAvailable:" { print $2 }' "${JOB_RUN_MEMINFO:-/proc/meminfo}" 2>/dev/null)
-  case "$free" in ''|*[!0-9]*) die "cannot read MemAvailable from ${JOB_RUN_MEMINFO:-/proc/meminfo}, so free memory is unknown. To run anyway, pass --memory 0" ;; esac
+  free=$(mem_available_kb) || die "cannot read MemAvailable from ${JOB_RUN_MEMINFO:-/proc/meminfo}, so free memory is unknown. To run anyway, pass --memory 0"
   free=$((free * 1024))
   for d in "$jobs_dir"/*/; do
     d=${d%/}

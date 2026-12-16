@@ -9,6 +9,7 @@ mod keep;
 mod merged;
 mod occupancy;
 mod reap;
+mod runs;
 mod sweep;
 mod tidy;
 
@@ -73,6 +74,9 @@ struct Cleanup {
     /// and in the single-branch `report_stale` gate. `cleanup_branch` resets
     /// this itself at the start of every call, so a caller doing more than
     /// one branch reads it right after each call with no reset of its own.
+    /// Step 8 sets it too when the worker's run-file clump cannot be settled
+    /// (a claim the run file holds), and says so on stderr naming the clump;
+    /// its own flag would need the sweep's table to read it (#2583).
     claim_clear_failed: bool,
     /// Same shape as `claim_clear_failed`, for a denied or failed `git push
     /// origin --delete`. The local branch and worktree are still gone by

@@ -297,3 +297,107 @@ fn a_dispatch_counts_sessions_only_under_the_box_wide_cap_lock() {
 }
 
 // #2364: a ruling recorded in the run file waives one ticket's open-blocker hold.
+
+// #2906: workers recorded only in run files count against the caps.
+
+/// A run file `id` of `repo` with one clump per `(ticket, settled)`: a
+/// subagent with its isolation worktree, `settled` marking a landed one.
+fn write_run_file(f: &Fixture, id: &str, repo: &std::path::Path, clumps: &[(u32, bool)]) {
+    let dir = f.home().join(".cache/spec-run");
+    std::fs::create_dir_all(&dir).unwrap();
+    let rows: Vec<String> = clumps
+        .iter()
+        .map(|(t, settled)| {
+            let landed = if *settled { r#""abc123""# } else { "null" };
+            format!(
+                r#"{{"tickets":[{t}],"workspace":"/w/.claude/worktrees/agent-a{t}","agent":"a{t}","kind":"subagent","landed":{landed},"closed":null}}"#
+            )
+        })
+        .collect();
+    let body = format!(r#"{{"run_id":"{id}","repo":"{}","clumps":[{}]}}"#, repo.display(), rows.join(","));
+    std::fs::write(dir.join(format!("{id}.json")), body).unwrap();
+}
+
+#[test]
+fn subagent_workers_only_in_run_files_count_against_the_box_cap() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    f.set_agents(&sessions_of("other", 5, 20));
+    write_run_file(&f, "run-a", &repo, &[(801, false), (802, false), (803, false)]);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    assert!(refused(&out, &f.calls(), &repo, "395", "28 implement sessions are live, at the cap of 28"), "{}", out_text(&out));
+    assert_eq!(out.status.code(), Some(69), "{}", out_text(&out));
+}
+
+#[test]
+fn subagent_workers_only_in_run_files_count_against_the_declared_worker_cap() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokupad-scripts", "main");
+    declare_cap(&repo, DECLARED);
+    f.set_agents("[]");
+    write_run_file(&f, "run-a", &repo, &[(801, false), (802, false)]);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    assert!(refused(&out, &f.calls(), &repo, "395", "2 sudokupad-scripts workers are live, at the cap of 2 that docs/agents/dispatch.md declares"), "{}", out_text(&out));
+}
+
+#[test]
+fn settled_clumps_and_a_pane_already_listed_do_not_count_twice() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokupad-scripts", "main");
+    declare_cap(&repo, DECLARED);
+    // One live subagent and one landed; a pane worker of the same ticket as
+    // the live clump is the same worker, so two counted would be wrong.
+    f.set_agents(r#"[{"name":"sudokupad-scripts-801","agent_status":"working"}]"#);
+    write_run_file(&f, "run-a", &repo, &[(801, false), (802, true)]);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    assert!(out.status.success(), "{}", out_text(&out));
+}
+
+#[test]
+fn json_in_the_run_cache_that_is_no_run_file_is_passed_over() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokupad-scripts", "main");
+    f.set_agents("[]");
+    let dir = f.home().join(".cache/spec-run");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("burn.candidates.json"), "[1,2]").unwrap();
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    assert!(out.status.success(), "{}", out_text(&out));
+}
+
+#[test]
+fn a_run_file_that_cannot_be_read_refuses() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokupad-scripts", "main");
+    f.set_agents("[]");
+    let dir = f.home().join(".cache/spec-run");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("run-bad.json"), "{not json").unwrap();
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "396"], &default_scenario());
+    assert!(refused(&out, &f.calls(), &repo, "396", "run-bad.json"), "{}", out_text(&out));
+}
+
+#[test]
+fn a_pane_clump_whose_pane_is_gone_does_not_count() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokupad-scripts", "main");
+    declare_cap(&repo, DECLARED);
+    f.set_agents("[]");
+    // Two unsettled pane clumps at the declared cap of 2, one recorded before
+    // `kind` was: their panes are gone, so herdr lists no worker for either.
+    let dir = f.home().join(".cache/spec-run");
+    std::fs::create_dir_all(&dir).unwrap();
+    let pane = |t: u32, kind: &str| {
+        format!(r#"{{"tickets":[{t}],"workspace":"/w/.claude/worktrees/implement-{t}","agent":"sudokupad-scripts-{t}",{kind}"landed":null,"closed":null}}"#)
+    };
+    let body = format!(r#"{{"run_id":"old","repo":"{}","clumps":[{},{}]}}"#, repo.display(), pane(801, r#""kind":"pane","#), pane(802, ""));
+    std::fs::write(dir.join("old.json"), body).unwrap();
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    assert!(out.status.success(), "{}", out_text(&out));
+}

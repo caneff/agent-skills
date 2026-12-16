@@ -94,7 +94,7 @@ def test_a_single_regression_or_unsure_pair_hands_the_pr_to_chris_with_the_image
         Path(pair[0]).exists() and Path(pair[1]).exists()
     )  # the images outlive the run
     # nothing goes back to the worker: no nudge, one dispatch, and the PR is still open
-    assert not [c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]]
+    assert not sb.prompts()
     assert len(sb.dispatch_runs()) == 1
     assert "ready-for-human" in sb.labels(1)
 
@@ -250,7 +250,7 @@ def test_a_judge_that_cannot_start_is_a_hand_off_never_a_nudge_or_a_crash(sb):
     assert "ready-for-human" in sb.labels(1)
     assert "claude" in sb.handed_comment(1)[0], r.stdout + r.stderr
     assert r.returncode == 0, r.stderr
-    assert not [c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]]
+    assert not sb.prompts()
 
 
 def test_a_closed_ticket_that_cannot_be_read_is_a_hand_off_not_a_judge_without_it(sb):

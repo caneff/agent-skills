@@ -54,7 +54,9 @@ def test_a_rerun_resumes_a_spec_in_its_kept_workspace_and_reaches_its_pr_2131(sb
     assert r.returncode == 0, r.stdout + r.stderr
     runs = sb.dispatch_runs()
     assert [c["n"] for c in runs] == ["1"]
-    assert "--resume" in runs[0]["argv"], runs
+    assert any(
+        "Resumed run" in c[3] for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]
+    ), "the host was handed the spec run's resume brief"
     assert "resuming: #1 spec run restarted in its kept workspace" in r.stdout
     assert sb.handed_comment(1) == [], "a restart is no handoff"
     assert "handed to Chris" not in r.stdout
@@ -72,7 +74,7 @@ def test_a_spec_whose_restart_is_refused_stops_the_drain_and_stays_resumable_213
     keep_spec_workspace(sb)
     r = sb.drain("--once", env={"HERDR_GONE": "1", "RESUME_REFUSE": "1"})
     assert r.returncode == 1
-    assert "stopped: implement-dispatch --resume failed" in r.stdout
+    assert "stopped: the host session repo-host took no prompt" in r.stdout
     assert sb.handed_comment(1) == [], "the environment's failure is no handoff"
     assert "ready-for-human" not in sb.labels(1)
     assert sb.labels(1) == ["spec", "in-progress"]
@@ -118,26 +120,6 @@ def test_a_spec_with_an_open_pr_and_no_pane_is_not_restarted_2131(sb):
     assert "resuming:" not in r.stdout
 
 
-def test_a_restart_whose_github_read_failed_passes_the_spec_over_and_keeps_it_resumable_2133(
-    sb,
-):
-    sb.write_state(
-        {
-            1: {**SPEC, "labels": ["spec", "in-progress"]},
-            2: {"parent": 1, "labels": ["in-progress"]},
-        },
-        comments=[["1", "drain anchor: spec-1"]],
-    )
-    keep_spec_workspace(sb)
-    r = sb.drain(env={"HERDR_GONE": "1", "READ_FAIL_TICKETS": "1"})
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert "passed over: #1" in r.stdout
-    assert "stopped:" not in r.stdout
-    assert [c["n"] for c in sb.dispatch_runs()] == ["1"], "tried once, not in a loop"
-    assert sb.handed_comment(1) == []
-    assert sb.labels(1) == ["spec", "in-progress"]
-
-
 def test_a_spec_with_no_kept_workspace_and_no_pane_is_still_handed_over_2131(sb):
     sb.write_state(
         {
@@ -148,7 +130,7 @@ def test_a_spec_with_no_kept_workspace_and_no_pane_is_still_handed_over_2131(sb)
     )
     sb.drain("--once", env={"HERDR_GONE": "1"})
     assert sb.dispatch_runs() == []
-    assert "the worker repo-spec-1 is gone" in sb.handed_comment(1)[0]
+    assert "the worker repo-host is gone" in sb.handed_comment(1)[0]
 
 
 def test_a_spec_the_run_did_not_start_is_never_taken(sb):

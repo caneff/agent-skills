@@ -34,17 +34,19 @@ follows implement-spec/runfile.py's grammar and must name a run file that exists
 reads it; either failing is refused before the claim. Spec mode
 refuses --run, since a spec run keeps its own run file.
 
-Subagent mode (--subagent): prepares a slice for a spec run's controller to
-start itself, as a background subagent. It refuses and claims as plain mode
-does, records git config branch.implement-<n>.base as spec-<p> (the worktree
-sandbox refuses the worker's own write), creates no worktree, branch or pane,
-and prints the slice prompt as the last line of its report: the plain brief
-with `--controller subagent`, `--run <run-id>`, the slice note, and the first
-step `git switch -c implement-<n> origin/spec-<p>`. No herdr agent is started,
-so the subagent counts toward none of the caps below, though a dispatch at a
-cap is still refused; and no fork point is recorded, so merge-cleanup reads it
-from the branch's reflog. It takes only slices, needs --run, and refuses
---controller and --spec.
+Subagent mode (--subagent): prepares a slice, a plain ticket or a clump for
+the dispatching session to start itself, as a background subagent. It
+refuses and claims as plain mode does, records, for a slice, git config
+branch.implement-<n>.base as spec-<p> (the worktree sandbox refuses the
+worker's own write), creates no worktree, branch or pane, and prints the
+worker prompt, under `worker prompt:`, as the last line of its report: the
+plain brief with `--controller subagent`, `--run <run-id>`, the slice note
+for a slice, and the first step `git switch -c implement-<n> origin/spec-<p>`
+(origin/<default> for a plain ticket or clump). No herdr agent is started,
+so the subagent counts toward the caps below through its unsettled clump in
+the run file; and no fork point is recorded, so merge-cleanup reads it from
+the branch's reflog. It needs --run, a run file the session started with
+runfile.py, and refuses --controller and --spec.
 
 Several issue numbers are one clump: one worker, one workspace, one branch
 and one PR that closes all of them. They need --clump, so a stray second
@@ -176,12 +178,14 @@ exit is non-zero naming the stall.
 
 Every mode refuses when 28 implement sessions are live: herdr agents named
 `<repo>-spec-<n>` (spec runs) or `<repo>-<n>` (workers, slices included) that
-are not done, plus the dispatches still starting, of any repo
+are not done, plus every subagent worker a run file holds unsettled (counted
+as `<repo>-<n>`, its lowest ticket; a pane clump counts only through its
+herdr agent), plus the dispatches still starting, of any repo
 (IMPLEMENT_SESSION_CAP overrides the 28, for tests).
 Spec mode refuses when 8 or more spec runs are live, too. A dispatch holds its
 slot, a locked file under ~/.implement-dispatch-slots/, until its agent has
 started, so dispatches of every repo under one HOME count each other. An agent
-list that fails refuses.
+list that fails, or a run file that cannot be read, refuses.
 
 A repo declares a worker cap in docs/agents/dispatch.md, read from
 origin/<default>: one bullet starting `- **Dispatch cap**` whose text says

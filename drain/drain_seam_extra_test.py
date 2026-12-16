@@ -161,7 +161,7 @@ def test_a_judge_that_gives_no_readable_answer_hands_the_pr_to_chris_unmerged(
     sb.drain("--once", env=env)
     assert "merged" not in sb.state()
     assert why in sb.handed_comment(1)[0]
-    assert not [c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]]
+    assert not sb.prompts()
 
 
 def test_a_section_that_only_says_no_extra_run_asks_no_judge(sb):

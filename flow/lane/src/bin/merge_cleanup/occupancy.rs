@@ -23,6 +23,12 @@ pub(super) enum HerdrAnswer {
 pub(super) struct Occupancy {
     /// Registry sessions no herdr agent explains, as "pid <n>".
     pub(super) unresolved: Vec<String>,
+    /// A subagent worker the run file still shows working: its clump is
+    /// unsettled and has no "PR up" on record, as "run <id> clump #<n>".
+    pub(super) run_live: Vec<String>,
+    /// The run files could not be read, so a subagent there may be working:
+    /// why, naming the file. Never read as "no subagent".
+    pub(super) run_unread: Option<String>,
     pub(super) herdr: HerdrAnswer,
 }
 
@@ -34,6 +40,12 @@ impl Occupancy {
     pub(super) fn live_items(&self) -> Vec<String> {
         if !self.unresolved.is_empty() {
             return self.unresolved.clone();
+        }
+        if !self.run_live.is_empty() {
+            return self.run_live.clone();
+        }
+        if let Some(why) = &self.run_unread {
+            return vec![why.clone()];
         }
         match &self.herdr {
             HerdrAnswer::Absent => Vec::new(),
@@ -160,7 +172,11 @@ impl Cleanup {
             .filter(|s| s.session_id.is_empty() || !(herdr_sessions.contains(&s.session_id.as_str()) || excused.contains(&s.session_id)))
             .map(|s| format!("pid {}", s.pid))
             .collect();
-        Occupancy { unresolved, herdr }
+        let (run_live, run_unread) = match runs::clump_holding(&self.home, wt) {
+            Ok(clump) => (clump.filter(runs::RunClump::is_live).map(|c| vec![c.name()]).unwrap_or_default(), None),
+            Err(why) => (Vec::new(), Some(why)),
+        };
+        Occupancy { unresolved, run_live, run_unread, herdr }
     }
 
     /// The lock guard, for `--unlock-agent`: `Some(true)` when `wt` is
@@ -193,6 +209,14 @@ impl Cleanup {
         let occupancy = self.occupancy(wt);
         if !occupancy.unresolved.is_empty() {
             refuse_live(wt, &occupancy.unresolved, "");
+            return None;
+        }
+        if !occupancy.run_live.is_empty() {
+            refuse_live(wt, &occupancy.run_live, " (the run file shows it working: no PR up recorded)");
+            return None;
+        }
+        if let Some(why) = &occupancy.run_unread {
+            eprintln!("merge-cleanup: refusing to remove {wt} — {why}");
             return None;
         }
         let agents = match occupancy.herdr {

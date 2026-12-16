@@ -57,6 +57,20 @@ import json, os, subprocess, sys
 env, argv = os.environ, sys.argv[1:]
 repo = argv[argv.index("--repo") + 1]
 spec = "--spec" in argv
+if "--branch-only" in argv:  # a spec's integration branch alone: the host session's spec run follows
+    if env.get("BRANCH_REFUSE"):
+        sys.stderr.write("implement-dispatch: #1 has no sub-issue\n"); sys.exit(1)
+    if env.get("BRANCH_READ_FAIL"):
+        sys.stderr.write("implement-dispatch: could not read #1's sub-issues: timed out\n"); sys.exit(75)
+    ib = "spec-%s" % argv[argv.index("--spec") + 1]
+    if env.get("CLAIM_ON_BRANCH"):  # another session claims the spec while drain starts it
+        st = json.load(open(env["FAKE_STATE"]))
+        st["issues"][ib[5:]]["labels"].append("in-progress")
+        json.dump(st, open(env["FAKE_STATE"], "w"))
+    subprocess.run(["git", "push", "-q", "origin", "origin/main:refs/heads/" + ib], cwd=repo, check=True)
+    subprocess.run(["git", "fetch", "-q", "origin"], cwd=repo, check=True)
+    print("integration branch: %s (created)" % ib); sys.exit(0)
+stubrun = "--stub-run" in argv  # the spec run the host session was handed: only its build
 if "--await-slot" in argv:  # waits for room, dispatching nothing
     with open(env["DISPATCH_LOG"] + ".await", "a") as f:
         f.write(json.dumps(argv) + "\n")
@@ -72,19 +86,19 @@ else:
     tickets = [a for a in argv if a.isdigit()]
     n = str(min(int(t) for t in tickets))
 with open(env["DISPATCH_LOG"], "a") as f:
-    f.write(json.dumps({"n": n, "tickets": tickets, "argv": argv}) + "\n")
-if int(env.get("AT_CAP_TIMES", "0")) >= open(env["DISPATCH_LOG"]).read().count("\n"):
+    f.write(json.dumps({"n": n, "tickets": tickets, "argv": [a for a in argv if a != "--stub-run"]}) + "\n")
+if not stubrun and int(env.get("AT_CAP_TIMES", "0")) >= open(env["DISPATCH_LOG"]).read().count("\n"):
     sys.stderr.write("implement-dispatch: 28 implement sessions are live, at the cap of 28; dispatch again when one lands\n"); sys.exit(69)
-if env.get("DISPATCH_REFUSE"):
+if env.get("DISPATCH_REFUSE") and not stubrun:
     sys.stderr.write("implement-dispatch: no herdr server is running (herdr status)\n"); sys.exit(1)
 branch = ("spec-" if spec else "implement-") + n
 wt = os.path.join(repo, ".claude", "worktrees", branch)
-resume = "--resume" in argv
+resume = stubrun
 if resume and (not os.path.isdir(wt) or env.get("RESUME_REFUSE")):
     sys.stderr.write("implement-dispatch: no kept workspace to resume: %s\n" % wt); sys.exit(1)
 if os.path.exists(wt) and not resume:
     sys.stderr.write("implement-dispatch: %s already exists\n" % wt); sys.exit(1)
-if env.get("READ_FAIL_TICKETS") and n in env["READ_FAIL_TICKETS"].split():
+if env.get("READ_FAIL_TICKETS") and not stubrun and n in env["READ_FAIL_TICKETS"].split():
     left = int(env.get("READ_FAIL_TIMES", "99"))
     seen = open(env["DISPATCH_LOG"]).read().count('"n": "%s"' % n)
     if seen <= left:  # the first READ_FAIL_TIMES dispatches of this ticket fail their read
@@ -106,8 +120,12 @@ if env.get("NOTE_EXTRA"):
 json.dump(st, open(env["FAKE_STATE"], "w"))
 if not resume:
     subprocess.run(["git", "worktree", "add", "-q", "--no-track", "-b", branch, wt, "origin/main"], cwd=repo, check=True)
-if env.get("DISPATCH_FAIL_AFTER_CLAIM"):
+if env.get("DISPATCH_FAIL_AFTER_CLAIM") and not stubrun:
     sys.stderr.write("herdr agent start failed after the workspace exists\n"); sys.exit(1)
+if "--subagent" in argv:  # prepares only: the host session starts the worker
+    print("prepared %s (sonnet, heavy tier, run %s, plain, subagent)" % (" ".join("#" + t for t in tickets), argv[argv.index("--run") + 1]))
+    print("worker prompt:")
+    print("/implement %s --tier heavy --controller subagent --run %s" % (" ".join(tickets), argv[argv.index("--run") + 1]))
 if env.get("LIGHT"):  # the light tier pushes to main; MOOT tickets are closed by hand, with no commit
     open(os.path.join(wt, "light-%s.txt" % n), "w").write("landed\n")
     subprocess.run(["git", "add", "."], cwd=wt, check=True)
@@ -172,10 +190,28 @@ args = sys.argv[1:]
 env = os.environ
 with open(env["HERDR_LOG"], "a") as f:
     f.write(json.dumps(args) + "\n")
-if args[:2] == ["agent", "prompt"] and env.get("PR_ON_PROMPT"):
+if args[:2] == ["agent", "prompt"] and args[3].startswith("/implement-spec "):  # the host is handed a spec run: it builds
+    import subprocess
+    subprocess.run(["implement-dispatch", "--repo", env["HERDR_REPO"], "--spec", args[3].split()[1], "--stub-run"], check=True)
+elif args[:2] == ["agent", "prompt"] and args[3].startswith("Unattended drain, no controller above you"):
+    # the hand of a plain bundle: the host registers its subagent, agent id `a<lowest>`, whose
+    # isolation worktree is `agent-a<lowest>` (the stub dispatch built in `implement-<n>`)
+    import re, subprocess
+    run_id, tickets = re.search(r"runfile\.py clump (\S+) --tickets (\S+)", args[3]).groups()
+    lowest = min(int(t) for t in tickets.split(","))
+    tree = os.path.join(env["HERDR_REPO"], ".claude", "worktrees", "agent-a%d" % lowest)
+    subprocess.run([sys.executable, env["RUNFILE"], "clump", run_id, "--tickets", tickets,
+                    "--agent", "a%d" % lowest, "--workspace", tree], check=True, stdout=subprocess.DEVNULL)
+elif args[:2] == ["agent", "prompt"] and env.get("PR_ON_PROMPT"):  # not the hand of the bundle
     st = json.load(open(env["FAKE_STATE"]))
     st["prs"].update(st.pop("held_prs", {}))
     json.dump(st, open(env["FAKE_STATE"], "w"))
+if args[:2] == ["workspace", "list"]:  # the repo's workspace, which the host's tab is made in
+    print(json.dumps({"result": {"workspaces": [{"workspace_id": "w1", "worktree": {"checkout_path": env.get("HERDR_REPO", "")}}]}}))
+if args[:2] == ["agent", "start"] and env.get("HERDR_RESUME_FAIL") and "--resume" in args:  # no session to resume
+    sys.stderr.write("herdr: claude exited: No conversation found\n"); sys.exit(1)
+if args[:2] == ["tab", "create"]:
+    print(json.dumps({"result": {"root_pane": {"pane_id": "w9:p1"}}}))
 if args[:2] == ["agent", "get"]:
     if env.get("HERDR_HANG"):
         import time; time.sleep(60)
@@ -196,7 +232,7 @@ if args[:2] == ["agent", "get"]:
         json.dump(st, open(env["FAKE_STATE"], "w"))
     held = os.path.exists(env.get("HERDR_HOLD_FILE", "/nonexistent"))
     status = "working" if held or seen < int(env.get("HERDR_WORKING_POLLS", 0)) else env.get("HERDR_STATUS", "idle")
-    print(json.dumps({"result": {"agent": {"agent_status": status, "pane_id": "w9:p1"}}}))
+    print(json.dumps({"result": {"agent": {"agent_status": status, "pane_id": "w9:p1", "agent_session": {"value": env.get("HERDR_SESSION", "sess-1")}}}}))
 """
 
 

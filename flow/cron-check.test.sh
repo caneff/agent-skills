@@ -18,8 +18,10 @@ fixture() { # fixture <name> -> sets HOME_DIR, TAB, BIN
 }
 tab() { printf '%s\n' "$@" >> "$TAB"; }
 line() { echo "* * * * * job-run --name cron-$1 -- x  # job:$1 every:$2"; }
+# Free memory is fixed, so a launch here is never refused on a loaded box.
+printf 'MemAvailable:   %s kB\n' $((64 * 1024 * 1024)) > "$tmp/meminfo"
 ran() { # ran <tag> <exit code>: one real job-run record
-  HOME="$HOME_DIR" bash "$jobrun" --memory 0 --name "cron-$1" -- sh -c "exit $2" >/dev/null 2>&1
+  HOME="$HOME_DIR" JOB_RUN_MEMINFO="$tmp/meminfo" bash "$jobrun" --memory 4G --name "cron-$1" -- sh -c "exit $2" >/dev/null 2>&1
 }
 record() { echo "$HOME_DIR/.cache/agent-jobs/cron-$1"; }
 aged() { sed -i 's/^ended=.*/ended=2020-01-01T00:00:00Z/' "$(record "$1")/exit"; }

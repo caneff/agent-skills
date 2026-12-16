@@ -71,8 +71,12 @@ Two refusals, each a line starting `NOT ` in the SessionStart output:
 line is a job only when it is in this form:
 
 ```
-<schedule> <abs path>/job-run --name cron-<tag> --memory 0 -- <cmd>  # job:<tag> every:<n><m|h|d|w>
+<schedule> <abs path>/job-run --name cron-<tag> --memory 4G -- <cmd>  # job:<tag> every:<n><m|h|d|w>
 ```
+
+A cron job runs under a memory cap like any other. A launch refused for memory
+writes no record, so it leaves the previous one in place and shows only as
+staleness, after twice the job's `every:` interval (#2903).
 
 ## Restore on a fresh machine
 

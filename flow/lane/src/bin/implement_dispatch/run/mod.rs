@@ -79,9 +79,9 @@ pub(crate) fn run() -> Result<(), ExitCode> {
     let dispatch = Dispatch { args: &args, request: &request, site: &site, tickets: &tickets, controller: &controller, base: &base, facts: &facts };
 
     // The subagent's own harness makes its workspace and branch, so the claim
-    // and the base key are all there is to prepare.
-    if let (true, Base::Slice { spec }) = (args.subagent, &base) {
-        return report::subagent(&dispatch, &claim, spec);
+    // and, for a slice, the base key are all there is to prepare.
+    if args.subagent {
+        return report::subagent(&dispatch, &claim);
     }
 
     // A resumed spec has its workspace, fork point and integration branch.

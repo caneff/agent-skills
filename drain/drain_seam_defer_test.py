@@ -28,7 +28,7 @@ def test_a_deferred_seam_leaves_the_pr_open_and_the_drain_merges_it_after_the_ne
     assert [m[0] for m in sb.state()["merged"]] == [[2], [3], [1]], r.stdout
     assert [c["n"] for c in sb.dispatch_runs()] == ["1", "2", "3"]
     assert sb.handed_comment(1) == [] and "ready-for-human" not in sb.labels(1)
-    assert not [c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]]
+    assert not sb.prompts()
     assert deferred_notes(sb) == ["deferred: obs: recording"]
     assert (
         "\ndeferred:\n" not in r.stdout
