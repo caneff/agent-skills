@@ -66,6 +66,15 @@ slices on it.
    `Closes`
    issue closed; a `ready-for-human` spec hands Chris the merge line.
 
+   **A spec with live checks: the integration PR is Chris's to merge**, and it
+   is the one merge Chris makes for the spec. When the spec or any slice
+   carries a "Live check after merge" item, the body's door line is `Door:
+   one-way: a live check is owed after merge (#<ticket>, ...)`, whatever a
+   revert could undo. `pr_settle.py --merge` then refuses it (exit 4), for
+   this run and for `drain` alike, and what follows is the one exception in
+   `implement/references/merge.md` § The merge. A slice PR into `spec-<n>` is
+   never held for it.
+
 A one-slice spec gets no integration branch (ruling 3a): its slice branches
 from and lands on the default branch with its own review wave, as a lone
 ticket does.
@@ -173,8 +182,10 @@ when, is that file's.
 
 Before the report is written, run the shared run-close live step
 (`implement-spec/references/run-close-live.md`, #2296) when the run merged
-work: it opens `scenes.html` and looks at every board box, and the report
-carries its result. A run is not called green before it.
+work into the default branch: it opens `scenes.html` and looks at every board
+box, and the report carries its result. A run is not called green before it.
+An integration PR held for Chris has not merged yet, so the step runs after
+his merge (`implement/references/merge.md` § The merge).
 
 The report also carries the **friction-log count**: the commits the run made
 to the log

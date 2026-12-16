@@ -104,6 +104,9 @@ The body has these sections and nothing else:
     (the rig, hooks, global settings); **large** reaches anyone or anything
     outside (other people, a published package, an outside service).
 
+  A spec's integration PR with a live check owed is one-way for that reason
+  alone (`implement-spec/references/finish.md` step 5).
+
   Code reads only the `Door:` value; the reason and the size are for the
   reader. A PR with no bare `Door: two-way` line, or with any other `Door:`
   value, is Chris's to merge (`merge.md` § The merge). A slice PR into
@@ -192,12 +195,13 @@ instead, the merge line being a claim for the controller to hand over:
 
 ```
 Controller: Chris merges this PR; you dispatched me, so hand him the merge
-  line, the deploy line and the cleanup line per
+  line and the deploy line per
   implement/references/merge.md § The merge, each with the `! ` prefix, and a
   userscript PR's reload reminder:
   ! gh pr merge <pr> --repo <owner/name> --squash --match-head-commit <headRefOid>
   ! cd <primary checkout> && git pull --ff-only && python3 ~/.agents/skills/implement/selector_check.py deploy --root . --before <before>
-  ! cd <primary checkout> && merge-cleanup --repo <primary checkout> implement-<n>
+  Once the PR reads MERGED, the cleanup is yours to run, never his:
+  cd <primary checkout> && merge-cleanup --repo <primary checkout> implement-<n>
 ```
 
 - **The controller trailer** — the message's last lines, fixed, so a

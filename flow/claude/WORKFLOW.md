@@ -188,8 +188,11 @@ load paths, and sessions driving other sessions. It goes to auto-mode workers
 like any code, in the code lane, with one exception: a ticket whose proof needs
 a live session or Chris's eye (a hook's effect on a running turn, a team
 session, a launch wrapper) stays `ready-for-human`. A worker can still build
-that ticket's script and tests, but the live check is Chris's. Work outside
-any repo, such as the user crontab, also stays Chris's.
+that ticket's script and tests, but the live check is Chris's. A slice of a
+spec is the exception: when the live check is its only human part it is
+`ready-for-agent` and carries a "Live check after merge" item
+(`to-tickets/SKILL.md`). Work outside any repo, such as the user crontab, also
+stays Chris's.
 
 Why (ruled by Chris 2026-11-23, ADR 0009): the 2026-10-04 rule kept all
 harness work from workers because must-name `soft_deny` rules

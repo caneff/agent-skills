@@ -18,3 +18,7 @@ Chris's eye, and work outside any repo, such as the user crontab.
 The remaining risk is that a merged hook entry goes live at once, because
 `~/.claude/settings.json` links into `main` (#1942). Reverting the merge
 undoes it.
+
+Amended (#2926): a slice of a spec whose only human part is a live check is
+`ready-for-agent`; the check is made after the spec's integration PR, which
+Chris merges.
