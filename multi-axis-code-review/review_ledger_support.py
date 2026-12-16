@@ -19,11 +19,7 @@ from review_ledger_transcript_support import usage as _usage
 from review_ledger_transcript_support import write_jsonl as _write_jsonl
 from review_ledger_transcript_support import wt as _wt
 
-SCRIPT = (
-    Path(__file__).resolve().parent.parent.parent
-    / "multi-axis-code-review"
-    / "review_ledger.py"
-)
+SCRIPT = Path(__file__).resolve().parent / "review_ledger.py"
 
 
 def build_cache(root: Path) -> None:

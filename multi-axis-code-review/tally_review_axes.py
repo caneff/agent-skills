@@ -30,9 +30,6 @@ import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-sys.path.insert(
-    0, str(Path(__file__).resolve().parent.parent.parent / "multi-axis-code-review")
-)
 from review_cache import REVIEWS_ROOT, fold_repo
 from sidecar_records import (
     ALL_AXES,
@@ -180,7 +177,7 @@ def tally_sidecars(root: Path = REVIEWS_ROOT) -> dict:
     resolved_keys = {(repo, issue, fid) for (repo, issue, fid) in findings_by_key}
     for repo, issue, fid in dispositions_by_key:
         # A sweep PR's worker writes `<file> <id>` leftovers for the sweep's
-        # own items (implement/SKILL.md § Review); no finding raised them.
+        # own items (implement/references/review.md § Review); no finding raised them.
         if " " in fid:
             continue
         if (repo, issue, fid) not in resolved_keys:

@@ -1,7 +1,10 @@
-"""Fixtures the `render-brief.py` suites share. None is autouse, so this
-directory's other suites do not get them."""
+"""Fixtures this directory's suites share. None is autouse, so a suite gets only
+what it asks for."""
+
+from pathlib import Path
 
 import pytest
+from review_ledger_support import Env
 
 
 @pytest.fixture
@@ -24,3 +27,18 @@ def diff(tmp_path):
     path = tmp_path / "diff.patch"
     path.write_text("diff --git a/f b/f\n" * 7)
     return str(path)
+
+
+@pytest.fixture
+def env(tmp_path):
+    return Env(tmp_path)
+
+
+@pytest.fixture
+def shared_sidecar_fixture():
+    return (
+        Path(__file__).resolve().parents[1]
+        / "implement"
+        / "fixtures"
+        / "dispositions-sidecar.jsonl"
+    )

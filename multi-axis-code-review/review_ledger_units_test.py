@@ -5,20 +5,16 @@ covers the whole report."""
 import argparse
 import inspect
 import json
-import sys
 from pathlib import Path
 
-import review_ledger_support
-import review_ledger_transcript_support
-from review_ledger_support import SCRIPT
-from review_ledger_transcript_support import finding, write_jsonl
-
-sys.path.insert(0, str(SCRIPT.parent))
 import ledger_append
 import ledger_costs
 import ledger_harvest
 import ledger_outcomes
 import ledger_store
+import review_ledger_support
+import review_ledger_transcript_support
+from review_ledger_transcript_support import finding, write_jsonl
 
 
 def test_first_text_returns_a_string_content_as_is():

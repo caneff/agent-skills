@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 
+import fixture_identity
 import pytest
 from review_ledger_support import Env
 
@@ -24,12 +25,7 @@ class Repo(Env):
     def __init__(self, tmp):
         super().__init__(tmp)
         self.git_env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        self.git_env.update(
-            GIT_AUTHOR_NAME="t",
-            GIT_AUTHOR_EMAIL="t@example.invalid",
-            GIT_COMMITTER_NAME="t",
-            GIT_COMMITTER_EMAIL="t@example.invalid",
-        )
+        self.git_env.update(fixture_identity.env())
         origin = self.tmp / "origin.git"
         self.repo = self.tmp / "skills"
         self.git(self.tmp, "init", "-q", "--bare", "-b", "main", str(origin))

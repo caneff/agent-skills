@@ -9,7 +9,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "docs" / "research"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ledger_schema import VALUE_OUTCOMES, is_gemini
 from sidecar_records import ALL_AXES, OUTCOME_DETAIL_FIELD
