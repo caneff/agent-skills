@@ -44,6 +44,11 @@ test("a URL in a card's reason is one link to the whole URL", () => {
   assert.doesNotMatch(html, />\/\/github\.com</);
 });
 
+test("punctuation after a URL in a reason is not part of its link", () => {
+  const html = renderCard({ ...card, reason: "see https://github.com/caneff/a/pull/9." });
+  assert.match(html, /<a href="https:\/\/github\.com\/caneff\/a\/pull\/9">[^<]*<\/a>\./);
+});
+
 test("a row without counts yet shows an ellipsis, not zero", () => {
   assert.match(renderRow({ ...row("a", null), human: null, triage: null }), /<td>…<\/td><td>…<\/td><td>…<\/td>/);
 });

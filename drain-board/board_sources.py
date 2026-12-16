@@ -135,7 +135,8 @@ def open_blockers(issue):
 def fetch_counts(path):
     """`{ready, human, triage: {unlabeled, needs-triage, needs-info, total}}` for the repo
     checked out at `path`, from one `gh issue list`; `None` when gh cannot answer.
-    Ready is unblocked `ready-for-agent` only, as `flow/bin/issue-counts` counts it."""
+    Ready is `ready-for-agent`, with no OPEN blocker and unclaimed (no assignee, no
+    `in-progress` label), as `implement-spec/frontier.py` counts it."""
     try:
         done = subprocess.run(
             [
@@ -147,7 +148,7 @@ def fetch_counts(path):
                 "--limit",
                 "500",
                 "--json",
-                "labels,blockedBy",
+                "labels,blockedBy,assignees",
             ],
             capture_output=True,
             text=True,
@@ -165,7 +166,8 @@ def fetch_counts(path):
     for issue in issues:
         labels = {x["name"] for x in issue.get("labels", [])}
         try:
-            if "ready-for-agent" in labels and not open_blockers(issue):
+            claimed = bool(issue.get("assignees")) or "in-progress" in labels
+            if "ready-for-agent" in labels and not claimed and not open_blockers(issue):
                 ready += 1
         except ValueError:
             return None

@@ -143,9 +143,9 @@ export function renderRow(row) {
   );
 }
 
-// The reason's text with each http(s) URL one link to the whole URL; the rest escaped.
+// URL ends as `URL` in board_state.py does. The reason's text with each http(s) URL one link to the whole URL; the rest escaped.
 export function linkifyReason(text) {
-  const parts = String(text ?? "").split(/(https?:\/\/[^\s`)]+)/);
+  const parts = String(text ?? "").split(/(https?:\/\/[^\s`)]*[^\s`).,;:!?])/);
   return parts.map((part, i) => (i % 2 ? `<a href="${escapeHtml(part)}">${escapeHtml(part)}</a>` : escapeHtml(part))).join("");
 }
 

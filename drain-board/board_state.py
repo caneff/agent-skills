@@ -6,7 +6,8 @@ import re
 import time
 
 WINDOW_DAYS = 3
-URL = re.compile(r"https?://\S+")
+# Where a URL ends is the page's rule too (`linkifyReason` in page.mjs): keep the two alike.
+URL = re.compile(r"https?://[^\s`)]*[^\s`).,;:!?]")
 PATH = re.compile(r"(?<![\w/])((?:~|/)[\w.@+-]*(?:/[\w.@+-]+)+\.[A-Za-z0-9]{1,5})")
 CMD = re.compile(r"`(! [^`]+)`")
 
@@ -63,7 +64,7 @@ def links(*texts):
     for text in texts:
         for m in PATH.findall(
             URL.sub("", CMD.sub("", text or ""))
-        ):  # a command's own paths are not files to read
+        ):  # a command's own paths and a URL's own path are not files to read
             if m not in seen:
                 seen.append(m)
     return seen

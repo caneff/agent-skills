@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import board_server
+import board_sources
 import pytest
 from board_testlib import EventStream, blocked_by, counted_state
 
@@ -127,6 +128,11 @@ def test_a_row_per_active_repo_counts_only_unblocked_ready_and_the_triage_split(
                 "labels": label("ready-for-agent"),
                 "blockedBy": blocked_by((2, "CLOSED")),
             },
+            {  # claimed by a running drain: frontier.py leaves it out, so does the board
+                "labels": label("ready-for-agent", "in-progress"),
+                "assignees": [{"login": "caneff"}],
+                "blockedBy": blocked_by(),
+            },
             {"labels": label("ready-for-human"), "blockedBy": blocked_by()},
             {"labels": [], "blockedBy": blocked_by()},
             {"labels": label("needs-triage"), "blockedBy": blocked_by()},
@@ -190,6 +196,21 @@ def test_a_live_drain_shows_running_and_its_bundle_in_flight(world, get):
     assert d["state"] == "running"
     assert d["bundle"] == {"tickets": [7, 8], "title": "Two fixes; #8 More"}
     assert d["done"] == [3]
+
+
+def test_a_bundle_names_each_ticket_once(world, get):
+    world.drain(
+        "drain-beta",
+        world.repos["beta"],
+        [(stamp(0.05), "bundle started: #7 A; #7 A again  pane beta-7")],
+        alive="alive drain-beta pid=1",
+    )
+    assert row(get(), "beta")["drain"]["bundle"]["tickets"] == [7]
+
+
+def test_a_blocked_by_gh_did_not_shape_as_nodes_leaves_the_counts_unknown(world):
+    world.issues("alpha", [{"labels": label("ready-for-agent"), "blockedBy": []}])
+    assert board_sources.fetch_counts(world.repos["alpha"]) is None
 
 
 def test_a_bundle_started_line_lists_its_own_tickets_not_title_mentions(world, get):
