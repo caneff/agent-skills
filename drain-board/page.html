@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>drain board</title>
+<meta name="board-token" content="__BOARD_TOKEN__">
 <style>
   body { font: 14px system-ui, sans-serif; margin: 1.5rem; color: #1b1f24; }
   h2 { font-size: 1rem; margin: 1.2rem 0 .4rem; }
@@ -20,11 +21,12 @@
 <h1>Drain board</h1>
 <section id="needs-you"></section>
 <h2>Repos</h2>
+<p id="action-message" class="muted"></p>
 <table id="repos">
   <thead><tr>
     <th data-sort="name">Repo</th><th data-sort="ready">Ready</th><th data-sort="human">For you</th>
     <th data-sort="triage">Triage</th><th data-sort="drain">Drain</th>
-    <th data-sort="bundle">In flight</th><th data-sort="done">Done this drain</th>
+    <th data-sort="bundle">In flight</th><th data-sort="done">Done this drain</th><th></th>
   </tr></thead>
   <tbody></tbody>
 </table>
