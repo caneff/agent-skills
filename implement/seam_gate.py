@@ -96,6 +96,7 @@ def gate_text(section):
             "owed marker",
             "visual",
             "visual paths",
+            "advisory checks",
         ):
             continue
         elif fenced or _RUN_WORD.search(block) or _NEVER_SKIP.search(block):

@@ -93,6 +93,14 @@ elif a[:1] == ["api"] and a[-1].startswith("repos/") and a[-1].count("/") == 2:
     print(json.dumps({"full_name": a[-1][6:]}))
 elif a[:1] == ["api"] and a[-1].endswith("contents/.github/workflows/ci.yml"):
     print(st["workflows"])
+elif a[:1] == ["api"] and "/contents/AGENTS.md?ref=" in a[-1]:
+    text = st.get("agents", {}).get(a[-1].rsplit("=", 1)[1])
+    if text is None:
+        sys.stderr.write("gh: Not Found (HTTP 404)\n"); sys.exit(1)
+    print(text)
+elif a[:2] == ["issue", "comment"]:
+    st.setdefault("comments", []).append(a)
+    json.dump(st, open(st_path, "w"))
 elif a[:2] == ["pr", "view"]:
     reads = st["views"]
     v = reads[min(st["n"], len(reads) - 1)]
@@ -131,6 +139,7 @@ def cli(tmp_path):
         repo="o/r",
         workflows=None,
         merged_prs=None,
+        agents=None,
     ):
         state.write_text(
             json.dumps(
@@ -141,6 +150,7 @@ def cli(tmp_path):
                     "login": login,
                     "workflows": workflows,
                     "merged_prs": merged_prs or {},
+                    "agents": agents or {},
                 }
             )
         )

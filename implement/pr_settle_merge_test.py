@@ -31,6 +31,8 @@ def merge_with(outcomes, views=None, ci=lambda: False, merged=None):
             now=clock.now,
             poll=5,
             ci=ci,
+            advisory=lambda base: set(),
+            comment=lambda body: None,
             merged_prs=lambda base: (merged or {}).get(base, []),
         )
     except pr_settle.SettleError as exc:

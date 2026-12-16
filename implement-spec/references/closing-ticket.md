@@ -66,6 +66,16 @@ reader. A line that says anything else, an empty one, one in a fence, no seam
 section or none at all is "not declared", never "declared": the repo keeps the
 local suite run and the merge's rerun. The whole line is gate text, so adding,
 removing or rewording it makes the merge's seam-rerun skip read `differs`.
+A further optional key, `- **Advisory checks**: `fuzz`` (#2888), names the
+PR checks that never gate a merge: the leading backticked spans, each a check
+run's name (the job name) or a commit status's context, matched exactly.
+`implement/pr_settle.py`, which `drain` and `/implement`'s merge both use,
+reads it from `AGENTS.md` on the PR's base branch, so a PR cannot excuse its
+own checks. A named check is not waited on and not a failed check, an UNSTABLE
+from named checks alone merges as CLEAN does, a red one is named in a PR
+comment at the merge, and it does not count as CI having registered. A line
+naming nothing in backticks, or an `AGENTS.md` that cannot be read, makes no
+check advisory and says so on stderr. It is not gate text.
 Two more optional keys serve `drain`'s post-merge step (#1726) and are not
 part of the closing check or of the seam-rerun skip's gate text:
 `- **Deploy**: `node deploy.mjs --since {before}``, the command `drain` runs

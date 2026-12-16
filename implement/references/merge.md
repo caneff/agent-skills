@@ -55,7 +55,7 @@ closed.
    dispatch report — do not decide alone either way: hand Chris the merge
    line and the cleanup line as in the exception below, and name the
    disagreement.
-2. **The PR is still not-draft, CLEAN, closes what it should, and every
+2. **The PR is still not-draft, CLEAN (`pr_settle.py` exit 0, #2888), closes what it should, and every
    finding is disposed** — the
    same check as `pr.md` § Before the PR: step 6 (`pr_settle.py` with no
    `--merge`

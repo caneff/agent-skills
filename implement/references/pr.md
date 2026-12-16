@@ -45,7 +45,8 @@
      missing `dispositions-<n>.jsonl` (#1188), no empty findings sidecar with no
      completion marker. On a slice it passes with no review files.
 6. **settle and closes.** `settle` passes on `draft=false state=CLEAN
-   head=<headRefOid>`; `head` is the sha GitHub computed that reading against,
+   head=<headRefOid>` (or `state=UNSTABLE` when only checks the base declares
+   advisory are red or running, which counts as CLEAN, #2888); `head` is the sha GitHub computed that reading against,
    the one "CLEAN observed at" carries (§ The PR), never `git rev-parse HEAD`. A
    `DIRTY` because the base moved (a slice's `origin/spec-<p>` above all) is
    resolved per `implement-spec/references/merge-tail.md` § First PR to land
