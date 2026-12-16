@@ -156,7 +156,9 @@ undone. The stop hook alerts the controller on such a stop, and a spec
 run's sweep reads the pane as `stalled`, but both are backstops that fire after
 the time is lost; the send is the report.
 
-**Declare a parallel job before you launch it** (#1311, #1339). The controller
+**Declare a parallel job before you launch it** (#1311, #1339). The seam run
+declares itself (`revalidate.py --run`, `references/review.md` § Review step 3);
+every other job past one core you declare by hand. The controller
 registers your clump with job `none` and dispatches into every free slot
 until a record says otherwise, so a job you start past one core — a solve, a
 build, a test gate with several workers — is charged zero unless it is on
@@ -228,10 +230,17 @@ No PR and no reviewer; Chris reads the log after.
   the code that makes it pass. Once green, strip the constraint it verifies
   and see it fail — a test that passed with the fix reverted has shipped as
   proof of a fix it never checked. Commit the work first, then run every mutation through the
-  witness check, one call per mutation (#1969, #1708):
+  witness check, one call for the whole list (#1969, #1708, #2866). Write the
+  mutations to a JSON file under `.scratch/`, each entry shaped as here
+  (`test` and `baseline_seconds` may sit on the call instead):
 
   ```
-  bash ~/.agents/skills/multi-axis-code-review/witness-check.sh --worktree . --id <id> --file <path> --old '<text, once>' --new '<replacement>' --test '<covering command>' --repo <repo> --ticket <n> --worker --baseline-seconds <s>
+  {"id": "<id>", "file": "<path>", "old": "<text, once>",
+   "new": "<replacement>", "test": "<covering command>"}
+  ```
+
+  ```
+  bash ~/.agents/skills/multi-axis-code-review/witness-check.sh --list .scratch/mutations.json --worktree . --repo <repo> --ticket <n> --worker --baseline-seconds <s>
   ```
 
   `--old` becomes `--new` once, literally, in the throwaway worktree
@@ -256,14 +265,20 @@ No PR and no reviewer; Chris reads the log after.
   The row records the mutated file, the sha256 of `--old` and, on a red, the
   failing test's name (#2114). Its token cost reads unknown until #2188 gives
   the worker a source for it. On a green, fix the test, then record what you
-  did with it, one call per green, `--sha` the fixing commit (not for
-  `accepted`):
+  did with every green in one call, from a list of entries (`sha` is the fixing
+  commit, left out for `accepted`):
 
   ```
-  python3 ~/.agents/skills/multi-axis-code-review/review_ledger.py disposition --repo <repo> --ticket <n> --row <row_id> --disposition strengthened|rewrote|accepted --reason '<why>' [--sha <sha>]
+  {"id": "<id>", "disposition": "strengthened|rewrote|accepted",
+   "reason": "<why>", "sha": "<sha>"}
   ```
 
-  `<row_id>` is `<repo>/<n>/worker-mutation/1/<id>`, as `append` printed it.
+  ```
+  bash ~/.agents/skills/multi-axis-code-review/witness-check.sh --dispose .scratch/dispositions-mutations.json --repo <repo> --ticket <n>
+  ```
+
+  The list run names each green's row id on its last lines. Record before you
+  run that id again: a rerun replaces its row.
   A row already written with the wrong outcome is never edited: `review_ledger.py
   correct --repo <repo> --ticket <n> --row <row_id> --outcome red|green|unknown
   --reason <why>` appends a row that supersedes it (#1658), and every reader of

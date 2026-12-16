@@ -17,83 +17,51 @@
    `docs/agents/defect-classes.md` carries the checks and every instance.
    This step is the pointer, not a third copy.
 
-   **Then find the stale references** (#1252): from this workspace, run
-   `python3 ~/.agents/skills/implement/stale_refs.py`. It reads
-   `git diff origin/<default>...HEAD`, takes every path the diff renamed or
-   deleted and every top-level name it removed or renamed, and prints each
-   tracked line still carrying the old spelling as `file:line`. Which names
-   it skips as noise — short words, a test file's own helpers, languages it
-   does not parse — is its docstring's to state. Commit first: it reads the
-   committed diff. Fix each hit before "PR up", or name it under Decisions
-   made with why it stays — a dated record such as `docs/research/`
-   describes history, and a port's "ported from" comment names its source
-   on purpose. Exit 2 is not a clean tree: git could not answer, or tracked
-   files are uncommitted, so fix the cause and rerun. A slice runs it as
-   `python3 ~/.agents/skills/implement/stale_refs.py --base origin/spec-<p>`.
-5. **`bash ~/.agents/skills/implement/pre-report-gate.sh <sha>`** passes on
-   the sha you report — a "done" report has described work that was dirty in
-   the tree, or not on the branch; it does not check `.scratch/`. It also
-   runs the merge check
-   (`fix-check.sh`, `review.md` § Review step 3) on an `implement-<n>` branch,
-   or on a
-   spec run's `spec-<n>` keyed on the spec number, and
-   refuses, exit 1, naming each problem: a finding with no disposition, a
-   `fixed` sha off the branch, a `moved` ticket that is closed, a missing
-   `dispositions-<n>.jsonl` (#1188) or an empty findings sidecar with no
-   completion marker, so a disposition is fixed now, not by the controller. On
-   a slice the merge check passes with no review files (`slice.md` § A slice).
-6. **`python3 ~/.agents/skills/implement/pr_settle.py <pr> --repo <owner/name>`**
-   exits 0 and prints `draft=false state=CLEAN head=<headRefOid>` before "PR up"
-   goes out — a PR reported on a draft or a conflict fails the controller's
-   merge. It waits itself for what resolves (`UNKNOWN`, a running check; its
-   docstring holds the limits, #1526) and exits non-zero, naming the last
-   state, on a failed check, a draft or a limit: that is not a "CLEAN" to
-   report, so fix the cause. Exit 3 is the one exception: checks still
-   running when `--checks-seconds` ran out, none failed. A commit you push
-   during this step to fix a failed check moves the tip: steps 4
-   (`stale_refs.py`) and 5 (`pre-report-gate.sh`) rerun on the new tip before
-   this step runs again, and the pre-report gate's sha is that tip. A `DIRTY`
-   because the base moved (a slice's `origin/spec-<p>` above all) is resolved
-   per `implement-spec/references/merge-tail.md` § First PR to land wins,
-   and steps 4 and 5 rerun on that new tip the same way. Run the
-   same line again (a longer `--checks-seconds` if CI is known to be slower); never
-   wrap it in a wait loop of your own (#2139). `head` is the sha GitHub
-   computed that reading against, and it is the one the report's "CLEAN
-   observed at" carries (§ The PR) — never `git rev-parse HEAD`, which is your local tip and may be
-   a commit GitHub has not read yet. Then, for every PR but a slice's (base
-   `spec-<p>`: GitHub fills the field only for a PR into the default branch,
-   so a slice's reads empty and blocks nothing, as the merge's slice bullet
-   says), `gh pr view <pr> --repo <owner/name> --json closingIssuesReferences`:
-   `closingIssuesReferences` must list the ticket this PR was dispatched for
-   (`<n>`) and any other ticket
-   its body names with a closing keyword, each in this repo — an entry's
-   `repository` field pointing elsewhere doesn't count, and a `Part of
-   #<n>` parent issue never should be closed by this PR. `merge.md` § The merge step 5
-   only checks closure after merge, so a body that never registers as
-   closing has nothing to fail loud before then. Empty or missing right
-   after `gh pr create` can be GitHub not having indexed the reference yet
-   — poll a few seconds before treating it as a real miss. Still missing:
-   the closing keyword landed wrong (`Closes #<n>` inside backticks or a
-   code fence doesn't register) — fix the body (`gh pr edit <pr>
-   --repo <owner/name> --body-file ~/.cache/agent-reviews/<repo>/pr-body-<n>.md`)
-   and re-run this check once. If it's still missing after that one
-   fix-and-recheck, do not send "PR up" —
-   a PR that closes nothing must not reach the merge. Stop and tell the
-   controller what you tried and what `gh pr view` still returns; the
-   controller rules on it (disputed, or a manual `gh issue close` planned
-   for after merge), same as any other blocker.
-7. **Name what will block the cleanup** (#1032): from this workspace, run
-   `merge-cleanup --repo <primary checkout> implement-<n> --dry-run` and
-   keep every line it prints starting `blocker: ` or `blockers: `. They
-   print before its merged check, so the run exits non-zero here with
-   `is not merged`; that is expected, the lines are the answer. No such
-   line at all means the dry run never reached them, not that nothing
-   blocks: say so in the report rather than writing `none`. Your own
-   session shows as a `live-session` blocker and clears when you go idle;
-   keep the line anyway. A `scratch` line is no blocker (step 3). Anything
-   else — an ignored build artifact, e2e evidence — is what `merge-cleanup`
-   would refuse after the merge, when you are gone and only Chris's
-   `--discard` can clear it.
+5. **Steps 5–7 are one call**, with the stale-reference check, the push and
+   the create, made once you have written the body file (§ The PR). It prints one
+   verdict line a step; a failed step stops the ones after it, which it lists
+   as not run. Fix the cause, commit and make the same call again: it reuses
+   the open PR and rewrites its body from the file.
+
+   ```
+   python3 ~/.agents/skills/implement/pr_tail.py --title "<title>" --ticket <n> [--ticket <m>]
+   ```
+
+   Run it with `run_in_background: true`: it waits for CI itself (#1526), up to
+   `--checks-seconds`; never wrap it in a wait or a `timeout` of your own
+   (#2139). Exit 3 is checks still running at that limit, none failed: run it
+   again, with a longer `--checks-seconds` if CI is known to be slower.
+
+   - **stale** (#1252): every tracked line still carrying a path or top-level
+     name the committed diff renamed or removed, as `file:line` (the skipped
+     noise is `stale_refs.py`'s docstring's). Fix each hit, or name it under
+     Decisions made with why it stays (a dated record such as `docs/research/`
+     describes history, a port's "ported from" comment names its source) and
+     pass `--stale-ok`.
+   - **gate**: `pre-report-gate.sh` on HEAD: the tree is clean, and the merge
+     check (`fix-check.sh`, `review.md` § Review step 3) passes on an
+     `implement-<n>` branch or a spec run's `spec-<n>`: no finding without a
+     disposition, no `fixed` sha off the branch, no closed `moved` ticket, no
+     missing `dispositions-<n>.jsonl` (#1188), no empty findings sidecar with no
+     completion marker. On a slice it passes with no review files.
+6. **settle and closes.** `settle` passes on `draft=false state=CLEAN
+   head=<headRefOid>`; `head` is the sha GitHub computed that reading against,
+   the one "CLEAN observed at" carries (§ The PR), never `git rev-parse HEAD`. A
+   `DIRTY` because the base moved (a slice's `origin/spec-<p>` above all) is
+   resolved per `implement-spec/references/merge-tail.md` § First PR to land
+   wins. `closes` passes when `closingIssuesReferences` lists every ticket of
+   your `--ticket` flags, in this repo; a slice has none. A `Part of #<n>` parent
+   issue never should be in your body as closing. Still missing after one fix of
+   the body and a rerun: do not send "PR up" — a PR that closes nothing must not
+   reach the merge. Tell the controller what you tried and what
+   `gh pr view <pr> --json closingIssuesReferences` returns; it rules.
+7. **cleanup** (#1032): `merge-cleanup --dry-run`'s `blocker: ` and
+   `blockers: ` lines, which you copy into the report. No such line fails the
+   step: what blocks is then unknown, never `none`. Your own session shows as a
+   `live-session` blocker and clears when you go idle; keep the line anyway. A
+   `scratch` line is no blocker (step 3). Anything else — an ignored build
+   artifact, e2e evidence — is what `merge-cleanup` would refuse after the merge,
+   when you are gone and only Chris's `--discard` can clear it.
 
 The final commit body carries `Closes #<n>` — one line per ticket the brief
 named — and so does the PR body (see below). A "done" report where only the
@@ -111,14 +79,10 @@ the repo's own name, folded: the last component of
 not the worktree's directory name), never under
 this workspace's `.scratch/`. It is the PR body: `gh pr edit` reuses it.
 
-```
-git push -u origin implement-<n>
-gh pr create --repo <owner/name> --title "<title>" --body-file ~/.cache/agent-reviews/<repo>/pr-body-<n>.md
-```
-
-A slice (`slice.md` § A slice) adds `--base spec-<p>`: without it the PR opens
-against
-`<default>`, which the slice check refuses (`merge.md` § The merge).
+§ Before the PR step 5's one call pushes the branch and runs
+`gh pr create --body-file` on it. A slice (`slice.md` § A slice) opens against
+`spec-<p>` off its recorded base, with no flag of yours: a PR against
+`<default>` is refused by the slice check (`merge.md` § The merge).
 
 The body has these sections and nothing else:
 
@@ -296,7 +260,8 @@ body, not a label, not a comment. The worker's run ends there.
 
 ## Someone else's repo
 
-When `origin`'s owner is not Chris, either tier: commit on the branch, and
+When `origin`'s owner is not Chris, either tier: `pr_tail.py` refuses it. Commit
+on the branch, and
 send the controller the push and `gh pr create` lines instead of running them.
 The controller merges nothing there. The git hook blocks every push to a repo
 Chris does not own, and Chris sees the work before any other human does.

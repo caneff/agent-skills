@@ -5,6 +5,7 @@
 # is reported `unknown`, never as a pass. This is the only way to run a mutation (#1708): no
 # `mutate` file to write, no hand-made worktree, no hand-written ledger row.
 #
+#   witness-check.sh --list|--dispose <file> <flags>   (witness_list.py)
 #   witness-check.sh --worktree <reviewed tree> --id <id> --test <command>
 #                    (--file <path> --old <string> --new <string> | --patch <file>)
 #                    (--repo <repo> --ticket <n> [--round <k>] [--ledger <path>] | --no-ledger)
@@ -19,8 +20,7 @@
 # `--patch <file>` is the same one mutation as a unified diff (`git apply` at HEAD, for
 # mutation-audit/witness.sh); one that does not apply is `unknown`. `--test` is a shell
 # command, run as a `bash -o pipefail` script from the witness's top level, for the covering
-# suite only. Several mutations are several calls (loop in your own shell; `--slots` bounds
-# how many run at once).
+# suite only. Several mutations are one `--list` call (`--slots` bounds calls).
 #
 # `--with-working-tree` builds the witness from the reviewed tree as it stands, uncommitted edits
 # and untracked files included (but not `.scratch/`), instead of from HEAD alone: for a fan-out
@@ -73,6 +73,7 @@
 # over the memory cap; 130 interrupted.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+case "${1-}" in --list|--dispose) exec python3 "$here/witness_list.py" "$@" ;; esac
 
 usage() { sed -n '/^#   witness-check.sh/,/^#$/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# //' >&2; exit 2; }
 die() { echo "witness check: $*" >&2; exit 2; }
