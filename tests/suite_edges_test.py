@@ -112,13 +112,26 @@ def test_a_change_under_a_pytest_pythonpath_folder_selects_its_test_importers(
         "common/used.py": "",
         "common/pkg/__init__.py": "",
         importer: "import used\nimport pkg\n",
+        "b/tool.py": "import used\n",
     }
     tracked, edges, reach = scan_tree(tmp_path, monkeypatch, files)
     assert targets(edges, importer) == ["common/pkg/__init__.py", "common/used.py"], (
         "no edge from the pytest pythonpath setting"
     )
+    assert targets(edges, "b/tool.py") == [], "the setting reaches only test files"
     _, dirs, _ = se.select(["common/used.py"], {"b", "common"}, tracked, edges, reach)
     assert dirs == ["b", "common"], "a narrowed run would skip the importing suite"
+
+
+def test_a_string_pythonpath_splits_and_a_dot_is_the_repo_root(tmp_path, monkeypatch):
+    files = {
+        "pyproject.toml": '[tool.pytest.ini_options]\npythonpath = "common ."\n',
+        "common/used.py": "",
+        "atroot.py": "",
+        "b/c_test.py": "import used\nimport atroot\n",
+    }
+    _, edges, _ = scan_tree(tmp_path, monkeypatch, files)
+    assert targets(edges, "b/c_test.py") == ["atroot.py", "common/used.py"]
 
 
 @pytest.mark.parametrize(

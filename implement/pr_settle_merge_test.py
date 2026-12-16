@@ -1,13 +1,8 @@
 """`pr_settle.merge`, its `gh` edges, the ownership check and the door line."""
 
-from pathlib import Path
-
-import pytest
-
-HERE = Path(__file__).resolve().parent
-
 import owners
 import pr_settle
+import pytest
 import tracker
 from pr_settle_testlib import BASE, SHA, Clock, run_check, view
 

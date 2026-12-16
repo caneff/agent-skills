@@ -34,7 +34,6 @@ import re
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
 import agy_half
 import second_opinion
 from agy_half_test import _home, _index, _lines, _outcomes

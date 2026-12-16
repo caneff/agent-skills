@@ -4,13 +4,8 @@ read."""
 
 # ruff: noqa: F811 (a test takes the imported `cli` fixture by name)
 
-from pathlib import Path
-
-import pytest
-
-HERE = Path(__file__).resolve().parent
-
 import pr_settle
+import pytest
 from pr_settle_testlib import (  # noqa: F401
     BASE,
     EARLY,

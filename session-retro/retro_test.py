@@ -282,10 +282,8 @@ def test_log_defaults_to_the_checkout_the_script_lives_in(tmp_path, monkeypatch)
     # still this script's own repo, never the audited one or the cwd's.
     monkeypatch.delenv("SESSION_RETRO_SKILLS", raising=False)
     monkeypatch.chdir(tmp_path)
-    try:
-        import retro as module
-    finally:
-        sys.path.pop(0)
+    import retro as module
+
     expected = module.primary_checkout(SCRIPT.parent) / "docs/agents/friction-log.md"
     assert module.skills_log() == expected
 

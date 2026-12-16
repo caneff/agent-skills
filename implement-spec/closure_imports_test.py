@@ -261,6 +261,20 @@ def test_a_pytest_pythonpath_folder_is_a_base_for_test_files(py_closure):
     assert got == {"common/helper.py", "a/tool_test.py", "a/conftest.py"}, got
 
 
+def test_a_string_pythonpath_splits_and_a_dot_is_the_repo_root(py_closure):
+    files = {
+        "pyproject.toml": '[tool.pytest.ini_options]\npythonpath = "common ."\n',
+        "common/helper.py": "X = 1\n",
+        "atroot.py": "X = 1\n",
+        "a/tool_test.py": "import helper\n",
+        "a/root_test.py": "import atroot\n",
+    }
+    got = py_closure(files, "common/helper.py", agents=AGENT_SKILLS)
+    assert got == {"common/helper.py", "a/tool_test.py"}, got
+    got = py_closure(files, "atroot.py", agents=AGENT_SKILLS)
+    assert got == {"atroot.py", "a/root_test.py"}, got
+
+
 def test_an_unreadable_pythonpath_setting_fails_the_resolve(py_closure):
     with pytest.raises(C.ClosureError) as exc:
         py_closure({"codec.py": "x\n", "pyproject.toml": "pythonpath = [\n"})

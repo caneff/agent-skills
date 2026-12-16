@@ -260,7 +260,7 @@ def imported_modules(text):
     return names
 
 
-def test_file(path):
+def is_test_file(path):
     name = path.rsplit("/", 1)[-1]
     return name == "conftest.py" or name.endswith("_test.py")
 
@@ -268,7 +268,9 @@ def test_file(path):
 def pytest_pythonpath():
     """The folders pytest puts on `sys.path` for every test, `/`-terminated
     (the repo root is ``). No `pyproject.toml` is none; one that does not
-    read is no answer."""
+    read is no answer. `implement-spec/repo_scan.py` has its own copy: this
+    file is copied alone into the runner suites' scratch repos, so it imports
+    nothing of the repo's."""
     try:
         with Path("pyproject.toml").open("rb") as f:
             data = tomllib.load(f)
@@ -316,7 +318,7 @@ def scan(files):
         imports = imported_modules(text) if path.endswith(".py") else set()
         if path.endswith(".py") and imports:
             here = path.rsplit("/", 1)[0] + "/" if "/" in path else ""
-            bases = [here, *(on_pytest_path if test_file(path) else ())]
+            bases = [here, *(on_pytest_path if is_test_file(path) else ())]
             for mod in imports:
                 for base in bases:
                     for cand in (f"{base}{mod}.py", f"{base}{mod}/__init__.py"):

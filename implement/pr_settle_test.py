@@ -5,13 +5,8 @@ for the 60 s and 15 min limits). Most `merge` tests are in `pr_settle_merge_test
 command line in `pr_settle_cli_test.py`.
 """
 
-from pathlib import Path
-
-import pytest
-
-HERE = Path(__file__).resolve().parent
-
 import pr_settle
+import pytest
 import tracker
 from pr_settle_testlib import (
     EARLY,
