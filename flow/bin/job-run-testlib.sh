@@ -48,10 +48,31 @@ start_bg() { # start_bg <name> ; echoes the job-run pid once its job is up
   echo $!
   await_started "$1"
 }
+# Every process a suite's runs started carries the suite's HOME, so one still
+# alive at the end of the suite was left behind (#2930).
+no_leftovers() {
+  local e p left=""
+  sleep 0.5
+  for e in $(grep -lzxF "HOME=$HOME" /proc/[0-9]*/environ 2>/dev/null); do
+    p=${e#/proc/}; p=${p%/environ}
+    kill -0 "$p" 2>/dev/null && left+="$p $(tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null); "
+  done
+  [ -z "$left" ] && ok "the suite leaves no process running" \
+    || no "the suite leaves no process running" "$left"
+}
 await() { # await <file> — up to ~3s for a file to appear
   local i; for i in $(seq 1 60); do [ -e "$1" ] && return 0; sleep 0.05; done; return 1
 }
 
+# SIGKILL a wrapper, then what it had started: a SIGKILLed wrapper cannot end
+# its job or its watchdog, and once it is dead they are no longer found under
+# its pid, so they are listed first (#2930).
+kill9_run() { # kill9_run <job-run pid>
+  local k kids
+  kids=$(pgrep -P "$1")
+  kill -9 "$1" 2>/dev/null; wait "$1" 2>/dev/null
+  for k in $kids; do kill_tree "$k"; done
+}
 refuse() { # refuse <expected message part> <args...>
   local want="$1" out rc; shift
   out=$(timeout 5 "$job_run" "$@" 2>&1); rc=$?

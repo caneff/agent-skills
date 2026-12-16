@@ -177,9 +177,10 @@ integration, the host terminal, toast clicks): read `herdr-config.md`.
   killed. `job-run` records the session that started it, and the `job-wake`
   mod (`flow/mods/job-wake/`) watches each run its own session started,
   however the command was spelled. When the Bash result carries a
-  `job-wake: watching <n>` line, end the turn: the mod submits a prompt when
-  the job ends, is killed or prints a failure line, naming the job, its
-  `--status` line, the matched line and the end of the output. A run a
+  `job-wake: watching <n>` line, end the turn: the mod submits a one-line
+  prompt when the job ends, is killed or prints a failure line, naming the job
+  and its `--status` line. The matched line, the progress path and the end of
+  the output sit in a row beside it that only the model reads. A run a
   subagent or teammate
   started with `job-run` in its own Bash command, or as a background call
   the hook wraps, wakes that agent by message (#1902). The lead gets the

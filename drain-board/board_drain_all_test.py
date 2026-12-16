@@ -10,11 +10,11 @@ import urllib.request
 import board_server
 import pytest
 from board_api_test import label, stamp
-from board_testlib import EventStream, page_token
+from board_testlib import EventStream, blocked_by, page_token
 from board_testlib import counted_state as state_of
 
-READY = {"labels": label("ready-for-agent"), "blockedBy": []}
-BLOCKED = {"labels": label("ready-for-agent"), "blockedBy": [{"number": 1}]}
+READY = {"labels": label("ready-for-agent"), "blockedBy": blocked_by()}
+BLOCKED = {"labels": label("ready-for-agent"), "blockedBy": blocked_by((1, "OPEN"))}
 
 ADMITTING_JOB_RUN = """#!/usr/bin/env python3
 import os, sys

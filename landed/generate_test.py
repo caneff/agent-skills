@@ -5,7 +5,9 @@ against the real ~/src workspace.
 
 import hashlib
 import os
+import re
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -61,6 +63,26 @@ def _page(repo, tmp_path, rng="100"):
     out = str(tmp_path / "landed.html")
     generate.main(["--roots", repo, "--out", out, rng])
     return Path(out).read_text(encoding="utf-8")
+
+
+def test_a_linked_worktree_under_src_gets_no_tab(repo, tmp_path):
+    # The plain CLI with no --roots, so the default root list is what is under test.
+    home = tmp_path / "home"
+    main_repo = home / "src" / "mainrepo"
+    main_repo.parent.mkdir(parents=True)
+    Path(repo).rename(main_repo)
+    _git(str(main_repo), "worktree", "add", "-q", str(home / "src" / "mainrepo-wt"))
+    out = tmp_path / "landed.html"
+    env = {k: v for k, v in os.environ.items() if k not in _GIT_ENV_LEAKS}
+    subprocess.run(
+        [sys.executable, generate.__file__, "--out", str(out), "100"],
+        check=True,
+        env={**env, "HOME": str(home)},
+    )
+    page = out.read_text(encoding="utf-8")
+    # "skills" is the fixed extra root, absent from this home, so it shows as unlisted.
+    assert re.findall(r'data-pane="([^"]+)"', page) == ["mainrepo", "skills"]
+    assert '<span class="tn">2</span>' in page
 
 
 def test_page_contains_commit_subjects_and_hashes(repo, tmp_path):
