@@ -98,6 +98,14 @@ export function drainButton(row) {
   return `<button data-drain="${escapeHtml(row.path)}"${live ? " disabled" : ""}>Drain</button>`;
 }
 
+export function triageButton(row) {
+  return `<button data-triage="${escapeHtml(row.path)}">Triage</button>`;
+}
+
+export function tabLink(row) {
+  return `<a href="#" data-focus="${escapeHtml(row.path)}">${escapeHtml(row.name)}</a>`;
+}
+
 export function renderRow(row) {
   const d = row.drain;
   const drain = d ? `<span class="${escapeHtml(d.state)}">${escapeHtml(d.label)}</span>` : '<span class="muted">no drain</span>';
@@ -105,9 +113,9 @@ export function renderRow(row) {
   const strip = renderStrip(d?.wait);
   const done = d && d.done.length ? `${d.done.length}: ${refs(d.done, row.path)}` : "";
   return (
-    `<tr data-repo="${escapeHtml(row.name)}"><td>${escapeHtml(row.name)}</td>` +
+    `<tr data-repo="${escapeHtml(row.name)}"><td>${tabLink(row)}</td>` +
     `<td>${count(row.ready)}</td><td>${count(row.human)}</td><td>${triageCell(row.triage)}</td>` +
-    `<td>${drain}${strip}</td><td>${flight}</td><td>${done}</td><td>${drainButton(row)}</td></tr>`
+    `<td>${drain}${strip}</td><td>${flight}</td><td>${done}</td><td>${drainButton(row)} ${triageButton(row)}</td></tr>`
   );
 }
 
@@ -174,16 +182,24 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     };
     return source;
   };
-  doc.querySelector("#repos tbody").addEventListener("click", async (event) => {
-    const button = event.target.closest?.("button[data-drain]");
-    if (!button || button.disabled) return;
-    const message = doc.querySelector("#action-message");
-    const response = await fetchFn("/api/drain", {
+  const post = async (url, repo) => {
+    const response = await fetchFn(url, {
       method: "POST",
       headers: { "X-Board-Token": doc.querySelector('meta[name="board-token"]').content, "Content-Type": "application/json" },
-      body: JSON.stringify({ repo: button.dataset.drain }),
+      body: JSON.stringify({ repo }),
     });
-    message.textContent = await response.text();
+    doc.querySelector("#action-message").textContent = await response.text();
+  };
+  doc.querySelector("#repos tbody").addEventListener("click", async (event) => {
+    const button = event.target.closest?.("button[data-drain]");
+    if (button && !button.disabled) return post("/api/drain", button.dataset.drain);
+    const triage = event.target.closest?.("button[data-triage]");
+    if (triage) return post("/api/triage", triage.dataset.triage);
+    const tab = event.target.closest?.("a[data-focus]");
+    if (tab) {
+      event.preventDefault();
+      return post("/api/focus", tab.dataset.focus);
+    }
   });
   toggle?.addEventListener("change", () => {
     hideQuiet = toggle.checked;
