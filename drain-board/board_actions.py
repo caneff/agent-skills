@@ -71,6 +71,97 @@ def start_drain(path):
     return 409, text or f"job-run refused with exit {code}"
 
 
+HERDR_SECONDS = 40  # `agent start` waits up to 30 s for the session to be ready
+
+
+def herdr(*args):
+    """Run `herdr` and return its parsed JSON `result`; raises RuntimeError with herdr's
+    own words when it fails or answers something that is not JSON."""
+    try:
+        done = subprocess.run(
+            ["herdr", *args], capture_output=True, text=True, timeout=HERDR_SECONDS
+        )
+    except (OSError, subprocess.TimeoutExpired) as err:
+        raise RuntimeError(f"herdr {' '.join(args[:2])}: {err}") from err
+    if done.returncode != 0:
+        words = (done.stderr or done.stdout).strip()
+        raise RuntimeError(f"herdr {' '.join(args[:2])} failed: {words}")
+    try:
+        return json.loads(done.stdout)["result"]
+    except (ValueError, KeyError, TypeError) as err:
+        raise RuntimeError(f"herdr {' '.join(args[:2])}: unreadable answer") from err
+
+
+def repo_workspace(path):
+    """The id of the herdr workspace open on the repo checkout `path`, else None: the one
+    whose checkout is `path`, failing that the one labelled with its directory name."""
+    spaces = herdr("workspace", "list")["workspaces"]
+    for ws in spaces:
+        if ws.get("worktree", {}).get("checkout_path") == path:
+            return ws["workspace_id"]
+    for ws in spaces:
+        if ws.get("label") == Path(path).name:
+            return ws["workspace_id"]
+    return None
+
+
+def listed_repo(path):
+    return str(path) in {str(p) for _, p in board_sources.active_repos()}
+
+
+def start_triage(path):
+    """Open a Claude session running `/triage` on the listed repo `path`: a new tab in
+    the repo's herdr workspace when it has one, else a new workspace. `(http_code, text)`."""
+    if not listed_repo(path):
+        return 404, f"{path} is not a listed repo"
+    name = Path(path).name
+    try:
+        ws = repo_workspace(path)
+        if ws:
+            made = herdr(
+                "tab", "create", "--workspace", ws, "--cwd", path, "--label", "triage", "--focus"
+            )
+        else:
+            made = herdr("workspace", "create", "--cwd", path, "--label", name, "--focus")
+        pane = made["root_pane"]["pane_id"]
+        agent = f"triage-{name}"
+        herdr("agent", "start", agent, "--kind", "claude", "--pane", pane)
+        herdr("agent", "prompt", agent, "/triage")
+    except (RuntimeError, KeyError, TypeError) as err:
+        return 502, str(err)
+    return 200, f"started /triage in {name}"
+
+
+def focus_tab(path):
+    """Focus the repo's herdr tab the way `flow/bin/herdr-focus-latest` does: the
+    workspace first (what moves the visible client), then the agent in it."""
+    if not listed_repo(path):
+        return 404, f"{path} is not a listed repo"
+    try:
+        ws = repo_workspace(path)
+        if ws is None:
+            return 404, f"no herdr tab is open for {Path(path).name}"
+        agents = [a for a in herdr("agent", "list")["agents"] if a.get("workspace_id") == ws]
+        agents.sort(key=lambda a: a.get("cwd") != path)  # the one at the repo first
+        herdr("workspace", "focus", ws)
+        if agents:
+            herdr("agent", "focus", agents[0]["pane_id"])
+    except (RuntimeError, KeyError, TypeError) as err:
+        return 502, str(err)
+    return 200, f"focused {Path(path).name}"
+
+
+def repo_of(body):
+    """`(repo, error)` from a POST body: the `repo` string, or `(None, (code, text))`."""
+    try:
+        repo = json.loads(body or b"{}").get("repo")
+    except ValueError:
+        return None, (400, "body is not JSON")
+    if not isinstance(repo, str):
+        return None, (400, "no repo")
+    return repo, None
+
+
 def handle(path, body):
     """Dispatch an authorised POST. Returns `(http_code, text)`."""
     if path == "/api/drain":
@@ -81,4 +172,9 @@ def handle(path, body):
         if not isinstance(repo, str):
             return 400, "no repo"
         return start_drain(repo)
+    if path in ("/api/triage", "/api/focus"):
+        repo, error = repo_of(body)
+        if error:
+            return error
+        return (start_triage if path == "/api/triage" else focus_tab)(repo)
     return 404, "not found"
