@@ -59,8 +59,12 @@ How much process a ticket's build gets, set at dispatch by its `documentation` l
 _Avoid_: lane (that is auto-ship vs code), mode, level
 
 **Front end**:
-Where Chris watches workers and their state; herdr. Not where dispatch happens.
+Where Chris watches and works with sessions: `herdr`. Not where dispatch happens. The drain board is a second, read-mostly view of drains and queues, not a front end for workers.
 _Avoid_: dashboard, viewer, rail
+
+**Drain board**:
+The local page (`drain-board/`, opened by `/drain-board`) that lists every active repo with its ready and triage counts, its drain and what that drain handed to Chris. It reads drain's own record (job folder and progress file), never worker panes.
+_Avoid_: dashboard
 
 **Wake**:
 A worker's report reaching an idle controller as the controller's next turn, about a second after the worker sends it. A controller inside a tool call is not woken; the report waits for the call to return.

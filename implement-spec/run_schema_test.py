@@ -3,12 +3,9 @@
 
 import json
 import shutil
-import sys
 from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import runfile
 from run_fixtures import drop_repo_field
 from runfile_testlib import (  # noqa: F401  (fixtures are requested by name)

@@ -9,10 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).parent))
 import auditlib
+import pytest
 
 
 def test_finding_failure_defaults_empty():

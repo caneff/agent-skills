@@ -3,10 +3,6 @@ are checked against are tested in `agents_test.py`, the `loop.py box` CLI in
 `loop_test.py`.
 """
 
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import box_caps
 
 

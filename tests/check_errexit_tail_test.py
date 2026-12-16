@@ -5,12 +5,8 @@ Every red asserts the checker's own `file:line` message (defect class 3)."""
 
 import os
 import subprocess
-import sys
-from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gate_fixture import ROOT, bare_project, commit, make_repo, path_without_uv
 from gate_fixture import seam as gate_seam
 

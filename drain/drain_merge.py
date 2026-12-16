@@ -49,6 +49,9 @@ def verify_pr(ctx, branch, anchor, kind):
             ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker),
         )
 
+    drain_shell.say_where(
+        "step", "PR checks", branch, "checks limit", pr_settle.CHECKS_SECONDS
+    )
     try:
         try:
             view = settle()
@@ -160,10 +163,18 @@ def check_merge(ctx, branch, view):
     lands. Main moving under `BASE_CHECKS` checks in a row is a
     `DrainError`."""
     log = str(Path(ctx.log_dir, f"{branch}-seam.log"))
+    drain_shell.say_where(
+        "step", "seam", branch, "wall clock", drain_config.WALL_CLOCK_SECONDS
+    )
     for _ in range(drain_seam.BASE_CHECKS):
         try:
             checked = drain_seam.seam(
-                ctx, view["headRefOid"], log, view["number"], view.get("body")
+                ctx,
+                view["headRefOid"],
+                log,
+                view["number"],
+                view.get("body"),
+                branch=branch,
             )
         except drain_errors.Deferred as exc:
             exc.view = view
@@ -326,6 +337,7 @@ def cleanup_notes(ctx, branch, pr=None):
     """`merge-cleanup`, removing the worker's workspace after `worker_done`; `pr` is the
     merged PR, None when the bundle closed with no PR. A failure is a note, never a reason to
     build again."""
+    drain_shell.say_where("step", "cleanup", branch)
     extra, notes = worker_done(ctx, branch, pr)
     try:
         cleanup = subprocess.run(

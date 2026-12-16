@@ -3,12 +3,9 @@
 import json
 import re
 import subprocess
-import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
-sys.path.insert(0, str(Path(__file__).absolute().parent.parent / "common"))
 import fixture_identity
 import procs
 from driver_testlib import (  # noqa: F401

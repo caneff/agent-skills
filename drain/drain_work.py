@@ -204,6 +204,13 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
                 if (
                     kind == drain_config.TICKET
                 ):  # a spec's slices are its bundle: nothing to choose
+                    drain_shell.say_where(
+                        "step",
+                        "choose",
+                        branch,
+                        "chooser limit",
+                        drain_config.CHOOSER_SECONDS,
+                    )
                     bundle, why = drain_dispatch.choose_bundle(
                         ctx,
                         anchor,
@@ -289,6 +296,7 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
             view["before"] = drain_finish.main_sha(
                 ctx
             )  # `{before}` of the deploy (#1726), read as the seam's check last left it
+            drain_shell.say_where("step", "merge", branch)
             try:
                 pr_settle.merge(
                     pr_settle.gh_reader(view["number"], ctx.repo, tracker=ctx.tracker),

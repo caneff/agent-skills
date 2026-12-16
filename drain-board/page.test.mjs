@@ -1,0 +1,269 @@
+// The drain board's page: page.mjs's pure functions, and jsdom over the real page.html
+// with a stub fetch.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { JSDOM } from "jsdom";
+import { drainAllMessage, isQuiet, mount, nextSort, renderCard, renderRow, renderStrip, renderTicket, sortRows, tabTitle, visibleRows } from "./page.mjs";
+
+const drain = (done, label = "finished") => ({ job: "j", state: "finished", label, bundle: null, done, last_ran_days: 1 });
+const row = (name, ready, done = []) => ({
+  name, path: `/r/${name}`, listed: true, ready, human: 0,
+  triage: { unlabeled: 1, "needs-triage": 0, "needs-info": 0, total: 1 }, drain: drain(done),
+});
+const card = { kind: "handed", job: "drain-a", repo: "/r/a", repo_name: "a", tickets: [5], reason: "r <b>", merge: "! gh pr merge 9", deploy: "! deploy x", cleanup: null, links: ["/h/seam.log"] };
+
+test("sorting by Ready goes by number, either direction, with unread counts last", () => {
+  const rows = [row("a", 2), row("b", 10), row("c", null)];
+  assert.deepEqual(sortRows(rows, "ready", "asc").map((r) => r.name), ["c", "a", "b"]);
+  assert.deepEqual(sortRows(rows, "ready", "desc").map((r) => r.name), ["b", "a", "c"]);
+});
+
+test("sorting by Done goes by count, not by text", () => {
+  const rows = [row("a", 0, [1, 2, 3]), row("b", 0, [10]), row("c", 0, [])];
+  assert.deepEqual(sortRows(rows, "done", "desc").map((r) => r.name), ["a", "b", "c"]);
+});
+
+test("the tab title carries the Needs-you count", () => {
+  assert.equal(tabTitle({ needs_you: [card, card] }), "(2) drain board");
+  assert.equal(tabTitle({ needs_you: [] }), "drain board");
+});
+
+test("a card shows its lines and file links, and escapes the reason", () => {
+  const html = renderCard(card);
+  assert.match(html, /gh pr merge 9/);
+  assert.match(html, /! deploy x/);
+  assert.match(html, /href="\/api\/file\?path=%2Fh%2Fseam\.log"/);
+  assert.match(html, /r &lt;b&gt;/);
+});
+
+test("a row without counts yet shows an ellipsis, not zero", () => {
+  assert.match(renderRow({ ...row("a", null), human: null, triage: null }), /<td>…<\/td><td>…<\/td><td>…<\/td>/);
+});
+
+const page = () => new JSDOM(readFileSync(new URL("./page.html", import.meta.url), "utf8"), { url: "http://127.0.0.1:4790/" });
+// A stub EventSource: `emit(state)` delivers an event, `drop()` is the browser giving up.
+const streams = [];
+class StubSource {
+  constructor(url) { this.url = url; this.readyState = 1; streams.push(this); }
+  close() { this.readyState = 2; }
+  emit(state) { this.onmessage({ data: JSON.stringify(state) }); }
+  drop() { this.readyState = 2; this.onerror(); }
+}
+const noFetch = async () => ({ json: async () => ({}) });
+// Mount over a stub fetch (tickets) and a stub EventSource, then deliver `state` as the first event.
+const start = (doc, state, tickets = {}, options = {}) => {
+  const fetchFn = async (url) => ({ json: async () => tickets[new URL(url, "http://x").searchParams.get("number")] ?? { error: "gh could not read it" } });
+  const mounted = mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {}, ...options });
+  mounted.source.emit(state);
+  return mounted;
+};
+
+test("mounted over page.html, an event renders rows, cards and the title, and a header click re-sorts", () => {
+  streams.length = 0;
+  const doc = page().window.document;
+  mount(doc, noFetch, { EventSourceCtor: StubSource, setTimer: () => {} });
+  assert.equal(streams[0].url, "/api/events");
+  streams[0].emit({ rows: [row("a", 1), row("b", 5)], needs_you: [card] });
+  assert.equal(doc.title, "(1) drain board");
+  assert.equal(doc.querySelectorAll("#repos tbody tr").length, 2);
+  assert.equal(doc.querySelectorAll("#needs-you .card").length, 1);
+  const order = () => [...doc.querySelectorAll("#repos tbody tr")].map((tr) => tr.dataset.repo);
+  const th = doc.querySelector('th[data-sort="ready"]');
+  th.click();
+  assert.deepEqual(order(), ["a", "b"]);
+  th.click();
+  assert.deepEqual(order(), ["b", "a"]);
+});
+
+test("a later event re-renders the newer state", () => {
+  streams.length = 0;
+  const doc = page().window.document;
+  mount(doc, noFetch, { EventSourceCtor: StubSource, setTimer: () => {} });
+  streams[0].emit({ rows: [row("a", 1)], needs_you: [] });
+  streams[0].emit({ rows: [row("a", 1), row("z", 0)], needs_you: [] });
+  assert.equal(doc.querySelectorAll("#repos tbody tr").length, 2);
+});
+
+test("a dropped stream reconnects, and one the browser is still retrying is left alone", () => {
+  streams.length = 0;
+  const doc = page().window.document;
+  const timers = [];
+  mount(doc, noFetch, { EventSourceCtor: StubSource, setTimer: (f) => timers.push(f) });
+  streams[0].readyState = 0;
+  streams[0].onerror();
+  assert.equal(timers.length, 0);
+  streams[0].drop();
+  assert.equal(timers.length, 1);
+  timers[0]();
+  assert.equal(streams.length, 2);
+  streams[1].emit({ rows: [row("a", 1)], needs_you: [] });
+  assert.equal(doc.querySelectorAll("#repos tbody tr").length, 1);
+});
+
+const waiting = (step, stalled = false) => ({ step, sentence: `Waiting on <${step}>`, until: null, stalled });
+const running = (wait) => ({ ...row("a", 1), drain: { ...drain([], "running"), state: "running", wait } });
+
+test("the strip lights the step the drain is on and shows the sentence under it", () => {
+  const html = renderRow(running(waiting("seam")));
+  assert.match(html, /<span class="step lit">seam<\/span>/);
+  assert.equal((html.match(/class="step lit"/g) || []).length, 1);
+  assert.match(html, /<div class="why">Waiting on &lt;seam&gt;<\/div>/);
+  assert.doesNotMatch(html, /stalled/);
+});
+
+test("deploy and cleanup light the merge + deploy step", () => {
+  for (const step of ["merge", "deploy", "cleanup"]) {
+    assert.match(renderStrip(waiting(step)), /<span class="step lit">merge \+ deploy<\/span>/);
+  }
+});
+
+test("a stalled wait turns the strip amber and a drain with no wait shows no strip", () => {
+  assert.match(renderStrip(waiting("build", true)), /class="strip stalled"/);
+  assert.equal(renderStrip(null), "");
+  assert.doesNotMatch(renderRow(row("a", 1)), /strip/);
+});
+
+test("the Drain button posts the repo with the page token, and is disabled while that drain is live", async () => {
+  const dom = page();
+  const doc = dom.window.document;
+  doc.querySelector('meta[name="board-token"]').content = "tok";
+  const live = row("b", 1);
+  live.drain.state = "running";
+  const posts = [];
+  const fetchFn = async (url, init) => {
+    posts.push({ headers: init.headers, body: JSON.parse(init.body) });
+    return { text: async () => "job-run: already alive" };
+  };
+  mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {} }).source.emit({ rows: [row("a", 1), live], needs_you: [] });
+  assert.equal(doc.querySelector('button[data-drain="/r/a"]').disabled, false);
+  assert.equal(doc.querySelector('button[data-drain="/r/b"]').disabled, true);
+  doc.querySelector('button[data-drain="/r/a"]').click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].headers["X-Board-Token"], "tok");
+  assert.deepEqual(posts[0].body, { repo: "/r/a" });
+  assert.equal(doc.querySelector("#action-message").textContent, "job-run: already alive");
+});
+
+test("the default order is live drains first, then most ready", () => {
+  const live = { ...row("z", 0), drain: { ...drain([]), state: "running" } };
+  const rows = [row("a", 2), row("b", 9), live, row("c", null)];
+  assert.deepEqual(sortRows(rows, null).map((r) => r.name), ["z", "b", "a", "c"]);
+});
+
+test("a header click cycles ascending, descending, default", () => {
+  let s = { key: null, direction: "asc" };
+  s = nextSort(s, "ready");
+  assert.deepEqual(s, { key: "ready", direction: "asc" });
+  s = nextSort(s, "ready");
+  assert.deepEqual(s, { key: "ready", direction: "desc" });
+  assert.deepEqual(nextSort(s, "ready"), { key: null, direction: "asc" });
+  assert.deepEqual(nextSort(s, "done"), { key: "done", direction: "asc" });
+});
+
+test("hide-quiet hides exactly the repos with nothing ready, to triage or recent", () => {
+  const quiet = { ...row("q", 0), triage: { total: 0 }, drain: { ...drain([]), state: "idle" } };
+  const noDrain = { ...quiet, name: "n", drain: null };
+  const recent = { ...quiet, name: "r", drain: drain([]) };
+  const ready = { ...quiet, name: "y", ready: 1 };
+  const triage = { ...quiet, name: "t", triage: { total: 2 } };
+  const unread = { ...quiet, name: "u", ready: null };
+  assert.deepEqual(visibleRows([quiet, noDrain, recent, ready, triage, unread], true).map((r) => r.name), ["r", "y", "t", "u"]);
+  assert.equal(visibleRows([quiet], false).length, 1);
+  assert.equal(isQuiet(noDrain), true);
+});
+
+test("the toggle hides quiet repos and survives a reload through localStorage", async () => {
+  const quiet = { ...row("q", 0), triage: { total: 0 }, drain: null };
+  const state = { rows: [quiet, row("a", 1)], needs_you: [] };
+  const dom = page();
+  const doc = dom.window.document;
+  start(doc, state);
+  const toggle = doc.querySelector("#hide-quiet");
+  toggle.checked = true;
+  toggle.dispatchEvent(new dom.window.Event("change"));
+  assert.equal(doc.querySelectorAll("#repos tbody tr").length, 1);
+  const doc2 = page().window.document;
+  start(doc2, state, {}, { storage: dom.window.localStorage });
+  assert.equal(doc2.querySelector("#hide-quiet").checked, true);
+  assert.equal(doc2.querySelectorAll("#repos tbody tr").length, 1);
+});
+
+test("a ticket's card shows its fields, and a failed lookup shows the error", () => {
+  const html = renderTicket({ number: 7, title: "T <x>", state: "OPEN", labels: ["a", "b"], blocked_by: [3], excerpt: "body", last_comment: { author: "c", excerpt: "late" } });
+  for (const want of ["T &lt;x&gt;", "OPEN", "a, b", "Blocked by #3", "body", "late"]) assert.match(html, new RegExp(want));
+  assert.match(renderTicket({ error: "nope" }), /class="error">nope/);
+});
+
+test("hovering a ticket number fetches and shows it, and an error shows too", async () => {
+  const dom = page();
+  const doc = dom.window.document;
+  const r = { ...row("a", 1), drain: { ...drain([7, 8]) } };
+  start(doc, { rows: [r], needs_you: [] }, { 7: { number: 7, title: "Seven", state: "OPEN", labels: [], blocked_by: [], excerpt: "e", last_comment: null } });
+  const hover = async (n) => {
+    const el = doc.querySelector(`.ticket[data-n="${n}"]`);
+    el.dispatchEvent(new dom.window.MouseEvent("mouseover", { bubbles: true }));
+    await new Promise((res) => setTimeout(res, 10));
+  };
+  await hover(7);
+  assert.match(doc.querySelector("#hovercard").textContent, /Seven/);
+  await hover(8);
+  assert.match(doc.querySelector("#hovercard").textContent, /gh could not read it/);
+});
+
+test("the Triage button and the repo-tab link post their repo with the page token", async () => {
+  const dom = page();
+  const doc = dom.window.document;
+  doc.querySelector('meta[name="board-token"]').content = "tok";
+  const posts = [];
+  const fetchFn = async (url, init) => {
+    posts.push({ url, token: init.headers["X-Board-Token"], body: JSON.parse(init.body) });
+    return { text: async () => "done" };
+  };
+  mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {} }).source.emit({ rows: [row("a", 1)], needs_you: [] });
+  doc.querySelector('button[data-triage="/r/a"]').click();
+  await new Promise((r) => setTimeout(r, 0));
+  doc.querySelector('a[data-focus="/r/a"]').click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(posts, [
+    { url: "/api/triage", token: "tok", body: { repo: "/r/a" } },
+    { url: "/api/focus", token: "tok", body: { repo: "/r/a" } },
+  ]);
+});
+
+test("Drain all posts with the token and says which repos started and which are queued", async () => {
+  const dom = page();
+  const doc = dom.window.document;
+  doc.querySelector('meta[name="board-token"]').content = "tok";
+  const posts = [];
+  const fetchFn = async (url, init) => {
+    if (url === "/api/drain-all") {
+      posts.push(init.headers["X-Board-Token"]);
+      return { text: async () => JSON.stringify({ started: ["/r/b"], queued: ["/r/a"], refused: [] }) };
+    }
+    throw new Error(`unexpected fetch ${url}: the stream, not a poll, carries state`);
+  };
+  mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {} }).source.emit({ rows: [row("a", 1), row("b", 5)], needs_you: [] });
+  doc.querySelector("#drain-all").click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(posts, ["tok"]);
+  assert.equal(doc.querySelector("#action-message").textContent, "started b; queued a");
+});
+
+test("Drain all before the counts arrive says the counts are unread, not that nothing is ready", () => {
+  const rows = [row("a", null), row("b", 0)];
+  assert.equal(drainAllMessage({ started: [], queued: [], refused: [] }, rows), "ticket counts not read yet for a");
+});
+
+test("a drain whose status job-run could not give keeps its Drain button disabled", () => {
+  const maybe = row("a", 1);
+  maybe.drain.state = "unknown";
+  assert.match(renderRow(maybe), /data-drain="\/r\/a" disabled/);
+});
+
+test("a queued repo shows its place, and an empty result says nothing to drain", () => {
+  assert.match(renderRow({ ...row("a", 1), queued: 2 }), /queued \(2\)/);
+  assert.doesNotMatch(renderRow({ ...row("a", 1), queued: null }), /queued/);
+  assert.equal(drainAllMessage({ started: [], queued: [], refused: [] }), "nothing to drain");
+});

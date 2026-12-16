@@ -33,13 +33,10 @@ What a green run does NOT cover (the seam is blind to it):
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent / "../common"))
 import fixture_identity
+import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 GATE = ROOT / "implement" / "pre-report-gate.sh"

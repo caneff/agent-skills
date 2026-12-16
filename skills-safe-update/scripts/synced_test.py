@@ -5,18 +5,13 @@ warning. A local git repo stands in for github (fake_gh.py). No network."""
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).parent))
 import fake_gh
+import fixture_identity
+import pytest
 import synced
 import upstream
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "common"))
-import fixture_identity
 
 
 @pytest.fixture(autouse=True)

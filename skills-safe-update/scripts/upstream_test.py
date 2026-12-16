@@ -6,17 +6,12 @@ import io
 import json
 import os
 import subprocess
-import sys
 import tarfile
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).parent))
-import upstream
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "common"))
 import fixture_identity
+import pytest
+import upstream
 
 HEAD_ARGS = ("api", "repos/acme/repo/commits/HEAD", "--jq", '.sha+" "+.commit.tree.sha')
 TREES_ARGS = ("api", "repos/acme/repo/git/trees/headsha1234?recursive=1")

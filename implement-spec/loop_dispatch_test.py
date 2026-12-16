@@ -2,10 +2,8 @@
 
 import argparse
 import json
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import loop
 import runfile
 from loop_testlib import NO_JOB, REPO, fixture_run, in_flight_clumps, loop_py

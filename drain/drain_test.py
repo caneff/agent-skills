@@ -130,6 +130,8 @@ def test_the_bundle_is_announced_while_its_worker_is_still_building(sb):
         ready, _, _ = select.select([proc.stdout], [], [], 20)
         assert ready, "no line from drain while its worker was still working"
         line = proc.stdout.readline()
+        while not line.startswith("bundle started"):  # the progress lines come first
+            line = proc.stdout.readline()
         assert "merged" not in sb.state(), (
             "the bundle merged while its worker was held working"
         )

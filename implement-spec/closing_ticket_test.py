@@ -13,13 +13,9 @@ sufficient.
 import re
 import subprocess
 import sys
-from pathlib import Path
-
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import closing_ticket as T
+import pytest
 from closing_ticket_testlib import DECLARED, GENERATOR, body, clean_env, repo  # noqa: F401
 
 

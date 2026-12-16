@@ -6,13 +6,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).parent))
 import audit_run
 import mutation
 import mutation_run
 import procs
+import pytest
 import records
 from driver_testlib import (
     DRIVER,

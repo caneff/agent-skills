@@ -2,11 +2,9 @@
 
 import os
 import shutil
-import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
 from audit import EXIT_UNABLE, gate, scan_path
 from audit_smells import LOST_DUPLICATE
 from audit_test_support import main_stderr, quiet_main

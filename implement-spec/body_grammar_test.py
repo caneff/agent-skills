@@ -3,17 +3,9 @@ quotation, sections and the `Blocked by` declaration.
 """
 
 import re
-import sys
-from pathlib import Path
-
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import body_grammar as G
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
-
+import pytest
 from frontier_testlib import (
     issue,
     numbers,

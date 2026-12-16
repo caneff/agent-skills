@@ -1,9 +1,7 @@
 """Tests for `findings_log`: the one reader and writer of a findings.jsonl."""
 
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
 import findings_log
 
 

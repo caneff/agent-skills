@@ -7,11 +7,9 @@ import sys
 import time
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agents
 import holds as holds_mod
+import pytest
 import runfile
 import sweep_view
 from loop_testlib import (

@@ -6,12 +6,8 @@ No test here times anything: durations come from the recorded file in
 import json
 import shutil
 import subprocess
-import sys
-from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).parent))
 from perf_base import DurationsFailed, LoadTooHigh
 from perf_cost import cost_rows, parse_junit, run_audit
 from perf_patterns import pattern_rows

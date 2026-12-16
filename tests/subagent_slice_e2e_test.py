@@ -50,7 +50,6 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "common"))
 sys.path.insert(0, str(ROOT / "implement-spec"))
 sys.path.insert(0, str(ROOT / "drain"))
 import drain_worker

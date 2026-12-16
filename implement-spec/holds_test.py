@@ -2,13 +2,10 @@
 and what the hold reads of a closure."""
 
 import json
-import sys
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import holds as holds_mod
+import pytest
 from loop_testlib import HOT, NO_JOB, candidates_781, loop_py, parked_455
 from run_fixtures import HOLD_ALL
 

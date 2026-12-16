@@ -31,13 +31,9 @@ What a green run does NOT cover (the seam, `bash tests/all.sh`, is blind to it):
 
 import json
 import re
-import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
-sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(ROOT / "common"))
 import agy_half
 import second_opinion
 from agy_half_test import _home, _index, _lines, _outcomes

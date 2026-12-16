@@ -13,10 +13,8 @@ import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent / "../../common"))
 import fixture_identity
+import pytest
 
 SCRIPT = Path(__file__).with_name("repo-hygiene")
 

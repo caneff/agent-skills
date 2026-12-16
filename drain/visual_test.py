@@ -1,9 +1,5 @@
 """Tests for `visual.py`: the parts of the visual check that read text and name files."""
 
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).absolute().parent))
 import visual
 
 

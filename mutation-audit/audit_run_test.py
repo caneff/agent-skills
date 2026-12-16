@@ -17,13 +17,11 @@ import pytest
 sys.path.insert(
     0, str(Path(__file__).resolve().parent.parent / "all-audits" / "harness")
 )
-from audit_copy import copy_audit
-
-sys.path.insert(0, str(Path(__file__).parent))
 from audit import (
     Inconclusive,
     parse_mutmut_results,
 )
+from audit_copy import copy_audit
 from mutation_audit_test_support import JS_FIXTURES, stryker_report
 
 AUDIT_PY = str(Path(__file__).resolve().parent / "audit.py")

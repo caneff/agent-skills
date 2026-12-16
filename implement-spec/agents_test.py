@@ -5,14 +5,11 @@ The `loop.py box` CLI that reads them is tested in `loop_test.py`.
 
 import json
 import os
-import sys
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agents
 import box_caps
+import pytest
 import runfile
 
 

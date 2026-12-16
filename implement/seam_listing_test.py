@@ -21,7 +21,6 @@ from pathlib import Path
 import pytest
 import seam_listing
 from selector_check_testlib import (
-    HERE,
     SCRIPT,
     declared,
     run_script,
@@ -284,7 +283,6 @@ def test_failing_suites_reads_whole_unindented_fail_lines_once_each(tmp_path):
 
 
 def test_post_comments_through_the_tracker_and_says_why_it_could_not():
-    sys.path.insert(0, str(HERE.parent / "common"))
     import tracker
 
     t = tracker.MemoryTracker()

@@ -13,10 +13,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent / "../../common"))
 import fixture_identity
+import pytest
 
 SCRIPT = Path(__file__).with_name("pointer_reads.py")
 NOTE = "docs/research/2026-10-04-claude-md-pointer-reads.md"

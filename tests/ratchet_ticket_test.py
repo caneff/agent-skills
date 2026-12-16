@@ -7,9 +7,6 @@ import sys
 from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parent / "../common"))
 import ratchet_ticket
 from tracked_scan import GIT_ENV
 from tracker import MemoryTracker

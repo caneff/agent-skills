@@ -34,7 +34,9 @@ directory (`X/sub/file.py`, `"X" / "file.py"`) names the target file or the
 files under it; a directory named with nothing after it is every file under it,
 except for a `.py` source that puts the directory on `sys.path`, which reaches
 only the modules it imports from there. A same-directory `import` is an edge
-too, so a change reaches a module's importers by chaining.
+too, so a change reaches a module's importers by chaining. In a test file
+(`*_test.py`, `conftest.py`) an `import` whose module sits in a folder of
+`pyproject.toml`'s pytest `pythonpath` is an edge as well (#2848).
 
 A changed file is run for by the suites of every directory that holds a file in
 its reverse closure: its own directory and the directories of the files that
@@ -44,10 +46,12 @@ widens the run, a missing one is the miss this exists to close.
 
 import ast
 import io
+import posixpath
 import re
 import subprocess
 import sys
 import tokenize
+import tomllib
 from pathlib import Path
 
 # A directory is reached as a path segment (`X/`, or `../X"` ending a path) or as
@@ -256,6 +260,31 @@ def imported_modules(text):
     return names
 
 
+def is_test_file(path):
+    name = path.rsplit("/", 1)[-1]
+    return name == "conftest.py" or name.endswith("_test.py")
+
+
+def pytest_pythonpath():
+    """The folders pytest puts on `sys.path` for every test, `/`-terminated
+    (the repo root is ``). No `pyproject.toml` is none; one that does not
+    read is no answer. `implement-spec/repo_scan.py` has its own copy: this
+    file is copied alone into the runner suites' scratch repos, so it imports
+    nothing of the repo's."""
+    try:
+        with Path("pyproject.toml").open("rb") as f:
+            data = tomllib.load(f)
+        value = data.get("tool", {}).get("pytest", {}).get("ini_options", {})
+        value = value.get("pythonpath", [])
+        value = value.split() if isinstance(value, str) else value
+        folders = [posixpath.normpath(v) for v in value]
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        raise ScanError(f"cannot read pythonpath from pyproject.toml: {exc}") from exc
+    return ["" if d == "." else f"{d}/" for d in folders]
+
+
 def scan(files):
     """`(edges, reach_dirs)`: `edges[src] = {(target file, source line)}` and
     `reach_dirs[src] = {top directories src reaches}` (for a path git no longer
@@ -270,6 +299,7 @@ def scan(files):
     for p in files:
         by_name.setdefault(p.rsplit("/", 1)[-1], []).append(p)
     edges, reach_dirs = {}, {}
+    on_pytest_path = pytest_pythonpath()
 
     def add(src, target, why):
         if target != src:
@@ -288,10 +318,12 @@ def scan(files):
         imports = imported_modules(text) if path.endswith(".py") else set()
         if path.endswith(".py") and imports:
             here = path.rsplit("/", 1)[0] + "/" if "/" in path else ""
+            bases = [here, *(on_pytest_path if is_test_file(path) else ())]
             for mod in imports:
-                for cand in (f"{here}{mod}.py", f"{here}{mod}/__init__.py"):
-                    if cand in tracked_set:
-                        add(path, cand, f"{path}: import {mod}")
+                for base in bases:
+                    for cand in (f"{base}{mod}.py", f"{base}{mod}/__init__.py"):
+                        if cand in tracked_set:
+                            add(path, cand, f"{path}: import {mod}")
         here = path.rsplit("/", 1)[0] + "/" if "/" in path else ""
         if here:
             # A file named in source is read or run by it: this directory's, or one below.

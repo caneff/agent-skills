@@ -8,12 +8,8 @@ The detectors' other suites are `audit_exact_match_test.py`,
 """
 
 import ast
-import sys
-from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).parent))
 from audit_smells import (
     has_called_stub,
     has_private_access,

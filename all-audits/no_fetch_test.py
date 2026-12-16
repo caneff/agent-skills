@@ -5,13 +5,11 @@ copy this repo's lockfiles install."""
 import ast
 import re
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "all-audits"))
 from audits_data import AUDITS
 
 # `uvx x`, `npx -p x` written as one shell string.

@@ -1,15 +1,7 @@
 """Tests for reading a ticket's parent, by the sub-issue link or the body line."""
 
-import sys
-from pathlib import Path
-
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
 import frontier as F
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
+import pytest
 import tracker as T
 from frontier_testlib import (
     NO_BLOCKERS,

@@ -10,15 +10,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fixture_identity
 import holds as holds_mod
 import loop
+import pytest
 from loop_testlib import HOT, LOOP, candidates_781, fixture_run, loop_py, parked_455
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
-import fixture_identity
 
 
 def test_the_cli_dispatch_charges_live_workers_at_their_peak(tmp):

@@ -6,10 +6,8 @@ import sys
 import time
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import fixture_identity
+import pytest
 import seam_deploy
 import seam_gate
 from selector_check_testlib import SCRIPT, SEAM_HEAD

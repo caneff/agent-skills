@@ -8,10 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import counts as counts_mod
+import pytest
 import runfile
 from run_fixtures import SHA_A, SHA_B, commit_in, drop_repo_field, linked_worktree
 

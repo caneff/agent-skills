@@ -4,13 +4,10 @@ from __future__ import annotations
 
 import json
 import subprocess
-import sys
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "common"))
 import fixture_identity
+import pytest
 from hooks_testlib import isolated_env, run_hook
 
 AGY_DIR = Path(__file__).resolve().parent

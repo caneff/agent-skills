@@ -3,14 +3,11 @@ diff, and the dispatch lines."""
 
 import json
 import subprocess
-import sys
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dispatch_view
 import holds as holds_mod
+import pytest
 import runfile
 from loop_testlib import REPO, loop_py, make_workspace, run_file_dispatch, run_in
 from run_fixtures import HOLD_ALL, SHA_A

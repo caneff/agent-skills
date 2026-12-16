@@ -3,13 +3,10 @@
 import os
 import subprocess
 import sys
-from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import holds as holds_mod
 import landing
+import pytest
 from loop_testlib import LOOP, loop_py
 
 
