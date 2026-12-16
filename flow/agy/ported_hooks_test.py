@@ -187,7 +187,9 @@ def test_a_ci_download_in_an_edited_workflow_is_warned_about(
     assert len(texts) == 1 and "downloads a tool on every run" in texts[0], texts
 
 
-@pytest.mark.parametrize(("can_cap_rc", "starts"), [(1, "--memory 0 --name "), (0, "--name ")])
+@pytest.mark.parametrize(
+    ("can_cap_rc", "starts"), [(1, "--memory 0 --name "), (0, "--name ")]
+)
 def test_the_wrapped_job_drops_the_memory_cap_only_where_job_run_cannot_cap(
     tmp_path: Path, can_cap_rc: int, starts: str
 ) -> None:

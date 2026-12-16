@@ -249,7 +249,9 @@ def _run_pre(
     if isinstance(rewritten, str):
         why = _native_rule(command)
         if why is None:
-            out["overwrite"] = {"CommandLine": _uncapped_where_job_run_cannot_cap(rewritten)}
+            out["overwrite"] = {
+                "CommandLine": _uncapped_where_job_run_cannot_cap(rewritten)
+            }
         else:
             context_queue.queue(
                 event,
