@@ -229,6 +229,7 @@ mkdir -p "$dir" || die "cannot create $dir"
 # `--wait` racing this start sees `starting`, never the old run's verdict.
 # Everything a reader pairs with the pid lands before it, so a new pid never
 # sits beside the previous run's output or owner.
+sweep_slices >/dev/null 2>&1 || true
 reset_record
 if [ -n "$unit" ]; then
   printf '%s\n' "$cap" > "$dir/memory"
@@ -242,7 +243,6 @@ exec 9>&-
 # Pruned only now that this run is recorded alive, so the directory a waiter is
 # looking at is complete before the sweep's time is spent.
 prune >/dev/null 2>&1 || true
-sweep_slices >/dev/null 2>&1 || true
 export JOB_PROGRESS="$dir/progress"
 export JOB_PIPESTATUS="$dir/pipestatus"
 rm -f "$JOB_PIPESTATUS"
@@ -324,12 +324,12 @@ record() {
   elif [ "$unasked" = 1 ] && [ "$rc" != 0 ]; then
     note="${note:+$note; }could not ask systemd whether the memory cap killed it"
   fi
-  [ -n "$note" ] && printf '%s [job-run] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$note" >> "$JOB_PROGRESS"
   local peak=""
   if [ -n "$slice" ]; then
-    peak=$(job_peak "$slice")
+    peak=$(job_peak "$slice") || note="${note:+$note; }could not read the job's peak memory from systemd"
     end_slice "$slice"
   fi
+  [ -n "$note" ] && printf '%s [job-run] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$note" >> "$JOB_PROGRESS"
   printf 'rc=%s\ncause=%s\nended=%s\n%s' "$rc" "$cause" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${peak:+peak=${peak}M$'\n'}" > "$dir/exit"
   [ -n "$note" ] && printf 'note=%s\n' "$note" >> "$dir/exit"
 }

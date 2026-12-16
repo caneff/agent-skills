@@ -21,9 +21,11 @@ got=$("$job_run" --status peaks 2>&1)
 [[ "$got" == "finished peaks rc=0 cause=exit ended="*" peak=${peak:-none}M" ]] \
   && ok "--status prints the same peak" || no "--status prints the same peak" "$got"
 
-# The slice the peak is read from goes with its job.
+# The slice the peak is read from goes with its job. The peak shows the slice
+# was made: systemd calls a unit it never loaded inactive too.
+slice_is() { [ -n "$2" ] && [ "$(systemctl --user show -p ActiveState --value "$2")" = "$1" ]; }
 s=$(cat "$jobs_dir/peaks/slice" 2>/dev/null)
-[ -n "$s" ] && [ "$(systemctl --user show -p ActiveState --value "$s")" = inactive ] \
+[ -n "$peak" ] && slice_is inactive "$s" \
   && ok "a finished job's slice is stopped" || no "a finished job's slice is stopped" "slice=$s"
 
 # A child that outlives the job keeps running: its slice is not stopped under
@@ -35,8 +37,37 @@ kill -0 "$(cat "$tmp/leftover.pid")" 2>/dev/null \
   || no "a child that outlives its job is not killed for the peak read"
 kill "$(cat "$tmp/leftover.pid")" 2>/dev/null; sleep 0.5
 "$job_run" --name sweeper -- true >/dev/null 2>&1
-[ -n "$s" ] && [ "$(systemctl --user show -p ActiveState --value "$s")" = inactive ] \
+slice_is inactive "$s" \
   && ok "a later launch stops an emptied slice" || no "a later launch stops an emptied slice" "slice=$s"
+
+# The sweep reaches only slices recorded under this HOME.
+foreign="app-jobrun999999999_$$.slice"
+systemctl --user start "$foreign"
+"$job_run" --name sweeper -- true >/dev/null 2>&1
+slice_is active "$foreign" \
+  && ok "a slice this HOME never recorded is left alone" || no "a slice this HOME never recorded is left alone"
+systemctl --user stop "$foreign"
+
+# A wrapper that is still alive has not read its peak yet: held here between
+# the job's end and the read, another launch leaves its slice.
+"$job_run" --name held-read -- sh -c 'echo started; sleep 1' >/dev/null 2>&1 &
+hpid=$!
+await_started held-read
+kill -STOP "$hpid"; sleep 2
+"$job_run" --name sweeper -- true >/dev/null 2>&1
+kill -CONT "$hpid"; wait "$hpid" 2>/dev/null
+grep -q '^peak=' "$jobs_dir/held-read/exit" \
+  && ok "a live wrapper's emptied slice is not swept" \
+  || no "a live wrapper's emptied slice is not swept" "$(cat "$jobs_dir/held-read/exit" 2>&1)"
+
+# A peak systemd will not give is said, never just left out.
+mkdir -p "$tmp/nopeak"
+printf '#!/bin/sh\ncase "$*" in *MemoryPeak*) exit 1 ;; esac\nexec %s "$@"\n' "$(type -P systemctl)" > "$tmp/nopeak/systemctl"
+chmod +x "$tmp/nopeak/systemctl"
+PATH="$tmp/nopeak:$PATH" "$job_run" --name unread -- true >/dev/null 2>&1
+got=$("$job_run" --status unread 2>&1)
+[[ "$got" != *peak=* && "$got" == *"could not read the job's peak memory"* ]] \
+  && ok "an unreadable peak leaves a note" || no "an unreadable peak leaves a note" "$got"
 
 # No scope, no peak: an uncapped run (accepted only while capping is out) and a
 # refused memory wait.
@@ -381,6 +412,9 @@ esac
 [ "$rc" = 143 ] && [ $((SECONDS - t0)) -le 3 ] && grep -q 'memory wait ended: interrupted' "$jobs_dir/waits/progress" \
   && ok "a TERM ends the wait at once, with its end line, not at the next recheck" \
   || no "a TERM ends the wait at once, with its end line, not at the next recheck" "rc=$rc after $((SECONDS - t0))s"
+
+[ -e "$jobs_dir/waits/exit" ] && ! grep -q '^peak=' "$jobs_dir/waits/exit" \
+  && ok "an interrupted wait has no peak" || no "an interrupted wait has no peak" "$got"
 
 # The countdown is read off the deadline: it falls between rechecks.
 JOB_RUN_MEMINFO="$tmp/meminfo-short" JOB_RUN_AWAIT_INTERVAL=30 "$job_run" --name counts --await-memory 60 --memory 400M -- true >/dev/null 2>&1 &

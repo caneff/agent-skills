@@ -124,7 +124,8 @@ such line. The scope is gone when the job ends, so each job's scope sits in its
 own slice, `app-jobrun<pid>_<start>.slice`: the wrapper reads the slice's
 MemoryPeak and then stops it. A slice still holding a process (a child that
 outlived the job) is left, and a later launch stops it once it is empty, as it
-does a killed wrapper's.
+does a killed wrapper's; only slices recorded in a run directory are touched.
+A peak systemd will not give is named in the record's note.
 
 A launch is refused when its cap, plus what each live run may still claim (its
 cap less the anonymous memory it already holds), exceeds MemAvailable

@@ -20,11 +20,13 @@ end_slice() { # end_slice <slice>
 }
 
 # Slices whose wrapper is gone (killed, or ended with a child still running).
+# Only ones a run directory here recorded: another HOME's are not ours to stop.
 sweep_slices() {
   local s p
   while read -r s _; do
     p=${s#app-jobrun}; p=${p%%_*}
-    [[ $p =~ ^[0-9]+$ ]] && ! kill -0 "$p" 2>/dev/null && end_slice "$s"
+    [[ $p =~ ^[0-9]+$ ]] && ! kill -0 "$p" 2>/dev/null \
+      && grep -qsxF -- "$s" "$jobs_dir"/*/slice && end_slice "$s"
   done < <(systemctl --user list-units --plain --no-legend 'app-jobrun*.slice' 2>/dev/null)
 }
 
