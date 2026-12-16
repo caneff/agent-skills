@@ -5,12 +5,14 @@ otherwise. `GET /` is the page, `GET /page.mjs` its module, `GET /api/state` the
 import json
 import mimetypes
 import os
+import secrets
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import board_actions
 import board_sources
 import board_state
 
@@ -80,7 +82,10 @@ def make_handler(cache, tickets):
             route, _, query = self.path.partition("?")
             if route in PAGES:
                 name, kind = PAGES[route]
-                return self.send(200, (HERE / name).read_bytes(), kind)
+                body = (HERE / name).read_bytes()
+                if name == "page.html":
+                    body = body.replace(b"__BOARD_TOKEN__", self.server.token.encode())
+                return self.send(200, body, kind)
             if route == "/api/state":
                 return self.send(
                     200, json.dumps(snapshot_state(cache)), "application/json"
@@ -104,6 +109,20 @@ def make_handler(cache, tickets):
                 return self.send(200, path.read_bytes(), kind)
             return self.send(404, "not found", "text/plain")
 
+        def do_POST(self):
+            port = self.server.server_address[1]
+            if self.headers.get("Host") not in (
+                f"127.0.0.1:{port}",
+                f"localhost:{port}",
+            ):
+                return self.send(403, "foreign Host", "text/plain")
+            why = board_actions.refusal(self.headers, port, self.server.token)
+            if why:
+                return self.send(403, why, "text/plain")
+            length = int(self.headers.get("Content-Length") or 0)
+            code, text = board_actions.handle(self.path, self.rfile.read(length))
+            return self.send(code, text, "text/plain; charset=utf-8")
+
         def log_message(self, *args):
             pass
 
@@ -113,9 +132,11 @@ def make_handler(cache, tickets):
 def make_server(port=None, cache=None, tickets=None):
     port = int(os.environ.get("DRAIN_BOARD_PORT", 4790)) if port is None else port
     cache = cache or board_sources.CountsCache()
-    return ThreadingHTTPServer(
+    server = ThreadingHTTPServer(
         ("127.0.0.1", port), make_handler(cache, tickets or board_sources.TicketCache())
     )
+    server.token = secrets.token_urlsafe(24)  # put into the page; a POST must echo it
+    return server
 
 
 if __name__ == "__main__":
