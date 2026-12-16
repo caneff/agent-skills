@@ -242,6 +242,8 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
         else drain_config.WALL_CLOCK_SECONDS
     )
     deadline, stalled_since, errors = time.monotonic() + limit, None, 0
+    drain_shell.say_where("step", "build", branch, "wall clock", limit)
+    told = None  # the last worker state said, so an unchanged look writes nothing
     resumed = (
         set() if resumed is None else resumed
     )  # the agents resumed so far, shared by a bundle's waits
@@ -288,12 +290,34 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
             if errors >= drain_config.LOOK_ERRORS:
                 raise
         else:
-            if outcome:
-                return outcome
-            if (
+            stalled = (
                 status in drain_config.IDLE or status in drain_config.STALLED
-            ) and not busy:
-                stalled_since = stalled_since or time.monotonic()
+            ) and not busy
+            stalled_since = (stalled_since or time.monotonic()) if stalled else None
+            if outcome:
+                told = say_worker(branch, "PR up", told)
+                return outcome
+            if status is not None:
+                told = say_worker(
+                    branch,
+                    "working"
+                    if not stalled
+                    else "blocked"
+                    if status in drain_config.STALLED
+                    else "idle",
+                    told,
+                    deadline - time.monotonic()
+                    if not stalled
+                    else stalled_since
+                    + drain_config.IDLE_GRACE_SECONDS
+                    - time.monotonic(),
+                    "wall clock"
+                    if not stalled
+                    else "idle grace, then hand over"
+                    if status in drain_config.STALLED or agent in resumed
+                    else "idle grace, then nudge",
+                )
+            if stalled:
                 if time.monotonic() - stalled_since >= drain_config.IDLE_GRACE_SECONDS:
                     if spec and status in drain_config.IDLE and not held:
                         blockers = spec_waiting_on(ctx, spec)
@@ -326,13 +350,21 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
                             f"the worker {agent} is {status} with no PR past the grace, "
                             "waiting on something drain cannot answer"
                         )
-            else:
-                stalled_since = None
         if time.monotonic() > deadline:
             raise drain_errors.DrainError(
                 f"the worker {agent} passed the {limit}s wall clock"
             )
         time.sleep(drain_config.POLL_SECONDS)
+
+
+def say_worker(branch, state, told, seconds=None, limit=None):
+    """The `worker:` progress line for `state`, unless `told` (the state said last) is the same;
+    returns the state said. The deadline is what the worker is now waited against."""
+    if state != told:
+        drain_shell.say_where(
+            "worker", state, branch, limit if seconds is not None else None, seconds
+        )
+    return state
 
 
 def open_pr(ctx, branch):
