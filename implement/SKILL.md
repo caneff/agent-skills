@@ -128,7 +128,8 @@ prints the controller's live session name either way; that output is the
 to the brief's literal: it may be a herdr agent name, which `SendMessage`
 rejects, and the `worker-send-refuse.sh` hook refuses such a send when
 `resolve-controller` prints another name. Non-zero exit means the name
-resolves to nothing live, or to a session whose messaging socket is missing,
+resolves to nothing live, to a name several live sessions bear, or to a
+session whose messaging socket is missing,
 refuses a connection or does not accept one in 3 s (the error names the
 path): retry once, then stop and say so in your pane, sending nothing to a
 guessed name. A send to the controller that comes back `success: false` is

@@ -44,6 +44,8 @@ repo — holding:
   memory   the job's memory cap in bytes, absent for an uncapped run
   unit     the systemd scope the job runs in, beside `memory`
   slice    the systemd slice holding that scope, one per job
+  awaits   present when the launch passed --await-memory: the run reserves its
+           unused cap against later launches
 
 The wrapper traps EXIT, TERM and INT. SIGKILL cannot be trapped, so a killed
 run simply leaves no `exit` file, and that absence is the signal `--status`
@@ -127,13 +129,16 @@ outlived the job) is left, and a later launch stops it once it is empty, as it
 does a killed wrapper's; only slices recorded in a run directory are touched.
 A peak systemd will not give is named in the record's note.
 
-A launch is refused when its cap, plus what each live run may still claim (its
-cap less the anonymous memory it already holds), exceeds MemAvailable
-($JOB_RUN_MEMINFO, default /proc/meminfo). A lock makes two launches at once
-see each other. A launch is also refused when the cap cannot be applied (no
-user systemd, or no delegated memory controller): an uncapped run happens only
-on `--memory 0`, during such an outage or while MemAvailable cannot be read.
-`job-run --can-cap` runs nothing and exits 0 while `--memory 0` would be
+A launch is refused when its cap, plus what each live --await-memory run may
+still claim (its cap less the anonymous memory it already holds), exceeds
+MemAvailable ($JOB_RUN_MEMINFO, default /proc/meminfo). A lock makes two
+launches at once see each other. A run launched without --await-memory (a
+drain, `board`, a serve job) is checked the same way but reserves nothing
+(#2988): only the memory it already holds counts, by leaving MemAvailable.
+
+A launch is also refused when the cap cannot be applied (no user systemd, or no
+delegated memory controller): an uncapped run happens only on `--memory 0`,
+during such an outage or while MemAvailable cannot be read. `job-run --can-cap` runs nothing and exits 0 while `--memory 0` would be
 refused, 1 while it would be accepted. Not counted: `--memory 0` runs, runs
 under another HOME, and a job whose wrapper was SIGKILLed. A job-run inside a
 job gets a sibling scope with its own cap, not a share of the outer one.

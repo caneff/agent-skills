@@ -135,10 +135,15 @@ pub fn find_live_by_session_id(home: &Path, id: &str) -> Option<LiveSession> {
     live_all(home).into_iter().find(|s| s.session_id == id)
 }
 
-/// The live registry session currently named `name`. `None` when no live
+/// Every live registry session currently named `name`: names are not unique.
+pub fn live_named(home: &Path, name: &str) -> Vec<LiveSession> {
+    live_all(home).into_iter().filter(|s| s.name == name).collect()
+}
+
+/// The first live registry session currently named `name`. `None` when no live
 /// record bears that name.
 pub fn find_live_by_name(home: &Path, name: &str) -> Option<LiveSession> {
-    live_all(home).into_iter().find(|s| s.name == name)
+    live_named(home, name).into_iter().next()
 }
 
 /// The live, named registry session carrying Claude sessionId `id`, the second
