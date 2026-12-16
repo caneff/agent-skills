@@ -123,10 +123,11 @@ still claim (its cap less the anonymous memory it already holds), exceeds
 MemAvailable ($JOB_RUN_MEMINFO, default /proc/meminfo). A lock makes two
 launches at once see each other. A run launched without --await-memory (a
 drain, `board`, a serve job) is checked the same way but reserves nothing
-(#2988): only the memory it already holds counts, by leaving MemAvailable. A launch is also refused when the cap cannot be applied (no
-user systemd, or no delegated memory controller): an uncapped run happens only
-on `--memory 0`, during such an outage or while MemAvailable cannot be read.
-`job-run --can-cap` runs nothing and exits 0 while `--memory 0` would be
+(#2988): only the memory it already holds counts, by leaving MemAvailable.
+
+A launch is also refused when the cap cannot be applied (no user systemd, or no
+delegated memory controller): an uncapped run happens only on `--memory 0`,
+during such an outage or while MemAvailable cannot be read. `job-run --can-cap` runs nothing and exits 0 while `--memory 0` would be
 refused, 1 while it would be accepted. Not counted: `--memory 0` runs, runs
 under another HOME, and a job whose wrapper was SIGKILLed. A job-run inside a
 job gets a sibling scope with its own cap, not a share of the outer one.

@@ -47,11 +47,11 @@ out=$(admit --name solo-big --memory 400M -- echo ran); rc=$?
   && ok "a cap past free memory is refused, creating no run" \
   || no "a cap past free memory is refused, creating no run" "rc=$rc out=$out"
 
-# #2988: only an --await-memory launch reserves. Any other live run adds nothing:
-# 600M of unused cap, 1000M free, and 500M more still starts.
+# #2988: a live run without --await-memory adds nothing: 600M of unused cap,
+# 1000M free, and 500M more still starts.
 mem 1000
 "$job_run" --name plain-holder --memory 600M -- sh -c 'echo started; sleep 6' >/dev/null 2>&1 &
-ppid_=$!
+phpid=$!
 await_started plain-holder
 out=$(admit --name beside-plain --memory 500M -- echo ran); rc=$?
 [ "$rc" = 0 ] && [ "$out" = ran ] \
@@ -61,7 +61,7 @@ out=$(admit --name past-free --memory 1100M -- echo ran); rc=$?
 [ "$rc" = 1 ] && [[ "$out" == *"0M still claimable by live runs ( none)"* ]] \
   && ok "a refusal lists no run that reserves nothing" \
   || no "a refusal lists no run that reserves nothing" "rc=$rc out=$out"
-kill -TERM "$ppid_" 2>/dev/null; wait "$ppid_" 2>/dev/null
+kill -TERM "$phpid" 2>/dev/null; wait "$phpid" 2>/dev/null
 
 "$job_run" --name holder --await-memory 30 --memory 600M -- sh -c 'echo started; sleep 6' >/dev/null 2>&1 &
 hpid=$!

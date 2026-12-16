@@ -88,9 +88,9 @@ refuse_uncapped() {
   exit 2
 }
 
-# What a live --await-memory run may still claim: its cap less the anonymous memory it already
-# holds, which MemAvailable no longer counts. A scope that cannot be read holds
-# nothing, so the whole cap stays reserved.
+# What a live --await-memory run may still claim: its cap less the anonymous
+# memory it already holds, which MemAvailable no longer counts. A scope that
+# cannot be read holds nothing, so the whole cap stays reserved.
 unclaimed() { # unclaimed <run dir>
   local c cg used=0 left
   c=$(cat "$1/memory")
@@ -101,8 +101,8 @@ unclaimed() { # unclaimed <run dir>
   echo $((left > 0 ? left : 0))
 }
 
-# Measures what admission compares: free memory, what live runs can still claim
-# (reserved) and who holds it (held). Sets all three in the caller's scope, so a
+# Measures what admission compares: free memory, what the reserving runs can
+# still claim (reserved) and who holds it (held). Sets all three in the caller's scope, so a
 # caller declares them local. Only a run launched with --await-memory reserves
 # (#2988): those are the heavy jobs that must not all grow to their caps at
 # once. Drains, board and serve runs never grow towards theirs, and what they
