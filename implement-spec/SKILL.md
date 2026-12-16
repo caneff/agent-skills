@@ -188,8 +188,9 @@ slices) and take the resume path, never `runfile.py start`.
 6. **Full re-exploration fires on one trigger**: a landing whose diff touched
    a **hub** — a file two or more candidates' closures share
    (`loop.py hub`). Every other landing gets step 5 and nothing more.
-7. **Box check before every dispatch** — read `uptime` and `free -g`, and
-   pass the committed `ulimit -v` GB to `loop.py dispatch` as `--committed-gb`:
+7. **Box check before every dispatch** — `loop.py dispatch` runs it, so
+   read neither `uptime` nor `free` for it. Pass it the committed `ulimit -v`
+   GB as `--committed-gb`:
    the sum of the `ulimit -v` caps of the jobs now running on the box, 0 when
    none, not `free -g`'s `used`. `loop.py dispatch` weighs every
    worker the tick would start, takes only as many as the box has room for,
@@ -207,13 +208,17 @@ slices) and take the resume path, never `runfile.py start`.
    anyway. A slot is budgeted at its **peak**, not its steady state (#933):
    `references/loop.md` § The box check, and `loop.py dispatch` prints the
    `peak:` line that goes in the status line
-   (`references/liveness-rules.md` § Liveness). `loop.py box` takes
-   `--live <n>`, the workers already running; omitting it is refused.
-8. Dispatch and merge through
-   `implement/references/dispatch.md` § Dispatch, which
-   claims the clump and starts the worker, passing `--run <run-id>` on
-   every `implement-dispatch`: run the `command` line `loop.py
-   dispatch` prints under each pick, which carries it;
+   (`references/liveness-rules.md` § Liveness). `loop.py box --live <n>
+   --committed-gb <g>` is the same check for a subagent you start outside a
+   dispatch (a fix or review worker), `<n>` the workers already running.
+8. **Dispatch in one call.** `loop.py dispatch --start subagent` (a spec with
+   more than one slice) or `--start pane` (a one-slice spec) picks, and runs
+   each pick's `implement-dispatch`, `--clump` and `--run` included; `pane`
+   also registers each worker in the run file. A `subagent` pick is
+   registered after its `Agent` call (`references/subagent-slice.md`).
+   Dispatch and merge through
+   `implement/references/dispatch.md` § Dispatch, what that
+   `implement-dispatch` does and refuses;
    `implement/references/merge.md` § The merge,
    which merges and cleans up, is the controller's own step there. A dispatch
    that exits **69** is at a cap (the box's session cap, or the repo's declared worker cap), not a failure:
@@ -225,16 +230,17 @@ slices) and take the resume path, never `runfile.py start`.
    When two in-flight branches turn out to touch
    the same files, the collision procedure, the closure defect it implies,
    and the rule that every outstanding worker question is answered **before**
-   cleanup: [`references/merge-tail.md`](references/merge-tail.md). Register
-   each dispatched clump with
-   `runfile.py clump` — its workspace and its worker's herdr agent name, or
-   step 1's resume has nothing to re-announce to — each landing with
-   `runfile.py land`, each clump that finishes with no landing of its own
+   cleanup: [`references/merge-tail.md`](references/merge-tail.md). A clump
+   the run file does not hold leaves step 1's resume nothing to re-announce
+   to, so act on any `NOT registered` line. Record each clump that finishes with no landing of its own
    (its ticket found already fixed on `main`) with
    `runfile.py close <run-id> --clump <n> --reason <text>`, never
    a `land` at `main`'s tip (why, and the recovery when one was recorded:
-   `references/run-file.md`), and each "PR up" with `runfile.py pr-up <run-id>
-   --clump <n> --pr <n>` as it arrives, for `references/liveness-rules.md` §
+   `references/run-file.md`). On each "PR up", one call runs the mechanical
+   checks, `loop.py pr-check <run-id> --clump <n> --pr <n> --seam-run-at
+   <sha>` (the report's `Seam run at:` line; leave the flag out when it has
+   none), and record the PR with `runfile.py pr-up <run-id>
+   --clump <n> --pr <n>` in the same turn, for `references/liveness-rules.md` §
    Liveness, so a
    restart can pick the run back up with nothing transcribed by hand. The
    controller clears the
@@ -251,7 +257,10 @@ slices) and take the resume path, never `runfile.py start`.
    [`references/subagent-slice.md`](references/subagent-slice.md): it changes
    this step's lines. A one-slice spec's slice takes the pane path above.
 
-9. **Wait on the wake, and sweep on an idle one.** The loop waits by being
+9. **Wait on the wake, and sweep pane workers on an idle one** (a subagent
+   has no pane, so a run of subagent slices has nothing to sweep). A
+   `job-run` wake carries the end of the job's output: read no file for what
+   it shows. The loop waits by being
    idle, never inside a tool call: a controller in one hears no worker until
    it returns. What it trusts while it waits, in rank order, and the bounded
    backstop it runs when it wakes with nothing else to do:

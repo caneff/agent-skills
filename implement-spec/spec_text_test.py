@@ -122,7 +122,7 @@ def test_loop_dispatches_a_slice_as_a_subagent():
         "--subagent",
         'isolation: "worktree"',
         "run_in_background: true",
-        "git worktree list",
+        "runfile.py clump <run-id>",
         "--agent <agent id>",
         "PRE_REPORT_TREE_ONLY=1 bash ~/.agents/skills/implement/pre-report-gate.sh HEAD",
         "Merge by `implement/references/merge.md`",

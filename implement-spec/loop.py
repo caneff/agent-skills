@@ -6,6 +6,9 @@ memory:
     python3 implement-spec/loop.py seat
     python3 implement-spec/loop.py box [--processes <n>] --committed-gb <g>
     python3 implement-spec/loop.py sweep --run <run-id> | --workers <clumps.json>
+    python3 implement-spec/loop.py dispatch ... [--start pane|subagent]   (`start.py`)
+    python3 implement-spec/loop.py pr-check <run-id> --clump <n> --pr <n>   (`pr_check.py`)
+    python3 implement-spec/loop.py tail <run-id> --clump <n> --sha <sha>    (`tail.py`)
 
 The judgment steps stay in the skill. What lives here is what a run got wrong
 by hand: which clumps are dispatchable once the live workspaces are excluded,

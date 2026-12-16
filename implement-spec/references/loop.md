@@ -225,6 +225,19 @@ Before every dispatch, not once at the start: the box is shared, and the
 process that puts it over the cap is as likely to be another agent's as this
 run's.
 
+## The commands four runs never called
+
+The count behind #2861 (`docs/research/2026-12-15-spec-controller-token-share.md`)
+found no call of four:
+
+- `loop.py box`: `loop.py dispatch` runs the same check. Step 7 asked for
+  `uptime` and `free` by hand and named `box` only in passing.
+- `loop.py sweep`: it probes herdr panes, and every slice of those runs was a
+  subagent, which it reports `not probed`. It is for pane workers.
+- `loop.py landing`: only `merge-tail.md` named it, not the step a controller
+  was on. `loop.py tail` now holds its gate.
+- `runfile.py resume`: the restart path, and those runs had no restart.
+
 ## What resume owes each worker
 
 A WSL restart renames every Claude session, and every worker's brief
