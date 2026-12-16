@@ -16,6 +16,8 @@ export const job = (pid: string, status: [number, string], more: Partial<Job> = 
 export const ALIVE: [number, string] = [10, 'alive hunt pid=100 last=x']
 export const DONE: [number, string] = [0, 'finished hunt rc=0 cause=exit ended=2026-10-13T00:00:00Z']
 
+export const ended = (n: string, rc = 0, cause = 'exit'): [number, string] => [0, `finished ${n} rc=${rc} cause=${cause} ended=t`]
+
 export const world = (on: any) => {
   const jobs: Record<string, Job> = {}
   const at = (name: string): Job => jobs[name] ?? (() => { throw new Error(`no job ${name}`) })()

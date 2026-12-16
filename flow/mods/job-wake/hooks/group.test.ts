@@ -1,6 +1,6 @@
 // Runs started under one `--group`.
 import { test, expect } from 'claude-code/testing'
-import { JOBS, POLL, ALIVE, DONE, START, job, world, bash } from './harness'
+import { JOBS, POLL, ALIVE, DONE, START, job, world, bash, ended } from './harness'
 
 const shard = ($: any, w: ReturnType<typeof world>, names: string[]) =>
   bash($, w, { command: 'for i in 0 1 2; do job-run --group shards -- hb & done', run_in_background: true }, () => {
@@ -8,7 +8,6 @@ const shard = ($: any, w: ReturnType<typeof world>, names: string[]) =>
       w.jobs[n] = job(String(100 + i), ALIVE, { group: 'shards' })
     })
   })
-const ended = (n: string, rc = 0): [number, string] => [0, `finished ${n} rc=${rc} cause=exit ended=t`]
 
 test('a group wakes once, when its last member ends, naming the group and every member', async ($, on) => {
   const w = world(on)

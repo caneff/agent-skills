@@ -1,8 +1,7 @@
 // What of a wake the user sees and what only the model reads (#2972).
 import { test, expect } from 'claude-code/testing'
-import { JOBS, POLL, ALIVE, START, job, world, bash } from './harness'
+import { JOBS, POLL, ALIVE, START, job, world, bash, ended } from './harness'
 
-const ended = (n: string, rc = 0, cause = 'exit'): [number, string] => [0, `finished ${n} rc=${rc} cause=${cause} ended=t`]
 
 test('a wake shows one line; the appended row holds the matched line, progress path and tail', async ($, on) => {
   const w = world(on)
@@ -79,13 +78,25 @@ test('a dropped group wake appends one row though another member ended before th
   expect(w.rows.length).toBe(1)
 })
 
-test('after a reload a row already appended is not appended again, and the wake is still submitted', async ($, on) => {
+test('a row marker left on disk does not stop a restarted mod appending the row again', async ($, on) => {
   const w = world(on)
   w.jobs.hunt = job('100', ended('hunt'), { markers: { 'row-end': '100' } })
   await $.session.start({ cwd: '/repo', surface: null, isInteractive: false })
   await w.clock.advance(POLL)
+  expect(w.order).toEqual(['append', 'submit'])
+})
+
+test('a dropped failure-line wake is retried without appending a second row', async ($, on) => {
+  const w = world(on)
+  await bash($, w, START, () => {
+    w.jobs.hunt = job('100', ALIVE, { progress: ['t Killed'] })
+  })
+  w.faults.drop = 'blocked by a hook'
+  await w.clock.advance(POLL * 3)
+  w.faults.drop = undefined
+  await w.clock.advance(POLL)
   expect(w.prompts.length).toBe(1)
-  expect(w.rows).toEqual([])
+  expect(w.rows.length).toBe(1)
 })
 
 test('the failure-line wake and the end wake of one run each append their own row', async ($, on) => {
