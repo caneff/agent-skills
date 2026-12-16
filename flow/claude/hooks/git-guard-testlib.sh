@@ -83,6 +83,16 @@ copy_hooks() {
     "$here/git-guard-read.py" "$here"/footgun_*.py "$1/"
 }
 
+# run_without_reader <run args...>: `run` against a copy of the guard that has
+# no git-guard-read.py.
+run_without_reader() {
+  rm -rf "$tmp/noreader"; mkdir -p "$tmp/noreader"
+  copy_hooks "$tmp/noreader"
+  rm -f "$tmp/noreader/git-guard-read.py"
+  local hook="$tmp/noreader/block-dangerous-git.sh"
+  run "$@"
+}
+
 # An owned fork checkout ($fork), an owned non-fork ($solo) and the repo table
 # the gh stub answers from; STUB_REPOS and STUB_LOGIN are exported for them.
 make_fork_fixtures() {

@@ -164,7 +164,7 @@ merge_base_is_owned() { # <dir>
       PR_WHY="no origin remote and no gh default in the checkout"
       return 3
     fi
-    standalone_fork "$1" && { origin_base_is_owned "$1"; return; }
+    standalone_fork "$1" && { url_is_owned "$(git -C "$1" remote get-url origin 2>/dev/null)"; return; }
   fi
   default_bases_are_owned "$1"
 }
@@ -253,8 +253,8 @@ every_run_names_its_repo() { # <regex>
 # `cd <absolute path> &&`. 3, PR_WHY saying why, when it cannot be told.
 gh_dir() {
   GH_DIR=.
-  runs_cd "$SCAN" || return 0
-  command_views
+  read_command_text
+  runs_cd "$COMMAND_TEXT" || return 0
   # A shell handed text can cd again inside quotes, and a lone `&` runs the
   # leading cd in a background shell, leaving gh in the session directory.
   PR_WHY="a cd beside text handed to a shell"

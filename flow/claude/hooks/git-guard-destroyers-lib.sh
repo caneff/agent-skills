@@ -298,6 +298,11 @@ while IFS= read -r segment; do
 done < <(split_segments "$SCAN" | grep -e push)
 }
 
+flags_blocked() { # <what the flags do>
+  echo "BLOCKED: '$COMMAND' runs $1, read from git's flags. That part is the user's, not yours. HAND OFF: re-run the command without it, then give the user that git call, its own options and all, as a '! ' line to run themselves. Do not attempt it yourself." >&2
+  exit 2
+}
+
 # --- The same destroyers and force-push, by git's flags (#2859). ---
 # The checks above match adjacent text, so `clean -df`, `git -C <dir> branch -D`
 # and `push -uf` pass them. git-guard-read.py reads each git call's verb and
@@ -305,15 +310,15 @@ done < <(split_segments "$SCAN" | grep -e push)
 # included. A reader that does not answer blocks.
 check_git_flags() {
   local plain text=$SCAN mode="" found
-  plain=$(printf '%s' "$COMMAND" | tr -d "'\"\\\\")
+  plain=$(unquoted "$COMMAND")
   [[ "$plain" == *git* ]] && [[ "$plain" == *clean* || "$plain" == *branch* || "$plain" == *push* ]] || return 0
   command_views
   [ "$cmd_handed" != 1 ] || { text=$COMMAND mode=--handed; }
-  found=$(printf '%s' "$text" | python3 -I "$hooks_dir/git-guard-read.py" flags $mode 2>&1)
+  found=$(guard_read "$text" flags $mode)
   case "$found" in
     none) return 0 ;;
-    clean) destroyer_blocked "git clean -f" ;;
-    branch) destroyer_blocked "git branch -D" ;;
+    clean) flags_blocked "a forced 'git clean'" ;;
+    branch) flags_blocked "a forced 'git branch' delete" ;;
     push) force_push_blocked ;;
     *) echo "BLOCKED: could not scan '$COMMAND' for a destructive git flag: ${found##*$'\n'}" >&2
        exit 2 ;;

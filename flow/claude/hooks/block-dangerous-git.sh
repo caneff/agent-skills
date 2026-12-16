@@ -10,7 +10,8 @@
 #     itself, never as its parent (Chris, 2026-11-09: a fork he publishes from
 #     is his). A repo someone else owns is blocked, and the agent hands the
 #     user the push and PR lines to run themselves: the outward-facing step is
-#     the user's. A push whose target cannot be told (a `cd` other than a leading `cd <absolute path> &&`,
+#     the user's. A push whose target cannot be told (a `cd` other than a
+#     leading `cd <absolute path> &&`,
 #     a comment, a
 #     word that is no remote) is refused. The ownership lookup FAILS CLOSED:
 #     gh erroring, the network being down or the owned-owners list being
@@ -26,9 +27,9 @@
 #     checkout's base (a fork's parent, except a standalone fork, #1716, per
 #     flow/claude/WORKFLOW.md § Gate 1) and every repo the line names are the
 #     user's, blocked everywhere else. A merge naming no repo is judged in the
-#     checkout gh runs in (the session's, or one leading
-#     `cd <absolute path> &&`), and refused when that cannot be told or it has
-#     neither an origin nor a resolved gh default (#2855). Only the command is matched, not the
+#     checkout gh runs in (the session's, or one leading `cd <absolute path>
+#     &&`), and refused when that cannot be told or it has neither an origin
+#     nor a resolved gh default (#2855). Only the command is matched, not the
 #     phrase: quoted text (a grep pattern, a commit message) is data unless a
 #     shell runs it. The `ready-for-human` exception —
 #     the user merges that ticket's PR — is enforced by `/implement`'s prose,
@@ -57,14 +58,14 @@
 
 # Input that cannot be read is refused, never read as an empty command
 # (#2858). `jq -e` fails on empty input too.
-unread() { # <what failed>
+refuse_unread() { # <what failed>
   echo "BLOCKED: $1, so this guard cannot scan the command." >&2
   exit 2
 }
 INPUT=$(cat)
-command -v jq >/dev/null 2>&1 || unread "jq is not on PATH"
+command -v jq >/dev/null 2>&1 || refuse_unread "jq is not on PATH"
 COMMAND=$(printf '%s' "$INPUT" | jq -er '.tool_input.command | strings' 2>/dev/null) \
-  || unread "jq could not read a .tool_input.command string from the hook input"
+  || refuse_unread "jq could not read a .tool_input.command string from the hook input"
 
 # The libs resolve beside this file's real location: a hook run through a
 # link finds nothing beside the link. Without one of them a check is gone or no
@@ -122,21 +123,27 @@ split_segments() {
 # this hook cannot read. `git_target` accepts one literal leading
 # `cd <absolute path> &&` (`lead_cd_re`), for a push and for `gh pr create`.
 cd_re='(^|[;&|(`[:space:]])(cd|pushd)([[:space:]]|$)'
+# The text $1 with its quotes and backslashes dropped: a cheap gate's view.
+unquoted() { printf '%s' "$1" | tr -d "'\"\\\\"; }
+# git-guard-read.py's answer on the text $1, its errors included: a caller
+# takes anything but the answer it knows as a hit.
+guard_read() { # <text> <mode>...
+  printf '%s' "$1" | python3 -I "$hooks_dir/git-guard-read.py" "${@:2}" 2>&1
+}
 # Does the text $1 run a cd or pushd (#2847)? `cd_re` on the text without its
 # quotes is the cheap gate; the words then decide, so one inside quotes or a
-# comment is data. Text handed to a shell is read raw, and so is `$'...'`, whose
-# escaped quote the tokenizer does not read. A reader that does not answer
-# `none` counts as a cd.
+# comment is data. In text handed to a shell, or holding `$'...'` (whose
+# escaped quote the tokenizer does not read), any match of the gate counts. A
+# reader that does not answer `none` counts as a cd.
 runs_cd() { # <text>
   local plain
-  plain=$(printf '%s' "$1" | tr -d "'\"\\\\")
+  plain=$(unquoted "$1")
   printf '%s\n' "$plain" | grep -qE "$cd_re" || return 1
   command_views
   if [ "$cmd_handed" = 1 ] || [[ "$1" == *"\$'"* ]]; then
-    printf '%s\n' "$1" | grep -qE "$cd_re"
-    return
+    return 0
   fi
-  [ "$(printf '%s' "$1" | python3 -I "$hooks_dir/git-guard-read.py" cd 2>/dev/null)" != none ]
+  [ "$(guard_read "$1" cd)" != none ]
 }
 # A literal leading `cd <absolute path> &&` (#1900): the path bare, or in one
 # pair of quotes, with no expansion in it. Groups 2-4 are the path, 5 the rest.
@@ -161,8 +168,14 @@ lead_dir() {
   # with a `..` in it stays refused: realpath resolves `link/..` through the
   # link and bash's cd drops it as text, so the two would name different
   # checkouts.
-  LEAD="" rest=$SCAN
-  if [[ "$SCAN" =~ $lead_cd_re ]]; then
+  # A heredoc body fed to a shell runs too, so it is read with the rest.
+  local text=$SCAN
+  if [[ "$COMMAND" == *'<<'* ]]; then
+    read_command_text
+    text=$COMMAND_TEXT
+  fi
+  LEAD="" rest=$text
+  if [[ "$text" =~ $lead_cd_re ]]; then
     LEAD=${BASH_REMATCH[2]}${BASH_REMATCH[3]}${BASH_REMATCH[4]}
     rest=${BASH_REMATCH[5]}
     case "$LEAD" in

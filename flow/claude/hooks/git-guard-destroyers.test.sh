@@ -314,11 +314,9 @@ for cmd in "git clean -n" "git clean -dn" "git clean -n -d -f" "git push -o +not
     "git commit -m 'run git clean -df and git push -uf'"; do
   run "allowed: $cmd" 0 "$cmd"
 done
-rm -rf "$tmp/noreader"; mkdir -p "$tmp/noreader"
-copy_hooks "$tmp/noreader"
-rm -f "$tmp/noreader/git-guard-read.py"
-hook_saved=$hook; hook="$tmp/noreader/block-dangerous-git.sh"
-run "clean blocked when the flag reader cannot run" 2 "git clean -d" "for a destructive git flag"
-hook=$hook_saved
+run_without_reader "clean blocked when the flag reader cannot run" 2 "git clean -d" "for a destructive git flag"
+run "git clean --f blocked, the cause named" 2 "git clean --f" "a forced 'git clean'"
+run "git branch --delete --force blocked, the cause named" 2 "git -C /tmp branch --delete --force foo" \
+  "a forced 'git branch' delete"
 
 finish

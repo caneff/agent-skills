@@ -20,6 +20,7 @@ from footgun_shell import MAX_DEPTH, launched, scan_commands  # noqa: E402
 # Per verb, the short flag that takes a value (the rest of its group, else the
 # next word) and the long ones that take the next word.
 VALUE_SHORT = {"clean": "e", "branch": "u", "push": "o"}
+READ_VERBS = VALUE_SHORT.keys()
 VALUE_LONG = {
     "clean": {"--exclude"},
     "branch": {"--set-upstream-to"},
@@ -42,7 +43,7 @@ def run_commands(text):
 
 def changes_directory(words):
     words = launched(words)
-    while words and words[0] in ("builtin", "coproc"):
+    while words[:1] == ["builtin"]:
         words = launched(words[1:])
     if words[:1] == ["function"]:  # `function f { cd x; }`
         words = launched(words[3:] if words[2:3] == ["{"] else words[2:])
@@ -51,21 +52,21 @@ def changes_directory(words):
 
 def flags_of(verb, args):
     """(short flag letters, long options, operands) of a git `verb`'s args."""
-    short, long, operands, is_value = set(), [], [], False
+    short, long, operands, next_is_value = set(), [], [], False
     for i, w in enumerate(args):
-        if is_value:
-            is_value = False
+        if next_is_value:
+            next_is_value = False
         elif w == "--":
             operands += args[i + 1 :]
             break
         elif w.startswith("--"):
             long.append(w.partition("=")[0])
-            is_value = w in VALUE_LONG[verb]
+            next_is_value = w in VALUE_LONG[verb]
         elif w.startswith("-") and len(w) > 1:
             for j, c in enumerate(w[1:], 1):
                 short.add(c)
                 if c == VALUE_SHORT[verb]:
-                    is_value = j == len(w) - 1
+                    next_is_value = j == len(w) - 1
                     break
         else:
             operands.append(w)
@@ -74,14 +75,14 @@ def flags_of(verb, args):
 
 def has_long(long, name):
     """Is `name`, or an abbreviation git may take for it, among `long`?"""
-    return any(len(o) > 3 and name.startswith(o) for o in long)
+    return any(len(o) > 2 and name.startswith(o) for o in long)
 
 
 def destroys(words):
     """`clean`, `branch` or `push` when `words` run git to destroy work or to
     force a push, else None."""
     call = git_call(words)
-    if not call or call[1] not in VALUE_SHORT:
+    if not call or call[1] not in READ_VERBS:
         return None
     _, verb, args = call
     short, long, operands = flags_of(verb, args)

@@ -129,13 +129,16 @@ for real in "cd /tmp && git push origin main" "true && pushd /tmp && git push or
   run "push with a second, real cd blocked: $real" 2 "cd $repo && $real" "a cd or pushd"
 done
 # A reader that cannot run must not read as a command with no cd in it.
-rm -rf "$tmp/noreader"; mkdir -p "$tmp/noreader"
-copy_hooks "$tmp/noreader"
-rm -f "$tmp/noreader/git-guard-read.py"
-hook_saved=$hook; hook="$tmp/noreader/block-dangerous-git.sh"
-run "push blocked when the cd reader cannot run" 2 \
-  "cd $repo && git commit -m 'see cd notes' && git push origin main" "BLOCKED"
-hook=$hook_saved
+# `create`, so the flag reader, which blocks a push on its own, never runs.
+run_without_reader "create blocked when the cd reader cannot run" 2 \
+  "cd $repo && git commit -m 'see cd notes' && gh pr create --fill" "cannot tell its base"
+# A cd right after the quote of text handed to a shell, or in a heredoc fed to
+# one, still runs.
+for real in "sh -c \"cd /tmp && git push origin main\"" "bash -c 'cd /tmp && git push origin main'" \
+    "sh -c \"cd /tmp && gh pr merge 12\"" "bash -c 'cd /tmp && gh pr create --fill'" \
+    $'bash <<EOS\ncd /tmp\ngh pr merge 12\nEOS' $'bash <<EOS\ncd /tmp\ngh pr create --fill\nEOS'; do
+  run "a cd handed to a shell blocked: $real" 2 "$real" "cannot tell"
+done
 
 # Input the guard cannot read is refused, never read as no command (#2858).
 # raw_input <name> <want-exit> <stdin> [<PATH> [<substring of the output>]]
