@@ -261,9 +261,9 @@ repos whose origin owner is the `gh` login or on the owned-owners list
 
 ## Progress lines
 
-Beside the bundle lines above, drain writes where it is and what it waits for, so a reader (the
-drain board, `/drain status`, a session) can tell a slow drain from a stuck one. Two forms, each
-one flushed line through the same writer (`drain_shell.say_where`):
+Drain writes where it is and what it waits for, so a reader (the drain board, `/drain status`,
+a session) can tell a slow drain from a stuck one. Two forms, each one line through
+`drain_shell.say_where`:
 
 ```
 step: <step> <branch>[  until <UTC> (<limit>)]
