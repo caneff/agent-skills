@@ -13,6 +13,9 @@ from pathlib import Path
 
 COUNTS_TTL_SECONDS = 90
 GH_AT_A_TIME = 2  # eight in parallel broke a 256M cap in the prototype
+TICKET_TTL_SECONDS = 120
+EXCERPT = 400
+GH_SLOTS = threading.BoundedSemaphore(GH_AT_A_TIME)  # ticket views share the cap
 LINE = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) (.*)$")
 
 
@@ -173,3 +176,71 @@ class CountsCache:
             old = self.data.get(path, (0, None))[1]
             # A failed read keeps the last good answer, and is retried at the next ttl.
             self.data[path] = (time.time(), value if value is not None else old)
+
+
+def excerpt(text):
+    text = " ".join((text or "").split())
+    return text if len(text) <= EXCERPT else text[: EXCERPT - 1] + "\u2026"
+
+
+def fetch_ticket(path, number):
+    """`(ticket dict, None)` or `(None, why)` for issue `number` of the repo checked out at
+    `path`, from one `gh issue view`: title, state, labels, `blocked_by`, a body excerpt
+    and the last comment."""
+    try:
+        with GH_SLOTS:
+            done = subprocess.run(
+                [
+                    "gh",
+                    "issue",
+                    "view",
+                    str(number),
+                    "--json",
+                    "number,title,state,labels,blockedBy,body,comments",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+                cwd=path,
+            )
+        issue = json.loads(done.stdout) if done.returncode == 0 else None
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        issue = None
+    if not isinstance(issue, dict):
+        return None, f"gh could not read #{number}"
+    comments = issue.get("comments") or []
+    last = comments[-1] if comments else None
+    return {
+        "number": issue.get("number", number),
+        "title": issue.get("title", ""),
+        "state": issue.get("state", ""),
+        "labels": [x["name"] for x in issue.get("labels") or []],
+        "blocked_by": [x["number"] for x in issue.get("blockedBy") or []],
+        "excerpt": excerpt(issue.get("body")),
+        "last_comment": last
+        and {
+            "author": (last.get("author") or {}).get("login", ""),
+            "excerpt": excerpt(last.get("body")),
+        },
+    }, None
+
+
+class TicketCache:
+    """Ticket views per `(repo path, number)`, kept `ttl` seconds. A failed lookup is
+    not kept, so the next hover retries."""
+
+    def __init__(self, ttl=TICKET_TTL_SECONDS, fetch=fetch_ticket):
+        self.ttl, self.fetch = ttl, fetch
+        self.data, self.lock = {}, threading.Lock()
+
+    def get(self, path, number):
+        key = (path, number)
+        with self.lock:
+            stamp, value = self.data.get(key, (0, None))
+        if value is not None and time.time() - stamp <= self.ttl:
+            return value, None
+        value, why = self.fetch(path, number)
+        if value is not None:
+            with self.lock:
+                self.data[key] = (time.time(), value)
+        return value, why
