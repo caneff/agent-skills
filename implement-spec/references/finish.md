@@ -67,13 +67,18 @@ slices on it.
    issue closed; a `ready-for-human` spec hands Chris the merge line.
 
    **A spec with live checks: the integration PR is Chris's to merge**, and it
-   is the one merge Chris makes for the spec. When the spec or any slice
-   carries a "Live check after merge" item, the body's door line is `Door:
-   one-way: a live check is owed after merge (#<ticket>, ...)`, whatever a
-   revert could undo. `pr_settle.py --merge` then refuses it (exit 4), for
-   this run and for `drain` alike, and what follows is the one exception in
-   `implement/references/merge.md` § The merge. A slice PR into `spec-<n>` is
-   never held for it.
+   is the one merge Chris makes for the spec. Any PR whose ticket carries a
+   "Live check after merge" item — slice PRs included — writes `Door: one-way:
+   a live check is owed after merge (#<ticket>, ...)`, whatever a revert could
+   undo; the integration PR carries that line whenever the spec or any slice
+   does. A slice PR into `spec-<n>` is never held for its door (#2503), and
+   marking those slice PRs one-way lets `pr_settle.py --merge` refuse a
+   `Door: two-way` integration PR mechanically too. On the integration PR,
+   `pr_settle.py --merge` exits 4 for a session controller and `drain` alike:
+   a session controller follows `implement/references/merge.md` § The merge,
+   handing Chris the merge and deploy lines only and cleaning up after he
+   merges; `drain` follows `drain/CONTRACT.md` (it hands Chris the cleanup
+   line too, since no session stays open to wake on his merge).
 
 A one-slice spec gets no integration branch (ruling 3a): its slice branches
 from and lands on the default branch with its own review wave, as a lone

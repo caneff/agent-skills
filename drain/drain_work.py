@@ -152,7 +152,8 @@ def announce(ctx, anchor, tickets):
 
 def chris_lines(ctx, branch, view):
     """The merge, deploy and cleanup lines of a PR handed to Chris to merge
-    (`implement/references/merge.md` § The merge, the one exception)."""
+    (`drain/CONTRACT.md`; no live controller session stays open to run
+    cleanup after his merge)."""
     root = shlex.quote(ctx.root)
     return (
         "Nothing failed, the merge is yours: "

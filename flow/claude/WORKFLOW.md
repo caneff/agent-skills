@@ -189,8 +189,8 @@ like any code, in the code lane, with one exception: a ticket whose proof needs
 a live session or Chris's eye (a hook's effect on a running turn, a team
 session, a launch wrapper) stays `ready-for-human`. A worker can still build
 that ticket's script and tests, but the live check is Chris's. A slice of a
-spec is the exception: when the live check is its only human part it is
-`ready-for-agent` and carries a "Live check after merge" item
+multi-slice spec is the exception: when the live check is its only human part
+it is `ready-for-agent` and carries a "Live check after merge" item
 (`to-tickets/SKILL.md`). Work outside any repo, such as the user crontab, also
 stays Chris's.
 

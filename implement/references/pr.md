@@ -104,8 +104,10 @@ The body has these sections and nothing else:
     (the rig, hooks, global settings); **large** reaches anyone or anything
     outside (other people, a published package, an outside service).
 
-  A spec's integration PR with a live check owed is one-way for that reason
-  alone (`implement-spec/references/finish.md` step 5).
+  A PR whose ticket (or spec, for an integration PR) carries a "Live check
+  after merge" item is one-way for that reason alone — slice PRs included,
+  so the integration PR's hold is enforced mechanically
+  (`implement-spec/references/finish.md` § The integration branch step 5).
 
   Code reads only the `Door:` value; the reason and the size are for the
   reader. A PR with no bare `Door: two-way` line, or with any other `Door:`
