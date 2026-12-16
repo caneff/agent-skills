@@ -51,7 +51,13 @@ def test_record_bundle_files_results_resets_failures_and_hands_a_failed_bundle_t
     prog = drain.Progress(None)
     prog.started.append(1)
     prog.failures = 1
-    ok = {"outcome": drain_finish.MERGED, "tickets": [1], "via": "PR #9", "sha": "abc"}
+    ok = {
+        "outcome": drain_finish.MERGED,
+        "tickets": [1],
+        "via": "PR #9",
+        "sha": "abc",
+        "note": "",
+    }
     assert drain.record_bundle(ctx, prog, 1, drain_config.TICKET, [ok], None) is None
     assert (prog.merged, prog.done, prog.failures, prog.started) == ([ok], 1, 0, [])
     assert (
