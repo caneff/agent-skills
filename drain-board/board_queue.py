@@ -11,9 +11,8 @@ import board_actions
 import board_state
 
 MEMORY_REFUSAL = "not enough free memory"  # job-run-admit.sh's refusal, exit 1
-LOCK = (
-    threading.Lock()
-)  # one start at a time: a request thread and the advancing thread
+# One start at a time: a request thread and the advancing thread.
+LOCK = threading.Lock()
 
 
 def queue_file():
@@ -21,13 +20,34 @@ def queue_file():
     return Path(base).expanduser() / "queue.json"
 
 
+class QueueUnreadable(Exception):
+    """The queue file exists and cannot be read as a list of paths. Nothing overwrites
+    it: the message names the file, for Chris to repair or remove."""
+
+
 def read():
-    """The queued repo paths, first to start first; empty when the file is absent or unreadable."""
+    """The queued repo paths, first to start first; empty when there is no queue file.
+    Raises `QueueUnreadable` for a file that exists and does not read as a list of paths,
+    so a write never replaces a queue it could not read."""
+    path = queue_file()
     try:
-        queued = json.loads(queue_file().read_text())
-    except (OSError, ValueError):
+        queued = json.loads(path.read_text())
+    except FileNotFoundError:
         return []
-    return [p for p in queued if isinstance(p, str)] if isinstance(queued, list) else []
+    except (OSError, ValueError) as err:
+        raise QueueUnreadable(f"cannot read the Drain all queue {path}: {err}") from err
+    if not (isinstance(queued, list) and all(isinstance(p, str) for p in queued)):
+        raise QueueUnreadable(f"the Drain all queue {path} is not a list of paths")
+    return queued
+
+
+def peek():
+    """`read()` for the page's view: an unreadable queue shows as none queued, and the
+    next Drain all or advance names it."""
+    try:
+        return read()
+    except QueueUnreadable:
+        return []
 
 
 def write(queued):
@@ -49,22 +69,25 @@ def drain_all(rows):
     result = {"started": [], "queued": [], "refused": []}
     with LOCK:
         waiting = read()
+
+        def wait_for_memory(path):
+            if path not in waiting:
+                waiting.append(path)
+            result["queued"].append(path)
+
         full = False
         for path in board_state.drain_all_plan(rows):
             if full:  # job-run said no for memory: the rest wait, in order, untried
-                if path not in waiting:
-                    waiting.append(path)
-                result["queued"].append(path)
+                wait_for_memory(path)
                 continue
             code, text = board_actions.start_drain(path)
             if code == 200:
-                waiting = [p for p in waiting if p != path]
+                if path in waiting:
+                    waiting.remove(path)
                 result["started"].append(path)
             elif memory_refused(code, text):
                 full = True
-                if path not in waiting:
-                    waiting.append(path)
-                result["queued"].append(path)
+                wait_for_memory(path)
             else:
                 result["refused"].append({"repo": path, "text": text})
         write(waiting)
@@ -73,8 +96,9 @@ def drain_all(rows):
 
 def advance():
     """Try the queued repos in order. One `job-run` accepts and the next is tried; one it
-    refuses for memory stops the pass with the rest kept; any other refusal (a drain
-    already live there, a repo no longer listed) drops that repo. Returns the repos started."""
+    refuses for memory, or a job-run that could not be run or did not answer, stops the
+    pass with the rest kept; any other refusal (a drain already live there, a repo no
+    longer listed) drops that repo. Returns the repos started."""
     started = []
     with LOCK:
         waiting = read()
@@ -83,7 +107,7 @@ def advance():
         keep = list(waiting)
         for path in waiting:
             code, text = board_actions.start_drain(path)
-            if memory_refused(code, text):
+            if memory_refused(code, text) or code in (502, 503, 504):
                 break
             keep.remove(path)
             if code == 200:

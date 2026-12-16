@@ -94,15 +94,16 @@ def say(text):
 
 
 def utc_in(seconds):
-    """The UTC time `seconds` from now, as `2026-12-15T10:00:00Z`: a deadline in a progress line
-    is absolute, so a reader needs no clock of its own."""
+    """The UTC time `seconds` from now, as `2026-12-15T10:00:00Z`: a deadline
+    in a progress line is absolute, so a reader needs no clock of its own."""
     when = datetime.fromtimestamp(time.time() + seconds, UTC)
     return when.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def say_where(kind, what, branch, limit=None, seconds=None):
-    """The progress line of a step drain enters (`kind` `step`) or of a change it sees in its
-    worker (`worker`): `<kind>: <what> <branch>`, then `  until <UTC> (<limit>)` when a deadline
-    applies (`drain/CONTRACT.md` § Progress lines)."""
+    """The progress line of a step drain enters (`kind` `step`) or of a change
+    it sees in its worker (`worker`): `<kind>: <what> <branch>`, then
+    `  until <UTC> (<limit>)` when a deadline applies (`drain/CONTRACT.md`
+    § Progress lines)."""
     until = "" if limit is None else f"  until {utc_in(seconds)} ({limit})"
     say(f"{kind}: {what} {branch}{until}")

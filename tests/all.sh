@@ -3,7 +3,8 @@
 # files, no per-file special cases: `*.test.sh` runs under bash, `*_test.py`
 # runs as `uv run --locked pytest <file>` (the tools pinned by pyproject.toml
 # and uv.lock), `*.test.mjs` runs under `node --test` through
-# `tests/lane-node.sh` (jsdom is a pinned dev dependency, #2870), each `Cargo.toml` runs `cargo test`, and each mod folder under
+# `tests/lane-node.sh` (jsdom is a pinned dev dependency, #2870), each
+# `Cargo.toml` runs `cargo test`, and each mod folder under
 # `flow/mods/` runs `claude plugin test <folder>`. The lint gate is one such
 # suite, `tests/ruff.test.sh` (#2067), and the shell gate is another,
 # `tests/shellcheck.test.sh` (#2068); a narrowed run hands each its base as

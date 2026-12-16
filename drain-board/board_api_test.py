@@ -12,6 +12,7 @@ from pathlib import Path
 
 import board_server
 import pytest
+from board_testlib import EventStream, counted_state
 
 FAKE_GH = """#!/usr/bin/env python3
 import os, sys
@@ -59,6 +60,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setenv("DRAIN_BOARD_JOBS_DIR", str(jobs))
     monkeypatch.setenv("DRAIN_BOARD_REPOS", str(tmp_path / "REPOS.md"))
     monkeypatch.setenv("DRAIN_BOARD_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("DRAIN_LOG_DIR", str(tmp_path / "drainlogs"))
 
     class World:
         pass
@@ -95,16 +97,10 @@ def get(world):
     port = server.server_address[1]
 
     def fetch(path="/api/state"):
-        for _ in range(100):
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}") as r:
-                body = r.read()
-            if not path.startswith("/api/state"):
-                return body
-            state = json.loads(body)
-            if all(r["ready"] is not None for r in state["rows"]):
-                return state
-            time.sleep(0.05)
-        raise AssertionError("counts never arrived")
+        if path.startswith("/api/state"):
+            return counted_state(port, path)
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}") as r:
+            return r.read()
 
     fetch.port = port
     yield fetch
@@ -209,7 +205,8 @@ def test_a_drain_whose_repo_is_not_listed_gets_its_own_row(world, get, tmp_path)
 def test_a_handed_bundle_and_a_failed_drain_each_make_a_needs_you_card(
     world, get, tmp_path
 ):
-    log = tmp_path / "seam.log"
+    log = tmp_path / "drainlogs" / "implement-5-seam-red-1.log"  # where drain keeps it
+    log.parent.mkdir()
     log.write_text("red")
     reason = (
         f"seam failed: log kept at {log}. Nothing failed, the merge is yours: "
@@ -234,6 +231,7 @@ def test_a_handed_bundle_and_a_failed_drain_each_make_a_needs_you_card(
     assert "selector_check.py deploy" in handed["deploy"]
     assert "merge-cleanup" in handed["cleanup"]
     assert handed["links"] == [str(log)]
+    assert get(f"/api/file?path={handed['links'][0]}") == b"red"
     failed = next(c for c in cards if c["kind"] == "failed")
     assert failed["reason"] == "stopped: 3 failures in a row"
     assert failed["merge"] == handed["merge"]
@@ -258,6 +256,23 @@ def test_a_job_whose_command_is_not_a_drain_is_ignored(world, get):
 
 def test_the_page_is_served(world, get):
     assert b"Drain board" in get("/")
+
+
+def test_a_drain_whose_status_job_run_cannot_give_is_unknown_never_finished(world, get):
+    world.issues("alpha", [{"labels": label("ready-for-agent"), "blockedBy": []}])
+    world.drain(  # no exit file, and the fake job-run has no answer for it
+        "drain-alpha",
+        world.repos["alpha"],
+        [
+            (stamp(0.001), "bundle started: #4 Fix it  pane a"),
+            (stamp(0.001), "step: build implement-4"),
+        ],
+    )
+    drain = row(get(), "alpha")["drain"]
+    assert drain["state"] == "unknown"
+    assert drain["bundle"]["tickets"] == [4]
+    assert drain["wait"]["step"] == "build"
+    assert board_server.board_state.drain_all_plan(get()["rows"]) == []
 
 
 def test_a_file_under_agent_jobs_is_served(world, get):
@@ -294,25 +309,9 @@ def test_a_request_with_a_foreign_host_is_refused(world, get):
 def events(world):
     server = board_server.make_server(port=0, tick=0.05, counts_every=1000)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    conns, buffer = [], [b""]
-
-    def next_event(timeout=5):
-        """The next `data:` event's JSON; `socket.timeout` when none arrives in `timeout`."""
-        if not conns:  # connect on the first read, after the test built its world
-            sock = socket.create_connection(("127.0.0.1", server.server_address[1]))
-            sock.sendall(
-                f"GET /api/events HTTP/1.1\r\nHost: 127.0.0.1:{server.server_address[1]}\r\n\r\n".encode()
-            )
-            conns.append(sock)
-        conns[0].settimeout(timeout)
-        while b"\n\n" not in buffer[0].split(b"\r\n\r\n", 1)[-1]:
-            buffer[0] += conns[0].recv(65536)
-        event, _, buffer[0] = buffer[0].split(b"\r\n\r\n", 1)[-1].partition(b"\n\n")
-        return json.loads(event.decode().removeprefix("data: "))
-
-    yield next_event
-    for sock in conns:
-        sock.close()
+    stream = EventStream(server.server_address[1])
+    yield stream
+    stream.close()
     server.shutdown()
 
 
@@ -491,12 +490,13 @@ def test_ticket_returns_the_hovercard_fields_and_caches_the_lookup(
 
 def test_ticket_for_a_failed_lookup_is_an_error_body_not_a_traceback(world, get):
     alpha = world.repos["alpha"]
-    for query in (
-        f"/api/ticket?repo={alpha}&number=99",
-        f"/api/ticket?repo={alpha}&number=x",
-        "/api/ticket?repo=/etc&number=1",
+    for query, code in (
+        (f"/api/ticket?repo={alpha}&number=99", 502),
+        (f"/api/ticket?repo={alpha}&number=x", 400),
+        (f"/api/ticket?repo={alpha}&number=%C2%B2", 400),  # a digit, not an ASCII one
+        ("/api/ticket?repo=/etc&number=1", 400),  # gh never runs in an unknown repo
     ):
         with pytest.raises(urllib.error.HTTPError) as err:
             get(query)
-        assert err.value.code in (400, 502)
+        assert err.value.code == code, query
         assert "error" in json.loads(err.value.read())

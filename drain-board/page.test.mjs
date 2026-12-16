@@ -42,11 +42,6 @@ test("a row without counts yet shows an ellipsis, not zero", () => {
 });
 
 const page = () => new JSDOM(readFileSync(new URL("./page.html", import.meta.url), "utf8"), { url: "http://127.0.0.1:4790/" });
-const stub = (state, tickets = {}) => async (url) => {
-  if (url.startsWith("/api/ticket")) return { json: async () => tickets[new URL(url, "http://x").searchParams.get("number")] ?? { error: "gh could not read it" } };
-  assert.equal(url, "/api/state");
-  return { json: async () => state };
-};
 // A stub EventSource: `emit(state)` delivers an event, `drop()` is the browser giving up.
 const streams = [];
 class StubSource {
@@ -254,6 +249,17 @@ test("Drain all posts with the token and says which repos started and which are 
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(posts, ["tok"]);
   assert.equal(doc.querySelector("#action-message").textContent, "started b; queued a");
+});
+
+test("Drain all before the counts arrive says the counts are unread, not that nothing is ready", () => {
+  const rows = [row("a", null), row("b", 0)];
+  assert.equal(drainAllMessage({ started: [], queued: [], refused: [] }, rows), "ticket counts not read yet for a");
+});
+
+test("a drain whose status job-run could not give keeps its Drain button disabled", () => {
+  const maybe = row("a", 1);
+  maybe.drain.state = "unknown";
+  assert.match(renderRow(maybe), /data-drain="\/r\/a" disabled/);
 });
 
 test("a queued repo shows its place, and an empty result says nothing to drain", () => {

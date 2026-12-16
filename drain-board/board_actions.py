@@ -6,20 +6,24 @@ import hmac
 import json
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 import board_sources
 
-ADMISSION_SECONDS = 3  # how long job-run gets to refuse before the start counts as made
+ADMISSION_SECONDS = 3  # the first wait for job-run's refusal, before asking its status
+LAUNCH_LOCK_SECONDS = 65  # job-run waits up to 60 s on its launch lock before admitting
 TOKEN_HEADER = "X-Board-Token"
+
+
+def local_hosts(port):
+    """The `Host` values the board answers to; its `Origin` is `http://` and one of these."""
+    return (f"127.0.0.1:{port}", f"localhost:{port}")
 
 
 def refusal(headers, port, token):
     """Why a POST must not run, or None when it came from the board's own page."""
-    if headers.get("Origin") not in (
-        f"http://127.0.0.1:{port}",
-        f"http://localhost:{port}",
-    ):
+    if headers.get("Origin") not in {f"http://{h}" for h in local_hosts(port)}:
         return "foreign Origin"
     if not hmac.compare_digest(headers.get(TOKEN_HEADER) or "", token):
         return "missing or wrong token"
@@ -36,7 +40,7 @@ def drain_command(repo):
         "--timeout",
         "0",
         "--memory",
-        "8G",
+        "3G",
         "--",
         "drain",
         "--repo",
@@ -44,30 +48,69 @@ def drain_command(repo):
     ]
 
 
+def unlisted(path):
+    """`(http_code, text)` refusing a path that is not a listed repo, else None. A
+    REPOS.md that cannot be read is said as such, not as an unlisted repo."""
+    try:
+        repos = board_sources.listed_repos()
+    except board_sources.ReposUnreadable as err:
+        return 503, str(err)
+    if str(path) not in {p for _, p in repos}:
+        return 404, f"{path} is not a listed repo"
+    return None
+
+
+def admission(proc, name):
+    """`"started"` once `job-run --status <name>` says the run is alive, job-run's exit
+    code when it ended first (a refusal), or `"silent"` when neither happened within
+    `LAUNCH_LOCK_SECONDS`. job-run can wait on its launch lock before it admits or
+    refuses, so a launch still running is not yet a start."""
+    give_up = time.monotonic() + LAUNCH_LOCK_SECONDS
+    wait = ADMISSION_SECONDS
+    while True:
+        try:
+            return proc.wait(timeout=wait)
+        except subprocess.TimeoutExpired:
+            pass
+        if board_sources.job_status(name) == "alive":
+            return "started"
+        if time.monotonic() > give_up:
+            return "silent"
+        wait = 1
+
+
 def start_drain(path):
     """Start a drain on the listed repo `path`, detached from the server. Returns
-    `(http_code, text)`: 200 once job-run accepted it, 409 with job-run's own words when it
-    refused (already live, not enough memory), 404 for a path that is not a listed repo."""
-    listed = {p for _, p in board_sources.active_repos()}
-    if path not in {str(p) for p in listed}:
-        return 404, f"{path} is not a listed repo"
-    # job-run's output is the drain's too: it goes to a file the child keeps open.
-    with tempfile.TemporaryFile("w+") as out:
-        proc = subprocess.Popen(
-            drain_command(path),
-            stdin=subprocess.DEVNULL,
-            stdout=out,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
+    `(http_code, text)`: 200 once job-run started it, 409 with job-run's own words when it
+    refused (already live, not enough memory), 404 for a path that is not a listed repo,
+    502 when job-run could not be run, 504 when it neither started nor refused."""
+    refused = unlisted(path)
+    if refused:
+        return refused
+    name = f"drain-{Path(path).name}"
+    # job-run says a refusal on stderr; the drain's own output, which job-run tees to
+    # stdout for the whole run, is not kept here: its progress file is the record.
+    with tempfile.TemporaryFile("w+") as err:
         try:
-            code = proc.wait(timeout=ADMISSION_SECONDS)
-        except subprocess.TimeoutExpired:
-            return 200, f"started drain-{Path(path).name}"
-        out.seek(0)
-        text = out.read().strip()
-    if code == 0:
-        return 200, text or f"started drain-{Path(path).name}"
+            proc = subprocess.Popen(
+                drain_command(path),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=err,
+                start_new_session=True,
+            )
+        except OSError as exc:
+            return 502, f"could not run job-run: {exc}"
+        code = admission(proc, name)
+        err.seek(0)
+        text = err.read().strip()
+    if code in ("started", 0):
+        return 200, f"started {name}"
+    if code == "silent":
+        return (
+            504,
+            f"job-run neither started nor refused {name} in {LAUNCH_LOCK_SECONDS} s",
+        )
     return 409, text or f"job-run refused with exit {code}"
 
 
@@ -105,15 +148,17 @@ def repo_workspace(path):
     return None
 
 
-def listed_repo(path):
-    return str(path) in {str(p) for _, p in board_sources.active_repos()}
+def triage_agent(path):
+    """The herdr agent name of the repo's triage session; Triage all watches for it."""
+    return f"triage-{Path(path).name}"
 
 
 def start_triage(path):
     """Open a Claude session running `/triage` on the listed repo `path`: a new tab in
     the repo's herdr workspace when it has one, else a new workspace. `(http_code, text)`."""
-    if not listed_repo(path):
-        return 404, f"{path} is not a listed repo"
+    refused = unlisted(path)
+    if refused:
+        return refused
     name = Path(path).name
     try:
         ws = repo_workspace(path)
@@ -134,7 +179,7 @@ def start_triage(path):
                 "workspace", "create", "--cwd", path, "--label", name, "--focus"
             )
         pane = made["root_pane"]["pane_id"]
-        agent = f"triage-{name}"
+        agent = triage_agent(path)
         herdr("agent", "start", agent, "--kind", "claude", "--pane", pane)
         herdr("agent", "prompt", agent, "/triage")
     except (RuntimeError, KeyError, TypeError) as err:
@@ -145,8 +190,9 @@ def start_triage(path):
 def focus_tab(path):
     """Focus the repo's herdr tab the way `flow/bin/herdr-focus-latest` does: the
     workspace first (what moves the visible client), then the agent in it."""
-    if not listed_repo(path):
-        return 404, f"{path} is not a listed repo"
+    refused = unlisted(path)
+    if refused:
+        return refused
     try:
         ws = repo_workspace(path)
         if ws is None:
@@ -174,26 +220,28 @@ def repo_of(body):
     return repo, None
 
 
-def handle(path, body, snapshot=None, triage=None):
+ONE_REPO = {
+    "/api/drain": start_drain,
+    "/api/triage": start_triage,
+    "/api/focus": focus_tab,
+}
+
+
+def handle(path, body, snapshot, triage):
     """Dispatch an authorised POST. Returns `(http_code, text)`. `snapshot` returns the
     board's state, which Drain all plans from; `triage` is the server's Triage all queue."""
-    if path in ("/api/triage-all", "/api/triage-next") and triage:
-        return triage.start_all() if path == "/api/triage-all" else triage.next()
+    if path == "/api/triage-all":
+        return triage.start_all()
+    if path == "/api/triage-next":
+        return triage.next()
     if path == "/api/drain-all":
         import board_queue  # board_queue starts drains through this module
 
-        return 200, json.dumps(board_queue.drain_all(snapshot()["rows"]))
-    if path == "/api/drain":
         try:
-            repo = json.loads(body or b"{}").get("repo")
-        except ValueError:
-            return 400, "body is not JSON"
-        if not isinstance(repo, str):
-            return 400, "no repo"
-        return start_drain(repo)
-    if path in ("/api/triage", "/api/focus"):
+            return 200, json.dumps(board_queue.drain_all(snapshot()["rows"]))
+        except (board_queue.QueueUnreadable, OSError) as err:
+            return 500, str(err)
+    if path in ONE_REPO:
         repo, error = repo_of(body)
-        if error:
-            return error
-        return (start_triage if path == "/api/triage" else focus_tab)(repo)
+        return error or ONE_REPO[path](repo)
     return 404, "not found"

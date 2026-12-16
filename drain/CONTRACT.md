@@ -277,11 +277,12 @@ time, `YYYY-MM-DDTHH:MM:SSZ`; `until` appears only where a deadline applies, aft
   steps, with the deadline each carries: `choose` (`chooser limit`), `build` (`wall clock`, once
   per wait on the worker), `PR checks` (`checks limit`), `seam` (`wall clock`), `live gate`,
   `merge`, `deploy` (`deploy limit`, written only when the repo declares a deploy), `cleanup`.
-  `live gate` is written only when the seam command's own output has a line starting `live gate`;
-  it is written when the run returns, since drain reads that output then, and a run whose output
-  has no such line is `seam` only.
-- `worker:` is written when the worker's state changes as drain looks at it, never for a repeated
-  look at an unchanged state. The states: `working` (`wall clock`; also an idle worker with live
+  `live gate` is written only when the seam command's own output has a line starting `live gate`:
+  drain looks at that output every second while the run runs and writes the line once, the first
+  time it sees one, and a run whose output has no such line is `seam` only.
+- `worker:` is written when the worker's state or its limit changes as drain looks at it, never
+  for a repeated look at an unchanged one: an idle worker still idle after its nudge gets a new
+  `idle` line with its new deadline. The states: `working` (`wall clock`; also an idle worker with live
   work in its workspace), `idle` and `blocked` (`idle grace, then nudge` for an idle worker not
   yet prompted, `idle grace, then hand over` for a blocked or already-prompted one) and `PR up`
   (no deadline). The `build` wait writes them, so each wait on a worker starts again from no

@@ -6,18 +6,24 @@ import re
 import urllib.error
 import urllib.request
 
+import board_actions
 import pytest
+from board_testlib import page_token
 
 RECORDING_JOB_RUN = """#!/usr/bin/env python3
-import os, sys
+import os, sys, time
 if sys.argv[1] == "--status":
     print("unknown")
     sys.exit(0)
 d = os.environ["FAKE_STATUS_DIR"]
 open(os.path.join(d, "calls"), "a").write(" ".join(sys.argv[1:]) + "\\n")
+print("the drain's own output")
+slow = os.path.join(d, "slow")
+if os.path.exists(slow):  # held on the launch lock before it answers
+    time.sleep(float(open(slow).read()))
 refusal = os.path.join(d, "refusal")
 if os.path.exists(refusal):
-    print(open(refusal).read().strip())
+    sys.stderr.write(open(refusal).read().strip() + "\\n")
     sys.exit(1)
 """
 
@@ -36,14 +42,16 @@ def recorder(world, tmp_path):
         def refuse(self, text):
             refusal.write_text(text)
 
+        def hold(self, seconds):
+            (tmp_path / "status" / "slow").write_text(str(seconds))
+
     return Recorder()
 
 
 def post(get, repo, token="from-page", origin="same", headers=None, path="/api/drain"):
     port = get.port
     if token == "from-page":
-        page = urllib.request.urlopen(f"http://127.0.0.1:{port}/").read().decode()
-        token = re.search(r'name="board-token" content="([^"]+)"', page).group(1)
+        token = page_token(port)
     sent = {"Content-Type": "application/json"}
     if token is not None:
         sent["X-Board-Token"] = token
@@ -97,10 +105,10 @@ def test_drain_runs_the_exact_job_run_line_named_for_the_checkout_directory(
     world, get, recorder
 ):
     for name in ("alpha", "beta"):
-        code, _ = post(get, world.repos[name])
-        assert code == 200
+        # the drain's own output is not the answer, nor kept by the board
+        assert post(get, world.repos[name]) == (200, f"started drain-{name}")
     assert recorder.lines() == [
-        f"--name drain-{n} --timeout 0 --memory 8G -- drain --repo {world.repos[n]}"
+        f"--name drain-{n} --timeout 0 --memory 3G -- drain --repo {world.repos[n]}"
         for n in ("alpha", "beta")
     ]
 
@@ -109,6 +117,31 @@ def test_a_job_run_refusal_reaches_the_page_verbatim(world, get, recorder):
     recorder.refuse("job-run: drain-alpha is already alive")
     code, text = post(get, world.repos["alpha"])
     assert (code, text) == (409, "job-run: drain-alpha is already alive")
+
+
+def test_a_refusal_after_a_slow_launch_is_a_refusal_not_a_start(
+    world, get, recorder, monkeypatch
+):
+    monkeypatch.setattr(board_actions, "ADMISSION_SECONDS", 0.2)
+    recorder.hold(1)  # job-run waits on its launch lock, then refuses
+    recorder.refuse("job-run: not enough free memory")
+    code, text = post(get, world.repos["alpha"])
+    assert (code, text) == (409, "job-run: not enough free memory")
+
+
+def test_a_post_with_a_foreign_host_starts_nothing(world, get, recorder):
+    code, text = post(get, world.repos["alpha"], headers={"Host": "evil.example"})
+    assert (code, text) == (403, "foreign Host")
+    assert recorder.lines() == []
+
+
+def test_an_unreadable_repos_list_is_said_and_not_called_an_unlisted_repo(
+    world, get, recorder, tmp_path
+):
+    (tmp_path / "REPOS.md").unlink()
+    code, text = post(get, world.repos["alpha"])
+    assert code == 503 and "cannot read" in text and "REPOS.md" in text
+    assert recorder.lines() == []
 
 
 FAKE_HERDR = """#!/usr/bin/env python3

@@ -65,6 +65,16 @@ def test_an_idle_worker_with_no_pr_is_written_with_its_grace_and_what_follows_it
     assert idle and "(idle grace, then nudge)" in idle[0], r.stdout
 
 
+def test_an_idle_worker_still_idle_after_its_nudge_gets_its_new_deadline(sb):
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env={"FAIL_TICKETS": "1"})
+    idle = [x for x in lines(r.stdout) if x.startswith("worker: idle")]
+    assert [x.rsplit("(", 1)[1] for x in idle] == [
+        "idle grace, then nudge)",
+        "idle grace, then hand over)",
+    ], r.stdout
+
+
 def test_a_blocked_worker_is_written_blocked_with_a_hand_over(sb):
     sb.write_state({1: {}})
     r = sb.drain("--once", env={"FAIL_TICKETS": "1", "HERDR_STATUS": "blocked"})
@@ -96,8 +106,19 @@ def test_the_live_gate_is_named_only_when_the_commands_output_says_it_ran(sb):
     sb.set_seam('echo "live gate: scene switch"')
     r = sb.drain("--once")
     assert names(r.stdout).count("step: live gate") == 1, r.stdout
-    sb2 = r.stdout
-    assert names(sb2).index("step: seam") < names(sb2).index("step: live gate")
+    assert names(r.stdout).index("step: seam") < names(r.stdout).index(
+        "step: live gate"
+    )
+
+
+def test_the_live_gate_is_named_while_it_runs_not_after_it_fails(sb):
+    sb.write_state({1: {}})
+    sb.set_seam('echo "live gate: scene switch"; sleep 3; exit 1')
+    r = sb.drain("--once")
+    out = r.stdout.splitlines()
+    gate = out.index(next(x for x in out if x.startswith("step: live gate")))
+    red = next(i for i, x in enumerate(out) if "seam" in x and "red" in x.lower())
+    assert gate < red, r.stdout
 
 
 def test_a_seam_whose_output_names_no_live_gate_is_only_the_seam(sb):

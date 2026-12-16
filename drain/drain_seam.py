@@ -9,6 +9,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 for _dir in ("drain", "implement-spec", "implement", "common"):
@@ -154,7 +155,7 @@ def skip_reason(ctx, head, body, main):
     return f"seam rerun skipped: {ctx.default} {main} is in the head {head}, worker's run at {head}"
 
 
-def seam(ctx, head, log, pr, body, branch=""):
+def seam(ctx, head, log, pr, body, branch):
     """The merge's run, as `drain/CONTRACT.md` states it, on the PR head
     merged into current main in a throwaway worktree; returns the main sha
     it checked against. The command's own exit status is what comes out,
@@ -194,7 +195,7 @@ def seam(ctx, head, log, pr, body, branch=""):
     return main
 
 
-def per_change_run(ctx, head, main, log, pr, branch=""):
+def per_change_run(ctx, head, main, log, pr, branch):
     """The per-change command on `head` merged into `main`."""
     state = shlex.quote(str(Path(log).with_suffix("")) + "-selector.json")
     tool = (
@@ -208,17 +209,47 @@ def per_change_run(ctx, head, main, log, pr, branch=""):
         f"printf '{RUNNING}%s\\n' \"$cmd\"; "
         'sh -c "$cmd"'
     )
-    try:
+    with live_gate_watch(log, branch):
         run_on_merged(ctx, "seam", cmd, log, head, main)
-    finally:
-        if live_gate_ran(log):
+
+
+LIVE_GATE_LOOK_SECONDS = 1.0
+
+
+@contextlib.contextmanager
+def live_gate_watch(log, branch):
+    """While the run inside runs, look at its `log` every second and write
+    `step: live gate` once, the first time the command's own output has a
+    line starting `live gate` (`drain/CONTRACT.md` § Progress lines), so the
+    step is named while the gate runs. A gate that ran inside the last second
+    is named as the run returns. The first look waits a second, since the run
+    removes an earlier run's log before it starts."""
+    done, said = threading.Event(), threading.Event()
+
+    def say_once():
+        if not said.is_set() and live_gate_ran(log):
+            said.set()
             drain_shell.say_where("step", "live gate", branch)
+
+    def look():
+        while not done.wait(LIVE_GATE_LOOK_SECONDS) and not said.is_set():
+            say_once()
+
+    watcher = threading.Thread(target=look, daemon=True)
+    watcher.start()
+    try:
+        yield
+    finally:
+        done.set()
+        watcher.join()
+        say_once()
 
 
 def live_gate_ran(log):
-    """Whether the command's own output (`log`) says its live gate ran: a line starting
-    `live gate`. Nothing else names the step, so a repo whose command prints no such line
-    has only the seam (`drain/CONTRACT.md` § Progress lines)."""
+    """Whether the command's own output (`log`) says its live gate ran: a
+    line starting `live gate`. Nothing else names the step, so a repo whose
+    command prints no such line has only the seam (`drain/CONTRACT.md`
+    § Progress lines)."""
     try:
         text = Path(log).read_text(errors="replace")
     except OSError:

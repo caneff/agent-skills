@@ -32,19 +32,38 @@ def repos_file():
     )
 
 
-def active_repos(path=None):
+def drain_log_dir():
+    """Where drain keeps its seam logs: `$DRAIN_LOG_DIR`, as drain reads it, else
+    `~/.cache/drain`."""
+    return Path(os.environ.get("DRAIN_LOG_DIR") or Path.home() / ".cache/drain")
+
+
+class ReposUnreadable(Exception):
+    """REPOS.md could not be read; the message names the file and why."""
+
+
+def listed_repos():
     """`[(name, checkout path)]` from the bullets of REPOS.md between `Active repos` and
-    the next `## ` heading. An unreadable file is no repos, and the page still shows drains."""
+    the next `## ` heading. Raises `ReposUnreadable` when the file cannot be read."""
     try:
-        text = (path or repos_file()).read_text()
-    except OSError:
-        return []
+        text = repos_file().read_text()
+    except OSError as err:
+        raise ReposUnreadable(f"cannot read {repos_file()}: {err.strerror}") from err
     out = []
     for line in text.split("## ", 1)[0].splitlines():
         m = re.match(r"^- ([\w.-]+): `([^`]+)`", line)
         if m:
             out.append((m.group(1), str(Path(m.group(2)).expanduser())))
     return out
+
+
+def active_repos():
+    """`listed_repos()` for the read view: an unreadable REPOS.md is no rows, and the
+    page still shows drains. An action asks `listed_repos()`, which names the cause."""
+    try:
+        return listed_repos()
+    except ReposUnreadable:
+        return []
 
 
 def read_exit(folder):
@@ -71,13 +90,12 @@ def job_status(name):
     return words[0] if words else "unknown"
 
 
-def drain_jobs(base=None):
+def drain_jobs():
     """One dict per `drain-*` folder whose `cmd` starts `drain `: name, repo (the
     `--repo` path, else empty), progress `[(timestamp, text)]`, `exit` (dict or None) and
     `status` (`alive`, `finished`, `killed`, `unknown`)."""
-    base = base or jobs_dir()
     jobs = []
-    for folder in sorted(base.glob("drain-*")):
+    for folder in sorted(jobs_dir().glob("drain-*")):
         try:
             cmd = (folder / "cmd").read_text().strip()
         except OSError:
@@ -152,8 +170,7 @@ class CountsCache:
     read never waits on gh: it returns the last answer (or `None` while the first is
     out) and starts a refresh once the entry is older than the ttl."""
 
-    def __init__(self, ttl=COUNTS_TTL_SECONDS, fetch=fetch_counts):
-        self.ttl, self.fetch = ttl, fetch
+    def __init__(self):
         self.data, self.inflight = {}, set()
         self.lock = threading.Lock()
         self.pool = concurrent.futures.ThreadPoolExecutor(max_workers=GH_AT_A_TIME)
@@ -161,14 +178,14 @@ class CountsCache:
     def get(self, path):
         with self.lock:
             stamp, value = self.data.get(path, (0, None))
-            if time.time() - stamp > self.ttl and path not in self.inflight:
+            if time.time() - stamp > COUNTS_TTL_SECONDS and path not in self.inflight:
                 self.inflight.add(path)
                 self.pool.submit(self._refresh, path)
             return value
 
     def _refresh(self, path):
         try:
-            value = self.fetch(path)
+            value = fetch_counts(path)
         finally:
             with self.lock:
                 self.inflight.discard(path)
@@ -226,20 +243,19 @@ def fetch_ticket(path, number):
 
 
 class TicketCache:
-    """Ticket views per `(repo path, number)`, kept `ttl` seconds. A failed lookup is
-    not kept, so the next hover retries."""
+    """Ticket views per `(repo path, number)`, kept `TICKET_TTL_SECONDS`. A failed
+    lookup is not kept, so the next hover retries."""
 
-    def __init__(self, ttl=TICKET_TTL_SECONDS, fetch=fetch_ticket):
-        self.ttl, self.fetch = ttl, fetch
+    def __init__(self):
         self.data, self.lock = {}, threading.Lock()
 
     def get(self, path, number):
         key = (path, number)
         with self.lock:
             stamp, value = self.data.get(key, (0, None))
-        if value is not None and time.time() - stamp <= self.ttl:
+        if value is not None and time.time() - stamp <= TICKET_TTL_SECONDS:
             return value, None
-        value, why = self.fetch(path, number)
+        value, why = fetch_ticket(path, number)
         if value is not None:
             with self.lock:
                 self.data[key] = (time.time(), value)

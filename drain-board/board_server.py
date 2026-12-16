@@ -3,18 +3,20 @@ otherwise. `GET /` is the page, `GET /page.mjs` its module, `GET /api/state` the
 `GET /api/events` the same state as a server-sent-events stream (an event on connect, then
 one whenever a drain's progress or exit file changes, and a slower refresh for the ticket
 counts), `GET /api/ticket?repo=&number=` a hovercard's ticket and `GET /api/file?path=` a file a
-Needs-you card links to (under the agent-jobs folder)."""
+Needs-you card links to (under the agent-jobs folder or drain's log folder)."""
 
 import contextlib
 import json
 import mimetypes
 import os
+import re
 import secrets
 import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import board_actions
@@ -35,7 +37,7 @@ def snapshot_state(cache, triage=None):
     jobs = board_sources.drain_jobs()
     paths = {p for _, p in repos} | {j["repo"] for j in jobs if j["repo"]}
     counts = {p: cache.get(p) for p in sorted(paths)}
-    state = board_state.build(repos, jobs, counts, time.time(), board_queue.read())
+    state = board_state.build(repos, jobs, counts, time.time(), board_queue.peek())
     if triage:
         state["triage_queue"] = triage.view()
     return state
@@ -56,9 +58,7 @@ def drain_files_signature():
                 sig.append((folder.name, name, st.st_mtime_ns, st.st_size))
             except OSError:
                 sig.append((folder.name, name, None, None))
-    sig.append(
-        ("queue", tuple(board_queue.read()))
-    )  # Drain all queued or started someone
+    sig.append(("queue", tuple(board_queue.peek())))  # Drain all queued or started one
     return sig
 
 
@@ -87,11 +87,15 @@ def event_stream(cache, write, tick, counts_every, triage=None):
 
 
 def readable(raw):
-    """The real path of the file `raw` names when it lies under the agent-jobs folder
-    (symlinks and `..` resolved first), else None: nothing else on disk is served."""
+    """The real path of the file `raw` names when it lies under the agent-jobs folder or
+    drain's log folder, where a Needs-you card's seam log is (symlinks and `..` resolved
+    first), else None: nothing else on disk is served."""
     path = Path(os.path.realpath(Path(raw).expanduser()))
-    root = Path(os.path.realpath(board_sources.jobs_dir()))
-    return path if path.is_file() and root in path.parents else None
+    roots = {
+        Path(os.path.realpath(d))
+        for d in (board_sources.jobs_dir(), board_sources.drain_log_dir())
+    }
+    return path if path.is_file() and roots & set(path.parents) else None
 
 
 def known_repo(path):
@@ -105,12 +109,10 @@ def known_repo(path):
 def ticket_answer(query, tickets):
     """`(status, body)` for `/api/ticket?repo=<path>&number=<n>`: the ticket, or an
     error body the hovercard shows."""
-    from urllib.parse import parse_qs
-
     args = parse_qs(query)
     repo = (args.get("repo") or [""])[0]
     number = (args.get("number") or [""])[0]
-    if not number.isdigit() or not known_repo(repo):
+    if not re.fullmatch(r"[0-9]+", number) or not known_repo(repo):
         return 400, {"error": "unknown repo or ticket number"}
     ticket, why = tickets.get(repo, int(number))
     return (200, ticket) if ticket else (502, {"error": why})
@@ -127,13 +129,14 @@ def make_handler(cache, tickets):
             self.end_headers()
             self.wfile.write(data)
 
-        def do_GET(self):
+        def foreign_host(self):
+            """A Host the board does not answer to: DNS rebinding."""
             port = self.server.server_address[1]
-            if self.headers.get("Host") not in (
-                f"127.0.0.1:{port}",
-                f"localhost:{port}",
-            ):
-                return self.send(403, "foreign Host", "text/plain")  # DNS rebinding
+            return self.headers.get("Host") not in board_actions.local_hosts(port)
+
+        def do_GET(self):
+            if self.foreign_host():
+                return self.send(403, "foreign Host", "text/plain")
             route, _, query = self.path.partition("?")
             if route in PAGES:
                 name, kind = PAGES[route]
@@ -170,8 +173,6 @@ def make_handler(cache, tickets):
                 code, body = ticket_answer(query, tickets)
                 return self.send(code, json.dumps(body), "application/json")
             if route == "/api/file":
-                from urllib.parse import parse_qs
-
                 path = readable((parse_qs(query).get("path") or [""])[0])
                 if path is None:
                     return self.send(404, "no such file", "text/plain")
@@ -186,12 +187,9 @@ def make_handler(cache, tickets):
             return self.send(404, "not found", "text/plain")
 
         def do_POST(self):
-            port = self.server.server_address[1]
-            if self.headers.get("Host") not in (
-                f"127.0.0.1:{port}",
-                f"localhost:{port}",
-            ):
+            if self.foreign_host():
                 return self.send(403, "foreign Host", "text/plain")
+            port = self.server.server_address[1]
             why = board_actions.refusal(self.headers, port, self.server.token)
             if why:
                 return self.send(403, why, "text/plain")
@@ -212,16 +210,14 @@ def make_handler(cache, tickets):
 
 def make_server(
     port=None,
-    cache=None,
-    tickets=None,
     tick=TICK_SECONDS,
     counts_every=COUNTS_EVERY_SECONDS,
     triage_poll=3.0,
 ):
     port = int(os.environ.get("DRAIN_BOARD_PORT", 4790)) if port is None else port
-    cache = cache or board_sources.CountsCache()
+    cache = board_sources.CountsCache()
     server = ThreadingHTTPServer(
-        ("127.0.0.1", port), make_handler(cache, tickets or board_sources.TicketCache())
+        ("127.0.0.1", port), make_handler(cache, board_sources.TicketCache())
     )
     server.tick, server.counts_every = tick, counts_every
     server.triage = board_triage.TriageQueue(cache, triage_poll)
@@ -230,15 +226,35 @@ def make_server(
     return server
 
 
+def drains_ended():
+    """What changes when a drain ends: each drain folder's `exit` file and its mtime."""
+    ended = []
+    for folder in sorted(board_sources.jobs_dir().glob("drain-*")):
+        with contextlib.suppress(OSError):
+            ended.append((folder.name, (folder / "exit").stat().st_mtime_ns))
+    return ended
+
+
 def keep_queue_moving(server):
-    """Whenever a drain has ended, the next queued repo is tried: the queue is advanced
-    every `DRAIN_BOARD_QUEUE_SECONDS` (5) until the server shuts down."""
+    """Whenever a drain ends, the next queued repo is tried: the drains' exit files are
+    looked at every `DRAIN_BOARD_QUEUE_SECONDS` (5), and the queue advances when one
+    appears or changes, and once at start for a drain that ended while the board was
+    down. A pass that fails is said on stderr and the loop goes on."""
     seconds = float(os.environ.get("DRAIN_BOARD_QUEUE_SECONDS", 5))
     stopped = threading.Event()
 
     def loop():
+        seen = None
         while not stopped.wait(seconds):
-            board_queue.advance()
+            ended = drains_ended()
+            if ended == seen:
+                continue
+            seen = ended
+            try:
+                board_queue.advance()
+            except Exception as err:  # the queue must outlive one bad pass
+                print(f"drain board: the queue did not advance: {err}", file=sys.stderr)
+                seen = None  # try again at the next look
 
     shutdown = server.shutdown
 

@@ -93,18 +93,22 @@ export function renderTicket(t) {
   );
 }
 
+// A drain whose status job-run could not give may be running, so it is not started again.
 export function drainButton(row) {
-  const live = row.drain?.state === "running";
+  const live = ["running", "unknown"].includes(row.drain?.state);
   return `<button data-drain="${escapeHtml(row.path)}"${live ? " disabled" : ""}>Drain</button>`;
 }
 
-// What Drain all did, one line: which repos started and which wait for memory.
+// What Drain all did, one line: which repos started and which wait for memory. A repo
+// whose ready count has not arrived is not drained, and the line says so.
 export function drainAllMessage(result, rows = []) {
   const name = (path) => rows.find((r) => r.path === path)?.name ?? path;
   const parts = [];
   if (result.started.length) parts.push(`started ${result.started.map(name).join(", ")}`);
   if (result.queued.length) parts.push(`queued ${result.queued.map(name).join(", ")}`);
   for (const r of result.refused) parts.push(`${name(r.repo)} refused: ${r.text}`);
+  const unread = rows.filter((r) => r.ready === null || r.ready === undefined).map((r) => r.name);
+  if (unread.length) parts.push(`ticket counts not read yet for ${unread.join(", ")}`);
   return parts.length ? parts.join("; ") : "nothing to drain";
 }
 
@@ -165,10 +169,12 @@ function browserStorage(doc) {
 
 const QUIET_KEY = "drain-board.hide-quiet";
 
+const RETRY_MS = 3000;
+
 // `fetchFn` reads a hovercard's ticket. `EventSourceCtor` is the browser's EventSource, which a test
-// stubs: a stream the browser gave up on (readyState CLOSED) is reopened after `retryMs`; one it
+// stubs: a stream the browser gave up on (readyState CLOSED) is reopened after `RETRY_MS`; one it
 // is still retrying is left alone.
-export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, retryMs = 3000, setTimer = setTimeout, storage = browserStorage(doc) } = {}) {
+export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, setTimer = setTimeout, storage = browserStorage(doc) } = {}) {
   let state = null, sort = { key: null, direction: "asc" };
   let hideQuiet = storage?.getItem(QUIET_KEY) === "1";
   const toggle = doc.querySelector("#hide-quiet");
@@ -199,19 +205,24 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     source.onerror = () => {
       if (source.readyState === 2) {
         source.close();
-        setTimer(connect, retryMs);
+        setTimer(connect, RETRY_MS);
       }
     };
     return source;
   };
-  const post = async (url, repo) => {
+  // A control POST with the page's token; resolves to the server's answer text.
+  const send = async (url, repo) => {
     const response = await fetchFn(url, {
       method: "POST",
       headers: { "X-Board-Token": doc.querySelector('meta[name="board-token"]').content, "Content-Type": "application/json" },
       body: JSON.stringify({ repo }),
     });
-    doc.querySelector("#action-message").textContent = await response.text();
+    return response.text();
   };
+  const say = (text) => {
+    doc.querySelector("#action-message").textContent = text;
+  };
+  const post = async (url, repo) => say(await send(url, repo));
   doc.querySelector("#repos tbody").addEventListener("click", async (event) => {
     const button = event.target.closest?.("button[data-drain]");
     if (button && !button.disabled) return post("/api/drain", button.dataset.drain);
@@ -226,17 +237,12 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
   doc.querySelector("#triage-all")?.addEventListener("click", () => post("/api/triage-all"));
   doc.querySelector("#triage-next")?.addEventListener("click", () => post("/api/triage-next"));
   doc.querySelector("#drain-all")?.addEventListener("click", async () => {
-    const response = await fetchFn("/api/drain-all", {
-      method: "POST",
-      headers: { "X-Board-Token": doc.querySelector('meta[name="board-token"]').content, "Content-Type": "application/json" },
-      body: "{}",
-    });
-    const text = await response.text();
+    const text = await send("/api/drain-all");
     let message = text;
     try {
       message = drainAllMessage(JSON.parse(text), state?.rows);
     } catch {}
-    doc.querySelector("#action-message").textContent = message;
+    say(message);
   });
   toggle?.addEventListener("change", () => {
     hideQuiet = toggle.checked;

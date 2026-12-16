@@ -243,7 +243,7 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
     )
     deadline, stalled_since, errors = time.monotonic() + limit, None, 0
     drain_shell.say_where("step", "build", branch, "wall clock", limit)
-    told = None  # the last worker state said, so an unchanged look writes nothing
+    told = None  # the last (state, limit) said: an unchanged look writes nothing
     resumed = (
         set() if resumed is None else resumed
     )  # the agents resumed so far, shared by a bundle's waits
@@ -295,28 +295,25 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
             ) and not busy
             stalled_since = (stalled_since or time.monotonic()) if stalled else None
             if outcome:
-                told = say_worker(branch, "PR up", told)
+                if outcome == "pr":
+                    say_worker(branch, "PR up", told)
                 return outcome
             if status is not None:
-                told = say_worker(
-                    branch,
-                    "working"
-                    if not stalled
-                    else "blocked"
-                    if status in drain_config.STALLED
-                    else "idle",
-                    told,
-                    deadline - time.monotonic()
-                    if not stalled
-                    else stalled_since
-                    + drain_config.IDLE_GRACE_SECONDS
-                    - time.monotonic(),
-                    "wall clock"
-                    if not stalled
-                    else "idle grace, then hand over"
-                    if status in drain_config.STALLED or agent in resumed
-                    else "idle grace, then nudge",
+                if not stalled:
+                    state, left, then = "working", deadline - time.monotonic(), None
+                else:
+                    state = "blocked" if status in drain_config.STALLED else "idle"
+                    left = stalled_since + drain_config.IDLE_GRACE_SECONDS
+                    left -= time.monotonic()
+                    then = (
+                        "hand over"
+                        if status in drain_config.STALLED or agent in resumed
+                        else "nudge"
+                    )
+                limit_said = (
+                    "wall clock" if then is None else f"idle grace, then {then}"
                 )
+                told = say_worker(branch, state, told, left, limit_said)
             if stalled and (
                 time.monotonic() - stalled_since >= drain_config.IDLE_GRACE_SECONDS
             ):
@@ -359,13 +356,16 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
 
 
 def say_worker(branch, state, told, seconds=None, limit=None):
-    """The `worker:` progress line for `state`, unless `told` (the state said last) is the same;
-    returns the state said. The deadline is what the worker is now waited against."""
-    if state != told:
+    """The `worker:` progress line for `state`, unless `told` (the state and
+    limit said last) is the same; returns what was said. A new limit with the
+    same state (an idle worker past its nudge) is a new line, since the
+    deadline it states is a new one."""
+    said = (state, limit)
+    if said != told:
         drain_shell.say_where(
             "worker", state, branch, limit if seconds is not None else None, seconds
         )
-    return state
+    return said
 
 
 def open_pr(ctx, branch):

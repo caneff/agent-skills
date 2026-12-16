@@ -2,7 +2,6 @@
 who starts, who queues in ready order, the queue surviving a restart, and a drain ending."""
 
 import json
-import socket
 import threading
 import time
 import urllib.error
@@ -10,7 +9,9 @@ import urllib.request
 
 import board_server
 import pytest
-from board_api_test import label
+from board_api_test import label, stamp
+from board_testlib import EventStream, page_token
+from board_testlib import counted_state as state_of
 
 READY = {"labels": label("ready-for-agent"), "blockedBy": []}
 BLOCKED = {"labels": label("ready-for-agent"), "blockedBy": [{"number": 1}]}
@@ -23,10 +24,14 @@ if sys.argv[1] == "--status":
     print(open(path).read().strip() if os.path.exists(path) else "unknown")
     sys.exit(0)
 open(os.path.join(d, "calls"), "a").write(sys.argv[2] + "\\n")
+live = os.path.join(d, "live-" + sys.argv[2])
+if os.path.exists(live):
+    sys.stderr.write(f"job-run: run '{sys.argv[2]}' is already live\\n")
+    sys.exit(1)
 slots = os.path.join(d, "slots")  # how many more starts job-run admits
 left = int(open(slots).read()) if os.path.exists(slots) else 0
 if left <= 0:
-    print("not enough free memory: this job's cap 8192M exceeds 3000M free")
+    sys.stderr.write("job-run: not enough free memory: cap 3072M exceeds 1000M free\\n")
     sys.exit(1)
 open(slots, "w").write(str(left - 1))
 """
@@ -53,21 +58,14 @@ def busy(world, tmp_path):
         def admit(self, n):
             (status / "slots").write_text(str(n))
 
+        def already_live(self, name):
+            (status / f"live-{name}").write_text("")
+
         def tried(self):
             calls = status / "calls"
             return calls.read_text().split() if calls.exists() else []
 
     return Busy()
-
-
-def state_of(port):
-    for _ in range(100):
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state") as r:
-            state = json.loads(r.read())
-        if all(x["ready"] is not None for x in state["rows"]):
-            return state
-        time.sleep(0.05)
-    raise AssertionError("counts never arrived")
 
 
 def queued_of(state):
@@ -77,8 +75,7 @@ def queued_of(state):
 def drain_all(port, token="from-page"):
     state_of(port)  # counts arrive
     if token == "from-page":
-        page = urllib.request.urlopen(f"http://127.0.0.1:{port}/").read().decode()
-        token = page.split('name="board-token" content="')[1].split('"')[0]
+        token = page_token(port)
     request = urllib.request.Request(
         f"http://127.0.0.1:{port}/api/drain-all",
         data=b"{}",
@@ -148,10 +145,19 @@ def test_a_drain_ending_starts_the_next_queued_repo(
 ):
     monkeypatch.setenv("DRAIN_BOARD_QUEUE_SECONDS", "0.05")
     port = fast_server()
+    time.sleep(0.3)  # the start-up pass finds no queue yet
     busy.admit(1)
     drain_all(port)
     assert busy.tried() == ["drain-eps", "drain-delta"]
-    busy.admit(1)  # a drain ended: job-run now has room for one more
+    busy.admit(1)  # job-run has room, but no drain has ended: nothing is tried
+    time.sleep(0.5)
+    assert busy.tried() == ["drain-eps", "drain-delta"]
+    world.drain(  # a drain ends
+        "drain-other",
+        world.repos["alpha"],
+        [(stamp(0), "ended: --once reached")],
+        exit_info={"rc": "0", "cause": "exit", "ended": stamp(0)},
+    )
     for _ in range(100):
         if len(busy.tried()) > 2:
             break
@@ -163,6 +169,54 @@ def test_a_drain_ending_starts_the_next_queued_repo(
             break
         time.sleep(0.05)
     assert queued == {"eps": None, "delta": None, "gamma": 1, "beta": 2, "alpha": 3}
+
+
+def test_a_refusal_that_is_not_for_memory_is_reported_and_the_rest_still_start(
+    world, get, busy
+):
+    busy.admit(9)
+    busy.already_live("drain-delta")
+    result = drain_all(get.port)
+    assert short(world, result) == {
+        "started": ["eps", "gamma", "beta", "alpha"],
+        "queued": [],
+    }
+    assert [r["repo"] for r in result["refused"]] == [str(world.repos["delta"])]
+    assert "already live" in result["refused"][0]["text"]
+
+
+def test_an_unreadable_queue_is_refused_and_left_as_it_was(world, get, busy, tmp_path):
+    queue = tmp_path / "cache" / "queue.json"
+    queue.parent.mkdir(parents=True)
+    queue.write_text("{not json")
+    busy.admit(9)
+    state_of(get.port)
+    with pytest.raises(urllib.error.HTTPError) as err:
+        drain_all(get.port)
+    assert err.value.code == 500 and str(queue) in err.value.read().decode()
+    assert queue.read_text() == "{not json"
+    assert busy.tried() == []
+
+
+def test_a_queue_pass_that_raises_does_not_stop_the_queue(
+    world, busy, fast_server, monkeypatch
+):
+    monkeypatch.setenv("DRAIN_BOARD_QUEUE_SECONDS", "0.05")
+    calls = []
+
+    def advance():
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError("fork failed")
+        return []
+
+    monkeypatch.setattr(board_server.board_queue, "advance", advance)
+    fast_server()
+    for _ in range(100):
+        if len(calls) >= 2:
+            break
+        time.sleep(0.05)
+    assert len(calls) >= 2
 
 
 def test_a_restarted_server_still_holds_the_queue(world, get, busy, fast_server):
@@ -187,18 +241,7 @@ def test_the_event_stream_pushes_the_queue_the_moment_drain_all_leaves_one(
     threading.Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_address[1]
     state_of(port)  # counts are in the cache before the stream reads them
-    sock = socket.create_connection(("127.0.0.1", port))
-    sock.settimeout(5)
-    sock.sendall(f"GET /api/events HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n".encode())
-    buffer = b""
-
-    def next_event():
-        nonlocal buffer
-        while b"\n\n" not in buffer.split(b"\r\n\r\n", 1)[-1]:
-            buffer += sock.recv(65536)
-        event, _, buffer = buffer.split(b"\r\n\r\n", 1)[-1].partition(b"\n\n")
-        return json.loads(event.decode().removeprefix("data: "))
-
+    next_event = EventStream(port)
     try:
         assert queued_of(next_event())["delta"] is None
         busy.admit(1)
@@ -208,5 +251,5 @@ def test_the_event_stream_pushes_the_queue_the_moment_drain_all_leaves_one(
             seen = next_event()
         assert queued_of(seen)["delta"] == 1
     finally:
-        sock.close()
+        next_event.close()
         server.shutdown()

@@ -6,32 +6,33 @@ restart forgets it."""
 
 import threading
 import time
-from pathlib import Path
+from typing import NamedTuple
 
 import board_actions
 import board_sources
 
 
-def agent_name(path):
-    return f"triage-{Path(path).name}"
+class Repo(NamedTuple):
+    name: str
+    path: str
+    total: int  # its triage count
 
 
 class TriageQueue:
     def __init__(self, cache, poll_seconds=3.0):
         self.cache = cache
         self.poll_seconds = poll_seconds
-        self.pending = []  # [(name, path, total)] not yet opened, in order
-        self.current = None  # (name, path, total) of the open session, or None
+        self.pending = []  # [Repo] not yet opened, in order
+        self.current = None  # the Repo whose session is open, or None
         self.message = ""  # the last thing that went wrong or finished, for the page
         self.version = 0  # bumped on every change, so the event stream notices
         self.lock = threading.RLock()
         self.watcher = None
 
     def view(self):
-        cur = self.current
         return {
-            "current": cur and {"name": cur[0], "path": cur[1], "total": cur[2]},
-            "pending": [{"name": n, "path": p, "total": t} for n, p, t in self.pending],
+            "current": self.current and self.current._asdict(),
+            "pending": [r._asdict() for r in self.pending],
             "message": self.message,
         }
 
@@ -39,15 +40,17 @@ class TriageQueue:
         self.version += 1
 
     def _queued(self):
-        """Repos of the board with a triage count above zero, largest first (ties by name).
-        A repo whose counts have not arrived is not queued: no count is not a count."""
-        rows = []
+        """`(queue, unread)`: repos of the board with a triage count above zero, largest
+        first (ties by name), and the names of repos whose counts have not arrived, which
+        are not queued: no count is not a count."""
+        rows, unread = [], []
         for name, path in board_sources.active_repos():
             counts = self.cache.get(str(path))
-            total = counts["triage"]["total"] if counts else 0
-            if total > 0:
-                rows.append((name, str(path), total))
-        return sorted(rows, key=lambda r: (-r[2], r[0]))
+            if counts is None:
+                unread.append(name)
+            elif counts["triage"]["total"] > 0:
+                rows.append(Repo(name, str(path), counts["triage"]["total"]))
+        return sorted(rows, key=lambda r: (-r.total, r.name)), unread
 
     def _open_next(self):
         """Open the front of the queue; a repo that fails to open is dropped with its error
@@ -56,34 +59,41 @@ class TriageQueue:
         result = (200, "nothing left to triage")
         while self.pending:
             item = self.pending.pop(0)
-            result = board_actions.start_triage(item[1])
+            result = board_actions.start_triage(item.path)
             if result[0] == 200:
                 self.current = item
                 self.message = ""
                 break
-            self.message = f"{item[0]}: {result[1]}"
+            self.message = f"{item.name}: {result[1]}"
         else:
             if result[0] == 200:
                 self.message = ""
         self._changed()
         return result
 
+    def _opened(self):
+        return (
+            200,
+            f"started /triage in {self.current.name}; {len(self.pending)} more queued",
+        )
+
     def start_all(self):
         with self.lock:
             if self.current or self.pending:
                 return 409, "Triage all is already running"
-            self.pending = self._queued()
+            self.pending, unread = self._queued()
             if not self.pending:
-                self.message = "no repo has tickets to triage"
+                self.message = (
+                    f"ticket counts not read yet for {', '.join(unread)}; try again shortly"
+                    if unread
+                    else "no repo has tickets to triage"
+                )
                 self._changed()
                 return 200, self.message
             code, text = self._open_next()
             if self.current:
                 self._watch()
-                return (
-                    200,
-                    f"started /triage in {self.current[0]}; {len(self.pending)} more queued",
-                )
+                return self._opened()
             return code, text
 
     def next(self):
@@ -93,10 +103,7 @@ class TriageQueue:
                 return 409, "Triage all is not running"
             code, text = self._open_next()
             if self.current:
-                return (
-                    200,
-                    f"started /triage in {self.current[0]}; {len(self.pending)} more queued",
-                )
+                return self._opened()
             return code, text if code != 200 else "Triage all finished"
 
     def poll(self):
@@ -109,7 +116,9 @@ class TriageQueue:
                 agents = board_actions.herdr("agent", "list")["agents"]
             except (RuntimeError, KeyError, TypeError):
                 return
-            if agent_name(self.current[1]) in {a.get("name") for a in agents}:
+            if board_actions.triage_agent(self.current.path) in {
+                a.get("name") for a in agents
+            }:
                 return
             self._open_next()
 

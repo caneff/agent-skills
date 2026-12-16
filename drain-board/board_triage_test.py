@@ -1,7 +1,6 @@
 """Triage all against the fixture world and the fake `herdr`: which repos queue and in what
 order, one session open at a time, and the next opening on Next or when the session ends."""
 
-import json
 import threading
 import time
 import urllib.request
@@ -9,6 +8,7 @@ import urllib.request
 import board_server
 import pytest
 from board_actions_test import post
+from board_testlib import counted_state
 
 
 def unlabeled(n):
@@ -43,6 +43,18 @@ def test_a_repo_with_no_triage_count_is_not_queued(world, get, herdr):
     post(get, "", path="/api/triage-all")
     q = queue_of(get)
     assert q["current"]["name"] == "beta" and q["pending"] == []
+
+
+def test_triage_all_before_the_counts_arrive_says_so(world, get, herdr):
+    (world.repos["alpha"] / "issues.json").unlink()  # gh never answers for alpha
+    urllib.request.urlopen(f"http://127.0.0.1:{get.port}/api/state").read()
+    time.sleep(0.5)  # beta's count arrives; alpha's never does
+    code, text = post(get, "", path="/api/triage-all")
+    assert (code, text) == (
+        200,
+        "ticket counts not read yet for alpha; try again shortly",
+    )
+    assert herdr.calls() == []
 
 
 def test_an_empty_queue_opens_nothing(world, get, herdr):
@@ -107,13 +119,7 @@ def fast(world):
         port = server.server_address[1]
 
         def __call__(self):
-            for _ in range(100):
-                url = f"http://127.0.0.1:{self.port}/api/state"
-                state = json.load(urllib.request.urlopen(url))
-                if all(r["ready"] is not None for r in state["rows"]):
-                    return state
-                time.sleep(0.05)
-            raise AssertionError("counts never arrived")
+            return counted_state(self.port)
 
     yield Fast()
     server.shutdown()

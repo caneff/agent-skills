@@ -152,14 +152,15 @@ def failed(job):
 
 
 def drain_view(job, now):
-    """One drain's row fragment and its Needs-you cards."""
+    """One drain's row fragment and its Needs-you cards. A drain with no exit file whose
+    `job-run --status` could not be read is `unknown`, never finished: it may be running,
+    so it keeps its bundle and wait and Drain all leaves it alone."""
     progress = job["progress"]
     open_bundle, ended = outcomes(progress)
     stamp = ended_at(job)
     age_days = None if stamp is None else int((now - stamp) // 86400)
-    recent = job["status"] == "alive" or (
-        age_days is not None and age_days < WINDOW_DAYS
-    )
+    maybe_live = job["status"] in ("alive", "unknown")
+    recent = maybe_live or (age_days is not None and age_days < WINDOW_DAYS)
     done = [n for t, o in ended if o.startswith("merged") for n in t]
     cards = []
     if recent:
@@ -179,6 +180,8 @@ def drain_view(job, now):
             cards.append(card(job, "failed", [], reason, progress))
     if job["status"] == "alive":
         state, label = "running", "running"
+    elif job["status"] == "unknown":
+        state, label = "unknown", "status unreadable (job-run did not answer)"
     elif not recent:
         state, label = "idle", f"last ran {age_days} days ago"
     elif failed(job):
@@ -189,10 +192,10 @@ def drain_view(job, now):
         "job": job["name"],
         "state": state,
         "label": label,
-        "bundle": open_bundle if job["status"] == "alive" else None,
+        "bundle": open_bundle if maybe_live else None,
         "done": done if recent else [],
         "last_ran_days": age_days,
-        "wait": progress_wait(progress, now) if job["status"] == "alive" else None,
+        "wait": progress_wait(progress, now) if maybe_live else None,
     }
     return view, cards
 
@@ -220,11 +223,13 @@ def card(job, kind, ticket_list, reason, progress=()):
 
 def drain_all_plan(rows):
     """The paths Drain all starts, most ready first (ties keep the table's order): repos
-    with an unblocked ready ticket and no live drain. An unread count is not ready."""
+    with an unblocked ready ticket and no drain that is or may be live. An unread count is
+    not ready."""
     eligible = [
         r
         for r in rows
-        if (r["ready"] or 0) > 0 and (r["drain"] or {}).get("state") != "running"
+        if (r["ready"] or 0) > 0
+        and (r["drain"] or {}).get("state") not in ("running", "unknown")
     ]
     return [r["path"] for r in sorted(eligible, key=lambda r: -r["ready"])]
 
