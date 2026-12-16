@@ -142,7 +142,7 @@ def test_a_quota_refusal_starts_no_further_audit(tmp_path):
         FAKE_AGY_QUOTA="1",
         SWEEP_JOBS="1",
     )
-    assert r.returncode == 1, r.stdout + r.stderr
+    assert r.returncode == 1 and "Traceback" not in r.stderr, r.stdout + r.stderr
     assert box.agy_starts() == [f"/dead-code {box.tmp}"]
     assert "skipped: agy quota reached" in box.index()
 
@@ -151,7 +151,7 @@ def test_a_failed_audit_does_not_keep_an_earlier_report_as_its_own(tmp_path):
     box = Box(tmp_path)
     _ok(box.sweep("dead-code", "--backend", "agy"), box)
     r = box.sweep("dead-code", "--backend", "agy", FAKE_AGY_QUOTA="1")
-    assert r.returncode == 1, r.stdout + r.stderr
+    assert r.returncode == 1 and "Traceback" not in r.stderr, r.stdout + r.stderr
     assert 'href="dead-code/report.html"' not in box.index()
 
 
