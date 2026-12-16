@@ -79,6 +79,11 @@ print(json.dumps({"result": {"agents": [
 herdr_listing 1 >"$scratch/herdr.idle"
 printf '#!/usr/bin/env bash\ncat %q\n' "$scratch/herdr.idle" >"$scratch/bin/herdr"
 chmod +x "$scratch/bin/ps" "$scratch/bin/herdr"
+# job-run's admission reads free memory from /proc/meminfo, so every capped run would read
+# `unknown (no memory)` on a loaded box; a roomy fake pins it, as job-run-testlib.sh does. A
+# suite that tests the refusal sets its own.
+printf 'MemTotal: 67108864 kB\nMemFree: 67108864 kB\nMemAvailable: 67108864 kB\n' >"$scratch/meminfo.roomy"
+export JOB_RUN_MEMINFO="$scratch/meminfo.roomy"
 real_git="$(command -v git)"
 cache="$home/.cache/agent-reviews/skills"
 

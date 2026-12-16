@@ -128,6 +128,13 @@ for spec in ...; do bash ~/.agents/skills/multi-axis-code-review/witness-check.s
 unmutated run's own time of the target files; the header holds the rest (the
 3x rule, the 240 s default, `red (timeout)`).
 
+*The memory cap* (#2904). A mutant that allocates without bound outruns any time
+limit: on 2026-12-15 two grew by about 1 GB a second and took WSL down. Each
+suite runs under `flow/bin/job-run`'s memory cap, 4G unless `--memory` says
+otherwise; raise it for a suite whose unmutated run needs more. The header holds
+the rest (`red (oom)`, the unmutated rerun, exit 5, the wait for memory and
+`unknown (no memory)`).
+
 `--repo` and `--ticket` are the ledger's, as in the `append` line of [`sidecar.md`](sidecar.md); `--no-ledger`
 replaces them only outside a review. `--call-site` types the row a call-site
 mutation.

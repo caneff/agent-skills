@@ -65,7 +65,7 @@ def cmd_append_mutation(args) -> int:
                 f"--seconds {args.seconds} is over the {MAX_WALL_SECONDS}s (one day) bound: "
                 "it looks like a timestamp, not a duration; pass the run's elapsed seconds"
             )
-        outcome, timed_out = read_status(args.status_file.read_text())
+        outcome, killed_by = read_status(args.status_file.read_text())
         if (args.mutated_file is None) != (args.old_sha256 is None):
             raise ValueError("--mutated-file and --old-sha256 go together")
         if args.old_sha256 is not None and not re.fullmatch(
@@ -117,7 +117,7 @@ def cmd_append_mutation(args) -> int:
                     "the mutation was given as a patch, or no target was passed"
                 )
             ),
-            "failing_test": _failing_test_field(outcome, output, timed_out),
+            "failing_test": _failing_test_field(outcome, output, killed_by),
             "disposition": (
                 _unknown_field(_NO_DISPOSITION)
                 if args.type == "worker-mutation" and outcome == "green"
@@ -126,7 +126,7 @@ def cmd_append_mutation(args) -> int:
                     "reason": "only a worker's green is disposed",
                 }
             ),
-            **({"timeout": True} if timed_out else {}),
+            **({killed_by: True} if killed_by else {}),
         },
     )
     try:

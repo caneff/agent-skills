@@ -313,6 +313,21 @@ def test_timeout_red_says_so(tmp_path):
     assert "time limit" in rows(ledger)[rid]["failing_test"]["reason"]
 
 
+def test_oom_red_is_red_with_oom_true(tmp_path):
+    ledger = tmp_path / "l.jsonl"
+    rid = mut(tmp_path, ledger, "a", "red (oom)", output="working...\n")
+    row = rows(ledger)[rid]
+    assert (row["outcome"], row.get("oom"), row.get("timeout")) == ("red", True, None)
+    assert "memory cap" in row["failing_test"]["reason"]
+
+
+def test_no_memory_is_unknown(tmp_path):
+    ledger = tmp_path / "l.jsonl"
+    rid = mut(tmp_path, ledger, "a", "unknown (no memory)", output="job-run: refused\n")
+    row = rows(ledger)[rid]
+    assert (row["outcome"], row.get("oom")) == ("unknown", None)
+
+
 def test_tokens_refused_on_a_non_worker_row(tmp_path):
     status = tmp_path / "s"
     status.write_text("red\n")

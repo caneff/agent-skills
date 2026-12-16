@@ -90,4 +90,83 @@ check "the default limit's notice does not say no baseline was given" \
 check "baseline 10 s did not give the 60 s floor" [ "$(limit_of --baseline-seconds 10)" = 60 ]
 check "baseline 100 s did not give 300 s" [ "$(limit_of --baseline-seconds 100)" = 300 ]
 
+# --- #2904: a mutant that allocates without bound is killed at its memory cap, reads `red (oom)` ---
+# The suite grows a list only when the mutation is in place, so the unmutated rerun stays under
+# the cap. It writes its pid first, so the test can see that nothing outlived the run, and stops
+# at 1G with a plain failure, so only a cap below that (the --memory given) reads as an oom.
+ml="$scratch/memory.jsonl"
+grow="python3 -c 'import os, sys; open(\"$scratch/oom.pid\", \"w\").write(str(os.getpid())); x = []
+while len(x) < 1024: x.append(bytearray(1 << 20))
+sys.exit(\"grew to 1G under the cap\")'"
+oom_test="if grep -q '1 == 2' m1.py; then $grow; else echo 'unmutated: under the cap'; fi"
+t_start=$(date +%s)
+out="$(run "$repo" --id oom1 "${break_m1[@]}" --test "$oom_test" --memory 64M --timeout 60 --repo skills --ticket 5 --ledger "$ml")" ||
+  { echo "FAIL: the over-cap run exited non-zero" >&2; echo "$out" >&2; fail=1; }
+check "a 64M cap let the growing mutant run $(( $(date +%s) - t_start )) s" [ $(( $(date +%s) - t_start )) -lt 30 ]
+check "the over-cap mutant was not reported 'red (oom)': $out" grep -q '^oom1: red (oom)' <<<"$out"
+check "the over-cap mutant's ledger row is '$(row_field "$ml" oom1 outcome oom)', wanted 'red True'" [ "$(row_field "$ml" oom1 outcome oom)" = "red True" ]
+op="$(cat "$scratch/oom.pid" 2>/dev/null || true)"
+if [ -z "$op" ]; then echo "FAIL: the growing mutant never started" >&2; fail=1
+elif kill -0 "$op" 2>/dev/null; then echo "FAIL: the growing mutant $op outlived the run" >&2; kill -KILL "$op" 2>/dev/null || true; fail=1; fi
+# A suite that goes over the cap unmutated too: a cap kill then says nothing, so the check stops.
+rc=0
+out="$(run "$repo" --id oom2 "${break_m1[@]}" --test "$grow" --memory 64M --timeout 60 --repo skills --ticket 5 --ledger "$ml")" || rc=$?
+check "a suite over the cap unmutated did not stop the check with exit 5 (exit $rc): $out" [ "$rc" -eq 5 ]
+check "the stop does not name the 64M cap: $out" grep -q 'unmutated suite also goes over the 64M memory cap' <<<"$out"
+check "the over-cap baseline was reported as a red" bash -c '! grep -q "^oom2: red" <<<"$1"' _ "$out"
+check "the over-cap baseline wrote a ledger row" [ "$(row_field "$ml" oom2 outcome)" = MISSING ]
+check "the over-cap baseline left worktrees registered" [ "$(trees)" -eq 2 ]
+# job-run's admission refusing the run (a box with no free memory, faked through its meminfo) is
+# unknown, never red, though the refusal exits 1 with a message.
+printf 'MemTotal: 1000 kB\nMemFree: 1000 kB\nMemAvailable: 1000 kB\n' >"$scratch/meminfo"
+t_start=$(date +%s)
+out="$(JOB_RUN_MEMINFO="$scratch/meminfo" run "$repo" --id nomem1 "${break_m1[@]}" --test 'echo RAN; exit 1' --memory 64M --await-memory 1 --repo skills --ticket 5 --ledger "$ml")" || true
+check "a 1 s wait for memory took $(( $(date +%s) - t_start )) s" [ $(( $(date +%s) - t_start )) -lt 30 ]
+check "an admission refusal was not reported 'unknown (no memory)': $out" grep -q '^nomem1: unknown (no memory)' <<<"$out"
+check "the refused suite ran anyway" bash -c '! grep -q "| RAN" <<<"$1"' _ "$out"
+check "the refusal's ledger row is not unknown" [ "$(row_field "$ml" nomem1 outcome)" = unknown ]
+# --memory takes job-run's spelling and never 0, which would run the mutant uncapped.
+for bad in 0 4 4K abc 12345678M; do
+  rc=0; run "$repo" --id badmem "${break_m1[@]}" --test 'exit 1' --no-ledger --memory "$bad" >/dev/null || rc=$?
+  check "--memory '$bad' was not refused with exit 2 (exit $rc)" [ "$rc" -eq 2 ]
+done
+for bad in 0 7201 abc; do
+  rc=0; run "$repo" --id badwait "${break_m1[@]}" --test 'exit 1' --no-ledger --await-memory "$bad" >/dev/null || rc=$?
+  check "--await-memory '$bad' was not refused with exit 2 (exit $rc)" [ "$rc" -eq 2 ]
+done
+# The unmutated rerun gets the file back newer than anything the mutant's run built: a suite
+# that rebuilds only from a newer source (make, cargo) would otherwise rerun the mutant's build.
+stale="if [ -e $scratch/built ] && [ ! m1.py -nt $scratch/built ]; then echo 'stale build reused'; $grow
+elif grep -q '1 == 2' m1.py; then : >$scratch/built; $grow
+else echo 'rebuilt unmutated: under the cap'; fi"
+out="$(run "$repo" --id mt1 "${break_m1[@]}" --test "$stale" --memory 64M --timeout 60 --no-ledger)" || true
+check "the rerun reused the mutant's build (file restored with its old mtime): $out" grep -q '^mt1: red (oom)' <<<"$out"
+# A suite that prints a lot is not slowed by job-run's copy of its output, which would count
+# against the time limit: 300000 lines are a plain red well inside 10 s.
+out="$(run "$repo" --id loud1 "${break_m1[@]}" --test 'seq 1 300000; exit 1' --timeout 10 --no-ledger)" || true
+check "a suite printing 300000 lines did not finish inside its 10 s limit" bash -c 'grep -q "^loud1: red —" <<<"$1"' _ "$out"
+# A kill job-run cannot attribute (systemd did not answer what killed the scope) is unknown, never
+# a red: the cap may be what killed it. The shim fails only that question.
+mkdir -p "$scratch/bin-noresult"
+printf '#!/usr/bin/env bash\ncase "$*" in *Result*) exit 1 ;; esac\nexec %q "$@"\n' "$(command -v systemctl)" >"$scratch/bin-noresult/systemctl"
+chmod +x "$scratch/bin-noresult/systemctl"; cp "$scratch/bin/ps" "$scratch/bin-noresult/ps"
+out="$(shim="$scratch/bin-noresult" run "$repo" --id unat1 "${break_m1[@]}" --test "$oom_test" --memory 64M --timeout 60 --no-ledger)" || true
+systemctl --user reset-failed 'job-run-*-witness-*-unat1.scope' 2>/dev/null || true
+check "a kill job-run could not attribute was not reported unknown: $out" \
+  bash -c 'grep -q "^unat1: unknown — the suite was killed" <<<"$1"' _ "$out"
+# Every capped run so far left no job-run directory behind in the scratch HOME.
+check "job-run run directories were left: $(ls "$home/.cache/agent-jobs" 2>&1)" \
+  bash -c '! ls "$1" 2>/dev/null | grep -q .' _ "$home/.cache/agent-jobs"
+# job-run refusing for a reason other than memory (no user systemd to apply the cap) is unknown,
+# though it exits 1 with a message, and never `(no memory)`.
+out="$(DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent XDG_RUNTIME_DIR=/nonexistent run "$repo" --id nocap1 "${break_m1[@]}" --test 'echo RAN; exit 1' --memory 64M --no-ledger)" || true
+check "a job-run refusal was not reported plain unknown: $out" \
+  bash -c 'grep -q "^nocap1: unknown — job-run did not start" <<<"$1" && ! grep -q "| RAN" <<<"$1"' _ "$out"
+# The suite sees no user bus, so a browser it starts cannot leave the cap (#2896), and no session
+# id, so job-wake never wakes the reviewing session for a mutant.
+out="$(CLAUDE_CODE_SESSION_ID=sid-witness run "$repo" --id env1 "${break_m1[@]}" --no-ledger \
+  --test 'echo "bus=${DBUS_SESSION_BUS_ADDRESS-unset} session=${CLAUDE_CODE_SESSION_ID-unset}"; exit 1')" || true
+check "the suite saw a user bus or a session id: $out" grep -q '| bus=unix:path=/nonexistent session=unset$' <<<"$out"
+check "the default cap is not 4G" bash -c 'grep -q "memory cap 4G$" <<<"$1"' _ "$(run "$repo" --id lim3 "${break_m1[@]}" --test 'exit 1' --no-ledger)"
+
 finish multi-axis-code-review/witness-check-outcome.test.sh
