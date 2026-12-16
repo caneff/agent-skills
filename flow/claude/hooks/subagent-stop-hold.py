@@ -71,7 +71,9 @@ def missing_seam_line(message):
     lines = [line.strip() for line in (message or "").splitlines()]
     if not any(line.startswith("PR up:") for line in lines):
         return False
-    return not any(line.startswith(("Seam run at:", "Seam deferred at:")) for line in lines)
+    return not any(
+        line.startswith(("Seam run at:", "Seam deferred at:")) for line in lines
+    )
 
 
 def hold_once(agent_id, kind, reason):
