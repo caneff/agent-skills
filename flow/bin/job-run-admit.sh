@@ -2,6 +2,11 @@
 # job-run's retention and the memory cap: what a launch may claim. Sourced
 # by job-run, never run.
 
+# The scope is gone when the job ends; the slice around it stays until stopped,
+# and keeps the peak. One slice per job, and no dash past `app-`, which systemd
+# would read as another level of nesting. $$ is the wrapper's pid here too.
+slice_name() { echo "app-jobrun$$_$EPOCHSECONDS.slice"; }
+
 # The most memory a job's slice ever held, in MiB rounded up; nothing when no
 # scope was ever made in it or systemd does not answer.
 job_peak() { # job_peak <slice>
