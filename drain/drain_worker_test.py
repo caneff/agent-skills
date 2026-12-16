@@ -8,6 +8,7 @@ import drain_claims
 import drain_config
 import drain_dispatch
 import drain_errors
+import drain_host
 import drain_shell
 import drain_work
 import drain_worker
@@ -290,3 +291,17 @@ def test_a_blocked_worker_with_no_pr_past_the_grace_is_handed_over_without_a_nud
     with pytest.raises(drain_errors.IdleAfterResume, match="blocked"):
         drain_worker.wait_for_worker(ctx, "implement-1", "repo-1", [1])
     assert rig.prompts == []
+
+
+def test_a_host_gone_again_after_its_restart_is_a_failed_build_not_a_second_restart(
+    d, ctx, monkeypatch
+):
+    ResumeRig(d, ctx, monkeypatch)
+    monkeypatch.setattr(drain_worker, "host_status", lambda ctx, agent, bundle: None)
+    restarted = []
+    monkeypatch.setattr(
+        drain_host, "restart", lambda ctx, anchor, spec: restarted.append(anchor)
+    )
+    with pytest.raises(drain_errors.WorkerGone):
+        drain_worker.wait_for_worker(ctx, "implement-1", "repo-host", [1])
+    assert restarted == [1]
