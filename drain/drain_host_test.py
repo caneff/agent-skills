@@ -95,3 +95,20 @@ def test_the_host_session_id_is_recorded_for_the_next_restart(sb):
     sb.write_state({1: {}})
     sb.drain("--once", env={"HERDR_SESSION": "sess-9"})
     assert session_file(sb).read_text() == "sess-9"
+
+
+def test_a_spec_whose_integration_branch_read_failed_is_passed_over_and_claims_nothing(
+    sb,
+):
+    sb.spec_state()
+    r = sb.drain(env={"BRANCH_READ_FAIL": "1", "SPEC_SLICES": "2"})
+    assert "passed over: #1" in r.stdout, r.stdout
+    assert "ready-for-agent" in sb.labels(1) and "in-progress" not in sb.labels(1)
+    assert not [c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]]
+
+
+def test_a_spec_workspace_under_the_repo_is_ignored_by_git(sb):
+    sb.spec_state()
+    sb.drain("--once", env={"SPEC_SLICES": "2"})
+    assert "/.claude/worktrees/" in Path(sb.repo, ".git", "info", "exclude").read_text()
+    assert sb.git(sb.repo, "status", "--porcelain") == ""

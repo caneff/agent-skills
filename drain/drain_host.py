@@ -32,6 +32,33 @@ def spec_brief(n, resume=False):
     )
 
 
+def ignore_workspaces(ctx):
+    """Make git ignore the workspace under the repo, as the dispatcher does for every
+    workspace it makes: `/.claude/worktrees/` in `info/exclude`, or `/.claude` when that is a
+    symlink. Said, never silent, when it cannot."""
+    link = Path(ctx.root, ".claude").is_symlink()
+    path = ".claude" if link else ".claude/worktrees/x"
+    line = "/.claude" if link else "/.claude/worktrees/"
+    if not drain_shell.run_group(["git", "check-ignore", "-q", path], ctx.root, 30)[0]:
+        return
+    code, rel = drain_shell.run_group(
+        ["git", "rev-parse", "--git-path", "info/exclude"], ctx.root, 30
+    )
+    try:
+        if code:
+            raise OSError(rel)
+        exclude = Path(ctx.root, rel.strip())
+        old = exclude.read_text() if exclude.exists() else ""
+        exclude.parent.mkdir(parents=True, exist_ok=True)
+        exclude.write_text(
+            old + ("" if old.endswith("\n") or not old else "\n") + line + "\n"
+        )
+    except OSError as exc:
+        raise drain_errors.DrainError(
+            f"git does not ignore {path}: {one_line(exc, 150)}"
+        ) from None
+
+
 def prepare_spec(ctx, n):
     """The spec's integration branch, then its claim and its workspace `spec-<n>`, as
     `implement-dispatch --spec` leaves them: the dispatcher starts a pane, which a hosted
@@ -60,6 +87,7 @@ def prepare_spec(ctx, n):
             ctx.tracker.relabel, n, [drain_config.CLAIMED], [drain_config.READY]
         )
     tree = drain_claims.workspace_of(ctx, branch)
+    ignore_workspaces(ctx)
     code, text = drain_shell.run_group(
         ["git", "worktree", "add", "-q", "--no-track", "-b", branch, tree, start],
         ctx.root,

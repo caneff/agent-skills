@@ -60,6 +60,8 @@ spec = "--spec" in argv
 if "--branch-only" in argv:  # a spec's integration branch alone: the host session's spec run follows
     if env.get("BRANCH_REFUSE"):
         sys.stderr.write("implement-dispatch: #1 has no sub-issue\n"); sys.exit(1)
+    if env.get("BRANCH_READ_FAIL"):
+        sys.stderr.write("implement-dispatch: could not read #1's sub-issues: timed out\n"); sys.exit(75)
     ib = "spec-%s" % argv[argv.index("--spec") + 1]
     subprocess.run(["git", "push", "-q", "origin", "origin/main:refs/heads/" + ib], cwd=repo, check=True)
     subprocess.run(["git", "fetch", "-q", "origin"], cwd=repo, check=True)
