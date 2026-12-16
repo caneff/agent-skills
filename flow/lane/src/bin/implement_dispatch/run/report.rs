@@ -41,7 +41,8 @@ pub(super) fn subagent(dispatch: &Dispatch, claim: &Claim) -> Result<(), ExitCod
         safe_println!("{line}");
     }
     safe_println!("worker prompt:");
-    safe_println!("{brief} -- First step, before anything else: git switch -c {branch} origin/{from}");
+    let scratch = scratch_note(&ns[0]);
+    safe_println!("{brief}{scratch} -- First step, before anything else: git switch -c {branch} origin/{from}");
     Ok(())
 }
 

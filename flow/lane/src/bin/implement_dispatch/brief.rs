@@ -6,6 +6,17 @@ use super::*;
 /// text: its run file is kept, and the run is reopened, not started (#2131).
 pub(crate) const RESUME_NOTE: &str = " -- Resumed run: its workspace and run file are kept; implement-spec/SKILL.md § Open the run says how to reopen it.";
 
+/// Where a subagent worker writes its scratch files (#2920). Every subagent of
+/// a session inherits that session's scratchpad, so without a folder per ticket
+/// one worker reads a sibling's `seam.log` as its own. `lowest` is the
+/// ticket the branch is named for.
+pub(crate) fn scratch_note(lowest: &str) -> String {
+    format!(
+        " -- Scratch: sibling workers share your session's scratchpad, so keep every scratch file you would put there \
+under `<scratchpad>/{lowest}/`, <scratchpad> being the directory your environment names."
+    )
+}
+
 /// Handles the hidden `--seed-trust <claude.json path> <workspace path>`
 /// form: the critical section run under `flock`, standing in for the bash
 /// subshell `{ ... } 9>"$lock"`. Sets `.projects[$wt].hasTrustDialogAccepted`

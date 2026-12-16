@@ -13,7 +13,8 @@ with the flags of `review.md` § Review step 3, which for a slice merges
 `selector_check.py command --root . --slice --base origin/spec-<p>`
 prints as its one suite run (none in a repo that declares its CI, below):
 the repo's `Slice` command when it declares one (below), else the per-change
-command. `--base`
+command. Its result is read as `review.md` § Review step 3 says, from
+`job-run --status seam-<n>` and the job's progress file. `--base`
 points the narrowed command's `--changed <ref>` at `origin/spec-<p>`, so the
 run selects the slice's own changes and not what earlier slices landed there
 (#1895). A command with no `--changed <ref>` runs as declared, as wide as it
