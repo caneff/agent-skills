@@ -113,7 +113,8 @@ def _edit_page():
     """The edit form as LMD serves it (#1720's research note: no live copy was readable, so it is the submit
     fixture with the documented differences): no `Sudoku_JaNein`, submit "Change", every field pre-filled
     with the puzzle's current values. It inherits SUBMIT_PAGE's German text and its `frei` "ja" with the
-    save-time date fields, so an edit that blanked or reset any of them posts a different value."""
+    save-time date fields, so an edit that blanked or reset any of them posts a different value. It holds
+    both `comment` and `frei`, which no live form does: `_edit_shape` cuts it to the shape served."""
     html = re.sub(
         r"<p>\s*First things first.*?</p>", "", SUBMIT_PAGE, count=1, flags=re.S
     )
@@ -152,6 +153,24 @@ def _edit_page():
 
 EDIT_PAGE = _edit_page()
 assert "Sudoku_JaNein" not in EDIT_PAGE, "the edit page kept Sudoku_JaNein"
+
+_ACTIVATION = r"<p>\s*Do you want to activate.*?</p>"
+_COMMENT = r'<textarea name="comment".*?</textarea>'
+
+
+def _edit_shape(shape):
+    """The two edit forms live LMD serves (#2982, read 2026-12-16): an "active" puzzle's has `comment` and no
+    `frei` or date fields, an "inactive" one's the reverse. "neither" is a form LMD is not known to serve."""
+    cut = {
+        "active": [_ACTIVATION],
+        "inactive": [_COMMENT],
+        "neither": [_ACTIVATION, _COMMENT],
+    }
+    html = EDIT_PAGE
+    for pattern in cut[shape]:
+        html, n = re.subn(pattern, "", html, flags=re.S)
+        assert n == 1, (shape, pattern, n)
+    return html
 
 
 def _changed_page(id_=EDIT_ID, link=True, notice_text=CHANGED):
@@ -219,6 +238,7 @@ class FakeLmd:
             "ok"  # ok | error | noid | nolink | elsewhere | alert | login
         )
         self.edit_mode = "ok"  # ok | error | nolink | nonotice | otherid | login | missing (no such puzzle: the form is absent)
+        self.edit_shape = "active"  # active | inactive | neither (`_edit_shape`)
 
 
 def _handler(lmd):
@@ -252,7 +272,7 @@ def _handler(lmd):
                     {
                         "login": LOGIN_PAGE,
                         "missing": "<html><body><p>No such puzzle.</p></body></html>",
-                    }.get(lmd.edit_mode, EDIT_PAGE)
+                    }.get(lmd.edit_mode, _edit_shape(lmd.edit_shape))
                 )
             if path == SUBMIT_PATH:
                 return self._send(

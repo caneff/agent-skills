@@ -24,7 +24,9 @@ was clicked means the page may have changed, so say so.
    `--values "$(wslpath -w edit-values.json)"` to the command: every edit needs a
    revision comment, which LMD shows solvers, so put `"comment": "<what changed>"` in
    `edit-values.json` (and any fields that change too). LMD saves nothing without one, so the
-   driver refuses an edit with no comment before it opens a browser (#1890, #2635). When the board changes, render the new image as
+   driver refuses an edit with no comment before it opens a browser (#1890, #2635). The
+   edit form of a puzzle not yet activated has no comment field, so there the comment is
+   left out and solvers see none; give one all the same (#2982). When the board changes, render the new image as
    Output step 2 of `../SKILL.md` does (into `edit/board.png`), put `{{IMAGE_ID}}` in
    `edit/page.html` where the old id was, add `"slug": "<slug>"` to `edit-values.json`,
    and add `--png "$(wslpath -w board.png)"`: the driver uploads it under that slug and

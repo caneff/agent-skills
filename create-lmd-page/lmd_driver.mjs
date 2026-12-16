@@ -27,7 +27,8 @@
 // it never activates. --values holds any of "title", "code", "difficulty", "labels", "freetags",
 // "codedescr_en", checked as for a create, and "comment", the revision comment (a non-empty string) LMD requires
 // to change an active puzzle (#1890); every edit needs one, and one without is refused before any request
-// (#2635). "sudoku" is refused, as the edit form has none. It prints
+// (#2635). An inactive puzzle's form has no comment field (#2982): on a form with the activation field "frei"
+// and no "comment" the comment is not filled, and any other form without "comment" fails. "sudoku" is refused, as the edit form has none. It prints
 // {"puzzle_id", "puzzle_url", "image_id" (only with a new image), "html"}. A failure once an image was
 // uploaded or "Change" was clicked prints the {"failed", "uploaded", "image_id", "submitted"} record below.
 // The caller re-archives the puzzle afterwards (create-lmd-page/reference/edit-live-page.md).
@@ -160,7 +161,8 @@ async function editPuzzle(tab, base, id, form, html) {
     if ('code' in v.form) el('code').value = v.form.code;
     if ('codedescr_en' in v.form) el('codedescr_en').value = v.form.codedescr_en;
     if ('freetags' in v.form) el('freetags').value = v.form.freetags;
-    if ('comment' in v.form) el('comment').value = v.form.comment;
+    // an inactive puzzle's form serves the activation field and no comment (#2982)
+    if ('comment' in v.form && (f.elements.comment || !f.elements.frei)) el('comment').value = v.form.comment;
     if ('difficulty' in v.form) {
       if (![...el('dif').options].some((o) => o.value === String(v.form.difficulty))) return 'the edit form has no difficulty ' + v.form.difficulty;
       el('dif').value = String(v.form.difficulty);
