@@ -27,7 +27,7 @@ import os
 import subprocess
 import sys
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 WINDOW = timedelta(minutes=10)
@@ -39,7 +39,7 @@ STATE = Path.home() / ".local/state/restart-reprompt"
 def log(message):
     STATE.mkdir(parents=True, exist_ok=True)
     with (STATE / "log").open("a") as out:
-        out.write(f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%SZ} {message}\n")
+        out.write(f"{datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ} {message}\n")
 
 
 def parse_time(stamp):
@@ -49,7 +49,7 @@ def parse_time(stamp):
 def restart_times(server_log):
     """(last sign of life of the old server, start of the running one)."""
     previous = found = None
-    with open(server_log, errors="replace") as lines:
+    with Path(server_log).open(errors="replace") as lines:
         for line in lines:
             try:
                 when = parse_time(line.split(maxsplit=1)[0])
@@ -73,50 +73,81 @@ def blocks(entry, kind):
 def conversation(transcript):
     """The session's own user and assistant entries, without the ones Claude
     Code writes itself (a resume appends a `<synthetic>` assistant reply)."""
-    with open(transcript, errors="replace") as lines:
+    with Path(transcript).open(errors="replace") as lines:
         for line in lines:
             try:
                 entry = json.loads(line)
             except ValueError:
                 continue  # the line the restart cut in half
-            if entry.get("type") not in ("user", "assistant") or entry.get("isSidechain") or entry.get("isMeta"):
+            if (
+                entry.get("type") not in ("user", "assistant")
+                or entry.get("isSidechain")
+                or entry.get("isMeta")
+            ):
                 continue
             message = entry.get("message")
-            if not isinstance(message, dict) or message.get("model") == "<synthetic>" or not entry.get("timestamp"):
+            if (
+                not isinstance(message, dict)
+                or message.get("model") == "<synthetic>"
+                or not entry.get("timestamp")
+            ):
                 continue
             yield entry
 
 
-def cut_off(transcript, died, started):
-    """What to say about the interrupted step, or None when there is none."""
-    last = call = None
-    returned = False
+def mid_turn(entry):
+    """Whether this last entry leaves the turn unfinished. Claude Code writes
+    each block as its own entry, so a kill can land after a thinking block, or
+    after the text that introduces a tool call."""
+    if entry["type"] == "user":
+        return bool(blocks(entry, "tool_result"))
+    return (
+        not blocks(entry, "text") or entry["message"].get("stop_reason") == "tool_use"
+    )
+
+
+def interruption_prompt(session, transcript, died, started):
+    """What to send about the interrupted step, or None when there is none."""
+    last, calls, answered = None, {}, set()
     for entry in conversation(transcript):
         if parse_time(entry["timestamp"]) >= started:
             return None  # already moving again
         last = entry
-        if entry["type"] == "assistant" and blocks(entry, "tool_use"):
-            call, returned = entry, False
+        if entry["type"] == "assistant":
+            for block in blocks(entry, "tool_use"):
+                calls[block.get("id")] = (block, entry["timestamp"])
         elif blocks(entry, "tool_result"):
-            returned = True
-    if last is None or call is None or parse_time(last["timestamp"]) < died - WINDOW:
+            answered.update(b.get("tool_use_id") for b in blocks(entry, "tool_result"))
+        else:
+            calls, answered = {}, set()  # a new turn
+    if not calls or not mid_turn(last):
         return None
-    wanted = "tool_use" if last["type"] == "assistant" else "tool_result"
-    if not blocks(last, wanted):
+    if parse_time(last["timestamp"]) < died - WINDOW:
+        if set(calls) - answered:
+            log(
+                f"not prompted: {session}: a tool call with no result is older than the {WINDOW} window ({transcript})"
+            )
         return None
-    tool = blocks(call, "tool_use")[-1]
-    given = " ".join(json.dumps(tool.get("input", {})).split())[:200]
-    outcome = "its result came back and nothing followed" if returned else "no result was recorded"
+    unanswered = [key for key in calls if key not in answered]
+    tool, when = calls[unanswered[-1] if unanswered else list(calls)[-1]]
+    given = json.dumps(tool.get("input", {}))[:200]
+    outcome = (
+        "no result was recorded"
+        if unanswered
+        else "its result came back and nothing followed"
+    )
     return (
         f"herdr restarted at {started:%Y-%m-%dT%H:%M:%SZ} and cut this session off partway through a turn. "
-        f"Last tool call: {tool.get('name')} {given} at {call['timestamp']}; {outcome}. "
+        f"Last tool call: {tool.get('name')} {given} at {when}; {outcome}. "
         "Re-check state before you continue: a step may have half-happened."
     )
 
 
 def pane_of(session_id):
-    """(pane id, status) of the agent running `session_id`, or (None, why)."""
-    out = subprocess.run(["herdr", "agent", "list"], capture_output=True, text=True, timeout=10)
+    """(pane id, its status), or (None, why there is no pane)."""
+    out = subprocess.run(
+        ["herdr", "agent", "list"], capture_output=True, text=True, timeout=10
+    )
     if out.returncode != 0:
         return None, f"herdr agent list exited {out.returncode}"
     for agent in json.loads(out.stdout)["result"]["agents"]:
@@ -127,19 +158,28 @@ def pane_of(session_id):
 
 def deliver(payload):
     session, transcript = payload["session_id"], payload["transcript_path"]
-    died, started = restart_times(Path(os.environ["HERDR_SOCKET_PATH"]).with_name("herdr-server.log"))
-    if datetime.now(timezone.utc) - started > FRESH or not cut_off(transcript, died, started):
+    died, started = restart_times(
+        Path(os.environ["HERDR_SOCKET_PATH"]).with_name("herdr-server.log")
+    )
+    if datetime.now(UTC) - started > FRESH or not interruption_prompt(
+        session, transcript, died, started
+    ):
         return
-    deadline = time.monotonic() + float(os.environ.get("RESTART_REPROMPT_WAIT_S") or WAIT_S)
+    deadline = time.monotonic() + float(
+        os.environ.get("RESTART_REPROMPT_WAIT_S") or WAIT_S
+    )
     while True:
-        pane, status = pane_of(session)
-        if pane and status in ("idle", "done"):
+        pane, detail = pane_of(session)
+        if pane and detail in ("idle", "done"):
             break
         if time.monotonic() >= deadline:
-            log(f"not prompted: {session}: pane {pane} never went idle ({status})")
+            why = f"pane {pane} never went idle ({detail})" if pane else detail
+            log(f"not prompted: {session}: {why}")
             return
         time.sleep(1)
-    prompt = cut_off(transcript, died, started)  # again: someone may have typed while we waited
+    prompt = interruption_prompt(
+        session, transcript, died, started
+    )  # again: someone may have typed while we waited
     if not prompt:
         return
     STATE.mkdir(parents=True, exist_ok=True)
@@ -147,9 +187,16 @@ def deliver(payload):
         (STATE / f"{session}.{int(started.timestamp())}").touch(exist_ok=False)
     except FileExistsError:
         return
-    sent = subprocess.run(["herdr", "agent", "prompt", pane, prompt], capture_output=True, text=True, timeout=30)
+    sent = subprocess.run(
+        ["herdr", "agent", "prompt", pane, prompt],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
     if sent.returncode != 0:
-        log(f"not prompted: {session}: herdr agent prompt {pane} exited {sent.returncode}: {sent.stderr.strip()}")
+        log(
+            f"not prompted: {session}: herdr agent prompt {pane} exited {sent.returncode}: {sent.stderr.strip()}"
+        )
         return
     log(f"prompted {session} in pane {pane} ({transcript})")
 
@@ -165,8 +212,12 @@ def main():
         # The pane cannot take a prompt until this hook returns.
         child = subprocess.Popen(
             [sys.executable, __file__],
-            stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            start_new_session=True, env={**os.environ, "RESTART_REPROMPT_FOREGROUND": "1"}, text=True,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+            env={**os.environ, "RESTART_REPROMPT_FOREGROUND": "1"},
+            text=True,
         )
         child.stdin.write(raw)
         child.stdin.close()
@@ -174,7 +225,9 @@ def main():
     try:
         deliver(payload)
     except Exception as error:  # detached: the log is the only place this can be seen
-        log(f"not prompted: {payload.get('session_id')}: {type(error).__name__}: {error}")
+        log(
+            f"not prompted: {payload.get('session_id')}: {type(error).__name__}: {error}"
+        )
 
 
 if __name__ == "__main__":
