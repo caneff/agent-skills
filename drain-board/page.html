@@ -14,6 +14,9 @@
   .card code { display: block; margin: .15rem 0; white-space: pre-wrap; word-break: break-all; }
   .failed { border-color: #b3261e; background: #fdecea; }
   .running { color: #0a6; font-weight: 600; }
+  .ticket { text-decoration: underline dotted; cursor: help; }
+  #hovercard { position: fixed; max-width: 28rem; background: #fff; border: 1px solid #888; padding: .5rem .8rem; box-shadow: 0 2px 8px #0003; z-index: 9; }
+  #hovercard .error { color: #b3261e; }
   .muted { color: #777; }
 </style>
 </head>
@@ -22,6 +25,7 @@
 <section id="needs-you"></section>
 <h2>Repos</h2>
 <p id="action-message" class="muted"></p>
+<label><input type="checkbox" id="hide-quiet"> Hide quiet repos</label>
 <table id="repos">
   <thead><tr>
     <th data-sort="name">Repo</th><th data-sort="ready">Ready</th><th data-sort="human">For you</th>
@@ -30,6 +34,7 @@
   </tr></thead>
   <tbody></tbody>
 </table>
+<div id="hovercard" hidden></div>
 <script type="module">
   import { mount } from "/page.mjs";
   mount(document, fetch);
