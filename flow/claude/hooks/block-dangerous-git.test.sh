@@ -107,4 +107,34 @@ for missing in command-scan-lib.sh git-guard-destroyers-lib.sh \
   fi
 done
 
+# A cd counts only where the shell would run it as a command word (#2847): in
+# quoted text, a comment or a heredoc body it is data.
+git -C "$repo" commit -q --allow-empty -m init
+run "push after a double-quoted message naming cd allowed" 0 \
+  "cd $repo && git commit -q -m \"see cd notes\" && git push origin main"
+run "push after a single-quoted message naming cd allowed" 0 \
+  "cd $repo && git commit -q -m 'see cd notes' && git push origin main"
+run "push after a quoted message naming pushd and no cd allowed" 0 \
+  "git commit -q -m 'then pushd there' && git push origin main"
+run "push after a cd that is only an argument allowed" 0 \
+  "git log --grep cd && git push origin main"
+run "create after a quoted title naming cd allowed" 0 \
+  "git commit -m 'the cd fix' && gh pr create --fill"
+for real in "cd /tmp && git push origin main" "true && pushd /tmp && git push origin main" \
+    "builtin cd /tmp && git push origin main" "if cd /tmp; then git push origin main; fi" \
+    "function f { cd /tmp; }; f && git push origin main" \
+    "x=\$(cd /tmp && pwd) && git push origin main" "echo \"\$(cd /tmp)\" && git push origin main" \
+    "echo \"\`cd /tmp\`\" && git push origin main" "bash -c \" cd /tmp && git push origin main\"" \
+    "echo \$'it\\'s' && cd /tmp && git push origin main"; do
+  run "push with a second, real cd blocked: $real" 2 "cd $repo && $real" "a cd or pushd"
+done
+# A reader that cannot run must not read as a command with no cd in it.
+rm -rf "$tmp/noreader"; mkdir -p "$tmp/noreader"
+copy_hooks "$tmp/noreader"
+rm -f "$tmp/noreader/git-guard-read.py"
+hook_saved=$hook; hook="$tmp/noreader/block-dangerous-git.sh"
+run "push blocked when the cd reader cannot run" 2 \
+  "cd $repo && git commit -m 'see cd notes' && git push origin main" "BLOCKED"
+hook=$hook_saved
+
 finish

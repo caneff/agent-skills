@@ -79,7 +79,8 @@ run() {
 # copy_hooks <dir>: the hook and every lib it sources, for the cases that run a
 # copy of the guard from another tree.
 copy_hooks() {
-  cp "$hook" "$here/command-scan-lib.sh" "$here"/git-guard-*-lib.sh "$1/"
+  cp "$hook" "$here/command-scan-lib.sh" "$here"/git-guard-*-lib.sh \
+    "$here/git-guard-read.py" "$here"/footgun_*.py "$1/"
 }
 
 # An owned fork checkout ($fork), an owned non-fork ($solo) and the repo table

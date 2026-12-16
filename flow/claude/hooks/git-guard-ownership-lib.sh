@@ -272,7 +272,7 @@ pr_create_is_owned() {
     done <<< "$segments"
   fi
   [ -n "$segments" ] && return 0
-  if echo "$SCAN" | grep -qE "$cd_re"; then
+  if runs_cd "$SCAN"; then
     # A shell handed text can cd again inside quotes, and a lone `&` runs the
     # leading cd in a background shell, leaving gh in the session directory.
     PR_WHY="a cd beside text handed to a shell"

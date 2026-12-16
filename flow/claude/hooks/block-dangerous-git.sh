@@ -111,6 +111,22 @@ split_segments() {
 # this hook cannot read. `git_target` accepts one literal leading
 # `cd <absolute path> &&` (`lead_cd_re`), for a push and for `gh pr create`.
 cd_re='(^|[;&|(`[:space:]])(cd|pushd)([[:space:]]|$)'
+# Does the text $1 run a cd or pushd (#2847)? `cd_re` on the text without its
+# quotes is the cheap gate; the words then decide, so one inside quotes or a
+# comment is data. Text handed to a shell is read raw, and so is `$'...'`, whose
+# escaped quote the tokenizer does not read. A reader that does not answer
+# `none` counts as a cd.
+runs_cd() { # <text>
+  local plain
+  plain=$(printf '%s' "$1" | tr -d "'\"\\\\")
+  printf '%s\n' "$plain" | grep -qE "$cd_re" || return 1
+  command_views
+  if [ "$cmd_handed" = 1 ] || [[ "$1" == *"\$'"* ]]; then
+    printf '%s\n' "$1" | grep -qE "$cd_re"
+    return
+  fi
+  [ "$(printf '%s' "$1" | python3 -I "$hooks_dir/git-guard-read.py" cd 2>/dev/null)" != none ]
+}
 # A literal leading `cd <absolute path> &&` (#1900): the path bare, or in one
 # pair of quotes, with no expansion in it. Groups 2-4 are the path, 5 the rest.
 # An unquoted path may start `~/` (or be `~`), which `git_target` expands to
@@ -148,7 +164,7 @@ lead_dir() {
     case "/$LEAD/" in */../*) return 1 ;; esac
     TARGET_WHY="a cd or pushd in the command"
   fi
-  echo "$rest" | grep -qE "$cd_re" && return 1
+  runs_cd "$rest" && return 1
   TARGET_WHY="a GIT_DIR-style variable or flag"
   echo "$SCAN" | grep -qE 'GIT_(DIR|WORK_TREE|COMMON_DIR)=|--(git-dir|work-tree)' && return 1
   return 0
