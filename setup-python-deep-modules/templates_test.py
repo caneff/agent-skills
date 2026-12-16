@@ -12,7 +12,13 @@ from pathlib import Path
 
 import pytest
 
-TEMPLATES = Path(__file__).parents[1] / "setup-python-deep-modules" / "templates"
+TEMPLATES = Path(__file__).parent / "templates"
+PY_REPO_SNIPPET = (
+    Path(__file__).parents[1]
+    / "setup-python-repo"
+    / "templates"
+    / "pyproject-snippet.toml"
+)
 
 
 def fill(name):
@@ -40,10 +46,17 @@ def build(root, tests_dir):
 
 
 def run(root, *command):
+    env = {
+        "PATH": os.environ.get("PATH", ""),
+        "HOME": str(root),
+        "PYTHONPATH": str(root / "src"),
+        "COLUMNS": "200",
+        "NO_COLOR": "1",
+    }
     done = subprocess.run(
         command,
         cwd=root,
-        env={**os.environ, "PYTHONPATH": str(root / "src")},
+        env=env,
         capture_output=True,
         text=True,
         check=False,
@@ -55,6 +68,40 @@ def run(root, *command):
 def lint(root):
     tool = Path(sys.executable).with_name("lint-imports")
     return run(root, str(tool), "--no-cache")
+
+
+def test_example_templates_pass_setup_python_repo_ruff(tmp_path):
+    """Templates satisfy sibling `/setup-python-repo` ruff check and format."""
+    build(tmp_path, tests_dir=False)
+    snippet = PY_REPO_SNIPPET.read_text().replace(
+        "[project]\n", '[project]\nname = "app"\nversion = "0"\n', 1
+    )
+    existing = (tmp_path / "pyproject.toml").read_text()
+    (tmp_path / "pyproject.toml").write_text(f"{snippet}\n{existing}")
+    ruff = str(Path(sys.executable).with_name("ruff"))
+
+    code, output = run(tmp_path, ruff, "check", ".")
+    assert code == 0, output
+    code, output = run(tmp_path, ruff, "format", "--check", ".")
+    assert code == 0, output
+
+
+def test_runner_ignores_hostile_shell_env(tmp_path, monkeypatch):
+    """Inherited `COLUMNS` and `PYTEST_ADDOPTS` never break the test helpers."""
+    monkeypatch.setenv("COLUMNS", "30")
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-k nonexistent_filter_xyz")
+    test = build(tmp_path, tests_dir=True)
+
+    code, output = run(
+        tmp_path, sys.executable, "-m", "pytest", "-p", "no:cacheprovider", str(test)
+    )
+    assert code == 0, output
+    assert "1 passed" in output
+
+    test.write_text(f"{test.read_text()}\nfrom app.example import _impl\n")
+    code, output = lint(tmp_path)
+    assert code == 1, output
+    assert "tests.test_example -> app.example._impl" in output
 
 
 @pytest.mark.parametrize("tests_dir", [True, False], ids=["tests-dir", "beside"])
@@ -80,17 +127,21 @@ def test_the_example_passes_its_own_test(tmp_path, tests_dir):
 def test_pass_fail_pass(tmp_path, tests_dir, importer, line):
     build(tmp_path, tests_dir)
     target = tmp_path / importer
-    before = target.read_text() if target.exists() else ""
+    before = target.read_text() if target.exists() else None
 
     code, output = lint(tmp_path)
     assert code == 0, output
     assert "1 kept, 0 broken" in output
 
-    target.write_text(f"{before}\nfrom app.example import _impl\n")
+    target.write_text(f"{before or ''}\nfrom app.example import _impl\n")
     code, output = lint(tmp_path)
     assert code == 1, output
     assert line in output
 
-    target.write_text(before)
+    if before is None:
+        target.unlink()
+    else:
+        target.write_text(before)
     code, output = lint(tmp_path)
     assert code == 0, output
+    assert "1 kept, 0 broken" in output

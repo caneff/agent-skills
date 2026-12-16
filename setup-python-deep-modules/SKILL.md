@@ -21,14 +21,18 @@ Read `pyproject.toml`, `AGENTS.md` and `CODING_STANDARDS.md`, and find:
 - **Test layout**: a top-level `tests/` directory, or tests beside the code.
 - **Gate**: the command `AGENTS.md`'s `## End-to-end seam` section names, else
   the repo's umbrella check (`just check`, `tests/all.sh`).
-- **Existing config**: `[tool.importlinter]` or `.importlinter`. Merge into it
-  and keep its contracts.
+- **Existing config**: `[tool.importlinter]` in `pyproject.toml`,
+  `.importlinter`, or `[importlinter]` in `setup.cfg`.
 
 **Done when:** all four are known.
 
 ## 2. Install and configure
 
-Add `import-linter` as a dev dependency (`uv add --dev import-linter`). Merge
+Add `import-linter` as a dev dependency (`uv add --dev import-linter`). If
+`.importlinter` or an `[importlinter]` section in `setup.cfg` exists, migrate
+its settings and contracts into `[tool.importlinter]` in `pyproject.toml` and
+remove the INI file or section (`import-linter` reads INI before
+`pyproject.toml` and ignores the TOML table otherwise). Merge
 [`templates/importlinter.toml`](templates/importlinter.toml) into
 `pyproject.toml`, naming every root package in `root_packages`. Keep `"tests"`
 only when the repo has a top-level `tests/`: it needs no `__init__.py`.
@@ -55,10 +59,12 @@ Add `uv run lint-imports --no-cache` to the gate command from step 1.
 Copy [`templates/example/`](templates/example/) to `src/<pkg>/example/`: an
 entry point (`__init__.py`) over a hidden implementation (`_impl.py`). Copy
 [`templates/example_test.py.tmpl`](templates/example_test.py.tmpl) to
-`tests/test_example.py`, or with tests beside the code to
+`./tests/test_example.py`, or with tests beside the code to
 `src/<pkg>/example_test.py`, and fill `<pkg>`. The test sits **outside**
-`example/`: a test inside the package may import its private modules, and the
-contract allows it.
+`example/`: a test inside a package may import its private modules, and the
+contract allows it. With tests beside the code (`src/<pkg>/*_test.py`), this
+guards subpackages (`src/<pkg>/<sub>/_*.py`) only; top-level `src/<pkg>/_*.py`
+modules need a top-level `tests/` directory to block test imports.
 
 Tell the user it is a template to copy or delete.
 
@@ -72,12 +78,14 @@ it passes and checks nothing.
 1. `uv run lint-imports --no-cache` **passes**.
 2. Add `from <pkg>.example import _impl` to the example's test: it **fails**,
    naming that test.
-3. Move the line to a new module outside `example/`: it **fails**, naming that
-   module.
+3. Move the line to a new module under `src/<pkg>/` outside `example/` (e.g.
+   `src/<pkg>/outside.py`): it **fails**, naming that module.
 4. Remove the line and the module: it **passes**.
 
 **Done when:** you have seen pass, fail, fail, pass. A missing fail means
-`root_packages` leaves that importer out; fix it before finishing.
+`root_packages` leaves that importer out, an INI config (`.importlinter` or
+`setup.cfg`) shadows `pyproject.toml`, or the importer sits inside the private
+module's own package; fix it before finishing.
 
 ## 6. Document the rules
 
@@ -103,3 +111,5 @@ importing a module.`
 
 - `importlib.import_module("<pkg>.example._impl")`: the import is a string.
 - A `_name` taken from a public module: the contract works on modules.
+- A top-level `src/<pkg>/_*.py` imported by an interleaved test in
+  `src/<pkg>/*_test.py`: both share `<pkg>` as their parent package.
