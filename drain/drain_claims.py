@@ -17,7 +17,7 @@ import drain_errors
 import drain_shell
 import drain_worker
 import frontier
-import tracker
+import tracker_core
 from scratch_run import one_line
 
 
@@ -343,7 +343,7 @@ def parent_number(ctx, issue):
     if key not in _PARENTS:
         try:
             parent = frontier.fetch_parent(ctx.tracker, issue)
-        except tracker.TrackerError as exc:
+        except tracker_core.TrackerError as exc:
             cls = (
                 drain_errors.MalformedParentError
                 if drain_errors.is_malformed_parent(exc)

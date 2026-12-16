@@ -63,7 +63,7 @@ def test_an_indented_directive_in_a_doc_is_an_example_not_an_edge(repo):
 def test_a_directory_that_cannot_be_read_is_refused_not_skipped(repo):
     root = repo(SHARED)
     Path(root, "examples/skyscraper").chmod(0o000)
-    with pytest.raises(C.ClosureError) as exc:
+    with pytest.raises(repo_scan.ClosureError) as exc:
         C.resolve_closure(root, ["examples/_shared/line-kind.js"])
     assert "cannot read" in str(exc.value), exc.value
 
@@ -112,8 +112,8 @@ def test_a_file_past_the_scan_limit_fails_the_resolve(repo):
     # closure is unresolved and says so.
     root = repo({"_shared/line-kind.js": "x\n", "huge.js": "y" * 5000})
     decl = C.declaration(root)
-    with pytest.raises(C.ClosureError) as exc:
-        C.include_edges(root, decl, limit=1000)
+    with pytest.raises(repo_scan.ClosureError) as exc:
+        repo_scan.include_edges(root, decl, limit=1000)
     refused = str(exc.value)
     assert "scan limit" in refused and "huge.js" in refused, refused
 
@@ -137,7 +137,7 @@ def test_gitignored_oversized_files_do_not_break_the_resolve(repo):
     }, got
 
     Path(root, ".gitignore").unlink()
-    with pytest.raises(C.ClosureError) as exc:
+    with pytest.raises(repo_scan.ClosureError) as exc:
         C.resolve_closure(root, ["examples/_shared/line-kind.js"])
     refused = str(exc.value)
     assert "scan limit" in refused, refused
@@ -166,8 +166,8 @@ def test_tracked_and_untracked_includers_survive_ignore_rules(repo):
 def test_a_tracked_file_matching_ignore_rules_still_has_a_scan_limit(repo):
     root = repo({"shared.js": "x\n", ".gitignore": "huge.js\n", "huge.js": "y" * 5000})
     git(root, "add", "-f", "huge.js")
-    with pytest.raises(C.ClosureError) as exc:
-        C.include_edges(root, C.declaration(root), limit=1000)
+    with pytest.raises(repo_scan.ClosureError) as exc:
+        repo_scan.include_edges(root, C.declaration(root), limit=1000)
     refused = str(exc.value)
     assert "scan limit" in refused and "huge.js" in refused, refused
 
@@ -176,7 +176,7 @@ def test_a_failed_git_listing_is_not_an_empty_closure(repo):
     root = repo(SHARED)
     with Path(root, ".git/index").open("w") as fh:
         fh.write("broken index\n")
-    with pytest.raises(C.ClosureError) as exc:
+    with pytest.raises(repo_scan.ClosureError) as exc:
         C.resolve_closure(root, ["examples/_shared/line-kind.js"])
     assert "git ls-files" in str(exc.value), exc.value
 
@@ -199,7 +199,7 @@ def fake_git_on_path(tmp_path_factory):
 def test_a_missing_git_is_not_an_empty_closure(repo, monkeypatch):
     root = repo(SHARED)
     monkeypatch.setenv("PATH", "/nonexistent")
-    with pytest.raises(C.ClosureError) as exc:
+    with pytest.raises(repo_scan.ClosureError) as exc:
         C.resolve_closure(root, ["examples/_shared/line-kind.js"])
     assert "cannot read" in str(exc.value), exc.value
 
@@ -210,7 +210,7 @@ def test_a_git_that_fails_silently_is_not_an_empty_closure(
     # Exit status alone: no stderr for the other clause to catch.
     root = repo(SHARED)
     monkeypatch.setenv("PATH", fake_git_on_path("exit 1"))
-    with pytest.raises(C.ClosureError) as exc:
+    with pytest.raises(repo_scan.ClosureError) as exc:
         C.resolve_closure(root, ["examples/_shared/line-kind.js"])
     assert "git ls-files" in str(exc.value), exc.value
 
@@ -294,6 +294,6 @@ def test_a_file_that_cannot_be_opened_is_not_a_file_with_no_includes(repo):
     # already takes for a directory it cannot list.
     root = repo(SHARED)
     Path(root, "examples/skyscraper/component.js").chmod(0o000)
-    with pytest.raises(C.ClosureError) as exc:
+    with pytest.raises(repo_scan.ClosureError) as exc:
         C.resolve_closure(root, ["examples/_shared/line-kind.js"])
     assert "cannot read" in str(exc.value), exc.value

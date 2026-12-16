@@ -9,6 +9,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent / ".." / "implement-spec"))
 import frontier
 import tracker
+import tracker_core
+import tracker_memory
 from tracker_support import NONE_SECTION, issue, recording
 
 
@@ -44,19 +46,19 @@ def test_create_issue_and_comment_can_read_their_body_from_a_file(tmp_path):
     ]
     (tmp_path / "b.md").write_text("body")
     (tmp_path / "c.md").write_text("more")
-    m = tracker.MemoryTracker([issue(1)])
+    m = tracker_memory.MemoryTracker([issue(1)])
     assert m.create_issue_from_file("T", str(tmp_path / "b.md"), ["l"]).endswith(
         "/issues/2"
     )
     assert m.issue(2)["body"] == "body\n\n" + NONE_SECTION
     m.comment_from_file(2, str(tmp_path / "c.md"))
     assert m.comments == [(2, "more")]
-    with pytest.raises(tracker.TrackerError, match=r"b\.md"):
+    with pytest.raises(tracker_core.TrackerError, match=r"b\.md"):
         m.create_issue_from_file("T", str(tmp_path / "nope" / "b.md"), [])
 
 
 def test_a_memory_comment_reads_back_through_issue_view():
-    t = tracker.MemoryTracker([issue(1)])
+    t = tracker_memory.MemoryTracker([issue(1)])
     t.comment(1, "first")
     t.comment(1, "second")
     got = t.issue_view(1, "comments")["comments"]
@@ -67,14 +69,14 @@ def test_a_memory_comment_reads_back_through_issue_view():
 
 def test_create_issue_from_file_refuses_a_gh_that_prints_no_url(tmp_path):
     (tmp_path / "b.md").write_text("b")
-    with pytest.raises(tracker.TrackerError, match="no URL"):
+    with pytest.raises(tracker_core.TrackerError, match="no URL"):
         tracker.GhTracker(
             "o/r", run=recording({"issue": "\n"})[1]
         ).create_issue_from_file("T", str(tmp_path / "b.md"), [])
 
 
 def test_memory_comments_are_stamped_in_posting_order():
-    t = tracker.MemoryTracker([issue(1)])
+    t = tracker_memory.MemoryTracker([issue(1)])
     for body in ("a", "b", "c"):
         t.comment(1, body)
     stamps = [c["createdAt"] for c in t.issue_view(1, "comments")["comments"]]
@@ -136,7 +138,7 @@ def test_upsert_comment_posts_when_the_viewer_has_no_such_note():
 
 
 def test_upsert_comment_refuses_a_comment_list_it_cannot_read():
-    with pytest.raises(tracker.TrackerError):
+    with pytest.raises(tracker_core.TrackerError):
         tracker.GhTracker("o/r", run=note_gh(["not a comment"])[1]).upsert_comment(
             7, "deferred:", "x"
         )
@@ -145,14 +147,14 @@ def test_upsert_comment_refuses_a_comment_list_it_cannot_read():
         {"id": 1, "user": "me", "body": "deferred: x"},
         {"id": 1, "user": {"login": "me"}, "body": None},
     ):
-        with pytest.raises(tracker.TrackerError):
+        with pytest.raises(tracker_core.TrackerError):
             tracker.GhTracker("o/r", run=note_gh([bad])[1]).upsert_comment(
                 7, "deferred:", "x"
             )
 
 
 def test_memory_upsert_comment_replaces_its_note_in_place_and_posts_the_first():
-    t = tracker.MemoryTracker([issue(1)])
+    t = tracker_memory.MemoryTracker([issue(1)])
     t.upsert_comment(1, "deferred:", "deferred: a")
     t.comment(1, "other")
     t.upsert_comment(1, "deferred:", "deferred: b")
@@ -246,10 +248,10 @@ def test_a_failed_edge_is_reported_with_the_url_and_the_ticket_stays():
     def run(args, **kw):
         calls.append(list(args))
         if "--add-blocked-by" in args:
-            raise tracker.TrackerError("gh: HTTP 422")
+            raise tracker_core.TrackerError("gh: HTTP 422")
         return "https://github.com/o/r/issues/9\n"
 
-    with pytest.raises(tracker.BlockedByEdgeError) as caught:
+    with pytest.raises(tracker_core.BlockedByEdgeError) as caught:
         tracker.GhTracker("o/r", run=run).create_issue(
             "t", "b", ["bug"], blockers=[7, 8]
         )
@@ -259,12 +261,12 @@ def test_a_failed_edge_is_reported_with_the_url_and_the_ticket_stays():
     )
     assert sum("--add-blocked-by" in c for c in calls) == 2, calls
     assert not isinstance(
-        caught.value, tracker.TrackerError
+        caught.value, tracker_core.TrackerError
     )  # a caller's "not filed" handler must not eat it
 
 
 def test_memory_tracker_files_the_same_section_and_records_its_edges():
-    t = tracker.MemoryTracker([], repo="o/r")
+    t = tracker_memory.MemoryTracker([], repo="o/r")
     t.create_issue("a", "text\n", ["ready-for-agent"])
     t.create_issue("b", "text\n", ["ready-for-agent"], blockers=[1])
     bodies = {i["number"]: i["body"] for i in t.issues("ready-for-agent")}
@@ -274,9 +276,11 @@ def test_memory_tracker_files_the_same_section_and_records_its_edges():
 
 
 def test_a_failed_memory_edge_is_reported_with_the_url():
-    t = tracker.MemoryTracker([], repo="o/r", broken={"add_blocked_by:#1": "HTTP 422"})
+    t = tracker_memory.MemoryTracker(
+        [], repo="o/r", broken={"add_blocked_by:#1": "HTTP 422"}
+    )
     t.create_issue("a", "x\n", [])
-    with pytest.raises(tracker.BlockedByEdgeError) as caught:
+    with pytest.raises(tracker_core.BlockedByEdgeError) as caught:
         t.create_issue("b", "x\n", [], blockers=[1])
     assert caught.value.url.endswith("/issues/2") and caught.value.failed == {
         "#1": "HTTP 422"
@@ -291,7 +295,7 @@ def test_a_failed_memory_edge_is_reported_with_the_url():
 )
 def test_a_malformed_blocker_is_refused_before_anything_is_filed(blockers):
     calls, run = recording({"issue": "https://github.com/o/r/issues/9\n"})
-    with pytest.raises(tracker.TrackerError, match="blocker"):
+    with pytest.raises(tracker_core.TrackerError, match="blocker"):
         tracker.GhTracker("o/r", run=run).create_issue("t", "b", [], blockers=blockers)
     assert calls == []
 
@@ -306,7 +310,7 @@ def test_a_blocker_in_this_repo_is_written_bare_however_the_caller_spelled_it():
 
 def test_a_body_that_declares_a_section_and_is_passed_blockers_is_refused():
     calls, run = recording({"issue": "https://github.com/o/r/issues/9\n"})
-    with pytest.raises(tracker.TrackerError, match="already declares"):
+    with pytest.raises(tracker_core.TrackerError, match="already declares"):
         tracker.GhTracker("o/r", run=run).create_issue(
             "t", "x\n\n## Blocked by\n\n- #4\n", [], blockers=[7]
         )
@@ -315,7 +319,7 @@ def test_a_body_that_declares_a_section_and_is_passed_blockers_is_refused():
 
 def test_a_section_the_frontier_reader_cannot_read_is_refused_not_filed():
     calls, run = recording({"issue": "https://github.com/o/r/issues/9\n"})
-    with pytest.raises(tracker.TrackerError, match="not readable"):
+    with pytest.raises(tracker_core.TrackerError, match="not readable"):
         tracker.GhTracker("o/r", run=run).create_issue(
             "t", "```\nnever closed\n", [], blockers=[7]
         )
@@ -332,7 +336,7 @@ def test_with_blocked_by_finds_frontier_without_the_test_having_put_it_on_the_pa
     )
     monkeypatch.delitem(sys.modules, "frontier")
     declared = "## Blocked by\n\n- #1\n"
-    assert tracker.with_blocked_by(declared) == declared
-    assert tracker.with_blocked_by("no section here\n") == (
+    assert tracker_core.with_blocked_by(declared) == declared
+    assert tracker_core.with_blocked_by("no section here\n") == (
         "no section here\n\n" + NONE_SECTION
     )

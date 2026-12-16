@@ -7,7 +7,7 @@ command line in `pr_settle_cli_test.py`.
 
 import pr_settle
 import pytest
-import tracker
+import tracker_memory
 from pr_settle_testlib import (
     EARLY,
     LATE,
@@ -59,7 +59,7 @@ def test_clean_with_no_check_is_accepted_at_once_when_no_workflow_runs_on_pull_r
 
 
 def test_a_failed_workflow_lookup_waits_and_never_accepts():
-    t = tracker.MemoryTracker(broken={"workflow_texts": "gh: rate limited"})
+    t = tracker_memory.MemoryTracker(broken={"workflow_texts": "gh: rate limited"})
     exc, _, reads = settle_seq(
         [view("CLEAN")], ci=lambda: pr_settle.runs_on_pull_request(t)
     )
@@ -137,12 +137,12 @@ def test_settle_and_merge_require_the_ci_answer():
     ],
 )
 def test_runs_on_pull_request_reads_the_workflow_triggers(texts, expected):
-    t = tracker.MemoryTracker(workflows=texts)
+    t = tracker_memory.MemoryTracker(workflows=texts)
     assert pr_settle.runs_on_pull_request(t) is expected
 
 
 def test_runs_on_pull_request_is_true_when_the_lookup_fails():
-    t = tracker.MemoryTracker(broken={"workflow_texts": "boom"})
+    t = tracker_memory.MemoryTracker(broken={"workflow_texts": "boom"})
     assert pr_settle.runs_on_pull_request(t) is True
 
 

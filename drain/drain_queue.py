@@ -15,7 +15,7 @@ import drain_config
 import drain_errors
 import drain_shell
 import frontier
-import tracker
+import tracker_core
 
 
 def read_frontier(ctx, retry=True):
@@ -52,7 +52,7 @@ def read_queue(ctx):
         buckets = frontier.frontier(
             ctx.repo, drain_config.READY, tracker=Listed(ctx.tracker, listing)
         )
-    except tracker.TrackerError as exc:
+    except tracker_core.TrackerError as exc:
         raise drain_errors.DrainError(f"frontier: {exc}") from exc
     queue = [
         (t["number"], t["title"], kind)
@@ -108,7 +108,7 @@ def barren_specs(ctx, issues, buckets, specs):
     for n, (name, entry) in blocked.items():
         try:
             parent = frontier.fetch_parent(ctx.tracker, issues[n])
-        except tracker.TrackerError:
+        except tracker_core.TrackerError:
             unread.append(n)
             continue
         if parent and parent["number"] in held:
@@ -152,7 +152,7 @@ def upstream_specs(ctx, issues, buckets, specs):
         parent = frontier.fetch_parent(ctx.tracker, issue)
         return (
             parent["number"]
-            if parent and frontier.SPEC_LABEL in tracker.labels(parent)
+            if parent and frontier.SPEC_LABEL in tracker_core.labels(parent)
             else None
         )
 
@@ -160,7 +160,7 @@ def upstream_specs(ctx, issues, buckets, specs):
         issue = issues[t["number"]]
         try:
             spec = parent_spec(issue)
-        except tracker.TrackerError as exc:
+        except tracker_core.TrackerError as exc:
             if drain_errors.is_malformed_parent(exc):
                 continue
             raise drain_errors.DrainError(f"parent of #{t['number']}: {exc}") from exc
@@ -168,7 +168,7 @@ def upstream_specs(ctx, issues, buckets, specs):
             continue
         try:
             for b in t["blockers"] or ctx.tracker.native_blockers(issue):
-                if tracker.is_foreign_blocker(b):
+                if tracker_core.is_foreign_blocker(b):
                     continue  # it lives in another repo: no spec here to walk to
                 if b not in parents:
                     parents[b] = parent_spec(ctx.tracker.issue(b))
@@ -183,7 +183,7 @@ def upstream_specs(ctx, issues, buckets, specs):
                     slices = out.setdefault(spec, {}).setdefault(up, [])
                     if t["number"] not in slices:
                         slices.append(t["number"])
-        except tracker.TrackerError as exc:
+        except tracker_core.TrackerError as exc:
             failed[spec] = (
                 f"spec whose slice #{t['number']} could not be checked against other specs' "
                 f"branches: {exc}"
@@ -274,13 +274,13 @@ def human_held_specs(ctx, specs):
                     continue
                 try:
                     parent = frontier.fetch_parent(ctx.tracker, issue)
-                except tracker.TrackerError as exc:
+                except tracker_core.TrackerError as exc:
                     if skips_malformed and drain_errors.is_malformed_parent(exc):
                         continue
                     raise
                 if parent and parent["number"] in specs:
                     held[parent["number"]].append(issue["number"])
-        except tracker.TrackerError as exc:
+        except tracker_core.TrackerError as exc:
             raise drain_errors.DrainError(f"{label} slices: {exc}") from exc
         for spec, ns in held.items():
             whys[spec].append(
@@ -296,7 +296,7 @@ def native_blockers(ctx, issue):
     cannot list them: the reason then stays unnamed, not wrong."""
     try:
         return ctx.tracker.native_blockers(issue)
-    except tracker.TrackerError:
+    except tracker_core.TrackerError:
         return ()
 
 
@@ -326,7 +326,7 @@ def held_reason(bucket, entry, native=()):
         return f"{UNRESOLVED} {entry['why']}"
     named = entry["blockers"] or list(native)
     if named:
-        return "blocked by " + ", ".join(tracker.blocker_name(n) for n in named)
+        return "blocked by " + ", ".join(tracker_core.blocker_name(n) for n in named)
     return f"blocked: {entry['why']}"
 
 

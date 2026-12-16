@@ -1,5 +1,5 @@
 """`MemoryTracker`: `tracker.GhTracker`'s answers from a list, for a test of a caller. Callers
-import it from `tracker`."""
+import it from here: `tracker` does not pass it on."""
 
 import datetime
 

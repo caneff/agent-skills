@@ -191,10 +191,10 @@ def test_a_slice_prompt_that_fails_is_said_and_the_spec_is_still_resumed_2350(
 def test_a_slice_already_merged_into_the_spec_branch_is_not_prompted_2350(
     d, ctx, monkeypatch
 ):
-    import tracker
+    import tracker_memory
 
     rig = spec_with_slices(d, ctx, monkeypatch, {2: "idle", 3: "idle"})
-    ctx.tracker = tracker.MemoryTracker(merged={"spec-1": ["Closes #2"]})
+    ctx.tracker = tracker_memory.MemoryTracker(merged={"spec-1": ["Closes #2"]})
     with pytest.raises(drain_errors.IdleAfterResume):
         drain_worker.wait_for_worker(ctx, "spec-1", "repo-spec-1", [1], spec=1)
     assert [cmd[3] for cmd in rig.prompts] == [

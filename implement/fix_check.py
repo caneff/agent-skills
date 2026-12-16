@@ -93,6 +93,7 @@ from fix_check_findings import Unanswerable, findings
 sys.path.insert(0, str(HERE.parent / "common"))
 import shellcmd
 import tracker as issue_tracker
+import tracker_core
 
 # The same shape flow/lane merge_cleanup/merged.rs `recorded_spec_base` accepts;
 # a change to one is a change to both.
@@ -137,7 +138,7 @@ def slice_prs(n):
     before `gh pr create`; the controller's merge has one."""
     try:
         prs = tracker().open_prs(f"implement-{n}")
-    except issue_tracker.TrackerError as e:
+    except tracker_core.TrackerError as e:
         raise Unanswerable(f"`gh pr list --head implement-{n}` failed: {e}") from None
     return [(str(pr["number"]), pr["baseRefName"]) for pr in prs]
 
@@ -186,7 +187,7 @@ def moved_state(ticket):
     """`OPEN` or `CLOSED`, as GitHub holds ticket `ticket`; a ticket gh cannot read is Unanswerable."""
     try:
         return str(tracker().issue(ticket).get("state", "")).upper()
-    except issue_tracker.TrackerError as e:
+    except tracker_core.TrackerError as e:
         raise Unanswerable(f"`gh issue view {ticket}` failed: {e}") from None
 
 

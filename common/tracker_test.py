@@ -5,12 +5,14 @@ from pathlib import Path
 
 import pytest
 import tracker
+import tracker_core
+import tracker_memory
 from tracker_support import NONE_SECTION, issue, recording
 
 
 def test_labels_reads_names_from_a_rest_or_view_issue():
-    assert tracker.labels(issue(1, ["a", "b"])) == {"a", "b"}
-    assert tracker.labels(issue(1)) == set()
+    assert tracker_core.labels(issue(1, ["a", "b"])) == {"a", "b"}
+    assert tracker_core.labels(issue(1)) == set()
 
 
 @pytest.mark.parametrize(
@@ -19,12 +21,12 @@ def test_labels_reads_names_from_a_rest_or_view_issue():
     ids=["absent", "null", "string", "nameless"],
 )
 def test_labels_refuses_an_issue_that_does_not_say_its_labels(bad):
-    with pytest.raises(tracker.TrackerError, match="labels"):
-        tracker.labels(bad)
+    with pytest.raises(tracker_core.TrackerError, match="labels"):
+        tracker_core.labels(bad)
 
 
 def test_memory_tracker_lists_open_issues_by_label():
-    t = tracker.MemoryTracker(
+    t = tracker_memory.MemoryTracker(
         [issue(1, ["x"]), issue(2, ["y"]), issue(3, ["x"], state="closed")]
     )
     assert [i["number"] for i in t.issues("x")] == [1]
@@ -32,14 +34,14 @@ def test_memory_tracker_lists_open_issues_by_label():
 
 
 def test_claimed_is_the_in_progress_label():
-    t = tracker.MemoryTracker(
+    t = tracker_memory.MemoryTracker(
         [issue(1, ["in-progress"]), issue(2, ["ready-for-agent"])]
     )
     assert [i["number"] for i in t.claimed()] == [1]
 
 
 def test_memory_tracker_records_comments_and_merges():
-    t = tracker.MemoryTracker([issue(1)], viewer="me")
+    t = tracker_memory.MemoryTracker([issue(1)], viewer="me")
     t.comment(1, "hi")
     t.merge(9, "abc")
     assert (
@@ -50,7 +52,7 @@ def test_memory_tracker_records_comments_and_merges():
 
 
 def test_memory_tracker_parent_and_state_and_prs():
-    t = tracker.MemoryTracker(
+    t = tracker_memory.MemoryTracker(
         [issue(1, parent=2), issue(2)], prs=[{"number": 5, "url": "u", "head": "b"}]
     )
     assert t.parent_link(issue(1))["number"] == 2
@@ -61,8 +63,8 @@ def test_memory_tracker_parent_and_state_and_prs():
 
 
 def test_memory_tracker_unreadable_things_raise_like_gh():
-    t = tracker.MemoryTracker([issue(1)], broken={"claimed": "gh down"})
-    with pytest.raises(tracker.TrackerError, match="gh down"):
+    t = tracker_memory.MemoryTracker([issue(1)], broken={"claimed": "gh down"})
+    with pytest.raises(tracker_core.TrackerError, match="gh down"):
         t.claimed()
 
 
@@ -111,9 +113,9 @@ def test_gh_adapter_contract(fake_gh):
 
 def test_gh_adapter_failure_is_a_tracker_error(fake_gh, monkeypatch):
     monkeypatch.setenv("FAKE_GH_FAIL", "1")
-    with pytest.raises(tracker.TrackerError, match="boom"):
+    with pytest.raises(tracker_core.TrackerError, match="boom"):
         tracker.GhTracker("o/r").claimed()
-    with pytest.raises(tracker.TrackerError):
+    with pytest.raises(tracker_core.TrackerError):
         tracker.GhTracker("o/r").viewer_login()
 
 
@@ -121,7 +123,7 @@ def test_gh_adapter_failure_is_a_tracker_error(fake_gh, monkeypatch):
 
 
 def test_memory_tracker_answers_pr_and_issue_views_runs_logs_and_comments():
-    t = tracker.MemoryTracker(
+    t = tracker_memory.MemoryTracker(
         [issue(1, body="b", comments=[{"body": "c"}])],
         pr_views={7: {"mergeStateStatus": "CLEAN"}},
         pr_comments={7: ["selector: x"]},
@@ -145,7 +147,7 @@ def test_rerun_failed_asks_gh_for_the_failed_jobs_only():
 
 
 def test_memory_tracker_creates_an_issue_and_hands_back_its_url():
-    t = tracker.MemoryTracker([issue(4)], repo="o/r")
+    t = tracker_memory.MemoryTracker([issue(4)], repo="o/r")
     url = t.create_issue("title", "body", ["bug"])
     assert url == "https://github.com/o/r/issues/5"
     assert [i["number"] for i in t.issues("bug")] == [5]
@@ -162,12 +164,12 @@ def test_memory_tracker_creates_an_issue_and_hands_back_its_url():
     ids=["issue_view", "pr_view", "pr_comments", "run_log"],
 )
 def test_memory_tracker_refuses_what_it_holds_nothing_for(call):
-    with pytest.raises(tracker.TrackerError):
-        call(tracker.MemoryTracker())
+    with pytest.raises(tracker_core.TrackerError):
+        call(tracker_memory.MemoryTracker())
 
 
 def test_memory_tracker_open_prs_name_their_base():
-    t = tracker.MemoryTracker(
+    t = tracker_memory.MemoryTracker(
         prs=[{"number": 5, "url": "u", "head": "b", "base": "spec-3"}]
     )
     assert t.open_prs("b") == [{"number": 5, "url": "u", "baseRefName": "spec-3"}]
@@ -245,7 +247,7 @@ def test_gh_adapter_refuses_a_reply_of_the_wrong_shape(
     scripted_gh, monkeypatch, call, reply
 ):
     monkeypatch.setenv("FAKE_GH_OUT", reply)
-    with pytest.raises(tracker.TrackerError):
+    with pytest.raises(tracker_core.TrackerError):
         call(tracker.GhTracker("o/r"))
 
 
@@ -253,9 +255,9 @@ def test_gh_adapter_refuses_an_empty_run_log_and_an_issue_url_it_cannot_read(
     scripted_gh, monkeypatch
 ):
     monkeypatch.setenv("FAKE_GH_OUT", "")
-    with pytest.raises(tracker.TrackerError, match="no log"):
+    with pytest.raises(tracker_core.TrackerError, match="no log"):
         tracker.GhTracker("o/r").run_failed_log(1)
-    with pytest.raises(tracker.TrackerError, match="no URL"):
+    with pytest.raises(tracker_core.TrackerError, match="no URL"):
         tracker.GhTracker("o/r").create_issue("t", "b", [])
 
 
@@ -267,7 +269,7 @@ def test_search_prs_hands_back_the_rows_and_refuses_unreadable_output(
         {"repository": {"nameWithOwner": "a/b"}}
     ]
     monkeypatch.setenv("FAKE_GH_OUT", "not json")
-    with pytest.raises(tracker.TrackerError, match=r"JSONDecodeError.*not json"):
+    with pytest.raises(tracker_core.TrackerError, match=r"JSONDecodeError.*not json"):
         tracker.GhTracker().search_prs("2026-01-01", 5)
 
 
@@ -297,7 +299,7 @@ def test_gh_adapter_refuses_empty_output_where_it_asked_for_pages(
     scripted_gh, monkeypatch
 ):
     monkeypatch.setenv("FAKE_GH_OUT", "")
-    with pytest.raises(tracker.TrackerError, match="pages"):
+    with pytest.raises(tracker_core.TrackerError, match="pages"):
         tracker.GhTracker("o/r").native_blockers({"number": 2})
     monkeypatch.setenv("FAKE_GH_OUT", "[[]]")
     assert tracker.GhTracker("o/r").native_blockers({"number": 2}) == []
@@ -324,13 +326,13 @@ def test_relabel_edits_labels_and_assignee_in_one_call():
 
 
 def test_memory_relabel_moves_labels_and_drops_the_assignee():
-    t = tracker.MemoryTracker(
+    t = tracker_memory.MemoryTracker(
         [issue(7, ["in-progress", "x"], assignees=[{"login": "me"}, {"login": "z"}])]
     )
     t.relabel(7, add=["ready-for-agent"], remove=["in-progress"], unassign="me")
-    assert tracker.labels(t.issue(7)) == {"x", "ready-for-agent"}
+    assert tracker_core.labels(t.issue(7)) == {"x", "ready-for-agent"}
     assert t.issue(7)["assignees"] == [{"login": "z"}]
-    with pytest.raises(tracker.TrackerError, match="404"):
+    with pytest.raises(tracker_core.TrackerError, match="404"):
         t.relabel(99, add=[], remove=[])
 
 
@@ -347,12 +349,12 @@ def test_closed_events_are_the_closed_events_of_every_page():
         {"event": "closed", "commit_id": None},
     ]
     assert calls[0][0] == ["api", "--paginate", "--slurp", "repos/o/r/issues/5/events"]
-    with pytest.raises(tracker.TrackerError, match="pages"):
+    with pytest.raises(tracker_core.TrackerError, match="pages"):
         tracker.GhTracker("o/r", run=recording({"api": ""})[1]).closed_events(5)
 
 
 def test_memory_closed_events_come_from_the_issue_and_none_is_an_empty_answer():
-    t = tracker.MemoryTracker(
+    t = tracker_memory.MemoryTracker(
         [
             issue(
                 5, events=[{"event": "labeled"}, {"event": "closed", "commit_id": "a"}]
@@ -362,7 +364,7 @@ def test_memory_closed_events_come_from_the_issue_and_none_is_an_empty_answer():
     )
     assert t.closed_events(5) == [{"event": "closed", "commit_id": "a"}]
     assert t.closed_events(6) == []
-    with pytest.raises(tracker.TrackerError, match="404"):
+    with pytest.raises(tracker_core.TrackerError, match="404"):
         t.closed_events(9)
 
 
@@ -371,9 +373,11 @@ def test_repo_identity_reads_the_checkouts_owner_and_name():
     assert tracker.GhTracker(run=run).repo_identity("/x/r") == ("caneff", "r")
     assert calls[0] == (["repo", "view", "--json", "owner,name"], {"cwd": "/x/r"})
     for bad in ("", "[]", '{"owner": {}, "name": "r"}', "not json"):
-        with pytest.raises(tracker.TrackerError):
+        with pytest.raises(tracker_core.TrackerError):
             tracker.GhTracker(run=recording({"repo": bad})[1]).repo_identity("/x/r")
-    assert tracker.MemoryTracker(identity=("caneff", "r")).repo_identity("/any") == (
+    assert tracker_memory.MemoryTracker(identity=("caneff", "r")).repo_identity(
+        "/any"
+    ) == (
         "caneff",
         "r",
     )
@@ -392,11 +396,11 @@ def test_label_names_lists_the_repos_labels():
         "--json",
         "name",
     ]
-    with pytest.raises(tracker.TrackerError):
+    with pytest.raises(tracker_core.TrackerError):
         tracker.GhTracker(
             "o/r", run=recording({"label": '{"name": "a"}'})[1]
         ).label_names()
-    assert tracker.MemoryTracker([], labels_defined=["x"]).label_names() == {"x"}
+    assert tracker_memory.MemoryTracker([], labels_defined=["x"]).label_names() == {"x"}
 
 
 def test_open_issues_carries_the_chosen_fields_and_the_limit():
@@ -416,11 +420,13 @@ def test_open_issues_carries_the_chosen_fields_and_the_limit():
         "--json",
         "number,body",
     ]
-    with pytest.raises(tracker.TrackerError, match="list"):
+    with pytest.raises(tracker_core.TrackerError, match="list"):
         tracker.GhTracker("o/r", run=recording({"issue": "{}"})[1]).open_issues(
             "number", 5
         )
-    t = tracker.MemoryTracker([issue(1, body="x"), issue(2, state="closed"), issue(3)])
+    t = tracker_memory.MemoryTracker(
+        [issue(1, body="x"), issue(2, state="closed"), issue(3)]
+    )
     assert t.open_issues("number,body", 10) == [
         {"number": 1, "body": "x"},
         {"number": 3, "body": ""},
@@ -433,22 +439,22 @@ def test_repo_identity_refuses_an_owner_or_name_that_is_not_a_string():
         '{"owner": {"login": null}, "name": "r"}',
         '{"owner": {"login": "c"}, "name": 5}',
     ):
-        with pytest.raises(tracker.TrackerError, match="owner and a repo"):
+        with pytest.raises(tracker_core.TrackerError, match="owner and a repo"):
             tracker.GhTracker(run=recording({"repo": bad})[1]).repo_identity("/x/r")
 
 
 def test_closed_events_refuse_a_page_with_a_malformed_event():
     pages = json.dumps([[{"event": "closed", "commit_id": "a"}, "oops"]])
-    with pytest.raises(tracker.TrackerError, match="malformed"):
+    with pytest.raises(tracker_core.TrackerError, match="malformed"):
         tracker.GhTracker("o/r", run=recording({"api": pages})[1]).closed_events(5)
 
 
 def test_memory_tracker_answers_workflow_texts_and_can_break():
-    assert tracker.MemoryTracker(workflows=["on: push"]).workflow_texts() == [
+    assert tracker_memory.MemoryTracker(workflows=["on: push"]).workflow_texts() == [
         "on: push"
     ]
-    with pytest.raises(tracker.TrackerError, match="boom"):
-        tracker.MemoryTracker(broken={"workflow_texts": "boom"}).workflow_texts()
+    with pytest.raises(tracker_core.TrackerError, match="boom"):
+        tracker_memory.MemoryTracker(broken={"workflow_texts": "boom"}).workflow_texts()
 
 
 def test_gh_adapter_reads_workflow_files_and_treats_only_a_404_as_none(monkeypatch):
@@ -478,15 +484,15 @@ def test_gh_adapter_reads_workflow_files_and_treats_only_a_404_as_none(monkeypat
 
     def missing(args, cwd=None):
         if args[-1].endswith("contents/.github/workflows"):
-            raise tracker.TrackerError("gh api x: gh: Not Found (HTTP 404)")
+            raise tracker_core.TrackerError("gh api x: gh: Not Found (HTTP 404)")
         return json.dumps({"full_name": "o/r"})
 
     assert tracker.GhTracker("o/r", run=missing).workflow_texts() == []
 
     def denied(args, cwd=None):
-        raise tracker.TrackerError("gh: rate limited (HTTP 403)")
+        raise tracker_core.TrackerError("gh: rate limited (HTTP 403)")
 
-    with pytest.raises(tracker.TrackerError, match="403"):
+    with pytest.raises(tracker_core.TrackerError, match="403"):
         tracker.GhTracker("o/r", run=denied).workflow_texts()
 
 
@@ -494,22 +500,24 @@ def test_gh_adapter_reads_workflow_files_and_treats_only_a_404_as_none(monkeypat
 def test_gh_adapter_does_not_read_a_404_from_the_repo_name(repo):
     def denied(args, cwd=None):
         if args[-1].endswith("contents/.github/workflows"):
-            raise tracker.TrackerError(
+            raise tracker_core.TrackerError(
                 f"gh api repos/{repo}/contents/.github/workflows: gh: rate limited (HTTP 403)"
             )
         return json.dumps(
             {"full_name": repo}
         )  # the repo itself answers: only the status can tell this is no 404
 
-    with pytest.raises(tracker.TrackerError, match="403"):
+    with pytest.raises(tracker_core.TrackerError, match="403"):
         tracker.GhTracker(repo, run=denied).workflow_texts()
 
 
 def test_gh_adapter_raises_when_the_whole_repo_is_a_404():
     def run(args, cwd=None):
-        raise tracker.TrackerError(f"gh {' '.join(args)}: gh: Not Found (HTTP 404)")
+        raise tracker_core.TrackerError(
+            f"gh {' '.join(args)}: gh: Not Found (HTTP 404)"
+        )
 
-    with pytest.raises(tracker.TrackerError, match="404"):
+    with pytest.raises(tracker_core.TrackerError, match="404"):
         tracker.GhTracker("o/private", run=run).workflow_texts()
 
 
@@ -517,7 +525,7 @@ def test_gh_adapter_raises_on_a_workflow_entry_with_no_path():
     def run(args, cwd=None):
         return json.dumps([{"type": "file", "name": "ci.yml"}])
 
-    with pytest.raises(tracker.TrackerError, match="no path"):
+    with pytest.raises(tracker_core.TrackerError, match="no path"):
         tracker.GhTracker("o/r", run=run).workflow_texts()
 
 
@@ -543,6 +551,8 @@ def test_an_adapter_takes_only_public_names_from_tracker_core(adapter):
 
 
 def test_a_foreign_blocker_ref_is_told_from_an_in_repo_number():
-    assert tracker.is_foreign_blocker("o/r#3") and not tracker.is_foreign_blocker(3)
-    assert tracker.blocker_name(3) == "#3"
-    assert tracker.blocker_name("o/r#3") == "o/r#3"
+    assert tracker_core.is_foreign_blocker(
+        "o/r#3"
+    ) and not tracker_core.is_foreign_blocker(3)
+    assert tracker_core.blocker_name(3) == "#3"
+    assert tracker_core.blocker_name("o/r#3") == "o/r#3"

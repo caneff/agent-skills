@@ -5,30 +5,23 @@ comments, issues and merges back (#1785, #1786, spec #1730).
 a test of a caller drives the real seam without faking a binary. A `gh` that cannot answer (it
 failed, timed out, printed nothing, or printed something that is not the shape asked for) raises
 `TrackerError`: never an empty answer, since an empty queue and an unreadable one are different
-facts. Issues are GitHub REST objects."""
+facts. `TrackerError` and the other names both adapters share are `tracker_core`'s. Issues are GitHub
+REST objects."""
 
 import json
 import re
 from urllib.parse import quote
 
 import shellcmd
-import tracker_core
 from tracker_core import (
     CLAIMED_LABEL,
-    BlockedByEdgeError,  # noqa: F401  (re-export)
     TrackerError,
     add_edges,
-    blocker_name,  # noqa: F401  (re-export)
     blocker_refs,
     edge_target,
-    is_foreign_blocker,  # noqa: F401  (re-export)
     read_text,
     with_blocked_by,
 )
-from tracker_memory import MemoryTracker  # noqa: F401
-
-# Bound, not imported: ruff reads `create_issue(..., labels)` as redefining an import (F811).
-labels = tracker_core.labels
 
 
 def gh_text(args, cwd=None):

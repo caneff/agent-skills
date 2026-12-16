@@ -4,11 +4,11 @@ import os
 from pathlib import Path
 
 import stored_sweeps
-import tracker
+import tracker_memory
 
 
 def mem(monkeypatch, **kw):
-    t = tracker.MemoryTracker(**kw)
+    t = tracker_memory.MemoryTracker(**kw)
     monkeypatch.setattr(stored_sweeps, "new_tracker", lambda slug=None: t)
     return t
 

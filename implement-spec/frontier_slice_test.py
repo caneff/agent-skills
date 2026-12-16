@@ -1,7 +1,7 @@
 """Tests for the `spec`, `slice` and `stranded` buckets."""
 
 import frontier as F
-import tracker as T
+import tracker_core
 from frontier_testlib import (
     EMPTY,
     NO_BLOCKERS,
@@ -61,7 +61,8 @@ def test_an_unreadable_parent_is_unresolved_not_unblocked():
     # An absent answer is not "no parent": the ticket would dispatch as
     # ordinary work under a spec nobody could see.
     got = read(
-        [issue(491, body=NO_BLOCKERS)], parents={491: T.TrackerError("gh: HTTP 502")}
+        [issue(491, body=NO_BLOCKERS)],
+        parents={491: tracker_core.TrackerError("gh: HTTP 502")},
     )
     assert numbers(got["unresolved"]) == [491], got
     assert numbers(got["unblocked"]) == [], got
@@ -69,7 +70,9 @@ def test_an_unreadable_parent_is_unresolved_not_unblocked():
 
 
 def test_a_silent_ticket_whose_parent_cannot_be_read_is_unresolved_for_the_parent():
-    got = read([issue(491, body="")], parents={491: T.TrackerError("gh: HTTP 502")})
+    got = read(
+        [issue(491, body="")], parents={491: tracker_core.TrackerError("gh: HTTP 502")}
+    )
     why = got["unresolved"][0]["why"]
     assert "its parent could not be read (gh: HTTP 502)" in why, why
     assert "of any form" not in why, why

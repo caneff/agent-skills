@@ -25,6 +25,7 @@ from seat_box import git
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import tracker as issue_tracker
+import tracker_core
 
 # The labels a spec run's slices carry (`implement-spec/SKILL.md` § The
 # frontier, `references/subagent-slice.md`).
@@ -48,7 +49,7 @@ def frontier_lines(repo):
     for label in LABELS:
         try:
             buckets = frontier_mod.frontier(name, label, issue_tracker.GhTracker(name))
-        except issue_tracker.TrackerError as exc:
+        except tracker_core.TrackerError as exc:
             raise LoopError(f"frontier for `{label}`: {exc}") from exc
         said.append(
             frontier_mod.render(buckets)

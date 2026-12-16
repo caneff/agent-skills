@@ -29,6 +29,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 
 import tracker as tracker_mod
+import tracker_core
 from body_grammar import (  # noqa: F401 (re-exported: importers read them here)
     AMBIGUOUS,
     HEADING,
@@ -42,7 +43,7 @@ from body_grammar import (  # noqa: F401 (re-exported: importers read them here)
 )
 from frontier_fetch import fetch_landed, fetch_parent, settled_listing
 
-CLAIMED_LABEL = tracker_mod.CLAIMED_LABEL
+CLAIMED_LABEL = tracker_core.CLAIMED_LABEL
 
 # Labels that put a ticket off the frontier by its own nature rather than by
 # a blocking relationship. `implement-dispatch` refuses each of them on the
@@ -67,14 +68,14 @@ SPEC_LABEL = "spec"
 
 
 def _is_claimed(issue):
-    return bool(issue.get("assignees")) or CLAIMED_LABEL in tracker_mod.labels(issue)
+    return bool(issue.get("assignees")) or CLAIMED_LABEL in tracker_core.labels(issue)
 
 
 def _is_non_dispatchable(issue):
     """A ticket no run may dispatch whatever its blockers say, because a
     label puts it out of reach. Read before any bucket is decided: the
     question a bucket answers does not apply to it."""
-    return bool(tracker_mod.labels(issue) & NON_DISPATCHABLE_LABELS)
+    return bool(tracker_core.labels(issue) & NON_DISPATCHABLE_LABELS)
 
 
 def _native(issue):
@@ -176,7 +177,7 @@ def classify(
 
     def spec_of(issue):
         parent = parent_of(issue)
-        if parent and SPEC_LABEL in tracker_mod.labels(parent):
+        if parent and SPEC_LABEL in tracker_core.labels(parent):
             return parent["number"]
         return None
 
@@ -189,7 +190,7 @@ def classify(
         try:
             spec = spec_of(issue)
             return (set() if spec is None else landed_of(f"spec-{spec}")), ""
-        except tracker_mod.TrackerError as exc:
+        except tracker_core.TrackerError as exc:
             return set(), f" (landing lookup failed: {exc})"
 
     def landed_elsewhere(issue, open_blockers):
@@ -204,7 +205,7 @@ def classify(
                 spec = spec_of(issue_of(n))
                 if spec not in (None, own) and n in landed_of(f"spec-{spec}"):
                     found[n] = spec
-        except tracker_mod.TrackerError as exc:
+        except tracker_core.TrackerError as exc:
             return {}, f" (landing lookup failed: {exc})"
         return found, ""
 
@@ -230,7 +231,7 @@ def classify(
         entry["why"] += failed
         if foreign:
             entry["why"] += "; blocked by " + ", ".join(
-                f"{tracker_mod.blocker_name(n)} (open)" for n in foreign
+                f"{tracker_core.blocker_name(n)} (open)" for n in foreign
             )
         return "blocked"
 
@@ -241,7 +242,7 @@ def classify(
         then names which of the two happened (#1976), else it is empty."""
         try:
             listed = native_blockers_of(issue)
-        except tracker_mod.TrackerError as exc:
+        except tracker_core.TrackerError as exc:
             return None, f" (the native blocker list could not be read: {exc})"
         if not listed:
             return None, (
@@ -269,7 +270,7 @@ def classify(
                     foreign = [
                         n
                         for n in open_native or []
-                        if tracker_mod.is_foreign_blocker(n)
+                        if tracker_core.is_foreign_blocker(n)
                     ]
                     local = [n for n in open_native or [] if n not in foreign]
                     bucket = still_blocked(issue, entry, local, failed, foreign)
@@ -328,7 +329,7 @@ def classify(
             "why": "",
         }
         name, stated = rank(issue, entry)
-        if SPEC_LABEL in tracker_mod.labels(issue) and _is_clear(name, stated):
+        if SPEC_LABEL in tracker_core.labels(issue) and _is_clear(name, stated):
             # The prerequisites are checked *first*, so `blocked` outranks
             # `spec` on one entry: both are true claims, but only `spec`
             # carries a dispatch verb, and a controller copies lines like
@@ -348,11 +349,11 @@ def classify(
             # slices — and a parent that cannot be read is not "no parent".
             try:
                 parent = parent_of(issue)
-            except tracker_mod.TrackerError as exc:
+            except tracker_core.TrackerError as exc:
                 entry["why"] = f"its parent could not be read ({exc})"
                 name = "unresolved"
             else:
-                if parent and SPEC_LABEL in tracker_mod.labels(parent):
+                if parent and SPEC_LABEL in tracker_core.labels(parent):
                     entry["blockers"] = []
                     entry["spec"] = parent["number"]
                     stranded = _stranded_reason(parent, repo)
@@ -431,7 +432,7 @@ def main(argv):
                 else "no open issue carries it"
             )
             said = f"nothing on the frontier for label `{argv[2]}` in {argv[1]}: {why}"
-    except tracker_mod.TrackerError as exc:
+    except tracker_core.TrackerError as exc:
         print(f"frontier.py: {exc}", file=sys.stderr)
         return 1
     print(said)

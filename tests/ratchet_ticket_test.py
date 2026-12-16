@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 import ratchet_ticket
 from tracked_scan import GIT_ENV
-from tracker import MemoryTracker
+from tracker_memory import MemoryTracker
 
 
 @pytest.fixture(autouse=True)

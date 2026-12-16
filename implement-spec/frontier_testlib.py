@@ -13,6 +13,7 @@ import frontier as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import tracker as T
+import tracker_memory
 
 
 def issue(
@@ -95,7 +96,7 @@ def read(issues, states=None, parents=None, landed=None, native=None, asked=None
         else:
             merged[branch] = ["".join(f"Closes #{n}\n" for n in answer)]
 
-    class Listed(T.MemoryTracker):
+    class Listed(tracker_memory.MemoryTracker):
         def issues(
             self, label
         ):  # these tests are of classification, not of the label query

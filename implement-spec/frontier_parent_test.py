@@ -2,7 +2,7 @@
 
 import frontier as F
 import pytest
-import tracker as T
+import tracker_core
 from frontier_testlib import (
     NO_BLOCKERS,
     gh_frontier,
@@ -38,7 +38,7 @@ def test_fetch_parent_reads_the_sub_issue_parent_endpoint():
 def test_fetch_parent_falls_back_to_a_part_of_line_on_a_404():
     run = gh_answers(
         {
-            "repos/owner/repo/issues/491/parent": T.TrackerError(
+            "repos/owner/repo/issues/491/parent": tracker_core.TrackerError(
                 "gh: Not Found (HTTP 404)"
             ),
             "repos/owner/repo/issues/483": spec_parent(483),
@@ -51,7 +51,7 @@ def test_fetch_parent_falls_back_to_a_part_of_line_on_a_404():
 def test_fetch_parent_with_no_parent_anywhere_is_none():
     run = gh_answers(
         {
-            "repos/owner/repo/issues/491/parent": T.TrackerError(
+            "repos/owner/repo/issues/491/parent": tracker_core.TrackerError(
                 "gh: Not Found (HTTP 404)"
             ),
         }
@@ -64,11 +64,13 @@ def test_fetch_parent_does_not_read_a_failed_call_as_no_parent():
     # parent and trips the assertion below instead of a missing-key error.
     run = gh_answers(
         {
-            "repos/owner/repo/issues/491/parent": T.TrackerError("gh: HTTP 502"),
+            "repos/owner/repo/issues/491/parent": tracker_core.TrackerError(
+                "gh: HTTP 502"
+            ),
             "repos/owner/repo/issues/483": spec_parent(483),
         }
     )
-    with pytest.raises(T.TrackerError) as excinfo:
+    with pytest.raises(tracker_core.TrackerError) as excinfo:
         F.fetch_parent(gh_tracker(run), issue(491, body="Part of #483"))
     assert "502" in str(excinfo.value), excinfo.value
 
@@ -76,11 +78,11 @@ def test_fetch_parent_does_not_read_a_failed_call_as_no_parent():
 def test_a_failure_naming_404_in_its_url_is_not_a_missing_parent():
     # gh's own message for a dropped connection carries the request URL, so a
     # ticket 1404 matched a bare "404" and was read as having no parent.
-    url_failure = T.TrackerError(
+    url_failure = tracker_core.TrackerError(
         'gh: Get "https://api.github.com/repos/o/r/issues/1404/parent": connection refused'
     )
     run = gh_answers({"repos/owner/repo/issues/1404/parent": url_failure})
-    with pytest.raises(T.TrackerError) as excinfo:
+    with pytest.raises(tracker_core.TrackerError) as excinfo:
         F.fetch_parent(gh_tracker(run), issue(1404, body="plain"))
     assert "connection refused" in str(excinfo.value), excinfo.value
 
@@ -88,7 +90,7 @@ def test_a_failure_naming_404_in_its_url_is_not_a_missing_parent():
 def test_an_empty_parent_answer_is_not_a_missing_parent():
     # `gh_json` turns empty stdout into None; that is no answer, not "no parent".
     run = gh_answers({"repos/owner/repo/issues/491/parent": None})
-    with pytest.raises(T.TrackerError) as excinfo:
+    with pytest.raises(tracker_core.TrackerError) as excinfo:
         F.fetch_parent(gh_tracker(run), issue(491, body="plain"))
     assert "no issue" in str(excinfo.value), excinfo.value
 
@@ -105,7 +107,7 @@ def test_a_slice_with_an_unreadable_declaration_stays_unresolved():
 def _parent_run():
     return gh_answers(
         {
-            "repos/owner/repo/issues/491/parent": T.TrackerError(
+            "repos/owner/repo/issues/491/parent": tracker_core.TrackerError(
                 "gh: Not Found (HTTP 404)"
             ),
             "repos/owner/repo/issues/483": spec_parent(483),
@@ -119,7 +121,7 @@ def test_a_parent_named_by_two_slices_is_read_once():
     asked = []
     table = {"repos/owner/repo/issues/483": spec_parent(483)}
     for n in (491, 492):
-        table[f"repos/owner/repo/issues/{n}/parent"] = T.TrackerError(
+        table[f"repos/owner/repo/issues/{n}/parent"] = tracker_core.TrackerError(
             "gh: Not Found (HTTP 404)"
         )
     answer = gh_answers(table)
@@ -169,7 +171,7 @@ def test_fetch_parent_reads_a_bare_issue_url_under_the_parent_heading():
 def unreadable_parent(body):
     """The `TrackerError` `fetch_parent` raises for `body`'s `## Parent`, or
     an `AssertionError` when it answered instead."""
-    with pytest.raises(T.TrackerError) as excinfo:
+    with pytest.raises(tracker_core.TrackerError) as excinfo:
         F.fetch_parent(gh_tracker(_parent_run()), issue(491, body=body))
     return excinfo.value
 
@@ -252,7 +254,7 @@ def test_a_slice_whose_part_of_line_links_another_repo_is_unresolved():
 def test_a_fenced_part_of_line_is_not_a_parent_reference():
     run = gh_answers(
         {
-            "repos/owner/repo/issues/491/parent": T.TrackerError(
+            "repos/owner/repo/issues/491/parent": tracker_core.TrackerError(
                 "gh: Not Found (HTTP 404)"
             ),
         }

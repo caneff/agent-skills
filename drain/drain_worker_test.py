@@ -191,9 +191,9 @@ def test_stop_worker_says_whether_the_pane_is_closed_2303(d, monkeypatch):
 def test_a_handoff_comment_says_the_pane_is_closed_only_when_it_is_2303(
     d, ctx, monkeypatch, closed, said
 ):
-    import tracker
+    import tracker_memory
 
-    ctx.tracker = tracker.MemoryTracker(
+    ctx.tracker = tracker_memory.MemoryTracker(
         [mem_issue(5, ["in-progress"], assignees=[{"login": "me"}])]
     )
     monkeypatch.setattr(drain_dispatch, "stop_worker", lambda name: closed)

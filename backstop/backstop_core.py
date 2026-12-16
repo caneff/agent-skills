@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import shellcmd
-import tracker as issue_tracker
+import tracker_core
 
 GREEN, RED, INCONCLUSIVE = 0, 1, 2
 Ctx = collections.namedtuple("Ctx", "root repo default log_dir tracker")
@@ -40,7 +40,7 @@ def asked(call, *args):
     """`call(*args)`, a call on the tracker; its `TrackerError` is this script's one failure."""
     try:
         return call(*args)
-    except issue_tracker.TrackerError as exc:
+    except tracker_core.TrackerError as exc:
         raise BackstopError(str(exc)) from exc
 
 
