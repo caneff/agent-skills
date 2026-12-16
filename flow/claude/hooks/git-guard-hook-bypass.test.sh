@@ -74,7 +74,7 @@ run "bypass: override with a read alias allowed" 0 "git -c core.hooksPath=/dev/n
 RUN_FORBID="git merge --no-commit" run "bypass: a commit refusal leaves the merge advice out" 2 "git commit --no-verify -m x" "$bypass"
 run "bypass: exported override names the merge alternatives" 2 "export GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/dev/null'\"; git merge topic" "git merge --no-commit"
 run "bypass: merge --no-commit allowed" 0 "git merge --no-commit topic"
-run "bypass: another -c setting on commit allowed" 0 "git -c user.name=x commit -m y"
+run "bypass: another -c setting on commit allowed" 0 "git -c core.editor=true commit -m y"
 run "bypass: -c core.hooksPath on a read allowed" 0 "git -c core.hooksPath=/dev/null log -1"
 run "bypass: -c core.hooksPath on worktree list allowed" 0 "git -c core.hooksPath=/dev/null worktree list"
 

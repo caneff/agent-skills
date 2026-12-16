@@ -160,7 +160,9 @@ def hook_bypass(command, depth=0):
         if flag:
             return f"git {verb} {flag}"
         subcommands = HOOK_VERBS.get(verb)
-        if subcommands is not None and (not subcommands or set(args[:1]) & set(subcommands)):
+        if subcommands is not None and (
+            not subcommands or set(args[:1]) & set(subcommands)
+        ):
             hook_verb = verb
             if HOOKS_KEY in keys:
                 return f"a {HOOKS_KEY} override on git {verb}"
