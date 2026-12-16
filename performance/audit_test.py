@@ -391,7 +391,6 @@ def test_shipped_runtime_findings_are_numbers_against_the_baseline(tmp_path):
 
 
 def test_a_timing_script_that_prints_garbage_fails_the_audit(tmp_path):
-
     (tmp_path / "perf-baseline.json").write_text(
         json.dumps({"script": "true", "metrics": {"a": 1.0}})
     )

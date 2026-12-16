@@ -13,7 +13,6 @@ and the audit record print. The document is stored as `sweep-numbers.json`
 in the collection, so it travels into the stored sweep.
 """
 
-import importlib.util
 import json
 import os
 import re
@@ -28,24 +27,16 @@ sys.path.insert(0, str(Path(_HERE, "harness")))
 # The `## End-to-end seam` reader, imported as `selector_check.py` imports
 # it: a second copy of the grammar is a second place for its bugs.
 sys.path.insert(0, str(Path(_HERE, os.pardir, "implement")))
+# The load ceiling a timing is refused by. Appended: that directory has an
+# `audit.py` of its own.
+sys.path.append(str(Path(_HERE, os.pardir, "performance")))
 import auditlib
 import findings_log
+import perf_base
 import stored_sweeps
 from procs import scrubbed_env
 from seam_declaration import command_of, declaration
 
-
-def _performance_audit():
-    """`performance/audit.py`, with the load check a timing is refused by.
-    Loaded by path: every audit's module is `audit.py`."""
-    path = Path(_HERE, os.pardir, "performance", "audit.py")
-    spec = importlib.util.spec_from_file_location("performance_audit", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-performance = _performance_audit()
 
 FILE = "sweep-numbers.json"
 SEAM_TIMEOUT_S = 3600
@@ -219,10 +210,10 @@ def seam_seconds(
     if os.environ.get(NO_SEAM_ENV) == "1":
         return missing(f"{NO_SEAM_ENV}=1"), None
     try:
-        under = performance.check_load(load())
+        under = perf_base.check_load(load())
     except OSError as e:
         return missing(f"the 1-minute load could not be read ({e})"), None
-    except performance.LoadTooHigh as e:
+    except perf_base.LoadTooHigh as e:
         return missing(f"not timed: {e}"), None
     start = clock()
     try:

@@ -59,7 +59,7 @@ def _size_at(fork, path):
         return None
 
 
-def _defined(tree):
+def defined(tree):
     names = set()
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
@@ -104,7 +104,7 @@ def _imports(path, tree, target):
     return names, aliases
 
 
-def _names_from(path, tree, target):
+def names_from(path, tree, target):
     """The names `path` takes from `target`: imported by name, or read as
     `module.name` through a local name bound to `target`."""
     names, aliases = _imports(path, tree, target)
@@ -118,7 +118,7 @@ def _names_from(path, tree, target):
     return dict.fromkeys(names + used)
 
 
-def _parse(path, text=None):
+def parse(path, text=None):
     return ast.parse(Path(path).read_text() if text is None else text)
 
 
@@ -198,11 +198,11 @@ def _judge(fork, old, pieces):
     """`(refusals, unread)`: the split's refusals, and the files that could
     not be parsed and so were not read as callers."""
     out, unread = [], []
-    old_before = _defined(_parse(old, _git("show", f"{fork}:{old}")))
-    old_now = _defined(_parse(old)) if Path(old).is_file() else set()
+    old_before = defined(parse(old, _git("show", f"{fork}:{old}")))
+    old_now = defined(parse(old)) if Path(old).is_file() else set()
     where = {}
     for piece in pieces:
-        for name in _defined(_parse(piece)) & old_before - old_now:
+        for name in defined(parse(piece)) & old_before - old_now:
             where.setdefault(name, piece)
     split = [p for p in [old, *pieces] if Path(p).is_file()]
     listed = _git("ls-files", "-co", "--exclude-standard", "-z", "--", "*.py")
@@ -210,18 +210,18 @@ def _judge(fork, old, pieces):
         if path in split or not Path(path).is_file():
             continue
         try:
-            tree = _parse(path)
+            tree = parse(path)
         except (SyntaxError, UnicodeDecodeError):
             unread.append(path)
             continue
         out.extend(
             f"{path}: still imports {name} from {old}, which now lives "
             f"in {where[name]}; import it from the piece"
-            for name in _names_from(path, tree, old)
+            for name in names_from(path, tree, old)
             if name in where
         )
     for path in split:
-        tree = _parse(path)
+        tree = parse(path)
         for other in split:
             if other == path:
                 continue
@@ -229,7 +229,7 @@ def _judge(fork, old, pieces):
                 f"{path}: imports the private name {name} from {other}; "
                 f"both are pieces of the split of {old}, so make it "
                 "public or keep it with its user"
-                for name in _names_from(path, tree, other)
+                for name in names_from(path, tree, other)
                 if name.startswith("_") and not name.endswith("__")
             )
     return out, unread

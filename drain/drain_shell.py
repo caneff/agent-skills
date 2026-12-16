@@ -34,7 +34,8 @@ def git(args, cwd, ok=(0,)):
 
 
 def labels_of(issue):
-    """The label names of a REST or `gh issue view` issue, the one parser (`tracker_core.labels`)."""
+    """The label names of a REST or `gh issue view` issue, the one parser
+    (`tracker_core.labels`)."""
     try:
         return tracker_core.labels(issue)
     except tracker_core.TrackerError as exc:

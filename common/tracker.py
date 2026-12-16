@@ -5,8 +5,8 @@ comments, issues and merges back (#1785, #1786, spec #1730).
 a test of a caller drives the real seam without faking a binary. A `gh` that cannot answer (it
 failed, timed out, printed nothing, or printed something that is not the shape asked for) raises
 `TrackerError`: never an empty answer, since an empty queue and an unreadable one are different
-facts. `TrackerError` and the other names both adapters share are `tracker_core`'s. Issues are GitHub
-REST objects."""
+facts. Issues are GitHub REST objects. `TrackerError` and the other names both adapters share are
+`tracker_core`'s, and a caller imports them from there."""
 
 import json
 import re
