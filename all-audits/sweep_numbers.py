@@ -37,7 +37,6 @@ import stored_sweeps
 from procs import scrubbed_env
 from seam_declaration import command_of, declaration
 
-
 FILE = "sweep-numbers.json"
 SEAM_TIMEOUT_S = 3600
 CRAP_TOP = 10
@@ -197,7 +196,7 @@ def seam_seconds(
     """`(seconds, load)`: the seconds the repo's declared full seam takes
     and the 1-minute load it ran under. The seconds are missing when the
     sweep is not a full default one (`timed` off), no seam is declared, it
-    is switched off, the load is above performance's limit, or the run timed
+    is switched off, the load is above perf_base's limit, or the run timed
     out or went red (a failing run's time is not the seam's). The load is
     None when it was never read."""
     if not timed:
