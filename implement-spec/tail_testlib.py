@@ -32,7 +32,7 @@ if a[:2] == ["pr", "view"]:
 elif a[:2] == ["pr", "list"]:
     print(json.dumps(st["open_prs"]))
 elif a[:1] == ["api"] and a[-1].endswith("contents/.github/workflows"):
-    sys.stderr.write("gh: Not Found (HTTP 404)\n"); sys.exit(1)
+    print("[]")
 elif a[:1] == ["api"] and a[-1].endswith("/parent"):
     sys.stderr.write("gh: Not Found (HTTP 404)\n"); sys.exit(1)
 elif a[:1] == ["api"] and "issues?state=open" in a[-1]:
