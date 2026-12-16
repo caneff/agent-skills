@@ -92,3 +92,20 @@ def test_the_ratchet_runs_to_its_end_by_a_sound_split_and_a_kept_whole_entry(
     titles, said = ratchet_titles(repo, monkeypatch, capsys)
     assert titles == []
     assert "only kept-whole entries, no ticket owed" in said
+
+
+def test_a_crossing_change_lists_the_file_and_the_ratchet_files_for_it_once(
+    repo, monkeypatch, capsys
+):
+    write(repo, "small.py", CAP + 1)
+    (repo / LIST).write_text(f"# why\nbig.py # {REASON}\nsmall.py\n")
+    commit(repo)
+    code, out = check(repo)
+    assert code == 0, out
+    monkeypatch.chdir(repo)
+    tracker = MemoryTracker()
+    ratchet_ticket.run(tracker)
+    ratchet_ticket.run(tracker)
+    titles = [i["title"] for i in tracker.issues("ready-for-agent")]
+    assert titles == ["Ratchet: small.py"]
+    assert "already open" in capsys.readouterr().out

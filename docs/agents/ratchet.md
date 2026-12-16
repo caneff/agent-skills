@@ -2,10 +2,14 @@
 
 How a stricter check is adopted when the tree does not yet pass it (#2430):
 the check is switched on with a list of the files exempt from it, and the list
-only shrinks.
+only shrinks, with the one exception in rule 1.
 
 1. The check fails a file that breaks the rule and is not listed, and a listed
-   path that no longer needs its entry.
+   path that no longer needs its entry. The list shrinks, except that a change
+   crossing the cap may add one owed entry (a bare path) per file it pushes
+   over. It may not add a kept-whole entry for that file. A file that is new
+   or already over the cap passes a change that adds to it only when kept
+   whole (`path # reason`).
 2. One standing `ready-for-agent` ticket per repo is about one file: the
    first owed entry in list order, named in its title and body. It is refiled
    only when none is open.

@@ -10,12 +10,12 @@ Run from the repo root (`tests/file-size.test.sh` does). Two checks:
 
 - **The change.** A file over the cap that is new, or larger than it was at
   the merge base of HEAD and `<base>` (default: `origin/<default>`, from
-  `origin/HEAD`), fails, unless the list keeps it whole (`path # reason`);
-  an owed (bare path) entry excuses nothing. A rename keeps its old size.
+  `origin/HEAD`), fails unless the list excuses it: which form of entry does
+  is rule 1 of `docs/agents/ratchet.md`. A rename keeps its old size.
 - **The tree.** A file over the cap and not listed in
   `tests/file-size-exceptions.txt` fails, and so does a listed path with no
-  over-cap file behind it, so the list only shrinks. An entry whose `#` has
-  no reason after it fails by name.
+  over-cap file behind it. An entry whose `#` has no reason after it fails by
+  name.
 
 Capped are code and Markdown: a suffix in `CAPPED`, or no suffix and a `#!`
 first line.
@@ -91,24 +91,24 @@ SKILL_RECIPE = (
     "move the sections only one branch reads into `references/` files loaded on "
     "demand, as `implement-spec/references/` does; a reference needs a "
     "condition that is not true on every run, or it is the same text in two "
-    "files; " + SOUND + KEEP_WHOLE
+    "files; " + SOUND
 )
 SOURCE_RECIPE = (
     "split it into deep modules along existing responsibilities (a binary keeps "
     "a thin `main`), its tests with it; " + SOUND + "; the names other files "
-    "import from a piece should be few against what it hides" + KEEP_WHOLE
+    "import from a piece should be few against what it hides"
 )
 TEST_RECIPE = (
     "split by behaviour, following the split of the source it tests; shared "
-    "names go in a helper module, never imported from another test file" + KEEP_WHOLE
+    "names go in a helper module, never imported from another test file"
 )
 MARKDOWN_RECIPE = (
     "move a section read only sometimes into a linked file of its own, one "
-    "whose reader arrives by a condition that is not true on every read" + KEEP_WHOLE
+    "whose reader arrives by a condition that is not true on every read"
 )
 OTHER_RECIPE = (
     "move one responsibility into a sourced file or a script of its own, "
-    "entered by a mode or command of its own" + KEEP_WHOLE
+    "entered by a mode or command of its own"
 )
 SOURCE = (".py", ".rs", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx")
 
@@ -227,7 +227,11 @@ def problems(base):
     sizes, renames = base_sizes(base)
     for path, size in sorted(big.items()):
         before = sizes.get(renames.get(path, path))
-        if exceptions.get(path):
+        crossed = before is not None and before <= CAP
+        excused = path in exceptions and (
+            exceptions[path] is None if crossed else bool(exceptions[path])
+        )
+        if excused:
             continue
         if before is None:
             why = f"{size} bytes, a new file over the {CAP}-byte cap"
@@ -237,7 +241,21 @@ def problems(base):
             why = f"{size} bytes, over the {CAP}-byte cap and not listed in {LIST}"
         else:
             continue
-        yield f"{path}: {why}\n  To split it: {recipe(path)}."
+        if crossed:
+            refused = (
+                "its `# reason` entry does not excuse a change that crosses the cap. "
+                if exceptions.get(path)
+                else ""
+            )
+            way_out = (
+                f"{refused}"
+                f"List it as owed in this change: add the bare path `{path}` to "
+                f"{LIST} (no `# reason`; keeping it whole is the ratchet ticket's "
+                f"call), or split it now along a sound seam: {recipe(path)}."
+            )
+        else:
+            way_out = f"To split it: {recipe(path)}{KEEP_WHOLE}."
+        yield f"{path}: {why}\n  {way_out}"
     for path, reason in exceptions.items():
         if reason == "":
             yield f"{path}: listed in {LIST} with an empty reason; write one or drop the #"
@@ -259,7 +277,7 @@ def main():
     ap.add_argument("--recipe", metavar="PATH")
     args = ap.parse_args()
     if args.recipe:
-        print(f"To split {args.recipe}: {recipe(args.recipe)}.")
+        print(f"To split {args.recipe}: {recipe(args.recipe)}{KEEP_WHOLE}.")
         return 0
     try:
         base = args.changed or shellcmd.default_branch(".")
