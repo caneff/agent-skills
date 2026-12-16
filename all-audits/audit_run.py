@@ -299,6 +299,16 @@ def collected_not_applicable(collection, name):
         return f.read().strip() or "unknown language"
 
 
+def verdict(backend, log_path, reason):
+    """One finished run's failure reason, or None: `reason`, with `backend`'s
+    cause in place of a bare missing manifest, and whatever else it finds
+    wrong with the run."""
+    if reason == NO_MANIFEST:
+        reason = backend.why_no_manifest(log_path) or reason
+    also = backend.also_wrong(log_path)
+    return "; ".join(filter(None, [reason, also])) or None
+
+
 def run_one(
     name, repo, outlogs, manifests_dir, not_applicable=None, backend=CLAUDE_BACKEND
 ):
@@ -322,10 +332,7 @@ def run_one(
     prompt = audit_prompt(name, repo, manifest, backend)
     reason = backend.launch(prompt, repo, log_path)
     reason = reason or manifest_failure(manifests_dir, name)
-    if reason == NO_MANIFEST:
-        reason = backend.why_no_manifest(log_path) or reason
-    also = backend.also_wrong(log_path)
-    reason = "; ".join(filter(None, [reason, also])) or None
+    reason = verdict(backend, log_path, reason)
     if reason:
         report_failure(label, reason, log_path)
         return reason

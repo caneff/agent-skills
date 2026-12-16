@@ -30,7 +30,7 @@ from audit_run import (
 )
 from audits_data import AUDIT_NAMES, GATED
 from index_page import _INDEX_CSS, IndexModel, build_index
-from procs import AGY, CLAUDE, CLAUDE_FLAGS, claude_env
+from procs import AGY, CLAUDE, CLAUDE_FLAGS, cache_entry, claude_env
 from procs import run as _run
 from records import _html_files, cache_base, replace_dir, repo_key, update_cache
 
@@ -229,6 +229,7 @@ def collect(
     agy=None,
     backend=CLAUDE,
     reasons=None,
+    synth_timeout=None,
 ):
     """Assemble the collection from what is on disk and render the index.
 
@@ -246,7 +247,7 @@ def collect(
     `index` (and a sweep without the flag), which show what is stored.
     With `backend` agy (#2932) the plan's audits ran on `agy` alone:
     `reasons` says why each failed one failed, their cache entries are agy's,
-    and the synthesis is asked of `agy`.
+    and the synthesis is asked of `agy`, within `synth_timeout` seconds.
     """
     base = base or cache_base()
     collection = run.collection
@@ -272,14 +273,15 @@ def collect(
             continue
         if name in GATED:
             Path(stable).mkdir(parents=True, exist_ok=True)
-            entry = AGY if backend == AGY else None
+            entry = cache_entry(backend)
             dest = str(Path(stable, entry or "", name))
             Path(dest).parent.mkdir(parents=True, exist_ok=True)
             replace_dir(str(Path(collection, name)), dest)
             update_cache(repo, name, dest, base=base, key=key, backend=entry)
     if backend == AGY:
         for name in [*plan.to_run, *plan.reused]:
-            mark_backend(collection, name)
+            if not collected_not_applicable(collection, name):  # nothing ran
+                mark_backend(collection, name)
 
     # Read from the collection, not the plan: `index --out` and `load` too.
     na_note = {
@@ -330,13 +332,7 @@ def collect(
         )
         if backend == AGY:
             synthesis, why = agy_half.ask(
-                prompt,
-                collection,
-                int(
-                    os.environ.get("SWEEP_AGY_TIMEOUT")
-                    or agy_half.PRINT_TIMEOUT_DEFAULT
-                ),
-                str(Path(run.logs, "synthesis.log")),
+                prompt, collection, synth_timeout, str(Path(run.logs, "synthesis.log"))
             )
             if why:
                 no_synthesis = f"No synthesis: {why}"

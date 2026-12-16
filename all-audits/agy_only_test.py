@@ -202,6 +202,34 @@ def test_the_agy_cache_entry_decides_what_is_stale(tmp_path):
     assert 'href="domain-drift/report.html"' in box.index()
 
 
+def test_an_audit_that_does_not_apply_is_not_listed_as_run_on_agy(tmp_path):
+    box = Box(tmp_path)
+    r = box.sweep("dead-code,polish-audit", "--backend", "agy")
+    _ok(r, box)
+    assert "NOT APPLICABLE" in box.index()
+    assert "Run on agy: dead-code</p>" in box.index()
+
+
+def test_a_quota_refusal_starts_no_further_mutation_module(tmp_path):
+    box = Box(tmp_path)
+    _mutation_repo(box.tmp, ["m.py", "n.py"])
+    r = box.drive(
+        "mutation",
+        box.tmp,
+        "--modules",
+        "m.py,n.py",
+        "--out",
+        box.out,
+        "--backend",
+        "agy",
+        FAKE_AGY_QUOTA="1",
+        MUTATION_JOBS="1",
+    )
+    assert r.returncode == 1 and not box.called.exists(), r.stdout + r.stderr
+    assert box.agy_starts() == ["/mutation-audit m.py"]
+    assert "skipped: agy quota reached" in r.stdout
+
+
 def _multi_box(tmp_path):
     (repo,), env = _multi_fixture(str(tmp_path), ["alpha"])
     (tmp_path / "box").mkdir()

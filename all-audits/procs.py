@@ -25,6 +25,11 @@ CLAUDE, AGY = "claude", "agy"
 BACKENDS = (CLAUDE, AGY)
 
 
+def cache_entry(backend):
+    """The staleness cache's name for `backend`'s own entry; None is Claude's."""
+    return AGY if backend == AGY else None
+
+
 def caller_backend(env):
     """The backend of a run that names none (#2932): Claude only from a Claude
     Code session. agy's own marker wins, since an agy started from a Claude

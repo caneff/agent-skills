@@ -190,15 +190,12 @@ slash invocation the gate honors.
 A sweep runs on one of two backends, `claude` or `agy`
 ([`references/backends.md`](references/backends.md)). **If you are not Claude
 Code** (agy, or any other agent), add `--backend agy` to every `driver.py` line
-below, and run no `claude` command.
+in this file, and run no `claude` command.
 
 From a terminal, run `driver.py` directly for its flags and the cache. A
 terminal with no agent defaults to `agy`, so name the backend:
-
-```
-python3 ~/.agents/skills/all-audits/driver.py sweep --backend claude <repo>
-python3 ~/.agents/skills/all-audits/driver.py sweep --backend agy <repo>
-```
+`python3 ~/.agents/skills/all-audits/driver.py sweep --backend claude <repo>`,
+or `--backend agy`. `--second-opinion` needs `--backend claude` there.
 
 `--second-opinion` (`sweep`, `multi`) also runs every selected audit on `agy`
 and shows both reports: an index column, files under `agy/` in `manifests/`,
@@ -225,6 +222,7 @@ When you are invoked in-session as `/all-audits [path]`:
    check, lower on a busy box. Then launch under `job-run` and end the turn per
    `flow/claude/OPERATIONS.md` § Wait:
    `job-run --name all-audits-<repo> --timeout 0 --memory 12G -- env SWEEP_JOBS=<k> python3 ~/.agents/skills/all-audits/driver.py sweep [--short] <repo>`.
+   Under any other agent it ends `driver.py sweep --backend agy [--short] <repo>`.
    In `--name`, `<repo>` is the repo's folder name, with each character other
    than a letter, digit, dot, dash or underscore replaced by `-`. Keep
    `job-run` first, so the background-job hook does not wrap the call again.
@@ -275,6 +273,7 @@ each repo finishes): <path>`, and last, as `index: <path>`.
    question of the run.
 3. **Launch it under `job-run`, then end the turn.**
    `job-run --name all-audits-multi --timeout 0 --memory 12G -- driver.py multi <path> <path>…`.
+   Under any other agent, `driver.py multi --backend agy <path> <path>…`.
    Do not poll or sleep; completion wakes you.
 4. **On wake, report from the page.** Read the pass's `index:` line, the last
    line of the job's progress (`job-run --status all-audits-multi`), and give

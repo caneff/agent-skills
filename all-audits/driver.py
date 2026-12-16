@@ -12,11 +12,8 @@ A sweep is three steps: plan (ask the staleness cache what still needs a run),
 execute (the only step that spawns audits), collect (assemble the collection
 and render the index). The `index` mode calls collect alone.
 
-`--backend claude|agy` picks what runs every audit, the synthesis and the
-mutation prepass. With none, it follows the caller: Claude from a Claude Code
-session (`CLAUDECODE=1`), `agy` from an `agy` session or a bare terminal. On
-`agy` no `claude` process starts, `SWEEP_AGY_TIMEOUT` is each run's timeout and
-`SWEEP_JOBS` still sizes the pool.
+`--backend claude|agy` picks what runs the sweep; its default follows the
+caller (`references/backends.md`).
 
 Environment: `SWEEP_JOBS` caps how many audits a sweep runs at once after
 the smoke test (a positive integer, default 4; anything else exits 2 before

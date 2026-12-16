@@ -4,11 +4,12 @@ Antigravity CLI, in its own pool, beside Claude's. A sweep on `agy` alone
 (#2932) takes the backend and the gate and no half; its failures are the
 sweep's own.
 
-Nothing in the second opinion can fail the sweep. A problem on this side (a logged-out `agy`, a
-refused quota, a crashed launch) is an outcome for that audit's row and no more;
-`driver.py` reads Claude alone for its failed list, its exit status and its
-numbers. The files sit under one `agy` folder in each place: `manifests/agy/`,
-`logs/agy/`, `collection/agy/`, and `collection/agy/outcomes.json` records each
+Nothing in the second opinion can fail the sweep. A problem on this side (a
+logged-out `agy`, a refused quota, a crashed launch) is an outcome for that
+audit's row and no more; `driver.py` reads Claude alone for its failed list,
+its exit status and its numbers. The files sit under one `agy` folder in each
+place: `manifests/agy/`, `logs/agy/`, `collection/agy/`, and
+`collection/agy/outcomes.json` records each
 planned audit's status and reason."""
 
 import json

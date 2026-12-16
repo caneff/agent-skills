@@ -84,7 +84,7 @@ def _multi_one(
         force,
         open_record,
         second_opinion,
-        backend,
+        backend=backend,
     )
     if o.status == "refused":
         return RepoRow(label, "refused", o.reason), False

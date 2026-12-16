@@ -29,7 +29,7 @@ from audits_data import (
     SHORT_SET,
 )
 from index import collect, open_index
-from procs import AGY, CLAUDE
+from procs import AGY, CLAUDE, cache_entry
 from records import _abspath, cache_base, decide
 from stored_sweeps import prune_closed_sweeps, write_json
 
@@ -114,8 +114,7 @@ def plan_sweep(
     need a repo name it lacks."""
     base = base or cache_base()
     plan = Plan()
-    # The primary run's own cache entry; Claude's is the bare audit name.
-    entry = AGY if backend == AGY else None
+    entry = cache_entry(backend)
     for name in selected:
         if name in GATED and not force:
             d = decide(repo, name, GATED[name], base=base, key=key, backend=entry)
@@ -156,9 +155,9 @@ def plan_sweep(
     return plan
 
 
-def _jobs_from_env(name, default="4"):
-    """A positive-integer concurrency cap from the environment (default 4). A
-    value that is not one stops the run with exit 2; it is never rounded to a
+def _positive_from_env(name, default="4"):
+    """A positive integer from the environment (default 4): a concurrency cap
+    or a timeout in seconds. A value that is not one stops the run with exit 2; it is never rounded to a
     default."""
     raw = os.environ.get(name, default)
     try:
@@ -173,7 +172,7 @@ def _jobs_from_env(name, default="4"):
 
 def sweep_jobs():
     """`SWEEP_JOBS`: how many audits a sweep runs at once."""
-    return _jobs_from_env("SWEEP_JOBS")
+    return _positive_from_env("SWEEP_JOBS")
 
 
 def agy_limits():
@@ -181,14 +180,14 @@ def agy_limits():
     is: the second opinion's pool size (default 1) and print timeout in
     seconds (default 3000)."""
     return (
-        _jobs_from_env("SWEEP_AGY_JOBS", "1"),
-        _jobs_from_env("SWEEP_AGY_TIMEOUT", agy_half.PRINT_TIMEOUT_DEFAULT),
+        _positive_from_env("SWEEP_AGY_JOBS", "1"),
+        _positive_from_env("SWEEP_AGY_TIMEOUT", agy_half.PRINT_TIMEOUT_DEFAULT),
     )
 
 
 def agy_timeout():
     """`SWEEP_AGY_TIMEOUT`: one `agy` run's print timeout in seconds."""
-    return _jobs_from_env("SWEEP_AGY_TIMEOUT", agy_half.PRINT_TIMEOUT_DEFAULT)
+    return _positive_from_env("SWEEP_AGY_TIMEOUT", agy_half.PRINT_TIMEOUT_DEFAULT)
 
 
 def _write_plan(run, plan):
@@ -371,6 +370,7 @@ def run_sweep(
         agy=second,
         backend=backend,
         reasons=reasons,
+        synth_timeout=timeout,
     )
     if standalone:
         open_index(index)
@@ -398,8 +398,16 @@ def sweep(repo, out, only, short, force, second_opinion=False, backend=CLAUDE):
 def rebuild_index(repo, out, backend=CLAUDE):
     """`index --out DIR`: collect over a finished collection, nothing else."""
     repo = _abspath(repo)
-    if backend == AGY:
-        agy_timeout()  # a bad value stops before anything is rebuilt
+    # read first: a bad value stops before anything is rebuilt
+    timeout = agy_timeout() if backend == AGY else None
     run = RunDir.create(out)
     _announce(run, repo)
-    open_index(collect(run, repo, Plan(), recompute_numbers=False, backend=backend))
+    index = collect(
+        run,
+        repo,
+        Plan(),
+        recompute_numbers=False,
+        backend=backend,
+        synth_timeout=timeout,
+    )
+    open_index(index)

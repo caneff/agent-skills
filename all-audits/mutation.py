@@ -31,6 +31,7 @@ from audit_run import (
     mutation_answer_failure,
     record_inconclusive,
     report_failure,
+    verdict,
     write_setup_failure_report,
 )
 from index import open_index, render_mutation_subindex, scan_mutation
@@ -44,7 +45,7 @@ from procs import (
 )
 from procs import run as _run
 from records import _abspath, _record_file, load_record, record_mutation
-from sweep import RunDir, _jobs_from_env, agy_timeout
+from sweep import RunDir, _positive_from_env, agy_timeout
 
 
 def mutation_prepass_prompt(repo, candidates):
@@ -60,13 +61,13 @@ def mutation_prepass_prompt(repo, candidates):
 
 def mutation_jobs():
     """`MUTATION_JOBS`: how many modules run at once."""
-    return _jobs_from_env("MUTATION_JOBS")
+    return _positive_from_env("MUTATION_JOBS")
 
 
 def check_mutation_concurrency():
     """`MUTATION_CONCURRENCY` is read by `mutation-audit/audit.py`; a bad value
     stops the sweep here, before any module starts, as `MUTATION_JOBS` does."""
-    _jobs_from_env("MUTATION_CONCURRENCY", "2")
+    _positive_from_env("MUTATION_CONCURRENCY", "2")
 
 
 def mutation_cost_estimate(n, jobs=1, timeout_s=None, backend=CLAUDE):
@@ -84,22 +85,21 @@ def mutation_cost_estimate(n, jobs=1, timeout_s=None, backend=CLAUDE):
     )
 
 
-def _prepass_ranker(repo, timeout=None):
+def _prepass_ranker(repo, backend=CLAUDE, timeout=None):
     """The `rank_fn` of `mutation_run.run`: the model prepass's order of the
     candidates, which only breaks ties. A failed prepass is named and gives no
     ranking, so the order is recency alone."""
 
     def rank(candidates):
         prompt = mutation_prepass_prompt(repo, candidates)
-        if timeout:  # `agy` alone (#2932)
+        if backend == AGY:
             text, why = agy_half.ask(prompt, repo, timeout)
-            failure = why
         else:
             result = _run(["claude", *CLAUDE_FLAGS, prompt], env=claude_env())
-            text, failure = result.stdout, result.returncode != 0
-            why = f"exit {result.returncode}"
+            text = result.stdout
+            why = f"exit {result.returncode}" if result.returncode != 0 else None
         ranked = mutation_run.parse_rank(text, candidates)
-        if failure or not ranked:
+        if why or not ranked:
             print(
                 f"mutation prepass gave no ranking ({why or 'no module named'}); "
                 "ordering by recency alone",
@@ -122,7 +122,7 @@ def mutation_mode(repo, modules, out, whole_repo=False, backend=CLAUDE):
             repo,
             load_record(_record_file(repo)),
             modules=modules,
-            rank_fn=_prepass_ranker(repo, timeout) if use_prepass else None,
+            rank_fn=_prepass_ranker(repo, backend, timeout) if use_prepass else None,
         )
     except Exception as e:  # named below, never an empty target list
         if modules is None:
@@ -179,7 +179,7 @@ def mutation_mode(repo, modules, out, whole_repo=False, backend=CLAUDE):
     if whole_repo:
         print(mutation_cost_estimate(len(final_targets), jobs, backend=backend))
 
-    agy = (agy_half.backend(timeout), agy_half.Gate()) if timeout else None
+    agy = (agy_half.backend(timeout), agy_half.Gate()) if backend == AGY else None
     audit = partial(_guarded_mutation_module, agy=agy) if agy else None
     failed = []
     try:
@@ -282,20 +282,16 @@ def _audit_on_agy(agy, prompt, wt, log, answered):
         Path(log).write_text(f"{refusal}\n", encoding="utf-8")
         return refusal
     prompt = f"{prompt}\n{agy_half.AGY_PROMPT_INSTRUCTION}"
-    reason = backend.launch(prompt, wt, log)
-    if not reason:
-        reason = answered()
-        if reason:
-            reason = backend.why_no_manifest(log) or reason
-    reason = "; ".join(filter(None, [reason, backend.also_wrong(log)])) or None
+    reason = verdict(backend, log, backend.launch(prompt, wt, log) or answered())
     gate.note(reason)
     return reason
 
 
 def _run_mutation_module(repo, module, run, agy=None):
-    """Audit one module in its own worktree. Returns None on success, else
-    the failure reason — a setup failure, a nonzero `claude` exit or no
-    manifest, the sweep's `run_one` rule; `done` prints only on success."""
+    """Audit one module in its own worktree, on `claude` or, with `agy`
+    (`(Backend, Gate)`), on `agy`. Returns None on success, else the failure
+    reason — a setup failure, a failed run or no manifest, the sweep's
+    `run_one` rule; `done` prints only on success."""
     slug = module_slug(module)
     collection = run.collection
     wt = str(Path(run.worktrees, slug))

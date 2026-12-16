@@ -172,7 +172,8 @@ def _sweep_origin_default(
     force,
     open_record="",
     second_opinion=False,
-    backend=CLAUDE,
+    *,
+    backend,
 ):
     """Sweep a fresh worktree of `repo`'s default branch (`origin/<default>`, as
     its `origin/HEAD` records it, #2288), store the result, and file the audit
