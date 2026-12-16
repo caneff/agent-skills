@@ -102,7 +102,7 @@ The clock runs while the job is paused (SIGSTOP), so a hunt reprioritised that
 way still counts toward its limit.
 
 Each job runs in its own `systemd-run --user --scope` cgroup with a memory cap
-and no swap (#2367): DEFAULT_MEMORY (4G), set per run with `--memory <n>M|<n>G`
+and no swap (#2367): DEFAULT_MEMORY (2560M), set per run with `--memory <n>M|<n>G`
 or for the shell with $JOB_RUN_MEMORY; `0` means no cap. The cap covers the
 job and every process under it, the browsers it starts included: size
 `--memory` for them too. The job's DBUS_SESSION_BUS_ADDRESS reaches nothing
