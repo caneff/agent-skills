@@ -238,5 +238,5 @@ if args[:2] == ["agent", "get"]:
 
 STUB_CLEANUP = """#!/bin/sh
 echo "$@" >> "$CLEANUP_LOG"
-[ -z "$CLEANUP_FAIL" ] || { echo "cleanup exploded" >&2; exit 1; }
+[ -z "$CLEANUP_FAIL" ] || { echo "blockers: a live session"; echo "cleanup exploded" >&2; exit 1; }
 """
