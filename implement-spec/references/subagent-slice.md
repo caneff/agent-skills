@@ -30,7 +30,7 @@ in-progress --add-label ready-for-agent --remove-assignee @me` (a
   HEAD`.
   Answers, findings and refusals (with the gate's own lines) reach it by
   `SendMessage` to its agent id, which resumes it. So does a stray report
-  from a reviewer the slice started
+  from a nested subagent the slice started
   (`implement/references/controller-variants.md` § Controller variants).
 - **Merge and clean up.** Merge by `implement/references/merge.md`.
   Its slice substitutions apply. A returned subagent is already stopped, so

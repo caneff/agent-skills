@@ -17,7 +17,10 @@ round follows steps 2–3 below keyed on the spec number:
    the built-in `/code-review` is not run here; `/code-review low` only when
    the owner asks) — run in parallel on the same commit. The axes are
    subagents and return to you. Nothing is fixed until every reviewer you
-   started has finished.
+   started has finished; a subagent worker receiving an early empty or
+   waiting-on-background-work notice pauses as
+   `multi-axis-code-review/SKILL.md` § 4 (*Wait for every axis*) says so its
+   spawner can forward the stray report.
 
    **Launch it in one call**, from the workspace, after committing:
 

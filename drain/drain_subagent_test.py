@@ -9,6 +9,7 @@ from pathlib import Path
 
 import drain_claims
 import drain_errors
+import drain_host
 import drain_worker
 import pytest
 import runfile
@@ -96,10 +97,30 @@ def test_the_host_is_told_to_forward_a_stray_report_to_its_worker_3001(
         for c in sb.herdr_calls()
         if c[:2] == ["agent", "prompt"] and opening in c[3]
     ]
+    tail = text.rsplit(">>>", 1)[1]
     assert (
-        "A report from any agent but your worker is your worker's: "
-        "`SendMessage` it whole to the worker's agent id" in text.rsplit(">>>", 1)[1]
-    ), "said in the host's own text, not only inside the prompt it embeds"
+        "A report for #1 from any agent other than your worker is your worker's: "
+        "`SendMessage` it whole to the worker's agent id "
+        "(`python3 ~/.agents/skills/implement-spec/runfile.py show drain-1` lists it)"
+        in tail
+    ), "said in the host's own text, scoped to this bundle and its run file"
+    assert "runfile.py resume" not in tail, (
+        "forwarding reads this bundle's run file, not every unsettled clump in the repo"
+    )
+
+
+def test_a_restarted_host_without_a_clump_still_scopes_forwarding_to_its_run_3001(
+    ctx, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("SPEC_RUN_CACHE_DIR", str(tmp_path / "spec-run"))
+    ctx.log_dir = str(tmp_path / "logs")
+    text = drain_host.restart_text(ctx, 7)
+    assert (
+        "A report for run `drain-7` from any agent other than your worker is your worker's: "
+        "`SendMessage` it whole to the worker's agent id "
+        "(`python3 ~/.agents/skills/implement-spec/runfile.py show drain-7` lists it)"
+        in text
+    ), text
 
 
 def test_a_spec_parent_waits_for_a_spec_runs_slot_before_it_is_claimed_2152(sb):

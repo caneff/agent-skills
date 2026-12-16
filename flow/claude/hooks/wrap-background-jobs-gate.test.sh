@@ -168,6 +168,7 @@ rv_bg=$(printf '%s' "$bg" | jq -c '. + {agent_id: "a-rev", agent_type: "diff-rev
 got=$(fire withjr "$rv_bg"); rc=${got%%|*}; body=${got#*|}
 [ "$rc" = 0 ] && [ "$(printf '%s' "$body" | jq -r '.hookSpecificOutput.permissionDecision' 2>/dev/null)" = deny ] \
   && printf '%s' "$body" | jq -r '.hookSpecificOutput.permissionDecisionReason' | grep -q 'foreground' \
+  && [ "$(printf '%s' "$body" | jq -r '.hookSpecificOutput.updatedInput // "none"')" = none ] \
   && ok "a reviewer's background call is denied, naming the foreground" \
   || no "a reviewer's background call is denied, naming the foreground" "rc=$rc $body"
 got=$(fire nojr "$rv_bg"); body=${got#*|}

@@ -170,12 +170,14 @@ def restart_text(ctx, anchor):
             f" A worker that does not answer died with the old session, and {missing}: say so in "
             "one line and end your turn, starting nothing."
         )
+    run = drain_dispatch.run_id(anchor)
+    forward = drain_dispatch.forward_prompt(run, worker[1]["tickets"] if worker else ())
     return (
         "Unattended drain host, started again: the session that held this bundle's worker was lost. "
         f"Run `python3 ~/.agents/skills/implement-spec/runfile.py resume --repo {ctx.root}` to list "
-        f"the unsettled workers of run `{drain_dispatch.run_id(anchor)}` with their agent ids "
+        f"the unsettled workers of run `{run}` with their agent ids "
         "(`implement/SKILL.md` § After a compaction or `claude --resume`), `SendMessage` each one to "
-        f"carry on, then end your turn.{again} {drain_dispatch.FORWARD} Ask nobody: drain reads the run "
+        f"carry on, then end your turn.{again} {forward} Ask nobody: drain reads the run "
         "file and the PR."
     )
 

@@ -120,12 +120,42 @@ def test_a_subagent_workers_spawner_is_told_to_forward_a_stray_report_3001():
     control = section(
         text("../implement/references/controller-variants.md"), "## Controller variants"
     )
-    assert "`SendMessage` it whole to the worker's agent id" in control
+    assert "from an agent you did not start yourself" in control
+    assert (
+        "`SendMessage` it whole to the worker's agent id matching that ticket"
+        in control
+    )
+    assert "python3 ~/.agents/skills/implement-spec/runfile.py resume" in control
+    assert "runfile.py show <run-id>" in control
     for pointer in (
         "references/subagent-slice.md",
         "../implement/references/dispatch.md",
     ):
         assert "stray report" in text(pointer), pointer
+    slice_doc = text("references/subagent-slice.md")
+    assert "from a reviewer the slice started" not in slice_doc
+    assert "nested subagent the slice started" in slice_doc
+
+
+def test_review_step_and_reviewer_handle_nested_timeout_fallback_3001():
+    skill = text("../multi-axis-code-review/SKILL.md")
+    assert (
+        "because a nested agent reports to the top-level session instead of its spawner"
+        not in skill
+    )
+    assert "is waiting on its own background work" in skill
+    assert "controller-variants.md" in skill
+    control = section(
+        text("../implement/references/controller-variants.md"), "## Controller variants"
+    )
+    assert "subagent-stop-hold.py" in control
+    assert "Blocked:" in control
+    review = text("../implement/references/review.md")
+    assert "Wait for every axis" in review
+    reviewer = text("../flow/claude/agents/diff-reviewer.md")
+    assert "kill -TERM" in reviewer
+    assert "never `kill -9`" in reviewer
+    assert "confirm with `ps`" in reviewer
 
 
 def test_loop_dispatches_a_slice_as_a_subagent():

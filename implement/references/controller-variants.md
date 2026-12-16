@@ -43,8 +43,17 @@ it. If `runfile.py` refuses, end your turn with the refusal and the job's core
 count, and launch when the controller resumes you.
 
 **Whoever spawned a subagent worker forwards its stray reports** (#3001). A
-reviewer the worker started reports to the spawner, not the worker, when it
-stopped once with a background shell of its own still live
-(`docs/research/2026-12-16-nested-agent-report-routing.md`). A report from any
-agent but the worker is the worker's: `SendMessage` it whole to the worker's
-agent id (`runfile.py resume` lists it).
+reviewer or other nested subagent the worker started reports to the spawner,
+not the worker, when it stopped once with a background shell of its own still
+live (`docs/research/2026-12-16-nested-agent-report-routing.md`). A report
+from an agent you did not start yourself that names a worker's ticket is that
+worker's: `SendMessage` it whole to the worker's agent id matching that ticket
+(`python3 ~/.agents/skills/implement-spec/runfile.py resume` lists every
+unsettled worker with its tickets and agent id; for one run, `runfile.py show
+<run-id>` lists only that run's). When the subagent worker itself gets that
+early empty or `is waiting on its own background work` notice while the report
+file is still absent, it does not declare `NO REPORT RECEIVED`: once any other
+axes finish, it ends its turn with a final line starting `Blocked:` (for
+example, `Blocked: waiting for stray <axis> review report to be forwarded.`) so
+`subagent-stop-hold.py` lets it pause until the spawner resumes it with the
+forwarded report.

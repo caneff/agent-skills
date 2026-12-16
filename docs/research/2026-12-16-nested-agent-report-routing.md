@@ -37,5 +37,5 @@ later the review reached the host session.
 - A `diff-reviewer`'s background Bash call is denied
   (`flow/claude/hooks/wrap-background-jobs.sh`).
 - The deny cannot reach a timeout, so whoever spawned the worker is told to
-  forward a stray report to it (`drain/drain_dispatch.py` `FORWARD`,
+  forward a stray report to it (`drain/drain_dispatch.py` `forward_prompt`,
   `implement/references/controller-variants.md` § Controller variants).
