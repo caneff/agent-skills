@@ -20,9 +20,9 @@ instead of a PR queue.
    python3 ~/.agents/skills/landed/generate.py [range]
    ```
 
-   It scans every git repo under `~/src` (linked worktrees skipped) plus `~/.agents/skills`, renders a
-   tab for each repo with commits in range, and writes
-   `~/.claude/landed.html` plus the `assets/` folder that page links
+   It scans every git repo under `~/src` (linked worktrees skipped) plus
+   `~/.agents/skills`, renders a tab for each repo with commits in range, and
+   writes `~/.claude/landed.html` plus the `assets/` folder that page links
    (`all-audits/harness/pagelib.py` owns both the shell and the copy). It
    prints the path, tab count, and size — or says so and writes nothing when
    the range is empty everywhere.
