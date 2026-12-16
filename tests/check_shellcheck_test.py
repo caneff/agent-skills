@@ -5,12 +5,7 @@ shell under test (`gate_fixture` builds it).
 Every red asserts shellcheck's own message or the checker's, never a bare
 non-zero exit (defect class 3)."""
 
-import sys
-from pathlib import Path
-
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gate_fixture import bare_project, commit, make_repo, path_without_uv, rev
 from gate_fixture import seam as gate_seam
 

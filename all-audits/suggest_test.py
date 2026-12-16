@@ -6,7 +6,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
 import procs
 import suggest
 from driver_testlib import DRIVER, _unreadable_dir  # noqa: F401

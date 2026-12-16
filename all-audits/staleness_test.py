@@ -1,11 +1,6 @@
 """Tests for the staleness cache's pure decision."""
 
-import sys
-from pathlib import Path
-
 import pytest
-
-sys.path.insert(0, str(Path(__file__).parent))
 import staleness
 
 

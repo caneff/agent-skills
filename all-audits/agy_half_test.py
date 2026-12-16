@@ -4,18 +4,14 @@ under a temporary HOME holding a fake agy token file, unless it is the
 logged-out test."""
 
 import json
-import sys
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).parent))
-sys.path.insert(0, str(Path(__file__).parent.parent / "common"))
 import agy_audit
 import agy_half
 import agy_session
 import driver_testlib
 import index
+import pytest
 import second_opinion
 from driver_testlib import _git_init_tracking, _mkdirs, _sweep_with_fake_claude
 

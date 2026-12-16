@@ -3,13 +3,10 @@
 import ast
 import os
 import shutil
-import sys
 import tempfile
 from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).parent))
 from audit import scan_path, xfail_strict_for
 from audit_smells import (
     LOST_DUPLICATE,

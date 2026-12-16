@@ -1,11 +1,8 @@
 """`stored_sweeps`' tracker calls, run against `MemoryTracker` instead of a fake `gh` (#1879)."""
 
 import os
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
-sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / "common"))
 import stored_sweeps
 import tracker
 

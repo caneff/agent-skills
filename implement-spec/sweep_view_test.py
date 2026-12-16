@@ -1,13 +1,8 @@
 """The sweep over a stub agent list, waiting on a job included (#2088)."""
 
-import sys
-from pathlib import Path
-
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agents
 import loop
+import pytest
 import sweep_view
 from loop_testlib import HERDR_GONE, agent_stub, herdr_agent, live_clumps
 

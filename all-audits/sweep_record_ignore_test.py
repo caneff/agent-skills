@@ -1,18 +1,14 @@
 """Tests for the sweep driver: sweep record ignore."""
 
 import json
-import sys
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).parent))
-sys.path.insert(0, str(Path(__file__).absolute().parent.parent / "common"))
 import audit_run
 import audits_data
 import fixture_identity
 import ignore_match
 import index
+import pytest
 import sweep
 from driver_testlib import (
     _bodies,

@@ -4,14 +4,10 @@ proves nothing (#1414), so none is written for them."""
 
 import json
 import subprocess
-import sys
-from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import polish
 import polish_testlib as lib
+import pytest
 
 GITATTRIBUTES = """\
 # comment

@@ -1,12 +1,7 @@
 """The split check (#2779) of `check-file-size.py`: a change that splits an
 over-cap file, judged on throwaway repos from `file_size_fixtures`."""
 
-import sys
-from pathlib import Path
-
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 from file_size_fixtures import (
     CAP,
     LIST,

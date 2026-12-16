@@ -3,13 +3,11 @@
 import json
 import stat
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
 import shell_audit
 
 FIXTURE = HERE / "fixtures" / "sample.sh"

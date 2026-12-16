@@ -2,10 +2,8 @@
 
 import json
 import subprocess
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "common"))
 import fixture_identity
 from hooks_testlib import AGY_DIR, guard_handler, isolated_env, run_handler
 

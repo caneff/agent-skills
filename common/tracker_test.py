@@ -1,12 +1,9 @@
 import ast
 import json
 import os
-import sys
 from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).parent))
 import tracker
 from tracker_support import NONE_SECTION, issue, recording
 

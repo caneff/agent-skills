@@ -7,7 +7,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import runfile
 from loop_testlib import LOOP, NO_JOB, REPO, candidates_781, loop_py, run_file_dispatch
 from run_fixtures import drop_job

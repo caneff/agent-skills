@@ -6,17 +6,12 @@ against the real ~/src workspace.
 import hashlib
 import os
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).parent))
-import generate
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import fixture_identity
+import generate
+import pytest
 
 # A caller's leaked GIT_DIR/GIT_WORK_TREE would redirect every call below at
 # that repo instead of the tmp one; scrub them out of the subprocess env.

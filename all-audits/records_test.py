@@ -3,16 +3,12 @@
 import datetime as _dt
 import json
 import subprocess
-import sys
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).parent))
-sys.path.insert(0, str(Path(__file__).absolute().parent.parent / "common"))
 import fixture_identity
 import mutation_run
 import procs
+import pytest
 import records
 from driver_testlib import (  # noqa: F401
     _init_git_repo,

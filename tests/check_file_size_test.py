@@ -2,13 +2,8 @@
 `origin/main` is the base a change is judged against."""
 
 import subprocess
-import sys
-from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parent / "../common"))
 from file_size_fixtures import CAP, CHECK, LIST, check, commit, git, make_repo, write
 from tracked_scan import GIT_ENV
 

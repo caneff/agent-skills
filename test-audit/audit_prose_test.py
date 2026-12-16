@@ -3,13 +3,10 @@
 import ast
 import os
 import shutil
-import sys
 import tempfile
 from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).parent))
 from audit import EXIT_UNABLE, PROSE_SMELL, main, scan_path
 from audit_prose import is_prose_assertion, is_shell_prose_test
 from audit_test_support import func_from, main_stderr

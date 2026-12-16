@@ -7,8 +7,6 @@ import sys
 from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 from audit import KnipFailed, parse_knip, parse_vulture, run_knip
 
 HERE = Path(__file__).resolve().parent

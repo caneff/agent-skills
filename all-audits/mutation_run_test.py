@@ -4,13 +4,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent / "harness"))
+import fixture_identity
 import mutation_run
 import procs
-
-sys.path.insert(0, str(Path(__file__).absolute().parent / "../common"))
-import fixture_identity
 
 
 def _git(repo, *args):

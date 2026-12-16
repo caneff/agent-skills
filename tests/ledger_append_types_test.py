@@ -22,7 +22,6 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "multi-axis-code-review"))
-sys.path.insert(0, str(ROOT / "tests"))
 
 from review_ledger import APPEND_CHOICES
 from tracked_scan import is_suite_code, tracked

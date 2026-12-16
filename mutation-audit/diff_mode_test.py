@@ -9,13 +9,10 @@ import sys
 import time
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import audit
 import diff_mode
 import fixture_identity
+import pytest
 
 DIFF_MODE = str(Path(__file__).resolve().parent / "diff_mode.py")
 

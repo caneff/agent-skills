@@ -9,7 +9,6 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "review_ledger.py"
-sys.path.insert(0, str(HERE))
 import ledger_store
 import review_ledger
 

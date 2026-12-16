@@ -7,13 +7,7 @@ recipes, `pr.md`'s per-piece lines or the Standards split lens (prose a test
 does not assert, AGENTS.md § End-to-end seam).
 """
 
-import sys
-from pathlib import Path
-
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parent / "../common"))
 import ratchet_ticket
 from file_size_fixtures import CAP, LIST, OLD, PAD, check, commit, git, make_repo, write
 from tracker import MemoryTracker
