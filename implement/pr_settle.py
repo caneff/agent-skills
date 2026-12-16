@@ -7,7 +7,9 @@ which used to raise on UNKNOWN and "poll a few seconds" respectively.
 Prints one line, `draft=<bool> state=<mergeStateStatus> head=<sha>` (the last
 view read, on a failure too; none when no view was read), and exits 0 only on
 a PR that is not a draft, reads CLEAN and
-(with `--head`) still has that head; with `--merge` it has then been merged.
+(with `--head`) still has that head; with `--merge` it has then been merged,
+and a second line `merged=<sha>` names the squash commit (`merged=unread`,
+reason on stderr, still exit 0, when GitHub gives none).
 `--merge` also reads the body's door line (`door_refusal`, #2424): a PR that
 is not two-way is one-way, is not merged and exits 4 (`ONE_WAY_EXIT`), and its
 merge is Chris's to run.
@@ -274,6 +276,43 @@ def line(view):
     return f"draft={str(bool(view['isDraft'])).lower()} state={view['mergeStateStatus']} head={view['headRefOid']}"
 
 
+def merge_commit_sha(read, sleep=time.sleep, poll=POLL_SECONDS):
+    """The merged PR's squash commit sha, from `read()` (a `gh pr view` with
+    `mergeCommit`), re-read `MERGE_RETRIES` times while GitHub has none yet.
+    Raises `SettleError` naming why when it cannot be read: an absent sha is
+    never printed as one."""
+    why = "gh pr view returned no mergeCommit"
+    for attempt in range(MERGE_RETRIES + 1):
+        if attempt:
+            sleep(poll)
+        try:
+            commit = read().get("mergeCommit")
+        except SettleError as exc:
+            why = str(exc)
+            continue
+        oid = commit.get("oid") if isinstance(commit, dict) else None
+        if isinstance(oid, str) and oid:
+            return oid
+    raise SettleError(why)
+
+
+def print_merge_sha(pr, repo):
+    """The line after a merge: `merged=<sha>`, or `merged=unread` with the
+    reason on stderr. The exit status stays 0 either way: the PR is merged, and
+    a failure status would read as one that was not."""
+    try:
+        sha = merge_commit_sha(gh_reader(pr, repo, "mergeCommit"))
+    except SettleError as exc:
+        print("merged=unread")
+        print(
+            f"pr-settle: {pr}: merged, but its mergeCommit was not read ({exc}); "
+            f"read it with `gh pr view {pr} --repo {repo} --json mergeCommit`",
+            file=sys.stderr,
+        )
+        return
+    print(f"merged={sha}")
+
+
 def settle(
     read,
     head=None,
@@ -531,6 +570,8 @@ def main(argv):
             return ONE_WAY_EXIT
         return PENDING_EXIT if isinstance(exc, PendingError) else 1
     print(line(view))
+    if args.merge:
+        print_merge_sha(args.pr, args.repo)
     return 0
 
 
