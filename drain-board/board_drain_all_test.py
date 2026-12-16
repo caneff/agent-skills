@@ -2,6 +2,7 @@
 who starts, who queues in ready order, the queue surviving a restart, and a drain ending."""
 
 import json
+import socket
 import threading
 import time
 import urllib.error
@@ -177,3 +178,35 @@ def test_drain_all_without_the_token_starts_nothing(world, get, busy):
         drain_all(get.port, token="wrong")
     assert err.value.code == 403
     assert busy.tried() == []
+
+
+def test_the_event_stream_pushes_the_queue_the_moment_drain_all_leaves_one(
+    world, busy, monkeypatch
+):
+    server = board_server.make_server(port=0, tick=0.05, counts_every=1000)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_address[1]
+    state_of(port)  # counts are in the cache before the stream reads them
+    sock = socket.create_connection(("127.0.0.1", port))
+    sock.settimeout(5)
+    sock.sendall(f"GET /api/events HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n".encode())
+    buffer = b""
+
+    def next_event():
+        nonlocal buffer
+        while b"\n\n" not in buffer.split(b"\r\n\r\n", 1)[-1]:
+            buffer += sock.recv(65536)
+        event, _, buffer = buffer.split(b"\r\n\r\n", 1)[-1].partition(b"\n\n")
+        return json.loads(event.decode().removeprefix("data: "))
+
+    try:
+        assert queued_of(next_event())["delta"] is None
+        busy.admit(1)
+        drain_all(port)
+        seen = next_event()
+        while queued_of(seen)["delta"] is None:  # the drain's own events may come first
+            seen = next_event()
+        assert queued_of(seen)["delta"] == 1
+    finally:
+        sock.close()
+        server.shutdown()

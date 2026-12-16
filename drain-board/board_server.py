@@ -43,7 +43,7 @@ COUNTS_EVERY_SECONDS = 15.0
 
 def drain_files_signature():
     """What changes when a drain writes: the drain folders and each progress and exit file's
-    mtime and size."""
+    mtime and size, and the Drain all queue."""
     sig = []
     for folder in sorted(board_sources.jobs_dir().glob("drain-*")):
         for name in ("progress", "exit"):
@@ -52,6 +52,7 @@ def drain_files_signature():
                 sig.append((folder.name, name, st.st_mtime_ns, st.st_size))
             except OSError:
                 sig.append((folder.name, name, None, None))
+    sig.append(("queue", tuple(board_queue.read())))  # Drain all queued or started someone
     return sig
 
 
