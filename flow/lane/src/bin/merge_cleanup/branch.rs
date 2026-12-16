@@ -250,7 +250,7 @@ pub(super) fn partly_done(verb: &str, remote_failed: bool, claim_failed: bool) -
     }
 }
 
-/// What `git ls-remote --exit-code --heads origin <b>` said.
+/// What `git ls-remote --exit-code --heads origin refs/heads/<b>` said.
 pub(super) enum RemoteBranch {
     Present,
     /// Exit 2: the lookup answered, and origin has no such ref.
