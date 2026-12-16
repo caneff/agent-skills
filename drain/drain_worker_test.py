@@ -35,7 +35,9 @@ def test_a_worker_that_is_gone_with_no_pr_is_a_failed_build(sb):
     sb.write_state({1: {}})
     sb.drain("--once", env={"FAIL_TICKETS": "1", "HERDR_GONE": "1"})
     assert "the worker repo-host is gone" in sb.handed_comment(1)[0]
-    assert sb.prompts() == [], "nothing to prompt"
+    assert [c for c in sb.prompts() if "started again" not in c[3]] == [], (
+        "nothing to prompt past the one restart"
+    )
 
 
 def test_a_herdr_that_cannot_be_asked_stops_the_drain(sb):
@@ -230,10 +232,13 @@ def test_a_handoff_comment_says_the_pane_is_closed_only_when_it_is_2303(
     import tracker
 
     ctx.tracker = tracker.MemoryTracker(
-        [mem_issue(5, ["in-progress"], assignees=[{"login": "me"}])]
+        [
+            mem_issue(5, ["in-progress"], assignees=[{"login": "me"}]),
+            mem_issue(6, ["in-progress"], assignees=[{"login": "me"}]),
+        ]
     )
     monkeypatch.setattr(drain_dispatch, "stop_worker", lambda name: closed)
-    monkeypatch.setattr(drain_claims, "bundle_of", lambda ctx, anchor, kind: [5])
+    monkeypatch.setattr(drain_claims, "bundle_of", lambda ctx, anchor, kind: [5, 6])
     drain_work.hand_to_chris(ctx, 5, "boom.", drain_config.SPEC)
     comment = ctx.tracker.issue(5)["comments"][-1]["body"]
     assert said in comment

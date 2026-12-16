@@ -84,8 +84,8 @@ why as its last line, which becomes the PR's `deferred:` note.
      command's output. This one wait is the only one; the run's completion
      wakes you after the turn ends.
 
-Say where to watch it: each build is a herdr pane named
-`<repo-short>-<anchor>` (`herdr agent list`), and
+Say where to watch it: each build runs in the repo's host session, the herdr agent
+`<repo-short>-host` (`herdr agent list`), and
 `job-run --status drain-<repo-short>` says whether the run is alive.
 
 ## Status
@@ -95,8 +95,8 @@ Read the progress file
 `job-run --status drain-<repo-short>`, and print:
 
 - the bundle in flight: the last `bundle started:` line with no
-  `bundle ended:` after it, its tickets with titles, its pane, and that pane's
-  herdr state;
+  `bundle ended:` after it, its tickets with titles, its host session, and that
+  session's herdr state;
 - each bundle already ended in this drain, with its `bundle ended:` outcome;
 - the `unresolved at start:` lines, as printed: the ready tickets this drain
   passed over because their `Blocked by` was unreadable.

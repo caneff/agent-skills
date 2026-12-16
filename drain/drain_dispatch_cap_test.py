@@ -5,7 +5,7 @@
 import json
 from pathlib import Path
 
-from drain_sandbox import SPEC, read
+from drain_sandbox import read
 
 
 def test_two_bundles_in_a_row_handed_over_stop_the_loop(sb):
@@ -72,13 +72,6 @@ def test_drain_waits_for_a_slot_when_dispatch_refuses_at_a_cap_2152(sb):
     )
     assert "bundle ended: #1  merged" in r.stdout
     assert "stopped:" not in r.stdout
-
-
-def test_a_spec_dispatch_at_a_cap_waits_for_a_spec_runs_slot_2152(sb):
-    sb.write_state({1: SPEC, 2: {"parent": 1}})
-    r = sb.drain("--once", env={"AT_CAP_TIMES": "1", "SPEC_SLICES": "2"})
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert [a[2:] for a in await_calls(sb)] == [["--await-slot", "--spec", "1"]]
 
 
 def test_a_wait_that_reaches_its_bound_dispatches_and_waits_again_2152(sb):

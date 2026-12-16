@@ -1,0 +1,145 @@
+"""The repo's host session when it is lost, and a spec parent handed to it as a spec run
+(spec #2583). The contract: `drain/CONTRACT.md`."""
+
+import subprocess
+import sys
+from pathlib import Path
+
+for _dir in ("drain", "implement-spec", "implement", "common"):
+    sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / _dir))
+
+import drain_claims
+import drain_config
+import drain_dispatch
+import drain_errors
+import drain_shell
+from scratch_run import one_line
+
+# A spec run's slots: `implement-dispatch --spec`'s own default.
+SPEC_SLOTS = 5
+# What `implement-dispatch --spec --resume` ends a brief with.
+RESUME_NOTE = (
+    " -- Resumed run: its workspace and run file are kept; "
+    "implement-spec/SKILL.md § Open the run says how to reopen it."
+)
+
+
+def spec_brief(n, resume=False):
+    """The line a spec run starts from, as `implement-dispatch --spec` types it to a pane."""
+    return (
+        f'/implement-spec {n} --slots {SPEC_SLOTS} --controller "{drain_config.CONTROLLER}"'
+        + (RESUME_NOTE if resume else "")
+    )
+
+
+def prepare_spec(ctx, n):
+    """The spec's integration branch, then its claim and its workspace `spec-<n>`, as
+    `implement-dispatch --spec` leaves them: the dispatcher starts a pane, which a hosted
+    spec run does not have. A refusal before the claim claims nothing."""
+    out = subprocess.run(
+        ["implement-dispatch", "--repo", ctx.root, "--spec", str(n), "--branch-only"],
+        capture_output=True,
+        text=True,
+    )
+    said = one_line(out.stderr or out.stdout, 250)
+    if out.returncode == drain_dispatch.READ_FAILED_EXIT:
+        raise drain_errors.ReadFailed(said)
+    if out.returncode:
+        raise drain_errors.DrainStop(
+            f"implement-dispatch --branch-only refused: {said}"
+        )
+    branch = drain_claims.branch_of(n, drain_config.SPEC)
+    start = "origin/" + (ctx.default if "none (1 slice)" in out.stdout else branch)
+    with drain_claims.claim_lock(ctx):  # the lock `implement-dispatch` claims under
+        view = drain_shell.issue_view(ctx, n, "labels")
+        if drain_config.CLAIMED in drain_shell.labels_of(view):
+            raise drain_errors.DrainStop(
+                f"#{n} was claimed while drain was starting it"
+            )
+        drain_shell.asked(
+            ctx.tracker.relabel, n, [drain_config.CLAIMED], [drain_config.READY]
+        )
+    tree = drain_claims.workspace_of(ctx, branch)
+    code, text = drain_shell.run_group(
+        ["git", "worktree", "add", "-q", "--no-track", "-b", branch, tree, start],
+        ctx.root,
+        120,
+    )
+    if not code:  # where the branch started, which merge-cleanup reads (#1464)
+        code, text = drain_shell.run_group(["git", "rev-parse", start], ctx.root, 30)
+        if not code:
+            code, text = drain_shell.run_group(
+                ["git", "config", f"branch.{branch}.forkpoint", text.strip()],
+                ctx.root,
+                30,
+            )
+    if code:
+        raise drain_errors.DrainError(
+            f"making the workspace {branch} failed: {one_line(text, 150)}"
+        )
+    if Path(tree, "package-lock.json").is_file():  # as the dispatcher does (#1624)
+        script = str(Path.home() / ".agents/skills/common/scratch_run.py")
+        code, text = drain_shell.run_group(
+            ["python3", script, "install", tree, "900"], tree, 1000
+        )
+        if code:
+            raise drain_errors.DrainError(f"npm install failed: {one_line(text, 150)}")
+
+
+def hand_spec(ctx, n, resume=False):
+    """Hand spec parent `n` to the repo's host session as a spec run: the host is started
+    (or resumed) first, the spec claimed and its workspace made, then the host is typed the
+    spec run's brief. With `resume` the workspace is kept and nothing is claimed: the brief
+    tells the run to reopen its run file. A claim that stands after a failure is the
+    bundle's failed build."""
+    host = drain_dispatch.ensure_host(ctx)
+    if not resume:
+        prepare_spec(ctx, n)
+    try:
+        drain_dispatch.prompt(ctx, host, spec_brief(n, resume))
+    except drain_errors.DrainError as exc:
+        # a resumed run's claim is the stopped drain's: the failure is the environment's
+        fail = drain_errors.DrainStop if resume else drain_errors.DrainError
+        raise fail(f"the host session {host} took no prompt: {exc}") from None
+
+
+def restart_text(ctx, anchor):
+    """What a host session started again is told about a plain bundle: its run file, where its
+    worker is listed, and the prompt the worker first had."""
+    try:
+        first = drain_dispatch.prompt_file(ctx, anchor).read_text()
+    except OSError:
+        first = ""
+    again = (
+        f" A worker that does not answer died with the old session, and its kept workspace holds its "
+        f"commits: start it again exactly as this was handed to the host before:\n<<<\n{first}\n>>>"
+        if first
+        else ""
+    )
+    return (
+        "Unattended drain host, started again: the session that held this bundle's worker was lost. "
+        f"Run `python3 ~/.agents/skills/implement-spec/runfile.py resume --repo {ctx.root}` to list "
+        f"the unsettled workers of run `{drain_dispatch.run_id(anchor)}` with their agent ids "
+        "(`implement/SKILL.md` § After a compaction or `claude --resume`), `SendMessage` each one to "
+        f"carry on, then end your turn.{again} Ask nobody: drain reads the run file and the PR."
+    )
+
+
+def restart(ctx, anchor, spec):
+    """Start the lost host session again, resuming its claude session when one is recorded
+    (`ensure_host`), and hand it the bundle's run file to continue from. For a spec parent
+    the run file is the spec run's own: it is briefed as a resumed run. Said, never silent."""
+    if spec:
+        hand_spec(ctx, anchor, resume=True)
+    else:
+        host = drain_dispatch.ensure_host(ctx)
+        try:
+            drain_dispatch.prompt(ctx, host, restart_text(ctx, anchor))
+        except drain_errors.DrainError as exc:
+            raise drain_errors.DrainError(
+                f"the host session {host} took no prompt after it was restarted: {exc}"
+            ) from None
+    drain_shell.say(
+        f"restarted: the host session {drain_dispatch.host_name(ctx)} was gone with #{anchor} "
+        "unfinished; started it again and sent it the run file to resume from"
+    )
