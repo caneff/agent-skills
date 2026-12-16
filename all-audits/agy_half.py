@@ -1,7 +1,10 @@
-"""The second-opinion half of a sweep (#2479): every planned audit run a second
-time on the Antigravity CLI, in its own pool, beside Claude's.
+"""A sweep's `agy` side: the backend, the gate on each start, and the
+second-opinion half (#2479): every planned audit run a second time on the
+Antigravity CLI, in its own pool, beside Claude's. A sweep on `agy` alone
+(#2932) takes the backend and the gate and no half; its failures are the
+sweep's own.
 
-Nothing here can fail the sweep. A problem on this side (a logged-out `agy`, a
+Nothing in the second opinion can fail the sweep. A problem on this side (a logged-out `agy`, a
 refused quota, a crashed launch) is an outcome for that audit's row and no more;
 `driver.py` reads Claude alone for its failed list, its exit status and its
 numbers. The files sit under one `agy` folder in each place: `manifests/agy/`,
@@ -11,6 +14,7 @@ planned audit's status and reason."""
 import json
 import shutil
 import sys
+import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -77,6 +81,45 @@ def backend(timeout):
     return Backend(AGY_DIR, launch, denied_reason, bypass_reason)
 
 
+class Gate:
+    """One sweep's `agy` starts: none without a login, read once before any
+    `agy` starts, and none after a quota refusal."""
+
+    def __init__(self):
+        self.problem = agy_session.login_problem()
+        self._quota = threading.Event()
+
+    def refusal(self):
+        """Why no further `agy` may start, or None."""
+        if self.problem:
+            return self.problem
+        return SKIPPED_QUOTA if self._quota.is_set() else None
+
+    def note(self, reason):
+        """Read one run's failure reason for a quota refusal."""
+        if reason and reason.startswith(QUOTA_REASON):
+            self._quota.set()
+
+
+def ask(prompt, repo, timeout, log=None):
+    """One `agy -p` answer to `prompt`: `(text, None)`, or `("", why)`. The
+    run's output goes to `log`, or to a temporary file."""
+    with tempfile.TemporaryDirectory(prefix="agy-ask-") as scratch:
+        log = log or str(Path(scratch, "agy.log"))
+        why = agy_session.login_problem() or agy_audit.audit(prompt, repo, log, timeout)
+        if why:
+            return "", why
+        said = Path(log).read_text(encoding="utf-8", errors="replace")
+        for line in said.splitlines():
+            try:
+                text = str(json.loads(line)["response"]).strip()
+            except (ValueError, KeyError, TypeError):
+                continue
+            if text:
+                return text, None
+        return "", denied_reason(log) or "`agy` returned an empty answer"
+
+
 def plan(split, selected, force, gated, decide):
     """Split `selected` into `split.agy_reused` (a gated audit whose agy report
     is cached and unchanged, #2480) and `split.agy_to_run`."""
@@ -137,29 +180,27 @@ class Half:
         return self.outcomes
 
     def _go(self):
-        problem = agy_session.login_problem()  # once, before any `agy` starts
-        if problem:
-            self.outcomes = {n: _outcome(FAILED, problem) for n in self.names}
+        gate = Gate()
+        if gate.problem:
+            self.outcomes = {n: _outcome(FAILED, gate.problem) for n in self.names}
             for n in self.names:
-                print(f"[{n}:agy] FAILED: {problem}")
+                print(f"[{n}:agy] FAILED: {gate.problem}")
             return
         Path(self.logs).mkdir(parents=True, exist_ok=True)
-        quota = threading.Event()
 
         def one(name):
             if name in self.not_applicable:  # no child, no report
                 print(f"[{name}:agy] not applicable: {self.not_applicable[name]}")
                 return _outcome(NOT_APPLICABLE, self.not_applicable[name])
-            if quota.is_set():
-                return _outcome(SKIPPED, SKIPPED_QUOTA)
+            if refusal := gate.refusal():
+                return _outcome(SKIPPED, refusal)
             try:
                 reason = self.run_one(
                     name, self.repo, self.logs, self.manifests, None, self.backend
                 )
             except Exception as e:  # never the sweep's failure
                 reason = f"second opinion crashed: {type(e).__name__}: {e}"
-            if reason and reason.startswith(QUOTA_REASON):
-                quota.set()
+            gate.note(reason)
             return _outcome(FAILED, reason) if reason else _outcome(DONE)
 
         with ThreadPoolExecutor(max_workers=min(self.jobs, len(self.names))) as ex:

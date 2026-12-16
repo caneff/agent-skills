@@ -427,3 +427,15 @@ prompt forbids `BypassSandbox` (`AGY_PROMPT_INSTRUCTION`) and `agy_audit.bypass_
 the transcript after the run. A subagent has its own conversation and transcript; the parent
 records each as `.system_generated/subagents/<conversation_id>.json` (seven transcripts of
 2026-12-13 held one record per `invoke_subagent` call). The check follows those records.
+
+## 13. What an `agy` shell exports (#2932)
+
+Probed 2026-12-16, `agy` 1.5.32 (`ANTIGRAVITY_LS_VERSION=cli-1.5.31`), one
+`agy_session.run` started from an `env -i` shell holding only `HOME`, `PATH` and `TERM`, told
+to print its variable names. Beyond the shell's own it exported `ANTIGRAVITY_AGENT=1`,
+`ANTIGRAVITY_CONVERSATION_ID`, `ANTIGRAVITY_ROOT_CONVERSATION_ID`,
+`ANTIGRAVITY_TRAJECTORY_ID`, `ANTIGRAVITY_PROJECT_ID`, `ANTIGRAVITY_LS_ADDRESS`,
+`ANTIGRAVITY_LS_VERSION`, `ANTIGRAVITY_APP_DATA_DIR`, `ANTIGRAVITY_AGENTAPI_EXE`,
+`ANTIGRAVITY_SOURCE_METADATA` and `ANTIGRAVITY_CSRF_TOKEN`. It set no `CLAUDECODE` or
+`AI_AGENT`. It inherits its parent's environment, so an `agy` started from Claude Code still
+holds `CLAUDECODE=1`: `all-audits/procs.py` `caller_backend` reads `ANTIGRAVITY_AGENT` first.

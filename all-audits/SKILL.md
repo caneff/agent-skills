@@ -79,7 +79,7 @@ direct commit to main. Carry this into any new audit skill.
 ## The runnable sweep — `driver.py`
 
 `driver.py` is the Python orchestrator that runs each guarded audit as its own
-`claude -p "/name"` process and collects the reports. Each mode is a
+`claude -p "/name"` (or `agy -p`, § Run) process and collects the reports. Each mode is a
 subcommand with only its own flags — `sweep`, `index`, `multi`,
 `multi-index`, `load`, `suggest`, `mutation` — and argparse refuses a flag
 its mode does not take. `driver.py --help` lists the modes, from the module
@@ -187,7 +187,18 @@ The script, not a subagent, runs the audits: several set
 a subagent fan-out loses them; a `-p "/name"` process is an explicit
 slash invocation the gate honors.
 
-From a terminal, run `driver.py` directly for its flags and the cache.
+A sweep runs on one of two backends, `claude` or `agy`
+([`references/backends.md`](references/backends.md)). **If you are not Claude
+Code** (agy, or any other agent), add `--backend agy` to every `driver.py` line
+below, and run no `claude` command.
+
+From a terminal, run `driver.py` directly for its flags and the cache. A
+terminal with no agent defaults to `agy`, so name the backend:
+
+```
+python3 ~/.agents/skills/all-audits/driver.py sweep --backend claude <repo>
+python3 ~/.agents/skills/all-audits/driver.py sweep --backend agy <repo>
+```
 
 `--second-opinion` (`sweep`, `multi`) also runs every selected audit on `agy`
 and shows both reports: an index column, files under `agy/` in `manifests/`,
@@ -199,6 +210,7 @@ budget gate, and may leave files its tools create (a `.venv`) in the swept
 checkout. It cannot fail the sweep: a logged-out `agy`, a quota
 refusal (the audits not yet started are skipped), a timeout or a missing report
 is that audit's named status; the exit status and numbers read Claude alone.
+The `agy` backend refuses the flag.
 
 When you are invoked in-session as `/all-audits [path]`:
 

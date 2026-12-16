@@ -88,7 +88,7 @@ Do not list every finding here. The log is the list; the summary is the map.
 
 ## The fan-out manifest
 
-`driver.py` runs each audit as its own `claude -p "/name"` process (see
+`driver.py` runs each audit as its own `claude -p "/name"` (or `agy -p`) process (see
 `all-audits/SKILL.md`) — never a spawned subagent, since several audits set
 `disable-model-invocation` and a subagent fan-out would silently lose them.
 Each process writes the same manifest shape to the path the prompt names,

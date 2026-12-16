@@ -21,6 +21,19 @@ def claude_env():
 
 CLAUDE_FLAGS = ["-p", "--permission-mode", "auto"]
 
+CLAUDE, AGY = "claude", "agy"
+BACKENDS = (CLAUDE, AGY)
+
+
+def caller_backend(env):
+    """The backend of a run that names none (#2932): Claude only from a Claude
+    Code session. agy's own marker wins, since an agy started from a Claude
+    session inherits `CLAUDECODE`
+    (docs/research/agy-headless-cli-reference.md, section 13)."""
+    if env.get("ANTIGRAVITY_AGENT"):
+        return AGY
+    return CLAUDE if env.get("CLAUDECODE") == "1" else AGY
+
 
 def audit_failure(returncode, manifest_check=lambda: None):
     """Why one audit's child run failed, or None: a nonzero exit, else what
@@ -56,7 +69,7 @@ def _claude_launch(prompt, repo, log_path):
     return audit_failure(r.returncode)
 
 
-CLAUDE_BACKEND = Backend("claude", _claude_launch)
+CLAUDE_BACKEND = Backend(CLAUDE, _claude_launch)
 
 
 def run(cmd, cwd=None, env=None):

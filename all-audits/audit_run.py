@@ -235,6 +235,22 @@ def report_failure(label, reason, log_path):
     print(f"[{label}] FAILED: {reason} — see {log_path}")
 
 
+AGY_MARK_FILE = "agy.txt"
+
+
+def mark_backend(collection, name):
+    """Record that `name`'s collected report came from an `agy` run (#2932).
+    It sits in the report's own folder, so a later run that replaces the
+    report replaces the mark."""
+    folder = Path(collection, name)
+    if folder.is_dir():
+        (folder / AGY_MARK_FILE).write_text("", encoding="utf-8")
+
+
+def collected_on_agy(collection, name):
+    return Path(collection, name, AGY_MARK_FILE).is_file()
+
+
 NOT_APPLICABLE_FILE = "not-applicable.txt"
 
 

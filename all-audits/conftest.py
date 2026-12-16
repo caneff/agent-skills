@@ -17,6 +17,10 @@ def _sandboxed_home(request, tmp_path_factory, monkeypatch):
     and a child process inherits the same sandbox through `os.environ`."""
     if request.path.parent != Path(__file__).parent:
         return None  # harness/ drives a real browser, which needs the real HOME
+    # The default backend follows the caller (#2932); tests read it as a Claude
+    # Code session's whoever runs them, so none depends on the shell it is in.
+    monkeypatch.setenv("CLAUDECODE", "1")
+    monkeypatch.delenv("ANTIGRAVITY_AGENT", raising=False)
     home = str(tmp_path_factory.mktemp("home"))
     monkeypatch.setenv("HOME", home)
     monkeypatch.setenv("XDG_DATA_HOME", str(Path(home, "data")))

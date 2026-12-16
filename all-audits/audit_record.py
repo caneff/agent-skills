@@ -60,6 +60,8 @@ class RecordModel:
     dropped: int = 0
     # the ignore file's malformed `match` lines, which drop nothing
     match_errors: list = dataclasses.field(default_factory=list)
+    # "agy" when the sweep ran on agy alone (#2932)
+    backend: str = ""
     # second opinion (#2482): audit -> agy status, audit -> agy-only findings
     agy: dict = dataclasses.field(default_factory=dict)
     agy_only: dict = dataclasses.field(default_factory=dict)
@@ -158,6 +160,8 @@ def _blocks(model):
         f"- Worktree clean: {model.clean}\n- Stored sweep: {model.stored_path}",
         f"## Audits\n\nAudits run: {', '.join(model.ran) or 'none'}",
     ]
+    if model.backend:
+        out[0] += f"\n- Backend: {model.backend}"
     if model.open_record:
         out[0] += f"\n- Earlier open audit record: {model.open_record}"
     if model.skipped:

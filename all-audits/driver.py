@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The audit sweep driver.
 
-Runs each guarded audit as its own `claude -p "/name"` process (several audit
+Runs each guarded audit as its own `claude -p "/name"` process, or on the
+`agy` backend as its own `agy -p "/name"` process (several audit
 skills carry `disable-model-invocation`, so only an explicit `-p "/name"`
 slash invocation gets past the guard — a subagent fan-out would silently
 lose them), collects the report folders under one `collection/` dir, and
@@ -10,6 +11,12 @@ builds `index.html`.
 A sweep is three steps: plan (ask the staleness cache what still needs a run),
 execute (the only step that spawns audits), collect (assemble the collection
 and render the index). The `index` mode calls collect alone.
+
+`--backend claude|agy` picks what runs every audit, the synthesis and the
+mutation prepass. With none, it follows the caller: Claude from a Claude Code
+session (`CLAUDECODE=1`), `agy` from an `agy` session or a bare terminal. On
+`agy` no `claude` process starts, `SWEEP_AGY_TIMEOUT` is each run's timeout and
+`SWEEP_JOBS` still sizes the pool.
 
 Environment: `SWEEP_JOBS` caps how many audits a sweep runs at once after
 the smoke test (a positive integer, default 4; anything else exits 2 before
@@ -20,6 +27,7 @@ of those modules' Stryker or mutmut starts (default 2, read by
 """
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -28,6 +36,7 @@ sys.path.insert(0, str(Path(__file__).parent / "harness"))
 from multi import load_mode, multi_mode
 from multi_index import multi_index_mode
 from mutation import mutation_mode
+from procs import AGY, BACKENDS, caller_backend
 
 # `scheduled.py` reads these as `driver.<name>`.
 from records import cache_base, repo_key  # noqa: F401
@@ -54,6 +63,21 @@ def _modules(value):
     return modules
 
 
+def _backend_flag(p):
+    p.add_argument(
+        "--backend",
+        choices=BACKENDS,
+        help="what runs the audits (default: claude from a Claude Code session, else agy)",
+    )
+
+
+def _backend(args):
+    """The backend as the mode's keyword, left out for Claude, the modes'
+    default."""
+    name = args.backend or caller_backend(os.environ)
+    return {"backend": name} if name == AGY else {}
+
+
 def _sweep_flags(p):
     """The flags a sweep takes, shared by `sweep` and `multi`."""
     p.add_argument(
@@ -70,6 +94,7 @@ def _sweep_flags(p):
         action="store_true",
         help="also run every audit on agy and show both reports (spends agy quota; never fails the sweep)",
     )
+    _backend_flag(p)
 
 
 def _parser():
@@ -98,13 +123,22 @@ def _parser():
         help="bypass the staleness cache, run everything",
     )
     m.set_defaults(
-        run=lambda a: sweep(a.repo, a.out, a.only, a.short, a.force, a.second_opinion)
+        run=lambda a: sweep(
+            a.repo,
+            a.out,
+            a.only,
+            a.short,
+            a.force,
+            a.second_opinion,
+            **_backend(a),
+        )
     )
 
     m = modes.add_parser(
         "index",
         help="rebuild the index over a finished collection",
-        description="Rebuild the index only, over --out DIR's reports; runs no claude.",
+        description="Rebuild the index only, over --out DIR's reports; runs no audit, "
+        "only the synthesis pass.",
     )
     m.add_argument(
         "repo",
@@ -115,7 +149,8 @@ def _parser():
     m.add_argument(
         "--out", metavar="DIR", required=True, help="the dir whose reports to index"
     )
-    m.set_defaults(run=lambda a: rebuild_index(a.repo, a.out))
+    _backend_flag(m)
+    m.set_defaults(run=lambda a: rebuild_index(a.repo, a.out, **_backend(a)))
 
     m = modes.add_parser(
         "multi",
@@ -136,7 +171,13 @@ def _parser():
     )
     m.set_defaults(
         run=lambda a: multi_mode(
-            a.repos, a.out, a.only, a.short, a.force, a.second_opinion
+            a.repos,
+            a.out,
+            a.only,
+            a.short,
+            a.force,
+            a.second_opinion,
+            **_backend(a),
         )
     )
 
@@ -209,14 +250,23 @@ def _parser():
         help="every module the suggest list names, no MUTATION_MAX cap "
         "(prints the module count and a cost estimate first)",
     )
+    _backend_flag(m)
     m.set_defaults(
-        run=lambda a: mutation_mode(a.repo, a.modules, a.out, whole_repo=a.all)
+        run=lambda a: mutation_mode(
+            a.repo, a.modules, a.out, whole_repo=a.all, **_backend(a)
+        )
     )
     return p
 
 
 def main(argv):
-    args = _parser().parse_args(argv[1:])
+    parser = _parser()
+    args = parser.parse_args(argv[1:])
+    if getattr(args, "second_opinion", False) and _backend(args):
+        parser.error(
+            "--second-opinion adds agy beside Claude; on the agy backend there is "
+            "no second one (pass --backend claude)"
+        )
     args.run(args)
 
 
