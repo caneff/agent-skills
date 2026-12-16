@@ -112,6 +112,15 @@ export function triageButton(row) {
   return `<button data-triage="${escapeHtml(row.path)}">Triage</button>`;
 }
 
+// The Triage all queue: which repo's session is open and who waits behind it.
+export function renderQueue(queue) {
+  if (!queue || (!queue.current && !queue.pending.length && !queue.message)) return "";
+  const now = queue.current ? `triaging ${escapeHtml(queue.current.name)} (${queue.current.total})` : "no session open";
+  const next = queue.pending.length ? `; next: ${queue.pending.map((r) => `${escapeHtml(r.name)} (${r.total})`).join(", ")}` : "";
+  const note = queue.message ? `; ${escapeHtml(queue.message)}` : "";
+  return `${now}${next}${note}`;
+}
+
 export function tabLink(row) {
   return `<a href="#" data-focus="${escapeHtml(row.path)}">${escapeHtml(row.name)}</a>`;
 }
@@ -170,6 +179,8 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     doc.querySelector("#needs-you").innerHTML = state.needs_you.length
       ? "<h2>Needs you</h2>" + state.needs_you.map(renderCard).join("")
       : "";
+    const queue = doc.querySelector("#triage-queue");
+    if (queue) queue.innerHTML = renderQueue(state.triage_queue);
     doc.querySelector("#repos tbody").innerHTML = sortRows(visibleRows(state.rows, hideQuiet), sort.key, sort.direction).map(renderRow).join("");
   };
   doc.querySelectorAll("th[data-sort]").forEach((th) =>
@@ -212,6 +223,8 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
       return post("/api/focus", tab.dataset.focus);
     }
   });
+  doc.querySelector("#triage-all")?.addEventListener("click", () => post("/api/triage-all"));
+  doc.querySelector("#triage-next")?.addEventListener("click", () => post("/api/triage-next"));
   doc.querySelector("#drain-all")?.addEventListener("click", async () => {
     const response = await fetchFn("/api/drain-all", {
       method: "POST",

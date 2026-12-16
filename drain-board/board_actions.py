@@ -174,9 +174,11 @@ def repo_of(body):
     return repo, None
 
 
-def handle(path, body, snapshot=None):
+def handle(path, body, snapshot=None, triage=None):
     """Dispatch an authorised POST. Returns `(http_code, text)`. `snapshot` returns the
-    board's state, which Drain all plans from."""
+    board's state, which Drain all plans from; `triage` is the server's Triage all queue."""
+    if path in ("/api/triage-all", "/api/triage-next") and triage:
+        return triage.start_all() if path == "/api/triage-all" else triage.next()
     if path == "/api/drain-all":
         import board_queue  # board_queue starts drains through this module
 
