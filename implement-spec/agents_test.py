@@ -431,14 +431,14 @@ def test_run_file_subagents_skips_json_that_is_no_run_file(tmp):
 
 
 def test_run_file_subagents_is_zero_for_no_cache_directory(tmp):
-    assert agents.run_file_subagents(os.path.join(tmp, "absent")) == 0
+    assert agents.run_file_subagents(str(Path(tmp) / "absent")) == 0
 
 
 @pytest.mark.parametrize("text", ["{not json", '{"run_id": "broken"}'])
 def test_run_file_subagents_refuses_a_run_file_it_cannot_read(tmp, text):
     subagent_run(tmp, "run-a", (901, None))
     Path(tmp, "broken.json").write_text(text)
-    with pytest.raises(agents.AgentError, match="broken.json"):
+    with pytest.raises(agents.AgentError, match=r"broken\.json"):
         agents.run_file_subagents(tmp)
 
 

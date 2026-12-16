@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import shellcmd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import run_workers
 import runfile
 
 
@@ -273,53 +274,13 @@ def live_count(text):
     return count
 
 
-def _is_run_file(file):
-    """Whether `file` claims to be a run: a JSON object with a `run_id`. The
-    cache directory also holds other tools' JSON (a candidates list), which is
-    no run and is skipped; a file that claims to be one and fails validation is
-    still refused by `runfile.load`, and one that is not JSON at all is
-    refused here."""
-    try:
-        with file.open() as fh:
-            data = json.load(fh)
-    except (OSError, ValueError) as exc:
-        raise AgentError(
-            f"could not read {file}, so the subagent workers cannot be "
-            f"counted: {exc}"
-        ) from exc
-    return isinstance(data, dict) and "run_id" in data
-
-
 def run_file_subagents(root=None):
-    """How many unsettled subagent clumps the run files hold, across every run
-    file under the cache root: a subagent is no `claude` process and no herdr
-    pane, so the run file is the only place the box can read it. A settled
-    clump (landed or closed) does not count. A run file that cannot be read is
-    an `AgentError`, never zero: an unmeasured box is not an empty one."""
-    directory = Path(runfile.cache_root(root))
-    if not directory.exists():
-        return 0
+    """`run_workers.unsettled_subagents`, its refusal an `AgentError`: an
+    unreadable run file is never read as no workers."""
     try:
-        files = sorted(directory.glob("*.json"))
-    except OSError as exc:
-        raise AgentError(f"could not list the run files in {directory}: {exc}") from exc
-    live = 0
-    for file in files:
-        if not _is_run_file(file):
-            continue
-        try:
-            run = runfile.load(file.stem, root)
-        except runfile.RunFileError as exc:
-            raise AgentError(
-                f"could not read the run file {file}, so the subagent "
-                f"workers cannot be counted: {exc}"
-            ) from exc
-        live += sum(
-            1
-            for entry in run["clumps"]
-            if entry["kind"] == runfile.SUBAGENT and not runfile.settled(entry)
-        )
-    return live
+        return run_workers.unsettled_subagents(root)
+    except runfile.RunFileError as exc:
+        raise AgentError(str(exc)) from exc
 
 
 def agent_count(args, herdr=None, ps=None, sessions=None, runs_root=None):
