@@ -281,9 +281,7 @@ def test_show_names_each_clumps_kind(cache, cli):
     assert "pane repo-902  /w/implement-902" in out, out
 
 
-def test_resume_without_a_run_id_lists_every_unsettled_subagent_of_the_repo(
-    cache, cli
-):
+def test_resume_without_a_run_id_lists_every_unsettled_subagent_of_the_repo(cache, cli):
     runfile.start("plain-1", repo=REPO, root=cache)
     runfile.clump("plain-1", [1], AGENT_TREE, AGENT_ID, root=cache)
     runfile.pr_up("plain-1", 1, 50, root=cache)
