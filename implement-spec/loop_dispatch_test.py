@@ -376,6 +376,7 @@ def test_dispatch_says_so_when_the_source_files_cannot_be_counted(
         run=fixture_run(cache, live),
         free=1,
         no_workspace_diff=True,
+        start=None,
         processes=4,
         committed_gb=4.0,
     )

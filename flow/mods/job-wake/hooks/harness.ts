@@ -27,7 +27,7 @@ export const world = (on: any) => {
   const sends: { to: string; text: string }[] = []
   const refuse: Record<string, string> = {}
   const logs: string[] = []
-  const faults = { statusThrows: false, progressGrepCode: undefined as number | undefined, drop: undefined as string | undefined, agentListDenied: false }
+  const faults = { tailFails: false, statusThrows: false, progressGrepCode: undefined as number | undefined, drop: undefined as string | undefined, agentListDenied: false }
   // `commands` is each Bash command as it reached the tool, after the mod.
   const tool: { run: () => void; deny?: string; commands: string[] } = { run: () => {}, commands: [] }
   const clock = mock.clock(on)
@@ -70,6 +70,12 @@ export const world = (on: any) => {
       const name = /agent-jobs\/([^/]+)\/progress$/.exec(args[args.length - 1])?.[1] ?? ''
       const hit = (jobs[name]?.progress ?? []).find(l => new RegExp(args[args.indexOf('-P') + 1]).test(l))
       return hit === undefined ? out(1, '') : out(0, `${hit}\n`)
+    }
+    if (cmd === 'tail') {
+      if (faults.tailFails) return out(1, '', 'tail: cannot open progress\n')
+      const name = /agent-jobs\/([^/]+)\/progress$/.exec(args[args.length - 1])?.[1] ?? ''
+      const last = (jobs[name]?.progress ?? []).slice(-Number(args[args.indexOf('-n') + 1]))
+      return out(0, last.map(l => `${l}\n`).join(''))
     }
     return out(127, '')
   })

@@ -42,6 +42,26 @@ def test_cli_merge_squashes_at_the_head(cli):
     assert call[call.index("--repo") + 1] == "o/r"
 
 
+def test_cli_merge_prints_the_merge_commit_sha(cli):
+    merged = view("CLEAN") | {"mergeCommit": {"oid": "c" * 40}}
+    r, _ = cli([view("CLEAN"), merged], ((0, ""),), "--head", SHA, "--merge")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == [
+        f"draft=false state=CLEAN head={SHA}",
+        f"merged={'c' * 40}",
+    ]
+
+
+@pytest.mark.parametrize("commit", [None, {}, {"oid": ""}])
+def test_cli_merge_says_the_sha_is_unread_and_that_it_merged(cli, commit):
+    answered = view("CLEAN") | {"mergeCommit": commit}
+    r, st = cli([view("CLEAN"), answered], ((0, ""),), "--head", SHA, "--merge")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines()[1] == "merged=unread"
+    assert "merged" in r.stderr and "mergeCommit" in r.stderr
+    assert len(st["merge_calls"]) == 1
+
+
 def test_cli_merge_retries_base_modified(cli):
     r, st = cli([view("CLEAN")], (BASE, (0, "")), "--head", SHA, "--merge")
     assert r.returncode == 0, r.stderr

@@ -12,7 +12,7 @@ test('a run whose launcher names a live agent wakes that agent, not the lead', a
   w.at('hunt').status = DONE
   await w.clock.advance(POLL)
   expect(w.wakes).toEqual([])
-  expect(w.sends).toEqual([{ to: 'a-builder', text: `job-wake: job hunt: ${DONE[1]}\nprogress: ${JOBS}/hunt/progress` }])
+  expect(w.sends).toEqual([{ to: 'a-builder', text: `job-wake: job hunt: ${DONE[1]}\nprogress: ${JOBS}/hunt/progress\noutput tail: (no output)` }])
   expect(w.at('hunt').markers['woken-end']).toBe('100')
   await w.clock.advance(POLL * 3)
   expect(w.sends.length).toBe(1)
@@ -26,7 +26,7 @@ test('a run whose launcher has gone wakes the lead, naming the launcher', async 
   await w.clock.advance(POLL)
   expect(w.sends).toEqual([])
   expect(w.wakes).toEqual([
-    `job-wake: job hunt: ${DONE[1]}\nprogress: ${JOBS}/hunt/progress\nlaunched by agent a-gone, which is no longer in this session; the wake comes here instead`,
+    `job-wake: job hunt: ${DONE[1]}\nprogress: ${JOBS}/hunt/progress\noutput tail: (no output)\nlaunched by agent a-gone, which is no longer in this session; the wake comes here instead`,
   ])
   expect(w.at('hunt').markers['woken-end']).toBe('100')
 })
@@ -52,7 +52,7 @@ test('a run with no launcher wakes the lead exactly as before, with no launcher 
   })
   await w.clock.advance(POLL)
   expect(w.sends).toEqual([])
-  expect(w.wakes).toEqual([`job-wake: job hunt: ${DONE[1]}\nprogress: ${JOBS}/hunt/progress`])
+  expect(w.wakes).toEqual([`job-wake: job hunt: ${DONE[1]}\nprogress: ${JOBS}/hunt/progress\noutput tail: (no output)`])
 })
 
 test('a group one agent launched wakes that agent once; a group of mixed launchers wakes the lead naming each', async ($, on) => {

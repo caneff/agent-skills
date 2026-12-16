@@ -13,16 +13,15 @@ in-progress --add-label ready-for-agent --remove-assignee @me` (a
 `ready-for-human` slice kept its own label at the claim: leave out
 `--add-label`). For every other slice, step 8's lines change like this:
 
-- **Prep.** Run the pick's `command` line with `--subagent` added. It
-  claims the clump, records the slice base and prints the slice prompt; it
-  starts nothing.
+- **Prep.** `loop.py dispatch --start subagent` runs each pick's
+  `implement-dispatch --subagent`. That claims the clump, records the slice
+  base and prints the slice prompt; it starts nothing.
 - **Start.** Make the `Agent` call with `isolation: "worktree"` and
   `run_in_background: true`, passing the model the prep's first line names
   and, as the prompt, the line under `slice prompt:` verbatim.
-- **Register.** Read the new worktree off `git worktree list` (it is
-  `.claude/worktrees/agent-<agent id>`), then run
-  `runfile.py clump <run-id> --tickets <tickets> --agent <agent id>
-  --workspace <that worktree>`.
+- **Register.** Run `runfile.py clump <run-id> --tickets <tickets> --agent
+  <agent id>`, one Bash call for every `Agent` call of the tick. It finds the
+  worktree (`.claude/worktrees/agent-<agent id>`) itself.
 - **Return.** Every return, a question or a "PR up", first gets the
   clean-tree check, run in the slice worktree, since a `Stop` hook does not
   fire for a subagent: `cd <that worktree> &&
@@ -32,11 +31,11 @@ in-progress --add-label ready-for-agent --remove-assignee @me` (a
   `SendMessage` to its agent id, which resumes it.
 - **Merge and clean up.** Merge by `implement/references/merge.md`.
   Its slice substitutions apply. A returned subagent is already stopped, so
-  step 4 waits for no idle notice, and its cleanup line is
-  `merge-cleanup --repo <primary checkout> --unlock-agent <agent id>
-  implement-<n>`: Claude Code leaves the worktree locked, and the flag
-  lifts only that agent's lock. A `--chris-merges` slice's cleanup line
-  carries the same flag.
+  step 4 waits for no idle notice, and `loop.py tail`
+  (`merge-tail.md` § A slice's tail in one call) is its steps 4 and 5.
+  A `--chris-merges` slice has no `tail`: its cleanup line is Chris's, and
+  carries `--unlock-agent <agent id>`, since Claude Code leaves the worktree
+  locked and the flag lifts only that agent's lock.
 - **Resume after a crash or exit.** `claude --resume` the same session,
   then `runfile.py resume <run-id>`: it lists the subagent clumps apart,
   with their agent ids, and `SendMessage` to each one continues it from its

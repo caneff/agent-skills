@@ -179,7 +179,8 @@ integration, the host terminal, toast clicks): read `herdr-config.md`.
   however the command was spelled. When the Bash result carries a
   `job-wake: watching <n>` line, end the turn: the mod submits a prompt when
   the job ends, is killed or prints a failure line, naming the job, its
-  `--status` line and the matched line. A run a subagent or teammate
+  `--status` line, the matched line and the end of the output. A run a
+  subagent or teammate
   started with `job-run` in its own Bash command, or as a background call
   the hook wraps, wakes that agent by message (#1902). The lead gets the
   wake, naming the agent and why, when the agent is gone, failed, was

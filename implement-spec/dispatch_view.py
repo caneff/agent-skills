@@ -234,6 +234,15 @@ def with_run_jobs(in_flight, run):
     return with_jobs
 
 
+def dispatch_command(clump, run_id, repo):
+    """The `implement-dispatch` argv for one pick."""
+    command = ["implement-dispatch", *(str(n) for n in clump["tickets"])]
+    # Several numbers are one clump only when the caller says so (#1701).
+    if len(clump["tickets"]) > 1:
+        command.append("--clump")
+    return [*command, "--run", run_id, "--repo", repo]
+
+
 def render_dispatch(picked, notes, run_id, repo):
     """One `dispatch` line per pick and the `implement-dispatch` command
     under it — carrying `--run <run-id>`, so
@@ -248,14 +257,7 @@ def render_dispatch(picked, notes, run_id, repo):
         lines.append(
             f"dispatch  #{key_of(c)}  " + ",".join(f"#{n}" for n in c["tickets"])
         )
-        # Several numbers are one clump only when the caller says so (#1701).
-        clump = " --clump" if len(c["tickets"]) > 1 else ""
-        lines.append(
-            "command   implement-dispatch "
-            + " ".join(str(n) for n in c["tickets"])
-            + clump
-            + f" --run {run_id} --repo {shlex.quote(repo)}"
-        )
+        lines.append("command   " + shlex.join(dispatch_command(c, run_id, repo)))
     for entry in notes:
         # `same_tick` names the other candidate this tick picked ahead of it;
         # otherwise the holder is a live workspace.
