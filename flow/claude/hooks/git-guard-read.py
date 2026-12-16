@@ -14,8 +14,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from footgun_hook_bypass import git_call  # noqa: E402
-from footgun_shell import MAX_DEPTH, launched, scan_commands  # noqa: E402
+from footgun_hook_bypass import git_call
+from footgun_shell import MAX_DEPTH, launched, scan_commands
 
 # Per verb, the short flag that takes a value (the rest of its group, else the
 # next word) and the long ones that take the next word.
