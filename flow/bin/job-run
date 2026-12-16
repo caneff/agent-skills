@@ -30,7 +30,7 @@ load() { # load <part> <function>...
 }
 load status alive verdict
 load checks cmd_index locate_script refuse_script refuse_poll_loop harden
-load admit prune scope_for size_bytes capped_scope_works mem_available_kb can_cap refuse_uncapped require_cap unclaimed admit_measure admit_fits admit_refusal reset_record now wait_write wait_line wait_exit wait_pause wait_lock await_admit
+load admit prune scope_for size_bytes capped_scope_works mem_available_kb can_cap refuse_uncapped require_cap unclaimed slice_name job_peak end_slice sweep_slices admit_measure admit_fits admit_refusal reset_record now wait_write wait_line wait_exit wait_pause wait_lock await_admit
 load serve ts published_state listeners withdraw unpublished publish publish_when_listening
 
 name="" status="" wait_for="" group="" group_given=0 agent="" timeout="${JOB_RUN_TIMEOUT:-$DEFAULT_TIMEOUT}" pass_stdin=0 check_only=0 port="" timeout_given=0 can_cap_only=0 stop_name="" await="" waited=0 argc=$# memory="${JOB_RUN_MEMORY-$DEFAULT_MEMORY}"
@@ -212,11 +212,12 @@ if [ -n "$port" ]; then
   done
 fi
 
-unit=""
+unit="" slice=""
 if [ "$cap" -gt 0 ]; then
   require_cap
   await_admit "$@"
   unit="job-run-$$-${name:0:100}.scope"
+  slice=$(slice_name)
 fi
 
 mkdir -p "$dir" || die "cannot create $dir"
@@ -225,10 +226,12 @@ mkdir -p "$dir" || die "cannot create $dir"
 # `--wait` racing this start sees `starting`, never the old run's verdict.
 # Everything a reader pairs with the pid lands before it, so a new pid never
 # sits beside the previous run's output or owner.
+sweep_slices >/dev/null 2>&1 || true
 reset_record
 if [ -n "$unit" ]; then
   printf '%s\n' "$cap" > "$dir/memory"
   printf '%s\n' "$unit" > "$dir/unit"
+  printf '%s\n' "$slice" > "$dir/slice"
 fi
 [ -n "$port" ] && printf '%s\n' "$port" > "$dir/serve"
 printf '%s\n' "$$" > "$dir/pid"
@@ -318,8 +321,13 @@ record() {
   elif [ "$unasked" = 1 ] && [ "$rc" != 0 ]; then
     note="${note:+$note; }could not ask systemd whether the memory cap killed it"
   fi
+  local peak=""
+  if [ -n "$slice" ]; then
+    peak=$(job_peak "$slice") || note="${note:+$note; }could not read the job's peak memory from systemd"
+    end_slice "$slice"
+  fi
   [ -n "$note" ] && printf '%s [job-run] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$note" >> "$JOB_PROGRESS"
-  printf 'rc=%s\ncause=%s\nended=%s\n' "$rc" "$cause" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$dir/exit"
+  printf 'rc=%s\ncause=%s\nended=%s\n%s' "$rc" "$cause" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${peak:+peak=${peak}M$'\n'}" > "$dir/exit"
   [ -n "$note" ] && printf 'note=%s\n' "$note" >> "$dir/exit"
 }
 
@@ -357,7 +365,7 @@ if [ -n "$unit" ]; then
   # bash inside the scope, which runs it or answers 127 or 126; systemd-run
   # would flatten both to 1.
   [ -n "$(type -P -- "${HARD[0]}")" ] || HARD=(bash -c '"$@"' job-run "${HARD[@]}")
-  HARD=("${SCOPE[@]}" --unit="$unit" -- "${HARD[@]}")
+  HARD=("${SCOPE[@]}" --slice="$slice" --unit="$unit" -- "${HARD[@]}")
 fi
 DBUS_SESSION_BUS_ADDRESS=$NO_BUS "${HARD[@]}" > "$pipe" 2>&1 <&3 &
 child=$!

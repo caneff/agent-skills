@@ -341,6 +341,9 @@ esac
   && ok "a TERM ends the wait at once, with its end line, not at the next recheck" \
   || no "a TERM ends the wait at once, with its end line, not at the next recheck" "rc=$rc after $((SECONDS - t0))s"
 
+[ -e "$jobs_dir/waits/exit" ] && ! grep -q '^peak=' "$jobs_dir/waits/exit" \
+  && ok "an interrupted wait has no peak" || no "an interrupted wait has no peak" "$got"
+
 # The countdown is read off the deadline: it falls between rechecks.
 JOB_RUN_MEMINFO="$tmp/meminfo-short" JOB_RUN_AWAIT_INTERVAL=30 "$job_run" --name counts --await-memory 60 --memory 400M -- true >/dev/null 2>&1 &
 cpid=$!

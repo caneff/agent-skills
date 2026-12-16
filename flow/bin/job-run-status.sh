@@ -18,7 +18,7 @@ alive() { # alive <run dir>
 # --wait adds 13: interrupted while waiting, the run's state not known.
 # `verdict` is the one place that line and code are produced; --wait loops on it.
 verdict() { # verdict <name> ; prints the line, returns the code
-  local n="$1" dir="$jobs_dir/$1" up=0 rc cause ended pid last note url
+  local n="$1" dir="$jobs_dir/$1" up=0 rc cause ended peak pid last note url
   [ -d "$dir" ] || { echo "unknown $n: no run directory at $dir"; return 12; }
   # Liveness is read before the exit record: a wrapper writes `exit` and only
   # then dies, so a pid seen dead has its record on disk already. Reading them
@@ -29,9 +29,10 @@ verdict() { # verdict <name> ; prints the line, returns the code
     cause=$(sed -n 's/^cause=//p' "$dir/exit")
     ended=$(sed -n 's/^ended=//p' "$dir/exit")
     note=$(sed -n 's/^note=//p' "$dir/exit")
+    peak=$(sed -n 's/^peak=//p' "$dir/exit")
     local word=finished
     [ "$cause" = stopped ] && word=stopped
-    echo "$word $n rc=$rc cause=$cause ended=$ended${note:+ $note}"
+    echo "$word $n rc=$rc cause=$cause ended=$ended${peak:+ peak=$peak}${note:+ $note}"
     return 0
   fi
   pid=$(cat "$dir/pid" 2>/dev/null)

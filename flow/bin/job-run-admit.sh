@@ -2,6 +2,39 @@
 # job-run's retention and the memory cap: what a launch may claim. Sourced
 # by job-run, never run.
 
+# The scope is gone when the job ends; the slice around it stays until stopped,
+# and keeps the peak. One slice per job, and no dash past `app-`, which systemd
+# would read as another level of nesting. $$ is the wrapper's pid here too.
+slice_name() { echo "app-jobrun$$_$EPOCHSECONDS.slice"; }
+
+# The most memory a job's slice ever held, in MiB rounded up; nothing when no
+# scope was ever made in it or systemd does not answer.
+job_peak() { # job_peak <slice>
+  local b
+  b=$(systemctl --user show -p MemoryPeak --value "$1" 2>/dev/null)
+  [[ $b =~ ^[1-9][0-9]*$ ]] && echo $(((b + 1048575) / 1048576))
+}
+
+# Stopping a slice kills what is in it, so one still holding a process (a child
+# that outlived its job) is left for a later launch's sweep.
+end_slice() { # end_slice <slice>
+  local cg
+  cg=$(systemctl --user show -p ControlGroup --value "$1" 2>/dev/null) || return 0
+  [ -n "$cg" ] && grep -qsx 'populated 1' "/sys/fs/cgroup$cg/cgroup.events" && return 0
+  systemctl --user stop "$1" 2>/dev/null
+}
+
+# Slices whose wrapper is gone (killed, or ended with a child still running).
+# Only ones a run directory here recorded: another HOME's are not ours to stop.
+sweep_slices() {
+  local s p
+  while read -r s _; do
+    p=${s#app-jobrun}; p=${p%%_*}
+    [[ $p =~ ^[0-9]+$ ]] && ! kill -0 "$p" 2>/dev/null \
+      && grep -qsxF -- "$s" "$jobs_dir"/*/slice && end_slice "$s"
+  done < <(systemctl --user list-units --plain --no-legend 'app-jobrun*.slice' 2>/dev/null)
+}
+
 # Retention, on every start, so nobody has to remember it: a run directory
 # nothing has touched for 14 days goes — measured on the newest file inside the
 # run, because appending to progress never updates the directory's own mtime
@@ -132,7 +165,7 @@ admit_refusal() {
 # hold a directory before it launches: the previous run's files go, then what a
 # reader pairs with the pid lands. A wait's progress lines stay (`waited`).
 reset_record() {
-  rm -f "$dir/exit" "$dir/pid" "$dir/group" "$dir/launcher" "$dir/timed_out" "$dir/memory" "$dir/unit" "$dir/serve" "$dir/url" "$dir/published" "$dir/stop" "$dir/waiting" "$dir/awaits"
+  rm -f "$dir/exit" "$dir/pid" "$dir/group" "$dir/launcher" "$dir/timed_out" "$dir/memory" "$dir/unit" "$dir/slice" "$dir/serve" "$dir/url" "$dir/published" "$dir/stop" "$dir/waiting" "$dir/awaits"
   [ -n "$await" ] && : > "$dir/awaits"
   [ "$waited" = 1 ] || : > "$dir/progress"
   printf '%s\n' "${CLAUDE_CODE_SESSION_ID:-}" > "$dir/session"
