@@ -166,6 +166,8 @@ def test_edit_of_an_inactive_puzzle_skips_the_comment_its_form_lacks(
     submit, one = _edit_posted(lmd)
     assert one["htmlcode_en"] == (OLD_HTML + "<p>New.</p>").replace("\n", "\r\n")
     assert "comment" not in submit
+    # the output says the comment given never reached LMD
+    assert json.loads(result.stdout)["comment_posted"] is False
 
 
 def test_edit_refuses_a_form_with_neither_comment_nor_activation(
