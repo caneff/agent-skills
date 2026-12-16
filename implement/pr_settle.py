@@ -65,6 +65,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import owners
 import tracker as issue_tracker
+import tracker_core
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "implement-spec"))
 from frontier import visible
@@ -267,7 +268,7 @@ def runs_on_pull_request(tracker):
     True, since an unreadable answer must never read as "no CI"."""
     try:
         texts = tracker.workflow_texts()
-    except issue_tracker.TrackerError:
+    except tracker_core.TrackerError:
         return True
     return any(PULL_REQUEST_TRIGGER.search(trigger_block(text)) for text in texts)
 
@@ -444,7 +445,7 @@ def gh_reader(pr, repo, extra="", tracker=None):
     def read():
         try:
             return tracker.pr_view(pr, fields)
-        except issue_tracker.TrackerError as exc:
+        except tracker_core.TrackerError as exc:
             raise SettleError(f"gh pr view failed: {exc}") from exc
 
     return read
@@ -459,7 +460,7 @@ def gh_merger(pr, repo, tracker=None):
     def do(head):
         try:
             tracker.merge(pr, head)
-        except issue_tracker.TrackerError as exc:
+        except tracker_core.TrackerError as exc:
             return 1, str(exc)
         return 0, ""
 
@@ -475,7 +476,7 @@ def require_own_repo(repo, tracker=None):
     list that cannot be read, is not merged."""
     try:
         login = (tracker or issue_tracker.GhTracker(repo)).viewer_login()
-    except issue_tracker.TrackerError as exc:
+    except tracker_core.TrackerError as exc:
         raise SettleError(
             f"refusing to merge: could not read the gh login ({exc})"
         ) from exc

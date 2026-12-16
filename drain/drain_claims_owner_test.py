@@ -223,9 +223,9 @@ def test_an_unreadable_slice_parent_at_handoff_is_said_not_dropped_2302(sb):
 def test_claimed_slices_skips_a_malformed_parent_but_not_a_transient_failure_2302(
     d, ctx
 ):
-    import tracker
+    import tracker_memory
 
-    mem = tracker.MemoryTracker(
+    mem = tracker_memory.MemoryTracker(
         [
             mem_issue(1, ["spec", "in-progress"]),
             mem_issue(2, ["in-progress"], parent=1),
@@ -237,7 +237,7 @@ def test_claimed_slices_skips_a_malformed_parent_but_not_a_transient_failure_230
         "ticket 3's parent is malformed: not this spec's"
     )
     drain_claims._PARENTS.clear()
-    ctx.tracker = tracker.MemoryTracker(
+    ctx.tracker = tracker_memory.MemoryTracker(
         [
             mem_issue(1, ["spec", "in-progress"]),
             mem_issue(2, ["in-progress"], parent=1),

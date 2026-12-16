@@ -5,6 +5,7 @@ import warnings
 
 import closure as C
 import pytest
+import repo_scan
 from closure_testlib import (  # noqa: F401  (fixtures are requested by name)
     candidate,
     repo,
@@ -97,7 +98,7 @@ def test_a_valid_file_with_a_parse_warning_is_read_without_noise(repo):
 
 def test_a_python_file_that_is_not_text_fails_the_resolve_by_name(repo):
     root = repo({"codec.py": "x\n", "nul.py": "import codec\0\n"}, agents=PY_ROOT)
-    with pytest.raises(C.ClosureError) as exc:
+    with pytest.raises(repo_scan.ClosureError) as exc:
         C.resolve_closure(root, ["codec.py"])
     assert "nul.py" in str(exc.value), exc.value
 
@@ -127,7 +128,7 @@ def test_only_python_files_are_read_for_imports(py_closure):
 
 def test_a_python_file_that_does_not_parse_fails_the_resolve_by_name(repo):
     root = repo({"codec.py": "x\n", "bad.py": "def (:\n"}, agents=PY_ROOT)
-    with pytest.raises(C.ClosureError) as exc:
+    with pytest.raises(repo_scan.ClosureError) as exc:
         C.resolve_closure(root, ["codec.py"])
     assert "bad.py" in str(exc.value), exc.value
 
@@ -201,7 +202,7 @@ def test_an_unparsable_file_under_a_fixtures_directory_is_skipped(py_closure):
 
 
 def test_an_unparsable_file_elsewhere_still_fails_the_resolve(py_closure):
-    with pytest.raises(C.ClosureError) as exc:
+    with pytest.raises(repo_scan.ClosureError) as exc:
         py_closure({"codec.py": "x\n", "tools/broken.py": "def f(:\n"})
     assert "tools/broken.py" in str(exc.value), exc.value
 
@@ -276,6 +277,6 @@ def test_a_string_pythonpath_splits_and_a_dot_is_the_repo_root(py_closure):
 
 
 def test_an_unreadable_pythonpath_setting_fails_the_resolve(py_closure):
-    with pytest.raises(C.ClosureError) as exc:
+    with pytest.raises(repo_scan.ClosureError) as exc:
         py_closure({"codec.py": "x\n", "pyproject.toml": "pythonpath = [\n"})
     assert "pyproject.toml" in str(exc.value), exc.value

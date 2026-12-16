@@ -25,9 +25,9 @@ def test_resumable_and_claimed_slices_each_read_the_claimed_queue_once(
     """`resumable` and `claimed_slices` share `claimed_issues`, one tracker read per call. They
     run at different moments of a pass (the pick, then every look at a spec run whose slices are
     claimed after dispatch), so each must read live: one read shared across them would be stale."""
-    import tracker
+    import tracker_memory
 
-    mem = tracker.MemoryTracker(
+    mem = tracker_memory.MemoryTracker(
         [
             mem_issue(1, ["spec", "in-progress"]),
             mem_issue(2, ["in-progress"], parent=1),
@@ -48,9 +48,9 @@ def test_resumable_and_claimed_slices_each_read_the_claimed_queue_once(
 
 
 def test_read_queue_runs_on_the_in_memory_tracker_and_lists_it_once(d, ctx):
-    import tracker
+    import tracker_memory
 
-    mem = tracker.MemoryTracker(
+    mem = tracker_memory.MemoryTracker(
         [
             mem_issue(5, ["ready-for-agent"], body="## Blocked by\n\nNone\n"),
             mem_issue(
@@ -85,9 +85,9 @@ def test_read_queue_runs_on_the_in_memory_tracker_and_lists_it_once(d, ctx):
 
 
 def test_a_tracker_that_cannot_answer_is_a_drain_error(d, ctx):
-    import tracker
+    import tracker_memory
 
-    ctx.tracker = tracker.MemoryTracker(broken={"claimed": "gh down"})
+    ctx.tracker = tracker_memory.MemoryTracker(broken={"claimed": "gh down"})
     with pytest.raises(drain_errors.DrainError, match="gh down"):
         drain_claims.claimed_issues(ctx)
 
@@ -98,7 +98,7 @@ def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(
     """#1785's named seam: `drain --once` (the loop `main` runs, given its `Ctx`) on the in-memory
     tracker. Git, herdr, merge-cleanup and the seam are the sandbox's real repo and stubs; every
     tracker question goes to `MemoryTracker`, and a `gh` that is run at all fails the test."""
-    import tracker
+    import tracker_memory
 
     for key, value in sb.drain_env().items():
         monkeypatch.setenv(key, value)
@@ -118,7 +118,7 @@ def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(
         "baseRefName": "main",
         "headRefName": branch,
     }
-    mem = tracker.MemoryTracker(
+    mem = tracker_memory.MemoryTracker(
         [mem_issue(1, ["ready-for-agent"], body="## Blocked by\n\nNone\n")],
         prs=[{"number": 101, "url": view["url"], "head": branch}],
         pr_views={branch: view, 101: view},
@@ -172,9 +172,9 @@ def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(
 
 def test_noted_reads_back_comments_posted_to_the_in_memory_tracker(d, ctx):
     """`MemoryTracker.comment` lands on the issue, so `noted` round-trips without gh (#1879)."""
-    import tracker
+    import tracker_memory
 
-    ctx.tracker = tracker.MemoryTracker(
+    ctx.tracker = tracker_memory.MemoryTracker(
         [mem_issue(5, ["in-progress"]), mem_issue(6, [])]
     )
     ctx.tracker.comment(5, f"{drain_config.ANCHOR_NOTE} implement-5")
@@ -183,18 +183,19 @@ def test_noted_reads_back_comments_posted_to_the_in_memory_tracker(d, ctx):
 
 
 def test_resumable_finds_an_anchor_posted_to_the_in_memory_tracker(d, ctx):
-    import tracker
+    import tracker_memory
 
-    ctx.tracker = tracker.MemoryTracker([mem_issue(5, ["in-progress"])])
+    ctx.tracker = tracker_memory.MemoryTracker([mem_issue(5, ["in-progress"])])
     assert drain_claims.resumable(ctx, set()) is None
     ctx.tracker.comment(5, f"{drain_config.ANCHOR_NOTE} implement-5")
     assert drain_claims.resumable(ctx, set()) == (5, "ticket")
 
 
 def test_relabel_and_closing_commit_run_on_the_in_memory_tracker(d, ctx):
-    import tracker
+    import tracker_core
+    import tracker_memory
 
-    ctx.tracker = tracker.MemoryTracker(
+    ctx.tracker = tracker_memory.MemoryTracker(
         [
             mem_issue(
                 5,
@@ -207,7 +208,7 @@ def test_relabel_and_closing_commit_run_on_the_in_memory_tracker(d, ctx):
     )
     drain_shell.relabel(ctx, 5, "ready-for-agent")
     assert (
-        tracker.labels(ctx.tracker.issue(5)) == {"ready-for-agent"}
+        tracker_core.labels(ctx.tracker.issue(5)) == {"ready-for-agent"}
         and ctx.tracker.issue(5)["assignees"] == []
     )
     assert drain_finish.closing_commit(ctx, 5) == "abc"
@@ -219,9 +220,10 @@ def test_a_handed_ticket_ends_ready_for_human_and_not_ready_for_agent(
     d, ctx, monkeypatch
 ):
     """`hand_to_chris` leaves one state label: `ready-for-human`, with `ready-for-agent` gone."""
-    import tracker
+    import tracker_core
+    import tracker_memory
 
-    ctx.tracker = tracker.MemoryTracker(
+    ctx.tracker = tracker_memory.MemoryTracker(
         [
             mem_issue(
                 5, ["in-progress", "ready-for-agent"], assignees=[{"login": "me"}]
@@ -235,7 +237,7 @@ def test_a_handed_ticket_ends_ready_for_human_and_not_ready_for_agent(
     monkeypatch.setattr(drain_claims, "bundle_of", lambda ctx, anchor, kind: [5, 6])
     assert drain_work.hand_to_chris(ctx, 5, "boom.", drain_config.TICKET) == [5, 6]
     for n in (5, 6):
-        assert tracker.labels(ctx.tracker.issue(n)) == {"ready-for-human"}
+        assert tracker_core.labels(ctx.tracker.issue(n)) == {"ready-for-human"}
 
 
 def test_stop_worker_swallows_a_pane_close_that_fails(d, monkeypatch):

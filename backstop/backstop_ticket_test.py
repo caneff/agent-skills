@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 HERE = Path(__file__).resolve().parent
-import tracker
+import tracker_memory
 from backstop_core import RED, BackstopError, Ctx, Night
 from backstop_ticket import (
     Since,
@@ -32,7 +32,7 @@ def _bug(n, body, **extra):
 
 
 def test_open_tickets_are_the_bug_issues_with_a_marker_and_never_a_pull_request():
-    t = tracker.MemoryTracker(
+    t = tracker_memory.MemoryTracker(
         [
             _bug(1, '<!-- backstop suites: ["a"] -->'),
             _bug(2, "no marker"),
@@ -45,13 +45,13 @@ def test_open_tickets_are_the_bug_issues_with_a_marker_and_never_a_pull_request(
 
 
 def test_a_tracker_that_cannot_list_is_a_backstop_error_not_an_empty_queue():
-    ctx = _ctx(tracker.MemoryTracker(broken={"issues": "gh down"}))
+    ctx = _ctx(tracker_memory.MemoryTracker(broken={"issues": "gh down"}))
     with pytest.raises(BackstopError, match="gh down"):
         open_backstop_tickets(ctx)
 
 
 def test_a_filed_ticket_carries_the_bug_and_ready_labels_and_its_url_comes_back():
-    t = tracker.MemoryTracker()
+    t = tracker_memory.MemoryTracker()
     ctx = _ctx(t)
     url = file_ticket(ctx, "abc", ["a/a_test.py"], "the body")
     assert url == "https://github.com/owner/repo/issues/1"
@@ -65,7 +65,7 @@ def test_a_filed_ticket_carries_the_bug_and_ready_labels_and_its_url_comes_back(
 def test_a_filed_red_seam_ticket_reads_as_unblocked_and_keeps_its_marker_before_the_section(
     monkeypatch,
 ):
-    t = tracker.MemoryTracker()
+    t = tracker_memory.MemoryTracker()
     ctx = _ctx(t)
     since = Since(["abc feature (#7)"], [], "")
     body = ticket_body(
@@ -94,7 +94,7 @@ def test_a_filed_red_seam_ticket_reads_as_unblocked_and_keeps_its_marker_before_
 
 
 def test_a_prs_listing_is_read_from_its_last_selector_comment_through_the_tracker():
-    t = tracker.MemoryTracker(
+    t = tracker_memory.MemoryTracker(
         pr_comments={
             7: [
                 "selector: listed 1 suite from `c`\n\n```\nold\n```",
@@ -109,7 +109,7 @@ def test_a_prs_listing_is_read_from_its_last_selector_comment_through_the_tracke
 
 
 def test_filing_a_red_night_files_once_then_reports_it_still_red(tmp_path):
-    t = tracker.MemoryTracker()
+    t = tracker_memory.MemoryTracker()
     ctx = Ctx("/x", "o/r", "origin/main", tmp_path, t)
     red = Night(RED, "a" * 40, ["a/a_test.py"], "log")
     first = file_red(ctx, red, None)
@@ -124,14 +124,14 @@ def test_filing_a_red_night_files_once_then_reports_it_still_red(tmp_path):
 
 def test_a_verdict_record_that_cannot_be_written_is_said_in_the_body(tmp_path, capsys):
     (tmp_path / "selector-verdicts-o__r.jsonl").mkdir()
-    ctx = Ctx("/x", "o/r", "origin/main", tmp_path, tracker.MemoryTracker())
+    ctx = Ctx("/x", "o/r", "origin/main", tmp_path, tracker_memory.MemoryTracker())
     body = file_red(ctx, Night(RED, "a" * 40, ["a/a_test.py"], "log"), None)
     assert body.endswith("/issues/1; selector verdicts not recorded"), body
     assert "selector verdicts not recorded:" in capsys.readouterr().err
 
 
 def test_a_filing_that_cannot_be_made_raises_the_whole_notification_body(tmp_path):
-    broken = tracker.MemoryTracker(broken={"issues": "gh down"})
+    broken = tracker_memory.MemoryTracker(broken={"issues": "gh down"})
     ctx = Ctx("/x", "o/r", "origin/main", tmp_path, broken)
     with pytest.raises(BackstopError) as failure:
         file_red(ctx, Night(RED, "a" * 40, ["a", "b"], "log"), None)

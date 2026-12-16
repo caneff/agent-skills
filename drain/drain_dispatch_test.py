@@ -134,14 +134,16 @@ def test_a_candidate_with_no_body_and_no_comments_is_listed_as_empty_not_blank(s
     # A ticket unblocked by native dependencies alone can have an empty body; the
     # fake gh's frontier needs a `Blocked by` body to offer one, so call excerpt directly.
 
-    import tracker
+    import tracker_memory
 
     ctx = type(
         "Ctx",
         (),
         {
             "repo": "o/r",
-            "tracker": tracker.MemoryTracker([mem_issue(2, ["ready-for-agent"])]),
+            "tracker": tracker_memory.MemoryTracker(
+                [mem_issue(2, ["ready-for-agent"])]
+            ),
         },
     )()
     assert drain_dispatch.excerpt(ctx, 2) == "(empty body, no comments)"

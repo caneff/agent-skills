@@ -22,7 +22,7 @@ import drain_shell
 import pr_settle
 import scratch_run
 import seam_declaration
-import tracker
+import tracker_core
 import visual
 from scratch_run import one_line
 
@@ -137,7 +137,7 @@ def rerun_failed_checks(ctx, branch, exc):
     try:
         for run_id in runs:
             ctx.tracker.rerun_failed(run_id)
-    except tracker.TrackerError as err:
+    except tracker_core.TrackerError as err:
         drain_shell.say(
             f"re-run of failed checks refused on {view.get('url') or branch}: {err}"
         )
@@ -275,7 +275,7 @@ def visual_check(ctx, branch, view):
                 + "; ".join(lines)
                 + f"\nimages: {base_dir} and {head_dir}",
             )
-        except tracker.TrackerError as exc:
+        except tracker_core.TrackerError as exc:
             raise drain_errors.VisualHold(
                 f"the verdicts could not be recorded on the PR: {one_line(exc, 150)}"
             ) from exc

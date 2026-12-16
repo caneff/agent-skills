@@ -34,6 +34,7 @@ import pr_settle
 import review_cache
 import shellcmd
 import tracker as issue_tracker
+import tracker_core
 from clump_repo import recorded_base
 from holds import LoopError
 
@@ -252,7 +253,7 @@ def run_tail(args):
         StepError,
         LoopError,
         shellcmd.CmdError,
-        issue_tracker.TrackerError,
+        tracker_core.TrackerError,
         review_cache.CacheDirError,
         json.JSONDecodeError,
     ) as exc:

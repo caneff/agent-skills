@@ -25,7 +25,7 @@ import scratch_run
 import seam_declaration
 import seam_gate
 import shellcmd
-import tracker
+import tracker_core
 from scratch_run import one_line
 from selector_check import UNDECLARED
 
@@ -183,7 +183,7 @@ def seam(ctx, head, log, pr, body, branch):
         try:
             ctx.tracker.comment(pr, skipped + note)
             done = set(counts)
-        except tracker.TrackerError:
+        except tracker_core.TrackerError:
             skipped = None
     if not skipped:
         per_change_run(ctx, head, main, log, pr, branch)
@@ -396,7 +396,7 @@ def extra_run(ctx, head, main, command, log, pr):
             pr,
             f"extra run passed: {command} (on {head} merged into {ctx.default} {main})",
         )
-    except tracker.TrackerError as exc:
+    except tracker_core.TrackerError as exc:
         drain_shell.say(
             f"extra run comment not posted: {command}: {one_line(exc, 150)}"
         )

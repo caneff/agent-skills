@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).parent / "harness"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import shellcmd
 import tracker
+import tracker_core
 from records import _abspath, _probe
 from stored_sweeps import OWNER
 
@@ -33,7 +34,7 @@ def recent_pr_repos():
     )
     try:
         rows = tracker.GhTracker().search_prs(since, SEARCH_LIMIT)
-    except tracker.TrackerError as e:
+    except tracker_core.TrackerError as e:
         raise RuntimeError(f"gh search prs failed: {e}") from e
     try:
         names = {pr["repository"]["nameWithOwner"] for pr in rows}

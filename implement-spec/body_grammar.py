@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 
-import tracker as tracker_mod
+import tracker_core
 
 # An ATX heading whose text is exactly "Blocked by", any level, any case —
 # `##` is what `/to-tickets` emits and what the grammar specifies.
@@ -224,7 +224,7 @@ def section_blockers(section):
     return None, "`Blocked by` names no `#NNN` and does not say None"
 
 
-class MalformedParent(tracker_mod.TrackerError):
+class MalformedParent(tracker_core.TrackerError):
     """A ticket's own parent declaration that `_parent_number` cannot resolve: the ticket is
     malformed, as opposed to a call that did not answer (a plain `TrackerError`, which a caller
     may retry)."""

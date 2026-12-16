@@ -1,6 +1,7 @@
 """What `tracker.GhTracker` and `tracker_memory.MemoryTracker` share: the errors, the label reads
 and `/file-ticket`'s `Blocked by` contract. The adapters take only public names from here.
-Everyone else imports from `tracker`."""
+A caller imports a name defined here from here, never through `tracker`
+(`tests/tracker_names_test.py`)."""
 
 import importlib
 import re

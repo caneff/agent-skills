@@ -1,7 +1,7 @@
 """Tests for the landed-blocker rule and the `upstream` bucket."""
 
 import frontier as F
-import tracker as T
+import tracker_core
 from frontier_testlib import (
     blocker,
     gh_frontier,
@@ -85,7 +85,7 @@ def test_native_blockers_that_cannot_be_listed_stay_blocked():
     got = read(
         [issue(2, blocked_by=1, total_blocked_by=1)],
         landed=SPEC_483,
-        native={2: T.TrackerError("boom")},
+        native={2: tracker_core.TrackerError("boom")},
         parents={2: spec_parent(483)},
     )
     assert numbers(got["blocked"]) == [2], got
@@ -133,7 +133,7 @@ def test_a_failed_landing_lookup_keeps_the_ticket_blocked_and_says_so():
     got = read(
         [issue(2, body=SECTION_ON_1)],
         states={1: "open"},
-        landed={"spec-483": T.TrackerError("gh down")},
+        landed={"spec-483": tracker_core.TrackerError("gh down")},
         parents={2: spec_parent(483)},
     )
     assert numbers(got["blocked"]) == [2], got
@@ -228,7 +228,7 @@ def test_an_unreadable_other_spec_landing_stays_blocked_and_says_so_2485():
     got = read(
         [issue(2, body=SECTION_ON_1)],
         states={1: "open"},
-        landed={"spec-999": T.TrackerError("boom")},
+        landed={"spec-999": tracker_core.TrackerError("boom")},
         parents=TWO_SPECS,
     )
     assert numbers(got["blocked"]) == [2], got
@@ -239,7 +239,7 @@ def test_a_failed_other_spec_lookup_on_native_blockers_says_so_2485():
     got = read(
         [issue(2, blocked_by=1, total_blocked_by=1)],
         native={2: [1]},
-        landed={"spec-999": T.TrackerError("boom")},
+        landed={"spec-999": tracker_core.TrackerError("boom")},
         parents=TWO_SPECS,
     )
     assert "landing lookup failed: boom" in got["blocked"][0]["why"], got

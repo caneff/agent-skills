@@ -48,6 +48,7 @@ from seam_declaration import against, agents_text, command_of
 sys.path.insert(0, str(_HERE.parent / "common"))
 import scratch_run
 import tracker as issue_tracker
+import tracker_core
 
 LISTING_SECONDS = 600
 _FAIL = re.compile(r"^FAIL (\S.*?)\s*$")
@@ -190,7 +191,7 @@ def post(pr, repo, body, tracker=None):
     adapter for `repo`, the `gh` one unless a test passes the in-memory one."""
     try:
         (tracker or issue_tracker.GhTracker(repo)).comment(pr, body)
-    except issue_tracker.TrackerError as exc:
+    except tracker_core.TrackerError as exc:
         # The error reads `<command>: <why>` and the command carries the whole body: the tail is the reason.
         return " ".join(str(exc).split())[-150:]
     return None

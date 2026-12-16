@@ -10,7 +10,7 @@ does not assert, AGENTS.md § End-to-end seam).
 import pytest
 import ratchet_ticket
 from file_size_fixtures import CAP, LIST, OLD, PAD, check, commit, git, make_repo, write
-from tracker import MemoryTracker
+from tracker_memory import MemoryTracker
 
 
 @pytest.fixture

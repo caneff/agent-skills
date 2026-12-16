@@ -35,7 +35,7 @@ def d(monkeypatch, tmp_path):
 
 @pytest.fixture
 def ctx():
-    import tracker
+    import tracker_memory
 
     return type(
         "Ctx",
@@ -43,6 +43,6 @@ def ctx():
         {
             "repo": "o/r",
             "root": "/x/repo",
-            "tracker": tracker.MemoryTracker([mem_issue(1, [])]),
+            "tracker": tracker_memory.MemoryTracker([mem_issue(1, [])]),
         },
     )()
