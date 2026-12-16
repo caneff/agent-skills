@@ -147,7 +147,7 @@ def test_the_cli_dispatch_refuses_when_ps_cannot_be_run(tmp, empty_live):
 
 
 def test_the_cli_refuses_when_ps_cannot_be_run(tmp):
-    env = {**os.environ, "PATH": tmp}
+    env = {**os.environ, "PATH": tmp, "SPEC_RUN_CACHE_DIR": str(Path(tmp) / "runs")}
     got = subprocess.run(
         [sys.executable, LOOP, "box", "--committed-gb", "0", "--live", "0"],
         capture_output=True,

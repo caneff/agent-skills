@@ -331,9 +331,8 @@ class GhTracker:
             ]
         )
 
-    def relabel(self, number, add, remove, unassign=None):
-        """Add the labels `add`, remove the labels `remove` and, when `unassign` names a login
-        (`@me` included), drop that assignee, in one `gh issue edit`."""
+    def relabel(self, number, add, remove, unassign=None, assign=None):
+        """One `gh issue edit`: labels `add`/`remove`, logins `assign`/`unassign`."""
         args = ["issue", "edit", str(number), "--repo", self.repo]
         for label in remove:
             args += ["--remove-label", label]
@@ -341,6 +340,8 @@ class GhTracker:
             args += ["--add-label", label]
         if unassign:
             args += ["--remove-assignee", unassign]
+        if assign:
+            args += ["--add-assignee", assign]
         self._run(args)
 
     def closed_events(self, number):

@@ -217,3 +217,32 @@ def load(run_id, root=None):
         raise RunFileError(f"{target} is not readable JSON: {exc}") from exc
     validate_run(run, run_id, target)
     return run
+
+
+def run_files(root=None):
+    """Every run file in the cache, as `(path, run, error)`: `run` validated
+    by `load` and `error` None, or `run` None and `error` the `RunFileError`
+    that refused it. This is the one test for "is this a run file" (#2583): a
+    `*.json` that holds a JSON object with a `run_id`. The cache also keeps
+    other tools' JSON (a candidates list), which is no run and is passed over;
+    a file that is not JSON at all, or claims to be a run and fails to load,
+    is yielded with its error, never skipped, since a skipped run file reads
+    as a worker that is not there. A cache that does not exist holds none; one
+    that cannot be listed raises."""
+    base = Path(cache_root(root))
+    try:
+        files = sorted(base.glob("*.json")) if base.is_dir() else []
+    except OSError as exc:
+        raise RunFileError(f"could not list the run files in {base}: {exc}") from exc
+    for file in files:
+        try:
+            data = json.loads(file.read_text())
+        except (OSError, ValueError) as exc:
+            yield file, None, RunFileError(f"could not read {file}: {exc}")
+            continue
+        if not (isinstance(data, dict) and "run_id" in data):
+            continue
+        try:
+            yield file, load(file.stem, root), None
+        except RunFileError as exc:
+            yield file, None, exc

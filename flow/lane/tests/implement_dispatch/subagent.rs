@@ -93,14 +93,55 @@ fn subagent_mode_carries_the_clump_and_chris_merges() {
     assert!(prompt.contains("-- Clump: "), "{prompt}");
 }
 
-#[test]
-fn subagent_mode_refuses_a_ticket_that_is_no_slice_before_the_claim() {
+/// A dispatch in `--subagent` mode of a ticket with no spec parent.
+fn subagent_plain(args: &[&str]) -> (Fixture, std::path::PathBuf, std::process::Output) {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     seed_run_file(&f, None, "run-1");
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--subagent", "--run", "run-1", "395"], &default_scenario());
-    assert!(refused(&out, &f.calls(), &repo, "395", "--subagent dispatches only a slice"), "{}", out_text(&out));
+    let mut argv = vec!["--repo", repo.to_str().unwrap(), "--subagent", "--run", "run-1"];
+    argv.extend(args);
+    let out = f.dispatch(&argv, &default_scenario());
+    (f, repo, out)
+}
+
+#[test]
+fn subagent_mode_prints_a_plain_tickets_prompt_and_creates_nothing() {
+    let (f, repo, out) = subagent_plain(&["395"]);
+    assert!(out.status.success(), "{}", out_text(&out));
+    assert!(f.calls().contains("issue edit 395 --repo caneff/sudokumaker-custom-constraints --remove-label ready-for-agent --add-label in-progress"), "not claimed: {}", f.calls());
+    let prompt = printed_prompt(&out);
+    assert!(prompt.starts_with("/implement 395 --tier heavy --controller subagent --run run-1"), "{prompt}");
+    assert!(!prompt.contains("Slice of spec"), "{prompt}");
+    assert!(prompt.contains("git switch -c implement-395 origin/main"), "{prompt}");
+    assert!(support::stdout(&out).contains("run run-1, plain, subagent"), "{}", out_text(&out));
+    assert!(!repo.join(".claude/worktrees/implement-395").exists());
+    assert_eq!(git_out(&repo, &["rev-parse", "--verify", "-q", "refs/heads/implement-395"]), "");
+    assert_eq!(git_out(&repo, &["config", "--get", "branch.implement-395.base"]), "");
+    for banned in ["herdr worktree", "herdr pane", "herdr agent start", "herdr agent prompt"] {
+        assert!(!f.calls().contains(banned), "{banned}: {}", f.calls());
+    }
+}
+
+#[test]
+fn subagent_mode_prints_a_plain_clumps_prompt() {
+    let (_f, _repo, out) = subagent_plain(&["--clump", "396", "395"]);
+    assert!(out.status.success(), "{}", out_text(&out));
+    let prompt = printed_prompt(&out);
+    assert!(prompt.starts_with("/implement 395 396 --tier heavy --controller subagent --run run-1"), "{prompt}");
+    assert!(prompt.contains("-- Clump: "), "{prompt}");
+    assert!(prompt.contains("git switch -c implement-395 origin/main"), "{prompt}");
+}
+
+#[test]
+fn subagent_mode_still_refuses_a_blocked_plain_ticket_before_the_claim() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    seed_run_file(&f, None, "run-1");
+    let scenario = with(&default_scenario(), &[("GH_BODY", "Blocked by #12"), ("GH_STATE_12", "open")]);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--subagent", "--run", "run-1", "395"], &scenario);
+    assert!(refused(&out, &f.calls(), &repo, "395", "blocked by open"), "{}", out_text(&out));
 }
 
 #[test]

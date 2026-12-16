@@ -15,10 +15,11 @@ in-progress --add-label ready-for-agent --remove-assignee @me` (a
 
 - **Prep.** `loop.py dispatch --start subagent` runs each pick's
   `implement-dispatch --subagent`. That claims the clump, records the slice
-  base and prints the slice prompt; it starts nothing.
+  base and prints the slice prompt (under `worker prompt:`); it starts
+  nothing.
 - **Start.** Make the `Agent` call with `isolation: "worktree"` and
   `run_in_background: true`, passing the model the prep's first line names
-  and, as the prompt, the line under `slice prompt:` verbatim.
+  and, as the prompt, the line under `worker prompt:` verbatim.
 - **Register.** Run `runfile.py clump <run-id> --tickets <tickets> --agent
   <agent id>`, one Bash call for every `Agent` call of the tick. It finds the
   worktree (`.claude/worktrees/agent-<agent id>`) itself.

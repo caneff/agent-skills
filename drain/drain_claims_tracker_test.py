@@ -125,10 +125,12 @@ def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(
         repo="me/repo",
     )
 
+    kind = drain_config.TICKET
+
     def dispatch(
-        ctx, bundle, kind
+        ctx, bundle
     ):  # implement-dispatch and its worker: claim, build, push, PR
-        assert (bundle, kind) == ([1], drain_config.TICKET)
+        assert bundle == [1]
         mem.issue(1)["labels"] = [{"name": "in-progress"}]
         wt = drain_claims.workspace_path(ctx, 1, kind)
         sb.git(sb.repo, "worktree", "add", "-q", "-b", branch, wt, "origin/main")

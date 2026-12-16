@@ -34,10 +34,35 @@ gh issue list --repo <owner/name> --label ready-for-agent --state open \
   --limit 200 --json number --jq 'min_by(.number).number'
 ```
 
-`implement-dispatch` claims the ticket, creates the workspace, starts the
-worker in a herdr pane, and puts the tier and your session name in the brief.
-Its report's `send to (SendMessage):` line is the address `SendMessage` takes
-for that worker, never the `agent:` line's herdr name.
+**The worker is a background subagent of this session** (#2905). Run, in
+order:
+
+1. **Run file.** Start one of your own for this dispatch, outside any spec
+   run: `python3 ~/.agents/skills/implement-spec/runfile.py start
+   <run-id> --repo <primary checkout>`, with a run id of your choosing
+   (`plain-<n>` for the lowest ticket named). It is where the worker's
+   record, job declaration and "PR up" live.
+2. **Prep.** Run the dispatch line above with `--subagent --run <run-id>`
+   added. It refuses and claims as it always does, creates no worktree,
+   branch or pane, and prints the worker's prompt as the last line of its
+   report, under `worker prompt:`. The brief carries `--controller subagent`.
+3. **Start.** Make the `Agent` call with `isolation: "worktree"` and
+   `run_in_background: true`, passing the model the prep's first line names
+   and the prompt verbatim. Its first step creates branch `implement-<n>`.
+4. **Register.** Read the new worktree off `git worktree list`
+   (`.claude/worktrees/agent-<agent id>`), then `runfile.py clump <run-id>
+   --tickets <tickets> --agent <agent id> --workspace <that worktree>`.
+
+The worker reports by returning, so end the turn; its return wakes you.
+Answers and findings follow the `subagent` paragraph of
+`controller-variants.md`, and the merge follows `merge.md`; a returned
+subagent's cleanup line carries `--unlock-agent <agent id>`. Its "PR up"
+return is recorded on the clump by the `SubagentStop` hook
+(`flow/claude/hooks/subagent-stop-hold.py`), which is what lets
+`merge-cleanup` remove the worktree. `drain` hands its plain bundles to the
+repo's host session the same way (`drain/CONTRACT.md`). A pane dispatch, with
+neither flag, still prints a `send to (SendMessage):` line, never the
+`agent:` line's herdr name.
 On a `ready-for-human` ticket the report says "Chris merges"
 (`implement/SKILL.md` § The brief):
 the claim keeps that label alongside `in-progress`, so `merge.md` § The merge:
