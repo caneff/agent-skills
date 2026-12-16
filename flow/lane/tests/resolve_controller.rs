@@ -273,26 +273,25 @@ fn a_stale_socket_file_nobody_listens_on_is_unreachable() {
     assert!(err.contains(&sock.display().to_string()) && err.contains("refused"), "{err}");
 }
 
-/// A second live session bearing `name`, in `/twin/cwd`: a `sleep` child
-/// stands in for it. The caller kills the child.
-fn second_live_session(f: &Fixture, name: &str) -> std::process::Child {
-    let child = std::process::Command::new("sleep").arg("60").spawn().unwrap();
-    let pid = child.id() as i32;
+/// A second live session, a `sleep` child, killed on drop so a panic leaks
+/// nothing.
+struct Twin(std::process::Child);
+
+impl Drop for Twin {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// A second live session bearing `name`, in `/twin/cwd`.
+fn second_live_session(f: &Fixture, name: &str) -> Twin {
+    let twin = Twin(std::process::Command::new("sleep").arg("60").spawn().unwrap());
+    let pid = twin.0.id() as i32;
     let start = lane::proc_info::read_stat(pid).unwrap().start;
     let rec = serde_json::json!({"pid": pid, "sessionId": "sid-twin", "procStart": start, "name": name, "cwd": "/twin/cwd"});
     std::fs::write(f.home().join(".claude/sessions").join(format!("{pid}.json")), rec.to_string()).unwrap();
-    child
-}
-
-/// Runs `run` beside a second live session named `name`, returning its output
-/// and that session's pid.
-fn beside_a_twin(f: &Fixture, name: &str, run: impl FnOnce() -> std::process::Output) -> (std::process::Output, u32) {
-    let mut twin = second_live_session(f, name);
-    let pid = twin.id();
-    let out = run();
-    twin.kill().unwrap();
-    twin.wait().unwrap();
-    (out, pid)
+    twin
 }
 
 /// Exit 1, nothing printed, and both matches named with pid and cwd.
@@ -308,8 +307,8 @@ fn assert_refused_as_ambiguous(out: &std::process::Output, twin: u32) {
 fn a_name_two_live_sessions_bear_is_refused_naming_both() {
     let f = Fixture::new();
     let _inbox = live_session(&f, "sid-1", "triage");
-    let (out, twin) = beside_a_twin(&f, "triage", || resolve(&f, "triage"));
-    assert_refused_as_ambiguous(&out, twin);
+    let twin = second_live_session(&f, "triage");
+    assert_refused_as_ambiguous(&resolve(&f, "triage"), twin.0.id());
 }
 
 #[test]
@@ -319,8 +318,8 @@ fn a_recorded_controller_whose_name_another_live_session_bears_is_refused() {
     let ws = f.tmp.path().join("ws");
     std::fs::create_dir_all(&ws).unwrap();
     record_worker(&f, &ws);
-    let (out, twin) = beside_a_twin(&f, "triage", || resolve_in(&f, "triage", &ws));
-    assert_refused_as_ambiguous(&out, twin);
+    let twin = second_live_session(&f, "triage");
+    assert_refused_as_ambiguous(&resolve_in(&f, "triage", &ws), twin.0.id());
 }
 
 #[test]
@@ -328,7 +327,24 @@ fn a_herdr_agent_name_resolves_through_its_session_id_despite_a_name_collision()
     let f = Fixture::new();
     f.set_agents(r#"[{"name":"skills-dc","agent_session":{"value":"sid-1"}}]"#);
     let _inbox = live_session(&f, "sid-1", "triage");
-    let (out, _) = beside_a_twin(&f, "triage", || resolve(&f, "skills-dc"));
+    let _twin = second_live_session(&f, "triage");
+    let out = resolve(&f, "skills-dc");
+    assert!(out.status.success(), "{}", out_text(&out));
+    assert_eq!(stdout(&out), "triage");
+}
+
+#[test]
+fn a_recorded_controller_named_by_its_herdr_agent_resolves_despite_a_name_collision() {
+    let f = Fixture::new();
+    // The agent name is also the shared session name, so only the match by
+    // agent keeps the refusal away.
+    f.set_agents(r#"[{"name":"triage","agent_session":{"value":"sid-ctl"}}]"#);
+    let _inbox = live_session(&f, "sid-ctl", "triage");
+    let ws = f.tmp.path().join("ws");
+    std::fs::create_dir_all(&ws).unwrap();
+    record_worker(&f, &ws);
+    let _twin = second_live_session(&f, "triage");
+    let out = resolve_in(&f, "triage", &ws);
     assert!(out.status.success(), "{}", out_text(&out));
     assert_eq!(stdout(&out), "triage");
 }

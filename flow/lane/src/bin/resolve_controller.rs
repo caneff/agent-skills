@@ -5,10 +5,10 @@
 //! id -> the live `~/.claude/sessions/*.json` record's current `name`. A name
 //! that is no herdr agent is accepted only if exactly one live session bears
 //! it now. Nothing resolves, or several sessions bear the name -> exit 1 with
-//! the reason, never a guess. A name that
-//! resolves is then connected to on the live record's `messagingSocketPath`
-//! (nothing sent): a missing path, a refused connection or one not accepted
-//! within 3 s is exit 1, naming the path and the error.
+//! the reason, never a guess. A name that resolves is then connected to on the
+//! live record's `messagingSocketPath` (nothing sent): a missing path, a
+//! refused connection or one not accepted within 3 s is exit 1, naming the
+//! path and the error.
 
 use lane::herdr::HERDR_QUERY_TIMEOUT;
 use lane::sessions::LiveSession;
@@ -63,21 +63,23 @@ fn print_if_reachable(home: &Path, session: &LiveSession) -> ExitCode {
     }
 }
 
-/// Exit 1 naming every match when more than one live session bears `name`:
+/// Exit 1 naming every one of `matches`, the live sessions bearing `name`:
 /// `SendMessage` takes the name, so it could deliver to any of them (#2919).
-fn refuse_shared_name(home: &Path, name: &str) -> Option<ExitCode> {
-    let matches = sessions::live_named(home, name);
-    if matches.len() < 2 {
-        return None;
-    }
+fn refuse_shared_name(name: &str, matches: &[LiveSession]) -> ExitCode {
     let listed: Vec<String> = matches.iter().map(|s| format!("pid {} (cwd {})", s.pid, s.cwd)).collect();
-    Some(fail(&format!("{} live sessions bear the name {name}: {}; nothing was resolved", matches.len(), listed.join(", "))))
+    fail(&format!("{} live sessions bear the name {name}: {}; nothing was resolved", matches.len(), listed.join(", ")))
+}
+
+/// The worker's recorded controller session, and how `target` named it.
+struct Recorded {
+    session: LiveSession,
+    /// `target` is the herdr agent name the session runs under.
+    by_agent: bool,
 }
 
 /// The live controller session recorded for the worker running in the
-/// current directory, when it is the one `target` names, and whether `target`
-/// is the herdr agent name that session runs under.
-fn recorded_controller(home: &Path, target: &str, agents: &[herdr::Agent]) -> Option<(LiveSession, bool)> {
+/// current directory, when it is the one `target` names.
+fn recorded_controller(home: &Path, target: &str, agents: &[herdr::Agent]) -> Option<Recorded> {
     let cwd = std::env::current_dir().ok()?.display().to_string();
     for (pid, start) in lane::workers::controllers_of_workspace_holding(home, &cwd) {
         let Some(session) = sessions::live_all(home).into_iter().find(|s| s.pid == pid) else { continue };
@@ -86,7 +88,7 @@ fn recorded_controller(home: &Path, target: &str, agents: &[herdr::Agent]) -> Op
         }
         let by_agent = agents.iter().any(|a| a.given_name() == Some(target) && a.session() == session.session_id);
         if session.name == target || by_agent {
-            return Some((session, by_agent));
+            return Some(Recorded { session, by_agent });
         }
     }
     None
@@ -126,9 +128,12 @@ fn main() -> ExitCode {
     // one name, and the herdr-name-first order then printed the worker. It
     // answers only for a name that controller bears (its session name, or the
     // herdr agent name its session runs under), never for any other target.
-    if let Some((session, by_agent)) = recorded_controller(home, target, &agents) {
-        if let Some(refusal) = (!by_agent).then(|| refuse_shared_name(home, target)).flatten() {
-            return refusal;
+    if let Some(Recorded { session, by_agent }) = recorded_controller(home, target, &agents) {
+        if !by_agent {
+            let matches = sessions::live_named(home, target);
+            if matches.len() > 1 {
+                return refuse_shared_name(target, &matches);
+            }
         }
         return print_if_reachable(home, &session);
     }
@@ -138,11 +143,9 @@ fn main() -> ExitCode {
             None => fail(&format!("herdr agent {target} runs session {:?}, which no live session record names", agent.session())),
         };
     }
-    if let Some(refusal) = refuse_shared_name(home, target) {
-        return refusal;
+    match sessions::live_named(home, target).as_slice() {
+        [] => fail(&format!("{target} is neither a herdr agent name nor the name of a live session")),
+        [session] => print_if_reachable(home, session),
+        matches => refuse_shared_name(target, matches),
     }
-    if let Some(session) = sessions::find_live_by_name(home, target) {
-        return print_if_reachable(home, &session);
-    }
-    fail(&format!("{target} is neither a herdr agent name nor the name of a live session"))
 }
