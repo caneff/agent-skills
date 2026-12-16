@@ -240,4 +240,45 @@ else echo "FAIL: org-c off the list — want exit 2, got $rc: $out"; fails=1; fi
 rm -rf "$XDG_CACHE_HOME"
 export STUB_LOGIN=caneff STUB_OWNER=caneff
 
+# A merge is judged where gh runs, and never read as owned for want of a
+# remote (#2855).
+make_fork_fixtures
+mkdir -p "$tmp/plain"
+upstream_only="$tmp/upstream-only"
+git init -q -b main "$upstream_only"
+git -C "$upstream_only" remote add upstream https://github.com/swaroopg92/penpa-edit.git
+own_upstream_only="$tmp/own-upstream-only"
+git init -q -b main "$own_upstream_only"
+git -C "$own_upstream_only" remote add upstream https://github.com/caneff/solo.git
+bare="$tmp/no-remote"
+git init -q -b main "$bare"
+RUN_CWD="$solo" run "merge after a cd out of any checkout refused" 2 "cd $tmp/plain && gh pr merge 12" "cannot tell"
+run "merge after a cd to a foreign fork refused from an owned session dir" 2 \
+  "cd $fork && gh pr merge 12" "BLOCKED"
+RUN_CWD="$upstream_only" run "merge with only a foreign upstream and no origin refused" 2 \
+  "gh pr merge 12" "BLOCKED"
+RUN_CWD="$own_upstream_only" run "merge with no origin and no resolved base refused" 2 \
+  "gh pr merge 12" "no origin remote"
+RUN_CWD="$bare" run "merge with no remote at all refused" 2 "gh pr merge 12" "no origin remote"
+RUN_CWD="$fork" run "merge after a cd to an owned repo allowed from a fork" 0 \
+  "cd $solo && gh pr merge 12"
+RUN_CWD="$solo" run "merge after two cds refused" 2 "cd $solo && cd $fork && gh pr merge 12" "cannot tell"
+RUN_CWD="$bare" run "merge naming its repo keeps its handling with no origin" 0 \
+  "gh pr merge 12 --repo caneff/solo"
+git -C "$fork" config remote.origin.gh-resolved base
+RUN_CWD="$solo" run "merge after a cd to a standalone fork allowed" 0 "cd $fork && gh pr merge 12"
+git -C "$fork" config --unset remote.origin.gh-resolved
+
+# Every spelling of the repo flag gh takes is read (#2856).
+rm -rf "$XDG_CACHE_HOME"
+for flag in "-Rsomeone-else/repo" "-R=someone-else/repo" "--repo  someone-else/repo" \
+    "-R   someone-else/repo" $'--repo \\\n someone-else/repo'; do
+  RUN_CWD="$solo" run "merge naming someone else's repo as '$flag' blocked" 2 \
+    "gh pr merge 12 $flag" "BLOCKED"
+done
+RUN_CWD="$solo" run "create naming someone else's repo with an attached -R blocked" 2 \
+  "gh pr create -Rsomeone-else/repo" "BLOCKED"
+RUN_CWD="$solo" run "ls -R beside an owned merge allowed" 0 "ls -R && gh pr merge 12"
+RUN_CWD="$solo" run "a flag only ending in -R names no repo" 0 "gh pr merge 12 && tool --x-Ra/b"
+
 finish
