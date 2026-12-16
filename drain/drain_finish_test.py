@@ -50,7 +50,9 @@ def cleanup_log_of(sb, n):
     return Path(sb.tmp, "logs", f"me__repo-implement-{n}-cleanup.log")
 
 
-@pytest.mark.parametrize("env", [{}, {"LIGHT": "1", "MOOT": "1"}], ids=["merged", "closed"])
+@pytest.mark.parametrize(
+    "env", [{}, {"LIGHT": "1", "MOOT": "1"}], ids=["merged", "closed"]
+)
 def test_a_cleanup_failure_is_in_the_progress_lines_before_the_summary_2917(sb, env):
     sb.write_state({1: {}})
     r = sb.drain("--once", env={"CLEANUP_FAIL": "1", **env})
