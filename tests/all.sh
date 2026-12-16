@@ -2,7 +2,8 @@
 # Runs every test suite in the repo. Discovery rules over git-tracked
 # files, no per-file special cases: `*.test.sh` runs under bash, `*_test.py`
 # runs as `uv run --locked pytest <file>` (the tools pinned by pyproject.toml
-# and uv.lock), each `Cargo.toml` runs `cargo test`, and each mod folder under
+# and uv.lock), `*.test.mjs` runs under `node --test` through
+# `tests/lane-node.sh` (jsdom is a pinned dev dependency, #2870), each `Cargo.toml` runs `cargo test`, and each mod folder under
 # `flow/mods/` runs `claude plugin test <folder>`. The lint gate is one such
 # suite, `tests/ruff.test.sh` (#2067), and the shell gate is another,
 # `tests/shellcheck.test.sh` (#2068); a narrowed run hands each its base as
@@ -73,6 +74,8 @@ suites() { # prints "<label>\t<command>" per discovered suite
     while IFS= read -r f; do printf '%s\tbash %s\n' "$f" "$f"; done
   git ls-files -- '*_test.py' |
     while IFS= read -r f; do printf '%s\tuv run --locked pytest %s\n' "$f" "$f"; done
+  git ls-files -- '*.test.mjs' |
+    while IFS= read -r f; do printf '%s\tbash tests/lane-node.sh %s\n' "$f" "$f"; done
   git ls-files -- '*Cargo.toml' |
     while IFS= read -r f; do printf '%s\tbash tests/lane-cargo.sh %s -- cargo test --manifest-path %s\n' "$f" "$f" "$f"; done
   # Every mod under flow/mods/ (#1368). A plugin elsewhere (`humanizer/`, a

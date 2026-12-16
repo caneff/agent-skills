@@ -1,0 +1,163 @@
+"""The page's state, computed from a sources snapshot. Pure: no clock, no disk, no gh.
+Everything the page shows is decided here."""
+
+import calendar
+import re
+import time
+
+WINDOW_DAYS = 3
+PATH = re.compile(r"(?<![\w/])((?:~|/)[\w.@+-]*(?:/[\w.@+-]+)+\.[A-Za-z0-9]{1,5})")
+CMD = re.compile(r"`(! [^`]+)`")
+
+
+def epoch(stamp):
+    return calendar.timegm(time.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ"))
+
+
+def tickets(text):
+    return [int(n) for n in re.findall(r"#(\d+)", text)]
+
+
+def ended_at(job):
+    """Epoch seconds the drain last did anything: its exit file's `ended=`, else its last line."""
+    stamp = (job["exit"] or {}).get("ended") or (job["progress"][-1][0] if job["progress"] else "")
+    try:
+        return epoch(stamp)
+    except ValueError:
+        return None
+
+
+def outcomes(progress):
+    """`(started, ended)`: the open bundle's `(tickets, title)` or None, and each
+    `bundle ended:` as `(tickets, outcome text)`."""
+    open_bundle, ended = None, []
+    for _, text in progress:
+        if text.startswith("bundle started:"):
+            body = text[len("bundle started:"):].strip()
+            body = re.split(r"\s{2}pane ", body)[0]
+            open_bundle = {"tickets": tickets(body), "title": re.sub(r"^(#\d+ )+", "", body)}
+        elif text.startswith("bundle ended:"):
+            body = text[len("bundle ended:"):].strip()
+            head, _, rest = body.partition("  ")
+            ended.append((tickets(head), rest))
+            open_bundle = None
+    return open_bundle, ended
+
+
+def links(*texts):
+    seen = []
+    for text in texts:
+        for m in PATH.findall(CMD.sub("", text or "")):  # a command's own paths are not files to read
+            if m not in seen:
+                seen.append(m)
+    return seen
+
+
+def lines_of(reason):
+    """The merge, deploy and cleanup lines a hand-over reason carries as `! ...` commands."""
+    out = {"merge": None, "deploy": None, "cleanup": None}
+    for cmd in CMD.findall(reason or ""):
+        if "gh pr merge" in cmd:
+            out["merge"] = cmd
+        elif "selector_check.py deploy" in cmd:
+            out["deploy"] = cmd
+        elif "merge-cleanup" in cmd:
+            out["cleanup"] = cmd
+    return out
+
+
+def failed(job):
+    info = job["exit"] or {}
+    if job["status"] == "killed" or info.get("cause") == "killed":
+        return True
+    if info and info.get("rc") not in (None, "0"):
+        return True
+    return any(t.startswith(("stopped:", "drain.py:")) for _, t in job["progress"])
+
+
+def drain_view(job, now):
+    """One drain's row fragment and its Needs-you cards."""
+    progress = job["progress"]
+    open_bundle, ended = outcomes(progress)
+    stamp = ended_at(job)
+    age_days = None if stamp is None else int((now - stamp) // 86400)
+    recent = job["status"] == "alive" or (age_days is not None and age_days < WINDOW_DAYS)
+    done = [n for t, o in ended if o.startswith("merged") for n in t]
+    cards = []
+    if recent:
+        for t, o in ended:
+            if o.startswith("handed to Chris"):
+                reason = o.split(":", 1)[1].strip()
+                cards.append(card(job, "handed", t, reason))
+        if failed(job):
+            reason = next(
+                (x for _, x in reversed(progress) if x.startswith(("stopped:", "drain.py:"))),
+                f"the run ended {(job['exit'] or {}).get('cause') or job['status']}",
+            )
+            cards.append(card(job, "failed", [], reason, progress))
+    if job["status"] == "alive":
+        state, label = "running", "running"
+    elif not recent:
+        state, label = "idle", f"last ran {age_days} days ago"
+    elif failed(job):
+        state, label = "failed", "failed"
+    else:
+        state, label = "finished", "finished"
+    view = {
+        "job": job["name"],
+        "state": state,
+        "label": label,
+        "bundle": open_bundle if job["status"] == "alive" else None,
+        "done": done if recent else [],
+        "last_ran_days": age_days,
+    }
+    return view, cards
+
+
+def card(job, kind, ticket_list, reason, progress=()):
+    found = lines_of(reason)
+    if kind == "failed":  # a failed drain carries the lines of any bundle it handed over
+        for _, text in progress:
+            for k, v in lines_of(text).items():
+                found[k] = found[k] or v
+    return {
+        "kind": kind,
+        "job": job["name"],
+        "repo": job["repo"],
+        "tickets": ticket_list,
+        "reason": reason,
+        **found,
+        "links": links(reason, *(t for _, t in progress if kind == "failed" and "log kept at" in t)),
+    }
+
+
+def build(repos, jobs, counts, now):
+    """`{rows, needs_you}`. A row per repo of `repos` (`[(name, path)]`), then one per drain
+    whose repo is not listed. `counts` maps a repo path to its counts or None."""
+    by_repo = {}
+    for job in jobs:  # the newest run per repo wins
+        old = by_repo.get(job["repo"])
+        if old is None or (ended_at(job) or 0) >= (ended_at(old) or 0):
+            by_repo[job["repo"]] = job
+    listed = {path for _, path in repos}
+    entries = [(n, p, True) for n, p in repos] + [
+        (p.rstrip("/").rsplit("/", 1)[-1] or p, p, False) for p in by_repo if p not in listed
+    ]
+    rows, cards = [], []
+    for name, path, active in entries:
+        job = by_repo.get(path)
+        view, job_cards = drain_view(job, now) if job else (None, [])
+        c = counts.get(path)
+        rows.append(
+            {
+                "name": name,
+                "path": path,
+                "listed": active,
+                "ready": c["ready"] if c else None,
+                "human": c["human"] if c else None,
+                "triage": c["triage"] if c else None,
+                "drain": view,
+            }
+        )
+        cards += [{**x, "repo_name": name} for x in job_cards]
+    return {"rows": rows, "needs_you": cards}

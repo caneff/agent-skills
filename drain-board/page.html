@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>drain board</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 1.5rem; color: #1b1f24; }
+  h2 { font-size: 1rem; margin: 1.2rem 0 .4rem; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: .3rem .6rem; border-bottom: 1px solid #ddd; vertical-align: top; }
+  th[data-sort] { cursor: pointer; user-select: none; }
+  .card { border: 1px solid #c9a227; background: #fff8dc; padding: .5rem .8rem; margin: .4rem 0; }
+  .card code { display: block; margin: .15rem 0; white-space: pre-wrap; word-break: break-all; }
+  .failed { border-color: #b3261e; background: #fdecea; }
+  .running { color: #0a6; font-weight: 600; }
+  .muted { color: #777; }
+</style>
+</head>
+<body>
+<h1>Drain board</h1>
+<section id="needs-you"></section>
+<h2>Repos</h2>
+<table id="repos">
+  <thead><tr>
+    <th data-sort="name">Repo</th><th data-sort="ready">Ready</th><th data-sort="human">For you</th>
+    <th data-sort="triage">Triage</th><th data-sort="drain">Drain</th>
+    <th data-sort="bundle">In flight</th><th data-sort="done">Done this drain</th>
+  </tr></thead>
+  <tbody></tbody>
+</table>
+<script type="module">
+  import { mount } from "/page.mjs";
+  mount(document, fetch);
+</script>
+</body>
+</html>
