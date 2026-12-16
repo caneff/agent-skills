@@ -5,8 +5,9 @@
 The name is built from two halves so this file does not carry it. The scan reads
 file contents and paths, case-insensitively, over `git ls-files`. Exempt: dated
 history, other people's skills that cover the product, and `node_modules`. Beyond
-those, ALLOWED pins whole lines: the review ledger's one-time `migrate` has to
-spell the row prefix it archives, and so do the tests that feed it an old row.
+those, the review ledger's one-time `migrate` has to spell the row prefix it
+archives, and so do the tests that feed it an old row: ALLOWED pins whole lines,
+and EXEMPT_FILES names the migrate suite and the golden rows, which are old rows.
 """
 
 from pathlib import Path
@@ -24,10 +25,22 @@ EXEMPT_DIRS = (
     "visual-plan/",
     "visual-recap/",
 )
-EXEMPT_FILES = ("docs/agents/friction-log.md", "docs/agents/ablations.md")
+EXEMPT_FILES = (
+    "docs/agents/friction-log.md",
+    "docs/agents/ablations.md",
+    "multi-axis-code-review/review_ledger_migrate_test.py",
+    "multi-axis-code-review/review_ledger_golden/families.jsonl",
+)
 # path -> the whole lines, stripped, that may carry the name. An edited line loses
 # its allowance, and test_every_pinned_line_is_still_there drops a stale one.
 ALLOWED = {
+    "multi-axis-code-review/sidecar_records.py": (
+        f"# through as a `command`/`sha`/`reason` still tallied under {NAME.title()}'s gate",
+        f"# leftover's severity is the reviewer's own word, and {NAME.title()} and correctness",
+    ),
+    "multi-axis-code-review/review_ledger_report_pin_test.py": (
+        f"under test; #2244 renamed their {NAME.title()} words to Gemini by hand and dropped the retired",
+    ),
     "multi-axis-code-review/ledger_schema.py": (f'ARCHIVED_PREFIX = "{NAME}-"',),
     "tests/review_ledger_e2e_test.py": (f'RETIRED = "{NAME}"',),
 }
