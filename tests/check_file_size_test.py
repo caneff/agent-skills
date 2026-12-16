@@ -288,6 +288,7 @@ def test_a_change_that_crosses_the_cap_may_not_keep_the_file_whole(repo):
     code, out = check(repo)
     assert code == 1
     assert "small.py: grew from 100 to 20481 bytes" in out
+    assert "its `# reason` entry does not excuse a change that crosses the cap" in out
 
 
 def test_an_entry_with_an_empty_reason_fails_by_name(repo):

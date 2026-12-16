@@ -98,7 +98,7 @@ def test_a_crossing_change_lists_the_file_and_the_ratchet_files_for_it_once(
     repo, monkeypatch, capsys
 ):
     write(repo, "small.py", CAP + 1)
-    (repo / LIST).write_text("# why\nsmall.py\nbig.py\n")
+    (repo / LIST).write_text(f"# why\nbig.py # {REASON}\nsmall.py\n")
     commit(repo)
     code, out = check(repo)
     assert code == 0, out

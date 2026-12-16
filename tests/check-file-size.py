@@ -10,10 +10,8 @@ Run from the repo root (`tests/file-size.test.sh` does). Two checks:
 
 - **The change.** A file over the cap that is new, or larger than it was at
   the merge base of HEAD and `<base>` (default: `origin/<default>`, from
-  `origin/HEAD`), fails. A file that was at or under the cap there, and this
-  change pushes over it, passes only when listed as owed (bare path), never
-  kept whole (#2844). Any other passes only when kept whole (`path # reason`).
-  A rename keeps its old size.
+  `origin/HEAD`), fails unless the list excuses it: which form of entry does
+  is rule 1 of `docs/agents/ratchet.md`. A rename keeps its old size.
 - **The tree.** A file over the cap and not listed in
   `tests/file-size-exceptions.txt` fails, and so does a listed path with no
   over-cap file behind it. An entry whose `#` has no reason after it fails by
@@ -244,7 +242,13 @@ def problems(base):
         else:
             continue
         if crossed:
+            refused = (
+                "its `# reason` entry does not excuse a change that crosses the cap. "
+                if exceptions.get(path)
+                else ""
+            )
             way_out = (
+                f"{refused}"
                 f"List it as owed in this change: add the bare path `{path}` to "
                 f"{LIST} (no `# reason`; keeping it whole is the ratchet ticket's "
                 f"call), or split it now along a sound seam: {recipe(path)}."
