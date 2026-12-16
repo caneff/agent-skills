@@ -85,7 +85,9 @@ class Tail:
         """What must hold before anything outward happens."""
         default = shellcmd.default_branch(".").removeprefix("origin/")
         if self.branch in ("", default) or self.branch == self.base:
-            raise StepError(f"refusing: `{self.branch or 'detached HEAD'}` is no work branch")
+            raise StepError(
+                f"refusing: `{self.branch or 'detached HEAD'}` is no work branch"
+            )
         if not self.slug:
             raise StepError("refusing: origin is not a github.com repo")
         try:

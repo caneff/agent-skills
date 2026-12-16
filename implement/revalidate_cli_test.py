@@ -7,7 +7,6 @@ import json
 import sys
 from pathlib import Path
 
-import pytest
 from one_call_testlib import sh, world  # noqa: F401
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "implement-spec"))

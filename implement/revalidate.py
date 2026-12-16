@@ -71,8 +71,10 @@ def resolve(slice_base):
 
 def declare(args, *flags):
     done = subprocess.run(
-        [sys.executable, str(RUNFILE), "job", args.run, "--clump", str(args.clump)]
-        + list(flags),
+        [
+            *[sys.executable, str(RUNFILE), "job", args.run],
+            *["--clump", str(args.clump), *flags],
+        ],
         capture_output=True,
         text=True,
     )
@@ -125,10 +127,14 @@ def revalidate(args):
 
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--cores", type=int, default=4, help="TESTS_JOBS, and the declaration")
+    ap.add_argument(
+        "--cores", type=int, default=4, help="TESTS_JOBS, and the declaration"
+    )
     ap.add_argument("--run", help="the spec run to declare the job under")
     ap.add_argument("--clump", type=int, help="the clump's lowest ticket, with --run")
-    ap.add_argument("--command", help="a scope or extra run, in place of the resolved one")
+    ap.add_argument(
+        "--command", help="a scope or extra run, in place of the resolved one"
+    )
     args = ap.parse_args(argv)
     if bool(args.run) != (args.clump is not None):
         ap.error("--run and --clump go together")

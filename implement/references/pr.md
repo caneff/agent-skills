@@ -18,7 +18,7 @@
    This step is the pointer, not a third copy.
 
 5. **Steps 5–7 are one call**, with the stale-reference check, the push and
-   the create, made once the body file of § The PR is written. It prints one
+   the create, made once the body file of (§ The PR) is written. It prints one
    verdict line a step; a failed step stops the ones after it, which it lists
    as not run. Fix the cause, commit and make the same call again: it reuses
    the open PR and rewrites its body from the file.

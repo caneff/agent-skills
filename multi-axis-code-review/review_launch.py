@@ -56,9 +56,7 @@ def git(worktree, *args):
 
 def usage_gate():
     """`(status, line)`: 0 ok, 30 unread (still spawn), 20 capped."""
-    done = run(
-        [sys.executable, str(HERE / "claude-usage-gate.py")], ok=(0, 20, 30)
-    )
+    done = run([sys.executable, str(HERE / "claude-usage-gate.py")], ok=(0, 20, 30))
     return done.returncode, done.stdout.strip()
 
 
@@ -75,7 +73,7 @@ def base_ref(worktree):
 
 def render_ticket(worktree, tickets):
     """The path of the spec file: every ticket of the clump, body and trusted
-    comments, as `implement/SKILL.md` § The brief renders them."""
+    comments, rendered as in `implement/SKILL.md` § The brief."""
     skill = (IMPLEMENT / "SKILL.md").read_text(encoding="utf-8")
     programs = {m["program"] for m in FETCH_RE.finditer(skill)}
     if len(programs) != 1:
@@ -89,8 +87,10 @@ def render_ticket(worktree, tickets):
     parts = []
     for n in tickets:
         out = shellcmd.gh(
-            ["issue", "view", str(n), "--repo", slug]
-            + ["--json", "body,comments", "--jq", program],
+            [
+                *["issue", "view", str(n), "--repo", slug],
+                *["--json", "body,comments", "--jq", program],
+            ],
             cwd=worktree,
         ).stdout
         if not out.strip():
@@ -105,7 +105,9 @@ def render_ticket(worktree, tickets):
 def capture_block(needle):
     """The one fenced block of `references/capture.md` holding `needle`."""
     text = (HERE / "references" / "capture.md").read_text(encoding="utf-8")
-    blocks = [b for b in re.findall(r"^```\n(.*?)^```$", text, re.M | re.S) if needle in b]
+    blocks = [
+        b for b in re.findall(r"^```\n(.*?)^```$", text, re.M | re.S) if needle in b
+    ]
     if len(blocks) != 1:
         raise LaunchError(
             f"references/capture.md holds {len(blocks)} blocks with {needle!r}, not 1"
@@ -122,8 +124,9 @@ def capture(worktree, ticket, base):
     script = script.replace("~/.agents/skills/multi-axis-code-review", str(HERE))
     values = {"n": str(ticket), "worktree": worktree, "fixed_point": base}
     for name, value in values.items():
+        line = f"{name}={shlex.quote(value)}"
         script, found = re.subn(
-            rf"^{name}=<.*$", lambda _: f"{name}={shlex.quote(value)}", script, flags=re.M
+            rf"^{name}=<.*$", lambda _, line=line: line, script, flags=re.M
         )
         if found != 1:
             raise LaunchError(f"the capture block sets `{name}=<...>` {found} times")
@@ -131,7 +134,9 @@ def capture(worktree, ticket, base):
     script += "printf 'pathspecs:%s\\n' \"${excludes[*]@Q}\"\n"
     out = run(["bash", "-c", script], cwd=worktree).stdout.splitlines()
     stat = next((ln for ln in out if ln.startswith("captured: ")), None)
-    specs = next((ln[len("pathspecs:") :] for ln in out if ln.startswith("pathspecs:")), None)
+    specs = next(
+        (ln[len("pathspecs:") :] for ln in out if ln.startswith("pathspecs:")), None
+    )
     patch = next(
         (ln.split()[-1] for ln in reversed(out) if ln.endswith(".patch")), None
     )
@@ -143,7 +148,13 @@ def capture(worktree, ticket, base):
 
 def test_command(worktree):
     done = run(
-        [sys.executable, str(IMPLEMENT / "selector_check.py"), "command", "--root", worktree],
+        [
+            sys.executable,
+            str(IMPLEMENT / "selector_check.py"),
+            "command",
+            "--root",
+            worktree,
+        ],
         ok=(0, 1),
     )
     return done.stdout.strip()

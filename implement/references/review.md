@@ -99,7 +99,7 @@ round follows steps 2–3 below keyed on the spec number:
    script does not start it. It fetches, merges `origin/<default>` (a merge, not
    a rebase: a rebase rewrites the shas the `fixed` dispositions name), and
    runs what `selector_check.py command` prints: the repo's per-change command,
-   its `AGENTS.md` § End-to-end seam's `**Narrowed**` command, else its
+   the `**Narrowed**` command of its `AGENTS.md` § End-to-end seam, else its
    `**Seam**` (#1593). Its last line is the verdict: `Seam run at: <sha>`,
    `Seam deferred at: <sha> | <line>` (exit 75, not red: the end of this step),
    or red, which you fix, commit and run again with the same call. A merge

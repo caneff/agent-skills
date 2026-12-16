@@ -29,7 +29,16 @@ import review_cache
 
 CHECK = HERE / "witness-check.sh"
 LEDGER = HERE / "review_ledger.py"
-MUTATION_KEYS = {"id", "file", "old", "new", "patch", "test", "baseline_seconds", "call_site"}
+MUTATION_KEYS = {
+    "id",
+    "file",
+    "old",
+    "new",
+    "patch",
+    "test",
+    "baseline_seconds",
+    "call_site",
+}
 DISPOSITION_KEYS = {"id", "disposition", "reason", "sha"}
 INTERRUPTED = 130
 
@@ -100,7 +109,11 @@ def run_one(argv):
     """`(status, output)`, the output passed through as it comes. A TERM to
     this process reaches the running call, which removes its worktree."""
     with subprocess.Popen(
-        argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace"
+        argv,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        errors="replace",
     ) as proc:
         signal.signal(signal.SIGTERM, lambda *_: proc.terminate())
         seen = []
@@ -131,7 +144,10 @@ def run_list(path, common):
     counts = {}
     for entry in listed:
         counts.setdefault(outcomes.get(entry["id"], "not run"), []).append(entry["id"])
-    print("\nmutations: " + "; ".join(f"{len(v)} {k} ({', '.join(v)})" for k, v in counts.items()))
+    print(
+        "\nmutations: "
+        + "; ".join(f"{len(v)} {k} ({', '.join(v)})" for k, v in counts.items())
+    )
     if "--worker" in common and "--no-ledger" not in common:
         for entry_id in counts.get("green", []):
             print(f"green row: {row_id(common, entry_id)}")
@@ -151,7 +167,9 @@ def run_dispositions(path, common):
         if "sha" in entry:
             argv += ["--sha", entry["sha"]]
         status, _ = run_one(argv)
-        print(f"disposition {entry['id']}: {'recorded' if status == 0 else f'REFUSED (exit {status})'}")
+        print(
+            f"disposition {entry['id']}: {'recorded' if status == 0 else f'REFUSED (exit {status})'}"
+        )
         first_bad = first_bad or status
     return first_bad
 
