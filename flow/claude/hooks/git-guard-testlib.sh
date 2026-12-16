@@ -79,7 +79,18 @@ run() {
 # copy_hooks <dir>: the hook and every lib it sources, for the cases that run a
 # copy of the guard from another tree.
 copy_hooks() {
-  cp "$hook" "$here/command-scan-lib.sh" "$here"/git-guard-*-lib.sh "$1/"
+  cp "$hook" "$here/command-scan-lib.sh" "$here"/git-guard-*-lib.sh \
+    "$here/git-guard-read.py" "$here"/footgun_*.py "$1/"
+}
+
+# run_without_reader <run args...>: `run` against a copy of the guard that has
+# no git-guard-read.py.
+run_without_reader() {
+  rm -rf "$tmp/noreader"; mkdir -p "$tmp/noreader"
+  copy_hooks "$tmp/noreader"
+  rm -f "$tmp/noreader/git-guard-read.py"
+  local hook="$tmp/noreader/block-dangerous-git.sh"
+  run "$@"
 }
 
 # An owned fork checkout ($fork), an owned non-fork ($solo) and the repo table

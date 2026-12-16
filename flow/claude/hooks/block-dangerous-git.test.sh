@@ -107,4 +107,64 @@ for missing in command-scan-lib.sh git-guard-destroyers-lib.sh \
   fi
 done
 
+# A cd counts only where the shell would run it as a command word (#2847): in
+# quoted text, a comment or a heredoc body it is data.
+git -C "$repo" commit -q --allow-empty -m init
+run "push after a double-quoted message naming cd allowed" 0 \
+  "cd $repo && git commit -q -m \"see cd notes\" && git push origin main"
+run "push after a single-quoted message naming cd allowed" 0 \
+  "cd $repo && git commit -q -m 'see cd notes' && git push origin main"
+run "push after a quoted message naming pushd and no cd allowed" 0 \
+  "git commit -q -m 'then pushd there' && git push origin main"
+run "push after a cd that is only an argument allowed" 0 \
+  "git log --grep cd && git push origin main"
+run "create after a quoted title naming cd allowed" 0 \
+  "git commit -m 'the cd fix' && gh pr create --fill"
+for real in "cd /tmp && git push origin main" "true && pushd /tmp && git push origin main" \
+    "builtin cd /tmp && git push origin main" "if cd /tmp; then git push origin main; fi" \
+    "function f { cd /tmp; }; f && git push origin main" \
+    "x=\$(cd /tmp && pwd) && git push origin main" "echo \"\$(cd /tmp)\" && git push origin main" \
+    "echo \"\`cd /tmp\`\" && git push origin main" "bash -c \" cd /tmp && git push origin main\"" "eval \" cd /tmp; git push origin main\"" \
+    "echo \$'it\\'s' && cd /tmp && git push origin main"; do
+  run "push with a second, real cd blocked: $real" 2 "cd $repo && $real" "a cd or pushd"
+done
+# A reader that cannot run must not read as a command with no cd in it.
+# `create`, so the flag reader, which blocks a push on its own, never runs.
+run_without_reader "create blocked when the cd reader cannot run" 2 \
+  "cd $repo && git commit -m 'see cd notes' && gh pr create --fill" "cannot tell its base"
+# A cd right after the quote of text handed to a shell, or in a heredoc fed to
+# one, still runs.
+for real in "sh -c \"cd /tmp && git push origin main\"" "bash -c 'cd /tmp && git push origin main'" \
+    "sh -c \"cd /tmp && gh pr merge 12\"" "bash -c 'cd /tmp && gh pr create --fill'" \
+    $'bash <<EOS\ncd /tmp\ngh pr merge 12\nEOS' $'bash <<EOS\ncd /tmp\ngh pr create --fill\nEOS'; do
+  run "a cd handed to a shell blocked: $real" 2 "$real" "cannot tell"
+done
+
+# Input the guard cannot read is refused, never read as no command (#2858).
+# raw_input <name> <want-exit> <stdin> [<PATH> [<substring of the output>]]
+raw_input() {
+  local out rc
+  out=$(printf '%s' "$3" | (cd "$repo" && PATH="${4:-$stubdir:$PATH}" "$BASH" "$hook") 2>&1); rc=$?
+  if [ "$rc" != "$2" ]; then
+    echo "FAIL: $1 — want exit $2, got $rc: $out"; fails=1
+  elif [ "$2" = 2 ] && [[ "$out" != *"so this guard cannot scan the command."* ]]; then
+    echo "FAIL: $1 — not the cannot-scan refusal: $out"; fails=1
+  elif [ -n "${5:-}" ] && [[ "$out" != *"$5"* ]]; then
+    echo "FAIL: $1 — output missing '$5': $out"; fails=1
+  else
+    echo "PASS: $1"
+  fi
+}
+raw_input "input that is not JSON blocked" 2 "not json"
+raw_input "empty input blocked" 2 ""
+raw_input "input with no command blocked" 2 '{}'
+raw_input "a null command blocked" 2 '{"tool_input":{"command":null}}'
+raw_input "a command that is no string blocked" 2 '{"tool_input":{"command":5}}'
+raw_input "an empty command allowed" 0 '{"tool_input":{"command":""}}'
+# A PATH holding the tools the hook needs, and no jq.
+mkdir -p "$tmp/nojq"
+for tool in cat dirname readlink; do ln -sf "$(command -v "$tool")" "$tmp/nojq/$tool"; done
+raw_input "jq absent from PATH blocked" 2 '{"tool_input":{"command":"git status"}}' "$tmp/nojq" \
+  "jq is not on PATH"
+
 finish

@@ -83,16 +83,20 @@ done < <(split_segments "$SCAN" | grep -e checkout -e restore)
 # quoted text that still runs. A `$(...)` elsewhere in the command does not
 # make the rest of it code.
 
+destroyer_blocked() { # <pattern>
+  local hint=""
+  [ "$1" = "git branch -D" ] && hint=" FIRST try 'git branch -d' (lowercase), which is allowed: git itself refuses it on an unmerged branch, so it deletes the safe ones and needs no hand-off. Hand off only what -d refuses."
+  echo "BLOCKED: '$COMMAND' matches protected pattern '$1'. That part is the user's, not yours.${hint} HAND OFF: re-run the command without it, then give the user the exact '! $1 ...' line to run themselves. Do not attempt it yourself." >&2
+  exit 2
+}
+
 check_destroyers() {
 for pattern in "${DANGEROUS_PATTERNS[@]}"; do
   printf '%s\n' "$COMMAND" | grep -qE "$pattern" || continue
   command_views
   if printf '%s\n' "$CMD_BARE" | grep -qE "$pattern" || [ "$cmd_handed" = 1 ] \
      || printf '%s\n' "$cmd_substitutions" | grep -qE "$pattern"; then
-    hint=""
-    [ "$pattern" = "git branch -D" ] && hint=" FIRST try 'git branch -d' (lowercase), which is allowed: git itself refuses it on an unmerged branch, so it deletes the safe ones and needs no hand-off. Hand off only what -d refuses."
-    echo "BLOCKED: '$COMMAND' matches protected pattern '$pattern'. That part is the user's, not yours.${hint} HAND OFF: re-run the command without it, then give the user the exact '! $pattern ...' line to run themselves. Do not attempt it yourself." >&2
-    exit 2
+    destroyer_blocked "$pattern"
   fi
 done
 }
@@ -281,11 +285,42 @@ is_force_push_segment() {
     && ! echo "$1" | grep -q 'force-with-lease'
 }
 
+force_push_blocked() {
+  echo "BLOCKED: bare force-push in '$COMMAND' can destroy commits on origin. Use '--force-with-lease', or hand the user the exact '! git push --force ...' line." >&2
+  exit 2
+}
+
 check_force_push() {
 while IFS= read -r segment; do
   if is_force_push_segment "$segment"; then
-    echo "BLOCKED: bare force-push in '$COMMAND' can destroy commits on origin. Use '--force-with-lease', or hand the user the exact '! git push --force ...' line." >&2
-    exit 2
+    force_push_blocked
   fi
 done < <(split_segments "$SCAN" | grep -e push)
+}
+
+flags_blocked() { # <what the flags do>
+  echo "BLOCKED: '$COMMAND' runs $1, read from git's flags. That part is the user's, not yours. HAND OFF: re-run the command without it, then give the user that git call, its own options and all, as a '! ' line to run themselves. Do not attempt it yourself." >&2
+  exit 2
+}
+
+# --- The same destroyers and force-push, by git's flags (#2859). ---
+# The checks above match adjacent text, so `clean -df`, `git -C <dir> branch -D`
+# and `push -uf` pass them. git-guard-read.py reads each git call's verb and
+# flags by words. A shell handed text gets the raw command, heredoc bodies
+# included. A reader that does not answer blocks.
+check_git_flags() {
+  local plain text=$SCAN mode="" found
+  plain=$(unquoted "$COMMAND")
+  [[ "$plain" == *git* ]] && [[ "$plain" == *clean* || "$plain" == *branch* || "$plain" == *push* ]] || return 0
+  command_views
+  [ "$cmd_handed" != 1 ] || { text=$COMMAND mode=--handed; }
+  found=$(guard_read "$text" flags $mode)
+  case "$found" in
+    none) return 0 ;;
+    clean) flags_blocked "a forced 'git clean'" ;;
+    branch) flags_blocked "a forced 'git branch' delete" ;;
+    push) force_push_blocked ;;
+    *) echo "BLOCKED: could not scan '$COMMAND' for a destructive git flag: ${found##*$'\n'}" >&2
+       exit 2 ;;
+  esac
 }
