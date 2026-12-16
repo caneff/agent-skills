@@ -221,7 +221,10 @@ def test_a_bundle_started_line_lists_its_own_tickets_not_title_mentions(world, g
         "#1736 Move redraw-probe to docs/research (#1714)  pane sudokupad-scripts-1733"
     )
     world.drain(
-        "drain-beta", world.repos["beta"], [(stamp(0.05), line)], alive="alive drain-beta pid=1"
+        "drain-beta",
+        world.repos["beta"],
+        [(stamp(0.05), line)],
+        alive="alive drain-beta pid=1",
     )
     assert row(get(), "beta")["drain"]["bundle"]["tickets"] == [1733, 1734, 1736]
 
@@ -230,7 +233,12 @@ def test_a_url_in_a_reason_is_not_a_file_link(world, get):
     world.drain(
         "drain-alpha",
         world.repos["alpha"],
-        [(stamp(0.1), "stopped: see https://github.com/caneff/alpha/pull/9/files.md now")],
+        [
+            (
+                stamp(0.1),
+                "stopped: see https://github.com/caneff/alpha/pull/9/files.md now",
+            )
+        ],
         exit_info={"rc": "1", "cause": "exit", "ended": stamp(0.1)},
     )
     failed = next(c for c in get()["needs_you"] if c["kind"] == "failed")
@@ -308,7 +316,9 @@ def test_the_page_is_served(world, get):
 
 
 def test_a_drain_whose_status_job_run_cannot_give_is_unknown_never_finished(world, get):
-    world.issues("alpha", [{"labels": label("ready-for-agent"), "blockedBy": blocked_by()}])
+    world.issues(
+        "alpha", [{"labels": label("ready-for-agent"), "blockedBy": blocked_by()}]
+    )
     world.drain(  # no exit file, and the fake job-run has no answer for it
         "drain-alpha",
         world.repos["alpha"],
@@ -537,10 +547,14 @@ def test_ticket_returns_the_hovercard_fields_and_caches_the_lookup(
     assert (tmp_path / "status" / "views").read_text().split() == ["7"]
 
 
-def test_ticket_with_a_blockedby_gh_shape_we_cannot_read_is_a_502_not_a_crash(world, get):
+def test_ticket_with_a_blockedby_gh_shape_we_cannot_read_is_a_502_not_a_crash(
+    world, get
+):
     alpha = world.repos["alpha"]
     (alpha / "view-8.json").write_text(
-        json.dumps({"number": 8, "title": "T", "state": "OPEN", "labels": [], "blockedBy": [1]})
+        json.dumps(
+            {"number": 8, "title": "T", "state": "OPEN", "labels": [], "blockedBy": [1]}
+        )
     )
     with pytest.raises(urllib.error.HTTPError) as err:
         get(f"/api/ticket?repo={alpha}&number=8")
