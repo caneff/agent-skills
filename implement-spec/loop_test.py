@@ -412,6 +412,8 @@ SUBCOMMAND_HANDLERS = {
     "sweep": "cmd_sweep",
     "hub": "cmd_hub",
     "landing": "cmd_landing",
+    "tail": "cmd_tail",
+    "pr-check": "cmd_pr_check",
 }
 
 
@@ -435,6 +437,8 @@ def test_each_subcommand_parses_to_its_own_handler_1769():
         "sweep": ["sweep", "--run", "r"],
         "hub": ["hub", "--candidates", "c", "--landed", "a"],
         "landing": ["landing", "--clump", "1", "--agent", "a"],
+        "tail": ["tail", "r", "--clump", "1", "--sha", "a", "--no-outstanding"],
+        "pr-check": ["pr-check", "r", "--clump", "1", "--pr", "2"],
     }
     parser = loop.build_parser()
     for command, handler in SUBCOMMAND_HANDLERS.items():
@@ -458,6 +462,7 @@ def test_cmd_dispatch_runs_alone_without_the_parser_1769(tmp, monkeypatch, capsy
         run=run_id,
         free=1,
         no_workspace_diff=True,
+        start=None,
         processes=4,
         committed_gb=4.0,
     )

@@ -48,6 +48,7 @@ from holds import LoopError, frontier, hub_landing, hubs, picks
 from landing import cleanup_ready, landing_steps
 from pr_check import cmd_pr_check
 from seat_box import core_room, git, render_cores, seat
+from start import PANE, SUBAGENT, start_picks
 from sweep_view import SWEEP_BUDGET, render_sweep, sweep
 from tail import cmd_tail
 
@@ -150,6 +151,9 @@ def cmd_dispatch(args):
     if room < cores["room"]:
         lines = f"box: room for {room} of {cores['room']}\n{lines}"
     print(lines)
+    if args.start and picked:
+        sys.stdout.flush()
+        return start_picks(picked, args.run, repo, args.start, root)
     return 0
 
 
@@ -282,6 +286,13 @@ def build_parser():
         "forgets",
     )
     dispatch.add_argument("--free", type=int, required=True)
+    dispatch.add_argument(
+        "--start",
+        choices=(PANE, SUBAGENT),
+        help="also run each pick's implement-dispatch: `pane` registers the "
+        "worker in the run file, `subagent` prepares the slice and prints its "
+        "prompt",
+    )
     dispatch.add_argument(
         "--no-workspace-diff",
         action="store_true",
