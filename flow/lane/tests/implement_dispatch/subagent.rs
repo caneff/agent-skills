@@ -134,6 +134,20 @@ fn subagent_mode_prints_a_plain_clumps_prompt() {
 }
 
 #[test]
+fn subagent_mode_names_a_scratch_folder_for_the_lowest_ticket() {
+    // A subagent inherits its session's scratchpad, so every sibling writes
+    // there; the lowest ticket is what tells two workers' folders apart.
+    let (_f, _repo, plain) = subagent_plain(&["--clump", "396", "395"]);
+    let (_g, _repo2, slice) = subagent_slice(&[], &["--run", "run-1", "395"]);
+    for out in [plain, slice] {
+        assert!(out.status.success(), "{}", out_text(&out));
+        let prompt = printed_prompt(&out);
+        assert!(prompt.contains("under `<scratchpad>/395/`"), "no per-ticket scratch folder: {prompt}");
+        assert!(!prompt.contains("<scratchpad>/396/"), "{prompt}");
+    }
+}
+
+#[test]
 fn subagent_mode_still_refuses_a_blocked_plain_ticket_before_the_claim() {
     let f = Fixture::new();
     f.reset_home(true);

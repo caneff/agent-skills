@@ -41,8 +41,9 @@ branch.implement-<n>.base as spec-<p> (the worktree sandbox refuses the
 worker's own write), creates no worktree, branch or pane, and prints the
 worker prompt, under `worker prompt:`, as the last line of its report: the
 plain brief with `--controller subagent`, `--run <run-id>`, the slice note
-for a slice, and the first step `git switch -c implement-<n> origin/spec-<p>`
-(origin/<default> for a plain ticket or clump). No herdr agent is started,
+for a slice, a scratch note naming `<scratchpad>/<n>/` (the lowest ticket) as
+the folder for scratch files, and the first step `git switch -c implement-<n>
+origin/spec-<p>` (origin/<default> for a plain ticket or clump). No herdr agent is started,
 so the subagent counts toward the caps below through its unsettled clump in
 the run file; and no fork point is recorded, so merge-cleanup reads it from
 the branch's reflog. It needs --run, a run file the session started with

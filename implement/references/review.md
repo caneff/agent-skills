@@ -105,7 +105,10 @@ round follows steps 2–3 below keyed on the spec number:
    or red, which you fix, commit and run again with the same call. A merge
    conflict is left in the tree: resolve it, commit, run it again. A resolver
    refusal names what the section lacks: send it to the controller and run
-   nothing on a guess. A scope below is the same call with `--command
+   nothing on a guess. Read the run's result from `job-run --status seam-<n>`
+   and the job's own progress file (`~/.cache/agent-jobs/seam-<n>/progress`,
+   which holds the verdict line), never from a log in the scratchpad: subagent
+   workers share it, and a sibling's log reads as yours (#2920). A scope below is the same call with `--command
    '<command>'`, an extra run with `--extra '<command>'`, which runs on HEAD as
    it is, with no merge, so the seam's sha still names the tip. When, per the repo's
    `AGENTS.md` § End-to-end seam, the repo scopes the run for this kind of
