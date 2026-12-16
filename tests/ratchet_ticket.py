@@ -42,7 +42,7 @@ BODY = f"""{MARKER}
 
 `python3 tests/check-file-size.py --recipe {{path}}` says how to split it.
 
-**Why.** `docs/agents/ratchet.md`: the list only shrinks, one named file per
+**Why.** `docs/agents/ratchet.md`: the list shrinks one named file per
 ticket, and this ticket is refiled after it closes.
 
 ## Blocked by

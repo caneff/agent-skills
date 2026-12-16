@@ -271,7 +271,7 @@ over.
   cannot be read. Rules saved per project are not read.
 
 **`job-run` under `agy`.** A command sees no `XDG_RUNTIME_DIR` and no
-`/run/user/<uid>/bus`, so `job-run`'s default 4G memory cap refuses the job.
+`/run/user/<uid>/bus`, so `job-run`'s default memory cap refuses the job.
 `job-run --memory 0` runs and records it. The rewritten command looks for the bus itself and
 adds `--memory 0` only without one, so a background job under `agy` has no memory cap.
 

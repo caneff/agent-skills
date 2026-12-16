@@ -10,9 +10,14 @@ source "$(dirname "${BASH_SOURCE[0]}")/job-run-testlib.sh" || exit 1
 own_cap='d=/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup); echo "$(cat "$d/memory.max") $(cat "$d/memory.swap.max")"'
 G=$((1024 * 1024 * 1024))
 out=$("$job_run" --name cap-default -- bash -c "$own_cap" 2>&1)
-[ "$out" = "$((4 * G)) 0" ] \
-  && ok "a job gets a 4G memory cap and no swap by default" \
-  || no "a job gets a 4G memory cap and no swap by default" "$out"
+[ "$out" = "$((2560 * 1024 * 1024)) 0" ] \
+  && ok "a job gets a 2560M memory cap and no swap by default" \
+  || no "a job gets a 2560M memory cap and no swap by default" "$out"
+# The help prints the default's value; it must stay the script's own.
+want=$(sed -n 's/^DEFAULT_MEMORY=//p' "$job_run")
+grep -q "DEFAULT_MEMORY ($want)" "$here/job-run-help.txt" \
+  && ok "the help states the script's DEFAULT_MEMORY" \
+  || no "the help states the script's DEFAULT_MEMORY" "want $want"
 out=$("$job_run" --name cap-raised --memory 6G -- bash -c "$own_cap" 2>&1)
 [ "$out" = "$((6 * G)) 0" ] && ok "--memory raises the cap" || no "--memory raises the cap" "$out"
 out=$(JOB_RUN_MEMORY=512M "$job_run" --name cap-env -- bash -c "$own_cap" 2>&1)
@@ -88,7 +93,7 @@ done
 refuse "--memory needs a value" --memory
 
 # The cap probe is not satisfied by a cap the caller inherited: here the fake
-# runs the probe in the outer job's own 4G scope.
+# runs the probe in the outer job's own default-capped scope.
 printf '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n' > "$tmp/passthru"
 chmod +x "$tmp/passthru"; mkdir -p "$tmp/inherit"; cp "$tmp/passthru" "$tmp/inherit/systemd-run"
 out=$("$job_run" --name outer -- env PATH="$tmp/inherit:$PATH" "$job_run" --name inner -- echo ran 2>&1); rc=$?
@@ -109,6 +114,33 @@ for fake in nobus nocap; do
 done
 out=$(env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS "$job_run" --name no-env -- echo ran 2>&1)
 [ "$out" = ran ] && ok "a caller with no XDG_RUNTIME_DIR is still capped" || no "a caller with no XDG_RUNTIME_DIR is still capped" "$out"
+
+# #2896: a job cannot reach the user bus (why: beside NO_BUS in
+# job-run-admit.sh). Both libdbus (Chromium's client) and sd-bus are asked. The suite names the real bus
+# itself, since a suite run inside a job inherits the scrubbed address.
+export DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus"
+bus_probe='dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.ListNames >/dev/null 2>&1 && echo libdbus-reached; busctl --user status >/dev/null 2>&1 && echo sdbus-reached; echo end'
+if [ "$(bash -c "$bus_probe")" = $'libdbus-reached\nsdbus-reached\nend' ]; then
+  for m in 1G 0; do
+    out=$("$job_run" --name no-bus --memory "$m" -- bash -c "$bus_probe" 2>/dev/null)
+    [ "$out" = end ] && ok "a job (--memory $m) cannot reach the user bus" \
+      || no "a job (--memory $m) cannot reach the user bus" "$out"
+  done
+  out=$("$job_run" --name nest-outer --memory 1G -- "$job_run" --name nest-inner --memory 100M -- bash -c "$own_cap" 2>&1)
+  [ "$out" = "$((100 * 1024 * 1024)) 0" ] && ok "a job-run inside a job still caps with the bus out of reach" \
+    || no "a job-run inside a job still caps with the bus out of reach" "$out"
+  # The cap probe runs without the bus too, or it could pass over the bus while
+  # the launch, denied it, fails.
+  mkdir -p "$tmp/seebus"
+  printf '#!/bin/sh\necho "$DBUS_SESSION_BUS_ADDRESS" >> %s\nexec %s "$@"\n' "$tmp/bus-seen" "$(type -P systemd-run)" > "$tmp/seebus/systemd-run"
+  chmod +x "$tmp/seebus/systemd-run"; : > "$tmp/bus-seen"
+  PATH="$tmp/seebus:$PATH" "$job_run" --name see-bus --memory 100M -- true >/dev/null 2>&1
+  [ "$(sort -u "$tmp/bus-seen")" = unix:path=/nonexistent ] && [ "$(wc -l < "$tmp/bus-seen")" = 2 ] \
+    && ok "the cap probe and the launch both run without the bus" \
+    || no "the cap probe and the launch both run without the bus" "$(cat "$tmp/bus-seen")"
+else
+  no "the suite itself reaches the user bus, so the no-bus cases can run" "$(bash -c "$bus_probe")"
+fi
 
 # The scope changes nothing about the command: its words and a missing program.
 out=$("$job_run" --name literal -- printf '%s|' '$HOME' '${PATH}' '$$' '%h' 'a b' '' 2>&1)

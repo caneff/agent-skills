@@ -9,9 +9,17 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ledger_schema import AXIS_TYPES, MUTATION_OUTCOMES, MUTATION_TYPES, TOKEN_KINDS
 
-# A mutant killed at its time limit (#1854): the status file says `red (timeout)`; the row's
-# outcome is `red`, and `timeout: true` records why.
-TIMEOUT_WORD = "red (timeout)"
+# A mutant killed at its time limit (#1854) or its memory cap (#2904): the status file says
+# `red (timeout)` or `red (oom)`; the row's outcome is `red`, and `timeout: true` or `oom: true`
+# records why. The value is the row key and the reason a test name may be missing.
+KILL_WORDS = {
+    "red (timeout)": (
+        "timeout",
+        "killed at the time limit before any test named itself",
+    ),
+    "red (oom)": ("oom", "killed at the memory cap before any test named itself"),
+}
+_KILL_REASONS = dict(KILL_WORDS.values())
 
 
 _MUTATION_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -45,7 +53,7 @@ def _unknown_field(reason: str) -> dict:
     return {"status": "unknown", "reason": reason}
 
 
-def failing_test_of(output: str | None, timed_out: bool = False) -> dict:
+def failing_test_of(output: str | None, killed_by: str | None = None) -> dict:
     """The failing test a red mutation's captured output names, as a status record: its `name`,
     or `unknown` with the reason. A red from a module that failed to load is told apart from an
     assertion by its reason, so it never reads as a test that caught the mutation."""
@@ -60,16 +68,18 @@ def failing_test_of(output: str | None, timed_out: bool = False) -> dict:
     for pat in _FAILING_TEST_RES:
         if m := pat.search(output):
             return {"status": "known", "name": m.group(1).strip()}
-    if timed_out:
-        return _unknown_field("killed at the time limit before any test named itself")
+    if killed_by in _KILL_REASONS:
+        return _unknown_field(_KILL_REASONS[killed_by])
     return _unknown_field("the output names no failing test")
 
 
-def _failing_test_field(outcome: str, output: str | None, timed_out: bool) -> dict:
+def _failing_test_field(
+    outcome: str, output: str | None, killed_by: str | None
+) -> dict:
     """A new mutation row's `failing_test`: read from the output for a red, not-applicable for
     a green, unknown when the outcome is."""
     if outcome == "red":
-        return failing_test_of(output, timed_out)
+        return failing_test_of(output, killed_by)
     if outcome == "green":
         return {"status": "not-applicable", "reason": "only a red names a failing test"}
     return _unknown_field("the mutation's outcome is unknown")
@@ -141,12 +151,15 @@ def decode_status(text: str) -> str:
     return word if word in MUTATION_OUTCOMES else "unknown"
 
 
-def read_status(text: str) -> tuple[str, bool]:
-    """A status file's (outcome, timed_out): the witness check writes `red (timeout)` for a
-    mutant killed at its time limit (#1854), which is outcome `red` with `timeout: true`."""
-    if text.strip() == TIMEOUT_WORD:
-        return "red", True
-    return decode_status(text), False
+def read_status(text: str) -> tuple[str, str | None]:
+    """A status file's (outcome, killed_by): the witness check writes `red (timeout)` or
+    `red (oom)` for a mutant killed at its time limit (#1854) or memory cap (#2904), which is
+    outcome `red` with killed_by `timeout` or `oom`, the row key set true. Any other word,
+    `unknown (no memory)` included, goes through `decode_status`."""
+    word = text.strip()
+    if word in KILL_WORDS:
+        return "red", KILL_WORDS[word][0]
+    return decode_status(text), None
 
 
 def _finite_nonneg(text) -> float | None:

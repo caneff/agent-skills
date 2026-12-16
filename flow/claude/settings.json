@@ -363,6 +363,11 @@
             "type": "command",
             "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/worker-dirty-stop.sh",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/dirty-sha-stop.sh",
+            "timeout": 10
           }
         ]
       }

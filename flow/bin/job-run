@@ -14,7 +14,7 @@ AWAIT_INTERVAL=${JOB_RUN_AWAIT_INTERVAL:-15}
 MAX_AWAIT=7200
 DEFAULT_TIMEOUT=3600
 KILL_GRACE=${JOB_RUN_KILL_GRACE:-5}
-DEFAULT_MEMORY=4G
+DEFAULT_MEMORY=2560M
 
 die() { echo "job-run: $*" >&2; exit 1; }
 
@@ -356,7 +356,7 @@ if [ -n "$unit" ]; then
   [ -n "$(type -P -- "${HARD[0]}")" ] || HARD=(bash -c '"$@"' job-run "${HARD[@]}")
   HARD=("${SCOPE[@]}" --unit="$unit" -- "${HARD[@]}")
 fi
-"${HARD[@]}" > "$pipe" 2>&1 <&3 &
+DBUS_SESSION_BUS_ADDRESS=$NO_BUS "${HARD[@]}" > "$pipe" 2>&1 <&3 &
 child=$!
 exec 3<&-
 

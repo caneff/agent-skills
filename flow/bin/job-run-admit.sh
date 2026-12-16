@@ -21,6 +21,16 @@ prune() {
   return 0
 }
 
+# The job's user-bus address, one that reaches nothing (#2896). Over the bus a
+# Chromium asks systemd for a scope of its own and leaves the job's cap. Unset
+# is not enough: libdbus and sd-bus then fall back to $XDG_RUNTIME_DIR/bus.
+# systemd-run and systemctl --user reach the manager through its private
+# socket, so a job-run inside the job still caps. The launch and require_cap's
+# probe both set it as a prefix, never through a function: a backgrounded
+# function is a subshell, and the job's pid must be the job's own (#2896).
+# shellcheck disable=SC2034 # read by job-run's launch
+NO_BUS=unix:path=/nonexistent
+
 # Asks the kernel what a capped scope really holds: a box with no delegated
 # memory controller accepts the property and enforces nothing. The cap must be
 # read in a cgroup of its own, since a caller that is itself a capped job would
@@ -28,7 +38,7 @@ prune() {
 require_cap() {
   local got own
   own=$(sed -n 's/^0:://p' /proc/self/cgroup)
-  got=$("${SCOPE[@]}" -- sh -c 'g=$(sed -n "s/^0:://p" /proc/self/cgroup); cat "/sys/fs/cgroup$g/memory.max" "/sys/fs/cgroup$g/memory.swap.max"; echo "$g"' 2>&1)
+  got=$(DBUS_SESSION_BUS_ADDRESS=$NO_BUS "${SCOPE[@]}" -- sh -c 'g=$(sed -n "s/^0:://p" /proc/self/cgroup); cat "/sys/fs/cgroup$g/memory.max" "/sys/fs/cgroup$g/memory.swap.max"; echo "$g"' 2>&1)
   [ "${got%$'\n'*}" = "$cap"$'\n0' ] && [ "${got##*$'\n'}" != "$own" ] \
     || die "cannot cap this job's memory at $memory (systemd-run --user --scope answered: ${got//$'\n'/ }). To run it uncapped, pass --memory 0"
 }

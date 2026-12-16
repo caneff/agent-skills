@@ -102,11 +102,15 @@ The clock runs while the job is paused (SIGSTOP), so a hunt reprioritised that
 way still counts toward its limit.
 
 Each job runs in its own `systemd-run --user --scope` cgroup with a memory cap
-and no swap (#2367): DEFAULT_MEMORY (4G), set per run with `--memory <n>M|<n>G`
-or for the shell with $JOB_RUN_MEMORY; `0` means no cap. The cap covers the
-job and every process under it. Over it, the kernel kills, the whole scope is
-stopped and the run records `cause=memory`. The stop is not instant, so a job
-that still exits 0 records `cause=exit` with a note naming the kill. A cap, not `ulimit -v`: that one is
+and no swap (#2367): DEFAULT_MEMORY (2560M), set per run with
+`--memory <n>M|<n>G` or for the shell with $JOB_RUN_MEMORY; `0` means no cap.
+The cap covers the job and every process under it, the browsers it starts
+included: size
+`--memory` for them too. The job's DBUS_SESSION_BUS_ADDRESS reaches nothing
+(#2896; why: beside NO_BUS in job-run-admit.sh), so a job never gets the user
+bus; a job-run inside it still caps. Over the cap, the kernel kills, the whole
+scope is stopped and the run records `cause=memory`. The stop is not instant,
+so a job that still exits 0 records `cause=exit` with a note naming the kill. A cap, not `ulimit -v`: that one is
 per process and counts address space, which node and others reserve freely.
 
 A launch is refused when its cap, plus what each live run may still claim (its
