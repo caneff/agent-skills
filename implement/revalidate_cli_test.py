@@ -94,6 +94,30 @@ def test_command_replaces_the_resolved_one(world):
     assert (world.repo / "extra.txt").exists()
 
 
+def test_an_extra_run_merges_nothing_and_says_it_was_an_extra_run(world):
+    seam(world, "false")
+    world.origin_commit("elsewhere.py", "z = 3\n")
+    before = head(world)
+    got = world.run(SCRIPT, "--extra", "touch extra.txt")
+    assert got.returncode == 0, got.stdout + got.stderr
+    assert head(world) == before
+    assert got.stdout.splitlines()[-1] == f"Extra run green at: {before}"
+
+
+def test_a_record_that_cannot_be_closed_does_not_replace_the_verdict(world):
+    cache = world.tmp / "runs"
+    runfile.start("run-t", 5, None, root=str(cache), repo=str(world.repo))
+    runfile.clump("run-t", [7], str(world.repo), "abc", root=str(cache))
+    got = world.run(
+        SCRIPT,
+        *["--run", "run-t", "--clump", "7", "--extra", f"rm {cache}/run-t.json"],
+        SPEC_RUN_CACHE_DIR=str(cache),
+    )
+    assert got.returncode == 0, got.stdout + got.stderr
+    assert "job record still open" in got.stdout
+    assert got.stdout.splitlines()[-1] == f"Extra run green at: {head(world)}"
+
+
 def test_the_job_is_declared_while_it_runs_and_closed_after(world):
     cache = world.tmp / "runs"
     runfile.start("run-t", 5, None, root=str(cache), repo=str(world.repo))

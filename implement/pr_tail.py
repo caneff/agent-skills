@@ -21,7 +21,6 @@ branch. Exit 0 every step passed; 1 a step failed; 3 checks still running at
 import argparse
 import json
 import re
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -30,14 +29,15 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "common"))
 sys.path.insert(0, str(HERE.parent / "multi-axis-code-review"))
+sys.path.insert(0, str(HERE.parent / "implement-spec"))
 import pr_settle
 import review_cache
 import shellcmd
 import tracker as issue_tracker
+from clump_repo import recorded_base
+from holds import LoopError
 
-STEPS = ("stale", "gate", "push", "pr", "settle", "closes", "cleanup")
 CLOSE_READS = 3
-CLOSE_WAIT = 5.0
 
 
 class StepError(Exception):
@@ -47,14 +47,9 @@ class StepError(Exception):
 
 
 def script(args):
-    """`(status, stdout, stderr)` of a tool; one that did not start is a
-    failed step, never a status a caller could read as a pass."""
-    try:
-        done = subprocess.run(
-            args, capture_output=True, text=True, env=shellcmd.scrubbed_env()
-        )
-    except OSError as exc:
-        raise StepError(f"{args[0]} did not run: {exc}") from exc
+    """`(status, stdout, stderr)` of a tool that bounds its own wait; one that
+    did not start raises, never a status a caller could read as a pass."""
+    done = shellcmd.run(args, ok=None, timeout=None)
     return done.returncode, done.stdout.strip(), done.stderr.strip()
 
 
@@ -72,9 +67,10 @@ class Tail:
     def __init__(self, args):
         self.args = args
         self.branch = shellcmd.git(["branch", "--show-current"]).stdout.strip()
-        self.base = shellcmd.git(
-            ["config", f"branch.{self.branch}.base"], ok=(0, 1)
-        ).stdout.strip()
+        self.default = shellcmd.default_branch(".").removeprefix("origin/")
+        # '' unless dispatch recorded an integration branch: a slice.
+        base = recorded_base(".", self.branch) if self.branch else self.default
+        self.base = "" if base == self.default else base
         self.slug = shellcmd.origin_slug(".")
         self.body = args.body_file or str(
             review_cache.cache_dir_for(".") / f"pr-body-{min(args.ticket)}.md"
@@ -83,13 +79,17 @@ class Tail:
 
     def preflight(self):
         """What must hold before anything outward happens."""
-        default = shellcmd.default_branch(".").removeprefix("origin/")
-        if self.branch in ("", default) or self.branch == self.base:
+        if self.branch in ("", self.default, self.base):
             raise StepError(
                 f"refusing: `{self.branch or 'detached HEAD'}` is no work branch"
             )
         if not self.slug:
             raise StepError("refusing: origin is not a github.com repo")
+        # `git push` goes to the push URL, which may name another repo.
+        pushes = shellcmd.git(["remote", "get-url", "--push", "--all", "origin"])
+        for url in pushes.stdout.split():
+            if (shellcmd.url_slug(url) or "").lower() != self.slug.lower():
+                raise StepError(f"refusing: origin pushes to {url}, not {self.slug}")
         try:
             pr_settle.require_own_repo(self.slug)
         except pr_settle.SettleError as exc:
@@ -101,6 +101,7 @@ class Tail:
         for n in self.args.ticket:
             if not re.search(rf"^Closes #{n}[ \t]*\r?$", body, re.M):
                 raise StepError(f"{self.body} has no bare `Closes #{n}` line")
+        say("preflight", "pass")
 
     def stale(self):
         command = [sys.executable, str(HERE / "stale_refs.py")]
@@ -139,6 +140,12 @@ class Tail:
     def open_pr(self):
         found = issue_tracker.GhTracker(self.slug).open_prs(self.branch)
         if found:
+            into, wanted = found[0]["baseRefName"], self.base or self.default
+            if into != wanted:
+                raise StepError(
+                    f"{found[0]['url']} is already open into {into}, not {wanted}: "
+                    f"`gh pr edit {found[0]['number']} --base {wanted}`"
+                )
             self.pr = str(found[0]["number"])
             shellcmd.gh(
                 ["pr", "edit", self.pr, "--repo", self.slug, "--body-file", self.body]
@@ -179,7 +186,7 @@ class Tail:
         tracker = issue_tracker.GhTracker(self.slug)
         for attempt in range(CLOSE_READS):
             if attempt:
-                time.sleep(self.args.close_wait)
+                time.sleep(pr_settle.POLL_SECONDS)
             listed = tracker.pr_view(self.pr, "closingIssuesReferences")
             closing = closing_numbers(listed, self.slug)
             missing = [n for n in self.args.ticket if n not in closing]
@@ -229,36 +236,30 @@ def closing_numbers(listed, slug):
     return numbers
 
 
+STEPS = ("preflight", "stale", "gate", "push", "pr", "settle", "closes", "cleanup")
+
+
 def run_tail(args):
-    done = 0
+    step, tail = STEPS[0], None
     try:
-        tail = Tail(args)
-        tail.preflight()
-        for step, run in zip(
-            STEPS,
-            (
-                tail.stale,
-                tail.gate,
-                tail.push,
-                tail.open_pr,
-                tail.settle,
-                tail.closes,
-                tail.cleanup,
-            ),
-            strict=True,
-        ):
-            run()
-            done = STEPS.index(step) + 1
+        for step in STEPS:
+            if tail is None:
+                tail = Tail(args)
+                tail.preflight()
+            else:
+                getattr(tail, "open_pr" if step == "pr" else step)()
     except (
         StepError,
+        LoopError,
         shellcmd.CmdError,
         issue_tracker.TrackerError,
         review_cache.CacheDirError,
         json.JSONDecodeError,
     ) as exc:
-        say(STEPS[done], f"FAIL: {exc}")
-        if STEPS[done + 1 :]:
-            print(f"not run: {', '.join(STEPS[done + 1 :])}")
+        say(step, f"FAIL: {exc}")
+        left = STEPS[STEPS.index(step) + 1 :]
+        if left:
+            print(f"not run: {', '.join(left)}")
         return getattr(exc, "status", 1)
     return 0
 
@@ -274,7 +275,6 @@ def main(argv):
         help="go on past stale_refs hits, each named under Decisions made",
     )
     ap.add_argument("--checks-seconds", type=pr_settle.positive_seconds)
-    ap.add_argument("--close-wait", type=float, default=CLOSE_WAIT)
     return run_tail(ap.parse_args(argv))
 
 

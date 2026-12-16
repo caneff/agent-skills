@@ -231,9 +231,13 @@ No PR and no reviewer; Chris reads the log after.
   and see it fail — a test that passed with the fix reverted has shipped as
   proof of a fix it never checked. Commit the work first, then run every mutation through the
   witness check, one call for the whole list (#1969, #1708, #2866). Write the
-  mutations to a JSON file under `.scratch/`, each
-  `{"id": "<id>", "file": "<path>", "old": "<text, once>", "new": "<replacement>", "test": "<covering command>"}`
+  mutations to a JSON file under `.scratch/`, each entry shaped as here
   (`test` and `baseline_seconds` may sit on the call instead):
+
+  ```
+  {"id": "<id>", "file": "<path>", "old": "<text, once>",
+   "new": "<replacement>", "test": "<covering command>"}
+  ```
 
   ```
   bash ~/.agents/skills/multi-axis-code-review/witness-check.sh --list .scratch/mutations.json --worktree . --repo <repo> --ticket <n> --worker --baseline-seconds <s>
@@ -261,8 +265,13 @@ No PR and no reviewer; Chris reads the log after.
   The row records the mutated file, the sha256 of `--old` and, on a red, the
   failing test's name (#2114). Its token cost reads unknown until #2188 gives
   the worker a source for it. On a green, fix the test, then record what you
-  did with every green in one call, from a list of
-  `{"id": "<id>", "disposition": "strengthened|rewrote|accepted", "reason": "<why>", "sha": "<fixing commit, not for accepted>"}`:
+  did with every green in one call, from a list of entries (`sha` is the fixing
+  commit, left out for `accepted`):
+
+  ```
+  {"id": "<id>", "disposition": "strengthened|rewrote|accepted",
+   "reason": "<why>", "sha": "<sha>"}
+  ```
 
   ```
   bash ~/.agents/skills/multi-axis-code-review/witness-check.sh --dispose .scratch/dispositions-mutations.json --repo <repo> --ticket <n>

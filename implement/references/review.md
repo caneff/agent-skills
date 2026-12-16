@@ -105,8 +105,9 @@ round follows steps 2–3 below keyed on the spec number:
    or red, which you fix, commit and run again with the same call. A merge
    conflict is left in the tree: resolve it, commit, run it again. A resolver
    refusal names what the section lacks: send it to the controller and run
-   nothing on a guess. A scope or an extra run below is the same call with
-   `--command '<the command>'`. When, per the repo's
+   nothing on a guess. A scope below is the same call with `--command
+   '<command>'`, an extra run with `--extra '<command>'`, which runs on HEAD as
+   it is, with no merge, so the seam's sha still names the tip. When, per the repo's
    `AGENTS.md` § End-to-end seam, the repo scopes the run for this kind of
    change, that scope governs instead of this default, and the default
    applies only when the section names none (Chris's ruling 2026-10-14,

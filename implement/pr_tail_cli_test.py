@@ -17,7 +17,7 @@ def tail(world, *extra, body=BODY):
     if body is not None:
         path.write_text(body)
     args = ["--title", "t", "--ticket", "7", "--body-file", str(path)]
-    return world.run(SCRIPT, *args, "--close-wait", "0", *extra)
+    return world.run(SCRIPT, *args, *extra)
 
 
 def verdicts(got):
@@ -27,7 +27,7 @@ def verdicts(got):
 def test_every_step_prints_a_pass_and_the_pr_is_created_from_the_body(world):
     got = tail(world)
     assert got.returncode == 0, got.stdout + got.stderr
-    steps = ["stale", "gate", "push", "pr", "settle", "closes", "cleanup"]
+    steps = ["preflight", "stale", "gate", "push", "pr", "settle", "closes", "cleanup"]
     assert verdicts(got) == steps
     assert "FAIL" not in got.stdout
     assert world.remote_has("work")
@@ -89,8 +89,8 @@ def test_a_stale_reference_stops_unless_it_is_acknowledged(world):
 @pytest.mark.parametrize("body", [None, "no closing line\n", "`Closes #7`\n"])
 def test_a_body_that_closes_nothing_is_refused_before_the_push(world, body):
     got = tail(world, body=body)
-    assert got.returncode == 1 and "stale     FAIL:" in got.stdout, got.stdout
-    assert "body" in got.stdout
+    assert got.returncode == 1 and "preflight  FAIL:" in got.stdout, got.stdout
+    assert "body" in got.stdout and "not run: stale, gate" in got.stdout
     assert world.gh_calls("pr", "create") == []
     assert not world.remote_has("work")
 
@@ -135,3 +135,25 @@ def test_a_dry_run_that_reached_no_blocker_line_is_not_none(world):
     got = tail(world)
     assert got.returncode == 1 and "cleanup   FAIL:" in got.stdout, got.stdout
     assert "unknown" in got.stdout
+
+
+def test_a_reference_to_another_repos_issue_does_not_close_ours(world):
+    ref = {"number": 7, "repository": {"name": "other", "owner": {"login": "o"}}}
+    world.gh["view"]["closingIssuesReferences"] = [ref]
+    got = tail(world)
+    assert got.returncode == 1 and "closes    FAIL:" in got.stdout, got.stdout
+
+
+def test_a_push_url_naming_another_repo_is_refused(world):
+    url = "ssh://git@github.com/someone/r.git"
+    sh(world.repo, "git", "remote", "set-url", "--push", "origin", url)
+    got = tail(world)
+    assert got.returncode == 1 and "origin pushes to" in got.stdout, got.stdout
+    assert not world.remote_has("work")
+
+
+def test_an_open_pr_into_another_base_is_not_reused(world):
+    world.gh["open_prs"] = [{"number": 9, "url": "u9", "baseRefName": "spec-1"}]
+    got = tail(world)
+    assert got.returncode == 1 and "pr        FAIL:" in got.stdout, got.stdout
+    assert world.gh_calls("pr", "edit") == []

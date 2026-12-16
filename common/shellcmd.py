@@ -10,6 +10,7 @@ import contextlib
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -54,9 +55,39 @@ def _run(cmd, ok, cwd, timeout):
         raise CmdError(f"{' '.join(cmd)}: timed out after {timeout}s") from None
     except OSError as e:
         raise CmdError(f"{' '.join(cmd)}: {e}") from None
-    if r.returncode not in ok:
+    if ok is not None and r.returncode not in ok:
         raise CmdError(f"{' '.join(cmd)}: {r.stderr.strip() or f'exit {r.returncode}'}")
     return r
+
+
+def run(cmd, ok=(0,), cwd=None, timeout=TIMEOUT):
+    """Any other command, with the same contract as `git`. `ok=None` hands back every exit
+    status for the caller to judge (one that never ran is still a CmdError), and `timeout=None`
+    is for a command that bounds its own wait."""
+    return _run(list(cmd), ok, cwd, timeout)
+
+
+def stream(cmd):
+    """`(exit status, output)` of `cmd`, stderr with stdout, each line passed through as it
+    comes. A TERM to this process reaches `cmd`, which may have a tree to remove. Main thread."""
+    with subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        errors="replace",
+        env=scrubbed_env(),
+    ) as proc:
+        previous = signal.signal(signal.SIGTERM, lambda *_: proc.terminate())
+        seen = []
+        try:
+            for line in proc.stdout:
+                sys.stdout.write(line)
+                sys.stdout.flush()
+                seen.append(line)
+        finally:
+            signal.signal(signal.SIGTERM, previous)
+    return proc.returncode, "".join(seen)
 
 
 def git(args, ok=(0,), cwd=None, timeout=TIMEOUT):
@@ -160,5 +191,10 @@ def origin_slug(repo):
     with dots in it (`a.b`) keeps them; only a trailing `.git` is dropped. A repo with no origin
     raises CmdError, so it is never reported as one whose origin is elsewhere."""
     url = git(["-C", repo, "remote", "get-url", "origin"]).stdout.strip()
+    return url_slug(url)
+
+
+def url_slug(url):
+    """`owner/name` of a github.com remote URL, or None."""
     m = _SLUG.search(url)
     return m.group(1) if m else None

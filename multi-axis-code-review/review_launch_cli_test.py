@@ -99,3 +99,16 @@ def test_an_empty_diff_prints_no_prompt(world):
     got = launch(world)
     assert got.returncode == 1
     assert "prompt:" not in got.stdout and "is empty" in got.stderr
+
+
+def test_a_ticket_that_renders_as_nothing_prints_no_prompt(world):
+    world.gh["issue"] = ""
+    got = launch(world)
+    assert got.returncode == 1 and "rendered as nothing" in got.stderr, got.stderr
+    assert "prompt:" not in got.stdout
+
+
+def test_an_unresolved_test_command_is_said(world):
+    got = launch(world)
+    assert got.returncode == 0, got.stdout + got.stderr
+    assert "test      no command in the correctness brief:" in got.stdout

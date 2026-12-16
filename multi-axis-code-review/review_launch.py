@@ -17,17 +17,20 @@ no prompt is printed: spawn none. Exit 2: a usage error.
 import argparse
 import re
 import shlex
-import subprocess
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 IMPLEMENT = HERE.parent / "implement"
+SPEC_RUN = HERE.parent / "implement-spec"
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(IMPLEMENT))
 sys.path.insert(0, str(HERE.parent / "common"))
+sys.path.insert(0, str(SPEC_RUN))
 import review_cache
 import shellcmd
+from clump_repo import recorded_base
+from holds import LoopError
 from ticket_render_program import FETCH_RE
 
 AXES = ("standards", "spec", "correctness")
@@ -38,25 +41,15 @@ class LaunchError(Exception):
     pass
 
 
-def run(args, cwd=None, ok=(0,)):
-    """`args`' completed process; a status outside `ok`, or no process, raises."""
-    try:
-        done = subprocess.run(args, cwd=cwd, capture_output=True, text=True)
-    except OSError as exc:
-        raise LaunchError(f"{args[0]} did not run: {exc}") from exc
-    if done.returncode not in ok:
-        said = (done.stderr or done.stdout).strip()
-        raise LaunchError(f"{' '.join(args[:4])} exited {done.returncode}: {said}")
-    return done
-
-
 def git(worktree, *args):
     return shellcmd.git(["-C", worktree, *args]).stdout.strip()
 
 
 def usage_gate():
     """`(status, line)`: 0 ok, 30 unread (still spawn), 20 capped."""
-    done = run([sys.executable, str(HERE / "claude-usage-gate.py")], ok=(0, 20, 30))
+    done = shellcmd.run(
+        [sys.executable, str(HERE / "claude-usage-gate.py")], ok=(0, 20, 30)
+    )
     return done.returncode, done.stdout.strip()
 
 
@@ -65,10 +58,7 @@ def base_ref(worktree):
     remote's default branch."""
     git(worktree, "fetch", "--quiet", "origin")
     branch = git(worktree, "branch", "--show-current")
-    recorded = shellcmd.git(
-        ["-C", worktree, "config", f"branch.{branch}.base"], ok=(0, 1)
-    ).stdout.strip()
-    return f"origin/{recorded}" if recorded else shellcmd.default_branch(worktree)
+    return f"origin/{recorded_base(worktree, branch)}"
 
 
 def render_ticket(worktree, tickets):
@@ -132,7 +122,7 @@ def capture(worktree, ticket, base):
             raise LaunchError(f"the capture block sets `{name}=<...>` {found} times")
     # The excludes the block built, for the command the brief carries.
     script += "printf 'pathspecs:%s\\n' \"${excludes[*]@Q}\"\n"
-    out = run(["bash", "-c", script], cwd=worktree).stdout.splitlines()
+    out = shellcmd.run(["bash", "-c", script], cwd=worktree).stdout.splitlines()
     stat = next((ln for ln in out if ln.startswith("captured: ")), None)
     specs = next(
         (ln[len("pathspecs:") :] for ln in out if ln.startswith("pathspecs:")), None
@@ -147,17 +137,16 @@ def capture(worktree, ticket, base):
 
 
 def test_command(worktree):
-    done = run(
+    """`(command, '')`, or `('', why)` when the seam section resolves none."""
+    done = shellcmd.run(
         [
-            sys.executable,
-            str(IMPLEMENT / "selector_check.py"),
-            "command",
-            "--root",
-            worktree,
+            *[sys.executable, str(IMPLEMENT / "selector_check.py")],
+            *["command", "--root", worktree],
         ],
         ok=(0, 1),
     )
-    return done.stdout.strip()
+    command = done.stdout.strip()
+    return command, "" if command else done.stderr.strip()
 
 
 def render(args, axis, shared):
@@ -173,7 +162,7 @@ def render(args, axis, shared):
     ):
         for value in values:
             argv += [flag, value]
-    return run(argv).stdout.strip()
+    return shellcmd.run(argv).stdout.strip()
 
 
 def launch(args):
@@ -189,7 +178,10 @@ def launch(args):
     patch, stat, command = capture(worktree, ticket, base)
     print(f"spec      {args.spec_path}")
     print(f"capture   {patch}; {stat}")
-    args.test_command = args.test_command or test_command(worktree)
+    if not args.test_command:
+        args.test_command, why = test_command(worktree)
+        if why:
+            print(f"test      no command in the correctness brief: {why}")
     shared = ["--repo", review_cache.repo_for_checkout(worktree)]
     shared += ["--worktree", worktree, "--ticket", str(ticket), "--base", base]
     shared += ["--diff", patch, "--diff-command", command, "--capture-stat", stat]
@@ -223,7 +215,13 @@ def main(argv):
     args = ap.parse_args(argv)
     try:
         return launch(args)
-    except (LaunchError, review_cache.CacheDirError, shellcmd.CmdError, OSError) as exc:
+    except (
+        LaunchError,
+        LoopError,
+        review_cache.CacheDirError,
+        shellcmd.CmdError,
+        OSError,
+    ) as exc:
         print(f"review_launch: {exc}", file=sys.stderr)
         return 1
 
