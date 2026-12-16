@@ -95,6 +95,7 @@ test("a stalled wait turns the strip amber and a drain with no wait shows no str
   assert.match(renderStrip(waiting("build", true)), /class="strip stalled"/);
   assert.equal(renderStrip(null), "");
   assert.doesNotMatch(renderRow(row("a", 1)), /strip/);
+});
 
 test("the default order is live drains first, then most ready", () => {
   const live = { ...row("z", 0), drain: { ...drain([]), state: "running" } };
