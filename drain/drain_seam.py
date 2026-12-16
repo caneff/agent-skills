@@ -154,7 +154,7 @@ def skip_reason(ctx, head, body, main):
     return f"seam rerun skipped: {ctx.default} {main} is in the head {head}, worker's run at {head}"
 
 
-def seam(ctx, head, log, pr, body):
+def seam(ctx, head, log, pr, body, branch=""):
     """The merge's run, as `drain/CONTRACT.md` states it, on the PR head
     merged into current main in a throwaway worktree; returns the main sha
     it checked against. The command's own exit status is what comes out,
@@ -185,7 +185,7 @@ def seam(ctx, head, log, pr, body):
         except tracker.TrackerError:
             skipped = None
     if not skipped:
-        per_change_run(ctx, head, main, log, pr)
+        per_change_run(ctx, head, main, log, pr, branch)
     if owed is None:
         owed = extra_runs_owed(ctx, main, head, body, judge_log)
     for i, command in enumerate(owed, 1):
@@ -194,7 +194,7 @@ def seam(ctx, head, log, pr, body):
     return main
 
 
-def per_change_run(ctx, head, main, log, pr):
+def per_change_run(ctx, head, main, log, pr, branch=""):
     """The per-change command on `head` merged into `main`."""
     state = shlex.quote(str(Path(log).with_suffix("")) + "-selector.json")
     tool = (
@@ -208,7 +208,22 @@ def per_change_run(ctx, head, main, log, pr):
         f"printf '{RUNNING}%s\\n' \"$cmd\"; "
         'sh -c "$cmd"'
     )
-    run_on_merged(ctx, "seam", cmd, log, head, main)
+    try:
+        run_on_merged(ctx, "seam", cmd, log, head, main)
+    finally:
+        if live_gate_ran(log):
+            drain_shell.say_where("step", "live gate", branch)
+
+
+def live_gate_ran(log):
+    """Whether the command's own output (`log`) says its live gate ran: a line starting
+    `live gate`. Nothing else names the step, so a repo whose command prints no such line
+    has only the seam (`drain/CONTRACT.md` § Progress lines)."""
+    try:
+        text = Path(log).read_text(errors="replace")
+    except OSError:
+        return False
+    return any(x.lower().startswith("live gate") for x in text.splitlines())
 
 
 def run_on_merged(ctx, what, cmd, log, head, main):

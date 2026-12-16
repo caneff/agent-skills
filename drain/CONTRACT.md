@@ -258,3 +258,31 @@ ticket only the PR closes, so a failed build never relabels another session's
 claim. Only
 repos whose origin owner is the `gh` login or on the owned-owners list
 (`common/owners.py`, #2005).
+
+## Progress lines
+
+Drain writes where it is and what it waits for, so a reader (the drain board, `/drain status`,
+a session) can tell a slow drain from a stuck one. Two forms, each one line through
+`drain_shell.say_where`:
+
+```
+step: <step> <branch>[  until <UTC> (<limit>)]
+worker: <state> <branch>[  until <UTC> (<limit>)]
+```
+
+`<branch>` is the bundle's worker branch (`implement-<n>` or `spec-<n>`). `<UTC>` is an absolute
+time, `YYYY-MM-DDTHH:MM:SSZ`; `until` appears only where a deadline applies, after two spaces.
+
+- `step:` is written once on entering a step, and a step drain never reaches writes nothing. The
+  steps, with the deadline each carries: `choose` (`chooser limit`), `build` (`wall clock`, once
+  per wait on the worker), `PR checks` (`checks limit`), `seam` (`wall clock`), `live gate`,
+  `merge`, `deploy` (`deploy limit`, written only when the repo declares a deploy), `cleanup`.
+  `live gate` is written only when the seam command's own output has a line starting `live gate`;
+  it is written when the run returns, since drain reads that output then, and a run whose output
+  has no such line is `seam` only.
+- `worker:` is written when the worker's state changes as drain looks at it, never for a repeated
+  look at an unchanged state. The states: `working` (`wall clock`; also an idle worker with live
+  work in its workspace), `idle` and `blocked` (`idle grace, then nudge` for an idle worker not
+  yet prompted, `idle grace, then hand over` for a blocked or already-prompted one) and `PR up`
+  (no deadline). The `build` wait writes them, so each wait on a worker starts again from no
+  state said.
