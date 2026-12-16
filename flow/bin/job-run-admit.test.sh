@@ -36,8 +36,8 @@ line=$("$job_run" --status oom-tree)
   && ok "a child over the cap stops the whole job" \
   || no "a child over the cap stops the whole job" "rc=$rc $line $(cat "$tmp/oomt.out")"
 
-# Admission: the caps live runs have yet to use, plus the new one, must fit in
-# MemAvailable. The meminfo file is the one input faked.
+# Admission: the caps that live --await-memory runs have yet to use, plus the new
+# one, must fit in MemAvailable. The meminfo file is the one input faked.
 mem() { printf 'MemAvailable:   %s kB\n' "$(($1 * 1024))" > "$tmp/meminfo"; }
 admit() { JOB_RUN_MEMINFO="$tmp/meminfo" "$job_run" "$@" 2>&1; }
 
@@ -47,8 +47,23 @@ out=$(admit --name solo-big --memory 400M -- echo ran); rc=$?
   && ok "a cap past free memory is refused, creating no run" \
   || no "a cap past free memory is refused, creating no run" "rc=$rc out=$out"
 
+# #2988: only an --await-memory launch reserves. Any other live run adds nothing:
+# 600M of unused cap, 1000M free, and 500M more still starts.
 mem 1000
-"$job_run" --name holder --memory 600M -- sh -c 'echo started; sleep 6' >/dev/null 2>&1 &
+"$job_run" --name plain-holder --memory 600M -- sh -c 'echo started; sleep 6' >/dev/null 2>&1 &
+ppid_=$!
+await_started plain-holder
+out=$(admit --name beside-plain --memory 500M -- echo ran); rc=$?
+[ "$rc" = 0 ] && [ "$out" = ran ] \
+  && ok "a live run launched without --await-memory reserves nothing" \
+  || no "a live run launched without --await-memory reserves nothing" "rc=$rc out=$out"
+out=$(admit --name past-free --memory 1100M -- echo ran); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *"0M still claimable by live runs ( none)"* ]] \
+  && ok "a refusal lists no run that reserves nothing" \
+  || no "a refusal lists no run that reserves nothing" "rc=$rc out=$out"
+kill -TERM "$ppid_" 2>/dev/null; wait "$ppid_" 2>/dev/null
+
+"$job_run" --name holder --await-memory 30 --memory 600M -- sh -c 'echo started; sleep 6' >/dev/null 2>&1 &
 hpid=$!
 await_started holder
 out=$(admit --name second --memory 500M -- echo ran); rc=$?
@@ -63,9 +78,19 @@ kill -TERM "$hpid" 2>/dev/null; wait "$hpid" 2>/dev/null
 out=$(admit --name second --memory 500M -- echo ran); rc=$?
 [ "$rc" = 0 ] && ok "an ended run holds no reservation" || no "an ended run holds no reservation" "rc=$rc out=$out"
 
+# A name reused without the flag drops the earlier run's reservation.
+rm "$jobs_dir/holder/progress" # or await_started reads the earlier run's line
+"$job_run" --name holder --memory 600M -- sh -c 'echo started; sleep 6' >/dev/null 2>&1 &
+rpid=$!
+await_started holder
+out=$(admit --name beside-reused --memory 500M -- echo ran); rc=$?
+[ "$rc" = 0 ] && ok "a reused name launched without --await-memory reserves nothing" \
+  || no "a reused name launched without --await-memory reserves nothing" "rc=$rc out=$out"
+kill -TERM "$rpid" 2>/dev/null; wait "$rpid" 2>/dev/null
+
 # Memory a live job already holds is out of MemAvailable, so only its unused
 # headroom is reserved: 400M cap, ~250M held, 300M free admits another 100M.
-"$job_run" --name eater --memory 400M -- python3 -c 'import time; x = bytearray(250 * 1024 * 1024); print("started", flush=True); time.sleep(6)' >/dev/null 2>&1 &
+"$job_run" --name eater --await-memory 30 --memory 400M -- python3 -c 'import time; x = bytearray(250 * 1024 * 1024); print("started", flush=True); time.sleep(6)' >/dev/null 2>&1 &
 epid=$!
 await_started eater
 mem 300
@@ -208,7 +233,9 @@ line=$("$job_run" --status no-verdict)
   && ok "an unanswered OOM question is noted on a failed job" || no "an unanswered OOM question is noted on a failed job" "$line"
 
 # A live run whose recorded cap cannot be read is not a run holding nothing.
-pid=$(start_bg garbled)
+"$job_run" --name garbled --await-memory 30 -- sh -c 'echo started; sleep 5' >/dev/null 2>&1 &
+pid=$!
+await_started garbled
 echo junk > "$jobs_dir/garbled/memory"
 out=$("$job_run" --name beside-garbled -- echo ran 2>&1); rc=$?
 [ "$rc" = 1 ] && [[ "$out" == *garbled/memory* ]] \

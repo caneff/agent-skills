@@ -88,7 +88,7 @@ refuse_uncapped() {
   exit 2
 }
 
-# What a live run may still claim: its cap less the anonymous memory it already
+# What a live --await-memory run may still claim: its cap less the anonymous memory it already
 # holds, which MemAvailable no longer counts. A scope that cannot be read holds
 # nothing, so the whole cap stays reserved.
 unclaimed() { # unclaimed <run dir>
@@ -103,8 +103,11 @@ unclaimed() { # unclaimed <run dir>
 
 # Measures what admission compares: free memory, what live runs can still claim
 # (reserved) and who holds it (held). Sets all three in the caller's scope, so a
-# caller declares them local. A run waiting for memory has no `memory` file yet,
-# so it is never among them.
+# caller declares them local. Only a run launched with --await-memory reserves
+# (#2988): those are the heavy jobs that must not all grow to their caps at
+# once. Drains, board and serve runs never grow towards theirs, and what they
+# really use is already out of MemAvailable. A run waiting for memory has no
+# `memory` file yet, so it is never among them.
 admit_measure() {
   local d left
   reserved=0 held=""
@@ -112,7 +115,7 @@ admit_measure() {
   free=$((free * 1024))
   for d in "$jobs_dir"/*/; do
     d=${d%/}
-    [ -s "$d/memory" ] && [ ! -e "$d/exit" ] && alive "$d" || continue
+    [ -e "$d/awaits" ] && [ -s "$d/memory" ] && [ ! -e "$d/exit" ] && alive "$d" || continue
     left=$(unclaimed "$d") || exit 1
     reserved=$((reserved + left))
     held="$held ${d##*/}($((left >> 20))M)"
@@ -129,7 +132,8 @@ admit_refusal() {
 # hold a directory before it launches: the previous run's files go, then what a
 # reader pairs with the pid lands. A wait's progress lines stay (`waited`).
 reset_record() {
-  rm -f "$dir/exit" "$dir/pid" "$dir/group" "$dir/launcher" "$dir/timed_out" "$dir/memory" "$dir/unit" "$dir/serve" "$dir/url" "$dir/published" "$dir/stop" "$dir/waiting"
+  rm -f "$dir/exit" "$dir/pid" "$dir/group" "$dir/launcher" "$dir/timed_out" "$dir/memory" "$dir/unit" "$dir/serve" "$dir/url" "$dir/published" "$dir/stop" "$dir/waiting" "$dir/awaits"
+  [ -n "$await" ] && : > "$dir/awaits"
   [ "$waited" = 1 ] || : > "$dir/progress"
   printf '%s\n' "${CLAUDE_CODE_SESSION_ID:-}" > "$dir/session"
   [ -n "$group" ] && printf '%s\n' "$group" > "$dir/group"
