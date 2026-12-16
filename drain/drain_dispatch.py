@@ -221,20 +221,39 @@ def via_host(text):
     )
 
 
+def forward_prompt(run, tickets=()):
+    """What both host briefs say about a stray nested-agent report (#3001,
+    docs/research/2026-12-16-nested-agent-report-routing.md): scoped to this
+    bundle's run file so earlier handed-over or deferred clumps never take it."""
+    scope = (
+        " for " + ", ".join(f"#{n}" for n in sorted(tickets))
+        if tickets
+        else f" for run `{run}`"
+    )
+    return (
+        f"A report{scope} from any agent other than your worker is your worker's: "
+        "`SendMessage` it whole to the worker's agent id "
+        f"(`python3 ~/.agents/skills/implement-spec/runfile.py show {run}` lists it), "
+        "then end your turn."
+    )
+
+
 def host_prompt(ctx, bundle, model, worker_prompt):
     """What the host session is handed for a bundle: the dispatcher's steps 3 and 4
     (`implement/references/dispatch.md`), which `implement-dispatch --subagent` leaves to the
     session, and nothing else."""
+    run = run_id(min(bundle))
     tickets = ",".join(str(n) for n in sorted(bundle))
     return (
         "Unattended drain, no controller above you: you host this bundle's worker. "
         'Step 1: make one Agent call with isolation "worktree", run_in_background true, '
         f"model {model} and exactly this prompt:\n<<<\n{worker_prompt}\n>>>\n"
         "Step 2: read the new worktree off `git worktree list` (`.claude/worktrees/agent-<agent id>`), "
-        f"then run `python3 ~/.agents/skills/implement-spec/runfile.py clump {run_id(min(bundle))} "
+        f"then run `python3 ~/.agents/skills/implement-spec/runfile.py clump {run} "
         f"--tickets {tickets} --agent <agent id> --workspace <that worktree>`. "
         "Step 3: end your turn. The worker's return wakes you; do nothing then but end the turn "
-        "again, since drain reads the run file and the PR and merges. Ask nobody."
+        "again, since drain reads the run file and the PR and merges. One exception. "
+        f"{forward_prompt(run, bundle)} Ask nobody."
     )
 
 

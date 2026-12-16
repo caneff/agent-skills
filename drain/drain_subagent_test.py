@@ -9,6 +9,7 @@ from pathlib import Path
 
 import drain_claims
 import drain_errors
+import drain_host
 import drain_worker
 import pytest
 import runfile
@@ -20,6 +21,9 @@ def run_file(sb, anchor=1):
     return json.loads(
         Path(sb.env["SPEC_RUN_CACHE_DIR"], f"drain-{anchor}.json").read_text()
     )
+
+
+LOST = {"HERDR_GONE": "1", "PR_ON_PROMPT": "1"}
 
 
 def cleanups(sb):
@@ -61,7 +65,7 @@ def test_a_retried_bundle_reuses_its_run_file(sb):
 
 def test_a_restarted_host_starts_a_dead_worker_again_in_its_kept_worktree(sb):
     sb.write_state({1: {}})
-    r = sb.drain("--once", env={"HERDR_GONE": "1", "PR_ON_PROMPT": "1"})
+    r = sb.drain("--once", env=LOST)
     assert r.returncode == 0, r.stdout + r.stderr
     (text,) = [
         c[3]
@@ -75,6 +79,48 @@ def test_a_restarted_host_starts_a_dead_worker_again_in_its_kept_worktree(sb):
         f"runfile.py clump drain-1 --tickets 1 --agent <new agent id> --workspace {tree}"
         in text
     )
+
+
+@pytest.mark.parametrize(
+    ("env", "opening"),
+    [({}, "you host this bundle's worker"), (LOST, "started again")],
+    ids=["first prompt", "restarted host"],
+)
+def test_the_host_is_told_to_forward_a_stray_report_to_its_worker_3001(
+    sb, env, opening
+):
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env=env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    (text,) = [
+        c[3]
+        for c in sb.herdr_calls()
+        if c[:2] == ["agent", "prompt"] and opening in c[3]
+    ]
+    tail = text.rsplit(">>>", 1)[1]
+    assert (
+        "A report for #1 from any agent other than your worker is your worker's: "
+        "`SendMessage` it whole to the worker's agent id "
+        "(`python3 ~/.agents/skills/implement-spec/runfile.py show drain-1` lists it)"
+        in tail
+    ), "said in the host's own text, scoped to this bundle and its run file"
+    assert "runfile.py resume" not in tail, (
+        "forwarding reads this bundle's run file, not every unsettled clump in the repo"
+    )
+
+
+def test_a_restarted_host_without_a_clump_still_scopes_forwarding_to_its_run_3001(
+    ctx, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("SPEC_RUN_CACHE_DIR", str(tmp_path / "spec-run"))
+    ctx.log_dir = str(tmp_path / "logs")
+    text = drain_host.restart_text(ctx, 7)
+    assert (
+        "A report for run `drain-7` from any agent other than your worker is your worker's: "
+        "`SendMessage` it whole to the worker's agent id "
+        "(`python3 ~/.agents/skills/implement-spec/runfile.py show drain-7` lists it)"
+        in text
+    ), text
 
 
 def test_a_spec_parent_waits_for_a_spec_runs_slot_before_it_is_claimed_2152(sb):

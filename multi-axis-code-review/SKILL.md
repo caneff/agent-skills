@@ -81,7 +81,7 @@ On top of whatever the repo documents, the Standards axis always carries the sme
 Run the usage gate first (*A rate-limited axis did not run*, below): exit 20
 spawns nothing.
 
-Spawn all three with the plain `Agent` tool, `subagent_type: diff-reviewer`, fire-and-return: no `name`, not background, no teammate messaging. This is what makes the result reach *you* as the agent's completion notification — even when you yourself are a subagent of some other caller. A named background teammate parks its report for `SendMessage`/`ListAgents` instead, and when you're a subagent nothing is polling for that: the report idles or lands nowhere.
+Spawn all three with the plain `Agent` tool, `subagent_type: diff-reviewer`, fire-and-return: no `name`, no teammate messaging. This is what makes the result reach *you* as the agent's completion notification — even when you yourself are a subagent of some other caller, provided the reviewer never stops with a background shell of its own live (`docs/research/2026-12-16-nested-agent-report-routing.md`). A named background teammate parks its report for `SendMessage`/`ListAgents` instead, and when you're a subagent nothing is polling for that: the report idles or lands nowhere.
 
 Pass `model: opus` to all three. Review is Opus-tier and the user reads every line before merge, so a miss is caught downstream — do not let them inherit the session model.
 
@@ -100,9 +100,9 @@ outcome pre-assigned, because a verdict written into the brief is the verdict
 that comes back.
 
 **A reviewer does its own reading and running and spawns no nested subagent**,
-because a nested agent reports to the top-level session instead of its spawner
-and the work is lost; a task too large for one agent is reported as such and
-stopped. **A brief that asks an agent to run solves, builds or test gates on
+because deeper nesting risks uncounted subagent depth and misrouted reports if
+a child stops with a background shell live; a task too large for one agent is
+reported as such and stopped. **A brief that asks an agent to run solves, builds or test gates on
 this box states the worker count and a wall-clock ceiling**, because three
 reviewers each defaulting to 8 workers is 24 cores for one diff.
 
@@ -207,7 +207,7 @@ malformed window; a reset window is not unknown, it reads as 0% used): spawn,
 and say in the report that usage was unread; the 429 path above is what covers a limit hit mid-round. The cache is
 account-wide, so any live session's status line feeds it.
 
-**Wait for every axis.** Each reviewer ends with a completion notification; do nothing with the round until every one you spawned has arrived. Never send a reviewer a "report now" or "wrap up" message — a reviewer hurried mid-pass returns what it has and its unread work is the round's biggest cost (agent-skills #732: eight finder reports, none read). Only when an axis's notification has arrived empty *and* its fallback file is absent do you report that axis in step 5 as `## Standards — NO REPORT RECEIVED` (or `## Spec — …`, `## Correctness — …`); a reviewer that is merely slow is waited on, not replaced.
+**Wait for every axis.** Each reviewer ends with a completion notification; do nothing with the round until every one you spawned has arrived. Never send a reviewer a "report now" or "wrap up" message — a reviewer hurried mid-pass returns what it has and its unread work is the round's biggest cost (agent-skills #732: eight finder reports, none read). A subagent worker (`--controller subagent`) getting an empty or `is waiting on its own background work` notice while the report file is still absent pauses for its spawner to forward the stray report (`implement/references/controller-variants.md` § Controller variants) instead of reporting `NO REPORT RECEIVED`. Otherwise, only when an axis's notification has arrived empty *and* its fallback file is absent do you report that axis in step 5 as `## Standards — NO REPORT RECEIVED` (or `## Spec — …`, `## Correctness — …`); a reviewer that is merely slow is waited on, not replaced.
 
 **A second round** of the same ticket has its own file names, continued ids and ledger row: [`references/sidecar.md`](references/sidecar.md) § Running a second round.
 

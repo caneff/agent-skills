@@ -96,16 +96,22 @@ checkout and never in a copy of it, since a byte copy of a linked worktree
 shares the checkout's index, so a staged mutation lands in the real
 repository.
 
-**Run `witness-check.sh` in the foreground, never `run_in_background`** (#1921).
-A backgrounded run whose completion notice never arrives leaves you waiting on
-nothing, and the whole review wave behind you. The Bash tool's own `timeout`
-(its maximum, 600000 ms) is your ceiling. The script's per-mutant limit (240 s
+**Run every command in the foreground, never `run_in_background`** (#1921, #3001).
+If you stop while a background shell of yours is live, your report goes to the
+top session instead of the worker waiting for it; a hook denies the call. A
+foreground call that outlives its `timeout` is moved to the background too: if
+one is, find the timed-out shell or `witness-check.sh` PID via a separate `ps`
+call (`flow/claude/SHELL-SAFETY.md` § Killing a process), send `kill -TERM`
+(never `kill -9`, so `witness-check.sh`'s cleanup trap removes its throwaway
+worktree and stops its children), and confirm with `ps` that the shell and its
+children have exited before you return. The Bash tool's own `timeout` (its
+maximum, 600000 ms) is your ceiling. The script's per-mutant limit (240 s
 by default, `--baseline-seconds` to scale it; see
 `multi-axis-code-review/references/witness.md`) ends one hung mutant inside it; calls beyond
 the slot bound wait for a free slot, so make calls x limit fit: pass a smaller
 `--baseline-seconds`, or split the calls across several Bash calls. Never pass
 `--timeout` beside `--baseline-seconds`: the script exits 2 and runs nothing.
 `--timeout` goes only in place of a baseline. A
-run that still exceeds the ceiling is not waited on: record `witness not run
-(timeout)` for those mutations in your report, rate nothing from them, and
-finish the rest of the review.
+run that still exceeds the ceiling is not waited on: stop it as above, record
+`witness not run (timeout)` for any affected mutations in your report, rate
+nothing from them, and finish the rest of the review.

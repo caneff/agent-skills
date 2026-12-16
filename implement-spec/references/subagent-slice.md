@@ -29,7 +29,9 @@ in-progress --add-label ready-for-agent --remove-assignee @me` (a
   PRE_REPORT_TREE_ONLY=1 bash ~/.agents/skills/implement/pre-report-gate.sh
   HEAD`.
   Answers, findings and refusals (with the gate's own lines) reach it by
-  `SendMessage` to its agent id, which resumes it.
+  `SendMessage` to its agent id, which resumes it. So does a stray report
+  from a nested subagent the slice started
+  (`implement/references/controller-variants.md` § Controller variants).
 - **Merge and clean up.** Merge by `implement/references/merge.md`.
   Its slice substitutions apply. A returned subagent is already stopped, so
   step 4 waits for no idle notice, and `loop.py tail`

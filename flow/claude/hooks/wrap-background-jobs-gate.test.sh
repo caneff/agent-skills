@@ -162,5 +162,29 @@ got=$(fire withjr "$wc_chain"); body=${got#*|}
   && ok "a background witness-check.sh run after && is denied" \
   || no "a background witness-check.sh run after && is denied" "$body"
 
+# #3001: a review axis (agent_type diff-reviewer) that stops with a background
+# shell live reports to the top session, not to the worker that started it.
+rv_bg=$(printf '%s' "$bg" | jq -c '. + {agent_id: "a-rev", agent_type: "diff-reviewer"}')
+got=$(fire withjr "$rv_bg"); rc=${got%%|*}; body=${got#*|}
+[ "$rc" = 0 ] && [ "$(printf '%s' "$body" | jq -r '.hookSpecificOutput.permissionDecision' 2>/dev/null)" = deny ] \
+  && printf '%s' "$body" | jq -r '.hookSpecificOutput.permissionDecisionReason' | grep -q 'foreground' \
+  && [ "$(printf '%s' "$body" | jq -r '.hookSpecificOutput.updatedInput // "none"')" = none ] \
+  && ok "a reviewer's background call is denied, naming the foreground" \
+  || no "a reviewer's background call is denied, naming the foreground" "rc=$rc $body"
+got=$(fire nojr "$rv_bg"); body=${got#*|}
+[ "$(printf '%s' "$body" | jq -r '.hookSpecificOutput.permissionDecision' 2>/dev/null)" = deny ] \
+  && ok "the reviewer deny does not depend on job-run being installed" \
+  || no "the reviewer deny does not depend on job-run being installed" "$body"
+rv_fg=$(printf '%s' "$fg" | jq -c '. + {agent_id: "a-rev", agent_type: "diff-reviewer"}')
+got=$(fire withjr "$rv_fg"); rc=${got%%|*}; body=${got#*|}
+[ "$rc" = 0 ] && [ -z "$body" ] \
+  && ok "a reviewer's foreground call produces no output" \
+  || no "a reviewer's foreground call produces no output" "rc=$rc $body"
+worker_bg=$(printf '%s' "$bg" | jq -c '. + {agent_id: "a-worker", agent_type: "general-purpose"}')
+got=$(fire withjr "$worker_bg"); body=${got#*|}
+printf '%s' "$body" | jq -r '.hookSpecificOutput.updatedInput.command // ""' | grep -q '^job-run ' \
+  && ok "a worker subagent's background call is wrapped, not denied" \
+  || no "a worker subagent's background call is wrapped, not denied" "$body"
+
 [ "$fails" = 0 ] && echo "ALL PASS"
 exit "$fails"

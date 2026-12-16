@@ -54,7 +54,7 @@ order:
    --tickets <tickets> --agent <agent id> --workspace <that worktree>`.
 
 The worker reports by returning, so end the turn; its return wakes you.
-Answers and findings follow the `subagent` paragraph of
+Answers, findings and a stray report follow the `subagent` paragraphs of
 `controller-variants.md`, and the merge follows `merge.md`; a returned
 subagent's cleanup line carries `--unlock-agent <agent id>`. Its "PR up"
 return is recorded on the clump by the `SubagentStop` hook
