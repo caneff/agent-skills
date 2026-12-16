@@ -13,8 +13,8 @@ for _dir in ("drain", "implement-spec", "implement", "common"):
     sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / _dir))
 
 import drain_config
-import drain_errors
 import drain_dispatch
+import drain_errors
 import drain_shell
 import drain_worker
 import frontier

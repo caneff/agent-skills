@@ -91,7 +91,7 @@ run ag1 $'PR up: https://x/pull/1\nSeam deferred at: 0123 | x'
 expect_pass "a PR up with Seam deferred at goes through"
 
 # The live path (#2583, review C1): the run file only as `runfile.py start` and
-# `clump` leave it, and the literal pr.md "PR up" block. Nothing has recorded
+# `clump` leave it, and the report block of implement/references/pr.md. Nothing has recorded
 # a PR when the worker stops, so the stop goes through on the report itself,
 # and the hook records the PR on the clump for cleanup to read.
 runfile="$here/../../../implement-spec/runfile.py"

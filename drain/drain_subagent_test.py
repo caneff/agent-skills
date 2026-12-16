@@ -27,7 +27,9 @@ def cleanups(sb):
     return path.read_text().splitlines() if path.exists() else []
 
 
-def test_a_merged_plain_bundle_records_its_pr_and_cleans_up_its_locked_subagent_worktree(sb):
+def test_a_merged_plain_bundle_records_its_pr_and_cleans_up_its_locked_subagent_worktree(
+    sb,
+):
     sb.write_state({1: {}})
     r = sb.drain("--once")
     assert r.returncode == 0, r.stdout + r.stderr
@@ -69,7 +71,10 @@ def test_a_restarted_host_starts_a_dead_worker_again_in_its_kept_worktree(sb):
     tree = str(Path(sb.repo, ".claude", "worktrees", "agent-a1"))
     assert f"Your workspace is {tree}, already on implement-1" in text
     assert "NO isolation" in text
-    assert f"runfile.py clump drain-1 --tickets 1 --agent <new agent id> --workspace {tree}" in text
+    assert (
+        f"runfile.py clump drain-1 --tickets 1 --agent <new agent id> --workspace {tree}"
+        in text
+    )
 
 
 def test_a_spec_parent_waits_for_a_spec_runs_slot_before_it_is_claimed_2152(sb):
@@ -120,7 +125,9 @@ def test_a_settled_clump_keeps_no_ticket(plain):
 def test_an_unreadable_run_file_keeps_its_ticket(plain):
     ctx, cache, _ = plain
     (cache / "drain-1.json").write_text("not json")
-    assert drain_claims.kept_workspace(ctx, 1, "ticket").startswith("(run file unreadable")
+    assert drain_claims.kept_workspace(ctx, 1, "ticket").startswith(
+        "(run file unreadable"
+    )
     assert drain_claims.anchors(ctx, [(1, "t", "ticket")]) == []
 
 
@@ -129,7 +136,7 @@ def test_an_unreadable_run_file_is_a_failed_look_not_a_quiet_worker(ctx, monkeyp
         drain_worker, "subagent_trees", lambda ctx: ({}, set(), "drain-1.json: bad")
     )
     monkeypatch.setattr(drain_worker.drain_dispatch, "agent_status", lambda a: "idle")
-    with pytest.raises(drain_errors.DrainError, match="drain-1.json: bad"):
+    with pytest.raises(drain_errors.DrainError, match=r"drain-1\.json: bad"):
         drain_worker.host_status(ctx, "repo-host", [1])
 
 

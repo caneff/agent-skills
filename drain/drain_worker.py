@@ -345,7 +345,9 @@ def wait_for_worker(
                 if outcome == "pr":
                     say_worker(branch, "PR up", told)
                 return outcome
-            if lost:  # its session may be resumed: start it again and wait on the new one
+            if (
+                lost
+            ):  # its session may be resumed: start it again and wait on the new one
                 restarted.add(agent)
                 drain_host.restart(ctx, bundle[0], spec)
                 stalled_since = None

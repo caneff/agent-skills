@@ -388,7 +388,9 @@ def dispatch(ctx, bundle):
     which = (["--clump"] if len(bundle) > 1 else []) + [str(n) for n in bundle]
     host = ensure_host(ctx)  # before the claim: a host that cannot start claims nothing
     root = runfile.env_root()
-    if not Path(runfile.path(run_id(bundle[0]), root)).exists():  # a retried bundle reuses its run
+    if not Path(
+        runfile.path(run_id(bundle[0]), root)
+    ).exists():  # a retried bundle reuses its run
         try:
             runfile.start(run_id(bundle[0]), repo=ctx.root, root=root)
         except runfile.RunFileError as exc:

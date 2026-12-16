@@ -32,6 +32,7 @@ nobody rather than looping. A `pr-up` record that fails is not retried: the
 stop still goes through.
 """
 
+import contextlib
 import json
 import re
 import sys
@@ -106,7 +107,7 @@ def ci_runs_slice_seam(found, message):
         from seam_declaration import ci_of
 
         return ci_of(found[0]["repo"])[0]
-    except Exception:  # noqa: BLE001 — unreadable holds, as before #2583
+    except Exception:  # unreadable holds, as before #2583
         return False
 
 
@@ -135,10 +136,8 @@ def record_pr_up(found, pr):
     effort."""
     run, clump = found
     if pr and not runfile.settled(clump) and clump.get("pr_up") != pr:
-        try:
+        with contextlib.suppress(OSError, ValueError, runfile.RunFileError):
             runfile.pr_up(run["run_id"], clump["tickets"][0], pr, runfile.env_root())
-        except (OSError, ValueError, runfile.RunFileError):
-            pass
 
 
 def main():
