@@ -54,9 +54,7 @@ one a session already runs, leaves its slices unbuilt, as a slice never is built
 a lone ticket. `drain` hands it to the host session with no chooser, since the spec's slices are
 its bundle: it runs `implement-dispatch --spec <n> --branch-only` (the integration branch), claims
 the spec under the claim lock, makes its `spec-<n>` workspace, and types the host session
-`/implement-spec <n> --slots 5 --controller "drain"`. Hosting a spec run is a stopgap: the #2356 map's
-build retires the spec controller session (#2865, ruling 4), so nothing here is built beyond that
-hand-over. A spec with no unblocked slice on the frontier (none at all, or every one blocked, a
+`/implement-spec <n> --slots 5 --controller "drain"`. This is a stopgap (#2865, ruling 4). A spec with no unblocked slice on the frontier (none at all, or every one blocked, a
 blocker in another repo included) never anchors: it is a `passed over:` line naming its blocked
 slices and their blockers, since its run would open with nothing to build and end idle with no
 PR (#1974). So does a spec with any open slice labelled `ready-for-human` or `needs-info`,
@@ -209,17 +207,7 @@ waits for it as for any run. That hand-over is the one try the resume gets: if i
 the drain (the bundle stays resumable, and counts toward no handoff), and a restarted run that then
 ends with no PR is handed over as any failed build is.
 
-**A lost host session** is started again, once per bundle's wait. A host that is gone while its
-bundle has no PR and no live work is no failed build the first time: `drain` ensures the host again,
-resuming the claude session it recorded for it (`claude --resume <id>`, kept under the log
-directory as `host-<owner>__<repo>.session`, written whenever drain finds or starts the host) and
-starting a fresh one in the same pane only when that session cannot be resumed, then prompts it
-with the run file `drain-<anchor>` to resume from (`runfile.py resume`) and, for a worker that died
-with the old session, the prompt that worker first had (kept as `<repo>-drain-<anchor>.prompt`); a
-spec parent's host is handed the spec run's brief again as a resumed run. It says `restarted:`,
-lists the restart under `What was tried:`, restarts the grace, and waits on. A host still there is
-never replaced: it is prompted as above. Gone again after that is a failed build. A herdr that
-cannot start the host stops the drain.
+A host session gone mid-bundle is started again once and handed the run file: [`HOST.md`](HOST.md).
 A PR whose settle fails only on a failed check first has that check's Actions runs
 re-run once (`gh run rerun <run> --failed`, #2403), since a runner fault (a failed apt
 fetch) is a red check with no code failure: drain logs `re-ran failed checks on <pr>: run
