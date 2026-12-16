@@ -1,7 +1,11 @@
 """The drain board's server: `127.0.0.1` only, port 4790 unless `DRAIN_BOARD_PORT` says
 otherwise. `GET /` is the page, `GET /page.mjs` its module, `GET /api/state` the state
-`GET /api/ticket?repo=&number=` a hovercard's ticket and `GET /api/file?path=` a file a Needs-you card links to (under the agent-jobs folder)."""
+`GET /api/events` the same state as a server-sent-events stream (an event on connect, then
+one whenever a drain's progress or exit file changes, and a slower refresh for the ticket
+counts), `GET /api/ticket?repo=&number=` a hovercard's ticket and `GET /api/file?path=` a file a
+Needs-you card links to (under the agent-jobs folder)."""
 
+import contextlib
 import json
 import mimetypes
 import os
@@ -31,6 +35,48 @@ def snapshot_state(cache):
     paths = {p for _, p in repos} | {j["repo"] for j in jobs if j["repo"]}
     counts = {p: cache.get(p) for p in sorted(paths)}
     return board_state.build(repos, jobs, counts, time.time(), board_queue.read())
+
+
+TICK_SECONDS = 1.0
+COUNTS_EVERY_SECONDS = 15.0
+
+
+def drain_files_signature():
+    """What changes when a drain writes: the drain folders and each progress and exit file's
+    mtime and size."""
+    sig = []
+    for folder in sorted(board_sources.jobs_dir().glob("drain-*")):
+        for name in ("progress", "exit"):
+            try:
+                st = (folder / name).stat()
+                sig.append((folder.name, name, st.st_mtime_ns, st.st_size))
+            except OSError:
+                sig.append((folder.name, name, None, None))
+    return sig
+
+
+def event_stream(cache, write, tick, counts_every):
+    """Call `write(text)` with one `data:` event on entry, then one each time the drain files
+    change (checked every `tick` seconds) or, every `counts_every` seconds, the state itself
+    has changed (the ticket counts). An unchanged state sends nothing. Ends when `write`
+    raises (the client dropped)."""
+    sig = drain_files_signature()
+    last = json.dumps(snapshot_state(cache))
+    write(f"data: {last}\n\n")
+    next_counts = time.monotonic() + counts_every
+    while True:
+        time.sleep(tick)
+        now = time.monotonic()
+        new_sig = drain_files_signature()
+        if new_sig == sig and now < next_counts:
+            continue
+        if now >= next_counts:
+            next_counts = now + counts_every
+        sig = new_sig
+        body = json.dumps(snapshot_state(cache))
+        if body != last:
+            last = body
+            write(f"data: {body}\n\n")
 
 
 def readable(raw):
@@ -92,6 +138,21 @@ def make_handler(cache, tickets):
                 return self.send(
                     200, json.dumps(snapshot_state(cache)), "application/json"
                 )
+            if route == "/api/events":
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+
+                def write(text):
+                    self.wfile.write(text.encode())
+                    self.wfile.flush()
+
+                with contextlib.suppress(OSError, ValueError):  # the client went away
+                    event_stream(
+                        cache, write, self.server.tick, self.server.counts_every
+                    )
+                return self.close_connection
             if route == "/api/ticket":
                 code, body = ticket_answer(query, tickets)
                 return self.send(code, json.dumps(body), "application/json")
@@ -135,12 +196,19 @@ def make_handler(cache, tickets):
     return Handler
 
 
-def make_server(port=None, cache=None, tickets=None):
+def make_server(
+    port=None,
+    cache=None,
+    tickets=None,
+    tick=TICK_SECONDS,
+    counts_every=COUNTS_EVERY_SECONDS,
+):
     port = int(os.environ.get("DRAIN_BOARD_PORT", 4790)) if port is None else port
     cache = cache or board_sources.CountsCache()
     server = ThreadingHTTPServer(
         ("127.0.0.1", port), make_handler(cache, tickets or board_sources.TicketCache())
     )
+    server.tick, server.counts_every = tick, counts_every
     server.token = secrets.token_urlsafe(24)  # put into the page; a POST must echo it
     keep_queue_moving(server)
     return server

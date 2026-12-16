@@ -2,6 +2,7 @@
 and a fake `gh` and `job-run` on PATH that answer from files."""
 
 import json
+import socket
 import threading
 import time
 import urllib.error
@@ -287,6 +288,171 @@ def test_a_request_with_a_foreign_host_is_refused(world, get):
         with pytest.raises(urllib.error.HTTPError) as err:
             urllib.request.urlopen(request)
         assert err.value.code == 403
+
+
+@pytest.fixture
+def events(world):
+    server = board_server.make_server(port=0, tick=0.05, counts_every=1000)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    conns, buffer = [], [b""]
+
+    def next_event(timeout=5):
+        """The next `data:` event's JSON; `socket.timeout` when none arrives in `timeout`."""
+        if not conns:  # connect on the first read, after the test built its world
+            sock = socket.create_connection(("127.0.0.1", server.server_address[1]))
+            sock.sendall(
+                f"GET /api/events HTTP/1.1\r\nHost: 127.0.0.1:{server.server_address[1]}\r\n\r\n".encode()
+            )
+            conns.append(sock)
+        conns[0].settimeout(timeout)
+        while b"\n\n" not in buffer[0].split(b"\r\n\r\n", 1)[-1]:
+            buffer[0] += conns[0].recv(65536)
+        event, _, buffer[0] = buffer[0].split(b"\r\n\r\n", 1)[-1].partition(b"\n\n")
+        return json.loads(event.decode().removeprefix("data: "))
+
+    yield next_event
+    for sock in conns:
+        sock.close()
+    server.shutdown()
+
+
+def test_the_event_stream_sends_the_state_on_connect_then_one_event_per_progress_change(
+    world, events
+):
+    world.drain(
+        "drain-beta",
+        world.repos["beta"],
+        [(stamp(0.1), "bundle started: #7 Fix  pane b")],
+        alive="alive drain-beta pid=1",
+    )
+    first = events()
+    assert row(first, "beta")["drain"]["bundle"]["tickets"] == [7]
+    with pytest.raises(socket.timeout):  # unchanged files: nothing arrives
+        events(timeout=0.5)
+    with (world.jobs / "drain-beta" / "progress").open("a") as f:
+        f.write(f"{stamp(0)} bundle ended: #7  merged  https://x/pull/9  abc\n")
+    second = events()
+    assert row(second, "beta")["drain"]["done"] == [7]
+    with pytest.raises(socket.timeout):
+        events(timeout=0.5)
+
+
+def ahead(minutes):
+    return (datetime.now(UTC) + timedelta(minutes=minutes)).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
+
+
+def wait_of(world, get, lines):
+    world.drain(
+        "drain-beta", world.repos["beta"], lines, alive="alive drain-beta pid=1"
+    )
+    return row(get(), "beta")["drain"]["wait"]
+
+
+@pytest.mark.parametrize(
+    ("line", "step", "words"),
+    [
+        ("step: choose x", "choose", "chooser"),
+        ("step: build implement-7", "build", "worker to build"),
+        ("step: PR checks implement-7", "PR checks", "checks"),
+        ("step: seam implement-7", "seam", "seam run"),
+        ("step: live gate implement-7", "live gate", "live gate"),
+        ("step: merge implement-7", "merge", "merge"),
+        ("step: deploy implement-7", "deploy", "deploy"),
+        ("step: cleanup implement-7", "cleanup", "cleanup"),
+    ],
+)
+def test_each_step_line_yields_its_step_and_a_sentence_naming_its_deadline(
+    world, get, line, step, words
+):
+    until = ahead(20)
+    w = wait_of(world, get, [(stamp(0.001), f"{line}  until {until} (wall clock)")])
+    local = time.strftime(
+        "%H:%M", time.localtime(board_server.board_state.epoch(until))
+    )
+    assert w["step"] == step and words in w["sentence"]
+    assert f"until {local} (wall clock)" in w["sentence"] and w["stalled"] is False
+
+
+def test_a_worker_line_after_the_step_line_is_what_the_sentence_waits_on(world, get):
+    w = wait_of(
+        world,
+        get,
+        [
+            (
+                stamp(0.002),
+                "step: build implement-7  until " + ahead(60) + " (wall clock)",
+            ),
+            (
+                stamp(0.001),
+                "worker: idle implement-7  until "
+                + ahead(5)
+                + " (idle grace, then nudge)",
+            ),
+        ],
+    )
+    assert (
+        w["step"] == "build"
+        and "idle" in w["sentence"]
+        and "idle grace" in w["sentence"]
+    )
+
+
+def test_a_step_with_no_deadline_says_so_and_never_goes_overdue(world, get):
+    w = wait_of(
+        world,
+        get,
+        [
+            (stamp(0.002), "step: build implement-7"),
+            (stamp(0.001), "worker: PR up implement-7"),
+        ],
+    )
+    assert "no deadline" in w["sentence"] and w["stalled"] is False
+
+
+def test_a_passed_deadline_sets_stalled(world, get):
+    old = "step: seam implement-7  until " + ahead(-5) + " (wall clock)"
+    assert wait_of(world, get, [(stamp(0.001), old)])["stalled"] is True
+
+
+def test_a_fresh_line_after_an_overdue_one_clears_stalled(world, get):
+    w = wait_of(
+        world,
+        get,
+        [
+            (
+                stamp(0.002),
+                "step: seam implement-7  until " + ahead(-5) + " (wall clock)",
+            ),
+            (stamp(0.001), "step: merge implement-7"),
+        ],
+    )
+    assert w["step"] == "merge" and w["stalled"] is False
+
+
+def test_thirty_quiet_minutes_set_stalled_even_with_a_deadline_ahead(world, get):
+    w = wait_of(
+        world,
+        get,
+        [
+            (
+                stamp(31 / 1440),
+                "step: build implement-7  until " + ahead(90) + " (wall clock)",
+            )
+        ],
+    )
+    assert w["stalled"] is True and "30 minutes" in w["sentence"]
+
+
+def test_a_finished_drain_has_no_wait(world, get):
+    world.drain(
+        "drain-beta",
+        world.repos["beta"],
+        [(stamp(0.1), "step: merge implement-7")],
+        exit_info={"rc": "0", "cause": "exit", "ended": stamp(0.1)},
+    )
+    assert row(get(), "beta")["drain"]["wait"] is None
 
 
 def test_ticket_returns_the_hovercard_fields_and_caches_the_lookup(
