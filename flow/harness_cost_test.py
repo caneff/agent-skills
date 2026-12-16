@@ -22,7 +22,7 @@ def write(path, text):
 def commit(repo, subject, date, files):
     for name, text in files.items():
         write(repo / name, text)
-    env = {**os.environ, **fixture_identity.env()}
+    env = {**os.environ, **fixture_identity.env(), "GIT_CONFIG_GLOBAL": os.devnull}
     env["GIT_AUTHOR_DATE"] = env["GIT_COMMITTER_DATE"] = f"{date}T12:00:00Z"
     for args in (["add", "-A"], ["commit", "-qm", subject]):
         subprocess.run(["git", "-C", str(repo), *args], check=True, env=env)
@@ -41,7 +41,8 @@ def settings():
 def repo(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull}
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, env=env)
     commit(
         repo,
         "add the hooks",
@@ -49,7 +50,7 @@ def repo(tmp_path):
         {
             "flow/claude/settings.json": settings(),
             f"{HOOKS}/guard.sh": '. "$d/guard-lib.sh"\n',
-            f"{HOOKS}/guard-lib.sh": "x\n",
+            f"{HOOKS}/guard-lib.sh": "exit 2\n",
             f"{HOOKS}/guard.test.sh": "x\n",
             f"{HOOKS}/flag.sh": 'echo "Masked exit status (#1): $1"\n',
             f"{HOOKS}/after.sh": "x\n",
@@ -59,7 +60,12 @@ def repo(tmp_path):
             "docs/agents/friction-log.md": "# Friction log\n",
         },
     )
-    commit(repo, "fix: guard library", "2026-12-03", {f"{HOOKS}/guard-lib.sh": "y\n"})
+    commit(
+        repo,
+        "fix: guard library",
+        "2026-12-03",
+        {f"{HOOKS}/guard-lib.sh": "exit 2 # y\n"},
+    )
     commit(
         repo,
         "widen the guard",
@@ -171,23 +177,36 @@ def gh(tmp_path):
 
 def run(repo, projects, gh, since="2026-12-01", until="2026-12-15"):
     env = {**os.environ, "PATH": f"{gh}:{os.environ['PATH']}"}
+    env["GIT_CONFIG_GLOBAL"] = os.devnull
     args = [sys.executable, str(SCRIPT), "--since", since, "--until", until]
     args += ["--repo", str(repo), "--projects", str(projects)]
     return subprocess.run(args, capture_output=True, text=True, env=env)
 
 
-# component | kind | blocks | runs | filed | fixed | wontfix | open | commits (fix) | friction
 def row(out, component):
-    lines = [x for x in out.splitlines() if x.startswith(f"| {component} |")]
-    assert len(lines) == 1, out
-    return [cell.strip() for cell in lines[0].strip("|").split("|")]
+    """One table row as {column: cell}, read under the table's own header."""
+    lines = out.splitlines()
+    head = [x for x in lines if x.startswith("| component |")]
+    body = [x for x in lines if x.startswith(f"| {component} |")]
+    assert len(head) == 1 and len(body) == 1, out
+    cells = [[c.strip() for c in x.strip("|").split("|")] for x in (head[0], body[0])]
+    return dict(zip(*cells, strict=True))
+
+
+def picked(out, component, *columns):
+    cells = row(out, component)
+    return [cells[c] for c in columns]
+
+
+TICKETS = ("filed", "fixed", "wontfix", "open")
 
 
 def test_a_hook_row_counts_blocks_commits_and_friction(repo, projects, gh):
     done = run(repo, projects, gh)
     assert done.returncode == 0, done.stderr
-    expected = ["hook", "2", "-", "-", "-", "-", "-", "2 (1)", "1"]
-    assert row(done.stdout, "guard.sh")[1:] == expected
+    columns = ("kind", "blocks", "runs", "commits (fix)", "friction")
+    expected = ["hook", "2", "-", "2 (1)", "1"]
+    assert picked(done.stdout, "guard.sh", *columns) == expected
 
 
 def test_like_reasons_group_whatever_the_command(repo, projects, gh):
@@ -220,42 +239,48 @@ def test_backticked_words_survive_and_backticked_commands_do_not(repo, projects,
 def test_a_deny_that_names_no_hook_goes_to_the_hook_holding_its_words(
     repo, projects, gh
 ):
-    assert row(run(repo, projects, gh).stdout, "flag.sh")[2] == "1"
+    assert row(run(repo, projects, gh).stdout, "flag.sh")["blocks"] == "1"
 
 
 def test_a_hook_that_cannot_refuse_shows_no_block_count(repo, projects, gh):
-    assert row(run(repo, projects, gh).stdout, "after.sh")[2] == "-"
+    assert row(run(repo, projects, gh).stdout, "after.sh")["blocks"] == "-"
 
 
 def test_an_audit_row_shows_runs_and_ticket_outcomes(repo, projects, gh):
     out = run(repo, projects, gh).stdout
-    expected = ["audit", "-", "1", "3", "1", "1", "1", "1 (0)", "1"]
-    assert row(out, "test-audit")[1:] == expected
+    columns = ("kind", "runs", *TICKETS, "commits (fix)", "friction")
+    expected = ["audit", "1", "3", "1", "1", "1", "1 (0)", "1"]
+    assert picked(out, "test-audit", *columns) == expected
 
 
 def test_a_gate_suite_with_commits_has_a_row(repo, projects, gh):
-    assert row(run(repo, projects, gh).stdout, "gate/one.test.sh")[8] == "1 (1)"
+    assert (
+        row(run(repo, projects, gh).stdout, "gate/one.test.sh")["commits (fix)"]
+        == "1 (1)"
+    )
 
 
-def test_a_gate_suite_with_no_fix_and_no_friction_is_only_counted(repo, projects, gh):
+def test_a_quiet_gate_suite_is_only_counted(repo, projects, gh):
     commit(repo, "add a suite", "2026-12-07", {"gate/one.test.sh": "z\n"})
     out = run(repo, projects, gh, since="2026-12-05").stdout
     assert "| gate/one.test.sh |" not in out
-    assert "1 gate suites had no fix commit and no friction entry" in out
+    assert (
+        "1 gate suites had under 5 commits, none fix-like, and no friction entry" in out
+    )
 
 
 def test_a_failed_github_search_is_never_a_zero_count(repo, projects, gh):
     (gh / "answer.json").unlink()
     done = run(repo, projects, gh)
     assert done.returncode == 0, done.stderr
-    assert row(done.stdout, "test-audit")[4:8] == ["?", "?", "?", "?"]
+    assert picked(done.stdout, "test-audit", *TICKETS) == ["?", "?", "?", "?"]
     assert "ticket counts unavailable: API rate limit exceeded" in done.stdout
 
 
 def test_a_short_github_search_is_marked_partial(repo, projects, gh):
     write(gh / "answer.json", json.dumps({**ISSUES, "incomplete_results": True}))
     out = run(repo, projects, gh).stdout
-    assert row(out, "test-audit")[4:8] == ["≥3", "≥1", "≥1", "≥1"]
+    assert picked(out, "test-audit", *TICKETS) == ["≥3", "≥1", "≥1", "≥1"]
     assert "ticket counts are partial" in out
 
 
@@ -266,3 +291,123 @@ def test_an_empty_window_says_so_and_fails(repo, projects, gh):
         "harness-cost: no transcript records from 2026-10-01 to 2026-10-02; "
         "nothing to report.\n"
     )
+
+
+def test_a_gate_suite_with_many_plain_commits_is_listed(repo, projects, gh):
+    for n in range(5):
+        commit(repo, f"edit {n}", "2026-12-07", {"gate/one.test.sh": f"{n}\n"})
+    out = run(repo, projects, gh, since="2026-12-05").stdout
+    assert row(out, "gate/one.test.sh")["commits (fix)"] == "5 (0)"
+
+
+def test_a_missing_transcript_directory_is_named(repo, tmp_path, gh):
+    done = run(repo, tmp_path / "nowhere", gh)
+    assert done.returncode == 2
+    assert f"no transcript directory at {tmp_path / 'nowhere'}" in done.stderr
+
+
+def test_a_closed_ticket_with_no_close_reason_is_not_fixed(repo, projects, gh):
+    items = [issue(1, "closed", None, "test-audit sweep.")]
+    write(gh / "answer.json", json.dumps({**ISSUES, "total_count": 1, "items": items}))
+    out = run(repo, projects, gh).stdout
+    assert picked(out, "test-audit", *TICKETS) == ["1", "0", "0", "0"]
+
+
+def test_fewer_results_than_github_found_is_partial(repo, projects, gh):
+    write(gh / "answer.json", json.dumps({**ISSUES, "total_count": 500}))
+    out = run(repo, projects, gh).stdout
+    assert row(out, "test-audit")["filed"].startswith("≥")
+    assert "results fetched" in out
+
+
+def test_a_window_with_nothing_recognised_reads_unknown_not_zero(repo, projects, gh):
+    for path in projects.rglob("*.jsonl"):
+        path.write_text(record("2026-12-02T01:00:00Z", "hello") + "\n")
+    done = run(repo, projects, gh)
+    assert done.returncode == 0, done.stderr
+    assert row(done.stdout, "guard.sh")["blocks"] == "?"
+    assert row(done.stdout, "test-audit")["runs"] == "?"
+    assert "No PreToolUse refusal was recognised" in done.stdout
+
+
+def test_a_hook_that_never_denies_shows_no_block_count(repo, projects, gh):
+    commit(repo, "teach only", "2026-11-02", {f"{HOOKS}/flag.sh": "echo hi\n"})
+    write(projects / "p" / "a.jsonl", pushes("t1", "2026-12-02T01:00:00Z", "x"))
+    (projects / "p" / "s" / "subagents" / "b.jsonl").unlink()
+    assert row(run(repo, projects, gh).stdout, "flag.sh")["blocks"] == "-"
+
+
+def test_a_deny_two_hooks_could_have_said_is_not_named(repo, projects, gh):
+    words = 'echo "Masked exit status (#1): x"\nexit 2\n'
+    commit(repo, "same words", "2026-11-02", {f"{HOOKS}/guard.sh": words})
+    out = run(repo, projects, gh).stdout
+    assert row(out, "(hook not named)")["blocks"] == "1"
+
+
+def test_a_hook_is_not_charged_for_another_hooks_own_files(repo, projects, gh):
+    commit(
+        repo,
+        "flag calls the guard",
+        "2026-11-02",
+        {
+            f"{HOOKS}/flag.sh": "python3 guard.py\n",
+            f"{HOOKS}/guard.py": "x\n",
+        },
+    )
+    commit(repo, "guard code", "2026-12-08", {f"{HOOKS}/guard.py": "y\n"})
+    out = run(repo, projects, gh).stdout
+    assert row(out, "flag.sh")["commits (fix)"] == "0 (0)"
+
+
+def test_the_checks_a_hook_passes_on_are_its_own(repo, projects, gh):
+    commit(
+        repo,
+        "pass on the tool's refusal",
+        "2026-11-02",
+        {
+            f"{HOOKS}/flag.sh": 'r=$(tool --check x)\npermissionDecision "$r"\n',
+            "flow/bin/tool-checks.sh": "this script polls and is refused\n",
+        },
+    )
+    commit(
+        repo,
+        "a check",
+        "2026-12-08",
+        {"flow/bin/tool-checks.sh": "this script polls and is refused!\n"},
+    )
+    reason = "this script polls and is refused."
+    write(
+        projects / "p" / "c.jsonl",
+        refusal("2026-12-06T01:00:00Z", "t9", "x", reason, hook=None),
+    )
+    out = run(repo, projects, gh).stdout
+    assert picked(out, "flag.sh", "blocks", "commits (fix)") == ["1", "1 (0)"]
+
+
+def test_a_quoted_command_with_no_tool_call_is_still_removed(repo, projects, gh):
+    result = {
+        "type": "tool_result",
+        "tool_use_id": "t9",
+        "is_error": True,
+        "content": "PreToolUse:Bash hook error: [/x/guard.sh]: BLOCKED: 'a b' stops here.",
+    }
+    write(projects / "p" / "c.jsonl", record("2026-12-06T01:00:00Z", [result]))
+    assert "- 1 × stops here\n" in run(repo, projects, gh).stdout
+
+
+def test_quoted_text_is_neither_a_refusal_nor_a_run(repo, projects, gh):
+    result = {
+        "type": "tool_result",
+        "tool_use_id": "t9",
+        "content": "PreToolUse:Bash hook error: [/x/guard.sh]: BLOCKED: read from a log.",
+    }
+    quoted = "look: <command-name>/test-audit</command-name>"
+    write(
+        projects / "p" / "c.jsonl",
+        record("2026-12-06T01:00:00Z", [result])
+        + "\n"
+        + record("2026-12-06T01:00:00Z", quoted, uid="u9"),
+    )
+    out = run(repo, projects, gh).stdout
+    assert row(out, "guard.sh")["blocks"] == "2"
+    assert row(out, "test-audit")["runs"] == "1"

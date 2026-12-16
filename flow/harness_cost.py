@@ -7,10 +7,11 @@ Prints one table and the top refusal reasons per hook. It reads Claude Code
 transcripts, this repo's git log and friction log, and the GitHub search API;
 it writes nothing but stdout. Dates are UTC and both ends are included.
 
-A column that does not apply to a component reads `-`. A GitHub search that
-failed reads `?`, and one that returned less than it found reads `≥n`: neither
-is ever shown as a full count. A window with no transcript record prints one
-line and exits 1.
+A column that does not apply to a component reads `-`. A count that could not be
+read is `?`: a failed GitHub search, or a window in which no refusal (or no
+slash command) was recognised at all, which a changed transcript format would
+also produce. A search that returned less than it found reads `≥n`. A window
+with no transcript record prints one line and exits 1.
 """
 
 import argparse
@@ -29,6 +30,8 @@ from audits_data import AUDIT_NAMES
 from owners import OwnersError, owned_owners
 
 HOOK_DIR = "flow/claude/hooks"
+BIN_DIR = "flow/bin"
+GATE_CHURN = 5  # plain commits that list a gate suite with no fix and no friction
 UNNAMED = "(hook not named)"
 EXTRA_AUDITS = ["mutation-audit", "skill-audit"]
 TOP_REASONS = 5
@@ -45,6 +48,7 @@ COLUMNS = (
     "friction",
 )
 FIX = re.compile(r"\b(fix|fixes|fixed|bug|regression|revert|broken)\b", re.I)
+DENIES = re.compile(r"exit 2\b|permissionDecision|\bBLOCKED\b")
 REFUSAL = re.compile(r"PreToolUse:\w+ hook error: (?:\[([^\]]*)\]: )?(.*)", re.S)
 COMMAND_NAME = re.compile(r"<command-name>/?([\w-]+)</command-name>")
 
@@ -104,6 +108,8 @@ def text_of(content):
 def read_transcripts(projects, since, until):
     """(any record in the window, {tool_use_id: (hook or None, reason,
     command)}, Counter of slash commands run)."""
+    if not Path(projects).is_dir():
+        raise HarnessError(f"no transcript directory at {projects}")
     refusals, runs, seen, any_record = {}, Counter(), set(), False
     midnight = datetime.datetime.combine(since, datetime.time(), datetime.UTC)
     low, high = since.isoformat(), until.isoformat()
@@ -187,19 +193,27 @@ def registered_hooks(repo):
     return dict(hooks)
 
 
+def code_of(path):
+    lines = path.read_text(errors="replace").splitlines()
+    return "\n".join(x for x in lines if not x.lstrip().startswith("#"))
+
+
 def hook_files(repo, name, entry_points):
-    """The script, the helpers it names (transitively, never another
-    registered hook) and their tests."""
+    """The script, the helpers it names (transitively) and their tests, plus the
+    checks of a `flow/bin` tool whose `--check` refusal it passes on. Another
+    registered hook's script, and the file of the same stem behind it, are that
+    hook's own and never followed."""
     folder = repo / HOOK_DIR
     present = {p.name for p in folder.glob("*") if p.is_file()}
-    helpers = {p for p in present - set(entry_points) if ".test." not in p}
-    files, todo = {name} & present, [name]
+    others = {Path(e).stem for e in entry_points if e != name}
+    helpers = {p for p in present if ".test." not in p and Path(p).stem not in others}
+    files, todo, tools = {name} & present, [name], set()
     while todo:
         path = folder / todo.pop()
         if not path.is_file():
             continue
-        lines = path.read_text(errors="replace").splitlines()
-        code = "\n".join(x for x in lines if not x.lstrip().startswith("#"))
+        code = code_of(path)
+        tools.update(re.findall(r"\$\(([\w-]+) --check\b", code))
         for other in helpers - files:
             stem, suffix = Path(other).stem, Path(other).suffix
             imported = suffix == ".py" and re.search(
@@ -214,7 +228,12 @@ def hook_files(repo, name, entry_points):
         base = test.removesuffix(".test.sh")
         if base in stems or base.startswith(f"{stem}-"):
             files.add(test)
-    return {f"{HOOK_DIR}/{f}" for f in files}
+    checks = {
+        f"{BIN_DIR}/{p.name}"
+        for tool in tools
+        for p in (repo / BIN_DIR).glob(f"{tool}-checks*")
+    }
+    return {f"{HOOK_DIR}/{f}" for f in files} | checks
 
 
 def gate_suites(repo):
@@ -227,6 +246,8 @@ def gate_suites(repo):
             suites[label] = path.rstrip("/") + "/"
         elif label and (repo / path).exists():
             suites[label] = path
+        elif label:
+            raise HarnessError(f"tests/all.sh --list names no file or folder: {label}")
     if not suites:
         raise HarnessError("tests/all.sh --list named no suite")
     return suites
@@ -254,8 +275,8 @@ def touching(log, paths):
     def hit(file):
         return any(file == p or (p[-1] == "/" and file.startswith(p)) for p in paths)
 
-    fixes = [fix for files, fix in log if any(hit(f) for f in files)]
-    return len(fixes), sum(fixes)
+    hits = [fix for files, fix in log if any(hit(f) for f in files)]
+    return len(hits), sum(hits)
 
 
 def friction_entries(repo, since, until):
@@ -304,7 +325,7 @@ def search_issues(repo, since, until):
     return found, None
 
 
-def outcomes(issues, short, name):
+def outcomes(issues, why_partial, name):
     """The filed / fixed / wontfix / open cells for one audit."""
     if issues is None:
         return ["?"] * 4
@@ -318,22 +339,18 @@ def outcomes(issues, short, name):
             counts["open"] += 1
         elif issue.get("state_reason") in ("not_planned", "duplicate"):
             counts["wontfix"] += 1
-        else:
+        elif issue.get("state_reason") == "completed":
             counts["fixed"] += 1
-    mark = "≥" if short else ""
+    mark = "≥" if why_partial else ""
     return [f"{mark}{counts[k]}" for k in ("filed", "fixed", "wontfix", "open")]
 
 
 # --- report ---
 
 
-def blocks_by_hook(repo, files, refusals):
+def blocks_by_hook(sources, refusals):
     """{hook: Counter(reason)}. A JSON deny names no hook: it goes to the one
     hook whose files hold the reason's opening words."""
-    sources = {
-        name: "".join((repo / f).read_text(errors="replace") for f in paths)
-        for name, paths in files.items()
-    }
     reasons = defaultdict(Counter)
     for hook, reason, command in refusals.values():
         if hook:
@@ -355,10 +372,14 @@ def report(repo, projects, since, until):
         return 1
     hooks = registered_hooks(repo)
     files = {name: hook_files(repo, name, hooks) for name in hooks}
-    reasons = blocks_by_hook(repo, files, refusals)
+    sources = {
+        name: "".join((repo / f).read_text(errors="replace") for f in paths)
+        for name, paths in files.items()
+    }
+    reasons = blocks_by_hook(sources, refusals)
     log = commits(repo, since, until)
     entries = friction_entries(repo, since, until)
-    issues, short = search_issues(repo, since, until)
+    issues, why_partial = search_issues(repo, since, until)
 
     def spent(paths):
         total, fixes = touching(log, paths)
@@ -366,19 +387,26 @@ def report(repo, projects, since, until):
 
     rows = []
     for name in sorted(set(hooks) | set(reasons)):
-        refuses = "PreToolUse" in hooks.get(name, ()) or name in reasons
-        blocks = sum(reasons.get(name, {}).values()) if refuses else "-"
-        cost = spent(files[name]) if name in files else "-"
+        can_refuse = "PreToolUse" in hooks.get(name, ()) and DENIES.search(
+            sources.get(name, "")
+        )
+        if not (can_refuse or name in reasons):
+            blocks = "-"
+        else:
+            blocks = sum(reasons.get(name, {}).values()) if refusals else "?"
+        count_cell = spent(files[name]) if name in files else "-"
         friction = naming(entries, Path(name).stem)
-        rows.append([name, "hook", blocks, *["-"] * 5, cost, friction])
+        rows.append([name, "hook", blocks, *["-"] * 5, count_cell, friction])
     for name in dict.fromkeys([*AUDIT_NAMES, *EXTRA_AUDITS]):
-        cells = outcomes(issues, short, name)
-        cost, friction = spent([f"{name}/"]), naming(entries, name)
-        rows.append([name, "audit", "-", runs[name], *cells, cost, friction])
+        cells = outcomes(issues, why_partial, name)
+        ran = runs[name] if runs else "?"
+        count_cell, friction = spent([f"{name}/"]), naming(entries, name)
+        rows.append([name, "audit", "-", ran, *cells, count_cell, friction])
     quiet = 0
     for label, path in gate_suites(repo).items():
         friction = naming(entries, Path(label).name)
-        if touching(log, [path])[1] or friction:
+        total, fixes = touching(log, [path])
+        if fixes or friction or total >= GATE_CHURN:
             rows.append([label, "gate", *["-"] * 6, spent([path]), friction])
         else:
             quiet += 1
@@ -386,16 +414,29 @@ def report(repo, projects, since, until):
     print(f"# Harness cost, {since} to {until}\n")
     for row in [COLUMNS, ["---"] * len(COLUMNS), *rows]:
         print("| " + " | ".join(str(c) for c in row) + " |")
-    print(f"\n{quiet} gate suites had no fix commit and no friction entry: not listed.")
+    print(
+        f"\n{quiet} gate suites had under {GATE_CHURN} commits, none fix-like, "
+        "and no friction entry: not listed."
+    )
+    if not refusals:
+        print(
+            "No PreToolUse refusal was recognised in this window: none happened, "
+            "or the transcript format changed."
+        )
+    if not runs:
+        print(
+            "No slash command was recognised in this window: none was typed, "
+            "or the transcript format changed."
+        )
     print(
         "Blocks are PreToolUse refusals; a Stop hook's holds are not counted. "
         'Tickets are issues created in the window whose "Filed from" line names '
-        "the audit."
+        "the audit; fixed means closed as completed."
     )
     if issues is None:
-        print(f"GitHub ticket counts unavailable: {short}")
-    elif short:
-        print(f"GitHub ticket counts are partial: {short}")
+        print(f"GitHub ticket counts unavailable: {why_partial}")
+    elif why_partial:
+        print(f"GitHub ticket counts are partial: {why_partial}")
     print("\n## Top block reasons")
     for name in sorted(reasons, key=lambda n: -sum(reasons[n].values())):
         print(f"\n{name}")
