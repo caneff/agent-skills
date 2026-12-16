@@ -242,6 +242,8 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
         else drain_config.WALL_CLOCK_SECONDS
     )
     deadline, stalled_since, errors = time.monotonic() + limit, None, 0
+    drain_shell.say_where("step", "build", branch, "wall clock", limit)
+    told = None  # the last worker state said, so an unchanged look writes nothing
     resumed = (
         set() if resumed is None else resumed
     )  # the agents resumed so far, shared by a bundle's waits
@@ -288,51 +290,82 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
             if errors >= drain_config.LOOK_ERRORS:
                 raise
         else:
-            if outcome:
-                return outcome
-            if (
+            stalled = (
                 status in drain_config.IDLE or status in drain_config.STALLED
-            ) and not busy:
-                stalled_since = stalled_since or time.monotonic()
-                if time.monotonic() - stalled_since >= drain_config.IDLE_GRACE_SECONDS:
-                    if spec and status in drain_config.IDLE and not held:
-                        blockers = spec_waiting_on(ctx, spec)
-                        if blockers:
-                            raise drain_errors.Waiting(blockers)
-                    if status in drain_config.IDLE and agent not in resumed:
-                        resumed.add(
-                            agent
-                        )  # before the prompt: one that failed was still the one
-                        stalled_since = None
-                        drain_work.resume_slices(ctx, spec, held)
-                        try:
-                            drain_work.resume(ctx, agent, spec)
-                        except drain_errors.WorkerGone:
-                            raise
-                        except (
-                            drain_errors.DrainError
-                        ) as exc:  # the one resume was this prompt
-                            raise drain_errors.IdleAfterResume(
-                                f"the worker {agent} is {status} with no PR, and drain's one "
-                                f"resume prompt failed: {one_line(exc, 150)}"
-                            ) from None
-                    elif agent in resumed:
+            ) and not busy
+            stalled_since = (stalled_since or time.monotonic()) if stalled else None
+            if outcome:
+                told = say_worker(branch, "PR up", told)
+                return outcome
+            if status is not None:
+                told = say_worker(
+                    branch,
+                    "working"
+                    if not stalled
+                    else "blocked"
+                    if status in drain_config.STALLED
+                    else "idle",
+                    told,
+                    deadline - time.monotonic()
+                    if not stalled
+                    else stalled_since
+                    + drain_config.IDLE_GRACE_SECONDS
+                    - time.monotonic(),
+                    "wall clock"
+                    if not stalled
+                    else "idle grace, then hand over"
+                    if status in drain_config.STALLED or agent in resumed
+                    else "idle grace, then nudge",
+                )
+            if stalled and (
+                time.monotonic() - stalled_since >= drain_config.IDLE_GRACE_SECONDS
+            ):
+                if spec and status in drain_config.IDLE and not held:
+                    blockers = spec_waiting_on(ctx, spec)
+                    if blockers:
+                        raise drain_errors.Waiting(blockers)
+                if status in drain_config.IDLE and agent not in resumed:
+                    resumed.add(
+                        agent
+                    )  # before the prompt: one that failed was still the one
+                    stalled_since = None
+                    drain_work.resume_slices(ctx, spec, held)
+                    try:
+                        drain_work.resume(ctx, agent, spec)
+                    except drain_errors.WorkerGone:
+                        raise
+                    except (
+                        drain_errors.DrainError
+                    ) as exc:  # the one resume was this prompt
                         raise drain_errors.IdleAfterResume(
                             f"the worker {agent} is {status} with no PR, and drain's one "
-                            "resume prompt did not help"
-                        )
-                    else:  # blocked: a prompt would be typed into a dialog, so hand it over
-                        raise drain_errors.IdleAfterResume(
-                            f"the worker {agent} is {status} with no PR past the grace, "
-                            "waiting on something drain cannot answer"
-                        )
-            else:
-                stalled_since = None
+                            f"resume prompt failed: {one_line(exc, 150)}"
+                        ) from None
+                elif agent in resumed:
+                    raise drain_errors.IdleAfterResume(
+                        f"the worker {agent} is {status} with no PR, and drain's one "
+                        "resume prompt did not help"
+                    )
+                else:  # blocked: a prompt would be typed into a dialog, so hand it over
+                    raise drain_errors.IdleAfterResume(
+                        f"the worker {agent} is {status} with no PR past the grace, "
+                        "waiting on something drain cannot answer"
+                    )
         if time.monotonic() > deadline:
             raise drain_errors.DrainError(
                 f"the worker {agent} passed the {limit}s wall clock"
             )
         time.sleep(drain_config.POLL_SECONDS)
+
+
+def say_worker(branch, state, told, seconds=None, limit=None):
+    """The `worker:` progress line for `state`, unless `told` (the state said last) is the same;
+    returns the state said. The deadline is what the worker is now waited against."""
+    if state != told:
+        drain_shell.say_where(
+            "worker", state, branch, limit if seconds is not None else None, seconds
+        )
+    return state
 
 
 def open_pr(ctx, branch):
