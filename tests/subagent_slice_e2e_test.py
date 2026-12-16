@@ -16,6 +16,9 @@ reader of a slice shares, in a throwaway checkout with the run cache under
 - the named-ask hook, fed a `PreToolUse` event carrying that agent id and an
   ask-gated command, answers `ask` naming the slice's tickets and run id, and
   answers nothing for the main session's call;
+- a plain ticket's worker is registered the same way in a run file of its own,
+  started by the dispatching session outside any spec run, and every reader
+  above reads it (`test_a_plain_worker_in_its_own_run_file_is_read_by_every_reader`);
 - once the slice lands, resume, the sweep and drain all drop it.
 
 Not driven here, though the same `bash tests/all.sh` runs them:
@@ -185,7 +188,7 @@ def test_a_subagent_slice_is_read_the_same_way_by_every_reader(life):
     )
     decision = out["hookSpecificOutput"]
     assert decision["permissionDecision"] == "ask"
-    assert f"slice #7 #8 of run {RUN}" in decision["permissionDecisionReason"]
+    assert f"worker #7 #8 of run {RUN}" in decision["permissionDecisionReason"]
     assert ASK_RULE in decision["permissionDecisionReason"]
     assert (
         life.hook({"tool_name": "Bash", "tool_input": {"command": ASK_COMMAND}}) == ""
@@ -200,3 +203,56 @@ def test_a_subagent_slice_is_read_the_same_way_by_every_reader(life):
     )
     assert trees == {}
     assert settled == {7, 8}
+
+
+def test_a_plain_worker_in_its_own_run_file_is_read_by_every_reader(life):
+    plain_run = "plain-2905-run"
+    plain_agent = "f6e5d4c3b2a1"
+    tree = life.repo / ".claude" / "worktrees" / f"agent-{plain_agent}"
+    subprocess.run(
+        ["git", "-C", str(life.repo), "worktree", "add", "-q", "--detach", str(tree)],
+        check=True,
+        capture_output=True,
+        env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        | fixture_identity.env(),
+    )
+    life.cli("start", plain_run, "--repo", str(life.repo))
+    life.cli(
+        "clump",
+        plain_run,
+        "--tickets",
+        "2905",
+        "--workspace",
+        str(tree),
+        "--agent",
+        plain_agent,
+    )
+    run = runfile.load(plain_run, runfile.env_root())
+    assert run["controller"] is None
+    assert [(c["tickets"], c["kind"], c["agent"]) for c in run["clumps"]] == [
+        ([2905], "subagent", plain_agent)
+    ]
+    assert "resume by `SendMessage`" in life.cli("resume", plain_run)
+    verdicts = {
+        r["agent"]: r["verdict"]
+        for r in loop.sweep(run["clumps"], lambda a, t: {})["workers"]
+    }
+    assert verdicts[plain_agent] == "not probed"
+    trees, _, unread = drain_worker.subagent_trees(
+        types.SimpleNamespace(root=str(life.repo))
+    )
+    assert unread is None
+    assert trees[2905] == [str(tree)]
+    out = json.loads(
+        life.hook(
+            {
+                "agent_id": plain_agent,
+                "tool_name": "Bash",
+                "tool_input": {"command": ASK_COMMAND},
+            }
+        )
+    )
+    assert (
+        f"worker #2905 of run {plain_run}"
+        in out["hookSpecificOutput"]["permissionDecisionReason"]
+    )

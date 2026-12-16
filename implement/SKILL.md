@@ -143,7 +143,7 @@ replaces the brief's. Send it every question and your finish notice with
 `SendMessage` to that resolved name — never to Chris. An ordinary call you
 make yourself, under an assumption you state, and list under Decisions made.
 
-**A controller named `drain` or `subagent` takes no message**: before you send
+**A controller named `drain` or `subagent` takes no message** (a plain ticket's worker is a `subagent` too, since #2905): before you send
 or
 launch anything, read
 [`references/controller-variants.md`](references/controller-variants.md) § Control

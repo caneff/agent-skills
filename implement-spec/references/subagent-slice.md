@@ -14,11 +14,11 @@ in-progress --add-label ready-for-agent --remove-assignee @me` (a
 `--add-label`). For every other slice, step 8's lines change like this:
 
 - **Prep.** Run the pick's `command` line with `--subagent` added. It
-  claims the clump, records the slice base and prints the slice prompt; it
+  claims the clump, records the slice base and prints the slice prompt (under `worker prompt:`); it
   starts nothing.
 - **Start.** Make the `Agent` call with `isolation: "worktree"` and
   `run_in_background: true`, passing the model the prep's first line names
-  and, as the prompt, the line under `slice prompt:` verbatim.
+  and, as the prompt, the line under `worker prompt:` verbatim.
 - **Register.** Read the new worktree off `git worktree list` (it is
   `.claude/worktrees/agent-<agent id>`), then run
   `runfile.py clump <run-id> --tickets <tickets> --agent <agent id>
