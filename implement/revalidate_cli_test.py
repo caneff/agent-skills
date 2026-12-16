@@ -64,7 +64,9 @@ def test_exit_75_is_a_deferral_carrying_the_runs_last_line(world):
 
 def test_a_failed_pipe_stage_is_red(world):
     seam(world, "false | cat")
-    assert world.run(SCRIPT).returncode == 1
+    got = world.run(SCRIPT)
+    assert got.returncode == 1, got.stdout + got.stderr
+    assert got.stdout.splitlines()[-1] == f"seam red (exit 1) at {head(world)}"
 
 
 def test_a_merge_conflict_runs_nothing(world):
