@@ -99,7 +99,8 @@ Non-trivial work runs these in order (the rule is
 ### Repo and machine setup
 
 - `/setup-python-repo`, `/setup-matt-pocock-skills`, `/setup-pre-commit`,
-  `/setup-ts-deep-modules`, `/setup-peacock-color`.
+  `/setup-ts-deep-modules`, `/setup-python-deep-modules`,
+  `/setup-peacock-color`.
 - `/wizard`: a bash walkthrough for steps only a person can do.
 - `/computer-use`: drive or read a Windows window.
 

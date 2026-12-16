@@ -1,0 +1,5 @@
+interface:
+  display_name: "Setup Python Deep Modules"
+  short_description: "Enforce private-module boundaries"
+policy:
+  allow_implicit_invocation: false
