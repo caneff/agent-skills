@@ -73,6 +73,75 @@ def lines_of(reason):
     return out
 
 
+STEPS = (
+    "choose",
+    "build",
+    "PR checks",
+    "seam",
+    "live gate",
+    "merge",
+    "deploy",
+    "cleanup",
+)
+QUIET_SECONDS = 30 * 60
+STEP_LINE = re.compile(
+    r"^(step|worker): (" + "|".join(STEPS) + r"|working|idle|blocked|PR up)\b"
+    r"(?: (\S+))?(?:  until (\S+) \((.+)\))?\s*$"
+)
+WAITS = {
+    "choose": "the chooser to pick a bundle",
+    "build": "the worker to build",
+    "PR checks": "the PR's checks",
+    "seam": "the seam run",
+    "live gate": "the live gate",
+    "merge": "the merge",
+    "deploy": "the deploy",
+    "cleanup": "the cleanup",
+}
+WORKER_WAITS = {
+    "working": "the worker, which is working",
+    "idle": "the worker, which is idle",
+    "blocked": "the worker, which is blocked",
+    "PR up": "the worker's PR, which is up",
+}
+
+
+def local_time(stamp):
+    return time.strftime("%H:%M", time.localtime(epoch(stamp)))
+
+
+def progress_wait(progress, now):
+    """Where a running drain is and what it waits for, from its `step:` and `worker:` lines
+    (drain/CONTRACT.md § Progress lines): `{step, sentence, until, stalled}` or None before
+    its first step line. Stalled: the deadline it stated has passed, or no line for 30 minutes."""
+    step, latest = None, None
+    for _, text in progress:
+        m = STEP_LINE.match(text)
+        if not m:
+            continue
+        kind, name = m.group(1), m.group(2)
+        if kind == "step":
+            step, latest = name, m
+        elif step is not None:
+            latest = m
+    if step is None:
+        return None
+    name = latest.group(2)
+    what = WAITS[name] if latest.group(1) == "step" else WORKER_WAITS[name]
+    until, limit = latest.group(4), latest.group(5)
+    sentence = f"Waiting on {what}"
+    sentence += (
+        f" until {local_time(until)} ({limit})." if until else ", with no deadline."
+    )
+    last = epoch(progress[-1][0])
+    overdue = until is not None and epoch(until) < now
+    quiet = now - last >= QUIET_SECONDS
+    stalled = overdue or quiet
+    if stalled:
+        sentence += " Overdue." if overdue else " Nothing written for 30 minutes."
+    return {"step": step, "sentence": sentence, "until": until, "stalled": stalled}
+
+
 def failed(job):
     info = job["exit"] or {}
     if job["status"] == "killed" or info.get("cause") == "killed":
@@ -123,6 +192,7 @@ def drain_view(job, now):
         "bundle": open_bundle if job["status"] == "alive" else None,
         "done": done if recent else [],
         "last_ran_days": age_days,
+        "wait": progress_wait(progress, now) if job["status"] == "alive" else None,
     }
     return view, cards
 

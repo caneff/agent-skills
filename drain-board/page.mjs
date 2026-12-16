@@ -63,6 +63,21 @@ export function triageCell(triage) {
   return `<span title="${escapeHtml(split)}">${triage.total}</span>`;
 }
 
+// The strip's steps; merge, deploy and cleanup share the last one.
+export const STRIP = [
+  ["choose", "choose"], ["build", "build"], ["PR checks", "PR checks"],
+  ["seam", "seam"], ["live gate", "live gate"], ["merge", "merge + deploy"],
+];
+const LAST = STRIP.length - 1;
+
+export function renderStrip(wait) {
+  if (!wait) return "";
+  const at = Math.max(0, STRIP.findIndex(([step]) => step === wait.step));
+  const index = ["deploy", "cleanup"].includes(wait.step) ? LAST : at;
+  const cells = STRIP.map(([, label], i) => `<span class="step${i === index ? " lit" : ""}">${escapeHtml(label)}</span>`).join("");
+  return `<div class="strip${wait.stalled ? " stalled" : ""}">${cells}</div><div class="why">${escapeHtml(wait.sentence)}</div>`;
+}
+
 const ticketRef = (repo, n) => `<span class="ticket" data-repo="${escapeHtml(repo)}" data-n="${n}">#${n}</span>`;
 const refs = (list, repo) => list.map((n) => ticketRef(repo, n)).join(" ");
 
@@ -95,11 +110,12 @@ export function renderRow(row) {
   const d = row.drain;
   const drain = d ? `<span class="${escapeHtml(d.state)}">${escapeHtml(d.label)}</span>` : '<span class="muted">no drain</span>';
   const flight = d?.bundle ? `${refs(d.bundle.tickets, row.path)} ${escapeHtml(d.bundle.title)}` : "";
+  const strip = renderStrip(d?.wait);
   const done = d && d.done.length ? `${d.done.length}: ${refs(d.done, row.path)}` : "";
   return (
     `<tr data-repo="${escapeHtml(row.name)}"><td>${tabLink(row)}</td>` +
     `<td>${count(row.ready)}</td><td>${count(row.human)}</td><td>${triageCell(row.triage)}</td>` +
-    `<td>${drain}</td><td>${flight}</td><td>${done}</td><td>${drainButton(row)} ${triageButton(row)}</td></tr>`
+    `<td>${drain}${strip}</td><td>${flight}</td><td>${done}</td><td>${drainButton(row)} ${triageButton(row)}</td></tr>`
   );
 }
 
@@ -129,7 +145,10 @@ function browserStorage(doc) {
 
 const QUIET_KEY = "drain-board.hide-quiet";
 
-export function mount(doc, fetchFn, { interval = 5000, setTimer = setInterval, storage = browserStorage(doc) } = {}) {
+// `fetchFn` reads a hovercard's ticket. `EventSourceCtor` is the browser's EventSource, which a test
+// stubs: a stream the browser gave up on (readyState CLOSED) is reopened after `retryMs`; one it
+// is still retrying is left alone.
+export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, retryMs = 3000, setTimer = setTimeout, storage = browserStorage(doc) } = {}) {
   let state = null, sort = { key: null, direction: "asc" };
   let hideQuiet = storage?.getItem(QUIET_KEY) === "1";
   const toggle = doc.querySelector("#hide-quiet");
@@ -142,11 +161,6 @@ export function mount(doc, fetchFn, { interval = 5000, setTimer = setInterval, s
       : "";
     doc.querySelector("#repos tbody").innerHTML = sortRows(visibleRows(state.rows, hideQuiet), sort.key, sort.direction).map(renderRow).join("");
   };
-  const refresh = async () => {
-    const response = await fetchFn("/api/state");
-    state = await response.json();
-    render();
-  };
   doc.querySelectorAll("th[data-sort]").forEach((th) =>
     th.addEventListener("click", () => {
       const key = th.dataset.sort;
@@ -154,6 +168,20 @@ export function mount(doc, fetchFn, { interval = 5000, setTimer = setInterval, s
       render();
     }),
   );
+  const connect = () => {
+    const source = new EventSourceCtor("/api/events");
+    source.onmessage = (event) => {
+      state = JSON.parse(event.data);
+      render();
+    };
+    source.onerror = () => {
+      if (source.readyState === 2) {
+        source.close();
+        setTimer(connect, retryMs);
+      }
+    };
+    return source;
+  };
   const post = async (url, repo) => {
     const response = await fetchFn(url, {
       method: "POST",
@@ -161,7 +189,6 @@ export function mount(doc, fetchFn, { interval = 5000, setTimer = setInterval, s
       body: JSON.stringify({ repo }),
     });
     doc.querySelector("#action-message").textContent = await response.text();
-    await refresh().catch(() => {});
   };
   doc.querySelector("#repos tbody").addEventListener("click", async (event) => {
     const button = event.target.closest?.("button[data-drain]");
@@ -201,6 +228,5 @@ export function mount(doc, fetchFn, { interval = 5000, setTimer = setInterval, s
   doc.addEventListener("mouseout", (event) => {
     if (card && event.target.closest?.(".ticket")) card.hidden = true;
   });
-  setTimer(() => refresh().catch(() => {}), interval);
-  return refresh().then(() => ({ refresh }));
+  return { source: connect() };
 }
