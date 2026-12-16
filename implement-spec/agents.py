@@ -16,14 +16,17 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import shellcmd
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import runfile
+
 
 class AgentError(Exception):
     """A count or probe that could not be taken: refused, never read as
     zero or as a dead agent."""
 
 
-AGENT_COUNTER = "`ps -eo comm=` lines equal to claude"
-HERDR_COUNTER = "`herdr agent list` working panes plus claude pids no pane resolves to"
+AGENT_COUNTER = "`ps -eo comm=` lines equal to claude plus unsettled subagent clumps in the run files"
+HERDR_COUNTER = "`herdr agent list` working panes plus claude pids no pane resolves to plus unsettled subagent clumps in the run files"
 
 
 def _run_counted(cmd, timeout=10):
@@ -270,7 +273,56 @@ def live_count(text):
     return count
 
 
-def agent_count(args, herdr=None, ps=None, sessions=None):
+def _is_run_file(file):
+    """Whether `file` claims to be a run: a JSON object with a `run_id`. The
+    cache directory also holds other tools' JSON (a candidates list), which is
+    no run and is skipped; a file that claims to be one and fails validation is
+    still refused by `runfile.load`, and one that is not JSON at all is
+    refused here."""
+    try:
+        with file.open() as fh:
+            data = json.load(fh)
+    except (OSError, ValueError) as exc:
+        raise AgentError(
+            f"could not read {file}, so the subagent workers cannot be "
+            f"counted: {exc}"
+        ) from exc
+    return isinstance(data, dict) and "run_id" in data
+
+
+def run_file_subagents(root=None):
+    """How many unsettled subagent clumps the run files hold, across every run
+    file under the cache root: a subagent is no `claude` process and no herdr
+    pane, so the run file is the only place the box can read it. A settled
+    clump (landed or closed) does not count. A run file that cannot be read is
+    an `AgentError`, never zero: an unmeasured box is not an empty one."""
+    directory = Path(runfile.cache_root(root))
+    if not directory.exists():
+        return 0
+    try:
+        files = sorted(directory.glob("*.json"))
+    except OSError as exc:
+        raise AgentError(f"could not list the run files in {directory}: {exc}") from exc
+    live = 0
+    for file in files:
+        if not _is_run_file(file):
+            continue
+        try:
+            run = runfile.load(file.stem, root)
+        except runfile.RunFileError as exc:
+            raise AgentError(
+                f"could not read the run file {file}, so the subagent "
+                f"workers cannot be counted: {exc}"
+            ) from exc
+        live += sum(
+            1
+            for entry in run["clumps"]
+            if entry["kind"] == runfile.SUBAGENT and not runfile.settled(entry)
+        )
+    return live
+
+
+def agent_count(args, herdr=None, ps=None, sessions=None, runs_root=None):
     """(count, counter label, working, unlisted): the override when one was
     passed, else herdr's (working panes + unlisted claude pids) — see
     `count_working_herdr_agents`, which corrected a plain working-panes
@@ -284,9 +336,15 @@ def agent_count(args, herdr=None, ps=None, sessions=None):
     not an empty one, so the fallback is a measurement, never a default
     that reads as zero — and the counter label names the fallback so a
     refusal says which counter it used.
+
+    Unsettled subagent clumps in the run files are added to either count as
+    working: neither source lists a subagent. An unreadable run file raises
+    `AgentError` out of here and never reaches the fallback, which would
+    otherwise answer for a box the run files cannot describe.
     """
     if args.processes is not None:
         return args.processes, "passed by --processes", None, None
+    subagents = run_file_subagents(runs_root or runfile.env_root())
     try:
         working, unlisted = count_working_herdr_agents(
             ps=ps, herdr=herdr, sessions=sessions
@@ -294,11 +352,12 @@ def agent_count(args, herdr=None, ps=None, sessions=None):
     except AgentError as exc:
         total = count_agent_processes(ps)
         return (
-            total,
+            total + subagents,
             (f"herdr could not answer ({exc}); fell back to " + AGENT_COUNTER),
             None,
             None,
         )
+    working += subagents
     return working + unlisted, HERDR_COUNTER, working, unlisted
 
 

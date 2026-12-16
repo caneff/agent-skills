@@ -13,6 +13,13 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agents
 import box_caps
+import runfile
+
+
+@pytest.fixture(autouse=True)
+def empty_run_cache(tmp_path, monkeypatch):
+    """No run file unless a test writes one: `agent_count` reads the cache."""
+    monkeypatch.setenv("SPEC_RUN_CACHE_DIR", str(tmp_path / "no-runs"))
 
 
 @pytest.fixture
@@ -391,4 +398,84 @@ def test_live_jobs_refuses_an_unresolvable_session_or_a_failed_ps():
     with pytest.raises(agents.AgentError):
         agents.live_jobs(
             session_answer("s"), sessions=lambda: {"s": 5}, ps=lambda cmd: (1, "")
+        )
+
+
+def subagent_run(root, run_id, *clumps):
+    """A run file under `root` holding one subagent clump per ticket given;
+    `(ticket, "closed")` settles it."""
+    runfile.start(run_id, 2, repo=str(Path(__file__).resolve().parent), root=root)
+    for ticket, state in clumps:
+        agent = f"a{ticket}"
+        runfile.clump(
+            run_id,
+            [ticket],
+            f"/w/.claude/worktrees/agent-{agent}",
+            agent,
+            root=root,
+        )
+        if state == "closed":
+            runfile.close(run_id, ticket, "abandoned", root=root)
+
+
+def test_run_file_subagents_counts_unsettled_clumps_across_run_files(tmp):
+    subagent_run(tmp, "run-a", (901, None), (902, "closed"))
+    subagent_run(tmp, "run-b", (903, None))
+    assert agents.run_file_subagents(tmp) == 2
+
+
+def test_run_file_subagents_skips_json_that_is_no_run_file(tmp):
+    subagent_run(tmp, "run-a", (901, None))
+    Path(tmp, "burn.candidates.json").write_text("[1, 2]")
+    assert agents.run_file_subagents(tmp) == 1
+
+
+def test_run_file_subagents_is_zero_for_no_cache_directory(tmp):
+    assert agents.run_file_subagents(os.path.join(tmp, "absent")) == 0
+
+
+@pytest.mark.parametrize("text", ["{not json", '{"run_id": "broken"}'])
+def test_run_file_subagents_refuses_a_run_file_it_cannot_read(tmp, text):
+    subagent_run(tmp, "run-a", (901, None))
+    Path(tmp, "broken.json").write_text(text)
+    with pytest.raises(agents.AgentError, match="broken.json"):
+        agents.run_file_subagents(tmp)
+
+
+def test_agent_count_adds_unsettled_subagent_clumps_to_the_herdr_count(tmp):
+    class Args:
+        processes = None
+
+    subagent_run(tmp, "run-a", (901, None), (902, None), (903, "closed"))
+    listing = herdr_listing(("sid-A", "working"))
+    ps = dual_ps(pid_comm_listing(100), "claude\n")
+    count, _counter, working, unlisted = agents.agent_count(
+        Args,
+        herdr=lambda cmd: (0, listing),
+        ps=ps,
+        sessions=sessions_map({"sid-A": 100}),
+        runs_root=tmp,
+    )
+    assert (count, working, unlisted) == (3, 3, 0)
+
+
+def test_agent_count_adds_them_to_the_fallback_count_and_refuses_on_a_bad_run_file(tmp):
+    class Args:
+        processes = None
+
+    subagent_run(tmp, "run-a", (901, None))
+    count, _c, _w, _u = agents.agent_count(
+        Args,
+        herdr=lambda cmd: (1, ""),
+        ps=lambda cmd: (0, idle_box_listing(5)),
+        runs_root=tmp,
+    )
+    assert count == 6
+    Path(tmp, "broken.json").write_text('{"run_id": "broken"}')
+    with pytest.raises(agents.AgentError):
+        agents.agent_count(
+            Args,
+            herdr=lambda cmd: (1, ""),
+            ps=lambda cmd: (0, idle_box_listing(5)),
+            runs_root=tmp,
         )
