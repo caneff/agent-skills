@@ -111,6 +111,7 @@ def test_edit_opens_that_puzzles_edit_form_and_prints_the_id_and_html(
 def test_edit_never_touches_activation_nor_visits_the_puzzle_page(
     endpoint, lmd, tmp_path
 ):
+    lmd.edit_shape = "inactive"  # the only shape with activation fields
     result = run_edit(endpoint, lmd, tmp_path)
     assert result.returncode == 0, result.stderr
     _, one = _edit_posted(lmd)
@@ -154,6 +155,29 @@ def test_edit_fills_the_revision_comment_it_is_given(endpoint, lmd, tmp_path):
     assert result.returncode == 0, result.stderr
     _, one = _edit_posted(lmd)
     assert one["comment"] == "Added an example image."
+
+
+def test_edit_of_an_inactive_puzzle_skips_the_comment_its_form_lacks(
+    endpoint, lmd, tmp_path
+):
+    lmd.edit_shape = "inactive"
+    result = run_edit(endpoint, lmd, tmp_path)
+    assert result.returncode == 0, result.stderr
+    submit, one = _edit_posted(lmd)
+    assert one["htmlcode_en"] == (OLD_HTML + "<p>New.</p>").replace("\n", "\r\n")
+    assert "comment" not in submit
+    # the output says the comment given never reached LMD
+    assert json.loads(result.stdout)["comment_posted"] is False
+
+
+def test_edit_refuses_a_form_with_neither_comment_nor_activation(
+    endpoint, lmd, tmp_path
+):
+    lmd.edit_shape = "neither"
+    _assert_refused(
+        run_edit(endpoint, lmd, tmp_path), "the edit form has no field comment"
+    )
+    assert lmd.submits == []
 
 
 def test_edit_leaves_a_field_it_is_not_given_as_served(endpoint, lmd, tmp_path):
