@@ -140,7 +140,9 @@ def herdr(world, tmp_path):
     class Herdr:
         def state(self, workspaces=(), agents=(), **more):
             (status / "herdr_state.json").write_text(
-                json.dumps({"workspaces": list(workspaces), "agents": list(agents), **more})
+                json.dumps(
+                    {"workspaces": list(workspaces), "agents": list(agents), **more}
+                )
             )
 
         def calls(self):
@@ -152,7 +154,12 @@ def herdr(world, tmp_path):
 
 
 def space(repo, wid="wA", **extra):
-    return {"workspace_id": wid, "label": "whatever", "worktree": {"checkout_path": str(repo)}, **extra}
+    return {
+        "workspace_id": wid,
+        "label": "whatever",
+        "worktree": {"checkout_path": str(repo)},
+        **extra,
+    }
 
 
 def test_triage_with_a_tab_open_starts_a_session_there_and_creates_no_workspace(
@@ -192,7 +199,9 @@ def test_triage_finds_a_tab_by_its_label_when_it_has_no_checkout(world, get, her
     assert herdr.calls()[1].startswith("tab create --workspace wL ")
 
 
-def test_the_tab_link_focuses_the_workspace_then_the_agent_at_the_repo(world, get, herdr):
+def test_the_tab_link_focuses_the_workspace_then_the_agent_at_the_repo(
+    world, get, herdr
+):
     repo = world.repos["alpha"]
     herdr.state(
         [space(repo)],
@@ -228,6 +237,9 @@ def test_a_herdr_refusal_reaches_the_page_and_no_prompt_is_sent(world, get, herd
 @pytest.mark.parametrize("path", ["/api/triage", "/api/focus"])
 def test_triage_and_focus_need_the_token_and_a_listed_repo(world, get, herdr, path):
     assert post(get, world.repos["alpha"], path=path, token="wrong")[0] == 403
-    assert post(get, world.repos["alpha"], path=path, origin="http://evil.example")[0] == 403
+    assert (
+        post(get, world.repos["alpha"], path=path, origin="http://evil.example")[0]
+        == 403
+    )
     assert post(get, "/etc", path=path)[0] == 404
     assert herdr.calls() == []

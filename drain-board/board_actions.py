@@ -119,10 +119,20 @@ def start_triage(path):
         ws = repo_workspace(path)
         if ws:
             made = herdr(
-                "tab", "create", "--workspace", ws, "--cwd", path, "--label", "triage", "--focus"
+                "tab",
+                "create",
+                "--workspace",
+                ws,
+                "--cwd",
+                path,
+                "--label",
+                "triage",
+                "--focus",
             )
         else:
-            made = herdr("workspace", "create", "--cwd", path, "--label", name, "--focus")
+            made = herdr(
+                "workspace", "create", "--cwd", path, "--label", name, "--focus"
+            )
         pane = made["root_pane"]["pane_id"]
         agent = f"triage-{name}"
         herdr("agent", "start", agent, "--kind", "claude", "--pane", pane)
@@ -141,7 +151,9 @@ def focus_tab(path):
         ws = repo_workspace(path)
         if ws is None:
             return 404, f"no herdr tab is open for {Path(path).name}"
-        agents = [a for a in herdr("agent", "list")["agents"] if a.get("workspace_id") == ws]
+        agents = [
+            a for a in herdr("agent", "list")["agents"] if a.get("workspace_id") == ws
+        ]
         agents.sort(key=lambda a: a.get("cwd") != path)  # the one at the repo first
         herdr("workspace", "focus", ws)
         if agents:
