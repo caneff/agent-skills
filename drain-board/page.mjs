@@ -63,6 +63,21 @@ export function triageCell(triage) {
   return `<span title="${escapeHtml(split)}">${triage.total}</span>`;
 }
 
+// The strip's steps; merge, deploy and cleanup share the last one.
+export const STRIP = [
+  ["choose", "choose"], ["build", "build"], ["PR checks", "PR checks"],
+  ["seam", "seam"], ["live gate", "live gate"], ["merge", "merge + deploy"],
+];
+const LAST = STRIP.length - 1;
+
+export function renderStrip(wait) {
+  if (!wait) return "";
+  const at = Math.max(0, STRIP.findIndex(([step]) => step === wait.step));
+  const index = ["deploy", "cleanup"].includes(wait.step) ? LAST : at;
+  const cells = STRIP.map(([, label], i) => `<span class="step${i === index ? " lit" : ""}">${escapeHtml(label)}</span>`).join("");
+  return `<div class="strip${wait.stalled ? " stalled" : ""}">${cells}</div><div class="why">${escapeHtml(wait.sentence)}</div>`;
+}
+
 const ticketRef = (repo, n) => `<span class="ticket" data-repo="${escapeHtml(repo)}" data-n="${n}">#${n}</span>`;
 const refs = (list, repo) => list.map((n) => ticketRef(repo, n)).join(" ");
 
@@ -87,11 +102,12 @@ export function renderRow(row) {
   const d = row.drain;
   const drain = d ? `<span class="${escapeHtml(d.state)}">${escapeHtml(d.label)}</span>` : '<span class="muted">no drain</span>';
   const flight = d?.bundle ? `${refs(d.bundle.tickets, row.path)} ${escapeHtml(d.bundle.title)}` : "";
+  const strip = renderStrip(d?.wait);
   const done = d && d.done.length ? `${d.done.length}: ${refs(d.done, row.path)}` : "";
   return (
     `<tr data-repo="${escapeHtml(row.name)}"><td>${escapeHtml(row.name)}</td>` +
     `<td>${count(row.ready)}</td><td>${count(row.human)}</td><td>${triageCell(row.triage)}</td>` +
-    `<td>${drain}</td><td>${flight}</td><td>${done}</td><td>${drainButton(row)}</td></tr>`
+    `<td>${drain}${strip}</td><td>${flight}</td><td>${done}</td><td>${drainButton(row)}</td></tr>`
   );
 }
 
