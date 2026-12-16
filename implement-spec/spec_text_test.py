@@ -116,6 +116,18 @@ def test_control_states_the_subagent_controller_rule():
     assert "`--run <run-id>`" in rule
 
 
+def test_a_subagent_workers_spawner_is_told_to_forward_a_stray_report_3001():
+    control = section(
+        text("../implement/references/controller-variants.md"), "## Controller variants"
+    )
+    assert "`SendMessage` it whole to the worker's agent id" in control
+    for pointer in (
+        "references/subagent-slice.md",
+        "../implement/references/dispatch.md",
+    ):
+        assert "stray report" in text(pointer), pointer
+
+
 def test_loop_dispatches_a_slice_as_a_subagent():
     path = text("references/subagent-slice.md")
     steps = (

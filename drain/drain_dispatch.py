@@ -221,6 +221,14 @@ def via_host(text):
     )
 
 
+# A reviewer the worker started can report to the host instead of the worker (#3001,
+# docs/research/2026-12-16-nested-agent-report-routing.md), so both host briefs say so.
+FORWARD = (
+    "A report from any agent but your worker is your worker's: `SendMessage` it whole to "
+    "the worker's agent id (`runfile.py resume` lists it), then end your turn."
+)
+
+
 def host_prompt(ctx, bundle, model, worker_prompt):
     """What the host session is handed for a bundle: the dispatcher's steps 3 and 4
     (`implement/references/dispatch.md`), which `implement-dispatch --subagent` leaves to the
@@ -234,7 +242,8 @@ def host_prompt(ctx, bundle, model, worker_prompt):
         f"then run `python3 ~/.agents/skills/implement-spec/runfile.py clump {run_id(min(bundle))} "
         f"--tickets {tickets} --agent <agent id> --workspace <that worktree>`. "
         "Step 3: end your turn. The worker's return wakes you; do nothing then but end the turn "
-        "again, since drain reads the run file and the PR and merges. Ask nobody."
+        "again, since drain reads the run file and the PR and merges. One exception. "
+        f"{FORWARD} Ask nobody."
     )
 
 

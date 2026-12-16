@@ -22,6 +22,9 @@ def run_file(sb, anchor=1):
     )
 
 
+LOST = {"HERDR_GONE": "1", "PR_ON_PROMPT": "1"}
+
+
 def cleanups(sb):
     path = Path(sb.cleanup_log)
     return path.read_text().splitlines() if path.exists() else []
@@ -61,7 +64,7 @@ def test_a_retried_bundle_reuses_its_run_file(sb):
 
 def test_a_restarted_host_starts_a_dead_worker_again_in_its_kept_worktree(sb):
     sb.write_state({1: {}})
-    r = sb.drain("--once", env={"HERDR_GONE": "1", "PR_ON_PROMPT": "1"})
+    r = sb.drain("--once", env=LOST)
     assert r.returncode == 0, r.stdout + r.stderr
     (text,) = [
         c[3]
@@ -75,6 +78,28 @@ def test_a_restarted_host_starts_a_dead_worker_again_in_its_kept_worktree(sb):
         f"runfile.py clump drain-1 --tickets 1 --agent <new agent id> --workspace {tree}"
         in text
     )
+
+
+@pytest.mark.parametrize(
+    ("env", "opening"),
+    [({}, "you host this bundle's worker"), (LOST, "started again")],
+    ids=["first prompt", "restarted host"],
+)
+def test_the_host_is_told_to_forward_a_stray_report_to_its_worker_3001(
+    sb, env, opening
+):
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env=env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    (text,) = [
+        c[3]
+        for c in sb.herdr_calls()
+        if c[:2] == ["agent", "prompt"] and opening in c[3]
+    ]
+    assert (
+        "A report from any agent but your worker is your worker's: "
+        "`SendMessage` it whole to the worker's agent id" in text
+    ), text
 
 
 def test_a_spec_parent_waits_for_a_spec_runs_slot_before_it_is_claimed_2152(sb):

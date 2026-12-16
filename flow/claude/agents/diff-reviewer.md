@@ -96,10 +96,13 @@ checkout and never in a copy of it, since a byte copy of a linked worktree
 shares the checkout's index, so a staged mutation lands in the real
 repository.
 
-**Run `witness-check.sh` in the foreground, never `run_in_background`** (#1921).
-A backgrounded run whose completion notice never arrives leaves you waiting on
-nothing, and the whole review wave behind you. The Bash tool's own `timeout`
-(its maximum, 600000 ms) is your ceiling. The script's per-mutant limit (240 s
+**Run every command in the foreground, never `run_in_background`** (#1921, #3001).
+If you stop while a background shell of yours is live, your report goes to the
+top session instead of the worker waiting for it; a hook denies the call. A
+foreground call that outlives its `timeout` is moved to the background too: if
+one is, kill the processes it started, by PID, and record its mutations as not
+run before you report. The Bash tool's own `timeout` (its maximum, 600000 ms)
+is your ceiling. The script's per-mutant limit (240 s
 by default, `--baseline-seconds` to scale it; see
 `multi-axis-code-review/references/witness.md`) ends one hung mutant inside it; calls beyond
 the slot bound wait for a free slot, so make calls x limit fit: pass a smaller

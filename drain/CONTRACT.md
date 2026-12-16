@@ -24,7 +24,8 @@ dispatch path. A plain bundle's worker is a background subagent of the repo's
 it ensures the host session, the herdr agent `<repo-short>-host` (a `claude` it starts
 in a new tab of the repo's herdr workspace when none is there), and hands it that prompt as one
 `herdr agent prompt`. The host makes the `Agent` call (isolation worktree, in the
-background) and registers the clump in the run file with the worker's agent id. A spec
+background) and registers the clump in the run file with the worker's agent id. Its brief
+also has it forward to that id any report that reaches it from another agent (#3001). A spec
 parent is handed to the same session as a spec run (below). A dispatch
 refused at a cap (the box's session cap or the repo's declared worker cap,
 #2152, #2212) is waited out: a `waiting:` line, then the dispatch again once
