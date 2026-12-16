@@ -3,17 +3,22 @@ and a fake `gh` and `job-run` on PATH that answer from files."""
 
 import json
 import socket
+import sys
 import threading
 import time
 import urllib.error
 import urllib.request
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import board_server
 import board_sources
 import pytest
 from board_testlib import EventStream, blocked_by, counted_state
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "drain"))
+import drain_work
 
 FAKE_GH = """#!/usr/bin/env python3
 import os, sys
@@ -196,6 +201,25 @@ def test_a_live_drain_shows_running_and_its_bundle_in_flight(world, get):
     assert d["state"] == "running"
     assert d["bundle"] == {"tickets": [7, 8], "title": "Two fixes; #8 More"}
     assert d["done"] == [3]
+
+
+def test_a_bundle_started_line_from_drain_strips_its_host_session_tail(
+    world, get, monkeypatch, capsys
+):
+    monkeypatch.setattr(drain_work, "title_of", lambda _ctx, _n: "some title")
+    drain_work.announce(SimpleNamespace(root="/tmp/repo"), 1, [1])
+    line = capsys.readouterr().out.strip()
+    assert line == "bundle started: #1 some title  host session repo-host"
+    world.drain(
+        "drain-beta",
+        world.repos["beta"],
+        [(stamp(0.05), line)],
+        alive="alive drain-beta pid=1",
+    )
+    assert row(get(), "beta")["drain"]["bundle"] == {
+        "tickets": [1],
+        "title": "some title",
+    }
 
 
 def test_a_bundle_names_each_ticket_once(world, get):

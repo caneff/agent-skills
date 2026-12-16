@@ -46,7 +46,7 @@ def outcomes(progress):
     for _, text in progress:
         if text.startswith("bundle started:"):
             body = text[len("bundle started:") :].strip()
-            body = re.split(r"\s{2}pane ", body)[0]
+            body = re.split(r"\s{2}(?:pane|host session) ", body)[0]
             open_bundle = {
                 "tickets": bundle_tickets(body),
                 "title": re.sub(r"^(#\d+ )+", "", body),
