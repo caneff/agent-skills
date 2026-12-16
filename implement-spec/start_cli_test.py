@@ -158,3 +158,11 @@ def test_clump_without_a_workspace_takes_the_agents_worktree(run, tmp_path):
     entry = runfile.load("run-s", run.cache)["clumps"][0]
     assert entry["kind"] == runfile.SUBAGENT
     assert Path(entry["workspace"]).resolve() == tree.resolve()
+
+
+def test_start_run_again_dispatches_nothing_it_already_registered(run):
+    assert run.start("pane").returncode == 0
+    got = run.start("pane")
+    assert got.returncode == 0, got.stdout + got.stderr
+    assert "in flight #20: skipped" in got.stdout
+    assert len(run.calls()) == 2
