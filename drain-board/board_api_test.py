@@ -13,8 +13,16 @@ import board_server
 import pytest
 
 FAKE_GH = """#!/usr/bin/env python3
-import os
-print(open(os.path.join(os.getcwd(), "issues.json")).read())
+import os, sys
+if sys.argv[1:3] == ["issue", "view"]:
+    path = os.path.join(os.getcwd(), f"view-{sys.argv[3]}.json")
+    if not os.path.exists(path):
+        sys.exit("no such issue")
+    with open(os.environ["FAKE_STATUS_DIR"] + "/views", "a") as f:
+        f.write(sys.argv[3] + "\\n")
+    print(open(path).read())
+else:
+    print(open(os.path.join(os.getcwd(), "issues.json")).read())
 """
 FAKE_JOB_RUN = """#!/usr/bin/env python3
 import os, sys
@@ -278,3 +286,48 @@ def test_a_request_with_a_foreign_host_is_refused(world, get):
         with pytest.raises(urllib.error.HTTPError) as err:
             urllib.request.urlopen(request)
         assert err.value.code == 403
+
+
+def test_ticket_returns_the_hovercard_fields_and_caches_the_lookup(world, get, tmp_path):
+    alpha = world.repos["alpha"]
+    (alpha / "view-7.json").write_text(
+        json.dumps(
+            {
+                "number": 7,
+                "title": "Sortable",
+                "state": "OPEN",
+                "labels": label("ready-for-agent"),
+                "blockedBy": [{"number": 3}],
+                "body": "word " * 200,
+                "comments": [
+                    {"author": {"login": "a"}, "body": "first"},
+                    {"author": {"login": "chris"}, "body": "latest"},
+                ],
+            }
+        )
+    )
+    query = f"/api/ticket?repo={alpha}&number=7"
+    t = json.loads(get(query))
+    assert (t["title"], t["state"], t["labels"], t["blocked_by"]) == (
+        "Sortable",
+        "OPEN",
+        ["ready-for-agent"],
+        [3],
+    )
+    assert t["last_comment"] == {"author": "chris", "excerpt": "latest"}
+    assert len(t["excerpt"]) <= 400
+    get(query)
+    assert (tmp_path / "status" / "views").read_text().split() == ["7"]
+
+
+def test_ticket_for_a_failed_lookup_is_an_error_body_not_a_traceback(world, get):
+    alpha = world.repos["alpha"]
+    for query in (
+        f"/api/ticket?repo={alpha}&number=99",
+        f"/api/ticket?repo={alpha}&number=x",
+        "/api/ticket?repo=/etc&number=1",
+    ):
+        with pytest.raises(urllib.error.HTTPError) as err:
+            get(query)
+        assert err.value.code in (400, 502)
+        assert "error" in json.loads(err.value.read())
