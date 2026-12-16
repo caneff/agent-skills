@@ -124,7 +124,7 @@ for real in "cd /tmp && git push origin main" "true && pushd /tmp && git push or
     "builtin cd /tmp && git push origin main" "if cd /tmp; then git push origin main; fi" \
     "function f { cd /tmp; }; f && git push origin main" \
     "x=\$(cd /tmp && pwd) && git push origin main" "echo \"\$(cd /tmp)\" && git push origin main" \
-    "echo \"\`cd /tmp\`\" && git push origin main" "bash -c \" cd /tmp && git push origin main\"" \
+    "echo \"\`cd /tmp\`\" && git push origin main" "bash -c \" cd /tmp && git push origin main\"" "eval \" cd /tmp; git push origin main\"" \
     "echo \$'it\\'s' && cd /tmp && git push origin main"; do
   run "push with a second, real cd blocked: $real" 2 "cd $repo && $real" "a cd or pushd"
 done
