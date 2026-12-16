@@ -1,5 +1,6 @@
 """What a repo's `## End-to-end seam` section declares: the per-change command, the
-CI line, the advisory checks and the visual check. The CLI over it is `selector_check.py`.
+CI line, the advisory checks and the visual check. The CLI over it is
+`selector_check.py`.
 """
 
 import collections

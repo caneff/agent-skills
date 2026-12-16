@@ -116,6 +116,15 @@ def test_a_rerun_does_not_wait_for_a_running_advisory_check(sb):
     assert [m[0] for m in sb.state()["merged"]] == [[1]]
 
 
+def test_a_rerun_waits_for_an_advisory_job_in_the_run_it_reruns(sb):
+    sb.write_state({1: {}})
+    url = "https://github.com/o/r/actions/runs/777/job/2"
+    env = dict(RED, FUZZ="PENDING", FUZZ_URL=url, PR_SETTLE_POLL="0")
+    sb.drain("--once", env=env)
+    assert sb.state()["fuzz_at_rerun"] > 30
+    assert [m[0] for m in sb.state()["merged"]] == [[1]]
+
+
 def test_a_base_branch_modified_refusal_is_retried(sb):
     sb.write_state({1: {}})
     sb.drain("--once", env={"BASE_MODIFIED": "2", "PR_SETTLE_POLL": "0"})

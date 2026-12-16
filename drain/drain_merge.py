@@ -132,11 +132,18 @@ def rerun_failed_checks(ctx, branch, exc):
     # `settle` fails on the first red check: wait for the siblings to finish.
     deadline = time.monotonic() + pr_settle.CHECKS_SECONDS
 
-    def gating():
-        rollup = read()["statusCheckRollup"]
-        return pr_settle.classify(pr_settle.without(rollup, exc.advisory))
+    def unfinished():
+        # an advisory job in a run being re-run holds the refusal too
+        return pr_settle.classify(
+            [
+                c
+                for c in read()["statusCheckRollup"]
+                if pr_settle.check_name(c) not in exc.advisory
+                or pr_settle.run_id(c) in runs
+            ]
+        )[0]
 
-    while gating()[0]:
+    while unfinished():
         if time.monotonic() >= deadline:
             return False
         time.sleep(pr_settle.POLL_SECONDS)
@@ -155,7 +162,8 @@ def rerun_failed_checks(ctx, branch, exc):
     )
     deadline = time.monotonic() + RERUN_WAIT_SECONDS
     while time.monotonic() < deadline:
-        if not gating()[1]:
+        rollup = read()["statusCheckRollup"]
+        if not pr_settle.classify(pr_settle.without(rollup, exc.advisory))[1]:
             break
         time.sleep(pr_settle.POLL_SECONDS)
     return True

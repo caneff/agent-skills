@@ -24,9 +24,9 @@ class MemoryTracker:
     `runs` is the workflow-run list and `logs` maps a run id to its failed log.
     `comments`, `merges` and the issues `create_issue` adds record what was written; a comment is
     also appended to its issue's own `comments`, as `issue_view` reads it back. An issue may carry
-    `events` (its timeline). `identity` is the `(owner, name)` every checkout answers, `workflows` the text of
-    each workflow file,
-    `files` maps `(ref, path)` to a file's text, and `labels_defined` the repo's label names."""
+    `events` (its timeline). `identity` is the `(owner, name)` every checkout
+    answers, `workflows` the text of each workflow file, `files` maps `(ref, path)`
+    to a file's text, and `labels_defined` the repo's label names."""
 
     def __init__(
         self,

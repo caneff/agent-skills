@@ -71,7 +71,8 @@ def test_a_failed_gating_check_beside_an_advisory_one_fails_with_only_its_run():
 
 def test_an_advisory_check_alone_is_not_a_registered_check():
     exc, _ = settled(view("UNSTABLE", checks=[HUNG]))
-    assert "no check registered" in str(exc)
+    assert "no gating check registered" in str(exc)
+    assert "advisory, not counted: fuzz" in str(exc)
 
 
 def test_unstable_with_every_advisory_check_passed_is_still_refused():
@@ -82,6 +83,12 @@ def test_unstable_with_every_advisory_check_passed_is_still_refused():
 def test_blocked_is_not_excused_by_an_advisory_check():
     exc, _ = settled(view("BLOCKED", checks=[TEST, HUNG]))
     assert isinstance(exc, pr_settle.SettleError) and "is BLOCKED" in str(exc)
+
+
+def test_a_running_gating_check_is_waited_on_with_no_pull_request_workflow():
+    slow = run_check("IN_PROGRESS", None, name="test")
+    exc, _ = settled(view("UNSTABLE", checks=[slow, RED]), ci=False)
+    assert isinstance(exc, pr_settle.PendingError)
 
 
 def merged(v, comment):

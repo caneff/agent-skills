@@ -254,6 +254,12 @@ def classify(rollup):
 RUN_URL = re.compile(r"/actions/runs/(\d+)(?:/|$)")
 
 
+def run_id(check):
+    """The Actions run id in `check`'s URL, or None."""
+    match = RUN_URL.search(check.get("detailsUrl") or "")
+    return int(match.group(1)) if match else None
+
+
 def failed_run_ids(rollup):
     """The Actions run ids behind the failed checks in `rollup`, each once, in
     order; empty when any failed check has no run URL (a commit status, an
@@ -265,11 +271,11 @@ def failed_run_ids(rollup):
     ]  # a commit status has no `status`, so it never counts here
     ids = []
     for check in failed:
-        match = RUN_URL.search(check.get("detailsUrl") or "")
-        if not match:
+        found = run_id(check)
+        if found is None:
             return []
-        if int(match.group(1)) not in ids:
-            ids.append(int(match.group(1)))
+        if found not in ids:
+            ids.append(found)
     if len(failed) != len(classify(rollup)[1]):
         return []  # a failed commit status beside them
     return ids
@@ -367,10 +373,9 @@ def settle(
     are waited on; running past it raises `PendingError`.
 
     `advisory(base)` is the set of check names the base branch declares
-    advisory (`advisory_checks`), asked once per base and only when a check is
-    registered. Such a check is neither pending nor failed, does not count as a
-    registered check, and an UNSTABLE with nothing else wrong settles as CLEAN
-    does. The view returned names the red ones in `advisoryRed`."""
+    advisory (`advisory_checks`; what that excuses is in the module docstring),
+    asked once per base and only when a check is registered. The view returned
+    names the red ones in `advisoryRed`."""
     start = quiet_since = now()
     asked = []
     declared = {}
@@ -425,9 +430,14 @@ def settle(
                 )
         elif state == "UNKNOWN" or not gating:
             if t - quiet_since >= UNKNOWN_SECONDS:
-                if passable:  # only reached when the repo has, or may have, a pull_request workflow
+                # passable here: the repo has, or may have, a pull_request workflow
+                if passable:
+                    ignored = ", ".join(sorted({check_name(c) for c in rollup}))
+                    which = "gating check" if ignored else "check"
+                    said = f" (advisory, not counted: {ignored})" if ignored else ""
                     raise SettleError(
-                        f"is {state} but no check registered on head {view['headRefOid']} after "
+                        f"is {state} but no {which} registered on head "
+                        f"{view['headRefOid']}{said} after "
                         f"{UNKNOWN_SECONDS} s; the repo's workflows run on pull_request, "
                         "or could not be read",
                         view,

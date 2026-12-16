@@ -140,7 +140,7 @@ elif args[:2] == ["pr", "view"]:
         pr["fuzz_reads"] = pr.get("fuzz_reads", 0) + 1
         save()
         running = os.environ["FUZZ"] == "PENDING" and pr["fuzz_reads"] <= 30
-        sibling.append(dict(__typename="CheckRun", name="fuzz",
+        sibling.append(dict(__typename="CheckRun", name="fuzz", detailsUrl=os.environ.get("FUZZ_URL", ""),
                             status="IN_PROGRESS" if running else "COMPLETED",
                             conclusion="" if running else os.environ["FUZZ"].replace("PENDING", "SUCCESS")))
     out({"isDraft": pr["draft"], "mergeStateStatus": pr["status"], "state": "OPEN",
