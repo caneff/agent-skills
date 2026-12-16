@@ -46,8 +46,10 @@ from dispatch_view import (
 )
 from holds import LoopError, frontier, hub_landing, hubs, picks
 from landing import cleanup_ready, landing_steps
+from pr_check import cmd_pr_check
 from seat_box import core_room, git, render_cores, seat
 from sweep_view import SWEEP_BUDGET, render_sweep, sweep
+from tail import cmd_tail
 
 
 def cmd_seat(args):
@@ -326,6 +328,43 @@ def build_parser():
         help="a worker question still unanswered; repeatable",
     )
     landing.set_defaults(func=cmd_landing)
+    tail = subs.add_parser(
+        "tail",
+        help="a merged slice: cleanup, the run file's landing, hub and frontier",
+    )
+    tail.add_argument("run", help="the run id")
+    tail.add_argument(
+        "--clump", type=int, required=True, help="the clump's lowest ticket"
+    )
+    tail.add_argument("--sha", required=True, help="the merge commit sha")
+    # One of the two is required: an omitted flag must not read as "no
+    # question is owed".
+    owed = tail.add_mutually_exclusive_group(required=True)
+    owed.add_argument(
+        "--outstanding",
+        action="append",
+        help="a worker question still unanswered; repeatable",
+    )
+    owed.add_argument(
+        "--no-outstanding",
+        dest="outstanding",
+        action="store_const",
+        const=[],
+        help="every question this worker asked is answered",
+    )
+    tail.set_defaults(func=cmd_tail)
+    check = subs.add_parser(
+        "pr-check", help='the mechanical checks on a "PR up", one verdict each'
+    )
+    check.add_argument("run", help="the run id")
+    check.add_argument(
+        "--clump", type=int, required=True, help="the clump's lowest ticket"
+    )
+    check.add_argument("--pr", type=int, required=True)
+    check.add_argument(
+        "--seam-run-at", help="the sha on the report's `Seam run at:` line"
+    )
+    check.set_defaults(func=cmd_pr_check)
     return parser
 
 
