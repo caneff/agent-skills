@@ -6,6 +6,8 @@ import re
 import time
 
 WINDOW_DAYS = 3
+# Where a URL ends is the page's rule too (`linkifyReason` in page.mjs): keep the two alike.
+URL = re.compile(r"https?://[^\s`)]*[^\s`).,;:!?]")
 PATH = re.compile(r"(?<![\w/])((?:~|/)[\w.@+-]*(?:/[\w.@+-]+)+\.[A-Za-z0-9]{1,5})")
 CMD = re.compile(r"`(! [^`]+)`")
 
@@ -16,6 +18,14 @@ def epoch(stamp):
 
 def tickets(text):
     return [int(n) for n in re.findall(r"#(\d+)", text)]
+
+
+def bundle_tickets(body):
+    """The tickets a `bundle started:` body names as its own: drain writes
+    `#N <title>; #N <title>`, so a ticket is the leading `#N` or one after `; `. A `(#N)`
+    inside a title is a mention, not a member. Each once."""
+    own = [int(n) for n in re.findall(r"(?:^|; )#(\d+) ", body)]
+    return list(dict.fromkeys(own))
 
 
 def ended_at(job):
@@ -38,7 +48,7 @@ def outcomes(progress):
             body = text[len("bundle started:") :].strip()
             body = re.split(r"\s{2}pane ", body)[0]
             open_bundle = {
-                "tickets": tickets(body),
+                "tickets": bundle_tickets(body),
                 "title": re.sub(r"^(#\d+ )+", "", body),
             }
         elif text.startswith("bundle ended:"):
@@ -53,8 +63,8 @@ def links(*texts):
     seen = []
     for text in texts:
         for m in PATH.findall(
-            CMD.sub("", text or "")
-        ):  # a command's own paths are not files to read
+            URL.sub("", CMD.sub("", text or ""))
+        ):  # a command's own paths and a URL's own path are not files to read
             if m not in seen:
                 seen.append(m)
     return seen

@@ -11,8 +11,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import board_server
+import board_sources
 import pytest
-from board_testlib import EventStream, counted_state
+from board_testlib import EventStream, blocked_by, counted_state
 
 FAKE_GH = """#!/usr/bin/env python3
 import os, sys
@@ -121,19 +122,28 @@ def test_a_row_per_active_repo_counts_only_unblocked_ready_and_the_triage_split(
     world.issues(
         "alpha",
         [
-            {"labels": label("ready-for-agent"), "blockedBy": []},
-            {"labels": label("ready-for-agent"), "blockedBy": [{"number": 1}]},
-            {"labels": label("ready-for-human"), "blockedBy": []},
-            {"labels": [], "blockedBy": []},
-            {"labels": label("needs-triage"), "blockedBy": []},
-            {"labels": label("needs-info", "bug"), "blockedBy": []},
-            {"labels": label("backlog"), "blockedBy": []},
+            {"labels": label("ready-for-agent"), "blockedBy": blocked_by()},
+            {"labels": label("ready-for-agent"), "blockedBy": blocked_by((1, "OPEN"))},
+            {  # blocked only by a closed issue: ready
+                "labels": label("ready-for-agent"),
+                "blockedBy": blocked_by((2, "CLOSED")),
+            },
+            {  # claimed by a running drain: frontier.py leaves it out, so does the board
+                "labels": label("ready-for-agent", "in-progress"),
+                "assignees": [{"login": "caneff"}],
+                "blockedBy": blocked_by(),
+            },
+            {"labels": label("ready-for-human"), "blockedBy": blocked_by()},
+            {"labels": [], "blockedBy": blocked_by()},
+            {"labels": label("needs-triage"), "blockedBy": blocked_by()},
+            {"labels": label("needs-info", "bug"), "blockedBy": blocked_by()},
+            {"labels": label("backlog"), "blockedBy": blocked_by()},
         ],
     )
     state = get()
     assert [r["name"] for r in state["rows"]] == ["alpha", "beta"]
     a = row(state, "alpha")
-    assert (a["ready"], a["human"]) == (1, 1)
+    assert (a["ready"], a["human"]) == (2, 1)
     assert a["triage"] == {
         "unlabeled": 1,
         "needs-triage": 1,
@@ -178,14 +188,61 @@ def test_a_live_drain_shows_running_and_its_bundle_in_flight(world, get):
         world.repos["beta"],
         [
             (stamp(0.1), "bundle ended: #3  merged  https://x/pull/2  abc"),
-            (stamp(0.05), "bundle started: #7 #8 Two fixes  pane beta-7"),
+            (stamp(0.05), "bundle started: #7 Two fixes; #8 More  pane beta-7"),
         ],
         alive="alive drain-beta pid=1",
     )
     d = row(get(), "beta")["drain"]
     assert d["state"] == "running"
-    assert d["bundle"] == {"tickets": [7, 8], "title": "Two fixes"}
+    assert d["bundle"] == {"tickets": [7, 8], "title": "Two fixes; #8 More"}
     assert d["done"] == [3]
+
+
+def test_a_bundle_names_each_ticket_once(world, get):
+    world.drain(
+        "drain-beta",
+        world.repos["beta"],
+        [(stamp(0.05), "bundle started: #7 A; #7 A again  pane beta-7")],
+        alive="alive drain-beta pid=1",
+    )
+    assert row(get(), "beta")["drain"]["bundle"]["tickets"] == [7]
+
+
+def test_a_blocked_by_gh_did_not_shape_as_nodes_leaves_the_counts_unknown(world):
+    world.issues("alpha", [{"labels": label("ready-for-agent"), "blockedBy": []}])
+    assert board_sources.fetch_counts(world.repos["alpha"]) is None
+
+
+def test_a_bundle_started_line_lists_its_own_tickets_not_title_mentions(world, get):
+    # the line drain writes (drain_work.announce), as sudokupad-scripts' real progress holds it
+    line = (
+        "bundle started: #1733 Tests: every top-level suite name says which script it tests (#1714); "
+        "#1734 Header contract checks cover the Logic Masters scripts (#1714); "
+        "#1736 Move redraw-probe to docs/research (#1714)  pane sudokupad-scripts-1733"
+    )
+    world.drain(
+        "drain-beta",
+        world.repos["beta"],
+        [(stamp(0.05), line)],
+        alive="alive drain-beta pid=1",
+    )
+    assert row(get(), "beta")["drain"]["bundle"]["tickets"] == [1733, 1734, 1736]
+
+
+def test_a_url_in_a_reason_is_not_a_file_link(world, get):
+    world.drain(
+        "drain-alpha",
+        world.repos["alpha"],
+        [
+            (
+                stamp(0.1),
+                "stopped: see https://github.com/caneff/alpha/pull/9/files.md now",
+            )
+        ],
+        exit_info={"rc": "1", "cause": "exit", "ended": stamp(0.1)},
+    )
+    failed = next(c for c in get()["needs_you"] if c["kind"] == "failed")
+    assert failed["links"] == []
 
 
 def test_a_drain_whose_repo_is_not_listed_gets_its_own_row(world, get, tmp_path):
@@ -259,7 +316,9 @@ def test_the_page_is_served(world, get):
 
 
 def test_a_drain_whose_status_job_run_cannot_give_is_unknown_never_finished(world, get):
-    world.issues("alpha", [{"labels": label("ready-for-agent"), "blockedBy": []}])
+    world.issues(
+        "alpha", [{"labels": label("ready-for-agent"), "blockedBy": blocked_by()}]
+    )
     world.drain(  # no exit file, and the fake job-run has no answer for it
         "drain-alpha",
         world.repos["alpha"],
@@ -465,7 +524,7 @@ def test_ticket_returns_the_hovercard_fields_and_caches_the_lookup(
                 "title": "Sortable",
                 "state": "OPEN",
                 "labels": label("ready-for-agent"),
-                "blockedBy": [{"number": 3}],
+                "blockedBy": blocked_by((3, "OPEN"), (4, "CLOSED")),
                 "body": "word " * 200,
                 "comments": [
                     {"author": {"login": "a"}, "body": "first"},
@@ -486,6 +545,21 @@ def test_ticket_returns_the_hovercard_fields_and_caches_the_lookup(
     assert len(t["excerpt"]) <= 400
     get(query)
     assert (tmp_path / "status" / "views").read_text().split() == ["7"]
+
+
+def test_ticket_with_a_blockedby_gh_shape_we_cannot_read_is_a_502_not_a_crash(
+    world, get
+):
+    alpha = world.repos["alpha"]
+    (alpha / "view-8.json").write_text(
+        json.dumps(
+            {"number": 8, "title": "T", "state": "OPEN", "labels": [], "blockedBy": [1]}
+        )
+    )
+    with pytest.raises(urllib.error.HTTPError) as err:
+        get(f"/api/ticket?repo={alpha}&number=8")
+    assert err.value.code == 502
+    assert "error" in json.loads(err.value.read())
 
 
 def test_ticket_for_a_failed_lookup_is_an_error_body_not_a_traceback(world, get):
