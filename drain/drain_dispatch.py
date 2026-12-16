@@ -353,6 +353,9 @@ def dispatch(ctx, bundle, kind, resume=False):
     else:  # a clump is several numbers and says so; the worker is the host session's subagent
         which = (["--clump"] if len(bundle) > 1 else []) + [str(n) for n in bundle]
         who = ["--subagent", "--run", run_id(bundle[0])]
+        host = ensure_host(
+            ctx
+        )  # before the claim: a host that cannot start claims nothing
         try:
             runfile.start(run_id(bundle[0]), repo=ctx.root)
         except runfile.RunFileError as exc:
@@ -391,7 +394,6 @@ def dispatch(ctx, bundle, kind, resume=False):
             raise drain_errors.DrainError(
                 f"implement-dispatch --subagent printed no worker prompt: {one_line(out.stdout, 200)}"
             )
-        host = ensure_host(ctx)
         try:
             prompt(ctx, host, host_prompt(ctx, bundle, model.group(1), text))
         except (
