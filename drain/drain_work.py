@@ -33,15 +33,25 @@ def resume(ctx, agent, spec=None):
     kind, missing = (
         (drain_config.SPEC, "integration PR") if spec else (drain_config.TICKET, "PR")
     )
-    prompt_agent(
-        ctx,
-        agent,
+    text = (
         f"Unattended drain, no controller: you are idle with no {missing}. "
-        f"{FINISH[kind]}. {NO_PR_STEP} Send no messages.",
+        f"{FINISH[kind]}. {NO_PR_STEP} Send no messages."
     )
+    prompt_agent(ctx, agent, text if spec else via_host(text))
     drain_shell.say(
         f"resumed: {agent} was idle with no {missing}; sent it one prompt and "
         "restarted the idle grace"
+    )
+
+
+def via_host(text):
+    """`text`, written to a worker, put to the host session that holds it (spec #2583): a
+    plain bundle's worker is a subagent, reached by `SendMessage` to its agent id."""
+    return (
+        "Unattended drain host: the bundle's worker is a subagent of yours, and it is not "
+        "done. Run `python3 ~/.agents/skills/implement-spec/runfile.py resume` to list your "
+        "unsettled workers with their agent ids, `SendMessage` each one this text, then end "
+        f"your turn: {text}"
     )
 
 
@@ -116,11 +126,18 @@ def nudge_text(reason, pr_up, kind):
     )
 
 
+def worker_text(reason, pr_up, kind):
+    """What a nudge says to the agent it prompts: the worker for a spec run, whose pane it is,
+    the host session for a plain bundle."""
+    text = nudge_text(reason, pr_up, kind)
+    return text if kind == drain_config.SPEC else via_host(text)
+
+
 def nudge(ctx, agent, branch, reason, kind):
     """Prompt the worker with why the first try failed and wait for it to start
     working, so the next look at it is not the idle it was in before the prompt."""
     prompt_agent(
-        ctx, agent, nudge_text(reason, bool(drain_worker.open_pr(ctx, branch)), kind)
+        ctx, agent, worker_text(reason, bool(drain_worker.open_pr(ctx, branch)), kind)
     )
 
 
@@ -128,28 +145,7 @@ def prompt_agent(ctx, agent, text):
     """Send `text` to `agent` through herdr and wait for it to start working or block."""
     if drain_dispatch.agent_status(agent) is None:
         raise drain_errors.WorkerGone(f"the worker {agent} is gone; nothing to prompt")
-    code, out = drain_shell.run_group(
-        [
-            "herdr",
-            "agent",
-            "prompt",
-            agent,
-            text,
-            "--wait",
-            "--until",
-            "working",
-            "--until",
-            "blocked",
-            "--timeout",
-            "30000",
-        ],
-        ctx.root,
-        60,
-    )
-    if code:
-        raise drain_errors.DrainError(
-            f"herdr agent prompt {agent} failed: {one_line(out, 150)}"
-        )
+    drain_dispatch.prompt(ctx, agent, text)
 
 
 def title_of(ctx, n):
@@ -165,7 +161,11 @@ def announce(ctx, anchor, tickets, kind):
     drain_shell.say(
         "bundle started: "
         + "; ".join(f"#{n} {title_of(ctx, n)}" for n in tickets)
-        + f"  pane {drain_dispatch.agent_name(ctx, anchor, kind)}"
+        + (
+            f"  pane {drain_dispatch.agent_name(ctx, anchor, kind)}"
+            if kind == drain_config.SPEC
+            else f"  host session {drain_dispatch.host_name(ctx)}"
+        )
     )
 
 
@@ -205,7 +205,9 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
     failed try appends its line to `tries`, for the hand-over comment."""
     branch, agent, reason, bundle = (
         drain_claims.branch_of(anchor, kind),
-        drain_dispatch.agent_name(ctx, anchor, kind),
+        drain_dispatch.agent_name(ctx, anchor, kind)
+        if kind == drain_config.SPEC
+        else drain_dispatch.host_name(ctx),
         "",
         [anchor],
     )
@@ -406,7 +408,12 @@ def defer(ctx, tickets, exc):
 
 def hand_to_chris(ctx, anchor, reason, kind, tries=()):
     branch = drain_claims.branch_of(anchor, kind)
-    closed = [drain_dispatch.stop_worker(drain_dispatch.agent_name(ctx, anchor, kind))]
+    # a plain bundle's worker is a subagent of the host session: no pane of its own to close
+    closed = (
+        [drain_dispatch.stop_worker(drain_dispatch.agent_name(ctx, anchor, kind))]
+        if kind == drain_config.SPEC
+        else []
+    )
     unread = ""
     try:
         bundle = drain_claims.bundle_of(ctx, anchor, kind)
@@ -430,7 +437,9 @@ def hand_to_chris(ctx, anchor, reason, kind, tries=()):
             for n in bundle[1:]
         )
     pane = (
-        "its worker's pane is closed"
+        "its worker is a subagent of the repo's host session, which stays up: check it by hand"
+        if kind != drain_config.SPEC
+        else "its worker's pane is closed"
         if all(closed)
         else "herdr could not close its worker's pane, so the worker may still be running: "
         "check it by hand"

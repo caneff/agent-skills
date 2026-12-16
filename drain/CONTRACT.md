@@ -18,19 +18,31 @@ would naturally fix in the same PR, at most `--bundle-max` in all; the anchor
 alone, with a `drain chooser:` comment saying why, when the session fails),
 records the choice in a `drain bundle: <tickets> (of <k> candidates)` comment,
 singles included, and starts the bundle through `implement-dispatch`, the one
-dispatch path: claim, worktree, an interactive worker in a herdr pane named
-`<repo-short>-<anchor>` that shows in `herdr agent list` (#1415). A dispatch
+dispatch path. A plain bundle's worker is a background subagent of the repo's
+**host session**, spec #2583: `drain` starts a run file `drain-<anchor>` and runs
+`implement-dispatch --subagent --run drain-<anchor>`, which claims and prints the worker's prompt;
+it ensures the host session, the herdr agent `<repo-short>-host` (a `claude` it starts
+in a new tab of the repo's herdr workspace when none is there), and hands it that prompt as one
+`herdr agent prompt`. The host makes the `Agent` call (isolation worktree, in the
+background) and registers the clump in the run file with the worker's agent id. A spec
+parent is still started in its own pane for now (`implement-dispatch --spec`, a pane
+`<repo-short>-spec-<n>`). A dispatch
 refused at a cap (the box's session cap or the repo's declared worker cap,
 #2152, #2212) is waited out: a `waiting:` line, then the dispatch again once
 `implement-dispatch --await-slot` returns. A headless build cannot wait on its
 reviewers, which is an exit in `-p` mode, so the worker is an ordinary
-interactive one and `drain` waits for it: its PR appears and its pane goes idle,
-under a three-hour wall clock. A worker that sits idle or blocked with no PR for
+interactive one and `drain` waits for it: its PR appears and its host session goes idle,
+under a three-hour wall clock. A plain bundle's state is read from the run file and the PR,
+never from a worker pane: it is `working` while a subagent clump of the bundle in a run file
+of this checkout has live work in its worktree (below), and otherwise it is the host session's
+own herdr status, with the host gone counting as the worker gone. A host session that sits idle or blocked with
+no PR and no live work in the bundle's worktree for
 half an hour has stalled (the ticket's own evidence of a healthy wait on a
 reviewer is 22 minutes), unless it is idle beside live work of its own, which
 restarts the half hour: a `job-run` job (#1715), or a Bash tool background shell
 at most 10 minutes old (#2350). A worker idle with no PR past it,
-plain or spec run, is prompted once through herdr (a `resumed:` line) and gets
+plain or spec run, is prompted once through herdr (a `resumed:` line; for a plain bundle the
+prompt goes to the host session, which `SendMessage`s the worker named by `runfile.py resume`) and gets
 the half hour again; idle again is a failed build with no second nudge (#1710,
 #2151). A resume prompt that fails counts as that one try. A blocked one is not
 resumed or nudged: it is handed over once the grace has passed. `drain` does no directory or closure
@@ -202,7 +214,7 @@ head sha; a failed check with no Actions run behind it is a failed bundle at onc
 A bundle that fails, other than idle or blocked with no PR (the resume was its
 try), is given one more try by prompting the same worker with the reason
 (waiting for it to start working before it looks again); a second failure
-closes the worker's pane, labels the anchor and every claimed ticket
+closes a spec run's pane (a plain bundle's subagent has none, and the host session stays up), labels the anchor and every claimed ticket
 `ready-for-human`, keeps the worktree, and the loop moves on. The comment gives
 the last failure and, under `What was tried:`, one line per try (#2631): how it
 was run, the commits the worker added in it, drain's resume prompt or re-run of
@@ -212,15 +224,16 @@ workspace is removed. Two bundles in a row handed to Chris stop the loop
 instead: that is the environment failing (auth, quota, herdr), not the
 tickets, unless one of those bundles has a failure already red on main, when
 the stop line names those and the PRs' own.
-The worker's brief names the controller `drain`, which no session bears;
-what a worker does then is in
+A spec run's worker brief names the controller `drain`, which no session bears;
+a plain bundle's names `subagent`, whose "PR up" is the worker's return to the host session,
+where nothing reads it: `drain` reads the PR. What a worker does then is in
 `implement/references/controller-variants.md` § Controller variants: no
 messages, no job notices, "PR up" is its stop. `drain`
 waits for that stop.
 
 Progress is one flushed line per event on stdout, which `job-run` copies into
 the run's progress file as it happens: `bundle started: #<n> <title>; ...
-pane <repo-short>-<anchor>` when a bundle's worker exists, `bundle ended: #<n>
+pane <repo-short>-<anchor>` (`host session <repo-short>-host` for a plain bundle) when a bundle's worker exists, `bundle ended: #<n>
 ... merged <pr> <sha>` or `... handed to Chris: <reason>` or `... deferred:
 <line>` or `... stopped: <reason>` when it ends, then the summary. Before
 the first bundle, one

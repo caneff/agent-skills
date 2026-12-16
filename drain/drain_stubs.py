@@ -108,6 +108,10 @@ if not resume:
     subprocess.run(["git", "worktree", "add", "-q", "--no-track", "-b", branch, wt, "origin/main"], cwd=repo, check=True)
 if env.get("DISPATCH_FAIL_AFTER_CLAIM"):
     sys.stderr.write("herdr agent start failed after the workspace exists\n"); sys.exit(1)
+if "--subagent" in argv:  # prepares only: the host session starts the worker
+    print("prepared %s (sonnet, heavy tier, run %s, plain, subagent)" % (" ".join("#" + t for t in tickets), argv[argv.index("--run") + 1]))
+    print("worker prompt:")
+    print("/implement %s --tier heavy --controller subagent --run %s" % (" ".join(tickets), argv[argv.index("--run") + 1]))
 if env.get("LIGHT"):  # the light tier pushes to main; MOOT tickets are closed by hand, with no commit
     open(os.path.join(wt, "light-%s.txt" % n), "w").write("landed\n")
     subprocess.run(["git", "add", "."], cwd=wt, check=True)
@@ -172,10 +176,14 @@ args = sys.argv[1:]
 env = os.environ
 with open(env["HERDR_LOG"], "a") as f:
     f.write(json.dumps(args) + "\n")
-if args[:2] == ["agent", "prompt"] and env.get("PR_ON_PROMPT"):
+if args[:2] == ["agent", "prompt"] and env.get("PR_ON_PROMPT") and "you host this bundle" not in args[3]:  # not the hand of the bundle
     st = json.load(open(env["FAKE_STATE"]))
     st["prs"].update(st.pop("held_prs", {}))
     json.dump(st, open(env["FAKE_STATE"], "w"))
+if args[:2] == ["workspace", "list"]:  # the repo's workspace, which the host's tab is made in
+    print(json.dumps({"result": {"workspaces": [{"workspace_id": "w1", "worktree": {"checkout_path": env.get("HERDR_REPO", "")}}]}}))
+if args[:2] == ["tab", "create"]:
+    print(json.dumps({"result": {"root_pane": {"pane_id": "w9:p1"}}}))
 if args[:2] == ["agent", "get"]:
     if env.get("HERDR_HANG"):
         import time; time.sleep(60)
