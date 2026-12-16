@@ -335,4 +335,56 @@ run "git clean --f blocked, the cause named" 2 "git clean --f" "a forced 'git cl
 run "git branch --delete --force blocked, the cause named" 2 "git -C /tmp branch --delete --force foo" \
   "a forced 'git branch' delete"
 
+# Every abbreviation of each long option git-guard-read.py reads (#2942), with
+# git itself as the oracle: each prefix runs in a throwaway repo, and the
+# option counts as read when git did what the option does.
+pr="$tmp/prefix"
+prefix_repo() { # a repo with one commit on main, one ahead on `side`, a bare remote
+  rm -rf "$pr"; mkdir -p "$pr"
+  git init -q --bare "$pr/bare"
+  git init -q -b main "$pr/w"
+  git -C "$pr/w" remote add origin "$pr/bare"
+  git -C "$pr/w" commit -q --allow-empty -m one
+  git -C "$pr/w" checkout -q -b side
+  git -C "$pr/w" commit -q --allow-empty -m two
+  git -C "$pr/w" push -q origin side:main 2>/dev/null
+  git -C "$pr/w" checkout -q main
+  git -C "$pr/w" fetch -q origin
+  : > "$pr/w/untracked"
+}
+gone() { ! git -C "$pr/w" rev-parse -q --verify "refs/heads/side" >/dev/null; }
+forced() { [ "$(git -C "$pr/bare" rev-parse main)" = "$(git -C "$pr/w" rev-parse main)" ]; }
+reads_clean_force() { git -C "$pr/w" clean "$1" >/dev/null 2>&1; [ ! -e "$pr/w/untracked" ]; }
+reads_clean_dry() { git -C "$pr/w" clean -f "$1" >/dev/null 2>&1 && [ -e "$pr/w/untracked" ]; }
+reads_branch_delete() { git -C "$pr/w" branch "$1" -f side >/dev/null 2>&1; gone; }
+reads_branch_force() { git -C "$pr/w" branch -d "$1" side >/dev/null 2>&1; gone; }
+reads_push_force() { git -C "$pr/w" push -q "$1" origin main >/dev/null 2>&1; forced; }
+reads_push_lease() { git -C "$pr/w" push -q "$1" origin main >/dev/null 2>&1; forced; }
+# prefixes <option> <oracle> <verdict when git reads it> <when git refuses it>
+# <command, %s for the prefix> [<refused prefixes the guard blocks anyway>]
+prefixes() {
+  local option=$1 oracle=$2 read=$3 refused=$4 form=$5 over=" ${6:-} " n p want hits=0
+  for ((n = 3; n <= ${#option}; n++)); do
+    p=${option:0:n}
+    prefix_repo
+    if "$oracle" "$p"; then want=$read hits=$((hits + 1)); else want=$refused; fi
+    [[ "$over" != *" $p "* ]] || want=2
+    # shellcheck disable=SC2059
+    run "prefix $p of $option: $(printf "$form" "$p")" "$want" "$(printf "$form" "$p")"
+  done
+  # An oracle that reads nothing would agree with a guard that blocks nothing.
+  [ "$hits" -gt 0 ] || { echo "FAIL: git read no prefix of $option ($oracle)"; fails=1; }
+}
+# A forced delete or push blocks exactly when git reads the prefix. The three
+# `branch` prefixes git calls ambiguous with --format block too: git runs
+# nothing either way.
+prefixes --force reads_clean_force 2 0 "git clean %s"
+prefixes --dry-run reads_clean_dry 0 2 "git clean %s -f"
+prefixes --delete reads_branch_delete 2 0 "git branch %s -f side"
+prefixes --force reads_branch_force 2 0 "git branch -d %s side" "--f --fo --for"
+prefixes --force reads_push_force 2 0 "git push %s origin main"
+# `+main` forces by itself, so only a prefix git reads as a lease is allowed.
+# `--force` alone is the bare force, which the push lines above cover.
+prefixes --force-with-lease reads_push_lease 0 2 "git push %s origin +main" "--force"
+
 finish
