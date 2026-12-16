@@ -16,7 +16,15 @@ python3 implement-spec/runfile.py waive    <run-id> --ticket 902 --hold open-blo
 python3 implement-spec/runfile.py hold     <run-id> --ticket 902 --reason <text>
 python3 implement-spec/runfile.py show     <run-id>
 python3 implement-spec/runfile.py resume   <run-id> --live a,b [--controller <agent>]
+python3 implement-spec/runfile.py resume   [--repo <checkout>]
 ```
+
+`resume` with no run id reads every run file of the repo (the cwd's, or
+`--repo`), plain and spec run, and lists each unsettled subagent worker with
+its agent id, tickets, job, PR and run id: the workers to resume by
+`SendMessage` after a compaction or `claude --resume`. A landed or closed
+clump and a pane worker are not listed, and a run file it cannot read is named
+under `unreadable`, never skipped.
 
 ## What it holds
 

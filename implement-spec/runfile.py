@@ -11,6 +11,7 @@
     python3 implement-spec/runfile.py hold     <run-id> --ticket 902 --reason <text>
     python3 implement-spec/runfile.py show     <run-id>
     python3 implement-spec/runfile.py resume   <run-id> --live a,b [--controller <agent>]
+    python3 implement-spec/runfile.py resume   [--repo <checkout>]
 
 It holds the run id, the slot budget, the controller's herdr agent name, the
 **target repo** (the absolute path of the primary checkout of the repo the
@@ -28,7 +29,11 @@ earlier pick (`loop.py dispatch` reads it). `resume` reads it back and splits th
 clumps against the agents that are alive: the live workers to re-announce the
 controller to, the subagents to resume by message, the vanished ones to
 reconcile by hand, the landings already banked, and the clumps closed with no
-landing. Only the controller writes.
+landing. `resume` with no run id is the session's own question after a
+compaction or `claude --resume`, "which workers are mine": it reads every run
+file of the repo, plain and spec run, and lists each unsettled subagent worker
+with its agent id and state, which are the ones to resume by `SendMessage`.
+Only the controller writes.
 
 Why one file per run, why `~/.cache`, why the herdr agent name and why each
 write replaces the file in one step: `references/run-file.md`, which is where
