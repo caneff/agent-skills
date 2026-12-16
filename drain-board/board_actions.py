@@ -174,8 +174,11 @@ def repo_of(body):
     return repo, None
 
 
-def handle(path, body):
-    """Dispatch an authorised POST. Returns `(http_code, text)`."""
+def handle(path, body, triage=None):
+    """Dispatch an authorised POST. Returns `(http_code, text)`. `triage` is the server's
+    Triage all queue."""
+    if path in ("/api/triage-all", "/api/triage-next") and triage:
+        return triage.start_all() if path == "/api/triage-all" else triage.next()
     if path == "/api/drain":
         try:
             repo = json.loads(body or b"{}").get("repo")

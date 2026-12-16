@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import board_actions
 import board_sources
 import board_state
+import board_triage
 
 HERE = Path(__file__).resolve().parent
 PAGES = {
@@ -27,12 +28,15 @@ PAGES = {
 }
 
 
-def snapshot_state(cache):
+def snapshot_state(cache, triage=None):
     repos = board_sources.active_repos()
     jobs = board_sources.drain_jobs()
     paths = {p for _, p in repos} | {j["repo"] for j in jobs if j["repo"]}
     counts = {p: cache.get(p) for p in sorted(paths)}
-    return board_state.build(repos, jobs, counts, time.time())
+    state = board_state.build(repos, jobs, counts, time.time())
+    if triage:
+        state["triage_queue"] = triage.view()
+    return state
 
 
 TICK_SECONDS = 1.0
@@ -53,25 +57,25 @@ def drain_files_signature():
     return sig
 
 
-def event_stream(cache, write, tick, counts_every):
+def event_stream(cache, write, tick, counts_every, triage=None):
     """Call `write(text)` with one `data:` event on entry, then one each time the drain files
     change (checked every `tick` seconds) or, every `counts_every` seconds, the state itself
     has changed (the ticket counts). An unchanged state sends nothing. Ends when `write`
     raises (the client dropped)."""
-    sig = drain_files_signature()
-    last = json.dumps(snapshot_state(cache))
+    sig = (drain_files_signature(), triage and triage.version)
+    last = json.dumps(snapshot_state(cache, triage))
     write(f"data: {last}\n\n")
     next_counts = time.monotonic() + counts_every
     while True:
         time.sleep(tick)
         now = time.monotonic()
-        new_sig = drain_files_signature()
+        new_sig = (drain_files_signature(), triage and triage.version)
         if new_sig == sig and now < next_counts:
             continue
         if now >= next_counts:
             next_counts = now + counts_every
         sig = new_sig
-        body = json.dumps(snapshot_state(cache))
+        body = json.dumps(snapshot_state(cache, triage))
         if body != last:
             last = body
             write(f"data: {body}\n\n")
@@ -134,7 +138,7 @@ def make_handler(cache, tickets):
                 return self.send(200, body, kind)
             if route == "/api/state":
                 return self.send(
-                    200, json.dumps(snapshot_state(cache)), "application/json"
+                    200, json.dumps(snapshot_state(cache, self.server.triage)), "application/json"
                 )
             if route == "/api/events":
                 self.send_response(200)
@@ -148,7 +152,11 @@ def make_handler(cache, tickets):
 
                 with contextlib.suppress(OSError, ValueError):  # the client went away
                     event_stream(
-                        cache, write, self.server.tick, self.server.counts_every
+                        cache,
+                        write,
+                        self.server.tick,
+                        self.server.counts_every,
+                        self.server.triage,
                     )
                 return self.close_connection
             if route == "/api/ticket":
@@ -181,7 +189,9 @@ def make_handler(cache, tickets):
             if why:
                 return self.send(403, why, "text/plain")
             length = int(self.headers.get("Content-Length") or 0)
-            code, text = board_actions.handle(self.path, self.rfile.read(length))
+            code, text = board_actions.handle(
+                self.path, self.rfile.read(length), self.server.triage
+            )
             return self.send(code, text, "text/plain; charset=utf-8")
 
         def log_message(self, *args):
@@ -196,6 +206,7 @@ def make_server(
     tickets=None,
     tick=TICK_SECONDS,
     counts_every=COUNTS_EVERY_SECONDS,
+    triage_poll=3.0,
 ):
     port = int(os.environ.get("DRAIN_BOARD_PORT", 4790)) if port is None else port
     cache = cache or board_sources.CountsCache()
@@ -203,6 +214,7 @@ def make_server(
         ("127.0.0.1", port), make_handler(cache, tickets or board_sources.TicketCache())
     )
     server.tick, server.counts_every = tick, counts_every
+    server.triage = board_triage.TriageQueue(cache, triage_poll)
     server.token = secrets.token_urlsafe(24)  # put into the page; a POST must echo it
     return server
 
