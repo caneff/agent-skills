@@ -98,8 +98,8 @@ def test_the_host_is_told_to_forward_a_stray_report_to_its_worker_3001(
     ]
     assert (
         "A report from any agent but your worker is your worker's: "
-        "`SendMessage` it whole to the worker's agent id" in text
-    ), text
+        "`SendMessage` it whole to the worker's agent id" in text.rsplit(">>>", 1)[1]
+    ), "said in the host's own text, not only inside the prompt it embeds"
 
 
 def test_a_spec_parent_waits_for_a_spec_runs_slot_before_it_is_claimed_2152(sb):
