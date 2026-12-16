@@ -115,9 +115,7 @@ def cmd_tail(args):
             f"it with `runfile.py land {args.run} --clump {args.clump} --sha {args.sha}`"
         ) from exc
     print(f"landed    #{args.clump} {args.sha}", flush=True)
-    candidates = str(
-        Path(run_store.cache_root(root)) / args.run / "candidates.json"
-    )
+    candidates = str(Path(run_store.cache_root(root)) / args.run / "candidates.json")
     # Each of the two reads is reported on its own: one that cannot answer must
     # not hide the other, nor read as "nothing there".
     failed = []

@@ -30,8 +30,14 @@ def test_tail_cleans_up_records_the_landing_and_reports_hub_and_frontier(world):
 def test_tail_prints_the_frontier_and_a_landing_that_touched_no_hub(world):
     world.candidates([["a.py"], ["b.py"]])
     world.issues = [
-        {"number": 8, "title": "next slice", "state": "open", "body": "",
-         "assignees": [], "labels": [{"name": "ready-for-agent"}]}
+        {
+            "number": 8,
+            "title": "next slice",
+            "state": "open",
+            "body": "",
+            "assignees": [],
+            "labels": [{"name": "ready-for-agent"}],
+        }
     ]
     got = tail(world, world.squash(), "--no-outstanding")
     assert got.returncode == 0, got.stdout + got.stderr

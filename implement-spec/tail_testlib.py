@@ -92,7 +92,11 @@ class World:
         self.ssh = {"GIT_SSH_COMMAND": str(ssh), "GIT_SSH_VARIANT": "simple"}
         sh(
             self.repo,
-            "git", "remote", "set-url", "origin", "ssh://git@github.com/o/r.git",
+            "git",
+            "remote",
+            "set-url",
+            "origin",
+            "ssh://git@github.com/o/r.git",
         )
         commit(self.repo, ".gitignore", ".claude/\n")
         self.git("push", "-q", "origin", "HEAD:main")
@@ -101,16 +105,20 @@ class World:
         self.git("fetch", "-q", "origin")
         sh(
             self.repo,
-            "git", "worktree", "add", "-q", "-b", "implement-7",
-            str(self.workspace), "origin/spec-1",
+            "git",
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "implement-7",
+            str(self.workspace),
+            "origin/spec-1",
         )
         sh(self.repo, "git", "config", "branch.implement-7.base", "spec-1")
         self.head = commit(self.workspace, "shared.py", "x = 1\n")
         self.git("push", "-q", "origin", "implement-7", cwd=self.workspace)
         runfile.start("run-t", 5, None, root=str(self.cache), repo=str(self.repo))
-        runfile.clump(
-            "run-t", [7], str(self.workspace), "abc", root=str(self.cache)
-        )
+        runfile.clump("run-t", [7], str(self.workspace), "abc", root=str(self.cache))
         self.candidates([["shared.py"], ["shared.py"]])
         self.view = {
             "baseRefName": "spec-1",

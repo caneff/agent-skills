@@ -240,7 +240,7 @@ def dispatch_command(clump, run_id, repo):
     # Several numbers are one clump only when the caller says so (#1701).
     if len(clump["tickets"]) > 1:
         command.append("--clump")
-    return command + ["--run", run_id, "--repo", repo]
+    return [*command, "--run", run_id, "--repo", repo]
 
 
 def render_dispatch(picked, notes, run_id, repo):
@@ -257,9 +257,7 @@ def render_dispatch(picked, notes, run_id, repo):
         lines.append(
             f"dispatch  #{key_of(c)}  " + ",".join(f"#{n}" for n in c["tickets"])
         )
-        lines.append(
-            "command   " + shlex.join(dispatch_command(c, run_id, repo))
-        )
+        lines.append("command   " + shlex.join(dispatch_command(c, run_id, repo)))
     for entry in notes:
         # `same_tick` names the other candidate this tick picked ahead of it;
         # otherwise the holder is a live workspace.

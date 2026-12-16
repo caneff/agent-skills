@@ -19,11 +19,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from holds import LoopError
-from seat_box import git, origin_default
-from tail import fetch, run_clump, slug
-
 import runfile
+from holds import LoopError
+from seat_box import origin_default
+from tail import fetch, run_clump, slug
 
 IMPLEMENT = Path(__file__).resolve().parent.parent / "implement"
 SETTLE_CHECKS_SECONDS = 480  # under a Bash call's 10-minute limit
@@ -126,7 +125,7 @@ def ancestry(repo, base, head):
 def seam_line(repo, base, head, checks, seam_run_at, in_head):
     selector = [sys.executable, str(IMPLEMENT / "selector_check.py")]
     status, _, err = run(
-        selector + ["ci", "--root", ".", "--rev", f"origin/{base}"], repo
+        [*selector, "ci", "--root", ".", "--rev", f"origin/{base}"], repo
     )
     if status == 0 and checks:
         return "ci", "CI runs the seam: merge on green, no rerun"
@@ -137,12 +136,8 @@ def seam_line(repo, base, head, checks, seam_run_at, in_head):
         return "rerun", f"the worker's `Seam run at:` is {ran}, not the head"
     if in_head != "yes":
         return "rerun", f"the base is not in the head ({in_head})"
-    status, out, err = run(
-        selector
-        + ["seam-section", "--root", ".", "--base-rev", f"origin/{base}"]
-        + ["--head-rev", head],
-        repo,
-    )
+    compare = ["seam-section", "--root", ".", "--base-rev", f"origin/{base}"]
+    status, out, err = run([*selector, *compare, "--head-rev", head], repo)
     if status == 0:
         return "skip", "the base is in the head and the worker's run is at the head"
     return "rerun", last(err or out) or f"seam-section exit {status}"
