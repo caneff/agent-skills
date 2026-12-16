@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tree and history discards, stash, hook skipping, gh default and force-push
+# Tree and history discards, gh default and force-push
 # (git-guard-destroyers-lib.sh).
 # Run: bash flow/claude/hooks/git-guard-destroyers.test.sh
 set -uo pipefail
@@ -66,9 +66,7 @@ run "ordinary git command allowed" 0 "git status"
 # worktree under .scratch/, a disposable copy where discarding every change is
 # the point. The target is `git -C <path>` or the cwd, resolved. The mutation-*
 # cases below are the original ones; the wider rule has its own block after.
-mkdir -p "$repo/.scratch" "$repo/.claude/worktrees"
-git -C "$repo" worktree add -q --detach "$repo/.scratch/mutation-m1"
-git -C "$repo" worktree add -q --detach "$repo/.claude/worktrees/implement-9"
+make_scratch_and_worker_worktrees
 mkdir -p "$repo/plain/.scratch/mutation-fake"   # named like one, not a worktree
 blocked="discards every uncommitted change under '.'"
 run "dot discard: -C a mutation worktree allowed" 0 \
@@ -187,131 +185,6 @@ run "destroyer text: multi-line substitution body blocked" 2 \
   "echo \"\$(
 git reset --hard
 )\"" "protected pattern"
-
-# `git stash` in a linked worker worktree (#1529): the stash stack is shared
-# with the primary checkout and every other worktree, so a worker's push or pop
-# lands on, or takes, another session's entry. The primary checkout keeps its
-# stash; read-only verbs and the apply/drop pair stay allowed everywhere.
-wt="$repo/.claude/worktrees/implement-9"
-for cmd in "git stash" "git stash push" "git stash push -u -m tag" "git stash save wip" \
-           "git stash pop" "git stash -u" "git stash --include-untracked" \
-           "git -C $wt stash" "git -c core.x=y stash pop" "git add -A && git stash"; do
-  RUN_CWD="$wt" run "stash: '$cmd' in a worker worktree blocked" 2 "$cmd" "git stash"
-done
-run "stash: -C a worker worktree from the primary blocked" 2 "git -C $wt stash push" "BLOCKED"
-RUN_CWD="$wt" run "stash: the message hands off, naming a WIP commit" 2 "git stash" "WIP commit"
-RUN_CWD="$wt" run "stash: cd out of the worker cwd blocked, unresolved" 2 "cd /tmp && git stash" "BLOCKED"
-RUN_CWD="$wt" run "stash: -C the primary from a worker cwd allowed" 0 "git -C $repo stash"
-for cmd in "git stash list" "git stash show -p" "git stash apply stash@{0}" "git stash drop stash@{0}"; do
-  RUN_CWD="$wt" run "stash: '$cmd' in a worker worktree allowed" 0 "$cmd"
-done
-RUN_CWD="$wt" run "stash: words in a commit message allowed" 0 'git commit -m "no git stash pop here"'
-RUN_CWD="$wt" run "stash: grep for the verb allowed" 0 "grep -n 'git stash' flow/x.sh"
-# Each stash segment is judged by its own target, not the first stash segment's
-# (P1/C1): a read-only first segment aimed at the primary must not vouch for
-# a later push aimed at a worktree.
-RUN_CWD="$wt" run "stash: chain, primary list then cwd pop blocked" 2 \
-  "git -C $repo stash list && git stash pop" "linked worktree"
-RUN_CWD="$wt" run "stash: chain on separate lines blocked" 2 \
-  "git -C $repo stash list
-git stash push" "linked worktree"
-run "stash: chain, primary list then -C worktree push blocked" 2 \
-  "git -C $repo stash list ; git -C $wt stash push" "linked worktree"
-run "stash: chain of primary-only stash segments allowed" 0 \
-  "git -C $repo stash list && git -C $repo stash push -u"
-# A target the hook cannot resolve is refused, from the primary too (C2, S1),
-# and the message names that cause, not a linked worktree.
-unres="cannot tell which checkout"
-RUN_FORBID="from a linked worktree" run "stash: unresolved -C path blocked, cause named" 2 \
-  "git -C $repo/.claude/worktrees/nope stash pop" "$unres"
-run "stash: -C a shell variable blocked, cause named" 2 \
-  'W=x; git -C "$W" stash pop' "$unres"
-RUN_FORBID="from a linked worktree" run "stash: a cd that is not leading blocked, cause named" 2 \
-  "git status && cd $repo && git stash" "a cd or pushd"
-run "stash: a leading cd to the primary allowed (#1900)" 0 "cd $repo && git stash"
-RUN_CWD="$repo" run "stash: a leading cd into a worker worktree blocked (#1900)" 2 \
-  "cd $wt && git stash" "linked worktree"
-RUN_FORBID="from a linked worktree" run "stash: GIT_DIR from the primary blocked, cause named" 2 \
-  "GIT_DIR=$repo/.git git stash push" "GIT_DIR-style"
-RUN_FORBID="from a linked worktree" run "stash: comment from the primary blocked, cause named" 2 \
-  "git stash push # note" "a '#'"
-RUN_FORBID="from a linked worktree" run "stash: second -C from the primary blocked, cause named" 2 \
-  "git -C $repo -C $wt stash push" "more than one -C"
-# The stack-changing verbs outside the four the ticket names (C4).
-for cmd in "git stash clear" "git stash branch b" "git stash store abc"; do
-  RUN_CWD="$wt" run "stash: '$cmd' in a worker worktree blocked" 2 "$cmd" "linked worktree"
-done
-RUN_CWD="$wt" run "stash: the hand-off names untracked files" 2 "git stash -u" "untracked"
-run "stash: push in the primary checkout allowed" 0 "git stash push -u -m tag"
-RUN_CWD="$repo/.scratch/mutation-m1" run "stash: push in a mutation worktree blocked" 2 "git stash push" "BLOCKED"
-
-# Git hook bypass (#2421): the commit-identity guard is a git hook, and one
-# flag skips it.
-bypass="skips the git hooks"
-run "bypass: commit --no-verify blocked" 2 "git commit --no-verify -m x" "$bypass"
-run "bypass: push --no-verify blocked" 2 "git push --no-verify origin main" "$bypass"
-run "bypass: abbreviated --no-veri blocked" 2 "git commit --no-veri -m x" "$bypass"
-run "bypass: quoted flag blocked" 2 "git commit '--no-verify' -m x" "$bypass"
-run "bypass: commit -n blocked" 2 "git commit -n -m x" "$bypass"
-run "bypass: -n in a cluster blocked" 2 "git -C /x commit -anm 'note'" "$bypass"
-run "bypass: -n after the message blocked" 2 "git commit -m 'note' -n" "$bypass"
-run "bypass: commit -n after && blocked" 2 "git add -A && git commit -n -m x" "$bypass"
-run "bypass: commit -n in bash -c blocked" 2 "bash -c 'git commit -n -m x'" "$bypass"
-run "bypass: commit -n in eval blocked" 2 "eval 'git commit -n -m x'" "$bypass"
-run "bypass: commit -n in a substitution blocked" 2 'echo "$(git commit -n -m x)"' "$bypass"
-run "bypass: commit -n in a heredoc into a shell blocked" 2 $'bash <<EOF\ngit commit -n -m x\nEOF' "$bypass"
-run "bypass: -c core.hooksPath on commit blocked" 2 "git -c core.hooksPath=/dev/null commit -m x" "$bypass"
-run "bypass: -c core.hooksPath on push blocked" 2 "git -c 'CORE.HOOKSPATH=' push origin main" "$bypass"
-run "bypass: --config-env core.hooksPath blocked" 2 "git --config-env=core.hooksPath=NOHOOKS commit -m x" "$bypass"
-run "bypass: GIT_CONFIG_KEY override blocked" 2 "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit -m x" "$bypass"
-run "bypass: exported GIT_CONFIG_PARAMETERS blocked" 2 "export GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/dev/null'\"; git push origin main" "$bypass"
-run "bypass: writing core.hooksPath blocked" 2 "git config core.hooksPath /dev/null && git commit -m x" "$bypass"
-run "bypass: push -n is a dry run, allowed" 0 "git push -n origin main"
-run "bypass: -n as an attached message allowed" 0 "git commit -mnote"
-run "bypass: the flag named in a message allowed" 0 "git commit -m 'refuse --no-verify and core.hooksPath'"
-run "bypass: -n as a message value allowed" 0 "git commit -m -n"
-run "bypass: searching for the flag allowed" 0 "rg -n -e '--no-verify|core.hooksPath' flow"
-run "bypass: git log -n allowed" 0 "git log -n 3 --grep commit"
-run "bypass: another command's -n allowed" 0 "git commit -m x && head -n 3 f"
-run "bypass: reading core.hooksPath allowed" 0 "git config --get core.hooksPath"
-run "bypass: unsetting core.hooksPath allowed" 0 "git config --unset core.hooksPath"
-run "bypass: a heredoc naming the flag allowed" 0 $'cat > f <<EOF\ngit commit --no-verify\nEOF'
-run "bypass: partly quoted flag blocked" 2 'git commit --no-ver"ify" -m x' "$bypass"
-run "bypass: quoted -n blocked" 2 'git commit -"n" -m x' "$bypass"
-run "bypass: partly quoted hooksPath blocked" 2 'git -c core.hooks"Path"=/dev/null commit -m x' "$bypass"
-run "bypass: escaped flag blocked" 2 'git commit --no-ver\ify -m x' "$bypass"
-run "bypass: git.exe blocked" 2 "git.exe commit --no-verify -m x" "$bypass"
-run "bypass: merge --no-verify blocked" 2 "git merge --no-verify topic" "$bypass"
-run "bypass: a -c alias blocked" 2 "git -c alias.ci='commit -n' ci -m x" "$bypass"
-run "bypass: a shell -c alias blocked" 2 "git -c 'alias.p=!git push --no-verify' p" "$bypass"
-run "bypass: writing an alias blocked" 2 "git config alias.ci 'commit --no-verify'" "$bypass"
-run "bypass: config set subcommand blocked" 2 "git config set core.hooksPath /dev/null" "$bypass"
-run "bypass: log -S for the flag allowed" 0 "git log -S '--no-verify'"
-run "bypass: grep -e for the flag allowed" 0 "git grep -n -e '--no-verify'"
-run "bypass: a read with a value pattern allowed" 0 "git config --get core.hooksPath husky"
-run "bypass: config get subcommand allowed" 0 "git config get core.hooksPath --show-origin"
-run "bypass: -n after a long option that takes it allowed" 0 "git commit --message -n"
-run "bypass: an ordinary alias allowed" 0 "git config alias.st 'status -sb'"
-# core.hooksPath is read on every verb that runs a hook (#2857), and `-c` also
-# with its value attached.
-for cmd in "merge topic" "pull" "rebase main" "am p.mbox" "cherry-pick abc" "revert HEAD" \
-    "checkout -b x" "switch x" "clone u d" "worktree add ../w" "gc --auto" "send-email p" "p4 submit"; do
-  run "bypass: -c core.hooksPath on '$cmd' blocked" 2 "git -c core.hooksPath=/dev/null $cmd" "$bypass"
-done
-run "bypass: exported override before a merge blocked" 2 "export GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/dev/null'\"; git merge topic" "$bypass"
-run "bypass: attached -c core.hooksPath blocked" 2 "git -ccore.hooksPath=/dev/null commit -m x" "$bypass"
-run "bypass: attached -c alias blocked" 2 "git -calias.x='commit --no-verify' x" "$bypass"
-run "bypass: merge --no-verify names the alternatives" 2 "git merge --no-verify topic" "git merge --no-commit"
-run "bypass: merge hooksPath names the alternatives" 2 "git -c core.hooksPath=/dev/null merge topic" "git merge --no-edit"
-run "bypass: merge --no-commit allowed" 0 "git merge --no-commit topic"
-run "bypass: another -c setting allowed" 0 "git -c user.email=x@y.invalid log"
-run "bypass: -c core.hooksPath on a read allowed" 0 "git -c core.hooksPath=/dev/null log -1"
-run "bypass: -c core.hooksPath on worktree list allowed" 0 "git -c core.hooksPath=/dev/null worktree list"
-
-# A tokenizer that cannot run is not an answer of "no bypass".
-printf '#!/bin/sh\nexit 1\n' > "$tmp/bin/python3"; chmod +x "$tmp/bin/python3"
-run "bypass: a broken python3 blocks" 2 "git log -n 3" "could not scan"
-rm "$tmp/bin/python3"
 
 # The destroyers and the force-push are read by git's flags, not by adjacency
 # (#2859).

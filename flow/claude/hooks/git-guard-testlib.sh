@@ -112,6 +112,14 @@ EOF
 export STUB_REPOS="$tmp/repos" STUB_LOGIN=caneff
 }
 
+# A disposable worktree under .scratch/ and a worker's worktree, both linked to
+# $repo, which needs a commit first.
+make_scratch_and_worker_worktrees() {
+  mkdir -p "$repo/.scratch" "$repo/.claude/worktrees"
+  git -C "$repo" worktree add -q --detach "$repo/.scratch/mutation-m1"
+  git -C "$repo" worktree add -q --detach "$repo/.claude/worktrees/implement-9"
+}
+
 finish() {
   [ "$fails" = 0 ] && echo "ALL PASS" || { echo "FAILURES"; exit 1; }
 }
