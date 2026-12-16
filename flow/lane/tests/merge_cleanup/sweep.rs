@@ -126,7 +126,6 @@ fn a_sweep_keeps_a_long_lived_branch_that_is_not_the_default_and_says_why() {
         land_on_dev(&c, &r, b);
     }
     let run = c.mc(Tools::Full, &["--sweep", "--root", s(&root), "--yes"], &[]);
-    assert!(c.has_branch(&r, "main"), "the sweep deleted local main: {}", run.text());
     assert!(on_origin(&c, &r, "main"), "the sweep deleted origin's main: {}", run.text());
     for b in ["main"].into_iter().chain(others) {
         assert!(c.has_branch(&r, b), "the sweep deleted {b}: {}", run.text());
@@ -177,4 +176,16 @@ fn a_sweep_lists_each_branch_once_when_a_linked_worktree_sits_under_the_root() {
     let run = c.mc(Tools::Full, &["--sweep", "--root", s(&root), "--dry-run"], &[]);
     let rows: Vec<&str> = run.stdout.lines().take_while(|l| *l != "sweep summary").filter(|l| l.contains(" implement-5  ")).collect();
     assert!(rows.len() == 1 && rows[0].starts_with("  other implement-5  "), "implement-5 rows: {rows:?}: {}", run.text());
+}
+
+#[test]
+fn a_sweep_asks_origin_for_the_exact_branch_not_one_that_ends_like_it() {
+    // `git ls-remote origin fix` also matches `caneff/fix`.
+    let c = Cleanup::new();
+    let (root, r) = dev_default_repo(&c);
+    land_on_dev(&c, &r, "fix");
+    c.git_ok(&["-C", s(&r), "push", "-q", "origin", "--delete", "fix"]);
+    c.git_ok(&["-C", s(&r), "push", "-q", "origin", "main:refs/heads/caneff/fix"]);
+    let run = c.mc(Tools::Full, &["--sweep", "--root", s(&root), "--dry-run"], &[]);
+    assert!(run.stdout.lines().any(|l| l.starts_with("  pods fix  ")), "fix, gone from origin, was not planned: {}", run.text());
 }
