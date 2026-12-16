@@ -5,7 +5,7 @@ disable-model-invocation: true
 ---
 
 `/drain-board` opens the drain board (spec #2868): one page of every active
-repo (`flow/claude/REPOS.md` § Active) with its ready and triage counts, its
+repo (the Active repos list in `flow/claude/REPOS.md`) with its ready and triage counts, its
 drain, the bundle in flight, the tickets done this drain, and Needs you on top.
 `drain-board/board_state.py` decides everything the page shows;
 `board_server.py` serves it on `127.0.0.1:4790` (`DRAIN_BOARD_PORT` overrides).

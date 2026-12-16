@@ -11,11 +11,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import board_sources  # noqa: E402
-import board_state  # noqa: E402
+import board_sources
+import board_state
 
 HERE = Path(__file__).resolve().parent
-PAGES = {"/": ("page.html", "text/html; charset=utf-8"), "/page.mjs": ("page.mjs", "text/javascript")}
+PAGES = {
+    "/": ("page.html", "text/html; charset=utf-8"),
+    "/page.mjs": ("page.mjs", "text/javascript"),
+}
 
 
 def snapshot_state(cache):
@@ -28,7 +31,7 @@ def snapshot_state(cache):
 
 def readable(raw):
     """The resolved path under the home directory that `raw` names, else None."""
-    path = Path(os.path.expanduser(raw)).resolve()
+    path = Path(raw).expanduser().resolve()
     home = Path.home().resolve()
     return path if path.is_file() and home in path.parents else None
 
@@ -50,18 +53,24 @@ def make_handler(cache):
                 name, kind = PAGES[route]
                 return self.send(200, (HERE / name).read_bytes(), kind)
             if route == "/api/state":
-                return self.send(200, json.dumps(snapshot_state(cache)), "application/json")
+                return self.send(
+                    200, json.dumps(snapshot_state(cache)), "application/json"
+                )
             if route == "/api/file":
                 from urllib.parse import parse_qs
 
                 path = readable((parse_qs(query).get("path") or [""])[0])
                 if path is None:
                     return self.send(404, "no such file", "text/plain")
-                kind = "text/plain; charset=utf-8" if path.suffix in (".log", ".txt", ".md", ".json") else (
-                    mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+                kind = (
+                    "text/plain; charset=utf-8"
+                    if path.suffix in (".log", ".txt", ".md", ".json")
+                    else (
+                        mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+                    )
                 )
                 return self.send(200, path.read_bytes(), kind)
-            self.send(404, "not found", "text/plain")
+            return self.send(404, "not found", "text/plain")
 
         def log_message(self, *args):
             pass
@@ -77,5 +86,8 @@ def make_server(port=None, cache=None):
 
 if __name__ == "__main__":
     server = make_server()
-    print(f"drain board listening on http://127.0.0.1:{server.server_address[1]}/", flush=True)
+    print(
+        f"drain board listening on http://127.0.0.1:{server.server_address[1]}/",
+        flush=True,
+    )
     server.serve_forever()

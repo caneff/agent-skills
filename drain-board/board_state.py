@@ -20,7 +20,9 @@ def tickets(text):
 
 def ended_at(job):
     """Epoch seconds the drain last did anything: its exit file's `ended=`, else its last line."""
-    stamp = (job["exit"] or {}).get("ended") or (job["progress"][-1][0] if job["progress"] else "")
+    stamp = (job["exit"] or {}).get("ended") or (
+        job["progress"][-1][0] if job["progress"] else ""
+    )
     try:
         return epoch(stamp)
     except ValueError:
@@ -33,11 +35,14 @@ def outcomes(progress):
     open_bundle, ended = None, []
     for _, text in progress:
         if text.startswith("bundle started:"):
-            body = text[len("bundle started:"):].strip()
+            body = text[len("bundle started:") :].strip()
             body = re.split(r"\s{2}pane ", body)[0]
-            open_bundle = {"tickets": tickets(body), "title": re.sub(r"^(#\d+ )+", "", body)}
+            open_bundle = {
+                "tickets": tickets(body),
+                "title": re.sub(r"^(#\d+ )+", "", body),
+            }
         elif text.startswith("bundle ended:"):
-            body = text[len("bundle ended:"):].strip()
+            body = text[len("bundle ended:") :].strip()
             head, _, rest = body.partition("  ")
             ended.append((tickets(head), rest))
             open_bundle = None
@@ -47,7 +52,9 @@ def outcomes(progress):
 def links(*texts):
     seen = []
     for text in texts:
-        for m in PATH.findall(CMD.sub("", text or "")):  # a command's own paths are not files to read
+        for m in PATH.findall(
+            CMD.sub("", text or "")
+        ):  # a command's own paths are not files to read
             if m not in seen:
                 seen.append(m)
     return seen
@@ -81,7 +88,9 @@ def drain_view(job, now):
     open_bundle, ended = outcomes(progress)
     stamp = ended_at(job)
     age_days = None if stamp is None else int((now - stamp) // 86400)
-    recent = job["status"] == "alive" or (age_days is not None and age_days < WINDOW_DAYS)
+    recent = job["status"] == "alive" or (
+        age_days is not None and age_days < WINDOW_DAYS
+    )
     done = [n for t, o in ended if o.startswith("merged") for n in t]
     cards = []
     if recent:
@@ -91,7 +100,11 @@ def drain_view(job, now):
                 cards.append(card(job, "handed", t, reason))
         if failed(job):
             reason = next(
-                (x for _, x in reversed(progress) if x.startswith(("stopped:", "drain.py:"))),
+                (
+                    x
+                    for _, x in reversed(progress)
+                    if x.startswith(("stopped:", "drain.py:"))
+                ),
                 f"the run ended {(job['exit'] or {}).get('cause') or job['status']}",
             )
             cards.append(card(job, "failed", [], reason, progress))
@@ -116,7 +129,9 @@ def drain_view(job, now):
 
 def card(job, kind, ticket_list, reason, progress=()):
     found = lines_of(reason)
-    if kind == "failed":  # a failed drain carries the lines of any bundle it handed over
+    if (
+        kind == "failed"
+    ):  # a failed drain carries the lines of any bundle it handed over
         for _, text in progress:
             for k, v in lines_of(text).items():
                 found[k] = found[k] or v
@@ -127,7 +142,9 @@ def card(job, kind, ticket_list, reason, progress=()):
         "tickets": ticket_list,
         "reason": reason,
         **found,
-        "links": links(reason, *(t for _, t in progress if kind == "failed" and "log kept at" in t)),
+        "links": links(
+            reason, *(t for _, t in progress if kind == "failed" and "log kept at" in t)
+        ),
     }
 
 
@@ -141,7 +158,9 @@ def build(repos, jobs, counts, now):
             by_repo[job["repo"]] = job
     listed = {path for _, path in repos}
     entries = [(n, p, True) for n, p in repos] + [
-        (p.rstrip("/").rsplit("/", 1)[-1] or p, p, False) for p in by_repo if p not in listed
+        (p.rstrip("/").rsplit("/", 1)[-1] or p, p, False)
+        for p in by_repo
+        if p not in listed
     ]
     rows, cards = [], []
     for name, path, active in entries:

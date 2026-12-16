@@ -17,7 +17,9 @@ LINE = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) (.*)$")
 
 
 def jobs_dir():
-    return Path(os.environ.get("DRAIN_BOARD_JOBS_DIR") or Path.home() / ".cache/agent-jobs")
+    return Path(
+        os.environ.get("DRAIN_BOARD_JOBS_DIR") or Path.home() / ".cache/agent-jobs"
+    )
 
 
 def repos_file():
@@ -38,13 +40,17 @@ def active_repos(path=None):
     for line in text.split("## ", 1)[0].splitlines():
         m = re.match(r"^- ([\w.-]+): `([^`]+)`", line)
         if m:
-            out.append((m.group(1), os.path.expanduser(m.group(2))))
+            out.append((m.group(1), str(Path(m.group(2)).expanduser())))
     return out
 
 
 def read_exit(folder):
     try:
-        pairs = (ln.split("=", 1) for ln in (folder / "exit").read_text().splitlines() if "=" in ln)
+        pairs = (
+            ln.split("=", 1)
+            for ln in (folder / "exit").read_text().splitlines()
+            if "=" in ln
+        )
         return dict(pairs)
     except OSError:
         return None
@@ -85,7 +91,7 @@ def drain_jobs(base=None):
         jobs.append(
             {
                 "name": folder.name,
-                "repo": os.path.expanduser(m.group(1)) if m else "",
+                "repo": str(Path(m.group(1)).expanduser()) if m else "",
                 "progress": progress,
                 "exit": exit_info,
                 "status": "finished" if exit_info else job_status(folder.name),
@@ -100,8 +106,21 @@ def fetch_counts(path):
     Ready is unblocked `ready-for-agent` only, as `flow/bin/issue-counts` counts it."""
     try:
         done = subprocess.run(
-            ["gh", "issue", "list", "--state", "open", "--limit", "500", "--json", "labels,blockedBy"],
-            capture_output=True, text=True, timeout=60, cwd=path,
+            [
+                "gh",
+                "issue",
+                "list",
+                "--state",
+                "open",
+                "--limit",
+                "500",
+                "--json",
+                "labels,blockedBy",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            cwd=path,
         )
         issues = json.loads(done.stdout) if done.returncode == 0 else None
     except (OSError, subprocess.TimeoutExpired, ValueError):
