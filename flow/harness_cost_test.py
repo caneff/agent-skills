@@ -411,3 +411,10 @@ def test_quoted_text_is_neither_a_refusal_nor_a_run(repo, projects, gh):
     out = run(repo, projects, gh).stdout
     assert row(out, "guard.sh")["blocks"] == "2"
     assert row(out, "test-audit")["runs"] == "1"
+
+
+def test_a_suite_label_with_no_path_is_named_not_dropped(repo, projects, gh):
+    commit(repo, "odd label", "2026-11-02", {"tests/all.sh": "echo no/such.sh\n"})
+    done = run(repo, projects, gh)
+    assert done.returncode == 2
+    assert "names no file or folder: no/such.sh" in done.stderr
