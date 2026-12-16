@@ -219,7 +219,7 @@ def pytest_bases(root):
         raise ClosureError(
             f"cannot read pythonpath from pyproject.toml: {exc}"
         ) from exc
-    return ["" if d == "." else d for d in folders]
+    return folders
 
 
 def directive_pattern(directive):
