@@ -138,17 +138,35 @@ base_is_owned() {
   mkdir -p "$cache_dir/base" 2>/dev/null && printf '%s\n' "$GH_ANSWER" > "$map" 2>/dev/null
   return 0
 }
-# This checkout's origin, as a merge judges it: 2 outside a checkout. A
+# The origin of the checkout $1, as a merge judges it: 2 outside a checkout. A
 # standalone fork (flow/claude/WORKFLOW.md § Gate 1) is judged as itself
 # (#1716); its verdict is the push cache's, keyed on its own slug, so removing
 # the marker sends the next merge back to the parent.
-origin_base_is_owned() {
-  git rev-parse --show-toplevel >/dev/null 2>&1 || { OWNERSHIP_ERR="not inside a git checkout"; return 2; }
-  if [ "$(git config --get remote.origin.gh-resolved 2>/dev/null)" = base ]; then
-    url_is_owned "$(git remote get-url origin 2>/dev/null)"
+standalone_fork() { # <dir>
+  [ "$(git -C "$1" config --get remote.origin.gh-resolved 2>/dev/null)" = base ]
+}
+origin_base_is_owned() { # <dir>
+  git -C "$1" rev-parse --show-toplevel >/dev/null 2>&1 || { OWNERSHIP_ERR="not inside a git checkout"; return 2; }
+  if standalone_fork "$1"; then
+    url_is_owned "$(git -C "$1" remote get-url origin 2>/dev/null)"
     return
   fi
-  base_is_owned "$(git remote get-url origin 2>/dev/null)"
+  base_is_owned "$(git -C "$1" remote get-url origin 2>/dev/null)"
+}
+# The base of a merge that names no repo, in the checkout $1: gh's default, as
+# `default_bases_are_owned` reads it, but a standalone fork's own origin. With
+# no origin and no resolved gh default nothing says where the merge goes, so
+# 3 (#2855): an empty URL is not an owned one.
+merge_base_is_owned() { # <dir>
+  if git -C "$1" rev-parse --show-toplevel >/dev/null 2>&1; then
+    if [ -z "$(git -C "$1" remote get-url origin 2>/dev/null)" ] \
+       && [ -z "$(git -C "$1" config --get-regexp '^remote\..*\.gh-resolved$' 2>/dev/null)" ]; then
+      PR_WHY="no origin remote and no gh default in the checkout"
+      return 3
+    fi
+    standalone_fork "$1" && { origin_base_is_owned "$1"; return; }
+  fi
+  default_bases_are_owned "$1"
 }
 
 # Does the command run a line matching the regex $1, as a command and not as
@@ -213,9 +231,42 @@ command_owners_are_owned() {
   owners=$(named_owners "$COMMAND_TEXT")
   [ -z "$owners" ] || owners_are_owned "$owners"
 }
-# Returns as base_is_owned does: 0 owned, 1 not owned, 2 gh could not answer.
+# Does every command the shell runs that matches $1 name its repo itself,
+# unquoted? Then gh reads no default base from a checkout.
+every_run_names_its_repo() { # <regex>
+  local segment segments
+  command_views
+  segments=$(split_segments "$CMD_BARE" | grep -E "$1")
+  [ -n "$segments" ] || return 1
+  while IFS= read -r segment; do
+    [ -n "$(named_owners "$segment")" ] || return 1
+  done <<< "$segments"
+}
+# The checkout gh runs in, into GH_DIR: the session's, or that of one leading
+# `cd <absolute path> &&`. 3, PR_WHY saying why, when it cannot be told.
+gh_dir() {
+  GH_DIR=.
+  runs_cd "$SCAN" || return 0
+  command_views
+  # A shell handed text can cd again inside quotes, and a lone `&` runs the
+  # leading cd in a background shell, leaving gh in the session directory.
+  PR_WHY="a cd beside text handed to a shell"
+  [ "$cmd_handed" = 1 ] && return 3
+  PR_WHY="a cd beside a background '&'"
+  printf '%s\n' "$CMD_BARE" | sed -E 's/&&|\|&|[<>]&|&>//g' | grep -q '&' && return 3
+  git_target "" || { PR_WHY=$TARGET_WHY; return 3; }
+  GH_DIR=$TARGET_TOP
+}
+# Returns as base_is_owned does: 0 owned, 1 not owned, 2 gh could not answer,
+# and 3, PR_WHY saying why, when the base cannot be told. A merge that names
+# its repo keeps the session checkout's origin as its second check.
 merge_is_owned() {
-  origin_base_is_owned || return
+  if every_run_names_its_repo "$merge_re"; then
+    origin_base_is_owned . || return
+  else
+    gh_dir || return
+    merge_base_is_owned "$GH_DIR" || return
+  fi
   # The checkout is already verified; what is left unread is the named repo.
   command_owners_are_owned
 }
@@ -260,29 +311,12 @@ default_bases_are_owned() { # <dir>
 # when a named repo is an expansion, or the default base is read from a
 # checkout this guard cannot tell (`git_target`).
 pr_create_is_owned() {
-  local segment segments dir=.
   PR_WHY="a shell expansion in the repo it names"
   repo_is_expanded && return 3
   command_owners_are_owned || return
-  command_views
-  segments=$(split_segments "$CMD_BARE" | grep -E "$create_re")
-  if [ -n "$segments" ]; then
-    while IFS= read -r segment; do
-      [ -n "$(named_owners "$segment")" ] || { segments=""; break; }
-    done <<< "$segments"
-  fi
-  [ -n "$segments" ] && return 0
-  if runs_cd "$SCAN"; then
-    # A shell handed text can cd again inside quotes, and a lone `&` runs the
-    # leading cd in a background shell, leaving gh in the session directory.
-    PR_WHY="a cd beside text handed to a shell"
-    [ "$cmd_handed" = 1 ] && return 3
-    PR_WHY="a cd beside a background '&'"
-    printf '%s\n' "$CMD_BARE" | sed -E 's/&&|\|&|[<>]&|&>//g' | grep -q '&' && return 3
-    git_target "" || { PR_WHY=$TARGET_WHY; return 3; }
-    dir=$TARGET_TOP
-  fi
-  default_bases_are_owned "$dir"
+  every_run_names_its_repo "$create_re" && return 0
+  gh_dir || return
+  default_bases_are_owned "$GH_DIR"
 }
 # The two block texts every policy shares: ownership unreadable (rc 2), and
 # the gh answer behind a not-owned verdict on a repo gh cannot see.
@@ -297,9 +331,13 @@ unseen_note() {
 
 check_merge() {
 if runs_gh "$merge_re"; then
+  OWNERSHIP_ERR="" OWNERSHIP_REPO=""
   merge_is_owned; rc=$?
   if [ "$rc" = 2 ]; then
     lookup_blocked "'$COMMAND' merges a PR; "
+    exit 2
+  elif [ "$rc" = 3 ]; then
+    echo "BLOCKED: '$COMMAND' merges a PR, and this guard cannot tell its base ($PR_WHY). Run it from the checkout itself, or as 'cd <absolute path> && gh pr merge <n> --repo <owner>/<name>' with a literal path and no other cd, or hand the user the exact '! gh pr merge ...' line." >&2
     exit 2
   elif [ "$rc" != 0 ]; then
     echo "BLOCKED: '$COMMAND' merges a PR on a repo you don't own.$(unseen_note) That part is the user's, not yours. HAND OFF: re-run the command without it, then give the user the exact '! gh pr merge ...' line to run themselves. Do not attempt it yourself." >&2

@@ -240,4 +240,31 @@ else echo "FAIL: org-c off the list — want exit 2, got $rc: $out"; fails=1; fi
 rm -rf "$XDG_CACHE_HOME"
 export STUB_LOGIN=caneff STUB_OWNER=caneff
 
+# A merge is judged where gh runs, and never read as owned for want of a
+# remote (#2855).
+make_fork_fixtures
+mkdir -p "$tmp/plain"
+upstream_only="$tmp/upstream-only"
+git init -q -b main "$upstream_only"
+git -C "$upstream_only" remote add upstream https://github.com/swaroopg92/penpa-edit.git
+own_upstream_only="$tmp/own-upstream-only"
+git init -q -b main "$own_upstream_only"
+git -C "$own_upstream_only" remote add upstream https://github.com/caneff/solo.git
+bare="$tmp/no-remote"
+git init -q -b main "$bare"
+RUN_CWD="$solo" run "merge after a cd out of any checkout refused" 2 "cd $tmp/plain && gh pr merge 12" "cannot tell"
+run "merge after a cd to a foreign fork refused from an owned session dir" 2 \
+  "cd $fork && gh pr merge 12" "BLOCKED"
+RUN_CWD="$upstream_only" run "merge with only a foreign upstream and no origin refused" 2 \
+  "gh pr merge 12" "BLOCKED"
+RUN_CWD="$own_upstream_only" run "merge with no origin and no resolved base refused" 2 \
+  "gh pr merge 12" "no origin remote"
+RUN_CWD="$bare" run "merge with no remote at all refused" 2 "gh pr merge 12" "no origin remote"
+RUN_CWD="$fork" run "merge after a cd to an owned repo allowed from a fork" 0 \
+  "cd $solo && gh pr merge 12"
+RUN_CWD="$solo" run "merge after two cds refused" 2 "cd $solo && cd $fork && gh pr merge 12" "cannot tell"
+git -C "$fork" config remote.origin.gh-resolved base
+RUN_CWD="$solo" run "merge after a cd to a standalone fork allowed" 0 "cd $fork && gh pr merge 12"
+git -C "$fork" config --unset remote.origin.gh-resolved
+
 finish

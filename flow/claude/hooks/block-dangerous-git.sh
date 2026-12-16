@@ -25,7 +25,10 @@
 #     #1526) is gated on the same OWNERSHIP (#790): allowed when this
 #     checkout's base (a fork's parent, except a standalone fork, #1716, per
 #     flow/claude/WORKFLOW.md § Gate 1) and every repo the line names are the
-#     user's, blocked everywhere else. Only the command is matched, not the
+#     user's, blocked everywhere else. A merge naming no repo is judged in the
+#     checkout gh runs in (the session's, or one leading
+#     `cd <absolute path> &&`), and refused when that cannot be told or it has
+#     neither an origin nor a resolved gh default (#2855). Only the command is matched, not the
 #     phrase: quoted text (a grep pattern, a commit message) is data unless a
 #     shell runs it. The `ready-for-human` exception —
 #     the user merges that ticket's PR — is enforced by `/implement`'s prose,
