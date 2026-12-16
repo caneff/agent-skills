@@ -288,7 +288,9 @@ def test_a_request_with_a_foreign_host_is_refused(world, get):
         assert err.value.code == 403
 
 
-def test_ticket_returns_the_hovercard_fields_and_caches_the_lookup(world, get, tmp_path):
+def test_ticket_returns_the_hovercard_fields_and_caches_the_lookup(
+    world, get, tmp_path
+):
     alpha = world.repos["alpha"]
     (alpha / "view-7.json").write_text(
         json.dumps(

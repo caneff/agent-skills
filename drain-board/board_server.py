@@ -113,7 +113,9 @@ def make_handler(cache, tickets):
 def make_server(port=None, cache=None, tickets=None):
     port = int(os.environ.get("DRAIN_BOARD_PORT", 4790)) if port is None else port
     cache = cache or board_sources.CountsCache()
-    return ThreadingHTTPServer(("127.0.0.1", port), make_handler(cache, tickets or board_sources.TicketCache()))
+    return ThreadingHTTPServer(
+        ("127.0.0.1", port), make_handler(cache, tickets or board_sources.TicketCache())
+    )
 
 
 if __name__ == "__main__":
