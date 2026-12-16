@@ -251,7 +251,7 @@ pub(super) fn partly_done(verb: &str, remote_failed: bool, claim_failed: bool) -
 }
 
 /// What `git ls-remote --exit-code --heads origin <b>` said.
-enum RemoteBranch {
+pub(super) enum RemoteBranch {
     Present,
     /// Exit 2: the lookup answered, and origin has no such ref.
     Absent,
@@ -262,7 +262,7 @@ enum RemoteBranch {
 
 /// A lookup past its bound, or one that could not start, says why on
 /// stderr before the caller reports the branch as unknown.
-fn remote_branch(path: &str, b: &str) -> RemoteBranch {
+pub(super) fn remote_branch(path: &str, b: &str) -> RemoteBranch {
     let args = ["-C", path, "ls-remote", "--exit-code", "--heads", "origin", b];
     match quiet_code_bounded("git", &args, env_ms_or("LANE_REMOTE_QUERY_TIMEOUT_MS", 60_000)) {
         Ok(Some(0)) => RemoteBranch::Present,
