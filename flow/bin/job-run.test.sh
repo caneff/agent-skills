@@ -153,14 +153,15 @@ grep -q '^cause=exit$' "$jobs_dir/fast/exit" && ! pgrep -fx "sleep $lim" >/dev/n
 # must not stamp a later same-name run as a timeout.
 "$job_run" --name orphan --timeout 2 -- sleep 30 >/dev/null 2>&1 & opid=$!
 await "$jobs_dir/orphan/pid" && sleep 0.3
+orphaned=$(pgrep -P "$opid")
 kill -9 "$opid" 2>/dev/null; wait "$opid" 2>/dev/null
-pkill -9 -P "$opid" 2>/dev/null
 sleep 2.5
 "$job_run" --name orphan --timeout 30 -- true >/dev/null 2>&1; rc=$?
 [ "$rc" = 0 ] && grep -q '^cause=exit$' "$jobs_dir/orphan/exit" \
   && ok "an orphaned watchdog does not mark a later run as a timeout" \
   || no "an orphaned watchdog does not mark a later run as a timeout" \
      "rc=$rc $(cat "$jobs_dir/orphan/exit" 2>&1)"
+for k in $orphaned; do kill_tree "$k"; done
 "$job_run" --name zero --timeout 0 -- true >/dev/null 2>&1
 grep -q '^rc=0$' "$jobs_dir/zero/exit" \
   && ok "--timeout 0 means no limit" \
@@ -212,5 +213,6 @@ git -C "$scratch" init -q
   || no "a job launched inside a checkout leaves it clean" \
        "$(git -C "$scratch" status --porcelain --untracked-files=all)"
 
+no_leftovers
 [ "$fails" = 0 ] && echo "ALL PASS"
 exit "$fails"
