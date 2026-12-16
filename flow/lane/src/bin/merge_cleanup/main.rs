@@ -8,6 +8,7 @@ mod claims;
 mod keep;
 mod merged;
 mod occupancy;
+mod reap;
 mod sweep;
 mod tidy;
 
