@@ -81,6 +81,7 @@ impl Cleanup {
         let script = env::var("MERGE_CLEANUP_RUNFILE").unwrap_or_else(|_| format!("{}/.agents/skills/implement-spec/runfile.py", self.home));
         let (id, n) = (clump.run_id.as_str(), clump.lowest.as_str());
         let what = format!("settling clump #{n} in run {id}");
+        quiet_ok("git", &["-C", path, "fetch", "-q", "origin"]);
         let landed = merged.and_then(|m| {
             let pr = m.pr.as_deref()?;
             let into = if m.slice { recorded_spec_base(path, b)? } else { default.to_string() };
