@@ -139,6 +139,7 @@ def audit_one(repo, slug, audit):
         short=False,
         force=False,
         open_record=open_record,
+        backend="claude",  # the timer spends leftover Claude quota (#2932)
     )
 
 

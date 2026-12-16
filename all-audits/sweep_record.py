@@ -17,6 +17,7 @@ import sweep_numbers
 from audit_run import manifest_failure, read_manifest
 from audits_data import AUDIT_NAMES
 from index import SYNTHESIS_FILE
+from procs import AGY, CLAUDE
 from records import _html_files, head_sha, now_iso
 from stored_sweeps import (
     RECORD_TITLE_PREFIX,
@@ -70,7 +71,7 @@ def record_model(
     gives a failure and no findings; a cached one, its earlier sha."""
     run, plan = result.run, result.plan
     failed = {
-        n: f"{manifest_failure(run.manifests, n) or 'nonzero exit'}\n{log_tail(str(Path(run.logs, n + '.log')))}"
+        n: f"{result.reasons.get(n) or manifest_failure(run.manifests, n) or 'nonzero exit'}\n{log_tail(str(Path(run.logs, n + '.log')))}"
         for n in result.failed
     }
     findings, no_log, headings, suppressed, unreported = {}, {}, {}, 0, []
@@ -104,6 +105,7 @@ def record_model(
         sha=sha,
         clean=clean,
         stored_path=stored,
+        backend=AGY if result.backend == AGY else "",
         **agy_record.fields(run.collection, result.agy),
         ran=list(plan.to_run),
         skipped=dict(plan.skip_sha),
@@ -170,6 +172,8 @@ def _sweep_origin_default(
     force,
     open_record="",
     second_opinion=False,
+    *,
+    backend,
 ):
     """Sweep a fresh worktree of `repo`'s default branch (`origin/<default>`, as
     its `origin/HEAD` records it, #2288), store the result, and file the audit
@@ -201,6 +205,7 @@ def _sweep_origin_default(
                 force,
                 open_record,
                 second_opinion,
+                backend,
             )
     except shellcmd.CmdError as e:
         if added:  # the body or the cleanup failed, not the add
@@ -220,6 +225,7 @@ def _sweep_checkout(
     force,
     open_record,
     second_opinion=False,
+    backend=CLAUDE,
 ):
     """The body of `_sweep_origin_default` once its worktree `wt` exists."""
     label = triage_label(wt)
@@ -242,6 +248,7 @@ def _sweep_checkout(
             stored_name=name,
             sweep_id=sweep_id,
             second_opinion=second_opinion,
+            backend=backend,
         )
     except SystemExit as e:
         if e.code not in (0, None):
@@ -291,6 +298,9 @@ def _sweep_checkout(
             outcome.reason = (
                 f"{len(result.failed)} audit(s) failed: {', '.join(result.failed)}"
             )
+            why = dict.fromkeys(result.reasons.values())  # agy run: each once
+            if why:
+                outcome.reason += f" ({'; '.join(why)})"
     model.match_errors = ignore.errors
     if not audit_record.worth_filing(model):
         return outcome  # stored with no record: `prune_closed_sweeps` drops it after RUN_TTL_DAYS

@@ -12,6 +12,8 @@
 # FAKE_AGY_SAYS=<text>: print it (the JSON answer) after a line of noise, as a
 # real log mixes stderr with the answer; then carry on.
 # FAKE_AGY_STARTS=<file>: every start appends its prompt's first line.
+# FAKE_AGY_RESPONSE=<text>: the JSON answer of a prompt asking for no manifest
+# carries it as "response", as a synthesis or prepass answer does.
 # FAKE_AGY_FLAGS=<file>: every start appends its argv less the prompt.
 # FAKE_AGY_PROMPTS=<file>: every start appends its whole prompt.
 # Every start prints a JSON answer naming a conversation and writes that
@@ -29,7 +31,11 @@ done
 [ -z "${FAKE_AGY_PROMPTS:-}" ] || printf '%s\n' "$prompt" >>"$FAKE_AGY_PROMPTS"
 
 conversation="fake-$$"
-printf '{"conversation_id": "%s", "status": "SUCCESS"}\n' "$conversation"
+response=""
+if [ -n "${FAKE_AGY_RESPONSE:-}" ] && ! printf '%s' "$prompt" | grep -q 'write a manifest to'; then
+  response=", \"response\": \"$FAKE_AGY_RESPONSE\""
+fi
+printf '{"conversation_id": "%s", "status": "SUCCESS"%s}\n' "$conversation" "$response"
 if [ -z "${FAKE_AGY_NO_TRANSCRIPT:-}" ]; then
   logs="$HOME/.gemini/antigravity-cli/brain/$conversation/.system_generated/logs"
   mkdir -p "$logs"

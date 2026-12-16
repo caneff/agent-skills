@@ -5,6 +5,7 @@ import collections
 import html
 import json
 import os
+import shutil
 import sys
 from functools import partial
 from pathlib import Path
@@ -21,13 +22,15 @@ from audit_run import (
     INDEX_COMPONENTS,
     collect_from_manifest,
     collected_not_applicable,
+    collected_on_agy,
     diagram_check_note,
     inconclusive_path,
     inconclusive_reason,
+    mark_backend,
 )
 from audits_data import AUDIT_NAMES, GATED
 from index_page import _INDEX_CSS, IndexModel, build_index
-from procs import CLAUDE_FLAGS, claude_env
+from procs import AGY, CLAUDE, CLAUDE_FLAGS, cache_entry, claude_env
 from procs import run as _run
 from records import _html_files, cache_base, replace_dir, repo_key, update_cache
 
@@ -80,6 +83,9 @@ def build_mutation_subindex(
                 f"<tr><td>{base}</td><td>{tally}</td><td>{weak}</td><td>{nocov}</td><td>{link}</td></tr>\n"
             )
         out.append("</tbody></table></div>\n")
+    on_agy = [b for b in mutation_modules if collected_on_agy(collection, b)]
+    if on_agy:
+        out.append(f"<p>Run on agy: {html.escape(', '.join(on_agy))}</p>\n")
     if inconclusive:
         lede = (
             f"{len(inconclusive)} of {len(mutation_modules)} modules INCONCLUSIVE: not measured, not counted as killed or clean. "
@@ -221,6 +227,9 @@ def collect(
     time_seam=False,
     matches=(),
     agy=None,
+    backend=CLAUDE,
+    reasons=None,
+    synth_timeout=None,
 ):
     """Assemble the collection from what is on disk and render the index.
 
@@ -236,6 +245,9 @@ def collect(
     repo's stored sweeps the change is read against, none for a standalone sweep.
     `agy` is the second opinion's outcomes from `execute`: None for `load` and
     `index` (and a sweep without the flag), which show what is stored.
+    With `backend` agy (#2932) the plan's audits ran on `agy` alone:
+    `reasons` says why each failed one failed, their cache entries are agy's,
+    and the synthesis is asked of `agy`, within `synth_timeout` seconds.
     """
     base = base or cache_base()
     collection = run.collection
@@ -243,8 +255,13 @@ def collect(
         replace_dir(cached, str(Path(collection, name)))
 
     stable = str(Path(base, repo_key(key or repo), "reports"))
+    reasons = reasons or {}
     manifest_note = {}
     for name in plan.to_run:
+        if name in reasons:  # a failed agy run collects and caches nothing
+            manifest_note[name] = f"FAILED: {html.escape(reasons[name])}"
+            shutil.rmtree(Path(collection, name), ignore_errors=True)
+            continue
         reason = collect_from_manifest(run.manifests, name, collection, name)
         if reason == "no manifest":
             manifest_note[name] = f"no manifest — see {Path(run.logs, name + '.log')}"
@@ -256,8 +273,15 @@ def collect(
             continue
         if name in GATED:
             Path(stable).mkdir(parents=True, exist_ok=True)
-            replace_dir(str(Path(collection, name)), str(Path(stable, name)))
-            update_cache(repo, name, str(Path(stable, name)), base=base, key=key)
+            entry = cache_entry(backend)
+            dest = str(Path(stable, entry or "", name))
+            Path(dest).parent.mkdir(parents=True, exist_ok=True)
+            replace_dir(str(Path(collection, name)), dest)
+            update_cache(repo, name, dest, base=base, key=key, backend=entry)
+    if backend == AGY:
+        for name in [*plan.to_run, *plan.reused]:
+            if not collected_not_applicable(collection, name):  # nothing ran
+                mark_backend(collection, name)
 
     # Read from the collection, not the plan: `index --out` and `load` too.
     na_note = {
@@ -294,7 +318,7 @@ def collect(
     report_files = [
         str(Path(collection, report_link[n])) for n in AUDIT_NAMES if report_link[n]
     ]
-    synthesis = ""
+    synthesis, no_synthesis = "", ""
     synthesis_path = str(Path(collection, SYNTHESIS_FILE))
     if reuse_synthesis:  # `load`: the stored synthesis as it was, no new `claude` call
         if Path(synthesis_path).is_file():
@@ -306,8 +330,16 @@ def collect(
             "the repo's overall state for the lede of an index page. Plain prose only — no preamble, no "
             f"markdown, no headings, no lists. Files: {' '.join(report_files)}"
         )
-        result = _run(["claude", *CLAUDE_FLAGS, prompt], env=claude_env())
-        synthesis = result.stdout.strip()
+        if backend == AGY:
+            synthesis, why = agy_half.ask(
+                prompt, collection, synth_timeout, str(Path(run.logs, "synthesis.log"))
+            )
+            if why:
+                no_synthesis = f"No synthesis: {why}"
+                Path(synthesis_path).unlink(missing_ok=True)
+        else:
+            result = _run(["claude", *CLAUDE_FLAGS, prompt], env=claude_env())
+            synthesis = result.stdout.strip()
         if synthesis:  # the audit record carries it as-is
             with Path(synthesis_path).open("w", encoding="utf-8") as f:
                 f.write(synthesis)
@@ -342,7 +374,8 @@ def collect(
             repo=repo,
             report_link=report_link,
             skip_note={**plan.skip_note, **na_note, **manifest_note},
-            synthesis=synthesis,
+            synthesis=synthesis or no_synthesis,
+            agy_ran=[n for n in AUDIT_NAMES if collected_on_agy(collection, n)],
             diagram_note=diagram_note,
             mutation_modules=mut.modules,
             mutation_survivors_sum=mut.survivors_sum,

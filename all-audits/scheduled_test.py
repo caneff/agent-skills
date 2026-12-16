@@ -91,6 +91,15 @@ def test_open_gate_runs_one_audit_and_files_one_needs_triage_record(tmp_path):
     assert "--repo caneff/alpha" in creates[0] and "--label needs-triage" in creates[0]
 
 
+def test_the_timer_runs_claude_with_no_claude_code_marker_in_its_env(tmp_path):
+    """#2932: a systemd run has no `CLAUDECODE`, so `scheduled.py` names its
+    backend instead of taking the caller's default."""
+    env = _fixture(tmp_path)
+    r = _run(env, CLAUDECODE="")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _starts(env) == ["/dead-code"], r.stdout
+
+
 @pytest.mark.parametrize(
     "usage, reason",
     [
