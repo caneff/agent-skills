@@ -158,7 +158,7 @@ def finish(ctx, anchor, branch, view, kind):
             "sha": sha,
             "note": "; ".join(notes),
             "outcome": MERGED,
-            "deploy": deploy_after_merge(ctx, view["before"]),
+            "deploy": deploy_after_merge(ctx, view["before"], branch),
         }
     ]
 
@@ -178,7 +178,7 @@ def main_sha(ctx):
         return None
 
 
-def deploy_after_merge(ctx, before):
+def deploy_after_merge(ctx, before, branch=""):
     """`None` when the repo declares no `Deploy` line (#1726); else a dict
     `{command, status, tail, owed, why}`, `why` empty when the deploy exited 0:
     main fast-forwarded in the primary checkout, then the command run there with
@@ -236,6 +236,7 @@ def deploy_after_merge(ctx, before):
             deploy.command,
         )
     command = deploy.command.replace("{before}", before)
+    drain_shell.say_where("step", "deploy", branch, "deploy limit", DEPLOY_SECONDS)
     try:
         status, text = scratch_run.run_group(
             ["sh", "-c", command], ctx.root, DEPLOY_SECONDS

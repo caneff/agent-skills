@@ -1,0 +1,275 @@
+// The drain board's page: pure functions (sorting, the tab title, rendering) and
+// `mount`, the thin DOM wiring. No build step, no framework.
+
+export function escapeHtml(text) {
+  return String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+const NEVER = Number.NEGATIVE_INFINITY;
+
+// What each column sorts by. "Done this drain" sorts by count, not by text.
+const KEYS = {
+  name: (r) => r.name.toLowerCase(),
+  ready: (r) => r.ready ?? NEVER,
+  human: (r) => r.human ?? NEVER,
+  triage: (r) => (r.triage ? r.triage.total : NEVER),
+  drain: (r) => (r.drain ? r.drain.label : ""),
+  bundle: (r) => (r.drain?.bundle ? r.drain.bundle.tickets[0] : NEVER),
+  done: (r) => (r.drain ? r.drain.done.length : 0),
+};
+
+// The default order: live drains first, then most ready (unread counts last), then name.
+function defaultOrder(a, b) {
+  const live = (r) => (r.drain?.state === "running" ? 0 : 1);
+  return live(a) - live(b) || (b.ready ?? NEVER) - (a.ready ?? NEVER) || a.name.localeCompare(b.name);
+}
+
+export function sortRows(rows, key, direction = "asc") {
+  const get = KEYS[key];
+  if (!get) return [...rows].sort(defaultOrder);
+  const sign = direction === "desc" ? -1 : 1;
+  return [...rows].sort((a, b) => {
+    const x = get(a), y = get(b);
+    return (x < y ? -1 : x > y ? 1 : a.name.localeCompare(b.name)) * sign;
+  });
+}
+
+// A click on a header: ascending, then descending, then back to the default order.
+export function nextSort(sort, key) {
+  if (sort.key !== key) return { key, direction: "asc" };
+  return sort.direction === "asc" ? { key, direction: "desc" } : { key: null, direction: "asc" };
+}
+
+// Quiet: nothing ready, nothing to triage and no recent drain. An unread count is not quiet.
+export function isQuiet(row) {
+  const recent = row.drain && row.drain.state !== "idle";
+  return row.ready === 0 && row.triage?.total === 0 && !recent;
+}
+
+export function visibleRows(rows, hideQuiet) {
+  return hideQuiet ? rows.filter((r) => !isQuiet(r)) : rows;
+}
+
+export function tabTitle(state) {
+  const n = state.needs_you.length;
+  return n ? `(${n}) drain board` : "drain board";
+}
+
+const count = (n) => (n === null || n === undefined ? "…" : String(n));
+
+export function triageCell(triage) {
+  if (!triage) return "…";
+  const split = `unlabeled ${triage.unlabeled}, needs-triage ${triage["needs-triage"]}, needs-info ${triage["needs-info"]}`;
+  return `<span title="${escapeHtml(split)}">${triage.total}</span>`;
+}
+
+// The strip's steps; merge, deploy and cleanup share the last one.
+export const STRIP = [
+  ["choose", "choose"], ["build", "build"], ["PR checks", "PR checks"],
+  ["seam", "seam"], ["live gate", "live gate"], ["merge", "merge + deploy"],
+];
+const LAST = STRIP.length - 1;
+
+export function renderStrip(wait) {
+  if (!wait) return "";
+  const at = Math.max(0, STRIP.findIndex(([step]) => step === wait.step));
+  const index = ["deploy", "cleanup"].includes(wait.step) ? LAST : at;
+  const cells = STRIP.map(([, label], i) => `<span class="step${i === index ? " lit" : ""}">${escapeHtml(label)}</span>`).join("");
+  return `<div class="strip${wait.stalled ? " stalled" : ""}">${cells}</div><div class="why">${escapeHtml(wait.sentence)}</div>`;
+}
+
+const ticketRef = (repo, n) => `<span class="ticket" data-repo="${escapeHtml(repo)}" data-n="${n}">#${n}</span>`;
+const refs = (list, repo) => list.map((n) => ticketRef(repo, n)).join(" ");
+
+export function renderTicket(t) {
+  if (t.error) return `<div class="error">${escapeHtml(t.error)}</div>`;
+  const blocked = t.blocked_by.length ? `<div>Blocked by ${t.blocked_by.map((n) => `#${n}`).join(" ")}</div>` : "";
+  const last = t.last_comment
+    ? `<div class="last"><em>${escapeHtml(t.last_comment.author)}:</em> ${escapeHtml(t.last_comment.excerpt)}</div>`
+    : "";
+  return (
+    `<strong>#${t.number} ${escapeHtml(t.title)}</strong> <span class="muted">${escapeHtml(t.state)}</span>` +
+    `<div>${t.labels.map(escapeHtml).join(", ")}</div>${blocked}<p>${escapeHtml(t.excerpt)}</p>${last}`
+  );
+}
+
+// A drain whose status job-run could not give may be running, so it is not started again.
+export function drainButton(row) {
+  const live = ["running", "unknown"].includes(row.drain?.state);
+  return `<button data-drain="${escapeHtml(row.path)}"${live ? " disabled" : ""}>Drain</button>`;
+}
+
+// What Drain all did, one line: which repos started and which wait for memory. A repo
+// whose ready count has not arrived is not drained, and the line says so.
+export function drainAllMessage(result, rows = []) {
+  const name = (path) => rows.find((r) => r.path === path)?.name ?? path;
+  const parts = [];
+  if (result.started.length) parts.push(`started ${result.started.map(name).join(", ")}`);
+  if (result.queued.length) parts.push(`queued ${result.queued.map(name).join(", ")}`);
+  for (const r of result.refused) parts.push(`${name(r.repo)} refused: ${r.text}`);
+  const unread = rows.filter((r) => r.ready === null || r.ready === undefined).map((r) => r.name);
+  if (unread.length) parts.push(`ticket counts not read yet for ${unread.join(", ")}`);
+  return parts.length ? parts.join("; ") : "nothing to drain";
+}
+
+export function triageButton(row) {
+  return `<button data-triage="${escapeHtml(row.path)}">Triage</button>`;
+}
+
+// The Triage all queue: which repo's session is open and who waits behind it.
+export function renderQueue(queue) {
+  if (!queue || (!queue.current && !queue.pending.length && !queue.message)) return "";
+  const now = queue.current ? `triaging ${escapeHtml(queue.current.name)} (${queue.current.total})` : "no session open";
+  const next = queue.pending.length ? `; next: ${queue.pending.map((r) => `${escapeHtml(r.name)} (${r.total})`).join(", ")}` : "";
+  const note = queue.message ? `; ${escapeHtml(queue.message)}` : "";
+  return `${now}${next}${note}`;
+}
+
+export function tabLink(row) {
+  return `<a href="#" data-focus="${escapeHtml(row.path)}">${escapeHtml(row.name)}</a>`;
+}
+
+export function renderRow(row) {
+  const d = row.drain;
+  const waiting = row.queued ? ` <span class="muted queued">queued (${row.queued})</span>` : "";
+  const drain = (d ? `<span class="${escapeHtml(d.state)}">${escapeHtml(d.label)}</span>` : '<span class="muted">no drain</span>') + waiting;
+  const flight = d?.bundle ? `${refs(d.bundle.tickets, row.path)} ${escapeHtml(d.bundle.title)}` : "";
+  const strip = renderStrip(d?.wait);
+  const done = d && d.done.length ? `${d.done.length}: ${refs(d.done, row.path)}` : "";
+  return (
+    `<tr data-repo="${escapeHtml(row.name)}"><td>${tabLink(row)}</td>` +
+    `<td>${count(row.ready)}</td><td>${count(row.human)}</td><td>${triageCell(row.triage)}</td>` +
+    `<td>${drain}${strip}</td><td>${flight}</td><td>${done}</td><td>${drainButton(row)} ${triageButton(row)}</td></tr>`
+  );
+}
+
+const link = (path) => `<a href="/api/file?path=${encodeURIComponent(path)}">${escapeHtml(path)}</a>`;
+
+export function renderCard(card) {
+  const lines = ["merge", "deploy", "cleanup"]
+    .filter((k) => card[k])
+    .map((k) => `<code data-line="${k}">${escapeHtml(card[k])}</code>`)
+    .join("");
+  const files = card.links.length ? `<div>${card.links.map(link).join(" ")}</div>` : "";
+  const what = card.kind === "failed" ? "failed drain" : `handed ${refs(card.tickets, card.repo)}`;
+  return (
+    `<div class="card ${card.kind === "failed" ? "failed" : ""}" data-kind="${card.kind}">` +
+    `<strong>${escapeHtml(card.repo_name)}</strong> ${what}: ${escapeHtml(card.reason)}${lines}${files}</div>`
+  );
+}
+
+// localStorage throws on an opaque origin; no storage then means the toggle is not remembered.
+function browserStorage(doc) {
+  try {
+    return doc.defaultView?.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+const QUIET_KEY = "drain-board.hide-quiet";
+
+const RETRY_MS = 3000;
+
+// `fetchFn` reads a hovercard's ticket. `EventSourceCtor` is the browser's EventSource, which a test
+// stubs: a stream the browser gave up on (readyState CLOSED) is reopened after `RETRY_MS`; one it
+// is still retrying is left alone.
+export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, setTimer = setTimeout, storage = browserStorage(doc) } = {}) {
+  let state = null, sort = { key: null, direction: "asc" };
+  let hideQuiet = storage?.getItem(QUIET_KEY) === "1";
+  const toggle = doc.querySelector("#hide-quiet");
+  if (toggle) toggle.checked = hideQuiet;
+  const render = () => {
+    if (!state) return;
+    doc.title = tabTitle(state);
+    doc.querySelector("#needs-you").innerHTML = state.needs_you.length
+      ? "<h2>Needs you</h2>" + state.needs_you.map(renderCard).join("")
+      : "";
+    const queue = doc.querySelector("#triage-queue");
+    if (queue) queue.innerHTML = renderQueue(state.triage_queue);
+    doc.querySelector("#repos tbody").innerHTML = sortRows(visibleRows(state.rows, hideQuiet), sort.key, sort.direction).map(renderRow).join("");
+  };
+  doc.querySelectorAll("th[data-sort]").forEach((th) =>
+    th.addEventListener("click", () => {
+      const key = th.dataset.sort;
+      sort = nextSort(sort, key);
+      render();
+    }),
+  );
+  const connect = () => {
+    const source = new EventSourceCtor("/api/events");
+    source.onmessage = (event) => {
+      state = JSON.parse(event.data);
+      render();
+    };
+    source.onerror = () => {
+      if (source.readyState === 2) {
+        source.close();
+        setTimer(connect, RETRY_MS);
+      }
+    };
+    return source;
+  };
+  // A control POST with the page's token; resolves to the server's answer text.
+  const send = async (url, repo) => {
+    const response = await fetchFn(url, {
+      method: "POST",
+      headers: { "X-Board-Token": doc.querySelector('meta[name="board-token"]').content, "Content-Type": "application/json" },
+      body: JSON.stringify({ repo }),
+    });
+    return response.text();
+  };
+  const say = (text) => {
+    doc.querySelector("#action-message").textContent = text;
+  };
+  const post = async (url, repo) => say(await send(url, repo));
+  doc.querySelector("#repos tbody").addEventListener("click", async (event) => {
+    const button = event.target.closest?.("button[data-drain]");
+    if (button && !button.disabled) return post("/api/drain", button.dataset.drain);
+    const triage = event.target.closest?.("button[data-triage]");
+    if (triage) return post("/api/triage", triage.dataset.triage);
+    const tab = event.target.closest?.("a[data-focus]");
+    if (tab) {
+      event.preventDefault();
+      return post("/api/focus", tab.dataset.focus);
+    }
+  });
+  doc.querySelector("#triage-all")?.addEventListener("click", () => post("/api/triage-all"));
+  doc.querySelector("#triage-next")?.addEventListener("click", () => post("/api/triage-next"));
+  doc.querySelector("#drain-all")?.addEventListener("click", async () => {
+    const text = await send("/api/drain-all");
+    let message = text;
+    try {
+      message = drainAllMessage(JSON.parse(text), state?.rows);
+    } catch {}
+    say(message);
+  });
+  toggle?.addEventListener("change", () => {
+    hideQuiet = toggle.checked;
+    storage?.setItem(QUIET_KEY, hideQuiet ? "1" : "0");
+    render();
+  });
+  const card = doc.querySelector("#hovercard");
+  doc.addEventListener("mouseover", async (event) => {
+    const el = event.target.closest?.(".ticket");
+    if (!el || !card) return;
+    card.hidden = false;
+    card.innerHTML = '<span class="muted">loading…</span>';
+    const query = `repo=${encodeURIComponent(el.dataset.repo)}&number=${el.dataset.n}`;
+    let body;
+    try {
+      body = await (await fetchFn(`/api/ticket?${query}`)).json();
+    } catch {
+      body = { error: "could not reach the board" };
+    }
+    if (card.hidden) return;
+    card.innerHTML = renderTicket(body);
+    const box = el.getBoundingClientRect();
+    card.style.left = `${box.left}px`;
+    card.style.top = `${box.bottom + 4}px`;
+  });
+  doc.addEventListener("mouseout", (event) => {
+    if (card && event.target.closest?.(".ticket")) card.hidden = true;
+  });
+  return { source: connect() };
+}
