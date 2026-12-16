@@ -309,7 +309,7 @@ git -C /tmp clean -df
 EOF" "echo \"\$(git clean -df)\""; do
   run "destroyer blocked: $cmd" 2 "$cmd" "BLOCKED"
 done
-for cmd in "git clean -n" "git clean -dn" "git clean -e '*.f' -n" "git push --force-with-lease origin main" \
+for cmd in "git clean -n" "git clean -dn" "git clean -n -d -f" "git push -o +note origin main" "git clean -e '*.f' -n" "git push --force-with-lease origin main" \
     "git push --force-with-lease origin +main" "git branch -d merged" "git push -o f=1 origin main" \
     "git commit -m 'run git clean -df and git push -uf'"; do
   run "allowed: $cmd" 0 "$cmd"
@@ -318,7 +318,7 @@ rm -rf "$tmp/noreader"; mkdir -p "$tmp/noreader"
 copy_hooks "$tmp/noreader"
 rm -f "$tmp/noreader/git-guard-read.py"
 hook_saved=$hook; hook="$tmp/noreader/block-dangerous-git.sh"
-run "clean blocked when the flag reader cannot run" 2 "git clean -dn" "could not scan"
+run "clean blocked when the flag reader cannot run" 2 "git clean -d" "for a destructive git flag"
 hook=$hook_saved
 
 finish
