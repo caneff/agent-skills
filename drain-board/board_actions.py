@@ -16,7 +16,10 @@ TOKEN_HEADER = "X-Board-Token"
 
 def refusal(headers, port, token):
     """Why a POST must not run, or None when it came from the board's own page."""
-    if headers.get("Origin") not in (f"http://127.0.0.1:{port}", f"http://localhost:{port}"):
+    if headers.get("Origin") not in (
+        f"http://127.0.0.1:{port}",
+        f"http://localhost:{port}",
+    ):
         return "foreign Origin"
     if not hmac.compare_digest(headers.get(TOKEN_HEADER) or "", token):
         return "missing or wrong token"
@@ -26,8 +29,19 @@ def refusal(headers, port, token):
 def drain_command(repo):
     """The job-run line that starts a drain on `repo`: named for the checkout directory."""
     repo = str(repo)
-    return ["job-run", "--name", f"drain-{Path(repo).name}", "--timeout", "0",
-            "--memory", "8G", "--", "drain", "--repo", repo]
+    return [
+        "job-run",
+        "--name",
+        f"drain-{Path(repo).name}",
+        "--timeout",
+        "0",
+        "--memory",
+        "8G",
+        "--",
+        "drain",
+        "--repo",
+        repo,
+    ]
 
 
 def start_drain(path):
@@ -37,18 +51,21 @@ def start_drain(path):
     listed = {p for _, p in board_sources.active_repos()}
     if path not in {str(p) for p in listed}:
         return 404, f"{path} is not a listed repo"
-    # job-run's output is the drain's too, so it goes to a file that outlives this call.
-    out = tempfile.TemporaryFile("w+")
-    proc = subprocess.Popen(drain_command(path), stdin=subprocess.DEVNULL, stdout=out,
-                            stderr=subprocess.STDOUT, start_new_session=True)
-    try:
-        code = proc.wait(timeout=ADMISSION_SECONDS)
-    except subprocess.TimeoutExpired:
-        out.close()
-        return 200, f"started drain-{Path(path).name}"
-    out.seek(0)
-    text = out.read().strip()
-    out.close()
+    # job-run's output is the drain's too: it goes to a file the child keeps open.
+    with tempfile.TemporaryFile("w+") as out:
+        proc = subprocess.Popen(
+            drain_command(path),
+            stdin=subprocess.DEVNULL,
+            stdout=out,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+        try:
+            code = proc.wait(timeout=ADMISSION_SECONDS)
+        except subprocess.TimeoutExpired:
+            return 200, f"started drain-{Path(path).name}"
+        out.seek(0)
+        text = out.read().strip()
     if code == 0:
         return 200, text or f"started drain-{Path(path).name}"
     return 409, text or f"job-run refused with exit {code}"

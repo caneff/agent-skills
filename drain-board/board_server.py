@@ -86,7 +86,10 @@ def make_handler(cache):
 
         def do_POST(self):
             port = self.server.server_address[1]
-            if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
+            if self.headers.get("Host") not in (
+                f"127.0.0.1:{port}",
+                f"localhost:{port}",
+            ):
                 return self.send(403, "foreign Host", "text/plain")
             why = board_actions.refusal(self.headers, port, self.server.token)
             if why:

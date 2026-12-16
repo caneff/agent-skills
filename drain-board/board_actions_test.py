@@ -6,7 +6,6 @@ import urllib.error
 import urllib.request
 
 import pytest
-from board_api_test import get, world  # noqa: F401  (fixtures)
 
 RECORDING_JOB_RUN = """#!/usr/bin/env python3
 import os, sys
@@ -23,7 +22,7 @@ if os.path.exists(refusal):
 
 
 @pytest.fixture
-def recorder(world, tmp_path):  # noqa: F811
+def recorder(world, tmp_path):
     path = tmp_path / "bin" / "job-run"
     path.write_text(RECORDING_JOB_RUN)
     calls = tmp_path / "status" / "calls"
@@ -39,7 +38,7 @@ def recorder(world, tmp_path):  # noqa: F811
     return Recorder()
 
 
-def post(get, repo, token="from-page", origin="same", headers=None):  # noqa: F811
+def post(get, repo, token="from-page", origin="same", headers=None):
     port = get.port
     if token == "from-page":
         page = urllib.request.urlopen(f"http://127.0.0.1:{port}/").read().decode()
@@ -65,33 +64,37 @@ def post(get, repo, token="from-page", origin="same", headers=None):  # noqa: F8
         return err.code, err.read().decode()
 
 
-def test_the_page_carries_a_token_and_never_the_placeholder(world, get):  # noqa: F811
+def test_the_page_carries_a_token_and_never_the_placeholder(world, get):
     page = urllib.request.urlopen(f"http://127.0.0.1:{get.port}/").read().decode()
     assert "__BOARD_TOKEN__" not in page
     assert re.search(r'name="board-token" content="[\w-]{20,}"', page)
 
 
-def test_a_post_without_the_token_or_with_a_wrong_one_starts_nothing(world, get, recorder):  # noqa: F811
+def test_a_post_without_the_token_or_with_a_wrong_one_starts_nothing(
+    world, get, recorder
+):
     for token in (None, "wrong"):
         code, _ = post(get, world.repos["alpha"], token=token)
         assert code == 403
     assert recorder.lines() == []
 
 
-def test_a_post_with_a_foreign_or_missing_origin_starts_nothing(world, get, recorder):  # noqa: F811
+def test_a_post_with_a_foreign_or_missing_origin_starts_nothing(world, get, recorder):
     for origin in ("http://evil.example", None):
         code, _ = post(get, world.repos["alpha"], origin=origin)
         assert code == 403
     assert recorder.lines() == []
 
 
-def test_a_repo_that_is_not_listed_starts_nothing(world, get, recorder):  # noqa: F811
+def test_a_repo_that_is_not_listed_starts_nothing(world, get, recorder):
     code, _ = post(get, "/etc")
     assert code == 404
     assert recorder.lines() == []
 
 
-def test_drain_runs_the_exact_job_run_line_named_for_the_checkout_directory(world, get, recorder):  # noqa: F811
+def test_drain_runs_the_exact_job_run_line_named_for_the_checkout_directory(
+    world, get, recorder
+):
     for name in ("alpha", "beta"):
         code, _ = post(get, world.repos[name])
         assert code == 200
@@ -101,7 +104,7 @@ def test_drain_runs_the_exact_job_run_line_named_for_the_checkout_directory(worl
     ]
 
 
-def test_a_job_run_refusal_reaches_the_page_verbatim(world, get, recorder):  # noqa: F811
+def test_a_job_run_refusal_reaches_the_page_verbatim(world, get, recorder):
     recorder.refuse("job-run: drain-alpha is already alive")
     code, text = post(get, world.repos["alpha"])
     assert (code, text) == (409, "job-run: drain-alpha is already alive")
