@@ -123,7 +123,9 @@ def test_a_plain_worker_idle_beside_live_work_in_its_worktree_is_working_not_a_f
     runfile.start("drain-1", root=str(cache), repo=ctx.root)
     runfile.clump("drain-1", [1], str(tree), "a1", root=str(cache))
     monkeypatch.setattr(
-        drain_worker, "live_job", lambda ws: "tests-1" if rig.clock.tick < 6 else None
+        drain_worker,
+        "live_job",
+        lambda ws: "tests-1" if ws == str(tree) and rig.clock.tick < 6 else None,
     )
     assert wait_outcome(ctx, "implement-1", "repo-host", [1]) == "pr"
     assert rig.prompts == [], "work in the worktree restarted the idle grace"
