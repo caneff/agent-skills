@@ -104,13 +104,14 @@ def _native_rule(command: str) -> str | None:
     return None
 
 
-def _uncapped_without_bus(command: str) -> str:
-    """`agy` runs commands with no user systemd bus, where `job-run` refuses its
-    default memory cap. The command's own shell looks for the bus, since this
-    hook's environment is not the one the command runs in."""
+def _uncapped_where_job_run_cannot_cap(command: str) -> str:
+    """`agy` can run commands where no capped scope can be made, and there
+    `job-run` refuses its default memory cap. It refuses `--memory 0` wherever it
+    can cap (#2903), so the command's own shell asks it, since this hook's
+    environment is not the one the command runs in."""
     if not command.startswith("job-run "):
         return command
-    probe = '$([ -S "/run/user/$(id -u)/bus" ] || echo --memory 0)'
+    probe = "$(job-run --can-cap >/dev/null 2>&1 || echo --memory 0)"
     return f"job-run {probe} {command.removeprefix('job-run ')}"
 
 
@@ -248,7 +249,9 @@ def _run_pre(
     if isinstance(rewritten, str):
         why = _native_rule(command)
         if why is None:
-            out["overwrite"] = {"CommandLine": _uncapped_without_bus(rewritten)}
+            out["overwrite"] = {
+                "CommandLine": _uncapped_where_job_run_cannot_cap(rewritten)
+            }
         else:
             context_queue.queue(
                 event,

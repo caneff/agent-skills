@@ -145,7 +145,7 @@ fn keep_spec_workspace(repo: &std::path::Path) -> std::path::PathBuf {
     wt
 }
 
-/// The slice prompt `--subagent` prints: the report's last line.
+/// The worker prompt `--subagent` prints: the report's last line.
 fn printed_prompt(out: &std::process::Output) -> String {
     support::stdout(out).lines().last().unwrap_or("").to_string()
 }

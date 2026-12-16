@@ -78,12 +78,33 @@ kill -TERM "$epid" 2>/dev/null; wait "$epid" 2>/dev/null
 out=$(admit --name no-meminfo -- echo ran); rc=$?
 [ "$rc" = 1 ] && [[ "$out" == *MemAvailable* ]] \
   && ok "unreadable free memory refuses the launch" || no "unreadable free memory refuses the launch" "rc=$rc out=$out"
+# The fallback that refusal names works, though a capped scope could be made.
+out=$(admit --name no-meminfo-uncapped --memory 0 -- echo ran); rc=$?
+[ "$rc" = 0 ] && [ "$out" = ran ] \
+  && ok "--memory 0 is accepted while free memory is unreadable" \
+  || no "--memory 0 is accepted while free memory is unreadable" "rc=$rc out=$out"
 
+# While a capped launch works, there is no running uncapped (#2903).
+for how in flag env; do
+  if [ "$how" = flag ]; then out=$("$job_run" --name "refused-$how" --memory 0 -- touch "$tmp/ran-$how" 2>&1); rc=$?
+  else out=$(JOB_RUN_MEMORY=0 "$job_run" --name "refused-$how" -- touch "$tmp/ran-$how" 2>&1); rc=$?; fi
+  [ "$rc" = 2 ] && [[ "$out" == *"--memory <size>"* ]] && [ ! -e "$tmp/ran-$how" ] && [ ! -d "$jobs_dir/refused-$how" ] \
+    && ok "no cap ($how) is refused with exit 2 while capping works, and nothing starts" \
+    || no "no cap ($how) is refused with exit 2 while capping works, and nothing starts" "rc=$rc out=$out"
+done
+
+# A capping outage: systemd-run cannot reach the user manager.
+mkdir -p "$tmp/nobus"
+printf '#!/bin/sh\necho "Failed to connect to bus" >&2\nexit 1\n' > "$tmp/nobus/systemd-run"
+chmod +x "$tmp/nobus/systemd-run"
+
+# Free memory reads fine here, so the outage is the only reason it is accepted.
+mem 64000
 # Uncapped means no scope of its own: the job reads what this suite reads, which
 # is itself a cap when the suite runs inside a job.
-out=$(admit --name uncapped --memory 0 -- bash -c "$own_cap"); rc=$?
+out=$(PATH="$tmp/nobus:$PATH" admit --name uncapped --memory 0 -- bash -c "$own_cap"); rc=$?
 [ "$rc" = 0 ] && [ "$out" = "$(bash -c "$own_cap" 2>&1)" ] \
-  && ok "--memory 0 runs uncapped and unchecked" || no "--memory 0 runs uncapped and unchecked" "rc=$rc out=$out"
+  && ok "--memory 0 runs uncapped when capping is out" || no "--memory 0 runs uncapped when capping is out" "rc=$rc out=$out"
 
 for bad in 8 4g 1.5G abc -1 ""; do
   out=$("$job_run" --name badmem --memory "$bad" -- true 2>&1); rc=$?
@@ -101,11 +122,21 @@ out=$("$job_run" --name outer -- env PATH="$tmp/inherit:$PATH" "$job_run" --name
   && ok "an inherited cap does not pass for one this launch applied" \
   || no "an inherited cap does not pass for one this launch applied" "rc=$rc out=$out"
 
+# --can-cap answers, running nothing, whether --memory 0 would be refused: what
+# a caller that must choose the flag asks (the agy hook).
+"$job_run" --can-cap >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] && ok "--can-cap exits 0 while capping works" || no "--can-cap exits 0 while capping works" "rc=$rc"
+PATH="$tmp/nobus:$PATH" "$job_run" --can-cap >/dev/null 2>&1; rc=$?
+[ "$rc" = 1 ] && ok "--can-cap exits 1 when a scope cannot be made" || no "--can-cap exits 1 when a scope cannot be made" "rc=$rc"
+: > "$tmp/meminfo"
+admit --can-cap >/dev/null; rc=$?
+[ "$rc" = 1 ] && ok "--can-cap exits 1 when free memory is unreadable" || no "--can-cap exits 1 when free memory is unreadable" "rc=$rc"
+refuse "--can-cap takes nothing else" --can-cap --name x
+
 # A cap that cannot be applied is a refusal, never a silent uncapped run.
-mkdir -p "$tmp/nobus" "$tmp/nocap"
-printf '#!/bin/sh\necho "Failed to connect to bus" >&2\nexit 1\n' > "$tmp/nobus/systemd-run"
+mkdir -p "$tmp/nocap"
 printf '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n' > "$tmp/nocap/systemd-run"
-chmod +x "$tmp/nobus/systemd-run" "$tmp/nocap/systemd-run"
+chmod +x "$tmp/nocap/systemd-run"
 for fake in nobus nocap; do
   out=$(PATH="$tmp/$fake:$PATH" "$job_run" --name "$fake" -- echo ran 2>&1); rc=$?
   [ "$rc" = 1 ] && [[ "$out" == *"--memory 0"* && "$out" != ran ]] && [ ! -d "$jobs_dir/$fake" ] \
@@ -122,7 +153,8 @@ export DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR:-/run/user/$(id -u)
 bus_probe='dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.ListNames >/dev/null 2>&1 && echo libdbus-reached; busctl --user status >/dev/null 2>&1 && echo sdbus-reached; echo end'
 if [ "$(bash -c "$bus_probe")" = $'libdbus-reached\nsdbus-reached\nend' ]; then
   for m in 1G 0; do
-    out=$("$job_run" --name no-bus --memory "$m" -- bash -c "$bus_probe" 2>/dev/null)
+    path=$PATH; [ "$m" = 0 ] && path="$tmp/nobus:$PATH"
+    out=$(PATH="$path" "$job_run" --name no-bus --memory "$m" -- bash -c "$bus_probe" 2>/dev/null)
     [ "$out" = end ] && ok "a job (--memory $m) cannot reach the user bus" \
       || no "a job (--memory $m) cannot reach the user bus" "$out"
   done

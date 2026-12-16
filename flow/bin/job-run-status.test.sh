@@ -33,14 +33,13 @@ else
 fi
 
 pid=$(start_bg killed)
-kill -9 "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+kill9_run "$pid"
 # Longer than the wrapper's bounded drain, so this asserts absence rather than
 # merely outrunning a record that was on its way.
 sleep 3.5
 [ ! -e "$jobs_dir/killed/exit" ] \
   && ok "a kill -9ed run leaves no exit file" \
   || no "a kill -9ed run leaves no exit file" "$(cat "$jobs_dir/killed/exit" 2>&1)"
-pkill -9 -P "$pid" 2>/dev/null
 
 # One line each, and an exit status a caller can branch on without parsing it:
 # 0 finished, 10 alive, 11 killed, 12 no such run — the last three above the
@@ -351,6 +350,7 @@ a=$(status_of counts | sed -n 's/.*left=//p'); sleep 2; b=$(status_of counts | s
   && ok "the seconds left count down between rechecks" || no "the seconds left count down between rechecks" "a=$a b=$b"
 kill -TERM "$cpid" 2>/dev/null; wait "$cpid" 2>/dev/null
 
+no_leftovers
 [ "$fails" = 0 ] && echo "ALL PASS"
 
 exit "$fails"

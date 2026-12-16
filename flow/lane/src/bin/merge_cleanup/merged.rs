@@ -155,7 +155,7 @@ fn has_own_work(path: &str, b: &str) -> bool {
 /// dispatch records. Any other value is a key set by hand, and no slice.
 /// `implement/fix_check.py`'s `SPEC_BASE` reads the same key with the same
 /// shape; a change to one is a change to both.
-fn recorded_spec_base(path: &str, b: &str) -> Option<String> {
+pub(super) fn recorded_spec_base(path: &str, b: &str) -> Option<String> {
     let base = quiet_stdout("git", &["-C", path, "config", "--get", &format!("branch.{b}.base")])?;
     digits_after("spec-", &base)?;
     Some(base)

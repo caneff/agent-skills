@@ -21,6 +21,8 @@ STATUS_TAIL = "\n\n<!-- agent-status -->"
 
 
 DRAIN = str(Path(HERE, "drain.py"))
+# What starts the prompt that hands a plain bundle to the host session.
+HAND = "Unattended drain, no controller above you"
 
 
 def write(path, text, mode=0o644):
@@ -170,6 +172,8 @@ class Sandbox:
             "DISPATCH_LOG": self.dispatch_log,
             "CLEANUP_LOG": self.cleanup_log,
             "HERDR_LOG": self.herdr_log,
+            "HERDR_REPO": self.repo,
+            "RUNFILE": str(Path(DRAIN).parent.parent / "implement-spec" / "runfile.py"),
             "SEAM_LOG": self.seam_log,
             "CHOOSER_LOG": self.chooser_log,
             "JUDGE_LOG": str(Path(self.tmp, "judge.log")),
@@ -225,6 +229,24 @@ class Sandbox:
             if Path(self.herdr_log).exists()
             else []
         )
+
+    def prompts(self):
+        """The `herdr agent prompt` calls that are not a bundle's hand to the host session."""
+        return [
+            c
+            for c in self.herdr_calls()
+            if c[:2] == ["agent", "prompt"]
+            and not c[3].startswith(HAND)
+            and not c[3].startswith("/implement-spec ")
+        ]
+
+    def hands(self):
+        """The prompts that hand a bundle to the host session."""
+        return [
+            c
+            for c in self.herdr_calls()
+            if c[:2] == ["agent", "prompt"] and c[3].startswith(HAND)
+        ]
 
     def worktree(self, n):
         return str(Path(self.repo, ".claude", "worktrees", f"implement-{n}"))

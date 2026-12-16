@@ -30,10 +30,10 @@ load() { # load <part> <function>...
 }
 load status alive verdict
 load checks cmd_index locate_script refuse_script refuse_poll_loop harden
-load admit prune require_cap unclaimed admit_measure admit_fits admit_refusal reset_record now wait_write wait_line wait_exit wait_pause wait_lock await_admit
+load admit prune scope_for size_bytes capped_scope_works mem_available_kb can_cap refuse_uncapped require_cap unclaimed admit_measure admit_fits admit_refusal reset_record now wait_write wait_line wait_exit wait_pause wait_lock await_admit
 load serve ts published_state listeners withdraw unpublished publish publish_when_listening
 
-name="" status="" wait_for="" group="" group_given=0 agent="" timeout="${JOB_RUN_TIMEOUT:-$DEFAULT_TIMEOUT}" pass_stdin=0 check_only=0 port="" timeout_given=0 stop_name="" await="" waited=0 argc=$# memory="${JOB_RUN_MEMORY-$DEFAULT_MEMORY}"
+name="" status="" wait_for="" group="" group_given=0 agent="" timeout="${JOB_RUN_TIMEOUT:-$DEFAULT_TIMEOUT}" pass_stdin=0 check_only=0 port="" timeout_given=0 can_cap_only=0 stop_name="" await="" waited=0 argc=$# memory="${JOB_RUN_MEMORY-$DEFAULT_MEMORY}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --name)    [ $# -ge 2 ] || die "--name needs a value"; name="$2"; shift 2 ;;
@@ -47,6 +47,7 @@ while [ $# -gt 0 ]; do
        [[ $await =~ ^[1-9][0-9]{0,3}$ ]] && [ "$await" -le "$MAX_AWAIT" ] || die "--await-memory needs a whole number of seconds, 1 to $MAX_AWAIT: '$await'" ;;
     --stdin)   pass_stdin=1; shift ;;
     --check)   check_only=1; shift ;;
+    --can-cap) can_cap_only=1; shift ;;
     --status)  [ $# -ge 2 ] || die "--status needs a value"; status="$2"; shift 2 ;;
     --wait)    [ $# -ge 2 ] || die "--wait needs a value"; wait_for="$2"; shift 2 ;;
     -h|--help) exec cat "$libdir/job-run-help.txt" ;;
@@ -140,6 +141,15 @@ if [ -n "$wait_for" ]; then
   done
 fi
 
+# systemd-run reaches the user manager through this directory; cron and a
+# scrubbed environment leave it unset.
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+
+if [ "$can_cap_only" = 1 ]; then
+  [ "$argc" = 1 ] || die "--can-cap takes nothing else"
+  can_cap; exit
+fi
+
 if [ "$check_only" = 1 ]; then
   [ $# -gt 0 ] || die "no command: put it after --"
   refuse_script "$@"; exit 0
@@ -161,13 +171,9 @@ case "$timeout" in
   ''|*[!0-9]*) die "--timeout (or JOB_RUN_TIMEOUT) must be a whole number of seconds, 0 for none: '$timeout'" ;;
 esac
 cap=0
-case "$memory" in
-  0) ;;
-  # Seven digits at most: more would wrap shell arithmetic to a cap of 0 or less.
-  *) [[ $memory =~ ^([1-9][0-9]{0,6})([MG])$ ]] || die "--memory (or JOB_RUN_MEMORY) must be <n>M or <n>G (up to 7 digits), or 0 for no cap: '$memory'"
-     cap=$((BASH_REMATCH[1] * 1024 * 1024))
-     [ "${BASH_REMATCH[2]}" = G ] && cap=$((cap * 1024)) ;;
-esac
+if [ "$memory" != 0 ]; then
+  cap=$(size_bytes "$memory") || die "--memory (or JOB_RUN_MEMORY) must be <n>M or <n>G (up to 7 digits), or 0 for no cap: '$memory'"
+fi
 refuse_script "$@"
 dir="$jobs_dir/$name"
 
@@ -175,11 +181,8 @@ HARD=("$@")
 harden "$@"
 
 # --- the memory cap -----------------------------------------------------------
-# systemd-run reaches the user manager through this directory; cron and a
-# scrubbed environment leave it unset.
-export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-# The one spelling of a capped scope: require_cap checks what the launch runs.
-SCOPE=(systemd-run --user --scope --quiet -p MemoryMax="$cap" -p MemorySwapMax=0)
+[ "$cap" -gt 0 ] || refuse_uncapped
+scope_for "$cap"
 
 # A name collision against a live pid is a refusal, never a quietly different
 # name: the path the caller predicted has to be the path that exists. Against a

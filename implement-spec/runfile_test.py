@@ -14,6 +14,7 @@ from runfile_testlib import (  # noqa: F401  (fixtures are requested by name)
     RUNFILE,
     cache,
     cli,
+    git_checkout,
     three_clumps,
 )
 
@@ -275,3 +276,41 @@ def test_show_names_each_clumps_kind(cache, cli):
     out = cli("show", "run-1").stdout
     assert f"subagent {AGENT_ID}  {AGENT_TREE}" in out, out
     assert "pane repo-902  /w/implement-902" in out, out
+
+
+def test_resume_without_a_run_id_lists_every_unsettled_subagent_of_the_repo(cache, cli):
+    runfile.start("plain-1", repo=REPO, root=cache)
+    runfile.clump("plain-1", [1], AGENT_TREE, AGENT_ID, root=cache)
+    runfile.pr_up("plain-1", 1, 50, root=cache)
+    runfile.start("spec-2", slots=3, repo=REPO, root=cache)
+    runfile.clump("spec-2", [2], "/w/.claude/worktrees/agent-b2", "b2", root=cache)
+    runfile.clump("spec-2", [3], "/w/.claude/worktrees/agent-c3", "c3", root=cache)
+    runfile.land("spec-2", 3, SHA_A, root=cache)
+    runfile.clump("spec-2", [4], "/w/implement-4", "pane-4", root=cache)
+    out = cli("resume", "--repo", REPO).stdout.splitlines()
+    assert out[0] == "resume by `SendMessage` to the agent id:", out
+    rows = out[1:]
+    assert len(rows) == 2, out
+    assert f"{AGENT_ID}  #1  in flight" in rows[0] and "PR #50 up" in rows[0], rows
+    assert "run plain-1" in rows[0], rows
+    assert "b2  #2  in flight" in rows[1] and "run spec-2" in rows[1], rows
+    # Settled and pane workers are not listed to resume.
+    assert not any("c3" in r or "pane-4" in r for r in rows), rows
+
+
+def test_resume_without_a_run_id_ignores_other_repos_and_says_when_empty(
+    cache, cli, git_checkout
+):
+    other = git_checkout("other")
+    runfile.start("other-run", repo=other, root=cache)
+    runfile.clump("other-run", [9], AGENT_TREE, AGENT_ID, root=cache)
+    got = cli("resume", "--repo", REPO)
+    assert got.returncode == 0
+    assert AGENT_ID not in got.stdout
+    assert "no unsettled subagent workers" in got.stdout
+
+
+def test_resume_without_a_run_id_reports_an_unreadable_run_file(cache, cli):
+    Path(cache, "broken.json").write_text("{not json")
+    out = cli("resume", "--repo", REPO).stdout
+    assert "unreadable   broken.json" in out, out

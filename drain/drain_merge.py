@@ -20,6 +20,7 @@ import drain_errors
 import drain_seam
 import drain_shell
 import pr_settle
+import runfile
 import scratch_run
 import seam_declaration
 import tracker_core
@@ -309,20 +310,60 @@ def visual_check(ctx, branch, view):
         raise drain_errors.VisualHold(str(exc)) from exc
 
 
-def cleanup_notes(ctx, branch):
-    """`merge-cleanup`, closing the worker's pane and removing its workspace; a
-    failure is a note, never a reason to build again."""
+def worker_done(ctx, branch, pr):
+    """`(merge-cleanup's extra arguments, notes)` for the worker of `branch`. A plain
+    bundle's worker is a subagent (spec #2583): its clump is marked done in its run file
+    first, `pr-up` with the merged PR `pr`, or closed when the bundle closed with none,
+    since merge-cleanup refuses a subagent the run file shows working; and its isolation
+    worktree is locked, so the run takes `--unlock-agent <agent id>`. A run file that cannot
+    be read or written is a note."""
+    try:
+        worker = drain_claims.subagent_clump(ctx, branch)
+        if not worker:
+            return [], []
+        run_id, clump = worker
+        lowest, root = clump["tickets"][0], runfile.env_root()
+        if runfile.settled(clump):
+            pass
+        elif pr:
+            if not clump.get("pr_up"):
+                runfile.pr_up(run_id, lowest, pr, root)
+        else:
+            runfile.close(run_id, lowest, "every ticket closed with no PR", root)
+    except runfile.RunFileError as exc:
+        return [], [f"run file not updated: {one_line(exc, 150)}"]
+    return ["--unlock-agent", clump["agent"]], []
+
+
+def cleanup_line(ctx, branch):
+    """The `merge-cleanup` line handed to Chris for `branch`'s workspace: with
+    `--unlock-agent <id>` when its worker is a plain bundle's subagent."""
+    root = shlex.quote(ctx.root)
+    try:
+        worker = drain_claims.subagent_clump(ctx, branch)
+    except runfile.RunFileError:
+        worker = None
+    unlock = f"--unlock-agent {worker[1]['agent']} " if worker else ""
+    return f"cd {root} && merge-cleanup --repo {root} {unlock}{branch}"
+
+
+def cleanup_notes(ctx, branch, pr=None):
+    """`merge-cleanup`, removing the worker's workspace after `worker_done`; `pr` is the
+    merged PR, None when the bundle closed with no PR. A failure is a note, never a reason to
+    build again."""
     drain_shell.say_where("step", "cleanup", branch)
+    extra, notes = worker_done(ctx, branch, pr)
     try:
         cleanup = subprocess.run(
-            ["merge-cleanup", "--repo", ctx.root, branch],
+            ["merge-cleanup", "--repo", ctx.root, *extra, branch],
             capture_output=True,
             text=True,
         )
     except OSError as exc:
-        return [f"merge-cleanup: {exc}"]
+        return [*notes, f"merge-cleanup: {exc}"]
     if cleanup.returncode:
         return [
-            "merge-cleanup failed: " + one_line(cleanup.stderr or cleanup.stdout, 150)
+            *notes,
+            "merge-cleanup failed: " + one_line(cleanup.stderr or cleanup.stdout, 150),
         ]
-    return []
+    return notes

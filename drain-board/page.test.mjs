@@ -37,6 +37,18 @@ test("a card shows its lines and file links, and escapes the reason", () => {
   assert.match(html, /r &lt;b&gt;/);
 });
 
+test("a URL in a card's reason is one link to the whole URL", () => {
+  const html = renderCard({ ...card, reason: "see https://github.com/caneff/a/pull/9 now" });
+  const hrefs = [...html.matchAll(/<a href="([^"]*)"/g)].map((m) => m[1]).filter((h) => !h.startsWith("/api/file"));
+  assert.deepEqual(hrefs, ["https://github.com/caneff/a/pull/9"]);
+  assert.doesNotMatch(html, />\/\/github\.com</);
+});
+
+test("punctuation after a URL in a reason is not part of its link", () => {
+  const html = renderCard({ ...card, reason: "see https://github.com/caneff/a/pull/9." });
+  assert.match(html, /<a href="https:\/\/github\.com\/caneff\/a\/pull\/9">[^<]*<\/a>\./);
+});
+
 test("a row without counts yet shows an ellipsis, not zero", () => {
   assert.match(renderRow({ ...row("a", null), human: null, triage: null }), /<td>…<\/td><td>…<\/td><td>…<\/td>/);
 });

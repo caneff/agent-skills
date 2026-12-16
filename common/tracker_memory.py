@@ -219,7 +219,7 @@ class MemoryTracker:
     def comment_from_file(self, number, body_file):
         self.comment(number, read_text(body_file))
 
-    def relabel(self, number, add, remove, unassign=None):
+    def relabel(self, number, add, remove, unassign=None, assign=None):
         self._check("relabel", number)
         if number not in self._issues:
             raise TrackerError(f"issue #{number}: Not Found (HTTP 404)")
@@ -233,6 +233,9 @@ class MemoryTracker:
             i["assignees"] = [
                 a for a in i.get("assignees", []) if a.get("login") != login
             ]
+        if assign:
+            login = self._viewer if assign == "@me" else assign
+            i.setdefault("assignees", []).append({"login": login})
 
     def closed_events(self, number):
         self._check("closed_events", number)

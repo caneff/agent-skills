@@ -50,3 +50,21 @@ class EventStream:
     def close(self):
         if self.sock is not None:
             self.sock.close()
+
+
+def blocked_by(*nodes):
+    """gh's real `blockedBy`: `{"nodes": [{"number", "state", ...}], "totalCount": n}`, as
+    `gh issue list --json number,blockedBy` prints it. A node is `(number, state)`."""
+    return {
+        "nodes": [
+            {
+                "id": f"I_{n}",
+                "number": n,
+                "state": state,
+                "title": f"t{n}",
+                "url": f"u/{n}",
+            }
+            for n, state in nodes
+        ],
+        "totalCount": len(nodes),
+    }

@@ -2,10 +2,10 @@
 # Print one line per failed unattended cron job (#1424), for a SessionStart
 # hook. `crontab -l` is the only list of jobs. A job is a line ending in
 #   # job:<tag> every:<n><m|h|d|w>
-# that runs its command through `job-run --name cron-<tag> --memory 0 -- <cmd>`,
-# whose record is what is read here. --memory 0 because a launch job-run refuses
-# for memory leaves the previous clean record in place. A line with no `# job:`
-# comment is not a job.
+# that runs its command through `job-run --name cron-<tag> --memory 4G -- <cmd>`,
+# whose record is what is read here. A launch job-run refuses for memory leaves
+# the previous clean record in place, so it shows only once that record is older
+# than twice the job's `every:`. A line with no `# job:` comment is not a job.
 # A job fails on a non-zero exit, a kill (no exit record), no record at all, or
 # nothing newer than twice its `every:` (cron itself not running). The next
 # clean run clears its line. Prints nothing when all is healthy and always

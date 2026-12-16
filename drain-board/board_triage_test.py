@@ -8,11 +8,11 @@ import urllib.request
 import board_server
 import pytest
 from board_actions_test import post
-from board_testlib import counted_state
+from board_testlib import blocked_by, counted_state
 
 
 def unlabeled(n):
-    return [{"labels": [], "blockedBy": []} for _ in range(n)]
+    return [{"labels": [], "blockedBy": blocked_by()} for _ in range(n)]
 
 
 def starts(herdr):

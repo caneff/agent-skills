@@ -8,6 +8,7 @@ import drain_claims
 import drain_config
 import drain_dispatch
 import drain_errors
+import drain_host
 import drain_shell
 import drain_work
 import drain_worker
@@ -21,17 +22,18 @@ def test_a_failed_check_prompts_the_worker_with_the_reason_and_waits_for_it_to_s
 ):
     sb.write_state({1: {}})
     sb.drain("--once", env={"DRAFT_TICKETS": "1"})
-    prompts = [c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]]
+    prompts = sb.prompts()
     assert len(prompts) == 1
     assert "the PR is up but drain's check of it failed" in prompts[0][3]
     assert "still a draft" in prompts[0][3]
+    assert "SendMessage" in prompts[0][3], "a plain bundle's nudge goes to the host"
     assert prompts[0][4:7] == ["--wait", "--until", "working"]
 
 
 def test_a_blocked_worker_with_no_pr_is_handed_over_and_never_prompted_2303(sb):
     sb.write_state({1: {}})
     sb.drain("--once", env={"FAIL_TICKETS": "1", "HERDR_STATUS": "blocked"})
-    assert [c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]] == []
+    assert sb.prompts() == []
     assert "is blocked with no PR" in sb.handed_comment(1)[0]
     assert "ready-for-human" in sb.labels(1)
 
@@ -39,10 +41,10 @@ def test_a_blocked_worker_with_no_pr_is_handed_over_and_never_prompted_2303(sb):
 def test_a_plain_worker_idle_with_no_pr_is_resumed_once_then_handed_over_2151(sb):
     sb.write_state({1: {}})
     r = sb.drain("--once", env={"FAIL_TICKETS": "1"})
-    prompts = [c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]]
+    prompts = sb.prompts()
     assert len(prompts) == 1, "the resume is the one prompt: no nudge after it"
     assert "§ Review" in prompts[0][3]
-    assert "resumed: repo-1 was idle with no PR" in r.stdout
+    assert "resumed: repo-host was idle with no PR" in r.stdout
     assert "drain's one resume prompt did not help" in sb.handed_comment(1)[0]
     assert "ready-for-human" in sb.labels(1)
 
@@ -51,7 +53,7 @@ def test_a_plain_worker_that_puts_its_pr_up_after_the_resume_is_merged_2151(sb):
     sb.write_state({1: {}})
     r = sb.drain("--once", env={"PR_ON_PROMPT": "1"})
     assert r.returncode == 0, r.stderr
-    assert "resumed: repo-1 was idle with no PR" in r.stdout
+    assert "resumed: repo-host was idle with no PR" in r.stdout
     assert [m[0] for m in sb.state()["merged"]] == [[1]]
     assert "ready-for-human" not in sb.labels(1)
 
@@ -97,12 +99,12 @@ def test_a_plain_worker_idle_with_no_pr_is_prompted_and_not_handed_off_yet_2151(
     d, ctx, monkeypatch
 ):
     rig = ResumeRig(d, ctx, monkeypatch, pr_at=5)
-    assert drain_worker.wait_for_worker(ctx, "implement-1", "repo-1", [1]) == "pr"
+    assert drain_worker.wait_for_worker(ctx, "implement-1", "repo-host", [1]) == "pr"
     assert len(rig.prompts) == 1
-    assert rig.prompts[0][:4] == ["herdr", "agent", "prompt", "repo-1"]
+    assert rig.prompts[0][:4] == ["herdr", "agent", "prompt", "repo-host"]
     assert "Finish /implement" in rig.prompts[0][4]
     assert "integration PR" not in rig.prompts[0][4]
-    assert [t for t in rig.said if t.startswith("resumed: repo-1 ")], rig.said
+    assert [t for t in rig.said if t.startswith("resumed: repo-host ")], rig.said
 
 
 def test_a_plain_worker_idle_again_after_the_resume_is_a_failed_build_2151(
@@ -110,7 +112,7 @@ def test_a_plain_worker_idle_again_after_the_resume_is_a_failed_build_2151(
 ):
     rig = ResumeRig(d, ctx, monkeypatch)
     with pytest.raises(drain_errors.IdleAfterResume) as caught:
-        drain_worker.wait_for_worker(ctx, "implement-1", "repo-1", [1])
+        drain_worker.wait_for_worker(ctx, "implement-1", "repo-host", [1])
     assert len(rig.prompts) == 1
     assert "drain's one resume prompt did not help" in str(caught.value)
     assert rig.clock.tick >= 6, "two full graces, not one"
@@ -121,7 +123,7 @@ def test_a_plain_worker_idle_beside_a_live_job_is_not_resumed_2151(d, ctx, monke
     monkeypatch.setattr(
         drain_worker, "live_job", lambda ws: "sweep-1" if rig.clock.tick < 6 else None
     )
-    assert drain_worker.wait_for_worker(ctx, "implement-1", "repo-1", [1]) == "pr"
+    assert drain_worker.wait_for_worker(ctx, "implement-1", "repo-host", [1]) == "pr"
     assert rig.prompts == []
 
 
@@ -240,7 +242,7 @@ def test_the_wall_clock_still_bounds_a_resumed_spec_run(d, ctx, monkeypatch):
 def test_work_hands_a_spec_over_after_the_resume_without_a_second_try(d, monkeypatch):
     calls = []
 
-    def wait(ctx, branch, agent, tickets, spec=None, resumed=None):
+    def wait(ctx, branch, agent, tickets, spec=None, resumed=None, restarted=None):
         calls.append(spec)
         raise drain_errors.IdleAfterResume(
             "the worker repo-spec-1 is idle with no PR, and drain's one resume prompt did not help"
@@ -258,7 +260,7 @@ def test_work_hands_a_spec_over_after_the_resume_without_a_second_try(d, monkeyp
         },
     )()
     monkeypatch.setattr(drain_worker, "wait_for_worker", wait)
-    monkeypatch.setattr(drain_dispatch, "dispatch", lambda ctx, bundle, kind: None)
+    monkeypatch.setattr(drain_host, "hand_spec", lambda ctx, n: None)
     monkeypatch.setattr(drain_work, "announce", lambda *a: None)
     monkeypatch.setattr(drain_work, "nudge", lambda *a: calls.append("nudge"))
     monkeypatch.setattr(
