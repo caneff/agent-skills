@@ -5,6 +5,7 @@ one whenever a drain's progress or exit file changes, and a slower refresh for t
 counts), `GET /api/ticket?repo=&number=` a hovercard's ticket and `GET /api/file?path=` a file a
 Needs-you card links to (under the agent-jobs folder)."""
 
+import contextlib
 import json
 import mimetypes
 import os
@@ -140,13 +141,11 @@ def make_handler(cache, tickets):
                     self.wfile.write(text.encode())
                     self.wfile.flush()
 
-                try:
+                with contextlib.suppress(OSError, ValueError):  # the client went away
                     event_stream(
                         cache, write, self.server.tick, self.server.counts_every
                     )
-                except (OSError, ValueError):
-                    pass  # the client went away
-                return
+                return self.close_connection
             if route == "/api/ticket":
                 code, body = ticket_answer(query, tickets)
                 return self.send(code, json.dumps(body), "application/json")
