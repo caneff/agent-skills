@@ -25,8 +25,7 @@ it ensures the host session, the herdr agent `<repo-short>-host` (a `claude` it 
 in a new tab of the repo's herdr workspace when none is there), and hands it that prompt as one
 `herdr agent prompt`. The host makes the `Agent` call (isolation worktree, in the
 background) and registers the clump in the run file with the worker's agent id. A spec
-parent is still started in its own pane for now (`implement-dispatch --spec`, a pane
-`<repo-short>-spec-<n>`). A dispatch
+parent is handed to the same session as a spec run (below). A dispatch
 refused at a cap (the box's session cap or the repo's declared worker cap,
 #2152, #2212) is waited out: a `waiting:` line, then the dispatch again once
 `implement-dispatch --await-slot` returns. A headless build cannot wait on its
@@ -52,9 +51,10 @@ A **spec parent** is a bundle of its own (#1477). The frontier's `spec` bucket
 holds the parents `implement-dispatch --spec` accepts (`ready-for-agent`, not
 claimed, not blocked), so only they anchor: a spec without the ready label, or
 one a session already runs, leaves its slices unbuilt, as a slice never is built as
-a lone ticket. `drain` starts it with `implement-dispatch --spec <n>` (that
-command's own slot default) and no chooser, since the spec's slices are its
-bundle. A spec with no unblocked slice on the frontier (none at all, or every one blocked, a
+a lone ticket. `drain` hands it to the host session with no chooser, since the spec's slices are
+its bundle: it runs `implement-dispatch --spec <n> --branch-only` (the integration branch), claims
+the spec under the claim lock, makes its `spec-<n>` workspace, and types the host session
+`/implement-spec <n> --slots 5 --controller "drain"`. This is a stopgap (#2865, ruling 4). A spec with no unblocked slice on the frontier (none at all, or every one blocked, a
 blocker in another repo included) never anchors: it is a `passed over:` line naming its blocked
 slices and their blockers, since its run would open with nothing to build and end idle with no
 PR (#1974). So does a spec with any open slice labelled `ready-for-human` or `needs-info`,
@@ -68,16 +68,16 @@ merged into that spec's `spec-<m>` branch and not yet on main, anchors only afte
 #<m> is anchored first when it is startable, else the spec is a `passed over:` line naming #<m>
 and its branch, since nothing else lands that blocker (#2166). When nothing else is startable, a
 `waiting:` line names each spec whose slices are ready but which `drain` cannot start. The spec
-run is the worker: pane `<repo-short>-spec-<n>`, workspace and branch
+run is the worker: the host session, workspace and branch
 `spec-<n>`, and it drives its slices itself (`implement-spec/SKILL.md`). Its
-stop is the integration PR up and the pane idle, and the wait differs in two
+stop is the integration PR up and the host session idle, and the wait differs in two
 ways: the half-hour idle grace does not run while a slice worker is `working` or idle beside
 live work in its workspace, the one resume also prompts each idle slice worker with no PR (#2350),
 the wall clock is twelve hours (`SPEC_WALL_CLOCK_SECONDS`), and the PR must
 close the spec and may close any number of its slices (a ticket whose parent is
 the spec), with no `--bundle-max` cap, since the spec's size is its own. A
 failed spec run is handed to Chris with the spec, its claimed slices and every
-pane of theirs closed. A spec with one slice has no integration branch and no
+pane of the slices closed; the host session stays up. A spec with one slice has no integration branch and no
 `spec-<n>` PR: its run lands the slice itself, and `drain` reports the spec as
 landed with no PR, its own PR check never having run.
 A spec run is waited on with the slices it claims, and a spec closed with no
@@ -199,13 +199,15 @@ as `    deploy: <line>` under its merged ticket. A repo with no `Deploy` line ru
 nothing and prints nothing more.
 A drain that stops mid-spec (a failed GitHub call, herdr down, a kill) leaves the spec
 `in-progress` with its `drain anchor:` note and its `spec-<n>` workspace and run file
-kept, and no pane; the next drain takes it up first (#2131). A resumed spec with no
-live pane and no PR is not a gone worker: drain starts a fresh spec-run controller in
-the kept workspace with `implement-dispatch --spec <n> --resume`, whose brief tells the
-run to reopen its run file (`runfile.py resume`), and waits for it as for any run. That
-restart is the one try the resume gets: if it fails to start it stops the drain (the
-bundle stays resumable, and counts toward no handoff), and a restarted run that then
+kept, and no pane; the next drain takes it up first (#2131). A resumed spec whose
+kept workspace has no run (the host session gone or idle, no slice working, no PR) is not a gone
+worker: drain types the host session (started first when it is gone) the spec run's brief with
+`-- Resumed run:` on its end, which tells the run to reopen its run file (`runfile.py resume`), and
+waits for it as for any run. That hand-over is the one try the resume gets: if it fails, it stops
+the drain (the bundle stays resumable, and counts toward no handoff), and a restarted run that then
 ends with no PR is handed over as any failed build is.
+
+A host session gone mid-bundle is started again once and handed the run file: [`HOST.md`](HOST.md).
 A PR whose settle fails only on a failed check first has that check's Actions runs
 re-run once (`gh run rerun <run> --failed`, #2403), since a runner fault (a failed apt
 fetch) is a red check with no code failure: drain logs `re-ran failed checks on <pr>: run
@@ -214,7 +216,7 @@ head sha; a failed check with no Actions run behind it is a failed bundle at onc
 A bundle that fails, other than idle or blocked with no PR (the resume was its
 try), is given one more try by prompting the same worker with the reason
 (waiting for it to start working before it looks again); a second failure
-closes a spec run's pane (a plain bundle's subagent has none, and the host session stays up), labels the anchor and every claimed ticket
+closes the pane of each slice worker of a spec run (a plain bundle's subagent has none, and the host session stays up), labels the anchor and every claimed ticket
 `ready-for-human`, keeps the worktree, and the loop moves on. The comment gives
 the last failure and, under `What was tried:`, one line per try (#2631): how it
 was run, the commits the worker added in it, drain's resume prompt or re-run of
@@ -233,7 +235,7 @@ waits for that stop.
 
 Progress is one flushed line per event on stdout, which `job-run` copies into
 the run's progress file as it happens: `bundle started: #<n> <title>; ...
-pane <repo-short>-<anchor>` (`host session <repo-short>-host` for a plain bundle) when a bundle's worker exists, `bundle ended: #<n>
+host session <repo-short>-host` when a bundle's worker exists, `bundle ended: #<n>
 ... merged <pr> <sha>` or `... handed to Chris: <reason>` or `... deferred:
 <line>` or `... stopped: <reason>` when it ends, then the summary. Before
 the first bundle, one

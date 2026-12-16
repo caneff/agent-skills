@@ -8,6 +8,7 @@ import drain_claims
 import drain_config
 import drain_dispatch
 import drain_errors
+import drain_host
 import drain_shell
 import drain_work
 import drain_worker
@@ -35,7 +36,9 @@ def test_a_worker_that_is_gone_with_no_pr_is_a_failed_build(sb):
     sb.write_state({1: {}})
     sb.drain("--once", env={"FAIL_TICKETS": "1", "HERDR_GONE": "1"})
     assert "the worker repo-host is gone" in sb.handed_comment(1)[0]
-    assert sb.prompts() == [], "nothing to prompt"
+    assert [c for c in sb.prompts() if "started again" not in c[3]] == [], (
+        "nothing to prompt past the one restart"
+    )
 
 
 def test_a_herdr_that_cannot_be_asked_stops_the_drain(sb):
@@ -230,10 +233,13 @@ def test_a_handoff_comment_says_the_pane_is_closed_only_when_it_is_2303(
     import tracker
 
     ctx.tracker = tracker.MemoryTracker(
-        [mem_issue(5, ["in-progress"], assignees=[{"login": "me"}])]
+        [
+            mem_issue(5, ["in-progress"], assignees=[{"login": "me"}]),
+            mem_issue(6, ["in-progress"], assignees=[{"login": "me"}]),
+        ]
     )
     monkeypatch.setattr(drain_dispatch, "stop_worker", lambda name: closed)
-    monkeypatch.setattr(drain_claims, "bundle_of", lambda ctx, anchor, kind: [5])
+    monkeypatch.setattr(drain_claims, "bundle_of", lambda ctx, anchor, kind: [5, 6])
     drain_work.hand_to_chris(ctx, 5, "boom.", drain_config.SPEC)
     comment = ctx.tracker.issue(5)["comments"][-1]["body"]
     assert said in comment
@@ -285,3 +291,17 @@ def test_a_blocked_worker_with_no_pr_past_the_grace_is_handed_over_without_a_nud
     with pytest.raises(drain_errors.IdleAfterResume, match="blocked"):
         drain_worker.wait_for_worker(ctx, "implement-1", "repo-1", [1])
     assert rig.prompts == []
+
+
+def test_a_host_gone_again_after_its_restart_is_a_failed_build_not_a_second_restart(
+    d, ctx, monkeypatch
+):
+    ResumeRig(d, ctx, monkeypatch)
+    monkeypatch.setattr(drain_worker, "host_status", lambda ctx, agent, bundle: None)
+    restarted = []
+    monkeypatch.setattr(
+        drain_host, "restart", lambda ctx, anchor, spec: restarted.append(anchor)
+    )
+    with pytest.raises(drain_errors.WorkerGone):
+        drain_worker.wait_for_worker(ctx, "implement-1", "repo-host", [1])
+    assert restarted == [1]

@@ -206,7 +206,7 @@ def test_a_slice_still_open_when_its_spec_closes_is_handed_over_and_its_pane_clo
     assert "ready-for-human" in sb.labels(3), r.stdout
     assert "in-progress" not in sb.labels(3)
     assert ["agent", "get", "repo-3"] in sb.herdr_calls()
-    assert len([c for c in sb.herdr_calls() if c[:2] == ["pane", "close"]]) >= 2
+    assert len([c for c in sb.herdr_calls() if c[:2] == ["pane", "close"]]) == 1
 
 
 def test_an_unreadable_slice_parent_at_handoff_is_said_not_dropped_2302(sb):

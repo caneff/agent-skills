@@ -25,7 +25,7 @@ def test_a_spec_run_that_fails_hands_the_spec_and_its_claimed_slices_over_and_cl
         assert len(sb.handed_comment(n)) == 1
     assert "The worktree spec-1 is kept" in sb.handed_comment(1)[0]
     closes = [c for c in sb.herdr_calls() if c[:2] == ["pane", "close"]]
-    assert len(closes) == 3, "the spec run's pane and each slice worker's"
+    assert len(closes) == 2, "each slice worker's pane, never the host session's"
     assert ["agent", "get", "repo-3"] in sb.herdr_calls()
 
 

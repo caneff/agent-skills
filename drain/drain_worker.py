@@ -13,6 +13,7 @@ import drain_claims
 import drain_config
 import drain_dispatch
 import drain_errors
+import drain_host
 import drain_queue
 import drain_shell
 import drain_work
@@ -231,7 +232,25 @@ def host_status(ctx, agent, bundle):
     return drain_dispatch.agent_status(agent)
 
 
-def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
+def unhosted_spec(ctx, anchor, agent, branch):
+    """Whether a spec parent's kept workspace has no run: its host session is gone or idle, no
+    slice of it is working and it has no open PR. A look that fails (herdr, `gh`) stops the
+    drain: it is the environment's, and a bundle that cannot be looked at is neither started
+    again nor handed to Chris (#2131)."""
+    try:
+        status = drain_dispatch.agent_status(agent)
+        return (
+            (status is None or status in drain_config.IDLE)
+            and not open_pr(ctx, branch)
+            and not slices_working(ctx, anchor)
+        )
+    except drain_errors.DrainError as exc:
+        raise drain_errors.DrainStop(str(exc)) from exc
+
+
+def wait_for_worker(
+    ctx, branch, agent, bundle, spec=None, resumed=None, restarted=None
+):
     """`"pr"` once the branch has an open PR and its worker has gone idle (or is
     gone), `"closed"` when it went idle with every ticket closed and no PR
     (the light tier lands on main itself, or a ticket was closed as moot). A
@@ -241,6 +260,8 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
     its wall clock is `SPEC_WALL_CLOCK_SECONDS`, and a slice worker at work
     restarts its idle grace, as does live work in the workspace of an
     idle worker (`live_work`): the wall clock still ends the wait. A
+    host session that is gone with no PR is started again once (`drain_host.restart`,
+    `restarted`, shared like `resumed`) and the wait goes on, gone again is a failed build. A
     worker idle past the grace with no PR is prompted once (`resume`, a spec run's idle
     slice workers first, `resume_slices`) and its grace restarts; idle again past it, or blocked, is an `IdleAfterResume`
     (#1710, #2151). `resumed` is the set of agents already resumed, which a
@@ -256,6 +277,7 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
     resumed = (
         set() if resumed is None else resumed
     )  # the agents resumed so far, shared by a bundle's waits
+    restarted = set() if restarted is None else restarted
     while True:
         try:
             held = []
@@ -269,7 +291,7 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
                 if spec
                 else host_status(ctx, agent, bundle)
             )
-            outcome, busy = None, False
+            outcome, busy, lost = None, False, False
             if status is None or status in drain_config.IDLE:
                 if open_pr(ctx, branch):
                     outcome = "pr"
@@ -283,9 +305,15 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
                 ):
                     outcome = "closed"
                 elif status is None:
-                    raise drain_errors.WorkerGone(
-                        f"the worker {agent} is gone and the build has no PR"
-                    )
+                    # a spec run with no kept workspace has nothing to reopen
+                    if agent in restarted or (
+                        spec
+                        and not Path(drain_claims.workspace_of(ctx, branch)).is_dir()
+                    ):
+                        raise drain_errors.WorkerGone(
+                            f"the worker {agent} is gone and the build has no PR"
+                        )
+                    lost = True
             if (
                 not outcome
                 and status is not None
@@ -306,6 +334,12 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
             if outcome:
                 return outcome
             if (
+                lost
+            ):  # its session may be resumed: start it again and wait on the new one
+                restarted.add(agent)
+                drain_host.restart(ctx, bundle[0], spec)
+                stalled_since = None
+            elif (
                 status in drain_config.IDLE or status in drain_config.STALLED
             ) and not busy:
                 stalled_since = stalled_since or time.monotonic()

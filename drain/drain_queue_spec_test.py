@@ -21,15 +21,15 @@ def test_a_queue_of_one_spec_and_its_slices_is_dispatched_as_a_spec_run_and_merg
     r = sb.drain("--once", env={"SPEC_SLICES": "2 3"})
     assert r.returncode == 0, r.stderr
     assert [c["argv"] for c in sb.dispatch_runs()] == [
-        ["--repo", sb.repo, "--controller", "drain", "--spec", "1"]
+        ["--repo", sb.repo, "--spec", "1"]
     ]
     assert sb.chooser_runs() == [], "a spec's slices are its own bundle: no chooser"
     st = sb.state()
     assert [i["state"] for i in st["issues"].values()] == ["closed"] * 3
     assert ["1", "drain anchor: spec-1"] in st["comments"]
     assert "spec-1" in read(sb.cleanup_log)
-    assert ["agent", "get", "repo-spec-1"] in sb.herdr_calls()
-    assert "bundle started: #1 ticket 1  pane repo-spec-1" in r.stdout
+    assert ["agent", "get", "repo-host"] in sb.herdr_calls()
+    assert "bundle started: #1 ticket 1  host session repo-host" in r.stdout
     assert "merged:\n  #1 #2 #3  https://example.test/pull/101" in r.stdout
 
 
@@ -219,5 +219,5 @@ def test_a_spec_with_one_unblocked_slice_beside_a_blocked_one_is_anchored(sb):
     )
     sb.drain("--once")
     assert [c["argv"] for c in sb.dispatch_runs()] == [
-        ["--repo", sb.repo, "--controller", "drain", "--spec", "1"]
+        ["--repo", sb.repo, "--spec", "1"]
     ]
