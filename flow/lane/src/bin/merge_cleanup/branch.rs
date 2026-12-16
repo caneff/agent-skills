@@ -1,6 +1,7 @@
 //! Deleting a branch, local and remote, and the single-branch cleanup.
 
 use super::*;
+use runs::{RunClump, clump_holding};
 
 impl Cleanup {
     /// Step 4's delete. `-d` first: it is the honest question, and it
@@ -79,6 +80,29 @@ impl Cleanup {
             }
         };
 
+        // A subagent's own branch (`worktree-agent-<id>`, which Claude Code
+        // made for it) goes with its worktree, but only when it holds nothing
+        // the base lacks. Judged before anything is touched.
+        let agent_branch = self.unlock_agent.as_ref().map(|id| format!("worktree-agent-{id}")).filter(|a| {
+            quiet_ok("git", &["-C", path, "show-ref", "-q", "--verify", &format!("refs/heads/{a}")])
+        });
+        if let Some(a) = &agent_branch {
+            let mut bases = vec![format!("origin/{default}")];
+            bases.extend(recorded_spec_base(path, b).map(|s| format!("origin/{s}")));
+            bases.retain(|r| quiet_ok("git", &["-C", path, "show-ref", "-q", "--verify", &format!("refs/remotes/{r}")]));
+            let mut args = vec!["-C", path, "rev-list", "--count", a.as_str(), "--not"];
+            args.extend(bases.iter().map(String::as_str));
+            match quiet_stdout("git", &args).and_then(|n| n.parse::<u64>().ok()) {
+                Some(0) => {}
+                held => {
+                    let why = held.map_or("git could not count them".to_string(), |n| format!("it holds {n} commit(s) not on {}", bases.join(" or ")));
+                    eprintln!("merge-cleanup: refusing to delete {a} — {why}; nothing cleaned up");
+                    return false;
+                }
+            }
+        }
+        let mut clump: Option<RunClump> = None;
+
         // Step 3 — the workspace. A linked worktree holding the branch makes
         // `git branch -d` fail with "used by worktree", so it goes first, by
         // the path git itself reports — but never while a session is alive.
@@ -89,6 +113,7 @@ impl Cleanup {
             // `git worktree remove` below there is nothing left on disk to
             // canonicalize against.
             let wt_canonical = lane::workers::canonical_workspace_path(&wt);
+            clump = clump_holding(&self.home, &wt);
             // Before the live-session guard, which closes idle panes: a
             // removal refused for its files must not have touched herdr.
             let Some(mut approved) = self.guard_files(&wt, primary, merged.is_some()) else {
@@ -189,6 +214,12 @@ impl Cleanup {
             skip("the local branch delete", &format!("no local {b}"));
         }
 
+        if let Some(a) = &agent_branch {
+            if !self.delete_local(path, a) {
+                return false;
+            }
+        }
+
         // Step 5 — the remote branch, if the merge did not already drop it.
         // A denied or failed delete (branch protection, a race) must fail the
         // run and say the remote branch is still there.
@@ -231,6 +262,13 @@ impl Cleanup {
         // exit code, same as `remote_delete_failed`.
         let (pr, slice) = merged.as_ref().map_or((None, false), |m| (m.pr.as_deref(), m.slice));
         self.claim_clear_failed = !self.clear_landed_claims(path, b, pr, slice);
+        // Step 8 — the run file. The worker is gone, so its clump ends there.
+        if !self.dry
+            && let Some(c) = clump.filter(|c| !c.is_settled())
+            && !self.settle(path, &c, merged.as_ref(), b, &default)
+        {
+            self.claim_clear_failed = true;
+        }
         true
     }
 }
