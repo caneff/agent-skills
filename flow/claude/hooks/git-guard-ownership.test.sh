@@ -263,6 +263,8 @@ RUN_CWD="$bare" run "merge with no remote at all refused" 2 "gh pr merge 12" "no
 RUN_CWD="$fork" run "merge after a cd to an owned repo allowed from a fork" 0 \
   "cd $solo && gh pr merge 12"
 RUN_CWD="$solo" run "merge after two cds refused" 2 "cd $solo && cd $fork && gh pr merge 12" "cannot tell"
+RUN_CWD="$bare" run "merge naming its repo keeps its handling with no origin" 0 \
+  "gh pr merge 12 --repo caneff/solo"
 git -C "$fork" config remote.origin.gh-resolved base
 RUN_CWD="$solo" run "merge after a cd to a standalone fork allowed" 0 "cd $fork && gh pr merge 12"
 git -C "$fork" config --unset remote.origin.gh-resolved
