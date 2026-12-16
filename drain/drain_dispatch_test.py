@@ -9,7 +9,7 @@ import drain_dispatch
 import drain_shell
 import drain_work
 import pytest
-from drain_sandbox import read
+from drain_sandbox import SPEC, read
 from drain_testlib import mem_issue
 
 
@@ -33,19 +33,60 @@ def test_the_chooser_is_run_in_auto_permission_mode(sb):
     assert sb.chooser_runs()[0]["argv"][2:] == ["--permission-mode", "auto"]
 
 
-def test_the_build_is_dispatched_under_the_drain_controller_and_its_agent_is_looked_up_by_name(
-    sb,
-):
+def test_a_plain_bundle_is_prepared_as_a_subagent_and_handed_to_the_host_session(sb):
     sb.write_state({1: {}, 2: {}})
     sb.drain("--once")
     assert sb.dispatch_runs()[0]["argv"] == [
         "--repo",
         sb.repo,
-        "--controller",
-        "drain",
+        "--subagent",
+        "--run",
+        "drain-1",
         "1",
     ]
-    assert ["agent", "get", "repo-1"] in sb.herdr_calls()
+    assert ["agent", "get", "repo-host"] in sb.herdr_calls()
+    assert not any(c[:2] == ["agent", "start"] for c in sb.herdr_calls()), (
+        "a host session already there is reused, not started"
+    )
+    (hand,) = sb.hands()
+    assert hand[2] == "repo-host"
+    assert "/implement 1 --tier heavy --controller subagent --run drain-1" in hand[3]
+    assert 'isolation "worktree"' in hand[3]
+    assert "runfile.py clump drain-1 --tickets 1 " in hand[3]
+    assert (Path(sb.home) / ".cache" / "spec-run" / "drain-1.json").exists()
+
+
+def test_a_spec_run_is_still_dispatched_under_the_drain_controller(sb):
+    sb.write_state({1: SPEC, 2: {"parent": 1}})
+    sb.drain("--once", env={"SPEC_SLICES": "2"})
+    assert sb.dispatch_runs()[0]["argv"][:4] == [
+        "--repo",
+        sb.repo,
+        "--controller",
+        "drain",
+    ]
+    assert sb.hands() == []
+
+
+def test_a_missing_host_session_is_started_in_the_repos_workspace(sb):
+    sb.write_state({1: {}})
+    sb.drain("--once", env={"HERDR_GONE": "1"})
+    calls = sb.herdr_calls()
+    assert [
+        "tab",
+        "create",
+        "--workspace",
+        "w1",
+        "--cwd",
+        sb.repo,
+        "--label",
+        "host",
+        "--no-focus",
+    ] in calls
+    (start,) = [c for c in calls if c[:2] == ["agent", "start"]]
+    assert start[2:6] == ["repo-host", "--kind", "claude", "--pane"]
+    assert start[6] == "w9:p1"
+    assert len(sb.hands()) == 1
 
 
 def test_the_agents_bundle_is_one_pr_and_the_rest_stay_ready(sb):

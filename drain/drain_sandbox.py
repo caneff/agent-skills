@@ -170,6 +170,7 @@ class Sandbox:
             "DISPATCH_LOG": self.dispatch_log,
             "CLEANUP_LOG": self.cleanup_log,
             "HERDR_LOG": self.herdr_log,
+            "HERDR_REPO": self.repo,
             "SEAM_LOG": self.seam_log,
             "CHOOSER_LOG": self.chooser_log,
             "JUDGE_LOG": str(Path(self.tmp, "judge.log")),
@@ -225,6 +226,22 @@ class Sandbox:
             if Path(self.herdr_log).exists()
             else []
         )
+
+    def prompts(self):
+        """The `herdr agent prompt` calls that are not a bundle's hand to the host session."""
+        return [
+            c
+            for c in self.herdr_calls()
+            if c[:2] == ["agent", "prompt"] and "you host this bundle" not in c[3]
+        ]
+
+    def hands(self):
+        """The prompts that hand a bundle to the host session."""
+        return [
+            c
+            for c in self.herdr_calls()
+            if c[:2] == ["agent", "prompt"] and "you host this bundle" in c[3]
+        ]
 
     def worktree(self, n):
         return str(Path(self.repo, ".claude", "worktrees", f"implement-{n}"))

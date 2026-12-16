@@ -1,5 +1,7 @@
 """The bundle chooser and the dispatch of a worker. The contract: `drain/CONTRACT.md`."""
 
+import json
+import os
 import re
 import subprocess
 import sys
@@ -11,6 +13,7 @@ for _dir in ("drain", "implement-spec", "implement", "common"):
 import drain_config
 import drain_errors
 import drain_shell
+import runfile
 import shellcmd
 from scratch_run import one_line
 
@@ -21,6 +24,17 @@ def agent_name(ctx, lead, kind):
     spec run), as that command does (`implement_dispatch/caps.rs`)."""
     suffix = f"-spec-{lead}" if kind == drain_config.SPEC else f"-{lead}"
     return Path(ctx.root).name[: 32 - len(suffix)] + suffix
+
+
+def host_name(ctx):
+    """The herdr agent of the repo's one controller session, the host of every plain
+    bundle's subagent worker (spec #2583)."""
+    return Path(ctx.root).name[: 32 - len("-host")] + "-host"
+
+
+def run_id(anchor):
+    """The run file a plain bundle's worker is recorded in: one per anchor."""
+    return f"drain-{anchor}"
 
 
 def agent_info(name):
@@ -36,6 +50,149 @@ def agent_info(name):
 def agent_status(name):
     info = agent_info(name)
     return info and info["agent_status"]
+
+
+def prompt(ctx, agent, text, wait="30000"):
+    """Submit `text` to herdr agent `agent` and wait for it to start working or block."""
+    code, out = drain_shell.run_group(
+        [
+            "herdr",
+            "agent",
+            "prompt",
+            agent,
+            text,
+            "--wait",
+            "--until",
+            "working",
+            "--until",
+            "blocked",
+            "--timeout",
+            wait,
+        ],
+        ctx.root,
+        60,
+    )
+    if code:
+        raise drain_errors.DrainError(
+            f"herdr agent prompt {agent} failed: {one_line(out, 150)}"
+        )
+
+
+def pane_of(info):
+    """The pane id in a `herdr tab create` answer, else `None`."""
+    result = (info or {}).get("result", {})
+    for key in ("root_pane", "pane"):
+        if isinstance(result.get(key), dict) and result[key].get("pane_id"):
+            return result[key]["pane_id"]
+    return None
+
+
+def ensure_host(ctx):
+    """The repo's controller session: the herdr agent `host_name` when one is there, else a
+    new `claude` in a new tab of the repo's workspace. A herdr that cannot be asked or
+    started is a `DrainStop`: the environment's failure, not a failed build."""
+    name = host_name(ctx)
+    for look in range(drain_config.LOOK_ERRORS):  # a look that errors is tried again
+        try:
+            if agent_info(name):
+                return name
+            break
+        except drain_errors.DrainStop:
+            if look == drain_config.LOOK_ERRORS - 1:
+                raise
+    try:
+        listing = json.loads(
+            shellcmd.herdr(
+                ["workspace", "list"], timeout=drain_config.HERDR_SECONDS
+            ).stdout
+        )
+        root = os.path.realpath(ctx.root)
+        workspace = next(
+            (
+                w["workspace_id"]
+                for w in listing["result"]["workspaces"]
+                if os.path.realpath(
+                    (w.get("worktree") or {}).get("checkout_path") or "/nonexistent"
+                )
+                == root
+            ),
+            None,
+        )
+        made = shellcmd.herdr(
+            [
+                "tab",
+                "create",
+                *(["--workspace", workspace] if workspace else []),
+                "--cwd",
+                ctx.root,
+                "--label",
+                "host",
+                "--no-focus",
+            ],
+            timeout=drain_config.HERDR_SECONDS,
+        )
+        pane = pane_of(json.loads(made.stdout))
+        if not pane:
+            raise drain_errors.DrainStop(
+                f"herdr tab create named no pane: {made.stdout[:150]}"
+            )
+        mods = str(Path.home() / ".agents/skills/flow/mods")
+        shellcmd.herdr(
+            [
+                "agent",
+                "start",
+                name,
+                "--kind",
+                "claude",
+                "--pane",
+                pane,
+                "--",
+                "--model",
+                "sonnet",
+                "--plugin-dir",
+                mods,
+            ],
+            timeout=drain_config.HERDR_SECONDS,
+        )
+        # best effort: a prompt typed while claude boots waits in its input
+        shellcmd.herdr(
+            ["agent", "wait", name, "--until", "idle", "--timeout", "60000"],
+            ok=(0, 1),
+            timeout=90,
+        )
+    except (shellcmd.CmdError, ValueError, KeyError, OSError) as exc:
+        raise drain_errors.DrainStop(
+            f"the host session {name} could not be started: {one_line(exc, 150)}"
+        ) from None
+    return name
+
+
+def via_host(text):
+    """`text`, written to a worker, put to the host session that holds it (spec #2583): a
+    plain bundle's worker is a subagent, reached by `SendMessage` to its agent id."""
+    return (
+        "Unattended drain host: the bundle's worker is a subagent of yours, and it is not "
+        "done. Run `python3 ~/.agents/skills/implement-spec/runfile.py resume` to list your "
+        "unsettled workers with their agent ids, `SendMessage` each one this text, then end "
+        f"your turn: {text}"
+    )
+
+
+def host_prompt(ctx, bundle, model, worker_prompt):
+    """What the host session is handed for a bundle: the dispatcher's steps 3 and 4
+    (`implement/references/dispatch.md`), which `implement-dispatch --subagent` leaves to the
+    session, and nothing else."""
+    tickets = ",".join(str(n) for n in sorted(bundle))
+    return (
+        "Unattended drain, no controller above you: you host this bundle's worker. "
+        'Step 1: make one Agent call with isolation "worktree", run_in_background true, '
+        f"model {model} and exactly this prompt:\n<<<\n{worker_prompt}\n>>>\n"
+        "Step 2: read the new worktree off `git worktree list` (`.claude/worktrees/agent-<agent id>`), "
+        f"then run `python3 ~/.agents/skills/implement-spec/runfile.py clump {run_id(min(bundle))} "
+        f"--tickets {tickets} --agent <agent id> --workspace <that worktree>`. "
+        "Step 3: end your turn. The worker's return wakes you; do nothing then but end the turn "
+        "again, since drain reads the run file and the PR and merges. Ask nobody."
+    )
 
 
 def stop_worker(name):
@@ -189,20 +346,26 @@ def dispatch(ctx, bundle, kind, resume=False):
     neither: drain says `waiting:`, waits in `implement-dispatch --await-slot`
     and dispatches again; a wait that fails stops the drain."""
     # Several numbers are one clump only when the caller says so (#1701).
-    if kind == drain_config.SPEC:
+    plain = kind != drain_config.SPEC
+    if not plain:
         which = ["--spec", str(bundle[0])] + (["--resume"] if resume else [])
-    else:  # a clump is several numbers and says so
+        who = ["--controller", drain_config.CONTROLLER]
+    else:  # a clump is several numbers and says so; the worker is the host session's subagent
         which = (["--clump"] if len(bundle) > 1 else []) + [str(n) for n in bundle]
+        who = ["--subagent", "--run", run_id(bundle[0])]
+        host = ensure_host(
+            ctx
+        )  # before the claim: a host that cannot start claims nothing
+        try:
+            runfile.start(run_id(bundle[0]), repo=ctx.root)
+        except runfile.RunFileError as exc:
+            if "already has a file" not in str(exc):  # a retried bundle reuses its run
+                raise drain_errors.DrainStop(
+                    f"run file: {one_line(exc, 200)}"
+                ) from None
     while True:
         out = subprocess.run(
-            [
-                "implement-dispatch",
-                "--repo",
-                ctx.root,
-                "--controller",
-                drain_config.CONTROLLER,
-                *which,
-            ],
+            ["implement-dispatch", "--repo", ctx.root, *who, *which],
             capture_output=True,
             text=True,
         )
@@ -224,6 +387,21 @@ def dispatch(ctx, bundle, kind, resume=False):
         if drain_config.CLAIMED in drain_shell.labels_of(view):
             raise drain_errors.DrainError(reason)
         raise drain_errors.DrainStop(reason.replace("failed", "refused", 1))
+    if plain:
+        model = re.search(r"\((\w+), ", out.stdout)
+        text = out.stdout.partition("worker prompt:")[2].strip()
+        if not model or not text:
+            raise drain_errors.DrainError(
+                f"implement-dispatch --subagent printed no worker prompt: {one_line(out.stdout, 200)}"
+            )
+        try:
+            prompt(ctx, host, host_prompt(ctx, bundle, model.group(1), text))
+        except (
+            drain_errors.DrainError
+        ) as exc:  # the claim stands: this bundle's failed build
+            raise drain_errors.DrainError(
+                f"the host session {host} took no prompt: {exc}"
+            ) from None
 
 
 def await_slot(ctx, bundle, kind):

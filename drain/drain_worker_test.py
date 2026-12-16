@@ -2,6 +2,8 @@
 `drain/drain_sandbox.py`.
 """
 
+import subprocess
+
 import drain_claims
 import drain_config
 import drain_dispatch
@@ -32,17 +34,15 @@ def test_an_idle_worker_with_no_pr_is_a_failed_build_not_a_wait_forever(sb):
 def test_a_worker_that_is_gone_with_no_pr_is_a_failed_build(sb):
     sb.write_state({1: {}})
     sb.drain("--once", env={"FAIL_TICKETS": "1", "HERDR_GONE": "1"})
-    assert "the worker repo-1 is gone" in sb.handed_comment(1)[0]
-    assert not any(c[:2] == ["agent", "prompt"] for c in sb.herdr_calls()), (
-        "nothing to prompt"
-    )
+    assert "the worker repo-host is gone" in sb.handed_comment(1)[0]
+    assert sb.prompts() == [], "nothing to prompt"
 
 
 def test_a_herdr_that_cannot_be_asked_stops_the_drain(sb):
     sb.write_state({1: {}})
     r = sb.drain("--once", env={"HERDR_DOWN": "1"})
     assert r.returncode == 1
-    assert "stopped: herdr agent get repo-1:" in r.stdout
+    assert "stopped: herdr agent get repo-host:" in r.stdout
     assert "ready-for-human" not in sb.labels(1)
 
 
@@ -50,7 +50,7 @@ def test_a_herdr_that_hangs_stops_the_drain_naming_herdr(sb):
     sb.write_state({1: {}})
     r = sb.drain("--once", env={"HERDR_HANG": "1", "DRAIN_HERDR_SECONDS": "0.5"})
     assert r.returncode == 1, (r.stdout, r.stderr)
-    assert "stopped: herdr agent get repo-1: timed out after 0.5s" in r.stdout
+    assert "stopped: herdr agent get repo-host: timed out after 0.5s" in r.stdout
     assert "ready-for-human" not in sb.labels(1)
 
 
@@ -98,12 +98,48 @@ def test_a_dispatch_that_fails_after_the_claim_is_this_bundles_failed_build(sb):
     assert sb.handed_comment(1)[0].count("Last failure") == 1
 
 
-def test_a_worker_that_never_goes_idle_fails_at_the_wall_clock(d, monkeypatch):
+def test_a_worker_that_never_goes_idle_fails_at_the_wall_clock(d, ctx, monkeypatch):
     monkeypatch.setattr(drain_config, "WALL_CLOCK_SECONDS", 0.3)
     monkeypatch.setattr(drain_dispatch, "agent_status", lambda name: "working")
     with pytest.raises(drain_errors.DrainError) as caught:
-        drain_worker.wait_for_worker(None, "implement-1", "repo-1", [1])
+        drain_worker.wait_for_worker(ctx, "implement-1", "repo-host", [1])
     assert "passed the 0.3s wall clock" in str(caught.value)
+
+
+def test_a_plain_worker_idle_beside_live_work_in_its_worktree_is_working_not_a_failed_build(
+    d, ctx, monkeypatch, tmp_path
+):
+    """The host session sits idle while its subagent works: the run file's clump, with live
+    work in its worktree, is what says the bundle is working (spec #2583)."""
+    import runfile
+
+    rig = ResumeRig(d, ctx, monkeypatch, pr_at=8)
+    cache = tmp_path / "spec-run"
+    monkeypatch.setenv("SPEC_RUN_CACHE_DIR", str(cache))
+    tree = tmp_path / "agent-a1"
+    tree.mkdir()
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    ctx.root = str(tmp_path)
+    runfile.start("drain-1", root=str(cache), repo=ctx.root)
+    runfile.clump("drain-1", [1], str(tree), "a1", root=str(cache))
+    monkeypatch.setattr(
+        drain_worker,
+        "live_job",
+        lambda ws: "tests-1" if ws == str(tree) and rig.clock.tick < 6 else None,
+    )
+    assert wait_outcome(ctx, "implement-1", "repo-host", [1]) == "pr"
+    assert rig.prompts == [], "work in the worktree restarted the idle grace"
+
+
+def test_a_plain_worker_idle_with_no_live_work_is_nudged_once_then_a_failed_build(
+    d, ctx, monkeypatch, tmp_path
+):
+    rig = ResumeRig(d, ctx, monkeypatch)
+    monkeypatch.setenv("SPEC_RUN_CACHE_DIR", str(tmp_path / "none"))
+    with pytest.raises(drain_errors.IdleAfterResume, match="did not help"):
+        drain_worker.wait_for_worker(ctx, "implement-1", "repo-host", [1])
+    assert len(rig.prompts) == 1
+    assert "SendMessage" in rig.prompts[0][4]
 
 
 def test_a_spec_run_idle_while_its_slice_workers_work_is_not_a_failed_build(
@@ -198,10 +234,26 @@ def test_a_handoff_comment_says_the_pane_is_closed_only_when_it_is_2303(
     )
     monkeypatch.setattr(drain_dispatch, "stop_worker", lambda name: closed)
     monkeypatch.setattr(drain_claims, "bundle_of", lambda ctx, anchor, kind: [5])
-    drain_work.hand_to_chris(ctx, 5, "boom.", drain_config.TICKET)
+    drain_work.hand_to_chris(ctx, 5, "boom.", drain_config.SPEC)
     comment = ctx.tracker.issue(5)["comments"][-1]["body"]
     assert said in comment
     assert ("pane is closed" in comment) is closed
+
+
+def test_a_plain_bundles_handoff_names_no_pane_it_did_not_close(d, ctx, monkeypatch):
+    import tracker
+
+    ctx.tracker = tracker.MemoryTracker(
+        [mem_issue(5, ["in-progress"], assignees=[{"login": "me"}])]
+    )
+    stopped = []
+    monkeypatch.setattr(drain_dispatch, "stop_worker", stopped.append)
+    monkeypatch.setattr(drain_claims, "bundle_of", lambda ctx, anchor, kind: [5])
+    drain_work.hand_to_chris(ctx, 5, "boom.", drain_config.TICKET)
+    comment = ctx.tracker.issue(5)["comments"][-1]["body"]
+    assert "subagent of the repo's host session" in comment
+    assert "pane is closed" not in comment
+    assert stopped == []
 
 
 def test_an_unreadable_jobs_directory_is_not_no_job_2303(d, tmp_path, monkeypatch):

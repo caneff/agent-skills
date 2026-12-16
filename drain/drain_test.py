@@ -136,7 +136,7 @@ def test_the_bundle_is_announced_while_its_worker_is_still_building(sb):
     finally:
         Path(hold).unlink()
         _out, _ = proc.communicate(timeout=60)
-    for part in ("#1 first", "#2 second", "repo-1"):
+    for part in ("#1 first", "#2 second", "repo-host"):
         assert part in line
     assert proc.returncode == 0
 
@@ -160,14 +160,13 @@ def test_a_bundle_handed_to_chris_gets_an_end_line_with_the_reason(sb):
     assert "draft" in ended[0]
 
 
-def test_a_bundle_cut_short_by_a_stop_gets_a_stopped_end_line(sb):
+def test_a_herdr_that_cannot_find_the_host_stops_the_drain_before_the_bundle_starts(sb):
     sb.write_state({1: {}})
     r = sb.drain("--once", env={"HERDR_FLAKY": "99"})
     assert r.returncode == 1
     assert "stopped: herdr agent get" in r.stdout, r.stdout
-    ended = sb.ended_lines(r)
-    assert len(ended) == 1, r.stdout
-    assert "stopped" in ended[0]
+    assert "bundle started" not in r.stdout, "no worker was started"
+    assert sb.labels(1) == ["ready-for-agent"], "the claim is withdrawn"
 
 
 def test_a_bundle_whose_dispatch_failed_after_the_claim_is_still_announced_before_it_ends(
@@ -235,7 +234,7 @@ def test_a_drain_run_from_a_linked_worktree_names_the_primary_checkout(sb):
     r = sb.drain("--once", "--repo", linked)
     assert r.returncode == 0, r.stdout + r.stderr
     assert sb.dispatch_runs()[0]["argv"][:2] == ["--repo", sb.repo]
-    assert ["agent", "get", "repo-1"] in sb.herdr_calls()
+    assert ["agent", "get", "repo-host"] in sb.herdr_calls()
 
 
 def test_an_empty_queue_says_so(sb):
