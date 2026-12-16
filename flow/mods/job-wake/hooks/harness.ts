@@ -19,10 +19,13 @@ export const DONE: [number, string] = [0, 'finished hunt rc=0 cause=exit ended=2
 export const world = (on: any) => {
   const jobs: Record<string, Job> = {}
   const at = (name: string): Job => jobs[name] ?? (() => { throw new Error(`no job ${name}`) })()
-  // Each wake as the model reads it (the line, then the context), and apart as
-  // it entered the session: `text` is what the user sees.
+  // Each wake as the model reads it: the row appended for it, else the prompt's
+  // text. Apart: `prompts` is what the user sees, `rows` what was appended, and
+  // `order` which of the two came first.
   const wakes: string[] = []
-  const prompts: { text: string; context?: readonly string[] }[] = []
+  const prompts: string[] = []
+  const rows: string[] = []
+  const order: ('append' | 'submit')[] = []
   // The session's agents as `$.agent.list()` gives them, and each message the
   // mod sent one through `$.session.send`. `refuse` names an agent whose inbox
   // turns the message away, with the reason.
@@ -30,7 +33,7 @@ export const world = (on: any) => {
   const sends: { to: string; text: string }[] = []
   const refuse: Record<string, string> = {}
   const logs: string[] = []
-  const faults = { tailFails: false, statusThrows: false, progressGrepCode: undefined as number | undefined, drop: undefined as string | undefined, agentListDenied: false }
+  const faults = { tailFails: false, statusThrows: false, progressGrepCode: undefined as number | undefined, drop: undefined as string | undefined, agentListDenied: false, appendDeny: undefined as string | undefined }
   // `commands` is each Bash command as it reached the tool, after the mod.
   const tool: { run: () => void; deny?: string; commands: string[] } = { run: () => {}, commands: [] }
   const clock = mock.clock(on)
@@ -84,9 +87,17 @@ export const world = (on: any) => {
   })
   on('prompt.submit', (_$: any, e: any) => {
     if (faults.drop !== undefined) return { drop: faults.drop }
-    wakes.push([e.text, ...(e.context ?? [])].join('\n'))
-    prompts.push({ text: e.text, context: e.context })
+    wakes.push(rows.findLast(r => r.split('\n')[0] === e.text) ?? e.text)
+    prompts.push(e.text)
+    order.push('submit')
     return { text: e.text }
+  })
+  on('session.append', (_$: any, e: any, next: any) => {
+    if (faults.appendDeny !== undefined) return { deny: faults.appendDeny }
+    if (e.message.type !== 'user') return { deny: `a ${e.message.type} row is never read by the model` }
+    rows.push(e.message.content.map((c: any) => c.text).join(''))
+    order.push('append')
+    return next(e)
   })
   on('agent.list', () => (faults.agentListDenied ? { deny: 'agent list unavailable' } : { value: agents.map(a => ({ status: 'idle', ...a })) }))
   on('session.send', (_$: any, e: any) => {
@@ -99,7 +110,7 @@ export const world = (on: any) => {
     tool.run()
     return tool.deny === undefined ? { result: 'ran' } : { deny: tool.deny }
   })
-  return { jobs, at, wakes, prompts, agents, sends, refuse, logs, faults, clock, tool }
+  return { jobs, at, wakes, prompts, rows, order, agents, sends, refuse, logs, faults, clock, tool }
 }
 
 // Runs one Bash call through the mod; `during` is what the command did to the
