@@ -130,9 +130,9 @@ unmutated run's own time of the target files; the header holds the rest (the
 
 *The memory cap* (#2904). A mutant that allocates without bound outruns any time
 limit: on 2026-12-15 two grew by about 1 GB a second and took WSL down. Each
-suite runs under `flow/bin/job-run`'s memory cap, 4G unless `--memory` says
-otherwise; raise it for a suite whose unmutated run needs more. The header holds
-the rest (`red (oom)`, the unmutated rerun, exit 5, the wait for memory and
+suite runs under `flow/bin/job-run`'s memory cap, set by witness-check's own
+default of 4G unless `--memory` says otherwise; raise it for a suite whose
+unmutated run needs more. The header holds the rest (`red (oom)`, the unmutated rerun, exit 5, the wait for memory and
 `unknown (no memory)`).
 
 `--repo` and `--ticket` are the ledger's, as in the `append` line of [`sidecar.md`](sidecar.md); `--no-ledger`

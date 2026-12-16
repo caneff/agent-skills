@@ -10,9 +10,14 @@ source "$(dirname "${BASH_SOURCE[0]}")/job-run-testlib.sh" || exit 1
 own_cap='d=/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup); echo "$(cat "$d/memory.max") $(cat "$d/memory.swap.max")"'
 G=$((1024 * 1024 * 1024))
 out=$("$job_run" --name cap-default -- bash -c "$own_cap" 2>&1)
-[ "$out" = "$((4 * G)) 0" ] \
-  && ok "a job gets a 4G memory cap and no swap by default" \
-  || no "a job gets a 4G memory cap and no swap by default" "$out"
+[ "$out" = "$((2560 * 1024 * 1024)) 0" ] \
+  && ok "a job gets a 2560M memory cap and no swap by default" \
+  || no "a job gets a 2560M memory cap and no swap by default" "$out"
+# The help prints the default's value; it must stay the script's own.
+want=$(sed -n 's/^DEFAULT_MEMORY=//p' "$job_run")
+grep -q "DEFAULT_MEMORY ($want)" "$here/job-run-help.txt" \
+  && ok "the help states the script's DEFAULT_MEMORY" \
+  || no "the help states the script's DEFAULT_MEMORY" "want $want"
 out=$("$job_run" --name cap-raised --memory 6G -- bash -c "$own_cap" 2>&1)
 [ "$out" = "$((6 * G)) 0" ] && ok "--memory raises the cap" || no "--memory raises the cap" "$out"
 out=$(JOB_RUN_MEMORY=512M "$job_run" --name cap-env -- bash -c "$own_cap" 2>&1)
@@ -88,7 +93,7 @@ done
 refuse "--memory needs a value" --memory
 
 # The cap probe is not satisfied by a cap the caller inherited: here the fake
-# runs the probe in the outer job's own 4G scope.
+# runs the probe in the outer job's own default-capped scope.
 printf '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n' > "$tmp/passthru"
 chmod +x "$tmp/passthru"; mkdir -p "$tmp/inherit"; cp "$tmp/passthru" "$tmp/inherit/systemd-run"
 out=$("$job_run" --name outer -- env PATH="$tmp/inherit:$PATH" "$job_run" --name inner -- echo ran 2>&1); rc=$?
