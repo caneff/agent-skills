@@ -5,6 +5,7 @@ against the real ~/src workspace.
 
 import hashlib
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -61,6 +62,20 @@ def _page(repo, tmp_path, rng="100"):
     out = str(tmp_path / "landed.html")
     generate.main(["--roots", repo, "--out", out, rng])
     return Path(out).read_text(encoding="utf-8")
+
+
+def test_default_roots_give_a_linked_worktree_no_tab(repo, tmp_path):
+    home = tmp_path / "home"
+    main_repo = home / "src" / "mainrepo"
+    main_repo.parent.mkdir(parents=True)
+    Path(repo).rename(main_repo)
+    _git(str(main_repo), "worktree", "add", "-q", str(home / "src" / "mainrepo-wt"))
+    out = str(tmp_path / "landed.html")
+    roots = ",".join(str(p) for p in generate.default_roots(home) if p.is_dir())
+    generate.main(["--roots", roots, "--out", out, "100"])
+    page = Path(out).read_text(encoding="utf-8")
+    assert re.findall(r'data-pane="([^"]+)"', page) == ["mainrepo"]
+    assert '<span class="tn">2</span>' in page
 
 
 def test_page_contains_commit_subjects_and_hashes(repo, tmp_path):

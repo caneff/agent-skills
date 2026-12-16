@@ -20,7 +20,7 @@ instead of a PR queue.
    python3 ~/.agents/skills/landed/generate.py [range]
    ```
 
-   It scans every git repo under `~/src` plus `~/.agents/skills`, renders a
+   It scans every git repo under `~/src` (linked worktrees skipped) plus `~/.agents/skills`, renders a
    tab for each repo with commits in range, and writes
    `~/.claude/landed.html` plus the `assets/` folder that page links
    (`all-audits/harness/pagelib.py` owns both the shell and the copy). It
