@@ -89,9 +89,10 @@ Query the issue tracker and present five buckets, oldest first:
 round, whether bucket 3 or bucket 5 lists them. Take them one ticket at a time:
 gather context and verify the claim, then go straight to step 4, open with
 step 3's ticket summary, and grill until the ticket has a route. Starting the
-grilling is how its contested question is asked, so never ask first whether to grill. A ticket whose notes name an event
-it waits on, with no question left for the maintainer (a bot-filed nightly
-failure waiting on the next run), is listed as it is.
+grilling is how its contested question is asked, so never ask first whether to
+grill. A ticket whose notes name an event it waits on, with no question left for
+the maintainer (a bot-filed nightly failure waiting on the next run), is listed
+as it is.
 
 When PRs are in scope, include external PRs in these buckets and tag each line `[PR]` or `[issue]`. Discovery surfaces only *external* PRs (the tracker config defines who counts as external) — a collaborator's in-flight PR is not triage work. This filter is discovery-only; an explicitly named PR is always triaged regardless of author.
 
