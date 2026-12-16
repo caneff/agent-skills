@@ -2,12 +2,9 @@
 # ruff: noqa: F811  (a test parameter naming an imported fixture)
 
 import re
-import sys
 from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import runfile
 from run_fixtures import SHA_A, SHA_B, drop_repo_field
 from runfile_testlib import (  # noqa: F401  (fixtures are requested by name)

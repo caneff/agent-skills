@@ -11,10 +11,8 @@ import pytest
 sys.path.insert(
     0, str(Path(__file__).resolve().parent.parent / "all-audits" / "harness")
 )
-from audit_copy import copy_audit
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 from audit import parse_findings
+from audit_copy import copy_audit
 
 HERE = Path(__file__).resolve().parent
 AUDIT_PY = str(HERE / "audit.py")

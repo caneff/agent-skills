@@ -10,15 +10,12 @@ Seam: the module loaded in this process, against a cache file under a temporary 
 
 import importlib.util
 import json
-import sys
 import time
 from pathlib import Path
 
 import pytest
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(HERE.parent / "common"))
 import agy_budget
 from gemini_usage_fixtures import (
     DAY,

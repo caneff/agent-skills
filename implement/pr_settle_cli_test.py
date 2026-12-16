@@ -4,13 +4,11 @@ read."""
 
 # ruff: noqa: F811 (a test takes the imported `cli` fixture by name)
 
-import sys
 from pathlib import Path
 
 import pytest
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
 
 import pr_settle
 from pr_settle_testlib import (  # noqa: F401

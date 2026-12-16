@@ -22,7 +22,6 @@ import pytest
 
 HERE = Path(__file__).resolve().parent
 SKILL = (HERE / "SKILL.md").read_text()
-sys.path.insert(0, str(HERE))
 import board_png
 import extract_puzzle
 

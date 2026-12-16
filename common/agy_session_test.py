@@ -7,10 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agy_session
+import pytest
 
 REASON = (
     "agy not logged in: no refresh token in "

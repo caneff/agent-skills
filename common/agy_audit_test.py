@@ -7,13 +7,11 @@ import sys
 import time
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agy_audit
 import agy_session
 import agy_transcript
 import agy_walk
+import pytest
 
 REASON = agy_session.NOT_LOGGED_IN
 

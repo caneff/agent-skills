@@ -5,15 +5,14 @@ for the 60 s and 15 min limits). Most `merge` tests are in `pr_settle_merge_test
 command line in `pr_settle_cli_test.py`.
 """
 
-import sys
 from pathlib import Path
 
 import pytest
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
 
 import pr_settle
+import tracker
 from pr_settle_testlib import (
     EARLY,
     LATE,
@@ -25,9 +24,6 @@ from pr_settle_testlib import (
     timed_run,
     view,
 )
-
-sys.path.insert(0, str(HERE.parent / "common"))
-import tracker
 
 
 def settle_seq(views, poll=5, ci=lambda: False, **kw):

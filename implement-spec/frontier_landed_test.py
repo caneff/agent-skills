@@ -1,13 +1,6 @@
 """Tests for the landed-blocker rule and the `upstream` bucket."""
 
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
 import frontier as F
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import tracker as T
 from frontier_testlib import (
     blocker,

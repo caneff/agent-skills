@@ -1,12 +1,9 @@
 """The controller's seat, and the core room declared jobs leave."""
 
-import sys
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import holds as holds_mod
+import pytest
 import seat_box
 from loop_testlib import NO_JOB, in_flight_clumps, make_workspace, run_in
 

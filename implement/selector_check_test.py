@@ -11,15 +11,11 @@ so a refusal for some other cause does not pass for the one under test
 
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import seam_declaration
 from selector_check_testlib import (
     CI_LINE,
-    HERE,
     SCRIPT,
     assert_differs,
     declared,
@@ -161,7 +157,6 @@ def test_list_and_comment_at_a_rev_record_the_command_the_rev_declares(tmp_path)
 
 
 def test_the_resolvers_refusal_prefix_is_the_one_drain_reads(tmp_path):
-    sys.path.insert(0, str(HERE))
     from selector_check import UNDECLARED
 
     assert resolve(tmp_path, None).stderr.startswith(UNDECLARED)

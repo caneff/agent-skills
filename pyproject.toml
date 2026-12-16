@@ -32,3 +32,6 @@ python-preference = "only-system"
 [tool.pytest.ini_options]
 # Suites run in parallel, one pytest per file; none reads a cache back.
 addopts = "-p no:cacheprovider"
+# Every suite imports from common/ with no sys.path line of its own (#2848).
+# tests/suite-edges.py and implement-spec/repo_scan.py read this list too.
+pythonpath = ["common"]

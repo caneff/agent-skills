@@ -2,12 +2,9 @@
 
 import json
 import os
-import sys
 from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).parent))
 import stored_sweeps
 from driver_testlib import _multi, _multi_fixture, _single, _stored
 

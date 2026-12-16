@@ -9,13 +9,10 @@ touches the live settings.
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent / "../../common"))
 import fixture_identity
+import pytest
 
 SCRIPT = Path(__file__).with_name("automode-entry")
 ODD = "Odd   spacing\tentry."  # collapses to one space per run of whitespace

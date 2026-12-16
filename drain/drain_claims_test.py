@@ -2,7 +2,6 @@
 and the sandbox: `drain/drain_sandbox.py`.
 """
 
-import sys
 import types
 from pathlib import Path
 
@@ -195,7 +194,6 @@ def test_the_lock_and_agent_names_match_implement_dispatch(sb, tmp_path, monkeyp
     )
     assert modules, "no implement_dispatch source to read"
     source = "\n".join(read(str(m)) for m in modules)
-    sys.path.insert(0, HERE)
 
     # The lock drain takes is the path implement-dispatch formats, not a
     # name only the test knows: run drain's own lock under a scratch HOME and

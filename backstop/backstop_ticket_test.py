@@ -1,13 +1,10 @@
 """The ticket half of the backstop, in process against a `MemoryTracker`."""
 
-import sys
 from pathlib import Path
 
 import pytest
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(HERE.parent / "common"))
 import tracker
 from backstop_core import RED, BackstopError, Ctx, Night
 from backstop_ticket import (

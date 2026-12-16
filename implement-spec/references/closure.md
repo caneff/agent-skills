@@ -61,7 +61,12 @@ repo's convention.
   statically: string constants, `__file__`, names bound once at module level
   (`HERE = ...`), `os.path.dirname/abspath/realpath/normpath/join`, `str`,
   `Path`, `.resolve()`, `.parent`, `.parents[n]` and `/`. Any other form
-  adds nothing, and so does an insert that leaves the repo. `os.pardir` reads as `..`. A `.py` under a directory named `fixtures` that does
+  adds nothing, and so does an insert that leaves the repo. `os.pardir` reads as `..`.
+  In a test file (`*_test.py` or `conftest.py`) each folder of
+  `pyproject.toml`'s `[tool.pytest.ini_options]` `pythonpath`, relative to the
+  repo root, is a further base too (#2848), since pytest puts it on the path
+  with no line in the file. A `pyproject.toml` that does not read fails the
+  resolve. A `.py` under a directory named `fixtures` that does
   not parse is skipped, since it may be broken on purpose; one that parses is
   read like any other, and a file that does not parse anywhere else fails the
   resolve.

@@ -16,14 +16,11 @@ Each case builds its own throwaway world under pytest's temp dir.
 import os
 import shutil
 import subprocess
-import sys
 import time
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import fix_check
+import pytest
 import tracker
 from fix_check_testlib import (  # noqa: F401 (fixtures are taken by name)
     CHECK,

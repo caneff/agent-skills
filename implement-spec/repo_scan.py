@@ -9,6 +9,7 @@ import posixpath
 import re
 import subprocess
 import sys
+import tomllib
 import warnings
 from pathlib import Path
 
@@ -201,6 +202,26 @@ def path_bases(rel, text):
     return list(dict.fromkeys(bases))
 
 
+def pytest_bases(root):
+    """The folders `pyproject.toml`'s pytest `pythonpath` puts on `sys.path`
+    for every test (#2848), repo-relative. No `pyproject.toml` is none; one
+    that does not read fails the resolve."""
+    try:
+        with Path(root, "pyproject.toml").open("rb") as fh:
+            data = tomllib.load(fh)
+        value = data.get("tool", {}).get("pytest", {}).get("ini_options", {})
+        value = value.get("pythonpath", [])
+        value = value.split() if isinstance(value, str) else value
+        folders = [posixpath.normpath(v) for v in value]
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        raise ClosureError(
+            f"cannot read pythonpath from pyproject.toml: {exc}"
+        ) from exc
+    return ["" if d == "." else d for d in folders]
+
+
 def directive_pattern(directive):
     """The repo's include line as a regex with the path captured. The
     declaration is a template — `#include <path>`, `{% include "<path>" %}` —
@@ -354,6 +375,7 @@ def include_edges(root, decl, limit=SCAN_LIMIT):
     pattern = None if python else directive_pattern(decl.directive)
     files = repo_files(root)
     tracked = set(files)
+    on_pytest_path = pytest_bases(root) if python else []
     edges = {}
     for rel in files:
         if python and not rel.endswith(".py"):
@@ -375,6 +397,9 @@ def include_edges(root, decl, limit=SCAN_LIMIT):
                     continue
                 raise
             inserted = path_bases(rel, text)
+            name = posixpath.basename(rel)
+            if name == "conftest.py" or name.endswith("_test.py"):
+                inserted += on_pytest_path
         else:
             references = [
                 m.group(1).strip()

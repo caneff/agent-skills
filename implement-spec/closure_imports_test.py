@@ -245,3 +245,23 @@ def test_a_parsable_fixture_keeps_its_edges(py_closure):
         "tests/fixtures/x/sample.py",
         "tests/fixtures/x/test_sample.py",
     }
+
+
+def test_a_pytest_pythonpath_folder_is_a_base_for_test_files(py_closure):
+    # #2848: the test files carry no insert; pytest's own setting puts
+    # common/ on the path, and only for what pytest runs.
+    files = {
+        "pyproject.toml": '[tool.pytest.ini_options]\npythonpath = ["common"]\n',
+        "common/helper.py": "X = 1\n",
+        "a/tool_test.py": "import helper\n",
+        "a/conftest.py": "import helper\n",
+        "a/tool.py": "import helper\n",
+    }
+    got = py_closure(files, "common/helper.py", agents=AGENT_SKILLS)
+    assert got == {"common/helper.py", "a/tool_test.py", "a/conftest.py"}, got
+
+
+def test_an_unreadable_pythonpath_setting_fails_the_resolve(py_closure):
+    with pytest.raises(C.ClosureError) as exc:
+        py_closure({"codec.py": "x\n", "pyproject.toml": "pythonpath = [\n"})
+    assert "pyproject.toml" in str(exc.value), exc.value

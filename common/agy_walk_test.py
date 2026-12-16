@@ -2,15 +2,12 @@
 (`common/agy_walk.py`). HOME is a temporary directory."""
 
 import json
-import sys
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agy_session
 import agy_transcript
 import agy_walk
+import pytest
 
 # --- verify: which tool calls it takes (#2351: all of them, but a walk's read of a secret) -------
 

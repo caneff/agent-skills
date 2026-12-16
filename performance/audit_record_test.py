@@ -9,11 +9,8 @@ import os
 import shutil
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).parent))
 from perf_base import DurationsFailed
 from perf_cost import context_sole_covers
 from perf_cost import parse_junit as _parse_junit

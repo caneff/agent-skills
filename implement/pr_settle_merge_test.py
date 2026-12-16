@@ -1,19 +1,15 @@
 """`pr_settle.merge`, its `gh` edges, the ownership check and the door line."""
 
-import sys
 from pathlib import Path
 
 import pytest
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
 
-import pr_settle
-from pr_settle_testlib import BASE, SHA, Clock, run_check, view
-
-sys.path.insert(0, str(HERE.parent / "common"))
 import owners
+import pr_settle
 import tracker
+from pr_settle_testlib import BASE, SHA, Clock, run_check, view
 
 
 def merge_with(outcomes, views=None, ci=lambda: False, merged=None):

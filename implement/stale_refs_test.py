@@ -12,10 +12,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import fixture_identity
+import pytest
 
 HERE = Path(__file__).resolve().parent
 CHECK = str(HERE / "stale_refs.py")
