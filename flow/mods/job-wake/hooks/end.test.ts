@@ -61,5 +61,5 @@ test('a single run that ended rc=0 shows a matched line as detail and keeps its 
     w.jobs.hunt = job('100', DONE, { progress: ['t Traceback (most recent call last):'] })
   })
   await w.clock.advance(POLL)
-  expect(w.wakes).toEqual([`job-wake: job hunt: ${DONE[1]}\nmatched line: t Traceback (most recent call last):\nprogress: ${JOBS}/hunt/progress`])
+  expect(w.wakes).toEqual([`job-wake: job hunt: ${DONE[1]}\nmatched line: t Traceback (most recent call last):\nprogress: ${JOBS}/hunt/progress\noutput tail:\n  t Traceback (most recent call last):`])
 })

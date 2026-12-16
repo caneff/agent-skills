@@ -11,7 +11,7 @@ test('a clean exit wakes the session once, naming the job, its status and its pr
   expect(w.wakes).toEqual([])
   w.at('hunt').status = DONE
   await w.clock.advance(POLL)
-  expect(w.wakes).toEqual([`job-wake: job hunt: ${DONE[1]}\nprogress: ${JOBS}/hunt/progress`])
+  expect(w.wakes).toEqual([`job-wake: job hunt: ${DONE[1]}\nprogress: ${JOBS}/hunt/progress\noutput tail: (no output)`])
   expect(w.at('hunt').markers['woken-end']).toBe('100')
   await w.clock.advance(POLL * 3)
   expect(w.wakes.length).toBe(1)
@@ -121,4 +121,34 @@ test('a foreground job-run still alive when its call returns is watched', async 
   w.at('hunt').status = DONE
   await w.clock.advance(POLL)
   expect(w.wakes.length).toBe(1)
+})
+
+test('the wake for an ended run carries the end of its output, so no read of it follows', async ($, on) => {
+  const w = world(on)
+  const lines = Array.from({ length: 30 }, (_, i) => `t line ${i + 1}`)
+  await bash($, w, START, () => {
+    w.jobs.hunt = job('100', DONE, { progress: [...lines, `t ${'x'.repeat(500)}`] })
+  })
+  await w.clock.advance(POLL)
+  expect(w.wakes.length).toBe(1)
+  const tail = w.wakes[0]!.split('output tail:\n')[1]!.split('\n')
+  expect(tail.length).toBe(20)
+  expect(tail[0]).toBe('  t line 12')
+  expect(tail[18]).toBe('  t line 30')
+  expect(tail[19]).toBe(`  t ${'x'.repeat(198)}…`)
+})
+
+test('a run that printed nothing says so, and one whose output cannot be read says that', async ($, on) => {
+  const w = world(on)
+  await bash($, w, START, () => {
+    w.jobs.hunt = job('100', DONE)
+  })
+  await w.clock.advance(POLL)
+  expect(w.wakes[0]).toContain('output tail: (no output)')
+  w.faults.tailFails = true
+  await bash($, w, START, () => {
+    w.jobs.hunt = job('200', DONE)
+  })
+  await w.clock.advance(POLL)
+  expect(w.wakes[1]).toContain('output tail: not read (tail: cannot open progress)')
 })
