@@ -1,5 +1,6 @@
 """`stored_sweeps`' tracker calls, run against `MemoryTracker` instead of a fake `gh` (#1879)."""
 
+import json
 import os
 from pathlib import Path
 
@@ -70,9 +71,8 @@ def test_file_audit_record_files_the_issue_and_posts_the_rest_as_comments(
     assert t.issue(2)["body"].startswith("first\n") and t.comments == [(2, "second")]
     assert [c["body"] for c in t.issue_view(2, "comments")["comments"]] == ["second"]
     history = tmp_path / "data" / "all-audits" / ".records" / "repo.jsonl"
-    assert history.read_text(encoding="utf-8").splitlines() == [
-        '{"sweep": "stored", "url": "%s"}' % url
-    ]
+    lines = history.read_text(encoding="utf-8").splitlines()
+    assert [json.loads(line) for line in lines] == [{"sweep": "stored", "url": url}]
 
 
 def test_stored_sweeps_base_needs_no_home_when_xdg_data_home_is_set(
