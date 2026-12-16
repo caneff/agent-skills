@@ -2,8 +2,8 @@
 otherwise. `GET /` is the page, `GET /page.mjs` its module, `GET /api/state` the state
 `GET /api/events` the same state as a server-sent-events stream (an event on connect, then
 one whenever a drain's progress or exit file changes, and a slower refresh for the ticket
-counts) and `GET /api/file?path=` a file a Needs-you card links to (under the agent-jobs
-folder)."""
+counts), `GET /api/ticket?repo=&number=` a hovercard's ticket and `GET /api/file?path=` a file a
+Needs-you card links to (under the agent-jobs folder)."""
 
 import json
 import mimetypes
@@ -82,7 +82,29 @@ def readable(raw):
     return path if path.is_file() and root in path.parents else None
 
 
-def make_handler(cache):
+def known_repo(path):
+    """Whether `path` is a repo the board lists or has seen a drain for; a hovercard
+    runs `gh` only there."""
+    return path in {p for _, p in board_sources.active_repos()} | {
+        j["repo"] for j in board_sources.drain_jobs()
+    }
+
+
+def ticket_answer(query, tickets):
+    """`(status, body)` for `/api/ticket?repo=<path>&number=<n>`: the ticket, or an
+    error body the hovercard shows."""
+    from urllib.parse import parse_qs
+
+    args = parse_qs(query)
+    repo = (args.get("repo") or [""])[0]
+    number = (args.get("number") or [""])[0]
+    if not number.isdigit() or not known_repo(repo):
+        return 400, {"error": "unknown repo or ticket number"}
+    ticket, why = tickets.get(repo, int(number))
+    return (200, ticket) if ticket else (502, {"error": why})
+
+
+def make_handler(cache, tickets):
     class Handler(BaseHTTPRequestHandler):
         def send(self, code, body, kind):
             data = body if isinstance(body, bytes) else body.encode()
@@ -125,6 +147,9 @@ def make_handler(cache):
                 except (OSError, ValueError):
                     pass  # the client went away
                 return
+            if route == "/api/ticket":
+                code, body = ticket_answer(query, tickets)
+                return self.send(code, json.dumps(body), "application/json")
             if route == "/api/file":
                 from urllib.parse import parse_qs
 
@@ -148,11 +173,17 @@ def make_handler(cache):
 
 
 def make_server(
-    port=None, cache=None, tick=TICK_SECONDS, counts_every=COUNTS_EVERY_SECONDS
+    port=None,
+    cache=None,
+    tickets=None,
+    tick=TICK_SECONDS,
+    counts_every=COUNTS_EVERY_SECONDS,
 ):
     port = int(os.environ.get("DRAIN_BOARD_PORT", 4790)) if port is None else port
     cache = cache or board_sources.CountsCache()
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(cache))
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", port), make_handler(cache, tickets or board_sources.TicketCache())
+    )
     server.tick, server.counts_every = tick, counts_every
     return server
 
