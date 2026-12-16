@@ -47,11 +47,29 @@ const stub = (state, tickets = {}) => async (url) => {
   assert.equal(url, "/api/state");
   return { json: async () => state };
 };
+// A stub EventSource: `emit(state)` delivers an event, `drop()` is the browser giving up.
+const streams = [];
+class StubSource {
+  constructor(url) { this.url = url; this.readyState = 1; streams.push(this); }
+  close() { this.readyState = 2; }
+  emit(state) { this.onmessage({ data: JSON.stringify(state) }); }
+  drop() { this.readyState = 2; this.onerror(); }
+}
+const noFetch = async () => ({ json: async () => ({}) });
+// Mount over a stub fetch (tickets) and a stub EventSource, then deliver `state` as the first event.
+const start = (doc, state, tickets = {}, options = {}) => {
+  const fetchFn = async (url) => ({ json: async () => tickets[new URL(url, "http://x").searchParams.get("number")] ?? { error: "gh could not read it" } });
+  const mounted = mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {}, ...options });
+  mounted.source.emit(state);
+  return mounted;
+};
 
-test("mounted over page.html, a state renders rows, cards and the title, and a header click re-sorts", async () => {
-  const dom = page();
-  const doc = dom.window.document;
-  await mount(doc, stub({ rows: [row("a", 1), row("b", 5)], needs_you: [card] }), { setTimer: () => {} });
+test("mounted over page.html, an event renders rows, cards and the title, and a header click re-sorts", () => {
+  streams.length = 0;
+  const doc = page().window.document;
+  mount(doc, noFetch, { EventSourceCtor: StubSource, setTimer: () => {} });
+  assert.equal(streams[0].url, "/api/events");
+  streams[0].emit({ rows: [row("a", 1), row("b", 5)], needs_you: [card] });
   assert.equal(doc.title, "(1) drain board");
   assert.equal(doc.querySelectorAll("#repos tbody tr").length, 2);
   assert.equal(doc.querySelectorAll("#needs-you .card").length, 1);
@@ -63,15 +81,29 @@ test("mounted over page.html, a state renders rows, cards and the title, and a h
   assert.deepEqual(order(), ["b", "a"]);
 });
 
-test("a poll renders the newer state", async () => {
-  const dom = page();
-  const doc = dom.window.document;
-  let state = { rows: [row("a", 1)], needs_you: [] };
-  let tick;
-  await mount(doc, async () => ({ json: async () => state }), { setTimer: (f) => (tick = f) });
-  state = { rows: [row("a", 1), row("z", 0)], needs_you: [] };
-  await tick();
+test("a later event re-renders the newer state", () => {
+  streams.length = 0;
+  const doc = page().window.document;
+  mount(doc, noFetch, { EventSourceCtor: StubSource, setTimer: () => {} });
+  streams[0].emit({ rows: [row("a", 1)], needs_you: [] });
+  streams[0].emit({ rows: [row("a", 1), row("z", 0)], needs_you: [] });
   assert.equal(doc.querySelectorAll("#repos tbody tr").length, 2);
+});
+
+test("a dropped stream reconnects, and one the browser is still retrying is left alone", () => {
+  streams.length = 0;
+  const doc = page().window.document;
+  const timers = [];
+  mount(doc, noFetch, { EventSourceCtor: StubSource, setTimer: (f) => timers.push(f) });
+  streams[0].readyState = 0;
+  streams[0].onerror();
+  assert.equal(timers.length, 0);
+  streams[0].drop();
+  assert.equal(timers.length, 1);
+  timers[0]();
+  assert.equal(streams.length, 2);
+  streams[1].emit({ rows: [row("a", 1)], needs_you: [] });
+  assert.equal(doc.querySelectorAll("#repos tbody tr").length, 1);
 });
 
 const waiting = (step, stalled = false) => ({ step, sentence: `Waiting on <${step}>`, until: null, stalled });
@@ -105,13 +137,10 @@ test("the Drain button posts the repo with the page token, and is disabled while
   live.drain.state = "running";
   const posts = [];
   const fetchFn = async (url, init) => {
-    if (url === "/api/drain") {
-      posts.push({ headers: init.headers, body: JSON.parse(init.body) });
-      return { text: async () => "job-run: already alive" };
-    }
-    return { json: async () => ({ rows: [row("a", 1), live], needs_you: [] }) };
+    posts.push({ headers: init.headers, body: JSON.parse(init.body) });
+    return { text: async () => "job-run: already alive" };
   };
-  await mount(doc, fetchFn, { setTimer: () => {} });
+  mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {} }).source.emit({ rows: [row("a", 1), live], needs_you: [] });
   assert.equal(doc.querySelector('button[data-drain="/r/a"]').disabled, false);
   assert.equal(doc.querySelector('button[data-drain="/r/b"]').disabled, true);
   doc.querySelector('button[data-drain="/r/a"]').click();
@@ -155,13 +184,13 @@ test("the toggle hides quiet repos and survives a reload through localStorage", 
   const state = { rows: [quiet, row("a", 1)], needs_you: [] };
   const dom = page();
   const doc = dom.window.document;
-  await mount(doc, stub(state), { setTimer: () => {} });
+  start(doc, state);
   const toggle = doc.querySelector("#hide-quiet");
   toggle.checked = true;
   toggle.dispatchEvent(new dom.window.Event("change"));
   assert.equal(doc.querySelectorAll("#repos tbody tr").length, 1);
   const doc2 = page().window.document;
-  await mount(doc2, stub(state), { setTimer: () => {}, storage: dom.window.localStorage });
+  start(doc2, state, {}, { storage: dom.window.localStorage });
   assert.equal(doc2.querySelector("#hide-quiet").checked, true);
   assert.equal(doc2.querySelectorAll("#repos tbody tr").length, 1);
 });
@@ -176,7 +205,7 @@ test("hovering a ticket number fetches and shows it, and an error shows too", as
   const dom = page();
   const doc = dom.window.document;
   const r = { ...row("a", 1), drain: { ...drain([7, 8]) } };
-  await mount(doc, stub({ rows: [r], needs_you: [] }, { 7: { number: 7, title: "Seven", state: "OPEN", labels: [], blocked_by: [], excerpt: "e", last_comment: null } }), { setTimer: () => {} });
+  start(doc, { rows: [r], needs_you: [] }, { 7: { number: 7, title: "Seven", state: "OPEN", labels: [], blocked_by: [], excerpt: "e", last_comment: null } });
   const hover = async (n) => {
     const el = doc.querySelector(`.ticket[data-n="${n}"]`);
     el.dispatchEvent(new dom.window.MouseEvent("mouseover", { bubbles: true }));

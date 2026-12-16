@@ -2,6 +2,7 @@
 and a fake `gh` and `job-run` on PATH that answer from files."""
 
 import json
+import socket
 import threading
 import time
 import urllib.error
@@ -286,6 +287,53 @@ def test_a_request_with_a_foreign_host_is_refused(world, get):
         with pytest.raises(urllib.error.HTTPError) as err:
             urllib.request.urlopen(request)
         assert err.value.code == 403
+
+
+@pytest.fixture
+def events(world):
+    server = board_server.make_server(port=0, tick=0.05, counts_every=1000)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    conns, buffer = [], [b""]
+
+    def next_event(timeout=5):
+        """The next `data:` event's JSON; `socket.timeout` when none arrives in `timeout`."""
+        if not conns:  # connect on the first read, after the test built its world
+            sock = socket.create_connection(("127.0.0.1", server.server_address[1]))
+            sock.sendall(
+                f"GET /api/events HTTP/1.1\r\nHost: 127.0.0.1:{server.server_address[1]}\r\n\r\n".encode()
+            )
+            conns.append(sock)
+        conns[0].settimeout(timeout)
+        while b"\n\n" not in buffer[0].split(b"\r\n\r\n", 1)[-1]:
+            buffer[0] += conns[0].recv(65536)
+        event, _, buffer[0] = buffer[0].split(b"\r\n\r\n", 1)[-1].partition(b"\n\n")
+        return json.loads(event.decode().removeprefix("data: "))
+
+    yield next_event
+    for sock in conns:
+        sock.close()
+    server.shutdown()
+
+
+def test_the_event_stream_sends_the_state_on_connect_then_one_event_per_progress_change(
+    world, events
+):
+    world.drain(
+        "drain-beta",
+        world.repos["beta"],
+        [(stamp(0.1), "bundle started: #7 Fix  pane b")],
+        alive="alive drain-beta pid=1",
+    )
+    first = events()
+    assert row(first, "beta")["drain"]["bundle"]["tickets"] == [7]
+    with pytest.raises(socket.timeout):  # unchanged files: nothing arrives
+        events(timeout=0.5)
+    with (world.jobs / "drain-beta" / "progress").open("a") as f:
+        f.write(f"{stamp(0)} bundle ended: #7  merged  https://x/pull/9  abc\n")
+    second = events()
+    assert row(second, "beta")["drain"]["done"] == [7]
+    with pytest.raises(socket.timeout):
+        events(timeout=0.5)
 
 
 def ahead(minutes):
