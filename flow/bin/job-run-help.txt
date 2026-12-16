@@ -38,11 +38,12 @@ repo — holding:
            has seen, so one that ends before the next is launched is a group
            of its own. A name is the group; use another for another run.
   exit     written only when the wrapper observes the job end: rc, cause, ended,
-           and a note when there is something to say
+           peak (below), and a note when there is something to say
   serve    a serve job's port; `url` its tailnet URL, `published` while
            `tailscale serve` holds an entry for it, `stop` once --stop asked
   memory   the job's memory cap in bytes, absent for an uncapped run
   unit     the systemd scope the job runs in, beside `memory`
+  slice    the systemd slice holding that scope, one per job
 
 The wrapper traps EXIT, TERM and INT. SIGKILL cannot be trapped, so a killed
 run simply leaves no `exit` file, and that absence is the signal `--status`
@@ -115,6 +116,15 @@ bus; a job-run inside it still caps. Over the cap, the kernel kills, the whole
 scope is stopped and the run records `cause=memory`. The stop is not instant,
 so a job that still exits 0 records `cause=exit` with a note naming the kill. A cap, not `ulimit -v`: that one is
 per process and counts address space, which node and others reserve freely.
+
+The exit record's `peak=<n>M` (#2993) is the most memory the job's scope held
+over its life, page cache included, in MiB rounded up; --status prints it. A
+run with no scope (`--memory 0`, a refused or interrupted memory wait) has no
+such line. The scope is gone when the job ends, so each job's scope sits in its
+own slice, `app-jobrun<pid>_<start>.slice`: the wrapper reads the slice's
+MemoryPeak and then stops it. A slice still holding a process (a child that
+outlived the job) is left, and a later launch stops it once it is empty, as it
+does a killed wrapper's.
 
 A launch is refused when its cap, plus what each live run may still claim (its
 cap less the anonymous memory it already holds), exceeds MemAvailable

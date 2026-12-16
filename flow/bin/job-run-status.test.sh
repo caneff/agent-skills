@@ -10,6 +10,47 @@ source "$(dirname "${BASH_SOURCE[0]}")/job-run-testlib.sh" || exit 1
 "$job_run" --name clean -- true >/dev/null 2>&1
 "$job_run" --name failed -- sh -c 'exit 7' >/dev/null 2>&1
 
+# The exit record keeps the most memory the job's scope held (#2993): a known
+# 200M allocation under a 2G cap, freed and gone before the record is written.
+"$job_run" --name peaks --memory 2G -- python3 -c 'bytearray(200 * 1024 * 1024)' >/dev/null 2>&1
+peak=$(sed -n 's/^peak=\([0-9]*\)M$/\1/p' "$jobs_dir/peaks/exit")
+[ -n "$peak" ] && [ "$peak" -ge 200 ] && [ "$peak" -lt 2048 ] \
+  && ok "a capped job's exit record carries its peak memory" \
+  || no "a capped job's exit record carries its peak memory" "$(cat "$jobs_dir/peaks/exit" 2>&1)"
+got=$("$job_run" --status peaks 2>&1)
+[[ "$got" == "finished peaks rc=0 cause=exit ended="*" peak=${peak:-none}M" ]] \
+  && ok "--status prints the same peak" || no "--status prints the same peak" "$got"
+
+# The slice the peak is read from goes with its job.
+s=$(cat "$jobs_dir/peaks/slice" 2>/dev/null)
+[ -n "$s" ] && [ "$(systemctl --user show -p ActiveState --value "$s")" = inactive ] \
+  && ok "a finished job's slice is stopped" || no "a finished job's slice is stopped" "slice=$s"
+
+# A child that outlives the job keeps running: its slice is not stopped under
+# it, and the next launch after it ends stops the slice.
+"$job_run" --name leftover -- sh -c 'sleep 4 >/dev/null 2>&1 & echo $!' > "$tmp/leftover.pid" 2>/dev/null
+s=$(cat "$jobs_dir/leftover/slice" 2>/dev/null)
+kill -0 "$(cat "$tmp/leftover.pid")" 2>/dev/null \
+  && ok "a child that outlives its job is not killed for the peak read" \
+  || no "a child that outlives its job is not killed for the peak read"
+kill "$(cat "$tmp/leftover.pid")" 2>/dev/null; sleep 0.5
+"$job_run" --name sweeper -- true >/dev/null 2>&1
+[ -n "$s" ] && [ "$(systemctl --user show -p ActiveState --value "$s")" = inactive ] \
+  && ok "a later launch stops an emptied slice" || no "a later launch stops an emptied slice" "slice=$s"
+
+# No scope, no peak: an uncapped run (accepted only while capping is out) and a
+# refused memory wait.
+mkdir -p "$tmp/nobus"
+printf '#!/bin/sh\nexit 1\n' > "$tmp/nobus/systemd-run"; chmod +x "$tmp/nobus/systemd-run"
+PATH="$tmp/nobus:$PATH" "$job_run" --name no-scope --memory 0 -- true >/dev/null 2>&1
+printf 'MemAvailable:   %s kB\n' 1024 > "$tmp/meminfo-none"
+JOB_RUN_MEMINFO="$tmp/meminfo-none" JOB_RUN_AWAIT_INTERVAL=1 "$job_run" --name no-room --await-memory 1 -- true >/dev/null 2>&1
+for n in no-scope no-room; do
+  got=$("$job_run" --status "$n" 2>&1)
+  [ -e "$jobs_dir/$n/exit" ] && ! grep -q '^peak=' "$jobs_dir/$n/exit" && [[ "$got" == finished* && "$got" != *peak=* ]] \
+    && ok "$n has no peak" || no "$n has no peak" "$got"
+done
+
 pid=$(start_bg termed)
 kill -TERM "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
 if await "$jobs_dir/termed/exit" && grep -q '^cause=TERM$' "$jobs_dir/termed/exit"; then
