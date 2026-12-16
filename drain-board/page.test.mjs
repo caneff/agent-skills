@@ -42,15 +42,21 @@ test("a row without counts yet shows an ellipsis, not zero", () => {
 });
 
 const page = () => new JSDOM(readFileSync(new URL("./page.html", import.meta.url), "utf8"));
-const stub = (state) => async (url) => {
-  assert.equal(url, "/api/state");
-  return { json: async () => state };
-};
+// A stub EventSource: `emit(state)` delivers an event, `drop()` is the browser giving up.
+const streams = [];
+class StubSource {
+  constructor(url) { this.url = url; this.readyState = 1; streams.push(this); }
+  close() { this.readyState = 2; }
+  emit(state) { this.onmessage({ data: JSON.stringify(state) }); }
+  drop() { this.readyState = 2; this.onerror(); }
+}
 
-test("mounted over page.html, a state renders rows, cards and the title, and a header click re-sorts", async () => {
-  const dom = page();
-  const doc = dom.window.document;
-  await mount(doc, stub({ rows: [row("a", 1), row("b", 5)], needs_you: [card] }), { setTimer: () => {} });
+test("mounted over page.html, an event renders rows, cards and the title, and a header click re-sorts", () => {
+  streams.length = 0;
+  const doc = page().window.document;
+  mount(doc, StubSource, { setTimer: () => {} });
+  assert.equal(streams[0].url, "/api/events");
+  streams[0].emit({ rows: [row("a", 1), row("b", 5)], needs_you: [card] });
   assert.equal(doc.title, "(1) drain board");
   assert.equal(doc.querySelectorAll("#repos tbody tr").length, 2);
   assert.equal(doc.querySelectorAll("#needs-you .card").length, 1);
@@ -62,13 +68,27 @@ test("mounted over page.html, a state renders rows, cards and the title, and a h
   assert.deepEqual(order(), ["b", "a"]);
 });
 
-test("a poll renders the newer state", async () => {
-  const dom = page();
-  const doc = dom.window.document;
-  let state = { rows: [row("a", 1)], needs_you: [] };
-  let tick;
-  await mount(doc, async () => ({ json: async () => state }), { setTimer: (f) => (tick = f) });
-  state = { rows: [row("a", 1), row("z", 0)], needs_you: [] };
-  await tick();
+test("a later event re-renders the newer state", () => {
+  streams.length = 0;
+  const doc = page().window.document;
+  mount(doc, StubSource, { setTimer: () => {} });
+  streams[0].emit({ rows: [row("a", 1)], needs_you: [] });
+  streams[0].emit({ rows: [row("a", 1), row("z", 0)], needs_you: [] });
   assert.equal(doc.querySelectorAll("#repos tbody tr").length, 2);
+});
+
+test("a dropped stream reconnects, and one the browser is still retrying is left alone", () => {
+  streams.length = 0;
+  const doc = page().window.document;
+  const timers = [];
+  mount(doc, StubSource, { setTimer: (f) => timers.push(f) });
+  streams[0].readyState = 0;
+  streams[0].onerror();
+  assert.equal(timers.length, 0);
+  streams[0].drop();
+  assert.equal(timers.length, 1);
+  timers[0]();
+  assert.equal(streams.length, 2);
+  streams[1].emit({ rows: [row("a", 1)], needs_you: [] });
+  assert.equal(doc.querySelectorAll("#repos tbody tr").length, 1);
 });

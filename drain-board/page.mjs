@@ -70,7 +70,9 @@ export function renderCard(card) {
   );
 }
 
-export function mount(doc, fetchFn, { interval = 5000, setTimer = setInterval } = {}) {
+// `EventSourceCtor` is the browser's EventSource; a test passes a stub. A stream the browser
+// gave up on (readyState CLOSED) is reopened after `retryMs`; one it is still retrying is left.
+export function mount(doc, EventSourceCtor, { retryMs = 3000, setTimer = setTimeout } = {}) {
   let state = null, sort = { key: "name", direction: "asc" };
   const render = () => {
     if (!state) return;
@@ -80,11 +82,6 @@ export function mount(doc, fetchFn, { interval = 5000, setTimer = setInterval } 
       : "";
     doc.querySelector("#repos tbody").innerHTML = sortRows(state.rows, sort.key, sort.direction).map(renderRow).join("");
   };
-  const refresh = async () => {
-    const response = await fetchFn("/api/state");
-    state = await response.json();
-    render();
-  };
   doc.querySelectorAll("th[data-sort]").forEach((th) =>
     th.addEventListener("click", () => {
       const key = th.dataset.sort;
@@ -92,6 +89,19 @@ export function mount(doc, fetchFn, { interval = 5000, setTimer = setInterval } 
       render();
     }),
   );
-  setTimer(() => refresh().catch(() => {}), interval);
-  return refresh().then(() => ({ refresh }));
+  const connect = () => {
+    const source = new EventSourceCtor("/api/events");
+    source.onmessage = (event) => {
+      state = JSON.parse(event.data);
+      render();
+    };
+    source.onerror = () => {
+      if (source.readyState === 2) {
+        source.close();
+        setTimer(connect, retryMs);
+      }
+    };
+    return source;
+  };
+  return { source: connect() };
 }
