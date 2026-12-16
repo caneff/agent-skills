@@ -10,9 +10,8 @@ pub(super) fn subagent(dispatch: &Dispatch, claim: &Claim) -> Result<(), ExitCod
     let Request { ns, model, .. } = *request;
     let Site { primary, branch, .. } = *site;
     let controller = &controller.name;
-    let Facts { tier, summary_line, summary_note, waived_lines, waived_note, .. } = *facts;
+    let Facts { tier, summary_line, summary_note, waived_lines, waived_note, default, .. } = *facts;
     let chris_merges = tickets.iter().any(|t| t.chris_merges);
-    let Facts { default, .. } = *facts;
     // A slice branches from its spec's integration branch; anything else
     // from the default branch, as a pane's workspace does.
     let (what, from) = match base {

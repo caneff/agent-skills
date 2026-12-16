@@ -117,3 +117,40 @@ fn a_subagent_branch_with_commits_not_on_the_base_is_refused_and_named() {
     assert!(!run.ok && run.stderr.contains("refusing to delete worktree-agent-a1b2 — it holds 1 commit(s) not on origin/main"), "{}", run.text());
     assert!(wt.is_dir() && c.has_branch(&r, "implement-66") && c.has_branch(&r, "worktree-agent-a1b2"), "{}", run.text());
 }
+
+#[test]
+fn a_run_file_that_cannot_be_read_refuses_the_removal_and_names_it() {
+    let c = Cleanup::new();
+    let (r, wt) = plain_worker(&c, "w7", "67");
+    runfile(&c, &["pr-up", "plain-67", "--clump", "67", "--pr", "7"]);
+    std::fs::write(c.home().join(".cache/spec-run/broken.json"), "{not json").unwrap();
+    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-67"], &ENV);
+    assert!(!run.ok && run.stderr.contains("refusing to remove") && run.stderr.contains("broken.json"), "{}", run.text());
+    assert!(wt.is_dir() && c.has_branch(&r, "implement-67"), "{}", run.text());
+}
+
+#[test]
+fn a_clump_recorded_before_kind_is_read_as_the_subagent_its_workspace_names() {
+    let c = Cleanup::new();
+    let (r, wt) = plain_worker(&c, "w8", "68");
+    let path = c.home().join(".cache/spec-run/plain-68.json");
+    let mut run: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    run["clumps"][0].as_object_mut().unwrap().remove("kind");
+    std::fs::write(&path, run.to_string()).unwrap();
+    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-68"], &ENV);
+    assert!(!run.ok && run.stderr.contains("a live session is in it: run plain-68 clump #68"), "{}", run.text());
+    assert!(wt.is_dir(), "{}", run.text());
+}
+
+#[test]
+fn a_fetch_that_fails_is_named_when_no_squash_commit_is_found() {
+    let c = Cleanup::new();
+    let (r, _wt) = plain_worker(&c, "w9", "69");
+    runfile(&c, &["pr-up", "plain-69", "--clump", "69", "--pr", "7"]);
+    // The local origin/main from before the squash, and an origin no fetch
+    // can reach.
+    c.git_ok(&["-C", s(&r), "update-ref", "refs/remotes/origin/main", "origin/main~1"]);
+    c.git_ok(&["-C", s(&r), "remote", "set-url", "origin", "/nonexistent/origin.git"]);
+    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-69"], &ENV);
+    assert!(!run.ok && run.stderr.contains("git fetch origin failed, so its squash commit could not be looked for"), "{}", run.text());
+}

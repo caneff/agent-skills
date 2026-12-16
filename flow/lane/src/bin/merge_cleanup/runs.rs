@@ -42,34 +42,58 @@ fn run_dir(home: &str) -> PathBuf {
     }
 }
 
-/// The clump registered with workspace `wt`, in any run file; a file that
-/// cannot be read or parsed holds none.
-pub(super) fn clump_holding(home: &str, wt: &str) -> Option<RunClump> {
+/// The clump registered with workspace `wt`, in any run file, or `Ok(None)`
+/// when no run file holds it (or there is no run-file directory). The removal
+/// guard reads a subagent's life here alone, since herdr lists no subagent, so
+/// anything that cannot be read is an `Err` naming it, never "holds none": a
+/// `*.json` that is not JSON, or a run (an object with a `run_id`) whose
+/// clumps cannot be read. Other JSON (a candidates list) is no run file and is
+/// passed over, as `implement-dispatch`'s cap count passes it over.
+pub(super) fn clump_holding(home: &str, wt: &str) -> Result<Option<RunClump>, String> {
+    let dir = run_dir(home);
+    let cannot = |e: std::io::Error| format!("the run files in {} cannot be read, so whether a subagent still works in it is unknown: {e}", dir.display());
+    let entries = match std::fs::read_dir(&dir) {
+        Ok(e) => e,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(cannot(e)),
+    };
     let want = lane::workers::canonical_workspace_path(wt);
-    for entry in std::fs::read_dir(run_dir(home)).ok()?.filter_map(Result::ok) {
-        let path = entry.path();
+    for entry in entries {
+        let path = entry.map_err(cannot)?.path();
         if path.extension().is_none_or(|e| e != "json") {
             continue;
         }
-        let Some(run) = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { continue };
-        let Some(clumps) = run["clumps"].as_array() else { continue };
+        let bad = |why: String| format!("the run file {} cannot be read, so whether a subagent still works in it is unknown: {why}", path.display());
+        let text = std::fs::read_to_string(&path).map_err(|e| bad(e.to_string()))?;
+        let run: Value = serde_json::from_str(&text).map_err(|e| bad(e.to_string()))?;
+        let Some(id) = run.get("run_id") else { continue };
+        let id = id.as_str().ok_or_else(|| bad(format!("`run_id` is not a string: {id}")))?;
+        let clumps = run["clumps"].as_array().ok_or_else(|| bad("`clumps` is not a list".to_string()))?;
         for c in clumps {
-            let Some(ws) = c["workspace"].as_str() else { continue };
+            let lowest = c["tickets"].as_array().and_then(|t| t.iter().filter_map(Value::as_u64).min());
+            let (Some(ws), Some(agent), Some(lowest)) = (c["workspace"].as_str(), c["agent"].as_str(), lowest) else {
+                return Err(bad(format!("not a clump: {c}")));
+            };
             if lane::workers::canonical_workspace_path(ws) != want {
                 continue;
             }
-            let lowest = c["tickets"].as_array().and_then(|t| t.iter().filter_map(Value::as_u64).min());
-            let (Some(id), Some(lowest)) = (run["run_id"].as_str(), lowest) else { continue };
-            return Some(RunClump {
+            // A clump from before `kind` was recorded is a subagent when its
+            // workspace is the agent's isolation worktree, as run_schema.py
+            // and implement-dispatch's cap count read it.
+            let subagent = match c["kind"].as_str() {
+                Some(k) => k == "subagent",
+                None => Path::new(ws).file_name().and_then(|f| f.to_str()) == Some(&format!("agent-{agent}")),
+            };
+            return Ok(Some(RunClump {
                 run_id: id.to_string(),
                 lowest: lowest.to_string(),
-                subagent: c["kind"].as_str() == Some("subagent"),
+                subagent,
                 settled: !c["landed"].is_null() || !c["closed"].is_null(),
                 pr_up: c["pr_up"].as_u64().is_some_and(|n| n > 0),
-            });
+            }));
         }
     }
-    None
+    Ok(None)
 }
 
 impl Cleanup {
@@ -81,7 +105,7 @@ impl Cleanup {
         let script = env::var("MERGE_CLEANUP_RUNFILE").unwrap_or_else(|_| format!("{}/.agents/skills/implement-spec/runfile.py", self.home));
         let (id, n) = (clump.run_id.as_str(), clump.lowest.as_str());
         let what = format!("settling clump #{n} in run {id}");
-        quiet_ok("git", &["-C", path, "fetch", "-q", "origin"]);
+        let fetched = quiet_ok("git", &["-C", path, "fetch", "-q", "origin"]);
         let landed = merged.and_then(|m| {
             let pr = m.pr.as_deref()?;
             let into = if m.slice { recorded_spec_base(path, b)? } else { default.to_string() };
@@ -91,7 +115,11 @@ impl Cleanup {
         let ok = match (&landed, merged) {
             (Some(sha), _) => self.step(&what, "python3", &[&script, "land", id, "--clump", n, "--sha", sha]),
             (None, Some(m)) if m.pr.is_some() => {
-                eprintln!("merge-cleanup: {} merged, but no squash commit naming it is on its base: not settled", m.by);
+                if fetched {
+                    eprintln!("merge-cleanup: {} merged, but no squash commit naming it is on its base: not settled", m.by);
+                } else {
+                    eprintln!("merge-cleanup: {} merged, but git fetch origin failed, so its squash commit could not be looked for on its base: not settled", m.by);
+                }
                 false
             }
             (None, _) => {

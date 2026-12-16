@@ -96,11 +96,14 @@ pub(crate) fn held_slots() -> Result<Vec<String>, String> {
     Ok(held)
 }
 
-/// The run files' unsettled clumps as the worker names they count under: the
-/// name this command gives the clump's lowest ticket in the run's repo, which
-/// is the herdr agent name a pane worker of it carries, so a pane clump and
-/// its pane are one worker. A clump is settled once it has landed or closed.
-/// A subagent is no herdr agent, so its run file is the only place it shows.
+/// The run files' unsettled subagent clumps as the worker names they count
+/// under: the name this command gives the clump's lowest ticket in the run's
+/// repo. A subagent is no herdr agent, so its run file is the only place it
+/// shows; a pane clump is left to its herdr agent, which counts while its pane
+/// is up, so a pane clump long abandoned in an old run file counts nothing
+/// (#2583). A clump with no `kind` (a run file older than the field) is a
+/// subagent when its workspace is `agent-<its agent>`, as `run_schema.py`
+/// reads it. A clump is settled once it has landed or closed.
 /// A file that claims to be a run (a JSON object with a `run_id`) and cannot be
 /// read as one is an `Err`, never zero; other JSON in the directory (a
 /// candidates list) is no run file and is passed over. Only `*.json` files are
@@ -137,16 +140,18 @@ pub(crate) fn run_file_workers() -> Result<Vec<String>, String> {
                 Some(k) => k == "subagent",
                 None => c["workspace"].as_str().and_then(|w| Path::new(w).file_name()).and_then(|f| f.to_str()) == Some(&format!("agent-{agent}")),
             };
-            names.push(if subagent { agent_name(repo, &format!("-{lowest}")) } else { agent.to_string() });
+            if subagent {
+                names.push(agent_name(repo, &format!("-{lowest}")));
+            }
         }
     }
     Ok(names)
 }
 
 /// The names of the implement sessions on the box: every herdr agent of a
-/// fresh `agent list` that is one and is not `done`, every unsettled clump of
-/// the run files, plus every slot held by a dispatch whose agent is not up
-/// yet. An idle one still counts: it sits idle while its slices or its
+/// fresh `agent list` that is one and is not `done`, every unsettled subagent
+/// clump of the run files, plus every slot held by a dispatch whose agent is
+/// not up yet. An idle one still counts: it sits idle while its slices or its
 /// reviewers run. A listing that fails, or a run file that cannot be read, is
 /// an `Err`, never zero. The slots are read first, so a dispatch that finishes
 /// in between shows in one or the other.

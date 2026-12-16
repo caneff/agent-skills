@@ -381,3 +381,23 @@ fn a_run_file_that_cannot_be_read_refuses() {
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "396"], &default_scenario());
     assert!(refused(&out, &f.calls(), &repo, "396", "run-bad.json"), "{}", out_text(&out));
 }
+
+#[test]
+fn a_pane_clump_whose_pane_is_gone_does_not_count() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokupad-scripts", "main");
+    declare_cap(&repo, DECLARED);
+    f.set_agents("[]");
+    // Two unsettled pane clumps at the declared cap of 2, one recorded before
+    // `kind` was: their panes are gone, so herdr lists no worker for either.
+    let dir = f.home().join(".cache/spec-run");
+    std::fs::create_dir_all(&dir).unwrap();
+    let pane = |t: u32, kind: &str| {
+        format!(r#"{{"tickets":[{t}],"workspace":"/w/.claude/worktrees/implement-{t}","agent":"sudokupad-scripts-{t}",{kind}"landed":null,"closed":null}}"#)
+    };
+    let body = format!(r#"{{"run_id":"old","repo":"{}","clumps":[{},{}]}}"#, repo.display(), pane(801, r#""kind":"pane","#), pane(802, ""));
+    std::fs::write(dir.join("old.json"), body).unwrap();
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    assert!(out.status.success(), "{}", out_text(&out));
+}

@@ -113,7 +113,15 @@ impl Cleanup {
             // `git worktree remove` below there is nothing left on disk to
             // canonicalize against.
             let wt_canonical = lane::workers::canonical_workspace_path(&wt);
-            clump = clump_holding(&self.home, &wt);
+            // A run file that cannot be read may hold a live subagent here:
+            // refused before anything is touched (#2583).
+            clump = match clump_holding(&self.home, &wt) {
+                Ok(c) => c,
+                Err(why) => {
+                    eprintln!("merge-cleanup: refusing to remove {wt} — {why}; nothing cleaned up");
+                    return false;
+                }
+            };
             // Before the live-session guard, which closes idle panes: a
             // removal refused for its files must not have touched herdr.
             let Some(mut approved) = self.guard_files(&wt, primary, merged.is_some()) else {
@@ -263,6 +271,8 @@ impl Cleanup {
         let (pr, slice) = merged.as_ref().map_or((None, false), |m| (m.pr.as_deref(), m.slice));
         self.claim_clear_failed = !self.clear_landed_claims(path, b, pr, slice);
         // Step 8 — the run file. The worker is gone, so its clump ends there.
+        // A clump left unsettled is the run file's claim not cleared, and
+        // `settle` names the clump and the command that records it.
         if !self.dry
             && let Some(c) = clump.filter(|c| !c.is_settled())
             && !self.settle(path, &c, merged.as_ref(), b, &default)
