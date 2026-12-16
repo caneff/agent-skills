@@ -347,23 +347,37 @@ def cleanup_line(ctx, branch):
     return f"cd {root} && merge-cleanup --repo {root} {unlock}{branch}"
 
 
+def log_cleanup(ctx, branch, text):
+    """`(path, why)`: append one `merge-cleanup` run's whole output to the branch's cleanup
+    log. `why` is empty, else why nothing was written."""
+    path = Path(ctx.log_dir, f"{repo_slug(ctx)}-{branch}-cleanup.log").absolute()
+    try:
+        with path.open("a") as out:
+            out.write(text)
+    except OSError as exc:
+        return path, one_line(exc, 150)
+    return path, ""
+
+
 def cleanup_notes(ctx, branch, pr=None):
     """`merge-cleanup`, removing the worker's workspace after `worker_done`; `pr` is the
     merged PR, None when the bundle closed with no PR. A failure is a note, never a reason to
-    build again."""
+    build again; the run's whole output goes to `log_cleanup`'s file either way."""
     drain_shell.say_where("step", "cleanup", branch)
     extra, notes = worker_done(ctx, branch, pr)
+    command = ["merge-cleanup", "--repo", ctx.root, *extra, branch]
     try:
-        cleanup = subprocess.run(
-            ["merge-cleanup", "--repo", ctx.root, *extra, branch],
-            capture_output=True,
-            text=True,
-        )
+        cleanup = subprocess.run(command, capture_output=True, text=True)
     except OSError as exc:
-        return [*notes, f"merge-cleanup: {exc}"]
-    if cleanup.returncode:
-        return [
-            *notes,
-            "merge-cleanup failed: " + one_line(cleanup.stderr or cleanup.stdout, 150),
-        ]
+        said, failed = f"did not start: {exc}\n", f"merge-cleanup: {exc}"
+    else:
+        said = f"{cleanup.stdout}{cleanup.stderr}exit {cleanup.returncode}\n"
+        failed = cleanup.returncode and "merge-cleanup failed: " + one_line(
+            cleanup.stderr or cleanup.stdout, 150
+        )
+    log, unlogged = log_cleanup(ctx, branch, f"$ {shlex.join(command)}\n{said}")
+    if failed:
+        notes = [*notes, failed if unlogged else f"{failed} (full output: {log})"]
+    if unlogged:
+        notes = [*notes, f"merge-cleanup's output was not logged: {unlogged}"]
     return notes

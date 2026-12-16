@@ -2,10 +2,14 @@
 sandbox: `drain/drain_sandbox.py`.
 """
 
+import os
+from pathlib import Path
+
 import drain_errors
 import drain_finish
 import drain_merge
 import drain_shell
+import pytest
 from drain_sandbox import read
 
 
@@ -40,6 +44,60 @@ def test_a_merge_cleanup_failure_is_a_note_not_a_rebuild(sb):
     assert len(sb.dispatch_runs()) == 1
     assert "merge-cleanup failed: cleanup exploded" in r.stdout
     assert [m[0] for m in sb.state()["merged"]] == [[1]]
+
+
+def cleanup_log_of(sb, n):
+    return Path(sb.tmp, "logs", f"me__repo-implement-{n}-cleanup.log")
+
+
+@pytest.mark.parametrize("env", [{}, {"LIGHT": "1"}], ids=["merged", "closed"])
+def test_a_cleanup_failure_is_in_the_progress_lines_before_the_summary_2917(sb, env):
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env={"CLEANUP_FAIL": "1", **env})
+    assert r.returncode == 0, r.stderr
+    lines = r.stdout.splitlines()
+    [ended] = [i for i, x in enumerate(lines) if x.startswith("bundle ended: #1")]
+    assert lines[ended + 1] == (
+        "note: #1  merge-cleanup failed: cleanup exploded "
+        f"(full output: {cleanup_log_of(sb, 1)})"
+    )
+    summary = "\n".join(lines[ended + 2 :])
+    assert "merge-cleanup failed: cleanup exploded" in summary
+
+
+def test_cleanups_whole_output_is_kept_in_a_log_named_for_the_branch_2917(sb):
+    sb.write_state({1: {}})
+    log = cleanup_log_of(sb, 1)
+    log.parent.mkdir(parents=True)
+    log.write_text("an earlier drain's run\n")
+    sb.drain("--once", env={"CLEANUP_FAIL": "1"})
+    text = log.read_text()
+    assert text.startswith("an earlier drain's run\n")
+    assert "blockers: a live session" in text
+    assert "cleanup exploded" in text
+    assert "exit 1" in text
+
+
+def test_a_clean_cleanup_writes_no_note_line_2917(sb):
+    sb.write_state({1: {}})
+    r = sb.drain("--once")
+    assert "bundle ended: #1  merged" in r.stdout
+    assert not [x for x in r.stdout.splitlines() if x.startswith("note:")]
+    assert "exit 0" in cleanup_log_of(sb, 1).read_text()
+
+
+def test_a_cleanup_log_that_cannot_be_written_is_said_and_keeps_the_failure_2917(
+    sb, ctx, monkeypatch
+):
+    ctx.log_dir = str(Path(sb.tmp, "no-such-dir"))
+    ctx.root = sb.repo
+    monkeypatch.setattr(drain_merge, "worker_done", lambda ctx, branch, pr: ([], []))
+    monkeypatch.setenv("PATH", sb.bin, prepend=os.pathsep)
+    monkeypatch.setenv("CLEANUP_LOG", sb.cleanup_log)
+    monkeypatch.setenv("CLEANUP_FAIL", "1")
+    [failed, unlogged] = drain_merge.cleanup_notes(ctx, "implement-1")
+    assert failed == "merge-cleanup failed: cleanup exploded"
+    assert unlogged.startswith("merge-cleanup's output was not logged: ")
 
 
 def test_a_plain_bundle_handed_to_chris_closes_no_pane_for_its_subagent_worker(sb):

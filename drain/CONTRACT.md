@@ -194,6 +194,11 @@ Progress is one flushed line per event on stdout, which `job-run` copies into th
 file as it happens: `bundle started: #<n> <title>; ... host session <repo-short>-host` when a
 bundle's worker exists, `bundle ended: #<n> ... merged <pr> <sha>` or `... handed to Chris:
 <reason>` or `... deferred: <line>` or `... stopped: <reason>` when it ends, then the summary.
+A merged or closed result with a note (a `merge-cleanup` or fetch that failed) has it on a
+`note: #<n> ...  <note>` line right under its `bundle ended:` line, so a drain that dies before
+its summary still has it. Every `merge-cleanup` run's whole output and exit status are appended
+to `<owner>__<name>-<branch>-cleanup.log` in the log directory (`DRAIN_LOG_DIR`, else
+`~/.cache/drain`), and a failure's note names that file.
 Before the first bundle, one `unresolved at start: #<n> <title>  <why>` per ready ticket whose
 `Blocked by` cannot be read (one with none at all reads as unblocked), worded as its `passed
 over:` line; the run goes on without it. A ticket the worker closed with no PR is recorded as
