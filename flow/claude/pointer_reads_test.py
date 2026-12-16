@@ -450,7 +450,7 @@ def test_the_installed_line_is_a_job_the_cron_check_reads(rc):
     assert out.returncode == 0, out.stderr
     line = rc.crontab_file.read_text()
     assert (
-        "/.local/bin/job-run --name cron-pointer-reads-recount --memory 0 -- python3 "
+        "/.local/bin/job-run --name cron-pointer-reads-recount --memory 4G -- python3 "
         in line
     )
     check = subprocess.run(
