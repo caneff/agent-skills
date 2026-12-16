@@ -125,10 +125,18 @@ applyAge(age);
 
 HOME = Path.home()
 OUT = HOME / ".claude" / "landed.html"
-ROOTS = sorted(p for p in HOME.glob("src/*") if (p / ".git").exists())
-ROOTS.append(HOME / ".agents" / "skills")
 CAP = 50
 READ_ONE_IN = 10
+
+
+def default_roots(home):
+    """Every repo under `home`/src plus the skills repo. A linked worktree's `.git` is a file:
+    it repeats its main repo's commits, so it is no repo of its own."""
+    roots = sorted(p for p in home.glob("src/*") if (p / ".git").is_dir())
+    return [*roots, home / ".agents" / "skills"]
+
+
+ROOTS = default_roots(HOME)
 
 
 @dataclass
