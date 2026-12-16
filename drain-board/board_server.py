@@ -18,8 +18,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import board_actions
-import board_sources
 import board_queue
+import board_sources
 import board_state
 
 HERE = Path(__file__).resolve().parent
@@ -52,7 +52,9 @@ def drain_files_signature():
                 sig.append((folder.name, name, st.st_mtime_ns, st.st_size))
             except OSError:
                 sig.append((folder.name, name, None, None))
-    sig.append(("queue", tuple(board_queue.read())))  # Drain all queued or started someone
+    sig.append(
+        ("queue", tuple(board_queue.read()))
+    )  # Drain all queued or started someone
     return sig
 
 

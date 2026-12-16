@@ -11,7 +11,9 @@ import board_actions
 import board_state
 
 MEMORY_REFUSAL = "not enough free memory"  # job-run-admit.sh's refusal, exit 1
-LOCK = threading.Lock()  # one start at a time: a request thread and the advancing thread
+LOCK = (
+    threading.Lock()
+)  # one start at a time: a request thread and the advancing thread
 
 
 def queue_file():
