@@ -93,6 +93,11 @@ export function renderTicket(t) {
   );
 }
 
+export function drainButton(row) {
+  const live = row.drain?.state === "running";
+  return `<button data-drain="${escapeHtml(row.path)}"${live ? " disabled" : ""}>Drain</button>`;
+}
+
 export function renderRow(row) {
   const d = row.drain;
   const drain = d ? `<span class="${escapeHtml(d.state)}">${escapeHtml(d.label)}</span>` : '<span class="muted">no drain</span>';
@@ -102,7 +107,7 @@ export function renderRow(row) {
   return (
     `<tr data-repo="${escapeHtml(row.name)}"><td>${escapeHtml(row.name)}</td>` +
     `<td>${count(row.ready)}</td><td>${count(row.human)}</td><td>${triageCell(row.triage)}</td>` +
-    `<td>${drain}${strip}</td><td>${flight}</td><td>${done}</td></tr>`
+    `<td>${drain}${strip}</td><td>${flight}</td><td>${done}</td><td>${drainButton(row)}</td></tr>`
   );
 }
 
@@ -157,6 +162,18 @@ export function mount(doc, fetchFn, { interval = 5000, setTimer = setInterval, s
       render();
     }),
   );
+  doc.querySelector("#repos tbody").addEventListener("click", async (event) => {
+    const button = event.target.closest?.("button[data-drain]");
+    if (!button || button.disabled) return;
+    const message = doc.querySelector("#action-message");
+    const response = await fetchFn("/api/drain", {
+      method: "POST",
+      headers: { "X-Board-Token": doc.querySelector('meta[name="board-token"]').content, "Content-Type": "application/json" },
+      body: JSON.stringify({ repo: button.dataset.drain }),
+    });
+    message.textContent = await response.text();
+    await refresh().catch(() => {});
+  });
   toggle?.addEventListener("change", () => {
     hideQuiet = toggle.checked;
     storage?.setItem(QUIET_KEY, hideQuiet ? "1" : "0");

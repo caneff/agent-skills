@@ -97,6 +97,31 @@ test("a stalled wait turns the strip amber and a drain with no wait shows no str
   assert.doesNotMatch(renderRow(row("a", 1)), /strip/);
 });
 
+test("the Drain button posts the repo with the page token, and is disabled while that drain is live", async () => {
+  const dom = page();
+  const doc = dom.window.document;
+  doc.querySelector('meta[name="board-token"]').content = "tok";
+  const live = row("b", 1);
+  live.drain.state = "running";
+  const posts = [];
+  const fetchFn = async (url, init) => {
+    if (url === "/api/drain") {
+      posts.push({ headers: init.headers, body: JSON.parse(init.body) });
+      return { text: async () => "job-run: already alive" };
+    }
+    return { json: async () => ({ rows: [row("a", 1), live], needs_you: [] }) };
+  };
+  await mount(doc, fetchFn, { setTimer: () => {} });
+  assert.equal(doc.querySelector('button[data-drain="/r/a"]').disabled, false);
+  assert.equal(doc.querySelector('button[data-drain="/r/b"]').disabled, true);
+  doc.querySelector('button[data-drain="/r/a"]').click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].headers["X-Board-Token"], "tok");
+  assert.deepEqual(posts[0].body, { repo: "/r/a" });
+  assert.equal(doc.querySelector("#action-message").textContent, "job-run: already alive");
+});
+
 test("the default order is live drains first, then most ready", () => {
   const live = { ...row("z", 0), drain: { ...drain([]), state: "running" } };
   const rows = [row("a", 2), row("b", 9), live, row("c", null)];
