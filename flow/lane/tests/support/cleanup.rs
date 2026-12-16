@@ -71,7 +71,7 @@ impl Cleanup {
         for (dir, stubs) in [("full", &["gh", "herdr"][..]), ("nogh", &["herdr"][..]), ("noherdr", &["gh"][..])] {
             let d = c.root().join(dir);
             std::fs::create_dir_all(&d).unwrap();
-            for t in ["git", "bash", "sh", "cat", "env", "mkdir", "dirname"] {
+            for t in ["git", "bash", "sh", "cat", "env", "mkdir", "dirname", "python3"] {
                 symlink(which(t), d.join(t)).unwrap();
             }
             for s in stubs {
@@ -280,7 +280,7 @@ impl Cleanup {
         let w = work.to_str().unwrap();
         self.git_ok(&["-C", d, "worktree", "add", "-q", "--detach", w, &format!("origin/{base}")]);
         self.git_ok(&["-C", w, "merge", "-q", "--squash", branch]);
-        self.git_ok(&["-C", w, "commit", "-qm", &format!("squash of {branch}")]);
+        self.git_ok(&["-C", w, "commit", "-qm", &format!("squash of {branch} (#7)")]);
         self.git_ok(&["-C", w, "push", "-q", "origin", &format!("HEAD:{base}")]);
         self.git_ok(&["-C", d, "worktree", "remove", "--force", w]);
         let tip = self.rev(repo, branch);
