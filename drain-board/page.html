@@ -13,6 +13,12 @@
   .card code { display: block; margin: .15rem 0; white-space: pre-wrap; word-break: break-all; }
   .failed { border-color: #b3261e; background: #fdecea; }
   .running { color: #0a6; font-weight: 600; }
+  .strip { display: flex; gap: 2px; margin-top: .25rem; }
+  .step { padding: 0 .4rem; font-size: .75rem; background: #eee; color: #777; }
+  .step.lit { background: #0a6; color: #fff; }
+  .stalled .step.lit { background: #c9a227; }
+  .stalled + .why { color: #8a6d00; font-weight: 600; }
+  .why { font-size: .8rem; }
   .muted { color: #777; }
 </style>
 </head>
