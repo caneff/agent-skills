@@ -1,0 +1,100 @@
+"""The drain board's server: `127.0.0.1` only, port 4790 unless `DRAIN_BOARD_PORT` says
+otherwise. `GET /` is the page, `GET /page.mjs` its module, `GET /api/state` the state
+and `GET /api/file?path=` a file a Needs-you card links to (under the agent-jobs folder)."""
+
+import json
+import mimetypes
+import os
+import sys
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import board_sources
+import board_state
+
+HERE = Path(__file__).resolve().parent
+PAGES = {
+    "/": ("page.html", "text/html; charset=utf-8"),
+    "/page.mjs": ("page.mjs", "text/javascript"),
+}
+
+
+def snapshot_state(cache):
+    repos = board_sources.active_repos()
+    jobs = board_sources.drain_jobs()
+    paths = {p for _, p in repos} | {j["repo"] for j in jobs if j["repo"]}
+    counts = {p: cache.get(p) for p in sorted(paths)}
+    return board_state.build(repos, jobs, counts, time.time())
+
+
+def readable(raw):
+    """The real path of the file `raw` names when it lies under the agent-jobs folder
+    (symlinks and `..` resolved first), else None: nothing else on disk is served."""
+    path = Path(os.path.realpath(Path(raw).expanduser()))
+    root = Path(os.path.realpath(board_sources.jobs_dir()))
+    return path if path.is_file() and root in path.parents else None
+
+
+def make_handler(cache):
+    class Handler(BaseHTTPRequestHandler):
+        def send(self, code, body, kind):
+            data = body if isinstance(body, bytes) else body.encode()
+            self.send_response(code)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):
+            port = self.server.server_address[1]
+            if self.headers.get("Host") not in (
+                f"127.0.0.1:{port}",
+                f"localhost:{port}",
+            ):
+                return self.send(403, "foreign Host", "text/plain")  # DNS rebinding
+            route, _, query = self.path.partition("?")
+            if route in PAGES:
+                name, kind = PAGES[route]
+                return self.send(200, (HERE / name).read_bytes(), kind)
+            if route == "/api/state":
+                return self.send(
+                    200, json.dumps(snapshot_state(cache)), "application/json"
+                )
+            if route == "/api/file":
+                from urllib.parse import parse_qs
+
+                path = readable((parse_qs(query).get("path") or [""])[0])
+                if path is None:
+                    return self.send(404, "no such file", "text/plain")
+                kind = (
+                    "text/plain; charset=utf-8"
+                    if path.suffix in (".log", ".txt", ".md", ".json")
+                    else (
+                        mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+                    )
+                )
+                return self.send(200, path.read_bytes(), kind)
+            return self.send(404, "not found", "text/plain")
+
+        def log_message(self, *args):
+            pass
+
+    return Handler
+
+
+def make_server(port=None, cache=None):
+    port = int(os.environ.get("DRAIN_BOARD_PORT", 4790)) if port is None else port
+    cache = cache or board_sources.CountsCache()
+    return ThreadingHTTPServer(("127.0.0.1", port), make_handler(cache))
+
+
+if __name__ == "__main__":
+    server = make_server()
+    print(
+        f"drain board listening on http://127.0.0.1:{server.server_address[1]}/",
+        flush=True,
+    )
+    server.serve_forever()

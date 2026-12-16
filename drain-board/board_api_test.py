@@ -1,0 +1,280 @@
+"""The drain board's HTTP API against a fixture world: a temp job folder, a REPOS list,
+and a fake `gh` and `job-run` on PATH that answer from files."""
+
+import json
+import threading
+import time
+import urllib.error
+import urllib.request
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import board_server
+import pytest
+
+FAKE_GH = """#!/usr/bin/env python3
+import os
+print(open(os.path.join(os.getcwd(), "issues.json")).read())
+"""
+FAKE_JOB_RUN = """#!/usr/bin/env python3
+import os, sys
+print(open(os.path.join(os.environ["FAKE_STATUS_DIR"], sys.argv[2])).read().strip())
+"""
+
+
+def stamp(days_ago):
+    return (datetime.now(UTC) - timedelta(days=days_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name, body in (("gh", FAKE_GH), ("job-run", FAKE_JOB_RUN)):
+        (bin_dir / name).write_text(body)
+        (bin_dir / name).chmod(0o755)
+    status = tmp_path / "status"
+    status.mkdir()
+    jobs = tmp_path / "jobs"
+    jobs.mkdir()
+    repos = {n: tmp_path / "src" / n for n in ("alpha", "beta")}
+    for path in repos.values():
+        path.mkdir(parents=True)
+    (tmp_path / "REPOS.md").write_text(
+        "Active repos.\n\n"
+        + "".join(f"- {n}: `{p}`. Desc.\n" for n, p in repos.items())
+        + "\n## Archived repos\n\n- old: `/x/old`. Gone.\n"
+    )
+    monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
+    monkeypatch.setenv("FAKE_STATUS_DIR", str(status))
+    monkeypatch.setenv("DRAIN_BOARD_JOBS_DIR", str(jobs))
+    monkeypatch.setenv("DRAIN_BOARD_REPOS", str(tmp_path / "REPOS.md"))
+
+    class World:
+        pass
+
+    w = World()
+    w.repos, w.jobs = repos, jobs
+
+    def issues(name, rows):
+        path = repos.get(name, name)
+        (Path(path) / "issues.json").write_text(json.dumps(rows))
+
+    def drain(job, repo, lines, exit_info=None, alive=None):
+        folder = jobs / job
+        folder.mkdir()
+        (folder / "cmd").write_text(f"drain --repo {repo}\n")
+        (folder / "progress").write_text("".join(f"{t} {x}\n" for t, x in lines))
+        if exit_info:
+            (folder / "exit").write_text(
+                "".join(f"{k}={v}\n" for k, v in exit_info.items())
+            )
+        if alive is not None:
+            (status / job).write_text(alive)
+
+    w.issues, w.drain = issues, drain
+    issues("alpha", [])
+    issues("beta", [])
+    return w
+
+
+@pytest.fixture
+def get(world):
+    server = board_server.make_server(port=0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_address[1]
+
+    def fetch(path="/api/state"):
+        for _ in range(100):
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}") as r:
+                body = r.read()
+            if not path.startswith("/api/state"):
+                return body
+            state = json.loads(body)
+            if all(r["ready"] is not None for r in state["rows"]):
+                return state
+            time.sleep(0.05)
+        raise AssertionError("counts never arrived")
+
+    fetch.port = port
+    yield fetch
+    server.shutdown()
+
+
+def row(state, name):
+    return next(r for r in state["rows"] if r["name"] == name)
+
+
+def label(*names):
+    return [{"name": n} for n in names]
+
+
+def test_a_row_per_active_repo_counts_only_unblocked_ready_and_the_triage_split(
+    world, get
+):
+    world.issues(
+        "alpha",
+        [
+            {"labels": label("ready-for-agent"), "blockedBy": []},
+            {"labels": label("ready-for-agent"), "blockedBy": [{"number": 1}]},
+            {"labels": label("ready-for-human"), "blockedBy": []},
+            {"labels": [], "blockedBy": []},
+            {"labels": label("needs-triage"), "blockedBy": []},
+            {"labels": label("needs-info", "bug"), "blockedBy": []},
+            {"labels": label("backlog"), "blockedBy": []},
+        ],
+    )
+    state = get()
+    assert [r["name"] for r in state["rows"]] == ["alpha", "beta"]
+    a = row(state, "alpha")
+    assert (a["ready"], a["human"]) == (1, 1)
+    assert a["triage"] == {
+        "unlabeled": 1,
+        "needs-triage": 1,
+        "needs-info": 1,
+        "total": 3,
+    }
+    assert row(state, "beta")["ready"] == 0
+
+
+def test_a_drain_finished_two_days_ago_shows_finished_and_its_done_tickets(world, get):
+    world.drain(
+        "drain-alpha",
+        world.repos["alpha"],
+        [
+            (stamp(2.1), "bundle started: #5 Fix it  pane alpha-5"),
+            (stamp(2.0), "bundle ended: #5  merged  https://x/pull/9  abc"),
+            (stamp(2.0), "ended: queue empty"),
+        ],
+        exit_info={"rc": "0", "cause": "exit", "ended": stamp(2.0)},
+    )
+    d = row(get(), "alpha")["drain"]
+    assert (d["state"], d["done"]) == ("finished", [5])
+
+
+def test_a_drain_finished_four_days_ago_shows_its_age_and_no_done_tickets(world, get):
+    world.drain(
+        "drain-alpha",
+        world.repos["alpha"],
+        [
+            (stamp(4.1), "bundle started: #5 Fix it  pane alpha-5"),
+            (stamp(4.0), "bundle ended: #5  merged  https://x/pull/9  abc"),
+        ],
+        exit_info={"rc": "0", "cause": "exit", "ended": stamp(4.0)},
+    )
+    d = row(get(), "alpha")["drain"]
+    assert (d["label"], d["done"]) == ("last ran 4 days ago", [])
+
+
+def test_a_live_drain_shows_running_and_its_bundle_in_flight(world, get):
+    world.drain(
+        "drain-beta",
+        world.repos["beta"],
+        [
+            (stamp(0.1), "bundle ended: #3  merged  https://x/pull/2  abc"),
+            (stamp(0.05), "bundle started: #7 #8 Two fixes  pane beta-7"),
+        ],
+        alive="alive drain-beta pid=1",
+    )
+    d = row(get(), "beta")["drain"]
+    assert d["state"] == "running"
+    assert d["bundle"] == {"tickets": [7, 8], "title": "Two fixes"}
+    assert d["done"] == [3]
+
+
+def test_a_drain_whose_repo_is_not_listed_gets_its_own_row(world, get, tmp_path):
+    other = tmp_path / "src" / "gamma"
+    other.mkdir()
+    world.issues(str(other), [])
+    world.drain(
+        "drain-gamma",
+        other,
+        [(stamp(0.1), "ended: queue empty")],
+        exit_info={"rc": "0", "cause": "exit", "ended": stamp(0.1)},
+    )
+    g = row(get(), "gamma")
+    assert g["listed"] is False and g["drain"]["state"] == "finished"
+
+
+def test_a_handed_bundle_and_a_failed_drain_each_make_a_needs_you_card(
+    world, get, tmp_path
+):
+    log = tmp_path / "seam.log"
+    log.write_text("red")
+    reason = (
+        f"seam failed: log kept at {log}. Nothing failed, the merge is yours: "
+        "`! gh pr merge 9 --repo caneff/alpha --squash --match-head-commit abc` then "
+        "`! cd /r && git pull --ff-only && python3 ~/.agents/skills/implement/selector_check.py "
+        "deploy --root . --before abc` then "
+        "`! cd /r && merge-cleanup --repo /r implement-5`"
+    )
+    world.drain(
+        "drain-alpha",
+        world.repos["alpha"],
+        [
+            (stamp(0.2), f"bundle ended: #5  handed to Chris: {reason}"),
+            (stamp(0.1), "stopped: 3 failures in a row"),
+        ],
+        exit_info={"rc": "1", "cause": "exit", "ended": stamp(0.1)},
+    )
+    cards = get()["needs_you"]
+    handed = next(c for c in cards if c["kind"] == "handed")
+    assert handed["tickets"] == [5] and handed["repo_name"] == "alpha"
+    assert handed["merge"].startswith("! gh pr merge 9")
+    assert "selector_check.py deploy" in handed["deploy"]
+    assert "merge-cleanup" in handed["cleanup"]
+    assert handed["links"] == [str(log)]
+    failed = next(c for c in cards if c["kind"] == "failed")
+    assert failed["reason"] == "stopped: 3 failures in a row"
+    assert failed["merge"] == handed["merge"]
+
+
+def test_an_old_drain_makes_no_needs_you_card(world, get):
+    world.drain(
+        "drain-alpha",
+        world.repos["alpha"],
+        [(stamp(5), "bundle ended: #5  handed to Chris: x")],
+        exit_info={"rc": "0", "cause": "exit", "ended": stamp(5)},
+    )
+    assert get()["needs_you"] == []
+
+
+def test_a_job_whose_command_is_not_a_drain_is_ignored(world, get):
+    folder = world.jobs / "drain-2381"
+    folder.mkdir()
+    (folder / "cmd").write_text("uv run pytest x\n")
+    assert all(r["drain"] is None for r in get()["rows"])
+
+
+def test_the_page_is_served(world, get):
+    assert b"Drain board" in get("/")
+
+
+def test_a_file_under_agent_jobs_is_served(world, get):
+    (world.jobs / "drain-alpha").mkdir()
+    log = world.jobs / "drain-alpha" / "seam.log"
+    log.write_text("hello")
+    assert get(f"/api/file?path={log}") == b"hello"
+
+
+def test_a_file_outside_agent_jobs_is_refused_by_path_dotdot_and_symlink(
+    world, get, tmp_path
+):
+    secret = tmp_path / "ssh-key"
+    secret.write_text("secret")
+    (world.jobs / "link").symlink_to(secret)
+    for path in (secret, world.jobs / ".." / "ssh-key", world.jobs / "link"):
+        with pytest.raises(urllib.error.HTTPError) as err:
+            get(f"/api/file?path={path}")
+        assert err.value.code == 404
+
+
+def test_a_request_with_a_foreign_host_is_refused(world, get):
+    server_port = get.port
+    for path in ("/", "/api/state"):
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{server_port}{path}", headers={"Host": "evil.example"}
+        )
+        with pytest.raises(urllib.error.HTTPError) as err:
+            urllib.request.urlopen(request)
+        assert err.value.code == 403
