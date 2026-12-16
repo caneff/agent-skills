@@ -55,8 +55,16 @@
 # git-guard-ownership-lib.sh (owner lookup and cache, merge, PR create) and
 # git-guard-push-lib.sh (push target and push policy).
 
+# Input that cannot be read is refused, never read as an empty command
+# (#2858). `jq -e` fails on empty input too.
+unread() { # <what failed>
+  echo "BLOCKED: $1, so this guard cannot scan the command." >&2
+  exit 2
+}
 INPUT=$(cat)
-COMMAND=$(echo "$INPUT" | jq -r '.tool_input.command')
+command -v jq >/dev/null 2>&1 || unread "jq is not on PATH"
+COMMAND=$(printf '%s' "$INPUT" | jq -er '.tool_input.command | strings' 2>/dev/null) \
+  || unread "jq could not read a .tool_input.command string from the hook input"
 
 # The libs resolve beside this file's real location: a hook run through a
 # link finds nothing beside the link. Without one of them a check is gone or no

@@ -137,4 +137,28 @@ run "push blocked when the cd reader cannot run" 2 \
   "cd $repo && git commit -m 'see cd notes' && git push origin main" "BLOCKED"
 hook=$hook_saved
 
+# Input the guard cannot read is refused, never read as no command (#2858).
+# raw_input <name> <want-exit> <stdin> [<PATH>]
+raw_input() {
+  local out rc
+  out=$(printf '%s' "$3" | (cd "$repo" && PATH="${4:-$stubdir:$PATH}" "$BASH" "$hook") 2>&1); rc=$?
+  if [ "$rc" != "$2" ]; then
+    echo "FAIL: $1 — want exit $2, got $rc: $out"; fails=1
+  elif [ "$2" = 2 ] && [[ "$out" != *"so this guard cannot scan the command."* ]]; then
+    echo "FAIL: $1 — not the cannot-scan refusal: $out"; fails=1
+  else
+    echo "PASS: $1"
+  fi
+}
+raw_input "input that is not JSON blocked" 2 "not json"
+raw_input "empty input blocked" 2 ""
+raw_input "input with no command blocked" 2 '{}'
+raw_input "a null command blocked" 2 '{"tool_input":{"command":null}}'
+raw_input "a command that is no string blocked" 2 '{"tool_input":{"command":5}}'
+raw_input "an empty command allowed" 0 '{"tool_input":{"command":""}}'
+# A PATH holding the tools the hook needs, and no jq.
+mkdir -p "$tmp/nojq"
+for tool in cat dirname readlink; do ln -sf "$(command -v "$tool")" "$tmp/nojq/$tool"; done
+raw_input "jq absent from PATH blocked" 2 '{"tool_input":{"command":"git status"}}' "$tmp/nojq"
+
 finish
