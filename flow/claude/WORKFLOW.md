@@ -121,8 +121,8 @@ its filer already knows (`ready-for-agent`, `ready-for-human`, `needs-info`).
 a follow-up never uses it (`file-ticket/SKILL.md`). Why: an unlabelled issue
 is invisible to every queue that picks work by label, and a `needs-triage`
 one waits for a manual relabel before anyone can dispatch it. A spent parent (every child merged) gets closed, not relabeled. A
-ticket labelled `needs-info` goes through `/grill-with-docs` before
-`/implement` — never ad hoc questions in the terminal.
+ticket labelled `needs-info` goes through `/grilling` with `/domain-modeling`
+before `/implement` — never ad hoc questions in the terminal.
 
 An agent files a standalone ticket (a review follow-up, a finding, a
 conclusion from chat) through `/file-ticket`, never a bare `gh issue
@@ -156,8 +156,8 @@ search found.
 ## Pipeline notes
 
 `/wayfinder` is for work that outgrows one session — a shared map of decision
-tickets. `/grill-with-docs` runs when scope, assumptions, or decisions are
-fuzzy, and `/to-spec` only when the work needs more than one session. An
+tickets. `/grilling` with `/domain-modeling` runs when scope, assumptions, or
+decisions are fuzzy, and `/to-spec` only when the work needs more than one session. An
 existing PRD doesn't replace `/to-spec` if decisions changed since. Why: a
 PRD written before a decision changed builds the old decision.
 Skills live in `~/.agents/skills` (symlinked into `~/.claude/skills`).

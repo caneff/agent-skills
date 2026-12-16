@@ -21,7 +21,7 @@ When filing a ticket, route it to whoever acts on it next, using two questions.
 **1. Does it need grilling** — an open design decision, a tradeoff, or a departure from a documented standard that should be stress-tested before any code is written?
 
 - **Yes, tracked in a wayfinder map**: no `ready-for-*` label. The wayfinder flow owns it — it lives as a `wayfinder:grilling` child of the map and is handled there.
-- **Yes, standalone** (not part of a wayfinder map): label it `needs-info`. It goes through `/grill-with-docs` before `/implement`.
+- **Yes, standalone** (not part of a wayfinder map): label it `needs-info`. It goes through `/grilling` with `/domain-modeling` before `/implement`.
 
 **2. If it does not need grilling, can the AFK agent build it end to end?**
 
