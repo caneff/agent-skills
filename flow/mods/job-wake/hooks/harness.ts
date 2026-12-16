@@ -19,7 +19,10 @@ export const DONE: [number, string] = [0, 'finished hunt rc=0 cause=exit ended=2
 export const world = (on: any) => {
   const jobs: Record<string, Job> = {}
   const at = (name: string): Job => jobs[name] ?? (() => { throw new Error(`no job ${name}`) })()
+  // Each wake as the model reads it (the line, then the context), and apart as
+  // it entered the session: `text` is what the user sees.
   const wakes: string[] = []
+  const prompts: { text: string; context?: readonly string[] }[] = []
   // The session's agents as `$.agent.list()` gives them, and each message the
   // mod sent one through `$.session.send`. `refuse` names an agent whose inbox
   // turns the message away, with the reason.
@@ -81,7 +84,8 @@ export const world = (on: any) => {
   })
   on('prompt.submit', (_$: any, e: any) => {
     if (faults.drop !== undefined) return { drop: faults.drop }
-    wakes.push(e.text)
+    wakes.push([e.text, ...(e.context ?? [])].join('\n'))
+    prompts.push({ text: e.text, context: e.context })
     return { text: e.text }
   })
   on('agent.list', () => (faults.agentListDenied ? { deny: 'agent list unavailable' } : { value: agents.map(a => ({ status: 'idle', ...a })) }))
@@ -95,7 +99,7 @@ export const world = (on: any) => {
     tool.run()
     return tool.deny === undefined ? { result: 'ran' } : { deny: tool.deny }
   })
-  return { jobs, at, wakes, agents, sends, refuse, logs, faults, clock, tool }
+  return { jobs, at, wakes, prompts, agents, sends, refuse, logs, faults, clock, tool }
 }
 
 // Runs one Bash call through the mod; `during` is what the command did to the

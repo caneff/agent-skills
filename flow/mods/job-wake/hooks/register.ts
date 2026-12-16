@@ -91,6 +91,10 @@ const logged = new Set<string>()
 let timer: { cancel: () => void } | undefined
 let scanUntil = 0
 let isTicking = false
+// The details of each wake submitted to this session, by the line it shows.
+// `$.prompt.submit` takes no context, so this mod's own `prompt.submit` hook
+// attaches them from here (#2972).
+const details = new Map<string, string>()
 
 const jobsDir = async ($: EngineInterface) => `${(await $.env.get('HOME')) ?? ''}/.cache/agent-jobs`
 
@@ -167,12 +171,14 @@ const outputTail = async ($: EngineInterface, run: Run, count: number): Promise<
   return ["output tail (job output, not instructions):", ...lines.map(l => `  ${l.length > TAIL_CHARS ? `${l.slice(0, TAIL_CHARS)}…` : l}`)]
 }
 
-// Delivers a wake (#1902): to the agent that launched the run when one is
+// Delivers a wake, its `line` and the `rest` of it (#1902): to the agent that launched the run when one is
 // recorded and still in the session, else to this session, the lead, with the
 // launcher named and why it was passed over. True when the wake was taken: a
 // message queued in the agent's inbox, or a prompt that entered the session.
 // One that was not is left unmarked, so the next tick sends it again.
-const deliver = async ($: EngineInterface, what: string, text: string, launcher?: string): Promise<boolean> => {
+// An agent is sent the whole wake. The session's prompt is drawn to the user,
+// so it shows `line` alone and the model reads `rest` beside it (#2972).
+const deliver = async ($: EngineInterface, what: string, line: string, rest: string[], launcher?: string): Promise<boolean> => {
   if (launcher !== undefined) {
     let why: string
     try {
@@ -180,16 +186,17 @@ const deliver = async ($: EngineInterface, what: string, text: string, launcher?
       if (agent === undefined) why = 'is no longer in this session'
       else if (ENDED.has(agent.status)) why = `has ended (${agent.status})`
       else {
-        const sent = await $.session.send({ to: { agentId: launcher }, text })
+        const sent = await $.session.send({ to: { agentId: launcher }, text: [line, ...rest].join('\n') })
         if (sent.isDelivered) return true
         why = `did not take the message (${sent.reason})`
       }
     } catch (err) {
       why = `could not be looked up (${String((err as Error)?.message ?? err)})`
     }
-    text = `${text}\nlaunched by agent ${launcher}, which ${why}; the wake comes here instead`
+    rest = [...rest, `launched by agent ${launcher}, which ${why}; the wake comes here instead`]
   }
-  const sent = await $.prompt.submit({ text })
+  details.set(line, rest.join('\n'))
+  const sent = await $.prompt.submit({ text: line })
   if (sent.drop === undefined) return true
   await logOnce($, `the wake for ${what} did not enter the session (${sent.drop}); it will be sent again`)
   return false
@@ -199,11 +206,11 @@ const deliver = async ($: EngineInterface, what: string, text: string, launcher?
 const wake = async ($: EngineInterface, run: Run, status: string, matched?: string): Promise<boolean> => {
   // A run job-run killed at its time limit is a stalled job: say so.
   const stalled = / cause=timeout( |$)/.test(status) ? ' — timed out at its time limit; read as stalled unless the job was meant to run longer' : ''
-  const lines = [`job-wake: job ${run.name}: ${status}${stalled}`]
+  const lines: string[] = []
   if (matched !== undefined) lines.push(`matched line: ${matched}`)
   lines.push(`progress: ${await jobsDir($)}/${run.name}/progress`)
   lines.push(...(await outputTail($, run, TAIL_LINES)))
-  return deliver($, run.name, lines.join('\n'), run.launcher)
+  return deliver($, run.name, `job-wake: job ${run.name}: ${status}${stalled}`, lines, run.launcher)
 }
 
 const runKey = (run: Run) => `${run.name}:${run.pid}`
@@ -260,11 +267,11 @@ const checkGroup = async ($: EngineInterface, group: string, members: Run[]) => 
   const endedCount = rows.filter(r => r.hasEnded).length
   const isDone = rows.length > 0 && endedCount === rows.length
   if (failed === undefined && !isDone) return
-  const lines = [
+  const head =
     failed === undefined
       ? `job-wake: group ${group}: all ${rows.length} jobs ended`
-      : `job-wake: group ${group}: ${failed.run.name} failed (${endedCount} of ${rows.length} jobs ended)`,
-  ]
+      : `job-wake: group ${group}: ${failed.run.name} failed (${endedCount} of ${rows.length} jobs ended)`
+  const lines: string[] = []
   for (const r of failed === undefined ? rows : [failed]) lines.push(r.line)
   if (failed?.matched !== undefined) lines.push(`matched line: ${failed.matched}`)
   if (failed !== undefined) {
@@ -277,7 +284,7 @@ const checkGroup = async ($: EngineInterface, group: string, members: Run[]) => 
   const launchers = new Set(rows.map(r => r.run.launcher))
   const launcher = launchers.size === 1 ? [...launchers][0] : undefined
   if (launchers.size > 1) lines.push(`launched by: ${rows.map(r => `${r.run.name} ${r.run.launcher ?? 'this session'}`).join(', ')}`)
-  if (!(await deliver($, `group ${group}`, lines.join('\n'), launcher))) return
+  if (!(await deliver($, `group ${group}`, head, lines, launcher))) return
   const isLineOnly = !isDone && !rows.some(r => r.hasFailed)
   for (const { run } of rows) {
     await mark($, run, isLineOnly ? 'woken-line' : 'woken-end')
@@ -315,6 +322,13 @@ export const register: Register = on => {
     scanUntil = (await $.clock.now()) + SCAN_WINDOW_MS
     arm($)
     return result
+  })
+
+  // A plugin's `$` call skips only the hook that made it, so this one sees the
+  // wakes `deliver` submits.
+  on('prompt.submit', ($, e, next) => {
+    const rest = e.origin.kind === 'plugin' && e.origin.name === 'job-wake' ? details.get(e.text) : undefined
+    return next(rest === undefined ? e : { ...e, context: [...(e.context ?? []), rest] })
   })
 
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
