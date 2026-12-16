@@ -3,9 +3,14 @@ paths a fork-owned repo limits them to, the findings check and the designer
 lens's report.
 
     polish.py lenses <repo-name>
+    polish.py siblings <repo-name> <repo-root>
     polish.py fork-paths <repo-root>
     polish.py check <findings.jsonl> [--root <repo-root>]
     polish.py render <findings.jsonl> [--notes <text file>]
+
+`siblings` prints the tracked files of `<repo-root>` that `<repo-name>`'s
+sibling entry includes and does not exclude, one per line. It exits 1 on a repo
+with no entry or no matching file, and 2 where git cannot list the root.
 
 `check` exits 1 and prints one line per problem; `--root <fork>` (penpa-edit)
 also limits the read-only lenses' findings to the paths git gives
@@ -62,6 +67,7 @@ _EVIDENCE = re.compile(r".+:\d+$")
 # The siblings lens compares units of one repo; this is the one home of which
 # units. A repo with no entry has the lens skipped. `read` names what was read
 # to decide each set, so a later reader can tell a read set from a guessed one.
+# `include` and `exclude` are git glob pathspecs: `*` stops at a `/`, `**` crosses.
 SIBLINGS = {
     "sudokupad-scripts": {
         "what": "the userscripts",
@@ -90,21 +96,24 @@ SIBLINGS = {
             "(sudokupad-sync 3697 lines, khinsider-media 79); the four *.stub.user.js "
             "wrappers; caption-page.mjs and chat-page.mjs, which both open "
             "reconnecting-stream.mjs; the head of output.html; AGENTS.md "
-            "(the userscript deploy rule)"
+            "(the userscript deploy rule). 2026-12-16: git ls-files; the heads "
+            "of alert.html, alert-page.mjs, app.js, the three layout/sticker "
+            "pages, station-picker.mjs, focus-hand-back.mjs and the four "
+            "*-panel.mjs; control.html's module imports"
         ),
         # The stubs are siblings of each other (one header shape each); the
-        # page modules are siblings of the html they drive.
+        # page and dock-panel modules are siblings of the html they drive.
         "include": [
             "*.user.js",
-            "caption.html",
-            "chat.html",
-            "control.html",
-            "index.html",
-            "output.html",
-            "caption-page.mjs",
-            "chat-page.mjs",
+            "*.html",
+            "layout/**/*.html",
+            "*-page.mjs",
+            "*-panel.mjs",
+            "app.js",
+            "station-picker.mjs",
+            "focus-hand-back.mjs",
         ],
-        "exclude": ["*.e2e.stub.user.js"],
+        "exclude": ["*.e2e.stub.user.js", "*.test.mjs"],
     },
     "sudokumaker-custom-constraints": {
         "what": "the examples: one directory each under examples/, all held to one layout",
@@ -137,6 +146,43 @@ def lens_plan(repo):
         else f"no sibling list for {repo} in polish-audit/polish.py"
     )
     return [(lens, skip if lens == "siblings" else None) for lens in READ_ONLY_LENSES]
+
+
+class SiblingsError(Exception):
+    """git cannot list the root's files."""
+
+
+def sibling_files(repo, root):
+    """The tracked files under `root` that `repo`'s entry names, in git's order."""
+    entry = SIBLINGS[repo]
+    specs = [f":(glob){p}" for p in entry["include"]]
+    specs += [f":(exclude,glob){p}" for p in entry["exclude"]]
+    out = subprocess.run(
+        ["git", "-C", root, "ls-files", "-z", "--", *specs],
+        capture_output=True,
+        text=True,
+    )
+    if out.returncode != 0:
+        raise SiblingsError(f"git ls-files failed in {root}: {out.stderr.strip()}")
+    return [f for f in out.stdout.split("\0") if f]
+
+
+def _print_siblings(repo, root):
+    if repo not in SIBLINGS:
+        print(f"no sibling list for {repo} in polish-audit/polish.py", file=sys.stderr)
+        return 1
+    try:
+        files = sibling_files(repo, root)
+    except SiblingsError as e:
+        print(f"polish.py siblings: {e}", file=sys.stderr)
+        return 2
+    if not files:
+        print(
+            f"polish.py siblings: no sibling file for {repo} in {root}", file=sys.stderr
+        )
+        return 1
+    print("\n".join(files))
+    return 0
 
 
 def fork_owned_patterns(gitattributes_text):
@@ -471,6 +517,8 @@ def main(argv):
         for lens, skip in lens_plan(argv[2]):
             print(f"{lens}: {'skipped: ' + skip if skip else 'run'}")
         return 0
+    if len(argv) == 4 and argv[1] == "siblings":
+        return _print_siblings(argv[2], argv[3])
     if len(argv) == 3 and argv[1] == "fork-paths":
         with (Path(argv[2]) / ".gitattributes").open(encoding="utf-8") as f:
             print("\n".join(fork_owned_patterns(f.read())))
