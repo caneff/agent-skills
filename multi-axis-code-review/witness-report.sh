@@ -53,6 +53,13 @@ witness_outcome() {
       [1-9]*)
         if [ "$nm_missing" -eq 1 ] && grep -Eq 'ERR_MODULE_NOT_FOUND|Cannot find (module|package)' "$out"; then
           printf '%s: unknown — the module failed to load and no node_modules exists to link; not a red\n' "$id"; show "$id" "$out"
+        # A Python load failure is `unknown` too (#2325), with or without
+        # `node_modules`: the run failed, a line of its output starts with
+        # `ModuleNotFoundError` or `ImportError` (after pytest's `E`, if any), and no
+        # line shows an assertion that fired (`FAIL:`, `AssertionError`, pytest's
+        # `E assert`). With one, it stays `red`: the traceback may be a child's.
+        # `ledger_fields.py`'s `_LOAD_FAILURE_RE` is wider on purpose: it only declines
+        # to name a failing test, while this changes the outcome.
         elif grep -Eq '^(E +)?(ModuleNotFoundError|ImportError)(:|$)' "$out" &&
              ! grep -Eq '^FAIL:|^(E +)?AssertionError|^E +assert ' "$out"; then
           printf '%s: unknown — a Python module failed to load; not a red\n' "$id"; show "$id" "$out"

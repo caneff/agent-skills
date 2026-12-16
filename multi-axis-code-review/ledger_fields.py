@@ -13,7 +13,10 @@ from ledger_schema import AXIS_TYPES, MUTATION_OUTCOMES, MUTATION_TYPES, TOKEN_K
 # `red (timeout)` or `red (oom)`; the row's outcome is `red`, and `timeout: true` or `oom: true`
 # records why. The value is the row key and the reason a test name may be missing.
 KILL_WORDS = {
-    "red (timeout)": ("timeout", "killed at the time limit before any test named itself"),
+    "red (timeout)": (
+        "timeout",
+        "killed at the time limit before any test named itself",
+    ),
     "red (oom)": ("oom", "killed at the memory cap before any test named itself"),
 }
 _KILL_REASONS = dict(KILL_WORDS.values())
@@ -70,7 +73,9 @@ def failing_test_of(output: str | None, killed_by: str | None = None) -> dict:
     return _unknown_field("the output names no failing test")
 
 
-def _failing_test_field(outcome: str, output: str | None, killed_by: str | None) -> dict:
+def _failing_test_field(
+    outcome: str, output: str | None, killed_by: str | None
+) -> dict:
     """A new mutation row's `failing_test`: read from the output for a red, not-applicable for
     a green, unknown when the outcome is."""
     if outcome == "red":
