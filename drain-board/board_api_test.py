@@ -334,6 +334,8 @@ def test_the_event_stream_sends_the_state_on_connect_then_one_event_per_progress
     assert row(second, "beta")["drain"]["done"] == [7]
     with pytest.raises(socket.timeout):
         events(timeout=0.5)
+
+
 def ahead(minutes):
     return (datetime.now(UTC) + timedelta(minutes=minutes)).strftime(
         "%Y-%m-%dT%H:%M:%SZ"
