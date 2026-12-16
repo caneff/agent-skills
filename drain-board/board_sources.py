@@ -121,6 +121,17 @@ def drain_jobs():
     return jobs
 
 
+def open_blockers(issue):
+    """Numbers of the OPEN issues blocking `issue`, from gh's `blockedBy`, which is
+    `{"nodes": [{"number", "state", ...}], "totalCount": n}`. Raises `ValueError` on any other
+    shape: an answer gh did not give is never read as "nothing blocks it"."""
+    blocked = issue.get("blockedBy")
+    try:
+        return [x["number"] for x in blocked["nodes"] if x["state"] == "OPEN"]
+    except (KeyError, TypeError) as exc:
+        raise ValueError(f"unexpected blockedBy shape: {blocked!r}") from exc
+
+
 def fetch_counts(path):
     """`{ready, human, triage: {unlabeled, needs-triage, needs-info, total}}` for the repo
     checked out at `path`, from one `gh issue list`; `None` when gh cannot answer.
@@ -153,8 +164,11 @@ def fetch_counts(path):
     triage = 0
     for issue in issues:
         labels = {x["name"] for x in issue.get("labels", [])}
-        if "ready-for-agent" in labels and not issue.get("blockedBy"):
-            ready += 1
+        try:
+            if "ready-for-agent" in labels and not open_blockers(issue):
+                ready += 1
+        except ValueError:
+            return None
         human += "ready-for-human" in labels
         hits = [k for k in ("needs-triage", "needs-info") if k in labels]
         if not labels:
@@ -225,6 +239,10 @@ def fetch_ticket(path, number):
         issue = None
     if not isinstance(issue, dict):
         return None, f"gh could not read #{number}"
+    try:
+        blocked_by = open_blockers(issue)
+    except ValueError:
+        return None, f"gh gave #{number} in a shape the board cannot read"
     comments = issue.get("comments") or []
     last = comments[-1] if comments else None
     return {
@@ -232,7 +250,7 @@ def fetch_ticket(path, number):
         "title": issue.get("title", ""),
         "state": issue.get("state", ""),
         "labels": [x["name"] for x in issue.get("labels") or []],
-        "blocked_by": [x["number"] for x in issue.get("blockedBy") or []],
+        "blocked_by": blocked_by,
         "excerpt": excerpt(issue.get("body")),
         "last_comment": last
         and {
