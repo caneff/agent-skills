@@ -182,7 +182,7 @@ def record_bundle(ctx, prog, anchor, kind, results, reason):
                 drain_shell.say(
                     f"bundle ended: {drain_shell.refs(result['tickets'])}  {result['via']}"
                 )
-            if result.get("note"):  # said now: a drain killed before its summary keeps it
+            if result["note"]:  # said now: a drain killed before its summary keeps it
                 drain_shell.say(
                     f"note: {drain_shell.refs(result['tickets'])}  {result['note']}"
                 )
