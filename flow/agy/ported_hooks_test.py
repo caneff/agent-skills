@@ -187,19 +187,19 @@ def test_a_ci_download_in_an_edited_workflow_is_warned_about(
     assert len(texts) == 1 and "downloads a tool on every run" in texts[0], texts
 
 
-@pytest.mark.parametrize(("scope_rc", "starts"), [(1, "--memory 0 --name "), (0, "--name ")])
-def test_the_wrapped_job_drops_the_memory_cap_only_where_no_scope_can_be_made(
-    tmp_path: Path, scope_rc: int, starts: str
+@pytest.mark.parametrize(("can_cap_rc", "starts"), [(1, "--memory 0 --name "), (0, "--name ")])
+def test_the_wrapped_job_drops_the_memory_cap_only_where_job_run_cannot_cap(
+    tmp_path: Path, can_cap_rc: int, starts: str
 ) -> None:
     """`agy` runs commands where `job-run`'s default cap may not be available
     (reference note, section 10), and `job-run` refuses `--memory 0` where it
-    is (#2903), so the command's own shell asks for a scope."""
+    is (#2903), so the command's own shell asks `job-run --can-cap`."""
     out = _pre(tmp_path, "wrap-background-jobs.sh", "sleep 30", IsDaemon=True)
     stubs = tmp_path / "stubs"
     stubs.mkdir()
-    for name, body in (("systemd-run", f"exit {scope_rc}"), ("job-run", 'echo "$@"')):
-        (stubs / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
-        (stubs / name).chmod(0o755)
+    body = f'[ "$1" = --can-cap ] && exit {can_cap_rc}\necho "$@"'
+    (stubs / "job-run").write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+    (stubs / "job-run").chmod(0o755)
     env = isolated_env(tmp_path)
     env["PATH"] = f"{stubs}{os.pathsep}{env['PATH']}"
     res = subprocess.run(

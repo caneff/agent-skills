@@ -1,6 +1,7 @@
 job-run — run a job so that its death leaves a record.
 
   job-run --name <name> [--group <group>] [--agent <id>] [--timeout <seconds>] [--memory <size>] [--await-memory <seconds>] [--stdin] -- <command> [args...]
+  job-run --can-cap
   job-run --serve <port> --name <n> [--memory <size>] -- <command> [args...]
   job-run --stop <name>
   job-run --check -- <command> [args...]
@@ -120,7 +121,9 @@ cap less the anonymous memory it already holds), exceeds MemAvailable
 ($JOB_RUN_MEMINFO, default /proc/meminfo). A lock makes two launches at once
 see each other. A launch is also refused when the cap cannot be applied (no
 user systemd, or no delegated memory controller): an uncapped run happens only
-on `--memory 0` during such an outage. Not counted: `--memory 0` runs, runs
+on `--memory 0`, during such an outage or while MemAvailable cannot be read.
+`job-run --can-cap` runs nothing and exits 0 while `--memory 0` would be
+refused, 1 while it would be accepted. Not counted: `--memory 0` runs, runs
 under another HOME, and a job whose wrapper was SIGKILLed. A job-run inside a
 job gets a sibling scope with its own cap, not a share of the outer one.
 

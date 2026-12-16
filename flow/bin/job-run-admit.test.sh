@@ -98,6 +98,8 @@ mkdir -p "$tmp/nobus"
 printf '#!/bin/sh\necho "Failed to connect to bus" >&2\nexit 1\n' > "$tmp/nobus/systemd-run"
 chmod +x "$tmp/nobus/systemd-run"
 
+# Free memory reads fine here, so the outage is the only reason it is accepted.
+mem 64000
 # Uncapped means no scope of its own: the job reads what this suite reads, which
 # is itself a cap when the suite runs inside a job.
 out=$(PATH="$tmp/nobus:$PATH" admit --name uncapped --memory 0 -- bash -c "$own_cap"); rc=$?
@@ -119,6 +121,17 @@ out=$("$job_run" --name outer -- env PATH="$tmp/inherit:$PATH" "$job_run" --name
 [ "$rc" = 1 ] && [[ "$out" == *"--memory 0"* ]] && [ ! -d "$jobs_dir/inner" ] \
   && ok "an inherited cap does not pass for one this launch applied" \
   || no "an inherited cap does not pass for one this launch applied" "rc=$rc out=$out"
+
+# --can-cap answers, running nothing, whether --memory 0 would be refused: what
+# a caller that must choose the flag asks (the agy hook).
+"$job_run" --can-cap >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] && ok "--can-cap exits 0 while capping works" || no "--can-cap exits 0 while capping works" "rc=$rc"
+PATH="$tmp/nobus:$PATH" "$job_run" --can-cap >/dev/null 2>&1; rc=$?
+[ "$rc" = 1 ] && ok "--can-cap exits 1 when a scope cannot be made" || no "--can-cap exits 1 when a scope cannot be made" "rc=$rc"
+: > "$tmp/meminfo"
+admit --can-cap >/dev/null; rc=$?
+[ "$rc" = 1 ] && ok "--can-cap exits 1 when free memory is unreadable" || no "--can-cap exits 1 when free memory is unreadable" "rc=$rc"
+refuse "--can-cap takes nothing else" --can-cap --name x
 
 # A cap that cannot be applied is a refusal, never a silent uncapped run.
 mkdir -p "$tmp/nocap"
