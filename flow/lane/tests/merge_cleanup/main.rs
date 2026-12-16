@@ -25,6 +25,7 @@ mod slice;
 mod sweep;
 mod tools;
 mod unlock;
+mod worker_run;
 mod worker_record;
 
 use support::cleanup::{spawn, which, write_executable, Cleanup, Tools};

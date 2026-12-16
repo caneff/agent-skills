@@ -1,0 +1,119 @@
+//! Tests: a subagent worker is read from, and settled in, the run file; and
+//! its own `worktree-agent-<id>` branch goes with it.
+
+use super::*;
+
+const RUNFILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../implement-spec/runfile.py");
+
+fn runfile(c: &Cleanup, args: &[&str]) -> String {
+    let mut cmd = std::process::Command::new("python3");
+    cmd.arg(RUNFILE).args(args).env("SPEC_RUN_CACHE_DIR", c.home().join(".cache/spec-run")).env("HOME", c.home());
+    let out = support::cleanup::output(&mut cmd).unwrap();
+    assert!(out.status.success(), "runfile.py {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// A plain (non-slice) worker `implement-<n>` in a worktree, squash-merged
+/// into main, registered as a subagent clump of run `plain-<n>`.
+fn plain_worker(c: &Cleanup, rel: &str, n: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    let r = c.mkfixture(rel);
+    let (d, b) = (s(&r), format!("implement-{n}"));
+    c.git_ok(&["-C", d, "checkout", "-q", "-b", &b, "main"]);
+    std::fs::write(r.join(format!("g{n}")), "work\n").unwrap();
+    c.git_ok(&["-C", d, "add", "."]);
+    c.git_ok(&["-C", d, "commit", "-qm", &b]);
+    c.git_ok(&["-C", d, "push", "-q", "-u", "origin", &b]);
+    c.git_ok(&["-C", d, "checkout", "-q", "main"]);
+    let wt = r.join(".claude/worktrees/agent-a1b2");
+    c.worktree_add(&r, &[s(&wt), &b]);
+    let run = format!("plain-{n}");
+    runfile(c, &["start", &run, "--repo", d]);
+    runfile(c, &["clump", &run, "--tickets", n, "--workspace", s(&wt), "--agent", "a1b2"]);
+    c.squash_into(&r, &b, "main");
+    (r, wt)
+}
+
+fn run_json(c: &Cleanup, n: &str) -> serde_json::Value {
+    let t = std::fs::read_to_string(c.home().join(format!(".cache/spec-run/plain-{n}.json"))).unwrap();
+    serde_json::from_str(&t).unwrap()
+}
+
+const ENV: [(&str, &str); 3] = [("MERGE_CLEANUP_RUNFILE", RUNFILE), ("GH_STATE", "CLOSED"), ("GH_LABELS", "")];
+
+#[test]
+fn a_merged_plain_worker_is_removed_and_its_clump_lands_at_the_squash_commit() {
+    let c = Cleanup::new();
+    let (r, wt) = plain_worker(&c, "w1", "61");
+    runfile(&c, &["pr-up", "plain-61", "--clump", "61", "--pr", "7"]);
+    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-61"], &ENV);
+    assert!(run.ok, "{}", run.text());
+    assert!(!wt.exists() && !c.has_branch(&r, "implement-61"), "{}", run.text());
+    let squash = c.git_out(&["-C", s(&r), "log", "-1", "--format=%H", "--grep=(#7)", "origin/main"]);
+    assert!(!squash.is_empty(), "{}", run.text());
+    assert_eq!(run_json(&c, "61")["clumps"][0]["landed"], squash, "{}", run.text());
+}
+
+#[test]
+fn a_plain_worker_the_run_file_shows_working_is_refused() {
+    let c = Cleanup::new();
+    let (r, wt) = plain_worker(&c, "w2", "62");
+    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-62"], &ENV);
+    assert!(!run.ok && run.stderr.contains("a live session is in it: run plain-62 clump #62"), "{}", run.text());
+    assert!(wt.is_dir() && c.has_branch(&r, "implement-62"), "{}", run.text());
+    assert!(run_json(&c, "62")["clumps"][0]["landed"].is_null());
+}
+
+#[test]
+fn a_dry_run_leaves_the_clump_unsettled() {
+    let c = Cleanup::new();
+    let (r, wt) = plain_worker(&c, "w3", "63");
+    runfile(&c, &["pr-up", "plain-63", "--clump", "63", "--pr", "7"]);
+    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-63", "--dry-run"], &ENV);
+    assert!(run.ok && wt.is_dir(), "{}", run.text());
+    assert!(run_json(&c, "63")["clumps"][0]["landed"].is_null(), "{}", run.text());
+}
+
+#[test]
+fn a_clump_that_cannot_be_settled_fails_the_run_and_names_the_command() {
+    let c = Cleanup::new();
+    let (r, _wt) = plain_worker(&c, "w4", "64");
+    runfile(&c, &["pr-up", "plain-64", "--clump", "64", "--pr", "7"]);
+    let env = [("MERGE_CLEANUP_RUNFILE", "/nonexistent.py"), ("GH_STATE", "CLOSED"), ("GH_LABELS", "")];
+    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-64"], &env);
+    assert!(!run.ok && run.stderr.contains("could not settle clump #64 in run plain-64"), "{}", run.text());
+}
+
+/// `worktree-agent-a1b2`, as Claude Code makes it, at origin/main.
+fn agent_branch(c: &Cleanup, r: &std::path::Path) {
+    c.git_ok(&["-C", s(r), "branch", "worktree-agent-a1b2", "origin/main"]);
+}
+
+#[test]
+fn the_subagents_own_branch_goes_with_it_and_its_tip_is_recorded() {
+    let c = Cleanup::new();
+    let (r, wt) = plain_worker(&c, "w5", "65");
+    runfile(&c, &["pr-up", "plain-65", "--clump", "65", "--pr", "7"]);
+    agent_branch(&c, &r);
+    let tip = c.rev(&r, "worktree-agent-a1b2");
+    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-65"], &ENV);
+    assert!(run.ok && !wt.exists() && !c.has_branch(&r, "worktree-agent-a1b2"), "{}", run.text());
+    let short = c.git_out(&["-C", s(&r), "rev-parse", "--short", &tip]);
+    assert_eq!(c.rev(&r, &format!("refs/deleted/worktree-agent-a1b2@{short}")), tip, "{}", run.text());
+}
+
+#[test]
+fn a_subagent_branch_with_commits_not_on_the_base_is_refused_and_named() {
+    let c = Cleanup::new();
+    let (r, wt) = plain_worker(&c, "w6", "66");
+    runfile(&c, &["pr-up", "plain-66", "--clump", "66", "--pr", "7"]);
+    agent_branch(&c, &r);
+    let other = r.join(".claude/worktrees/scratch");
+    c.worktree_add(&r, &[s(&other), "worktree-agent-a1b2"]);
+    std::fs::write(other.join("extra"), "x\n").unwrap();
+    c.git_ok(&["-C", s(&other), "add", "extra"]);
+    c.git_ok(&["-C", s(&other), "commit", "-qm", "extra"]);
+    c.git_ok(&["-C", s(&r), "worktree", "remove", "--force", s(&other)]);
+    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-66"], &ENV);
+    assert!(!run.ok && run.stderr.contains("refusing to delete worktree-agent-a1b2 — it holds 1 commit(s) not on origin/main"), "{}", run.text());
+    assert!(wt.is_dir() && c.has_branch(&r, "implement-66") && c.has_branch(&r, "worktree-agent-a1b2"), "{}", run.text());
+}

@@ -19,6 +19,8 @@ reader of a slice shares, in a throwaway checkout with the run cache under
 - a plain ticket's worker is registered the same way in a run file of its own,
   started by the dispatching session outside any spec run, and every reader
   above reads it (`test_a_plain_worker_in_its_own_run_file_is_read_by_every_reader`);
+- `runfile.py resume` with no run id lists the plain worker from the repo's
+  run files, which is how a compacted or resumed session finds its workers;
 - once the slice lands, resume, the sweep and drain all drop it.
 
 Not driven here, though the same `bash tests/all.sh` runs them:
@@ -233,6 +235,11 @@ def test_a_plain_worker_in_its_own_run_file_is_read_by_every_reader(life):
         ([2905], "subagent", plain_agent)
     ]
     assert "resume by `SendMessage`" in life.cli("resume", plain_run)
+    # After a compaction the session has no run id to give: the repo's run
+    # files answer "which workers are mine", this one's plain worker included.
+    listed = life.cli("resume", "--repo", str(life.repo))
+    assert f"subagent   {plain_agent}  #2905  in flight" in listed
+    assert f"run {plain_run}" in listed
     verdicts = {
         r["agent"]: r["verdict"]
         for r in loop.sweep(run["clumps"], lambda a, t: {})["workers"]
