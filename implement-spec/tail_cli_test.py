@@ -24,6 +24,7 @@ def test_tail_cleans_up_records_the_landing_and_reports_hub_and_frontier(world):
         f"landed    #7 {sha}",
         "hub       re-explore: this landing touched shared.py",
         "frontier  nothing on it for label `ready-for-agent`",
+        "frontier  nothing on it for label `ready-for-human`",
     ]
 
 
@@ -83,3 +84,22 @@ def test_tail_says_which_read_it_could_not_make_and_fails(world, broken):
     assert got.returncode == 1, got.stdout
     assert f"{broken:<9} unknown:" in got.stdout
     assert world.entry()["landed"] == sha
+
+
+def test_tail_run_again_repeats_the_reads_and_cleans_nothing_twice(world):
+    sha = world.squash()
+    world.issues = None
+    assert tail(world, sha, "--no-outstanding").returncode == 1
+    world.issues = []
+    got = tail(world, sha, "--no-outstanding")
+    assert got.returncode == 0, got.stdout + got.stderr
+    assert "cleanup   already done" in got.stdout and "hub " in got.stdout
+    assert len(world.cleanups()) == 1
+
+
+def test_tail_refuses_the_prs_head_as_the_merge_sha(world):
+    world.squash()
+    got = tail(world, world.head, "--no-outstanding")
+    assert got.returncode == 1
+    assert "not on origin/spec-1" in got.stderr
+    assert world.cleanups() == [] and world.entry()["landed"] is None

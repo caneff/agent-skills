@@ -184,11 +184,13 @@ python3 implement-spec/loop.py tail <run-id> --clump <n> --sha <sha> \
   (--no-outstanding | --outstanding "<question>" ...)
 ```
 
-It holds the gate above, then runs `merge-cleanup` (with `--unlock-agent` for
-a subagent), `runfile.py land`, the hub check (`../SKILL.md` § The loop step 6) and the
-frontier, and prints a line for each. `hub ... unknown` or `frontier ...
+It holds the gate above, then runs `merge-cleanup` (with `--unlock-agent`
+for a subagent), `runfile.py land`, the hub check (`../SKILL.md` § The loop
+step 6) and the frontier, and prints a line for each. `--sha` must be on the
+base branch, so a PR's head is refused. `hub ... unknown` or `frontier ...
 unknown` (exit 1) is a read that failed after the landing was recorded: run
-that one read again, never read it as nothing there.
+the same line again, which skips the cleanup and repeats the two reads. Never
+read `unknown` as nothing there.
 
 ## The slice gate
 

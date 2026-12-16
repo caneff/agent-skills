@@ -98,9 +98,9 @@ closed.
    It settles the PR to CLEAN again, then runs `gh pr merge --squash
    --match-head-commit <headRefOid>`, retrying GitHub's "Base branch was
    modified" refusal (#1526), and exits non-zero naming the last state on any
-   limit. After a merge it prints `merged=<sha>`, the squash commit;
-   `merged=unread` means it merged and the sha is read by the `gh pr view`
-   line on stderr. Exit 3 (checks still running at `--checks-seconds`) is rerun as it
+   limit. After a merge it prints `merged=<sha>`, the squash commit.
+   `merged=unread` means it merged, and the `gh pr view` line on stderr reads
+   the sha. Exit 3 (checks still running at `--checks-seconds`) is rerun as it
    stands, never wrapped in a wait loop of your own (#2139). **Exit 4 is a
    one-way door** (#2424): the PR body has no bare `Door: two-way` line, or
    has a `Door:` line of any other value (a line in a list, fence, quote or
@@ -146,7 +146,8 @@ closed.
    (`gh issue edit <n> --repo <owner/name> --remove-label in-progress
    --remove-assignee <login>`).
 6. Record "merged, sha X" for the closing report, X being step 3's
-   `merged=<sha>`, the squash commit on the base branch. Chris is sent nothing per merge (`implement-spec/SKILL.md` § What
+   `merged=<sha>`, the squash commit on the base branch.
+   Chris is sent nothing per merge (`implement-spec/SKILL.md` § What
    the controller says to Chris): he reads `/landed` after.
 
 7. **Deploy** (#2296). A slice deploys nothing: it merges into `spec-<p>`,

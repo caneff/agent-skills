@@ -166,7 +166,7 @@ Two consequences, which a run with hold requests still has:
 
 ## The box check
 
-Two readings, `uptime` and `free -g`, before **every** dispatch, against the
+`loop.py dispatch` checks the box before **every** dispatch, against the
 two caps `flow/claude/OPERATIONS.md` sets and `box_caps.box_check` holds
 as its constants — a process count over the shared box, and the sum of the
 per-process `ulimit -v` caps. The numbers live there, once. Two WSL crashes
@@ -228,7 +228,7 @@ run's.
 ## The commands four runs never called
 
 The count behind #2861 (`docs/research/2026-12-15-spec-controller-token-share.md`)
-found no call of four:
+found no call of these:
 
 - `loop.py box`: `loop.py dispatch` runs the same check. Step 7 asked for
   `uptime` and `free` by hand and named `box` only in passing.

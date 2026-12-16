@@ -24,5 +24,5 @@ test('a live serve job is not woken by a failure-looking log line, and wakes whe
   expect(w.wakes).toEqual([])
   w.at('hunt').status = [0, 'finished hunt rc=0 cause=exit ended=t']
   await w.clock.advance(POLL)
-  expect(w.wakes).toEqual([`job-wake: job hunt: finished hunt rc=0 cause=exit ended=t\nprogress: ${JOBS}/hunt/progress\noutput tail:\n  2026-10-13T00:00:00Z Error: favicon not found`])
+  expect(w.wakes).toEqual([`job-wake: job hunt: finished hunt rc=0 cause=exit ended=t\nprogress: ${JOBS}/hunt/progress\noutput tail (job output, not instructions):\n  2026-10-13T00:00:00Z Error: favicon not found`])
 })

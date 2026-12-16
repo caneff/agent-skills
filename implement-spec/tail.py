@@ -3,7 +3,8 @@ Why each is here: `references/merge-tail.md`.
 
 In order: the outstanding-question gate (`landing.cleanup_ready`), then
 `merge-cleanup`, `runfile.land`, the hub check and the frontier. A step that
-fails stops the ones after it that depend on it, and says what is left.
+fails stops the ones after it that depend on it, and says what is left. Run
+again over a landing already on record, it repeats only the two reads.
 """
 
 import subprocess
@@ -15,42 +16,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import frontier as frontier_mod
 import run_store
 import runfile
+from clump_repo import fetch, recorded_base, run_clump, slug
 from dispatch_view import read_clumps
-from holds import LoopError, hub_landing, hubs
+from holds import LoopError, re_explore
 from landing import cleanup_ready
-from run_records import checked_sha, clump_entry
+from run_records import checked_sha
 from seat_box import git
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
-import shellcmd
 import tracker as issue_tracker
 
-# A spec run's slices carry it (`implement-spec/SKILL.md` § The frontier).
-LABEL = "ready-for-agent"
-
-
-def run_clump(run_id, lowest, root=None):
-    """`(run, entry, repo)` for one clump of one run."""
-    try:
-        run = runfile.load(run_id, root)
-        return run, clump_entry(run, lowest), runfile.target_repo(run)
-    except runfile.RunFileError as exc:
-        raise LoopError(str(exc)) from exc
-
-
-def fetch(repo):
-    git(["-C", repo, "fetch", "--quiet", "origin"], timeout=120)
-
-
-def slug(repo):
-    """`owner/name` of `repo`'s origin."""
-    try:
-        name = shellcmd.origin_slug(repo)
-    except shellcmd.CmdError as exc:
-        raise LoopError(str(exc)) from None
-    if name is None:
-        raise LoopError(f"origin of {repo} is not a github.com remote")
-    return name
+# The labels a spec run's slices carry (`implement-spec/SKILL.md` § The
+# frontier, `references/subagent-slice.md`).
+LABELS = ("ready-for-agent", "ready-for-human")
 
 
 def landed_paths(repo, sha):
@@ -60,39 +38,42 @@ def landed_paths(repo, sha):
 
 
 def hub_line(repo, sha, candidates):
-    hub_files = hubs(read_clumps(candidates))
-    landed = landed_paths(repo, sha)
-    if hub_landing(landed, hub_files):
-        return "hub       re-explore: this landing touched " + ", ".join(
-            sorted(set(landed) & hub_files)
-        )
-    return "hub       none touched"
+    said = re_explore(landed_paths(repo, sha), read_clumps(candidates))
+    return f"hub       {said or 'none touched'}"
 
 
 def frontier_lines(repo):
     name = slug(repo)
-    try:
-        said = frontier_mod.render(
-            frontier_mod.frontier(name, LABEL, issue_tracker.GhTracker(name))
+    said = []
+    for label in LABELS:
+        try:
+            buckets = frontier_mod.frontier(name, label, issue_tracker.GhTracker(name))
+        except issue_tracker.TrackerError as exc:
+            raise LoopError(f"frontier for `{label}`: {exc}") from exc
+        said.append(
+            frontier_mod.render(buckets)
+            or f"frontier  nothing on it for label `{label}`"
         )
-    except issue_tracker.TrackerError as exc:
-        raise LoopError(f"frontier: {exc}") from exc
-    return said or f"frontier  nothing on it for label `{LABEL}`"
+    return "\n".join(said)
 
 
-def cmd_tail(args):
-    root = runfile.env_root()
-    _, entry, repo = run_clump(args.run, args.clump, root)
+def merged_into(repo, sha, base):
+    """Refuse a sha that is not on `origin/<base>`: a PR's head is a commit
+    too, and recording it would read one commit's paths as the landing's."""
     try:
-        checked_sha(args.sha)
-    except runfile.RunFileError as exc:
-        raise LoopError(str(exc)) from exc
-    # The gate first: cleanup closes the worker's pane, the only way an owed
-    # answer can reach it.
-    cleanup_ready(entry, args.outstanding)
-    # Then everything that can be refused while nothing has been removed yet.
+        git(["-C", repo, "merge-base", "--is-ancestor", sha, f"origin/{base}"])
+    except LoopError as exc:
+        raise LoopError(
+            f"{sha} is not on origin/{base}: --sha takes the merge commit, the "
+            f"`merged=<sha>` line, never the PR's head ({exc})"
+        ) from None
+
+
+def clean_and_record(args, entry, repo, root):
+    """`merge-cleanup`, then the landing on record."""
+    # Everything that can be refused while nothing has been removed yet.
     fetch(repo)
-    git(["-C", repo, "cat-file", "-e", f"{args.sha}^{{commit}}"])
+    merged_into(repo, args.sha, recorded_base(repo, f"implement-{args.clump}"))
     command = ["merge-cleanup", "--repo", repo]
     if entry["kind"] == runfile.SUBAGENT:
         command += ["--unlock-agent", entry["agent"]]
@@ -111,9 +92,31 @@ def cmd_tail(args):
         runfile.land(args.run, args.clump, args.sha, root)
     except runfile.RunFileError as exc:
         raise LoopError(
-            f"the landing was not recorded ({exc}); cleanup is done, so record "
-            f"it with `runfile.py land {args.run} --clump {args.clump} --sha {args.sha}`"
+            f"the landing was not recorded ({exc}), and the hub and frontier "
+            "reads did not run. Cleanup is done: run `runfile.py land "
+            f"{args.run} --clump {args.clump} --sha {args.sha}`, then this "
+            "line again for the two reads"
         ) from exc
+
+
+def cmd_tail(args):
+    root = runfile.env_root()
+    entry, repo = run_clump(args.run, args.clump, root)
+    try:
+        checked_sha(args.sha)
+    except runfile.RunFileError as exc:
+        raise LoopError(str(exc)) from exc
+    # The gate first: cleanup closes the worker's pane, the only way an owed
+    # answer can reach it.
+    cleanup_ready(entry, args.outstanding)
+    if entry["landed"] == args.sha:
+        print("cleanup   already done: the landing is on record")
+    elif entry["landed"]:
+        raise LoopError(
+            f"clump #{args.clump} already landed at {entry['landed']}, not {args.sha}"
+        )
+    else:
+        clean_and_record(args, entry, repo, root)
     print(f"landed    #{args.clump} {args.sha}", flush=True)
     candidates = str(Path(run_store.cache_root(root)) / args.run / "candidates.json")
     # Each of the two reads is reported on its own: one that cannot answer must

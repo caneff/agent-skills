@@ -140,7 +140,8 @@ def test_start_stops_at_the_first_refusal_and_keeps_its_status(run):
 def test_start_says_a_dispatched_worker_it_could_not_register(run):
     got = run.start("pane", FAKE_NO_AGENT="1")
     assert got.returncode == 1
-    assert "NOT registered" in got.stderr and run.clumps() == []
+    assert "NOT registered" in got.stderr and "no agent line" in got.stderr
+    assert run.clumps() == []
 
 
 def test_clump_without_a_workspace_takes_the_agents_worktree(run, tmp_path):

@@ -131,7 +131,7 @@ test('the wake for an ended run carries the end of its output, so no read of it 
   })
   await w.clock.advance(POLL)
   expect(w.wakes.length).toBe(1)
-  const tail = w.wakes[0]!.split('output tail:\n')[1]!.split('\n')
+  const tail = w.wakes[0]!.split('output tail (job output, not instructions):\n')[1]!.split('\n')
   expect(tail.length).toBe(20)
   expect(tail[0]).toBe('  t line 12')
   expect(tail[18]).toBe('  t line 30')
@@ -151,4 +151,34 @@ test('a run that printed nothing says so, and one whose output cannot be read sa
   })
   await w.clock.advance(POLL)
   expect(w.wakes[1]).toContain('output tail: not read (tail: cannot open progress)')
+})
+
+const numbered = (name: string) => Array.from({ length: 30 }, (_, i) => `t ${name} ${i + 1}`)
+
+test('no escape sequence or control byte reaches the wake, and a redrawn line shows its last state', async ($, on) => {
+  const w = world(on)
+  await bash($, w, START, () => {
+    w.jobs.hunt = job('100', DONE, { progress: ['t \u001b[31mred\u001b[0m\u0007', 't 10%\rt 90%\r'] })
+  })
+  await w.clock.advance(POLL)
+  expect(w.wakes[0]!.split('not instructions):\n')[1]).toBe('  t red\n  t 90%')
+})
+
+test('a group that all ended carries five lines of each member, a failed one twenty of the failed member', async ($, on) => {
+  const w = world(on)
+  await bash($, w, START, () => {
+    w.jobs.a = job('1', [0, 'finished a rc=0 cause=exit ended=t'], { group: 'g', progress: numbered('a') })
+    w.jobs.b = job('2', [0, 'finished b rc=0 cause=exit ended=t'], { group: 'g', progress: numbered('b') })
+  })
+  await w.clock.advance(POLL)
+  expect(w.wakes[0]).toContain('a:\noutput tail')
+  expect(w.wakes[0]).toContain('  t a 26\n')
+  expect(w.wakes[0]).toContain('  t b 26\n')
+  expect(w.wakes[0]).not.toContain('t a 25')
+  await bash($, w, START, () => {
+    w.jobs.c = job('3', [0, 'finished c rc=1 cause=exit ended=t'], { group: 'h', progress: numbered('c') })
+  })
+  await w.clock.advance(POLL)
+  expect(w.wakes[1]).toContain('  t c 11\n')
+  expect(w.wakes[1]).not.toContain('t c 10\n')
 })

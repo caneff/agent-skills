@@ -9,7 +9,8 @@ step 2 and `implement/references/merge-seam.md`; this only runs them.
     seam       ci | skip | rerun | unknown   what the merge owes the seam
 
 `unknown` is a check that could not run, never a pass. The last two lines
-judge nothing: they say which path the merge takes.
+judge nothing: they say which path the merge takes. Exit 0 all passed, 1 a
+check failed (the worker's to fix), 2 something could not be read.
 """
 
 import json
@@ -20,12 +21,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import runfile
+from clump_repo import fetch, recorded_base, run_clump, slug
 from holds import LoopError
-from seat_box import origin_default
-from tail import fetch, run_clump, slug
+from seat_box import INTEGRATION_BRANCH
 
 IMPLEMENT = Path(__file__).resolve().parent.parent / "implement"
-SETTLE_CHECKS_SECONDS = 480  # under a Bash call's 10-minute limit
+# A "PR up" follows the worker's own CLEAN read, and a controller inside a tool
+# call hears no worker, so running checks are waited on only this long.
+SETTLE_CHECKS_SECONDS = 60
 
 
 def run(command, cwd):
@@ -40,24 +43,15 @@ def run(command, cwd):
     return done.returncode, done.stdout.strip(), done.stderr.strip()
 
 
-def last(text):
-    """The text's lines on one line."""
+def one_line(text):
+    """The text's lines joined into one."""
     return " | ".join(ln.strip() for ln in text.splitlines() if ln.strip())
 
 
 def verdict(status, out, err):
     """pass on 0, fail on 1, else unknown: the scripts' own contract."""
     word = {0: "pass", 1: "fail"}.get(status, "unknown")
-    return word, last(out if status == 0 else err or out) or f"exit {status}"
-
-
-def recorded_base(repo, branch):
-    status, out, _ = run(["git", "-C", repo, "config", f"branch.{branch}.base"], repo)
-    if status == 0 and out:
-        return out
-    if status == 1:  # git's answer for a key that is not set
-        return origin_default(repo).split("/", 1)[-1]
-    raise LoopError(f"could not read branch.{branch}.base in {repo}")
+    return word, one_line(out if status == 0 else err or out) or f"exit {status}"
 
 
 def read_view(pr, name, repo):
@@ -75,7 +69,7 @@ def read_view(pr, name, repo):
         repo,
     )
     if status != 0:
-        raise LoopError(f"gh pr view {pr} failed: {last(err) or status}")
+        raise LoopError(f"gh pr view {pr} failed: {one_line(err) or status}")
     try:
         view = json.loads(out)
         head, base = view["headRefOid"], view["baseRefName"]
@@ -106,9 +100,9 @@ def pr_line(pr, name, repo, base, seen_base):
             f"`gh pr edit {pr} --repo {name} --base {base}`"
         )
     if status == 3:
-        return "unknown", f"checks still running: run this again. {last(out)}"
+        return "unknown", f"checks still running: run this again. {one_line(out)}"
     word, detail = verdict(status, out, err)
-    return word, detail if word == "pass" else last(f"{out}\n{err}") or detail
+    return word, detail if word == "pass" else one_line(f"{out}\n{err}") or detail
 
 
 def ancestry(repo, base, head):
@@ -119,7 +113,7 @@ def ancestry(repo, base, head):
         return "yes", f"origin/{base} is in {head[:12]}"
     if status == 1:
         return "no", f"origin/{base} has moved past {head[:12]}"
-    return "unknown", last(err) or f"exit {status}"
+    return "unknown", one_line(err) or f"exit {status}"
 
 
 def seam_line(repo, base, head, checks, seam_run_at, in_head):
@@ -130,7 +124,7 @@ def seam_line(repo, base, head, checks, seam_run_at, in_head):
     if status == 0 and checks:
         return "ci", "CI runs the seam: merge on green, no rerun"
     if status not in (0, 1):
-        return "unknown", last(err) or f"selector_check.py ci exit {status}"
+        return "unknown", one_line(err) or f"selector_check.py ci exit {status}"
     if seam_run_at != head:
         ran = seam_run_at or "none given (--seam-run-at)"
         return "rerun", f"the worker's `Seam run at:` is {ran}, not the head"
@@ -140,16 +134,33 @@ def seam_line(repo, base, head, checks, seam_run_at, in_head):
     status, out, err = run([*selector, *compare, "--head-rev", head], repo)
     if status == 0:
         return "skip", "the base is in the head and the worker's run is at the head"
-    return "rerun", last(err or out) or f"seam-section exit {status}"
+    return "rerun", one_line(err or out) or f"seam-section exit {status}"
 
 
 def cmd_pr_check(args):
-    _, entry, repo = run_clump(args.run, args.clump, runfile.env_root())
+    try:
+        return check(args)
+    except LoopError as exc:
+        print(f"loop.py: pr-check could not read: {exc}", file=sys.stderr)
+        return 2
+
+
+def check(args):
+    entry, repo = run_clump(args.run, args.clump, runfile.env_root())
     fetch(repo)
     name = slug(repo)
     branch = f"implement-{args.clump}"
     base = recorded_base(repo, branch)
     head, seen_base, checks = read_view(args.pr, name, repo)
+    # A slice whose base went unrecorded must not be told to retarget at the
+    # default branch.
+    if INTEGRATION_BRANCH.fullmatch(seen_base) and not INTEGRATION_BRANCH.fullmatch(
+        base
+    ):
+        raise LoopError(
+            f"PR {args.pr} targets {seen_base} and branch.{branch}.base is not "
+            "recorded, so which base is right cannot be told"
+        )
     in_head = ancestry(repo, base, head)
     workspace = entry["workspace"]
     if Path(workspace).is_dir():

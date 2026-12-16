@@ -17,8 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import runfile
 from dispatch_view import dispatch_command
 from holds import key_of
-
-PANE, SUBAGENT = "pane", "subagent"
+from run_schema import SUBAGENT
 
 
 def reported(report, key):
@@ -34,10 +33,10 @@ def start_picks(picked, run_id, repo, mode, root=None):
     """0 when every pick was prepared, else the status of the step that
     failed: `implement-dispatch`'s own (69 is a cap), or 1. The picks after it
     are not started, and are printed as such."""
-    for done, clump in enumerate(picked):
+    for index, clump in enumerate(picked):
         status = start_one(clump, run_id, repo, mode, root)
         if status:
-            left = ", ".join(f"#{key_of(c)}" for c in picked[done + 1 :])
+            left = ", ".join(f"#{key_of(c)}" for c in picked[index + 1 :])
             if left:
                 print(f"not started: {left}")
             return status
@@ -72,8 +71,9 @@ def start_one(clump, run_id, repo, mode, root):
     workspace = reported(done.stdout, "worktree")
     agent = reported(done.stdout, "agent")
     try:
-        if not workspace or not agent:
-            raise runfile.RunFileError("the report names no worktree and agent")
+        missing = [k for k, v in (("worktree", workspace), ("agent", agent)) if not v]
+        if missing:
+            raise runfile.RunFileError(f"the report has no {' or '.join(missing)} line")
         runfile.clump(run_id, clump["tickets"], workspace, agent, root=root)
     except runfile.RunFileError as exc:
         print(
